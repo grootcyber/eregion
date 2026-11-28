@@ -155,6 +155,8 @@ class Lecteur:
         if self.compter and isinstance(calls, int) and calls > 1:
             read_budget.ARM.spend(calls - 1, read_budget.ENQUETE)         # its calls past the one taken
         lu = readings.get(read.id) if isinstance(readings, dict) else None
-        if lu is None or lu.etat in (catalog.ECHEC, catalog.REFUSEE, catalog.NON_PERMISE):
+        if lu is None:
             return None
+        if lu.etat in (catalog.ECHEC, catalog.REFUSEE, catalog.NON_PERMISE):
+            return lu                  # ENQ5c: its own why (a 403, a credential not made), never the generic one
         return list(lu.rows) if lu.etat == catalog.LIGNES else []
