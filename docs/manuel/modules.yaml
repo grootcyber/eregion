@@ -301,8 +301,8 @@ releases:
   - version: "0.6"
     nom: "identity defended"
     etat: publiee
-    derniere: "0.6.13"
-    date: "2026-11-27"
+    derniere: "0.6.14"
+    date: "2026-11-28"
     resume: "The Activity and Entra ID logs measured on the bench; a public technique against the test identity, seen by Glorfindel; the response to a stolen identity, on the card."
   - version: "0.x"
     nom: "the proof at the customer's"
@@ -729,8 +729,9 @@ briques:
     composant: glorfindel
     poste: g-enqueter
     nom: "Who writes under Linux, by auditd, declared to be measured at the bench: bounded write watches on a few data folders and their beat, posed by the same extension as the bench's auditd, off by default, one line per file opened for writing, never per write; no new right, the same channel to the workspace; a reader that names the executables that modified files, their uid and a few folders, never a file's name; without the beat it says nothing rather than nobody; the executable's path is the kernel's but the guest chooses it, never a reason to relax; the reading kept apart from what any model sees, read only by the capture at the bench"
-    etat: main
-    release: "0.x"
+    etat: livree
+    release: "0.6"
+    version: "0.6.14"
     lots: [WRT1]
     issue: 1275
     doc: docs/operations.md
@@ -739,8 +740,9 @@ briques:
     composant: glorfindel
     poste: g-enqueter
     nom: "The enquiry in production, behind a switch off by default: off, the enquiry and the decision of today to the byte; on, the model picks its readings in the closed catalogue within its budget, the sheet's obligatory readings first, on the registry's VM, the system the discovery read in the VM's model and the vault of the configuration; the decision reads every reading with its state and may cite the sheet's hypotheses, which the code checks, its predicate winning; a gap is only a reading the code asked that failed, was refused or still waits; on a grave technique a decision that does not contain makes a card that proposes the isolation, whatever the model cites, never run by it; the enquiry's turns reserved at the gate; the memory per VM and rule written by the watch; the heartbeat gap read with its own window; the card says each hypothesis and what settled it; switched on only after the maintainer's end-to-end run"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [ENQ5b]
     issue: 1284
     doc: docs/raisonnement.md
@@ -3120,8 +3122,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "A VM's unfolded tile read from the top: its priority and mode as menus, its identity copied in one click, Backup, Compute, Detection and NSG, the network summed up and unfolded in a table; in the sky, the tile is the card"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [SKY10]
     issue: 1290
     doc: docs/design/console.md
@@ -3130,8 +3133,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The 360°'s three views drawn alike: one ring in none, subscription and resource group; Entra ID and the control plane the size they are grouped, in every view"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [SKY8]
     issue: 1288
     doc: docs/design/console.md
@@ -3140,8 +3144,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "In the sky, the live feed as wide as its lines, each stopped at the ring; on a small screen the circle at the right, a little smaller, To judge, the feed and the legend at the left; a VM's full Azure name everywhere"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [SKY7]
     issue: 1282
     doc: docs/design/console.md
@@ -3150,8 +3155,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A finer verdict: a wrong says whether it was a false alarm, nothing happened, or an action too strong, the signal real and the gesture too strong; too strong offered and taken only after a gesture; written from the console, Discord and the command; a wrong of before reads as it did; the report counts the two apart, both in the rate of the disruptive ones judged wrong; the memory by keys says the cause, off the message to the model unchanged to the byte"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [VRD1]
     issue: 1285
     doc: docs/observation.md
@@ -3160,8 +3166,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "The watch said where Glorfindel is drawn — the 360°'s heart, the table, the overview, Dagorlad, the Runs view — no longer in the header; the return channel and V1 where its runs are"
-    etat: main
+    etat: livree
     release: "0.6"
+    version: "0.6.14"
     lots: [HRT1]
     issue: 1272
     doc: docs/design/console.md
