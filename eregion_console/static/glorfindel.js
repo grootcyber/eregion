@@ -3803,6 +3803,15 @@ const _batch = {
   // and the verdict each got in it (given): its lines still say what they were, and how judged.
   group: { picked: new Set(), ask: null, result: null, note: '', running: '', ids: [], title: '', cards: {}, given: {} },
 };
+// JUG4 (Jonathan 29/11, « Seul après 10 s, toujours »): a batch's outcome leaves by itself after _BATCH_SHOWN_MS,
+// whatever it says (a card not judged stays checked in the list), or at its ✕ — never an outcome of before over a new
+// one: the timer clears only the outcome it was set for.
+const _BATCH_SHOWN_MS = 10000;
+function _batchShow(where, result) {
+  const B = _batch[where];
+  B.result = result;
+  setTimeout(() => { if (B.result === result) { B.result = null; _batchRender(where); } }, _BATCH_SHOWN_MS);
+}
 // One batch at a time for the page: the list's and the group's window never judge at once (the same
 // cards could be in both).
 function _batchRunning() { return !!(_batch.list.running || _batch.group.running); }
@@ -3823,7 +3832,7 @@ function _batchPanel(where) {
   const parts = [];
   if (B.result) {
     const v = _verdictSaid({ verdict: B.result.verdict, verdict_cause: B.result.cause });
-    parts.push(`<div class="judge-batch-result">${B.result.lines.map(l => l.state === 'ok'
+    parts.push(`<div class="judge-batch-result"><button type="button" class="judge-result-x" ${_on('click', 'closeBatchResult', where)} title="Close" aria-label="Close">✕</button>${B.result.lines.map(l => l.state === 'ok'
       ? `<div class="r-ok">✓ ${_attr(l.label)}: ${_attr(v)}${l.note ? ' · note kept' : ''} · acknowledged</div>`
       : l.state === 'unacked'
       ? `<div class="r-warn">⚠ ${_attr(l.label)}: judged ${_attr(v)}, not acknowledged — ${_attr(l.why)} (Ack it on its tile)</div>`
@@ -3898,7 +3907,7 @@ async function _runBatch(where) {
   // The note goes with this batch only: kept for a retry of the failed ones, never for the next batch.
   if (!B.picked.size) B.note = '';
   if (B.given) for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') B.given[l.id] = _verdictSaid({ verdict, verdict_cause: cause });
-  B.result = { verdict, cause, lines };
+  _batchShow(where, { verdict, cause, lines });                  // JUG4: shown, then gone by itself
   const ok = lines.filter(l => l.state === 'ok' || l.state === 'unacked').length, said = _verdictSaid({ verdict, verdict_cause: cause });
   toast(ok === lines.length ? `✓ ${ok} card${ok > 1 ? 's' : ''} judged ${said}` : `⚠ ${ok} of ${lines.length} judged ${said} — see the list`);
   _batchRender(where);
@@ -5464,6 +5473,7 @@ const ACTIONS = {
   askBatch(where, verdict, cause) { if (!Object.hasOwn(_batch, where) || !_VERDICTS.includes(verdict) || (cause !== undefined && !_CAUSES.includes(cause))) return; const B = _batch[where]; if (!B.picked.size) return; if (_batchRunning()) { toast('⏳ A batch is being judged: wait for its end'); return; } B.ask = { verdict, cause: cause || '', note: B.note.trim(), ids: [...B.picked] }; B.result = null; _batchRender(where); },
   runBatch(where) { if (Object.hasOwn(_batch, where)) _runBatch(where); },
   cancelBatch(where) { if (Object.hasOwn(_batch, where)) { _batch[where].ask = null; _batchRender(where); } },
+  closeBatchResult(where) { if (Object.hasOwn(_batch, where) && _batch[where].result) { _batch[where].result = null; _batchRender(where); } },   // JUG4
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openJudgeGroup,                                 // a group's cards to judge, in its window (JUG3)
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)

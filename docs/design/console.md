@@ -73,6 +73,7 @@ tourne.
 | Les trois vues de la 360° (SKY8, #1288, 27/11, sur Imladris) | **dessinées pareil** : un seul anneau dans « none », « subscription » et « resource group », les noms des secteurs dessus ; Entra ID et le control plane à leur taille de vue groupée (1,8×, leur halo) dans les trois | « none » un peu plus large (l'orbite + 56) ; Entra ID et le control plane en étoiles en « none » |
 | La tuile dépliée (SKY10, #1290, 27/11, sur une maquette, question par question) | **lue du haut** : la priorité et le mode en menus (la priorité en lecture seule jusqu'à CFG5) ; Group, Subscription, Resource id (un clic copie) ; Backup, Compute, Detection, NSG ; le réseau résumé sur la ligne NSG, déplié en tableau NIC / NSG / IP (un clic copie une IP), qui défile au-delà de cinq cartes réseau ; un trait, puis ce qui attend | les deux pastilles et le menu MODE du bas ; la ligne d'IP et le bloc des cartes réseau ; « 3 NSGs across NICs ▸ » ; la section BACKUP en bas |
 | La carte du ciel (SKY10, #1290, 27/11) | **la tuile est la carte** : plus de « THE TILE », plus de cadre autour, la croix dans le coin de la tuile, pas de ▾ (elle ne repliait rien) | le panneau et son titre autour de la tuile |
+| Le résultat d'un jugement groupé (JUG4, #1298, 29/11, sur Imladris) | **seul après 10 s, toujours** : il part seul, quoi qu'il dise (une carte non jugée reste cochée), ou à sa croix ; dans le ciel, dans le flux de la liste, jamais sur une carte | seul si tout a réussi ; seulement par la croix ; jusqu'au jugement suivant (avant) |
 | Les mots sous les satellites (SKY5, #1257, 27/11) | **un mélange court**, qui compte ce que comptent les blocs des modules : « 8 VMs · 4 to judge », « 13 VMs · 2 acted », « 13 kept · 1 restoring » ; jamais « rules » pour un compte de VM | « watched · governed · protected » (SKY4) |
 | Les fils de la 360° face à la légende (LEG2, #1244, 26/11) | **la 360° suit la règle de LEG1** (la couleur dit l'action, le pointillé qui coule dit l'attente), dans un lot à part juste après OCT1 ; OCT1 laisse la légende telle quelle | la légende suit la 360° : le violet pour toute attente ; ou la même chose dans OCT1 |
 
@@ -1585,6 +1586,18 @@ sans cadre ; dans le tableau, la ▾ gardée ; le repli du réseau gardé après
 `tests/unit/test_console_vm_card.py` ; ceux d'IPS1, d'IPS2, de VMI1, de CRT1, de GRP1 et de la carte du ciel, sur la
 nouvelle carte ; mutants M8304–M8315 (`scripts/mutants/SKY10.py`) ; M6435, M6438 (IPS1b), M6524, M6530 (IPS2b),
 M6676–M6678, M6680 (VMI1) réancrés.
+
+**Le résultat d'un jugement groupé s'en va (JUG4, #1298, 29/11).** Jonathan, sur Imladris, après plusieurs cartes
+jugées d'un coup dans To judge, dans le ciel : leur résultat (« ✓ … right · acknowledged », carte par carte) couvrait les
+autres cartes — SKY6 l'avait collé au pied de la liste, comme la barre et le résumé (`position: sticky`) —, et ne s'en
+allait qu'au jugement suivant, à une case cochée ou au rechargement de la page. Son choix, « seul après 10 s,
+toujours » : le résultat part seul après 10 s (`_BATCH_SHOWN_MS`, `_batchShow`), quoi qu'il dise — une carte non jugée
+reste cochée dans la liste —, ou à sa croix (`closeBatchResult`) ; un minuteur n'efface que le résultat pour lequel il a
+été posé, jamais celui d'un jugement plus récent. Dans la liste comme dans la fenêtre d'un groupe. Dans le ciel, le
+résultat est dans le flux de la liste, comme dans la colonne ; la barre et le résumé restent au pied. Mesuré dans
+Chromium, à 1 430 × 1 129, cinq cartes jugées dans le ciel : le résultat sous elles, aucune couverte, sa croix ;
+parti seul après 10 s ; parti à la croix aussitôt ; aucune erreur JS. Tests : `tests/unit/test_console_batch_result.py` ;
+mutants M8329–M8333 (`scripts/mutants/JUG4.py`).
 
 **Le satellite d'un coffre (SAT1, #1271, 27/11).** Jonathan, sur Imladris : le satellite `rsv-…` disait « 0 protected »
 et ne tirait aucun fil, quand le bloc RECOVER du tableau disait « 2 protected · oldest 10.2h », aucune VM « unprotected ».
