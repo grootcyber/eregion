@@ -1269,6 +1269,16 @@ briques:
     issue: 1265
     doc: docs/design/preuves.md
 
+  - id: g-regle-retournee-otee-apres-levee
+    composant: glorfindel
+    poste: g-verifier
+    nom: "Proof: after each release, the teardown's operator takes off by hand, as the card says, the VM's own isolation rule turned into an allow that another VM's NIC, brought back by an earlier release, now depends on — said by name, nothing else kept without a reason; and an unblock that leaves an older version's rule, said, is a state held; the product unchanged"
+    etat: main
+    release: "0.6"
+    lots: [I7c]
+    issue: 1293
+    doc: docs/design/preuves.md
+
   - id: g-reprise-lue
     composant: glorfindel
     poste: g-verifier

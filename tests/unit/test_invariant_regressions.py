@@ -10304,3 +10304,152 @@ def test_the_sequence_of_seed_1048_a_release_that_keeps_its_deny_without_saying_
             m._recover_everything(lose_state=False)
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+_I7C_TURNED = "glorfindel-iso-web-web-nic-02f385c8928d26d4248239ce6a9ddf29"
+
+
+def _i7c_net() -> dict:
+    """The world of the 0.6.14 release gate's seed 611984655 (and of the night of 28/11), as Hypothesis
+    reduced it: no quarantine, web-nic on nsg-tier."""
+    ssh, out, lateral = (_TEMPLATES[n] for n in ("allow-ssh", "allow-lateral-out", "deny-lateral-in"))
+    return {"subnet_nsg": [_rule("allow-ssh", 100, ssh)], "edge_nsg": None,
+            "tier_rules": [_rule("allow-ssh", 100, ssh)],
+            "nics": {"web-nic": {"own": "tier", "rules": [_rule("deny-lateral-in", 130, lateral)], "policy": False},
+                     "db-nic-0": {"own": "dedicated", "policy": False,
+                                  "rules": [_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lateral)]},
+                     "db-nic-1": {"own": None, "rules": [_rule("allow-lateral-out", 100, out)], "policy": True},
+                     "api-nic": {"own": None, "policy": False,
+                                 "rules": [_rule("allow-ssh", 100, ssh), _rule("allow-lateral-out", 100, out)]}},
+            "windows": None, "config": {"quarantine": False, "forensic": [], "rg": "", "readable": True},
+            "legacy": None, "data_subnet": None, "data_primary": False}
+
+
+def _i7c_steps() -> tuple:
+    """Its four steps, reduced from Hypothesis's 29 (each dropped while the teardown failed the same way):
+    web of rg-app2 isolated, its rule on nsg-tier turned into an allow, its address changed, a new VM (api
+    of rg-app1) given the old one, 10.0.0.5; that VM left bare, its original unknown; then isolated and
+    lifted, its address given to a new web of rg-app1 on nsg-tier; that web blocked, its block turned, then
+    isolated in quarantine (a fault before a write)."""
+    api_app1 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Compute/virtualMachines/api"
+    tier, subnet = _i7b_nsg("rg-net", "nsg-tier"), _i7b_nsg("rg-net", "nsg-subnet")
+    return (
+        ("kept_at_the_lift", WEB2, WEB2, None, "release", (tier, _I7C_TURNED), _nic("rg-app2", "web-nic"),
+         0, 4, "rg-app1", "api",
+         "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier",
+         "Linux", False),
+        ("bare_with_an_unknown_original", api_app1, api_app1, (2, "after-crash"), _nic("rg-app1", "api-nic-4"),
+         "isolate+release", ("nsg.get", "always-429")),
+        ("kept_at_the_lift", api_app1, api_app1, ("nsg.get", "always-429"), "reset", True, "unblock", 22,
+         (subnet, "glorfindel-block-192-31-196-7-api-api-nic-4-c61d4680e44b55e95599b2a816849c01-out"),
+         _nic("rg-app1", "api-nic-4"), 0, 20, "rg-app1", "web", True),
+        ("kept_at_the_lift", WEB1, key(WEB1), (10, "before-429"), "release", "unblock", 22,
+         (subnet, "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"),
+         _nic("rg-app1", "web-nic"), 0, 4, "rg-new", "web", None, "Windows", False))
+
+
+def test_the_sequence_of_seed_611984655_a_turned_isolation_rule_another_vm_s_since_an_earlier_release(monkeypatch):
+    """I7c (#1293): found by the 0.6.14 release gate (seed 611984655 at 2 000 sequences, PR #1292) and by
+    the night of 28/11 on `main` a6dcb314 — the same sequence —, reduced — « I7: …/rg-app2/…/web could not
+    be released », `release_partial`: its rule of isolation on nsg-tier, turned into an allow by someone,
+    « gardée », aiming at 10.0.0.5, the address of web of rg-app1's NIC now. That NIC sat in the quarantine
+    at the teardown's first step, out of nsg-tier: the operator saw nothing to put back. web of rg-app1's
+    release, first, brought it back under nsg-tier and the turned rule; web of rg-app2's release then rightly
+    kept that rule — taken off, web of rg-app1 lost what it opens (I4, turned._opens_another) — and said so,
+    naming it. The product is right (« ce qui est gardé est dit », 91dae76f); the teardown's operator now
+    takes such a rule off by hand after a release too, as the card says of an isolation's rule, from the
+    test's journal (A0). Red on `main`; M8316–M8318 (`scripts/mutants/I7c.py`)."""
+    _run(monkeypatch, _i7c_net(), *_i7c_steps())
+
+
+def _i7c_machine(monkeypatch):
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    m.build(_i7c_net())
+    for rule, *draws in _i7c_steps():
+        getattr(m, rule)(data=Script(*draws))
+    return m
+
+
+def test_the_sequence_of_seed_611984655_a_release_that_keeps_its_turned_rule_unsaid_fails_on_i3(monkeypatch):
+    """I7c's check that the kept turned rule is said (M8319): the same sequence, every release's answer
+    rewritten on its way out in the test alone — « gardée » gone from what names the turned rule. The
+    teardown's operator must not take off what nobody said kept: the oracle stops on I3 (said)."""
+    import shutil
+
+    m = _i7c_machine(monkeypatch)
+    try:
+        release = m.connector.release_isolation
+
+        def unsaid(*a, **kw):
+            out = release(*a, **kw)
+            if isinstance(out, dict) and isinstance(out.get("failed"), list):
+                out = {**out, "failed": [s.replace("gardée", "laissée") if _I7C_TURNED in s else s
+                                         for s in out["failed"]]}
+            return out
+        m.connector.release_isolation = unsaid
+        with pytest.raises(AssertionError, match=r"I3 \(said\): the teardown's release of .*/rg-app2/.*/web"):
+            m._recover_everything(lose_state=False)
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+def test_the_sequence_of_seed_611984655_a_turned_rule_kept_that_opens_no_other_vm_fails_on_i7(monkeypatch):
+    """I7c's step takes off by hand only a turned rule that opens another VM's NIC now (M8317): the same
+    sequence, web of rg-app1 given another address before the teardown — the turned rule opens nothing of
+    another VM's any more —, and the product made to keep it all the same, in the test alone (its guard,
+    `turned._opens_another`, answering « it opens another VM » for that rule). Nothing hangs on it: the
+    teardown's operator leaves it, and the release fails I7."""
+    import shutil
+
+    from glorfindel.providers.azure import turned
+
+    m = _i7c_machine(monkeypatch)
+    try:
+        m.customer_changes_ip(data=Script(_nic("rg-app1", "web-nic"), 0, 20))
+        assert not any("10.0.0.5" in n["ips"] for n in m.fake.nics.values())
+        real = turned._opens_another
+
+        def keeps(nsg, rule, *a):
+            if (getattr(rule, "name", "") or "").lower() == _I7C_TURNED:
+                return turned._opens_text(rule.name, "10.0.0.5", "l'adresse de web-nic maintenant")
+            return real(nsg, rule, *a)
+        monkeypatch.setattr(turned, "_opens_another", keeps)
+        with pytest.raises(AssertionError, match=r"I7: .*/rg-app2/.*/web could not be released"):
+            m._recover_everything(lose_state=False)
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)
+
+
+def _i11_net() -> dict:
+    """The world of the night of 27/11 (seed 264378056, `main` 00bd1997), as reduced: the quarantine on."""
+    ssh, https, lateral = (_TEMPLATES[n] for n in ("allow-ssh", "allow-https", "deny-lateral-in"))
+    return {"subnet_nsg": [_rule("allow-https", 100, https), _rule("deny-lateral-in", 130, lateral)],
+            "edge_nsg": None, "tier_rules": [_rule("allow-ssh", 100, ssh), _rule("deny-lateral-in", 130, lateral)],
+            "nics": {"web-nic": {"own": None, "rules": [_rule("allow-https", 100, https)], "policy": True},
+                     "db-nic-0": {"own": None, "rules": [_rule("allow-ssh", 100, ssh)], "policy": True},
+                     "db-nic-1": {"own": None, "policy": True,
+                                  "rules": [_rule("allow-https", 100, https), _rule("deny-lateral-in", 130, lateral)]},
+                     "api-nic": {"own": None, "rules": [_rule("allow-ssh", 100, ssh)], "policy": False}},
+            "windows": None, "config": {"quarantine": True, "readable": True, "forensic": [], "rg": ""},
+            "legacy": None, "data_subnet": None, "data_primary": False}
+
+
+def test_the_sequence_of_seed_264378056_an_unblock_that_leaves_an_older_rule_said_is_a_state_held(monkeypatch):
+    """I7c (#1293), the night of 27/11 (seed 264378056 at 2 000, `main` 00bd1997): « I11: unblock and
+    reassert at once left …/Db--01 with a state that isn't Azure's ». Its `@reproduce_failure` no longer
+    replays on `main` (the machine's draws changed since), the sequence still fails as scripted; reduced
+    from 29 steps to 3. Db--01 blocked subnet-wide and on its NICs, a rule turned and reasserted; an
+    earlier version blocks it too, a 429 after its first write: one older-name rule, db-nic-1's inbound,
+    alone. The unblock (with the reassertion at once, or alone: the same end) takes off every rule it can
+    prove the VM's and leaves that one, nothing in the VM's state recording it for db-nic-1: « laissée »,
+    with its command (SEC-H, Jonathan's decision of 19/11) — the block entry kept, its placements gone,
+    partial, the rule in `unblock_failed`. The product is right; the oracle (`_consistent`) read « held »
+    on the entries with placements alone, and found a rule on Azure with no state for it. Red on `main`;
+    M8320 (`scripts/mutants/I7c.py`)."""
+    _run(monkeypatch, _i11_net(),
+         ("block_turned_then_reasserted", DB, DB, (2, "before-429"), "both", 22,
+          (_i7b_nsg("rg-net", "nsg-subnet"), "glorfindel-block-192-31-196-7-db--01-e32fe72f7817b0335a307de03b7b14fc"),
+          "non_disruptive"),
+         ("an_earlier_version_isolates_or_blocks", DB, DB, (3, "after-429"), "block", None),
+         ("concurrently", DB, "unblock", 0, DB, "reassert", "non_disruptive", 27))

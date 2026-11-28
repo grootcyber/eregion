@@ -49,7 +49,9 @@ What must hold whatever happens:
   I6  one VM, one state file, whatever the case of the id it was reached with;
   I7  from any state reached, release brings every VM back to its design — or, when a
       NIC's original NSG can't be known or no longer exists, keeps that NIC in
-      quarantine and says so; once the operator supplies it, the release completes;
+      quarantine and says so; once the operator supplies it, the release completes — and,
+      when one of the VM's rules someone turned into an allow opens another VM's NIC now,
+      keeps it and says so; once the operator takes it off, as said, the release completes (I7c);
   I8  what Glorfindel leaves on Azure after an operation that returned is in its state —
       and after an isolation that raised on its own, no fault played, once it isolated part
       of the VM (ISO1);
@@ -2377,9 +2379,13 @@ class IsolationMachine(RuleBasedStateMachine):
         rules = [r for r in self._block_rules_for(vm, own=True) if not self._perimeter_rule(r)]
         # An entry holds the VM's placements, and the perimeter rule too when the same
         # IP was also blocked subnet-wide (one entry per IP).
-        entries = [e for e in actions._load_block_entries(vm)
-                   if e.get("placements") or e.get("scoped", True) is not False]
-        held = any(e.get("partial") or e.get("unblock_failed") or e.get("unblocking_at") for e in entries)
+        every = actions._load_block_entries(vm)
+        entries = [e for e in every if e.get("placements") or e.get("scoped", True) is not False]
+        # Held, read on every entry (I11, the night of 27/11, seed 264378056): an unblock that leaves an
+        # older version's rule nothing proves the VM's — said « laissée » with its command (SEC-H) — keeps
+        # the entry of a perimeter block with no placement left, partial, the rule in `unblock_failed`.
+        # Read on the placements' entries alone, that state was « not Azure's », serial or at once.
+        held = any(e.get("partial") or e.get("unblock_failed") or e.get("unblocking_at") for e in every)
         return bool(rules) == bool(entries) or held
 
     def _concurrent_op(self, data, n: int, vm: str | None = None, kind: str | None = None):
@@ -4038,6 +4044,7 @@ class IsolationMachine(RuleBasedStateMachine):
             # I7b before D79: a deny kept for both reasons fails, at worst, on I3 where it would on
             # I7 — never let through; each step checks what it frees, nothing is accepted.
             out = self._turned_behind_put_back(vm, out)     # what an earlier release brought back (I7b)
+            out = self._turned_aimed_taken_off(vm, out)     # its turned rule, now another VM's (I7c)
             if out["status"] != "released" and vm not in self.deleted:
                 out = self._older_kept_put_back(vm, out)
             if out["status"] != "released" and vm not in self.deleted:
@@ -4353,6 +4360,51 @@ class IsolationMachine(RuleBasedStateMachine):
             for k, n in sorted(self.turned_behind):
                 if n in named:
                     self.fake.nsgs[k]["rules"][n] = dict(self.tampered[(k, n)][0])
+            out = self._release_until_done(vm)
+        return out
+
+    def _turned_aimed_taken_off(self, vm: str, out: dict) -> dict:
+        """I7c (#1293, the 0.6.14 release gate's seed 611984655 at 2 000, the night of 28/11 on `main`
+        a6dcb314): the teardown's release of a VM keeps its OWN rule of isolation, turned into an allow
+        by someone, that aims at the address another VM's NIC holds now, on an NSG an earlier release of
+        the teardown just brought that NIC back under (out of quarantine): taken off, that VM lost what
+        the allow opens to it (I4, _opens_another). The product is right and says it (« gardée », the
+        rule named, 91dae76f); the operator's step before the releases saw nothing to do, the NIC out of
+        that NSG then. As I7b's step, after it, from the test's journal (`tampered`, the naming
+        convention — A0): the VM's turned rules that let another live NIC through (_turned_aimed_elsewhere),
+        each said « gardée » by name — else I3 —, nothing else of its isolation kept without a reason
+        (D79's control: _kept); then the operator does what the card says of an isolation's rule — never
+        put back as a deny, which would cut that VM off (I4P) —, takes it off by hand, and the release
+        runs again, until it goes or keeps nothing the oracle sees. A turned rule aimed at no other NIC
+        is never taken off here: kept all the same, the release fails I7."""
+        import re
+
+        def word(n: str) -> str:
+            """Its name, never as the start of another (`…-nic-<hash>` in `…-nic-<hash>-out`)."""
+            return re.escape(n.lower()) + r"(?![\w-])"
+        for _ in range(len(self.tampered) + 1):
+            if out["status"] == "released":
+                break
+            nics = self.deleted.get(vm) or self.fake.vms.get(key(vm), {}).get("nics", [])
+            marks = {m for n in nics for m in _nic_marks(n)}
+            aimed = sorted((k, n) for k, n in self._turned_aimed_elsewhere()
+                           if n.startswith("glorfindel-iso-") and any(m in n for m in marks))
+            if not aimed:
+                break
+            kept = {(k, n.lower()) for k, n in self._kept(vm, ("glorfindel-iso-",), self.deleted.get(vm))}
+            extra = sorted(f'{g["id"].rsplit("/", 1)[-1]}/{r["name"]}' for k, g in self.fake.nsgs.items()
+                           for r in g["rules"].values() if r["name"].lower().startswith("glorfindel-iso-")
+                           and any(m in r["name"].lower() for m in marks) and (k, r["name"].lower()) not in kept)
+            assert not extra, (f"I7: the teardown's release of {vm} said {out['status']}, rules kept that no "
+                               f"other VM's flows hang on: {extra}")
+            texts = [s.lower() for v in out.values() if isinstance(v, list) for s in v if isinstance(s, str)]
+            for k, n in aimed:
+                assert any(re.search(word(n) + ".*gardée", s) for s in texts), (
+                    f"I3 (said): the teardown's release of {vm} said {out['status']}, its turned rule kept "
+                    f"for another VM's flows without saying so: {n}")
+            _note("the teardown's release: kept its turned rule another VM's flows hang on")
+            for k, n in aimed:
+                del self.fake.nsgs[k]["rules"][n]          # by hand, as the card says
             out = self._release_until_done(vm)
         return out
 
