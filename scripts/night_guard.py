@@ -56,7 +56,8 @@ the measure (a lot's file renamed `_…`, moved into a sub-directory).
   (`*.pyc`, `*.pyo`, `__pycache__/`, an extension `*.so`, `*.pyd`) — a question for Jonathan, as INV7 and
   INV8 were: the night no longer freezes a sequence alone, its PR stays open and the morning's report
   proposes it (NOC1b) — or the mutation's harness (`scripts/mutation_check.py`, `scripts/mutant_anchors.py`,
-  `scripts/mutants/*.json`);
+  `scripts/mutants/*.json`); or what opens the issue of an invariant night's counterexample
+  (`scripts/nightly_invariants.py` and its tests, NGT1);
 - changes or removes a named threshold or ceiling: a module-level number of
   `tests/unit/test_file_sizes.py`, `tests/unit/test_docs_budget.py` or `glorfindel/read_budget.py`, in
   either direction (raising a ceiling loosens it, lowering a floor or a budget too, and the guard does
@@ -115,8 +116,14 @@ PROTECTED = (
                                "as INV7 and INV8"),
     ("tests/unit/fake_aws*", "touches the fake AWS the invariants judge on: a question for Jonathan"),
     ("tests/unit/invariant_hold*", "touches what holds the invariants' oracle: a question for Jonathan"),
-    ("tests/unit/invariant_watchdog*", "touches the nights' watchdog of the invariant machine (CI13, which "
-                                       "settles NGT1): a question for Jonathan"),
+    ("tests/unit/invariant_watchdog*", "touches the nights' watchdog of the invariant machine (CI13, beside "
+                                       "NGT1): a question for Jonathan"),
+    # NGT1 (#1310): what turns a night's counterexample into an issue, and counts the week's reds. A night
+    # that weakened it would hide the next counterexample, as the nights of 27 and 28/11 were hidden.
+    ("scripts/nightly_invariants.py", "touches what opens the issue of an invariant night's counterexample "
+                                      "(NGT1): a question for Jonathan"),
+    ("tests/unit/test_nightly_invariants.py", "touches the tests of what opens the issue of an invariant "
+                                              "night's counterexample (NGT1): a question for Jonathan"),
     ("tests/unit/hypothesis_seed*", "touches the seed the invariant nights draw (SEED1): a question for Jonathan"),
     ("tests/unit/test_hypothesis_seed.py", "touches the tests of the seed the invariant nights draw (SEED1): a "
                                            "question for Jonathan"),

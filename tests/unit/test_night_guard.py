@@ -438,6 +438,11 @@ def test_a_mutant_removed_or_marked_through_the_real_loader():
     ("tests/unit/fake_aws.py", "fake AWS"),
     ("tests/unit/invariant_hold.py", "invariants' oracle"),
     ("tests/unit/invariant_watchdog.py", "nights' watchdog"),
+    # NGT1 (#1310): what opens the issue of a night's counterexample, and its tests.
+    ("scripts/nightly_invariants.py", "the issue of an invariant night's counterexample (NGT1): a question for "
+                                      "Jonathan"),
+    ("tests/unit/test_nightly_invariants.py", "the tests of what opens the issue of an invariant night's "
+                                              "counterexample (NGT1): a question for Jonathan"),
     ("tests/unit/hypothesis_seed.py", "the seed the invariant nights draw (SEED1): a question for Jonathan"),
     ("tests/unit/test_hypothesis_seed.py", "the tests of the seed the invariant nights draw (SEED1): a question "
                                            "for Jonathan"),
@@ -524,8 +529,9 @@ def test_the_machine_s_list_is_the_tree_s():
     tree = sorted(f"tests/unit/{p.name}" for p in (ROOT / "tests" / "unit").glob("test_invariant*.py"))
     assert tree == sorted(MACHINE)
     for name in ("invariant_watchdog.py", "hypothesis_seed.py", "test_hypothesis_seed.py", "test_night_unit.py",
-                 "__init__.py"):
+                 "__init__.py", "test_nightly_invariants.py"):
         assert (ROOT / "tests" / "unit" / name).exists(), name
+    assert (ROOT / "scripts" / "nightly_invariants.py").exists()
 
 
 def _resolve(base: Path, parts: list[str]) -> Path | None:
