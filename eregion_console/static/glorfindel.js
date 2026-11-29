@@ -3759,7 +3759,7 @@ function renderToJudge() {
     const times = c.occurrences > 1 ? ` · ${Number(c.occurrences)}×` : '';
     const id = _attr(c.id);
     // JUG1: the line opens its card (its details, its verdict); its own note and buttons keep the click.
-    return `<div class="judge-item${disruptive ? ' disruptive' : ''}${c.id === _focusCard ? ' focus' : ''}" id="judge-${id}" ${_on('click', 'openJudgeCard', c.id)} title="Open the card">
+    return `<div class="judge-item${disruptive ? ' disruptive' : ''}${c.id === _focusCard ? ' focus' : ''}" id="judge-${id}" ${_on('click', 'openJudgeLine', c.id)} title="Open the card">
       <div class="judge-head">
         <label class="judge-pick" ${_on('click', 'stop')} title="Check it, to judge several cards at once"><input type="checkbox" aria-label="Check this card"${_batch.list.picked.has(c.id) ? ' checked' : ''} ${_on('change', 'pickJudge', c.id)}></label>
         <span class="judge-what" style="color:${disruptive ? 'var(--red)' : 'var(--orange)'}">${_attr(what)}</span>
@@ -4987,9 +4987,14 @@ function _looseSteps(e) {
 
 // JUG1: a line of TO JUDGE opens its card — its details as the store holds them (a card still
 // pending, with all it says; an acknowledged one, as TO JUDGE carries it), and its verdict there.
-function openJudgeCard(escId) {
-  // SKY6: in the sky, a line of To judge opens its tile's bubble, where the tile is (its card from there).
+// SKY6: in the sky, a line of To judge opens its tile's bubble, where the tile is (its card from there). JUG5 (Jonathan
+// 29/11): a line's own way — a card's « to judge ▸ » in a tile's details (_judgeWay) opens the card to judge, in the
+// sky too: before, the bubble opened behind the details' window and the click seemed to do nothing.
+function openJudgeLine(escId) {
   if (_skyFull() && typeof InfraSkyDraw !== 'undefined') { const r = _tileOfCard(escId); if (r) { InfraSkyDraw.pinTo({ a: r.key }); return; } }
+  openJudgeCard(escId);
+}
+function openJudgeCard(escId) {
   const listed = _toJudge.find(c => c.id === escId);
   const e = Object.assign({}, listed || {}, _escById[escId] || {});
   if (!e.id) { toast(`Not in TO JUDGE (older than 7 days?) — glorfindel verdict ${escId} right|wrong|unsure`); return; }
@@ -5458,6 +5463,7 @@ const ACTIONS = {
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
   verifyIdentity,                                 // an identity card's plan, read again on Graph by the watch (IR1a)
   openJudgeCard,                                  // a card's details and its verdict, from TO JUDGE or a tile (JUG1)
+  openJudgeLine,                                  // a line of TO JUDGE: in the sky its tile's bubble, else its card (JUG5)
   copyAddr,                                       // a VM's address, copied from its card (IPS1)
   toggleNet(key) { if (_vmNetFolded.has(key)) _vmNetFolded.delete(key); else _vmNetFolded.add(key); renderInfra(); },   // SKY10
   mobileTab,                                      // a phone's section, picked in its tab bar (MOB4)

@@ -97,12 +97,12 @@ def test_the_card_on_its_tile_says_it_ran_and_holds_nothing_to_approve():
 def test_a_line_of_to_judge_opens_its_card():
     js = _js()
     render = _function(js, "function renderToJudge()")
-    assert "id=\"judge-${id}\" ${_on('click', 'openJudgeCard', c.id)}" in render
+    assert "id=\"judge-${id}\" ${_on('click', 'openJudgeLine', c.id)}" in render     # JUG5: in the sky, its bubble; else its card
     # Its note, its buttons and the run's link keep their click: the line does not open under them.
     assert "<div class=\"judge-actions\" ${_on('click', 'stop')}>" in render
     assert "encodeURIComponent(c.exercise_run)}\" ${_on('click', 'stop')}>" in render
     actions = js[js.index("const ACTIONS = {"):js.index("\n};\n", js.index("const ACTIONS = {"))]
-    assert "\n  openJudgeCard," in actions
+    assert "\n  openJudgeCard," in actions and "\n  openJudgeLine," in actions
     assert ("judgeFromModal(id, verdict, cause) { judgeCard(id, verdict, cause, 'judge-modal-note'); closeModal(); },"
             in actions)
 
