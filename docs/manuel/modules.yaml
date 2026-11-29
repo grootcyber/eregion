@@ -852,6 +852,16 @@ briques:
     issue: 1166
     doc: docs/operations.md
 
+  - id: g-budget-sans-trou
+    composant: glorfindel
+    poste: g-decider
+    nom: "The model's budget without a hole: the real keeps its part of each minute, never taken by an exercise; a count lost is rebuilt from the journal of calls or counted full but for the graves' reserve, never reset in silence; two watches on one host and Annatar's planner counted"
+    etat: main
+    release: "0.6"
+    lots: [PRT3b]
+    issue: 1316
+    doc: docs/operations.md
+
   - id: g-second-modele
     composant: glorfindel
     poste: g-decider
