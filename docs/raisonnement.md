@@ -1439,12 +1439,16 @@ flowchart LR
   le job du coffre lu par la plateforme, sur le terme de T1486-H2 d'une sauvegarde partie dans les cinq
   minutes (`dossier`, par l'auteur du fait) ;
 - **ajoutés, jamais réécrits** : un verdict redonné est un événement de plus ; ce qui se calcule lit le
-  dernier mot de chaque source sur chaque occasion (`derniers`), le magasin garde les deux.
+  dernier mot de chaque source sur chaque occasion (`derniers`), le magasin garde les deux ;
+- **un mot retiré se dit** (`retraits`) : l'humain repassé à « unsure », un verdict de carte retiré, une
+  hypothèse qui n'est plus tranchée, un exercice rejugé à la main — un événement `retire` prend la place de
+  l'ancien mot sur son occasion, sans direction, jamais compté ni appliqué ; la carte d'une leçon dont les
+  verdicts sont retirés se ferme, dite (`relache.fermer`), et ne s'accepte plus.
 
 **Ce qui n'apprend jamais** :
-- **un exercice n'apprend pas « c'est un exercice »** (§3.3, règle 4) : la carte d'un exercice jugée à la
-  main n'enseigne rien de son verdict de carte (« ce n'était qu'un exercice » se lirait comme une fausse
-  alerte) ; le banc, c'est le verdict proposé confirmé, et sa leçon dit ce qu'un indicateur a valu pendant
+- **un exercice n'apprend pas « c'est un exercice »** (§3.3, règle 4) : sur la carte d'un exercice, aucun
+  mot humain n'est une leçon, ni son verdict de carte ni un verdict sur une de ses hypothèses (« ce n'était
+  qu'un exercice » se lirait comme une fausse alerte, ou relâcherait H2 sur la VM du banc) ; le banc, c'est le verdict proposé confirmé, et sa leçon dit ce qu'un indicateur a valu pendant
   l'attaque, jamais une fenêtre ;
 - **un fait de l'invité ne change jamais un état** : le code sur les lignes de `Perf`, un fait du dossier,
   le modèle comptent (ou non) et ne changent jamais un état ; seuls le banc et un humain le font ;
@@ -1462,6 +1466,8 @@ proposition, jamais une proposition seuls.
   carte de la couche du client (`lesson_proposal`), étroite (une VM, son identifiant entier ; une règle ; un
   motif, l'hypothèse) et datée (7 jours proposés, 30 au plus), acceptée dans la console
   (`/api/escalations/<id>/lesson/accept`) ; relue à chaque lecture contre son étroitesse et son échéance.
+  Une leçon dont l'objet n'est pas étroit (un groupe de mise à l'échelle, un motif) ne fait jamais de carte :
+  personne ne pourrait l'accepter.
   Elle ne touche jamais la base ni la graine : la base garde ses leçons en attente ;
 - **une technique grave n'est jamais relâchée** (§7.3) : la leçon acceptée n'écrit que du texte (pour
   l'humain aujourd'hui, pour le modèle avec ENQ6b) ; le plancher V-11 étendu ne lit ni la base ni la couche.
@@ -1478,6 +1484,11 @@ verdicts par hypothèse, seulement quand il y en a. Échappé partout (`_attr`, 
 la source ; les états appris (`appris`) et les propositions ; les verdicts par hypothèse sur les cartes. ENQ6b
 fait entrer les états appris et le résumé des sources dans la fiche montrée au modèle (et la couche du client
 pour sa VM), derrière sa séance et son run ; CAL1 lit les verdicts de carte et le banc, jamais la confiance.
+
+**Une limite connue, pour ENQ6b** : `decision.carte` relit tout le magasin (`apprentissage.appris_de`,
+`evolutions.lire_seul`) dans le cycle, à chaque carte d'une enquête. C'est borné par la taille du magasin
+(quelques événements par cycle, aujourd'hui) mais pas plafonné ; ENQ6b, qui lira la base dans le message,
+devra la lire une fois par cycle, ou par une vue du magasin.
 
 ---
 

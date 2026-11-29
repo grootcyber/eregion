@@ -11,6 +11,8 @@ the same source on the same occasion is a new event, which `derniers` reads in p
   predicate, the code's verdict (`lecture`, weighed by the weakest author of the reads it rests on: 0.5 for the
   platform's, 0.2 for the guest's or an unknown one) — a source that *reads* says whether the hypothesis held
   on this cycle. Never a VM (Q9), never the signal's source: an exercise's cycle is read like any other.
+- **a word withdrawn** (`retraits`): the human back to « unsure », a hypothesis no longer settled — a
+  `retire` takes the former word's place on its occasion, never counted nor applied;
 - **the human's** (`du_carte`, at the watch's housekeeping): a verdict on a hypothesis (Q6: the console, the
   bot; `glorfindel/hypothesis_verdict.py`), and the card's own verdict, read as the truth it says (a real
   attack, a false alarm) on each hypothesis the code settled on that card — `verdict`, 0.8. A source that
@@ -18,7 +20,8 @@ the same source on the same occasion is a new event, which `derniers` reads in p
   which a verdict never carries (§3.4) — it is proposed (`relache.py`).
 - **the bench's** (`du_carte`): an exercise card whose verdict proposed (VP1) Jonathan confirmed — its truth
   the declared attack, on each hypothesis the code settled — `banc`, 1.0. An exercise's card judged by hand,
-  or not confirmed, teaches nothing of its card verdict: **an exercise never teaches « it is an exercise »**
+  or not confirmed, teaches nothing — neither its card verdict nor a verdict on one of its hypotheses: **an
+  exercise never teaches « it is an exercise »**
   (§3.3, rule 4), its lessons say what an indicator was worth during a real attack, never a window.
 - **the dossier's** (`du_dossier`, DOS3 and DOS4): F1a, the vault's job read by the platform, on T1486-H2's
   term of a backup started in the five minutes before the signal — `dossier`, by the fact's author.
@@ -127,6 +130,17 @@ def _par_le_code(h: dict) -> bool:
     return str(h.get("par") or "").startswith("le code")
 
 
+def _par_hypothese(card: dict, shown: dict, cid: str) -> list[knowledge.Lecon]:
+    """The verdicts on a hypothesis a card carries: the human's own word, right or wrong (unsure: none)."""
+    given = card.get(FIELD) if isinstance(card.get(FIELD), dict) else {}
+    out = []
+    for hid in shown:
+        word = given.get(hid) if isinstance(given.get(hid), dict) else {}
+        if word.get("verdict") in _HUMAIN:
+            out.append(knowledge.Lecon(hid, knowledge.VERDICT, _HUMAIN[word["verdict"]], _ref(CARTE, cid)))
+    return out
+
+
 def du_carte(card: dict) -> list[knowledge.Lecon]:
     """The human's and the bench's events of one card (the module's docstring). [] on a card without an
     enquiry, or whose sheet is not the seed's."""
@@ -136,16 +150,12 @@ def du_carte(card: dict) -> list[knowledge.Lecon]:
     if not hyps or not cid:
         return []
     shown = {h["id"]: h for h in q.get("hypotheses") or [] if isinstance(h, dict) and h.get("id") in hyps}
-    given = card.get(FIELD) if isinstance(card.get(FIELD), dict) else {}
-    out = []
-    for hid, h in shown.items():                         # a verdict on a hypothesis: the human's own word
-        word = given.get(hid) if isinstance(given.get(hid), dict) else {}
-        if word.get("verdict") in _HUMAIN:
-            out.append(knowledge.Lecon(hid, knowledge.VERDICT, _HUMAIN[word["verdict"]], _ref(CARTE, cid)))
-    if banc_confirme(card):
-        truth, genre, ref = ATTAQUE, knowledge.BANC, _ref(BANC_REF, cid)
-    elif card.get("source") == "exercise":
-        return out                                       # rule 4: an exercise's card verdict, never a lesson
+    exercice = card.get("source") == "exercise"
+    # Rule 4: on an exercise's card, no human word is a lesson — neither its card verdict nor a verdict on a
+    # hypothesis (« it was only an exercise »); only the bench's, its verdict proposed and confirmed.
+    out = [] if exercice else _par_hypothese(card, shown, cid)
+    if exercice:
+        truth, genre, ref = (ATTAQUE, knowledge.BANC, _ref(BANC_REF, cid)) if banc_confirme(card) else ("", "", "")
     else:
         truth, genre, ref = verite(card), knowledge.VERDICT, _ref(CARTE, cid)
     if not truth:
@@ -214,6 +224,19 @@ def derniers(lecons) -> list[knowledge.Lecon]:
     return list(last.values())
 
 
+def retraits(cartes, lecons, deja) -> list[knowledge.Lecon]:
+    """For each card read, each of its own occasions (``carte:<id>``, ``banc:<id>``) whose last word in the store
+    is a verdict and that the card no longer says — the human back to « unsure », a card verdict withdrawn, a
+    hypothesis no longer settled, an exercise judged again by hand: a withdrawal (`knowledge.RETIRE`), which
+    takes that word's place, never counted nor applied."""
+    dites = {_cle(le) for le in lecons}
+    refs = {r for c in cartes or () if isinstance(c, dict) and c.get("id")
+            for r in (_ref(CARTE, c["id"]), _ref(BANC_REF, c["id"]))}
+    return [knowledge.Lecon(le.hypothese, le.genre, knowledge.RETIRE, le.ref, auteur=le.auteur)
+            for le in derniers(deja)
+            if le.ref in refs and le.verdict in (knowledge.CONFIRME, knowledge.CONTREDIT) and _cle(le) not in dites]
+
+
 def nouvelles(lecons, deja) -> list[knowledge.Lecon]:
     """Of `lecons`, those the store does not say already as its last word on their occasion."""
     known = {_cle(le): (le.verdict, le.accord, le.texte, le.effet) for le in derniers(deja)}
@@ -246,7 +269,8 @@ def au_cycle(state: dict, store=None) -> int:
 def passe(store=None, cartes=None, dossiers=None, now: datetime | None = None) -> dict:
     """The watch's pass (its housekeeping, every minute): the cards' and the dossiers' events appended,
     then the lessons that relax proposed (`relache.proposer`). Local files only: no call to Azure nor to a
-    model. Returns what it did: {"ajoutes": n, "cartes": [ids of the proposal cards written]}."""
+    model. Returns what it did: {"ajoutes": n, "cartes": [ids of the proposal cards written], "fermees": [ids of
+    the proposal cards closed, their lesson withdrawn]}."""
     from glorfindel import dossier as dossier_, escalations
     from glorfindel.enquiry import evolutions, relache
     cartes = escalations.all_escalations() if cartes is None else cartes
@@ -254,12 +278,16 @@ def passe(store=None, cartes=None, dossiers=None, now: datetime | None = None) -
     lecons = [le for c in cartes if isinstance(c, dict) and c.get("enquete") for le in du_carte(c)]
     lecons += [le for d in dossiers if isinstance(d, dict) for le in du_dossier(d)]
     if not lecons and (store is None and not evolutions.MAGASIN.exists()):
-        return {"ajoutes": 0, "cartes": []}
+        return {"ajoutes": 0, "cartes": [], "fermees": []}
     store = store if store is not None else evolutions.Evolutions()
+    deja, _ = store.lire()
+    lecons += retraits(cartes, lecons, deja)          # a word withdrawn: said in the store, never left standing
     n = ajouter(lecons, store, now=now)
     tout, _ = store.lire()
-    written = relache.proposer(base(), derniers(tout), cartes, now=now or datetime.now(timezone.utc))
-    return {"ajoutes": n, "cartes": written}
+    last = derniers(tout)
+    closed = relache.fermer(base(), last, cartes)
+    written = relache.proposer(base(), last, cartes, now=now or datetime.now(timezone.utc))
+    return {"ajoutes": n, "cartes": written, "fermees": closed}
 
 
 # ── What the human sees (§3.4, §8.2) ──────────────────────────────────────────────────────────────

@@ -269,6 +269,89 @@ def test_the_watchs_pass_reports_the_verdicts_every_minute_never_in_dry_run():
 
 # ── 6. What relaxes, by its two paths (§3.4, Q3) ──────────────────────────────────────────────────
 
+def test_a_verdict_withdrawn_is_withdrawn_from_the_base_and_its_proposal_closed(tmp_path):
+    """M8457: the withdrawal ignored — back to « unsure », the former word stays the last; M8459: the proposal of
+    a lesson whose verdicts were withdrawn left pending, to be accepted in silence."""
+    store = _store(tmp_path)
+    card = _card()
+    hypothesis_verdict.set_hypothesis_verdict(card["id"], "T1486-H2", "right")
+    [lesson_id] = ap.passe(store, now=NOW)["cartes"]
+    hypothesis_verdict.set_hypothesis_verdict(card["id"], "T1486-H2", "unsure")
+    done = ap.passe(store, now=NOW)
+    assert done["ajoutes"] == 1 and done["fermees"] == [lesson_id] and done["cartes"] == []
+    rows, _ = store.lire()
+    assert [le.verdict for le in rows if le.hypothese == "T1486-H2" and le.genre == "verdict"] == ["confirme", "retire"]
+    h2 = _evolved(rows)["T1486-H2"]
+    assert (h2.confirmations, h2.contradictions, h2.en_attente_accord, h2.etat) == (0, 0, (), "mesuree")
+    closed = escalations.card_of(lesson_id)
+    assert closed["status"] == "resolved" and closed["resolution"] == relache.RETIREE
+    with pytest.raises(ValueError):
+        hypothesis_verdict.accept_lesson(lesson_id, 7)
+    assert ap.passe(store, now=NOW) == {"ajoutes": 0, "cartes": [], "fermees": []}
+
+
+def test_a_card_verdict_withdrawn_takes_back_what_it_contested(tmp_path):
+    """M8457: a false alarm, then « unsure » — H2 stays contested by a verdict no one gives any more."""
+    store = _store(tmp_path)
+    card = _card()
+    _judge_card(card, "wrong", verdict_cause.FALSE_ALARM)
+    ap.passe(store, now=NOW)
+    assert _evolved(store.lire()[0])["T1486-H2"].etat == "contestee"
+    _judge_card(card, "unsure")
+    ap.passe(store, now=NOW)
+    ev = _evolved(store.lire()[0])
+    assert ev["T1486-H2"].etat == "mesuree" and ev["T1486-H2"].contradictions == 0
+    assert {le.verdict for le in ap.derniers(store.lire()[0])} == {"retire"}
+
+
+def test_an_exercises_verdict_on_a_hypothesis_teaches_nothing(tmp_path):
+    """M8456: a verdict on a hypothesis of an exercise's card read as the human's — « it was only an exercise »
+    relaxes H2 on the bench's VM."""
+    store = _store(tmp_path)
+    card = _exercise_card()
+    hypothesis_verdict.set_hypothesis_verdict(card["id"], "T1486-H2", "right")
+    assert ap.du_carte(escalations.card_of(card["id"])) == []
+    assert ap.passe(store, now=NOW) == {"ajoutes": 0, "cartes": [], "fermees": []}
+    confirmed = _confirmed(escalations.card_of(card["id"]))         # the bench's, by the declared attack only
+    assert {(le.genre, le.ref) for le in ap.du_carte(confirmed)} == {("banc", f"banc:{card['id']}")}
+
+
+def test_a_lesson_no_one_could_accept_is_never_carded(tmp_path):
+    """M8458: a card of the client's layer written on an object broader than one VM (a scale set): refused at
+    its acceptance, proposed again every 30 days."""
+    vmss = f"/subscriptions/{SUB}/resourceGroups/rg-example/providers/Microsoft.Compute/virtualMachineScaleSets/ss-01"
+    card = _card(resource_id=vmss, signal_id="sig-vmss")
+    hypothesis_verdict.set_hypothesis_verdict(card["id"], "T1486-H2", "right")
+    [p] = [p for p in relache.propositions(ap.base(), ap.du_carte(escalations.card_of(card["id"])),
+                                           escalations.all_escalations()) if p.chemin == relache.COUCHE]
+    assert p.vm == vmss and not relache.etroite(relache.lecon_de(p))
+    assert ap.passe(_store(tmp_path), now=NOW)["cartes"] == []
+    assert [c for c in escalations.all_escalations() if c["escalation_type"] == escalations.LESSON_TYPE] == []
+
+
+def test_the_consoles_routes_answer_with_the_token_and_the_origin():
+    pytest.importorskip("fastapi")
+    pytest.importorskip("httpx")
+    from tests.unit.console_client import console
+    client = console()
+    card = _card()
+    url = f"/api/escalations/{card['id']}/hypotheses/T1486-H2/verdict"
+    assert client.post(url, json={"verdict": "right"}).json() == {"ok": True, "hypothese": "T1486-H2", "verdict": "right"}
+    assert "error" in client.post(url, json={"verdict": "maybe"}).json()
+    assert console(token=None).post(url, json={"verdict": "wrong"}).status_code in (401, 403)
+    assert escalations.card_of(card["id"])["hypothesis_verdicts"]["T1486-H2"]["verdict"] == "right"
+    [lesson_id] = ap.passe(now=NOW)["cartes"]
+    accept = f"/api/escalations/{lesson_id}/lesson/accept"
+    assert "error" in client.post(accept, json={"jours": 31}).json()
+    assert "error" in client.post(accept, json={"jours": "7"}).json()
+    assert console(token=None).post(accept, json={"jours": 7}).status_code in (401, 403)
+    said = client.post(accept, json={"jours": 7}).json()
+    assert said["ok"] is True and said["echeance"] == escalations.card_of(lesson_id)["lecon"]["acceptee"]["echeance"]
+    view = client.get("/api/enquiry/learned").json()
+    assert view["couche"][0]["carte"] == lesson_id and view["modele"].startswith("la graine seule")
+    assert console(token=None).get("/api/enquiry/learned").status_code in (401, 403)
+
+
 def test_a_lesson_proper_to_the_environment_becomes_a_card_narrow_and_dated(tmp_path):
     store = _store(tmp_path)
     card = _card()

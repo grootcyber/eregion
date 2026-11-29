@@ -186,15 +186,15 @@ def proposer(base: knowledge.Base, lecons, cartes, now: datetime) -> list[str]:
         sid = cle(p.vm, p.regle, p.hypothese)
         if _deja(cartes, sid, now):
             continue
+        if not etroite(lecon_de(p)):
+            continue                                   # never a card no one could accept (a scale set, a pattern)
         grave = (" Technique grave : la carte qui propose de contenir reste (§7.3) — la leçon acceptée n'écrit que du "
                  "texte, pour l'humain (et pour le modèle avec ENQ6b)." if p.grave else "")
         reason = (f"Leçon qui relâche, propre à {group_and_name(p.vm)} et à la règle {p.regle} : {p.hypothese} — "
                   f"« {knowledge_plat(p.enonce)[:200]} ». Proposée par des verdicts humains sur ses cartes ; elle "
                   "n'applique rien seule. L'accepter la limite à cette VM, cette règle et cette hypothèse, jusqu'à "
                   f"une échéance (au plus {JOURS_MAX} jours)." + grave)
-        lecon = {"hypothese": p.hypothese, "technique": p.technique, "enonce": p.enonce[:300], "vm": p.vm,
-                 "regle": p.regle, "motif": p.hypothese, "grave": p.grave, "sources": list(p.sources),
-                 "jours_proposes": JOURS_DEFAUT, "jours_max": JOURS_MAX}
+        lecon = lecon_de(p)
         written.append(escalations.record(
             signal_id=sid, resource_id=p.vm, action="", escalation_type=escalations.LESSON_TYPE, reason=reason,
             ttp=p.technique, rule_name=p.regle, lecon=lecon,
@@ -202,6 +202,31 @@ def proposer(base: knowledge.Base, lecons, cartes, now: datetime) -> list[str]:
                              "un job connu) ; sinon acquitter la carte : rien ne relâche.",
                              "Une leçon vraie pour tout client passe par une PR sur la graine, jamais par cette carte."]))
     return written
+
+
+def lecon_de(p: Proposition) -> dict:
+    """The lesson a card of the client's layer carries, from its proposal."""
+    return {"hypothese": p.hypothese, "technique": p.technique, "enonce": p.enonce[:300], "vm": p.vm,
+            "regle": p.regle, "motif": p.hypothese, "grave": p.grave, "sources": list(p.sources),
+            "jours_proposes": JOURS_DEFAUT, "jours_max": JOURS_MAX}
+
+
+RETIREE = ("leçon retirée : les verdicts qui la proposaient ont été retirés ou ne relâchent plus — rien ne "
+           "relâche, la carte ne s'accepte plus")
+
+
+def fermer(base: knowledge.Base, lecons, cartes) -> list[str]:
+    """The cards of the client's layer still pending whose lesson no longer waits — its verdicts withdrawn
+    (« unsure »), or turned — closed and said (`RETIREE`): never left to be accepted in silence. The ids closed."""
+    from glorfindel import escalations
+    vivantes = {cle(p.vm, p.regle, p.hypothese) for p in propositions(base, lecons, cartes) if p.chemin == COUCHE}
+    closed = []
+    for c in cartes or ():
+        if (isinstance(c, dict) and c.get("escalation_type") == escalations.LESSON_TYPE
+                and c.get("status") == "pending" and c.get("signal_id") not in vivantes):
+            escalations.resolve(str(c.get("id")), RETIREE)
+            closed.append(str(c.get("id")))
+    return closed
 
 
 def etroite(lecon: dict) -> bool:

@@ -4,7 +4,9 @@ glorfindel/enquiry/relache.py, glorfindel/hypothesis_verdict.py, glorfindel/bot_
 exercise »; a fact of the guest that changes a state; an event rewritten; the bot's signature without the verdicts; a
 lesson of the bench without the confirmed verdict; a lesson of the client's layer without a deadline, or broader than
 its object (two). And two of the lot: the learned states shown to the model before ENQ6b; the floor of a grave
-technique that reads the client's layer. M8410–M8419, measured by tests/unit/test_enquiry_learning.py."""
+technique that reads the client's layer. From its review (M8456–M8459): a verdict on a hypothesis of an exercise
+read as the human's; a word withdrawn left standing; a card of the layer no one could accept; a proposal whose
+verdicts were withdrawn left pending. M8410–M8419, M8456–M8459, measured by tests/unit/test_enquiry_learning.py."""
 LEARN = "glorfindel/enquiry/apprentissage.py"
 RELAX = "glorfindel/enquiry/relache.py"
 STORE = "glorfindel/enquiry/evolutions.py"
@@ -20,8 +22,8 @@ MUTANTS = [
      "                                       accord=_ref(CARTE, cid)))\n"),
     ("M8411", "an exercise that learns « it is an exercise »: its card judged a false alarm by hand read as the truth "
      "(ENQ6a, §3.3 rule 4)", LEARN,
-     "    elif card.get(\"source\") == \"exercise\":\n",
-     "    elif False:\n"),
+     "    if exercice:\n",
+     "    if False:\n"),
     ("M8412", "a fact of the guest that changes a state: the code's verdict on Perf weighed as a human's (ENQ6a, "
      "§3.3, §3.5)", LEARN,
      "            out.append(knowledge.Lecon(hid, knowledge.LECTURE, _TENU[verdict], ref,\n",
@@ -58,6 +60,23 @@ MUTANTS = [
      "    if _r.actives(_e.all_escalations()):\n"
      "        return floor, ceiling\n"
      "    said = _phrase(d[\"action\"], signal, enquete)\n"),
+    ("M8456", "an exercise that learns « it is an exercise » by a verdict on one of its hypotheses: H2 « right » on "
+     "the bench's VM relaxes it there (ENQ6a, its review, §3.3 rule 4)", LEARN,
+     "    out = [] if exercice else _par_hypothese(card, shown, cid)\n",
+     "    out = _par_hypothese(card, shown, cid)\n"),
+    ("M8457", "a word withdrawn left standing: back to « unsure », the former verdict stays the last word (ENQ6a, "
+     "its review)", LEARN,
+     "    lecons += retraits(cartes, lecons, deja)          # a word withdrawn: said in the store, never left standing\n",
+     ""),
+    ("M8458", "a card of the client's layer no one could accept: a scale set's, refused at its acceptance and "
+     "proposed again (ENQ6a, its review, §3.4)", RELAX,
+     "        if not etroite(lecon_de(p)):\n"
+     "            continue                                   # never a card no one could accept (a scale set, a pattern)\n",
+     ""),
+    ("M8459", "a proposal whose verdicts were withdrawn left pending, to be accepted in silence (ENQ6a, its review)",
+     LEARN,
+     "    closed = relache.fermer(base(), last, cartes)\n",
+     "    closed = []\n"),
 ]
 
 TESTS = {
@@ -71,4 +90,8 @@ TESTS = {
     "M8417": f"{_T}::test_a_lesson_of_the_layer_is_never_broader_than_its_object",
     "M8418": f"{_T}::test_the_model_sees_the_seed_to_the_byte_with_a_base_that_learned",
     "M8419": f"{_T}::test_a_grave_technique_is_never_relaxed_the_floor_reads_no_lesson",
+    "M8456": f"{_T}::test_an_exercises_verdict_on_a_hypothesis_teaches_nothing",
+    "M8457": f"{_T}::test_a_verdict_withdrawn_is_withdrawn_from_the_base_and_its_proposal_closed",
+    "M8458": f"{_T}::test_a_lesson_no_one_could_accept_is_never_carded",
+    "M8459": f"{_T}::test_a_verdict_withdrawn_is_withdrawn_from_the_base_and_its_proposal_closed",
 }

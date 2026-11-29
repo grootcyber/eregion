@@ -47,10 +47,11 @@ class LocalReads:
             return
         from glorfindel.enquiry import apprentissage
         done = apprentissage.passe()
-        if done["cartes"]:
+        if done["cartes"] or done["fermees"]:
             with self._output_lock:
                 self.console.print(f"[dim]Enquête : {len(done['cartes'])} leçon(s) qui relâchent proposée(s) "
-                                   "sur une carte (à accepter, étroites et datées)[/dim]")
+                                   f"sur une carte (à accepter, étroites et datées), {len(done['fermees'])} "
+                                   "fermée(s), leurs verdicts retirés[/dim]")
 
     def _judge_drill(self) -> None:
         """DRL1b (#613): every minute, the drill of the week judged — its last occurrence's verdict,

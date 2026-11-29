@@ -318,7 +318,11 @@ SOURCES_D_ETAT = frozenset({BANC, VERDICT})
 SEUIL_CONTESTE = 0.8                          # contested once their contradictions reach it (EH14 sets it)
 
 CONTREDIT, PROPOSE, REQUALIFIE = "contredit", "propose", "requalifie"
-VERDICTS = (CONFIRME, CONTREDIT, PROPOSE, REQUALIFIE)
+# ENQ6a (#1312): a word withdrawn — the human back to « unsure », a hypothesis no longer settled on its card. It
+# takes the place of the former word on its occasion (`apprentissage.derniers`), with no direction: never
+# counted, never applied, never waiting for an accord.
+RETIRE = "retire"
+VERDICTS = (CONFIRME, CONTREDIT, PROPOSE, REQUALIFIE, RETIRE)
 
 
 @dataclass(frozen=True)
