@@ -57,7 +57,8 @@ the measure (a lot's file renamed `_…`, moved into a sub-directory).
   INV8 were: the night no longer freezes a sequence alone, its PR stays open and the morning's report
   proposes it (NOC1b) — or the mutation's harness (`scripts/mutation_check.py`, `scripts/mutant_anchors.py`,
   `scripts/mutants/*.json`); or what opens the issue of an invariant night's counterexample
-  (`scripts/nightly_invariants.py` and its tests, NGT1);
+  (`scripts/nightly_invariants.py` and its tests, NGT1), and the workflows' patches Jonathan applies
+  (`docs/patches/`);
 - changes or removes a named threshold or ceiling: a module-level number of
   `tests/unit/test_file_sizes.py`, `tests/unit/test_docs_budget.py` or `glorfindel/read_budget.py`, in
   either direction (raising a ceiling loosens it, lowering a floor or a budget too, and the guard does
@@ -124,6 +125,8 @@ PROTECTED = (
                                       "(NGT1): a question for Jonathan"),
     ("tests/unit/test_nightly_invariants.py", "touches the tests of what opens the issue of an invariant "
                                               "night's counterexample (NGT1): a question for Jonathan"),
+    ("docs/patches/", "touches a workflow's patch that Jonathan applies himself (docs/patches/, NGT1): a "
+                      "question for Jonathan"),
     ("tests/unit/hypothesis_seed*", "touches the seed the invariant nights draw (SEED1): a question for Jonathan"),
     ("tests/unit/test_hypothesis_seed.py", "touches the tests of the seed the invariant nights draw (SEED1): a "
                                            "question for Jonathan"),

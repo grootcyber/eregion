@@ -443,6 +443,8 @@ def test_a_mutant_removed_or_marked_through_the_real_loader():
                                       "Jonathan"),
     ("tests/unit/test_nightly_invariants.py", "the tests of what opens the issue of an invariant night's "
                                               "counterexample (NGT1): a question for Jonathan"),
+    ("docs/patches/NGT1-invariants-issues.patch", "a workflow's patch that Jonathan applies himself (docs/patches/, "
+                                                  "NGT1): a question for Jonathan"),
     ("tests/unit/hypothesis_seed.py", "the seed the invariant nights draw (SEED1): a question for Jonathan"),
     ("tests/unit/test_hypothesis_seed.py", "the tests of the seed the invariant nights draw (SEED1): a question "
                                            "for Jonathan"),
