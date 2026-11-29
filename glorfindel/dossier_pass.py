@@ -24,12 +24,14 @@ found room by `SETTLE_S` says « non composé » on its card, with what held the
 never: it waits until the budget lets it read. A dossier written before DOS4 (no `lectures`) is left as it is.
 
 **The reads of KQL** (DOS5, #1309; `glorfindel/dossier_guest.py`): the five reads of Log Analytics of
-`glorfindel/enquiry/guest.py`, on their own steps (`due_kql`: all at the first pass, then those to read again,
-`kql_a_relire`, at each mark) and **their own budget** (`read_budget.DOSSIER_LA`; the maintainer's decision of
+`glorfindel/enquiry/guest.py`, on their own steps (`due_kql`: all at the first pass; those their budget held,
+`kql_tenues`, at every pass it has room; those whose window was open, `kql_a_relire`, at each mark) and **their
+own budget** (`read_budget.DOSSIER_LA`; the maintainer's decision of
 29/11, « un budget à lui »), apart from ARM's: the strict order of ARM never holds them, and a fact of KQL never
 says « not composed » for ARM. In a pass, after the reads of ARM of the same dossier (whose vault's jobs and
 VM's system they read), before its settling. A query held by its budget is « not composed », said, and read
-again at the next mark. Their runner is the watch's (`glorfindel/watch/dossier_tasks.py`: the workspace of the
+again at the next pass with room: the budget bounds the load, the settling (T + SETTLE_S) the time. F1's
+summary is recomposed after them, when ARM's reads are made. Their runner is the watch's (`glorfindel/watch/dossier_tasks.py`: the workspace of the
 configuration); none given, each is refused, said. F2's ratio, the host beside the guest, is composed once both
 series are in the dossier.
 
@@ -101,19 +103,23 @@ def due(doc: dict, now: datetime) -> tuple[str, list[str]]:
     return "", []
 
 
-def due_kql(doc: dict, now: datetime) -> list[str]:
-    """DOS5: the reads of Log Analytics due now — all at their first pass, then those to read again
-    (`kql_a_relire`) at a mark past their last reading — whatever the steps of ARM."""
+def due_kql(doc: dict, now: datetime, room: bool = True) -> list[str]:
+    """DOS5: the reads of Log Analytics due now, whatever the steps of ARM — all at their first pass; those
+    their budget held (`kql_tenues`) at every pass it leaves `room` (the budget bounds the load, the settling
+    at T + SETTLE_S the time: no read waits for a mark); those whose window was open (`kql_a_relire`) at a mark
+    past their last reading."""
     lec = doc.get("lectures")
     if not doc.get("compose") or not isinstance(lec, dict) or lec.get("etat") in (NOT_COMPOSED, SETTLED, "sans_lecture"):
         return []
     if not lec.get("kql_faites_a"):
         return list(GUEST_READS)
     t, last = _when(doc.get("T")), _when(lec.get("kql_faites_a"))
-    again = [i for i in lec.get("kql_a_relire") or [] if i in GUEST_READS]
-    if t is None or last is None or not again:
+    if t is None or last is None:
         return []
-    return again if any(last < t + timedelta(seconds=m) <= now for m in MARKS_S) else []
+    held = set(lec.get("kql_tenues") or []) if room else set()
+    if any(last < t + timedelta(seconds=m) <= now for m in MARKS_S):
+        held |= set(lec.get("kql_a_relire") or [])
+    return [i for i in GUEST_READS if i in held]
 
 
 def _summary(etat: str, dit: str, now: datetime, pourquoi: str = "", valeurs=None) -> dict:
@@ -151,9 +157,7 @@ def _apply(doc: dict, readings: dict, calls: int, step: str, t: datetime, now: d
     lec.update(etat=DONE, faites_a=now.isoformat(), etats=etats, a_relire=again,
                appels=int(lec.get("appels") or 0) + calls, passes=[*(lec.get("passes") or []), now.isoformat()][-8:])
     lec.pop("attente_budget_depuis", None)
-    unread = sorted(i for i, e in etats.items() if catalog.CARD_STATE[e] == ILLISIBLE)
-    new.append(_summary(LU, f"lectures d'Azure faites ({lec['appels']} appel(s) ARM, {lec.get('requetes', 0)} requête(s) KQL)" + (
-        f" ; illisibles : {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats}))
+    new.append(_done(lec, now))
     merged = _merged(doc, new)
     if "host_metrics" in readings:                       # DOS5: F2, the host beside the guest
         merged = _with_ratio(merged, now)
@@ -162,18 +166,33 @@ def _apply(doc: dict, readings: dict, calls: int, step: str, t: datetime, now: d
             "etapes": {**(doc.get("etapes") or {}), step.replace(" ", "_"): now.isoformat()}}
 
 
+def _done(lec: dict, now: datetime) -> dict:
+    """F1's summary once the reads of ARM are made: their calls, the queries of KQL, what is unreadable."""
+    etats = lec.get("etats") or {}
+    unread = sorted(i for i, e in etats.items() if catalog.CARD_STATE.get(e) == ILLISIBLE)
+    return _summary(LU, f"lectures d'Azure faites ({lec.get('appels', 0)} appel(s) ARM, {lec.get('requetes', 0)} requête(s) KQL)" + (
+        f" ; illisibles : {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats})
+
+
 def _apply_kql(doc: dict, guest: dict, t: datetime, now: datetime) -> dict:
     """DOS5: the facts of KQL of this pass, and where their reads are — their states in `etats`, beside ARM's;
-    `kql_faites_a`, `kql_a_relire` (what is waiting, its window open, or held by its budget), `requetes`."""
+    `kql_faites_a`, `kql_a_relire` (what is waiting or its window open: read again at the next mark),
+    `kql_tenues` (what its budget held: read again at the next pass it has room), `requetes`; F1's summary
+    recomposed when ARM's reads are made, so it says the queries and the states of this pass."""
     readings = dict(guest["readings"])
     new = dossier_guest.facts(readings, str(doc.get("resource_id") or ""), t, now, starts=guest["starts"],
                               backup_state=guest["backup"][0], backup_why=guest["backup"][1], system=guest["system"])
     lec = dict(doc.get("lectures") or {})
-    open_ = [i for i, r in readings.items() if r.etat == catalog.EN_ATTENTE or dossier_guest.retry(r)
+    open_ = [i for i, r in readings.items() if r.etat == catalog.EN_ATTENTE
              or (r.etat == catalog.LIGNES and not complete(i, t, now))]
-    again = sorted((set(lec.get("kql_a_relire") or []) - set(readings)) | set(open_))
+    held = [i for i, r in readings.items() if dossier_guest.retry(r)]
     lec.update(etats={**(lec.get("etats") or {}), **{i: r.etat for i, r in readings.items()}},
-               kql_faites_a=now.isoformat(), kql_a_relire=again, requetes=int(lec.get("requetes") or 0) + guest["queries"])
+               kql_faites_a=now.isoformat(),
+               kql_a_relire=sorted((set(lec.get("kql_a_relire") or []) - set(readings)) | set(open_)),
+               kql_tenues=sorted((set(lec.get("kql_tenues") or []) - set(readings)) | set(held)),
+               requetes=int(lec.get("requetes") or 0) + guest["queries"])
+    if lec.get("etat") == DONE:
+        new.append(_done(lec, now))
     merged = _merged(doc, new)
     if dossier_guest.SERIE in readings:
         merged = _with_ratio(merged, now)
@@ -292,6 +311,12 @@ def _read(connector, doc: dict, ids: list[str], t: datetime | None, now: datetim
     return {i: catalog.Reading(i, catalog.ECHEC, why=why) for i in ids}, 0
 
 
+def _room_left(budget) -> bool:
+    """DOS5: the dossier's budget of Log Analytics leaves a query this minute."""
+    cap = budget.per_min()
+    return bool(cap) and sum(budget.used().values()) < cap
+
+
 def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kql_why: str = "",
                la_budget=None) -> list[dict]:
     """One pass of the `dossier` thread over every dossier on disk, in their order. Returns
@@ -311,7 +336,7 @@ def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kq
     runner = (kql, kql_why, la_budget or read_budget.DOSSIER_LA)
     for path, doc in sorted(dossier.dossiers(), key=lambda p: _priority(p[1])):
         step, ids = due(doc, now)
-        kql_ids = due_kql(doc, now)
+        kql_ids = due_kql(doc, now, room=_room_left(runner[2]))
         if not step and not kql_ids:
             continue
         line = {"vm": str(doc.get("vm") or ""), "dossier": path.name, "etape": step or "kql"}

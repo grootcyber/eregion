@@ -4,10 +4,11 @@ Log Analytics, never on Azure; no model.
 
 The property of the lot, held at each fact: its query's window is absolute (two `datetime()` literals anchored
 on the signal's hour, never an `ago()`), its values are checked literals (SEC4c), its query is on this VM alone;
-a query that fails, answers in another shape, or is held by the budget it shares with the detection is
-unreadable, said — never absent, never empty. F2 sets the guest's minute beside the host's minute after it
+a query that fails, answers in another shape, or is held by its own budget (the dossier's, apart from the
+detection's: the maintainer's decision of 29/11) is unreadable, said — never absent, never empty — and a read
+held is made again at the next pass with room. F2 sets the guest's minute beside the host's minute after it
 (DH5); F4a says « no `Accepted` line », never « nobody »; Syslog's facts are forgeable. Mutants M6990–M6994,
-M8406–M8409 (`scripts/mutants/DOS5.py`). No query here runs against a workspace: the KQL is never executed, its
+M8406–M8409, M8423–M8427, M8452–M8453 (`scripts/mutants/DOS5.py`). No query here runs against a workspace: the KQL is never executed, its
 text is what is checked, and the rows are those the query writes, given by hand (DH8, DH9: to measure).
 """
 from __future__ import annotations
@@ -30,7 +31,8 @@ VM_LIT = '_ResourceId =~ "/subscriptions/s/resourceGroups/rg-bench/providers/Mic
 def _env(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     for var in ("GLORFINDEL_WEBHOOK_URL", "DISCORD_BOT_TOKEN", "EREGION_REF", "EREGION_REVISION",
-                "GLORFINDEL_OWN_CALLERS", "GLORFINDEL_ARM_BUDGET_PER_MIN", "GLORFINDEL_LA_BUDGET_PER_MIN"):
+                "GLORFINDEL_OWN_CALLERS", "GLORFINDEL_ARM_BUDGET_PER_MIN", "GLORFINDEL_LA_BUDGET_PER_MIN",
+                "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("AZURE_CLIENT_ID", "55555555-5555-5555-5555-555555555555")
     monkeypatch.setenv("GLORFINDEL_BACKUP_VAULT", "rsv-bench")
@@ -95,7 +97,8 @@ class Kql:
 
 
 def _la(cap: int = read_budget.MINIMUM_KQL, clock=None) -> read_budget.ReadBudget:
-    """The dossier's own budget of Log Analytics, as `read_budget.DOSSIER_LA` is made (one pass by default)."""
+    """The dossier's own budget of Log Analytics, as `read_budget.DOSSIER_LA` is made — at one pass here unless
+    the test says another cap: what the passes below spend is then exactly counted."""
     return read_budget.ReadBudget("Log Analytics (dossier)", "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", cap,
                                   floor=read_budget.MINIMUM_KQL, **({"clock": clock} if clock else {}))
 
@@ -359,11 +362,13 @@ def test_the_dossier_s_budget_held_the_facts_say_not_composed_its_variable_and_a
     f = _facts(path)[("F3a", "recurrence")]
     assert f["etat"] == "illisible" and f["pourquoi"] == (
         "not composed: the dossier's Log Analytics budget of the minute is held (5 of 5 queries, "
-        "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN); read again at the next mark")
-    assert set(GUEST_READS) <= set(_doc(path)["lectures"]["kql_a_relire"])
-    tick[0] = 120.0                                                   # a new minute, and the mark of T + 5
-    _pass(w, kql, now=T + timedelta(minutes=5, seconds=30), la=la)
+        "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN); read again at the next pass with room")
+    assert set(GUEST_READS) <= set(_doc(path)["lectures"]["kql_tenues"])
+    assert _pass(w, kql, now=T + timedelta(minutes=2, seconds=30), la=la) == []     # no room: nothing, no churn
+    tick[0] = 120.0                                                   # a new minute, before any mark (T + 5)
+    _pass(w, kql, now=T + timedelta(minutes=3), la=la)
     assert _facts(path)[("F3a", "recurrence")]["etat"] == "lu" and la.used() == {"dossier": 5}
+    assert _doc(path)["lectures"]["kql_tenues"] == []
 
 
 def test_the_dossier_s_budget_held_is_said_in_the_watch_s_log_once_an_episode(monkeypatch):
@@ -397,14 +402,15 @@ def test_a_dossier_budget_under_one_pass_is_raised_to_it_and_said_at_the_start(m
             "dossier, 5 appels)") in read_budget.notes()
 
 
-def test_the_caps_on_log_analytics_past_half_the_identity_s_minute_are_said_at_the_start(monkeypatch):
+def test_the_caps_on_log_analytics_past_the_prudent_sum_are_said_at_the_start(monkeypatch):
     """Every reader of Log Analytics runs under one identity (about 200 queries in 30 s): the caps must add up
-    to at most 200 a minute, so a whole minute spent in one window of 30 s stays under the limit."""
-    assert read_budget.LA_SAFE_PER_MIN == 200 and read_budget.ceiling_note() == ""     # 120 + 5 by default
-    monkeypatch.setenv("GLORFINDEL_LA_BUDGET_PER_MIN", "190")
-    monkeypatch.setenv("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", "20")
+    to at most 180 a minute, so a whole minute spent in one window of 30 s stays a tenth under the limit — as
+    long as the detection stays under its threshold, which it is never held to."""
+    assert read_budget.LA_SAFE_PER_MIN == 180 and read_budget.DOSSIER_LA.per_min() == 20
+    assert read_budget.ceiling_note() == ""                                               # 120 + 20 by default
+    monkeypatch.setenv("GLORFINDEL_LA_BUDGET_PER_MIN", "170")
     said = read_budget.ceiling_note()
-    assert "190 (GLORFINDEL_LA_BUDGET_PER_MIN) + 20 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) = 210" in said
+    assert "170 (GLORFINDEL_LA_BUDGET_PER_MIN) + 20 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) = 190" in said
     assert said in read_budget.notes()
     monkeypatch.setenv("GLORFINDEL_LA_BUDGET_PER_MIN", "0")
     assert "no threshold" in read_budget.ceiling_note()
@@ -549,3 +555,56 @@ def test_every_read_of_kql_is_complete_before_the_dossier_settles():
     from glorfindel.dossier_platform import SETTLE_S
     for read_id in GUEST_READS:
         assert dossier_guest.done_at(read_id, T) <= T + timedelta(seconds=SETTLE_S), read_id
+
+
+# ── Several dossiers at once, and F1's summary (the review's third round) ─────────────────────────────
+
+def _dossiers(w: World, n: int) -> list:
+    """`n` dossiers of the same VM and the same T: an incident whose cycles come together."""
+    paths = []
+    for k in range(n):
+        state = _state(w.vm)
+        state["signal"]["signal_id"] += f"-{k}"
+        paths.append(dossier.DOSSIER_DIR / dossier.at_cycle_end(state, True, "real", "", now=T.timestamp() + 60))
+    return paths
+
+
+def test_dossiers_arriving_together_each_reads_whole_as_its_budget_has_room():
+    """M8452: a read held by its budget left for the next mark — four dossiers of one incident on a budget of
+    one pass a minute: one reads at T + 1, the next at the mark of T + 5, two stay « not composed ». Read again
+    at each pass with room, the four read whole by T + 4: the budget bounds the load, the settling the time."""
+    tick = [0.0]
+    la, kql = _la(clock=lambda: tick[0]), Kql()
+    w = World(at=T + timedelta(minutes=1)).bree()
+    paths = _dossiers(w, 4)
+    for minute in range(1, 5):                                       # a pass a minute, a new minute each time
+        tick[0] = 61.0 * minute
+        _pass(w, kql, now=T + timedelta(minutes=minute), la=la)
+    for path in paths:
+        held = [f for f in _doc(path)["faits"] if str(f.get("pourquoi") or "").startswith("not composed")]
+        assert held == [], path.name
+        assert _facts(path)[("F3a", "recurrence")]["etat"] == "lu"
+    assert len(kql.sent) == 20
+
+
+def test_dossiers_arriving_together_on_the_default_budget_read_whole_in_their_first_minute(monkeypatch):
+    own = read_budget.ReadBudget("Log Analytics (dossier)", "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN",
+                                 read_budget.DOSSIER_LA_DEFAULT, floor=read_budget.MINIMUM_KQL)
+    monkeypatch.setattr(read_budget, "DOSSIER_LA", own)
+    w, kql = World().bree(), Kql()
+    paths = _dossiers(w, 4)
+    dossier_pass.reads_pass(w.c, now=w.now, budget=_budget(), kql=kql)
+    assert len(kql.sent) == 20 and own.used() == {"dossier": 20}
+    assert all(_facts(p)[("F4b", "ssh_failed")]["etat"] == "lu" for p in paths)
+
+
+def test_f1_s_summary_says_the_queries_and_the_states_of_kql_of_its_pass():
+    """M8453: F1's summary written before the reads of KQL — « 0 requête(s) KQL », their states absent, where
+    five were made."""
+    w, kql = World().bree(), Kql(fails=["ssh_logins"])
+    path = _dossier(w)
+    _pass(w, kql)
+    summary = _facts(path)[("F1", "platform_reads")]
+    assert "7 appel(s) ARM, 5 requête(s) KQL" in summary["dit"] and "ssh_logins" in summary["dit"]
+    etats = summary["valeurs"]["etats"]
+    assert etats["ssh_logins"] == "echec" and etats["perf_recurrence"] == "lignes" and etats["backup_jobs"] == "lignes"

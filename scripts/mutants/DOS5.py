@@ -4,7 +4,7 @@ logins (glorfindel/enquiry/guest.py, glorfindel/dossier_guest.py, glorfindel/dos
 absolute window, its values checked literals (SEC4c), on this VM alone, on their own budget of Log Analytics,
 apart from the detection's (the maintainer's decision of 29/11, « un budget à lui ») and from ARM's strict order;
 a query that fails, is held or answers in another shape is said, never empty, never absent. M6990–M6994 (the five
-of §11), M8406–M8409 and, from the review, M8423–M8427, measured by tests/unit/test_dossier_kql.py."""
+of §11), M8406–M8409 and, from the review, M8423–M8427 and M8452–M8453, measured by tests/unit/test_dossier_kql.py."""
 GUEST = "glorfindel/dossier_guest.py"
 READS = "glorfindel/enquiry/guest.py"
 PASS = "glorfindel/dossier_pass.py"
@@ -65,6 +65,14 @@ MUTANTS = [
      "them again (DOS5, review)", PASS,
      '        return {**doc, "lectures": lec, "faits": [_settle_kql(f, t, now) for f in _merged(doc, [summary])]}\n',
      '        return {**doc, "lectures": lec, "faits": _merged(doc, [summary])}\n'),
+    ("M8452", "a read held by its budget left for the next mark: dossiers of one incident arriving together, "
+     "the later ones stay « not composed » though the budget has room (DOS5, review, third round)", PASS,
+     "    held = set(lec.get(\"kql_tenues\") or []) if room else set()\n",
+     "    held = set()\n"),
+    ("M8453", "F1's summary written before the reads of KQL: « 0 requête(s) KQL », their states absent (DOS5, "
+     "review, third round)", PASS,
+     "    if lec.get(\"etat\") == DONE:\n        new.append(_done(lec, now))\n",
+     ""),
 ]
 
 TESTS = {
@@ -82,4 +90,7 @@ TESTS = {
     "M8425": f"{_T}::test_the_reads_of_kql_never_wait_behind_arm_and_never_say_not_composed_for_it",
     "M8426": f"{_T}::test_the_vm_s_system_not_read_keeps_syslog_s_rows_and_never_says_its_absence_empty",
     "M8427": f"{_T}::test_a_dossier_not_composed_on_arm_keeps_its_facts_of_kql_and_settles_what_waits",
+    "M8452": f"{_T}::test_dossiers_arriving_together_each_reads_whole_as_its_budget_has_room "
+             f"{_T}::test_the_dossier_s_budget_held_the_facts_say_not_composed_its_variable_and_are_read_again",
+    "M8453": f"{_T}::test_f1_s_summary_says_the_queries_and_the_states_of_kql_of_its_pass",
 }

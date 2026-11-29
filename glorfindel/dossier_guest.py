@@ -12,8 +12,9 @@ watch's `dossier` thread after DOS4's reads of ARM (`glorfindel/dossier_pass.py`
   maintainer's decision of 29/11, « un budget à lui »: the rule of 24/11, one budget per service, extended to
   the dossier's KQL): counted apart from the detection's, which never waits on it, as it never waits on the
   detection. One `take` a query; refused, the read is `refusee` with why (« not composed: … », the budget's
-  variable and cap), the fact unreadable, never absent — and read again at the next mark (`retry`). Its floor
-  is one pass (5 queries); 0: the dossier reads nothing of Log Analytics, said;
+  variable and cap), the fact unreadable, never absent — and read again at the next pass its budget has room
+  (`retry`), never left for a mark. 20 a minute by default, its floor one pass (5 queries); 0: the dossier
+  reads nothing of Log Analytics, said;
 - a query that fails is `echec` with why, never rows; an answer of another shape too. No runner given (no
   workspace configured: the watch builds it, `glorfindel/watch/dossier_tasks.py`): `refusee`, said. A
   Windows VM: the reads of Syslog `sans_objet`, not run.
@@ -65,7 +66,7 @@ SOURCE = {"perf_minute_series": "Perf (the guest's agent)", "perf_recurrence": "
           "guest_context": "Syslog (the guest)", "ssh_logins": "Syslog (the guest)"}
 NO_WORKSPACE = "no Log Analytics workspace configured (monitoring_backends): nothing is read"
 BUDGET_HELD = ("not composed: the dossier's Log Analytics budget of the minute is held ({used} of {cap} queries, "
-               "{env}); read again at the next mark")
+               "{env}); read again at the next pass with room")
 BUDGET_OFF = "not composed: the dossier's queries of Log Analytics are off ({env}=0)"
 UNKNOWN_SYSTEM = ("the VM's system is not read: under Windows, Syslog says nothing - an absence there is "
                   "never said empty")
@@ -143,7 +144,7 @@ def _room(budget) -> tuple[bool, str]:
 
 
 def retry(reading: catalog.Reading) -> bool:
-    """A read the budget held: read again at the next mark."""
+    """A read the budget held: read again at the next pass its budget has room (`dossier_pass.due_kql`)."""
     return reading.etat == catalog.REFUSEE and reading.why.startswith("not composed:")
 
 
@@ -172,8 +173,12 @@ def _one(read_id: str, vm: str, t: datetime, now: datetime, kql_run, budget, sta
         return catalog.Reading(read_id, catalog.ECHEC, why=SHAPE), 1
     if read_id == SERIE:
         minutes, ingested = _horizon(rows)
-        return catalog.outcome(read, minutes, system=system, at=_utc(t), now=_utc(now), ingere=ingested), 1
-    return catalog.outcome(read, rows, system=system, at=_utc(t), now=_utc(now)), 1
+        got = catalog.outcome(read, minutes, system=system, at=_utc(t), now=_utc(now), ingere=ingested)
+    else:
+        got = catalog.outcome(read, rows, system=system, at=_utc(t), now=_utc(now))
+    if got.etat == catalog.SANS_OBJET and got.why == catalog.UNKNOWN_SYSTEM:      # one wording, the dossier's
+        got = catalog.Reading(read_id, catalog.SANS_OBJET, why=UNKNOWN_SYSTEM)
+    return got, 1
 
 
 def _first(exc: BaseException) -> str:
