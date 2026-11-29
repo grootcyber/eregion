@@ -841,6 +841,16 @@ briques:
     issue: 1160
     doc: docs/raisonnement.md
 
+  - id: g-disjoncteur-actions
+    composant: glorfindel
+    poste: g-decider
+    nom: "The breaker of the actions: beyond 5 isolations or blocks gone alone in 15 minutes on the whole fleet, each new one is a card that asks whether it is real, critical objects included, with one critical alert; the real and the exercises in two counts; the snapshot still goes alone; approving a card gives the autonomy back to its incident alone, the same rule and the same source; re-armed 15 minutes after it trips; an unreadable state never releases"
+    etat: main
+    release: "0.6"
+    lots: [DJA1]
+    issue: 1307
+    doc: docs/glorfindel.md
+
   - id: g-borne-depense
     composant: glorfindel
     poste: g-decider

@@ -80,6 +80,9 @@ APPROVABLE_TYPES |= {"ceiling_proposal"}
 # SEC2d (#1147): the card of a brute force from the client's network — the isolation of the monitored VM that
 # holds the source address proposed, never run alone, whatever the mode (glorfindel/lateral.py).
 APPROVABLE_TYPES |= {"lateral_source"}
+# DJA1 (#1307): the card of the breaker of the actions — an isolation or a block every gate let go alone, held past
+# 5 in 15 min on the fleet (glorfindel/action_breaker.py); approving it gives its incident back to the autonomy.
+APPROVABLE_TYPES |= {"action_breaker"}
 UNDO_TYPE = "verification_failed"
 # ATT1 (#936): the actions aimed at the card's VM — its isolation, a block on its NSG, the release of
 # its isolation. On a detection attributed to no VM (the card is filed on a VM the detection does not
