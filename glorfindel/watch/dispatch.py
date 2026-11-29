@@ -42,7 +42,11 @@ class Dispatcher:
         # DJA1: the breaker of the actions — beyond 5 isolations or blocks gone alone in 15 min, cards; said.
         self.breaker = _ab.Breaker(dry_run=dry_run, say=self._say_breaker)
         _ab.install(self.breaker)
-        console.print(f"[bold]{_esc_markup(self.breaker.said())}[/bold]")
+        try:                                # the watch always starts: a line unreadable is said so
+            for line in self.breaker.said():
+                console.print(f"[bold]{_esc_markup(line)}[/bold]")
+        except Exception as exc:
+            console.print(f"[bold red]action breaker: not said ({_esc_markup(type(exc).__name__)})[/bold red]")
         self.room = ChannelRoom(self._resource_queues)
         self._ip_owners = ip_owners
         self.watch_channel = None

@@ -2764,22 +2764,33 @@ function _exclusionsBand() {
   return err ? `<div class="topo-band" role="status">⚠ exceptions[] not read: ${_attr(err)} <span class="topo-band-dim">· a VM it takes can't be shown so on its card</span></div>` : '';
 }
 
-// DJA1 (#1307): the breaker of the actions, said on the page — armed (its count), tripped (since when, until
-// when, the incidents given back), its state unreadable (said as tripped, never as armed). From /api/state
-// `breaker`, the watch's file read; every word from outside through _attr (#254), every number through Number.
-function _breakerBand() {
-  const b = _state?.breaker;
+// DJA1 (#1307): the breaker of the actions, said on the page — one line a count (Jonathan, 29/11: two counts,
+// the real and the exercises): armed (its count), tripped (since when, its re-arm 15 min after, the incidents
+// given back), its state unreadable (said as tripped, never as armed). From /api/state `breaker`, the watch's
+// file read; every word from outside through _attr (#254), every number through Number.
+const _BREAKER_WHO = { real: 'Action breaker (real)', exercise: 'Action breaker (exercises)' };
+function _breakerLine(name, b, n) {
+  const who = _BREAKER_WHO[name];
   if (!b || typeof b !== 'object') return '';
-  const n = Number(b.threshold) || 5;
   if (b.state === 'armed') {
-    return `<div class="topo-band breaker-armed" role="status">Action breaker armed · ${Number(b.count) || 0}/${n} isolations or blocks gone alone in 15 min, on the whole fleet</div>`;
+    return `<div class="topo-band breaker-armed" role="status">${who} armed · ${Number(b.count) || 0}/${n} isolations or blocks gone alone in 15 min, on the whole fleet</div>`;
   }
   if (b.state === 'tripped') {
     const given = (Array.isArray(b.allowed) ? b.allowed : [])
       .map(a => _attr((a && a.rule) || '?') + (a && a.origin ? ' from ' + _attr(a.origin) : '')).join('; ');
-    return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>Action breaker tripped</b> at ${_attr(Console.hms(b.since || ''))} UTC — the disruptive autonomy is suspended on the whole fleet, critical objects included: every isolation or block is a card (held: action breaker), ${Number(b.held) || 0} so far; the snapshot still goes alone. Approve a held card if it is real: its incident (same rule, same source) acts alone again.${given ? ` Given back: ${given}.` : ''} Re-arms at ${_attr(Console.hms(b.rearm_at || ''))} UTC if nothing is held until then.</div>`;
+    const what = name === 'exercise'
+      ? 'the exercises\' disruptive autonomy is suspended (campaigns, drills, faults); the real keeps its own count'
+      : 'the real\'s disruptive autonomy is suspended on the whole fleet, critical objects included';
+    return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who} tripped</b> at ${_attr(Console.hms(b.since || ''))} UTC — ${what}: every isolation or block is a card (held: action breaker), ${Number(b.held) || 0} so far; the snapshot still goes alone. Approve a held card if it is real: its incident (same rule, same source) acts alone again.${given ? ` Given back: ${given}.` : ''} Re-arms at ${_attr(Console.hms(b.rearm_at || ''))} UTC; if the burst goes on, it trips again after 5 more.</div>`;
   }
-  return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>Action breaker state unreadable</b> (${_attr(b.why || '?')}) — held as tripped: every isolation or block is a card.</div>`;
+  return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who}: state unreadable</b> (${_attr(b.why || '?')}) — held as tripped: every isolation or block is a card.</div>`;
+}
+function _breakerBand() {
+  const b = _state?.breaker;
+  if (!b || typeof b !== 'object') return '';
+  const n = Number(b.threshold) || 5;
+  const envs = (b.envelopes && typeof b.envelopes === 'object') ? b.envelopes : { real: b };
+  return ['real', 'exercise'].map(name => _breakerLine(name, envs[name], n)).join('');
 }
 
 // A card on an NSG (I1F: a quarantine altered; A3: an orphan rule no VM holds): an NSG

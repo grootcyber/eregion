@@ -329,12 +329,15 @@ def test_approved_its_actions_run_and_its_incident_acts_alone_again(graph, break
     _approve(held[0], monkeypatch)
     v = ab.view(clock.t)
     assert v["state"] == "tripped" and v["allowed"] == [{"rule": RULE, "origin": ATTACKER, "source": "real"}]
-    out = ab.replay_pass(graph.conn, say=said.append)
-    assert [o["outcome"] for o in out] == ["done"] and not _of(ab.HELD_TYPE)
-    assert graph.conn.calls.count("isolate_vm") == 6                  # five alone, then the replay's
+    drained = Drained()
+    out = ab.replay_pass(drained, say=said.append)
+    assert [(o["outcome"], o["verified"]) for o in out] == [("done", True)] and not _of(ab.HELD_TYPE)
+    assert drained.calls == ["isolate_vm", "verify_isolation"]        # the replay's, then its check
+    [trace] = [c for c in _of(escalations.EXECUTED_TYPE) if c["resource_id"] == _vm(6)]
+    assert trace["executed"]["mode"] == "action_breaker"              # JUG1's card: the replay's trace
     clock.t += 5
     graph(_signal(8))                                                 # the same incident: alone
-    assert graph.conn.calls.count("isolate_vm") == 7 and not _of(ab.HELD_TYPE)
+    assert graph.conn.calls.count("isolate_vm") == 6 and not _of(ab.HELD_TYPE)
     assert ab.view(clock.t)["count"] == 5                             # the incident given back never counts
 
 
@@ -364,20 +367,25 @@ def test_an_ack_leaves_the_cards_to_the_human(graph, breaker, clock, watch, said
     assert graph(_signal(8))["held_by"] == "breaker"
 
 
-def test_the_breaker_rearms_once_a_window_passes_with_nothing_held(breaker, clock, said):
-    """M8388: 15 min after the last hold, re-armed: the incidents given back forgotten, the count afresh —
-    not 15 min after the trip (a hold keeps it tripped)."""
+def test_the_breaker_rearms_15_minutes_after_its_trip_and_trips_again_with_a_new_alert(breaker, clock, said):
+    """M8388 (Jonathan, 29/11 evening: « 15 min après, plus une alerte »): re-armed 15 min after it tripped,
+    whatever it held since; the burst going on, at most 5 more go alone, then it trips again — a new
+    critical alert each time. The fleet is never suspended for good."""
     for i in range(6):
-        breaker.admit(_vm(i), "isolate_vm", _m())
+        breaker.admit(_vm(i), "isolate_vm", _m())                    # tripped at T0
     clock.t += 600
-    assert not breaker.admit(_vm(7), "isolate_vm", _m("other-rule")).ok        # held: the trip goes on
-    clock.t += ab.WINDOW_S - 1
+    assert not breaker.admit(_vm(7), "isolate_vm", _m("other-rule")).ok        # held, 5 min before the re-arm
+    clock.t = T0 + ab.WINDOW_S - 1
     assert ab.view(clock.t)["state"] == "tripped"
-    clock.t += 2
+    clock.t = T0 + ab.WINDOW_S + 1                                   # 15 min after the trip, 5 after a hold
     assert ab.view(clock.t)["state"] == "armed"
-    assert breaker.admit(_vm(8), "isolate_vm", _m()).ok
+    for i in range(5):
+        clock.t += 1
+        assert breaker.admit(_vm(10 + i), "isolate_vm", _m()).ok, i
+    clock.t += 1
+    assert not breaker.admit(_vm(20), "isolate_vm", _m()).ok
+    assert len(_of(ab.ALERT_TYPE)) == 2
     assert any("re-armed" in line for line in said)
-    assert not ab.mark_path().exists()
 
 
 def test_a_card_approved_after_the_rearm_gives_nothing_back(breaker, clock):
@@ -397,7 +405,7 @@ def _five(breaker):
 
 
 @pytest.mark.parametrize("text", ["{not json", json.dumps({"version": 9}), json.dumps([1, 2]),
-                                  json.dumps({"version": 1, "actions": [{"at": "x"}], "allowed": {}, "trip": None})])
+                                  json.dumps({"version": 2, "envelopes": {"real": {"actions": [{"at": "x"}], "allowed": {}, "trip": None, "trips": 0}}, "tried": {}})])
 def test_a_corrupt_state_holds_and_is_written_tripped(breaker, clock, text, said):
     """M8389: corrupt, of another shape: held, the alert said, and the file written over tripped (it
     re-arms after a window with nothing held)."""
@@ -410,6 +418,47 @@ def test_a_corrupt_state_holds_and_is_written_tripped(breaker, clock, text, said
     d = {"action": "isolate_vm", "escalate": False, "confidence": 0.9}
     ab.judge(d, _signal(2))
     assert d["held_by"] == "breaker" and ab.HELD_WORDS in d["escalation_reason"]
+
+
+def _written(breaker, clock) -> dict:
+    """A state of the right shape: five gone, the sixth held."""
+    for i in range(6):
+        clock.t += 1
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    return json.loads(ab.state_path().read_text())
+
+
+@pytest.mark.parametrize("field", ["held", "at"])
+def test_a_state_of_the_right_shape_with_wrong_fields_holds(breaker, clock, field, said):
+    """M8450, M8451: `"held": "x"`, `"at": 1e20` — read as of another shape: held, said so; the console and
+    `glorfindel status` say it unreadable, never a crash."""
+    from click.testing import CliRunner
+
+    from glorfindel.cli import cli
+    state = _written(breaker, clock)
+    real = state["envelopes"]["real"]
+    if field == "held":
+        real["trip"]["held"] = "x"
+    else:
+        real["trip"] = None
+        real["actions"] = [{**real["actions"][0], "at": 1e20}]
+    ab.state_path().write_text(json.dumps(state))
+    v = breaker.admit(_vm(9), "isolate_vm", _m())
+    assert not v.ok and "another shape" in v.why
+    ab.state_path().write_text(json.dumps(state))
+    assert ab.view(clock.t)["state"] == "unreadable" and "another shape" in ab.view(clock.t)["why"]
+    r = CliRunner().invoke(cli, ["status"])
+    assert r.exit_code == 0 and "unreadable" in r.output
+
+
+def test_anything_unforeseen_holds_and_is_said_unreadable(breaker, clock, monkeypatch):
+    """By defence: an error nobody foresaw in the judgement holds; in the view, unreadable."""
+    def boom(*_a, **_k):
+        raise KeyError("envelopes")
+    monkeypatch.setattr(ab, "load", boom)
+    v = breaker.admit(_vm(1), "isolate_vm", _m())
+    assert not v.ok and "could not be judged" in v.why
+    assert ab.view(clock.t)["state"] == "unreadable"
 
 
 def test_an_absent_state_after_a_trip_holds(breaker, clock):
@@ -452,7 +501,7 @@ def test_a_lock_that_never_comes_holds(breaker, clock, monkeypatch):
         yield
     monkeypatch.setattr(ab, "_lock", busy)
     v = breaker.admit(_vm(1), "isolate_vm", _m())
-    assert not v.ok and "lock" in v.why
+    assert not v.ok and "does not come" in v.why
 
 
 _WORKER = textwrap.dedent("""
@@ -495,8 +544,10 @@ def test_the_api_and_the_page_say_it(breaker, clock):
     js = JS.read_text()
     start = js.index("function _breakerBand()")
     band = js[start:js.index("\n}\n", start)]
-    assert "_attr(b.why" in band and "_attr((a && a.rule)" in band and "Action breaker tripped" in band
     assert js.count("${_breakerBand()}") == 3
+    line = js[js.index("function _breakerLine("):js.index("function _breakerBand()")]
+    assert "_attr(b.why" in line and "_attr((a && a.rule)" in line and "${who} tripped" in line
+    assert "['real', 'exercise'].map" in band
 
 
 def test_glorfindel_status_says_it(breaker, clock):
@@ -522,7 +573,8 @@ def test_the_watch_installs_it_and_says_it_at_its_start():
     d = Dispatcher(con, __import__("threading").Lock(), MagicMock(), dry_run=True,
                    show_signal=lambda *_a: None, show_decision=lambda *_a: None)
     assert ab._INSTALLED is d.breaker and d.breaker.dry_run is True
-    assert "action breaker: armed" in con.export_text()
+    text = con.export_text()
+    assert "action breaker of the real: armed" in text and "action breaker of the exercises: armed" in text
 
 
 def test_what_the_model_sees_does_not_change():
@@ -530,3 +582,201 @@ def test_what_the_model_sees_does_not_change():
     from .test_identity_plan import PROMPT_SHA256, TOOL_SHA256
     assert hashlib.sha256(agent._SYSTEM_PROMPT.encode()).hexdigest() == PROMPT_SHA256
     assert hashlib.sha256(json.dumps(agent._DECISION_TOOL, sort_keys=True).encode()).hexdigest() == TOOL_SHA256
+
+
+# ── two counts (Jonathan, 29/11 evening): the real, and the exercises ───────────────────────────────
+
+def _ex(rule: str = RULE, ip: str = ATTACKER) -> dict:
+    m = _m(rule, ip)
+    return {**m, "source": "exercise", "key": f"{m['rule']}|{m['origin']}|exercise"}
+
+
+def test_a_burst_of_exercises_never_holds_a_real_action(breaker, clock, graph, monkeypatch):
+    """M8445: six exercises trip the exercises alone; through decide, a real isolation still goes alone —
+    and the real's five never use the exercises' margin."""
+    for i in range(6):
+        clock.t += 1
+        v = breaker.admit(_vm(i), "isolate_vm", _ex())
+    assert not v.ok and v.envelope == "exercise"
+    view = ab.view(clock.t)
+    assert view["envelopes"]["exercise"]["state"] == "tripped" and view["envelopes"]["real"]["state"] == "armed"
+    final = graph(_signal(9))                                         # a real detection: alone
+    assert final["held_by"] != "breaker" and "isolate_vm" in graph.conn.calls
+    for i in range(4):
+        assert breaker.admit(_vm(10 + i), "isolate_vm", _m()).ok      # the real's own five
+    assert not breaker.admit(_vm(20), "isolate_vm", _m()).ok
+    [alert_ex, alert_real] = sorted(_of(ab.ALERT_TYPE), key=lambda c: c["source"])
+    assert alert_ex["source"] == "exercise" and "the real keeps its own count" in alert_ex["reason"]
+    assert alert_real["source"] == "real"
+
+
+def test_an_exercise_detection_draws_on_the_exercises_count(breaker, clock, monkeypatch):
+    """The envelope by the source of the event (B2): a window of an injector on the VM, the exercises'."""
+    monkeypatch.setattr(agent, "_cycle_source", lambda s: ("exercise", "run-1"))
+    for i in range(5):
+        breaker.admit(_vm(i), "isolate_vm", ab.motif(_signal(i)))
+    out = _decide(_signal(6))
+    assert out["held_by"] == "breaker" and out["breaker"]["source"] == "exercise"
+    assert ab.view(clock.t)["envelopes"]["real"]["count"] == 0
+
+
+def test_a_source_unknown_counts_to_the_real(breaker, clock, monkeypatch):
+    """M8444: nothing read of the source (`unknown`): the real's count — the safe side."""
+    monkeypatch.setattr(agent, "_cycle_source", lambda s: ("unknown", ""))
+    unknown = ab.motif(_signal(1))
+    assert ab.envelope_of(unknown) == "real"
+    for i in range(5):
+        assert breaker.admit(_vm(i), "isolate_vm", unknown).ok
+    assert not breaker.admit(_vm(7), "isolate_vm", _m()).ok          # a real one, held: the same count
+    assert ab.view(clock.t)["envelopes"]["exercise"]["count"] == 0
+
+
+# ── the replay: its guards, once, verified, said ───────────────────────────────────────────────────
+
+class Drained:
+    """Azure in place for the replay: an isolation that drains, a block, their checks — each call kept."""
+    read_only, dry_run = False, False
+
+    def __init__(self, fail: bool = False) -> None:
+        self.calls: list[str] = []
+        self.fail = fail
+
+    def isolate_vm(self, rid):
+        self.calls.append("isolate_vm")
+        if self.fail:
+            raise ConnectionError("management.azure.com unreachable (DJA1 test)")
+        return {"status": "isolated", "drain": {"status": "drained"}}
+
+    def block_suspicious_ip(self, ip, rid, *a, **k):
+        self.calls.append("block_suspicious_ip")
+        return {"status": "blocked", "ip": ip}
+
+    def verify_isolation(self, rid):
+        self.calls.append("verify_isolation")
+        return {"verified": True, "method": "nsg_check"}
+
+    def verify_block_ip(self, ip, rid):
+        self.calls.append("verify_block_ip")
+        return {"verified": True}
+
+
+def _given_back(breaker) -> None:
+    """Tripped, then its incident given back by a human (the approval's funnel)."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    assert ab.approved({"escalation_type": ab.HELD_TYPE, "id": "c0", "breaker": {**_m(), "motif": _m()["key"]}})
+
+
+def _held_card(i: int, action: str = "isolate_vm", **params) -> dict:
+    escalations.record(signal_id=f"s-{i}", resource_id=_vm(i), action=action, escalation_type=ab.HELD_TYPE,
+                       reason="held", rule_name=RULE, action_params=params or None,
+                       breaker={**_m(), "motif": _m()["key"]})
+    return next(c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(i))
+
+
+def _aged(card_id: str, hours: float) -> None:
+    from datetime import datetime, timedelta, timezone
+    old = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
+    lines = []
+    for line in escalations._STORE.read_text().splitlines():
+        e = json.loads(line)
+        if e["id"] == card_id:
+            e.update(timestamp=old, first_seen=old, last_seen=old)
+        lines.append(json.dumps(e))
+    escalations._STORE.write_text("\n".join(lines) + "\n")
+
+
+@pytest.mark.parametrize("guard", ["older_than_2h", "restored_since", "out_of_perimeter", "no_address",
+                                   "address_protected", "action_not_counted"])
+def test_each_guard_of_the_replay_refuses_and_calls_nothing(breaker, clock, monkeypatch, said, guard):
+    """M8448: each guard of the approval refuses the replay of a held card — no call to the connector, the
+    card left to the human, said."""
+    _given_back(breaker)
+    if guard == "no_address":
+        card = _held_card(7, "block_suspicious_ip")
+    elif guard == "address_protected":
+        card = _held_card(7, "block_suspicious_ip", ip="10.0.0.5")
+    elif guard == "action_not_counted":
+        card = _held_card(7, "snapshot")
+    else:
+        card = _held_card(7)
+    if guard == "older_than_2h":
+        _aged(card["id"], 3)
+    elif guard == "restored_since":
+        from datetime import datetime, timezone
+
+        from glorfindel import jobs
+        when = datetime.now(timezone.utc).isoformat()
+        monkeypatch.setattr(jobs, "restore_record", lambda _rid: json.dumps({"last_restore_at": when}))
+    elif guard == "out_of_perimeter":
+        from glorfindel import approval
+        monkeypatch.setattr(approval, "in_perimeter", lambda _rid: False)
+    conn = Drained()
+    [out] = ab.replay_pass(conn, say=said.append)
+    assert out["outcome"] == "refused" and conn.calls == []
+    assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
+    assert any("left to the human" in line for line in said)
+
+
+def test_a_card_refused_is_tried_once_even_after_a_restart(breaker, clock, monkeypatch, said):
+    """M8447, M8449: a card refused is tried once — the next pass leaves it, and so does a watch restarted
+    (its try written on disk, never in memory alone)."""
+    _given_back(breaker)
+    card = _held_card(7)
+    _aged(card["id"], 3)
+    assert [o["outcome"] for o in ab.replay_pass(Drained(), say=said.append)] == ["refused"]
+    assert ab.replay_pass(Drained(), say=said.append) == []
+    monkeypatch.setattr(ab, "_TRIED", {})                             # the watch restarted
+    assert ab.replay_pass(Drained(), say=said.append) == []
+    assert sum("left to the human" in line for line in said) == 1
+
+
+def test_a_card_that_cannot_be_settled_is_verified_all_the_same(breaker, clock, monkeypatch, said):
+    """M8446 (SEC-B, as queue_watch._settle): the store cannot be rewritten — the action is done, said, the
+    card stays open, and the check runs all the same."""
+    _given_back(breaker)
+    _held_card(7)
+
+    def full(*_a, **_k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(escalations, "resolve", full)
+    conn = Drained()
+    [out] = ab.replay_pass(conn, say=said.append)
+    assert out["outcome"] == "done" and out["verified"] is True
+    assert conn.calls == ["isolate_vm", "verify_isolation"]
+    assert any("the card stays open" in line for line in said)
+
+
+def test_a_failed_replay_stays_to_the_human(breaker, clock, said):
+    _given_back(breaker)
+    card = _held_card(7)
+    [out] = ab.replay_pass(Drained(fail=True), say=said.append)
+    assert out["outcome"] == "failed" and [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
+
+
+def test_a_floor_card_carrying_the_field_gives_nothing_back(breaker, clock):
+    """B3a's card may carry the breaker's field (the floor turned a held block into its proposal): approving
+    it gives nothing back."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    floor = {"escalation_type": "floor_proposal", "id": "f1", "breaker": {**_m(), "motif": _m()["key"]}}
+    assert ab.approved(floor) == ""
+    assert ab.view(clock.t)["allowed"] == []
+
+
+def test_an_admitted_action_that_fails_at_azure_says_its_place_is_spent(breaker, clock, monkeypatch):
+    """The admission takes its place at once: an isolation that then fails at Azure keeps it spent — its
+    card says so."""
+    from glorfindel import jobs
+
+    from .test_dependency_failures import LogAnalytics, Recorder, _agent
+    monkeypatch.setattr(agent, "_backup_vault_target", lambda: ("rsv-dja1", "rg"))
+    monkeypatch.setattr(jobs, "record_snapshot_job", lambda *a, **kw: None)
+    conn = Recorder(outage=True)
+    agent_ = _agent(conn, autonomy=AutonomyConfig(default="non_disruptive"))
+    with patch("litellm.completion", return_value=_llm()), \
+            patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+        final = agent_.respond(_signal(1))
+    assert final["outcome"]["escalation_type"] == "action_failed"
+    assert "took its place in the action breaker's count" in final["escalation_reason"]
+    assert ab.view(clock.t)["count"] == 1

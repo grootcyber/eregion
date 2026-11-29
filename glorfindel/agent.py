@@ -2170,7 +2170,7 @@ def execute_action(
         return {
             **state,
             "escalate": True,
-            "escalation_reason": f"Action '{action}' {'bloquée' if is_auth else 'échouée'} — {err_summary}",
+            "escalation_reason": f"Action '{action}' {'bloquée' if is_auth else 'échouée'} — {err_summary}{action_breaker.spent(action)}",
             "mode_hold": False,
             "outcome": outcome,
         }

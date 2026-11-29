@@ -813,13 +813,16 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch seule ; un fichier d'un autre jour se lit comme un jour neuf, un fichier
                                 illisible repart de zéro et le dit au démarrage (docs/operations.md, « Le budget
                                 du modèle dans la watch »)
-  action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`) — `actions`
-                                (les isolements et blocages partis seuls des 30 dernières minutes : heure, VM, action,
-                                incident, `exempt` pour un incident rendu), `trip` (le déclenchement en cours : heure,
-                                dernière retenue, incident, combien de retenues, `acknowledged` une fois un incident
-                                rendu), `allowed` (les incidents rendus à l'autonomie, jusqu'au réarmement), `trips`.
-                                Écrit d'un bloc sous un flock (`locks/action_breaker.lock`), par la watch (le compte,
-                                la reprise) et la console (une carte approuvée) ; illisible, il retient
+  action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
+                                `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
+                                blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour
+                                un incident rendu), son `trip` (heure, dernière retenue, incident, combien de retenues,
+                                `acknowledged` une fois un incident rendu ; réarmé 15 min après son heure), ses `allowed`
+                                (les incidents rendus, jusqu'au réarmement), ses `trips` ; `tried` : les cartes que la
+                                watch a tentées de rejouer (un jour), jamais deux fois. Chaque champ lu strictement (son
+                                type, un moment entre 2000 et 2100). Écrit d'un bloc sous un flock
+                                (`locks/action_breaker.lock`), par la watch (le compte, la reprise) et la console (une carte
+                                approuvée) ; illisible, il retient
   action_breaker.tripped      → DJA1 : la marque d'un déclenchement, écrite quand il saute, retirée au réarmement — le
                                 fichier ci-dessus absent alors qu'elle est là : un déclenchement, jamais un compte nul
   log_freshness.json          → LOGF1 (#1183) : la fraîcheur des journaux (`glorfindel/log_freshness.py`) — read_at,

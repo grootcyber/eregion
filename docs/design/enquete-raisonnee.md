@@ -1988,7 +1988,8 @@ Tranchées le même jour, hors de la note. Chacune a son lot ; la note n'en gard
   alerte critique) ; une carte « c'est réel ? » la rend **pour cet incident seulement**, puis le
   disjoncteur se réarme. Un prérequis avant toute VM hors du banc, comme FS1. **Fait** (#1307) : au-delà
   de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques compris
-  (décisions de Jonathan du 29/11) ; l'incident rendu, c'est la règle et la source
+  (décisions de Jonathan du 29/11) ; deux comptes, le réel et les exercices ; le réarmement 15 min après le
+  déclenchement (29/11 au soir) ; l'incident rendu, c'est la règle et la source
   ([`glorfindel.md`](../glorfindel.md), « Le disjoncteur des actions »).
 - **CAL1, le seuil de confiance appris par action** : une table de calibration par action, tirée des
   verdicts et du banc, jamais de la confiance elle-même ; remonter le seuil s'applique seul, le baisser

@@ -189,5 +189,5 @@ def breaker() -> dict:
         from glorfindel import action_breaker
         return action_breaker.view()
     except Exception as exc:
-        return {"state": "unreadable", "why": f"{type(exc).__name__}: {str(exc)[:200]}", "count": None,
-                "allowed": [], "threshold": 5, "window_s": 900}
+        bad = {"state": "unreadable", "why": f"{type(exc).__name__}: {str(exc)[:200]}", "count": None, "allowed": []}
+        return {**bad, "threshold": 5, "window_s": 900, "envelopes": {"real": dict(bad), "exercise": dict(bad)}}

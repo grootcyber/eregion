@@ -478,8 +478,9 @@ flowchart LR
 **Le disjoncteur des actions** (DJA1, `glorfindel/action_breaker.py`) : la dernière garde sur ce qui part
 seul. Au-delà de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques
 compris, chaque nouveau devient une carte `action_breaker` (« c'est réel ? »), une alerte critique part ;
-l'instantané part toujours seul. L'approuver rend l'autonomie à son incident seul (la règle et la source) ;
-il se réarme après 15 minutes sans rien retenir ([`glorfindel.md`](glorfindel.md)).
+l'instantané part toujours seul. Le réel et les exercices ont chacun leur compte. L'approuver rend
+l'autonomie à son incident seul (la règle et la source) ; il se réarme 15 minutes après le déclenchement,
+et resaute avec une nouvelle alerte si ça tire encore ([`glorfindel.md`](glorfindel.md)).
 
 Le mode configuré n'est qu'une intention : une VM ne devient autonome qu'une fois contrôlée
 **prête** (droits, préséance des règles, coupure des sessions possible), ou après que ses

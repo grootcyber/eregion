@@ -276,8 +276,8 @@ sequenceDiagram
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
   (DJA1, `agent.py:1971`, `action_breaker.judge`) : un isolement ou un blocage que tout ce qui précède laisse
-  partir seul est compté sur tout le parc ; au-delà de 5 en 15 min, il est retenu, une carte « c'est réel ? »
-  (`action_breaker`) ; il ne juge jamais une décision déjà retenue, et ne voit rien de ce que voit le modèle
+  partir seul est compté sur tout le parc, le réel et les exercices chacun dans son compte ; au-delà de 5 en
+  15 min, il est retenu, une carte « c'est réel ? » (`action_breaker`), et il se réarme 15 min après ; il ne juge jamais une décision déjà retenue, et ne voit rien de ce que voit le modèle
   ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers
   (`agent.py:1976-1980`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
