@@ -30,6 +30,8 @@ from glorfindel import model_journal
 from glorfindel.config import AutonomyConfig
 from glorfindel.decision_queue import DecisionGate, decide_or_card
 
+_EXERCISE_OF = dq.exercise_of          # its real reader, before the fixture replaces it
+
 SUB = "00000000-0000-0000-0000-0000000000cc"
 DAY = 1_795_000_000.0          # 2026-11-18, a fixed moment of the day
 TODAY = "2026-11-18"
@@ -243,11 +245,14 @@ def test_a_count_unreadable_without_a_journal_is_full_but_for_the_graves_reserve
     assert len(full) == 1 and "the graves keep their reserve" in full[0]["reason"]
 
 
-def test_a_count_absent_with_a_journal_of_the_day_empty_is_zero_said_and_a_first_start_is_said(tmp_path):
+def test_a_count_absent_and_the_journal_of_the_day_absent_too_is_full_and_a_first_start_is_said(tmp_path):
+    """The count deleted with the day's journal (the directory still there): as an unreadable count — full
+    but for the graves' reserve, said; nothing at all is a first start, said on the start line."""
     (tmp_path / "model_calls").mkdir()
     ledger = _ledger(tmp_path)
-    assert ledger._state["spent"] == {} and "the journal holds" in ledger.note
-    assert [c for c in _cards() if "the journal holds" in c["reason"]]
+    assert ledger._state["spent"]["real/rest"] == pytest.approx(mb.REAL_USD - mb.GRAVE_FLOOR_USD)
+    assert "count absent" in ledger.note and "counted full until midnight UTC" in ledger.note
+    assert ledger.judge(_det(), 1).kind == "card" and ledger.judge(_grave(), 3).kind == "model"
     first = _ledger(tmp_path / "elsewhere")
     assert first.note == "" and "a first start, or both deleted together" in first.said()
 
@@ -310,8 +315,9 @@ def test_annatar_s_planner_counts_in_the_exercises_envelope_alone_whatever_its_l
     planner = tmp_path / "planner"
     ledger = _ledger(tmp_path, planner=planner)
     path = model_spend.day_file(planner, TODAY)
-    model_spend.append(path, model_spend.entry(model_spend.PLANNER, ("exercise",), 2.5, DAY))
-    model_spend.append(path, model_spend.entry("forged", ("real", "real/rest"), 2.6, DAY))
+    for _ in range(3):
+        model_spend.append(path, model_spend.entry(model_spend.PLANNER, ("exercise",), 1.5, DAY))
+    model_spend.append(path, model_spend.entry("forged", ("real", "real/rest"), 0.6, DAY))
     with path.open("a") as fh:
         fh.write("{torn\n")
     assert ledger.judge(_grave(src="exercise"), 1).kind == "card"        # the exercises paused
@@ -341,3 +347,138 @@ def test_midnight_reads_what_another_watch_already_spent_of_the_new_day(tmp_path
                        model_spend.entry("other", ("real",), 0.2, clock.t))
     ledger.judge(_det(), 1)
     assert ledger._state["day"] == "2026-11-19" and ledger._state["spent"]["real"] == pytest.approx(0.2)
+
+
+# ── The review of PRT3b (#1318) ────────────────────────────────────────────────────────────────────
+
+def test_the_card_of_an_exercise_held_is_written_outside_the_gate_s_lock(monkeypatch):
+    """M8487: the card may wait on a webhook (10 s, 25 s after a 429) — a real grave is admitted meanwhile,
+    never behind it."""
+    gate = _gate(monkeypatch, "7")
+    started, release = threading.Event(), threading.Event()
+
+    def slow_card(why):
+        started.set()
+        release.wait(5)
+
+    gate.on_exercise_held = slow_card
+    assert gate.admit(_grave("vm-example-11", "exercise"))[2]
+    held = threading.Thread(target=gate.admit, args=(_grave("vm-example-12", "exercise"),))
+    held.start()
+    assert started.wait(5)
+    out: list = []
+    real = threading.Thread(target=lambda: out.append(gate.admit(_grave("vm-example-01"))))
+    real.start()
+    real.join(1.0)
+    alive = real.is_alive()
+    release.set()
+    held.join(5)
+    real.join(5)
+    assert not alive and out and out[0][2]
+
+
+def test_an_exercise_larger_than_its_part_never_calls_and_says_why(monkeypatch):
+    """M8488: a part of 1 (the variable at 9) — a decision of three draws never fits, whatever its gravity: a
+    card that says the part is too small, never its reserve cut to pass it; a rule proposal (one call) fits."""
+    gate = _gate(monkeypatch, "9")
+    for data in (_grave("vm-example-11", "exercise"), _det(vm="vm-example-12", src="exercise")):
+        kind, why, ticket = gate.admit(data)
+        assert (kind, ticket) == ("exercise_share", 0) and "too small for a decision" in why
+    missed = _det(vm="vm-example-13", src="exercise", event="detection_missed")
+    assert gate.admit(missed)[2] and gate._ex_recent(1000.0) == 1
+
+
+def test_an_exercise_held_by_the_low_ones_room_is_the_ceiling_s(monkeypatch):
+    gate = _gate(monkeypatch)
+    assert gate.admit(_det(vm="vm-example-02"))[2] and gate.admit(_det(vm="vm-example-03"))[2]
+    kind, why, _t = gate.admit(_det(vm="vm-example-12", src="exercise"))
+    assert kind == "ceiling" and "model ceiling reached for an exercise" in why
+    assert gate.admit(_grave("vm-example-13", "exercise"))[0] == "wait"
+
+
+def test_an_episode_ends_after_a_minute_without_a_hold_never_once_a_minute_in_a_campaign(monkeypatch):
+    """M8494: held every 30 s for two minutes — one card; a minute without a hold, then held — a second."""
+    clock = _Clock(1000.0)
+    gate = _gate(monkeypatch, "9", clock)
+    said: list[str] = []
+    gate.on_exercise_held = said.append
+    for _ in range(5):
+        gate.admit(_grave("vm-example-11", "exercise"))
+        clock.t += 30.0
+    assert len(said) == 1
+    clock.t += 31.0
+    gate.admit(_grave("vm-example-11", "exercise"))
+    assert len(said) == 2
+
+
+def test_the_journal_not_written_counts_the_day_full_but_for_the_graves_reserve_said_once(tmp_path, monkeypatch):
+    """M8489: a disk full — the journal not written, what is spent lives in memory alone: the ordinaries and the
+    exercises refused until midnight, the graves keep their reserve; one card; a restart keeps it so."""
+    ledger = _ledger(tmp_path)
+
+    def full(path, line):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(model_spend, "append", full)
+    _spend(ledger, _grave(), 0.2)
+    _spend(ledger, _grave("vm-example-02"), 0.2)
+    assert ledger.judge(_det(), 1).kind == "card" and ledger.judge(_grave(src="exercise"), 1).kind == "card"
+    assert ledger.judge(_grave("vm-example-03"), 3).kind == "model"
+    cards = [c for c in _cards() if "journal of calls not written" in c["reason"]]
+    assert len(cards) == 1 and "the graves keep their reserve" in cards[0]["reason"]
+    assert "not written" in ledger.said()
+    monkeypatch.undo()
+    assert _ledger(tmp_path).judge(_det(), 1).kind == "card"
+
+
+def test_a_line_torn_by_a_full_disk_never_sticks_to_the_next(tmp_path):
+    """M8490: a line cut short ends before the next is written — it reads as one line that does not (an
+    unknown call), the next one whole."""
+    path = tmp_path / "j.jsonl"
+    path.write_text('{"v": 1, "who": "w", "keys": ["re')
+    model_spend.append(path, model_spend.entry("w", ("real",), 0.01, 1.0))
+    lines = path.read_text().splitlines()
+    assert len(lines) == 2 and model_spend.parse(lines[0]) is None
+    assert model_spend.parse(lines[1]) == ("w", ("real",), 0.01)
+
+
+def test_a_forged_line_weighs_one_call_at_most_and_never_an_infinite_sum(tmp_path):
+    """M8491: a line that says 1e9 $, one that says 1e308 $ — each counted at most `LINE_MAX_USD`: the real
+    not paused by a line, the sum finite (1e308 twice, unbounded, is infinite)."""
+    journal = tmp_path / "model_calls"
+    for usd in (1e9, 1e308):
+        model_spend.append(model_spend.day_file(journal, TODAY), model_spend.entry("forged", ("real",), usd, DAY))
+    ledger = _ledger(tmp_path)
+    assert ledger._state["spent"]["real"] == pytest.approx(2 * model_spend.LINE_MAX_USD)
+    assert ledger.judge(_grave(), 3).kind == "model"
+
+
+def test_the_watches_journal_is_in_the_watch_s_own_directory_never_in_glorfindel_s_state(tmp_path, monkeypatch):
+    """M8492: ~/.glorfindel is written by the console, the bot and the restore executor — the journal lives in
+    runs/glorfindel/ (SEC18), which the watch alone writes."""
+    from pathlib import Path
+    root = tmp_path / "runs-root"
+    monkeypatch.setenv(model_spend.ROOT_ENV, str(root))
+    assert model_journal.directory_of() == root / "glorfindel" / "model_calls"
+    ledger = mb.Ledger(tmp_path / "model_budget.json", source=lambda d: ("real", ""), zone=lambda r: "")
+    assert ledger._journal.directory == root / "glorfindel" / "model_calls"
+    assert not str(ledger._journal.directory).startswith(str(Path.home() / ".glorfindel"))
+    monkeypatch.setenv(model_journal.JOURNAL_ENV, str(tmp_path / "shared"))
+    assert model_journal.directory_of() == tmp_path / "shared"
+
+
+@pytest.mark.parametrize("zone, exercise", [("bench", True), ("twin", True), ("production", False), ("", False),
+                                            (None, False), ("raises", False)])
+def test_exercise_of_reads_the_window_and_the_zone_through_its_real_reader(monkeypatch, zone, exercise):
+    """M8493: the gate's reading is the breaker's — a window *and* a zone bench or twin; in production, unread,
+    or a reader that raises, the real."""
+    def read_zone(rid):
+        if zone == "raises":
+            raise RuntimeError("unreadable")
+        return zone
+
+    monkeypatch.setattr(mb, "_default_source", lambda data: ("exercise", "run-1"))
+    monkeypatch.setattr(mb, "_default_zone", read_zone)
+    assert _EXERCISE_OF(_grave()) is exercise
+    monkeypatch.setattr(mb, "_default_source", lambda data: (_ for _ in ()).throw(RuntimeError("x")))
+    assert _EXERCISE_OF(_grave()) is False

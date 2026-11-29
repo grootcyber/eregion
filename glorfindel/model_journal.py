@@ -3,7 +3,9 @@ counts of the others on the same provider's account (glorfindel/model_budget.py;
 eregion_core/model_spend.py).
 
 - **Its own calls**: a line each, appended under a lock to the journal of the day (`GLORFINDEL_MODEL_JOURNAL_DIR`,
-  by default `model_calls/` beside the count, `~/.glorfindel/model_calls/<day>.jsonl`).
+  by default `runs/glorfindel/model_calls/<day>.jsonl`: the watch's own directory, which no other service writes,
+  SEC18 — never beside the count in `~/.glorfindel`, which the console, the bot and the restore executor write: a
+  line forged there would pause the real).
 - **Another watch's**: two watches on one host that name the same directory write the same journal; each reads
   the other's lines as they come (`sync`, its own skipped by its token) and counts them in their buckets.
 - **Annatar's planner's**: its own journal, in its directory (`runs/annatar/model_spend/`), read-only here —
@@ -104,7 +106,8 @@ class Journal:
         return ""
 
 
-def directory_of(count_path) -> Path:
-    """The watches' journal: `GLORFINDEL_MODEL_JOURNAL_DIR` when set, else `model_calls/` beside the count."""
+def directory_of() -> Path:
+    """The watches' journal: `GLORFINDEL_MODEL_JOURNAL_DIR` when set, else the watch's own directory of runs/
+    (`model_spend.watch_dir`)."""
     raw = os.environ.get(JOURNAL_ENV, "").strip()
-    return Path(raw).expanduser() if raw else Path(count_path).parent / "model_calls"
+    return Path(raw).expanduser() if raw else model_spend.watch_dir()

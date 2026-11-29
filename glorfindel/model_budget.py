@@ -298,7 +298,7 @@ class Ledger:
         self.note = ""
         self._note_key = "count"
         self._first = False
-        self._journal = journal or model_journal.Journal(model_journal.directory_of(self.path), _planner_dir())
+        self._journal = journal or model_journal.Journal(model_journal.directory_of(), _planner_dir())
         self._state = self._load()
         if self.note:                   # PRT3b: a count lost, rebuilt or counted full — a card, once, beside the log
             self._emit([(self._note_key, self.note)])
@@ -349,9 +349,7 @@ class Ledger:
                 f"{lost}: rebuilt from the day's journal of calls ({len(read.calls)} call(s); real "
                 f"{state['spent'].get('real', 0.0):.2f} $, exercises {state['spent'].get('exercise', 0.0):.2f} $)",
                 self.note)))
-        elif lost == _ABSENT and known:
-            self.note = f"{lost}, and no call in the day's journal: counted from 0 (the journal holds)"
-        elif lost == _ABSENT:
+        elif lost == _ABSENT and not known:
             self._first = True          # a first start — or the count and its journal deleted together
             return state
         else:
@@ -401,6 +399,19 @@ class Ledger:
             for key, v in values.items():
                 had = state[kind].get(key, 0)
                 state[kind][key] = max(had, v) if larger else had + v
+
+    def _unjournaled(self, why: str) -> list:
+        """Under the lock (PRT3b): the day's journal not written (a disk full) — what is spent lives in memory
+        alone, a restart would lose it: the day counted full until midnight but for the graves' reserve, said
+        once (a card, and the start line's note)."""
+        log.warning("model budget: call not journaled (%s)", why)
+        if self._state.get("filled"):
+            return []
+        self._fill(self._state)
+        self._save()
+        self.note = (f"the day's journal of calls not written ({why[:200]}): counted full until midnight UTC, "
+                     "but for the graves' reserve")
+        return [("count/journal", self.note)]
 
     def _sync(self) -> None:
         """Under the lock: the others' calls since the last read — another watch on the same journal, Annatar's
@@ -596,8 +607,8 @@ class Ledger:
                     if cost is None:
                         state["unknown"][key] = state["unknown"].get(key, 0) + 1
                 written = self._journal.write(state["day"], decision.keys, cost, self._clock())
-                if written:                      # counted in memory and in the count all the same; said
-                    log.warning("model budget: call not journaled (%s)", written)
+                if written:                      # the safe side: the day full but for the graves' reserve
+                    alerts += self._unjournaled(written)
                 alerts += self._limited(limited, exc)
                 for key in decision.keys:        # the widest bucket reached first: one alert, not two
                     limit = self._limit(key)
@@ -684,10 +695,10 @@ def _word(key: str) -> str:
 
 def _alert_reason(key: str, why: str, day: str) -> str:
     """The alert's text, by the kind of bucket that tripped: what stops, what goes on."""
-    if key in ("count", "count/full"):
+    if key in ("count", "count/full", "count/journal"):
         said = ("Until midnight UTC, an ordinary detection becomes a card and the exercises are paused; the "
                 "graves keep their reserve, the overrun at most that reserve if the count lost was full."
-                if key == "count/full" else
+                if key != "count" else
                 "What the journal does not hold is not counted: a watch or a planner on another host, or whose "
                 "journal is elsewhere.")
         return (f"The model budget's count, on {day} (UTC): {why}. {said} Beyond it, at the provider's, only "

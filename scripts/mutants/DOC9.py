@@ -50,9 +50,9 @@ MUTANTS = [
      "**Le plafond dur est chez le fournisseur : geste de l'opérateur, une fois.**"),
     ("M7489", "the docs forget that a second watch is outside the breaker (DOC9)", OPS,
      '''- une seconde watch : chaque watch a son propre compte ; deux watches sur le même hôte qui partagent le
-  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (au
-  plus la part d'une décision de chaque, environ 0,10 $ chacune) ; sur deux hôtes, ou deux journaux,
-  elles dépensent chacune tout leur budget ;
+  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (ses
+  appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
+  hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
 ''', ""),
     ("M7490", "only the organisation's « specified API usage limit » read: a limit set on a workspace (« specified "
      "workspace API usage limits ») is a failed cycle (DOC9)", MB,

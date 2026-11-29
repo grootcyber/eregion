@@ -23,6 +23,7 @@ from eregion_core import llm_call
 from glorfindel import decision_queue as dq
 from glorfindel import escalations
 from glorfindel import model_budget as mb
+from glorfindel import model_journal
 from glorfindel.config import AutonomyConfig, AutonomyRule
 from glorfindel.decision_queue import DecisionGate, decide_or_card
 
@@ -81,9 +82,11 @@ class _Limit(Exception):
 
 def _ledger(tmp_path, *, critical=(), source=None, zone=None, clock=None) -> mb.Ledger:
     autonomy = AutonomyConfig(assets=[AutonomyRule(match=m, mode="human_only", priority="essential") for m in critical])
+    # PRT3b: each watch of a test its own journal, beside its count — the watches of two folders never share one.
+    journal = model_journal.Journal(tmp_path / "model_calls", tmp_path / "planner")
     ledger = mb.Ledger(tmp_path / "model_budget.json", clock=clock or _Clock(),
                        source=source or (lambda d: ("real", "")), zone=zone or (lambda rid: "bench"),
-                       autonomy=lambda: autonomy)
+                       autonomy=lambda: autonomy, journal=journal)
     mb.install(ledger)
     return ledger
 
@@ -386,7 +389,7 @@ def test_a_count_lost_never_says_a_bound_still_holds_what_it_no_longer_counts():
     for key in ("count", "count/full"):
         reason = mb._alert_reason(key, "compte illisible", "2026-11-18")
         assert "organisation's tier cap" in reason and "(recommended)" in reason
-        assert "plafond dur" not in reason
+        assert "plafond dur" not in reason and "hard ceiling" not in reason
     rebuilt = mb._alert_reason("count", "compte illisible", "2026-11-18")
     assert "What the journal does not hold is not counted" in rebuilt and "another host" in rebuilt
     full = mb._alert_reason("count/full", "compte illisible", "2026-11-18")
@@ -405,7 +408,7 @@ def test_the_docs_say_what_the_breaker_bounds_and_never_a_limit_set_at_the_provi
     section = " ".join(ops.split("### Le budget du modèle dans la watch", 1)[1].split("\n### ", 1)[0].split())
     assert "la seule borne de la dépense de la watch" in section
     for missed in ("le harnais", "le planificateur d'Annatar", "une seconde watch", "0,05 $ par appel",
-                   "sur deux hôtes, ou deux journaux, elles dépensent chacune tout leur budget",
+                   "hôtes, ou deux journaux, elles dépensent chacune tout leur budget",
                    "la journée repart à 0", "le compte et son journal effacés ensemble"):
         assert missed in section, missed
     assert "enforced_spend_limit_reached" in section and "API usage limits" in section

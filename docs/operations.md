@@ -3821,7 +3821,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | les exercices au plus 10 − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
-| Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `~/.glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
+| Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
 illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel). La réserve des
@@ -3846,10 +3846,15 @@ qu'ils aient pris, et c'est pourquoi c'est le plus petit défaut sûr. Une part 
 prend sur la place des basses de l'exercice, et garde aussi de la place aux ordinaires réelles : à 4, une
 ordinaire réelle partage la place des basses avec l'exercice, et peut devenir une carte s'il l'a remplie.
 Une valeur illisible, en dehors de 4 à 9, ou absente prend 4. Le réel prend toute la minute, sous les
-bornes de PRT1. Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
-`undecided_detection` (« exercise beyond its part of the ceiling ») s'il est bas, comme au-delà du
-plafond ; une carte `model_budget_tripped` le dit une fois par épisode (jusqu'à ce qu'un exercice soit
-de nouveau admis), et la watch dit la part au démarrage.
+bornes de PRT1. Un exercice réserve tous les appels qu'il peut faire (ses tirages et les tours de son
+enquête, jamais coupés) : la part n'est jamais dépassée, et une décision d'exercice plus grande que la part
+(3 tirages pour une part de 1, la variable à 9) n'appelle jamais le modèle — une carte le dit (« too small
+for a decision »). Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
+`undecided_detection` (« exercise beyond its part of the ceiling ») s'il est bas ; retenu par la place des
+basses ou par le plafond, il est traité comme toute détection (une carte « ceiling », ou il attend). Une
+carte `model_budget_tripped` le dit une fois par épisode — un épisode finit après une minute sans aucune
+retenue, jamais une carte par minute pendant une campagne —, écrite une fois la porte relâchée (son
+webhook ne la retient jamais), et la watch dit la part au démarrage.
 
 ```yaml
 assets:
@@ -3863,24 +3868,31 @@ les seaux du compte gardent leurs noms (`real/critical`, `real/noncritical`) : l
 la mise à jour. Une VM `quiet` a le budget d'une VM `standard`.
 
 **Le compte perdu, jamais remis à 0 en silence (PRT3b).** Chaque appel est compté deux fois : dans le
-compte du jour (`model_budget.json`) et par une ligne du journal du jour (`model_calls/<jour>.jsonl`,
-écrite sous verrou). Au démarrage, la watch prend le plus grand des deux, seau par seau :
+compte du jour (`model_budget.json`) et par une ligne du journal du jour
+(`runs/glorfindel/model_calls/<jour>.jsonl`, écrite sous verrou, dans le répertoire que la watch est seule
+à écrire). Au démarrage, la watch prend le plus grand des deux, seau par seau :
 - le compte effacé ou illisible, et le journal du jour là : le compte est **reconstruit depuis le
   journal**, et une carte `model_budget_tripped` le dit, une fois ;
-- le compte illisible, et aucun journal du jour : le jour est **compté plein jusqu'à minuit UTC, hors de
-  la réserve des graves** — une ordinaire devient une carte, les exercices sont en pause, les graves
+- le compte illisible ou effacé, et aucun journal du jour (le répertoire du journal là) : le jour est
+  **compté plein jusqu'à minuit UTC, hors de la réserve des graves** — une ordinaire devient une carte, les exercices sont en pause, les graves
   gardent leur réserve ; une carte le dit. Le choix : compter tout plein enlèverait le modèle aux graves
   pour un fichier ; garder la réserve borne le dépassement à elle seule (2,50 $ au plus), si le compte
   perdu était déjà plein ;
-- le compte effacé, et un journal sans appel du jour : 0, le vrai compte ; une carte le dit ;
-- ni compte ni journal : un premier démarrage — ou les deux effacés ensemble, que rien ne distingue ;
-  la ligne de démarrage de la watch le dit.
+- ni compte ni répertoire du journal : un premier démarrage — ou les deux effacés ensemble, que rien ne
+  distingue ; la ligne de démarrage de la watch le dit.
 
-Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel.
+Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel ; une ligne coupée
+par un disque plein ne se colle jamais à la suivante. Une ligne compte au plus 2 $ (`LINE_MAX_USD`) : une
+ligne forgée ne pèse jamais plus qu'un appel ne peut, et une somme n'est jamais infinie.
+
+**Le journal qui ne s'écrit pas** (un disque plein) : ce qui est dépensé ne vit plus qu'en mémoire, et un
+redémarrage le perdrait. La watch compte alors le jour plein jusqu'à minuit UTC, hors de la réserve des
+graves (le côté sûr : les ordinaires et les exercices refusés, les graves gardent leur réserve), et le dit
+une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
 
 **Le compte partagé (PRT3b).** Ce qui se compte sur un même hôte est compté :
 - **une seconde watch** qui nomme le même journal (`GLORFINDEL_MODEL_JOURNAL_DIR`, ou le même
-  `~/.glorfindel`) : chaque watch lit les lignes de l'autre avant chaque décision et chaque appel, et les
+  `runs/glorfindel`) : chaque watch lit les lignes de l'autre avant chaque décision et chaque appel, et les
   compte dans leurs seaux ; les siennes, une fois ;
 - **le planificateur d'Annatar** : son appel, sans garde, écrit une ligne dans le répertoire d'Annatar
   (`runs/annatar/model_spend/<jour>.jsonl`, un répertoire par écrivain, SEC18), que la watch monte en
@@ -3917,14 +3929,20 @@ recommandée contre les abus). Il borne les appels de cette watch, dans son proc
   la watch compte ses appels (PRT3b) mais ne les refuse jamais, et ne les voit pas quand il tourne sur un
   autre hôte (Orodruin, le poste d'un opérateur) ou hors du `runs/` qu'elle monte ;
 - une seconde watch : chaque watch a son propre compte ; deux watches sur le même hôte qui partagent le
-  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (au
-  plus la part d'une décision de chaque, environ 0,10 $ chacune) ; sur deux hôtes, ou deux journaux,
-  elles dépensent chacune tout leur budget ;
+  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (ses
+  appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
+  hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
 - un prix que LiteLLM ne connaît pas : il compte 0,05 $ par appel (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`),
   qui peut être moins que le vrai prix ;
 - le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la
   ligne de démarrage de la watch le dit (« no count and no journal of calls »). Un seul des deux
-  perdu, la journée est reconstruite (ci-dessus, « Le compte perdu »).
+  perdu, la journée est reconstruite, ou comptée pleine (ci-dessus, « Le compte perdu ») ;
+- le disque plein qui empêche d'écrire et le journal et le compte : la dépense du jour ne vit qu'en
+  mémoire ; la watch compte alors le jour plein hors de la réserve des graves (ci-dessus), mais un
+  redémarrage avant minuit relit ce qui avait été écrit avant, et la dépense d'après est perdue pour lui ;
+- le compte du jour lui-même : il est dans `~/.glorfindel`, que la console, le bot et l'exécuteur de
+  restore écrivent aussi ; un compte forgé y fait compter plus (le réel en pause), comme avant PRT3b
+  ([`modele-de-menace.md`](design/modele-de-menace.md), §4).
 
 **Le plafond du fournisseur.** Le fournisseur plafonne toujours. Chez Anthropic, chaque palier de
 l'organisation a son plafond de dépense par mois calendaire, pour toutes ses clés ensemble :

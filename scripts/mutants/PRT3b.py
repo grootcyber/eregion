@@ -5,13 +5,19 @@ a part wider than the graves' room let through (M8437); a part read below the gr
 said at each detection, not once an episode (M8439); the count deleted counted from zero beside a journal
 that holds the day (M8440); the count unreadable without a journal counted from zero, not full but for the
 graves' reserve (M8441); another watch's calls not read before a decision (M8442); a line of Annatar's
-planner counted in the buckets it names, a forged one on the real (M8443).
-M8436–M8443, measured by tests/unit/test_model_budget_share.py.
+planner counted in the buckets it names, a forged one on the real (M8443). From its review (#1318): the card of
+an exercise held written under the gate's lock (M8487); an exercise larger than its part let through, its reserve
+cut (M8488); the journal not written, nothing refused (M8489); a line torn by a full disk stuck to the next
+(M8490); a forged line counted at its word (M8491); the journal back in ~/.glorfindel, which the console, the
+bot and the restore executor write (M8492); the zone ignored by the gate's reading (M8493); an episode measured
+from its first hold, one card a minute during a campaign (M8494).
+M8436–M8443, M8487–M8494, measured by tests/unit/test_model_budget_share.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
 """
 DQ = "glorfindel/decision_queue.py"
+SPEND = "eregion_core/model_spend.py"
 MB = "glorfindel/model_budget.py"
 MJ = "glorfindel/model_journal.py"
 
@@ -24,13 +30,13 @@ MUTANTS = [
      "            self._reserved[ticket] = (reserve, cls == LOW, floor)\n"),
     ("M8437", "the exercises' part never checked: a part wider than the graves' room lets the exercise through "
      "(PRT3b)", DQ,
-     "        over = ex + reserve > part\n",
-     "        over = False\n"),
+     "        elif ex + share > part:\n",
+     "        elif False:\n"),
     ("M8438", "a part for the real read below the graves' room: the exercise let into it (PRT3b)", DQ,
      "    return value if floor <= value <= per_min - 1 else floor\n",
      "    return value if 0 <= value <= per_min - 1 else floor\n"),
     ("M8439", "the exercise held said at each detection held, not once an episode (PRT3b)", DQ,
-     "        if not self._ex_said:\n",
+     "        if now - self._ex_last_held >= EXERCISE_EPISODE_S:\n",
      "        if True:\n"),
     ("M8440", "the count deleted counted from zero beside a journal that holds the day (PRT3b)", MB,
      "        if read.present:\n",
@@ -46,6 +52,36 @@ MUTANTS = [
      "(PRT3b)", MJ,
      "                    out.calls.append((_PLANNER_KEYS, parsed[2] if parsed else None))\n",
      "                    out.calls.append((parsed[1] if parsed else _PLANNER_KEYS, parsed[2] if parsed else None))\n"),
+    # The review of PRT3b (#1318).
+    ("M8487", "the card of an exercise held written under the gate's lock: a real grave waits on its webhook "
+     "(PRT3b, review)", DQ,
+     "            self._ex_notice = why\n",
+     "            self._ex_notice = (self.on_exercise_held(why) if self.on_exercise_held else None) and \"\"\n"),
+    ("M8488", "an exercise larger than its part let through: its reserve cut, the part passed by its draws "
+     "(PRT3b, review)", DQ,
+     "        if share > part:\n",
+     "        if False:\n"),
+    ("M8489", "the journal not written, nothing refused: what is spent lives in memory alone, a restart loses it "
+     "(PRT3b, review)", MB,
+     "                    alerts += self._unjournaled(written)\n",
+     "                    log.warning(\"model budget: call not journaled (%s)\", written)\n"),
+    ("M8490", "a line torn by a full disk stuck to the next: a call lost from the journal (PRT3b, review)", SPEND,
+     "            if size and os.pread(fd, 1, size - 1) != b\"\\n\":\n",
+     "            if False:\n"),
+    ("M8491", "a line counted at its word: one forged line pauses the real, two make an infinite sum (PRT3b, "
+     "review)", SPEND,
+     "None if usd is None else min(float(usd), LINE_MAX_USD)\n",
+     "None if usd is None else float(usd)\n"),
+    ("M8492", "the watches' journal back in ~/.glorfindel, which the console, the bot and the restore executor "
+     "write (PRT3b, review)", MJ,
+     "    return Path(raw).expanduser() if raw else model_spend.watch_dir()\n",
+     "    return Path(raw).expanduser() if raw else Path.home() / \".glorfindel\" / \"model_calls\"\n"),
+    ("M8493", "the zone ignored by the gate's reading: an exercise believed in production (PRT3b, review)", MB,
+     "    if zone not in _ZONES:\n        return REAL, \"\"\n    return EXERCISE, run\n",
+     "    return EXERCISE, run\n"),
+    ("M8494", "an episode measured from its first hold: one card a minute during a campaign (PRT3b, review)", DQ,
+     "            self._ex_notice = why\n        self._ex_last_held = now\n",
+     "            self._ex_notice = why\n            self._ex_last_held = now\n"),
 ]
 TESTS = {
     "M8436": f"{_T}test_the_exercise_never_takes_the_graves_room_a_real_grave_finds_it_beside_a_real_ordinary",
@@ -56,4 +92,12 @@ TESTS = {
     "M8441": f"{_T}test_a_count_unreadable_without_a_journal_is_full_but_for_the_graves_reserve",
     "M8442": f"{_T}test_two_watches_on_one_journal_count_each_other",
     "M8443": f"{_T}test_annatar_s_planner_counts_in_the_exercises_envelope_alone_whatever_its_lines_say",
+    "M8487": f"{_T}test_the_card_of_an_exercise_held_is_written_outside_the_gate_s_lock",
+    "M8488": f"{_T}test_an_exercise_larger_than_its_part_never_calls_and_says_why",
+    "M8489": f"{_T}test_the_journal_not_written_counts_the_day_full_but_for_the_graves_reserve_said_once",
+    "M8490": f"{_T}test_a_line_torn_by_a_full_disk_never_sticks_to_the_next",
+    "M8491": f"{_T}test_a_forged_line_weighs_one_call_at_most_and_never_an_infinite_sum",
+    "M8492": f"{_T}test_the_watches_journal_is_in_the_watch_s_own_directory_never_in_glorfindel_s_state",
+    "M8493": f"{_T}test_exercise_of_reads_the_window_and_the_zone_through_its_real_reader",
+    "M8494": f"{_T}test_an_episode_ends_after_a_minute_without_a_hold_never_once_a_minute_in_a_campaign",
 }

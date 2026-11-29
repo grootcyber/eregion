@@ -521,9 +521,11 @@ flowchart LR
   place des basses, quelle que soit sa gravité, jamais dans celle des graves, et prend au plus 10 − la part
   du réel appels par minute (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut : la place des graves, la
   plus grande réserve d'une décision grave ; de 4 à 9). Une grave réelle trouve toujours sa place à côté
-  des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice retenu attend s'il est
-  grave, devient une carte s'il est bas, et une carte le dit une fois par épisode
-  (`decision_queue.py`, `DecisionGate._exercise_part`).
+  des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice réserve tous les
+  appels qu'il peut faire, jamais coupés : la part n'est jamais dépassée, et une décision plus grande
+  qu'elle est une carte. Un exercice retenu par sa part attend s'il est grave, devient une carte s'il est
+  bas, et une carte le dit une fois par épisode (une minute sans retenue le clôt), écrite hors du verrou
+  de la porte (`decision_queue.py`, `DecisionGate._exercise_part`).
 
 ```mermaid
 flowchart LR
@@ -545,11 +547,12 @@ flowchart LR
 
 - **Le compte survit au redémarrage** (`~/.glorfindel/model_budget.json`) et se remet à zéro à minuit
   UTC. **Jamais à zéro en silence** (PRT3b) : chaque appel est aussi une ligne du journal du jour
-  (`~/.glorfindel/model_calls/`, `glorfindel/model_journal.py`), et le démarrage prend le plus grand des
-  deux, seau par seau. Le compte effacé ou illisible : reconstruit depuis le journal, dit par une carte,
-  une fois ; illisible sans journal du jour : compté plein jusqu'à minuit **hors de la réserve des
-  graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le dépassement
-  borné à la réserve. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
+  (`runs/glorfindel/model_calls/`, que la watch est seule à écrire ; `glorfindel/model_journal.py`), et le
+  démarrage prend le plus grand des deux, seau par seau. Le compte effacé ou illisible : reconstruit depuis
+  le journal, dit par une carte, une fois ; sans journal du jour : compté plein jusqu'à minuit **hors de la
+  réserve des graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le
+  dépassement borné à la réserve. Le journal qui ne s'écrit plus (un disque plein) : le même côté sûr,
+  dit une fois. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
   l'une l'autre avant chaque décision et chaque appel ; le planificateur d'Annatar écrit ses appels dans
   son propre répertoire (`runs/annatar/model_spend/`, `eregion_core/model_spend.py`), compté dans les
   exercices seuls, quoi qu'en dise la ligne.
