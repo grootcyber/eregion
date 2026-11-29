@@ -1,10 +1,10 @@
 # Le dossier d'une isolation : les faits lus pour qu'un humain n'ait plus qu'à juger (DOS1, #727) — conception
 
-_Conception — 11/11 (DOS1, #727), mise à jour le 22/11 (DOS1b, #1041), le 23/11 (DOS3b, #1063) et le
-24/11 (DOS4, #1138) — statut : **conception, questions tranchées** (§12, les décisions de Jonathan du
-12/11, du 23/11 et du 24/11). Codés : la ligne de debug (DOS2), l'étape 0 du dossier avec son fichier
-(DOS3, 22/11), les lectures d'Azure, le fil `dossier` de la watch et un budget de lectures par service
-(DOS4, 24/11, §11) ; le reste ne l'est pas. Jonathan a décidé le
+_Conception — 11/11 (DOS1, #727), mise à jour le 22/11 (DOS1b, #1041), le 23/11 (DOS3b, #1063), le
+24/11 (DOS4, #1138) et le 29/11 (DOS5, #1309) — statut : **conception, questions tranchées** (§12, les
+décisions de Jonathan du 12/11, du 23/11 et du 24/11). Codés : la ligne de debug (DOS2), l'étape 0 du
+dossier avec son fichier (DOS3, 22/11), les lectures d'Azure, le fil `dossier` de la watch et un budget de
+lectures par service (DOS4, 24/11, §11), les faits de KQL (DOS5, 29/11, §11) ; le reste ne l'est pas. Jonathan a décidé le
 lot le 11/11 (« conception maintenant »), après l'enquête qu'il a menée à la main sur bree. Une
 première mesure, DOS8, a été faite le 12/11, en lecture seule (§9.2) ; chaque autre fait nouveau
 reste à mesurer au banc avant d'être cru (§9)._
@@ -81,7 +81,9 @@ avoir relus.
 - **Sur Discord, un message dans le fil de la VM à chaque étape** (Q5, 12/11), jamais un champ de la
   carte ; un rappel ciblé dans le même fil quand la VM reste isolée sans réponse (Q4). Les lectures
   d'Azure du dossier puisent dans leur propre budget, celui d'ARM ; la détection a le sien, celui de
-  Log Analytics (décisions du 24/11, qui remplacent le plafond de 6 dossiers par heure de Q9, §7).
+  Log Analytics (décisions du 24/11, qui remplacent le plafond de 6 dossiers par heure de Q9, §7). Les
+  requêtes KQL du dossier (DOS5) lisent Log Analytics : elles y prennent, dans la moitié de la minute
+  seulement, et la détection n'y est jamais refusée.
 - **Sept lots de code** (§11), DOS2 à DOS8 ; DOS8, la mesure, est fait en partie (le 12/11). Les deux
   lots conditionnels, DOS9 (la garde) et DOS10 (le modèle), ne partent pas en v1 (Q1, Q3).
 
@@ -185,8 +187,9 @@ décision (§3.7). Ce sont ces lectures que le dossier fait à sa place.
 5. **Jamais au modèle sans le dire.** Le dossier ne va ni dans le signal, ni dans la mémoire
    (ChromaDB : `past_cycles` est l'entrée du modèle), ni dans le message (§4.4).
 6. **Aucune identité, aucun droit nouveau** (§6).
-7. **Borné.** Chaque lecture a sa fenêtre, ses pages, son délai ; les lectures du dossier puisent dans
-   un budget d'ARM qui n'est qu'à elles, jamais dans celui de la détection (§7, décisions du 24/11).
+7. **Borné.** Chaque lecture a sa fenêtre, ses pages, son délai ; les lectures d'ARM du dossier puisent
+   dans un budget d'ARM qui n'est qu'à elles, jamais dans celui de la détection (§7, décisions du 24/11) ;
+   ses requêtes KQL (DOS5), dans celui de Log Analytics, sans jamais en refuser une à la détection.
 
 ---
 
@@ -718,7 +721,10 @@ n'ajoute pas ce droit : il appartient au geste d'inscription du client (`docs/op
 Codé par DOS4 : **7 appels à ARM, aucune requête KQL**, par étape 1 d'un dossier — le journal
 d'activité 2 (la VM, son groupe, une page chacun ; une page de plus est un appel de plus, compté), les
 jobs du coffre 1 (une page du SDK, chaque page comptée), le modèle et la vue d'instance 2, les
-métriques 1, Resource Health 1. Les requêtes KQL de la table (`Perf`, `Syslog`) sont celles de DOS5.
+métriques 1, Resource Health 1. Codé par DOS5 : **cinq requêtes KQL au plus**, une par lecture de
+`Perf` et de `Syslog` de la table (la série par minute ; la récurrence ; l'écriture après chaque
+sauvegarde, sautée quand le coffre n'en a aucune ; le contexte de l'invité ; les lignes de sshd, F4a et F4b
+en une requête), prises sur le budget de Log Analytics (plus bas).
 Les relectures (étape 1 bis, étape 2) ne reprennent que les lectures encore ouvertes, trois fois au
 plus : **au pire une trentaine d'appels à ARM** par isolation, étalés sur 35 min.
 
@@ -735,7 +741,11 @@ plus : **au pire une trentaine d'appels à ARM** par isolation, étalés sur 35 
     RulePoller et `investigate` notent chaque requête KQL, jamais refusée ni retardée. Ce budget est un
     seuil : passé, sa pression se dit. 120 est sous le tiers des 400 requêtes par minute que documente
     Azure pour une identité (environ 200 en 30 s), et cinq fois ce que demandent les règles livrées
-    (environ 24 par minute).
+    (environ 24 par minute). **Les requêtes KQL du dossier** (DOS5, 29/11) y prennent, par nature : elles
+    lisent Log Analytics. Une à la fois, et seulement dans la moitié de la minute (la détection garde
+    l'autre, comme pour la fraîcheur des journaux, LOGF1) ; la détection n'est jamais refusée ni retardée.
+    Refusée, la lecture est `refusee`, le fait dit « not composed » avec le compte de la minute, et la
+    lecture se refait à la marque suivante (`a_relire`). 0 : aucun seuil, la requête notée.
   - **ARM**, celui du dossier (`GLORFINDEL_ARM_BUDGET_PER_MIN`, 60 par défaut ; 0 : aucune lecture
     d'Azure du dossier) : le fil `dossier` prend avant de lire, et il est refusé quand la minute ne
     laisse pas la place. 60, c'est environ huit passes de dossier par minute, sous 5 % des 25 lectures par
@@ -799,7 +809,7 @@ dernière colonne dit, pour chaque hypothèse, où elle en est au 22/11.
 | **DH11** | la coupure attend derrière l'extension de sauvegarde (une Run Command après l'autre) | le journal d'activité de bree, 02:33–02:44 le 10/11 | F5a le dit autrement ; DRN1 et SID1 en tirent leurs délais | **reste à mesurer** |
 | **DH12** | une lecture complète du dossier tient sous une minute | l'étape 1 jouée sur bree par la commande à la demande (DOS4 : `glorfindel dossier <vm> --at <T>`), sans rien écrire | les bornes du §7 changent | **reste à mesurer** (après DOS4) |
 | **DH14** | (DOS4) les limites de Log Analytics et d'ARM pour l'identité de la watch, et ce qu'en prennent la détection et le dossier : les requêtes KQL du RulePoller et d'`investigate` par minute au banc, face au seuil de 120 ; les appels d'ARM du dossier, face aux 60 ; ce qu'y ajoutent les lecteurs d'ARM non comptés (LEV2, REC1, la réassertion) | les comptes d'une heure de watch au banc (`read_budget.LOG_ANALYTICS.used()`, `read_budget.ARM.used()`), et les lignes « budget de lectures … tenu » du journal de la watch, une par épisode, face aux limites documentées et aux 429 reçus | un budget change de valeur ; les lecteurs d'ARM non comptés entrent dans le budget d'ARM | **reste à mesurer** (DOS4, 24/11) |
-| **DH13** | le décalage d'une minute entre l'hôte et l'invité est stable, d'une VM et d'un disque à l'autre, et tient à la façon dont chaque source date sa minute | la série `Perf` par minute et la métrique de l'hôte, sur plus de trois minutes et plus de deux VM (DOS5) | F2 compare sur une fenêtre de deux minutes, sans aligner | **reste à mesurer** (trois points, sur deux VM, le 12/11) |
+| **DH13** | le décalage d'une minute entre l'hôte et l'invité est stable, d'une VM et d'un disque à l'autre, et tient à la façon dont chaque source date sa minute | la série `Perf` par minute et la métrique de l'hôte, sur plus de trois minutes et plus de deux VM (DOS5 code la lecture ; DOS8 la mesure) | F2 compare sur une fenêtre de deux minutes, sans aligner | **reste à mesurer, par Jonathan** (trois points, sur deux VM, le 12/11). DOS5 (29/11) aligne la minute `m` de l'invité sur la minute `m + 1` de l'hôte et garde, à côté, le rapport de la même minute (`rapport_meme_minute`) : un décalage qui change se voit dans le fait |
 
 ### 9.1 Ce qui se mesure encore, sur les données gardées
 
@@ -939,10 +949,10 @@ ne gagnent qu'un appel, payé d'avance.
 | **DOS3** — le dossier, étape 0, et son fichier — **fait (#1043, 22/11)** | Glorfindel | `glorfindel/dossier.py`, un module neutre : la forme d'un fait (§3.1), les faits locaux F3c, F4c, F5b, F5c, F6 (avec « sans objet » sous Linux), le fichier de la watch (§4.1), pour le périmètre retenu (Q2 : toute isolation exécutée, et toute carte qui propose `isolate_vm` ou `block_suspicious_ip` sans l'exécuter), la rétention (Q7 : 30 jours après la levée). **Sorti d'`agent.py`** (WCH1) : `store_cycle` n'appelle qu'une fonction du module, et `agent.py` perd d'abord autant de lignes qu'il en gagne. Aucune garde n'importe le module (un test). **Fait** : `glorfindel/dossier.py` (la forme, le périmètre, le fichier, le plafond de Q9, la rétention) et `glorfindel/dossier_local.py` (les faits), `agent.py` plus court de six lignes ; ses écarts, dits après la table | rien à jouer | **4** : un illisible écrit vide ; le dossier dans le signal ; un cycle hors périmètre composé ; le fichier écrit à travers un lien |
 | **DOS3b** — le blocage d'une adresse interne — **doc seulement : le cas n'arrive pas pour une adresse privée (SEC2)** (#1063, 23/11) | Glorfindel | les décisions du 23/11, écrites au §4.6 et au §12. Un blocage exécuté seul n'a pas de dossier. Pour une adresse privée, l'exception demandée n'arrive jamais : SEC2 ne la bloque jamais (`never_block`, `blockable_ip`). Une adresse d'un réseau du client hors des plages privées peut être bloquée aujourd'hui (SEC2 ne connaît pas ces réseaux, sauf inscrits dans `never_block`) : l'exception demanderait d'abord que la découverte garde les réseaux du client. Le code écrit pour elle ne couvrait que les plages privées ; il a été retiré, sur décision de Jonathan (23/11) : il serait mort. Rien ne change dans `glorfindel/dossier.py` | — | **0** (M7091–M7094 libérés) |
 | **DOS4** — les lectures d'Azure — **fait (#1138, 24/11)** | Glorfindel | `glorfindel/providers/azure/dossier_reads.py` : le journal d'activité de la fenêtre (la VM et ses enfants, la durée par `operationId`), les jobs du coffre, le modèle et la vue d'instance, les métriques de l'hôte (REST d'ARM, `metrics`, `PT1M`), la santé de la ressource ; chaque lecture ancrée sur `T`, bornée, illisible jamais vide, chaque appel compté. Déclarées dans la forme du catalogue (`glorfindel/enquiry/platform.py`), hors de `READS` tant que le banc ne les a pas mesurées. **Jamais de lecture d'Azure pour une détection non attribuée** (23/11) : son dossier garde ses faits locaux et le dit (« pas de lecture d'Azure, aucune VM attribuée »). Le fil `dossier` de la watch (étapes 1, 1 bis, 2, réglé quand sa dernière lecture est complète, `T + 35 min`). **Un budget par service** (décisions du 24/11) : Log Analytics pour les requêtes KQL de la détection, jamais refusées ; ARM pour le dossier, qui prend avant de lire, dans son ordre (le réel avant l'exercice, l'objet critique d'abord, le plus ancien), et dit « non composé » avec ce qui tenait le budget ; chacun dit sa pression une fois par épisode ; le plafond de Q9 retiré. **La rétention d'une proposition de blocage approuvée** tranchée : tenue tant que le blocage est inscrit, 30 jours après le déblocage. Le faux Azure gagne les jobs `Backup`, les métriques, la santé | DH1, DH2, DH3, DH4, DH7 sur bree au prochain isolement ; DH14 (les deux budgets) | **6** prévus ; **26** codés : M7290–M7309, M7338–M7343 |
-| **DOS5** — les faits de KQL | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 | **5** : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog` |
+| **DOS5** — les faits de KQL — **fait (#1309, 29/11)** | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 ; **DH13** (la stabilité du décalage d'une minute, sur plus de deux VM et plus de trois minutes : à mesurer, par Jonathan) | **5** prévus : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog`. **9** codés : M6990–M6994, et M8406–M8409 (la minute de l'hôte non décalée ; la fenêtre ancrée sur la lecture ; une requête en échec écrite vide ; le dossier au-delà de la moitié de la minute de Log Analytics) |
 | **DOS6** — la section de la console | Console | le champ `dossier` de `/api/state` et des cartes du cycle ; la ligne d'un coup d'œil, le détail au dépli, l'état de chaque fait, « à mesurer », « non composé : plafond atteint » ; l'échappement. `eregion_console/api.py` reste sous son plafond (WCH1) | une capture de la carte de bree rejouée sur le jeu d'exemple | **3** : un texte d'Azure non échappé ; un illisible affiché comme vide ; la carte qui casse sur un dossier absent |
 | **DOS7** — les messages dans le fil de la VM | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc | **2** : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord |
-| **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 | DH1 à DH12 | **0** |
+| **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 ; et DH13, la stabilité du décalage d'une minute (sur plus de deux VM et plus de trois minutes), que DOS5 lit sans la mesurer | DH1 à DH13 | **0** |
 | **DOS9** — la garde de l'hôte | Glorfindel | **ne part pas** (Q1, 12/11) : la mesure ne lui donne pas d'objet (§5.4). Elle ne se rouvrirait que sur une mesure nouvelle d'une divergence franche et stable | — | — |
 | **DOS10** — le contexte de la plateforme au modèle | Glorfindel | **ne part pas en v1** (Q3, 12/11). Se rejuge quand le dossier aura montré au banc ce qu'il apporte, avec un run de bout en bout T1486 et un autre TTP, par Jonathan. Dans la direction d'ENQ1, le dossier nourrit la base, pas le message : Q3 tient. Y revenir serait une question à Jonathan, posée par ENQ1 | — | — |
 
@@ -997,6 +1007,35 @@ ne gagnent qu'un appel, payé d'avance.
   budget d'ARM : une limite connue (§7), à mesurer avec DH14.
 - **Un dossier écrit avant DOS4** (sans `lectures`) est laissé tel quel : aucune lecture d'Azure sur un
   vieux dossier au démarrage de la watch.
+
+**Ce que DOS5 a fait autrement que la table** (29/11, `docs/glorfindel.md`, « Le dossier d'une isolation »).
+- **La forme du catalogue** : les cinq lectures sont des `Read` de `glorfindel/enquiry/guest.py` (`kind="kql"`),
+  hors de `READS` tant que le banc ne les a pas mesurées (Q8), sauf la série par minute : c'est
+  `perf_minute_series`, la lecture d'ENQ5a, codée une fois, son texte et sa fenêtre ceux du lecteur de la
+  boucle, à l'octet (un test). Le dossier n'importe pas la boucle (ENQ5b) : il écrit la même requête.
+- **Les fenêtres** sont écrites dans la requête, deux littéraux `datetime()` ancrés sur `T` (`{debut}`,
+  `{fin}`), jamais un `ago()`. T − 24 h (F4a), l'heure de `T` (F3a) et les départs des sauvegardes (F3b) sont
+  des littéraux que le code écrit à partir d'heures qu'il a lues ; un départ qui n'est pas une heure est
+  écarté, jamais recopié.
+- **F2** : deux faits. `guest_series`, la série de l'invité, lue ; `host_vs_guest`, le rapport, composé par
+  le code (auteur `glorfindel`) dès que les deux séries sont au dossier. La table fermée : `/` face au
+  disque OS (mesuré le 12/11), `_Total` face aux disques OS et de données ensemble ; un autre point de
+  montage n'est relié à aucun disque de l'hôte (DH5) : sa série est gardée, jamais appariée. Le fait de
+  l'hôte de DOS4 garde désormais ses points (60 au plus) pour ce rapport.
+- **F3a** dit aussi la même heure que `T`, jour après jour, et la fenêtre réellement couverte ; sans aucun
+  échantillon dans la fenêtre, il est `sans_objet` (le compteur n'est pas collecté), jamais « aucune
+  récurrence ». **F3b** se lit sur les départs des jobs `Backup` du coffre (la lecture de DOS4) ; sans job,
+  il dit « rien à croiser », sans requête ; le coffre illisible, il est illisible.
+- **F1e** dit les familles vues (l'agent, cron, les mises à jour de paquets), les facilités lues dans la
+  fenêtre et celles qui ne l'ont pas été ; une famille non vue est « non collectée, ou rien d'écrit », jamais
+  « aucune mise à jour ». La facilité de chaque famille reste à mesurer au banc.
+- **F4a et F4b** en une requête : les lignes `Accepted` des 24 h (les filtres de `successful_auth_from_ip`,
+  sans l'adresse) ; les échecs des 24 h et des 10 jours (les filtres de `ssh-brute-force`) ; comptes et
+  adresses au plus 10, le reste compté.
+- **Les textes** des faits nouveaux sont en anglais (ENG1a : une surface ne monte jamais), à côté de ceux de
+  DOS4, en français, que ENG1m traduira.
+- **Pas fait** : le trou de `Heartbeat` de F1c (son résultat n'est toujours pas gardé par le cycle) ; une VM
+  Windows ne lit pas `Syslog` (`sans_objet`), son journal d'événements n'est pas lu.
 
 **Le rappel de Q4** (§4.3) : un lot à part, du bot, hors de cette table. L'Orchestre lui donne son
 nom et sa plage.
