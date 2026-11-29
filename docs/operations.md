@@ -635,6 +635,15 @@ GLORFINDEL_LA_BUDGET_PER_MIN=120    # DOS4 : les requêtes KQL par minute de la 
                                     # notées, jamais refusées ni retardées : un seuil ; passé, la watch le dit une fois
                                     # par épisode ; 0 : aucun seuil ; illisible ou négatif : 120. À mesurer (DH14).
                                     # Les deux remplacent GLORFINDEL_DOSSIER_MAX_PER_H (DOS3), qui ne règle plus rien
+GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=20  # DOS5 : les requêtes KQL par minute du dossier (Perf, Syslog : cinq
+                                    # au plus par dossier), un budget à lui (décision du 29/11), jamais celui de la
+                                    # détection ; 20 : quatre dossiers par minute ; refusée, le fait dit « not
+                                    # composed » et se relit à la passe suivante où ce budget a de la place ; sous
+                                    # une passe (5) : relevé à 5, dit au démarrage ; 0 : le dossier ne lit rien de
+                                    # Log Analytics ; illisible ou négatif : 20. La watch dit à son démarrage si
+                                    # GLORFINDEL_LA_BUDGET_PER_MIN + celui-ci passe 180 par minute (un dixième sous
+                                    # la limite de l'identité, environ 200 requêtes en 30 s, tant que la détection
+                                    # reste sous son seuil)
 GLORFINDEL_LOG_SILENT_HOURS=24      # LOGF1 : au-delà de ce nombre d'heures sans journal arrivé, une table du plan
                                     # d'identité (Entra ID) ou du plan de contrôle est « muette » : une carte logs_silent,
                                     # une par épisode et par table (Perf, Syslog… : dans le champ, jamais une carte) ;
