@@ -2324,7 +2324,6 @@
    "etat": "prevue",
    "release": "0.6",
    "lots": [
-    "DOS6",
     "DOS7",
     "DOS8"
    ],
@@ -4137,6 +4136,19 @@
    ],
    "issue": 1304,
    "doc": "docs/observation.md"
+  },
+  {
+   "id": "k-dossier-card",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The record of an isolation on its cards: a line at a glance, one segment per family of facts with its state, and each fact under it with its sentence, source, query, author, time of reading and what is still to measure; unreadable never shown as empty, everything from Azure escaped, a card without a record unbroken",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "DOS6"
+   ],
+   "issue": 1320,
+   "doc": "docs/design/console.md"
   },
   {
    "id": "k-vm-card",
