@@ -382,9 +382,10 @@ def test_a_card_resolved_while_discord_archived_its_thread_is_still_greyed(monke
     embed, view = thread.edits[0]
     assert next(f.value for f in embed.fields if f.name == "État") == "acquittée"
     # Acknowledged: its action, ack and command greyed; its verdict still to give (V-08).
-    acts = [i for i in view.children if not isinstance(i, bot._VerdictButton)]
+    # JUG6: a judge's button by its id — the verdicts' and the Skip's.
+    acts = [i for i in view.children if bot._button_kind(getattr(i, "custom_id", "")) != "judge"]
     assert acts and all(item.disabled for item in acts)
-    assert not any(i.disabled for i in view.children if isinstance(i, bot._VerdictButton))
+    assert not any(i.disabled for i in view.children if bot._button_kind(getattr(i, "custom_id", "")) == "judge")
     assert thread.calls == [False, True] and thread.archived  # reopened, then closed again
     assert "Sync" not in log.getvalue() and "50083" not in log.getvalue()
     assert asyncio.run(b._sync_messages()) == 0             # synced: no second attempt

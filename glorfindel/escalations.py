@@ -1067,6 +1067,7 @@ def set_verdict(escalation_id: str, verdict: str, note: str = "", cause: str | N
     # VP1b (#917): a verdict given by hand is the operator's own — a card confirmed from its
     # proposal, then judged again by hand, no longer says the verdict came from the proposal.
     e.pop("verdict_from", None)
+    e.pop(SKIPPED_FIELD, None)          # JUG6: a verdict given after a Skip (the CLI) takes its place
     lines[i] = json.dumps(e, default=str)
     _write_lines(lines)
     return e
@@ -1164,6 +1165,7 @@ def confirm_proposed(escalation_id: str, note: str = "") -> dict:
     e["verdict_at"] = datetime.now(timezone.utc).isoformat()
     e["verdict_note"] = note
     e["verdict_from"] = "proposed"
+    e.pop(SKIPPED_FIELD, None)          # JUG6: judged after all (the bot's Confirm), never said skipped too
     lines[i] = json.dumps(e, default=str)
     _write_lines(lines)
     return e
@@ -1180,6 +1182,32 @@ def refuse_proposed(escalation_id: str, note: str = "") -> dict:
     e.pop(PROPOSED_FIELD, None)
     e[PROPOSED_REFUSED] = {"at": datetime.now(timezone.utc).isoformat(),
                            "verdict": str(proposal.get("verdict") or ""), "note": note}
+    lines[i] = json.dumps(e, default=str)
+    _write_lines(lines)
+    return e
+
+
+# JUG6 (#1304; Jonathan 29/11, « Un Skip dans To judge »): a card the operator will not judge — seen, its verdict
+# never given. **Never a verdict**: VERDICTS stay three; the report counts it unjudged, and says how many were
+# skipped; the memory reads nothing of it (memory_keys.card_verdicts reads a verdict only), and what the model is
+# given is the same to the byte. The card leaves TO JUDGE, acknowledged; a verdict given later (the CLI) takes
+# its place (set_verdict).
+SKIPPED_FIELD = "skipped"
+
+
+@_locked
+def skip(escalation_id: str, note: str = "") -> dict:
+    """The operator skips a card: acknowledged, never judged, out of TO JUDGE (``to_judge``). ValueError on a
+    card judged already, or on one that carries no decision (nothing to judge); KeyError when none matches."""
+    lines, i, e = _one_card(escalation_id)
+    if e.get("verdict") in VERDICTS:
+        raise ValueError(f"the card is judged already ({e['verdict']})")
+    if not is_decision(e):
+        raise ValueError("the card carries no decision: nothing to judge, nothing to skip")
+    now = datetime.now(timezone.utc).isoformat()
+    e[SKIPPED_FIELD] = {"at": now, "note": str(note or "")[:300]}
+    if e.get("status") == "pending":
+        e["status"], e["resolved_at"] = "resolved", now
     lines[i] = json.dumps(e, default=str)
     _write_lines(lines)
     return e
@@ -1265,8 +1293,11 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     since = _aware(since)
     out = []
     escs = all_escalations()
+    # JUG6: each card's rule, as the report counts it over all time (observation_report(None)["by_rule"]):
+    # what helps the operator judge — said on the card, never judged for them.
+    records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])
     for e in escs:
-        if not is_decision(e) or e.get("verdict") in VERDICTS:
+        if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):
             continue
         at = _zoned(e)
         if since is not None and at is not None and at < since:
@@ -1291,6 +1322,7 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
         # None when it cannot be read, or on a card of before — the console takes the neutral one.
         card[rule_title.FIELD] = e.get(rule_title.FIELD) if not rule_title.refusal(e.get(rule_title.FIELD)) else None
         card["recurrence"] = recurrence(e, escs)
+        card["rule_record"] = records.get(rule_of(e)) if rule_of(e) else None
         card["time_unreadable"] = at is None
         out.append((at, card))
     # Newest first by the time itself (an offset is no string order); those without one ahead of all.
@@ -1299,6 +1331,16 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
 
 
 _NO_ACTION_LABELLED = frozenset({"account_compromised", "compromise_unchecked"})
+
+
+def rule_counts(cards: list[dict]) -> dict[str, dict]:
+    """The verdicts by detection rule over ``cards``: the report's ``by_rule`` (``observation_report``) and, over
+    all time, each card's record in TO JUDGE (JUG6: « this rule so far ») — counted one way, never two."""
+    out: dict[str, dict] = {}
+    for e in cards:
+        v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
+        out.setdefault(rule_of(e) or "(sans règle)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
+    return out
 
 
 def observation_report(since: datetime | None = None) -> dict:
@@ -1320,7 +1362,6 @@ def observation_report(since: datetime | None = None) -> dict:
         return {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0}
 
     by_action: dict[str, dict] = {}
-    by_rule: dict[str, dict] = {}
     disruptive = bucket()
     # VRD1 (#1285): the « wrong » by their cause — a false alarm, an action too strong, or unsaid (a verdict
     # of before, or given without one) —, on every card and on the disruptive ones.
@@ -1328,6 +1369,7 @@ def observation_report(since: datetime | None = None) -> dict:
     cards = 0
     exercises = 0
     undated = 0
+    skipped = 0
     block_ips: list[str] = []
     counted: list[dict] = []
     for e in all_escalations():
@@ -1350,7 +1392,7 @@ def observation_report(since: datetime | None = None) -> dict:
         key = e.get("action") or (_ESCALATION_LABELS.get(e.get("escalation_type") or "")
                                   if e.get("escalation_type") in _NO_ACTION_LABELLED else "") or "?"
         by_action.setdefault(key, bucket())[v] += 1
-        by_rule.setdefault(rule_of(e) or "(sans règle)", bucket())[v] += 1
+        skipped += v == "unjudged" and bool(e.get(SKIPPED_FIELD))       # JUG6: unjudged, said apart
         verdict_cause.count(causes, e)
         if e.get("action") in DISRUPTIVE_ACTIONS:
             disruptive[v] += 1
@@ -1366,8 +1408,10 @@ def observation_report(since: datetime | None = None) -> dict:
         # A returning scanner opens a card per visit: how many attackers behind the blocks.
         "blocks": {"cards": len(block_ips), "distinct_ips": len(set(block_ips))},
         "judged": sum(b["right"] + b["wrong"] + b["unsure"] for b in by_action.values()),
+        # JUG6: the cards skipped — never judged, counted in « unjudged » too.
+        "skipped": skipped,
         "by_action": by_action,
-        "by_rule": by_rule,
+        "by_rule": rule_counts(counted),
         # The rate of the disruptive ones judged wrong keeps its definition: both causes count in it (VRD1) —
         # each said apart, over the same judged ones.
         "disruptive": {**disruptive, "false_rate": (disruptive["wrong"] / judged) if judged else None,
