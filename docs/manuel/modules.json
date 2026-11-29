@@ -1096,6 +1096,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-porte-trie",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The gate sorts: the grave detections that wait are served by gravity, then the VM's declared level, then the new before the already handled, then their arrival; after three false alarms on one VM, one rule, one command and account, an exception proposed on a card, accepted for seven days, broken by a grave technique, another motif or a jump of volume; every detection it sets aside counted and said, never a grave technique",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "PRT3"
+   ],
+   "issue": 1308,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-second-modele",
    "composant": "glorfindel",
    "poste": "g-decider",

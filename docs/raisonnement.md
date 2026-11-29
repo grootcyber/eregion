@@ -488,8 +488,8 @@ flowchart LR
   leurs graves (aucune autre grave, aucune ordinaire n'y puise), et une grave sur un objet critique n'est
   retenue que par le disjoncteur général du réel ; pendant le refroidissement du fournisseur, elle passe
   sans attendre, par le chemin du code. Il ne vaut pas pour le plafond par minute de PRT1 : là, elle attend
-  sa place comme toute grave, au plus une minute environ (`room_in`) ; la criticité de l'objet dans le tri
-  de la porte revient à PRI4, puis PRT3.
+  sa place comme toute grave, au plus une minute environ (`room_in`) — et, depuis PRT3, entre les graves
+  qui attendent, une grave d'un objet critique passe d'abord, à gravité égale (ci-dessous).
 - **La priorité n'entre jamais dans ce que voit le modèle** (PRI2a) : ni `_build_user_message()`, ni
   `_SYSTEM_PROMPT`, ni les exemples ; `decide` ne la lit pas (une garde de structure,
   `tests/unit/test_priority_boundary.py`). `quiet` a le budget de `standard`.
@@ -530,6 +530,36 @@ flowchart LR
   ([`operations.md`](operations.md), « Le budget du modèle dans la watch »).
 - **Ce que voit le modèle ne change pas** : ni le prompt, ni `_build_user_message()`, ni le few-shot ;
   une décision que le budget refuse ne lui est jamais envoyée.
+
+- **La porte qui trie (PRT3, #1308).** Deux choses avant le budget, sans rien changer à ce que voit le
+  modèle. **L'ordre** des décisions qui attendent la place des graves : la gravité d'abord, toujours (une
+  compromission, puis une technique grave) ; à gravité égale, le niveau de la VM (`essential` d'abord,
+  `standard` et `quiet` ensemble — la classe que déclare l'opérateur, jamais une estimation du modèle) ; puis
+  le neuf avant le déjà traité (un incident ouvert sur la VM pour la même technique) ; puis l'arrivée ; après
+  120 s d'attente, la gravité et l'arrivée seules. L'ordre ne fait qu'attendre un instant une décision moins
+  bien rangée : il n'admet jamais au-delà de la place de PRT1. **Les exceptions** : au 3ᵉ verdict « False
+  alarm » sur une même VM, une même règle et un même motif (la commande normalisée, le compte), jamais au 2ᵉ,
+  Glorfindel propose une exception sur une carte ; acceptée par un humain, elle vit 7 jours dans l'état de la
+  watch et écarte ces détections sans appel au modèle — comptées, dites, jamais en silence ; elle se casse seule
+  sur une technique grave, un motif différent ou un saut de volume (plus de 3 fois sa base dans l'heure), et ne
+  dispense jamais une technique grave ([`glorfindel.md`](glorfindel.md), « La porte qui trie »).
+
+```mermaid
+flowchart LR
+    FA["3 verdicts « False alarm »<br/>même VM, même règle,<br/>même motif"] --> P["carte<br/>gate_exception_proposed"]
+    P -->|"refusée"| R["rien ne change ;<br/>3 nouvelles fausses alertes<br/>pour la reproposer"]
+    P -->|"acceptée"| X["l'exception, 7 jours,<br/>dans l'état de la watch"]
+    X --> S{"une détection<br/>de sa VM"}
+    S -->|"même règle, même motif,<br/>réelle, sous le volume"| E["écartée : aucun appel,<br/>aucune carte, comptée,<br/>dite (console, report, journal)"]
+    S -->|"technique grave,<br/>autre motif,<br/>saut de volume"| B["cassée, dite :<br/>carte gate_exception_broken ;<br/>la détection va au modèle"]
+    X -->|"7 jours"| T["échue, dite"]
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    class FA,P blue
+    class S guard
+    class B,T,R warn
+```
 
 ### 2.6 Le plafond de la watch n'est pas le plafond de la règle
 

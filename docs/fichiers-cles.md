@@ -804,6 +804,17 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 verdict « prête ») ; un nom seul ambigu ne résout rien → VM retenue : dernier contrôle de préparation + réserves acceptées
                                 (active_since, alerted) — écrit par le watch (tracker) et la console
   discovered_assets.json      → cache assets découverts (AssetRegistry) — survit aux redémarrages
+  gate_exceptions.json        → PRT3 (#1308) : les exceptions de la porte, écrites par la watch seule
+                                (`glorfindel/gate_exceptions.py`) — les propositions qu'elle a posées (VM, règle,
+                                motif, base, cartes), les exceptions acceptées (accepted_at, expires_at à 7 jours,
+                                set_aside, recent), les 50 dernières fins (expired, refused, grave, motif, volume,
+                                card_gone), le total écarté (set_aside_total, since). Jamais dans la graine
+                                livrée ni dans la config ; illisible, rien n'est écarté ni réécrit ; 0600, un
+                                verrou `.lock` à côté
+  gate_exceptions.jsonl       → PRT3 : le journal — chaque détection écartée (set_aside), proposée, acceptée,
+                                refusée, échue, cassée (at, event, key, vm, rule, account, command, why) ; écrit
+                                AVANT d'écarter ; au-delà de 2 Mo, la moitié la plus récente gardée. Lu par
+                                `glorfindel report`
   model_budget.json           → PRT2 (#1160) : le compte du jour (UTC) du budget du modèle de la watch
                                 (`glorfindel/model_budget.py`) — par seau (`real`, `real/rest`, `real/noncritical`, `real/critical` :
                                 les graves des VM `essential`, son nom gardé par PRI2a pour que le compte du jour survive,
