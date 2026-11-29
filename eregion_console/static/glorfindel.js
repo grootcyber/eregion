@@ -4905,9 +4905,12 @@ function _escGroupLabel(group, oor) {
     : e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`
     : _sharedTitle(group);
 }
-// A group's own gesture and its Cmd; its Ack only where nothing is to judge — a card to judge has its own.
+// A group's own gesture and its Cmd; its Ack only where nothing is to judge — a card to judge has its own. Its gesture
+// only while a card of the group still waits (the state's), aimed at that card: a group of acknowledged cards, still to
+// judge, offers no Approve nor Snapshot (JUG6 review — « Snapshot » would really run).
 function _escGroupGestures(group, key, vmName) {
-  const e = group[0], ids = group.map(g => g.id).join(',');
+  const ids = group.map(g => g.id).join(','), e = group.find(g => Object.hasOwn(_escById, g.id));
+  if (!e) return '';
   if (e.action === 'improve_detection' && e.proposal_id) {
     return `<button class="action" style="color:var(--green)" ${_on('click', 'approveRuleAndClose', e.proposal_id, e.id)}>✓ Approve</button>
        <button class="action" style="color:var(--red)" ${_on('click', 'rejectRuleAndClose', e.proposal_id, e.id)}>✗ Reject</button>`;
@@ -5351,7 +5354,7 @@ let _event = null, _target = null;     // the event an action runs for, and its 
 
 const ACTIONS = {
   confirmExtendSubnet, confirmRelease, confirmReset, confirmRestore, confirmUnblockIp, doAckAll,
-  doApproveAction, doApproveRule, doRejectRule, doSnapshot, judgeCard, openActivation,
+  doApproveAction, doApproveRule, doRejectRule, doSnapshot, openActivation,
   openCommandModal, refreshAuditVm, refreshBackups, restorePoints, showCoverageModal, showEscModal,
   showIsolationModal, showReasoning, showRuleByIdx, toggleAsset, toggleBackend, closeModal,
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
@@ -5382,7 +5385,7 @@ const ACTIONS = {
   closeBatchResult(where) { if (Object.hasOwn(_batch, where) && _batch[where].result) { _batch[where].result = null; _batchRender(where); } },   // JUG4
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
-  confirmProposed, refuseProposed,                // VP1: a verdict proposed on an exercise card, confirmed or refused
+  refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },

@@ -1,7 +1,7 @@
 """JUG6 (#1304; Jonathan 29/11, on a mockup, one question at a time): the Skip — a card seen and never judged, out of
 To judge, never a verdict, the memory reading nothing of it —, one window per VM (« details ») where each card is
 judged, and the card to judge drawn one way, there and in To judge, with what helps answer: its question, a
-« Glorfindel » line, what each answer means, its rule's record. M8344–M8373. Measured by tests/unit/test_skip.py,
+« Glorfindel » line, what each answer means, its rule's record. M8344–M8373; the review, M8374–M8379. Measured by tests/unit/test_skip.py,
 tests/unit/test_console_judge_card.py, tests/unit/test_console_judge_batch.py and
 tests/unit/test_console_phone_verdicts.py."""
 ESC = "glorfindel/escalations.py"
@@ -124,3 +124,30 @@ TESTS = {
     "M8372": f"{_P}test_on_a_phone_the_answers_go_three_a_row_ack_and_skip_on_their_own",
     "M8373": f"{_B}test_the_vms_window_holds_its_cards_and_says_what_was_done_in_it",
 }
+
+# The review, round 1 (Driver, 29/11): Dagorlad, the bot's signature, a group's gesture, the proposal. M8374–M8379.
+_F = "tests/unit/test_console_dagorlad_follow.py::"
+MUTANTS += [
+    ("M8374", "Dagorlad counts a skipped card « to judge » (JUG6 review)", "eregion_console/api.py",
+     ' and not e.get(esc_module.SKIPPED_FIELD)}', '}'),
+    ("M8375", "an acknowledged card skipped keeps its Discord message as it was (JUG6 review)", BOT,
+     '    return f"{sig}|skipped" if esc.get(esc_module.SKIPPED_FIELD) else sig     # JUG6: as VP1b, only when skipped\n',
+     '    return sig\n'),
+    ("M8376", "every card's signature changed by the Skip's suffix: every message edited at once (JUG6 review, VP1b)", BOT,
+     '    return f"{sig}|skipped" if esc.get(esc_module.SKIPPED_FIELD) else sig     # JUG6: as VP1b, only when skipped\n',
+     '    return f"{sig}|{\'skipped\' if esc.get(esc_module.SKIPPED_FIELD) else \'\'}"\n'),
+    ("M8377", "a group of acknowledged cards offers its Snapshot: it would really run (JUG6 review)", GJS,
+     "e = group.find(g => Object.hasOwn(_escById, g.id));\n  if (!e) return '';\n", "e = group[0];\n"),
+    ("M8378", "a group's gesture aimed at its first card, an acknowledged one, not the one that waits (JUG6 review)", GJS,
+     "e = group.find(g => Object.hasOwn(_escById, g.id));\n", "e = group.find(g => Object.hasOwn(_escById, g.id)) && group[0];\n"),
+    ("M8379", "a verdict proposed on a skipped exercise card (JUG6 review)", ESC,
+     "\n            and not e.get(SKIPPED_FIELD))", ")"),
+]
+TESTS.update({
+    "M8374": f"{_F}test_the_route_says_a_skipped_card_of_the_run_never_to_judge",
+    "M8375": f"{_S}test_a_skip_redraws_the_cards_message_and_no_other",
+    "M8376": f"{_S}test_a_skip_redraws_the_cards_message_and_no_other",
+    "M8377": f"{_C}test_a_groups_gesture_only_while_one_of_its_cards_waits_aimed_at_it",
+    "M8378": f"{_C}test_a_groups_gesture_only_while_one_of_its_cards_waits_aimed_at_it",
+    "M8379": f"{_S}test_no_verdict_is_proposed_on_a_skipped_exercise_card",
+})

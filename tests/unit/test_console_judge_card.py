@@ -183,3 +183,15 @@ const html = _jcHtml({ id: 't1', time_unreadable: true, first_seen: '2026-11-19T
 emit(JSON.stringify([html.includes('⚠ time unreadable — judge it all the same'), html.includes('at 2026-11-19')]));""")
     assert got == [True, False]
 
+
+def test_a_groups_gesture_only_while_one_of_its_cards_waits_aimed_at_it():
+    """JUG6 review: a group made only of acknowledged cards, still to judge, offered its Snapshot — which would really
+    run. Its gesture only while a card of it still waits (the state's), aimed at that card; its Cmd too."""
+    got = json.loads(js_engine.run(js_engine.take(JS, "_attr", "_on", "_escGroupGestures") + r"""
+const _escById = { p1: { id: 'p1' } }, _isDecisionCard = e => true, _isHeld = e => e.held, _isSnapshotPending = e => e.snap;
+const acked = { id: 'a1', snap: true }, waiting = { id: 'p1', held: true };
+emit(JSON.stringify({ acked: _escGroupGestures([acked], 'k', 'vm-1'),
+                      mixed: [..._escGroupGestures([{ id: 'a1', held: true }, waiting], 'k', 'vm-1').matchAll(/data-on-click="(\w+)" data-click-args="([^"]*)"/g)].map(m => [m[1], m[2].replace(/&quot;/g, '"')]) }));"""))
+    assert got["acked"] == ""                                        # no Snapshot, no Cmd: nothing waits there
+    assert got["mixed"] == [["approveActionAndClose", '["p1","vm-1"]'], ["openCommandModal", '["p1","k"]']]
+

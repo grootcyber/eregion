@@ -4,4 +4,4 @@
 
 ### Changed
 - **One way to judge a card** (JUG6): « to judge ×N » and its window, a card's own window and the bubble's verdicts are gone into its VM's window.
-  - Tests: `tests/unit/test_skip.py`, `tests/unit/test_console_judge_card.py`, `tests/unit/test_console_judge_batch.py` and the console's tests that read the code gone; mutants M8344–M8373 (`scripts/mutants/JUG6.py`); twenty-six re-anchored, four retired with their code.
+  - Tests: `tests/unit/test_skip.py`, `tests/unit/test_console_judge_card.py`, `tests/unit/test_console_judge_batch.py` and the console's tests that read the code gone; mutants M8344–M8379 (`scripts/mutants/JUG6.py`); twenty-eight re-anchored, four retired with their code.

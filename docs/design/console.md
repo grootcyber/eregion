@@ -1624,7 +1624,9 @@ décisions) :
   dans sa bulle, « N to judge ▸ » sur un groupe de sa tuile et une ligne de To judge l'ouvrent, sur la carte cliquée (dépliée,
   amenée à la vue ; dans le ciel, la tuile épinglée derrière). Ses cartes : celles en attente sur la tuile et celles de la
   tuile encore à juger, une acquittée comprise (`_escWinCards`), par groupe comme sa tuile les range (`_groupEscs`), chaque
-  groupe avec son geste (Approve & execute, Snapshot, Review & turn on, Approve et Reject d'une règle) et son Cmd ; une carte
+  groupe avec son geste (Approve & execute, Snapshot, Review & turn on, Approve et Reject d'une règle) et son Cmd, tant
+  qu'une de ses cartes attend encore, visant celle-là (un groupe de cartes acquittées n'en offre aucun : son Snapshot
+  partirait vraiment, la relecture) ; une carte
   sans rien à juger se lit entière (`_cardDetail`), l'Ack de son groupe pour geste. Une carte traitée là reste dite en bas
   jusqu'à la fermeture (« Done in this window »). Redessinée avec la liste et avec l'état, ce qui est tapé gardé, seulement
   tant qu'elle est celle ouverte (son titre et son propriétaire, `_escWinOpen`). Hors de portée, rien n'y écrit dans Azure
@@ -1658,7 +1660,7 @@ groupes et leurs gestes ; les réponses sur une ligne sous la note à 1 440 px ;
 chaque réponse à 44 px ; l'Ack laisse la carte à juger, « ✓ Acknowledged » ; le Skip la sort de To judge, dite en bas ; la
 liste dessine la même carte ; aucune erreur JS. Tests : `tests/unit/test_console_judge_card.py` (judge_card.js exécuté),
 `tests/unit/test_skip.py`, `tests/unit/test_console_judge_batch.py` et les tests de la console qui lisaient l'ancien code ;
-mutants M8344–M8373 (`scripts/mutants/JUG6.py`) ; vingt-six réancrés (JUG1, JUG3, JUG5, RTT1b, SKY6, VRD1, et M224, M577, M588),
+mutants M8344–M8379 (`scripts/mutants/JUG6.py`) ; vingt-huit réancrés (JUG1, JUG3, JUG5, RTT1b, SKY6, VRD1, VP1, VP1b, et M224, M577, M588),
 quatre retirés avec leur code (M6745 « to judge ×1 », M8341 le renvoi d'`openJudgeCard`, M7554 le titre de « ×N », M8150 la
 ligne de To judge qui ouvrait la bulle, remplacée par la fenêtre).
 

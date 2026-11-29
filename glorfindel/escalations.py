@@ -1114,9 +1114,10 @@ PROPOSED_REFUSED = "proposed_refused"
 
 def proposable(e: dict) -> bool:
     """A card a verdict may be proposed on: a decision on a detection, of an exercise (its run named),
-    not judged, its proposal neither made nor refused. Any other card never carries one."""
+    not judged nor skipped (JUG6), its proposal neither made nor refused. Any other card never carries one."""
     return (is_decision(e) and e.get("source") == "exercise" and bool(e.get("exercise_run"))
-            and e.get("verdict") not in VERDICTS and not e.get(PROPOSED_FIELD) and not e.get(PROPOSED_REFUSED))
+            and e.get("verdict") not in VERDICTS and not e.get(PROPOSED_FIELD) and not e.get(PROPOSED_REFUSED)
+            and not e.get(SKIPPED_FIELD))
 
 
 @_locked

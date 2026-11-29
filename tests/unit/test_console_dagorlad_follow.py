@@ -385,6 +385,25 @@ def test_the_route_gives_the_wires_and_their_chronology(client, tmp_path):
     assert w["decision"]["action"] == "isolate_vm" and w["outcome"] == "held_by_guard"
 
 
+def test_the_route_says_a_skipped_card_of_the_run_never_to_judge(client, tmp_path):
+    """JUG6 review: Dagorlad counted a card skipped — seen, never judged, out of To judge — as one still to judge.
+    Its cards of the run: the one to judge said so; the one skipped and the one judged, never."""
+    from glorfindel import escalations
+    rid = client.post("/api/dagorlad/requests",
+                      json={"wires": [{"experiment": "T1110.001", "target": GONDOLIN}]}).json()["request"]
+    now = datetime.now(timezone.utc)
+    _write_window(_window("run-live", start=now - timedelta(minutes=2), request=rid))
+    ids = [escalations.record(signal_id=f"rule-ssh-brute-force-0000000{n}", resource_id=GONDOLIN + f"-{n}",
+                              action="isolate_vm", escalation_type="mode_hold", reason="r", rule_name="ssh-brute-force")
+           for n in range(3)]
+    lines = escalations._read_lines()
+    escalations._write_lines([json.dumps({**json.loads(ln), "source": "exercise", "exercise_run": "run-live"}) for ln in lines])
+    escalations.skip(ids[1])
+    escalations.set_verdict(ids[2], "right")
+    [w] = client.get(f"/api/dagorlad/requests/{rid}").json()["wires"]
+    assert {c["id"]: c["to_judge"] for c in w["cards"]} == {ids[0]: True, ids[1]: False, ids[2]: False}
+
+
 def test_the_route_confronts_a_runs_t0_with_the_windows_held_here(client, tmp_path):
     """SEC15 (#425): the route gives the follow the windows this host holds — a run's T0 moved
     later than the attack time the watch received in the run is refused there, and said."""

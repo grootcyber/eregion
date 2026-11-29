@@ -154,7 +154,9 @@ verdicts restent trois ; le rapport la compte non jugée et dit combien l'ont é
 dans `glorfindel report`, « N skipped (no verdict) » le lundi) ; la mémoire n'en lit rien
 (`memory_keys.card_verdicts` ne lit qu'un verdict), et ce que voit le modèle reste identique à l'octet,
 l'interrupteur de MEM2 éteint (le sha256 de `tests/unit/test_memory_keys.py`, vérifié avec une carte passée,
-`tests/unit/test_skip.py`). Refusé sur une carte déjà jugée, et sur une carte sans décision (rien à juger).
+`tests/unit/test_skip.py`). Refusé sur une carte déjà jugée, et sur une carte sans décision (rien à juger). Dagorlad ne la compte plus
+« to judge » ; son message Discord se redessine (sa signature prend « skipped », seulement alors) ; aucun
+verdict n'y est plus proposé (VP1).
 Un verdict donné ensuite (`glorfindel verdict`) prend sa place. Depuis la console (sa route,
 `eregion_console/judging.py`) et Discord (**↷ Skip**, `glorfindel/bot_verdict.py` : la carte y est dite
 « skipped, never judged », ses boutons ne revivent pas après un redémarrage du bot). L'**Ack**, lui, laisse

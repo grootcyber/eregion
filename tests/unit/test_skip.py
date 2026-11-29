@@ -274,3 +274,27 @@ def test_the_monday_summary_says_the_skipped():
     report = {"cards": 3, "judged": 1, "skipped": 2, "disruptive": {"false_rate": 0.0}, "by_rule": {}}
     assert "· 2 skipped (no verdict)" in bot._weekly_summary(report, 0, now)
     assert "skipped" not in bot._weekly_summary({**report, "skipped": 0}, 0, now)
+
+
+def test_a_skip_redraws_the_cards_message_and_no_other():
+    """JUG6 review: an acknowledged card skipped kept its message as it was — its signature read status, verdict and
+    occurrences only. Its suffix only when skipped (VP1b's way): no other message edited."""
+    from glorfindel import bot
+    a, b = _card("web"), _card("db")
+    escalations.resolve(a)
+    before = {e: bot._card_signature(_stored(e)) for e in (a, b)}
+    assert before[a] == "resolved||1" and before[b] == "pending||1"
+    escalations.skip(a)
+    assert bot._card_signature(_stored(a)) == "resolved||1|skipped"
+    assert bot._card_signature(_stored(b)) == before[b]
+
+
+def test_no_verdict_is_proposed_on_a_skipped_exercise_card():
+    """JUG6 review: a card skipped, never judged, is no card a drill proposes a verdict on."""
+    esc = _card("web", source="exercise")
+    assert escalations.proposable(_stored(esc))
+    escalations.skip(esc)
+    assert not escalations.proposable(_stored(esc))
+    assert escalations.note_proposals({esc: {"proposed": {"verdict": "right"}}}) == 0
+    assert "proposed_verdict" not in _stored(esc)
+

@@ -1239,7 +1239,7 @@ def report(since_text: str, as_json: bool):
     if as_json:
         click.echo(_json.dumps(r, indent=2))
         return
-    console.print(f"[bold]Observation — {since_text}[/bold]  ·  {r['cards']} recommendation(s), {r['judged']} judged" + (f", {r['skipped']} skipped (no verdict, JUG6)" if r.get("skipped") else "") + f"  ·  wrong: {verdict_cause.counts_said(r['causes'])}")
+    console.print(f"[bold]Observation — {since_text}[/bold]  ·  {r['cards']} recommendation(s), {r['judged']} judged" + (f", {r['skipped']} skipped (no verdict)" if r.get("skipped") else "") + f"  ·  wrong: {verdict_cause.counts_said(r['causes'])}")
     d = r["disruptive"]
     rate = "—" if d["false_rate"] is None else f"{d['false_rate']:.0%}"
     console.print(f"Disruptive (isolate, block): {d['right']} right · {d['wrong']} wrong ({verdict_cause.counts_said(d['causes'])}) · "

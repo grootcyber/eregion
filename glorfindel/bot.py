@@ -695,7 +695,8 @@ def _card_signature(esc: dict) -> str:
     kept before it, and the first pass edited at once every message of the last 14 days."""
     sig = f"{esc.get('status', '')}|{esc.get('verdict') or ''}|{int(esc.get('occurrences') or 1)}"
     state = _proposed_state(esc)
-    return f"{sig}|{state}" if state else sig
+    sig = f"{sig}|{state}" if state else sig
+    return f"{sig}|skipped" if esc.get(esc_module.SKIPPED_FIELD) else sig     # JUG6: as VP1b, only when skipped
 
 
 def _proposed_state(esc: dict) -> str:
