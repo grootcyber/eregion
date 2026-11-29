@@ -12,6 +12,7 @@ GJS = "eregion_console/static/glorfindel.js"
 PLAN = "glorfindel/restore_plan.py"
 _T = "tests/unit/test_judge_card.py"
 _C = "tests/unit/test_judge_console.py"
+JC_JS = "eregion_console/static/judge_card.js"     # JUG6: the card to judge, drawn one way
 
 MUTANTS = [
     ("M4910", "an autonomous isolation verified leaves no card: the bench of 12/11 back, TO JUDGE empty, the "
@@ -22,9 +23,9 @@ MUTANTS = [
      "disruptive actions (JUG1)", AGENT,
      "    if (action not in _EXECUTED_ACTIONS or state.get(\"dry_run\") or state.get(\"escalate\")\n",
      "    if (state.get(\"dry_run\") or state.get(\"escalate\")\n"),
-    ("M4912", "the note given in the opened card is lost: the verdict recorded without its why (JUG1)", GJS,
-     "  judgeFromModal(id, verdict, cause) { judgeCard(id, verdict, cause, 'judge-modal-note'); closeModal(); },\n",
-     "  judgeFromModal(id, verdict, cause) { judgeCard(id, verdict, cause); closeModal(); },\n"),
+    ("M4912", "the note given on a card is lost: the verdict recorded without its why (JUG1; JUG6: its place's note)", GJS,
+     'judgeCard(id, verdict, cause, _jcNote(where, id)); },',
+     'judgeCard(id, verdict, cause); },'),
     ("M4913", "the action's key never read: the same action replayed after a restart makes a second card "
      "once the first is acknowledged (JUG1)", ESC,
      "            if isinstance(e, dict) and action_key in _keys_of(e):\n",
@@ -74,13 +75,12 @@ MUTANTS = [
      "a link (SEC6, JUG1)", BOT,
      '            line = f"• {discord_text(x)}"\n',
      '            line = f"• {x}"\n'),
-    ("M4926", "a line of TO JUDGE does not open: its card is read only in Discord (bench, 12/11, JUG1)", GJS,
-     "id=\"judge-${id}\" ${_on('click', 'openJudgeLine', c.id)} title=\"Open the card\">",   # JUG5: the line's own action
-     "id=\"judge-${id}\">"),
-    ("M4927", "a tile folding several cards shows the first one's details only (bench, 12/11: « ×6 », "
-     "JUG1)", GJS,
-     "         ${group.map(g => _cardDetail(g, vmName, true)).join('')}`\n",
-     "         ${_cardDetail(e, vmName, true)}`\n"),
+    ("M4926", "a line of TO JUDGE does not open: its card is read only in Discord (bench, 12/11, JUG1; JUG6: its VM's window)", JC_JS,
+     '  const line = o.line ? ` ${_on(\'click\', \'openJudgeLine\', id)} title="Open its VM\'s details, on this card"` : \'\';',
+     "  const line = '';"),
+    ("M4927", "a tile folding several cards shows the first one's details only (bench, 12/11: « ×6 », JUG1)", GJS,
+     '  const cards = group.map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)',
+     '  const cards = group.slice(0, 1).map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)'),
     ("M4928", "the evidence of the row written raw into the console: a name from outside runs in it (XSS, "
      "JUG1)", GJS,
      "padding:1px 0 1px 8px\">• ${_attr(w)}</div>`",
@@ -108,10 +108,9 @@ MUTANTS += [
     ("M4943", "the card's ping mentions everyone and every user, not the role alone (JUG1)", BOT,
      "        return discord.AllowedMentions(everyone=False, users=False, replied_user=False, roles=[\n",
      "        return discord.AllowedMentions(everyone=True, users=True, replied_user=False, roles=[\n"),
-    ("M4944", "two identity cards on their tile: each one's plan and its « Verify » gone (IR1a, JUG1 "
-     "review)", GJS,
-     "  const rest = own ? `${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}` : '';\n",
-     "  const rest = own ? _cardSteps(e) : '';\n"),
+    ("M4944", "two identity cards on their tile: each one's plan and its « Verify » gone (IR1a, JUG1 review)", GJS,
+     '${head}${_cardBody(e, vmName)}${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}',
+     '${head}${_cardBody(e, vmName)}${_cardSteps(e)}${_cardQuery(e)}'),
     ("M4945", "`glorfindel restore` without --before takes its moment from the card of an action taken "
      "alone: a VM isolated alone restored with no moment given (SEC4c, JUG1 review)", PLAN,
      '        cards = [e for e in cards if e.get("escalation_type") != escalations.EXECUTED_TYPE]\n',
@@ -125,19 +124,3 @@ TESTS = {**{mid: _T for mid in ("M4910", "M4911", "M4913", "M4914", "M4915", "M4
                                  "M4919", "M4920", "M4921", "M4922", "M4923", "M4924", "M4925")},
          **{mid: _T for mid in ("M4940", "M4941", "M4942", "M4943", "M4945")},
          **{mid: _C for mid in ("M4912", "M4926", "M4927", "M4928", "M4929", "M4944", "M4946")}}
-
-# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the card's window and its link gone — each card judged in its
-# VM's window or in To judge, drawn one way (judge_card.js). The same faults, where they live now.
-_JC = "eregion_console/static/judge_card.js"
-_JUG6 = {
-    "M4912": ("the note given on a card is lost: the verdict recorded without its why (JUG1; JUG6: its place's note)", GJS,
-              "judgeCard(id, verdict, cause, _jcNote(where, id)); },", "judgeCard(id, verdict, cause); },"),
-    "M4926": ("a line of TO JUDGE does not open: its card is read only in Discord (bench, 12/11, JUG1; JUG6: its VM's window)", _JC,
-              "  const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title=\"Open its VM's details, on this card\"` : '';",
-              "  const line = '';"),
-    "M4927": (None, GJS, "  const cards = group.map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)",
-              "  const cards = group.slice(0, 1).map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)"),
-    "M4944": (None, GJS, "${head}${_cardBody(e, vmName)}${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}",
-              "${head}${_cardBody(e, vmName)}${_cardSteps(e)}${_cardQuery(e)}"),
-}
-MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS]

@@ -4909,7 +4909,8 @@ function _escGroupLabel(group, oor) {
 // only while a card of the group still waits (the state's), aimed at that card: a group of acknowledged cards, still to
 // judge, offers no Approve nor Snapshot (JUG6 review — « Snapshot » would really run).
 function _escGroupGestures(group, key, vmName) {
-  const ids = group.map(g => g.id).join(','), e = group.find(g => Object.hasOwn(_escById, g.id));
+  const ids = group.map(g => g.id).join(',');
+  const e = group.find(g => Object.hasOwn(_escById, g.id));
   if (!e) return '';
   if (e.action === 'improve_detection' && e.proposal_id) {
     return `<button class="action" style="color:var(--green)" ${_on('click', 'approveRuleAndClose', e.proposal_id, e.id)}>✓ Approve</button>

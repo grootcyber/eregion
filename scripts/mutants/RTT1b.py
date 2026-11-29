@@ -39,15 +39,15 @@ MUTANTS = [
     ("M7553", "a group's context line says its first card's rule for all (RTT1b)", GF_JS,
      "_escCtx(e, pct, isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1)",
      "_escCtx(e, pct, isModeHold || isWriteBlocked || isActionFailed)"),
-    ("M7554", "the window « ×N » titled by its first card's rule (RTT1b)", GF_JS,
-     "_sharedTitle(members.map(id => _escById[id]))", "escTitle(e)"),
-    ("M7555", "the card of JUG1 names a tile of its own by its key, « plane:control » (RTT1b)", GF_JS,
-     "${_unattributed(e) ? 'not attributed' : (_tileSaid(e) || vmName)}", "${_unattributed(e) ? 'not attributed' : vmName}"),
+    ("M7555", "a VM's window names a tile of its own by its key, « plane:control » (RTT1b, JUG6)", GF_JS,
+     'const said = tile ? (tile.label || tile.vm_name) :',
+     'const said = tile ? (tile.key) :'),
     ("M7586", "the tile's window titles a group of several rules by its first card (RTT1b, relecture)", GF_JS,
-     "      : _sharedTitle(group);   // RTT1b: as its tile titles it\n", "      : escTitle(e);\n"),
+     "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : _sharedTitle(group);",
+     "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : escTitle(e);"),
     ("M7587", "the tile's window says its first card's rule in its context line (RTT1b, relecture)", GF_JS,
-     "    const ctx   = _escCtx(e, '', isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1);",
-     "    const ctx   = _escCtx(e, '', isModeHold || isWriteBlocked || isActionFailed);"),
+     "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type), _sharedRuleTitle(group), _groupRules(group).size > 1);",
+     "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type));"),
     ("M7588", "a group counts a card of another type as a rule: « · 2 rules » for one (RTT1b, relecture)", GF_JS,
      "group.filter(x => _DETECTION_ONLY.has(x.escalation_type)).map(x => x.rule_name || _ruleTitle(x)).filter(Boolean)",
      "group.map(x => x.rule_name || _ruleTitle(x))"),
@@ -66,7 +66,6 @@ TESTS = {
     "M7551": f"{_T}test_the_tile_says_the_rule_s_title_detection_only",
     "M7552": f"{_T}test_a_group_takes_the_rule_s_title_only_when_all_its_cards_share_it",
     "M7553": f"{_T}test_a_group_takes_the_rule_s_title_only_when_all_its_cards_share_it",
-    "M7554": f"{_T}test_a_group_takes_the_rule_s_title_only_when_all_its_cards_share_it",
     "M7555": f"{_T}test_a_tile_of_its_own_is_named_by_its_label_never_its_key",
     "M7586": f"{_T}test_the_tile_s_window_titles_a_group_as_its_tile_does",
     "M7587": f"{_T}test_the_tile_s_window_titles_a_group_as_its_tile_does",
@@ -74,16 +73,3 @@ TESTS = {
     "M7589": f"{_T}test_a_group_counts_only_its_detection_only_cards_rules_and_names_none_for_several",
     "M7590": f"{_T}test_a_forged_card_type_never_raises_where_a_title_is_read",
 }
-
-# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the window « ×N » gone (M7554 with it), the card's own window
-# too — a VM's window titles its groups as its tile does, and names a tile of its own by its label.
-_JUG6 = {
-    "M7555": ("a VM's window names a tile of its own by its key, « plane:control » (RTT1b, JUG6)", GF_JS,
-              "const said = tile ? (tile.label || tile.vm_name) :", "const said = tile ? (tile.key) :"),
-    "M7586": (None, GF_JS, "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : _sharedTitle(group);",
-              "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : escTitle(e);"),
-    "M7587": (None, GF_JS, "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type), _sharedRuleTitle(group), _groupRules(group).size > 1);",
-              "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type));"),
-}
-MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS if m[0] != "M7554"]
-TESTS.pop("M7554", None)
