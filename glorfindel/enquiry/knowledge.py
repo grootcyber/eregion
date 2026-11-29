@@ -1,8 +1,9 @@
 """The knowledge base of the enquiry (ENQ3, #1077; `docs/design/enquete-raisonnee.md` §2.3, §3): a sheet
 (`Fiche`) per technique, its hypotheses, their states and their effect, and the pure rules by which a
-lesson changes them. **No reader in production**: neither the watch, nor the graph, nor `investigate`
-imports this module (tests/unit/test_enquiry_knowledge.py); the loop of ENQ4 reads it at the harness
-first, ENQ5 in production, behind a switch. Nothing the model sees changes here.
+lesson changes them. The loop of ENQ4 reads it at the harness, ENQ5b in production behind its switch — the
+seed alone shown to the model; ENQ6a's learning (`apprentissage.py`, `relache.py`) writes its events and shows
+what it learned to the human only (tests/unit/test_enquiry_knowledge.py lists its readers). Nothing the model
+sees changes here.
 
 **The seed** (§3.2): `glorfindel/enquiry/fiches/<technique>.yaml`, in the image, reviewed in a PR,
 validated at loading — an unknown key, a read the catalogue does not know, an unreadable predicate: the
@@ -306,7 +307,9 @@ def charger(dossier: Path | None = None) -> Base:
 # ── The lessons: their weights, their rules (§3.3, §3.4) ──────────────────────────────────────────
 
 BANC, VERDICT, DOSSIER, MODELE = "banc", "verdict", "dossier", "modele"
-GENRES = (BANC, VERDICT, DOSSIER, MODELE)
+# ENQ6a (#1312, §8.1): the code's verdict on a cycle's reads — weighed as a fact, by its read's author.
+LECTURE = "lecture"
+GENRES = (BANC, VERDICT, DOSSIER, LECTURE, MODELE)
 GLORFINDEL = "glorfindel"                     # a fact Glorfindel writes (a job it launched), not the guest
 POIDS = MappingProxyType({BANC: 1.0, VERDICT: 0.8, MODELE: 0.1})
 POIDS_DOSSIER_PLATEFORME, POIDS_DOSSIER_INVITE = 0.5, 0.2
@@ -315,7 +318,11 @@ SOURCES_D_ETAT = frozenset({BANC, VERDICT})
 SEUIL_CONTESTE = 0.8                          # contested once their contradictions reach it (EH14 sets it)
 
 CONTREDIT, PROPOSE, REQUALIFIE = "contredit", "propose", "requalifie"
-VERDICTS = (CONFIRME, CONTREDIT, PROPOSE, REQUALIFIE)
+# ENQ6a (#1312): a word withdrawn — the human back to « unsure », a hypothesis no longer settled on its card. It
+# takes the place of the former word on its occasion (`apprentissage.derniers`), with no direction: never
+# counted, never applied, never waiting for an accord.
+RETIRE = "retire"
+VERDICTS = (CONFIRME, CONTREDIT, PROPOSE, REQUALIFIE, RETIRE)
 
 
 @dataclass(frozen=True)
@@ -339,8 +346,9 @@ class Lecon:
 
 def poids(genre: str, auteur: str = "") -> float:
     """A source's weight (§3.3): the bench 1.0, a verdict 0.8, the dossier 0.5 for a fact of the platform
-    or of Glorfindel and 0.2 for any other (the guest's, or an author unknown), the model 0.1."""
-    if genre == DOSSIER:
+    or of Glorfindel and 0.2 for any other (the guest's, or an author unknown), the model 0.1. The code's
+    verdict on a cycle's reads (`LECTURE`, ENQ6a, §8.1) weighs as a fact, by the weakest author it read."""
+    if genre in (DOSSIER, LECTURE):
         return POIDS_DOSSIER_PLATEFORME if auteur in (catalog.PLATFORM, GLORFINDEL) else POIDS_DOSSIER_INVITE
     if genre not in POIDS:
         raise ValueError(f"genre de source inconnu : {genre!r}")
