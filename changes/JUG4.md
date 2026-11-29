@@ -1,3 +1,0 @@
-### Fixed
-- **A batch's outcome in To judge leaves by itself and never covers a card** (JUG4, #1298; `docs/design/console.md`, « Le résultat d'un jugement groupé s'en va »). Jonathan's choice (29/11), on Imladris: after several cards judged at once, their outcome covered the other cards in the sky and stayed until the next batch, a box ticked or the page loaded again. It now leaves by itself after 10 s, whatever it says — a card not judged stays checked —, or at its ✕, in the list as in a group's window; a timer never takes away a newer outcome. In the sky it sits in the list's flow, as in the column.
-  - Tests: `tests/unit/test_console_batch_result.py`; mutants M8329–M8333 (`scripts/mutants/JUG4.py`).
