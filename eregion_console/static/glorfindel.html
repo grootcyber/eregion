@@ -169,9 +169,12 @@
   .judge-confirm-t { color: var(--orange); font-weight: 700; }
   .judge-confirm-note { color: var(--dim); }
   .judge-confirm-row { display: flex; gap: 6px; }
-  .judge-batch-result { position: static; flex-direction: column; align-items: stretch; gap: 2px; border: 1px solid var(--border); }
+  .judge-batch-result { position: relative; flex-direction: column; align-items: stretch; gap: 2px; border: 1px solid var(--border); padding-right: 26px; }   /* JUG4: its ✕ inside it */
   .judge-batch-result .r-ok { color: var(--green); } .judge-batch-result .r-warn { color: var(--yellow); }
   .judge-batch-result .r-bad { color: var(--red); }
+  .judge-result-x { position: absolute; top: 4px; right: 4px; font-size: 10px; padding: 0 5px; background: none; border: 1px solid var(--border);
+                    border-radius: 4px; color: var(--dim); cursor: pointer; }
+  .judge-result-x:hover { color: var(--text); border-color: var(--blue); }
   .judge-group { display: flex; flex-direction: column; gap: 4px; }
   .judge-rule { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--dim); padding-top: 6px; display: flex; gap: 8px; align-items: center; }
   .judge-rule label { font-weight: 400; letter-spacing: 0; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
@@ -796,8 +799,10 @@
   body.sky-full #judge-list .judge-item { cursor: pointer; min-width: 0; }
   body.sky-full #judge-list .judge-head { min-width: 0; }                       /* a narrow corner: its line cut, never out */
   body.sky-full #judge-list .judge-what { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body.sky-full #judge-list .judge-bar, body.sky-full #judge-list .judge-confirm, body.sky-full #judge-list .judge-batch-result {
+  body.sky-full #judge-list .judge-bar, body.sky-full #judge-list .judge-confirm {
     position: sticky; bottom: 0; background: var(--bg1); }
+  /* JUG4: a batch's outcome in the list's flow, as in the column — never over a card; gone by itself after 10 s. */
+  body.sky-full #judge-list .judge-batch-result { position: relative; background: var(--bg1); }
   body.sky-full #feed-list .feed-entry { white-space: nowrap; overflow: hidden; flex-shrink: 0; }   /* SKY7: a long feed scrolls, never crushed */
   body.sky-full #feed-list .feed-ts, body.sky-full #feed-list .feed-event { width: auto; }
   body.sky-full #feed-list .feed-entry[data-vm] { cursor: pointer; }
