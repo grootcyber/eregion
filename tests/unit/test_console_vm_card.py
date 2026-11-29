@@ -140,4 +140,4 @@ def test_the_sky_s_card_is_the_tile():
     assert "body.sky-full .sky-panel.is-tile .sky-card-x { position: absolute; top: 8px; right: 8px;" in HTML   # its ✕ inside
     assert "body.sky-full .sky-panel .vm-fold { display: none; }" in HTML                       # no ▾: it folded nothing there
     assert '<span class="vm-fold"' in CARD
-    assert '<script src="/static/vm_card.js"></script>\n<script src="/static/glorfindel.js"></script>' in HTML
+    assert '<script src="/static/vm_card.js"></script>\n<script src="/static/judge_card.js"></script>\n<script src="/static/glorfindel.js"></script>' in HTML   # JUG6 between

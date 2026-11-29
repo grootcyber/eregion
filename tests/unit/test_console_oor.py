@@ -91,8 +91,13 @@ def test_the_page_passes_the_tile_to_the_card_and_its_cmd():
     cmd = JS.split("function openCommandModal(escId, tileKey) {", 1)[1].split("\n}\n", 1)[0]
     assert "  const oor = _isOor(_tiles.get(tileKey));" in cmd
     assert "  const cmd = oor ? _oorCommand(esc) : cliCommand(esc);" in cmd
-    modal = JS.split("function showEscModal(key) {", 1)[1].split("\n}\n", 1)[0]
-    assert "_heldWord(e, _isOor(tile))" in modal and modal.count("'openCommandModal', e.id, key)") == 4
+    # JUG6: a VM's window titles its groups and gives their Cmd by the tile it was opened on (its key).
+    win = JS.split("function _escWindowGroup(group, tile, judgeable) {", 1)[1].split("\n}\n", 1)[0]
+    assert "_escGroupLabel(group, _isOor(tile))" in win and "_escGroupGestures(group, key, vmName)" in win
+    assert "  const key = _escWin.key, vmName = tile ? tile.vm_name : (key || '');" in win
+    assert "_heldWord(e, oor)" in JS.split("function _escGroupLabel(group, oor) {", 1)[1].split("\n}\n", 1)[0]
+    gestures = JS.split("function _escGroupGestures(group, key, vmName) {", 1)[1].split("\n}\n", 1)[0]
+    assert gestures.count("_on('click', 'openCommandModal', e.id, key)") == 1
     cfg = JS.split("async function refreshCfgData() {", 1)[1].split("\n}\n", 1)[0]
     assert "  } catch (e) { _cfgFailed = true; renderInfra(); }" in cfg
     # An error's body is never the config (the review of OOR1): a 401 or a 500 is a read that failed.

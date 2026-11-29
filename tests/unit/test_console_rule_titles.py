@@ -81,20 +81,22 @@ def test_a_group_takes_the_rule_s_title_only_when_all_its_cards_share_it():
     assert "\n    : _sharedTitle(group);\n" in group
     # Its context line: the shared title, or the type — never one card's title for all.
     assert "_escCtx(e, pct, isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1)" in group
-    # The window « ×N » (JUG3) the same.
-    assert "_sharedTitle(members.map(id => _escById[id]))" in _fn("openJudgeGroup")
+    # Its VM's window the same (JUG6: « ×N »'s window gone).
+    assert "\n    : _sharedTitle(group);" in _fn("_escGroupLabel")
 
 
 def test_a_tile_of_its_own_is_named_by_its_label_never_its_key():
     said = _fn("_tileSaid")
     assert "return own ? ((_tiles.get(own) || {}).label || own) : '';" in said
-    assert "${_unattributed(e) ? 'not attributed' : (_tileSaid(e) || vmName)}" in _fn("openJudgeCard")
-    assert "×${members.length} — ${_tileSaid(e) || String(e.resource_id || '').split('/').pop()}" in _fn("openJudgeGroup")
+    # JUG6: a VM's window by its tile's label; a card on no tile by what it is about, never its anchor (SLF1).
+    win = _fn("showEscModal")
+    assert "const said = tile ? (tile.label || tile.vm_name) : card ? (_unattributed(card) ? 'not attributed' : (_tileSaid(card) || " in win
 
 
 def test_the_line_of_to_judge_and_the_outcome_take_the_card_s_own_title():
     # TO JUDGE's line and JUG3's outcome lines: each card its own title (escTitle), the rule's when it has one.
-    assert "const what = (c.action ? actionLabelVerb(c.action) : escTitle(c)) + target + pct;" in JS
+    jc = (Path(__file__).resolve().parents[2] / "eregion_console/static/judge_card.js").read_text(encoding="utf-8")
+    assert "const title = c.action ? actionLabelVerb(c.action) : escTitle(c);" in jc and "${_attr(title + target + pct)}" in jc
     assert "${c.action ? actionLabelVerb(c.action) : escTitle(c)}${on ? ' — ' + on : ''}" in _fn("_batchLabel")
 
 
@@ -117,9 +119,10 @@ def test_the_console_and_the_python_read_a_title_alike():
 def test_the_tile_s_window_titles_a_group_as_its_tile_does():
     """The relecture of RTT1b: the tile said « Entra ID detection · 3 rules », its window « Entra ID unusual
     sign-in ×3 » — the first card's. The window now takes the group's title and context as the tile does."""
-    win = _fn("showEscModal")
-    assert "      : _sharedTitle(group);   // RTT1b: as its tile titles it\n" in win
-    assert "_escCtx(e, '', isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1)" in win
+    assert "\n    : _sharedTitle(group);\n" in _fn("_escGroupLabel") + "\n"
+    assert ("_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type), _sharedRuleTitle(group), "
+            "_groupRules(group).size > 1)") in _fn("_escWindowGroup")
+    assert "<span class=\"esc-win-t\">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>" in _fn("_escWindowGroup")
 
 
 def test_a_group_counts_only_its_detection_only_cards_rules_and_names_none_for_several():

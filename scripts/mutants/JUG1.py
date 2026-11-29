@@ -125,3 +125,19 @@ TESTS = {**{mid: _T for mid in ("M4910", "M4911", "M4913", "M4914", "M4915", "M4
                                  "M4919", "M4920", "M4921", "M4922", "M4923", "M4924", "M4925")},
          **{mid: _T for mid in ("M4940", "M4941", "M4942", "M4943", "M4945")},
          **{mid: _C for mid in ("M4912", "M4926", "M4927", "M4928", "M4929", "M4944", "M4946")}}
+
+# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the card's window and its link gone — each card judged in its
+# VM's window or in To judge, drawn one way (judge_card.js). The same faults, where they live now.
+_JC = "eregion_console/static/judge_card.js"
+_JUG6 = {
+    "M4912": ("the note given on a card is lost: the verdict recorded without its why (JUG1; JUG6: its place's note)", GJS,
+              "judgeCard(id, verdict, cause, _jcNote(where, id)); },", "judgeCard(id, verdict, cause); },"),
+    "M4926": ("a line of TO JUDGE does not open: its card is read only in Discord (bench, 12/11, JUG1; JUG6: its VM's window)", _JC,
+              "  const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title=\"Open its VM's details, on this card\"` : '';",
+              "  const line = '';"),
+    "M4927": (None, GJS, "  const cards = group.map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)",
+              "  const cards = group.slice(0, 1).map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)"),
+    "M4944": (None, GJS, "${head}${_cardBody(e, vmName)}${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}",
+              "${head}${_cardBody(e, vmName)}${_cardSteps(e)}${_cardQuery(e)}"),
+}
+MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS]

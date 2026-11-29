@@ -74,3 +74,16 @@ TESTS = {
     "M7589": f"{_T}test_a_group_counts_only_its_detection_only_cards_rules_and_names_none_for_several",
     "M7590": f"{_T}test_a_forged_card_type_never_raises_where_a_title_is_read",
 }
+
+# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the window « ×N » gone (M7554 with it), the card's own window
+# too — a VM's window titles its groups as its tile does, and names a tile of its own by its label.
+_JUG6 = {
+    "M7555": ("a VM's window names a tile of its own by its key, « plane:control » (RTT1b, JUG6)", GF_JS,
+              "const said = tile ? (tile.label || tile.vm_name) :", "const said = tile ? (tile.key) :"),
+    "M7586": (None, GF_JS, "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : _sharedTitle(group);",
+              "e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`\n    : escTitle(e);"),
+    "M7587": (None, GF_JS, "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type), _sharedRuleTitle(group), _groupRules(group).size > 1);",
+              "_escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type));"),
+}
+MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS if m[0] != "M7554"]
+TESTS.pop("M7554", None)

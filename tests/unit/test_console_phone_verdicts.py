@@ -19,6 +19,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
+JC = (STATIC / "judge_card.js").read_text(encoding="utf-8")
 HTML = (STATIC / "glorfindel.html").read_text(encoding="utf-8")
 STYLE = HTML.split("<style>", 1)[1].split("</style>", 1)[0]
 PHONE = STYLE.split("  @media (max-width: 759px) {\n", 1)[1].split("\n  }\n", 1)[0]
@@ -32,13 +33,23 @@ def test_on_a_phone_the_verdicts_are_44_px_high_the_note_16_px():
 
 
 def test_the_list_and_the_card_of_jug1_share_the_verdicts_row():
-    # One class for both: the rule above holds for each.
-    assert JS.count('<div class="judge-actions" ${_on(\'click\', \'stop\')}>') == 1
-    assert '<div class="judge-actions" style="margin-top:8px">${verdicts}</div>' in JS
+    # JUG6: one card, drawn one way — in To judge and in its VM's window —, its answers in one row: the rule above holds.
+    assert JC.count('<div class="judge-actions jc-answers" ${_on(\'click\', \'stop\')}>') == 1
+    assert "judge-actions" not in JS.split("function renderToJudge()", 1)[1].split("\n}\n", 1)[0]
+
+
+def test_on_a_phone_the_answers_go_three_a_row_ack_and_skip_on_their_own():
+    """JUG6: six answers at most — the verdicts three a row, each with what it means under it; Ack and Skip, past the
+    rule, on a row of their own; what is known in one column."""
+    assert "    .jc-answers .jc-a { flex: 1 1 30%; align-items: center; }" in PHONE
+    assert "    .jc-answers .jc-sep { flex-basis: 100%; height: 0; width: auto; background: none; margin: 0; }" in PHONE
+    assert "    .jc-kv { grid-template-columns: minmax(0, 1fr); }" in PHONE
+    # « Acknowledged » in its Ack's place, 44 px as the buttons (27 px before, measured at 390 × 844).
+    assert "    .jc-answers .jc-seen { display: flex; flex-direction: column; justify-content: center; min-height: 44px; font-size: 13px; }" in PHONE
 
 
 def test_confirm_and_refuse_sit_under_the_line_of_the_proposal_never_in_it():
-    line = JS.split("function _proposedLine(c, inModal) {", 1)[1].split("\n}\n", 1)[0]
+    line = JS.split("function _proposedLine(c, where) {", 1)[1].split("\n}\n", 1)[0]
     # The line is cut at two lines; its buttons follow it, in their own container.
     assert ("the decision stays yours</div>\n      <div class=\"judge-proposed\" ${_on('click', 'stop')}>"
             "<button class=\"action\" style=\"color:var(--green)\"") in line

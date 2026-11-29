@@ -119,3 +119,35 @@ TESTS = {
     "M6786": f"{_T}test_the_lines_of_the_outcome_are_told_apart",
     "M6787": f"{_T}test_on_a_phone_a_tile_s_link_to_judge_takes_a_finger",
 }
+
+# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the group's window (« to judge ×N ») gone into its VM's window, its
+# batch the same; a card's box drawn by judge_card.js; a batch gives an Ack or a Skip too. The same faults, where they
+# live now; « to judge ×1 » (M6745) is gone with its window.
+_JC = "eregion_console/static/judge_card.js"
+_JUG6 = {
+    "M6734": (None, _JC, None, None),
+    "M6737": (None, GF_JS, "{ verdict, note, cause: cause || '' });\n    const d = await r.json().catch(() => ({}));\n    if (!r.ok || d.error) return { state: 'fail'",
+              "{ verdict, note, cause: cause || '' });\n    const d = await r.json().catch(() => ({}));\n    if (false) return { state: 'fail'"),
+    "M6739": (None, GF_JS, "    lines.push({ id, label, note: !!note && verdict !== 'ack', ...(await _gestureOne(id, verdict, note, cause)) });\n",
+              "    _gestureOne(id, verdict, note, cause); lines.push({ id, label, note: !!note, state: 'ok' });\n"),
+    "M6743": ("a gesture outside the three verdicts, the Ack and the Skip asked of the cards checked (JUG3, JUG6)", GF_JS,
+              "if (!Object.hasOwn(_batch, where) || !_BATCH_GESTURES.includes(verdict) || (cause !== undefined",
+              "if (!Object.hasOwn(_batch, where) || (cause !== undefined"),
+    "M6746": ("the VM's window reads only the state: its acknowledged cards to judge gone from it (JUG3, JUG6)", GF_JS,
+              "  for (const [id, c] of listed) if (!Object.hasOwn(_escById, id)) out.push(c);\n", ""),
+    "M6747": ("the window's batch writes into another window opened since (JUG3, JUG6)", GF_JS,
+              "function _batchRender(where) { where === 'group' ? _escWindowAgain() : renderToJudge(); }",
+              "function _batchRender(where) { where === 'group' ? _renderEscWindow() : renderToJudge(); }"),
+    "M6767": ("the VM's window never redrawn with the list: a card judged elsewhere keeps its box (JUG3, JUG6)", GF_JS,
+              "_toJudge = cards; renderToJudge(); _escWindowAgain(); Console.setJudgeCount(cards.length);",
+              "_toJudge = cards; renderToJudge(); Console.setJudgeCount(cards.length);"),
+    "M6783": ("the VM's window reset under its batch when opened again (JUG3 review, JUG6)", GF_JS,
+              "    if (!B.running) Object.assign(B, { picked: new Set(), ask: null, result: null, note: '' });",
+              "    Object.assign(B, { picked: new Set(), ask: null, result: null, note: '' });"),
+}
+MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], _JUG6[m[0]][1], _JUG6[m[0]][2] or m[3], _JUG6[m[0]][3] or m[4]) if m[0] in _JUG6 else m
+           for m in MUTANTS if m[0] != "M6745"]
+TESTS.pop("M6745", None)
+TESTS.update({"M6746": f"{_T}test_the_vms_window_holds_its_cards_and_says_what_was_done_in_it",
+              "M6747": f"{_T}test_the_vms_window_is_written_only_while_it_is_the_one_open",
+              "M6767": f"{_T}test_the_vms_window_is_written_only_while_it_is_the_one_open"})

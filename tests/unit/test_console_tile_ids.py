@@ -167,8 +167,11 @@ def test_the_page_keys_its_tiles_its_folds_and_its_windows():
     assert "  const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs, _state.handled);" in JS
     assert JS.count('id="asset-${_attr(key)}"') == 3 and 'id="asset-${_attr(vm_name)}"' not in JS
     assert JS.count("${_on('click', 'toggleAsset', key)}") == 3
-    modal = JS.split("function showEscModal(key) {", 1)[1].split("\n}\n", 1)[0]
-    assert "  const tile = _tiles.get(key);\n  const vmName = tile ? tile.vm_name : key;" in modal
+    # JUG6: a VM's window by its tile's key; its cards on that tile, a bare name read as before.
+    assert "  const tile = key ? _tiles.get(key) : null, B = _batch.group;" in JS.split("function showEscModal(key, focusId) {", 1)[1]
+    cards = JS.split("function _escWinCards() {", 1)[1].split("\n}\n", 1)[0]
+    assert "const tile = _escWin.key ? _tiles.get(_escWin.key) : null, vm = _escWin.key;" in cards
+    assert "const on = e => tile ? _onTile(e, tile)" in cards
     # The 360°'s DETECT line: from its own discovery's workspace, never its namesake's (OCT1: the edges gone).
     sky = JS.split("function _skyModel(", 1)[1].split("\n}\n", 1)[0]
     assert "const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));" in sky

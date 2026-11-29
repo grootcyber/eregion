@@ -147,3 +147,27 @@ TESTS = {
     "M8231": f"{_T}test_in_a_tall_window_the_card_is_held_above_the_lists",
     "M8232": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
 }
+
+# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the bubble judges nothing of its own — its cards to judge,
+# counted, open their VM's window; a line of To judge opens that window too (M8150, its bubble, is gone). What the
+# bubble's card said lives in the card to judge, drawn one way (judge_card.js).
+_JC = "eregion_console/static/judge_card.js"
+_JCT = "tests/unit/test_console_judge_card.py::"
+_JUG6 = {
+    "M8187": ("the bubble without its tile's cards to judge: an acknowledged one nowhere to be judged from it (SKY6, JUG6)", GF_JS,
+              "    + judgeLink\n", ""),
+    "M8228": ("a card to judge without the verdict a drill proposes: no Confirm, no Refuse (SKY6, JUG6)", _JC,
+              "${_proposedLine(c, where)}<div class=\"jc-q\">", "<div class=\"jc-q\">"),
+    "M8229": ("a card to judge without its exercise: judged « wrong », an exercise taken for a false alarm (SKY6, JUG6)", _JC,
+              "  if (c.exercise) out.push(`<span class=\"jc-hint jc-ex\"", "  if (false) out.push(`<span class=\"jc-hint jc-ex\""),
+    "M8230": ("a card to judge without the IP its block targets (SKY6, JUG6)", _JC,
+              "${_attr(title + target + pct)}", "${_attr(title + pct)}"),
+    "M8232": ("a card to judge without its time unreadable (SKY6, JUG6)", _JC,
+              "${o.line ? _jcTarget(c) : ''}${untimed}${body}", "${o.line ? _jcTarget(c) : ''}${body}"),
+}
+MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS if m[0] != "M8150"]
+TESTS.pop("M8150", None)
+TESTS.update({"M8228": f"{_JCT}test_a_proposed_verdict_on_its_card_confirms_with_that_places_note",
+              "M8229": f"{_JCT}test_folded_the_head_the_question_and_the_answers_unfolded_what_is_known_ranged",
+              "M8230": f"{_JCT}test_the_list_line_opens_its_vms_window_the_windows_card_does_not",
+              "M8232": f"{_JCT}test_a_card_whose_time_cannot_be_read_says_it_and_dates_nothing"})

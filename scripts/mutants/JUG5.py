@@ -25,3 +25,14 @@ TESTS = {
     "M8342": "tests/unit/test_console_sky_lists.py::test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky",
     "M8343": "tests/unit/test_judge_console.py::test_a_line_of_to_judge_opens_its_card",
 }
+
+# JUG6 (#1304; Jonathan 29/11, « Une seule fenêtre »): the card's own window gone (M8341 with it) — a line of To judge
+# opens its VM's window, on its card, in the sky its tile pinned behind it.
+_JUG6 = {
+    "M8342": ("a line of To judge in the sky leaving its tile unpinned behind its VM's window (JUG5, JUG6)", GF_JS,
+              "  if (r && _skyFull() && typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.pinTo({ a: r.key });\n", ""),
+    "M8343": (None, GF_JS, "  openJudgeLine,                                  // a line of TO JUDGE: its VM's window, on its card (JUG5, JUG6)\n", ""),
+}
+MUTANTS = [(m[0], _JUG6[m[0]][0] or m[1], *_JUG6[m[0]][1:]) if m[0] in _JUG6 else m for m in MUTANTS if m[0] != "M8341"]
+TESTS.pop("M8341", None)
+TESTS["M8342"] = "tests/unit/test_console_sky_lists.py::test_a_line_of_to_judge_opens_its_vms_window_and_one_of_the_feed_its_tile_s_bubble_in_the_sky"
