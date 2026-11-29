@@ -32,3 +32,12 @@ def test_impact_comes_after_credential_access():
     ttps = [t.ttp for t in plan.techniques]
     if "T1486" in ttps and "T1110.001" in ttps:
         assert ttps.index("T1110.001") < ttps.index("T1486")
+
+
+def test_the_planner_s_tool_is_the_one_the_spend_journal_names():
+    """PRT3b (#1316): the planner's call, without a guard, is journaled for the watch to count in the exercises'
+    envelope by its tool's name (eregion_core/model_spend.py, `PLANNER_TOOLS`): renamed here, it would go
+    uncounted."""
+    from annatar.campaign.planner import _PLAN_TOOL
+    from eregion_core.model_spend import PLANNER_TOOLS
+    assert _PLAN_TOOL["function"]["name"] in PLANNER_TOOLS

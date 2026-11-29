@@ -3820,6 +3820,8 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
+| La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | les exercices au plus 10 − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
+| Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `~/.glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
 illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel). La réserve des
@@ -3829,7 +3831,25 @@ plancher de 1 $ pour toutes les graves, et 0,50 $ de plus par objet essentiel (u
 jusqu'à 2,50 $ — cette part-là ne sert qu'aux graves
 des objets critiques : une rafale de graves sur des VM non critiques ne la vide jamais. Sans objet
 critique, les ordinaires de toutes les VM s'arrêtent à 4 $. Le planificateur d'Annatar
-(`annatar campaign plan`) reste hors de ce compte : il tourne dans son propre processus.
+(`annatar campaign plan --llm`) tourne dans son propre processus, sans garde : la watch ne refuse jamais
+son appel, mais le compte dans l'enveloppe des exercices quand il tourne sur le même hôte (PRT3b,
+ci-dessous, « Le compte partagé »).
+
+**La part du réel dans le plafond par minute (PRT3b, #1316).** Le plafond de PRT1 (10 appels par minute,
+dont 6 au plus pour les basses) est celui de toute la watch. Au run du 29/11, l'exercice l'a pris en
+entier : une détection réelle arrivée à ce moment aurait attendu. Désormais, un exercice (la même lecture
+que l'enveloppe : la fenêtre d'un injecteur **et** une zone `bench` ou `twin`) compte dans la place des
+basses, quelle que soit sa gravité, jamais dans celle des graves ; et il prend au plus 10 − la part du
+réel appels par minute. Le défaut, **4**, est la place des graves : la plus grande réserve d'une
+décision grave (PRT1). Avec lui, une grave réelle trouve toujours sa place à côté des exercices, quoi
+qu'ils aient pris, et c'est pourquoi c'est le plus petit défaut sûr. Une part plus large (de 5 à 9) se
+prend sur la place des basses de l'exercice, et garde aussi de la place aux ordinaires réelles : à 4, une
+ordinaire réelle partage la place des basses avec l'exercice, et peut devenir une carte s'il l'a remplie.
+Une valeur illisible, en dehors de 4 à 9, ou absente prend 4. Le réel prend toute la minute, sous les
+bornes de PRT1. Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
+`undecided_detection` (« exercise beyond its part of the ceiling ») s'il est bas, comme au-delà du
+plafond ; une carte `model_budget_tripped` le dit une fois par épisode (jusqu'à ce qu'un exercice soit
+de nouveau admis), et la watch dit la part au démarrage.
 
 ```yaml
 assets:
@@ -3841,6 +3861,32 @@ assets:
 Une VM est essentielle par la règle de la priorité (l'entrée exacte, puis le motif le plus long, PRI2a) ;
 les seaux du compte gardent leurs noms (`real/critical`, `real/noncritical`) : le compte du jour survit à
 la mise à jour. Une VM `quiet` a le budget d'une VM `standard`.
+
+**Le compte perdu, jamais remis à 0 en silence (PRT3b).** Chaque appel est compté deux fois : dans le
+compte du jour (`model_budget.json`) et par une ligne du journal du jour (`model_calls/<jour>.jsonl`,
+écrite sous verrou). Au démarrage, la watch prend le plus grand des deux, seau par seau :
+- le compte effacé ou illisible, et le journal du jour là : le compte est **reconstruit depuis le
+  journal**, et une carte `model_budget_tripped` le dit, une fois ;
+- le compte illisible, et aucun journal du jour : le jour est **compté plein jusqu'à minuit UTC, hors de
+  la réserve des graves** — une ordinaire devient une carte, les exercices sont en pause, les graves
+  gardent leur réserve ; une carte le dit. Le choix : compter tout plein enlèverait le modèle aux graves
+  pour un fichier ; garder la réserve borne le dépassement à elle seule (2,50 $ au plus), si le compte
+  perdu était déjà plein ;
+- le compte effacé, et un journal sans appel du jour : 0, le vrai compte ; une carte le dit ;
+- ni compte ni journal : un premier démarrage — ou les deux effacés ensemble, que rien ne distingue ;
+  la ligne de démarrage de la watch le dit.
+
+Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel.
+
+**Le compte partagé (PRT3b).** Ce qui se compte sur un même hôte est compté :
+- **une seconde watch** qui nomme le même journal (`GLORFINDEL_MODEL_JOURNAL_DIR`, ou le même
+  `~/.glorfindel`) : chaque watch lit les lignes de l'autre avant chaque décision et chaque appel, et les
+  compte dans leurs seaux ; les siennes, une fois ;
+- **le planificateur d'Annatar** : son appel, sans garde, écrit une ligne dans le répertoire d'Annatar
+  (`runs/annatar/model_spend/<jour>.jsonl`, un répertoire par écrivain, SEC18), que la watch monte en
+  lecture seule et compte dans l'enveloppe des exercices **seule**, quoi que dise la ligne : une ligne
+  forgée par le rouge met les exercices en pause, jamais le réel. Le contrat passe par
+  `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Quand un disjoncteur saute, une carte
@@ -3868,13 +3914,17 @@ recommandée contre les abus). Il borne les appels de cette watch, dans son proc
 - le harnais (`make llm-compare`, `scripts/llm_smoke.py`) et les séances lancées à la main : chacun a son
   propre plafond (`--max-usd`, ci-dessus « Le plafond d'un run ») ;
 - le planificateur d'Annatar (`annatar campaign plan`) : il tourne dans son propre processus, sans garde ;
-- une seconde watch : chaque watch a son propre compte, et deux watches sur la même clé dépensent chacune
-  tout leur budget ;
+  la watch compte ses appels (PRT3b) mais ne les refuse jamais, et ne les voit pas quand il tourne sur un
+  autre hôte (Orodruin, le poste d'un opérateur) ou hors du `runs/` qu'elle monte ;
+- une seconde watch : chaque watch a son propre compte ; deux watches sur le même hôte qui partagent le
+  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (au
+  plus la part d'une décision de chaque, environ 0,10 $ chacune) ; sur deux hôtes, ou deux journaux,
+  elles dépensent chacune tout leur budget ;
 - un prix que LiteLLM ne connaît pas : il compte 0,05 $ par appel (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`),
   qui peut être moins que le vrai prix ;
-- un fichier de compte perdu : la journée repart à 0, et la watch peut dépenser de nouveau tout son
-  budget du jour. Un fichier illisible, ou d'une autre forme, le dit sur une carte `model_budget_tripped` ;
-  un fichier effacé, lui, repart à 0 en silence (une ligne de journal n'est même pas écrite).
+- le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la
+  ligne de démarrage de la watch le dit (« no count and no journal of calls »). Un seul des deux
+  perdu, la journée est reconstruite (ci-dessus, « Le compte perdu »).
 
 **Le plafond du fournisseur.** Le fournisseur plafonne toujours. Chez Anthropic, chaque palier de
 l'organisation a son plafond de dépense par mois calendaire, pour toutes ses clés ensemble :

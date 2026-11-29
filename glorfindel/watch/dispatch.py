@@ -34,10 +34,13 @@ class Dispatcher:
         self._render_decision = show_decision
         self._resource_queues: dict[str, _dq.DecisionQueue] = {}
         self._decision_gate = _dq.DecisionGate()
+        # PRT3b: an exercise held by its part of the minute, said on a card once an episode.
+        self._decision_gate.on_exercise_held = lambda why: _dq.say_exercise_held(why, dry_run=dry_run)
         # PRT2: the breaker in dollars, before the gate; the guard of every call of the watch.
         self.budget = _mb.Ledger(dry_run=dry_run)
         _mb.install(self.budget)
         console.print(f"[dim]{_esc_markup(self.budget.said())}[/dim]")     # its two envelopes, at the start
+        console.print(f"[dim]{_esc_markup(self._decision_gate.said())}[/dim]")    # PRT3b: the real's part
         self.room = ChannelRoom(self._resource_queues)
         self._ip_owners = ip_owners
         self.watch_channel = None

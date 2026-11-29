@@ -471,7 +471,8 @@ flowchart LR
   B2) : un exercice seulement quand une fenêtre d'injecteur couvre la VM **et** que sa zone, lue par la
   watch, est `bench` ou `twin` ; une source « exercice » en zone `production`, une zone illisible, une
   source inconnue comptent au réel. Une force brute venue d'Internet sur une VM du banc, hors fenêtre, est
-  du réel. Les appels du planificateur d'Annatar restent hors de la porte (son processus n'a pas de garde).
+  du réel. Les appels du planificateur d'Annatar restent hors de la porte (son processus n'a pas de garde) ;
+  la watch les compte dans l'enveloppe des exercices quand il tourne sur son hôte (PRT3b, ci-dessous).
 - **Trois seaux.** Les graves (la classe critique ou grave de `call_class`, la levée après un restore
   comprise) ont une réserve que les ordinaires ne prennent jamais (décision de Jonathan du 24/11) : un
   plancher de 1 $, et 0,50 $ de plus par objet critique — une entrée `priority: essential`
@@ -515,13 +516,49 @@ flowchart LR
   aucune décision valide —, et la watch ralentit (30 s, doublé à chaque
   limite, au plus 300 s) : une grave attend dans sa file, une grave sur un objet critique jamais (le chemin
   du code), une ordinaire devient une carte ; la limite encore, toute grave par le chemin du code.
+- **La part du réel dans la minute (PRT3b, #1316).** Au run du 29/11, l'exercice a pris tout le plafond
+  par minute. Un exercice (la lecture de l'enveloppe, `model_budget.envelope_of`) compte désormais dans la
+  place des basses, quelle que soit sa gravité, jamais dans celle des graves, et prend au plus 10 − la part
+  du réel appels par minute (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut : la place des graves, la
+  plus grande réserve d'une décision grave ; de 4 à 9). Une grave réelle trouve toujours sa place à côté
+  des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice retenu attend s'il est
+  grave, devient une carte s'il est bas, et une carte le dit une fois par épisode
+  (`decision_queue.py`, `DecisionGate._exercise_part`).
+
+```mermaid
+flowchart LR
+    D["une décision<br/>qui demande sa place"] --> X{"un exercice ?<br/>(fenêtre et zone<br/>bench ou twin)"}
+    X -->|"non : le réel"| P1["les bornes de PRT1 :<br/>10 par minute, 6 pour les basses,<br/>4 pour les graves"]
+    X -->|"oui"| E{"dans la place des basses (6),<br/>quelle que soit sa gravité,<br/>et au plus 10 − la part du réel (4)"}
+    E -->|"place"| P1
+    E -->|"pleine"| H["grave : attend sa file ;<br/>basse : une carte ;<br/>une carte par épisode"]
+    P1 --> M["l'appel au modèle"]
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
+    class D blue
+    class X,E,P1 guard
+    class H warn
+    class M model
+```
+
 - **Le compte survit au redémarrage** (`~/.glorfindel/model_budget.json`) et se remet à zéro à minuit
-  UTC.
+  UTC. **Jamais à zéro en silence** (PRT3b) : chaque appel est aussi une ligne du journal du jour
+  (`~/.glorfindel/model_calls/`, `glorfindel/model_journal.py`), et le démarrage prend le plus grand des
+  deux, seau par seau. Le compte effacé ou illisible : reconstruit depuis le journal, dit par une carte,
+  une fois ; illisible sans journal du jour : compté plein jusqu'à minuit **hors de la réserve des
+  graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le dépassement
+  borné à la réserve. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
+  l'une l'autre avant chaque décision et chaque appel ; le planificateur d'Annatar écrit ses appels dans
+  son propre répertoire (`runs/annatar/model_spend/`, `eregion_core/model_spend.py`), compté dans les
+  exercices seuls, quoi qu'en dise la ligne.
 - **Côté Eregion, le disjoncteur est la seule borne de la dépense de la watch**, sauf si l'opérateur pose
   une limite chez son fournisseur ; Eregion n'en exige pas. Il ne borne ni le
-  harnais et les séances lancées à la main (chacun son plafond), ni le planificateur d'Annatar (son
-  processus, sans garde), ni une seconde watch (chacune son compte) ; un prix inconnu de LiteLLM compte
-  0,05 $ par appel, et un fichier de compte perdu fait repartir la journée à 0. Le fournisseur plafonne
+  harnais et les séances lancées à la main (chacun son plafond) ; le planificateur d'Annatar et une
+  seconde watch, il les compte sur un même hôte seulement (PRT3b), sans les parts en cours de l'autre
+  watch, et ne refuse jamais l'appel du planificateur ; un prix inconnu de LiteLLM compte 0,05 $ par
+  appel, et seuls le compte et son journal effacés ensemble font repartir la journée à 0. Le fournisseur plafonne
   toujours, au palier de l'organisation (Anthropic : Start 500 $, Build 1 000 $, Scale 200 000 $ par mois
   calendaire, Custom sans plafond), ou plus bas si l'opérateur y pose une limite — recommandé contre les
   abus, jamais obligatoire ; les deux réponses (le 429 du palier, le 400 d'une limite posée) sont lues
