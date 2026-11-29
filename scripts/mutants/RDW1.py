@@ -11,20 +11,24 @@ _T = "tests/unit/test_rule_ceiling.py"
 
 MUTANTS = [
     ("M6833", "the guard removed: the vm-disk-write rows isolate in non_disruptive (RDW1)", AGENT,
-     "    ceiling = _apply_rule_ceiling(d, signal)\n",
-     "    ceiling = {}\n"),
+     "    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get(\"telemetry_gaps\") or [], enquete)\n",
+     "    ceiling, gaps = {}, state.get(\"telemetry_gaps\") or []\n"),
     ("M6834", "the guard after the mode: in human_only, the mode holds the isolation and its card says "
      "'isolate_vm' recommended (RDW1)", AGENT,
-     "    ceiling = _apply_rule_ceiling(d, signal)\n"
+     "    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get(\"telemetry_gaps\") or [], enquete)\n"
+     "    _apply_telemetry_guard(d, gaps)\n"
+     "    interrupteur.dire_trous(d, enquete)                  # ENQ5b (§7.2): the enquiry's gaps, each with its state\n"
      "    _apply_never_block_guard(d, signal)\n"
      "    # ATT1 (#936): after every gate that may hold the decision, before the mode — on a detection\n"
      "    # that names no VM, its card is the attribution's, whatever held it first.\n"
      "    _apply_attribution_guard(d, signal)\n\n"
      "    mode_hold = _apply_autonomy_mode(d, mode, gate)\n",
+     "    _apply_telemetry_guard(d, gaps := state.get(\"telemetry_gaps\") or [])\n"
+     "    interrupteur.dire_trous(d, enquete)\n"
      "    _apply_never_block_guard(d, signal)\n"
      "    _apply_attribution_guard(d, signal)\n\n"
      "    mode_hold = _apply_autonomy_mode(d, mode, gate)\n"
-     "    ceiling = _apply_rule_ceiling(d, signal)\n"),
+     "    ceiling = _apply_rule_ceiling(d, signal, gaps, enquete)\n"),
     ("M6835", "the client's layer raises the ceiling: a client copy that allows isolate_vm isolates (RDW1)",
      CEILING,
      "    allow = tuple(a for a in base.allow if a in client.allow)\n",
@@ -74,8 +78,9 @@ MUTANTS = [
      "  return `${_targetNote(e, vmName)}\n"),
     ("M6847", "the guard releases a hold before it: an isolation under the threshold becomes a snapshot run "
      "alone (RDW1)", AGENT,
-     "    d[\"action\"] = lowered\n    d[\"reversible\"] = True\n    return record\n",
-     "    d[\"action\"] = lowered\n    d[\"reversible\"] = True\n    d[\"escalate\"] = False\n    return record\n"),
+     "    d[\"action\"] = lowered\n    d[\"reversible\"] = True\n    return rule_ceiling.said_with_gaps(record, gaps, enquete)\n",
+     "    d[\"action\"] = lowered\n    d[\"reversible\"] = True\n    d[\"escalate\"] = False\n"
+     "    return rule_ceiling.said_with_gaps(record, gaps, enquete)\n"),
     # Relecture (Jonathan, 20/11 : A, la carte du plafond propose l'isolement ; B, la mémoire garde la
     # proposition), et ses constats.
     ("M6857", "the memory keeps the action brought back: the model reads « T1486 → snapshot » in its past "

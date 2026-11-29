@@ -6,8 +6,8 @@ The bench of 20/11 (G1, v0.6.3): Gothmog's benign fault `vm-disk-write`, a backu
 `isolate_vm` at 80 %, above the threshold of 0.7. Only `human_only` held it: under `non_disruptive`
 (or `full_auto`), gondolin would have been isolated. The rate does not tell a backup from an
 encryption. Now the shipped rule carries `ceiling: {allow: [snapshot]}`, and a guard of `decide` —
-after the gates that judge the model's own choice (the confidence, the signal, the telemetry, the
-release), before never_block, the attribution and the mode — brings an autonomous action the rule does
+after the gates that judge the model's own choice (the confidence, the signal, the release), before
+the telemetry (ENQ5d), never_block, the attribution and the mode — brings an autonomous action the rule does
 not allow back to the snapshot: the model's proposal and its confidence kept on the card, the reason
 said. The snapshot goes as the mode allows; the ceiling's own card (`ceiling_proposal`) proposes the
 model's isolation, approvable in one click, never run alone, whatever the mode (Jonathan, 20/11: the
@@ -139,11 +139,11 @@ def graph(monkeypatch):
     monkeypatch.setattr(agent, "_backup_vault_target", lambda: ("rsv-rdw1", "rg"))
     monkeypatch.setattr(jobs, "record_snapshot_job", lambda *a, **kw: None)
 
-    def run(signal, mode, resp=None):
+    def run(signal, mode, resp=None, fail=False):
         conn = Recorder()
         agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
         with patch("litellm.completion", return_value=resp or _llm()), \
-                patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+                patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=fail)):
             final = agent_.respond(signal)
         run.memory = agent_.memory
         return final, conn
@@ -285,6 +285,77 @@ def test_a_gate_that_held_before_is_said_on_the_ceiling_s_card(graph, watch):
     assert held["action"] == "snapshot"
     [card] = _of("ceiling_proposal")
     assert card["action"] == "isolate_vm" and "Low confidence (50%)" in card["reason"]
+
+
+# ── ENQ5d (#1301; Jonathan, 29/11: « la photo part seule ») : un trou d'enquête ne retient plus l'instantané ──
+
+GAPS = "Télémétrie incomplète : "
+
+
+@pytest.mark.parametrize("mode", ["non_disruptive", "full_auto"])
+def test_with_a_gap_the_snapshot_goes_alone_and_the_isolation_card_says_the_gaps(graph, watch, mode):
+    """M8334, M8336, M8338: the investigative queries fail (a gap); the model isolates at 80 %; the
+    telemetry guard judges what the ceiling left, the snapshot, and lets it go alone; the ceiling's card
+    proposes the isolation in one click and says the gaps in the guard's words."""
+    [signal] = _detections(_disk_row(74_300_000))
+    final, conn = graph(signal, mode, fail=True)
+    assert final["telemetry_gaps"]
+    assert conn.writes() == ["snapshot"] and "isolate_vm" not in conn.calls
+    assert (final["action"], final["escalate"], final["held_by"]) == ("snapshot", False, "")
+    [card] = escalations.pending()
+    assert (card["escalation_type"], card["action"]) == ("ceiling_proposal", "isolate_vm")
+    reason = card["reason"]
+    assert reason.startswith(f"Plafond de la règle « {RULE} »") and "Instantané pris : snap-1." in reason
+    assert GAPS in reason and "'isolate_vm' retenue pour revue humaine" in reason
+    assert all(g in reason for g in final["telemetry_gaps"])
+    _one_click(card)
+
+
+def test_with_a_gap_in_human_only_nothing_goes_alone(graph, watch):
+    """M8334: `human_only` holds the snapshot, as before; both cards say the gaps."""
+    [signal] = _detections(_disk_row(74_300_000))
+    final, conn = graph(signal, "human_only", fail=True)
+    assert conn.writes() == [] and final["mode_hold"] is True and final["action"] == "snapshot"
+    [held] = _of("mode_hold")
+    assert held["action"] == "snapshot" and GAPS in held["reason"]
+    [card] = _of("ceiling_proposal")
+    assert card["action"] == "isolate_vm" and GAPS in card["reason"]
+
+
+def test_with_a_gap_a_rule_without_a_ceiling_keeps_its_isolation_held(graph, watch, rules_without_ceiling):
+    """M8335: the rule allows the isolation (no ceiling); a gap holds it, as G2 did — no card of the ceiling."""
+    [signal] = _detections(_disk_row(74_300_000))
+    final, conn = graph(signal, "full_auto", _llm("isolate_vm", 0.95), fail=True)
+    assert conn.writes() == [] and (final["action"], final["held_by"]) == ("isolate_vm", "telemetry")
+    assert not final["ceiling"] and not _of("ceiling_proposal")
+    [card] = _of("telemetry_gap")
+    assert card["action"] == "isolate_vm" and GAPS in card["reason"]
+
+
+def test_with_a_gap_and_a_low_confidence_the_confidence_holds_as_before(graph, watch):
+    """M8337: under the threshold, the confidence's hold is kept on the snapshot — never released by the
+    ceiling nor by the telemetry —; the ceiling's card says the confidence and the gaps."""
+    [signal] = _detections(_disk_row(74_300_000))
+    final, conn = graph(signal, "non_disruptive", _llm("isolate_vm", 0.5), fail=True)
+    assert conn.writes() == [] and (final["action"], final["held_by"]) == ("snapshot", "confidence")
+    [held] = _of("low_confidence")
+    assert held["action"] == "snapshot" and GAPS in held["reason"]
+    [card] = _of("ceiling_proposal")
+    assert "Low confidence (50%)" in card["reason"] and GAPS in card["reason"]
+
+
+def test_a_hold_of_another_gate_is_never_released_by_the_ceiling():
+    """M8337: each gate before the ceiling that holds the model's isolation keeps its hold on the snapshot."""
+    for held_by in ("confidence", "signal_guardrail"):
+        d = {"action": "isolate_vm", "confidence": 0.9, "escalate": True, "held_by": held_by,
+             "escalation_reason": "x", "reversible": True}
+        record = agent._apply_rule_ceiling(d, _signal(), ["q1"], {})
+        assert (d["action"], d["escalate"], d["held_by"]) == ("snapshot", True, held_by)
+        assert GAPS in record["reason"]
+    assert rule_ceiling.said_with_gaps({}, ["q1"]) == {}
+    plain = {"proposed": "isolate_vm", "reason": "r"}
+    assert rule_ceiling.said_with_gaps(plain, []) is plain
+    assert rule_ceiling.said_with_gaps({"proposed": "release_isolation", "reason": "r"}, ["q1"])["reason"] == "r"
 
 
 def test_the_floor_comes_first_and_names_the_model_s_proposal():
