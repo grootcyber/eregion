@@ -346,6 +346,14 @@ graine, avec le garde-fou, avant de décider d'une borne. Pour cette lecture :
   ces nuits — l'App n'a pas le droit Workflows. Le garde-fou se règle alors par
   `GLORFINDEL_INVARIANT_WATCHDOG`, ou par la valeur du fichier, que le test lit face à la borne.
 
+**Ce que CI13 ne fait pas, NGT1 le fait** (#1310). CI13 agit dans une nuit : elle dit sa graine et, avant
+sa borne, où tourne sa machine. Elle n'ouvre rien et ne compte rien : les contre-exemples des nuits des 27
+et 28/11 (I11, I7) n'ont été vus qu'à la porte de la 0.6.14. `scripts/nightly_invariants.py` lit chaque
+nuit après coup, range chaque rouge dans sa classe (un contre-exemple, une erreur de la machine, une étape
+coupée par sa borne, un autre rouge), ouvre une issue par invariant et par classe ou commente celle qui est
+ouverte, et compte les rouges de la semaine par classe (M8402–M8405 ; `docs/operations.md`, « Un
+contre-exemple de la nuit d'invariants, son issue »).
+
 ## La mesure par mutation
 
 Un test qui passe ne dit rien de sa force. `scripts/mutation_check.py` réinjecte, un par un,

@@ -409,7 +409,10 @@ fusion avec `origin/main` (jamais ce que `main` a fait depuis), et refuse si le 
   échoue) ; un paquet des tests (tout `__init__.py` sous `tests/`) ; un module compilé, partout : `*.pyc`,
   `*.pyo`, un `__pycache__/` (un `.pyc` sans sa source, ou un `.pyc` « unchecked-hash » dans `__pycache__/`,
   ajouté par `git add -f`, s'importe à la place de la source), une extension `*.so` ou `*.pyd` (Python la
-  préfère à une source du même nom, et `.gitignore` n'ignore pas `*.so`). C'est une question pour Jonathan, comme INV7 et INV8 (NOC1b, #1269, sa décision du 27/11 :
+  préfère à une source du même nom, et `.gitignore` n'ignore pas `*.so`) ; ce qui ouvre l'issue d'un
+  contre-exemple de la nuit d'invariants et ses tests (`scripts/nightly_invariants.py`,
+  `tests/unit/test_nightly_invariants.py`, NGT1 : une nuit qui l'affaiblirait cacherait le contre-exemple
+  suivant). C'est une question pour Jonathan, comme INV7 et INV8 (NOC1b, #1269, sa décision du 27/11 :
   « Oui, avec les régressions »). **La nuit ne fige donc plus seule une séquence nouvelle** : elle l'écrit,
   et sa PR reste ouverte, non fusionnée, une ligne pour Jonathan au bilan du matin. **Ce que cela coûte de
   jour** : une session qui ajoute un fichier à la machine l'ajoute à la garde dans la même PR. Deux tests

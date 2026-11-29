@@ -4988,6 +4988,19 @@
    "doc": "docs/design/preuves.md"
   },
   {
+   "id": "s-nuit-issue",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "A counterexample of the nightly invariants opens its issue, one per invariant and class, a later night commenting the open one; the week's reds counted by class, a cut apart from a counterexample (the workflow's patch, Jonathan's)",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "NGT1"
+   ],
+   "issue": 1310,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-macos-modele",
    "composant": "socle",
    "poste": "s-prouver",
