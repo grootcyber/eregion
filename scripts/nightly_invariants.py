@@ -17,7 +17,7 @@ they ran:
   step that runs tests/unit/test_invariants.py, Azure's, or test_invariants_aws.py, AWS's):
   `counterexample` — an invariant's property broken (`AssertionError: I7: …`), the invariant named;
   `error` — the machine raised something else (a crash of the product or of the fake), its exception's
-  type named; `timeout` — the step or the job cut by its bound (CI13's ground: no issue); `other` — red
+  type named, beside an invariant too (a sub-exception of a group, another test of the file); `timeout` — the step or the job cut by its bound (CI13's ground: no issue); `other` — red
   outside the machines' properties (the install, the collection, a process killed): no issue either.
   Whether a counterexample is the product's defect, the oracle's or the fake's is a human's triage;
 - **one issue per invariant and class** (`counterexample` and `error`), opened while none is open, else
@@ -34,8 +34,16 @@ Nothing of the log's free text is written: only what its shape is checked agains
 exception's type, a seed, a number of sequences, the machine, the system), the run's link and commit, and
 the fixed text around them. Every text is checked before it is written (`neutral`): no address, no GUID, no
 Azure path, no e-mail, no other workflow's key. `--dry-run` reads GitHub and writes nothing there: it
-prints what it would open or comment. Exit 0; 1 when the night is not an invariants run or a log could not
-be read; 2 when a GitHub call failed — what could be done is done. Standard library only.
+prints what it would open or comment.
+
+The order, assumed: the night, then the week, then the open issues, then the writes. A week unread still
+lets the night's issues be written, their text saying the week unread; the open issues unread write
+nothing, so that no issue is ever doubled.
+
+Exit 0. Exit 1 when an answer of GitHub is not of the shape expected (`Unexpected`): the run is not an
+invariants run, a JSON that is not an object where one is expected, a job without its id. Exit 2 when a
+call to GitHub failed (`GitHubError`): the run, a job's log, the week's runs, the issues, a write — a dry
+run included. What could be done is done. Standard library only.
 """
 from __future__ import annotations
 
@@ -81,6 +89,11 @@ CUT = re.compile(r"##\[error\]The (?:action '[^']*' has timed out after \d+ minu
 # — the invariant itself (I3, I5, L1), its variant or its words aside.
 INVARIANT = re.compile(r"\bAssertionError: ([ILU]\d{1,2})(?![0-9])[^\n:]{0,60}:")
 RAISED = re.compile(r"^FAILED \S+ - ([A-Za-z_][\w.]{0,120}?)(?::|$| \()")
+# A sub-exception of an exception group, as pytest draws it (`  | KeyError: 'x'`): a class's name, capitalised
+# (a module's path before it), never a line of code (`|     else:`).
+SUB_RAISED = re.compile(r"^(?:E\s+)?[\s+|-]*\|\s+((?:[a-z_]\w*\.)*[A-Z]\w{0,60})(?::|$)")
+# What wraps or carries the failures, never one of its own: an invariant's assertion, a group, Hypothesis's.
+WRAPPERS = {"AssertionError", "ExceptionGroup", "BaseExceptionGroup", "FlakyFailure", "Flaky", "MultipleFailures"}
 NAME = re.compile(r"(?:[ILU]\d{1,2}|[A-Za-z_]\w{0,60})")
 KEY = re.compile(r"<!-- eregion-invariant-night: (\{[^<>]*\}) -->")
 # What an issue never says (`neutral`): each with what it is.
@@ -91,6 +104,14 @@ NOT_SAID = (
     ("an e-mail address", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
     ("another workflow's key", re.compile(r"eregion-pip-audit")),
 )
+
+
+class GitHubError(RuntimeError):
+    """A call to GitHub that failed (exit 2)."""
+
+
+class Unexpected(RuntimeError):
+    """An answer of GitHub not of the shape expected, or a run that is not an invariants run (exit 1)."""
 
 
 @dataclass(frozen=True)
@@ -114,6 +135,7 @@ class Night:
     scheduled: bool
     reds: list[Red]
     unread: list[str]
+    gh_failed: bool = False         # a call to GitHub failed while reading it (exit 2), not a shape (exit 1)
 
 
 # ── A job's log ────────────────────────────────────────────────────────────────────────────────────
@@ -145,10 +167,11 @@ def _first(pattern: re.Pattern, lines: list[str]) -> int | None:
 
 
 def _raised(lines: list[str]) -> list[str]:
-    """The exceptions' types pytest's short summary names (`FAILED … - KeyError: …`), their last part."""
+    """The exceptions' types a failing step names, their last part: pytest's short summary (`FAILED … -
+    KeyError: …`) and the sub-exceptions of a group (`| KeyError: …`)."""
     names = []
     for line in lines:
-        if m := RAISED.match(line):
+        if m := RAISED.match(line) or SUB_RAISED.match(line):
             name = m.group(1).rsplit(".", 1)[-1]
             if NAME.fullmatch(name):
                 names.append(name)
@@ -166,9 +189,15 @@ def judge_step(machine: str, system: str, lines: list[str], cut: bool = False) -
     if not failed or int(failed.group(1)) == 0:
         return [Red("other", "", machine, system, seed, examples)] if re.search(r"\b\d+ errors?\b", summary) else []
     invariants = sorted({m.group(1) for line in lines for m in INVARIANT.finditer(line)})
-    if invariants:
-        return [Red("counterexample", n, machine, system, seed, examples) for n in invariants]
-    return [Red("error", n, machine, system, seed, examples) for n in (_raised(lines) or ["Exception"])]
+    raised = _raised(lines)
+    if not invariants:
+        return [Red("error", n, machine, system, seed, examples)
+                for n in ([n for n in raised if n not in WRAPPERS - {"AssertionError"}] or ["Exception"])]
+    reds = [Red("counterexample", n, machine, system, seed, examples) for n in invariants]
+    # Beside an invariant, what the step raised of its own (a group's KeyError, another test of the file
+    # that crashed): an error of the machine too, never lost behind the invariant.
+    reds += [Red("error", n, machine, system, seed, examples) for n in raised if n not in WRAPPERS]
+    return reds
 
 
 def judge_job(name: str, conclusion: str | None, log: str) -> list[Red]:
@@ -191,15 +220,27 @@ def _gh(args: list[str], stdin: str | None = None) -> str:
     res = subprocess.run([os.environ.get("EREGION_GH", "gh"), *args], input=stdin, capture_output=True, text=True,
                          timeout=120)
     if res.returncode != 0:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: {(res.stderr or res.stdout).strip()[:300]}")
+        raise GitHubError(f"gh {' '.join(args[:2])}: {(res.stderr or res.stdout).strip()[:300]}")
     return res.stdout
 
 
-def _json(gh, args: list[str]):
+def _json(gh, args: list[str]) -> dict:
+    """An object GitHub answers: GitHubError when the call failed, Unexpected when it is no JSON object."""
     try:
-        return json.loads(gh(args))
+        value = json.loads(gh(args))
     except ValueError as e:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: not JSON ({e})") from None
+        raise Unexpected(f"gh {' '.join(args[:2])}: not JSON ({e})") from None
+    if not isinstance(value, dict):
+        raise Unexpected(f"gh {' '.join(args[:2])}: a JSON {type(value).__name__}, not an object")
+    return value
+
+
+def _list(value, what: str) -> list:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise Unexpected(f"{what}: a JSON {type(value).__name__}, not a list")
+    return value
 
 
 def _stream(text: str):
@@ -216,23 +257,32 @@ def _stream(text: str):
 
 def read_night(gh, slug: str, run_id: int, server: str = "https://github.com") -> Night:
     """One run of invariants.yml: its jobs' reds, read from the logs of the jobs that did not succeed.
-    RuntimeError when the run is not an invariants run."""
+    Unexpected when the run is not an invariants run or its answers not of their shape; GitHubError when
+    the run or its jobs could not be read. A job's log not read is said (`unread`, `gh_failed`)."""
     run = _json(gh, ["api", f"repos/{slug}/actions/runs/{run_id}"])
     if run.get("path") != WORKFLOW:
-        raise RuntimeError(f"run {run_id} is not a run of {WORKFLOW}")
+        raise Unexpected(f"run {run_id} is not a run of {WORKFLOW}")
     day = DAY.match(str(run.get("created_at") or ""))
     sha = str(run.get("head_sha") or "")
     night = Night(run_id, day.group(1) if day else "", sha if SHA.fullmatch(sha) else "",
                   f"{server}/{slug}/actions/runs/{run_id}", run.get("event") == "schedule", [], [])
-    jobs = _json(gh, ["api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100"]).get("jobs") or []
+    jobs = _list(_json(gh, ["api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100"]).get("jobs"), "jobs")
     for job in jobs:
+        if not isinstance(job, dict):
+            night.unread.append(f"a job of another shape ({type(job).__name__})")
+            continue
         name, conclusion = str(job.get("name") or ""), job.get("conclusion")
         if not JOB_NAME.fullmatch(name) or conclusion in ("success", None, "skipped"):
             continue
+        job_id = job.get("id")
+        if not isinstance(job_id, int) or isinstance(job_id, bool):
+            night.unread.append(f"{name}: no id of its shape ({job_id!r})")
+            continue
         try:
-            log = gh(["api", f"repos/{slug}/actions/jobs/{int(job['id'])}/logs"])
-        except (RuntimeError, KeyError, ValueError, TypeError) as e:
+            log = gh(["api", f"repos/{slug}/actions/jobs/{job_id}/logs"])
+        except GitHubError as e:
             night.unread.append(f"{name}: its log not read ({e})")
+            night.gh_failed = True
             continue
         night.reds += judge_job(name, conclusion, log)
     return night
@@ -242,11 +292,13 @@ def week_nights(gh, slug: str, now: datetime, days: int, server: str, current: N
     """The scheduled nights of the last `days` days, ended, and the current one when it is scheduled."""
     cutoff = now - timedelta(days=days)
     since, after = cutoff.date().isoformat(), cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
-    runs = _json(gh, ["api", f"repos/{slug}/actions/workflows/invariants.yml/runs?event=schedule"
-                             f"&created=%3E%3D{since}&per_page=50"]).get("workflow_runs") or []
+    runs = _list(_json(gh, ["api", f"repos/{slug}/actions/workflows/invariants.yml/runs?event=schedule"
+                                   f"&created=%3E%3D{since}&per_page=50"]).get("workflow_runs"), "workflow_runs")
     nights = [current] if current is not None and current.scheduled else []
     seen = {n.run_id for n in nights}
     for run in runs:
+        if not isinstance(run, dict):
+            raise Unexpected(f"a run of another shape ({type(run).__name__})")
         rid = run.get("id")
         if not isinstance(rid, int) or rid in seen or run.get("status") != "completed" \
                 or str(run.get("created_at") or "") < after:
@@ -254,8 +306,9 @@ def week_nights(gh, slug: str, now: datetime, days: int, server: str, current: N
         seen.add(rid)
         try:
             nights.append(read_night(gh, slug, rid, server))
-        except RuntimeError as e:
-            nights.append(Night(rid, "", "", f"{server}/{slug}/actions/runs/{rid}", True, [], [str(e)]))
+        except RuntimeError as e:       # GitHubError or Unexpected: that night said unread, the others read
+            nights.append(Night(rid, "", "", f"{server}/{slug}/actions/runs/{rid}", True, [], [str(e)],
+                                isinstance(e, GitHubError)))
     return sorted(nights, key=lambda n: (n.day, n.run_id))
 
 
@@ -352,13 +405,14 @@ def _replays(reds: list[Red], run_id: int) -> str:
                             f"{red.examples or 10000} python -m pytest {path} -q -s")
     text = "\n".join(rows) + "\n\n"
     if commands:
-        text += ("Replay it on a workstation (the seed fixes the draw; the night's database, the cache "
-                 f"`invariants-db-{run_id}`, replays first what it keeps):\n```bash\n" + "\n".join(dict.fromkeys(commands))
-                 + "\n```\nOr on GitHub: Actions, *Invariants (deep)*, *Run workflow*, with that `seed` and "
-                 "those `examples`.\n")
+        text += ("Replay it on a workstation, where only the seed counts (and the night's number of "
+                 "sequences):\n```bash\n" + "\n".join(dict.fromkeys(commands)) + "\n```\n")
     else:
-        text += (f"No seed in the log: the night's database (the cache `invariants-db-{run_id}`, Linux) "
-                 "replays what it found.\n")
+        text += "No seed in the log: a workstation cannot replay this night's draw.\n"
+    text += ("The nights' database (the sequences that failed, the cache `invariants-db-`) is replayed only by a "
+             "dispatch on GitHub (Actions, *Invariants (deep)*, *Run workflow*, with that `seed` and those "
+             f"`examples`): it restores the latest one, which only the Linux job saves (this night's: "
+             f"`invariants-db-{run_id}`).\n")
     return text
 
 
@@ -471,7 +525,7 @@ def _week(gh, slug: str, now: datetime, args, server: str) -> int:
         nights = week_nights(gh, slug, now, args.days, server)
     except RuntimeError as e:
         print(f"nightly_invariants: the week not read ({e})")
-        return 2
+        return 2 if isinstance(e, GitHubError) else 1
     text = week_text(nights, args.days)
     print(text)
     _summary(args.summary, text)
@@ -483,18 +537,18 @@ def _issues(gh, slug: str, now: datetime, args, server: str) -> int:
         night = read_night(gh, slug, args.run_id, server)
     except RuntimeError as e:
         print(f"nightly_invariants: the night not read ({e}): nothing written")
-        return 1
-    code = 1 if night.unread else 0
+        return 2 if isinstance(e, GitHubError) else 1
+    code = 2 if night.gh_failed else 1 if night.unread else 0
     try:
         week = week_text(week_nights(gh, slug, now, args.days, server, current=night), args.days)
     except RuntimeError as e:
-        week, code = f"The week's reds not read ({e}).\n", 2
+        week, code = f"The week's reds not read ({e}).\n", max(code, 2 if isinstance(e, GitHubError) else 1)
     try:
         issues = open_issues(gh, slug)
     except (RuntimeError, ValueError) as e:
         print(f"nightly_invariants: the open issues not read ({e}): nothing written, no issue doubled")
         _summary(args.summary, week)
-        return 2
+        return 2 if isinstance(e, GitHubError) else 1
     done, failed = write(gh, slug, plan(night, issues, week), args.dry_run)
     reds = ", ".join(f"{r.klass} {r.name} ({_where(r)})".replace("  ", " ") for r in night.reds) or "none"
     print(f"nightly_invariants: run {night.run_id} ({night.day}): reds: {reds}")

@@ -351,7 +351,7 @@ sa borne, où tourne sa machine. Elle n'ouvre rien et ne compte rien : les contr
 et 28/11 (I11, I7) n'ont été vus qu'à la porte de la 0.6.14. `scripts/nightly_invariants.py` lit chaque
 nuit après coup, range chaque rouge dans sa classe (un contre-exemple, une erreur de la machine, une étape
 coupée par sa borne, un autre rouge), ouvre une issue par invariant et par classe ou commente celle qui est
-ouverte, et compte les rouges de la semaine par classe (M8402–M8405 ; `docs/operations.md`, « Un
+ouverte, et compte les rouges de la semaine par classe (M8402–M8405, M8420–M8422 ; `docs/operations.md`, « Un
 contre-exemple de la nuit d'invariants, son issue »).
 
 ## La mesure par mutation

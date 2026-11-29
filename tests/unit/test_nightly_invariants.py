@@ -132,7 +132,7 @@ class World:
     def gh(self, args: list[str], stdin: str | None = None) -> str:
         self.calls.append((list(args), stdin))
         if args[0] in self.fail:
-            raise RuntimeError(f"gh {args[0]}: HTTP 502")
+            raise ni.GitHubError(f"gh {args[0]}: HTTP 502")
         if args[0] == "issue":
             assert "--repo" in args and args[args.index("--repo") + 1] == SLUG, args
             return "https://github.com/owner/repo/issues/900\n" if args[1] == "create" else ""
@@ -329,6 +329,97 @@ def test_not_an_invariants_run_writes_nothing(world):
     assert run(world) == 1 and world.writes() == []
 
 
+def test_an_exception_beside_an_invariant_is_an_error_of_the_machine_too():
+    """A group that holds an invariant's assertion and a KeyError, and another test of the file that crashed:
+    each is said, never lost behind the invariant (the review of 3b8111be). A line of code inside a
+    sub-traceback is no exception."""
+    lines = [said(3),
+             "E   ExceptionGroup: Hypothesis found 2 distinct failures. (2 sub-exceptions)",
+             "E     +-+---------------- 1 ----------------",
+             "E       | Traceback (most recent call last):",
+             'E       |   File "tests/unit/test_invariants.py", line 4100, in every_claim_is_true',
+             "E       |     else:",
+             f"E       | AssertionError: I3 (said): {LEAKY}",
+             "E       +---------------- 2 ----------------",
+             f"E       | KeyError: '{LEAKY}'",
+             "E       +------------------------------------",
+             "FAILED tests/unit/test_invariants_aws.py::test_aws_invariants - ExceptionGroup: Hypothesis found 2",
+             f"FAILED tests/unit/test_invariants_aws.py::test_a_plain_test - TypeError: {LEAKY}",
+             "2 failed in 9.00s"]
+    reds = ni.judge_step("aws", "ubuntu", lines)
+    assert [(r.klass, r.name) for r in reds] == [("counterexample", "I3"), ("error", "KeyError"),
+                                                  ("error", "TypeError")]
+    # without an invariant, a group still says what it holds; a wrapper alone says « Exception »
+    assert [r.name for r in ni.judge_step("aws", "ubuntu", lines[:6] + lines[7:])] == ["KeyError", "TypeError"]
+    assert [r.name for r in ni.judge_step("aws", "ubuntu", [
+        "FAILED x.py::t - hypothesis.errors.FlakyFailure: x", "1 failed in 1.00s"])] == ["Exception"]
+
+
+def test_the_replay_says_a_workstation_counts_the_seed_alone(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    run(world)
+    ((_, text),) = world.writes()
+    assert "Replay it on a workstation, where only the seed counts" in text
+    assert "is replayed only by a dispatch on GitHub" in text and "which only the Linux job saves" in text
+    assert "replays first" not in text
+
+
+# ── An answer of another shape (exit 1), a call that failed (exit 2) ───────────────────────────────
+
+def _answer(world: World, when, answer):
+    """The world's gh, its answer replaced for the calls `when` picks: a text, or an exception raised."""
+    calls = world.gh
+
+    def gh(args, stdin=None):
+        if when(args):
+            world.calls.append((list(args), stdin))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        return calls(args, stdin)
+    return gh
+
+
+RUN_CALL = lambda a: a[0] == "api" and a[1] == f"repos/{SLUG}/actions/runs/7"            # noqa: E731
+JOBS_CALL = lambda a: a[0] == "api" and a[1].startswith(f"repos/{SLUG}/actions/runs/7/jobs")   # noqa: E731
+LOG_CALL = lambda a: a[0] == "api" and a[1].startswith(f"repos/{SLUG}/actions/jobs/")    # noqa: E731
+WEEK_CALL = lambda a: a[0] == "api" and "/workflows/invariants.yml/runs" in a[1]          # noqa: E731
+ISSUES_CALL = lambda a: a[0] == "api" and any(x.startswith(f"repos/{SLUG}/issues") for x in a)   # noqa: E731
+
+
+@pytest.mark.parametrize("when, answer, code, written", [
+    (RUN_CALL, ni.GitHubError("gh api: HTTP 502"), 2, False),     # the run not read: a call failed
+    (RUN_CALL, "<html>", 1, False),                                 # not JSON
+    (RUN_CALL, "[]", 1, False),                                     # JSON, not an object
+    (JOBS_CALL, '"jobs"', 1, False),
+    (JOBS_CALL, '{"jobs": {"id": 1}}', 1, False),                   # its jobs not a list
+    (LOG_CALL, ni.GitHubError("gh api: HTTP 410"), 2, False),       # a log not read: said, nothing to open
+    (WEEK_CALL, "[1, 2]", 1, True),                                 # the week of another shape: the issue still
+    (WEEK_CALL, ni.GitHubError("gh api: HTTP 502"), 2, True),
+    (ISSUES_CALL, "{not json", 1, False),                           # the open issues unread: nothing written
+    (ISSUES_CALL, ni.GitHubError("gh api: HTTP 502"), 2, False),
+])
+def test_an_answer_of_another_shape_is_not_a_call_that_failed(world, when, answer, code, written):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    gh = _answer(world, when, answer)
+    assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == code
+    assert bool(world.writes()) is written
+
+
+def test_a_job_without_its_id_is_said_of_another_shape_and_the_others_read(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")), job_log(broken("I11")))
+    world.runs[7][1][0]["id"] = "101; x"
+    assert run(world) == 1
+    assert [a[a.index("--title") + 1] for a, _ in world.writes()] == ["Invariant night: I11, counterexample"]
+
+
+@pytest.mark.parametrize("answer", ["[]", '"x"', "3", "null"])
+def test_json_wants_an_object(answer):
+    with pytest.raises(ni.Unexpected):
+        ni._json(lambda args: answer, ["api", "x"])
+    assert issubclass(ni.Unexpected, RuntimeError) and not issubclass(ni.Unexpected, ni.GitHubError)
+
+
 # ── The week's reds, by class ──────────────────────────────────────────────────────────────────────
 
 def _week(world: World) -> None:
@@ -373,7 +464,7 @@ def test_the_open_issues_unread_write_nothing_never_a_double(world):
 
     def gh(args, stdin=None):
         if args[0] == "api" and any(a.startswith(f"repos/{SLUG}/issues") for a in args):
-            raise RuntimeError("gh api: HTTP 502")
+            raise ni.GitHubError("gh api: HTTP 502")
         return calls(args, stdin)
     assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == 2
     assert world.writes() == []
@@ -387,7 +478,7 @@ def test_a_github_error_on_one_issue_leaves_the_others_written(world):
     def gh(args, stdin=None):
         if args[:2] == ["issue", "comment"]:
             world.calls.append((list(args), stdin))
-            raise RuntimeError("gh issue: HTTP 502")
+            raise ni.GitHubError("gh issue: HTTP 502")
         return calls(args, stdin)
     assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == 2
     assert [a[1] for a, _ in world.writes()] == ["create", "comment"]       # I11, then I7's comment

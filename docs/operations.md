@@ -5414,7 +5414,8 @@ vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/u
 Azure, et celle de `test_invariants_aws.py`, AWS).
 - **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
   `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
-  produit ou du faux : le type de l'exception nommé), `timeout` (l'étape ou le job coupé par sa borne,
+  produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un
+  groupe ou un autre test du fichier qui plante), `timeout` (l'étape ou le job coupé par sa borne,
   le terrain de CI13 : pas d'issue), `other` (rouge hors des propriétés : l'installation, la collecte,
   un processus tué : pas d'issue). Défaut du produit, de l'oracle ou du faux : c'est le tri d'un humain,
   l'issue le dit.
@@ -5422,8 +5423,10 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   sinon l'issue ouverte est commentée. Une nuit suivante n'en ouvre jamais une de plus. L'issue porte
   l'invariant, sa classe, la machine et le système, la graine Hypothesis et le nombre de séquences, la
   commande qui la rejoue (`CI=true EREGION_HYPOTHESIS_SEED=<graine> GLORFINDEL_INVARIANT_EXAMPLES=<n>
-  python -m pytest <fichier> -q -s`, ou le dispatch d'`invariants.yml` avec `seed` et `examples`), le
-  lien du run et son commit. Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
+  python -m pytest <fichier> -q -s` : sur un poste, seule la graine compte, avec le nombre de séquences de
+  la nuit), le lien du run et son commit. La base des nuits (les séquences en échec, le cache
+  `invariants-db-`) n'est rejouée que par un dispatch d'`invariants.yml` sur GitHub, avec `seed` et
+  `examples` : il restaure la dernière, que seul le job Linux enregistre. Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
   une issue ouverte du bot (`github-actions[bot]`) est lue, une clé d'une autre forme ignorée ; une issue
   fermée ne compte plus, et le contre-exemple revenu après son correctif en ouvre une nouvelle.
 - **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
@@ -5431,6 +5434,12 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
   ni chemin Azure, ni e-mail, ni la clé d'un autre workflow (`eregion-pip-audit`) ; sinon il n'est pas
   écrit. `--dry-run` lit GitHub et n'y écrit rien : il dit ce qu'il ouvrirait ou commenterait.
+- **L'ordre et la sortie** : la nuit, puis la semaine, puis les issues ouvertes, puis les écritures. Une
+  semaine illisible laisse écrire les issues de la nuit, qui disent la semaine non lue ; des issues
+  ouvertes illisibles n'en écrivent aucune, pour n'en doubler aucune. Sortie 1 : une réponse de GitHub
+  d'une forme inattendue (un run qui n'est pas d'`invariants.yml`, un JSON qui n'est pas un objet, un job
+  sans son id) ; sortie 2 : un appel à GitHub raté (le run, le journal d'un job, la semaine, les issues,
+  une écriture), dry-run compris. Ce qui peut se faire est fait.
 - **Le compte des rouges de la semaine, par classe** : les nuits planifiées des 7 derniers jours (les
   runs à la main n'y sont pas), chaque classe avec ses nuits et ce qui a cassé, dans le résumé du job et
   dans chaque issue ou commentaire. `python scripts/nightly_invariants.py week --repo OWNER/NAME` le dit
@@ -5450,7 +5459,7 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   (`tests/unit/test_codeowners.py` l'exige d'un job qui écrit). `tests/unit/test_workflows.py` n'admet
   le droit `issues: write` d'`invariants.yml` que pour ce job, à sa forme (`check_invariant_issues`) ;
   `tests/unit/test_nightly_invariants.py` vérifie que le patch s'applique, ou qu'il l'est déjà, et que la
-  copie patchée tient ces règles. Le script et ses tests sont des rails de la nuit : `night_guard.py` ne
+  copie patchée tient ces règles. Le script, ses tests et les patchs de `docs/patches/` sont des rails de la nuit : `night_guard.py` ne
   fusionne jamais seul un changement qui les touche (`docs/sessions.md`, « La nuit »).
 
 **Si elle est rouge.**
