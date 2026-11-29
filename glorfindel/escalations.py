@@ -12,6 +12,10 @@ from pathlib import Path
 from glorfindel import rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
+# ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
+# environment — one VM, one rule, one hypothesis —, accepted by a human with its deadline, or left
+# (glorfindel/enquiry/relache.py). Never a decision: nothing to judge, nothing to approve, no action.
+LESSON_TYPE = "lesson_proposal"
 log = logging.getLogger(__name__)
 
 # SEC3 (V-10): the store has many writers — the watch's workers and its reassertion pass, the
@@ -297,6 +301,8 @@ _ESCALATION_LABELS = {
     "logs_silent": "journaux muets (une table que lisent les règles ne reçoit plus rien)",
     "drain_pending": "coupure des sessions en attente (l'isolation tient, la coupure est suivie)",
     "autonomous_action": "action autonome exécutée et vérifiée (à juger)",
+    # ENQ6a (#1312): a lesson that relaxes, proper to the environment — the client's layer, to accept (§3.4).
+    LESSON_TYPE: "leçon qui relâche, propre à cet environnement (à accepter, étroite et datée)",
 }
 
 # JUG1 (#760): the card of a disruptive action Glorfindel took alone (`non_disruptive`,
@@ -383,8 +389,13 @@ def record(
     attribution: dict | None = None,
     ceiling: dict | None = None,
     enquete: dict | None = None,
+    lecon: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `lecon` (ENQ6a, #1312): on a card of `LESSON_TYPE`, the lesson that relaxes it proposes — its
+    hypothesis, its VM, its rule, its sources (`glorfindel/enquiry/relache.py`). Such a card never folds
+    into another: each is one lesson on one object.
 
     `enquete` (ENQ5b, #1284, GLORFINDEL_ENQUIRY=loop): what the cycle's enquiry says — each hypothesis of
     the sheet, its state, its verdict on this cycle and what settled it, each read with its state, the gaps
@@ -488,6 +499,8 @@ def record(
                 # JUG1: each action taken alone has its own card — judged on its own, counted once
                 # each among the disruptive actions; never folded into the card of another.
                 and escalation_type != EXECUTED_TYPE
+                # ENQ6a: each lesson its own card — two hypotheses on one VM are two lessons to accept.
+                and escalation_type != LESSON_TYPE
             ):
                 e["occurrences"] = int(e.get("occurrences", 1)) + 1
                 e["last_seen"] = now
@@ -581,6 +594,8 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
+    if lecon and escalation_type == LESSON_TYPE:
+        esc["lecon"] = dict(lecon)                  # ENQ6a: the lesson of the client's layer, to accept
     if escalation_type in rule_title.NEUTRAL:
         # RTT1a (#1174): the title its rule declares, read from the rule (its name only chooses which),
         # never from the signal nor the model; written once, here — a rule renamed later never rewrites
@@ -1031,7 +1046,9 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   # MEM2b: the memory by keys not opened — housekeeping.
                   "memory_fallback",
                   # LOGF1: the logs of a table gone silent — said, nothing decided.
-                  "logs_silent"}
+                  "logs_silent",
+                  # ENQ6a: a lesson of the client's layer to accept — nothing decided on a detection.
+                  LESSON_TYPE}
 
 
 def all_escalations() -> list[dict]:

@@ -95,6 +95,7 @@ const ESC_LABELS = {
   logs_silent:         'logs silent (a table the rules read receives nothing)',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
+  lesson_proposal:     'a lesson that relaxes, proper to this VM (to accept, narrow and dated)',   // ENQ6a
 };
 
 // Cards anchored on a VM the detection does not name (an Activity Log row, an identity,
@@ -112,7 +113,7 @@ const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altere
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
-  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent']);
+  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'lesson_proposal']);
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
 // A card on an NSG (a quarantine altered, an orphan rule no VM holds) gets an NSG tile.
 function _isNsgId(rid) { return /\/providers\/microsoft\.network\/networksecuritygroups\//i.test(rid || ''); }
@@ -218,6 +219,7 @@ const _ESC_TITLES = {
   account_compromised:  'Account maybe compromised — always to a human (COR1)',
   compromise_unchecked: 'Login after a brute force not checked (COR1)',
   undecided_detection:  'Detection not decided by the model — triage by hand',
+  lesson_proposal:      'A lesson that relaxes, to accept — never applied alone (ENQ6a)',
 };
 
 // What a card is about, on one line: technique, confidence, severity (critical stands
@@ -5387,6 +5389,7 @@ const ACTIONS = {
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
+  judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
