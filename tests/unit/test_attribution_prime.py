@@ -469,14 +469,17 @@ def test_the_page_offers_no_one_click_approval_on_an_unattributed_card():
     assert "&& !_aimsLoose(e)" in held
     assert "function _aimsLoose(e) { return !!_unattributed(e) && _VM_AIMED.has(e.action); }" in js
     assert "&& !_unattributed(e)" in _fn(js, "function _isSnapshotPending(e) {")
-    # Every « Approve & execute » under `isModeHold`, and `isModeHold` is `_isHeld`.
+    # Every « Approve & execute » under `_isHeld`: the tile's under `isModeHold` (which is `_isHeld`), its VM's
+    # window's (JUG6) under `_isHeld(e)` itself.
     approves = [m.start() for m in re.finditer("▶ Approve & execute", js)]
     assert len(approves) == 2
-    for at in approves:
-        assert js[:at].rstrip().rsplit("\n", 2)[-2].strip().startswith(": isModeHold")
-    assert js.count("isModeHold        = _isHeld(e);") == 2
-    # Every « 📸 Snapshot » of a card under `isSnapshotPending`, which is `_isSnapshotPending`.
-    assert js.count("isSnapshotPending = _isSnapshotPending(") == 3
+    tile, window = (js[:at].rstrip().rsplit("\n", 2) for at in approves)
+    assert tile[-2].strip().startswith(": isModeHold") and js.count("isModeHold        = _isHeld(e);") == 1
+    assert window[-1].strip().startswith(": _isHeld(e) ? `<button class=\"action primary\"")
+    # Every « 📸 Snapshot » of a card under `isSnapshotPending`, which is `_isSnapshotPending` — in its VM's window,
+    # `_isSnapshotPending(e)` itself (JUG6).
+    assert js.count("isSnapshotPending = _isSnapshotPending(") == 2
+    assert ": _isSnapshotPending(e) ? `<button class=\"action\" ${_on('click', 'snapshotAndClose', vmName)}>📸 Snapshot</button>`" in js
     assert "e.action === 'snapshot' && e.escalation_type === 'low_confidence')" not in js.replace(
         "&& !(e.action === 'snapshot' && e.escalation_type === 'low_confidence')", "")
     assert "const hasSnapshotEsc = myEscs.some(e => _isSnapshotPending(e) || _looseSnapshot(e));" in js
@@ -512,7 +515,7 @@ def test_the_page_never_says_an_unattributed_card_s_action_done():
     assert ": isSnapshotPending ? 'Snapshot recommended' : (_looseTitle(esc) || actionLabel(esc.action));" in js
     # The tile's card and its details fall to escTitle for a card not held — the tile's through its
     # group's title (RTT1b), which is escTitle for every type but the two detection-only ones (no action).
-    assert "\n    : _sharedTitle(group);\n" in js and "\n      : _sharedTitle(group);   // RTT1b: as its tile titles it\n" in js
+    assert "\n    : _sharedTitle(group);\n" in js and "\n    : _sharedTitle(group);\n}" in js      # the tile's, its window's (JUG6)
     shared = _fn(js, "function _sharedTitle(group) {")
     assert "if (!_DETECTION_ONLY.has(e.escalation_type)) return escTitle(e);" in shared
 
@@ -584,7 +587,8 @@ def test_the_model_s_steps_of_an_unattributed_card_are_said_aimed_at_the_anchor(
     assert "if (!loose || !(e.suggested_steps || []).length) return '';" in steps
     assert "${_attr(_unattributedTxt(loose))}; judge from the CLI — these steps aim at the VM the card is filed on" in steps
     assert "return _looseSteps(e) + (e.suggested_steps || [])" in js
-    assert "_identityPlan(e) : _looseSteps(e) + (e.suggested_steps || [])" in js
+    # Its VM's window (JUG6): a card's steps through _cardSteps, wherever it is drawn — the loose note first.
+    assert "${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}" in js
 
 
 def test_discord_says_the_model_s_steps_of_an_unattributed_card_aim_at_the_anchor():

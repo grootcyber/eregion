@@ -672,7 +672,8 @@ def test_the_console_names_eight_vms_an_nsg_covers_and_says_a_card_filed_before_
     assert ", not about it" not in note
     assert "const _FILED_BEFORE = 'Filed before AL1c, without its target: the detection may not be about this VM';" in js
     assert "title=\"${_attr(_FILED_BEFORE)}\"" in note
-    assert "_DETECTION_ONLY.has(c.escalation_type) ? _FILED_BEFORE :" in js
+    jc = (Path(__file__).resolve().parents[2] / "eregion_console/static/judge_card.js").read_text()
+    assert "_DETECTION_ONLY.has(c.escalation_type) ? _FILED_BEFORE :" in jc     # TO JUDGE's line, drawn by the card (JUG6)
 
 
 def test_record_keeps_the_target():
