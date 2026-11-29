@@ -1,0 +1,532 @@
+"""DJA1 (#1307; Jonathan, 23/11 and 29/11): the breaker of the actions — beyond 5 isolations or blocks gone
+alone in 15 minutes, on the whole fleet, the disruptive autonomy is suspended; critical objects included.
+
+The count (only what goes alone, a sliding window, on disk under a lock, two processes), the trip (the
+sixth held as a card « held: action breaker », one critical alert a trip, the snapshot still
+alone), the card « is it real? » (approved: its action and the others held for its incident run, the
+incident acts alone again and no longer counts; another incident trips it again; an Ack leaves the cards to
+the human; re-armed after a window with nothing held), the state said (the API, the page, `glorfindel
+status`, the journal), an unreadable state that never releases. The model patched, Azure a recorder, a
+throwaway HOME (tests/unit/conftest.py): no Azure call, no model call. Mutants M8380–M8389
+(scripts/mutants/DJA1.py).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import textwrap
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from glorfindel import action_breaker as ab
+from glorfindel import agent, escalations
+from glorfindel.config import AutonomyConfig, AutonomyRule
+
+ROOT = Path(__file__).resolve().parents[2]
+JS = ROOT / "eregion_console/static/glorfindel.js"
+RULE = "ssh-brute-force"
+ATTACKER = "203.0.113.7"
+T0 = 1_800_000_000.0
+
+
+def _vm(i: int) -> str:
+    return f"/subscriptions/s/resourceGroups/rg-bench/providers/Microsoft.Compute/virtualMachines/vm-{i:02d}"
+
+
+@pytest.fixture(autouse=True)
+def hermetic(tmp_path, monkeypatch):
+    for var in ("GLORFINDEL_WEBHOOK_URL", "DISCORD_BOT_TOKEN", "GLORFINDEL_LLM_BASE_URL",
+                "GLORFINDEL_CONFIDENCE_THRESHOLD", "GLORFINDEL_LLM_TIMEOUT_S", "GLORFINDEL_READ_ONLY",
+                "GLORFINDEL_DECISION_DRAWS", "GLORFINDEL_APPROVAL_MAX_AGE_H"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.chdir(tmp_path)
+    from eregion_core import llm_call
+    monkeypatch.setattr(llm_call, "_AUTO_TOOL_CHOICE", set())
+    monkeypatch.setattr(llm_call, "_NO_TEMPERATURE", set())
+    monkeypatch.setattr(escalations, "notify_action", lambda **kw: None)
+    from glorfindel.actions import AzureConnector
+
+    def no_azure(*_a, **_k):
+        raise AssertionError("no Azure in tests (DJA1)")
+    monkeypatch.setattr(AzureConnector, "_ensure_clients", no_azure)
+
+
+class Clock:
+    def __init__(self, t: float = T0) -> None:
+        self.t = t
+
+    def __call__(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    c = Clock()
+    monkeypatch.setattr(ab, "_clock", c)
+    return c
+
+
+@pytest.fixture
+def said():
+    return []
+
+
+@pytest.fixture
+def breaker(clock, said):
+    """The watch's breaker, installed as the watch installs it (glorfindel/watch/dispatch.py)."""
+    b = ab.Breaker(say=said.append)
+    ab.install(b)
+    yield b
+    ab.install(None)
+
+
+@pytest.fixture
+def watch():
+    """The watch's process: its key signs the proposals of the cards it writes (the signed queue)."""
+    from eregion_core import watch_key
+    signer = watch_key.Signer(bytes(range(32)))
+    escalations.sign_proposals(lambda: signer)
+    return signer
+
+
+def _llm(action: str = "isolate_vm", confidence: float = 0.92) -> MagicMock:
+    call = MagicMock()
+    call.function.arguments = json.dumps({
+        "reasoning": f"Brute force then more — {action}.", "confidence": confidence, "action": action,
+        "reversible": True, "explanation": "Une rafale de tentatives SSH depuis une même adresse.",
+        "escalate": False, "escalation_reason": "", "suggested_steps": []})
+    resp = MagicMock()
+    resp.choices[0].message.tool_calls = [call]
+    resp.usage = None
+    return resp
+
+
+def _signal(i: int, rule: str = RULE, ip: str = ATTACKER, ttp: str = "T1110.001") -> dict:
+    rid = _vm(i)
+    return {"signal_id": f"rule-{rule}-{i:04d}-{ip}", "event": "detection", "ttp": ttp, "severity": "high",
+            "resource_id": rid, "resource_type": "vm", "timestamp": "2026-11-29T10:00:00+00:00",
+            "context": {"workspace_id": "ws-dja1", "rule_name": rule, "attribution": "asset",
+                        "run_id": f"watch-{rule}-20261129T100000Z"},
+            "raw_signal": {"first_result_row": {"Computer": rid.rsplit("/", 1)[-1], "_ResourceId": rid,
+                                                "SourceIP": ip, "FailedAttempts": 40}}}
+
+
+def _decide(signal: dict, resp=None, mode: str = "non_disruptive", autonomy=None) -> dict:
+    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": []}
+    with patch("litellm.completion", return_value=resp or _llm()):
+        return agent.decide(state, model="anthropic/claude-test",
+                            autonomy=autonomy or AutonomyConfig(default=mode))
+
+
+@pytest.fixture
+def graph(monkeypatch):
+    """The production agent on a recording connector (tests/unit/test_dependency_failures.py)."""
+    from glorfindel import jobs
+
+    from .test_dependency_failures import FakeMemory, LogAnalytics, Recorder, _agent
+    monkeypatch.setattr(agent, "CycleMemory", FakeMemory)
+    monkeypatch.setattr(agent, "_backup_vault_target", lambda: ("rsv-dja1", "rg"))
+    monkeypatch.setattr(jobs, "record_snapshot_job", lambda *a, **kw: None)
+    conn = Recorder()
+
+    def run(signal, resp=None, mode="non_disruptive"):
+        agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
+        with patch("litellm.completion", return_value=resp or _llm()), \
+                patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+            return agent_.respond(signal)
+    run.conn = conn
+    return run
+
+
+def _of(kind: str) -> list[dict]:
+    return [c for c in escalations.pending() if c["escalation_type"] == kind]
+
+
+def _m(rule: str = RULE, ip: str = ATTACKER) -> dict:
+    return ab.motif(_signal(1, rule, ip))
+
+
+# ── the count ──────────────────────────────────────────────────────────────────────────────────────
+
+def test_five_go_alone_on_the_fleet_and_the_sixth_is_held(breaker, clock):
+    """M8380: on five VMs, five isolations go alone; the sixth, on a sixth VM, is held — the fleet's count,
+    never a VM's."""
+    for i in range(5):
+        clock.t += 10
+        assert breaker.admit(_vm(i), "isolate_vm", _m()).ok, i
+    clock.t += 10
+    v = breaker.admit(_vm(5), "isolate_vm", _m())
+    assert not v.ok and v.count == 5
+    assert ab.view(clock.t)["state"] == "tripped"
+
+
+def test_the_window_slides(breaker, clock):
+    """M8381: the oldest of the five leaves the window after 15 min — one more goes alone, never two."""
+    for i in range(5):
+        assert breaker.admit(_vm(i), "isolate_vm", _m()).ok
+        clock.t += 60                               # T0, T0+60 … T0+240
+    clock.t = T0 + ab.WINDOW_S - 1                  # the first still inside
+    assert ab.view(clock.t)["count"] == 5
+    clock.t = T0 + ab.WINDOW_S + 1                  # the first out of the window
+    assert ab.view(clock.t)["count"] == 4
+    assert breaker.admit(_vm(9), "isolate_vm", _m()).ok
+    assert not breaker.admit(_vm(10), "isolate_vm", _m()).ok
+
+
+def test_only_what_goes_alone_counts(breaker, clock):
+    """M8382: the snapshot, the release, an action another gate held: never asked, never counted — and the
+    breaker never lifts another gate's hold."""
+    for i in range(5):
+        assert breaker.admit(_vm(i), "block_suspicious_ip", _m()).ok
+    for action in ("snapshot", "release_isolation"):
+        d = {"action": action, "escalate": False, "confidence": 0.9}
+        assert ab.judge(d, _signal(7)) == {} and d["escalate"] is False
+    held = {"action": "isolate_vm", "escalate": True, "held_by": "confidence", "confidence": 0.5,
+            "escalation_reason": "Low confidence"}
+    assert ab.judge(held, _signal(7)) == {}
+    assert held["held_by"] == "confidence" and held["escalation_reason"] == "Low confidence"
+    assert ab.view(clock.t)["count"] == 5 and ab.view(clock.t)["state"] == "armed"
+
+
+def test_an_approved_action_never_counts(breaker, clock, watch, monkeypatch):
+    """A human's approval (the console's route) runs its action without the breaker: never counted."""
+    from .console_client import console
+    rid = _vm(3)
+    escalations.record(signal_id="s-held", resource_id=rid, action="isolate_vm", escalation_type="mode_hold",
+                       reason="Mode human_only", rule_name=RULE)
+    [card] = _of("mode_hold")
+    conn = MagicMock()
+    conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
+    conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
+    r = console().post(f"/api/action/approve/{card['id']}", json={}).json()
+    assert r.get("ok") is True, r
+    assert ab.view(clock.t)["count"] == 0
+
+
+def test_the_count_survives_a_restart_of_the_watch(breaker, clock):
+    """On disk: a new breaker (the watch restarted) reads the same count."""
+    for i in range(5):
+        assert breaker.admit(_vm(i), "isolate_vm", _m()).ok
+    again = ab.Breaker(say=lambda _line: None)
+    assert not again.admit(_vm(6), "isolate_vm", _m()).ok
+
+
+def test_without_a_breaker_installed_nothing_is_counted(clock):
+    """The harness, `glorfindel respond` by hand: no breaker installed, nothing asked (the model's budget's
+    bound, said in the docs)."""
+    for i in range(8):
+        d = {"action": "isolate_vm", "escalate": False, "confidence": 0.9}
+        assert ab.judge(d, _signal(i)) == {} and d["escalate"] is False
+    assert not ab.state_path().exists()
+
+
+# ── the trip, through decide and the graph ─────────────────────────────────────────────────────────
+
+def test_the_sixth_isolation_becomes_a_card_that_says_why(graph, breaker, clock, watch):
+    """M8383: through the production graph, five isolations run, the sixth is a card « held: action
+    breaker », approvable in one click (the server, the signed queue, the page)."""
+    from eregion_core.action_queue import APPROVABLE_TYPES, proposed_verbs
+    from glorfindel.approval import approval_refusal
+    for i in range(6):
+        clock.t += 5
+        final = graph(_signal(i))
+    assert graph.conn.calls.count("isolate_vm") == 5
+    assert final["held_by"] == "breaker" and final["escalate"] is True
+    [card] = _of(ab.HELD_TYPE)
+    assert card["resource_id"] == _vm(5) and card["action"] == "isolate_vm"
+    assert ab.HELD_WORDS in card["reason"] and "critical objects included" in card["reason"]
+    assert card["breaker"]["motif"] == _m()["key"] and card["breaker"]["rule"] == RULE
+    assert card["escalation_type"] in APPROVABLE_TYPES and approval_refusal(card, "vm-05") is None
+    assert proposed_verbs(card) == frozenset({"isolate_vm"})          # FS1: its proposal signed, the queue's
+    page = re.search(r"const _HELD_TYPES = new Set\(\[([^\]]*)\]\);", JS.read_text())
+    assert page and f"'{ab.HELD_TYPE}'" in page.group(1)
+
+
+def test_one_critical_alert_a_trip(breaker, clock, said):
+    """M8384: three actions held, one alert — a card of the watch, critical, that says what stops."""
+    for i in range(5):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    for i in range(5, 8):
+        clock.t += 1
+        assert not breaker.admit(_vm(i), "isolate_vm", _m()).ok
+    [alert] = _of(ab.ALERT_TYPE)
+    assert alert["severity"] == "critical" and alert["resource_id"] == ""
+    assert "suspended on the whole fleet, critical objects included" in alert["reason"]
+    assert alert["escalation_type"] in escalations._NOT_DECISIONS
+    assert any("TRIPPED" in line for line in said)                         # the journal says it
+
+
+def test_the_critical_objects_are_held_as_the_others(breaker, clock):
+    """Jonathan, 29/11: no exception — an essential VM's isolation is held too."""
+    for i in range(5):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    autonomy = AutonomyConfig(default="non_disruptive",
+                              assets=[AutonomyRule(match="vm-06", mode="full_auto", priority="essential")])
+    assert autonomy.is_critical("vm-06")
+    out = _decide(_signal(6), autonomy=autonomy)
+    assert out["held_by"] == "breaker" and out["escalate"] is True and out["action"] == "isolate_vm"
+    assert out["breaker"]["motif"] == _m()["key"]
+
+
+def test_the_snapshot_still_goes_alone_when_tripped(graph, breaker, clock):
+    """M8385: tripped, a snapshot goes alone under the VM's mode — never held by the breaker."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    assert ab.view(clock.t)["state"] == "tripped"
+    final = graph(_signal(8), resp=_llm("snapshot", 0.9))
+    assert "snapshot" in graph.conn.calls and final["held_by"] != "breaker"
+    assert not _of(ab.HELD_TYPE)
+
+
+def test_a_floor_keeps_its_card_and_says_the_breaker(breaker, clock, monkeypatch):
+    """The breaker before the floors: tripped, a block on a VM where B3a confirmed its pair becomes the
+    floor's card (the isolation proposed, never run), which says the breaker's hold."""
+    for i in range(5):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    monkeypatch.setattr(agent, "confirmed_facts", lambda _s: [agent.LOGIN_AFTER_BRUTE_FORCE, agent.ROOT_ELEVATION])
+    out = _decide(_signal(6), resp=_llm("block_suspicious_ip", 0.9))
+    assert out["held_by"] == "floor" and out["action"] == "isolate_vm" and out["escalate"] is True
+    assert ab.HELD_WORDS in out["escalation_reason"]
+
+
+# ── the card « is it real? » ───────────────────────────────────────────────────────────────────────
+
+def _tripped_with_cards(graph, clock, *, other=False):
+    """Five isolations gone, then two held for the same incident (and one of another, `other`)."""
+    for i in range(7):
+        clock.t += 5
+        graph(_signal(i))
+    if other:
+        clock.t += 5
+        graph(_signal(9, rule="sudo-privilege-escalation", ip="198.51.100.9"))
+    return _of(ab.HELD_TYPE)
+
+
+def _approve(card, monkeypatch) -> dict:
+    from .console_client import console
+    conn = MagicMock()
+    conn.isolate_vm.return_value = {"status": "isolated", "drain": {"status": "drained"}}
+    conn.verify_isolation.return_value = {"verified": True, "method": "nsg_check"}
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
+    r = console().post(f"/api/action/approve/{card['id']}", json={}).json()
+    assert r.get("ok") is True, r
+    return r
+
+
+def test_approved_its_actions_run_and_its_incident_acts_alone_again(graph, breaker, clock, watch, said, monkeypatch):
+    """M8386: approving one card of the incident runs its action (the console), gives the incident back:
+    the watch's pass runs the other card held for it, and the next isolation of the same incident goes
+    alone — never counted."""
+    held = _tripped_with_cards(graph, clock)
+    assert [c["resource_id"] for c in held] == [_vm(5), _vm(6)]
+    _approve(held[0], monkeypatch)
+    v = ab.view(clock.t)
+    assert v["state"] == "tripped" and v["allowed"] == [{"rule": RULE, "origin": ATTACKER, "source": "real"}]
+    out = ab.replay_pass(graph.conn, say=said.append)
+    assert [o["outcome"] for o in out] == ["done"] and not _of(ab.HELD_TYPE)
+    assert graph.conn.calls.count("isolate_vm") == 6                  # five alone, then the replay's
+    clock.t += 5
+    graph(_signal(8))                                                 # the same incident: alone
+    assert graph.conn.calls.count("isolate_vm") == 7 and not _of(ab.HELD_TYPE)
+    assert ab.view(clock.t)["count"] == 5                             # the incident given back never counts
+
+
+def test_an_action_of_another_incident_trips_it_again(graph, breaker, clock, watch, monkeypatch):
+    """M8387: after the incident given back, another incident is held — and a new alert says it."""
+    held = _tripped_with_cards(graph, clock)
+    _approve(held[0], monkeypatch)
+    clock.t += 5
+    final = graph(_signal(9, rule="sudo-privilege-escalation", ip="198.51.100.9"))
+    assert final["held_by"] == "breaker"
+    [card] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(9)]
+    assert card["breaker"]["rule"] == "sudo-privilege-escalation"
+    assert len(_of(ab.ALERT_TYPE)) == 2
+    # The same address, another rule, is another incident too: the rule and the source, both.
+    assert ab.motif(_signal(1, rule="sudo-privilege-escalation"))["key"] != _m()["key"]
+    assert ab.motif(_signal(1, ip="198.51.100.1"))["key"] != _m()["key"]
+
+
+def test_an_ack_leaves_the_cards_to_the_human(graph, breaker, clock, watch, said):
+    """Refusing (an Ack) gives nothing back: the other card stays, the pass runs nothing, the next is held."""
+    held = _tripped_with_cards(graph, clock)
+    escalations.resolve(held[0]["id"])
+    assert ab.view(clock.t)["allowed"] == []
+    assert ab.replay_pass(graph.conn, say=said.append) == []
+    assert [c["id"] for c in _of(ab.HELD_TYPE)] == [held[1]["id"]]
+    clock.t += 5
+    assert graph(_signal(8))["held_by"] == "breaker"
+
+
+def test_the_breaker_rearms_once_a_window_passes_with_nothing_held(breaker, clock, said):
+    """M8388: 15 min after the last hold, re-armed: the incidents given back forgotten, the count afresh —
+    not 15 min after the trip (a hold keeps it tripped)."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    clock.t += 600
+    assert not breaker.admit(_vm(7), "isolate_vm", _m("other-rule")).ok        # held: the trip goes on
+    clock.t += ab.WINDOW_S - 1
+    assert ab.view(clock.t)["state"] == "tripped"
+    clock.t += 2
+    assert ab.view(clock.t)["state"] == "armed"
+    assert breaker.admit(_vm(8), "isolate_vm", _m()).ok
+    assert any("re-armed" in line for line in said)
+    assert not ab.mark_path().exists()
+
+
+def test_a_card_approved_after_the_rearm_gives_nothing_back(breaker, clock):
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    clock.t += ab.WINDOW_S + 1
+    card = {"escalation_type": ab.HELD_TYPE, "id": "c1", "breaker": {"motif": _m()["key"], "rule": RULE}}
+    assert "re-armed" in ab.approved(card)
+    assert ab.view(clock.t)["allowed"] == []
+
+
+# ── an unreadable state never releases ────────────────────────────────────────────────────────────
+
+def _five(breaker):
+    for i in range(5):
+        assert breaker.admit(_vm(i), "isolate_vm", _m()).ok
+
+
+@pytest.mark.parametrize("text", ["{not json", json.dumps({"version": 9}), json.dumps([1, 2]),
+                                  json.dumps({"version": 1, "actions": [{"at": "x"}], "allowed": {}, "trip": None})])
+def test_a_corrupt_state_holds_and_is_written_tripped(breaker, clock, text, said):
+    """M8389: corrupt, of another shape: held, the alert said, and the file written over tripped (it
+    re-arms after a window with nothing held)."""
+    ab.state_path().parent.mkdir(parents=True, exist_ok=True)
+    ab.state_path().write_text(text)
+    v = breaker.admit(_vm(1), "isolate_vm", _m())
+    assert not v.ok and "unreadable" in v.why
+    assert ab.view(clock.t)["state"] == "tripped" and ab.mark_path().exists()
+    assert len(_of(ab.ALERT_TYPE)) == 1
+    d = {"action": "isolate_vm", "escalate": False, "confidence": 0.9}
+    ab.judge(d, _signal(2))
+    assert d["held_by"] == "breaker" and ab.HELD_WORDS in d["escalation_reason"]
+
+
+def test_an_absent_state_after_a_trip_holds(breaker, clock):
+    """The file gone while its mark stays, or while a card it held is open: a trip, never a fresh count."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    ab.state_path().unlink()
+    assert ab.view(clock.t)["state"] == "unreadable"
+    assert not breaker.admit(_vm(7), "isolate_vm", _m()).ok
+    ab.state_path().unlink()
+    ab.mark_path().unlink()
+    escalations.record(signal_id="s", resource_id=_vm(7), action="isolate_vm", escalation_type=ab.HELD_TYPE,
+                       reason="held", breaker={"motif": _m()["key"]})
+    assert ab.view(clock.t)["state"] == "unreadable"
+    assert not breaker.admit(_vm(8), "isolate_vm", _m()).ok
+
+
+def test_a_full_disk_holds_and_alerts_once(breaker, clock, monkeypatch, said):
+    """The count cannot be written: nothing goes alone (an admission never unwritten), one alert."""
+    from glorfindel.response import state_files
+    real = state_files._atomic_write_text
+
+    def full(path, *a, **k):
+        if Path(path).name.startswith("action_breaker"):
+            raise OSError(28, "No space left on device")
+        return real(path, *a, **k)
+    monkeypatch.setattr(state_files, "_atomic_write_text", full)
+    for i in range(3):
+        v = breaker.admit(_vm(i), "isolate_vm", _m())
+        assert not v.ok and "cannot be written" in v.why
+    assert len(_of(ab.ALERT_TYPE)) == 1
+
+
+def test_a_lock_that_never_comes_holds(breaker, clock, monkeypatch):
+    import contextlib
+
+    @contextlib.contextmanager
+    def busy():
+        raise TimeoutError("action_breaker.lock busy (another process is writing)")
+        yield
+    monkeypatch.setattr(ab, "_lock", busy)
+    v = breaker.admit(_vm(1), "isolate_vm", _m())
+    assert not v.ok and "lock" in v.why
+
+
+_WORKER = textwrap.dedent("""
+    import json, sys
+    from pathlib import Path
+    from glorfindel import actions, action_breaker as ab, escalations
+    home, i, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+    actions._ISOLATION_STATE_DIR = home / "isolation"
+    escalations._STORE = home / "escalations.jsonl"
+    v = ab.Breaker(say=lambda _l: None, dry_run=True).admit(f"/x/virtualMachines/vm-{i}", "isolate_vm",
+                                                            {"key": "r||real", "rule": "r", "origin": "", "source": "real"})
+    with out.open("a") as fh:
+        fh.write(json.dumps(v.ok) + "\\n")
+""")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="flock: POSIX only")
+def test_two_processes_never_take_the_fifth_place_twice(tmp_path):
+    """The watch and the console are two processes: eight admissions at once, five go — never six."""
+    out = tmp_path / "out.txt"
+    env = {**os.environ, "PYTHONPATH": str(ROOT), "HOME": str(tmp_path)}
+    procs = [subprocess.Popen([sys.executable, "-c", _WORKER, str(tmp_path / "home"), str(i), str(out)], env=env)
+             for i in range(8)]
+    for p in procs:
+        assert p.wait(timeout=60) == 0
+    oks = [json.loads(line) for line in out.read_text().split()]
+    assert len(oks) == 8 and oks.count(True) == 5
+
+
+# ── the state, said everywhere ─────────────────────────────────────────────────────────────────────
+
+def test_the_api_and_the_page_say_it(breaker, clock):
+    """/api/state carries the breaker's view; the page writes it through _attr, armed or tripped."""
+    from .console_client import console
+    clock.t = __import__("time").time()
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    state = console().get("/api/state").json()
+    assert state["breaker"]["state"] == "tripped" and state["breaker"]["held"] == 1
+    js = JS.read_text()
+    start = js.index("function _breakerBand()")
+    band = js[start:js.index("\n}\n", start)]
+    assert "_attr(b.why" in band and "_attr((a && a.rule)" in band and "Action breaker tripped" in band
+    assert js.count("${_breakerBand()}") == 3
+
+
+def test_glorfindel_status_says_it(breaker, clock):
+    from click.testing import CliRunner
+
+    from glorfindel.cli import cli
+    clock.t = __import__("time").time()
+    r = CliRunner().invoke(cli, ["status"])
+    assert r.exit_code == 0 and "armed" in r.output
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    r = CliRunner().invoke(cli, ["status"])
+    assert r.exit_code == 0 and "TRIPPED" in r.output and "approve" in r.output.lower()
+    r = CliRunner().invoke(cli, ["status", "--json"])
+    assert json.loads(r.output)["state"] == "tripped"
+
+
+def test_the_watch_installs_it_and_says_it_at_its_start():
+    from rich.console import Console
+
+    from glorfindel.watch.dispatch import Dispatcher
+    con = Console(record=True, width=200)
+    d = Dispatcher(con, __import__("threading").Lock(), MagicMock(), dry_run=True,
+                   show_signal=lambda *_a: None, show_decision=lambda *_a: None)
+    assert ab._INSTALLED is d.breaker and d.breaker.dry_run is True
+    assert "action breaker: armed" in con.export_text()
+
+
+def test_what_the_model_sees_does_not_change():
+    """The prompt and the decision tool identical to the byte (test_identity_plan's sha256)."""
+    from .test_identity_plan import PROMPT_SHA256, TOOL_SHA256
+    assert hashlib.sha256(agent._SYSTEM_PROMPT.encode()).hexdigest() == PROMPT_SHA256
+    assert hashlib.sha256(json.dumps(agent._DECISION_TOOL, sort_keys=True).encode()).hexdigest() == TOOL_SHA256

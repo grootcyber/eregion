@@ -179,3 +179,15 @@ def priorities(autonomy, names: list[str] | None = None, why: str = "", *, disco
     except Exception as exc:
         return {"levels": {}, "essential_count": None, "reserve": None, "isolable": [], "discovery": "",
                 "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+def breaker() -> dict:
+    """DJA1 (#1307): the breaker of the actions as the watch's file says it (glorfindel/action_breaker.py,
+    `view`), read only: armed and its count, tripped since when and until when, the incidents given back,
+    or unreadable — the page says it as tripped. Never raises: a failure here is said as unreadable."""
+    try:
+        from glorfindel import action_breaker
+        return action_breaker.view()
+    except Exception as exc:
+        return {"state": "unreadable", "why": f"{type(exc).__name__}: {str(exc)[:200]}", "count": None,
+                "allowed": [], "threshold": 5, "window_s": 900}
