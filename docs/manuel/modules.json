@@ -2324,7 +2324,6 @@
    "etat": "prevue",
    "release": "0.6",
    "lots": [
-    "DOS5",
     "DOS6",
     "DOS7",
     "DOS8"
@@ -2344,6 +2343,19 @@
     "DOS4"
    ],
    "issue": 1138,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-dossier-faits-kql",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on the detection's budget, never refusing it, a query held said not composed",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "DOS5"
+   ],
+   "issue": 1309,
    "doc": "docs/glorfindel.md"
   },
   {

@@ -28,8 +28,11 @@
   (`refusee`, said) when the minute does not leave room. One query a read; 30 is far above what a measure at
   the bench reads, and far under any throttling the documentation names — documentation, not a measure.
 
-**Apart.** The detection never takes from ARM, the dossier never from Log Analytics: neither waits on
-the other. 0 on ARM: the dossier reads nothing of Azure (its step 0 stays whole); 0 on Log Analytics: no
+**Apart.** The detection never takes from ARM, the dossier's reads of ARM never from Log Analytics: neither
+waits on the other. The dossier's queries of KQL (DOS5, #1309: Perf, Syslog — `glorfindel/dossier_guest.py`) are
+Log Analytics' by nature: they take from it, one at a time, within half of its minute (the detection keeps the
+other half, and is never refused nor delayed: it only notes), as the logs' freshness does; held, the fact says
+« not composed » and is read again at the next mark. 0 on ARM: the dossier reads nothing of Azure (its step 0 stays whole); 0 on Log Analytics: no
 threshold, nothing said. A malformed or negative value: the default, said. Counted by each process; the
 lock is held to count, never across a read.
 """
