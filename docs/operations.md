@@ -634,10 +634,14 @@ GLORFINDEL_ARM_BUDGET_PER_MIN=60    # DOS4 : les appels d'ARM par minute des lec
 GLORFINDEL_LA_BUDGET_PER_MIN=120    # DOS4 : les requêtes KQL par minute de la détection (RulePoller, investigate),
                                     # notées, jamais refusées ni retardées : un seuil ; passé, la watch le dit une fois
                                     # par épisode ; 0 : aucun seuil ; illisible ou négatif : 120. À mesurer (DH14).
-                                    # DOS5 : les requêtes KQL du dossier (Perf, Syslog : cinq au plus par dossier)
-                                    # y prennent, une à la fois, dans la moitié de la minute (la détection garde
-                                    # l'autre) ; refusée, le fait dit « not composed » et se relit à la marque suivante.
                                     # Les deux remplacent GLORFINDEL_DOSSIER_MAX_PER_H (DOS3), qui ne règle plus rien
+GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=5   # DOS5 : les requêtes KQL par minute du dossier (Perf, Syslog : cinq
+                                    # au plus par dossier), un budget à lui (décision du 29/11), jamais celui de la
+                                    # détection ; refusée, le fait dit « not composed » et se relit à la marque
+                                    # suivante ; sous une passe (5) : relevé à 5, dit au démarrage ; 0 : le dossier
+                                    # ne lit rien de Log Analytics ; illisible ou négatif : 5. La watch dit à son
+                                    # démarrage si GLORFINDEL_LA_BUDGET_PER_MIN + celui-ci passe 200 par minute
+                                    # (la moitié de la minute de l'identité, environ 200 requêtes en 30 s)
 GLORFINDEL_LOG_SILENT_HOURS=24      # LOGF1 : au-delà de ce nombre d'heures sans journal arrivé, une table du plan
                                     # d'identité (Entra ID) ou du plan de contrôle est « muette » : une carte logs_silent,
                                     # une par épisode et par table (Perf, Syslog… : dans le champ, jamais une carte) ;

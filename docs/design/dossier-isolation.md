@@ -82,8 +82,8 @@ avoir relus.
   carte ; un rappel ciblé dans le même fil quand la VM reste isolée sans réponse (Q4). Les lectures
   d'Azure du dossier puisent dans leur propre budget, celui d'ARM ; la détection a le sien, celui de
   Log Analytics (décisions du 24/11, qui remplacent le plafond de 6 dossiers par heure de Q9, §7). Les
-  requêtes KQL du dossier (DOS5) lisent Log Analytics : elles y prennent, dans la moitié de la minute
-  seulement, et la détection n'y est jamais refusée.
+  requêtes KQL du dossier (DOS5) ont un budget de Log Analytics à elles, compté à part de celui de la
+  détection (décision du 29/11, « un budget à lui ») : aucun des deux n'attend l'autre.
 - **Sept lots de code** (§11), DOS2 à DOS8 ; DOS8, la mesure, est fait en partie (le 12/11). Les deux
   lots conditionnels, DOS9 (la garde) et DOS10 (le modèle), ne partent pas en v1 (Q1, Q3).
 
@@ -187,9 +187,10 @@ décision (§3.7). Ce sont ces lectures que le dossier fait à sa place.
 5. **Jamais au modèle sans le dire.** Le dossier ne va ni dans le signal, ni dans la mémoire
    (ChromaDB : `past_cycles` est l'entrée du modèle), ni dans le message (§4.4).
 6. **Aucune identité, aucun droit nouveau** (§6).
-7. **Borné.** Chaque lecture a sa fenêtre, ses pages, son délai ; les lectures d'ARM du dossier puisent
-   dans un budget d'ARM qui n'est qu'à elles, jamais dans celui de la détection (§7, décisions du 24/11) ;
-   ses requêtes KQL (DOS5), dans celui de Log Analytics, sans jamais en refuser une à la détection.
+7. **Borné.** Chaque lecture a sa fenêtre, ses pages, son délai. Un budget par service, et aucun ne prend
+   sur un autre : les lectures d'ARM du dossier puisent dans un budget d'ARM qui n'est qu'à elles (§7,
+   décisions du 24/11) ; ses requêtes KQL (DOS5), dans un budget de Log Analytics qui n'est qu'à elles,
+   jamais dans celui de la détection (décision du 29/11).
 
 ---
 
@@ -714,9 +715,11 @@ n'ajoute pas ce droit : il appartient au geste d'inscription du client (`docs/op
 | vue d'instance (F1b) | 1 | — |
 | métriques de l'hôte (F2) | 1 (plusieurs métriques en un appel, `PT1M`) | fenêtre de 8 min (7, plus la minute de décalage mesurée, §3.3) |
 | santé de la ressource (F1d) | 1 | — |
-| `Perf` : la série par minute (F2) | 1 KQL | 7 min, une VM |
-| `Perf` : la récurrence (F3a, F3b) | 1 KQL | `N` jours, une VM : ~86 400 échantillons par jour et par volume à 10 s (DH9) |
-| `Syslog` : contexte, connexions (F1e, F4a, F4b) | 2 KQL | 24 h et `N` jours, une VM ; au plus 10 lignes rendues par fait, le reste compté |
+| `Perf` : la série par minute (F2) | 1 KQL | `T − 5` → `T + 3 min`, une VM |
+| `Perf` : la récurrence (F3a) | 1 KQL | `N` jours, une VM : ~8 640 échantillons par jour et par volume à 10 s (DH9) |
+| `Perf` : l'écriture après chaque sauvegarde (F3b) | 1 KQL, aucune sans job `Backup` | du premier départ au dernier, sur `N` jours au plus ; 40 départs au plus, 400 lignes |
+| `Syslog` : le contexte de l'invité (F1e) | 1 KQL | `T − 30` → `T + 10 min`, une VM ; 3 exemples par famille |
+| `Syslog` : les connexions (F4a, F4b) | 1 KQL | `N` jours (et 24 h pour F4a), une VM ; une ligne de comptes, 10 comptes et 10 adresses au plus, le reste compté |
 
 Codé par DOS4 : **7 appels à ARM, aucune requête KQL**, par étape 1 d'un dossier — le journal
 d'activité 2 (la VM, son groupe, une page chacun ; une page de plus est un appel de plus, compté), les
@@ -724,14 +727,17 @@ jobs du coffre 1 (une page du SDK, chaque page comptée), le modèle et la vue d
 métriques 1, Resource Health 1. Codé par DOS5 : **cinq requêtes KQL au plus**, une par lecture de
 `Perf` et de `Syslog` de la table (la série par minute ; la récurrence ; l'écriture après chaque
 sauvegarde, sautée quand le coffre n'en a aucune ; le contexte de l'invité ; les lignes de sshd, F4a et F4b
-en une requête), prises sur le budget de Log Analytics (plus bas).
+en une requête), prises sur le budget de Log Analytics du dossier (plus bas).
 Les relectures (étape 1 bis, étape 2) ne reprennent que les lectures encore ouvertes, trois fois au
 plus : **au pire une trentaine d'appels à ARM** par isolation, étalés sur 35 min.
 
 **Les bornes.**
 - Un fil, une passe à la fois, comme la porte de LEV2 (`glorfindel/watch/housekeeping.py`, `_door_facts`). Les lectures d'un dossier
-  se font l'une après l'autre : le dossier ne dispute jamais au RulePoller la concurrence de l'API de
-  Log Analytics.
+  se font l'une après l'autre : le dossier tient au plus **une** des requêtes simultanées que Log
+  Analytics accorde à une identité (cinq, d'après la documentation), jamais plus. Mais il la tient : une
+  requête de dix jours d'échantillons à 10 s (F3a, F3b, F4) peut occuper ce créneau plusieurs secondes,
+  et un RulePoller qui demande ses cinq en même temps peut alors attendre derrière elle. Son coût est à
+  mesurer (DH9) ; s'il pèse, F3a et F3b passeront en agrégats précalculés ou en fenêtres plus courtes.
 - Chaque appel REST porte `REST_TIMEOUT_S` (`glorfindel/providers/azure/sdk.py`) ; chaque requête KQL,
   une fenêtre absolue.
 - **Un budget par service** (décisions de Jonathan du 24/11, qui remplacent le plafond fixe de Q9 ;
@@ -741,11 +747,24 @@ plus : **au pire une trentaine d'appels à ARM** par isolation, étalés sur 35 
     RulePoller et `investigate` notent chaque requête KQL, jamais refusée ni retardée. Ce budget est un
     seuil : passé, sa pression se dit. 120 est sous le tiers des 400 requêtes par minute que documente
     Azure pour une identité (environ 200 en 30 s), et cinq fois ce que demandent les règles livrées
-    (environ 24 par minute). **Les requêtes KQL du dossier** (DOS5, 29/11) y prennent, par nature : elles
-    lisent Log Analytics. Une à la fois, et seulement dans la moitié de la minute (la détection garde
-    l'autre, comme pour la fraîcheur des journaux, LOGF1) ; la détection n'est jamais refusée ni retardée.
-    Refusée, la lecture est `refusee`, le fait dit « not composed » avec le compte de la minute, et la
-    lecture se refait à la marque suivante (`a_relire`). 0 : aucun seuil, la requête notée.
+    (environ 24 par minute).
+  - **Log Analytics du dossier** (DOS5, décision de Jonathan du 29/11 : « un budget à lui » ;
+    `GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN`, une passe par défaut, 5 requêtes) : les requêtes KQL du
+    dossier (`Perf`, `Syslog`), comptées à part de celles de la détection. Le fil prend une requête avant
+    de la lancer ; refusée, la lecture est `refusee`, le fait dit « not composed » avec sa variable et son
+    plafond, et la lecture se refait à la marque suivante (`kql_a_relire`). Une valeur non nulle sous une
+    passe ne laisserait jamais lire un dossier en entier : elle est relevée à 5, et la watch le dit à son
+    démarrage ; 0 : le dossier ne lit rien de Log Analytics, et chaque fait le dit. Ces lectures ont leurs
+    propres étapes (`due_kql`) : l'ordre strict d'ARM ne les retient jamais, et un fait de KQL ne dit
+    jamais « non composé » à cause d'ARM.
+  - **La limite de l'identité** : tous les lecteurs de Log Analytics de la watch (la détection, la
+    fraîcheur des journaux et `auditd_write`, qui prennent sur le budget de la détection, et le dossier)
+    tournent sous une seule identité, qu'Azure freine au-delà d'environ 200 requêtes en 30 s (la
+    documentation, pas une mesure : DH14). La watch vérifie à son démarrage que la somme des plafonds (la
+    détection et le dossier) reste sous **200 par minute** (`read_budget.LA_SAFE_PER_MIN`), et le dit
+    sinon. **La fraction : la moitié de la minute documentée**, parce que la limite se compte sur 30 s :
+    avec une somme sous 200 par minute, même une minute entière dépensée dans une seule fenêtre de 30 s
+    reste sous la limite. Par défaut, 120 + 5 = 125.
   - **ARM**, celui du dossier (`GLORFINDEL_ARM_BUDGET_PER_MIN`, 60 par défaut ; 0 : aucune lecture
     d'Azure du dossier) : le fil `dossier` prend avant de lire, et il est refusé quand la minute ne
     laisse pas la place. 60, c'est environ huit passes de dossier par minute, sous 5 % des 25 lectures par
@@ -757,7 +776,7 @@ plus : **au pire une trentaine d'appels à ARM** par isolation, étalés sur 35 
   qui tenait le budget, jamais en silence ; un objet critique attend, il n'est jamais sans dossier.
   **La pression de chaque budget** se dit dans le journal de la watch, une fois par épisode : un budget
   tenu (le seuil de Log Analytics passé, ou un refus d'ARM dans la minute), ses appels de la minute par
-  auteur, son plafond (DH14). **Une limite connue** : les autres lecteurs d'ARM de la watch (la porte de
+  auteur, son plafond (DH14) ; celui du dossier sur Log Analytics aussi (DOS5). **Une limite connue** : les autres lecteurs d'ARM de la watch (la porte de
   LEV2, les reprises de REC1, la réassertion) ne sont pas comptés dans le budget d'ARM ; ils partagent
   pourtant le seau de l'abonnement. Les valeurs sont lues dans la documentation, pas mesurées : elles se
   fixent au banc (DH14).
@@ -949,7 +968,7 @@ ne gagnent qu'un appel, payé d'avance.
 | **DOS3** — le dossier, étape 0, et son fichier — **fait (#1043, 22/11)** | Glorfindel | `glorfindel/dossier.py`, un module neutre : la forme d'un fait (§3.1), les faits locaux F3c, F4c, F5b, F5c, F6 (avec « sans objet » sous Linux), le fichier de la watch (§4.1), pour le périmètre retenu (Q2 : toute isolation exécutée, et toute carte qui propose `isolate_vm` ou `block_suspicious_ip` sans l'exécuter), la rétention (Q7 : 30 jours après la levée). **Sorti d'`agent.py`** (WCH1) : `store_cycle` n'appelle qu'une fonction du module, et `agent.py` perd d'abord autant de lignes qu'il en gagne. Aucune garde n'importe le module (un test). **Fait** : `glorfindel/dossier.py` (la forme, le périmètre, le fichier, le plafond de Q9, la rétention) et `glorfindel/dossier_local.py` (les faits), `agent.py` plus court de six lignes ; ses écarts, dits après la table | rien à jouer | **4** : un illisible écrit vide ; le dossier dans le signal ; un cycle hors périmètre composé ; le fichier écrit à travers un lien |
 | **DOS3b** — le blocage d'une adresse interne — **doc seulement : le cas n'arrive pas pour une adresse privée (SEC2)** (#1063, 23/11) | Glorfindel | les décisions du 23/11, écrites au §4.6 et au §12. Un blocage exécuté seul n'a pas de dossier. Pour une adresse privée, l'exception demandée n'arrive jamais : SEC2 ne la bloque jamais (`never_block`, `blockable_ip`). Une adresse d'un réseau du client hors des plages privées peut être bloquée aujourd'hui (SEC2 ne connaît pas ces réseaux, sauf inscrits dans `never_block`) : l'exception demanderait d'abord que la découverte garde les réseaux du client. Le code écrit pour elle ne couvrait que les plages privées ; il a été retiré, sur décision de Jonathan (23/11) : il serait mort. Rien ne change dans `glorfindel/dossier.py` | — | **0** (M7091–M7094 libérés) |
 | **DOS4** — les lectures d'Azure — **fait (#1138, 24/11)** | Glorfindel | `glorfindel/providers/azure/dossier_reads.py` : le journal d'activité de la fenêtre (la VM et ses enfants, la durée par `operationId`), les jobs du coffre, le modèle et la vue d'instance, les métriques de l'hôte (REST d'ARM, `metrics`, `PT1M`), la santé de la ressource ; chaque lecture ancrée sur `T`, bornée, illisible jamais vide, chaque appel compté. Déclarées dans la forme du catalogue (`glorfindel/enquiry/platform.py`), hors de `READS` tant que le banc ne les a pas mesurées. **Jamais de lecture d'Azure pour une détection non attribuée** (23/11) : son dossier garde ses faits locaux et le dit (« pas de lecture d'Azure, aucune VM attribuée »). Le fil `dossier` de la watch (étapes 1, 1 bis, 2, réglé quand sa dernière lecture est complète, `T + 35 min`). **Un budget par service** (décisions du 24/11) : Log Analytics pour les requêtes KQL de la détection, jamais refusées ; ARM pour le dossier, qui prend avant de lire, dans son ordre (le réel avant l'exercice, l'objet critique d'abord, le plus ancien), et dit « non composé » avec ce qui tenait le budget ; chacun dit sa pression une fois par épisode ; le plafond de Q9 retiré. **La rétention d'une proposition de blocage approuvée** tranchée : tenue tant que le blocage est inscrit, 30 jours après le déblocage. Le faux Azure gagne les jobs `Backup`, les métriques, la santé | DH1, DH2, DH3, DH4, DH7 sur bree au prochain isolement ; DH14 (les deux budgets) | **6** prévus ; **26** codés : M7290–M7309, M7338–M7343 |
-| **DOS5** — les faits de KQL — **fait (#1309, 29/11)** | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 ; **DH13** (la stabilité du décalage d'une minute, sur plus de deux VM et plus de trois minutes : à mesurer, par Jonathan) | **5** prévus : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog`. **9** codés : M6990–M6994, et M8406–M8409 (la minute de l'hôte non décalée ; la fenêtre ancrée sur la lecture ; une requête en échec écrite vide ; le dossier au-delà de la moitié de la minute de Log Analytics) |
+| **DOS5** — les faits de KQL — **fait (#1309, 29/11)** | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 ; **DH13** (la stabilité du décalage d'une minute, sur plus de deux VM et plus de trois minutes : à mesurer, par Jonathan) | **5** prévus : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog`. **9** codés : M6990–M6994, et M8406–M8409 (la minute de l'hôte non décalée ; la fenêtre ancrée sur la lecture ; une requête en échec écrite vide ; le dossier qui prendrait sur le budget de la détection) ; et, de la relecture, M8423–M8427 (une réponse d'une autre forme lue comme un fait, deux fois ; le KQL retenu par l'ordre strict d'ARM ; une absence dite vide sur un système non lu ; les faits de KQL laissés en attente quand ARM n'est pas composé) |
 | **DOS6** — la section de la console | Console | le champ `dossier` de `/api/state` et des cartes du cycle ; la ligne d'un coup d'œil, le détail au dépli, l'état de chaque fait, « à mesurer », « non composé : plafond atteint » ; l'échappement. `eregion_console/api.py` reste sous son plafond (WCH1) | une capture de la carte de bree rejouée sur le jeu d'exemple | **3** : un texte d'Azure non échappé ; un illisible affiché comme vide ; la carte qui casse sur un dossier absent |
 | **DOS7** — les messages dans le fil de la VM | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc | **2** : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord |
 | **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 ; et DH13, la stabilité du décalage d'une minute (sur plus de deux VM et plus de trois minutes), que DOS5 lit sans la mesurer | DH1 à DH13 | **0** |
@@ -1034,6 +1053,22 @@ ne gagnent qu'un appel, payé d'avance.
   adresses au plus 10, le reste compté.
 - **Les textes** des faits nouveaux sont en anglais (ENG1a : une surface ne monte jamais), à côté de ceux de
   DOS4, en français, que ENG1m traduira.
+- **Le budget** : un à lui sur Log Analytics (décision du 29/11, §12), et des étapes à lui (`due_kql`,
+  `kql_faites_a`, `kql_a_relire`) : l'ordre strict d'ARM ne retient jamais une requête KQL ; un dossier non
+  composé sur ARM garde ses faits de KQL, et ce qui attend encore est réglé avec lui (F3b, sans coffre lu,
+  le dit).
+- **Une réponse d'une autre forme** (sans sa ligne `couverture` pour F3a, `facilites` pour F1e, sa ligne de
+  comptes pour F4) est `echec`, un fait illisible, jamais un fait faux ; seule une `couverture` sans aucun
+  échantillon fait F3a `sans_objet`.
+- **Un système non lu** (le modèle de la VM illisible) : les requêtes de `Syslog` sont lancées quand même,
+  et leurs lignes gardées, le fait le dit (« the VM's system not read ») ; une absence y est `sans_objet`,
+  jamais `vide` (la règle de `catalog.says` : sous Windows, `Syslog` ne dit rien). Le plus sûr des deux
+  choix : rendre la lecture `sans_objet` sans la lancer cacherait les lignes `Accepted` d'une VM Linux dont
+  le modèle n'a pas répondu.
+- **Plusieurs espaces de travail, une limite connue** : la watch lit le premier espace de la
+  configuration (`config_workspace()`, `monitoring_backends`). Une VM dont l'agent envoie à un autre espace
+  y a des faits vides ou sans objet, jamais ceux de son espace : ce sera à lier à la VM (son espace de la
+  règle de collecte) dans un lot à part.
 - **Pas fait** : le trou de `Heartbeat` de F1c (son résultat n'est toujours pas gardé par le cycle) ; une VM
   Windows ne lit pas `Syslog` (`sans_objet`), son journal d'événements n'est pas lu.
 
@@ -1191,3 +1226,14 @@ sans dossier ; les limites de l'API Log Analytics mesurées au banc (une DH de D
 
 **La rétention d'une proposition de blocage approuvée** (§4.6) : tranchée par DOS4 sur la cellule du §11,
 pas une question à Jonathan — tenue tant que le blocage est inscrit, 30 jours après le déblocage.
+
+### Les décisions du 29/11 (à la relecture de DOS5)
+
+**Le budget des requêtes KQL du dossier** (§7)
+- **Décision : « un budget à lui ».** La règle du 24/11, **un budget par service, aucun ne prenant sur
+  l'autre**, s'étend aux requêtes KQL du dossier : elles ont leur propre budget de Log Analytics
+  (`GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN`), réglable et compté à part de celui de la détection. La
+  détection n'attend jamais le dossier, et le dossier n'attend jamais la détection.
+- **Raison.** Le premier tour de DOS5 prenait sur le budget de la détection, dans la moitié de sa minute :
+  la fiche du lot l'avait dit « partagé », contre la règle du 24/11. Un budget à part dit sa propre pression
+  dans le journal de la watch, et la somme des plafonds se vérifie face à la limite de l'identité (§7).
