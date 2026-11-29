@@ -21,9 +21,10 @@ import discord
 from glorfindel import escalations as esc_module, verdict_cause
 from glorfindel.chat_text import discord_text
 
-# What a button says — by what it writes: a verdict, or a « wrong » with its cause.
+# What a button says — by what it writes: a verdict, a « wrong » with its cause, or the Skip (JUG6: never a verdict).
+SKIP = "skip"
 WORDS = {"right": "✓ Right", "wrong": "✗ Wrong", "unsure": "? Unsure",
-         verdict_cause.FALSE_ALARM: "✗ False alarm", verdict_cause.TOO_STRONG: "✗ Too strong"}
+         verdict_cause.FALSE_ALARM: "✗ False alarm", verdict_cause.TOO_STRONG: "✗ Too strong", SKIP: "↷ Skip"}
 PREFIX = "glorfindel_verdict_"        # a judge's button (bot._JUDGE_PREFIX): greyed once the card is judged
 
 
@@ -49,9 +50,31 @@ class VerdictButton(discord.ui.Button):
                       f"{WORDS[self.cause or self.verdict]} — jugé par **{discord_text(interaction.user.display_name)}**")
 
 
-def buttons(esc: dict, legacy: bool = False) -> list[VerdictButton]:
+class SkipButton(discord.ui.Button):
+    """JUG6 (#1304; Jonathan 29/11): the card left unjudged — acknowledged, out of TO JUDGE, **never a verdict**
+    (``escalations.skip``: the report counts it unjudged, the memory reads nothing of it). A judge's button
+    (``PREFIX``): greyed with the others once clicked; on the row of a proposal's buttons (VP1), the verdicts'
+    full with the button of before VRD1."""
+
+    def __init__(self, esc: dict) -> None:
+        super().__init__(label=WORDS[SKIP], style=discord.ButtonStyle.secondary,
+                         custom_id=f"{PREFIX}{SKIP}_{esc['id'][:8]}", row=3)
+        self.esc = esc
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        from glorfindel.bot import _judged, _masked
+        try:
+            esc_module.skip(self.esc["id"], "")
+        except (KeyError, ValueError) as exc:
+            await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
+            return
+        await _judged(self, interaction,
+                      f"{WORDS[SKIP]} — skipped by **{discord_text(interaction.user.display_name)}**, no verdict")
+
+
+def buttons(esc: dict, legacy: bool = False) -> list[discord.ui.Button]:
     """A decision card's verdict buttons: right, the false alarm, the action too strong after a gesture
-    only, unsure. ``legacy``: the view given back to a posted message also listens to the ✗ Wrong of
+    only, unsure — and the Skip (JUG6), on a row of its own. ``legacy``: the view given back to a posted message also listens to the ✗ Wrong of
     before VRD1 (a « wrong » without a cause)."""
     out = [VerdictButton(esc, "right", discord.ButtonStyle.success),
            VerdictButton(esc, "wrong", discord.ButtonStyle.danger, verdict_cause.FALSE_ALARM)]
@@ -60,6 +83,7 @@ def buttons(esc: dict, legacy: bool = False) -> list[VerdictButton]:
     out.append(VerdictButton(esc, "unsure", discord.ButtonStyle.secondary))
     if legacy:
         out.append(VerdictButton(esc, "wrong", discord.ButtonStyle.danger))
+    out.append(SkipButton(esc))         # JUG6: never a verdict — the card leaves TO JUDGE unjudged
     return out
 
 

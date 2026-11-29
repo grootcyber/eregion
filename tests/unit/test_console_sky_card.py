@@ -262,7 +262,7 @@ def test_what_cannot_wait_for_a_click_is_said_above_the_sky_and_the_card_s_css()
 _GUARDED = r"""
 let focus = { a: 'k' }, active = null, focusedOn = null;
 const mk = action => ({ tagName: 'BUTTON', disabled: false, title: '', inside: true, getAttribute: k => (k === 'data-on-click' ? action : null) });
-const buttons = [mk('confirmRelease'), mk('doSnapshot'), mk('skyUnpin'), mk('judgeCard')];
+const buttons = [mk('confirmRelease'), mk('doSnapshot'), mk('skyUnpin'), mk('judgeIn'), mk('skipIn')];
 const box = { childElementCount: 0, scrollTop: 0, hidden: true, style: {}, replaceChildren() { this.childElementCount = 0; },
   set innerHTML(v) { this.childElementCount = 1; }, contains: e => !!e && e.inside === true, querySelector: () => null,
   querySelectorAll: sel => (sel === 'button' ? buttons : []) };
@@ -285,6 +285,6 @@ def test_the_card_s_writes_are_disabled_when_writes_are_blocked_and_the_focus_co
                          "_skyFocusSig", "_SKY_CARD_X", "_skyCardName", "_skyPanelHtml", "_skyPanel")
     got = json.loads(js_engine.run(SKY + _GUARDED.replace("PANEL_FNS", "let _skyPanelLast = '', _skyGuardLast = '', _moduleBlocks = {}, _skyCardOf = null;\nlet _skyPinWas = 'null', _skyCardFull = false, _skyAuto = null;\nconst _skyBubble = () => {}, _skyFull = () => false;\nconst _sheetShow = () => {}, _isPhone = () => false;\n" + fns)))
     assert got["disabled"] == [["confirmRelease", True, True], ["doSnapshot", True, True], ["skyUnpin", False, False],
-                               ["judgeCard", False, False]]                    # a write, disabled and said why; a verdict, not
+                               ["judgeIn", False, False], ["skipIn", False, False]]   # a write, disabled and said why; a verdict, a Skip, not (JUG6)
     assert got["focus_back"] == '{"a":"k"}'                                     # closed from within: back on what was pinned
     assert got["focus_kept"] is None                                            # closed from elsewhere: the focus left where it is

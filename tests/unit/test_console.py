@@ -430,7 +430,8 @@ def test_a_card_of_the_reassertion_is_never_grouped_nor_acked_with_one_of_anothe
     assert set(re.findall(r"const ids\s*= ([^;]*);", js)) == {"group.map(g => g.id).join(',')"}
     # OOR1: each group handed its tile — still every one through _groupEscs.
     assert len(re.findall(r"_groupEscs\(\w+\)\.map\(g => _renderEscGroup\(g, \w+\)\)", js)) == js.count("_renderEscGroup(g, ") > 0
-    assert js.count("groups.map(group =>") == 1 and "const groups = _groupEscs(escs);" in js
+    # JUG6: a VM's window, its groups through _groupEscs too.
+    assert js.count("_groupEscs(cards).map(g => _escWindowGroup(g, tile, judgeable))") == 1
 
 
 def test_every_card_type_has_a_label_in_the_console():
@@ -527,7 +528,7 @@ def test_a_cards_detail_escapes_what_azure_or_the_model_wrote():
     `<img src=x onerror=…>` ran in the operator's console — and could call its routes."""
     page = _glorfindel_page()
     assert "${_attr(e.reason || '')}" in page
-    assert "• ${_attr(s)}" in page
+    assert "• ${_attr(st)}" in page                      # JUG6: a card's steps, wherever it is drawn (_cardSteps)
     assert "${_attr(e.proposed_query.trim())}" in page
     for raw in ("${e.reason || ''}", "• ${s}<", "${e.proposed_query.trim()}"):
         assert raw not in page, raw

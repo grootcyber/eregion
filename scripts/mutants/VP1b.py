@@ -43,8 +43,8 @@ MUTANTS = [
      '                    say(f"card {cid[:8]} skipped by the proposed-verdict pass ({exc}): "\n'),
     ("M6344", "an empty suffix of the bot's signature: every message of the last 14 days edited at once (VP1b)",
      BOT,
-     '    return f"{sig}|{state}" if state else sig\n',
-     '    return f"{sig}|{state}"\n'),
+     '    sig = f"{sig}|{state}" if state else sig\n',     # JUG6: the Skip's suffix after it
+     '    sig = f"{sig}|{state}"\n'),
     ("M6345", "after a confirmation, the VM's thread not archived — another path than a verdict's (VP1b)", BOT,
      "        # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.\n"
      "        await _judged(self, interaction,\n"

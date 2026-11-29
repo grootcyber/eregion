@@ -635,6 +635,8 @@ def _stale_reason(esc: dict | None, kind: str, now=None, known_vms: set[str] | N
             return "rien à juger"
         if esc.get("verdict"):
             return f"déjà jugée ({esc['verdict']})"
+        if esc.get(esc_module.SKIPPED_FIELD):           # JUG6: left unjudged, out of TO JUDGE
+            return "skipped, never judged"
         return ""
     if esc.get("status") != "pending":
         return "acquittée"
@@ -693,7 +695,8 @@ def _card_signature(esc: dict) -> str:
     kept before it, and the first pass edited at once every message of the last 14 days."""
     sig = f"{esc.get('status', '')}|{esc.get('verdict') or ''}|{int(esc.get('occurrences') or 1)}"
     state = _proposed_state(esc)
-    return f"{sig}|{state}" if state else sig
+    sig = f"{sig}|{state}" if state else sig
+    return f"{sig}|skipped" if esc.get(esc_module.SKIPPED_FIELD) else sig     # JUG6: as VP1b, only when skipped
 
 
 def _proposed_state(esc: dict) -> str:
@@ -714,6 +717,8 @@ def _card_state_line(esc: dict) -> str:
     parts = []
     if esc.get("verdict"):
         parts.append(f"jugée {verdict_cause.said(esc)}")
+    elif esc.get(esc_module.SKIPPED_FIELD):         # JUG6: left unjudged — never a verdict
+        parts.append("skipped, never judged")
     parts.append("acquittée" if esc.get("status") == "resolved" else "en attente")
     n = int(esc.get("occurrences") or 1)
     if n > 1:
@@ -737,7 +742,8 @@ def _weekly_summary(report: dict, to_judge: int, now) -> str:
         f"📊 **Observation — semaine du {start} au {now.strftime('%d/%m')}**",
         f"{report.get('cards', 0)} carte(s) de décision · {report.get('judged', 0)} jugée(s) · "
         f"isoler/bloquer jugés faux : **{rate}**{bot_verdict.causes_said(d)}"
-        + (f" · {report['exercises']} exercice(s) écarté(s)" if report.get("exercises") else ""),
+        + (f" · {report['exercises']} exercice(s) écarté(s)" if report.get("exercises") else "")
+        + (f" · {report['skipped']} skipped (no verdict)" if report.get("skipped") else ""),   # JUG6
     ]
     blocks = report.get("blocks") or {}
     if blocks.get("cards"):

@@ -16,6 +16,7 @@ BOT = "glorfindel/bot.py"
 BOT_VERDICT = "glorfindel/bot_verdict.py"
 MEMORY = "glorfindel/memory.py"
 GF_JS = "eregion_console/static/glorfindel.js"
+JC_JS = "eregion_console/static/judge_card.js"
 
 _T = "tests/unit/test_verdict_cause.py::"
 _C = "tests/unit/test_verdict_cause_console.py::"
@@ -48,9 +49,10 @@ MUTANTS = [
      '                cycles.append((rank((distance, doc, meta)), {"summary": doc, **meta}))\n',
      f'                cycles.append((rank((distance, doc, meta)), {{"summary": doc + " | " + {_KEYS}.verdict_said('
      f'{_KEYS}.card_verdicts().get(meta.get("signal_id")), meta.get("action")), **meta}}))\n'),
-    ("M8294", "the page offers « too strong » on a card that made no gesture (VRD1)", GF_JS,
-     "    + (c.gesture ? `<button",
-     "    + (true ? `<button"),
+    ("M8294", "the page offers « too strong » on a card that made no gesture (VRD1)", JC_JS,
+     # JUG6: the card's answers, drawn one way (judge_card.js).
+     "    + (c.gesture ? a(' bad', '✗ Too strong'",
+     "    + (true ? a(' bad', '✗ Too strong'"),
     ("M8295", "the page sends no cause: « too strong » clicked, a bare wrong written (VRD1)", GF_JS,
      "_post(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: cause || '' });",
      "_post(`/api/escalations/${_seg(escId)}/verdict`, { verdict, note, cause: '' });"),

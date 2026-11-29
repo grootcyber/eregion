@@ -2051,38 +2051,9 @@ async def identity_verify(esc_id: str) -> dict:
             "said": "asked to the watch: it reads Graph at its next pass (~10 s) and notes the result on the card"}
 
 
-@app.post("/api/escalations/{esc_id}/verdict")
-async def set_verdict(esc_id: str, body: dict) -> dict:
-    """The operator's judgement of a card: right / wrong / unsure (observation), and why a « wrong » (VRD1)."""
-    from glorfindel import escalations as esc_module, verdict_cause
-    try:
-        e = esc_module.set_verdict(esc_id, *verdict_cause.asked(body))
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "verdict": e["verdict"], **({"cause": c} if (c := verdict_cause.of(e)) else {})}
-
-
-@app.post("/api/escalations/{esc_id}/proposed/confirm")
-async def confirm_proposed(esc_id: str, body: dict) -> dict:
-    """VP1 (#615): the verdict proposed on an expected exercise card, confirmed — it becomes the
-    operator's verdict (``escalations.confirm_proposed``). Never on a card without a proposal."""
-    from glorfindel import escalations as esc_module
-    try:
-        e = esc_module.confirm_proposed(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True, "verdict": e["verdict"]}
-
-
-@app.post("/api/escalations/{esc_id}/proposed/refuse")
-async def refuse_proposed(esc_id: str, body: dict) -> dict:
-    """VP1: the verdict proposed refused — gone, never proposed again; the card stays to judge."""
-    from glorfindel import escalations as esc_module
-    try:
-        esc_module.refuse_proposed(esc_id, str((body or {}).get("note", ""))[:300])
-    except (KeyError, ValueError) as exc:
-        return {"error": str(exc).strip("'")}
-    return {"ok": True}
+# The judging gestures — a verdict, a proposed one confirmed or refused, the Skip (JUG6) — in a module of their own.
+from eregion_console import judging  # noqa: E402
+app.include_router(judging.router)
 
 
 def _since_start(since: str):
@@ -3562,7 +3533,7 @@ def _follow(request_id: str, req, status: dict | None, unreadable: str = "") -> 
             reports[rid] = r
     cards = esc_module.all_escalations()
     to_judge = {e.get("id") for e in cards
-                if esc_module.is_decision(e) and e.get("verdict") not in esc_module.VERDICTS}
+                if esc_module.is_decision(e) and e.get("verdict") not in esc_module.VERDICTS and not e.get(esc_module.SKIPPED_FIELD)}
     try:
         catalog_ = load_catalog()
     except Exception:

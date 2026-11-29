@@ -153,7 +153,7 @@
   /* Several cards judged at once (JUG3): a box per card, the bar under the list (its note, the three
      verdicts), the summary before anything is written, and what each card became. */
   .judge-pick { display: inline-flex; align-items: center; cursor: pointer; }
-  .judge-pick input, .judge-all input, .judge-rule input { accent-color: var(--blue); cursor: pointer; margin: 0; }
+  .judge-pick input, .judge-all input { accent-color: var(--blue); cursor: pointer; margin: 0; }
   .judge-all { display: flex; gap: 6px; align-items: center; font-size: 10px; color: var(--dim); cursor: pointer; padding: 2px 0; }
   .judge-bar, .judge-confirm, .judge-batch-result { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px;
     align-items: center; padding: 6px 8px; border-radius: 4px; font-size: 10px; }
@@ -175,10 +175,39 @@
   .judge-result-x { position: absolute; top: 4px; right: 4px; font-size: 10px; padding: 0 5px; background: none; border: 1px solid var(--border);
                     border-radius: 4px; color: var(--dim); cursor: pointer; }
   .judge-result-x:hover { color: var(--text); border-color: var(--blue); }
-  .judge-group { display: flex; flex-direction: column; gap: 4px; }
-  .judge-rule { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--dim); padding-top: 6px; display: flex; gap: 8px; align-items: center; }
-  .judge-rule label { font-weight: 400; letter-spacing: 0; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
-  .judge-group-item.picked, .judge-item.picked { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+  .judge-item.picked { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+  /* JUG6: a card to judge, drawn one way (judge_card.js) — what is known, ranged; its question; its answers in one
+     row, each saying under its name what it means for this card; past the rule, what does not judge now (Ack, Skip). */
+  .jc .judge-head { flex-wrap: wrap; } .jc .judge-what { flex-shrink: 1; min-width: 0; overflow-wrap: anywhere; }
+  body.sky-full #judge-list .jc .judge-head { flex-wrap: nowrap; }   /* the sky's list: a line a card (SKY7) */
+  .jc-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 4px 0; font-size: 10px; }
+  .jc-kv dt { color: var(--dim); font-size: 8px; letter-spacing: 1px; text-transform: uppercase; padding-top: 2px; }
+  .jc-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+  .jc-dim { color: var(--dim); font-size: 10px; }
+  .jc-hint { display: inline-block; border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; margin: 0 4px 3px 0; color: var(--dim); }
+  .jc-hint.jc-ex { color: var(--blue); }
+  .jc-hint a { color: var(--blue); text-decoration: none; }
+  .jc-q { font-weight: 700; font-size: 11px; margin-top: 5px; color: var(--text); }
+  .jc-answers input { flex: 1 1 100%; }    /* the note on its line, the answers on one row under it (1440 px, measured) */
+  .jc-answers .jc-a { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.25; }
+  .jc-a small { font-size: 8px; color: var(--dim); font-weight: 400; }
+  .jc-a.ok { color: var(--green); } .jc-a.bad { color: var(--red); } .jc-skip { color: var(--dim); }
+  .jc-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
+  .jc-seen { font-size: 9px; padding: 2px 7px; border: 1px dashed var(--green); border-radius: 4px; color: var(--green); }
+  .jc-more { background: none; border: 0; color: var(--blue); font: inherit; font-size: 10px; cursor: pointer; padding: 2px 0; }
+  .jc-judged { font-size: 10px; color: var(--dim); margin-top: 4px; }
+  /* A VM's window, « details » (JUG6): its groups and their gestures, the batch on top, what was done in it. */
+  .esc-win { display: flex; flex-direction: column; gap: 10px; }
+  .esc-win-top { position: sticky; top: 0; z-index: 2; background: var(--bg1); display: flex; flex-direction: column; gap: 4px; padding-bottom: 4px; }
+  .esc-win-top .judge-bar, .esc-win-top .judge-confirm { position: static; }
+  .esc-win-group { border-left: 2px solid var(--purple); padding: 8px 10px; background: color-mix(in srgb, var(--purple) 4%, var(--bg1)); display: flex; flex-direction: column; gap: 6px; }
+  .esc-win-h { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .esc-win-t { color: var(--purple); font-weight: 700; font-size: 12px; }
+  .esc-win-n { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--purple) 15%, transparent); color: var(--purple); }
+  .esc-win-g { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+  .esc-win-ctx { color: var(--dim); font-size: 10px; }
+  .esc-win-gone { display: flex; flex-direction: column; gap: 2px; }
+  .jc-gone { font-size: 10px; color: var(--green); }
   /* The verdict proposed (VP1): its buttons under its line, never cut with it (MOB5). */
   .judge-proposed { display: flex; gap: 5px; margin-top: 3px; }
   .judge-proposed button { font-size: 9px; padding: 2px 7px; }
@@ -827,12 +856,8 @@
   .sky-bubble-state { font-size: 10px; font-weight: 700; letter-spacing: .5px; margin: 2px 0 4px; }
   .sky-bubble-state.t-red { color: var(--red); } .sky-bubble-state.t-orange { color: var(--orange); } .sky-bubble-state.t-green { color: var(--green); }
   .sky-bubble-calm { font-size: 11px; color: var(--dim); }
-  .sky-bubble-h { font-size: 9px; font-weight: 700; letter-spacing: 1px; color: var(--dim); margin: 8px 0 4px; }
-  .sky-bubble-judge { border-left: 2px solid var(--orange); padding: 2px 0 4px 8px; margin-bottom: 6px; font-size: 11px; }
-  .sky-bubble-what { font-weight: 700; }
-  .sky-bubble-why { color: var(--dim); margin: 2px 0 4px; }
-  .sky-bubble-judge .judge-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  .sky-bubble-judge .judge-actions input { flex: 1 1 100%; font-size: 11px; }
+  .sky-bubble-judge-link { display: block; margin-top: 6px; background: none; border: 1px solid var(--blue); border-radius: 5px; color: var(--blue);
+                           font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }   /* JUG6: its cards to judge, in the window */
   .sky-bubble-open { background: none; border: 0; padding: 0; color: var(--blue); font-size: 11px; cursor: pointer; white-space: nowrap; }
   /* ── A phone (MOB4, #972, Jonathan 20/11 on a mockup, option A): under 760 px, one section at a
      time — To judge, Infra, Feed —, the infra's modules stacked, the table's rows one under the other
@@ -904,14 +929,18 @@
     .judge-actions button { flex: 1 1 0; min-height: 44px; font-size: 13px; padding: 6px 4px; }
     .judge-proposed { gap: 8px; margin-top: 6px; }
     .judge-proposed button { flex: 1 1 0; min-height: 44px; font-size: 13px; padding: 6px 10px; }
+    /* JUG6: the answers three a row, what each means under it; Ack and Skip on a row of their own. */
+    .jc-answers .jc-a { flex: 1 1 30%; align-items: center; }
+    .jc-answers .jc-seen { display: flex; flex-direction: column; justify-content: center; min-height: 44px; font-size: 13px; }
+    .jc-answers .jc-sep { flex-basis: 100%; height: 0; width: auto; background: none; margin: 0; }
+    .jc-kv { grid-template-columns: minmax(0, 1fr); }
     /* Several at once, by the finger (JUG3, decision 3): a box of 20 px in a hit area of 44 × 44 px (its
        margins give back the room it takes: the line keeps its height; above the line's next rows, or
        their bottom would open the card), « select all » and « select this rule » 44 px high, the bar at
        the screen's foot, its note in 16 px, its verdicts 44 px high. */
     .judge-pick { padding: 12px 16px 12px 8px; margin: -12px 0 -12px -8px; align-self: center; position: relative; z-index: 1; }
-    .judge-pick input, .judge-all input, .judge-rule input { width: 20px; height: 20px; }
+    .judge-pick input, .judge-all input { width: 20px; height: 20px; }
     .judge-all { font-size: 12px; min-height: 44px; }
-    .judge-rule label { min-height: 44px; font-size: 12px; }
     .judge-bar input { flex: 1 1 100%; font-size: 16px; padding: 8px 10px; }
     .judge-bar button, .judge-confirm-row button { flex: 1 1 0; min-height: 44px; font-size: 13px; }
     .judge-bar, .judge-confirm { font-size: 12px; }
@@ -1009,6 +1038,7 @@
 <script src="/static/infra_table.js"></script>
 <script src="/static/enquiry_card.js"></script>
 <script src="/static/vm_card.js"></script>
+<script src="/static/judge_card.js"></script>
 <script src="/static/glorfindel.js"></script>
 </body>
 </html>

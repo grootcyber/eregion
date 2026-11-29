@@ -874,8 +874,8 @@ MUTANTS = [
      '            w.get("run_id") == run_id and _targets(w, resource_id)\n',
      '            w.get("run_id") == run_id\n'),
     ("M224", "an exercise card is hidden from the list to judge (H-1)", "glorfindel/escalations.py",
-     '        if not is_decision(e) or e.get("verdict") in VERDICTS:\n',
-     '        if not is_decision(e) or e.get("verdict") in VERDICTS or e.get("source") == "exercise":\n'),
+     '        if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):\n',     # JUG6: the Skip's
+     '        if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD) or e.get("source") == "exercise":\n'),
     ("M225", "a window past its last moment by a week is never purged (H-1)", XW,
      "        if last is not None and last < now - timedelta(seconds=PURGE_AFTER_S):\n",
      "        if False:\n"),
@@ -1422,7 +1422,7 @@ MUTANTS = [
     ("M576", "a card's reason written raw into the page: an Entra app's name runs in the console (XSS)", GJS,
      "line-height:1.6\">${_attr(e.reason || '')}</div>", "line-height:1.6\">${e.reason || ''}</div>"),
     ("M577", "a card's suggested steps written raw into the page (XSS)", GJS,
-     "• ${_attr(s)}</div>", "• ${s}</div>"),
+     "• ${_attr(st)}</div>", "• ${st}</div>"),            # JUG6: a card's steps, wherever it is drawn (_cardSteps)
     ("M578", "a card's proposed query written raw into the page (XSS)", GJS,
      "${_attr(e.proposed_query.trim())}</pre>", "${e.proposed_query.trim()}</pre>"),
     ("M579", "an anchored card offers Restore on its anchor VM again (#248)", GJS,
@@ -1451,7 +1451,8 @@ MUTANTS = [
     ("M587", "a card's title written raw: the `|| e.action` fallback runs the model's text (#254)", GJS,
      '<span class="esc-action-label">${_attr(label)}</span>', '<span class="esc-action-label">${label}</span>'),
     ("M588", "a card's title written raw in its detail (#254)", GJS,
-     'font-size:12px">${_attr(label)}</span>', 'font-size:12px">${label}</span>'),
+     # JUG6: a group's title, in its VM's window.
+     '<span class="esc-win-t">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>', '<span class="esc-win-t">${_escGroupLabel(group, _isOor(tile))}</span>'),
     ("M589", "the configuration's error written raw (#254)", GJS,
      "Failed to load config: ${_attr(e.message)}</div>", "Failed to load config: ${e.message}</div>"),
     ("M590", "a handler's argument between quotes again: a VM name with a quote runs on click (#254)", GJS,

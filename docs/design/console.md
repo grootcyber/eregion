@@ -20,7 +20,7 @@ tourne.
 | Comment l'imposer | **vérifié avant d'agir**. Sans battement de la watch, Annatar et Gothmog refusent avant tout appel au cloud. `--without-glorfindel` permet un run de développement, et le rapport l'inscrit | règle produit seulement ; aucune dérogation |
 | Sections affichées | **Glorfindel toujours. Annatar et Gothmog détectés automatiquement** ; `--sections` / `EREGION_CONSOLE_SECTIONS` l'emporte | toujours explicite ; toujours toutes |
 | Injecteur absent | **onglet grisé**, qui mène à une page d'installation | onglet caché ; rien |
-| Verdict | **seulement dans TO JUDGE**. La carte de la VM garde Approve & execute, Ack et Cmd, et un lien « to judge ▸ » | aux deux endroits |
+| Verdict | **seulement dans TO JUDGE**. La carte de la VM garde Approve & execute, Ack et Cmd, et un lien « to judge ▸ » ; depuis JUG6 (29/11), dans TO JUDGE et dans la fenêtre de sa VM, la même carte (plus bas) | aux deux endroits |
 | Heure | **UTC partout**, avec la mention « UTC » | heure locale ; les deux |
 | Lots | **UI-1** : le socle, les sections modulaires et les corrections de doublons. **UI-2** : les cinq indicateurs. **Un lot Annatar et Gothmog** pour la vérification avant d'agir | un seul lot ; trois lots UI |
 | Carte sur un NSG (#248) | **une tuile NSG**, dans la rangée des VM : son nom, son groupe de ressources, ses cartes ; ni mode, ni sauvegarde, ni Snapshot | sous le nœud PROTECT ; garder la tuile de VM |
@@ -74,6 +74,11 @@ tourne.
 | La tuile dépliée (SKY10, #1290, 27/11, sur une maquette, question par question) | **lue du haut** : la priorité et le mode en menus (la priorité en lecture seule jusqu'à CFG5) ; Group, Subscription, Resource id (un clic copie) ; Backup, Compute, Detection, NSG ; le réseau résumé sur la ligne NSG, déplié en tableau NIC / NSG / IP (un clic copie une IP), qui défile au-delà de cinq cartes réseau ; un trait, puis ce qui attend | les deux pastilles et le menu MODE du bas ; la ligne d'IP et le bloc des cartes réseau ; « 3 NSGs across NICs ▸ » ; la section BACKUP en bas |
 | La carte du ciel (SKY10, #1290, 27/11) | **la tuile est la carte** : plus de « THE TILE », plus de cadre autour, la croix dans le coin de la tuile, pas de ▾ (elle ne repliait rien) | le panneau et son titre autour de la tuile |
 | Le résultat d'un jugement groupé (JUG4, #1298, 29/11, sur Imladris) | **seul après 10 s, toujours** : il part seul, quoi qu'il dise (une carte non jugée reste cochée), ou à sa croix ; dans le ciel, dans le flux de la liste, jamais sur une carte | seul si tout a réussi ; seulement par la croix ; jusqu'au jugement suivant (avant) |
+| Détails et To judge (JUG6, #1304, 29/11, sur une maquette) | **une seule fenêtre par VM, « details »**, qui juge aussi : « details ▸ » sur la tuile et dans la bulle, et une ligne de To judge, l'ouvrent sur la carte cliquée ; plus de « to judge ×N » ni de fenêtre par carte, plus de verdicts dans la bulle | garder les verdicts dans la bulle ; garder « to judge ×N » à part, « details » ne faisant que lire |
+| Passer une carte (JUG6, #1304, 29/11, sur Imladris) | **un Skip dans To judge** : vue, jamais jugée, elle sort de To judge ; jamais un verdict, la mémoire n'en lit rien | l'Ack seul, la carte restant à juger |
+| L'Ack d'une carte (JUG6, 29/11, sur la maquette) | **avec les autres réponses**, sur la même ligne : les verdicts, puis après un trait ce qui ne juge pas maintenant, Ack (vue, jugée plus tard) et Skip ; l'Ack d'un groupe seulement là où rien n'est à juger | l'Ack sur le groupe ; dans la tête de la carte |
+| Aider à juger (JUG6, 29/11 : « très clair pour les décisions à donner à l'utilisateur, ça fait l'adoption ») | **les quatre** : la question de la carte en clair, une ligne « Glorfindel » même quand il n'a rien fait, le sens de chaque réponse sous son nom, le bilan de sa règle tel que le rapport le compte | sans le bilan (il pourrait faire répéter les verdicts d'avant) ; la question seule |
+| La liste To judge (JUG6, 29/11) | **la même carte partout** : chaque ligne est la carte de la fenêtre, repliée — sa tête, sa question, ses réponses, « ▸ more » pour le reste ; un tap juge encore sur un téléphone | des lignes qui ouvrent la fenêtre, un tap de plus par carte |
 | Les mots sous les satellites (SKY5, #1257, 27/11) | **un mélange court**, qui compte ce que comptent les blocs des modules : « 8 VMs · 4 to judge », « 13 VMs · 2 acted », « 13 kept · 1 restoring » ; jamais « rules » pour un compte de VM | « watched · governed · protected » (SKY4) |
 | Les fils de la 360° face à la légende (LEG2, #1244, 26/11) | **la 360° suit la règle de LEG1** (la couleur dit l'action, le pointillé qui coule dit l'attente), dans un lot à part juste après OCT1 ; OCT1 laisse la légende telle quelle | la légende suit la 360° : le violet pour toute attente ; ou la même chose dans OCT1 |
 
@@ -713,7 +718,8 @@ sur une maquette, une question à la fois (les quatre lignes « JUG3 » des déc
 - **Où** : une case sur chaque ligne de TO JUDGE (« select all » en tête), et la fenêtre d'un groupe : une
   tuile qui replie au moins deux cartes à juger montre « to judge ×N ▸ », qui ouvre leur fenêtre, rangée
   par règle, avec « select this rule » et « select all ». La case garde son clic : la ligne, elle, ouvre
-  sa carte (JUG1).
+  sa carte (JUG1). Depuis JUG6 (29/11), la fenêtre de sa VM : une case par carte à juger, une par groupe,
+  « select all » ; la barre donne aussi un Ack et un Skip pour toutes (plus bas, JUG6).
 - **Ce que reçoit chaque carte** : exactement ce que fait son propre bouton, son verdict et la note, puis
   son acquittement (16/10), une carte après l'autre, chaque réponse lue. Chaque carte garde son propre
   verdict : la précision, le taux « isoler/bloquer à tort » et la mémoire restent justes. Jamais d'action :
@@ -1608,6 +1614,55 @@ juger. Mesuré dans Chromium, dans le ciel et dans le tableau : le lien des dét
 vm-dev-1 » et ses verdicts, aucune tuile épinglée ; une ligne de To judge, la bulle dans le ciel, sa carte dans le tableau ;
 aucune erreur JS. Tests : `tests/unit/test_console_sky_lists.py`, `tests/unit/test_judge_console.py` ; mutants M8341–M8343
 (`scripts/mutants/JUG5.py`) ; M4926 (JUG1) réancré.
+
+**Une seule fenêtre par VM, qui juge ; le Skip ; ce qui aide à juger (JUG6, #1304, 29/11).** Jonathan, sur Imladris : dans
+les détails d'une tuile, « to judge ▸ » ne faisait rien dans le ciel (JUG5) ; on ne pouvait pas acquitter sans juger ; et la
+même carte se jugeait par quatre chemins aux gestes différents (la bulle, les détails, « to judge ×N », la liste). « Si moi
+je m'y perds, les autres le seront encore plus. » Sur une maquette, une question à la fois (les cinq lignes « JUG6 » des
+décisions) :
+- **Une fenêtre par VM, « details »** (`showEscModal(key, focus)`) : « details ▸ » sur sa tuile, « ⚖ N to judge · details ▸ »
+  dans sa bulle, « N to judge ▸ » sur un groupe de sa tuile et une ligne de To judge l'ouvrent, sur la carte cliquée (dépliée,
+  amenée à la vue ; dans le ciel, la tuile épinglée derrière). Ses cartes : celles en attente sur la tuile et celles de la
+  tuile encore à juger, une acquittée comprise (`_escWinCards`), par groupe comme sa tuile les range (`_groupEscs`), chaque
+  groupe avec son geste (Approve & execute, Snapshot, Review & turn on, Approve et Reject d'une règle) et son Cmd, tant
+  qu'une de ses cartes attend encore, visant celle-là (un groupe de cartes acquittées n'en offre aucun : son Snapshot
+  partirait vraiment, la relecture) ; une carte
+  sans rien à juger se lit entière (`_cardDetail`), l'Ack de son groupe pour geste. Une carte traitée là reste dite en bas
+  jusqu'à la fermeture (« Done in this window »). Redessinée avec la liste et avec l'état, ce qui est tapé gardé, seulement
+  tant qu'elle est celle ouverte (son titre et son propriétaire, `_escWinOpen`). Hors de portée, rien n'y écrit dans Azure
+  (`_dropWrites`). Disparus : « to judge ×N » et sa fenêtre (`openJudgeGroup`), la fenêtre d'une carte (`openJudgeCard`), les
+  verdicts de la bulle, `_verdictBtns`, `focusJudge`.
+- **La même carte partout** (`eregion_console/static/judge_card.js`) : dans la fenêtre et dans To judge. Sa tête (le titre,
+  l'IP visée, la confiance, l'heure ; dans la fenêtre, l'id, la technique, la sévérité ; dans la liste, sa cible dessous) ;
+  repliée, l'essentiel de sa raison et « ▸ more » ; dépliée, **ce qu'on sait, rangé** : Happened (sa raison, l'explication du
+  modèle, l'enquête), Glorfindel (ce qu'il a fait seul et sa vérification ; l'action qu'il recommande et pourquoi elle
+  attend ; ou « Did nothing: this card only detects »), To check (ses étapes, ou le plan d'une carte d'identité ; sa
+  requête), Helps (l'exercice et son run, la même IP revue, le nombre de fois, **le bilan de sa règle** : « this rule so
+  far: 5 right · 1 wrong · 0 unsure », tel que `glorfindel report` le compte, exercices à part, `rule_record` de
+  `/api/to-judge`) ; le verdict proposé d'un exercice (VP1) au-dessus de **sa question** : « Was blocking it right? »,
+  « Was isolating it right? » après une action prise seule, « Was “Isolate VM” the right recommendation? » pour une action
+  retenue, « Was this a real threat, worth a card? » pour une détection ; puis **ses réponses**, la note sur sa ligne,
+  chacune avec son sens sous son nom (« real threat » ou « good call », « nothing happened », « real, but too much »,
+  « can't tell »), après un trait **⏸ Ack** (« seen, judge later » : elle reste à juger ; une carte déjà vue dit
+  « ✓ Acknowledged · still to judge » à sa place) et **↷ Skip** (« won't judge »). Les verdicts gardent leur nom partout.
+- **Le Skip** : vue, jamais jugée — acquittée, hors de To judge, jamais un verdict (`escalations.skip`, la route
+  `POST /api/escalations/{id}/skip` dans `eregion_console/judging.py`, hors d'`api.py`, qui en descend de 29 lignes). Le
+  rapport la compte non jugée et dit combien (`skipped`) ; la mémoire n'en lit rien. Dans Discord, **↷ Skip**
+  (`bot_verdict.py`).
+- **Plusieurs d'un geste** (JUG3) : dans To judge et dans la fenêtre, la barre donne aussi **⏸ Ack** et **↷ Skip** pour les
+  cartes cochées, leur récapitulatif disant ce que fait le geste (« Skip 3 cards? Never judged: they leave To judge, counted
+  not judged. »).
+- **Sur un téléphone** : les réponses trois par ligne, 44 px, Ack et Skip sur leur ligne, ce qu'on sait sur une colonne ;
+  la tête d'une carte passe à la ligne (elle débordait de 203 px à 390 px, mesuré), celle de la liste du ciel reste sur une.
+Mesuré dans Chromium à 1 440 × 900 et 390 × 844 (tactile), sur une VM portant une isolation retenue, un blocage pris seul,
+une détection, un instantané recommandé déjà acquitté et un défaut de posture : la fenêtre s'ouvre sur sa carte, ses cinq
+groupes et leurs gestes ; les réponses sur une ligne sous la note à 1 440 px ; au téléphone, aucun défilement horizontal,
+chaque réponse à 44 px ; l'Ack laisse la carte à juger, « ✓ Acknowledged » ; le Skip la sort de To judge, dite en bas ; la
+liste dessine la même carte ; aucune erreur JS. Tests : `tests/unit/test_console_judge_card.py` (judge_card.js exécuté),
+`tests/unit/test_skip.py`, `tests/unit/test_console_judge_batch.py` et les tests de la console qui lisaient l'ancien code ;
+mutants M8344–M8379 (`scripts/mutants/JUG6.py`) ; vingt-huit réancrés (JUG1, JUG3, JUG5, RTT1b, SKY6, VRD1, VP1, VP1b, et M224, M577, M588),
+quatre retirés avec leur code (M6745 « to judge ×1 », M8341 le renvoi d'`openJudgeCard`, M7554 le titre de « ×N », M8150 la
+ligne de To judge qui ouvrait la bulle, remplacée par la fenêtre).
 
 **Le satellite d'un coffre (SAT1, #1271, 27/11).** Jonathan, sur Imladris : le satellite `rsv-…` disait « 0 protected »
 et ne tirait aucun fil, quand le bloc RECOVER du tableau disait « 2 protected · oldest 10.2h », aucune VM « unprotected ».

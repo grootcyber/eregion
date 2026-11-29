@@ -218,8 +218,9 @@ def test_the_table_and_the_configuration_take_the_column_back_first():
 
 
 _LINES = r"""
-const pins = [];
+const pins = [], windows = [];
 const InfraSkyDraw = { pinTo: f => pins.push(f) };
+const showEscModal = (key, focus) => windows.push([key, focus]);
 let full = true, modal = 0;
 const _skyFull = () => full;
 const _tiles = new Map([['k1', { key: 'k1', vm_name: 'vm-Web-01' }], ['k2', { key: 'k2', vm_name: 'vm-data-01' }]]);
@@ -230,10 +231,9 @@ const row = vm => ({ target: { closest: () => ({ dataset: { vm } }) } });
 (function (document) {
   FNS
   const out = {};
-  openJudgeLine('e1'); out.judge = pins.slice();                                         // its tile's bubble
-  try { openJudgeLine('e9'); out.no_tile = 'returned'; } catch (e) { out.no_tile = pins.length === 1 ? 'went on' : 'pinned'; }   // no tile: on to its window, as before
-  // JUG5: a card's « to judge ▸ » in a tile's details opens the card to judge, in the sky too — never the bubble.
-  try { openJudgeCard('e1'); out.details = 'returned'; } catch (e) { out.details = pins.length === 1 ? 'its card' : 'pinned'; }
+  openJudgeLine('e1'); out.judge = [pins.slice(), windows.slice()];                     // its tile pinned, its VM's window on it
+  openJudgeLine('e9'); out.no_tile = [pins.length, windows[1]];                           // no tile: the window of the card alone
+  full = false; openJudgeLine('e1'); out.table_line = [pins.length, windows[2]]; full = true;   // the table: its window, nothing pinned
   _feedLineClick(row('VM-WEB-01')); out.feed = pins.slice(1);                            // its VM's, whatever the case
   _feedLineClick(row('vm-gone')); _feedLineClick(row(undefined)); out.feed_none = pins.length;
   full = false; _feedLineClick(row('vm-web-01')); out.table = pins.length;                          // the table: nothing pinned
@@ -242,12 +242,14 @@ const row = vm => ({ target: { closest: () => ({ dataset: { vm } }) } });
 """
 
 
-def test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky():
-    fns = js_engine.take(JS, "_tileOfCard", "_tileOfVm", "openJudgeLine", "openJudgeCard", "_feedLineClick")
+def test_a_line_of_to_judge_opens_its_vms_window_and_one_of_the_feed_its_tile_s_bubble_in_the_sky():
+    """JUG6 (Jonathan 29/11, « Une seule fenêtre »): a line of To judge opens its VM's window, on its card — in the
+    sky its tile pinned behind it; a card on no tile, its window alone. A line of the feed, its tile's bubble."""
+    fns = js_engine.take(JS, "_tileOfCard", "_tileOfVm", "openJudgeLine", "_feedLineClick")
     got = json.loads(js_engine.run(_LINES.replace("FNS", fns)))
-    assert got["judge"] == [{"a": "k2"}]
-    assert got["no_tile"] == "went on"
-    assert got["details"] == "its card"                    # JUG5: the card to judge itself, never the bubble behind
+    assert got["judge"] == [[{"a": "k2"}], [["k2", "e1"]]]
+    assert got["no_tile"] == [1, [None, "e9"]]
+    assert got["table_line"] == [1, ["k2", "e1"]]
     assert got["feed"] == [{"a": "k1"}]
     assert got["feed_none"] == 2 and got["table"] == 2
 
@@ -280,13 +282,12 @@ let _skyCardFull = false, _skyAuto = null, _skyBubbleLast = '', _skyBubbleGuard 
   FNS
   const out = {};
   _skyBubble(); out.open = [el.hidden, writes, el.html.includes('ISOLATED'), el.html.includes('Approve'), el.html.includes('open its card')];
-  out.judge = [el.html.includes("data-on-click=\"judgeFromBubble\""), el.html.includes('shadow copies deleted'), el.html.includes('sky-judge-note-j1'), el.html.includes('Isolate VM 88%')];
-  out.list_says = { exercise: el.html.includes('⚑ exercise · run'), untimed: el.html.includes('time unreadable'), ip: el.html.includes('Block IP 203.0.113.7:22'),
-                    proposed: [el.html.includes('data-on-click="confirmProposedFromBubble"'), el.html.includes('data-on-click="refuseProposedFromBubble"'), el.html.includes('FromModal')] };
+  out.judge = [el.html.includes('data-on-click="judgeIn"'), el.html.includes('judgeFromBubble'), el.html.includes('note (optional)'),
+               el.html.match(/<button type="button" class="sky-bubble-judge-link" data-on-click="showEscModal" data-click-args="([^"]*)">([^<]*)<\/button>/)];
   _skyBubble(); _skyBubble(); out.at_rest = writes;                                                   // nothing rewritten at rest
   blocked = 'read-only'; _skyBubble(); out.read_only = buttons.filter(b => b.disabled).map(b => b.attrs['data-on-click']);
   blocked = ''; pinned = { a: 'o' }; _skyBubble(); out.out_of_reach = buttons.filter(b => !b.removed).map(b => b.attrs['data-on-click']);
-  pinned = { a: 'a' }; _skyBubble(); out.acked = [el.html.includes('nothing waits here'), el.html.includes('a scan, acknowledged'), buttons.filter(b => b.attrs['data-on-click'] === 'judgeFromBubble').length];
+  pinned = { a: 'a' }; _skyBubble(); out.acked = [el.html.includes('nothing waits here'), el.html.includes('1 to judge · details ▸'), buttons.filter(b => b.attrs['data-on-click'] === 'showEscModal').length];
   pinned = { a: 'o' }; _skyBubble();
   active = buttons[0]; pinned = null; _skyBubble(); out.closed = [el.hidden, focused];                // closed from within
   pinned = { a: 'k' }; _skyCardFull = true; _skyBubble(); out.card_open = el.hidden;                  // its card open: no bubble
@@ -298,21 +299,19 @@ let _skyCardFull = false, _skyAuto = null, _skyBubbleLast = '', _skyBubbleGuard 
 
 def test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards():
     fns = js_engine.take(JS, "_attr", "_on", "_WRITE_HANDLERS", "_OOR_DROPS", "_dropWrites", "_applyReadOnlyGuards", "_skyFocusSig",
-                         "_UNTIMED", "_proposedLine", "_verdictBtns", "_skyBubbleKey", "_skyBubbleHtml", "_skyBubble")
+                         "_skyBubbleKey", "_skyBubbleHtml", "_skyBubble")
     got = json.loads(js_engine.run(_BUBBLE.replace("FNS", fns)))
     assert got["open"] == [False, 1, True, True, True]       # its state, its card's buttons, « open its card ▸ »
     assert got["at_rest"] == 1
     assert "doApproveAction" in got["read_only"] and "skyBubbleClose" not in got["read_only"]
     assert "doApproveAction" not in got["out_of_reach"] and "skyBubbleClose" in got["out_of_reach"]   # nothing written out of reach
     assert got["closed"] == [True, [{"a": "o"}]]             # the focus back on what it was on
-    # JUG1 in the sky (the relecture): its tile's cards to judge, their explanation, a note of its own, three verdicts —
-    # an acknowledged one too, never « nothing waits here ».
-    assert got["judge"] == [True, True, True, True]
-    assert got["acked"] == [False, True, 3]                  # VRD1: no gesture on it, so no « too strong »
-    # All the list says of a card to judge (the second relecture): its exercise — judged « wrong » without it, an exercise's
-    # card would pass for a false alarm —, its time unreadable, the IP a block targets, the verdict a drill proposes with
-    # buttons of the bubble's own (its note), never the modal's.
-    assert got["list_says"] == {"exercise": True, "untimed": True, "ip": True, "proposed": [True, True, False]}
+    # JUG6 (Jonathan 29/11): its tile's cards to judge — an acknowledged one too, never « nothing waits here » —
+    # counted, one way to them: its VM's window, on the first; no verdict, no note of the bubble's own any more.
+    judge_in, from_bubble, note, link = got["judge"]
+    assert (judge_in, from_bubble, note) == (False, False, False)
+    assert link[1:] == ["[&quot;k&quot;,&quot;j1&quot;]", "⚖ 2 to judge · details ▸"]
+    assert got["acked"] == [False, True, 1]
     assert got["card_open"] is True and got["table"] is True
 
 

@@ -274,7 +274,7 @@ def test_the_page_draws_the_sky_in_its_own_place_kept_across_renders():
 # ── The panel (glorfindel.js `_skyPanel`), on a panel of our own ───────────────────────────────────────────────
 _PANEL = r"""
 let writes = 0, html = '', active = null, focus = null, emptied = 0, placed = 0, tileText = 'OOR tile';
-const tile = { removed: [], querySelectorAll: () => ['doSnapshot', 'judgeCard', 'confirmRelease'].map(a => ({
+const tile = { removed: [], querySelectorAll: () => ['doSnapshot', 'judgeIn', 'skipIn', 'confirmRelease'].map(a => ({   // JUG6: a card's answers, never a write
   getAttribute: k => (k === 'data-on-click' ? a : null), remove() { tile.removed.push(a); } })) };
 const box = { childElementCount: 0, scrollTop: 0, hidden: true, style: {},
   replaceChildren() { emptied++; html = ''; this.childElementCount = 0; },

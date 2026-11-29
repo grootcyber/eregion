@@ -124,14 +124,43 @@ la détection : la VM concernée est à trouver avant d'agir ([glorfindel.md](gl
 de retour de la watch »). Les écritures de la voie de retour de la watch elle-même ne font plus de
 carte : comptées sur la règle `data-exfiltration-blob`.
 
-Dans la console, **une ligne de TO JUDGE ouvre sa carte** (ses détails, une note, son verdict), et une
-tuile qui replie plusieurs cartes (« ×6 ») les montre toutes dans ses détails, chacune avec sa raison,
-son explication et son chemin vers le verdict.
-**Plusieurs cartes se jugent d'un geste** (JUG3, #980) : cochées dans TO JUDGE ou dans la fenêtre d'un
-groupe (« to judge ×N »), elles reçoivent un même verdict et une même note, après un récapitulatif ;
-chacune comme par son propre bouton, son verdict puis son acquittement, et compte pour elle seule dans
-les indicateurs. Un échec est dit carte par carte ([design/console.md](design/console.md), « Juger
+Dans la console, **une seule fenêtre par VM, « details », qui juge aussi** (JUG6, #1304, décision de
+Jonathan du 29/11 sur une maquette : « si moi je m'y perds, les autres le seront encore plus »). « details ▸ »
+sur sa tuile et dans sa bulle, et une ligne de TO JUDGE, l'ouvrent sur la carte cliquée ; une tuile qui replie
+plusieurs cartes (« ×6 ») les y montre toutes. **Chaque carte à juger est dessinée de la même façon** dans
+cette fenêtre et dans TO JUDGE (`eregion_console/static/judge_card.js`), avec ce qui aide à répondre — « très
+clair pour les décisions à donner à l'utilisateur, ça fait toute la différence sur l'adoption » (Jonathan) :
+- **sa question** en clair, selon ce que Glorfindel a fait : « Was blocking it right? » (ou isolating) après
+  une action prise seule, « Was “Isolate VM” the right recommendation? » pour une action retenue, « Was this
+  a real threat, worth a card? » pour une détection seule ;
+- **ce qu'on sait, rangé** (« ▸ more ») : Happened, **Glorfindel** (ce qu'il a fait et sa vérification,
+  l'action qu'il recommande et pourquoi elle attend, ou « Did nothing: this card only detects »), To check
+  (ses étapes), Helps (l'exercice, la même IP revue, et **le bilan de sa règle** tel que le rapport le
+  compte, exercices à part : « this rule so far: 5 right · 1 wrong · 0 unsure » — un fait, jamais un verdict
+  donné à la place de l'opérateur) ;
+- **ses réponses** sur une ligne, chacune avec son sens sous son nom (« real threat » ou « good call »,
+  « nothing happened », « real, but too much », « can't tell ») ; après un trait, ce qui ne juge pas
+  maintenant : **⏸ Ack** (vue, jugée plus tard : elle reste dans TO JUDGE) et **↷ Skip** (ci-dessous).
+**Plusieurs cartes se jugent d'un geste** (JUG3, #980) : cochées dans TO JUDGE ou dans la fenêtre d'une VM,
+elles reçoivent un même verdict et une même note — ou, JUG6, un même Ack ou un même Skip —, après un
+récapitulatif qui dit ce que fait le geste ; chacune comme par son propre bouton, et compte pour elle seule
+dans les indicateurs. Un échec est dit carte par carte ([design/console.md](design/console.md), « Juger
 plusieurs cartes »).
+
+**Passer une carte : Skip** (JUG6, #1304 ; Jonathan, 29/11 : « je ne peux pas juste ack, je suis obligé de
+donner une décision ? »). Une carte qu'on ne jugera pas : vue, elle est acquittée et sort de TO JUDGE
+(`escalations.skip` ; le champ `skipped` dit quand, et la note). **Ce n'est jamais un verdict** : les
+verdicts restent trois ; le rapport la compte non jugée et dit combien l'ont été (`skipped` ; « N skipped »
+dans `glorfindel report`, « N skipped (no verdict) » le lundi) ; la mémoire n'en lit rien
+(`memory_keys.card_verdicts` ne lit qu'un verdict), et ce que voit le modèle reste identique à l'octet,
+l'interrupteur de MEM2 éteint (le sha256 de `tests/unit/test_memory_keys.py`, vérifié avec une carte passée,
+`tests/unit/test_skip.py`). Refusé sur une carte déjà jugée, et sur une carte sans décision (rien à juger). Dagorlad ne la compte plus
+« to judge » ; son message Discord se redessine (sa signature prend « skipped », seulement alors) ; aucun
+verdict n'y est plus proposé (VP1).
+Un verdict donné ensuite (`glorfindel verdict`) prend sa place. Depuis la console (sa route,
+`eregion_console/judging.py`) et Discord (**↷ Skip**, `glorfindel/bot_verdict.py` : la carte y est dite
+« skipped, never judged », ses boutons ne revivent pas après un redémarrage du bot). L'**Ack**, lui, laisse
+la carte à juger : c'est « vue, je la jugerai plus tard ».
 
 **Un verdict proposé sur la carte d'exercice attendue** (VP1, #615, `docs/design/drill-banc.md` §8.2).
 Le drill de la semaine déclare la détection qu'il attend (sa règle, sur sa cible, dans un délai après
@@ -193,7 +222,8 @@ part, `undated` (« N card(s) left out: their time carries no time zone… ») ;
 fenêtre à trancher, la compte comme les autres.
 
 Une carte non jugée n'entre pas dans le taux. Un taux calculé sur trois cartes ne dit rien :
-le rapport donne aussi les effectifs.
+le rapport donne aussi les effectifs. Une carte passée (Skip, JUG6) est une carte non jugée : comptée
+dans `unjudged`, et dite à part, `skipped`.
 
 ### Par confiance et par provenance (B4a, #991)
 

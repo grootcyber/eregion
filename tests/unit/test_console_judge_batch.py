@@ -1,7 +1,8 @@
 """JUG3 (#980): judging several cards at once (Jonathan, 20/11, on a mockup, one question at a time).
 
-Cards checked in TO JUDGE, or in the window of a tile's group (« to judge ×N »), then one verdict
-and one note for all:
+Cards checked in TO JUDGE, or in a VM's window (« details », JUG6: « to judge ×N » and its window are
+gone, Jonathan 29/11), then one verdict and one note for all — or, JUG6, one Ack (seen, judged later:
+the cards stay to judge) or one Skip (never judged: they leave To judge), never a verdict:
   1. a summary before anything is written: the count by rule, the note;
   2. the group's window ranged by rule, « select this rule », « select all »;
   3. by the finger on a phone: a box of 20 px in a hit area of 44 × 44 px, the bar's verdicts 44 px
@@ -28,6 +29,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
+JC = (STATIC / "judge_card.js").read_text(encoding="utf-8")
 HTML = (STATIC / "glorfindel.html").read_text(encoding="utf-8")
 STYLE = HTML.split("<style>", 1)[1].split("</style>", 1)[0]
 PHONE = STYLE.split("  @media (max-width: 759px) {\n", 1)[1].split("\n  }\n", 1)[0]
@@ -50,10 +52,13 @@ def _action(name: str) -> str:
 
 def test_each_card_has_a_box_and_the_box_never_opens_the_card():
     body = _fn("renderToJudge")
-    # The line opens its card (JUG1): its box swallows the click, its change checks it.
+    # The line opens its VM's window (JUG6): its box swallows the click, its change checks it — the card's box,
+    # drawn by judge_card.js, its action and its state given by the list.
     assert ("<label class=\"judge-pick\" ${_on('click', 'stop')} title=\"Check it, to judge several cards at once\">"
-            "<input type=\"checkbox\" aria-label=\"Check this card\"${_batch.list.picked.has(c.id) ? ' checked' : ''} "
-            "${_on('change', 'pickJudge', c.id)}></label>") in body
+            "<input type=\"checkbox\" aria-label=\"Check this card\"${o.picked ? ' checked' : ''} "
+            "${pick}></label>") in JC
+    assert "const pick = o.pick === 'pickGroup' ? _on('change', 'pickGroup', id) : _on('change', 'pickJudge', id);" in JC
+    assert "pick: 'pickJudge', picked: _batch.list.picked.has(c.id)," in body
     assert "<label class=\"judge-all\" ${_on('click', 'stop')}><input type=\"checkbox\"" in body
     assert body.rstrip().count("_batchPanel('list')") == 2      # the bar, with cards and without
     # A checked card gone from the list (judged elsewhere, older than 7 days) is let go.
@@ -61,25 +66,27 @@ def test_each_card_has_a_box_and_the_box_never_opens_the_card():
 
 
 def test_a_box_is_read_only_from_a_checkbox():
-    for name in ("pickJudge", "pickAllJudge", "pickGroup", "pickGroupRule", "pickGroupAll"):
+    for name in ("pickJudge", "pickAllJudge", "pickGroup", "pickGroupOf", "pickGroupAll"):
         assert "if (_target instanceof HTMLInputElement && _target.type === 'checkbox')" in _action(name), name
 
 
 def test_nothing_is_written_before_the_summary():
     ask = _action("askBatch")
-    # The verdict, one of three, asked of the cards checked: the summary drawn, nothing sent.
-    # VRD1: and the cause of a « wrong », one of two, or none.
-    assert ("if (!Object.hasOwn(_batch, where) || !_VERDICTS.includes(verdict) || (cause !== undefined && "
+    # The verdict, one of three — or JUG6's Ack or Skip, never a verdict — asked of the cards checked: the summary
+    # drawn, nothing sent. VRD1: and the cause of a « wrong », one of two, or none.
+    assert ("if (!Object.hasOwn(_batch, where) || !_BATCH_GESTURES.includes(verdict) || (cause !== undefined && "
             "!_CAUSES.includes(cause))) return;") in ask
     assert "const _VERDICTS = ['right', 'wrong', 'unsure'];" in JS and "const _CAUSES = ['false_alarm', 'too_strong'];" in JS
+    assert "const _BATCH_GESTURES = [..._VERDICTS, 'ack', 'skip'];" in JS
     assert ("B.ask = { verdict, cause: cause || '', note: B.note.trim(), ids: [...B.picked] }; B.result = null; "
             "_batchRender(where); }") in ask
     assert "_runBatch" not in ask and "_post" not in ask
     # Only the summary's button runs it.
     panel = _fn("_batchPanel")
     assert panel.count("'runBatch'") == 1
-    assert ("<button class=\"action\" ${_on('click', 'runBatch', where)}>Judge ${Number(n)} "
-            "${_attr(_verdictSaid({ verdict: B.ask.verdict, verdict_cause: B.ask.cause }))}</button>") in panel
+    assert "<button class=\"action\" ${_on('click', 'runBatch', where)}>${_attr(go)}</button>" in panel
+    assert ("const go = k === 'ack' ? `Acknowledge ${Number(n)}` : k === 'skip' ? `Skip ${Number(n)}` : "
+            "`Judge ${Number(n)} ${_batchSaid(k, B.ask.cause)}`;") in panel
     assert "runBatch(where) { if (Object.hasOwn(_batch, where)) _runBatch(where); }," in JS
 
 
@@ -87,7 +94,7 @@ def test_the_summary_counts_by_rule_and_says_the_note():
     panel = _fn("_batchPanel")
     assert "B.ask.ids.forEach(id => { const r = _batchRule(_batchCard(id)); byRule.set(r, (byRule.get(r) || 0) + 1); });" in panel
     assert "${[...byRule.entries()].map(([r, k]) => `${Number(k)} × ${_attr(r)}`).join(' · ')}" in panel
-    assert "${B.ask.note ? 'note: ' + _attr(B.ask.note) : 'no note'}" in panel
+    assert "${k === 'ack' ? 'an Ack keeps no note' : B.ask.note ? 'note: ' + _attr(B.ask.note) : 'no note'}" in panel
 
 
 def test_cards_of_several_rules_in_one_selection_are_warned_of():
@@ -115,7 +122,7 @@ def test_each_card_gets_its_verdict_then_its_acknowledgement_each_answer_read():
 def test_one_card_after_the_other_never_at_once():
     run = _fn("_runBatch")
     assert "for (const [k, id] of ids.entries()) {" in run
-    assert "lines.push({ id, label, note: !!note, ...(await _judgeOne(id, verdict, note, cause)) });" in run
+    assert "lines.push({ id, label, note: !!note && verdict !== 'ack', ...(await _gestureOne(id, verdict, note, cause)) });" in run
     assert "Promise.all" not in run
 
 
@@ -125,7 +132,7 @@ def test_a_card_that_fails_is_said_and_stays_checked_the_note_goes_with_its_batc
     assert "if (!B.picked.size) B.note = '';" in run
     panel = _fn("_batchPanel")
     assert "judged ${_attr(v)}, not acknowledged — ${_attr(l.why)} (Ack it on its tile)" in panel
-    assert "not judged — ${_attr(l.why)} (still checked)" in panel
+    assert "not ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged'} — ${_attr(l.why)} (still checked)" in panel
 
 
 def test_a_card_judged_since_the_summary_is_left_as_it_was():
@@ -137,38 +144,45 @@ def test_a_card_judged_since_the_summary_is_left_as_it_was():
     assert "left as it was — no longer to judge (judged elsewhere since the summary?)" in _fn("_batchPanel")
 
 
-def test_a_tile_opens_its_group_from_two_cards_to_judge():
+def test_a_tile_opens_its_vms_window_on_its_first_card_to_judge():
+    """JUG6: « to judge ×N » and its window are gone — the tile's cards to judge open its VM's window, on the first."""
     group = _fn("_renderEscGroup")
     assert "const toJudgeHere = group.filter(x => !x.verdict && _toJudge.some(c => c.id === x.id));" in group
-    assert ("toJudgeHere.length > 1\n      ? `<a class=\"judge-link\" ${_on('click', 'openJudgeGroup', "
-            "toJudgeHere.map(x => x.id).join(','))}") in group
+    assert ("toJudgeHere.length\n      ? `<a class=\"judge-link\" ${_on('click', 'showEscModal', tile ? tile.key : vmName, "
+            "toJudgeHere[0].id)}") in group
+    assert "'openJudgeGroup'" not in JS and "to judge ×${" not in JS
     # Its window before « judged »: the card on top judged, others of the group still to judge.
-    assert group.index("toJudgeHere.length > 1") < group.index("judged: ${_attr(_verdictSaid(e))}")
+    assert group.index("toJudgeHere.length\n") < group.index("judged: ${_attr(_verdictSaid(e))}")
 
 
-def test_the_group_window_ranged_by_rule_keeps_its_cards():
-    opener = _fn("openJudgeGroup")
-    assert "const members = String(idsCsv || '').split(',').filter(id => _escById[id]);" in opener
-    assert "cards: Object.fromEntries(members.map(id => [id, _batchCard(id)])), given: {} });" in opener
-    assert "document.getElementById('modal').dataset.owner = 'judge-group';" in opener
-    win = _fn("_renderJudgeGroup")
-    # An acknowledged card leaves the state: the window reads the cards it opened on.
-    assert "const card = id => _batchCard(id) || B.cards[id] || null;" in win
-    assert "B.ids.forEach(id => { const r = _batchRule(card(id)); if (!byRule.has(r)) byRule.set(r, []); byRule.get(r).push(id); });" in win
-    assert "select this rule</label>" in win and "${_on('change', 'pickGroupRule', rule)}" in win
-    assert "select all ${Number(judgeable.length)}</label>" in win
-    assert "given ? 'judged: ' + _attr(given) : 'not in TO JUDGE'" in win
-    assert ("if (B.given) for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') "
-            "B.given[l.id] = _verdictSaid({ verdict, verdict_cause: cause });") in _fn("_runBatch")
+def test_the_vms_window_holds_its_cards_and_says_what_was_done_in_it():
+    """JUG6: the window's cards — its tile's pending ones and those still to judge, an acknowledged one too (it
+    left the state) —, a box per card to judge and per group, « select all »; a card handled there said at the
+    bottom until it closes."""
+    cards = _fn("_escWinCards")
+    assert "const listed = new Map((_toJudge || []).filter(on).map(c => [c.id, c]));" in cards
+    assert "const out = Object.values(_escById).filter(on).map(e => Object.assign({}, listed.get(e.id) || {}, e));" in cards
+    assert "for (const [id, c] of listed) if (!Object.hasOwn(_escById, id)) out.push(c);" in cards
+    assert "m.dataset.owner = 'esc-window';" in _fn("showEscModal")
+    win = _fn("_renderEscWindow")
+    assert "for (const c of cards) _escWin.seen.set(c.id, c);" in win
+    assert "const gone = [..._escWin.seen.values()].filter(c => !now.has(c.id));" in win
+    assert "select all ${Number(judgeable.length)}</label>" in win and "${_on('change', 'pickGroupAll')}" in win
+    assert "${_attr(_escWin.given[c.id] || 'handled')}" in win
+    assert "${_on('change', 'pickGroupOf', mine.join(','))}" in _fn("_escWindowGroup")
+    assert ("if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') "
+            "_escWin.given[l.id] = done;") in _fn("_runBatch")
 
 
-def test_the_group_window_is_written_only_while_it_is_the_one_open():
-    assert "function _batchRender(where) { where === 'group' ? _judgeGroupAgain() : renderToJudge(); }" in JS
-    again = _fn("_judgeGroupAgain")
-    assert "m.classList.contains('open') && m.dataset.owner === 'judge-group'" in again
-    assert "document.getElementById('modal-title').textContent === _batch.group.title) _renderJudgeGroup();" in again
-    # Redrawn with the list: a card judged elsewhere loses its box.
-    assert "_toJudge = cards; renderToJudge(); _judgeGroupAgain(); Console.setJudgeCount(cards.length);" in _fn("_takeToJudge")
+def test_the_vms_window_is_written_only_while_it_is_the_one_open():
+    assert "function _batchRender(where) { where === 'group' ? _escWindowAgain() : renderToJudge(); }" in JS
+    assert "function _escWindowAgain() { if (_escWinOpen()) _renderEscWindow(); }" in JS
+    opened = _fn("_escWinOpen")
+    assert "m.classList.contains('open') && m.dataset.owner === 'esc-window'" in opened
+    assert "document.getElementById('modal-title').textContent === _escWin.title;" in opened
+    # Redrawn with the list and with the state: a card judged elsewhere loses its box, an Ack is said.
+    assert "_toJudge = cards; renderToJudge(); _escWindowAgain(); Console.setJudgeCount(cards.length);" in _fn("_takeToJudge")
+    assert "    renderInfra();\n    _escWindowAgain();" in _fn("refreshState")
     assert "if (cards) _takeToJudge(cards);" in _fn("refreshObservation")
 
 
@@ -177,8 +191,8 @@ def test_the_30_s_redraw_keeps_what_is_typed_and_where():
     assert "const typed = list ? _typed(list) : null;" in body
     assert body.count("_retype(list, typed);") == 2
     assert "_retype(list, typed);\n  // ?card=<id>: scrolled to once" in body
-    win = _fn("_renderJudgeGroup")
-    assert "const typed = _typed(body);" in win and "_retype(body, typed);" in win
+    win = _fn("_renderEscWindow")
+    assert "const typed = _typed(body), scroll = body.scrollTop" in win and "_retype(body, typed);" in win
     typed, retype = _fn("_typed"), _fn("_retype")
     assert "querySelectorAll('input[id^=\"judge-note-\"]')" in typed       # a card's note, its text
     assert "a.type !== 'checkbox'" in typed                                 # the field the operator is in
@@ -192,9 +206,8 @@ def test_on_a_phone_a_finger_hits_the_box():
     # (the review measured 81 % of it; 100 % since).
     assert ("    .judge-pick { padding: 12px 16px 12px 8px; margin: -12px 0 -12px -8px; align-self: center; "
             "position: relative; z-index: 1; }") in PHONE
-    assert "    .judge-pick input, .judge-all input, .judge-rule input { width: 20px; height: 20px; }" in PHONE
+    assert "    .judge-pick input, .judge-all input { width: 20px; height: 20px; }" in PHONE
     assert "    .judge-all { font-size: 12px; min-height: 44px; }" in PHONE
-    assert "    .judge-rule label { min-height: 44px; font-size: 12px; }" in PHONE
 
 
 def test_on_a_phone_the_bar_takes_a_finger_and_its_note_no_zoom():
@@ -216,7 +229,7 @@ def test_a_list_not_read_again_writes_nothing():
     run = _fn("_runBatch")
     assert ("if (!fresh) { lines.push({ id, label, note: !!note, state: 'fail', why: 'the list could not be read again' }); "
             "continue; }") in run
-    assert run.index("if (!fresh) {") < run.index("if (!_toJudge.some(c => c.id === id))") < run.index("await _judgeOne(")
+    assert run.index("if (!fresh) {") < run.index("if (!_toJudge.some(c => c.id === id))") < run.index("await _gestureOne(")
     assert "refreshObservation" not in run.split("_batchRender(where);\n  await refreshState();", 1)[0]
 
 
@@ -226,9 +239,9 @@ def test_one_batch_at_a_time_for_the_page():
     assert "if (_batchRunning()) { toast('⏳ A batch is being judged: wait for its end'); return; } B.ask =" in ask
     run = _fn("_runBatch")
     assert "  if (!B.ask) return;\n  if (_batchRunning()) { toast('⏳ A batch is being judged: wait for its end'); return; }" in run
-    # The group's window opened again during its batch: as it is, never reset under it.
-    opener = _fn("openJudgeGroup")
-    assert "  if (!B.running) {\n" in opener
+    # The VM's window opened again during its batch: as it is, never reset under it.
+    opener = _fn("showEscModal")
+    assert "    if (!B.running) Object.assign(B, { picked: new Set(), ask: null, result: null, note: '' });" in opener
     assert "running: ''" not in opener
 
 
@@ -248,3 +261,26 @@ def test_the_summary_counts_every_rule_name():
 def test_on_a_phone_a_tile_s_link_to_judge_takes_a_finger():
     assert ("    a.judge-link { position: relative; z-index: 1; padding: 14px 10px; margin: -14px -10px -14px auto; }"
             in PHONE)
+
+
+def test_ack_and_skip_for_all_never_a_verdict():
+    """JUG6: a batch's Ack posts the card's acknowledgement, its Skip the card's skip with the note — never a verdict;
+    a verdict goes as its own button sends it (_judgeOne)."""
+    one = _fn("_gestureOne")
+    assert "if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);" in one
+    assert ("const r = how === 'skip' ? await _post(`/api/escalations/${_seg(id)}/skip`, { note }) : "
+            "await _post(`/api/action/ack/${_seg(id)}`);") in one
+    assert "if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };" in one
+    panel = _fn("_batchPanel")
+    assert "${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>" in panel and "${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>" in panel
+    assert "Acknowledge ${cards}? Seen, never judged: they stay to judge." in panel
+    assert "Skip ${cards}? Never judged: they leave To judge, counted not judged." in panel
+
+
+def test_a_groups_ack_only_where_nothing_is_to_judge():
+    """JUG6: in a VM's window a card to judge has its own Ack; a group's Ack would acknowledge it unread — it stays
+    only on a group with nothing to judge (posture, housekeeping), its one gesture."""
+    gestures = _fn("_escGroupGestures")
+    assert "  const ack = group.some(_isDecisionCard) ? '' : `<button class=\"action\" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>`;" in gestures
+    assert "return `${own}${ack}<button class=\"action\" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`;" in gestures
+

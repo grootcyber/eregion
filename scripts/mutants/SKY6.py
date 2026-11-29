@@ -25,6 +25,7 @@ SK_JS = "eregion_console/static/infra_sky.js"
 GF_JS = "eregion_console/static/glorfindel.js"
 
 _T = "tests/unit/test_console_sky_lists.py::"
+JC_JS = "eregion_console/static/judge_card.js"     # JUG6: the card to judge, drawn one way
 
 MUTANTS = [
     ("M8140", "the lists always in a wide window's places, in a box nearly square too (SKY6)", SK_JS,
@@ -50,9 +51,6 @@ MUTANTS = [
     ("M8149", "the sky's layout on a phone: its tabs without To judge and the feed (SKY6)", GF_JS,
      "function _skyFull() { return _infraView() === 'sky' && !_isPhone() && !_configMode; }",
      "function _skyFull() { return _infraView() === 'sky' && !_configMode; }"),
-    ("M8150", "a line of To judge in the sky opens its window, not its tile's bubble (SKY6)", GF_JS,
-     "  if (_skyFull() && typeof InfraSkyDraw !== 'undefined') { const r = _tileOfCard(escId);",
-     "  if (false) { const r = _tileOfCard(escId);"),
     ("M8151", "a line of the feed in the sky opens nothing (SKY6)", GF_JS,
      "  if (r) InfraSkyDraw.pinTo({ a: r.key });\n}\ndocument.getElementById('feed-list').addEventListener('click', _feedLineClick);",
      "}\ndocument.getElementById('feed-list').addEventListener('click', _feedLineClick);"),
@@ -77,8 +75,9 @@ MUTANTS = [
      "const dx = dy >= c.r ? 0 : dy <= 0 ? c.r : Math.sqrt(c.r * c.r - dy * dy);", "const dx = dy >= c.r ? 0 : Math.sqrt(c.r * c.r - dy * dy);"),
     ("M8186", "a corner's list as tall as its content: a feed of 52 lines over the circle and the legend (SKY6, the relecture)", SK_JS,
      "      return { w, h: Math.min(h, cap), maxH: Number.isFinite(cap) ? cap : null };", "      return { w, h, maxH: null };"),
-    ("M8187", "the bubble without its tile's cards to judge: one acknowledged said « nothing waits here », no verdict (SKY6, the relecture)", GF_JS,
-     "    + (verdicts ? `<div class=\"sky-bubble-h\">TO JUDGE</div>${verdicts}` : '')", "    + ''"),
+    ("M8187", "the bubble without its tile's cards to judge: an acknowledged one nowhere to be judged from it (SKY6, JUG6)", GF_JS,
+     '    + judgeLink\n',
+     ''),
     ("M8188", "To judge and the feed back at their top at each refresh (SKY6, the relecture)", GF_JS,
      "  kept.forEach(([e, top]) => { if (e.scrollTop !== top) e.scrollTop = top; });\n", ""),
     ("M8189", "the lists' places kept out of the sky: a phone's legend at a desktop's width (SKY6, the relecture)", GF_JS,
@@ -96,17 +95,21 @@ MUTANTS = [
      "  if (!at.clear && el.dataset.auto) { _skyAuto = null; el.hidden = true; el.replaceChildren(); el.dataset.auto = ''; _skyBubbleLast = _skyBubbleGuard = ''; return; }\n", ""),
     ("M8227", "the bubble as tall as its content: its height never bounded to its room (SKY6, the second relecture)", GF_JS,
      "  if (el.style.maxHeight !== most) el.style.maxHeight = most;\n  if (el.style.left", "  if (el.style.left"),
-    ("M8228", "the bubble without the verdict a drill proposes: no Confirm, no Refuse (SKY6, the second relecture)", GF_JS,
-     "${exercise}${proposed}${why", "${exercise}${why"),
-    ("M8229", "the bubble without its card's exercise: judged « wrong », an exercise taken for a false alarm (SKY6, the second relecture)", GF_JS,
-     "${untimed}${exercise}${proposed}", "${untimed}${proposed}"),
-    ("M8230", "the bubble's card without the IP its block targets (SKY6, the second relecture)", GF_JS,
-     "const what = (c.action ? actionLabelVerb(c.action) : escTitle(c)) + target + pct, why", "const what = (c.action ? actionLabelVerb(c.action) : escTitle(c)) + pct, why"),
+    ("M8228", 'a card to judge without the verdict a drill proposes: no Confirm, no Refuse (SKY6, JUG6)', JC_JS,
+     '${_proposedLine(c, where)}<div class="jc-q">',
+     '<div class="jc-q">'),
+    ("M8229", 'a card to judge without its exercise: judged « wrong », an exercise taken for a false alarm (SKY6, JUG6)', JC_JS,
+     '  if (c.exercise) out.push(`<span class="jc-hint jc-ex"',
+     '  if (false) out.push(`<span class="jc-hint jc-ex"'),
+    ("M8230", 'a card to judge without the IP its block targets (SKY6, JUG6)', JC_JS,
+     '${_attr(title + target + pct)}',
+     '${_attr(title + pct)}'),
     ("M8231", "in a tall window, the card laid over the lists under the circle (SKY6, the second relecture)", GF_JS,
      "  const under = full && wrap.dataset.arr === 'below' && avoid && avoid.length ? Math.min(...avoid.filter(o => o.y > w.height / 2).map(o => o.y), y1) : y1;",
      "  const under = y1;"),
-    ("M8232", "the bubble's card without its time unreadable (SKY6, the second relecture)", GF_JS,
-     "</div>${untimed}${exercise}", "</div>${exercise}"),
+    ("M8232", 'a card to judge without its time unreadable (SKY6, JUG6)', JC_JS,
+     "${o.line ? _jcTarget(c) : ''}${untimed}${body}",
+     "${o.line ? _jcTarget(c) : ''}${body}"),
 ]
 
 TESTS = {
@@ -120,8 +123,7 @@ TESTS = {
     "M8147": f"{_T}test_the_table_and_the_configuration_take_the_column_back_first",
     "M8148": f"{_T}test_the_column_s_nodes_are_moved_into_the_sky_and_back_never_copied",
     "M8149": f"{_T}test_the_sky_takes_the_lists_on_a_desktop_s_360_only",
-    "M8150": f"{_T}test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky",
-    "M8151": f"{_T}test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky",
+    "M8151": f"{_T}test_a_line_of_to_judge_opens_its_vms_window_and_one_of_the_feed_its_tile_s_bubble_in_the_sky",
     "M8152": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
     "M8153": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
     "M8154": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
@@ -141,9 +143,9 @@ TESTS = {
     "M8225": f"{_T}test_a_tall_bubble_is_made_shorter_to_find_room_off_the_lists_or_says_there_is_none",
     "M8226": f"{_T}test_the_bubble_is_held_off_the_lists_in_every_arrangement_and_by_itself_opens_only_with_room",
     "M8227": f"{_T}test_the_bubble_is_held_off_the_lists_in_every_arrangement_and_by_itself_opens_only_with_room",
-    "M8228": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
-    "M8229": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
-    "M8230": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
+    "M8228": 'tests/unit/test_console_judge_card.py::test_a_proposed_verdict_on_its_card_confirms_with_that_places_note',
+    "M8229": 'tests/unit/test_console_judge_card.py::test_folded_the_head_the_question_and_the_answers_unfolded_what_is_known_ranged',
+    "M8230": 'tests/unit/test_console_judge_card.py::test_the_list_line_opens_its_vms_window_the_windows_card_does_not',
     "M8231": f"{_T}test_in_a_tall_window_the_card_is_held_above_the_lists",
-    "M8232": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
+    "M8232": 'tests/unit/test_console_judge_card.py::test_a_card_whose_time_cannot_be_read_says_it_and_dates_nothing',
 }

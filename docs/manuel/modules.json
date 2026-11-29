@@ -4101,6 +4101,32 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-judge-window",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "One window per VM, details, that judges too: each card drawn one way there and in To judge, with its question, what is known, what each answer means and its rule's record",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "JUG6"
+   ],
+   "issue": 1304,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-judge-skip",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "Skip: a card seen and never judged leaves To judge, never a verdict, the memory reading nothing of it; from the console, Discord, and for several at once",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "JUG6"
+   ],
+   "issue": 1304,
+   "doc": "docs/observation.md"
+  },
+  {
    "id": "k-vm-card",
    "composant": "console",
    "poste": "k-voir",

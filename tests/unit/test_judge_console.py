@@ -1,5 +1,7 @@
 """JUG1 (#760): the console shows each card to judge — a line of TO JUDGE opens its card, and a tile
-that folds several cards shows every one of them, each readable and judged on its own.
+that folds several cards shows every one of them, each readable and judged on its own. JUG6 (#1304,
+Jonathan 29/11): one window, its VM's « details », opened on the card — the card drawn there as the
+list draws it (eregion_console/static/judge_card.js; run in tests/unit/test_console_judge_card.py).
 
 On the bench, 12/11, 10:58 UTC: the six cards of an NSG were folded on its tile (« ×6 ») and its
 details showed the first only; a line of TO JUDGE did not open; only Discord showed each card. And
@@ -26,6 +28,7 @@ from .console_client import console  # noqa: E402
 
 VM = "/subscriptions/s/resourceGroups/rg-app/providers/Microsoft.Compute/virtualMachines/web"
 JS = Path(__file__).resolve().parents[2] / "eregion_console/static/glorfindel.js"
+JC = Path(__file__).resolve().parents[2] / "eregion_console/static/judge_card.js"
 
 
 @pytest.fixture(autouse=True)
@@ -95,29 +98,36 @@ def test_the_card_on_its_tile_says_it_ran_and_holds_nothing_to_approve():
 # ── a line of TO JUDGE opens its card ──────────────────────────────────────────────────────────
 
 def test_a_line_of_to_judge_opens_its_card():
-    js = _js()
+    """JUG5, JUG6: a line opens its VM's window, on its card (in the sky, its tile pinned behind)."""
+    js, jc = _js(), JC.read_text()
     render = _function(js, "function renderToJudge()")
-    assert "id=\"judge-${id}\" ${_on('click', 'openJudgeLine', c.id)}" in render     # JUG5: in the sky, its bubble; else its card
+    assert "return _jcHtml(c, 'list', { line: true," in render
+    assert "const line = o.line ? ` ${_on('click', 'openJudgeLine', id)} title=\"Open its VM's details, on this card\"` : '';" in jc
+    assert "id=\"${where === 'list' ? 'judge-' : 'jc-'}${_attr(id)}\"${line}>" in jc
     # Its note, its buttons and the run's link keep their click: the line does not open under them.
-    assert "<div class=\"judge-actions\" ${_on('click', 'stop')}>" in render
-    assert "encodeURIComponent(c.exercise_run)}\" ${_on('click', 'stop')}>" in render
+    assert "<div class=\"judge-actions jc-answers\" ${_on('click', 'stop')}>" in jc
+    assert "encodeURIComponent(c.exercise_run)}\" ${_on('click', 'stop')}>" in jc
+    line = _function(js, "function openJudgeLine(escId)")
+    assert "showEscModal(r ? r.key : null, escId);" in line and "InfraSkyDraw.pinTo({ a: r.key })" in line
     actions = js[js.index("const ACTIONS = {"):js.index("\n};\n", js.index("const ACTIONS = {"))]
-    assert "\n  openJudgeCard," in actions and "\n  openJudgeLine," in actions
-    assert ("judgeFromModal(id, verdict, cause) { judgeCard(id, verdict, cause, 'judge-modal-note'); closeModal(); },"
-            in actions)
+    assert "\n  openJudgeLine," in actions and "openJudgeCard" not in actions and "judgeFromModal" not in actions
+    assert "judgeCard(id, verdict, cause, _jcNote(where, id)); }," in actions
 
 
 def test_the_opened_card_shows_its_details_and_its_verdict():
-    js = _js()
-    opened = _function(js, "function openJudgeCard(escId)")
-    # The card as TO JUDGE carries it, completed by the store's pending card when there is one.
-    assert "const listed = _toJudge.find(c => c.id === escId);" in opened
-    assert "Object.assign({}, listed || {}, _escById[escId] || {})" in opened
-    # What the card says, the same body as on its tile.
-    assert "${_cardBody(e, vmName)}${_cardSteps(e)}" in opened
-    # VRD1: the verdicts of TO JUDGE, the cause of a « wrong » with them (tests/unit/test_verdict_cause_console.py).
-    assert "${_verdictBtns(listed, 'judgeFromModal')}" in opened
-    assert '<input id="judge-modal-note"' in opened
+    js, jc = _js(), JC.read_text()
+    # The card as TO JUDGE carries it, completed by the store's pending card when there is one (JUG6: its VM's window).
+    cards = _function(js, "function _escWinCards()")
+    assert "Object.assign({}, listed.get(e.id) || {}, e)" in cards
+    # What the card says, ranged: Happened, Glorfindel, To check, Helps (judge_card.js).
+    known = _function(jc, "function _jcKnown(c, vmName, oor)")
+    for said in ("<dt>Happened</dt><dd>${_targetNote(c, vmName)}<div>${_attr(c.reason || '')}</div>${explanation}${enquiry}</dd>",
+                 "<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>",
+                 "${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}"):
+        assert said in known, said
+    # VRD1: the verdicts, the cause of a « wrong » with them; its own note (tests/unit/test_verdict_cause_console.py).
+    answers = _function(jc, "function _jcAnswers(c, where)")
+    assert "<input id=\"${_attr(_jcNote(where, id))}\" placeholder=\"note (optional): why\" maxlength=\"300\">" in answers
     judge = _function(js, "async function judgeCard(escId, verdict, cause, noteId)")
     assert "document.getElementById(noteId || 'judge-note-' + escId)" in judge
 
@@ -128,21 +138,18 @@ def test_a_folded_tile_shows_every_card_each_judged_on_its_own():
     """The NSG's six cards, 12/11: every card of the group through `_cardDetail`, its own reason,
     its own explanation, its own way to its verdict — never the first one's alone."""
     js = _js()
-    modal = _function(js, "function showEscModal(key)")
-    assert "const body = count > 1" in modal
-    assert "${group.map(g => _cardDetail(g, vmName, true)).join('')}" in modal
-    assert "${_cardDetail(e, vmName, false)}${query}${steps}" in modal
-    assert "${_attr(e.reason || '')}" not in modal                        # the first's reason only: gone
-    detail = _function(js, "function _cardDetail(e, vmName, own)")
-    for said in ("_attr(escTitle(e))", "_attr(String(e.id || '').slice(0, 8))", "_judgeWay(e)", "_escCtx(e, ",
-                 "${_cardBody(e, vmName)}${rest}"):
+    group = _function(js, "function _escWindowGroup(group, tile, judgeable)")
+    assert "const cards = group.map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)\n    : _jcHtml(g, 'w', {" in group
+    assert "${_attr(e.reason || '')}" not in group                        # the first's reason only: gone
+    detail = _function(js, "function _cardDetail(e, vmName)")
+    for said in ("_attr(escTitle(e))", "_attr(String(e.id || '').slice(0, 8))", "_escCtx(e, ",
+                 "${head}${_cardBody(e, vmName)}"):
         assert said in detail, said
     body = _function(js, "function _cardBody(e, vmName)")
     for said in ("_attr(e.reason || '')", "_attr(e.explanation)", "_executedDetail(e)", "_targetNote(e, vmName)"):
         assert said in body, said
     assert "• ${_attr(st)}</div>" in _function(js, "function _cardSteps(e)")
-    way = _function(js, "function _judgeWay(e)")
-    assert "_on('click', 'openJudgeCard', e.id)" in way and "judged: ${_attr(_verdictSaid(e))}" in way
+    assert "function _judgeWay(" not in js and "if (c.verdict) return `judged: ${_verdictSaid(c)}`;" in js
     assert "_NOT_DECISIONS.has(e.escalation_type)" in _function(js, "function _isDecisionCard(e)")
 
 
@@ -168,9 +175,9 @@ def test_two_identity_cards_on_their_tile_keep_each_their_plan_and_its_verify():
              if e["escalation_type"] == "identity_change"]
     assert sorted(e["identity_plan"]["items"][0]["what"] for e in cards) == ["révoquer app-a", "révoquer app-b"]
     js = _js()
-    detail = _function(js, "function _cardDetail(e, vmName, own)")
-    assert "const rest = own ? `${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}` : '';" in detail
-    assert "${head}${_cardBody(e, vmName)}${rest}" in detail
+    detail = _function(js, "function _cardDetail(e, vmName)")
+    assert "${head}${_cardBody(e, vmName)}${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}" in detail
+    assert "${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}" in JC.read_text()   # a card to judge too
     plan = js[js.index("function _identityPlan(e)"):js.index("function _cardDetail(")]
     assert "_on('click', 'verifyIdentity'" in plan
     assert "${_attr(e.proposed_query.trim())}</pre>" in _function(js, "function _cardQuery(e)")
@@ -218,10 +225,10 @@ def test_to_judge_by_the_console_holds_a_card_without_a_time_zone_flagged():
 def test_the_page_says_a_card_without_a_time_zone_never_dates_it():
     """The line says « time unreadable » and dates nothing; any age the page computes refuses a time
     without a zone — a browser would take it for its own local time."""
-    js = _js()
-    render = _function(js, "function renderToJudge() {")
-    assert "c.time_unreadable ?" in render and "⚠ time unreadable" in render
-    assert "${c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '')}" in render
+    js, jc = _js(), JC.read_text()
+    card = _function(jc, "function _jcHtml(c, where, o)")
+    assert "c.time_unreadable ?" in card and "⚠ time unreadable" in card
+    assert "const when = c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '');" in card
     rel = _function(js, "function _relTime(iso) {")
     assert "if (!_ZONED.test(String(iso).trim()) || Number.isNaN(t)) return 'time unreadable';" in rel
     zoned = re.search(r"const _ZONED = /(.*)/i;", js).group(1).replace("\\\\", "\\")

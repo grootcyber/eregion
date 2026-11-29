@@ -42,8 +42,8 @@ MUTANTS = [
      '    if esc.rule_of(card) != exp.rule:\n        return _said("rule")\n',
      ""),
     ("M5930", "a proposal refused proposed again at the next pass (VP1)", ESC,
-     " and not e.get(PROPOSED_FIELD) and not e.get(PROPOSED_REFUSED))\n",
-     " and not e.get(PROPOSED_FIELD))\n"),
+     " and not e.get(PROPOSED_FIELD) and not e.get(PROPOSED_REFUSED)\n",     # JUG6: a skipped card's line after it
+     " and not e.get(PROPOSED_FIELD)\n"),
     ("M5931", "a real card may carry a proposal: any decision card is proposable (VP1)", ESC,
      '    return (is_decision(e) and e.get("source") == "exercise" and bool(e.get("exercise_run"))\n',
      "    return (is_decision(e)\n"),

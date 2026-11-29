@@ -1048,16 +1048,15 @@ function _renderEscGroup(group, tile) {
   // Observation (docs/observation.md): was this recommendation right? Decision cards only.
   const isDecision = !isRule && !_NOT_DECISIONS.has(e.escalation_type)
     && !String(e.signal_id || '').startsWith('reassert-');
-  // The verdict is given in one place, TO JUDGE (decision of 26/10): the card leads there.
-  // JUG3: a group of several cards to judge opens its window, where they are judged at once.
+  // JUG6 (Jonathan 29/11, « Une seule fenêtre »): its cards to judge open its VM's window — « details » —, on the first
+  // one, each card there with its answers; never a window of their own (« to judge ×N », JUG3's, is gone).
   const toJudgeHere = group.filter(x => !x.verdict && _toJudge.some(c => c.id === x.id));
-  // Its window first: the card on top judged (not acknowledged), others of the group still to judge.
   const verdictBtns = isDecision
-    ? (toJudgeHere.length > 1
-      ? `<a class="judge-link" ${_on('click', 'openJudgeGroup', toJudgeHere.map(x => x.id).join(','))} title="Its cards to judge, several at once">to judge ×${Number(toJudgeHere.length)} ▸</a>`
+    ? (toJudgeHere.length
+      ? `<a class="judge-link" ${_on('click', 'showEscModal', tile ? tile.key : vmName, toJudgeHere[0].id)} title="Its details: each card with its question and its answers">${toJudgeHere.length > 1 ? `${Number(toJudgeHere.length)} to judge` : 'to judge'} ▸</a>`
       : e.verdict
       ? `<span style="font-size:9px;color:var(--dim);margin-left:auto">judged: ${_attr(_verdictSaid(e))}</span>`
-      : `<a class="judge-link" ${_on('click', 'focusJudge', e.id)} title="Give it a verdict in TO JUDGE">to judge ▸</a>`)
+      : '')
     : '';
   // mode_hold/write_blocked/action_failed: type already encoded in title, keep ctx lean
   const ctxParts = _escCtx(e, pct, isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1);
@@ -1502,31 +1501,17 @@ function _skyBubbleHtml(r) {
   const state = s.p === 'both' ? ['ISOLATED · BLOCKED', 'red'] : s.p === 'isolated' ? ['ISOLATED', 'red'] : s.p === 'blocked' ? ['BLOCKED', 'orange']
     : s.r === 'restoring' ? ['RESTORING', 'green'] : null;
   const mine = ((_skyCtx && _skyCtx.vmEscs) || []).filter(e => _onTile(e, r));
-  // JUG1 in the sky (the relecture): the tile's cards to judge — an acknowledged one too —, their explanation, a note
-  // and their three verdicts, as the card's own window gives them (judgeFromModal's way: judgeCard, its own note).
+  // JUG6 (Jonathan 29/11): the tile's cards to judge — an acknowledged one too — counted, one way to them: its VM's
+  // window, on the first; never verdicts of the bubble's own (one card, drawn one way, judge_card.js).
   const judge = (_toJudge || []).filter(c => _onTile(c, r));
-  const verdicts = judge.map(c => {
-    const pct = c.confidence ? ` ${Math.round(c.confidence * 100)}%` : '', id = _attr(c.id), ap = c.action_params || {};
-    const target = ap.ip ? ` ${ap.ip}${ap.port ? ':' + ap.port : ''}` : '';         // the IP a block targets, as the list says it
-    const what = (c.action ? actionLabelVerb(c.action) : escTitle(c)) + target + pct, why = c.explanation || c.reason || '';
-    // What the list says of it, the judge's own (the second relecture): its time unreadable, its exercise (judged « wrong »
-    // without it, an exercise's card would be taken for a false alarm), the verdict a drill proposes, its buttons the
-    // bubble's (confirmProposedFromBubble: the note of the bubble).
-    const untimed = c.time_unreadable ? `<div class="sky-bubble-why" style="color:var(--yellow)" title="${_attr(_UNTIMED)}">⚠ time unreadable — judge it all the same</div>` : '';
-    const exercise = c.exercise ? `<div class="sky-bubble-why" style="color:var(--blue)" title="An injector's exercise window covered this VM at that time. A window is the injectors' claim: check the run before trusting it.">⚑ exercise${c.exercise_run ? ` · run <a href="/runs/${encodeURIComponent(c.exercise_run)}" ${_on('click', 'stop')}>${_attr(c.exercise_run)}</a> — check the run ▸` : ' — check the run'}</div>` : '';
-    const proposed = _proposedLine(c, true).split('data-on-click="confirmProposedFromModal"').join('data-on-click="confirmProposedFromBubble"')
-      .split('data-on-click="refuseProposedFromModal"').join('data-on-click="refuseProposedFromBubble"');
-    return `<div class="sky-bubble-judge"><div class="sky-bubble-what">${_attr(what)}</div>${untimed}${exercise}${proposed}${why ? `<div class="sky-bubble-why">${_attr(why)}</div>` : ''}`
-      + `<div class="judge-actions"><input id="sky-judge-note-${id}" placeholder="note (optional): why" maxlength="300">`
-      + `${_verdictBtns(c, 'judgeFromBubble')}</div></div>`;
-  }).join('');
+  const judgeLink = judge.length ? `<button type="button" class="sky-bubble-judge-link" ${_on('click', 'showEscModal', r.key, judge[0].id)}>⚖ ${Number(judge.length)} to judge · details ▸</button>` : '';
   return `<div class="sky-bubble-head"><span class="sky-bubble-name">${_attr(r.label || r.vm_name || r.key)}</span>`
     + `<button type="button" class="sky-bubble-open" ${_on('click', 'skyOpenCard')}>open its card ▸</button>`
     + `<button type="button" class="sky-card-x" ${_on('click', 'skyBubbleClose')} title="Close (Esc)" aria-label="Close the bubble">✕</button></div>`
     + (state ? `<div class="sky-bubble-state t-${state[1]}">${state[0]}</div>` : '')
     + (mine.length ? `<div class="sky-bubble-cards">${_groupEscs(mine).map(g => _renderEscGroup(g, r)).join('')}</div>` : '')
-    + (verdicts ? `<div class="sky-bubble-h">TO JUDGE</div>${verdicts}` : '')
-    + (mine.length || verdicts ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
+    + judgeLink
+    + (mine.length || judgeLink ? '' : '<div class="sky-bubble-calm">nothing waits here</div>');
 }
 function _skyBubble() {
   const el = document.getElementById('sky-bubble');
@@ -3657,16 +3642,6 @@ async function doRestore(vmName, escId, before) {
   }
 }
 
-// A card's verdict is given in TO JUDGE: highlight it there. A card older than TO JUDGE's
-// 7 days is judged from the CLI.
-function focusJudge(escId) {
-  const el = document.getElementById('judge-' + escId);
-  if (!el) { toast(`Not in TO JUDGE (older than 7 days?) — glorfindel verdict ${escId} right|wrong|unsure`); return; }
-  document.querySelectorAll('.judge-item.focus').forEach(x => x.classList.remove('focus'));
-  el.classList.add('focus');
-  el.scrollIntoView({ block: 'nearest' });
-}
-
 // ── Observation: what to judge, and the week's count ───────────────────────────
 // The operator's daily task during an observation (docs/observation.md): give each
 // decision card a verdict. The list holds the last 7 days' cards without one — pending
@@ -3690,7 +3665,7 @@ async function _toJudgeNow() {
   } catch (e) { return null; }
 }
 function _takeToJudge(cards) {
-  _toJudge = cards; renderToJudge(); _judgeGroupAgain(); Console.setJudgeCount(cards.length);
+  _toJudge = cards; renderToJudge(); _escWindowAgain(); Console.setJudgeCount(cards.length);
 }
 
 // VP1c (#920): the card's time carries no time zone, or cannot be read — kept in the list whatever the
@@ -3735,48 +3710,10 @@ function renderToJudge() {
   for (const id of [..._batch.list.picked]) if (!_toJudge.some(c => c.id === id)) _batch.list.picked.delete(id);
   const allPicked = _batch.list.picked.size === _toJudge.length;
   list.innerHTML = `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + _toJudge.map(c => {
-    const disruptive = ['isolate_vm', 'block_suspicious_ip'].includes(c.action);
-    const pct = c.confidence ? ` ${Math.round(c.confidence * 100)}%` : '';
-    // Judge on the evidence: the IP a block targets, the rule that fired, and the model's
-    // own explanation — `reason` is often only the gate's wording (a mode hold).
-    const p = c.action_params || {};
-    const target = p.ip ? ` ${p.ip}${p.port ? ':' + p.port : ''}` : '';
-    // A detection-only card recommends nothing: its title says what was detected.
-    const what = (c.action ? actionLabelVerb(c.action) : escTitle(c)) + target + pct;
-    const why = c.explanation || c.reason || '';
-    // AL1c: a card of the control plane or of an identity names what it is about, never a VM it
-    // was anchored on; one from before AL1c keeps its ⚓, and says it may not be about that VM
-    // (on the first VM online, or on the VM itself: the card cannot tell which).
-    const t = _targetOf(c);
-    // SLF1 (#929): a detection attributed to no VM says so, with its candidates — never the name of
-    // the VM it is filed on.
-    const loose = _unattributed(c);
-    const vm = t ? (t.kind === 'control_plane' ? _TARGET_KINDS[t.kind]
-      : (t.kind === 'identity' ? (t.identity_type || 'identity') : _TARGET_KINDS[t.kind]) + ' ' + (t.name || '?'))
-      : loose ? _unattributedTxt(loose)
-      : (c.resource_id || '').split('/').pop();
-    const anchored = !t && (_isAnchored(c) || !!loose);
-    const times = c.occurrences > 1 ? ` · ${Number(c.occurrences)}×` : '';
-    const id = _attr(c.id);
-    // JUG1: the line opens its card (its details, its verdict); its own note and buttons keep the click.
-    return `<div class="judge-item${disruptive ? ' disruptive' : ''}${c.id === _focusCard ? ' focus' : ''}" id="judge-${id}" ${_on('click', 'openJudgeLine', c.id)} title="Open the card">
-      <div class="judge-head">
-        <label class="judge-pick" ${_on('click', 'stop')} title="Check it, to judge several cards at once"><input type="checkbox" aria-label="Check this card"${_batch.list.picked.has(c.id) ? ' checked' : ''} ${_on('change', 'pickJudge', c.id)}></label>
-        <span class="judge-what" style="color:${disruptive ? 'var(--red)' : 'var(--orange)'}">${_attr(what)}</span>
-        <span style="flex:1"></span>
-        <span class="judge-ts">${c.time_unreadable ? '' : (c.first_seen ? _relTime(c.first_seen) : '')}${times}</span>
-      </div>
-      ${c.time_unreadable ? `<div class="judge-why judge-untimed" style="-webkit-line-clamp:1;color:var(--yellow)" title="${_attr(_UNTIMED)}">⚠ time unreadable — judge it all the same</div>` : ''}
-      <div class="judge-why judge-target" style="-webkit-line-clamp:1;color:var(--text)" title="${anchored ? _attr(_DETECTION_ONLY.has(c.escalation_type) ? _FILED_BEFORE : 'The detection does not name this VM: the card is only filed on it') : _attr((t && t.limit) || c.resource_id || '')}">${anchored ? '⚓ ' : (t ? '🎯 ' : '')}${_attr(vm)}${c.rule_name ? ` · rule ${_attr(c.rule_name)}` : ''}${c.ttp ? ` · ${_attr(c.ttp)}` : ''}${c.severity === 'critical' ? ' · <b style="color:var(--red)">critical</b>' : ''}</div>
-      ${c.exercise ? `<div class="judge-why" style="-webkit-line-clamp:1;color:var(--blue)" title="An injector's exercise window covered this VM at that time. A window is the injectors' claim: check the run before trusting it.">⚑ exercise${c.exercise_run ? ` · run <a href="/runs/${encodeURIComponent(c.exercise_run)}" ${_on('click', 'stop')}>${_attr(c.exercise_run)}</a> — check the run ▸` : ' — check the run'}</div>` : ''}
-      ${_proposedLine(c)}
-      ${c.recurrence ? `<div class="judge-why" style="-webkit-line-clamp:1;color:var(--yellow)" title="An earlier card on the same IP: in observation nothing is blocked, so a scanner comes back">↻ same IP seen ${_attr(c.recurrence.previous)}× in 7 days — last ${c.recurrence.last_seen ? _relTime(c.recurrence.last_seen) : ''}${c.recurrence.last_verdict ? ', judged ' + _attr(c.recurrence.last_verdict) : ''}</div>` : ''}
-      <div class="judge-why" title="${_attr(why)}">${_attr(why)}</div>
-      <div class="judge-actions" ${_on('click', 'stop')}>
-        <input id="judge-note-${id}" placeholder="note (optional): why" maxlength="300">
-        ${_verdictBtns(c, 'judgeCard')}
-      </div>
-    </div>`;
+    // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
+    // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
+    return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
+      focus: c.id === _focusCard, vmName: _ownTile(c) || String(c.resource_id || '').split('/').pop() });
   }).join('') + _batchPanel('list');
   _retype(list, typed);
   // ?card=<id>: scrolled to once, the first time it is in the list.
@@ -3787,21 +3724,25 @@ function renderToJudge() {
 }
 
 // ── Judging several cards at once (JUG3, #980, Jonathan 20/11 on a mockup) ─────────────────
-// Cards checked in TO JUDGE, or in the window of a group (« ×N »), then one verdict and one note for
-// all. Each card gets exactly what its own button gives it — its verdict and the note, then its
+// Cards checked in TO JUDGE, or in a VM's window (« details », JUG6), then one verdict and one note for
+// all — or, JUG6, one Ack (seen, judged later) or one Skip (never judged) for all. Each card gets exactly what its own button gives it — its verdict and the note, then its
 // acknowledgement (16/10) —, one card after the other: its own verdict, so the precision, the rate
 // of wrong isolations and the memory stay true. Never an action: no « Approve & execute », never a
 // verdict proposed (VP1) confirmed in the operator's place. Before anything is written, a summary
 // (the count by rule, the note); a card that fails is said, card by card, and the others go on: it
 // stays checked, to try again (decisions 1 and 4 of 20/11).
 const _VERDICTS = ['right', 'wrong', 'unsure'];
+// JUG6: what a batch may give besides a verdict — never one: an Ack keeps the card to judge, a Skip takes it out.
+const _BATCH_GESTURES = [..._VERDICTS, 'ack', 'skip'];
+function _batchSaid(verdict, cause) {
+  return verdict === 'ack' ? 'acknowledged' : verdict === 'skip' ? 'skipped' : _verdictSaid({ verdict, verdict_cause: cause });
+}
 // VRD1: why a « wrong », for each card — « too strong » only when every card checked made a gesture.
 const _CAUSES = ['false_alarm', 'too_strong'];
 const _batch = {
   list:  { picked: new Set(), ask: null, result: null, note: '', running: '' },
-  // The window keeps its cards as they were when opened (cards: an acknowledged card leaves the state)
-  // and the verdict each got in it (given): its lines still say what they were, and how judged.
-  group: { picked: new Set(), ask: null, result: null, note: '', running: '', ids: [], title: '', cards: {}, given: {} },
+  // A VM's window (« details », JUG6): its cards checked — what each became is the window's own (_escWin.given).
+  group: { picked: new Set(), ask: null, result: null, note: '', running: '' },
 };
 // JUG4 (Jonathan 29/11, « Seul après 10 s, toujours »): a batch's outcome leaves by itself after _BATCH_SHOWN_MS,
 // whatever it says (a card not judged stays checked in the list), or at its ✕ — never an outcome of before over a new
@@ -3825,30 +3766,38 @@ function _batchLabel(c) {
   // told apart in the outcome.
   return `${c.action ? actionLabelVerb(c.action) : escTitle(c)}${on ? ' — ' + on : ''} · ${String(c.id || '').slice(0, 8)}`;
 }
-// The group's window only while it is the one open: closed during a batch, another window is never written.
-function _batchRender(where) { where === 'group' ? _judgeGroupAgain() : renderToJudge(); }
+// The VM's window only while it is the one open: closed during a batch, another window is never written.
+function _batchRender(where) { where === 'group' ? _escWindowAgain() : renderToJudge(); }
 function _batchPanel(where) {
   const B = _batch[where];
   const parts = [];
   if (B.result) {
-    const v = _verdictSaid({ verdict: B.result.verdict, verdict_cause: B.result.cause });
+    const v = _batchSaid(B.result.verdict, B.result.cause), how = B.result.verdict;
     parts.push(`<div class="judge-batch-result"><button type="button" class="judge-result-x" ${_on('click', 'closeBatchResult', where)} title="Close" aria-label="Close">✕</button>${B.result.lines.map(l => l.state === 'ok'
-      ? `<div class="r-ok">✓ ${_attr(l.label)}: ${_attr(v)}${l.note ? ' · note kept' : ''} · acknowledged</div>`
+      ? (how === 'ack' ? `<div class="r-ok">✓ ${_attr(l.label)}: acknowledged · still to judge</div>`
+        : how === 'skip' ? `<div class="r-ok">↷ ${_attr(l.label)}: skipped · no verdict${l.note ? ' · note kept' : ''}</div>`
+        : `<div class="r-ok">✓ ${_attr(l.label)}: ${_attr(v)}${l.note ? ' · note kept' : ''} · acknowledged</div>`)
       : l.state === 'unacked'
       ? `<div class="r-warn">⚠ ${_attr(l.label)}: judged ${_attr(v)}, not acknowledged — ${_attr(l.why)} (Ack it on its tile)</div>`
       : l.state === 'gone'
       ? `<div class="r-warn">↷ ${_attr(l.label)}: left as it was — no longer to judge (judged elsewhere since the summary?)</div>`
-      : `<div class="r-bad">✗ ${_attr(l.label)}: not judged — ${_attr(l.why)} (still checked)</div>`).join('')}</div>`);
+      : `<div class="r-bad">✗ ${_attr(l.label)}: not ${how === 'ack' ? 'acknowledged' : how === 'skip' ? 'skipped' : 'judged'} — ${_attr(l.why)} (still checked)</div>`).join('')}</div>`);
   }
   if (B.running) parts.push(`<div class="judge-bar" ${_on('click', 'stop')}><b>${_attr(B.running)}</b></div>`);
   else if (B.ask) {
     const n = B.ask.ids.length, byRule = new Map();             // a Map: any rule's name a key (__proto__ too)
     B.ask.ids.forEach(id => { const r = _batchRule(_batchCard(id)); byRule.set(r, (byRule.get(r) || 0) + 1); });
+    // JUG6: what each gesture does, said before anything is written — an Ack and a Skip are never a verdict.
+    const k = B.ask.verdict, cards = `${Number(n)} card${n > 1 ? 's' : ''}`;
+    const ask = k === 'ack' ? `Acknowledge ${cards}? Seen, never judged: they stay to judge.`
+      : k === 'skip' ? `Skip ${cards}? Never judged: they leave To judge, counted not judged.`
+      : `Judge ${cards} ${_batchSaid(k, B.ask.cause)}?`;
+    const go = k === 'ack' ? `Acknowledge ${Number(n)}` : k === 'skip' ? `Skip ${Number(n)}` : `Judge ${Number(n)} ${_batchSaid(k, B.ask.cause)}`;
     parts.push(`<div class="judge-confirm" ${_on('click', 'stop')}>
-      <div class="judge-confirm-t">Judge ${Number(n)} card${n > 1 ? 's' : ''} ${_attr(_verdictSaid({ verdict: B.ask.verdict, verdict_cause: B.ask.cause }))}?</div>
+      <div class="judge-confirm-t">${_attr(ask)}</div>
       <div>${[...byRule.entries()].map(([r, k]) => `${Number(k)} × ${_attr(r)}`).join(' · ')}</div>
-      <div class="judge-confirm-note">${B.ask.note ? 'note: ' + _attr(B.ask.note) : 'no note'}</div>
-      <div class="judge-confirm-row"><button class="action" ${_on('click', 'runBatch', where)}>Judge ${Number(n)} ${_attr(_verdictSaid({ verdict: B.ask.verdict, verdict_cause: B.ask.cause }))}</button><button class="action" ${_on('click', 'cancelBatch', where)}>Cancel</button></div>
+      <div class="judge-confirm-note">${k === 'ack' ? 'an Ack keeps no note' : B.ask.note ? 'note: ' + _attr(B.ask.note) : 'no note'}</div>
+      <div class="judge-confirm-row"><button class="action" ${_on('click', 'runBatch', where)}>${_attr(go)}</button><button class="action" ${_on('click', 'cancelBatch', where)}>Cancel</button></div>
     </div>`);
   } else if (B.picked.size) {
     const rules = new Set([...B.picked].map(id => _batchRule(_batchCard(id))));
@@ -3860,6 +3809,9 @@ function _batchPanel(where) {
       <button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened, for each" ${_on('click', 'askBatch', where, 'wrong', 'false_alarm')}>✗ False alarm</button>
       ${[...B.picked].every(id => (_batchCard(id) || {}).gesture) ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong, for each" ${_on('click', 'askBatch', where, 'wrong', 'too_strong')}>✗ Too strong</button>` : ''}
       <button class="action" style="color:var(--dim)" title="Can't tell with what is known, for each" ${_on('click', 'askBatch', where, 'unsure')}>? Unsure</button>
+      <span class="jc-sep" aria-hidden="true"></span>
+      <button class="action" title="Acknowledged, never judged: they stay to judge" ${_on('click', 'askBatch', where, 'ack')}>⏸ Ack</button>
+      <button class="action jc-skip" title="Never judged: they leave To judge, counted not judged — never a verdict" ${_on('click', 'askBatch', where, 'skip')}>↷ Skip</button>
       <button class="action judge-clear" ${_on('click', 'clearBatch', where)}>clear</button>
     </div>`);
   }
@@ -3878,6 +3830,16 @@ async function _judgeOne(id, verdict, note, cause) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.error) return { state: 'unacked', why: String(d.error || d.detail || `HTTP ${r.status}`) };
   } catch (e) { return { state: 'unacked', why: String(e.message || e) }; }
+  return { state: 'ok' };
+}
+// JUG6: one card by the batch's gesture — a verdict (_judgeOne), an Ack, or a Skip (its note with it).
+async function _gestureOne(id, how, note, cause) {
+  if (_VERDICTS.includes(how)) return _judgeOne(id, how, note, cause);
+  try {
+    const r = how === 'skip' ? await _post(`/api/escalations/${_seg(id)}/skip`, { note }) : await _post(`/api/action/ack/${_seg(id)}`);
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.error) return { state: 'fail', why: String(d.error || d.detail || `HTTP ${r.status}`) };
+  } catch (e) { return { state: 'fail', why: String(e.message || e) }; }
   return { state: 'ok' };
 }
 async function _runBatch(where) {
@@ -3900,84 +3862,20 @@ async function _runBatch(where) {
     const label = _batchLabel(_batchCard(id));
     if (!fresh) { lines.push({ id, label, note: !!note, state: 'fail', why: 'the list could not be read again' }); continue; }
     if (!_toJudge.some(c => c.id === id)) { lines.push({ id, label, note: !!note, state: 'gone' }); continue; }
-    lines.push({ id, label, note: !!note, ...(await _judgeOne(id, verdict, note, cause)) });
+    lines.push({ id, label, note: !!note && verdict !== 'ack', ...(await _gestureOne(id, verdict, note, cause)) });
   }
   B.running = '';
   B.picked = new Set(lines.filter(l => l.state === 'fail').map(l => l.id));   // the failed ones, to try again
   // The note goes with this batch only: kept for a retry of the failed ones, never for the next batch.
   if (!B.picked.size) B.note = '';
-  if (B.given) for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') B.given[l.id] = _verdictSaid({ verdict, verdict_cause: cause });
+  const said = _batchSaid(verdict, cause), done = verdict === 'ack' || verdict === 'skip' ? said : 'judged ' + said;
+  if (where === 'group') for (const l of lines) if (l.state === 'ok' || l.state === 'unacked') _escWin.given[l.id] = done;
   _batchShow(where, { verdict, cause, lines });                  // JUG4: shown, then gone by itself
-  const ok = lines.filter(l => l.state === 'ok' || l.state === 'unacked').length, said = _verdictSaid({ verdict, verdict_cause: cause });
-  toast(ok === lines.length ? `✓ ${ok} card${ok > 1 ? 's' : ''} judged ${said}` : `⚠ ${ok} of ${lines.length} judged ${said} — see the list`);
+  const ok = lines.filter(l => l.state === 'ok' || l.state === 'unacked').length;
+  toast(ok === lines.length ? `✓ ${ok} card${ok > 1 ? 's' : ''} ${done}` : `⚠ ${ok} of ${lines.length} ${done} — see the list`);
   _batchRender(where);
   await refreshState();                 // the verdicts given, on the tiles (and the window's lines)
   await refreshObservation();           // the list, and the window of the group redrawn on it
-}
-
-// The window of a group (« to judge ×N » on a tile): its cards to judge, ranged by rule, each with its
-// box, « select this rule », « select all » (decision 2 of 20/11); the batch as in the list.
-function openJudgeGroup(idsCsv) {
-  const B = _batch.group;
-  // Its batch running: the window opened again as it is (its group, its progress), never reset under it.
-  if (!B.running) {
-    // The group's ids, as _renderEscGroup gave them (a group of _groupEscs): only cards the page knows.
-    const members = String(idsCsv || '').split(',').filter(id => _escById[id]);
-    if (!members.length) return;
-    Object.assign(B, { picked: new Set(), ask: null, result: null, note: '', ids: members,
-      cards: Object.fromEntries(members.map(id => [id, _batchCard(id)])), given: {} });
-    const e = _escById[members[0]];
-    B.title = `To judge — ${e.action ? actionLabelVerb(e.action) : _sharedTitle(members.map(id => _escById[id]))} ×${members.length} — ${_tileSaid(e) || String(e.resource_id || '').split('/').pop()}`;
-  }
-  document.getElementById('modal-title').textContent = B.title;
-  document.getElementById('modal').dataset.owner = 'judge-group';
-  document.getElementById('modal-cmd').style.display = 'none';
-  document.getElementById('modal-cancel').style.display = 'none';
-  const btn = document.getElementById('modal-confirm');
-  btn.textContent = 'Close';
-  btn.className = 'action';
-  btn.onclick = () => { closeModal(); document.getElementById('modal-cancel').style.display = ''; };
-  _renderJudgeGroup();
-  document.querySelector('.modal').classList.add('wide');
-  document.getElementById('modal').classList.add('open');
-}
-// The window of a group, open: redrawn with the list (a card judged elsewhere loses its box). Only
-// this window — another one opened since says so by its owner and its title.
-function _judgeGroupAgain() {
-  const m = document.getElementById('modal');
-  if (m && m.classList.contains('open') && m.dataset.owner === 'judge-group'
-      && document.getElementById('modal-title').textContent === _batch.group.title) _renderJudgeGroup();
-}
-function _groupJudgeable() { return _batch.group.ids.filter(id => _toJudge.some(c => c.id === id)); }
-function _renderJudgeGroup() {
-  const B = _batch.group, body = document.getElementById('modal-body');
-  if (!body || !B.ids.length) return;
-  const typed = _typed(body);
-  const judgeable = _groupJudgeable();
-  for (const id of [...B.picked]) if (!judgeable.includes(id)) B.picked.delete(id);
-  const byRule = new Map();
-  const card = id => _batchCard(id) || B.cards[id] || null;
-  B.ids.forEach(id => { const r = _batchRule(card(id)); if (!byRule.has(r)) byRule.set(r, []); byRule.get(r).push(id); });
-  const allPicked = judgeable.length > 0 && judgeable.every(id => B.picked.has(id));
-  body.innerHTML = `<div class="judge-group">
-    ${judgeable.length ? `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickGroupAll')}> select all ${Number(judgeable.length)}</label>` : ''}
-    ${[...byRule.entries()].map(([rule, ids]) => {
-      const open = ids.filter(id => judgeable.includes(id));
-      const rulePicked = open.length > 0 && open.every(id => B.picked.has(id));
-      return `<div class="judge-rule">${_attr(rule.toUpperCase())} · ${Number(ids.length)}${open.length ? ` <label ${_on('click', 'stop')}><input type="checkbox"${rulePicked ? ' checked' : ''} ${_on('change', 'pickGroupRule', rule)}> select this rule</label>` : ''}</div>
-        ${ids.map(id => {
-          const c = card(id), can = judgeable.includes(id), given = B.given[id] || (c && _verdictSaid(c));
-          return `<div class="judge-item judge-group-item${B.picked.has(id) ? ' picked' : ''}">
-            <div class="judge-head">${can ? `<label class="judge-pick" ${_on('click', 'stop')}><input type="checkbox" aria-label="Check this card"${B.picked.has(id) ? ' checked' : ''} ${_on('change', 'pickGroup', id)}></label>` : ''}
-              <span class="judge-vm">${_attr(_batchLabel(c))}</span>
-              <span class="judge-ts">${c && c.first_seen ? _relTime(c.first_seen) : ''}</span></div>
-            <div class="judge-why" style="-webkit-line-clamp:1">${can ? 'rule ' + _attr(_batchRule(c)) : given ? 'judged: ' + _attr(given) : 'not in TO JUDGE'}</div>
-          </div>`;
-        }).join('')}`;
-    }).join('')}
-    ${_batchPanel('group')}
-  </div>`;
-  _retype(body, typed);
 }
 
 // VP1 (#615): the verdict proposed on an exercise card — the detection the drill of the week expected
@@ -3986,14 +3884,15 @@ function _renderJudgeGroup() {
 // An exercise card without one says why. On the detection only: the decision stays to judge.
 // Its Confirm and Refuse sit under the line, never in it: the line is cut at two lines, and a
 // proposal of an ordinary length put them below the cut — hidden in the list, at any width (MOB5).
-function _proposedLine(c, inModal) {
+function _proposedLine(c, where) {
+  where = where === 'w' ? 'w' : 'list';                  // JUG6: the card's place, its note's field
   if (!c || !c.exercise) return '';
   const p = c.proposed_verdict;
   if (p && typeof p === 'object') {
     const after = Number(p.after_s), within = Number(p.within_s);
     return `<div class="judge-why" style="-webkit-line-clamp:2;color:var(--green)" title="The drill ${_attr(p.drill)} expected this detection: rule ${_attr(p.rule)}, on its target, within ${within} s of the run's T0. Only the detection is compared: confirm only if the action was proportionate too.">⚖ proposed: <b>${_attr(p.verdict)}</b> — the detection the drill ${_attr(p.drill)} expected (rule ${_attr(p.rule)}, its target, ${after} s after T0 ≤ ${within} s); the decision stays yours</div>
-      <div class="judge-proposed" ${_on('click', 'stop')}><button class="action" style="color:var(--green)" title="It becomes your verdict" ${inModal ? _on('click', 'confirmProposedFromModal', c.id) : _on('click', 'confirmProposed', c.id)}>✓ Confirm ${_attr(p.verdict)}</button>
-      <button class="action" style="color:var(--dim)" title="The proposal is erased, never made again; the card stays to judge" ${inModal ? _on('click', 'refuseProposedFromModal', c.id) : _on('click', 'refuseProposed', c.id)}>✗ Refuse</button></div>`;
+      <div class="judge-proposed" ${_on('click', 'stop')}><button class="action" style="color:var(--green)" title="It becomes your verdict" ${_on('click', 'confirmProposedIn', where, c.id)}>✓ Confirm ${_attr(p.verdict)}</button>
+      <button class="action" style="color:var(--dim)" title="The proposal is erased, never made again; the card stays to judge" ${_on('click', 'refuseProposed', c.id)}>✗ Refuse</button></div>`;
   }
   if (c.proposed_refused && typeof c.proposed_refused === 'object') {
     return `<div class="judge-why" style="-webkit-line-clamp:1;color:var(--dim)">⚖ proposed verdict refused — yours to judge</div>`;
@@ -4032,17 +3931,10 @@ async function refuseProposed(escId) {
   }
 }
 
-// VRD1 (#1285): a « wrong » says why — a false alarm (nothing happened), or an action too strong (the signal
-// was real, the gesture too strong), offered only on a card that made a gesture (`gesture`, escalations.to_judge:
-// the store refuses it on any other). On a card without one, a wrong is a false alarm. The same buttons wherever
-// a card is judged — TO JUDGE, its window, the bubble —, each calling its place's own action with the card's id,
-// the verdict and the cause; a « wrong » without a cause is never given here any more (the CLI still gives one).
-function _verdictBtns(c, act) {
-  return `<button class="action" title="The recommendation was right" ${_on('click', act, c.id, 'right')}>✓ Right</button>`
-    + `<button class="action" style="color:var(--red)" title="Wrong: a false alarm — nothing happened" ${_on('click', act, c.id, 'wrong', 'false_alarm')}>✗ False alarm</button>`
-    + (c.gesture ? `<button class="action" style="color:var(--red)" title="Wrong: the signal was real, the action too strong" ${_on('click', act, c.id, 'wrong', 'too_strong')}>✗ Too strong</button>` : '')
-    + `<button class="action" style="color:var(--dim)" title="Can't tell with what is known" ${_on('click', act, c.id, 'unsure')}>? Unsure</button>`;
-}
+// VRD1 (#1285): a « wrong » says why — a false alarm (nothing happened), or an action too strong (the signal was real,
+// the gesture too strong), offered only on a card that made a gesture (`gesture`, escalations.to_judge: the store
+// refuses it on any other). The same answers wherever a card is judged — JUG6: one card, drawn one way
+// (judge_card.js, _jcAnswers) —, each sending the card's id, the verdict and the cause.
 const _CAUSE_SAID = { false_alarm: 'false alarm', too_strong: 'too strong' };
 // The verdict as a card says it once judged: « wrong · false alarm », else the verdict alone (a wrong of before
 // VRD1 has no cause, and reads as it did).
@@ -4419,6 +4311,7 @@ async function refreshState() {
     _updatePosture();
     _autoFetchAuditOnNewVm();
     renderInfra();
+    _escWindowAgain();                            // JUG6: a VM's window, open, on its cards as they are now
     if (_watchCardsOpen()) _renderWatchCards();   // MBV1: an Ack, or a card come, said in the open window
     Console.setBreakers(_watchCards().filter(e => e.escalation_type === 'model_budget_tripped').length);   // the header, at once
     await refreshActionsData();  // parallel fetch, re-renders when ready
@@ -4900,12 +4793,6 @@ function _isDecisionCard(e) {
   return !(e.action === 'improve_detection' && e.proposal_id) && !_NOT_DECISIONS.has(e.escalation_type)
     && !String(e.signal_id || '').startsWith('reassert-');
 }
-function _judgeWay(e) {
-  if (!_isDecisionCard(e)) return '';
-  return e.verdict
-    ? `<span style="font-size:9px;color:var(--dim)">judged: ${_attr(_verdictSaid(e))}</span>`
-    : `<a class="judge-link" ${_on('click', 'openJudgeCard', e.id)} title="Its details, and its verdict">to judge ▸</a>`;
-}
 function _executedDetail(e) {
   const x = e && e.executed;
   if (!_isExecuted(e) || !x || typeof x !== 'object') return '';
@@ -4920,19 +4807,15 @@ function _executedDetail(e) {
     ${x.note ? `<div class="esc-context" style="color:var(--yellow)">⚠ ${_attr(x.note)}</div>` : ''}
     ${evidence ? `<div style="color:var(--dim);font-size:10px;margin-top:4px">evidence (the detection's row):</div>${evidence}` : ''}`;
 }
-function _cardDetail(e, vmName, own) {
-  const head = own
-    ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:10px">
+// JUG6: a card with nothing to judge (posture, housekeeping, a proposed rule), in its VM's window: its head (title,
+// when, id), what it says, its steps — or an identity card's plan, with its Verify (IR1a) — and its proposed query.
+function _cardDetail(e, vmName) {
+  const head = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);font-size:10px">
         <span style="color:var(--text);font-weight:700">${_attr(escTitle(e))}</span>
         <span style="color:var(--dim)">${_attr(e.first_seen ? _relTime(e.first_seen) : '')} · ${_attr(String(e.id || '').slice(0, 8))}</span>
-        <span style="margin-left:auto">${_judgeWay(e)}</span>
       </div>
-      <div style="color:var(--dim);font-size:10px">${_escCtx(e, e.confidence ? Math.round(e.confidence * 100) + '%' : '', false)}</div>`
-    : (_judgeWay(e) ? `<div style="margin-bottom:4px">${_judgeWay(e)}</div>` : '');
-  // A card among several keeps its own plan (an identity card's, with its Verify: IR1a) or its steps,
-  // and its proposed query (JUG1 review).
-  const rest = own ? `${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}` : '';
-  return `${head}${_cardBody(e, vmName)}${rest}`;
+      <div style="color:var(--dim);font-size:10px">${_escCtx(e, e.confidence ? Math.round(e.confidence * 100) + '%' : '', false)}</div>`;
+  return `${head}${_cardBody(e, vmName)}${e.identity_plan ? _identityPlan(e) : _cardSteps(e)}${_cardQuery(e)}`;
 }
 function _cardQuery(e) {
   return e.proposed_query
@@ -4985,137 +4868,152 @@ function _looseSteps(e) {
   return `<div style="color:var(--yellow);font-size:10px;padding:2px 0 2px 8px">⚓ ${_attr(_unattributedTxt(loose))}; judge from the CLI — these steps aim at the VM the card is filed on</div>`;
 }
 
-// JUG1: a line of TO JUDGE opens its card — its details as the store holds them (a card still
-// pending, with all it says; an acknowledged one, as TO JUDGE carries it), and its verdict there.
-// SKY6: in the sky, a line of To judge opens its tile's bubble, where the tile is (its card from there). JUG5 (Jonathan
-// 29/11): a line's own way — a card's « to judge ▸ » in a tile's details (_judgeWay) opens the card to judge, in the
-// sky too: before, the bubble opened behind the details' window and the click seemed to do nothing.
+// ── A VM's window, « details » (JUG6, #1304; Jonathan 29/11, on a mockup: « Une seule fenêtre ») ───────────
+// The one way to a VM's cards: « details ▸ » on its tile and in its bubble, a line of To judge — opened on the card
+// clicked. Its cards by group, as its tile shows them (_groupEscs): each group its own gesture (Approve & execute,
+// Restore's way, Snapshot, Review & turn on, a rule's Approve and Reject) and its Cmd; each card to judge drawn as the
+// To judge list draws it (judge_card.js: its question, its answers — the verdicts, Ack, Skip —, « ▸ more »); a card
+// with nothing to judge, read whole, the group's Ack its one gesture. Cards checked, one gesture for all (JUG3's batch,
+// at the top). A card handled here stays said at the bottom until the window closes (« Done in this window »). Redrawn
+// with the list and the state, what is being typed kept (_typed); only while it is the one open.
+const _escWin = { key: null, focus: '', title: '', seen: new Map(), given: {} };
+function _escWinOpen() {
+  const m = document.getElementById('modal');
+  return !!m && m.classList.contains('open') && m.dataset.owner === 'esc-window'
+    && document.getElementById('modal-title').textContent === _escWin.title;
+}
+function _escWindowAgain() { if (_escWinOpen()) _renderEscWindow(); }
+// Its cards: those waiting on its tile (the state's), and those of the tile still to judge, an acknowledged one too
+// (TO JUDGE's) — one card for both, TO JUDGE's fields under the state's. Without a tile, the card clicked alone.
+function _escWinCards() {
+  const tile = _escWin.key ? _tiles.get(_escWin.key) : null, vm = _escWin.key;
+  const on = e => tile ? _onTile(e, tile)
+    : vm ? (String(e.resource_id || '').split('/').pop() === vm || e.resource_id === vm) : e.id === _escWin.focus;
+  const listed = new Map((_toJudge || []).filter(on).map(c => [c.id, c]));
+  const out = Object.values(_escById).filter(on).map(e => Object.assign({}, listed.get(e.id) || {}, e));
+  for (const [id, c] of listed) if (!Object.hasOwn(_escById, id)) out.push(c);
+  return out;
+}
+function _escWinJudgeable(cards) { return cards.filter(c => _toJudge.some(x => x.id === c.id)).map(c => c.id); }
+// A group's title, as its tile titles it (RTT1b).
+function _escGroupLabel(group, oor) {
+  const e = group[0], pct = e.confidence ? Math.round(e.confidence * 100) + '%' : '';
+  return _isHeld(e) ? `${actionLabelVerb(e.action)}${pct ? ` (${pct})` : ''} — ${_heldWord(e, oor)}`
+    : _isExecuted(e) ? `${actionLabel(e.action)} — done alone, to judge`
+    : _isSnapshotPending(e) ? 'Snapshot recommended'
+    : e.escalation_type === 'write_blocked' ? `${actionLabelVerb(e.action) || e.action || '?'} — write blocked`
+    : e.escalation_type === 'action_failed' ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`
+    : _sharedTitle(group);
+}
+// A group's own gesture and its Cmd; its Ack only where nothing is to judge — a card to judge has its own. Its gesture
+// only while a card of the group still waits (the state's), aimed at that card: a group of acknowledged cards, still to
+// judge, offers no Approve nor Snapshot (JUG6 review — « Snapshot » would really run).
+function _escGroupGestures(group, key, vmName) {
+  const ids = group.map(g => g.id).join(',');
+  const e = group.find(g => Object.hasOwn(_escById, g.id));
+  if (!e) return '';
+  if (e.action === 'improve_detection' && e.proposal_id) {
+    return `<button class="action" style="color:var(--green)" ${_on('click', 'approveRuleAndClose', e.proposal_id, e.id)}>✓ Approve</button>
+       <button class="action" style="color:var(--red)" ${_on('click', 'rejectRuleAndClose', e.proposal_id, e.id)}>✗ Reject</button>`;
+  }
+  const own = e.escalation_type === 'readiness_hold' ? `<button class="action primary" ${_on('click', 'openActivation', vmName)}>⚡ Review & turn on</button>`
+    : _isHeld(e) ? `<button class="action primary" ${_on('click', 'approveActionAndClose', e.id, vmName)}>▶ Approve & execute</button>`
+    : _isSnapshotPending(e) ? `<button class="action" ${_on('click', 'snapshotAndClose', vmName)}>📸 Snapshot</button>` : '';
+  const ack = group.some(_isDecisionCard) ? '' : `<button class="action" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>`;
+  return `${own}${ack}<button class="action" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`;
+}
+// What a card out of To judge says in place of its answers: judged, skipped, or older than its 7 days.
+function _escWinJudged(c) {
+  if (c.verdict) return `judged: ${_verdictSaid(c)}`;
+  if (c.skipped) return 'skipped — never judged';
+  return `not in TO JUDGE (older than 7 days?) — glorfindel verdict ${String(c.id || '').slice(0, 8)} right|wrong|unsure`;
+}
+function _escWindowGroup(group, tile, judgeable) {
+  const key = _escWin.key, vmName = tile ? tile.vm_name : (key || '');
+  const e = group[0], count = Number(group.length), B = _batch.group;
+  const mine = group.filter(g => judgeable.includes(g.id)).map(g => g.id);
+  const all = mine.length > 0 && mine.every(id => B.picked.has(id));
+  const box = mine.length ? `<label class="judge-pick" ${_on('click', 'stop')} title="Check its cards to judge"><input type="checkbox" aria-label="Check this group"${all ? ' checked' : ''} ${_on('change', 'pickGroupOf', mine.join(','))}></label>` : '';
+  const ctx = _escCtx(e, '', _isHeld(e) || ['write_blocked', 'action_failed'].includes(e.escalation_type), _sharedRuleTitle(group), _groupRules(group).size > 1);
+  const cards = group.map(g => !_isDecisionCard(g) ? _cardDetail(g, vmName)
+    : _jcHtml(g, 'w', { vmName, oor: _isOor(tile), pick: judgeable.includes(g.id) ? 'pickGroup' : '', picked: B.picked.has(g.id),
+                        focus: g.id === _escWin.focus, judged: judgeable.includes(g.id) ? '' : _escWinJudged(g) })).join('');
+  return `<div class="esc-win-group">
+      <div class="esc-win-h">${box}<span class="esc-win-t">${_attr(_escGroupLabel(group, _isOor(tile)))}</span>${e.source === 'exercise' ? '<span class="chip-exercise">EXERCISE</span>' : ''}${count > 1 ? `<span class="esc-win-n">×${count}</span>` : ''}
+        <span class="esc-win-g">${_escGroupGestures(group, key, vmName)}</span></div>
+      ${ctx ? `<div class="esc-win-ctx">${ctx}</div>` : ''}${cards}
+    </div>`;
+}
+function _renderEscWindow() {
+  const body = document.getElementById('modal-body');
+  if (!body) return;
+  const typed = _typed(body), scroll = body.scrollTop, B = _batch.group;
+  const tile = _escWin.key ? _tiles.get(_escWin.key) : null;
+  const cards = _escWinCards(), judgeable = _escWinJudgeable(cards), now = new Set(cards.map(c => c.id));
+  for (const id of [...B.picked]) if (!judgeable.includes(id)) B.picked.delete(id);
+  for (const c of cards) _escWin.seen.set(c.id, c);
+  const gone = [..._escWin.seen.values()].filter(c => !now.has(c.id));
+  const all = judgeable.length > 0 && judgeable.every(id => B.picked.has(id));
+  body.innerHTML = `<div class="esc-win">
+      <div class="esc-win-top" ${_on('click', 'stop')}>${judgeable.length ? `<label class="judge-all"><input type="checkbox"${all ? ' checked' : ''} ${_on('change', 'pickGroupAll')}> select all ${Number(judgeable.length)}</label>` : ''}
+        <span class="jc-dim">${Number(cards.length)} card${cards.length === 1 ? '' : 's'} · ${Number(judgeable.length)} to judge</span>
+        ${_batchPanel('group')}</div>
+      ${_groupEscs(cards).map(g => _escWindowGroup(g, tile, judgeable)).join('')}
+      ${gone.length ? `<div class="esc-win-gone"><div class="jc-dim">Done in this window</div>${gone.map(c => `<div class="jc-gone">✓ ${_attr(c.action ? actionLabelVerb(c.action) : escTitle(c))} · ${_attr(String(c.id || '').slice(0, 8))} — ${_attr(_escWin.given[c.id] || 'handled')}</div>`).join('')}</div>` : ''}
+      ${cards.length ? '' : '<div class="jc-dim">Nothing waits here any more.</div>'}
+    </div>`;
+  _retype(body, typed);
+  body.scrollTop = scroll;
+  if (_isOor(tile)) _dropWrites(body);   // GRP1: its cards judged, nothing written in Azure
+  _applyReadOnlyGuards(body);
+}
+// `focusId`: the card it opens on — unfolded, scrolled to.
+function showEscModal(key, focusId) {
+  const tile = key ? _tiles.get(key) : null, B = _batch.group;
+  const again = _escWinOpen() && _escWin.key === (key || null);
+  if (!again) {
+    Object.assign(_escWin, { key: key || null, focus: focusId || '', seen: new Map(), given: {} });
+    if (!B.running) Object.assign(B, { picked: new Set(), ask: null, result: null, note: '' });
+  } else if (focusId) _escWin.focus = focusId;
+  if (!_escWinCards().length) { toast('Nothing waits on ' + ((tile && tile.label) || key || 'this card')); return; }
+  if (focusId) _jcOpen.add('w|' + focusId);
+  // Named by its tile; a card on none by what it is about — SLF1: a detection attributed to no VM never by its anchor.
+  const card = focusId ? (_escById[focusId] || _toJudge.find(c => c.id === focusId)) : null;
+  const said = tile ? (tile.label || tile.vm_name) : card ? (_unattributed(card) ? 'not attributed' : (_tileSaid(card) || String(card.resource_id || '').split('/').pop())) : key;
+  _escWin.title = `Details — ${said || 'a card'}`;
+  const m = document.getElementById('modal');
+  document.getElementById('modal-title').textContent = _escWin.title;
+  m.dataset.owner = 'esc-window';
+  document.getElementById('modal-cmd').style.display = 'none';
+  document.getElementById('modal-cancel').style.display = 'none';
+  const btn = document.getElementById('modal-confirm');
+  btn.textContent = 'Close';
+  btn.className = 'action';
+  btn.onclick = () => { closeModal(); document.getElementById('modal-cancel').style.display = ''; };
+  document.querySelector('.modal').classList.add('wide');
+  m.classList.add('open');
+  _renderEscWindow();
+  const at = focusId && document.getElementById('jc-' + focusId);
+  if (at) at.scrollIntoView({ block: 'nearest' });
+}
+// JUG5, JUG6: a line of To judge opens its VM's window, on its card — in the sky, its tile pinned behind it.
 function openJudgeLine(escId) {
-  if (_skyFull() && typeof InfraSkyDraw !== 'undefined') { const r = _tileOfCard(escId); if (r) { InfraSkyDraw.pinTo({ a: r.key }); return; } }
-  openJudgeCard(escId);
+  const r = _tileOfCard(escId);
+  if (r && _skyFull() && typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.pinTo({ a: r.key });
+  showEscModal(r ? r.key : null, escId);
 }
-function openJudgeCard(escId) {
-  const listed = _toJudge.find(c => c.id === escId);
-  const e = Object.assign({}, listed || {}, _escById[escId] || {});
-  if (!e.id) { toast(`Not in TO JUDGE (older than 7 days?) — glorfindel verdict ${escId} right|wrong|unsure`); return; }
-  const vmName = _ownTile(e) || String(e.resource_id || '').split('/').pop();
-  const label = _isExecuted(e) ? `${actionLabel(e.action)} — done alone, to judge`
-    : (e.action ? actionLabelVerb(e.action) : escTitle(e));
-  // SLF1: a detection attributed to no VM is about none — never its anchor's name in the title.
-  document.getElementById('modal-title').textContent = `To judge — ${label} — ${_unattributed(e) ? 'not attributed' : (_tileSaid(e) || vmName)}`;
-  document.getElementById('modal-cmd').style.display = 'none';
-  document.getElementById('modal-cancel').style.display = 'none';
-  const bodyEl = document.getElementById('modal-body');
-  const verdicts = e.verdict || !listed
-    ? `<span style="font-size:10px;color:var(--dim)">${e.verdict ? 'judged: ' + _attr(_verdictSaid(e)) : 'not in TO JUDGE'}</span>`
-    : `<input id="judge-modal-note" placeholder="note (optional): why" maxlength="300">
-       ${_verdictBtns(listed, 'judgeFromModal')}`;
-  bodyEl.innerHTML = `<div style="border-left:2px solid var(--purple);padding:10px;background:color-mix(in srgb,var(--purple) 4%,var(--bg1))">
-      <div style="color:var(--dim);font-size:10px;margin-bottom:6px">${_escCtx(e, e.confidence ? Math.round(e.confidence * 100) + '%' : '', false)}${e.rule_name ? ` · rule ${_attr(e.rule_name)}` : ''} · ${_attr(e.first_seen ? _relTime(e.first_seen) : '')} · ${_attr(e.status || '')}</div>
-      ${_cardBody(e, vmName)}${_cardSteps(e)}
-      ${e.verdict || !listed ? '' : _proposedLine(listed, true)}
-      <div class="judge-actions" style="margin-top:8px">${verdicts}</div>
-    </div>`;
-  const btn = document.getElementById('modal-confirm');
-  btn.textContent = 'Close';
-  btn.className = 'action';
-  btn.onclick = () => {
-    closeModal();
-    document.getElementById('modal-cancel').style.display = '';
-  };
-  document.querySelector('.modal').classList.add('wide');
-  document.getElementById('modal').classList.add('open');
-}
-
-function showEscModal(key) {
-  // A tile's cards, as the tile shows them (AL1c: the identities' tile, an NSG's card on a VM it
-  // covers); a card's own resource otherwise. TRID1: the tile by its key; its VM's name for the server.
-  const tile = _tiles.get(key);
-  const vmName = tile ? tile.vm_name : key;
-  const escs = Object.values(_escById).filter(e => tile ? _onTile(e, tile) :
-    (e.resource_id.split('/').pop() === vmName || e.resource_id === vmName));
-  if (!escs.length) { toast('No active escalations for ' + vmName); return; }
-
-  const groups = _groupEscs(escs);
-  document.getElementById('modal-title').textContent =
-    `Escalations — ${(tile && tile.label) || vmName} (${groups.length}${groups.length < escs.length ? `, ${escs.length} total` : ''})`;
-  document.getElementById('modal-cmd').style.display = 'none';
-  document.getElementById('modal-cancel').style.display = 'none';
-
-  const bodyEl = document.getElementById('modal-body');
-  bodyEl.innerHTML = groups.map(group => {
-    const e     = group[0];
-    const ids   = group.map(g => g.id).join(','); // CSV — one string argument of the button's action (_on)
-    const count = Number(group.length);
-    const isModeHold        = _isHeld(e);
-    const isSnapshotPending = _isSnapshotPending(e);
-    const isWriteBlocked    = e.escalation_type === 'write_blocked';
-    const isActionFailed    = e.escalation_type === 'action_failed';
-    const isRule            = e.action === 'improve_detection' && e.proposal_id;
-    const pct2  = e.confidence ? Math.round(e.confidence * 100) + '%' : '';
-    const label = isModeHold
-      ? `${actionLabelVerb(e.action)}${pct2 ? ` (${pct2})` : ''} — ${_heldWord(e, _isOor(tile))}`
-      : _isExecuted(e)    ? `${actionLabel(e.action)} — done alone, to judge`
-      : isSnapshotPending ? 'Snapshot recommended'
-      : isWriteBlocked    ? `${actionLabelVerb(e.action) || e.action || '?'} — write blocked`
-      : isActionFailed    ? `${actionLabelVerb(e.action) || e.action || '?'} — failed`
-      : _sharedTitle(group);   // RTT1b: as its tile titles it
-    // type already encoded in title for these — keep ctx lean
-    const ctx   = _escCtx(e, '', isModeHold || isWriteBlocked || isActionFailed, _sharedRuleTitle(group), _groupRules(group).size > 1);
-    // An identity card with its plan (IR1a) shows the plan — the same steps, structured, with Verify.
-    const steps = e.identity_plan ? _identityPlan(e) : _looseSteps(e) + (e.suggested_steps || [])
-      .map(s => `<div style="color:var(--dim);font-size:10px;padding:2px 0 2px 8px">• ${_attr(s)}</div>`).join('');
-    const query = _cardQuery(e);
-    const pid   = e.proposal_id || '';
-    const countBadge = count > 1
-      ? `<span style="font-size:9px;font-weight:700;padding:1px 5px;border-radius:3px;
-                      background:color-mix(in srgb,var(--purple) 15%,transparent);
-                      color:var(--purple)">×${count}</span>` : '';
-    const modalBtns = isRule
-      ? `<button class="action" style="color:var(--green)" ${_on('click', 'approveRuleAndClose', pid, e.id)}>✓ Approve</button>
-         <button class="action" style="color:var(--red)"   ${_on('click', 'rejectRuleAndClose', pid, e.id)}>✗ Reject</button>`
-      : e.escalation_type === 'readiness_hold'
-      ? `<button class="action primary" ${_on('click', 'openActivation', vmName)}>⚡ Review & turn on</button>
-         <button class="action" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>
-         <button class="action" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`
-      : isModeHold
-      ? `<button class="action primary" ${_on('click', 'approveActionAndClose', e.id, vmName)}>▶ Approve & execute</button>
-         <button class="action" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>
-         <button class="action" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`
-      : isSnapshotPending
-      ? `<button class="action" ${_on('click', 'snapshotAndClose', vmName)}>📸 Snapshot</button>
-         <button class="action" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>
-         <button class="action" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`
-      : `<button class="action" ${_on('click', 'ackAllAndClose', ids)}>✓ Ack</button>
-         <button class="action" ${_on('click', 'openCommandModal', e.id, key)}>📋 Cmd</button>`;
-    // JUG1: a group of several cards shows each of them, every one readable and judged on its own
-    // — the tile of an NSG folded six into one, and its details showed the first only (bench, 12/11).
-    const body = count > 1
-      ? `<div style="color:var(--dim);font-size:10px">${count} cards, each with its own details:</div>
-         ${group.map(g => _cardDetail(g, vmName, true)).join('')}`
-      : `${ctx ? `<div style="color:var(--dim);font-size:10px;margin-bottom:6px">${ctx}</div>` : ''}
-         ${_cardDetail(e, vmName, false)}${query}${steps}`;
-    return `<div style="border-left:2px solid var(--purple);padding:10px;margin-bottom:10px;background:color-mix(in srgb,var(--purple) 4%,var(--bg1))">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap">
-        <span style="color:var(--purple);font-weight:700;font-size:12px">${_attr(label)}</span>
-        ${countBadge}
-        <span style="margin-left:auto;display:flex;gap:6px">${modalBtns}</span>
-      </div>
-      ${body}
-    </div>`;
-  }).join('');
-
-  const btn = document.getElementById('modal-confirm');
-  btn.textContent = 'Close';
-  btn.className = 'action';
-  btn.onclick = () => {
-    closeModal();
-    document.getElementById('modal-cancel').style.display = '';
-  };
-  document.querySelector('.modal').classList.add('wide');
-  document.getElementById('modal').classList.add('open');
-  if (_isOor(tile)) _dropWrites(bodyEl);   // GRP1: its cards judged, nothing written
-  _applyReadOnlyGuards(bodyEl);
+// JUG6: a card's Skip — never judged, out of To judge, its note with it (escalations.skip).
+async function skipCard(escId, noteId) {
+  const note = (document.getElementById(noteId)?.value || '').trim();
+  try {
+    const d = await (await _post(`/api/escalations/${_seg(escId)}/skip`, { note })).json();
+    if (d.error) { toast('✗ ' + d.error); return; }
+    toast('↷ Skipped — never judged, out of To judge');
+    refreshObservation();
+    refreshState();
+  } catch (e) {
+    toast('✗ ' + e.message);
+  }
 }
 
 // The console's sections (/api/sections): Glorfindel always, each injector active or greyed.
@@ -5457,13 +5355,18 @@ let _event = null, _target = null;     // the event an action runs for, and its 
 
 const ACTIONS = {
   confirmExtendSubnet, confirmRelease, confirmReset, confirmRestore, confirmUnblockIp, doAckAll,
-  doApproveAction, doApproveRule, doRejectRule, doSnapshot, focusJudge, judgeCard, openActivation,
+  doApproveAction, doApproveRule, doRejectRule, doSnapshot, openActivation,
   openCommandModal, refreshAuditVm, refreshBackups, restorePoints, showCoverageModal, showEscModal,
   showIsolationModal, showReasoning, showRuleByIdx, toggleAsset, toggleBackend, closeModal,
   filterBlocks, showBlocks,                       // a VM's blocks, in their window (CON-K)
   verifyIdentity,                                 // an identity card's plan, read again on Graph by the watch (IR1a)
-  openJudgeCard,                                  // a card's details and its verdict, from TO JUDGE or a tile (JUG1)
-  openJudgeLine,                                  // a line of TO JUDGE: in the sky its tile's bubble, else its card (JUG5)
+  openJudgeLine,                                  // a line of TO JUDGE: its VM's window, on its card (JUG5, JUG6)
+  // JUG6: a card's answers, where it is drawn ('list': To judge; 'w': its VM's window) — its note that place's.
+  judgeIn(where, id, verdict, cause) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'judged ' + _verdictSaid({ verdict, verdict_cause: cause }); judgeCard(id, verdict, cause, _jcNote(where, id)); },
+  ackIn(where, id) { if (where === 'w') _escWin.given[id] = 'acknowledged'; doAck(id).then(refreshObservation); },
+  skipIn(where, id) { if (where !== 'list' && where !== 'w') return; if (where === 'w') _escWin.given[id] = 'skipped — never judged'; skipCard(id, _jcNote(where, id)); },
+  judgeMore(where, id) { const k = `${where}|${id}`; if (_jcOpen.has(k)) _jcOpen.delete(k); else _jcOpen.add(k); if (where === 'list') renderToJudge(); else _escWindowAgain(); },
+  confirmProposedIn(where, id) { if (where === 'list' || where === 'w') confirmProposed(id, _jcNote(where, id)); },
   copyAddr,                                       // a VM's address, copied from its card (IPS1)
   toggleNet(key) { if (_vmNetFolded.has(key)) _vmNetFolded.delete(key); else _vmNetFolded.add(key); renderInfra(); },   // SKY10
   mobileTab,                                      // a phone's section, picked in its tab bar (MOB4)
@@ -5472,21 +5375,18 @@ const ACTIONS = {
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _toJudge.map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
-  pickGroup(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.group.picked.add(id) : _batch.group.picked.delete(id); _batch.group.ask = null; _batch.group.result = null; _renderJudgeGroup(); } },
-  pickGroupRule(rule) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { const on = _target.checked; _groupJudgeable().filter(id => _batchRule(_batchCard(id)) === rule).forEach(id => on ? _batch.group.picked.add(id) : _batch.group.picked.delete(id)); _batch.group.ask = null; _batch.group.result = null; _renderJudgeGroup(); } },
-  pickGroupAll() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.group.picked = new Set(_target.checked ? _groupJudgeable() : []); _batch.group.ask = null; _batch.group.result = null; _renderJudgeGroup(); } },
+  // JUG6: in a VM's window — a card, a group's cards to judge, all of them; only cards still to judge.
+  pickGroup(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.group.picked.add(id) : _batch.group.picked.delete(id); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
+  pickGroupOf(ids) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { const on = _target.checked, open = _escWinJudgeable(_escWinCards()); String(ids || '').split(',').filter(id => open.includes(id)).forEach(id => on ? _batch.group.picked.add(id) : _batch.group.picked.delete(id)); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
+  pickGroupAll() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.group.picked = new Set(_target.checked ? _escWinJudgeable(_escWinCards()) : []); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
   batchNote(where) { if (Object.hasOwn(_batch, where) && _target instanceof HTMLInputElement) _batch[where].note = _target.value.slice(0, 300); },
-  askBatch(where, verdict, cause) { if (!Object.hasOwn(_batch, where) || !_VERDICTS.includes(verdict) || (cause !== undefined && !_CAUSES.includes(cause))) return; const B = _batch[where]; if (!B.picked.size) return; if (_batchRunning()) { toast('⏳ A batch is being judged: wait for its end'); return; } B.ask = { verdict, cause: cause || '', note: B.note.trim(), ids: [...B.picked] }; B.result = null; _batchRender(where); },
+  askBatch(where, verdict, cause) { if (!Object.hasOwn(_batch, where) || !_BATCH_GESTURES.includes(verdict) || (cause !== undefined && !_CAUSES.includes(cause))) return; const B = _batch[where]; if (!B.picked.size) return; if (_batchRunning()) { toast('⏳ A batch is being judged: wait for its end'); return; } B.ask = { verdict, cause: cause || '', note: B.note.trim(), ids: [...B.picked] }; B.result = null; _batchRender(where); },
   runBatch(where) { if (Object.hasOwn(_batch, where)) _runBatch(where); },
   cancelBatch(where) { if (Object.hasOwn(_batch, where)) { _batch[where].ask = null; _batchRender(where); } },
   closeBatchResult(where) { if (Object.hasOwn(_batch, where) && _batch[where].result) { _batch[where].result = null; _batchRender(where); } },   // JUG4
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
-  openJudgeGroup,                                 // a group's cards to judge, in its window (JUG3)
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
-  judgeFromModal(id, verdict, cause) { judgeCard(id, verdict, cause, 'judge-modal-note'); closeModal(); },
-  confirmProposed, refuseProposed,                // VP1: a verdict proposed on an exercise card, confirmed or refused
-  confirmProposedFromModal(id) { confirmProposed(id, 'judge-modal-note'); closeModal(); },
-  refuseProposedFromModal(id) { refuseProposed(id); closeModal(); },
+  refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
@@ -5516,9 +5416,6 @@ const ACTIONS = {
     if (inside) document.querySelector('#sky-panel .sky-card-x')?.focus({ preventScroll: true });   // the keyboard follows it
   },
   skyLegend() { _skyLegendToggle(); },
-  judgeFromBubble(id, verdict, cause) { judgeCard(id, verdict, cause, 'sky-judge-note-' + id); },   // SKY6: JUG1's verdict, in the bubble
-  confirmProposedFromBubble(id) { confirmProposed(id, 'sky-judge-note-' + id); },       // SKY6: VP1's proposal, in the bubble
-  refuseProposedFromBubble(id) { refuseProposed(id); },
 };
 
 // mouseenter and mouseleave do not bubble: read from mouseover and mouseout, the move from one

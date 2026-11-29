@@ -478,8 +478,10 @@ def test_the_console_says_not_attributed_never_its_anchor():
     assert "a.state === 'unattributed'" in loose and "e.escalation_type === 'unattributed_signal'" in loose
     txt = js.split("function _unattributedTxt(u) {", 1)[1].split("\n}\n", 1)[0]
     assert "not attributed — candidates: ${u.candidates.slice(0, _VMS_SHOWN).join(', ')}${more}" in txt
-    judge = js.split("function renderToJudge() {", 1)[1].split("\n}\n", 1)[0]
-    assert "const loose = _unattributed(c);" in judge
+    # JUG6: TO JUDGE's line is the card's (judge_card.js), its target said under its head.
+    jc = (JS.parent / "judge_card.js").read_text()
+    judge = jc.split("function _jcTarget(c) {", 1)[1].split("\n}\n", 1)[0]
+    assert "const t = _targetOf(c), loose = _unattributed(c);" in judge
     assert ": loose ? _unattributedTxt(loose)\n" in judge
     assert "${_attr(vm)}" in judge
     note = js.split("function _targetNote(e, vmName) {", 1)[1].split("\n}\n", 1)[0]
@@ -488,8 +490,8 @@ def test_the_console_says_not_attributed_never_its_anchor():
     # SEC-Ed (#954): on a snapshot's card, a constant says the human chooses the VM — through `_attr`.
     assert "const choose = _looseSnapshot(e) ? ` · ${_attr(_LOOSE_SNAPSHOT_SAID)}` : '';" in note
     assert note.index("if (loose)") < note.index("if (!_isAnchored(e)")
-    # RTT1b: a tile of its own named by its label — an unattributed card still says it, first.
-    assert "${_unattributed(e) ? 'not attributed' : (_tileSaid(e) || vmName)}" in js
+    # RTT1b: a tile of its own named by its label — an unattributed card still says it, first (JUG6: its window).
+    assert "card ? (_unattributed(card) ? 'not attributed' : (_tileSaid(card) || " in js
     # ATT1 (#936): what `_isHeld` reads of the attribution is `_aimsLoose` only — an action aimed at
     # the VM on an unattributed card is never approved in one click (tests/unit/test_attribution_prime.py).
     held = js.split("function _isHeld(e) {", 1)[1].split("\n}\n", 1)[0]

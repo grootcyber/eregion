@@ -186,6 +186,7 @@ def test_the_page_loads_the_logic_before_it_and_the_selector_acts():
             '<script src="/static/infra_table.js"></script>\n'
             '<script src="/static/enquiry_card.js"></script>\n'      # ENQ5b: the enquiry's card, before the page
             '<script src="/static/vm_card.js"></script>\n'           # SKY10: a VM's tile unfolded, before the page
+            '<script src="/static/judge_card.js"></script>\n'        # JUG6: a card to judge, drawn one way
             '<script src="/static/glorfindel.js"></script>') in HTML
     assert "let _groupBy = InfraGroups.load(() => localStorage);" in JS
     sel = _fn("setGroupBy")
@@ -223,7 +224,7 @@ def test_a_tile_out_of_reach_says_it_and_offers_nothing_to_write():
     # The writes taken off, never only disabled: on its tile, in its windows.
     assert "if (_OOR_DROPS.includes(b.getAttribute('data-on-click') || '')) b.remove();" in _fn("_dropWrites")
     assert "  list.querySelectorAll('.node-asset.oor').forEach(_dropWrites);" in _fn("renderInfra")
-    assert "  if (_isOor(tile)) _dropWrites(bodyEl);" in _fn("showEscModal")
+    assert "  if (_isOor(tile)) _dropWrites(body);   // GRP1: its cards judged, nothing written in Azure" in _fn("_renderEscWindow")
     assert "  if (_isOor(r || { resource_id: want })) _dropWrites(body);" in _fn("showBlocks")
     assert _fn("renderInfra").index("forEach(_dropWrites)") < _fn("renderInfra").index("_applyReadOnlyGuards(list);")
 
@@ -257,7 +258,7 @@ out.no_subscription = read({ azure: { subscription_id: '', tenant_id: 'ffffffff�
 _cfgFailed = true; out.no_config = read(null); _cfgFailed = false;   // OOR1: /api/config not readable
 // A root of fake buttons: each its action, removed or kept.
 const made = ['doApproveAction', 'doSnapshot', 'confirmRelease', 'openActivation', 'approveActionAndClose',
-              'doAckAll', 'judgeCard', 'openCommandModal', 'showEscModal', ''];
+              'doAckAll', 'judgeIn', 'skipIn', 'openCommandModal', 'showEscModal', ''];   // JUG6: a card's answers
 const kept = [];
 const buttons = made.map(a => ({ getAttribute: k => (k === 'data-on-click' ? a : null), remove() { this.gone = true; }, a }));
 _dropWrites({ querySelectorAll: sel => (sel === 'button' ? buttons : []) });
@@ -289,7 +290,7 @@ def test_the_watch_s_subscription_unknown_keeps_every_action_and_the_bar_says_it
 
 
 def test_out_of_reach_takes_off_the_writes_and_the_activation_never_the_verdicts(glue):
-    assert glue["kept"] == ["doAckAll", "judgeCard", "openCommandModal", "showEscModal", ""], glue["kept"]
+    assert glue["kept"] == ["doAckAll", "judgeIn", "skipIn", "openCommandModal", "showEscModal", ""], glue["kept"]
     # « Review & turn on » off a tile out of reach, never off a VM in read-only (that list is the guard's).
     assert glue["read_only_list"] is False
 
