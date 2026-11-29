@@ -1,0 +1,71 @@
+NGT1 (#1310): a counterexample of the nightly invariants opens its issue, or comments the open one, and the
+week's reds by class go to the job's summary (scripts/nightly_invariants.py). A workflow: the sessions'
+App has no Workflows right, so Jonathan applies and pushes it himself, from the repository's root:
+  git apply docs/patches/NGT1-invariants-issues.patch
+The new job's token: contents: read (its checkout), actions: read (the run's jobs and logs, the week's
+runs), issues: write (open, comment). It writes on a schedule only; a dispatch reads and says (--dry-run).
+CODEOWNERS owns the script it runs (tests/unit/test_codeowners.py). docs/operations.md, « Un
+contre-exemple de la nuit d'invariants, son issue ». Everything above the first « diff --git » is
+ignored by git apply.
+
+diff --git a/.github/workflows/invariants.yml b/.github/workflows/invariants.yml
+--- a/.github/workflows/invariants.yml
++++ b/.github/workflows/invariants.yml
+@@ -16,6 +16,10 @@
+ # own `ci` profile would replay one set of sequences night after night), is said at the end of
+ # its step and in the job's summary; a dispatch given it (`seed`) replays the machine whose seed it
+ # is, at its `examples`, after the database restored (the other machine runs on it too). A schedule would draw without the variable too: written, it no longer hangs on the event.
++# NGT1 (#1310): once both machines ended, the `issues` job reads the night's jobs and their logs
++# (scripts/nightly_invariants.py): a counterexample opens one issue per invariant and class, or
++# comments the open one, with its seed, its replay and the run's link; the week's reds by class go to
++# the job's summary. It writes only on a schedule: a dispatch reads and says (`--dry-run`).
+ on:
+   schedule:
+     - cron: "17 3 * * *"
+@@ -99,3 +103,32 @@
+         with:
+           path: .hypothesis-invariants
+           key: invariants-db-${{ github.run_id }}
++
++  # NGT1 (#1310): each counterexample of the night, its issue; the week's reds by class. After both
++  # machines, whatever their outcome; the token reads the run's logs and writes issues, nothing else.
++  # The script writes only what it checked the shape of, never the log's free text.
++  issues:
++    name: a counterexample of the night, an issue
++    needs: invariants
++    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
++    runs-on: ubuntu-24.04
++    timeout-minutes: 10
++    permissions:
++      contents: read
++      actions: read
++      issues: write
++    steps:
++      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
++        with:
++          persist-credentials: false
++
++      - name: Each counterexample, its issue opened or the open one commented; the week's reds by class
++        env:
++          GH_TOKEN: ${{ github.token }}
++          GH_REPO: ${{ github.repository }}
++          RUN_ID: ${{ github.run_id }}
++          EVENT: ${{ github.event_name }}
++        run: |
++          set --
++          if [ "$EVENT" != "schedule" ]; then set -- --dry-run; fi
++          python3 scripts/nightly_invariants.py issues --run-id "$RUN_ID" --summary "$GITHUB_STEP_SUMMARY" "$@"
+diff --git a/.github/CODEOWNERS b/.github/CODEOWNERS
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -64,6 +64,10 @@
+ /requirements/audit.txt                 @grootcyber
+ /requirements/audit-accepted.json       @grootcyber
+ 
++# invariants.yml: its `issues` job, issues: write — the script that writes a night's counterexample on
++# an issue (NGT1, #1310).
++/scripts/nightly_invariants.py          @grootcyber
++
+ # canary-azurerm.yml: the canary's OIDC token (Network Contributor on its group).
+ /infra/canary/                          @grootcyber
+ 
