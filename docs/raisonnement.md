@@ -260,6 +260,7 @@ sequenceDiagram
             F-->>D: un tirage, jugé seul
         end
         D->>D: accord de tous, sinon unstable_decision
+        D->>D: disjoncteur des actions : au-delà de 5 seules en 15 min sur le parc, action_breaker
     end
     D->>D: plancher B3a, plancher V-11 : une carte, jamais une action levée
 ```
@@ -273,8 +274,12 @@ sequenceDiagram
   confiance, le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
-  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis les planchers
-  (`agent.py:1975-1980`), qui proposent et n'exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
+  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
+  (DJA1, `agent.py:1971`, `action_breaker.judge`) : un isolement ou un blocage que tout ce qui précède laisse
+  partir seul est compté sur tout le parc, le réel et les exercices chacun dans son compte ; au-delà de 5 en
+  15 min, il est retenu, une carte « c'est réel ? » (`action_breaker`), et il se réarme 15 min après ; il ne juge jamais une décision déjà retenue, et ne voit rien de ce que voit le modèle
+  ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers
+  (`agent.py:1976-1980`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
@@ -1021,7 +1026,7 @@ flowchart LR
     tour et le coût d'un appel ; tenue le 24/11 (§6, §10.2).
 - **Les décisions voisines** (`enquete-raisonnee.md` §15) : la porte des appels en dollars, deux
   enveloppes (le réel, les exercices) et trois seaux (PRT2) ; le disjoncteur des actions disruptives
-  (DJA1) ; le seuil de confiance appris par action sur les verdicts, jamais sur la confiance (CAL1).
+  (DJA1, fait, #1307 : au-delà de 5 isolements ou blocages seuls en 15 min, des cartes) ; le seuil de confiance appris par action sur les verdicts, jamais sur la confiance (CAL1).
 - Les lots ENQ2 à ENQ6, MEM2 et MEM-H mettent ce document à jour (`enquete-raisonnee.md` §13).
 
 ### 10.1 La base et la fiche T1486 (ENQ3) : codées, lues par personne

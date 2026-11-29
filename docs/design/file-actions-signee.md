@@ -832,7 +832,11 @@ console et le bot). Chaque point du §7 « Pour FS1b » est tenu :
   `subnet` ; la VM du périmètre de la watch (découverte, ou tenue, ou d'une carte en attente) ; le
   blocage de cette IP sur cette VM ; pour le bot, son humain relu contre la copie de
   `DISCORD_ALLOWED_USERS` et `DISCORD_ALLOWED_ROLES` de la watch (un rôle n'est lisible que par le
-  bot : listé, il suffit). La console importe `action_queue.APPROVABLE_TYPES`.
+  bot : listé, il suffit). La console importe `action_queue.APPROVABLE_TYPES`. La carte du disjoncteur des
+  actions (`action_breaker`, DJA1, #1307) y est : son approbation passe par la file comme toute carte
+  approuvable, et `approval.verify_approved`, appelé après l'exécution, rend son incident à l'autonomie ;
+  la reprise des autres actions retenues pour cet incident est un geste de la watch seule
+  ([`glorfindel.md`](../glorfindel.md), « Le disjoncteur des actions »).
 - **L'exécution** : les fonctions de la watch — le connecteur, et pour la levée et le reset celles de
   la CLI, sorties de `cli.py` en `glorfindel/gestures.py` (`release_needed`, `reset_targets`,
   `reset_apply`, que la CLI appelle aussi) ; puis `approval.verify_approved` (une carte

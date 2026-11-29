@@ -496,17 +496,26 @@ flowchart LR
     M -->|"human_only, ou VM<br/>pas encore prête"| E6["mode_hold"]
     M -->|"non_disruptive"| D{"isoler, bloquer :<br/>les tirages s'accordent ?"}
     D -->|non| E9["unstable_decision"]
-    D -->|oui| GO(("exécuter"))
+    D -->|oui| B{"isoler, bloquer :<br/>moins de 5 partis seuls<br/>en 15 min, sur le parc ?"}
+    B -->|"non : sauté"| E11["action_breaker<br/>c'est réel ?"]
+    B -->|oui| GO(("exécuter"))
     GO -.->|"instantané seul,<br/>détection caractérisée"| E10["uncontained_detection<br/>carte sans action"]
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
     classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
     classDef go fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
     class LLM blue
-    class P,F0,F,K,X,C,S,A,T,R,M,D guard
-    class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10 warn
+    class P,F0,F,K,X,C,S,A,T,R,M,D,B guard
+    class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11 warn
     class GO go
 ```
+
+**Le disjoncteur des actions** (DJA1, `glorfindel/action_breaker.py`) : la dernière garde sur ce qui part
+seul. Au-delà de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques
+compris, chaque nouveau devient une carte `action_breaker` (« c'est réel ? »), une alerte critique part ;
+l'instantané part toujours seul. Le réel et les exercices ont chacun leur compte. L'approuver rend
+l'autonomie à son incident seul (la règle et la source) ; il se réarme 15 minutes après le déclenchement,
+et resaute avec une nouvelle alerte si ça tire encore ([`glorfindel.md`](glorfindel.md)).
 
 Le mode configuré n'est qu'une intention : une VM ne devient autonome qu'une fois contrôlée
 **prête** (droits, préséance des règles, coupure des sessions possible), ou après que ses

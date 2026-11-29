@@ -732,7 +732,12 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     # test's (its count, ~/.glorfindel/model_budget.json, follows actions._ISOLATION_STATE_DIR above).
     import eregion_core.llm_call as llm_call
     monkeypatch.setattr(llm_call, "_GUARD", None)
-    import glorfindel.drill_watch as drill_watch     # DRL1b: the drill of the week's verdicts
+    # DJA1: the breaker of the actions the watch installs, and the cards its replay tried — never another
+    # test's (its file, ~/.glorfindel/action_breaker.json, follows actions._ISOLATION_STATE_DIR above).
+    import glorfindel.action_breaker as action_breaker
+    monkeypatch.setattr(action_breaker, "_INSTALLED", None)
+    monkeypatch.setattr(action_breaker, "_TRIED", {})
+    import glorfindel.drill_watch as drill_watch    # DRL1b: the drill of the week's verdicts
     monkeypatch.setattr(drill_watch, "_STORE", home / "drill_verdicts.json")
     import glorfindel.own_channel as own_channel     # SLF1, SLF2: the channels the watch registers
     monkeypatch.setattr(own_channel, "_SOURCE", None)
