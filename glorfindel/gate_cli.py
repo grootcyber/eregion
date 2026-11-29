@@ -82,7 +82,8 @@ def print_set_aside(g: dict) -> None:
             f"broken {broken}")
     console.print(head)
     if g["set_aside"]:
-        console.print("  per VM: " + ", ".join(f"{_shown(k)} {v}" for k, v in sorted(g["by_vm"].items()))
+        console.print("  per VM: " + ", ".join(f"{_shown(k.rsplit('/', 1)[-1])} ({_shown(k)}) {v}"
+                                               for k, v in sorted(g["by_vm"].items()))
                       + " · per rule: " + ", ".join(f"{_shown(k)} {v}" for k, v in sorted(g["by_rule"].items())))
     if g.get("journal_from"):
         console.print(f"[dim]  journal from {_shown(g['journal_from'][:19])} (~/.glorfindel/gate_exceptions.jsonl)[/dim]")

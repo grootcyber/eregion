@@ -1,19 +1,20 @@
 """PRT3 (#1308): the gate's exceptions — proposed by Glorfindel, accepted by a human, dated, broken by
 themselves; and the detections they set aside, said, never silent (decisions of Jonathan, 23/11 and 29/11).
 
-**The motif** (`motif_of`) of a detection of the RulePoller: its rule, the account, how the command ran
-(``how``) and the command its row names — a sudo line read as ADM1 reads it (glorfindel/expected_sudo.py:
-the account, the users it ran as, with or without a terminal), an auditd row as AUD1 does
-(glorfindel/auditd.py: the login account, with or without a terminal), else the row's account and command
-columns. **Only what varies from one run of a scheduled job to the next and gives no power is read as
-``#``: a run of digits in a file's name** — the last part of a word that is a path (it starts with ``/``),
-outside ``/dev/``, with no ``:``, ``@`` nor ``=`` in it and no address in its name. Everything else stays
-as it is: an IPv4 or IPv6 address, a ``host:port``, a ``user@host``, a number standing alone (a mode, a
-port, a counter), ``count=``, ``bs=``, ``if=``, a device's path, a directory. So ``tar czf
-/var/backups/vm-01-20261127.tgz`` is the same each night, and ``rsync … @10.0.0.5:`` is never ``… @203.0.113.66:``,
-``chmod 0644`` never ``chmod 4755``. **No motif — never proposed, never set aside — in doubt**: a sudo
-line that carries ``ENV=`` (the loader's or any variable), sudo's form ambiguous, auditd's unreadable, a
-row without a command, a command beyond `COMMAND_KEPT`, a summary of several rows.
+**The motif** (`motif_of`), narrow by construction — in doubt, none. **Only the shipped sudo rule gives one**
+(`sudo-privilege-escalation`, technique T1548.003, a row whose emitter is sudo, read by ADM1's `expected_sudo.parse`):
+its rule, the account, **how** (every field sudo writes before COMMAND= — TTY, PWD, USER, GROUP, CHROOT, any other —
+as it writes them, one « ; » between; ``TTY=unknown`` is no terminal) and the command. In the command, the words of
+the program (the first, or every word past a wrapper of `expected_sudo._programs`) stay as they are; in any other
+word, a run of ``[0-9]`` is read ``#`` only in the last part of an absolute path that is ASCII, made of
+``A-Za-z0-9._+-`` segments (no ``//``, no ``.`` nor ``..``), outside ``/dev/``, ``/proc/``, ``/sys/``, ``/etc/``,
+``/net/``, ``/run/``, and with no IPv4 in that name. Everything else stays as it is: an address, a ``host:port``, a
+number alone, ``count=``, a device, a directory. **Never a motif** (decision of Jonathan, 30/11, « Jamais »): a root
+shell or a command of ADM1's sensitive list (`expected_sudo.sensitive`, the config's `sensitive_commands`
+included; the config unreadable, none); a line with ``ENV=``; a program or a script under ``/tmp/``,
+``/var/tmp/``, ``/dev/shm/``, ``/run/shm/``, ``/run/user/``; any character outside ASCII, any blank but the ASCII
+space, two spaces together; auditd's rows; a client's rule; a row without a command, beyond `COMMAND_KEPT`, or a
+summary of several rows. So the bench's nightly ``sudo tar czf /var/backups/vm-01-20261127.tgz`` is one motif.
 
 **Proposed** (`refresh`, the watch's pass every minute): after `PROPOSE_AFTER` (3) verdicts « False
 alarm » — a « wrong » whose cause is ``false_alarm`` (VRD1) — on three cards of one VM, one rule, one
@@ -81,11 +82,19 @@ WHY_SAID = {"expired": "its seven days are over", "grave": "a grave technique on
             "closed": "its proposal card closed without an answer: refused"}
 
 MOTIF_KEYS = ("rule", "account", "how", "command")
-ACCOUNT_COLUMNS = ("LoginAccount", "Account", "TargetAccount", "UserName", "AccountName", "SubjectUserName")
-COMMAND_COLUMNS = ("AuditCommand", "CommandLine", "ProcessCommandLine", "Command")
-_DIGITS = re.compile(r"\d+")
-_ADDRESS = re.compile(r"\d+\.\d+\.\d+\.\d+")     # an IPv4 in a name; an IPv6 has « : », kept whole
-_SPACES = re.compile(r"\s+")
+# The one reader that gives a motif: the shipped sudo rule, its rows sudo's own (decision of Jonathan, 30/11; the
+# review of PRT3). auditd's rows, a client's rule, any other reading: no motif.
+SUDO_RULE = "sudo-privilege-escalation"
+# A program run from a directory anyone may write, or a script it runs from there: never one motif with the job's.
+_WRITABLE = re.compile(r"(?:^|[^A-Za-z0-9._+-])/(?:var/tmp|tmp|dev/shm|run/shm|run/user)(?:/|$)")
+# The only word a run of digits is read « # » in: an absolute path, ASCII, no « // », no « . » nor « .. » segment —
+# outside the system's own trees.
+_PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*")
+_SYSTEM = ("/dev/", "/proc/", "/sys/", "/etc/", "/net/", "/run/")
+_DIGITS = re.compile(r"[0-9]+")
+_ADDRESS = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+")     # an IPv4 in a file's name: kept whole
+# sudo's fields before COMMAND=, cut where sudo writes them apart: « ; », or a space before the next KEY=.
+_FIELDS = re.compile(r"\s*;\s*|\s+(?=[A-Z][A-Z_]*=)")
 
 _LOCK = threading.Lock()
 _UNREADABLE_SAID: set[str] = set()
@@ -98,67 +107,70 @@ _IN_FLIGHT: contextvars.ContextVar = contextvars.ContextVar("prt3_motif", defaul
 
 def _word(token: str) -> str:
     """One word of a command: a run of digits read as ``#`` in a file's name only (module docstring)."""
-    if not token.startswith("/") or token.startswith("/dev/") or any(c in token for c in ":@="):
+    if not _PATH.fullmatch(token) or token.startswith(_SYSTEM):
         return token
     head, _, name = token.rpartition("/")
-    if not name or _ADDRESS.search(name):
+    if any(part in (".", "..") for part in token.split("/")[1:]) or _ADDRESS.search(name):
         return token
     return f"{head}/{_DIGITS.sub('#', name)}"
 
 
 def normalized(command) -> str | None:
-    """The command as a motif reads it (module docstring); None when it is not read whole, or empty."""
-    text = _SPACES.sub(" ", str(command or "")).strip()
-    if not text or len(text) > COMMAND_KEPT or not text.isprintable():
+    """The command as a motif reads it (module docstring): the program's words as they are, a file's name with
+    its digits read « # »; None when it is not read whole, or empty."""
+    from glorfindel.expected_sudo import _programs
+    text = str(command or "")
+    if not text or len(text) > COMMAND_KEPT or not text.isascii() or not text.isprintable() or "  " in text:
         return None
-    return " ".join(_word(t) for t in text.split(" "))
+    tokens = text.split(" ")
+    program = set(_programs(tokens))
+    return " ".join(t if i in program else _word(t) for i, t in enumerate(tokens))
 
 
-def _columns(row: dict, names) -> str:
-    for col in names:
-        v = row.get(col)
-        if isinstance(v, str) and v.strip():
-            return v.strip()
-    return ""
+def _how(fields: str) -> str | None:
+    """sudo's fields before COMMAND=, as it writes them (TTY, PWD, USER, GROUP, CHROOT, any other): its separators
+    one « ; »; « TTY=unknown » is no terminal; ENV= — a variable handed on — no motif."""
+    items = [f for f in _FIELDS.split(fields.strip(" ;")) if f]
+    if any(f.startswith("ENV=") for f in items):
+        return None
+    return " ; ".join(f for f in items if f != "TTY=unknown")
 
 
-def _read(row: dict) -> tuple[str, str, str] | None:
-    """(account, how it ran, command) the row names, or None: not read whole."""
-    msg = row.get("SyslogMessage")
-    if isinstance(msg, str) and "COMMAND=" in msg:
-        from glorfindel.expected_sudo import parse
-        line = parse(msg)
-        if line is None or "ENV=" in line.fields:       # a variable handed on: never one motif with the job's
-            return None
-        tty = "tty" if "TTY=" in line.fields else "no tty"
-        return line.account, f"as {','.join(line.run_as) or '?'}, {tty}", line.command
-    if row.get("Syscall") or row.get("Execve"):
-        from glorfindel import auditd
-        said = auditd.read(row)
-        if said.get("why"):
-            return None
-        tty = "no tty" if str(said.get("tty") or "") in ("", "(none)") else "tty"
-        return auditd.login_account(said), tty, str(said.get("text") or "")
-    return _columns(row, ACCOUNT_COLUMNS), "", _columns(row, COMMAND_COLUMNS)
+def _sensitive(command: str) -> bool:
+    """ADM1's list — a root shell, the shipped categories, the config's `sensitive_commands`: never excepted
+    (decision of Jonathan, 30/11, « Jamais »). The config unreadable: sensitive, the safe side."""
+    from glorfindel import expected_sudo
+    try:
+        from glorfindel.config import load_glorfindel_config
+        extra = load_glorfindel_config().expected_sudo.sensitive_commands
+    except Exception:
+        return True
+    return expected_sudo.sensitive(command, extra) is not None
 
 
 def motif_of(data) -> dict | None:
-    """The motif of a detection of the RulePoller — {"rule", "account", "how", "command"} —, or None (module
-    docstring): never without a command."""
+    """The motif of a detection of the shipped sudo rule — {"rule", "account", "how", "command"} —, or None
+    (module docstring): in doubt, none."""
     from glorfindel.decision_queue import _context, _row, from_rulepoller
+    from glorfindel.expected_sudo import SUDO_TTP, parse
     if not isinstance(data, dict) or data.get("event") != "detection" or not from_rulepoller(data):
         return None
     rule, row = str(_context(data).get("rule_name") or ""), _row(data)
-    if not rule or not row or row.get("OmittedRows"):
+    if rule != SUDO_RULE or str(data.get("ttp") or "") != SUDO_TTP or not row or row.get("OmittedRows"):
         return None
-    read = _read(row)
-    if read is None:
+    msg = row.get("SyslogMessage")
+    if row.get("ProcessName") != "sudo" or not isinstance(msg, str) or not msg.isascii() \
+            or any(c.isspace() and c != " " for c in msg):
         return None
-    account, how, command = read
-    command = normalized(command)
-    if command is None or len(account) > ACCOUNT_KEPT or not account.isprintable():
+    line = parse(msg)
+    if line is None:
         return None
-    return {"rule": rule, "account": account, "how": how, "command": command}
+    how, command = _how(line.fields), normalized(line.command)
+    if how is None or command is None or _WRITABLE.search(line.command) or _sensitive(line.command):
+        return None
+    if not line.account or len(line.account) > ACCOUNT_KEPT or not line.account.isprintable():
+        return None
+    return {"rule": rule, "account": line.account, "how": how, "command": command}
 
 
 def _vm(resource_id) -> str:
@@ -561,8 +573,8 @@ def summary(since: datetime | None = None) -> dict:
         event = e.get("event")
         if event == "set_aside":
             out["set_aside"] += 1
-            name = str(e.get("vm") or "").rsplit("/", 1)[-1]
-            out["by_vm"][name] = out["by_vm"].get(name, 0) + 1
+            vm = str(e.get("vm") or "")             # by the VM's full id: two VMs of one name apart
+            out["by_vm"][vm] = out["by_vm"].get(vm, 0) + 1
             out["by_rule"][str(e.get("rule"))] = out["by_rule"].get(str(e.get("rule")), 0) + 1
         elif event == "broken":
             out["broken"][str(e.get("why"))] = out["broken"].get(str(e.get("why")), 0) + 1

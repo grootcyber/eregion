@@ -259,21 +259,19 @@ def test_a_low_detection_is_never_ranked_it_never_waits(monkeypatch):
 
 # ── the motif ─────────────────────────────────────────────────────────────────────────────────────
 
-def test_the_motif_is_the_rule_the_account_and_the_command_normalized():
+def test_the_motif_is_the_rule_the_account_how_and_the_command_with_its_file_names_dated():
     m = gx.motif_of(_sudo())
-    assert m == {"rule": "sudo-privilege-escalation", "account": "backup", "how": "as root, no tty",
+    assert m == {"rule": "sudo-privilege-escalation", "account": "backup", "how": "PWD=/home/backup ; USER=root",
                  "command": "/usr/bin/tar czf /var/backups/vm-example-#-#.tgz /srv/data"}
-    assert gx.motif_of(_sudo("/usr/bin/tar  czf /var/backups/vm-example-01-20261128.tgz /srv/data")) == m
+    assert gx.motif_of(_sudo("/usr/bin/tar czf /var/backups/vm-example-01-20261128.tgz /srv/data")) == m
     assert gx.motif_of(_sudo("/usr/bin/rm -rf /var/backups/vm-example-01-20261128.tgz")) != m
     assert gx.motif_of(_sudo(account="admin"))["account"] == "admin"
-    # Columns of another rule: the account and the command it names.
-    row = {"LoginAccount": "svc-batch", "AuditCommand": "/usr/bin/rsync -a /srv/data /mnt/backup/data-0042.tar"}
-    assert gx.motif_of(_det("auditd-sensitive-root-command", "T1059.004", row=row))["command"] == \
-        "/usr/bin/rsync -a /srv/data /mnt/backup/data-#.tar"
 
 
-def _cmd(command: str) -> dict:
-    return _det("auditd-sensitive-root-command", "T1059.004", row={"LoginAccount": "svc", "AuditCommand": command})
+def _line(fields: str, command: str = "/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data",
+          account: str = "backup", **kw) -> dict:
+    return _det(row={"Computer": "vm-example-01", "ProcessName": "sudo",
+                     "SyslogMessage": f"{account} : {fields}COMMAND={command}"}, **kw)
 
 
 @pytest.mark.parametrize("one,other", [
@@ -282,27 +280,117 @@ def _cmd(command: str) -> dict:
     ("/usr/bin/chmod 0644 /srv/f", "/usr/bin/chmod 4755 /srv/f"),
     ("/usr/bin/dd if=/dev/sda1 of=/var/backups/disk.img count=10", "/usr/bin/dd if=/dev/sda9 of=/var/backups/disk.img count=99999"),
     ("/usr/bin/cat /dev/sda1", "/usr/bin/cat /dev/sda9"),
-    ("/usr/bin/cp /srv/x /tmp/10.0.0.5", "/usr/bin/cp /srv/x /tmp/203.0.113.66"),
+    ("/usr/bin/cp /srv/x /srv/backup/10.0.0.5", "/usr/bin/cp /srv/x /srv/backup/203.0.113.66"),
     ("/usr/bin/nc -l 4444", "/usr/bin/nc -l 8080"),
     ("/usr/bin/tar czf /var/2026/x.tgz", "/usr/bin/tar czf /var/2027/x.tgz"),          # a directory stays
+    ("/usr/bin/echo>&1", "/usr/bin/echo>&2"),
+    ("/usr/bin/echo x >&1", "/usr/bin/echo x >&2"),
+    ("/usr/bin/cat //dev/sda1", "/usr/bin/cat //dev/sda9"),
+    ("/usr/bin/cat /proc/1234/environ", "/usr/bin/cat /proc/5678/environ"),
+    ("/usr/bin/cat /proc/self/fd/1", "/usr/bin/cat /proc/self/fd/2"),
+    ("/usr/bin/ls /net/nas1", "/usr/bin/ls /net/nas2"),
+    ("/usr/bin/ls /sys/block/sda1", "/usr/bin/ls /sys/block/sda2"),
+    ("/usr/bin/ls /run/lock1", "/usr/bin/ls /run/lock2"),
+    ("/usr/bin/cp /srv/x /srv/./a-1.tgz", "/usr/bin/cp /srv/x /srv/./a-2.tgz"),
+    ("/usr/local/bin/backup2 /var/backups/a-1.tgz", "/usr/local/bin/backup3 /var/backups/a-1.tgz"),     # the program
+    ("/usr/bin/nice -n 10 /usr/local/bin/backup2 /x", "/usr/bin/nice -n 10 /usr/local/bin/backup3 /x"),   # past a wrapper
 ])
 def test_what_gives_a_power_is_never_normalized(one, other):
-    """An address, a host:port, a mode, a counter, a device, a directory: kept as they are (review of PRT3)."""
-    assert gx.motif_of(_cmd(one)) is not None
-    assert gx.motif_of(_cmd(one)) != gx.motif_of(_cmd(other))
+    """An address, a host:port, a mode, a counter, a device, a directory, the system's trees, a program: as they are
+    (review of PRT3, the reviewer's probes)."""
+    a, b = gx.motif_of(_sudo(one)), gx.motif_of(_sudo(other))
+    assert a is not None and a != b
 
 
-def test_sudo_says_who_it_ran_as_and_whether_with_a_terminal_and_env_has_no_motif():
+@pytest.mark.parametrize("command", [
+    "/usr/bin/cp /srv/x /srv/a-١.tgz",                 # an Arabic digit: no motif, never read « # »
+    "/usr/bin/cp /srv/x /srv/a b",                # a blank that is no ASCII space
+    "/usr/bin/tar\tczf /var/backups/a-1.tgz",          # a tab
+    "/usr/bin/tar  czf /var/backups/a-1.tgz",          # two spaces
+    "/usr/bin/cat /etc/sudoers.d/10-app",              # sudoers, and /etc/
+])
+def test_unicode_or_a_blank_that_is_no_ascii_space_has_no_motif(command):
+    assert gx.motif_of(_sudo(command)) is None
+
+
+def test_sudo_says_every_field_before_the_command_and_env_has_no_motif():
     cron = gx.motif_of(_sudo())
-    as_postgres = _det(row={"SyslogMessage": "backup : PWD=/home/backup ; USER=postgres ; COMMAND=/usr/bin/tar czf "
-                                             "/var/backups/vm-example-01-20261127.tgz /srv/data"})
-    with_tty = _det(row={"SyslogMessage": "backup : TTY=pts/0 ; PWD=/home/backup ; USER=root ; COMMAND=/usr/bin/tar "
-                                          "czf /var/backups/vm-example-01-20261127.tgz /srv/data"})
-    assert gx.motif_of(as_postgres)["how"] == "as postgres, no tty" and gx.motif_of(as_postgres) != cron
-    assert gx.motif_of(with_tty)["how"] == "as root, tty" and gx.motif_of(with_tty) != cron
-    preload = _det(row={"SyslogMessage": "backup : PWD=/home/backup ; ENV=LD_PRELOAD=/tmp/x.so ; USER=postgres ; "
-                                         "COMMAND=/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data"})
-    assert gx.motif_of(preload) is None
+    as_postgres = gx.motif_of(_line("PWD=/home/backup ; USER=postgres ; "))
+    with_tty = gx.motif_of(_line("TTY=pts/0 ; PWD=/home/backup ; USER=root ; "))
+    unknown_tty = gx.motif_of(_line("TTY=unknown ; PWD=/home/backup ; USER=root ; "))
+    elsewhere = gx.motif_of(_line("PWD=/srv/other ; USER=root ; "))
+    group = gx.motif_of(_line("PWD=/home/backup ; USER=root ; GROUP=disk ; "))
+    spaces = gx.motif_of(_line("PWD=/home/backup USER=root "))       # as the agent writes it: one motif
+    assert as_postgres["how"] == "PWD=/home/backup ; USER=postgres" and as_postgres != cron
+    assert with_tty["how"] == "TTY=pts/0 ; PWD=/home/backup ; USER=root" and with_tty != cron
+    assert unknown_tty == cron                                         # TTY=unknown: no terminal
+    assert elsewhere != cron and group != cron and group["how"].endswith("GROUP=disk")
+    assert spaces == cron
+    assert gx.motif_of(_line("PWD=/home/backup ; ENV=LD_PRELOAD=/tmp/x.so ; USER=postgres ; ")) is None
+    assert gx.motif_of(_line("PWD=/home/backup ; ENV=PATH=/srv/bin ; USER=root ; ")) is None
+
+
+@pytest.mark.parametrize("command", [
+    "/bin/bash",                                       # sudo -i, sudo -s: COMMAND= the shell
+    "/usr/bin/su -",
+    "/usr/bin/python3",                                # an interpreter without a script
+    "/usr/bin/vim /srv/notes",                         # an editor that opens a shell
+    "/usr/bin/less /var/log/syslog",                   # a pager
+    "/usr/bin/cat /etc/shadow",
+    "/usr/sbin/visudo",
+    "/usr/bin/chmod 4755 /usr/local/bin/x",            # setuid
+    "/usr/bin/tee -a /root/.ssh/authorized_keys",
+    "/usr/bin/crontab -e",
+    "/usr/bin/cp /srv/job /etc/cron.d/job",
+])
+def test_a_root_shell_or_a_command_of_adm1s_list_is_never_excepted(command):
+    """Decision of Jonathan, 30/11 (« Jamais »): it stays a card each time, as ADM1 decided."""
+    assert gx.motif_of(_sudo(command)) is None
+
+
+def test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_motif(monkeypatch):
+    cfg = SimpleNamespace(expected_sudo=SimpleNamespace(sensitive_commands=["/var/backups"]))
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda *a, **k: cfg)
+    assert gx.motif_of(_sudo()) is None
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda *a, **k: 1 / 0)
+    assert gx.motif_of(_sudo()) is None
+
+
+@pytest.mark.parametrize("command", [
+    "/tmp/backup.sh",
+    "/usr/bin/python3 /var/tmp/backup.py",
+    "/dev/shm/x /var/backups/a-1.tgz",
+    "/run/user/1000/job",
+    "/run/shm/job",
+    "/usr/bin/env FOO=1 /tmp/job",
+])
+def test_a_program_or_a_script_where_anyone_may_write_has_no_motif(command):
+    assert gx.motif_of(_sudo(command)) is None
+
+
+def test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule():
+    auditd = _det("auditd-sensitive-root-command", "T1059.004",
+                  row={"Syscall": ['type=SYSCALL msg=audit(1.0:1) auid=1000 euid=0 key="root_command"'],
+                       "Execve": ['type=EXECVE msg=audit(1.0:1) argc=1 a0="tar"']})
+    client = _det("client-sudo", row=_sudo()["raw_signal"]["first_result_row"])
+    columns = _det(row={"LoginAccount": "svc", "AuditCommand": "/usr/bin/tar czf /var/backups/a-1.tgz"})
+    other_emitter = _det(row={**_sudo()["raw_signal"]["first_result_row"], "ProcessName": "logger"})
+    other_ttp = {**_sudo(), "ttp": "T1059.004"}
+    for data in (auditd, client, columns, other_emitter, other_ttp):
+        assert gx.motif_of(data) is None
+
+
+def test_three_root_shells_judged_false_alarms_propose_nothing():
+    """sudo -i, three nights, three « False alarm »: never a proposal (decision of Jonathan, 30/11)."""
+    clock, graph = _Clock(), _Graph()
+    gate = DecisionGate(clock=clock)
+    for n in (1, 2, 3):
+        state, _why, _w = _night(gate, clock, graph, n, command="/bin/bash", account="admin")
+        assert state is not None
+        card = _cards("low_confidence")[-1]
+        assert "motif" not in card
+        _false_alarm(card["id"])
+    assert gx.refresh() == 0 and not _cards(gx.PROPOSAL_TYPE)
 
 
 @pytest.mark.parametrize("data", [
@@ -516,11 +604,10 @@ def test_the_hour_slides_three_a_night_is_no_jump():
 
 
 def test_a_grave_technique_is_never_set_aside_whatever_the_state_says():
-    """A state written by hand that excepts a ransomware rule on the VM: the grave detection still goes on."""
+    """A state that excepts the very row of a grave detection: it still goes on, and breaks the VM's exceptions."""
     rid = _vm().lower()
-    data = _det("ransomware-disk-write", "T1486", row={"LoginAccount": "backup", "AuditCommand": "/usr/bin/x"})
-    motif = gx.motif_of(data)
-    assert motif is not None                           # the motif matches: only the gravity keeps it
+    motif = gx.motif_of(_sudo())
+    data = {**_sudo(), "ttp": "T1486"}                  # the backup's very row, forged grave: its exception's key
     now = datetime.now(timezone.utc)
     x = {**motif, "vm": rid, "base": 99, "recent": [], "set_aside": 0, "accepted_at": now.isoformat(),
          "expires_at": (now + timedelta(days=7)).isoformat()}
