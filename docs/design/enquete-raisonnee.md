@@ -9,7 +9,10 @@ en bout. **ENQ2, ENQ3, ENQ4 et ENQ5a sont codés** : le catalogue, la base et sa
 au harnais seulement (une boucle simple, pas un sous-graphe : la question C, §14), puis les trois
 lectures qui jugent un rançongiciel, servies au harnais, et la capture au banc (§9.6). **La séance de
 harnais d'ENQ4 et de MEM-H est tenue le 24/11** (§9.5). **ENQ5b branche l'enquête en production**, derrière
-`GLORFINDEL_ENQUIRY`, `fixed` par défaut (§9.8) ; `loop` attend le run de bout en bout de Jonathan._
+`GLORFINDEL_ENQUIRY`, `fixed` par défaut (§9.8) ; `loop` attend le run de bout en bout de Jonathan.
+**ENQ6a code la part humaine de la boucle d'apprentissage** (§8, #1312) : les événements, le verdict par
+hypothèse, les sources et leurs poids, ce qui relâche par ses deux chemins, montrés à l'humain seul ; le
+modèle voit la graine (`docs/raisonnement.md` §10.5). ENQ6b, la part du modèle, attend sa séance et son run._
 
 **Lié** : [`dossier-isolation.md`](dossier-isolation.md) (DOS1 : les faits lus après l'action, la Q3
 « jamais au modèle en v1 ») ; [`memoire.md`](memoire.md) (MEM1 : les précédents par clés et par date,

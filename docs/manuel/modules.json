@@ -961,6 +961,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-enquete-apprentissage",
+   "composant": "glorfindel",
+   "poste": "g-enqueter",
+   "nom": "The enquiry learns, shown to the human only: each cycle's citations and code verdicts, a verdict per hypothesis in the console and on Discord, a card's verdict, the bench's confirmed verdict and the dossier's vault job, appended and never rewritten, each weighed by its source; only the bench and a human change a state, a fact of the guest never; an exercise never teaches that it is an exercise; what relaxes waits for a human, by a prepared PR on the seed or a card of the client's layer, one VM, one rule, one hypothesis, with a deadline; a grave technique never relaxed; the model still sees the seed, to the byte",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "ENQ6a"
+   ],
+   "issue": 1312,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-enquete-coffre-identifiant",
    "composant": "glorfindel",
    "poste": "g-enqueter",

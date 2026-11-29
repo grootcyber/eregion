@@ -683,8 +683,10 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (l'hypothèse, la source, son auteur, sa référence, le verdict, l'accord, le poids,
                                 la date de l'hôte ; jamais une VM), ajoutés, jamais réécrits ni effacés (un trigger
                                 le refuse) ; 0600 dans un dossier 0700, jamais à travers un lien ; un fichier qui
-                                n'est pas une base lève, jamais lu vide (`glorfindel/enquiry/evolutions.py`). Vide :
-                                rien ne l'écrit ni ne le lit encore (la watch l'écrira seule, ENQ6)
+                                n'est pas une base lève, jamais lu vide (`glorfindel/enquiry/evolutions.py`). Écrit
+                                par la watch seule depuis ENQ6a (#1312 : à la fin d'un cycle avec enquête, et à sa
+                                passe d'entretien, `glorfindel/enquiry/apprentissage.py`) ; lu par la console en
+                                lecture seule (`lire_seul`), jamais par `decide` : le modèle voit la graine
   channel_refusals.json       → SEC3 (V-05) : les lignes de `runs/` que la watch a refusées, comptées par événement
                                 (la dernière : fichier, heure, raison)
   console_token               → ancien emplacement du jeton tiré de la console : retiré à son premier
