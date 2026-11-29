@@ -230,8 +230,10 @@ const row = vm => ({ target: { closest: () => ({ dataset: { vm } }) } });
 (function (document) {
   FNS
   const out = {};
-  openJudgeCard('e1'); out.judge = pins.slice();                                         // its tile's bubble
-  try { openJudgeCard('e9'); out.no_tile = 'returned'; } catch (e) { out.no_tile = pins.length === 1 ? 'went on' : 'pinned'; }   // no tile: on to its window, as before
+  openJudgeLine('e1'); out.judge = pins.slice();                                         // its tile's bubble
+  try { openJudgeLine('e9'); out.no_tile = 'returned'; } catch (e) { out.no_tile = pins.length === 1 ? 'went on' : 'pinned'; }   // no tile: on to its window, as before
+  // JUG5: a card's « to judge ▸ » in a tile's details opens the card to judge, in the sky too — never the bubble.
+  try { openJudgeCard('e1'); out.details = 'returned'; } catch (e) { out.details = pins.length === 1 ? 'its card' : 'pinned'; }
   _feedLineClick(row('VM-WEB-01')); out.feed = pins.slice(1);                            // its VM's, whatever the case
   _feedLineClick(row('vm-gone')); _feedLineClick(row(undefined)); out.feed_none = pins.length;
   full = false; _feedLineClick(row('vm-web-01')); out.table = pins.length;                          // the table: nothing pinned
@@ -241,10 +243,11 @@ const row = vm => ({ target: { closest: () => ({ dataset: { vm } }) } });
 
 
 def test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky():
-    fns = js_engine.take(JS, "_tileOfCard", "_tileOfVm", "openJudgeCard", "_feedLineClick")
+    fns = js_engine.take(JS, "_tileOfCard", "_tileOfVm", "openJudgeLine", "openJudgeCard", "_feedLineClick")
     got = json.loads(js_engine.run(_LINES.replace("FNS", fns)))
     assert got["judge"] == [{"a": "k2"}]
     assert got["no_tile"] == "went on"
+    assert got["details"] == "its card"                    # JUG5: the card to judge itself, never the bubble behind
     assert got["feed"] == [{"a": "k1"}]
     assert got["feed_none"] == 2 and got["table"] == 2
 

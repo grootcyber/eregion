@@ -4074,6 +4074,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-judge-link",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "A card's to judge link in a tile's details opens it to judge, in the sky as in the table",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "JUG5"
+   ],
+   "issue": 1303,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-batch-result",
    "composant": "console",
    "poste": "k-juger",

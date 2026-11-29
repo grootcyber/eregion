@@ -75,7 +75,7 @@ MUTANTS = [
      '            line = f"• {discord_text(x)}"\n',
      '            line = f"• {x}"\n'),
     ("M4926", "a line of TO JUDGE does not open: its card is read only in Discord (bench, 12/11, JUG1)", GJS,
-     "id=\"judge-${id}\" ${_on('click', 'openJudgeCard', c.id)} title=\"Open the card\">",
+     "id=\"judge-${id}\" ${_on('click', 'openJudgeLine', c.id)} title=\"Open the card\">",   # JUG5: the line's own action
      "id=\"judge-${id}\">"),
     ("M4927", "a tile folding several cards shows the first one's details only (bench, 12/11: « ×6 », "
      "JUG1)", GJS,

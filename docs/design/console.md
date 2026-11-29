@@ -1599,6 +1599,16 @@ Chromium, à 1 430 × 1 129, cinq cartes jugées dans le ciel : le résultat sou
 parti seul après 10 s ; parti à la croix aussitôt ; aucune erreur JS. Tests : `tests/unit/test_console_batch_result.py` ;
 mutants M8329–M8333 (`scripts/mutants/JUG4.py`).
 
+**« to judge ▸ » dans les détails d'une tuile, dans le ciel aussi (JUG5, #1303, 29/11).** Jonathan, sur Imladris : dans la
+fenêtre « Escalations — <VM> », le lien « to judge ▸ » d'une carte ne faisait rien dans le ciel. SKY6 avait fait d'une ligne
+de To judge, dans le ciel, une ouverture de la bulle de sa tuile, à l'intérieur même de `openJudgeCard` : le lien des
+détails, qui l'appelle aussi, ouvrait la bulle derrière la fenêtre. Une ligne de To judge a maintenant son action à elle
+(`openJudgeLine` : dans le ciel, la bulle de sa tuile ; ailleurs, sa carte) ; `openJudgeCard` ouvre toujours la carte à
+juger. Mesuré dans Chromium, dans le ciel et dans le tableau : le lien des détails ouvre « To judge — Isolate VM —
+vm-dev-1 » et ses verdicts, aucune tuile épinglée ; une ligne de To judge, la bulle dans le ciel, sa carte dans le tableau ;
+aucune erreur JS. Tests : `tests/unit/test_console_sky_lists.py`, `tests/unit/test_judge_console.py` ; mutants M8341–M8343
+(`scripts/mutants/JUG5.py`) ; M4926 (JUG1) réancré.
+
 **Le satellite d'un coffre (SAT1, #1271, 27/11).** Jonathan, sur Imladris : le satellite `rsv-…` disait « 0 protected »
 et ne tirait aucun fil, quand le bloc RECOVER du tableau disait « 2 protected · oldest 10.2h », aucune VM « unprotected ».
 L'inventaire se lisait ; la 360° lisait le nom d'un élément tel quel (`_vmProtected`), le nom d'Azure
