@@ -462,6 +462,11 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
     critique ; il peut aussi faire sauter le disjoncteur pour retenir une vraie réponse : pendant 15 min, la
     vraie attaque devient une carte, que l'alerte critique signale. Le réarmement à 15 min est le choix de
     Jonathan : jamais une suspension durable, au prix de ces rafales bornées ;
+  - **une vraie attaque dans la fenêtre d'un injecteur est lue « exercise »** (B2, `_cycle_source`, tel quel :
+    une fenêtre déclarée couvre la VM inscrite à cette heure) : elle compte alors avec les exercices, et une
+    rafale d'exercices peut la retenir. La sentinelle de la zone `production` en fait partie quand une
+    technique non destructive y joue — le budget du modèle, lui, n'y croit jamais un exercice ; le
+    disjoncteur suit la source du cycle sans ce filtre ;
   - **un incident sans adresse est rendu sur tout le parc** : pour une règle qui ne nomme aucune adresse (le
     rançongiciel, une élévation), l'incident est la règle seule ; l'approuver la rend à l'autonomie sur
     toutes les VM jusqu'au réarmement ;

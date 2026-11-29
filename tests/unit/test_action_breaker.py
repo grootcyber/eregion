@@ -373,6 +373,7 @@ def test_the_breaker_rearms_15_minutes_after_its_trip_and_trips_again_with_a_new
     critical alert each time. The fleet is never suspended for good."""
     for i in range(6):
         breaker.admit(_vm(i), "isolate_vm", _m())                    # tripped at T0
+    assert ab.view(clock.t)["rearm_at"] == ab._iso(T0 + ab.WINDOW_S)  # 15 min after the trip, said so
     clock.t += 600
     assert not breaker.admit(_vm(7), "isolate_vm", _m("other-rule")).ok        # held, 5 min before the re-arm
     clock.t = T0 + ab.WINDOW_S - 1
@@ -384,7 +385,7 @@ def test_the_breaker_rearms_15_minutes_after_its_trip_and_trips_again_with_a_new
         assert breaker.admit(_vm(10 + i), "isolate_vm", _m()).ok, i
     clock.t += 1
     assert not breaker.admit(_vm(20), "isolate_vm", _m()).ok
-    assert len(_of(ab.ALERT_TYPE)) == 2
+    assert [a["severity"] for a in _of(ab.ALERT_TYPE)] == ["critical", "critical"]    # the second, critical too
     assert any("re-armed" in line for line in said)
 
 
