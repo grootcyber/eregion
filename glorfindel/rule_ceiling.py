@@ -177,3 +177,22 @@ def current() -> RuleCeilings:
     by_name = of_rules(dr._named(layers.base.get("rules")), rules, layers.layer_of, [])
     return RuleCeilings(by_name=by_name,
                         rules=[(r["name"], str(r.get("ttp") or ""), str(r.get("query") or "")) for r in rules])
+
+
+def said_with_gaps(record: dict, gaps, enquete: dict | None = None) -> dict:
+    """ENQ5d (#1301; Jonathan, 29/11: « la photo part seule »): the ceiling's record, its reason saying the
+    cycle's gaps when the action it brought back is a disruptive one the telemetry guard holds on them — in
+    the guard's own words (`agent._apply_telemetry_guard`, rewritten by `interrupteur.dire_trous` with an
+    enquiry). The guard judges the snapshot the ceiling leaves, never held on a gap: it goes alone, as the
+    mode allows; the isolation stays a human's, on the ceiling's card, and whoever approves it must know the
+    evidence around the detection was not read. No gap, or nothing disruptive proposed: the record as is."""
+    if not record or not gaps:
+        return record
+    from glorfindel import agent
+    from glorfindel.enquiry import interrupteur
+    probe = {"action": record.get("proposed") or "", "escalate": False, "escalation_reason": ""}
+    agent._apply_telemetry_guard(probe, list(gaps))
+    interrupteur.dire_trous(probe, enquete or {})
+    if not probe["escalate"]:
+        return record
+    return {**record, "reason": f"{record.get('reason') or ''} — {probe['escalation_reason']}".lstrip(" —")}

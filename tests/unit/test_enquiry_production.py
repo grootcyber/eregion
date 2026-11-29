@@ -344,11 +344,44 @@ def test_a_read_not_served_and_a_read_the_model_asked_are_never_gaps():
 
 
 def test_the_enquirys_gaps_hold_a_disruptive_action_each_said_with_its_state():
-    state = _enquete(rows={**ATTAQUE, "vault_jobs": None})
+    """A rule without a ceiling (a client's own T1486 rule, its sheet by the technique): the isolation it
+    allows stays held by a gap, said with its state (ENQ5d: M8335)."""
+    state = _enquete(_state(_signal(rule="client-disk-encrypt")), rows={**ATTAQUE, "vault_jobs": None})
     assert state["telemetry_gaps"] == ["vault_jobs"]
     out = _decide(state, _response("isolate_vm", confidence=0.95), mode="full_auto")
-    assert out["escalate"] and out["held_by"] == "telemetry"
+    assert out["escalate"] and out["held_by"] == "telemetry" and out["action"] == "isolate_vm" and not out["ceiling"]
     assert "vault_jobs (echec)" in out["escalation_reason"] and "lues comme vides" not in out["escalation_reason"]
+
+
+# ENQ5d (#1301; Jonathan, 29/11: « la photo part seule »): the run of 29/11 on Imladris — T1486 on gondolin,
+# `loop`, the decision at T + 100 s: the vault's two obligatory reads still waiting (their latency, 300 s).
+T_100 = AT + timedelta(seconds=100)
+
+
+@pytest.mark.parametrize("mode", ["non_disruptive", "full_auto"])
+def test_the_snapshot_the_ceiling_allows_goes_alone_on_a_gap_and_the_isolation_card_says_the_gaps(mode):
+    """M8334, M8336, M8338: the model isolates; the rule's ceiling brings it back to the snapshot, which the
+    telemetry guard no longer holds on the waiting reads — it goes alone; the ceiling's card, which proposes
+    the isolation, says the gaps in `dire_trous`'s words, each with its state."""
+    state = _enquete(now=T_100)
+    assert state["telemetry_gaps"] == ["vault_jobs", "vault_activity"]
+    out = _decide(state, _response("isolate_vm", confidence=0.95), mode=mode)
+    assert (out["action"], out["escalate"], out["held_by"], out["mode_hold"]) == ("snapshot", False, "", False)
+    assert out["ceiling_card"] and out["ceiling"]["proposed"] == "isolate_vm"
+    reason = out["ceiling"]["reason"]
+    assert reason.startswith(f"Plafond de la règle « {RULE} »")
+    assert "Enquête incomplète : 2 lecture(s)" in reason
+    assert "vault_jobs (en_attente), vault_activity (en_attente)" in reason
+    assert "'isolate_vm' retenue pour revue humaine" in reason and "lues comme vides" not in reason
+
+
+def test_in_human_only_nothing_goes_alone_and_both_cards_say_the_gaps():
+    """M8334: `human_only` holds the snapshot, as before; the gaps said on its card and on the ceiling's."""
+    out = _decide(_enquete(now=T_100), _response("isolate_vm", confidence=0.95), mode="human_only")
+    assert (out["action"], out["escalate"], out["mode_hold"]) == ("snapshot", True, True)
+    assert "vault_jobs (en_attente)" in out["ceiling"]["reason"]
+    assert "vault_jobs (en_attente)" in out["escalation_reason"]
+    assert "Mode human_only — action 'snapshot' recommandée" in out["escalation_reason"]
 
 
 def test_the_words_of_todays_guard_are_bound():

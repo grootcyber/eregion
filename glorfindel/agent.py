@@ -1473,7 +1473,8 @@ def _apply_telemetry_guard(d: dict, gaps: list[str]) -> None:
     The model read the failed queries as empty — no backup agent, no reboot, no login
     that succeeded — and those absences are what argue for isolating or blocking. The
     detection itself was read; the evidence around it was not. Independent of the
-    model's confidence, like the signal guardrail. A snapshot stays autonomous.
+    model's confidence, like the signal guardrail. A snapshot stays autonomous: the guard
+    judges the action as the rule's ceiling left it (ENQ5d), the ceiling's card says the gaps.
 
     Already held by an earlier gate (low confidence…): that gate keeps the card, and its
     reason gains the failed queries — the operator approving it must know the evidence
@@ -1571,18 +1572,18 @@ def _apply_release_precondition(d: dict, signal: dict) -> None:
     )
 
 
-def _apply_rule_ceiling(d: dict, signal: dict) -> dict:
+def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None) -> dict:
     """RDW1 (#994; Jonathan, 20/11): the rule's ceiling — what its detection may lead to, at most
     (`glorfindel/rule_ceiling.py`), whatever the model proposed and however sure it was.
 
     An autonomous action of the model the rule does not allow (`ransomware-disk-write`: snapshot only,
     the write rate alone, which a backup reaches too) is brought back to the snapshot; the decision
     stays to the mode, the isolation to a human, from the card. After the gates that judge the
-    model's own choice (the confidence, the signal, the telemetry, the release), before never_block,
-    the attribution and the mode: it never releases a hold — a decision held stays held, its type and
-    its reason kept, its card now proposing the snapshot —, and the gates after it judge the snapshot
-    (the attribution holds it on a detection that names no VM, the mode in human_only), never the
-    action brought back. A fact of the detection the rule names (`lifted_by`) lifts it: none in
+    model's own choice (the confidence, the signal, the release), before the telemetry (ENQ5d, #1301),
+    never_block, the attribution and the mode: it never releases a hold — a decision held stays held, its
+    type and reason kept, its card proposing the snapshot —, and the gates after it judge the snapshot (the
+    telemetry lets it go alone; the attribution holds it on a detection that names no VM, the mode in
+    human_only), never the action brought back: its card says the cycle's `gaps` (`said_with_gaps`). A fact of the detection the rule names (`lifted_by`) lifts it: none in
     RDW1, the corroboration comes in a lot of its own. Only on a detection; an action only a human
     approves (a restore) or an unknown one is untouched: it is a human's already.
 
@@ -1626,7 +1627,7 @@ def _apply_rule_ceiling(d: dict, signal: dict) -> dict:
               "allow": list(ceiling.allow), "why": why, "reason": text}
     d["action"] = lowered
     d["reversible"] = True
-    return record
+    return rule_ceiling.said_with_gaps(record, gaps, enquete)
 
 
 def _apply_autonomy_mode(d: dict, mode: str, gate: dict | None = None) -> bool:
@@ -1835,9 +1836,9 @@ def decide(
     Entra ID's logs, `_identity_decision`).
 
     Gates, in order (each a pure helper, testable on its own): parsing defaults →
-    executable guard → confidence gate → deterministic signal guardrail → attribution
-    guard → telemetry guard → release precondition → the rule's ceiling (RDW1: an autonomous
-    action the rule does not allow brought back to the snapshot) → autonomy mode → agreement of the
+    executable guard → confidence gate → deterministic signal guardrail → release precondition →
+    the rule's ceiling (RDW1: an autonomous action the rule does not allow brought back to the snapshot)
+    → telemetry guard (ENQ5d: on what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the
     draws (D-1: a disruptive action about to run alone is drawn again, at the model's
     default sampling, and held unless every draw agrees) → the floor of a confirmed
     compromise (B3a: a brute force that succeeded and a sudo to root on this VM — a card
@@ -1940,13 +1941,13 @@ def decide(
     _apply_executable_guard(d)
     _apply_confidence_gate(d, raw_conf, threshold)
     _apply_signal_guardrail(d, signal)
-    _apply_telemetry_guard(d, state.get("telemetry_gaps") or [])
-    interrupteur.dire_trous(d, enquete)                  # ENQ5b (§7.2): the enquiry's gaps, each with its state
     _apply_release_precondition(d, signal)
-    # RDW1 (#994): the rule's ceiling, after the gates that judge the model's own choice (the
-    # confidence, the signal, the telemetry, the release), before never_block, the attribution and
-    # the mode — they judge what the rule allows (a snapshot), never what the model proposed above it.
-    ceiling = _apply_rule_ceiling(d, signal)
+    # RDW1 (#994): the rule's ceiling, after the gates that judge the model's own choice (the confidence,
+    # the signal, the release), before the telemetry (ENQ5d: the snapshot it allows goes alone, its card says
+    # the gaps), never_block, the attribution and the mode — they judge what the rule allows, never above it.
+    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get("telemetry_gaps") or [], enquete)
+    _apply_telemetry_guard(d, gaps)
+    interrupteur.dire_trous(d, enquete)                  # ENQ5b (§7.2): the enquiry's gaps, each with its state
     _apply_never_block_guard(d, signal)
     # ATT1 (#936): after every gate that may hold the decision, before the mode — on a detection
     # that names no VM, its card is the attribution's, whatever held it first.
