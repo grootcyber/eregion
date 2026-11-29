@@ -113,25 +113,26 @@ def propositions(base: knowledge.Base, lecons, cartes) -> list[Proposition]:
 def texte_pr(fiche: knowledge.Fiche, hyp: knowledge.Hypothese, banc, waiting) -> str:
     """The text of the PR a general lesson becomes — prepared, never pushed: a human opens it, reviews it, has
     it measured at the harness (§3.4)."""
-    lignes = [f"## {hyp.id} — une leçon du banc qui relâche, à relire en PR",
+    lignes = [f"## {hyp.id} — a lesson of the bench that relaxes, to review in a PR",
               "",
-              f"La fiche `glorfindel/enquiry/fiches/{fiche.technique}.yaml`, hypothèse `{hyp.id}` "
-              f"(sens {hyp.sens}, effet {hyp.effet}, état de la graine {hyp.etat}) : « {knowledge_plat(hyp.enonce)} ».",
+              f"The sheet `glorfindel/enquiry/fiches/{fiche.technique}.yaml`, hypothesis `{hyp.id}` "
+              f"(sens {hyp.sens}, effet {hyp.effet}, the seed's state {hyp.etat}): “{knowledge_plat(hyp.enonce)}”.",
               "",
-              f"Le banc, sur {len(banc)} exercice(s) confirmé(s) (VP1), en donne une leçon qui relâche : "
-              "elle n'entre dans la graine que par cette PR, relue, et mesurée au harnais (le genre `enquete`).",
+              f"The bench, over {len(banc)} confirmed exercise(s) (VP1), gives a lesson that relaxes: it enters "
+              "the seed only by this PR, reviewed, and measured at the harness (the `enquete` kind).",
               "",
-              "Les sources (chacune son poids, tiré de sa source) :"]
+              "The sources (each its weight, drawn from its source):"]
     lignes += [f"- {s['genre']} ({s['poids']:g}) · {s['verdict']} · {knowledge_plat(s['ref'])}"
-               + (f" · auteur {knowledge_plat(s['auteur'])}" if s["auteur"] else "")
+               + (f" · author {knowledge_plat(s['auteur'])}" if s["auteur"] else "")
                for s in (_source(le) for le in waiting[:SOURCES_MAX])]
     lignes += ["",
-               "Ce que la PR change, à écrire par qui la relit : une source de genre `banc` sur l'hypothèse, sa "
-               "date et sa référence ; jamais `sens` ni `effet` sans la mesure qui le justifie (§3.3, règle 3).",
-               "Préparée par la watch, jamais poussée par elle."]
+               "What the PR changes, written by whoever reviews it: a source of kind `banc` on the hypothesis, "
+               "its date and its reference; never `sens` nor `effet` without the measure that justifies it (§3.3, "
+               "rule 3).",
+               "Prepared by the watch, never pushed by it."]
     if fiche.grave:
-        lignes.append(f"{fiche.technique} est une technique grave : rien ne dispense la carte qui propose de contenir "
-                      "(§7.3), quelle que soit la leçon.")
+        lignes.append(f"{fiche.technique} is a grave technique: nothing dispenses with the card that proposes to "
+                      "contain (§7.3), whatever the lesson.")
     return "\n".join(lignes)
 
 
@@ -188,19 +189,19 @@ def proposer(base: knowledge.Base, lecons, cartes, now: datetime) -> list[str]:
             continue
         if not etroite(lecon_de(p)):
             continue                                   # never a card no one could accept (a scale set, a pattern)
-        grave = (" Technique grave : la carte qui propose de contenir reste (§7.3) — la leçon acceptée n'écrit que du "
-                 "texte, pour l'humain (et pour le modèle avec ENQ6b)." if p.grave else "")
-        reason = (f"Leçon qui relâche, propre à {group_and_name(p.vm)} et à la règle {p.regle} : {p.hypothese} — "
-                  f"« {knowledge_plat(p.enonce)[:200]} ». Proposée par des verdicts humains sur ses cartes ; elle "
-                  "n'applique rien seule. L'accepter la limite à cette VM, cette règle et cette hypothèse, jusqu'à "
-                  f"une échéance (au plus {JOURS_MAX} jours)." + grave)
+        grave = (" A grave technique: the card that proposes to contain stays (§7.3) — the lesson accepted writes "
+                 "only text, for the human (and for the model with ENQ6b)." if p.grave else "")
+        reason = (f"A lesson that relaxes, proper to {group_and_name(p.vm)} and to the rule {p.regle}: {p.hypothese} — "
+                  f"“{knowledge_plat(p.enonce)[:200]}”. Proposed by human verdicts on its cards; it applies "
+                  "nothing alone. Accepting it limits it to this VM, this rule and this hypothesis, until a "
+                  f"deadline ({JOURS_MAX} days at most)." + grave)
         lecon = lecon_de(p)
         written.append(escalations.record(
             signal_id=sid, resource_id=p.vm, action="", escalation_type=escalations.LESSON_TYPE, reason=reason,
             ttp=p.technique, rule_name=p.regle, lecon=lecon,
-            suggested_steps=[f"Accepter pour {JOURS_DEFAUT} jours si le motif est propre à cette VM (une sauvegarde, "
-                             "un job connu) ; sinon acquitter la carte : rien ne relâche.",
-                             "Une leçon vraie pour tout client passe par une PR sur la graine, jamais par cette carte."]))
+            suggested_steps=[f"Accept it for {JOURS_DEFAUT} days if the pattern is this VM's own (a backup, a known "
+                             "job); else acknowledge the card: nothing relaxes.",
+                             "A lesson true for every client goes by a PR on the seed, never by this card."]))
     return written
 
 
@@ -211,8 +212,8 @@ def lecon_de(p: Proposition) -> dict:
             "jours_proposes": JOURS_DEFAUT, "jours_max": JOURS_MAX}
 
 
-RETIREE = ("leçon retirée : les verdicts qui la proposaient ont été retirés ou ne relâchent plus — rien ne "
-           "relâche, la carte ne s'accepte plus")
+RETIREE = ("lesson withdrawn: the verdicts that proposed it were withdrawn or no longer relax — nothing relaxes, "
+           "the card can no longer be accepted")
 
 
 def fermer(base: knowledge.Base, lecons, cartes) -> list[str]:

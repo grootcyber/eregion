@@ -48,9 +48,9 @@ def signature(esc: dict) -> str:
 
 def _line(h: dict, given: dict) -> str:
     appris = h.get("appris") if isinstance(h.get("appris"), dict) else {}
-    learned = (f" · appris : {appris.get('etat')} ({float(appris.get('confirmations') or 0):g} pour, "
-               f"{float(appris.get('contradictions') or 0):g} contre)") if appris else ""
-    mine = f" · ton verdict : {given[h['id']]['verdict']}" if h["id"] in given else ""
+    learned = (f" · learned: {appris.get('etat')} ({float(appris.get('confirmations') or 0):g} for, "
+               f"{float(appris.get('contradictions') or 0):g} against)") if appris else ""
+    mine = f" · your verdict: {given[h['id']]['verdict']}" if h["id"] in given else ""
     return discord_text(f"{h['id']} [{h.get('etat')} · {h.get('effet')}] {h.get('verdict')} — {h.get('par')}"
                         f"{learned}{mine}")
 
@@ -65,11 +65,11 @@ def field(esc: dict) -> tuple[str, str] | None:
     for h in hyps:
         line = _line(h, given)[:300]
         if used + len(line) + 1 > FIELD_MAX - 40:
-            lines.append(discord_text(f"… {len(hyps) - len(lines)} de plus, dans la console"))
+            lines.append(discord_text(f"… {len(hyps) - len(lines)} more, in the console"))
             break
         lines.append(line)
         used += len(line) + 1
-    return "Hypothèses (ton verdict sur chacune, dans le menu)", "\n".join(lines)[:FIELD_MAX]
+    return "Hypotheses (your verdict on each, in the menu)", "\n".join(lines)[:FIELD_MAX]
 
 
 class HypothesisSelect(discord.ui.Select):
@@ -78,7 +78,7 @@ class HypothesisSelect(discord.ui.Select):
     def __init__(self, esc: dict) -> None:
         options = [discord.SelectOption(label=f"{str(h['id'])[:60]} · {WORDS[v]}"[:100], value=f"{h['id']}|{v}"[:100])
                    for h in hypotheses(esc) for v in WORDS]
-        super().__init__(custom_id=custom_id(esc["id"][:8]), placeholder="Verdict sur une hypothèse…",
+        super().__init__(custom_id=custom_id(esc["id"][:8]), placeholder="Verdict on a hypothesis…",
                          min_values=1, max_values=1, options=options[:25], row=4)
         self.esc = esc
 
@@ -91,7 +91,7 @@ class HypothesisSelect(discord.ui.Select):
             await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
             return
         await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-        await interaction.followup.send(discord_text(f"{hid} : {WORDS.get(verdict, verdict)} — jugée par "
+        await interaction.followup.send(discord_text(f"{hid}: {WORDS.get(verdict, verdict)} — judged by "
                                                      f"{interaction.user.display_name}"))
 
 
@@ -103,7 +103,7 @@ def select(esc: dict) -> HypothesisSelect | None:
 def stale(esc: dict) -> str:
     """Why the menu no longer does anything ("" while it does): only a card without hypotheses — the
     expiry and a VM gone are `bot._stale_reason`'s, before."""
-    return "" if hypotheses(esc) else "aucune hypothèse sur cette carte"
+    return "" if hypotheses(esc) else "no hypothesis on this card"
 
 
 def settled(short: str) -> discord.ui.Select:

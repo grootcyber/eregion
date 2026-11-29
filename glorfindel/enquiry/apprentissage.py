@@ -343,4 +343,4 @@ def vue_humaine(cartes=None, now: datetime | None = None) -> dict:
             "graine": [relache.dict_de(p) for p in props if p.chemin == relache.GRAINE][:20],
             "couche_proposee": [relache.dict_de(p) for p in props if p.chemin == relache.COUCHE][:20],
             "couche": relache.actives(cartes, now)[:50],
-            "modele": "la graine seule (ENQ6b montrera les états appris au modèle, après sa séance et le run)"}
+            "modele": "the seed only (ENQ6b will show the learned states to the model, after its session and run)"}

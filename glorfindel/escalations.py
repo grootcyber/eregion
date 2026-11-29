@@ -302,7 +302,7 @@ _ESCALATION_LABELS = {
     "drain_pending": "coupure des sessions en attente (l'isolation tient, la coupure est suivie)",
     "autonomous_action": "action autonome exécutée et vérifiée (à juger)",
     # ENQ6a (#1312): a lesson that relaxes, proper to the environment — the client's layer, to accept (§3.4).
-    LESSON_TYPE: "leçon qui relâche, propre à cet environnement (à accepter, étroite et datée)",
+    LESSON_TYPE: "lesson that relaxes, proper to this environment (to accept, narrow and dated)",
 }
 
 # JUG1 (#760): the card of a disruptive action Glorfindel took alone (`non_disruptive`,

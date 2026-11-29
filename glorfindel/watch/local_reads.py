@@ -49,9 +49,9 @@ class LocalReads:
         done = apprentissage.passe()
         if done["cartes"] or done["fermees"]:
             with self._output_lock:
-                self.console.print(f"[dim]Enquête : {len(done['cartes'])} leçon(s) qui relâchent proposée(s) "
-                                   f"sur une carte (à accepter, étroites et datées), {len(done['fermees'])} "
-                                   "fermée(s), leurs verdicts retirés[/dim]")
+                self.console.print(f"[dim]Enquiry: {len(done['cartes'])} lesson(s) that relax proposed on a "
+                                   f"card (to accept, narrow and dated), {len(done['fermees'])} closed, their "
+                                   "verdicts withdrawn[/dim]")
 
     def _judge_drill(self) -> None:
         """DRL1b (#613): every minute, the drill of the week judged — its last occurrence's verdict,

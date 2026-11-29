@@ -348,7 +348,7 @@ def test_the_consoles_routes_answer_with_the_token_and_the_origin():
     said = client.post(accept, json={"jours": 7}).json()
     assert said["ok"] is True and said["echeance"] == escalations.card_of(lesson_id)["lecon"]["acceptee"]["echeance"]
     view = client.get("/api/enquiry/learned").json()
-    assert view["couche"][0]["carte"] == lesson_id and view["modele"].startswith("la graine seule")
+    assert view["couche"][0]["carte"] == lesson_id and view["modele"].startswith("the seed only")
     assert console(token=None).get("/api/enquiry/learned").status_code in (401, 403)
 
 
@@ -362,7 +362,7 @@ def test_a_lesson_proper_to_the_environment_becomes_a_card_narrow_and_dated(tmp_
     assert lesson["escalation_type"] == escalations.LESSON_TYPE and not escalations.is_decision(lesson)
     assert {k: lesson["lecon"][k] for k in ("hypothese", "vm", "regle", "motif", "grave")} == {
         "hypothese": "T1486-H2", "vm": VM, "regle": RULE, "motif": "T1486-H2", "grave": True}
-    assert "la carte qui propose de contenir reste" in lesson["reason"]
+    assert "the card that proposes to contain stays" in lesson["reason"]
     assert ap.passe(store, now=NOW)["cartes"] == []                                  # once per object
     assert relache.actives(escalations.all_escalations(), NOW) == []                 # nothing in force yet
     with pytest.raises(ValueError):
@@ -381,7 +381,7 @@ def test_a_general_lesson_becomes_a_pr_prepared_never_pushed(tmp_path):
               knowledge.Lecon("T1486-H1", "modele", "contredit", "cycle:s1")]
     [p] = relache.propositions(ap.base(), lecons, [])
     assert p.chemin == relache.GRAINE and p.hypothese == "T1486-H1"
-    assert "fiches/T1486.yaml" in p.texte and "jamais poussée" in p.texte and "technique grave" in p.texte
+    assert "fiches/T1486.yaml" in p.texte and "never pushed" in p.texte and "grave technique" in p.texte
     assert [s["genre"] for s in p.sources] == ["banc", "modele"]
     assert relache.proposer(ap.base(), lecons, [], NOW) == []                  # a PR's text: no card, no write
     tree = ast.parse((ROOT / "glorfindel/enquiry/relache.py").read_text())
@@ -480,7 +480,7 @@ def test_the_human_sees_what_was_learned_read_only():
     view = asyncio.run(judging.learned())
     rows = {h["id"]: h for h in view["fiches"][0]["hypotheses"]}
     assert rows["T1486-H2"]["etat"] == "contestee" and rows["T1486-H2"]["etat_graine"] == "mesuree"
-    assert rows["T1486-P1"]["etat"] == "proposee" and view["modele"].startswith("la graine seule")
+    assert rows["T1486-P1"]["etat"] == "proposee" and view["modele"].startswith("the seed only")
 
 
 # ── 8. The bot: the field, the menu, the signature (§8.2) ─────────────────────────────────────────

@@ -94,4 +94,4 @@ async def learned() -> dict:
     try:
         return apprentissage.vue_humaine()
     except Exception as exc:              # an unreadable store: said, never an empty base
-        return {"error": f"la base de l'enquête est illisible ({type(exc).__name__})"}
+        return {"error": f"the enquiry's base cannot be read ({type(exc).__name__})"}
