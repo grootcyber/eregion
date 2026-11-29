@@ -5406,6 +5406,62 @@ python scripts/mutation_night.py --only M21 --seed 89917386 --seeds 3 --examples
   son texte est fixe, il ne tourne que sur un `schedule` ou un dispatch, et il vérifie la forme de ce
   que la nuit a dit avant de s'en servir.
 
+**Un contre-exemple de la nuit d'invariants, son issue** (NGT1, #1310 ; décision de Jonathan du 29/11 :
+« Oui, dans la 0.7 »). Les nuits des 27 et 28/11 ont trouvé deux contre-exemples, I11 et I7 ; on ne les a
+vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invariants.py` lit une nuit
+d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
+vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
+Azure, et celle de `test_invariants_aws.py`, AWS).
+- **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
+  `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
+  produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un
+  groupe ou un autre test du fichier qui plante), `timeout` (l'étape ou le job coupé par sa borne,
+  le terrain de CI13 : pas d'issue), `other` (rouge hors des propriétés : l'installation, la collecte,
+  un processus tué : pas d'issue). Défaut du produit, de l'oracle ou du faux : c'est le tri d'un humain,
+  l'issue le dit.
+- **Une issue par invariant et par classe** (`counterexample`, `error`) : ouverte tant qu'aucune ne l'est,
+  sinon l'issue ouverte est commentée. Une nuit suivante n'en ouvre jamais une de plus. L'issue porte
+  l'invariant, sa classe, la machine et le système, la graine Hypothesis et le nombre de séquences, la
+  commande qui la rejoue (`CI=true EREGION_HYPOTHESIS_SEED=<graine> GLORFINDEL_INVARIANT_EXAMPLES=<n>
+  python -m pytest <fichier> -q -s` : sur un poste, seule la graine compte, avec le nombre de séquences de
+  la nuit), le lien du run et son commit. La base des nuits (les séquences en échec, le cache
+  `invariants-db-`) n'est rejouée que par un dispatch d'`invariants.yml` sur GitHub, avec `seed` et
+  `examples` : il restaure la dernière, que seul le job Linux enregistre. Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
+  une issue ouverte du bot (`github-actions[bot]`) est lue, une clé d'une autre forme ignorée ; une issue
+  fermée ne compte plus, et le contre-exemple revenu après son correctif en ouvre une nouvelle.
+- **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
+  (l'identifiant d'un invariant, le type d'une exception, une graine, un nombre, la machine, le système),
+  le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
+  ni chemin Azure, ni e-mail, ni la clé d'un autre workflow (`eregion-pip-audit`) ; sinon il n'est pas
+  écrit. `--dry-run` lit GitHub et n'y écrit rien : il dit ce qu'il ouvrirait ou commenterait.
+- **L'ordre et la sortie** : la nuit, puis la semaine, puis les issues ouvertes, puis les écritures. Une
+  semaine illisible laisse écrire les issues de la nuit, qui disent la semaine non lue ; des issues
+  ouvertes illisibles n'en écrivent aucune, pour n'en doubler aucune. Sortie 1 : une réponse de GitHub
+  d'une forme inattendue (un run qui n'est pas d'`invariants.yml`, un JSON qui n'est pas un objet, un job
+  sans son id) ; sortie 2 : un appel à GitHub raté (le run, le journal d'un job, la semaine, les issues,
+  une écriture), dry-run compris. Ce qui peut se faire est fait.
+- **Le compte des rouges de la semaine, par classe** : les nuits planifiées des 7 derniers jours (les
+  runs à la main n'y sont pas), chaque classe avec ses nuits et ce qui a cassé, dans le résumé du job et
+  dans chaque issue ou commentaire. `python scripts/nightly_invariants.py week --repo OWNER/NAME` le dit
+  seul, sans rien écrire. **Ce que CI13 ne couvre pas** : CI13 fait qu'une nuit dise sa graine dès le
+  début et, avant sa borne, où tourne sa machine ; il agit dans une nuit, n'ouvre rien et ne compte rien.
+  NGT1 lit les nuits après coup, range chaque rouge dans sa classe, ouvre ou commente l'issue d'un
+  contre-exemple, et compte les classes d'une nuit à l'autre : trois nuits coupées de suite, comme du 18
+  au 20/11, se voient comme telles, sans issue.
+- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Le patch
+  `docs/patches/NGT1-invariants-issues.patch` (`git apply docs/patches/NGT1-invariants-issues.patch`, à la
+  racine) ajoute à `invariants.yml` un job `issues`, après les deux machines (`needs: invariants`,
+  `!cancelled()`), sur un `schedule` ou un dispatch seulement, qui n'écrit que sur un `schedule` (un
+  dispatch passe `--dry-run`). **Les droits que demande son jeton** : `contents: read` (son checkout, sans
+  garder le jeton : `persist-credentials: false`), `actions: read` (les jobs et les journaux du run, les
+  runs de la semaine), `issues: write` (ouvrir, commenter) ; rien d'autre, et le job des machines garde
+  `contents: read`. Le patch ajoute aussi à `.github/CODEOWNERS` la ligne du script que ce job lance
+  (`tests/unit/test_codeowners.py` l'exige d'un job qui écrit). `tests/unit/test_workflows.py` n'admet
+  le droit `issues: write` d'`invariants.yml` que pour ce job, à sa forme (`check_invariant_issues`) ;
+  `tests/unit/test_nightly_invariants.py` vérifie que le patch s'applique, ou qu'il l'est déjà, et que la
+  copie patchée tient ces règles. Le script, ses tests et les patchs de `docs/patches/` sont des rails de la nuit : `night_guard.py` ne
+  fusionne jamais seul un changement qui les touche (`docs/sessions.md`, « La nuit »).
+
 **Si elle est rouge.**
 - **Un vrai rouge** (un invariant, un mutant qui survit hors de la liste connue, un test) : la release
   attend. On le corrige par un lot, qui tue le mutant par un test ou écrit sa raison si elle est vraie

@@ -25,8 +25,8 @@ MUTANTS = [
      '    ("tests/unit/test_invariants*.py", "touches the invariant machine,'),
     ("M8161", "the nights' watchdog taken out of the list: the helper that settles NGT1 merges at night (NOC1b)",
      GUARD,
-     '    ("tests/unit/invariant_watchdog*", "touches the nights\' watchdog of the invariant machine (CI13, which "\n'
-     '                                       "settles NGT1): a question for Jonathan"),\n',
+     '    ("tests/unit/invariant_watchdog*", "touches the nights\' watchdog of the invariant machine (CI13, beside "\n'
+     '                                       "NGT1): a question for Jonathan"),\n',
      ""),
     ("M8162", "the pattern widened past the machine: a neighbour (test_investigate.py) refused at night "
               "(NOC1b)", GUARD,
