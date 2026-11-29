@@ -123,7 +123,7 @@ TESTS = {
     "M8147": f"{_T}test_the_table_and_the_configuration_take_the_column_back_first",
     "M8148": f"{_T}test_the_column_s_nodes_are_moved_into_the_sky_and_back_never_copied",
     "M8149": f"{_T}test_the_sky_takes_the_lists_on_a_desktop_s_360_only",
-    "M8151": f"{_T}test_a_line_of_to_judge_or_of_the_feed_opens_its_tile_s_bubble_in_the_sky",
+    "M8151": f"{_T}test_a_line_of_to_judge_opens_its_vms_window_and_one_of_the_feed_its_tile_s_bubble_in_the_sky",
     "M8152": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
     "M8153": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
     "M8154": f"{_T}test_the_bubble_shows_what_waits_with_the_tile_s_buttons_and_the_card_s_guards",
