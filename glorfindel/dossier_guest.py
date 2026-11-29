@@ -8,12 +8,12 @@ watch's `dossier` thread after DOS4's reads of ARM (`glorfindel/dossier_pass.py`
   moment the query runs; the query's own timespan is that window, a minute wider each side;
 - **their values are checked literals** (SEC4c): the VM's id through `catalog.PARAMS["vm"]`, then
   `kql.literal`; T − 24 h, the hour of T and the vault's starts are written by the code from times it parsed;
-- **their budget is Log Analytics', shared with the detection** (`read_budget.LOG_ANALYTICS`, the decisions of
-  24/11): the detection only notes its queries and is never refused nor delayed; the dossier takes one query
-  at a time, within half of the minute — the detection keeps the other half, as the logs' freshness does
-  (`glorfindel/log_freshness.py`, `_room`). Refused, the read is `refusee` with why (« not composed: … »), the
-  fact unreadable, never absent — and read again at the next mark (`retry`); 0 on the budget: no threshold,
-  the query noted;
+- **their budget is their own** (`read_budget.DOSSIER_LA`, `GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN`; the
+  maintainer's decision of 29/11, « un budget à lui »: the rule of 24/11, one budget per service, extended to
+  the dossier's KQL): counted apart from the detection's, which never waits on it, as it never waits on the
+  detection. One `take` a query; refused, the read is `refusee` with why (« not composed: … », the budget's
+  variable and cap), the fact unreadable, never absent — and read again at the next mark (`retry`). Its floor
+  is one pass (5 queries); 0: the dossier reads nothing of Log Analytics, said;
 - a query that fails is `echec` with why, never rows; an answer of another shape too. No runner given (no
   workspace configured: the watch builds it, `glorfindel/watch/dossier_tasks.py`): `refusee`, said. A
   Windows VM: the reads of Syslog `sans_objet`, not run.
@@ -64,8 +64,11 @@ SOURCE = {"perf_minute_series": "Perf (the guest's agent)", "perf_recurrence": "
           "backup_writes": "Perf (the guest's agent), the vault's jobs (ARM)",
           "guest_context": "Syslog (the guest)", "ssh_logins": "Syslog (the guest)"}
 NO_WORKSPACE = "no Log Analytics workspace configured (monitoring_backends): nothing is read"
-BUDGET_HELD = ("not composed: the Log Analytics budget of the minute is held ({used} of {cap} queries, "
-               "GLORFINDEL_LA_BUDGET_PER_MIN) - the detection first; read again at the next mark")
+BUDGET_HELD = ("not composed: the dossier's Log Analytics budget of the minute is held ({used} of {cap} queries, "
+               "{env}); read again at the next mark")
+BUDGET_OFF = "not composed: the dossier's queries of Log Analytics are off ({env}=0)"
+UNKNOWN_SYSTEM = ("the VM's system is not read: under Windows, Syslog says nothing - an absence there is "
+                  "never said empty")
 FAILED = "the query did not complete: {}"
 SHAPE = "the answer is not of the shape the query writes"
 _MARK = re.compile(r"\{([a-z]+)\}")
@@ -129,16 +132,14 @@ def text(read_id: str, vm: str, t: datetime, now: datetime, starts=()) -> tuple[
 
 
 def _room(budget) -> tuple[bool, str]:
-    """One query of the dossier on Log Analytics' budget, within half of its minute (the detection keeps the
-    other half, and is never refused); 0: no threshold, the query noted."""
-    cap = budget.per_min()
-    if cap <= 0:
-        budget.spend(1, WHO)
+    """One query on the dossier's own budget of Log Analytics (`read_budget.DOSSIER_LA`): taken, or refused
+    with what held it — its count, its cap, its variable; 0: off, said."""
+    if budget.take(1, WHO):
         return True, ""
-    used = sum(budget.used().values())
-    if used + 1 > max(1, cap // 2) or not budget.take(1, WHO):
-        return False, BUDGET_HELD.format(used=used, cap=cap)
-    return True, ""
+    cap = budget.per_min()
+    if not cap:
+        return False, BUDGET_OFF.format(env=budget.env)
+    return False, BUDGET_HELD.format(used=sum(budget.used().values()), cap=cap, env=budget.env)
 
 
 def retry(reading: catalog.Reading) -> bool:
@@ -184,7 +185,7 @@ def run(ids, vm: str, t: datetime, now: datetime, *, kql_run=None, why_not: str 
     """({read id: catalog.Reading}, the queries made) for the reads `ids` of GUEST_READS on the VM `vm`. With
     no runner (`kql_run` None), each read is `refusee` with `why_not`. Never raises. `backup_writes` with no
     start is left out: its fact says the vault's state."""
-    budget = budget or read_budget.LOG_ANALYTICS
+    budget = budget or read_budget.DOSSIER_LA
     out, made = {}, 0
     for read_id in [i for i in GUEST_READS if i in ids]:
         if kql_run is None:
@@ -214,12 +215,17 @@ def _state(reading: catalog.Reading, has: bool, read_id: str, t: datetime, now: 
     return catalog.EN_ATTENTE if _utc(now) < done_at(read_id, t) else catalog.VIDE
 
 
+def _blind(read_id: str, system: str) -> bool:
+    """The VM's system not read, and the read depends on it (`catalog.says`: Syslog, under Windows)."""
+    return not system and bool(catalog.says(GUEST_READS[read_id], ""))
+
+
 class _Draw:
     """The facts drawn from one pass's readings of Log Analytics."""
 
-    def __init__(self, readings: dict, vm: str, t: datetime, now: datetime, starts) -> None:
+    def __init__(self, readings: dict, vm: str, t: datetime, now: datetime, starts, system: str = "") -> None:
         self.readings, self.vm, self.t, self.now, self.starts = readings, vm, t, now, starts
-        self.lu_a = _utc(now).isoformat()
+        self.system, self.lu_a = system, _utc(now).isoformat()
 
     def query(self, read_id: str) -> str:
         """The query as sent; a read not run (refused, without object) says so."""
@@ -234,7 +240,13 @@ class _Draw:
     def fact(self, code: str, id_: str, read_id: str, has: bool, said: str, valeurs=None, auteur: str = "") -> dict:
         reading = self.readings[read_id]
         state = _state(reading, has, read_id, self.t, self.now)
+        blind = _blind(read_id, self.system)
+        if blind and state == catalog.VIDE:     # catalog.says: an absence on an unknown system is no absence
+            reading = catalog.Reading(read_id, catalog.SANS_OBJET, why=UNKNOWN_SYSTEM)     # this fact's: F4a, F4b share
+            state = catalog.SANS_OBJET
         word = catalog.CARD_STATE[state]
+        if blind and word == LU:                # rows are rows, whatever the system: kept, and said
+            said += " (the VM's system not read)"
         common = dict(source=SOURCE[read_id], lecture=self.query(read_id), lu_a=self.lu_a,
                       auteur=auteur or GUEST_READS[read_id].author, mesure=MEASURE[read_id], etat_lecture=state)
         if word in (ILLISIBLE, SANS_OBJET):
@@ -296,7 +308,9 @@ def _recurrence(d: _Draw) -> dict:
             "couvert": {"de": str(cover.get("Premier") or ""), "a": str(cover.get("Dernier") or ""),
                         "echantillons": samples}, "jours": RECURRENCE_DAYS, "heure_utc": _utc(d.t).hour}
     reading = d.readings["perf_recurrence"]
-    if reading.etat == catalog.LIGNES and not samples:
+    if reading.etat == catalog.LIGNES and (not part["couverture"] or "Echantillons" not in cover):
+        d.readings["perf_recurrence"] = catalog.Reading("perf_recurrence", catalog.ECHEC, why=SHAPE)
+    elif reading.etat == catalog.LIGNES and not samples:
         d.readings["perf_recurrence"] = catalog.Reading(
             "perf_recurrence", catalog.SANS_OBJET,
             why="no disk-write sample of this VM in Perf over the window: the counter is not collected")
@@ -338,7 +352,10 @@ def _vs_backup(d: _Draw, backup_state: str, backup_why: str) -> dict:
 def _context(d: _Draw) -> dict:
     rows = d.readings["guest_context"].rows
     fams = {str(r.get("Famille")): r for r in rows if r.get("Famille")}
-    cover = next((r for r in rows if not r.get("Famille")), {})
+    cover = next((r for r in rows if not r.get("Famille") and "Facilites" in r), None)
+    if d.readings["guest_context"].etat == catalog.LIGNES and cover is None:
+        d.readings["guest_context"] = catalog.Reading("guest_context", catalog.ECHEC, why=SHAPE)
+    cover = cover or {}
     read = sorted(str(f) for f in _list(cover.get("Facilites")))
     total = int(_num(cover.get("Total")))
     unseen = [FAMILIES[f] for f in FAMILIES if f not in fams]
@@ -376,12 +393,14 @@ def _logins(d: _Draw) -> list[dict]:
 
 
 def facts(readings: dict, vm: str, t: datetime, now: datetime, *, starts=(), backup_state: str = "",
-          backup_why: str = "") -> list[dict]:
+          backup_why: str = "", system: str = "") -> list[dict]:
     """The facts of KQL drawn from `readings` (those of this pass): only those whose read is among them.
     `backup_state`, `backup_why`: the state of the vault's jobs, which F3b says when it has no start to cross.
     A reading found to say nothing (an answer of another shape, a counter not collected, no start to cross)
-    is replaced in `readings` by what it is: the pass keeps the state the fact says."""
-    d, out = _Draw(readings, vm, t, now, list(starts)), []
+    is replaced in `readings` by what it is: the pass keeps the state the fact says. `system`: the VM's, as
+    the platform wrote it — unknown (""), a read that depends on it keeps its rows, said, and an absence there
+    is `sans_objet`, never empty (`catalog.says`)."""
+    d, out = _Draw(readings, vm, t, now, list(starts), system), []
     if SERIE in readings:
         out.append(_series(d))
     if "perf_recurrence" in readings:

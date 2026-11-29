@@ -28,11 +28,22 @@
   (`refusee`, said) when the minute does not leave room. One query a read; 30 is far above what a measure at
   the bench reads, and far under any throttling the documentation names — documentation, not a measure.
 
-**Apart.** The detection never takes from ARM, the dossier's reads of ARM never from Log Analytics: neither
-waits on the other. The dossier's queries of KQL (DOS5, #1309: Perf, Syslog — `glorfindel/dossier_guest.py`) are
-Log Analytics' by nature: they take from it, one at a time, within half of its minute (the detection keeps the
-other half, and is never refused nor delayed: it only notes), as the logs' freshness does; held, the fact says
-« not composed » and is read again at the next mark. 0 on ARM: the dossier reads nothing of Azure (its step 0 stays whole); 0 on Log Analytics: no
+- **The dossier's Log Analytics** (`DOSSIER_LA`, `GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN`, one pass by default;
+  DOS5, #1309; the maintainer's decision of 29/11, « un budget à lui »: the rule of 24/11, one budget per
+  service, extended to the dossier's KQL): the dossier's queries of Perf and Syslog (`glorfindel/dossier_guest.py`),
+  counted apart from the detection's. The dossier takes (`take`) one before each query, and is refused when the
+  minute does not leave room: the fact says « not composed », its variable and its cap, and is read again at
+  the next mark. A value under one pass (`MINIMUM_KQL`, 5 queries) would never let a dossier read whole: it is
+  raised to it, and said at the start (`notes`). 0: the dossier reads nothing of Log Analytics.
+
+**The identity's limit** (`ceiling_note`, said at the start): every reader of Log Analytics of the watch runs
+under one identity, which Azure throttles past about 200 queries in 30 s (documentation, not a measure: DH14).
+The caps on Log Analytics — the detection's (on which the logs' freshness and `auditd_write` take too) and the
+dossier's — must add up to at most LA_SAFE_PER_MIN a minute: half the identity's documented minute, so that
+even a whole minute's budget spent in one window of 30 s stays under the limit. Past it, the watch says so.
+
+**Apart.** The detection never takes from ARM nor from the dossier's Log Analytics, the dossier never from the
+detection's: neither waits on the other. 0 on ARM: the dossier reads nothing of Azure (its step 0 stays whole); 0 on Log Analytics: no
 threshold, nothing said. A malformed or negative value: the default, said. Counted by each process; the
 lock is held to count, never across a read.
 """
@@ -49,6 +60,12 @@ ENQUETE = "enquete"        # ENQ5b: the enquiry's reads of the vault, taken on A
 # The calls of one dossier's step 1 (glorfindel/dossier_pass.py, CALLS): below it, an ARM budget that is
 # not 0 would never let a dossier read.
 MINIMUM = 7
+# DOS5: the queries of one dossier's step 1 on Log Analytics (glorfindel/enquiry/guest.py, GUEST_READS).
+MINIMUM_KQL = 5
+# The identity's documented limit on Log Analytics (about 200 queries in 30 s), and the sum of the caps the watch
+# keeps under it: half of the identity's minute — a whole minute spent in one window of 30 s stays under it.
+LA_IDENTITY_PER_30S = 200
+LA_SAFE_PER_MIN = LA_IDENTITY_PER_30S
 
 
 class ReadBudget:
@@ -127,6 +144,8 @@ LOG_ANALYTICS = ReadBudget("Log Analytics", "GLORFINDEL_LA_BUDGET_PER_MIN", 120)
 ARM = ReadBudget("ARM", "GLORFINDEL_ARM_BUDGET_PER_MIN", 60, floor=MINIMUM)
 GRAPH = ReadBudget("Graph", "GLORFINDEL_GRAPH_BUDGET_PER_MIN", 30)
 PROMETHEUS = ReadBudget("Prometheus", "GLORFINDEL_PROM_BUDGET_PER_MIN", 30)
+DOSSIER_LA = ReadBudget("Log Analytics (dossier)", "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", MINIMUM_KQL,
+                        floor=MINIMUM_KQL)
 
 
 def note_detection(n: int = 1) -> None:
@@ -140,7 +159,22 @@ def note_detection(n: int = 1) -> None:
 
 def notes() -> list[str]:
     """What the start of the watch says of the budgets (a value raised or not read)."""
-    return [n for n in (LOG_ANALYTICS.note(), ARM.note(), GRAPH.note(), PROMETHEUS.note()) if n]
+    return [n for n in (LOG_ANALYTICS.note(), ARM.note(), GRAPH.note(), PROMETHEUS.note(), DOSSIER_LA.note(),
+                        ceiling_note()) if n]
+
+
+def ceiling_note(detection: ReadBudget | None = None, dossier: ReadBudget | None = None) -> str:
+    """DOS5: the caps on Log Analytics past LA_SAFE_PER_MIN a minute, said; "" when they hold under it."""
+    det, dos = detection or LOG_ANALYTICS, dossier or DOSSIER_LA
+    cap_det, cap_dos = det.per_min(), dos.per_min()
+    if not cap_det:
+        return (f"{det.env}=0: the detection has no threshold on Log Analytics, the sum of the caps under "
+                f"{LA_SAFE_PER_MIN} a minute is not held (the identity: about {LA_IDENTITY_PER_30S} queries in 30 s)")
+    if cap_det + cap_dos > LA_SAFE_PER_MIN:
+        return (f"Log Analytics caps: {cap_det} ({det.env}) + {cap_dos} ({dos.env}) = {cap_det + cap_dos} a minute, "
+                f"over {LA_SAFE_PER_MIN}, half the identity's documented minute (about {LA_IDENTITY_PER_30S} "
+                "queries in 30 s): Azure may throttle the detection (429)")
+    return ""
 
 
 class Pressure:
@@ -152,7 +186,7 @@ class Pressure:
 
     def lines(self) -> list[str]:
         out = []
-        for b in self._budgets or (LOG_ANALYTICS, ARM, GRAPH, PROMETHEUS):
+        for b in self._budgets or (LOG_ANALYTICS, ARM, GRAPH, PROMETHEUS, DOSSIER_LA):
             if b.held():
                 if b.service not in self._held:
                     self._held.add(b.service)

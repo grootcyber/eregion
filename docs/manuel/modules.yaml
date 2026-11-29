@@ -1816,7 +1816,7 @@ briques:
   - id: g-dossier-faits-kql
     composant: glorfindel
     poste: g-verifier
-    nom: "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on the detection's budget, never refusing it, a query held said not composed"
+    nom: "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on a Log Analytics budget of its own, apart from the detection's, a query held said not composed"
     etat: main
     release: "0.6"
     lots: [DOS5]

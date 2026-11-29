@@ -94,9 +94,10 @@ class Kql:
         return next(q for i, q, _ in self.sent if i == read_id)
 
 
-def _la(cap: int = 120, clock=None) -> read_budget.ReadBudget:
-    return read_budget.ReadBudget("Log Analytics", "GLORFINDEL_LA_BUDGET_PER_MIN", cap,
-                                  **({"clock": clock} if clock else {}))
+def _la(cap: int = read_budget.MINIMUM_KQL, clock=None) -> read_budget.ReadBudget:
+    """The dossier's own budget of Log Analytics, as `read_budget.DOSSIER_LA` is made (one pass by default)."""
+    return read_budget.ReadBudget("Log Analytics (dossier)", "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", cap,
+                                  floor=read_budget.MINIMUM_KQL, **({"clock": clock} if clock else {}))
 
 
 def _pass(w: World, kql, now=None, la=None, why=""):
@@ -190,7 +191,7 @@ def test_a_window_still_open_ends_at_the_read_and_is_read_again():
     path = _dossier(w)
     _pass(w, kql)
     assert "let fin = datetime(2026-11-10T02:37:56Z);" in kql.query("guest_context")
-    assert "guest_context" in _doc(path)["lectures"]["a_relire"]
+    assert "guest_context" in _doc(path)["lectures"]["kql_a_relire"]
     assert "(window still open: read again)" in _facts(path)[("F1e", "guest_context")]["dit"]
 
 
@@ -254,11 +255,24 @@ def test_a_query_that_fails_is_unreadable_never_empty(read_id, keys):
     assert _doc(path)["lectures"]["etats"][read_id] == "echec"
 
 
-def test_an_answer_of_another_shape_is_unreadable():
+def test_an_answer_of_another_shape_is_unreadable_never_a_false_fact():
+    """M8423: a recurrence answered without its row `couverture` said « the counter is not collected ». M8424: a
+    context answered without its row `facilites` said empty — each is an answer the query does not write."""
     w = World().bree()
     path = _dossier(w)
-    _pass(w, Kql(shapes=["ssh_logins"], answers={"perf_recurrence": [{"Part": "?"}]}))
-    assert _facts(path)[("F4a", "ssh_accepted")]["pourquoi"] == dossier_guest.SHAPE
+    _pass(w, Kql(shapes=["ssh_logins"], answers={"perf_recurrence": [{"Part": "?"}],
+                                                 "guest_context": [{"Famille": "cron", "Lignes": 2}]}))
+    facts = _facts(path)
+    for key in (("F4a", "ssh_accepted"), ("F3a", "recurrence"), ("F1e", "guest_context")):
+        assert facts[key]["etat"] == "illisible" and facts[key]["pourquoi"] == dossier_guest.SHAPE, key
+    assert _doc(path)["lectures"]["etats"]["perf_recurrence"] == "echec"
+
+
+def test_a_recurrence_whose_cover_counts_no_sample_is_without_object():
+    w = World().bree()
+    path = _dossier(w)
+    _pass(w, Kql(answers={"perf_recurrence": [{"Part": "couverture", "Premier": None, "Dernier": None,
+                                                "Echantillons": 0}]}))
     rec = _facts(path)[("F3a", "recurrence")]
     assert rec["etat"] == "sans_objet" and "not collected" in rec["dit"]
 
@@ -307,7 +321,7 @@ def test_a_syslog_with_no_line_waits_its_latency_then_is_empty_never_waiting_at_
     path = _dossier(w)
     _pass(w, kql)
     assert _facts(path)[("F4a", "ssh_accepted")]["etat"] == "en_attente"
-    assert "ssh_logins" in _doc(path)["lectures"]["a_relire"]
+    assert "ssh_logins" in _doc(path)["lectures"]["kql_a_relire"]
     _pass(w, kql, now=T + timedelta(minutes=36))                    # the last mark: its latency passed
     f = _facts(path)[("F4a", "ssh_accepted")]
     assert f["etat"] == "vide" and f["etat_lecture"] == "vide"
@@ -316,36 +330,152 @@ def test_a_syslog_with_no_line_waits_its_latency_then_is_empty_never_waiting_at_
     assert doc["lectures"]["etat"] == "reglees" and not [f for f in doc["faits"] if f["etat"] == "en_attente"]
 
 
-# ── The budget, Log Analytics', shared with the detection ───────────────────────────────────────────
+# ── The budget: the dossier's own on Log Analytics (29/11, « un budget à lui ») ───────────────────────
 
-def test_the_budget_held_by_the_detection_the_facts_are_not_composed_said_and_read_again():
-    """M8409: the dossier's queries past the budget — the dossier takes the minute the detection needs. The
-    detection is never refused; the dossier keeps to half the minute, says « not composed » and reads again at
-    the next mark."""
+def test_the_dossier_s_queries_take_their_own_budget_never_the_detection_s(monkeypatch):
+    """M8409: the dossier's queries taken on the detection's budget — a minute the detection fills leaves the
+    dossier unread, and the dossier's queries count against the detection. Neither waits on the other."""
+    detection, own = read_budget.ReadBudget("Log Analytics", "GLORFINDEL_LA_BUDGET_PER_MIN", 120), _la()
+    monkeypatch.setattr(read_budget, "LOG_ANALYTICS", detection)
+    monkeypatch.setattr(read_budget, "DOSSIER_LA", own)
+    detection.spend(500, read_budget.DETECTION)                     # the detection past its cap: never refused
+    w, kql = World().bree(), Kql()
+    path = _dossier(w)
+    dossier_pass.reads_pass(w.c, now=w.now, budget=_budget(), kql=kql)
+    assert len(kql.sent) == 5 and _facts(path)[("F3a", "recurrence")]["etat"] == "lu"
+    assert own.used() == {"dossier": 5} and detection.used() == {"detection": 500}
+    read_budget.note_detection()                                      # the dossier's full minute holds nothing
+    assert detection.used() == {"detection": 501}
+
+
+def test_the_dossier_s_budget_held_the_facts_say_not_composed_its_variable_and_are_read_again():
     tick = [0.0]
-    la = _la(8, clock=lambda: tick[0])
-    la.spend(4, read_budget.DETECTION)                      # the detection holds half the minute
+    la = _la(clock=lambda: tick[0])
+    la.spend(5, read_budget.DOSSIER)                                # the minute's pass taken by another dossier
     w, kql = World(at=T + timedelta(minutes=2)).bree(), Kql()
     path = _dossier(w)
     _pass(w, kql, la=la)
-    assert kql.sent == [] and la.used() == {"detection": 4}
+    assert kql.sent == []
     f = _facts(path)[("F3a", "recurrence")]
-    assert f["etat"] == "illisible" and f["pourquoi"].startswith("not composed: the Log Analytics budget")
-    assert set(GUEST_READS) <= set(_doc(path)["lectures"]["a_relire"])
-    la.spend(50, read_budget.DETECTION)                     # the detection past its cap: counted, never refused
-    assert la.used()["detection"] == 54
-    tick[0] = 120.0                                         # a new minute, and the mark of T + 5
+    assert f["etat"] == "illisible" and f["pourquoi"] == (
+        "not composed: the dossier's Log Analytics budget of the minute is held (5 of 5 queries, "
+        "GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN); read again at the next mark")
+    assert set(GUEST_READS) <= set(_doc(path)["lectures"]["kql_a_relire"])
+    tick[0] = 120.0                                                   # a new minute, and the mark of T + 5
     _pass(w, kql, now=T + timedelta(minutes=5, seconds=30), la=la)
-    assert _facts(path)[("F3a", "recurrence")]["etat"] == "lu"
-    assert la.used() == {"dossier": 4} and len(kql.sent) == 4     # half of 8: the fifth waits for the next mark
+    assert _facts(path)[("F3a", "recurrence")]["etat"] == "lu" and la.used() == {"dossier": 5}
 
 
-def test_a_budget_of_zero_on_log_analytics_is_no_threshold():
-    la = _la(0)
+def test_the_dossier_s_budget_held_is_said_in_the_watch_s_log_once_an_episode(monkeypatch):
+    """The watch's own `Pressure` (no budget given) reads the dossier's budget of Log Analytics too."""
+    la = _la()
+    for name in ("LOG_ANALYTICS", "ARM", "GRAPH", "PROMETHEUS"):
+        monkeypatch.setattr(read_budget, name, read_budget.ReadBudget(name, "UNSET_" + name, 10))
+    monkeypatch.setattr(read_budget, "DOSSIER_LA", la)
+    la.take(5, read_budget.DOSSIER)
+    assert not la.take(1, read_budget.DOSSIER)
+    pressure = read_budget.Pressure()
+    assert pressure.lines() == ["budget de lectures Log Analytics (dossier) tenu : 5 appel(s) dans la minute "
+                                "(dossier 5) sur 5 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) — DH14"]
+    assert pressure.lines() == []
+
+
+def test_a_dossier_budget_of_zero_reads_nothing_of_log_analytics_and_says_it(monkeypatch):
+    monkeypatch.setenv("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", "0")
     w, kql = World().bree(), Kql()
-    _dossier(w)
-    _pass(w, kql, la=la)
-    assert len(kql.sent) == 5 and la.used() == {"dossier": 5}
+    path = _dossier(w)
+    _pass(w, kql)
+    assert kql.sent == []
+    assert _facts(path)[("F4a", "ssh_accepted")]["pourquoi"] == (
+        "not composed: the dossier's queries of Log Analytics are off (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=0)")
+
+
+def test_a_dossier_budget_under_one_pass_is_raised_to_it_and_said_at_the_start(monkeypatch):
+    monkeypatch.setenv("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", "2")
+    assert read_budget.DOSSIER_LA.per_min() == 5
+    assert ("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=2 : lu comme 5 lectures par minute (au moins une passe d'un "
+            "dossier, 5 appels)") in read_budget.notes()
+
+
+def test_the_caps_on_log_analytics_past_half_the_identity_s_minute_are_said_at_the_start(monkeypatch):
+    """Every reader of Log Analytics runs under one identity (about 200 queries in 30 s): the caps must add up
+    to at most 200 a minute, so a whole minute spent in one window of 30 s stays under the limit."""
+    assert read_budget.LA_SAFE_PER_MIN == 200 and read_budget.ceiling_note() == ""     # 120 + 5 by default
+    monkeypatch.setenv("GLORFINDEL_LA_BUDGET_PER_MIN", "190")
+    monkeypatch.setenv("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", "20")
+    said = read_budget.ceiling_note()
+    assert "190 (GLORFINDEL_LA_BUDGET_PER_MIN) + 20 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) = 210" in said
+    assert said in read_budget.notes()
+    monkeypatch.setenv("GLORFINDEL_LA_BUDGET_PER_MIN", "0")
+    assert "no threshold" in read_budget.ceiling_note()
+
+
+# ── Its own steps: ARM's strict order never holds a read of KQL ─────────────────────────────────────
+
+def test_the_reads_of_kql_never_wait_behind_arm_and_never_say_not_composed_for_it():
+    """M8425: the reads of KQL held by the strict order of ARM — a minute without room on ARM leaves the
+    guest's facts unread, though their own budget has room."""
+    budget = _budget()
+    budget.spend(60, read_budget.DOSSIER)                           # ARM's minute taken: step 1 waits
+    w, kql = World().bree(), Kql()
+    path = _dossier(w)
+    report = dossier_pass.reads_pass(w.c, now=T + timedelta(minutes=2), budget=budget, kql=kql, la_budget=_la())
+    assert [r["issue"] for r in report] == ["attente_budget"]
+    assert len(kql.sent) == 4                                        # F3b: no start, ARM has not read the vault
+    facts = _facts(path)
+    assert facts[("F3a", "recurrence")]["etat"] == "lu" and facts[("F4b", "ssh_failed")]["etat"] == "lu"
+    assert not [f for f in facts.values() if "not composed" in str(f.get("pourquoi"))]
+    vs = facts[("F3b", "recurrence_vs_backup")]                    # the vault, ARM's: not read yet, waiting
+    assert vs["etat"] == "en_attente"
+
+
+def test_a_dossier_not_composed_on_arm_keeps_its_facts_of_kql_and_settles_what_waits():
+    """M8427: the facts of KQL left waiting for good once ARM's steps are not composed — no pass reads them
+    again, none settles them. F3b, whose vault ARM never read, says that."""
+    w, kql = World().bree(), Kql()
+    budget = _budget()
+    budget.spend(60, read_budget.DOSSIER)
+    path = _dossier(w)
+    doc = _doc(path)
+    doc["critique"] = False
+    dossier._write(path, doc)
+    assert [r["issue"] for r in dossier_pass.reads_pass(w.c, now=w.now, budget=budget, kql=kql, la_budget=_la())] \
+        == ["non_compose"]
+    facts = _facts(path)
+    for key in (("F1e", "guest_context"), ("F2", "guest_series"), ("F3a", "recurrence"), ("F4b", "ssh_failed")):
+        assert facts[key]["etat"] == "lu", key
+    vs = facts[("F3b", "recurrence_vs_backup")]
+    assert vs["etat"] == "illisible" and vs["pourquoi"] == dossier_pass.NO_VAULT_YET
+    assert not [f for f in facts.values() if f["etat"] == "en_attente"]
+    assert dossier_pass.reads_pass(w.c, now=w.now + timedelta(hours=1), budget=_budget(), kql=kql) == []
+
+
+def test_a_step_of_kql_alone_reports_itself():
+    w, kql = World(at=T + timedelta(minutes=2)).bree(), Kql()
+    path = _dossier(w)
+    _pass(w, kql)
+    doc = _doc(path)
+    doc["lectures"]["a_relire"] = []                                 # ARM has nothing to read again
+    dossier._write(path, doc)
+    report = _pass(w, kql, now=T + timedelta(minutes=5, seconds=30))
+    assert report == [{"vm": "vm-dos4", "dossier": path.name, "etape": "kql", "issue": "lu"}]
+
+
+# ── The VM's system not read ────────────────────────────────────────────────────────────────────────
+
+def test_the_vm_s_system_not_read_keeps_syslog_s_rows_and_never_says_its_absence_empty():
+    """M8426: the system not read, an absence in Syslog said empty — a Windows VM, whose Syslog says nothing,
+    would read « no `Accepted` line ». Rows are rows whatever the system (`catalog.outcome`): kept, and said."""
+    w, kql = World().bree(), Kql()
+    _fails(w, "instance_view")                                       # its model unread: the system unknown
+    path = _dossier(w)
+    _pass(w, kql)
+    facts = _facts(path)
+    acc, failed = facts[("F4a", "ssh_accepted")], facts[("F4b", "ssh_failed")]
+    assert acc["etat"] == "sans_objet" and acc["etat_lecture"] == "sans_objet"
+    assert dossier_guest.UNKNOWN_SYSTEM in acc["dit"]
+    assert failed["etat"] == "lu" and failed["dit"].endswith("(the VM's system not read)")
+    assert len(kql.sent) == 5                                         # the reads are made: never hidden
 
 
 # ── Apart ───────────────────────────────────────────────────────────────────────────────────────────
@@ -419,22 +549,3 @@ def test_every_read_of_kql_is_complete_before_the_dossier_settles():
     from glorfindel.dossier_platform import SETTLE_S
     for read_id in GUEST_READS:
         assert dossier_guest.done_at(read_id, T) <= T + timedelta(seconds=SETTLE_S), read_id
-
-
-def test_a_dossier_not_composed_says_each_fact_of_kql_never_absent():
-    """The ARM budget held past the settling (DOS4): the step is not composed, and each fact of KQL, which
-    rides with it, says so — never left out of the dossier."""
-    w, kql = World().bree(), Kql()
-    budget = _budget()
-    budget.spend(60, read_budget.DOSSIER)
-    path = _dossier(w)
-    doc = _doc(path)
-    doc["critique"] = False
-    dossier._write(path, doc)
-    assert [r["issue"] for r in dossier_pass.reads_pass(w.c, now=w.now, budget=budget, kql=kql, la_budget=_la())] \
-        == ["non_compose"]
-    facts = _facts(path)
-    for key in (("F1e", "guest_context"), ("F2", "guest_series"), ("F3a", "recurrence"),
-                ("F3b", "recurrence_vs_backup"), ("F4a", "ssh_accepted"), ("F4b", "ssh_failed")):
-        assert facts[key]["etat"] == "illisible" and facts[key]["pourquoi"].startswith("not composed:"), key
-    assert kql.sent == []
