@@ -1264,8 +1264,8 @@ def report(since_text: str, as_json: bool):
         console.print(f"[yellow]{r['undated']} card(s) left out: their time carries no time zone or cannot be read — "
                       "in the period or not, unknown, never guessed (glorfindel report --since all counts them)[/yellow]")
     _print_expected_sudo(r["expected_sudo"])
-    gate_cli.print_set_aside(r["gate"])
     _print_memory(r["memory"])
+    gate_cli.print_set_aside(r["gate"])
     _print_auditd()
 
 
