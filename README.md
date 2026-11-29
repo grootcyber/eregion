@@ -468,6 +468,8 @@ The file's section `assets:` (`default_mode`, `allow_destructive`, `list`) gives
 
 A reserve that appears after activation puts the VM back in `human_only`, with an alert. So setting the global default to `non_disruptive` is safe for VMs created later: none of them acts alone without that check.
 
+**The breaker of the actions** (DJA1): beyond 5 isolations or blocks gone alone in 15 minutes across the fleet, critical VMs included, every new one becomes a card asking whether it is real, and a critical alert goes out; the snapshot still runs alone. Approving one card gives the autonomy back to its incident only (the same rule, the same source); the breaker re-arms after 15 minutes with nothing held, and an unreadable state never releases it. `glorfindel status` says where it stands, and so does the console ([`docs/glorfindel.md`](docs/glorfindel.md), « Le disjoncteur des actions »).
+
 > **First demo tip** — to see autonomous containment in action, start with:
 > ```bash
 > glorfindel watch runs/ --mode non_disruptive

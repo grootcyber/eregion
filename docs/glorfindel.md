@@ -372,6 +372,79 @@ La gate destructive est nécessaire mais pas suffisante : le persona sans SOC cr
 - **Verrou de préparation (L6, seconde partie, 2026-10-07)** — le trou : le défaut global, un motif (`vm-*`) ou `watch --mode` rendaient autonomes toutes les VMs, **y compris celles créées ensuite**, sans contrôle. Désormais le mode configuré n'est qu'une intention ; le mode **effectif** (`readiness.effective_mode`) vaut `human_only` tant que la VM n'est pas contrôlée `ready`, ou `reserve` avec **toutes** ses réserves confirmées (`acknowledged`). `decide` (via `ReadinessGate`, actif dès que les actions sont réelles, jamais en dry-run ; une VM jamais contrôlée l'est à la volée ; erreur du verrou → `human_only`) et la réaffirmation lisent le mode effectif. `ReadinessTracker` (lancé par la découverte après chaque passe de 60 s) contrôle les VMs en mode autonome **dès leur découverte**, puis à la cadence de posture : prête → autonome sans rien demander ; réserves → retenue + **une** carte `readiness_hold` (« ⚡ Review & turn on » → écran L6, ou `glorfindel activate <vm>`) ; pas prête → retenue + correctif ; réserve apparue après l'activation → retour en `human_only` + carte (« repasse en observation ») ; une erreur de lecture (`permissions_unknown`, `nsg_unreadable`) sur une VM active est reconfirmée à la passe suivante avant de la retenir ; AKS/VMSS et identifiants read-only → retenus sans carte. **Refus de quarantaine à l'exécution (S7, 15/10)** : la lecture des droits ne voit pas une Azure Policy ; quand une isolation n'a pas pu poser le NSG de quarantaine, `isolate_vm` le note (`readiness.record_quarantine_refusal`, best effort) → réserve `quarantine_refused`, et l'isolation est comptée par règles (`isolation_by_quarantine(..., refused=True)` : une allow avant le deny devient `isolation_bypassed`, pour la porte comme pour la carte) ; une isolation qui pose la quarantaine sur chaque carte efface le constat. Store `~/.glorfindel/readiness.json` (verdict, réserves, acquittements ; flock, écrit par le watch ET la console). Activation (console, `glorfindel activate`) → enregistre les réserves acceptées ; retour en `human_only` → acquittements effacés (réserves remontrées à la prochaine activation). console : chip `⏸ CONFIRM` / `NOT READY` / `CHECKING` à côté du mode, `/api/state.autonomy_holds`. `mode_hold` d'une VM retenue : la raison dit pourquoi et comment lever.
 - **Gate validée 2026-06-11** : T1486 human_only → `mode_hold` (NSG intact, approve War Room → `isolate_vm` exécuté) ✅ ; T1486 non_disruptive → `isolate_vm` autonome, `resolved_autonomy_mode=non_disruptive` dans debug.jsonl ✅. War Room : badge mode par VM, dropdown per-asset (hot-pickup `b7af4cc`), approve & execute (`/api/action/approve/{esc_id}`).
 
+### Le disjoncteur des actions (DJA1, #1307 ; décisions de Jonathan du 23/11 et du 29/11)
+
+Une rafale d'actions autonomes ne part jamais seule : une règle trop large, des fausses alertes en série, une
+boucle. **Au-delà de 5 isolements ou blocages partis seuls en 15 minutes, sur tout le parc, l'autonomie
+disruptive se suspend**, objets critiques compris (aucune exception, 29/11), et un humain dit si c'est réel.
+Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfindel/action_breaker.py`.
+
+- **Le compte** : seuls comptent un `isolate_vm` ou un `block_suspicious_ip` que toutes les gardes de `decide`
+  laissent partir seul (`COUNTED`). Une action approuvée par un humain, l'instantané et la levée n'y entrent
+  jamais. Une fenêtre glissante de 15 min (`WINDOW_S`), 5 au plus (`THRESHOLD`) : la sixième est retenue. Le
+  compte se prend à l'admission de la décision, sous le verrou : deux VM qui décident ensemble ne prennent
+  jamais la cinquième place toutes les deux ; une action admise qui échoue ensuite chez Azure compte quand
+  même (le côté sûr).
+- **Où se place la garde, et pourquoi** : dans `decide`, **après l'accord des tirages et avant les
+  planchers** (`action_breaker.judge`). L'accord est la dernière garde sur le choix du modèle : après lui, rien
+  d'autre ne retient l'action, donc le disjoncteur ne compte que ce qui part vraiment seul et ne juge jamais
+  une décision qu'une autre garde a déjà retenue — il ne lève aucune retenue. Sa retenue est une garde comme
+  les autres (`held_by` « breaker »), dont la carte passe par `escalate_to_human`, avec ce que les planchers y
+  ajoutent : le plancher B3a, qui joue après, propose l'isolation à la place d'un blocage retenu, et sa carte
+  dit la retenue du disjoncteur. Plus en aval, juste avant l'exécution, la carte aurait été écrite hors du
+  chemin de toutes les autres gardes, et le plancher aurait déjà dit « exécuté seul ».
+- **Sauté** : l'action qui serait la sixième, et chacune après elle, devient une carte `action_breaker`
+  (« Action '…' (confidence …) held: action breaker — … Is it real? », la sortie du produit est en anglais,
+  ENG1), approuvable en un clic. Une alerte critique part, une
+  fois par déclenchement : une carte de la watch, `action_breaker_tripped`, sans VM, notifiée comme toute
+  carte. L'instantané part toujours seul, sous le mode de la VM. Les objets critiques (PRI1) sont retenus
+  comme les autres.
+- **L'incident, ce qu'on rend à l'autonomie** : la règle qui a détecté (sa technique quand aucune règle ne la
+  nomme) et la source — l'adresse que la détection nomme, quand elle en nomme une, et l'enveloppe, réel ou
+  exercice (`action_breaker.motif`). Tout est lu par le code dans la détection, jamais dans les mots du
+  modèle. Pourquoi pas l'incident de l'`IncidentRegistry` : il est celui d'une VM, et une rafale en touche
+  plusieurs ; le rendre, VM par VM, demanderait une carte par VM et ne ferait pas partir les autres actions
+  de la même rafale. « Mêmes règles, même source » couvre la rafale entière, et elle seule.
+- **La carte « c'est réel ? »** : l'approuver (la console, ou la file signée derrière `EREGION_ACTION_QUEUE=1`)
+  fait partir son action ; toute approbation passe par `approval.verify_approved`, qui rend l'incident à
+  l'autonomie (`action_breaker.approved`). Ses actions partent seules de nouveau, et ne comptent plus. La
+  watch fait partir les autres actions retenues pour lui (`replay_pass`, toutes les 10 s environ, dans un
+  fil à part, ni en dry-run ni en lecture seule) : chacune sous les gardes de l'approbation (l'âge de la
+  carte, un restore depuis, le périmètre, l'adresse), sous le verrou de sa VM, vérifiée comme une action
+  approuvée, sa carte réglée. Une carte refusée par ces gardes, ou dont l'action échoue, reste à l'humain,
+  dite une fois. **Une action d'un autre incident refait sauter le disjoncteur** : une nouvelle alerte.
+  **Refuser** (acquitter, un verdict) laisse les cartes à l'humain : rien n'est rendu.
+- **Le réarmement** : une fois une fenêtre entière passée **sans rien retenir** (15 min après la dernière
+  retenue, pas après le déclenchement) — une règle qui continue de tirer garde le disjoncteur sauté. Les
+  incidents rendus sont alors oubliés.
+- **Sur disque, sous verrou** : `~/.glorfindel/action_breaker.json`, écrit d'un bloc, sous un `flock`
+  (`response/locks._file_lock`) : la watch compte et fait partir, la console approuve, deux processus. Il
+  survit au redémarrage de la watch. Une marque, `action_breaker.tripped`, est écrite quand il saute et
+  retirée quand il se réarme.
+- **Un état illisible ne relâche jamais** : un fichier corrompu ou d'une autre forme, un disque plein, un
+  verrou qui ne vient pas — l'action est retenue, et c'est dit. Un fichier corrompu est réécrit sauté (il se
+  réarme après une fenêtre sans rien retenir). Un fichier absent alors qu'un déclenchement est attesté (sa
+  marque, ou une carte qu'il a retenue encore ouverte) est un déclenchement, recommencé maintenant. Un état
+  qui ne s'écrit pas : rien ne part seul tant qu'il ne s'écrit pas, l'alerte une fois par processus.
+- **Dit partout** : `/api/state` (`breaker`) et la page Glorfindel, une ligne échappée au-dessus des cartes
+  (armé et son compte ; sauté, depuis quand, jusqu'à quand, les incidents rendus ; illisible, dit sauté) ;
+  `glorfindel status` (et `--json`) ; le journal de la watch, à son démarrage, puis chaque déclenchement,
+  chaque retenue et chaque réarmement.
+- **La file signée (FS1)** : la carte `action_breaker` est dans `action_queue.APPROVABLE_TYPES` ; elle porte
+  la proposition signée par la watch comme toute carte approuvable, et son approbation passe par la file
+  quand elle est allumée — sans rien de neuf. La reprise des autres actions retenues est un geste de la watch
+  seule.
+- **Les limites** : la garde n'existe que dans la watch, qui l'installe (`action_breaker.install`,
+  `glorfindel/watch/dispatch.py`). Le harnais et `glorfindel respond` lancé à la main ne comptent rien — la
+  même borne que le budget du modèle. Les exercices comptent au parc avec le réel : une campagne qui isole
+  plus de 5 VM du banc en 15 min le fait sauter. Les deux témoins effacés ensemble (le fichier et sa marque,
+  sans carte retenue ouverte) repartent d'un compte nul. Une seconde watch tient son propre compte si elle a
+  son propre `~/.glorfindel`. Root sur l'hôte de la watch écrit le fichier, comme tout son état.
+- Tests : `tests/unit/test_action_breaker.py` (le compte, le seuil, la fenêtre, l'instantané, les objets
+  critiques, la carte et la reprise de l'incident seul, l'autre incident, l'acquittement, le réarmement, l'état
+  illisible, deux processus, l'API, la page, `glorfindel status`, le démarrage de la watch). Mutants
+  M8380–M8389 (`scripts/mutants/DJA1.py`).
+
 ### Console, page Glorfindel — observation (16/10)
 
 - **TO JUDGE** (colonne de gauche) : les cartes de décision des 7 derniers jours sans verdict, en attente ou acquittées, **exercices compris, marqués** (`exercise`, `exercise_run` ; ligne « ⚑ exercise · run … — check the run ») depuis H-1 : une fenêtre est une affirmation de l'hôte des injecteurs, jamais une raison de cacher une carte (`GET /api/to-judge?since=7d`, `escalations.to_judge`, M224) ; note facultative + ✓ Right / ✗ Wrong / ? Unsure. L'en-tête compte la semaine (`/api/report?since=7d`). Puce **EXERCISE** sur une carte que la fenêtre d'un injecteur couvrait (B2).

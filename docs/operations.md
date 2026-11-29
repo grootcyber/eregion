@@ -138,6 +138,8 @@ annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 # État
 glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
+glorfindel status [--json]                   # DJA1 : le disjoncteur des actions — armé et son compte, sauté et
+                                             # jusqu'à quand, les incidents rendus, ou illisible (dit sauté)
 # Ce que la CLI montre à l'humain ne porte jamais l'id d'un abonnement (IML1c, MSK2 ; la TUI de même, MSK2c) : une VM est dite
 # par son nom et son groupe (« vm (groupe rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
 # devient « <abonnement> ». Cela vaut pour le texte d'une erreur d'Azure et tout refus, le refus d'un nom
@@ -3914,6 +3916,24 @@ réponse (compté 0 $) ; une seule carte `model_budget_tripped` le dit, jusqu'à
 limite : une clé par usage, chacune dans son espace de travail, garde la watch seule derrière la sienne,
 et la console du fournisseur montre alors la dépense de chacune. Le plafond du palier, lui, reste celui
 de toute l'organisation.
+
+### Le disjoncteur des actions dans la watch (DJA1, #1307)
+
+Au-delà de 5 isolements ou blocages partis seuls en 15 minutes, sur tout le parc, chaque nouveau devient
+une carte « c'est réel ? » et une alerte critique part ; aucune variable ne le règle (décisions de
+Jonathan du 29/11). Le détail : [`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions ».
+
+- **Le voir** : la ligne au-dessus des cartes de la page Glorfindel ; `glorfindel status` (sur Imladris :
+  `docker compose exec watch glorfindel status`) ; le journal de la watch, à son démarrage et à chaque
+  déclenchement, retenue ou réarmement ; `~/.glorfindel/action_breaker.json`.
+- **C'est réel** : approuver une carte retenue (« Approve & execute ») ; la watch fait partir les autres
+  actions retenues pour le même incident (même règle, même source) dans les secondes qui suivent, et il agit
+  seul de nouveau jusqu'au réarmement.
+- **Ce n'est pas réel** : acquitter les cartes et juger la règle ; le disjoncteur se réarme seul 15 minutes
+  après sa dernière retenue. Rien ne le réarme à la main : le fichier effacé alors qu'une carte retenue est
+  encore ouverte, ou sa marque `action_breaker.tripped` là, est lu comme un déclenchement.
+- **Un exercice** compte au parc avec le réel : une campagne qui isole plus de 5 VM du banc en 15 minutes le
+  fait sauter, et ses actions suivantes deviennent des cartes.
 
 ### La fraîcheur des journaux (LOGF1, #1183)
 
