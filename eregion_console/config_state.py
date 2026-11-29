@@ -179,3 +179,15 @@ def priorities(autonomy, names: list[str] | None = None, why: str = "", *, disco
     except Exception as exc:
         return {"levels": {}, "essential_count": None, "reserve": None, "isolable": [], "discovery": "",
                 "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
+
+
+def gate() -> dict:
+    """PRT3 (#1308): the gate's exceptions as the watch wrote them (glorfindel/gate_exceptions.py) — each VM's live
+    ones and what they set aside, the proposals waiting, the last ends; read, never written here. Its texts come
+    from log lines (an account, a command): the page writes them through `_attr`."""
+    from glorfindel import gate_exceptions
+    try:
+        return gate_exceptions.view()
+    except Exception as exc:        # never a page without its state: said, not hidden
+        return {"error": f"gate exceptions not read ({type(exc).__name__})", "vms": {}, "total": 0,
+                "proposals": 0, "ended": []}

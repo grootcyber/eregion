@@ -1227,11 +1227,12 @@ def report(since_text: str, as_json: bool):
     """What the observation measured: the operator's verdicts on Glorfindel's
     recommendations, and the false rate of the disruptive ones (isolate, block)."""
     import json as _json
-    from glorfindel import escalations, expected_sudo, verdict_cause
+    from glorfindel import escalations, expected_sudo, gate_cli, gate_exceptions, verdict_cause
     since = _since(since_text)
     r = escalations.observation_report(since)
     # ADM1: the administrators' sudo that opened no card — counted, never silent.
     r["expected_sudo"] = expected_sudo.summary(since)
+    r["gate"] = gate_exceptions.summary(since)      # PRT3: what the accepted exceptions set aside, counted
     # SEC17 (V-12): the past cycles the memory's age bound leaves out of the search — kept, counted.
     from glorfindel.config import memory_max_age_days
     from glorfindel.memory import age_census
@@ -1263,6 +1264,7 @@ def report(since_text: str, as_json: bool):
         console.print(f"[yellow]{r['undated']} card(s) left out: their time carries no time zone or cannot be read — "
                       "in the period or not, unknown, never guessed (glorfindel report --since all counts them)[/yellow]")
     _print_expected_sudo(r["expected_sudo"])
+    gate_cli.print_set_aside(r["gate"])
     _print_memory(r["memory"])
     _print_auditd()
 
@@ -1357,20 +1359,10 @@ def _print_memory(m: dict) -> None:
     console.print(_memory_said(m))
 
 
-def _origin_proof_said(es: dict) -> str:
-    """COR2 (#427): how far the origins of the root shells set aside are proven — confirmed
-    outside the VM (Bastion, flows), or read in the VM only (COR1, a noise reducer)."""
-    n, confirmed = int(es.get("origin_count") or 0), int(es.get("origin_confirmed") or 0)
-    if confirmed <= 0:
-        return "origin read in the VM only"
-    if confirmed >= n:
-        return "every one confirmed outside the VM (COR2)"
-    return f"{confirmed} confirmed outside the VM (COR2), {n - confirmed} read in the VM only"
-
-
 def _print_expected_sudo(es: dict) -> None:
     """ADM1: the sudo set aside as the administrators' expected ones, in `glorfindel report`.
     Every text here comes from a log line (an account, a command): printable only, no markup."""
+    from glorfindel.expected_sudo import origin_proof_said as _origin_proof_said   # COR2 (PRT3: moved there)
     def shown(text) -> str:
         return _esc_markup("".join(c for c in str(text) if c.isprintable()))
 
@@ -2563,4 +2555,6 @@ def war_room(host: str, port: int):
     serve(host=host, port=port)
 
 from glorfindel.config_migrate import config_group as _config_group  # noqa: E402 — PRI2a: `glorfindel config`
-cli.add_command(_config_group)
+from glorfindel.gate_cli import exception_group as _exception_group  # noqa: E402 — PRT3: `glorfindel exception`
+for _group in (_config_group, _exception_group):
+    cli.add_command(_group)

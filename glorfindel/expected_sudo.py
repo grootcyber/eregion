@@ -346,6 +346,18 @@ def _when(text) -> datetime | None:
         return None
 
 
+def origin_proof_said(es: dict) -> str:
+    """COR2 (#427): how far the origins of the root shells set aside are proven — confirmed
+    outside the VM (Bastion, flows), or read in the VM only (COR1, a noise reducer). `glorfindel report` says it (out of
+    glorfindel/cli.py, PRT3)."""
+    n, confirmed = int(es.get("origin_count") or 0), int(es.get("origin_confirmed") or 0)
+    if confirmed <= 0:
+        return "origin read in the VM only"
+    if confirmed >= n:
+        return "every one confirmed outside the VM (COR2)"
+    return f"{confirmed} confirmed outside the VM (COR2), {n - confirmed} read in the VM only"
+
+
 def summary(since: datetime | None = None, latest: int = 10) -> dict:
     """The sudo set aside since `since` (all if None): how many, per VM, per account, the
     latest ones, and from when the journal runs. A journal that cannot be read is said

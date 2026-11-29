@@ -13,6 +13,7 @@ from rich.markup import escape as _esc_markup
 from eregion_core.signals import Signal
 from glorfindel import decision_queue as _dq
 from glorfindel import model_budget as _mb
+from glorfindel.gate_exceptions import SET_ASIDE as _SET_ASIDE
 from glorfindel.terminal import outside as _outside, say_failure as _say_failure
 from glorfindel.watch.runs_channel import ChannelRoom, _queue_of, _refuse_from_runs
 
@@ -114,6 +115,8 @@ class Dispatcher:
         if wait_s:
             self.console.print(f"[yellow]En attente du plafond ({int(wait_s)} s) :[/yellow] "
                                f"{_esc_markup(why)}\n")
+        elif state is None and why.startswith(_SET_ASIDE):       # PRT3: an accepted exception, counted
+            self.console.print(f"[cyan]Écartée :[/cyan] {_esc_markup(why)}\n")
         elif state is None:
             self.console.print(f"[yellow]Non décidée par le modèle :[/yellow] "
                                f"{_esc_markup(why)} — carte undecided_detection\n")

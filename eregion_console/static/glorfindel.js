@@ -95,6 +95,8 @@ const ESC_LABELS = {
   logs_silent:         'logs silent (a table the rules read receives nothing)',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
+  gate_exception_proposed: 'exception proposed after three false alarms (accept or refuse)',
+  gate_exception_broken: 'accepted exception broken (grave technique, other motif or volume)',
 };
 
 // Cards anchored on a VM the detection does not name (an Activity Log row, an identity,
@@ -112,7 +114,8 @@ const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altere
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
-  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent']);
+  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent',
+  'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
 // A card on an NSG (a quarantine altered, an orphan rule no VM holds) gets an NSG tile.
 function _isNsgId(rid) { return /\/providers\/microsoft\.network\/networksecuritygroups\//i.test(rid || ''); }
@@ -218,6 +221,8 @@ const _ESC_TITLES = {
   account_compromised:  'Account maybe compromised — always to a human (COR1)',
   compromise_unchecked: 'Login after a brute force not checked (COR1)',
   undecided_detection:  'Detection not decided by the model — triage by hand',
+  gate_exception_proposed: 'Exception proposed — three false alarms (PRT3)',
+  gate_exception_broken: 'Exception broken — the detections go to the model again (PRT3)',
 };
 
 // What a card is about, on one line: technique, confidence, severity (critical stands
@@ -1025,8 +1030,14 @@ function _renderEscGroup(group, tile) {
   // ATT1 (#936): nor on a card that says it is unattributed, whatever its type.
   const restoreOffered = isRestore && !_unattributed(e);
   const isReadinessHold = e.escalation_type === 'readiness_hold';
+  // PRT3 (#1308): an exception proposed after three false alarms — the human accepts it (seven days) or refuses it;
+  // never a verdict. Its motif comes from a log line: written through _attr, like every text from outside.
+  const isGateException = e.escalation_type === 'gate_exception_proposed' && e.gate_exception && !e.gate_exception.answer;
   const actionBtns = isRule
     ? ruleButtons
+    : isGateException
+    ? `<button class="action ok" ${_on('click', 'answerException', e.id, 'accept')} style="font-size:9px;padding:2px 7px" title="Seven days from the watch's next pass: a detection of this rule, VM and motif is set aside — counted, never a grave technique">✓ Accept 7 days</button>
+       <button class="action" ${_on('click', 'answerException', e.id, 'refuse')} style="font-size:9px;padding:2px 7px;color:var(--red)" title="Nothing changes; proposed again only after three new false alarms">✗ Refuse</button>`
     : isReadinessHold
     ? `<button class="action primary" ${_on('click', 'openActivation', vmName)} style="font-size:9px;padding:2px 7px">⚡ Review & turn on</button>
        <button class="action" ${_on('click', 'doAckAll', ids)} style="font-size:9px;padding:2px 7px">✓ Ack</button>
@@ -2757,7 +2768,38 @@ function _exclusionBand(name) {
 // never a map that reads as « nothing excluded ».
 function _exclusionsBand() {
   const err = (_state?.exclusions || {}).error;
-  return err ? `<div class="topo-band" role="status">⚠ exceptions[] not read: ${_attr(err)} <span class="topo-band-dim">· a VM it takes can't be shown so on its card</span></div>` : '';
+  return (err ? `<div class="topo-band" role="status">⚠ exceptions[] not read: ${_attr(err)} <span class="topo-band-dim">· a VM it takes can't be shown so on its card</span></div>` : '')
+    + _gateBand();
+}
+
+// PRT3 (#1308): the detections an accepted exception of the gate set aside — never silent. On its VM's card, a band:
+// each exception (its rule, its motif, until when) and its count, the sentence of glorfindel/gate_exceptions.py
+// (`said`); above the cards, the watch's total, or why the state was not read. Texts from log lines: through _attr.
+const _GATE_TIP = 'Accepted on a card after three false alarms; seven days, broken by a grave technique, another motif or a jump of volume. The watch writes it; the console reads it.';
+function _setAsideBand(name) {
+  const vms = (_state?.gate || {}).vms || {}, key = String(name || '').toLowerCase();
+  const x = Object.hasOwn(vms, key) ? vms[key] : null;
+  return x ? `<div class="excl-band" role="status" title="${_attr(_GATE_TIP)}">${_attr(x.said)}</div>` : '';
+}
+function _gateBand() {
+  const g = _state?.gate || {};
+  if (g.error) return `<div class="topo-band" role="status">⚠ ${_attr(g.error)}</div>`;
+  const total = Number(g.total) || 0, waiting = Number(g.proposals) || 0;
+  if (!total && !waiting) return '';
+  return `<div class="topo-band" role="status" title="${_attr(_GATE_TIP)}">⊘ ${total} detection${total === 1 ? '' : 's'} set aside by accepted exceptions${g.since ? ` since ${_attr(String(g.since).slice(0, 16))} UTC` : ''}${waiting ? ` <span class="topo-band-dim">· ${waiting} exception${waiting === 1 ? '' : 's'} proposed, to answer</span>` : ''}</div>`;
+}
+async function answerException(escId, answer) {
+  if (answer !== 'accept' && answer !== 'refuse') return;
+  try {
+    const r = await _post(`/api/escalations/${_seg(escId)}/exception`, { answer });
+    const d = await r.json();
+    if (d.error) { toast('✗ ' + d.error); return; }
+    toast(answer === 'accept' ? '✓ Exception accepted — the watch takes it within a minute, for seven days'
+                              : 'Exception refused — proposed again only after three new false alarms');
+    refreshState();
+  } catch (e) {
+    toast('✗ ' + e.message);
+  }
 }
 
 // A card on an NSG (I1F: a quarantine altered; A3: an orphan rule no VM holds): an NSG
@@ -3267,6 +3309,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
       <div style="display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap">${headBadges}</div>` : ''}
       ${isExpanded ? '' : _addrLine(net)}
       ${_exclusionBand(vm_name)}
+      ${_setAsideBand(vm_name)}
       ${_handledLines(resource_id, vm_name)}
     </div>
     ${isExpanded ? expandedBody : compactBody}
@@ -5387,6 +5430,7 @@ const ACTIONS = {
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
+  answerException,                                // PRT3: an exception of the gate accepted or refused
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },

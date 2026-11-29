@@ -829,8 +829,8 @@ async def state() -> dict:
         "autonomy_holds": autonomy_holds,
         "autonomy_default": autonomy_default,
         "priority_levels": config_state.levels(_acfg, discovered, resources, pending_escalations),   # CRT1 (#1215)
-        # CFG2 (#1128): each VM exceptions[] takes — its card says it, greyed, never gone silent.
-        "exclusions": exclusions,
+        "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
+        "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
         "read_only": _read_only(),
         # FS1c: behind EREGION_ACTION_QUEUE=1, whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
