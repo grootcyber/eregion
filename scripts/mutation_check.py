@@ -727,7 +727,7 @@ MUTANTS = [
      "    except Exception:\n        return None\n", "    except Exception:\n        return []\n"),
     ("M154", "the telemetry: a disruptive action runs on investigative queries that failed (G2)",
      "glorfindel/agent.py",
-     '    _apply_telemetry_guard(d, state.get("telemetry_gaps") or [])\n', ""),
+     '    _apply_telemetry_guard(d, gaps)\n', ""),
     ("M155", "the configuration: --mode makes every VM autonomous over an unreadable config (G2)",
      "glorfindel/agent.py",
      "    if autonomy_override and not config_error:\n", "    if autonomy_override:\n"),

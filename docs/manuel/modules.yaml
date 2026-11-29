@@ -809,6 +809,16 @@ briques:
     issue: 994
     doc: docs/glorfindel.md
 
+  - id: g-plafond-instantane-trou
+    composant: glorfindel
+    poste: g-decider
+    nom: "The snapshot the rule's ceiling allows goes alone, even with a gap in the enquiry, under the VM's mode; an isolation the rule allows stays held by a gap; the ceiling's card, which proposes the isolation, says the gaps"
+    etat: main
+    release: "0.6"
+    lots: [ENQ5d]
+    issue: 1301
+    doc: docs/glorfindel.md
+
   - id: g-plafond-tient
     composant: glorfindel
     poste: g-decider

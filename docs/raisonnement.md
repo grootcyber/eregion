@@ -269,11 +269,12 @@ sequenceDiagram
   illisibles, un booléen en texte, une confiance hors de [0, 1] ou qui n'est pas un nombre — jamais une
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
-- **Les gardes, dans l'ordre du code** (`agent.py:1948-1962`) : la garde exécutable, la porte de
-  confiance, le garde-fou du signal, la garde de télémétrie, la précondition de levée, le plafond de la
-  règle, `never_block`, l'attribution, puis le mode d'autonomie. Ensuite l'accord des tirages
-  (`agent.py:1964-1976`), puis les planchers (`agent.py:1978-1982`), qui proposent et n'exécutent
-  jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
+- **Les gardes, dans l'ordre du code** (`agent.py:1941-1956`) : la garde exécutable, la porte de
+  confiance, le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
+  télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
+  un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
+  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis les planchers
+  (`agent.py:1975-1980`), qui proposent et n'exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
@@ -538,7 +539,7 @@ Le même mot nomme deux choses qui n'ont rien en commun.
 |---|---|---|
 | Ce qu'il borne | **combien** d'appels au modèle, par minute | **quelle action** une détection peut faire partir seule |
 | Quand | **avant** l'appel, dans la file de décision | **après** la réponse, parmi les gardes de `decide` |
-| Où | `glorfindel/decision_queue.py:82-109`, `DecisionGate.admit` | `glorfindel/rule_ceiling.py:1-30`, `_apply_rule_ceiling` (`agent.py:1591`), appelé `agent.py:1956` |
+| Où | `glorfindel/decision_queue.py:82-109`, `DecisionGate.admit` | `glorfindel/rule_ceiling.py:1-30`, `_apply_rule_ceiling` (`agent.py:1575`), appelé `agent.py:1948` |
 | Sa valeur | 10 appels par minute, 6 pour la classe basse | `ceiling.allow` de la règle : `[snapshot]` sur `ransomware-disk-write` (`glorfindel/rules/azure/detection_rules.yaml:65-68`) |
 | Pourquoi | un flot de détections forgées affamait les vraies (audit du 06/11) | une sauvegarde écrit aussi vite qu'un chiffrement : le modèle a proposé `isolate_vm` à 80 % sur la panne bénigne du banc du 20/11 (`rule_ceiling.py:4-10`) |
 | Ce qui en sort | une carte `undecided_detection` sans décision, ou une attente | l'action ramenée à l'instantané, l'isolement proposé à un humain sur la carte |
