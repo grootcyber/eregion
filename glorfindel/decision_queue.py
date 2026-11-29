@@ -506,11 +506,13 @@ class DecisionGate:
         self._waiting[ident] = [rank, due, first, rank[3]]
 
     def _ahead(self, ident: tuple, rank: tuple, now: float) -> int:
-        """The waiting ones ranked before this decision and due within ORDER_GRACE_S — the stale ones gone."""
-        for k in [k for k, w in self._waiting.items() if now > w[1] + ORDER_STALE_S]:
+        """The waiting ones ranked before this decision and due within ORDER_GRACE_S. One not back ORDER_STALE_S
+        after its moment holds no other, but keeps its arrival and its age for ORDER_AGE_S more: back late, it
+        is still the one that waited (review of PRT3); only then is it gone."""
+        for k in [k for k, w in self._waiting.items() if now > w[1] + ORDER_STALE_S + ORDER_AGE_S]:
             del self._waiting[k]
         return sum(1 for k, w in self._waiting.items()
-                   if k != ident and w[0] < rank and w[1] <= now + ORDER_GRACE_S)
+                   if k != ident and w[0] < rank and w[1] <= now + ORDER_GRACE_S and now <= w[1] + ORDER_STALE_S)
 
     def _floor(self, data: dict, confirmed: list[str], now: float) -> bool:
         """B3a's pair confirmed on the VM with this detection's facts: never held by the ceiling —

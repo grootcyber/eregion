@@ -32,6 +32,7 @@ from glorfindel.decision_queue import DecisionGate, decide_or_card
 
 SUB = "00000000-0000-0000-0000-0000000000cc"
 NIGHT = 86400.0
+VM = f"/subscriptions/{SUB}/resourcegroups/rg-example/providers/microsoft.compute/virtualmachines/vm-example-01"
 
 
 def _vm(name: str = "vm-example-01") -> str:
@@ -260,15 +261,48 @@ def test_a_low_detection_is_never_ranked_it_never_waits(monkeypatch):
 
 def test_the_motif_is_the_rule_the_account_and_the_command_normalized():
     m = gx.motif_of(_sudo())
-    assert m == {"rule": "sudo-privilege-escalation", "account": "backup",
+    assert m == {"rule": "sudo-privilege-escalation", "account": "backup", "how": "as root, no tty",
                  "command": "/usr/bin/tar czf /var/backups/vm-example-#-#.tgz /srv/data"}
     assert gx.motif_of(_sudo("/usr/bin/tar  czf /var/backups/vm-example-01-20261128.tgz /srv/data")) == m
     assert gx.motif_of(_sudo("/usr/bin/rm -rf /var/backups/vm-example-01-20261128.tgz")) != m
     assert gx.motif_of(_sudo(account="admin"))["account"] == "admin"
     # Columns of another rule: the account and the command it names.
-    row = {"LoginAccount": "svc-batch", "AuditCommand": "/usr/bin/rsync -a /srv/ /mnt/backup-0042/"}
+    row = {"LoginAccount": "svc-batch", "AuditCommand": "/usr/bin/rsync -a /srv/data /mnt/backup/data-0042.tar"}
     assert gx.motif_of(_det("auditd-sensitive-root-command", "T1059.004", row=row))["command"] == \
-        "/usr/bin/rsync -a /srv/ /mnt/backup-#/"
+        "/usr/bin/rsync -a /srv/data /mnt/backup/data-#.tar"
+
+
+def _cmd(command: str) -> dict:
+    return _det("auditd-sensitive-root-command", "T1059.004", row={"LoginAccount": "svc", "AuditCommand": command})
+
+
+@pytest.mark.parametrize("one,other", [
+    ("/usr/bin/rsync -a /srv/ backup@10.0.0.5:/b", "/usr/bin/rsync -a /srv/ backup@203.0.113.66:/b"),
+    ("/usr/bin/curl http://10.0.0.5:8080/", "/usr/bin/curl http://198.51.100.7:4444/"),
+    ("/usr/bin/chmod 0644 /srv/f", "/usr/bin/chmod 4755 /srv/f"),
+    ("/usr/bin/dd if=/dev/sda1 of=/var/backups/disk.img count=10", "/usr/bin/dd if=/dev/sda9 of=/var/backups/disk.img count=99999"),
+    ("/usr/bin/cat /dev/sda1", "/usr/bin/cat /dev/sda9"),
+    ("/usr/bin/cp /srv/x /tmp/10.0.0.5", "/usr/bin/cp /srv/x /tmp/203.0.113.66"),
+    ("/usr/bin/nc -l 4444", "/usr/bin/nc -l 8080"),
+    ("/usr/bin/tar czf /var/2026/x.tgz", "/usr/bin/tar czf /var/2027/x.tgz"),          # a directory stays
+])
+def test_what_gives_a_power_is_never_normalized(one, other):
+    """An address, a host:port, a mode, a counter, a device, a directory: kept as they are (review of PRT3)."""
+    assert gx.motif_of(_cmd(one)) is not None
+    assert gx.motif_of(_cmd(one)) != gx.motif_of(_cmd(other))
+
+
+def test_sudo_says_who_it_ran_as_and_whether_with_a_terminal_and_env_has_no_motif():
+    cron = gx.motif_of(_sudo())
+    as_postgres = _det(row={"SyslogMessage": "backup : PWD=/home/backup ; USER=postgres ; COMMAND=/usr/bin/tar czf "
+                                             "/var/backups/vm-example-01-20261127.tgz /srv/data"})
+    with_tty = _det(row={"SyslogMessage": "backup : TTY=pts/0 ; PWD=/home/backup ; USER=root ; COMMAND=/usr/bin/tar "
+                                          "czf /var/backups/vm-example-01-20261127.tgz /srv/data"})
+    assert gx.motif_of(as_postgres)["how"] == "as postgres, no tty" and gx.motif_of(as_postgres) != cron
+    assert gx.motif_of(with_tty)["how"] == "as root, tty" and gx.motif_of(with_tty) != cron
+    preload = _det(row={"SyslogMessage": "backup : PWD=/home/backup ; ENV=LD_PRELOAD=/tmp/x.so ; USER=postgres ; "
+                                         "COMMAND=/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data"})
+    assert gx.motif_of(preload) is None
 
 
 @pytest.mark.parametrize("data", [
@@ -276,6 +310,7 @@ def test_the_motif_is_the_rule_the_account_and_the_command_normalized():
     _det(row={"SyslogMessage": "backup : PWD=/x ; USER=root ; COMMAND=/bin/a COMMAND=/bin/b"}),    # ambiguous
     _det(row={"OmittedRows": [{"x": "1"}], "OmittedCount": 2}),        # a summary of several rows
     _det(row={"SourceIP": "203.0.113.9"}),                             # neither an account nor a command
+    _det(row={"LoginAccount": "svc-batch"}),                           # an account without a command
     {**_sudo(), "context": {"rule_name": "sudo-privilege-escalation", "run_id": "run-20261127"}},  # not the poller's
 ])
 def test_a_row_not_read_whole_has_no_motif(data):
@@ -365,8 +400,8 @@ def test_accepted_it_sets_aside_the_motif_seven_days_counted_never_silent():
     journal = [json.loads(x) for x in gx.JOURNAL.read_text().splitlines()]
     assert [e["event"] for e in journal].count("set_aside") == 2
     v = gx.view()
-    assert v["total"] == 2 and v["vms"]["vm-example-01"]["set_aside"] == 2
-    assert "SET ASIDE 2 detection(s)" in v["vms"]["vm-example-01"]["said"]
+    assert v["total"] == 2 and v["vms"][VM]["set_aside"] == 2
+    assert "SET ASIDE 2 detection(s)" in v["vms"][VM]["said"]
     s = gx.summary()
     assert (s["set_aside"], s["accepted"], s["proposed"], s["live"]) == (2, 1, 1, 1)
     assert s["by_rule"] == {"sudo-privilege-escalation": 2}
@@ -483,13 +518,14 @@ def test_the_hour_slides_three_a_night_is_no_jump():
 def test_a_grave_technique_is_never_set_aside_whatever_the_state_says():
     """A state written by hand that excepts a ransomware rule on the VM: the grave detection still goes on."""
     rid = _vm().lower()
-    motif = {"rule": "ransomware-disk-write", "account": "backup", "command": "x"}
+    data = _det("ransomware-disk-write", "T1486", row={"LoginAccount": "backup", "AuditCommand": "/usr/bin/x"})
+    motif = gx.motif_of(data)
+    assert motif is not None                           # the motif matches: only the gravity keeps it
     now = datetime.now(timezone.utc)
     x = {**motif, "vm": rid, "base": 99, "recent": [], "set_aside": 0, "accepted_at": now.isoformat(),
          "expires_at": (now + timedelta(days=7)).isoformat()}
-    state = {**gx._fresh(now), "exceptions": {"k": x}}
+    state = {**gx._fresh(now), "exceptions": {gx.key_of(rid, motif): x}}
     gx._save(state)
-    data = _det("ransomware-disk-write", "T1486", row={"LoginAccount": "backup", "AuditCommand": "x"})
     assert gx.screen(data) == ""
     assert json.loads(gx.STORE.read_text())["ended"][-1]["why"] == "grave"
 
@@ -572,7 +608,7 @@ def test_the_bench_backup_three_false_alarms_proposed_accepted_its_term_then_a_j
     for n in (4, 5):
         state, why, _w = _night(gate, clock, graph, n)
         assert state is None and why.startswith(gx.SET_ASIDE)
-    assert gx.view()["vms"]["vm-example-01"]["set_aside"] == 2
+    assert gx.view()["vms"][VM]["set_aside"] == 2
     # The term: seven days later (its date moved back here), the exception is over — the watch's pass ends it.
     st = json.loads(gx.STORE.read_text())
     (key,) = st["exceptions"]
@@ -619,9 +655,9 @@ def test_the_console_says_the_count_and_answers_the_card(monkeypatch):
     gx.refresh()
     gx.screen(_sudo(sid="8"))
     gate = client.get("/api/state").json()["gate"]
-    assert gate["total"] == 1 and gate["vms"]["vm-example-01"]["set_aside"] == 1
+    assert gate["total"] == 1 and gate["vms"][VM]["set_aside"] == 1
     js = (Path(__file__).resolve().parents[2] / "eregion_console/static/glorfindel.js").read_text()
-    assert "${_setAsideBand(vm_name)}" in js and "'gate_exception_proposed', 'gate_exception_broken']" in js
+    assert "${_setAsideBand(resource_id)}" in js and "'gate_exception_proposed', 'gate_exception_broken']" in js
 
 
 def test_the_report_and_the_cli_say_it():
@@ -644,3 +680,115 @@ def test_the_report_and_the_cli_say_it():
     assert json.loads(out.output)["gate"]["set_aside"] == 1
     listed = runner.invoke(cli, ["exception", "list"])
     assert listed.exit_code == 0 and "SET ASIDE 1" in listed.output
+
+
+# ── the review of PRT3: the fixes ─────────────────────────────────────────────────────────────────
+
+def test_a_card_folded_outside_a_decision_in_flight_is_mixed():
+    """A queue full (`_left`) writes its card outside `in_flight`: what it folds is not read — never one motif."""
+    graph, gate = _Graph(), DecisionGate(clock=_Clock())
+    decide_or_card(_sudo(sid="1"), graph, gate)
+    assert "motif_mixed" not in _cards("low_confidence")[0]
+    escalations.record(signal_id="x", resource_id=_vm(), action="", escalation_type="low_confidence", reason="x")
+    (card,) = _cards("low_confidence")
+    assert card["occurrences"] == 2 and card["motif_mixed"] is True
+
+
+def test_a_refusal_is_never_forgotten_after_fifty_other_ends():
+    clock, graph = _Clock(), _Graph()
+    _three_false_alarms(DecisionGate(clock=clock), clock, graph)
+    gx.refresh()
+    escalations.answer_exception(_cards(gx.PROPOSAL_TYPE)[-1]["id"], False)
+    gx.refresh()
+    st = json.loads(gx.STORE.read_text())
+    now = datetime.now(timezone.utc)
+    for i in range(gx.ENDED_KEPT + 5):
+        gx._end(st, f"other-{i}", "expired", now)
+    gx._save(st)
+    assert all(x["key"].startswith("other-") for x in json.loads(gx.STORE.read_text())["ended"])
+    assert gx.refresh() == 0 and len(_cards(gx.PROPOSAL_TYPE)) == 1
+
+
+def test_a_proposal_closed_without_an_answer_is_a_refusal_said_and_listed_with_its_card():
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    clock, graph = _Clock(), _Graph()
+    _three_false_alarms(DecisionGate(clock=clock), clock, graph)
+    gx.refresh()
+    card = _cards(gx.PROPOSAL_TYPE)[0]
+    listed = CliRunner().invoke(cli, ["exception", "list"])
+    assert listed.exit_code == 0 and f"card {card['id'][:8]}" in listed.output
+    escalations.resolve(card["id"])                    # acknowledged, never answered
+    said: list = []
+    gx.refresh(say=said.append)
+    st = json.loads(gx.STORE.read_text())
+    assert not st["exceptions"] and not st["proposals"] and st["ended"][-1]["why"] == "closed"
+    assert any("sans réponse" in x for x in said)
+    journal = [json.loads(x) for x in gx.JOURNAL.read_text().splitlines()]
+    assert journal[-1]["event"] == "refused" and journal[-1]["why"] == "closed without an answer"
+    assert gx.refresh() == 0                           # three new false alarms needed
+
+
+def test_a_grave_technique_of_the_control_plane_breaks_the_vms_exceptions_and_sets_nothing_aside():
+    clock, graph, gate, key = _live_exception()
+    plane = {**_ransomware(), "context": {**_ransomware()["context"], "plane": "control"}}
+    assert not dq.calls_model(plane)
+    assert gx.screen(plane) == ""
+    assert json.loads(gx.STORE.read_text())["ended"][-1]["why"] == "grave"
+    low_plane = {**_sudo(sid="8"), "context": {**_sudo()["context"], "plane": "control"}}
+    _live_exception()
+    assert gx.screen(low_plane) == ""                  # an ordinary of the control plane: neither set aside nor breaks
+
+
+def test_the_base_is_the_lowest_hourly_rate_of_the_false_alarms():
+    t = datetime(2026, 11, 20, 2, tzinfo=timezone.utc)
+    week = {"occurrences": 7, "first_seen": t.isoformat(), "last_seen": (t + timedelta(days=6)).isoformat()}
+    burst = {"occurrences": 3, "first_seen": t.isoformat(), "last_seen": (t + timedelta(minutes=10)).isoformat()}
+    hours = {"occurrences": 12, "first_seen": t.isoformat(), "last_seen": (t + timedelta(hours=4)).isoformat()}
+    assert (gx.hourly(week), gx.hourly(burst), gx.hourly(hours)) == (1, 3, 3)
+    assert gx.hourly({"occurrences": 5}) == 1          # unreadable: the safe side
+    # Proposed on such cards: the lowest rate is the base.
+    clock, graph = _Clock(), _Graph()
+    _three_false_alarms(DecisionGate(clock=clock), clock, graph)
+    lines = [json.loads(x) for x in escalations._STORE.read_text().splitlines()]
+    for e in lines:
+        if e.get("escalation_type") == "low_confidence":
+            e.update(week)
+    escalations._STORE.write_text("".join(json.dumps(e) + "\n" for e in lines))
+    gx.refresh()
+    assert _cards(gx.PROPOSAL_TYPE)[0]["gate_exception"]["base"] == 1
+
+
+def test_the_view_is_by_the_vms_full_id_and_the_live_count_leaves_the_expired_out():
+    now = datetime.now(timezone.utc)
+    other = _vm("vm-example-01").replace("rg-example", "rg-other").lower()
+    motif = gx.motif_of(_sudo())
+    live = {**motif, "vm": VM, "base": 1, "recent": [], "set_aside": 2, "accepted_at": now.isoformat(),
+            "expires_at": (now + timedelta(days=1)).isoformat()}
+    gone = {**live, "vm": other, "expires_at": (now - timedelta(seconds=1)).isoformat()}
+    gx._save({**gx._fresh(now), "exceptions": {"a": live, "b": gone}})
+    v = gx.view()
+    assert list(v["vms"]) == [VM] and v["vms"][VM]["name"] == "vm-example-01"
+    assert gx.summary()["live"] == 1
+
+
+def test_a_late_waiter_keeps_its_age_the_120_s_hold_even_when_it_comes_back_late():
+    """A waiting one not back in time no longer holds the others, but keeps its arrival and its age (review)."""
+    clock = _Clock()
+    gate = DecisionGate(clock=clock, per_min=1, low_per_min=0)
+    fill = _ransomware(vm=_vm("vm-fill"))
+    _kind, _why, ticket = gate.admit(fill, order=(1, 0))
+    old, newer = _ransomware(vm=_vm("vm-web-03")), _ransomware(vm=_vm("vm-db-prod"))
+    assert gate.admit(old, order=(1, 0))[0] == "wait"
+    clock.t += dq.IN_FLIGHT_RECHECK_S + dq.ORDER_STALE_S + 10              # back late: stale meanwhile
+    gate.spent(fill, {"signal": fill}, ticket)
+    other = _ransomware(vm=_vm("vm-web-04"))
+    kind, _why, ticket = gate.admit(other, order=(1, 0))
+    assert kind == ""                                  # the stale one held it not: the room taken meanwhile
+    assert gate.admit(old, order=(1, 0))[0] == "wait"  # back late
+    clock.t = 1000 + dq.ORDER_AGE_S
+    assert gate.admit(old, order=(1, 0))[0] == "wait"
+    assert gate.admit(newer, order=(0, 0))[0] == "wait"
+    gate.spent(other, {"signal": other}, ticket)
+    assert gate.admit(newer, order=(0, 0))[0] == "order"
+    assert gate.admit(old, order=(1, 0))[0] == ""

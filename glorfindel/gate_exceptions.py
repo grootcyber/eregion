@@ -1,13 +1,19 @@
 """PRT3 (#1308): the gate's exceptions — proposed by Glorfindel, accepted by a human, dated, broken by
 themselves; and the detections they set aside, said, never silent (decisions of Jonathan, 23/11 and 29/11).
 
-**The motif** (`motif_of`) of a detection of the RulePoller: its rule, the account and the command its row
-names — a sudo line read as ADM1 reads it (glorfindel/expected_sudo.py), an auditd row as AUD1 does
-(glorfindel/auditd.py), else the row's account and command columns. The command **normalized**: its
-spaces collapsed, every run of digits (a date, a PID, a size) and every long hexadecimal (an id) read as
-``#`` — a scheduled job changes only by them; its words and paths stay, so `tar` is never `rm`. A row
-read not whole (sudo's form ambiguous, auditd's unreadable, a command beyond `COMMAND_KEPT`, a summary
-of several rows) has **no motif**: what cannot be read whole is never proposed, never set aside.
+**The motif** (`motif_of`) of a detection of the RulePoller: its rule, the account, how the command ran
+(``how``) and the command its row names — a sudo line read as ADM1 reads it (glorfindel/expected_sudo.py:
+the account, the users it ran as, with or without a terminal), an auditd row as AUD1 does
+(glorfindel/auditd.py: the login account, with or without a terminal), else the row's account and command
+columns. **Only what varies from one run of a scheduled job to the next and gives no power is read as
+``#``: a run of digits in a file's name** — the last part of a word that is a path (it starts with ``/``),
+outside ``/dev/``, with no ``:``, ``@`` nor ``=`` in it and no address in its name. Everything else stays
+as it is: an IPv4 or IPv6 address, a ``host:port``, a ``user@host``, a number standing alone (a mode, a
+port, a counter), ``count=``, ``bs=``, ``if=``, a device's path, a directory. So ``tar czf
+/var/backups/vm-01-20261127.tgz`` is the same each night, and ``rsync … @10.0.0.5:`` is never ``… @203.0.113.66:``,
+``chmod 0644`` never ``chmod 4755``. **No motif — never proposed, never set aside — in doubt**: a sudo
+line that carries ``ENV=`` (the loader's or any variable), sudo's form ambiguous, auditd's unreadable, a
+row without a command, a command beyond `COMMAND_KEPT`, a summary of several rows.
 
 **Proposed** (`refresh`, the watch's pass every minute): after `PROPOSE_AFTER` (3) verdicts « False
 alarm » — a « wrong » whose cause is ``false_alarm`` (VRD1) — on three cards of one VM, one rule, one
@@ -35,8 +41,9 @@ the model:
 - **a different motif** of its rule on its VM — another command, another account, or a row read not
   whole;
 - **a jump of volume**: more than `VOLUME_FACTOR` (3) times its base in a sliding hour
-  (`VOLUME_WINDOW_S`) — the base, the fewest detections one of its three false alarms folded (the card's
-  `occurrences`, at least 1): the safe side of what a human judged benign at once.
+  (`VOLUME_WINDOW_S`) — the base, the lowest hourly rate of its three false alarms (a card's `occurrences`
+  over its life in hours, first seen to last seen; at least 1, at most its `occurrences`): a card judged a
+  week after it opened counts its week, never a burst. The factor and the hour, Jonathan's to settle.
 It ends at its term too (`expired`), said in the journal and on the console. An unreadable state sets
 nothing aside, is never rewritten, and is said once per process.
 """
@@ -62,7 +69,7 @@ VOLUME_FACTOR = 3                      # beyond 3 × the base in an hour: a jump
 VOLUME_WINDOW_S = 3600
 COMMAND_KEPT = 300                     # a longer command is not read whole: no motif
 ACCOUNT_KEPT = 128
-ENDED_KEPT = 50
+ENDED_KEPT = 50                        # the ends listed; the last end of each key is kept apart, never cut
 _JOURNAL_MAX_BYTES = 2 * 1024 * 1024
 PROPOSAL_TYPE = "gate_exception_proposed"
 BROKEN_TYPE = "gate_exception_broken"
@@ -70,12 +77,14 @@ BROKEN_TYPE = "gate_exception_broken"
 SET_ASIDE = "écartée par l'exception"
 WHY_SAID = {"expired": "its seven days are over", "grave": "a grave technique on its VM",
             "motif": "a different motif of its rule on its VM", "volume": "a jump of volume",
-            "refused": "refused by a human", "card_gone": "its proposal card is gone"}
+            "refused": "refused by a human", "card_gone": "its proposal card is gone",
+            "closed": "its proposal card closed without an answer: refused"}
 
+MOTIF_KEYS = ("rule", "account", "how", "command")
 ACCOUNT_COLUMNS = ("LoginAccount", "Account", "TargetAccount", "UserName", "AccountName", "SubjectUserName")
 COMMAND_COLUMNS = ("AuditCommand", "CommandLine", "ProcessCommandLine", "Command")
-_HEX = re.compile(r"\b[0-9a-fA-F]{8,}\b")
 _DIGITS = re.compile(r"\d+")
+_ADDRESS = re.compile(r"\d+\.\d+\.\d+\.\d+")     # an IPv4 in a name; an IPv6 has « : », kept whole
 _SPACES = re.compile(r"\s+")
 
 _LOCK = threading.Lock()
@@ -87,12 +96,22 @@ _IN_FLIGHT: contextvars.ContextVar = contextvars.ContextVar("prt3_motif", defaul
 
 # ── the motif ─────────────────────────────────────────────────────────────────────────────────────
 
+def _word(token: str) -> str:
+    """One word of a command: a run of digits read as ``#`` in a file's name only (module docstring)."""
+    if not token.startswith("/") or token.startswith("/dev/") or any(c in token for c in ":@="):
+        return token
+    head, _, name = token.rpartition("/")
+    if not name or _ADDRESS.search(name):
+        return token
+    return f"{head}/{_DIGITS.sub('#', name)}"
+
+
 def normalized(command) -> str | None:
-    """The command as a motif reads it (module docstring); None when it is not read whole."""
+    """The command as a motif reads it (module docstring); None when it is not read whole, or empty."""
     text = _SPACES.sub(" ", str(command or "")).strip()
-    if len(text) > COMMAND_KEPT or not text.isprintable():
+    if not text or len(text) > COMMAND_KEPT or not text.isprintable():
         return None
-    return _DIGITS.sub("#", _HEX.sub("#", text))
+    return " ".join(_word(t) for t in text.split(" "))
 
 
 def _columns(row: dict, names) -> str:
@@ -103,22 +122,29 @@ def _columns(row: dict, names) -> str:
     return ""
 
 
-def _read(row: dict) -> tuple[str, str] | None:
-    """(account, command) the row names, or None: not read whole."""
+def _read(row: dict) -> tuple[str, str, str] | None:
+    """(account, how it ran, command) the row names, or None: not read whole."""
     msg = row.get("SyslogMessage")
     if isinstance(msg, str) and "COMMAND=" in msg:
         from glorfindel.expected_sudo import parse
         line = parse(msg)
-        return None if line is None else (line.account, line.command)
+        if line is None or "ENV=" in line.fields:       # a variable handed on: never one motif with the job's
+            return None
+        tty = "tty" if "TTY=" in line.fields else "no tty"
+        return line.account, f"as {','.join(line.run_as) or '?'}, {tty}", line.command
     if row.get("Syscall") or row.get("Execve"):
         from glorfindel import auditd
         said = auditd.read(row)
-        return None if said.get("why") else (auditd.login_account(said), str(said.get("text") or ""))
-    return _columns(row, ACCOUNT_COLUMNS), _columns(row, COMMAND_COLUMNS)
+        if said.get("why"):
+            return None
+        tty = "no tty" if str(said.get("tty") or "") in ("", "(none)") else "tty"
+        return auditd.login_account(said), tty, str(said.get("text") or "")
+    return _columns(row, ACCOUNT_COLUMNS), "", _columns(row, COMMAND_COLUMNS)
 
 
 def motif_of(data) -> dict | None:
-    """The motif of a detection of the RulePoller — {"rule", "account", "command"} —, or None (module docstring)."""
+    """The motif of a detection of the RulePoller — {"rule", "account", "how", "command"} —, or None (module
+    docstring): never without a command."""
     from glorfindel.decision_queue import _context, _row, from_rulepoller
     if not isinstance(data, dict) or data.get("event") != "detection" or not from_rulepoller(data):
         return None
@@ -128,11 +154,11 @@ def motif_of(data) -> dict | None:
     read = _read(row)
     if read is None:
         return None
-    account, command = read
+    account, how, command = read
     command = normalized(command)
-    if command is None or len(account) > ACCOUNT_KEPT or not account.isprintable() or not (account or command):
+    if command is None or len(account) > ACCOUNT_KEPT or not account.isprintable():
         return None
-    return {"rule": rule, "account": account, "command": command}
+    return {"rule": rule, "account": account, "how": how, "command": command}
 
 
 def _vm(resource_id) -> str:
@@ -141,13 +167,13 @@ def _vm(resource_id) -> str:
 
 def key_of(resource_id, motif: dict) -> str:
     """One VM, one rule, one motif: the exception's key."""
-    raw = json.dumps([_vm(resource_id), motif["rule"], motif["account"], motif["command"]])
+    raw = json.dumps([_vm(resource_id), motif["rule"], motif["account"], motif["how"], motif["command"]])
     return hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def _motif_ok(m) -> bool:
-    return isinstance(m, dict) and all(isinstance(m.get(k), str) for k in ("rule", "account", "command")) \
-        and bool(m["rule"]) and bool(m["account"] or m["command"])
+    return isinstance(m, dict) and all(isinstance(m.get(k), str) for k in MOTIF_KEYS) \
+        and bool(m["rule"]) and bool(m["command"])
 
 
 # ── the motif on the card (escalations.record) ───────────────────────────────────────────────────
@@ -172,8 +198,11 @@ def stamp(card: dict, new: bool) -> None:
     the detection of another motif — or of none — is mixed, and never counts as a false alarm of one."""
     current = _IN_FLIGHT.get()
     if current is None:
+        # Written outside a detection's decision (a queue full, another writer): what it folds is not read.
+        if not new and card.get("motif"):
+            card["motif_mixed"] = True
         return
-    mine = {k: current[k] for k in ("rule", "account", "command")} if current else None
+    mine = {k: current[k] for k in MOTIF_KEYS} if current else None
     if current and _vm(card.get("resource_id")) != current.get("vm"):
         mine = None
     if new:
@@ -198,7 +227,7 @@ def _parse(at) -> datetime | None:
 
 
 def _fresh(now: datetime) -> dict:
-    return {"version": 1, "proposals": {}, "exceptions": {}, "ended": [], "set_aside_total": 0,
+    return {"version": 1, "proposals": {}, "exceptions": {}, "ended": [], "last_end": {}, "set_aside_total": 0,
             "since": now.isoformat()}
 
 
@@ -213,6 +242,8 @@ def _load(now: datetime) -> tuple[dict | None, str]:
     if not (isinstance(state, dict) and state.get("version") == 1
             and isinstance(state.get("proposals"), dict) and isinstance(state.get("exceptions"), dict)
             and isinstance(state.get("ended"), list) and type(state.get("set_aside_total")) is int):
+        return None, "not a state of PRT3"
+    if not isinstance(state.setdefault("last_end", {}), dict):
         return None, "not a state of PRT3"
     return state, ""
 
@@ -260,9 +291,10 @@ def _live(x) -> bool:
 
 def _end(state: dict, key: str, why: str, now: datetime) -> dict:
     x = state["exceptions"].pop(key, None) or state["proposals"].pop(key, None) or {}
-    ended = {**{k: x.get(k) for k in ("vm", "rule", "account", "command", "set_aside", "accepted_at")},
+    ended = {**{k: x.get(k) for k in ("vm", "rule", "account", "how", "command", "set_aside", "accepted_at", "card")},
              "key": key, "why": why, "ended_at": now.isoformat()}
     state["ended"] = (state["ended"] + [ended])[-ENDED_KEPT:]
+    state["last_end"][key] = ended["ended_at"]          # never cut: a refusal is never forgotten
     return ended
 
 
@@ -274,7 +306,8 @@ def screen(data, *, now: datetime | None = None, dry_run: bool = False) -> str:
     if not isinstance(data, dict) or data.get("event") != "detection" or not STORE.exists():
         return ""
     from glorfindel.decision_queue import LOW, _context, _source, calls_model, gravity
-    if not calls_model(data):
+    # A grave one of any plane (the control plane's too) breaks the VM's exceptions; it is never set aside.
+    if not calls_model(data) and gravity(data) == LOW:
         return ""
     now = now or _now()
     vm, rule = _vm(data.get("resource_id")), str(_context(data).get("rule_name") or "")
@@ -297,6 +330,8 @@ def screen(data, *, now: datetime | None = None, dry_run: bool = False) -> str:
         key = key_of(vm, motif) if motif else ""
         if gravity(data) != LOW:
             breaking = dict.fromkeys(mine, "grave")
+        elif not calls_model(data):
+            breaking = {}
         elif same and key not in same:
             breaking = dict.fromkeys(same, "motif")
         elif key in same and _source(data) == "real":
@@ -362,9 +397,7 @@ def _false_alarms(cards: list[dict]) -> dict[str, list[tuple[datetime, dict]]]:
 
 
 def _last_end(state: dict, key: str) -> datetime | None:
-    ends = [at for x in state["ended"] if isinstance(x, dict) and x.get("key") == key
-            and (at := _parse(x.get("ended_at"))) is not None]
-    return max(ends) if ends else None
+    return _parse(state["last_end"].get(key))
 
 
 def _take_answers(state: dict, cards: list[dict], now: datetime, say) -> None:
@@ -376,7 +409,7 @@ def _take_answers(state: dict, cards: list[dict], now: datetime, say) -> None:
             _journal("card_gone", {**p, "key": key}, now)
             _end(state, key, "card_gone", now)
         elif answer == "accepted":
-            x = {**{k: p[k] for k in ("vm", "resource_id", "rule", "account", "command", "base", "cards", "card")},
+            x = {**{k: p[k] for k in ("vm", "resource_id", *MOTIF_KEYS, "base", "cards", "card")},
                  "accepted_at": now.isoformat(), "expires_at": (now + timedelta(seconds=LIFETIME_S)).isoformat(),
                  "set_aside": 0, "recent": []}
             state["proposals"].pop(key)
@@ -386,6 +419,10 @@ def _take_answers(state: dict, cards: list[dict], now: datetime, say) -> None:
         elif answer == "refused":
             _journal("refused", {**p, "key": key}, now)
             _end(state, key, "refused", now)
+        elif card.get("status") != "pending":
+            _journal("refused", {**p, "key": key}, now, why="closed without an answer")
+            _end(state, key, "closed", now)
+            say(f"exception {key[:8]} : sa carte fermée sans réponse, comptée comme un refus")
 
 
 def refresh(*, now: datetime | None = None, say=None, dry_run: bool = False) -> int:
@@ -422,18 +459,32 @@ def refresh(*, now: datetime | None = None, say=None, dry_run: bool = False) -> 
     return made
 
 
+def hourly(card: dict) -> int:
+    """A false alarm's rate: its `occurrences` over its life in hours (first seen to last seen) — at least 1, at
+    most its `occurrences`; unreadable, 1 (the safe side: a jump comes sooner)."""
+    try:
+        occ = max(1, int(card.get("occurrences") or 1))
+    except (TypeError, ValueError):
+        return 1
+    first, last = _parse(card.get("first_seen")), _parse(card.get("last_seen"))
+    if first is None or last is None:
+        return 1
+    hours = (last - first).total_seconds() / 3600
+    return occ if hours <= 1 else max(1, min(occ, int(occ / hours)))
+
+
 def _propose(state: dict, key: str, cards: list[dict], now: datetime) -> None:
     from glorfindel import escalations
     m, last = cards[-1]["motif"], cards[-1]
-    base = max(1, min(int(e.get("occurrences") or 1) for e in cards))
+    base = min(hourly(e) for e in cards)
     vm = _vm(last.get("resource_id"))
-    p = {**{k: m[k] for k in ("rule", "account", "command")}, "vm": vm, "resource_id": str(last.get("resource_id")),
+    p = {**{k: m[k] for k in MOTIF_KEYS}, "vm": vm, "resource_id": str(last.get("resource_id")),
          "base": base, "cards": [str(e.get("id")) for e in cards], "proposed_at": now.isoformat()}
     p["card"] = escalations.record(
         signal_id=f"gate-exception-{key}-{now.strftime('%Y%m%dT%H%M%S')}", resource_id=p["resource_id"], action="",
         escalation_type=PROPOSAL_TYPE, rule_name=m["rule"], ttp=str(last.get("ttp") or ""), severity="low", source="real",
-        reason=(f"{len(cards)} false alarms on this VM, rule {m['rule']}, account {m['account'] or '—'}, command "
-                f"{m['command'] or '—'}. Glorfindel proposes an exception: for seven days, a detection of this rule, "
+        reason=(f"{len(cards)} false alarms on this VM, rule {m['rule']}, account {m['account'] or '—'}"
+                f"{' (' + m['how'] + ')' if m['how'] else ''}, command {m['command']}. Glorfindel proposes an exception: for seven days, a detection of this rule, "
                 "this VM and this motif is set aside — no call to the model, no card — and counted. It breaks by "
                 f"itself on a grave technique on the VM, a different motif of the rule, or more than {VOLUME_FACTOR * base} "
                 "in an hour. Never a grave technique."),
@@ -459,15 +510,16 @@ def view(now: datetime | None = None) -> dict:
     for k, x in state["exceptions"].items():
         if not _live(x) or now >= _parse(x["expires_at"]):
             continue
-        name = x["vm"].rsplit("/", 1)[-1]
-        v = vms.setdefault(name, {"live": [], "set_aside": 0})
-        v["live"].append({"key": k, **{f: x.get(f) for f in ("rule", "account", "command", "accepted_at",
-                                                               "expires_at", "set_aside")}})
+        v = vms.setdefault(x["vm"], {"name": x["vm"].rsplit("/", 1)[-1], "live": [], "set_aside": 0})
+        v["live"].append({"key": k, **{f: x.get(f) for f in ("rule", "account", "how", "command", "accepted_at",
+                                                               "expires_at", "set_aside", "card")}})
         v["set_aside"] += x["set_aside"]
     for v in vms.values():
         v["said"] = said(v)
+    waiting = [{"key": k, "card": p.get("card"), "vm": p.get("vm"), **{f: p.get(f) for f in MOTIF_KEYS}}
+               for k, p in state["proposals"].items() if isinstance(p, dict)]
     return {"vms": vms, "total": state["set_aside_total"], "since": state["since"],
-            "proposals": len(state["proposals"]), "ended": state["ended"][-10:]}
+            "proposals": len(state["proposals"]), "waiting": waiting, "ended": state["ended"][-10:]}
 
 
 def said(v: dict) -> str:
@@ -484,7 +536,9 @@ def summary(since: datetime | None = None) -> dict:
     out = {"set_aside": 0, "by_vm": {}, "by_rule": {}, "proposed": 0, "accepted": 0, "refused": 0,
            "expired": 0, "broken": {}, "live": 0, "journal_from": "", "unreadable": 0, "error": ""}
     state, why = _load(_now())
-    out["live"] = 0 if state is None else sum(1 for x in state["exceptions"].values() if _live(x))
+    now = _now()
+    out["live"] = 0 if state is None else sum(1 for x in state["exceptions"].values()
+                                               if _live(x) and now < _parse(x["expires_at"]))
     out["error"] = "" if state is not None else f"state unreadable ({why})"
     try:
         lines = JOURNAL.read_text(encoding="utf-8").splitlines() if JOURNAL.exists() else []

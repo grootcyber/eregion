@@ -60,8 +60,12 @@ def listed():
         return
     console.print(f"Set aside since {_shown(str(v.get('since') or '')[:19])}: [bold]{int(v['total'])}[/bold] · "
                   f"{int(v['proposals'])} proposal(s) waiting for an answer")
-    for name, vm in sorted(v["vms"].items()):
-        console.print(f"  {_shown(name)}: {_shown(vm['said'])}")
+    for rid, vm in sorted(v["vms"].items()):
+        console.print(f"  {_shown(vm.get('name') or rid)}: {_shown(vm['said'])}")
+    for p in v.get("waiting") or []:
+        console.print(f"  proposed, card {_shown(str(p.get('card') or '')[:8])}: {_shown(p.get('rule'))} on "
+                      f"{_shown(str(p.get('vm') or '').rsplit('/', 1)[-1])} — account {_shown(p.get('account') or '—')}, "
+                      f"command {_shown(p.get('command'))}: glorfindel exception accept|refuse <card>")
     for x in v["ended"]:
         console.print(f"[dim]  ended {_shown(str(x.get('ended_at') or '')[:16])}: {_shown(x.get('rule'))} on "
                       f"{_shown(str(x.get('vm') or '').rsplit('/', 1)[-1])} — "

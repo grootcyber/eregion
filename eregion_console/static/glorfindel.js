@@ -2776,8 +2776,8 @@ function _exclusionsBand() {
 // each exception (its rule, its motif, until when) and its count, the sentence of glorfindel/gate_exceptions.py
 // (`said`); above the cards, the watch's total, or why the state was not read. Texts from log lines: through _attr.
 const _GATE_TIP = 'Accepted on a card after three false alarms; seven days, broken by a grave technique, another motif or a jump of volume. The watch writes it; the console reads it.';
-function _setAsideBand(name) {
-  const vms = (_state?.gate || {}).vms || {}, key = String(name || '').toLowerCase();
+function _setAsideBand(resourceId) {         // by the VM's full id: two VMs of one name never share a band
+  const vms = (_state?.gate || {}).vms || {}, key = String(resourceId || '').replace(/\/+$/, '').toLowerCase();
   const x = Object.hasOwn(vms, key) ? vms[key] : null;
   return x ? `<div class="excl-band" role="status" title="${_attr(_GATE_TIP)}">${_attr(x.said)}</div>` : '';
 }
@@ -3309,7 +3309,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
       <div style="display:flex;align-items:center;gap:6px;margin-top:5px;flex-wrap:wrap">${headBadges}</div>` : ''}
       ${isExpanded ? '' : _addrLine(net)}
       ${_exclusionBand(vm_name)}
-      ${_setAsideBand(vm_name)}
+      ${_setAsideBand(resource_id)}
       ${_handledLines(resource_id, vm_name)}
     </div>
     ${isExpanded ? expandedBody : compactBody}
