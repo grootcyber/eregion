@@ -397,7 +397,8 @@ def test_the_loop_s_reader_hands_the_vault_s_reads_to_the_adapter_with_the_code_
     rows = read(catalog.READS[JOBS], {"vm": w.vm, "vault": w.vault})
     assert isinstance(rows, list) and len(rows) == 1
     w.f.rest_denied.add("eventtypes")
-    assert read(catalog.READS[ACTIVITE], {"vm": w.vm, "vault": w.vault}) is None     # failed, never empty
+    failed = read(catalog.READS[ACTIVITE], {"vm": w.vm, "vault": w.vault})     # failed, never empty: its own why (ENQ5c)
+    assert isinstance(failed, catalog.Reading) and failed.etat == catalog.ECHEC and "403" in failed.why
 
 
 # ── ENQ5v (#1221; §9.7): the vault's listing asked on the read's window, never on the service's default ───

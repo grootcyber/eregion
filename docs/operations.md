@@ -2994,10 +2994,13 @@ exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
    release verte sur ce commit (CI6) ; noter son hash.
 2. **La mémoire par clés d'abord** (MEM2, ci-dessus) : l'import depuis une copie, dans le conteneur de la
    watch, juste avant d'allumer.
-3. **Les deux interrupteurs**, dans `host.env` sur Imladris, à la main (`make imladris-ssh`, puis l'éditeur ;
-   le fichier n'est jamais affiché ni copié) : ajouter les deux lignes `GLORFINDEL_ENQUIRY=loop` et
-   `GLORFINDEL_MEMORY=cles`, sans toucher aux autres. T et N restent vides (30 s et 4). Contrôle, sans
-   rien afficher d'autre : `grep -c '^GLORFINDEL_ENQUIRY=loop$' host.env` rend 1.
+3. **Les deux interrupteurs**, dans `infra/glorfindel-host/host.env` **sur le poste** (ignoré par git ; le run
+   du 28/11 l'a relevé, ENQ5c), à la main dans l'éditeur, le fichier jamais affiché ni copié : ajouter les deux
+   lignes `GLORFINDEL_ENQUIRY=loop` et `GLORFINDEL_MEMORY=cles`, sans toucher aux autres. T et N restent vides
+   (30 s et 4). Contrôle, sans rien afficher d'autre :
+   `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles)$' infra/glorfindel-host/host.env` rend 2. Puis
+   `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
+   les modes des VM gardés tels qu'ils sont sur Imladris.
 4. **Le déploiement** : `make imladris-start REF=<le hash>`. Contrôle : `make imladris-logs` montre la ligne
    « Enquête : GLORFINDEL_ENQUIRY=loop … » et la ligne `Memory:` de la mémoire par clés ; aucune ligne
    « refusé ».
@@ -7910,7 +7913,9 @@ tfvars. Un changement sur une VM, le workspace, le groupe ou la DCR : **s'arrêt
 `make celebrimbor-plan`.
 
 **L'extension a-t-elle tourné ?**
-`az vm extension show -g rg-celebrimbor --vm-name vm-celebrimbor-bree -n eregion-auditd --instance-view --query "instanceView.substatuses[].message" -o tsv`.
+`az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`
+(la sortie d'une CustomScript Linux est dans `statuses`, pas dans `substatuses` ; `az vm extension show` ne la
+rend pas — relevé au banc le 27/11, ENQ5c).
 Sa sortie doit lister deux règles `key=eregion_write` par dossier présent, puis les deux du battement
 (`key=eregion_write_beat`) ; un dossier absent y est dit (« WRT1: … is not on the VM (or is a link): not watched ») :
 c'est attendu pour `/mnt/testdata` sur bree, qui n'a pas le disque de T1486. Si la sortie est encore celle
@@ -7985,7 +7990,9 @@ plus) :
    `ENQ_AT` = une heure de son pic, relevée sur la règle `ransomware-disk-write` ou sur `Perf`. Une seconde
    capture à `ENQ_AT` = 01:31 UTC voit l'archive du site (`workload.sh`, 01:30).
 2. **Une écriture soutenue, provoquée** — **bree en `human_only` d'abord** (« Avant le plan », 2). Dans une
-   session SSH sur bree, noter l'heure (`date -u +%FT%TZ`), puis
+   commande Run Command sur bree (le banc n'a pas de chemin SSH : `az vm run-command invoke -g rg-celebrimbor
+   -n vm-celebrimbor-bree --command-id RunShellScript --scripts '…'`, en root, sans session : l'auid est absent,
+   pas 1000 — mesuré le 28/11, ENQ5c), noter l'heure (`date -u +%FT%TZ`), puis
    `sudo dd if=/dev/urandom of=/var/backups/wrt1-test.bin bs=1M count=2000 oflag=direct status=none`, puis
    `sudo rm /var/backups/wrt1-test.bin`. La règle `ransomware-disk-write` peut tirer : une carte en
    `human_only`, à refuser. Capture à `ENQ_AT` = la fin du `dd`, au moins 15 minutes plus tard (le battement
@@ -8008,9 +8015,12 @@ plus) :
   que la montre voit ne modifie de fichier dans les dossiers suivis présents sur bree pendant la sauvegarde** — pas davantage : une écriture par
   io_uring, ou dans un fichier ouvert avant le chargement des règles, échappe à la montre (W9) ; à 01:31, une ligne `/usr/bin/tar`, `Uid` 0, `Chemins`
   `["/var/backups/bree-site/*.tgz"]` (W6 : son `Auid`, 0 pour un cron de root, ou absent) ;
-- l'écriture soutenue : une ligne `/usr/bin/dd`, `Uid` 0, `Auid` 1000 (le compte de la session, à travers
-  sudo), `Fichiers` 1, `Chemins` `["/var/backups/*.bin"]`, et une ligne `/usr/bin/rm` si la fenêtre
-  couvre la suppression ;
+- l'écriture soutenue : une ligne `/usr/bin/dd`, `Uid` 0, `Auid` absent (Run Command : root, sans
+  session), `Fichiers` 1, `Chemins` `["/var/backups/*.bin"]`, et une ligne `/usr/bin/rm` si la fenêtre
+  couvre la suppression. **Mesuré le 28/11** : tel quel ; la rafale de 5 000 `touch` vue entière, mais
+  `rm -f` n'a que 1 115 suppressions vues sur 5 001 (le noyau en a perdu une, rsyslog rien : la perte est en
+  aval, la file d'audisp ou l'agent — à trouver, WRT1b) ; un `find` d'un cron dit un chemin relatif
+  (`./*.tgz`), faute de résoudre par l'enregistrement CWD (WRT1b) ;
 - `process_write_audit` absent de `lectures` (le harnais ne la joue pas).
 
 **Ce qui dirait que ça ne marche pas** :

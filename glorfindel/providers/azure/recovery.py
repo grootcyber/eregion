@@ -222,6 +222,8 @@ class RecoveryMixin:
         if given is not None:
             return given
         from azure.mgmt.recoveryservicesbackup import RecoveryServicesBackupClient
+        if getattr(self, "_credential", None) is None:   # ENQ5c: made before its first use (the enquiry reads first)
+            self._ensure_clients()
         return RecoveryServicesBackupClient(self._credential, self._subscription_id)
 
     def observed_restore(self, resource_id: str, since: str, vault: str = "", vault_rg: str = "") -> dict:

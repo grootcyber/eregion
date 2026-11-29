@@ -142,6 +142,9 @@ class DoorMixin:
         if not url.startswith(f"{ARM}/"):
             raise RuntimeError("page suivante hors d'Azure Resource Manager, refusée")
         import requests
+        ensure = getattr(self, "_ensure_clients", None)   # ENQ5c: the credential made before its first use —
+        if ensure is not None and getattr(self, "_credential", None) is None:   # the enquiry reads first
+            ensure()
         token = self._credential.get_token(f"{ARM}/.default").token
         r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, params=params, timeout=REST_TIMEOUT_S)
         if not r.ok:

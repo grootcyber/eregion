@@ -770,3 +770,42 @@ def test_a_parameter_declared_and_given_no_value_is_a_hole_never_a_key_error(mon
                         "ws", unattributed=False)
     assert out.readings[0].etat == catalog.REFUSEE and out.gaps == ["disk_read"]
     assert out.readings[0].why == "paramètre absent : disk" and out.refused == {}   # absent, never « refused »
+
+
+# ── ENQ5c (#1296): the credential made before its first use ─────────────────────────────────────────────
+
+class _Cred:
+    def get_token(self, scope):
+        return type("T", (), {"token": "t"})()
+
+
+def test_a_fresh_connector_makes_its_credential_before_an_arm_read(monkeypatch):
+    """The enquiry's reads run first in a cycle: on a connector that has made no other call yet, its
+    credential was None and every ARM read failed (« 'NoneType' object has no attribute 'get_token' »,
+    Imladris, 28/11). The read makes it first."""
+    c = AzureConnector(dry_run=False, read_only=True)
+    made = []
+    monkeypatch.setattr(c, "_ensure_clients", lambda: (made.append(1), setattr(c, "_credential", _Cred())))
+    got = {}
+
+    class _R:
+        ok = True
+
+        def json(self):
+            return {"value": []}
+
+    import requests
+    monkeypatch.setattr(requests, "get", lambda url, headers, params, timeout: (got.update(h=headers), _R())[1])
+    assert c._arm_get("https://management.azure.com/subscriptions/s/x", None) == {"value": []}
+    assert made and got["h"]["Authorization"] == "Bearer t"
+
+
+def test_a_fresh_connector_makes_its_credential_before_the_vaults_client(monkeypatch):
+    """The vault's jobs: « Parameter 'credential' must not be None » on Imladris, 28/11 — the client made
+    with the credential the connector makes first."""
+    import azure.mgmt.recoveryservicesbackup as rsb
+    c = AzureConnector(dry_run=False, read_only=True)
+    cred = _Cred()
+    monkeypatch.setattr(c, "_ensure_clients", lambda: (setattr(c, "_credential", cred), setattr(c, "_subscription_id", "s")))
+    monkeypatch.setattr(rsb, "RecoveryServicesBackupClient", lambda credential, sub: (credential, sub))
+    assert c._backup_client() == (cred, "s")

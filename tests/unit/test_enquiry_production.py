@@ -634,3 +634,16 @@ def test_the_registrys_cache_writes_the_system_only_when_known(tmp_path):
     stored = {a["name"]: a for a in json.loads(path.read_text())}
     assert "os" not in stored["vm-a"] and stored["vm-b"]["os"] == "linux"
     assert {a.name: a.os for a in AssetRegistry(path=path).all()} == {"vm-a": "", "vm-b": "linux"}
+
+
+def test_a_vault_read_that_fails_says_its_own_why_never_the_generic_one():
+    """ENQ5c (#1296): the ARM reader's failure, its reason kept — on Imladris (28/11) the enquiry said
+    « la lecture n'a pas abouti (espace de travail injoignable, refus, quota) » where the connector had
+    said « Parameter 'credential' must not be None »."""
+    class _Arm:
+        def enquiry_reads(self, vm, at, *, vault, vault_rg, only, now):
+            return {i: catalog.Reading(i, catalog.ECHEC, why="403 AuthorizationFailed") for i in only}, 1
+    vault = f"/subscriptions/{SUB}/resourceGroups/rg-example/providers/Microsoft.RecoveryServices/vaults/rsv-x"
+    got = lecteur.Lecteur(datetime(2026, 11, 28, 23, 13, tzinfo=timezone.utc), arm=_Arm())(
+        catalog.READS["vault_jobs"], {"vm": VM, "vault": vault})
+    assert isinstance(got, catalog.Reading) and got.etat == catalog.ECHEC and got.why == "403 AuthorizationFailed"

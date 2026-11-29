@@ -961,6 +961,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-enquete-coffre-identifiant",
+   "composant": "glorfindel",
+   "poste": "g-enqueter",
+   "nom": "The enquiry reads the vault on a fresh connector: the Azure credential made before its first use, and a failed read said by the connector's own reason",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "ENQ5c"
+   ],
+   "issue": 1296,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-decision",
    "composant": "glorfindel",
    "poste": "g-decider",
