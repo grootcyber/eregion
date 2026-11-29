@@ -671,8 +671,10 @@ ALLOWED = {("glorfindel/agent.py", "store_cycle"), ("glorfindel/watch/dossier_ta
            ("glorfindel/dossier.py", "at_cycle_end"), ("glorfindel/dossier_local.py", "<module>"),
            ("glorfindel/watch/dossier_tasks.py", "_dossier_reads"), ("glorfindel/watch/dossier_tasks.py", "_dossier_run"),
            ("glorfindel/dossier_platform.py", "<module>"), ("glorfindel/dossier_pass.py", "<module>"),
-           ("glorfindel/dossier_pass.py", "_drain_now")}
-MODULES = ("glorfindel.dossier", "glorfindel.dossier_local", "glorfindel.dossier_platform", "glorfindel.dossier_pass")
+           ("glorfindel/dossier_pass.py", "_drain_now"), ("glorfindel/dossier_guest.py", "<module>"),
+           ("glorfindel/watch/dossier_tasks.py", "_dossier_kql")}
+MODULES = ("glorfindel.dossier", "glorfindel.dossier_local", "glorfindel.dossier_platform", "glorfindel.dossier_pass",
+           "glorfindel.dossier_guest")
 
 
 def _importers() -> set[tuple[str, str]]:
@@ -704,7 +706,7 @@ def test_no_gate_imports_the_dossier():
 def test_the_dossier_s_modules_read_no_cloud_and_call_no_model():
     """DOS4: the dossier's reads of Azure live in the provider's adapter only (providers/azure/
     dossier_reads.py); the thread and its facts are handed a connector, never import one."""
-    for name in ("dossier.py", "dossier_local.py", "dossier_platform.py", "dossier_pass.py"):
+    for name in ("dossier.py", "dossier_local.py", "dossier_platform.py", "dossier_pass.py", "dossier_guest.py"):
         text = (ROOT / "glorfindel" / name).read_text(encoding="utf-8")
         assert not any(w in text for w in ("azure.", "litellm", "providers.azure", "detector_for", "run_query"))
 
