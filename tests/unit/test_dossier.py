@@ -672,7 +672,9 @@ ALLOWED = {("glorfindel/agent.py", "store_cycle"), ("glorfindel/watch/dossier_ta
            ("glorfindel/watch/dossier_tasks.py", "_dossier_reads"), ("glorfindel/watch/dossier_tasks.py", "_dossier_run"),
            ("glorfindel/dossier_platform.py", "<module>"), ("glorfindel/dossier_pass.py", "<module>"),
            ("glorfindel/dossier_pass.py", "_drain_now"), ("glorfindel/dossier_guest.py", "<module>"),
-           ("glorfindel/watch/dossier_tasks.py", "_dossier_kql")}
+           ("glorfindel/watch/dossier_tasks.py", "_dossier_kql"),
+           # DOS6: the console reads the dossier to show it — never a gate, never a write.
+           ("eregion_console/dossier_view.py", "<module>")}
 MODULES = ("glorfindel.dossier", "glorfindel.dossier_local", "glorfindel.dossier_platform", "glorfindel.dossier_pass",
            "glorfindel.dossier_guest")
 

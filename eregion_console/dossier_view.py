@@ -1,0 +1,317 @@
+"""The dossier of an isolation, as the console shows it (DOS6, #1320; `docs/design/dossier-isolation.md` §4.2, §11).
+
+The watch writes the dossier (`glorfindel/dossier.py`, its reads `glorfindel/dossier_pass.py`); the console reads it,
+never writes it. Here, a dossier becomes what a card shows:
+- **a line at a glance**, composed by the code: one segment per family of facts (F1 the platform, F2 the host, F3
+  the recurrence, F4 the logins, F5 after the action, F6 the decision), each with its state. A family with a fact
+  unreadable says « unreadable », one still waiting says « waiting » and for how long since the signal, one held by
+  a budget says « not composed: ceiling reached »; otherwise its lead fact's sentence;
+- **the detail**: each fact, its sentence, its source, its query, its author, its state, the time of its reading,
+  and « to measure » when it is;
+- **its reads**: where the reads of Azure are (to make, waiting for their budget, not composed, made, settled, none
+  for a detection attributed to no VM).
+
+**The states, said as they are** — read, empty, not applicable, unreadable (with why), waiting, not composed. An
+unknown state, an entry of another shape, a file that cannot be read: unreadable, never empty, never absent.
+
+**Where.** On the isolated state of `/api/state` (`for_isolation`: the dossier of that isolation), and on each card
+of the cycle (`with_dossiers`: by the card's signal and VM; a card of the drain followed by the reassertion, by its
+VM's isolation). `None` when there is no dossier: a card never breaks on one absent.
+
+Everything here is data for the page, which writes it through its escape (`_attr`, #254): a fact's sentence holds
+what Azure or the guest wrote. Out of `eregion_console/api.py`, which holds its ceiling (WCH1).
+"""
+from __future__ import annotations
+
+import os
+import stat
+from datetime import datetime, timezone
+from pathlib import Path
+
+from glorfindel import dossier
+from glorfindel.dossier import EN_ATTENTE, ILLISIBLE, LU, SANS_OBJET, VIDE
+from glorfindel.enquiry.catalog import GUEST_FORGEABLE, GUEST_PROVOCABLE, PLATFORM
+
+# The states a fact can have (the dossier's keys, §3.1), and the console's word for each.
+NOT_COMPOSED = "non_compose"
+WORDS = {LU: "read", VIDE: "empty", SANS_OBJET: "not applicable", ILLISIBLE: "unreadable", EN_ATTENTE: "waiting",
+         NOT_COMPOSED: "not composed"}
+# In a segment, the state that speaks for its family: what a human must not miss first.
+RANK = (ILLISIBLE, NOT_COMPOSED, EN_ATTENTE, LU, VIDE, SANS_OBJET)
+FAMILIES = (("F1", "Platform"), ("F2", "Host"), ("F3", "Recurrence"), ("F4", "Logins"), ("F5", "After the action"),
+            ("F6", "Decision"))
+# The fact that speaks for its family when all is read (§4.2's line on bree): the backup, the host beside the
+# guest, the recurrence, the accepted logins, the drain, the decision.
+LEADS = {"F1": ("backup_job", "reboot", "health_events", "extensions_log", "availability", "guest_context"),
+         "F2": ("host_vs_guest", "host_metric", "guest_series"),
+         "F3": ("recurrence", "recurrence_vs_backup", "past_cards"),
+         "F4": ("ssh_accepted", "ssh_failed", "model_saw_auth"),
+         "F5": ("drain", "own_operations", "verification"),
+         "F6": ("decision", "model", "gates")}
+AUTHORS = {"glorfindel": "Glorfindel", PLATFORM: "the platform", GUEST_PROVOCABLE: "the guest, provocable",
+           GUEST_FORGEABLE: "the guest, forgeable"}
+# Where the reads of Azure are (`lectures.etat`, glorfindel/dossier_pass.py).
+READS = {"a_faire": "reads of Azure: not made yet",
+         "attente_budget": "reads of Azure waiting for the dossier's ARM budget",
+         "non_composees": "reads of Azure not composed: ceiling reached",
+         "faites": "reads of Azure made",
+         "reglees": "reads of Azure settled",
+         "sans_lecture": "no read of Azure: the detection is attributed to no VM"}
+BEFORE_READS = "written before the reads of Azure: the facts of the cycle only"
+CEILING = "not composed: ceiling reached"
+SAID_MAX, LEAD_MAX, WHY_MAX, QUERY_MAX, FACTS_MAX = 600, 90, 300, 2000, 80
+DRAIN_FOLLOW = "reassert-drain:"          # escalations._DRAIN_FOLLOW: a card of the drain the reassertion follows
+PROPOSAL_BEFORE_S = 24 * 3600             # an isolation approved from its card: that card's dossier, this far back
+CACHE_MAX = 500
+_CACHE: dict[str, tuple[tuple, dict | None]] = {}
+
+
+def _text(value, n: int) -> str:
+    text = str(value if value is not None else "")
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def _when(text) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo is not None else None
+
+
+def _held(why: str) -> bool:
+    """A reason that says a budget held the read: « not composed », as the dossier writes it (DOS5)."""
+    return str(why or "").lower().startswith("not composed")
+
+
+def _measure(value) -> tuple[str, bool]:
+    """(what the fact says of its measure, in English; whether it is still to measure). The dossier writes
+    `local` for a fact of the cycle, and « to measure » with its DH for the others (DOS4 in French, DOS5 in
+    English): any other measure is one still to make, whatever its language — the side that never claims one."""
+    text = str(value or "")
+    head, _, rest = text.partition("(")
+    if head.strip().lower() in ("", "local"):
+        return text, False
+    return ("to measure (" + rest) if rest else "to measure", True
+
+
+def fact_view(f, reads_state: str = "") -> dict:
+    """One fact as the card shows it. An entry of another shape, an unknown state: unreadable, never empty."""
+    if not isinstance(f, dict):
+        return {"code": "?", "id": "?", "state": ILLISIBLE, "word": WORDS[ILLISIBLE], "said": "",
+                "why": "an entry of the dossier of another shape", "source": "", "query": "", "author": "",
+                "read_at": "", "measure": "", "to_measure": False, "read_state": ""}
+    etat, why = str(f.get("etat") or ""), _text(f.get("pourquoi"), WHY_MAX)
+    if etat not in WORDS or etat == NOT_COMPOSED:
+        etat, why = ILLISIBLE, f"unknown state '{_text(etat, 40)}'" + (f": {why}" if why else "")
+    elif etat == ILLISIBLE and not why:
+        why = "no reason said"
+    if etat == ILLISIBLE and (_held(why) or ((f.get("code"), f.get("id")) == ("F1", "platform_reads")
+                                              and reads_state == "non_composees")):
+        etat = NOT_COMPOSED
+    measure, to_measure = _measure(f.get("mesure"))
+    author = str(f.get("auteur") or "")
+    return {"code": _text(f.get("code"), 12), "id": _text(f.get("id"), 60), "state": etat,
+            "word": CEILING if etat == NOT_COMPOSED else WORDS[etat],
+            "said": _text(f.get("dit"), SAID_MAX), "why": why, "source": _text(f.get("source"), 200),
+            "query": _text(f.get("lecture"), QUERY_MAX), "author": AUTHORS.get(author, _text(author, 60)),
+            "read_at": _text(f.get("lu_a"), 40), "measure": _text(measure, 120), "to_measure": to_measure,
+            "read_state": _text(f.get("etat_lecture"), 20)}
+
+
+def _waited(t: datetime | None, now: datetime) -> str:
+    if t is None:
+        return ""
+    minutes = int(max(0.0, (now - t).total_seconds()) // 60)
+    return f", {minutes} min"
+
+
+def _segment(code: str, label: str, facts: list[dict], t: datetime | None, now: datetime) -> dict:
+    """One family's segment of the line at a glance: the state that speaks for it, and what it says."""
+    states = [f["state"] for f in facts]
+    state = next(s for s in RANK if s in states)
+    if state == ILLISIBLE:
+        n = states.count(ILLISIBLE)
+        said = WORDS[ILLISIBLE] + (f" ({n} of {len(facts)})" if len(facts) > 1 else "")
+    elif state == NOT_COMPOSED:
+        said = CEILING
+    elif state == EN_ATTENTE:
+        said = WORDS[EN_ATTENTE] + _waited(t, now)
+    elif state == LU:
+        read = [f for f in facts if f["state"] == LU]
+        lead = next((f for i in LEADS.get(code, ()) for f in read if f["id"] == i), read[0])
+        said = _text(lead["said"], LEAD_MAX) or WORDS[LU]
+    else:
+        said = WORDS[state]
+    return {"family": code, "label": label, "state": state, "said": said}
+
+
+def glance(facts: list[dict], t: datetime | None, now: datetime) -> list[dict]:
+    """The line at a glance: one segment per family the dossier holds, in their order."""
+    out = []
+    for code, label in FAMILIES:
+        mine = [f for f in facts if str(f.get("code") or "").startswith(code)]
+        if mine:
+            out.append(_segment(code, label, mine, t, now))
+    loose = [f for f in facts if not str(f.get("code") or "").startswith(tuple(c for c, _ in FAMILIES))]
+    if loose:
+        out.append(_segment("?", "Other", loose, t, now))
+    return out
+
+
+def _int(value) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _reads(doc: dict) -> dict:
+    lec = doc.get("lectures")
+    if lec is None:
+        return {"state": "", "said": BEFORE_READS, "why": ""}
+    if not isinstance(lec, dict):
+        return {"state": "", "said": "reads of Azure: of another shape, unreadable", "why": ""}
+    state = str(lec.get("etat") or "")
+    said = READS.get(state, f"reads of Azure: state unknown '{_text(state, 40)}'")
+    if state in ("faites", "reglees"):
+        said += f" ({_int(lec.get('appels'))} ARM call(s), {_int(lec.get('requetes'))} KQL query(ies))"
+    return {"state": state, "said": said, "why": _text(lec.get("pourquoi"), WHY_MAX)}
+
+
+def view(doc: dict, name: str = "", now: datetime | None = None) -> dict:
+    """A dossier as the card shows it: its header, its reads, its line at a glance and its facts."""
+    now = now or datetime.now(timezone.utc)
+    reads = _reads(doc)
+    raw = doc.get("faits", [])
+    raw = raw if isinstance(raw, list) else [raw]          # facts of another shape: one unreadable entry, said
+    facts = [fact_view(f, reads["state"]) for f in raw[:FACTS_MAX]]
+    if len(raw) > FACTS_MAX:
+        facts.append({**fact_view(None), "why": f"{len(raw) - FACTS_MAX} more fact(s) not shown"})
+    t = _when(doc.get("T"))
+    out = {"file": _text(name, 120), "vm": _text(doc.get("vm"), 80), "signal_id": _text(doc.get("signal_id"), 120),
+           "T": _text(doc.get("T"), 40), "T_from": _text(doc.get("T_lu_dans"), 40),
+           "scope": _text(doc.get("perimetre"), 20), "action": _text(doc.get("action"), 40),
+           "executed": bool(doc.get("executee")), "step": _text(doc.get("etape"), 10),
+           "critical": bool(doc.get("critique")), "exercise": doc.get("source") == "exercise",
+           "settled_at": _text(doc.get("regle_a"), 40), "reads": reads, "facts": facts,
+           "counts": {s: n for s in WORDS if (n := sum(f["state"] == s for f in facts))}}
+    if doc.get("compose") is False:
+        # DOS3's hourly ceiling, before DOS4 took it out: a dossier of then says it, its reason as written.
+        why = _text(doc.get("pourquoi"), WHY_MAX) or "no reason said"
+        head = WORDS[NOT_COMPOSED] if "MAX_PER_H=0" in why else CEILING
+        return {**out, "status": "not_composed", "said": f"{head} — {why}", "glance": []}
+    return {**out, "status": "composed", "said": reads["said"], "glance": glance(facts, t, now)}
+
+
+def unreadable(name: str, why: str) -> dict:
+    """A dossier whose file is there and cannot be read: said, never taken for an absent one."""
+    return {"file": _text(name, 120), "status": "unreadable", "said": f"the dossier cannot be read: {_text(why, WHY_MAX)}",
+            "reads": {"state": "", "said": "", "why": ""}, "glance": [], "facts": [], "counts": {}}
+
+
+def _doc(path: Path) -> tuple[bool, dict | None, str]:
+    """(there, its document or None, why it cannot be read) — never through a link, cached by its stat."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False, None, ""
+    except OSError as exc:
+        return True, None, type(exc).__name__
+    if not stat.S_ISREG(st.st_mode):
+        return True, None, "not a regular file (a link is never followed)"
+    key = (st.st_mtime_ns, st.st_size, st.st_ino)
+    hit = _CACHE.get(str(path))
+    if hit and hit[0] == key:
+        doc = hit[1]
+    else:
+        doc = dossier._read(path)
+        if len(_CACHE) > CACHE_MAX:
+            _CACHE.clear()                  # the files of 30 days: a bound, never a leak
+        _CACHE[str(path)] = (key, doc)
+    return True, doc, "" if doc is not None else "not a dossier (unreadable JSON, or of another shape)"
+
+
+def _same(a, b) -> bool:
+    return str(a or "").rstrip("/").lower() == str(b or "").rstrip("/").lower()
+
+
+def for_signal(resource_id: str, signal_id: str, now: datetime | None = None) -> dict | None:
+    """The dossier of this VM and signal as the card shows it; None when there is none."""
+    path = dossier.file_for(resource_id, signal_id)
+    there, doc, why = _doc(path)
+    if not there:
+        return None
+    if doc is None:
+        return unreadable(path.name, why)
+    if not _same(doc.get("resource_id"), resource_id):
+        return None                         # another VM's (a clash of the hash): not this card's
+    return view(doc, path.name, now)
+
+
+def _all() -> list[tuple[Path, dict]]:
+    try:
+        entries = sorted(os.scandir(dossier.DOSSIER_DIR), key=lambda e: e.name)
+    except OSError:
+        return []
+    out = []
+    for e in entries:
+        if e.name.endswith(".json"):
+            there, doc, _ = _doc(Path(e.path))
+            if doc is not None:
+                out.append((Path(e.path), doc))
+    return out
+
+
+def for_isolation(resource_id: str, iso: dict, now: datetime | None = None) -> dict | None:
+    """The dossier of this VM's isolation: the one composed for it (its `isolated_at`), else — an isolation
+    approved from a card — the latest dossier of a card of the VM that proposed it, up to a day before it."""
+    at = _when((iso or {}).get("isolated_at"))
+    mine = [(p, d) for p, d in _all() if _same(d.get("resource_id"), resource_id)]
+    exact = [(p, d) for p, d in mine if d.get("perimetre") == "isolation"
+             and str(d.get("isolated_at") or "") == str((iso or {}).get("isolated_at") or "") != ""]
+    if not exact and at is not None:
+        exact = [(p, d) for p, d in mine if d.get("action") == "isolate_vm" and (t := _when(d.get("T"))) is not None
+                 and at.timestamp() - PROPOSAL_BEFORE_S <= t.timestamp() <= at.timestamp() + 60]
+    if not exact:
+        return None
+    path, doc = max(exact, key=lambda pd: str(pd[1].get("T") or ""))
+    return view(doc, path.name, now)
+
+
+def with_dossiers(cards: list[dict], isolations: dict | None = None, now: datetime | None = None) -> list[dict]:
+    """Each card with its `dossier` (None: none). A card that fails to show it says so: never the state."""
+    out = []
+    for c in cards:
+        try:
+            rid, sid = str(c.get("resource_id") or ""), str(c.get("signal_id") or "")
+            if sid.lower().startswith(DRAIN_FOLLOW):
+                if isolations is None:
+                    from glorfindel.actions import active_isolations
+                    isolations = {i["resource_id"]: i for i in active_isolations()}
+                iso = next((i for r, i in isolations.items() if _same(r, rid)), None)
+                d = for_isolation(rid, iso, now) if iso else None
+            else:
+                d = for_signal(rid, sid, now) if rid and sid else None
+        except Exception as exc:          # information: never a reason to fail the state
+            d = unreadable("", (str(exc).strip().splitlines() or [type(exc).__name__])[0])
+        out.append({**c, "dossier": d})
+    return out
+
+
+def isolation_view(resource_id: str, iso: dict) -> dict | None:
+    """The isolated state's `dossier` (`/api/state`), or None; a failure said, never the state's."""
+    try:
+        return for_isolation(resource_id, iso)
+    except Exception as exc:
+        return unreadable("", (str(exc).strip().splitlines() or [type(exc).__name__])[0])
+
+
+def door_view(resource_id: str) -> dict | None:
+    """The door's facts of an isolated VM as the watch last wrote them (LEV2), or None — a file that can't be read
+    is None too: information, never a reason to fail the state. Moved here from api.py (its ceiling, WCH1)."""
+    try:
+        from glorfindel.door_facts import card_view
+        return card_view(resource_id)
+    except Exception:
+        return None
