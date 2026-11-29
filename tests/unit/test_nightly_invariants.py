@@ -1,0 +1,451 @@
+"""NGT1 (#1310): a counterexample of the nightly invariants opens its issue (scripts/nightly_invariants.py).
+
+No call to GitHub: a fake `gh` answers from the test's world (a run, its jobs, their logs, the week's runs, the
+open issues) and records every call. The logs are written as the API gives them (a timestamp before each line,
+a step begun by its group), with the lines the run really writes: the seed said by tests/unit/hypothesis_seed.py,
+the watchdog's words (tests/unit/invariant_watchdog.py), pytest's short summary, GitHub's line for a step cut.
+And the patch for Jonathan (docs/patches/NGT1-invariants-issues.patch): it applies, or is applied; the job it
+adds holds the rules of tests/unit/test_workflows.py; CODEOWNERS, patched, owns what that job runs.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+import yaml
+
+from .hypothesis_seed import said
+
+ROOT = Path(__file__).resolve().parents[2]
+PATCH = ROOT / "docs" / "patches" / "NGT1-invariants-issues.patch"
+SLUG = "owner/repo"
+NOW = datetime(2026, 11, 29, 5, 30, tzinfo=timezone.utc)
+SHA = "ab" * 20
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ni = _load("nightly_invariants", ROOT / "scripts" / "nightly_invariants.py")
+
+
+# ── The logs, as the API gives them ────────────────────────────────────────────────────────────────
+
+def _stamped(lines: list[str]) -> str:
+    return "".join(f"2026-11-28T03:{17 + i // 60:02d}:{i % 60:02d}.1234567Z {line}\n" for i, line in enumerate(lines))
+
+
+def _step(path: str, output: list[str], examples: int = 10000) -> list[str]:
+    return [f"##[group]Run python -m pytest {path} -q -s", f"python -m pytest {path} -q -s",
+            "shell: /usr/bin/bash -e {0}", "env:", "  GLORFINDEL_INVARIANT_DB: .hypothesis-invariants",
+            f"  GLORFINDEL_INVARIANT_EXAMPLES: {examples}", "  EREGION_HYPOTHESIS_SEED: draw", "##[endgroup]",
+            *output]
+
+
+AZURE, AWS = "tests/unit/test_invariants.py", "tests/unit/test_invariants_aws.py"
+# A failure's own words name a fake VM, an address, a GUID, an Azure path and an e-mail: never written.
+LEAKY = ("vm-web-01's older-version state on 10.0.0.5 under /subscriptions/00000000-0000-0000-0000-000000000000/"
+         "resourceGroups/rg-x, told to ops@example.com")
+
+
+def green(seed: int = 11) -> list[str]:
+    return [said(seed), "." * 3, "1 passed in 3600.12s"]
+
+
+def broken(invariant: str, seed: int = 570502938) -> list[str]:
+    return [said(seed), "F", "=" * 20 + " FAILURES " + "=" * 20, "_" * 10 + " TestIsolation.runTest " + "_" * 10,
+            "state = IsolationMachine()", "state.isolate(vm='vm-web-01')",
+            f"E       AssertionError: {invariant}: a partial release made {LEAKY}",
+            "--- Hypothesis seed (SEED1) ---", said(seed),
+            "=" * 10 + " short test summary info " + "=" * 10,
+            f"FAILED tests/unit/test_invariants.py::TestIsolation::runTest - AssertionError: {invariant}: {LEAKY}",
+            "1 failed in 4100.55s", "##[error]Process completed with exit code 1."]
+
+
+def raised(kind: str = "KeyError", seed: int = 4242) -> list[str]:
+    return [said(seed), "F", f"E       {kind}: '{LEAKY}'",
+            f"FAILED tests/unit/test_invariants.py::TestIsolation::runTest - {kind}: '{LEAKY}'",
+            "1 failed in 100.00s", "##[error]Process completed with exit code 1."]
+
+
+def cut(seed: int = 836401501) -> list[str]:
+    return [said(seed), "collected 1 item",
+            "=== CI13 watchdog: 115.0 min since the run began (GLORFINDEL_INVARIANT_WATCHDOG=115), "
+            "test_invariants.py::TestIsolation::runTest still running ===",
+            f"seed {seed} — replay: EREGION_HYPOTHESIS_SEED={seed} python -m pytest <the same tests>",
+            "##[error]The action 'Isolation, release, blocks, reassertion, crashes, a world that moves' has timed out "
+            "after 125 minutes."]
+
+
+def job_log(azure: list[str] | None, aws: list[str] | None = None) -> str:
+    lines = ["##[group]Run actions/checkout@v5", "##[endgroup]", "##[group]Run bash scripts/retry.sh python -m pip",
+             "##[endgroup]"]
+    if azure is not None:
+        lines += _step(AZURE, azure)
+    if aws is not None:
+        lines += _step(AWS, aws)
+    return _stamped(lines + ["Post job cleanup."])
+
+
+# ── A fake gh ──────────────────────────────────────────────────────────────────────────────────────
+
+class World:
+    """The repository as `gh api` sees it: runs {id: (run, jobs)}, logs {job id: text}, issues, and every call."""
+
+    def __init__(self):
+        self.runs: dict[int, tuple[dict, list[dict]]] = {}
+        self.logs: dict[int, str] = {}
+        self.issues: list[dict] = []
+        self.calls: list[tuple[list[str], str | None]] = []
+        self.fail: set[str] = set()
+        self._job = 100
+
+    def night(self, run_id: int, day: str, linux: str | None, mac: str | None = None, *, event: str = "schedule",
+              status: str = "completed", conclusions: tuple = (None, None)) -> None:
+        jobs = []
+        for system, log, conclusion in (("ubuntu", linux, conclusions[0]), ("macos", mac, conclusions[1])):
+            self._job += 1
+            jobs.append({"id": self._job, "name": f"invariants ({system}-latest)",
+                         "conclusion": conclusion or ("success" if log is None else "failure")})
+            if log is not None:
+                self.logs[self._job] = log
+        run = {"id": run_id, "path": ".github/workflows/invariants.yml", "event": event, "status": status,
+               "created_at": f"{day}T03:17:20Z", "head_sha": SHA}
+        self.runs[run_id] = (run, jobs)
+
+    def bot_issue(self, number: int, name: str, klass: str, **kw) -> None:
+        self.issues.append({"number": number, "state": "open", "user": {"login": "github-actions[bot]"},
+                            "body": "text\n" + ni.key_text(name, klass), **kw})
+
+    def gh(self, args: list[str], stdin: str | None = None) -> str:
+        self.calls.append((list(args), stdin))
+        if args[0] in self.fail:
+            raise RuntimeError(f"gh {args[0]}: HTTP 502")
+        if args[0] == "issue":
+            assert "--repo" in args and args[args.index("--repo") + 1] == SLUG, args
+            return "https://github.com/owner/repo/issues/900\n" if args[1] == "create" else ""
+        assert args[0] == "api", args
+        path = next(a for a in args[1:] if a.startswith("repos/"))
+        assert path.startswith(f"repos/{SLUG}/"), path
+        rest = path[len(f"repos/{SLUG}/"):]
+        if rest.startswith("issues?"):
+            assert "state=open" in rest and "--paginate" in args, args
+            return "\n".join(json.dumps({"number": i["number"], "body": i["body"], "pull_request": i.get("pull_request"),
+                                         "user": i["user"]}) for i in self.issues if i["state"] == "open")
+        if rest.startswith("actions/workflows/invariants.yml/runs?"):
+            return json.dumps({"workflow_runs": [r for r, _ in self.runs.values() if r["event"] == "schedule"]})
+        if rest.startswith("actions/jobs/"):
+            return self.logs[int(rest.split("/")[2])]
+        parts = rest.split("?")[0].split("/")       # actions/runs/ID[/jobs]
+        run, jobs = self.runs[int(parts[2])]
+        return json.dumps({"jobs": jobs} if len(parts) > 3 else run)
+
+    def writes(self) -> list[tuple[list[str], str | None]]:
+        return [(a, s) for a, s in self.calls if a[0] == "issue"]
+
+
+@pytest.fixture
+def world():
+    return World()
+
+
+def run(world: World, *args: str, run_id: int = 7, summary: Path | None = None) -> int:
+    argv = ["issues", "--repo", SLUG, "--run-id", str(run_id), *args]
+    if summary is not None:
+        argv += ["--summary", str(summary)]
+    return ni.main(argv, gh=world.gh, now=NOW, env={})
+
+
+# ── The issue opened ───────────────────────────────────────────────────────────────────────────────
+
+def test_a_counterexample_opens_its_issue_with_its_invariant_class_seed_replay_and_run(world):
+    world.night(7, "2026-11-28", job_log(broken("I7"), green()))
+    assert run(world) == 0
+    ((args, text),) = world.writes()
+    assert args[:2] == ["issue", "create"] and args[args.index("--title") + 1] == "Invariant night: I7, counterexample"
+    assert "**Invariant**: I7" in text and "**Class**: counterexample" in text
+    assert "| the simulated Azure machine, Linux | 570502938 | 10000 |" in text
+    assert ("CI=true EREGION_HYPOTHESIS_SEED=570502938 GLORFINDEL_INVARIANT_EXAMPLES=10000 python -m pytest "
+            "tests/unit/test_invariants.py -q -s") in text
+    assert "[run 7](https://github.com/owner/repo/actions/runs/7), commit `abababababab`" in text
+    assert "`tests/unit/test_invariant_regressions.py`" in text
+    assert text.rstrip().endswith('<!-- eregion-invariant-night: {"name":"I7","class":"counterexample"} -->')
+    assert ni.parse_key(text) == ("I7", "counterexample")
+
+
+def test_the_same_invariant_on_both_systems_and_machines_is_one_issue(world):
+    world.night(7, "2026-11-28", job_log(broken("I7", seed=1), broken("I7", seed=2)), job_log(broken("I7", seed=3)))
+    run(world)
+    ((args, text),) = world.writes()
+    assert args[1] == "create"
+    for row in ("| the simulated Azure machine, Linux | 1 |", "| the simulated AWS machine, Linux | 2 |",
+                "| the simulated Azure machine, macOS | 3 |"):
+        assert row in text, row
+    assert "tests/unit/test_invariants_aws.py -q -s" in text and "`tests/unit/test_invariant_regressions_aws.py`" in text
+
+
+def test_two_invariants_and_an_error_of_the_machine_are_three_issues(world):
+    world.night(7, "2026-11-28", job_log(broken("I11"), broken("I7")), job_log(raised("KeyError")))
+    run(world)
+    titles = sorted(a[a.index("--title") + 1] for a, _ in world.writes())
+    assert titles == ["Invariant night: I11, counterexample", "Invariant night: I7, counterexample",
+                      "Invariant night: KeyError, error of the machine"]
+
+
+# ── A later night comments, never one more issue ───────────────────────────────────────────────────
+
+def test_a_later_night_comments_the_open_issue_and_opens_none(world):
+    world.bot_issue(42, "I7", "counterexample")
+    world.bot_issue(57, "I7", "counterexample")          # a double a human made: the lowest is commented
+    world.night(8, "2026-11-29", job_log(broken("I7", seed=99)))
+    assert run(world, run_id=8) == 0
+    ((args, text),) = world.writes()
+    assert args[:3] == ["issue", "comment", "42"]
+    assert text.startswith("The night of 2026-11-29 sees **I7** (counterexample) again: [run 8]")
+    assert "EREGION_HYPOTHESIS_SEED=99 " in text and "eregion-invariant-night" not in text
+
+
+def test_the_same_invariant_in_another_class_is_its_own_issue(world):
+    world.bot_issue(42, "I7", "error")
+    world.night(8, "2026-11-29", job_log(broken("I7")))
+    run(world, run_id=8)
+    assert [a[1] for a, _ in world.writes()] == ["create"]
+
+
+@pytest.mark.parametrize("issue", [
+    {"user": {"login": "someone"}},                                   # anyone else's: never read
+    {"state": "closed"},                                              # fixed: the counterexample back opens anew
+    {"pull_request": {"url": "x"}},                                   # a pull request carrying the key
+    {"body": '<!-- eregion-invariant-night: {"name":"I7"} -->'},      # a key of the wrong shape
+    {"body": '<!-- eregion-invariant-night: {"name":"I7","class":"timeout"} -->'},
+    {"body": '<!-- eregion-invariant-night: {"name":"I7 x","class":"counterexample"} -->'},
+])
+def test_only_the_bots_open_issue_with_a_key_of_its_shape_is_commented(world, issue):
+    world.bot_issue(42, "I7", "counterexample")
+    world.issues[0].update(issue)
+    world.night(8, "2026-11-29", job_log(broken("I7")))
+    run(world, run_id=8)
+    assert [a[1] for a, _ in world.writes()] == ["create"]
+
+
+# ── The text: neutral ──────────────────────────────────────────────────────────────────────────────
+
+def test_nothing_of_the_logs_free_text_reaches_an_issue(world):
+    world.bot_issue(42, "I11", "counterexample")
+    world.night(7, "2026-11-28", job_log(broken("I7"), raised()), job_log(broken("I11")))
+    run(world)
+    assert len(world.writes()) == 3
+    for args, text in world.writes():
+        whole = " ".join(args) + "\n" + text
+        assert ni.neutral(whole) == []
+        for word in ("vm-web-01", "10.0.0.5", "00000000-0000", "/subscriptions/", "rg-x", "example.com",
+                     "partial release", "IsolationMachine"):
+            assert word not in whole, word
+
+
+@pytest.mark.parametrize("text, said_", [
+    ("seen on 10.1.2.3", "an IPv4 address"),
+    ("id 0a1b2c3d-0000-4000-8000-00000000abcd", "a GUID"),
+    ("at /subscriptions/x/resourceGroups/y", "an Azure path"),
+    ("ask ops@example.com", "an e-mail address"),
+    ('<!-- eregion-pip-audit: {"package":"x"} -->', "another workflow's key"),
+    ("<!-- hidden -->", "a comment other than its key"),
+])
+def test_neutral_says_what_a_text_must_never_say(text, said_):
+    assert said_ in ni.neutral(text)
+    assert ni.neutral("Invariant night: I7, counterexample\n" + ni.key_text("I7", "counterexample")) == []
+
+
+def test_a_text_that_is_not_neutral_is_never_written(world):
+    done, failed = ni.write(world.gh, SLUG, [("create", "Invariant night: I7", "seen on 10.1.2.3")], dry_run=False)
+    assert failed and world.writes() == [] and "an IPv4 address" in done[0]
+
+
+# ── --dry-run ──────────────────────────────────────────────────────────────────────────────────────
+
+def test_a_dry_run_reads_github_and_writes_nothing_there(world, capsys):
+    world.bot_issue(42, "I11", "counterexample")
+    world.night(7, "2026-11-28", job_log(broken("I7")), job_log(broken("I11")))
+    assert run(world, "--dry-run") == 0
+    assert world.writes() == [] and world.calls                       # read, never written
+    out = capsys.readouterr().out
+    assert "dry run: would create Invariant night: I7, counterexample" in out and "dry run: would comment 42" in out
+
+
+# ── The classes of a red ───────────────────────────────────────────────────────────────────────────
+
+def test_a_step_cut_by_its_bound_is_a_timeout_and_opens_no_issue(world):
+    world.night(7, "2026-11-28", job_log(cut(), green()))
+    assert run(world) == 0 and world.writes() == []
+    assert ni.judge_job("invariants (ubuntu-latest)", "failure", job_log(cut())) == [
+        ni.Red("timeout", "", "azure", "ubuntu", 836401501, 10000)]
+
+
+@pytest.mark.parametrize("conclusion, log, klass", [
+    ("cancelled", job_log(["collected 1 item"]), "timeout"),          # the job's own bound
+    ("failure", job_log(["collected 1 item", "Killed"]), "other"),    # pytest killed, no bound said
+    ("failure", job_log(None), "other"),                              # the install failed: no machine ran
+    ("failure", job_log(["1 error in 2.00s"]), "other"),              # a collection error
+])
+def test_a_red_outside_the_properties_is_said_by_its_class(conclusion, log, klass):
+    (red,) = ni.judge_job("invariants (macos-latest)", conclusion, log)
+    assert red.klass == klass and red.name == "" and red.system == "macos"
+
+
+@pytest.mark.parametrize("words, invariant", [
+    ("I3 (said): unblock said not_found", "I3"),            # the night of 25/11, read as an error before
+    ("I5Q: the quarantine opened", "I5"),
+    ("L1 for a block (L1Qs): gone", "L1"),
+    ("I7b (#1265, seed 1048 at 60): a partial release", "I7"),
+    ("I11: operations stuck (deadlock?)", "I11"),
+])
+def test_an_invariant_is_read_however_the_machine_words_it(words, invariant):
+    (red,) = ni.judge_step("azure", "macos", [said(5), f"E   AssertionError: {words} {LEAKY}", "1 failed in 9.00s"])
+    assert (red.klass, red.name) == ("counterexample", invariant)
+
+
+def test_a_green_job_or_a_green_step_has_no_red():
+    assert ni.judge_job("invariants (ubuntu-latest)", "success", job_log(broken("I7"))) == []
+    assert ni.judge_job("invariants (ubuntu-latest)", "failure", job_log(green(), broken("I3"))) == [
+        ni.Red("counterexample", "I3", "aws", "ubuntu", 570502938, 10000)]
+    assert ni.judge_job("lint + tests (py3.12)", "failure", job_log(broken("I7"))) == []
+
+
+def test_not_an_invariants_run_writes_nothing(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    world.runs[7][0]["path"] = ".github/workflows/ci.yml"
+    assert run(world) == 1 and world.writes() == []
+
+
+# ── The week's reds, by class ──────────────────────────────────────────────────────────────────────
+
+def _week(world: World) -> None:
+    world.night(1, "2026-11-21", job_log(broken("I3")))                       # 8 days before: out of the week
+    world.night(2, "2026-11-23", None)
+    world.night(3, "2026-11-24", job_log(cut()), conclusions=("failure", None))
+    world.night(4, "2026-11-25", job_log(None))                               # the install failed
+    world.night(5, "2026-11-26", job_log(cut()), job_log(cut()))
+    world.night(6, "2026-11-27", job_log(broken("I11")))
+    world.night(66, "2026-11-27", job_log(broken("I9")), event="workflow_dispatch")   # by hand: not a night
+    world.night(67, "2026-11-28", job_log(broken("I5")), status="in_progress")        # not ended
+    world.night(7, "2026-11-28", job_log(green(), broken("I7")))
+
+
+def test_the_week_counts_the_nights_reds_by_class(world, tmp_path):
+    _week(world)
+    summary = tmp_path / "summary.md"
+    run(world, summary=summary)
+    text = summary.read_text(encoding="utf-8")
+    assert "**The reds of the last 7 nights, by class** (6 scheduled night(s) read, 1 green)" in text
+    assert "| counterexample | 2 | 11-27: I11 (Azure, Linux) ; 11-28: I7 (AWS, Linux) |" in text
+    assert "| cut by its bound | 2 | 11-24: (Azure, Linux) ; 11-26: (Azure, Linux) ; 11-26: (Azure, macOS) |" in text
+    assert "| another red | 1 | 11-25: (Linux) |" in text
+    assert "| error of the machine | 0 | — |" in text
+    assert "I3" not in text and "I9" not in text and "I5" not in text
+    ((_, body),) = world.writes()
+    assert "| cut by its bound | 2 |" in body                         # the issue says the week too
+
+
+def test_the_week_alone_reads_and_writes_nothing(world, capsys):
+    _week(world)
+    assert ni.main(["week", "--repo", SLUG], gh=world.gh, now=NOW, env={}) == 0
+    assert world.writes() == [] and "| counterexample | 2 | 11-27: I11 (Azure, Linux) ; 11-28: I7 (AWS, Linux) |" in \
+        capsys.readouterr().out
+
+
+# ── GitHub failing ─────────────────────────────────────────────────────────────────────────────────
+
+def test_the_open_issues_unread_write_nothing_never_a_double(world):
+    world.night(7, "2026-11-28", job_log(broken("I7")))
+    calls = world.gh
+
+    def gh(args, stdin=None):
+        if args[0] == "api" and any(a.startswith(f"repos/{SLUG}/issues") for a in args):
+            raise RuntimeError("gh api: HTTP 502")
+        return calls(args, stdin)
+    assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == 2
+    assert world.writes() == []
+
+
+def test_a_github_error_on_one_issue_leaves_the_others_written(world):
+    world.bot_issue(42, "I7", "counterexample")
+    world.night(7, "2026-11-28", job_log(broken("I7"), broken("I11")))
+    calls = world.gh
+
+    def gh(args, stdin=None):
+        if args[:2] == ["issue", "comment"]:
+            world.calls.append((list(args), stdin))
+            raise RuntimeError("gh issue: HTTP 502")
+        return calls(args, stdin)
+    assert ni.main(["issues", "--repo", SLUG, "--run-id", "7"], gh=gh, now=NOW, env={}) == 2
+    assert [a[1] for a, _ in world.writes()] == ["create", "comment"]       # I11, then I7's comment
+
+
+def test_the_repository_must_be_said(world):
+    for env in ({}, {"GH_REPO": "x/y; rm -rf"}):
+        with pytest.raises(SystemExit):
+            ni.main(["issues", "--run-id", "7"], gh=world.gh, now=NOW, env=env)
+    assert world.calls == []
+
+
+# ── The patch for Jonathan ─────────────────────────────────────────────────────────────────────────
+
+PATCHED = (".github/workflows/invariants.yml", ".github/CODEOWNERS")
+
+
+def test_the_patch_applies_or_is_applied_and_touches_the_workflow_and_codeowners_only():
+    text = PATCH.read_text(encoding="utf-8")
+    assert re.findall(r"^diff --git a/(\S+) b/", text, re.M) == list(PATCHED)
+    only = [f"--include={p}" for p in PATCHED]
+    forward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", *only, str(PATCH)], capture_output=True)
+    backward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", "-R", *only, str(PATCH)],
+                              capture_output=True)
+    assert forward.returncode == 0 or backward.returncode == 0, (forward.stderr, backward.stderr)
+
+
+def _patched(tmp_path: Path) -> Path:
+    """A copy of the two files, the patch applied to it (unless the tree already holds it)."""
+    for rel in PATCHED:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, tmp_path / rel)
+    applied = subprocess.run(["git", "apply", "--check", "-R", str(PATCH)], cwd=tmp_path, capture_output=True)
+    if applied.returncode != 0:
+        subprocess.run(["git", "apply", str(PATCH)], cwd=tmp_path, check=True, capture_output=True)
+    return tmp_path
+
+
+def test_the_patched_job_holds_the_rules_of_the_workflows(tmp_path):
+    from . import test_workflows as tw
+    root = _patched(tmp_path)
+    path = root / PATCHED[0]
+    doc = tw._load(path)
+    tw.check_invariant_issues(doc)
+    assert [s["run"] for s in tw._steps(doc) if tw._chosen(str(s.get("run") or ""))] == []
+    assert {("invariants.yml", a) for a in tw._actions(doc) if not tw.PINNED.match(a)} <= tw.TAGGED_WITHOUT_SECRETS
+    # the machines' job is left as it was: its steps, its bound, the database saved after both
+    assert doc["jobs"]["invariants"] == tw._load(ROOT / PATCHED[0])["jobs"]["invariants"]
+
+
+def test_the_patched_codeowners_owns_what_the_job_runs(tmp_path):
+    from . import test_codeowners as tc
+    root = _patched(tmp_path)
+    doc = yaml.safe_load((root / PATCHED[0]).read_text(encoding="utf-8"))
+    job = doc["jobs"]["issues"]
+    assert tc.credential(doc, job)
+    ran = tc.closure(ROOT, tc.job_files(ROOT, job))
+    assert "scripts/nightly_invariants.py" in ran
+    lines = [pattern for pattern, _ in tc.owned_lines(root / PATCHED[1])]
+    assert [rel for rel in ran if not any(tc.covers(p, rel) for p in lines)] == []
+    assert tc.shadows(ROOT, "scripts/nightly_invariants.py") == []

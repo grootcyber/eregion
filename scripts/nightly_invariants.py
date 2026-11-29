@@ -1,0 +1,509 @@
+#!/usr/bin/env python3
+"""nightly_invariants — a counterexample of the nightly invariants opens its issue (NGT1, #1310; docs/operations.md,
+« Un contre-exemple de la nuit d'invariants, son issue »).
+
+  nightly_invariants.py issues --run-id ID [--repo OWNER/NAME] [--days 7] [--summary FILE] [--dry-run]
+      in GitHub Actions: invariants.yml's `issues` job, after both machines (the patch Jonathan applies,
+      docs/patches/NGT1-invariants-issues.patch). Reads the night's jobs and their logs, classes each red,
+      opens one issue per invariant and class or comments the open one, and says the week's reds by class.
+  nightly_invariants.py week [--repo OWNER/NAME] [--days 7] [--summary FILE]
+      the week's reds by class alone, read only.
+
+The nights of 27 and 28/11 found two counterexamples, I11 and I7: they were seen only at the release
+gate of the 0.6.14 (the tenth pass, P10-2). CI13 (#986) makes one night say its seed and where its machine
+runs before its step's bound cuts it; it opens nothing and counts nothing. This reads the nights after
+they ran:
+- **the class of a red**, from the job's log (`gh api …/actions/jobs/ID/logs`), machine by machine (the
+  step that runs tests/unit/test_invariants.py, Azure's, or test_invariants_aws.py, AWS's):
+  `counterexample` — an invariant's property broken (`AssertionError: I7: …`), the invariant named;
+  `error` — the machine raised something else (a crash of the product or of the fake), its exception's
+  type named; `timeout` — the step or the job cut by its bound (CI13's ground: no issue); `other` — red
+  outside the machines' properties (the install, the collection, a process killed): no issue either.
+  Whether a counterexample is the product's defect, the oracle's or the fake's is a human's triage;
+- **one issue per invariant and class** (`counterexample` and `error`), opened while none is open, else
+  the open one commented — a later night never opens another. An issue is the bot's
+  (github-actions[bot]) and carries its key in its body (`<!-- eregion-invariant-night: {...} -->`):
+  anyone else's issue is never read, a key of the wrong shape is ignored, a closed issue counts for
+  nothing (the counterexample back after its fix opens a new one);
+- **the week's reds by class**: the scheduled nights of the last DAYS days, each class with its nights
+  and what broke — in the job's summary and in each issue or comment. CI13 makes one night tell a cut
+  from a counterexample; this counts them across the nights, so that three nights cut in a row (18 to
+  20/11, no issue) are seen as such.
+
+Nothing of the log's free text is written: only what its shape is checked against (an invariant's id, an
+exception's type, a seed, a number of sequences, the machine, the system), the run's link and commit, and
+the fixed text around them. Every text is checked before it is written (`neutral`): no address, no GUID, no
+Azure path, no e-mail, no other workflow's key. `--dry-run` reads GitHub and writes nothing there: it
+prints what it would open or comment. Exit 0; 1 when the night is not an invariants run or a log could not
+be read; 2 when a GitHub call failed — what could be done is done. Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+
+WORKFLOW = ".github/workflows/invariants.yml"
+BOT = "github-actions[bot]"
+CLASSES = {
+    "counterexample": "counterexample",
+    "error": "error of the machine",
+    "timeout": "cut by its bound",
+    "other": "another red",
+}
+ISSUED = ("counterexample", "error")             # the classes that open an issue
+MACHINES = {
+    "azure": ("tests/unit/test_invariants.py", "the simulated Azure machine", "tests/unit/test_invariant_regressions.py"),
+    "aws": ("tests/unit/test_invariants_aws.py", "the simulated AWS machine",
+            "tests/unit/test_invariant_regressions_aws.py"),
+}
+SYSTEMS = {"ubuntu": "Linux", "macos": "macOS"}
+JOB_NAME = re.compile(r"invariants \((ubuntu|macos)-[\w.-]+\)")
+SLUG = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+SERVER = re.compile(r"https://[A-Za-z0-9.-]+")
+SHA = re.compile(r"[0-9a-f]{40}")
+DAY = re.compile(r"(\d{4}-\d\d-\d\d)T")
+# A job's log, as the API gives it: each line after its timestamp; a step begins with its group.
+STAMP = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?")
+STEP = "##[group]Run "
+SEED = re.compile(r"Hypothesis seed (\d{1,19}) for every property test")
+EXAMPLES = re.compile(r"^\s*GLORFINDEL_INVARIANT_EXAMPLES: (\d{1,6})\s*$")
+SUMMARY = re.compile(r"\b\d+ (?:passed|failed|skipped|xfailed|xpassed|deselected|errors?)\b.* in \d+(?:\.\d+)?s\b")
+FAILED = re.compile(r"\b(\d+) failed\b")
+CUT = re.compile(r"##\[error\]The (?:action '[^']*' has timed out after \d+ minutes|operation was canceled)")
+# The invariant an assertion names, as the machines word it: `I7:`, `I3 (said):`, `I5Q:`, `L1 for a block (L1Qs):`
+# — the invariant itself (I3, I5, L1), its variant or its words aside.
+INVARIANT = re.compile(r"\bAssertionError: ([ILU]\d{1,2})(?![0-9])[^\n:]{0,60}:")
+RAISED = re.compile(r"^FAILED \S+ - ([A-Za-z_][\w.]{0,120}?)(?::|$| \()")
+NAME = re.compile(r"(?:[ILU]\d{1,2}|[A-Za-z_]\w{0,60})")
+KEY = re.compile(r"<!-- eregion-invariant-night: (\{[^<>]*\}) -->")
+# What an issue never says (`neutral`): each with what it is.
+NOT_SAID = (
+    ("an IPv4 address", re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")),
+    ("a GUID", re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")),
+    ("an Azure path", re.compile(r"/subscriptions/|/resourcegroups/|/providers/microsoft\.", re.I)),
+    ("an e-mail address", re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")),
+    ("another workflow's key", re.compile(r"eregion-pip-audit")),
+)
+
+
+@dataclass(frozen=True)
+class Red:
+    """What broke in one job of a night: its class, what it names (an invariant, an exception's type; empty
+    for a cut or another red), the machine and the system, the seed and the sequences of its step."""
+    klass: str
+    name: str
+    machine: str
+    system: str
+    seed: int | None = None
+    examples: int | None = None
+
+
+@dataclass
+class Night:
+    run_id: int
+    day: str
+    sha: str
+    url: str
+    scheduled: bool
+    reds: list[Red]
+    unread: list[str]
+
+
+# ── A job's log ────────────────────────────────────────────────────────────────────────────────────
+
+def _lines(log: str) -> list[str]:
+    return [STAMP.sub("", line) for line in log.splitlines()]
+
+
+def machine_steps(log: str) -> dict[str, list[str]]:
+    """Each machine's step of a job's log, by the test file its command runs: {machine: its lines}."""
+    out: dict[str, list[str]] = {}
+    current = None
+    for line in _lines(log):
+        if line.startswith(STEP):
+            words = line[len(STEP):].split()
+            current = next((m for m, (path, *_) in MACHINES.items() if path in words), None)
+            if current is not None:
+                out.setdefault(current, [])
+        if current is not None:
+            out[current].append(line)
+    return out
+
+
+def _first(pattern: re.Pattern, lines: list[str]) -> int | None:
+    for line in lines:
+        if m := pattern.search(line):
+            return int(m.group(1))
+    return None
+
+
+def _raised(lines: list[str]) -> list[str]:
+    """The exceptions' types pytest's short summary names (`FAILED … - KeyError: …`), their last part."""
+    names = []
+    for line in lines:
+        if m := RAISED.match(line):
+            name = m.group(1).rsplit(".", 1)[-1]
+            if NAME.fullmatch(name):
+                names.append(name)
+    return sorted(set(names))
+
+
+def judge_step(machine: str, system: str, lines: list[str], cut: bool = False) -> list[Red]:
+    """The reds of one machine's step: none when pytest ended with nothing failed."""
+    seed, examples = _first(SEED, lines), _first(EXAMPLES, lines)
+    summary = next((line for line in reversed(lines) if SUMMARY.search(line)), None)
+    if summary is None:          # pytest never said its end: cut by its bound, or killed
+        klass = "timeout" if cut or any(CUT.search(line) for line in lines) else "other"
+        return [Red(klass, "", machine, system, seed, examples)]
+    failed = FAILED.search(summary)
+    if not failed or int(failed.group(1)) == 0:
+        return [Red("other", "", machine, system, seed, examples)] if re.search(r"\b\d+ errors?\b", summary) else []
+    invariants = sorted({m.group(1) for line in lines for m in INVARIANT.finditer(line)})
+    if invariants:
+        return [Red("counterexample", n, machine, system, seed, examples) for n in invariants]
+    return [Red("error", n, machine, system, seed, examples) for n in (_raised(lines) or ["Exception"])]
+
+
+def judge_job(name: str, conclusion: str | None, log: str) -> list[Red]:
+    """The reds of one job of the night (`invariants (ubuntu-latest)`): none when it succeeded."""
+    m = JOB_NAME.fullmatch(name or "")
+    if not m or conclusion == "success":
+        return []
+    system, cut = m.group(1), conclusion in ("cancelled", "timed_out")
+    reds = []
+    for machine, lines in machine_steps(log).items():
+        reds += judge_step(machine, system, lines, cut=cut)
+    if not reds:
+        reds = [Red("timeout" if cut or CUT.search(log) else "other", "", "", system)]
+    return reds
+
+
+# ── GitHub ─────────────────────────────────────────────────────────────────────────────────────────
+
+def _gh(args: list[str], stdin: str | None = None) -> str:
+    res = subprocess.run([os.environ.get("EREGION_GH", "gh"), *args], input=stdin, capture_output=True, text=True,
+                         timeout=120)
+    if res.returncode != 0:
+        raise RuntimeError(f"gh {' '.join(args[:2])}: {(res.stderr or res.stdout).strip()[:300]}")
+    return res.stdout
+
+
+def _json(gh, args: list[str]):
+    try:
+        return json.loads(gh(args))
+    except ValueError as e:
+        raise RuntimeError(f"gh {' '.join(args[:2])}: not JSON ({e})") from None
+
+
+def _stream(text: str):
+    """The JSON values `gh --jq` prints, one after another."""
+    dec, i = json.JSONDecoder(), 0
+    while True:
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text):
+            return
+        value, i = dec.raw_decode(text, i)
+        yield value
+
+
+def read_night(gh, slug: str, run_id: int, server: str = "https://github.com") -> Night:
+    """One run of invariants.yml: its jobs' reds, read from the logs of the jobs that did not succeed.
+    RuntimeError when the run is not an invariants run."""
+    run = _json(gh, ["api", f"repos/{slug}/actions/runs/{run_id}"])
+    if run.get("path") != WORKFLOW:
+        raise RuntimeError(f"run {run_id} is not a run of {WORKFLOW}")
+    day = DAY.match(str(run.get("created_at") or ""))
+    sha = str(run.get("head_sha") or "")
+    night = Night(run_id, day.group(1) if day else "", sha if SHA.fullmatch(sha) else "",
+                  f"{server}/{slug}/actions/runs/{run_id}", run.get("event") == "schedule", [], [])
+    jobs = _json(gh, ["api", f"repos/{slug}/actions/runs/{run_id}/jobs?per_page=100"]).get("jobs") or []
+    for job in jobs:
+        name, conclusion = str(job.get("name") or ""), job.get("conclusion")
+        if not JOB_NAME.fullmatch(name) or conclusion in ("success", None, "skipped"):
+            continue
+        try:
+            log = gh(["api", f"repos/{slug}/actions/jobs/{int(job['id'])}/logs"])
+        except (RuntimeError, KeyError, ValueError, TypeError) as e:
+            night.unread.append(f"{name}: its log not read ({e})")
+            continue
+        night.reds += judge_job(name, conclusion, log)
+    return night
+
+
+def week_nights(gh, slug: str, now: datetime, days: int, server: str, current: Night | None = None) -> list[Night]:
+    """The scheduled nights of the last `days` days, ended, and the current one when it is scheduled."""
+    cutoff = now - timedelta(days=days)
+    since, after = cutoff.date().isoformat(), cutoff.strftime("%Y-%m-%dT%H:%M:%SZ")
+    runs = _json(gh, ["api", f"repos/{slug}/actions/workflows/invariants.yml/runs?event=schedule"
+                             f"&created=%3E%3D{since}&per_page=50"]).get("workflow_runs") or []
+    nights = [current] if current is not None and current.scheduled else []
+    seen = {n.run_id for n in nights}
+    for run in runs:
+        rid = run.get("id")
+        if not isinstance(rid, int) or rid in seen or run.get("status") != "completed" \
+                or str(run.get("created_at") or "") < after:
+            continue
+        seen.add(rid)
+        try:
+            nights.append(read_night(gh, slug, rid, server))
+        except RuntimeError as e:
+            nights.append(Night(rid, "", "", f"{server}/{slug}/actions/runs/{rid}", True, [], [str(e)]))
+    return sorted(nights, key=lambda n: (n.day, n.run_id))
+
+
+# ── The week, by class ─────────────────────────────────────────────────────────────────────────────
+
+def _where(red: Red) -> str:
+    machine = {"azure": "Azure", "aws": "AWS"}.get(red.machine, "")
+    return ", ".join(x for x in (machine, SYSTEMS.get(red.system, "")) if x)
+
+
+def week_count(nights: list[Night]) -> dict[str, list[tuple[str, Red]]]:
+    """Each class: (the night's day, a red) for every red of the nights, a night once per class and place."""
+    out: dict[str, list[tuple[str, Red]]] = {k: [] for k in CLASSES}
+    for night in nights:
+        for red in dict.fromkeys(night.reds):
+            out[red.klass].append((night.day, red))
+    return out
+
+
+def week_text(nights: list[Night], days: int) -> str:
+    count = week_count(nights)
+    green = sum(1 for n in nights if not n.reds and not n.unread)
+    unread = sum(1 for n in nights if n.unread and not n.reds)
+    lines = [f"**The reds of the last {days} nights, by class** ({len(nights)} scheduled night(s) read, "
+             f"{green} green" + (f", {unread} unread" if unread else "") + ")", "",
+             "| Class | Nights | What broke |", "|---|---|---|"]
+    for klass, label in CLASSES.items():
+        seen = count[klass]
+        broke = " ; ".join(f"{day[5:]}: " + " ".join(x for x in (red.name, f"({_where(red)})") if x)
+                           for day, red in seen) or "—"
+        lines.append(f"| {label} | {len({day for day, _ in seen})} | {broke} |")
+    return "\n".join(lines) + "\n"
+
+
+# ── The issues ─────────────────────────────────────────────────────────────────────────────────────
+
+def parse_key(body: str) -> tuple[str, str] | None:
+    """(name, class) of the key an issue's body carries; None without one, or of the wrong shape."""
+    m = KEY.search(body or "")
+    if not m:
+        return None
+    try:
+        key = json.loads(m.group(1))
+    except ValueError:
+        return None
+    if not isinstance(key, dict) or set(key) != {"name", "class"}:
+        return None
+    name, klass = key["name"], key["class"]
+    if not isinstance(name, str) or not NAME.fullmatch(name) or klass not in ISSUED:
+        return None
+    return name, klass
+
+
+def key_text(name: str, klass: str) -> str:
+    return f"<!-- eregion-invariant-night: {json.dumps({'name': name, 'class': klass}, separators=(',', ':'))} -->"
+
+
+def open_issues(gh, slug: str) -> dict[tuple[str, str], int]:
+    """The bot's open issues that carry a key: {(name, class): the lowest number}. A pull request, anyone
+    else's issue and a key of the wrong shape are never read."""
+    out = gh(["api", "--paginate", f"repos/{slug}/issues?state=open&per_page=100", "--jq",
+              ".[] | {number, body, pull_request, user: {login: .user.login}}"])
+    found: dict[tuple[str, str], int] = {}
+    for it in _stream(out):
+        if not isinstance(it, dict) or it.get("pull_request") or (it.get("user") or {}).get("login") != BOT:
+            continue
+        key, number = parse_key(it.get("body") or ""), it.get("number")
+        if key and isinstance(number, int) and (key not in found or number < found[key]):
+            found[key] = number
+    return found
+
+
+def neutral(text: str) -> list[str]:
+    """What a text must never say, found in it: none, it may be written."""
+    out = [what for what, pattern in NOT_SAID if pattern.search(text)]
+    if text.count("<!--") != len(KEY.findall(text)):
+        out.append("a comment other than its key")
+    return out
+
+
+def title(name: str, klass: str) -> str:
+    return f"Invariant night: {name}, {CLASSES[klass]}"
+
+
+def _replays(reds: list[Red], run_id: int) -> str:
+    rows, commands = ["| Where | Hypothesis seed | Sequences |", "|---|---|---|"], []
+    for red in reds:
+        path, machine, _ = MACHINES.get(red.machine, ("", "a machine not read", ""))
+        seed = str(red.seed) if red.seed is not None else "not said"
+        examples = str(red.examples) if red.examples is not None else "not said"
+        rows.append(f"| {machine}, {SYSTEMS.get(red.system, '')} | {seed} | {examples} |")
+        if red.seed is not None and path:
+            commands.append(f"CI=true EREGION_HYPOTHESIS_SEED={red.seed} GLORFINDEL_INVARIANT_EXAMPLES="
+                            f"{red.examples or 10000} python -m pytest {path} -q -s")
+    text = "\n".join(rows) + "\n\n"
+    if commands:
+        text += ("Replay it on a workstation (the seed fixes the draw; the night's database, the cache "
+                 f"`invariants-db-{run_id}`, replays first what it keeps):\n```bash\n" + "\n".join(dict.fromkeys(commands))
+                 + "\n```\nOr on GitHub: Actions, *Invariants (deep)*, *Run workflow*, with that `seed` and "
+                 "those `examples`.\n")
+    else:
+        text += (f"No seed in the log: the night's database (the cache `invariants-db-{run_id}`, Linux) "
+                 "replays what it found.\n")
+    return text
+
+
+def _night_line(night: Night) -> str:
+    commit = f", commit `{night.sha[:12]}`" if night.sha else ""
+    return f"[run {night.run_id}]({night.url}){commit}"
+
+
+def body(name: str, klass: str, reds: list[Red], night: Night, week: str) -> str:
+    what = (f"the property of the invariant **{name}** broken by a sequence" if klass == "counterexample"
+            else f"the machine raised **{name}** in a sequence, outside any invariant's property")
+    fixes = " or ".join(f"`{MACHINES[m][2]}`" for m in dict.fromkeys(r.machine for r in reds) if m in MACHINES)
+    return (f"A night of the invariants (`invariants.yml`, {night.day}) found a {CLASSES[klass]}: {what}.\n\n"
+            f"- **Invariant**: {name} (the list of the properties: the docstring of "
+            "`tests/unit/test_invariants.py`)\n"
+            f"- **Class**: {CLASSES[klass]}. The product's defect, the oracle's or the fake's: to be triaged.\n"
+            f"- **Night**: {night.day}, {_night_line(night)}\n\n"
+            + _replays(reds, night.run_id) +
+            f"\nThe remedy: a fix, then the sequence frozen in {fixes or 'the regressions of its machine'}; close "
+            "this issue then. While it is open, a night that sees this again comments it: never one more "
+            "issue (NGT1).\n\n" + week + "\n" + key_text(name, klass) + "\n")
+
+
+def comment(name: str, klass: str, reds: list[Red], night: Night, week: str) -> str:
+    return (f"The night of {night.day} sees **{name}** ({CLASSES[klass]}) again: {_night_line(night)}.\n\n"
+            + _replays(reds, night.run_id) + "\n" + week)
+
+
+def plan(night: Night, issues: dict[tuple[str, str], int], week: str) -> list[tuple[str, object, str]]:
+    """What to write: ("create", title, body) or ("comment", number, text), one per invariant and class."""
+    grouped: dict[tuple[str, str], list[Red]] = defaultdict(list)
+    for red in night.reds:
+        if red.klass in ISSUED and NAME.fullmatch(red.name):
+            grouped[(red.name, red.klass)].append(red)
+    out = []
+    for (name, klass), reds in sorted(grouped.items()):
+        if (name, klass) in issues:
+            out.append(("comment", issues[(name, klass)], comment(name, klass, reds, night, week)))
+        else:
+            out.append(("create", title(name, klass), body(name, klass, reds, night, week)))
+    return out
+
+
+def write(gh, slug: str, actions: list, dry_run: bool) -> tuple[list[str], bool]:
+    """Each action written (or printed, with `dry_run`): what was done, and whether a GitHub call failed."""
+    done, failed = [], False
+    for kind, target, text in actions:
+        bad = neutral(f"{target}\n{text}")
+        if bad:
+            done.append(f"not written ({kind} {target}): it would say {', '.join(bad)}")
+            failed = True
+            continue
+        if dry_run:
+            done.append(f"dry run: would {kind} {target}\n{text}")
+            continue
+        try:
+            if kind == "create":
+                url = gh(["issue", "create", "--repo", slug, "--title", str(target), "--body-file", "-"], stdin=text)
+                done.append(f"opened: {target} {url.strip()}")
+            else:
+                gh(["issue", "comment", str(target), "--repo", slug, "--body-file", "-"], stdin=text)
+                done.append(f"commented: #{target}")
+        except RuntimeError as e:
+            done.append(f"{kind} {target}: {e}")
+            failed = True
+    return done, failed
+
+
+# ── The command ────────────────────────────────────────────────────────────────────────────────────
+
+def _summary(path: str | None, text: str) -> None:
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as out:
+            out.write("\n" + text + "\n")
+    except OSError:
+        pass
+
+
+def _slug(value: str | None) -> str:
+    if not value or not SLUG.fullmatch(value):
+        raise SystemExit(f"nightly_invariants: the repository (owner/name, --repo or GH_REPO) is not said: {value!r}")
+    return value
+
+
+def main(argv: list[str] | None = None, gh=_gh, now: datetime | None = None, env=os.environ) -> int:
+    ap = argparse.ArgumentParser(prog="nightly_invariants.py", description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("issues", "week"):
+        p = sub.add_parser(name)
+        p.add_argument("--repo", default=env.get("GH_REPO"))
+        p.add_argument("--days", type=int, default=7)
+        p.add_argument("--summary", default=None, help="a file the week's count is added to ($GITHUB_STEP_SUMMARY)")
+        if name == "issues":
+            p.add_argument("--run-id", type=int, required=True)
+            p.add_argument("--dry-run", action="store_true", help="read GitHub, write nothing there")
+    args = ap.parse_args(argv)
+    slug = _slug(args.repo)
+    server = env.get("GITHUB_SERVER_URL") or "https://github.com"
+    server = server if SERVER.fullmatch(server) else "https://github.com"
+    now = now or datetime.now(timezone.utc)
+    if args.cmd == "week":
+        return _week(gh, slug, now, args, server)
+    return _issues(gh, slug, now, args, server)
+
+
+def _week(gh, slug: str, now: datetime, args, server: str) -> int:
+    try:
+        nights = week_nights(gh, slug, now, args.days, server)
+    except RuntimeError as e:
+        print(f"nightly_invariants: the week not read ({e})")
+        return 2
+    text = week_text(nights, args.days)
+    print(text)
+    _summary(args.summary, text)
+    return 0
+
+
+def _issues(gh, slug: str, now: datetime, args, server: str) -> int:
+    try:
+        night = read_night(gh, slug, args.run_id, server)
+    except RuntimeError as e:
+        print(f"nightly_invariants: the night not read ({e}): nothing written")
+        return 1
+    code = 1 if night.unread else 0
+    try:
+        week = week_text(week_nights(gh, slug, now, args.days, server, current=night), args.days)
+    except RuntimeError as e:
+        week, code = f"The week's reds not read ({e}).\n", 2
+    try:
+        issues = open_issues(gh, slug)
+    except (RuntimeError, ValueError) as e:
+        print(f"nightly_invariants: the open issues not read ({e}): nothing written, no issue doubled")
+        _summary(args.summary, week)
+        return 2
+    done, failed = write(gh, slug, plan(night, issues, week), args.dry_run)
+    reds = ", ".join(f"{r.klass} {r.name} ({_where(r)})".replace("  ", " ") for r in night.reds) or "none"
+    print(f"nightly_invariants: run {night.run_id} ({night.day}): reds: {reds}")
+    for line in night.unread + done:
+        print(f"- {line}")
+    print(week)
+    _summary(args.summary, week + "".join(f"\n- {line.splitlines()[0]}" for line in done))
+    return 2 if failed else code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
