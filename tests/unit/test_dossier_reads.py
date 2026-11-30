@@ -338,7 +338,7 @@ def test_step_1_bis_reads_again_what_was_not_delivered_and_settles_once_its_last
     doc = _doc(path)
     assert doc["lectures"]["etat"] == "reglees" and not [f for f in doc["faits"] if f["etat"] in ("en_attente",
                                                                                                     "illisible")
-                                                         and f.get("lecture_id")]
+                                                         and f.get("lecture_id") in PLATFORM_READS]
     assert dossier_pass.reads_pass(w.c, now=w.now + timedelta(hours=1), budget=_budget()) == []
 
 
@@ -700,7 +700,7 @@ def test_the_watch_reads_the_dossiers_in_a_thread_of_its_own_never_in_dry_run(mo
     from glorfindel.watch.housekeeping import Housekeeping
     calls, gate = [], threading.Event()
 
-    def slow_pass(connector):
+    def slow_pass(connector, **kw):                        # DOS5: kql, kql_why given by the watch
         calls.append(threading.current_thread().name)
         gate.wait(2)
         return []

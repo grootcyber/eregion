@@ -392,6 +392,10 @@
                font-size: 10px; color: var(--orange); background: color-mix(in srgb, var(--orange) 8%, var(--bg));
                border: 1px solid color-mix(in srgb, var(--orange) 50%, transparent); }
   .topo-band-dim { color: var(--dim); }
+  /* DJA1: the breaker of the actions — armed, a quiet line; tripped or unreadable, red. */
+  .breaker-armed { color: var(--dim); background: transparent; border-color: color-mix(in srgb, var(--dim) 35%, transparent); }
+  .breaker-tripped { color: var(--red); background: color-mix(in srgb, var(--red) 8%, var(--bg));
+                     border-color: color-mix(in srgb, var(--red) 55%, transparent); }
   .topo-layer {
     position: relative;
     z-index: 1;

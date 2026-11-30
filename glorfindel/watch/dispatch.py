@@ -11,6 +11,7 @@ import threading
 from rich.markup import escape as _esc_markup
 
 from eregion_core.signals import Signal
+from glorfindel import action_breaker as _ab
 from glorfindel import decision_queue as _dq
 from glorfindel import model_budget as _mb
 from glorfindel.terminal import outside as _outside, say_failure as _say_failure
@@ -40,10 +41,27 @@ class Dispatcher:
         self.budget = _mb.Ledger(dry_run=dry_run)
         _mb.install(self.budget)
         console.print(f"[dim]{_esc_markup(self.budget.said())}[/dim]")     # its two envelopes, at the start
-        console.print(f"[dim]{_esc_markup(self._decision_gate.said())}[/dim]")    # PRT3b: the real's part
+        self._say_gate(console, dry_run)                    # PRT3b: the real's part, the exercises' reach
+        # DJA1: the breaker of the actions — beyond 5 isolations or blocks gone alone in 15 min, cards; said.
+        self.breaker = _ab.Breaker(dry_run=dry_run, say=self._say_breaker)
+        _ab.install(self.breaker)
+        try:                                # the watch always starts: a line unreadable is said so
+            for line in self.breaker.said():
+                console.print(f"[bold]{_esc_markup(line)}[/bold]")
+        except Exception as exc:
+            console.print(f"[bold red]action breaker: not said ({_esc_markup(type(exc).__name__)})[/bold red]")
         self.room = ChannelRoom(self._resource_queues)
         self._ip_owners = ip_owners
         self.watch_channel = None
+
+    def _say_gate(self, console, dry_run: bool) -> None:
+        """PRT3b: the ceiling and the real's part, at the start."""
+        console.print(f"[dim]{_esc_markup(self._decision_gate.said())}[/dim]")
+
+    def _say_breaker(self, line: str) -> None:
+        """DJA1: what the breaker of the actions says — trips, holds, re-arms — in the journal, bold."""
+        with self._output_lock:
+            self.console.print(f"[bold red]{_esc_markup(line)}[/bold red]")
 
     # ── a VM's queue and its thread ────────────────────────────────────────────────────────────
 

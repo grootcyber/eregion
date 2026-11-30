@@ -280,7 +280,9 @@ def test_every_proposed_command_exists_with_its_arguments(cli_tree):
     (["respond", "⟨0⟩"], "is a VM"),
     (["respond", "runs/annatar/x_signals.jsonl"], ""),
     (["release", "⟨2⟩", "--yes"], "full id"),
-    (["status"], "no command"),
+    (["status"], ""),                                # DJA1: the breaker of the actions, a command now
+    (["status", "--json"], ""),
+    (["statuz"], "no command"),
     (["rules", "check", "--live"], ""),
     (["rules", "verify"], "no command"),
     (["restore", "⟨0⟩", "--before"], "takes a value"),

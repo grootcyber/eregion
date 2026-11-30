@@ -138,6 +138,9 @@ annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 # État
 glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
+glorfindel status [--json]                   # DJA1 : le disjoncteur des actions, une ligne par compte (le réel,
+                                             # les exercices) — armé et son compte, sauté et son réarmement, les
+                                             # incidents rendus, ou illisible (dit sauté)
 # Ce que la CLI montre à l'humain ne porte jamais l'id d'un abonnement (IML1c, MSK2 ; la TUI de même, MSK2c) : une VM est dite
 # par son nom et son groupe (« vm (groupe rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
 # devient « <abonnement> ». Cela vaut pour le texte d'une erreur d'Azure et tout refus, le refus d'un nom
@@ -635,6 +638,15 @@ GLORFINDEL_LA_BUDGET_PER_MIN=120    # DOS4 : les requêtes KQL par minute de la 
                                     # notées, jamais refusées ni retardées : un seuil ; passé, la watch le dit une fois
                                     # par épisode ; 0 : aucun seuil ; illisible ou négatif : 120. À mesurer (DH14).
                                     # Les deux remplacent GLORFINDEL_DOSSIER_MAX_PER_H (DOS3), qui ne règle plus rien
+GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=20  # DOS5 : les requêtes KQL par minute du dossier (Perf, Syslog : cinq
+                                    # au plus par dossier), un budget à lui (décision du 29/11), jamais celui de la
+                                    # détection ; 20 : quatre dossiers par minute ; refusée, le fait dit « not
+                                    # composed » et se relit à la passe suivante où ce budget a de la place ; sous
+                                    # une passe (5) : relevé à 5, dit au démarrage ; 0 : le dossier ne lit rien de
+                                    # Log Analytics ; illisible ou négatif : 20. La watch dit à son démarrage si
+                                    # GLORFINDEL_LA_BUDGET_PER_MIN + celui-ci passe 180 par minute (un dixième sous
+                                    # la limite de l'identité, environ 200 requêtes en 30 s, tant que la détection
+                                    # reste sous son seuil)
 GLORFINDEL_LOG_SILENT_HOURS=24      # LOGF1 : au-delà de ce nombre d'heures sans journal arrivé, une table du plan
                                     # d'identité (Entra ID) ou du plan de contrôle est « muette » : une carte logs_silent,
                                     # une par épisode et par table (Perf, Syslog… : dans le champ, jamais une carte) ;
@@ -3983,6 +3995,26 @@ limite : une clé par usage, chacune dans son espace de travail, garde la watch 
 et la console du fournisseur montre alors la dépense de chacune. Le plafond du palier, lui, reste celui
 de toute l'organisation.
 
+### Le disjoncteur des actions dans la watch (DJA1, #1307)
+
+Au-delà de 5 isolements ou blocages partis seuls en 15 minutes, sur tout le parc, chaque nouveau devient
+une carte « c'est réel ? » et une alerte critique part ; aucune variable ne le règle (décisions de
+Jonathan du 29/11). Le détail : [`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions ».
+
+- **Le voir** : la ligne au-dessus des cartes de la page Glorfindel ; `glorfindel status` (sur Imladris :
+  `docker compose exec watch glorfindel status`) ; le journal de la watch, à son démarrage et à chaque
+  déclenchement, retenue ou réarmement ; `~/.glorfindel/action_breaker.json`.
+- **C'est réel** : approuver une carte retenue (« Approve & execute ») ; la watch fait partir les autres
+  actions retenues pour le même incident (même règle, même source) dans les secondes qui suivent, et il agit
+  seul de nouveau jusqu'au réarmement.
+- **Ce n'est pas réel** : acquitter les cartes et juger la règle ; le disjoncteur se réarme seul 15 minutes
+  après le déclenchement, et resaute avec une nouvelle alerte si ça tire encore. Rien ne le réarme à la
+  main : le fichier effacé alors qu'une carte retenue est encore ouverte, ou sa marque
+  `action_breaker.tripped` là, est lu comme un déclenchement.
+- **Un exercice** a son propre compte : une campagne qui isole plus de 5 VM du banc en 15 minutes fait sauter
+  les exercices seuls, et seules leurs actions suivantes deviennent des cartes ; le réel n'en est jamais
+  retenu.
+
 ### La fraîcheur des journaux (LOGF1, #1183)
 
 Un paramètre de diagnostic coupé sur le tenant ou sur l'abonnement, et les règles d'Entra ID et du plan
@@ -5473,6 +5505,62 @@ python scripts/mutation_night.py --only M21 --seed 89917386 --seeds 3 --examples
   n'admet le droit `issues: write` de son job `issues` que s'il est là. Ce job n'a ni checkout ni action,
   son texte est fixe, il ne tourne que sur un `schedule` ou un dispatch, et il vérifie la forme de ce
   que la nuit a dit avant de s'en servir.
+
+**Un contre-exemple de la nuit d'invariants, son issue** (NGT1, #1310 ; décision de Jonathan du 29/11 :
+« Oui, dans la 0.7 »). Les nuits des 27 et 28/11 ont trouvé deux contre-exemples, I11 et I7 ; on ne les a
+vus qu'à la porte de la 0.6.14 (dixième passe, P10-2). `scripts/nightly_invariants.py` lit une nuit
+d'`invariants.yml` après ses deux machines : les jobs du run, puis le journal de chaque job qui n'est pas
+vert (`gh api …/actions/jobs/<id>/logs`), étape par étape (celle de `tests/unit/test_invariants.py`,
+Azure, et celle de `test_invariants_aws.py`, AWS).
+- **La classe d'un rouge**, lue dans le journal : `counterexample` (la propriété d'un invariant cassée,
+  `AssertionError: I7: …` : l'invariant nommé), `error` (la machine a levé autre chose, un plantage du
+  produit ou du faux : le type de l'exception nommé ; aussi à côté d'un invariant, une sous-exception d'un
+  groupe ou un autre test du fichier qui plante), `timeout` (l'étape ou le job coupé par sa borne,
+  le terrain de CI13 : pas d'issue), `other` (rouge hors des propriétés : l'installation, la collecte,
+  un processus tué : pas d'issue). Défaut du produit, de l'oracle ou du faux : c'est le tri d'un humain,
+  l'issue le dit.
+- **Une issue par invariant et par classe** (`counterexample`, `error`) : ouverte tant qu'aucune ne l'est,
+  sinon l'issue ouverte est commentée. Une nuit suivante n'en ouvre jamais une de plus. L'issue porte
+  l'invariant, sa classe, la machine et le système, la graine Hypothesis et le nombre de séquences, la
+  commande qui la rejoue (`CI=true EREGION_HYPOTHESIS_SEED=<graine> GLORFINDEL_INVARIANT_EXAMPLES=<n>
+  python -m pytest <fichier> -q -s` : sur un poste, seule la graine compte, avec le nombre de séquences de
+  la nuit), le lien du run et son commit. La base des nuits (les séquences en échec, le cache
+  `invariants-db-`) n'est rejouée que par un dispatch d'`invariants.yml` sur GitHub, avec `seed` et
+  `examples` : il restaure la dernière, que seul le job Linux enregistre. Sa clé est dans son corps (`<!-- eregion-invariant-night: {...} -->`) : seule
+  une issue ouverte du bot (`github-actions[bot]`) est lue, une clé d'une autre forme ignorée ; une issue
+  fermée ne compte plus, et le contre-exemple revenu après son correctif en ouvre une nouvelle.
+- **Neutre** : rien du texte libre du journal n'est écrit, seulement ce dont la forme est vérifiée
+  (l'identifiant d'un invariant, le type d'une exception, une graine, un nombre, la machine, le système),
+  le lien du run et le texte fixe autour. Chaque texte est relu avant d'être écrit : ni adresse, ni GUID,
+  ni chemin Azure, ni e-mail, ni la clé d'un autre workflow (`eregion-pip-audit`) ; sinon il n'est pas
+  écrit. `--dry-run` lit GitHub et n'y écrit rien : il dit ce qu'il ouvrirait ou commenterait.
+- **L'ordre et la sortie** : la nuit, puis la semaine, puis les issues ouvertes, puis les écritures. Une
+  semaine illisible laisse écrire les issues de la nuit, qui disent la semaine non lue ; des issues
+  ouvertes illisibles n'en écrivent aucune, pour n'en doubler aucune. Sortie 1 : une réponse de GitHub
+  d'une forme inattendue (un run qui n'est pas d'`invariants.yml`, un JSON qui n'est pas un objet, un job
+  sans son id) ; sortie 2 : un appel à GitHub raté (le run, le journal d'un job, la semaine, les issues,
+  une écriture), dry-run compris. Ce qui peut se faire est fait.
+- **Le compte des rouges de la semaine, par classe** : les nuits planifiées des 7 derniers jours (les
+  runs à la main n'y sont pas), chaque classe avec ses nuits et ce qui a cassé, dans le résumé du job et
+  dans chaque issue ou commentaire. `python scripts/nightly_invariants.py week --repo OWNER/NAME` le dit
+  seul, sans rien écrire. **Ce que CI13 ne couvre pas** : CI13 fait qu'une nuit dise sa graine dès le
+  début et, avant sa borne, où tourne sa machine ; il agit dans une nuit, n'ouvre rien et ne compte rien.
+  NGT1 lit les nuits après coup, range chaque rouge dans sa classe, ouvre ou commente l'issue d'un
+  contre-exemple, et compte les classes d'une nuit à l'autre : trois nuits coupées de suite, comme du 18
+  au 20/11, se voient comme telles, sans issue.
+- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Le patch
+  `docs/patches/NGT1-invariants-issues.patch` (`git apply docs/patches/NGT1-invariants-issues.patch`, à la
+  racine) ajoute à `invariants.yml` un job `issues`, après les deux machines (`needs: invariants`,
+  `!cancelled()`), sur un `schedule` ou un dispatch seulement, qui n'écrit que sur un `schedule` (un
+  dispatch passe `--dry-run`). **Les droits que demande son jeton** : `contents: read` (son checkout, sans
+  garder le jeton : `persist-credentials: false`), `actions: read` (les jobs et les journaux du run, les
+  runs de la semaine), `issues: write` (ouvrir, commenter) ; rien d'autre, et le job des machines garde
+  `contents: read`. Le patch ajoute aussi à `.github/CODEOWNERS` la ligne du script que ce job lance
+  (`tests/unit/test_codeowners.py` l'exige d'un job qui écrit). `tests/unit/test_workflows.py` n'admet
+  le droit `issues: write` d'`invariants.yml` que pour ce job, à sa forme (`check_invariant_issues`) ;
+  `tests/unit/test_nightly_invariants.py` vérifie que le patch s'applique, ou qu'il l'est déjà, et que la
+  copie patchée tient ces règles. Le script, ses tests et les patchs de `docs/patches/` sont des rails de la nuit : `night_guard.py` ne
+  fusionne jamais seul un changement qui les touche (`docs/sessions.md`, « La nuit »).
 
 **Si elle est rouge.**
 - **Un vrai rouge** (un invariant, un mutant qui survit hors de la liste connue, un test) : la release

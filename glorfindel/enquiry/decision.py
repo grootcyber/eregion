@@ -408,10 +408,14 @@ def carte(enquete: dict) -> dict:
     writes none of it raw (`_attr`, `enquiry_card.js`)."""
     fiche = _fiche(enquete)
     hyps = []
+    # ENQ6a (#1312): what the base learned, on the card — the human's alone; the model is shown the seed.
+    from glorfindel.enquiry.apprentissage import appris_de
+    appris = appris_de(fiche.technique) if fiche is not None else {}
     for v in knowledge.vue_modele(fiche, ()) if fiche is not None else ():
         verdict, par, rids = _tranchee(v.id, enquete)
         hyps.append({"id": v.id, "enonce": v.enonce[:TEXTE_MAX], "etat": v.etat, "effet": v.effet,
-                     "verdict": verdict, "par": par, "lectures": rids[:LECTURES_MAX]})
+                     "verdict": verdict, "par": par, "lectures": rids[:LECTURES_MAX],
+                     **({"appris": appris[v.id]} if v.id in appris else {})})
     return {
         "fiche": str(enquete.get("fiche") or "")[:20], "fin": str(enquete.get("fin") or "")[:20],
         "tours": int(enquete.get("tours") or 0), "duree_s": float(enquete.get("duree_s") or 0.0),

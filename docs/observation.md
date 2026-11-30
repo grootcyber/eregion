@@ -176,6 +176,17 @@ proportionnée. Une carte d'exercice sans proposition dit pourquoi (une autre r�
 hors du délai ou de la fenêtre, une seconde carte, deux versions du drill…). Les cartes d'exercice
 restent hors du rapport, comme avant.
 
+**Un verdict par hypothèse** (ENQ6a, #1312, `docs/raisonnement.md` §10.5). Sur une carte dont le cycle a
+eu une enquête (`GLORFINDEL_ENQUIRY=loop`), chaque hypothèse de la fiche se juge à part : right (elle
+avait raison sur ce cycle), wrong (elle a trompé), unsure — trois boutons au dépli de la carte, dans la
+fenêtre « details » de la VM, et un menu sous l'embed sur Discord. Un champ à part
+(`hypothesis_verdicts`), par la même route que le verdict de carte, jamais une écriture à Azure : ni le
+verdict de la carte, ni le rapport, ni la mémoire n'en changent. La watch le reporte dans la base de
+l'enquête, que l'humain seul voit apprendre ; un verdict qui relâche y attend un accord, jamais appliqué
+seul. Une carte « leçon qui relâche » (`lesson_proposal`) propose, pour une VM, une règle et une
+hypothèse, une exception datée à accepter (7 jours, 30 au plus) : ce n'est pas une décision, elle n'entre
+pas dans le rapport.
+
 Le verdict est indépendant de l'acquittement : on peut juger une carte avant ou après
 l'avoir acquittée. Une carte qui se répète (« 12× depuis 3 h ») compte une seule fois. La
 note est gardée avec le verdict : c'est elle qui dira, plus tard, quelle règle affiner.

@@ -9,7 +9,10 @@ en bout. **ENQ2, ENQ3, ENQ4 et ENQ5a sont codés** : le catalogue, la base et sa
 au harnais seulement (une boucle simple, pas un sous-graphe : la question C, §14), puis les trois
 lectures qui jugent un rançongiciel, servies au harnais, et la capture au banc (§9.6). **La séance de
 harnais d'ENQ4 et de MEM-H est tenue le 24/11** (§9.5). **ENQ5b branche l'enquête en production**, derrière
-`GLORFINDEL_ENQUIRY`, `fixed` par défaut (§9.8) ; `loop` attend le run de bout en bout de Jonathan._
+`GLORFINDEL_ENQUIRY`, `fixed` par défaut (§9.8) ; `loop` attend le run de bout en bout de Jonathan.
+**ENQ6a code la part humaine de la boucle d'apprentissage** (§8, #1312) : les événements, le verdict par
+hypothèse, les sources et leurs poids, ce qui relâche par ses deux chemins, montrés à l'humain seul ; le
+modèle voit la graine (`docs/raisonnement.md` §10.5). ENQ6b, la part du modèle, attend sa séance et son run._
 
 **Lié** : [`dossier-isolation.md`](dossier-isolation.md) (DOS1 : les faits lus après l'action, la Q3
 « jamais au modèle en v1 ») ; [`memoire.md`](memoire.md) (MEM1 : les précédents par clés et par date,
@@ -1986,8 +1989,11 @@ Tranchées le même jour, hors de la note. Chacune a son lot ; la note n'en gard
 - **DJA1, le disjoncteur des actions disruptives** : au-delà d'un nombre d'isolements ou de blocages
   autonomes dans une fenêtre, sur tout le parc, l'autonomie se suspend (des cartes seulement, une
   alerte critique) ; une carte « c'est réel ? » la rend **pour cet incident seulement**, puis le
-  disjoncteur se réarme. Un prérequis avant toute VM hors du banc, comme FS1. Seuil et fenêtre à
-  trancher au cadrage.
+  disjoncteur se réarme. Un prérequis avant toute VM hors du banc, comme FS1. **Fait** (#1307) : au-delà
+  de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques compris
+  (décisions de Jonathan du 29/11) ; deux comptes, le réel et les exercices ; le réarmement 15 min après le
+  déclenchement (29/11 au soir) ; l'incident rendu, c'est la règle et la source
+  ([`glorfindel.md`](../glorfindel.md), « Le disjoncteur des actions »).
 - **CAL1, le seuil de confiance appris par action** : une table de calibration par action, tirée des
   verdicts et du banc, jamais de la confiance elle-même ; remonter le seuil s'applique seul, le baisser
   est proposé sur une carte (la même asymétrie qu'au §3.4). Après ENQ6.

@@ -22,7 +22,13 @@ from glorfindel.dossier import (
     EN_ATTENTE, ILLISIBLE, LISTED, LU, SANS_OBJET, VIDE, WINDOWS_ONLY, _cut, _dict, fact,
 )
 from glorfindel.enquiry import catalog
+from glorfindel.enquiry.guest import GUEST_READS
 from glorfindel.enquiry.platform import PLATFORM_READS
+
+# DOS5: the dossier's reads of Log Analytics (glorfindel/enquiry/guest.py) beside those of ARM — one window,
+# one latency, one settling for both.
+ALL_READS = {**PLATFORM_READS, **GUEST_READS}
+POINTS_KEPT = 60              # DOS5: the host's points kept in F2 for the guest's series beside them
 
 MEASURE = {"activity_window": "à mesurer (DH1)", "backup_jobs": "à mesurer (DH2)",
            "instance_view": "à mesurer (DH3)", "host_metrics": "à mesurer (DH4, DH13)",
@@ -42,7 +48,7 @@ JOB_BEFORE, JOB_AFTER = timedelta(minutes=30), timedelta(minutes=10)      # F1a'
 def done_at(read_id: str, t: datetime) -> datetime:
     """When `read_id`'s window is closed and its source's latency passed: the end of its window anchored
     on T, plus its latency. What it has not given then, it will not give."""
-    read = PLATFORM_READS[read_id]
+    read = ALL_READS[read_id]
     return catalog.window(read, t)[1] + timedelta(seconds=read.latency_s)
 
 
@@ -195,7 +201,7 @@ def platform_facts(readings: dict, t: datetime, now: datetime) -> list[dict]:
                             "aucun droit n'est demandé (§3.2)"))
     if "host_metrics" in readings:
         points = readings["host_metrics"].rows
-        out.append(f.drawn("F2", "host_metric", "host_metrics", points,
+        out.append(f.drawn("F2", "host_metric", "host_metrics", points, valeurs={"serie": points[:POINTS_KEPT]},
                            dit=lambda r: f"{len(r)} point(s) de l'hôte, à la minute, de T − 5 à T + 3 min (le "
                                          "rapport à l'invité, minute décalée : DOS5)" if r
                            else "l'hôte ne donne aucun point d'écriture disque de T − 5 à T + 3 min"))

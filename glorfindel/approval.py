@@ -256,9 +256,13 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
     check becomes a verification_failed card — the approval itself resolved the held one. Its
     ``signal_id``: the caller's (FS1c: the queue's request, ``queue-<service>-<id>``), else
     ``approve-<card>``, the console's. ``drain_followed`` False (CMD1: the CLI where no watch lives):
-    a session cut still running is read again by nobody — not verified, a card."""
-    from glorfindel import escalations as _esc
+    a session cut still running is read again by nobody — not verified, a card. DJA1 (#1307): every
+    approval comes here once its action ran — the console's click, the signed queue's replay, the breaker's
+    own replay —: a card the breaker of the actions held gives its incident back to the autonomy
+    (`action_breaker.approved`), whatever the check says."""
+    from glorfindel import action_breaker, escalations as _esc
     from glorfindel.actions import isolation_verdict
+    action_breaker.approved(esc)
     try:
         if action == "isolate_vm":
             verification = isolation_verdict(connector.verify_isolation(resource_id), result,

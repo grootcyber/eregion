@@ -198,14 +198,25 @@ def etapes(state: dict) -> list[str]:
 
 
 def retenir(state: dict) -> None:
-    """At the end of the cycle: the memory per object, written by the watch (§5.5) — never raises."""
+    """At the end of the cycle: the memory per object, written by the watch (§5.5), then the cycle's events in
+    the base (ENQ6a, §8.1: `apprentissage.au_cycle`) — never raises; each said when it is not written."""
     if not state.get("enquete") or state.get("dry_run"):
         return
-    try:
-        from glorfindel.enquiry import memoire
-        memoire.retenir(state)
-    except Exception as exc:                    # said, the cycle goes on: the next enquiry has no reference
-        from glorfindel.terminal import GlorfindelConsole
-        from rich.markup import escape
-        GlorfindelConsole().print(f"[yellow]enquête : la mémoire par objet non écrite — "
-                                  f"{escape(type(exc).__name__)}[/yellow]")
+    for what, write in (("la mémoire par objet", _memoire), ("les événements du cycle", _evenements)):
+        try:
+            write(state)
+        except Exception as exc:                # said, the cycle goes on: the next enquiry has no reference
+            from glorfindel.terminal import GlorfindelConsole
+            from rich.markup import escape
+            GlorfindelConsole().print(f"[yellow]enquête : {what} non écrite(s) — "
+                                      f"{escape(type(exc).__name__)}[/yellow]")
+
+
+def _memoire(state: dict) -> None:
+    from glorfindel.enquiry import memoire
+    memoire.retenir(state)
+
+
+def _evenements(state: dict) -> None:
+    from glorfindel.enquiry import apprentissage
+    apprentissage.au_cycle(state)

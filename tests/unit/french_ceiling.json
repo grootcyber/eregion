@@ -190,12 +190,12 @@
    }
   },
   "S12": {
-   "ceiling": 426,
+   "ceiling": 424,
    "files": {
     "glorfindel/door_facts.py": 1,
     "glorfindel/dossier.py": 14,
     "glorfindel/dossier_local.py": 59,
-    "glorfindel/dossier_pass.py": 17,
+    "glorfindel/dossier_pass.py": 15,
     "glorfindel/dossier_platform.py": 34,
     "glorfindel/providers/azure/door.py": 30,
     "glorfindel/providers/azure/door_rights.py": 14,

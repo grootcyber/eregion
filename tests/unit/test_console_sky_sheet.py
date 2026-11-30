@@ -240,7 +240,7 @@ let _escById, _rulesCache, _coverageCache, _nsgGlowCache, _tiles, _cardVmNames;
 const _collapsedVms = new Set(), _expandedVms = new Set();
 const _tileMap = () => new Map(), _isOor = () => false, _onTile = () => false, _infraView = () => view;
 const _settleTable = () => {}, _renderSky = () => {}, _renderModules = () => '', _groupBar = () => '', _renderAgentNode = () => '';
-const _exclusionsBand = () => '', _auditBand = () => '', _assetsHtml = () => '', _legend = () => '', _dropWrites = () => {};
+const _exclusionsBand = () => '', _breakerBand = () => '', _auditBand = () => '', _assetsHtml = () => '', _legend = () => '', _dropWrites = () => {};
 const _applyReadOnlyGuards = () => {}, _skyFullOn = () => {}, _infraTools = () => {};
 const run = (function (document) { RENDER; return renderInfra; })(doc);
 run(); const table = calls.splice(0);

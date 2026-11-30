@@ -265,8 +265,9 @@ effet (`glorfindel/enquiry/knowledge.py`). La graine est dans l'image, relue en 
 (`glorfindel/enquiry/fiches/T1486.yaml`, la première) ; validée sur le catalogue au chargement, une
 fiche qui ne tient pas est refusée et dite, et sa règle garde l'enquête d'aujourd'hui. Les évolutions
 vivent dans l'état de la watch (`~/.glorfindel/enquiry/knowledge.sqlite`), un magasin d'événements
-ajoutés, jamais réécrits ; il est vide, et rien ne l'écrit encore. **Rien ne lit la base en
-production** : ni la watch, ni le graphe, ni `investigate` (un test) ; ENQ4 la lira au harnais.
+ajoutés, jamais réécrits ; la watch seule l'écrit depuis ENQ6a (« La boucle d'apprentissage », ci-dessous).
+ENQ4 lit la base au harnais, ENQ5b en production derrière son interrupteur — la graine seule, montrée au
+modèle.
 
 ```mermaid
 flowchart LR
@@ -363,6 +364,40 @@ flowchart LR
   bornée par ce que la table a livré). La lecture « qui écrit » (WRT1) reste à mesurer, hors de la boucle.
 - Le détail : [`raisonnement.md`](raisonnement.md) §10.4 ; l'interrupteur et le run de bout en bout :
   [`operations.md`](operations.md), « L'enquête en production ».
+
+**La boucle d'apprentissage, sa part humaine (ENQ6a, #1312).** La base apprend de ce qui s'est passé, et le
+montre **à l'humain seul** : le modèle voit toujours la graine (un test fige son message à l'octet, la base
+ayant appris). La watch seule écrit le magasin, des événements ajoutés et jamais réécrits ; la console le
+lit en lecture seule. Ce qui relâche est proposé, par deux chemins ; ce qui resserre s'applique seul.
+
+```mermaid
+flowchart LR
+    CYC["store_cycle : l'enquête du cycle"] -->|"les citations du modèle (0,1) ;<br/>les verdicts du code,<br/>par l'auteur de leurs lectures (0,5 / 0,2)"| EVT
+    HV["la console, le bot :<br/>un verdict par hypothèse"] -->|"la route des verdicts,<br/>jamais Azure"| CARDS[("les cartes :<br/>escalations.jsonl")]
+    CARDS -->|"la passe d'entretien :<br/>le verdict humain (0,8)"| EVT
+    VP1["un exercice, son verdict proposé<br/>confirmé (VP1)"] -->|"le banc (1,0) :<br/>la vérité, l'attaque déclarée"| EVT
+    DOS[("le dossier : F1a,<br/>le job du coffre")] -->|"un fait, par son auteur"| EVT
+    EVT[("knowledge.sqlite :<br/>ajouté, jamais réécrit")] --> RU{"les règles :<br/>un état ne change que<br/>par le banc ou un humain"}
+    SEED[("la graine")] --> RU
+    RU --> HUM["l'humain : la carte, la console<br/>(les états appris)"]
+    RU -->|"ce qui relâche, général :<br/>le banc"| PR["le texte d'une PR<br/>sur la graine,<br/>jamais poussée"]
+    RU -->|"ce qui relâche, propre<br/>à l'environnement"| LAY["une carte de la couche du client :<br/>une VM, une règle, une hypothèse,<br/>une échéance (30 jours au plus)"]
+    SEED --> MOD["le modèle : la graine seule<br/>(ENQ6b, après sa séance et le run)"]
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef data fill:#e9edf3,stroke:#8a96a8,color:#18212b
+    class CYC,HV,VP1,HUM,PR,LAY,MOD blue
+    class RU guard
+    class CARDS,DOS,EVT,SEED data
+```
+
+- **Ce qui n'apprend jamais** : un exercice n'apprend pas « c'est un exercice » (sa carte jugée à la main
+  n'enseigne rien de son verdict de carte ; le banc, c'est le verdict proposé confirmé, et sa vérité est
+  l'attaque déclarée) ; un fait de l'invité, le modèle ou un verdict du code sur les lignes de l'invité ne
+  changent jamais un état ; un verdict ne porte jamais d'accord ; une technique grave n'est jamais relâchée
+  (le plancher V-11 étendu ne lit ni la base ni la couche du client).
+- Le détail : [`raisonnement.md`](raisonnement.md) §10.5 ; la conception :
+  [`design/enquete-raisonnee.md`](design/enquete-raisonnee.md) §3.3, §3.4, §8.
 
 ## La place du modèle
 
@@ -461,17 +496,26 @@ flowchart LR
     M -->|"human_only, ou VM<br/>pas encore prête"| E6["mode_hold"]
     M -->|"non_disruptive"| D{"isoler, bloquer :<br/>les tirages s'accordent ?"}
     D -->|non| E9["unstable_decision"]
-    D -->|oui| GO(("exécuter"))
+    D -->|oui| B{"isoler, bloquer :<br/>moins de 5 partis seuls<br/>en 15 min, sur le parc ?"}
+    B -->|"non : sauté"| E11["action_breaker<br/>c'est réel ?"]
+    B -->|oui| GO(("exécuter"))
     GO -.->|"instantané seul,<br/>détection caractérisée"| E10["uncontained_detection<br/>carte sans action"]
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
     classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
     classDef go fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
     class LLM blue
-    class P,F0,F,K,X,C,S,A,T,R,M,D guard
-    class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10 warn
+    class P,F0,F,K,X,C,S,A,T,R,M,D,B guard
+    class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11 warn
     class GO go
 ```
+
+**Le disjoncteur des actions** (DJA1, `glorfindel/action_breaker.py`) : la dernière garde sur ce qui part
+seul. Au-delà de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques
+compris, chaque nouveau devient une carte `action_breaker` (« c'est réel ? »), une alerte critique part ;
+l'instantané part toujours seul. Le réel et les exercices ont chacun leur compte. L'approuver rend
+l'autonomie à son incident seul (la règle et la source) ; il se réarme 15 minutes après le déclenchement,
+et resaute avec une nouvelle alerte si ça tire encore ([`glorfindel.md`](glorfindel.md)).
 
 Le mode configuré n'est qu'une intention : une VM ne devient autonome qu'une fois contrôlée
 **prête** (droits, préséance des règles, coupure des sessions possible), ou après que ses
