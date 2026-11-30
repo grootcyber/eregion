@@ -49,8 +49,8 @@ MUTANTS = [
      "    if False:\n"),
     ("M8855", "Discord's fields say the type's label alone: the exercises' alert « on the whole fleet » (DJA1b)",
      BOT,
-     "    type_label = escalation_label(esc)                               # DJA1b: the breaker's alert says its count\n",
-     "    type_label = _ESCALATION_LABELS.get(esc.get(\"escalation_type\", \"\"), \"\")\n"),
+     "WATCH_TITLES else escalation_label(esc)\n",
+     "WATCH_TITLES else _ESCALATION_LABELS.get(esc.get(\"escalation_type\", \"\"), \"\")\n"),   # WTH1: re-anchored
     ("M8856", "an unreadable state not said: no new approval asked on the alert nor the card (DJA1b)", BREAKER,
      "        said_why = (f\"{UNREADABLE_WORDS} — {why}; both counts are held tripped, the incidents given back and the \"\n",
      "        said_why = (f\"the breaker's state is unreadable ({why}): both counts are held tripped, \"\n"),

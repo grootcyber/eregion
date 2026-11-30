@@ -2337,6 +2337,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-bot-fil-watch",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "On Discord, a card of the watch (about no resource: the model breaker, the logs silent) in its thread “the watch”, titled as the console titles it, without the fields that say nothing; the thread “unknown” of before renamed, its messages kept in it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WTH1"
+   ],
+   "issue": 1401,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-commandes-groupe-nom",
    "composant": "glorfindel",
    "poste": "g-agir",

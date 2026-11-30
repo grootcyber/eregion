@@ -329,6 +329,16 @@ _EXERCISE_BREAKER_LABEL = ("action breaker of the exercises tripped (the disrupt
                            "suspended: campaigns, drills, faults)")
 
 
+# WTH1 (#1401): the title of a card of the watch (about no resource: `resource_id` empty, the console's `_isWatchCard`)
+# where the bot posts it — the console's own (glorfindel.js `_ESC_TITLES`), to the byte: two literals, one truth, held
+# by tests/unit/test_bot_watch_thread.py. A title served with the card, read by both, is for later (WTH1's fragment).
+# The action breaker's alert keeps its label for a title: it says its perimeter, the exercises' or the fleet's (DJA1b).
+WATCH_TITLES = {
+    "model_budget_tripped": "Model breaker tripped",
+    "logs_silent": "Logs silent — a table the rules read receives nothing",
+}
+
+
 def escalation_label(e: dict) -> str:
     """A card's type, said — its label (`_ESCALATION_LABELS`), else the type itself. DJA1b: the action
     breaker's alert says the count that tripped, the exercises' by its `source`; any other, the real's (the
