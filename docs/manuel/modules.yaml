@@ -3332,6 +3332,16 @@ briques:
     issue: 1364
     doc: docs/design/console.md
 
+  - id: k-sky-health
+    composant: console
+    poste: k-voir
+    nom: "Glorfindel's health at the sky's centre: the arc of the module a fault touches dashed in its own colour, an orange badge on the heart that counts the faults; a click puts each fault on its module's label and opens its card; the heart stays the watch's beat"
+    etat: main
+    release: "0.7"
+    lots: [GRD2]
+    issue: 1365
+    doc: docs/design/console.md
+
   - id: k-judge-skip
     composant: console
     poste: k-juger

@@ -40,7 +40,7 @@ def _lists(w, h, tall=False):
 const box = {{ w: {w}, h: {h} }}, L = InfraSky.skyLists(box, heightOf), c = L.c;
 const hh = n => Math.min(heightOf(n, L[n].width), L[n].maxH || Infinity);       // as tall as it may be: past it, it scrolls
 const rect = n => Object.assign({{ boxW: box.w, boxH: box.h, h: hh(n) }}, L[n]);
-emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, guard: L.guard, bands: L.bands,
+emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, guard: L.guard, bands: L.bands || null,
   gap: {{ feed: off(c, rect('feed')), judge: off(c, rect('judge')), legend: off(c, rect('legend')), guard: off(c, rect('guard')) }},
   inBox: ['feed', 'judge', 'legend', 'guard'].every(n => hh(n) <= box.h), c }}));
 """))
@@ -57,8 +57,7 @@ def test_a_wide_window_the_feed_at_the_top_left_to_judge_at_the_top_right_the_le
         assert min(got["gap"].values()) >= 0, got["gap"]                    # never into the orbit's labels
         g = got["guard"]                                                     # GRD1: GUARDRAILS at the bottom right
         assert g["right"] == 16 and g["bottom"] == 14 and h - 14 - 92 >= 16 + 92   # under To judge, never over it
-        b = got["bands"]                                                     # between the feed and To judge
-        assert b["left"] >= 16 + got["feed"]["width"] + 20 and b["left"] + b["width"] <= w - 16 - got["judge"]["width"] - 20
+        assert got["bands"] is None                                          # GRD2: no band over the sky any more
     assert _lists(3416, 1234)["legend"]["width"] == 1100                     # a 34″: room for one line a row
 
 
@@ -88,7 +87,6 @@ def test_lists_taller_than_the_box_are_held_off_the_circle_and_scroll():
         assert min(got["gap"].values()) >= 0, (w, h, got["gap"])
         assert got["inBox"], (w, h)
         assert json.dumps(got).count("null") <= 3 and "NaN" not in json.dumps(got)   # finite places (a maxH may be none)
-        assert isinstance(got["bands"]["left"], int) and got["bands"]["width"] >= 0
     # SKY7: the circle at the right, the feed under To judge — To judge as tall as 45 % of the box, the feed the rest
     # down to the legend, as wide as the circle lets it there (at least 200 px).
     for w, h in ((1256, 900), (1696, 1234)):
@@ -115,7 +113,6 @@ def test_a_tall_box_the_circle_at_its_top_the_three_under_it():
     assert got["arr"] == "below" and got["align"] == "xMidYMin"
     assert got["legend"]["top"] >= round(920 * 1056 / 1000)  # under the circle
     assert got["feed"]["top"] > got["legend"]["top"] and got["feed"]["left"] == 12 and got["judge"]["right"] == 12
-    assert got["bands"]["left"] >= 12 and got["bands"]["width"] <= 760
 
 
 def test_the_bubble_sits_beside_its_target_on_its_outer_side_off_the_lists():
@@ -417,7 +414,7 @@ const lists = { 'judge-list': { scrollTop: 300 }, 'feed-list': { scrollTop: 120 
 // A container measured without its maxHeight lets its list grow: the list scrolls back to its top, as a browser does.
 const box = (list, h) => ({ offsetHeight: h, style: new Proxy({}, { set(o, k, v) { o[k] = v; if (k === 'maxHeight' && v === '' && list) lists[list].scrollTop = 0; return true; } }) });
 const els = { 'sky-wrap': { clientWidth: 1256, clientHeight: 900, dataset: {} }, 'sky-judge': box('judge-list', 300), 'sky-feed': box('feed-list', 400),
-              'sky-legend': box(null, 90), 'sky-guard': box(null, 120), 'sky-bands': { style: {} }, ...lists };
+              'sky-legend': box(null, 90), 'sky-guard': box(null, 120), ...lists };
 const doc = { getElementById: id => els[id] || null };
 const InfraSkyDraw = { align() {} }, _skyFull = () => true;
 // SKY7: the feed's widths and its lines, the page's own (tests/unit/test_console_sky_feed.py).

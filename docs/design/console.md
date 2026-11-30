@@ -80,6 +80,7 @@ tourne.
 | Aider à juger (JUG6, 29/11 : « très clair pour les décisions à donner à l'utilisateur, ça fait l'adoption ») | **les quatre** : la question de la carte en clair, une ligne « Glorfindel » même quand il n'a rien fait, le sens de chaque réponse sous son nom, le bilan de sa règle tel que le rapport le compte | sans le bilan (il pourrait faire répéter les verdicts d'avant) ; la question seule |
 | Les garde-fous (GRD1, #1364, 30/11, sur Imladris puis sur une maquette) | **une section GUARDRAILS**, au rang de To judge et du fil : « tout ce qui borne ou relâche » — les disjoncteurs des actions (réel, exercices), le budget du modèle, puis en jaune RELAXED BY YOU (les exceptions acceptées, les exclusions) ; son titre dit l'état d'un mot, en couleur ; chaque ligne sa jauge et ce qu'elle fait ; plus aucun bandeau du disjoncteur ni de la porte en haut du ciel | les disjoncteurs seuls ; disjoncteurs et budget sans ce qui relâche |
 | Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
+| La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | La liste To judge (JUG6, 29/11) | **la même carte partout** : chaque ligne est la carte de la fenêtre, repliée — sa tête, sa question, ses réponses, « ▸ more » pour le reste ; un tap juge encore sur un téléphone | des lignes qui ouvrent la fenêtre, un tap de plus par carte |
 | Les mots sous les satellites (SKY5, #1257, 27/11) | **un mélange court**, qui compte ce que comptent les blocs des modules : « 8 VMs · 4 to judge », « 13 VMs · 2 acted », « 13 kept · 1 restoring » ; jamais « rules » pour un compte de VM | « watched · governed · protected » (SKY4) |
 | Les fils de la 360° face à la légende (LEG2, #1244, 26/11) | **la 360° suit la règle de LEG1** (la couleur dit l'action, le pointillé qui coule dit l'attente), dans un lot à part juste après OCT1 ; OCT1 laisse la légende telle quelle | la légende suit la 360° : le violet pour toute attente ; ou la même chose dans OCT1 |
@@ -1670,13 +1671,45 @@ surtout expliquer ce que c'est. » Sur une maquette, une question à la fois (le
   colonne, entre To judge et le fil. Au téléphone, son onglet, « Guardrails », son badge rouge quand un garde-fou saute.
 - **Plus de bandeaux** du disjoncteur, de la porte (PRT3) ni d'`exceptions[]` illisible en haut du ciel ni au-dessus des
   tuiles : dits dans la section (`_breakerBand`, `_gateBand`, `_exclusionsBand` retirés). La détection inerte et l'audit
-  non lu restent des bandeaux jusqu'à GRD2 (la santé de Glorfindel au centre).
+  non lu sont restés des bandeaux jusqu'à GRD2 (la santé de Glorfindel au centre, ci-dessous).
 Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129, en tableau à 1 440 × 900 et au téléphone à 390 × 844 : la section
 au calme puis un disjoncteur sauté (« 1 tripped » en rouge, le badge de l'onglet) ; aucune liste sur une autre, aucun
 défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_guardrails.py` (guardrails.js exécuté, la
 lecture du compte), `tests/unit/test_model_budget.py` (les bornes écrites), les tests du ciel, du téléphone, du
 disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727, et M8741–M8744 pour la relecture
 (`scripts/mutants/GRD1.py`) ; M6686, M8189, M8260, M8265 et M8296 réancrés.
+
+**La santé de Glorfindel au centre du ciel (GRD2, #1365, 30/11).** Jonathan, sur les maquettes de GRD1 : la détection
+inerte et l'audit non lu « concernent Glorfindel, donc ça devrait aller au centre » ; quatre propositions (A l'anneau
+orange, B l'arc concerné, C le halo, D la pastille), puis, retenu : **E1 au repos, E′ au clic**. Et, à sa question « le
+module ou le nœud ? » : au centre, les défauts de Glorfindel lui-même ; sur un satellite, ceux d'une source.
+- **Les défauts** (`_glorfindelFaults`) : la **détection inerte** (`detection.inert` : aucun backend de surveillance
+  résolu, toutes les règles éteintes, ou aucune règle qui atteint un backend — dit tel quel) touche DETECT ; l'**audit
+  de préparation non lu** (le dernier bon gardé, sa lecture qui échoue ; ou jamais lu) touche PROTECT et RECOVER, leurs
+  contrôles et leurs adresses. Leur « depuis » : quand cette page les a vus la première fois — le serveur ne date ni
+  l'un ni l'autre ; dit « seen by this page since ».
+- **E1, au repos** (`infra_sky_draw.js`, `faults`) : l'arc de chaque module touché en pointillé, dans sa propre couleur ;
+  une pastille orange « ⚠N » sur le cœur, qui compte les défauts (pas les arcs : l'audit en touche deux).
+- **E′, au clic** sur la pastille ou sur un arc touché (la carte épinglée) : la pastille part ; l'étiquette de DETECT
+  devient « DETECT · ⚠ inert, no backend », sur une ligne, à sa place (« ça fait 2 textes pour la même source ») ;
+  PROTECT et RECOVER gardent leur nom courbe, leur défaut à côté, vers l'extérieur — mesuré : centré sous le nom, il
+  en croisait les lettres. La carte : celle du module touché, son défaut d'abord (quoi, depuis quand, comment réparer),
+  pour DETECT ses backends, ses règles, sa dernière interrogation et ce qu'il atteint ; deux modules touchés (deux
+  défauts, ou l'audit seul), celle du centre, qui les liste avec le battement de la watch. Un clic encore, Échap ou ✕ :
+  E1.
+- **Le cœur** garde sa couleur : la watch qui bat (SKY2), jamais celle d'un défaut. **Un workspace muet** (LOGF1) ou
+  injoignable se dit sur son satellite (son anneau rouge), jamais au centre.
+- **Plus aucun bandeau sur le ciel** : ni en haut (le téléphone, la vue tableau à part), ni dans le ciel plein écran —
+  `#sky-bands`, sa place (`InfraSky.skyLists`, `bands`) et ses mutants (M8143, M8265, M8296) retirés avec lui. La vue
+  tableau, sans centre, garde le bandeau d'audit et celui de la détection inerte dans le bloc DETECT ; la carte du
+  module dans le ciel prend le bloc sans son bandeau, le défaut dit au-dessus.
+Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et au téléphone à 390 × 844, DETECT inerte puis l'audit non lu en
+plus, au repos puis au clic : les arcs en pointillé, la pastille « ⚠1 » puis « ⚠2 », le cœur vert ; au clic, les
+étiquettes et la bonne carte (DETECT, puis le centre) ; aucune liste sous une autre, aucun défilement horizontal,
+aucune erreur JS. Au téléphone, la carte monte en feuille ; la pastille y fait 14 px, comme le reste du dessin à
+390 px. Tests : `tests/unit/test_console_sky_health.py` (le dessin monté sur un DOM du test, un clic donné à son
+propre écouteur ; les défauts et les cartes de la page) ; mutants M8728–M8740 (`scripts/mutants/GRD2.py`) ; M7994,
+M8011 et M8189 réancrés.
 
 **Une seule fenêtre par VM, qui juge ; le Skip ; ce qui aide à juger (JUG6, #1304, 29/11).** Jonathan, sur Imladris : dans
 les détails d'une tuile, « to judge ▸ » ne faisait rien dans le ciel (JUG5) ; on ne pouvait pas acquitter sans juger ; et la

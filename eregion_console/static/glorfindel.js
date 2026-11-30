@@ -1311,6 +1311,7 @@ function _skyModel(tiles) {
       r: vaults.map(v => ({ id: 'nb-' + v.name, name: v.name, sub: subOf('r', 'nb-' + v.name) })),
     },
     watch: _watchCards().length,
+    faults: _glorfindelFaults().map(f => ({ key: f.key, mods: f.mods, word: f.word })),   // GRD2: at the centre
     // SKY2: the watch's beat at the heart — read when drawn, so that its age goes on between two renders.
     heartOf: () => Console.watchSaid(Console.watchStatus(), Date.now()),
     reduced: !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -1326,20 +1327,17 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
       + '<section class="sky-list" id="sky-feed" aria-label="The live feed"></section>'
       + '<section class="sky-list" id="sky-judge" aria-label="To judge"></section>'
       + '<section class="sky-list" id="sky-guard" aria-label="Guardrails"></section>'   // GRD1
-      + '<div class="sky-bands" id="sky-bands"></div>'
       + '<aside class="sky-panel" id="sky-panel" aria-label="The card of what was clicked" hidden></aside></div>'
       + '<div class="sky-scrim" id="sky-scrim" hidden></div>'
       + '<div class="sky-hint"><span class="sky-hint-desk">Click a planet, a satellite or an arc: its card opens beside it · Esc or a click elsewhere closes it</span>'
       + '<span class="sky-hint-phone">Tap a planet, a satellite or an arc: its tile rises from the bottom · swipe it down to close</span></div>'
       + '<div id="sky-legend"></div>';
-  // The modules' blocks are closed at rest: what cannot wait for a click (detection inert) said above the sky.
-  // SKY6: on a desktop, in the sky — « group by » in the column's header, the bands at the sky's top.
+  // SKY6: on a desktop, in the sky — « group by » in the column's header. No band over the sky any more: the breakers,
+  // the gate and exceptions[] said in GUARDRAILS (GRD1); the detection inert and the audit not read at its centre (GRD2).
   const full = _skyFull();
   _skyFullOn(full);
   _infraTools(full ? _groupBar('sky') : '');
-  // GRD1: the breaker's, the gate's and exceptions[]'s bands gone — said in GUARDRAILS (guardrails.js).
-  _skyWrite(document.getElementById('sky-top'), full ? '' : `${_groupBar('sky')}${_inertBanner()}${_auditBand()}`);
-  _skyWrite(document.getElementById('sky-bands'), full ? `${_inertBanner()}${_auditBand()}` : '');
+  _skyWrite(document.getElementById('sky-top'), full ? '' : _groupBar('sky'));
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
@@ -1379,7 +1377,7 @@ function _skyFullOn(on) {
     const after = legend && wrap && legend.parentElement === wrap ? wrap.parentElement : null;
     if (after) after.append(legend);                                                                    // under the sky, as before
     // Their places in the sky let go (the relecture: a desktop then a phone, the legend kept its 620 px).
-    [legend, document.getElementById('sky-bands'), judge, feed, guard].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });
+    [legend, judge, feed, guard].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });
     document.querySelectorAll('#feed-list .feed-entry').forEach(r => { if (r.style.maxWidth) r.style.maxWidth = ''; });   // SKY7
     _skyFeedClip = '';                                                          // its clip gone with its style
     if (typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.align('xMidYMid', 0);  // the drawing centred, at its size
@@ -1433,8 +1431,6 @@ function _skyLists() {
     e.style.left = px(r.left); e.style.right = px(r.right); e.style.top = px(r.top); e.style.bottom = px(r.bottom);
     e.style.width = px(r.width); e.style.maxHeight = px(r.maxH);
   }
-  const bands = document.getElementById('sky-bands');
-  if (bands) { bands.style.left = px(L.bands.left); bands.style.top = px(L.bands.top); bands.style.width = px(L.bands.width); }
   if (wrap.dataset.arr !== L.arr) wrap.dataset.arr = L.arr;
   if (typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.align(L.align, L.padY);   // SKY7: a little smaller, at the right
   kept.forEach(([e, top]) => { if (e.scrollTop !== top) e.scrollTop = top; });
@@ -1506,7 +1502,7 @@ function _skyFeedSoon(all) {
 }
 // The lists' rects in the sky's box: what the card and the bubble keep off.
 function _skyListRects(w) {
-  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-bands', 'sky-guard'].map(id => document.getElementById(id))
+  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-guard'].map(id => document.getElementById(id))
     .filter(e => e && e.offsetParent && e.offsetHeight)
     .map(e => { const o = e.getBoundingClientRect(); return { x: o.left - w.left, y: o.top - w.top, w: o.width, h: o.height }; });
 }
@@ -1888,8 +1884,18 @@ function _skyPanelHtml(f, m) {
       const n = m.tiles.filter(t => [t.law, t.nsg, t.vault].includes(b.id)).length;
       return `<div class="sky-panel-row"><span>${_attr(b.name)}</span><span>${Number(n)} resource${n > 1 ? 's' : ''}</span></div>`;
     }).join('');
-    return head('the module') + `<div class="sky-panel-name">${_attr(name)}</div>` + (rows || '<div class="sky-panel-dim">no backend</div>')
+    const mine = _glorfindelFaults().filter(x => x.mods.includes(f.m));        // GRD2: its fault first, what it is and how to fix it
+    return head('the module') + `<div class="sky-panel-name">${_attr(name)}</div>` + mine.map(_faultBlock).join('')
+      + (f.m === 'd' && mine.length ? _detectFacts(m) : '')
+      + (rows || '<div class="sky-panel-dim">no backend</div>')
       + `<div class="topo-modules">${Object.hasOwn(_moduleBlocks, f.m) ? _moduleBlocks[f.m] : ''}</div>`;   // SKY4: its whole block
+  }
+  if (f && f.g === 1) {
+    // GRD2: the centre's card — Glorfindel's faults, each; its heart's beat said as the heart says it.
+    const h = Console.watchSaid(Console.watchStatus(), Date.now()), faults = _glorfindelFaults();
+    return head('Glorfindel') + `<div class="sky-panel-name">GLORFINDEL</div>`
+      + `<div class="sky-panel-dim">${_attr(h.text)} · ${faults.length ? `${Number(faults.length)} to look at` : 'nothing wrong with Glorfindel itself'}</div>`
+      + faults.map(_faultBlock).join('');
   }
   return head('Glorfindel') + _skyRest;
 }
@@ -2668,11 +2674,12 @@ function _renderModules(rules, detectBackends, recoverBackends, resources) {
   // above DETECT so an inert deployment never looks healthy. Pendant UI de la bannière CLI.
   const inertBanner = _inertBanner();
   // SKY4: each module's block kept apart too — the 360°'s card shows the one of the arc clicked.
-  _moduleBlocks = {
-    d: `<div class="topo-module">
+  const detect = banner => `<div class="topo-module">
       <div class="topo-module-label detect">DETECT</div>
-      <div class="topo-module-nodes">${inertBanner}${detectNodes}${orphanNode}</div>
-    </div>`,
+      <div class="topo-module-nodes">${banner}${detectNodes}${orphanNode}</div>
+    </div>`;
+  _moduleBlocks = {
+    d: detect(''),                               // GRD2: in the sky's card, the fault said above it (_faultBlock)
     p: `<div class="topo-module">
       <div class="topo-module-label protect">PROTECT</div>
       <div class="topo-module-nodes">${protectNode}</div>
@@ -2683,12 +2690,61 @@ function _renderModules(rules, detectBackends, recoverBackends, resources) {
     </div>`,
   };
   return `<div class="topo-modules">
-    ${_moduleBlocks.d}
+    ${detect(inertBanner)}
     ${_moduleBlocks.p}
     ${_moduleBlocks.r}
   </div>`;
 }
-// Detection inert: no monitoring backend resolved — said in DETECT's block, and above the 360° (SKY4).
+// GRD2 (#1365; Jonathan 30/11, on mockups, « E1 au repos, E′ au clic »): Glorfindel's own faults, said at the sky's
+// centre — never in a band over it: the detection inert (DETECT's), the readiness audit not read (PROTECT's and
+// RECOVER's: their checks and addresses). Each: the modules it touches (their arcs dashed), its word on their label once
+// clicked, its block in the card. The heart says the watch's beat alone; a workspace silent is its satellite's (LOGF1).
+// Its « since »: when this page first saw it — the server dates neither.
+const _faultSeen = new Map();
+function _glorfindelFaults() {
+  const out = [], det = _cfgData && _cfgData.detection;
+  if (det && det.inert) {
+    const rules = Array.isArray(det.rules) ? det.rules : [];
+    const why = !(_cfgData.monitoring_backends || []).length ? 'no backend' : rules.length && rules.every(r => !r.enabled) ? 'every rule off' : 'no rule reaches a backend';
+    out.push({ key: 'inert', mods: ['d'], word: `inert, ${why}`, why });
+  }
+  const audit = _auditStale || (_auditData && _auditData.error);
+  if (audit) out.push({ key: 'audit', mods: ['p', 'r'], word: 'not audited', why: String(audit) });
+  for (const k of [..._faultSeen.keys()]) if (!out.some(x => x.key === k)) _faultSeen.delete(k);
+  const now = new Date().toISOString();
+  for (const x of out) { if (!_faultSeen.has(x.key)) _faultSeen.set(x.key, now); x.since = _faultSeen.get(x.key); }
+  return out;
+}
+const _FAULT_FIX = {
+  'no backend': 'a monitoring backend in glorfindel-config.yaml — a Log Analytics workspace the watch can read (monitoring.backends) —, then restart the watch.',
+  'every rule off': 'turn on a rule in detection_rules.yaml (enabled: true), then restart the watch.',
+  'no rule reaches a backend': 'name each rule\'s backend among those of glorfindel-config.yaml (monitoring.backends), then restart the watch.',
+};
+function _faultBlock(x) {
+  const seen = `seen by this page since ${_attr(fmtTime(x.since))}`;
+  if (x.key === 'inert') {
+    const what = { 'no backend': 'no monitoring backend resolved', 'every rule off': 'every rule is off' }[x.why] || 'no rule reaches a backend';
+    return `<div class="sky-fault d"><b>⚠ Inert — ${_attr(what)}</b><span class="sky-fault-x">No rule can poll: nothing is detected, on any resource · ${seen}.</span>`
+      + `<span>To fix: ${_attr(_FAULT_FIX[x.why] || _FAULT_FIX['no rule reaches a backend'])}</span></div>`;
+  }
+  const kept = _auditStale ? `the cards show the read of ${_attr(fmtTime(_auditLastRun))}` : 'every card\'s checks and addresses unknown';
+  return `<div class="sky-fault o"><b>⚠ Readiness audit not read</b><span class="sky-fault-x">${_attr(x.why)} — ${kept} · ${seen}.</span>`
+    + '<span>Next try within 5 min; until then a Backup, an NSG or a Compute check is “not read”, never “ok”.</span></div>';
+}
+// A time from the watch's files, said — one not read, « ? », never a throw that empties the card.
+const _hmOf = ts => { const d = new Date(ts); return Number.isNaN(d.getTime()) ? '?' : d.toISOString().slice(11, 19) + ' UTC'; };
+// DETECT's card, inert: what it has, what it reaches — its rules loaded, none can poll (a last poll read is of before).
+function _detectFacts(m) {
+  const rules = Array.isArray(_cfgData?.detection?.rules) ? _cfgData.detection.rules : [];
+  const last = rules.map(r => String(r.last_poll || '')).filter(Boolean).sort().pop();
+  const n = (m.tiles || []).length;
+  return '<div class="sky-facts">'
+    + `<span>Backends</span><span>${(m.backends.d || []).length ? (m.backends.d || []).map(b => _attr(b.name)).join(', ') : 'none resolved'}</span>`
+    + `<span>Rules</span><span>${Number(rules.length)} loaded · none can poll</span>`
+    + `<span>Last poll</span><span>${last ? _attr(_hmOf(last)) : 'never'}</span>`
+    + `<span>Reaches</span><span>0 of ${Number(n)} resource${n === 1 ? '' : 's'} — nothing watched</span></div>`;
+}
+// Detection inert: no monitoring backend resolved — said in DETECT's block of the table (the sky says it at its centre, GRD2).
 function _inertBanner() {
   return _cfgData?.detection?.inert
     ? `<div style="margin-bottom:6px;padding:5px 8px;border:1px solid var(--red);border-radius:5px;

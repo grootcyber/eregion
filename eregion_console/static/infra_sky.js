@@ -65,12 +65,13 @@ const InfraSky = (() => {
     return { left: Math.round(best[0]), top: Math.round(best[1]) };
   }
 
-  // SKY6 (#1268; Jonathan 27/11, on the mockup): the lists in the sky — To judge, the feed, the legend, the bands — in
+  // SKY6 (#1268; Jonathan 27/11, on the mockup): the lists in the sky — To judge, the feed, the legend, GUARDRAILS — in
   // the room the circle leaves in its box, the sky fitted to the window (width and height, as the svg's « meet » draws
   // it). A box with a column beside the circle (« sides »): the feed at the top left, To judge at the top right, at the
   // edges; the legend at the bottom left, as wide as the circle lets it. A tall one (« below »): the circle at the top,
   // the three under it. Else (« left », SKY7; « corners » until then): the circle at the right, the three at the left,
-  // To judge at the top. Never into the orbit's labels (RL). The bands at the top, centred between the lists.
+  // To judge at the top. Never into the orbit's labels (RL). No band any more (GRD1, GRD2: said in GUARDRAILS and at the
+  // centre).
   // box: { w, h }; heightOf(name, width): a list's height at a width, as the page measures it. Rects in the box's px:
   // { left|right, top|bottom, width, maxH }.
   const RL = 458;                                  // the orbit's outermost labels, from the centre
@@ -183,7 +184,7 @@ const InfraSky = (() => {
     if (feed && out.arr !== 'below') {
       if (Number.isFinite(feed.natural)) {
         const room = out.arr === 'left' ? c.x - out.feed.left                            // short of the circle's centre
-          : box.w - out.feed.left - out.judge.right - out.judge.width - 40;               // of To judge: the bands' gaps
+          : box.w - out.feed.left - out.judge.right - out.judge.width - 40;               // short of To judge, 40 px off it
         out.feed.width = Math.max(out.feed.width, Math.min(Math.ceil(feed.natural), Math.floor(room)));
       }
       if (Number.isFinite(feed.arc)) {
@@ -197,13 +198,6 @@ const InfraSky = (() => {
         }
       }
     }
-    const atTop = out.arr !== 'below';               // the bands between the two lists at the top; under the circle, across it
-    // SKY7: the circle at the right, the bands right of the left's lists, to the box's edge;
-    // the relecture: right of the feed too, wider than To judge under it — the bands' height never read, never over it.
-    const l = out.arr === 'left' ? out.judge.left + Math.max(out.judge.width, out.feed.width, out.guard.width) + 20 : atTop ? out.feed.left + out.feed.width + 20 : 12;
-    const r = out.arr === 'left' ? 10 : atTop ? out.judge.right + out.judge.width + 20 : 12;
-    const free = Math.max(0, box.w - l - r), wide = Math.min(760, free);
-    out.bands = { left: Math.round(l + (free - wide) / 2), top: 10, width: Math.round(wide) };
     return out;
   }
   // SKY6: the bubble beside what it is on — its outer side first (away from the centre), then its inner side, below it,
