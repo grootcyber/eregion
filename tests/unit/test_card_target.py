@@ -17,7 +17,7 @@ repository), go through the real RulePoller, the real graph and the real store; 
   - nothing else changes: no model, no action, no incident on a VM, nothing in the memory, never
     merged; the data plane keeps its anchor;
   - the Discord card names its target, says what could not be read, and no longer repeats its
-    paragraph under « Pourquoi rien n'est exécuté »; one thread for the identities.
+    paragraph under « Why nothing runs »; one thread for the identities.
 Mutants M4270–M4279 (scripts/mutants/AL1c.py).
 """
 from __future__ import annotations
@@ -543,24 +543,24 @@ def test_the_discord_card_names_its_target_and_says_its_paragraph_once():
     card = _card(sig)
     description, fields = _embed_body(card)
     by = dict((n, v) for n, v, _ in fields)
-    assert "NSG `nsg-celebrimbor`" in by["Ressource visée"]
-    assert "`vm-celebrimbor-bree`" in by["Ressource visée"] and "`vm-celebrimbor-gondolin`" in by["Ressource visée"]
-    assert "Ressource" not in by                              # never « vm-celebrimbor-bree » alone
+    assert "NSG `nsg-celebrimbor`" in by["Resource concerned"]
+    assert "`vm-celebrimbor-bree`" in by["Resource concerned"] and "`vm-celebrimbor-gondolin`" in by["Resource concerned"]
+    assert "Resource" not in by                              # never « vm-celebrimbor-bree » alone
     # The paragraph once: the description holds it, the field under it says only why nothing runs.
     assert "Plan de contrôle" in description
-    why = by["Pourquoi rien n'est exécuté"]
+    why = by["Why nothing runs"]
     assert "Plan de contrôle : une opération" not in why and "Détection seule" in why
     # An identity: named, its object id with it; a limit said.
     ident = card_target.identity_target(_entra("credential"))
     _, fields = _embed_body({**card, "escalation_type": "identity_change", "resource_id": ident["id"],
                              "target": ident})
     by = dict((n, v) for n, v, _ in fields)
-    assert by["Identité visée"].startswith("Application `eregion-bench-test`") and APP_OID in by["Identité visée"]
+    assert by["Identity concerned"].startswith("Application `eregion-bench-test`") and APP_OID in by["Identity concerned"]
     sig = _poll("snapshot-by-unexpected-caller", [_activity(SNAP_OP, SNAP)], azure={**AZURE, "snapshot_source": {}})[0]
     _, fields = _embed_body(_card(sig))
     by = dict((n, v) for n, v, _ in fields)
-    assert by["Ressource visée"].startswith("groupe de ressources `rg-celebrimbor`")
-    assert "does not name the snapshot's source disk" in by["Limite"]
+    assert by["Resource concerned"].startswith("resource group `rg-celebrimbor`")
+    assert "does not name the snapshot's source disk" in by["Limit"]
 
 
 def test_the_discord_card_names_eight_vms_an_nsg_covers_and_counts_the_rest():
@@ -572,18 +572,18 @@ def test_the_discord_card_names_eight_vms_an_nsg_covers_and_counts_the_rest():
     azure = {**AZURE, "nsg_vms": {_low(NSG): [_low(v) for v in vms]}}
     sig = _poll("nsg-change-outside-glorfindel", [_activity(NSG_OP, NSG)], azure=azure, vms=vms)[0]
     assert len(sig["context"]["target"]["vm_names"]) == 10      # the card keeps them all
-    shown = dict((n, v) for n, v, _ in _embed_body(_card(sig))[1])["Ressource visée"]
+    shown = dict((n, v) for n, v, _ in _embed_body(_card(sig))[1])["Resource concerned"]
     assert all(f"`vm-{i:02d}`" in shown for i in range(8))
     assert "`vm-08`" not in shown and "`vm-09`" not in shown
-    assert shown.endswith(" et 2 autre(s)")
+    assert shown.endswith(" and 2 other(s)")
     # Long names: the field stays under Discord's 1024, or the whole embed is refused.
     long = {"kind": "nsg", "id": NSG, "name": "n" * 300, "via": "v" * 300, "vm_names": ["x" * 300] * 10}
-    shown = dict((n, v) for n, v, _ in _embed_body({**_card(sig), "target": long})[1])["Ressource visée"]
+    shown = dict((n, v) for n, v, _ in _embed_body({**_card(sig), "target": long})[1])["Resource concerned"]
     # The VMs named whole, never one cut in its escape (an open backtick), the rest counted.
     assert len(shown) <= 1024 and shown.startswith("NSG `" + "n" * 120)
     named = shown.count("`" + "x" * 120 + "`")
     assert 0 < named < 8 and shown.count("`") == 2 * (named + 1)
-    assert shown.endswith(f" et {10 - named} autre(s)")
+    assert shown.endswith(f" and {10 - named} other(s)")
 
 
 def test_a_card_filed_before_al1c_says_it_may_not_be_about_its_vm():
@@ -594,10 +594,10 @@ def test_a_card_filed_before_al1c_says_it_may_not_be_about_its_vm():
     by = dict((n, v) for n, v, _ in _embed_body(old)[1])
     # Filed on the first VM online — or on the VM itself (a role on it, a signal of `respond`):
     # the card cannot tell which, and never says « not about it » (review, AL1c).
-    assert "la détection peut ne pas la viser" in by["Ressource"]
-    assert "ne la vise pas" not in by["Ressource"]
+    assert "the detection may not concern it" in by["Resource"]
+    assert "does not concern it" not in by["Resource"]
     data = {**old, "escalation_type": "low_confidence", "action": "isolate_vm"}
-    assert dict((n, v) for n, v, _ in _embed_body(data)[1])["Ressource"] == "`vm-celebrimbor-bree`"
+    assert dict((n, v) for n, v, _ in _embed_body(data)[1])["Resource"] == "`vm-celebrimbor-bree`"
 
 
 def test_the_names_on_the_discord_card_are_escaped():
@@ -606,7 +606,7 @@ def test_the_names_on_the_discord_card_are_escaped():
     ident = card_target.identity_target({**_entra("credential"), "TargetName": "**@everyone** [x](http://e)"})
     _, fields = _embed_body({"id": "e", "action": "", "escalation_type": "identity_change",
                              "resource_id": ident["id"], "target": ident, "explanation": "", "reason": ""})
-    shown = dict((n, v) for n, v, _ in fields)["Identité visée"]
+    shown = dict((n, v) for n, v, _ in fields)["Identity concerned"]
     assert "@everyone" not in shown and "`" + "**@​everyone** [x](http://e)" + "`" in shown
 
 
@@ -616,7 +616,7 @@ def test_every_identity_card_shares_one_thread_and_a_resource_card_its_own():
     a = card_target.identity_target(_entra("credential"))
     b = card_target.identity_target(_entra("consent"))
     assert _thread_key({"resource_id": a["id"]}) == _thread_key({"resource_id": b["id"]}) == "entra:identities"
-    assert _thread_name("entra:identities") == "Entra ID — identités"
+    assert _thread_name("entra:identities") == "Entra ID — identities"
     assert _thread_key({"resource_id": NSG}) == NSG and _thread_name(NSG) == "nsg-celebrimbor"
     # A card from before AL1c stays in the thread of the VM it was posted in.
     assert _thread_key({"resource_id": BREE, "escalation_type": "identity_change"}) == BREE

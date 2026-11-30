@@ -143,8 +143,8 @@ def test_the_bot_stopped_the_webhook_says_the_action_once_with_the_role_pinged(a
     [card] = _cards()
     [msg] = _relayed(bot_set)
     assert len(bot_set) == 1                                            # nothing else in the channel
-    assert msg["content"].startswith(f"<@&{ROLE}> ✅ **VM isolée du réseau ✓** · `web`")
-    assert f"Carte à juger : {card['id'][:8]}" in msg["content"] and "Le bot Discord se tait" in msg["content"]
+    assert msg["content"].startswith(f"<@&{ROLE}> ✅ **VM isolated from the network ✓** · `web`")
+    assert f"Card to judge: {card['id'][:8]}" in msg["content"] and "The Discord bot is silent" in msg["content"]
     assert msg["allowed_mentions"] == {"parse": [], "roles": [str(ROLE)]}
     n = _announcement()
     assert n["via"] == "webhook" and n["relayed"]["why"] == "absent" and n["relayed"]["ping"] is True
@@ -207,7 +207,7 @@ def test_the_bot_back_posts_the_card_without_a_second_ping_and_never_the_announc
     threads, said = _bot_returns(card)
     assert said == 0                                                    # the announcement: never twice
     [msg] = threads[WEB.lower()].sent                                   # one message: the card
-    assert msg["embed"].title.startswith("✅ VM isolée du réseau") and msg["content"] is None
+    assert msg["embed"].title.startswith("✅ VM isolated from the network") and msg["content"] is None
     assert "allowed_mentions" not in msg and _pings(threads) == []
     assert len(_relayed(bot_set)) == 1
 
@@ -221,8 +221,8 @@ def test_the_card_still_pings_when_the_webhook_could_not(azure, bot_set, monkeyp
     [card] = _cards()
     [sent] = bot_set
     assert sent["url"] == "https://hooks.example.invalid/eregion" and "content" not in sent
-    assert sent["text"].startswith(":white_check_mark: *VM isolée du réseau ✓*") and "<@&" not in sent["text"]
-    assert "Le bot Discord se tait" in sent["text"]
+    assert sent["text"].startswith(":white_check_mark: *VM isolated from the network ✓*") and "<@&" not in sent["text"]
+    assert "The Discord bot is silent" in sent["text"]
     assert _announcement()["relayed"]["ping"] is False
     threads, said = _bot_returns(card)
     assert said == 0 and len(_pings(threads)) == 1
@@ -412,7 +412,7 @@ def test_a_slack_fallback_keeps_the_card_and_the_run_with_a_long_explanation(azu
     _respond(c, _ransomware(), "isolate_vm", explanation="chiffrement " * 300)
     [card] = _cards()
     [sent] = bot_set
-    assert f"Carte à juger : {card['id'][:8]}" in sent["text"]
+    assert f"Card to judge: {card['id'][:8]}" in sent["text"]
     assert "Run watch-ransomware-disk-write-20261112T091600Z" in sent["text"]
 
 
@@ -481,7 +481,7 @@ def test_without_the_bot_the_webhook_says_it_as_in_jug1(azure, posts):
     _beat(0)
     _respond(c, _ransomware(), "isolate_vm")
     [sent] = posts
-    assert sent["text"].startswith(":robot_face: *VM isolée du réseau* ✓") and "relayed" not in _announcement()
+    assert sent["text"].startswith(":robot_face: *VM isolated from the network* ✓") and "relayed" not in _announcement()
     assert vm_notices.relay_pass() == 0
 
 
@@ -681,7 +681,7 @@ def test_the_watch_relays_at_its_housekeeping(monkeypatch):
 def _left_to_the_bot(key: str = "action:never-answered") -> None:
     """An action's announcement the bot never posted, recorded now: due at the next pass, the bot mute."""
     vm_notices._record({"key": key, "resource_id": WEB, "kind": vm_notices.ACTION_KIND,
-                        "title": "VM isolée du réseau", "text": "isolée seule", "level": "ok", "via": "bot",
+                        "title": "VM isolated from the network", "text": "isolée seule", "level": "ok", "via": "bot",
                         "at": datetime.now(timezone.utc).isoformat()})
 
 
@@ -1211,7 +1211,7 @@ def test_the_bot_mute_every_closure_goes_once_by_the_webhook_without_a_ping(bot_
     [msg] = _relayed(bot_set)
     assert len(bot_set) == 1 and msg["content"].startswith(head) and "<@&" not in msg["content"]
     assert msg["allowed_mentions"] == {"parse": [], "roles": []}
-    assert "Le bot Discord se tait" in msg["content"] and "TO JUDGE" not in msg["content"]
+    assert "The Discord bot is silent" in msg["content"] and "TO JUDGE" not in msg["content"]
     [n] = vm_notices._read()
     assert n["key"] == drain_watch.closure_key(WEB, ASKED) and n["kind"] == vm_notices.CLOSURE_KIND
     assert n["via"] == "webhook" and n["relayed"]["ping"] is False and n["relayed"]["sent"] is True

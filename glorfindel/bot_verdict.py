@@ -47,7 +47,7 @@ class VerdictButton(discord.ui.Button):
             await interaction.response.send_message(f"✗ {discord_text(_masked(exc, self.esc))}", ephemeral=True)
             return
         await _judged(self, interaction,
-                      f"{WORDS[self.cause or self.verdict]} — jugé par **{discord_text(interaction.user.display_name)}**")
+                      f"{WORDS[self.cause or self.verdict]} — judged by **{discord_text(interaction.user.display_name)}**")
 
 
 class SkipButton(discord.ui.Button):

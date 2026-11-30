@@ -28,25 +28,25 @@ def _held_block(**kw):
 
 def test_a_held_recommendation_never_reads_as_done():
     title = bot._embed_title(_held_block())
-    assert "Recommandé" in title and "non exécuté" in title and "bloquée" not in title
+    assert "Recommended" in title and "not executed" in title and "blocked" not in title
 
 
 def test_what_ran_or_was_tried_says_so():
     assert bot._embed_title({"action": "isolate_vm", "escalation_type": "verification_failed"}) \
-        == "🚨 VM isolée du réseau — vérification échouée"
-    assert "écriture refusée" in bot._embed_title({"action": "isolate_vm", "escalation_type": "write_blocked"})
+        == "🚨 VM isolated from the network — check failed"
+    assert "write refused" in bot._embed_title({"action": "isolate_vm", "escalation_type": "write_blocked"})
     assert bot._embed_title({"action": "posture_gap", "escalation_type": "posture_gap",
-                             "signal_id": "posture-x"}) == "🚨 Gap de posture"
+                             "signal_id": "posture-x"}) == "🚨 Posture gap"
 
 
 def test_the_body_carries_the_evidence_then_why_nothing_ran():
     description, fields = bot._embed_body(_held_block())
     names = dict((n, v) for n, v, _ in fields)
     assert description.startswith("13 failed SSH logins")
-    assert names["Cible"] == "`198.51.100.7:22`"
-    assert names["Règle"] == "`ssh-brute-force`" and names["Confiance"] == "95 %"
+    assert names["Target"] == "`198.51.100.7:22`"
+    assert names["Rule"] == "`ssh-brute-force`" and names["Confidence"] == "95%"
     # escaped for Discord (SEC6: tests/unit/test_chat_escaping.py): it shows « human_only »
-    assert names["Pourquoi rien n'est exécuté"] == "Mode human\\_only — action retenue"
+    assert names["Why nothing runs"] == "Mode human\\_only — action retenue"
     # an older card without an explanation falls back on its reason
     assert bot._embed_body(_held_block(explanation=""))[0] == "Mode human\\_only — action retenue"
 
@@ -99,7 +99,7 @@ def test_a_verdict_from_discord_is_recorded():
     assert stored["verdict"] == "right"
     assert stored["status"] == "resolved"          # one click: judged and acknowledged
     assert all(b.disabled for b in view.children)
-    assert _Followup.sent and "jugé par **jonathan**" in _Followup.sent[0]
+    assert _Followup.sent and "judged by **jonathan**" in _Followup.sent[0]
 
 
 def test_a_posted_message_is_remembered_and_its_buttons_come_back_after_a_restart():
@@ -141,10 +141,10 @@ def test_a_posted_message_is_remembered_and_its_buttons_come_back_after_a_restar
 
 
 def test_card_state_line_says_what_became_of_it():
-    assert bot._card_state_line({"status": "pending"}) == "en attente"
-    assert bot._card_state_line({"status": "resolved", "verdict": "right"}) == "jugée right · acquittée"
+    assert bot._card_state_line({"status": "pending"}) == "pending"
+    assert bot._card_state_line({"status": "resolved", "verdict": "right"}) == "judged right · acknowledged"
     line = bot._card_state_line({"status": "pending", "occurrences": 3, "last_seen": "2026-10-16T14:05:00+00:00"})
-    assert line == "en attente · 3× (dernière : 14:05 UTC)"
+    assert line == "pending · 3× (last: 14:05 UTC)"
 
 
 def test_a_card_handled_in_the_war_room_updates_its_discord_message():
@@ -188,8 +188,8 @@ def test_a_card_handled_in_the_war_room_updates_its_discord_message():
 
     thread = asyncio.run(scenario())
     embed, view = thread.edits[0]
-    state = next(f.value for f in embed.fields if f.name == "État")
-    assert state == "jugée right · acquittée"
+    state = next(f.value for f in embed.fields if f.name == "State")
+    assert state == "judged right · acknowledged"
     assert all(item.disabled for item in view.children)
     assert thread.archived and thread.archive_calls == 1
 
@@ -212,11 +212,11 @@ def test_the_weekly_summary_says_the_week():
               "disruptive": {"false_rate": 0.25},
               "by_rule": {"ssh-brute-force": {"right": 3, "wrong": 1, "unsure": 0, "unjudged": 0}}}
     text = bot._weekly_summary(report, 1, datetime(2026, 10, 19, 8, 0, tzinfo=timezone.utc))
-    assert "semaine du 12/10 au 19/10" in text and "**25 %**" in text
-    assert "`ssh-brute-force` : 3 right · 1 wrong" in text and "1 carte(s) à juger" in text
+    assert "week of 2026-10-12 to 2026-10-19" in text and "**25%**" in text
+    assert "`ssh-brute-force`: 3 right · 1 wrong" in text and "1 card(s) to judge" in text
     empty = bot._weekly_summary({"cards": 0, "judged": 0, "disruptive": {"false_rate": None}}, 0,
                                 datetime(2026, 10, 19, 8, 0, tzinfo=timezone.utc))
-    assert "**—**" in empty and "Rien à juger" in empty
+    assert "**—**" in empty and "Nothing to judge" in empty
 
 
 def test_the_weekly_summary_is_posted_once_on_monday(monkeypatch):
@@ -249,12 +249,12 @@ def test_the_embed_says_the_ip_was_seen_before_and_the_week_counts_attackers():
     from datetime import datetime, timezone
     _, fields = bot._embed_body(_held_block(recurrence={"previous": 2, "last_seen": "2026-10-17T07:35:00+00:00",
                                                         "last_verdict": "right"}))
-    seen = dict((n, v) for n, v, _ in fields)["Déjà vue"]
-    assert seen == "↻ même IP 2× en 7 jours — dernière le 2026-10-17 07:35 UTC, jugée right"
+    seen = dict((n, v) for n, v, _ in fields)["Seen before"]
+    assert seen == "↻ same IP 2× in 7 days — last on 2026-10-17 07:35 UTC, judged right"
     text = bot._weekly_summary({"cards": 4, "judged": 4, "disruptive": {"false_rate": 0.0},
                                 "blocks": {"cards": 4, "distinct_ips": 2}}, 0,
                                datetime(2026, 10, 19, 8, 0, tzinfo=timezone.utc))
-    assert "4 carte(s) pour 2 IP distincte(s)" in text
+    assert "4 card(s) for 2 distinct IP(s)" in text
 
 
 def _sync_bot(thread, esc_id):
@@ -380,7 +380,7 @@ def test_a_card_resolved_while_discord_archived_its_thread_is_still_greyed(monke
     assert asyncio.run(b._sync_messages()) == 1
     assert thread.refused == 1 and len(thread.edits) == 1   # reopened, then edited once
     embed, view = thread.edits[0]
-    assert next(f.value for f in embed.fields if f.name == "État") == "acquittée"
+    assert next(f.value for f in embed.fields if f.name == "State") == "acknowledged"
     # Acknowledged: its action, ack and command greyed; its verdict still to give (V-08).
     # JUG6: a judge's button by its id — the verdicts' and the Skip's.
     acts = [i for i in view.children if bot._button_kind(getattr(i, "custom_id", "")) != "judge"]
@@ -501,7 +501,7 @@ def test_a_click_from_someone_not_allowed_is_refused_said_and_logged(monkeypatch
     assert stored.get("verdict") is None and stored["status"] == "pending"   # nothing happened
     assert click.edits == [] and click.sent == []
     assert len(click.ephemeral) == 1 and click.ephemeral[0][1] is True
-    assert "refusé" in click.ephemeral[0][0] and "DISCORD_ALLOWED_USERS" in click.ephemeral[0][0]
+    assert "refused" in click.ephemeral[0][0] and "DISCORD_ALLOWED_USERS" in click.ephemeral[0][0]
     logged = log.getvalue()
     assert "Button refused" in logged and str(STRANGER) in logged and esc_id[:8] in logged
     assert "error" not in logged.lower()       # imladris-status counts errors
@@ -525,7 +525,7 @@ def test_without_a_list_every_button_refuses():
     esc_id = escalations.record("rule-ssh-brute-force-0123abcd", VM, "block_suspicious_ip", "mode_hold", "held")
     for policy in (bot.ButtonPolicy(), None):
         click = _press(_stored(esc_id), _User(ALLOWED), policy, _verdict_right)
-        assert "fermé par défaut" in click.ephemeral[0][0]
+        assert "closed by default" in click.ephemeral[0][0]
         click = _press(_stored(esc_id), _User(ALLOWED), policy,
                        lambda v: next(i for i in v.children if getattr(i, "custom_id", "") == "glorfindel_ack"))
         assert click.ephemeral and click.sent == []
@@ -568,7 +568,7 @@ def test_the_allowed_ids_come_from_the_environment(monkeypatch):
     from rich.console import Console
 
     sigterm = signal.getsignal(signal.SIGTERM)
-    for env, said in (({}, "fermé par défaut"), ({"DISCORD_ALLOWED_USERS": "111"}, "1 utilisateur(s)")):
+    for env, said in (({}, "closed by default"), ({"DISCORD_ALLOWED_USERS": "111"}, "1 user(s)")):
         log = io.StringIO()
         monkeypatch.setattr(bot, "_console", Console(file=log, width=200))
         for k in ("DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES"):
@@ -645,10 +645,10 @@ def test_a_button_of_a_card_settled_since_its_view_was_built_runs_nothing(monkey
 
     click = _press(built, _User(ALLOWED), policy, _revert)
     assert ran == [] and click.posted == [] and click.card_edits == []
-    assert len(click.ephemeral) == 1 and "Carte réglée" in click.ephemeral[0][0]
-    assert "acquittée" in click.ephemeral[0][0] and click.ephemeral[0][1] is True
+    assert len(click.ephemeral) == 1 and "Card settled" in click.ephemeral[0][0]
+    assert "acknowledged" in click.ephemeral[0][0] and click.ephemeral[0][1] is True
     click = _press(built, _User(ALLOWED), policy, _ack)
-    assert click.sent == [] and "Carte réglée" in click.ephemeral[0][0]
+    assert click.sent == [] and "Card settled" in click.ephemeral[0][0]
 
     # A restore's form opened before the card was settled: its confirmation runs nothing either.
     rid = escalations.record("rule-ransomware-0123abcd", VM, "restore_from_backup",
@@ -662,7 +662,7 @@ def test_a_button_of_a_card_settled_since_its_view_was_built_runs_nothing(monkey
         assert await view.interaction_check(click) is False
         return click
     click = asyncio.run(confirm())
-    assert ran == [] and "Carte réglée" in click.ephemeral[0][0]
+    assert ran == [] and "Card settled" in click.ephemeral[0][0]
 
     # The witness: the same click on a card still pending runs the command.
     live = _revert_card()
@@ -676,7 +676,7 @@ def test_a_verdict_given_already_is_not_given_again():
     built = _stored(esc_id)
     escalations.set_verdict(esc_id, "wrong", "")     # judged in the console since
     click = _press(built, _User(ALLOWED), policy, _verdict_right)
-    assert _stored(esc_id)["verdict"] == "wrong" and "déjà jugée (wrong)" in click.ephemeral[0][0]
+    assert _stored(esc_id)["verdict"] == "wrong" and "judged already (wrong)" in click.ephemeral[0][0]
 
 
 def test_a_card_whose_vm_left_the_discovery_has_no_live_button(monkeypatch):
@@ -691,7 +691,7 @@ def test_a_card_whose_vm_left_the_discovery_has_no_live_button(monkeypatch):
                                             datetime.now(timezone.utc).isoformat())])
     esc_id = _revert_card()
     click = _press(_stored(esc_id), _User(ALLOWED), policy, _revert)
-    assert ran == [] and "n'est plus dans la découverte" in click.ephemeral[0][0]
+    assert ran == [] and "is no longer in the discovery" in click.ephemeral[0][0]
     assert all(i.disabled for i in bot._build_view(_stored(esc_id), bot._known_vms()).children)
 
 
@@ -725,7 +725,7 @@ def test_a_message_not_re_armed_after_a_restart_answers_settled(monkeypatch):
         await view._scheduled_task(item, c)
         return c
     c = asyncio.run(click())
-    assert ran == [] and "Carte réglée" in c.ephemeral[0][0] and c.ephemeral[0][1] is True
+    assert ran == [] and "Card settled" in c.ephemeral[0][0] and c.ephemeral[0][1] is True
     old = (datetime.now(timezone.utc) - timedelta(days=bot._RESTORE_DAYS + 1)).isoformat()
     assert bot._views_to_restore([{"id": "x", "first_seen": old, "status": "pending"}], {"x": 1}) == []
 
@@ -793,7 +793,7 @@ def test_pending_lists_the_cards_to_the_allowed_only(monkeypatch):
         cmd = _Command(user, policy)
         asyncio.run(bot._pending_reply(cmd))
         ((text, ephemeral),) = cmd.replies
-        assert "refusé" in text and ephemeral is True and "vm-celebrimbor-bree" not in text, text
+        assert "refused" in text and ephemeral is True and "vm-celebrimbor-bree" not in text, text
     assert "refused" in log.getvalue() and str(STRANGER) in log.getvalue()
     for user in (_User(ALLOWED), _User(MEMBER, roles=(ROLE,))):
         cmd = _Command(user, bot.ButtonPolicy(users=frozenset({ALLOWED}), roles=frozenset({ROLE})))
@@ -811,9 +811,9 @@ def test_a_card_without_a_time_zone_stays_in_line_judged_never_acted_on():
     card = _card(id="untimed", first_seen=naive)
     assert [e["id"] for e, _ in bot._posted_within([card], {"untimed": 1})] == ["untimed"]
     assert bot._stale_reason(card, "judge") == ""
-    assert bot._stale_reason(card, "act") == "heure illisible (sans fuseau)"
+    assert bot._stale_reason(card, "act") == "time unreadable (no time zone)"
     assert [e["id"] for e, _ in bot._views_to_restore([card], {"untimed": 1})] == ["untimed"]
     # The witness: a card with a zone, its buttons live; an old one expired, both kinds.
     fresh, old = _card(id="fresh"), _card(id="old", first_seen="2020-01-01T00:00:00+00:00")
     assert bot._stale_reason(fresh, "act") == "" and bot._stale_reason(fresh, "judge") == ""
-    assert bot._stale_reason(old, "judge").startswith("expirée")
+    assert bot._stale_reason(old, "judge").startswith("expired")
