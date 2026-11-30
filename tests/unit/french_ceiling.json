@@ -116,22 +116,16 @@
    }
   },
   "S8": {
-   "ceiling": 796,
+   "ceiling": 343,
    "files": {
     "Makefile": 302,
     "infra/terraform/scripts/auditd.sh": 1,
     "infra/terraform/scripts/entra_bench_unit.py": 34,
     "infra/terraform/scripts/vm3_auditd.sh": 1,
     "infra/terraform/scripts/workload.sh": 1,
-    "scripts/adoption.py": 33,
-    "scripts/agent_token.py": 30,
-    "scripts/console_rotate.py": 28,
-    "scripts/credential_expiry.py": 14,
-    "scripts/doctor.py": 78,
-    "scripts/identity_map.py": 20,
-    "scripts/mobile.py": 157,
-    "scripts/operator_cidr.py": 10,
-    "scripts/pair_rotate.py": 87
+    "scripts/console_rotate.py": 1,
+    "scripts/mobile.py": 2,
+    "scripts/pair_rotate.py": 1
    }
   },
   "S9": {

@@ -352,7 +352,7 @@ def test_a_bench_in_order_lets_the_run_go(tmp_path, monkeypatch):
                  "dérive : « Eregion Glorfindel Restore Staging » attribué à la console sur le compte de transit"):
         assert said in oks, (said, out)
     assert any(o.startswith("Orodruin : armé, plafond max_duration_s=3600, max_injections=10") for o in oks)
-    assert any(o.startswith("les paires · console : secret valable jusqu'au") for o in oks)
+    assert any(o.startswith("les paires · console: secret valid until") for o in oks)
     assert out.splitlines()[-1].endswith("le run peut partir")
 
 
@@ -374,18 +374,18 @@ def test_the_console_s_secret_on_its_service_principal_is_seen_with_its_days_lef
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert ("les paires · console : secret valable jusqu'au 2026-12-06 (26 j), sur son principal de service"
+    assert ("les paires · console: secret valid until 2026-12-06 (26 d), on its service principal"
             in _marked(out, bs.OK)), out
-    assert "les paires · bot : secret valable jusqu'au 2027-01-08 (60 j), sur son application" in _marked(out, bs.OK)
-    assert "aucun secret" not in out
+    assert "les paires · bot: secret valid until 2027-01-08 (60 d), on its application" in _marked(out, bs.OK)
+    assert "no secret" not in out
     asked = [c for c in w.calls() if c[:3] == ["az", "ad", "sp"] or c[:3] == ["az", "ad", "app"]]
     assert sorted(c[3] for c in asked) == ["show"] * 4
 
 
 @pytest.mark.parametrize("held, said", [
-    ({"app": [], "sp": []}, "les paires · console : aucun secret ni certificat, ni sur son application ni sur "
-                            "son principal de service — la paire ne peut pas se connecter"),
-    ({"app": [], "sp": "fail"}, "les paires · console : date de fin illisible sur son principal de service "
+    ({"app": [], "sp": []}, "les paires · console: no secret nor certificate, neither on its application nor on its "
+                            "service principal — the pair cannot connect"),
+    ({"app": [], "sp": "fail"}, "les paires · console: end date unreadable on its service principal "
                                 "(ERROR: Resource '<id>' does not exist or one of its queried reference-property "
                                 "objects are not present.)"),
 ])
@@ -396,7 +396,7 @@ def test_a_console_pair_without_a_secret_or_unread_is_a_failure_never_none_read(
     assert code == 1, out + err
     assert said in _marked(out, bs.FAIL), out
     if held["sp"] == "fail":
-        assert "aucun secret" not in out
+        assert "no secret" not in out
 
 
 def test_h0_s_rights_read_wildcards_and_not_actions(tmp_path, monkeypatch):

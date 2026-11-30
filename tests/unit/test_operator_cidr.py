@@ -41,21 +41,21 @@ def test_one_public_address_in_32_passes(value):
 
 
 @pytest.mark.parametrize("value, said", [
-    ("0.0.0.0/0", "pas un /32"), ("0.0.0.0/1", "pas un /32"), ("128.0.0.0/1", "pas un /32"),
-    ("203.0.113.0/24", "pas un /32"), ("203.0.113.7/31", "pas un /32"), ("203.0.113.7", "pas un /32"),
-    ("::/0", "une IPv6"), ("2001:db8::7/128", "une IPv6"), ("/32", "pas une adresse IPv4"),
+    ("0.0.0.0/0", "not a /32"), ("0.0.0.0/1", "not a /32"), ("128.0.0.0/1", "not a /32"),
+    ("203.0.113.0/24", "not a /32"), ("203.0.113.7/31", "not a /32"), ("203.0.113.7", "not a /32"),
+    ("::/0", "an IPv6"), ("2001:db8::7/128", "an IPv6"), ("/32", "not an IPv4 address"),
     ("10.1.2.3/32", "10.0.0.0/8"), ("172.16.0.1/32", "172.16.0.0/12"), ("172.31.255.255/32", "172.16.0.0/12"),
     ("192.168.1.20/32", "192.168.0.0/16"), ("127.0.0.1/32", "127.0.0.0/8"), ("169.254.169.254/32", "169.254.0.0/16"),
     ("100.64.0.1/32", "100.64.0.0/10"), ("100.127.255.254/32", "100.64.0.0/10"), ("0.1.2.3/32", "0.0.0.0/8"),
     ("192.0.0.9/32", "192.0.0.0/24"), ("198.18.0.1/32", "198.18.0.0/15"), ("224.0.0.1/32", "224.0.0.0/4"),
-    ("255.255.255.255/32", "240.0.0.0/4"), ("203.0.113.256/32", "pas une adresse IPv4"),
-    ("203.0.113.07/32", "pas une adresse IPv4"), (" 203.0.113.7/32", "pas une adresse IPv4"),
-    ("203.0.113.7/32\n", "pas un /32"), ("$(touch x)/32", "pas une adresse IPv4"),
+    ("255.255.255.255/32", "240.0.0.0/4"), ("203.0.113.256/32", "not an IPv4 address"),
+    ("203.0.113.07/32", "not an IPv4 address"), (" 203.0.113.7/32", "not an IPv4 address"),
+    ("203.0.113.7/32\n", "not a /32"), ("$(touch x)/32", "not an IPv4 address"),
 ])
 def test_a_range_an_ipv6_a_private_or_reserved_address_is_refused(value, said):
     res = _script(value)
     assert res.returncode == 1 and res.stdout == ""
-    assert "OPERATOR_CIDR refusé" in res.stderr and said in res.stderr, res.stderr
+    assert "OPERATOR_CIDR refused" in res.stderr and said in res.stderr, res.stderr
 
 
 class _Service:
@@ -101,7 +101,7 @@ def test_without_operator_cidr_the_service_s_answer_is_checked_and_said(service)
     res = _script(url=svc.url)
     assert res.returncode == 0, res.stderr
     assert res.stdout == "203.0.113.9/32\n" and svc.asked == 1
-    assert "OPERATOR_CIDR non posé" in res.stderr and "un service tiers" in res.stderr
+    assert "OPERATOR_CIDR not set" in res.stderr and "a third-party service" in res.stderr
     assert "203.0.113.9" not in res.stderr                    # said, the address never printed but on stdout
 
 
@@ -114,12 +114,12 @@ def test_a_service_answer_that_is_not_one_public_address_is_refused_never_suffix
     """The old default: `$(shell curl …)/32` — an empty answer became « /32 », a range « …/24/32 »."""
     res = _script(url=service(body, status).url)
     assert res.returncode == 1 and res.stdout == ""
-    assert "OPERATOR_CIDR refusé" in res.stderr
+    assert "OPERATOR_CIDR refused" in res.stderr
 
 
 def test_a_service_that_does_not_answer_is_refused():
     res = _script(url="http://127.0.0.1:9/")
-    assert res.returncode == 1 and res.stdout == "" and "ne répond pas" in res.stderr
+    assert res.returncode == 1 and res.stdout == "" and "does not answer" in res.stderr
 
 
 def test_the_service_is_never_asked_when_operator_cidr_is_set(service):
@@ -186,7 +186,7 @@ def test_every_terraform_target_hands_the_checked_address(tmp_path, target):
 @pytest.mark.parametrize("value", ["0.0.0.0/1", "::/0", "10.0.0.5/32", "203.0.113.0/24"])
 def test_a_wide_or_private_operator_cidr_stops_every_terraform_target(tmp_path, target, value):
     res = _make(tmp_path, target, f"OPERATOR_CIDR={value}")
-    assert res.returncode != 0 and "OPERATOR_CIDR refusé" in res.stderr
+    assert res.returncode != 0 and "OPERATOR_CIDR refused" in res.stderr
     assert not re.search(r"^terraform (plan|apply|destroy)", res.stdout, re.M), res.stdout
 
 
@@ -195,10 +195,10 @@ def test_without_operator_cidr_the_service_answers_checked(tmp_path, service):
     svc = service(b"198.51.100.20\n")
     res = _make(tmp_path, "imladris-plan", environ={"EREGION_OPERATOR_IP_URL": svc.url})
     assert res.returncode == 0, res.stderr
-    assert "-var=operator_cidr=198.51.100.20/32" in res.stdout and "un service tiers" in res.stderr
+    assert "-var=operator_cidr=198.51.100.20/32" in res.stdout and "a third-party service" in res.stderr
     svc_bad = service(b"")
     res = _make(tmp_path, "orodruin-plan", environ={"EREGION_OPERATOR_IP_URL": svc_bad.url})
-    assert res.returncode != 0 and "terraform plan" not in res.stdout and "OPERATOR_CIDR refusé" in res.stderr
+    assert res.returncode != 0 and "terraform plan" not in res.stdout and "OPERATOR_CIDR refused" in res.stderr
 
 
 @needs_make
@@ -214,7 +214,7 @@ def test_operator_cidr_from_the_environment_is_read_too(tmp_path):
     res = _make(tmp_path, "imladris-plan", environ={"OPERATOR_CIDR": "203.0.113.8/32"})
     assert res.returncode == 0 and "-var=operator_cidr=203.0.113.8/32" in res.stdout
     res = _make(tmp_path, "imladris-plan", environ={"OPERATOR_CIDR": "0.0.0.0/0"})
-    assert res.returncode != 0 and "OPERATOR_CIDR refusé" in res.stderr
+    assert res.returncode != 0 and "OPERATOR_CIDR refused" in res.stderr
 
 
 def test_the_makefile_no_longer_suffixes_a_service_answer():

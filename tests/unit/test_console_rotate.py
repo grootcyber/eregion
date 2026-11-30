@@ -250,14 +250,14 @@ def test_a_rotation_changes_the_token_s_line_alone_restarts_the_console_alone_an
     assert (w.imladris / ".eregion-deploy.lock").exists()        # taken, as deploy.sh takes it
     # The console answers the new one, refuses the old one (read on Imladris, the tokens on stdin).
     assert (w.imladris / ".console-running").read_text() == new
-    assert any("accepte le nouveau jeton et refuse l'ancien" in s for s in w.said)
+    assert any("accepts the new token and refuses the old one" in s for s in w.said)
     probe = [c for c in w.calls("ssh") if c["argv"][-1] == cr.PROBE]
     assert len(probe) == 1 and probe[0]["stdin"] == f"{new}\n{OLD}\n"
     # The day to turn it again, on Imladris: 90 days after the draw, its name and a date only.
     assert w.noted() == {"pair": "console-token", "end": "2027-02-18T09:00:00Z", "noted_at": "2026-11-20T09:00:00Z",
                          "by": "imladris-console-rotate"}
     assert stat.S_IMODE((w.imladris / ".eregion-cd" / "expiry" / "console-token.json").stat().st_mode) == 0o600
-    assert any("à faire tourner le 2027-02-18" in s for s in w.said)
+    assert any("to rotate on 2027-02-18" in s for s in w.said)
     assert any("rappels · console-token" in s and "J-14 le 2027-02-04" in s for s in w.said)
     assert any("make imladris-url" in s for s in w.said)
     _never_shown(w, OLD, new)
@@ -277,7 +277,7 @@ def test_an_empty_new_name_and_the_token_under_the_former_one(tmp_path):
     w = World(tmp_path, host_env=f"EREGION_CONSOLE_TOKEN=\nANTHROPIC_API_KEY=k\nGLORFINDEL_WARROOM_TOKEN={OLD}\n")
     assert w.rotate() == 0, w.said
     assert w.host_env.read_text() == f"ANTHROPIC_API_KEY=k\nEREGION_CONSOLE_TOKEN={w.token()}\n"
-    assert any("ancien nom GLORFINDEL_WARROOM_TOKEN retiré" in s for s in w.said)
+    assert any("former name GLORFINDEL_WARROOM_TOKEN removed" in s for s in w.said)
 
 
 @pytest.mark.parametrize("mode", [0o600, 0o644])
@@ -339,7 +339,7 @@ def test_a_deployment_in_progress_refuses_the_restart_and_leaves_the_new_token_t
     with open(w.imladris / ".eregion-deploy.lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         assert w.rotate() == 1
-    assert "un déploiement est en cours" in w.said[-1] and "make imladris-console-rotate" in w.said[-1]
+    assert "a deployment is in progress" in w.said[-1] and "make imladris-console-rotate" in w.said[-1]
     assert w.calls("docker") == [] and w.noted() is None
     assert w.token() and w.token() != OLD                          # host.env holds the new one, to push again
 
@@ -372,7 +372,7 @@ def test_refused_in_a_code_session_before_anything(tmp_path, how):
         wt.mkdir(parents=True)
         ctx = w.ctx(cwd=wt)
     assert cr.rotate("", ctx) == 1
-    assert "refusé" in w.said[-1] and "Rien n'est lu, rien n'est écrit" in w.said[-1]
+    assert "refused" in w.said[-1] and "Nothing is read, nothing is written" in w.said[-1]
     assert w.host_env.read_bytes() == before and w.calls() == []
     assert cr.note("", w.ctx(env=w.env(EREGION_AGENT_SESSION="1"))) == 1 and w.noted() is None
 
@@ -380,15 +380,15 @@ def test_refused_in_a_code_session_before_anything(tmp_path, how):
 def test_the_guard_alone_refuses_a_code_session(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("EREGION_AGENT_SESSION", "1")
     assert cr.main(["guard", "imladris-console-rotate"]) == 1
-    assert "make imladris-console-rotate refusé" in capsys.readouterr().err
+    assert "make imladris-console-rotate refused" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("host_env, said", [
-    (None, "host.env manquant"),
-    ("AZURE_SUBSCRIPTION_ID=s\nGLORFINDEL_READ_ONLY=1\n", "aucun jeton de la console"),
-    ("EREGION_CONSOLE_TOKEN=\nGLORFINDEL_WARROOM_TOKEN=\n", "aucun jeton de la console"),
-    ("# EREGION_CONSOLE_TOKEN=only-a-comment\n", "aucun jeton de la console"),
-    (b"EREGION_CONSOLE_TOKEN=\xff\xfe\n", "illisible"),
+    (None, "host.env missing"),
+    ("AZURE_SUBSCRIPTION_ID=s\nGLORFINDEL_READ_ONLY=1\n", "no token of the console"),
+    ("EREGION_CONSOLE_TOKEN=\nGLORFINDEL_WARROOM_TOKEN=\n", "no token of the console"),
+    ("# EREGION_CONSOLE_TOKEN=only-a-comment\n", "no token of the console"),
+    (b"EREGION_CONSOLE_TOKEN=\xff\xfe\n", "unreadable"),
 ])
 def test_a_host_env_without_a_token_or_unreadable_refuses_before_anything(tmp_path, host_env, said):
     w = World(tmp_path, host_env=host_env)
@@ -403,7 +403,7 @@ def test_imladris_out_of_reach_refuses_before_anything(tmp_path):
     w = World(tmp_path)
     before = w.host_env.read_bytes()
     assert w.rotate(ssh="") == 1
-    assert "Imladris injoignable" in w.said[-1] and "rien n'est tiré" in w.said[-1]
+    assert "Imladris unreachable" in w.said[-1] and "nothing is drawn" in w.said[-1]
     assert w.host_env.read_bytes() == before and w.calls() == []
 
 
@@ -427,8 +427,8 @@ def test_a_push_that_fails_leaves_the_new_token_on_the_workstation_and_says_what
     new = w.token()
     assert new and new != OLD
     assert cr._checked(w.host_env, w.host_env) == ""              # host.env coherent: the push would take it
-    assert "la pose a échoué" in w.said[-1] and "make imladris-console-rotate" in w.said[-1]
-    assert "accepte encore l'ancien" in w.said[-1]
+    assert "the push failed" in w.said[-1] and "make imladris-console-rotate" in w.said[-1]
+    assert "still accepts the old one" in w.said[-1]
     assert w.calls("docker") == [] and w.noted() is None
     assert (w.imladris / ".console-running").read_text() == OLD
     _never_shown(w, OLD, new)
@@ -437,7 +437,7 @@ def test_a_push_that_fails_leaves_the_new_token_on_the_workstation_and_says_what
 def test_a_restart_that_fails_is_said_and_nothing_noted(tmp_path):
     w = World(tmp_path)
     assert w.rotate(env=w.env(FAKE_DOCKER_FAIL="1")) == 1
-    assert "ne redémarre pas" in w.said[-1] and w.noted() is None
+    assert "does not restart" in w.said[-1] and w.noted() is None
 
 
 def test_a_console_still_on_the_old_token_is_said_and_nothing_noted(tmp_path):
@@ -445,7 +445,7 @@ def test_a_console_still_on_the_old_token_is_said_and_nothing_noted(tmp_path):
     accepted — said, never taken for a rotation."""
     w = World(tmp_path)
     assert w.rotate(env=w.env(FAKE_STALE="1")) == 1
-    assert "ne répond pas comme attendu" in w.said[-1] and "le nouveau : 401, l'ancien : 200" in w.said[-1]
+    assert "does not answer as expected" in w.said[-1] and "the new one: 401, the old one: 200" in w.said[-1]
     assert w.noted() is None
 
 
@@ -471,7 +471,7 @@ def test_the_note_without_a_token_refuses(tmp_path):
 def test_the_note_without_the_cd_on_imladris_says_so(tmp_path):
     w = World(tmp_path, cd=False)
     assert cr.note("", w.ctx()) == 1
-    assert "son CD n'est pas installé" in w.said[-1] and "make imladris-console-token-note" in w.said[-1]
+    assert "its CD is not installed" in w.said[-1] and "make imladris-console-token-note" in w.said[-1]
 
 
 def test_an_agent_from_before_rot2_is_said_the_date_noted(tmp_path):
@@ -481,8 +481,21 @@ def test_an_agent_from_before_rot2_is_said_the_date_noted(tmp_path):
     agent.write_text(agent.read_text().replace(
         'REMIND_PAIRS = ("watch", "console", "bot", CONSOLE_TOKEN)', 'REMIND_PAIRS = ("watch", "console", "bot")'))
     assert cr.note("", w.ctx()) == 1
-    assert "d'avant ROT2" in w.said[-1] and "make imladris-cd-install" in w.said[-1]
+    assert "from before ROT2" in w.said[-1] and "make imladris-cd-install" in w.said[-1]
     assert w.noted() is not None
+
+
+@pytest.mark.parametrize("line", [
+    "  rappels · console-token : fin le 2027-02-18 (dans 90 j) ; J-14 le 2027-02-04",   # a CD from before ENG1h
+    "  reminders · console-token: ends on 2027-02-18 (in 90 d); D-14 on 2027-02-04",    # a CD from after it
+])
+def test_eng1i_the_cd_s_reminder_of_the_token_is_read_in_either_language(tmp_path, line):
+    """ENG1i (#1340): the CD of Imladris (ENG1h) says the token's reminder in French until it is reinstalled
+    after its translation, in English since; either way it knows the token — never said « from before ROT2 »."""
+    w = World(tmp_path)
+    (w.imladris / ".eregion-cd" / "eregion_cd.py").write_text(f"print({line!r})\n")
+    assert cr.note("", w.ctx()) == 0, w.said
+    assert line in w.said and not any("from before ROT2" in s for s in w.said)
 
 
 # ── the reminders, on Imladris ───────────────────────────────────────────────────────
@@ -592,7 +605,7 @@ def test_the_targets_are_phony_helped_guarded_and_never_expand_days(tmp_path):
         res = subprocess.run(["make", "--no-print-directory", "-C", str(ROOT), target,
                               f"DAYS=$(shell touch {pwned})"], capture_output=True, text=True, timeout=60, env=env,
                              stdin=subprocess.DEVNULL)
-        assert res.returncode != 0 and "refusé" in res.stderr, (target, res.stderr)
+        assert res.returncode != 0 and "refused" in res.stderr, (target, res.stderr)
         assert not pwned.exists(), target
 
 
@@ -649,7 +662,7 @@ def test_make_imladris_console_rotate_end_to_end_through_make_imladris_push(tmp_
                                                         "war-room"]]
     assert len(calls) == 3 and calls[0] == calls[1] and calls[0][-4:] == ["eregion-watch", "eregion-war-room",
                                                                           "eregion-bot", "eregion-restore"]
-    assert "accepte le nouveau jeton et refuse l'ancien" in said
+    assert "accepts the new token and refuses the old one" in said
     noted = w.noted()
     assert noted["pair"] == "console-token" and noted["by"] == "imladris-console-rotate"
     end = datetime.strptime(noted["end"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)

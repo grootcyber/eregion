@@ -59,8 +59,8 @@ PROVIDER_KEYS = {
 # The three services of Glorfindel, each its own principal (V-17, SEC11): the watch's pair is
 # required to read Azure; the console's and the bot's are optional, never half set — the bot's
 # absence is not even said (`make profile-discover` does not start it).
-PAIRS = (("GLORFINDEL", "la watch", True, True), ("EREGION_CONSOLE", "la console", False, True),
-         ("GLORFINDEL_BOT", "le bot", False, False))
+PAIRS = (("GLORFINDEL", "the watch", True, True), ("EREGION_CONSOLE", "the console", False, True),
+         ("GLORFINDEL_BOT", "the bot", False, False))
 # The directories the services mount, made as the operator by `make glorfindel-start` — left to
 # docker, they would be root's (Makefile, RUNS_DIRS ; docs/profils/README.md).
 STATE_DIRS = (".glorfindel", ".glorfindel/injectors", ".cache/chroma", ".eregion",
@@ -155,55 +155,55 @@ class Probes:
 # ── The checks ─────────────────────────────────────────────────────────────────────
 
 def tools(profile: str, p: Probes, repo: Path) -> list[Check]:
-    g = "outils"
+    g = "tools"
     out = []
     version = ".".join(str(n) for n in p.python)
     out.append(Check(g, f"python {version} (≥ 3.11)", OK) if tuple(p.python[:2]) >= PYTHON_MIN
-               else Check(g, f"python {version} : 3.11 ou plus attendu", FAIL,
-                          "installer Python 3.11 ou plus, puis python3 --version"))
+               else Check(g, f"python {version}: 3.11 or later expected", FAIL,
+                          "install Python 3.11 or later, then python3 --version"))
     if profile == "discover":
         if not p.which("docker"):
-            out.append(Check(g, "docker absent", FAIL, "installer Docker : https://docs.docker.com/get-docker/"))
+            out.append(Check(g, "docker absent", FAIL, "install Docker: https://docs.docker.com/get-docker/"))
         else:
             # Without a daemon, `docker info --format` still exits 0 (measured at the replay,
             # docker 27.3): only a server version printed says the daemon answered.
             r = p.run(["docker", "info", "--format", "{{.ServerVersion}}"])
-            out.append(Check(g, "docker répond", OK) if r is not None and r.returncode == 0 and r.stdout.strip()
-                       else Check(g, "docker installé, mais son démon ne répond pas", FAIL,
-                                  "démarrer Docker ; sous Linux, ton utilisateur dans le groupe docker "
-                                  "(sudo usermod -aG docker $USER, puis rouvrir la session)"))
+            out.append(Check(g, "docker answers", OK) if r is not None and r.returncode == 0 and r.stdout.strip()
+                       else Check(g, "docker installed, but its daemon does not answer", FAIL,
+                                  "start Docker; under Linux, your user in the docker group "
+                                  "(sudo usermod -aG docker $USER, then open the session again)"))
             r = p.run(["docker", "compose", "version"])
             out.append(Check(g, "docker compose", OK) if r is not None and r.returncode == 0
                        else Check(g, "docker compose absent", FAIL,
-                                  "installer le greffon compose : https://docs.docker.com/compose/install/"))
+                                  "install the compose plugin: https://docs.docker.com/compose/install/"))
     out.append(Check(g, "az (Azure CLI)", OK) if p.which("az")
-               else Check(g, "az absent : " + ("Terraform s'authentifie par lui, les rôles et orodruin-fingerprint l'appellent"
-                                              if profile == "bench" else "il crée le principal et lit l'espace Log Analytics"),
+               else Check(g, "az absent: " + ("Terraform authenticates through it, the roles and orodruin-fingerprint call it"
+                                              if profile == "bench" else "it makes the principal and reads the Log Analytics workspace"),
                           FAIL,
-                          "installer Azure CLI : https://learn.microsoft.com/cli/azure/install-azure-cli, puis az login"))
+                          "install Azure CLI: https://learn.microsoft.com/cli/azure/install-azure-cli, then az login"))
     if profile == "bench":
         for tool, why, fix in (
-                ("terraform", "il construit le banc, Imladris et Orodruin",
-                 "installer Terraform 1.5 ou plus : https://developer.hashicorp.com/terraform/install"),
-                ("ssh", "chaque commande vers Imladris et Orodruin", "installer le client OpenSSH")):
-            out.append(Check(g, tool, OK) if p.which(tool) else Check(g, f"{tool} absent : {why}", FAIL, fix))
+                ("terraform", "it builds the bench, Imladris and Orodruin",
+                 "install Terraform 1.5 or later: https://developer.hashicorp.com/terraform/install"),
+                ("ssh", "every command to Imladris and Orodruin", "install the OpenSSH client")):
+            out.append(Check(g, tool, OK) if p.which(tool) else Check(g, f"{tool} absent: {why}", FAIL, fix))
         out.append(Check(g, ".venv (make install)", OK) if (repo / ".venv" / "bin" / "python").exists()
-                   else Check(g, ".venv absent : make imladris-env, -push et watch-key le lancent", FAIL,
+                   else Check(g, ".venv absent: make imladris-env, -push and watch-key run it", FAIL,
                               "make install"))
     out.append(Check(g, "direnv", OK) if p.which("direnv")
-               else Check(g, "direnv absent (optionnel)", WARN,
-                          "sans lui, dans chaque terminal : set -a; . ./.envrc; set +a"))
+               else Check(g, "direnv absent (optional)", WARN,
+                          "without it, in each terminal: set -a; . ./.envrc; set +a"))
     return out
 
 
 def _id(name: str, env: Mapping[str, str], g: str, fix: str) -> Check:
     value = env.get(name, "")
     if not value:
-        return Check(g, f"{name} vide", FAIL, fix)
+        return Check(g, f"{name} empty", FAIL, fix)
     if example_value(value):
-        return Check(g, f"{name} : la valeur d'exemple de .envrc.example", FAIL, fix)
+        return Check(g, f"{name}: the example value of .envrc.example", FAIL, fix)
     if not _GUID.match(value.strip()):
-        return Check(g, f"{name} n'a pas la forme d'un identifiant Azure", FAIL, fix)
+        return Check(g, f"{name} does not have the form of an Azure identifier", FAIL, fix)
     return Check(g, f"{name}", OK)
 
 
@@ -214,69 +214,69 @@ def _pair(prefix: str, who: str, required: bool, env: Mapping[str, str], g: str,
     start) — half set, it always fails."""
     cid, sec = f"{prefix}_AZURE_CLIENT_ID", f"{prefix}_AZURE_CLIENT_SECRET"
     have = (filled(env.get(cid)), filled(env.get(sec)))
-    fix = (f"les deux, ou aucun : export {cid}=<appId> et {sec}=<password> "
+    fix = (f"both, or neither: export {cid}=<appId> and {sec}=<password> "
            "(az ad sp create-for-rbac, docs/demarrer/bleu.md)")
     if have == (True, True):
-        return Check(g, f"principal de {who} ({cid}, {sec})", OK)
+        return Check(g, f"principal of {who} ({cid}, {sec})", OK)
     if have == (False, False) and not (env.get(cid) or env.get(sec)):
         if required:
-            return Check(g, f"aucun principal pour {who} : elle ne lirait rien sur Azure", FAIL, fix)
+            return Check(g, f"no principal for {who}: it would read nothing on Azure", FAIL, fix)
         if optional_said:
-            return Check(g, f"aucun principal pour {who} (optionnel : sans lui, sa page Audit ne lit rien)", WARN,
-                         f"le même principal Reader que la watch convient : {cid}, {sec}")
+            return Check(g, f"no principal for {who} (optional: without it, its Audit page reads nothing)", WARN,
+                         f"the same Reader principal as the watch's will do: {cid}, {sec}")
         return None
-    return Check(g, f"{cid} / {sec} : paire incomplète, ou une valeur d'exemple", FAIL, fix)
+    return Check(g, f"{cid} / {sec}: a pair half set, or an example value", FAIL, fix)
 
 
-def model(env: Mapping[str, str], g: str = "modèle", *, docker: bool = True) -> list[Check]:
+def model(env: Mapping[str, str], g: str = "model", *, docker: bool = True) -> list[Check]:
     name = env.get("GLORFINDEL_LLM_MODEL", "")
     provider = (name.split("/", 1)[0] if "/" in name else DEFAULT_PROVIDER) if name else DEFAULT_PROVIDER
     if provider == "ollama":
         base = env.get("GLORFINDEL_LLM_BASE_URL", "")
         if not base:
-            return [Check(g, "ollama : GLORFINDEL_LLM_BASE_URL vide", FAIL,
-                          "export GLORFINDEL_LLM_BASE_URL=http://<hôte d'Ollama>:11434")]
+            return [Check(g, "ollama: GLORFINDEL_LLM_BASE_URL empty", FAIL,
+                          "export GLORFINDEL_LLM_BASE_URL=http://<Ollama's host>:11434")]
         if docker and re.search(r"//(localhost|127\.0\.0\.1)\b", base):
-            return [Check(g, "ollama sur localhost : dans le conteneur, localhost est le conteneur", FAIL,
-                          "l'adresse de l'hôte vue du conteneur (Docker Desktop : http://host.docker.internal:11434)")]
-        return [Check(g, "ollama : GLORFINDEL_LLM_BASE_URL (rien ne part de la machine)", OK)]
+            return [Check(g, "ollama on localhost: in the container, localhost is the container", FAIL,
+                          "the host's address as the container sees it (Docker Desktop: http://host.docker.internal:11434)")]
+        return [Check(g, "ollama: GLORFINDEL_LLM_BASE_URL (nothing leaves the machine)", OK)]
     keys = PROVIDER_KEYS.get(provider)
     if keys is None:
-        return [Check(g, f"fournisseur « {provider} » : sa clé n'est pas vérifiée ici", WARN,
-                      "la variable que LiteLLM lit pour lui")]
+        return [Check(g, f"provider “{provider}”: its key is not checked here", WARN,
+                      "the variable LiteLLM reads for it")]
     missing = [k for k in keys if not filled(env.get(k))]
     if missing:
-        return [Check(g, f"{provider} : {', '.join(missing)} vide ou valeur d'exemple", FAIL,
-                      f"export {missing[0]}=… dans .envrc ; ou un modèle local : "
-                      "GLORFINDEL_LLM_MODEL=ollama/<modèle> et GLORFINDEL_LLM_BASE_URL")]
-    return [Check(g, f"{provider} : {', '.join(keys)}", OK)]
+        return [Check(g, f"{provider}: {', '.join(missing)} empty or an example value", FAIL,
+                      f"export {missing[0]}=… in .envrc; or a local model: "
+                      "GLORFINDEL_LLM_MODEL=ollama/<model> and GLORFINDEL_LLM_BASE_URL")]
+    return [Check(g, f"{provider}: {', '.join(keys)}", OK)]
 
 
 def variables(profile: str, env: Mapping[str, str]) -> list[Check]:
     g = "variables"
     out = [_id("AZURE_SUBSCRIPTION_ID", env, g,
-               "export AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv) dans .envrc, puis direnv allow")]
+               "export AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv) in .envrc, then direnv allow")]
     if profile == "discover":
         out.append(_id("AZURE_TENANT_ID", env, g,
-                       "export AZURE_TENANT_ID=$(az account show --query tenantId -o tsv) dans .envrc"))
+                       "export AZURE_TENANT_ID=$(az account show --query tenantId -o tsv) in .envrc"))
         out += [c for prefix, who, required, said in PAIRS
                 if (c := _pair(prefix, who, required, env, g, said)) is not None]
         ro = env.get("GLORFINDEL_READ_ONLY", "")
-        out.append(Check(g, "GLORFINDEL_READ_ONLY : aucune écriture vers Azure", OK)
+        out.append(Check(g, "GLORFINDEL_READ_ONLY: no write to Azure", OK)
                    if ro.strip().lower() not in SWITCH_OFF
-                   else Check(g, "GLORFINDEL_READ_ONLY n'est pas posé : l'observation le demande", FAIL,
-                              "export GLORFINDEL_READ_ONLY=1 dans .envrc"))
+                   else Check(g, "GLORFINDEL_READ_ONLY is not set: the observation asks for it", FAIL,
+                              "export GLORFINDEL_READ_ONLY=1 in .envrc"))
         out += model(env)
     else:
         fp = env.get("ORO_SSH_FINGERPRINT", "")
         out.append(Check(g, "ORO_SSH_FINGERPRINT", OK) if _SSH_FINGERPRINT.match(fp)
-                   else Check(g, "ORO_SSH_FINGERPRINT vide ou mal formé : aucune commande ne part vers Orodruin",
-                              FAIL, "make orodruin-fingerprint, puis sa ligne export dans .envrc"))
+                   else Check(g, "ORO_SSH_FINGERPRINT empty or malformed: no command leaves for Orodruin",
+                              FAIL, "make orodruin-fingerprint, then its export line in .envrc"))
         # SEC-C: a failure, as Orodruin's — the bench profile holds Imladris (its host.env is required
         # below), and without the fingerprint no command reaches it, make bench-* included.
         out.append(Check(g, "HOST_SSH_FINGERPRINT", OK) if _SSH_FINGERPRINT.match(env.get("HOST_SSH_FINGERPRINT", ""))
-                   else Check(g, "HOST_SSH_FINGERPRINT vide ou mal formé : aucune commande ne part vers Imladris (SEC-C)",
-                              FAIL, "make imladris-fingerprint, puis sa ligne export dans .envrc"))
+                   else Check(g, "HOST_SSH_FINGERPRINT empty or malformed: no command leaves for Imladris (SEC-C)",
+                              FAIL, "make imladris-fingerprint, then its export line in .envrc"))
     return out
 
 
@@ -284,40 +284,40 @@ def configuration(repo: Path, profile: str = "discover") -> list[Check]:
     g = "configuration"
     path = repo / "glorfindel-config.yaml"
     # On the bench, the file is Celebrimbor's fragment (its workspace, its vault) — not the example.
-    make = ("make celebrimbor-output, son fragment dans glorfindel-config.yaml" if profile == "bench"
+    make = ("make celebrimbor-output, its fragment in glorfindel-config.yaml" if profile == "bench"
             else "cp glorfindel-config.yaml.example glorfindel-config.yaml")
     if path.is_dir():
-        return [Check(g, "glorfindel-config.yaml est un dossier : docker l'a créé, le fichier manquait", FAIL,
-                      f"rmdir glorfindel-config.yaml, puis {make}")]
+        return [Check(g, "glorfindel-config.yaml is a directory: docker made it, the file was missing", FAIL,
+                      f"rmdir glorfindel-config.yaml, then {make}")]
     if not path.is_file():
-        return [Check(g, "glorfindel-config.yaml absent : la watch ne détecterait rien", FAIL, make)]
+        return [Check(g, "glorfindel-config.yaml absent: the watch would detect nothing", FAIL, make)]
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as e:
-        return [Check(g, f"glorfindel-config.yaml illisible ({type(e).__name__})", FAIL,
-                      "ls -l glorfindel-config.yaml : à ton nom, lisible")]
+        return [Check(g, f"glorfindel-config.yaml unreadable ({type(e).__name__})", FAIL,
+                      "ls -l glorfindel-config.yaml: yours, readable")]
     out = []
     try:
         from glorfindel.config import ConfigError, load_glorfindel_config
     except ImportError:
-        out.append(Check(g, "lecture stricte de la configuration non faite (sans le venv)", WARN,
-                         "make install, puis make doctor"))
+        out.append(Check(g, "the strict read of the configuration not done (without the venv)", WARN,
+                         "make install, then make doctor"))
         workspaces = re.findall(r"^\s*workspace_id:\s*[\"']?([^\"'#\s]*)", text, re.M)
     else:
         try:
             cfg = load_glorfindel_config(path)
         except ConfigError as e:
             first = str(e).splitlines()[0][:300]
-            return [Check(g, f"glorfindel-config.yaml refusé par la watch : {first}", FAIL,
-                          "corriger le fichier (glorfindel-config.yaml.example, docs/operations.md, « Configuration »)")]
-        out.append(Check(g, "glorfindel-config.yaml lu comme la watch le lit", OK))
+            return [Check(g, f"glorfindel-config.yaml refused by the watch: {first}", FAIL,
+                          "fix the file (glorfindel-config.yaml.example, docs/operations.md, “Configuration”)")]
+        out.append(Check(g, "glorfindel-config.yaml read as the watch reads it", OK))
         workspaces = [b.workspace_id for b in cfg.monitoring_backends
                       if getattr(b, "type", "") == "azure_monitor"]
     good = [w for w in workspaces if w and w != WORKSPACE_PLACEHOLDER and _GUID.match(w)]
-    out.append(Check(g, "l'espace Log Analytics renseigné (workspace_id)", OK) if good
-               else Check(g, "aucun workspace_id renseigné : la watch ne lirait aucun journal", FAIL,
+    out.append(Check(g, "the Log Analytics workspace filled in (workspace_id)", OK) if good
+               else Check(g, "no workspace_id filled in: the watch would read no log", FAIL,
                           make if profile == "bench" else
-                          "az monitor log-analytics workspace show -g <groupe> -n <espace> --query customerId -o tsv "
+                          "az monitor log-analytics workspace show -g <group> -n <workspace> --query customerId -o tsv "
                           "→ monitoring_backends[0].workspace_id"))
     return out
 
@@ -329,18 +329,18 @@ def _dir_check(path: Path, label: str, uid: int, fix_owner: str, g: str) -> Chec
     except FileNotFoundError:
         return None
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        return Check(g, f"{label} n'est pas un dossier (un lien ?) : rien n'y est monté", FAIL,
-                     f"le retirer à la main ({label}), puis make profile-discover le recrée")
+        return Check(g, f"{label} is not a directory (a link?): nothing is mounted there", FAIL,
+                     f"remove it by hand ({label}), then make profile-discover makes it again")
     if st.st_uid != uid:
-        return Check(g, f"{label} n'est pas à ton nom (uid {st.st_uid}) : docker l'a créé ?", FAIL, fix_owner)
+        return Check(g, f"{label} is not yours (uid {st.st_uid}): did docker make it?", FAIL, fix_owner)
     if label.endswith("watch-key") and st.st_mode & 0o077:
-        return Check(g, f"{label} lisible par d'autres : la watch refuse d'y tirer sa clé", FAIL,
+        return Check(g, f"{label} readable by others: the watch refuses to draw its key there", FAIL,
                      f"chmod 700 {label}")
     return None
 
 
 def state(home: Path, repo: Path, uid: int) -> list[Check]:
-    g = "dossiers d'état"
+    g = "state directories"
     bad = []
     for rel in STATE_DIRS:
         fix = ('sudo chown -R "$(id -u):$(id -g)" ~/.eregion' if rel.startswith(".eregion")
@@ -352,36 +352,36 @@ def state(home: Path, repo: Path, uid: int) -> list[Check]:
         c = _dir_check(repo / rel, rel, uid, "make fix-state-ownership", g)
         if c:
             bad.append(c)
-    return bad or [Check(g, "à ton nom, ou absents (make profile-discover les crée)", OK)]
+    return bad or [Check(g, "yours, or absent (make profile-discover makes them)", OK)]
 
 
 def port(env: Mapping[str, str], p: Probes) -> list[Check]:
     g = "port"
     raw = env.get("EREGION_CONSOLE_PORT", "") or str(CONSOLE_PORT)
     if not raw.isdigit() or not 0 < int(raw) < 65536:
-        return [Check(g, "EREGION_CONSOLE_PORT n'est pas un port", FAIL, "unset EREGION_CONSOLE_PORT (7007 par défaut)")]
+        return [Check(g, "EREGION_CONSOLE_PORT is not a port", FAIL, "unset EREGION_CONSOLE_PORT (7007 by default)")]
     n = int(raw)
     if p.port_free(n):
-        return [Check(g, f"{n} libre pour la console", OK)]
+        return [Check(g, f"{n} free for the console", OK)]
     r = p.run(["docker", "ps", "--filter", f"publish={n}", "--format", "{{.Names}}"])
     names = r.stdout.split() if r is not None and r.returncode == 0 else []
     if any(name.endswith("-war-room") for name in names):
-        return [Check(g, f"{n} : la console d'Eregion y tourne déjà", OK)]
-    return [Check(g, f"{n} pris par un autre programme (une console lancée hors de docker ?)", FAIL,
-                  f"le libérer, ou EREGION_CONSOLE_PORT=<port libre> make profile-discover (ss -ltnp | grep {n})")]
+        return [Check(g, f"{n}: Eregion's console already runs there", OK)]
+    return [Check(g, f"{n} taken by another program (a console started outside docker?)", FAIL,
+                  f"free it, or EREGION_CONSOLE_PORT=<a free port> make profile-discover (ss -ltnp | grep {n})")]
 
 
 def bench(repo: Path, env: Mapping[str, str]) -> list[Check]:
-    g = "le banc"
+    g = "the bench"
     out = []
     tf = env_file(repo / TFVARS)
     if tf is None:
         out.append(Check(g, f"{TFVARS} absent", FAIL,
-                         f"cp {TFVARS}.example {TFVARS}, puis ta clé SSH publique (admin_ssh_public_key)"))
+                         f"cp {TFVARS}.example {TFVARS}, then your public SSH key (admin_ssh_public_key)"))
     else:
         out.append(Check(g, f"{TFVARS}", OK) if filled(tf.get("admin_ssh_public_key"))
-                   else Check(g, "admin_ssh_public_key vide, ou la valeur d'exemple", FAIL,
-                              f"ta clé publique (cat ~/.ssh/id_ed25519.pub) dans {TFVARS}"))
+                   else Check(g, "admin_ssh_public_key empty, or the example value", FAIL,
+                              f"your public key (cat ~/.ssh/id_ed25519.pub) in {TFVARS}"))
     oro = env_file(repo / ORODRUIN_ENV)
     host = env_file(repo / HOST_ENV)
     if oro is None:
@@ -390,40 +390,40 @@ def bench(repo: Path, env: Mapping[str, str]) -> list[Check]:
         key = oro.get("EREGION_WATCH_KEY", "")
         m = _WATCH_KEY.match(key)
         good = bool(m) and len(base64.b64decode(m.group(1))) == 32
-        out.append(Check(g, "la clé de la watch épinglée pour les injecteurs (EREGION_WATCH_KEY)", OK) if good
-                   else Check(g, "EREGION_WATCH_KEY vide ou mal formé dans orodruin.env : tout run serait refusé",
-                              FAIL, "make imladris-watch-key, sa ligne dans orodruin.env, puis "
-                                    "make orodruin-push REF=<tag ou commit>"))
+        out.append(Check(g, "the watch's key pinned for the injectors (EREGION_WATCH_KEY)", OK) if good
+                   else Check(g, "EREGION_WATCH_KEY empty or malformed in orodruin.env: every run would be refused",
+                              FAIL, "make imladris-watch-key, its line in orodruin.env, then "
+                                    "make orodruin-push REF=<tag or commit>"))
         for name, output in (("EREGION_WATCH_CHANNEL", "watch_channel_url"),
                              ("EREGION_WATCH_CHANNEL_SCOPE", "watch_channel_scope"),
                              ("EREGION_EXERCISE_CHANNEL", "channel_url"),
                              ("EREGION_CHANNEL_SCOPE", "channel_scope")):
-            out.append(Check(g, f"orodruin.env : {name}", OK) if filled(oro.get(name))
-                       else Check(g, f"orodruin.env : {name} vide", FAIL,
+            out.append(Check(g, f"orodruin.env: {name}", OK) if filled(oro.get(name))
+                       else Check(g, f"orodruin.env: {name} empty", FAIL,
                                   f"terraform -chdir=infra/orodruin output -raw {output}"))
         if oro.get("AZURE_CLIENT_ID") or oro.get("AZURE_CLIENT_SECRET"):
-            out.append(Check(g, "orodruin.env porte AZURE_CLIENT_* : elles masqueraient l'identité managée", FAIL,
-                             "retirer AZURE_CLIENT_ID et AZURE_CLIENT_SECRET d'orodruin.env"))
+            out.append(Check(g, "orodruin.env carries AZURE_CLIENT_*: they would hide the managed identity", FAIL,
+                             "remove AZURE_CLIENT_ID and AZURE_CLIENT_SECRET from orodruin.env"))
     if host is None:
         out.append(Check(g, f"{HOST_ENV} absent", FAIL, "make imladris-env"))
     else:
         out += model(host, g, docker=True)
         for name in ("EREGION_WATCH_CHANNEL", "EREGION_EXERCISE_CHANNEL"):
-            out.append(Check(g, f"host.env : {name}", OK) if filled(host.get(name))
-                       else Check(g, f"host.env : {name} vide : Imladris ne publierait pas son battement", FAIL,
-                                  "la valeur d'orodruin.env, puis make imladris-push"))
+            out.append(Check(g, f"host.env: {name}", OK) if filled(host.get(name))
+                       else Check(g, f"host.env: {name} empty: Imladris would not publish its heartbeat", FAIL,
+                                  "the value of orodruin.env, then make imladris-push"))
     if oro is not None and host is not None:
-        for name, why in (("AZURE_SUBSCRIPTION_ID", "la watch d'un autre abonnement est refusée (SEC5)"),
-                          ("EREGION_WATCH_CHANNEL", "Orodruin ne lirait pas le battement qu'Imladris publie"),
-                          ("EREGION_EXERCISE_CHANNEL", "Imladris ne lirait pas les fenêtres qu'Orodruin écrit")):
+        for name, why in (("AZURE_SUBSCRIPTION_ID", "the watch of another subscription is refused (SEC5)"),
+                          ("EREGION_WATCH_CHANNEL", "Orodruin would not read the heartbeat Imladris publishes"),
+                          ("EREGION_EXERCISE_CHANNEL", "Imladris would not read the windows Orodruin writes")):
             a, b = oro.get(name, ""), host.get(name, "")
             if a and b and a != b:
-                out.append(Check(g, f"{name} : orodruin.env et host.env diffèrent — {why}", FAIL,
-                                 "la même valeur dans les deux, puis make imladris-push et make orodruin-push"))
+                out.append(Check(g, f"{name}: orodruin.env and host.env differ — {why}", FAIL,
+                                 "the same value in both, then make imladris-push and make orodruin-push"))
     sub = env.get("AZURE_SUBSCRIPTION_ID", "")
     if oro is not None and sub and oro.get("AZURE_SUBSCRIPTION_ID") and oro["AZURE_SUBSCRIPTION_ID"] != sub:
-        out.append(Check(g, "AZURE_SUBSCRIPTION_ID : ton environnement et orodruin.env diffèrent", FAIL,
-                         "le même abonnement : celui du banc"))
+        out.append(Check(g, "AZURE_SUBSCRIPTION_ID: your environment and orodruin.env differ", FAIL,
+                         "the same subscription: the bench's"))
     return out
 
 
@@ -447,7 +447,7 @@ def render(checks: list[Check]) -> str:
         lines.append(f"  {MARK[c.status]} {c.name}" + (f"\n      → {c.fix}" if c.status != OK and c.fix else ""))
     failed = sum(c.status == FAIL for c in checks)
     lines.append("")
-    lines.append("Tout est prêt." if not failed else f"{failed} point(s) à corriger avant de démarrer.")
+    lines.append("Everything is ready." if not failed else f"{failed} point(s) to fix before starting.")
     return "\n".join(lines)
 
 
@@ -460,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--profile", default="discover")
     args = ap.parse_args(argv)
     if args.profile not in PROFILES:
-        print(f"PROFILE={args.profile} : discover ou bench (make doctor PROFILE=discover|bench)", file=sys.stderr)
+        print(f"PROFILE={args.profile}: discover or bench (make doctor PROFILE=discover|bench)", file=sys.stderr)
         return 2
     checks = run_checks(args.profile, os.environ, Path.home(), REPO)
     print(f"make doctor PROFILE={args.profile}" + render(checks))

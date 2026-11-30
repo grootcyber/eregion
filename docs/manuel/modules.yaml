@@ -4457,3 +4457,13 @@ briques:
     lots: [ENG1e]
     issue: 1336
     doc: docs/raisonnement.md
+
+  - id: s-sortie-anglais-scripts-operateur
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English, the operator's scripts: make doctor, the workstation opened to the phone and its tunnel, the pairs' expiry and rotation, the console's token rotation, the identity map, the adoption sheets, the sessions' GitHub token and the operator's address, in English; the CD's reminders and the identity map's words are read back in either language"
+    etat: main
+    release: "0.6"
+    lots: [ENG1i]
+    issue: 1340
+    doc: CONTRIBUTING.md

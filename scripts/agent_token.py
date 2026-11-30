@@ -88,10 +88,10 @@ def app_id() -> str:
         try:
             value = (DIR / "app_id").read_text(encoding="utf-8").strip()
         except OSError:
-            raise TokenError(f"l'ID de l'App manque : EREGION_AGENTS_APP_ID, ou {DIR / 'app_id'} "
-                             "(docs/sessions.md, « L'identité des sessions »)") from None
+            raise TokenError(f"the App's ID is missing: EREGION_AGENTS_APP_ID, or {DIR / 'app_id'} "
+                             "(docs/sessions.md, “L'identité des sessions”)") from None
     if not APP_ID_RE.fullmatch(value):
-        raise TokenError("l'ID de l'App est illisible : un nombre (App ID) ou un client ID (Iv…)")
+        raise TokenError("the App's ID is unreadable: a number (App ID) or a client ID (Iv…)")
     return value
 
 
@@ -100,27 +100,27 @@ def private_key() -> bytes:
     try:
         st = path.stat()
     except OSError:
-        raise TokenError(f"la clé de l'App manque : {path} (créée sur GitHub, Settings → Developer "
+        raise TokenError(f"the App's key is missing: {path} (made on GitHub, Settings → Developer "
                          "settings → GitHub Apps → Private keys)") from None
     if st.st_mode & 0o077:
-        raise TokenError(f"la clé de l'App est lisible par d'autres ({stat.filemode(st.st_mode)}) : "
+        raise TokenError(f"the App's key is readable by others ({stat.filemode(st.st_mode)}): "
                          f"chmod 600 {path}")
     if st.st_uid != os.getuid():
-        raise TokenError(f"la clé de l'App n'appartient pas à cet utilisateur : {path}")
+        raise TokenError(f"the App's key does not belong to this user: {path}")
     try:
         raw = path.read_bytes()
     except OSError as e:
-        raise TokenError(f"la clé de l'App est illisible ({type(e).__name__}) : {path}") from None
+        raise TokenError(f"the App's key is unreadable ({type(e).__name__}): {path}") from None
     if b"PRIVATE KEY-----" not in raw:
-        raise TokenError(f"{path} n'est pas une clé privée PEM")
+        raise TokenError(f"{path} is not a PEM private key")
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     try:
         key = serialization.load_pem_private_key(raw, password=None)
     except (ValueError, TypeError) as e:
-        raise TokenError(f"la clé de l'App est illisible ({type(e).__name__}) : {path}") from None
+        raise TokenError(f"the App's key is unreadable ({type(e).__name__}): {path}") from None
     if not isinstance(key, rsa.RSAPrivateKey):
-        raise TokenError(f"{path} n'est pas une clé RSA : GitHub signe les JWT des Apps en RS256")
+        raise TokenError(f"{path} is not an RSA key: GitHub signs the Apps' JWTs in RS256")
     return raw
 
 
@@ -131,17 +131,17 @@ def app_jwt(app: str, key: bytes, now: float | None = None) -> str:
     try:
         return jwt.encode({"iat": now - JWT_PAST_S, "exp": now + JWT_LIFE_S, "iss": app}, key, algorithm="RS256")
     except (ValueError, TypeError) as e:
-        raise TokenError(f"la clé de l'App ne signe pas en RS256 ({type(e).__name__}) : une clé RSA est attendue") from None
+        raise TokenError(f"the App's key does not sign in RS256 ({type(e).__name__}): an RSA key is expected") from None
     except Exception as e:   # cryptography's errors for a key it cannot load
-        raise TokenError(f"la clé de l'App est refusée ({type(e).__name__})") from None
+        raise TokenError(f"the App's key is refused ({type(e).__name__})") from None
 
 
 # ── GitHub ───────────────────────────────────────────────────────────────────────────
 
-SAID = {401: "GitHub refuse le JWT (401) : l'ID de l'App, la clé, ou l'horloge du poste (NTP)",
-        403: "GitHub refuse (403) : l'App n'a pas ce droit, ou elle est suspendue",
-        404: f"l'App n'est pas installée sur {REPO} (404) : Settings → GitHub Apps → Install, ce dépôt seul",
-        422: "GitHub refuse la demande (422) : le dépôt n'est pas dans l'installation de l'App"}
+SAID = {401: "GitHub refuses the JWT (401): the App's ID, the key, or the workstation's clock (NTP)",
+        403: "GitHub refuses (403): the App does not have this right, or it is suspended",
+        404: f"the App is not installed on {REPO} (404): Settings → GitHub Apps → Install, this repository only",
+        422: "GitHub refuses the request (422): the repository is not in the App's installation"}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -165,13 +165,13 @@ def call(method: str, path: str, bearer: str, body: dict | None = None) -> dict:
             out = json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         if 300 <= e.code < 400:
-            raise TokenError(f"GitHub redirige ({e.code}) sur {path.split('?')[0]} : jamais suivi avec le "
-                             "jeton — EREGION_AGENT_API ?", e.code) from None
-        raise TokenError(SAID.get(e.code, f"GitHub répond {e.code} sur {path.split('?')[0]}"), e.code) from None
+            raise TokenError(f"GitHub redirects ({e.code}) on {path.split('?')[0]}: never followed with the "
+                             "token — EREGION_AGENT_API?", e.code) from None
+        raise TokenError(SAID.get(e.code, f"GitHub answers {e.code} on {path.split('?')[0]}"), e.code) from None
     except (OSError, ValueError) as e:
-        raise TokenError(f"GitHub injoignable ou illisible ({type(e).__name__})") from None
+        raise TokenError(f"GitHub unreachable or unreadable ({type(e).__name__})") from None
     if not isinstance(out, dict):
-        raise TokenError(f"réponse illisible de GitHub sur {path}")
+        raise TokenError(f"an unreadable answer of GitHub on {path}")
     return out
 
 
@@ -188,7 +188,7 @@ def expiry(text) -> float:
 def draw(app: str, key: bytes, installation: int | None = None) -> dict:
     """A new installation token: {token, expires_at, installation}."""
     if not REPO_RE.fullmatch(REPO):
-        raise TokenError(f"EREGION_AGENT_REPO illisible : owner/name attendu, pas {REPO!r}")
+        raise TokenError(f"EREGION_AGENT_REPO unreadable: owner/name expected, not {REPO!r}")
     bearer = app_jwt(app, key)
     # The token reaches this one repository, whatever else the App is installed on.
     scope = {"repositories": [REPO.split("/", 1)[1]]}
@@ -203,19 +203,19 @@ def draw(app: str, key: bytes, installation: int | None = None) -> dict:
         found = call("GET", f"/repos/{REPO}/installation", bearer)
         installation = found.get("id")
         if not isinstance(installation, int) or isinstance(installation, bool) or installation <= 0:
-            raise TokenError(f"l'installation de l'App sur {REPO} est illisible")
+            raise TokenError(f"the App's installation on {REPO} is unreadable")
         out = call("POST", f"/app/installations/{installation}/access_tokens", bearer, scope)
     token = out.get("token")
     if not isinstance(token, str) or not TOKEN_RE.fullmatch(token):
-        raise TokenError("GitHub n'a pas rendu de jeton lisible")
+        raise TokenError("GitHub gave back no readable token")
     try:
         until = expiry(out.get("expires_at"))
     except ValueError:
-        raise TokenError("GitHub n'a pas dit quand le jeton expire") from None
+        raise TokenError("GitHub did not say when the token expires") from None
     now = time.time()
     if not now + MARGIN_S < until <= now + TOKEN_MAX_S:
-        raise TokenError("le jeton rendu expire trop tôt, ou plus tard qu'un jeton d'installation : "
-                         "l'horloge du poste (NTP) ?")
+        raise TokenError("the token given back expires too soon, or later than an installation token: "
+                         "the workstation's clock (NTP)?")
     return {"token": token, "expires_at": until, "installation": installation}
 
 
@@ -251,8 +251,8 @@ def cache_dir() -> Path:
     """The cache's directory: ours, 0700 — never a shared one."""
     CACHE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if CACHE.parent.stat().st_uid != os.getuid():
-        raise TokenError(f"le dossier du cache n'appartient pas à cet utilisateur : {CACHE.parent} "
-                         "(EREGION_AGENT_CACHE : un dossier à toi)")
+        raise TokenError(f"the cache's directory does not belong to this user: {CACHE.parent} "
+                         "(EREGION_AGENT_CACHE: a directory of yours)")
     os.chmod(CACHE.parent, 0o700)
     return CACHE.parent
 
@@ -324,7 +324,7 @@ def real_gh() -> str:
                            if p and Path(p).resolve() != here.resolve())
     found = shutil.which("gh", path=path)
     if not found:
-        raise TokenError("gh introuvable sur le PATH (hors de scripts/agent-bin)")
+        raise TokenError("gh not found on the PATH (outside scripts/agent-bin)")
     return found
 
 
@@ -345,10 +345,10 @@ def whoami() -> int:
     repos = sorted(str(r.get("full_name")) for r in out.get("repositories") or [] if isinstance(r, dict))
     entry = read_cache(app_id()) or {}
     left = int((entry.get("expires_at") or 0) - time.time())
-    print(f"jeton de l'App {app_id()} : {', '.join(repos) or 'aucun dépôt'}"
-          + (f" ; expire dans {left // 60} min" if left > 0 else ""))
+    print(f"the App's token {app_id()}: {', '.join(repos) or 'no repository'}"
+          + (f"; expires in {left // 60} min" if left > 0 else ""))
     if [r.lower() for r in repos] != [REPO.lower()]:
-        print(f"⚠️ le jeton devrait n'atteindre que {REPO}", file=sys.stderr)
+        print(f"⚠️ the token should reach {REPO} only", file=sys.stderr)
         return 1
     return 0
 
@@ -365,7 +365,7 @@ def main(argv: list[str]) -> int:
         if argv[0] == "whoami":
             return whoami()
     except TokenError as e:
-        print(f"agent_token : {e}", file=sys.stderr)
+        print(f"agent_token: {e}", file=sys.stderr)
         return 1
     print(__doc__)
     return 2

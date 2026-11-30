@@ -88,9 +88,15 @@ GRAPH_PERMISSION = re.compile(r'"([A-Z][A-Za-z]+(?:\.[A-Z][A-Za-z]+)?\.(?:Read|R
                               r'|Invite|Create|Export|Import|Delete|Access)[A-Za-z]*(?:\.[A-Z][A-Za-z]+)?)"')
 DIRECTORY_ROLE = re.compile(r'^\s*"([A-Z][A-Za-z ]+)"\s*=\s*"[0-9a-f]{8}-[0-9a-f]{4}-')
 
+# The map is in docs/, which stays French (ENG1): its headings and its sources are read as written there,
+# and in English too (ENG1i), should a line or a heading be written so — each English form read as its French.
 MATRIX = "## 3. La matrice"
 REGISTER = "## 4. D'où vient chaque ligne"
-SOURCES = ("dépôt", "dépôt, à la main", "code", "à la main", "prévue")
+HEADINGS = {"## 3. The matrix": MATRIX, "## 4. Where each line comes from": REGISTER}
+REPO_SOURCE, PLANNED_SOURCE = "dépôt", "prévue"
+SOURCES = (REPO_SOURCE, "dépôt, à la main", "code", "à la main", PLANNED_SOURCE)
+SOURCE_WORDS = {"repo": REPO_SOURCE, "repo, by hand": "dépôt, à la main", "by hand": "à la main",
+                "planned": PLANNED_SOURCE}
 # Columns of a line: the identity, where it lives, its secret, who uses it, its rights, what it cannot
 # do, its rotation and expiry, its boundary in the threat model, where it is declared.
 COLUMNS = 9
@@ -386,7 +392,8 @@ def declarations(repo: Path = REPO) -> dict[str, str]:
 
 
 def _section(text: str, heading: str) -> list[str]:
-    lines = text.splitlines()
+    """The lines under a heading of the map, written in French or in English (HEADINGS)."""
+    lines = [HEADINGS.get(line, line) for line in text.splitlines()]
     try:
         start = lines.index(heading)
     except ValueError:
@@ -435,7 +442,7 @@ def problems(repo: Path = REPO) -> list[str]:
     out = []
     for rel in (COMPOSE, *ENV_FILES, DOC):
         if not (repo / rel).is_file():
-            out.append(f"{rel} : introuvable — la carte ne se relit pas sans lui")
+            out.append(f"{rel}: not found — the map is not read without it")
     if out:
         return out
     text = (repo / DOC).read_text(encoding="utf-8")
@@ -443,54 +450,54 @@ def problems(repo: Path = REPO) -> list[str]:
     register = read_register(text)
     declared = declarations(repo)
     if not matrix:
-        out.append(f"{DOC} : aucune ligne dans « {MATRIX[3:]} »")
+        out.append(f"{DOC}: no line under “{MATRIX[3:]}”")
     for key in sorted(declared):
         if key not in register:
-            out.append(f"{key} ({declared[key]}) : déclarée dans le dépôt, sans sa ligne au registre ({DOC}, §4)")
+            out.append(f"{key} ({declared[key]}): declared in the repository, without its line in the register ({DOC}, §4)")
     for key in sorted(register):
         if key not in declared:
-            out.append(f"{key} : au registre, mais le dépôt ne la déclare plus — retirer la ligne du registre")
+            out.append(f"{key}: in the register, but the repository no longer declares it — remove its line from the register")
         for ident in register[key]:
             if ident not in matrix:
-                out.append(f"{key} : nomme la ligne `{ident}`, absente de la matrice")
+                out.append(f"{key}: names the line `{ident}`, absent from the matrix")
         if key in declared and not register[key]:
-            out.append(f"{key} : au registre, sans aucune ligne de la matrice")
+            out.append(f"{key}: in the register, without any line of the matrix")
     fed = {ident for key in register if key in declared for ident in register[key]}
     for ident, cells in sorted(matrix.items()):
         if len(cells) != COLUMNS:
-            out.append(f"`{ident}` : {len(cells)} colonnes, {COLUMNS} attendues")
+            out.append(f"`{ident}`: {len(cells)} columns, {COLUMNS} expected")
             continue
-        source = cells[-1]
+        source = SOURCE_WORDS.get(cells[-1], cells[-1])
         if source not in SOURCES:
-            out.append(f"`{ident}` : « {source} » — la dernière colonne dit {' ; '.join(SOURCES)}")
+            out.append(f"`{ident}`: “{source}” — the last column says {'; '.join(SOURCES)}")
         if not FRONTIER.search(cells[-2]):
-            out.append(f"`{ident}` : aucune frontière du modèle de menace (§1 à §9)")
-        if "dépôt" in source and ident not in fed:
-            out.append(f"`{ident}` : marquée « dépôt », mais aucune déclaration du dépôt ne la nourrit")
-        if source == "prévue" and ident in fed:
-            out.append(f"`{ident}` : marquée « prévue », mais le dépôt la déclare déjà")
+            out.append(f"`{ident}`: no boundary of the threat model (§1 to §9)")
+        if REPO_SOURCE in source and ident not in fed:
+            out.append(f"`{ident}`: marked “{REPO_SOURCE}”, but no declaration of the repository feeds it")
+        if source == PLANNED_SOURCE and ident in fed:
+            out.append(f"`{ident}`: marked “{PLANNED_SOURCE}”, but the repository declares it already")
     for ident in PLANNED:
         if ident not in matrix:
-            out.append(f"`{ident}` : l'identité prévue manque à la matrice")
-        elif matrix[ident][-1] != "prévue":
-            out.append(f"`{ident}` : doit être marquée « prévue »")
+            out.append(f"`{ident}`: the planned identity is missing from the matrix")
+        elif SOURCE_WORDS.get(matrix[ident][-1], matrix[ident][-1]) != PLANNED_SOURCE:
+            out.append(f"`{ident}`: must be marked “{PLANNED_SOURCE}”")
     tables = table_actions(text)
     for role, (grants, _denies, where) in sorted(role_actions(repo).items()):
         said = tables.get(role)
         if said is None:
-            out.append(f"{role} ({where}) : un rôle que le dépôt définit, sans ses actions dans §3.0")
+            out.append(f"{role} ({where}): a role the repository defines, without its actions in §3.0")
         elif said != grants:
             extra, missing = sorted(said - grants), sorted(grants - said)
-            out.append(f"{role} ({where}) : ses actions dans §3.0 ne sont pas les siennes — au dépôt seulement : "
-                       f"{', '.join(missing) or 'aucune'} ; dans §3.0 seulement : {', '.join(extra) or 'aucune'}")
+            out.append(f"{role} ({where}): its actions in §3.0 are not its own — in the repository only: "
+                       f"{', '.join(missing) or 'none'}; in §3.0 only: {', '.join(extra) or 'none'}")
     named = "\n".join(_section(text, MATRIX))
     for right, where in sorted(named_rights(repo).items()):
         if f"`{right}`" not in named:
-            out.append(f"{right} ({where}) : un droit que le dépôt déclare, nommé nulle part dans la matrice (§3)")
+            out.append(f"{right} ({where}): a right the repository declares, named nowhere in the matrix (§3)")
     for key, name in sorted(role_declarations(repo).items()):
         rows = [matrix[i] for i in register.get(key, []) if i in matrix]
         if rows and not any(name and name in " ".join(cells) for cells in rows):
-            out.append(f"{key} : le rôle « {name} » n'est nommé sur aucune de ses lignes")
+            out.append(f"{key}: the role “{name}” is named on none of its lines")
     return out
 
 
@@ -505,10 +512,10 @@ def main(argv: list[str] | None = None, repo: Path = REPO) -> int:
         for p in found:
             print(f"✗ {p}")
         if not found:
-            print(f"✓ la carte des identités ({DOC}) tient chaque déclaration du dépôt")
+            print(f"✓ the identity map ({DOC}) holds every declaration of the repository")
         return 1 if found else 0
     print(__doc__.strip().splitlines()[2], file=sys.stderr)
-    print("usage : identity_map.py check | list", file=sys.stderr)
+    print("usage: identity_map.py check | list", file=sys.stderr)
     return 2
 
 

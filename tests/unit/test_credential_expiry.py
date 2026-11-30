@@ -122,7 +122,7 @@ def _console(tmp_path, **held):
 
 
 def _line(out: str, name: str) -> str:
-    return next(line for line in out.splitlines() if line.strip()[2:].startswith(f"{name} :"))
+    return next(line for line in out.splitlines() if line.strip()[2:].startswith(f"{name}:"))
 
 
 def _no_value(res) -> None:
@@ -139,9 +139,9 @@ def test_a_close_date_warns_a_far_one_is_quiet_and_an_absent_pair_is_said(tmp_pa
     assert res.returncode == 0, res.stdout + res.stderr
     out = res.stdout
     watch, console = _line(out, "watch"), _line(out, "console")
-    assert watch.startswith("✓ watch : secret valable jusqu'au") and "⚠" not in watch
-    assert console.startswith("⚠ console : secret qui expire dans") and "Faire tourner un secret" in console
-    assert "ℹ bot : aucune paire (GLORFINDEL_BOT_AZURE_CLIENT_ID vide)" in out
+    assert watch.startswith("✓ watch: secret valid until") and "⚠" not in watch
+    assert console.startswith("⚠ console: secret expiring in") and "Faire tourner un secret" in console
+    assert "ℹ bot: no pair (GLORFINDEL_BOT_AZURE_CLIENT_ID empty)" in out
     # Only the end dates were asked, of both objects of the two pairs set; nothing of the absent one.
     assert sorted((a[1], a[a.index("--id") + 1]) for a in calls) == sorted(
         (obj, _IDS[var]) for obj in ("app", "sp") for var in ("GLORFINDEL_AZURE_CLIENT_ID",
@@ -156,7 +156,7 @@ def test_a_secret_on_the_application_only_is_seen_and_said_there(tmp_path):
     """The watch's form on the bench (12/11): its secret on its application."""
     res, _ = _console(tmp_path, app=[_iso(200)])
     assert res.returncode == 0, res.stdout
-    assert _line(res.stdout, "console") == f"✓ console : secret valable jusqu'au {_day(200)} (199 j), sur son application"
+    assert _line(res.stdout, "console") == f"✓ console: secret valid until {_day(200)} (199 d), on its application"
     _no_value(res)
 
 
@@ -166,49 +166,49 @@ def test_a_secret_on_the_service_principal_only_is_seen_with_its_days_left(tmp_p
     res, _ = _console(tmp_path, sp=[_iso(26.5)])
     assert res.returncode == 0, res.stdout
     line = _line(res.stdout, "console")
-    assert line == f"✓ console : secret valable jusqu'au {_day(26.5)} (26 j), sur son principal de service"
-    assert "aucun secret" not in res.stdout
+    assert line == f"✓ console: secret valid until {_day(26.5)} (26 d), on its service principal"
+    assert "no secret" not in res.stdout
     # Under 14 days, it warns there too: from about 24/11, the bench would have passed it in silence.
     res, _ = _console(tmp_path, sp=[_iso(12.5)])
-    assert _line(res.stdout, "console").startswith("⚠ console : secret qui expire dans 12 j, le ")
-    assert "sur son principal de service — le faire tourner" in res.stdout
+    assert _line(res.stdout, "console").startswith("⚠ console: secret expiring in 12 d, on ")
+    assert "on its service principal — rotate it" in res.stdout
     _no_value(res)
 
 
 def test_on_both_objects_the_nearest_end_decides_whichever_holds_it(tmp_path):
     res, _ = _console(tmp_path, app=[_iso(200)], sp=[_iso(5.5)])
     line = _line(res.stdout, "console")
-    assert line.startswith("⚠ console : secret qui expire dans 5 j") and "sur son principal de service" in line
-    assert (f"2 secrets valables ({_day(5.5)} sur son principal de service, {_day(200)} sur son application)"
-            in res.stdout) and "un seul attendu" in res.stdout
+    assert line.startswith("⚠ console: secret expiring in 5 d") and "on its service principal" in line
+    assert (f"2 secrets valid ({_day(5.5)} on its service principal, {_day(200)} on its application)"
+            in res.stdout) and "one expected" in res.stdout
     res, _ = _console(tmp_path, app=[_iso(5.5)], sp=[_iso(200)])
     line = _line(res.stdout, "console")
-    assert line.startswith("⚠ console : secret qui expire dans 5 j") and "sur son application" in line
+    assert line.startswith("⚠ console: secret expiring in 5 d") and "on its application" in line
 
 
 def test_a_certificate_is_read_too(tmp_path):
     res, _ = _console(tmp_path, sp_certs=[_iso(100.5)])
     assert res.returncode == 0, res.stdout
-    assert _line(res.stdout, "console") == (f"✓ console : certificat valable jusqu'au {_day(100.5)} (100 j), "
-                                           "sur son principal de service")
+    assert _line(res.stdout, "console") == (f"✓ console: certificate valid until {_day(100.5)} (100 d), "
+                                           "on its service principal")
     res, _ = _console(tmp_path, app=[_iso(300)], app_certs=[_iso(2.5)])
-    assert _line(res.stdout, "console").startswith("⚠ console : certificat qui expire dans 2 j")
-    assert "2 secrets ou certificats valables (certificat " in res.stdout
+    assert _line(res.stdout, "console").startswith("⚠ console: certificate expiring in 2 d")
+    assert "2 secrets or certificates valid (certificate " in res.stdout
 
 
 def test_no_secret_on_either_object_is_a_failure(tmp_path):
     res, _ = _console(tmp_path)
     assert res.returncode != 0
-    assert _line(res.stdout, "console") == ("✗ console : aucun secret ni certificat, ni sur son application ni sur "
-                                           "son principal de service — la paire ne peut pas se connecter")
+    assert _line(res.stdout, "console") == ("✗ console: no secret nor certificate, neither on its application nor on its "
+                                           "service principal — the pair cannot connect")
 
 
 def test_an_object_az_can_t_read_is_said_never_read_as_none(tmp_path):
     """The service principal unread, the application empty: not « aucun » — a secret may be there."""
     res, _ = _console(tmp_path, sp="fail")
     assert res.returncode != 0
-    assert "✗ console : date de fin illisible sur son principal de service (ERROR: Resource '<id>'" in res.stdout
-    assert "aucun secret" not in res.stdout
+    assert "✗ console: end date unreadable on its service principal (ERROR: Resource '<id>'" in res.stdout
+    assert "no secret" not in res.stdout
     _no_value(res)
 
 
@@ -217,23 +217,23 @@ def test_beside_an_unread_object_a_valid_secret_is_no_check_mark(tmp_path):
     application — a ⚠ that says it, never a ✓; the run exits 1 on the unread object."""
     res, _ = _console(tmp_path, app="fail", sp=[_iso(200)])
     assert res.returncode != 0
-    assert "✗ console : date de fin illisible sur son application" in res.stdout
-    line = [ln for ln in res.stdout.splitlines() if "valable" in ln][0]
-    assert line.startswith("⚠ console : secret valable jusqu'au") and "sur son principal de service" in line
-    assert "son application illisible : une date plus proche peut s'y trouver" in line
+    assert "✗ console: end date unreadable on its application" in res.stdout
+    line = [ln for ln in res.stdout.splitlines() if "valid" in ln][0]
+    assert line.startswith("⚠ console: secret valid until") and "on its service principal" in line
+    assert "its application unreadable: a nearer date may be there" in line
     assert "✓" not in res.stdout
     # Only an expired one read beside it: a valid secret may be on the unread object.
     res, _ = _console(tmp_path, app="fail", sp=[_iso(-3)])
     assert res.returncode != 0
-    line = [ln for ln in res.stdout.splitlines() if "expiré" in ln][0]
-    assert line.startswith("✗ console : secret expiré le") and line.endswith(
-        "; son application illisible : un secret valable peut s'y trouver")
+    line = [ln for ln in res.stdout.splitlines() if "expired" in ln][0]
+    assert line.startswith("✗ console: secret expired on") and line.endswith(
+        "; its application unreadable: a valid secret may be there")
 
 
 def test_both_objects_unread_are_both_said(tmp_path):
     res, _ = _console(tmp_path, app="fail", sp="fail")
     assert res.returncode != 0
-    assert res.stdout.count("✗ console : date de fin illisible sur ") == 2 and "aucun secret" not in res.stdout
+    assert res.stdout.count("✗ console: end date unreadable on ") == 2 and "no secret" not in res.stdout
 
 
 def test_an_unexpected_answer_is_unreadable_never_none(tmp_path):
@@ -249,8 +249,8 @@ def test_an_unexpected_answer_is_unreadable_never_none(tmp_path):
         res = subprocess.run([sys.executable, str(ROOT / "scripts" / "credential_expiry.py")], env=env,
                              capture_output=True, text=True, timeout=60)
         assert res.returncode == 1, (body, res.stdout)
-        assert res.stdout.count("✗ console : date de fin illisible sur ") == 2, (body, res.stdout)
-        assert "aucun secret" not in res.stdout
+        assert res.stdout.count("✗ console: end date unreadable on ") == 2, (body, res.stdout)
+        assert "no secret" not in res.stdout
 
 
 def test_the_boundary_is_fourteen_days(tmp_path):
@@ -262,24 +262,24 @@ def test_the_boundary_is_fourteen_days(tmp_path):
 
 def test_an_expired_secret_fails(tmp_path):
     res, _ = _console(tmp_path, app=[_iso(-1)])
-    assert res.returncode != 0 and "✗ console : secret expiré le" in res.stdout and "sur son application" in res.stdout
+    assert res.returncode != 0 and "✗ console: secret expired on" in res.stdout and "on its application" in res.stdout
     res, _ = _console(tmp_path, sp=[_iso(-1)])
-    assert res.returncode != 0 and "✗ console : secret expiré le" in res.stdout
-    assert "sur son principal de service" in res.stdout
+    assert res.returncode != 0 and "✗ console: secret expired on" in res.stdout
+    assert "on its service principal" in res.stdout
 
 
 def test_a_date_az_can_t_give_is_said_its_ids_masked(tmp_path):
     env = _pairs("GLORFINDEL_BOT_AZURE_CLIENT_ID")
     res, _ = _run(tmp_path, {_IDS["GLORFINDEL_BOT_AZURE_CLIENT_ID"]: _held(app="fail", sp="fail")}, env)
     assert res.returncode != 0
-    assert "✗ bot : date de fin illisible" in res.stdout and "az login" in res.stdout
+    assert "✗ bot: end date unreadable" in res.stdout and "az login" in res.stdout
     assert _IDS["GLORFINDEL_BOT_AZURE_CLIENT_ID"] not in res.stdout and "<id>" in res.stdout
 
 
 def test_several_secrets_are_said_the_nearest_decides(tmp_path):
     res, _ = _console(tmp_path, app=[_iso(300), _iso(3)])
-    assert "⚠ console : secret qui expire dans" in res.stdout
-    assert "2 secrets valables" in res.stdout and "un seul attendu" in res.stdout
+    assert "⚠ console: secret expiring in" in res.stdout
+    assert "2 secrets valid" in res.stdout and "one expected" in res.stdout
 
 
 def test_an_old_expired_secret_beside_a_valid_one_is_to_remove_the_pair_holds(tmp_path):
@@ -287,19 +287,19 @@ def test_an_old_expired_secret_beside_a_valid_one_is_to_remove_the_pair_holds(tm
     the rotation that moved the secret to the service principal left the old one on the application."""
     res, _ = _console(tmp_path, app=[_iso(-40)], sp=[_iso(200)])
     assert res.returncode == 0, res.stdout
-    assert "✓ console : secret valable jusqu'au" in res.stdout and "sur son principal de service" in res.stdout
-    assert ("un ancien secret expiré le " + _day(-40) + " sur son application, à retirer "
+    assert "✓ console: secret valid until" in res.stdout and "on its service principal" in res.stdout
+    assert ("an old secret expired on " + _day(-40) + ", on its application, to remove "
             "(az ad app credential delete)") in res.stdout
-    assert "✗" not in res.stdout and "un seul attendu" not in res.stdout
+    assert "✗" not in res.stdout and "one expected" not in res.stdout
     res, _ = _console(tmp_path, sp=[_iso(-40)], app=[_iso(200)], sp_certs=[_iso(-3)])
-    assert "sur son principal de service, à retirer (az ad sp credential delete)" in res.stdout
-    assert "un ancien certificat expiré le" in res.stdout and "(az ad sp credential delete --cert)" in res.stdout
+    assert "on its service principal, to remove (az ad sp credential delete)" in res.stdout
+    assert "an old certificate expired on" in res.stdout and "(az ad sp credential delete --cert)" in res.stdout
 
 
 def test_no_pair_at_all_says_three_absent_pairs_and_calls_nothing(tmp_path):
     res, calls = _run(tmp_path, {}, {})
     assert res.returncode == 0 and calls == []
-    assert res.stdout.count("aucune paire") == 3
+    assert res.stdout.count("no pair") == 3
 
 
 def test_check_azure_env_never_calls_az(tmp_path):
@@ -325,4 +325,4 @@ def test_the_target_is_phony_helped_called_at_the_bench_s_step_0_and_cited_in_th
     assert "make azure-pairs-expiry" in rotation
     # PAIR1: the two forms, and both objects read.
     assert "az ad app show" in rotation and "az ad sp show" in rotation
-    assert "sur son principal de service" in rotation and "sur son application" in rotation
+    assert "on its service principal" in rotation and "on its application" in rotation

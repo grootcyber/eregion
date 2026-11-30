@@ -105,7 +105,7 @@ def test_all_green_on_the_discover_profile_exits_0(repo, home):
     checks = doctor.run_checks("discover", good_env(), home, repo, probes())
     assert failed(checks) == []
     assert doctor.exit_code(checks) == 0
-    assert "Tout est prêt." in doctor.render(checks)
+    assert "Everything is ready." in doctor.render(checks)
 
 
 def test_one_failure_exits_1_and_says_the_command_that_fixes_it(repo, home):
@@ -114,13 +114,13 @@ def test_one_failure_exits_1_and_says_the_command_that_fixes_it(repo, home):
     assert failed(checks) == ["docker absent"]
     assert doctor.exit_code(checks) == 1
     text = doctor.render(checks)
-    assert "→ installer Docker" in text and "1 point(s) à corriger" in text
+    assert "→ install Docker" in text and "1 point(s) to fix" in text
 
 
 def test_docker_without_its_daemon_fails_though_the_cli_exits_0(repo, home):
     """Measured at the replay: with no daemon, `docker info --format` prints nothing and exits 0."""
     checks = doctor.run_checks("discover", good_env(), home, repo, probes(run=Recorder(rc=0, stdout="")))
-    assert any("son démon ne répond pas" in n for n in failed(checks))
+    assert any("its daemon does not answer" in n for n in failed(checks))
 
 
 def test_a_run_refused_on_a_workstation_points_to_the_bench_guide():
@@ -134,7 +134,7 @@ def test_an_optional_thing_missing_is_said_but_never_fails(repo, home):
                                                     EREGION_CONSOLE_AZURE_CLIENT_SECRET=None),
                                home, repo, probes(which=lambda n: None if n == "direnv" else f"/usr/bin/{n}"))
     warned = [c.name for c in checks if c.status == doctor.WARN]
-    assert any("direnv" in w for w in warned) and any("la console" in w for w in warned)
+    assert any("direnv" in w for w in warned) and any("the console" in w for w in warned)
     assert doctor.exit_code(checks) == 0
 
 
@@ -183,7 +183,7 @@ def test_a_half_pair_fails_and_the_watch_needs_its_principal():
     half = doctor.variables("discover", good_env(EREGION_CONSOLE_AZURE_CLIENT_SECRET=None))
     assert any("EREGION_CONSOLE_AZURE_CLIENT_ID / EREGION_CONSOLE_AZURE_CLIENT_SECRET" in n for n in failed(half))
     none = doctor.variables("discover", good_env(GLORFINDEL_AZURE_CLIENT_ID=None, GLORFINDEL_AZURE_CLIENT_SECRET=None))
-    assert any("aucun principal pour la watch" in n for n in failed(none))
+    assert any("no principal for the watch" in n for n in failed(none))
     # The bot, which the discover profile does not start: its absence is not said, half set fails.
     assert not any("bot" in c.name for c in doctor.variables("discover", good_env()))
     assert any("GLORFINDEL_BOT_AZURE_CLIENT_ID" in n
@@ -217,13 +217,13 @@ def test_the_configuration_must_be_a_file_read_as_the_watch_reads_it(repo):
     cfg.unlink()
     assert any("absent" in n for n in failed(doctor.configuration(repo)))
     cfg.mkdir()                                     # what docker makes when the file is missing
-    assert any("est un dossier" in n for n in failed(doctor.configuration(repo)))
+    assert any("is a directory" in n for n in failed(doctor.configuration(repo)))
     cfg.rmdir()
     cfg.write_text((REPO / "glorfindel-config.yaml.example").read_text())
     assert any("workspace_id" in n for n in failed(doctor.configuration(repo)))   # the example's placeholder
     cfg.write_text(f"monitoring_backends:\n  - name: law\n    type: azure_monitor\n    workspace_id: \"{WORKSPACE}\"\n"
                    "quarantaine_nsg: false\n")
-    assert any("refusé par la watch" in n for n in failed(doctor.configuration(repo)))
+    assert any("refused by the watch" in n for n in failed(doctor.configuration(repo)))
 
 
 def test_a_state_directory_not_the_operators_fails_with_its_fix(repo, home):
@@ -231,8 +231,8 @@ def test_a_state_directory_not_the_operators_fails_with_its_fix(repo, home):
     (repo / "runs").mkdir()
     assert not failed(doctor.state(home, repo, os.getuid()))
     other = doctor.state(home, repo, os.getuid() + 1)
-    assert any("~/.glorfindel n'est pas à ton nom" in c.name and "fix-state-ownership" in c.fix for c in other)
-    assert any(c.name.startswith("runs n'est pas à ton nom") for c in other)
+    assert any("~/.glorfindel is not yours" in c.name and "fix-state-ownership" in c.fix for c in other)
+    assert any(c.name.startswith("runs is not yours") for c in other)
 
 
 def test_a_link_or_an_open_watch_key_directory_fails(repo, home, tmp_path):
@@ -244,8 +244,8 @@ def test_a_link_or_an_open_watch_key_directory_fails(repo, home, tmp_path):
     key.mkdir(parents=True, mode=0o755)
     key.chmod(0o755)
     names = failed(doctor.state(home, repo, os.getuid()))
-    assert any("runs/glorfindel n'est pas un dossier" in n for n in names)
-    assert any("watch-key lisible par d'autres" in n for n in names)
+    assert any("runs/glorfindel is not a directory" in n for n in names)
+    assert any("watch-key readable by others" in n for n in names)
     key.chmod(0o700)
     assert not any("watch-key" in n for n in failed(doctor.state(home, repo, os.getuid())))
 
@@ -279,12 +279,12 @@ def test_the_bench_ready_to_attack_is_green(repo, home):
 
 
 @pytest.mark.parametrize("oro,host,said", [
-    ({"EREGION_WATCH_KEY": ""}, {}, "EREGION_WATCH_KEY vide ou mal formé"),
-    ({"EREGION_WATCH_KEY": "ed25519:short="}, {}, "EREGION_WATCH_KEY vide ou mal formé"),
-    ({"EREGION_WATCH_CHANNEL": ""}, {}, "orodruin.env : EREGION_WATCH_CHANNEL vide"),
-    ({}, {"EREGION_WATCH_CHANNEL": SECRETS[2] + "x"}, "EREGION_WATCH_CHANNEL : orodruin.env et host.env diffèrent"),
-    ({}, {"AZURE_SUBSCRIPTION_ID": TENANT}, "AZURE_SUBSCRIPTION_ID : orodruin.env et host.env diffèrent"),
-    ({"AZURE_CLIENT_ID": APP}, {}, "masqueraient l'identité managée"),
+    ({"EREGION_WATCH_KEY": ""}, {}, "EREGION_WATCH_KEY empty or malformed"),
+    ({"EREGION_WATCH_KEY": "ed25519:short="}, {}, "EREGION_WATCH_KEY empty or malformed"),
+    ({"EREGION_WATCH_CHANNEL": ""}, {}, "orodruin.env: EREGION_WATCH_CHANNEL empty"),
+    ({}, {"EREGION_WATCH_CHANNEL": SECRETS[2] + "x"}, "EREGION_WATCH_CHANNEL: orodruin.env and host.env differ"),
+    ({}, {"AZURE_SUBSCRIPTION_ID": TENANT}, "AZURE_SUBSCRIPTION_ID: orodruin.env and host.env differ"),
+    ({"AZURE_CLIENT_ID": APP}, {}, "would hide the managed identity"),
     ({}, {"ANTHROPIC_API_KEY": ""}, "anthropic"),
 ])
 def test_the_bench_says_what_would_refuse_a_run(repo, home, oro, host, said):
@@ -307,7 +307,7 @@ def test_the_bench_needs_its_files_and_its_fingerprint(repo, home):
 
 def test_an_unknown_profile_is_refused(capsys):
     assert doctor.main(["--profile", "prod"]) == 2
-    assert "discover ou bench" in capsys.readouterr().err
+    assert "discover or bench" in capsys.readouterr().err
 
 
 def test_make_doctor_takes_the_venv_when_there_and_passes_the_profile():
