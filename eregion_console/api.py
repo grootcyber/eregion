@@ -824,7 +824,7 @@ async def state() -> dict:
         "priority_levels": config_state.levels(_acfg, discovered, resources, pending_escalations),   # CRT1 (#1215)
         "exclusions": exclusions,       # CFG2 (#1128): each VM exceptions[] takes — greyed, never gone silent
         "gate": await asyncio.to_thread(config_state.gate),    # PRT3: what the accepted exceptions set aside, counted
-        "read_only": _read_only(), "breaker": config_state.breaker(),   # DJA1: the breaker of the actions, said
+        "read_only": _read_only(), "breaker": config_state.breaker(), "model_budget": config_state.model_budget(),   # DJA1, GRD1
         # FS1c: behind EREGION_ACTION_QUEUE=1, whether the watch takes the console's gestures now
         # (its signed status) — the page greys its write buttons by it, and says why.
         "queue": await asyncio.to_thread(_queue_state),

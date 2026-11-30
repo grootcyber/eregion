@@ -40,9 +40,9 @@ def _lists(w, h, tall=False):
 const box = {{ w: {w}, h: {h} }}, L = InfraSky.skyLists(box, heightOf), c = L.c;
 const hh = n => Math.min(heightOf(n, L[n].width), L[n].maxH || Infinity);       // as tall as it may be: past it, it scrolls
 const rect = n => Object.assign({{ boxW: box.w, boxH: box.h, h: hh(n) }}, L[n]);
-emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, bands: L.bands,
-  gap: {{ feed: off(c, rect('feed')), judge: off(c, rect('judge')), legend: off(c, rect('legend')) }},
-  inBox: ['feed', 'judge', 'legend'].every(n => hh(n) <= box.h), c }}));
+emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, guard: L.guard, bands: L.bands,
+  gap: {{ feed: off(c, rect('feed')), judge: off(c, rect('judge')), legend: off(c, rect('legend')), guard: off(c, rect('guard')) }},
+  inBox: ['feed', 'judge', 'legend', 'guard'].every(n => hh(n) <= box.h), c }}));
 """))
 
 
@@ -55,6 +55,8 @@ def test_a_wide_window_the_feed_at_the_top_left_to_judge_at_the_top_right_the_le
         assert got["legend"]["left"] == 16 and got["legend"]["bottom"] == 14
         assert got["legend"]["width"] > got["feed"]["width"]                # wider than a column, as the circle lets it
         assert min(got["gap"].values()) >= 0, got["gap"]                    # never into the orbit's labels
+        g = got["guard"]                                                     # GRD1: GUARDRAILS at the bottom right
+        assert g["right"] == 16 and g["bottom"] == 14 and h - 14 - 92 >= 16 + 92   # under To judge, never over it
         b = got["bands"]                                                     # between the feed and To judge
         assert b["left"] >= 16 + got["feed"]["width"] + 20 and b["left"] + b["width"] <= w - 16 - got["judge"]["width"] - 20
     assert _lists(3416, 1234)["legend"]["width"] == 1100                     # a 34″: room for one line a row
@@ -69,6 +71,10 @@ def test_a_box_nearly_square_the_circle_at_the_right_the_three_at_the_left():
         assert got["judge"]["left"] == 10 and got["judge"]["top"] == 10                  # To judge at the top
         assert got["feed"]["left"] == 10 and got["feed"]["top"] > got["judge"]["top"]   # the feed under it
         assert got["legend"]["left"] == 10 and got["legend"]["bottom"] == 10             # the legend at the bottom
+        # GRD1: GUARDRAILS above the legend — the feed under To judge keeps its lines' width (measured).
+        g = got["guard"]
+        assert g["left"] == 10 and g["top"] > got["feed"]["top"] and g["top"] + 92 <= h - 10 - 96 - 14 + 1
+        assert got["feed"]["maxH"] <= g["top"] - 14 - got["feed"]["top"]
         assert min(got["gap"].values()) >= 0, got["gap"]                    # each off the circle
     small = _lists(1056, 754)
     assert small["judge"]["width"] <= 300 and small["legend"]["width"] <= 430
@@ -87,9 +93,10 @@ def test_lists_taller_than_the_box_are_held_off_the_circle_and_scroll():
     # down to the legend, as wide as the circle lets it there (at least 200 px).
     for w, h in ((1256, 900), (1696, 1234)):
         got = _lists(w, h, tall=True)
-        j, f = got["judge"], got["feed"]
+        j, f, g = got["judge"], got["feed"], got["guard"]
         assert j["maxH"] == int(h * 0.45) and f["top"] == 10 + j["maxH"] + 14 and f["width"] >= 200
-        assert f["maxH"] >= h - f["top"] - 150 - 24 and f["maxH"] >= 250
+        # GRD1: GUARDRAILS above the legend, 22 % of the box at most; the feed down to it.
+        assert g["maxH"] == int(h * 0.22) and f["maxH"] == g["top"] - 14 - f["top"] and f["maxH"] >= 120
     # A legend taller than half the box: its corner reaches the centre's height — the whole radius kept off, never a sqrt
     # of a negative (the relecture, M8185: a window hardly taller than its legend, beside a wide one); the circle at the
     # right, held to a third of the box, it scrolls (SKY7).
@@ -99,7 +106,8 @@ const low = InfraSky.skyLists({ w: 3416, h: 420 }, heightOf), left = InfraSky.sk
 emit(JSON.stringify({ low: low.legend, arr: low.arr, left: left.legend, feed: left.feed }));
 """))
     assert legend["arr"] == "sides" and "NaN" not in json.dumps(legend) and legend["low"]["width"] >= 200
-    assert legend["left"]["maxH"] == 754 // 3 and legend["feed"]["maxH"] >= 754 - legend["feed"]["top"] - 754 // 3 - 24
+    # GRD1: the feed down to GUARDRAILS, above the legend (22 % of the box at most).
+    assert legend["left"]["maxH"] == 754 // 3 and legend["feed"]["maxH"] >= 754 - legend["feed"]["top"] - 754 // 3 - 24 - int(754 * 0.22) - 14
 
 
 def test_a_tall_box_the_circle_at_its_top_the_three_under_it():
@@ -163,16 +171,16 @@ emit(JSON.stringify({ free, kept, freeOver: over(free), keptOver: over(kept) }))
 
 _FULL_ON = r"""
 const mk = id => ({ id, parentElement: null, kids: [], attrs: {}, hasAttribute(n) { return n in this.attrs; }, removeAttribute(n) { delete this.attrs[n]; }, append(...ns) { ns.forEach(n => { if (n.parentElement) n.parentElement.kids = n.parentElement.kids.filter(k => k !== n); n.parentElement = this; this.kids.push(n); }); } });
-const col = mk('feed-col'), judge = mk('sky-judge'), feed = mk('sky-feed'), wrap = mk('sky-wrap'), topo = mk('topo-body');
-const nodes = ['judge-head', 'judge-list', 'feed-head', 'feed-list'].map(mk), legend = mk('sky-legend');
+const col = mk('feed-col'), judge = mk('sky-judge'), feed = mk('sky-feed'), guard = mk('sky-guard'), wrap = mk('sky-wrap'), topo = mk('topo-body');
+const nodes = ['judge-head', 'judge-list', 'guard-head', 'guard-list', 'feed-head', 'feed-list'].map(mk), legend = mk('sky-legend');
 col.append(...nodes); topo.append(wrap); topo.append(legend);
-const all = [col, judge, feed, wrap, topo, legend, ...nodes];
+const all = [col, judge, feed, guard, wrap, topo, legend, ...nodes];
 const cls = new Set();
 const doc = { getElementById: id => all.find(n => n.id === id) || null, querySelectorAll: () => [],
               body: { classList: { toggle: (c, on) => { if (on) cls.add(c); else cls.delete(c); } } } };
 let _skyFeedClip = '';                                        // SKY7: the feed's clip, let go with its style
 const run = (function (document) { FNS; return _skyFullOn; })(doc);
-const where = () => ({ judge: nodes[1].parentElement.id, feed: nodes[3].parentElement.id, legend: legend.parentElement.id,
+const where = () => ({ judge: nodes[1].parentElement.id, guard: nodes[3].parentElement.id, feed: nodes[5].parentElement.id, legend: legend.parentElement.id,
                        order: col.kids.map(k => k.id), full: cls.has('sky-full') });
 const same = nodes[1];
 run(true); const on = where(); const kept = doc.getElementById('judge-list') === same;
@@ -186,10 +194,10 @@ emit(JSON.stringify({ on, kept, off, without }));
 def test_the_column_s_nodes_are_moved_into_the_sky_and_back_never_copied():
     """Driver's relecture: the same nodes, moved — their ids and listeners, JUG3's boxes and bar with them, never a copy."""
     got = json.loads(js_engine.run(_FULL_ON.replace("FNS", js_engine.take(JS, "_COL_NODES", "_skyFullOn"))))
-    assert got["on"] == {"judge": "sky-judge", "feed": "sky-feed", "legend": "sky-wrap", "order": [], "full": True}
+    assert got["on"] == {"judge": "sky-judge", "guard": "sky-guard", "feed": "sky-feed", "legend": "sky-wrap", "order": [], "full": True}
     assert got["kept"]                                       # the very node, not a copy
-    assert got["off"] == {"judge": "feed-col", "feed": "feed-col", "legend": "topo-body",
-                          "order": ["judge-head", "judge-list", "feed-head", "feed-list"], "full": False,
+    assert got["off"] == {"judge": "feed-col", "guard": "feed-col", "feed": "feed-col", "legend": "topo-body",
+                          "order": ["judge-head", "judge-list", "guard-head", "guard-list", "feed-head", "feed-list"], "full": False,
                           "styles": [False, False]}      # their places let go (the relecture: a phone kept the legend's 620 px)
     assert got["without"]["full"] is False                   # no place in the sky: the column keeps them
 
@@ -409,7 +417,7 @@ const lists = { 'judge-list': { scrollTop: 300 }, 'feed-list': { scrollTop: 120 
 // A container measured without its maxHeight lets its list grow: the list scrolls back to its top, as a browser does.
 const box = (list, h) => ({ offsetHeight: h, style: new Proxy({}, { set(o, k, v) { o[k] = v; if (k === 'maxHeight' && v === '' && list) lists[list].scrollTop = 0; return true; } }) });
 const els = { 'sky-wrap': { clientWidth: 1256, clientHeight: 900, dataset: {} }, 'sky-judge': box('judge-list', 300), 'sky-feed': box('feed-list', 400),
-              'sky-legend': box(null, 90), 'sky-bands': { style: {} }, ...lists };
+              'sky-legend': box(null, 90), 'sky-guard': box(null, 120), 'sky-bands': { style: {} }, ...lists };
 const doc = { getElementById: id => els[id] || null };
 const InfraSkyDraw = { align() {} }, _skyFull = () => true;
 // SKY7: the feed's widths and its lines, the page's own (tests/unit/test_console_sky_feed.py).

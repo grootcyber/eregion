@@ -134,6 +134,33 @@
     display: flex; flex-direction: column; gap: 6px;
   }
   .judge-empty { color: var(--dim); font-size: 10px; padding: 2px 0; }
+  /* GRD1: GUARDRAILS — what bounds Glorfindel, and what was relaxed; its word coloured, each line its gauge and what
+     it does (guardrails.js). Green armed, orange near its bound, red tripped or unreadable, grey unknown, yellow relaxed. */
+  #guard-list { flex-shrink: 0; max-height: 40vh; overflow-y: auto; padding: 4px 12px 8px; border-bottom: 1px solid var(--border);
+                display: flex; flex-direction: column; gap: 5px; font-size: 10px; }
+  #guard-word.ok { color: var(--green); } #guard-word.warm { color: var(--orange); } #guard-word.bad { color: var(--red); } #guard-word.unk { color: var(--dim); }
+  #guard-word { letter-spacing: .5px; }
+  .gr-what { color: var(--dim); } .gr-what summary { cursor: pointer; } .gr-what summary::-webkit-details-marker { color: var(--blue); }
+  .gr-what div { padding: 3px 0 2px; }
+  .gr-g { border-left: 3px solid var(--c); padding: 3px 7px; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--c) 7%, var(--bg1)); display: grid; gap: 2px; }
+  .gr-g.ok { --c: var(--green); } .gr-g.warm { --c: var(--orange); } .gr-g.unk { --c: var(--dim); }
+  .gr-g.bad { --c: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--bg1)); } .gr-g.rel { --c: var(--yellow); }
+  .gr-gh { display: flex; gap: 8px; align-items: center; }
+  .gr-n { font-weight: 700; color: var(--text); letter-spacing: .5px; }
+  .gr-s { margin-left: auto; font-weight: 700; font-size: 9px; letter-spacing: .5px; color: var(--c); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .gr-c { color: var(--text); } .gr-c b { color: var(--c); }
+  .gr-x { color: var(--dim); font-size: 9.5px; }
+  .gr-i { color: var(--text); display: flex; gap: 6px; flex-wrap: wrap; } .gr-u { margin-left: auto; color: var(--dim); }
+  .gr-sub { font-weight: 700; font-size: 9px; letter-spacing: 1px; color: var(--yellow); margin-top: 3px; }
+  .gr-sub span { color: var(--dim); font-weight: 400; letter-spacing: 0; }
+  .gr-bar { display: inline-flex; gap: 2px; vertical-align: -1px; }
+  .gr-bar i { width: 10px; height: 7px; border-radius: 2px; background: var(--bg2); border: 1px solid var(--border); }
+  .gr-bar i.on { background: var(--c); border-color: var(--c); }
+  .gr-money { display: inline-block; width: 60px; height: 7px; border-radius: 3px; background: var(--bg2); border: 1px solid var(--border); position: relative; vertical-align: -1px; overflow: hidden; }
+  .gr-money b { position: absolute; inset: 0 auto 0 0; background: var(--c); }
+  .gr-act { display: flex; gap: 6px; margin-top: 2px; }
+  .judge-filter { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 10px; color: var(--red); border-bottom: 1px solid var(--border); }
+  .judge-filter button { margin-left: auto; }
   .judge-item  { border-left: 2px solid var(--orange); padding: 4px 0 4px 8px; font-size: 11px; }
   .judge-item.disruptive { border-left-color: var(--red); }
   .judge-head  { display: flex; gap: 8px; align-items: baseline; }
@@ -831,7 +858,7 @@
   body.sky-full .sky-list { display: flex; flex-direction: column; position: absolute; z-index: 3; min-height: 0; padding: 4px 6px 6px;
                             border-radius: 10px; background: color-mix(in srgb, var(--bg) 78%, transparent); }
   body.sky-full .sky-list .col-header { border-bottom: 0; padding: 4px 6px 6px; }
-  body.sky-full #judge-list, body.sky-full #feed-list { flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; border-bottom: 0; padding: 0 6px 2px; }
+  body.sky-full #judge-list, body.sky-full #feed-list, body.sky-full #guard-list { flex: 0 1 auto; min-height: 0; max-height: none; overflow-y: auto; border-bottom: 0; padding: 0 6px 2px; }
   /* To judge in the sky: a line a card — its head (its box, what, when) and what it is on; the rest in its bubble.
      JUG3's « select all », its bar and its confirmation kept, at the foot of what is seen. */
   body.sky-full #judge-list .judge-item > :not(.judge-head):not(.judge-target) { display: none; }
@@ -885,9 +912,13 @@
     main { flex-direction: column; }
     #feed-col { width: auto; flex: 1; min-height: 0; border-right: 0; }
     #incidents-col { flex: 1; min-height: 0; }
-    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, body[data-m="infra"] #feed-col { display: none; }
+    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, body[data-m="guard"] #incidents-col, body[data-m="infra"] #feed-col { display: none; }
     body[data-m="judge"] #feed-head, body[data-m="judge"] #feed-list,
     body[data-m="feed"] #judge-head, body[data-m="feed"] #judge-list { display: none; }
+    body[data-m="judge"] #guard-head, body[data-m="judge"] #guard-list, body[data-m="feed"] #guard-head, body[data-m="feed"] #guard-list,
+    body[data-m="guard"] #judge-head, body[data-m="guard"] #judge-list, body[data-m="guard"] #feed-head, body[data-m="guard"] #feed-list { display: none; }
+    body[data-m="guard"] #guard-list { max-height: none; flex: 1; border-bottom: 0; font-size: 12px; }
+    .m-badge.gr-badge { background: var(--red); }        /* GRD1: a guardrail tripped */
     body[data-m="judge"] #judge-list { max-height: none; flex: 1; border-bottom: 0; }
     #right-col-header { flex-wrap: wrap; }
     #posture-panel { margin-left: 0 !important; }
@@ -989,6 +1020,7 @@
   <button type="button" role="tab" id="m-tab-judge" aria-selected="false" data-on-click="mobileTab" data-click-args='["judge"]'>To judge<span id="m-judge-badge" class="m-badge" hidden></span></button>
   <button type="button" role="tab" id="m-tab-infra" aria-selected="false" data-on-click="mobileTab" data-click-args='["infra"]'>Infra</button>
   <button type="button" role="tab" id="m-tab-feed" aria-selected="false" data-on-click="mobileTab" data-click-args='["feed"]'>Feed</button>
+  <button type="button" role="tab" id="m-tab-guard" aria-selected="false" data-on-click="mobileTab" data-click-args='["guard"]'>Guardrails<span id="m-guard-badge" class="m-badge gr-badge" hidden></span></button>
 </nav>
 
 <main>
@@ -996,6 +1028,8 @@
   <div id="feed-col">
     <div class="col-header" id="judge-head">TO JUDGE <span id="judge-count"></span></div>
     <div id="judge-list"><div class="judge-empty">…</div></div>
+    <div class="col-header" id="guard-head">GUARDRAILS <span id="guard-word"></span></div>
+    <div id="guard-list"></div>
     <div class="col-header" id="feed-head">LIVE FEED <span id="live-dot" title="The live feed's connection (WebSocket)">●</span> <span id="live-label" style="color:var(--dim);font-size:10px;font-weight:400;letter-spacing:normal">connecting…</span></div>
     <div id="feed-list"></div>
   </div>
@@ -1052,6 +1086,7 @@
 <script src="/static/dossier_card.js"></script>
 <script src="/static/vm_card.js"></script>
 <script src="/static/judge_card.js"></script>
+<script src="/static/guardrails.js"></script>
 <script src="/static/glorfindel.js"></script>
 </body>
 </html>

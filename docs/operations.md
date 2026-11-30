@@ -4119,7 +4119,9 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
   `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
-([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Quand un disjoncteur saute, une carte
+([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Depuis GRD1 (#1364), avec les bornes en vigueur
+(`limits`), que la section Guardrails de la console lit en lecture seule : la dépense du jour sur sa borne, par
+enveloppe ; un compte absent, d'un autre jour ou illisible, « unknown » ; une borne non écrite, « limit unknown ». Quand un disjoncteur saute, une carte
 `model_budget_tripped` le dit, une fois par jour et par disjoncteur, sans VM (elle concerne toute la
 watch) : « Disjoncteur du modèle sauté le <jour> (UTC) : le budget du réel : 5.02 $ comptés aujourd'hui
 (UTC), au plus 5.00 $. Jusqu'à minuit UTC, une détection grave passe par le chemin du code (l'instantané

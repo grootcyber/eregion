@@ -132,6 +132,11 @@ const InfraSky = (() => {
       out.legend = { left: EDGE, bottom: 14, width: lg.w, maxH: lg.maxH };
       out.feed = { left: EDGE, top: EDGE, width: ww, maxH: Math.max(120, Math.floor(box.h - 14 - lg.h - 3 * EDGE)) };
       out.judge = { right: EDGE, top: EDGE, width: ww, maxH: Math.floor(box.h * 0.45) };
+      // GRD1 (#1364; Jonathan 30/11): GUARDRAILS in the corner the three leave, at the bottom right, under To judge as
+      // tall as To judge lets it — its inner corner kept off the circle, as the legend's.
+      const jh = Math.min(heightOf('judge', ww), out.judge.maxH);
+      const gd = corner('guard', false, ww, 14, Math.min(ww, 200), Math.max(60, Math.floor(box.h - EDGE - jh - 14 - 2 * EDGE)));
+      out.guard = { right: EDGE, bottom: 14, width: gd.w, maxH: gd.maxH };
     } else if (f.tall) {
       // Under the circle: the legend across, then the feed at the left and To judge at the right — the same order.
       const top = Math.round(G.H * f.k + 4), lw = Math.max(0, box.w - 24), lh = heightOf('legend', lw);
@@ -139,7 +144,10 @@ const InfraSky = (() => {
       out.arr = 'below';
       out.legend = { left: 12, top, width: lw };
       out.feed = { left: 12, top: y, width: half, maxH: room };
-      out.judge = { right: 12, top: y, width: half, maxH: room };
+      // GRD1: To judge, then GUARDRAILS under it, at the right — each its share of the height left.
+      const jmax = Math.max(60, Math.floor(room * 0.55)), jh = Math.min(heightOf('judge', half), jmax);
+      out.judge = { right: 12, top: y, width: half, maxH: jmax };
+      out.guard = { right: 12, top: y + jh + 10, width: half, maxH: Math.max(60, Math.floor(box.h - (y + jh + 10) - 12)) };
     } else {
       // SKY7 (#1282; Jonathan 27/11, « Cercle à droite », « To judge, puis le fil »): too little room beside a centred
       // circle (its corners before) — the circle set at the right (xMaxYMid), the room of both sides given to the left,
@@ -153,10 +161,18 @@ const InfraSky = (() => {
       c.x = box.w - (G.W - G.cx) * f.k; c.r = RL * f.k;
       out.padY = Math.max(0, Math.round((box.h / f.k - G.H) / 2 * 10) / 10);
       const lg = corner('legend', false, 430, 10, 200, Math.floor(box.h / 3)), jd = corner('judge', true, 300, 10, 200, Math.floor(box.h * 0.45));
-      const top = 10 + jd.h + 14, fd = column('feed', top, 330, 200, Math.max(60, box.h - top - lg.h - 24));
+      // GRD1 (#1364): GUARDRAILS above the legend, at the bottom left — measured: between To judge and the feed, it
+      // pushed the feed down to the circle's widest, where its lines lost their time, their action, their share (370 px
+      // of a line kept, 400 needed); its own lines wrap. As tall as 22 % of the box at most: the feed keeps the most.
+      const top = 10 + jd.h + 14, gmax = Math.floor(box.h * 0.22);
+      let gtop = box.h - 10 - lg.h - 14 - Math.min(heightOf('guard', 330), gmax);
+      const gd = column('guard', gtop, 330, 200, gmax);
+      gtop = box.h - 10 - lg.h - 14 - gd.h;
+      const fd = column('feed', top, 330, 200, Math.max(60, gtop - 14 - top));
       out.arr = 'left'; out.align = 'xMaxYMid';
       out.judge = { left: 10, top: 10, width: jd.w, maxH: jd.maxH };
-      out.feed = { left: 10, top, width: fd.w, maxH: Math.max(60, box.h - top - lg.h - 24) };
+      out.guard = { left: 10, top: gtop, width: gd.w, maxH: gmax };
+      out.feed = { left: 10, top, width: fd.w, maxH: Math.max(60, gtop - 14 - top) };
       out.legend = { left: 10, bottom: 10, width: lg.w, maxH: lg.maxH };
     }
     // SKY7 (#1282; Jonathan 27/11, « Jusqu'à l'anneau »): beside the circle or in its corner, the feed as wide as its
@@ -184,7 +200,7 @@ const InfraSky = (() => {
     const atTop = out.arr !== 'below';               // the bands between the two lists at the top; under the circle, across it
     // SKY7: the circle at the right, the bands right of the left's lists, to the box's edge;
     // the relecture: right of the feed too, wider than To judge under it — the bands' height never read, never over it.
-    const l = out.arr === 'left' ? out.judge.left + Math.max(out.judge.width, out.feed.width) + 20 : atTop ? out.feed.left + out.feed.width + 20 : 12;
+    const l = out.arr === 'left' ? out.judge.left + Math.max(out.judge.width, out.feed.width, out.guard.width) + 20 : atTop ? out.feed.left + out.feed.width + 20 : 12;
     const r = out.arr === 'left' ? 10 : atTop ? out.judge.right + out.judge.width + 20 : 12;
     const free = Math.max(0, box.w - l - r), wide = Math.min(760, free);
     out.bands = { left: Math.round(l + (free - wide) / 2), top: 10, width: Math.round(wide) };

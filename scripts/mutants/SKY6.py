@@ -81,7 +81,7 @@ MUTANTS = [
     ("M8188", "To judge and the feed back at their top at each refresh (SKY6, the relecture)", GF_JS,
      "  kept.forEach(([e, top]) => { if (e.scrollTop !== top) e.scrollTop = top; });\n", ""),
     ("M8189", "the lists' places kept out of the sky: a phone's legend at a desktop's width (SKY6, the relecture)", GF_JS,
-     "    [legend, document.getElementById('sky-bands'), judge, feed].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });", ""),
+     "    [legend, document.getElementById('sky-bands'), judge, feed, guard].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });", ""),
     ("M8190", "the bubble held within the box over its own target (SKY6, the relecture)", SK_JS,
      "      const q = at(h).find(p => clear(p, h) && !covers(p, h));", "      const q = at(h).find(p => clear(p, h));"),
     ("M8191", "in the sky, the card laid under the circle, out of the window (SKY6, the relecture)", GF_JS,

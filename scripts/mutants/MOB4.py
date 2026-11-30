@@ -28,7 +28,7 @@ MUTANTS = [
     ("M6685", "the left column kept at 390 px on a phone: the infra at 0 px again (MOB4)", HTML,
      "    #feed-col { width: auto; flex: 1; min-height: 0; border-right: 0; }\n", ""),
     ("M6686", "the infra shown beside To judge on a phone (MOB4)", HTML,
-     '    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, body[data-m="infra"] #feed-col { display: none; }\n',
+     '    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, body[data-m="guard"] #incidents-col, body[data-m="infra"] #feed-col { display: none; }\n',
      '    body[data-m="infra"] #feed-col { display: none; }\n'),
     ("M6687", "the feed below To judge, To judge above the feed: two sections at once (MOB4)", HTML,
      '    body[data-m="judge"] #feed-head, body[data-m="judge"] #feed-list,\n'

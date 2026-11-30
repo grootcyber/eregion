@@ -57,11 +57,17 @@ def test_nothing_changes_above_760_px():
 
 def test_one_section_at_a_time_its_own_scroll():
     assert "    #feed-col { width: auto; flex: 1; min-height: 0; border-right: 0; }" in PHONE
-    assert ('    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, '
+    assert ('    body[data-m="judge"] #incidents-col, body[data-m="feed"] #incidents-col, body[data-m="guard"] #incidents-col, '
             'body[data-m="infra"] #feed-col { display: none; }') in PHONE
     assert ('    body[data-m="judge"] #feed-head, body[data-m="judge"] #feed-list,\n'
             '    body[data-m="feed"] #judge-head, body[data-m="feed"] #judge-list { display: none; }') in PHONE
     assert '    body[data-m="judge"] #judge-list { max-height: none; flex: 1; border-bottom: 0; }' in PHONE
+    # GRD1 (Jonathan 30/11, « Un quatrième onglet »): GUARDRAILS alone in its tab, the column's other lists hidden there
+    # and it in theirs; its badge red when a guardrail trips.
+    assert ('    body[data-m="judge"] #guard-head, body[data-m="judge"] #guard-list, body[data-m="feed"] #guard-head, body[data-m="feed"] #guard-list,\n'
+            '    body[data-m="guard"] #judge-head, body[data-m="guard"] #judge-list, body[data-m="guard"] #feed-head, body[data-m="guard"] #feed-list { display: none; }') in PHONE
+    assert '    body[data-m="guard"] #guard-list { max-height: none; flex: 1; border-bottom: 0; font-size: 12px; }' in PHONE
+    assert "    .m-badge.gr-badge { background: var(--red); }" in PHONE
 
 
 def test_the_infra_on_a_phone_stacked_without_its_edges():
@@ -87,7 +93,8 @@ def test_the_default_tab_then_the_operators_pick():
     assert "badge.textContent = _toJudge.length ? String(Number(_toJudge.length)) : ''; badge.hidden = !_toJudge.length;" in show
     pick = body("function mobileTab(which) {")
     assert pick.lstrip().startswith("if (!_MOBILE_TABS.includes(which)) return;")
-    assert "const _MOBILE_TABS = ['judge', 'infra', 'feed'];" in JS
+    assert "const _MOBILE_TABS = ['judge', 'infra', 'feed', 'guard'];" in JS
+    assert "if (tripped) { tripped.textContent = _guardBad ? String(Number(_guardBad)) : ''; tripped.hidden = !_guardBad; }" in show
     actions = JS.split("const ACTIONS = {", 1)[1].split("\n};\n", 1)[0]
     assert re.search(r"^  mobileTab,", actions, re.M)
 

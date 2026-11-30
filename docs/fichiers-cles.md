@@ -836,7 +836,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch seule ; un fichier d'un autre jour se lit comme un jour neuf. Effacé ou
                                 illisible, il est reconstruit depuis `runs/glorfindel/model_calls/` (PRT3b) et une carte le dit ;
                                 illisible sans journal du jour, compté plein hors de la réserve des graves jusqu'à
-                                minuit (docs/operations.md, « Le budget du modèle dans la watch »)
+                                minuit (docs/operations.md, « Le budget du modèle dans la watch »). GRD1 (#1364) : à chaque
+                                écriture, les bornes en vigueur (`limits` : `real`, `exercise`, `campaign`), telles que la
+                                watch les lit dans son environnement ; la section Guardrails de la console les lit là, en
+                                lecture seule — jamais dans son propre environnement : sans `limits` (une watch d'avant),
+                                « limit unknown »
   action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
                                 `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
                                 blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour

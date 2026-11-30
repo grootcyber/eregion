@@ -542,13 +542,12 @@ def test_the_api_and_the_page_say_it(breaker, clock):
         breaker.admit(_vm(i), "isolate_vm", _m())
     state = console().get("/api/state").json()
     assert state["breaker"]["state"] == "tripped" and state["breaker"]["held"] == 1
-    js = JS.read_text()
-    start = js.index("function _breakerBand()")
-    band = js[start:js.index("\n}\n", start)]
-    assert js.count("${_breakerBand()}") == 3
-    line = js[js.index("function _breakerLine("):js.index("function _breakerBand()")]
-    assert "_attr(b.why" in line and "_attr((a && a.rule)" in line and "${who} tripped" in line
-    assert "['real', 'exercise'].map" in band
+    # GRD1 (#1364): said in the section Guardrails (guardrails.js), its two counts each a line — no band any more.
+    js, gr = JS.read_text(), (JS.parent / "guardrails.js").read_text()
+    line = gr[gr.index("function _grBreaker("):gr.index("function _grBudget(")]
+    assert "_attr(b.why || '?')" in line and "_attr((a && a.rule) || '?')" in line and "'⛔ TRIPPED'" in line
+    assert "_grBreaker('real', env.real, n), _grBreaker('exercise', env.exercise, n)" in gr
+    assert "  const g = _grSection(_state || {});" in js and "_breakerBand" not in js
 
 
 def test_glorfindel_status_says_it(breaker, clock):

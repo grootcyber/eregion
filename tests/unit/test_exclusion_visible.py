@@ -256,9 +256,11 @@ def test_the_card_of_an_excluded_vm_is_greyed_with_its_chip_and_band():
     assert ".node-asset.excluded { border-style: dashed; }" in HTML and ".excl-band {" in HTML
 
 
-def test_exclusions_not_read_are_said_above_the_cards():
-    assert "      ${_exclusionsBand()}\n      ${_auditBand()}\n" in _body(JS, "function renderInfra() {")
-    assert "⚠ exceptions[] not read: ${_attr(err)}" in _body(JS, "function _exclusionsBand() {")
+def test_exclusions_not_read_are_said_in_guardrails():
+    # GRD1 (#1364): in the section Guardrails, RELAXED BY YOU — never a band above the cards any more.
+    gr = (STATIC / "guardrails.js").read_text(encoding="utf-8")
+    assert "`exceptions[] not read: ${_attr(x.error)}`" in _body(gr, "function _grExclusions(x) {")
+    assert "_exclusionsBand" not in JS and "      ${_auditBand()}\n" in _body(JS, "function renderInfra() {")
 
 
 def test_the_overview_counts_the_excluded_vms():

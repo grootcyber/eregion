@@ -1325,6 +1325,7 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
       + '<div class="sky-slot" id="sky-slot"></div>'
       + '<section class="sky-list" id="sky-feed" aria-label="The live feed"></section>'
       + '<section class="sky-list" id="sky-judge" aria-label="To judge"></section>'
+      + '<section class="sky-list" id="sky-guard" aria-label="Guardrails"></section>'   // GRD1
       + '<div class="sky-bands" id="sky-bands"></div>'
       + '<aside class="sky-panel" id="sky-panel" aria-label="The card of what was clicked" hidden></aside></div>'
       + '<div class="sky-scrim" id="sky-scrim" hidden></div>'
@@ -1336,8 +1337,9 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
   const full = _skyFull();
   _skyFullOn(full);
   _infraTools(full ? _groupBar('sky') : '');
-  _skyWrite(document.getElementById('sky-top'), full ? '' : `${_groupBar('sky')}${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}`);
-  _skyWrite(document.getElementById('sky-bands'), full ? `${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}` : '');
+  // GRD1: the breaker's, the gate's and exceptions[]'s bands gone — said in GUARDRAILS (guardrails.js).
+  _skyWrite(document.getElementById('sky-top'), full ? '' : `${_groupBar('sky')}${_inertBanner()}${_auditBand()}`);
+  _skyWrite(document.getElementById('sky-bands'), full ? `${_inertBanner()}${_auditBand()}` : '');
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
@@ -1361,21 +1363,23 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
 // into the sky, never copied: their ids, their listeners, JUG3's boxes and its bar go with them; back in the column
 // for the table, a phone, the configuration. A phone and the table: as before.
 function _skyFull() { return _infraView() === 'sky' && !_isPhone() && !_configMode; }
-const _COL_NODES = ['judge-head', 'judge-list', 'feed-head', 'feed-list'];
+const _COL_NODES = ['judge-head', 'judge-list', 'guard-head', 'guard-list', 'feed-head', 'feed-list'];   // GRD1: Guardrails between
 function _skyFullOn(on) {
   const col = document.getElementById('feed-col'), judge = document.getElementById('sky-judge'), feed = document.getElementById('sky-feed');
+  const guard = document.getElementById('sky-guard');
   const legend = document.getElementById('sky-legend'), wrap = document.getElementById('sky-wrap');
   const nodes = _COL_NODES.map(id => document.getElementById(id));
-  if (on && judge && feed && nodes.every(Boolean)) {
+  if (on && judge && feed && guard && nodes.every(Boolean)) {
     if (nodes[0].parentElement !== judge) judge.append(nodes[0], nodes[1]);
-    if (nodes[2].parentElement !== feed) feed.append(nodes[2], nodes[3]);
+    if (nodes[2].parentElement !== guard) guard.append(nodes[2], nodes[3]);
+    if (nodes[4].parentElement !== feed) feed.append(nodes[4], nodes[5]);
     if (legend && wrap && legend.parentElement !== wrap) wrap.append(legend);
   } else {
     if (col && nodes.some(n => n && n.parentElement !== col)) col.append(...nodes.filter(Boolean));   // in their order
     const after = legend && wrap && legend.parentElement === wrap ? wrap.parentElement : null;
     if (after) after.append(legend);                                                                    // under the sky, as before
     // Their places in the sky let go (the relecture: a desktop then a phone, the legend kept its 620 px).
-    [legend, document.getElementById('sky-bands'), judge, feed].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });
+    [legend, document.getElementById('sky-bands'), judge, feed, guard].forEach(e => { if (e && e.hasAttribute && e.hasAttribute('style')) e.removeAttribute('style'); });
     document.querySelectorAll('#feed-list .feed-entry').forEach(r => { if (r.style.maxWidth) r.style.maxWidth = ''; });   // SKY7
     _skyFeedClip = '';                                                          // its clip gone with its style
     if (typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.align('xMidYMid', 0);  // the drawing centred, at its size
@@ -1412,13 +1416,14 @@ function _skyLegendToggle() {
 // Where each list goes (InfraSky.skyLists), its height read at its width; the svg drawn to its box (« meet »).
 function _skyLists() {
   if (!_skyFull()) return;
-  const wrap = document.getElementById('sky-wrap'), els = { feed: document.getElementById('sky-feed'), judge: document.getElementById('sky-judge'), legend: document.getElementById('sky-legend') };
-  if (!wrap || !els.feed || !els.judge || !els.legend) return;
+  const wrap = document.getElementById('sky-wrap'), els = { feed: document.getElementById('sky-feed'), judge: document.getElementById('sky-judge'), legend: document.getElementById('sky-legend'),
+    guard: document.getElementById('sky-guard') };                                     // GRD1: its fourth list
+  if (!wrap || !els.feed || !els.judge || !els.legend || !els.guard) return;
   const box = { w: wrap.clientWidth, h: wrap.clientHeight };
   if (!box.w || !box.h) return;
   // Measured without their maxHeight, the lists would scroll back to their top (the relecture: To judge, 300 → 0 at
   // each refresh): where each was read, given back.
-  const kept = ['judge-list', 'feed-list'].map(id => document.getElementById(id)).filter(Boolean).map(e => [e, e.scrollTop]);
+  const kept = ['judge-list', 'feed-list', 'guard-list'].map(id => document.getElementById(id)).filter(Boolean).map(e => [e, e.scrollTop]);
   const heightOf = (name, width) => { const e = els[name]; e.style.maxHeight = ''; e.style.width = width + 'px'; return e.offsetHeight; };
   const L = InfraSky.skyLists(box, heightOf, { ..._skyFeedWidths(), arc: InfraSky.arcR() });   // the arc the sky draws (SKY8: one)
   _skyLayout = L;
@@ -1501,7 +1506,7 @@ function _skyFeedSoon(all) {
 }
 // The lists' rects in the sky's box: what the card and the bubble keep off.
 function _skyListRects(w) {
-  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-bands'].map(id => document.getElementById(id))
+  return ['sky-feed', 'sky-judge', 'sky-legend', 'sky-bands', 'sky-guard'].map(id => document.getElementById(id))
     .filter(e => e && e.offsetParent && e.offsetHeight)
     .map(e => { const o = e.getBoundingClientRect(); return { x: o.left - w.left, y: o.top - w.top, w: o.width, h: o.height }; });
 }
@@ -2184,8 +2189,6 @@ function renderInfra() {
 
       <div class="topo-spacer"></div>
 
-      ${_breakerBand()}
-      ${_exclusionsBand()}
       ${_auditBand()}
 
       <!-- Layer 3 — Assets -->
@@ -2778,11 +2781,6 @@ function _exclusionBand(name) {
 }
 // The exclusions not read (a config or rules the console can't read): said once above the cards —
 // never a map that reads as « nothing excluded ».
-function _exclusionsBand() {
-  const err = (_state?.exclusions || {}).error;
-  return (err ? `<div class="topo-band" role="status">⚠ exceptions[] not read: ${_attr(err)} <span class="topo-band-dim">· a VM it takes can't be shown so on its card</span></div>` : '')
-    + _gateBand();
-}
 
 // PRT3 (#1308): the detections an accepted exception of the gate set aside — never silent. On its VM's card, a band:
 // each exception (its rule, its motif, until when) and its count, the sentence of glorfindel/gate_exceptions.py
@@ -2792,13 +2790,6 @@ function _setAsideBand(resourceId) {         // by the VM's full id: two VMs of 
   const vms = (_state?.gate || {}).vms || {}, key = String(resourceId || '').replace(/\/+$/, '').toLowerCase();
   const x = Object.hasOwn(vms, key) ? vms[key] : null;
   return x ? `<div class="excl-band" role="status" title="${_attr(_GATE_TIP)}">${_attr(x.said)}</div>` : '';
-}
-function _gateBand() {
-  const g = _state?.gate || {};
-  if (g.error) return `<div class="topo-band" role="status">⚠ ${_attr(g.error)}</div>`;
-  const total = Number(g.total) || 0, waiting = Number(g.proposals) || 0;
-  if (!total && !waiting) return '';
-  return `<div class="topo-band" role="status" title="${_attr(_GATE_TIP)}">⊘ ${total} detection${total === 1 ? '' : 's'} set aside by accepted exceptions${g.since ? ` since ${_attr(String(g.since).slice(0, 16))} UTC` : ''}${waiting ? ` <span class="topo-band-dim">· ${waiting} exception${waiting === 1 ? '' : 's'} proposed, to answer</span>` : ''}</div>`;
 }
 async function answerException(escId, answer) {
   if (answer !== 'accept' && answer !== 'refuse') return;
@@ -2814,34 +2805,7 @@ async function answerException(escId, answer) {
   }
 }
 
-// DJA1 (#1307): the breaker of the actions, said on the page — one line a count (Jonathan, 29/11: two counts,
-// the real and the exercises): armed (its count), tripped (since when, its re-arm 15 min after, the incidents
-// given back), its state unreadable (said as tripped, never as armed). From /api/state `breaker`, the watch's
-// file read; every word from outside through _attr (#254), every number through Number.
-const _BREAKER_WHO = { real: 'Action breaker (real)', exercise: 'Action breaker (exercises)' };
-function _breakerLine(name, b, n) {
-  const who = _BREAKER_WHO[name];
-  if (!b || typeof b !== 'object') return '';
-  if (b.state === 'armed') {
-    return `<div class="topo-band breaker-armed" role="status">${who} armed · ${Number(b.count) || 0}/${n} isolations or blocks gone alone in 15 min, on the whole fleet</div>`;
-  }
-  if (b.state === 'tripped') {
-    const given = (Array.isArray(b.allowed) ? b.allowed : [])
-      .map(a => _attr((a && a.rule) || '?') + (a && a.origin ? ' from ' + _attr(a.origin) : '')).join('; ');
-    const what = name === 'exercise'
-      ? 'the exercises\' disruptive autonomy is suspended (campaigns, drills, faults); the real keeps its own count'
-      : 'the real\'s disruptive autonomy is suspended on the whole fleet, critical objects included';
-    return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who} tripped</b> at ${_attr(Console.hms(b.since || ''))} UTC — ${what}: every isolation or block is a card (held: action breaker), ${Number(b.held) || 0} so far; the snapshot still goes alone. Approve a held card if it is real: its incident (same rule, same source) acts alone again.${given ? ` Given back: ${given}.` : ''} Re-arms at ${_attr(Console.hms(b.rearm_at || ''))} UTC; if the burst goes on, it trips again after 5 more.</div>`;
-  }
-  return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who}: state unreadable</b> (${_attr(b.why || '?')}) — held as tripped: every isolation or block is a card.</div>`;
-}
-function _breakerBand() {
-  const b = _state?.breaker;
-  if (!b || typeof b !== 'object') return '';
-  const n = Number(b.threshold) || 5;
-  const envs = (b.envelopes && typeof b.envelopes === 'object') ? b.envelopes : { real: b };
-  return ['real', 'exercise'].map(name => _breakerLine(name, envs[name], n)).join('');
-}
+// DJA1 (#1307): the breaker of the actions, said on the page — GRD1 (#1364): in the section GUARDRAILS (guardrails.js).
 
 // A card on an NSG (I1F: a quarantine altered; A3: an orphan rule no VM holds): an NSG
 // tile — its cards, nothing a VM has (mode, backup, snapshot, heartbeat). AL1c: the same tile
@@ -3778,6 +3742,28 @@ function _retype(root, typed) {
   }
 }
 
+// GRD1 (review of Driver): TO JUDGE on the cards the action breaker held, from its line in GUARDRAILS —
+// those of its envelope (the fleet's, the exercises'); « show all ✕ » lets go. The count, the phone's badge and
+// the default tab stay on the whole list: a filter hides nothing from what waits.
+let _judgeHeld = '';
+function _judgeShown() {
+  if (!_judgeHeld) return _toJudge;
+  return _toJudge.filter(c => c.escalation_type === 'action_breaker' && (c.exercise ? 'exercise' : 'real') === _judgeHeld);
+}
+function showHeld(envelope) {
+  if (envelope !== 'real' && envelope !== 'exercise') return;
+  _judgeHeld = envelope;
+  for (const id of [..._batch.list.picked]) if (!_judgeShown().some(c => c.id === id)) _batch.list.picked.delete(id);
+  renderToJudge();
+  mobileTab('judge');                            // a phone: its tab To judge
+  document.getElementById('judge-head')?.scrollIntoView({ block: 'nearest' });
+}
+function clearJudgeFilter() { _judgeHeld = ''; renderToJudge(); }
+function _judgeFilterChip(n) {
+  if (!_judgeHeld) return '';
+  return `<div class="judge-filter">held by the action breaker${_judgeHeld === 'exercise' ? ' (exercises)' : ''} · ${Number(n)} of ${Number(_toJudge.length)} <button type="button" class="action" ${_on('click', 'clearJudgeFilter')}>show all ✕</button></div>`;
+}
+
 function renderToJudge() {
   const list = document.getElementById('judge-list');
   const typed = list ? _typed(list) : null;
@@ -3785,15 +3771,18 @@ function renderToJudge() {
   if (!list) return;
   if (count) count.textContent = _toJudge.length ? `· ${_toJudge.length}` : '';
   _showMobileTab();                              // the phone's default tab and its badge (MOB4)
-  if (!_toJudge.length) {
-    list.innerHTML = '<div class="judge-empty">Nothing to judge — every recommendation of the last 7 days has a verdict.</div>' + _batchPanel('list');
+  const shown = _judgeShown();
+  if (!shown.length) {
+    list.innerHTML = _judgeFilterChip(0) + (_judgeHeld
+      ? '<div class="judge-empty">No card the action breaker held is still to judge.</div>'
+      : '<div class="judge-empty">Nothing to judge — every recommendation of the last 7 days has a verdict.</div>') + _batchPanel('list');
     _retype(list, typed);
     return;
   }
   // JUG3: a card checked and gone from the list (judged elsewhere, older than 7 days) is let go.
-  for (const id of [..._batch.list.picked]) if (!_toJudge.some(c => c.id === id)) _batch.list.picked.delete(id);
-  const allPicked = _batch.list.picked.size === _toJudge.length;
-  list.innerHTML = `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + _toJudge.map(c => {
+  for (const id of [..._batch.list.picked]) if (!shown.some(c => c.id === id)) _batch.list.picked.delete(id);
+  const allPicked = _batch.list.picked.size === shown.length;
+  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + shown.map(c => {
     // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
     // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
     return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
@@ -4395,6 +4384,7 @@ async function refreshState() {
     _updatePosture();
     _autoFetchAuditOnNewVm();
     renderInfra();
+    renderGuardrails();                           // GRD1: what bounds Glorfindel, what was relaxed
     _escWindowAgain();                            // JUG6: a VM's window, open, on its cards as they are now
     if (_watchCardsOpen()) _renderWatchCards();   // MBV1: an Ack, or a card come, said in the open window
     Console.setBreakers(_watchCards().filter(e => e.escalation_type === 'model_budget_tripped').length);   // the header, at once
@@ -4580,7 +4570,7 @@ function toggleConfig() {
 // shows it). By default To judge when cards wait, else the infra, until the operator picks a tab:
 // then theirs. The configuration opens in the infra's tab, and the other tabs still answer while it
 // is open (review of MOB4: they did not). Above 760 px the attribute changes nothing.
-const _MOBILE_TABS = ['judge', 'infra', 'feed'];
+const _MOBILE_TABS = ['judge', 'infra', 'feed', 'guard'];   // GRD1 (Jonathan 30/11): « Un quatrième onglet »
 let _mobileTab = null;                     // the tab the operator picked; null: the default
 function mobileTab(which) {
   if (!_MOBILE_TABS.includes(which)) return;
@@ -4596,6 +4586,26 @@ function _showMobileTab() {
   }
   const badge = document.getElementById('m-judge-badge');
   if (badge) { badge.textContent = _toJudge.length ? String(Number(_toJudge.length)) : ''; badge.hidden = !_toJudge.length; }
+  const tripped = document.getElementById('m-guard-badge');                        // GRD1: a guardrail tripped, in red
+  if (tripped) { tripped.textContent = _guardBad ? String(Number(_guardBad)) : ''; tripped.hidden = !_guardBad; }
+}
+
+// GRD1 (#1364): the section GUARDRAILS from /api/state (guardrails.js): its word in its head, coloured; its lines in
+// the column — the table and a phone's own tab — or in the sky, where they are moved (_skyFullOn); written only when
+// what it says changed (a details' state, a scroll kept); the phone's badge when a guardrail trips.
+let _guardBad = 0;
+function renderGuardrails() {
+  const list = document.getElementById('guard-list'), word = document.getElementById('guard-word');
+  if (!list || !word) return;
+  const g = _grSection(_state || {});
+  _guardBad = Number(g.bad) || 0;
+  if (word.textContent !== `· ${g.word}`) word.textContent = `· ${g.word}`;
+  word.className = g.cls;
+  const open = list.querySelector('details.gr-what')?.open;
+  _skyWrite(list, g.html);
+  if (open) list.querySelector('details.gr-what')?.setAttribute('open', '');
+  _showMobileTab();
+  if (_skyFull()) _skyLists();                     // its height changed: the lists placed again
 }
 
 // The server sends identifiers masked already (SEC1): its first 8 and last 4 characters.
@@ -5464,7 +5474,7 @@ const ACTIONS = {
   setInfraView, toggleRow, setTableFilter, clearTableFilter, tableAll,   // the map as a table (TBL1)
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
-  pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _toJudge.map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
+  pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   // JUG6: in a VM's window — a card, a group's cards to judge, all of them; only cards still to judge.
   pickGroup(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.group.picked.add(id) : _batch.group.picked.delete(id); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
   pickGroupOf(ids) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { const on = _target.checked, open = _escWinJudgeable(_escWinCards()); String(ids || '').split(',').filter(id => open.includes(id)).forEach(id => on ? _batch.group.picked.add(id) : _batch.group.picked.delete(id)); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
@@ -5476,6 +5486,7 @@ const ACTIONS = {
   closeBatchResult(where) { if (Object.hasOwn(_batch, where) && _batch[where].result) { _batch[where].result = null; _batchRender(where); } },   // JUG4
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
+  showHeld, clearJudgeFilter,                     // TO JUDGE on the cards the action breaker held (GRD1)
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
   answerException,                                // PRT3: an exception of the gate accepted or refused
   judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)

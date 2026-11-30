@@ -422,11 +422,14 @@ class Ledger:
             log.warning("model budget: the others' calls not read (%s)", exc)
 
     def _save(self) -> None:
-        """Under the lock: the day's count, written at once (never half a file)."""
+        """Under the lock: the day's count, written at once (never half a file). GRD1 (#1364): with the bounds in
+        force (`limits`), as `_limit` reads them in the watch's environment — the console's section Guardrails
+        reads them there, read only, never its own environment's; each save writes the ones in force."""
         try:
             from glorfindel import actions
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            actions._atomic_write_text(self.path, json.dumps(self._state, sort_keys=True))
+            limits = {"real": self.real_usd, "exercise": self.exercise_usd, "campaign": self.campaign_usd}
+            actions._atomic_write_text(self.path, json.dumps({**self._state, "limits": limits}, sort_keys=True))
         except Exception as exc:         # counted in memory all the same; said
             log.warning("model budget: count not written (%s)", exc)
 

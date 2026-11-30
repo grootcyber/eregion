@@ -73,7 +73,7 @@ def test_the_feed_is_as_wide_as_its_lines_short_of_to_judge():
 _ALIGNED = r"""
 const box = h => ({ offsetHeight: h, style: {} });
 const els = { 'sky-wrap': { clientWidth: 1406, clientHeight: 1028, dataset: {} }, 'sky-judge': box(92), 'sky-feed': box(157),
-              'sky-legend': box(96), 'sky-bands': { style: {} } };
+              'sky-legend': box(96), 'sky-guard': box(92), 'sky-bands': { style: {} } };   // GRD1: its fourth list
 const doc = { getElementById: id => els[id] || null };
 let aligned = null;
 const InfraSkyDraw = { align: (how, padY) => { aligned = [how, padY]; } }, _skyFull = () => true;
