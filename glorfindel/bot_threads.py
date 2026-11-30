@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import discord
 
-from glorfindel import masking
 from glorfindel.card_target import IDENTITY_PREFIX as _IDENTITY_PREFIX
 from glorfindel.terminal import GlorfindelConsole, outside as _outside
 
@@ -40,6 +39,7 @@ def _thread_name(key: str) -> str:
         return f"drill · {key[len('drill:'):]}"
     if not key.strip():                                  # WTH1: the watch's cards
         return _WATCH_THREAD_NAME
+    from glorfindel import masking                       # the display's only (tests/unit/test_cli_masking.py)
     return masking.name_said(key) or "unknown"          # never a subscription's id (MSK3)
 
 
@@ -49,6 +49,7 @@ async def _renamed_if_it_names_a_subscription(thread, key: str, vm_name: str) ->
     subscription's id, so a name an operator chose is kept and a long name, cut by Discord, is not
     renamed at every post (Discord allows two renames per ten minutes). A refusal (the bot without
     the right to manage threads) is logged: the post goes on. True when renamed."""
+    from glorfindel import masking                       # the display's only (tests/unit/test_cli_masking.py)
     name = str(getattr(thread, "name", "") or "")
     subs = masking.subscriptions_known(key)
     # WTH1: the watch's thread opened before WTH1 as « 🔴 unknown » — renamed « 🔴 the watch », its messages kept in it.

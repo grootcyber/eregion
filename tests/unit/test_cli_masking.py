@@ -137,7 +137,9 @@ def test_the_environment_s_subscription_is_masked_even_bare():
 _MASKERS = {"glorfindel/cli.py": None, "glorfindel/bot.py": None, "glorfindel/tui.py": None,
             "glorfindel/vm_notices.py": {"_short", "_shown"},
             "glorfindel/escalations.py": {"_action_words", "card_payload"},   # JUG2c: `_notify`'s message
-            "glorfindel/restore_executor.py": {"_masked"}}   # FS1g: its receipts, never what the model sees
+            "glorfindel/restore_executor.py": {"_masked"},   # FS1g: its receipts, never what the model sees
+            # WTH1: the bot's threads, out of bot.py — a thread's name, a thread of before renamed.
+            "glorfindel/bot_threads.py": {"_thread_name", "_renamed_if_it_names_a_subscription"}}
 
 
 def test_only_the_cli_masks_never_what_the_model_sees():
