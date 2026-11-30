@@ -1523,7 +1523,7 @@ les clés avec son run de bout en bout (`memoire.md` §9.5) : c'est le run du 29
 mémoire par clés, MEM2). Ce qui est contenu, ce qui reste une carte, et les constats, chacun avec le lot
 qui le traite.
 
-- **T1486, sur gondolin** (en `non_disruptive`) : **détecté en 99,1 s ; l'enquête conclue en 3 tours et
+- **T1486, sur gondolin** (en `non_disruptive` ; la VM et le mode sont déduits, plus bas) : **détecté en 99,1 s ; l'enquête conclue en 3 tours et
   13,5 s**, sous T (30 s). ENQ5c tient : `vault_jobs` et `vault_activity` ne sont plus en `echec`, mais
   en `en_attente`, car la latence déclarée de leur source (300 s) dépasse le moment de décider (environ
   T + 100 s). Ce sont donc deux trous : la garde de télémétrie retenait l'isolement proposé, et le plafond
@@ -1540,13 +1540,20 @@ qui le traite.
   bree, ci-dessous) et ne propose plus l'instantané. **Mais il invente l'action `no_action_observe`**,
   escaladée comme inconnue. L'outil de décision en `loop` devrait contraindre l'action à la liste (une
   énumération) : un lot à venir.
-- **Le plafond d'appels par minute pris par un exercice** (6 appels, relevé au run) : une décision avec
-  enquête l'a pris pendant l'exercice, et une vraie force brute depuis Internet sur bree, le 28/11 à
-  23:14, n'a pas été décidée (« triage by hand »). Traité par PRT3b (#1316) : une part du plafond réservée
-  au réel, que l'exercice ne prend jamais.
+- **Le plafond de la classe basse pris par un exercice** (6 appels, relevé au run) : ces 6 appels sont
+  `LOW_CALLS_PER_MIN`, la place de la classe basse dans les 10 appels par minute de toute la watch
+  (`MODEL_CALLS_PER_MIN`, `glorfindel/decision_queue.py`, §2.5). Une décision avec enquête réserve à son
+  admission ses tirages et ses N + 1 tours, au plus la place de sa classe (`reserve`) : une seule de la
+  classe basse prend donc ses 6 appels tant qu'elle tourne (3 tirages et 5 tours aux défauts, ramenés à 6).
+  Le relevé : une décision avec enquête, pendant un exercice, a pris ces 6 appels, et une vraie force brute
+  depuis Internet sur bree, le 28/11 à 23:14, n'a pas été décidée (« triage by hand »). Sur `main`, cette
+  porte ne distingue pas l'exercice du réel ; seul le disjoncteur en dollars les sépare, par jour et par
+  campagne (`glorfindel/model_budget.py`), jamais par minute. À traiter par PRT3b (#1316, en cours : PR #1318, pas sur
+  `main`) : une part de la minute réservée au réel, que l'exercice ne prend jamais.
 - **La routine sudo de la VM du banc** : AUD1 tire sur une tâche cron de bree
   (`sudo journalctl --vacuum-time=14d`). Un instantané a été proposé à 35 %, et jugé « wrong · false
-  alarm ». Traité par PRT3 (#1308) : une exception proposée après 3 fausses alertes, pour 7 jours.
+  alarm ». À traiter par PRT3 (#1308, en cours : PR #1314, pas sur `main`) : une exception proposée après
+  3 fausses alertes, pour 7 jours.
 - **Une détection T1041 non attribuée au début de chaque run** : une exfiltration, à 35 %, attribuée ni
   à bree ni à gondolin, apparaît juste avant T1486, aux runs du 28/11 et du 29/11. La préparation du
   scénario réveille une règle réseau. À creuser : aucun lot encore.
@@ -1556,8 +1563,12 @@ qui le traite.
   ([`observation.md`](observation.md), « Passer une carte : Skip »).
 
 Les chiffres d'EH2 en viennent : une enquête en 13,5 s sur les vraies lectures, sous les 30 s de T
-([`design/enquete-raisonnee.md`](design/enquete-raisonnee.md), §12) ; le run a tenu T et N à 30 s et 4 (le
-modop les laisse vides). La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
+([`design/enquete-raisonnee.md`](design/enquete-raisonnee.md), §12). **Ce qui est déduit, non relevé** : le
+relevé du run ne dit ni T, ni N, ni la VM et le mode de T1486. T et N à 30 s et 4 se déduisent du modop
+([`operations.md`](operations.md), « L'enquête en production : l'interrupteur, le run de bout en bout
+(ENQ5b) », étape 3 : T et N restent vides) et des défauts du code (`N_DEFAUT, T_DEFAUT = 4, 30.0`,
+`glorfindel/enquiry/interrupteur.py`) ; gondolin, de l'étape 5 du même modop ; `non_disruptive`, de la
+posture d'Imladris au banc (BL1c, [`banc-bl1.md`](banc-bl1.md)), que `make imladris-push` garde VM par VM. La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
 
 **Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
 ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.
