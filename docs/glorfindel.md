@@ -481,7 +481,7 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   sa VM, sa règle et son adresse** : la fenêtre que la décision du premier a ouverte ne l'avale pas (SEC-A2,
   mutant M4536) ; il attend dans la **classe basse**, sauf s'il porte une compromission (COR1, critique). Sous
   le plafond des appels, il est une carte sans décision : le blocage attend son humain, sur la carte d'avant,
-  toujours approuvable. La carte suit : « Corroborated at 10:21 UTC … A new decision follows », puis, l'action
+  toujours approuvable. La carte suit : « Proof read at 10:21 UTC. Corroborated by flow_blobs (…). A new decision follows », puis, l'action
   partie seule, la carte se ferme sur « Corroborated at 10:21 UTC: autonomous action executed » ; la nouvelle
   décision retenue sur sa propre carte, elle se ferme sur ce renvoi.
 - **Un humain d'abord** : une carte acquittée, approuvée ou rejetée (fermée), jugée, ou dont l'approbation

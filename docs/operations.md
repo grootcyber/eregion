@@ -3534,7 +3534,7 @@ preuve ») : la carte `corroboration_pending` part tout de suite, et la watch at
   Une ligne couverte par deux sources attend la plus longue. La source peut dire elle-même jusqu'où la preuve
   peut venir (`until`) : l'attente ne va jamais au-delà.
 - **Ce qui se voit** : la carte dit « Waiting for its proof until 10:10 UTC (flow_blobs) », la console
-  « awaiting its proof · until 10:10 UTC » ; à la preuve, « Corroborated at 10:01 UTC … A new decision
+  « awaiting its proof · until 10:10 UTC » ; à la preuve, « Proof read at 10:01 UTC. Corroborated by flow_blobs (…). A new decision
   follows », puis la carte se ferme sur l'action autonome exécutée ; sans preuve à l'échéance, une carte
   `uncorroborated_signal` « Not corroborated: no proof before 10:10 UTC ».
 - **L'état** : `~/.glorfindel/corroboration_pending.json` (`docs/fichiers-cles.md`). Rien à faire après un

@@ -403,7 +403,7 @@ class Pass:
                 _note(cid, f"The proof arrived at {_hm(self.now)} UTC, but {why}: no new decision.")
         for _row, _tgt, second, cur in out:
             for cid in cur["cards"]:
-                _note(cid, f"Corroborated at {_hm(cur['sent_at'])} UTC{corroboration.said_after(second)} A new "
+                _note(cid, f"Proof read at {_hm(cur['sent_at'])} UTC.{corroboration.said_after(second)} A new "
                            "decision follows.", field=corroboration.card_field(second))
         return [(row, tgt, second) for row, tgt, second, _cur in out]
 

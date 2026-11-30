@@ -141,7 +141,8 @@ def test_a_proof_within_its_wait_makes_one_autonomous_action_and_the_card_says_i
     v = corroboration.carried(second)
     assert v["status"] == "corroborated" and v["ip"] == PEER and v[cw.SECOND]["key"] == entry["key"]
     assert "second" not in json.dumps(second) and corroboration.KEY not in second   # beside, never in it
-    assert "Corroborated at 10:01 UTC" in escalations.card_of(card["id"])["reason"]
+    assert "Proof read at 10:01 UTC. Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC). A new decision " \
+        "follows." in escalations.card_of(card["id"])["reason"]
     state, _why, _wait = watch.decide(second)
     assert watch.writes() == ["block_suspicious_ip"] and state["escalate"] is False
     closed = escalations.card_of(card["id"])
