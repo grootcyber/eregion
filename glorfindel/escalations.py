@@ -828,6 +828,12 @@ def card_of(escalation_id: str) -> dict:
     return hits[0]
 
 
+# DOS7 (#1321): where an isolation's dossier is said — with the bot, in the VM's thread; without it, by the
+# webhook, here (glorfindel/dossier_notice.py, vm_notices.say) — and always on the console's card.
+DOSSIER_IN_THREAD = "Dossier: in the VM's thread, and on the console's card."
+DOSSIER_BY_WEBHOOK = "Dossier: said here step by step, and on the console's card."
+
+
 def _action_words(action: str, resource_id: str, run_id: str, confidence: float, explanation: str,
                   verified: bool | None, ttp: str, severity: str, note: str, card: str,
                   mode: str) -> tuple[str, str, str, dict]:
@@ -839,6 +845,8 @@ def _action_words(action: str, resource_id: str, run_id: str, confidence: float,
     pct = f"{int(confidence * 100)}% confidence"
     meta = " · ".join(filter(None, [ttp, severity, pct, f"mode {mode}" if mode else ""]))
     card_said = f"Carte à juger : {card[:8]} (console, TO JUDGE)." if card else ""
+    # DOS7 (#1321): an isolation has its dossier, said step by step after this announcement.
+    dossier_said, dossier_hook = (DOSSIER_IN_THREAD, DOSSIER_BY_WEBHOOK) if action == "isolate_vm" else ("", "")
     # The card and the run before the explanation: a text cut (the webhook's 800 characters, the
     # fallback's: JUG2 review) never loses them.
     from glorfindel.masking import cut, name_said, subscriptions_known
@@ -846,7 +854,7 @@ def _action_words(action: str, resource_id: str, run_id: str, confidence: float,
     # Kept as written in the notices' store, masked where it is shown — so cut never inside a GUID
     # (MSK3 review: a cut mid-id let its first characters through the masking).
     text = " ".join(filter(None, [
-        f"{action} · {meta}.", card_said, f"Run {run_id}." if run_id else "", cut(explanation, 800),
+        f"{action} · {meta}.", card_said, dossier_said, f"Run {run_id}." if run_id else "", cut(explanation, 800),
         f"⚠ {cut(note, 300)}" if note else ""]))
     level = "ok" if verified else ("unknown" if verified is None else "failed")
     # Text from outside (the model's, Azure's names): one line each, no link nor mention
@@ -865,6 +873,7 @@ def _action_words(action: str, resource_id: str, run_id: str, confidence: float,
         f"> {webhook_text(shown(explanation)[:800])}\n"
         + (f"> ⚠ {webhook_text(shown(note)[:300])}\n" if note else "")
         + (f"> {webhook_text(card_said)}\n" if card_said else "")
+        + (f"> {webhook_text(dossier_hook)}\n" if dossier_hook else "")
         + f"`{webhook_code(shown(run_id))}`"
     )}
     return f"{label} {status}", text, level, payload

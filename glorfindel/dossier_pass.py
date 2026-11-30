@@ -356,19 +356,43 @@ def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kq
         if kql_ids:                              # DOS5: on their own budget, whatever ARM's
             guest = _guest(dossier._read(path) or doc, kql_ids, readings, t, now, runner)
             dossier.update(path, lambda d: _apply_kql(d, guest, t or now, now))
+        said = ""                                # DOS7: the step this pass settled, said in the VM's thread
         if step == SETTLING:
             dossier.update(path, lambda d: _settled(d, now))
             report.append({**line, "issue": "regle"})
+            said = SAID_SETTLED
         elif refused and step == "1":
             why = _budget_why(budget)
             written = dossier.update(path, lambda d: _waiting(d, now, t, why))
             issue = (written or dossier._read(path) or doc).get("lectures", {}).get("etat")
             report.append({**line, "issue": "non_compose" if issue == NOT_COMPOSED else "attente_budget"})
+            said = SAID_SETTLED if written is not None and issue == NOT_COMPOSED else ""
         elif refused:
             if t is not None and now >= t + timedelta(seconds=SETTLE_S):
                 # Its last reading refused: settled all the same, each fact still open saying why.
                 dossier.update(path, lambda d: _settled(d, now))
                 report.append({**line, "issue": "regle"})
+                said = SAID_SETTLED
         else:
             report.append({**line, "issue": "lu"})
+            said = step if step in SAID_STEPS else ""
+        if said:
+            _say(path, said, now)
     return report
+
+
+# DOS7 (#1321): the steps said in the VM's thread — 1 and 2 once made, the settling (or the reads of Azure not
+# composed) once; « 1 bis » and a pass of KQL alone say nothing of their own (glorfindel/dossier_notice.py).
+SAID_STEPS = ("1", "2")
+SAID_SETTLED = "settled"
+
+
+def _say(path, step: str, now: datetime) -> None:
+    """DOS7: the dossier's notice of `step`, once per key, from this thread — never waiting for a webhook
+    (`vm_notices.deferred`: queued for the watch's relay pass); never raises."""
+    from glorfindel import dossier_notice, vm_notices
+    doc = dossier._read(path)
+    if doc is None:
+        return
+    with vm_notices.deferred():
+        dossier_notice.say(path, doc, step, now.isoformat())
