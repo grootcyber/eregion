@@ -485,6 +485,19 @@ def test_an_agent_from_before_rot2_is_said_the_date_noted(tmp_path):
     assert w.noted() is not None
 
 
+@pytest.mark.parametrize("line", [
+    "  rappels · console-token : fin le 2027-02-18 (dans 90 j) ; J-14 le 2027-02-04",   # a CD from before ENG1h
+    "  reminders · console-token: ends on 2027-02-18 (in 90 d); D-14 on 2027-02-04",    # a CD from after it
+])
+def test_eng1i_the_cd_s_reminder_of_the_token_is_read_in_either_language(tmp_path, line):
+    """ENG1i (#1340): the CD of Imladris (ENG1h) says the token's reminder in French until it is reinstalled
+    after its translation, in English since; either way it knows the token — never said « from before ROT2 »."""
+    w = World(tmp_path)
+    (w.imladris / ".eregion-cd" / "eregion_cd.py").write_text(f"print({line!r})\n")
+    assert cr.note("", w.ctx()) == 0, w.said
+    assert line in w.said and not any("from before ROT2" in s for s in w.said)
+
+
 # ── the reminders, on Imladris ───────────────────────────────────────────────────────
 
 @pytest.fixture
