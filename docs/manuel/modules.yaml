@@ -890,6 +890,7 @@ briques:
     release: "0.7"
     lots: [DJA1b]
     issue: 1386
+    pr: 1389
     doc: docs/glorfindel.md
 
   - id: g-seuil-appris
