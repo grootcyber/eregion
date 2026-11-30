@@ -185,6 +185,7 @@ def test_the_page_loads_the_logic_before_it_and_the_selector_acts():
     assert ('<script src="/static/console.js"></script>\n<script src="/static/infra_groups.js"></script>\n'
             '<script src="/static/infra_table.js"></script>\n'
             '<script src="/static/enquiry_card.js"></script>\n'      # ENQ5b: the enquiry's card, before the page
+            '<script src="/static/threshold_card.js"></script>\n'    # CAL1: the learned threshold, before the page
             '<script src="/static/vm_card.js"></script>\n'           # SKY10: a VM's tile unfolded, before the page
             '<script src="/static/judge_card.js"></script>\n'        # JUG6: a card to judge, drawn one way
             '<script src="/static/glorfindel.js"></script>') in HTML

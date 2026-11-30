@@ -12,7 +12,7 @@ from typing import TypedDict
 from langgraph.graph import StateGraph, END
 from rich.markup import escape as _esc_markup
 
-from glorfindel import action_breaker             # DJA1: the breaker of the actions, asked last by decide
+from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel.actions import (
     AUTONOMOUS_ACTIONS, HUMAN_APPROVAL_REQUIRED, MODEL_GATED_ACTIONS, CloudConnector, PartialActionError,
     _first_line,
@@ -101,6 +101,7 @@ class GlorfindelState(TypedDict):
     ceiling_card: bool          # the ceiling's own card, which proposes the model's isolation (RDW1, store_cycle)
     enquete: dict               # ENQ5b, GLORFINDEL_ENQUIRY=loop: the cycle's enquiry, its citations (enquiry/)
     breaker: dict               # DJA1: the breaker of the actions held it — its incident, for its card
+    threshold: dict             # CAL1: the gate's threshold for this action, learned or the base, on the cycle's line
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -594,20 +595,18 @@ def investigate(state: GlorfindelState, model: str = "", connector=None) -> Glor
     return {**state, "signal": enriched, "telemetry_gaps": gaps}
 
 
-# Autonomous actions that DISRUPT the VM / network / access (vs read-only `snapshot`
-# or the reversal `release_isolation`). The deterministic signal guardrail refuses to
-# run THESE autonomously on an uncharacterized signal.
-_DISRUPTIVE_AUTONOMOUS = {"isolate_vm", "block_suspicious_ip", "revoke_temp_access"}
+# Autonomous actions that DISRUPT the VM / network (vs read-only `snapshot` or the reversal `release_isolation`):
+# the signal guardrail refuses them on an uncharacterized signal. CAL1: `revoke_temp_access` out (gone 2026-10-06).
+_DISRUPTIVE_AUTONOMOUS = {"isolate_vm", "block_suspicious_ip"}
+_DRAWN_ACTIONS = _DISRUPTIVE_AUTONOMOUS | {"release_isolation"}     # CAL1: the release pays its draws too
 
-# Autonomous actions execute_action can actually run. An action announced in
-# AUTONOMOUS_ACTIONS (so in the prompt) without an implementation used to end as a no_op
-# recorded as executed, then notified (`revoke_temp_access`, removed from the list on
-# 2026-10-06). The guard keeps that from happening again to the next one.
+# Autonomous actions execute_action can actually run. An action announced in AUTONOMOUS_ACTIONS (so in the
+# prompt) without an implementation used to end as a no_op recorded as executed, then notified
+# (`revoke_temp_access`, removed on 2026-10-06). The guard keeps that from happening again to the next one.
 _EXECUTABLE_ACTIONS = {"isolate_vm", "release_isolation", "block_suspicious_ip", "snapshot"}
 
-# Escalation type for each deterministic gate (escalate_to_human). Without it, a
-# signal-guardrail or release hold fell through to `low_confidence`, labelled
-# "detection timeout".
+# Escalation type for each deterministic gate (escalate_to_human). Without it, a signal-guardrail or
+# release hold fell through to `low_confidence`, labelled "detection timeout".
 _HELD_BY_TYPE = {
     "not_implemented": "proposed_action",
     "confidence": "low_confidence",
@@ -796,7 +795,7 @@ def _apply_confidence_gate(d: dict, raw_conf, threshold: float) -> None:
             shown = "unknown" if raw_conf is None else f"{d['confidence']:.0%}"
             d["escalate"] = True
             d["held_by"] = "confidence"
-            d["escalation_reason"] = f"Low confidence ({shown}) — human review required"
+            d["escalation_reason"] = f"Low confidence ({shown}) — human review required{getattr(threshold, 'said', '')}"
             if math.isinf(threshold):
                 d["escalation_reason"] = (
                     f"Seuil de confiance invalide (GLORFINDEL_CONFIDENCE_THRESHOLD) — action "
@@ -1740,7 +1739,7 @@ def _apply_agreement_guard(d: dict, draws: list[dict], required: int) -> None:
     GLORFINDEL_DECISION_DRAWS): held. Independent of the first draw's confidence: the same
     brute force drew a block at 0.80 on 21/10 and an isolation at 0.78 on 23/10, both
     above the gate."""
-    if d["escalate"] or d["action"] not in _DISRUPTIVE_AUTONOMOUS:
+    if d["escalate"] or d["action"] not in _DRAWN_ACTIONS:
         return
     agree = [x for x in draws if not x.get("escalate") and x.get("action") == d["action"]]
     if required and len(draws) >= required and len(agree) == len(draws):
@@ -1756,7 +1755,7 @@ def _apply_agreement_guard(d: dict, draws: list[dict], required: int) -> None:
     others = "; ".join(_draw_label(x) for x in draws if x not in agree) or "aucun"
     d["escalation_reason"] = (
         f"Décision instable : {len(agree)} tirage(s) sur {len(draws)} proposent "
-        f"'{d['action']}' (les autres : {others}) — action disruptive retenue pour revue "
+        f"'{d['action']}' (les autres : {others}) — action retenue pour revue "
         "humaine (garde déterministe, indépendante de la confiance du LLM). Juger le signal "
         "avant d'agir."
     )
@@ -1936,7 +1935,7 @@ def decide(
 
     d, raw_conf = _parse_decision(response)
     enquete = interrupteur.citations(response, state)     # ENQ5b (§6.3): what it cites, checked by the code
-    threshold = _confidence_threshold()
+    threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold())   # CAL1: per action
     incident = state.get("incident")
     _apply_executable_guard(d)
     _apply_confidence_gate(d, raw_conf, threshold)
@@ -1959,7 +1958,7 @@ def decide(
     # draws — never a human_only VM (Imladris), never an action a gate already held.
     draws: list[dict] = []
     responses = [response]
-    if not d["escalate"] and d["action"] in _DISRUPTIVE_AUTONOMOUS:
+    if not d["escalate"] and d["action"] in _DRAWN_ACTIONS:
         required = _decision_draws()
         draws = [_draw_summary(d)]
         if required:
@@ -1967,6 +1966,7 @@ def decide(
             more, more_responses = _confirming_draws(litellm, call, required - 1, threshold)
             draws += more
             responses += more_responses
+        d["confidence"] = learned_threshold.median(draws)      # CAL1: the decision's confidence, its draws' median
         _apply_agreement_guard(d, draws, required)
     breaker = action_breaker.judge(d, signal)    # DJA1: what goes alone, counted on the fleet; the 6th in 15 min held
 
@@ -2030,7 +2030,7 @@ def decide(
         "floor_card": floor_card,
         "floor_displaced": d.get("displaced", "") if floor else "",
         "ceiling": ceiling,
-        "ceiling_card": ceiling_card, "breaker": breaker,
+        "ceiling_card": ceiling_card, "breaker": breaker, "threshold": threshold.etat,
         **({"enquete": enquete} if enquete else {}),
     }
 

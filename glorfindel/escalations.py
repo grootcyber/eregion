@@ -16,6 +16,9 @@ _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
 # environment — one VM, one rule, one hypothesis —, accepted by a human with its deadline, or left
 # (glorfindel/enquiry/relache.py). Never a decision: nothing to judge, nothing to approve, no action.
 LESSON_TYPE = "lesson_proposal"
+# CAL1 (#1323): the card of a lower confidence threshold the calibration holds for one action, to accept
+# (glorfindel/learned_threshold.py). Never a decision, never an action: nothing to judge, nothing to approve.
+THRESHOLD_TYPE = "threshold_proposal"
 log = logging.getLogger(__name__)
 
 # SEC3 (V-10): the store has many writers — the watch's workers and its reassertion pass, the
@@ -306,6 +309,8 @@ _ESCALATION_LABELS = {
     "autonomous_action": "action autonome exécutée et vérifiée (à juger)",
     # ENQ6a (#1312): a lesson that relaxes, proper to the environment — the client's layer, to accept (§3.4).
     LESSON_TYPE: "lesson that relaxes, proper to this environment (to accept, narrow and dated)",
+    # CAL1 (#1323): a lower confidence threshold the calibration holds for one action (glorfindel/learned_threshold.py).
+    THRESHOLD_TYPE: "lower confidence threshold held by the verdicts, to accept (never applied alone)",
 }
 
 # JUG1 (#760): the card of a disruptive action Glorfindel took alone (`non_disruptive`,
@@ -394,6 +399,7 @@ def record(
     enquete: dict | None = None,
     breaker: dict | None = None,
     lecon: dict | None = None,
+    threshold: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
@@ -404,6 +410,10 @@ def record(
     `lecon` (ENQ6a, #1312): on a card of `LESSON_TYPE`, the lesson that relaxes it proposes — its
     hypothesis, its VM, its rule, its sources (`glorfindel/enquiry/relache.py`). Such a card never folds
     into another: each is one lesson on one object.
+
+    `threshold` (CAL1, #1323): on a card of `THRESHOLD_TYPE`, the lowering it proposes — its action, the base
+    it lowers, the threshold it proposes, the bands that hold it (`glorfindel/learned_threshold.py`). Such a
+    card never folds into another: each is one lowering, from one base.
 
     `enquete` (ENQ5b, #1284, GLORFINDEL_ENQUIRY=loop): what the cycle's enquiry says — each hypothesis of
     the sheet, its state, its verdict on this cycle and what settled it, each read with its state, the gaps
@@ -514,6 +524,8 @@ def record(
                 and escalation_type != EXECUTED_TYPE
                 # ENQ6a: each lesson its own card — two hypotheses on one VM are two lessons to accept.
                 and escalation_type != LESSON_TYPE
+                # CAL1: each lowering its own card, accepted or left as it was proposed.
+                and escalation_type != THRESHOLD_TYPE
             ):
                 e["occurrences"] = int(e.get("occurrences", 1)) + 1
                 e["last_seen"] = now
@@ -611,6 +623,8 @@ def record(
         esc["breaker"] = dict(breaker)              # DJA1: the incident the breaker held it for
     if lecon and escalation_type == LESSON_TYPE:
         esc["lecon"] = dict(lecon)                  # ENQ6a: the lesson of the client's layer, to accept
+    if threshold and escalation_type == THRESHOLD_TYPE:
+        esc["threshold"] = dict(threshold)          # CAL1: the lowering of a learned threshold, to accept
     if escalation_type in rule_title.NEUTRAL:
         # RTT1a (#1174): the title its rule declares, read from the rule (its name only chooses which),
         # never from the signal nor the model; written once, here — a rule renamed later never rewrites
@@ -1065,7 +1079,9 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   # DJA1: the breaker of the actions tripped — said; its held cards are decisions to judge.
                   "action_breaker_tripped",
                   # ENQ6a: a lesson of the client's layer to accept — nothing decided on a detection.
-                  LESSON_TYPE}
+                  LESSON_TYPE,
+                  # CAL1: a lower threshold to accept — nothing decided on a detection.
+                  THRESHOLD_TYPE}
 
 
 def all_escalations() -> list[dict]:
@@ -1388,9 +1404,10 @@ def observation_report(since: datetime | None = None) -> dict:
     of the counts and said apart, in `undated`.
 
     B4a (#991): the same cards by the confidence their verdict judged, by rule × band, above the
-    gate's threshold, and by provenance (glorfindel/calibration.py) — read from the cards alone."""
+    gate's threshold, and by provenance (glorfindel/calibration.py) — read from the cards alone. CAL1
+    (#1323): the threshold learned per action (glorfindel/learned_threshold.py), over every card."""
     from eregion_core.inscription import Scope
-    from glorfindel import calibration
+    from glorfindel import calibration, learned_threshold
     since = _aware(since)
 
     def bucket() -> dict:
@@ -1455,5 +1472,7 @@ def observation_report(since: datetime | None = None) -> dict:
                           for c in verdict_cause.CAUSES}},
         "causes": causes,
         **calibration.tables(counted, threshold=calibration.gate_threshold(), scope=Scope.for_bench()),
+        # CAL1 (#1323): the threshold learned per action, over every verdict and the bench — never the window's.
+        "thresholds": learned_threshold.state(),
     }
 
