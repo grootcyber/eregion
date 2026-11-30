@@ -385,7 +385,11 @@ def test_the_docs_say_the_gestures_the_rights_and_the_way_back():
     section = ops[start:ops.index("\n## ", start + 1)]
     for word in ("make celebrimbor-audit-channel-plan", "make celebrimbor-audit-channel-up", "EregionAudit_CL",
                  "/var/log/audit/audit.log", "0640", "root:adm", "audit_channel_log_group", "CR9", "CR11",
-                 "Revenir en arrière", "M3", "CR17", "403", "4 to add", "Aucun rôle à l'identité des VM"):
+                 "Revenir en arrière", "M3", "CR17", "403", "4 to add", "Aucun rôle à l'identité des VM",
+                 "default_fluent.socket", "default_json.socket", "28230", "13005", "Q1 est à revoir"):
         assert word in section, word
     design = (ROOT / "docs/design/corroboration.md").read_text(encoding="utf-8")
     assert "infra/terraform/audit_channel.yaml" in design
+    assert "srw-rw-rw-" in design and "le canal A ne corrobore plus rien, et Q1 est à revoir" in design
+    threats = (ROOT / "docs/design/modele-de-menace.md").read_text(encoding="utf-8")
+    assert "default_fluent.socket" in threats and "Q1 est à revoir" in threats
