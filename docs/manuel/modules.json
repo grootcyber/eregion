@@ -5794,7 +5794,7 @@
    "id": "s-contrats-publics",
    "composant": "socle",
    "poste": "s-documenter",
-   "nom": "Design: the public contracts frozen and versioned for the 1.0 (the signals, the experiment schema, the catalogue, the provider interface), each one inventoried in the code; one number per contract, what adds and what breaks, a fingerprint test, the schemas published; nine questions for the maintainer",
+   "nom": "Design: the public contracts frozen and versioned for the 1.0 (the signals, the experiment schema, the catalogue, the provider interface), each one inventoried in the code; one number per contract, what adds and what breaks, a fingerprint test, the schemas published; eleven questions for the maintainer",
    "etat": "main",
    "release": "0.6",
    "lots": [
