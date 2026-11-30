@@ -3018,10 +3018,16 @@ exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
    4. Couper les tours de l'exercice rendrait la preuve du banc moins fidèle au réel. La ligne retirée après
    le run, le plafond revient à 10. **La limite, à 12** : un exercice en `loop` remplit alors la place des
    basses (8 appels sur 8), et une ordinaire réelle arrivée pendant sa décision devient une carte (les graves
-   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire :
-   `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=6` et `GLORFINDEL_MODEL_CALLS_PER_MIN=14` (6 + 8 ; deux appels gardés
-   aux ordinaires réelles). La variable atteint la watch par `docker-compose.yml`, qui la passe à la watch
-   seule, comme les autres `GLORFINDEL_MODEL_*`. Contrôle, sans rien afficher d'autre :
+   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire : en `loop`, une ordinaire
+   réelle réserve elle aussi ses 8 appels (3 tirages et 5 tours), et deux appels de plus ne la font jamais
+   passer. La règle : la part du réel vaut 4 (les graves) + 8 par ordinaire réelle à garder, et le plafond
+   vaut cette part + 8 (l'exercice). Pour une ordinaire : `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=12` et
+   `GLORFINDEL_MODEL_CALLS_PER_MIN=20` — 4 pour les graves, 8 pour une ordinaire réelle, 8 pour l'exercice.
+   Ces variables atteignent la watch par `docker-compose.yml`, qui les passe à la watch seule, comme les
+   autres `GLORFINDEL_MODEL_*`. `GLORFINDEL_MODEL_JOURNAL_DIR`, s'il est posé, est un chemin vu du conteneur
+   de la watch : hors de `runs/glorfindel` (sous `~/.glorfindel` par exemple, que la console, le bot et
+   l'exécuteur de restore écrivent), il défait la protection de SEC18 — une ligne forgée y mettrait le réel en
+   pause ; le laisser vide. Contrôle, sans rien afficher d'autre :
    `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env`
    rend 3. Puis
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
