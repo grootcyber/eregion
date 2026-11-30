@@ -286,6 +286,8 @@ def _discovery_lines(raw: dict, cfg, names, why: str, full: str) -> list[dict]:
     CFG4's class of the key says it relaxes. `enabled: true` written, or left to its default, is no line."""
     out = []
     for i, backend in enumerate(cfg.monitoring_backends):
+        # TEN3: its place in the file — a dedicated backend before it is kept apart, not in this list.
+        i = backend.at if getattr(backend, "at", None) is not None else i
         if backend.discovery.enabled:
             continue
         said = entry_class(raw, ("monitoring_backends", i, "discovery", "enabled"), full)

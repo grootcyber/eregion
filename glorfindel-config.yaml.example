@@ -18,6 +18,14 @@ monitoring_backends:
       enabled: true
       interval_s: 1800    # rediscover every 30 min
 
+  # TEN3: a dedicated workspace, read ONLY by the rules that name it (`monitoring_backend: dir_tenant`) —
+  # never by the discovery, the enquiry, the health, the readiness, nor a rule that names no backend.
+  # Its customerId (the workspace's GUID, not its ARM id); docs/operations.md, « Le workspace dédié ».
+  # Without it, nothing changes; a rule that names it while it is absent is disabled, and said.
+  # - name: dir_tenant
+  #   type: azure_monitor
+  #   workspace_id: "<dir-tenant-workspace-guid>"
+
   # Example: Prometheus backend (uncomment to enable)
   # - name: prometheus-local
   #   type: prometheus

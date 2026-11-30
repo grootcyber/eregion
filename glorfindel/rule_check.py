@@ -193,10 +193,14 @@ def reduce_error(exc) -> tuple[str, str, str, str]:
 def binding_problem(rule) -> str:
     """'' when the rule can run on a backend and apply to a VM, else why not (P1's silent
     defaults: each one a rule that loads and detects nothing)."""
+    from glorfindel.dedicated_backends import is_dedicated
     from glorfindel.detectors import detector_class
 
     if detector_class(rule.source) is None:
         return f"source « {scrub(rule.source)} » : aucun détecteur ne la lit"
+    if not rule.workspace_id and is_dedicated(rule.monitoring_backend_name):
+        return (f"dedicated backend '{scrub(rule.monitoring_backend_name)}' absent from glorfindel-config.yaml, or "
+                "without a workspace_id: the rule does not run, never on another workspace (TEN3)")
     if not rule.enabled or not rule.workspace_id:
         return "aucun workspace résolu (monitoring_backends de glorfindel-config.yaml) : la règle ne tourne pas"
     if rule.auto_apply and not rule.monitoring_backend_name:
