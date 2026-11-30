@@ -29,7 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
-from glorfindel import corroboration, rule_title  # noqa: E402
+from glorfindel import corroboration, corroboration_wait, rule_title  # noqa: E402
 from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
@@ -2056,6 +2056,7 @@ class RulePoller:
                 # TEN3: a dedicated workspace that fails is said unreadable, never « no match ».
                 st["last_poll"], st["last_error"] = now_iso, dedicated.poll_error(rule, exc)
                 _save_status(self._status)
+            corroboration_wait.Pass(rule.name, reads=False)    # SEC-A3c: a deadline past turns its cards still
             return []
 
         targets = self._targets(rule)
@@ -2260,9 +2261,11 @@ class RulePoller:
                         "(network_zones.expected_origins, SEC2d)", rule.name, aside_n)
         # SEC-A3b (#1391): the corroboration, outside the lock — each line its verdict, carried beside its
         # signal, never in it (glorfindel/corroboration.py). Never raises: a fault makes its lines unknown.
-        verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan, window,
+        # SEC-A3c (#1399): the lines awaiting their proof, read again in the same read per VM (at most each minute).
+        waits = corroboration_wait.Pass(rule.name, reads=self._plane(rule) == "data")
+        verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan + waits.plan, window,
                                                  self._detector(rule).run_query, self._cfg,
-                                                 data=self._plane(rule) == "data")
+                                                 data=self._plane(rule) == "data", windows=waits.windows)
         for key, tgt, send, extra in plan:
             for row, card_only in [(r, "") for r in send] + [(r, _SAME_PASS) for r in extra]:
                 sig = self._signal(rule, row, tgt, targets, now_iso)
@@ -2272,6 +2275,15 @@ class RulePoller:
                 signals.append(sig)
                 if not self._dry_run:
                     self._dispatch(sig)
+        # SEC-A3c: a proof arrived in time — one second signal per entry, the whole way again.
+        for row, tgt, proof in waits.emit(verdicts, targets, dry_run=self._dry_run):
+            sig = corroboration.carry(self._signal(rule, row, tgt, targets, now_iso), proof)
+            signals.append(sig)
+            if not self._dry_run:
+                self._dispatch(sig)
+        if waits.fault:              # said, and where the console reads the rules; nothing sent on it
+            logger.warning("detection rule '%s': %s — nothing sent on the wait", rule.name, waits.fault)
+            faults.append(waits.fault)
 
         with self._lock:
             st = self._status.setdefault(rule.name, {})

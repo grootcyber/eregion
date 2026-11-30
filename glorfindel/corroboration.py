@@ -24,6 +24,9 @@ The code judges, never the model (§3.1):
 - **Two cards** (Q8): `corroboration_pending` (`pending`, `unknown`: the proof not there yet, or not read —
   approvable in one click) and `uncorroborated_signal` (a live source said no — never in one click).
 - **The snapshot** (Q2) stays autonomous without a proof, capped: one not corroborated per VM and per hour.
+- **The wait** (SEC-A3c, Q3, `glorfindel/corroboration_wait.py`): a card `corroboration_pending` on a proof that
+  may still come opens an entry (`held`); the RulePoller reads it again in the same read per VM (`settle`'s
+  `windows`), and the proof arrived in time makes one second signal, which goes the whole way again.
 """
 from __future__ import annotations
 
@@ -218,11 +221,14 @@ def _checked(findings, n: int) -> list:
 
 
 def settle(rule: str, ttp: str, query: str, plan, window_s: float, run_query=None, cfg=None, *,
-           data: bool = True, now: datetime | None = None) -> tuple[dict, dict]:
+           data: bool = True, now: datetime | None = None, windows: dict | None = None) -> tuple[dict, dict]:
     """The step (§3.2): `plan` the pass's (key, target, rows, extra rows); returns ({id(row): verdict},
-    counts). Never raises: a fault makes its lines `unknown` (the pass goes on, as `faults`)."""
+    counts). Never raises: a fault makes its lines `unknown` (the pass goes on, as `faults`). `windows`
+    (SEC-A3c): {id(row): (start, end)} — the lines awaiting their proof, read again in the same read per VM,
+    each in the window of its own pass, never counted twice (only their reads are)."""
+    windows = windows or {}
     try:
-        return _settle(rule, ttp, query, plan, window_s, run_query, cfg, data=data, now=now)
+        return _settle(rule, ttp, query, plan, window_s, run_query, cfg, data=data, now=now, windows=windows)
     except Exception as exc:          # every line of the pass a card: never an action on a fault
         logger.warning("corroboration of '%s': %s — its lines unknown", rule, exc, exc_info=True)
         out, counts = {}, Counter()
@@ -231,12 +237,13 @@ def settle(rule: str, ttp: str, query: str, plan, window_s: float, run_query=Non
                 out[id(row)] = verdict("unknown", required=True, resource_id=tgt[0] if tgt else "",
                                        ip=line_ip(row), why=f"corroboration impossible ({type(exc).__name__}): "
                                                              "failed closed")
-                counts["required"] += 1
-                counts["unknown"] += 1
+                if id(row) not in windows:
+                    counts["required"] += 1
+                    counts["unknown"] += 1
         return out, dict(counts)
 
 
-def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now):
+def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now, windows):
     if not data:
         return {}, {}                 # the control plane, the identities: never autonomous (AL1, C2)
     now = now or _now()
@@ -250,7 +257,7 @@ def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now):
     if not needed:
         for tgt, row in lines:
             out[id(row)] = verdict("not_required", required=False, resource_id=tgt[0] if tgt else "",
-                                   ip=line_ip(row), window=window, why=f"the query {shape}")
+                                   ip=line_ip(row), window=windows.get(id(row), window), why=f"the query {shape}")
         return out, {}
     try:
         sources, unread = _sources(cfg), ""
@@ -258,9 +265,9 @@ def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now):
         sources, unread = [], f"{type(exc).__name__}: {_said(exc)}"
     asks: dict[tuple[str, int], list] = {}
     for tgt, row in lines:
-        counts["required"] += 1
+        counts["required"] += id(row) not in windows
         rid, ip = (tgt[0] if tgt else ""), line_ip(row)
-        base = dict(required=True, resource_id=rid, ip=ip, window=window)
+        base = dict(required=True, resource_id=rid, ip=ip, window=windows.get(id(row), window))
         if unread:
             out[id(row)] = verdict("unknown", **base, why=f"the sources of proof unreadable ({unread})")
         elif tgt is None:
@@ -269,7 +276,7 @@ def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now):
             out[id(row)] = verdict("unknown", **base, why="a line of synthesis: it names several lines, "
                                                           "never corroborated")
         else:
-            claim = proof_source.Claim(resource_id=rid, ip=ip, rule=rule, ttp=ttp, window=window,
+            claim = proof_source.Claim(resource_id=rid, ip=ip, rule=rule, ttp=ttp, window=base["window"],
                                        row=MappingProxyType(dict(row)))
             covering = _covering(claim, sources)
             if not covering:
@@ -282,8 +289,8 @@ def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now):
                 if src in covering:
                     asks.setdefault((rid.lower(), i), []).append((row, claim))
     _ask(asks, sources, out, counts, run_query, now)
-    for v in out.values():
-        counts[v["status"]] += 1
+    for k, v in out.items():
+        counts[v["status"]] += k not in windows
     return out, dict(counts)
 
 
@@ -405,6 +412,18 @@ def guard(d: dict, signal: dict, v) -> None:
     d["escalate"] = True
     d["held_by"] = HELD_REFUSED if status == "uncorroborated" else HELD_PENDING
     d["escalation_reason"] = phrase
+
+
+def held(state: dict, card_id: str, card_type: str) -> None:
+    """SEC-A3c (#1399, §3.6): a card `corroboration_pending` just written on a proof that may still come — its
+    wait opened (glorfindel/corroboration_wait.py). Never raises: a wait not opened is said on its card."""
+    from glorfindel import corroboration_wait
+    try:
+        corroboration_wait.held(state, card_id, card_type)
+    except Exception as exc:
+        logger.warning("corroboration: the wait for a proof not opened (%s)", exc)
+        corroboration_wait._note(card_id, f"Its wait for a proof could not be opened ({type(exc).__name__}): no "
+                                          "action will follow the proof.")
 
 
 # ── The snapshot's ceiling (Q2) ──────────────────────────────────────────────────────────────────

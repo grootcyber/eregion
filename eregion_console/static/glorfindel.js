@@ -5093,7 +5093,9 @@ function _corroborationNote(e) {
   if (!c || typeof c !== 'object' || !c.required) return '';
   const status = String(c.status || '');
   const color = status === 'corroborated' ? 'var(--green)' : status === 'uncorroborated' ? 'var(--red)' : 'var(--yellow)';
-  return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
+  // SEC-A3c (#1399): a proof awaited says until when — past it, the card turns « uncorroborated_signal ».
+  const until = status === 'pending' && c.until ? ` · until ${_attr(String(c.until).slice(11, 16))} UTC` : '';
+  return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${until}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays

@@ -1,0 +1,462 @@
+"""SEC-A3c (#1399, Partie de #632): the wait for a proof (docs/design/corroboration.md, §3.6, Q3; §7, SEC-A3c).
+
+The card first, the action when the proof arrives, within a bound per source. Held here on a fake source, in
+`non_disruptive`, through the RulePoller, the decision queue of the watch and the graph — no Azure, no model:
+
+- a proof that arrives within `wait_s`: an autonomous action, and the card says it;
+- a proof that arrives after: a card « No proof before … », `uncorroborated_signal`, no action (M4535);
+- a card acknowledged, judged, or approved (its request in the signed queue) by a human before the proof: the
+  action waiting is cancelled;
+- one entry per (VM, rule, address), one second signal at most per entry, of the low class, never deduplicated
+  by SEC-A2 (M4536);
+- a list of waits full chases the oldest, and its card says it;
+- after a restart, nothing lost, nothing replayed twice; the state written whole, under a lock between processes;
+- the respond path never waits; what the model reads never names the wait.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import textwrap
+import threading
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from glorfindel import corroboration, escalations, proof_source
+from glorfindel import corroboration_wait as cw
+from glorfindel import decision_queue as dq
+from glorfindel.config import AutonomyConfig, _parse_config
+from glorfindel.detection_rules import RulePoller, _save_status
+
+from .test_corroboration import PEER, NEIGHBOUR, STORAGE, VM, _Det, _Registry, _bf_row, _cards, _rule
+# Its fixtures, by their own names (`source`: a fake flow_blobs source declared; `hermetic`: autouse).
+from .test_corroboration import hermetic as _hermetic_fixture, source as _source_fixture  # noqa: F401
+from .test_dependency_failures import LogAnalytics, Recorder, _agent, _llm
+
+T0 = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _hermetic(_hermetic_fixture):  # noqa: F811 — the imported fixture, by its name
+    """test_corroboration's: the same home, the same fakes."""
+    yield
+
+
+@pytest.fixture
+def source(_source_fixture):  # noqa: F811 — the imported fixture, by its name
+    """A fake `flow_blobs` source declared (test_corroboration's), its answer set by each test."""
+    return _source_fixture
+
+
+class Clock:
+    """The wait's time (`corroboration_wait._now`), moved by the test."""
+
+    def __init__(self, monkeypatch):
+        self.t = T0
+        monkeypatch.setattr(cw, "_now", lambda: self.t)
+
+    def after(self, seconds: float) -> None:
+        self.t = self.t + timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    return Clock(monkeypatch)
+
+
+def _pending(claim):
+    return proof_source.Finding("pending", why="the flows' blob of this hour not complete yet")
+
+
+def _proof(claim):
+    return proof_source.Finding("corroborated", why="3 established connections",
+                                evidence={"connections": 3, "first": "2026-11-30T10:03:00+00:00",
+                                          "last": "2026-11-30T10:13:00+00:00"})
+
+
+class Watch:
+    """One RulePoller kept across its passes, its dispatch recorded; the graph behind the decision queue."""
+
+    def __init__(self, rows, rids=(VM,)):
+        _save_status({})
+        self.sent: list = []
+        self.rows = rows
+        self.poller = RulePoller([_rule()], self.sent.append)
+        self.poller._detector = lambda r: _Det(self.rows)
+        self.poller._registry = _Registry(*rids)
+        self.gate = dq.DecisionGate()
+        self.conn = Recorder()
+        self.agent = _agent(self.conn, autonomy=AutonomyConfig(default="non_disruptive"))
+
+    def poll(self) -> list[dict]:
+        return self.poller.poll_once(self.poller._rules[0])
+
+    def decide(self, sig, action="block_suspicious_ip"):
+        with patch("litellm.completion", return_value=_llm(action)), \
+                patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+            return dq.decide_or_card(sig, self.agent.respond, self.gate)
+
+    def respond(self, sig, action="block_suspicious_ip"):
+        """The graph alone, without the decision queue's dedup (two addresses of one pass are one decision)."""
+        with patch("litellm.completion", return_value=_llm(action)), \
+                patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+            return self.agent.respond(sig)
+
+    def writes(self) -> list[str]:
+        return [c for c in self.conn.calls if not c.startswith("verify")]
+
+
+def _first(watch: Watch, source, clock) -> tuple[dict, dict]:
+    """The first pass: its line without its proof yet (`pending`) — the card at once, the wait opened."""
+    source.answer = _pending
+    [sig] = watch.poll()
+    assert corroboration.carried(sig)["status"] == "pending"
+    state, _why, _wait = watch.decide(sig)
+    assert state["held_by"] == corroboration.HELD_PENDING and watch.writes() == []
+    [card] = _cards(corroboration.PENDING_TYPE)
+    return sig, card
+
+
+# ── 1. The proof in time: an action alone, the card updated ──────────────────────────────────────
+
+def test_a_proof_within_its_wait_makes_one_autonomous_action_and_the_card_says_it(source, clock):
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    waiting = escalations.card_of(card["id"])
+    assert "Waiting for its proof until 10:10 UTC (flow_blobs)" in waiting["reason"]
+    assert waiting["corroboration"]["status"] == "pending"
+    assert waiting["corroboration"]["until"] == (T0 + timedelta(seconds=600)).isoformat()
+    [entry] = cw.entries().values()
+    assert entry["key"] == cw.key_of(VM, "ssh-brute-force", PEER) and entry["cards"] == [card["id"]]
+    source.answer = _proof
+    clock.after(30)
+    assert watch.poll() == []                           # read again at most each minute
+    clock.after(31)
+    [second] = watch.poll()
+    v = corroboration.carried(second)
+    assert v["status"] == "corroborated" and v["ip"] == PEER and v[cw.SECOND]["key"] == entry["key"]
+    assert "second" not in json.dumps(second) and corroboration.KEY not in second   # beside, never in it
+    assert "Corroborated at 10:01 UTC" in escalations.card_of(card["id"])["reason"]
+    state, _why, _wait = watch.decide(second)
+    assert watch.writes() == ["block_suspicious_ip"] and state["escalate"] is False
+    closed = escalations.card_of(card["id"])
+    assert closed["status"] == "resolved"
+    assert closed["resolution"] == "Corroborated at 10:01 UTC: autonomous action executed (block_suspicious_ip)."
+    [executed] = _cards(escalations.EXECUTED_TYPE)
+    assert "Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC)." in executed["reason"]
+    assert cw.entries() == {}
+    clock.after(120)
+    assert watch.poll() == []                           # one second signal at most per entry
+
+
+def test_the_proof_read_again_shares_the_read_per_vm_of_the_pass(source, clock):
+    """An entry due is read again with the pass's own lines of its VM: one read, every claim in it, each in the
+    window of its own pass."""
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    reads = len(source.reads)
+    watch.rows = [_bf_row(), _bf_row(ip=NEIGHBOUR)]
+    clock.after(61)
+    watch.poll()
+    assert len(source.reads) == reads + 1
+    claims = source.reads[-1][1]
+    assert sorted(c.ip for c in claims) == sorted([PEER, NEIGHBOUR])
+    old = next(c for c in claims if c.ip == PEER)
+    assert old.window[1] < next(c for c in claims if c.ip == NEIGHBOUR).window[1]
+
+
+# ── 2. The proof too late: a card that says it, no action (M4535) ────────────────────────────────
+
+def test_a_proof_after_its_wait_is_a_card_that_says_no_proof_before_and_no_action(source, clock):
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(cw.WAIT_DEFAULT_S["flow_blobs"] + 1)
+    assert watch.poll() == []
+    [turned] = _cards(corroboration.REFUSED_TYPE)
+    assert turned["reason"].startswith("Not corroborated: no proof before 10:10 UTC (flow_blobs).")
+    assert turned["corroboration"]["status"] == "uncorroborated"
+    assert turned["action"] == "block_suspicious_ip" and turned["action_params"]["ip"] == PEER
+    old = escalations.card_of(card["id"])
+    assert old["status"] == "resolved" and "No proof before 10:10 UTC" in old["resolution"]
+    assert watch.writes() == [] and cw.entries() == {}
+    from glorfindel import approval
+    assert approval.approval_refusal(turned, "vm-a3") is not None     # never in one click
+
+
+def test_the_wait_is_bounded_by_the_declared_wait_and_by_what_the_source_says(source, clock, monkeypatch):
+    cfg = _parse_config({"corroboration": {"sources": [{"kind": "flow_blobs", "storage_account_id": STORAGE,
+                                                        "wait_s": 120}]}})
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda *a, **k: cfg)
+    assert cw.wait_s("flow_blobs") == 120 and cw.wait_s("audit", cfg) == cw.WAIT_DEFAULT_S["audit"] == 180
+    assert cw.wait_s("flow_blobs+audit") == 180 and cw.WAIT_DEFAULT_S["flow_blobs"] == 600
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    [entry] = cw.entries().values()
+    assert entry["until"] == (T0 + timedelta(seconds=120)).isoformat()
+    # The source's own `until`, earlier, bounds it too — never later.
+    cw._save({})
+    escalations._STORE.unlink()
+    source.answer = lambda c: proof_source.Finding("pending", until=(T0 + timedelta(seconds=90)).isoformat())
+    watch2 = Watch([_bf_row(ip=NEIGHBOUR)])
+    [sig] = watch2.poll()
+    watch2.decide(sig)
+    [entry] = cw.entries().values()
+    assert entry["until"] == (T0 + timedelta(seconds=90)).isoformat()
+
+
+def test_an_entry_whose_source_could_not_be_read_at_its_deadline_stays_approvable_and_says_so(source, clock):
+    """Q8: `unknown` — the source unread — is approvable in one click; past the deadline the card says it."""
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.fail = RuntimeError("403 on the flows' account")
+    clock.after(61)
+    watch.poll()
+    clock.after(cw.WAIT_DEFAULT_S["flow_blobs"])
+    watch.poll()
+    still = escalations.card_of(card["id"])
+    assert still["status"] == "pending" and still["escalation_type"] == corroboration.PENDING_TYPE
+    assert "No proof read before 10:10 UTC: the source could not be read" in still["reason"]
+    assert _cards(corroboration.REFUSED_TYPE) == [] and cw.entries() == {}
+
+
+# ── 3. A human first: the action waiting cancelled ───────────────────────────────────────────────
+
+def _deposit_approval(card_id: str) -> None:
+    from eregion_core import action_queue
+    folder = action_queue.request_dir("console")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / ("ab" * 16 + ".json")).write_text(json.dumps({"kind": "request", "card": {"id": card_id}}))
+
+
+@pytest.mark.parametrize("gesture", ["acknowledged", "rejected", "judged", "approved"])
+def test_a_card_a_human_took_before_the_proof_cancels_the_action_waiting(source, clock, gesture):
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    if gesture in ("acknowledged", "rejected"):
+        escalations.resolve(card["id"], note=gesture)
+    elif gesture == "judged":
+        escalations.set_verdict(card["id"], "wrong", note="a forged line")
+    else:
+        _deposit_approval(card["id"])
+    source.answer = _proof
+    clock.after(61)
+    assert watch.poll() == []
+    assert cw.entries() == {} and watch.writes() == []
+
+
+def test_a_human_between_the_proof_and_the_decision_cancels_it_too(source, clock):
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    escalations.resolve(card["id"], note="acknowledged")
+    seen = []
+    state, why, _wait = dq.decide_or_card(second, lambda d: seen.append(d) or {}, watch.gate)
+    assert state is None and seen == [] and "cancelled" in why and cw.entries() == {}
+
+
+# ── 4. One entry per (VM, rule, address); the second signal low, never deduplicated (M4536) ──────
+
+def test_one_entry_per_vm_rule_and_address(source, clock):
+    watch = Watch([_bf_row(), _bf_row(ip=NEIGHBOUR)])
+    source.answer = _pending
+    sigs = watch.poll()
+    for sig in sigs:
+        watch.respond(sig)
+    assert sorted(e["ip"] for e in cw.entries().values()) == sorted([PEER, NEIGHBOUR])
+    # The same address again (a new line, its card folded): the same entry, its deadline unchanged.
+    [entry] = [e for e in cw.entries().values() if e["ip"] == PEER]
+    clock.after(200)
+    state = {"signal": sigs[0], corroboration.KEY: corroboration.carried(sigs[0])}
+    assert cw.held(state, entry["cards"][0], corroboration.PENDING_TYPE) == entry["key"]
+    assert cw.entries()[entry["key"]]["until"] == entry["until"] and len(cw.entries()) == 2
+
+
+def test_the_second_signal_is_never_deduplicated_by_the_first_decision_and_waits_in_the_low_class(source, clock):
+    """M4536: the first decision opened the dedup's window of its VM, rule and gravity (it put a card before a
+    human); the second, keyed by its address too, is decided all the same."""
+    watch = Watch([_bf_row()])
+    first, _card = _first(watch, source, clock)
+    assert watch.gate._decided                          # the window the first opened
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    assert dq.gravity(second) == dq.LOW and watch.gate._key(second) != watch.gate._key(first)
+    state, why, _wait = watch.decide(second)
+    assert why == "" and state is not None and watch.writes() == ["block_suspicious_ip"]
+
+
+def test_the_second_signal_of_a_grave_technique_is_low_a_compromise_critical():
+    v = corroboration.verdict("corroborated", required=True, resource_id=VM, ip=PEER, source="flow_blobs")
+    base = {"signal_id": "s", "event": "detection", "ttp": "T1486", "severity": "high", "resource_id": VM,
+            "context": {"rule_name": "a-client-rule", "run_id": "watch-a-client-rule-1"}}
+    assert dq.gravity(corroboration.carry(base, v)) == dq.GRAVE
+    second = {**v, cw.SECOND: {"key": cw.key_of(VM, "a-client-rule", PEER), "nonce": "n", "cards": []}}
+    assert dq.gravity(corroboration.carry(base, second)) == dq.LOW
+    assert dq.gravity(corroboration.carry({**base, "severity": "critical"}, second)) == dq.CRITICAL
+
+
+def test_a_second_signal_beyond_the_ceiling_is_no_action_and_its_card_stays_approvable(source, clock):
+    """The low class's ceiling reached: a card without a decision of the model, never an action — the block
+    waits for its human, on its card, still approvable in one click."""
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    watch.gate = dq.DecisionGate(per_min=10, low_per_min=0)
+    state, why, wait_s = watch.decide(second)
+    assert state is None and wait_s == 0 and watch.writes() == [] and cw.entries() == {}
+    kept = escalations.card_of(card["id"])
+    assert kept["status"] == "pending" and kept["escalation_type"] == corroboration.PENDING_TYPE
+    assert "no new decision was made" in kept["reason"] and "waits for a human on this card" in kept["reason"]
+
+
+# ── 5. A list full: the oldest chased, its card says it ──────────────────────────────────────────
+
+def _held_card(ip: str, rule="ssh-brute-force") -> tuple[str, str]:
+    sig = {"signal_id": f"rule-{rule}-{ip}", "event": "detection", "ttp": "T1110.001", "severity": "high",
+           "resource_id": VM, "context": {"rule_name": rule, "run_id": f"watch-{rule}-1", "attribution": "asset",
+                                          "asset_name": "vm-a3"},
+           "raw_signal": {"first_result_row": _bf_row(ip=ip)}}
+    v = corroboration.verdict("pending", required=True, resource_id=VM, ip=ip, source="flow_blobs", why="w")
+    cid = escalations.record(signal_id=sig["signal_id"], resource_id=VM, action="block_suspicious_ip",
+                             escalation_type=corroboration.PENDING_TYPE, reason="Awaiting corroboration: w.",
+                             action_params={"ip": ip}, rule_name=rule)
+    return cid, cw.held({"signal": sig, corroboration.KEY: v}, cid, corroboration.PENDING_TYPE)
+
+
+def test_a_full_list_chases_the_oldest_and_its_card_says_it(source, clock):
+    held = []
+    for i in range(cw.PENDING_MAX + 1):
+        held.append(_held_card(f"203.0.113.{i + 1}"))
+        clock.after(1)
+    keys = set(cw.entries())
+    assert len(keys) == cw.PENDING_MAX and held[0][1] not in keys and held[-1][1] in keys
+    oldest = escalations.card_of(held[0][0])
+    assert "Wait abandoned: the list of this VM is full (8 at most)" in oldest["reason"]
+    assert oldest["status"] == "pending"                # its card stays, approvable: it says why
+
+
+def test_the_respond_path_never_waits(source, clock):
+    sig = {"signal_id": "x", "event": "detection", "resource_id": VM,
+           "context": {"rule_name": "ssh-brute-force", "run_id": "run-annatar-1", "attribution": "asset"},
+           "raw_signal": {"first_result_row": _bf_row()}}
+    v = corroboration.verdict("pending", required=True, resource_id=VM, ip=PEER, source="flow_blobs")
+    assert cw.held({"signal": sig, corroboration.KEY: v}, "card-1234", corroboration.PENDING_TYPE) == ""
+    assert cw.entries() == {}
+
+
+# ── 6. A restart: nothing lost, nothing replayed twice ───────────────────────────────────────────
+
+def test_a_waiting_entry_survives_a_restart_of_the_watch(source, clock, monkeypatch):
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    monkeypatch.setattr(cw, "_INSTANCE", "a-new-watch")
+    restarted = Watch([_bf_row()])
+    restarted.poller._status = watch.poller._status
+    source.answer = _proof
+    clock.after(61)
+    [second] = restarted.poll()
+    restarted.decide(second)
+    assert restarted.writes() == ["block_suspicious_ip"] and cw.entries() == {}
+
+
+def test_a_second_signal_sent_by_a_watch_that_stopped_is_sent_again_once(source, clock, monkeypatch):
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [lost] = watch.poll()                               # in the queue of a watch that stops
+    monkeypatch.setattr(cw, "_INSTANCE", "a-new-watch")
+    restarted = Watch([_bf_row()])
+    restarted.poller._status = watch.poller._status
+    clock.after(30)
+    [again] = restarted.poll()
+    assert corroboration.carried(again)[cw.SECOND]["key"] == corroboration.carried(lost)[cw.SECOND]["key"]
+    clock.after(61)
+    assert restarted.poll() == []                       # once
+    assert restarted.decide(lost)[0] is None             # the old one, never decided
+    restarted.decide(again)
+    assert restarted.writes() == ["block_suspicious_ip"] and cw.entries() == {}
+
+
+def test_a_second_signal_taken_by_a_watch_that_stopped_is_never_replayed(source, clock, monkeypatch):
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    assert cw.claim(second) == (True, "")               # its decision began, then the watch stopped
+    monkeypatch.setattr(cw, "_INSTANCE", "a-new-watch")
+    restarted = Watch([_bf_row()])
+    restarted.poller._status = watch.poller._status
+    clock.after(61)
+    assert restarted.poll() == [] and cw.entries() == {}
+    assert "its new decision never ended (the watch stopped, or it never left its queue): nothing is replayed" \
+        in escalations.card_of(card["id"])["reason"]
+
+
+_WRITER = textwrap.dedent("""
+    import sys
+    from pathlib import Path
+    from glorfindel import actions, corroboration_wait as cw
+    actions._ISOLATION_STATE_DIR = Path(sys.argv[1]) / "isolation"
+    for i in range(int(sys.argv[2]), int(sys.argv[2]) + int(sys.argv[3])):
+        with cw._locked():
+            data = cw._load()
+            data[f"k{i}"] = {"key": f"k{i}", "state": cw.WAITING}
+            cw._save(data)
+""")
+
+
+def _add_entries(start: int, n: int) -> None:
+    for i in range(start, start + n):
+        with cw._locked():
+            data = cw._load()
+            data[f"k{i}"] = {"key": f"k{i}", "state": cw.WAITING}
+            cw._save(data)
+
+
+def test_the_state_is_written_whole_under_a_lock_between_processes_and_threads(tmp_path):
+    """Two processes and two threads add entries at once: none lost (an flock, a thread lock, a rename)."""
+    from glorfindel import actions
+    home = actions._ISOLATION_STATE_DIR.parent
+    env = {**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(Path(__file__).resolve().parents[2])}
+    procs = [subprocess.Popen([sys.executable, "-c", _WRITER, str(home), str(i * 100), "15"], env=env)
+             for i in range(2)]
+    threads = [threading.Thread(target=_add_entries, args=(1000 + i * 100, 15)) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert [p.wait(timeout=120) for p in procs] == [0, 0]
+    assert len(cw.entries()) == 60
+    assert not list(cw._path().parent.glob("*.tmp"))
+
+
+def test_a_state_unreadable_sends_nothing_and_is_said(source, clock):
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    cw._path().write_text("{not json")
+    source.answer = _proof
+    clock.after(61)
+    assert watch.poll() == []
+    assert "corroboration_wait" in watch.poller._status["ssh-brute-force"]["last_error"]
+    assert cw._path().read_text() == "{not json"        # never written over what it could not read
+
+
+def test_the_console_says_until_when_a_proof_is_awaited():
+    js = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(
+        encoding="utf-8")
+    note = js[js.index("function _corroborationNote(e)"):]
+    note = note[:note.index("\n}\n")]
+    assert "status === 'pending' && c.until" in note and "${_attr(String(c.until).slice(11, 16))}" in note
+    assert "${c.until}" not in note                       # nothing raw

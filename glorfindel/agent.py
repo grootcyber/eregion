@@ -2397,7 +2397,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     if not state.get("dry_run", False):
         from glorfindel import escalations
         source, exercise_run = _cycle_source(signal)
-        escalations.record(
+        esc_id = escalations.record(
             signal_id=signal.get("signal_id", ""),
             resource_id=signal.get("resource_id", ""),
             action=action,
@@ -2426,6 +2426,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),
         )
+        corroboration.held(state, esc_id, escalation_type)      # SEC-A3c: a proof that may still come, waited for
 
     # An action that ran (verification failed, or it failed midway) keeps what its
     # outcome says — verified, shadowed_by, uncovered NICs, drain — in the debug file
