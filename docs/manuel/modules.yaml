@@ -4451,6 +4451,16 @@ briques:
     issue: 1330
     doc: ROADMAP.md
 
+  - id: s-doc-09
+    composant: socle
+    poste: s-documenter
+    nom: "The ROADMAP of the 0.7: what is on main since the 0.6.14, the proof in production after the 1.0 like the other proofs on a real fleet, the public contracts' criterion linked to its note and where it stands"
+    etat: main
+    release: "0.7"
+    lots: [DOC12]
+    issue: 1354
+    doc: ROADMAP.md
+
   - id: s-manuel-07
     composant: socle
     poste: s-documenter
