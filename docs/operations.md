@@ -8590,7 +8590,7 @@ le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
 | | Le contrat |
 |---|---|
 | Le fichier | `/var/log/audit/audit.log` (`log_file` d'`auditd.conf`, posé par le script) |
-| Ses droits | propriétaire root ; jamais d'écriture pour le groupe ni pour les autres. `audit_channel_log_group = "adm"` (le défaut) : `root:adm`, fichier `0640`, dossier `/var/log/audit` `0750` — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root. `"root"` : `root:root`, `0600` et `0700`, root seul. Un groupe de lecture, jamais un droit d'écriture (CR9). Le script les pose, puis les vérifie : un écart fait échouer l'extension |
+| Ses droits | propriétaire root ; jamais d'écriture pour le groupe ni pour les autres. `audit_channel_log_group = "adm"` (le défaut) : `root:adm`, fichier `0640`, dossier `/var/log/audit` `0750` — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root. `"root"` : `root:root`, `0600` et `0700`, root seul. Un groupe de lecture, jamais un droit d'écriture (CR9). Le script les pose, puis les vérifie : un écart fait échouer l'extension, en le disant (`SEC-A3d: <chemin> is '<lu>', not '<attendu>'` ; SEC-A3d1, #1392) |
 | La forme d'une ligne | `type=<TYPE> msg=audit(<s>.<ms>:<n>): …` : le script pose `name_format = NONE` (aucun préfixe `node=`) et `write_logs = yes` ; `log_format = ENRICHED` vient d'AUD1 |
 | Le flux, la table | `Custom-EregionAudit` vers `EregionAudit_CL` (plan Analytics, la rétention du workspace), colonnes `TimeGenerated` (l'heure d'ingestion : le lecteur date un événement par `msg=audit(…)`, §3.4), `Computer`, `FilePath`, `RawData` (la ligne entière) |
 | Les types gardés | la transformation lit le type **en tête de ligne** (`^type=([A-Z_]+) msg=audit\(`), jamais une sous-chaîne, et ne garde que `USER_AUTH`, `USER_LOGIN`, `USER_CMD`, `ADD_USER`, `SYSCALL`, `EXECVE`, `PATH` (§2.1, §3.9). Le reste (`CRED_*`, `USER_START`, `SERVICE_*`, `PROCTITLE`, `CWD`…) ne sort pas de la VM |
@@ -8663,7 +8663,11 @@ au tfvars.
 `az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`.
 Sa sortie doit finir par les droits (`/var/log/audit root:adm 750`, `/var/log/audit/audit.log root:adm 640`)
 et les cinq montres `-w … -p wa -k identity`. Si elle est encore celle d'AUD1 seul, l'extension ne s'est
-pas relancée.
+pas relancée. Chaque contrôle du canal arrête l'extension et dit ce qu'il a lu (SEC-A3d1, #1392), sans
+compter sur le `set -e` d'AUD1 : le groupe absent de la VM (`SEC-A3d: group '<groupe>' is not on the VM`),
+les droits du fichier ou du dossier (`SEC-A3d: <chemin> is '<lu>', not '<attendu>'`), le compte des montres
+(`SEC-A3d: <n> identity watches loaded, <m> written`). L'extension en échec : le message est la dernière
+ligne de sa sortie d'erreur, dans la même vue d'instance.
 
 ### La mesure : l'étape 5 du §5 (lecture seule, sauf les lignes forgées)
 
