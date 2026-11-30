@@ -11,7 +11,8 @@ card say the three causes it may be of a pair whose cause is known; M8580 notes 
 own read (a NIC unread at the write, the entry without it). The review of RSM3b (30/11): M8597 reads the subnet
 noted, deleted since, as unread (the check never concludes again, the pair never put back); M8598 moves the subnet
 noted to the primary's of the moment at a put-back (a world said or silent by a put-back between); M8599 erases
-the subnet noted on a write that couldn't read it; M8600 reads that deleted subnet as the NSG taken off. Measured by tests/unit/test_perimeter_home.py, tests/unit/test_reassert_gone.py
+the subnet noted on a write that couldn't read it; M8600 reads that deleted subnet as the NSG taken off; M8593 says that deleted subnet « moved » (its card: the
+pair still covers the other VMs there). Measured by tests/unit/test_perimeter_home.py, tests/unit/test_reassert_gone.py
 and the sequences of tests/unit/test_invariant_regressions.py (RSM3b)."""
 _PER = "glorfindel/providers/azure/perimeter.py"
 _ST = "glorfindel/response/state.py"
@@ -46,7 +47,7 @@ MUTANTS = [
      _PER, '        if any(t.get("subnet_unreadable") for t in on):\n            return "unread"\n', ""),
     ("M8576", "the subnet's own read that fails read as carrying the pair's NSG: the VM said moved on a guess "
               "(RSM3b, A0)",
-     _PER, '                return None if _is_not_found(exc) else "unread"\n', "                return None\n"),
+     _PER, '                return "deleted" if _is_not_found(exc) else "unread"\n', "                return None\n"),
     ("M8577", "a merged entry's VM that left the subnet its pair protects never said moved (RSM3b)",
      _PER, '                **({"perimeter_cause": cause or "moved"} if subnet else {})}\n',
      '                **({"perimeter_cause": cause} if subnet else {})}\n'),
@@ -61,7 +62,7 @@ MUTANTS = [
      ""),
     ("M8597", "the subnet noted, deleted since (a 404), read unread: the check never concludes again, the pair never "
               "put back (RSM3b's review)",
-     _PER, '                return None if _is_not_found(exc) else "unread"\n', '                return "unread"\n'),
+     _PER, '                return "deleted" if _is_not_found(exc) else "unread"\n', '                return "unread"\n'),
     ("M8598", "a put-back moves the subnet noted to the primary NIC's of the moment: a removal from the first said or "
               "silent by a put-back between (RSM3b's review)",
      _ST, '            kept = prev.get("perimeter_subnet") if (prev.get("nsg") or "").lower() == nsg.lower() else None\n',
@@ -70,8 +71,16 @@ MUTANTS = [
      _ST, "perimeter_subnet=kept or subnet)\n", "perimeter_subnet=subnet)\n"),
     ("M8600", "the subnet noted, deleted since, read as the NSG taken off it: the pair said off, never put back at "
               "home (RSM3b's review)",
-     _PER, '                return None if _is_not_found(exc) else "unread"\n',
+     _PER, '                return "deleted" if _is_not_found(exc) else "unread"\n',
      '                return "removed" if _is_not_found(exc) else "unread"\n'),
+    ("M8593", "the subnet noted, deleted since, said « moved »: the card says the pair still covers the other VMs of a "
+              "subnet that is no more (RSM3b's review, tour 3)",
+     _PER, ('            cause = subnet = None             # « moved » said the pair still covered a subnet that is no '
+            'more\n',
+            '        if cause == "deleted":                # the subnet noted gone (a 404): as an entry that notes none '
+            '(RSM3)\n            cause = subnet = None\n'),
+     ('            cause = None\n',
+      '        if cause == "deleted":\n            cause = None\n')),
 ]
 _PROBE = f"{_HOME}test_a_shared_nsg_taken_off_the_perimeters_subnet_alone_is_said"
 _SHARED = f"{_REG}test_a_shared_nsg_taken_off_the_perimeters_subnet_alone_is_said_by_the_pass"
@@ -96,4 +105,5 @@ TESTS = {
     "M8598": f"{_HOME}test_a_put_back_keeps_the_subnet_the_entry_notes",
     "M8599": f"{_HOME}test_a_write_that_cannot_read_the_subnet_never_erases_the_one_noted",
     "M8600": f"{_HOME}test_a_subnet_noted_then_deleted_falls_back_on_the_nics",
+    "M8593": f"{_HOME}test_a_subnet_noted_then_deleted_never_says_the_vm_moved",
 }

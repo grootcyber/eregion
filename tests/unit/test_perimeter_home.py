@@ -204,6 +204,31 @@ def test_a_subnet_noted_then_deleted_falls_back_on_the_nics(machine, merged):
         m.fake.subnets[_APP] = app
 
 
+@pytest.mark.parametrize("merged", [False, True], ids=["alone", "merged"])
+def test_a_subnet_noted_then_deleted_never_says_the_vm_moved(machine, merged):
+    """The review of RSM3b, tour 3 (P6): P1b, then nsg-subnet taken off data. The subnet noted no longer exists: the
+    pair off is said in RSM3's words, its three possible causes — never « moved », whose card said « It still covers
+    the other VMs there » of a subnet that is no more, data's VMs reached. Nothing written."""
+    m = machine({**_net(subnet_nsg=[], data_subnet=[], web_nic={"own": "tier"} if merged else {}),
+                 "data_shared": True}, "non_disruptive")
+    m.block_perimeter(data=Script(WEB1, WEB1, None, False))
+    if merged:
+        m.block(data=Script(WEB1, WEB1, None, 22))
+    _move(m, _WEB_NIC, _DATA)
+    app = m.fake.subnets.pop(_APP)
+    try:
+        m.customer_changes_subnet_nsg(data=Script(_DATA, "off"))
+        check = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert check.get("perimeter_off") == "rg-net/nsg-subnet" and "perimeter_cause" not in check, check
+        _, writes = _pass(m)
+        (card,) = _off_card(WEB1)
+        assert "ou la VM a changé de sous-réseau" in card["reason"], card["reason"]
+        assert "It still covers the other VMs there" not in card["reason"], card["reason"]
+        assert not [w for w in writes if w.get("nsg") == key(_SUBNET_NSG)], writes
+    finally:
+        m.fake.subnets[_APP] = app
+
+
 def test_the_entry_notes_the_subnet_it_protects_and_an_earlier_one_keeps_rsm3s_criterion(machine):
     """The perimeter's entry notes the primary NIC's subnet at the write (`perimeter_subnet`). An entry of an
     earlier version, without it, is judged as RSM3 judged it: in the shared world, the pair read « at home » by

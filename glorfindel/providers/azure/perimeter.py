@@ -116,7 +116,8 @@ class PerimeterMixin:
     def _home_cause(self, nsg_rg: str, nsg_name: str, subnet: str, targets) -> str | None:
         """Whether the subnet a perimeter block protects — noted when it was laid (`perimeter_subnet`,
         RSM3b) — still carries its pair's NSG: None when it does, « removed » when it carries none,
-        « replaced » when another, « unread » when that can't be read (a 429: A0, never gone nor held).
+        « replaced » when another, « unread » when that can't be read (a 429: A0, never gone nor held),
+        « deleted » when it no longer exists (a 404: judged by RSM3's criterion, in RSM3's words).
         Read from the VM's NICs on that subnet as the check read them (`subnet_nsg`), else asked of the
         subnet itself (the VM's NICs all elsewhere): one NSG on two subnets of the VM, taken off one of
         them, was read « at home » by the NIC still behind it on the other — the VMs of the first
@@ -135,7 +136,7 @@ class PerimeterMixin:
                 # The subnet noted deleted since (a 404): a read, not an unknown — nothing left there to protect,
                 # judged by RSM3's criterion (the NICs), which puts a pair gone back at home; read « unread »,
                 # the check never concluded again and the pair was never put back (RSM3b's review).
-                return None if _is_not_found(exc) else "unread"
+                return "deleted" if _is_not_found(exc) else "unread"
         if now is None:
             return "removed"
         return None if (now[0].lower(), now[1].lower()) == (nsg_rg.lower(), nsg_name.lower()) else "replaced"
@@ -158,6 +159,8 @@ class PerimeterMixin:
         # The subnet its entry notes (RSM3b) asked first: its NSG off it, the pair is gone there whatever NIC of
         # the VM it still governs elsewhere. An entry of an earlier version, without it: RSM3's criterion alone.
         cause = self._home_cause(perimeter[0], perimeter[1], subnet, list(targets.values())) if subnet else None
+        if cause == "deleted":                # its subnet gone (a 404): RSM3's criterion and its three causes —
+            cause = subnet = None             # « moved » said the pair still covered a subnet that is no more
         if cause is None and targets and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower())
                                                       for v in self._nic_nsg_views(t) if v.get("nsg_rg")}
                                              for t in targets.values()):
@@ -203,6 +206,8 @@ class PerimeterMixin:
                     "error": f"blocage non vérifiable : cartes illisibles ({_first_line(exc)[:_ERR_MAX]})"}
         # The subnet its entry notes (RSM3b): its NSG off it, gone there, whatever NIC of the VM it governs elsewhere.
         cause = self._home_cause(nsg_rg, nsg_name, subnet, seen) if subnet else None
+        if cause == "deleted":                # the subnet noted gone (a 404): as an entry that notes none (RSM3)
+            cause = subnet = None
         if cause == "unread":
             return {"verified": None, "method": "nsg_check",
                     "error": f"block not verifiable: the subnet {_short(subnet)} it protects unreadable"}
