@@ -298,10 +298,9 @@ def test_a_number_that_is_no_date_is_never_normalized(name):
 
 
 @pytest.mark.parametrize("one,other", [
-    ("/usr/bin/rsync -a /srv/ backup@10.0.0.5:/b", "/usr/bin/rsync -a /srv/ backup@203.0.113.66:/b"),
+    ("/usr/bin/rsync -a /srv/ backup@10.0.0.5:/backups/b", "/usr/bin/rsync -a /srv/ backup@203.0.113.66:/backups/b"),
     ("/usr/bin/cp /srv/x /srv/backup/10.0.0.5", "/usr/bin/cp /srv/x /srv/backup/203.0.113.66"),
-    ("/usr/bin/tar czf /var/2026/x.tgz /srv", "/usr/bin/tar czf /var/2027/x.tgz /srv"),     # a directory stays
-    ("/usr/bin/ls /net/nas20261127", "/usr/bin/ls /net/nas20261128"),
+    ("/usr/bin/tar czf /var/backups/2026/x.tgz /srv", "/usr/bin/tar czf /var/backups/2027/x.tgz /srv"),   # a directory
     ("/usr/bin/du -s /srv/a", "/usr/bin/du -h /srv/a"),
     ("/usr/bin/xz -T2 /var/backups/a.tar", "/usr/bin/xz -T8 /var/backups/a.tar"),
 ])
@@ -326,7 +325,7 @@ NEVER = [
     (CRON, "/usr/tmp/job.sh"), (CRON, "/var/run/user/1000/job"), (CRON, "/./tmp/job.sh"), (CRON, "../../tmp/job.sh"),
     (CRON, "/usr/bin/tar xzf /home/admin/inbox/release-20261127.tgz -C /srv/app"),
     (CRON, "/usr/bin/dpkg -i /srv/pkgs/agent-1.2.3.deb"), (CRON, "/usr/bin/cp /home/admin/build/tool /usr/local/bin/tool"),
-    (CRON, "/usr/bin/tar -xf /srv/a.tar --to-command=/bin/sh"), (CRON, "/usr/bin/rsync -e /srv/x.sh /srv a:/b"),
+    (CRON, "/usr/bin/tar -xf /srv/a.tar --to-command=/bin/sh"), (CRON, "/usr/bin/rsync -e /srv/x.sh /srv a:/b"), (CRON, "/usr/bin/rsync -e /srv/x.sh /srv a:/srv/b"),
     (CRON, "/usr/bin/rsync --rsh=/srv/x.sh /srv a:/b"), (CRON, "/usr/bin/rsync --rsync-path=/srv/x /srv a:/b"),
     (CRON, "/usr/bin/tar -cf /var/backups/a-1.tar --use-compress-program=/srv/x.sh /srv"),
     (CRON, "/usr/bin/tar -I /srv/z.sh -cf /var/backups/a-20261127.tar /srv"),
@@ -392,6 +391,16 @@ NEVER = [
     (CRON, "/usr/bin/cp /srv/x /lib/x86_64-linux-gnu/libpam.so.0"), (CRON, "/usr/bin/cp /srv/x /lib64/ld-linux.so.2"),
     (CRON, "/usr/bin/cp /srv/x /var/lib/dpkg/info/openssh-server.postinst"),
     (CRON, "/usr/bin/cp /srv/x /var/lib/polkit-1/localauthority/x.pkla"), (CRON, "/usr/bin/cp /srv/empty /var/log/auth.log"),
+    # The parent of a tree refused, and anything off the roots (review of PRT3, tour 6): a card
+    (CRON, "/usr/bin/cp -r /srv/release/dpkg /var/lib"), (CRON, "/usr/bin/rsync -a /srv/release/spool /var/"),
+    (CRON, "/usr/bin/tar -xf /srv/in/release.tar -C /var"), (CRON, "/usr/bin/tar czf /srv/www/v.tgz /var/lib"),
+    (CRON, "/usr/bin/cp /srv/release/x /var/lib/cloud/scripts/per-boot/x"), (CRON, "/usr/bin/cp /srv/x /opt/app/bin/run"),
+    (CRON, "/usr/bin/cp /srv/x /var/www/html/x.php"), (CRON, "/usr/bin/cp /srv/x /var/lib/docker/x"),
+    (CRON, "/usr/bin/cat /var/lib/sss/db/cache.ldb"), (CRON, "/usr/bin/du -sh /var"), (CRON, "/usr/bin/cp -a /srv/etc /"),
+    (CRON, "/usr/bin/rsync -a /var/lib /srv/www/"), (CRON, "/usr/bin/cp -a /var /srv/www/v"),
+    (CRON, "/usr/bin/cp /srv/x /srvx/y"), (CRON, "/usr/bin/cp /srv/x /mntfoo/y"), (CRON, "/usr/bin/cp /srv/x /var/backupsx"),
+    (CRON, "/usr/bin/rsync -a /srv/x backup@10.0.0.5:/b"), (CRON, "/usr/bin/cp /srv/x /var/lib/snapd/x"),
+    ("PWD=/var ; USER=root ; ", "/usr/bin/cat /srv/x"), ("PWD=/opt/app ; USER=root ; ", "/usr/bin/cat /srv/x"),
     (CRON, "/usr/bin/journalctl -u nginx"), (CRON, "/usr/bin/journalctl --vacuum-time=14d --file=/srv/x"),
     (CRON, "/usr/bin/journalctl --directory=/srv/j --vacuum-time=14d"), (CRON, "/usr/bin/journalctl --vacuum-time=14 days"),
     (CRON, "/usr/bin/journalctl --vacuum-time=-1"), (CRON, "/usr/bin/journalctl --vacuum-size=500X"),
@@ -409,11 +418,11 @@ def test_the_allowlist_admits_the_bench_jobs_shapes():
     for command in ("/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv/data",
                     "/bin/tar -czf /var/backups/a.tgz --exclude=*.tmp /srv",
                     "/usr/bin/tar --create --gzip --file=/var/backups/a.tgz /srv",
-                    "/usr/bin/rsync -az --delete /srv/ backup@10.0.0.5:/b/",
+                    "/usr/bin/rsync -az --delete /srv/ backup@10.0.0.5:/backups/b/",
                     "/usr/bin/find /var/backups -name *.tgz -mtime +7 -print",
                     "/usr/bin/gzip -9 /var/backups/a.tar", "/usr/bin/pg_dump -U postgres -Fc -f /var/backups/db.dump db",
                     "/usr/bin/mysqldump --single-transaction --all-databases --result-file=/var/backups/db.sql",
-                    "/usr/bin/rsync -a /srv backup@203.0.113.9:/vol/", "/usr/bin/xz -T0 /var/backups/a.tar",
+                    "/usr/bin/rsync -a /srv backup@203.0.113.9:/data/vol/", "/usr/bin/xz -T0 /var/backups/a.tar",
                     "/bin/tar czf /var/backups/a.tgz /srv", "/usr/bin/cat /srv/x"):
         assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
     from glorfindel.gate_allowlist import PROGRAMS
@@ -1001,12 +1010,16 @@ def test_the_report_counts_by_the_vms_full_id_two_vms_of_one_name_apart():
 @pytest.mark.parametrize("tree", ["/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool",
                                   "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
                                   "/var/lib/dpkg", "/var/lib/polkit-1", "/var/log"])
-def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree):
+def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree, monkeypatch):
     """The review of PRT3 (tour 4): its configuration, its secrets, its programs — neither read nor written."""
     from glorfindel.gate_allowlist import admitted, allowed_path
     assert not allowed_path(f"{tree}/x") and not allowed_path(tree)
     assert not admitted(f"/usr/bin/cp {tree}/x /srv/x") and not admitted(f"/usr/bin/cp /srv/x {tree}/x")
     assert allowed_path("/srv/data") and allowed_path("/var/backups/a.tgz")       # the bench's job stays
+    # The second barrier: a root declared, or mounted, under a tree of the system is refused all the same.
+    import glorfindel.gate_allowlist as allowlist
+    monkeypatch.setattr(allowlist, "ALLOWED_ROOTS", allowlist.ALLOWED_ROOTS + (tree,))
+    assert not allowed_path(f"{tree}/x") and not admitted(f"/usr/bin/cp /srv/x {tree}/x")
 
 
 def test_the_benchs_real_false_alarm_journalctl_vacuum_stays_a_card_until_jonathans_word():
@@ -1031,3 +1044,17 @@ def test_the_program_word_keeps_its_directories_bin_and_sbin_stay_programs():
     for command in ("/bin/tar czf /var/backups/a.tgz /srv", "/bin/cat /srv/x", "/bin/gzip /var/backups/a.tar"):
         assert admitted(command), command
     assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", "/bin/tar czf /var/backups/vm-01-20261127.tgz /srv"))
+
+
+@pytest.mark.parametrize("command", [
+    "/usr/bin/tar czf /srv/backup/vm-01-20261127.tgz /srv/data", "/usr/bin/cat /srv",
+    "/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv", "/usr/bin/cp /srv/x /backup/x", "/usr/bin/cp /srv/x /backups/x",
+    "/usr/bin/cp /srv/x /data/x", "/usr/bin/rsync -a /mnt/nas/ /var/backups/nas/", "/usr/bin/cp /media/usb/x /srv/x",
+])
+def test_a_path_under_an_allowed_root_has_a_motif(command):
+    """The paths in an allowlist too (decision of Driver, after Jonathan's « une liste blanche »): only under
+    ALLOWED_ROOTS; the root itself or root/… — never a sibling that only starts alike."""
+    from glorfindel.gate_allowlist import ALLOWED_ROOTS, allowed_path
+    assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
+    assert all(allowed_path(r) for r in ALLOWED_ROOTS)
+    assert not any(allowed_path(p) for p in ("/", "/var", "/var/lib", "/opt", "/srvx", "/mntfoo", "/var/backupsx"))

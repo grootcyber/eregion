@@ -13,7 +13,7 @@ rule gives one** (`sudo-privilege-escalation`, T1548.003, a row whose emitter is
 - **the command is admitted by the allowlist** (`gate_allowlist.admitted`): the program an absolute path in normal
   form right under ``/usr/bin``, ``/usr/sbin``, ``/bin``, ``/sbin``, one of `gate_allowlist.PROGRAMS` (programs
   that open no shell and run none); only the options its entry lists (never one that takes a program); every
-  argument an absolute path outside the trees anyone may write and the system's own; an option's value never
+  argument an absolute path under an allowed root (`gate_allowlist.ALLOWED_ROOTS`: the data and the backups), never in a tree of the system; an option's value never
   starting with « - » nor holding « : », « @ » or « = »; never a script — the line does not say what it does;
   never ``journalctl``: the bench's real false alarm of 29/11, ``journalctl --vacuum-time=14d``, is in ADM1's
   « logs », and stays a card until Jonathan says otherwise;

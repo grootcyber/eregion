@@ -12,8 +12,10 @@ construction: what is not listed is refused, in doubt.
   ``-execdir``, ``-ok``, ``-okdir``, ``-delete``), is never listed: no motif. A long option's value is given with
   ``=`` only;
 - **each argument** — a word that is not an option (for ``pg_dump`` and ``mysqldump``, a database's name may be
-  one), or an option's value with a ``/`` — is an absolute path in
-  normal form (`allowed_path`), outside the trees anyone may write or that are no files (`OPEN_TREES`: ``/home``,
+  one), or an option's value with a ``/`` — is an absolute path in normal form (`allowed_path`) **under one of
+  `ALLOWED_ROOTS`** — ``/srv``, ``/var/backups``, ``/backup``, ``/backups``, ``/data``, ``/mnt``, ``/media``: the root
+  itself or ``root/…``; anything else, ``/``, ``/var``, ``/var/lib``, ``/opt``, ``/var/www`` included, is a card —
+  and, a second barrier, outside the trees anyone may write or that are no files (`OPEN_TREES`: ``/home``,
   ``/root``, ``/tmp``, ``/var/tmp``, ``/dev``, ``/proc``, ``/sys``, ``/run``, ``/var/run``, ``/var/lock``,
   ``/var/crash``, ``/usr/tmp``) and outside the system's own trees (``/etc``, ``/usr`` and its aliases on a merged
   /usr — ``/bin``, ``/sbin``, ``/lib``, ``/lib32``, ``/lib64``, ``/libx32`` —, ``/boot``, ``/var/lib/waagent``,
@@ -31,6 +33,10 @@ import re
 from dataclasses import dataclass
 
 PROGRAM_DIRS = ("/usr/bin", "/usr/sbin", "/bin", "/sbin")
+# The only roots a path may lie under (review of PRT3, tour 6; decision of Driver, after Jonathan's « une liste
+# blanche »): the data and the backups. Everything else — /, /var, /var/lib, /opt, /var/www, /home… — is a card. A root
+# more is to discuss with Jonathan, if the bench asks for one.
+ALLOWED_ROOTS = ("/srv", "/var/backups", "/backup", "/backups", "/data", "/mnt", "/media")
 OPEN_TREES = ("/home", "/root", "/tmp", "/var/tmp", "/dev", "/proc", "/sys", "/run", "/var/run", "/var/lock",
               "/var/crash", "/usr/tmp",
               # the system's own trees (review of PRT3, tour 4): its configuration and secrets, its programs, its boot,
@@ -122,13 +128,21 @@ _FIND_FLAGS = _f("-print", "-print0", "-prune", "-o", "-a", "-not", "-xdev", "-m
                  "-P", "-H")
 
 
+def _under(path: str, tree: str) -> bool:
+    """`path` is `tree` itself, or under it — never a sibling that only starts alike (``/srvx`` is not ``/srv``)."""
+    return path == tree or path.startswith(tree + "/")
+
+
 def allowed_path(path: str) -> bool:
-    """An absolute path in normal form (a trailing « / » aside), outside `OPEN_TREES`."""
+    """An absolute path in normal form (a trailing « / » aside), under one of `ALLOWED_ROOTS` — the root itself or
+    ``root/…`` —, and outside `OPEN_TREES` all the same (a root mounted under a tree of the system)."""
     if not _PATH.fullmatch(path):
         return False
     bare = path.rstrip("/") or "/"
     if posixpath.normpath(bare) != bare:
         return False
+    if not any(_under(bare, r) for r in ALLOWED_ROOTS):
+        return False                            # / , /var, /var/lib, /opt, /var/www…: a card
     return not any(bare == t or bare.startswith(t + "/") for t in OPEN_TREES)
 
 

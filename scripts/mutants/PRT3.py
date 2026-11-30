@@ -23,7 +23,10 @@ M8495–M8502. The fifth: CHROOT= readmitted (M8531), any other field of sudo (M
 (M8536), journalctl's value not held (M8537), a file's option taking a relative value (M8538); M8496 re-anchored on
 USER and GROUP; M8429 retired (ENV= is held by the fields' allowlist too, M8532: equivalent). M8390–M8401, M8428–M8435, M8460–M8467, M8495–M8502 and M8531–M8538, measured by
 tests/unit/test_gate_exceptions.py. The sixth (tour 5): /usr's aliases (M8555), dpkg, polkit and the logs (M8556);
-M8536 re-anchored; M8537 retired (journalctl left the allowlist, and its value formats with it).
+M8536 re-anchored; M8537 retired (journalctl left the allowlist, and its value formats with it). The seventh
+(tour 6): the paths in an allowlist too — /var as a root (M8557), the prefix without its « / » (M8558), the roots not
+checked (M8559), PWD off the roots (M8560); OPEN_TREES's mutants (M8465, M8536, M8555, M8556) now measured as the
+second barrier, a root declared under a tree of the system. M8466 retired (`_SYSTEM` in `_word`: no admitted path lies under those trees any more, equivalent).
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -111,9 +114,6 @@ MUTANTS = [
     ("M8465", "an argument in a tree anyone may write admitted: tar czf /tmp/a.tgz, a PWD in /home (PRT3 review, "
      "the allowlist)", GA,
      '    return not any(bare == t or bare.startswith(t + "/") for t in OPEN_TREES)\n', "    return True\n"),
-    ("M8466", "the system's trees read as file names: /proc/self/fd/1 passes as fd/2, /net/nas1 as nas2 (PRT3 "
-     "review)", GX,
-     '_SYSTEM = ("/dev/", "/proc/", "/sys/", "/etc/", "/net/", "/run/")\n', '_SYSTEM = ("/dev/",)\n'),
     ("M8467", "the config unreadable taken for no sensitive command: its own list lost, a motif given (PRT3 "
      "review)", GX,
      "    except Exception:\n        return True\n    category = expected_sudo.sensitive(command, extra)\n",
@@ -164,6 +164,16 @@ MUTANTS = [
     ("M8556", "what runs as root later and the logs not refused: dpkg's maintainer scripts, /var/log/auth.log "
      "overwritten (PRT3 review, tour 5)", GA,
      '              "/var/lib/dpkg", "/var/lib/polkit-1", "/var/log")\n', "              )\n"),
+    ("M8557", "a path off the roots admitted: /var as a root, /var/lib/dpkg written by cp -r (PRT3 review, tour 6)", GA,
+     'ALLOWED_ROOTS = ("/srv", "/var/backups", "/backup", "/backups", "/data", "/mnt", "/media")\n',
+     'ALLOWED_ROOTS = ("/srv", "/var/backups", "/backup", "/backups", "/data", "/mnt", "/media", "/var")\n'),
+    ("M8558", "the root's prefix without its « / »: /srvx, /mntfoo, /var/backupsx admitted (PRT3 review, tour 6)", GA,
+     '    return path == tree or path.startswith(tree + "/")\n', "    return path.startswith(tree)\n"),
+    ("M8559", "the roots not checked: any path outside the trees refused admitted again, /opt, /var/lib (PRT3 review, "
+     "tour 6)", GA, "    if not any(_under(bare, r) for r in ALLOWED_ROOTS):\n        return False                            "
+     "# / , /var, /var/lib, /opt, /var/www…: a card\n", ""),
+    ("M8560", "sudo's PWD not held to the roots: PWD=/var, PWD=/opt/app given a motif (PRT3 review, tour 6)", GX,
+     '        if key == "PWD" and not allowed_path(value):\n', '        if key == "PWD" and not value.startswith("/"):\n'),
 ]
 TESTS = {
     "M8390": _T + "test_two_false_alarms_propose_nothing_the_third_does",
@@ -190,8 +200,7 @@ TESTS = {
     "M8462": _T + "test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none",
     "M8463": _T + "test_never_a_motif_outside_the_allowlist",
     "M8464": _T + "test_never_a_motif_outside_the_allowlist",
-    "M8465": _T + "test_never_a_motif_outside_the_allowlist",
-    "M8466": _T + "test_what_is_admitted_is_kept_to_the_character",
+    "M8465": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
     "M8467": _T + "test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_motif",
     "M8495": _T + "test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule",
     "M8496": _T + "test_never_a_motif_outside_the_allowlist",
@@ -210,4 +219,8 @@ TESTS = {
     "M8538": _T + "test_never_a_motif_outside_the_allowlist",
     "M8555": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
     "M8556": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
+    "M8557": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8558": _T + "test_a_path_under_an_allowed_root_has_a_motif",
+    "M8559": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8560": _T + "test_never_a_motif_outside_the_allowlist",
 }
