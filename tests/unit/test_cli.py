@@ -223,7 +223,8 @@ def _activate_env(monkeypatch, missing=(), read_only=False):
     conn.vm_os.return_value = "linux"
     monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: conn)
     switched = []
-    monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda vm, mode: switched.append((vm, mode)))
+    monkeypatch.setattr("glorfindel.config.set_asset_mode",
+                        lambda vm, mode, by=None: switched.append((vm, mode)) or None if by == "cli" else 1 / 0)
     return switched
 
 

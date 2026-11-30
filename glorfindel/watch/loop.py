@@ -13,6 +13,7 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel.terminal import outside as _outside, say_failure as _say_failure
 from glorfindel.watch import beat as _beat, networks as _networks, rules as _rules, startup as _startup
+from glorfindel.watch import config_tasks as _config_tasks
 from glorfindel.watch.beat import Heartbeat
 from glorfindel.watch.dispatch import Dispatcher
 from glorfindel.watch.housekeeping import Housekeeping
@@ -50,6 +51,7 @@ class Watch:
         _startup._setup_logging()
         _beat._make_injectors_dir(console)
         _startup._refuse_bad_config(console)
+        _config_tasks.start_config(console)                # CFG5: the applied configuration, before any reader
         from glorfindel.enquiry import interrupteur        # ENQ5b: GLORFINDEL_ENQUIRY said, or refused: no start
         interrupteur.refuser(console)
         ttl_h = _startup._watch_ttl_h(console)             # never stops the watch (TTL1)
@@ -151,6 +153,7 @@ class Watch:
                 hk._calibrate,          # CAL1: the threshold learned per action — a lowering proposed, a raise said
                 hk._judge_drill,        # DRL1b: the drill of the week's verdict, for the bot and the console
                 hk._publish_relaxed,    # CFG3: the view « Relaxed », written by the watch alone
+                hk._reconcile_config,   # CFG5: a change seen and said, what relaxes held, the poller reloaded
                 hk._log_freshness,      # LOGF1: the logs of each table the rules read, every 15 min
                 hk._subscription_names,  # SUBN1: each subscription seen, its name for the console, every 6 h
             ))

@@ -357,6 +357,21 @@ administrateurs attendus viennent avec leurs gestes (CFG7, CFG9).
     appliqué sans sa confirmation) ;
   - le mécanisme se construit avec **CFG5** (l'historique, les demandes en attente, `applied.json`), pour
     tout le fichier. D'ici là, une édition à la main s'applique à la relecture, comme aujourd'hui.
+    **Livré par CFG5 (#1319, 30/11), derrière son drapeau** (§4.6) : la comparaison avec `applied.json`, la
+    fusion objet par objet, le défaut prudent quand `applied.json` est perdu, le marqueur de
+    l'installation, la confirmation tapée à la CLI sur l'hôte. Drapeau éteint, une édition à la main
+    s'applique encore à la relecture ; elle est dite dans l'historique. **Drapeau allumé, le geste d'urgence
+    n'est immédiat que par la console** (sa demande est appliquée par la watch dès qu'elle la prend) : une
+    édition à la main ou un geste de la CLI vers `human_only` ne s'applique qu'au passage suivant de la watch,
+    une minute au plus. **Une confirmation tapée à la CLI** est liée au condensé du fichier et à celui de la
+    configuration appliquée au moment où elle est tapée, et à la retenue même de l'unité (son `since`) : elle
+    ne sert qu'une fois. Appliquée, le condensé appliqué change et la ligne meurt ; un resserrement ensuite (le
+    geste d'urgence, un `unexclude`), puis le fichier remis aux mêmes octets, est retenu de nouveau (relecture
+    du 30/11, P11) ; une seconde perte d'`applied.json`, qui redonne le même condensé appliqué, retient l'unité
+    à neuf (un autre `since`) : la ligne reste morte (Q2b). Une ligne datée dans le futur n'est jamais prise.
+    **Limite connue** : un retour arrière d'`applied.json` vers la version confirmée (son ancien `since`) fait
+    revivre la ligne, dans l'heure (Q6). Seule l'identité de la watch écrit ce fichier, et rien n'y est signé
+    avant la file signée complète (CFG6 : l'attente signée sous `eregion.config-pending/1`).
 - **Un fichier refusé par A3** (une faute à la main) : la watch ne démarre pas, comme aujourd'hui. Une
   watch déjà en route tombe du côté prudent : `decide` met toutes les VM en `human_only` (G2), et une
   liste `never_block` illisible refuse tout blocage. La console montre les problèmes, chacun à son
@@ -552,6 +567,87 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   bot arrêté compris (proposé). Ce qui resserre, et le geste d'urgence vers `human_only`, s'applique tout
   de suite. Elle écrit par le même code, avec son historique et son annonce.
 - **La lecture stricte** reste la seule porte du fichier, quel que soit l'écrivain.
+
+### 4.6 Livré par CFG5 (#1319, 30/11)
+
+**Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec `EREGION_ACTION_QUEUE=1` (`action_queue.config_queue_enabled`),
+éteint par défaut ; éteint, rien ne change que l'historique (L5). Le détail des gestes : `docs/operations.md`,
+« La configuration demandée par la file ».
+
+- **Le genre** (`eregion_core/action_queue.py`) : `config_request`, ses champs exacts (`CONFIG_FIELDS` : `v`,
+  `kind`, `id`, `service`, `by`, `base`, `op`, `args`, `confirm` — `typed`, `code` —, `issued_at`,
+  `expires_at`, `key`, `sig`), signé sous `eregion.config-request/1`, borné à 4 Ko, vérifié dans l'ordre de
+  FS1 (`verify_config_request`). **Le champ `confirm` est signé, mais jamais lu en CFG5** : CFG6 ne devra pas
+  le prendre pour la confirmation d'un relâchement sans le délai et l'annonce prouvée par le bot (Q2). Les opérations (`CONFIG_OPS`) : celles de CFG4 sans la migration
+  (`set_mode`, `unset_mode`, `set_default_mode`, `exclude`, `unexclude`, `never_block_add`,
+  `never_block_remove`) ; la console peut toutes les demander, le bot aucune (`op_not_allowed`, critique).
+  `revert` et `cancel` viennent avec CFG6, les réseaux, les zones et les administrateurs avec CFG7 et CFG9.
+  Les refus nouveaux : `unknown_op`, `op_not_allowed`, `config_changed`, `config_refused`,
+  `confirmation_missing`. Le reçu est celui de la file : `done` (appliqué : `result.applied`, ou écrit et
+  retenu), `refused` et son code ; `held` et `cancelled` viennent avec CFG6.
+- **La dernière place** : `_priority` rend 2 pour une demande de configuration, après ce qui confine (0) et ce
+  qui lève (1) ; la liste reste bornée (`BACKLOG`).
+- **La watch applique** (`glorfindel/config_requests.py`) : son passage d'abord (une édition du dehors a sa
+  ligne à elle), la `base` relue, l'opération sur le texte, la classe calculée, **L2** (un relâchement autre que
+  le mode refusé, `confirmation_missing`), l'écriture par `edit_config` (le verrou, l'aller-retour, la `base`
+  relue sous le verrou : `config_changed`), la ligne d'historique, puis la configuration appliquée : **l'opération
+  de la demande appliquée au texte appliqué, jamais l'objet du fichier repris entier** (relecture du 30/11 : un
+  relâchement retenu sur la même entrée, une priorité baissée à la main, reste retenu), et seulement si le fichier
+  est encore celui que la watch vient d'écrire (son condensé `after`) : une édition à la main entre l'écriture et
+  le passage n'est jamais prise pour confirmée. L'auteur de la ligne est le service vérifié (`via` :
+  `console-token`), jamais ce que la demande dit d'elle-même ; d'elle, la watch ne garde que `session`, `user`
+  et `name`. Une watch qui ne peut pas écrire le fichier refuse (`guard`), et le dit à son démarrage.
+- **L'état** (`runs/glorfindel/config/`) : `history.jsonl` (`glorfindel/config_history.py`) et `applied.json`
+  (`glorfindel/config_applied.py`), écrits par la watch seule (et la CLI dans son conteneur) ; la console monte
+  `runs/glorfindel` en lecture seule, le bot `runs/glorfindel/config` en lecture seule. `pending/`,
+  `notices.jsonl` et la preuve du bot viennent avec CFG6.
+- **Ce que lisent les lecteurs** : derrière le drapeau, `load_glorfindel_config()` rend la configuration appliquée,
+  jamais le fichier — `decide`, les exclusions, `never_block`, la préparation, le budget, tout ce qui l'appelle
+  sans chemin. Le fichier est lu d'abord : refusé, il refuse comme avant (G2). **Une fois installée**
+  (le marqueur, à côté du registre de la watch et dans `runs/glorfindel/config/installed`, que les autres
+  services lisent), un `applied.json` absent, illisible ou d'une autre forme rend le défaut prudent, jamais le
+  fichier ; un état que la watch ne peut plus écrire laisse le dernier écrit, et son passage le dit.
+- **Ce que la perte d'`applied.json` retient** : tout ce qui relâche depuis le défaut prudent, donc aussi toute
+  section que `classify` ne classe pas — **les backends de surveillance compris** (un backend ajouté à la main
+  est retenu de même) : la watch reste aveugle à eux jusqu'à leur confirmation (`glorfindel config confirm
+  section:monitoring_backends`).
+- **Les montages** : la watch `rw` et la console `ro` avec le drapeau (`EREGION_CONFIG_WATCH_MOUNT`,
+  `EREGION_CONFIG_CONSOLE_MOUNT`, posés par le Makefile quand les deux drapeaux sont là ; trois lignes dans `host.env`, tenues ensemble par
+  `host_env.py --check`) ; `tests/unit/test_profiles.py` tient les deux formes.
+- **La console** (`eregion_console/config_routes.py`, sorti d'`api.py`) : les trois routes du mode déposent une
+  demande derrière le drapeau, la préparation (L6) d'abord ; sans lui, elles écrivent comme avant (Q5). La page
+  Config a sa section « Changes » (`GET /api/config/history`, `static/config_changes.js`) : la file allumée ou
+  non, ce qui est appliqué et depuis quand, ce qui est retenu et comment le confirmer, le fichier changé et pas
+  encore appliqué, les derniers changements (l'auteur, la classe, le diff). Le changement de mode est suivi
+  jusqu'à son reçu.
+- **La CLI** : `glorfindel activate` et `glorfindel config migrate` écrivent leur ligne (`by="cli"`) ; drapeau
+  allumé, `activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
+  `glorfindel config history`, `held`, `confirm <unité> --reason <raison>` : l'unité telle que `held` la nomme, son
+  genre et son objet (`entry:vm-a`, `exceptions:vm-a`) — une seule unité, jamais toutes celles d'un même nom.
+- **Relu sans redémarrage** : le RulePoller reprend les exclusions et `expected_sudo` de la configuration
+  appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`). **Drapeau éteint aussi** : la
+  configuration appliquée y est le fichier, et une exclusion écrite à la main est reprise au passage suivant de
+  la watch (une minute), plus seulement à son redémarrage — sans danger, c'est le fichier tel qu'il est lu.
+  **Ce qui garde la configuration du démarrage** : la découverte et le `PostureChecker` (les backends, leurs
+  intervalles), la liaison des règles à leurs backends ; un
+  changement de ces parties prend effet au redémarrage de la watch.
+- **En masse, dans le temps** (Q11, Jonathan 24/11) : cinq VM ou plus passées en `human_only` par la console en dix
+  minutes, sur plusieurs demandes, sont dites fortes **dans le reçu seulement** (`result.loud`) : la ligne
+  d'historique est écrite avant ce compte, et ne porte que l'annonce du changement lui-même ; la bannière et
+  Discord : CFG6.
+
+**Ce que CFG5 ne fait pas**, et qui reste ouvert :
+- **la priorité** d'une entrée n'a pas d'opération (`config_edit.OPS`) : elle s'écrit encore à la main, et la
+  file ne la demande pas (le menu de la carte reste fermé, SKY10) ;
+- **la garde de structure de CFG5r** (aucun lecteur du fichier hors du chargeur) n'est pas écrite : quelques
+  lecteurs lisent encore le fichier directement — la vue « Relaxed » (voulu : elle montre le fichier),
+  `host_config.py` (le push, CFG8), `edit_config` (l'écrivain) ; à inventorier avec l'invariant de CFG5r ;
+- **la confirmation depuis la console**, son délai, l'annonce prouvée par le bot, l'attente signée (`pending/`)
+  et l'annulation : CFG6. D'ici là, un relâchement retenu se confirme sur l'hôte seulement ;
+- **une demande de mode plus hardi** passe la file sur la foi de la préparation que la console a montrée
+  (`~/.glorfindel/readiness.json`, que la console écrit encore jusqu'à FS1f) ; la garde L6 de la watch retient
+  la VM en `human_only` tant qu'elle n'est pas prête ;
+- **CFG5 hérite du statut de prérequis de FS1f** avant toute VM hors du banc (L4).
 
 ---
 
@@ -851,6 +947,16 @@ configuration** (§10). Proposé, pour le lot qui ouvre l'écriture (CFG5) :
 | D | Une rafale de demandes retarde une isolation | La dernière place dans `BACKLOG` ; une attente à la fois par objet |
 | I | La configuration nomme des comptes et des plages | Rien de nouveau : la console les montre déjà à l'opérateur ; rien ne quitte l'hôte, sauf l'annonce Discord, qui nomme l'objet et la classe, jamais un compte (proposé) |
 
+**Ce que CFG5 tient de ce tableau** (#1319, derrière son drapeau) : la watch écrit seule ; la demande est signée
+sous son domaine ; l'historique et ce qui est appliqué vivent dans `runs/glorfindel/config/`, en lecture seule
+chez la console et le bot ; la `base` relue à la demande et sous le verrou (`config_changed`) ; une édition à la
+main a sa ligne (« outside ») et ce qu'elle relâche est retenu jusqu'à confirmation ; une liste fermée
+d'opérations, des champs exacts ; le résultat passe la lecture stricte avant l'écriture ; la dernière place dans
+`BACKLOG` ; le mode et ses gestes ont un auteur et une date. **Jusqu'à CFG6**, aucun relâchement autre que le mode
+ne passe la file : le délai, la confirmation depuis la console et l'annonce prouvée par le bot (les lignes
+« relâche puis cache » et « une rafale » au-delà du mode) sont à CFG6. L'annonce Discord d'une édition à la main
+(Q9) aussi.
+
 ### 7.2 Ce qui reste ouvert
 
 - **Une console compromise signe comme la console** (FS1, §3.2). Sans second facteur, le délai et
@@ -1001,7 +1107,7 @@ demande sa plage de mutants à l'Orchestre.
 | **CFG2** | **L'exclusion visible.** La clé `exceptions[].reason` (facultative, lue strictement ; une clé nouvelle refusée par une version antérieure, dit dans la doc). `/api/state` porte l'exclusion de chaque VM, et ce qu'elle ne couvre pas (les règles écrites pour la VM). La carte grisée et sa bande, l'Overview qui compte, la ligne d'audit en jaune et juste. Aucune écriture. | Une VM exclue, par son nom ou par un motif, ne disparaît jamais en silence ; la bande et l'audit disent les règles qui la surveillent encore. | rien | ~5 : la bande absente sous un motif ; l'exclusion partielle lue comme totale ; la bande qui dit « toutes les règles » alors qu'une règle écrite pour la VM la surveille ; l'audit qui compte « exclue » une règle hors `auto_apply` ; la raison non échappée | Console, Glorfindel | 1–2 j |
 | **CFG4** | **L'écriture aller-retour.** Livré sans bibliothèque (§3.2) ; `apply_change(texte, op) → texte` pour la liste fermée, et l'inverse de chaque opération ; la lecture stricte du résultat ; le condensé ; la classe selon la sémantique (fonction pure, sans la découverte), livrée ici et reprise par CFG3 (L3) ; `set_asset_mode`, `set_default_mode` et `glorfindel activate` y passent. | Les commentaires restent ; une opération puis son inverse rendent le fichier à l'octet ; un résultat refusé n'est jamais écrit ; la classe ne dépend ni de la découverte ni du nom de l'opération. | rien | ~10 : un commentaire perdu ; une écriture sans relecture stricte ; un motif écrit au lieu d'un nom ; un relâchement classé resserrement ; un changement mêlé classé resserrement ; une exclusion d'une VM non découverte classée neutre ; une entrée exacte sous un motif de même mode classée neutre ; une entrée exacte de même mode que le défaut classée neutre ; un inverse faux | Glorfindel | 3 j |
 | **CFG3** | **La vue « Relaxed », en lecture seule**, calculée par la watch dans `runs/glorfindel/config/relaxed.json`, lue par la console : exclusions, modes hardis (latents compris), `never_block` du client, administrateurs attendus, accès d'enquête ; puis, avec SEC2, zones et origines. Ce que désigne chaque motif. Sans historique encore : l'auteur « unknown ». La classe vient de la fonction pure de CFG4. | Tout ce qui relâche est montré, à partir du fichier seul, par un écrivain que la console n'est pas. | CFG4 (la classe, fonction pure) | ~5 : un relâchement latent absent de la vue ; la vue écrite par la console ; un motif sans ce qu'il désigne | Glorfindel, Console | 2 j |
-| **CFG5** | **La demande par la file, et le mode avec elle.** Le genre `config_request` dans `eregion_core/action_queue.py`, son domaine, ses champs exacts, la dernière place dans `BACKLOG` ; la watch l'applique (CFG4) ; `config_changed` ; le répertoire `runs/glorfindel/config/` (`history.jsonl`, `applied.json`) et le montage du bot ; les routes de mode passent par la file (pris à FS1f) ; les montages du fichier inversés derrière le drapeau, dans ce lot ; la CLI qui écrit son historique ; la relecture des exclusions et d'`expected_sudo` après un changement ; l'édition hors de la console vue et dite, et **ce qui relâche retenu jusqu'à confirmation, quel que soit l'écrivain du fichier** (décision de Jonathan du 26/11, §3.3) ; l'historique montre un retrait de backend (`monitoring_backends`), classé « relâche », avec son auteur et sa date — la vue « Relaxed » n'en a pas de ligne, un retrait n'étant pas un état du fichier (CFG3b, décision de Jonathan du 24/11) ; le modèle de menace (§7.1). **Jusqu'à CFG6, la file refuse tout relâchement autre que le mode** (L2). **CFG5 hérite du statut de prérequis de FS1f avant toute VM hors du banc** (FS1, Q5, 04/11), puisqu'il en reprend le mode (L4). | Seule la watch écrit le fichier et son état ; une demande sur une version périmée est refusée ; chaque changement a sa ligne ; le mode marche avec et sans le drapeau ; un changement appliqué est tenu par la watch sans redémarrage. | CFG4, la file mesurée au banc (FS1c) ; Q1 et Q5 tranchées (23/11) | ~13 : l'historique écrit hors de `runs/glorfindel/` ; la `base` ignorée ; une demande de configuration avant une isolation ; le mode cassé sous `:ro` ; une exclusion non rechargée ; une édition à la main sans ligne ; la CLI sans historique ; un relâchement hors du mode accepté avant CFG6 | Glorfindel, Console | 4–5 j |
+| **CFG5** | **Livré (#1319, 30/11, §4.6), derrière `EREGION_CONFIG_QUEUE=1` ; restent la priorité, la garde de structure de CFG5r et la confirmation depuis la console (CFG6).** **La demande par la file, et le mode avec elle.** Le genre `config_request` dans `eregion_core/action_queue.py`, son domaine, ses champs exacts, la dernière place dans `BACKLOG` ; la watch l'applique (CFG4) ; `config_changed` ; le répertoire `runs/glorfindel/config/` (`history.jsonl`, `applied.json`) et le montage du bot ; les routes de mode passent par la file (pris à FS1f) ; les montages du fichier inversés derrière le drapeau, dans ce lot ; la CLI qui écrit son historique ; la relecture des exclusions et d'`expected_sudo` après un changement ; l'édition hors de la console vue et dite, et **ce qui relâche retenu jusqu'à confirmation, quel que soit l'écrivain du fichier** (décision de Jonathan du 26/11, §3.3) ; l'historique montre un retrait de backend (`monitoring_backends`), classé « relâche », avec son auteur et sa date — la vue « Relaxed » n'en a pas de ligne, un retrait n'étant pas un état du fichier (CFG3b, décision de Jonathan du 24/11) ; le modèle de menace (§7.1). **Jusqu'à CFG6, la file refuse tout relâchement autre que le mode** (L2). **CFG5 hérite du statut de prérequis de FS1f avant toute VM hors du banc** (FS1, Q5, 04/11), puisqu'il en reprend le mode (L4). | Seule la watch écrit le fichier et son état ; une demande sur une version périmée est refusée ; chaque changement a sa ligne ; le mode marche avec et sans le drapeau ; un changement appliqué est tenu par la watch sans redémarrage. | CFG4, la file mesurée au banc (FS1c) ; Q1 et Q5 tranchées (23/11) | ~13 : l'historique écrit hors de `runs/glorfindel/` ; la `base` ignorée ; une demande de configuration avant une isolation ; le mode cassé sous `:ro` ; une exclusion non rechargée ; une édition à la main sans ligne ; la CLI sans historique ; un relâchement hors du mode accepté avant CFG6 | Glorfindel, Console | 4–5 j |
 | **CFG6** | **L'asymétrie.** L'attente signée par la watch (`pending/`), qui survit au redémarrage ; à l'échéance, la `base` relue et la classe recalculée sous le verrou ; `notices.jsonl`, un genre d'annonce sans VM, et la preuve du bot (`runs/bot/config_said.jsonl`) ; l'attente signée sous `eregion.config-pending/1` (L7) ; le bot qui n'écrit `config_said` qu'après un envoi réussi, dédoublonne depuis `runs/bot/` et ne prend pas sa destination dans `bot_threads.json` (L1) ; la confirmation (nom tapé, raison) relue par la watch ; le délai ou le code (Q2) ; l'annulation ; le retour arrière par l'opération inverse, reclassé ; l'annonce forte du passage en masse (Q11) ; la classe de `never_block` (Q10). | Un relâchement n'est jamais appliqué sans sa confirmation, avant son délai, ni sans son annonce postée ; une attente périmée ou sur un fichier changé est refusée et dite ; un resserrement l'est tout de suite, jamais sans bruit. | CFG5 ; Q2, Q10, Q11 tranchées (23/11) | ~12 : le délai sauté ; la confirmation non relue par la watch ; l'annonce non exigée ; la `base` non relue à l'échéance ; une attente périmée appliquée au redémarrage ; un retour arrière par diff ; un resserrement en masse sans annonce ; `config_said` écrit sans envoi réussi ; une attente lue sous le domaine du battement | Glorfindel, Console, bot | 3–4 j |
 | **CFG7** | **Les gestes de la console** : exclusion, `never_block` depuis une IP découverte, administrateurs attendus depuis une carte de sudo ; la phrase d'effet juste. | Chaque geste écrit le nom exact de l'objet cliqué, par `_post` et la file ; rien du dehors écrit brut (#254). | CFG6 ; Q7, Q8 tranchées (23/11) | ~6 | Console | 3 j |
 | **CFG8** | **La coexistence avec le push et l'IaC** (Q3, Q4) : `host_config.py` en aller-retour, `imladris-push` qui refuse d'écraser, `imladris-config-pull`, le mode « géré » et son diff. | Aucune édition d'Imladris perdue par un push ; les commentaires restent au push ; un fichier géré n'est jamais écrit par la watch. | CFG4 ; Q3, Q4 tranchées (23/11) | ~5 | Infra (Imladris), Glorfindel | 2–3 j |
