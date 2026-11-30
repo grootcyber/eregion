@@ -2038,13 +2038,13 @@ def test_a_merged_block_card_says_what_is_back_and_what_still_holds(monkeypatch)
             m.fake.nsgs[key(nsg)]["rules"][name]["access"] = "Allow"
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert "n'est plus bloquée sur db-nic-1" in card and "db-nic-0" in card and "périmètre" in card, card
-        assert "reposé" not in card, card
+        assert "is no longer blocked on db-nic-1" in card and "db-nic-0" in card and "perimeter" in card, card
+        assert ": put back once" not in card, card
         from glorfindel import actions
         actions._update_block_entry(DB, ATTACKER, drift_alerted_at=None)      # the operator acknowledged it
         m.reassert(Script("non_disruptive", None))
         (card,) = _cards(m)
-        assert "reposé une fois" in card, card
+        assert ": put back once" in card, card
         for nsg, name in ((_SUBNET, _DB0_BLOCK), (_DATA, _DB1_BLOCK), (_SUBNET, _PERIMETER)):
             assert m.fake.nsgs[key(nsg)]["rules"][name]["access"] == "Deny", (nsg, name)
         assert not m._attacker_flows(DB, None)
@@ -2165,10 +2165,10 @@ def test_a_merged_blocks_perimeter_gone_is_put_back_or_said(monkeypatch, mode):
         m.reassert(Script(mode, None))
         (card,) = _cards(m)
         if mode == "human_only":
-            assert _PERIMETER in card and "l'IP reste bloquée" in card, card
+            assert _PERIMETER in card and "the IP stays blocked" in card, card
             assert _PERIMETER not in rules
         else:
-            assert "reposé une fois" in card, card
+            assert ": put back once" in card, card
             assert {_PERIMETER, f"{_PERIMETER}-out"} <= set(rules)
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
@@ -2190,8 +2190,8 @@ def test_a_merged_block_whose_perimeter_cant_be_read_is_never_said_held(monkeypa
         assert v["verified"] is not True and v.get("perimeter_unread") == ["web-nic"], v
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert "on ne sait pas si l'IP est encore bloquée sur web-nic" in card, card
-        assert "n'est plus bloquée" not in card and "reste bloquée" not in card, card
+        assert "whether the IP is still blocked is not known on web-nic" in card, card
+        assert "is no longer blocked" not in card and "stays blocked" not in card, card
     finally:
         m.fake.unreadable.discard(key(_SUBNET))
         shutil.rmtree(m.home, ignore_errors=True)
@@ -2263,7 +2263,7 @@ def test_a_perimeter_block_alone_is_verified_on_every_nic(monkeypatch):
         writes = len(m.fake.journal)
         m.reassert(Script("non_disruptive", None))
         (card,) = _cards(m)
-        assert "ne couvre pas db-nic-1" in card and "scope vm" in card and "disparu" not in card, card
+        assert "does not cover db-nic-1" in card and "scope vm" in card and "gone from" not in card, card
         assert not [e for e in m.fake.journal[writes:] if e["op"].endswith((".write", ".delete"))]
         m.reassert(Script("non_disruptive", None))
         assert len(_cards(m)) == 1 and not [e for e in m.fake.journal[writes:] if e["op"].endswith(".write")]
@@ -2351,8 +2351,8 @@ def test_a_write_that_failed_is_never_said_put_back(monkeypatch):
         m.fake.unreadable.add(key(_SUBNET))
         m.reassert(Script("non_disruptive", None))
         (card,) = _cards(m)
-        assert "reposé une fois" not in card and "ne tient pas en entier" in card, card
-        assert "n'a pas été reposée, faute de lecture" in card, card       # deferred, never spent (RSM3)
+        assert ": put back once" not in card and "does not hold whole" in card, card
+        assert "was not put back, for want of a read" in card, card       # deferred, never spent (RSM3)
         assert m.fake.nsgs[key(own)]["rules"][name]["access"] == "Deny"
         v = m.connector.verify_block_ip(ATTACKER, WEB2)
         assert v["verified"] is None, v
@@ -2441,7 +2441,7 @@ def test_a_perimeter_gone_after_its_uncovered_card_is_acknowledged_is_put_back_o
         assert m.connector.block_suspicious_ip(ATTACKER, DB, scope="subnet")["status"] == "blocked_partial"
         m.reassert(Script(mode, None))
         (card,) = _cards(m)
-        assert "ne couvre pas db-nic-1" in card, card
+        assert "does not cover db-nic-1" in card, card
         for e in escalations.pending():
             escalations.resolve(e["id"])                       # the operator acknowledges it
         rules = m.fake.nsgs[key(_SUBNET)]["rules"]
@@ -2458,10 +2458,10 @@ def test_a_perimeter_gone_after_its_uncovered_card_is_acknowledged_is_put_back_o
                 del rules[n]
             m.reassert(Script(mode, None))
             (card,) = _cards(m)
-            assert "deuxième fois" in card, card
+            assert "second time" in card, card
         else:
             (card,) = _cards(m)
-            assert "disparu" in card and _PERIMETER in card, card
+            assert "gone from" in card and _PERIMETER in card, card
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -2513,7 +2513,7 @@ def test_a_drift_card_acknowledged_is_said_again_only_when_it_worsens(monkeypatc
             rules[n]["access"] = "Allow"
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert "l'IP reste bloquée sur web-nic" in card, card
+        assert "the IP stays blocked on web-nic" in card, card
         for e in escalations.pending():
             escalations.resolve(e["id"])                       # the operator acknowledges it
         # ... in the machine's journal too (RSM2a, 22/11): its two denies turned read gone by their content
@@ -2528,7 +2528,7 @@ def test_a_drift_card_acknowledged_is_said_again_only_when_it_worsens(monkeypatc
         m.reassert(Script("human_only", None))
         cards = _cards(m)
         if then == "perimeter deleted":
-            assert len(cards) == 1 and "n'est plus bloquée" in cards[0] and _PERIMETER in cards[0], cards
+            assert len(cards) == 1 and "is no longer blocked" in cards[0] and _PERIMETER in cards[0], cards
             assert m._attacker_flows(WEB2, None)
         else:
             assert not cards, cards
@@ -2605,7 +2605,7 @@ def test_the_same_perimeter_gone_twice_is_said_twice(monkeypatch, back):
         ack()
         drop()
         m.reassert(Script("human_only", None))
-        assert any("disparu" in x for x in _cards(m)), _cards(m)
+        assert any("gone from" in x for x in _cards(m)), _cards(m)
         ack()
         if back == "blocked again":
             c.block_suspicious_ip(ATTACKER, DB, scope="subnet")
@@ -2616,7 +2616,7 @@ def test_the_same_perimeter_gone_twice_is_said_twice(monkeypatch, back):
         drop()
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert "disparu" in card, card
+        assert "gone from" in card, card
         assert m._attacker_flows(WEB1, None)
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
@@ -2985,7 +2985,7 @@ def test_a_reassertion_says_what_the_isolation_left(monkeypatch):
         m.reassert(Script("non_disruptive", None))
         assert _API_ISO_SECOND in rules
         said = [e["reason"] for e in escalations.pending() if e.get("action") == "isolate_vm"]
-        assert any("reposée une fois" in r and _API_ISO in r and "gardée" in r for r in said), said
+        assert any(": put back once" in r and _API_ISO in r and "gardée" in r for r in said), said
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -3092,7 +3092,7 @@ def test_a_failed_take_off_of_the_first_pairs_rule_is_said(monkeypatch):
         assert "n'a pas pu être retirée" in out["note"], out["note"]
         m.reassert(Script("human_only", None))
         (card,) = [e for e in escalations.pending() if e["escalation_type"] == "rule_left"]
-        assert f"{_API_BASE}-out" in card["reason"] and "n'a pas pu être retirée" in card["reason"], card["reason"]
+        assert f"{_API_BASE}-out" in card["reason"] and "could not be removed" in card["reason"], card["reason"]
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -3687,10 +3687,10 @@ def test_a_reassertion_says_the_deny_it_kept_before_an_allow(monkeypatch):
         m.reassert(Script("non_disruptive", None))
         assert rules[_DB1_ISO]["priority"] == 100 and _DB1_ISO_SECOND in rules
         said = [e["reason"] for e in escalations.pending() if e.get("action") == "isolate_vm"]
-        assert any("ne tient pas en entier : Isolation contournée" in r
+        assert any("does not hold whole: Isolation contournée" in r
                    and f"{_DB1_ISO}, notre deny, passe avant allow-ssh" in r
                    and "10.0.0.7, à api, qu'il coupe" in r for r in said), said
-        assert not any("reposée une fois" in r or "alertera" in r for r in said), said
+        assert not any(": put back once" in r or "will alert" in r for r in said), said
         state = actions._load_isolation_state(DB)
         assert state.get("reasserted_at") and state.get("drift_alerted_at"), state
     finally:
@@ -3727,8 +3727,8 @@ def test_a_block_written_again_keeps_the_deny_before_an_allow_and_says_it(monkey
         assert m._attacker_flows(DB, None) <= reach
         m.reassert(Script("non_disruptive", None))
         said = [e["reason"] for e in escalations.pending() if e.get("action") == "review_left_rule"]
-        assert any(f"{_DB1_BLOCK} (rg-net/nsg-subnet), notre deny, vise 10.0.0.7, 10.0.0.8, passe avant "
-                   "partner-allow et sa remplaçante après : la retirer ouvrirait Db--01 ; il couvre aussi "
+        assert any(f"{_DB1_BLOCK} (rg-net/nsg-subnet), our deny, aims at 10.0.0.7, 10.0.0.8, passes before "
+                   "partner-allow and its replacement after: removing it would open Db--01; it also covers "
                    "10.0.0.7, à api, qu'il coupe" in r for r in said), said
         m.connector.unblock_ip(ATTACKER, DB)
         assert _DB1_BLOCK not in rules and _DB1_BLOCK_SECOND not in rules
@@ -5173,7 +5173,7 @@ def test_a_partial_unblock_forgets_the_rules_it_took_off(monkeypatch, mode):
         v = c.verify_block_ip(ATTACKER, DB)
         assert v["verified"] is True and not v.get("held_missing") and not v.get("missing_rules"), v
         m.reassert(Script(mode, None))
-        assert not [r for r in _cards(m) if "disparu" in r], _cards(m)
+        assert not [r for r in _cards(m) if "gone from" in r], _cards(m)
         assert not [n for n in m.fake.nsgs[key(_NSG.format(rg="rg-app1", name="nsg-db-nic-1"))]["rules"]
                     if n.startswith("glorfindel-block-")]
         out = c.unblock_ip(ATTACKER, DB)                  # the role back: the rest goes
@@ -5223,7 +5223,7 @@ def test_a_whole_block_after_a_cut_off_unblock_forgets_what_it_took_off(monkeypa
         v = c.verify_block_ip(ATTACKER, DB)
         assert v["verified"] is True and not v.get("held_missing") and not v.get("missing_rules"), v
         m.reassert(Script(mode, None))
-        assert not [r for r in _cards(m) if "disparu" in r], _cards(m)
+        assert not [r for r in _cards(m) if "gone from" in r], _cards(m)
         assert not m._named_leftovers(m.fake.vms[key(DB)]["nics"], "glorfindel-block-")
         assert c.unblock_ip(ATTACKER, DB)["status"] == "unblocked"
     finally:
@@ -6098,7 +6098,7 @@ def test_a_nic_off_the_perimeter_another_perimeter_cuts_off_is_not_said_reached(
         assert v["verified"] is False and v["uncovered_nics"] == ["db-nic-0"], v
         m.reassert(Script("non_disruptive", None))
         (card,) = _cards(m)
-        assert "ne couvre pas db-nic-0" in card, card
+        assert "does not cover db-nic-0" in card, card
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -6326,14 +6326,14 @@ def test_an_acknowledged_drift_whose_pair_another_perimeter_wrote_is_said_on_the
             del rules[n]
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert "n'est plus bloquée" in card, card
+        assert "is no longer blocked" in card, card
         m.operator_acknowledges(Script(0))                     # the machine's journal of it: L1
         m.reassert(Script("human_only", None))
         assert not _cards(m)                                   # the same: said
         assert m.connector.block_suspicious_ip(ATTACKER, WEB1, scope="subnet")["status"] == "blocked"
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
-        assert _WEB2_BLOCK in card and "reste bloquée" in card, card
+        assert _WEB2_BLOCK in card and "stays blocked" in card, card
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -6406,13 +6406,13 @@ def test_a_pair_put_back_by_the_first_time_narrows_its_drift_like_any_read(monke
         m.fake.write_denied = True
         m.reassert(Script("non_disruptive", None))
         (card,) = cards()
-        assert "a échoué" in card["reason"], card["reason"]
+        assert "putting it back failed" in card["reason"], card["reason"]
         escalations.resolve(card["id"])                                 # the operator acknowledges it
         m.fake.write_denied = False
         rules.update({n: copy.deepcopy(kept[n]) for n in mine})           # better: the VM's rules back
         take_off([f"{_PERIMETER}-out"])                                   # worse: the pair's other half gone
         m.reassert(Script("non_disruptive", None))
-        assert any("reposé une fois" in e["reason"] for e in cards()), [e["reason"] for e in cards()]
+        assert any(": put back once" in e["reason"] for e in cards()), [e["reason"] for e in cards()]
         for e in cards():
             escalations.resolve(e["id"])
         take_off(first)                                                   # the same rules gone again
@@ -7151,7 +7151,7 @@ def test_a_pair_put_back_once_written_again_by_another_perimeter_then_gone_is_sa
         said = {e["id"]: key(e.get("resource_id") or "") for e in _reassert_block_cards()
                 if e.get("status") == "pending"}
         assert {key(WEB1), key(WEB2)} <= set(said.values()), sorted(said.values())
-        assert any("une deuxième fois" in e["reason"] for e in escalations.pending()
+        assert any("a second time" in e["reason"] for e in escalations.pending()
                    if key(e.get("resource_id") or "") == key(WEB2)), "rg-app2/web: not said a second time"
         m.reassert(data=Script("human_only", None))             # the pass after: nothing more
         assert {e["id"] for e in _reassert_block_cards() if e.get("status") == "pending"} == set(said)
@@ -7402,7 +7402,7 @@ def test_a_nic_whose_perimeter_is_unknown_stays_unknown_when_another_nic_is_read
         assert v["verified"] is False and v.get("perimeter_unread") == ["db-nic-1"], v
         assert v.get("blocked_nics") == ["db-nic-0"], v
         card = _block_drift(ATTACKER, "Db--01", v)
-        assert "n'est plus bloquée" not in card and "on ne sait pas" in card and "db-nic-1" in card, card
+        assert "is no longer blocked" not in card and "is not known" in card and "db-nic-1" in card, card
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -7646,8 +7646,8 @@ _I3W_NETS = {
 _I3W_BARE = "glorfindel-block-" + ATTACKER.replace(".", "-")
 _I3W_PAIR = [_I3W_BARE, f"{_I3W_BARE}-out"]
 # What the third party takes off: the pair, or half of it — and the way it no longer denies, as said.
-_I3W_GONE = {"the pair": (_I3W_PAIR, "", ""), "its inbound": ([_I3W_BARE], " inbound", " en entrée"),
-             "its outbound": ([f"{_I3W_BARE}-out"], " outbound", " en sortie")}
+_I3W_GONE = {"the pair": (_I3W_PAIR, "", ""), "its inbound": ([_I3W_BARE], " inbound", " inbound"),
+             "its outbound": ([f"{_I3W_BARE}-out"], " outbound", " outbound")}
 
 
 def _i3w_deleting(m, during=None, names=tuple(_I3W_PAIR)):
@@ -7804,12 +7804,12 @@ def test_a_perimeter_whose_pair_is_gone_at_its_check_is_never_said_blocked(monke
         said = [e["reason"] for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
         vm = rid.rsplit("/", 1)[-1]
         if mode == "human_only":
-            assert any(r.startswith(f"Le blocage de {ATTACKER} sur {vm} a disparu d'Azure"
-                                    + ("" if edits else " en partie") + f" ({', '.join(_I3W_PAIR)}) — ")
+            assert any(r.startswith(f"The block of {ATTACKER} on {vm} is gone from Azure"
+                                    + ("" if edits else " in part") + f" ({', '.join(_I3W_PAIR)}) — ")
                        for r in said), said
-            tail = ("l'IP n'est plus bloquée sur db-nic-1." if edits else
-                    f"l'IP reste bloquée sur {vm} ; sur les autres VM derrière nsg-subnet, la règle de périmètre "
-                    "ne tient plus.")
+            tail = ("the IP is no longer blocked on db-nic-1." if edits else
+                    f"the IP stays blocked on {vm}; on the other VMs behind nsg-subnet, the perimeter rule "
+                    "no longer holds.")
             assert any(tail in r for r in said), said
         assert bool(m._attacker_flows(WEB1, None)) is (mode == "human_only"), "put back in non_disruptive alone"
         again = c.block_suspicious_ip(ATTACKER, rid, scope="subnet", threat_port=22)     # the operator's
@@ -7853,8 +7853,8 @@ def test_half_a_perimeter_pair_gone_is_said_the_way_it_no_longer_denies(monkeypa
         reassert.reassert_pass(c, None)
         said = [e["reason"] for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
         vm = rid.rsplit("/", 1)[-1]
-        assert any(f"l'IP reste bloquée sur {vm} ; sur les autres VM derrière nsg-subnet, la règle de périmètre "
-                   f"ne tient plus{sens}." in r
+        assert any(f"the IP stays blocked on {vm}; on the other VMs behind nsg-subnet, the perimeter rule "
+                   f"no longer holds{sens}." in r
                    for r in said), said
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
@@ -8110,7 +8110,7 @@ def test_a_block_named_gone_off_its_nic_acknowledged_is_said_again_when_its_rule
             del rules[n]
         reassert.reassert_pass(c, None)
         again = [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
-        assert len(again) == 1 and "a disparu" in again[0]["reason"], again
+        assert len(again) == 1 and "is gone" in again[0]["reason"], again
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -8249,7 +8249,7 @@ def test_two_placements_off_its_nic_acknowledged_are_said_again_when_either_is_d
             del rules[n]
         reassert.reassert_pass(c, None)
         again = [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
-        assert len(again) == 1 and "a disparu" in again[0]["reason"], again
+        assert len(again) == 1 and "is gone" in again[0]["reason"], again
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
 
@@ -8335,7 +8335,7 @@ def test_a_block_deny_turned_after_an_acknowledged_perimeter_loss_is_said_again(
         # The product says it again, naming the turned deny; L1 holds on that card, not on the acknowledgement.
         m.reassert(data=Script("human_only", None))
         said = [e for e in escalations.pending() if key(e.get("resource_id") or "") == key(DB)
-                and e.get("action") == "block_suspicious_ip" and "a disparu" in (e.get("reason") or "")]
+                and e.get("action") == "block_suspicious_ip" and "is gone" in (e.get("reason") or "")]
         assert said and name in said[-1]["reason"], [e.get("reason") for e in escalations.pending()]
     finally:
         m.teardown()
@@ -8754,7 +8754,7 @@ def test_a_way_out_a_turned_rule_opens_past_the_perimeter_is_said_unblocked(monk
             m.one_vm_one_state_file()
         from .fake_azure import ATTACKER_WAYS, open_flows    # after the steps: the base fails on them, not here
         said = [e["reason"] for e in escalations.pending() if key(e.get("resource_id") or "") == key(API)]
-        assert any("n'est plus bloquée sur api-nic" in r for r in said), said
+        assert any("is no longer blocked on api-nic" in r for r in said), said
         world = m._world()
         out = {(f[2], f[4], f[5]) for f in open_flows(world, API, ATTACKER_WAYS) if f[3] == ATTACKER}
         assert out == _I3X_OPEN[how], out
@@ -8800,7 +8800,7 @@ def test_a_held_block_is_judged_on_every_way_to_and_from_the_attacker(monkeypatc
         m.customer_configuration_untouched()
         m.one_vm_one_state_file()
         said = [e["reason"] for e in escalations.pending() if key(e.get("resource_id") or "") == key(API)]
-        assert any("reposé une fois" in r for r in said), said
+        assert any(": put back once" in r for r in said), said
         assert not m._attacker_flows(API, 22), "put back: the attacker cut off again"
         # The world as the turned rule left it, before the pass put it back (`tampered`: the test's own record).
         world = m._world()
@@ -9113,8 +9113,8 @@ def test_a_block_gone_in_an_unjudged_quarantine_is_said_once_and_not_again_once_
         cards = [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
         assert len(cards) == 1, cards
         said = cards[0]["reason"]
-        assert "a disparu" in said and _L1ND_API_RULE in said, said
-        assert "on ne sait pas si l'IP est encore bloquée sur api-nic" in said and "n'est plus bloquée" not in said, said
+        assert "is gone" in said and _L1ND_API_RULE in said, said
+        assert "whether the IP is still blocked is not known on api-nic" in said and "is no longer blocked" not in said, said
         escalations.resolve(cards[0]["id"])
         reassert.reassert_pass(c, None)
         assert not [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"], (

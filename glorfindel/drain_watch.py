@@ -65,6 +65,11 @@ DRAIN_DEADLINE_S = 1800.0
 PENDING_TYPE = "drain_pending"
 PENDING_ACTION = "review_drain"
 _LOCK_WAIT_S = 30
+# A drain's case (`policy.drain_case`) in the closure's title and the replaced card's note, in English
+# (ENG1c). `policy.DRAIN_CASES` stays as it is: `drain_said` writes it into a cycle's outcome, which the
+# model reads back (`memory._cycle_to_text`) — what the model sees is not changed here.
+CASE_WORDS = {"pending": "cut pending", "refused": "cut refused", "open": "sessions left open",
+              "never": "cut never completed"}
 
 
 def drain_sid(vm: str, rid: str) -> str:
@@ -93,7 +98,7 @@ def follow_drains(connector, report: list[dict]) -> None:
         _follow_all(connector, report)
     except Exception as exc:                       # the reassertion's pass goes on
         log.warning("drain: follow failed (%s)", exc)
-        report.append({"kind": "drain", "vm": "?", "outcome": "failed", "detail": f"suivi des coupures en erreur : {exc}"})
+        report.append({"kind": "drain", "vm": "?", "outcome": "failed", "detail": f"follow-up of the session cuts in error: {exc}"})
 
 
 def _follow_all(connector, report: list[dict]) -> None:
@@ -150,7 +155,7 @@ def _close_superseded(connector, report: list[dict]) -> None:
         return
     for rid, asked in superseded():
         try:
-            _say_unfollowed(rid, asked, "reprise")
+            _say_unfollowed(rid, asked, "taken again")
         except (OSError, ValueError) as exc:     # said at the next pass
             log.warning("drain: closure of %s not recorded (%s)", rid, exc)
             continue
@@ -192,7 +197,7 @@ def _let_go(connector, rid: str, state: dict | None) -> None:
     # The drain the state records is its own business (its outcome, its closure due): only a poller
     # of another drain — its VM released, or isolated again — is closed here as no longer followed.
     if isinstance(asked, str) and asked and asked != recorded:
-        _say_unfollowed(rid, asked, "levée" if not state else "reprise")
+        _say_unfollowed(rid, asked, "released" if not state else "taken again")
     drop = getattr(connector, "drop_drain", None)
     if callable(drop):
         drop(rid)
@@ -208,10 +213,10 @@ def _say_unfollowed(rid: str, asked: str, how: str) -> None:
     vm = rid.rstrip("/").rsplit("/", 1)[-1]
     since = _when(asked)
     after = (datetime.now(timezone.utc) - since).total_seconds() if since else None
-    text = (f"Coupure des sessions de {vm} plus suivie : l'isolation a été {how} avant sa fin"
-            + (f", {int(after)} s après la demande" if after is not None else "")
-            + " — son issue se lit au journal d'activité de la VM (Run Command).")
-    vm_notices.say(rid, key, "drain_closed", "Coupure des sessions : plus suivie", text,
+    text = (f"Session cut of {vm} no longer followed: the isolation was {how} before its end"
+            + (f", {int(after)} s after the request" if after is not None else "")
+            + " — its outcome reads in the VM's activity log (Run Command).")
+    vm_notices.say(rid, key, "drain_closed", "Session cut: no longer followed", text,
                    level="unknown", detail={"outcome": "unfollowed", "after_s": after})
 
 
@@ -219,18 +224,18 @@ def _say_closed(vm: str, rid: str, ended: dict, after, report: list[dict], read:
     """The closure of a drain announced pending (DRN2): its outcome and when it was read so — once,
     by its nonce. Raises OSError when it cannot be recorded: the state then still says pending."""
     from glorfindel import vm_notices
-    from glorfindel.response.policy import DRAIN_CASES, drain_case, drain_said
+    from glorfindel.response.policy import drain_case, drain_said
     case = drain_case(ended)
-    # « relue » only for an outcome read on Azure: a poller lost (the watch restarted) read nothing.
-    word = "relue " if read else ""
-    when = f", {word}{int(after)} s après la demande" if isinstance(after, (int, float)) else ""
+    # « read » only for an outcome read on Azure: a poller lost (the watch restarted) read nothing.
+    word = "read " if read else ""
+    when = f", {word}{int(after)} s after the request" if isinstance(after, (int, float)) else ""
     if not case:
-        title, level = "Coupure des sessions aboutie", "ok"
-        text = f"Coupure des sessions aboutie sur {vm}{when} : sessions coupées, isolement vérifié."
+        title, level = "Session cut done", "ok"
+        text = f"Session cut done on {vm}{when}: sessions cut, isolation checked."
     else:
-        title = f"Coupure des sessions : {DRAIN_CASES[case]}"
+        title = f"Session cut: {CASE_WORDS[case]}"
         level = "unknown" if case == "never" else "failed"
-        text = f"Sur {vm}{when} — {drain_said(ended)} La carte « vérification échouée » le dit."
+        text = f"On {vm}{when} — {drain_said(ended)} The “verification failed” card says it."
     via = vm_notices.say(rid, closure_key(rid, ended.get("asked_at")), "drain_closed", title, text,
                          level=level, detail={"outcome": case or "drained", "after_s": after})
     report.append({"kind": "drain", "vm": vm, "outcome": "closure", "detail": f"{title} ({via})"})
@@ -255,17 +260,17 @@ def _follow_one(connector, vm: str, rid: str, report: list[dict]) -> bool:
         (now - asked).total_seconds() if asked else None)
     if got is None:
         ended = {**drain, "status": "failed", "never": True,
-                 "error": ("statut non relu : la watch ne suit pas cette Run Command (redémarrée pendant "
-                           "la coupure, ou isolée par un autre processus : `glorfindel respond`) — lire son "
-                           "statut au journal d'activité de la VM")}
+                 "error": ("status not read again: the watch does not follow this Run Command (restarted during "
+                           "the cut, or isolated by another process: `glorfindel respond`) — read its "
+                           "status in the VM's activity log")}
     elif got.get("status") == "pending":
         if elapsed is None or elapsed < DRAIN_DEADLINE_S:
             _say_pending(vm, rid, drain, got, elapsed, report)
             return True
         ended = {**drain, **got, "status": "failed", "never": True,
-                 "error": (f"Run Command toujours en cours sur Azure après {int(elapsed)} s "
-                           f"({got.get('azure_status') or 'statut non lu'}) — elle peut encore finir : "
-                           "Azure l'arrête à 90 min ; lire le journal d'activité de la VM")}
+                 "error": (f"Run Command still running on Azure after {int(elapsed)} s "
+                           f"({got.get('azure_status') or 'status not read'}) — it may still end: "
+                           "Azure stops it at 90 min; read the VM's activity log")}
     else:
         ended = {**got, "asked_at": drain.get("asked_at")}
     # The card first, then the state with the outcome read on Azure and its closure due, then the
@@ -285,8 +290,8 @@ def _follow_one(connector, vm: str, rid: str, report: list[dict]) -> bool:
 
 
 def _closure_unsaid(vm: str, exc: Exception) -> dict:
-    detail = (f"Clôture de la coupure sur {vm} non dite ({exc}) : l'issue est écrite dans l'état, la "
-              "clôture est redite à la passe suivante.")
+    detail = (f"Closure of the cut on {vm} not said ({exc}): the outcome is written in the state, the "
+              "closure is said again at the next pass.")
     log.warning("drain: %s", detail)
     return {"kind": "drain", "vm": vm, "outcome": "failed", "detail": detail}
 
@@ -319,17 +324,17 @@ def _say_pending(vm: str, rid: str, drain: dict, got: dict, elapsed, report: lis
     sid = drain_sid(vm, rid)
     if any(e.get("escalation_type") == PENDING_TYPE for e in _cards(sid)):
         return
-    status = got.get("azure_status") or drain.get("azure_status") or "statut non lu"
-    since = f" après {int(elapsed)} s" if elapsed is not None else ""
-    reason = (f"Coupure en attente sur {vm} : l'isolation tient (règles relues sur le NSG), mais la "
-              f"coupure des sessions déjà ouvertes (Run Command, `ss -K`) tourne encore sur Azure{since} "
-              f"({status}). Sous la quarantaine, elle a pris 302 s le 09/11. Son statut est relu à chaque "
-              f"passe : cette carte se ferme d'elle-même quand elle aboutit ; refusée, en échec, ou sans fin "
-              f"après {int(DRAIN_DEADLINE_S // 60)} min, une carte le dit ; dans tous les cas, un message "
-              f"en dit l'issue, une fois.")
-    steps = ["Attendre : rien à approuver, la carte se ferme seule quand la coupure aboutit.",
-             "Pressé : lire la Run Command au journal d'activité de la VM (Started, Accepted, Succeeded).",
-             "Une session à couper tout de suite : az vm run-command invoke --command-id RunShellScript "
+    status = got.get("azure_status") or drain.get("azure_status") or "status not read"
+    since = f" after {int(elapsed)} s" if elapsed is not None else ""
+    reason = (f"Cut pending on {vm}: the isolation holds (rules read again on the NSG), but the "
+              f"cut of the sessions already open (Run Command, `ss -K`) still runs on Azure{since} "
+              f"({status}). Under the quarantine, it took 302 s on 2026-11-09. Its status is read again at each "
+              f"pass: this card closes by itself when it ends; refused, failed, or without end "
+              f"after {int(DRAIN_DEADLINE_S // 60)} min, a card says it; in every case, a message "
+              f"says its outcome, once.")
+    steps = ["Wait: nothing to approve, the card closes alone when the cut ends.",
+             "In a hurry: read the Run Command in the VM's activity log (Started, Accepted, Succeeded).",
+             "A session to cut right now: az vm run-command invoke --command-id RunShellScript "
              "--scripts 'ss -K state established'"]
     card = escalations.record(signal_id=sid, resource_id=rid, action=PENDING_ACTION, escalation_type=PENDING_TYPE,
                               reason=reason, severity="medium", suggested_steps=steps)
@@ -340,19 +345,19 @@ def _say_pending(vm: str, rid: str, drain: dict, got: dict, elapsed, report: lis
 def _say_ended(vm: str, rid: str, ended: dict, report: list[dict]) -> None:
     """The drain ended: its pending card closed (cut), or replaced by the card that says why not."""
     from glorfindel import escalations
-    from glorfindel.response.policy import DRAIN_CASES, drain_case, drain_said
+    from glorfindel.response.policy import drain_case, drain_said
     sid = drain_sid(vm, rid)
     waiting = [e for e in _cards(sid) if e.get("escalation_type") == PENDING_TYPE]
     case = drain_case(ended)
-    after = f" en {int(ended['after_s'])} s" if isinstance(ended.get("after_s"), (int, float)) else ""
+    after = f" in {int(ended['after_s'])} s" if isinstance(ended.get("after_s"), (int, float)) else ""
     if not case:
-        note = f"Coupure aboutie sur Azure{after} : sessions coupées, isolement vérifié."
+        note = f"Cut done on Azure{after}: sessions cut, isolation checked."
         for e in waiting:
             escalations.resolve(e["id"], note=note)
         report.append({"kind": "drain", "vm": vm, "outcome": "drained", "detail": note})
         return
     reason = f"Action 'isolate_vm' executed but verification failed: {drain_said(ended)}"
-    replaced = {e["id"]: f"Remplacée : {DRAIN_CASES[case]}{after} — la carte suivante le dit." for e in waiting}
+    replaced = {e["id"]: f"Replaced: {CASE_WORDS[case]}{after} — the next card says it." for e in waiting}
     card = escalations.record(signal_id=sid, resource_id=rid, action="isolate_vm",
                               escalation_type="verification_failed", reason=reason, severity="high",
                               replaces=replaced)
@@ -371,7 +376,7 @@ def _close_the_others(connector, waiting: set[str], report: list[dict]) -> None:
             continue
         if _isolation_unreadable(e.get("resource_id") or ""):
             continue                              # its state can't be read: said elsewhere (SEC4b)
-        note = "Plus de coupure en attente : l'isolation a été levée, ou reprise, avant sa fin."
+        note = "No cut pending any more: the isolation was released, or taken again, before its end."
         escalations.resolve(e["id"], note=note)
         _drop_if_not_pending(connector, e.get("resource_id") or "")
         vm = (e.get("resource_id") or "").rstrip("/").rsplit("/", 1)[-1]

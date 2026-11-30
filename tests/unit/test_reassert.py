@@ -73,7 +73,7 @@ def test_vanished_again_is_not_fought():
     report = reassert_active(c, _ACT)
     c.isolate_vm.assert_not_called()
     assert report[0]["outcome"] == "escalated"
-    assert "deuxième fois" in escalations.pending()[0]["reason"]
+    assert "second time" in escalations.pending()[0]["reason"]
 
 
 def test_human_only_alerts_without_reapplying():
@@ -217,7 +217,7 @@ def test_second_removal_is_a_new_card_not_folded_into_the_first():
     c.verify_isolation.return_value = {"verified": False, "uncovered_nics": ["nic-a"]}
     reassert_active(c, _ACT)                       # gone again: alert only
     pending = escalations.pending()
-    assert len(pending) == 1 and "deuxième fois" in pending[0]["reason"]
+    assert len(pending) == 1 and "second time" in pending[0]["reason"]
 
 
 def test_a_held_isolation_records_when_it_was_last_verified():
@@ -343,7 +343,7 @@ def test_an_interrupted_release_is_alerted_once_not_forgotten():
     _isolated(releasing_at="2026-10-07T08:00:00+00:00")
     c = _connector({"verified": False, "uncovered_nics": ["nic-a"]})
     assert reassert_active(c, _ACT)[0]["outcome"] == "escalated"
-    assert "interrompue" in escalations.pending()[0]["reason"]
+    assert "was interrupted" in escalations.pending()[0]["reason"]
     assert reassert_active(c, _ACT) == []                          # once
     c.isolate_vm.assert_not_called()                               # never re-isolated against the intent
 
@@ -356,7 +356,7 @@ def test_past_the_ttl_an_isolation_is_escalated_never_released():
     out = ttl_alerts(4.0)
     assert [a["vm"] for a in out] == ["vm"]
     card = escalations.pending()[0]
-    assert card["escalation_type"] == "ttl_exceeded" and "ne lève pas" in card["reason"]
+    assert card["escalation_type"] == "ttl_exceeded" and "does not release an isolation alone" in card["reason"]
     assert _load_isolation_state("vm") is not None                 # still isolated
     assert ttl_alerts(4.0) == []                                    # one card, not one per minute
 
@@ -415,7 +415,7 @@ def test_a_block_that_could_not_be_put_back_keeps_its_card_through_a_crash(monke
         reassert_active(c, _ACT)
     monkeypatch.setattr(actions, "_update_block_entry", real)
     cards = [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
-    assert cards and "a échoué" in cards[0]["reason"]
+    assert cards and "putting it back failed" in cards[0]["reason"]
     reassert_active(c, AutonomyConfig(default="human_only"))       # the next pass: still said
     assert [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
 
@@ -454,7 +454,7 @@ def test_an_isolation_that_could_not_be_put_back_keeps_its_card_through_a_crash(
     with pytest.raises(_Died):
         reassert_active(c, _ACT)
     cards = [e for e in escalations.pending() if e.get("action") == "isolate_vm"]
-    assert cards and "a échoué" in cards[0]["reason"]
+    assert cards and "putting it back failed" in cards[0]["reason"]
 
 
 # ── our quarantine NSGs, whatever the local state says (I1F, #226) ───────────────────
@@ -904,7 +904,7 @@ def test_only_the_operators_last_word_silences_a_change(monkeypatch):
     escalations.resolve(b["id"])                                        # the operator
     reassert_pass(c, _ACT)
     (card,) = _cards("pending")
-    assert card["signal_id"] != b["signal_id"] and "forensic" not in card["reason"]
+    assert card["signal_id"] != b["signal_id"] and "forensic" not in card["reason"].split(") — ")[0]
     escalations.resolve(card["id"])
     reassert_pass(c, _ACT)
     reassert_pass(c, _ACT)
@@ -988,7 +988,7 @@ def test_a_merged_block_puts_back_its_perimeter_and_its_vms_rules():
     c = _connector(verify_blk={"verified": False, "missing_rules": ["r"], "open_nics": ["nic-b"]})
     report = reassert_active(c, _ACT)
     assert [call.kwargs["scope"] for call in c.block_suspicious_ip.call_args_list] == ["subnet", "vm"]
-    assert report[0]["outcome"] == "reapplied" and "reposé une fois" in _block_cards()[0]["reason"]
+    assert report[0]["outcome"] == "reapplied" and "put back once" in _block_cards()[0]["reason"]
 
 
 def test_a_block_put_back_that_still_doesnt_hold_is_never_said_put_back():
@@ -1000,7 +1000,7 @@ def test_a_block_put_back_that_still_doesnt_hold_is_never_said_put_back():
     report = reassert_active(c, _ACT)
     (card,) = _block_cards()
     assert report[0]["outcome"] == "partial", report
-    assert "reposé" not in card["reason"] and "n'est plus bloquée sur nic-b" in card["reason"], card["reason"]
+    assert "put back once" not in card["reason"] and "is no longer blocked on nic-b" in card["reason"], card["reason"]
     assert reassert_active(c, _ACT) == [] and len(_block_cards()) == 1
     c.verify_block_ip.return_value = {"verified": True}
     reassert_active(c, _ACT)
@@ -1016,8 +1016,8 @@ def test_rules_gone_while_the_ip_stays_blocked_are_said_so(held):
     c = _connector(verify_blk={"verified": True, "held_missing": ["r", "r-out"], **held})
     reassert_active(c, AutonomyConfig(default="human_only"))
     reason = _block_cards()[0]["reason"]
-    assert "n'est plus bloquée" not in reason and "l'IP reste bloquée" in reason, reason
-    assert ("nic-a par la règle de périmètre" in reason) is bool(held), reason
+    assert "is no longer blocked" not in reason and "the IP stays blocked" in reason, reason
+    assert ("nic-a by the perimeter rule" in reason) is bool(held), reason
     c.block_suspicious_ip.assert_not_called()
 
 
@@ -1037,7 +1037,7 @@ def test_a_write_that_failed_is_never_said_put_back_even_read_whole():
     report = reassert_active(c, _ACT)
     (card,) = _block_cards()
     assert report[0]["outcome"] == "partial", report
-    assert "reposé" not in card["reason"] and "AuthorizationFailed" in card["reason"], card["reason"]
+    assert "put back once" not in card["reason"] and "AuthorizationFailed" in card["reason"], card["reason"]
 
 
 # ── L2C (#343): the other cards of the reassertion, said again when a change comes back ──
@@ -1401,7 +1401,7 @@ def test_a_state_refused_on_one_vm_does_not_stop_the_pass(monkeypatch):
     assert not reassert_cards._EPISODE_OPEN                # both seen held again: over
     failed = [r for r in report if r["outcome"] == "failed"]
     assert sorted(r["vm"] for r in failed) == ["vm", "vm2"] and all(r["kind"] == "isolation" for r in failed)
-    assert all("État local non écrit" in r["detail"] and "redite" in r["detail"] for r in failed), failed
+    assert all("Local state not written" in r["detail"] and "said again" in r["detail"] for r in failed), failed
 
 
 def test_a_state_refused_on_a_block_is_printed_by_the_watch(monkeypatch):
@@ -1418,7 +1418,7 @@ def test_a_state_refused_on_a_block_is_printed_by_the_watch(monkeypatch):
     report = passes._watch_reassert_pass(cli.console, c, "human_only")
     give_back()
     (failed,) = [r for r in report if r["outcome"] == "failed"]
-    assert failed["kind"] == "block" and failed["ip"] == _IP and "non écrit" in failed["detail"]
+    assert failed["kind"] == "block" and failed["ip"] == _IP and "not written" in failed["detail"]
     assert f"reassert block vm {_IP} → failed" in out.getvalue()
 
 
@@ -1477,7 +1477,7 @@ def test_after_a_restart_a_failed_reapplication_is_said_and_tried_once_more():
     for _ in range(3):
         reassert_active(c, _ACT)
     assert c.isolate_vm.call_count == 2 and len(_drift_cards("pending")) == 1
-    assert "a échoué" in _drift_cards("pending")[0]["reason"]
+    assert "putting it back failed" in _drift_cards("pending")[0]["reason"]
 
 
 def test_a_drift_card_closed_with_a_note_is_no_acknowledgement():
@@ -1528,7 +1528,7 @@ def test_only_a_whole_block_supersedes_a_cut_off_unblock():
     _save_block_state("vm", _IP, _RID, placements=placed, partial=True, threat_port=22)
     c = _connector(verify_blk={"verified": False, "missing_rules": ["r"]})
     assert [r["outcome"] for r in reassert_active(c, _HUMAN)] == ["escalated"]       # interrupted
-    assert "interrompu" in escalations.pending()[0]["reason"]
+    assert "was interrupted" in escalations.pending()[0]["reason"]
     reassert_active(c, _HUMAN)
     c.verify_block_ip.assert_not_called()
     _save_block_state("vm", _IP, _RID, placements=placed, threat_port=22)     # whole
@@ -1563,7 +1563,7 @@ def test_a_block_written_again_after_an_acknowledged_drift_is_said_again():
     assert entry["scoped"] is False                                   # the pair still named
     assert [r["outcome"] for r in reassert_active(c, _HUMAN)] == ["escalated"]
     (card,) = escalations.pending()
-    assert "disparu" in card["reason"] and _IP in card["reason"]
+    assert "gone from Azure" in card["reason"] and _IP in card["reason"]
     c.block_suspicious_ip.assert_not_called()                         # human_only: said, never written
 
 
@@ -1607,7 +1607,7 @@ def test_a_rule_back_then_gone_again_is_said_while_the_pair_stays_gone(monkeypat
     c.verify_block_ip.return_value = _BOTH_GONE                       # gone again
     assert [r["outcome"] for r in reassert_active(c, _HUMAN)] == ["escalated"]
     (card,) = escalations.pending()
-    assert "disparu" in card["reason"]
+    assert "gone from Azure" in card["reason"]
 
 
 def test_a_drift_that_comes_and_goes_under_a_pending_card_makes_a_card_at_each_return():
@@ -1640,7 +1640,7 @@ def test_a_drift_better_under_a_pending_card_then_acknowledged_then_worse_is_sai
     c.verify_block_ip.return_value = _BOTH_GONE                                    # 4. the rules go again
     assert [r["outcome"] for r in reassert_active(c, _HUMAN)] == ["escalated"]     # 5. said
     (card,) = escalations.pending()
-    assert "disparu" in card["reason"]
+    assert "gone from Azure" in card["reason"]
 
 
 def test_a_new_episode_never_compares_with_what_held_of_the_one_before():
@@ -1682,7 +1682,7 @@ def test_a_block_written_again_whole_is_put_back_again_once():
     c.verify_block_ip.return_value = {"verified": False, "missing_rules": ["r"]}  # gone again
     assert [r["outcome"] for r in reassert_active(c, _ACT)] == ["reapplied"]
     assert c.block_suspicious_ip.call_count == 2
-    assert not any("deuxième fois" in e["reason"] for e in escalations.pending())
+    assert not any("second time" in e["reason"] for e in escalations.pending())
 
 
 # ── SEC13 (V-16): a check that raises, said on one card ───────────────────────────────
@@ -1802,7 +1802,7 @@ def test_a_check_that_cant_tell_never_closes_the_card_and_says_so(what):
         reassert_active(c, _ACT)
     (card,) = _unverified()
     assert card["status"] == "pending" and card["occurrences"] == 1
-    assert "première erreur : (AuthorizationFailed)" in card["reason"] and "règles illisibles" in card["reason"]
+    assert "first error: (AuthorizationFailed)" in card["reason"] and "règles illisibles" in card["reason"]
     check.return_value = {"verified": True}
     reassert_active(c, _ACT)
     assert [e["status"] for e in _unverified()] == ["resolved"]
@@ -1823,7 +1823,7 @@ def test_the_card_keeps_the_last_error_of_a_check_that_keeps_raising():
     c.verify_isolation.side_effect = RuntimeError("(ServiceUnavailable) last")
     reassert_active(c, _ACT)
     (card,) = _unverified()
-    assert "première erreur : (AuthorizationFailed) first ; dernière : (ServiceUnavailable) last" in card["reason"]
+    assert "first error: (AuthorizationFailed) first; last: (ServiceUnavailable) last" in card["reason"]
     stamp = card["updated_at"]
     reassert_active(c, _ACT)
     (card,) = _unverified()
@@ -1893,7 +1893,7 @@ def test_a_perimeter_is_put_back_before_the_vm_blocks_of_its_subnet(monkeypatch,
     c.block_suspicious_ip.side_effect = block
     reassert_active(c, _ACT)
     assert read[0] == "web"
-    assert not [e["reason"] for e in escalations.pending() if "n'est plus bloquée" in e["reason"]]
+    assert not [e["reason"] for e in escalations.pending() if "is no longer blocked" in e["reason"]]
 
 
 # ── The nightly machine after SEC13: a card write refused never silences what comes next ──
@@ -2034,7 +2034,7 @@ def test_a_disappearance_put_back_after_one_said_under_the_canonical_name_has_it
     _held_as(_DB.lower(), kind)
     assert [r["outcome"] for r in reassert_active(c, _ACT)] == ["reapplied"]
     (card,) = _drift_cards("pending")
-    assert "une fois" in card["reason"] and "repose pas" not in card["reason"]
+    assert "once" in card["reason"] and "does not put" not in card["reason"]
 
 
 @pytest.mark.parametrize("kind", ["isolation", "block"])
@@ -2287,7 +2287,7 @@ def test_a_disappearance_beside_the_graphs_card_is_said_by_its_own(monkeypatch, 
     if mode == "non_disruptive":
         assert [r["outcome"] for r in said][0] == "reapplied" and len(said) == 2
         (last,) = [e for e in escalations.pending() if e["signal_id"].startswith("reassert-")]
-        assert "repose pas" in last["reason"] or "réécrit pas" in last["reason"]
+        assert "does not put" in last["reason"] or "does not rewrite" in last["reason"]
     (mine,) = [e for e in escalations.all_escalations() if e["id"] == graph]
     assert (mine["status"], mine["reason"], mine["occurrences"]) == ("pending", _GRAPH_TEXT, 1)
 
@@ -2389,7 +2389,7 @@ def test_two_perimeters_on_two_subnets_are_both_put_back_before_a_block_is_read_
     assert sorted(w for w in writes if w[1] == "subnet") == [("db", "subnet"), ("web", "subnet")], writes
     assert writes.index(("db", "vm")) > max(writes.index(("db", "subnet")), writes.index(("web", "subnet")))
     (card,) = _db_cards()
-    assert "reposé une fois" in card and "n'est plus bloquée" not in card, card
+    assert "put back once" in card and "is no longer blocked" not in card, card
     from glorfindel.actions import active_blocks
     entries = {e["vm_name"]: e for e in active_blocks()}
     assert entries["db"].get("reasserted_at") and entries["web"].get("reasserted_at")
@@ -2405,7 +2405,7 @@ def test_a_block_in_human_only_is_said_once_its_neighbours_perimeter_is_back(mon
     reassert_active(c, _ACT)
     assert writes == [("web", "subnet")], writes
     (card,) = _db_cards()
-    assert "n'est plus bloquée sur nic-a" not in card and "pair2" in card, card
+    assert "is no longer blocked on nic-a" not in card and "pair2" in card, card
 
 
 def test_a_pair_put_back_by_the_first_time_whose_reread_fails_is_said_partial(monkeypatch):
@@ -2424,7 +2424,7 @@ def test_a_pair_put_back_by_the_first_time_whose_reread_fails_is_said_partial(mo
     c.verify_block_ip.side_effect = verify
     reassert_active(c, _ACT)
     (card,) = [e["reason"] for e in escalations.pending() if e["resource_id"].endswith("/web")]
-    assert "réécrites une fois" in card and "relecture impossible" in card and "reposé une" not in card, card
+    assert "rewritten once" in card and "re-read failed" in card and "put back once" not in card, card
 
 
 @pytest.mark.parametrize("merged", [False, True], ids=["perimeter", "merged"])
@@ -2466,7 +2466,7 @@ def test_a_perimeter_left_to_the_second_time_is_still_put_back_before_the_vm_blo
     c.block_suspicious_ip.side_effect = block
     reassert_active(c, _ACT)
     assert world["pair"] and world["db"]
-    assert not [e["reason"] for e in escalations.pending() if "n'est plus bloquée" in e["reason"]]
+    assert not [e["reason"] for e in escalations.pending() if "is no longer blocked" in e["reason"]]
 
 
 def _a_gone_perimeter(**extra):
@@ -2520,7 +2520,7 @@ def test_a_pair_the_first_time_failed_to_write_is_never_said_put_back():
     world["fail"] = True
     reassert_active(c, _ACT)
     (card,) = [e["reason"] for e in escalations.pending() if e.get("action") == "block_suspicious_ip"]
-    assert "le reposer a échoué" in card and "AuthorizationFailed" in card, card
+    assert "putting it back failed" in card and "AuthorizationFailed" in card, card
     assert c.block_suspicious_ip.call_count == 1
 
 
@@ -2588,7 +2588,7 @@ def _gone_better_worse_gone(scoped: bool):
     world["fail"] = False
     world["now"] = {"verified": False, "missing_rules": ["pair", "pair-out"], "open_nics": ["nic-a"]}
     reassert_active(c, _ACT)
-    assert any("reposé une fois" in e["reason"] for e in escalations.pending())
+    assert any("put back once" in e["reason"] for e in escalations.pending())
     world["whole"] = False
     world["now"] = {"verified": False, "missing_rules": ["pair", "r-vm"], "open_nics": ["nic-a"]}
     n = len(escalations.all_escalations())
@@ -2696,7 +2696,7 @@ def test_a_pair_written_again_after_an_acknowledged_card_ends_its_episode(acknow
     c, card, after = _said_then(_GONE_BOTH, _PAIR_BACK, acknowledged)
     if acknowledged:
         (new,) = after
-        assert new["id"] != card["id"] and "reste bloquée" in new["reason"], new["reason"]
+        assert new["id"] != card["id"] and "stays blocked" in new["reason"], new["reason"]
     else:
         assert [e["id"] for e in after] == [card["id"]]
     c.block_suspicious_ip.assert_not_called()                  # human_only: said, never written
@@ -2707,7 +2707,7 @@ def test_a_pair_written_again_after_an_acknowledged_card_is_put_back_outside_hum
     once, as for any disappearance not said yet."""
     c, _, after = _said_then(_GONE_BOTH, _PAIR_BACK, True, mode="non_disruptive")
     assert c.block_suspicious_ip.called
-    assert [e for e in after if "reposé une fois" in e["reason"]], [e["reason"] for e in after]
+    assert [e for e in after if "put back once" in e["reason"]], [e["reason"] for e in after]
 
 
 @pytest.mark.parametrize("acknowledged", [True, False], ids=["acknowledged", "pending"])
@@ -2881,7 +2881,7 @@ def test_a_block_said_again_on_a_full_store_keeps_its_card_while_unchecked(monke
     (now,) = _block_drift_cards()
     assert now["id"] != card["id"]
     (old,) = [e for e in escalations.all_escalations() if e["id"] == card["id"]]
-    assert old["status"] == "resolved" and old["resolution"].startswith("Remplacée")
+    assert old["status"] == "resolved" and old["resolution"].startswith("Replaced")
 
 
 def test_an_isolation_gone_again_on_a_full_store_keeps_its_card_and_no_mark(monkeypatch):
@@ -2899,7 +2899,7 @@ def test_an_isolation_gone_again_on_a_full_store_keeps_its_card_and_no_mark(monk
     assert "drift_alerted_at" not in _load_isolation_state("vm")
     reassert_active(c, _ACT)
     (now,) = escalations.pending()
-    assert "deuxième fois" in now["reason"] and now["id"] != first["id"]
+    assert "second time" in now["reason"] and now["id"] != first["id"]
 
 
 def test_a_bypass_changed_on_a_full_store_keeps_its_former_card(monkeypatch):
@@ -2922,7 +2922,7 @@ def test_a_bypass_changed_on_a_full_store_keeps_its_former_card(monkeypatch):
     reassert_active(c, _ACT)
     (b,) = _bypass_cards("pending")
     assert "allow-rdp" in b["reason"]
-    assert [e["resolution"] for e in _bypass_cards("resolved")] == ["Contournement changé : une nouvelle carte le dit."]
+    assert [e["resolution"] for e in _bypass_cards("resolved")] == ["Bypass changed: a new card says it."]
 
 
 def test_left_rules_changed_on_a_full_store_keep_their_former_card(monkeypatch):
@@ -3014,7 +3014,7 @@ def test_a_turned_pair_written_again_after_an_acknowledged_card_ends_its_episode
     c, card, after = _said_then(_PAIR_TURNED, _PAIR_BACK, acknowledged)
     if acknowledged:
         (new,) = after
-        assert new["id"] != card["id"] and "reste bloquée" in new["reason"], new["reason"]
+        assert new["id"] != card["id"] and "stays blocked" in new["reason"], new["reason"]
         assert "r, r-out" in new["reason"], new["reason"]               # what is still gone, by name
     else:
         assert [e["id"] for e in after] == [card["id"]]
@@ -3144,7 +3144,7 @@ def _l1o_put_back_once(kind: str = "merged"):
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["reapplied"], report
     (put_back,) = _block_cards()
-    assert "reposé une fois" in put_back["reason"], put_back["reason"]
+    assert "put back once" in put_back["reason"], put_back["reason"]
     assert _l1o_writes(c) == (["vm"] if kind == "vm" else ["subnet", "vm"])
     c.block_suspicious_ip.reset_mock()
     return c, put_back, then
@@ -3171,9 +3171,9 @@ def test_l1o_put_back_after_an_acknowledged_failure_then_gone_again_is_said_a_se
     c.verify_block_ip.return_value = then                       # gone again, as read when it was put back
     reassert_active(c, AutonomyConfig(default=mode))
     after = [e for e in _block_cards() if e["id"] != put_back["id"]]
-    assert after, "gone again after « reposé une fois », unsaid"
+    assert after, "gone again after « put back once », unsaid"
     (new,) = after
-    assert "une deuxième fois" in new["reason"] and "ne le repose pas" in new["reason"], new["reason"]
+    assert "a second time" in new["reason"] and "does not put it back" in new["reason"], new["reason"]
     assert _l1o_writes(c) == []
 
 
@@ -3325,7 +3325,7 @@ def test_l1o_a_pass_cut_between_its_two_times_ends_the_episode_too(monkeypatch, 
     assert after, "the pair put back by the first time, gone again: unsaid"
     if write == "written":
         (new,) = after
-        assert "une deuxième fois" in new["reason"], new["reason"]
+        assert "a second time" in new["reason"], new["reason"]
         assert _l1o_writes(c) == []
 
 
@@ -3378,7 +3378,7 @@ def test_a_pair_written_again_by_another_vm_then_gone_after_an_acknowledged_card
     c, card, after = _pair_said(_L1W_PAIR_GONE, acknowledged, "after")
     if acknowledged:
         (new,) = after
-        assert new["id"] != card["id"] and "a disparu" in new["reason"], new["reason"]
+        assert new["id"] != card["id"] and "is gone" in new["reason"], new["reason"]
     else:
         assert [e["id"] for e in after] == [card["id"]]
     c.block_suspicious_ip.assert_not_called()                  # human_only: said, never written
@@ -3403,7 +3403,7 @@ def test_a_pair_written_again_by_another_vm_then_gone_is_put_back_once_outside_h
     first time, L1Qs), said « reposé une fois »."""
     c, card, after = _pair_said(_L1W_PAIR_GONE, True, "after", mode="non_disruptive")
     assert [k.kwargs.get("scope") for k in c.block_suspicious_ip.call_args_list] == ["subnet"]
-    assert [e for e in after if e["id"] != card["id"] and "reposé une fois" in e["reason"]], \
+    assert [e for e in after if e["id"] != card["id"] and "put back once" in e["reason"]], \
         [e["reason"] for e in after]
     assert _load_block_entries(_RID)[0].get("reasserted_at")
 
@@ -3602,7 +3602,7 @@ def test_l1o_the_way_of_l1w_put_back_once_then_written_again_and_gone_is_said_on
     write, L1W's journal says it too: a guard."""
     c, card, _ = _pair_said(_L1W_PAIR_GONE, True, "after", mode="non_disruptive")
     (put_back,) = [e for e in _block_cards() if e["id"] != card["id"]]
-    assert "reposé une fois" in put_back["reason"], put_back["reason"]
+    assert "put back once" in put_back["reason"], put_back["reason"]
     if order == "acknowledged, then written":
         escalations.resolve(put_back["id"])
     _another_vms_perimeter()                                    # another VM's perimeter block: the pair again
@@ -3615,7 +3615,7 @@ def test_l1o_the_way_of_l1w_put_back_once_then_written_again_and_gone_is_said_on
     after = [e for e in _block_cards() if e["id"] not in seen]
     assert after, "put back once, written again by another VM, gone again: unsaid"
     (second,) = after
-    assert "une deuxième fois" in second["reason"] and "ne le repose pas" in second["reason"], second["reason"]
+    assert "a second time" in second["reason"] and "does not put it back" in second["reason"], second["reason"]
     for _ in range(2):
         reassert_active(c, _ACT)
         assert [e["id"] for e in _block_cards() if e["id"] not in seen] == [second["id"]]

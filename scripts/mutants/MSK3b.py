@@ -35,14 +35,14 @@ MUTANTS = [
      "            step = _ids_masked(str(step))\n"),
     ("M5130", "the TTL card's step names the VM by its full id: masked, « web (groupe …) » is no command "
      "(MSK3b)", REASSERT,
-     'f"Lever : glorfindel release {group_and_name(rid)} --yes"',
-     'f"Lever : glorfindel release {rid} --yes"'),
+     'f"Release: glorfindel release {group_and_name(rid)} --yes"',
+     'f"Release: glorfindel release {rid} --yes"'),
     ("M5131", "the readiness card's `activate` names the VM by its name alone (MSK3b)", READINESS,
      "`glorfindel activate {group_and_name(rid)}`.",
      "`glorfindel activate {vm}`."),
     ("M5132", "a recovery card's `release` names the VM by its full id again (MSK3b)", RECOVERY,
-     "S'il précède l'incident et que la VM est saine : glorfindel release {group_and_name(rid)} --yes",
-     "S'il précède l'incident et que la VM est saine : glorfindel release {rid} --yes"),
+     "If it precedes the incident and the VM is healthy: glorfindel release {group_and_name(rid)} --yes",
+     "If it precedes the incident and the VM is healthy: glorfindel release {rid} --yes"),
     ("M5133", "the held snapshot's step names the VM by its full id: the subscription on the card, no "
      "command once masked (MSK3b)", AGENT,
      "f\"`glorfindel snapshot {group_and_name(signal.get('resource_id', ''))} --yes` \"",
@@ -63,8 +63,8 @@ MUTANTS = [
      "    subs = set(subscriptions or ()) | subscriptions_known(text)\n"),
     ("M5182", "the `not_in_place` recovery card's `restore` names the VM by its full id (MSK3b, review: "
      "one string, the tree's guard reads it)", RECOVERY,
-     "Restaurer la VM sur place depuis le poste : glorfindel restore {group_and_name(rid)} --before",
-     "Restaurer la VM sur place depuis le poste : glorfindel restore {rid} --before"),
+     "Restore the VM in place from the workstation: glorfindel restore {group_and_name(rid)} --before",
+     "Restore the VM in place from the workstation: glorfindel restore {rid} --before"),
 ]
 TESTS = {
     "M5125": f"{_T}::test_the_executed_card_s_undo_names_its_vm_by_its_group_and_name",

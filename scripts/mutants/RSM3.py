@@ -101,10 +101,10 @@ MUTANTS += [
      _G, '    if (now or "").lower() != recorded.lower():\n', "    if now is None:\n"),
     ("M7501", "the card says the NSG taken off or replaced alone, never the VM moved: the subnet's other VMs said "
               "uncovered while the pair still covers them (RSM3's review)",
-     _G, ('            f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"\n',
-          '            "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n'),
-     ('            f"autre chose. Elle ne couvre plus {vm}"\n',
-      '            "et ne les couvre plus non plus. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n')),   # re-anchored (RSM3b: an entry of an earlier version's words)
+     _G, ('            f"or the VM changed subnet. It no longer covers {vm}"\n',
+          '            "it still covers them. Glorfindel does not put it back, neither on that NSG nor on another without a "\n'),
+     ('            f"something else. It no longer covers {vm}"\n',
+      '            "and no longer covers them either. Glorfindel does not put it back, neither on that NSG nor on another without a "\n')),   # re-anchored (RSM3b: an entry of an earlier version's words)
     ("M7502", "a fresh block whose check reads its pair off left `blocked`, « denied for ALL VMs » (RSM3's review)",
      _VB, "        if off := check.get(\"perimeter_off\"):    # its pair's NSG off the VM's subnet (RSM3): never `blocked`\n",
      '        if off := check.get("perimeter_off_never"):\n'),

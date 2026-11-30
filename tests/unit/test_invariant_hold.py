@@ -87,7 +87,7 @@ def test_a_block_left_on_a_former_address_reads_gone_and_is_said(machine):
     assert m._attacker_flows(WEB1, None), "the world: the new address reaches the attacker"
     m.reassert(data=Script("human_only", None))                 # L1 judges it: said
     from glorfindel import escalations
-    assert any(e.get("action") == "block_suspicious_ip" and "disparu" in (e.get("reason") or "")
+    assert any(e.get("action") == "block_suspicious_ip" and "gone from Azure" in (e.get("reason") or "")
                for e in escalations.pending())
 
 

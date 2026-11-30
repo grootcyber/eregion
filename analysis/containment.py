@@ -89,8 +89,9 @@ FAILED_TYPES = ("write_blocked", "action_failed")
 # The reassertion's cards about a release or an unblock that was interrupted (glorfindel/
 # reassert.py): an isolate_vm / block_suspicious_ip card like those of a disappearance, but they
 # speak of a lifting a human started — never of a containment that did not hold. Told apart by
-# the reassertion's own words, the only mark they carry.
-RELEASE_SAID = ("La levée de l'isolation", "Le déblocage de")
+# the reassertion's own words, the only mark they carry: in English since ENG1c, in French on the cards
+# filed before — both read (an isolation's, then a block's, in each language).
+RELEASE_SAID = ("The release of the isolation", "The unblock of", "La levée de l'isolation", "Le déblocage de")
 # What lifts a containment, as the watch and the operator write it: the manual actions
 # (runs/manual_actions.jsonl, glorfindel/cli.py _record_manual_action) and the watch's own
 # release on a recovery (recovery_complete → release_isolation).

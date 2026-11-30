@@ -230,7 +230,7 @@ def test_the_ttl_card_names_its_vm_by_its_group_and_name(monkeypatch):
     for rid, rg in ((WEB_A, RG_A), (WEB_B, RG_B)):
         text = cards[rid]["reason"] + " " + " ".join(cards[rid]["suggested_steps"])
         assert f"`glorfindel release {rg}/web --yes`" in cards[rid]["reason"], text
-        assert f"Lever : glorfindel release {rg}/web --yes" in cards[rid]["suggested_steps"], text
+        assert f"Release: glorfindel release {rg}/web --yes" in cards[rid]["suggested_steps"], text
         assert rid not in text.split("glorfindel release ")[1]
 
 

@@ -2,23 +2,10 @@
  "_": "ENG1a (#1184): one ceiling per surface, the strings of its files that still read French (scripts/french_output.py); only ever lowered, by --lower. A surface absent is at 0. The files' counts are for information: a file may take what another of its surface gives up.",
  "surfaces": {
   "S2": {
-   "ceiling": 307,
+   "ceiling": 35,
    "files": {
-    "glorfindel/dormant_isolations.py": 17,
-    "glorfindel/drain_watch.py": 21,
-    "glorfindel/drill_watch.py": 8,
-    "glorfindel/exposed_blocks.py": 21,
-    "glorfindel/orphans.py": 28,
-    "glorfindel/reassert.py": 42,
-    "glorfindel/reassert_cards.py": 39,
-    "glorfindel/reassert_gone.py": 24,
-    "glorfindel/reassert_quarantine.py": 6,
-    "glorfindel/reassert_said.py": 22,
-    "glorfindel/reassert_skipped.py": 7,
-    "glorfindel/recovery_watch.py": 33,
-    "glorfindel/response/pair_journal.py": 1,
-    "glorfindel/response/policy.py": 29,
-    "glorfindel/response/state.py": 5,
+    "glorfindel/response/policy.py": 28,
+    "glorfindel/response/state.py": 3,
     "glorfindel/response/unread.py": 4
    }
   },
@@ -150,12 +137,12 @@
    }
   },
   "S10": {
-   "ceiling": 246,
+   "ceiling": 244,
    "files": {
     "analysis/campaign_changes.py": 10,
     "analysis/campaign_index.py": 8,
     "analysis/campaign_report.py": 48,
-    "analysis/containment.py": 69,
+    "analysis/containment.py": 67,
     "analysis/fault_rate.py": 25,
     "analysis/index_import.py": 11,
     "analysis/separation.py": 2,

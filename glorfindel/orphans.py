@@ -126,8 +126,8 @@ def _with_kept(o: dict, kept: list[dict]) -> list[dict]:
 
 
 def _kept_text(kept: list[dict]) -> str:
-    return "".join(f" Elle coupait aussi {_short(e['vm'].lstrip('~'))}"
-                   + (f" (carte {_short(e['nic'])})" if e.get("nic") else "") + " : non relue depuis."
+    return "".join(f" It also cut {_short(e['vm'].lstrip('~'))}"
+                   + (f" (NIC {_short(e['nic'])})" if e.get("nic") else "") + ": not read since."
                    for e in kept)
 
 
@@ -137,15 +137,15 @@ def _moved(o: dict, was: str, said: list[dict]) -> str:
     cut, res = o.get("cut", o["now_on"]), _resource(o)
     vms = _vms(said, o["nsg_id"])
     if not vms:
-        return f"Remplacée : {o['rule']} vise une adresse qu'aucune carte ne porte plus (U1O)."
+        return f"Replaced: {o['rule']} aims at an address no NIC carries any more (U1O)."
     if not cut and len(said) == 1:
-        return f"Remplacée : {o['rule']} vise l'adresse de {_short(res)}, que ce NSG ne gouverne plus (U1O)."
+        return f"Replaced: {o['rule']} aims at the address of {_short(res)}, which this NSG no longer governs (U1O)."
     if was not in vms:
-        return f"Remplacée : {o['rule']} vise une adresse passée depuis à {_short(res)} (U1O)."
+        return f"Replaced: {o['rule']} aims at an address passed since to {_short(res)} (U1O)."
     unread = vms - {(h.get("vm_id") or "").lower() for h in cut}
-    named = [_who(h) for h in cut] + [_short(e["vm"]) + (f" (carte {_short(e['nic'])})" if e["nic"] else "")
+    named = [_who(h) for h in cut] + [_short(e["vm"]) + (f" (NIC {_short(e['nic'])})" if e["nic"] else "")
                                       for e in said if e["vm"].lstrip("~") in unread]
-    return f"Remplacée : {o['rule']} coupe désormais {', '.join(named)} (U1O)."
+    return f"Replaced: {o['rule']} now cuts {', '.join(named)} (U1O)."
 
 
 def _short(ref: str) -> str:
@@ -155,7 +155,7 @@ def _short(ref: str) -> str:
 def _who(h: dict) -> str:
     """What a rule cuts, said (U1O): the VM and its NIC — the NIC alone when no VM holds it."""
     vm, nic = _short(h.get("vm_id") or ""), _short(h.get("nic_id") or "")
-    return f"{vm} (carte {nic})" if vm and nic else vm or nic
+    return f"{vm} (NIC {nic})" if vm and nic else vm or nic
 
 
 def _resource(o: dict) -> str:
@@ -166,14 +166,20 @@ def _resource(o: dict) -> str:
 
 def _names(text: str, o: dict) -> bool:
     """The card says the turned rule this kept deny waits behind (I5Q) — by the words that
-    say it, not a substring: the perimeter's name begins every VM rule of its IP."""
-    return f"notre règle {o['turned']['rule']} (".lower() in text.lower()
+    say it, not a substring: the perimeter's name begins every VM rule of its IP. In either language
+    (`OUR_RULE`): the cards filed before, and the provider's words once in English (ENG1c)."""
+    return any(f"{our}{o['turned']['rule']} (".lower() in text.lower() for our in OUR_RULE)
+
+
+# The words that name the turned rule a kept deny waits behind, as glorfindel/providers/azure/turned.py
+# writes them on its card (`kept`): French today, English once its lot passes (ENG1n) — read in both.
+OUR_RULE = ("notre règle ", "our rule ")
 
 
 def _put_back(t: dict) -> str:
     from glorfindel.actions import _parse_nsg_resource_id
     rg, name = _parse_nsg_resource_id(t["nsg_id"])
-    return (f"Remettre {t['rule']} en refus : az network nsg rule update -g {rg} --nsg-name {name} "
+    return (f"Set {t['rule']} back to deny: az network nsg rule update -g {rg} --nsg-name {name} "
             f"-n {t['rule']} --access Deny")
 
 
@@ -187,7 +193,7 @@ def _remove(connector, orphan: dict, victims: list[str]) -> dict:
                 stack.enter_context(_vm_lock(vm, timeout=_LOCK_WAIT_S))
             out = connector.remove_orphan_rule(orphan)
     except TimeoutError as exc:
-        return {"removed": False, "why": f"écriture en cours ({exc}) : au prochain passage", "busy": True}
+        return {"removed": False, "why": f"write in progress ({exc}): at the next pass", "busy": True}
     except Exception as exc:
         return {"removed": False, "why": str(exc)}
     return out if isinstance(out, dict) else {"removed": False, "why": str(out)}
@@ -271,8 +277,8 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
             log.warning("orphans: %s — %s missing from the NIC listing, unproven gone: still named",
                         o["rule"], gone)
             report.append({"kind": "orphan", "vm": gone, "outcome": "unread", "detail": (
-                f"Règle {o['rule']} : {gone} reste nommée — la liste des cartes réseau ne la montre plus à "
-                "cette adresse, et sa carte réseau ne prouve pas qu'elle l'a quittée (droits de lecture ?).")})
+                f"Rule {o['rule']}: {gone} stays named — the NIC listing no longer shows it at "
+                "this address, and its NIC does not prove it left it (read rights?).")})
     for o in orphans:
         k = f"orphan-{o['nsg_id']}/{o['rule']}".lower()
         card = alerts.get(k)
@@ -320,8 +326,8 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
             if not all(_names(said.get(card, ""), g) for g in group[res]):
                 spoke = {k for k, c in alerts.items() if c == card}
                 if _pending(card) and card not in replaced:
-                    replaced[card] = (f"Remplacée : {o['rule']} est gardée derrière "
-                                      f"{o['turned']['rule']}, retournée en autorisation (I5Q).", spoke)
+                    replaced[card] = (f"Replaced: {o['rule']} is kept behind "
+                                      f"{o['turned']['rule']}, turned into an allow (I5Q).", spoke)
                 for k in spoke:
                     del alerts[k]
     orphans = sorted(orphans, key=lambda o: not o.get("turned"))
@@ -358,9 +364,9 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
                 out = {**out, "removed": True}    # for the VMs it freed: as taken off
             if out.get("removed") is True:
                 card = alerts.pop(k, None)
-                note = (f"Règle {o['rule']} réduite par Glorfindel à {', '.join(narrow)} : "
-                        f"{', '.join(_who(h) for h in freed)} libérée(s) ; {o.get('held') or ''} (U1G)."
-                        if narrow else f"Règle {o['rule']} retirée par Glorfindel (A3).")
+                note = (f"Rule {o['rule']} narrowed by Glorfindel to {', '.join(narrow)}: "
+                        f"{', '.join(_who(h) for h in freed)} freed; {o.get('held') or ''} (U1G)."
+                        if narrow else f"Rule {o['rule']} removed by Glorfindel (A3).")
                 if card and _pending(card) and card not in alerts.values():   # shared: still said (I5Q)
                     escalations.resolve(card, note=note)
                     report.append({"kind": "orphan", "vm": victims[0], "outcome": "removed", "detail": note})
@@ -368,45 +374,45 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
         if k in alerts:
             continue                              # said: its card pending, or acknowledged
         if hit:
-            reason = (f"Règle {o['rule']} ({nsg_name}) : laissée par une carte qui n'existe plus, elle "
-                      f"vise {hit['ip']} — adresse de {_who(hit)} aujourd'hui, "
-                      + ("qui est donc coupé(e)." if cut else
-                         "que ce NSG ne gouverne pas : coupé(e) s'il passe derrière."))
-            reason += "".join(f" Elle coupe aussi {h['ip']}, adresse de {_who(h)}." for h in cut[1:])
+            reason = (f"Rule {o['rule']} ({nsg_name}): left by a NIC that no longer exists, it "
+                      f"aims at {hit['ip']} — the address of {_who(hit)} today, "
+                      + ("which is therefore cut off." if cut else
+                         "which this NSG does not govern: cut off if it goes behind it."))
+            reason += "".join(f" It also cuts {h['ip']}, the address of {_who(h)}." for h in cut[1:])
         else:
-            reason = (f"Règle {o['rule']} ({nsg_name}) : laissée par une carte qui n'existe plus "
-                      f"(vise {', '.join(o['ips']) or '*'}). Aucune carte ne porte cette adresse aujourd'hui.")
+            reason = (f"Rule {o['rule']} ({nsg_name}): left by a NIC that no longer exists "
+                      f"(aims at {', '.join(o['ips']) or '*'}). No NIC carries this address today.")
         reason += _kept_text(kept.get(k, []))
         steps = [delete]
         mates = group.get(_resource(o).lower(), []) if o.get("turned") else []
         if mates:
             steps = list(dict.fromkeys(_put_back(g["turned"]) for g in mates)) + [
-                f"Ensuite seulement, la watch retire {', '.join(g['rule'] for g in mates)} à son passage "
-                "suivant (mode non_disruptive) — jamais avant : la VM serait ouverte."]
+                f"Only then does the watch remove {', '.join(g['rule'] for g in mates)} at its next "
+                "pass (mode non_disruptive) — never before: the VM would be open."]
         if out.get("removed") is True:
-            reason += (f" Glorfindel l'a réduite à {', '.join(narrow)} : {o.get('held') or ''}."
-                       if narrow else " Glorfindel l'a retirée.")
+            reason += (f" Glorfindel narrowed it to {', '.join(narrow)}: {o.get('held') or ''}."
+                       if narrow else " Glorfindel removed it.")
         elif out:
-            reason += f" Glorfindel n'a pas pu la retirer : {out.get('why') or 'échec'}."
+            reason += f" Glorfindel could not remove it: {out.get('why') or 'failed'}."
         elif o.get("removable") is not True:
-            reason += f" Gardée : {o.get('kept') or 'non retirable'}."
-            reason += "".join(f" Gardée aussi, {g['rule']} : {g['kept']}." for g in mates if g is not o)
+            reason += f" Kept: {o.get('kept') or 'not removable'}."
+            reason += "".join(f" Kept too, {g['rule']}: {g['kept']}." for g in mates if g is not o)
         elif not can_write:
-            reason += " Droits en lecture seule : Glorfindel ne la retire pas."
+            reason += " Read-only rights: Glorfindel does not remove it."
         else:
             held = ", ".join(f"{v} ({m})" for v, m in modes.items() if m not in _ALONE)
             if narrow:
-                reason += (f" Mode {held} : Glorfindel ne la réduit pas seul — la réduire à "
-                           f"{', '.join(narrow)} (`{delete}`), jamais la retirer entière : "
-                           f"{o.get('held') or ''} ; ou donner à la VM le mode non_disruptive : la watch "
-                           "la réduit alors à son passage suivant (U1G).")
+                reason += (f" Mode {held}: Glorfindel does not narrow it alone — narrow it to "
+                           f"{', '.join(narrow)} (`{delete}`), never remove it whole: "
+                           f"{o.get('held') or ''}; or give the VM the mode non_disruptive: the watch "
+                           "then narrows it at its next pass (U1G).")
             else:
-                reason += (f" Mode {held} : Glorfindel ne la retire pas seul — la retirer "
-                           f"(`{delete}`), ou donner à la VM le mode non_disruptive : la watch la "
-                           "retire alors à son passage suivant.")
-            steps.append(f"Ou donner à {victims[0]} le mode non_disruptive (autonomy.assets de "
-                         "glorfindel-config.yaml, ou la console) : la watch "
-                         + ("la réduit seule." if narrow else "retire la règle seule."))
+                reason += (f" Mode {held}: Glorfindel does not remove it alone — remove it "
+                           f"(`{delete}`), or give the VM the mode non_disruptive: the watch then "
+                           "removes it at its next pass.")
+            steps.append(f"Or give {victims[0]} the mode non_disruptive (autonomy.assets of "
+                         "glorfindel-config.yaml, or the console): the watch "
+                         + ("narrows it alone." if narrow else "removes the rule alone."))
         takes = {c: note for c, (note, spoke) in replaced.items()
                  if k in spoke or about.get(c) == _resource(o).lower()}
         card = escalations.record(
@@ -442,7 +448,7 @@ def _sweep(connector, autonomy, orphans: list[dict], report: list) -> None:
     for k in [k for k in alerts if k not in current]:
         card = alerts.pop(k)
         if card not in alerts.values() and _pending(card):
-            escalations.resolve(card, note="La règle n'est plus orpheline (retirée, ou sa carte est revenue).")
+            escalations.resolve(card, note="The rule is no longer an orphan (removed, or its NIC came back).")
     cuts = {k: cut_said[k] for k in alerts if k in cut_said}
     doc = {**alerts, **({_SAID: cuts} if cuts else {})}
     if json.dumps(doc, sort_keys=True) != before:

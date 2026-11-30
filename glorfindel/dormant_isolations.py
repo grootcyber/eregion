@@ -65,7 +65,7 @@ def _short(ref: str) -> str:
 
 
 def _rules_text(e: dict) -> str:
-    return ", ".join(f"{r['name']} ({r.get('direction') or '?'}, priorité {r.get('priority')}"
+    return ", ".join(f"{r['name']} ({r.get('direction') or '?'}, priority {r.get('priority')}"
                      + (f", VM {r['vm']}" if r.get("vm") else "") + ")" for r in e["rules"])
 
 
@@ -73,15 +73,15 @@ def _whose(e: dict) -> str:
     """What the names say of whose the rules were: the fixed names, the VMs the suffixed ones
     named (ORPH2b) — a hint, never a proof (SEC-H)."""
     vms = sorted({r["vm"] for r in e["rules"] if r.get("vm")}, key=str.lower)
-    names = (["les noms fixes du refus total"] if any(not r.get("vm") for r in e["rules"]) else []) + (
-        [f"les noms suffixés par la VM qu'ils isolaient ({', '.join(vms)})"] if vms else [])
-    of = f" de {', '.join(vms)}" if vms else ""
-    return (f"{' et '.join(names)} d'une ancienne version de Glorfindel (avant les placements), "
-            f"peut-être une ancienne isolation{of}")
+    names = (["the fixed names of the total deny"] if any(not r.get("vm") for r in e["rules"]) else []) + (
+        [f"the names suffixed by the VM they isolated ({', '.join(vms)})"] if vms else [])
+    of = f" of {', '.join(vms)}" if vms else ""
+    return (f"{' and '.join(names)} of an older version of Glorfindel (before the placements), "
+            f"perhaps an old isolation{of}")
 
 
 def _governs(e: dict) -> list[str]:
-    return [f"la carte {_short(n)}" for n in e["nics"]] + [f"le sous-réseau {_short(s)}" for s in e["subnets"]]
+    return [f"the NIC {_short(n)}" for n in e["nics"]] + [f"the subnet {_short(s)}" for s in e["subnets"]]
 
 
 def _card(e: dict) -> tuple[str, list[str]]:
@@ -89,18 +89,18 @@ def _card(e: dict) -> tuple[str, list[str]]:
     from glorfindel.actions import _parse_nsg_resource_id
     rg, name = _parse_nsg_resource_id(e["nsg_id"])
     governs = _governs(e)
-    now = (f"Ce NSG gouverne de nouveau {', '.join(governs)} : ces refus les coupent peut-être, sans "
-           "qu'aucune isolation de Glorfindel ne le tienne aujourd'hui."
+    now = (f"This NSG governs {', '.join(governs)} again: these denies perhaps cut them off, without "
+           "any isolation of Glorfindel's holding it today."
            if governs else
-           "Ce NSG ne gouverne aucune carte ni aucun sous-réseau : ils ne coupent rien aujourd'hui, mais remis "
-           "sur une carte ou un sous-réseau (un redéploiement, à la main), ils coupent ce qu'ils visent : le "
-           "refus total, tout ce que le NSG gouverne ; un nom suffixé, l'adresse qu'il vise.")
-    reason = (f"NSG {name} ({rg}) : {_rules_text(e)} — {_whose(e)}. {now} Glorfindel "
-              "ne les retire pas, ni à ce passage, ni par une levée, ni par un reset : le nom seul ne prouve "
-              "pas à qui elles sont (un autre outil, un autre hôte Glorfindel — SEC-H). Vérifier, puis les "
-              "retirer à la main.")
-    steps = [f"Vérifier : az network nsg rule show -g {rg} --nsg-name {name} -n {r['name']}" for r in e["rules"]]
-    steps += [f"Si elles sont à vous : az network nsg rule delete -g {rg} --nsg-name {name} -n {r['name']}"
+           "This NSG governs no NIC nor subnet: they cut nothing off today, but put back "
+           "on a NIC or a subnet (a redeployment, by hand), they cut off what they aim at: the "
+           "total deny, everything the NSG governs; a suffixed name, the address it aims at.")
+    reason = (f"NSG {name} ({rg}): {_rules_text(e)} — {_whose(e)}. {now} Glorfindel "
+              "does not remove them, neither at this pass, nor by a release, nor by a reset: the name alone does not "
+              "prove whose they are (another tool, another Glorfindel host — SEC-H). Check, then "
+              "remove them by hand.")
+    steps = [f"Check: az network nsg rule show -g {rg} --nsg-name {name} -n {r['name']}" for r in e["rules"]]
+    steps += [f"If they are yours: az network nsg rule delete -g {rg} --nsg-name {name} -n {r['name']}"
               for r in e["rules"]]
     return reason, steps
 
@@ -116,12 +116,12 @@ def _signature(e: dict) -> dict:
 def _replaced(said: dict, sig: dict, k: str) -> str:
     """Why a card of an NSG is replaced: its older-name denies changed, or what it governs."""
     if said.get("rules") != sig["rules"]:
-        return f"Remplacée : les refus d'une ancienne version sur {_short(k)} ont changé."
+        return f"Replaced: the denies of an older version on {_short(k)} changed."
     if not sig["governed"]:
-        return f"Remplacée : {_short(k)} ne gouverne plus aucune carte ni aucun sous-réseau."
+        return f"Replaced: {_short(k)} no longer governs any NIC nor subnet."
     if not said.get("governed"):
-        return f"Remplacée : {_short(k)} gouverne de nouveau une carte ou un sous-réseau."
-    return f"Remplacée : {_short(k)} gouverne désormais {', '.join(_short(g) for g in sig['governed'])}."
+        return f"Replaced: {_short(k)} governs a NIC or a subnet again."
+    return f"Replaced: {_short(k)} now governs {', '.join(_short(g) for g in sig['governed'])}."
 
 
 def say_dormant_isolations(connector, report: list | None = None, nsgs=None) -> list[dict]:
@@ -160,16 +160,16 @@ def _say(found: list[dict], alerts: dict, report: list) -> None:
         if e.get("unread"):                       # not read: its card stays as it is, and that is said
             log.warning("dormant isolations: %s not read (%s): its card stays", _short(k), e["unread"])
             report.append({"kind": TYPE, "vm": _short(k), "outcome": "unread", "detail": (
-                f"NSG {_short(k)} : sa carte d'ancienne isolation reste telle quelle — le NSG n'a pas pu être "
-                f"relu ({e['unread']}).")})
+                f"NSG {_short(k)}: its card of an old isolation stays as it is — the NSG could not be "
+                f"read again ({e['unread']}).")})
             continue
         said = alerts.get(k)
         if e.get("gone") or not e.get("rules"):
             if said is not None:
                 if said["card"] in pending:       # closed first: refused, the mark stays, the next pass retries
                     escalations.resolve(said["card"], note=(
-                        f"Le NSG {_short(k)} n'existe plus." if e.get("gone") else
-                        f"Les refus d'une ancienne version ne sont plus sur {_short(k)} (retirés)."))
+                        f"The NSG {_short(k)} no longer exists." if e.get("gone") else
+                        f"The denies of an older version are no longer on {_short(k)} (removed)."))
                 del alerts[k]
             continue
         sig = _signature(e)

@@ -404,7 +404,7 @@ def blockable_ip(ip: str, exposed: bool = True) -> str:
     if held.degraded:
         import logging
         logging.getLogger("glorfindel.policy").warning(
-            "blocage de %s : %s — ni privée ni connue du client, bloquée comme une adresse d'Internet",
+            "block of %s: %s — neither private nor known to the customer, blocked as an Internet address",
             addr, held.degraded)
     return addr
 

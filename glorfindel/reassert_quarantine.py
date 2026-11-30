@@ -14,8 +14,8 @@ log = logging.getLogger("glorfindel.reassert")     # the pass's log, as before t
 _QUARANTINE_PREFIX = "reassert-quarantine-"
 # Glorfindel's own closures carry a note (the console's « handled » list reads it); a card a
 # human acknowledged carries none. Only the operator's word silences a change (L2Q, #331).
-_CHANGED = "Le NSG de quarantaine a encore changé : une carte dit ce qu'il porte maintenant."
-_SETTLED = "NSG de quarantaine entier de nouveau, vide, ou disparu de l'abonnement."
+_CHANGED = "The quarantine NSG changed again: a card says what it carries now."
+_SETTLED = "Quarantine NSG whole again, empty, or gone from the subscription."
 _SAID_ELSEWHERE: set[str] = set()     # cards' NSGs of another subscription, said (ISU, #264)
 
 
@@ -165,15 +165,15 @@ def _report_altered_quarantines(connector, report: list[dict], nsgs: list | None
         nsg_id = q.get("nsg_id") or ""
         name = nsg_id.rstrip("/").rsplit("/", 1)[-1]
         nics = ", ".join(n.rstrip("/").rsplit("/", 1)[-1] for n in q.get("nics") or [])
-        reason = (f"Le NSG de quarantaine {name} ne porte plus les règles de Glorfindel "
-                  f"({', '.join(q.get('diff') or [])}) — modifié hors Glorfindel, ou accès "
-                  f"forensique changé dans la configuration : les cartes qu'il porte ({nics}) "
-                  "peuvent ne plus être coupées de tout. Glorfindel ne le repose pas seul pour "
-                  "des cartes dont il n'a pas l'état.")
-        steps = [f"Vérifier les règles de {name} (glorfindel-quarantine-*) et qui les a changées "
-                 "(journal d'activité).",
-                 "Toute isolation dans la région les remet ; sinon les remettre à la main.",
-                 f"Si l'incident est clos : lever les cartes qu'il porte ({nics}) — "
+        reason = (f"The quarantine NSG {name} no longer carries Glorfindel's rules "
+                  f"({', '.join(q.get('diff') or [])}) — changed outside Glorfindel, or the forensic "
+                  f"access changed in the configuration: the NICs it carries ({nics}) "
+                  "may no longer be cut off from everything. Glorfindel does not put it back alone for "
+                  "NICs whose state it does not have.")
+        steps = [f"Check the rules of {name} (glorfindel-quarantine-*) and who changed them "
+                 "(activity log).",
+                 "Any isolation in the region puts them back; else put them back by hand.",
+                 f"If the incident is closed: release the NICs it carries ({nics}) — "
                  "`glorfindel release <vm> --yes`."]
         escalations.record(signal_id=signal_id, resource_id=nsg_id, action="restore_quarantine_nsg",
                            escalation_type="quarantine_altered", reason=reason, severity="high",

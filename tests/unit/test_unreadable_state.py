@@ -243,7 +243,7 @@ def test_a_file_set_aside_then_repaired_is_never_a_state_again(world):
     reassert.reassert_pass(m.connector, None)
     (card,) = _state_cards("pending")
     steps = " ".join(card["suggested_steps"])
-    assert "reporter à la main" in steps and "le retirer" in steps and "les réparer" not in steps, steps
+    assert "carry by hand" in steps and "remove it" in steps and "repair them" not in steps, steps
     assert "glorfindel-orig-" in steps
     aside.unlink()
     reassert.reassert_pass(m.connector, None)
@@ -275,11 +275,11 @@ def test_the_card_says_what_waits_for_which_file(world):
     (blocks / "db--00000000.json").write_text("{}")
     say_unreadable_states([])
     (card,) = _state_cards("pending")
-    assert "orpheline" in card["reason"] and "levée" not in card["reason"], card["reason"]
+    assert "orphan" in card["reason"] and "release" not in card["reason"], card["reason"]
     _other_broken()
     say_unreadable_states([])
     (card,) = _state_cards("pending")
-    assert "levée" in card["reason"] and "isolation se fait quand même" in card["reason"]
+    assert "released" in card["reason"] and "An isolation goes ahead all the same" in card["reason"]
 
 
 # ── point 1: the reassertion says it ──────────────────────────────────────────────────

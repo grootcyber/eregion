@@ -148,6 +148,16 @@ READ_BACK = (
     ("glorfindel/response/policy.py", "zone exposée, réseau nommé « · »",
      "the same, with its named network, read back by client_network_watch.py (ENG1d)"),
     ("glorfindel/exposed_zone.py", "zone exposée", "reads the source policy.py writes (ENG1d)"),
+    ("glorfindel/orphans.py", "notre règle ",
+     "OUR_RULE: the turned rule a kept deny waits behind, as providers/azure/turned.py writes it on a card, "
+     "French until ENG1n (ENG1c: read in both languages, the cards filed before too)"),
+    ("glorfindel/reassert_cards.py", "vérification non concluante",
+     "INCONCLUSIVE: a check that could not conclude, kept as `unverified_last` on the cards filed before "
+     "ENG1c, read back in both languages"),
+    ("analysis/containment.py", "La levée de l'isolation",
+     "RELEASE_SAID: the reassertion's words of an interrupted release, on the cards filed before ENG1c "
+     "(read in both languages)"),
+    ("analysis/containment.py", "Le déblocage de", "the same, of an interrupted unblock"),
     ("glorfindel/client_network_watch.py", "réseau nommé", "reads the source policy.py writes (ENG1d)"),
     ("glorfindel/exposed_zone.py", "adresse réservée par Azure dans le sous-réseau ·/·",
      "written by not_one_host, read back by its caller for « réservée » (ENG1d)"),

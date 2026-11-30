@@ -2044,7 +2044,7 @@ MUTANTS += [
      "        if raw.get(k) is None or not isinstance(raw.get(k), str) or value in allowed:\n            return value",
      "        if True:\n            return value"),
     ("M883", "the orphan's card doesn't say why its rule was kept (A3, first review)", ORP,
-     "            reason += f\" Gardée : {o.get('kept') or 'non retirable'}.\"", "            pass"),
+     "            reason += f\" Kept: {o.get('kept') or 'not removable'}.\"", "            pass"),
     ("M884", "a release held by an extension: the card blames the last Run Command (A3, first review)",
      "glorfindel/agent.py", "        if vectors:\n", "        if False:\n"),
     ("M885", "Guest Configuration allowed at the restore: a policy's script comes back (A3, first review)", RST,
@@ -5437,8 +5437,8 @@ MUTANTS += [
     ("M2069", "a kept deny never says the VM it cuts off (I4D, review)", BLK,
      '        return " ; ".join(said)\n\n    def _block_ip_vm(', '        return ""\n\n    def _block_ip_vm('),
     ("M2070", "the reassertion's card leaves out the VM a kept deny cuts off (I4D, review)", RCA,
-     """f"la retirer ouvrirait {vm}" + (f" ; il couvre aussi {x['also']}" if x.get("also") else "")""",
-     """f"la retirer ouvrirait {vm}" + "\""""),
+     """f"removing it would open {vm}" + (f"; it also covers {x['also']}" if x.get("also") else "")""",
+     """f"removing it would open {vm}" + "\""""),
 ]
 TESTS.update({f"M{n}": f"{_I4D} {INVARIANTS}" for n in (2069, 2070)})
 # I4D's review, seed 9001: the release's guard asked without the VM's NICs — a rule aimed at its other NIC
@@ -5699,7 +5699,7 @@ MUTANTS += [
 MUTANTS += [
     ("M1744", "a card « names » the turned rule by a substring: the perimeter's name begins every VM rule (I5Q)",
      "glorfindel/orphans.py",
-     "    return f\"notre règle {o['turned']['rule']} (\".lower() in text.lower()\n",
+     "    return any(f\"{our}{o['turned']['rule']} (\".lower() in text.lower() for our in OUR_RULE)\n",
      "    return o['turned']['rule'].lower() in text.lower()\n"),
     ("M1745", "the card of a VM names only the turned rule of its first kept deny (I5Q, seed 31337)",
      "glorfindel/orphans.py",
@@ -5883,8 +5883,8 @@ MUTANTS += [
      '    if d["status"] in PARTIAL or d["verified"] is False:\n        return None\n', ""),
     ("M1926", "the reassertion rewords an interrupted release: RELEASE_SAID no longer matches (BL1)",
      "glorfindel/reassert.py",
-     'reason = (f"La levée de l\'isolation de {vm} a été interrompue (commencée le "',
-     'reason = (f"Levée de l\'isolation de {vm} interrompue (commencée le "'),
+     'reason = (f"The release of the isolation of {vm} was interrupted (started at "',
+     'reason = (f"Release of the isolation of {vm} interrupted (started at "'),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_containment.py" for n in (1924, 1925, 1926)})
 TESTS["M1919"] = "tests/unit/test_indicators.py"
@@ -6257,7 +6257,7 @@ MUTANTS += [
      '    if same_sid(entry.get("left_said"), sid) and not stale and (cards or _last_word(prefix, sid)):\n',
      '    if same_sid(entry.get("left_said"), sid):\n'),
     ("M1934", "another set of left rules folded into the former card, which keeps naming the former (L2C)", RCA,
-     '    replaced = {e["id"]: "Autres règles laissées : une nouvelle carte les dit." for e in stale}\n',
+     '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n',
      '    replaced = {}\n'),
     ("M1935", "a card Glorfindel closed itself read as the operator's acknowledgement (L2C)", RCA,
      '            and last.get("status") == "resolved" and not last.get("resolution"))\n',
@@ -6269,13 +6269,13 @@ MUTANTS += [
      '    return (last is not None and same_sid(last.get("signal_id"), sid)\n',
      "    return (last is not None\n"),
     ("M1938", "a bypass card closed because it holds again carries no note: read as acknowledged (L2C)", RCA,
-     '            _resolve(e["id"], note="Plus contourné : le deny de Glorfindel tient de nouveau.")\n',
+     '            _resolve(e["id"], note="No longer bypassed: Glorfindel\'s deny holds again.")\n',
      '            _resolve(e["id"], note="")\n'),
     ("M1939", "an unreadable-state card closed by Glorfindel carries no note: read as acknowledged (L2C)", RCA,
-     '    replaced = {e["id"]: "État local lisible de nouveau, ou autres fichiers illisibles." for e in cards\n',
+     '    replaced = {e["id"]: "Local state readable again, or other files unreadable." for e in cards\n',
      '    replaced = {e["id"]: "" for e in cards\n'),
     ("M1940", "a left-rules card closed by Glorfindel carries no note: read as acknowledged (L2C)", RCA,
-     '    replaced = {e["id"]: "Autres règles laissées : une nouvelle carte les dit." for e in stale}\n',
+     '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n',
      '    replaced = {e["id"]: "" for e in stale}\n'),
     ("M1941", "the latest bypass card of any resource read for this one's acknowledgement (L2C)", RCA,
      '    if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):\n',
@@ -6309,7 +6309,7 @@ MUTANTS += [
      '    if b.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):\n',
      '    if False:\n'),
     ("M1946", "a reassertion alert closes the card it replaces without a note: read as acknowledged (L2C, review)", R,
-     '    replaced = {e["id"]: "Remplacée : une nouvelle alerte de réaffirmation la suit." for e in escalations.pending()\n',
+     '    replaced = {e["id"]: "Replaced: a new reassertion alert follows it." for e in escalations.pending()\n',
      '    replaced = {e["id"]: "" for e in escalations.pending()\n'),
     ("M1947", "a drift card Glorfindel closed read as the operator's acknowledgement (L2C, review)", RCA,
      '    return last is not None and (last.get("status") == "pending" or not last.get("resolution"))\n',
@@ -6495,7 +6495,7 @@ MUTANTS += [
     ("M2186", "NICs unread left unsaid: rules gone on them said « n'est plus bloquée » (I3P, A0)", VBL,
      "                    **({\"nics_unread\": nics_unread} if nics_unread else {}),\n", ""),
     ("M2187", "no NIC open nor unknown, the perimeter holding: « l'IP n'est plus bloquée » of the whole VM (I3P)",
-     RSD, "    elif held:\n        tail = f\"l'IP reste bloquée sur", "    elif False:\n        tail = f\"l'IP reste bloquée sur"),
+     RSD, "    elif held:\n        tail = f\"the IP stays blocked on", "    elif False:\n        tail = f\"the IP stays blocked on"),
     ("M2188", "rules gone on NICs unread said « n'est plus bloquée » (I3P, A0)", RSD,
      "    elif v.get(\"nics_unread\"):\n", "    elif False:\n"),
 ]
@@ -6641,10 +6641,10 @@ MUTANTS += [
      "        spoke_for = [k]\n",
      "        spoke_for = [x for x, c in alerts.items() if c == card]\n"),
     ("M2263", "the card names the VM cut, not its NIC (U1O)", ORP,
-     '    return f"{vm} (carte {nic})" if vm and nic else vm or nic\n',
+     '    return f"{vm} (NIC {nic})" if vm and nic else vm or nic\n',
      "    return vm or nic\n"),
     ("M2264", "a rule cutting two VMs says the first only (U1O)", ORP,
-     """            reason += "".join(f" Elle coupe aussi {h['ip']}, adresse de {_who(h)}." for h in cut[1:])\n""",
+     """            reason += "".join(f" It also cuts {h['ip']}, the address of {_who(h)}." for h in cut[1:])\n""",
      "\n"),
     ("M2265", "the card replaced stays pending: it still says the former VM cut (U1O)", ORP,
      "            replaced[card] = (_moved(o, about[card], now), set(spoke_for))\n",
@@ -6684,8 +6684,8 @@ MUTANTS += [
      "            nic = self._network.network_interfaces.get(*_parse_nic_resource_id(nic_id))\n"
      "        except Exception as exc:\n            return True\n"),
     ("M2271", "nobody holds the address: the note says it passed to the NSG (U1O review)", ORP,
-     '    if not vms:\n        return f"Remplacée : {o[\'rule\']} vise une adresse qu\'aucune',
-     '    if False:\n        return f"Remplacée : {o[\'rule\']} vise une adresse qu\'aucune'),
+     '    if not vms:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC',
+     '    if False:\n        return f"Replaced: {o[\'rule\']} aims at an address no NIC'),
     ("M2272", "a proof asked only when nothing came: a VM missing from the listing let go (U1O review 2, P7)", ORP,
      "        unread = {v for v in left if not all(",
      "        unread = set() if _vms(_said_of(o), o[\"nsg_id\"]) - _vms(was, o[\"nsg_id\"]) "
@@ -7823,7 +7823,7 @@ MUTANTS += [
      '    if sid in _UNVERIFIED_OPEN and last is not None and last.get("status") == "resolved" and not last.get("resolution"):\n',
      "    if sid in _UNVERIFIED_OPEN and _last_word(sid, sid):\n"),
     ("M2939", "the card of a check that keeps failing keeps its first error (SEC13, V-16)", RCA,
-     '        if waiting.get("unverified_last", error) != error:\n', "        if False:\n"),
+     '        if not _same_error(waiting.get("unverified_last", error), error):\n', "        if False:\n"),
 ]
 TESTS.update({f"M{n}": _SEC13_V16 for n in (2937, 2938, 2939)})
 # SEC10 (#416): the console's token in the console's own directory, its former place retired, never
@@ -8303,8 +8303,8 @@ MUTANTS += [
      '            "blocked": bool(said.get("blocked")) or now["blocked"],\n',
      '            "blocked": bool(said.get("blocked")),\n'),
     ("M3122", "a refused write of the check card raises into the block's pass: its drift unsaid (L1)", RCA,
-     "        except OSError as exc:\n            log.warning(\"reassert: carte « non vérifiée »",
-     "        except ZeroDivisionError as exc:\n            log.warning(\"reassert: carte « non vérifiée »"),
+     "        except OSError as exc:\n            log.warning(\"reassert: “unverified” card",
+     "        except ZeroDivisionError as exc:\n            log.warning(\"reassert: “unverified” card"),
 ]
 TESTS.update({"M3120": _L1DISK, "M3121": _L1DISK,
               "M3122": "tests/unit/test_reassert.py::test_a_check_card_refused_never_cuts_the_blocks_pass"})
@@ -9931,12 +9931,12 @@ MUTANTS += [
      "    for card, note in replaced.items():\n        escalations.resolve(card, note=note)\n"
      "    try:\n        escalations.record(signal_id=signal_id, escalation_type=\"verification_failed\", **kwargs)\n"),
     ("M3413", "a changed bypass closes the former card before writing its own (L1A)", RCA,
-     '    replaced = {e["id"]: "Contournement changé : une nouvelle carte le dit." for e in stale}\n',
-     '    replaced = {e["id"]: "Contournement changé : une nouvelle carte le dit." for e in stale}\n'
+     '    replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}\n',
+     '    replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}\n'
      "    _close(replaced)\n"),
     ("M3414", "another set of left rules closes the former card before writing its own (L1A)", RCA,
-     '    replaced = {e["id"]: "Autres règles laissées : une nouvelle carte les dit." for e in stale}\n',
-     '    replaced = {e["id"]: "Autres règles laissées : une nouvelle carte les dit." for e in stale}\n'
+     '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n',
+     '    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}\n'
      "    _close(replaced)\n"),
     ("M3415", "another set of unreadable state files closes the former card before writing its own (L1A)", RCA,
      "    if not files or said or quiet:\n", "    if True:\n"),
@@ -10074,7 +10074,7 @@ MUTANTS += [
      '        if True:\n            getattr(self, "acked_drift", {}).pop(vm, None)\n'),
     ("M3421", "the machine never journals the operator's acknowledgement of a block's drift card: a false L1 "
               "(MAK)", INVARIANTS,
-     '        if vm and ("disparu" in reason or "a échoué" in reason):\n'
+     '        if vm and any(w in reason for w in _GONE_WORDS + _FAILED_WORDS):\n'
      '            self.acked_drift = {**getattr(self, "acked_drift", {}), vm: self._block_rules_now(vm)}\n',
      '        if False:\n'
      '            self.acked_drift = {**getattr(self, "acked_drift", {}), vm: self._block_rules_now(vm)}\n'),

@@ -105,7 +105,7 @@ def test_a_vm_given_a_deleted_vms_address_is_not_left_cut_off(monkeypatch):
     assert _glorfindel_rules(f) == {r for r in app_rules if "-web-" not in r[1]}   # web's only went
     cards = _orphan_cards()                      # one per rule (in, out): alerted, then resolved
     assert len(cards) == 2
-    assert all(e["status"] == "resolved" and "retirée" in e["resolution"] for e in cards)
+    assert all(e["status"] == "resolved" and "removed by Glorfindel" in e["resolution"] for e in cards)
     assert all(e["severity"] == "high" and "batch" in e["reason"] for e in cards)
 
 
@@ -138,8 +138,8 @@ def test_an_orphan_behind_an_nsg_that_doesnt_govern_the_holder_stays(monkeypatch
     assert _glorfindel_rules(f) == before
     cards = _orphan_cards()
     assert cards and all(e["status"] == "pending" and e["severity"] == "medium" for e in cards)
-    assert "ne gouverne pas" in cards[0]["reason"]
-    assert "Gardée : ne coupe aucune carte vivante derrière ce NSG" in cards[0]["reason"]
+    assert "does not govern" in cards[0]["reason"]
+    assert "Kept: ne coupe aucune carte vivante derrière ce NSG" in cards[0]["reason"]
 
 
 @pytest.mark.parametrize("aimed, kept", [("*", True), ("10.0.0.0/24", True), ("VirtualNetwork", True),
@@ -224,7 +224,7 @@ def test_a_card_said_before_the_turn_is_replaced_by_one_naming_it(monkeypatch, t
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert card["id"] != old["id"]
     assert perimeter in card["reason"] and "retournée en autorisation" in card["reason"], card["reason"]
-    assert card["suggested_steps"][0].startswith(f"Remettre {perimeter} en refus") \
+    assert card["suggested_steps"][0].startswith(f"Set {perimeter} back to deny") \
         and "--access Deny" in card["suggested_steps"][0], card["suggested_steps"]
     assert not any(s.startswith("az network nsg rule delete") for s in card["suggested_steps"])
     _watch_pass(c, then)                                    # said once: no new card
@@ -244,7 +244,7 @@ def test_the_card_of_a_vm_names_every_rule_its_kept_denies_wait_behind(monkeypat
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     for rule in (perimeter, f"{perimeter}-out"):
         assert f"notre règle {rule} (" in card["reason"], card["reason"]
-    assert all(s.startswith("Remettre ") for s in card["suggested_steps"][:2]), card["suggested_steps"]
+    assert all(s.startswith("Set ") for s in card["suggested_steps"][:2]), card["suggested_steps"]
 
 
 def test_a_card_naming_a_vm_rule_of_the_ip_is_no_card_naming_the_perimeter(monkeypatch):
@@ -267,7 +267,7 @@ def test_a_card_naming_a_vm_rule_of_the_ip_is_no_card_naming_the_perimeter(monke
     _watch_pass(c, "non_disruptive")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert f"notre règle {perimeter} (" in card["reason"], card["reason"]
-    assert card["suggested_steps"][0].startswith(f"Remettre {perimeter} en refus"), card["suggested_steps"]
+    assert card["suggested_steps"][0].startswith(f"Set {perimeter} back to deny"), card["suggested_steps"]
 
 
 def test_a_new_kept_deny_never_merges_into_a_stale_card_of_its_vm(monkeypatch):
@@ -298,7 +298,7 @@ def test_a_new_kept_deny_never_merges_into_a_stale_card_of_its_vm(monkeypatch):
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert card["id"] != old["id"]
     assert f"notre règle {perimeter} (" in card["reason"], card["reason"]
-    assert card["suggested_steps"][0].startswith(f"Remettre {perimeter} en refus"), card["suggested_steps"]
+    assert card["suggested_steps"][0].startswith(f"Set {perimeter} back to deny"), card["suggested_steps"]
 
 
 def _address_passes(f, subnet, holder: str, to: str | None = "api"):
@@ -330,8 +330,8 @@ def test_a_kept_deny_whose_address_passed_to_another_vm_is_said_for_it(monkeypat
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert key(card["resource_id"]) == key(api), card
     assert f"notre règle {perimeter} (" in card["reason"], card["reason"]
-    assert "adresse de api (carte api-nic)" in card["reason"], card["reason"]
-    assert card["suggested_steps"][0].startswith(f"Remettre {perimeter} en refus"), card["suggested_steps"]
+    assert "the address of api (NIC api-nic)" in card["reason"], card["reason"]
+    assert card["suggested_steps"][0].startswith(f"Set {perimeter} back to deny"), card["suggested_steps"]
     assert next(e for e in _orphan_cards() if e["id"] == old["id"])["status"] == "resolved"
     _watch_pass(c, then)
     assert [e["id"] for e in _orphan_cards() if e["status"] == "pending"] == [card["id"]]
@@ -354,7 +354,7 @@ def test_an_orphan_said_for_a_vm_is_said_again_when_its_address_passes_to_anothe
     assert open_flows(_world_view(f), api) != _designed(f, api)                   # cut off
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
-    assert key(card["resource_id"]) == key(api) and "adresse de api (carte api-nic)" in card["reason"], card
+    assert key(card["resource_id"]) == key(api) and "the address of api (NIC api-nic)" in card["reason"], card
     assert "batch" not in card["reason"], card["reason"]
     assert next(e for e in _orphan_cards() if e["id"] == old["id"])["status"] == "resolved"
     _watch_pass(c, "human_only")
@@ -372,11 +372,11 @@ def test_an_orphan_whose_address_nobody_holds_any_more_is_said_of_its_nsg(monkey
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert card["id"] != old["id"] and key(card["resource_id"]) == key(f.subnets[key(subnet)]["nsg"]), card
-    assert "Aucune carte ne porte cette adresse" in card["reason"], card["reason"]
+    assert "No NIC carries this address" in card["reason"], card["reason"]
     api = _new_vm_at(f, subnet, "10.0.0.4", rg="rg-app1", name="api")         # and back: said for api
     _watch_pass(c, "human_only")
     (now,) = [e for e in _orphan_cards() if e["status"] == "pending"]
-    assert key(now["resource_id"]) == key(api) and "adresse de api (carte api-nic)" in now["reason"], now
+    assert key(now["resource_id"]) == key(api) and "the address of api (NIC api-nic)" in now["reason"], now
 
 
 @pytest.mark.parametrize("acknowledged", [False, True], ids=["pending", "acknowledged"])
@@ -402,9 +402,9 @@ def test_a_card_two_rules_share_when_one_moves_off_its_vm(monkeypatch, acknowled
     assert next(e for e in _orphan_cards() if e["id"] == old["id"])["status"] == "resolved"
     pending = {key(e["resource_id"]): e for e in _orphan_cards() if e["status"] == "pending"}
     assert set(pending) == ({key(api)} if acknowledged else {key(api), key(batch)}), pending
-    assert "-web-" in pending[key(api)]["reason"] and "(carte api-nic)" in pending[key(api)]["reason"]
+    assert "-web-" in pending[key(api)]["reason"] and "(NIC api-nic)" in pending[key(api)]["reason"]
     if not acknowledged:
-        assert "-app-" in pending[key(batch)]["reason"] and "(carte batch-nic-1)" in pending[key(batch)]["reason"]
+        assert "-app-" in pending[key(batch)]["reason"] and "(NIC batch-nic-1)" in pending[key(batch)]["reason"]
     _watch_pass(c, "human_only")
     assert {key(e["resource_id"]) for e in _orphan_cards() if e["status"] == "pending"} == set(pending)
 
@@ -421,8 +421,8 @@ def test_an_orphan_cutting_two_vms_says_both_with_their_nics(monkeypatch):
     _new_vm_at(f, subnet, "10.0.0.6", rg="rg-app1", name="api")
     _watch_pass(c, "human_only")
     (card,) = _orphan_cards()
-    assert "adresse de batch (carte batch-nic) aujourd'hui" in card["reason"], card["reason"]
-    assert "Elle coupe aussi 10.0.0.6, adresse de api (carte api-nic)." in card["reason"], card["reason"]
+    assert "the address of batch (NIC batch-nic) today" in card["reason"], card["reason"]
+    assert "It also cuts 10.0.0.6, the address of api (NIC api-nic)." in card["reason"], card["reason"]
 
 
 @pytest.mark.parametrize("acknowledged", [False, True], ids=["pending", "acknowledged"])
@@ -447,10 +447,10 @@ def test_a_second_vm_cut_later_by_a_rule_said_is_said(monkeypatch, acknowledged)
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert card["id"] != old["id"], card
-    assert "Elle coupe aussi 10.0.0.6, adresse de api (carte api-nic)." in card["reason"], card["reason"]
+    assert "It also cuts 10.0.0.6, the address of api (NIC api-nic)." in card["reason"], card["reason"]
     if not acknowledged:
         assert next(e for e in _orphan_cards() if e["id"] == old["id"])["resolution"].endswith(
-            " coupe désormais batch (carte batch-nic), api (carte api-nic) (U1O).")
+            " now cuts batch (NIC batch-nic), api (NIC api-nic) (U1O).")
     _watch_pass(c, "human_only")
     assert [e["id"] for e in _orphan_cards() if e["status"] == "pending"] == [card["id"]]
 
@@ -463,14 +463,14 @@ def test_a_vm_its_nsg_no_longer_governs_is_said_not_cut(monkeypatch):
     subnet = f.nics[key(nic_id("rg-new", "batch-nic"))]["subnet"]
     _watch_pass(c, "human_only")
     (old,) = _orphan_cards()
-    assert old["severity"] == "high" and "qui est donc coupé" in old["reason"]
+    assert old["severity"] == "high" and "which is therefore cut off" in old["reason"]
     f.subnets[key(subnet)]["nsg"] = None
     assert open_flows(_world_view(f), batch) == _designed(f, batch)
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert key(card["resource_id"]) == key(batch) and card["severity"] == "medium", card
-    assert "que ce NSG ne gouverne pas" in card["reason"], card["reason"]
-    assert "que ce NSG ne gouverne plus (U1O)" in next(e for e in _orphan_cards() if e["id"] == old["id"])["resolution"]
+    assert "which this NSG does not govern" in card["reason"], card["reason"]
+    assert "which this NSG no longer governs (U1O)" in next(e for e in _orphan_cards() if e["id"] == old["id"])["resolution"]
 
 
 def test_a_vm_missing_from_a_partial_nic_listing_keeps_its_card(monkeypatch):
@@ -492,9 +492,9 @@ def test_a_vm_missing_from_a_partial_nic_listing_keeps_its_card(monkeypatch):
     _delete(f, batch, lose_state=False)
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
-    assert card["id"] != old["id"] and "Aucune carte ne porte cette adresse" in card["reason"], card
+    assert card["id"] != old["id"] and "No NIC carries this address" in card["reason"], card
     note = next(e for e in _orphan_cards() if e["id"] == old["id"])["resolution"]
-    assert note.endswith("vise une adresse qu'aucune carte ne porte plus (U1O)."), note
+    assert note.endswith("aims at an address no NIC carries any more (U1O)."), note
 
 
 @pytest.mark.parametrize("status", [403, 429])
@@ -542,10 +542,10 @@ def test_a_vm_missing_from_a_partial_listing_stays_named_when_another_comes(monk
     api = _new_vm_at(f, subnet, "10.0.0.6", rg="rg-app1", name="api")
     _watch_pass(c, "human_only")
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
-    assert key(card["resource_id"]) == key(api) and "adresse de api (carte api-nic)" in card["reason"], card
-    assert "Elle coupait aussi batch (carte batch-nic) : non relue depuis." in card["reason"], card["reason"]
+    assert key(card["resource_id"]) == key(api) and "the address of api (NIC api-nic)" in card["reason"], card
+    assert "It also cut batch (NIC batch-nic): not read since." in card["reason"], card["reason"]
     note = next(e for e in _orphan_cards() if e["id"] == old["id"])["resolution"]
-    assert note.endswith("coupe désormais api (carte api-nic), batch (carte batch-nic) (U1O)."), note
+    assert note.endswith("now cuts api (NIC api-nic), batch (NIC batch-nic) (U1O)."), note
     _watch_pass(c, "human_only")
     assert [e["id"] for e in _orphan_cards() if e["status"] == "pending"] == [card["id"]]
     monkeypatch.setattr(f.network.network_interfaces, "list_all", listing)      # the listing whole again
@@ -714,7 +714,7 @@ def test_an_nsg_whose_attached_nic_is_missing_from_the_listing_keeps_its_orphans
     before = _glorfindel_rules(f)
     _watch_pass(c)
     assert _glorfindel_rules(f) == before
-    assert _orphan_cards() and all("Gardée : une carte attachée à ce NSG manque" in e["reason"]
+    assert _orphan_cards() and all("Kept: une carte attachée à ce NSG manque" in e["reason"]
                                    for e in _orphan_cards())
 
 
@@ -755,7 +755,7 @@ def test_read_only_credentials_leave_it_at_the_alert(monkeypatch):
     (actions._ISOLATION_STATE_DIR.parent / "orphan_alerts.json").unlink()
     sweep_orphan_rules(c, AutonomyConfig(default="non_disruptive"))
     assert _glorfindel_rules(f) == before and not tried
-    assert _orphan_cards() and all("lecture seule" in e["reason"] for e in _orphan_cards())
+    assert _orphan_cards() and all("Read-only rights" in e["reason"] for e in _orphan_cards())
 
 
 def test_a_removal_that_fails_keeps_the_card(monkeypatch):
@@ -768,7 +768,7 @@ def test_a_removal_that_fails_keeps_the_card(monkeypatch):
     cards = _orphan_cards()
     assert cards and all(e["status"] == "pending" and e["severity"] == "high" for e in cards)
     assert "az network nsg rule delete" in cards[0]["suggested_steps"][0]
-    assert "Glorfindel n'a pas pu la retirer" in cards[0]["reason"]
+    assert "Glorfindel could not remove it" in cards[0]["reason"]
 
 
 def test_remove_orphan_rule_refuses_what_find_kept():
@@ -918,7 +918,7 @@ def test_the_rule_of_a_recreated_nic_of_a_vm_glorfindel_holds_stays(monkeypatch,
                            and o["kept"] == "la VM visée (web) est isolée ou bloquée par Glorfindel" for o in orphans)
     _watch_pass(c, "full_auto" if rid != WEB.lower() else "non_disruptive")
     assert open_flows(_world_view(f), WEB) == held
-    assert _orphan_cards() and all("Gardée : la VM visée (web) est isolée" in e["reason"] for e in _orphan_cards())
+    assert _orphan_cards() and all("Kept: la VM visée (web) est isolée" in e["reason"] for e in _orphan_cards())
 
 
 def test_a_pre_l24_name_hashed_on_another_case_is_held_by_the_vm(monkeypatch):
@@ -1182,8 +1182,8 @@ def test_a_rule_cutting_a_held_vm_and_another_is_narrowed_to_the_held_ones(monke
     assert all(_side(g["rules"][n]) == ["10.0.0.4"] for n in web), {n: _side(g["rules"][n]) for n in web}
     cards = _orphan_cards()
     assert cards and all(e["status"] == "resolved" for e in cards), cards
-    assert all("réduite par Glorfindel à 10.0.0.4" in (e.get("resolution") or "")
-               and "retirée" not in (e.get("resolution") or "") for e in cards), [e.get("resolution") for e in cards]
+    assert all("narrowed by Glorfindel to 10.0.0.4" in (e.get("resolution") or "")
+               and "removed" not in (e.get("resolution") or "") for e in cards), [e.get("resolution") for e in cards]
 
 
 def test_in_human_only_the_card_says_to_narrow_never_to_delete(monkeypatch):
@@ -1198,9 +1198,9 @@ def test_in_human_only_the_card_says_to_narrow_never_to_delete(monkeypatch):
     assert any(s.startswith("az network nsg rule update") and s.endswith("-address-prefixes 10.0.0.4")
                for s in steps), steps
     assert not any(s.startswith("az network nsg rule delete") for s in steps), steps
-    assert any(s.startswith("Ou donner à api") and s.endswith("la watch la réduit seule.") for s in steps), steps
-    assert not any("retire la règle seule" in s for s in steps), steps
-    assert all("jamais la retirer entière" in e["reason"] for e in cards), [e["reason"] for e in cards]
+    assert any(s.startswith("Or give api") and s.endswith("the watch narrows it alone.") for s in steps), steps
+    assert not any("removes the rule alone" in s for s in steps), steps
+    assert all("never remove it whole" in e["reason"] for e in cards), [e["reason"] for e in cards]
 
 
 def test_the_sweep_locks_the_held_vm_too_while_it_narrows(monkeypatch):
@@ -1346,7 +1346,7 @@ def test_a_card_whose_address_passed_keeps_waiting_while_its_successor_is_refuse
     (card,) = [e for e in _orphan_cards() if e["status"] == "pending"]
     assert key(card["resource_id"]) == key(api)
     closed = next(e for e in _orphan_cards() if e["id"] == old["id"])
-    assert closed["status"] == "resolved" and closed["resolution"].startswith("Remplacée"), closed
+    assert closed["status"] == "resolved" and closed["resolution"].startswith("Replaced"), closed
 
 
 def test_a_card_said_before_the_turn_keeps_waiting_while_its_successor_is_refused(monkeypatch):
@@ -1365,3 +1365,16 @@ def test_a_card_said_before_the_turn_keeps_waiting_while_its_successor_is_refuse
     assert card["id"] != old["id"] and perimeter in card["reason"]
     closed = next(e for e in _orphan_cards() if e["id"] == old["id"])
     assert "(I5Q)" in closed["resolution"], closed
+
+
+@pytest.mark.parametrize("words", ["notre règle", "our rule"])
+def test_a_card_naming_the_turned_rule_is_read_in_either_language(words):
+    """ENG1c: the turned rule a kept deny waits behind (I5Q), named on its card as providers/azure/turned.py
+    writes it — French today, English once its lot passes, a card filed before in French: read in both. A
+    substring is still not a name (the perimeter's name begins every VM rule of its IP)."""
+    from glorfindel.orphans import OUR_RULE, _names
+    o = {"turned": {"rule": "glorfindel-block-192-31-196-7"}}
+    assert OUR_RULE == ("notre règle ", "our rule ")
+    assert _names(f"Kept: {words} glorfindel-block-192-31-196-7 (nsg-subnet), …", o)
+    assert not _names(f"Kept: {words} glorfindel-block-192-31-196-7-web-nic (nsg-subnet), …", o)
+    assert not _names("Kept: glorfindel-block-192-31-196-7 (nsg-subnet), …", o)
