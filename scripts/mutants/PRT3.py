@@ -12,13 +12,19 @@ the base of the volume read on the occurrences, not their hourly rate (M8435). A
 review (decision of Jonathan, 30/11): a root shell or ADM1's list given a motif (M8460), a client's rule or another
 technique (M8461), how sudo ran dropped (M8462), a program where anyone may write (M8463), the program's word read
 « # » (M8464), any word starting with / read as a path (M8465), the system's trees read as file names (M8466), the
-config unreadable taken for an empty list (M8467). M8390–M8401, M8428–M8435 and M8460–M8467, measured by
-tests/unit/test_gate_exceptions.py.
+config unreadable taken for an empty list (M8467). The fourth review made the motif an allowlist and let only a date
+change (decisions of Jonathan, 30/11, glorfindel/gate_allowlist.py): M8428 and M8460 re-anchored (a number that is no
+date read « <date> »; ADM1's list behind the allowlist), M8429 and M8430 on the new reading of sudo's fields, M8463 to
+M8465 on the allowlist (a relative argument, the program's directory, a tree anyone may write); then the message not
+ASCII (M8495), a blank that is no space (M8496), the report by short name (M8497), a terminal (M8498), an unknown
+option (M8499), tar -I (M8500), rsync -e (M8501), find -delete (M8502). M8390–M8401, M8428–M8435, M8460–M8467 and
+M8495–M8502, measured by tests/unit/test_gate_exceptions.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
 """
 GX = "glorfindel/gate_exceptions.py"
+GA = "glorfindel/gate_allowlist.py"
 DQ = "glorfindel/decision_queue.py"
 
 _T = "tests/unit/test_gate_exceptions.py::"
@@ -60,15 +66,15 @@ MUTANTS = [
     ("M8401", "a refusal taken as an acceptance: the exception lives seven days all the same (PRT3)", GX,
      '        elif answer == "accepted":\n',
      '        elif answer in ("accepted", "refused"):\n'),
-    ("M8428", "an address in a file's name read as « # »: a copy to another host's name passes as the job's (PRT3 "
-     "review)", GX,
-     '    if any(part in (".", "..") for part in token.split("/")[1:]) or _ADDRESS.search(name):\n',
-     '    if any(part in (".", "..") for part in token.split("/")[1:]):\n'),
+    ("M8428", "a number that is no valid date read as « <date> »: dump-12345678 passes as another (PRT3 review, "
+     "Jonathan 30/11)", GX,
+     "    return _DATE.sub(lambda m: DATE if _a_date(m.group()) else m.group(), name)\n",
+     "    return _DATE.sub(DATE, name)\n"),
     ("M8429", "a sudo line that hands on ENV= given a motif: LD_PRELOAD passes as the cron's (PRT3 review)", GX,
-     '    if any(f.startswith("ENV=") for f in items):\n        return None\n', ""),
+     '        if not eq or not _KEY.fullmatch(key) or value != value.strip() or ";" in value or key == "ENV":\n',
+     '        if not eq or not _KEY.fullmatch(key) or value != value.strip() or ";" in value:\n'),
     ("M8430", "the users sudo ran as left out of the motif: USER=postgres passes as USER=root (PRT3 review)", GX,
-     '    return " ; ".join(f for f in items if f != "TTY=unknown")\n',
-     '    return " ; ".join(f for f in items if f != "TTY=unknown" and not f.startswith("USER="))\n'),
+     "        out.append(item)\n", '        if key != "USER":\n            out.append(item)\n'),
     ("M8431", "a waiter back late loses its arrival and its age: the 120 s no longer hold (PRT3 review)", DQ,
      "        for k in [k for k, w in self._waiting.items() if now > w[1] + ORDER_STALE_S + ORDER_AGE_S]:\n",
      "        for k in [k for k, w in self._waiting.items() if now > w[1] + ORDER_STALE_S]:\n"),
@@ -83,10 +89,10 @@ MUTANTS = [
     ("M8435", "the base read on the occurrences: a card judged a week late lifts the jump to 21 an hour (PRT3 review)",
      GX, "    base = min(hourly(e) for e in cards)\n",
      '    base = max(1, min(int(e.get("occurrences") or 1) for e in cards))\n'),
-    ("M8460", "a root shell or a command of ADM1's list given a motif: three sudo -i judged false alarms propose "
-     "an exception (decision of 30/11, « Jamais »)", GX,
-     "    if how is None or command is None or _WRITABLE.search(line.command) or _sensitive(line.command):\n",
-     "    if how is None or command is None or _WRITABLE.search(line.command):\n"),
+    ("M8460", "ADM1's list no longer held behind the allowlist: cat /etc/shadow given a motif (decision of 30/11, "
+     "« Jamais »)", GX,
+     "    if how is None or command is None or not admitted(line.command) or _sensitive(line.command):\n",
+     "    if how is None or command is None or not admitted(line.command):\n"),
     ("M8461", "a client's rule, another technique given a motif: only the shipped sudo reader may (PRT3 review)", GX,
      '    if rule != SUDO_RULE or str(data.get("ttp") or "") != SUDO_TTP or not row or row.get("OmittedRows"):\n',
      '    if not rule or not row or row.get("OmittedRows"):\n'),
@@ -94,15 +100,15 @@ MUTANTS = [
      "review)", GX,
      '    return {"rule": rule, "account": line.account, "how": how, "command": command}\n',
      '    return {"rule": rule, "account": line.account, "how": "", "command": command}\n'),
-    ("M8463", "a program where anyone may write given a motif: /tmp/backup.sh excepted (PRT3 review)", GX,
-     "    if how is None or command is None or _WRITABLE.search(line.command) or _sensitive(line.command):\n",
-     "    if how is None or command is None or _sensitive(line.command):\n"),
-    ("M8464", "the program's word read as « # »: backup2 passes as backup3 (PRT3 review)", GX,
-     '    return " ".join(t if i in program else _word(t) for i, t in enumerate(tokens))\n',
-     '    return " ".join(_word(t) for t in tokens)\n'),
-    ("M8465", "any word that starts with / read as a path: //dev/sda1 passes as //dev/sda9 (PRT3 review)", GX,
-     "    if not _PATH.fullmatch(token) or token.startswith(_SYSTEM):\n",
-     '    if not token.startswith("/") or token.startswith(_SYSTEM):\n'),
+    ("M8463", "a relative argument admitted: tar … data, read from wherever sudo ran (PRT3 review, the allowlist)",
+     GA, "    return (allowed_path(word) or (spec.remote and bool(_REMOTE.fullmatch(word)))\n",
+     '    return (allowed_path(word) or not word.startswith("/") or (spec.remote and bool(_REMOTE.fullmatch(word)))\n'),
+    ("M8464", "the program's directory not checked: /usr/local/bin/tar admitted as tar (PRT3 review, the allowlist)",
+     GA, "    if folder not in PROGRAM_DIRS or posixpath.normpath(program) != program or name not in PROGRAMS:\n",
+     "    if posixpath.normpath(program) != program or name not in PROGRAMS:\n"),
+    ("M8465", "an argument in a tree anyone may write admitted: tar czf /tmp/a.tgz, a PWD in /home (PRT3 review, "
+     "the allowlist)", GA,
+     '    return not any(bare == t or bare.startswith(t + "/") for t in OPEN_TREES)\n', "    return True\n"),
     ("M8466", "the system's trees read as file names: /proc/self/fd/1 passes as fd/2, /net/nas1 as nas2 (PRT3 "
      "review)", GX,
      '_SYSTEM = ("/dev/", "/proc/", "/sys/", "/etc/", "/net/", "/run/")\n', '_SYSTEM = ("/dev/",)\n'),
@@ -110,6 +116,29 @@ MUTANTS = [
      "review)", GX,
      "    except Exception:\n        return True\n    return expected_sudo.sensitive(command, extra) is not None\n",
      "    except Exception:\n        extra = ()\n    return expected_sudo.sensitive(command, extra) is not None\n"),
+    ("M8495", "the message not held to ASCII: an account in another alphabet given a motif (PRT3 review)", GX,
+     '    if row.get("ProcessName") != "sudo" or not isinstance(msg, str) or not msg.isascii() \\\n',
+     '    if row.get("ProcessName") != "sudo" or not isinstance(msg, str) \\\n'),
+    ("M8496", "a blank that is no space admitted: a tab in a field of sudo given a motif (PRT3 review)", GX,
+     '            or any(c.isspace() and c != " " for c in msg):\n', "            or False:\n"),
+    ("M8497", "the report counts by the VM's short name: two VMs of one name in two groups added up (PRT3 review)",
+     GX, '            vm = str(e.get("vm") or "")             # by the VM\'s full id: two VMs of one name apart\n',
+     '            vm = str(e.get("vm") or "").rsplit("/", 1)[-1]\n'),
+    ("M8498", "a terminal admitted: an interactive sudo, a pager, given a motif (decision of 30/11, the allowlist)",
+     GX, '            if value != "unknown":\n                return None                     # a terminal: never a job '
+         'planned\n', ""),
+    ("M8499", "an unknown option of a listed program admitted (PRT3 review, the allowlist)", GA,
+     "                return False                    # an unknown long option: no motif\n",
+     "                pass\n"),
+    ("M8500", "tar -I admitted: a compressor of one's own runs as root (PRT3 review, the allowlist)", GA,
+     '                flags="cxtzjJavpkhW", valued="fC", old_style=True,\n',
+     '                flags="cxtzjJavpkhW", valued="fCI", old_style=True,\n'),
+    ("M8501", "rsync -e admitted: a remote shell of one's own runs as root (PRT3 review, the allowlist)", GA,
+     '                  "--rsync-path)", flags="avzrlptgoDHAXhPnuWSxqc", remote=True,\n',
+     '                  "--rsync-path)", flags="avzrlptgoDHAXhPnuWSxqc", valued="e", remote=True,\n'),
+    ("M8502", "find -delete admitted: a walk that removes what it finds (PRT3 review, the allowlist)", GA,
+     '_FIND_FLAGS = _f("-print", "-print0", "-prune", "-o", "-a", "-not", "-xdev", "-mount", "-daystart", "-empty", "-L",\n',
+     '_FIND_FLAGS = _f("-delete", "-print", "-print0", "-prune", "-o", "-a", "-not", "-xdev", "-mount", "-daystart", "-empty", "-L",\n'),
 ]
 TESTS = {
     "M8390": _T + "test_two_false_alarms_propose_nothing_the_third_does",
@@ -124,20 +153,28 @@ TESTS = {
     "M8399": _T + "test_the_gravity_first_always_a_compromise_on_a_standard_vm_before_a_grave_one_on_an_essential",
     "M8400": _T + "test_accepted_it_sets_aside_the_motif_seven_days_counted_never_silent",
     "M8401": _T + "test_refused_nothing_changes_and_it_is_proposed_again_only_after_three_new_false_alarms",
-    "M8428": _T + "test_what_gives_a_power_is_never_normalized",
-    "M8429": _T + "test_sudo_says_every_field_before_the_command_and_env_has_no_motif",
-    "M8430": _T + "test_sudo_says_every_field_before_the_command_and_env_has_no_motif",
+    "M8428": _T + "test_a_number_that_is_no_date_is_never_normalized",
+    "M8429": _T + "test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none",
+    "M8430": _T + "test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none",
     "M8431": _T + "test_a_late_waiter_keeps_its_age_the_120_s_hold_even_when_it_comes_back_late",
     "M8432": _T + "test_a_card_folded_outside_a_decision_in_flight_is_mixed",
     "M8433": _T + "test_a_refusal_is_never_forgotten_after_fifty_other_ends",
     "M8434": _T + "test_a_proposal_closed_without_an_answer_is_a_refusal_said_and_listed_with_its_card",
     "M8435": _T + "test_the_base_is_the_lowest_hourly_rate_of_the_false_alarms",
-    "M8460": _T + "test_three_root_shells_judged_false_alarms_propose_nothing",
+    "M8460": _T + "test_adm1s_list_still_holds_behind_the_allowlist",
     "M8461": _T + "test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule",
-    "M8462": _T + "test_sudo_says_every_field_before_the_command_and_env_has_no_motif",
-    "M8463": _T + "test_a_program_or_a_script_where_anyone_may_write_has_no_motif",
-    "M8464": _T + "test_what_gives_a_power_is_never_normalized",
-    "M8465": _T + "test_what_gives_a_power_is_never_normalized",
-    "M8466": _T + "test_what_gives_a_power_is_never_normalized",
+    "M8462": _T + "test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none",
+    "M8463": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8464": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8465": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8466": _T + "test_what_is_admitted_is_kept_to_the_character",
     "M8467": _T + "test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_motif",
+    "M8495": _T + "test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule",
+    "M8496": _T + "test_a_field_with_a_blank_that_is_no_space_or_out_of_ascii_has_no_motif",
+    "M8497": _T + "test_the_report_counts_by_the_vms_full_id_two_vms_of_one_name_apart",
+    "M8498": _T + "test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none",
+    "M8499": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8500": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8501": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8502": _T + "test_never_a_motif_outside_the_allowlist",
 }

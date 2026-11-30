@@ -1,0 +1,203 @@
+"""PRT3 (#1308): the allowlist of the gate's motif — decision of Jonathan, 30/11 (« Une liste blanche »).
+
+A sudo command may have a motif (glorfindel/gate_exceptions.py) only when it is admitted here, narrow by
+construction: what is not listed is refused, in doubt.
+
+- **the program** is an absolute path already in normal form (no ``.``, ``..`` nor ``//``), right under
+  ``/usr/bin/``, ``/usr/sbin/``, ``/bin/`` or ``/sbin/``, and its name is one of `PROGRAMS`: programs that open no
+  shell and run none, each with a line that says why;
+- **each option** is one its entry lists — an unknown option, or one that takes a program (``tar -I``,
+  ``--use-compress-program``, ``-F``, ``--info-script``, ``--new-volume-script``, ``--to-command``,
+  ``--checkpoint-action``, ``--rsh-command``; ``rsync -e``, ``--rsh``, ``--rsync-path``; ``find -exec``,
+  ``-execdir``, ``-ok``, ``-okdir``, ``-delete``), is never listed: no motif. A long option's value is given with
+  ``=`` only;
+- **each argument** — a word that is not an option (for ``pg_dump`` and ``mysqldump``, a database's name may be
+  one), or an option's value with a ``/`` — is an absolute path in
+  normal form (`allowed_path`), outside the trees anyone may write or that are no files (`OPEN_TREES`: ``/home``,
+  ``/root``, ``/tmp``, ``/var/tmp``, ``/dev``, ``/proc``, ``/sys``, ``/run``, ``/var/run``, ``/var/lock``,
+  ``/var/crash``, ``/usr/tmp``); never relative (an rsync remote, ``host:/path``, the only other form); no word
+  carries a character of the shell (``;|&$`<>(){}'"\\!~``).
+"""
+from __future__ import annotations
+
+import posixpath
+import re
+from dataclasses import dataclass
+
+PROGRAM_DIRS = ("/usr/bin", "/usr/sbin", "/bin", "/sbin")
+OPEN_TREES = ("/home", "/root", "/tmp", "/var/tmp", "/dev", "/proc", "/sys", "/run", "/var/run", "/var/lock",
+              "/var/crash", "/usr/tmp")
+_PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*/?")
+_REMOTE = re.compile(r"(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+:(?:/[A-Za-z0-9._+-]+)*/?")
+_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
+_SHELL_CHARS = set(";|&$`<>(){}'\"\\!~")
+
+
+@dataclass(frozen=True)
+class Spec:
+    why: str
+    flags: str = ""                         # short options without a value
+    valued: str = ""                        # short options that take one (the rest of the word, or the next)
+    long_flags: frozenset = frozenset()
+    long_valued: frozenset = frozenset()    # given as --name=value only
+    old_style: bool = False                 # tar: its first word may bundle its letters without a dash
+    remote: bool = False                    # rsync: host:/path is an argument
+    names: bool = False                     # pg_dump, mysqldump: an argument is a database's name, never a path
+
+
+def _f(*names: str) -> frozenset:
+    return frozenset(names)
+
+
+_COMPRESS = dict(flags="cdkfvqt123456789", long_flags=_f("stdout", "decompress", "keep", "force", "verbose", "quiet",
+                                                        "test"))
+PROGRAMS: dict[str, Spec] = {
+    "tar": Spec("archives files: no option that runs a program is listed (-I, -F, --to-command, --checkpoint-action…)",
+                flags="cxtzjJavpkhW", valued="fC", old_style=True,
+                long_flags=_f("create", "extract", "list", "gzip", "bzip2", "xz", "zstd", "auto-compress", "verbose",
+                              "preserve-permissions", "same-owner", "numeric-owner", "one-file-system",
+                              "ignore-failed-read", "sparse", "totals", "verify"),
+                long_valued=_f("file", "directory", "exclude", "exclude-from", "listed-incremental", "warning")),
+    "gzip": Spec("compresses a file, runs nothing", **_COMPRESS),
+    "gunzip": Spec("decompresses a file, runs nothing", **_COMPRESS),
+    "bzip2": Spec("compresses a file, runs nothing", **_COMPRESS),
+    "xz": Spec("compresses a file, runs nothing; -T its threads", valued="T", **_COMPRESS),
+    "zstd": Spec("compresses a file, runs nothing; -T its threads", valued="T", **_COMPRESS),
+    "cp": Spec("copies files, runs nothing", flags="arRpfvunxd", valued="t",
+               long_flags=_f("archive", "recursive", "no-clobber", "update", "verbose", "one-file-system",
+                             "preserve"),
+               long_valued=_f("preserve", "target-directory")),
+    "rsync": Spec("copies files; no option that names the remote shell or program is listed (-e, --rsh, "
+                  "--rsync-path)", flags="avzrlptgoDHAXhPnuWSxqc", remote=True,
+                  long_flags=_f("archive", "verbose", "compress", "recursive", "delete", "delete-after",
+                                "numeric-ids", "partial", "hard-links", "acls", "xattrs", "one-file-system", "sparse",
+                                "stats", "human-readable", "checksum", "inplace", "times", "perms"),
+                  long_valued=_f("exclude", "exclude-from", "include", "bwlimit", "timeout")),
+    "mkdir": Spec("makes a directory; no -m: never a mode", flags="pv", long_flags=_f("parents", "verbose")),
+    "cat": Spec("reads a file, runs nothing", flags="n"),
+    "ls": Spec("lists a directory, runs nothing", flags="lahRtrSd1i", long_flags=_f("all", "human-readable")),
+    "du": Spec("measures a tree, runs nothing", flags="shxcab", valued="d",
+               long_flags=_f("summarize", "human-readable", "one-file-system", "total"),
+               long_valued=_f("max-depth")),
+    "df": Spec("measures the file systems, runs nothing", flags="hTPia",
+               long_flags=_f("human-readable", "print-type", "portability", "local")),
+    "find": Spec("walks a tree; never -exec, -execdir, -ok, -okdir, -delete nor -fprint: it runs and writes nothing"),
+    "pg_dump": Spec("dumps a PostgreSQL database to a file, runs nothing", flags="cCOxvsw", valued="UhpdFfZnNtTj",
+                    names=True,
+                    long_flags=_f("no-owner", "clean", "create", "verbose", "schema-only", "data-only",
+                                  "no-privileges", "if-exists"),
+                    long_valued=_f("username", "host", "port", "dbname", "format", "file", "compress", "schema",
+                                   "table", "jobs")),
+    "mysqldump": Spec("dumps a MySQL database to a file, runs nothing; no --defaults-file nor --plugin-dir",
+                      valued="uhPr", names=True,
+                      long_flags=_f("single-transaction", "all-databases", "databases", "quick", "routines",
+                                    "triggers", "events", "no-tablespaces", "lock-tables", "add-drop-table",
+                                    "skip-lock-tables", "hex-blob"),
+                      long_valued=_f("user", "host", "port", "result-file", "default-character-set")),
+}
+# find: its predicates with a value, and without one. Never -exec, -execdir, -ok, -okdir, -delete, -fprint*, -fls.
+_FIND_VALUED = _f("-name", "-iname", "-type", "-mtime", "-mmin", "-size", "-maxdepth", "-mindepth", "-newer", "-user",
+                  "-group", "-perm")
+_FIND_FLAGS = _f("-print", "-print0", "-prune", "-o", "-a", "-not", "-xdev", "-mount", "-daystart", "-empty", "-L",
+                 "-P", "-H")
+
+
+def allowed_path(path: str) -> bool:
+    """An absolute path in normal form (a trailing « / » aside), outside `OPEN_TREES`."""
+    if not _PATH.fullmatch(path):
+        return False
+    bare = path.rstrip("/") or "/"
+    if posixpath.normpath(bare) != bare:
+        return False
+    return not any(bare == t or bare.startswith(t + "/") for t in OPEN_TREES)
+
+
+def _argument(word: str, spec: Spec) -> bool:
+    return (allowed_path(word) or (spec.remote and bool(_REMOTE.fullmatch(word)))
+            or (spec.names and bool(_NAME.fullmatch(word))))
+
+
+def _value(value: str) -> bool:
+    """An option's value: a path is held to `allowed_path`; any other text, as it is."""
+    return "/" not in value or allowed_path(value)
+
+
+def _find(args: list[str]) -> bool:
+    i = 0
+    while i < len(args) and args[i] in ("-L", "-P", "-H"):
+        i += 1
+    starts = 0
+    while i < len(args) and not args[i].startswith("-"):
+        if not allowed_path(args[i]):
+            return False
+        starts, i = starts + 1, i + 1
+    while i < len(args):
+        a = args[i]
+        if a in _FIND_FLAGS:
+            i += 1
+        elif a in _FIND_VALUED and i + 1 < len(args) and _value(args[i + 1]):
+            i += 2
+        else:
+            return False
+    return starts > 0
+
+
+def _options(args: list[str], spec: Spec) -> bool:
+    i, values, words = 0, [], []
+    if spec.old_style and args and not args[0].startswith("-"):
+        letters = args[0]
+        if not letters or any(c not in spec.flags + spec.valued for c in letters):
+            return False
+        need = sum(1 for c in letters if c in spec.valued)
+        if len(args) < 1 + need:
+            return False
+        values += args[1:1 + need]
+        i = 1 + need
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            words += args[i + 1:]
+            break
+        if a.startswith("--"):
+            name, eq, val = a[2:].partition("=")
+            if not eq and name in spec.long_flags:
+                pass
+            elif eq and name in spec.long_valued:
+                values.append(val)
+            else:
+                return False                    # an unknown long option: no motif
+        elif a.startswith("-") and len(a) > 1:
+            j = 1
+            while j < len(a):
+                c = a[j]
+                if c in spec.flags:
+                    j += 1
+                    continue
+                if c in spec.valued:
+                    if j + 1 < len(a):
+                        values.append(a[j + 1:])
+                    elif i + 1 < len(args):
+                        i += 1
+                        values.append(args[i])
+                    else:
+                        return False
+                    break
+                return False                    # an unknown short option: no motif
+        else:
+            words.append(a)
+        i += 1
+    return all(_value(v) for v in values) and all(_argument(w, spec) for w in words)
+
+
+def admitted(command: str) -> bool:
+    """May this sudo command have a motif? (module docstring)"""
+    words = command.split(" ")
+    if not words or any(not w or _SHELL_CHARS & set(w) for w in words):
+        return False
+    program = words[0]
+    folder, _, name = program.rpartition("/")
+    if folder not in PROGRAM_DIRS or posixpath.normpath(program) != program or name not in PROGRAMS:
+        return False
+    if name == "find":
+        return _find(words[1:])
+    return _options(words[1:], PROGRAMS[name])

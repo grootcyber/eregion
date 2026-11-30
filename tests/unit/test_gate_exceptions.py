@@ -53,8 +53,15 @@ def _det(rule: str = "sudo-privilege-escalation", ttp: str = "T1548.003", *, vm:
 def _sudo(command: str = "/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data",
           account: str = "backup", **kw) -> dict:
     """The bench VM's scheduled backup (cron, 02:00): sudo's line, as the shipped rule reads it."""
-    msg = f"{account} : PWD=/home/{account} ; USER=root ; COMMAND={command}"
+    msg = f"{account} : PWD=/var/backups ; USER=root ; COMMAND={command}"      # Debian's « backup »: its home
     return _det(row={"Computer": "vm-example-01", "ProcessName": "sudo", "SyslogMessage": msg}, **kw)
+
+
+def _line(fields: str, command: str = "/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data",
+          account: str = "backup", **kw) -> dict:
+    """A sudo line of the shipped rule, with its fields before COMMAND= as given."""
+    return _det(row={"Computer": "vm-example-01", "ProcessName": "sudo",
+                     "SyslogMessage": f"{account} : {fields}COMMAND={command}"}, **kw)
 
 
 def _ransomware(**kw) -> dict:
@@ -95,7 +102,9 @@ def _false_alarm(card_id: str) -> None:
 
 
 def _night(gate, clock, graph, n: int, **kw) -> tuple:
+    """Night n: the backup's archive named by its own date (2026-11-1n), as the cron writes it."""
     clock.t += NIGHT
+    kw.setdefault("command", f"/usr/bin/tar czf /var/backups/vm-example-01-202611{10 + n:02d}.tgz /srv/data")
     return decide_or_card(_sudo(sid=str(n), **kw), graph, gate)
 
 
@@ -259,93 +268,137 @@ def test_a_low_detection_is_never_ranked_it_never_waits(monkeypatch):
 
 # ── the motif ─────────────────────────────────────────────────────────────────────────────────────
 
-def test_the_motif_is_the_rule_the_account_how_and_the_command_with_its_file_names_dated():
+def test_the_motif_is_the_line_exactly_only_a_date_in_a_files_name_may_change():
     m = gx.motif_of(_sudo())
-    assert m == {"rule": "sudo-privilege-escalation", "account": "backup", "how": "PWD=/home/backup ; USER=root",
-                 "command": "/usr/bin/tar czf /var/backups/vm-example-#-#.tgz /srv/data"}
-    assert gx.motif_of(_sudo("/usr/bin/tar czf /var/backups/vm-example-01-20261128.tgz /srv/data")) == m
-    assert gx.motif_of(_sudo("/usr/bin/rm -rf /var/backups/vm-example-01-20261128.tgz")) != m
-    assert gx.motif_of(_sudo(account="admin"))["account"] == "admin"
+    assert m == {"rule": "sudo-privilege-escalation", "account": "backup", "how": "PWD=/var/backups ; USER=root",
+                 "command": "/usr/bin/tar czf /var/backups/vm-example-01-<date>.tgz /srv/data"}
+    for other_night in ("vm-example-01-20261128.tgz", "vm-example-01-2026-11-28.tgz"):
+        dated = gx.motif_of(_sudo(f"/usr/bin/tar czf /var/backups/{other_night} /srv/data"))
+        assert dated["command"].endswith("vm-example-01-<date>.tgz /srv/data")
+    assert gx.motif_of(_sudo("/usr/bin/tar czf /var/backups/vm-example-01-202611280230.tgz /srv/data"))["command"] \
+        == "/usr/bin/tar czf /var/backups/vm-example-01-<date>.tgz /srv/data"
+    assert gx.motif_of(_sudo("/usr/bin/tar czf /var/backups/vm-example-02-20261128.tgz /srv/data")) != m
+    assert gx.motif_of(_sudo(account="admin")) != m
 
 
-def _line(fields: str, command: str = "/usr/bin/tar czf /var/backups/vm-example-01-20261127.tgz /srv/data",
-          account: str = "backup", **kw) -> dict:
-    return _det(row={"Computer": "vm-example-01", "ProcessName": "sudo",
-                     "SyslogMessage": f"{account} : {fields}COMMAND={command}"}, **kw)
+@pytest.mark.parametrize("name", [
+    "dump-1234.tgz",              # a number
+    "dump-12345678.tgz",          # eight digits, no date
+    "dump-20261340.tgz",          # a month 13
+    "dump-20260230.tgz",          # 30 February
+    "dump-202611272560.tgz",      # 25:60
+    "dump-2026-1127.tgz",         # half a dash form
+])
+def test_a_number_that_is_no_date_is_never_normalized(name):
+    """Only a valid date may change (Jonathan, 30/11); a number, a size, a counter stays as it is."""
+    m = gx.motif_of(_sudo(f"/usr/bin/tar czf /var/backups/{name} /srv/data"))
+    assert m is not None and "<date>" not in m["command"]
+    other = name.replace("2026", "2027").replace("1234", "1235").replace("5678", "5679")
+    assert gx.motif_of(_sudo(f"/usr/bin/tar czf /var/backups/{other} /srv/data")) != m
 
 
 @pytest.mark.parametrize("one,other", [
     ("/usr/bin/rsync -a /srv/ backup@10.0.0.5:/b", "/usr/bin/rsync -a /srv/ backup@203.0.113.66:/b"),
-    ("/usr/bin/curl http://10.0.0.5:8080/", "/usr/bin/curl http://198.51.100.7:4444/"),
-    ("/usr/bin/chmod 0644 /srv/f", "/usr/bin/chmod 4755 /srv/f"),
-    ("/usr/bin/dd if=/dev/sda1 of=/var/backups/disk.img count=10", "/usr/bin/dd if=/dev/sda9 of=/var/backups/disk.img count=99999"),
-    ("/usr/bin/cat /dev/sda1", "/usr/bin/cat /dev/sda9"),
     ("/usr/bin/cp /srv/x /srv/backup/10.0.0.5", "/usr/bin/cp /srv/x /srv/backup/203.0.113.66"),
-    ("/usr/bin/nc -l 4444", "/usr/bin/nc -l 8080"),
-    ("/usr/bin/tar czf /var/2026/x.tgz", "/usr/bin/tar czf /var/2027/x.tgz"),          # a directory stays
-    ("/usr/bin/echo>&1", "/usr/bin/echo>&2"),
-    ("/usr/bin/echo x >&1", "/usr/bin/echo x >&2"),
-    ("/usr/bin/cat //dev/sda1", "/usr/bin/cat //dev/sda9"),
-    ("/usr/bin/cat /proc/1234/environ", "/usr/bin/cat /proc/5678/environ"),
-    ("/usr/bin/cat /proc/self/fd/1", "/usr/bin/cat /proc/self/fd/2"),
-    ("/usr/bin/ls /net/nas1", "/usr/bin/ls /net/nas2"),
-    ("/usr/bin/ls /sys/block/sda1", "/usr/bin/ls /sys/block/sda2"),
-    ("/usr/bin/ls /run/lock1", "/usr/bin/ls /run/lock2"),
-    ("/usr/bin/cp /srv/x /srv/./a-1.tgz", "/usr/bin/cp /srv/x /srv/./a-2.tgz"),
-    ("/usr/local/bin/backup2 /var/backups/a-1.tgz", "/usr/local/bin/backup3 /var/backups/a-1.tgz"),     # the program
-    ("/usr/bin/nice -n 10 /usr/local/bin/backup2 /x", "/usr/bin/nice -n 10 /usr/local/bin/backup3 /x"),   # past a wrapper
+    ("/usr/bin/tar czf /var/2026/x.tgz /srv", "/usr/bin/tar czf /var/2027/x.tgz /srv"),     # a directory stays
+    ("/usr/bin/cat /etc/app20261127.conf", "/usr/bin/cat /etc/app20261128.conf"),         # the system's trees
+    ("/usr/bin/ls /net/nas20261127", "/usr/bin/ls /net/nas20261128"),
+    ("/usr/bin/du -s /srv/a", "/usr/bin/du -h /srv/a"),
+    ("/usr/bin/xz -T2 /var/backups/a.tar", "/usr/bin/xz -T8 /var/backups/a.tar"),
 ])
-def test_what_gives_a_power_is_never_normalized(one, other):
-    """An address, a host:port, a mode, a counter, a device, a directory, the system's trees, a program: as they are
-    (review of PRT3, the reviewer's probes)."""
+def test_what_is_admitted_is_kept_to_the_character(one, other):
     a, b = gx.motif_of(_sudo(one)), gx.motif_of(_sudo(other))
-    assert a is not None and a != b
+    assert a is not None and b is not None and a != b
 
 
-@pytest.mark.parametrize("command", [
-    "/usr/bin/cp /srv/x /srv/a-١.tgz",                 # an Arabic digit: no motif, never read « # »
-    "/usr/bin/cp /srv/x /srv/a b",                # a blank that is no ASCII space
-    "/usr/bin/tar\tczf /var/backups/a-1.tgz",          # a tab
-    "/usr/bin/tar  czf /var/backups/a-1.tgz",          # two spaces
-    "/usr/bin/cat /etc/sudoers.d/10-app",              # sudoers, and /etc/
+# The reviewer's probes (tour 3) and more: none of them ever has a motif — a card each time.
+CRON = "PWD=/srv ; USER=root ; "
+TTY = "TTY=pts/0 ; PWD=/srv ; USER=root ; "
+NEVER = [
+    (CRON, "/usr/bin/setarch x86_64 /bin/bash"), (CRON, "/usr/bin/valgrind /bin/bash"),
+    (CRON, "/usr/bin/perf stat /bin/bash"), (CRON, "/usr/bin/setpriv --reuid=0 /bin/bash"),
+    (CRON, "/usr/bin/python3 -i /opt/jobs/check.py"), (CRON, "/usr/bin/python3 -m code"),
+    (CRON, "/usr/bin/python3 /opt/jobs/report-20261127.py"), (CRON, "/usr/bin/perl -d /opt/jobs/check.pl"),
+    (CRON, "/usr/bin/irb"), (CRON, "/usr/bin/node -i"), (TTY, "/usr/bin/systemctl status nginx"),
+    (TTY, "/usr/bin/journalctl -u nginx"), (TTY, "/usr/bin/git log"), (CRON, "/usr/bin/git -C /srv/app log"),
+    (TTY, "/usr/bin/mysql"), (TTY, "/usr/bin/sqlite3 /srv/db"), (CRON, "/usr/bin/expect -f /opt/x.exp"),
+    (CRON, "/home/admin/bin/nightly.sh"), ("PWD=/tmp ; USER=root ; ", "./backup.sh"), (CRON, "./backup.sh"),
+    (CRON, "/var/lock/backup.sh"), (CRON, "/run/lock/backup.sh"), (CRON, "/var/crash/job.sh"),
+    (CRON, "/usr/tmp/job.sh"), (CRON, "/var/run/user/1000/job"), (CRON, "/./tmp/job.sh"), (CRON, "../../tmp/job.sh"),
+    (CRON, "/usr/bin/tar xzf /home/admin/inbox/release-20261127.tgz -C /srv/app"),
+    (CRON, "/usr/bin/dpkg -i /srv/pkgs/agent-1.2.3.deb"), (CRON, "/usr/bin/cp /home/admin/build/tool /usr/local/bin/tool"),
+    (CRON, "/usr/bin/tar -xf /srv/a.tar --to-command=/bin/sh"), (CRON, "/usr/bin/rsync -e /srv/x.sh /srv a:/b"),
+    (CRON, "/usr/bin/rsync --rsh=/srv/x.sh /srv a:/b"), (CRON, "/usr/bin/rsync --rsync-path=/srv/x /srv a:/b"),
+    (CRON, "/usr/bin/tar -cf /var/backups/a-1.tar --use-compress-program=/srv/x.sh /srv"),
+    (CRON, "/usr/bin/tar -I /srv/z.sh -cf /var/backups/a-20261127.tar /srv"),
+    (CRON, "/usr/bin/tar -cf /var/backups/a.tar -F /srv/x.sh /srv"),
+    (CRON, "/usr/bin/tar -cf /var/backups/a.tar --checkpoint-action=exec=/srv/x /srv"),
+    (CRON, "/usr/bin/find /srv -name x -exec /bin/sh"), (CRON, "/usr/bin/find /srv -delete"),
+    (CRON, "/usr/bin/find /srv -execdir /srv/x"),
+    (CRON, "/usr/bin/zip /var/backups/a-1.zip /srv -T -TT /srv/x.sh"), (CRON, "/usr/sbin/logrotate -f /srv/rot.conf"),
+    (CRON, "/usr/bin/docker run --rm -v /:/host alpine chroot /host"), (CRON, "/usr/bin/ssh -o ProxyCommand=/srv/x x"),
+    (CRON, "/usr/bin/make -C /srv/proj"), (CRON, "/bin/bash"), (CRON, "/usr/bin/vim.basic /srv/notes"),
+    (CRON, "/usr/bin/vim.tiny /srv/notes"), (CRON, "/usr/bin/editor /srv/notes"), (CRON, "/usr/bin/pager /var/log/x"),
+    (CRON, "/usr/bin/ed /srv/notes"), (CRON, "/usr/bin/emacs /srv/notes"), (CRON, "/usr/bin/most /var/log/x"),
+    (CRON, "/usr/bin/w3m /srv/x.html"), (CRON, "/usr/bin/scp -S /srv/x.sh a b"), (CRON, "/usr/bin/sqlite3 /srv/db .shell"),
+    (CRON, "/usr/bin/openssl req -engine /srv/x.so"), (CRON, "/usr/bin/apt-get update -o APT::Update::Pre-Invoke::=/srv/x"),
+    (CRON, "/usr/sbin/service ../../srv/x.sh"), (CRON, "/usr/bin/run-parts /srv/parts"),
+    (CRON, "/usr/bin/flock /srv/x /bin/bash"), (CRON, "/usr/bin/time /bin/bash"), (CRON, "/usr/bin/ionice -c3 /bin/bash"),
+    (CRON, "/usr/bin/env -S bash"), (CRON, "/usr/local/bin/tar czf /var/backups/a.tgz /srv"),
+    (CRON, "/usr/bin/../bin/tar czf /var/backups/a.tgz /srv"), (CRON, "//usr/bin/tar czf /var/backups/a.tgz /srv"),
+    (CRON, "/usr/bin/tar czf /var/backups/a.tgz /srv --unknown-option"), (CRON, "/usr/bin/tar czf /var/backups/a.tgz data"),
+    (CRON, "/usr/bin/tar czf /var/backups/a.tgz /srv/../home/admin"), (CRON, "/usr/bin/mkdir -m 4755 /srv/x"),
+    (CRON, "/usr/bin/cat /etc/shadow"), (CRON, "/usr/bin/cp /srv/job /etc/cron.d/job"),
+    (CRON, "/usr/bin/cat /dev/sda1"), (CRON, "/usr/bin/cat /proc/self/environ"),
+    (CRON, "/usr/bin/tar czf /tmp/a.tgz /srv"), (CRON, "/usr/bin/tar czf /root/a.tgz /srv"),
+    (CRON, "/usr/bin/echo x >&1"), (CRON, "/usr/bin/cat /srv/a;id"),
+    ("TTY=pts/0 ; PWD=/var/backups ; USER=root ; ", "/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv"),
+    ("PWD=/home/backup ; USER=root ; ", "/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv"),
+    ("PWD=/var/tmp ; USER=root ; ", "/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv"),
+    ("PWD=/srv/work  ; USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),        # a value that ends blank
+    ("PWD=/srv/work; ; USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),       # « ; » in a value
+    ("PWD=/srv ; ENV=PATH=/srv/bin ; USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),
+    ("USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),                       # no PWD
+]
+
+
+@pytest.mark.parametrize("fields,command", NEVER)
+def test_never_a_motif_outside_the_allowlist(fields, command):
+    assert gx.motif_of(_line(fields, command, account="admin")) is None
+
+
+def test_the_allowlist_admits_the_bench_jobs_shapes():
+    for command in ("/usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv/data",
+                    "/bin/tar -czf /var/backups/a.tgz --exclude=*.tmp /srv",
+                    "/usr/bin/tar --create --gzip --file=/var/backups/a.tgz /srv",
+                    "/usr/bin/rsync -az --delete /srv/ backup@10.0.0.5:/b/",
+                    "/usr/bin/find /var/backups -name *.tgz -mtime +7 -print",
+                    "/usr/bin/gzip -9 /var/backups/a.tar", "/usr/bin/pg_dump -U postgres -Fc -f /var/backups/db.dump db",
+                    "/usr/bin/mysqldump --single-transaction --all-databases --result-file=/var/backups/db.sql"):
+        assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
+    from glorfindel.gate_allowlist import PROGRAMS
+    assert all(spec.why for spec in PROGRAMS.values())
+
+
+@pytest.mark.parametrize("fields", [
+    "PWD=/var/backups\u00a0 ; USER=root ; ", "PWD=/var/back\tups ; USER=root ; ",
+    "PWD=/var/backups ; USER=root ; GROUP=di\u00a0sk ; ", "PWD=/var/backups ; USER=root ; GROUP=di\tsk ; ",
 ])
-def test_unicode_or_a_blank_that_is_no_ascii_space_has_no_motif(command):
-    assert gx.motif_of(_sudo(command)) is None
+def test_a_field_with_a_blank_that_is_no_space_or_out_of_ascii_has_no_motif(fields):
+    assert gx.motif_of(_line(fields)) is None
 
 
-def test_sudo_says_every_field_before_the_command_and_env_has_no_motif():
+def test_sudo_keeps_every_field_before_the_command_tty_unknown_is_none():
     cron = gx.motif_of(_sudo())
-    as_postgres = gx.motif_of(_line("PWD=/home/backup ; USER=postgres ; "))
-    with_tty = gx.motif_of(_line("TTY=pts/0 ; PWD=/home/backup ; USER=root ; "))
-    unknown_tty = gx.motif_of(_line("TTY=unknown ; PWD=/home/backup ; USER=root ; "))
-    elsewhere = gx.motif_of(_line("PWD=/srv/other ; USER=root ; "))
-    group = gx.motif_of(_line("PWD=/home/backup ; USER=root ; GROUP=disk ; "))
-    spaces = gx.motif_of(_line("PWD=/home/backup USER=root "))       # as the agent writes it: one motif
-    assert as_postgres["how"] == "PWD=/home/backup ; USER=postgres" and as_postgres != cron
-    assert with_tty["how"] == "TTY=pts/0 ; PWD=/home/backup ; USER=root" and with_tty != cron
-    assert unknown_tty == cron                                         # TTY=unknown: no terminal
-    assert elsewhere != cron and group != cron and group["how"].endswith("GROUP=disk")
-    assert spaces == cron
-    assert gx.motif_of(_line("PWD=/home/backup ; ENV=LD_PRELOAD=/tmp/x.so ; USER=postgres ; ")) is None
-    assert gx.motif_of(_line("PWD=/home/backup ; ENV=PATH=/srv/bin ; USER=root ; ")) is None
-
-
-@pytest.mark.parametrize("command", [
-    "/bin/bash",                                       # sudo -i, sudo -s: COMMAND= the shell
-    "/usr/bin/su -",
-    "/usr/bin/python3",                                # an interpreter without a script
-    "/usr/bin/vim /srv/notes",                         # an editor that opens a shell
-    "/usr/bin/less /var/log/syslog",                   # a pager
-    "/usr/bin/cat /etc/shadow",
-    "/usr/sbin/visudo",
-    "/usr/bin/chmod 4755 /usr/local/bin/x",            # setuid
-    "/usr/bin/tee -a /root/.ssh/authorized_keys",
-    "/usr/bin/crontab -e",
-    "/usr/bin/cp /srv/job /etc/cron.d/job",
-])
-def test_a_root_shell_or_a_command_of_adm1s_list_is_never_excepted(command):
-    """Decision of Jonathan, 30/11 (« Jamais »): it stays a card each time, as ADM1 decided."""
-    assert gx.motif_of(_sudo(command)) is None
+    assert gx.motif_of(_line("TTY=unknown ; PWD=/var/backups ; USER=root ; ")) == cron
+    assert gx.motif_of(_line("TTY=pts/0 ; PWD=/var/backups ; USER=root ; ")) is None      # a terminal: never a motif
+    assert gx.motif_of(_line("PWD=/var/backups USER=root ")) == cron                  # as the agent writes it
+    as_postgres = gx.motif_of(_line("PWD=/var/backups ; USER=postgres ; "))
+    group = gx.motif_of(_line("PWD=/var/backups ; USER=root ; GROUP=disk ; "))
+    elsewhere = gx.motif_of(_line("PWD=/srv ; USER=root ; "))
+    assert as_postgres["how"] == "PWD=/var/backups ; USER=postgres" and as_postgres != cron
+    assert group["how"].endswith("GROUP=disk") and group != cron and elsewhere != cron
+    assert gx.motif_of(_line("PWD=/var/backups ; ENV=LD_PRELOAD=/srv/x.so ; USER=root ; ")) is None
 
 
 def test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_motif(monkeypatch):
@@ -356,16 +409,13 @@ def test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_mo
     assert gx.motif_of(_sudo()) is None
 
 
-@pytest.mark.parametrize("command", [
-    "/tmp/backup.sh",
-    "/usr/bin/python3 /var/tmp/backup.py",
-    "/dev/shm/x /var/backups/a-1.tgz",
-    "/run/user/1000/job",
-    "/run/shm/job",
-    "/usr/bin/env FOO=1 /tmp/job",
-])
-def test_a_program_or_a_script_where_anyone_may_write_has_no_motif(command):
-    assert gx.motif_of(_sudo(command)) is None
+def test_adm1s_list_still_holds_behind_the_allowlist():
+    """`expected_sudo.sensitive`, a defense more: a listed program on a sensitive file has no motif."""
+    for command in ("/usr/bin/cat /etc/shadow", "/usr/bin/cp /srv/job /etc/cron.d/job",
+                    "/usr/bin/cat /srv/.ssh/authorized_keys", "/usr/bin/cp /srv/x /etc/sudoers.d/app"):
+        assert gx.motif_of(_line(CRON, command)) is None, command
+    from glorfindel.gate_allowlist import admitted
+    assert admitted("/usr/bin/cat /etc/shadow")            # admitted by the list: only ADM1's guard holds it
 
 
 def test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule():
@@ -376,16 +426,22 @@ def test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_r
     columns = _det(row={"LoginAccount": "svc", "AuditCommand": "/usr/bin/tar czf /var/backups/a-1.tgz"})
     other_emitter = _det(row={**_sudo()["raw_signal"]["first_result_row"], "ProcessName": "logger"})
     other_ttp = {**_sudo(), "ttp": "T1059.004"}
-    for data in (auditd, client, columns, other_emitter, other_ttp):
+    non_ascii = _sudo(account="bаckup")                 # a Cyrillic « а »
+    for data in (auditd, client, columns, other_emitter, other_ttp, non_ascii):
         assert gx.motif_of(data) is None
 
 
-def test_three_root_shells_judged_false_alarms_propose_nothing():
-    """sudo -i, three nights, three « False alarm »: never a proposal (decision of Jonathan, 30/11)."""
+@pytest.mark.parametrize("command,account", [
+    ("/bin/bash", "admin"),                                         # sudo -i
+    ("/usr/bin/setarch x86_64 /bin/bash", "admin"),
+    ("/usr/bin/docker run --rm -v /:/host alpine chroot /host", "admin"),
+])
+def test_three_root_shells_judged_false_alarms_propose_nothing(command, account):
+    """Three nights, three « False alarm »: never a proposal (decisions of Jonathan, 30/11)."""
     clock, graph = _Clock(), _Graph()
     gate = DecisionGate(clock=clock)
     for n in (1, 2, 3):
-        state, _why, _w = _night(gate, clock, graph, n, command="/bin/bash", account="admin")
+        state, _why, _w = _night(gate, clock, graph, n, command=command, account=account)
         assert state is not None
         card = _cards("low_confidence")[-1]
         assert "motif" not in card
@@ -607,7 +663,8 @@ def test_a_grave_technique_is_never_set_aside_whatever_the_state_says():
     """A state that excepts the very row of a grave detection: it still goes on, and breaks the VM's exceptions."""
     rid = _vm().lower()
     motif = gx.motif_of(_sudo())
-    data = {**_sudo(), "ttp": "T1486"}                  # the backup's very row, forged grave: its exception's key
+    data = _sudo(severity="critical")                   # the backup's very row, critical: its motif the job's
+    assert gx.motif_of(data) == motif                   # only the gravity's guard holds it
     now = datetime.now(timezone.utc)
     x = {**motif, "vm": rid, "base": 99, "recent": [], "set_aside": 0, "accepted_at": now.isoformat(),
          "expires_at": (now + timedelta(days=7)).isoformat()}
@@ -690,6 +747,12 @@ def test_the_bench_backup_three_false_alarms_proposed_accepted_its_term_then_a_j
     assert gx.refresh() == 1
     proposal = _cards(gx.PROPOSAL_TYPE)[0]
     assert "seven days" in proposal["reason"] and "Never a grave technique" in proposal["reason"]
+    # Exactly what will be set aside — two nights of different dates are one line — and when the three were seen.
+    line = "backup : PWD=/var/backups ; USER=root ; COMMAND=/usr/bin/tar czf /var/backups/vm-example-01-<date>.tgz /srv/data"
+    assert f"« {line} »" in proposal["reason"] and proposal["gate_exception"]["line"] == line
+    assert len(proposal["gate_exception"]["seen"]) == 3 and proposal["reason"].count(" UTC") >= 3
+    assert "another command" in proposal["reason"] and "another account" in proposal["reason"]
+    assert "a terminal" in proposal["reason"] and "a script" in proposal["reason"]
     escalations.answer_exception(proposal["id"], True)
     gx.refresh()
     for n in (4, 5):
@@ -879,3 +942,17 @@ def test_a_late_waiter_keeps_its_age_the_120_s_hold_even_when_it_comes_back_late
     gate.spent(other, {"signal": other}, ticket)
     assert gate.admit(newer, order=(0, 0))[0] == "order"
     assert gate.admit(old, order=(1, 0))[0] == ""
+
+
+def test_the_report_counts_by_the_vms_full_id_two_vms_of_one_name_apart():
+    now = datetime.now(timezone.utc)
+    a = _vm("vm-same").lower()
+    b = a.replace("rg-example", "rg-other")
+    motif = gx.motif_of(_sudo())
+    live = {**motif, "base": 100, "recent": [], "set_aside": 0, "accepted_at": now.isoformat(),
+            "expires_at": (now + timedelta(days=1)).isoformat()}
+    gx._save({**gx._fresh(now), "exceptions": {gx.key_of(a, motif): {**live, "vm": a},
+                                               gx.key_of(b, motif): {**live, "vm": b}}})
+    for vm, sid in ((a, "7"), (b, "8"), (b, "9")):
+        assert gx.screen(_sudo(sid=sid, vm=vm)).startswith(gx.SET_ASIDE)
+    assert gx.summary()["by_vm"] == {a: 1, b: 2}

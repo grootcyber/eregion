@@ -1,20 +1,25 @@
 """PRT3 (#1308): the gate's exceptions — proposed by Glorfindel, accepted by a human, dated, broken by
 themselves; and the detections they set aside, said, never silent (decisions of Jonathan, 23/11 and 29/11).
 
-**The motif** (`motif_of`), narrow by construction — in doubt, none. **Only the shipped sudo rule gives one**
-(`sudo-privilege-escalation`, technique T1548.003, a row whose emitter is sudo, read by ADM1's `expected_sudo.parse`):
-its rule, the account, **how** (every field sudo writes before COMMAND= — TTY, PWD, USER, GROUP, CHROOT, any other —
-as it writes them, one « ; » between; ``TTY=unknown`` is no terminal) and the command. In the command, the words of
-the program (the first, or every word past a wrapper of `expected_sudo._programs`) stay as they are; in any other
-word, a run of ``[0-9]`` is read ``#`` only in the last part of an absolute path that is ASCII, made of
-``A-Za-z0-9._+-`` segments (no ``//``, no ``.`` nor ``..``), outside ``/dev/``, ``/proc/``, ``/sys/``, ``/etc/``,
-``/net/``, ``/run/``, and with no IPv4 in that name. Everything else stays as it is: an address, a ``host:port``, a
-number alone, ``count=``, a device, a directory. **Never a motif** (decision of Jonathan, 30/11, « Jamais »): a root
-shell or a command of ADM1's sensitive list (`expected_sudo.sensitive`, the config's `sensitive_commands`
-included; the config unreadable, none); a line with ``ENV=``; a program or a script under ``/tmp/``,
-``/var/tmp/``, ``/dev/shm/``, ``/run/shm/``, ``/run/user/``; any character outside ASCII, any blank but the ASCII
-space, two spaces together; auditd's rows; a client's rule; a row without a command, beyond `COMMAND_KEPT`, or a
-summary of several rows. So the bench's nightly ``sudo tar czf /var/backups/vm-01-20261127.tgz`` is one motif.
+**The motif** (`motif_of`): « exclude the alert if it is exactly the same, else it is a card » (Jonathan, 30/11) —
+an allowlist, narrow by construction (decision of Jonathan, 30/11, « Une liste blanche »). **Only the shipped sudo
+rule gives one** (`sudo-privilege-escalation`, T1548.003, a row whose emitter is sudo, read by ADM1's
+`expected_sudo.parse`), and only when all of this holds:
+- **no terminal**: ``TTY=unknown`` or none — a job planned; a real TTY, no motif;
+- **sudo's fields** (`_how`), cut only on sudo's own separator (`` ; ``, or the one space before ``KEY=``): each
+  ``KEY=value``, none that ends or starts with a blank or holds « ; »; ``ENV=``, no motif; a ``PWD`` that is an
+  allowed path (glorfindel/gate_allowlist.py); every field kept as it is, ``TTY=unknown`` aside;
+- **the command is admitted by the allowlist** (`gate_allowlist.admitted`): the program an absolute path in normal
+  form right under ``/usr/bin``, ``/usr/sbin``, ``/bin``, ``/sbin``, one of `gate_allowlist.PROGRAMS` (programs
+  that open no shell and run none); only the options its entry lists (never one that takes a program); every
+  argument an absolute path outside the trees anyone may write; never a script — the line does not say what it does;
+- **ADM1's sensitive list** (`expected_sudo.sensitive`, the config's `sensitive_commands`; the config unreadable,
+  no motif) holds behind it, a defense more;
+- **the whole message** is ASCII, with no blank but the space, no two spaces together.
+**Only a date may change**: ``YYYYMMDD``, ``YYYY-MM-DD`` or ``YYYYMMDDHHMM``, a valid one, in the last part of a
+path, read ``<date>``; everything else — the VM, the rule, the account, sudo's fields, the command, any other number —
+must be the same to the character. auditd's rows and a client's rule have no motif. So the bench's nightly
+``sudo /usr/bin/tar czf /var/backups/vm-01-20261127.tgz /srv``, without a terminal, is one motif.
 
 **Proposed** (`refresh`, the watch's pass every minute): after `PROPOSE_AFTER` (3) verdicts « False
 alarm » — a « wrong » whose cause is ``false_alarm`` (VRD1) — on three cards of one VM, one rule, one
@@ -85,16 +90,20 @@ MOTIF_KEYS = ("rule", "account", "how", "command")
 # The one reader that gives a motif: the shipped sudo rule, its rows sudo's own (decision of Jonathan, 30/11; the
 # review of PRT3). auditd's rows, a client's rule, any other reading: no motif.
 SUDO_RULE = "sudo-privilege-escalation"
-# A program run from a directory anyone may write, or a script it runs from there: never one motif with the job's.
-_WRITABLE = re.compile(r"(?:^|[^A-Za-z0-9._+-])/(?:var/tmp|tmp|dev/shm|run/shm|run/user)(?:/|$)")
 # The only word a run of digits is read « # » in: an absolute path, ASCII, no « // », no « . » nor « .. » segment —
 # outside the system's own trees.
 _PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*")
 _SYSTEM = ("/dev/", "/proc/", "/sys/", "/etc/", "/net/", "/run/")
-_DIGITS = re.compile(r"[0-9]+")
+# The only thing that may change (Jonathan, 30/11: « exclure l'alerte si c'est exactement la même »): a date in a
+# file's name — YYYYMMDD, YYYY-MM-DD or YYYYMMDDHHMM, a valid one, no digit on either side. Any other run of digits
+# (a number, a size, a counter) stays as it is.
+_DATE = re.compile(r"(?<![0-9])(?:[0-9]{12}|[0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?![0-9])")
+DATE = "<date>"
 _ADDRESS = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+")     # an IPv4 in a file's name: kept whole
-# sudo's fields before COMMAND=, cut where sudo writes them apart: « ; », or a space before the next KEY=.
-_FIELDS = re.compile(r"\s*;\s*|\s+(?=[A-Z][A-Z_]*=)")
+# sudo's fields before COMMAND=, cut only where sudo writes them apart: the literal « ; », or — as the agent writes
+# them — the one space before the next KEY=.
+_AGENT_SPLIT = re.compile(r" (?=[A-Z][A-Z_]*=)")
+_KEY = re.compile(r"[A-Z][A-Z_]*")
 
 _LOCK = threading.Lock()
 _UNREADABLE_SAID: set[str] = set()
@@ -105,14 +114,29 @@ _IN_FLIGHT: contextvars.ContextVar = contextvars.ContextVar("prt3_motif", defaul
 
 # ── the motif ─────────────────────────────────────────────────────────────────────────────────────
 
+def _a_date(text: str) -> bool:
+    """YYYYMMDD, YYYY-MM-DD or YYYYMMDDHHMM that is a real date (and time)."""
+    digits = text.replace("-", "")
+    try:
+        datetime(int(digits[:4]), int(digits[4:6]), int(digits[6:8]),
+                 int(digits[8:10] or 0), int(digits[10:12] or 0))
+    except ValueError:
+        return False
+    return len(text) != 10 or (text[4] == "-" and text[7] == "-")
+
+
+def _dated(name: str) -> str:
+    return _DATE.sub(lambda m: DATE if _a_date(m.group()) else m.group(), name)
+
+
 def _word(token: str) -> str:
-    """One word of a command: a run of digits read as ``#`` in a file's name only (module docstring)."""
+    """One word of a command: a date read as ``<date>`` in a file's name only (module docstring)."""
     if not _PATH.fullmatch(token) or token.startswith(_SYSTEM):
         return token
     head, _, name = token.rpartition("/")
     if any(part in (".", "..") for part in token.split("/")[1:]) or _ADDRESS.search(name):
         return token
-    return f"{head}/{_DIGITS.sub('#', name)}"
+    return f"{head}/{_dated(name)}"
 
 
 def normalized(command) -> str | None:
@@ -128,12 +152,29 @@ def normalized(command) -> str | None:
 
 
 def _how(fields: str) -> str | None:
-    """sudo's fields before COMMAND=, as it writes them (TTY, PWD, USER, GROUP, CHROOT, any other): its separators
-    one « ; »; « TTY=unknown » is no terminal; ENV= — a variable handed on — no motif."""
-    items = [f for f in _FIELDS.split(fields.strip(" ;")) if f]
-    if any(f.startswith("ENV=") for f in items):
+    """sudo's fields before COMMAND=, as it writes them (PWD, USER, GROUP, CHROOT, any other), one « ; » between —
+    or None, no motif: a terminal (a TTY but « unknown »: a job planned has none), ENV= (a variable handed on), a
+    field not KEY=value, a value that ends or starts with a blank or holds « ; », a PWD out of the allowlist's
+    trees, none. Its characters, ASCII and no blank but the space, are held on the whole message (`motif_of`)."""
+    from glorfindel.gate_allowlist import allowed_path
+    text = fields[:-3] if fields.endswith(" ; ") else fields[:-1] if fields.endswith(" ") else None
+    if not text:
         return None
-    return " ; ".join(f for f in items if f != "TTY=unknown")
+    items, out = [i for part in text.split(" ; ") for i in _AGENT_SPLIT.split(part)], []
+    for item in items:
+        key, eq, value = item.partition("=")
+        if not eq or not _KEY.fullmatch(key) or value != value.strip() or ";" in value or key == "ENV":
+            return None
+        if key == "TTY":
+            if value != "unknown":
+                return None                     # a terminal: never a job planned
+            continue
+        if key == "PWD" and not allowed_path(value):
+            return None
+        out.append(item)
+    if not any(i.startswith("PWD=") for i in out):
+        return None
+    return " ; ".join(out)
 
 
 def _sensitive(command: str) -> bool:
@@ -165,8 +206,9 @@ def motif_of(data) -> dict | None:
     line = parse(msg)
     if line is None:
         return None
+    from glorfindel.gate_allowlist import admitted
     how, command = _how(line.fields), normalized(line.command)
-    if how is None or command is None or _WRITABLE.search(line.command) or _sensitive(line.command):
+    if how is None or command is None or not admitted(line.command) or _sensitive(line.command):
         return None
     if not line.account or len(line.account) > ACCOUNT_KEPT or not line.account.isprintable():
         return None
@@ -490,20 +532,24 @@ def _propose(state: dict, key: str, cards: list[dict], now: datetime) -> None:
     m, last = cards[-1]["motif"], cards[-1]
     base = min(hourly(e) for e in cards)
     vm = _vm(last.get("resource_id"))
+    seen = [str(e.get("first_seen") or e.get("timestamp") or "?")[:16].replace("T", " ") + " UTC" for e in cards]
     p = {**{k: m[k] for k in MOTIF_KEYS}, "vm": vm, "resource_id": str(last.get("resource_id")),
-         "base": base, "cards": [str(e.get("id")) for e in cards], "proposed_at": now.isoformat()}
+         "base": base, "cards": [str(e.get("id")) for e in cards], "seen": seen, "proposed_at": now.isoformat()}
+    line = f"{m['account']} : {m['how']} ; COMMAND={m['command']}"
     p["card"] = escalations.record(
         signal_id=f"gate-exception-{key}-{now.strftime('%Y%m%dT%H%M%S')}", resource_id=p["resource_id"], action="",
         escalation_type=PROPOSAL_TYPE, rule_name=m["rule"], ttp=str(last.get("ttp") or ""), severity="low", source="real",
-        reason=(f"{len(cards)} false alarms on this VM, rule {m['rule']}, account {m['account'] or '—'}"
-                f"{' (' + m['how'] + ')' if m['how'] else ''}, command {m['command']}. Glorfindel proposes an exception: for seven days, a detection of this rule, "
-                "this VM and this motif is set aside — no call to the model, no card — and counted. It breaks by "
-                f"itself on a grave technique on the VM, a different motif of the rule, or more than {VOLUME_FACTOR * base} "
-                "in an hour. Never a grave technique."),
+        reason=(f"{len(cards)} false alarms on this VM, rule {m['rule']}, at {', '.join(seen)}. Glorfindel proposes an "
+                f"exception for seven days: exactly this sudo line is set aside — no call to the model, no card — and "
+                f"counted: « {line} », where only {DATE} may change (a valid date in a file's name). Everything else "
+                "always alerts: another command, another argument, another account, another field of sudo (PWD, "
+                "USER…), a terminal, a script. It breaks by itself on a grave technique on the VM, a different motif "
+                f"of the rule, or more than {VOLUME_FACTOR * base} in an hour. Never a grave technique."),
         suggested_steps=["Accept: the exception lives seven days from now, the detections it sets aside are counted.",
                          "Refuse: nothing changes; it is proposed again only after three new false alarms.",
                          "Nothing until you answer: every detection still goes to the model."],
-        gate_exception={**p, "key": key, "lifetime_days": LIFETIME_S // 86400, "volume_max": VOLUME_FACTOR * base})
+        gate_exception={**p, "key": key, "line": line, "lifetime_days": LIFETIME_S // 86400,
+                        "volume_max": VOLUME_FACTOR * base})
     state["proposals"][key] = p
     _journal("proposed", {**p, "key": key}, now, cards=p["cards"])
 

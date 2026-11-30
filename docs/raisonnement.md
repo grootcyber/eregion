@@ -538,7 +538,7 @@ flowchart LR
   le neuf avant le déjà traité (un incident ouvert sur la VM pour la même technique) ; puis l'arrivée ; après
   120 s d'attente, la gravité et l'arrivée seules. L'ordre ne fait qu'attendre un instant une décision moins
   bien rangée : il n'admet jamais au-delà de la place de PRT1. **Les exceptions** : au 3ᵉ verdict « False
-  alarm » sur une même VM, une même règle et un même motif (une ligne sudo du lecteur livré : le compte, ses champs, la commande dont seuls les chiffres d'un nom de fichier se lisent `#` ; jamais un shell root ni la liste sensible d'ADM1, décision du 30/11), jamais au 2ᵉ,
+  alarm » sur une même VM, une même règle et un même motif (exactement la même ligne sudo, d'un programme de la liste blanche, sans terminal ; seule une date dans un nom de fichier peut changer ; jamais un script, un shell root ni la liste sensible d'ADM1, décisions du 30/11), jamais au 2ᵉ,
   Glorfindel propose une exception sur une carte ; acceptée par un humain, elle vit 7 jours dans l'état de la
   watch et écarte ces détections sans appel au modèle — comptées, dites, jamais en silence ; elle se casse seule
   sur une technique grave, un motif différent ou un saut de volume (plus de 3 fois sa base dans l'heure), et ne
