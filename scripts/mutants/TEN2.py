@@ -13,6 +13,7 @@ Forme chargée par scripts/mutation_check.py : MUTANTS (id, description, fichier
 TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plage M8771–M8800.
 """
 STRATUS_ENGINE = "annatar/engines/stratus.py"
+STRATUS_ENGINE_RUN = "annatar/runner/engine.py"
 STRATUS_HOST = "annatar/executors/stratus_host.py"
 ORODRUIN = "eregion_core/orodruin.py"
 DIR_TF = "infra/orodruin/dir_tenant_guardrails.tf"
@@ -34,6 +35,15 @@ _DIR_INCOMPLETE = f"{_TAS}::test_stratus_dir_env_refuses_an_incomplete_native_cr
 _DIR_MI = f"{_TAS}::test_stratus_dir_env_refuses_a_credential_that_is_orodruins_managed_identity"
 _DIR_EXEC_ENV = f"{_TAS}::test_the_executor_env_uses_the_dedicated_tenant_for_a_directory_technique"
 _DIR_BRIDGE = f"{_TAS}::test_the_directory_run_refuses_on_the_bridge_without_the_dedicated_tenant"
+# TEN2 révision (relecture 5.5) : la garde durcie (GUID, toutes les sources), l'env nettoyé, la
+# branche annuaire du moteur, la sonde Graph None, l'identité du plan de contrôle.
+_DIR_GUID = f"{_TAS}::test_assert_directory_tenant_requires_a_guid_dedicated_tenant"
+_DIR_GUID_REAL = f"{_TAS}::test_assert_directory_tenant_requires_guid_real_tenants"
+_DIR_ANY_SRC = f"{_TAS}::test_assert_directory_tenant_refuses_a_real_tenant_from_any_source"
+_DIR_ENV_R2B = f"{_TAS}::test_the_executor_env_strips_the_r2b_federation_for_a_directory_technique"
+_DIR_ENGINE = f"{_TAS}::test_run_stratus_directory_runs_the_cycle_without_a_resource_group"
+_DIR_PROBE = f"{_TAS}::test_a_directory_technique_carries_no_graph_probe"
+_DIR_CP_IDENT = f"{_TAS}::test_stratus_dir_env_refuses_a_credential_that_is_the_control_plane_identity"
 
 _REAL_RO = f"{_TC}::test_graph_read_only_grants_no_write_on_the_real_tenant"
 _REAL_WRITE = f"{_TC}::test_the_managed_identity_holding_a_directory_write_role_is_refused"
@@ -41,7 +51,9 @@ _REAL_ROLE = f"{_TC}::test_a_directory_role_in_the_token_is_refused_on_the_real_
 
 _TF_PRECOND = f"{_TF}::test_a_precondition_refuses_pointing_at_the_real_tenant"
 _TF_LIGHTHOUSE = (f"{_TF}::test_the_lighthouse_definition_grants_only_log_analytics_reader_on_the_"
-                  "single_workspace")
+                  "subscription")
+_TF_LIGHTHOUSE_ASSIGN = (f"{_TF}::test_the_lighthouse_assignment_scopes_to_the_dedicated_workspace_"
+                         "resource_group")
 _TF_DIAG = f"{_TF}::test_the_entra_diagnostic_routes_audit_categories_to_the_dedicated_workspace"
 _TF_SEED = f"{_TF}::test_the_seed_users_are_only_posed_with_a_domain_and_an_out_of_repo_password"
 
@@ -55,12 +67,12 @@ MUTANTS = [
      "technique runs with EREGION_STRATUS_DIR_TENANT unset, so it could write the real directory "
      "(TEN2)", STRATUS_ENGINE, "    if not dir_tenant:", "    if dir_tenant:"),
     ("M8773", "the real tenant is no longer required to prove non-equality — a directory run with "
-     "EREGION_TENANT_ID unset arms although the dedicated tenant cannot be proven different (TEN2)",
-     STRATUS_ENGINE, "    if not real_tenant:", "    if real_tenant:"),
+     "no tenant source arms although the dedicated tenant cannot be proven different (TEN2)",
+     STRATUS_ENGINE, "    if not reals:", "    if reals:"),
     ("M8774", "the dedicated-tenant non-equality check is inverted — a directory technique runs "
      "with the dedicated tenant EQUAL to the real one, writing the real directory (TEN2)",
-     STRATUS_ENGINE, "    if dir_tenant.lower() == real_tenant.lower():",
-     "    if dir_tenant.lower() != real_tenant.lower():"),
+     STRATUS_ENGINE, "        if dir_tenant.lower() == value.lower():",
+     "        if dir_tenant.lower() != value.lower():"),
     ("M8775", "the directory guard's inert check is inverted — a control-plane technique is guarded "
      "(and refused) while a directory one slips past unguarded (TEN2)",
      STRATUS_ENGINE,
@@ -80,10 +92,10 @@ MUTANTS = [
      "to the managed identity or the real tenant instead of failing closed (TEN2)",
      STRATUS_ENGINE, "    if not client_id or not (secret or cert):",
      "    if not client_id and not (secret or cert):"),
-    ("M8779", "the credential-vs-managed-identity check is inverted — a directory run acts as "
-     "Orodruin's managed identity (the credential equal to the MI's) instead of its native app "
-     "(TEN2)", STRATUS_ENGINE, "    if mi_client and client_id.lower() == mi_client.lower():",
-     "    if mi_client and client_id.lower() != mi_client.lower():"),
+    ("M8779", "the credential-vs-inherited-identity check is inverted — a directory run acts as an "
+     "inherited identity (the credential equal to it) instead of its native app (TEN2)",
+     STRATUS_ENGINE, "        if other and client_id.lower() == other.lower():",
+     "        if other and client_id.lower() != other.lower():"),
     # ── L'exécuteur (annatar/executors/stratus_host.py) ──
     ("M8780", "the executor no longer uses the dedicated tenant for a directory technique — it "
      "authenticates by the managed identity / the bench instead of the native app (TEN2)",
@@ -120,10 +132,10 @@ MUTANTS = [
      "hold Contributor on the dedicated tenant instead of a read of the single workspace (TEN2)",
      DIR_TF, 'role_definition_id     = "73c42c96-874c-492b-b04d-ab87d138a893"',
      'role_definition_id     = "b24988ac-6180-42a0-ab88-20f7382dd24c"'),
-    ("M8787", "the Lighthouse delegation is scoped beyond the single workspace — the watch would "
-     "read more of the dedicated tenant than the audit workspace (TEN2)", DIR_TF,
-     "  scope              = var.dir_tenant_workspace_id",
-     '  scope              = "/subscriptions/${var.dir_tenant_subscription_id}"'),
+    ("M8787", "the Lighthouse DEFINITION is scoped to the workspace resource — which fails at apply "
+     "(the bug the 5.5 review fixed: the definition belongs on the subscription) (TEN2)", DIR_TF,
+     '  scope = "/subscriptions/${var.dir_tenant_subscription_id}"',
+     "  scope = var.dir_tenant_workspace_id"),
     ("M8788", "the Entra diagnostic routes no category — the audit workspace stays empty and the "
      "watch is blind to the directory technique (TEN2)", DIR_TF,
      "    for_each = toset(var.dir_tenant_audit_categories)", "    for_each = toset([])"),
@@ -131,6 +143,45 @@ MUTANTS = [
      "could seed identities, or they are posed with no password at all (TEN2)", DIR_TF,
      'nonsensitive(var.dir_tenant_seed_password != "")',
      'nonsensitive(var.dir_tenant_seed_password == "")'),
+    # ── La révision (relecture 5.5) : garde durcie, env nettoyé, moteur, sonde, portée Lighthouse ──
+    ("M8790", "the dedicated tenant is no longer required to be a GUID — a verified-domain name (or "
+     "a path) slips past, and could be proven 'different' from the real tenant though it resolves "
+     "to it (TEN2)", STRATUS_ENGINE, "    if not _GUID.fullmatch(dir_tenant):",
+     "    if _GUID.fullmatch(dir_tenant):"),
+    ("M8791", "an inherited real-tenant value no longer has to be a GUID — a non-GUID real tenant is "
+     "compared loosely to the dedicated one instead of failing closed (TEN2)", STRATUS_ENGINE,
+     "        if not _GUID.fullmatch(value):", "        if _GUID.fullmatch(value):"),
+    ("M8792", "only EREGION_TENANT_ID is compared, not every tenant source — a stray ARM_TENANT_ID / "
+     "AZURE_TENANT_ID equal to the dedicated tenant slips past (TEN2)", STRATUS_ENGINE,
+     "    for name in (*_TENANT_SRC, REAL_TENANT_ENV):", "    for name in (REAL_TENANT_ENV,):"),
+    ("M8793", "the inherited env is NOT cleaned for a directory run — the bench subscription and the "
+     "real tenant reach the cross-tenant subprocess instead of the dedicated tenant alone (TEN2)",
+     STRATUS_HOST, "            return {**_directory_base_env(os.environ), **overrides, **identity}",
+     "            return {**os.environ, **overrides, **identity}"),
+    ("M8794", "the AZURE_* prefix is no longer dropped for a directory run — AZURE_SUBSCRIPTION_ID / "
+     "AZURE_FEDERATED_TOKEN_FILE (R2b's assertion) leak into the cross-tenant subprocess (TEN2)",
+     STRATUS_HOST, '_DIR_DROP_PREFIXES = ("ARM_", "AZURE_")', '_DIR_DROP_PREFIXES = ("ARM_",)'),
+    ("M8795", "the engine no longer routes a directory technique to its own path — it falls into the "
+     "control-plane resource_group lock and refuses a run that has no resource group (TEN2)",
+     STRATUS_ENGINE_RUN, "        if is_directory_technique(resolved.technique_id):",
+     "        if False:"),
+    ("M8796", "a directory technique carries a Graph probe again — Orodruin would read the dedicated "
+     "tenant's directory (a cross-tenant bridge § 7 forbids) instead of 'non vérifié' (TEN2)",
+     STRATUS_ENGINE,
+     "        graph_probe=None if is_directory_technique(tid) else _graph_probe(entry),",
+     "        graph_probe=_graph_probe(entry),"),
+    ("M8797", "the control-plane identity (EREGION_STRATUS_CLIENT_ID) is no longer compared — a "
+     "directory credential equal to R2b's control-plane identity slips past (TEN2)", STRATUS_ENGINE,
+     '_MI_CLIENT_SRC = ("ARM_CLIENT_ID", "AZURE_CLIENT_ID", STRATUS_CLIENT_ID_ENV)',
+     '_MI_CLIENT_SRC = ("ARM_CLIENT_ID", "AZURE_CLIENT_ID")'),
+    ("M8798", "the Lighthouse ASSIGNMENT is scoped to the whole subscription, not the dedicated "
+     "workspace resource group — the watch reads far more of the dedicated tenant (TEN2)", DIR_TF,
+     "  scope                    = var.dir_tenant_workspace_rg_id",
+     '  scope                    = "/subscriptions/${var.dir_tenant_subscription_id}"'),
+    ("M8799", "the workspace-in-rg precondition is gone — the delegation's resource group need not "
+     "hold the audit workspace, so the watch could read outside the scope given (TEN2)", DIR_TF,
+     'startswith(lower(var.dir_tenant_workspace_id), "${lower(var.dir_tenant_workspace_rg_id)}/providers/")',
+     "true"),
 ]
 
 TESTS = {
@@ -153,4 +204,14 @@ TESTS = {
     "M8787": _TF_LIGHTHOUSE,
     "M8788": _TF_DIAG,
     "M8789": _TF_SEED,
+    "M8790": _DIR_GUID,
+    "M8791": _DIR_GUID_REAL,
+    "M8792": _DIR_ANY_SRC,
+    "M8793": _DIR_EXEC_ENV,
+    "M8794": _DIR_ENV_R2B,
+    "M8795": _DIR_ENGINE,
+    "M8796": _DIR_PROBE,
+    "M8797": _DIR_CP_IDENT,
+    "M8798": _TF_LIGHTHOUSE_ASSIGN,
+    "M8799": _TF_LIGHTHOUSE_ASSIGN,
 }

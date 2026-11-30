@@ -139,6 +139,24 @@ def test_resolve_accepts_an_entra_id_technique(tmp_path):
     assert [p.name for p in r.phases] == list(PHASES)
 
 
+def test_a_directory_technique_carries_no_graph_probe(tmp_path):
+    """TEN2 (§ 4a): a directory technique runs in the dedicated throwaway tenant, where Orodruin
+    reads nothing — so resolve/describe return no Graph probe even when the catalog declares one
+    ("non vérifié : tenant dédié, Orodruin n'y lit rien"). A control-plane one keeps its probe."""
+    binary, digest = _fake_binary(tmp_path)
+    cat = _catalog(engine_ref=ENTRA_SP, graph_probe={"name": "absent",
+                                                     "read": "/v1.0/applications?$select=id"})
+    r = resolve(ENTRA_SP, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
+                catalog=cat)
+    assert r.graph_probe is None
+    assert describe(ENTRA_SP, catalog=cat)["graph_probe"] is None
+    # the same catalog shape on a control-plane id keeps the probe (the difference is the platform).
+    cat_cp = _catalog(graph_probe={"name": "absent", "read": "/v1.0/applications?$select=id"})
+    r_cp = resolve(TID, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
+                   catalog=cat_cp)
+    assert r_cp.graph_probe is not None
+
+
 # ── The pinned binary is checked at run time (SEC5) ───────────────────────────────────
 
 def test_verify_binary_accepts_the_pinned_bytes(tmp_path):
@@ -387,13 +405,18 @@ def test_the_executor_env_uses_the_federated_identity_over_msi(tmp_path, monkeyp
 
 # ── TEN2 (#857): a DIRECTORY technique runs in the dedicated, throwaway tenant ─────────
 
+# Tenant ids are GUIDs (the guard requires one both sides, fail closed): a dedicated one and the
+# real one, different. Client ids need not be GUIDs (only the comparison matters).
+DEDICATED_TENANT = "d0d0d0d0-d0d0-d0d0-d0d0-d0d0d0d0d0d0"
+REAL_TENANT = "efefefef-efef-efef-efef-efefefefefef"
+
 # A complete directory environment: the dedicated tenant, its native app + a secret, the real
 # tenant to prove non-equality against (docs/design/tenant-test-annuaire.md § 3, § 4).
 DIR_ENV = {
-    "EREGION_STRATUS_DIR_TENANT": "dedicated-tenant",
+    "EREGION_STRATUS_DIR_TENANT": DEDICATED_TENANT,
     "EREGION_STRATUS_DIR_CLIENT_ID": "native-app",
     "EREGION_STRATUS_DIR_CLIENT_SECRET": "a-secret",
-    "EREGION_TENANT_ID": "real-tenant",
+    "EREGION_TENANT_ID": REAL_TENANT,
 }
 
 
@@ -406,18 +429,38 @@ def test_is_directory_technique_distinguishes_entra_from_control_plane():
 
 
 def test_assert_directory_tenant_is_inert_for_a_control_plane_technique():
-    # a control-plane technique needs no directory tenant — the guard says nothing.
+    # a control-plane technique needs no directory tenant — the guard says nothing (even with a
+    # non-GUID tenant, which a directory run would refuse).
     assert_directory_tenant({}, TID)
     assert_directory_tenant({"EREGION_TENANT_ID": "real"}, FIC)
 
 
 def test_assert_directory_tenant_requires_the_dedicated_tenant():
-    # unset or blank EREGION_STRATUS_DIR_TENANT: refuse before any cloud call.
-    with pytest.raises(RuntimeError, match="EREGION_STRATUS_DIR_TENANT"):
-        assert_directory_tenant({"EREGION_TENANT_ID": "real-tenant"}, ENTRA_SP)
-    with pytest.raises(RuntimeError, match="EREGION_STRATUS_DIR_TENANT"):
+    # unset or blank EREGION_STRATUS_DIR_TENANT: refuse before any cloud call. The message is the
+    # "unset" one (distinct from the "not a GUID" branch — a blank must not fall through to it).
+    with pytest.raises(RuntimeError, match="the dedicated test tenant"):
+        assert_directory_tenant({"EREGION_TENANT_ID": REAL_TENANT}, ENTRA_SP)
+    with pytest.raises(RuntimeError, match="the dedicated test tenant"):
         assert_directory_tenant(
-            {"EREGION_STRATUS_DIR_TENANT": "   ", "EREGION_TENANT_ID": "real-tenant"}, ENTRA_SP)
+            {"EREGION_STRATUS_DIR_TENANT": "   ", "EREGION_TENANT_ID": REAL_TENANT}, ENTRA_SP)
+
+
+def test_assert_directory_tenant_requires_a_guid_dedicated_tenant():
+    # a non-GUID dedicated tenant (a verified-domain name, a path) is refused, fail closed: only a
+    # GUID can be proven different from the real tenant.
+    with pytest.raises(RuntimeError, match="not a tenant"):
+        assert_directory_tenant(
+            {"EREGION_STRATUS_DIR_TENANT": "dedicated.onmicrosoft.com",
+             "EREGION_TENANT_ID": REAL_TENANT}, ENTRA_SP)
+
+
+def test_assert_directory_tenant_requires_guid_real_tenants():
+    # an inherited real-tenant value that is not a GUID means the non-equality cannot be proven:
+    # fail closed, rather than compare a GUID to a domain and wave it through.
+    with pytest.raises(RuntimeError, match="not a tenant"):
+        assert_directory_tenant(
+            {"EREGION_STRATUS_DIR_TENANT": DEDICATED_TENANT,
+             "EREGION_TENANT_ID": "real.onmicrosoft.com"}, ENTRA_SP)
 
 
 def test_assert_directory_tenant_refuses_the_real_tenant():
@@ -425,18 +468,28 @@ def test_assert_directory_tenant_refuses_the_real_tenant():
     # R2b's subscription non-equality). Case-insensitive.
     with pytest.raises(RuntimeError, match="equals the real tenant"):
         assert_directory_tenant(
-            {"EREGION_STRATUS_DIR_TENANT": "real-tenant", "EREGION_TENANT_ID": "real-tenant"},
+            {"EREGION_STRATUS_DIR_TENANT": REAL_TENANT, "EREGION_TENANT_ID": REAL_TENANT},
             ENTRA_SP)
     with pytest.raises(RuntimeError, match="equals the real tenant"):
         assert_directory_tenant(
-            {"EREGION_STRATUS_DIR_TENANT": "REAL-Tenant", "EREGION_TENANT_ID": "real-tenant"},
+            {"EREGION_STRATUS_DIR_TENANT": REAL_TENANT.upper(), "EREGION_TENANT_ID": REAL_TENANT},
             ENTRA_SP)
 
 
+def test_assert_directory_tenant_refuses_a_real_tenant_from_any_source():
+    # not EREGION_TENANT_ID alone: a stray ARM_TENANT_ID / AZURE_TENANT_ID pointing at the
+    # dedicated tenant's value refuses too (compared against every tenant source).
+    for src in ("ARM_TENANT_ID", "AZURE_TENANT_ID"):
+        with pytest.raises(RuntimeError, match="equals the real tenant"):
+            assert_directory_tenant(
+                {"EREGION_STRATUS_DIR_TENANT": DEDICATED_TENANT,
+                 "EREGION_TENANT_ID": REAL_TENANT, src: DEDICATED_TENANT}, ENTRA_SP)
+
+
 def test_assert_directory_tenant_requires_the_real_tenant_to_prove_non_equality():
-    # without EREGION_TENANT_ID the non-equality cannot be proven: fail closed.
+    # without any tenant source the non-equality cannot be proven: fail closed.
     with pytest.raises(RuntimeError, match="EREGION_TENANT_ID"):
-        assert_directory_tenant({"EREGION_STRATUS_DIR_TENANT": "dedicated-tenant"}, ENTRA_SP)
+        assert_directory_tenant({"EREGION_STRATUS_DIR_TENANT": DEDICATED_TENANT}, ENTRA_SP)
 
 
 def test_stratus_dir_env_is_empty_for_a_control_plane_technique():
@@ -447,8 +500,8 @@ def test_stratus_dir_env_is_empty_for_a_control_plane_technique():
 
 def test_stratus_dir_env_targets_the_dedicated_tenant_and_native_app():
     env = stratus_dir_env(DIR_ENV, technique_id=ENTRA_SP)
-    assert env["AZURE_TENANT_ID"] == "dedicated-tenant"
-    assert env["ARM_TENANT_ID"] == "dedicated-tenant"
+    assert env["AZURE_TENANT_ID"] == DEDICATED_TENANT
+    assert env["ARM_TENANT_ID"] == DEDICATED_TENANT
     assert env["AZURE_CLIENT_ID"] == "native-app" and env["ARM_CLIENT_ID"] == "native-app"
     assert env["AZURE_CLIENT_SECRET"] == "a-secret" and env["ARM_CLIENT_SECRET"] == "a-secret"
     # never the managed-identity exchange (MSI/OIDC), never a subscription of the bench: the native
@@ -481,7 +534,7 @@ def test_stratus_dir_env_refuses_an_incomplete_native_credential(missing):
 
 def test_stratus_dir_env_refuses_the_real_tenant_before_building_a_credential():
     with pytest.raises(RuntimeError, match="equals the real tenant"):
-        stratus_dir_env({**DIR_ENV, "EREGION_STRATUS_DIR_TENANT": "real-tenant"},
+        stratus_dir_env({**DIR_ENV, "EREGION_STRATUS_DIR_TENANT": REAL_TENANT},
                         technique_id=ENTRA_SP)
 
 
@@ -489,7 +542,16 @@ def test_stratus_dir_env_refuses_a_credential_that_is_orodruins_managed_identity
     # the directory app's client id equal to Orodruin's managed-identity client id: refuse — a
     # directory technique must never act as Orodruin's identity (§ 4).
     env = {**DIR_ENV, "AZURE_CLIENT_ID": "native-app"}
-    with pytest.raises(RuntimeError, match="managed-identity client id"):
+    with pytest.raises(RuntimeError, match="inherited identity"):
+        stratus_dir_env(env, technique_id=ENTRA_SP)
+
+
+def test_stratus_dir_env_refuses_a_credential_that_is_the_control_plane_identity():
+    # the directory app's client id equal to R2b's control-plane identity (EREGION_STRATUS_CLIENT_ID)
+    # is refused too — never act as the control-plane identity in the directory (§ 4). A
+    # system-assigned host sets no ARM_/AZURE_CLIENT_ID, so this source matters.
+    env = {**DIR_ENV, "EREGION_STRATUS_CLIENT_ID": "native-app"}
+    with pytest.raises(RuntimeError, match="inherited identity"):
         stratus_dir_env(env, technique_id=ENTRA_SP)
 
 
@@ -513,14 +575,46 @@ def test_the_executor_env_uses_the_dedicated_tenant_for_a_directory_technique(tm
         monkeypatch.setenv(k, v)
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "bench-sub")   # the bench sub is NOT carried here
     env = _dir_executor(tmp_path, dry_run=True)._env()
-    assert env["AZURE_TENANT_ID"] == "dedicated-tenant"
+    assert env["AZURE_TENANT_ID"] == DEDICATED_TENANT
     assert env["AZURE_CLIENT_SECRET"] == "a-secret"
     assert "ARM_USE_MSI" not in env and "ARM_USE_OIDC" not in env
+    # TEN2 (§ 3): the inherited env is CLEANED for a directory run — the bench subscription, the
+    # real tenant and R2b's control-plane identity never reach the cross-tenant subprocess.
+    assert "AZURE_SUBSCRIPTION_ID" not in env and "ARM_SUBSCRIPTION_ID" not in env
+    assert "EREGION_TENANT_ID" not in env
+
+
+def test_the_executor_env_strips_the_r2b_federation_for_a_directory_technique(tmp_path, monkeypatch):
+    # a run following an R2b control-plane one must not leak its federated assertion / subscription:
+    # the directory subprocess carries none of them (ne tire ni ne monte l'assertion de la MI).
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    for leaked in ("AZURE_FEDERATED_TOKEN_FILE", "ARM_OIDC_TOKEN_FILE_PATH", "ARM_USE_MSI",
+                   "EREGION_STRATUS_SUBSCRIPTION", "EREGION_STRATUS_CLIENT_ID",
+                   "EREGION_STRATUS_ASSERTION_FILE"):
+        monkeypatch.setenv(leaked, "/leaked-or-id")
+    env = _dir_executor(tmp_path, dry_run=True)._env()
+    for leaked in ("AZURE_FEDERATED_TOKEN_FILE", "ARM_OIDC_TOKEN_FILE_PATH", "ARM_USE_MSI",
+                   "EREGION_STRATUS_SUBSCRIPTION", "EREGION_STRATUS_CLIENT_ID",
+                   "EREGION_STRATUS_ASSERTION_FILE"):
+        assert leaked not in env, leaked
+
+
+def test_the_executor_env_mounts_the_dedicated_certificate_for_a_directory_technique(tmp_path, monkeypatch):
+    # a certificate (not a secret): the only credential the subprocess carries, via stratus_dir_env.
+    for k, v in DIR_ENV.items():
+        if k != "EREGION_STRATUS_DIR_CLIENT_SECRET":
+            monkeypatch.setenv(k, v)
+    monkeypatch.setenv("EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH", "/run/dir-cert.pem")
+    env = _dir_executor(tmp_path, dry_run=True)._env()
+    assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pem"
+    assert env["ARM_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pem"
+    assert "AZURE_CLIENT_SECRET" not in env
 
 
 def test_the_directory_run_refuses_on_the_bridge_without_the_dedicated_tenant(tmp_path, monkeypatch):
     # the bridge-side guard (run_phase) refuses before journaling, before any cloud call.
-    monkeypatch.setenv("EREGION_TENANT_ID", "real-tenant")
+    monkeypatch.setenv("EREGION_TENANT_ID", REAL_TENANT)
     monkeypatch.delenv("EREGION_STRATUS_DIR_TENANT", raising=False)
     ex = _dir_executor(tmp_path)
     with pytest.raises(RuntimeError, match="EREGION_STRATUS_DIR_TENANT"):
@@ -530,9 +624,20 @@ def test_the_directory_run_refuses_on_the_bridge_without_the_dedicated_tenant(tm
 
 
 def test_the_directory_run_refuses_on_the_bridge_when_the_tenant_is_the_real_one(tmp_path, monkeypatch):
-    monkeypatch.setenv("EREGION_TENANT_ID", "real-tenant")
-    monkeypatch.setenv("EREGION_STRATUS_DIR_TENANT", "real-tenant")
+    monkeypatch.setenv("EREGION_TENANT_ID", REAL_TENANT)
+    monkeypatch.setenv("EREGION_STRATUS_DIR_TENANT", REAL_TENANT)
     ex = _dir_executor(tmp_path)
+    with pytest.raises(RuntimeError, match="equals the real tenant"):
+        ex.warmup()
+    ex.close()
+
+
+def test_the_directory_guard_holds_even_in_dry_run(tmp_path, monkeypatch):
+    # TEN2: the directory guard fires even on a dry run (a misconfigured dedicated tenant is a
+    # configuration error worth surfacing) — before the dry-run short-circuit.
+    monkeypatch.setenv("EREGION_TENANT_ID", REAL_TENANT)
+    monkeypatch.setenv("EREGION_STRATUS_DIR_TENANT", REAL_TENANT)
+    ex = _dir_executor(tmp_path, dry_run=True)
     with pytest.raises(RuntimeError, match="equals the real tenant"):
         ex.warmup()
     ex.close()
@@ -959,6 +1064,64 @@ def test_run_stratus_cycle_runs_all_phases_and_emits_attack_started(tmp_path, mo
     assert "ID1" in rpt["metrics"]["detection_note"]
 
 
+def _dir_scenario(**over) -> Scenario:
+    raw = {"name": "dir run", "mitre": "T1098.001", "engine": "stratus", "engine_ref": ENTRA_SP,
+           "target": {"type": "entra_id"}, "detection": {"timeout": "600s"}}
+    raw.update(over)
+    return Scenario(name=raw["name"], description="", mitre=raw["mitre"], version="1.0.0",
+                    target=raw["target"], setup=[], steps=[], detection=raw["detection"],
+                    detection_hints={}, raw=raw, engine="stratus", engine_ref=raw["engine_ref"])
+
+
+def _fake_dir_executor(tmp_path):
+    binary, digest = _fake_binary(tmp_path)
+    r = resolve(ENTRA_SP, binary_path=binary, stratus_dir=_stratus_dir(tmp_path, digest),
+                catalog=_catalog(engine_ref=ENTRA_SP, ttp="T1098.001"))
+    calls: list = []
+
+    class Fake:
+        target = "entra-id:dedicated-tenant"
+        resolved = r
+
+        def warmup(self):
+            calls.append("warmup")
+
+        def detonate(self):
+            calls.append("detonate")
+
+        def revert(self):
+            calls.append("revert")
+
+        def cleanup(self):
+            calls.append("cleanup")
+
+        def probe_initial_state(self, when):
+            calls.append(f"probe:{when}")
+            return None               # a directory technique carries no Graph probe (§ 4a)
+
+        def close(self):
+            calls.append("close")
+
+    return Fake(), r, calls
+
+
+def test_run_stratus_directory_runs_the_cycle_without_a_resource_group(tmp_path, monkeypatch):
+    """TEN2 (#857): a directory technique's target has no resource_group — the engine's directory
+    branch runs the cycle anyway, never rejected by the control-plane resource_group lock."""
+    monkeypatch.chdir(tmp_path)
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    fake, r, calls = _fake_dir_executor(tmp_path)
+    out = Engine()._run_stratus(_dir_scenario(), "20260101T000020Z", _session(tmp_path), r,
+                                executor=fake)
+    assert out.refused is False
+    assert "warmup" in calls and "detonate" in calls and "cleanup" in calls
+    assert "attack_started" in _signals(tmp_path)
+    rpt = _report(tmp_path)
+    assert rpt["metrics"]["engine"] == "stratus"
+    assert rpt["metrics"]["engine_ref"] == ENTRA_SP
+
+
 def test_run_stratus_cycle_cleans_up_even_when_detonate_fails(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     fake, r, calls = _fake_executor(tmp_path, detonate_raises=True)
@@ -1275,8 +1438,9 @@ def test_entra_sp_scenario_is_valid_and_resolves_to_the_catalog():
     d = describe(ENTRA_SP)
     assert d["ttp"] == "T1098.001"
     assert list(d["phases"]) == list(PHASES)
-    # the read-only Graph probe, held to the Graph v1.0 read grammar (spaces as %20)
-    assert d["graph_probe"] is not None and d["graph_probe"].expect_absent is True
+    # TEN2 (§ 4a): a directory technique runs in the dedicated throwaway tenant, where Orodruin
+    # reads nothing — so it carries NO Graph probe (the initial state is "non vérifié").
+    assert d["graph_probe"] is None
     # grounding for the purple loop: the Entra ID audit log Glorfindel's C2 detection anchors on
     assert scenario.detection_hints.get("log_source") == "AuditLogs"
 

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -211,6 +212,21 @@ class Engine:
             except StratusError as e:
                 console.print(f"[red]Stratus unresolved:[/red] {outside(e)}")
                 return RunOutcome(run_id, "unknown", error=f"stratus: {e}", refused=True)
+
+            # TEN2 (#857): the directory-run guard is the FIRST line — after the pure resolve,
+            # BEFORE anything is armed or any window opened. A directory technique without a
+            # dedicated tenant set, a GUID, and different from every real tenant refuses here as a
+            # clean passive refusal; the executor's bridge-side guard (run_phase) is the second
+            # line. Inert for a control-plane technique.
+            from annatar.engines.stratus import (assert_directory_tenant,
+                                                 is_directory_technique)
+            technique_id = getattr(stratus_resolved, "technique_id", "")
+            if is_directory_technique(technique_id):
+                try:
+                    assert_directory_tenant(os.environ, technique_id)
+                except RuntimeError as e:
+                    console.print(f"[red]Directory run refused — nothing armed:[/red] {outside(e)}")
+                    return RunOutcome(run_id, "unknown", error=f"directory: {e}", refused=True)
 
         # Orodruin (eregion_core/orodruin.py): the contract before the target is even read.
         # Passive → the run touches nothing and says why. #1003: a Stratus run arms on the Stratus
@@ -724,9 +740,14 @@ class Engine:
         Whether Stratus provisions inside this group or creates its own (then outside the
         inscription and the exercise window) is a design question routed to R2b/ID1 (#281), not
         settled here; the real bench measurement of control-plane detection is ID1 too."""
-        import os
-
+        from annatar.engines.stratus import is_directory_technique
         from annatar.executors.stratus_host import StratusExecutor
+
+        # TEN2 (#857): a DIRECTORY technique acts in the dedicated throwaway tenant, not a bench
+        # resource group — so the resource_group lock and the bench-zone enrollment below do not
+        # apply to it. Its own path enrolls conservatively and runs the same cycle.
+        if is_directory_technique(resolved.technique_id):
+            return self._run_stratus_directory(scenario, run_id, session, resolved, executor)
 
         sub = scenario.target.get("subscription_id") or os.environ.get("AZURE_SUBSCRIPTION_ID")
         rg = scenario.target.get("resource_group")
@@ -784,6 +805,46 @@ class Engine:
             # The report (with carry_run) is written inside the cycle's innermost finally, so it
             # survives an interrupt mid-teardown; here only the exercise window is closed and the
             # run-scoped HOME the executor built is removed (R2BS).
+            close_window(run_id, injector="annatar")
+            getattr(executor, "close", lambda: None)()
+
+    def _run_stratus_directory(self, scenario, run_id: str, session, resolved,
+                               executor=None) -> RunOutcome:
+        """Run a DIRECTORY (Entra ID) Stratus technique in the dedicated throwaway tenant (TEN2,
+        #857, docs/design/tenant-test-annuaire.md). The directory has no bench resource group and no
+        VM, so the control-plane path's resource_group lock and bench-zone enrollment do not apply
+        here — the dedicated tenant IS the confinement (the tenant frontier, § 4).
+
+        The enrollment is CONSERVATIVE by default [À CONFIRMER par Jonathan — docs/operations.md,
+        « TEN2 »]: the technique is on the catalog's closed allow-list (held at resolve) and the
+        directory-run guard holds (the dedicated tenant set, a GUID, different from every real
+        tenant — refused before arming, and again on the bridge by the executor). It does NOT enroll
+        a VM-type zone (no eregion-target/eregion-zone tags on a tenant), and never runs in twin or
+        production. A richer directory enrollment is a follow-up, if the bench measurement (ID1,
+        #281) shows one is needed."""
+        from annatar.executors.stratus_host import StratusExecutor
+
+        # The scope journaled and shown is the dedicated tenant, generically — its real id stays in
+        # the environment (EREGION_STRATUS_DIR_TENANT), never the repo nor the report.
+        target = "entra-id:dedicated-tenant"
+        if executor is None:
+            executor = StratusExecutor(resolved, session, target=target, dry_run=self.dry_run,
+                                       detonate=_stratus_detonate_from_env(os.environ))
+
+        # A directory technique is non-destructive by the catalog; the lie check still holds the
+        # scenario to it (never a scenario that claims otherwise).
+        destructive, lie = scenario_destructive(scenario)
+        if lie:
+            console.print(f"[red]Safety check failed:[/red] {outside(lie)}")
+            return RunOutcome(run_id, "unknown", error=f"safety: {lie}", refused=True)
+
+        open_window(run_id, injector="annatar",
+                    kind="technique", experiment=f"{scenario.mitre} {scenario.name}",
+                    targets=[target], destructive=destructive, request=self.request,
+                    **self._window_bound())
+        try:
+            return self._run_stratus_cycle(scenario, executor, run_id, resolved)
+        finally:
             close_window(run_id, injector="annatar")
             getattr(executor, "close", lambda: None)()
 

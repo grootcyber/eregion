@@ -1687,6 +1687,17 @@ ORO_RUN_DETONATOR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-
 # (l'assertion pour la lecture (b) de read_stratus, la preuve sandbox), la watch, la fenêtre, le
 # journal ; chaque phase déléguée au détonateur par EREGION_STRATUS_IPC. JAMAIS --network sandbox.
 ORO_RUN_ENGINE = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.env -e EREGION_STRATUS_ASSERTION_FILE=$(ORO_STRATUS_MOUNT) -e EREGION_STRATUS_IPC=$(ORO_IPC_MOUNT) -v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro -v $(ORO_SANDBOX_PROOF):$(ORO_SANDBOX_PROOF):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(call ORO_MOUNT,annatar) $(call ORO_MOUNT,orodruin) $(ORO_IMAGE)
+# TEN2 (#857) : un run d'ANNUAIRE (entra-id.*) tourne dans le TENANT DÉDIÉ, par l'application native
+# de ce tenant — jamais l'identité managée d'Orodruin. On ne TIRE NI ne MONTE l'assertion de la MI
+# (pas d'ORO_STRATUS_FETCH) ; le CERTIFICAT de l'application native (délivré HORS du bac à sable par
+# Jonathan, G-T3, jamais dans le dépôt) est monté EN LECTURE SEULE dans le SEUL détonateur, nommé par
+# EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH. Le code (annatar/executors/stratus_host.py) nettoie
+# l'env hérité (sous du banc, tenant réel, EREGION_STRATUS_* de R2b) pour le sous-processus
+# cross-tenant. Le reste (bac à sable IMDS DROP, IPC, moteur sur le bridge) est inchangé.
+ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pem
+ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pem
+ORO_RUN_DETONATOR_DIR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --network $(ORO_SANDBOX_NET) --env-file orodruin.env -e EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH=$(ORO_STRATUS_DIR_CERT_MOUNT) -v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(ORO_IMAGE)
+ORO_RUN_ENGINE_DIR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.env -e EREGION_STRATUS_IPC=$(ORO_IPC_MOUNT) -v $(ORO_SANDBOX_PROOF):$(ORO_SANDBOX_PROOF):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(call ORO_MOUNT,annatar) $(call ORO_MOUNT,orodruin) $(ORO_IMAGE)
 # PRINCIPAL / VM_ID : pour un kill même si l'état Terraform est illisible.
 ORO_PRINCIPAL  = $(or $(PRINCIPAL),$(shell $(ORO_TF) output -no-color -raw principal_id 2>/dev/null))
 ORO_VM_ID      = $(or $(VM_ID),$(shell $(ORO_TF) output -no-color -raw vm_id 2>/dev/null))
@@ -2308,6 +2319,18 @@ orodruin-stratus: orodruin-known
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
 	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
+
+# TEN2 (#857) : un run d'ANNUAIRE — comme orodruin-stratus, mais SANS tirer ni monter l'assertion de
+# la MI ; le CERTIFICAT de l'application native monté en lecture seule dans le SEUL détonateur. Le
+# tenant dédié et le credential viennent d'orodruin.env (EREGION_STRATUS_DIR_*). La garde refuse
+# avant tout appel au cloud si le tenant dédié manque, n'est pas un GUID, ou vaut le tenant réel.
+# Au banc (ID1, #281), de la main de Jonathan ; DRY_RUN=1 montre l'argv sans détoner.
+orodruin-stratus-dir: orodruin-known
+	@test -n "$(SCENARIO)" || { echo "SCENARIO=<nom de scénario d'annuaire> requis (DRY_RUN=1 pour sonder)"; exit 1; }
+	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "SCENARIO invalide : « $(SCENARIO) » (un nom de scénario)"; exit 1;; esac
+	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
+	@$(PYTHON) scripts/orodruin_run.py --guard-only
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la

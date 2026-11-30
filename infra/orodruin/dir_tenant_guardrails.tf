@@ -74,20 +74,28 @@ resource "azurerm_monitor_aad_diagnostic_setting" "dir_tenant_audit" {
   }
 }
 
-# ── (b) La délégation Azure Lighthouse — la watch lit le SEUL workspace, cross-tenant ────────
+# ── (b) La délégation Azure Lighthouse — la watch lit le workspace d'audit, cross-tenant ─────
 # Reco § 5 : une délégation de gestion déléguée donne à l'identité de la watch, DANS le tenant
-# d'Orodruin, le rôle Log Analytics Reader scopé au SEUL workspace du tenant dédié. La watch lit
-# alors ce workspace depuis son propre tenant (expression workspace()), sans identité invitée ni
-# secret dans le tenant dédié — Lighthouse est une délégation, pas un principal de l'annuaire (§ 7).
-# Le tenant gestionnaire (managing) est celui d'Orodruin, lu du data, jamais écrit en dur.
+# d'Orodruin, le rôle Log Analytics Reader. La watch lit alors ce workspace depuis son propre
+# tenant (expression workspace()), sans identité invitée ni secret dans le tenant dédié — Lighthouse
+# est une délégation, pas un principal de l'annuaire (§ 7).
+#
+# La PORTÉE (relecture 5.5) : scoper la délégation à la ressource workspace SEULE échoue à l'apply.
+# La définition se pose donc sur l'ABONNEMENT du tenant dédié (/subscriptions/<dédié>), et
+# l'affectation sur un GROUPE DE RESSOURCES dédié qui ne porte que le workspace
+# (var.dir_tenant_workspace_rg_id) — la portée la plus étroite qu'Azure accepte. Une precondition
+# vérifie que le workspace appartient à ce groupe. Le tenant gestionnaire (managing) est celui
+# d'Orodruin, lu du data, jamais écrit en dur.
 resource "azurerm_lighthouse_definition" "watch_reader" {
-  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0
+  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0
   provider           = azurerm.dir_tenant
   depends_on         = [terraform_data.dir_tenant_guard]
   name               = "Eregion — la watch lit le workspace d'audit du tenant dédié"
-  description        = "Délégation Azure Lighthouse : Log Analytics Reader sur le SEUL workspace d'audit du tenant dédié, à l'identité de la watch dans le tenant d'Orodruin — lecture cross-tenant, sans identité invitée ni secret (#857, § 5)."
+  description        = "Délégation Azure Lighthouse : Log Analytics Reader sur le groupe de ressources dédié (qui ne porte que le workspace d'audit) du tenant dédié, à l'identité de la watch dans le tenant d'Orodruin — lecture cross-tenant, sans identité invitée ni secret (#857, § 5)."
   managing_tenant_id = data.azurerm_subscription.current.tenant_id
-  scope              = var.dir_tenant_workspace_id
+  # La définition se pose à l'échelle de l'abonnement du tenant dédié (jamais la ressource workspace,
+  # refusée à l'apply) ; l'affectation ci-dessous la restreint au groupe de ressources du workspace.
+  scope = "/subscriptions/${var.dir_tenant_subscription_id}"
 
   authorization {
     # watch_principal_id = l'identité de la watch hébergée (la MÊME variable qu'Imladris lit dans
@@ -100,10 +108,24 @@ resource "azurerm_lighthouse_definition" "watch_reader" {
 }
 
 resource "azurerm_lighthouse_assignment" "watch_reader" {
-  count                    = var.dir_tenant_guardrails_enabled && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0
-  provider                 = azurerm.dir_tenant
-  scope                    = var.dir_tenant_workspace_id
+  count      = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0
+  provider   = azurerm.dir_tenant
+  depends_on = [terraform_data.dir_tenant_guard]
+  # La portée de la délégation : le groupe de ressources dédié qui ne porte que le workspace d'audit
+  # — la portée la plus étroite qu'Azure accepte pour Lighthouse (jamais la ressource workspace).
+  scope                    = var.dir_tenant_workspace_rg_id
   lighthouse_definition_id = azurerm_lighthouse_definition.watch_reader[0].id
+
+  lifecycle {
+    precondition {
+      # Le workspace d'audit (destination du diagnostic) doit appartenir au groupe de ressources
+      # dédié scopé par la délégation : sinon la watch lirait un workspace hors de la portée donnée,
+      # ou le groupe porterait plus que le workspace. L'id d'un workspace est
+      # « <rg_id>/providers/Microsoft.OperationalInsights/workspaces/<ws> ».
+      condition     = var.dir_tenant_workspace_id == "" || startswith(lower(var.dir_tenant_workspace_id), "${lower(var.dir_tenant_workspace_rg_id)}/providers/")
+      error_message = "dir_tenant_workspace_rg_id : le workspace d'audit (dir_tenant_workspace_id) doit appartenir à ce groupe de ressources dédié (la portée de la délégation Lighthouse ne porte que lui) (#857, § 5)."
+    }
+  }
 }
 
 # ── (c) Les identités de test synthétiques (§ 6) ─────────────────────────────────────────────
@@ -113,6 +135,7 @@ resource "azurerm_lighthouse_assignment" "watch_reader" {
 resource "azuread_group" "dir_tenant_seed" {
   count            = var.dir_tenant_guardrails_enabled ? 1 : 0
   provider         = azuread.dir_tenant
+  depends_on       = [terraform_data.dir_tenant_guard]
   display_name     = "eregion-dir-tenant-test-users"
   security_enabled = true
   description      = "Identités de test synthétiques du tenant dédié — contexte pour les journaux d'audit. Aucune identité réelle, aucune B2B vers le tenant réel (#857, § 6, § 7)."
@@ -131,6 +154,7 @@ resource "azuread_user" "dir_tenant_seed" {
     nonsensitive(var.dir_tenant_seed_password != "")
   ) ? toset(var.dir_tenant_seed_users) : toset([])
   provider            = azuread.dir_tenant
+  depends_on          = [terraform_data.dir_tenant_guard]
   user_principal_name = "${each.value}@${var.dir_tenant_user_domain}"
   display_name        = each.value
   mail_nickname       = each.value

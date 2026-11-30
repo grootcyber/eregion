@@ -63,6 +63,7 @@ def test_the_dedicated_tenant_and_workspace_are_empty_by_default():
     assert _var_default("dir_tenant_id") == '""'
     assert _var_default("dir_tenant_subscription_id") == '""'
     assert _var_default("dir_tenant_workspace_id") == '""'
+    assert _var_default("dir_tenant_workspace_rg_id") == '""'
     assert _var_default("watch_principal_id") == '""'
     assert _var_default("dir_tenant_user_domain") == '""'
 
@@ -151,35 +152,45 @@ def test_the_entra_diagnostic_routes_audit_categories_to_the_dedicated_workspace
 # ── (b) La délégation Azure Lighthouse ──────────────────────────────────────────────────────
 
 
-def test_the_lighthouse_definition_grants_only_log_analytics_reader_on_the_single_workspace():
+def test_the_lighthouse_definition_grants_only_log_analytics_reader_on_the_subscription():
+    # relecture 5.5 : scoper au workspace SEUL échoue à l'apply. La définition se pose sur
+    # l'ABONNEMENT du tenant dédié ; l'affectation (ci-dessous) la restreint au groupe de ressources
+    # du workspace.
     block = _block(_GUARDRAILS, 'resource "azurerm_lighthouse_definition" "watch_reader"')
     assert "azurerm.dir_tenant" in block
     # Log Analytics Reader, et rien d'autre (une seule authorization, un seul rôle).
     assert LOG_ANALYTICS_READER in block
     assert block.count("role_definition_id") == 1
     assert block.count("authorization {") == 1
-    # scopé au SEUL workspace du tenant dédié (jamais l'abonnement entier).
-    assert "scope              = var.dir_tenant_workspace_id" in block
-    assert "/subscriptions/${" not in block
+    # la portée de la définition est l'abonnement du tenant dédié, jamais la ressource workspace.
+    assert 'scope = "/subscriptions/${var.dir_tenant_subscription_id}"' in block
+    assert "var.dir_tenant_workspace_id" not in block
     # le tenant gestionnaire vient du data (jamais un GUID en dur), à l'identité de la watch.
     assert "managing_tenant_id = data.azurerm_subscription.current.tenant_id" in block
     assert "var.watch_principal_id" in block
 
 
-def test_the_lighthouse_assignment_scopes_to_the_single_workspace():
+def test_the_lighthouse_assignment_scopes_to_the_dedicated_workspace_resource_group():
+    # relecture 5.5 : l'affectation porte sur le groupe de ressources dédié qui ne porte QUE le
+    # workspace — la portée la plus étroite qu'Azure accepte pour Lighthouse.
     block = _block(_GUARDRAILS, 'resource "azurerm_lighthouse_assignment" "watch_reader"')
     assert "azurerm.dir_tenant" in block
-    assert "scope                    = var.dir_tenant_workspace_id" in block
+    assert "scope                    = var.dir_tenant_workspace_rg_id" in block
     assert "azurerm_lighthouse_definition.watch_reader[0]" in block
+    # une precondition vérifie que le workspace appartient à ce groupe de ressources.
+    assert "precondition" in block
+    assert "startswith(lower(var.dir_tenant_workspace_id)" in block
 
 
 def test_the_lighthouse_delegation_needs_the_watch_principal():
-    # pas de délégation sans l'object id de la watch (ni sans workspace).
+    # pas de délégation sans l'object id de la watch (ni sans l'abonnement et le groupe de ressources
+    # de la portée).
     for rname in ("azurerm_lighthouse_definition", "azurerm_lighthouse_assignment"):
         m = re.search(rf'^resource\s+"{rname}"\s+"([^"]+)"', _GUARDRAILS, re.MULTILINE)
         block = _block(_GUARDRAILS, f'resource "{rname}" "{m.group(1)}"')
         assert 'var.watch_principal_id != ""' in block
-        assert 'var.dir_tenant_workspace_id != ""' in block
+        assert 'var.dir_tenant_subscription_id != ""' in block
+        assert 'var.dir_tenant_workspace_rg_id != ""' in block
 
 
 # ── (c) Les identités de test — synthétiques, aucune B2B vers le tenant réel ─────────────────
@@ -219,3 +230,11 @@ def test_outputs_exist_for_the_dedicated_tenant_guardrails():
     for name in ("dir_tenant_diagnostic_setting_id", "dir_tenant_lighthouse_definition_id",
                  "dir_tenant_seed_group_id"):
         assert f'output "{name}"' in _OUTPUTS
+
+
+def test_the_workspace_contract_outputs_feed_the_cross_tenant_read():
+    # ajout A : le côté Imladris lit ces sorties pour brancher la requête cross-tenant de la watch
+    # (workspace()) — l'id du workspace d'audit dédié et le groupe de ressources de la portée.
+    for name in ("dir_tenant_workspace_id", "dir_tenant_workspace_rg_id"):
+        block = _block(_OUTPUTS, f'output "{name}"')
+        assert f"value       = var.{name}" in block

@@ -300,7 +300,13 @@ variable "dir_tenant_subscription_id" {
 }
 
 variable "dir_tenant_workspace_id" {
-  description = "TEN2 — l'id de RESSOURCE du workspace Log Analytics du tenant dédié (destination du paramètre de diagnostic Entra ET portée unique de la délégation Lighthouse). Vide (défaut) : ni le diagnostic ni la délégation ne sont posés. Valeur réelle jamais dans le dépôt."
+  description = "TEN2 — l'id de RESSOURCE du workspace Log Analytics du tenant dédié (destination du paramètre de diagnostic Entra). Vide (défaut) : le diagnostic n'est pas posé. Valeur réelle jamais dans le dépôt."
+  type        = string
+  default     = ""
+}
+
+variable "dir_tenant_workspace_rg_id" {
+  description = "TEN2 — l'id du GROUPE DE RESSOURCES dédié du tenant de test qui ne porte QUE le workspace des AuditLogs : la PORTÉE de l'affectation Lighthouse (la définition, elle, se pose sur l'abonnement). Scoper la délégation à la ressource workspace seule échoue à l'apply ; un groupe de ressources dédié est la portée la plus étroite qu'Azure accepte (#857, § 5). Vide (défaut) : la délégation n'est pas posée. Le workspace doit y appartenir (une precondition le vérifie). Valeur réelle jamais dans le dépôt."
   type        = string
   default     = ""
 }

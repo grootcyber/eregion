@@ -104,3 +104,17 @@ output "dir_tenant_seed_group_id" {
   description = "(c) — l'id du groupe des identités de test synthétiques du tenant dédié, ou null."
   value       = one(azuread_group.dir_tenant_seed[*].object_id)
 }
+
+# TEN2 (#857) — le contrat que le côté Imladris lit (terraform output) pour brancher la requête
+# cross-tenant de la watch (expression workspace()) : le workspace d'audit dédié et le groupe de
+# ressources qui en est la portée Lighthouse. Vides tant que l'opérateur ne les a pas renseignés ;
+# valeurs réelles jamais recopiées dans le dépôt.
+output "dir_tenant_workspace_id" {
+  description = "L'id ARM du workspace Log Analytics du tenant dédié (destination du diagnostic Entra ; la watch l'interroge par workspace())."
+  value       = var.dir_tenant_workspace_id
+}
+
+output "dir_tenant_workspace_rg_id" {
+  description = "L'id du groupe de ressources dédié qui ne porte que le workspace d'audit — la portée de l'affectation Lighthouse donnée à la watch."
+  value       = var.dir_tenant_workspace_rg_id
+}

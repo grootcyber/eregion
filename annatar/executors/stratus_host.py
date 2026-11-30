@@ -47,6 +47,35 @@ _DEFAULTS = {
 # A Stratus phase can provision/destroy cloud infrastructure; give it room, but bounded.
 PHASE_TIMEOUT_S = 900
 
+# TEN2 (#857): for a DIRECTORY run the inherited environment is CLEANED before the dedicated
+# tenant's credential is layered on — the Stratus subprocess must authenticate cross-tenant as the
+# native application alone, never carry anything that points at the real tenant or Orodruin's
+# identity. Dropped: every ARM_* / AZURE_* (the managed-identity directives ARM_USE_MSI/ARM_USE_OIDC,
+# the subscription AZURE_SUBSCRIPTION_ID, the federated assertion AZURE_FEDERATED_TOKEN_FILE /
+# ARM_OIDC_TOKEN_FILE_PATH, and any inherited client credential — stratus_dir_env re-adds only the
+# dedicated tenant's), the real tenant EREGION_TENANT_ID, and R2b's own EREGION_STRATUS_* (the
+# control-plane subscription, client id and host-fetched assertion file — never pulled nor mounted
+# for a directory run). The dedicated certificate reaches the subprocess only through
+# stratus_dir_env (ARM_/AZURE_CLIENT_CERTIFICATE_PATH), mounted read-only into the one detonator.
+_DIR_DROP_PREFIXES = ("ARM_", "AZURE_")
+_DIR_DROP_NAMES = frozenset({
+    "EREGION_TENANT_ID",
+    # R2b's control-plane (federated) identity — not the directory one (EREGION_STRATUS_DIR_*).
+    "EREGION_STRATUS_SUBSCRIPTION",
+    "EREGION_STRATUS_CLIENT_ID",
+    "EREGION_STRATUS_ASSERTION_FILE",
+})
+
+
+def _directory_base_env(environ) -> dict[str, str]:
+    """The inherited environment with everything that points at the real tenant, the bench
+    subscription or Orodruin's/R2b's identity removed (TEN2) — the base a directory run layers the
+    dedicated tenant's credential over."""
+    return {
+        k: v for k, v in environ.items()
+        if not k.startswith(_DIR_DROP_PREFIXES) and k not in _DIR_DROP_NAMES
+    }
+
 
 @dataclass
 class StagedLayout:
@@ -194,9 +223,13 @@ class StratusExecutor:
         # guard inside stratus_dir_env refuses before any cloud call if the dedicated tenant is
         # unset or equals the real one. A control-plane technique keeps R2b's path.
         if is_directory_technique(self.resolved.technique_id):
+            # The dedicated tenant's native app alone — over a CLEANED base (no real tenant, no
+            # bench subscription, no managed-identity / R2b assertion). stratus_dir_env runs the
+            # guard first (refuse before any cloud call) and re-adds only the directory credential
+            # (incl. the read-only certificate path, mounted into the one detonator).
             identity = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
-        else:
-            identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
+            return {**_directory_base_env(os.environ), **overrides, **identity}
+        identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
         return {**os.environ, **overrides, **identity}
 
     def _before_call(self, phase: str, detail: str) -> None:
@@ -250,13 +283,14 @@ class StratusExecutor:
         subprocess runs in the detonator when ``_detonate`` is set (sidecar), else here. In dry_run
         nothing starts; the argv is shown."""
         phase = self.resolved.phase(name)
+        # TEN2 (#857): a directory technique refuses on the bridge — before journaling, before
+        # delegating to the detonator, before any cloud call, AND even in dry_run (a misconfigured
+        # dedicated tenant is a configuration error worth surfacing on a dry run too) — unless the
+        # dedicated tenant is set, a GUID, and differs from every real tenant. Inert otherwise.
+        assert_directory_tenant(os.environ, self.resolved.technique_id)
         if self.dry_run:   # nothing runs, so nothing is journaled against the contract
             console.print(f"  [yellow]DRY RUN[/yellow] stratus {name}: {outside(' '.join(phase.argv))}")
             return ""
-        # TEN2 (#857): a directory technique refuses on the bridge — before journaling, before
-        # delegating to the detonator, before any cloud call — unless the dedicated tenant is
-        # configured and differs from the real one (assert_directory_tenant). Inert otherwise.
-        assert_directory_tenant(os.environ, self.resolved.technique_id)
         self._before_call(name, phase.label)   # journal first (O1), under the armed contract
         console.print(f"  [dim]Stratus → {name}: {self.resolved.technique_id}[/dim]")
         out, err, rc = self._detonate(name) if self._detonate else self.run_subprocess(name)

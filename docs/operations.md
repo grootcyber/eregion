@@ -8561,13 +8561,18 @@ renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son ide
    (`-w` attend le **GUID** du workspace).
 
 5. **`[J]` G-T5 — la délégation Azure Lighthouse.** Log Analytics Reader à l'identité de la watch
-   (Imladris), scopé au **seul** workspace du tenant dédié, pour qu'elle le lise depuis le tenant
-   d'Orodruin — sans identité invitée ni secret. En Terraform (même alias) : renseigner
-   `watch_principal_id` (l'object id de l'identité de la watch, **dans** le tenant d'Orodruin) ;
-   le relever sans l'afficher en clair plus que nécessaire :
-   `echo "WATCH_OID=$(az ad sp show --id <watch> --query id -o tsv)" >> ${DIR}`. Plan montré avant
-   l'apply. **À mesurer au banc** : la portée exacte (un seul workspace, Log Analytics Reader et
-   rien d'autre) et la latence des AuditLogs jusqu'à la watch.
+   (Imladris) pour qu'elle lise le workspace d'audit du tenant dédié depuis le tenant d'Orodruin —
+   sans identité invitée ni secret. **Portée (relecture 5.5)** : scoper la ressource workspace seule
+   échoue à l'apply ; la **définition** se pose sur l'**abonnement** (`dir_tenant_subscription_id`)
+   et l'**affectation** sur un **groupe de ressources dédié qui ne porte que le workspace**
+   (`dir_tenant_workspace_rg_id`) — garder ce groupe vide hormis le workspace ; une `precondition`
+   vérifie que `dir_tenant_workspace_id` y appartient. En Terraform (même alias) : renseigner
+   `watch_principal_id` (l'object id de l'identité de la watch, **dans** le tenant d'Orodruin) et
+   `dir_tenant_workspace_rg_id` ; relever l'object id sans l'afficher plus que nécessaire :
+   `echo "WATCH_OID=$(az ad sp show --id <watch> --query id -o tsv)" >> ${DIR}`,
+   `echo "DIR_WS_RG=$(az monitor log-analytics workspace show -g <rg> -n <ws> --subscription <dédié> --query id -o tsv | sed 's#/providers/.*##')" >> ${DIR}`.
+   Plan montré avant l'apply. **À mesurer au banc** : la portée exacte (Log Analytics Reader et rien
+   d'autre, sur le groupe de ressources du workspace) et la latence des AuditLogs jusqu'à la watch.
 
 6. **`[J]` G-T6 — semer les identités de test.** Des utilisateurs de test **synthétiques** (noms
    génériques, jamais de vrais), et au besoin un groupe, pour donner du contexte aux AuditLogs.
@@ -8575,6 +8580,25 @@ renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son ide
    `dir_tenant_user_domain` (le domaine du tenant dédié), et le mot de passe **hors dépôt**, passé à
    l'apply (`TF_VAR_dir_tenant_seed_password=…` ou `-var`, depuis un fichier hors dépôt) — jamais
    dans le dépôt, jamais à l'écran. **Aucune** invitation B2B / invité vers le tenant réel.
+
+**Le run d'annuaire** (au banc, ID1, de la main de Jonathan) : `make orodruin-stratus-dir
+SCENARIO=backdoor-application-service-principal` (DRY_RUN=1 pour sonder sans détoner). À la
+différence de `orodruin-stratus` (plan de contrôle, R2b), il ne **tire ni ne monte** l'assertion de
+l'identité managée ; le **certificat** de l'application native du tenant dédié est monté en lecture
+seule dans le **seul** détonateur (`EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`), et l'env hérité est
+nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel, `EREGION_STRATUS_*` de R2b).
+
+**La détection au banc.** La règle d'annuaire de RID2 (`entra-credential-added`, lue dans
+`AuditLogs`) est liée au workspace dédié par la **couche du client du banc**
+(`infra/glorfindel-host/client_rules.bench.yaml`) : une copie de la règle livrée avec
+`monitoring_backend: dir_tenant` (le backend dédié de TEN3) — la base livrée ne nomme aucun backend.
+C'est une règle de plan de contrôle / d'identité, jamais une carte de VM sur ce backend.
+
+**À confirmer par Jonathan** (relecture 5.5) : l'enrôlement d'une **cible d'annuaire** est un défaut
+**conservateur** — la technique est dans l'allow-list fermée du catalogue et la garde dir-tenant
+tient (refus avant armement, puis sur le pont) ; il n'y a **pas** d'inscription de zone type VM (pas
+de tags `eregion-target`/`eregion-zone` sur un tenant). Un enrôlement plus riche viendra si la mesure
+du banc (ID1) le demande.
 
 **Ce qui reste à mesurer au banc** (pas au design) : le rôle Graph minimal du warmup ; la latence
 des AuditLogs ; la portée et la latence de la délégation Lighthouse ; le témoin du bornage
