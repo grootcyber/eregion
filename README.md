@@ -458,6 +458,8 @@ Modes resolve per asset via `glorfindel-config.yaml` (fnmatch pattern matching, 
 
 The file's section `assets:` (`default_mode`, `allow_destructive`, `list`) gives each VM or pattern a mode, a **priority**, or both: `essential` (its grave detections keep part of the model budget's reserve), `standard` (the default) or `quiet` (a label). The priority sets what Glorfindel spends on a VM and, later, its rank in the queues of the calls to the model — never what it detects, decides or does alone. The former section `autonomy:` (`critical: true` for `essential`) is read until 1.0, with a note; `glorfindel config migrate` rewrites it as `assets:`, at equal values ([`docs/operations.md`](docs/operations.md), « Configuration »; [`docs/design/classification.md`](docs/design/classification.md)).
 
+**Who writes the file** (CFG5): behind `EREGION_CONFIG_QUEUE=1` (with the signed action queue), the console asks a change of mode as a signed request and the watch alone writes `glorfindel-config.yaml`, its history and what it applies (`runs/glorfindel/config/`); what relaxes — by hand, by a push, by the CLI — is held until confirmed on the host (`glorfindel config held`, `glorfindel config confirm`). Off (the default), the console writes the mode as before, and the watch still says each change in the history ([`docs/operations.md`](docs/operations.md), « La configuration demandée par la file »; [`docs/design/configuration-console.md`](docs/design/configuration-console.md), §4.6).
+
 **A configured mode is an intention; readiness decides.** However a VM becomes autonomous (its own switch in the console, a pattern, the global default, `watch --mode`), it acts alone only once Glorfindel has checked it can actually defend it: rights to isolate (permissions API), session cut available, no customer ALLOW evaluated before a block, a VM type it supports. The watch checks each VM in an autonomous mode as soon as discovery finds it, then at the posture cadence:
 
 | Readiness | What happens |
@@ -673,6 +675,9 @@ glorfindel/
                          AutonomyConfig: resolve(vm) the mode, level_of(vm) the priority (PRI2a)
   config_assets.py     → the section assets: and the former autonomy:, read strictly into one model
   config_migrate.py    → glorfindel config migrate: autonomy: → assets:, at equal values (and back)
+  config_history.py    → CFG5: the configuration's history (runs/glorfindel/config/history.jsonl), each change its line
+  config_applied.py    → CFG5: what the watch applies (applied.json); behind EREGION_CONFIG_QUEUE, what relaxes held
+  config_requests.py   → CFG5: a request of the configuration from the signed queue, applied by the watch alone
   discovery.py         → AssetRegistry (thread-safe, disk-persisted) + DiscoveryService (background thread)
                          LAW Heartbeat query → replace_for_backend() evicts deleted VMs
   posture.py           → PostureChecker: backup linked, backup recent, NSG reachable — per discovered VM

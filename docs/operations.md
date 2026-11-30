@@ -314,6 +314,12 @@ glorfindel config migrate [--to assets|autonomy] [--path P] [--yes]  # PRI2a : g
                                              # le verrou ; --to autonomy : le retour vers l'ancien (jamais un mode plus
                                              # hardi). Imladris : make imladris-push lit les deux formats et
                                              # écrit celui que lit sa release (PRI2b, « Configuration »)
+glorfindel config history [--limit N] [--diff]  # CFG5 : les derniers changements de la configuration — l'auteur
+                                             # (console, cli, outside), l'opération, la classe, les backends
+                                             # retirés ; --diff : le diff de chacun (montré, jamais appliqué)
+glorfindel config held                       # CFG5 : ce que la watch retient jusqu'à confirmation (EREGION_CONFIG_QUEUE=1)
+glorfindel config confirm <objet> --reason R # CFG5 : confirme un relâchement retenu, sur l'hôte ; la watch
+                                             # l'applique à son passage suivant (une minute)
 glorfindel migrate-rules --from <modifié> --base <livré> [--dry-run]  # règles approuvées DANS la base avant P1
                                              # → couche du client, une règle au workspace en ligne liée à son
                                              # backend (Imladris : infra/glorfindel-host/README.md)
@@ -2462,6 +2468,79 @@ id dans `GLORFINDEL_RESTORE_PRINCIPALS` de la watch (REC1). **À mesurer au banc
 **Ce qui reste ouvert** : AL1 — `GLORFINDEL_OWN_CALLERS` ne nomme pas l'exécuteur ; ses écritures se
 liront au journal d'activité comme un changement d'un autre. À trancher avant d'allumer
 `EREGION_RESTORE_QUEUE`.
+
+### La configuration demandée par la file (CFG5, #1319)
+
+`docs/design/configuration-console.md`, §3.3 et §4. **Le drapeau** : `EREGION_CONFIG_QUEUE=1`, avec
+`EREGION_ACTION_QUEUE=1` (les deux, « 1 » seulement) ; éteint par défaut.
+
+**Sans le drapeau, rien ne change** : la console écrit le mode elle-même (`set_asset_mode`, le fichier
+monté en écriture chez elle), le fichier s'applique à sa relecture. Une chose de plus, sans effet sur la
+défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a noté et le dit
+(« glorfindel-config.yaml changed outside the console »), dans son journal et dans l'historique, auteur
+`outside` ; la CLI (`glorfindel activate`, `glorfindel config migrate`) écrit sa ligne.
+
+**Avec le drapeau** :
+- la console ne touche plus le fichier : un changement de mode (la carte d'une VM, le défaut de la page
+  Config) dépose une demande signée de sa clé (`runs/console/queue/`, genre `config_request`, domaine
+  `eregion.config-request/1`), avec le condensé du fichier qu'elle a lu (`base`). La préparation (L6)
+  passe d'abord, chez la console, comme avant ;
+- la watch la juge à la dernière place de sa liste d'attente, après ce qui confine et ce qui lève :
+  la signature et la fraîcheur de FS1, la `base` relue sous le verrou du fichier (changée :
+  `config_changed`, la console relit), l'opération d'une liste fermée, sa classe calculée par la watch.
+  **Jusqu'à CFG6, elle refuse tout relâchement autre que le mode** (`confirmation_missing`) : une
+  exclusion, un `never_block` public ou large, un retrait de `never_block` attendent CFG6 ; ce qui
+  resserre (retirer une exclusion, un hôte privé dans `never_block`) passe. Elle écrit le fichier, sa
+  ligne d'historique, et le reçu dit `done` (appliqué) ou `refused` et son code ;
+- **ce qui relâche est retenu jusqu'à confirmation, quel que soit l'écrivain** (décision du 26/11) : à
+  son démarrage, chaque minute et après chaque demande, la watch compare le fichier à ce qu'elle applique
+  (`runs/glorfindel/config/applied.json`). Ce qui resserre s'applique tout de suite ; ce qui relâche —
+  un `sudoedit`, un push, la CLI — est retenu, objet par objet (l'entrée d'une VM, une exclusion, une
+  adresse, le défaut, toute autre section entière), l'ancienne valeur appliquée. Tout lecteur de la
+  configuration qui passe par `load_glorfindel_config()` lit alors la configuration appliquée, jamais le
+  fichier (un fichier refusé par la lecture stricte reste refusé, comme avant : G2) ;
+- **confirmer sur l'hôte** : `glorfindel config held` liste ce qui est retenu, `glorfindel config
+  confirm <objet> --reason "…"` le confirme (sa ligne dans l'historique, liée au condensé du fichier, une
+  heure au plus) ; la watch l'applique à son passage suivant, dans la minute. Sur Imladris, dans le
+  conteneur de la watch : `docker exec -it eregion-watch glorfindel config held`. La confirmation depuis
+  la console, son délai et son annonce sur Discord viennent avec CFG6 ;
+- **`applied.json` perdu** une fois installé (effacé, illisible) : la watch ne prend jamais le fichier à sa
+  place ; le défaut prudent s'applique (`human_only`, aucune exclusion), tout ce qui relâche est retenu, et
+  c'est dit. Le marqueur de l'installation vit à côté du registre de la file
+  (`~/.eregion/watch-queue/config-installed`), que seule la watch monte ;
+- une exclusion et `expected_sudo` sont relus par le RulePoller dès que la configuration appliquée
+  change, sans redémarrage.
+
+**Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
+`glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en
+lecture seule (`EREGION_CONFIG_CONSOLE_MOUNT=ro`, `rw` par défaut). Sur un poste, `make glorfindel-start`
+les pose quand `EREGION_CONFIG_QUEUE=1` est dans l'environnement. Le bot monte
+`runs/glorfindel/config/` en lecture seule (le Makefile et `deploy.sh` créent le répertoire avant
+compose). Une watch qui ne peut pas écrire le fichier le dit en rouge à son démarrage et refuse chaque
+demande de configuration ; une console qui le monte encore en écriture le dit au sien.
+
+**L'historique** : `runs/glorfindel/config/history.jsonl` (borné à 2 Mo, une génération gardée,
+`history.1.jsonl`), écrit par la watch et par la CLI dans son conteneur ; `glorfindel config history
+[--diff]`, et la section « Changes » de la page Config. Chaque ligne : l'auteur (la session de la console,
+`cli`, `outside`, `watch`), l'opération et ses arguments (ce qui fait foi), l'entrée visée avant, la
+classe, les condensés, le diff (montré, jamais appliqué), les backends retirés (classés « relax »). Cinq
+VM ou plus passées en `human_only` par la console en dix minutes : dit fort (`loud`).
+
+**Le geste de Jonathan, pour allumer sur Imladris** (rien ne presse : CFG5 hérite du statut de prérequis
+de FS1f avant toute VM hors du banc) : la file d'actions allumée d'abord (« La mesure au banc (FS1c) »,
+ci-dessus), puis dans `host.env`, d'un seul push :
+
+```
+EREGION_CONFIG_QUEUE=1
+EREGION_CONFIG_WATCH_MOUNT=rw
+EREGION_CONFIG_CONSOLE_MOUNT=ro
+```
+
+`host_env.py --check` refuse le drapeau sans la file d'actions, et un montage qui ne suit pas le drapeau
+(dans un sens comme dans l'autre). Puis `make imladris-push` ; au démarrage, la watch dit « Configuration:
+asked through the signed queue… », la console « configuration: asked through the signed queue, written by
+the watch ». Le mesurer au banc : un mode changé depuis la carte d'une VM (le reçu `done`, la ligne dans
+« Changes »), une édition à la main qui relâche (retenue, `glorfindel config held`), sa confirmation.
 
 ---
 

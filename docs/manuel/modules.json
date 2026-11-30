@@ -4512,6 +4512,19 @@
    "doc": "docs/design/classification.md"
   },
   {
+   "id": "k-configuration-queue",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The configuration asked through the signed queue, behind its flag: the console asks, the watch alone writes the file, its history and what it applies; a VM's mode through it; what relaxes held until confirmed, whoever writes the file; an edit from outside seen and said; exclusions reloaded without a restart",
+   "etat": "main",
+   "release": "0.x",
+   "lots": [
+    "CFG5"
+   ],
+   "issue": 1319,
+   "doc": "docs/design/configuration-console.md"
+  },
+  {
    "id": "k-configuration-code",
    "composant": "console",
    "poste": "k-juger",
@@ -4519,7 +4532,6 @@
    "etat": "prevue",
    "release": "0.x",
    "lots": [
-    "CFG5",
     "CFG6",
     "CFG7",
     "CFG8",
