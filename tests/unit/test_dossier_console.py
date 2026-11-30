@@ -128,6 +128,20 @@ def test_a_read_its_budget_held_says_not_composed_ceiling_reached():
                             "why": "budget ARM du dossier tenu : 60 sur 60"}
 
 
+def test_a_budget_turned_off_says_off_never_ceiling_reached():
+    """M8482: a budget turned off said « ceiling reached »."""
+    off = "not composed: the dossier's queries of Log Analytics are off (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=0)"
+    v = dv.view(_bree(faits=[_f("F3a", "recurrence", "illisible", "Perf: not read", pourquoi=off)]), now=NOW)
+    assert (v["facts"][0]["state"], v["facts"][0]["word"]) == ("non_compose", "not composed: off")
+    assert v["glance"][0]["said"] == "not composed: off"
+    arm = "lectures d'Azure du dossier éteintes (GLORFINDEL_DOSSIER_ARM_BUDGET_PER_MIN=0)"
+    r = dv.view(_bree(lectures={"etat": "non_composees", "pourquoi": arm},
+                      faits=[_f("F1", "platform_reads", "illisible", "lectures d'Azure non composées", pourquoi=arm)]),
+                now=NOW)
+    assert r["reads"]["said"] == "reads of Azure not composed: off" and r["facts"][0]["word"] == "not composed: off"
+    assert dv._off("budget held: 20 of 20 (X)") is False and dv._off("X=05 a minute") is False
+
+
 def test_to_measure_said_on_each_fact_that_is_whatever_its_language():
     got = {f["id"]: (f["measure"], f["to_measure"]) for f in dv.view(_bree(), now=NOW)["facts"]}
     assert got["backup_job"] == ("to measure (DH2)", True)                 # DOS4 writes it in French
@@ -162,7 +176,7 @@ def test_a_dossier_not_composed_by_the_hourly_ceiling_of_before_says_it():
     assert v["status"] == "not_composed" and v["glance"] == []
     assert v["said"] == "not composed: ceiling reached — plafond atteint : 6 dossiers composés dans l'heure"
     off = dv.view(_bree(compose=False, pourquoi="dossier éteint (GLORFINDEL_DOSSIER_MAX_PER_H=0)"), now=NOW)
-    assert off["said"].startswith("not composed — ")
+    assert off["said"] == "not composed: off — dossier éteint (GLORFINDEL_DOSSIER_MAX_PER_H=0)"
 
 
 # ── Where it is found: a card's signal and VM, an isolation, a file unreadable ──────────────────────────
@@ -186,6 +200,31 @@ def test_a_file_there_that_cannot_be_read_is_said_unreadable_never_absent(tmp_pa
     assert dv.for_signal(VM, SIGNAL)["status"] == "unreadable"
 
 
+def test_a_file_over_a_megabyte_is_refused_at_its_stat_said_unreadable():
+    """M8483: a dossier of any size read whole on each request."""
+    _write(_bree(padding="x" * (dv.FILE_MAX + 10)))
+    got = dv.for_signal(VM, SIGNAL)
+    assert got["status"] == "unreadable" and "larger than 1 MB" in got["said"]
+
+
+def test_the_cache_drops_the_least_recently_used_never_all_at_once(monkeypatch):
+    monkeypatch.setattr(dv, "CACHE_MAX", 2)
+    dv._CACHE.clear()
+    paths = [_write(_bree(signal_id=f"sig-{n}")) for n in range(3)]
+    dv._doc(paths[0]), dv._doc(paths[1]), dv._doc(paths[0]), dv._doc(paths[2])
+    assert list(dv._CACHE) == [str(paths[0]), str(paths[2])]          # paths[1], the least recently used, out
+
+
+def test_the_state_reads_the_directory_once_for_every_vm(monkeypatch):
+    for vm in ("bree", "rivendell"):
+        rid = VM.replace("bree", vm)
+        _save_isolation_state(rid, {"resource_id": rid, "isolated_at": T.isoformat(), "placements": []})
+    calls, real = [], dv.scan
+    monkeypatch.setattr(dv, "scan", lambda: calls.append(1) or real())
+    console().get("/api/state")
+    assert calls == [1]
+
+
 def test_an_isolations_dossier_its_own_else_the_card_that_proposed_it():
     iso = {"resource_id": VM, "isolated_at": (T + timedelta(seconds=40)).isoformat()}
     assert dv.for_isolation(VM, iso) is None
@@ -195,6 +234,17 @@ def test_an_isolations_dossier_its_own_else_the_card_that_proposed_it():
     assert dv.for_isolation(VM, iso)["signal_id"] == SIGNAL              # its own, the isolated_at it holds
     later = {"resource_id": VM, "isolated_at": (T + timedelta(days=3)).isoformat()}
     assert dv.for_isolation(VM, later) is None                          # another isolation: not that dossier
+
+
+def test_an_isolation_approved_late_never_takes_the_dossier_of_an_isolation_lifted_before_it():
+    """M8481 (the relecture's probe): P proposes to isolate bree at 08:00; A isolates it alone at 10:00, lifted at
+    11:00; P approved at 12:00 shows P's facts, never A's."""
+    day = T.replace(hour=0, minute=0)
+    at = lambda h: (day + timedelta(hours=h)).isoformat()                          # noqa: E731
+    _write(_bree(perimetre="proposition", executee=False, signal_id="sig-P", T=at(8), isolated_at=""))
+    _write(_bree(perimetre="isolation", signal_id="sig-A", T=at(10), isolated_at=at(10)))
+    assert dv.for_isolation(VM, {"resource_id": VM, "isolated_at": at(12)})["signal_id"] == "sig-P"
+    assert dv.for_isolation(VM, {"resource_id": VM, "isolated_at": at(10)})["signal_id"] == "sig-A"
 
 
 def test_with_dossiers_a_card_without_one_carries_none_and_a_failure_is_said(monkeypatch):
@@ -290,6 +340,32 @@ def test_a_card_without_a_dossier_never_breaks():
                "_dossierChip(undefined), _dossierBadge(undefined), _dossierNote({ dossier: {} }, true)]));")
     assert got[:8] == ["", "", "", "", "", "", "", ""]
     assert "unreadable" in got[8]                         # a dossier with nothing in it says so, never blank
+
+
+_DETAIL = js_engine.take(_GF, "_cardDetail", "_cardBody", "_cardQuery", "_cardSteps", "_looseSteps", "_ceilingOf",
+                         "_ceilingNote", "_isExecuted", "_executedDetail", "ACTION_LABELS", "ACTION_LABELS_VERB",
+                         "actionLabelVerb") + r"""
+const escTitle = e => 'Lesson', _relTime = iso => 'at ' + iso, _escCtx = () => '', _targetNote = () => '';
+const _identityPlan = () => '', _enquiryNote = () => '', _unattributed = () => null;
+"""
+
+
+def test_the_folded_dossier_of_a_cards_details_stays_open_across_the_redraws():
+    """M8480 (the relecture's bug): the window « details » redraws every 5 s (refreshState, _escWindowAgain) and its
+    folded dossier closed each time. Kept by the card's id, as _jcOpen keeps a card's — a card with nothing to judge
+    (a lesson_proposal, ENQ6a) drawn by _cardDetail too."""
+    d = json.dumps({"id": "c1", "escalation_type": "lesson_proposal", "reason": "r",
+                    "dossier": dv.view(_bree(), "bree.json", NOW)})
+    got = _run(f"const e = {d}; const before = _cardDetail(e, 'bree'); dossierFold('c1');"
+               " const again = _cardDetail(e, 'bree'), twice = _cardDetail(e, 'bree'); dossierFold('c1');"
+               " emit(JSON.stringify({ before, again, twice, closed: _cardDetail(e, 'bree') }));",
+               _DETAIL + "\nfunction dossierFold(id) { _dossierFold(id); }\n")
+    tag = '<details class="esc-context dossier"'
+    assert tag + " open" not in got["before"] and tag + " open" not in got["closed"]
+    assert tag + " open" in got["again"] and tag + " open" in got["twice"]           # drawn again: still open
+    assert 'data-on-click="dossierFold" data-click-args="[&quot;c1&quot;]"' in got["before"]
+    assert ("  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },"
+            in _GF)                                                                  # the page's action, in its table
 
 
 _JC_HELPERS = js_engine.take(_GF, "ACTION_LABELS", "ACTION_LABELS_VERB", "actionLabelVerb", "ESC_LABELS", "escLabel",

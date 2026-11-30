@@ -24,7 +24,9 @@ what Azure or the guest wrote. Out of `eregion_console/api.py`, which holds its 
 from __future__ import annotations
 
 import os
+import re
 import stat
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,11 +61,15 @@ READS = {"a_faire": "reads of Azure: not made yet",
          "sans_lecture": "no read of Azure: the detection is attributed to no VM"}
 BEFORE_READS = "written before the reads of Azure: the facts of the cycle only"
 CEILING = "not composed: ceiling reached"
+OFF = "not composed: off"
 SAID_MAX, LEAD_MAX, WHY_MAX, QUERY_MAX, FACTS_MAX = 600, 90, 300, 2000, 80
 DRAIN_FOLLOW = "reassert-drain:"          # escalations._DRAIN_FOLLOW: a card of the drain the reassertion follows
 PROPOSAL_BEFORE_S = 24 * 3600             # an isolation approved from its card: that card's dossier, this far back
-CACHE_MAX = 500
-_CACHE: dict[str, tuple[tuple, dict | None]] = {}
+# The dossiers read, by their stat — least recently used out first, far above what the retention keeps (30 days
+# after a lift, a dossier per isolation or proposal); a file over FILE_MAX is refused at its stat, said.
+CACHE_MAX = 2000
+FILE_MAX = 1_000_000
+_CACHE: OrderedDict[str, tuple[tuple, dict | None]] = OrderedDict()
 
 
 def _text(value, n: int) -> str:
@@ -77,6 +83,16 @@ def _when(text) -> datetime | None:
     except (TypeError, ValueError):
         return None
     return dt if dt.tzinfo is not None else None
+
+
+def _off(why: str) -> bool:
+    """A budget turned off, not held: its reason names its variable at 0 (`…=0`), or says « off » (DOS4, DOS5)."""
+    return bool(re.search(r"=0(?!\d)", str(why or "")) or re.search(r"\boff\b", str(why or ""), re.I))
+
+
+def _not_composed(why: str) -> str:
+    """The word of a read a budget did not let through: « off » when it is turned off, never « ceiling reached »."""
+    return OFF if _off(why) else CEILING
 
 
 def _held(why: str) -> bool:
@@ -112,7 +128,7 @@ def fact_view(f, reads_state: str = "") -> dict:
     measure, to_measure = _measure(f.get("mesure"))
     author = str(f.get("auteur") or "")
     return {"code": _text(f.get("code"), 12), "id": _text(f.get("id"), 60), "state": etat,
-            "word": CEILING if etat == NOT_COMPOSED else WORDS[etat],
+            "word": _not_composed(why) if etat == NOT_COMPOSED else WORDS[etat],
             "said": _text(f.get("dit"), SAID_MAX), "why": why, "source": _text(f.get("source"), 200),
             "query": _text(f.get("lecture"), QUERY_MAX), "author": AUTHORS.get(author, _text(author, 60)),
             "read_at": _text(f.get("lu_a"), 40), "measure": _text(measure, 120), "to_measure": to_measure,
@@ -133,8 +149,9 @@ def _segment(code: str, label: str, facts: list[dict], t: datetime | None, now: 
     if state == ILLISIBLE:
         n = states.count(ILLISIBLE)
         said = WORDS[ILLISIBLE] + (f" ({n} of {len(facts)})" if len(facts) > 1 else "")
-    elif state == NOT_COMPOSED:
-        said = CEILING
+    elif state == NOT_COMPOSED:          # held by a ceiling, or the budget turned off: as its facts say
+        held = [f["word"] for f in facts if f["state"] == NOT_COMPOSED]
+        said = CEILING if CEILING in held else held[0]
     elif state == EN_ATTENTE:
         said = WORDS[EN_ATTENTE] + _waited(t, now)
     elif state == LU:
@@ -174,6 +191,8 @@ def _reads(doc: dict) -> dict:
         return {"state": "", "said": "reads of Azure: of another shape, unreadable", "why": ""}
     state = str(lec.get("etat") or "")
     said = READS.get(state, f"reads of Azure: state unknown '{_text(state, 40)}'")
+    if state == "non_composees":
+        said = "reads of Azure " + _not_composed(lec.get("pourquoi"))      # off, or its ceiling reached
     if state in ("faites", "reglees"):
         said += f" ({_int(lec.get('appels'))} ARM call(s), {_int(lec.get('requetes'))} KQL query(ies))"
     return {"state": state, "said": said, "why": _text(lec.get("pourquoi"), WHY_MAX)}
@@ -199,8 +218,7 @@ def view(doc: dict, name: str = "", now: datetime | None = None) -> dict:
     if doc.get("compose") is False:
         # DOS3's hourly ceiling, before DOS4 took it out: a dossier of then says it, its reason as written.
         why = _text(doc.get("pourquoi"), WHY_MAX) or "no reason said"
-        head = WORDS[NOT_COMPOSED] if "MAX_PER_H=0" in why else CEILING
-        return {**out, "status": "not_composed", "said": f"{head} — {why}", "glance": []}
+        return {**out, "status": "not_composed", "said": f"{_not_composed(why)} — {why}", "glance": []}
     return {**out, "status": "composed", "said": reads["said"], "glance": glance(facts, t, now)}
 
 
@@ -211,7 +229,8 @@ def unreadable(name: str, why: str) -> dict:
 
 
 def _doc(path: Path) -> tuple[bool, dict | None, str]:
-    """(there, its document or None, why it cannot be read) — never through a link, cached by its stat."""
+    """(there, its document or None, why it cannot be read) — never through a link, nor a file over FILE_MAX
+    (refused at its stat, never read whole); cached by its stat, the least recently used out first."""
     try:
         st = os.lstat(path)
     except FileNotFoundError:
@@ -220,15 +239,19 @@ def _doc(path: Path) -> tuple[bool, dict | None, str]:
         return True, None, type(exc).__name__
     if not stat.S_ISREG(st.st_mode):
         return True, None, "not a regular file (a link is never followed)"
-    key = (st.st_mtime_ns, st.st_size, st.st_ino)
-    hit = _CACHE.get(str(path))
+    if st.st_size > FILE_MAX:
+        return True, None, f"larger than {FILE_MAX // 1_000_000} MB ({st.st_size} bytes): not read"
+    key, name = (st.st_mtime_ns, st.st_size, st.st_ino), str(path)
+    hit = _CACHE.get(name)
     if hit and hit[0] == key:
+        _CACHE.move_to_end(name)
         doc = hit[1]
     else:
         doc = dossier._read(path)
-        if len(_CACHE) > CACHE_MAX:
-            _CACHE.clear()                  # the files of 30 days: a bound, never a leak
-        _CACHE[str(path)] = (key, doc)
+        _CACHE[name] = (key, doc)
+        _CACHE.move_to_end(name)
+        while len(_CACHE) > CACHE_MAX:
+            _CACHE.popitem(last=False)      # the least recently used: never the whole cache at once
     return True, doc, "" if doc is not None else "not a dossier (unreadable JSON, or of another shape)"
 
 
@@ -249,7 +272,8 @@ def for_signal(resource_id: str, signal_id: str, now: datetime | None = None) ->
     return view(doc, path.name, now)
 
 
-def _all() -> list[tuple[Path, dict]]:
+def scan() -> list[tuple[Path, dict]]:
+    """Every readable dossier of the directory, read once for a request and given to each VM that needs it."""
     try:
         entries = sorted(os.scandir(dossier.DOSSIER_DIR), key=lambda e: e.name)
     except OSError:
@@ -263,15 +287,19 @@ def _all() -> list[tuple[Path, dict]]:
     return out
 
 
-def for_isolation(resource_id: str, iso: dict, now: datetime | None = None) -> dict | None:
+def for_isolation(resource_id: str, iso: dict, now: datetime | None = None, docs=None) -> dict | None:
     """The dossier of this VM's isolation: the one composed for it (its `isolated_at`), else — an isolation
-    approved from a card — the latest dossier of a card of the VM that proposed it, up to a day before it."""
-    at = _when((iso or {}).get("isolated_at"))
-    mine = [(p, d) for p, d in _all() if _same(d.get("resource_id"), resource_id)]
+    approved from a card — the latest dossier of a card of the VM that proposed it, up to a day before it: a
+    proposal only, never the dossier of another isolation (one with an `isolated_at` of its own, lifted since).
+    `docs`: the request's `scan()` (read here when not given)."""
+    at, iso_at = _when((iso or {}).get("isolated_at")), str((iso or {}).get("isolated_at") or "")
+    mine = [(p, d) for p, d in (scan() if docs is None else docs) if _same(d.get("resource_id"), resource_id)]
     exact = [(p, d) for p, d in mine if d.get("perimetre") == "isolation"
-             and str(d.get("isolated_at") or "") == str((iso or {}).get("isolated_at") or "") != ""]
+             and str(d.get("isolated_at") or "") == iso_at != ""]
     if not exact and at is not None:
-        exact = [(p, d) for p, d in mine if d.get("action") == "isolate_vm" and (t := _when(d.get("T"))) is not None
+        exact = [(p, d) for p, d in mine if d.get("perimetre") == "proposition" and d.get("action") == "isolate_vm"
+                 and str(d.get("isolated_at") or "") in ("", iso_at)
+                 and (t := _when(d.get("T"))) is not None
                  and at.timestamp() - PROPOSAL_BEFORE_S <= t.timestamp() <= at.timestamp() + 60]
     if not exact:
         return None
@@ -279,8 +307,14 @@ def for_isolation(resource_id: str, iso: dict, now: datetime | None = None) -> d
     return view(doc, path.name, now)
 
 
-def with_dossiers(cards: list[dict], isolations: dict | None = None, now: datetime | None = None) -> list[dict]:
-    """Each card with its `dossier` (None: none). A card that fails to show it says so: never the state."""
+def _failed(exc: BaseException) -> dict:
+    return unreadable("", (str(exc).strip().splitlines() or [type(exc).__name__])[0])
+
+
+def with_dossiers(cards: list[dict], isolations: dict | None = None, now: datetime | None = None,
+                  docs=None) -> list[dict]:
+    """Each card with its `dossier` (None: none). A card that fails to show it says so: never the state.
+    `docs`: the request's `scan()`, read at most once here when a card needs it and none is given."""
     out = []
     for c in cards:
         try:
@@ -290,21 +324,23 @@ def with_dossiers(cards: list[dict], isolations: dict | None = None, now: dateti
                     from glorfindel.actions import active_isolations
                     isolations = {i["resource_id"]: i for i in active_isolations()}
                 iso = next((i for r, i in isolations.items() if _same(r, rid)), None)
-                d = for_isolation(rid, iso, now) if iso else None
+                if iso and docs is None:
+                    docs = scan()
+                d = for_isolation(rid, iso, now, docs) if iso else None
             else:
                 d = for_signal(rid, sid, now) if rid and sid else None
         except Exception as exc:          # information: never a reason to fail the state
-            d = unreadable("", (str(exc).strip().splitlines() or [type(exc).__name__])[0])
+            d = _failed(exc)
         out.append({**c, "dossier": d})
     return out
 
 
-def isolation_view(resource_id: str, iso: dict) -> dict | None:
+def isolation_view(resource_id: str, iso: dict, docs=None) -> dict | None:
     """The isolated state's `dossier` (`/api/state`), or None; a failure said, never the state's."""
     try:
-        return for_isolation(resource_id, iso)
+        return for_isolation(resource_id, iso, docs=docs)
     except Exception as exc:
-        return unreadable("", (str(exc).strip().splitlines() or [type(exc).__name__])[0])
+        return _failed(exc)
 
 
 def door_view(resource_id: str) -> dict | None:

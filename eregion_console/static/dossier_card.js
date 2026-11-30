@@ -66,11 +66,20 @@ function _dossierDetail(d) {
     + (facts.length ? facts.map(_dossierFact).join('') : `<div style="color:var(--dim)">${_attr(d.said || 'no fact')}</div>`);
 }
 // A card unfolded (judge_card.js), or a card's body in its VM's window: the line at a glance, then the detail.
+// Folded, its unfolding is kept across the page's redraws (the state's, every 5 s; its VM's window redrawn with
+// it), as _jcOpen keeps a card's: by the card's id, set by its summary's click (dossierFold, glorfindel.js's
+// ACTIONS), drawn back as `open`.
+const _dossierOpen = new Set();
+function _dossierFold(id) {
+  const k = String(id);
+  if (_dossierOpen.has(k)) _dossierOpen.delete(k); else _dossierOpen.add(k);
+}
 function _dossierNote(e, folded) {
   const d = _dossierOf(e);
   if (!d) return '';
   const line = `<span>▤ dossier — ${_dossierGlance(d)}</span>`;
-  if (folded) return `<details class="esc-context dossier" ${_on('click', 'stop')}><summary style="cursor:pointer">${line}</summary>${_dossierDetail(d)}</details>`;
+  const id = String(e.id || '');
+  if (folded) return `<details class="esc-context dossier"${_dossierOpen.has(id) ? ' open' : ''} ${_on('click', 'stop')}><summary style="cursor:pointer" ${_on('click', 'dossierFold', id)}>${line}</summary>${_dossierDetail(d)}</details>`;
   return `<div class="esc-context dossier">${line}${_dossierDetail(d)}</div>`;
 }
 // The ISOLATED badge: the dossier there, its unreadable and waiting facts counted, the line in its title.

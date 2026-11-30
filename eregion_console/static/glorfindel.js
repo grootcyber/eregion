@@ -5432,6 +5432,7 @@ const ACTIONS = {
   judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
+  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },   // DOS6: kept unfolded across redraws
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
   snapshotAndClose(vm) { doSnapshot(vm); closeModal(); },
   approveRuleAndClose(pid, id) { doApproveRule(pid, id); closeModal(); },

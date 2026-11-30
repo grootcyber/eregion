@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CAPS = {
     "glorfindel/cli.py": 2566,
     "glorfindel/agent.py": 3562,
-    "eregion_console/api.py": 3824,
+    "eregion_console/api.py": 3818,
     "glorfindel/bot.py": 1904,
 }
 SLACK = 100            # a file this many lines under its ceiling: the ceiling comes down to its size
