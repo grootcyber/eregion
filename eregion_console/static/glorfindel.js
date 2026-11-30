@@ -92,9 +92,12 @@ const ESC_LABELS = {
   queue_unavailable:   'action queue: the watch\'s register unreadable',
   undecided_detection: 'not decided by the model (deduplicated, ceiling, queue full, budget)',
   model_budget_tripped: 'model breaker tripped (the day\'s budget, or the provider\'s limit)',
+  action_breaker:      'held: action breaker (beyond 5 isolations or blocks alone in 15 min on the fleet)',
+  action_breaker_tripped: 'action breaker tripped (the disruptive autonomy suspended on the whole fleet)',
   logs_silent:         'logs silent (a table the rules read receives nothing)',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
+  lesson_proposal:     'a lesson that relaxes, proper to this VM (to accept, narrow and dated)',   // ENQ6a
 };
 
 // Cards anchored on a VM the detection does not name (an Activity Log row, an identity,
@@ -112,7 +115,8 @@ const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altere
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
-  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent']);
+  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped',
+  'lesson_proposal']);
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
 // A card on an NSG (a quarantine altered, an orphan rule no VM holds) gets an NSG tile.
 function _isNsgId(rid) { return /\/providers\/microsoft\.network\/networksecuritygroups\//i.test(rid || ''); }
@@ -125,7 +129,7 @@ function _isLocalState(rid) { return /^~\//.test(rid || ''); }
 // is held, and why, with the one-click approve path every held type deserves.
 // Not unattributed_signal: its card is anchored on a VM the detection did not name, and
 // the server refuses to execute it (fourth review, Q4).
-const _HELD_TYPES = new Set(['mode_hold', 'low_confidence', 'uncharacterized_signal', 'release_hold', 'telemetry_gap', 'unstable_decision', 'floor_proposal', 'ceiling_proposal', 'lateral_source']);
+const _HELD_TYPES = new Set(['mode_hold', 'low_confidence', 'uncharacterized_signal', 'release_hold', 'telemetry_gap', 'unstable_decision', 'floor_proposal', 'ceiling_proposal', 'lateral_source', 'action_breaker']);
 const _APPROVABLE = new Set(['isolate_vm', 'block_suspicious_ip', 'release_isolation', 'snapshot']);
 // ATT1 (#936): the actions aimed at the card's VM (eregion_core/action_queue.py VM_AIMED_ACTIONS).
 // On a card that says it is unattributed, whatever its type, never an « Approve & execute »: the VM
@@ -214,10 +218,12 @@ const _ESC_TITLES = {
   control_plane_change: 'Control-plane detection',   // RTT1: the neutral title, a rule's own before it
   identity_change:      'Entra ID detection',
   model_budget_tripped: 'Model breaker tripped',
+  action_breaker_tripped: 'Action breaker tripped',
   logs_silent:          'Logs silent — a table the rules read receives nothing',
   account_compromised:  'Account maybe compromised — always to a human (COR1)',
   compromise_unchecked: 'Login after a brute force not checked (COR1)',
   undecided_detection:  'Detection not decided by the model — triage by hand',
+  lesson_proposal:      'A lesson that relaxes, to accept — never applied alone (ENQ6a)',
 };
 
 // What a card is about, on one line: technique, confidence, severity (critical stands
@@ -1314,8 +1320,8 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
   const full = _skyFull();
   _skyFullOn(full);
   _infraTools(full ? _groupBar('sky') : '');
-  _skyWrite(document.getElementById('sky-top'), full ? '' : `${_groupBar('sky')}${_inertBanner()}${_exclusionsBand()}${_auditBand()}`);
-  _skyWrite(document.getElementById('sky-bands'), full ? `${_inertBanner()}${_exclusionsBand()}${_auditBand()}` : '');
+  _skyWrite(document.getElementById('sky-top'), full ? '' : `${_groupBar('sky')}${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}`);
+  _skyWrite(document.getElementById('sky-bands'), full ? `${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}` : '');
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
@@ -2162,6 +2168,7 @@ function renderInfra() {
 
       <div class="topo-spacer"></div>
 
+      ${_breakerBand()}
       ${_exclusionsBand()}
       ${_auditBand()}
 
@@ -2758,6 +2765,35 @@ function _exclusionBand(name) {
 function _exclusionsBand() {
   const err = (_state?.exclusions || {}).error;
   return err ? `<div class="topo-band" role="status">⚠ exceptions[] not read: ${_attr(err)} <span class="topo-band-dim">· a VM it takes can't be shown so on its card</span></div>` : '';
+}
+
+// DJA1 (#1307): the breaker of the actions, said on the page — one line a count (Jonathan, 29/11: two counts,
+// the real and the exercises): armed (its count), tripped (since when, its re-arm 15 min after, the incidents
+// given back), its state unreadable (said as tripped, never as armed). From /api/state `breaker`, the watch's
+// file read; every word from outside through _attr (#254), every number through Number.
+const _BREAKER_WHO = { real: 'Action breaker (real)', exercise: 'Action breaker (exercises)' };
+function _breakerLine(name, b, n) {
+  const who = _BREAKER_WHO[name];
+  if (!b || typeof b !== 'object') return '';
+  if (b.state === 'armed') {
+    return `<div class="topo-band breaker-armed" role="status">${who} armed · ${Number(b.count) || 0}/${n} isolations or blocks gone alone in 15 min, on the whole fleet</div>`;
+  }
+  if (b.state === 'tripped') {
+    const given = (Array.isArray(b.allowed) ? b.allowed : [])
+      .map(a => _attr((a && a.rule) || '?') + (a && a.origin ? ' from ' + _attr(a.origin) : '')).join('; ');
+    const what = name === 'exercise'
+      ? 'the exercises\' disruptive autonomy is suspended (campaigns, drills, faults); the real keeps its own count'
+      : 'the real\'s disruptive autonomy is suspended on the whole fleet, critical objects included';
+    return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who} tripped</b> at ${_attr(Console.hms(b.since || ''))} UTC — ${what}: every isolation or block is a card (held: action breaker), ${Number(b.held) || 0} so far; the snapshot still goes alone. Approve a held card if it is real: its incident (same rule, same source) acts alone again.${given ? ` Given back: ${given}.` : ''} Re-arms at ${_attr(Console.hms(b.rearm_at || ''))} UTC; if the burst goes on, it trips again after 5 more.</div>`;
+  }
+  return `<div class="topo-band breaker-tripped" role="alert">⛔ <b>${who}: state unreadable</b> (${_attr(b.why || '?')}) — held as tripped: every isolation or block is a card.</div>`;
+}
+function _breakerBand() {
+  const b = _state?.breaker;
+  if (!b || typeof b !== 'object') return '';
+  const n = Number(b.threshold) || 5;
+  const envs = (b.envelopes && typeof b.envelopes === 'object') ? b.envelopes : { real: b };
+  return ['real', 'exercise'].map(name => _breakerLine(name, envs[name], n)).join('');
 }
 
 // A card on an NSG (I1F: a quarantine altered; A3: an orphan rule no VM holds): an NSG
@@ -5389,6 +5425,7 @@ const ACTIONS = {
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
+  judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },

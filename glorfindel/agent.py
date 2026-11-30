@@ -12,6 +12,7 @@ from typing import TypedDict
 from langgraph.graph import StateGraph, END
 from rich.markup import escape as _esc_markup
 
+from glorfindel import action_breaker             # DJA1: the breaker of the actions, asked last by decide
 from glorfindel.actions import (
     AUTONOMOUS_ACTIONS, HUMAN_APPROVAL_REQUIRED, MODEL_GATED_ACTIONS, CloudConnector, PartialActionError,
     _first_line,
@@ -99,6 +100,7 @@ class GlorfindelState(TypedDict):
     ceiling: dict               # the rule's ceiling brought the decision back (RDW1): the model's proposal, why
     ceiling_card: bool          # the ceiling's own card, which proposes the model's isolation (RDW1, store_cycle)
     enquete: dict               # ENQ5b, GLORFINDEL_ENQUIRY=loop: the cycle's enquiry, its citations (enquiry/)
+    breaker: dict               # DJA1: the breaker of the actions held it — its incident, for its card
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -624,6 +626,7 @@ _HELD_BY_TYPE = {
     "never_block": "protected_address",
     "floor": "floor_proposal",
     "model_budget": "undecided_detection",   # PRT2: an ordinary on the code's path, a card, no action
+    "breaker": action_breaker.HELD_TYPE,     # DJA1: past the breaker of the actions, a card « is it real? »
 }
 # SEC-E (#846; Jonathan, 15/11): the card of B3a's floor — isolate_vm proposed to a human, never run
 # by the floor, whatever the mode, until its facts are proven by a source the VM does not write
@@ -1812,19 +1815,17 @@ def decide(
 ) -> GlorfindelState:
     """Call LLM to reason about the signal and produce a structured decision.
 
-    Supports any provider via LiteLLM: anthropic/claude-*, openai/gpt-*, ollama/*,
-    azure/*, or any OpenAI-compatible endpoint via GLORFINDEL_LLM_BASE_URL.
+    Supports any provider via LiteLLM: anthropic/claude-*, openai/gpt-*, ollama/*, azure/*, or any
+    OpenAI-compatible endpoint via GLORFINDEL_LLM_BASE_URL.
 
-    autonomy: AutonomyConfig resolved per asset. A policy layer ABOVE the
-    confidence gate (never a bypass): in human_only mode, every autonomous action
-    is held back and escalated instead of executed.
+    autonomy: AutonomyConfig resolved per asset. A policy layer ABOVE the confidence gate (never a
+    bypass): in human_only mode, every autonomous action is held back and escalated instead of executed.
 
-    Hot-pickup: when autonomy is None (production), the config is reloaded FRESH
-    each cycle from glorfindel-config.yaml — so a console dropdown change (which
-    persists to disk) takes effect on the next signal without restarting watch.
-    Tests inject an explicit AutonomyConfig to bypass the disk read.
-    autonomy_override (session `glorfindel watch --mode`) is re-applied on top of
-    the fresh config so it stays pinned for the session.
+    Hot-pickup: when autonomy is None (production), the config is reloaded FRESH each cycle from
+    glorfindel-config.yaml — so a console dropdown change (which persists to disk) takes effect on the
+    next signal without restarting watch. Tests inject an explicit AutonomyConfig to bypass the disk read.
+    autonomy_override (session `glorfindel watch --mode`) is re-applied on top of the fresh config so it
+    stays pinned for the session.
     readiness_gate (production: `readiness.ReadinessGate`): the configured mode is an
     intention — a VM configured autonomous runs in human_only until its readiness
     allows it (ready, or every reserve acknowledged). Covers the global default, the
@@ -1835,20 +1836,19 @@ def decide(
     action — before the mode, the readiness, the call. Nor an identity detection (C2:
     Entra ID's logs, `_identity_decision`).
 
-    Gates, in order (each a pure helper, testable on its own): parsing defaults →
-    executable guard → confidence gate → deterministic signal guardrail → release precondition →
-    the rule's ceiling (RDW1: an autonomous action the rule does not allow brought back to the snapshot)
-    → telemetry guard (ENQ5d: on what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the
-    draws (D-1: a disruptive action about to run alone is drawn again, at the model's
-    default sampling, and held unless every draw agrees) → the floor of a confirmed
-    compromise (B3a: a brute force that succeeded and a sudo to root on this VM — a card
-    that proposes isolate_vm, never run by the floor, whatever the mode: SEC-E, #846; the
-    gates and the draws judged the model's own choice). The first draw is asked at
-    temperature 0, or at the model's default when it refuses one. A failed LLM call
-    (after retries, each bounded by GLORFINDEL_LLM_TIMEOUT_S) escalates as
-    `cycle_failed`. The gate that escalates is recorded (`held_by`) and gives the
-    escalation its type. An unreadable glorfindel-config.yaml runs every VM in
-    human_only, `--mode` included (G2).
+    Gates, in order (each a pure helper, testable on its own): parsing defaults → executable guard →
+    confidence gate → deterministic signal guardrail → release precondition → the rule's ceiling (RDW1: an
+    autonomous action the rule does not allow brought back to the snapshot) → telemetry guard (ENQ5d: on
+    what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the draws (D-1:
+    a disruptive action about to run alone is drawn again, at the model's default sampling, and held unless
+    every draw agrees) → the breaker of the actions (DJA1: past 5 isolations or blocks gone alone in 15 min
+    on the fleet, held, `action_breaker.judge`) → the floor of a confirmed compromise (B3a: a brute force
+    that succeeded and a sudo to root on this VM — a card that proposes isolate_vm, never run by the floor,
+    whatever the mode: SEC-E, #846; the gates and the draws judged the model's own choice). The first draw
+    is asked at temperature 0, or at the model's default when it refuses one. A failed LLM call (after
+    retries, each bounded by GLORFINDEL_LLM_TIMEOUT_S) escalates as `cycle_failed`. The gate that escalates
+    is recorded (`held_by`) and gives the escalation its type. An unreadable glorfindel-config.yaml runs
+    every VM in human_only, `--mode` included (G2).
     """
     if _is_identity(state["signal"]):
         return _identity_decision(state)
@@ -1968,6 +1968,7 @@ def decide(
             draws += more
             responses += more_responses
         _apply_agreement_guard(d, draws, required)
+    breaker = action_breaker.judge(d, signal)    # DJA1: what goes alone, counted on the fleet; the 6th in 15 min held
 
     # B3a, last (SEC-E, #846): where a brute force succeeded and root was taken (the
     # correlation's facts, never the model's), a card proposes isolate_vm — the floor never
@@ -2029,7 +2030,7 @@ def decide(
         "floor_card": floor_card,
         "floor_displaced": d.get("displaced", "") if floor else "",
         "ceiling": ceiling,
-        "ceiling_card": ceiling_card,
+        "ceiling_card": ceiling_card, "breaker": breaker,
         **({"enquete": enquete} if enquete else {}),
     }
 
@@ -2169,7 +2170,7 @@ def execute_action(
         return {
             **state,
             "escalate": True,
-            "escalation_reason": f"Action '{action}' {'bloquée' if is_auth else 'échouée'} — {err_summary}",
+            "escalation_reason": f"Action '{action}' {'bloquée' if is_auth else 'échouée'} — {err_summary}{action_breaker.spent(action)}",
             "mode_hold": False,
             "outcome": outcome,
         }
@@ -2423,7 +2424,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             # IR1a: the plan, for the console's « Verify » — an identity card's only.
             identity_plan=state.get("identity_plan") if escalation_type == "identity_change" else None,
             # SLF1: a detection attributed to no VM says so on its card, never its anchor's name.
-            attribution=_card_attribution(signal),
+            attribution=_card_attribution(signal), breaker=state.get("breaker") or None,   # DJA1: its incident
             # RDW1: the rule's ceiling brought the decision back — the model's proposal kept, said.
             ceiling=_card_ceiling(state), enquete=interrupteur.carte(state),   # ENQ5b: the hypotheses
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its

@@ -18,8 +18,8 @@ plus une couleur à part : **sarcelle = un modèle** (un LLM, ou le modèle d'em
 [`observation.md`](observation.md) (la calibration en production) ;
 [`design/memoire.md`](design/memoire.md) (MEM1) ;
 [`design/dossier-isolation.md`](design/dossier-isolation.md) (DOS2, la décision notée ; DOS4, les lectures
-d'Azure du dossier, qui n'entrent pas dans ce que voit le modèle : ni le signal, ni la mémoire, ni le message
-ne changent, un test le fige à l'octet) ;
+d'Azure du dossier, et DOS5, ses requêtes KQL, qui n'entrent pas dans ce que voit le modèle : ni le signal, ni
+la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 [`design/enquete-raisonnee.md`](design/enquete-raisonnee.md) (ENQ1, la 0.7) ;
 [`design/modele-de-menace.md`](design/modele-de-menace.md) (§4, le fournisseur du modèle).
 
@@ -260,6 +260,7 @@ sequenceDiagram
             F-->>D: un tirage, jugé seul
         end
         D->>D: accord de tous, sinon unstable_decision
+        D->>D: disjoncteur des actions : au-delà de 5 seules en 15 min sur le parc, action_breaker
     end
     D->>D: plancher B3a, plancher V-11 : une carte, jamais une action levée
 ```
@@ -273,8 +274,12 @@ sequenceDiagram
   confiance, le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
-  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis les planchers
-  (`agent.py:1975-1980`), qui proposent et n'exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
+  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
+  (DJA1, `agent.py:1971`, `action_breaker.judge`) : un isolement ou un blocage que tout ce qui précède laisse
+  partir seul est compté sur tout le parc, le réel et les exercices chacun dans son compte ; au-delà de 5 en
+  15 min, il est retenu, une carte « c'est réel ? » (`action_breaker`), et il se réarme 15 min après ; il ne juge jamais une décision déjà retenue, et ne voit rien de ce que voit le modèle
+  ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers
+  (`agent.py:1976-1980`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
@@ -1021,7 +1026,7 @@ flowchart LR
     tour et le coût d'un appel ; tenue le 24/11 (§6, §10.2).
 - **Les décisions voisines** (`enquete-raisonnee.md` §15) : la porte des appels en dollars, deux
   enveloppes (le réel, les exercices) et trois seaux (PRT2) ; le disjoncteur des actions disruptives
-  (DJA1) ; le seuil de confiance appris par action sur les verdicts, jamais sur la confiance (CAL1).
+  (DJA1, fait, #1307 : au-delà de 5 isolements ou blocages seuls en 15 min, des cartes) ; le seuil de confiance appris par action sur les verdicts, jamais sur la confiance (CAL1).
 - Les lots ENQ2 à ENQ6, MEM2 et MEM-H mettent ce document à jour (`enquete-raisonnee.md` §13).
 
 ### 10.1 La base et la fiche T1486 (ENQ3) : codées, lues par personne
@@ -1391,8 +1396,104 @@ au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'obj
 eux-mêmes ; la ligne de la détection, comme aujourd'hui. Le modèle de menace, §4 :
 [`design/modele-de-menace.md`](design/modele-de-menace.md).
 
-**Ce qui reste à ENQ6** : la boucle d'apprentissage (les événements vers la base, le verdict par hypothèse
-sur la console et le bot, le dossier et le banc comme sources, ce qui relâche par ses deux chemins).
+**Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
+ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.
+
+### 10.5 La boucle d'apprentissage (ENQ6a) : ce qui apprend, ce qui n'apprend jamais
+
+**Ce que le modèle voit : la graine, toujours.** La base apprend, et le montre à l'humain seul : la carte
+(`decision.carte`, le champ `appris` de chaque hypothèse) et la console (`/api/enquiry/learned`, en lecture
+seule). La fiche du message (`decision._section_fiche`) se construit sur la graine, sans une leçon : un test
+fige à l'octet le message envoyé au modèle, la base ayant appris (une hypothèse passée `mesuree` par le banc,
+une autre `contestee` par un verdict, une hypothèse proposée), son sha256 celui de la base de ce lot
+(`tests/unit/test_enquiry_learning.py`) ; le prompt, l'outil et les exemples n'ont pas bougé. ENQ6b fera
+entrer les états appris dans la fiche montrée, après sa séance de harnais (le genre `enquete`) et le run de
+Jonathan.
+
+```mermaid
+flowchart LR
+    M["le modèle (0,1) :<br/>ses citations"] --> EV[("les événements :<br/>ajoutés, jamais réécrits")]
+    C["le code (0,5 plateforme ;<br/>0,2 invité ou inconnu) :<br/>ses verdicts du cycle"] --> EV
+    D["le dossier (F1a, 0,5) :<br/>un fait de la plateforme"] --> EV
+    H["l'humain (0,8) : un verdict<br/>par hypothèse, ou sur la carte"] --> EV
+    B["le banc (1,0) : le verdict<br/>proposé, confirmé (VP1)"] --> EV
+    EV --> R{"un état ne change que<br/>par le banc ou un humain ;<br/>ce qui relâche attend un accord"}
+    R --> HUM["l'humain seul :<br/>les états appris"]
+    R --> PROP["ce qui relâche, proposé :<br/>une PR (le banc) ;<br/>une carte étroite et datée (l'humain)"]
+    G[("la graine")] --> MOD["le modèle : la graine,<br/>à l'octet"]
+    classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
+    class M,MOD model
+    class R guard
+    class EV,G,HUM,PROP,C,D,H,B data
+```
+
+**Les événements** (`glorfindel/enquiry/apprentissage.py`), écrits par la watch seule :
+- **au cycle** (`du_cycle`, à la fin de `store_cycle`, par `interrupteur.retenir`, jamais en dry-run) : une
+  citation du modèle, son verdict (`modele`, 0,1 : il ne compte pas) ; un verdict du code par son prédicat
+  (`lecture`, un genre nouveau, pesé comme un fait par l'auteur le plus faible des lectures qu'il lit : 0,5 la
+  plateforme, 0,2 l'invité ou un auteur inconnu). Une source qui *lit* dit si l'hypothèse a tenu sur ce cycle.
+  Jamais une VM (Q9), jamais la source du signal ;
+- **à la passe d'entretien** (`passe`, chaque minute, des fichiers locaux seulement) : un verdict sur une
+  hypothèse (Q6) et le verdict de la carte, lu comme la vérité qu'il dit (juste après une réponse : une
+  attaque ; juste sans geste : une fausse alerte ; faux, une fausse alerte ou une action trop forte ; incertain,
+  ou faux sans cause après un geste : rien), sur chaque hypothèse que le code a tranchée sur cette carte
+  (`verdict`, 0,8) — une source qui *sait* dit si l'hypothèse a eu raison ; le banc, une carte d'exercice
+  dont le verdict proposé (VP1) a été confirmé, sa vérité l'attaque déclarée (`banc`, 1,0) ; le dossier, F1a,
+  le job du coffre lu par la plateforme, sur le terme de T1486-H2 d'une sauvegarde partie dans les cinq
+  minutes (`dossier`, par l'auteur du fait) ;
+- **ajoutés, jamais réécrits** : un verdict redonné est un événement de plus ; ce qui se calcule lit le
+  dernier mot de chaque source sur chaque occasion (`derniers`), le magasin garde les deux ;
+- **un mot retiré se dit** (`retraits`) : l'humain repassé à « unsure », un verdict de carte retiré, une
+  hypothèse qui n'est plus tranchée, un exercice rejugé à la main — un événement `retire` prend la place de
+  l'ancien mot sur son occasion, sans direction, jamais compté ni appliqué ; la carte d'une leçon dont les
+  verdicts sont retirés se ferme, dite (`relache.fermer`), et ne s'accepte plus.
+
+**Ce qui n'apprend jamais** :
+- **un exercice n'apprend pas « c'est un exercice »** (§3.3, règle 4) : sur la carte d'un exercice, aucun
+  mot humain n'est une leçon, ni son verdict de carte ni un verdict sur une de ses hypothèses (« ce n'était
+  qu'un exercice » se lirait comme une fausse alerte, ou relâcherait H2 sur la VM du banc) ; le banc, c'est le verdict proposé confirmé, et sa leçon dit ce qu'un indicateur a valu pendant
+  l'attaque, jamais une fenêtre ;
+- **un fait de l'invité ne change jamais un état** : le code sur les lignes de `Perf`, un fait du dossier,
+  le modèle comptent (ou non) et ne changent jamais un état ; seuls le banc et un humain le font ;
+- **un verdict ne porte jamais d'accord** : un verdict sur une hypothèse qui relâche (un crédit à
+  l'explication bénigne, un crédit retiré à l'indicateur de l'attaque) attend un humain, quelle que soit
+  la console qui l'a écrit (§3.5) ;
+- **la graine ne s'écrit jamais** par la watch ; `sens` et `effet` ne s'apprennent pas.
+
+**Ce qui relâche, par ses deux chemins** (`glorfindel/enquiry/relache.py`, Q3) : seuls un verdict humain ou le
+banc proposent ; le modèle, l'invité, même un fait de la plateforme sont listés parmi les sources d'une
+proposition, jamais une proposition seuls.
+- **une leçon générale** (le banc) : le texte d'une PR sur la graine, préparé, montré dans la console, jamais
+  poussé (aucun git, aucun gh, aucune écriture de `fiches/`) ;
+- **une leçon propre à l'environnement** (les verdicts humains sur les cartes d'une VM et d'une règle) : une
+  carte de la couche du client (`lesson_proposal`), étroite (une VM, son identifiant entier ; une règle ; un
+  motif, l'hypothèse) et datée (7 jours proposés, 30 au plus), acceptée dans la console
+  (`/api/escalations/<id>/lesson/accept`) ; relue à chaque lecture contre son étroitesse et son échéance.
+  Une leçon dont l'objet n'est pas étroit (un groupe de mise à l'échelle, un motif) ne fait jamais de carte :
+  personne ne pourrait l'accepter.
+  Elle ne touche jamais la base ni la graine : la base garde ses leçons en attente ;
+- **une technique grave n'est jamais relâchée** (§7.3) : la leçon acceptée n'écrit que du texte (pour
+  l'humain aujourd'hui, pour le modèle avec ENQ6b) ; le plancher V-11 étendu ne lit ni la base ni la couche.
+
+**Le verdict par hypothèse** (`glorfindel/hypothesis_verdict.py`) : right, wrong ou unsure, sur une hypothèse
+que montre la carte, dans son champ `hypothesis_verdicts`, par la route des verdicts de carte (le magasin des
+cartes, sous son verrou) — jamais une écriture à Azure ; le verdict de la carte, le rapport, la mémoire et ce
+que voit le modèle n'en changent pas. La console : trois boutons par hypothèse au dépli de la carte, dans la
+fenêtre « details » de la VM ; le bot (`glorfindel/bot_hypotheses.py`) : un champ de l'embed (1 024
+caractères au plus) et un menu (une rangée, trois choix par hypothèse) ; la signature de la carte gagne les
+verdicts par hypothèse, seulement quand il y en a. Échappé partout (`_attr`, `discord_text`).
+
+**Ce qu'ENQ6b et CAL1 trouveront** : des événements datés par l'hôte, de cinq genres, avec leur poids tiré de
+la source ; les états appris (`appris`) et les propositions ; les verdicts par hypothèse sur les cartes. ENQ6b
+fait entrer les états appris et le résumé des sources dans la fiche montrée au modèle (et la couche du client
+pour sa VM), derrière sa séance et son run ; CAL1 lit les verdicts de carte et le banc, jamais la confiance.
+
+**Une limite connue, pour ENQ6b** : `decision.carte` relit tout le magasin (`apprentissage.appris_de`,
+`evolutions.lire_seul`) dans le cycle, à chaque carte d'une enquête. C'est borné par la taille du magasin
+(quelques événements par cycle, aujourd'hui) mais pas plafonné ; ENQ6b, qui lira la base dans le message,
+devra la lire une fois par cycle, ou par une vue du magasin.
 
 ---
 

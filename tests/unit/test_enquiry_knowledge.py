@@ -450,6 +450,9 @@ _LAB = {"glorfindel.enquiry.loop", "glorfindel.enquiry.message", "glorfindel.enq
 # ENQ5b (#1284): the bridge of production reads the base behind GLORFINDEL_ENQUIRY=loop — itself read only by
 # the switch, inside its functions (tests/unit/test_enquiry_loop.py); `fixed` loads none of them.
 _LAB |= {"glorfindel.enquiry.production", "glorfindel.enquiry.decision", "glorfindel.enquiry.memoire"}
+# ENQ6a (#1312): the learning loop — its events written by the watch, what it learned shown to the human only, the
+# lessons that relax proposed; the model is shown the seed (tests/unit/test_enquiry_learning.py, to the byte).
+_LAB |= {"glorfindel.enquiry.apprentissage", "glorfindel.enquiry.relache"}
 
 
 def _imports(path: Path) -> set[str]:

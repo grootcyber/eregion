@@ -681,7 +681,10 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 réécrits sous le verrou : l'en-tête `lectures` (où en sont les lectures, leurs états,
                                 `a_relire`), `etape`, `critique`, `ip` (une proposition de blocage), chaque fait tiré
                                 d'une lecture avec son `etat_lecture` ; pas de plafond (le budget d'ARM du dossier,
-                                `GLORFINDEL_ARM_BUDGET_PER_MIN`) ; écrit
+                                `GLORFINDEL_ARM_BUDGET_PER_MIN`) ; et (DOS5, #1309) les faits de KQL, `Perf` et
+                                `Syslog` (`dossier_guest.py`, les lectures dans `enquiry/guest.py`), sur le budget de
+                                Log Analytics à lui (`GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN`) ; `lectures.requetes`,
+                                `kql_faites_a`, `kql_a_relire`, `kql_tenues` ; écrit
                                 par Glorfindel (la watch, et `respond` hors dry-run), jamais par la console ni le
                                 bot, jamais à travers un lien ; gardé 30 jours après la levée (après le déblocage
                                 pour une proposition de blocage approuvée) ; rien ne le lit pour décider, le modèle
@@ -690,8 +693,10 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (l'hypothèse, la source, son auteur, sa référence, le verdict, l'accord, le poids,
                                 la date de l'hôte ; jamais une VM), ajoutés, jamais réécrits ni effacés (un trigger
                                 le refuse) ; 0600 dans un dossier 0700, jamais à travers un lien ; un fichier qui
-                                n'est pas une base lève, jamais lu vide (`glorfindel/enquiry/evolutions.py`). Vide :
-                                rien ne l'écrit ni ne le lit encore (la watch l'écrira seule, ENQ6)
+                                n'est pas une base lève, jamais lu vide (`glorfindel/enquiry/evolutions.py`). Écrit
+                                par la watch seule depuis ENQ6a (#1312 : à la fin d'un cycle avec enquête, et à sa
+                                passe d'entretien, `glorfindel/enquiry/apprentissage.py`) ; lu par la console en
+                                lecture seule (`lire_seul`), jamais par `decide` : le modèle voit la graine
   channel_refusals.json       → SEC3 (V-05) : les lignes de `runs/` que la watch a refusées, comptées par événement
                                 (la dernière : fichier, heure, raison)
   console_token               → ancien emplacement du jeton tiré de la console : retiré à son premier
@@ -820,6 +825,18 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch seule ; un fichier d'un autre jour se lit comme un jour neuf, un fichier
                                 illisible repart de zéro et le dit au démarrage (docs/operations.md, « Le budget
                                 du modèle dans la watch »)
+  action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
+                                `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
+                                blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour
+                                un incident rendu), son `trip` (heure, dernière retenue, incident, combien de retenues,
+                                `acknowledged` une fois un incident rendu ; réarmé 15 min après son heure), ses `allowed`
+                                (les incidents rendus, jusqu'au réarmement), ses `trips` ; `tried` : les cartes que la
+                                watch a tentées de rejouer (un jour), jamais deux fois. Chaque champ lu strictement (son
+                                type, un moment entre 2000 et 2100). Écrit d'un bloc sous un flock
+                                (`locks/action_breaker.lock`), par la watch (le compte, la reprise) et la console (une carte
+                                approuvée) ; illisible, il retient
+  action_breaker.tripped      → DJA1 : la marque d'un déclenchement, écrite quand il saute, retirée au réarmement — le
+                                fichier ci-dessus absent alors qu'elle est là : un déclenchement, jamais un compte nul
   log_freshness.json          → LOGF1 (#1183) : la fraîcheur des journaux (`glorfindel/log_freshness.py`) — read_at,
                                 silent_after_hours, window_hours, version (2 depuis LOGF1b, 3 depuis LOGF2) ; `tables` : par table,
                                 last (l'arrivée du dernier journal, ISO, ou null : lue, rien dans la fenêtre), error

@@ -23,18 +23,31 @@ first — and a dossier refused never lets one behind it read (strict order). A 
 found room by `SETTLE_S` says « non composé » on its card, with what held the budget; a critical object
 never: it waits until the budget lets it read. A dossier written before DOS4 (no `lectures`) is left as it is.
 
+**The reads of KQL** (DOS5, #1309; `glorfindel/dossier_guest.py`): the five reads of Log Analytics of
+`glorfindel/enquiry/guest.py`, on their own steps (`due_kql`: all at the first pass; those their budget held,
+`kql_tenues`, at every pass it has room; those whose window was open, `kql_a_relire`, at each mark) and **their
+own budget** (`read_budget.DOSSIER_LA`; the maintainer's decision of
+29/11, « un budget à lui »), apart from ARM's: the strict order of ARM never holds them, and a fact of KQL never
+says « not composed » for ARM. In a pass, after the reads of ARM of the same dossier (whose vault's jobs and
+VM's system they read), before its settling. A query held by its budget is « not composed », said, and read
+again at the next pass with room: the budget bounds the load, the settling (T + SETTLE_S) the time. F1's
+summary is recomposed after them, when ARM's reads are made. Their runner is the watch's (`glorfindel/watch/dossier_tasks.py`: the workspace of the
+configuration); none given, each is refused, said. F2's ratio, the host beside the guest, is composed once both
+series are in the dossier.
+
 Facts only, for the human: nothing here reaches the model, the signal, the memory or a gate.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from glorfindel import dossier, read_budget
-from glorfindel.dossier import EN_ATTENTE, ILLISIBLE, ISOLATION, LU, fact
+from glorfindel import dossier, dossier_guest, read_budget
+from glorfindel.dossier import EN_ATTENTE, ILLISIBLE, ISOLATION, LU, _dict, fact
 from glorfindel.dossier_platform import (
-    MARKS_S, SETTLE_S, complete, done_at, platform_facts, system_of, with_system,
+    ALL_READS, MARKS_S, SETTLE_S, complete, done_at, platform_facts, system_of, with_system,
 )
 from glorfindel.enquiry import catalog
+from glorfindel.enquiry.guest import GUEST_READS
 from glorfindel.enquiry.platform import PLATFORM_READS
 # The calls each read makes when its log holds one page (the budget is taken before; the pages past it
 # are noted after): the activity log reads the VM and its group, the instance view the model and the view.
@@ -45,6 +58,8 @@ NOT_READ_AGAIN = "sa fenêtre n'était pas close à sa dernière lecture, et le 
 DRAIN_OPEN = "la coupure est toujours en attente sur Azure au réglage du dossier"
 WAITING, NOT_COMPOSED, DONE, SETTLED = "attente_budget", "non_composees", "faites", "reglees"
 _SUMMARY = ("F1", "platform_reads")
+SETTLING = "réglé"           # the step of the settling, as `due` names it
+UNANCHORED = "l'heure du signal ne se lit pas : la fenêtre ne s'ancre pas"
 
 
 def _when(text) -> datetime | None:
@@ -75,7 +90,7 @@ def due(doc: dict, now: datetime) -> tuple[str, list[str]]:
         return "1", list(PLATFORM_READS)
     last = _when(lec.get("faites_a"))
     if t is None or last is None:
-        return "réglé", []
+        return SETTLING, []
     drain = _facts_of(doc).get(("F5b", "drain"))
     if doc.get("perimetre") == ISOLATION and drain and drain.get("etat") == EN_ATTENTE \
             and _drain_now(doc, now).get("etat") != EN_ATTENTE:
@@ -84,8 +99,27 @@ def due(doc: dict, now: datetime) -> tuple[str, list[str]]:
     if again and any(last < t + timedelta(seconds=m) <= now for m in MARKS_S):
         return "1 bis", again
     if now >= t + timedelta(seconds=SETTLE_S):
-        return "réglé", []
+        return SETTLING, []
     return "", []
+
+
+def due_kql(doc: dict, now: datetime, room: bool = True) -> list[str]:
+    """DOS5: the reads of Log Analytics due now, whatever the steps of ARM — all at their first pass; those
+    their budget held (`kql_tenues`) at every pass it leaves `room` (the budget bounds the load, the settling
+    at T + SETTLE_S the time: no read waits for a mark); those whose window was open (`kql_a_relire`) at a mark
+    past their last reading."""
+    lec = doc.get("lectures")
+    if not doc.get("compose") or not isinstance(lec, dict) or lec.get("etat") in (NOT_COMPOSED, SETTLED, "sans_lecture"):
+        return []
+    if not lec.get("kql_faites_a"):
+        return list(GUEST_READS)
+    t, last = _when(doc.get("T")), _when(lec.get("kql_faites_a"))
+    if t is None or last is None:
+        return []
+    held = set(lec.get("kql_tenues") or []) if room else set()
+    if any(last < t + timedelta(seconds=m) <= now for m in MARKS_S):
+        held |= set(lec.get("kql_a_relire") or [])
+    return [i for i in GUEST_READS if i in held]
 
 
 def _summary(etat: str, dit: str, now: datetime, pourquoi: str = "", valeurs=None) -> dict:
@@ -98,6 +132,13 @@ def _merged(doc: dict, new: list[dict]) -> list[dict]:
     by = {(f["code"], f["id"]): f for f in new}
     kept = [by.pop((f.get("code"), f.get("id")), f) for f in doc.get("faits") or [] if isinstance(f, dict)]
     return kept + list(by.values())
+
+
+def _with_ratio(facts: list[dict], now: datetime) -> list[dict]:
+    """DOS5: F2's ratio, the host beside the guest, once both series are in the dossier."""
+    by = {(f.get("code"), f.get("id")): f for f in facts}
+    ratio = dossier_guest.host_vs_guest(by.get(("F2", "guest_series")), by.get(("F2", "host_metric")), now)
+    return _merged({"faits": facts}, [ratio]) if ratio else facts
 
 
 def _apply(doc: dict, readings: dict, calls: int, step: str, t: datetime, now: datetime) -> dict:
@@ -116,12 +157,80 @@ def _apply(doc: dict, readings: dict, calls: int, step: str, t: datetime, now: d
     lec.update(etat=DONE, faites_a=now.isoformat(), etats=etats, a_relire=again,
                appels=int(lec.get("appels") or 0) + calls, passes=[*(lec.get("passes") or []), now.isoformat()][-8:])
     lec.pop("attente_budget_depuis", None)
-    unread = sorted(i for i, e in etats.items() if catalog.CARD_STATE[e] == ILLISIBLE)
-    new.append(_summary(LU, f"lectures d'Azure faites ({lec['appels']} appel(s))" + (
-        f" ; illisibles : {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats}))
+    new.append(_done(lec, now))
+    merged = _merged(doc, new)
+    if "host_metrics" in readings:                       # DOS5: F2, the host beside the guest
+        merged = _with_ratio(merged, now)
     step_key = "1" if step == "1 bis" else step
-    return {**doc, "faits": _merged(doc, new), "lectures": lec, "etape": max(int(doc.get("etape") or 0), int(step_key)),
+    return {**doc, "faits": merged, "lectures": lec, "etape": max(int(doc.get("etape") or 0), int(step_key)),
             "etapes": {**(doc.get("etapes") or {}), step.replace(" ", "_"): now.isoformat()}}
+
+
+def _done(lec: dict, now: datetime) -> dict:
+    """F1's summary once the reads of ARM are made: their calls, the queries of KQL, what is unreadable."""
+    etats = lec.get("etats") or {}
+    unread = sorted(i for i, e in etats.items() if catalog.CARD_STATE.get(e) == ILLISIBLE)
+    return _summary(LU, f"lectures d'Azure faites ({lec.get('appels', 0)} appel(s) ARM, {lec.get('requetes', 0)} requête(s) KQL)" + (
+        f" ; illisibles : {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats})
+
+
+def _apply_kql(doc: dict, guest: dict, t: datetime, now: datetime) -> dict:
+    """DOS5: the facts of KQL of this pass, and where their reads are — their states in `etats`, beside ARM's;
+    `kql_faites_a`, `kql_a_relire` (what is waiting or its window open: read again at the next mark),
+    `kql_tenues` (what its budget held: read again at the next pass it has room), `requetes`; F1's summary
+    recomposed when ARM's reads are made, so it says the queries and the states of this pass."""
+    readings = dict(guest["readings"])
+    new = dossier_guest.facts(readings, str(doc.get("resource_id") or ""), t, now, starts=guest["starts"],
+                              backup_state=guest["backup"][0], backup_why=guest["backup"][1], system=guest["system"])
+    lec = dict(doc.get("lectures") or {})
+    open_ = [i for i, r in readings.items() if r.etat == catalog.EN_ATTENTE
+             or (r.etat == catalog.LIGNES and not complete(i, t, now))]
+    held = [i for i, r in readings.items() if dossier_guest.retry(r)]
+    lec.update(etats={**(lec.get("etats") or {}), **{i: r.etat for i, r in readings.items()}},
+               kql_faites_a=now.isoformat(),
+               kql_a_relire=sorted((set(lec.get("kql_a_relire") or []) - set(readings)) | set(open_)),
+               kql_tenues=sorted((set(lec.get("kql_tenues") or []) - set(readings)) | set(held)),
+               requetes=int(lec.get("requetes") or 0) + guest["queries"])
+    if lec.get("etat") == DONE:
+        new.append(_done(lec, now))
+    merged = _merged(doc, new)
+    if dossier_guest.SERIE in readings:
+        merged = _with_ratio(merged, now)
+    return {**doc, "faits": merged, "lectures": lec}
+
+
+NO_VAULT_YET = "the vault's jobs are not read yet (the reads of ARM of the dossier)"
+
+
+def _backup_of(doc: dict, readings: dict, t: datetime, now: datetime) -> tuple[list, str, str]:
+    """DOS5, F3b: (the starts of the vault's Backup jobs over ten days, the state of its jobs, why) — from this
+    pass's reading of the vault, else from F1a in the dossier, else waiting (ARM has not read it yet); their
+    state waiting while their window is open."""
+    r = readings.get("backup_jobs")
+    if r is not None:
+        jobs, state, why = [j.get("start") for j in r.rows if str(j.get("operation")).lower() == "backup"], r.etat, r.why
+    elif f := _facts_of(doc).get(("F1a", "backup_job")):
+        jobs, state, why = _dict(f.get("valeurs")).get("sauvegardes_10j") or [], f.get("etat_lecture") or "", f.get("pourquoi") or ""
+    else:
+        jobs, state, why = [], catalog.EN_ATTENTE, NO_VAULT_YET
+    if state in (catalog.LIGNES, catalog.VIDE) and not complete("backup_jobs", t, now):
+        state = catalog.EN_ATTENTE
+    lo, hi = catalog.window(GUEST_READS["backup_writes"], t)
+    return [s for s in dossier_guest.starts_of(jobs) if lo <= s <= min(hi, now)], state, why
+
+
+def _guest(doc: dict, ids: list[str], readings: dict, t: datetime | None, now: datetime, kql) -> dict:
+    """DOS5: the reads of Log Analytics of this pass, after those of ARM (their jobs and the VM's system read)."""
+    if t is None:
+        return {"readings": {i: catalog.Reading(i, catalog.REFUSEE, why=UNANCHORED) for i in ids}, "queries": 0,
+                "starts": [], "backup": ("", ""), "system": ""}
+    starts, state, why = _backup_of(doc, readings, t, now)
+    system = system_of(readings) or str(_dict(_facts_of(doc).get(("F6g", "model_inputs"), {}).get("valeurs")).get("systeme") or "")
+    system = system if system in catalog.SYSTEMS else ""      # step 0 writes « inconnu »: not read
+    got, queries = dossier_guest.run(ids, str(doc.get("resource_id") or ""), t, now, kql_run=kql[0], why_not=kql[1],
+                                     budget=kql[2], starts=starts, system=system)
+    return {"readings": got, "queries": queries, "starts": starts, "system": system,
+            "backup": (state, why) if "backup_writes" in ids else ("", "")}
 
 
 def _why_waiting(f: dict, t: datetime | None) -> str:
@@ -130,7 +239,7 @@ def _why_waiting(f: dict, t: datetime | None) -> str:
     if (f.get("code"), f.get("id")) == ("F5b", "drain"):
         return DRAIN_OPEN
     read_id, last = f.get("lecture_id"), _when(f.get("lu_a"))
-    if t is not None and read_id in PLATFORM_READS and last is not None and last < done_at(read_id, t):
+    if t is not None and read_id in ALL_READS and last is not None and last < done_at(read_id, t):
         return NOT_READ_AGAIN
     return NOTHING
 
@@ -147,6 +256,17 @@ def _settled(doc: dict, now: datetime) -> dict:
         facts.append(f)
     return {**doc, "faits": facts, "lectures": {**(doc.get("lectures") or {}), "etat": SETTLED},
             "regle_a": now.isoformat()}
+
+
+def _settle_kql(f: dict, t: datetime | None, now: datetime) -> dict:
+    """DOS5: a fact of KQL still waiting once the reads of ARM are not composed: unreadable, with why — F3b,
+    whose vault ARM never read, says that."""
+    if not isinstance(f, dict) or f.get("etat") != EN_ATTENTE or f.get("lecture_id") not in GUEST_READS:
+        return f
+    why = NO_VAULT_YET if f.get("lecture_id") == "backup_writes" else _why_waiting(f, t)
+    f = {**f, "etat": ILLISIBLE, "pourquoi": why, "lu_a": now.isoformat()}
+    f.pop("etat_lecture", None)
+    return f
 
 
 def _budget_why(budget) -> str:
@@ -166,6 +286,9 @@ def _waiting(doc: dict, now: datetime, t: datetime | None, why: str) -> dict | N
     if not doc.get("critique", True) and (t is None or now >= t + timedelta(seconds=SETTLE_S)):
         lec.update(etat=NOT_COMPOSED, pourquoi=why, attente_budget_depuis=since)
         summary = _summary(ILLISIBLE, "lectures d'Azure non composées", now, pourquoi=why)
+        # DOS5: the facts of KQL, read on their own budget, are settled with it — each still waiting says why,
+        # never « not composed » for ARM.
+        return {**doc, "lectures": lec, "faits": [_settle_kql(f, t, now) for f in _merged(doc, [summary])]}
     else:
         if lec.get("etat") == WAITING:
             return None                       # said already: nothing to write
@@ -176,7 +299,7 @@ def _waiting(doc: dict, now: datetime, t: datetime | None, why: str) -> dict | N
 
 def _read(connector, doc: dict, ids: list[str], t: datetime | None, now: datetime, vault: tuple) -> tuple[dict, int]:
     if t is None:
-        why = "l'heure du signal ne se lit pas : la fenêtre ne s'ancre pas"
+        why = UNANCHORED
         return {i: catalog.Reading(i, catalog.REFUSEE, why=why) for i in ids}, 0
     try:
         return connector.dossier_reads(str(doc.get("resource_id") or ""), t, vault=vault[0], vault_rg=vault[1],
@@ -188,9 +311,20 @@ def _read(connector, doc: dict, ids: list[str], t: datetime | None, now: datetim
     return {i: catalog.Reading(i, catalog.ECHEC, why=why) for i in ids}, 0
 
 
-def reads_pass(connector, now: datetime | None = None, budget=None) -> list[dict]:
+def _room_left(budget) -> bool:
+    """DOS5: the dossier's budget of Log Analytics leaves a query this minute."""
+    cap = budget.per_min()
+    return bool(cap) and sum(budget.used().values()) < cap
+
+
+def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kql_why: str = "",
+               la_budget=None) -> list[dict]:
     """One pass of the `dossier` thread over every dossier on disk, in their order. Returns
-    [{"vm", "dossier", "etape", "issue"}] — `issue`: `lu`, `attente_budget`, `non_compose`, `regle`."""
+    [{"vm", "dossier", "etape", "issue"}] — `issue`: `lu`, `attente_budget`, `non_compose`, `regle`.
+    DOS5: `kql(query, timespan)` runs a query of Log Analytics (its rows; it raises when it fails) — the reader
+    of the workspace Glorfindel's configuration names, built by the watch (`glorfindel/watch/dossier_tasks.py`);
+    None: each read of KQL refused, with `kql_why`. `la_budget`: the dossier's own on Log Analytics
+    (`read_budget.DOSSIER_LA`), never the detection's. A pass of KQL alone reports `etape` « kql »."""
     from glorfindel.config import resolve_backup_vault
     now = now or datetime.now(timezone.utc)
     budget = budget or read_budget.ARM
@@ -199,32 +333,42 @@ def reads_pass(connector, now: datetime | None = None, budget=None) -> list[dict
     except Exception:
         vault = ("", "")
     report, blocked = [], False
+    runner = (kql, kql_why, la_budget or read_budget.DOSSIER_LA)
     for path, doc in sorted(dossier.dossiers(), key=lambda p: _priority(p[1])):
         step, ids = due(doc, now)
-        if not step:
+        kql_ids = due_kql(doc, now, room=_room_left(runner[2]))
+        if not step and not kql_ids:
             continue
-        line = {"vm": str(doc.get("vm") or ""), "dossier": path.name, "etape": step}
-        if step == "réglé":
+        line = {"vm": str(doc.get("vm") or ""), "dossier": path.name, "etape": step or "kql"}
+        t = _when(doc.get("T"))
+        readings, refused = {}, False
+        if step and step != SETTLING:
+            need = sum(CALLS[i] for i in ids) if t is not None else 0
+            # Strict order, on ARM only: a step that takes nothing of ARM (KQL) never waits behind it.
+            if need and (blocked or not budget.take(need)):
+                blocked = True                   # strict order: no dossier behind it reads in this pass
+                refused = True
+            else:
+                readings, calls = _read(connector, doc, ids, t, now, vault)
+                if calls > need:
+                    budget.spend(calls - need, read_budget.DOSSIER)
+                dossier.update(path, lambda d: _apply(d, readings, calls, step, t or now, now))
+        if kql_ids:                              # DOS5: on their own budget, whatever ARM's
+            guest = _guest(dossier._read(path) or doc, kql_ids, readings, t, now, runner)
+            dossier.update(path, lambda d: _apply_kql(d, guest, t or now, now))
+        if step == SETTLING:
             dossier.update(path, lambda d: _settled(d, now))
             report.append({**line, "issue": "regle"})
-            continue
-        t = _when(doc.get("T"))
-        need = sum(CALLS[i] for i in ids) if t is not None else 0
-        if blocked or (need and not budget.take(need)):
-            blocked = True                   # strict order: no dossier behind it reads in this pass
-            if step == "1":
-                why = _budget_why(budget)
-                written = dossier.update(path, lambda d: _waiting(d, now, t, why))
-                issue = (written or doc).get("lectures", {}).get("etat")
-                report.append({**line, "issue": "non_compose" if issue == NOT_COMPOSED else "attente_budget"})
-            elif t is not None and now >= t + timedelta(seconds=SETTLE_S):
+        elif refused and step == "1":
+            why = _budget_why(budget)
+            written = dossier.update(path, lambda d: _waiting(d, now, t, why))
+            issue = (written or dossier._read(path) or doc).get("lectures", {}).get("etat")
+            report.append({**line, "issue": "non_compose" if issue == NOT_COMPOSED else "attente_budget"})
+        elif refused:
+            if t is not None and now >= t + timedelta(seconds=SETTLE_S):
                 # Its last reading refused: settled all the same, each fact still open saying why.
                 dossier.update(path, lambda d: _settled(d, now))
                 report.append({**line, "issue": "regle"})
-            continue
-        readings, calls = _read(connector, doc, ids, t, now, vault)
-        if calls > need:
-            budget.spend(calls - need, read_budget.DOSSIER)
-        dossier.update(path, lambda d: _apply(d, readings, calls, step, t or now, now))
-        report.append({**line, "issue": "lu"})
+        else:
+            report.append({**line, "issue": "lu"})
     return report

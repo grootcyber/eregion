@@ -138,6 +138,9 @@ annatar run annatar/scenarios/azure/ransomware-vm.yaml     # lancer l'attaque
 # État
 glorfindel list                              # toutes VMs : isolations + IPs bloquées + assets découverts
 glorfindel list --ids                        # les mêmes, avec leur id ARM complet (ce terminal seulement)
+glorfindel status [--json]                   # DJA1 : le disjoncteur des actions, une ligne par compte (le réel,
+                                             # les exercices) — armé et son compte, sauté et son réarmement, les
+                                             # incidents rendus, ou illisible (dit sauté)
 # Ce que la CLI montre à l'humain ne porte jamais l'id d'un abonnement (IML1c, MSK2 ; la TUI de même, MSK2c) : une VM est dite
 # par son nom et son groupe (« vm (groupe rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
 # devient « <abonnement> ». Cela vaut pour le texte d'une erreur d'Azure et tout refus, le refus d'un nom
@@ -641,6 +644,15 @@ GLORFINDEL_LA_BUDGET_PER_MIN=120    # DOS4 : les requêtes KQL par minute de la 
                                     # notées, jamais refusées ni retardées : un seuil ; passé, la watch le dit une fois
                                     # par épisode ; 0 : aucun seuil ; illisible ou négatif : 120. À mesurer (DH14).
                                     # Les deux remplacent GLORFINDEL_DOSSIER_MAX_PER_H (DOS3), qui ne règle plus rien
+GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=20  # DOS5 : les requêtes KQL par minute du dossier (Perf, Syslog : cinq
+                                    # au plus par dossier), un budget à lui (décision du 29/11), jamais celui de la
+                                    # détection ; 20 : quatre dossiers par minute ; refusée, le fait dit « not
+                                    # composed » et se relit à la passe suivante où ce budget a de la place ; sous
+                                    # une passe (5) : relevé à 5, dit au démarrage ; 0 : le dossier ne lit rien de
+                                    # Log Analytics ; illisible ou négatif : 20. La watch dit à son démarrage si
+                                    # GLORFINDEL_LA_BUDGET_PER_MIN + celui-ci passe 180 par minute (un dixième sous
+                                    # la limite de l'identité, environ 200 requêtes en 30 s, tant que la détection
+                                    # reste sous son seuil)
 GLORFINDEL_LOG_SILENT_HOURS=24      # LOGF1 : au-delà de ce nombre d'heures sans journal arrivé, une table du plan
                                     # d'identité (Entra ID) ou du plan de contrôle est « muette » : une carte logs_silent,
                                     # une par épisode et par table (Perf, Syslog… : dans le champ, jamais une carte) ;
@@ -3993,6 +4005,26 @@ réponse (compté 0 $) ; une seule carte `model_budget_tripped` le dit, jusqu'à
 limite : une clé par usage, chacune dans son espace de travail, garde la watch seule derrière la sienne,
 et la console du fournisseur montre alors la dépense de chacune. Le plafond du palier, lui, reste celui
 de toute l'organisation.
+
+### Le disjoncteur des actions dans la watch (DJA1, #1307)
+
+Au-delà de 5 isolements ou blocages partis seuls en 15 minutes, sur tout le parc, chaque nouveau devient
+une carte « c'est réel ? » et une alerte critique part ; aucune variable ne le règle (décisions de
+Jonathan du 29/11). Le détail : [`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions ».
+
+- **Le voir** : la ligne au-dessus des cartes de la page Glorfindel ; `glorfindel status` (sur Imladris :
+  `docker compose exec watch glorfindel status`) ; le journal de la watch, à son démarrage et à chaque
+  déclenchement, retenue ou réarmement ; `~/.glorfindel/action_breaker.json`.
+- **C'est réel** : approuver une carte retenue (« Approve & execute ») ; la watch fait partir les autres
+  actions retenues pour le même incident (même règle, même source) dans les secondes qui suivent, et il agit
+  seul de nouveau jusqu'au réarmement.
+- **Ce n'est pas réel** : acquitter les cartes et juger la règle ; le disjoncteur se réarme seul 15 minutes
+  après le déclenchement, et resaute avec une nouvelle alerte si ça tire encore. Rien ne le réarme à la
+  main : le fichier effacé alors qu'une carte retenue est encore ouverte, ou sa marque
+  `action_breaker.tripped` là, est lu comme un déclenchement.
+- **Un exercice** a son propre compte : une campagne qui isole plus de 5 VM du banc en 15 minutes fait sauter
+  les exercices seuls, et seules leurs actions suivantes deviennent des cartes ; le réel n'en est jamais
+  retenu.
 
 ### La fraîcheur des journaux (LOGF1, #1183)
 

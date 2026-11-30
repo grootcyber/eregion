@@ -55,10 +55,23 @@ class DossierTasks:
             return
         self._dossier_thread.start(self._dossier_run)
 
+    def _dossier_kql(self):
+        """DOS5 (#1309): (the reader of the workspace Glorfindel's configuration names — never one a line names
+        —, why there is none), for the dossier's reads of Log Analytics."""
+        from glorfindel.signal_origin import config_workspace
+        workspace = config_workspace()
+        if not workspace:
+            from glorfindel.dossier_guest import NO_WORKSPACE
+            return None, NO_WORKSPACE
+        from glorfindel.detectors import detector_for
+        detector = detector_for("azure_monitor", workspace_id=workspace)
+        return (lambda query, span: detector.run_query(query, timespan=span)), ""
+
     def _dossier_run(self) -> None:
         from glorfindel import dossier_pass
         try:
-            report = dossier_pass.reads_pass(self.ttl_connector)
+            kql, why = self._dossier_kql()
+            report = dossier_pass.reads_pass(self.ttl_connector, kql=kql, kql_why=why)
         except Exception as exc:
             _say_failure(self.console, "watch: lectures du dossier en erreur", exc, self._output_lock)
             return

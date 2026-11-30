@@ -747,6 +747,16 @@ briques:
     issue: 1284
     doc: docs/raisonnement.md
 
+  - id: g-enquete-apprentissage
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "The enquiry learns, shown to the human only: each cycle's citations and code verdicts, a verdict per hypothesis in the console and on Discord, a card's verdict, the bench's confirmed verdict and the dossier's vault job, appended and never rewritten, each weighed by its source; only the bench and a human change a state, a fact of the guest never; an exercise never teaches that it is an exercise; what relaxes waits for a human, by a prepared PR on the seed or a card of the client's layer, one VM, one rule, one hypothesis, with a deadline; a grave technique never relaxed; the model still sees the seed, to the byte"
+    etat: main
+    release: "0.6"
+    lots: [ENQ6a]
+    issue: 1312
+    doc: docs/raisonnement.md
+
   - id: g-enquete-coffre-identifiant
     composant: glorfindel
     poste: g-enqueter
@@ -840,6 +850,16 @@ briques:
     lots: [PRT2]
     issue: 1160
     doc: docs/raisonnement.md
+
+  - id: g-disjoncteur-actions
+    composant: glorfindel
+    poste: g-decider
+    nom: "The breaker of the actions: beyond 5 isolations or blocks gone alone in 15 minutes on the whole fleet, each new one is a card that asks whether it is real, critical objects included, with one critical alert; the real and the exercises in two counts; the snapshot still goes alone; approving a card gives the autonomy back to its incident alone, the same rule and the same source; re-armed 15 minutes after it trips; an unreadable state never releases"
+    etat: main
+    release: "0.6"
+    lots: [DJA1]
+    issue: 1307
+    doc: docs/glorfindel.md
 
   - id: g-borne-depense
     composant: glorfindel
@@ -1798,7 +1818,7 @@ briques:
     nom: "The record of an isolation itself: the platform's context, the host's second opinion, the recurrence, on the card and in Discord"
     etat: prevue
     release: "0.6"
-    lots: [DOS5, DOS6, DOS7, DOS8]
+    lots: [DOS6, DOS7, DOS8]
     issue: 727
     doc: docs/design/dossier-isolation.md
 
@@ -1811,6 +1831,16 @@ briques:
     version: "0.6.6"
     lots: [DOS4]
     issue: 1138
+    doc: docs/glorfindel.md
+
+  - id: g-dossier-faits-kql
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on a Log Analytics budget of its own, apart from the detection's, a query held said not composed"
+    etat: main
+    release: "0.6"
+    lots: [DOS5]
+    issue: 1309
     doc: docs/glorfindel.md
 
   - id: g-dossier-local
