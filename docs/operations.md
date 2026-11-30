@@ -8496,7 +8496,8 @@ renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son ide
    Relever : `echo "DIR_SUB=$(az account show --subscription <dédié> --query id -o tsv)" >> ${DIR}`
    (`dir_tenant_subscription_id`). Y créer le **workspace Log Analytics** des AuditLogs et relever
    son id de ressource : `echo "DIR_WS=$(az monitor log-analytics workspace show -g <rg> -n <ws> --subscription <dédié> --query id -o tsv)" >> ${DIR}`
-   (`dir_tenant_workspace_id`).
+   (`dir_tenant_workspace_id`), et son **GUID** (pour les requêtes `-w`) :
+   `echo "DIR_WS_GUID=$(az monitor log-analytics workspace show -g <rg> -n <ws> --subscription <dédié> --query customerId -o tsv)" >> ${DIR}`.
 
 3. **`[J]` G-T3 — l'application native + son credential + les rôles Graph d'écriture.** Une
    application **enregistrée DANS le tenant dédié** (pas l'identité managée d'Orodruin — une
