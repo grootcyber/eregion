@@ -237,14 +237,19 @@ Question de périmètre, Q1.
      VM3b et SEC4c (§2.2, §2.4) en seraient ;
    - **un resserrement de sûreté**, proposé à part, **pour les signaux seuls** : une borne ou une forme
      que la watch refuse désormais pour fermer un trou change le mineur et s'annonce « (sûreté) », à une
-     condition : chaque échantillon du même majeur, écrit par un vrai écrivain de chacune des versions
-     encore lues (l'Annatar d'Orodruin peut avoir une release de retard sur Imladris, « le passage »),
-     passe encore la borne nouvelle. Ce qui sort de la borne est refusé fermé, dit, compté. **Ce qui le
-     prouve** : les échantillons seuls. Le test de parité (`test_signal_origin.py:84-107`) ne compare
-     que des noms, les événements et les clés, jamais une valeur, une borne ou une forme ; il ne prouve
-     rien d'un resserrement. **Pourquoi les signaux seuls** : leur ligne n'a pas d'écrivain hors du dépôt
-     (un injecteur tiers reste une hypothèse, Q5), et les versions encore lues sont celles que le dépôt
-     a publiées, dont on garde les échantillons. Une expérience a des écrivains hors du dépôt (le
+     double condition. **Un** : chaque échantillon du même majeur, écrit par un vrai écrivain de chacune
+     des versions encore lues, passe encore la borne nouvelle ; une version plus ancienne peut écrire sur
+     l'hôte de la watch, par exemple une image d'Annatar reconstruite à part. **Deux** : une borne
+     nouvelle sur une valeur que la ligne recopie du scénario (`detection.timeout`, `time_max`, la
+     technique `mitre`, le `workspace_id` : `annatar/runner/engine.py:452-465`, `:598-607`, `:849-854`,
+     `:1243-1253`) n'est un mineur que si le schéma d'expérience la tient déjà aussi serrée ; resserrer
+     le schéma en même temps, c'est une casse de l'expérience, donc un majeur. Ce qui sort de la borne
+     est refusé fermé, dit, compté. **Ce qui le prouve** : les échantillons seuls. Le test de parité
+     (`test_signal_origin.py:84-107`) ne compare que des noms, les événements et les clés, jamais une
+     valeur, une borne ou une forme ; il ne prouve rien d'un resserrement. **Pourquoi les signaux seuls**
+     : leur ligne n'a pas d'écrivain de code hors du dépôt (un injecteur tiers reste une hypothèse, Q5),
+     et les versions encore lues sont celles que le dépôt a publiées, dont on garde les échantillons ;
+     les valeurs qu'elle porte, l'auteur d'un scénario les choisit, d'où la condition deux. Une expérience a des écrivains hors du dépôt (le
      scénario d'un opérateur ou d'un client, §1) qu'aucun échantillon ne représente : la refuser sous un
      mineur contredirait le principe 3 ci-dessous. Pour l'expérience, le catalogue et l'interface, tout
      resserrement reste une casse. Q3 tranche ;
@@ -343,7 +348,7 @@ Chaque ligne est une question du §6 ; l'option recommandée vient en premier.
 |---|---|---|---|
 | périmètre (Q1) | les quatre | rien de plus que la ROADMAP ; la 1.0 tient sa date | le rapport de run en plus (petit, déjà numéroté) ; tous les formats qui passent un hôte (deux à trois semaines de plus) |
 | le numéro (Q2) | un par contrat, `MAJEUR.MINEUR`, le majeur seul dans la donnée | un champ dans chaque document, une constante par contrat | le mineur aussi dans la donnée (chaque ajout réécrit chaque fichier) ; la version d'Eregion (un bump des quatre pour un champ d'un seul) |
-| la compatibilité (Q3) | ajout mineur, casse majeure ; pour les signaux seuls, un resserrement de sûreté que tous les échantillons du majeur passent, un mineur annoncé | des échantillons de chaque version encore lue, écrits par les vrais écrivains ; la preuve vient d'eux, jamais du test de parité, qui ne voit que des noms | tout resserrement majeur (sept majeurs depuis le 28/10 sur l'admission, au lieu de deux) ; pas de règle (un numéro qui ne promet rien) |
+| la compatibilité (Q3) | ajout mineur, casse majeure ; pour les signaux seuls, un resserrement de sûreté que tous les échantillons du majeur passent, et qui ne borne aucune valeur du scénario plus serré que le schéma d'expérience, un mineur annoncé | des échantillons de chaque version encore lue, écrits par les vrais écrivains ; la preuve vient d'eux, jamais du test de parité, qui ne voit que des noms | tout resserrement majeur (sept majeurs depuis le 28/10 sur l'admission, un par correctif) ; pas de règle (un numéro qui ne promet rien) |
 | la dépréciation (Q4) | gardé jusqu'au majeur suivant, deux releases mineures d'Eregion au moins | une règle dite, des échantillons à garder | une seule release (un opérateur qui saute une version casse) ; aucune dépréciation (chaque nettoyage devient un majeur) |
 | les signaux (Q5) | la ligne du canal ; `respond` par la même admission, ses deux entrées du défenseur gardées | deux lecteurs, un écrivain touchés | la classe entière (fige l'interne de la watch, DEF1 compris) ; l'enveloppe seule (ne fige pas ce que la watch admet vraiment) |
 | Gothmog (Q6) | ses lignes hors contrat, dites journal de Gothmog | une phrase de doc | dans le contrat (une seconde admission que personne ne lit) ; retirées (un lot de Gothmog, un mutant de SEC18 à revoir) |
@@ -417,29 +422,32 @@ config seul), SEC16, SEC18 (un répertoire par écrivain), SEC-F (gravité, iden
 d'une forme bornée) (§2.1). Le test de parité (`test_signal_origin.py:84-107`) ne compare que des
 noms (les événements, les clés), jamais une valeur, une borne ou une forme : il ne dit pas si un
 resserrement refuse ce qu'écrit un Annatar plus ancien. Seuls des échantillons écrits par chaque version
-encore lue le disent. Les écrivains ne se déploient pas ensemble : Imladris d'abord, Orodruin ensuite
-(« le passage »). Et une expérience a des écrivains hors du dépôt, un opérateur, un client.
+encore lue le disent : sur l'hôte de la watch, une image d'Annatar reconstruite à part peut avoir une
+version de retard. La ligne n'a pas d'écrivain de code hors du dépôt, mais elle recopie des valeurs du
+scénario, que son auteur choisit (`detection.timeout`, `time_max`, la technique, le `workspace_id` :
+`annatar/runner/engine.py:452-465`, `:598-607`, `:849-854`, `:1243-1253`) : un `timeout: "2h"`, une
+technique hors du catalogue. Et une expérience a des écrivains hors du dépôt, un opérateur, un client.
 1. **Un ajout change le mineur ; une casse le majeur. Pour les signaux seuls, un resserrement de sûreté
-   change le mineur et s'annonce « (sûreté) », si chaque échantillon du même majeur, écrit par un vrai
-   Annatar de chaque version encore lue, passe la borne nouvelle ; ce qui sort de la borne est refusé
-   fermé, dit, compté. Pour l'expérience, le catalogue et l'interface, qui ont ou peuvent avoir des
-   écrivains hors du dépôt, tout resserrement est une casse** (recommandé). _Ce que ça fait_ : jugés
-   ainsi, à la lecture du code, SEC4a (un `attack_time` qu'Annatar prend à l'instant), SEC4c (la lecture
-   d'un fichier bornée à son dernier MiB), SEC8 (des durées et des techniques qu'Annatar tire de ses
-   scénarios et du catalogue), SEC16 (des fichiers ordinaires) et SEC-F (des formes qu'Annatar écrit
-   déjà) auraient fait cinq mineurs annoncés ; SEC3 et SEC18 deux majeurs, et `signal_format` serait à
-   `3`. SEC3 retirait `attack_adapted`, que l'Annatar d'avant écrivait encore, et SEC18 le répertoire à
-   plat où il écrivait : refusés, ses signaux n'auraient plus été décidés. **La note range SEC3 parmi
-   les casses, sans exception pour « ce qui était lui-même le danger »** : une exception de jugement ne
-   se vérifie pas sur un échantillon, et c'est la condition de la classe. Les cinq mineurs restent à
-   prouver par les échantillons (CTR2) ; un correctif de sûreté ne se retarde jamais pour éviter un
-   majeur ; VM3b, dans l'expérience, reste une casse ; un scénario d'opérateur valide en 1.0 l'est en
-   1.x.
+   change le mineur et s'annonce « (sûreté) », à deux conditions : chaque échantillon du même majeur,
+   écrit par un vrai Annatar de chaque version encore lue, passe la borne nouvelle ; et une borne nouvelle
+   sur une valeur que la ligne recopie du scénario n'est un mineur que si le schéma d'expérience la tient
+   déjà aussi serrée (resserrer le schéma en même temps est une casse de l'expérience, un majeur). Ce qui
+   sort de la borne est refusé fermé, dit, compté. Pour l'expérience, le catalogue et l'interface, qui
+   ont ou peuvent avoir des écrivains hors du dépôt, tout resserrement est une casse** (recommandé).
+   _Ce que ça fait_ : avec cette règle, SEC3, SEC8 et SEC18 auraient été des casses, au moins : SEC3
+   retirait `attack_adapted`, qu'un Annatar plus ancien écrivait encore ; SEC8 bornait des durées et des
+   techniques recopiées du scénario, que le schéma d'expérience ne bornait pas ; SEC18 retirait le
+   répertoire à plat où un Annatar plus ancien écrivait. Les autres se jugent sur les échantillons de
+   CTR2, pas à la lecture du code : leur classement tient à des faits fins (SEC4a, par exemple : `T0`
+   est pris au début des étapes, pas à l'émission de la ligne). `signal_format` serait resté bas, au plus
+   `4`, au lieu de suivre chaque correctif. Aucune exception pour « ce qui était lui-même le danger » :
+   une exception de jugement ne se vérifie pas sur un échantillon. Un correctif de sûreté ne se retarde
+   jamais pour éviter un majeur ; VM3b, dans l'expérience, reste une casse ; un scénario d'opérateur
+   valide en 1.0 l'est en 1.x.
 2. **Tout resserrement est une casse** : une validation qui refuse ce qu'elle acceptait change le majeur.
-   _Ce que ça fait_ : la règle la plus simple à dire, la même pour les quatre contrats ; SEC3 à SEC-F
-   auraient fait sept majeurs, la ligne serait à `signal_format: 8`, et chaque majeur aurait été refusé
-   en bloc par une watch plus ancienne ; la tentation de retenir un correctif de sûreté jusqu'au majeur
-   suivant.
+   _Ce que ça fait_ : la règle la plus simple à dire, la même pour les quatre contrats ; sept majeurs
+   depuis le 28/10, un par correctif, chacun refusé en bloc par une watch plus ancienne ; la tentation de
+   retenir un correctif de sûreté jusqu'au majeur suivant.
 3. Pas de règle écrite : la relecture juge chaque changement, et choisit le numéro. _Ce que ça fait_ :
    rien à tenir ; l'empreinte dit qu'on a changé, jamais ce que ça vaut, et le numéro ne promet rien à
    un lecteur.
