@@ -203,14 +203,16 @@ def test_a_folded_row_says_it_too():
 _WAIT = r"""
 const said = [];
 const toast = (t, ms) => said.push(t);
-let reads = 0, receipt = RECEIPT;
-(function (fetch) {
+let reads = 0, receipt = RECEIPT, t = 1000;
+// A clock and timers of the test's: a tick a read of the clock, a wait a microtask — never the machine's millisecond,
+// nor a Chromium's dump that comes before a real timer (review of Driver: red once under load).
+(function (fetch, setTimeout, Date) {
 SETTLED
 (async () => {
   const got = await _settled({ pending: true, request: 'abcd1234ef' }, 0, SPAN);
   emit(JSON.stringify({ got, reads, said }));
 })();
-})(async () => ({ json: async () => { reads++; return receipt; } }));
+})(async () => ({ json: async () => { reads++; return receipt; } }), fn => { Promise.resolve().then(fn); }, { now: () => (t += 1) });
 """
 
 
@@ -221,9 +223,14 @@ def _wait(receipt: dict, span: int) -> dict:
 
 def test_past_its_span_the_receipt_s_wait_says_no_receipt_never_a_refusal():
     """M8816: past its span, the wait said as any error — the page took « no receipt yet » for a refusal."""
-    got = _wait({"pending": True, "state": "received"}, 0)["got"]                 # a span of 0: past it at once
+    at_once = _wait({"pending": True, "state": "received"}, 0)                     # a span of 0: past it before any read
+    assert at_once["reads"] == 0 and at_once["got"]["timeout"] is True
+    assert at_once["got"]["error"] == "request abcd1234 still pending: its receipt will say it (GET /api/queue/abcd1234ef)"
+    read = _wait({"pending": True, "state": "received"}, 2)                        # two ticks: its receipt read, then past
+    got = read["got"]
+    assert read["reads"] == 2 and read["said"] == ["⏳ Request abcd1234: received by the watch"]
     assert got["timeout"] is True and got["error"].startswith("request abcd1234 still received by the watch: its receipt will say it")
-    came = _wait({"pending": False, "via": "queue", "result": {"applied": True}}, 60000)["got"]   # read within its span
+    came = _wait({"pending": False, "via": "queue", "result": {"applied": True}}, 2)["got"]       # read within its span
     assert "timeout" not in came and came["via"] == "queue"
     head = JS.split("async function _settled(d, every = 1000, span = 750 * 1000) {", 1)[1].split("\n}\n", 1)[0]
     assert "const until = Date.now() + span;" in head and "setTimeout(res, every)" in head
