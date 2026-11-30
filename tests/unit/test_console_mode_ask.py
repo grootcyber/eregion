@@ -20,7 +20,7 @@ STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
 CARD = (STATIC / "vm_card.js").read_text(encoding="utf-8")
 HTML = (STATIC / "glorfindel.html").read_text(encoding="utf-8")
-_FNS = js_engine.take(JS, "_attr", "_on", "fmtTime", "_modeAsk", "_ASK_WORDS", "_askWords", "_askPending", "_askMode",
+_FNS = js_engine.take(JS, "_attr", "_on", "fmtTime", "_modeAsk", "_ASK_WORDS", "_askWords", "_askPending", "_ASK_AGAIN_MS", "_askMode",
                       "_askPaint", "_askChip", "_askLine")
 
 
@@ -196,3 +196,97 @@ def test_a_folded_row_says_it_too():
     assert "&lt;b&gt;NSG&lt;/b&gt; changed — open the row" in refused and "<b>" not in refused
     assert nsg == "" and other == ""                                             # an NSG's row, a VM without a request
     assert "${mark}${_askRowMark(r.vm_name)}</span>" in body("function _tableRow(r, s, ctx) {")
+
+
+# ── ACT1b (#1381, review of Driver): no receipt in its span is no refusal; the request always let go ─────────────
+
+_WAIT = r"""
+const said = [];
+const toast = (t, ms) => said.push(t);
+let reads = 0, receipt = RECEIPT;
+(function (fetch) {
+SETTLED
+(async () => {
+  const got = await _settled({ pending: true, request: 'abcd1234ef' }, 0, SPAN);
+  emit(JSON.stringify({ got, reads, said }));
+})();
+})(async () => ({ json: async () => { reads++; return receipt; } }));
+"""
+
+
+def _wait(receipt: dict, span: int) -> dict:
+    src = js_engine.take(JS, "_seg", "_QUEUE_SAID", "_settled")
+    return json.loads(js_engine.run(_WAIT.replace("RECEIPT", json.dumps(receipt)).replace("SPAN", str(span)).replace("SETTLED", src)))
+
+
+def test_past_its_span_the_receipt_s_wait_says_no_receipt_never_a_refusal():
+    """M8816: past its span, the wait said as any error — the page took « no receipt yet » for a refusal."""
+    got = _wait({"pending": True, "state": "received"}, 0)["got"]                 # a span of 0: past it at once
+    assert got["timeout"] is True and got["error"].startswith("request abcd1234 still received by the watch: its receipt will say it")
+    came = _wait({"pending": False, "via": "queue", "result": {"applied": True}}, 60000)["got"]   # read within its span
+    assert "timeout" not in came and came["via"] == "queue"
+    head = JS.split("async function _settled(d, every = 1000, span = 750 * 1000) {", 1)[1].split("\n}\n", 1)[0]
+    assert "const until = Date.now() + span;" in head and "setTimeout(res, every)" in head
+
+
+_LATE = r"""
+const said = [], sends = [], waits = [];
+const toast = (t, ms) => said.push(t);
+const renderInfra = () => {}, _defaultAskPaint = () => {};
+const refreshState = async () => {};
+const _modeSaid = (d, what) => '✓ ' + what;
+let release;
+const _settled = (d, every, span) => {
+  waits.push([every === undefined ? null : every, span === undefined ? null : String(span)]);
+  if (waits.length === 1) return Promise.resolve({ ...d, pending: false, timeout: true, request: 'r1', error: 'request r1 still received by the watch' });
+  return new Promise(res => { release = () => res({ via: 'queue', result: { applied: true } }); });
+};
+FNS
+(async () => {
+  const going = _askMode('vm-a', 'activation', async () => { sends.push(1); return { pending: true, request: 'r1' }; }, d => [_modeSaid(d, 'on')]);
+  for (let i = 0; i < 6; i++) await null;
+  const late = { pending: _askPending('vm-a'), stale: !!(_modeAsk.get('vm-a') || {}).stale, chip: _askChip('vm-a'), line: _askLine('vm-a'), said: said.slice() };
+  await _askMode('vm-a', 'activation', async () => { sends.push(1); return {}; }, d => ['again']);
+  late.sends = sends.length;
+  release(); await going;
+  emit(JSON.stringify({ late, waits, said, after: _modeAsk.get('vm-a') || null }));
+})();
+"""
+
+
+def test_no_receipt_yet_keeps_the_request_under_way_until_its_receipt_comes():
+    """M8817: the wait not read on past its span — the request said refused, its lock gone. M8818: the lock let go
+    meanwhile — a second request possible while the watch may still apply the first. M8819: the pill still « TURNING
+    ON » — never said that no receipt came."""
+    got = json.loads(js_engine.run(_LATE.replace("FNS", _FNS)))
+    late = got["late"]
+    assert late["pending"] is True and late["stale"] is True and late["line"] == ""
+    assert "NO RECEIPT YET" in late["chip"] and "no receipt from the watch yet: it may still apply it" in late["chip"]
+    assert late["said"][-1] == "⏳ No receipt yet for vm-a: the watch may still apply it — its tile says it when its receipt comes"
+    assert not any(s.startswith("✗") for s in late["said"]) and late["sends"] == 1
+    assert got["waits"] == [[None, None], [15000, "Infinity"]]                     # then read every 15 s, until it comes
+    assert got["said"][-1] == "✓ on" and got["after"] is None
+
+
+_THROWS = r"""
+const said = [];
+const toast = t => said.push(t);
+let paints = 0;
+const renderInfra = () => { paints++; if (paints === 1) throw new Error('a paint that broke'); };
+const _defaultAskPaint = () => {}, refreshState = async () => {};
+const _settled = d => Promise.resolve(d);
+FNS
+(async () => {
+  let threw = '';
+  try { await _askMode('vm-a', 'human_only', async () => ({ via: 'queue' }), () => ['✓']); } catch (e) { threw = e.message; }
+  emit(JSON.stringify({ threw, pending: _askPending('vm-a'), kept: _modeAsk.get('vm-a') || null, paints }));
+})();
+"""
+
+
+def test_the_request_is_let_go_whatever_throws():
+    """M8820: no `finally` — a paint that throws left the request under way, its VM locked until the page reloads."""
+    got = json.loads(js_engine.run(_THROWS.replace("FNS", _FNS)))
+    assert got["threw"] == "a paint that broke"                                    # said in the console, never swallowed
+    assert got["pending"] is False and got["paints"] == 2                          # let go, and painted again
+    assert got["kept"]["why"] == "the page stopped before the watch answered — reload it to see the mode"

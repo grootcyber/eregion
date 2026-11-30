@@ -3368,7 +3368,7 @@ briques:
     nom: "A mode asked of the watch said on the click: the window closes, the tile says it is turning on, the outcome a toast; one not applied stays on the tile with the server's reason; one request at a time a VM"
     etat: main
     release: "0.7"
-    lots: [ACT1]
+    lots: [ACT1, ACT1b]
     issue: 1377
     doc: docs/design/console.md
 

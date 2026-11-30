@@ -703,6 +703,7 @@
   .vm-ctl .vm-prio { font-weight: 700; } .vm-ctl .vm-prio.essential { border-color: var(--cyan); } .vm-ctl .vm-prio.quiet { color: var(--dim); }
   /* ACT1: a mode asked of the watch — its pill while it goes, the line of one not applied. */
   .mode-asking { font-size: 8px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; flex-shrink: 0; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); }
+  .mode-asking.stale { color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, transparent); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .mode-asking .spinner { width: 7px; height: 7px; border-width: 1.5px; margin-right: 4px; vertical-align: -1px; }
   .mode-refused { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; font-size: 10px; color: var(--red); border-left: 3px solid var(--red); padding: 3px 7px; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--red) 8%, var(--bg1)); }
   .mode-refused button { font-size: 9px; padding: 1px 6px; }
