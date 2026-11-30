@@ -13,7 +13,8 @@ What it reads — Syslog's `auth`/`authpriv` lines of the VM, in one bounded que
     same process just before: a session whose origin is not written — unknown;
   - « pam_unix(<su, su-l, sudo, runuser, login, cron…>:session): session opened for user
     <account> by <other> »: the account taken by another one (or by the system) — its origin
-    is not followed, unknown.
+    is not followed, unknown. Read under any tag: such a line can only add a card, never set
+    one aside, so a forged one fails closed; its service and account kept to 64 characters.
 A « session closed » line is not read: any local user writes one with `logger`, and a session
 said closed would clear its origin. Every session opened in the window counts as open.
 
@@ -75,6 +76,9 @@ QUERIES_PER_POLL = 4
 SKEW_S = 2
 # A pam session of sshd paired with an Accepted line of the same process written this long before.
 PAIR_S = 60
+# The service and account a session line names, as its reason keeps them — 64 characters, like
+# a login's (`SuccessfulLogins`): the line is written by whoever writes to the VM's syslog (SEC-A3a).
+NAME_KEPT = 64
 
 # What a pass counts, `rule_status.json` adds up (`correlation`) and the console shows.
 COUNTS = ("queries", "origin", "card", "unknown", "compromised", "unchecked", "confirmed", "unconfirmed")
@@ -237,7 +241,10 @@ def sessions(lines: list[dict], account: str, at: datetime) -> list[dict]:
             if not _paired(when, row.get("ProcessID"), accepted):
                 out.append({"via": "ssh-pam", "origin": "", "at": when, "by": ""})
         elif p["service"] not in _NOT_AN_ORIGIN and by != account:
-            out.append({"via": p["service"], "origin": "", "at": when, "by": by or "le système"})
+            # Read under any tag (its ProcessName is not checked): such a line can only add a card,
+            # never set a root shell aside. Its service and account bounded, like a login's (SEC-A3a).
+            out.append({"via": p["service"][:NAME_KEPT], "origin": "", "at": when,
+                        "by": by[:NAME_KEPT] or "le système"})
     return out
 
 

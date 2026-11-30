@@ -250,6 +250,28 @@ def test_an_account_taken_by_su_from_another_is_a_card_even_with_a_bastion_sessi
     assert _card(p, rule)["SessionOrigin"] == "compte pris par su-l depuis mallory — origine non suivie"
 
 
+def test_a_service_and_account_of_10_000_characters_are_bounded_in_the_reason():
+    """SEC-A3a: the line is written by whoever writes to the VM's syslog; the reason recopies
+    its service and account, 64 characters each, like a login's (`SuccessfulLogins`)."""
+    service, by = "s" * 10_000, "m" * 10_000
+    took = _row(f"pam_unix({service}:session): session opened for user admin1(uid=1001) by {by}(uid=1002)",
+                5, process="su", pid=5100)
+    p, rule, sent, _ = _poller(_login(BASTION) + [took, _row(SUDO_I)])
+    why = _card(p, rule)["SessionOrigin"]
+    assert why == f"compte pris par {'s' * 64} depuis {'m' * 64} — origine non suivie"
+
+
+@pytest.mark.parametrize("process", ["sshd", "cron", "logger", "kernel", "", "x" * 300])
+def test_a_session_line_forged_under_a_foreign_tag_makes_a_card_never_sets_aside(process):
+    """SEC-A3a: a « session opened … by » line is read under any tag — it can only add a card
+    (« compte pris par … »), never take one away: a root shell from the Bastion stays a card."""
+    forged = _row("pam_unix(su:session): session opened for user admin1(uid=1001) by mallory(uid=1002)",
+                  5, process=process, pid=5100)
+    p, rule, sent, _ = _poller(_login(BASTION) + [forged, _row(SUDO_I)])
+    assert _card(p, rule)["SessionOrigin"] == "compte pris par su depuis mallory — origine non suivie"
+    assert _journal() == []
+
+
 def test_an_sshd_session_without_its_accepted_line_is_unknown():
     lines = _login(BASTION) + [_row("pam_unix(sshd:session): session opened for user admin1(uid=1001) by (uid=0)",
                                     10, process="sshd", facility="auth", pid=4999)]
