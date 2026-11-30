@@ -706,8 +706,15 @@ de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFIND
   illisible, le seuil vaut `max(base, la dernière remontée)`, dit « unreadable · held at the last raise »
   sur la carte de la porte, la ligne du cycle et l'état ; la remontée illisible aussi, ou malformée (une
   valeur hors de ]0 ; 1,01], une autre action, pas d'heure), la base, dite « unreadable » : jamais plus
-  bas, jamais une remontée malformée lue comme 0. Le magasin redevenu lisible, la table décide de nouveau
-  et le fichier la suit : une table qui ne remonte plus l'efface, le seuil redescend comme avant.
+  bas, jamais une remontée malformée lue comme 0 ; son heure dans le futur la date encore (son heure ne
+  change rien à sa valeur). Le magasin redevenu lisible, la table décide de nouveau et le fichier la suit :
+  une table qui ne remonte plus l'efface, le seuil redescend comme avant — seulement une remontée écrite
+  sous la même base (un processus lancé avec une autre ne retire jamais celle de la watch). **Un magasin
+  absent** n'efface jamais la remontée : elle tient, dite comme un magasin illisible. **En dry-run**
+  (`glorfindel watch --dry-run`, un `respond` en dry-run, tout `decide` en dry-run), rien n'est écrit ni
+  effacé. La passe qui ne peut pas écrire la remontée le dit dans la watch, une fois par changement.
+  **Une limite, dite** : les lignes illisibles du magasin sont sautées (`escalations.all_escalations`), un
+  magasin dont toutes les lignes sont corrompues se lit donc vide, et la table décide sur ce qui reste.
 - **Une baisse acceptée expire après 90 jours** (CAL1b). Elle est datée par son acceptation
   (`acceptee.at`, qu'écrit `accept`) ; sans cette date (une acceptation écrite à la main), par l'heure la
   plus ancienne de sa carte (la carte est plus vieille que son acceptation : le côté sûr) ; sans aucune

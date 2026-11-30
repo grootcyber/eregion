@@ -2024,6 +2024,6 @@ Tranchées le même jour, hors de la note. Chacune a son lot ; la note n'en gard
   d'une décision est la médiane de ses tirages ; les cibles 5 / 5 / 20 / 2 % (29/11), l'effectif minimal
   ⌈3 / cible⌉, le plancher 0,6, une technique grave jamais sous un seuil abaissé, la levée tirée trois fois
   ([`raisonnement.md`](../raisonnement.md) §2.7). **CAL1b** (#1382, décisions de Jonathan du 30/11) ferme
-  ses deux trous : un magasin illisible ne relâche plus un seuil remonté, il tient `max(0,7, la dernière
-  remontée)`, persistée à chaque calcul qui remonte ; une baisse acceptée expire après 90 jours et revient
+  ses deux trous : un magasin illisible ne relâche plus un seuil remonté, il tient `max(base, la dernière
+  remontée)` (la base, 0,7 par défaut), persistée à chaque calcul qui remonte ; une baisse acceptée expire après 90 jours et revient
   sur une carte si la table la tient encore.

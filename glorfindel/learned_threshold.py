@@ -271,11 +271,11 @@ def applied(action: str, rows: list[dict], cards, base: float, grave: bool,
     return base, DEFAULT, said
 
 
-def for_decision(action, signal: dict, base: float, now: datetime | None = None) -> Threshold:
+def for_decision(action, signal: dict, base: float, now: datetime | None = None, keep: bool = True) -> Threshold:
     """The threshold the gate applies to `action` on this decision: the base (`agent._confidence_threshold`), raised
     alone by the table, or lowered as a human accepted — never for a grave technique, nor past 90 days. The table
-    unreadable: the base, or the last raise kept (CAL1b), said. A raise computed is kept, none removed. Never
-    raises."""
+    unreadable or absent: the base, or the last raise kept (CAL1b), said. A raise computed is kept, none removed —
+    never in dry-run (`keep` False: nothing written). Never raises."""
     from glorfindel import decision_queue, escalations, threshold_hold as hold
     now = now or datetime.now(timezone.utc)
     action = str(action or "")
@@ -287,6 +287,7 @@ def for_decision(action, signal: dict, base: float, now: datetime | None = None)
     if action not in TARGETS:
         return Threshold(base, {**etat, "applied": base})
     try:
+        hold.absent(action, base, now)                           # CAL1b: an absent store never lets a raise go
         cards = escalations.all_escalations()
         t, unread = table_read(cards)
         value, source, said = applied(action, t[action], cards, base, grave, now)
@@ -296,7 +297,7 @@ def for_decision(action, signal: dict, base: float, now: datetime | None = None)
         etat.update(applied=value, source=source, why=why, **kept)
         return Threshold(value, etat, hold.held_said(action, value, source, why, kept))
     etat.update(applied=value, source=source, unread=unread, **said)
-    if unwritten := hold.follow(action, said["raised"], base, now):     # CAL1b: the store readable, the table decides
+    if keep and (unwritten := hold.follow(action, said["raised"], base, now)):     # CAL1b: never in dry-run
         etat["raise_unwritten"] = unwritten
     if source == RAISED:
         return Threshold(value, etat, f" (threshold for {action} raised alone by the calibration to {pct(value)}: "
@@ -328,6 +329,8 @@ def state(cards=None, now: datetime | None = None) -> dict:
         out["error"] = "GLORFINDEL_CONFIDENCE_THRESHOLD invalid: every autonomous action is held"
         return out
     try:
+        for a in ACTIONS if cards is None else ():           # CAL1b: an absent store, a raise kept: held
+            hold.absent(a, base, now)
         cards = escalations.all_escalations() if cards is None else cards
         t, out["unread"] = table_read(cards)
         if out["unread"]:
@@ -450,9 +453,7 @@ def _passe(now: datetime) -> dict:
                   "(a grave technique, a compromise) keeps the base; it lapses after 90 days, if the base changes or the table no longer holds it. It applies "
                   "nothing alone.")
         if gone := accepted(cards, action, base, now)[1]:                    # CAL1b: proposed again
-            p["reproposed"] = gone
-            reason += (f" The same lowering, accepted {str(gone['accepted_at'] or 'at an unknown date')[:10]}, lapsed "
-                       "after 90 days: this card proposes it again.")
+            reason += threshold_hold.reproposed(p, gone)
         done["cartes"].append(escalations.record(
             signal_id=sid, resource_id=f"~/.glorfindel/threshold/{action}", action="", escalation_type=CARD_TYPE,
             reason=reason, threshold=p,

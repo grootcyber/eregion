@@ -6,12 +6,15 @@ glorfindel/learned_threshold.py; docs/raisonnement.md §2.7).
   the cards' store; the store unreadable, the threshold is `max(base, the last raise)`, said; the store readable
   again, the table decides and the file follows it.
 - **Both unreadable**, or the raise malformed: the base, said — never lower, never a malformed raise read as 0.
+- **After the review**: a raise dated in the future held still; an absent store never lets a raise go; nothing
+  written nor removed in dry-run; a raise removed only under its own base; the watch says a raise it could not
+  keep.
 - **A lowering accepted lapses after 90 days**, its card proposed again while the table holds it, never next to
   one still open; less than 90 days, it acts as before; an acceptance without its date dated by its card, or
   lapsed at once.
 
-An injected clock everywhere, never a sleep. No call to Azure nor to a model. Mutants M8836–M8847
-(scripts/mutants/CAL1b.py) are measured here.
+An injected clock everywhere, never a sleep. No call to Azure nor to a model. Mutants M8836–M8847 and
+M8860–M8863 (scripts/mutants/CAL1b.py) are measured here.
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from glorfindel import cycle_line, escalations, learned_threshold as lt, threshold_hold as hold
-from tests.unit.test_decision_stability import hermetic  # noqa: F401 — the decisions' set-up (D-1)
+from tests.unit.test_decision_stability import hermetic, notified  # noqa: F401 — the decisions' set-up (D-1)
 from tests.unit.test_learned_threshold import BRUTE, _base, _card, _write  # noqa: F401 — CAL1's set-up
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,6 +124,88 @@ def test_a_kept_raise_never_lowers_the_base(monkeypatch):
     assert float(th) == 0.9 and th.etat["source"] == "unreadable"
     _kept(value=0.65)
     assert float(lt.for_decision("isolate_vm", BRUTE, 0.7, now=T)) == 0.7
+
+
+def test_a_raise_dated_in_the_future_is_held_still(monkeypatch):
+    """M8860: a raise whose hour is in the future read as malformed — the threshold fell to the base, under it. Its
+    hour never changes its value: it is held (the review of CAL1b)."""
+    _kept(at=(T + timedelta(days=400)).isoformat())
+    _unreadable(monkeypatch)
+    th = lt.for_decision("isolate_vm", BRUTE, 0.7, now=T)
+    assert float(th) == 0.8 and th.etat["source"] == hold.HELD
+
+
+def test_an_absent_store_never_lets_a_raise_go():
+    """M8861: the card store absent read as an empty table — the raise let go and its file removed."""
+    _raised_table()
+    lt.for_decision("isolate_vm", BRUTE, 0.7, now=T)
+    escalations._STORE.unlink()
+    th = lt.for_decision("isolate_vm", BRUTE, 0.7, now=T)
+    assert float(th) == 0.8 and th.etat["source"] == hold.HELD and "absent" in th.etat["why"]
+    assert lt.passe(now=T)["remontes"] == {} and hold.path("isolate_vm").exists()
+    s = lt.state(now=T)
+    assert s["actions"]["isolate_vm"]["source"] == hold.HELD and s["actions"]["isolate_vm"]["applied"] == 0.8
+    th = lt.for_decision("snapshot", BRUTE, 0.7, now=T)                    # nothing kept: as before, no word
+    assert float(th) == 0.7 and th.etat["source"] == "default" and th.said == ""
+
+
+def test_a_raise_is_removed_only_under_its_own_base():
+    """M8863: a process run with another base (a `respond` of its own environment) took the watch's raise away."""
+    _kept()
+    escalations._STORE.write_text("")                                     # readable, nothing raises
+    lt.for_decision("isolate_vm", BRUTE, 0.9, now=T)
+    assert hold.path("isolate_vm").exists()
+    lt.passe(now=T)                                                         # the base of this process: 0.7
+    assert not hold.path("isolate_vm").exists()
+
+
+def test_nothing_is_written_nor_removed_in_dry_run():
+    """`keep` False: the gate's computation neither writes a raise nor removes one."""
+    _raised_table()
+    lt.for_decision("isolate_vm", BRUTE, 0.7, now=T, keep=False)
+    assert not hold.path("isolate_vm").exists()
+    _kept()
+    escalations._STORE.write_text("")
+    lt.for_decision("isolate_vm", BRUTE, 0.7, now=T, keep=False)
+    assert hold.path("isolate_vm").exists()
+
+
+@pytest.mark.usefixtures("rules_without_ceiling", "notified")
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_decide_in_dry_run_keeps_nothing(dry_run):
+    """M8862: `decide` in dry-run (`glorfindel watch --dry-run`, a `respond` in dry-run) wrote the raise."""
+    from glorfindel.agent import GlorfindelAgent
+    from glorfindel.config import AutonomyConfig
+    from tests.unit.test_decision_stability import Model, _llm, _respond
+    from tests.unit.test_dependency_failures import Recorder, _ransomware
+    _raised_table()
+    agent = GlorfindelAgent(connector=Recorder(), memory_path="unused", incidents_path="incidents.jsonl",
+                            model="anthropic/claude-test", dry_run=dry_run,
+                            autonomy=AutonomyConfig(default="non_disruptive"),
+                            readiness_gate=lambda vm, rid, configured: (configured, {}))
+    final = _respond(agent, _ransomware(), Model(_llm("isolate_vm", 0.75)))
+    assert final["held_by"] == "confidence"
+    assert hold.path("isolate_vm").exists() is (not dry_run)
+
+
+def test_the_watch_says_a_raise_it_could_not_keep_once(monkeypatch):
+    import io
+    import threading
+    from rich.console import Console
+    from glorfindel.response import state_files
+    from glorfindel.watch.local_reads import LocalReads
+
+    def full(*_a, **_k):
+        raise OSError("disk full")
+    monkeypatch.setattr(state_files, "_atomic_write_text", full)
+    buf = io.StringIO()
+    hk = type("HK", (LocalReads,), {})()
+    hk.dry_run, hk.console, hk._output_lock = False, Console(file=buf, width=300), threading.Lock()
+    _raised_table()
+    hk._calibrate()
+    hk._calibrate()
+    assert buf.getvalue().count("isolate_vm's last raise could not be kept on disk") == 1
+    assert "disk full" in buf.getvalue()
 
 
 # ── both unreadable, a raise malformed ───────────────────────────────────────────────────────────

@@ -4,16 +4,21 @@
 **The last raise, kept.** Each computation that raises an action's threshold over its base writes it (`follow`):
 its value, its action, its base and its hour, one file per action under `~/.glorfindel/threshold_raises/`, next
 to the cards' store (`escalations._STORE`) — written whole through a temporary file, never half. A computation
-on a readable store that no longer raises removes it: the table decides again, and the file follows it. **The
-store unreadable**, the threshold is `max(base, the last raise)`, said `HELD` (« unreadable · held at the last
+on a readable store that no longer raises removes it — only a raise written under the same base: a process run
+with another base never takes the watch's away. The table decides again, and the file follows it. **The store
+unreadable, or absent** (an absent store is no table that stopped raising: never a raise removed, `absent`), the
+threshold is `max(base, the last raise)` (the base 0.7 by default), said `HELD` (« unreadable · held at the last
 raise »); the raise unreadable too, or malformed (a value that is not a number in (0, 1.01], another action, no
-hour), the base, said `unreadable` — never lower, a malformed raise never read as 0. Only the defender's
-processes write it (the watch's pass, `decide`); the console and the report read it.
+hour with its zone — its hour in the future still dates it: the side to err on), the base, said `unreadable` —
+never lower, a malformed raise never read as 0. **A limit, said**: the lines of the store that cannot be read
+are skipped (`escalations.all_escalations`), so a store whose every line is corrupt reads as empty — the table
+decides on what is left. Only the defender's processes write it (the watch's pass, `decide`), never in
+dry-run; the console and the report read it.
 
-**A lowering accepted lapses after 90 days** (`KEEP`): dated by its acceptance (`acceptee.at`, written by
-`accept`), else by the card's own earliest hour (an acceptance written before CAL1b, or by hand: the card is
-older than its acceptance, the safe side), else lapsed at once — never for ever (`dated`). A date in the future
-dates nothing. Lapsed, the lowering acts no more: the threshold is the table's, and the watch's pass proposes
+**A lowering accepted lapses after 90 days** (`KEEP`): dated by its acceptance (`acceptee.at`, which `accept`
+has always written, CAL1 included), else — an acceptance written by hand, the only one without its date — by the
+card's own earliest hour (the card is older than its acceptance, the safe side), else lapsed at once — never for
+ever (`dated`). A date further than a day in the future dates nothing (`SKEW`). Lapsed, the lowering acts no more: the threshold is the table's, and the watch's pass proposes
 the lowering again on a card while the table still holds it — never a second card next to one still open.
 """
 from __future__ import annotations
@@ -35,22 +40,35 @@ def path(action: str) -> Path:
     return escalations._STORE.with_name(DIR) / f"{action}.json"
 
 
-def _when(value, now: datetime) -> datetime | None:
+def _when(value, now: datetime | None = None) -> datetime | None:
+    """An hour with its zone, or None; with `now` (a lowering's date), never further in the future than `SKEW`."""
     try:
         at = datetime.fromisoformat(str(value))
     except (TypeError, ValueError):
         return None
-    return at if at.tzinfo is not None and at <= now + SKEW else None
+    if at.tzinfo is None:
+        return None
+    return at if now is None or at <= now + SKEW else None
+
+
+def _same_base(action: str, base: float) -> bool:
+    try:
+        written = json.loads(path(action).read_text(encoding="utf-8")).get("base")
+    except Exception:                 # absent or unreadable: nothing of this base to remove
+        return False
+    return isinstance(written, (int, float)) and not isinstance(written, bool) and abs(written - base) < _EPS
 
 
 def follow(action: str, raised: float | None, base: float, now: datetime) -> str:
-    """The last raise of `action` kept (`raised` over `base`), or removed (none). Never raises: what failed, said."""
+    """The last raise of `action` kept (`raised` over `base`), or removed (none) — only one written under `base`,
+    never while the card store is absent. Never raises: what failed, said."""
+    from glorfindel import escalations
     from glorfindel.response.state_files import _atomic_write_text
     try:
         if raised is not None and raised > base + _EPS:
             _atomic_write_text(path(action), json.dumps(
                 {"action": action, "value": float(raised), "base": float(base), "at": now.isoformat()}))
-        else:
+        elif escalations._STORE.exists() and _same_base(action, base):
             path(action).unlink(missing_ok=True)
     except Exception as exc:          # the decision never lost to its memory
         return f"the last raise could not be written ({type(exc).__name__}: {str(exc)[:120]})"
@@ -71,7 +89,7 @@ def last_raise(action: str, now: datetime) -> tuple[dict | None, str]:
     if (not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value)
             or not 0 < value <= ABOVE_ALL + _EPS
             or raw.get("action") != action
-            or _when(raw.get("at"), now) is None):
+            or _when(raw.get("at")) is None):
         return None, "the last raise is malformed: never read as 0"
     return {"value": float(value), "at": str(raw["at"])}, ""
 
@@ -84,6 +102,21 @@ def held(action: str, base: float, now: datetime) -> tuple[float, str, dict]:
     if kept is not None and kept["value"] > base + _EPS:
         return kept["value"], HELD, {"held_at": kept["value"], "raised_at": kept["at"]}
     return base, UNREADABLE, ({"raise_unreadable": why} if why else {})
+
+
+def absent(action: str, base: float, now: datetime) -> None:
+    """FileNotFoundError when the card store is absent and a raise of `action` over `base` is kept: the caller reads
+    it as an unreadable store, the raise held — never let go to an empty table."""
+    from glorfindel import escalations
+    if not escalations._STORE.exists() and held(action, base, now)[1] == HELD:
+        raise FileNotFoundError("the card store is absent")
+
+
+def reproposed(p: dict, gone: dict) -> str:
+    """The card proposing again a lowering that lapsed: `p` marks it, the reason's sentence returned."""
+    p["reproposed"] = gone
+    return (f" The same lowering, accepted {str(gone['accepted_at'] or 'at an unknown date')[:10]}, lapsed after 90 "
+            "days: this card proposes it again.")
 
 
 def held_said(action: str, value: float, source: str, why: str, kept: dict) -> str:
