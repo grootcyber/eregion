@@ -609,7 +609,8 @@ depuis :
   Vérifier répond « illisible », jamais « tenu » ;
 - la carte, la console et Discord disent qui est protégé et pourquoi (`protected`, `event_at_why`
   du plan). Ils l'intitulent « Identité de la défense » pour Glorfindel seul (`defense:
-  "glorfindel"`) et « Identité protégée » pour toute autre (`"listed"`, ou un auteur protégé).
+  "glorfindel"`) et « Identité protégée » pour toute autre (`"listed"`, ou un auteur protégé) ; Discord,
+  en anglais depuis ENG1b, « The defense's identity » et « Protected identity ».
   L'exemple des lectures de Graph de la watch n'est donné que pour un consentement accordé à
   Glorfindel.
 
