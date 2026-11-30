@@ -6,8 +6,10 @@
 //
 // The model: { mode, tiles: [InfraSky tiles], lanes, sectors: { <key>: { label, out, own } },
 //   backends: { d: [{ id, name, err }], p: [...], r: [...] }, watch: <the watch's cards>,
-//   heartOf: () => { tone, short, beat } (the watch's beat, console.js watchSaid), reduced: bool }.
-// A focus: { a: <a tile's key> } | { s: <a body's id> } | { b: <a satellite's id> } | { m: 'd' | 'p' | 'r' } | null.
+//   heartOf: () => { tone, short, beat } (the watch's beat, console.js watchSaid), reduced: bool,
+//   faults: [{ key, mods: ['d' | 'p' | 'r', ...], word }] (Glorfindel's own, GRD2) }.
+// A focus: { a: <a tile's key> } | { s: <a body's id> } | { b: <a satellite's id> } | { m: 'd' | 'p' | 'r' } | { g: 1 }
+// (Glorfindel's centre: its faults, GRD2) | null.
 const InfraSkyDraw = (() => {
   const NS = 'http://www.w3.org/2000/svg';
   const S = InfraSky, G = S.G, MODS = [['d', 'DETECT'], ['p', 'PROTECT'], ['r', 'RECOVER']];
@@ -43,6 +45,7 @@ const InfraSkyDraw = (() => {
       case 'tabindex': e.setAttribute('tabindex', v); break;
       case 'data-b': e.setAttribute('data-b', v); break;
       case 'data-m': e.setAttribute('data-m', v); break;
+      case 'data-g': e.setAttribute('data-g', v); break;
       case 'data-s': e.setAttribute('data-s', v); break;
       case 'data-a': e.setAttribute('data-a', v); break;
       case 'data-ring': e.setAttribute('data-ring', v); break;
@@ -166,15 +169,20 @@ const InfraSkyDraw = (() => {
     }
     el('circle', { cx: G.cx, cy: G.cy, r: G.RG, fill: C('bg') }, L.figure);
     L.alarm = el('g', {}, L.figure);
-    L.mod = {};
+    L.mod = {}; L.arc = {}; L.name = {}; L.fault = {};
     for (const [m, name] of MODS) {
       const g = el('g', { 'data-m': m, class: 'sky-mod', tabindex: 0 }, L.figure);
       const a0 = S.ANG[m] - Math.PI / 3 + 0.07, a1 = S.ANG[m] + Math.PI / 3 - 0.07;
       const [x0, y0] = S.polar(a0, G.RG), [x1, y1] = S.polar(a1, G.RG), d = `M${x0},${y0} A${G.RG},${G.RG} 0 0 1 ${x1},${y1}`;
       el('path', { d, fill: 'none', stroke: 'transparent', 'stroke-width': 34 }, g);
-      el('path', { d, fill: 'none', stroke: C(S.COLOR[m]), 'stroke-width': 7, 'stroke-linecap': 'round' }, g);
+      L.arc[m] = el('path', { d, fill: 'none', stroke: C(S.COLOR[m]), 'stroke-width': 7, 'stroke-linecap': 'round' }, g);
       const below = Math.sin(S.ANG[m]) > 0;
-      arcLabel(name, below ? G.RG + 22 : G.RG + 12, S.ANG[m], below, 11, 3, C(S.COLOR[m]), g);
+      L.name[m] = arcLabel(name, below ? G.RG + 22 : G.RG + 12, S.ANG[m], below, 11, 3, C(S.COLOR[m]), g);
+      // GRD2 (E′): clicked, the module's label carries its fault — DETECT's, on one line in its place (« DETECT · ⚠
+      // inert, no backend »); PROTECT's and RECOVER's, beside their name, outward — never over its letters, which follow
+      // the arc (measured in Chromium: centred under it, they crossed). Empty at rest.
+      const out = Math.cos(S.ANG[m]) > 0 ? 'start' : 'end', [fx, fy] = below ? S.polar(S.ANG[m], G.RG + 52) : [G.cx, G.cy - G.RG - 12];
+      L.fault[m] = label(fx, fy, '', C(S.COLOR[m]), 10.5, 700, below ? out : 'middle', g);
       L.mod[m] = g;
     }
     // SKY2: the heart is the watch — its tone, its age under the name, a beat at each of its beats.
@@ -182,6 +190,12 @@ const InfraSkyDraw = (() => {
     label(G.cx, G.cy + Math.round(38 * FC), 'GLORFINDEL', C('blue'), Math.round(11 * Math.min(FC, 1.25)), 700, 'middle', L.figure, { 'letter-spacing': 2 });
     L.heart = label(G.cx, G.cy + Math.round(38 * FC) + 15, '', C('dim'), 9.5, 600, 'middle', L.figure);
     lastBeat = ''; heartAt = 0;
+    // GRD2 (E1): Glorfindel's own faults counted on its heart, in orange — the heart's colour stays the watch's beat.
+    const br = Math.max(8, Math.round(9 * FC)), bx = G.cx + Math.round(15 * FC), by = G.cy - Math.round(15 * FC);
+    L.badge = el('g', { 'data-g': 1, class: 'sky-badge', tabindex: 0, role: 'button', 'aria-label': '' }, L.figure);
+    el('circle', { cx: bx, cy: by, r: br + 6, fill: 'transparent' }, L.badge);         // the pointer's reach
+    el('circle', { cx: bx, cy: by, r: br, fill: C('orange'), stroke: C('bg'), 'stroke-width': 2.5, class: 'sky-pulse' }, L.badge);
+    L.badgeN = el('text', { x: bx, y: by + 3.5, fill: C('bg'), 'font-family': 'JetBrains Mono, ui-monospace, monospace', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle' }, L.badge);
     L.watch = label(G.cx, G.cy - G.RG - 46, '', C('red'), 10.5, 700, 'middle', L.figure);
     // The suns, a system each: its orbit, its glow, a ring in the colour of the worst on its planets.
     L.sun = {};
@@ -250,6 +264,7 @@ const InfraSkyDraw = (() => {
       g.style.opacity = f && ((f.b && f.b !== g.dataset.b) || (f.m && b && b.mod !== f.m)) ? '0.35' : '1';
     });
     for (const [m, g] of Object.entries(L.mod)) g.style.opacity = f && f.m && f.m !== m ? '0.35' : '1';
+    faults();
     // The watch's own cards: red waves from the white core out to its border — two for a card, three for more.
     const n = M.watch ? Math.min(3, M.watch + 1) : 0;
     if (L.alarm.dataset.n !== String(n)) {
@@ -267,6 +282,24 @@ const InfraSkyDraw = (() => {
     const subs = new Map(MODS.flatMap(([m]) => (M.backends[m] || []).map(b => [b.id, String(b.sub || '')])));
     for (const [id, e] of Object.entries(L.bsub || {})) { const t = subs.get(id) || ''; if (e.textContent !== t) e.textContent = t; }
     heart();
+  }
+  // GRD2 (#1365; Jonathan 30/11, on mockups, « E1 au repos, E′ au clic »). At rest (E1): each module a fault touches,
+  // its arc dashed in its own colour; the faults counted on the heart. Clicked (E′: the badge, or an arc touched — its
+  // card open): the badge gone, each touched module's label saying its fault.
+  function faults() {
+    const list = Array.isArray(M.faults) ? M.faults : [], hit = new Set(list.flatMap(x => x.mods));
+    const open = !!pin && (pin.g === 1 || (!!pin.m && hit.has(pin.m)));
+    for (const [m, name] of MODS) {
+      const said = list.filter(x => x.mods.includes(m)).map(x => x.word).join(' · '), shown = open && !!said;
+      L.arc[m].setAttribute('stroke-dasharray', said ? '9 7' : 'none');
+      L.arc[m].setAttribute('stroke-linecap', said ? 'butt' : 'round');
+      L.name[m].style.display = shown && m === 'd' ? 'none' : '';
+      const t = shown ? (m === 'd' ? `${name} · ⚠ ${said}` : `⚠ ${said}`) : '';
+      if (L.fault[m].textContent !== t) L.fault[m].textContent = t;
+    }
+    L.badge.style.display = list.length && !open ? '' : 'none';
+    L.badgeN.textContent = `⚠${list.length}`;
+    L.badge.setAttribute('aria-label', `${list.length} fault${list.length === 1 ? '' : 's'} of Glorfindel: open ${list.length === 1 ? 'it' : 'them'}`);
   }
   // The heart: the watch's tone, its age; a new beat of the watch, a beat of the heart (none under reduced motion).
   function heart() {
@@ -372,15 +405,19 @@ const InfraSkyDraw = (() => {
     // SKY3 (#1246): read within the sky only. The page's <body> carries a data-m of its own (the phone's tab, « judge »):
     // read as a module, an empty spot of the sky took a focus on no module and dimmed everything (measured on Imladris).
     const up = sel => { const x = e.closest(sel); return x && svg && svg.contains(x) ? x : null; };
-    const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = up('[data-m]');
-    return a ? { a: a.dataset.a } : s ? { s: s.dataset.s } : b ? { b: b.dataset.b } : m ? { m: m.dataset.m } : null;
+    const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = up('[data-m]'), g = up('[data-g]');
+    // GRD2: the badge opens the card of the one module its faults touch, else the centre's — that lists them.
+    const mods = [...new Set((M && Array.isArray(M.faults) ? M.faults : []).flatMap(x => x.mods))];
+    return a ? { a: a.dataset.a } : s ? { s: s.dataset.s } : b ? { b: b.dataset.b } : m ? { m: m.dataset.m }
+      : g ? (mods.length === 1 ? { m: mods[0] } : { g: 1 }) : null;
   }
   const same = (x, y) => JSON.stringify(x || null) === JSON.stringify(y || null);
   function set(h, p) {
     const before = focusNow(), pinned = pin;
     hover = h; pin = p;
     if (!same(before, focusNow())) { paint(); lines(); onFocus(focusNow()); }
-    else if (!same(pinned, pin)) onFocus(focusNow());   // SKY4: pinned or let go under the pointer — the card follows the pin
+    else if (!same(pinned, pin)) { faults(); onFocus(focusNow()); }   // SKY4: pinned or let go under the pointer — the card
+                                                                        // follows the pin; GRD2: E′ follows it too
   }
   // SKY3 (#1246; Jonathan 26/11, on Imladris): a hover waits a moment before it dims the rest — the pointer that only
   // passes, entering the sky or going from one body to the next, lights nothing; leaving the sky is at once, the
@@ -408,7 +445,7 @@ const InfraSkyDraw = (() => {
   // SKY4: where a focus is drawn, and Glorfindel's disc, in the page's pixels — the floating card's place.
   function elOf(f) {
     if (!svg || !f) return null;
-    return (f.a ? L.star[f.a] : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m]
+    return (f.a ? L.star[f.a] : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m] : f.g ? L.core
       : f.b ? [...svg.querySelectorAll('[data-b]')].find(g => g.dataset.b === f.b) : null) || null;
   }
   function rectOf(f) { const e = elOf(f); return e ? e.getBoundingClientRect() : null; }

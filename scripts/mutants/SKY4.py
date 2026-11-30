@@ -62,7 +62,7 @@ MUTANTS = [
      "  if (t && typeof t.closest === 'function' && t.closest('#sky-panel') && /^(SELECT|INPUT|TEXTAREA)$/.test(t.tagName || '')) return;\n",
      ""),
     ("M8011", "a pin under the pointer never told to the page: the card neither opens nor closes (SKY4, at the measure)", SD_JS,
-     "    else if (!same(pinned, pin)) onFocus(focusNow());", ""),
+     "    else if (!same(pinned, pin)) { faults(); onFocus(focusNow()); }", "    else if (!same(pinned, pin)) { faults(); }"),
     ("M8012", "a click in a mode's capabilities lets go of the card (SKY3's known limit; SKY4)", GF_JS,
      " || n.id === 'modal' || n.id === 'cap-popover'))) return;", " || n.id === 'modal'))) return;"),
     ("M8013", "Escape in a mode's capabilities closes the card too, not only them (SKY3's known limit; SKY4)", GF_JS,

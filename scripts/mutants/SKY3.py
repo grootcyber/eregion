@@ -39,8 +39,8 @@ MUTANTS = [
      "    const up = sel => { const x = e.closest(sel); return x && svg && svg.contains(x) ? x : null; };",
      "    const up = sel => e.closest(sel);"),
     ("M7994", "a module read up to the page: the <body>'s data-m, the phone's tab, taken for one (SKY3)", SD_JS,
-     "const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = up('[data-m]');",
-     "const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = e.closest('[data-m]');"),
+     "const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = up('[data-m]'), g",
+     "const a = up('[data-a]'), s = up('[data-s]'), b = up('[data-b]'), m = e.closest('[data-m]'), g"),
 ]
 
 TESTS = {

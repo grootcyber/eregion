@@ -236,6 +236,7 @@ def test_the_page_places_the_card_in_its_frame_and_leaves_it_to_its_css_on_a_pho
 _MODULE = r"""
 let _moduleBlocks = { p: '<div class="topo-module">PROTECT block: nsg-web, 2 NSGs</div>' }, _skyRest = '<div>modules</div>';
 const _tiles = new Map(), _skyCtx = {};
+let _cfgData = null, _auditStale = null, _auditData = null;
 FNS
 const m = { tiles: [], lanes: [], backends: { d: [], p: [{ id: 'nsg:web', name: 'nsg-web' }], r: [] } };
 emit(JSON.stringify([_skyPanelHtml({ m: 'p' }, m), _skyPanelHtml({ m: 'judge' }, m), _skyPanelHtml({ m: 'toString' }, m)]));
@@ -243,18 +244,19 @@ emit(JSON.stringify([_skyPanelHtml({ m: 'p' }, m), _skyPanelHtml({ m: 'judge' },
 
 
 def test_a_module_s_card_holds_its_whole_block_and_a_focus_on_no_module_the_modules():
-    fns = js_engine.take(JS, "_attr", "_skyPanelHtml")
+    fns = js_engine.take(JS, "_attr", "_faultSeen", "_glorfindelFaults", "_faultBlock", "_skyPanelHtml")
     mod, judge, bogus = json.loads(js_engine.run(SKY + _MODULE.replace("FNS", fns)))
     assert "PROTECT block: nsg-web, 2 NSGs" in mod and "nsg-web" in mod
     assert judge.endswith("<div>modules</div>") and bogus.endswith("<div>modules</div>")
 
 
-def test_what_cannot_wait_for_a_click_is_said_above_the_sky_and_the_card_s_css():
+def test_no_band_over_the_sky_and_the_card_s_css():
     sky = JS.split("\nfunction _renderSky(", 1)[1].split("\n}\n", 1)[0]
-    # GRD1 (#1364): the breaker's, the gate's and exceptions[]'s bands gone — said in GUARDRAILS; the detection inert
-    # and the audit left, in the sky's top as in its bands.
-    assert "${_groupBar('sky')}${_inertBanner()}${_auditBand()}" in sky
-    assert "${_inertBanner()}${_auditBand()}` : ''" in sky and "_breakerBand" not in JS and "_exclusionsBand" not in JS
+    # GRD1 (#1364): the breaker's, the gate's and exceptions[]'s bands gone — said in GUARDRAILS; GRD2 (#1365): the
+    # detection inert and the audit not read gone too — said at the sky's centre. The sky's top: « group by » alone.
+    assert "_skyWrite(document.getElementById('sky-top'), full ? '' : _groupBar('sky'));" in sky
+    assert "_inertBanner" not in sky and "_auditBand" not in sky and "sky-bands" not in JS
+    assert "_breakerBand" not in JS and "_exclusionsBand" not in JS
     assert 'class="sky-hint"' in sky and "hidden></aside>" in sky                               # closed at the start
     assert "  .sky-wrap { position: relative; }" in STYLE and "  .sky-panel[hidden] { display: none; }" in STYLE
     assert "    .sky-panel, .sky-panel.docked { position: fixed; left: 0; right: 0; bottom: 0;" in PHONE   # a phone: a sheet (SKY5)
@@ -285,8 +287,8 @@ emit(JSON.stringify(out));
 
 def test_the_card_s_writes_are_disabled_when_writes_are_blocked_and_the_focus_comes_back_on_close():
     fns = js_engine.take(JS, "_attr", "_on", "_WRITE_HANDLERS", "_OOR_DROPS", "_dropWrites", "_writesBlocked", "_applyReadOnlyGuards",
-                         "_skyFocusSig", "_SKY_CARD_X", "_skyCardName", "_skyPanelHtml", "_skyPanel")
-    got = json.loads(js_engine.run(SKY + _GUARDED.replace("PANEL_FNS", "let _skyPanelLast = '', _skyGuardLast = '', _moduleBlocks = {}, _skyCardOf = null;\nlet _skyPinWas = 'null', _skyCardFull = false, _skyAuto = null;\nconst _skyBubble = () => {}, _skyFull = () => false;\nconst _sheetShow = () => {}, _isPhone = () => false;\n" + fns)))
+                         "_skyFocusSig", "_SKY_CARD_X", "_skyCardName", "_faultSeen", "_glorfindelFaults", "_faultBlock", "_skyPanelHtml", "_skyPanel")
+    got = json.loads(js_engine.run(SKY + _GUARDED.replace("PANEL_FNS", "let _skyPanelLast = '', _skyGuardLast = '', _moduleBlocks = {}, _skyCardOf = null;\nlet _cfgData = null, _auditStale = null, _auditData = null;   // GRD2: no fault\nlet _skyPinWas = 'null', _skyCardFull = false, _skyAuto = null;\nconst _skyBubble = () => {}, _skyFull = () => false;\nconst _sheetShow = () => {}, _isPhone = () => false;\n" + fns)))
     assert got["disabled"] == [["confirmRelease", True, True], ["doSnapshot", True, True], ["skyUnpin", False, False],
                                ["judgeIn", False, False], ["skipIn", False, False]]   # a write, disabled and said why; a verdict, a Skip, not (JUG6)
     assert got["focus_back"] == '{"a":"k"}'                                     # closed from within: back on what was pinned

@@ -1151,6 +1151,21 @@ def detection_inert(rules: list[DetectionRule]) -> bool:
     return len(pollable_rules(rules)) == 0
 
 
+def inert_reason(rules: list[DetectionRule], backends: list) -> str:
+    """GRD2 (#1365, review of Driver): why no rule can poll, for the console's card — what to fix. '' when one can.
+
+    - ``no_backend``: glorfindel-config.yaml names no monitoring backend (`monitoring_backends`);
+    - ``no_rule``: no rule loaded — each off in the file (`enabled: false`, or the layer's `disable`), or none;
+    - ``no_rule_reaches_a_backend``: rules loaded, none with a workspace — the loader turned off each `azure_monitor`
+      rule whose backend resolved none (`load_config`), so a rule loaded and off is never one the operator turned off.
+    """
+    if pollable_rules(rules):
+        return ""
+    if not backends:
+        return "no_backend"
+    return "no_rule" if not rules else "no_rule_reaches_a_backend"
+
+
 # ── Status persistence ────────────────────────────────────────────────────────
 
 def _load_status() -> dict:

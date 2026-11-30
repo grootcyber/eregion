@@ -48,7 +48,7 @@ def test_an_inventory_not_read_says_nothing_never_false():
 def _satellite(backup):
     page = sky._PAGE.replace("const _backupItems = { vault: 'rsv-prod', items: [] };", f"let _backupItems = {json.dumps(backup)};")
     page = page.replace("const _vmProtected = n => (n === 'web-1' ? true : n === 'web-2' ? null : false);", "")
-    taken = js_engine.take(JS, "_fullId", "_sameAsset", "_backupVmName", "_vaultUnread", "_vmProtected", "_skyModel")
+    taken = js_engine.take(JS, "_fullId", "_sameAsset", "_backupVmName", "_vaultUnread", "_vmProtected", "_faultSeen", "_glorfindelFaults", "_skyModel")
     got = json.loads(js_engine.run(sky.GROUPS + sky.SKY + f"const RID = {json.dumps(sky._RID)};\n" + page.replace("SKY_MODEL", taken)))
     return got["backends"]["r"][0]["sub"], [t[4] for t in got["tiles"][:2]]
 
