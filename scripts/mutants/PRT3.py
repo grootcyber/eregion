@@ -22,7 +22,8 @@ M8495–M8502. The fifth: CHROOT= readmitted (M8531), any other field of sudo (M
 (M8533), a value with « : », « @ » or « = » (M8534), or that starts with « - » (M8535), the system's trees not refused
 (M8536), journalctl's value not held (M8537), a file's option taking a relative value (M8538); M8496 re-anchored on
 USER and GROUP; M8429 retired (ENV= is held by the fields' allowlist too, M8532: equivalent). M8390–M8401, M8428–M8435, M8460–M8467, M8495–M8502 and M8531–M8538, measured by
-tests/unit/test_gate_exceptions.py.
+tests/unit/test_gate_exceptions.py. The sixth (tour 5): /usr's aliases (M8555), dpkg, polkit and the logs (M8556);
+M8536 re-anchored; M8537 retired (journalctl left the allowlist, and its value formats with it).
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -154,12 +155,15 @@ MUTANTS = [
     ("M8535", "an option's value that starts with « - »: find -newer -exec given a motif (PRT3 review, tour 4)", GA,
      '    if not value or value.startswith("-"):\n', "    if not value:\n"),
     ("M8536", "the system's own trees not refused: /etc/ssh, /usr/local/bin read or written (PRT3 review, tour 4)", GA,
-     '              "/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool")\n', "              )\n"),
-    ("M8537", "journalctl's value not held to its form: --vacuum-time=-1 given a motif (PRT3 review, tour 4)", GA,
-     "                if fmt is not None and not re.fullmatch(fmt, val):\n", "                if False:\n"),
+     '              "/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool",\n', ""),
     ("M8538", "an option that names a file takes a relative value: tar -C etc, pg_dump -f x.sql (PRT3 review, tour 4)",
      GA, "    return (all(allowed_path(v) if path else _value(v) for path, v in values)\n",
      "    return (all(_value(v) for path, v in values)\n"),
+    ("M8555", "/usr's aliases not refused: cp /srv/x /bin/tar, a udev rule under /lib given a motif (PRT3 review, "
+     "tour 5)", GA, '              "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",\n', ""),
+    ("M8556", "what runs as root later and the logs not refused: dpkg's maintainer scripts, /var/log/auth.log "
+     "overwritten (PRT3 review, tour 5)", GA,
+     '              "/var/lib/dpkg", "/var/lib/polkit-1", "/var/log")\n', "              )\n"),
 ]
 TESTS = {
     "M8390": _T + "test_two_false_alarms_propose_nothing_the_third_does",
@@ -203,6 +207,7 @@ TESTS = {
     "M8534": _T + "test_never_a_motif_outside_the_allowlist",
     "M8535": _T + "test_never_a_motif_outside_the_allowlist",
     "M8536": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
-    "M8537": _T + "test_never_a_motif_outside_the_allowlist",
     "M8538": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8555": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
+    "M8556": _T + "test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination",
 }

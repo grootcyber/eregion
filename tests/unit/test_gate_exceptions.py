@@ -383,7 +383,15 @@ NEVER = [
     (CRON, "/usr/bin/cp -t /srv/www /etc/ssh/ssh_host_rsa_key"), (CRON, "/usr/bin/tar xzf /srv/in/a.tgz -C /etc"),
     (CRON, "/usr/bin/cp -a /srv/x /var/spool/cron/crontabs/root"), (CRON, "/usr/bin/cp /srv/x /boot/grub/grub.cfg"),
     (CRON, "/usr/bin/cat /var/mail/root"), (CRON, "/usr/bin/tar -xzf /srv/x.tgz -C /"),
-    # journalctl: only its narrow shape
+    # journalctl: never (ADM1's « logs »; the bench's false alarm of 29/11 waits for Jonathan's word), in any shape
+    (CRON, "/usr/bin/journalctl"), (CRON, "/usr/bin/journalctl --rotate"), (CRON, "/usr/bin/journalctl --vacuum-size=500M"),
+    (CRON, "/usr/bin/journalctl --vacuum-files=5"), (CRON, "/usr/bin/journalctl --rotate --vacuum-time=1s"),
+    # /usr's aliases on a merged /usr, and what runs as root later (review of PRT3, tour 5)
+    (CRON, "/usr/bin/cp /srv/x /bin/tar"), (CRON, "/usr/bin/cp /srv/x /sbin/sshd"), (CRON, "/usr/bin/cp -t /bin /srv/x"),
+    (CRON, "/usr/bin/cp /srv/x /lib/udev/rules.d/99-x.rules"), (CRON, "/usr/bin/cp /srv/x /lib/tmpfiles.d/x.conf"),
+    (CRON, "/usr/bin/cp /srv/x /lib/x86_64-linux-gnu/libpam.so.0"), (CRON, "/usr/bin/cp /srv/x /lib64/ld-linux.so.2"),
+    (CRON, "/usr/bin/cp /srv/x /var/lib/dpkg/info/openssh-server.postinst"),
+    (CRON, "/usr/bin/cp /srv/x /var/lib/polkit-1/localauthority/x.pkla"), (CRON, "/usr/bin/cp /srv/empty /var/log/auth.log"),
     (CRON, "/usr/bin/journalctl -u nginx"), (CRON, "/usr/bin/journalctl --vacuum-time=14d --file=/srv/x"),
     (CRON, "/usr/bin/journalctl --directory=/srv/j --vacuum-time=14d"), (CRON, "/usr/bin/journalctl --vacuum-time=14 days"),
     (CRON, "/usr/bin/journalctl --vacuum-time=-1"), (CRON, "/usr/bin/journalctl --vacuum-size=500X"),
@@ -406,8 +414,7 @@ def test_the_allowlist_admits_the_bench_jobs_shapes():
                     "/usr/bin/gzip -9 /var/backups/a.tar", "/usr/bin/pg_dump -U postgres -Fc -f /var/backups/db.dump db",
                     "/usr/bin/mysqldump --single-transaction --all-databases --result-file=/var/backups/db.sql",
                     "/usr/bin/rsync -a /srv backup@203.0.113.9:/vol/", "/usr/bin/xz -T0 /var/backups/a.tar",
-                    "/usr/bin/journalctl --vacuum-time=14d", "/usr/bin/journalctl --vacuum-size=500M",
-                    "/usr/bin/journalctl --vacuum-files=5", "/usr/bin/journalctl --rotate"):
+                    "/bin/tar czf /var/backups/a.tgz /srv", "/usr/bin/cat /srv/x"):
         assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
     from glorfindel.gate_allowlist import PROGRAMS
     assert all(spec.why for spec in PROGRAMS.values())
@@ -991,7 +998,9 @@ def test_the_report_counts_by_the_vms_full_id_two_vms_of_one_name_apart():
     assert gx.summary()["by_vm"] == {a: 1, b: 2}
 
 
-@pytest.mark.parametrize("tree", ["/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool"])
+@pytest.mark.parametrize("tree", ["/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool",
+                                  "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
+                                  "/var/lib/dpkg", "/var/lib/polkit-1", "/var/log"])
 def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree):
     """The review of PRT3 (tour 4): its configuration, its secrets, its programs — neither read nor written."""
     from glorfindel.gate_allowlist import admitted, allowed_path
@@ -1000,23 +1009,25 @@ def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree
     assert allowed_path("/srv/data") and allowed_path("/var/backups/a.tgz")       # the bench's job stays
 
 
-def test_the_benchs_real_false_alarm_journalctl_vacuum_by_cron_is_proposed_and_accepted():
-    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron, three « False alarm », a proposal, the
-    acceptance; the same line set aside, another journalctl still a card."""
+def test_the_benchs_real_false_alarm_journalctl_vacuum_stays_a_card_until_jonathans_word():
+    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron is in ADM1's « logs » — a command of its
+    sensitive list is never excepted (Jonathan, 30/11). Three « False alarm » propose nothing; it stays a card."""
+    from glorfindel.gate_allowlist import PROGRAMS, admitted
+    assert "journalctl" not in PROGRAMS and not admitted("/usr/bin/journalctl --vacuum-time=14d")
     clock, graph = _Clock(), _Graph()
     gate = DecisionGate(clock=clock)
-    line = "/usr/bin/journalctl --vacuum-time=14d"
     for n in (1, 2, 3):
-        state, _why, _w = _night(gate, clock, graph, n, command=line)
-        assert state is not None
+        state, _why, _w = _night(gate, clock, graph, n, command="/usr/bin/journalctl --vacuum-time=14d")
+        assert state is not None and "motif" not in _cards("low_confidence")[-1]
         _false_alarm(_cards("low_confidence")[-1]["id"])
-    assert gx.refresh() == 1
-    proposal = _cards(gx.PROPOSAL_TYPE)[0]
-    assert proposal["gate_exception"]["line"] == f"backup : PWD=/var/backups ; USER=root ; COMMAND={line}"
-    escalations.answer_exception(proposal["id"], True)
-    gx.refresh()
-    state, why, _w = _night(gate, clock, graph, 4, command=line)
-    assert state is None and why.startswith(gx.SET_ASIDE)
-    state, _why, _w = _night(gate, clock, graph, 5, command="/usr/bin/journalctl --vacuum-time=1d")
-    assert state is not None                                       # another value: a card, and the exception broken
-    assert json.loads(gx.STORE.read_text())["ended"][-1]["why"] == "motif"
+    assert gx.refresh() == 0 and not _cards(gx.PROPOSAL_TYPE)
+
+
+def test_the_program_word_keeps_its_directories_bin_and_sbin_stay_programs():
+    """The program's word is held by PROGRAM_DIRS, never by allowed_path: /bin and /sbin refused as arguments, their
+    programs still admitted (review of PRT3, tour 5)."""
+    from glorfindel.gate_allowlist import admitted, allowed_path
+    assert not allowed_path("/bin/tar") and not allowed_path("/sbin")
+    for command in ("/bin/tar czf /var/backups/a.tgz /srv", "/bin/cat /srv/x", "/bin/gzip /var/backups/a.tar"):
+        assert admitted(command), command
+    assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", "/bin/tar czf /var/backups/vm-01-20261127.tgz /srv"))

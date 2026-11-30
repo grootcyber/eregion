@@ -15,7 +15,8 @@ rule gives one** (`sudo-privilege-escalation`, T1548.003, a row whose emitter is
   that open no shell and run none); only the options its entry lists (never one that takes a program); every
   argument an absolute path outside the trees anyone may write and the system's own; an option's value never
   starting with « - » nor holding « : », « @ » or « = »; never a script — the line does not say what it does;
-  ``journalctl`` only to vacuum or rotate (the bench's real false alarm, 29/11), out of ADM1's « logs » so;
+  never ``journalctl``: the bench's real false alarm of 29/11, ``journalctl --vacuum-time=14d``, is in ADM1's
+  « logs », and stays a card until Jonathan says otherwise;
 - **ADM1's sensitive list** (`expected_sudo.sensitive`, the config's `sensitive_commands`; the config unreadable,
   no motif) holds behind it, a defense more;
 - **the whole message** is ASCII, with no blank but the space, no two spaces together.
@@ -198,10 +199,6 @@ def _sensitive(command: str) -> bool:
     except Exception:
         return True
     category = expected_sudo.sensitive(command, extra)
-    # journalctl --vacuum-* (ADM1's « logs »), admitted only in its narrow shape (gate_allowlist.PROGRAMS): the real
-    # false alarm of the bench of 29/11, exceptable on its exact line (the coordinator, tour 4). Any other: a card.
-    if category == "logs" and command.split(" ", 1)[0].rsplit("/", 1)[-1] == "journalctl":
-        return False
     return category is not None
 
 

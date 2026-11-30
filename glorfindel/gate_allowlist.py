@@ -15,13 +15,14 @@ construction: what is not listed is refused, in doubt.
   one), or an option's value with a ``/`` — is an absolute path in
   normal form (`allowed_path`), outside the trees anyone may write or that are no files (`OPEN_TREES`: ``/home``,
   ``/root``, ``/tmp``, ``/var/tmp``, ``/dev``, ``/proc``, ``/sys``, ``/run``, ``/var/run``, ``/var/lock``,
-  ``/var/crash``, ``/usr/tmp``) and outside the system's own trees (``/etc``, ``/usr``, ``/boot``,
-  ``/var/lib/waagent``, ``/var/mail``, ``/var/spool``); never relative (an rsync remote, ``[user@]host:/path`` whose
+  ``/var/crash``, ``/usr/tmp``) and outside the system's own trees (``/etc``, ``/usr`` and its aliases on a merged
+  /usr — ``/bin``, ``/sbin``, ``/lib``, ``/lib32``, ``/lib64``, ``/libx32`` —, ``/boot``, ``/var/lib/waagent``,
+  ``/var/lib/dpkg``, ``/var/lib/polkit-1``, ``/var/log``, ``/var/mail``, ``/var/spool``); never relative (an rsync remote, ``[user@]host:/path`` whose
   user and host start with a letter or a digit and whose path is held as a local one, the only other form); no word
   carries a character of the shell (``;|&$`<>(){}'"\\!~``);
 - **an option's value** never starts with « - » and never holds « : », « @ » or « = »; one that names a file or a
   directory (``tar -f``, ``-C``, ``--file``; ``cp -t``; ``pg_dump -f``; ``mysqldump -r``…) is an allowed path, never
-  relative; journalctl's are held to their exact form (``14d``, ``500M``, an integer).
+  relative. ``journalctl`` is not listed: its vacuum is in ADM1's « logs », never excepted (Jonathan, 30/11).
 """
 from __future__ import annotations
 
@@ -34,7 +35,11 @@ OPEN_TREES = ("/home", "/root", "/tmp", "/var/tmp", "/dev", "/proc", "/sys", "/r
               "/var/crash", "/usr/tmp",
               # the system's own trees (review of PRT3, tour 4): its configuration and secrets, its programs, its boot,
               # the Azure agent's (ovf-env.xml), the mail and the spools (cron's crontabs) — neither read nor written
-              "/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool")
+              "/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool",
+              # /usr's aliases on a merged /usr (/bin -> usr/bin, /lib -> usr/lib…: review of PRT3, tour 5)
+              "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32",
+              # what runs as root later (dpkg's maintainer scripts, polkit's rules) and the logs (overwriting one hides)
+              "/var/lib/dpkg", "/var/lib/polkit-1", "/var/log")
 _PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*/?")
 # rsync's remote, [user@]host:/path — the user and the host start with a letter or a digit, the path is never empty
 # and is held to `allowed_path` as a local one.
@@ -52,8 +57,6 @@ class Spec:
     long_valued: frozenset = frozenset()    # given as --name=value only
     old_style: bool = False                 # tar: its first word may bundle its letters without a dash
     remote: bool = False                    # rsync: host:/path is an argument
-    formats: tuple = ()                     # (long option, the exact form of its value), held strictly
-    no_words: bool = False                  # journalctl: no argument at all
     paths: str = ""                         # short options whose value is a file or a directory: an allowed path
     long_paths: frozenset = frozenset()     # the long ones
     names: bool = False                     # pg_dump, mysqldump: an argument is a database's name, never a path
@@ -105,11 +108,6 @@ PROGRAMS: dict[str, Spec] = {
                                   "no-privileges", "if-exists"),
                     long_valued=_f("username", "host", "port", "dbname", "format", "file", "compress", "schema",
                                    "table", "jobs")),
-    "journalctl": Spec("vacuums or rotates the journal, and only that: with no terminal there is no pager, and no "
-                       "--file, --directory nor reading option is listed (the bench's real false alarm, 29/11)",
-                       long_flags=_f("rotate"), long_valued=_f("vacuum-time", "vacuum-size", "vacuum-files"),
-                       formats=(("vacuum-time", r"[0-9]+[smhdwMy]?"), ("vacuum-size", r"[0-9]+[KMGT]?"),
-                                ("vacuum-files", r"[0-9]+")), no_words=True),
     "mysqldump": Spec("dumps a MySQL database to a file, runs nothing; no --defaults-file nor --plugin-dir",
                       valued="uhPr", names=True, paths="r", long_paths=_f("result-file"),
                       long_flags=_f("single-transaction", "all-databases", "databases", "quick", "routines",
@@ -195,9 +193,6 @@ def _options(args: list[str], spec: Spec) -> bool:
             if not eq and name in spec.long_flags:
                 pass
             elif eq and name in spec.long_valued:
-                fmt = dict(spec.formats).get(name)
-                if fmt is not None and not re.fullmatch(fmt, val):
-                    return False                # journalctl: its value's exact form, or no motif
                 values.append((name in spec.long_paths, val))
             else:
                 return False                    # an unknown long option: no motif
@@ -221,8 +216,6 @@ def _options(args: list[str], spec: Spec) -> bool:
         else:
             words.append(a)
         i += 1
-    if spec.no_words and words:
-        return False
     # A file's or a directory's value: an allowed path, never relative (« -C etc », « -f x.sql »).
     return (all(allowed_path(v) if path else _value(v) for path, v in values)
             and all(_argument(w, spec) for w in words))
