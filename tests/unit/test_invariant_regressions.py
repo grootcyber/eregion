@@ -6033,12 +6033,20 @@ def test_a_perimeter_block_never_names_uncovered_a_nic_whose_subnet_it_could_not
     _run(monkeypatch, _seed9_net(), *steps)
 
 
-def test_a_nic_whose_subnet_cant_be_read_is_neither_covered_nor_uncovered(monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True], ids=["its subnet noted", "an entry of before RSM3b"])
+def test_a_nic_whose_subnet_cant_be_read_is_neither_covered_nor_uncovered(monkeypatch, legacy):
     """The cause, at the connector (L1Qs): db-nic-0's subnet unreadable once. The NICs off the
     perimeter are not known — neither all covered nor db-nic-0 off it: the perimeter block says
     its NICs unread (`nics_unread`, `blocked_partial`), never db-nic-0 uncovered; its verification
-    says it can't tell, never `uncovered_nics`."""
+    says it can't tell, never `uncovered_nics`.
+    An entry of before RSM3b (no `perimeter_subnet`, RSM3c): its verification never asks the subnet
+    it noted, the NICs off the perimeter alone say whether the pair is at home — db-nic-0's subnet
+    unread and taken for none, every NIC was off it, the pair said gone from the subnet
+    (`perimeter_off`, `False`). The subnet noted catches the 429 first (« unread »): this path, the
+    one that was M2990's, was no longer walked by any test."""
     import shutil
+
+    from glorfindel import actions
 
     invariant_env(monkeypatch)
     m = IsolationMachine()
@@ -6058,9 +6066,13 @@ def test_a_nic_whose_subnet_cant_be_read_is_neither_covered_nor_uncovered(monkey
         out = c.block_suspicious_ip(ATTACKER, DB, scope="subnet")
         assert "db-nic-0" not in (out.get("uncovered_nics") or []), out
         assert out["status"] == "blocked_partial" and out.get("nics_unread"), out
+        if legacy:
+            actions._update_block_entry(DB, ATTACKER, perimeter_subnet=None)
+            assert not actions._load_block_entries(DB)[0].get("perimeter_subnet")
         failing["n"] = 1
         v = c.verify_block_ip(ATTACKER, DB)
-        assert v["verified"] is None and "uncovered_nics" not in v, v
+        assert v["verified"] is None and "uncovered_nics" not in v and "perimeter_off" not in v, v
+        assert failing["n"] == 0, "db-nic-0's subnet never read by the verification"
         failing["n"] = 0
         v = c.verify_block_ip(ATTACKER, DB)
         assert v["verified"] is False and v["uncovered_nics"] == ["db-nic-1"], v
