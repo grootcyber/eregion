@@ -39,7 +39,7 @@ ne change pour elles ([glorfindel.md](../glorfindel.md), « L'attribution d'une 
 |---|---|
 | `Accepted <méthode> for <compte> from <adresse> port <n> …`, sous l'étiquette `sshd` ou `sshd-session` seulement (la même phrase sous une autre étiquette n'est pas lue) | Une session, et son origine. Une IPv4 écrite en IPv6 (`::ffff:a.b.c.d`) est lue comme elle-même. |
 | `pam_unix(sshd:session): session opened for user <compte>` sans `Accepted` du même processus (même `ProcessID`, 60 s avant au plus) | Une session dont l'origine n'est pas écrite : **inconnue**. |
-| `pam_unix(<su, su-l, sudo, runuser, login, cron…>:session): session opened for user <compte> … by <autre>` | Le compte a été pris par un autre compte, ou par le système : son origine n'est **pas suivie**. |
+| `pam_unix(<su, su-l, sudo, runuser, login, cron…>:session): session opened for user <compte> … by <autre>`, sous n'importe quelle étiquette (voir ci-dessous) | Le compte a été pris par un autre compte, ou par le système : son origine n'est **pas suivie**. La raison (« compte pris par <service> depuis <autre> ») garde le service et le compte à 64 caractères chacun, comme `SuccessfulLogins` (SEC-A3a). |
 | `pam_unix(systemd-user:session)` | Rien. systemd en ouvre une à chaque connexion SSH. |
 | `session closed`, `Disconnected` | Rien (voir les limites). |
 
@@ -49,6 +49,15 @@ lit : les `Accepted` de sshd « for <compte> from », les sessions ouvertes « f
 jamais celles de sudo vers root (`session opened for user root … by <compte>`, une par sudo) ni
 celles de `systemd-user`. Une semaine de sudo d'un administrateur actif remplissait sinon la lecture,
 et chacun de ses shells root devenait une carte.
+
+**Pourquoi une ligne `session opened … by` est lue sous toute étiquette** (SEC-A3a, #1361). Une
+ligne `Accepted` n'est lue que sous l'étiquette de sshd, parce qu'elle peut faire écarter un shell
+root : elle apporte une origine. Une ligne de session prise par un autre n'apporte jamais d'origine.
+Elle ne peut qu'ajouter une carte (« compte pris par … — origine non suivie »), jamais en retirer
+une : un compte local qui la forge, sous l'étiquette qu'il veut, ne fait que mettre son propre shell
+root en carte. L'échec est donc fermé, et filtrer sur l'étiquette ne protégerait rien. Ce que la ligne
+recopie dans la raison (le service, le compte) est choisi par qui l'écrit : chacun est gardé à
+64 caractères (`NAME_KEPT`), et une raison qui tient déjà dans ces bornes reste la même à l'octet.
 
 La requête ne tourne que pour les lignes qui en ont besoin. C'est le cas d'un shell root en attente,
 quand le compte déclare des origines, et d'une ligne de brute force. Une ligne déjà vue à une passe

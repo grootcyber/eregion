@@ -307,11 +307,13 @@ releases:
   - version: "0.7"
     # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
-    etat: montage
+    etat: publiee
+    derniere: "0.7.0"
+    date: "2026-11-30"
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   - version: "0.x"
     nom: "the proof at the customer's"
-    etat: prevue
+    etat: montage
     resume: "Detection only in production, a sentinel VM, a twin and its gap report; precision measured on real data."
   - version: "1.0"
     nom: "the CDR proven"
@@ -756,8 +758,9 @@ briques:
     composant: glorfindel
     poste: g-enqueter
     nom: "The enquiry learns, shown to the human only: each cycle's citations and code verdicts, a verdict per hypothesis in the console and on Discord, a card's verdict, the bench's confirmed verdict and the dossier's vault job, appended and never rewritten, each weighed by its source; only the bench and a human change a state, a fact of the guest never; an exercise never teaches that it is an exercise; what relaxes waits for a human, by a prepared PR on the seed or a card of the client's layer, one VM, one rule, one hypothesis, with a deadline; a grave technique never relaxed; the model still sees the seed, to the byte"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENQ6a]
     issue: 1312
     doc: docs/raisonnement.md
@@ -766,8 +769,9 @@ briques:
     composant: glorfindel
     poste: g-enqueter
     nom: "What the enquiry learned, shown to the model behind a switch off by default: off, the model sees the seed, to the byte, and nothing of the base is read; on, the base read once per cycle, the enquiry's turns and the decision shown the same sheet: each hypothesis's learned state and one line of the bench's and the human verdicts' lessons, their count and last date, never a weight, nothing of the model, the guest or the dossier, nothing that relaxes without a human's accord, about 120 characters; the client's layer accepted for this VM and this rule, in force, dated, which never relaxes the containment of a grave technique; any other value refused at the start; switched on only after the harness's session and the maintainer's end-to-end run"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENQ6b]
     issue: 1349
     doc: docs/raisonnement.md
@@ -838,8 +842,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The snapshot the rule's ceiling allows goes alone, even with a gap in the enquiry, under the VM's mode; an isolation the rule allows stays held by a gap; the ceiling's card, which proposes the isolation, says the gaps"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENQ5d]
     issue: 1301
     doc: docs/glorfindel.md
@@ -870,8 +875,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The breaker of the actions: beyond 5 isolations or blocks gone alone in 15 minutes on the whole fleet, each new one is a card that asks whether it is real, critical objects included, with one critical alert; the real and the exercises in two counts; the snapshot still goes alone; approving a card gives the autonomy back to its incident alone, the same rule and the same source; re-armed 15 minutes after it trips; an unreadable state never releases"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DJA1]
     issue: 1307
     doc: docs/glorfindel.md
@@ -880,8 +886,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave detection or a release; the bench never dilutes the human errors; an unreadable table keeps 0.7; the release drawn three times"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [CAL1]
     issue: 1323
     doc: docs/raisonnement.md
@@ -901,8 +908,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The gate sorts: the grave detections that wait are served by gravity, then the VM's declared level, then the new before the already handled, then their arrival; after three false alarms on one VM, one rule, one command and account, an exception proposed on a card, accepted for seven days, broken by a grave technique, another motif or a jump of volume; every detection it sets aside counted and said, never a grave technique"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [PRT3]
     issue: 1308
     doc: docs/glorfindel.md
@@ -911,8 +919,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The gate admits the journal's vacuum under its narrow form only, each value above a floor (a day, 10M, two files): it has a motif when the rest of the line holds, and is proposed after three false alarms; the bench's real line, from the admin's cron in its home, stays a card by the limit of the working directory, and the bench's client layer sets it aside already; no unit, under the floor, another option, an argument, a repeated option or another directory stays a card; the client's sensitive list still holds, and the expected-sudo cards do not change"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [PRT3c]
     issue: 1353
     doc: docs/glorfindel.md
@@ -921,8 +930,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The model's budget without a hole: the real keeps its part of each minute, never taken by an exercise; a count lost is rebuilt from the journal of calls or counted full but for the graves' reserve, never reset in silence; two watches on one host and Annatar's planner counted"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [PRT3b]
     issue: 1316
     doc: docs/operations.md
@@ -1316,8 +1326,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "A perimeter block notes the subnet it protects: its pair is gone once its NSG is off that subnet, even while the NSG still governs a NIC of the VM on another subnet, said with its cause (taken off, replaced, or the VM moved away); an older entry keeps the earlier criterion; the machine draws one NSG on two subnets and judges a deleted VM's card: said once, nothing written, closed at the lift"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [RSM3b]
     issue: 1329
     doc: docs/design/reaffirmation.md
@@ -1326,8 +1337,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Proof: a perimeter entry of before the subnet was noted, its check facing a subnet it cannot read (a 429), is tested again: unverified, never the pair said gone from the subnet; mutant M2990 caught again; the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [RSM3c]
     issue: 1357
     doc: docs/design/reaffirmation.md
@@ -1912,8 +1924,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on a Log Analytics budget of its own, apart from the detection's, a query held said not composed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOS5]
     issue: 1309
     doc: docs/glorfindel.md
@@ -1922,8 +1935,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "The record of an isolation said in its VM's Discord thread, step by step: once per step, the line at a glance by family with the state of its facts, the unreadable first, each line made inert, within one Discord message; the card's embed unchanged, the announcement of an isolation naming its record"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOS7]
     issue: 1321
     doc: docs/glorfindel.md
@@ -2176,6 +2190,16 @@ briques:
     version: "0.6.2"
     lots: [SEC-I]
     issue: 850
+
+  - id: s-sec-a3a
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "1.0"
+    lots: [SEC-A3a]
+    issue: 1361
+    doc: SECURITY.md
 
   - id: s-inf-fl
     composant: socle
@@ -3269,8 +3293,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A card's to judge link in a tile's details opens it to judge, in the sky as in the table"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [JUG5]
     issue: 1303
     doc: docs/design/console.md
@@ -3290,8 +3315,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "One window per VM, details, that judges too: each card drawn one way there and in To judge, with its question, what is known, what each answer means and its rule's record"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [JUG6]
     issue: 1304
     doc: docs/design/console.md
@@ -3310,8 +3336,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "Skip: a card seen and never judged leaves To judge, never a verdict, the memory reading nothing of it; from the console, Discord, and for several at once"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [JUG6]
     issue: 1304
     doc: docs/observation.md
@@ -3320,8 +3347,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The record of an isolation on its cards: a line at a glance, one segment per family of facts with its state, and each fact under it with its sentence, source, query, author, time of reading and what is still to measure; unreadable never shown as empty, everything from Azure escaped, a card without a record unbroken"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOS6]
     issue: 1320
     doc: docs/design/console.md
@@ -3629,8 +3657,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "The configuration asked through the signed queue, behind its flag: the console asks, the watch alone writes the file, its history and what it applies; a VM's mode through it; what relaxes held until confirmed, whoever writes the file; an edit from outside seen and said; exclusions reloaded without a restart"
-    etat: main
-    release: "0.x"
+    etat: livree
+    release: "0.7"
+    version: "0.7.0"
     lots: [CFG5]
     issue: 1319
     doc: docs/design/configuration-console.md
@@ -3998,8 +4027,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "A counterexample of the nightly invariants opens its issue, one per invariant and class, a later night commenting the open one; the week's reds counted by class, a cut apart from a counterexample (the workflow's patch, Jonathan's)"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [NGT1]
     issue: 1310
     doc: docs/operations.md
@@ -4093,8 +4123,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The measured test of the nights' watchdog steadied under load, not weakened: the probe at the priority of the test that starts it, and a run whose watchdog spoke before the first sequence asked again later, never one that counts none"
-    etat: main
-    release: "0.6"
+    etat: livree
+    release: "0.7"
+    version: "0.7.0"
     lots: [FLK7]
     issue: 1345
 
@@ -4465,8 +4496,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The docs of the 0.7: the 1.0 proven on the bench and by the tests, the criteria that need a real fleet after it; the figures of the end-to-end run of 29/11 and of the memory's replayed session; what non_disruptive allows; the gestures before and after a bench run; nothing to install on a customer's VMs"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOC10]
     issue: 1325
     doc: ROADMAP.md
@@ -4475,8 +4507,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The docs of the 0.7, taken up after DOC10's review: the lots in flight said in flight, one way to read an extension's output, the low class's per-minute ceiling named, what was deduced said deduced, where the host's environment file comes from, and what the old 0.6.8 line announced kept in view"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOC11]
     issue: 1330
     doc: ROADMAP.md
@@ -4485,8 +4518,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The ROADMAP of the 0.7: what is on main since the 0.6.14, the proof in production after the 1.0 like the other proofs on a real fleet, the public contracts' criterion linked to its note and where it stands"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [DOC12]
     issue: 1354
     doc: ROADMAP.md
@@ -4495,8 +4529,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The manual's step 0.7, being assembled: every brick on main since the 0.6.14 ranged under it, the step 0.x planned after it"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [MAN7]
     issue: 1346
     doc: docs/manuel/index.html
@@ -4516,8 +4551,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, the Discord bot and the cards' labels: every message, field, button and form of the bot, the titles of the cards and of their types, in English; a card filed in French before is read back as it was"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENG1b]
     issue: 1332
     doc: CONTRIBUTING.md
@@ -4526,8 +4562,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, identity, the door and the dossier: an identity card's text and plan, Graph's errors, who acted on a VM and their rights, a recovery's facts, every fact of an isolation's dossier, in English; what the enquiry's reads of the vault tell the model stays as it was, and a dossier filed in French before is read back as it was"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENG1m]
     issue: 1335
     doc: CONTRIBUTING.md
@@ -4536,8 +4573,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, the reasons the decision writes off the model: the control plane's and an identity's cards, the cards beside the decision, their steps and a cycle that failed, in English; what returns to the model (a data-plane escalation's reason, read again in the past cycles) left as it was, and a compromise said once in either language"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENG1e]
     issue: 1336
     doc: docs/raisonnement.md
@@ -4546,8 +4584,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, the operator's scripts: make doctor, the workstation opened to the phone and its tunnel, the pairs' expiry and rotation, the console's token rotation, the identity map, the adoption sheets, the sessions' GitHub token and the operator's address, in English; the CD's reminders and the identity map's words are read back in either language"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENG1i]
     issue: 1340
     doc: CONTRIBUTING.md
@@ -4556,8 +4595,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, the reassertion's, the release's and the cleanup's cards: what is gone, put back, bypassed or left, the orphan rules, the exposed zone's lift, the session cut and the recovery, in English; what the model reads back left as it is; a card filed in French read back in both languages"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [ENG1c]
     issue: 1337
     doc: CONTRIBUTING.md
@@ -4566,8 +4606,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "Design: the public contracts frozen and versioned for the 1.0 (the signals, the experiment schema, the catalogue, the provider interface), each one inventoried in the code; one number per contract, what adds and what breaks, a fingerprint test, the schemas published; twelve questions for the maintainer"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [CTR1]
     issue: 1342
     doc: docs/design/contrats-publics.md
@@ -4576,8 +4617,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The public contracts have their register: the signals, the experiment schema, the catalogue's form and the provider interface, each numbered on its own at 1.0; a fingerprint of each shape held against its own table, and samples of today read by their readers; red when a shape changes without its table, the contract and the rule said"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.0"
     lots: [CTR2]
     issue: 1350
     pr: 1352
