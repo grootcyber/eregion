@@ -104,7 +104,7 @@ La watch lit les règles à son démarrage. Ce geste se fait donc avant l'étape
 ## 5. Vérifier, puis démarrer (3 à 5 min la première fois)
 
 ```bash
-make doctor            # tout vert : « Tout est prêt. »
+make doctor            # tout vert : « Everything is ready. »
 make profile-discover  # construit l'image eregion-glorfindel, puis démarre la watch et la console
 ```
 

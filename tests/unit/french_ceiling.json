@@ -116,14 +116,13 @@
    }
   },
   "S8": {
-   "ceiling": 574,
+   "ceiling": 496,
    "files": {
     "Makefile": 302,
     "infra/terraform/scripts/auditd.sh": 1,
     "infra/terraform/scripts/entra_bench_unit.py": 34,
     "infra/terraform/scripts/vm3_auditd.sh": 1,
     "infra/terraform/scripts/workload.sh": 1,
-    "scripts/doctor.py": 78,
     "scripts/mobile.py": 157
    }
   },
