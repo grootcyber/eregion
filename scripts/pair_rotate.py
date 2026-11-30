@@ -105,7 +105,9 @@ ARM_READ = "https://management.azure.com/subscriptions?api-version=2022-12-01"
 BACKUP, TMP = ".envrc.pair-rotate.bak", ".envrc.pair-rotate.tmp"
 HOST_ENV = Path("infra") / "glorfindel-host" / "host.env"
 COMPOSE = ("docker", "compose", "--profile", "bot")
-NEVER = "never rotates a secret nor notes its date: the operator types them"
+# What a session never does: a part of the sentence bench_shared.session_refusal writes in French (ENG1j),
+# French with it until that lot (ENG1i).
+NEVER = "ne fait jamais tourner un secret ni n'en note la date, l'opérateur les tape"
 YES = {"o", "oui", "y", "yes"}
 # How the CD of Imladris starts the line of a pair's reminders (`eregion_cd.py reminders`): in French until
 # ENG1h, in English after; a CD not reinstalled since speaks the first (ENG1i: both read).

@@ -1338,9 +1338,9 @@ seuls `keyId` des secrets ; elle fait tourner celui de l'objet qui le porte et l
 application », « sur son principal de service »). **Quand le faire** : quand `#deploy` le rappelle
 (ci-dessous), ou quand `make azure-pairs-expiry` avertit, à moins de 14 jours. Ce contrôle lit sous
 ton `az login` la date de fin des secrets et des certificats des trois paires, sur les deux objets ;
-la plus proche fait le verdict ; il dit « aucune paire » pour une paire absente, un ancien secret
-expiré à côté d'un valable (« à retirer »), et sort en 1 sur un objet illisible ou quand aucun secret
-n'est valable. « Aucun secret ni certificat » (✗) ne se dit que des deux objets lus et vides ; un
+la plus proche fait le verdict ; il dit « no pair » pour une paire absente, un ancien secret
+expiré à côté d'un valable (« to remove »), et sort en 1 sur un objet illisible ou quand aucun secret
+n'est valable. « No secret nor certificate » (✗) ne se dit que des deux objets lus et vides ; un
 objet illisible se dit tel (✗), jamais « aucun ». Avant PAIR1, seule l'application se lisait (`az ad
 app credential list`) : le préflight du banc disait « aucun secret » d'une paire qui se connectait.
 `check-azure-env` et le démarrage de Glorfindel n'appellent jamais Graph.

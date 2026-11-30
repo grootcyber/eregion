@@ -100,7 +100,7 @@ def _check(tmp_path, keys="ecdsa-sha2-nistp256 AAAAE2Vj phone\n", **over):
 
 
 def t_tunnel(text):
-    return text.startswith("tunnel :")
+    return text.startswith("tunnel:")
 
 
 def _marks(lines, word):
@@ -128,7 +128,7 @@ def test_the_private_address_is_one_tailnet_ipv4_or_none(out, ok):
 def test_a_lan_address_given_for_the_tailnet_s_is_never_the_private_one(tmp_path):
     """The SSH server listening on a LAN address that `tailscale ip -4` would give: never read as private."""
     code, text, lines = _check(tmp_path, ip4="192.168.1.10\n", ss="LISTEN 0 128 192.168.1.10:22 0.0.0.0:*\n")
-    assert code == 1 and any(m == mob.FAIL and "une autre adresse" in t for m, t in lines), text
+    assert code == 1 and any(m == mob.FAIL and "another address than the private one" in t for m, t in lines), text
 
 
 # ── imladris-tunnel-check, on fakes ───────────────────────────────────────────────────
@@ -138,17 +138,17 @@ def test_a_workstation_in_order_passes(tmp_path):
     assert code == 0, text
     assert all(m == mob.OK for m, t in lines if not t_tunnel(t)), text
     assert [m for m, t in lines if t_tunnel(t)] == [mob.INFO], text     # MOB2: no tunnel set, said, not a ✗
-    assert "1 clé(s) admise(s) (1 ecdsa-sha2-nistp256)" in text
+    assert "1 key(s) allowed (1 ecdsa-sha2-nistp256)" in text
     assert IP.findall(text.replace("127.0.0.1", "")) == [] and "AAAAE2Vj" not in text
 
 
 @pytest.mark.parametrize("ss,said", [
-    ("LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\n", "toutes les interfaces"),
-    ("LISTEN 0 128 [::]:22 [::]:*\n" f"LISTEN 0 128 {PRIVATE}:22 0.0.0.0:*\n", "toutes les interfaces"),
-    ("LISTEN 0 4096 *:22 *:*\n", "toutes les interfaces"),
-    ("LISTEN 0 128 127.0.0.1:22 0.0.0.0:*\n", "boucle locale"),
-    ("LISTEN 0 128 192.168.1.10:22 0.0.0.0:*\n", "une autre adresse"),
-    ("", "n'écoute pas"),
+    ("LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\n", "every interface"),
+    ("LISTEN 0 128 [::]:22 [::]:*\n" f"LISTEN 0 128 {PRIVATE}:22 0.0.0.0:*\n", "every interface"),
+    ("LISTEN 0 4096 *:22 *:*\n", "every interface"),
+    ("LISTEN 0 128 127.0.0.1:22 0.0.0.0:*\n", "the loopback"),
+    ("LISTEN 0 128 192.168.1.10:22 0.0.0.0:*\n", "another address than the private one"),
+    ("", "does not listen"),
 ])
 def test_an_ssh_server_listening_elsewhere_than_the_private_address_is_seen(tmp_path, ss, said):
     code, text, lines = _check(tmp_path, ss=ss)
@@ -221,7 +221,7 @@ def test_an_absent_keyword_is_not_a_no(tmp_path):
 ])
 def test_the_console_s_port_listens_on_127_0_0_1_alone(tmp_path, extra, mark):
     code, text, lines = _check(tmp_path, ss=GOOD_SS + extra)
-    assert _marks(lines, "console : le port 7007") == [mark], text
+    assert _marks(lines, "console: the port 7007") == [mark], text
     assert code == (1 if mark == mob.FAIL else 0)
 
 
@@ -240,8 +240,8 @@ def test_tailscale_ssh_open_is_one_barrier_not_two(tmp_path):
 def test_without_the_tailnet_every_listener_is_elsewhere(tmp_path):
     code, text, lines = _check(tmp_path, ip4_rc=1, ip4="")
     assert code == 1
-    assert _marks(lines, "réseau privé : tailscale ip -4") == [mob.FAIL]
-    assert any(m == mob.FAIL and "une autre adresse" in t for m, t in lines)
+    assert _marks(lines, "private network: tailscale ip -4") == [mob.FAIL]
+    assert any(m == mob.FAIL and "another address than the private one" in t for m, t in lines)
 
 
 def test_an_sshd_that_cannot_be_read_is_a_fail(tmp_path):
@@ -254,7 +254,7 @@ def test_an_sshd_that_cannot_be_read_is_a_fail(tmp_path):
                                         'sk-ecdsa-sha2-nistp256@openssh.com AAAA x\n', mob.OK)])
 def test_the_keys_are_counted_never_printed(tmp_path, keys, mark):
     code, text, lines = _check(tmp_path, keys=keys)
-    assert _marks(lines, "clés") == [mark]
+    assert _marks(lines, "keys:") == [mark]
     assert "AAAA" not in text
 
 
@@ -326,9 +326,9 @@ def test_make_mobile_check_sees_every_interface_a_password_and_a_wide_tunnel(fak
            ss_Hltn="LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\nLISTEN 0 128 0.0.0.0:7007 0.0.0.0:*\n")
     res = _make(fake_bin, "imladris-tunnel-check")
     assert res.returncode != 0
-    for said in ("✗ SSH : le serveur écoute sur toutes les interfaces", "✗ SSH : passwordauthentication yes, no attendu",
-                 "✗ SSH : allowtcpforwarding yes — local attendu", "✗ SSH : permitopen any",
-                 "✗ console : le port 7007 est exposé sur toutes les interfaces"):
+    for said in ("✗ SSH: the server listens on every interface", "✗ SSH: passwordauthentication yes, no expected",
+                 "✗ SSH: allowtcpforwarding yes — local expected", "✗ SSH: permitopen any",
+                 "✗ console: the port 7007 is exposed on every interface"):
         assert said in res.stdout, res.stdout
     answer(sshd_T=GOOD_SSHD, ss_Hltn=GOOD_SS + "LISTEN 0 128 127.0.0.1:7007 0.0.0.0:*\n")
     (fake_bin[0].parent / ".ssh").mkdir()
@@ -461,41 +461,41 @@ def test_the_model_filled_passes_every_check_of_the_unit(tmp_path):
 
 @pytest.mark.parametrize("change,said", [
     # never at boot
-    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=12h\n\n[Install]\nWantedBy=default.target\n"}, "section [Install]"),
-    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=12h\n[Install]\n"}, "section [Install]"),
+    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=12h\n\n[Install]\nWantedBy=default.target\n"}, "an [Install] section"),
+    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=12h\n[Install]\n"}, "an [Install] section"),
     # 12 h at most
-    ({"RuntimeMaxSec=12h\n": ""}, "sans limite de durée"),
-    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=infinity\n"}, "sans limite de durée"),
-    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=13h\n"}, "sans limite de durée"),
-    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=2d\n"}, "sans limite de durée"),
-    ({"ExecCondition=": "#ExecCondition="}, "ne lit pas la date limite"),
-    ({"-lt": "-gt"}, "ne lit pas la date limite"),
+    ({"RuntimeMaxSec=12h\n": ""}, "has no time limit"),
+    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=infinity\n"}, "has no time limit"),
+    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=13h\n"}, "has no time limit"),
+    ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=2d\n"}, "has no time limit"),
+    ({"ExecCondition=": "#ExecCondition="}, "does not read the deadline"),
+    ({"-lt": "-gt"}, "does not read the deadline"),
     # 127.0.0.1 alone, one forward to the console
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 0.0.0.0:7007:127.0.0.1:7007"}, "sur toutes les interfaces"),
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L *:7007:127.0.0.1:7007"}, "sur toutes les interfaces"),
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 7007:127.0.0.1:7007"}, "sans adresse de liaison"),
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": f"-L {PRIVATE}:7007:127.0.0.1:7007"}, "l'adresse privée"),
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 192.168.1.10:7007:127.0.0.1:7007"}, "une autre adresse"),
-    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 127.0.0.1:7007:127.0.0.1:22"}, "autre chose que la console"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 0.0.0.0:7007:127.0.0.1:7007"}, "on every interface"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L *:7007:127.0.0.1:7007"}, "on every interface"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 7007:127.0.0.1:7007"}, "without a bind address"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": f"-L {PRIVATE}:7007:127.0.0.1:7007"}, "the private address"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 192.168.1.10:7007:127.0.0.1:7007"}, "another address than 127.0.0.1"),
+    ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 127.0.0.1:7007:127.0.0.1:22"}, "something else than the console"),
     ({"-L 127.0.0.1:7007:127.0.0.1:7007": "-L 127.0.0.1:7007:127.0.0.1:7007 -L 127.0.0.1:2222:127.0.0.1:22"},
-     "2 redirections"),
-    ({"-L 127.0.0.1:7007": "-g -L 127.0.0.1:7007"}, "autre chose que le modèle"),
-    ({"-L 127.0.0.1:7007": "-R 0.0.0.0:2222:127.0.0.1:22 -L 127.0.0.1:7007"}, "autre chose que le modèle"),
-    ({"-L 127.0.0.1:7007": "-D 1080 -L 127.0.0.1:7007"}, "autre chose que le modèle"),
-    ({"-o BatchMode=yes": "-o BatchMode=yes -o GatewayPorts=yes"}, "autre chose que le modèle"),
-    ({"-o BatchMode=yes": "-o BatchMode=yes -o ProxyCommand=nc"}, "autre chose que le modèle"),
-    ({"Restart=on-failure\n": "Restart=on-failure\nExecStartPre=/bin/true\n"}, "autre chose que le modèle"),
-    ({"/usr/bin/ssh": "-/usr/bin/ssh"}, "autre chose que le modèle"),
+     "2 forwards"),
+    ({"-L 127.0.0.1:7007": "-g -L 127.0.0.1:7007"}, "something else than the model"),
+    ({"-L 127.0.0.1:7007": "-R 0.0.0.0:2222:127.0.0.1:22 -L 127.0.0.1:7007"}, "something else than the model"),
+    ({"-L 127.0.0.1:7007": "-D 1080 -L 127.0.0.1:7007"}, "something else than the model"),
+    ({"-o BatchMode=yes": "-o BatchMode=yes -o GatewayPorts=yes"}, "something else than the model"),
+    ({"-o BatchMode=yes": "-o BatchMode=yes -o ProxyCommand=nc"}, "something else than the model"),
+    ({"Restart=on-failure\n": "Restart=on-failure\nExecStartPre=/bin/true\n"}, "something else than the model"),
+    ({"/usr/bin/ssh": "-/usr/bin/ssh"}, "something else than the model"),
     # the host key pinned
     ({"StrictHostKeyChecking=yes": "StrictHostKeyChecking=no"}, "StrictHostKeyChecking=yes absent"),
     ({"StrictHostKeyChecking=yes": "StrictHostKeyChecking=accept-new"}, "StrictHostKeyChecking=yes absent"),
-    ({"-o BatchMode=yes": "-o StrictHostKeyChecking=no -o BatchMode=yes"}, "dite deux fois"),
+    ({"-o BatchMode=yes": "-o StrictHostKeyChecking=no -o BatchMode=yes"}, "said twice"),
     ({"-o GlobalKnownHostsFile=/dev/null": ""}, "GlobalKnownHostsFile=/dev/null absent"),
-    ({f"X-Eregion-HostKey={FP}\n": ""}, "ne nomme pas l'empreinte"),
+    ({f"X-Eregion-HostKey={FP}\n": ""}, "does not name the pinned fingerprint"),
     # a tunnel that holds by itself
     ({"ExitOnForwardFailure=yes": "ExitOnForwardFailure=no"}, "exitonforwardfailure=yes"),
-    ({"-o ServerAliveInterval=30 ": ""}, "serveraliveinterval entre"),
-    ({"ServerAliveCountMax=3": "ServerAliveCountMax=0"}, "serveralivecountmax entre"),
+    ({"-o ServerAliveInterval=30 ": ""}, "serveraliveinterval between"),
+    ({"ServerAliveCountMax=3": "ServerAliveCountMax=0"}, "serveralivecountmax between"),
     ({"Restart=on-failure": "Restart=no"}, "Restart=on-failure"),
     ({"-F none ": ""}, "-F none"),
     ({"RestartSec=15": "RestartSec=0"}, "RestartSec"),
@@ -508,27 +508,27 @@ def test_a_unit_other_than_the_model_is_a_fail(tmp_path, change, said):
 
 
 @pytest.mark.parametrize("known,said", [
-    (f"{HOST} ssh-ed25519 {OTHER_BLOB}\n", "une autre clé"),
-    (f"{HOST} ssh-ed25519 {BLOB}\n{HOST} ssh-ed25519 {OTHER_BLOB}\n", "une autre clé"),
-    (f"{HOST} ssh-ed25519 {BLOB}\n{OTHER_HOST} ssh-ed25519 {BLOB}\n", "une autre clé"),
-    (f"@cert-authority * ssh-ed25519 {OTHER_BLOB}\n{HOST} ssh-ed25519 {BLOB}\n", "une autre clé"),
-    (f"{OTHER_HOST} ssh-ed25519 {BLOB}\n", "aucune clé"),
-    ("", "aucune clé"),
+    (f"{HOST} ssh-ed25519 {OTHER_BLOB}\n", "another key"),
+    (f"{HOST} ssh-ed25519 {BLOB}\n{HOST} ssh-ed25519 {OTHER_BLOB}\n", "another key"),
+    (f"{HOST} ssh-ed25519 {BLOB}\n{OTHER_HOST} ssh-ed25519 {BLOB}\n", "another key"),
+    (f"@cert-authority * ssh-ed25519 {OTHER_BLOB}\n{HOST} ssh-ed25519 {BLOB}\n", "another key"),
+    (f"{OTHER_HOST} ssh-ed25519 {BLOB}\n", "holds no key"),
+    ("", "holds no key"),
 ])
 def test_the_host_key_is_pinned_by_the_unit_s_fingerprint(tmp_path, known, said):
     home = _home(tmp_path)
     text = _set_tunnel(home, known=known)
     fails = _fails(mob.unit_lines(text, HOST))
-    assert any("n'est pas épinglée" in t and said in t for t in fails), fails
+    assert any("is not pinned" in t and said in t for t in fails), fails
 
 
 def test_a_known_hosts_another_may_write_is_no_pin(tmp_path):
     home = _home(tmp_path)
     text = _set_tunnel(home)
     (home / mob.TUNNEL_KNOWN_HOSTS).chmod(0o666)
-    assert any("ne se lit pas" in t for t in _fails(mob.unit_lines(text, HOST)))
+    assert any("is not read" in t for t in _fails(mob.unit_lines(text, HOST)))
     (home / mob.TUNNEL_KNOWN_HOSTS).unlink()
-    assert any("ne se lit pas" in t for t in _fails(mob.unit_lines(text, HOST)))
+    assert any("is not read" in t for t in _fails(mob.unit_lines(text, HOST)))
 
 
 def test_a_hashed_known_hosts_line_is_read():
@@ -558,7 +558,7 @@ def test_the_fingerprint_is_ssh_keygen_s(tmp_path):
 def test_imladris_redeployed_under_another_address_is_seen(tmp_path, host_ip, mark):
     home = _home(tmp_path)
     lines = mob.unit_lines(_set_tunnel(home), host_ip)
-    assert [m for m, t in lines if "adresse d'Imladris" in t or "n'est plus à l'adresse" in t] == [mark], lines
+    assert [m for m, t in lines if "address of Imladris" in t or "no longer at the unit's address" in t] == [mark], lines
 
 
 @pytest.mark.parametrize("value,seconds", [("12h", 43200), ("43200", 43200), ("720min", 43200), ("12h 0min", 43200),
@@ -597,7 +597,7 @@ def test_the_deadline_refuses_a_start_past_it(tmp_path, window, starts):
 
 def test_a_tunnel_not_set_is_said_never_a_fail(tmp_path):
     lines, tw = _tunnel(tmp_path)
-    assert lines == [(mob.INFO, lines[0][1])] and "pas posé" in lines[0][1]
+    assert lines == [(mob.INFO, lines[0][1])] and "not installed" in lines[0][1]
     assert tw["calls"] == []
 
 
@@ -605,7 +605,7 @@ def test_a_tunnel_stopped_is_not_armed_never_a_fail(tmp_path):
     _set_tunnel(_home(tmp_path), window=None)
     lines, _ = _tunnel(tmp_path, unit={"ActiveState": "inactive", "SubState": "dead", "MainPID": "0"})
     assert not _fails(lines), lines
-    assert [t for m, t in lines if m == mob.INFO] == ["tunnel : non armé — make imladris-tunnel-on l'arme pour 12 h"]
+    assert [t for m, t in lines if m == mob.INFO] == ["tunnel: not armed — make imladris-tunnel-on arms it for 12 h"]
 
 
 def test_an_armed_tunnel_says_since_when_until_when_and_listens_on_127_0_0_1_alone(tmp_path):
@@ -613,8 +613,8 @@ def test_an_armed_tunnel_says_since_when_until_when_and_listens_on_127_0_0_1_alo
     lines, _ = _tunnel(tmp_path)
     assert all(m == mob.OK for m, _ in lines), lines
     text = "\n".join(t for _, t in lines)
-    assert "armé depuis" in text and "expire à" in text and "(dans 11 h 50)" in text
-    assert "le minuteur de fin" in text and "n'écoutent qu'en 127.0.0.1:7007" in text
+    assert "armed since" in text and "expires at" in text and "(in 11 h 50)" in text
+    assert "the end's timer" in text and "listen on 127.0.0.1:7007 only" in text
 
 
 @pytest.fixture
@@ -636,32 +636,32 @@ def test_the_hours_of_the_tunnel_are_said_in_utc_whatever_the_workstation_s_zone
     _set_tunnel(_home(tmp_path))
     lines, _ = _tunnel(tmp_path)
     text = "\n".join(t for _, t in lines)
-    assert "armé depuis 15/01 07:50 UTC, expire à 15/01 19:50 UTC (dans 11 h 50)" in text, text
+    assert "armed since 2027-01-15 07:50 UTC, expires at 2027-01-15 19:50 UTC (in 11 h 50)" in text, text
     lines, _ = _tunnel(tmp_path, now=NOW + mob.WINDOW_S)
-    assert "armé au-delà de sa date limite (15/01 19:50 UTC)" in "\n".join(_fails(lines)), lines
+    assert "armed past its deadline (2027-01-15 19:50 UTC)" in "\n".join(_fails(lines)), lines
     (tmp_path / "on").mkdir()
     home = _home(tmp_path / "on")
     _set_tunnel(home, window=None)
     code, out, _ = _main(home, "tunnel-on")
-    assert code == 0 and "armé jusqu'à 15/01 20:00 UTC (12 h)" in out, out
+    assert code == 0 and "armed until 2027-01-15 20:00 UTC (12 h)" in out, out
 
 
 @pytest.mark.parametrize("over,said", [
-    ({"unit": {"ActiveState": "activating", "SubState": "auto-restart"}}, "en échec"),
-    ({"unit": {"ActiveState": "failed", "SubState": "failed"}}, "en échec"),
-    ({"unit": {"UnitFileState": "enabled"}}, "démarrerait au boot"),
-    ({"unit": {"UnitFileState": "enabled-runtime"}}, "démarrerait au boot"),
-    ({"unit": {"LoadState": "not-found"}}, "pas chargée"),
-    ({"show_rc": 1}, "ne se lit pas"),
-    ({"timer": {"ActiveState": "inactive"}}, "minuteur de fin"),
-    ({"timer": {"LoadState": "not-found"}}, "minuteur de fin"),
-    ({"ss_p": f"LISTEN 0 128 0.0.0.0:7007 0.0.0.0:* users:((\"ssh\",pid={SSH_PID},fd=4))\n"}, "écoutent ailleurs"),
+    ({"unit": {"ActiveState": "activating", "SubState": "auto-restart"}}, "failing"),
+    ({"unit": {"ActiveState": "failed", "SubState": "failed"}}, "failing"),
+    ({"unit": {"UnitFileState": "enabled"}}, "would start at boot"),
+    ({"unit": {"UnitFileState": "enabled-runtime"}}, "would start at boot"),
+    ({"unit": {"LoadState": "not-found"}}, "is not loaded"),
+    ({"show_rc": 1}, "is not read"),
+    ({"timer": {"ActiveState": "inactive"}}, "the end's timer"),
+    ({"timer": {"LoadState": "not-found"}}, "the end's timer"),
+    ({"ss_p": f"LISTEN 0 128 0.0.0.0:7007 0.0.0.0:* users:((\"ssh\",pid={SSH_PID},fd=4))\n"}, "listen elsewhere"),
     ({"ss_p": f"LISTEN 0 128 127.0.0.1:7007 0.0.0.0:* users:((\"ssh\",pid={SSH_PID},fd=4))\n"
-              f"LISTEN 0 128 {PRIVATE}:7007 0.0.0.0:* users:((\"ssh\",pid={SSH_PID},fd=5))\n"}, "écoutent ailleurs"),
+              f"LISTEN 0 128 {PRIVATE}:7007 0.0.0.0:* users:((\"ssh\",pid={SSH_PID},fd=5))\n"}, "listen elsewhere"),
     ({"ss_p": "LISTEN 0 128 127.0.0.1:7007 0.0.0.0:* users:((\"docker-proxy\",pid=99,fd=4))\n"},
-     "hors de l'unité"),
-    ({"ss_p": "LISTEN 0 128 127.0.0.1:7007 0.0.0.0:*\n"}, "hors de l'unité"),
-    ({"ss_p": ""}, "pas encore connecté"),
+     "outside the unit"),
+    ({"ss_p": "LISTEN 0 128 127.0.0.1:7007 0.0.0.0:*\n"}, "outside the unit"),
+    ({"ss_p": ""}, "not connected yet"),
 ])
 def test_a_tunnel_failing_enabled_or_listening_elsewhere_is_a_fail(tmp_path, over, said):
     _set_tunnel(_home(tmp_path))
@@ -670,10 +670,10 @@ def test_a_tunnel_failing_enabled_or_listening_elsewhere_is_a_fail(tmp_path, ove
 
 
 @pytest.mark.parametrize("window,said", [
-    ((NOW - mob.WINDOW_S - 60, NOW - 60), "au-delà de sa date limite"),
-    ((NOW, NOW + 2 * mob.WINDOW_S), "plus de 12 h"),
-    ((NOW - 10 * mob.WINDOW_S, NOW + 600), "plus de 12 h"),
-    (None, "sans date limite"),
+    ((NOW - mob.WINDOW_S - 60, NOW - 60), "past its deadline"),
+    ((NOW, NOW + 2 * mob.WINDOW_S), "more than 12 h"),
+    ((NOW - 10 * mob.WINDOW_S, NOW + 600), "more than 12 h"),
+    (None, "without a readable deadline"),
 ])
 def test_an_armed_tunnel_past_its_window_is_a_fail(tmp_path, window, said):
     _set_tunnel(_home(tmp_path), window=window)
@@ -688,7 +688,7 @@ def test_a_unit_hooked_to_a_target_would_start_at_boot(tmp_path):
     wants.mkdir()
     (wants / mob.UNIT_NAME).symlink_to(mob.unit_path(home))
     lines, _ = _tunnel(tmp_path)
-    assert any("accrochée à default.target.wants" in t for t in _fails(lines))
+    assert any("hooked to default.target.wants" in t for t in _fails(lines))
 
 
 def test_a_unit_that_is_a_link_is_a_fail(tmp_path):
@@ -698,7 +698,7 @@ def test_a_unit_that_is_a_link_is_a_fail(tmp_path):
     mob.unit_path(home).unlink()
     mob.unit_path(home).symlink_to(real)
     lines, _ = _tunnel(tmp_path)
-    assert _fails(lines) and "pas un fichier à soi" in lines[0][1]
+    assert _fails(lines) and "not a file of one's own" in lines[0][1]
 
 
 def test_mobile_check_with_a_failing_tunnel_gives_no_green_verdict(tmp_path):
@@ -710,11 +710,11 @@ def test_mobile_check_with_a_failing_tunnel_gives_no_green_verdict(tmp_path):
     (home / ".ssh" / "authorized_keys").chmod(0o600)
     tw = tunnel_world(home=home, unit={"ActiveState": "activating", "SubState": "auto-restart"})
     text, code = mob.render(mob.check(7007, tunnel_run(tw, fake_run(world())), home, HOST, NOW))
-    assert code == 1 and "✓ le poste ne s'ouvre" not in text and "✗ tunnel : en échec" in text
+    assert code == 1 and "✓ the workstation opens" not in text and "✗ tunnel: failing" in text
     assert IP.findall(text.replace("127.0.0.1", "")) == []
     tw = tunnel_world(home=home)
     text, code = mob.render(mob.check(7007, tunnel_run(tw, fake_run(world())), home, HOST, NOW))
-    assert code == 0 and "✓ le poste ne s'ouvre" in text, text
+    assert code == 0 and "✓ the workstation opens" in text, text
 
 
 # ── install, on, off, remove ─────────────────────────────────────────────────
@@ -748,7 +748,7 @@ def test_install_writes_the_unit_and_its_pin_and_never_starts_it(tmp_path):
     assert (home / mob.TUNNEL_KNOWN_HOSTS).read_text() == f"{HOST} ssh-ed25519 {BLOB}\n"
     assert oct((home / mob.TUNNEL_KNOWN_HOSTS).stat().st_mode & 0o777) == "0o600"
     assert tw["calls"] == [["systemctl", "--user", "daemon-reload"]]
-    assert not (home / mob.TUNNEL_DEADLINE).exists() and "non armé" in out
+    assert not (home / mob.TUNNEL_DEADLINE).exists() and "not armed" in out
 
 
 def test_install_with_a_key_names_it_alone(tmp_path):
@@ -763,19 +763,35 @@ def test_install_with_a_key_names_it_alone(tmp_path):
 def test_install_dry_run_shows_the_unit_and_writes_nothing(tmp_path):
     home = _home(tmp_path)
     code, out, tw = _main(home, "tunnel-install", "--dry-run")
-    assert code == 0 and "DRY_RUN=1 : rien n'est écrit" in out and "RuntimeMaxSec=12h" in out
+    assert code == 0 and "DRY_RUN=1: nothing is written" in out and "RuntimeMaxSec=12h" in out
     assert "-L 127.0.0.1:7007:127.0.0.1:7007" in out and tw["calls"] == []
     assert not mob.unit_path(home).exists() and not (home / mob.TUNNEL_KNOWN_HOSTS).exists()
 
 
+def test_eng1i_a_dry_run_before_known_host_sh_leaves_out_the_pin_s_line_alone(tmp_path):
+    """ENG1i (#1340): the dry run picks the line of the pin out of unit_lines' own texts, by PIN_MISSING —
+    written and read in mobile.py alone, in English both. Before known_host.sh, that line alone goes; any
+    other refusal of the unit still refuses."""
+    home = _home(tmp_path)
+    env = _env(home)
+    (home / ".eregion" / "h0_known_hosts").write_text("")                  # known_host.sh not run yet
+    fails = _fails(mob.unit_lines(mob.render_unit(HOST, "glorfindel", home / mob.TUNNEL_KNOWN_HOSTS, FP, None,
+                                                  home / mob.TUNNEL_DEADLINE), HOST, read=lambda p: ""))
+    assert [t for t in fails if t.startswith(mob.PIN_MISSING)] == fails and len(fails) == 1, fails
+    code, out, _ = _main(home, "tunnel-install", "--dry-run", env=env)
+    assert code == 0 and "DRY_RUN=1: nothing is written" in out, out
+    code, out, _ = _main(home, "tunnel-install", "--dry-run", env={**env, "MOBILE_HOST_USER": "root; rm"})
+    assert code == 1 and mob.PIN_MISSING not in out, out
+
+
 @pytest.mark.parametrize("over,said", [
-    ({"HOST_SSH_FINGERPRINT": None}, "HOST_SSH_FINGERPRINT requis"),
-    ({"HOST_SSH_FINGERPRINT": "SHA256:short"}, "HOST_SSH_FINGERPRINT requis"),
-    ({"MOBILE_HOST_IP": None}, "aucune adresse d'Imladris"),
-    ({"MOBILE_HOST_IP": "127.0.0.1"}, "pas une adresse IPv4 joignable"),
+    ({"HOST_SSH_FINGERPRINT": None}, "HOST_SSH_FINGERPRINT required"),
+    ({"HOST_SSH_FINGERPRINT": "SHA256:short"}, "HOST_SSH_FINGERPRINT required"),
+    ({"MOBILE_HOST_IP": None}, "no address of Imladris"),
+    ({"MOBILE_HOST_IP": "127.0.0.1"}, "not a reachable IPv4 address"),
     ({"MOBILE_HOST_USER": "root; rm"}, "HOST_USER"),
-    ({"MOBILE_HOST_KEY": "/home/op/my key"}, "un chemin"),
-    ({"HOST_SSH_FINGERPRINT": mob.fingerprint_of(OTHER_BLOB)}, "n'est pas dans HOST_KNOWN_HOSTS"),
+    ({"MOBILE_HOST_KEY": "/home/op/my key"}, "a path"),
+    ({"HOST_SSH_FINGERPRINT": mob.fingerprint_of(OTHER_BLOB)}, "is not in HOST_KNOWN_HOSTS"),
 ])
 def test_install_refuses_what_it_cannot_pin_or_write(tmp_path, over, said):
     home = _home(tmp_path)
@@ -799,43 +815,43 @@ def test_on_arms_the_timer_of_expiry_before_the_unit_for_12_hours(tmp_path):
     assert not [c for c in tw["calls"] if "enable" in c]
     # The window imladris-tunnel-check then reads: 12 h from the gesture.
     lines = mob.service_lines(tunnel_run(tunnel_world()), 7007, home / mob.TUNNEL_DEADLINE, NOW + 60)
-    assert any("(dans 11 h 59)" in t for m, t in lines if m == mob.OK), lines
+    assert any("(in 11 h 59)" in t for m, t in lines if m == mob.OK), lines
 
 
 def test_on_without_its_timer_arms_nothing(tmp_path):
     home = _home(tmp_path)
     _set_tunnel(home, window=None)
     code, out, tw = _main(home, "tunnel-on", tw=tunnel_world(fail={"systemd-run"}))
-    assert code == 1 and "rien n'est armé" in out
+    assert code == 1 and "nothing is armed" in out
     assert ["systemctl", "--user", "start", mob.UNIT_NAME] not in tw["calls"]
     assert not (home / mob.TUNNEL_DEADLINE).exists()
 
 
 @pytest.mark.parametrize("change,env_over,said", [
     ({"RuntimeMaxSec=12h\n": "RuntimeMaxSec=12h\n[Install]\nWantedBy=default.target\n"}, {}, "[Install]"),
-    ({"RuntimeMaxSec=12h\n": ""}, {}, "sans limite"),
-    ({"-L 127.0.0.1:7007": "-L 0.0.0.0:7007"}, {}, "toutes les interfaces"),
-    ({}, {"MOBILE_HOST_IP": OTHER_HOST}, "n'est plus à l'adresse"),
+    ({"RuntimeMaxSec=12h\n": ""}, {}, "no time limit"),
+    ({"-L 127.0.0.1:7007": "-L 0.0.0.0:7007"}, {}, "every interface"),
+    ({}, {"MOBILE_HOST_IP": OTHER_HOST}, "no longer at the unit's address"),
 ])
 def test_on_refuses_a_unit_mobile_check_refuses(tmp_path, change, env_over, said):
     home = _home(tmp_path)
     _set_tunnel(home, window=None, **change)
     code, out, tw = _main(home, "tunnel-on", env=_env(home, **env_over))
-    assert code == 1 and said in out and "Rien n'est armé" in out, out
+    assert code == 1 and said in out and "Nothing is armed" in out, out
     assert [c[:3] for c in tw["calls"]] in ([], [["systemctl", "--user", "show"]])
     assert not (home / mob.TUNNEL_DEADLINE).exists()
 
 
 def test_on_without_a_unit_arms_nothing(tmp_path):
     code, out, tw = _main(_home(tmp_path), "tunnel-on")
-    assert code == 1 and "make imladris-tunnel-install d'abord" in out and tw["calls"] == []
+    assert code == 1 and "make imladris-tunnel-install first" in out and tw["calls"] == []
 
 
 def test_off_stops_the_timer_and_the_unit_and_drops_the_deadline(tmp_path):
     home = _home(tmp_path)
     _set_tunnel(home)
     code, out, tw = _main(home, "tunnel-off")
-    assert code == 0 and "désarmé" in out
+    assert code == 0 and "disarmed" in out
     assert ["systemctl", "--user", "stop", f"{mob.EXPIRY_UNIT}.timer"] in tw["calls"]
     assert ["systemctl", "--user", "stop", mob.UNIT_NAME] in tw["calls"]
     assert not (home / mob.TUNNEL_DEADLINE).exists()
@@ -845,7 +861,7 @@ def test_remove_stops_it_then_removes_unit_pin_and_deadline(tmp_path):
     home = _home(tmp_path)
     _set_tunnel(home)
     code, out, tw = _main(home, "tunnel-remove", "--dry-run")
-    assert code == 0 and "rien n'est fait" in out and tw["calls"] == [] and mob.unit_path(home).exists()
+    assert code == 0 and "nothing is done" in out and tw["calls"] == [] and mob.unit_path(home).exists()
     code, out, tw = _main(home, "tunnel-remove")
     assert code == 0, out
     assert not mob.unit_path(home).exists() and not (home / mob.TUNNEL_KNOWN_HOSTS).exists()
@@ -866,7 +882,7 @@ def test_a_code_session_never_sets_nor_arms_the_tunnel(tmp_path, cmd, where):
     env = {**_env(home), "EREGION_AGENT_SESSION": "1"} if where == "env" else _env(home)
     for argv in ([cmd], [cmd, "--guard-only"]):
         code, out, tw = _main(home, *argv, env=env, cwd=lot if where == "worktree" else home)
-        assert code == 1 and f"make imladris-{cmd} refusé" in out and "n'arme" in out, out
+        assert code == 1 and f"make imladris-{cmd} refused" in out and "n'arme" in out, out
         assert tw["calls"] == []
     assert mob.unit_path(home).exists() and not (home / mob.TUNNEL_DEADLINE).exists()
 
@@ -878,7 +894,7 @@ def test_the_console_s_token_never_reaches_a_code_session(tmp_path, where, capsy
     env = {"EREGION_AGENT_SESSION": "1"} if where == "env" else {}
     assert mob.main(["guard", "console-url"], env=env, cwd=lot if where == "worktree" else tmp_path,
                     here=tmp_path) == 1
-    assert "make console-url refusé" in capsys.readouterr().err
+    assert "make console-url refused" in capsys.readouterr().err
     assert mob.main(["guard", "console-url"], env={}, cwd=tmp_path, here=tmp_path) == 0
 
 
@@ -945,7 +961,7 @@ def test_make_refuses_in_an_agent_session_before_anything_runs(tmp_path, spies, 
                    f"HOST_SSH_FINGERPRINT={FP}", **extra)
     assert res.returncode != 0
     new = target.replace("mobile-", "imladris-").replace("glorfindel-host-", "imladris-")
-    assert f"make {new} refusé" in res.stdout + res.stderr, res.stdout + res.stderr
+    assert f"make {new} refused" in res.stdout + res.stderr, res.stdout + res.stderr
     assert "fake-tok-Q7" not in res.stdout + res.stderr
     log = spies[1]
     assert not log.exists() or log.read_text() == ""
@@ -958,7 +974,7 @@ def test_make_install_dry_run_shows_the_unit_and_writes_nothing(tmp_path, spies)
     res = _make_at(_operator(tmp_path), spies, home, "imladris-tunnel-install", "DRY_RUN=1", f"HOST_IP={HOST}",
                    f"HOST_SSH_FINGERPRINT={FP}")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "DRY_RUN=1 : rien n'est écrit" in res.stdout and f"glorfindel@{HOST}" in res.stdout
+    assert "DRY_RUN=1: nothing is written" in res.stdout and f"glorfindel@{HOST}" in res.stdout
     assert not mob.unit_path(home).exists()
     assert "ssh-keyscan" not in (spies[1].read_text() if spies[1].exists() else "")
 
@@ -1060,18 +1076,18 @@ def test_make_mobile_check_sees_an_unbounded_unit(tmp_path, fake_bin):
     _set_tunnel(home, window=None)
     res = _make(fake_bin, "imladris-tunnel-check")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "ℹ tunnel : non armé" in res.stdout
+    assert "ℹ tunnel: not armed" in res.stdout
     _set_tunnel(home, window=None, **{"RuntimeMaxSec=12h\n": ""})
     res = _make(fake_bin, "imladris-tunnel-check")
-    assert res.returncode != 0 and "✗ tunnel : l'unité est sans limite de durée" in res.stdout
+    assert res.returncode != 0 and "✗ tunnel: the unit has no time limit" in res.stdout
     assert "✓ le poste ne s'ouvre" not in res.stdout
 
 
 # ── MOB2, review round 1: what systemd loaded, the unit bounded alone, the owner, console-url ─────────
 
 @pytest.mark.parametrize("over,said", [
-    ({"DropInPaths": "/home/op/.config/systemd/user/eregion-console-tunnel.service.d/50-x.conf"}, "un drop-in"),
-    ({"FragmentPath": "/etc/systemd/user/eregion-console-tunnel.service"}, "un autre fichier"),
+    ({"DropInPaths": "/home/op/.config/systemd/user/eregion-console-tunnel.service.d/50-x.conf"}, "a drop-in"),
+    ({"FragmentPath": "/etc/systemd/user/eregion-console-tunnel.service"}, "another file"),
     ({"RuntimeMaxUSec": "infinity"}, "RuntimeMaxUSec=infinity"),
     ({"RuntimeMaxUSec": "1d"}, "RuntimeMaxUSec=1d"),
     ({"RuntimeMaxUSec": "13h"}, "RuntimeMaxUSec=13h"),
@@ -1086,13 +1102,13 @@ def test_what_systemd_loaded_is_read_beside_the_file(tmp_path, over, said, armed
     _set_tunnel(_home(tmp_path), window=None if not armed else (NOW - 600, NOW - 600 + mob.WINDOW_S))
     unit = dict(over) if armed else {**over, "ActiveState": "inactive", "SubState": "dead", "MainPID": "0"}
     lines, _ = _tunnel(tmp_path, unit=unit)
-    assert any("ce que systemd a chargé" in t and said in t for t in _fails(lines)), lines
+    assert any("what systemd loaded" in t and said in t for t in _fails(lines)), lines
 
 
 def test_what_systemd_loaded_as_the_model_is_said(tmp_path):
     _set_tunnel(_home(tmp_path))
     lines, _ = _tunnel(tmp_path)
-    assert (mob.OK, "tunnel : systemd a chargé le fichier seul — aucun drop-in, 12 h au plus, rien ne la tire") in lines
+    assert (mob.OK, "tunnel: systemd loaded the file alone — no drop-in, 12 h at most, nothing pulls it in") in lines
 
 
 def test_on_refuses_a_unit_systemd_holds_otherwise(tmp_path):
@@ -1100,7 +1116,7 @@ def test_on_refuses_a_unit_systemd_holds_otherwise(tmp_path):
     _set_tunnel(home, window=None)
     tw = tunnel_world(unit={"DropInPaths": "/run/user/1000/systemd/transient/eregion-console-tunnel.service.d/x.conf"})
     code, out, tw = _main(home, "tunnel-on", tw=tw)
-    assert code == 1 and "un drop-in" in out and "Rien n'est armé" in out, out
+    assert code == 1 and "a drop-in" in out and "Nothing is armed" in out, out
     assert [c for c in tw["calls"] if c[0] == "systemd-run" or "start" in c] == []
     assert not (home / mob.TUNNEL_DEADLINE).exists()
 
@@ -1115,7 +1131,7 @@ def test_a_key_or_a_section_said_twice_is_never_the_model(tmp_path, change, said
     what it would run."""
     text = _set_tunnel(_home(tmp_path), **change)
     fails = _fails(mob.unit_lines(text, HOST))
-    assert any("autre chose que le modèle" in t and said in t for t in fails), fails
+    assert any("something else than the model" in t and said in t for t in fails), fails
 
 
 @pytest.mark.parametrize("change", [
@@ -1126,7 +1142,7 @@ def test_a_key_or_a_section_said_twice_is_never_the_model(tmp_path, change, said
 def test_ssh_not_bounded_by_the_deadline_is_a_fail(tmp_path, change):
     text = _set_tunnel(_home(tmp_path), **change)
     fails = _fails(mob.unit_lines(text, HOST))
-    assert any("n'est pas borné à la date limite" in t for t in fails), fails
+    assert any("is not bounded by the deadline" in t for t in fails), fails
 
 
 def test_the_timeout_reads_the_same_deadline_as_the_condition(tmp_path):
@@ -1134,7 +1150,7 @@ def test_the_timeout_reads_the_same_deadline_as_the_condition(tmp_path):
     text = _set_tunnel(home)
     other = text.replace(f"tunnel {home / mob.TUNNEL_DEADLINE}", f"tunnel {home / 'elsewhere'}")
     assert other != text
-    assert any("n'est pas borné" in t for t in _fails(mob.unit_lines(other, HOST)))
+    assert any("is not bounded" in t for t in _fails(mob.unit_lines(other, HOST)))
 
 
 def _wrapper(tmp_path, command):
@@ -1171,7 +1187,7 @@ def test_a_unit_file_of_another_user_is_not_the_operator_s(tmp_path, monkeypatch
     real = os.getuid()
     monkeypatch.setattr(mob.os, "getuid", lambda: real + 1)
     lines, _ = _tunnel(tmp_path)
-    assert _fails(lines) and "pas un fichier à soi" in lines[0][1]
+    assert _fails(lines) and "not a file of one's own" in lines[0][1]
     with pytest.raises(OSError):
         mob._read_private(home / mob.TUNNEL_KNOWN_HOSTS)
 
@@ -1198,7 +1214,7 @@ def test_make_console_url_keeps_the_local_console_while_the_tunnel_is_stopped(tm
 def _listening(lines):
     """The one line on what the unit's processes listen on."""
     return [(m, t) for m, t in lines
-            if t.startswith(("tunnel : ses processus", "tunnel : il ne tient pas", "tunnel : ce qu'écoutent"))]
+            if t.startswith(("tunnel: its processes", "tunnel: it does not hold", "tunnel: what its processes"))]
 
 
 def test_the_listener_of_ssh_under_timeout_is_the_unit_s(tmp_path):
@@ -1206,7 +1222,7 @@ def test_the_listener_of_ssh_under_timeout_is_the_unit_s(tmp_path):
     healthy tunnel is a ✓ — never « it does not hold the port »."""
     _set_tunnel(_home(tmp_path))
     lines, tw = _tunnel(tmp_path)
-    assert (mob.OK, "tunnel : ses processus n'écoutent qu'en 127.0.0.1:7007") in lines, lines
+    assert (mob.OK, "tunnel: its processes listen on 127.0.0.1:7007 only") in lines, lines
     assert ["cat", f"/sys/fs/cgroup{CG}/cgroup.procs"] in tw["calls"]
 
 
@@ -1214,9 +1230,9 @@ def test_without_the_cgroup_the_children_of_main_pid_are_read(tmp_path):
     _set_tunnel(_home(tmp_path))
     files = {f"/proc/{PID}/task/{PID}/children": f"{SSH_PID} "}
     lines, _ = _tunnel(tmp_path, files=files)
-    assert (mob.OK, "tunnel : ses processus n'écoutent qu'en 127.0.0.1:7007") in lines, lines
+    assert (mob.OK, "tunnel: its processes listen on 127.0.0.1:7007 only") in lines, lines
     lines, _ = _tunnel(tmp_path, files=files, unit={"ControlGroup": ""})
-    assert (mob.OK, "tunnel : ses processus n'écoutent qu'en 127.0.0.1:7007") in lines, lines
+    assert (mob.OK, "tunnel: its processes listen on 127.0.0.1:7007 only") in lines, lines
 
 
 @pytest.mark.parametrize("over", [{"files": {}}, {"files": {}, "unit": {"MainPID": "0", "ControlGroup": ""}},
@@ -1226,7 +1242,7 @@ def test_processes_that_cannot_be_read_are_a_warning_never_a_verdict(tmp_path, o
     _set_tunnel(_home(tmp_path))
     lines, _ = _tunnel(tmp_path, **over)
     said = _listening(lines)
-    assert said == [(mob.WARN, said[0][1])] and "n'est pas vérifiée" in said[0][1], lines
+    assert said == [(mob.WARN, said[0][1])] and "is not checked" in said[0][1], lines
 
 
 def test_ss_unread_is_a_warning_never_a_verdict(tmp_path):
@@ -1248,8 +1264,8 @@ def test_a_listener_held_outside_the_unit_is_a_fail(tmp_path):
     # `ss -Hltnp` lists listeners only: the unit's ssh, not yet listening, is absent from it.
     ss_p = "LISTEN 0 128 127.0.0.1:7007 0.0.0.0:* users:((\"ssh\",pid=999,fd=4))\n"
     lines, _ = _tunnel(tmp_path, ss_p=ss_p)
-    assert any("hors de l'unité" in t for t in _fails(lines)), lines
-    assert not any(m == mob.OK and "n'écoutent" in t for m, t in lines)
+    assert any("outside the unit" in t for t in _fails(lines)), lines
+    assert not any(m == mob.OK and "listen on" in t for m, t in lines)
 
 
 @pytest.mark.parametrize("key,value,said", [
@@ -1262,4 +1278,4 @@ def test_a_listener_held_outside_the_unit_is_a_fail(tmp_path):
 def test_a_file_changed_since_loaded_or_another_reverse_dependency_is_a_fail(tmp_path, key, value, said):
     _set_tunnel(_home(tmp_path))
     lines, _ = _tunnel(tmp_path, unit={key: value})
-    assert any("ce que systemd a chargé" in t and said in t for t in _fails(lines)), lines
+    assert any("what systemd loaded" in t and said in t for t in _fails(lines)), lines

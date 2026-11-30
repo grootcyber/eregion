@@ -72,7 +72,9 @@ NAME = "console-token"
 ROTATE, NOTE = "imladris-console-rotate", "imladris-console-token-note"
 # The day to turn it again, by default: 90 days, as the pairs (ROT1) — its only place. 365 at most.
 DEFAULT_DAYS, MAX_DAYS = 90, 365
-NEVER = "never rotates the console's token nor notes its date: the operator types them"
+# What a session never does: a part of the sentence bench_shared.session_refusal writes in French (ENG1j),
+# French with it until that lot (ENG1i).
+NEVER = "ne fait jamais tourner le jeton de la console ni n'en note la date, l'opérateur les tape"
 # The console of Imladris, behind its loopback (docker-compose.yml: 127.0.0.1:7007), probed as status.sh does.
 PROBE_PATH = "/api/to-judge?since=7d"
 # Under the lock of the deployments (~/.eregion-deploy.lock, deploy.sh `lock`, held by the CD for its

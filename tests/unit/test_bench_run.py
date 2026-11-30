@@ -513,7 +513,7 @@ def test_the_console_s_token_is_refused_to_a_code_session_by_its_guard(fake_worl
                           f"PYTHON={_spy_python(tmp_path)}", f"TARGET={VM}", "SCENARIO=T1486", f"HOST_ENV={host_env}"],
                          capture_output=True, text=True, env=env, timeout=60)
     assert res.returncode != 0
-    assert "make bench-run refusé" in res.stdout + res.stderr, res.stdout + res.stderr
+    assert "make bench-run refused" in res.stdout + res.stderr, res.stdout + res.stderr
     assert FAKE_TOKEN not in res.stdout + res.stderr and "TOK=" not in res.stdout
 
 
