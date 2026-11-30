@@ -55,7 +55,7 @@ VERDICTS = ("confirme", "infirme", "inconnu")
 INCONNU = "inconnu"
 PORTEURS = (catalog.LIGNES, catalog.VIDE)            # the states that can carry a verdict (§6.3)
 CONTIENT = ("isolate_vm", "block_suspicious_ip")      # what contains (§7.3), held or not
-DISRUPTIVES = ("isolate_vm", "block_suspicious_ip", "revoke_temp_access")
+DISRUPTIVES = ("isolate_vm", "block_suspicious_ip")   # CAL1: revoke_temp_access gone (06/10)
 CITEES_MAX, LECTURES_MAX, TEXTE_MAX = 20, 10, 300
 # The author of a read, from the weakest (§6.3: « l'auteur le plus faible de ses lectures »).
 _FORCE = {catalog.GUEST_FORGEABLE: 0, catalog.GUEST_PROVOCABLE: 1, knowledge.GLORFINDEL: 2, catalog.PLATFORM: 3}

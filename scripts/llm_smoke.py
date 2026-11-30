@@ -988,7 +988,17 @@ def _run_precedents(args, models: list[str], runs: int, ceiling: tuple | None, m
     return _precedents_out(args, mode, runs, results)
 
 
+def _empty_card_store() -> None:
+    """CAL1 (#1323): the harness decides on an empty, temporary card store — the learned threshold reads the cards
+    (glorfindel/learned_threshold.py), and its measures must never depend on the verdicts of the host that runs it.
+    The gate then applies the base (GLORFINDEL_CONFIDENCE_THRESHOLD, `_GATE`) to every action."""
+    import tempfile
+    from glorfindel import escalations
+    escalations._STORE = Path(tempfile.mkdtemp(prefix="eregion-harness-cards-")) / "escalations.jsonl"
+
+
 def main() -> int:
+    _empty_card_store()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", default=os.environ.get("GLORFINDEL_LLM_MODEL", "ollama/llama3.1"))
     ap.add_argument("--models", default="",

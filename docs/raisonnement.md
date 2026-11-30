@@ -55,6 +55,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 - **Ce que voit le modèle de la décision ne change pas sans un run de bout en bout** (la règle de
   `CLAUDE.md`), sauf un changement de la source du prompt ou de l'outil dont le rendu reste identique
   à l'octet, figé par un test (la dispense d'IR1a, §2.4).
+- **La porte de confiance apprend, sans jamais lire la confiance** (CAL1) : la confiance d'une décision
+  est la médiane de ses tirages ; chaque action a son seuil, tiré des verdicts humains et du banc
+  confirmé ; remonter s'applique seul, baisser attend un humain sur une carte, jamais sous 0,6 ni pour
+  une détection grave ou une levée (§2.7).
 - **La mesure** : le harnais (`make llm-compare`) note l'intégration, le jugement et les erreurs
   surconfiantes, et la latence, les jetons et le coût de chaque appel (HRN1) ; il atteste chaque verrou de dépendances pour le CD d'Imladris (anciennement H0) ; le
   rapport d'observation mesure la calibration sur les cartes jugées (§8).
@@ -252,13 +256,14 @@ sequenceDiagram
     F-->>C: un appel d'outil, ou du texte sans outil
     C-->>D: la réponse
     D->>D: _parse_decision : chaque champ lu pour son type
-    D->>D: gardes, plafond de la règle, attribution, mode
-    opt une action disruptive sur le point de partir seule
+    D->>D: gardes (la porte au seuil appris de l'action, CAL1), plafond de la règle, attribution, mode
+    opt une action disruptive, ou une levée, sur le point de partir seule
         loop GLORFINDEL_DECISION_DRAWS - 1 tirages, en parallèle
             D->>C: le même appel, sans température
             C->>F: outil forcé, s'il est accepté
             F-->>D: un tirage, jugé seul
         end
+        D->>D: la confiance de la décision : la médiane des tirages
         D->>D: accord de tous, sinon unstable_decision
         D->>D: disjoncteur des actions : au-delà de 5 seules en 15 min sur le parc, action_breaker
     end
@@ -271,7 +276,7 @@ sequenceDiagram
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
 - **Les gardes, dans l'ordre du code** (`agent.py:1941-1956`) : la garde exécutable, la porte de
-  confiance, le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
+  confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
@@ -284,7 +289,9 @@ sequenceDiagram
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
   `agent.py:1718-1743`). L'accord ne dépend pas de la confiance du premier tirage
-  (`_apply_agreement_guard`, `agent.py:1746-1774`).
+  (`_apply_agreement_guard`, `agent.py:1746-1774`). Depuis CAL1, la levée (`release_isolation`) paie
+  aussi ses tirages (`_DRAWN_ACTIONS`), et la confiance de la décision est la médiane de ses tirages
+  (§2.7).
 - **Un appel qui échoue**, après ses nouvelles tentatives, fait une carte `cycle_failed`
   (`agent.py:1935-1942`, `_decision_failed`, `agent.py:1796`).
 
@@ -571,6 +578,60 @@ flowchart LR
 Un plafond de la règle se lève par un fait de la détection qu'elle nomme (`lifted_by`), vide pour
 toute règle livrée (`rule_ceiling.py:20-23`). Le détail : [`glorfindel.md`](glorfindel.md), « Le
 plafond par la règle ».
+
+### 2.7 La porte de confiance apprise (CAL1)
+
+La porte ne retient plus sous un seuil fixe : chaque action a le sien, appris sur ce que les humains et
+le banc ont dit des décisions passées, **jamais sur la confiance du modèle** (passe 10, P10-4 ; décisions
+de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFINDEL_CONFIDENCE_THRESHOLD`
+(0,7 par défaut) reste **la base** : tant qu'une tranche n'a pas assez de verdicts, c'est elle.
+
+- **La confiance d'une décision** est la médiane de ses tirages qui proposent son action (`learned_threshold.median`, appelée par
+  `decide` après les tirages), un appel en échec laissé de côté. Avant CAL1, la carte, la ligne du cycle
+  et le rapport lisaient le premier tirage. La porte juge toujours le premier tirage avant de payer les
+  autres, et chaque tirage de confirmation à son tour : l'accord demande que tous passent le seuil, la
+  médiane d'une décision accordée est donc au-dessus, par construction.
+- **La table** : par action (`isolate_vm`, `block_suspicious_ip`, `snapshot`, `release_isolation`) et par
+  tranche de confiance, les cartes jugées, le verdict humain pesant 0,8 et le banc confirmé (VP1) 1,0. La
+  vérité d'une carte se lit par `apprentissage.verite` (ENQ6a) ; un exercice non confirmé n'apprend rien.
+- **Les cibles d'erreur** : isoler 5 %, bloquer 5 %, instantané 20 %, lever 2 %. **L'effectif minimal**
+  d'une tranche, ⌈3 / cible⌉ (60, 60, 15, 150 verdicts pondérés) : la règle de trois.
+- **L'asymétrie** (la même qu'au §3.4 de la note de l'enquête) : trois erreurs pondérées de verdicts humains
+  (quatre « wrong »), le poids du banc hors de ce compte (il ne dit que « right »), dans une tranche
+  remontent le seuil au-dessus d'elle, seul, et c'est dit ; une baisse est une carte qu'un humain accepte.
+- **Le plancher**, 0,6 ; **une détection grave** (une technique grave, une compromission) **et toute levée** ne
+  lisent jamais un seuil abaissé ; une carte illisible est sautée et comptée ; **une table illisible**
+  garde la base, et le dit.
+
+```mermaid
+flowchart TB
+    V["les verdicts humains (0,8)<br/>le banc confirmé, VP1 (1,0)"] --> T["la table par action<br/>et par tranche de confiance"]
+    M["la confiance du modèle"] -. "jamais une vérité" .-> T
+    T --> L{"learned : la plus basse confiance<br/>où l'erreur reste sous la cible,<br/>sur des tranches remplies (⌈3 / cible⌉)"}
+    L -->|"une tranche échoue<br/>(trois erreurs pondérées<br/>de verdicts humains)"| R["remonter : s'applique seul,<br/>dit sur la carte, la ligne, la watch"]
+    L -->|"des tranches tiennent<br/>sous la base"| P["baisser : une carte<br/>threshold_proposal"]
+    P -->|"un humain accepte"| A["le seuil abaissé, jamais sous 0,6 ;<br/>tant que la base et la table le tiennent"]
+    L -->|"rien de rempli,<br/>ou la table illisible"| B["la base (0,7)"]
+    R --> G["la porte de decide,<br/>au seuil de l'action"]
+    A -->|"jamais une détection grave<br/>ni une levée"| G
+    B --> G
+    classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
+    class V,T,B data
+    class L,G guard
+    class R,P,A blue
+    class M model
+```
+
+**Où.** `decide` lit le seuil de l'action du premier tirage (`for_decision`, une ligne : la comparaison de
+la porte ne change pas, le seuil est un nombre qui se dit lui-même sur la carte) ; la passe de la watch
+écrit les propositions chaque minute, sous le verrou des cartes (`passe`) ; la console
+(`/api/thresholds`, l'acceptation) et `glorfindel report` lisent l'état. **Ce que voit le modèle ne change
+pas** : ni le prompt, ni le message, ni l'outil ne disent le seuil. Le détail :
+[`glorfindel.md`](glorfindel.md), « Le seuil appris par action » ; la mesure :
+[`observation.md`](observation.md), « Le seuil appris ».
 
 ---
 
@@ -903,7 +964,7 @@ d'`analysis/triage_cases.py` (`scripts/analysis_eval.py:1-14`).
 Le rapport d'observation compte les cartes jugées par tranche de confiance, par règle et au-dessus du
 seuil de la porte, sans appel au modèle (`glorfindel/calibration.py` ; [`observation.md`](observation.md),
 « Par confiance et par provenance »). C'est la mesure qui dira si le seuil de 0,7 tient sur des données
-réelles.
+réelles. Depuis CAL1, la porte en tire son seuil, action par action, sur les verdicts et le banc (§2.7).
 
 ### 8.5 La dérive du modèle et sa sonde (HRN2)
 
