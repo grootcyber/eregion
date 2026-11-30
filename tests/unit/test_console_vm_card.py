@@ -99,7 +99,7 @@ def test_the_network_unfolded_a_nic_a_row_its_nsg_where_it_sits_its_addresses_ea
 
 def test_the_tile_unfolded_reads_from_the_top():
     body = CARD.split("  const expandedBody = `", 1)[1].split("`;", 1)[0]
-    order = ["_vmCtl(vm_name, priority, autonomyMode, !!_state?.read_only, holdChip)", "${_priorityLine(priority)}",
+    order = ["_vmCtl(vm_name, priority, autonomyMode, !!_state?.read_only, _askChip(vm_name) || holdChip, _askPending(vm_name))", "${_priorityLine(priority)}",
              '<div class="vm-ckl">${idRows}', "${checkRows}", '${netTable ? `<div class="vm-net-row">', '<hr class="vm-rule">${waits}']
     at = [body.index(x) for x in order]
     assert at == sorted(at), at

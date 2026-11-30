@@ -701,6 +701,14 @@
   .vm-ctl { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
   .vm-ctl select { font: inherit; font-size: 10px; background: var(--bg2); border: 1px solid var(--border); color: var(--text); padding: 2px 5px; border-radius: 4px; }
   .vm-ctl .vm-prio { font-weight: 700; } .vm-ctl .vm-prio.essential { border-color: var(--cyan); } .vm-ctl .vm-prio.quiet { color: var(--dim); }
+  /* ACT1: a mode asked of the watch — its pill while it goes, the line of one not applied. */
+  .mode-asking { font-size: 8px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; flex-shrink: 0; color: var(--blue); background: color-mix(in srgb, var(--blue) 12%, transparent); border: 1px solid color-mix(in srgb, var(--blue) 40%, transparent); }
+  .mode-asking .spinner { width: 7px; height: 7px; border-width: 1.5px; margin-right: 4px; vertical-align: -1px; }
+  .mode-refused { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 5px; font-size: 10px; color: var(--red); border-left: 3px solid var(--red); padding: 3px 7px; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--red) 8%, var(--bg1)); }
+  .mode-refused button { font-size: 9px; padding: 1px 6px; }
+  .mode-refused-mark { font-size: 8px; font-weight: 700; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; flex-shrink: 0; color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 50%, transparent); background: color-mix(in srgb, var(--red) 10%, transparent); }
+  .tbl-nm .mode-asking, .tbl-nm .mode-refused-mark { margin-left: 6px; }
+  #default-ask { margin-left: 8px; } #default-ask .mode-refused { display: inline-flex; margin-top: 0; }
   .vm-ctl .vm-mode { cursor: pointer; color: var(--blue); border-color: color-mix(in srgb, var(--blue) 45%, transparent); font-weight: 700; }
   .vm-ctl .vm-mode.act { color: var(--orange); border-color: color-mix(in srgb, var(--orange) 45%, transparent); }
   .vm-cap { background: none; border: 0; color: var(--dim); cursor: pointer; font-size: 11px; padding: 0 2px; }
@@ -849,6 +857,7 @@
     .edge-wait, .dot-pulse, .node-asset.s-restoring, .node-asset.s-releasing, .badge.restoring { animation: none; }
     .tbl-dot.t-green { animation: none; }
     .sky-flow, .sky-pulse, .sky-beat { animation: none; }
+    .mode-asking .spinner { animation: none; }
   }
   /* ── SKY6 (#1268, Jonathan 27/11 on the mockup v26): on a desktop, the 360° without the column — To judge, the feed,
      the legend and GUARDRAILS in the room the circle leaves (InfraSky.skyLists), the sky fitted to the window. The

@@ -174,7 +174,8 @@ def test_the_logic_is_pure():
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
 GROUPS = (STATIC / "infra_groups.js").read_text(encoding="utf-8")
 _PAGE = ("_attr", "_on", "_fullId", "_sameAsset", "_NOT_DECISIONS", "_tileSummary", "_settleTable", "_tableHtml",
-         "_tableRow", "_unfolded", "_assetsHtml", "_DETECTION_ONLY", "_isExecuted", "_waitKind")
+         "_tableRow", "_unfolded", "_assetsHtml", "_DETECTION_ONLY", "_isExecuted", "_waitKind",
+         "_modeAsk", "_ASK_WORDS", "_askWords", "_askChip", "_askRowMark")   # ACT1: a mode asked, on its row
 _RID = "/subscriptions/a/resourcegroups/rg/providers/microsoft.compute/virtualmachines/"
 _TILES = [
     {"key": _RID + "bree", "resource_id": _RID + "bree", "vm_name": "bree",
