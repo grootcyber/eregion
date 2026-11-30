@@ -7,6 +7,8 @@ et répond. Ses pannes éprouvent d'abord Glorfindel. Lis ce fichier en début d
 
 **Docs de ton périmètre** (`CLAUDE.md` n'en garde que l'essentiel) : [`docs/architecture.md`](docs/architecture.md) (composants, zones, cycle d'une expérience), [`docs/glorfindel.md`](docs/glorfindel.md) (ce que Glorfindel doit faire face à une panne), [`docs/azure.md`](docs/azure.md).
 
+**Deux contrats publics passent par ton périmètre** : le schéma d'expérience de tes pannes et la forme du catalogue (`faults:`). Tes lignes de signal, elles, restent hors contrat : ton journal, que personne ne lit. Un changement de l'un met à jour sa table et ses échantillons (`tests/contracts/<contrat>/`) dans la même PR, sans changer de numéro jusqu'au gel de la 1.0.0 : [`docs/sessions.md`](docs/sessions.md), « Les contrats publics ».
+
 ## Périmètre
 
 **Tu travailles sur :**

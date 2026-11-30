@@ -1,0 +1,32 @@
+# CTR2 (#1350) : une technique de la forme du 30/11 (0.6.14), numérotée, lue par le schéma et par le
+# parseur d'Annatar (tests/unit/test_contracts.py). Neutre : un `echo`.
+schema_version: "1"
+id: sample-technique
+kind: technique
+engine: local-script
+name: sample-technique
+description: "A sample technique of the experiment contract"
+version: "1.0"
+mitre: T1078
+destructive: false
+status: planned
+target:
+  type: azure_vm
+  resource_group: rg-sample
+  vm_name: vm-sample
+steps:
+  - name: say-hello
+    action: run_script_on_vm
+    script: "echo sample"
+detection:
+  timeout: "300s"
+  time_max: "180s"
+  prerequisites:
+    - name: heartbeat
+      why: "the VM reports to the workspace"
+      verify: "Heartbeat | take 1"
+  hints:
+    log_source: Syslog
+    attack_commands_summary: "an echo on the VM"
+    expected_indicators: [sample]
+    failure_candidates: [none]

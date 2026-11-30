@@ -5886,6 +5886,20 @@
    "doc": "docs/design/contrats-publics.md"
   },
   {
+   "id": "s-contrats-registre",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The public contracts have their register: the signals, the experiment schema, the catalogue's form and the provider interface, each numbered on its own at 1.0; a fingerprint of each shape held against its own table, and samples of today read by their readers; red when a shape changes without its table, the contract and the rule said",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR2"
+   ],
+   "issue": 1350,
+   "pr": 1352,
+   "doc": "docs/design/contrats-publics.md"
+  },
+  {
    "id": "s-contrats-publics-code",
    "composant": "socle",
    "poste": "s-prouver",
@@ -5893,7 +5907,6 @@
    "etat": "prevue",
    "release": "1.0",
    "lots": [
-    "CTR2",
     "CTR3",
     "CTR4",
     "CTR5",

@@ -1,0 +1,37 @@
+# CTR2 (#1350) : une panne de la forme du 30/11 (0.6.14), lue par le schéma et par Gothmog
+# (tests/unit/test_contracts.py). Neutre : aucune expérience déclarée ne porte ce nom.
+schema_version: "1"
+id: sample-restart
+kind: fault
+engine: chaos-studio
+engine_ref: exp-sample-restart
+name: "Sample fault (graceful restart)"
+description: "A sample fault of the experiment contract: the VM stopped one minute, then started"
+version: "1.0"
+status: implemented
+destructive: false
+
+targets:
+  resource_type: azure_vm
+  zone: bench
+  names: [vm-sample]
+
+steady_state:
+  probes:
+    - name: vm-running
+      verify: power_state
+      expect: PowerState/running
+
+effect:
+  probes:
+    - name: vm-down
+      verify: power_state
+      expect: down
+
+abort_conditions:
+  - name: past-duration
+    when: "the run past its duration by more than 5 minutes: cancelled"
+
+revert:
+  - name: start-vm
+    action: start_vm
