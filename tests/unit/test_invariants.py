@@ -2211,18 +2211,26 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _gone_rules_now(self) -> dict:
         """Each rule the state of a VM the test deleted names, as the test's world holds it now (E8, DEL1): what
-        `_freed_by_the_sweep` compares a write of the pass with."""
+        `_freed_by_the_sweep` compares a write of the pass with. And, under `None`, the VMs Glorfindel holds as the
+        pass begins (`_held()`, what the sweep reads, DEL1b): the VMs a narrowing may never free."""
         named = set().union(*(self._named_by_state(v) for v in self.deleted)) if self.deleted else set()
-        return {(k, n): copy.deepcopy(self.fake.nsgs.get(k, {}).get("rules", {}).get(n)) for k, n in named}
+        rules = {(k, n): copy.deepcopy(self.fake.nsgs.get(k, {}).get("rules", {}).get(n)) for k, n in named}
+        return {**rules, None: self._held()}
 
-    def _freed_by_the_sweep(self, nsg: str, name: str, was: dict | None) -> bool:
+    def _freed_by_the_sweep(self, nsg: str, name: str, was: dict | None, held: set, ops: list) -> bool:
         """A write of a deleted VM's rule that only frees live VMs (DEL1, #1388): the orphan sweep narrowing it (A3,
-        U1G) — what its own property demands (`orphan_sweep`, the teardown) and the table gives it (§3.4: « sa paire,
+        U1G) — what its own property demands (`orphan_sweep`, the teardown) and the table gives it (§3.3: « sa paire,
         par le balayage des orphelines »; E8: « hors du balayage des orphelines »). Read in the test's world, never
         in the code's marks (A0): a deny before and after the pass, nothing changed but its addresses on its side,
-        fewer of them and not none, and every address taken away one a live NIC holds now — a VM given the deleted
-        VM's address, freed. Never the deleted VM's rule put back, widened, rewritten whole nor turned."""
+        fewer of them and not none, and every address taken away one a live NIC holds now behind that NSG (its own,
+        or its subnet's) of a VM Glorfindel holds for nothing (outside `held`, `_held()` as the pass began) — a VM
+        given the deleted VM's address, freed (DEL1b: never the held VM's address, a narrowing the wrong way). And
+        the rule written once in the pass (`ops`: its writes and deletes in the test's journal since the pass
+        began, DEL1b): E8 judged the pass's net effect, a faulty write then the narrowing read as the narrowing
+        alone. Never the deleted VM's rule put back, widened, rewritten whole nor turned."""
         now = self.fake.nsgs.get(nsg, {}).get("rules", {}).get(name)
+        if ops != ["rule.write"]:
+            return False
         if not was or not now or (was["access"] or "").lower() != "deny" or (now["access"] or "").lower() != "deny":
             return False
         side = "destination" if (was["direction"] or "").lower() == "inbound" else "source"
@@ -2234,27 +2242,36 @@ class IsolationMachine(RuleBasedStateMachine):
         def the_rest(r: dict) -> dict:
             return {f: v for f, v in r.items() if f not in fields}
 
+        def governs(nic: dict) -> bool:
+            return nsg in {key(g) for g in (nic["nsg"], self.fake.subnets[key(nic["subnet"])]["nsg"]) if g}
+
         before, after = addresses(was), addresses(now)
-        live = {ip for nic in self.fake.nics.values() for ip in nic["ips"]}
-        return bool(after) and after < before and the_rest(was) == the_rest(now) and before - after <= live
+        freed = {ip for vm in self.live if key(vm) not in held for nic in self._nics(vm) if governs(nic)
+                 for ip in nic["ips"]}
+        return bool(after) and after < before and the_rest(was) == the_rest(now) and before - after <= freed
 
     def _deleted_vm_said(self, journal_at: int, gone_rules: dict):
-        """E8 (RSM3b; docs/design/reaffirmation.md §3.5): a VM the test deleted (`deleted`), its isolation or its
-        block of the attacker still recorded. After an unfaulted pass: its own card (`vm_gone`), said once — one
-        card for each, whatever the passes —; nothing written of what its state names (but what a live VM's names
-        too: a perimeter pair it shares; and what the orphan sweep narrows to free a live VM given its address,
-        `_freed_by_the_sweep`, DEL1); and once lifted — nothing recorded any more —, its card closed. The VM
-        deleted read from the test's journal, never from the code's marks (A0); the cards from the store.
-        `gone_rules`: each rule its state names, as the world held it before the pass (`_gone_rules_now`)."""
+        """E8 (RSM3b; docs/design/reaffirmation.md §3.3 and §3.5, the line « VM supprimée »; E8 in §5): a VM the test
+        deleted (`deleted`), its isolation or its block of the attacker still recorded. After an unfaulted pass: its
+        own card (`vm_gone`), said once — one card for each, whatever the passes —; nothing written of what its
+        state names (but what a live VM's names too: a perimeter pair it shares; and what the orphan sweep narrows,
+        written once in the pass, to free a live VM held for nothing given its address, `_freed_by_the_sweep`,
+        DEL1, DEL1b); and once lifted — nothing recorded any more —, its card closed. The VM deleted read from the
+        test's journal, never from the code's marks (A0); the cards from the store. `gone_rules`: each rule its
+        state names, as the world held it before the pass, and the VMs held then (`_gone_rules_now`)."""
         from glorfindel.reassert_gone import GONE_TYPE
         if actions.unreadable_states():
             return                                   # what a state holds is unknown (SEC4b): nothing closes
         cards = [e for e in escalations.all_escalations() if e.get("escalation_type") == GONE_TYPE]
         shared = set().union(*(self._named_by_state(v) for v in self.live))
-        written = {(e["nsg"], e["rule"]) for e in self.fake.journal[journal_at:] if e.get("op") == "rule.write"}
+        ops: dict = {}                           # each rule's writes and deletes in the pass, in order (DEL1b)
+        for e in self.fake.journal[journal_at:]:
+            if e.get("op") in ("rule.write", "rule.delete"):
+                ops.setdefault((e["nsg"], e["rule"]), []).append(e["op"])
+        written = {w for w, o in ops.items() if "rule.write" in o}
         for vm in self.deleted:
             put = {w for w in written & (self._named_by_state(vm) - shared)
-                   if not self._freed_by_the_sweep(*w, gone_rules.get(w))}
+                   if not self._freed_by_the_sweep(*w, gone_rules.get(w), gone_rules.get(None) or set(), ops[w])}
             if (written & self._named_by_state(vm)) - put - shared:
                 _note("a deleted VM's rule narrowed by the sweep, a live VM freed")
             assert not put, f"E8: the pass wrote {sorted(put)} for {vm}, deleted"
