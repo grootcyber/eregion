@@ -364,9 +364,14 @@ administrateurs attendus viennent avec leurs gestes (CFG7, CFG9).
     n'est immédiat que par la console** (sa demande est appliquée par la watch dès qu'elle la prend) : une
     édition à la main ou un geste de la CLI vers `human_only` ne s'applique qu'au passage suivant de la watch,
     une minute au plus. **Une confirmation tapée à la CLI** est liée au condensé du fichier et à celui de la
-    configuration appliquée au moment où elle est tapée : une fois appliquée, ce condensé change et la ligne
-    meurt ; un resserrement ensuite (le geste d'urgence, un `unexclude`), puis le fichier remis aux mêmes
-    octets, est retenu de nouveau (relecture du 30/11, P11). Une ligne datée dans le futur n'est jamais prise.
+    configuration appliquée au moment où elle est tapée, et à la retenue même de l'unité (son `since`) : elle
+    ne sert qu'une fois. Appliquée, le condensé appliqué change et la ligne meurt ; un resserrement ensuite (le
+    geste d'urgence, un `unexclude`), puis le fichier remis aux mêmes octets, est retenu de nouveau (relecture
+    du 30/11, P11) ; une seconde perte d'`applied.json`, qui redonne le même condensé appliqué, retient l'unité
+    à neuf (un autre `since`) : la ligne reste morte (Q2b). Une ligne datée dans le futur n'est jamais prise.
+    **Limite connue** : un retour arrière d'`applied.json` vers la version confirmée (son ancien `since`) fait
+    revivre la ligne, dans l'heure (Q6). Seule l'identité de la watch écrit ce fichier, et rien n'y est signé
+    avant la file signée complète (CFG6 : l'attente signée sous `eregion.config-pending/1`).
 - **Un fichier refusé par A3** (une faute à la main) : la watch ne démarre pas, comme aujourd'hui. Une
   watch déjà en route tombe du côté prudent : `decide` met toutes les VM en `human_only` (G2), et une
   liste `never_block` illisible refuse tout blocage. La console montre les problèmes, chacun à son

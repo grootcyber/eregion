@@ -330,24 +330,30 @@ def units_of_op(op: dict, f: dict) -> set[str]:
     return set()
 
 
-def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime, applied: str) -> dict:
+def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime, applied: str, held_since: dict) -> dict:
     """{unit (lower case): its line} — the confirmations typed at the CLI for this very file, recent (never dated
     ahead of the watch's clock), and for this very applied configuration (``applied``, its digest when the human
     typed it): once applied, the applied configuration changes and the line is dead — a tightening after it
     (the emergency gesture to human_only, an unexclude), then the file put back to the confirmed bytes, is held
-    again, never applied by the old confirmation (the review of 30/11, P11)."""
+    again, never applied by the old confirmation (the review of 30/11, P11). And for this very hold
+    (``held_since``: since when the unit is held now) — one use: a loss of ``applied.json`` holds the unit anew,
+    a new ``since``, and a confirmation typed during an earlier loss is dead even when the prudent default gives
+    the same applied digest again (the review of the third round, Q2b)."""
     out = {}
     for item in lines:
         if item.get("kind") != "confirm" or item.get("after") != digest or (item.get("by") or {}).get("via") != "cli":
             continue
         if item.get("applied") != applied:
             continue
+        unit = str((item.get("args") or {}).get("unit", "")).lower()
+        if not item.get("since") or item.get("since") != held_since.get(unit):
+            continue
         try:
             at = datetime.fromisoformat(str(item.get("at")))
         except ValueError:
             continue
         if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:
-            out[str((item.get("args") or {}).get("unit", "")).lower()] = item
+            out[unit] = item
     return out
 
 
@@ -413,7 +419,9 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
         fdigest = digest(text)
         if fdigest != seen.get("digest"):
             _note_outside(seen.get("text", ""), text, lines, say)
-        cli = _confirmed_at_cli(lines, fdigest, now, digest(text_a))
+        held_since = {str(h.get("unit", "")).lower(): h.get("since") for h in (prior or {}).get("held", [])
+                      if isinstance(h, dict)}
+        cli = _confirmed_at_cli(lines, fdigest, now, digest(text_a), held_since)
         before_a, op_applied = text_a, False
         if hold:
             if op is not None and file_after is not None and fdigest == file_after:

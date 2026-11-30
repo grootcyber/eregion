@@ -399,6 +399,30 @@ def test_a_confirmed_exclusion_removed_then_written_back_is_held_again(world):
     assert not config.load_glorfindel_config().is_excluded("vm-dev", "r")
 
 
+def test_a_confirmation_typed_during_a_loss_never_lives_again_after_a_second_loss(world):
+    """The review's Q2b: confirmed during a loss of applied.json, applied, tightened by the console, the file put back
+    by hand; then applied.json lost again within the hour — the prudent default gives the same applied digest,
+    but the unit is held anew (a new `since`): the old confirmation is dead, two passes after too."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append, confirmed=frozenset({"entry:vm-a"}))
+    config_applied.applied_path().unlink()
+    config_applied.reconcile(say=world["said"].append)
+    lost_digest = config_applied.read_state()["applied"]["digest"]
+    _confirm("entry:vm-a")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    assert _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})["state"] == "done"
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    config_applied.applied_path().unlink()
+    config_applied.reconcile(say=world["said"].append)
+    assert config_applied.read_state()["applied"]["digest"] == lost_digest      # the same applied digest again
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
 def test_a_confirmation_dated_ahead_of_the_watchs_clock_is_never_taken(world):
     """The review's P17: a line `confirm` dated ten years ahead is no confirmation, now nor in a month."""
     from datetime import timedelta
@@ -408,7 +432,8 @@ def test_a_confirmation_dated_ahead_of_the_watchs_clock_is_never_taken(world):
     text = world["cfg"].read_text()
     config_history.append(config_history.line(
         by="cli", before_text=text, after_text=text, kind="confirm", now=datetime.now(timezone.utc) + timedelta(days=3650),
-        op={"op": "", "args": {"unit": "entry:vm-a", "reason": "x"}}, applied=state["applied"]["digest"]))
+        op={"op": "", "args": {"unit": "entry:vm-a", "reason": "x"}}, applied=state["applied"]["digest"],
+        since=state["held"][0]["since"]))
     config_applied.reconcile(say=world["said"].append, now=datetime.now(timezone.utc) + timedelta(days=30))
     assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
     assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"

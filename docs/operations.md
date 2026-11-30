@@ -2517,9 +2517,12 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
 - **confirmer sur l'hôte** : `glorfindel config held` liste ce qui est retenu, par unité (`entry:vm-a`,
   `exceptions:vm-a`, `never_block:203.0.113.9/32`, `key:assets.default_mode`, `section:monitoring_backends`) ;
   `glorfindel config confirm <unité> --reason "…"` confirme cette unité seule (sa ligne dans l'historique,
-  liée au condensé du fichier et à celui de la configuration appliquée, une heure au plus, jamais datée dans
-  le futur ; appliquée, elle meurt : un resserrement ensuite, puis le fichier remis aux mêmes octets, est
-  retenu de nouveau) ; la watch l'applique à son passage suivant, dans la minute. Sur Imladris, dans le
+  liée au condensé du fichier, à celui de la configuration appliquée et à la retenue même de l'unité, une
+  heure au plus, jamais datée dans le futur : elle ne sert qu'une fois — appliquée, elle meurt ; un
+  resserrement ensuite, puis le fichier remis aux mêmes octets, est retenu de nouveau ; une seconde perte
+  d'`applied.json` retient l'unité à neuf. Limite connue : un retour arrière d'`applied.json` vers la version
+  confirmée la fait revivre dans l'heure ; seule l'identité de la watch écrit ce fichier, rien n'y est signé
+  avant la file signée complète) ; la watch l'applique à son passage suivant, dans la minute. Sur Imladris, dans le
   conteneur de la watch : `docker exec -it eregion-watch glorfindel config held`. La confirmation depuis
   la console, son délai et son annonce sur Discord viennent avec CFG6 ;
 - **`applied.json` perdu** une fois installé (effacé, illisible, ou que la watch ne peut plus écrire) : ni la

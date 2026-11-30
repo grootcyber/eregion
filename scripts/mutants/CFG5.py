@@ -100,7 +100,15 @@ MUTANTS += [
      CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
 ]
 
-TESTS = {f"M{n}": _T for n in (*range(8468, 8480), *range(8539, 8546), 8581, 8582, 8584)}
+# The review of the third round (30/11): M8585 — a confirmation at the CLI not bound to the hold it was typed for
+# (its `since`): typed during a loss of applied.json, it lives again after a second loss (the review's Q2b).
+MUTANTS += [
+    ("M8585", "a confirmation at the CLI not bound to its hold: it lives again after a second loss of applied.json "
+              "(CFG5 review, Q2b)", APPLIED,
+     "        if not item.get(\"since\") or item.get(\"since\") != held_since.get(unit):\n            continue\n", ""),
+]
+
+TESTS = {f"M{n}": _T for n in (*range(8468, 8480), *range(8539, 8546), 8581, 8582, 8584, 8585)}
 TESTS["M8583"] = "tests/unit/test_profiles.py"
 TESTS["M8474"] = "tests/unit/test_cli.py tests/unit/test_config_edit.py"
 TESTS["M8546"] = "tests/unit/test_profiles.py"

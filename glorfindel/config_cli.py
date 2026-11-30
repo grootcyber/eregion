@@ -7,7 +7,8 @@ history (``kind: confirm``, bound to the digest of the file as it is now), and t
 the relaxation it holds for that object — within a minute, without the delay of CFG6, the bot stopped
 included: whoever holds a shell on the host holds the watch's identity already (FS1, Q4). A confirmation
 holds for this very file and this very applied configuration (its digest written with it: applied, the line is
-dead — a later tightening, then the file put back to the same bytes, is held again), an hour at most. Run in the watch's container on Imladris (``docker exec``): its
+dead — a later tightening, then the file put back to the same bytes, is held again), and to the hold itself (its
+``since``: a second loss of applied.json holds the unit anew, the line stays dead), an hour at most. Run in the watch's container on Imladris (``docker exec``): its
 directory of runs/ is the watch's.
 """
 from __future__ import annotations
