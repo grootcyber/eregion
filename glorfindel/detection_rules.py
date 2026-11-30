@@ -30,6 +30,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
 from glorfindel import rule_title  # noqa: E402
+from glorfindel import dedicated_backends as dedicated  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
 logger = logging.getLogger("glorfindel.detection_rules")
@@ -372,6 +373,10 @@ def _resolve_backend_for_rule(
       3. nothing — but always WARNED about (missing name, or ambiguity when
          several backends of the type exist and none is named).
 
+    TEN3 (#1380, glorfindel/dedicated_backends.py): a dedicated backend is never a candidate of 2 — a
+    rule that names none never takes it, and it makes no rule ambiguous —, and a rule that names one the
+    config does not declare never falls back on another workspace: None, the rule disabled.
+
     Returns the chosen MonitoringBackend, or None (caller disables the rule).
     """
     if named_backend_name:
@@ -382,8 +387,10 @@ def _resolve_backend_for_rule(
             "detection rule '%s': monitoring backend '%s' is not defined in "
             "glorfindel-config.yaml", rule_name, named_backend_name,
         )
+        if dedicated.is_dedicated(named_backend_name):
+            return None
 
-    candidates = [b for b in backends if b.type == source]
+    candidates = [b for b in backends if b.type == source and dedicated.candidate(b)]
     if len(candidates) == 1:
         chosen = candidates[0]
         if named_backend_name and named_backend_name != chosen.name:
@@ -928,7 +935,8 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
     # endpoint). YAML monitoring_backends (if present) supplement for legacy configs.
     backend_by_name: dict[str, MonitoringBackend] = {}
     if glorfindel_cfg:
-        for b in glorfindel_cfg.monitoring_backends:
+        # TEN3: the dedicated backends too — bound only to the rules that name them (_resolve_backend_for_rule).
+        for b in [*glorfindel_cfg.monitoring_backends, *(getattr(glorfindel_cfg, "dedicated_backends", None) or [])]:
             backend_by_name[b.name] = MonitoringBackend(
                 name=b.name,
                 type=b.type,
@@ -1045,6 +1053,10 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
 
         # A rule that couldn't resolve a workspace must not poll silently.
         rule_enabled = True
+        if not inline_ws and backend is None and dedicated.is_dedicated(primary_backend_name):
+            # TEN3: a dedicated backend absent — off, whatever its source, and said; never another workspace.
+            notes.append(dedicated.missing_note(item["name"], primary_backend_name))
+            rule_enabled = False
         if backend_type_of(source) == "azure_monitor" and not workspace_id:
             logger.warning(
                 "detection rule '%s': no workspace_id resolved — rule disabled",
@@ -1120,6 +1132,10 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
             ceiling=ceilings.get(item["name"]),
             title=titles.get(item["name"], ""),
         ))
+        r = rules[-1]
+        if r.enabled and r.auto_apply and dedicated.is_dedicated(r.monitoring_backend_name) \
+                and RulePoller._plane(r) == "data":
+            notes.append(dedicated.data_plane_note(r.name, r.monitoring_backend_name))
 
     loaded = {item["name"] for item in data.get("rules", []) if item.get("enabled", True)}
     disabled_base = sorted(base_on - loaded) if client_file else []
@@ -1161,7 +1177,7 @@ def inert_reason(rules: list[DetectionRule], backends: list) -> str:
     """
     if pollable_rules(rules):
         return ""
-    if not backends:
+    if not [b for b in backends if dedicated.candidate(b)]:      # TEN3: a dedicated one is not the watch's
         return "no_backend"
     return "no_rule" if not rules else "no_rule_reaches_a_backend"
 
@@ -2027,7 +2043,8 @@ class RulePoller:
         except Exception as exc:
             with self._lock:
                 st = self._status.setdefault(rule.name, {})
-                st["last_poll"], st["last_error"] = now_iso, str(exc)
+                # TEN3: a dedicated workspace that fails is said unreadable, never « no match ».
+                st["last_poll"], st["last_error"] = now_iso, dedicated.poll_error(rule, exc)
                 _save_status(self._status)
             return []
 

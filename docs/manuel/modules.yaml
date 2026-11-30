@@ -1243,6 +1243,16 @@ briques:
     issue: 1150
     doc: docs/glorfindel.md
 
+  - id: g-backend-dedie
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A second workspace read only by the rules that name it: never a fallback on another, never taken by a rule that names none, unreadable said unreadable; the discovery, the enquiry and the health never read it"
+    etat: main
+    release: "0.7"
+    lots: [TEN3]
+    issue: 1380
+    doc: docs/glorfindel.md
+
   - id: g-identite-unique
     composant: glorfindel
     poste: g-agir

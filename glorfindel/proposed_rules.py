@@ -295,10 +295,15 @@ def rule_from_proposal(proposal: dict, rules_path: Path) -> dict:
                 # as auto-apply on no backend it applied to no VM, silently (P1 review).
                 # The first rule's backend only when the proposal names no workspace: one
                 # that names another would be bound to a workspace it does not watch.
+                # TEN3: never a dedicated backend — it serves only the rules that name it.
+                from glorfindel.dedicated_backends import is_dedicated
                 from glorfindel.rule_layers import backend_for_workspace
                 workspace = proposal.get("workspace_id", "")
                 backend_name = backend_for_workspace(workspace, cfg.backends) if workspace else next(
-                    (r.monitoring_backend_name for r in cfg.rules if r.monitoring_backend_name), "")
+                    (r.monitoring_backend_name for r in cfg.rules
+                     if r.monitoring_backend_name and not is_dedicated(r.monitoring_backend_name)), "")
+                if is_dedicated(backend_name):
+                    backend_name = ""
                 if backend_name:
                     asset_name = "auto"
         except Exception:
