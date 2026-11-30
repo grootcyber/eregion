@@ -850,6 +850,13 @@ Chaque mot qui vient du fichier passe par `_attr`, chaque nombre par `Number` (#
 (`action_breaker_tripped`) est une carte de la watch, sans VM : elle s'ouvre depuis la bande du nœud
 GLORFINDEL (MBV1), et n'est pas une décision à juger.
 
+DJA1b (#1386) : l'alerte dit son périmètre, « the whole fleet » pour le réel, « the exercises » pour les
+exercices (`_escSaid`, par la source de la carte, comme `escalations.escalation_label` côté watch et
+Discord). Le filtre de TO JUDGE depuis GUARDRAILS (`_judgeShown`) range une carte par le compte qui l'a
+retenue (`breaker_envelope`) : la carte d'un exercice sur la sentinelle de production est avec le réel.
+L'approbation d'une carte du disjoncteur dit, dans son toast, ce que le disjoncteur en a fait
+(`verification.breaker`) : son incident rendu, ou rien, si la carte vient d'un déclenchement plus ancien.
+
 ### Le titre d'une carte de détection cloud, tiré de sa règle (RTT1b, #1174, 25/11)
 
 Trois cartes « Entra ID identity change » venaient de `entra-sp-unusual-signin` : une connexion, rien

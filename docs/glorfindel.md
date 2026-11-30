@@ -423,6 +423,15 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   actions sont alors retenues. Le réel garde son compte : un exercice ne suspend jamais l'autonomie du réel,
   et le réel n'use jamais la marge des exercices. Une source `unknown` (rien de lu) compte au réel : le côté
   sûr (`action_breaker.envelope_of`).
+- **La sentinelle de production compte au réel** (DJA1b, #1386 ; décision de Jonathan du 30/11) : un exercice
+  n'est cru que là où le budget du modèle le croit (PRT2, `model_budget.envelope_of`, sa règle reprise telle
+  quelle) : la fenêtre d'un injecteur couvre la VM **et** la zone que la watch lit pour elle est `bench` ou
+  `twin`. Sur une VM de la zone `production` (la sentinelle), une zone non lue ou illisible, l'action compte
+  au réel, quelle que soit sa source (`action_breaker._believed`) : le défaut fermé. Ailleurs, rien ne change.
+  L'incident garde sa source lue (« exercise »), et sa carte dit « an exercise counted to the real » ; son
+  compte est écrit sur la carte (`breaker.envelope`), ce que l'approbation, la reprise et TO JUDGE lisent
+  (`breaker_envelope` : le filtre de GUARDRAILS range la carte de la sentinelle avec le réel). Le champ ne
+  fait jamais passer un incident aux exercices, seulement au réel.
 - **Le compte** : seuls comptent un `isolate_vm` ou un `block_suspicious_ip` que toutes les gardes de `decide`
   laissent partir seul (`COUNTED`). Une action approuvée par un humain, l'instantané et la levée n'y entrent
   jamais. Une fenêtre glissante de 15 min (`WINDOW_S`), 5 au plus (`THRESHOLD`) : la sixième est retenue. Le
@@ -442,7 +451,9 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   (« Action '…' (confidence …) held: action breaker — … Is it real? », la sortie du produit est en anglais,
   ENG1), approuvable en un clic. Une alerte critique part, une fois par déclenchement : une carte de la
   watch, `action_breaker_tripped`, sans VM, notifiée comme toute carte, qui dit lequel des deux comptes a
-  sauté. L'instantané part toujours seul, sous le mode de la VM. Les objets critiques (PRI1) sont retenus
+  sauté. **Son libellé dit son périmètre** (DJA1b) : « the whole fleet » pour le réel, « the exercises » pour
+  les exercices (`escalations.escalation_label`, par la source de l'alerte), dans Discord (titre et
+  contexte), le webhook, la notification en attente et la page (`_escSaid`). L'instantané part toujours seul, sous le mode de la VM. Les objets critiques (PRI1) sont retenus
   comme les autres.
 - **Le réarmement** (Jonathan, 29/11 au soir : « 15 min après, plus une alerte ») : **15 minutes après le
   déclenchement, quoi qu'il arrive**. Si ça tire encore, au plus 5 actions de plus partent seules dans la
@@ -472,6 +483,15 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
 
   **Une action d'un autre incident refait sauter le disjoncteur** : une nouvelle alerte. **Refuser**
   (acquitter, un verdict) laisse les cartes à l'humain : rien n'est rendu.
+
+  **Une carte liée à son déclenchement** (DJA1b) : la carte porte l'identifiant du déclenchement qui l'a
+  retenue (`breaker.trip`). Approuvée alors qu'un autre déclenchement s'est ouvert depuis (réarmé puis
+  resauté, ou resauté par un autre incident), elle fait partir sa propre action, approuvée, mais **ne rend
+  rien** à l'incident du nouveau déclenchement, et le dit dans la réponse de l'approbation
+  (`verification.breaker`, le toast de la console, le reçu de la file). Ses autres actions retenues ne
+  partent pas : elles se rejugent sous le déclenchement en cours, et ne partent que si une carte de ce
+  déclenchement rend leur incident. Une carte qui ne nomme aucun déclenchement ne rend rien. Un incident déjà
+  rendu sous le déclenchement en cours le reste.
 - **Sur disque, sous verrou** : `~/.glorfindel/action_breaker.json` (ses deux comptes, et les cartes déjà
   tentées), écrit d'un bloc, sous un `flock` (`response/locks._file_lock`) : la watch compte et fait partir,
   la console approuve, deux processus. Il survit au redémarrage de la watch. Une marque,
@@ -480,7 +500,11 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   forme mais faux** (un compte qui n'est pas un entier, un booléen qui n'en est pas un, un moment hors de
   2000–2100), un disque plein, un verrou qui ne vient pas, une erreur imprévue — l'action est retenue, et
   c'est dit ; la console et `glorfindel status` le disent illisible, sans planter, et la watch démarre
-  toujours. Un fichier illisible est réécrit, ses deux comptes sautés (ils se réarment 15 min après). Un
+  toujours. Un fichier illisible est réécrit, ses deux comptes sautés (ils se réarment 15 min après) ; les
+  incidents rendus et la liste des cartes déjà tentées sont perdus avec lui : l'alerte et chaque carte de ce
+  déclenchement le disent, « the breaker's state was unreadable: a new approval is needed » (DJA1b,
+  `UNREADABLE_WORDS`). Le défaut reste fermé : rien ne reprend seul, une carte d'avant ne rend rien, seule
+  l'approbation d'une carte du nouveau déclenchement rend son incident. Un
   fichier absent alors qu'un déclenchement est attesté (sa marque, ou une carte qu'il a retenue encore
   ouverte) est un déclenchement, recommencé maintenant. Un état qui ne s'écrit pas : rien ne part seul tant
   qu'il ne s'écrit pas, l'alerte une fois par processus.
@@ -500,11 +524,18 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
     critique ; il peut aussi faire sauter le disjoncteur pour retenir une vraie réponse : pendant 15 min, la
     vraie attaque devient une carte, que l'alerte critique signale. Le réarmement à 15 min est le choix de
     Jonathan : jamais une suspension durable, au prix de ces rafales bornées ;
-  - **une vraie attaque dans la fenêtre d'un injecteur est lue « exercise »** (B2, `_cycle_source`, tel quel :
-    une fenêtre déclarée couvre la VM inscrite à cette heure) : elle compte alors avec les exercices, et une
-    rafale d'exercices peut la retenir. La sentinelle de la zone `production` en fait partie quand une
-    technique non destructive y joue — le budget du modèle, lui, n'y croit jamais un exercice ; le
-    disjoncteur suit la source du cycle sans ce filtre ;
+  - **une vraie attaque dans la fenêtre d'un injecteur, hors de `production`, est lue « exercise »** (B2,
+    `_cycle_source`, tel quel : une fenêtre déclarée couvre la VM inscrite à cette heure, sur le banc ou le
+    jumeau) : elle compte alors avec les exercices, et une rafale d'exercices peut la retenir. La sentinelle
+    de production n'en fait plus partie (DJA1b) : elle compte au réel, comme le budget du modèle ;
+  - **une rafale d'exercices sur la sentinelle use la marge du réel** (DJA1b, le prix de la décision du
+    30/11) : cinq isolements d'une technique non destructive sur la sentinelle en 15 min font sauter le
+    compte du réel, et une vraie réponse ailleurs devient une carte jusqu'au réarmement. La sentinelle est
+    une VM vide, et une campagne n'y joue qu'une technique non destructive (la règle de production d'O0) ;
+  - **une carte d'un déclenchement que l'état n'a pas pu écrire** (le disque plein, un verrou qui ne vient
+    pas : son déclenchement n'est que dans la mémoire du processus) ne rend rien une fois approuvée : son
+    identifiant n'est jamais celui du fichier. Le côté sûr : une carte retenue ensuite, l'état réécrit, rend
+    son incident ;
   - **un incident sans adresse est rendu sur tout le parc** : pour une règle qui ne nomme aucune adresse (le
     rançongiciel, une élévation), l'incident est la règle seule ; l'approuver la rend à l'autonomie sur
     toutes les VM jusqu'au réarmement ;
@@ -518,7 +549,11 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   réel, l'instantané, les objets critiques, la carte et la reprise de l'incident seul et chacune de ses
   gardes, une fois, vérifiée, l'autre incident, l'acquittement, le réarmement et le nouveau déclenchement,
   l'état illisible et ses champs faux, deux processus, l'API, la page, `glorfindel status`, le démarrage de la
-  watch, la place d'une action en échec). Mutants M8380–M8389 et M8444–M8451 (`scripts/mutants/DJA1.py`).
+  watch, la place d'une action en échec ; DJA1b : la sentinelle et chaque zone, la règle du budget illisible,
+  la carte d'un ancien déclenchement par la console, l'incident resauté, la carte sans déclenchement, une clé
+  rendue dans un seul compte, les deux libellés dans Discord, le webhook et la page, l'état illisible dit et
+  la reprise par une nouvelle approbation, TO JUDGE). Mutants M8380–M8389 et M8444–M8451
+  (`scripts/mutants/DJA1.py`), M8848–M8859 (`scripts/mutants/DJA1b.py`).
 
 ### Console, page Glorfindel — observation (16/10)
 

@@ -1133,6 +1133,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-disjoncteur-sentinelle",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The breaker of the actions, sharpened: an exercise on the production sentinel counts to the real, as the model's budget reads it; a held card bound to its trip, approved after another trip it gives nothing back and says so; each alert says its perimeter, the whole fleet or the exercises; an unreadable state says that a new approval is needed",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DJA1b"
+   ],
+   "issue": 1386,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-seuil-appris",
    "composant": "glorfindel",
    "poste": "g-decider",
