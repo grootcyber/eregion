@@ -4530,6 +4530,7 @@ briques:
     release: "0.7"
     lots: [CTR2]
     issue: 1350
+    pr: 1352
     doc: docs/design/contrats-publics.md
 
   - id: s-contrats-publics-code
