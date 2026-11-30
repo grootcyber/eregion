@@ -73,12 +73,18 @@ def _catalog(engine_ref: str = TID, **over) -> dict:
     return {entry["ttp"]: entry}
 
 
-def _session(tmp_path: Path, max_injections: int = 20, *, for_stratus: bool = True) -> Session:
+def _session(tmp_path: Path, max_injections: int = 20, *, for_stratus: bool = True,
+             for_directory: bool = False, guarantees=None) -> Session:
     # for_stratus=True: a Stratus run's session (armed on the Stratus guarantees) — the executor
-    # refuses a phase without it (#1003). A test of that refusal passes for_stratus=False.
+    # refuses a phase without it (#1003). A test of that refusal passes for_stratus=False. TEN2: a
+    # directory run is armed for_directory (the sandbox guarantee alone). The guarantees mirror what
+    # arm() would set, so the executor's sandbox net (stratus_host.py) is exercised faithfully.
+    if guarantees is None:
+        guarantees = (frozenset(("stratus", "sandbox")) if for_stratus
+                      else frozenset(("sandbox",)) if for_directory else frozenset())
     return Session(run_id="r1", injector="annatar", max_injections=max_injections,
                    path=tmp_path / "audit.jsonl", offhost=lambda *a, **k: None,
-                   for_stratus=for_stratus)
+                   for_stratus=for_stratus, for_directory=for_directory, guarantees=guarantees)
 
 
 def _journal(session: Session) -> list[dict]:
@@ -643,6 +649,51 @@ def test_the_directory_guard_holds_even_in_dry_run(tmp_path, monkeypatch):
     ex.close()
 
 
+# ── TEN2 round-2 A: the directory phase net reads the SANDBOX guarantee, not a flag ────
+
+def test_the_directory_executor_refuses_a_session_without_the_sandbox_guarantee(tmp_path, monkeypatch):
+    # a directory phase runs only from a contract armed on the sandbox (IMDS blocked). A base
+    # session (no guarantees), even for_stratus=False, is refused on the bridge — fail closed.
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    ex = _dir_executor(tmp_path, session=_session(tmp_path, for_stratus=False))  # no sandbox
+    with pytest.raises(Passive, match="sandbox guarantee"):
+        ex.warmup()
+    assert ex._session.calls == 0   # nothing journaled before the sandbox is proven
+    ex.close()
+
+
+def test_the_directory_executor_journals_with_the_sandbox_guarantee(tmp_path, monkeypatch):
+    # a directory session (armed for_directory → guarantees {"sandbox"}) passes the net and journals.
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    sess = _session(tmp_path, for_stratus=False, for_directory=True)
+    ex = _dir_executor(tmp_path, session=sess)
+    ex.warmup()
+    assert sess.calls == 1   # journaled through the armed (sandbox-proven) contract
+    ex.close()
+
+
+def test_the_directory_executor_accepts_a_for_stratus_session_too(tmp_path, monkeypatch):
+    # for_stratus implies the sandbox guarantee, so a (hypothetical) for_stratus-armed directory run
+    # is not refused by the sandbox net.
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    sess = _session(tmp_path, for_stratus=True)   # guarantees include "sandbox"
+    ex = _dir_executor(tmp_path, session=sess)
+    ex.warmup()
+    assert sess.calls == 1
+    ex.close()
+
+
+# ── TEN2 round-2 D: exactly one credential — a secret OR a certificate, never both ────
+
+def test_stratus_dir_env_refuses_both_a_secret_and_a_certificate():
+    env = {**DIR_ENV, "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH": "/run/cert.pem"}
+    with pytest.raises(RuntimeError, match="EXACTLY ONE credential"):
+        stratus_dir_env(env, technique_id=ENTRA_SP)
+
+
 # ── The executor journals every phase through the armed contract ──────────────────────
 
 def _staged_home(tmp_path) -> Path:
@@ -1120,6 +1171,68 @@ def test_run_stratus_directory_runs_the_cycle_without_a_resource_group(tmp_path,
     rpt = _report(tmp_path)
     assert rpt["metrics"]["engine"] == "stratus"
     assert rpt["metrics"]["engine_ref"] == ENTRA_SP
+
+
+def _entra_yaml(tmp_path, **over):
+    import yaml
+    data = {"name": "s", "description": "d", "mitre": "T1098.001", "engine": "stratus",
+            "engine_ref": ENTRA_SP, "target": {"type": "entra_id"},
+            "detection": {"timeout": "600s", "hints": {"log_source": "AuditLogs"}}}
+    data.update(over)
+    path = tmp_path / "entra.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return str(path)
+
+
+def test_a_misconfigured_directory_run_is_refused_before_arming(tmp_path, monkeypatch):
+    """TEN2 round-2 C: a directory scenario with no dedicated tenant is refused BEFORE the contract
+    is armed — arm is never called, no window opens, the outcome is a clean directory refusal."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("EREGION_STRATUS_DIR_TENANT", raising=False)
+    monkeypatch.setenv("EREGION_TENANT_ID", REAL_TENANT)
+    seen = []
+    monkeypatch.setattr("annatar.runner.engine.arm",
+                        lambda *a, **k: (seen.append(k), (None, None))[1])
+    monkeypatch.setattr("annatar.engines.stratus.resolve",
+                        lambda *a, **k: SimpleNamespace(technique_id=ENTRA_SP))
+    out = Engine().run(_entra_yaml(tmp_path), skip_confirm=True)
+    assert out.refused and out.error.startswith("directory:")
+    assert seen == []   # arm never called — refused before arming
+    assert not list((tmp_path / "runs" / "annatar").glob("*")), "no window/report before arming"
+
+
+def test_dry_run_display_surfaces_the_directory_guard_refusal(tmp_path, monkeypatch, capsys):
+    """TEN2 round-2 C: a misconfigured directory scenario surfaces the guard refusal in the CLI
+    --dry-run display (what changes/TEN2.md and the Makefile promise), not only at a real run."""
+    monkeypatch.delenv("EREGION_STRATUS_DIR_TENANT", raising=False)
+    monkeypatch.setenv("EREGION_TENANT_ID", REAL_TENANT)
+    Engine(dry_run=True)._dry_run_display(_dir_scenario())
+    assert "directory refused" in capsys.readouterr().out
+
+
+def test_dry_run_display_passes_the_directory_guard_when_configured(tmp_path, monkeypatch, capsys):
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)
+    Engine(dry_run=True)._dry_run_display(_dir_scenario())
+    out = capsys.readouterr().out
+    assert "directory refused" not in out   # a well-configured dedicated tenant: no refusal
+    assert "guard would pass" in out.replace("\n", " ")   # rich may wrap the line
+
+
+def test_the_orodruin_stratus_dir_make_target_mounts_the_cert_and_not_the_mi_assertion():
+    """TEN2 round-2 C/D: the Makefile directory run mounts the native-app certificate read-only and
+    never fetches or mounts the managed-identity assertion; it checks the cert exists first."""
+    import re
+    mk = (Path(__file__).resolve().parents[2] / "Makefile").read_text(encoding="utf-8")
+    det = re.search(r"^ORO_RUN_DETONATOR_DIR = .*$", mk, re.MULTILINE).group(0)
+    assert "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH=$(ORO_STRATUS_DIR_CERT_MOUNT)" in det
+    assert "-v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro" in det
+    # never the MI assertion in the directory detonator
+    assert "EREGION_STRATUS_ASSERTION_FILE" not in det and "ORO_STRATUS_ASSERTION" not in det
+    recipe = re.search(r"^orodruin-stratus-dir:.*?(?=\n\S|\Z)", mk, re.MULTILINE | re.DOTALL).group(0)
+    assert 'test -s "$(ORO_STRATUS_DIR_CERT)"' in recipe   # the cert must exist and be non-empty
+    assert "ORO_STRATUS_FETCH" not in recipe               # the MI assertion is never fetched
+    assert "ORO_RUN_ENGINE_DIR" in recipe
 
 
 def test_run_stratus_cycle_cleans_up_even_when_detonate_fails(tmp_path, monkeypatch):

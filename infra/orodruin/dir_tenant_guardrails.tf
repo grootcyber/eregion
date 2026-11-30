@@ -87,7 +87,7 @@ resource "azurerm_monitor_aad_diagnostic_setting" "dir_tenant_audit" {
 # vérifie que le workspace appartient à ce groupe. Le tenant gestionnaire (managing) est celui
 # d'Orodruin, lu du data, jamais écrit en dur.
 resource "azurerm_lighthouse_definition" "watch_reader" {
-  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0
+  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0
   provider           = azurerm.dir_tenant
   depends_on         = [terraform_data.dir_tenant_guard]
   name               = "Eregion — la watch lit le workspace d'audit du tenant dédié"
@@ -108,7 +108,7 @@ resource "azurerm_lighthouse_definition" "watch_reader" {
 }
 
 resource "azurerm_lighthouse_assignment" "watch_reader" {
-  count      = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0
+  count      = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0
   provider   = azurerm.dir_tenant
   depends_on = [terraform_data.dir_tenant_guard]
   # La portée de la délégation : le groupe de ressources dédié qui ne porte que le workspace d'audit
@@ -124,6 +124,12 @@ resource "azurerm_lighthouse_assignment" "watch_reader" {
       # « <rg_id>/providers/Microsoft.OperationalInsights/workspaces/<ws> ».
       condition     = var.dir_tenant_workspace_id == "" || startswith(lower(var.dir_tenant_workspace_id), "${lower(var.dir_tenant_workspace_rg_id)}/providers/")
       error_message = "dir_tenant_workspace_rg_id : le workspace d'audit (dir_tenant_workspace_id) doit appartenir à ce groupe de ressources dédié (la portée de la délégation Lighthouse ne porte que lui) (#857, § 5)."
+    }
+    precondition {
+      # Le groupe de ressources de la portée doit vivre dans l'ABONNEMENT du tenant dédié (celui que
+      # la définition scope) : sinon l'affectation porterait sur un groupe hors de la définition.
+      condition     = startswith(lower(var.dir_tenant_workspace_rg_id), "/subscriptions/${lower(var.dir_tenant_subscription_id)}/resourcegroups/")
+      error_message = "dir_tenant_workspace_rg_id : le groupe de ressources de la portée Lighthouse doit appartenir à l'abonnement dir_tenant_subscription_id (celui que scope la définition) (#857, § 5)."
     }
   }
 }

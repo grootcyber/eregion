@@ -8588,11 +8588,20 @@ l'identité managée ; le **certificat** de l'application native du tenant dédi
 seule dans le **seul** détonateur (`EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`), et l'env hérité est
 nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel, `EREGION_STRATUS_*` de R2b).
 
-**La détection au banc.** La règle d'annuaire de RID2 (`entra-credential-added`, lue dans
-`AuditLogs`) est liée au workspace dédié par la **couche du client du banc**
-(`infra/glorfindel-host/client_rules.bench.yaml`) : une copie de la règle livrée avec
-`monitoring_backend: dir_tenant` (le backend dédié de TEN3) — la base livrée ne nomme aucun backend.
-C'est une règle de plan de contrôle / d'identité, jamais une carte de VM sur ce backend.
+**La détection au banc (additive).** La couche du client du banc
+(`infra/glorfindel-host/client_rules.bench.yaml`) ajoute une **nouvelle** règle,
+`entra-credential-added-dir-tenant`, avec `monitoring_backend: dir_tenant` (le backend dédié de
+TEN3) : elle lit le workspace d'audit du **tenant dédié**. Ce n'est **pas** une copie override — la
+règle livrée `entra-credential-added` reste intacte et lit le tenant **réel**. Les deux tournent côte
+à côte. C'est une règle de plan de contrôle / d'identité, jamais une carte de VM sur ce backend
+(conforme à TEN3). Un éventuel GUID dans la requête irait par `env_guids` (CAN2), jamais dans le
+dépôt.
+
+**L'armement d'un run d'annuaire.** Décision de Jonathan : un run d'annuaire s'arme sur la **preuve du
+bac à sable** (IMDS coupé dans le réseau du détonateur) **seule** ; le rôle ARM du plan de contrôle de
+Stratus (`read_stratus`) est **laissé de côté** (l'auth passe par l'application native du tenant
+dédié, pas l'identité d'Orodruin). Sans R2b configuré, l'armement exige quand même cette preuve
+sandbox ; le filet de l'exécuteur refuse toute phase si le bac à sable n'est pas prouvé.
 
 **À confirmer par Jonathan** (relecture 5.5) : l'enrôlement d'une **cible d'annuaire** est un défaut
 **conservateur** — la technique est dans l'allow-list fermée du catalogue et la garde dir-tenant

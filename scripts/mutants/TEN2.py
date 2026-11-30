@@ -17,6 +17,8 @@ STRATUS_ENGINE_RUN = "annatar/runner/engine.py"
 STRATUS_HOST = "annatar/executors/stratus_host.py"
 ORODRUIN = "eregion_core/orodruin.py"
 DIR_TF = "infra/orodruin/dir_tenant_guardrails.tf"
+MAKEFILE = "Makefile"
+CLIENT_RULES = "infra/glorfindel-host/client_rules.bench.yaml"
 
 # ── Les tests qui attrapent (annatar : test_annatar_stratus.py, test_stratus_contract.py ;
 #    TOGETHER : test_dir_tenant_guardrails.py) ──
@@ -56,6 +58,17 @@ _TF_LIGHTHOUSE_ASSIGN = (f"{_TF}::test_the_lighthouse_assignment_scopes_to_the_d
                          "resource_group")
 _TF_DIAG = f"{_TF}::test_the_entra_diagnostic_routes_audit_categories_to_the_dedicated_workspace"
 _TF_SEED = f"{_TF}::test_the_seed_users_are_only_posed_with_a_domain_and_an_out_of_repo_password"
+# TEN2 round-2 (2ᵉ relecture 5.5) : armement d'annuaire, filet sandbox, dry-run CLI, Makefile, règle
+# additive, précondition d'abonnement.
+_HCR = "tests/unit/test_host_client_rules.py"
+_DIR_PREARM = f"{_TAS}::test_a_misconfigured_directory_run_is_refused_before_arming"
+_DIR_DRYCLI = f"{_TAS}::test_dry_run_display_surfaces_the_directory_guard_refusal"
+_DIR_MAKE = f"{_TAS}::test_the_orodruin_stratus_dir_make_target_mounts_the_cert_and_not_the_mi_assertion"
+_DIR_SANDBOX = f"{_TAS}::test_the_directory_executor_journals_with_the_sandbox_guarantee"
+_DIR_BOTH_CRED = f"{_TAS}::test_stratus_dir_env_refuses_both_a_secret_and_a_certificate"
+_DIR_ARM = f"{_TC}::test_directory_arming_requires_the_sandbox_but_not_the_closed_role"
+_TF_DELEG = f"{_TF}::test_the_lighthouse_delegation_needs_the_watch_principal"
+_HCR_ADDITIVE = f"{_HCR}::test_the_directory_rule_is_additive_and_bound_to_the_dedicated_backend"
 
 MUTANTS = [
     # ── La garde de run d'annuaire (annatar/engines/stratus.py) ──
@@ -182,6 +195,43 @@ MUTANTS = [
      "hold the audit workspace, so the watch could read outside the scope given (TEN2)", DIR_TF,
      'startswith(lower(var.dir_tenant_workspace_id), "${lower(var.dir_tenant_workspace_rg_id)}/providers/")',
      "true"),
+    # ── La 2ᵉ relecture 5.5 : armement d'annuaire, filet sandbox, dry-run CLI, Makefile, additive ──
+    ("M8800", "a misconfigured directory run is no longer refused before arming — it arms (and the "
+     "executor's bridge guard must catch it late) instead of refusing up front (TEN2)",
+     STRATUS_ENGINE_RUN, "            if directory_run:", "            if False:"),
+    ("M8892", "a directory arming drops the SANDBOX instead of read_stratus — the IMDS-block proof "
+     "is no longer required, so a directory run could reach Orodruin's identity (TEN2)", ORODRUIN,
+     '            readers = {k: v for k, v in READERS.items() if k != "stratus"}',
+     '            readers = {k: v for k, v in READERS.items() if k != "sandbox"}'),
+    ("M8893", "the directory phase net no longer requires the sandbox guarantee — a phase journals "
+     "without the IMDS block proven at arming (TEN2)", STRATUS_HOST,
+     '            if "sandbox" not in getattr(self._session, "guarantees", frozenset()):',
+     '            if "sandbox" in getattr(self._session, "guarantees", frozenset()):'),
+    ("M8894", "the directory guard is no longer checked in the CLI dry-run display — a misconfigured "
+     "dedicated tenant is not surfaced on a dry run (TEN2)", STRATUS_ENGINE_RUN,
+     '            if is_directory_technique(info["technique_id"]):', "            if False:"),
+    ("M8895", "the Makefile directory run no longer checks the certificate exists — it would run the "
+     "detonator with a missing/empty certificate mounted (TEN2)", MAKEFILE,
+     'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo',
+     'test -z "$(ORO_STRATUS_DIR_CERT)" || { echo'),
+    ("M8896", "the directory detonator mounts the MANAGED-IDENTITY assertion instead of the native "
+     "app's certificate — the cross-tenant run would carry the MI assertion (TEN2)", MAKEFILE,
+     "-v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro $(ORO_IMAGE)",
+     "-v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro $(ORO_IMAGE)"),
+    ("M8897", "a secret AND a certificate together is no longer refused — an ambiguous native-app "
+     "credential slips past instead of failing closed (TEN2)", STRATUS_ENGINE,
+     "    if secret and cert:", "    if secret and not cert:"),
+    ("M8898", "the Lighthouse definition is posed without the audit workspace set — the membership "
+     "precondition then has no workspace to check (TEN2)", DIR_TF,
+     '  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0',
+     '  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0'),
+    ("M8899", "the rg-in-subscription precondition is gone — the delegation's resource group need "
+     "not live in the dedicated subscription the definition scopes (TEN2)", DIR_TF,
+     'startswith(lower(var.dir_tenant_workspace_rg_id), "/subscriptions/${lower(var.dir_tenant_subscription_id)}/resourcegroups/")',
+     "true"),
+    ("M8900", "the bench directory rule reads the WRONG backend — azure_monitor (the real tenant) "
+     "instead of the dedicated tenant's workspace (TEN2)", CLIENT_RULES,
+     "monitoring_backend: dir_tenant", "monitoring_backend: azure_monitor"),
 ]
 
 TESTS = {
@@ -214,4 +264,14 @@ TESTS = {
     "M8797": _DIR_CP_IDENT,
     "M8798": _TF_LIGHTHOUSE_ASSIGN,
     "M8799": _TF_LIGHTHOUSE_ASSIGN,
+    "M8800": _DIR_PREARM,
+    "M8892": _DIR_ARM,
+    "M8893": _DIR_SANDBOX,
+    "M8894": _DIR_DRYCLI,
+    "M8895": _DIR_MAKE,
+    "M8896": _DIR_MAKE,
+    "M8897": _DIR_BOTH_CRED,
+    "M8898": _TF_DELEG,
+    "M8899": _TF_LIGHTHOUSE_ASSIGN,
+    "M8900": _HCR_ADDITIVE,
 }

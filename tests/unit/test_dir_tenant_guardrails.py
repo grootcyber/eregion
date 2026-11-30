@@ -162,9 +162,10 @@ def test_the_lighthouse_definition_grants_only_log_analytics_reader_on_the_subsc
     assert LOG_ANALYTICS_READER in block
     assert block.count("role_definition_id") == 1
     assert block.count("authorization {") == 1
-    # la portée de la définition est l'abonnement du tenant dédié, jamais la ressource workspace.
+    # la portée de la définition est l'abonnement du tenant dédié, jamais la ressource workspace
+    # (le workspace_id ne figure que dans le count, pas comme scope).
     assert 'scope = "/subscriptions/${var.dir_tenant_subscription_id}"' in block
-    assert "var.dir_tenant_workspace_id" not in block
+    assert "scope = var.dir_tenant_workspace_id" not in block
     # le tenant gestionnaire vient du data (jamais un GUID en dur), à l'identité de la watch.
     assert "managing_tenant_id = data.azurerm_subscription.current.tenant_id" in block
     assert "var.watch_principal_id" in block
@@ -177,9 +178,11 @@ def test_the_lighthouse_assignment_scopes_to_the_dedicated_workspace_resource_gr
     assert "azurerm.dir_tenant" in block
     assert "scope                    = var.dir_tenant_workspace_rg_id" in block
     assert "azurerm_lighthouse_definition.watch_reader[0]" in block
-    # une precondition vérifie que le workspace appartient à ce groupe de ressources.
-    assert "precondition" in block
+    # deux preconditions : le workspace appartient au groupe de ressources, et ce groupe appartient
+    # à l'abonnement du tenant dédié (celui que scope la définition).
+    assert block.count("precondition") == 2
     assert "startswith(lower(var.dir_tenant_workspace_id)" in block
+    assert 'startswith(lower(var.dir_tenant_workspace_rg_id), "/subscriptions/${lower(var.dir_tenant_subscription_id)}/resourcegroups/")' in block
 
 
 def test_the_lighthouse_delegation_needs_the_watch_principal():
@@ -191,6 +194,7 @@ def test_the_lighthouse_delegation_needs_the_watch_principal():
         assert 'var.watch_principal_id != ""' in block
         assert 'var.dir_tenant_subscription_id != ""' in block
         assert 'var.dir_tenant_workspace_rg_id != ""' in block
+        assert 'var.dir_tenant_workspace_id != ""' in block
 
 
 # ── (c) Les identités de test — synthétiques, aucune B2B vers le tenant réel ─────────────────

@@ -200,6 +200,7 @@ class Engine:
         # a technique off the closed allow-list, or a binary that is not the pinned one, must
         # never arm a contract or open an exercise window. The verified technique is carried in.
         stratus_resolved = None
+        directory_run = False
         if scenario.engine == "stratus":
             from annatar.engines.stratus import StratusError
             from annatar.engines.stratus import resolve as stratus_resolve
@@ -221,7 +222,8 @@ class Engine:
             from annatar.engines.stratus import (assert_directory_tenant,
                                                  is_directory_technique)
             technique_id = getattr(stratus_resolved, "technique_id", "")
-            if is_directory_technique(technique_id):
+            directory_run = is_directory_technique(technique_id)
+            if directory_run:
                 try:
                     assert_directory_tenant(os.environ, technique_id)
                 except RuntimeError as e:
@@ -230,10 +232,17 @@ class Engine:
 
         # Orodruin (eregion_core/orodruin.py): the contract before the target is even read.
         # Passive → the run touches nothing and says why. #1003: a Stratus run arms on the Stratus
-        # guarantees (the closed role, the sandbox); a VM run (or any other) on the base contract.
-        # StratusExecutor refuses a phase without them, so this flag cannot fail open.
+        # guarantees (the closed role, the sandbox); a DIRECTORY run (TEN2) on the sandbox alone
+        # (read_stratus set aside — it authenticates by the dedicated tenant's native app, not
+        # Orodruin's identity); a VM run (or any other) on the base contract. StratusExecutor
+        # refuses a phase without the sandbox proven, so neither flag can fail open.
         verdict, session = arm(run_id, "annatar", request=self.request,
                                for_stratus=scenario.engine == "stratus")
+        if directory_run:
+            # TEN2 (#857): a directory run arms on the sandbox guarantee ALONE (read_stratus set
+            # aside — it authenticates by the dedicated tenant's native app, not Orodruin's
+            # identity). Re-judge here, discarding the for_stratus verdict above.
+            verdict, session = arm(run_id, "annatar", request=self.request, for_directory=True)
         if session is None:
             console.print(f"[red]Orodruin passive — nothing touched:[/red] {outside(verdict.reasons())}")
             return RunOutcome(run_id, "unknown", error=f"passive: {verdict.reasons()}", refused=True)
@@ -1128,7 +1137,8 @@ class Engine:
                     f"{outside(resolved.substitute(p.get('verify', '')))} (expect {outside(p.get('expect'))})"
                 )
         elif scenario.engine == "stratus":
-            from annatar.engines.stratus import StratusError, describe
+            from annatar.engines.stratus import (StratusError, assert_directory_tenant,
+                                                 describe, is_directory_technique)
 
             try:
                 info = describe(scenario.engine_ref)
@@ -1141,6 +1151,16 @@ class Engine:
                 probe = info["graph_probe"]
                 console.print(f"  probe   : {probe.name} — GET {probe.read} "
                               f"(read-only, expect_absent={probe.expect_absent})")
+            # TEN2 (#857): a directory technique's guard holds even in a CLI --dry-run — a
+            # misconfigured dedicated tenant is surfaced here too (what changes/TEN2.md and the
+            # Makefile promise), not only once a real run reaches the executor.
+            if is_directory_technique(info["technique_id"]):
+                try:
+                    assert_directory_tenant(os.environ, info["technique_id"])
+                    console.print("  directory: dedicated tenant set, a GUID, distinct from the "
+                                  "real one (the guard would pass)")
+                except RuntimeError as e:
+                    console.print(f"  [red]directory refused:[/red] {outside(e)}")
         else:
             for i, step in enumerate(scenario.steps, 1):
                 console.print(f"  {i}. \\[{outside(step.get('action'))}] {outside(step.get('name', ''))}")

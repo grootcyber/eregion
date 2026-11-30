@@ -3289,7 +3289,7 @@
    "id": "a-tenant-annuaire-dedie",
    "composant": "annatar",
    "poste": "a-attaquer",
-   "nom": "The directory identity card runs only against a dedicated, throwaway tenant: a guard refuses the run unless the dedicated tenant is set, is a GUID, and differs from every real-tenant source (its inherited environment is stripped so the cross-tenant subprocess carries only the dedicated tenant's own native application — never Orodruin's managed identity, never the real tenant), the contract stays read-only on the real tenant, and the dedicated tenant's audit logs are read cross-tenant by an Azure Lighthouse delegation (definition on the subscription, assignment on a resource group holding only the audit workspace) — Terraform off by default, Jonathan applies",
+   "nom": "The directory identity card runs only against a dedicated, throwaway tenant: a guard refuses the run unless the dedicated tenant is set, is a GUID, and differs from every real-tenant source (its inherited environment is stripped so the cross-tenant subprocess carries only the dedicated tenant's own native application, with exactly one credential — never Orodruin's managed identity, never the real tenant); the run arms on the sandbox proof alone (IMDS blocked), the control-plane role set aside; the contract stays read-only on the real tenant; the dedicated tenant's audit logs are read cross-tenant by an Azure Lighthouse delegation (definition on the subscription, assignment on a resource group holding only the audit workspace); and the bench adds a separate directory-tenant detection rule, the shipped rule untouched — Terraform off by default, Jonathan applies",
    "etat": "main",
    "release": "0.7",
    "lots": [

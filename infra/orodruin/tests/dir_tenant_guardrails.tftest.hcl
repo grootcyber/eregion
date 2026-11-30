@@ -142,6 +142,24 @@ run "dir_tenant_refuses_a_workspace_outside_the_delegation_rg" {
   ]
 }
 
+# La precondition d'abonnement : un groupe de ressources de portée hors de l'abonnement du tenant
+# dédié (celui que scope la définition) fait échouer l'affectation.
+run "dir_tenant_refuses_a_workspace_rg_outside_the_subscription" {
+  command = plan
+
+  variables {
+    dir_tenant_guardrails_enabled = true
+    dir_tenant_id                 = "00000000-0000-0000-0000-0000000000d7"
+    dir_tenant_subscription_id    = "11111111-1111-1111-1111-111111111111"
+    dir_tenant_workspace_rg_id    = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg-dir-audit"
+    dir_tenant_workspace_id       = "/subscriptions/22222222-2222-2222-2222-222222222222/resourceGroups/rg-dir-audit/providers/Microsoft.OperationalInsights/workspaces/law-dir"
+  }
+
+  expect_failures = [
+    azurerm_lighthouse_assignment.watch_reader,
+  ]
+}
+
 # Activé sur un tenant dédié DISTINCT : les garde-fous se posent — la définition Lighthouse à
 # l'échelle de l'abonnement, l'affectation sur le groupe de ressources du workspace, le diagnostic
 # Entra, le groupe des identités de test. L'inverse exact du défaut.

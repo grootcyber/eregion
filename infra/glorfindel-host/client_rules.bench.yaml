@@ -276,25 +276,25 @@ rules:
                   and tostring(Execve[0]) matches regex @'^ *type=EXECVE msg=audit\([0-9]+\.[0-9]+:[0-9]+\): argc=4 a0="(/usr/bin/)?sudo" a1="-n" a2="journalctl" a3="--vacuum-time=14d"$')))
       | project TimeGenerated, Computer, _ResourceId, AuditEvent, Syscall, Execve
 
-  # entra-credential-added : la règle d'annuaire de RID2/#844 (ajout d'un identifiant à une
-  # application / un principal de service, lue dans AuditLogs — T1098.001), recopiée à l'identique
-  # de la base livrée, plus `monitoring_backend: dir_tenant` : au banc, cette règle de plan de
-  # contrôle / d'identité lit le workspace d'audit du TENANT DÉDIÉ (TEN2, #857) via le backend
-  # dédié de TEN3 (#1387, glorfindel/dedicated_backends.py), que la watch interroge par Lighthouse
-  # — jamais une carte de VM sur ce backend (conforme à TEN3). La base livrée ne nomme aucun backend
-  # (un test de TEN3 l'exige) ; seul le banc la lie au workspace dédié, par cette couche du client
-  # (elle gagne par nom, glorfindel/rule_layers.py). `base_sha256` est l'empreinte de la règle
-  # livrée d'où vient la copie : quand la base change, la watch écarte la copie et dit la dérive —
-  # la règle livrée tourne (et perd son branchement au backend dédié jusqu'à ce que la copie soit
-  # refaite, puis base_sha256 mis à jour). Décision TEN2, relecture 5.5.
-  - name: entra-credential-added
-    title: "Entra ID credential added"
+  # entra-credential-added-dir-tenant (TEN2, #857) : la détection d'annuaire au banc est ADDITIVE
+  # (décision du Driver, 2ᵉ relecture 5.5), PAS une copie override. La règle livrée
+  # `entra-credential-added` (RID2/#844, ajout d'un identifiant à une application / un principal de
+  # service, lue dans AuditLogs — T1098.001) reste INTACTE et lit le tenant RÉEL. Cette règle-ci, au
+  # nom propre, est une règle du client NOUVELLE (rule_layers._put rend « added » pour un nom
+  # nouveau — jamais de `base_sha256`, elle ne copie rien) : elle lit le workspace d'audit du TENANT
+  # DÉDIÉ via le backend dédié de TEN3 (#1387, glorfindel/dedicated_backends.py), que la watch
+  # interroge par Lighthouse. Règle de plan de contrôle / d'identité : jamais une carte de VM sur ce
+  # backend (conforme à TEN3). Un éventuel GUID dans la requête irait par `env_guids` (CAN2), jamais
+  # dans ce fichier (repo public). Sa requête est la même détection que la livrée ; seul le backend
+  # (donc le tenant lu) change.
+  - name: entra-credential-added-dir-tenant
+    title: "Entra ID credential added (dedicated tenant)"
     description: >
       Identifiant (secret, certificat, identifiant fédéré) ajouté à une application ou à un
-      principal de service — T1098.001 (Account Manipulation: Additional Cloud Credentials).
-      Seuil : chaque ajout réussi ; un retrait (ensemble nouveau inclus dans l'ancien) n'est
-      pas un constat. Exclusion : un pipeline de rotation connu s'exclut dans la couche du
-      client. (banc : lue sur le workspace du tenant dédié, backend dir_tenant, TEN2)
+      principal de service DANS LE TENANT DÉDIÉ — T1098.001 (Account Manipulation: Additional
+      Cloud Credentials). Détection ADDITIVE du banc (TEN2) : la règle livrée du même objet lit le
+      tenant réel ; celle-ci lit le workspace d'audit du tenant dédié (backend dir_tenant), jamais
+      une carte de VM. Seuil : chaque ajout réussi ; un retrait n'est pas un constat.
     enabled: true
     source: azure_entra
     ttp: T1098.001
@@ -302,7 +302,6 @@ rules:
     interval_s: 120
     expected_latency_s: 1800
     monitoring_backend: dir_tenant
-    base_sha256: ac8a00d5ffbadfde556f86bde45c9b48fc216d3ad2bc6b5656af2770ca1e07d9
     query: |
       AuditLogs
       | where TimeGenerated > ago(1h)

@@ -200,6 +200,42 @@ def test_check_still_arms_with_a_reader_set_that_has_no_stratus():
     assert orodruin.check(readers).armed
 
 
+# ── TEN2 (#857): a DIRECTORY arming — the sandbox ALONE, read_stratus set aside ──────────
+
+def _arm_all_hold(monkeypatch):
+    """Swap the module READERS so every base reader holds — the derivation path (readers=None) is
+    then hermetic and honours for_stratus / for_directory."""
+    for k in ("identity", "graph", "network"):
+        monkeypatch.setitem(orodruin.READERS, k, lambda: [])
+    monkeypatch.setitem(orodruin.READERS, "cap",
+                        lambda: ([], {"max_injections": 20, "max_run_s": 3600}))
+
+
+def test_directory_arming_requires_the_sandbox_but_not_the_closed_role(monkeypatch):
+    # Jonathan's decision: a directory run arms on the sandbox ALONE. read_stratus (the control-
+    # plane closed role) is set aside; the sandbox (IMDS blocked) is mandatory.
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "stratus",
+                        lambda: [orodruin._miss("stratus_not_cold", "x")])   # would block for_stratus
+    monkeypatch.setitem(orodruin.READERS, "sandbox", lambda: [])             # holds
+    assert orodruin.check(for_directory=True).armed          # armed: read_stratus ignored
+    assert not orodruin.check(for_stratus=True).armed        # a Stratus arming still needs it
+    # (i) R2b configured OR not, the directory run plays — but (ii) the sandbox stays mandatory:
+    monkeypatch.setitem(orodruin.READERS, "sandbox",
+                        lambda: [orodruin._miss("stratus_sandbox_open", "x")])
+    v = orodruin.check(for_directory=True)
+    assert not v.armed and [m["code"] for m in v.missing] == ["stratus_sandbox_open"]
+
+
+def test_arm_for_directory_carries_the_sandbox_guarantee_alone(monkeypatch):
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "stratus", lambda: [])
+    monkeypatch.setitem(orodruin.READERS, "sandbox", lambda: [])
+    verdict, session = orodruin.arm("r1", "annatar", for_directory=True)
+    assert session is not None and session.for_directory and not session.for_stratus
+    assert session.guarantees == frozenset({"sandbox"})
+
+
 # ── read_sandbox: the DOCKER-USER rule that cuts the IMDS from Stratus's network (pièce 3) ──
 
 _DROP = f"-A DOCKER-USER -s {orodruin.SANDBOX_NET} -d {orodruin.IMDS_ADDR}/32 -j DROP"

@@ -237,11 +237,20 @@ class StratusExecutor:
         from eregion_core.orodruin import Passive
         if self._session is None:
             raise Passive(f"stratus {phase} on {self.target}: no armed Orodruin contract")
-        # #1003 (the net under the for_stratus arming): a Stratus phase runs only from a contract
-        # armed WITH the Stratus guarantees — the sandbox that blocks the IMDS and the closed role,
-        # proven at arming. A base-contract session (Gothmog, a VM run, or a Stratus run whose
-        # arming forgot the flag) is refused here, so the scoping cannot fail open.
-        if not getattr(self._session, "for_stratus", False):
+        # #1003 (the net under the arming): a phase runs only from a contract armed with the
+        # sandbox that blocks the IMDS, proven at arming. For a DIRECTORY run (TEN2) the net reads
+        # the GUARANTEE, not a flag: the session must carry "sandbox" (armed for_directory, or
+        # for_stratus which includes it) — read_stratus's closed role is set aside for a directory
+        # run. For a control-plane run it still requires the full Stratus guarantees (for_stratus).
+        # A base-contract session (Gothmog, a VM run, or an arming that forgot the flag) is refused,
+        # so the scoping cannot fail open.
+        directory = is_directory_technique(self.resolved.technique_id)
+        if directory:
+            if "sandbox" not in getattr(self._session, "guarantees", frozenset()):
+                raise Passive(f"stratus {phase} on {self.target}: the Orodruin contract was not "
+                              "armed with the sandbox guarantee — the IMDS block is unproven for "
+                              "this directory run")
+        elif not getattr(self._session, "for_stratus", False):
             raise Passive(f"stratus {phase} on {self.target}: the Orodruin contract was not armed "
                           "with the Stratus guarantees — the sandbox and the closed role are "
                           "unproven for this run")

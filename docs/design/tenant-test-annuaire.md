@@ -149,3 +149,10 @@ Figés quand le code viendra : le contrôle **tenant dédié ≠ réel** (refus 
 3. **Ordre : les deux d'un bloc.** Le tenant + l'identité (jouer la technique, run réussi) **et** la détection (§ 5) sont livrés ensemble, une seule bascule — pas en incrémental.
 
 La création du tenant (payant, sous Tenant Creator) et le run au banc restent de la main de Jonathan, plus tard.
+
+## Décisions tranchées par Jonathan (2ᵉ relecture, au code)
+
+1. **L'armement d'un run d'annuaire : bac à sable obligatoire, Stratus laissé de côté.** Un run d'annuaire s'arme sur la **preuve du bac à sable** (IMDS coupé dans le réseau du détonateur) **seule** ; `read_stratus` (le rôle ARM du plan de contrôle de R2b) est **écarté** — l'auth passe par l'application native du tenant dédié, pas l'identité d'Orodruin, et aucun abonnement dédié n'est nommé. Un armement `for_directory` propre (jamais `for_stratus`) ; le filet de l'exécuteur vérifie la **garantie** sandbox, pas un drapeau. Sans R2b, l'armement exige quand même la preuve sandbox (refus si l'IMDS n'est pas coupé). Le contrat `for_stratus` de R2b/R2c et `GRAPH_READ_ONLY`/`assess_graph` restent inchangés.
+2. **Détection additive, pas une copie override.** Le banc ajoute une **nouvelle** règle `entra-credential-added-dir-tenant` (`monitoring_backend: dir_tenant`) qui lit le tenant dédié ; la règle livrée `entra-credential-added` reste intacte et lit le tenant réel. Les deux tournent côte à côte (un GUID éventuel par `env_guids`, CAN2, jamais dans le dépôt).
+3. **Un seul credential pour l'application native** (un secret OU un certificat, jamais les deux) ; le certificat est monté en lecture seule dans le **seul** détonateur, l'assertion de la MI n'est ni tirée ni montée pour un run d'annuaire.
+4. **Portée Lighthouse** : définition sur l'abonnement, affectation sur le groupe de ressources du workspace, avec deux `precondition` (le workspace appartient au groupe ; le groupe appartient à l'abonnement dédié).

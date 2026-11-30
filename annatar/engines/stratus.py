@@ -523,6 +523,11 @@ def stratus_dir_env(environ: Mapping[str, str], *, technique_id: str) -> dict[st
             f"({STRATUS_DIR_CLIENT_ID_ENV} and one of {STRATUS_DIR_CLIENT_SECRET_ENV} / "
             f"{STRATUS_DIR_CERT_PATH_ENV}) — refusing to fall back to the managed identity or the "
             "real tenant (fail closed)")
+    if secret and cert:
+        raise RuntimeError(
+            f"both {STRATUS_DIR_CLIENT_SECRET_ENV} and {STRATUS_DIR_CERT_PATH_ENV} are set — give "
+            "the native application EXACTLY ONE credential (a secret OR a certificate), never both "
+            "(fail closed: an ambiguous credential is a configuration error)")
     # Differ from EVERY inherited client id (Orodruin's managed identity AND R2b's control-plane
     # identity) — compared across all of _MI_CLIENT_SRC, not just the first set: a system-assigned
     # identity sets no ARM_/AZURE_CLIENT_ID, but EREGION_STRATUS_CLIENT_ID may still be present.

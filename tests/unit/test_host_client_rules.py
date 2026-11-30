@@ -32,7 +32,7 @@ NAME = "sudo-privilege-escalation"
 CANARY = "nsg-change-outside-glorfindel"      # CAN2: its appid from the environment of H0's watch
 SIGNIN = "entra-sp-unusual-signin"             # CAN3: the same variable
 AUDITD = "auditd-sensitive-root-command"       # WL2: bree's journalctl routine
-ENTRA = "entra-credential-added"               # TEN2: RID2's directory rule bound to dir_tenant
+ENTRA = "entra-credential-added-dir-tenant"    # TEN2: a NEW client rule (added, not an override)
 IP = "192.0.2.10"   # TEST-NET-1: no machine answers there
 APPROVED = {"name": "log-clearing", "ttp": "T1070.002", "assets": ["auto"], "monitoring_backends": ["law-main"],
             "query": 'Syslog\n| where SyslogMessage has "rm -f /var/log"\n'}
@@ -165,8 +165,11 @@ def test_a_disable_of_the_same_name_on_h0_does_not_stop_the_pushed_rule(tmp_path
     cfg = load_config(shipped_rules_path(), client_layer=layer)
     [rule] = [r for r in cfg.rules if r.name == NAME]
     assert rule.layer == "client" and rule.query == yaml.safe_load(BENCH.read_text())["rules"][0]["query"]
-    # The canary's copies need their GUID (none here: set aside); WL2's and TEN2's copies need none.
-    assert sorted(cfg.overrides) == sorted([NAME, AUDITD, ENTRA]) and cfg.disabled_base == [] and cfg.drifted == []
+    # The canary's copies need their GUID (none here: set aside); WL2's copy needs none. TEN2's
+    # entra rule is ADDED under its own name (not an override of a shipped rule), so it is not in
+    # overrides.
+    assert sorted(cfg.overrides) == sorted([NAME, AUDITD]) and cfg.disabled_base == [] and cfg.drifted == []
+    assert ENTRA in {r.name for r in cfg.rules}   # the added directory rule still loads
 
 
 def test_the_target_waits_on_the_host_key_check():
@@ -202,6 +205,20 @@ def test_merge_replaces_by_name_and_keeps_every_other_entry(tmp_path):
     assert [r["name"] for r in data["rules"]] == ["log-clearing", NAME, CANARY, SIGNIN, AUDITD, ENTRA]
     assert data["rules"][1]["interval_s"] == 30 and data["assets"] == [{"name": "a", "type": "azure_vm"}]
     assert not list(tmp_path.glob(".out.yaml.*"))
+
+
+def test_the_directory_rule_is_additive_and_bound_to_the_dedicated_backend():
+    # TEN2 round-2 B: the bench detection of the directory technique is ADDITIVE — a NEW client rule
+    # bound to the dedicated backend, never a copy (no base_sha256). The shipped rule stays intact.
+    rules = {r["name"]: r for r in yaml.safe_load(BENCH.read_text())["rules"]}
+    r = rules[ENTRA]
+    assert r["monitoring_backend"] == "dir_tenant"   # reads the dedicated tenant's workspace
+    assert "base_sha256" not in r                     # a new rule, not a copy of a shipped one
+    assert r["source"] == "azure_entra" and r["ttp"] == "T1098.001"
+    # the shipped rule of the same object stays untouched (real tenant, no backend named):
+    from glorfindel.detection_rules import _named, _read_layer, shipped_rules_path
+    shipped = {x["name"]: x for x in _named(_read_layer(shipped_rules_path()).get("rules"))}
+    assert "monitoring_backend" not in shipped["entra-credential-added"]
 
 
 @pytest.mark.parametrize("content", [
