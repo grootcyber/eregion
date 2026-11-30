@@ -1,8 +1,9 @@
 """The console's judging gestures (observation, docs/observation.md) — out of api.py (its ceiling, WCH1): a verdict
 and why a « wrong » (VRD1), a verdict proposed on an exercise confirmed or refused (VP1), the Skip (JUG6, #1304), a
 verdict on a hypothesis and a lesson of the client's layer accepted (ENQ6a, #1312) — and what the enquiry's base
-learned, read only. Each gesture writes the cards' store of this host, as the CLI and the bot do
-(glorfindel/escalations.py); none writes in Azure.
+learned, read only —, and the answer to an exception of the gate proposed after three false alarms (PRT3, #1308).
+Each gesture writes the cards' store of this host, as the CLI and the bot do (glorfindel/escalations.py); none
+writes in Azure.
 """
 from __future__ import annotations
 
@@ -43,6 +44,21 @@ async def refuse_proposed(esc_id: str, body: dict) -> dict:
     except (KeyError, ValueError) as exc:
         return {"error": str(exc).strip("'")}
     return {"ok": True}
+
+
+@router.post("/api/escalations/{esc_id}/exception")
+async def answer_exception(esc_id: str, body: dict) -> dict:
+    """PRT3: the exception proposed on a card accepted or refused (``escalations.answer_exception``) — only the
+    answer is written; the watch takes it at its next pass and writes the exception in its own state."""
+    from glorfindel import escalations as esc_module
+    answer = str((body or {}).get("answer", ""))
+    if answer not in ("accept", "refuse"):
+        return {"error": "answer must be accept or refuse"}
+    try:
+        e = esc_module.answer_exception(esc_id, answer == "accept", str((body or {}).get("note", ""))[:300])
+    except (KeyError, ValueError) as exc:
+        return {"error": str(exc).strip("'")}
+    return {"ok": True, "answer": e["gate_exception"]["answer"]}
 
 
 @router.post("/api/escalations/{esc_id}/skip")

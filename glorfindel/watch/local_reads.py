@@ -38,6 +38,13 @@ class LocalReads:
         # VP1b: a card the pass cannot assess is skipped and said once, here — the others still proposed.
         proposed_verdict.refresh(self.runs_dir, say=lambda text: self._say_channel(f"Verdict proposé : {text}"))
 
+    def _gate_exceptions(self) -> None:
+        """PRT3 (#1308): every minute, the gate's exceptions — those at their seven days ended, the answers
+        given on their cards taken, one proposed where three « False alarm » verdicts stand on one VM, rule and
+        motif (glorfindel/gate_exceptions.py). Local; written by the watch alone, in its state."""
+        from glorfindel import gate_exceptions
+        gate_exceptions.refresh(dry_run=self.dry_run, say=lambda text: self._say_channel(f"Exceptions : {text}"))
+
     def _learn(self) -> None:
         """ENQ6a (#1312): every minute, the verdicts per hypothesis, the cards' verdicts, the bench's
         confirmed verdicts (VP1) and the dossiers' facts reported in the enquiry's base, appended and never

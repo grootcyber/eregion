@@ -1988,9 +1988,11 @@ Tranchées le même jour, hors de la note. Chacune a son lot ; la note n'en gard
   dépense de la watch, sauf si l'opérateur pose une limite chez son fournisseur ; Eregion n'en exige pas
   (DOC9). Le fournisseur plafonne au palier de l'organisation, ou plus bas si l'opérateur y pose une
   limite, ce que la doc recommande contre les abus
-  ([`operations.md`](../operations.md), « Ce que le disjoncteur ne borne pas »). **PRT3** : la porte qui trie (la criticité de l'objet, le déjà traité), et
-  des exceptions proposées à deux niveaux, datées, cassées par un saut de volume ou une technique grave ;
-  jamais le silence. La couche du client de la Q3 en reprend la forme : étroite et datée (§3.4).
+  ([`operations.md`](../operations.md), « Ce que le disjoncteur ne borne pas »). **PRT3**, fait (#1308) : la porte qui trie (la gravité, puis la criticité
+  de l'objet, puis le déjà traité, puis l'arrivée), et des exceptions proposées après trois fausses alertes
+  (décisions du 29/11) — étroites (une VM, une règle, un motif), dans l'état de la watch, jamais la graine ;
+  sept jours ; cassées par un saut de volume, une technique grave ou un motif différent ; jamais le silence
+  ([`glorfindel.md`](../glorfindel.md), « La porte qui trie »). La couche du client de la Q3 en reprend la forme : étroite et datée (§3.4).
 - **DJA1, le disjoncteur des actions disruptives** : au-delà d'un nombre d'isolements ou de blocages
   autonomes dans une fenêtre, sur tout le parc, l'autonomie se suspend (des cartes seulement, une
   alerte critique) ; une carte « c'est réel ? » la rend **pour cet incident seulement**, puis le
