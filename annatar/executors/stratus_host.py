@@ -16,7 +16,8 @@ import subprocess
 from dataclasses import dataclass
 
 from annatar.console import console, outside
-from annatar.engines.stratus import (ResolvedTechnique, airgap_env, azure_provider_env,
+from annatar.engines.stratus import (ResolvedTechnique, airgap_env, assert_directory_tenant,
+                                      azure_provider_env, is_directory_technique, stratus_dir_env,
                                       stratus_run_env)
 
 
@@ -45,6 +46,35 @@ _DEFAULTS = {
 
 # A Stratus phase can provision/destroy cloud infrastructure; give it room, but bounded.
 PHASE_TIMEOUT_S = 900
+
+# TEN2 (#857): for a DIRECTORY run the inherited environment is CLEANED before the dedicated
+# tenant's credential is layered on — the Stratus subprocess must authenticate cross-tenant as the
+# native application alone, never carry anything that points at the real tenant or Orodruin's
+# identity. Dropped: every ARM_* / AZURE_* (the managed-identity directives ARM_USE_MSI/ARM_USE_OIDC,
+# the subscription AZURE_SUBSCRIPTION_ID, the federated assertion AZURE_FEDERATED_TOKEN_FILE /
+# ARM_OIDC_TOKEN_FILE_PATH, and any inherited client credential — stratus_dir_env re-adds only the
+# dedicated tenant's), the real tenant EREGION_TENANT_ID, and R2b's own EREGION_STRATUS_* (the
+# control-plane subscription, client id and host-fetched assertion file — never pulled nor mounted
+# for a directory run). The dedicated certificate reaches the subprocess only through
+# stratus_dir_env (ARM_/AZURE_CLIENT_CERTIFICATE_PATH), mounted read-only into the one detonator.
+_DIR_DROP_PREFIXES = ("ARM_", "AZURE_")
+_DIR_DROP_NAMES = frozenset({
+    "EREGION_TENANT_ID",
+    # R2b's control-plane (federated) identity — not the directory one (EREGION_STRATUS_DIR_*).
+    "EREGION_STRATUS_SUBSCRIPTION",
+    "EREGION_STRATUS_CLIENT_ID",
+    "EREGION_STRATUS_ASSERTION_FILE",
+})
+
+
+def _directory_base_env(environ) -> dict[str, str]:
+    """The inherited environment with everything that points at the real tenant, the bench
+    subscription or Orodruin's/R2b's identity removed (TEN2) — the base a directory run layers the
+    dedicated tenant's credential over."""
+    return {
+        k: v for k, v in environ.items()
+        if not k.startswith(_DIR_DROP_PREFIXES) and k not in _DIR_DROP_NAMES
+    }
 
 
 @dataclass
@@ -188,6 +218,17 @@ class StratusExecutor:
         overrides = airgap_env(self._ensure_run_home(),
                                terraform_binary=self._staged_terraform(),
                                terraformrc=self.layout.terraformrc)
+        # TEN2 (#857): a DIRECTORY technique authenticates as its dedicated tenant's native
+        # application (cross-tenant, never Orodruin's managed identity nor the real tenant); the
+        # guard inside stratus_dir_env refuses before any cloud call if the dedicated tenant is
+        # unset or equals the real one. A control-plane technique keeps R2b's path.
+        if is_directory_technique(self.resolved.technique_id):
+            # The dedicated tenant's native app alone — over a CLEANED base (no real tenant, no
+            # bench subscription, no managed-identity / R2b assertion). stratus_dir_env runs the
+            # guard first (refuse before any cloud call) and re-adds only the directory credential
+            # (incl. the read-only certificate path, mounted into the one detonator).
+            identity = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
+            return {**_directory_base_env(os.environ), **overrides, **identity}
         identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
         return {**os.environ, **overrides, **identity}
 
@@ -196,11 +237,20 @@ class StratusExecutor:
         from eregion_core.orodruin import Passive
         if self._session is None:
             raise Passive(f"stratus {phase} on {self.target}: no armed Orodruin contract")
-        # #1003 (the net under the for_stratus arming): a Stratus phase runs only from a contract
-        # armed WITH the Stratus guarantees — the sandbox that blocks the IMDS and the closed role,
-        # proven at arming. A base-contract session (Gothmog, a VM run, or a Stratus run whose
-        # arming forgot the flag) is refused here, so the scoping cannot fail open.
-        if not getattr(self._session, "for_stratus", False):
+        # #1003 (the net under the arming): a phase runs only from a contract armed with the
+        # sandbox that blocks the IMDS, proven at arming. For a DIRECTORY run (TEN2) the net reads
+        # the GUARANTEE, not a flag: the session must carry "sandbox" (armed for_directory, or
+        # for_stratus which includes it) — read_stratus's closed role is set aside for a directory
+        # run. For a control-plane run it still requires the full Stratus guarantees (for_stratus).
+        # A base-contract session (Gothmog, a VM run, or an arming that forgot the flag) is refused,
+        # so the scoping cannot fail open.
+        directory = is_directory_technique(self.resolved.technique_id)
+        if directory:
+            if "sandbox" not in getattr(self._session, "guarantees", frozenset()):
+                raise Passive(f"stratus {phase} on {self.target}: the Orodruin contract was not "
+                              "armed with the sandbox guarantee — the IMDS block is unproven for "
+                              "this directory run")
+        elif not getattr(self._session, "for_stratus", False):
             raise Passive(f"stratus {phase} on {self.target}: the Orodruin contract was not armed "
                           "with the Stratus guarantees — the sandbox and the closed role are "
                           "unproven for this run")
@@ -242,6 +292,11 @@ class StratusExecutor:
         subprocess runs in the detonator when ``_detonate`` is set (sidecar), else here. In dry_run
         nothing starts; the argv is shown."""
         phase = self.resolved.phase(name)
+        # TEN2 (#857): a directory technique refuses on the bridge — before journaling, before
+        # delegating to the detonator, before any cloud call, AND even in dry_run (a misconfigured
+        # dedicated tenant is a configuration error worth surfacing on a dry run too) — unless the
+        # dedicated tenant is set, a GUID, and differs from every real tenant. Inert otherwise.
+        assert_directory_tenant(os.environ, self.resolved.technique_id)
         if self.dry_run:   # nothing runs, so nothing is journaled against the contract
             console.print(f"  [yellow]DRY RUN[/yellow] stratus {name}: {outside(' '.join(phase.argv))}")
             return ""

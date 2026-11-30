@@ -867,18 +867,31 @@ READERS = {"identity": read_identity, "graph": read_graph, "network": read_netwo
 # A Stratus phase is refused all the same if its session was not armed with them (stratus_host.py),
 # so forgetting the flag fails closed, never open.
 STRATUS_GUARANTEES = ("stratus", "sandbox")
+# TEN2 (#857): a DIRECTORY run (an Entra ID technique in the dedicated tenant) arms on the SANDBOX
+# guarantee ALONE — the IMDS must be blocked from the detonator's network, so a compromised Stratus
+# library cannot reach Orodruin's managed identity — but NOT on ``stratus`` (read_stratus's control-
+# plane ARM role is moot: the directory run authenticates by the dedicated tenant's native
+# application, not Orodruin's identity, and names no dedicated SUBSCRIPTION). Decision (Jonathan):
+# sandbox mandatory, Stratus's dedicated-role read set aside. Never relaxes the base contract.
+DIRECTORY_GUARANTEES = ("sandbox",)
 
 
-def check(readers: dict | None = None, *, for_stratus: bool = False) -> Verdict:
+def check(readers: dict | None = None, *, for_directory: bool = False,
+          for_stratus: bool = False) -> Verdict:
     """The contract's guarantees read, nothing written. Armed only if all hold; a reader that
     fails makes its guarantee missing (fail closed). ``for_stratus`` adds the Stratus guarantees
-    (the closed role, the sandbox) — only an arming for a Stratus run asks for them; the base
-    contract (orodruin-check, Gothmog, an Annatar VM run, the drill) does not (G1, #1003)."""
+    (the closed role, the sandbox); ``for_directory`` adds the sandbox ALONE (TEN2, § 4) — only an
+    arming for such a run asks for them; the base contract (orodruin-check, Gothmog, an Annatar VM
+    run, the drill) does not (G1, #1003)."""
     if readers is None:
-        # Derived from the current READERS (so a test that swaps READERS is honoured), minus the
-        # Stratus guarantees unless this arming is for a Stratus run.
-        readers = READERS if for_stratus else {k: v for k, v in READERS.items()
-                                               if k not in STRATUS_GUARANTEES}
+        # Derived from the current READERS (so a test that swaps READERS is honoured). A directory
+        # run (TEN2) keeps the sandbox but sets ``stratus`` aside; otherwise the Stratus guarantees
+        # are in only for a Stratus run, and never for the base contract.
+        if for_directory:
+            readers = {k: v for k, v in READERS.items() if k != "stratus"}
+        else:
+            readers = READERS if for_stratus else {k: v for k, v in READERS.items()
+                                                   if k not in STRATUS_GUARANTEES}
     missing: list[dict] = []
     notes: list[dict] = []
     cap: dict = {}
@@ -1002,6 +1015,14 @@ class Session:
     # sandbox). A Stratus phase refuses without it (annatar/executors/stratus_host.py) — the net
     # that keeps the for_stratus arming from failing open if a path forgets the flag.
     for_stratus: bool = False
+    # TEN2 (#857): a DIRECTORY run, armed on the sandbox guarantee alone (read_stratus set aside).
+    # A marker only — no scoping logic reads it; the net in stratus_host.py relies on ``guarantees``
+    # (the sandbox actually proven), never this flag, so a session cannot fail open by a stray True.
+    for_directory: bool = False
+    # The extra guarantees this session was armed on, beyond the base contract (TEN2): the net in
+    # annatar/executors/stratus_host.py reads this, not a flag alone — a directory phase runs only
+    # when the sandbox was actually proven ("sandbox" in guarantees).
+    guarantees: frozenset = frozenset()
 
     def _journal(self, record: dict) -> None:
         if self.request:
@@ -1038,19 +1059,29 @@ class Session:
 
 
 def arm(run_id: str, injector: str, verdict: Verdict | None = None,
-        request: str = "", *, for_stratus: bool = False) -> tuple[Verdict, Session | None]:
+        request: str = "", *, for_directory: bool = False,
+        for_stratus: bool = False) -> tuple[Verdict, Session | None]:
     """The gate at the start of a run: a session only when the contract holds. ``request``: the
     request this run is a wire of (DG-b), written on each line of the journal. ``for_stratus``: a
-    Stratus run — the contract is also armed on the Stratus guarantees, and the session carries
-    that so a Stratus phase refuses without them (stratus_host.py)."""
-    # A for_stratus arming always judges the guarantees itself (ORG1): a caller's pre-computed
-    # verdict (the drill's) is honoured only for a base arming, so a supplied base verdict can
-    # never mark a Stratus session without the closed role and the sandbox actually proven.
+    Stratus run — the contract is also armed on the Stratus guarantees. ``for_directory`` (TEN2): a
+    directory run — armed on the sandbox guarantee alone (read_stratus set aside). The session
+    carries the guarantees so a phase refuses without the sandbox proven (stratus_host.py)."""
+    # A for_stratus / for_directory arming always judges the guarantees itself (ORG1): a caller's
+    # pre-computed verdict (the drill's) is honoured only for a base arming, so a supplied base
+    # verdict can never mark a guarded session without the sandbox (and closed role) actually proven.
+    # TEN2: a directory arming ALWAYS re-judges the sandbox here (never a supplied verdict), before
+    # the Stratus/base gate below, which then no-ops because the verdict is already set.
+    if for_directory:
+        verdict = check(for_directory=True)
     if for_stratus or verdict is None:
         verdict = check(for_stratus=for_stratus)
     if not verdict.armed:
         return verdict, None
+    # for_directory first: a directory run proved only the sandbox (never the closed role).
+    guarantees = (frozenset(DIRECTORY_GUARANTEES) if for_directory
+                  else frozenset(STRATUS_GUARANTEES) if for_stratus else frozenset())
     return verdict, Session(run_id, injector, verdict.cap["max_injections"], request=request,
+                            for_directory=for_directory, guarantees=guarantees,
                             for_stratus=for_stratus)
 
 

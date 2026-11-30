@@ -133,17 +133,23 @@ def test_the_bench_layer_replaces_the_shipped_rule_said_and_without_drift(tmp_pa
     # WL2's copy (test_bench_auditd_routine.py) takes none; the overrides in the base's order.
     replaced = (NAME, "auditd-sensitive-root-command", *canary)
     assert cfg.overrides == list(replaced) and cfg.drifted == [] and cfg.disabled_base == []
-    # …and the notes in the layer's.
-    assert cfg.notes == [f"règle de base « {n} » remplacée par celle de la couche du client"
-                         for n in (NAME, *canary, "auditd-sensitive-root-command")]
+    # …and the notes in the layer's — plus TEN2's additive directory rule, disabled here because its
+    # dedicated backend (dir_tenant) is not declared in this config (TEN3 says so, the refusal said).
+    assert cfg.notes == [
+        f"règle de base « {n} » remplacée par celle de la couche du client"
+        for n in (NAME, *canary, "auditd-sensitive-root-command")
+    ] + ["rule 'entra-credential-added-dir-tenant': dedicated backend 'dir_tenant' absent from "
+         "glorfindel-config.yaml (monitoring_backends) — rule disabled; a dedicated backend is "
+         "never replaced by another workspace (TEN3)"]
     # The base itself is untouched: an update of Glorfindel replaces it, never this layer.
     assert "celebrimbor" not in shipped_rules_path().read_text()
 
 
 def test_the_bench_layer_holds_this_rule_the_canary_s_and_the_auditd_copy_alone():
     data = yaml.safe_load(BENCH.read_text())
-    assert set(data) == {"rules"} and list(CLIENT) == [NAME, "nsg-change-outside-glorfindel",
-                                                       "entra-sp-unusual-signin", "auditd-sensitive-root-command"]
+    assert set(data) == {"rules"} and list(CLIENT) == [
+        NAME, "nsg-change-outside-glorfindel", "entra-sp-unusual-signin",
+        "auditd-sensitive-root-command", "entra-credential-added-dir-tenant"]
 
 
 # ── The cron passes; the shipped rule still sees it ─────────────────────────────────
