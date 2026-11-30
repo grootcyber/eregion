@@ -421,6 +421,7 @@ def test_the_journal_not_written_counts_the_day_full_but_for_the_graves_reserve_
     def full(path, line):
         raise OSError(28, "No space left on device")
 
+    real = model_spend.append
     monkeypatch.setattr(model_spend, "append", full)
     _spend(ledger, _grave(), 0.2)
     _spend(ledger, _grave("vm-example-02"), 0.2)
@@ -429,7 +430,7 @@ def test_the_journal_not_written_counts_the_day_full_but_for_the_graves_reserve_
     cards = [c for c in _cards() if "journal of calls not written" in c["reason"]]
     assert len(cards) == 1 and "the graves keep their reserve" in cards[0]["reason"]
     assert "not written" in ledger.said()
-    monkeypatch.undo()
+    monkeypatch.setattr(model_spend, "append", real)     # the disk freed: the restart reads the count kept
     assert _ledger(tmp_path).judge(_det(), 1).kind == "card"
 
 
