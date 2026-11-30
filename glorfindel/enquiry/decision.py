@@ -154,12 +154,17 @@ def _section_fiche(fiche: knowledge.Fiche | None, enquete: dict) -> list[str]:
     par_id = {h.id: h for h in fiche.hypotheses}
     out = [f"\n## La fiche {fiche.technique} — {fiche.nom}" + (" (technique grave)" if fiche.grave else ""),
            "Ce que la technique laisse voir, en général, avec ses sources — jamais l'état de cette VM."]
-    for v in knowledge.vue_modele(fiche, ()):                 # never a hypothesis proposed nor withdrawn
+    # ENQ6b (#1349): the cycle's snapshot of what the base learned, its switch on — else None, the seed alone.
+    from glorfindel.enquiry import appris_modele as am
+    appris = enquete.get("appris") if isinstance(enquete.get("appris"), dict) else None
+    vues = knowledge.vue_modele(fiche, ())                    # never a hypothesis proposed nor withdrawn
+    for v in vues:
         h = par_id[v.id]
-        out.append(f"- {v.id} [{v.etat}] sens {v.sens}, effet {v.effet} : {v.enonce} — lectures : "
+        out.append(f"- {v.id} [{am.etat(appris, v)}] sens {v.sens}, effet {v.effet} : {v.enonce} — lectures : "
                    f"{', '.join(h.lectures)}"
-                   + (f" ; verdict du code sur ce cycle : {code.get(v.id, INCONNU)}" if h.predicat else ""))
-    return out
+                   + (f" ; verdict du code sur ce cycle : {code.get(v.id, INCONNU)}" if h.predicat else "")
+                   + am.suffixe(appris, v.id))
+    return out + am.lignes_couche(appris, {v.id for v in vues})
 
 
 def _bloc(x: dict) -> list[str]:

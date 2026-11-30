@@ -762,6 +762,16 @@ briques:
     issue: 1312
     doc: docs/raisonnement.md
 
+  - id: g-enquete-appris-au-modele
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "What the enquiry learned, shown to the model behind a switch off by default: off, the model sees the seed, to the byte, and nothing of the base is read; on, the base read once per cycle, the enquiry's turns and the decision shown the same sheet: each hypothesis's learned state and one line of the bench's and the human verdicts' lessons, their count and last date, never a weight, nothing of the model, the guest or the dossier, nothing that relaxes without a human's accord, about 120 characters; the client's layer accepted for this VM and this rule, in force, dated, which never relaxes the containment of a grave technique; any other value refused at the start; switched on only after the harness's session and the maintainer's end-to-end run"
+    etat: main
+    release: "0.7"
+    lots: [ENQ6b]
+    issue: 1349
+    doc: docs/raisonnement.md
+
   - id: g-enquete-coffre-identifiant
     composant: glorfindel
     poste: g-enqueter

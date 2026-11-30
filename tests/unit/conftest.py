@@ -170,7 +170,7 @@ def fake_anthropic_key(monkeypatch):
     monkeypatch.delenv("GLORFINDEL_LATERAL", raising=False)
     # ENQ5b: the enquiry's switch (GLORFINDEL_ENQUIRY) and its T, N never come from the developer's shell —
     # `fixed`, today's enquiry and decision; a test that wants the loop sets it.
-    for name in ("GLORFINDEL_ENQUIRY", "GLORFINDEL_ENQUIRY_T_S", "GLORFINDEL_ENQUIRY_N"):
+    for name in ("GLORFINDEL_ENQUIRY", "GLORFINDEL_ENQUIRY_T_S", "GLORFINDEL_ENQUIRY_N", "GLORFINDEL_ENQUIRY_LEARNED"):
         monkeypatch.delenv(name, raising=False)
 
 
