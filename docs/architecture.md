@@ -496,8 +496,8 @@ flowchart LR
     C -->|oui| S{"isoler, bloquer :<br/>signal caractérisé ?"}
     S -->|non| E3["uncharacterized_signal"]
     S -->|oui| CO{"isoler, bloquer :<br/>une ligne que la VM écrit<br/>prouvée par une autre source,<br/>pour cette VM et cette adresse ?"}
-    CO -->|"pas encore, illisible"| ECP["corroboration_pending<br/>(SEC-A3b, un clic)"]
-    CO -->|"une source dit non,<br/>aucune source"| ECR["uncorroborated_signal<br/>(jamais en un clic)"]
+    CO -->|"pas encore, illisible,<br/>aucune source"| ECP["corroboration_pending<br/>(SEC-A3b, un clic)"]
+    CO -->|"une source dit non,<br/>une autre cible"| ECR["uncorroborated_signal<br/>(jamais en un clic)"]
     ECP -.->|"pas encore : l'attente,<br/>au plus wait_s (SEC-A3c)"| W{"la preuve<br/>avant l'échéance ?"}
     W -.->|"oui : un second signal,<br/>classe basse, tout le chemin"| LLM
     W -.->|"non"| ECR

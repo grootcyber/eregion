@@ -257,7 +257,8 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
    cible** : il porte l'adresse et le `resource_id` qu'il prouve. La garde les compare à ce que
    l'action viserait : l'adresse que `block_suspicious_ip` bloquerait (`_extract_suspicious_ip`,
    `glorfindel/agent.py:1881`, la même lecture que `execute_action`), la VM que `isolate_vm`
-   isolerait. Un écart, et l'action est retenue. Sur une action disruptive autonome dont le verdict
+   isolerait. Un écart, et l'action est retenue, sur une carte `uncorroborated_signal`, jamais approuvable en
+   un clic (décision de Jonathan du 30/11 : la preuve ne porte pas sur ce que l'action viserait). Sur une action disruptive autonome dont le verdict
    n'est ni `corroborated` ni `not_required` pour cette cible, elle met `escalate = True` et
    `held_by = "corroboration"`.
 
@@ -323,7 +324,7 @@ L'étape ne conclut jamais sans lignes (A0). Chaque cas a son statut, et son tex
 | la preuve peut encore arriver, dans le délai d'attente de la source | `pending` | carte tout de suite ; l'action peut suivre (§3.6) |
 | la lecture échoue (droit refusé, blob illisible, enregistrement mal formé), est coupée à sa borne, ou le plafond est atteint | `unknown` | carte |
 | **la source est muette** : aucun enregistrement de flux pour l'interface de la VM depuis plusieurs minutes, quel que soit le port ou l'adresse (CR6) | `unknown` (« source muette ») | carte |
-| aucune source déclarée pour cette famille | `uncorroborated` (« aucune source ») | carte |
+| aucune source déclarée pour cette famille | `unknown` (« aucune source ») — décision de Jonathan du 30/11 : rien n'a été lu, la carte est `corroboration_pending`, approuvable en un clic par un humain | carte |
 | les adresses privées de la VM sont inconnues, ou l'une est portée par une autre VM | `unknown` | carte |
 | une attribution de rôle sur le compte des flux, ou au-dessus, donne à l'identité d'une VM du registre une écriture de données ou `listKeys` (vérifié au démarrage et à chaque relecture de la configuration, CR15) | `unknown` (« compte des flux écrit depuis une VM ») | carte, pour toute ligne qui demande cette source |
 
@@ -736,6 +737,13 @@ EregionAudit_CL
 | Q6 | Le plancher B3a | **les deux faits prouvés par l'audit** (option recommandée) |
 | Q7 | Les règles d'AUD1 et de VM3 | **elles lisent la table d'audit** (option recommandée) |
 | Q8 | L'approbation en un clic | **un clic pour `pending` et `unknown` seulement**, deux types de carte (option recommandée) |
+
+### 6.1 bis Les décisions de Jonathan (30/11, la relecture de SEC-A3b)
+
+| | Question | Décision |
+|---|---|---|
+| Q8a | Aucune source déclarée pour la famille de la détection : un clic ? | **Oui, un clic** : aucune source vaut `unknown` (rien n'a été lu), la carte `corroboration_pending`, approuvable en un clic par un humain. Le refus du clic reste à une source vivante qui a dit non (Q8), et à Q8b |
+| Q8b | Un verdict qui porte sur une autre VM ou une autre adresse que la cible : un clic ? | **Non, sans clic** : `uncorroborated`, la carte `uncorroborated_signal` — la preuve ne porte pas sur ce que l'action viserait |
 
 ### 6.2 Les questions, pour la trace
 

@@ -290,8 +290,11 @@ def _settle(rule, ttp, query, plan, window_s, run_query, cfg, *, data, now, wind
                                        row=MappingProxyType(dict(row)))
             covering = _covering(claim, sources)
             if not covering:
+                # No source declared for its family (Jonathan, 30/11): not read, `unknown` — a card a human approves
+                # in one click; never in one click is left to a live source that said no (Q8), and to a verdict
+                # about another target.
                 out[id(row)] = verdict(
-                    "uncorroborated", **base,
+                    "unknown", **base,
                     why=f"no source corroborates this rule ({rule}: {shape}) — a line the VM writes never "
                         "makes Glorfindel act alone")
                 continue

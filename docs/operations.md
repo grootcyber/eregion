@@ -3468,8 +3468,10 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
 disruptive (`isolate_vm`, `block_suspicious_ip`) décidée sur une ligne d'une table qu'un utilisateur local de
 la VM peut écrire (`Syslog` d'abord : le brute force, le sudo, la création de compte, les règles d'AUD1)
 attend la preuve d'une autre source ([`design/corroboration.md`](design/corroboration.md)). **Il n'y a aucune
-dérogation** : sans source déclarée, chacune de ces détections devient une carte `uncorroborated_signal`,
-jamais approuvable en un clic — en `non_disruptive`, le blocage autonome d'un brute force ne part plus.
+dérogation** : sans source déclarée, chacune de ces détections devient une carte `corroboration_pending`
+(« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
+le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
+compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -3500,7 +3502,9 @@ jamais approuvable en un clic — en `non_disruptive`, le blocage autonome d'un 
 3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
    dans la version (`flow_blobs` avant SEC-A3f) donne `unknown` (« a source declared, but its reader is not
    in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
-   `uncorroborated` (« no source corroborates this rule »), jamais en un clic.
+   `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
+   Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
+   qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
 4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
    `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
    « glorfindel-config.yaml refusé ».
@@ -8628,7 +8632,7 @@ le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
 | | Le contrat |
 |---|---|
 | Le fichier | `/var/log/audit/audit.log` (`log_file` d'`auditd.conf`, posé par le script) |
-| Ses droits | propriétaire root ; jamais d'écriture pour le groupe ni pour les autres. `audit_channel_log_group = "adm"` (le défaut) : `root:adm`, fichier `0640`, dossier `/var/log/audit` `0750` — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root. `"root"` : `root:root`, `0600` et `0700`, root seul. Un groupe de lecture, jamais un droit d'écriture (CR9). Le script les pose, puis les vérifie : un écart fait échouer l'extension |
+| Ses droits | propriétaire root ; jamais d'écriture pour le groupe ni pour les autres. `audit_channel_log_group = "adm"` (le défaut) : `root:adm`, fichier `0640`, dossier `/var/log/audit` `0750` — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root. `"root"` : `root:root`, `0600` et `0700`, root seul. Un groupe de lecture, jamais un droit d'écriture (CR9). Le script les pose, puis les vérifie : un écart fait échouer l'extension, en le disant (`SEC-A3d: <chemin> is '<lu>', not '<attendu>'` ; SEC-A3d1, #1392) |
 | La forme d'une ligne | `type=<TYPE> msg=audit(<s>.<ms>:<n>): …` : le script pose `name_format = NONE` (aucun préfixe `node=`) et `write_logs = yes` ; `log_format = ENRICHED` vient d'AUD1 |
 | Le flux, la table | `Custom-EregionAudit` vers `EregionAudit_CL` (plan Analytics, la rétention du workspace), colonnes `TimeGenerated` (l'heure d'ingestion : le lecteur date un événement par `msg=audit(…)`, §3.4), `Computer`, `FilePath`, `RawData` (la ligne entière) |
 | Les types gardés | la transformation lit le type **en tête de ligne** (`^type=([A-Z_]+) msg=audit\(`), jamais une sous-chaîne, et ne garde que `USER_AUTH`, `USER_LOGIN`, `USER_CMD`, `ADD_USER`, `SYSCALL`, `EXECVE`, `PATH` (§2.1, §3.9). Le reste (`CRED_*`, `USER_START`, `SERVICE_*`, `PROCTITLE`, `CWD`…) ne sort pas de la VM |
@@ -8701,7 +8705,11 @@ au tfvars.
 `az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`.
 Sa sortie doit finir par les droits (`/var/log/audit root:adm 750`, `/var/log/audit/audit.log root:adm 640`)
 et les cinq montres `-w … -p wa -k identity`. Si elle est encore celle d'AUD1 seul, l'extension ne s'est
-pas relancée.
+pas relancée. Chaque contrôle du canal arrête l'extension et dit ce qu'il a lu (SEC-A3d1, #1392), sans
+compter sur le `set -e` d'AUD1 : le groupe absent de la VM (`SEC-A3d: group '<groupe>' is not on the VM`),
+les droits du fichier ou du dossier (`SEC-A3d: <chemin> is '<lu>', not '<attendu>'`), le compte des montres
+(`SEC-A3d: <n> identity watches loaded, <m> written`). L'extension en échec : le message est la dernière
+ligne de sa sortie d'erreur, dans la même vue d'instance.
 
 ### La mesure : l'étape 5 du §5 (lecture seule, sauf les lignes forgées)
 
