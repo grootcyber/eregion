@@ -362,6 +362,23 @@ def test_the_memory_s_cycle_is_unchanged_to_the_byte():
     assert set(NEW_FIELDS) <= set(line)
 
 
+def test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle():
+    """ENG1e (#1336): why the reasons of a data-plane escalation stay as they were written — the escalation
+    copies its reason into the outcome (`escalate_to_human`), and the memory's cycle, as the model reads it
+    again among the past cycles (`memory._cycle_to_text`), carries the outcome whole. A control-plane or an
+    identity cycle is never stored: their reasons went to English."""
+    from glorfindel.memory import _cycle_to_text
+    mem = FakeMemory()
+    held = "Mode human_only — action 'snapshot' recommandée (confiance 80%) mais retenue."
+    state = {"signal": _bree(), "past_cycles": PAST, "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "reasoning": "Écritures soutenues.", "confidence": 0.8, "action": "snapshot", "escalate": True,
+             "escalation_reason": held, "suggested_steps": [], "outcome": None, "mode_hold": True,
+             "autonomy_mode": "human_only", "autonomy_gate": {}}
+    agent.store_cycle(agent.escalate_to_human(state), memory=mem)
+    [stored] = mem.stored
+    assert held in _cycle_to_text(stored)
+
+
 def test_a_whole_cycle_keeps_the_new_fields_out_of_the_memory_and_the_signal():
     final, line, agent_ = _cycle()
     [stored] = agent_.memory.stored

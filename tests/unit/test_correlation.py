@@ -691,6 +691,47 @@ def test_a_card_filed_in_french_is_no_new_compromise_for_the_english_mark():
     assert card["reason"] == _FRENCH_CARD and "first_reason" not in card and card["occurrences"] == 2
 
 
+# ENG1e (#1336): escalate_to_human says the compromise once — read by its mark, in either language, never
+# by the text up to « : » (an English sentence writes the mark without its space). The forms a reason
+# already carries: a card filed in French, ENG1b's English mark before its French text, and the English.
+_STORED_FORMS = [_FRENCH_CARD,
+                 "Account possibly compromised : brute force SSH puis connexion réussie. Mode human_only.",
+                 "Account possibly compromised: SSH brute force, then a successful login. Mode human_only."]
+
+
+def _held_on(reason: str, *, unchecked: bool = False) -> dict:
+    from glorfindel.correlation import COMPROMISED
+    row = ({"SourceIP": STRANGER, "LoginCheck": {"status": "unchecked", "why": "journal illisible"}} if unchecked
+           else {"SourceIP": STRANGER, "Correlation": COMPROMISED, "SuccessfulLogins": [{"account": "ops"}]})
+    return {"signal": {"signal_id": "s", "resource_id": VM, "event": "detection", "ttp": "T1110.001",
+                       "raw_signal": {"first_result_row": row}},
+            "action": "block_suspicious_ip", "escalation_reason": reason, "dry_run": True, "outcome": None}
+
+
+@pytest.mark.parametrize("reason", _STORED_FORMS)
+def test_a_reason_that_says_the_compromise_already_never_says_it_twice(reason):
+    """M8613, M8614: the mark found in the reason, in either language — never prefixed again."""
+    from glorfindel import agent, escalations
+    out = agent.escalate_to_human(_held_on(reason))
+    assert out["escalation_reason"] == reason == out["outcome"]["reason"]
+    assert sum(reason.count(m) for m in escalations.COMPROMISE_MARKS) == 1
+
+
+def test_a_reason_that_does_not_say_it_is_prefixed_once_and_only_once():
+    from glorfindel import agent, escalations
+    said = agent.escalate_to_human(_held_on("Mode human_only."))["escalation_reason"]
+    assert said.startswith(escalations.COMPROMISE_MARK) and said.endswith(" Mode human_only.")
+    assert agent.escalate_to_human(_held_on(said))["escalation_reason"] == said
+
+
+def test_an_unchecked_login_is_said_once_too():
+    """M8615: the brute force whose logins could not be read, by its own mark."""
+    from glorfindel import agent
+    said = agent.escalate_to_human(_held_on("Mode human_only.", unchecked=True))["escalation_reason"]
+    assert said.startswith(agent.UNCHECKED_MARK) and said.endswith(" Mode human_only.")
+    assert agent.escalate_to_human(_held_on(said, unchecked=True))["escalation_reason"] == said
+
+
 def test_a_week_of_sudo_does_not_fill_the_reading():
     """~150 sudo a day write `session opened for user root … by admin1`, and systemd its own:
     neither is read, so a week of them never reaches the cap — the root shell from the bastion is

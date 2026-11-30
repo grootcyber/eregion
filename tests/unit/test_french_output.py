@@ -143,6 +143,31 @@ def test_the_bot_and_the_cards_labels_are_in_english(counts, ceiling):
     assert fo.read_back("glorfindel/escalations.py", escalations.COMPROMISE_MARKS[1])
 
 
+def test_the_reasons_agent_writes_off_the_model_are_in_english(counts, ceiling):
+    """S4 (ENG1e, #1336): what agent.py writes that never reaches the model — the decisions of the control
+    plane and of an identity (never stored in the memory), the cards beside the decision, their steps, a cycle
+    that raised — in English. What reaches it (an escalation's reason, by the memory's cycle:
+    test_cycle_line.py) stays as written, counted under S4's ceiling until its lot and its run end to end."""
+    from glorfindel import agent
+    row = {"OperationNameValue": "MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/SECURITYRULES/WRITE",
+           "Caller": "someone@example.org", "_ResourceId": "/subscriptions/s/nsg-web", "CorrelationId": "c-1",
+           "ActivityStatusValue": "Start", "Callers": 2}
+    d = agent._control_plane_decision({"signal": {"severity": "high", "raw_signal": {"first_result_row": row}}})
+    assert "Severity: high" in d["escalation_reason"] and d["reasoning"].startswith("Control plane:")
+    assert d["explanation"].startswith("Control plane: MICROSOFT.NETWORK/") and " : " not in d["explanation"]
+    bare = agent._control_plane_decision({"signal": {"severity": "high", "raw_signal": {"first_result_row": {
+        "OperationNameValue": "MICROSOFT.AUTHORIZATION/ROLEASSIGNMENTS/WRITE"}}}})
+    assert bare["escalation_reason"].startswith(agent.INCOMPLETE_TELEMETRY) and "Severity: medium" in \
+        bare["escalation_reason"]
+    unread, unread_steps = agent._unreadable_text({"TimeGenerated": "Exceptions"})
+    failed = agent.record_cycle_failure({"signal_id": "s"}, RuntimeError("boom"), stage="graph", dry_run=True)
+    texts = [d["escalation_reason"], d["reasoning"], *d["suggested_steps"], bare["escalation_reason"],
+             *bare["suggested_steps"], unread, *unread_steps, failed["escalation_reason"],
+             *agent._CYCLE_FAILED_STEPS, agent.UNREADABLE_REPLY, agent._said_value("x")]
+    assert [t for t in texts if fo.reads_french(t)] == []
+    assert ceiling["S4"] < 158 and counts["glorfindel/agent.py"] == ceiling["S4"]
+
+
 def test_the_convention_is_written_where_the_guard_points():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "## The product's output, in English" in text

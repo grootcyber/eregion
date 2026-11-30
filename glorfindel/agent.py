@@ -323,8 +323,8 @@ def _row_reader(resource_id: str, ip_owners=None, keys=None):
     try:
         owners = {ip: str(rid).lower() for ip, rid in ((ip_owners() if ip_owners else None) or {}).items()}
     except Exception as exc:            # unreadable: an address names no VM (held, never a guess)
-        _console.print(f"  [yellow]IP privées des VMs illisibles ({_outside(_first_line(exc))}) — une ligne "
-                       "sans ressource reste non attribuée[/yellow]")
+        _console.print(f"  [yellow]VMs' private IPs unreadable ({_outside(_first_line(exc))}) — a row "
+                       "with no resource stays unattributed[/yellow]")
         owners = {}
     # An appliance's address names no VM (SEC-A4): its owner is no target.
     known = {rid: (rid, rid.rstrip("/").split("/")[-1]) for rid in set(owners.values())
@@ -378,12 +378,12 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
         # Finite and bounded (SEC8): the poll is a thread, never one without end.
         refused = duration_refusal("detection_timeout_s", raw.get("detection_timeout_s"))
         if refused:
-            raise ValueError(f"attack_started refusé : {refused}")
+            raise ValueError(f"attack_started refused: {refused}")
     timeout_s = float(raw.get("detection_timeout_s", 300))
     if "attack_time" in raw:
         refused = attack_time_refusal(raw.get("attack_time"))
         if refused:
-            raise ValueError(f"attack_started refusé : {refused}")
+            raise ValueError(f"attack_started refused: {refused}")
     attack_time = float(raw.get("attack_time", time.time()))
 
     # Fall back to detection_rules.yaml when fields absent from signal
@@ -674,8 +674,8 @@ def _confidence_threshold() -> float:
     if math.isinf(value):
         raw = os.environ.get("GLORFINDEL_CONFIDENCE_THRESHOLD", "")
         _console.print(
-            f"[yellow]GLORFINDEL_CONFIDENCE_THRESHOLD={raw!r} invalide — toute action "
-            f"autonome est retenue jusqu'à correction[/yellow]"
+            f"[yellow]GLORFINDEL_CONFIDENCE_THRESHOLD={raw!r} invalid — every autonomous "
+            f"action is held until it is fixed[/yellow]"
         )
     return value
 
@@ -855,7 +855,7 @@ def _named_callers(row: dict) -> int:
 def _caller_said(norm: dict, row: dict) -> str:
     """Who made the operation, as the row names it (CPT1, #930): its `Caller`, else the ids the
     shipped rules draw from `Claims` and project — the object id, then the application's (under a
-    user's token, the tool's: said as such) —; « appelant inconnu » only when none is there.
+    user's token, the tool's: said as such) —; « unknown caller » only when none is there.
     CPT1b: a rule that projects `Claims` itself (a client's) is read the same, its name first —
     the claims `names_no_one` reads; and each operation of a summary card is read by this too."""
     from glorfindel.detection_rules import claimed_caller
@@ -865,22 +865,22 @@ def _caller_said(norm: dict, row: dict) -> str:
     claimed = claimed_caller(row)
     name = str(row.get("CallerName") or "").strip() or claimed["name"]
     if name:
-        return f"{name} (lu dans Claims, Caller vide)"
+        return f"{name} (read in Claims, Caller empty)"
     oid = str(row.get("CallerObjectId") or "").strip()
     oid = oid or claimed["oid"]
     if oid:
-        return f"l'identité d'objet {oid} (lue dans Claims, Caller vide)"
+        return f"the object identity {oid} (read in Claims, Caller empty)"
     app = str(row.get("CallerAppId") or "").strip()
     app = app or claimed["app"]
     if app:
-        return (f"l'application {app} (lue dans Claims, Caller vide ; sous le jeton d'un "
-                "utilisateur, c'est l'outil, pas l'utilisateur)")
-    return "appelant inconnu"
+        return (f"the application {app} (read in Claims, Caller empty; under a user's token, "
+                "it is the tool, not the user)")
+    return "unknown caller"
 
 
 # CPT1 (#930): what a card of the control plane says of an operation its row names nobody and
 # nothing for.
-INCOMPLETE_TELEMETRY = "Télémétrie incomplète"
+INCOMPLETE_TELEMETRY = "Incomplete telemetry"
 
 
 def _incomplete_telemetry(signal: dict) -> bool:
@@ -893,7 +893,7 @@ def _incomplete_telemetry(signal: dict) -> bool:
 
 
 # CPT1c (#940): what a card of the control plane says of a reply out of the rule's schema.
-UNREADABLE_REPLY = "Réponse du journal illisible"
+UNREADABLE_REPLY = "Unreadable reply from the log"
 
 
 def _unreadable_reply(signal: dict) -> bool:
@@ -912,7 +912,7 @@ def _said_value(value) -> str:
     """A value of an unreadable reply, as text on the card: quoted, its control characters taken
     out (the card's value is already cut, `detection_rules.unreadable_card`)."""
     text = "".join(c if c.isprintable() else " " for c in str(value))
-    return f"« {text} »"
+    return f"“{text}”"
 
 
 def _unreadable_text(row: dict) -> tuple[str, list[str]]:
@@ -934,27 +934,25 @@ def _unreadable_text(row: dict) -> tuple[str, list[str]]:
                 if not str(k).startswith("Glorfindel")]
         when = r.get("TimeGenerated")
         if isinstance(when, str) and when and not when[:4].isdigit():
-            cols.append("TimeGenerated est un texte, pas une date")
-        carried.append(f"ligne {i} : " + ("; ".join(cols) if cols else "aucune colonne"))
-    what = (f"{UNREADABLE_REPLY} : colonnes attendues absentes. {count} ligne(s) de cette règle, "
-            "dans ce relevé, ne portent ni l'opération (OperationNameValue) ni aucune colonne qui "
-            "nomme l'appelant ou la ressource : une réponse hors du schéma de la règle, pas une "
-            "opération lue.")
+            cols.append("TimeGenerated is a text, not a date")
+        carried.append(f"row {i}: " + ("; ".join(cols) if cols else "no column"))
+    what = (f"{UNREADABLE_REPLY}: expected columns absent. {count} row(s) of this rule, in this poll, carry "
+            "neither the operation (OperationNameValue) nor any column that names the caller or the resource: "
+            "a reply out of the rule's schema, not an operation read.")
     if absent:
-        what += " Absentes : " + ", ".join(absent) + "."
+        what += " Absent: " + ", ".join(absent) + "."
     if empty:
-        what += " Vides : " + ", ".join(empty) + "."
-    what += " Ce que portaient les lignes — " + " | ".join(carried) + "."
+        what += " Empty: " + ", ".join(empty) + "."
+    what += " What the rows carried — " + " | ".join(carried) + "."
     if count > len(shown):
-        what += f" ({count - len(shown)} ligne(s) de plus, non montrées.)"
-    what += (" Rien n'établit ce qui s'est passé : ni une opération, ni son absence. "
-             "Sévérité moindre ; jamais une action.")
-    steps = ["Rejouer la requête de la règle sur le workspace, en lecture seule, sur la fenêtre de ce "
-             "relevé : des lignes complètes disent que la réponse de ce relevé était hors schéma.",
-             "Lire le journal d'activité sur cette fenêtre pour les opérations de la règle : si une "
-             "opération a eu lieu, son appelant et sa ressource y sont.",
-             "Si la forme revient : relever le nom des tables de la réponse et le nombre de valeurs "
-             "de ses lignes face à ses colonnes (docs/azure.md, « Journal d'activité »)."]
+        what += f" ({count - len(shown)} more row(s), not shown.)"
+    what += " Nothing establishes what happened: neither an operation, nor its absence. Lower severity; never an action."
+    steps = ["Replay the rule's query on the workspace, read only, over this poll's window: complete "
+             "rows say this poll's reply was out of the schema.",
+             "Read the Activity Log over this window for the rule's operations: if an operation took "
+             "place, its caller and its resource are there.",
+             "If the shape comes back: note the names of the reply's tables and the number of values "
+             "of its rows against its columns (docs/azure.md, “Journal d'activité”)."]
     return what, steps
 
 
@@ -970,50 +968,46 @@ def _control_plane_text(signal: dict) -> tuple[str, list[str]]:
     op = norm.get("indicator_value") or "?"
     status = str(row.get("ActivityStatusValue") or "").strip()
     who = _caller_said(norm, row)
-    where = f" depuis {norm['caller_ip']}" if norm.get("caller_ip") else ""
+    where = f" from {norm['caller_ip']}" if norm.get("caller_ip") else ""
     target = norm.get("resource") or "?"
-    what = f"Plan de contrôle : {op}{f' ({status})' if status else ''} par {who}{where} sur {target}."
+    what = f"Control plane: {op}{f' ({status})' if status else ''} by {who}{where} on {target}."
     # An operation seen at its Start may still fail: the card says the status it read.
     if status.lower() in ("start", "started", "accept", "accepted"):
-        what += " Statut lu au stade « " + status + " » : l'opération a pu échouer ensuite."
+        what += " Status read at the “" + status + "” stage: the operation may have failed afterwards."
     # AL1d: an operation that succeeded is read whatever its latest line — a latest line
     # in failure does not say the operation failed when one of its lines succeeded.
     elif status.lower() in ("failure", "failed") and _succeeded_lines(row) > 0:
         # Unless its lines name several callers: the success may be another's (AL1d).
         if _named_callers(row) > 1:
-            what += (" Statut lu à sa dernière ligne ; une de ses lignes a réussi, mais elle "
-                     "peut être celle d'un autre appelant.")
+            what += " Status read at its last line; one of its lines succeeded, but it may be another caller's."
         else:
-            what += (" Statut lu à sa dernière ligne, mais une de ses lignes a réussi : "
-                     "l'opération a pris effet.")
+            what += " Status read at its last line, but one of its lines succeeded: the operation took effect."
     # AL3: a rule that keeps the operations that only failed (Run Command, a Bastion link — a
     # refused attempt says as much): the card says it failed, from the count its row carries.
     elif status.lower() in ("failure", "failed") and _read_count(row, "Succeeded") == 0:
-        what += (" L'opération a échoué, sans aucune ligne en succès : une tentative (un refus "
-                 "d'autorisation, peut-être), escaladée comme une opération réussie.")
+        what += (" The operation failed, with no line in success: an attempt (an authorization "
+                 "refused, perhaps), escalated as an operation that succeeded.")
     # AL1d: one CorrelationId (the client's to choose), several callers named on its lines:
     # the card says so, and to read each line.
     if _named_callers(row) > 1:
-        what += (f" Ses lignes nomment {_named_callers(row)} appelants (un CorrelationId repris ?) : "
-                 "lire chacune avant de conclure sur l'appelant.")
-    steps = ["Vérifier dans le journal d'activité qui a fait cette opération, et pourquoi"
+        what += f" Its lines name {_named_callers(row)} callers (a CorrelationId reused?): read each before concluding."
+    steps = ["Check in the Activity Log who made this operation, and why"
              + (f" (CorrelationId {row['CorrelationId']})" if row.get("CorrelationId") else "") + "."]
     if _incomplete_telemetry(signal):
         # CPT1 (#930): neither the caller nor the resource on the row — the fact is shown, at a
         # lower severity, never approvable; what it may be is not said as known.
-        what = (f"{INCOMPLETE_TELEMETRY} : la ligne ne nomme ni l'appelant (Caller, Claims) ni la "
-                f"ressource (_ResourceId). {what} Un événement de la plateforme (la mise en place de "
-                "l'infra) peut-être : rien ne l'établit. Sévérité moindre ; jamais une action.")
-        steps.insert(0, "Lire toutes les lignes de cette opération dans le journal d'activité, "
-                        "par son CorrelationId : Claims, Properties, Authorization, HTTPRequest, "
-                        "Hierarchy — l'appelant ou la ressource y sont peut-être.")
+        what = (f"{INCOMPLETE_TELEMETRY}: the row names neither the caller (Caller, Claims) nor the "
+                f"resource (_ResourceId). {what} An event of the platform (the infrastructure being set "
+                "up), perhaps: nothing establishes it. Lower severity; never an action.")
+        steps.insert(0, "Read every line of this operation in the Activity Log, by its CorrelationId: "
+                        "Claims, Properties, Authorization, HTTPRequest, Hierarchy — the caller or the "
+                        "resource may be there.")
     if _named_callers(row) > 1:
-        steps.append("Lire chacune de ses lignes : plusieurs appelants sous ce CorrelationId.")
+        steps.append("Read each of its lines: several callers under this CorrelationId.")
     if norm.get("glorfindel_managed"):
-        what += (" Une règle gérée par Glorfindel (isolation, quarantaine ou blocage) a été "
-                 "écrite par un autre appelant : une isolation ou un blocage a pu être levé. "
-                 "Vérifier l'état réel de l'isolation ou du blocage sur Azure avant tout.")
-        steps.append("Vérifier sur Azure que l'isolation ou le blocage est toujours en place.")
+        what += (" A rule Glorfindel manages (an isolation, a quarantine or a block) was written by another caller: "
+                 "an isolation or a block may have been lifted. Check its real state on Azure before anything.")
+        steps.append("Check on Azure that the isolation or the block is still in place.")
     if row.get("GlorfindelRunCommand") and not row.get("OmittedOperations"):
         # SID1: its own Run Command outside a drain it recorded — the card says why (a
         # summary card names its operations below, the VM of each).
@@ -1022,28 +1016,24 @@ def _control_plane_text(signal: dict) -> tuple[str, list[str]]:
         what += said
         steps += more
     elif norm.get("glorfindel_identity"):
-        what += (" L'identité de Glorfindel a fait une opération qu'il ne fait pas, ou sur une "
-                 "ressource qui n'est pas à lui : ses identifiants sont peut-être entre "
-                 "d'autres mains.")
-        steps.append("Si l'opération n'est pas expliquée : renouveler les identifiants de Glorfindel.")
+        what += (" Glorfindel's identity made an operation it does not make, or on a resource "
+                 "that is not its own: its credentials may be in other hands.")
+        steps.append("If the operation is not explained: renew Glorfindel's credentials.")
     omitted = row.get("OmittedOperations") or []
     if omitted:
         listed = "; ".join(
             # CPT1b: each operation's caller and resource read as its own card reads them.
-            f"{o.get('OperationNameValue') or '?'} par {_caller_said({}, o)} sur "
+            f"{o.get('OperationNameValue') or '?'} by {_caller_said({}, o)} on "
             f"{operation_resource(o) or '?'} ({str(o.get('TimeGenerated') or '')[:19]})"
             for o in omitted)
-        what = (f"Plan de contrôle : {len(omitted)} opération(s) de plus dans le même relevé, "
-                f"au-delà des cartes individuelles — chacune listée ici : {listed}.")
+        what = f"Control plane: {len(omitted)} more operation(s) in the same poll, beyond the cards — each: {listed}."
         if any(o.get("GlorfindelManaged") for o in omitted):
-            what += " Au moins une écrit une règle gérée par Glorfindel."
+            what += " At least one writes a rule Glorfindel manages."
         if any(o.get("GlorfindelIdentity") for o in omitted):
-            what += " Au moins une est faite sous l'identité de Glorfindel."
+            what += " At least one is made under Glorfindel's identity."
         if any(o.get("GlorfindelRunCommand") for o in omitted):
-            what += (" Au moins une est une commande lancée par Run Command hors d'une isolation "
-                     "décidée par Glorfindel.")
-    steps.append("Annuler le changement s'il n'est pas légitime ; s'il l'est (un pipeline connu), "
-                 "l'exclure dans la couche du client.")
+            what += " At least one is a command run by Run Command outside an isolation Glorfindel decided."
+    steps.append("Undo the change if it is not legitimate; if it is (a known pipeline), exclude it in the client's layer.")
     return what, steps
 
 
@@ -1070,13 +1060,13 @@ def _control_plane_decision(state: GlorfindelState) -> GlorfindelState:
     incomplete = incomplete or unreadable
     if incomplete:
         signal = {**signal, "severity": "medium"}
-    severity = "critique" if signal.get("severity") == "critical" else "moyenne" if incomplete else "haute"
-    reason = (f"{what} Sévérité : {severity}. Détection seule : aucune action autonome sur le "
-              "plan de contrôle — décision déterministe, sans appel au modèle ; revue humaine.")
+    severity = "critical" if signal.get("severity") == "critical" else "medium" if incomplete else "high"
+    reason = (f"{what} Severity: {severity}. Detection only: no autonomous action on the control "
+              "plane — a decision of the code, with no call to the model; human review.")
     return {
         **state,
         "signal": signal,
-        "reasoning": "Plan de contrôle : décision déterministe (AL1), sans appel au modèle.",
+        "reasoning": "Control plane: a decision of the code (AL1), with no call to the model.",
         "confidence": 0.0,
         "action": "",
         "reversible": True,
@@ -1142,12 +1132,12 @@ def _identity_decision(state: GlorfindelState) -> GlorfindelState:
     reader = graph.NoGraph("dry run : Graph non lu") if state.get("dry_run") else graph.default_reader()
     plan = entra_plan.build(row, reader, protected=entra_plan.never_target_protected())
     what, steps = describe(row, plan)
-    severity = "critique" if signal.get("severity") == "critical" else "haute"
-    reason = (f"{what} Sévérité : {severity}. Détection seule : aucune action autonome sur une "
-              "identité — décision déterministe, sans appel au modèle ; revue humaine.")
+    severity = "critical" if signal.get("severity") == "critical" else "high"
+    reason = (f"{what} Severity: {severity}. Detection only: no autonomous action on an identity — "
+              "a decision of the code, with no call to the model; human review.")
     return {
         **state,
-        "reasoning": "Identité : décision déterministe (C2), sans appel au modèle.",
+        "reasoning": "Identity: a decision of the code (C2), with no call to the model.",
         "confidence": 0.0,
         "action": "",
         "reversible": True,
@@ -1425,10 +1415,9 @@ def _uncontained_floor(d: dict, signal: dict) -> str:
     if contained:
         return ""
     return (
-        f"Détection caractérisée ({signal.get('ttp') or '?'}) à laquelle seul un instantané a "
-        f"répondu (confiance {d['confidence']:.0%}) : la VM n'est pas isolée"
-        f"{note}, l'attaque peut continuer. Juger s'il faut isoler la VM ou bloquer la source "
-        "(plancher déterministe, indépendant du modèle)."
+        f"A characterized detection ({signal.get('ttp') or '?'}) answered by a snapshot alone (confidence "
+        f"{d['confidence']:.0%}): the VM is not isolated{note}, the attack may go on. Judge whether to isolate "
+        "the VM or to block the source (a deterministic floor, independent of the model)."
     )
 
 
@@ -1437,11 +1426,11 @@ def _isolation_incomplete(iso: dict) -> str:
     every NIC covered, a release under way, a release that failed halfway (SEC4c) — the VM
     may be reachable again."""
     if iso.get("partial"):
-        return "isolation partielle"
+        return "partial isolation"
     if iso.get("release_failed"):
-        return "levée de l'isolation en échec : une partie des règles est déjà retirée"
+        return "release of the isolation failed: some of its rules are removed already"
     if iso.get("releasing_at"):
-        return f"levée de l'isolation en cours depuis {str(iso['releasing_at'])[:25]}"
+        return f"release of the isolation under way since {str(iso['releasing_at'])[:25]}"
     return ""
 
 
@@ -1457,16 +1446,16 @@ def _contained_now(signal: dict) -> tuple[bool, str]:
         if iso is not None and not incomplete:
             return True, ""
         if iso is not None:
-            return False, f" entièrement ({incomplete})"
+            return False, f" entirely ({incomplete})"
         blocked = [str(e.get("ip") or "") for e in _load_block_entries(rid)]
     except Exception as exc:
-        return False, f" (état d'isolation illisible : {_first_line(exc)[:120]})"
+        return False, f" (isolation state unreadable: {_first_line(exc)[:120]})"
     ip = _extract_suspicious_ip(signal)
     if ip and ip in blocked:
         return True, ""
     others = [b for b in blocked if b]
-    return False, (f" (IP déjà bloquées sur cette VM, pas celle de cette détection : "
-                   f"{', '.join(others[:5])})" if others else ", aucune source n'est bloquée")
+    return False, (f" (IPs already blocked on this VM, not this detection's: "
+                   f"{', '.join(others[:5])})" if others else ", no source is blocked")
 
 
 def _apply_telemetry_guard(d: dict, gaps: list[str]) -> None:
@@ -1684,8 +1673,8 @@ def _decision_draws() -> int:
     if not value:
         raw = os.environ.get("GLORFINDEL_DECISION_DRAWS", "")
         _console.print(
-            f"[yellow]GLORFINDEL_DECISION_DRAWS={raw!r} invalide — toute action disruptive "
-            f"autonome et toute levée sont retenues jusqu'à correction[/yellow]"
+            f"[yellow]GLORFINDEL_DECISION_DRAWS={raw!r} invalid — every disruptive autonomous "
+            f"action and every release are held until it is fixed[/yellow]"
         )
     return value
 
@@ -1773,10 +1762,9 @@ def _usage(responses: list) -> dict | None:
 
 
 _CYCLE_FAILED_STEPS = [
-    "Trier le signal à la main : la menace a été détectée mais pas analysée jusqu'au bout.",
-    "Vérifier le fournisseur LLM (GLORFINDEL_LLM_MODEL, clé API, quota, réseau) "
-    "si l'erreur vient de la décision.",
-    "Consulter runs/glorfindel/<run_id>_debug.jsonl et la console du watch pour l'erreur complète.",
+    "Triage the signal by hand: the threat was detected but not analysed to the end.",
+    "Check the LLM provider (GLORFINDEL_LLM_MODEL, API key, quota, network) if the error comes from the decision.",
+    "Read runs/glorfindel/<run_id>_debug.jsonl and the watch's console for the whole error.",
 ]
 
 
@@ -2184,7 +2172,7 @@ def execute_action(
         try:
             incidents.forget_facts(resource_id)
         except Exception as exc:          # said; the release stands
-            _console.print(f"[yellow]Faits de B3a non oubliés après la levée — {_outside(exc)}[/yellow]")
+            _console.print(f"[yellow]B3a's facts not forgotten after the release — {_outside(exc)}[/yellow]")
 
     incident = state.get("incident")
     if incident:
@@ -2214,6 +2202,19 @@ def _is_compromise(signal: dict) -> bool:
     return _correlation_row(signal).get("Correlation") == COMPROMISED
 
 
+# COR1: what a brute force whose logins could not be checked opens with — French, as the rest of its text,
+# which reaches the model by the escalation's reason (`outcome.reason`, the memory's cycle: ENG1e).
+UNCHECKED_MARK = "Connexion après brute force non vérifiée"
+
+
+def _correlation_marks(etype: str) -> tuple[str, ...]:
+    """ENG1e: the marks of a reason that says this correlation already, in either language (the cards
+    filed before ENG1b: `escalations.COMPROMISE_MARKS`) — the mark itself, never the text up to « : »,
+    which an English sentence writes without its space (the mark said twice)."""
+    from glorfindel.escalations import COMPROMISE_MARKS
+    return COMPROMISE_MARKS if etype == "account_compromised" else (UNCHECKED_MARK,)
+
+
 def _correlation_said(signal: dict) -> tuple[str, str] | None:
     """COR1: (card type, text) when the RulePoller's correlation must reach a human — an
     account maybe compromised, or a brute force whose logins could not be checked."""
@@ -2229,7 +2230,7 @@ def _correlation_said(signal: dict) -> tuple[str, str] | None:
     check = row.get("LoginCheck")
     if isinstance(check, dict) and check.get("status") == "unchecked":
         return "compromise_unchecked", (
-            f"Connexion après brute force non vérifiée : les connexions réussies depuis {ip} n'ont pas "
+            f"{UNCHECKED_MARK} : les connexions réussies depuis {ip} n'ont pas "
             f"pu être lues ({str(check.get('why') or '?')[:160]}) — corrélation COR1, revue humaine.")
     return None
 
@@ -2249,17 +2250,17 @@ def compromise_card(state: GlorfindelState) -> GlorfindelState:
     if not state.get("dry_run", False):
         from glorfindel import escalations
         source, exercise_run = _cycle_source(signal)
-        action = state.get("action") or "aucune"
+        action = state.get("action") or "none"
         ip = _correlation_row(signal).get("SourceIP")
         escalations.record(
             signal_id=signal.get("signal_id", ""), resource_id=signal.get("resource_id", ""),
             action="", escalation_type=etype,
-            reason=f"{text} Action autonome exécutée : {action}."
+            reason=f"{text} Autonomous action run: {action}."
                    + (f" {state['floor']}" if state.get("floor") else ""),
             run_id=(signal.get("context") or {}).get("run_id", ""),
-            suggested_steps=["Changer le mot de passe et révoquer les clés SSH du compte.",
-                             "Lister ses sessions et ce qu'il a lancé depuis la connexion (`last`, `journalctl`).",
-                             "Bloquer l'adresse si ce n'est fait, puis juger la VM (isoler, restaurer)."],
+            suggested_steps=["Change the account's password and revoke its SSH keys.",
+                             "List its sessions and what it ran since the login (`last`, `journalctl`).",
+                             "Block the address if it is not done, then judge the VM (isolate, restore)."],
             ttp=signal.get("ttp", ""), severity=signal.get("severity", ""),
             confidence=state.get("confidence", 0.0),
             # One address, one card: a second compromise on the VM is never folded into the first.
@@ -2307,19 +2308,20 @@ def _card_attribution(signal: dict) -> dict | None:
 def _loose_said(loose: dict) -> str:
     """ATT1: an unattributed card's candidates, or the appliance its call came through, in words."""
     if loose.get("appliance"):
-        return f"l'appel vient de {loose['appliance']}, qui fait suivre les paquets"
+        return f"the call comes from {loose['appliance']}, which forwards packets"
     cands = loose.get("candidates") or []
     if not cands:
-        return "la détection ne nomme aucune VM"
-    more = f" et {len(cands) - 8} autre(s)" if len(cands) > 8 else ""
-    return f"candidates : {', '.join(cands[:8])}{more}"
+        return "the detection names no VM"
+    more = f" and {len(cands) - 8} other(s)" if len(cands) > 8 else ""
+    return f"candidates: {', '.join(cands[:8])}{more}"
 
 
 def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     """Mark the decision as escalated — human must approve before any action."""
     said = _correlation_said(state["signal"])
-    if said and said[1].split(" :", 1)[0] not in (state.get("escalation_reason") or ""):
-        # COR1: whatever the card, it says the account may be compromised (or unchecked).
+    reason = state.get("escalation_reason") or ""
+    if said and not any(mark in reason for mark in _correlation_marks(said[0])):
+        # COR1: whatever the card, it says the account may be compromised (or unchecked) — once (ENG1e).
         state = {**state, "escalation_reason": f"{said[1]} {state.get('escalation_reason') or ''}".strip()}
     action = state["action"]
     # An action attempted but not completed carries its own escalation type:
@@ -2375,16 +2377,16 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
         # ATT1 (#936): never a command on the VM the card is only filed on — the detection does not
         # name it; the human judges which VM it is about, from the CLI.
         steps.append(
-            f"Détection non attribuée ({_loose_said(loose)}) : juger depuis la CLI quelle VM elle "
-            "concerne (`glorfindel pending`, la ligne de détection) avant tout instantané, puis "
-            "`glorfindel snapshot <groupe>/<nom> --yes` sur celle-là."
+            f"Unattributed detection ({_loose_said(loose)}): judge from the CLI which VM it is "
+            "about (`glorfindel pending`, the detection's row) before any snapshot, then "
+            "`glorfindel snapshot <group>/<name> --yes` on that one."
         )
     elif action == "snapshot":
         from glorfindel.vm_command import group_and_name
         steps.append(           # the VM by « <groupe>/<nom> », never its full id (MSK3b)
-            f"Si tu confirmes la compromission après vérification : "
+            f"If you confirm the compromise after checking: "
             f"`glorfindel snapshot {group_and_name(signal.get('resource_id', ''))} --yes` "
-            "pour capturer l'état forensique."
+            "to capture the forensic state."
         )
 
     # Carry action parameters so the console can approve & execute parameterised
@@ -2549,7 +2551,7 @@ def _platform_note(outcome: dict) -> str:
     if drain.get("status") == "pending" and outcome.get("drain_followed") is not False:
         # Only a drain the reassertion follows reaches a notification (not followed, the cycle is
         # unverified: a card, policy.isolation_verdict).
-        notes.append(str(drain.get("note") or "coupure des sessions en attente sur Azure, suivie"))
+        notes.append(str(drain.get("note") or "the sessions' cut pending on Azure, followed"))
     return " ; ".join(notes)
 
 
@@ -2742,10 +2744,10 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
     vm = group_and_name(rid)
     undo = (f"`glorfindel release {vm} --yes`" if action == "isolate_vm"
             else f"`glorfindel unblock {ip or '<ip>'} {vm} --yes`")
-    reason = (f"{label}{f' ({ip})' if ip else ''} par Glorfindel seul (mode {mode}), vérifiée sur Azure"
+    reason = (f"{label}{f' ({ip})' if ip else ''} by Glorfindel alone (mode {mode}), checked on Azure"
               + (f" ({verification['method']})" if verification.get("method") else "") + "."
               + (f" {note}." if note else "")
-              + " À juger : Right si l'action était justifiée et proportionnée, Wrong sinon.")
+              + " To judge: Right if the action was justified and proportionate, Wrong otherwise.")
     executed = {"action": action, "mode": mode, "verification": verification,
                 "evidence": _evidence(signal), "at": outcome.get("verified_at") or ""}
     if ip:
@@ -2757,7 +2759,7 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
             signal_id=signal.get("signal_id", ""), resource_id=rid, action=action,
             escalation_type=escalations.EXECUTED_TYPE, reason=reason,
             run_id=(signal.get("context") or {}).get("run_id", ""),
-            suggested_steps=[f"Si elle est jugée à tort, la défaire par le chemin habituel : {undo}."],
+            suggested_steps=[f"If it is judged wrong, undo it by the usual path: {undo}."],
             ttp=signal.get("ttp", ""), severity=signal.get("severity", ""),
             confidence=state.get("confidence", 0.0),
             action_params=({"ip": ip, **({"port": port} if port else {})} if ip else None),
@@ -2767,8 +2769,8 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
             attribution=_card_attribution(signal),
         )
     except Exception as exc:          # said, and the announcement and the debug line still go
-        _console.print(f"[red]store_cycle: carte de l'action autonome '{_esc_markup(action)}' "
-                       f"non écrite — {_esc_markup(str(exc))}[/red]")
+        _console.print(f"[red]store_cycle: card of the autonomous action '{_esc_markup(action)}' "
+                       f"not written — {_esc_markup(str(exc))}[/red]")
         return ""
 
 
@@ -2790,9 +2792,9 @@ def _record_floor_card(state: GlorfindelState, source: str, exercise_run: str) -
             reason=str(state.get("floor") or ""),
             run_id=(signal.get("context") or {}).get("run_id", ""), enquete=interrupteur.carte(state),
             suggested_steps=interrupteur.etapes(state) or [         # ENQ5b: V-11 extended has its own steps
-                "Juger la VM : un brute force qui a réussi puis root, lus dans ses lignes Syslog — "
-                "un compte local de la VM peut les avoir écrits.",
-                "Approuver l'isolation si la VM est compromise ; sinon, chercher qui écrit ces lignes.",
+                "Judge the VM: a brute force that succeeded, then root, read in its Syslog lines — "
+                "a local account of the VM may have written them.",
+                "Approve the isolation if the VM is compromised; otherwise, find who writes these lines.",
             ],
             ttp=signal.get("ttp", ""),
             severity=signal.get("severity", ""),
@@ -2806,7 +2808,7 @@ def _record_floor_card(state: GlorfindelState, source: str, exercise_run: str) -
             ceiling=_card_ceiling(state),
         )
     except Exception as exc:          # said, and the debug line still written
-        _console.print(f"[red]store_cycle: carte du plancher (B3a) non écrite — {_outside(exc)}[/red]")
+        _console.print(f"[red]store_cycle: card of the floor (B3a) not written — {_outside(exc)}[/red]")
 
 
 def _floor_after_ceiling(floor: str, ceiling: dict) -> str:
@@ -2844,7 +2846,7 @@ def _record_ceiling_card(state: GlorfindelState, source: str, exercise_run: str)
     if state.get("escalate") and state.get("held_by"):
         # A gate held the decision before the ceiling (the confidence, the telemetry…): said here too.
         held = str(state.get("escalation_reason") or "").replace(f"{ceiling.get('reason')} — ", "", 1)
-    reason = (str(ceiling.get("reason") or "") + (f" Instantané pris : {snap}." if snap else "")
+    reason = (str(ceiling.get("reason") or "") + (f" Snapshot taken: {snap}." if snap else "")
               + (f" — {held}" if held else ""))
     try:
         from glorfindel import escalations
@@ -2856,10 +2858,10 @@ def _record_ceiling_card(state: GlorfindelState, source: str, exercise_run: str)
             reason=reason,
             run_id=(signal.get("context") or {}).get("run_id", ""), enquete=interrupteur.carte(state),
             suggested_steps=[
-                "Juger la VM : la règle ne prouve qu'un débit d'écriture, qu'une sauvegarde atteint aussi "
-                "(les processus qui écrivent, des fichiers renommés, des extensions nouvelles).",
-                ("Approuver l'isolation si la VM chiffre ; sinon, acquitter la carte." if action else
-                 f"'{proposed}' reste à faire à la main si la VM le justifie ; sinon, acquitter la carte."),
+                "Judge the VM: the rule proves only a write rate, which a backup reaches too (the "
+                "processes that write, renamed files, new extensions).",
+                ("Approve the isolation if the VM is encrypting; otherwise, acknowledge the card." if action else
+                 f"`{proposed}` is left to do by hand if the VM justifies it; otherwise, acknowledge the card."),
             ],
             ttp=signal.get("ttp", ""),
             severity=signal.get("severity", ""),
@@ -2873,7 +2875,7 @@ def _record_ceiling_card(state: GlorfindelState, source: str, exercise_run: str)
             ceiling=_card_ceiling(state),
         )
     except Exception as exc:          # said, and the debug line still written
-        _console.print(f"[red]store_cycle: carte du plafond de la règle (RDW1) non écrite — {_outside(exc)}[/red]")
+        _console.print(f"[red]store_cycle: card of the rule's ceiling (RDW1) not written — {_outside(exc)}[/red]")
 
 
 def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) -> None:
@@ -2894,7 +2896,7 @@ def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) 
             resource_id=signal.get("resource_id", ""),
             action="",
             escalation_type="uncontained_detection",
-            reason=state["uncontained"] + (f" Instantané pris : {snap}." if snap else ""),
+            reason=state["uncontained"] + (f" Snapshot taken: {snap}." if snap else ""),
             run_id=(signal.get("context") or {}).get("run_id", ""),
             suggested_steps=list(state.get("suggested_steps") or []),
             ttp=signal.get("ttp", ""),
@@ -2908,7 +2910,7 @@ def _record_uncontained(state: GlorfindelState, source: str, exercise_run: str) 
             ceiling=_card_ceiling(state),
         )
     except Exception as exc:          # said, and the debug line still written
-        _console.print(f"[red]store_cycle: carte de la détection non contenue non écrite — {_outside(exc)}[/red]")
+        _console.print(f"[red]store_cycle: card of the uncontained detection not written — {_outside(exc)}[/red]")
 
 
 def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
@@ -2960,8 +2962,8 @@ def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
     except OSError as exc:
         why = channel_reader.why_not_written(exc)
         if channel_reader.say_once(out, why):
-            _console.print(f"[red]debug non écrit : {_esc_markup(out.name)} — {_esc_markup(why)} "
-                           "(runs/ s'écrit comme il se lit)[/red]")
+            _console.print(f"[red]debug not written: {_esc_markup(out.name)} — {_esc_markup(why)} "
+                           "(runs/ is written as it is read)[/red]")
 
 
 def _detection_blocked(
@@ -3005,18 +3007,17 @@ def _detection_blocked(
         "action": "investigate_detection_gap",
         "reversible": True,
         "explanation": (
-            f"Règle '{rule.name}' existante pour {ttp} : pas de proposition de règle. "
-            f"Vérifier posture, latence d'ingestion et état du backend."
+            f"Rule `{rule.name}` exists for {ttp}: no rule proposed. "
+            f"Check the posture, the ingestion latency and the backend's state."
         ),
         "escalate": True,
         "escalation_reason": " ".join(reasons),
         "suggested_steps": [
-            f"glorfindel list  — vérifier qu'aucune isolation/block résiduel ne "
-            f"coupe {resource_id}",
-            f"glorfindel reset {group_and_name(resource_id)} --yes  — si l'isolation est résiduelle",
-            f"Rejouer la query de '{rule.name}' dans Log Analytics sur la fenêtre "
-            f"de l'attaque (latence d'ingestion > expected_latency_s ?)",
-            "Vérifier l'état du backend (nœud DETECT de la console, page Glorfindel / rule_status.json)",
+            f"glorfindel list  — check that no leftover isolation or block cuts {resource_id}",
+            f"glorfindel reset {group_and_name(resource_id)} --yes  — if the isolation is a leftover",
+            f"Replay the query of `{rule.name}` in Log Analytics over the attack's window "
+            f"(an ingestion latency above expected_latency_s?)",
+            "Check the backend's state (the console's DETECT node, the Glorfindel page / rule_status.json)",
         ],
         "proposed_rule": None,
         "proposal_id": "",
@@ -3395,8 +3396,7 @@ def record_cycle_failure(
     """
     err = _first_line(exc)
     reason = (
-        f"Cycle interrompu ({stage}) : {err} — le signal n'a pas été traité jusqu'au "
-        "bout, triage humain requis."
+        f"Cycle interrupted ({stage}): {err} — the signal was not handled to the end, human triage required."
     )
     state: GlorfindelState = {
         "signal": signal,
@@ -3442,11 +3442,11 @@ def record_cycle_failure(
                 attribution=_card_attribution(signal),
             )
         except Exception as rec_exc:  # the trace must not raise in turn
-            _console.print(f"[red]cycle_failed: escalation non enregistrée — {_outside(rec_exc)}[/red]")
+            _console.print(f"[red]cycle_failed: escalation not recorded — {_outside(rec_exc)}[/red]")
     try:
         _write_debug_record(state)
     except Exception as dbg_exc:
-        _console.print(f"[red]cycle_failed: debug non écrit — {_outside(dbg_exc)}[/red]")
+        _console.print(f"[red]cycle_failed: debug not written — {_outside(dbg_exc)}[/red]")
     return state
 
 
