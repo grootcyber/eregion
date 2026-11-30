@@ -49,6 +49,12 @@ lancerait un cycle de décision sur la déclaration elle-même. Les signaux de G
 `runs/gothmog/<run_id>_signals.jsonl` ; Glorfindel apprend la panne par sa fenêtre d'exercice et
 par sa propre télémétrie, comme pour une vraie panne.
 
+**Hors du contrat des signaux** (CTR3, #1360, Q6.1 ; `docs/design/contrats-publics.md`, §3.2) : ces
+lignes sont le journal de Gothmog, que personne ne lit. Leur gravité `info` et leurs quatre événements
+(`fault_started`, `fault_ended`, `steady_state_restored`, `revert_failed`) ne sont aucun de ceux que
+la watch admet, et elles ne portent pas `signal_format`. Le jour où quelqu'un les lit, elles entrent
+dans le contrat par un ajout, avec leur admission.
+
 ### Lancer
 
 Depuis Orodruin (contrat armé), gondolin allumée :

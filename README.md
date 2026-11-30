@@ -423,6 +423,7 @@ echo '{
 }' >> runs/test_signals.jsonl
 glorfindel respond runs/test_signals.jsonl
 ```
+`respond` reads each line's fields by the watch's admission: an unknown field is ignored and said, an event that is neither an injector's (`attack_started`, `detection_missed`) nor the defender's (`detection`, `detection_timeout`, `recovery_complete`) is refused, and so is a line whose `signal_format` is another major than 1 (absent, it reads 1). The line's contract and its published schema: `schemas/signal.schema.json` (`docs/design/contrats-publics.md`, §3.2).
 
 **Pre-deployment audit** — before going live, verify that Glorfindel can act:
 ```bash
