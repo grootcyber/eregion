@@ -167,6 +167,18 @@ def test_the_vms_and_the_campaigns_spent_apart_counted():
     assert "$1.90 of $5.00 today (UTC) · 2 VMs spent their own share" in t and "1 campaign spent its own share" in t
 
 
+def test_the_vms_and_the_campaigns_spent_apart_named():
+    """M8888 (MBC1, on Imladris 30/11): « 1 VM spent its own share » named none — which VM? Named as the watch wrote it,
+    the first three, the others counted; escaped."""
+    budget = {**_real(apart=1, apart_names=["vm-celebrimbor-bree"]), "exercise": {**BUDGET["exercise"], "apart": 1, "apart_names": ["camp-0412"]}}
+    t = _text(_run({"breaker": ARMED, "model_budget": budget})["html"])
+    assert "· vm-celebrimbor-bree spent its own share" in t and "· camp-0412 spent its own share" in t
+    many = _run({"breaker": ARMED, "model_budget": _real(apart=5, apart_names=["vm-a", "vm-b", "vm-c"])})
+    assert "· vm-a, vm-b, vm-c and 2 more spent their own share" in _text(many["html"])
+    bad = _run({"breaker": ARMED, "model_budget": _real(apart=1, apart_names=["<img src=x onerror=alert(1)>"])})["html"]
+    assert "<img" not in bad and "&lt;img src=x onerror=alert(1)&gt; spent its own share" in bad
+
+
 def test_relaxed_by_you_the_exceptions_and_the_exclusions_in_yellow():
     """M8720: the exceptions accepted out of the section. M8721: the head that does not count what was relaxed."""
     gate = {"vms": {"/s/x/vm-a": {"name": "vm-celebrimbor-gondolin", "set_aside": 9, "live": [
@@ -246,7 +258,7 @@ def test_the_console_reads_the_watchs_count_and_bounds_read_only():
     _write(path)
     got = config_state.model_budget("2026-11-30")
     assert got["state"] == "ok" and got["real"] == {"spent": 1.9, "limit": 5.0, "tripped": None, "scope": None, "filled": False,
-                                                    "apart": 0, "calls": 40}
+                                                    "apart": 0, "apart_names": [], "calls": 40}
     assert got["exercise"]["limit"] == 5.0 and got["campaign_limit"] == 2.0
     before = path.read_text()
     config_state.model_budget("2026-11-30")
@@ -286,6 +298,12 @@ def test_the_console_reads_each_trip_of_an_envelope():
                           "exercise/run/r1": "2026-11-30T11:00:00+00:00"})
     got = config_state.model_budget("2026-11-30")
     assert (got["real"]["tripped"], got["real"]["apart"], got["exercise"]["tripped"], got["exercise"]["apart"]) == (None, 2, None, 1)
+    # MBC1: named, in order, each bounded, the first three (M8889).
+    assert (got["real"]["apart_names"], got["exercise"]["apart_names"]) == (["vm-a", "vm-b"], ["r1"])
+    _write(path, tripped={f"real/vm/vm-{c}" + "x" * 80: "2026-11-30T09:00:00+00:00" for c in "dcba"})
+    named = config_state.model_budget("2026-11-30")["real"]
+    assert named["apart"] == 4 and [n[:4] for n in named["apart_names"]] == ["vm-a", "vm-b", "vm-c"]
+    assert {len(n) for n in named["apart_names"]} == {64}
 
 
 def test_the_state_carries_the_budget():

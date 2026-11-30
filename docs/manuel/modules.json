@@ -4376,7 +4376,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "GRD1"
+    "GRD1",
+    "MBC1"
    ],
    "issue": 1364,
    "doc": "docs/design/console.md"

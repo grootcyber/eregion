@@ -376,10 +376,10 @@ def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
     only bound on Eregion's side; the provider caps at the organisation's tier, or lower where a limit was
     set, which is recommended."""
     said = _ledger(tmp_path).said()
-    steps = mb._ALERT_STEPS[-1]
+    steps = mb._alert_steps("real")[-1]
     for text in (said, steps):
-        assert "plafond dur" not in text and "seule borne" in text
-        assert "palier de l'organisation" in text and "recommandé" in text
+        assert "plafond dur" not in text and "hard ceiling" not in text and "only bound" in text
+        assert "organisation's tier" in text and "recommended" in text
 
 
 def test_a_count_lost_never_says_a_bound_still_holds_what_it_no_longer_counts():
@@ -528,7 +528,7 @@ def test_the_count_survives_the_restart_and_resets_at_midnight_utc(tmp_path):
     _spend(ledger, _det(), 0.4)
     again = _ledger(tmp_path, clock=clock)
     assert again._state["spent"]["real"] == pytest.approx(0.4)
-    assert "réel 0.40 / 5.00 $" in again.said()
+    assert "real $0.40 / $5.00" in again.said()
     clock.t += 24 * 3600
     assert again.judge(_det(), 1).kind == "model" and again._state["spent"] == {}
     assert _ledger(tmp_path, clock=clock)._state["spent"] == {}
@@ -569,12 +569,12 @@ def test_the_breaker_says_it_tripped_once_a_day(tmp_path):
         ledger.judge(_grave(), 3)
     ledger = _ledger(tmp_path, clock=clock)         # the watch restarted: the former one is gone
     ledger.judge(_grave(), 3)
-    real = [c for c in _cards(mb.TYPE) if "budget du réel" in c["reason"]]
-    assert len(real) == 1 and "minuit UTC" in real[0]["reason"]
+    real = [c for c in _cards(mb.TYPE) if "the real budget:" in c["reason"]]
+    assert len(real) == 1 and "midnight UTC" in real[0]["reason"]
     clock.t += 24 * 3600
     _exhaust(ledger)
     ledger.judge(_grave(), 3)
-    assert len([c for c in _cards(mb.TYPE) if "budget du réel" in c["reason"]]) == 2
+    assert len([c for c in _cards(mb.TYPE) if "the real budget:" in c["reason"]]) == 2
 
 
 def test_the_watch_installs_its_breaker_as_the_guard_of_its_calls():
@@ -585,7 +585,7 @@ def test_the_watch_installs_its_breaker_as_the_guard_of_its_calls():
                             show_signal=lambda s: None, show_decision=lambda s, d: None)
     assert llm_call._GUARD is dispatcher.budget and dispatcher.budget.dry_run
     said = " ".join(str(c.args[0]) for c in console.print.call_args_list)
-    assert "budget du modèle : réel 0.00 / 5.00 $" in said and "la seule borne de cette watch" in said
+    assert "model budget: real $0.00 / $5.00" in said and "this watch's only bound" in said
 
 
 def test_a_breaker_that_raises_never_loses_a_detection(tmp_path):
@@ -726,7 +726,7 @@ def test_each_kind_of_bucket_says_what_stops_and_what_goes_on(tmp_path):
     _spend(ledger, _det(), 0.99)
     ledger.judge(_det(), 1)                                      # its VM's part
     said = " ".join(c["reason"] for c in _cards(mb.TYPE))
-    assert "de cette VM deviennent des cartes ; les autres VM et les graves continuent" in said
+    assert "this VM's ordinary detections become cards; the other VMs and the grave detections go on" in said
 
 
 def test_a_gate_that_raises_gives_the_share_back(tmp_path):
@@ -739,3 +739,105 @@ def test_a_gate_that_raises_gives_the_share_back(tmp_path):
     with pytest.raises(RuntimeError):
         decide_or_card(_grave(), lambda d: {}, _Broken(), budget=ledger)
     assert ledger._flight == {ledger._loose}
+
+
+# ── MBC1 (#1394; Jonathan's first real breaker, on Imladris 30/11) ────────────────────────────────────────────────
+
+def test_the_card_says_what_the_refused_decision_asked():
+    """M8884: « $0.69 counted today, at most $1.00 » alone — read as a breaker tripped at 69 %: what this decision asked
+    (its calls at the unknown price) is said, beside what is counted and held."""
+    ledger = mb.Ledger.__new__(mb.Ledger)
+    ledger._state, ledger._flight, ledger.unknown_usd = {"spent": {"real/vm/vm-celebrimbor-bree": 0.69}}, set(), 0.05
+    ledger._limit = lambda key: 1.0
+    key, why, read_back = ledger._refusal(("real/vm/vm-celebrimbor-bree",), 7)
+    assert key == "real/vm/vm-celebrimbor-bree"
+    # The code's path's form, French as before to the byte, without what this one asked (read back by the model).
+    assert read_back == ("la part de la VM vm-celebrimbor-bree : 0.69 $ comptés aujourd'hui (UTC), 0.00 $ réservés par "
+                         "les décisions en cours, au plus 1.00 $")
+    assert why == ("the share of VM vm-celebrimbor-bree: $0.69 counted today (UTC) + $0.00 held by the decisions in "
+                   "flight + $0.35 asked by this one (7 calls at $0.05) is past its bound, $1.00")
+    assert ledger._refusal(("real/vm/vm-celebrimbor-bree",), 6) is None            # $0.30 fits: what the breaker did before
+    ledger._state["spent"]["real/vm/vm-celebrimbor-bree"] = 0.99
+    assert "+ $0.05 asked by this one (1 call at $0.05)" in ledger._refusal(("real/vm/vm-celebrimbor-bree",), 1)[1]
+
+
+_SIX = {"real": "real", "real/rest": "real", "real/noncritical": "real", "real/vm/vm-a": "vm",
+        "exercise": "exercise", "exercise/run/camp-1": "campaign"}
+
+
+def test_each_bucket_s_steps_name_the_variable_that_sets_it(tmp_path, monkeypatch):
+    """M8885: every card said the real's variable — a VM's share is set by its own (GLORFINDEL_MODEL_VM_USD_PER_DAY).
+    The six kinds of bucket, each its variable from `_ENV`, and that variable does set its bound (read by the ledger)."""
+    for key, env in _SIX.items():
+        steps = mb._alert_steps(key)
+        assert len(steps) == 3 and mb._ENV[env] in steps[1], key
+        assert [v for v in mb._ENV.values() if v in steps[1]] == [mb._ENV[env]], key        # that one, no other
+        monkeypatch.setenv(mb._ENV[env], "9")
+        before = _ledger(tmp_path)._limit(key)
+        monkeypatch.setenv(mb._ENV[env], "11")
+        assert _ledger(tmp_path)._limit(key) == pytest.approx(before + 2), key              # its bound follows it
+        monkeypatch.delenv(mb._ENV[env])
+    assert "Wait for a call to be served" in mb._alert_steps("provider")[1]
+    assert not any(v in mb._alert_steps("provider")[1] for v in mb._ENV.values())
+
+
+def test_the_cards_the_model_did_not_see_are_named_as_the_console_shows_them():
+    """M8886: the step named the cards by their types (undecided_detection, uncontained_detection) — never what the
+    operator reads in To judge. The console's own words, read in glorfindel.js."""
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+    step = mb._alert_steps("real/vm/vm-a")[0]
+    for shown in ("Detection not decided by the model — triage by hand", "detection not contained (snapshot only)"):
+        assert f"'{shown}'" in page and f"“{shown}”" in step
+    assert "undecided_detection" not in step and "uncontained_detection" not in step
+
+
+def test_the_breaker_itself_is_unchanged(tmp_path):
+    """M8887: MBC1 changes what the card says, never what trips: each bucket at its bound, to the cent."""
+    ledger = _ledger(tmp_path)
+    assert [ledger._limit(k) for k in _SIX] == pytest.approx([5.0, 4.0, 5.0, 1.0, 5.0, 2.0])
+    for key in _SIX:
+        ledger._state["spent"] = {key: ledger._limit(key) - 0.05}
+        assert ledger._refusal((key,), 1) is None, key                                  # its last call fits
+        ledger._state["spent"] = {key: ledger._limit(key) - 0.04}
+        assert ledger._refusal((key,), 1)[0] == key, key                                # one cent past: refused
+
+
+# The memory's lines of three cycles of the code's path, as the model reads them back (memory._cycle_to_text).
+def _code_path_lines(tmp_path) -> dict:
+    from glorfindel.memory import _cycle_to_text
+
+    def line(state):
+        sig = state["signal"]
+        return _cycle_to_text({"ttp": sig.get("ttp", ""), "severity": sig.get("severity", ""),
+                               "resource_type": sig.get("resource_type", ""), "event": sig.get("event", ""),
+                               "action": state["action"], "reasoning": state["reasoning"], "outcome": None})
+    ledger = _ledger(tmp_path)
+    _exhaust(ledger)
+    with patch("litellm.completion"):
+        grave, _, _ = decide_or_card(_grave(), _decide, DecisionGate(), budget=ledger)
+        release, _, _ = decide_or_card({**_grave(), "event": "recovery_complete"}, _decide, DecisionGate(), budget=ledger)
+    _ledger(tmp_path / "fresh")
+    with patch("litellm.completion", side_effect=_Limit("Rate limit reached for requests")):
+        ordinary = _decide(_det())
+    return {"grave": line(grave), "ordinary": line(ordinary), "release": line(release)}
+
+
+# Computed on origin/main (54176d9b), before MBC1: what the model reads back of a cycle of the code's path never changes
+# with the breaker's card (review of Driver: ENG1d, ENG1e keep these words until the prompt's own run).
+CODE_PATH_LINE_SHA256 = {
+    "grave": "cfa8615fcdb49976d33a2a3978bda21d1620cb7616bd8562837dcf31784548aa",
+    "ordinary": "f5bd971cdc91deb2832e0add96e40e7b668a89756fee52993c09716c5c003396",
+    "release": "b1c9500f69187059edbdcfbe48686256fb345212dc9548fb927ba17f64e3710f",
+}
+
+
+def test_what_the_model_reads_back_of_the_code_s_path_is_unchanged(tmp_path):
+    """MBC1 (review of Driver): the reasoning of a decision of the code — a grave refused by the budget, an
+    ordinary under the provider's limit, a release after a restore — is what the model reads back of its past cycles;
+    its words those of origin/main to the byte, whatever the breaker's card says."""
+    import hashlib
+    lines = _code_path_lines(tmp_path)
+    assert "budget du modèle épuisé, le budget du réel : 5.40 $ comptés" in lines["grave"]
+    assert "limite du fournisseur du modèle (Rate limit reached for requests)" in lines["ordinary"]
+    assert {k: hashlib.sha256(v.encode()).hexdigest() for k, v in lines.items()} == CODE_PATH_LINE_SHA256
