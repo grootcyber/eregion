@@ -229,7 +229,12 @@ Deux messages (`agent.py:1917-1934`) :
   - l'incident en cours sur la ressource ;
   - **l'état actuel de la VM**, lu dans les fichiers d'état, « source de vérité » (`agent.py:3526`, `:3532`) ;
   - les cycles passés, chacun avec sa source, `[RÉEL]` ou `[EXERCICE]` (`agent.py:3453`,
-    `agent.py:3551-3557`), donnés comme historique, jamais comme état.
+    `agent.py:3551-3557`), donnés comme historique, jamais comme état. Chacun porte son `outcome` entier
+    (`memory._cycle_to_text`) et, pour une escalade, **la raison de sa carte** : `escalate_to_human` la
+    recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
+    reviennent donc au modèle, au cycle suivant ; un cycle du plan de contrôle ou d'une identité n'entre
+    jamais dans la mémoire (ENG1e, #1336 ; `tests/unit/test_cycle_line.py`,
+    `test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle`).
 
 Ce que le modèle ne voit jamais : les requêtes en échec ou non lancées (`telemetry_gaps`, gardées hors
 du signal, `investigate`, `agent.py:545-551` ; `Reading.gap`, `catalog.py:138-140`), l'état de chaque
@@ -309,6 +314,15 @@ sequenceDiagram
   la clé de routage, pour le harnais des propositions (`tests/unit/test_detection_authoring.py:175`).
 - **Ce qui n'en demande pas** : une garde, un plafond ou un mode qui change, quand ce que lit le modèle
   ne change pas. Ils se prouvent en tests et en mutants ([`design/preuves.md`](design/preuves.md)).
+- **La langue des raisons** (ENG1e, #1336) : les textes d'`agent.py` que le modèle ne relit jamais sont
+  en anglais — la décision du plan de contrôle et celle d'une identité, les cartes écrites à côté de la
+  décision (l'action autonome à juger, les planchers, le plafond, la détection non contenue), les étapes,
+  un cycle interrompu. Ceux qui lui reviennent restent tels qu'écrits : la raison d'une escalade du plan
+  des données (par `outcome.reason`, ci-dessus), le raisonnement de `_detection_blocked` (le
+  `reasoning` du cycle), les erreurs qu'une action pose dans `outcome.error`. Leur traduction change ce
+  que lit le modèle : elle attend son lot, avec un run de bout en bout. La compromission (COR1) se lit
+  par sa marque, dans les deux langues (`escalations.COMPROMISE_MARKS`, `agent._correlation_marks`),
+  jamais par le texte jusqu'au « : » : elle n'est jamais dite deux fois.
 - **Le mouvement latéral, derrière son interrupteur** (SEC2d, #1147 ;
   [`design/mouvement-lateral.md`](design/mouvement-lateral.md)) : `GLORFINDEL_LATERAL` éteint (le défaut),
   le modèle lit ce qu'il lisait, à l'octet — la règle livrée, le message, le prompt, l'outil
