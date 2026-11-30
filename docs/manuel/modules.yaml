@@ -4397,6 +4397,16 @@ briques:
     issue: 1325
     doc: ROADMAP.md
 
+  - id: s-doc-08
+    composant: socle
+    poste: s-documenter
+    nom: "The docs of the 0.7, taken up after DOC10's review: the lots in flight said in flight, one way to read an extension's output, the low class's per-minute ceiling named, what was deduced said deduced, where the host's environment file comes from, and what the old 0.6.8 line announced kept in view"
+    etat: main
+    release: "0.6"
+    lots: [DOC11]
+    issue: 1330
+    doc: ROADMAP.md
+
   - id: s-sortie-anglais
     composant: socle
     poste: s-documenter
