@@ -4179,9 +4179,9 @@ function showBlockScopeModal(escId, vmName, ip) {
 async function setAutonomyMode(vmName, mode) {
   try {
     const r = await _post(`/api/autonomy/${_seg(vmName)}`, { mode });
-    const d = await r.json();
+    const d = await _settled(await r.json());      // CFG5: through the signed queue, its receipt followed
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(`✓ Mode ${mode} set for ${vmName}`);
+    toast(_modeSaid(d, `Mode ${mode} set for ${vmName}`));
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
 }
@@ -4222,10 +4222,10 @@ async function openActivation(vmName) {
       toast('Confirm the reserves first'); return;
     }
     try {
-      const d = await (await _post(`/api/activate/${_seg(vmName)}`,
-                                   { acknowledged: a.reserve_codes || [] })).json();
+      const d = await _settled(await (await _post(`/api/activate/${_seg(vmName)}`,
+                                   { acknowledged: a.reserve_codes || [] })).json());
       if (d.error) { toast('✗ ' + d.error, 6000); return; }
-      closeModal(); toast(`✓ Autonomous response on for ${vmName}`); refreshState();
+      closeModal(); toast(_modeSaid(d, `Autonomous response on for ${vmName}`)); refreshState();
     } catch (e) { toast('✗ ' + e.message); }
   };
   // Cancel or click outside: the selector re-renders from the real mode.
@@ -4235,9 +4235,9 @@ async function openActivation(vmName) {
 async function setDefaultMode(mode) {
   try {
     const r = await _post('/api/config/autonomy/default', { mode }, 'PATCH');
-    const d = await r.json();
+    const d = await _settled(await r.json());
     if (d.error) { toast('✗ ' + d.error); return; }
-    toast(`✓ Default mode set to ${mode}` + (d.note ? ` — ${d.note}` : ''), d.note ? 7000 : undefined);
+    toast(_modeSaid(d, `Default mode set to ${mode}`) + (d.note ? ` — ${d.note}` : ''), d.note ? 7000 : undefined);
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
 }
@@ -5179,7 +5179,7 @@ function _relaxedConfig() {
       ${warns}${(entries || []).map(_relaxedRow).join('')}${none}
       <div style="color:var(--dim);font-size:10px;padding:4px 0 0">
         Read-only: computed by the watch from glorfindel-config.yaml (runs/glorfindel/config/relaxed.json), each
-        entry classed as the watch classes a change. Who and when: unknown until the history of the configuration.
+        entry classed as the watch classes a change. Who and when: the history below (Changes).
       </div>
     </div>`;
 }
@@ -5196,7 +5196,7 @@ async function _fetchRelaxed() {
 async function refreshConfig() {
   const panel = document.getElementById('config-panel');
   try {
-    const [cfgResp] = await Promise.all([fetch('/api/config'), _fetchRelaxed()]);
+    const [cfgResp] = await Promise.all([fetch('/api/config'), _fetchRelaxed(), _fetchConfigHistory()]);
     const d  = await cfgResp.json();
     const az = d.azure;
 
@@ -5281,6 +5281,8 @@ async function refreshConfig() {
       ${_prioritiesConfig(d.glorfindel_config)}
 
       ${_relaxedConfig()}
+
+      ${_changesConfig()}
 
       ${_sectionsConfig()}
 

@@ -462,6 +462,8 @@ The file's section `assets:` (`default_mode`, `allow_destructive`, `list`) gives
 
 **The gate's exceptions** (PRT3): after three « False alarm » verdicts on one VM, one rule and one motif (exactly the same sudo line of a short allowlist of programs, without a terminal, only a date in a file's name changing), Glorfindel proposes an exception on a card; accepted (`glorfindel exception accept <card>`, or the console), for seven days, it sets those detections aside without a call to the model — each one counted and said in the console and `glorfindel report`, never silent. It breaks by itself on a grave technique, another motif or a jump of volume, and never sets aside a grave technique; a script, a root shell or a command of the sensitive list never has a motif ([`docs/glorfindel.md`](docs/glorfindel.md), « La porte qui trie »).
 
+**Who writes the file** (CFG5): behind `EREGION_CONFIG_QUEUE=1` (with the signed action queue), the console asks a change of mode as a signed request and the watch alone writes `glorfindel-config.yaml`, its history and what it applies (`runs/glorfindel/config/`); what relaxes — by hand, by a push, by the CLI — is held until confirmed on the host (`glorfindel config held`, `glorfindel config confirm`). Off (the default), the console writes the mode as before, and the watch still says each change in the history ([`docs/operations.md`](docs/operations.md), « La configuration demandée par la file »; [`docs/design/configuration-console.md`](docs/design/configuration-console.md), §4.6).
+
 **A configured mode is an intention; readiness decides.** However a VM becomes autonomous (its own switch in the console, a pattern, the global default, `watch --mode`), it acts alone only once Glorfindel has checked it can actually defend it: rights to isolate (permissions API), session cut available, no customer ALLOW evaluated before a block, a VM type it supports. The watch checks each VM in an autonomous mode as soon as discovery finds it, then at the posture cadence:
 
 | Readiness | What happens |
@@ -679,6 +681,9 @@ glorfindel/
                          AutonomyConfig: resolve(vm) the mode, level_of(vm) the priority (PRI2a)
   config_assets.py     → the section assets: and the former autonomy:, read strictly into one model
   config_migrate.py    → glorfindel config migrate: autonomy: → assets:, at equal values (and back)
+  config_history.py    → CFG5: the configuration's history (runs/glorfindel/config/history.jsonl), each change its line
+  config_applied.py    → CFG5: what the watch applies (applied.json); behind EREGION_CONFIG_QUEUE, what relaxes held
+  config_requests.py   → CFG5: a request of the configuration from the signed queue, applied by the watch alone
   discovery.py         → AssetRegistry (thread-safe, disk-persisted) + DiscoveryService (background thread)
                          LAW Heartbeat query → replace_for_backend() evicts deleted VMs
   posture.py           → PostureChecker: backup linked, backup recent, NSG reachable — per discovered VM

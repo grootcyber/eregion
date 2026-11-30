@@ -88,9 +88,11 @@ def test_the_closed_lists_are_what_the_design_says():
         "malformed", "unsigned", "no_key_pinned", "unknown_key", "bad_signature", "wrong_service",
         "not_yet_valid", "too_long", "expired", "replayed", "seen_store_unavailable", "unknown_verb",
         "verb_not_allowed", "rate_limited", "proposal_missing", "proposal_mismatch", "proposal_consumed",
-        "card_not_pending", "nothing_to_undo", "guard", "read_only", "not_ascii", "busy", "no_slot"}
+        "card_not_pending", "nothing_to_undo", "guard", "read_only", "not_ascii", "busy", "no_slot",
+        # CFG5 (#1319): a request of the configuration
+        "unknown_op", "op_not_allowed", "config_changed", "config_refused", "confirmation_missing"}
     assert aq.CRITICAL == {"unsigned", "unknown_key", "bad_signature", "wrong_service", "replayed",
-                           "verb_not_allowed"}
+                           "verb_not_allowed", "op_not_allowed"}
     assert all(reason.strip() for reason in aq.REFUSALS.values())
 
 

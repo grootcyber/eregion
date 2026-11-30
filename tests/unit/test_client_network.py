@@ -465,7 +465,9 @@ def test_the_list_lives_in_the_watch_s_directory_read_only_to_the_console_and_th
     assert not any(v.endswith("/glorfindel:/app/runs/glorfindel") for v in mounts("war-room"))
     bot = [v for v in mounts("bot") if "/app/runs/glorfindel" in v]
     assert sorted(bot) == sorted(["${EREGION_RUNS:-./runs}/glorfindel/queue:/app/runs/glorfindel/queue:ro",
-                                  "${EREGION_RUNS:-./runs}/glorfindel/network:/app/runs/glorfindel/network:ro"])
+                                  "${EREGION_RUNS:-./runs}/glorfindel/network:/app/runs/glorfindel/network:ro",
+                                  # CFG5: the configuration's state, read-only
+                                  "${EREGION_RUNS:-./runs}/glorfindel/config:/app/runs/glorfindel/config:ro"])
 
 
 def test_the_network_directory_is_made_before_compose_mounts_it():

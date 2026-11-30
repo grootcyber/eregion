@@ -102,6 +102,14 @@ class Rules:
         self.mode_override = mode_override
         self._rule_poller = None
         self.loaded: list = []           # LOGF1: the rules polled, their tables followed (log_tasks.py)
+        self.cfg = None                  # CFG5: the configuration the poller reads, reloaded when it changes
+
+    def reload(self, cfg) -> None:
+        """CFG5: the applied configuration changed (glorfindel/config_applied.py) — the exclusions and
+        expected_sudo the poller reads taken at once, never at the next start."""
+        self.cfg = cfg
+        if self._rule_poller is not None and self._rule_poller._registry is not None:
+            self._rule_poller._cfg = cfg
 
     def start(self, rule_dispatch, ip_owners) -> None:
         """Load the rules and start polling them; what fails is said, never stops the watch."""
@@ -113,7 +121,9 @@ class Rules:
             from glorfindel.detection_rules import RulePoller, load_config as _load_det_cfg
             import glorfindel.discovery  # noqa: F401 — imported here, before the poller's threads, as ever
 
-            _glorfindel_cfg = load_glorfindel_config()
+            _glorfindel_cfg = self.cfg = load_glorfindel_config()
+            from glorfindel import config_applied
+            config_applied.on_change(self.reload)
             det_cfg = _load_det_cfg(self._rules_file, glorfindel_cfg=_glorfindel_cfg)
             rules = det_cfg.rules
             self.loaded = list(rules or [])
@@ -193,7 +203,7 @@ class Rules:
 
     def _expand_once(self, _registry, _glorfindel_cfg) -> None:
         try:
-            self._rule_poller.expand_for_discovered(_registry, _glorfindel_cfg)
+            self._rule_poller.expand_for_discovered(_registry, self.cfg if self.cfg is not None else _glorfindel_cfg)
         except Exception as exc:
             self.console.print(f"[yellow]expand rules: {_outside(exc)}[/yellow]")
 

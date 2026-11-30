@@ -223,7 +223,7 @@ def _write_atomic(path: Path, text: str, locked=None) -> None:
     os.fsync(locked.fileno())
 
 
-def edit_config(cfg_path: Path, op: dict, base: str | None = None, vms=None) -> dict:
+def edit_config(cfg_path: Path, op: dict, base: str | None = None, vms=None, by=None, request: str = "") -> dict:
     """CFG4 (#1129): apply one operation of the closed list (glorfindel/config_edit.py) to the file, in
     round trip — its comments and every other byte kept —, under one exclusive lock: two War Room
     requests don't lose each other's change. If the file was replaced while we waited for the lock
@@ -234,7 +234,9 @@ def edit_config(cfg_path: Path, op: dict, base: str | None = None, vms=None) -> 
     by ``loud()`` (Q11), never the entries: ``vms``, the names the caller knows; None → the discovery's
     registry (``discovered_assets.json``). ``loud_said``: its sentence, « response disarmed on N VMs ». A
     list empty, or a registry absent or unreadable: the entries are counted, as CFG4, and the sentence says
-    why (Jonathan, 24/11) — a registry emptied never silences a change en masse."""
+    why (Jonathan, 24/11) — a registry emptied never silences a change en masse. CFG5 (#1319): ``by`` (``"cli"``,
+    or a service's words, ``request`` its id in the queue) — the change's line written in the history
+    (glorfindel/config_history.py), under the same lock; ``history``: that line, or ``history_error``."""
     from glorfindel.config_class import classify, loud
     from glorfindel.config_edit import EditRefused, apply_change, digest
     import os
@@ -264,9 +266,21 @@ def edit_config(cfg_path: Path, op: dict, base: str | None = None, vms=None) -> 
             said["loud"] = said["loud_said"] is not None
             if new != text:
                 _write_atomic(cfg_path, new, locked=f)
+                if by is not None:
+                    said.update(_history_line(text, new, by=by, op=op, request=request, said=said))
             return {"before": digest(raw), "after": digest(new.encode("utf-8")), **said}
         finally:
             f.close()
+
+
+def _history_line(text: str, new: str, **kw) -> dict:
+    """CFG5: the line of a change a writer made, in runs/glorfindel/config/history.jsonl — what could not be
+    written said (``history_error``), never the change undone: the file is written already."""
+    from glorfindel import config_history
+    try:
+        return {"history": config_history.record(text, new, **kw)}
+    except OSError as exc:
+        return {"history_error": f"the history could not be written ({exc.strerror or type(exc).__name__})"}
 
 
 def _discovered_names() -> tuple[list[str], str | None]:
@@ -726,14 +740,32 @@ def load_glorfindel_config(path: str | Path | None = None) -> GlorfindelConfig:
         candidates = _DEFAULT_PATHS
 
     cfg_path = next((p for p in candidates if p.exists()), None)
+    # CFG5 (#1319): behind EREGION_CONFIG_QUEUE=1, the configuration the watch applies (glorfindel/config_applied.py),
+    # never the file — a relaxation held stays out of every reader. The file is still read first: refused, it
+    # raises as before (G2, the readers fall to the prudent side).
+    applied = _applied_text() if path is None else None
     if cfg_path is None:
-        return GlorfindelConfig()
+        return _parse_applied(applied) if applied is not None else GlorfindelConfig()
     try:
-        return _parse_config(yaml.safe_load(_read_text(cfg_path)) or {})
+        cfg = _parse_config(yaml.safe_load(_read_text(cfg_path)) or {})
     except ConfigError as exc:
         raise ConfigError(f"{cfg_path} refusé — {exc}") from exc
     except Exception as exc:
         raise ConfigError(f"{cfg_path} : {type(exc).__name__}: {exc}") from exc
+    return _parse_applied(applied) if applied is not None else cfg
+
+
+def _applied_text() -> str | None:
+    from glorfindel import config_applied
+    return config_applied.applied_text()
+
+
+def _parse_applied(text: str) -> GlorfindelConfig:
+    try:
+        return _parse_config(yaml.safe_load(text) or {})
+    except Exception as exc:
+        raise ConfigError(f"the applied configuration (runs/glorfindel/config/applied.json): "
+                          f"{type(exc).__name__}: {exc}") from exc
 
 
 # ── Strict validation (A3) ────────────────────────────────────────────────────────
@@ -1149,7 +1181,7 @@ def _parse_autonomy(raw: dict) -> AutonomyConfig:
     return autonomy
 
 
-def set_default_mode(mode: str, path: str | Path | None = None) -> str:
+def set_default_mode(mode: str, path: str | Path | None = None, by=None) -> str:
     """Set the global default autonomy mode and persist to glorfindel-config.yaml.
 
     Backend for the War Room Config panel global dropdown. Validates the mode
@@ -1165,11 +1197,21 @@ def set_default_mode(mode: str, path: str | Path | None = None) -> str:
     else:
         cfg_path = next((p for p in _DEFAULT_PATHS if p.exists()), _DEFAULT_PATHS[0])
 
-    edit_config(cfg_path, {"op": "set_default_mode", "args": {"mode": mode}})
+    edit_config(cfg_path, {"op": "set_default_mode", "args": {"mode": mode}}, by=by)
     return str(cfg_path)
 
 
-def set_asset_mode(asset_name: str, mode: str, path: str | Path | None = None) -> str:
+def activated_said(vm: str) -> str:
+    """What `glorfindel activate` says once written: behind EREGION_CONFIG_QUEUE=1 the watch holds a mode
+    turned bolder until it is confirmed on the host (CFG5) — the gesture said, never « on »."""
+    from glorfindel import config_applied
+    if config_applied.holding():
+        return (f"[yellow]✓ {vm}: written, held until confirmed: glorfindel config confirm entry:{vm.lower()} "
+                "--reason <why>[/yellow]")
+    return f"[green]✓ {vm}: autonomous response on (non_disruptive).[/green]"
+
+
+def set_asset_mode(asset_name: str, mode: str, path: str | Path | None = None, by=None) -> str:
     """Set the autonomy mode for a single asset and persist to glorfindel-config.yaml.
 
     Backend for the War Room mode selector / change-mode endpoint. Validates the
@@ -1180,7 +1222,7 @@ def set_asset_mode(asset_name: str, mode: str, path: str | Path | None = None) -
 
     CFG4 (#1129): written in round trip (glorfindel/config_edit.py) — the file's comments and every
     other entry kept to the byte; an exact name only (a pattern is refused); a file the strict reading
-    refuses is never rewritten.
+    refuses is never rewritten. CFG5: ``by`` — ``"cli"`` for `glorfindel activate`, its line in the history.
     """
     if yaml is None:
         raise ImportError("PyYAML is required: pip install pyyaml")
@@ -1191,5 +1233,5 @@ def set_asset_mode(asset_name: str, mode: str, path: str | Path | None = None) -
     else:
         cfg_path = next((p for p in _DEFAULT_PATHS if p.exists()), _DEFAULT_PATHS[0])
 
-    edit_config(cfg_path, {"op": "set_mode", "args": {"vm": asset_name, "mode": mode}})
+    edit_config(cfg_path, {"op": "set_mode", "args": {"vm": asset_name, "mode": mode}}, by=by)
     return str(cfg_path)

@@ -173,6 +173,31 @@ def queue_problems(env: dict) -> list[str]:
     return pin_problems(pins, wrong, services)
 
 
+# CFG5 (#1319): the configuration asked through the queue, and the file's mounts that go with it
+# (docker-compose.yml): the watch writes it, the console reads it. Held together by --check.
+CONFIG_FLAG = "EREGION_CONFIG_QUEUE"
+CONFIG_MOUNTS = {"EREGION_CONFIG_WATCH_MOUNT": ("ro", "rw"), "EREGION_CONFIG_CONSOLE_MOUNT": ("rw", "ro")}
+
+
+def config_queue_problems(env: dict) -> list[str]:
+    """CFG5: what keeps the configuration's queue from holding together, said before the push — a flag it does
+    not read (« 1 » only), the flag without the action queue's, or the file's mounts not those of the flag
+    (with it: the watch rw, the console ro; without it: the defaults, the watch ro, the console rw — an inverted
+    mount without the flag would break the console's mode). Empty: nothing to say."""
+    flag = env.get(CONFIG_FLAG, "")
+    if flag not in ("", "1"):
+        return [f"{CONFIG_FLAG}={flag[:20]!r}: it reads \"1\" only — anything else leaves it off"]
+    on = flag == "1"
+    out = []
+    if on and env.get(QUEUE_FLAG, "") != "1":
+        out.append(f"{CONFIG_FLAG}=1 without {QUEUE_FLAG}=1: no request of the configuration is ever taken")
+    for name, (off_value, on_value) in CONFIG_MOUNTS.items():
+        want = on_value if on else off_value
+        if (env.get(name, "") or off_value) != want:
+            out.append(f"{name}={env.get(name, '')[:10]!r}: {want} " + ("with" if on else "without") + f" {CONFIG_FLAG}=1")
+    return out
+
+
 def model_missing(environ: dict) -> tuple[str, list[str]]:
     """(the provider of the decision model, the variables it needs that `environ` leaves
     empty). An unknown provider: SystemExit, with the list — never the value."""
@@ -417,6 +442,11 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: the signed action queue would refuse every gesture — " + "; ".join(lacking)
                          + f". The gesture: {QUEUE_GESTURE}.")
+    # CFG5: the configuration's flag and the file's mounts together, as compose mounts them.
+    lacking = config_queue_problems({k: model_value(env.get(k, "")) for k in (CONFIG_FLAG, QUEUE_FLAG, *CONFIG_MOUNTS)})
+    if lacking:
+        raise SystemExit(f"{dst}: the configuration's queue would not hold — " + "; ".join(lacking)
+                         + " (docs/operations.md, CFG5).")
     # NT1: the never_target list, as the watch receives it — said, never refused.
     for warning in never_target_warnings(never_target_read(env)):
         print(f"{dst}: {warning}", file=sys.stderr)
