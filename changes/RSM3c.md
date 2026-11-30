@@ -1,0 +1,3 @@
+### Fixed
+- **The check of a perimeter entry written before RSM3b, facing a subnet it cannot read, is tested again** (RSM3c, #1357). Since the subnet is noted at the write (RSM3b), a 429 on it is caught first as « unread », and no test walked any more the path of an entry without `perimeter_subnet`, where a NIC whose subnet couldn't be read was taken for off the perimeter and the pair said gone from the subnet: mutant M2990 survived the release gate. The product does not change.
+  - Tests: `tests/unit/test_invariant_regressions.py` (`test_a_nic_whose_subnet_cant_be_read_is_neither_covered_nor_uncovered`, now also on an entry of before RSM3b); M2990 caught again.

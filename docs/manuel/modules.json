@@ -1688,6 +1688,19 @@
    "doc": "docs/design/reaffirmation.md"
   },
   {
+   "id": "g-perimetre-entree-ancienne",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Proof: a perimeter entry of before the subnet was noted, its check facing a subnet it cannot read (a 429), is tested again: unverified, never the pair said gone from the subnet; mutant M2990 caught again; the product unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "RSM3c"
+   ],
+   "issue": 1357,
+   "doc": "docs/design/reaffirmation.md"
+  },
+  {
    "id": "g-exemptions-du-journal",
    "composant": "glorfindel",
    "poste": "g-verifier",
