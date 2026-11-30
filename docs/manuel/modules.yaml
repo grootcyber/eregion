@@ -4674,6 +4674,7 @@ briques:
     release: "0.7"
     lots: [CTR5]
     issue: 1375
+    pr: 1376
     doc: docs/design/contrats-publics.md
 
   - id: s-contrats-publics-code
