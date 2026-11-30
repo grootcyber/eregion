@@ -6,6 +6,7 @@ VM's entry records may have been the gone VM's.
 from __future__ import annotations
 
 from glorfindel.providers.azure.nsg import _dropped_first
+from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
 from glorfindel.response.ids import _parse_nsg_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
@@ -104,10 +105,10 @@ class PerimeterMixin:
         all of them off, the pair's NSG governs none of them (`_pair_at_home`, RSM3)."""
         home = (nsg_rg.lower(), nsg_name.lower())
         targets = self._get_vm_nic_targets(rg, vm_name, allow_no_nsg=True)
-        if seen is not None:
-            seen.extend(targets)              # before a raise too: the block notes its subnet from them (RSM3b)
         if unread := [t["nic_short"] for t in targets if t.get("subnet_unreadable")]:
             raise RuntimeError(f"subnet of {', '.join(unread)} unreadable")
+        if seen is not None:
+            seen.extend(targets)
         return [t for t in targets
                 if home not in {(v["nsg_rg"].lower(), v["nsg_name"].lower())
                                 for v in self._nic_nsg_views(t) if v.get("nsg_rg")}]
@@ -130,8 +131,11 @@ class PerimeterMixin:
             try:
                 got = self._network.subnets.get(*_parse_subnet_resource_id(subnet)).network_security_group
                 now = _parse_nsg_resource_id(got.id) if got is not None else None
-            except Exception:
-                return "unread"
+            except Exception as exc:
+                # The subnet noted deleted since (a 404): a read, not an unknown — nothing left there to protect,
+                # judged by RSM3's criterion (the NICs), which puts a pair gone back at home; read « unread »,
+                # the check never concluded again and the pair was never put back (RSM3b's review).
+                return None if _is_not_found(exc) else "unread"
         if now is None:
             return "removed"
         return None if (now[0].lower(), now[1].lower()) == (nsg_rg.lower(), nsg_name.lower()) else "replaced"

@@ -307,8 +307,9 @@ def _save_block_state(
 
     `subnet` (RSM3b): of a perimeter block (`scoped` False), the id of the subnet it protects — its primary
     NIC's when it was laid —, noted `perimeter_subnet`: its pair is gone once its NSG is no longer there,
-    whatever NIC of the VM that NSG still governs elsewhere. Written again, the subnet of that write; one
-    unknown (None) leaves the entry without it, judged by RSM3's criterion, as an earlier version's."""
+    whatever NIC of the VM that NSG still governs elsewhere. Written again on the same NSG, the subnet first
+    noted stays; on another NSG, the subnet of that write; none known, the entry is without it, judged by
+    RSM3's criterion, as an earlier version's."""
     from datetime import datetime, timezone
     # A file that can't be read is set aside first (SEC-H), as an isolation's: read as no entry
     # and written over, the blocks of the other addresses it held were lost — their rules left on
@@ -337,8 +338,13 @@ def _save_block_state(
         # The IP already recorded (a retry, another scope): merged, every rule known to unblock.
         # Written whole, it supersedes a failed or cut-off unblock: its marks go (L1B, #355).
         if not scoped:
-            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False, perimeter_subnet=subnet)
-            if not subnet:
+            # The subnet already noted for this NSG stays (RSM3b's review): a pair written again there — the
+            # reassertion's put-back above all — is the same perimeter, never moved to the primary NIC's subnet
+            # of the moment (a world said or silent by a put-back between); nor erased by a write that couldn't
+            # read it. Another NSG, another perimeter: its own subnet, or none known.
+            kept = prev.get("perimeter_subnet") if (prev.get("nsg") or "").lower() == nsg.lower() else None
+            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False, perimeter_subnet=kept or subnet)
+            if not (kept or subnet):
                 prev.pop("perimeter_subnet", None)
         # An unblock's entry (failed, or cut off before its last write): only what is still on
         # Azure (`alive`, the provider's reading) — the rest the unblock took off (U7D's review).

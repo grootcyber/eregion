@@ -7,8 +7,11 @@ on a new entry and on one merged over the VM's block; M8573 leaves the card of a
 lifted; M8574 says « replaced » of an NSG taken off; M8575 reads the subnet of a NIC on it unread as carrying no
 NSG (gone on a guess, A0); M8576 reads the subnet's own read that fails as carrying the pair's NSG (the VM
 « moved » on a guess); M8577 and M8578 never say the VM moved, a merged entry and a block alone; M8579 has the
-card say the three causes it may be of a pair whose cause is known; M8580 notes no subnet when another NIC's
-subnet is unread at the write. Measured by tests/unit/test_perimeter_home.py, tests/unit/test_reassert_gone.py
+card say the three causes it may be of a pair whose cause is known; M8580 notes no subnet from the primary NIC's
+own read (a NIC unread at the write, the entry without it). The review of RSM3b (30/11): M8597 reads the subnet
+noted, deleted since, as unread (the check never concludes again, the pair never put back); M8598 moves the subnet
+noted to the primary's of the moment at a put-back (a world said or silent by a put-back between); M8599 erases
+the subnet noted on a write that couldn't read it; M8600 reads that deleted subnet as the NSG taken off. Measured by tests/unit/test_perimeter_home.py, tests/unit/test_reassert_gone.py
 and the sequences of tests/unit/test_invariant_regressions.py (RSM3b)."""
 _PER = "glorfindel/providers/azure/perimeter.py"
 _ST = "glorfindel/response/state.py"
@@ -31,7 +34,8 @@ MUTANTS = [
     ("M8571", "a new perimeter entry notes no subnet: judged as an earlier version's (RSM3b)",
      _ST, '            **({"perimeter_subnet": subnet} if subnet and not scoped else {}),\n', ""),
     ("M8572", "a perimeter merged over the VM's block notes no subnet (RSM3b)",
-     _ST, "            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False, perimeter_subnet=subnet)\n",
+     _ST, "            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False, perimeter_subnet=kept or "
+          "subnet)\n",
      "            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False)\n"),
     ("M8573", "the card of a VM deleted left pending once its isolation is lifted (RSM3b, E8)",
      _G, '            _resolve(e["id"], note=LIFTED)\n', "            pass\n"),
@@ -42,8 +46,7 @@ MUTANTS = [
      _PER, '        if any(t.get("subnet_unreadable") for t in on):\n            return "unread"\n', ""),
     ("M8576", "the subnet's own read that fails read as carrying the pair's NSG: the VM said moved on a guess "
               "(RSM3b, A0)",
-     _PER, '            except Exception:\n                return "unread"\n',
-     "            except Exception:\n                return None\n"),
+     _PER, '                return None if _is_not_found(exc) else "unread"\n', "                return None\n"),
     ("M8577", "a merged entry's VM that left the subnet its pair protects never said moved (RSM3b)",
      _PER, '                **({"perimeter_cause": cause or "moved"} if subnet else {})}\n',
      '                **({"perimeter_cause": cause} if subnet else {})}\n'),
@@ -52,18 +55,23 @@ MUTANTS = [
     ("M8579", "the card says the three causes it may be of a pair whose cause is known (RSM3b)",
      _G, '    reason = _off_reason(vm, ip, str(off), target, bool(b.get("placements")), v.get("perimeter_cause"),\n',
      '    reason = _off_reason(vm, ip, str(off), target, bool(b.get("placements")), None,\n'),
-    ("M8580", "no subnet noted when another NIC's subnet is unread at the write: the NICs read before the raise "
-              "dropped (RSM3b)",
-     _PER,
-     ("        if seen is not None:\n"
-      "            seen.extend(targets)              # before a raise too: the block notes its subnet from them "
-      "(RSM3b)\n"
-      "        if unread := [t[\"nic_short\"] for t in targets if t.get(\"subnet_unreadable\")]:\n"
-      "            raise RuntimeError(f\"subnet of {', '.join(unread)} unreadable\")\n"),
-     ("        if unread := [t[\"nic_short\"] for t in targets if t.get(\"subnet_unreadable\")]:\n"
-      "            raise RuntimeError(f\"subnet of {', '.join(unread)} unreadable\")\n"
-      "        if seen is not None:\n"
-      "            seen.extend(targets)\n")),
+    ("M8580", "the primary NIC's subnet never noted from its own read: the entry judged as an earlier version's "
+              "(RSM3b)",
+     "glorfindel/providers/azure/network.py", '        if into is not None:\n            into["subnet"] = subnet_id\n',
+     ""),
+    ("M8597", "the subnet noted, deleted since (a 404), read unread: the check never concludes again, the pair never "
+              "put back (RSM3b's review)",
+     _PER, '                return None if _is_not_found(exc) else "unread"\n', '                return "unread"\n'),
+    ("M8598", "a put-back moves the subnet noted to the primary NIC's of the moment: a removal from the first said or "
+              "silent by a put-back between (RSM3b's review)",
+     _ST, '            kept = prev.get("perimeter_subnet") if (prev.get("nsg") or "").lower() == nsg.lower() else None\n',
+     "            kept = None\n"),
+    ("M8599", "a write that couldn't read the subnet erases the one noted (RSM3b's review)",
+     _ST, "perimeter_subnet=kept or subnet)\n", "perimeter_subnet=subnet)\n"),
+    ("M8600", "the subnet noted, deleted since, read as the NSG taken off it: the pair said off, never put back at "
+              "home (RSM3b's review)",
+     _PER, '                return None if _is_not_found(exc) else "unread"\n',
+     '                return "removed" if _is_not_found(exc) else "unread"\n'),
 ]
 _PROBE = f"{_HOME}test_a_shared_nsg_taken_off_the_perimeters_subnet_alone_is_said"
 _SHARED = f"{_REG}test_a_shared_nsg_taken_off_the_perimeters_subnet_alone_is_said_by_the_pass"
@@ -82,5 +90,10 @@ TESTS = {
     "M8577": _MOVED,
     "M8578": _MOVED,
     "M8579": f"{_PROBE} {_ALONE}",
-    "M8580": f"{_HOME}test_a_perimeter_laid_while_another_nics_subnet_is_unread_still_notes_its_own",
+    "M8580": (f"{_HOME}test_a_perimeter_laid_while_another_nic_is_unread_still_notes_the_primarys_subnet "
+              f"{_HOME}test_a_perimeter_laid_while_another_nics_subnet_is_unread_still_notes_its_own"),
+    "M8597": f"{_HOME}test_a_subnet_noted_then_deleted_falls_back_on_the_nics",
+    "M8598": f"{_HOME}test_a_put_back_keeps_the_subnet_the_entry_notes",
+    "M8599": f"{_HOME}test_a_write_that_cannot_read_the_subnet_never_erases_the_one_noted",
+    "M8600": f"{_HOME}test_a_subnet_noted_then_deleted_falls_back_on_the_nics",
 }

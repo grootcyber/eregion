@@ -809,7 +809,7 @@ def test_block_ip_promote_replace_create_then_delete(tmp_path, monkeypatch):
                         lambda rg, vm, **_k: [_nic_target(nsg_rg="rg", nsg_name="subnet-nsg",
                                                     scope="subnet", ips=("10.0.0.5",))])
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "subnet-nsg"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "subnet-nsg"))
     net = MagicMock()
     net.security_rules.list.return_value = []
     net.security_rules.begin_create_or_update.return_value.result.return_value = None
@@ -852,7 +852,7 @@ def test_block_ip_scope_subnet_one_any_rule_on_subnet_nsg(monkeypatch):
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
     # subnet-wide must resolve the SUBNET NSG (not the NIC one)
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "subnet-nsg"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "subnet-nsg"))
     net = MagicMock()
     net.security_rules.list.return_value = []
     net.security_rules.begin_create_or_update.return_value.result.return_value = None
@@ -877,7 +877,7 @@ def test_block_ip_scope_subnet_requires_subnet_nsg(monkeypatch):
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
 
-    def _no_subnet_nsg(nic):
+    def _no_subnet_nsg(nic, into=None):
         raise RuntimeError("Subnet x has no NSG — subnet-wide block not available")
     monkeypatch.setattr(connector, "_get_subnet_nsg", _no_subnet_nsg)
     connector._network = MagicMock()
@@ -2681,7 +2681,7 @@ def test_perimeter_block_reports_the_allow_that_bypasses_it(monkeypatch):
     connector = AzureConnector(dry_run=False)
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "subnet-nsg"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "subnet-nsg"))
     net = MagicMock()
     net.security_rules.list.return_value = [_nsg_rule(**_BENCH_ALLOW_SSH)]
     connector._network = net

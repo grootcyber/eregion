@@ -2183,13 +2183,11 @@ class IsolationMachine(RuleBasedStateMachine):
         return iso | self._named_block_rules(vm)
 
     def _deleted_vm_due(self, vm: str, entry: dict) -> bool:
-        """The VM's isolation state (or block entry) the pass must say gone (E8): not held by an operation — the
-        test's own (`releasing`, `unblocking`, a lock held) or one the code marks (partial, failed, running: the
-        oracle demands less, never more) —, nor a block entry of an earlier version (one rule, no placement: a
-        limit known, docs/azure.md, RSM3)."""
-        if _is_busy(vm) or vm in self.releasing or vm in self.unblocking:
-            return False
-        if any(entry.get(k) for k in ("partial", "release_failed", "releasing_at", "unblock_failed", "unblocking_at")):
+        """The VM's isolation state (or block entry) the pass must say gone (E8): not held by an operation, read in
+        the test's own journal (RSM2b, E3) — a lock held, an isolation's `_iso_held`, a block's `_block_held`:
+        never the code's marks, one set by a defect would silence E8 (the review of RSM3b) —, nor a block entry
+        of an earlier version (one rule, no placement: a limit known, docs/azure.md, RSM3)."""
+        if _is_busy(vm) or (self._block_held(vm) if "ip" in entry else self._iso_held(vm)):
             return False
         return "ip" not in entry or bool(entry.get("placements")) or entry.get("scoped") is False
 

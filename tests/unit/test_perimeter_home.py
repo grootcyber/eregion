@@ -97,7 +97,7 @@ def test_a_perimeter_over_a_vm_block_notes_its_subnet_too(machine, data_primary)
 
 def test_a_perimeter_laid_while_another_nics_subnet_is_unread_still_notes_its_own(machine, monkeypatch):
     """The subnet of db-nic-1 (data) unread at the write (a 429): the perimeter still notes the subnet it lies on,
-    its primary NIC's (app) — read from the NICs read before the raise."""
+    its primary NIC's (app) — read from the primary NIC's own read (`_get_subnet_nsg`)."""
     from glorfindel import actions
     m = machine({**_shared(), "data_shared": False})
     real = m.connector._subnet_nsg_of
@@ -111,6 +111,97 @@ def test_a_perimeter_laid_while_another_nics_subnet_is_unread_still_notes_its_ow
         m.connector.block_suspicious_ip(ATTACKER, DB, scope="subnet")
     (entry,) = actions._load_block_entries(DB)
     assert key(entry["perimeter_subnet"]) == _APP, entry
+
+
+def test_a_perimeter_laid_while_another_nic_is_unread_still_notes_the_primarys_subnet(machine, monkeypatch):
+    """The review of RSM3b (P5): a 429 on db-nic-1 itself, not on its subnet, at the write. The subnet the perimeter
+    protects comes from the primary NIC's own read (`_get_subnet_nsg`), never from the list of the VM's NICs: it is
+    noted (app), the block `blocked_partial` for the NIC it couldn't read."""
+    from glorfindel import actions
+    m = machine({**_shared(), "data_shared": False})
+    real = m.fake.network.network_interfaces.get
+
+    def get(rg, name):
+        if name == "db-nic-1":
+            raise RuntimeError("(TooManyRequests) networkInterfaces.get")
+        return real(rg, name)
+    with monkeypatch.context() as mp:
+        mp.setattr(m.fake.network.network_interfaces, "get", get)
+        m.connector.block_suspicious_ip(ATTACKER, DB, scope="subnet")
+    (entry,) = actions._load_block_entries(DB)
+    assert key(entry["perimeter_subnet"]) == _APP, entry
+
+
+_PAIR = ("glorfindel-block-192-31-196-7", "glorfindel-block-192-31-196-7-out")
+
+
+def _pair_taken(m) -> None:
+    rules = m.fake.nsgs[key(_SUBNET_NSG)]["rules"]
+    for n in _PAIR:
+        rules.pop(n, None)
+
+
+def _pair_there(m) -> bool:
+    return all(n in m.fake.nsgs[key(_SUBNET_NSG)]["rules"] for n in _PAIR)
+
+
+def test_a_put_back_keeps_the_subnet_the_entry_notes(machine):
+    """The review of RSM3b (P4): the shared world, db-nic-0 moved from app to data (the primary on data now), the
+    pair taken off, a pass outside human_only puts it back on nsg-subnet. The entry kept `perimeter_subnet` on app:
+    moved to the primary's subnet of the moment, nsg-subnet taken off app afterwards was read held by data's NICs —
+    the check `True`, the pass silent, web of rg-app1 reached. It is the same perimeter: its subnet stays."""
+    from glorfindel import actions
+    m = machine(_shared(), "non_disruptive")
+    m.block_perimeter(data=Script(DB, DB, None, False))
+    _move(m, "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Network/networkInterfaces/db-nic-0", _DATA)
+    _pair_taken(m)
+    _, writes = _pass(m)
+    assert _pair_there(m), writes
+    assert key(actions._load_block_entries(DB)[0]["perimeter_subnet"]) == _APP
+    m.customer_changes_subnet_nsg(data=Script(_APP, "off"))
+    check = m.connector.verify_block_ip(ATTACKER, DB)
+    assert check.get("perimeter_off") == "rg-net/nsg-subnet" and check.get("perimeter_cause") == "removed", check
+
+
+def test_a_write_that_cannot_read_the_subnet_never_erases_the_one_noted():
+    """A perimeter written again on the same NSG, its subnet unknown at that write: the subnet noted stays (the
+    review of RSM3b) — erased, the entry fell back on RSM3's criterion. On another NSG, another perimeter: noted
+    anew, or none."""
+    from glorfindel import actions
+    rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
+    write = dict(nsg="rg/nsg-a", nsg_scope="subnet", rule="glorfindel-block-1-2-3-4", scoped=False)
+    actions._save_block_state("vm", "1.2.3.4", rid, subnet="/x/subnets/app", **write)
+    actions._save_block_state("vm", "1.2.3.4", rid, subnet=None, **write)
+    assert actions._load_block_entries(rid)[0]["perimeter_subnet"] == "/x/subnets/app"
+    actions._save_block_state("vm", "1.2.3.4", rid, subnet="/x/subnets/data", **write)
+    assert actions._load_block_entries(rid)[0]["perimeter_subnet"] == "/x/subnets/app"
+    actions._save_block_state("vm", "1.2.3.4", rid, subnet="/x/subnets/data", **{**write, "nsg": "rg/nsg-b"})
+    assert actions._load_block_entries(rid)[0]["perimeter_subnet"] == "/x/subnets/data"
+    actions._save_block_state("vm", "1.2.3.4", rid, subnet=None, **{**write, "nsg": "rg/nsg-c"})
+    assert "perimeter_subnet" not in actions._load_block_entries(rid)[0]
+
+
+@pytest.mark.parametrize("merged", [False, True], ids=["alone", "merged"])
+def test_a_subnet_noted_then_deleted_falls_back_on_the_nics(machine, merged):
+    """The review of RSM3b (P1b): web blocked on app, its NIC moved to data — which carries nsg-subnet too —, then
+    app deleted. Its 404 is a read, not an unknown: nothing left there to protect, the pair judged by RSM3's
+    criterion (data's NIC, behind nsg-subnet). The pair taken off is put back there; read « unread », the check
+    never concluded again, and the pair was never put back, web reached."""
+    m = machine({**_net(subnet_nsg=[], data_subnet=[], web_nic={"own": "tier"} if merged else {}),
+                 "data_shared": True}, "non_disruptive")
+    m.block_perimeter(data=Script(WEB1, WEB1, None, False))
+    if merged:
+        m.block(data=Script(WEB1, WEB1, None, 22))
+    _move(m, _WEB_NIC, _DATA)
+    app = m.fake.subnets.pop(_APP)
+    try:
+        check = m.connector.verify_block_ip(ATTACKER, WEB1)
+        assert check["verified"] is True and "perimeter_off" not in check, check
+        _pair_taken(m)
+        _, writes = _pass(m)
+        assert _pair_there(m), writes
+    finally:
+        m.fake.subnets[_APP] = app
 
 
 def test_the_entry_notes_the_subnet_it_protects_and_an_earlier_one_keeps_rsm3s_criterion(machine):

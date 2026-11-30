@@ -450,13 +450,16 @@ class NetworkMixin:
         rg, name = _parse_nsg_resource_id(subnet.network_security_group.id)
         return rg, name, "subnet"
 
-    def _get_subnet_nsg(self, nic_id: str) -> tuple[str, str]:
+    def _get_subnet_nsg(self, nic_id: str, into: dict | None = None) -> tuple[str, str]:
         """Resolve the NSG on the NIC's SUBNET (always the subnet's, ignoring any NIC
         NSG). Used for a deliberate subnet-wide block. Raises if the subnet has no NSG
-        (then a subnet-wide block isn't possible without per-NIC propagation)."""
+        (then a subnet-wide block isn't possible without per-NIC propagation). `into`: the
+        subnet's id noted in it (`subnet`), the one a perimeter block protects (RSM3b)."""
         nic_rg, nic_name = _parse_nic_resource_id(nic_id)
         nic = self._network.network_interfaces.get(nic_rg, nic_name)
         subnet_id = nic.ip_configurations[0].subnet.id
+        if into is not None:
+            into["subnet"] = subnet_id
         parts = subnet_id.split("/")
         sub_rg = parts[parts.index("resourceGroups") + 1]
         vnet = parts[parts.index("virtualNetworks") + 1]
