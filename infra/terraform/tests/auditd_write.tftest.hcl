@@ -21,6 +21,7 @@ variables {
   activity_log_enabled        = false
   entra_logs_enabled          = false
   auditd_enabled              = true
+  audit_channel_enabled       = false
   auditd_write_watch_enabled  = false
   auditd_write_watch_dirs     = ["/home", "/root", "/srv", "/var/www", "/var/backups", "/mnt/testdata"]
   cron_logs_enabled           = false

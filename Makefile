@@ -162,7 +162,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	annatar-shell glorfindel-shell \
 	venv install lock audit test test-unit lint annatar-simulate annatar-simulate-gap clean release release-draft manuel \
 	canary-jit providers-lock celebrimbor-init celebrimbor-plan celebrimbor-up celebrimbor-down celebrimbor-output celebrimbor-stop celebrimbor-start \
-	celebrimbor-logs-plan celebrimbor-logs-up celebrimbor-auditd-plan celebrimbor-auditd-up celebrimbor-flows-plan celebrimbor-flows-up celebrimbor-dcr-plan celebrimbor-dcr-up celebrimbor-process-io-plan celebrimbor-process-io-up celebrimbor-noise-plan celebrimbor-noise-up \
+	celebrimbor-logs-plan celebrimbor-logs-up celebrimbor-auditd-plan celebrimbor-auditd-up celebrimbor-flows-plan celebrimbor-flows-up celebrimbor-dcr-plan celebrimbor-dcr-up celebrimbor-process-io-plan celebrimbor-process-io-up celebrimbor-audit-channel-plan celebrimbor-audit-channel-up celebrimbor-noise-plan celebrimbor-noise-up \
 	celebrimbor-identity-plan celebrimbor-identity-up celebrimbor-unit-prepare celebrimbor-users-plan celebrimbor-users-up \
 	celebrimbor-reader-key celebrimbor-reader-plan celebrimbor-reader-up celebrimbor-reader-profile \
 	imladris-init imladris-plan imladris-up imladris-down imladris-push imladris-client-rules \
@@ -282,6 +282,8 @@ help:
 	@echo "  make celebrimbor-dcr-up [YES=1]             L'applique (une mise à jour en place de la DCR)"
 	@echo "  make celebrimbor-process-io-plan [INSTANCE=] Plan of who writes under Linux alone: the Azure Monitor workspace, its DCR, its associations (PIO1)"
 	@echo "  make celebrimbor-process-io-up [YES=1]      Applies it (process_io_enabled = true in terraform.tfvars first)"
+	@echo "  make celebrimbor-audit-channel-plan [INSTANCE=] Plan du canal d'audit seul : la table, sa DCR, ses associations, l'extension d'auditd (SEC-A3d)"
+	@echo "  make celebrimbor-audit-channel-up [YES=1]   L'applique (audit_channel_enabled et auditd_enabled du tfvars ; false : retire la table et la DCR)"
 	@echo "  make celebrimbor-noise-plan [INSTANCE=]     Plan du bruit bénin seul (G1, chaos.noise_vms) ; l'abonnement du banc vérifié d'abord"
 	@echo "  make celebrimbor-noise-up [YES=1]           L'applique (11 à créer, l'identité de la VM changée, rien de détruit)"
 	@echo ""
@@ -1053,6 +1055,30 @@ celebrimbor-process-io-up:
 	@$(TF) init
 	@$(TF) workspace select $(INSTANCE)
 	@$(TF) apply$(if $(YES), -auto-approve) $(PROCESS_IO_TARGETS)
+
+# SEC-A3d (#1372) : le canal d'audit — la table EregionAudit_CL, la DCR du journal texte, ses associations
+# et son rôle (audit_channel.tf), et l'extension d'auditd qui pose les règles identity et les droits
+# d'audit.log, à eux seuls : ni la DCR de la règle, ni les VM, ni le workspace (une dérive en attente de
+# l'un d'eux y paraîtrait, une dépendance : alors s'arrêter, et la traiter par celebrimbor-plan). Jamais
+# de `-var` d'ici : audit_channel_enabled, audit_channel_log_group et auditd_enabled viennent de
+# terraform.tfvars. Le garde d'abonnement d'abord (CELEBRIMBOR_SUB_GUARD). Ce que le plan doit montrer,
+# la mesure après l'apply (l'étape 5 du §5 de la conception) : docs/operations.md, « Le canal d'audit au
+# banc (SEC-A3d) ».
+#   make celebrimbor-audit-channel-plan        # lecture seule
+#   make celebrimbor-audit-channel-up [YES=1]  # YES=1 : sans confirmation, plan relu avant
+AUDIT_CHANNEL_TARGETS = -target=azurerm_virtual_machine_extension.auditd -target=azurerm_log_analytics_workspace_table_custom_log.audit_channel -target=azurerm_monitor_data_collection_rule.audit_channel -target=azurerm_monitor_data_collection_rule_association.audit_channel -target=azurerm_role_assignment.audit_channel_ama_dcr
+
+celebrimbor-audit-channel-plan:
+	$(CELEBRIMBOR_SUB_GUARD)
+	@$(TF) init
+	@$(TF) workspace select $(INSTANCE)
+	@$(TF) plan $(AUDIT_CHANNEL_TARGETS)
+
+celebrimbor-audit-channel-up:
+	$(CELEBRIMBOR_SUB_GUARD)
+	@$(TF) init
+	@$(TF) workspace select $(INSTANCE)
+	@$(TF) apply$(if $(YES), -auto-approve) $(AUDIT_CHANNEL_TARGETS)
 
 # INF-FL (#654) : le compte des flux réseau, à lui seul — plan et apply ciblés sur le compte des flux,
 # la lecture de l'opérateur et le flow log qui change de compte (une mise à jour en place), rien
