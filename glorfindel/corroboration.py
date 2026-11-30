@@ -31,6 +31,7 @@ import ipaddress
 import json
 import logging
 import math
+import threading
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
@@ -50,6 +51,7 @@ DISRUPTIVE = frozenset({"isolate_vm", "block_suspicious_ip"})
 READS_PER_PASS = 8
 # Q2: one snapshot run alone without a proof, per VM and per hour — 24 a day and a VM.
 SNAPSHOT_EVERY_S = 3600
+_SNAPSHOTS_LOCK = threading.Lock()
 EVIDENCE_KEYS_MAX = 8
 WHY_MAX = proof_source.WHY_MAX
 # The columns a line names its address by — the reading of `agent._extract_suspicious_ip`, without
@@ -458,11 +460,12 @@ def note_snapshot(state: dict, now: datetime | None = None) -> None:
         if standing("snapshot", state["signal"], state.get(KEY))[0] in PASSES:
             return
         from glorfindel.response.state import _atomic_write_text
-        data = _snapshots()
-        data[str(state["signal"].get("resource_id") or "").rstrip("/").lower()] = (now or _now()).isoformat()
-        cutoff = (now or _now()) - timedelta(seconds=SNAPSHOT_EVERY_S)
-        kept = {k: at for k, at in data.items() if _after(at, cutoff)}
-        _atomic_write_text(_snapshots_path(), json.dumps(kept, sort_keys=True))
+        with _SNAPSHOTS_LOCK:           # the VMs' threads of one watch: never an entry lost to another's write
+            data = _snapshots()
+            data[str(state["signal"].get("resource_id") or "").rstrip("/").lower()] = (now or _now()).isoformat()
+            cutoff = (now or _now()) - timedelta(seconds=SNAPSHOT_EVERY_S)
+            kept = {k: at for k, at in data.items() if _after(at, cutoff)}
+            _atomic_write_text(_snapshots_path(), json.dumps(kept, sort_keys=True))
     except Exception as exc:
         logger.warning("corroboration: the snapshot's ceiling not noted (%s)", exc)
 
