@@ -4039,6 +4039,15 @@ briques:
     lots: [FLK6]
     issue: 1252
 
+  - id: s-tests-chien-de-garde-charge
+    composant: socle
+    poste: s-prouver
+    nom: "The measured test of the nights' watchdog steadied under load, not weakened: the probe at the priority of the test that starts it, and a run whose watchdog spoke before the first sequence asked again later, never one that counts none"
+    etat: main
+    release: "0.6"
+    lots: [FLK7]
+    issue: 1345
+
   - id: s-machine-aucun-nsg
     composant: socle
     poste: s-prouver
