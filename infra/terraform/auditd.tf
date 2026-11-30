@@ -50,11 +50,19 @@ locals {
   auditd_facility = "local6"
   # WRT1 : les montres d'écriture, seulement avec auditd. Éteintes, le script d'AUD1 tel quel.
   auditd_write_watch = var.auditd_enabled && var.auditd_write_watch_enabled
-  auditd_script = local.auditd_write_watch ? join("", [
-    file("${path.module}/scripts/auditd.sh"),
-    "WRT1_DIRS=\"${join(" ", var.auditd_write_watch_dirs)}\"\n",
-    file("${path.module}/scripts/auditd_write.sh"),
-  ]) : file("${path.module}/scripts/auditd.sh")
+  # SEC-A3d (#1372) : le canal d'audit (audit_channel.tf) ajoute, en dernier, ses variables tirées du
+  # contrat (audit_channel.yaml) et scripts/audit_channel.sh. Éteints tous deux, le script d'AUD1 tel quel.
+  auditd_script = (local.auditd_write_watch || local.audit_channel) ? join("", concat(
+    [file("${path.module}/scripts/auditd.sh")],
+    local.auditd_write_watch ? [
+      "WRT1_DIRS=\"${join(" ", var.auditd_write_watch_dirs)}\"\n",
+      file("${path.module}/scripts/auditd_write.sh"),
+    ] : [],
+    local.audit_channel ? [
+      local.audit_channel_script_vars,
+      file("${path.module}/scripts/audit_channel.sh"),
+    ] : [],
+  )) : file("${path.module}/scripts/auditd.sh")
 }
 
 resource "azurerm_virtual_machine_extension" "auditd" {

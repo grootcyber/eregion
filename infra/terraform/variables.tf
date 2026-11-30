@@ -102,6 +102,29 @@ variable "auditd_write_watch_dirs" {
   }
 }
 
+# ── Le canal d'audit : audit.log vers une table à lui (SEC-A3d, #1372) ──────────────────
+# Désactivé par défaut, et sans effet sans auditd_enabled (audit_channel.tf, un avertissement au plan) ;
+# dans terraform.tfvars, jamais en `-var` (le prochain apply sans lui retirerait la table, la DCR et
+# leurs associations). Le contrat : audit_channel.yaml. docs/operations.md, « Le canal d'audit au banc ».
+variable "audit_channel_enabled" {
+  description = "SEC-A3d : l'agent lit /var/log/audit/audit.log (écrit par auditd seul, en root) comme un journal texte, vers la table EregionAudit_CL du workspace du banc, par une DCR à part dont la transformation ne garde que les types du contrat (audit_channel.yaml) ; la même extension qu'auditd pose les règles identity du CIS et les droits du fichier. La DCR de la règle reste intacte. Sans effet si auditd_enabled est à false. Défaut false."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "audit_channel_log_group" {
+  description = "SEC-A3d : le groupe qui lit audit.log (log_group d'auditd.conf). adm (le défaut) : root:adm, fichier 0640, dossier 0750 — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root ; root : root:root, 0600, 0700, root seul. Jamais un droit d'écriture (CR7, CR9)."
+  type        = string
+  default     = "adm"
+  nullable    = false
+
+  validation {
+    condition     = contains(["adm", "root"], var.audit_channel_log_group)
+    error_message = "audit_channel_log_group : adm ou root."
+  }
+}
+
 # ── VM3 (#548) : la facilité cron dans la DCR du banc ──────────────────────────────────
 # Pour la règle t1053-003-cron-crontab-replace : crontab écrit « REPLACE » en facilité cron, que
 # la DCR du banc ne collecte PAS par défaut. Désactivé par défaut ; dans terraform.tfvars, jamais

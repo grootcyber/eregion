@@ -30,9 +30,10 @@ variables {
   admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHJsmbq1cw7yKD96VpcLp0pc+ghC6Shc4ZG5t9jktOyi id1-test"
   # Hermétique face au terraform.tfvars de l'opérateur (qui peut les activer) : chaque run part
   # des deux à false ; le défaut lui-même est tenu par tests/unit/test_bench_logs.py.
-  activity_log_enabled = false
-  entra_logs_enabled   = false
-  auditd_enabled       = false
+  activity_log_enabled  = false
+  entra_logs_enabled    = false
+  auditd_enabled        = false
+  audit_channel_enabled = false
   # IDI1 : l'identité de test du banc, hermétique de même.
   entra_test_identity_enabled = false
   entra_bench_unit_enabled    = false
