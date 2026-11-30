@@ -4032,7 +4032,7 @@ def test_a_bypassed_nic_behind_the_perimeter_is_said_held_never_unblocked(monkey
     assert out["held_missing"] == [f"{_I3P_PERIMETER}-vm-nic-a-1-out"], out
     assert out["held_by_perimeter"] == ["nic-a", "nic-b"] and not out["open_nics"], out
     card = _block_drift(_I3P_IP, "vm", out)
-    assert "n'est plus bloquée" not in card and "reste bloquée sur nic-a, nic-b" in card, card
+    assert "is no longer blocked" not in card and "stays blocked on nic-a, nic-b" in card, card
     # No perimeter over nic-b: its bypass opens it — said open, by name.
     connector = _i3p_blocked_beside_a_perimeter(monkeypatch, {
         "nic-a": lambda r: _block_pair(r, _I3P_IP)[:1],
@@ -4041,7 +4041,7 @@ def test_a_bypassed_nic_behind_the_perimeter_is_said_held_never_unblocked(monkey
         nics=(("nic-a", "10.0.0.5"), ("nic-b", "10.0.0.6")))
     out = connector.verify_block_ip(_I3P_IP, _RID)
     assert out["open_nics"] == ["nic-a", "nic-b"] and not out.get("held_by_perimeter"), out
-    assert "l'IP n'est plus bloquée sur nic-a, nic-b" in _block_drift(_I3P_IP, "vm", out)
+    assert "the IP is no longer blocked on nic-a, nic-b" in _block_drift(_I3P_IP, "vm", out)
 
 
 def test_rules_gone_on_unread_nics_are_never_said_unblocked(monkeypatch):
@@ -4055,7 +4055,7 @@ def test_rules_gone_on_unread_nics_are_never_said_unblocked(monkeypatch):
     out = connector.verify_block_ip(_I3P_IP, _RID)
     assert out["verified"] is False and out["missing_rules"] and "429" in out["nics_unread"], out
     card = _block_drift(_I3P_IP, "vm", out)
-    assert "n'est plus bloquée" not in card and "on ne sait pas si l'IP est encore bloquée" in card, card
+    assert "is no longer blocked" not in card and "whether the IP is still blocked is not known" in card, card
     assert f"{_I3P_PERIMETER}-vm-nic-a-1" in card, card
 
 
@@ -4157,8 +4157,8 @@ def test_a_nic_whose_rules_cant_be_read_is_named_unknown_beside_a_bypass(monkeyp
     assert out["verified"] is False and out["nics_unknown"] == ["nic-b"], out
     assert out["held_by_perimeter"] == ["nic-a"] and not out.get("blocked_nics"), out
     card = _block_drift(_I3P_IP, "vm", out)
-    assert "on ne sait pas si l'IP est encore bloquée sur nic-b" in card and "nic-a" in card, card
-    assert "n'est plus bloquée" not in card and "reste bloquée" not in card, card
+    assert "whether the IP is still blocked is not known on nic-b" in card and "nic-a" in card, card
+    assert "is no longer blocked" not in card and "stays blocked" not in card, card
     assert _situation(out)["unsure"] == ["nic-b"]
     # A NIC open beside it: both said, the unread one by name.
     connector = _i3p_blocked_beside_a_perimeter(monkeypatch, {
@@ -4167,7 +4167,7 @@ def test_a_nic_whose_rules_cant_be_read_is_named_unknown_beside_a_bypass(monkeyp
         [_nsg_rule("allow-ssh", 100), *_block_pair(_I3P_PERIMETER, _I3P_IP, vm_ip="*", priority=300)],
         nics=(("nic-a", "10.0.0.5"), ("nic-b", "10.0.0.6")))
     card = _block_drift(_I3P_IP, "vm", connector.verify_block_ip(_I3P_IP, _RID))
-    assert "n'est plus bloquée sur nic-a" in card and "sur nic-b, ses règles n'ont pas pu être lues" in card, card
+    assert "is no longer blocked on nic-a" in card and "on nic-b, its rules could not be read" in card, card
 
 
 def test_the_perimeter_holds_behind_an_allow_a_customer_deny_drops_first(monkeypatch):

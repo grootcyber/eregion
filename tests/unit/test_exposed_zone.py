@@ -334,10 +334,10 @@ def test_the_watch_lifts_the_block_at_24_h_and_only_its_rules(cfg_file, azure):
     restarted = AzureConnector(dry_run=False, read_only=False)
     restarted._network, restarted._compute, restarted._subscription_id = f.network, f.compute, "s"
     [r] = exposed_blocks.expiry_pass(restarted, deadline + timedelta(seconds=1))
-    assert r["outcome"] == "lifted" and "échéance de 24 h" in r["why"]
+    assert r["outcome"] == "lifted" and "24 h deadline" in r["why"]
     assert _rules(f, nsg) == before and _entry(HOST) == {} and _entry(INTERNET)
     [card] = _cards(exposed_blocks.LIFTED_TYPE)
-    assert f"Blocage de {HOST} sur web levé seul" in card["reason"] and card["action_params"] == {"ip": HOST}
+    assert f"Block of {HOST} on web lifted by Glorfindel alone" in card["reason"] and card["action_params"] == {"ip": HOST}
     assert exposed_blocks.expiry_pass(c, deadline + timedelta(hours=2)) == []   # the Internet's: never
     assert _rules(f, nsg) == before
 
@@ -358,7 +358,7 @@ def test_a_block_taken_again_since_is_never_lifted_on_the_old_deadline(cfg_file,
         clock.now.return_value = late
         c.block_suspicious_ip(HOST, vm_id("rg-app", "web"))
     assert _entry(HOST)["exposed"] != old["exposed"]
-    r = exposed_blocks._lift(c, old, "échéance de 24 h atteinte", late, cn.load())
+    r = exposed_blocks._lift(c, old, "24 h deadline reached", late, cn.load())
     assert r["outcome"] == "renewed" and _entry(HOST) and _cards(exposed_blocks.LIFTED_TYPE) == []
 
 
@@ -446,7 +446,7 @@ def test_the_block_is_lifted_once_another_vm_holds_the_address(cfg_file, azure):
     assert exposed_blocks.expiry_pass(c) == []
     _saved(moved)
     [r] = exposed_blocks.expiry_pass(c)
-    assert r["outcome"] == "lifted" and "passée à une autre VM (vm-new, tenue avant par vm-dmz)" in r["why"]
+    assert r["outcome"] == "lifted" and "passed to another VM (vm-new, held before by vm-dmz)" in r["why"]
     assert _entry(HOST) == {}
 
 
@@ -463,7 +463,7 @@ def test_a_lift_that_fails_is_said_kept_and_tried_again(cfg_file, azure):
         assert r["outcome"] == "failed"
     assert _entry(HOST).get("unblock_failed")
     [card] = _cards(exposed_blocks.FAILED_TYPE)
-    assert card["occurrences"] == 2 and card["severity"] == "high" and "retente" in card["reason"]
+    assert card["occurrences"] == 2 and card["severity"] == "high" and "tries again" in card["reason"]
     f.write_denied = False
     [r] = exposed_blocks.expiry_pass(c, late)
     assert r["outcome"] == "lifted" and _entry(HOST) == {}
@@ -472,13 +472,13 @@ def test_a_lift_that_fails_is_said_kept_and_tried_again(cfg_file, azure):
 
 def test_a_deadline_that_can_t_be_read_is_a_deadline_past(cfg_file):
     entry = {"ip": HOST, "exposed": {"expires_at": "demain"}}
-    assert "échéance illisible" in exposed_blocks.due(entry, datetime.now(timezone.utc), cn.load())
+    assert "deadline unreadable" in exposed_blocks.due(entry, datetime.now(timezone.utc), cn.load())
 
 
 def test_list_says_the_deadline_of_a_block_of_the_zone():
     now = datetime(2026, 11, 23, 12, 0, tzinfo=timezone.utc)
     entry = {"exposed": {"zone": DMZ, "expires_at": "2026-11-24T12:00:00+00:00"}}
-    assert exposed_blocks.said(entry, now) == f"  · zone exposée {DMZ}, levé seul le 2026-11-24 12:00 UTC (dans 24.0 h)"
+    assert exposed_blocks.said(entry, now) == f"  · exposed zone {DMZ}, lifted alone at 2026-11-24 12:00 UTC (in 24.0 h)"
     assert exposed_blocks.said({"ip": INTERNET}, now) == ""
 
 

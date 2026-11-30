@@ -5804,6 +5804,19 @@
    "doc": "CONTRIBUTING.md"
   },
   {
+   "id": "s-sortie-anglais-reaffirmation",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, the reassertion's, the release's and the cleanup's cards: what is gone, put back, bypassed or left, the orphan rules, the exposed zone's lift, the session cut and the recovery, in English; what the model reads back left as it is; a card filed in French read back in both languages",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "ENG1c"
+   ],
+   "issue": 1337,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
    "id": "s-contrats-publics",
    "composant": "socle",
    "poste": "s-documenter",

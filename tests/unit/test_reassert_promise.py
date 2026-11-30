@@ -75,18 +75,18 @@ def test_a_perimeter_alone_refused_unread_is_put_back_once_at_the_next_pass(mach
     entry = _load_block_entries(WEB1)[0]
     assert entry.get("pair_deferred") and not entry.get("reasserted_at"), entry    # deferred, nothing spent
     reason = _drift(WEB1)["reason"]
-    assert "rien n'est posé. Sa règle de périmètre n'a pas été reposée, faute de lecture" in reason, reason
-    assert "à la passe suivante si la lecture le permet" in reason, reason
+    assert "nothing is placed. Its perimeter rule was not put back, for want of a read" in reason, reason
+    assert "at the next pass if the read allows it" in reason, reason
     report, writes = _pass(m)                                  # the read back: the promise kept
     assert writes and {e["nsg"] for e in writes} == {_SUBNET}, writes      # on its own NSG only
     assert len(_pair_on(m, "nsg-subnet")) == 2, "pass 2: the pair put back"
     assert [r["outcome"] for r in report if r.get("kind") == "block"] == ["reapplied"], report
-    assert "reposé une fois" in _drift(WEB1)["reason"], _drift(WEB1)
+    assert "put back once" in _drift(WEB1)["reason"], _drift(WEB1)
     entry = _load_block_entries(WEB1)[0]
     assert not entry.get("pair_deferred") and entry.get("reasserted_at"), entry
     _strip(m, "nsg-subnet")
     _, writes = _pass(m)
-    assert not writes and "une deuxième fois" in _drift(WEB1)["reason"], (writes, _drift(WEB1))
+    assert not writes and "a second time" in _drift(WEB1)["reason"], (writes, _drift(WEB1))
 
 
 @pytest.mark.parametrize("entry", ["alone", "merged"])
@@ -113,7 +113,7 @@ def test_a_deferred_pair_refused_unread_again_stays_deferred_until_the_read_pass
     assert len(reads) == 3, reads                                  # one read a pass
     card = _drift(vm)
     assert card.get("first_reason"), "brought up to date, not replaced"
-    assert "sinon à la première qui le permet" in card["reason"], card
+    assert "else at the first that allows it" in card["reason"], card
     assert _load_block_entries(vm)[0].get("pair_deferred"), "still deferred"
     _, writes = _pass(m)                                           # the read back
     assert {e["nsg"] for e in writes} == {_SUBNET} and len(_pair_on(m, "nsg-subnet")) == 2, writes
@@ -160,7 +160,7 @@ def test_a_merged_entry_unspent_put_back_in_part_says_its_rules_written_once(mac
         report, _ = _pass(m)
     assert [r["outcome"] for r in report if r.get("kind") == "block"] == ["partial"], report
     reason = _drift(WEB2)["reason"]
-    assert "ses règles réécrites une fois" in reason and "reportée faute de lecture" not in reason, reason
+    assert "its rules rewritten once" in reason and "deferred for want of a read" not in reason, reason
 
 
 def test_a_deferred_pair_is_never_put_back_in_human_only_once_the_read_is_back(machine, monkeypatch):
@@ -211,9 +211,9 @@ def test_the_card_brought_up_to_date_keeps_the_vm_rules_and_the_lift(machine, mo
     card = _drift(WEB2)
     reason = card["reason"]
     assert card.get("first_reason"), "brought up to date, not replaced"
-    assert "le reposer a échoué" in reason and "rien n'est posé ; l'IP" in reason, reason
-    assert "Sa règle de périmètre n'a pas été reposée" in reason, reason
-    assert f"Glorfindel ne les réécrit pas de nouveau : `glorfindel unblock {ATTACKER} rg-app2/web --yes`" in reason
+    assert "putting it back failed" in reason and "nothing is placed; the IP" in reason, reason
+    assert "Its perimeter rule was not put back" in reason, reason
+    assert f"Glorfindel does not rewrite them again: `glorfindel unblock {ATTACKER} rg-app2/web --yes`" in reason
 
 
 def test_a_merged_entry_whose_writes_all_failed_puts_both_back_once(machine, monkeypatch):
@@ -232,11 +232,11 @@ def test_a_merged_entry_whose_writes_all_failed_puts_both_back_once(machine, mon
         mp.setattr(m.connector, "block_suspicious_ip", refused)
         _, writes = _pass(m)
     assert not writes, writes
-    assert "nsg.write. Sa règle de périmètre n'a pas été reposée" in _drift(WEB2)["reason"], _drift(WEB2)
+    assert "nsg.write. Its perimeter rule was not put back" in _drift(WEB2)["reason"], _drift(WEB2)
     _, writes = _pass(m)
     assert {e["nsg"] for e in writes} == {_SUBNET, _TIER}, writes
     assert len(_pair_on(m, "nsg-subnet")) == 2
-    assert "reportée faute de lecture" not in _drift(WEB2)["reason"], _drift(WEB2)
+    assert "deferred for want of a read" not in _drift(WEB2)["reason"], _drift(WEB2)
     _strip(m, "nsg-subnet", "nsg-tier")
     _, writes = _pass(m)
     assert not writes, ("spent: said, never written again", writes)
@@ -244,12 +244,12 @@ def test_a_merged_entry_whose_writes_all_failed_puts_both_back_once(machine, mon
 
 def test_the_note_ends_the_sentence_before_it():
     from glorfindel.reassert_gone import deferred_said
-    said = deferred_said("… le reposer a échoué : refusé : le NSG du sous-réseau ne se lit pas (x) — rien n'est posé",
+    said = deferred_said("… putting it back failed: refused: the subnet's NSG cannot be read (x) — nothing is placed",
                          True)
-    assert "rien n'est posé. Sa règle de périmètre" in said, said
-    assert deferred_said("… a échoué : x.", True).count("..") == 0
-    assert deferred_said("le reposer a échoué : x", False) == "le reposer a échoué : x.", "not deferred: its stop"
-    assert deferred_said("… sinon re-bloquer.", False) == "… sinon re-bloquer."
+    assert "nothing is placed. Its perimeter rule" in said, said
+    assert deferred_said("… failed: x.", True).count("..") == 0
+    assert deferred_said("putting it back failed: x", False) == "putting it back failed: x.", "not deferred: its stop"
+    assert deferred_said("… else block again.", False) == "… else block again."
 
 
 # ── 2. the card « réaffirmation sautée » ────────────────────────────────────────────────────────────────────
@@ -408,7 +408,7 @@ def test_a_vm_read_while_another_state_is_unreadable_has_its_card_closed_as_read
     reassert.reassert_pass(None)
     assert not _busy_cards()
     (closed,) = [e for e in escalations.all_escalations() if e["id"] == card["id"]]
-    assert closed["resolution"] == "La réaffirmation relit la VM de nouveau.", closed
+    assert closed["resolution"] == "The reassertion reads the VM again.", closed
 
 
 def test_a_card_acknowledged_during_the_pass_is_never_closed_again(monkeypatch):

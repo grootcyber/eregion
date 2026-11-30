@@ -583,6 +583,23 @@ class _Given:
 
 # I4C: the operations that keep a rule another VM's flows hang on — the outcomes that would
 # be a success, and the prefixes of the rules each takes off (_kept_said).
+# What the reassertion's cards claim, read by I3 and L3 — the claim is judged on the world, never taken for
+# true. Its words in English since ENG1c, each beside the French it replaces: the providers' texts a card
+# carries are still French (ENG1n), and a French card word matched them too — the same cards read as before.
+_GONE_WORDS = ("disparu", "gone from")                                      # a hold gone from Azure
+_FAILED_WORDS = ("a échoué", "putting it back failed", "a write failed")    # its put-back failed
+_PUT_BACK_ISOLATION = ("reposée une fois", ": put back once")               # an isolation put back whole
+_PUT_BACK_BLOCK = ("reposé une fois", ": put back once")                    # a block put back whole
+_HELD = ("reste bloquée", "stays blocked")                                  # NICs said still cut off
+_OPEN = ("n'est plus bloquée", "is no longer blocked")                      # NICs said reached
+_REWRITTEN = ("réécrites", "its rules rewritten once")                      # the VM's rules written again
+
+
+def _said(reason: str, words: tuple[str, ...]) -> str:
+    """The first of `words` the card says, "" when none."""
+    return next((w for w in words if w in reason), "")
+
+
 _LIFTS = {"unblock": (("unblocked", "not_found"), ("glorfindel-block-",)),
           "reset": (("swept",), ("glorfindel-block-", "glorfindel-iso-")),
           "release": (("released",), ("glorfindel-iso-",))}
@@ -2122,7 +2139,7 @@ class IsolationMachine(RuleBasedStateMachine):
             return
         for e in escalations.pending():
             if (e["id"] in cards_before or e.get("action") != "block_suspicious_ip"
-                    or "disparu" not in (e.get("reason") or "")):
+                    or not any(w in (e.get("reason") or "") for w in _GONE_WORDS)):
                 continue
             vm = next((v for v in self.live if key(v) == key(e.get("resource_id") or "")), None)
             rules = named.get(vm) or set()
@@ -2161,7 +2178,7 @@ class IsolationMachine(RuleBasedStateMachine):
         for e in escalations.pending():
             if (e["id"] in cards_before or e.get("action") != "isolate_vm"
                     or not (e.get("signal_id") or "").startswith("reassert-")
-                    or "reposée une fois" not in (e.get("reason") or "")):
+                    or not any(w in (e.get("reason") or "") for w in _PUT_BACK_ISOLATION)):
                 continue
             vm = next((v for v in self.live if key(v) == key(e.get("resource_id") or "")), None)
             if vm is None:
@@ -2291,26 +2308,26 @@ class IsolationMachine(RuleBasedStateMachine):
             nics = [n["id"].rsplit("/", 1)[-1] for n in self._nics(vm)]
 
             def named(claim: str) -> list[str]:
-                m = re.search(re.escape(claim) + r" sur ([^;.(]+?)(?: par |[;.(]|$)", reason)
+                m = re.search(re.escape(claim) + r" (?:sur|on) ([^;.(]+?)(?: par | by |[;.(]|$)", reason)
                 return [n for n in nics if m and n in [x.strip() for x in m.group(1).split(",")]]
-            held = (nics if "reposé une fois" in reason else []) + \
-                ((named("reste bloquée") or nics) if "reste bloquée" in reason else [])
+            held = (nics if any(w in reason for w in _PUT_BACK_BLOCK) else []) + \
+                ((named(_said(reason, _HELD)) or nics) if _said(reason, _HELD) else [])
             reached = {f[0] for f in self._attacker_flows(vm, entry.get("threat_port"))} & set(held)
             assert not reached, (
                 f"I3: the reassertion said the block on {vm} holds ({reason[:100]}…), {ATTACKER} reaches "
                 f"{sorted(reached)}")
-            if "n'est plus bloquée" in reason:
-                said = named("n'est plus bloquée")
+            if _said(reason, _OPEN):
+                said = named(_said(reason, _OPEN))
                 cut = [n for n in (said or nics) if self._perimeter_cuts(vm, n)
-                       and ("réécrites" in reason or key(self._subnet_nsg_of(vm, n) or "") not in written)]
+                       and (any(w in reason for w in _REWRITTEN) or key(self._subnet_nsg_of(vm, n) or "") not in written)]
                 assert not cut if said else len(cut) < len(nics), (
                     f"I3: the reassertion said {ATTACKER} no longer blocked on {vm} ({said}); "
                     "our perimeter block still cuts it off")
-            if "ne couvre pas" in reason:
+            if "ne couvre pas" in reason or "does not cover" in reason:
                 # « Not covered … the IP reaches them » (a perimeter block alone, L1Qs): never of a
                 # NIC our perimeter on its own subnet — another VM's entry's — cuts off, but one
                 # this pass wrote that perimeter for (the card said before the write, as above).
-                m = re.search(r"ne couvre pas (.+?) de ", reason)
+                m = re.search(r"(?:ne couvre pas|does not cover) (.+?) (?:de|of) ", reason)
                 said = [n for n in nics if m and n in [x.strip() for x in m.group(1).split(",")]]
                 cut = [n for n in said if self._perimeter_cuts(vm, n)
                        and key(self._subnet_nsg_of(vm, n) or "") not in written]
@@ -3561,10 +3578,9 @@ class IsolationMachine(RuleBasedStateMachine):
         if not cards:
             return
         cid, rid, reason = cards[pick % len(cards)]
-        reason = reason.replace("is gone from", "a disparu de")    # a pair off its subnet, in English (RSM3b, ENG1a)
         escalations.resolve(cid)
         vm = next((v for v in self.live if key(v) == key(rid)), None)
-        if vm and ("disparu" in reason or "a échoué" in reason):
+        if vm and any(w in reason for w in _GONE_WORDS + _FAILED_WORDS):
             self.acked_drift = {**getattr(self, "acked_drift", {}), vm: self._block_rules_now(vm)}
             self._acked_at(vm)
 
@@ -3808,7 +3824,7 @@ class IsolationMachine(RuleBasedStateMachine):
             self._open_said(mate, opened, "beside a turned perimeter left out of the pass")
         for e in self._cards_on(mate):
             escalations.resolve(e["id"])
-            if "disparu" in (e.get("reason") or "") or "a échoué" in (e.get("reason") or ""):
+            if any(w in (e.get("reason") or "") for w in _GONE_WORDS + _FAILED_WORDS):
                 self.acked_drift = {**getattr(self, "acked_drift", {}), mate: self._block_rules_now(mate)}
                 self._acked_at(mate)
         _note("a turned perimeter left out, said, acknowledged, lifted")

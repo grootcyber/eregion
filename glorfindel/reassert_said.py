@@ -21,43 +21,43 @@ def _block_drift(ip: str, vm: str, v: dict, again: bool = False, said: bool = Fa
     held, open_, unsure = (v.get("held_by_perimeter") or [], v.get("open_nics") or [],
                            v.get("perimeter_unread") or [])
     unknown = v.get("nics_unknown") or []        # their own rules unread: never left unsaid (I3P, review)
-    by = f" par la règle de périmètre {v.get('perimeter_rule')}" if held else ""
-    twice = " une deuxième fois" if again else ""
+    by = f" by the perimeter rule {v.get('perimeter_rule')}" if held else ""
+    twice = " a second time" if again else ""
     if v.get("verified") is True:
-        where = f" sur {', '.join(held)}{by}" if held else ""
+        where = f" on {', '.join(held)}{by}" if held else ""
         # Its perimeter pair among what is gone (I3W, #778): the VM held by its own block — « reste
         # bloquée » said of it, never of the subnet the pair was to cut off; the way lost, and where
         # (its NSG: another perimeter may hold a NIC by a rule of the same name, I3W's review).
-        where += (f"{'' if held else f' sur {vm}'} ; sur les autres VM derrière {v.get('perimeter_nsg') or 'son NSG'}"
-                  f", la règle de périmètre ne tient plus{_way(v['perimeter_gone'])}"
+        where += (f"{'' if held else f' on {vm}'}; on the other VMs behind {v.get('perimeter_nsg') or 'its NSG'}"
+                  f", the perimeter rule no longer holds{_way(v['perimeter_gone'])}"
                   ) if v.get("perimeter_gone") else ""
         if said:
-            return (f"l'IP reste bloquée{where}, mais il manque toujours{names}." if gone else
-                    "Azure le relit entier, mais le fournisseur l'a dit partiel : à vérifier." if partial else
-                    "Azure le relit entier, mais une écriture a échoué : à vérifier.")
-        return f"Le blocage de {ip} sur {vm} a disparu d'Azure en partie{twice}{names} — l'IP reste bloquée{where}."
+            return (f"the IP stays blocked{where}, but still missing{names}." if gone else
+                    "Azure reads it back whole, but the provider said it was partial: check it." if partial else
+                    "Azure reads it back whole, but a write failed: check it.")
+        return f"The block of {ip} on {vm} is gone from Azure in part{twice}{names} — the IP stays blocked{where}."
     if v.get("verified") is None or (v.get("shadowed_by") and not gone):
-        what = ("contourné : une règle d'autorisation d'un tiers passe avant (carte à part)"
-                if v.get("shadowed_by") else f"non vérifiable ({v.get('error') or 'illisible'})")
-        return (what + ".") if said else f"Le blocage de {ip} sur {vm} a disparu d'Azure{twice} — {what}."
-    head = "" if said else f"Le blocage de {ip} sur {vm} a disparu d'Azure{twice}{names} — "
+        what = ("bypassed: an allow rule of a third party passes before (a card of its own)"
+                if v.get("shadowed_by") else f"not checkable ({v.get('error') or 'unreadable'})")
+        return (what + ".") if said else f"The block of {ip} on {vm} is gone from Azure{twice} — {what}."
+    head = "" if said else f"The block of {ip} on {vm} is gone from Azure{twice}{names} — "
     if open_:
-        tail = f"l'IP n'est plus bloquée sur {', '.join(open_)}"
+        tail = f"the IP is no longer blocked on {', '.join(open_)}"
     elif unsure or unknown:
-        tail = f"on ne sait pas si l'IP est encore bloquée sur {', '.join(unsure + unknown)}"
+        tail = f"whether the IP is still blocked is not known on {', '.join(unsure + unknown)}"
         unsure, unknown = [], []
     elif held:
-        tail = f"l'IP reste bloquée sur {', '.join(held)}{by}" + (
-            ", ses propres règles contournées (carte à part)" if v.get("shadowed_by") else "")
+        tail = f"the IP stays blocked on {', '.join(held)}{by}" + (
+            ", its own rules bypassed (a card of its own)" if v.get("shadowed_by") else "")
         held = []
     elif v.get("nics_unread"):
-        tail = f"on ne sait pas si l'IP est encore bloquée : cartes illisibles ({v['nics_unread']})"
+        tail = f"whether the IP is still blocked is not known: NICs unreadable ({v['nics_unread']})"
     else:
-        tail = "l'IP n'est plus bloquée"
-    tail += f" ; elle l'est encore sur {', '.join(held)}{by}" if held else ""
-    tail += (f" ; sur {', '.join(unsure)}, son blocage ne tient plus et la règle de périmètre n'a pas pu être lue"
+        tail = "the IP is no longer blocked"
+    tail += f"; it still is on {', '.join(held)}{by}" if held else ""
+    tail += (f"; on {', '.join(unsure)}, its block no longer holds and the perimeter rule could not be read"
              if unsure else "")
-    tail += f" ; sur {', '.join(unknown)}, ses règles n'ont pas pu être lues" if unknown else ""
+    tail += f"; on {', '.join(unknown)}, its rules could not be read" if unknown else ""
     return head + tail + (f"{names}." if said else ".")
 
 
@@ -65,7 +65,7 @@ def _way(names) -> str:
     """The way a perimeter pair no longer holds, by its rules gone (I3W's review): its rule alone,
     « en entrée » ; its `-out` alone, « en sortie » ; both, nothing — never half said as the whole."""
     out = {str(n).lower().endswith("-out") for n in names or []}
-    return "" if out == {True, False} else " en sortie" if out == {True} else " en entrée"
+    return "" if out == {True, False} else " outbound" if out == {True} else " inbound"
 
 
 def _situation(v: dict) -> dict:

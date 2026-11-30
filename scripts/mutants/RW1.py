@@ -22,8 +22,8 @@ MUTANTS = [
      '    if _held_by_an_operation({**b, "partial": False} if (pair or {}).get("partial") else b,\n',
      "    if _held_by_an_operation(b,\n"),
     ("M3929", "an entry marked partial, no longer read by any pass: its card does not say so (RW1)", REASSERT,
-     '    return (" Noté partiel par le fournisseur : la réaffirmation ne le relit plus avant un nouveau blocage "\n'
-     '            "entier ou un déblocage.") if b.get("partial") else ""\n',
+     '    return (" Marked partial by the provider: the reassertion no longer reads it before a new whole "\n'
+     '            "block or an unblock.") if b.get("partial") else ""\n',
      '    return ""\n'),
 ]
 TESTS = {f"M{n}": _TESTS for n in range(3925, 3930)}

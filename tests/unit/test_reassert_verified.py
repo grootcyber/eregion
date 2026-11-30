@@ -4,9 +4,9 @@ On AWS (MC1), `isolate_vm` answers `isolated` whatever its read-back found: `ver
 off the quarantine group after the swap) or None (unreadable), the ENIs named in `bypass`. On Azure,
 each deny is confirmed as it is written and a NIC left raises (PartialActionError), but a deny written
 behind an allow is answered `isolated` too, with `bypass`. Read as written, both made the card say
-« reposée une fois. Si elle disparaît encore, Glorfindel alertera » of an isolation that does not
+« put back once. Si elle disparaît encore, Glorfindel alertera » of an isolation that does not
 hold. Now such a put-back is `partial`: said as it is, nothing promised — and put back once, as a
-block (`reasserted_at`): gone again, it is « une deuxième fois », escalated alone, never written again.
+block (`reasserted_at`): gone again, it is « a second time », escalated alone, never written again.
 
 And RW1's follow-ups (#558): a pair the first time wrote partial, its second time never come (its
 lock held, the pass cut off), stayed out of every pass without a card; the card of a write the
@@ -102,8 +102,8 @@ def test_aws_isolation_put_back_unverified_is_not_reposed_once(aws):
     assert [r["outcome"] for r in report] == ["partial"], report
     (card,) = _cards("isolate_vm")
     assert card["reason"] == report[0]["detail"]
-    assert "ne tient pas en entier" in card["reason"] and "ne la relit pas entière (eni-web1)" in card["reason"]
-    assert "reposée une fois" not in card["reason"] and "alertera" not in card["reason"]
+    assert "does not hold whole" in card["reason"] and "does not read it back whole (eni-web1)" in card["reason"]
+    assert "put back once" not in card["reason"] and "will alert" not in card["reason"]
     state = _load_isolation_state(_WEB)
     assert state.get("reasserted_at") and state.get("drift_alerted_at")
     assert state["isolated_at"] == since
@@ -130,8 +130,8 @@ def test_aws_isolation_put_back_unreadable_is_said_so(aws, monkeypatch):
     c.isolate_vm = blind
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["partial"], report
-    assert "n'a pas pu la relire (vérification impossible)" in report[0]["detail"]
-    assert "alertera" not in report[0]["detail"]
+    assert "the provider could not read it back (vérification impossible)" in report[0]["detail"]
+    assert "will alert" not in report[0]["detail"]
     assert _load_isolation_state(_WEB).get("reasserted_at")
     # The episode over once it reads whole: verified, its mark off.
     assert reassert_active(c, _ACT) == []
@@ -145,7 +145,7 @@ def test_aws_isolation_put_back_whole_is_still_reposed_once(aws):
     _terraform_apply(f)
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["reapplied"]
-    assert "reposée une fois" in report[0]["detail"]
+    assert "put back once" in report[0]["detail"]
     assert _load_isolation_state(_WEB).get("reasserted_at")
 
 
@@ -183,7 +183,7 @@ def _ours_gone(f: FakeAzure, prefix: str) -> None:
 
 def test_azure_isolation_put_back_behind_an_allow_is_not_reposed(monkeypatch):
     """The Azure side of the hole: the deny written again lands after the customer's allow-ssh
-    (`bypass`, nothing raised). Before, « reposée une fois » and `reasserted_at`; the SSH flow
+    (`bypass`, nothing raised). Before, « put back once » and `reasserted_at`; the SSH flow
     still open. Now: a put-back that does not hold, said with the provider's words."""
     f, c, _ = _azure(monkeypatch, allow=True)
     out = c.isolate_vm(_AZ_WEB)
@@ -194,11 +194,11 @@ def test_azure_isolation_put_back_behind_an_allow_is_not_reposed(monkeypatch):
     # Its re-read says the bypass at once, on its own card after the put-back's (RW3), as a block's does.
     assert [r["outcome"] for r in iso] == ["partial", "bypassed"], report
     (card,) = _cards("isolate_vm")
-    assert "ne tient pas en entier : Isolation contournée" in card["reason"] and "allow-ssh" in card["reason"]
-    assert "relue, elle ne tient pas (isolation contournée" in card["reason"], card["reason"]
+    assert "does not hold whole: Isolation contournée" in card["reason"] and "allow-ssh" in card["reason"]
+    assert "read again, it does not hold (isolation contournée" in card["reason"], card["reason"]
     (bypass,) = _cards("review_bypass")
     assert "allow-ssh" in bypass["reason"]
-    assert "reposée une fois" not in card["reason"] and "alertera" not in card["reason"]
+    assert "put back once" not in card["reason"] and "will alert" not in card["reason"]
     state = _load_isolation_state(_AZ_WEB)
     assert state.get("reasserted_at") and state.get("drift_alerted_at")
     flows = open_flows({"nsgs": f.nsgs, "nics": f.nics, "subnets": f.subnets, "vms": f.vms}, _AZ_WEB)
@@ -227,7 +227,7 @@ def test_azure_isolation_put_back_behind_an_allow_keeps_its_isolation_time(monke
 
 def test_azure_isolation_behind_an_allow_gone_twice_is_put_back_once(monkeypatch):
     """Put back once behind an allow, back in place, then gone again (an apply in a loop): the second
-    disappearance is « une deuxième fois », escalated alone — no write, never a third card of a
+    disappearance is « a second time », escalated alone — no write, never a third card of a
     put-back (RW2's review: measured, a write and a card at every episode)."""
     f, c, _ = _azure_isolated_behind_an_allow(monkeypatch)
     writes = []
@@ -238,7 +238,7 @@ def test_azure_isolation_behind_an_allow_gone_twice_is_put_back_once(monkeypatch
     _ours_gone(f, "glorfindel-iso")
     report = [r for r in reassert_active(c, _ACT) if r["kind"] == "isolation"]
     assert [r["outcome"] for r in report] == ["escalated"], report
-    assert "une deuxième fois" in report[0]["detail"] and "ne les repose pas" in report[0]["detail"]
+    assert "a second time" in report[0]["detail"] and "does not put them back" in report[0]["detail"]
     assert len(writes) == 1, f"put back again behind the allow: {len(writes)} writes"
     _ours_gone(f, "glorfindel-iso")
     reassert_active(c, _ACT)
@@ -247,7 +247,7 @@ def test_azure_isolation_behind_an_allow_gone_twice_is_put_back_once(monkeypatch
 
 def test_azure_isolation_partial_on_its_put_back_says_it_is_no_longer_read(monkeypatch):
     """web on two NICs; written again, the second NIC's write refused (403): Azure keeps the first,
-    marks the isolation `partial` and raises PartialActionError. The card « la reposer a échoué » says
+    marks the isolation `partial` and raises PartialActionError. The card « putting it back failed » says
     that no pass reads it again, as `_held_partial` does for a block; the next pass says nothing."""
     f, c, _ = _azure(monkeypatch, nics=2)
     c.isolate_vm(_AZ_WEB)
@@ -263,9 +263,9 @@ def test_azure_isolation_partial_on_its_put_back_says_it_is_no_longer_read(monke
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["failed"], report
     (card,) = _cards("isolate_vm")
-    assert "la reposer a échoué" in card["reason"]
-    assert card["reason"].endswith("Notée partielle par le fournisseur : la réaffirmation ne la relit plus avant "
-                                   "une nouvelle isolation entière ou une levée."), card["reason"]
+    assert "putting it back failed" in card["reason"]
+    assert card["reason"].endswith("Marked partial by the provider: the reassertion no longer reads it before a new "
+                                   "whole isolation or a release."), card["reason"]
     assert _load_isolation_state(_AZ_WEB).get("partial")
     f.chaos = lambda *a: None
     assert reassert_active(c, _ACT) == []                 # held by its mark, as the card says
@@ -282,7 +282,7 @@ def test_an_isolation_that_could_not_be_put_back_says_nothing_of_a_mark_it_has_n
     c.isolate_vm.side_effect = RuntimeError("AuthorizationFailed")
     c.recent_changes.return_value = []
     (r,) = reassert_active(c, _ACT)
-    assert r["outcome"] == "failed" and r["detail"].endswith("la reposer a échoué : AuthorizationFailed")
+    assert r["outcome"] == "failed" and r["detail"].endswith("putting it back failed: AuthorizationFailed")
 
 
 def test_azure_isolation_put_back_whole_is_reposed_once(monkeypatch):
@@ -313,10 +313,10 @@ def test_azure_partial_block_put_back_says_it_is_no_longer_read(monkeypatch):
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["failed"], report
     (card,) = _cards("block_suspicious_ip")
-    assert "le reposer a échoué : Blocage partiel" in card["reason"]
-    assert card["reason"].endswith("Noté partiel par le fournisseur : la réaffirmation ne le relit plus avant un "
-                                   "nouveau blocage entier ou un déblocage."), card["reason"]
-    assert "alertera" not in card["reason"]
+    assert "putting it back failed: Blocage partiel" in card["reason"]
+    assert card["reason"].endswith("Marked partial by the provider: the reassertion no longer reads it before a new "
+                                   "whole block or an unblock."), card["reason"]
+    assert "will alert" not in card["reason"]
     (b,) = _load_block_entries(_AZ_WEB)
     assert b.get("partial") and b.get("drift_alerted_at") and not b.get("reasserted_at")
     f.chaos = lambda *a: None
@@ -365,9 +365,9 @@ def _first_time_only(c, blind: list) -> list[dict]:
 
 
 def _said_partial(card: dict) -> None:
-    assert "en partie selon le fournisseur" in card["reason"] and "il ne tient pas en entier" in card["reason"]
-    assert "le fournisseur l'a dit partiel : à vérifier" in card["reason"], card["reason"]
-    assert "une écriture a échoué" not in card["reason"] and "alertera" not in card["reason"]
+    assert "partial per the provider" in card["reason"] and "it does not hold whole" in card["reason"]
+    assert "the provider said it was partial: check it" in card["reason"], card["reason"]
+    assert "a write failed" not in card["reason"] and "will alert" not in card["reason"]
 
 
 def test_a_partial_pair_of_a_pass_cut_off_after_the_first_time_is_said_the_next_pass(aws_block):
@@ -386,7 +386,7 @@ def test_a_partial_pair_of_a_pass_cut_off_after_the_first_time_is_said_the_next_
     assert f.journal[written:] == []
     (card,) = _cards("block_suspicious_ip")
     _said_partial(card)
-    assert "ne le relit plus" in card["reason"]
+    assert "no longer reads it" in card["reason"]
     (b,) = _load_block_entries(_WEB)
     assert not b.get("partial_unsaid") and b.get("drift_alerted_at") and b.get("partial")
     assert reassert_active(c, _ACT) == [] and len(_cards()) == 1      # said once
@@ -400,8 +400,8 @@ def test_a_partial_pair_said_a_pass_later_has_its_own_head_and_keeps_its_hour(aw
     _first_time_only(c, blind)
     hour = _load_block_entries(_WEB)[0]["reasserted_at"]
     (r,) = reassert_active(c, _ACT)
-    assert "sa règle de périmètre réécrite à la passe précédente" in r["detail"], r["detail"]
-    assert "réécrites une fois" not in r["detail"]
+    assert "its perimeter rule rewritten at the previous pass" in r["detail"], r["detail"]
+    assert "rewritten once" not in r["detail"]
     assert _load_block_entries(_WEB)[0]["reasserted_at"] == hour
 
 
@@ -465,7 +465,7 @@ def test_a_mark_without_the_providers_partial_holds_nothing(aws_block):
     assert b.get("partial") is False
     report = reassert_active(c, AutonomyConfig(default="human_only"))
     assert [r["outcome"] for r in report] == ["escalated"], report
-    assert "non relu" not in report[0]["detail"] and "réécrites" not in report[0]["detail"]
+    assert "non relu" not in report[0]["detail"] and "rewritten" not in report[0]["detail"]
 
 
 def test_a_block_written_whole_takes_the_first_times_mark_off():
@@ -485,8 +485,8 @@ def test_a_block_written_whole_takes_the_first_times_mark_off():
 def test_a_partial_write_reread_whole_is_said_partial_never_a_write_failed():
     whole = {"verified": True}
     assert _block_drift("ip", "vm", whole, said=True, partial=True) == (
-        "Azure le relit entier, mais le fournisseur l'a dit partiel : à vérifier.")
-    assert _block_drift("ip", "vm", whole, said=True) == "Azure le relit entier, mais une écriture a échoué : à vérifier."
+        "Azure reads it back whole, but the provider said it was partial: check it.")
+    assert _block_drift("ip", "vm", whole, said=True) == "Azure reads it back whole, but a write failed: check it."
 
 
 def test_a_vm_block_written_partial_reread_whole_says_partial():
@@ -504,7 +504,7 @@ def test_a_vm_block_written_partial_reread_whole_says_partial():
         return {"status": "partial", "bypass": [{"nic": "nic-b", "reason": "non relu"}]}
     c.block_suspicious_ip.side_effect = write
     (r,) = reassert_active(c, _ACT)
-    assert "le fournisseur l'a dit partiel : à vérifier" in r["detail"] and "une écriture a échoué" not in r["detail"]
+    assert "the provider said it was partial: check it" in r["detail"] and "a write failed" not in r["detail"]
 
 
 # ── what an isolation's write answered ──────────────────────────────────────────────────────────
@@ -514,9 +514,9 @@ def test_what_an_isolation_write_said():
     assert _isolation_said({"status": "isolated"}) == ""                 # Azure, nothing passed by
     assert _isolation_said(None) == "" and _isolation_said(MagicMock()) == ""
     assert _isolation_said({"verified": False, "bypass": ["eni-1", "eni-2"]}) == (
-        "le fournisseur ne la relit pas entière (eni-1, eni-2)")
-    assert _isolation_said({"verified": False}) == "le fournisseur ne la relit pas entière (non vérifiée)"
+        "the provider does not read it back whole (eni-1, eni-2)")
+    assert _isolation_said({"verified": False}) == "the provider does not read it back whole (not verified)"
     assert _isolation_said({"verified": None, "bypass": []}) == (
-        "le fournisseur n'a pas pu la relire (vérification impossible)")
+        "the provider could not read it back (not checkable)")
     assert _isolation_said({"status": "isolated", "bypass": "Isolation contournée : 'allow-x' passe avant."}) == (
         "Isolation contournée : 'allow-x' passe avant")

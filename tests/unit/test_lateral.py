@@ -616,7 +616,7 @@ def test_the_card_of_a_failed_lift_closes_once_its_episode_is_replaced(monkeypat
     eb._close_replaced([{**entry, "exposed": {"at": (datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat()}}])
     assert _cards(eb.FAILED_TYPE) == []
     [closed] = [e for e in escalations.all_escalations() if e["escalation_type"] == eb.FAILED_TYPE]
-    assert closed["resolution"].startswith("remplacée : un nouveau blocage")
+    assert closed["resolution"].startswith("replaced: a new block")
 
 
 def test_the_expiry_pass_closes_it(monkeypatch):
@@ -669,7 +669,7 @@ def test_a_fault_closing_the_replaced_cards_never_holds_a_lift_back(monkeypatch,
     caplog.set_level("WARNING", logger="glorfindel.exposed_blocks")
     [lifted] = eb.expiry_pass(conn)
     assert lifted["outcome"] == "lifted" and unblocked == [(DMZ_HOST, vm)]
-    assert "non fermées (PermissionError" in caplog.text
+    assert "not closed (PermissionError" in caplog.text
 
 
 def test_the_console_counts_the_origins_set_aside_on_the_rule_s_line():

@@ -2,10 +2,10 @@
 
 `isolate_vm` answers as it writes: on Azure, each deny is confirmed at its write, never what holds once
 written. A rule taken off between two writes (an apply in a loop), an allow placed after the plan, a
-read refused: the card said « reposée une fois. Si elle disparaît encore, Glorfindel alertera » of an
+read refused: the card said « put back once. Si elle disparaît encore, Glorfindel alertera » of an
 isolation that does not hold. Now the put-back is read again; a re-read that does not hold, or cannot be
 read, is a put-back that does not hold: `partial`, said as it is, nothing promised — and put back once
-(RW2): gone again, it is « une deuxième fois », escalated alone, never written again.
+(RW2): gone again, it is « a second time », escalated alone, never written again.
 
 The cost, measured here: one `verify_isolation` more per put-back — as many reads as the check before
 it (on Azure 1 + 4 per NIC for an isolation by rules) — and none on a pass where everything holds.
@@ -70,7 +70,7 @@ def _iso(report: list[dict]) -> list[dict]:
 
 def test_a_rule_taken_off_after_its_write_is_not_reposed(monkeypatch):
     """An apply in a loop takes the inbound deny off right after the put-back wrote it: `isolate_vm`
-    answers `isolated`, nothing in `bypass`. Before, « reposée une fois »; the re-read reads the NIC
+    answers `isolated`, nothing in `bypass`. Before, « put back once »; the re-read reads the NIC
     uncovered: the card says it does not hold, names the NIC, promises nothing; put back once all the
     same (`reasserted_at`, the original `isolated_at` kept), marked said."""
     f, c, _, _ = _isolated_then_gone(monkeypatch)
@@ -80,8 +80,8 @@ def test_a_rule_taken_off_after_its_write_is_not_reposed(monkeypatch):
     assert [r["outcome"] for r in report] == ["partial"], report
     (card,) = _cards("isolate_vm")
     assert card["reason"] == report[0]["detail"]
-    assert "ne tient pas en entier : relue, elle ne tient pas (sans isolation : web-nic-0)" in card["reason"], card
-    assert "reposée une fois" not in card["reason"] and "alertera" not in card["reason"]
+    assert "does not hold whole: read again, it does not hold (without isolation: web-nic-0)" in card["reason"], card
+    assert "put back once" not in card["reason"] and "will alert" not in card["reason"]
     state = _load_isolation_state(_AZ_WEB)
     assert state.get("reasserted_at") and state.get("drift_alerted_at") and state["isolated_at"] == since
     assert any(fl[2] == "in" for fl in _flows(f)), "the card says it does not hold: inbound is open"
@@ -94,7 +94,7 @@ def test_a_rule_taken_off_after_its_write_is_not_reposed(monkeypatch):
 
 def test_a_put_back_its_re_read_found_short_is_put_back_once(monkeypatch):
     """« Une fois » (RW2) for a put-back its re-read found short: back in place (the apply's loop
-    stops), then gone again — « une deuxième fois », escalated alone, nothing written."""
+    stops), then gone again — « a second time », escalated alone, nothing written."""
     f, c, _, whole = _isolated_then_gone(monkeypatch)
     _after_the_put_back(f, _inbound_taken_off)
     reassert_active(c, _ACT)
@@ -107,7 +107,7 @@ def test_a_put_back_its_re_read_found_short_is_put_back_once(monkeypatch):
     written = len(f.journal)
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["escalated"], report
-    assert "une deuxième fois" in report[0]["detail"] and "ne les repose pas" in report[0]["detail"]
+    assert "a second time" in report[0]["detail"] and "does not put them back" in report[0]["detail"]
     assert f.journal[written:] == [], "written again after a put-back that did not hold"
 
 
@@ -133,8 +133,8 @@ def test_an_allow_placed_after_the_plan_is_read_again_and_said(monkeypatch):
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["partial", "bypassed"], report
     (card,) = _cards("isolate_vm")
-    assert "ne tient pas en entier : relue, elle ne tient pas (isolation contournée" in card["reason"], card
-    assert "deny-telnet" in card["reason"] and "reposée une fois" not in card["reason"]
+    assert "does not hold whole: read again, it does not hold (isolation contournée" in card["reason"], card
+    assert "deny-telnet" in card["reason"] and "put back once" not in card["reason"]
     (bypass,) = _cards("review_bypass")
     assert "deny-telnet" in bypass["reason"]
     assert _load_isolation_state(_AZ_WEB).get("bypass_said") == bypass["signal_id"]
@@ -144,7 +144,7 @@ def test_an_allow_placed_after_the_plan_is_read_again_and_said(monkeypatch):
 
 def test_a_re_read_that_raises_is_never_holds(monkeypatch):
     """The re-read refused (every `vm.get` throttled once the rules are written): unreadable, said
-    with the error — never « reposée une fois »."""
+    with the error — never « put back once »."""
     f, c, _, _ = _isolated_then_gone(monkeypatch)
     armed = []
 
@@ -157,8 +157,8 @@ def test_a_re_read_that_raises_is_never_holds(monkeypatch):
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["partial"], report
     (card,) = _cards("isolate_vm")
-    assert "relue, elle n'est pas lisible (relecture impossible : (TooManyRequests) vm.get" in card["reason"], card
-    assert "reposée une fois" not in card["reason"] and "alertera" not in card["reason"]
+    assert "read again, it is unreadable (re-read failed: (TooManyRequests) vm.get" in card["reason"], card
+    assert "put back once" not in card["reason"] and "will alert" not in card["reason"]
     assert _load_isolation_state(_AZ_WEB).get("drift_alerted_at")
 
 
@@ -170,7 +170,7 @@ def test_a_re_read_that_cannot_read_the_rules_is_never_holds(monkeypatch):
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["partial"], report
     (card,) = _cards("isolate_vm")
-    assert "relue, elle n'est pas lisible (isolation non vérifiable : règles illisibles sur web-nic-0)" in \
+    assert "read again, it is unreadable (isolation non vérifiable : règles illisibles sur web-nic-0)" in \
         card["reason"], card
     assert "ne tient pas (" not in card["reason"]
 
@@ -201,7 +201,7 @@ def test_the_re_read_costs_one_check_per_put_back_and_none_otherwise(monkeypatch
     f.chaos = lambda op, ph, w: reads.update([phase[0]]) if ph == "before" and not w else None
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["reapplied"], report
-    assert "reposée une fois" in report[0]["detail"]
+    assert "put back once" in report[0]["detail"]
     assert verifies == ["check", "re-read"]
     assert reads["re-read"] == reads["check"] == 1 + 4 * nics, reads
     verifies.clear()
@@ -214,15 +214,15 @@ def test_the_re_read_costs_one_check_per_put_back_and_none_otherwise(monkeypatch
 def test_aws_a_put_back_undone_before_its_re_read_is_said(aws):  # noqa: F811  (the imported fixture)
     """The swap lands and its own read-back holds (`verified` True); an apply puts the ENI's groups
     back before the reassertion reads it again: the re-read says it, the provider's word alone said
-    « reposée une fois »."""
+    « put back once »."""
     f, c = aws
     _terraform_apply(f)
     real = c.isolate_vm
     c.isolate_vm = lambda rid: (real(rid), _terraform_apply(f))[0]
     report = _iso(reassert_active(c, _ACT))
     assert [r["outcome"] for r in report] == ["partial"], report
-    assert "ne tient pas en entier : relue, elle ne tient pas (sans isolation : eni-web1)" in report[0]["detail"]
-    assert "ne la relit pas entière" not in report[0]["detail"] and "alertera" not in report[0]["detail"]
+    assert "does not hold whole: read again, it does not hold (without isolation: eni-web1)" in report[0]["detail"]
+    assert "does not read it back whole" not in report[0]["detail"] and "will alert" not in report[0]["detail"]
     state = _load_isolation_state(_WEB)
     assert state.get("reasserted_at") and state.get("drift_alerted_at")
 
@@ -235,8 +235,8 @@ def test_aws_the_card_says_both_the_provider_and_the_re_read(aws):  # noqa: F811
     _terraform_apply(f)
     _swapped_back_at_the_check(f)
     (r,) = _iso(reassert_active(c, _ACT))
-    assert ("ne tient pas en entier : le fournisseur ne la relit pas entière (eni-web1) ; relue, elle ne "
-            "tient pas (sans isolation : eni-web1)") in r["detail"], r["detail"]
+    assert ("does not hold whole: the provider does not read it back whole (eni-web1); read again, it does "
+            "not hold (without isolation: eni-web1)") in r["detail"], r["detail"]
 
 
 # ── what the re-read says, each answer ────────────────────────────────────────────────────────────
@@ -244,19 +244,19 @@ def test_aws_the_card_says_both_the_provider_and_the_re_read(aws):  # noqa: F811
 @pytest.mark.parametrize("after,said", [
     ({"verified": True, "method": "nsg_check"}, ""),
     ({"verified": None, "error": "isolation non vérifiable : règles illisibles sur nic-a"},
-     "relue, elle n'est pas lisible (isolation non vérifiable : règles illisibles sur nic-a)"),
+     "read again, it is unreadable (isolation non vérifiable : règles illisibles sur nic-a)"),
     ({"verified": None, "method": "quarantine_sg", "unknown": ["eni-1", "eni-2"]},
-     "relue, elle n'est pas lisible (eni-1, eni-2)"),
-    ({"verified": None, "reason": "instance introuvable"}, "relue, elle n'est pas lisible (instance introuvable)"),
-    ({"verified": None}, "relue, elle n'est pas lisible (vérification non concluante)"),
-    ({"verified": "?"}, "relue, elle n'est pas lisible (vérification non concluante)"),
-    (None, "relue, elle n'est pas lisible (vérification non concluante)"),
-    ({"verified": False, "uncovered_nics": ["nic-a", "nic-b"]}, "relue, elle ne tient pas (sans isolation : nic-a, nic-b)"),
+     "read again, it is unreadable (eni-1, eni-2)"),
+    ({"verified": None, "reason": "instance introuvable"}, "read again, it is unreadable (instance introuvable)"),
+    ({"verified": None}, "read again, it is unreadable (check inconclusive)"),
+    ({"verified": "?"}, "read again, it is unreadable (check inconclusive)"),
+    (None, "read again, it is unreadable (check inconclusive)"),
+    ({"verified": False, "uncovered_nics": ["nic-a", "nic-b"]}, "read again, it does not hold (without isolation: nic-a, nic-b)"),
     ({"verified": False, "uncovered_nics": [], "missing_rules": ["sg-q: egress 0.0.0.0/0 ajoutée"]},
-     "relue, elle ne tient pas (règles absentes ou altérées : sg-q: egress 0.0.0.0/0 ajoutée)"),
+     "read again, it does not hold (rules missing or altered: sg-q: egress 0.0.0.0/0 ajoutée)"),
     ({"verified": False, "uncovered_nics": ["nic-a"], "error": "NSG de quarantaine modifié : nic-a (x)."},
-     "relue, elle ne tient pas (sans isolation : nic-a ; NSG de quarantaine modifié : nic-a (x))"),
-    ({"verified": False}, "relue, elle ne tient pas (non vérifiée)"),
+     "read again, it does not hold (without isolation: nic-a; NSG de quarantaine modifié : nic-a (x))"),
+    ({"verified": False}, "read again, it does not hold (not verified)"),
 ])
 def test_what_the_re_read_says(after, said):
     assert _reread_said(after) == said

@@ -72,8 +72,8 @@ def test_aws_failed_is_a_failure_never_rules_rewritten_and_tried_again_later(aws
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["failed"], report
     (card,) = _cards()
-    assert "le reposer a échoué" in card["reason"] and "aucun numéro libre" in card["reason"]
-    assert "réécrites une fois" not in card["reason"] and "reposé une fois" not in card["reason"]
+    assert "putting it back failed" in card["reason"] and "aucun numéro libre" in card["reason"]
+    assert "rewritten once" not in card["reason"] and "put back once" not in card["reason"]
     (b,) = _load_block_entries(_WEB)
     assert not b.get("reasserted_at"), "a write that wrote nothing marked the block put back: never tried again"
     assert b.get("drift_alerted_at")                    # said once, like a write that raises
@@ -102,9 +102,9 @@ def test_aws_partial_reread_whole_is_said_and_never_promises_an_alert(aws, monke
     assert [r["outcome"] for r in report] == ["partial"], f"a partial write said nothing: {report}"
     (card,) = _cards()
     assert card["reason"] == report[0]["detail"]
-    assert "il ne tient pas en entier" in card["reason"] and "en partie selon le fournisseur" in card["reason"]
-    assert "ne le relit plus" in card["reason"]
-    assert "alertera" not in card["reason"] and "reposé une fois" not in card["reason"]
+    assert "it does not hold whole" in card["reason"] and "partial per the provider" in card["reason"]
+    assert "no longer reads it" in card["reason"]
+    assert "will alert" not in card["reason"] and "put back once" not in card["reason"]
     (b,) = _load_block_entries(_WEB)
     assert b.get("partial") and b.get("drift_alerted_at")
     assert reassert_active(c, _ACT) == []                 # held by its mark, as the card says
@@ -116,7 +116,7 @@ def test_aws_whole_put_back_is_still_reposed_once(aws):
     _ours_deleted(f)
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["reapplied"]
-    assert "reposé une fois" in _cards()[0]["reason"]
+    assert "put back once" in _cards()[0]["reason"]
     assert c.verify_block_ip(ATTACKER, _WEB)["verified"] is True
 
 
@@ -149,7 +149,7 @@ def test_failed_without_raising_is_a_failure(vm_block):
     _answers(c, {"status": "failed", "error": "refusé"}, whole=False)
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["failed"]
-    assert "le reposer a échoué : refusé" in report[0]["detail"]
+    assert "putting it back failed: refusé" in report[0]["detail"]
     (b,) = _load_block_entries(_RID)
     assert not b.get("reasserted_at")
 
@@ -159,8 +159,8 @@ def test_partial_reread_whole_is_not_reposed(vm_block):
     _answers(c, {"status": "partial", "bypass": [{"nic": "nic-b", "reason": "non relu"}]})
     report = reassert_active(c, _ACT)
     assert [r["outcome"] for r in report] == ["partial"]
-    assert "en partie selon le fournisseur : non relu" in report[0]["detail"]
-    assert "alertera" not in report[0]["detail"]
+    assert "partial per the provider: non relu" in report[0]["detail"]
+    assert "will alert" not in report[0]["detail"]
 
 
 def test_azure_blocked_partial_is_left_to_the_reread(vm_block):
@@ -175,5 +175,5 @@ def test_what_a_write_said():
     assert _write_said({"status": "blocked"}) == ("", "")
     assert _write_said(None) == ("", "")
     assert _write_said({"status": "failed", "bypass": [{"acl": "acl-1", "reason": "aucun numéro libre"}]}) == (
-        "failed", "acl-1 : aucun numéro libre")
-    assert _write_said({"status": "partial"}) == ("partial", "le fournisseur répond « partial »")
+        "failed", "acl-1: aucun numéro libre")
+    assert _write_said({"status": "partial"}) == ("partial", "the provider answers “partial”")

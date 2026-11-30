@@ -186,13 +186,13 @@ def _load_isolation_state(vm_ref: str) -> dict | None:
     try:
         data = json.loads(f.read_text())
         if not _readable_shape(data, dict):
-            raise ValueError("pas la forme d'un état d'isolation")
+            raise ValueError("not the shape of an isolation state")
         return data
     except (OSError, ValueError) as e:
         _console.print(
-            f"[yellow]État d'isolation illisible pour {_vm_ref(vm_ref)[0]} ({e}) — règles cherchées par leur "
-            "nom sur chaque carte de la VM ; une carte en quarantaine, ou la VM supprimée (ses cartes "
-            "inconnues), attend qu'il soit réparé ou retiré.[/yellow]"
+            f"[yellow]Isolation state unreadable for {_vm_ref(vm_ref)[0]} ({e}) — rules looked for by their "
+            "name on each NIC of the VM; a NIC in quarantine, or the VM deleted (its NICs "
+            "unknown), waits until it is repaired or removed.[/yellow]"
         )
         return None
 

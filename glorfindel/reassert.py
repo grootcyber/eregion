@@ -81,7 +81,7 @@ def _alert(signal_id: str, refreshed: bool = False, **kwargs) -> None:
     vm = rid.rsplit("/", 1)[-1]
     legacy = (f"reassert-{vm}" + (f"-{ip}" if ip else "")).lower()      # an IPv6 in capitals too (I3G)
     # Glorfindel's closure, with its note: never read as acknowledged (L2C, review).
-    replaced = {e["id"]: "Remplacée : une nouvelle alerte de réaffirmation la suit." for e in escalations.pending()
+    replaced = {e["id"]: "Replaced: a new reassertion alert follows it." for e in escalations.pending()
                 if same_sid(e.get("signal_id"), signal_id) or (
                     (e.get("resource_id") or "").rstrip("/").lower() == rid
                     and (e.get("signal_id") or "").lower() == legacy)}
@@ -99,7 +99,7 @@ def _who_changed(connector, iso: dict) -> str:   # who wrote its NICs lately, be
             lines += connector.recent_changes(nic) or []
         except Exception:
             pass
-    return (" Dernières écritures sur la carte (journal d'activité) : " + " ; ".join(lines) + ".") if lines else ""
+    return (" Latest writes on the NIC (activity log): " + "; ".join(lines) + ".") if lines else ""
 
 
 def _mark_alerted(vm: str, now: str) -> None:
@@ -260,10 +260,10 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
     iso = {**state, "vm_name": vm}
     rid = iso["resource_id"]
     if _stale(iso.get("releasing_at")) and not iso.get("stale_alerted_at"):
-        reason = (f"La levée de l'isolation de {vm} a été interrompue (commencée le "
-                  f"{iso['releasing_at']}, jamais terminée) : des cartes peuvent être levées et "
-                  f"d'autres encore isolées. Relancer `glorfindel release {group_and_name(rid)} --yes`, ou "
-                  "ré-isoler si la levée n'était pas voulue.")
+        reason = (f"The release of the isolation of {vm} was interrupted (started at "
+                  f"{iso['releasing_at']}, never finished): some NICs may be released and "
+                  f"others still isolated. Run `glorfindel release {group_and_name(rid)} --yes` again, or "
+                  "isolate again if the release was not wanted.")
         _alert(_alert_id(vm, rid), resource_id=rid, action="isolate_vm", reason=reason)
         _save_isolation_state(ref or vm, {**state, "stale_alerted_at": now})
         report.append({"kind": "isolation", "vm": vm, "outcome": "escalated", "detail": reason})
@@ -280,7 +280,7 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
     if verification.get("verified") is not None:
         unverified_over(vm, rid)               # it answered: the check passes again
     elif verification.get("method") != "dry_run":     # « can't tell »: said, never « passes » (A0)
-        say_unverified(vm, rid, verification.get("error") or "vérification non concluante", report)
+        say_unverified(vm, rid, verification.get("error") or "check inconclusive", report)
     if iso.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):
         episode(ref or vm, "", over=True)        # back: a new episode next time, whatever write fails
     say_bypass(vm, rid, verification, report, ref=ref)
@@ -304,12 +304,12 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
     who = _who_changed(connector, iso)
     if iso.get("reasserted_at") or _mode(autonomy, vm, ref) == "human_only":
         reason = (
-            f"L'isolation de {vm} a disparu d'Azure (règles ou NSG de quarantaine retirés)"
-            + (" une deuxième fois (déjà reposée le " + iso["reasserted_at"] + ")"
+            f"The isolation of {vm} is gone from Azure (rules or quarantine NSG removed)"
+            + (" a second time (already put back at " + iso["reasserted_at"] + ")"
                if iso.get("reasserted_at") else "")
-            + " — la VM n'est plus isolée. Retrait délibéré, `terraform apply`, "
-            "redéploiement Bicep/ARM de la carte ? Glorfindel ne les repose pas : "
-            f"`glorfindel release {group_and_name(rid)} --yes` si la levée est voulue, sinon ré-isoler."
+            + " — the VM is no longer isolated. A deliberate removal, a `terraform apply`, "
+            "a Bicep/ARM redeployment of the NIC? Glorfindel does not put them back: "
+            f"`glorfindel release {group_and_name(rid)} --yes` if the release is wanted, else isolate again."
             + who
         )
         _alert(_alert_id(vm, rid), resource_id=rid, action="isolate_vm", reason=reason)
@@ -331,23 +331,23 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
         try:
             after = connector.verify_isolation(rid)
         except Exception as exc:
-            after = {"verified": None, "error": f"relecture impossible : {exc}"}
+            after = {"verified": None, "error": f"re-read failed: {exc}"}
         reread = _reread_said(after)
-        short = " ; ".join(x for x in (_isolation_said(put), reread) if x)
+        short = "; ".join(x for x in (_isolation_said(put), reread) if x)
         if short:
             # Written, but the provider or its re-read does not read it whole (RW2, RW3): never « reposée une
             # fois », nothing promised — marked said after its card, gone again it is « une deuxième fois ».
-            reason = (f"L'isolation de {vm} avait disparu d'Azure ; reposée, elle ne tient pas en entier : {short}. "
-                      "Glorfindel ne la repose pas de nouveau : "
-                      f"`glorfindel release {group_and_name(rid)} --yes` si la levée est voulue, sinon ré-isoler." + who + left)
+            reason = (f"The isolation of {vm} was gone from Azure; put back, it does not hold whole: {short}. "
+                      "Glorfindel does not put it back again: "
+                      f"`glorfindel release {group_and_name(rid)} --yes` if the release is wanted, else isolate again." + who + left)
             outcome = "partial"
         else:
-            reason = (f"L'isolation de {vm} avait disparu d'Azure (modification hors "
-                      "Glorfindel) : reposée une fois. Si elle disparaît encore, "
-                      "Glorfindel alertera sans la reposer." + who + left)
+            reason = (f"The isolation of {vm} was gone from Azure (a change outside "
+                      "Glorfindel): put back once. If it goes again, "
+                      "Glorfindel will alert without putting it back." + who + left)
             outcome = "reapplied"
     except Exception as exc:
-        reason = f"L'isolation de {vm} a disparu d'Azure ; la reposer a échoué : {exc}" + _iso_held_partial(ref or vm)
+        reason = f"The isolation of {vm} is gone from Azure; putting it back failed: {exc}" + _iso_held_partial(ref or vm)
         outcome = "failed"
     _alert(_alert_id(vm, rid), resource_id=rid, action="isolate_vm", reason=reason)
     if outcome in ("partial", "failed"):
@@ -382,9 +382,9 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         pair = {"error": None, "partial": b["partial_unsaid"], "read": None, "later": True}
     say_left(vm, rid, ip, b, report, ref)     # what the block left, aimed at another VM (I4A)
     if _stale(b.get("unblocking_at")) and not b.get("stale_alerted_at"):
-        reason = (f"Le déblocage de {ip} sur {vm} a été interrompu (commencé le "
-                  f"{b['unblocking_at']}) : des règles peuvent rester. Relancer "
-                  f"`glorfindel unblock {ip} {group_and_name(rid)} --yes`, ou re-bloquer.")
+        reason = (f"The unblock of {ip} on {vm} was interrupted (started at "
+                  f"{b['unblocking_at']}): rules may remain. Run "
+                  f"`glorfindel unblock {ip} {group_and_name(rid)} --yes` again, or block again.")
         _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                reason=reason, action_params={"ip": ip})
         _update_block_entry(ref or vm, ip, stale_alerted_at=now)
@@ -414,7 +414,7 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
     if verification.get("verified") is not None:
         unverified_over(vm, rid, ip)
     elif verification.get("method") != "dry_run":
-        say_unverified(vm, rid, verification.get("error") or "vérification non concluante", report, ip=ip)
+        say_unverified(vm, rid, verification.get("error") or "check inconclusive", report, ip=ip)
     if b.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):
         episode(ref or vm, ip, over=True)        # back: a new episode next time, whatever write fails
     say_bypass(vm, rid, verification, report, ip=ip, ref=ref)
@@ -433,8 +433,8 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         # third review). The pair whole again, a drift episode before is over.
         nics = sorted(verification["uncovered_nics"])
         if b.get("uncovered_said") != nics:
-            reason = (f"Le blocage de périmètre de {ip} ne couvre pas {', '.join(nics)} de {vm} : non couverte(s) "
-                      f"depuis le blocage (autre subnet), l'IP les atteint. Bloquer aussi la VM (scope vm) : "
+            reason = (f"The perimeter block of {ip} does not cover {', '.join(nics)} of {vm}: uncovered "
+                      f"since the block (another subnet), the IP reaches them. Block the VM too (scope vm): "
                       f"`glorfindel block {ip} {group_and_name(rid)} --scope vm --yes`.")
             _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                    reason=reason, action_params={"ip": ip})
@@ -459,8 +459,8 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         return
     if b.get("reasserted_at") or _mode(autonomy, vm, ref) == "human_only":
         reason = (_block_drift(ip, vm, verification, again=bool(b.get("reasserted_at")))
-                  + f" Glorfindel ne le repose pas : `glorfindel unblock {ip} {group_and_name(rid)} --yes` si c'est voulu, "
-                  "sinon re-bloquer.")
+                  + f" Glorfindel does not put it back: `glorfindel unblock {ip} {group_and_name(rid)} --yes` if this is wanted, "
+                  "else block again.")
         _alert(_alert_id(vm, rid, ip), resource_id=rid, action="block_suspicious_ip",
                reason=reason, action_params={"ip": ip})
         _update_block_entry(ref or vm, ip, drift_alerted_at=now, drift_said=_situation(said))
@@ -489,7 +489,7 @@ def _rewrite_block(connector, b: dict, vm: str, rid: str, ip: str, report: list[
     refreshed = False             # its card brought up to date instead of a new one (RSM6)
 
     def failed(scope: str, exc, into: list[str] = errors) -> None:
-        into.append(f"{exc}" if len(scopes) == 1 else f"{_SCOPE_WORDS[scope]} : {exc}")
+        into.append(f"{exc}" if len(scopes) == 1 else f"{_SCOPE_WORDS[scope]}: {exc}")
     if pair is not None and pair["error"] is not None:
         failed("subnet", pair["error"])
     if pair is not None and pair.get("partial"):
@@ -521,8 +521,8 @@ def _rewrite_block(connector, b: dict, vm: str, rid: str, ip: str, report: list[
         _update_block_entry(ref or vm, ip, perimeter_off_said=off_said)
     # The end of a card whose rules are not written again: the lift — a put-back in part, or the deferred pair
     # refused unread again (RSM6: its card, brought up to date, keeps it).
-    no_more = (f" Glorfindel ne les réécrit pas de nouveau : `glorfindel unblock {ip} {group_and_name(rid)} --yes` si "
-               "c'est voulu, sinon re-bloquer.")
+    no_more = (f" Glorfindel does not rewrite them again: `glorfindel unblock {ip} {group_and_name(rid)} --yes` if "
+               "this is wanted, else block again.")
     if len(errors) < len(scopes):
         # Written again: the episode ends in the write of `reasserted_at` (L1O, #507) — over first, in
         # memory, whatever that write does. Its marks kept, the card « reposé une fois » pending read
@@ -536,33 +536,33 @@ def _rewrite_block(connector, b: dict, vm: str, rid: str, ip: str, report: list[
         try:
             after = connector.verify_block_ip(ip, rid)
         except Exception as exc:
-            after = {"verified": None, "error": f"relecture impossible : {exc}"}
+            after = {"verified": None, "error": f"re-read failed: {exc}"}
         # A write that failed is never « reposé », whatever the reading says: an unreadable
         # perimeter read as whole, and the error was swallowed (RB1, review).
         reposed = False
         if after.get("verified") is True and not after.get("held_missing") and not errors:
             reposed = not short          # the provider's word: a write it said partial is never « reposé » (RW1)
         if reposed:
-            reason = (f"Le blocage de {ip} sur {vm} avait disparu d'Azure : reposé une fois. "
-                      "S'il disparaît encore, Glorfindel alertera sans le reposer.")
+            reason = (f"The block of {ip} on {vm} was gone from Azure: put back once. "
+                      "If it goes again, Glorfindel will alert without putting it back.")
             outcome = "reapplied"
         else:
             say_bypass(vm, rid, after, report, ip=ip, ref=ref)
             said = after
-            notes = ([f"échec : {' ; '.join(errors)}"] if errors else []) + (
-                [f"en partie selon le fournisseur : {' ; '.join(short)}"] if short else [])
-            reason = (f"Le blocage de {ip} sur {vm} avait disparu d'Azure ; "
-                      + ("sa règle de périmètre réécrite à la passe précédente" if later else "ses règles réécrites une fois")
-                      + (f" ({' ; '.join(notes)})" if notes else "")
-                      + ", il ne tient pas en entier — " + _block_drift(ip, vm, after, said=True, partial=not errors)
+            notes = ([f"failed: {'; '.join(errors)}"] if errors else []) + (
+                [f"partial per the provider: {'; '.join(short)}"] if short else [])
+            reason = (f"The block of {ip} on {vm} was gone from Azure; "
+                      + ("its perimeter rule rewritten at the previous pass" if later else "its rules rewritten once")
+                      + (f" ({'; '.join(notes)})" if notes else "")
+                      + ", it does not hold whole — " + _block_drift(ip, vm, after, said=True, partial=not errors)
                       + no_more + _held_partial(ref or vm, ip))
             reason = deferred_said(reason, deferred, pair)       # its pair deferred, or put back alone (RSM3)
             outcome = "partial"
     else:
-        reason = (f"Le blocage de {ip} sur {vm} a disparu d'Azure ; le reposer a échoué : {' ; '.join(errors)}"
+        reason = (f"The block of {ip} on {vm} is gone from Azure; putting it back failed: {'; '.join(errors)}"
                   # Refused unread again (RSM6): what the pass read, and the lift — its card, brought up to date,
                   # never loses the VM's rules nor `unblock`.
-                  + (f" ; {_block_drift(ip, vm, said, said=True)}{no_more}" if deferred_again(pair) else "")
+                  + (f"; {_block_drift(ip, vm, said, said=True)}{no_more}" if deferred_again(pair) else "")
                   + _held_partial(ref or vm, ip))
         if deferred:
             # Nothing written, its pair deferred all the same — the card says it comes (RSM6): marked, the first
@@ -591,7 +591,7 @@ def _rewrite_block(connector, b: dict, vm: str, rid: str, ip: str, report: list[
     report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": outcome, "detail": reason})
 
 
-_SCOPE_WORDS = {"subnet": "règle de périmètre", "vm": "règles de la VM"}
+_SCOPE_WORDS = {"subnet": "perimeter rule", "vm": "VM rules"}
 
 
 def _write_said(put) -> tuple[str, str]:
@@ -607,10 +607,10 @@ def _write_said(put) -> tuple[str, str]:
     status = put.get("status") if isinstance(put, dict) else None
     if status not in ("failed", "partial"):
         return "", ""
-    why = " ; ".join(
-        (f"{x['acl']} : {x.get('reason')}" if x.get("acl") else f"{x.get('reason')}")
+    why = "; ".join(
+        (f"{x['acl']}: {x.get('reason')}" if x.get("acl") else f"{x.get('reason')}")
         for x in put.get("bypass") or [] if isinstance(x, dict) and x.get("reason"))
-    return status, why or str(put.get("error") or f"le fournisseur répond « {status} »")
+    return status, why or str(put.get("error") or f"the provider answers “{status}”")
 
 
 def _isolation_said(put) -> str:
@@ -629,9 +629,9 @@ def _isolation_said(put) -> str:
     named = ", ".join(str(x) for x in bypass) if isinstance(bypass, (list, tuple)) else str(bypass).rstrip(". ")
     verified = put.get("verified", True)
     if verified is None:
-        return f"le fournisseur n'a pas pu la relire ({named or 'vérification impossible'})"
+        return f"the provider could not read it back ({named or 'not checkable'})"
     if verified is not True:
-        return f"le fournisseur ne la relit pas entière ({named or 'non vérifiée'})"
+        return f"the provider does not read it back whole ({named or 'not verified'})"
     return named
 
 
@@ -649,22 +649,22 @@ def _reread_said(after: dict) -> str:
     why = str(after.get("error") or after.get("reason") or "").rstrip(". ")
     if verified is not False:
         named = ", ".join(str(n) for n in (after.get("unreadable_nics") or after.get("unknown") or []))
-        return f"relue, elle n'est pas lisible ({why or named or 'vérification non concluante'})"
-    parts = ["sans isolation : " + ", ".join(str(n) for n in after["uncovered_nics"])] if after.get(
+        return f"read again, it is unreadable ({why or named or 'check inconclusive'})"
+    parts = ["without isolation: " + ", ".join(str(n) for n in after["uncovered_nics"])] if after.get(
         "uncovered_nics") else []
     if why:
         parts.append(why)
     elif after.get("missing_rules"):
-        parts.append("règles absentes ou altérées : " + ", ".join(str(n) for n in after["missing_rules"]))
-    return f"relue, elle ne tient pas ({' ; '.join(parts) or 'non vérifiée'})"
+        parts.append("rules missing or altered: " + ", ".join(str(n) for n in after["missing_rules"]))
+    return f"read again, it does not hold ({'; '.join(parts) or 'not verified'})"
 
 
 def _iso_held_partial(ref: str) -> str:
     """Its isolation marked `partial` by the provider's write (PartialActionError, RW2): no pass reads it
     again (`_held_by_an_operation`) until it is isolated again whole or released — said so, as a block."""
     from glorfindel.actions import _load_isolation_state
-    return (" Notée partielle par le fournisseur : la réaffirmation ne la relit plus avant une nouvelle "
-            "isolation entière ou une levée.") if (_load_isolation_state(ref) or {}).get("partial") else ""
+    return (" Marked partial by the provider: the reassertion no longer reads it before a new "
+            "whole isolation or a release.") if (_load_isolation_state(ref) or {}).get("partial") else ""
 
 
 def _held_partial(ref: str, ip: str) -> str:
@@ -672,8 +672,8 @@ def _held_partial(ref: str, ip: str) -> str:
     until it is blocked again whole or unblocked — said so, never « Glorfindel alertera » (RW1)."""
     from glorfindel.actions import _load_block_entries
     b = next((e for e in _load_block_entries(ref) if e.get("ip") == ip), None) or {}
-    return (" Noté partiel par le fournisseur : la réaffirmation ne le relit plus avant un nouveau blocage "
-            "entier ou un déblocage.") if b.get("partial") else ""
+    return (" Marked partial by the provider: the reassertion no longer reads it before a new whole "
+            "block or an unblock.") if b.get("partial") else ""
 
 
 def ttl_alerts(ttl_h: float, now: datetime | None = None) -> list[dict]:
@@ -707,13 +707,13 @@ def ttl_alerts(ttl_h: float, now: datetime | None = None) -> list[dict]:
                 escalations.record(
                     signal_id=f"ttl-{iso.get('state_key', vm)}", resource_id=rid,
                     action="review_isolation", escalation_type="ttl_exceeded",
-                    reason=(f"{vm} est isolée depuis {age_h:.1f} h (TTL {ttl_h:g} h). Glorfindel ne "
-                            "lève pas une isolation seul : vérifier la VM, puis "
-                            f"`glorfindel release {group_and_name(rid)} --yes` si elle est saine, ou la garder "
-                            "isolée (restore en attente, investigation)."),
-                    suggested_steps=["Vérifier l'état de la VM (restore terminé ? intégrité ?).",
-                                     f"Lever : glorfindel release {group_and_name(rid)} --yes",
-                                     "Ou garder l'isolation et acquitter cette carte."])
+                    reason=(f"{vm} has been isolated for {age_h:.1f} h (TTL {ttl_h:g} h). Glorfindel does not "
+                            "release an isolation alone: check the VM, then "
+                            f"`glorfindel release {group_and_name(rid)} --yes` if it is healthy, or keep it "
+                            "isolated (a restore pending, an investigation)."),
+                    suggested_steps=["Check the VM's state (restore finished? integrity?).",
+                                     f"Release: glorfindel release {group_and_name(rid)} --yes",
+                                     "Or keep the isolation and acknowledge this card."])
                 _save_isolation_state(rid, {**state, "ttl_alerted_at": now.isoformat()})
                 out.append({"vm": vm, "age_h": age_h})
         except TimeoutError:

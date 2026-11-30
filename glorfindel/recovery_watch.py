@@ -147,7 +147,7 @@ def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: li
     """One card for this job: the one before on this VM replaced (closed in the same write)."""
     from glorfindel import escalations, restore_plan
     esc = restore_plan.card_of(resource_id) or {}
-    replaced = {e["id"]: "Remplacée : la watch a relu la reprise sur Azure." for e in _mine(resource_id)}
+    replaced = {e["id"]: "Replaced: the watch read the recovery on Azure again." for e in _mine(resource_id)}
     escalations.record(
         signal_id=f"{_card_id(vm, resource_id)}-{job}-{kind}"[:200], resource_id=resource_id,
         action="review_recovery", escalation_type="release_hold", reason=reason,
@@ -167,7 +167,7 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     if obs.get("run_commands_error"):
         return None, str(obs["run_commands_error"])
     if not trusted:
-        return None, "GLORFINDEL_RESTORE_PRINCIPALS vide : qui a lancé la dernière Run Command ne se compare à rien"
+        return None, "GLORFINDEL_RESTORE_PRINCIPALS empty: who ran the last Run Command is compared with nothing"
     runs = [r for r in obs.get("run_commands") or [] if _epoch(r.get("at")) is not None]
     runs = [r for r in runs if r.get("refused") is not True]   # refused: never reached the guest (REC1b)
     done = [r for r in runs if str(r.get("status") or "Succeeded") == "Succeeded"]
@@ -176,18 +176,18 @@ def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: froze
     def ours(r) -> bool:
         return bool(set(r.get("callers") or []) & trusted)
     if not before:
-        return False, "aucune Run Command réussie sur la VM entre l'isolement et le restore : rien n'a été neutralisé"
+        return False, "no successful Run Command on the VM between the isolation and the restore: nothing was neutralized"
     if not ours(before[-1]):
         who = ", ".join(before[-1].get("callers") or []) or "?"
-        hint = (" (GLORFINDEL_RESTORE_PRINCIPALS nomme l'appId de son application : y mettre son object id)"
+        hint = (" (GLORFINDEL_RESTORE_PRINCIPALS names the appId of its application: put its object id there)"
                 if set(before[-1].get("apps") or []) & trusted else "")
-        return False, (f"la dernière Run Command avant le restore vient de {who[:80]}, pas d'un principal qui "
-                       f"restaure{hint}")
+        return False, (f"the last Run Command before the restore comes from {who[:80]}, not from a principal "
+                       f"that restores{hint}")
     neutralized_at = _epoch(before[-1]["at"])
     other = next((r for r in runs if _epoch(r["at"]) > neutralized_at and not ours(r)), None)
     if other is not None:
-        return False, (f"une Run Command de {', '.join(other.get('callers') or ['?'])[:80]} "
-                       f"({other.get('status') or '?'}) après la neutralisation")
+        return False, (f"a Run Command by {', '.join(other.get('callers') or ['?'])[:80]} "
+                       f"({other.get('status') or '?'}) after the neutralization")
     return True, ""
 
 
@@ -263,7 +263,7 @@ def recovery_pass(connector, emit, now: float | None = None) -> list[dict]:
             raise
         except Exception as exc:               # unreadable here: no proof, no release
             report.append({"vm": iso.get("vm_name", "?"), "job": "", "outcome": "unreadable",
-                           "detail": f"reprise illisible sur Azure : {exc}"})
+                           "detail": f"recovery unreadable on Azure: {exc}"})
     return report
 
 
@@ -298,27 +298,27 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         _note(rid, name, now, isolated, said=kind)   # after the card: refused, the next pass says it
         report.append({"vm": vm, "job": name, "outcome": "card", "detail": reason})
 
-    head = f"Restauration de {vm} lue sur Azure (job {name}"
+    head = f"Restore of {vm} read on Azure (job {name}"
     if status.lower() != "completed":
-        return card("failed", f"{head}, {status}) : elle n'a pas abouti. L'isolation reste en place, "
-                              "aucune levée.",
-                    ["Lire le job dans le coffre (portail, `az backup job show`).",
-                     f"Relancer le restore depuis le poste : glorfindel restore {group_and_name(rid)} --before <ISO8601>",
-                     "Ou garder l'isolation et acquitter cette carte."])
+        return card("failed", f"{head}, {status}): it did not succeed. The isolation stays in place, "
+                              "no release.",
+                    ["Read the job in the vault (portal, `az backup job show`).",
+                     f"Run the restore again from the workstation: glorfindel restore {group_and_name(rid)} --before <ISO8601>",
+                     "Or keep the isolation and acknowledge this card."])
     point = obs.get("point") or {}
     if not point.get("time"):
         return card("point_unknown",
-                    f"{head}, finie) : le point restauré ne se lit pas sur Azure ({point.get('why') or '?'}). "
-                    "Glorfindel ne peut pas dire qu'il précède l'incident : aucune levée.",
-                    ["Vérifier dans le coffre le point que le job a restauré.",
-                     f"S'il précède l'incident et que la VM est saine : glorfindel release {group_and_name(rid)} --yes",
-                     "Sinon, restaurer un point antérieur depuis le poste."])
+                    f"{head}, finished): the restored point cannot be read on Azure ({point.get('why') or '?'}). "
+                    "Glorfindel cannot say it precedes the incident: no release.",
+                    ["Check in the vault the point the job restored.",
+                     f"If it precedes the incident and the VM is healthy: glorfindel release {group_and_name(rid)} --yes",
+                     "Else, restore an earlier point from the workstation."])
     if not job.get("container_named") and point.get("by") != "id":
         return card("not_this_vm",
-                    f"{head}) : le job ne nomme pas son conteneur, et son point n'est pas désigné par son "
-                    "identifiant — rien ne dit que c'est cette VM qui a été restaurée : aucune levée.",
-                    ["Lire le job dans le coffre : quelle VM a-t-il restaurée ?",
-                     f"Si c'est bien celle-ci, saine : glorfindel release {group_and_name(rid)} --yes"])
+                    f"{head}): the job does not name its container, and its point is not designated by its "
+                    "identifier — nothing says it is this VM that was restored: no release.",
+                    ["Read the job in the vault: which VM did it restore?",
+                     f"If it is indeed this one, healthy: glorfindel release {group_and_name(rid)} --yes"])
     start = _epoch(job.get("start"))
     end = _epoch(job.get("end")) or now
     kind = " ".join(str(obs.get("job_type") or "").split()).lower()
@@ -326,43 +326,43 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
     in_place = kind in IN_PLACE_TYPES and created is not None and start is not None \
         and start < created <= end + DISK_AFTER_END_S
     if not in_place:
-        why = (f"son type est « {obs.get('job_type') or 'non dit'} », pas « Replace disks »" if kind not in IN_PLACE_TYPES
-               else f"le disque OS de la VM n'a pas été créé pendant le job ({obs.get('os_disk_created') or obs.get('os_disk_why') or '?'})")
+        why = (f"its type is “{obs.get('job_type') or 'not said'}”, not “Replace disks”" if kind not in IN_PLACE_TYPES
+               else f"the VM's OS disk was not created during the job ({obs.get('os_disk_created') or obs.get('os_disk_why') or '?'})")
         return card("not_in_place",
-                    f"{head}, finie) : ce n'est pas une restauration sur place de cette VM — {why}. La VM "
-                    "isolée n'a pas été restaurée (des disques restaurés, une autre VM) : ne pas lever.",
-                    [f"Restaurer la VM sur place depuis le poste : glorfindel restore {group_and_name(rid)} --before <ISO8601>",
-                     "Ou garder l'isolation et acquitter cette carte."])
+                    f"{head}, finished): this is not an in-place restore of this VM — {why}. The isolated "
+                    "VM was not restored (disks restored, another VM): do not release.",
+                    [f"Restore the VM in place from the workstation: glorfindel restore {group_and_name(rid)} --before <ISO8601>",
+                     "Or keep the isolation and acknowledge this card."])
     at = _epoch(point["time"])
     first, why = restore_plan.incident_start(rid)
     if first is None or at is None or at >= first:
         # No moment known (a card or a state whose time has no zone, RTZ1): none written in the command.
         when = (datetime.fromtimestamp(first, tz=timezone.utc).isoformat() if first is not None else "<ISO8601>")
         return card("point_after",
-                    f"{head}, finie) : son point de restauration ({point['time']}) n'est pas antérieur au "
-                    f"début de l'incident ({when} : {why}). Le disque restauré peut porter l'attaque : "
-                    "aucune levée.",
-                    [f"Restaurer un point antérieur depuis le poste : glorfindel restore {group_and_name(rid)} --before {when}",
-                     "La watch relira la reprise sur Azure et lèvera l'isolation si elle est prouvée."])
+                    f"{head}, finished): its restore point ({point['time']}) is not earlier than the "
+                    f"start of the incident ({when}: {why}). The restored disk may carry the attack: "
+                    "no release.",
+                    [f"Restore an earlier point from the workstation: glorfindel restore {group_and_name(rid)} --before {when}",
+                     "The watch will read the recovery on Azure again and release the isolation if it is proven."])
     power = str(obs.get("power") or "unknown")
     if power != "running":
         if now - end < start_wait_s():
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": f"VM {power}"})
             return
         return card("stopped",
-                    f"{head}, finie, point {point['time']} antérieur à l'incident) : la VM ne tourne pas "
-                    f"({power}) {int((now - end) // 60)} min après. Aucune levée tant qu'elle est arrêtée.",
-                    [f"Démarrer la VM : az vm start --ids {rid}",
-                     "La watch lèvera alors l'isolation (dans les modes qui le permettent), ou le dira."])
+                    f"{head}, finished, point {point['time']} earlier than the incident): the VM is not running "
+                    f"({power}) {int((now - end) // 60)} min after. No release while it is stopped.",
+                    [f"Start the VM: az vm start --ids {rid}",
+                     "The watch will then release the isolation (in the modes that allow it), or say so."])
     cp, cp_why = neutralized_by_the_control_plane(obs, start if start is not None else end, restore_principals())
     # The guest's word is information (REC1b): absent, the control plane decides alone; present and
     # contrary to it, the release is held.
     word = obs.get("run_command") or {}
     neutralized = cp
     if cp is True and word.get("neutralized") is False:
-        neutralized, cp_why = False, f"le plan de contrôle prouve la neutralisation, l'invité dit autre chose : {word.get('why') or '?'}"
+        neutralized, cp_why = False, f"the control plane proves the neutralization, the guest says otherwise: {word.get('why') or '?'}"
     if now - end < grace_s():
-        report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "délai après la fin du job"})
+        report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "delay after the end of the job"})
         return
     _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated)
 
@@ -386,11 +386,11 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
         return                                  # a write is running on this VM: next pass
     for e in _mine(rid):
         try:
-            escalations.resolve(e["id"], "La reprise est prouvée sur Azure : recovery_complete émis.")
+            escalations.resolve(e["id"], "The recovery is proven on Azure: recovery_complete emitted.")
         except Exception as exc:               # the card stays: said in the log, never blocks
             log.warning("recovery card %s not closed (%s)", e.get("id"), exc)
     signal = _signal(rid, _provider(connector), obs, neutralized, now)
     emit(signal)
     report.append({"vm": vm, "job": name, "outcome": "emitted",
                    "detail": f"recovery_complete {signal['signal_id']}"
-                             + (f" — neutralisation : {neutralized} ({why})" if neutralized is not True and why else "")})
+                             + (f" — neutralization: {neutralized} ({why})" if neutralized is not True and why else "")})

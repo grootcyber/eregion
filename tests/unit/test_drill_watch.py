@@ -651,7 +651,7 @@ def test_the_bot_posts_in_the_drills_own_thread_once_mentioning_the_role(world):
     assert asyncio.run(b._post_drill(None)) is True
     assert list(threads) == [f"drill:{DRILL}"]
     [m] = threads[f"drill:{DRILL}"].sent
-    assert m["content"].startswith(f"<@&{ROLE}> ") and "manquée" in m["content"]
+    assert m["content"].startswith(f"<@&{ROLE}> ") and "missed" in m["content"]
     assert [r.id for r in m["allowed_mentions"].roles] == [ROLE] and m["allowed_mentions"].everyone is False
     assert asyncio.run(_bot(threads)._post_drill(None)) is False      # restarted: never twice
 
@@ -675,6 +675,26 @@ def test_the_bots_text_passes_by_chat_text(world):
     text = dw.bot_message(v)
     assert "\\[here\\]\\(https://example.invalid\\)" in text and "@​everyone" in text
     assert "\\*\\*now\\*\\*" in text and "`x_y`" in text
+
+
+def test_the_bots_text_is_in_english_its_dates_in_iso(world):
+    """ENG1c: the verdict's label and the occurrence's date as the conventions write them — `YYYY-MM-DD`,
+    never `%d/%m` (CONTRIBUTING.md, « The product's output, in English »)."""
+    v = {**_verdict(world), "occurrence": "2026-11-25T10:00:00+00:00", "next": "2026-12-02T10:00:00+00:00"}
+    text = dw.bot_message(v)
+    assert "· ❌ missed**" in text and "occurrence `Wed 2026-11-25 10:00 UTC`" in text, text
+    assert "\nnext: `Wed 2026-12-02 10:00 UTC`" in text and "25/11" not in text, text
+    assert all(not fo_reads(label) for label in dw._LABELS.values()), dw._LABELS
+
+
+def fo_reads(text: str) -> bool:
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        "french_output_dw", Path(__file__).resolve().parents[2] / "scripts" / "french_output.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.reads_french(text)
 
 
 def test_a_store_naming_no_drill_opens_no_thread(world):

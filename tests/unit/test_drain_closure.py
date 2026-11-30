@@ -88,7 +88,7 @@ def bot_on(monkeypatch, posts):
 def _closures(sent: list[dict]) -> list[str]:
     """The closures among what the webhook carried (a card's notification is not one)."""
     return [p["text"] for p in sent
-            if "*Coupure des sessions aboutie*" in p["text"] or "*Coupure des sessions : " in p["text"]]
+            if "*Session cut done*" in p["text"] or "*Session cut: " in p["text"]]
 
 
 def _notices() -> list[dict]:
@@ -106,8 +106,8 @@ def test_a_cut_read_drained_at_the_next_pass_is_closed_once_by_the_webhook(azure
     f.end_run_commands()
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "Coupure des sessions aboutie" in text and "`web`" in text
-    assert "relue 0 s après la demande" in text and "sessions coupées, isolement vérifié" in text
+    assert "Session cut done" in text and "`web`" in text
+    assert "read 0 s after the request" in text and "sessions cut, isolation checked" in text
     assert posts[0]["url"] == HOOK and not _drain_cards()
     assert _load_isolation_state(_WEB)["drain"]["status"] == "drained"
     [n] = _notices()
@@ -128,7 +128,7 @@ def test_a_cut_that_waited_a_pass_closes_its_card_and_its_announcement(azure, po
     reassert_pass(c, _ACT)
     [closed] = [e for e in escalations.all_escalations() if e["id"] == card["id"]]
     assert closed["status"] == "resolved"
-    assert len(_closures(posts)) == 1 and "aboutie" in _closures(posts)[0]
+    assert len(_closures(posts)) == 1 and "done" in _closures(posts)[0]
 
 
 # ── every outcome ─────────────────────────────────────────────────────────────────────────────
@@ -139,8 +139,8 @@ def test_a_cut_that_fails_after_its_first_wait_is_closed_as_such(azure, posts):
     f.end_run_commands(error=_error(HttpResponseError, 409, "(Conflict) The VM agent is not responding"))
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "Coupure des sessions : sessions restées ouvertes" in text and "relue" in text
-    assert "vérification échouée" in text and "Conflict" in text
+    assert "Session cut: sessions left open" in text and "read " in text
+    assert "verification failed" in text and "Conflict" in text
     [card] = _drain_cards("verification_failed")
     assert card["drain_case"] == "open"
     assert _notices()[0]["level"] == "failed"
@@ -167,7 +167,7 @@ def test_a_vm_released_before_the_end_of_its_cut_says_it_is_no_longer_followed(a
     c.release_isolation(_WEB)
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "plus suivie" in text and "levée avant sa fin" in text and "journal d'activité" in text
+    assert "no longer followed" in text and "released before its end" in text and "activity log" in text
     assert c.followed_drains() == []
     reassert_pass(c, _ACT)
     assert len(_closures(posts)) == 1
@@ -180,7 +180,7 @@ def test_a_vm_released_before_any_pass_still_closes_what_it_announced(azure, pos
     c.release_isolation(_WEB)
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "plus suivie" in text
+    assert "no longer followed" in text
 
 
 # ── once, whatever restarts ───────────────────────────────────────────────────────────────────
@@ -193,8 +193,8 @@ def test_a_restart_during_the_cut_closes_it_once(azure, posts):
     reassert_pass(c, _ACT)
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "coupure jamais aboutie" in text and "redémarrée" in text
-    assert "relue" not in text.split(" — ")[0] and " s après la demande" in text
+    assert "coupure jamais aboutie" in text and "restarted" in text
+    assert "read " not in text.split(" — ")[0] and " s after the request" in text
 
 
 def test_a_watch_stopped_between_the_state_and_its_closure_says_it_at_the_next_pass(azure, posts, monkeypatch):
@@ -213,14 +213,14 @@ def test_a_watch_stopped_between_the_state_and_its_closure_says_it_at_the_next_p
     state = _load_isolation_state(_WEB)
     assert state["drain"]["status"] == "drained"                        # read on Azure, written
     assert state["drain_closure_due"]["key"] == drain_watch.closure_key(_WEB, state["drain"]["asked_at"])
-    assert any(r.get("outcome") == "failed" and "non dite" in r["detail"] for r in report)
+    assert any(r.get("outcome") == "failed" and "not said" in r["detail"] for r in report)
     assert not _closures(posts) and not c.followed_drains()
     monkeypatch.setattr(vm_notices, "_record", real)
     run_command._FOLLOWED.clear()                                       # the restart
     reassert_pass(c, _ACT)
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "aboutie" in text and "relue 0 s" in text
+    assert "done" in text and "read 0 s" in text
     assert "drain_closure_due" not in _load_isolation_state(_WEB)
     assert not _drain_cards() and not [e for e in escalations.pending() if "jamais aboutie" in e["reason"]]
 
@@ -308,7 +308,7 @@ def test_a_cut_asked_again_before_its_end_closes_the_first_as_taken_again(azure,
     assert first != second and c.drain_asked_at(_WEB) == second
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "plus suivie" in text and "reprise avant sa fin" in text
+    assert "no longer followed" in text and "taken again before its end" in text
     assert [n["key"] for n in _notices()] == [drain_watch.closure_key(_WEB, first)]
     assert c.superseded_drains() == []
     f.end_run_commands()
@@ -325,7 +325,7 @@ def test_a_cut_taken_again_by_one_that_ended_in_time_is_closed_as_taken_again(az
     assert c.isolate_vm(_WEB)["drain"]["status"] == "drained"           # the second within its first wait
     reassert_pass(c, _ACT)
     [text] = _closures(posts)
-    assert "reprise avant sa fin" in text and c.followed_drains() == []
+    assert "taken again before its end" in text and c.followed_drains() == []
 
 
 def test_a_key_is_said_once():
@@ -350,7 +350,7 @@ def test_with_the_bot_alive_the_closure_waits_for_the_bot_and_the_webhook_keeps_
     reassert_pass(c, _ACT)
     assert not _closures(bot_on)
     [n] = vm_notices.for_bot()
-    assert n["via"] == "bot" and "aboutie" in n["text"]
+    assert n["via"] == "bot" and "done" in n["text"]
 
 
 @pytest.mark.parametrize("kind", [vm_notices.CLOSURE_KIND, vm_notices.ACTION_KIND])
@@ -399,7 +399,7 @@ def test_the_bot_posts_the_closure_in_the_vm_s_thread_once_even_after_its_restar
     assert asyncio.run(b._post_notices(None)) == 1
     assert opened == [(_WEB.upper(), False)]                            # its thread, the role not pinged
     [msg] = threads[_WEB.upper()].sent
-    assert msg.startswith("✅ **Coupure des sessions aboutie** · `web`") and "relue 0 s" in msg
+    assert msg.startswith("✅ **Session cut done** · `web`") and "read 0 s" in msg
     assert asyncio.run(b._post_notices(None)) == 0
     again, _ = _bot(threads)                                            # the bot restarted
     assert asyncio.run(again._post_notices(None)) == 0

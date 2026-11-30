@@ -11,6 +11,15 @@ _24/11 (RSM3, #1036, #1057) : E7 et E8 corrigés dans le code. Une paire de pér
 
 _30/11 (RSM3b, #1329) : la limite connue de RSM3 (un NSG sur deux sous-réseaux de la VM, ôté d'un seul) est corrigée. Un blocage de périmètre note à la pose le sous-réseau qu'il protège (`perimeter_subnet`) ; sa paire est partie dès que son NSG n'y est plus, et sa carte dit la cause (ôté, remplacé, la VM partie du sous-réseau). La machine tire ce monde, et juge la carte d'une VM supprimée (E8 fait pour l'oracle, §5)._
 
+_30/11 (ENG1c, #1337) : les cartes de la réaffirmation sont écrites en anglais ; aucune sémantique ne change.
+Les mots cités entre « » dans les tables sont ceux d'avant, en français : « a disparu » se lit “is gone
+from”, « reposée une fois » “put back once”, « une deuxième fois » “a second time”, « reste bloquée »
+“stays blocked”, « n'est plus bloquée » “is no longer blocked”, « contourné » “bypassed”, « non vérifiée »
+“unverified”. L'oracle lit chaque affirmation dans les deux langues (`tests/unit/test_invariants.py`,
+`_GONE_WORDS` et voisins) : les textes des fournisseurs qu'une carte porte restent français jusqu'à ENG1n.
+Les références `fichier:ligne` du code tiennent : les traductions n'ont déplacé aucune ligne citée ; les
+`inv:` restent celles d'`ec1745e3`._
+
 _27/11 (RSM2b, #1034) : Q3 tranchée (§7). Les exemptions de L1, L3 et du contournement se lisent dans le
 journal du test, jamais dans les marques du code (E3 fait, §5). RSM2b ajoute des lignes à
 `tests/unit/test_invariants.py` : seules les références que RSM2b ajoute (`_iso_held`, `_held_by`,

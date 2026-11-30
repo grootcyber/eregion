@@ -53,7 +53,7 @@ def _allow_key(f: dict) -> str:
 
 def _describe(found: list[dict]) -> str:
     """As _describe_shadowing, whatever the verification left out of an entry."""
-    return ", ".join(f"'{f.get('rule')}' (priorité {f.get('priority', '?')}, {f.get('direction', '?')}, "
+    return ", ".join(f"'{f.get('rule')}' (priority {f.get('priority', '?')}, {f.get('direction', '?')}, "
                      f"ports {f.get('ports', '*')}" + (f", {f['nsg']}" if f.get("nsg") else "") + ")"
                      for f in found)
 
@@ -167,10 +167,10 @@ def drift_meet(said, now: dict):
 def unrecorded(vm: str, exc: Exception, ip: str = "") -> dict:
     """A VM's local state not written during the pass (a full disk): the pass goes on with
     the others, and says it — logged and in the pass's report, which the watch prints."""
-    what = f"le blocage de {ip} sur {vm}" if ip else f"l'isolation de {vm}"
-    detail = (f"État local non écrit ({exc}) : {what} n'a pas pu enregistrer ce que la passe a vu. "
-              "Une disparition peut être redite à la passe suivante, ou une marque (déjà dit, contourné) "
-              "rester jusqu'à ce que l'écriture repasse ; libérer le disque de ~/.glorfindel.")
+    what = f"the block of {ip} on {vm}" if ip else f"the isolation of {vm}"
+    detail = (f"Local state not written ({exc}): {what} could not record what the pass saw. "
+              "A disappearance may be said again at the next pass, or a mark (already said, bypassed) "
+              "stay until the write passes again; free the disk of ~/.glorfindel.")
     log.warning("reassert: %s", detail)
     return {"kind": "block" if ip else "isolation", "vm": vm, **({"ip": ip} if ip else {}),
             "outcome": "failed", "detail": detail}
@@ -257,7 +257,7 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
     cards = [e for e in escalations.pending() if (e.get("signal_id") or "").lower().rsplit("-", 1)[0] == prefix]
     if not found:
         for e in cards:
-            _resolve(e["id"], note="Plus contourné : le deny de Glorfindel tient de nouveau.")
+            _resolve(e["id"], note="No longer bypassed: Glorfindel's deny holds again.")
         if mark:
             remember(None)
         return
@@ -266,16 +266,16 @@ def say_bypass(vm: str, rid: str, verification: dict, report: list[dict], ip: st
     if same_sid(mark, sid) and not stale and (cards or _last_word(f"{prefix}-", sid)):
         return                                  # said: pending, or acknowledged (L2C)
     # Closed in the write of the new card, never before it (L1A): refused, the former still waits.
-    replaced = {e["id"]: "Contournement changé : une nouvelle carte le dit." for e in stale}
-    what = f"Le blocage de {ip} sur {vm}" if ip else f"L'isolation de {vm}"
-    reason = (f"{what} est contourné{'' if ip else 'e'} : {_describe(found)} passe avant le deny "
-              "de Glorfindel (NSG de la carte ou du sous-réseau). Remettre les règles n'y change rien ; "
-              "Glorfindel ne retire jamais la règle d'un tiers.")
-    steps = [f"Lire {', '.join(sorted({str(f.get('nsg') or '?') for f in found}))} : qui a posé "
-             f"{', '.join(sorted({str(f.get('rule')) for f in found}))} (journal d'activité), et pourquoi.",
-             "Si elle n'a pas lieu d'être : la retirer, ou lui donner une priorité au-delà de 999 "
-             "(Glorfindel prend 100–999) ; la carte se ferme au passage suivant.",
-             "Sinon : lever l'isolation ou le blocage, ou isoler autrement."]
+    replaced = {e["id"]: "Bypass changed: a new card says it." for e in stale}
+    what = f"The block of {ip} on {vm}" if ip else f"The isolation of {vm}"
+    reason = (f"{what} is bypassed: {_describe(found)} passes before "
+              "Glorfindel's deny (the NSG of the NIC or of the subnet). Putting the rules back changes nothing; "
+              "Glorfindel never removes a third party's rule.")
+    steps = [f"Read {', '.join(sorted({str(f.get('nsg') or '?') for f in found}))}: who placed "
+             f"{', '.join(sorted({str(f.get('rule')) for f in found}))} (activity log), and why.",
+             "If it has no reason to be: remove it, or give it a priority above 999 "
+             "(Glorfindel takes 100–999); the card closes at the next pass.",
+             "Else: lift the isolation or the block, or isolate otherwise."]
     if not any(same_sid(e.get("signal_id"), sid) for e in cards):
         _record(signal_id=sid, resource_id=rid, action=_BYPASS_ACTION, escalation_type=BYPASS_TYPE,
                 reason=reason, severity="high", suggested_steps=steps,
@@ -302,7 +302,7 @@ def _card_write_may_fail(fn):
         try:
             return fn(*args, **kwargs)
         except OSError as exc:
-            log.warning("reassert: carte « non vérifiée » non écrite (%s) — redite à la passe suivante", exc)
+            log.warning("reassert: “unverified” card not written (%s) — said again at the next pass", exc)
             new_pass()
     return wrapper
 
@@ -320,14 +320,14 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "") -> 
     the operator, silent until the check passes (SEC13, V-16). Nothing is written to Azure:
     what isn't checked is neither put back nor lifted."""
     from glorfindel import escalations
-    what = f"le blocage de {ip} sur {vm}" if ip else f"l'isolation de {vm}"
+    what = f"the block of {ip} on {vm}" if ip else f"the isolation of {vm}"
     log.warning("reassert: %s not checked (%s)", what, exc)
     sid = _unverified_id(vm, rid, ip)
     error = (str(exc).strip().splitlines() or [type(exc).__name__])[0][:300]
     cards = [e for e in _history() if same_sid(e.get("signal_id"), sid)]       # this card's, any case
     waiting = next((e for e in cards if e.get("status") == "pending"), None)
     if waiting is not None:                     # said: its text kept to the last error
-        if waiting.get("unverified_last", error) != error:
+        if not _same_error(waiting.get("unverified_last", error), error):
             first = waiting.get("unverified_first") or waiting["unverified_last"]
             escalations.refresh(waiting["id"], _unverified_reason(what, first, error), unverified_last=error)
             new_pass()
@@ -336,10 +336,10 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "") -> 
     if sid in _UNVERIFIED_OPEN and last is not None and last.get("status") == "resolved" and not last.get("resolution"):
         return                                  # acknowledged by the operator, still failing
     reason = _unverified_reason(what, error, error)
-    steps = ["Lire l'erreur : un droit de lecture retiré à l'identité de Glorfindel (le NSG, la carte réseau, "
-             "le sous-réseau), une API indisponible, une ressource supprimée.",
-             "La carte se ferme d'elle-même quand la vérification repasse ; acquittée, elle ne revient qu'à "
-             "l'échec suivant."]
+    steps = ["Read the error: a read right taken from Glorfindel's identity (the NSG, the NIC, "
+             "the subnet), an API unavailable, a resource deleted.",
+             "The card closes by itself when the check passes again; acknowledged, it comes back only at "
+             "the next failure."]
     card = escalations.record(signal_id=sid, resource_id=rid, action=_UNVERIFIED_ACTION,
                               escalation_type=UNVERIFIED_TYPE, reason=reason, severity="high",
                               suggested_steps=steps, action_params={"ip": ip} if ip else None)
@@ -351,10 +351,10 @@ def say_unverified(vm: str, rid: str, exc, report: list[dict], ip: str = "") -> 
 
 
 def _unverified_reason(what: str, first: str, last: str) -> str:
-    said = f"({last})" if first == last else f"(première erreur : {first} ; dernière : {last})"
-    of = f"du {what[3:]}" if what.startswith("le ") else f"de {what}"     # « du blocage », never « de le » (RSM3)
-    return (f"La vérification {of} échoue {said} : tant qu'elle échoue, la réaffirmation ne sait "
-            "pas s'il tient encore — rien n'est reposé ni levé.")
+    said = f"({last})" if first == last else f"(first error: {first}; last: {last})"
+    of = f"of {what}"     # « of the block »: English needs no « du blocage » (RSM3)
+    return (f"The check {of} fails {said}: while it fails, the reassertion does not know "
+            "whether it still holds — nothing is put back nor lifted.")
 
 
 @_card_write_may_fail
@@ -364,7 +364,7 @@ def unverified_over(vm: str, rid: str, ip: str = "") -> None:
     _UNVERIFIED_OPEN.discard(sid)
     for e in _history():
         if same_sid(e.get("signal_id"), sid) and e.get("status") == "pending":
-            _resolve(e["id"], note="La vérification repasse.")
+            _resolve(e["id"], note="The check passes again.")
 
 
 @_card_write_may_fail
@@ -381,7 +381,7 @@ def unverified_released() -> None:
         sid = (e.get("signal_id") or "").lower()
         if sid.startswith(_UNVERIFIED_PREFIX) and e.get("status") == "pending" and sid not in held:
             _UNVERIFIED_OPEN.discard(sid)
-            _resolve(e["id"], note="Plus d'isolation ni de blocage enregistré à vérifier.")
+            _resolve(e["id"], note="No isolation nor block recorded left to check.")
 
 
 LEFT_TYPE = "rule_left"
@@ -408,23 +408,23 @@ def say_left(vm: str, rid: str, ip: str, entry: dict, report: list[dict], ref: s
         return                                  # said: pending, or acknowledged (L2C)
     # Another set: the store folded its card into this one, which kept naming the former rules
     # (L2C). Closed in the write of the new card, never before it (L1A).
-    replaced = {e["id"]: "Autres règles laissées : une nouvelle carte les dit." for e in stale}
-    what = " ; ".join(f"{x.get('rule')} ({x.get('nsg')}), "
-                      + (f"à nous, vise {x.get('to')} et n'a pas pu être retirée ({x.get('on')})"
+    replaced = {e["id"]: "Other rules left: a new card says them." for e in stale}
+    what = "; ".join(f"{x.get('rule')} ({x.get('nsg')}), "
+                      + (f"ours, aims at {x.get('to')} and could not be removed ({x.get('on')})"
                          if x.get("kind") == "drop_failed" else
-                         f"notre deny, vise {x.get('to')}, passe avant {x.get('on')} et sa remplaçante après : "
-                         f"la retirer ouvrirait {vm}" + (f" ; il couvre aussi {x['also']}" if x.get("also") else "")
+                         f"our deny, aims at {x.get('to')}, passes before {x.get('on')} and its replacement after: "
+                         f"removing it would open {vm}" + (f"; it also covers {x['also']}" if x.get("also") else "")
                          if x.get("kind") == "before_allow" else
-                         ("notre deny, qu'une règle à notre nom retournée attend derrière, "
-                          if x.get("kind") == "deny" else "retournée en autorisation par un tiers, ")
-                         + f"vise {x.get('to')}, qui est à {x.get('on')}") for x in left)
-    reason = (f"Le blocage de {ip} sur {vm} a laissé telles quelles des règles à son nom qui visent une adresse "
-              f"qui n'est plus celle de {vm} : {what}. Les réécrire ou les retirer changerait les flux de cette "
-              f"autre VM ; le blocage de {vm} est posé sous un second nom.")
-    steps = [f"Lire {', '.join(sorted({str(x.get('nsg')) for x in left}))} : qui a retourné "
-             f"{', '.join(sorted({str(x.get('rule')) for x in left}))} (journal d'activité), et pourquoi.",
-             "Si elle n'est plus voulue : la retirer à la main (az network nsg rule delete) ; "
-             "si elle l'est, la remplacer par une règle du client, hors du nom de Glorfindel."]
+                         ("our deny, which a rule in our name, turned, waits behind, "
+                          if x.get("kind") == "deny" else "turned into an allow by a third party, ")
+                         + f"aims at {x.get('to')}, which belongs to {x.get('on')}") for x in left)
+    reason = (f"The block of {ip} on {vm} left as they were rules in its name that aim at an address "
+              f"that is no longer {vm}'s: {what}. Rewriting or removing them would change the flows of that "
+              f"other VM; the block of {vm} is placed under a second name.")
+    steps = [f"Read {', '.join(sorted({str(x.get('nsg')) for x in left}))}: who turned "
+             f"{', '.join(sorted({str(x.get('rule')) for x in left}))} (activity log), and why.",
+             "If it is no longer wanted: remove it by hand (az network nsg rule delete); "
+             "if it is, replace it with a rule of the customer's, outside Glorfindel's name."]
     if not any(same_sid(e.get("signal_id"), sid) for e in cards):
         _record(signal_id=sid, resource_id=rid, action=_LEFT_ACTION, escalation_type=LEFT_TYPE,
                 reason=reason, severity="medium", suggested_steps=steps, action_params={"ip": ip},
@@ -471,7 +471,7 @@ def say_unreadable_states(report: list[dict]) -> None:
     sid = f"{_STATE_PREFIX}{_digest(files)}" if files else ""
     alerts = _load_alerts()
     cards = [e for e in escalations.pending() if (e.get("signal_id") or "").startswith(_STATE_PREFIX)]
-    replaced = {e["id"]: "État local lisible de nouveau, ou autres fichiers illisibles." for e in cards
+    replaced = {e["id"]: "Local state readable again, or other files unreadable." for e in cards
                 if e.get("signal_id") != sid}
     said = any(e.get("signal_id") == sid for e in cards)
     quiet = alerts.get("unreadable_states") == sid and (said or _last_word(_STATE_PREFIX, sid))
@@ -487,29 +487,29 @@ def say_unreadable_states(report: list[dict]) -> None:
     # What waits depends on which: a block file stops the orphan sweep only; an isolation
     # file, the release, the reset and verify_release of a NIC in quarantine or bare too.
     isolations = any(f.startswith(f"{actions._ISOLATION_STATE_DIR.name}/") for f in files)
-    reason = (f"État local illisible : {', '.join(files[:5])}{more} — ce qu'il tient est inconnu. "
-              "Tant qu'il l'est, la réaffirmation ne le vérifie pas et aucune règle orpheline n'est "
-              "retirée" + (" ; la levée, le reset et la vérification d'une carte en quarantaine ou "
-                           "sans NSG s'arrêtent : rien n'est retiré ni dit levé sur une inconnue. "
-                           "Une isolation se fait quand même (son original inconnu n'est pas écrit)"
+    reason = (f"Local state unreadable: {', '.join(files[:5])}{more} — what it holds is unknown. "
+              "While it is, the reassertion does not check it and no orphan rule is "
+              "removed" + ("; the release, the reset and the check of a NIC in quarantine or "
+                           "without an NSG stop: nothing is removed nor said released on an unknown. "
+                           "An isolation goes ahead all the same (its unknown original is not written)"
                            if isolations else "") + ".")
     aside = [f for f in files if f.startswith((f"{actions._ISOLATION_STATE_DIR.name}/{actions.ASIDE_DIR}/",
                                                f"{actions._BLOCK_STATE_DIR.name}/{actions.ASIDE_DIR}/"))]
-    steps = (["Lire ces fichiers sous ~/.glorfindel/ : les réparer s'ils sont récupérables "
-              "(la forme qu'écrit Glorfindel).",
-              "Sinon les retirer à la main, puis relancer ce qui attendait ; `glorfindel reset "
-              "<groupe>/<nom> --from-azure` relit Azure pour une VM dont l'état est perdu."]
+    steps = (["Read these files under ~/.glorfindel/: repair them if they can be recovered "
+              "(the form Glorfindel writes).",
+              "Else remove them by hand, then run again what was waiting; `glorfindel reset "
+              "<group>/<name> --from-azure` reads Azure again for a VM whose state is lost."]
              if len(aside) < len(files) else [])
     if aside:
         # Set aside when its VM's state was written since: never a state again, repaired or not.
-        steps.append(f"Mis de côté ({', '.join(aside[:5])}) : un nouvel état de la VM a été écrit "
-                     "depuis. Le lire, reporter à la main dans l'état courant ce qui y manque (un NSG "
-                     "d'origine, un placement), puis le retirer — le réparer ne le remet pas en service.")
+        steps.append(f"Set aside ({', '.join(aside[:5])}): a new state of the VM was written "
+                     "since. Read it, carry by hand into the current state what it lacks (an original "
+                     "NSG, a placement), then remove it — repairing it does not put it back in service.")
     if isolations:
-        steps.append("Les VM isolées pendant ce temps dont une carte était sans NSG demanderont, à leur "
-                     "levée, le tag glorfindel-orig-<hash> sur le NSG de quarantaine (« original "
-                     "unknown » sur leur carte).")
-    steps.append("La carte se ferme d'elle-même quand tout se lit de nouveau et que rien n'est mis de côté.")
+        steps.append("The VMs isolated meanwhile one of whose NICs had no NSG will ask, at their "
+                     "release, for the tag glorfindel-orig-<hash> on the quarantine NSG (“original "
+                     "unknown” on their NIC).")
+    steps.append("The card closes by itself when everything reads again and nothing is set aside.")
     if not said:
         # Another set: its card closed in the write of this one, never before it (L1A).
         _record(signal_id=sid, resource_id=_STATE_RESOURCE, action=_STATE_ACTION,
@@ -517,4 +517,15 @@ def say_unreadable_states(report: list[dict]) -> None:
                 replaces=replaced)
     alerts["unreadable_states"] = sid
     _save_alerts(alerts)
-    report.append({"kind": "state", "vm": "état local", "outcome": "escalated", "detail": reason})
+    report.append({"kind": "state", "vm": "local state", "outcome": "escalated", "detail": reason})
+
+
+# The words of a check that could not conclude, as reassert.py writes them (ENG1c): in English now, in
+# French on the cards filed before — kept as `unverified_last`, read back by `say_unverified` to tell a new
+# error. The same error in either language: a card is never refreshed for its translation alone.
+INCONCLUSIVE = ("check inconclusive", "vérification non concluante")
+
+
+def _same_error(said: str, now: str) -> bool:
+    """`said`, the card's last error, is `now`'s — or both are the inconclusive check, in either language."""
+    return said == now or {said, now} <= set(INCONCLUSIVE)
