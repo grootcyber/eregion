@@ -225,13 +225,24 @@ def model_budget(today: str | None = None) -> dict:
         return unknown(f"its count is of another day ({str(raw.get('day'))[:10]})")
     limits = raw.get("limits") if isinstance(raw.get("limits"), dict) else {}
     calls = raw.get("calls") if isinstance(raw.get("calls"), dict) else {}
+    tripped = {k: str(v)[:32] for k, v in raw["tripped"].items() if isinstance(k, str) and isinstance(v, str)}
+    # PRT3b: a count lost with no journal, counted full until midnight but for the graves' reserve (`_fill`).
+    filled = str(raw["filled"])[:32] if isinstance(raw.get("filled"), str) else None
 
-    def envelope(key: str) -> dict:
-        tripped = raw["tripped"].get(key)
-        return {"spent": _usd(raw["spent"].get(key, 0.0)), "limit": _usd(limits.get(key)),
-                "tripped": str(tripped)[:32] if isinstance(tripped, str) else None,
-                "calls": calls.get(key) if isinstance(calls.get(key), int) and not isinstance(calls.get(key), bool) else None}
-    return {"state": "ok", "why": "", "day": today, "real": envelope("real"), "exercise": envelope("exercise"),
+    def envelope(key: str, scopes: tuple, apart: str) -> dict:
+        """An envelope tripped as soon as one of its breakers is (`Ledger._trip`: `real/rest` first, at the bound less
+        the graves' reserve), at the earliest of them, its scope the widest; the VMs' or the campaigns' own shares
+        spent, counted apart."""
+        hit = [(k, scope) for k, scope in scopes if k in tripped]
+        at = min([tripped[k] for k, _ in hit] + ([filled] if filled else []), default=None)
+        scope = hit[0][1] if hit else ("ordinaries" if filled and key == "real" else "all" if filled else None)
+        n = calls.get(key)
+        return {"spent": _usd(raw["spent"].get(key, 0.0)), "limit": _usd(limits.get(key)), "tripped": at, "scope": scope,
+                "filled": bool(filled), "apart": sum(1 for k in tripped if k.startswith(apart)),
+                "calls": n if isinstance(n, int) and not isinstance(n, bool) else None}
+    return {"state": "ok", "why": "", "day": today,
+            "real": envelope("real", (("real", "all"), ("real/noncritical", "noncritical"), ("real/rest", "ordinaries")), "real/vm/"),
+            "exercise": envelope("exercise", (("exercise", "all"),), "exercise/run/"),
             "campaign_limit": _usd(limits.get("campaign"))}
 
 

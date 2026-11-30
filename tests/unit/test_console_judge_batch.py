@@ -61,8 +61,8 @@ def test_each_card_has_a_box_and_the_box_never_opens_the_card():
     assert "pick: 'pickJudge', picked: _batch.list.picked.has(c.id)," in body
     assert "<label class=\"judge-all\" ${_on('click', 'stop')}><input type=\"checkbox\"" in body
     assert body.rstrip().count("_batchPanel('list')") == 2      # the bar, with cards and without
-    # A checked card gone from the list (judged elsewhere, older than 7 days) is let go.
-    assert "for (const id of [..._batch.list.picked]) if (!_toJudge.some(c => c.id === id)) _batch.list.picked.delete(id);" in body
+    # A checked card gone from the list (judged elsewhere, older than 7 days) is let go — or out of the shown ones (GRD1).
+    assert "for (const id of [..._batch.list.picked]) if (!shown.some(c => c.id === id)) _batch.list.picked.delete(id);" in body
 
 
 def test_a_box_is_read_only_from_a_checkbox():

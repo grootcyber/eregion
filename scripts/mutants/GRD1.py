@@ -2,7 +2,7 @@
 breakers of the actions, the model's budget of the day (the watch's own count and bounds: `limits`, written by the
 watch, read only by the console), RELAXED BY YOU (the exceptions accepted, the exclusions) — its own list in the
 sky, beside To judge and the feed, in the table's column, and a phone's fourth tab; the bands of the breaker and of
-the gate gone from the top of the sky. M8713–M8727. Measured by tests/unit/test_model_budget.py,
+the gate gone from the top of the sky. M8713–M8727; the review of Driver, M8741–M8744. Measured by tests/unit/test_model_budget.py,
 tests/unit/test_console_guardrails.py, tests/unit/test_console_sky_lists.py, tests/unit/test_console_phone.py and
 tests/unit/test_console_judge_batch.py."""
 BUDGET = "glorfindel/model_budget.py"
@@ -32,7 +32,7 @@ MUTANTS = [
     ("M8720", "the exceptions accepted out of the section: what was relaxed unsaid (GRD1)", GR,
      "const ex = _grExceptions(st.gate), xl", "const ex = { n: 0, html: '' }, xl"),
     ("M8721", "the head that does not count what was relaxed (GRD1)", GR,
-     "word: words + (relaxed ? ` · ${Number(relaxed)} relaxed` : ''),", "word: words,"),
+     "word: words + (relaxed ? ` · ${Number(relaxed)} relaxed` : '') +", "word: words +"),
     ("M8722", "the console's own bound when the watch wrote none (GRD1)", STATE,
      '"limit": _usd(limits.get(key)),', '"limit": _usd(limits.get(key, 5.0)),'),
     ("M8723", "a count of another day read as today's: a spent budget said armed (GRD1)", STATE,
@@ -46,6 +46,16 @@ MUTANTS = [
      "      out.guard = { right: EDGE, top: EDGE, width: gd.w, maxH: gd.maxH };\n"),
     ("M8727", "the section never drawn with the state (GRD1)", GJS,
      "    renderGuardrails();                           // GRD1: what bounds Glorfindel, what was relaxed\n", ""),
+    ("M8741", "the ordinaries' bucket spent read as armed: the commonest trip of the real unsaid (GRD1)", STATE,
+     '(("real", "all"), ("real/noncritical", "noncritical"), ("real/rest", "ordinaries"))',
+     '(("real", "all"), ("real/noncritical", "noncritical"))'),
+    ("M8742", "a count lost, counted full, read as armed (GRD1)", STATE,
+     "at = min([tripped[k] for k, _ in hit] + ([filled] if filled else []), default=None)",
+     "at = min([tripped[k] for k, _ in hit], default=None)"),
+    ("M8743", "a breaker tripped without its way to the cards it held (GRD1)", GR,
+     "<button type=\"button\" class=\"action\" ${_on('click', 'showHeld', name)}>", "<button type=\"button\" class=\"action\">"),
+    ("M8744", "a relaxation not read, the head still all armed (GRD1)", GR,
+     " + (unread ? ' · relaxed unknown' : '')", ""),
 ]
 TESTS = {
     "M8713": "tests/unit/test_model_budget.py::test_the_count_is_written_with_the_bounds_the_watch_reads",
@@ -63,4 +73,8 @@ TESTS = {
     "M8725": f"{_P}test_the_default_tab_then_the_operators_pick",
     "M8726": "tests/unit/test_console_sky_lists.py::test_a_wide_window_the_feed_at_the_top_left_to_judge_at_the_top_right_the_legend_at_the_bottom_left",
     "M8727": "tests/unit/test_console_judge_batch.py::test_the_vms_window_is_written_only_while_it_is_the_one_open",
+    "M8741": f"{_G}test_the_console_reads_each_trip_of_an_envelope",
+    "M8742": f"{_G}test_the_console_reads_each_trip_of_an_envelope",
+    "M8743": f"{_G}test_a_breaker_tripped_leads_to_the_cards_it_held",
+    "M8744": f"{_G}test_a_relaxation_not_read_said_in_the_head_and_the_badge",
 }

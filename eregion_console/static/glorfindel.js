@@ -3742,6 +3742,28 @@ function _retype(root, typed) {
   }
 }
 
+// GRD1 (review of Driver): TO JUDGE on the cards the action breaker held, from its line in GUARDRAILS —
+// those of its envelope (the fleet's, the exercises'); « show all ✕ » lets go. The count, the phone's badge and
+// the default tab stay on the whole list: a filter hides nothing from what waits.
+let _judgeHeld = '';
+function _judgeShown() {
+  if (!_judgeHeld) return _toJudge;
+  return _toJudge.filter(c => c.escalation_type === 'action_breaker' && (c.exercise ? 'exercise' : 'real') === _judgeHeld);
+}
+function showHeld(envelope) {
+  if (envelope !== 'real' && envelope !== 'exercise') return;
+  _judgeHeld = envelope;
+  for (const id of [..._batch.list.picked]) if (!_judgeShown().some(c => c.id === id)) _batch.list.picked.delete(id);
+  renderToJudge();
+  mobileTab('judge');                            // a phone: its tab To judge
+  document.getElementById('judge-head')?.scrollIntoView({ block: 'nearest' });
+}
+function clearJudgeFilter() { _judgeHeld = ''; renderToJudge(); }
+function _judgeFilterChip(n) {
+  if (!_judgeHeld) return '';
+  return `<div class="judge-filter">held by the action breaker${_judgeHeld === 'exercise' ? ' (exercises)' : ''} · ${Number(n)} of ${Number(_toJudge.length)} <button type="button" class="action" ${_on('click', 'clearJudgeFilter')}>show all ✕</button></div>`;
+}
+
 function renderToJudge() {
   const list = document.getElementById('judge-list');
   const typed = list ? _typed(list) : null;
@@ -3749,15 +3771,18 @@ function renderToJudge() {
   if (!list) return;
   if (count) count.textContent = _toJudge.length ? `· ${_toJudge.length}` : '';
   _showMobileTab();                              // the phone's default tab and its badge (MOB4)
-  if (!_toJudge.length) {
-    list.innerHTML = '<div class="judge-empty">Nothing to judge — every recommendation of the last 7 days has a verdict.</div>' + _batchPanel('list');
+  const shown = _judgeShown();
+  if (!shown.length) {
+    list.innerHTML = _judgeFilterChip(0) + (_judgeHeld
+      ? '<div class="judge-empty">No card the action breaker held is still to judge.</div>'
+      : '<div class="judge-empty">Nothing to judge — every recommendation of the last 7 days has a verdict.</div>') + _batchPanel('list');
     _retype(list, typed);
     return;
   }
   // JUG3: a card checked and gone from the list (judged elsewhere, older than 7 days) is let go.
-  for (const id of [..._batch.list.picked]) if (!_toJudge.some(c => c.id === id)) _batch.list.picked.delete(id);
-  const allPicked = _batch.list.picked.size === _toJudge.length;
-  list.innerHTML = `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + _toJudge.map(c => {
+  for (const id of [..._batch.list.picked]) if (!shown.some(c => c.id === id)) _batch.list.picked.delete(id);
+  const allPicked = _batch.list.picked.size === shown.length;
+  list.innerHTML = _judgeFilterChip(shown.length) + `<label class="judge-all" ${_on('click', 'stop')}><input type="checkbox"${allPicked ? ' checked' : ''} ${_on('change', 'pickAllJudge')}> select all</label>` + shown.map(c => {
     // JUG6 (« La même carte partout »): the card as its VM's window draws it (judge_card.js) — its question, its
     // answers, « ▸ more » for the rest; a click on the line opens that window, on it (openJudgeLine).
     return _jcHtml(c, 'list', { line: true, pick: 'pickJudge', picked: _batch.list.picked.has(c.id),
@@ -5449,7 +5474,7 @@ const ACTIONS = {
   setInfraView, toggleRow, setTableFilter, clearTableFilter, tableAll,   // the map as a table (TBL1)
   // JUG3: several cards judged at once — a box read only from the page's own checkbox.
   pickJudge(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.list.picked.add(id) : _batch.list.picked.delete(id); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
-  pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _toJudge.map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
+  pickAllJudge() { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _batch.list.picked = new Set(_target.checked ? _judgeShown().map(c => c.id) : []); _batch.list.ask = null; _batch.list.result = null; renderToJudge(); } },
   // JUG6: in a VM's window — a card, a group's cards to judge, all of them; only cards still to judge.
   pickGroup(id) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { _target.checked ? _batch.group.picked.add(id) : _batch.group.picked.delete(id); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
   pickGroupOf(ids) { if (_target instanceof HTMLInputElement && _target.type === 'checkbox') { const on = _target.checked, open = _escWinJudgeable(_escWinCards()); String(ids || '').split(',').filter(id => open.includes(id)).forEach(id => on ? _batch.group.picked.add(id) : _batch.group.picked.delete(id)); _batch.group.ask = null; _batch.group.result = null; _escWindowAgain(); } },
@@ -5461,6 +5486,7 @@ const ACTIONS = {
   closeBatchResult(where) { if (Object.hasOwn(_batch, where) && _batch[where].result) { _batch[where].result = null; _batchRender(where); } },   // JUG4
   clearBatch(where) { if (Object.hasOwn(_batch, where)) { Object.assign(_batch[where], { picked: new Set(), ask: null, result: null }); _batchRender(where); } },
   openWatchCards, ackWatchCards,                  // the watch's own cards, from its node (MBV1)
+  showHeld, clearJudgeFilter,                     // TO JUDGE on the cards the action breaker held (GRD1)
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
   answerException,                                // PRT3: an exception of the gate accepted or refused
   judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)

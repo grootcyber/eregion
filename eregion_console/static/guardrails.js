@@ -51,7 +51,8 @@ function _grBreaker(name, b, n) {
   if (b.state === 'tripped') {
     const given = (Array.isArray(b.allowed) ? b.allowed : []).map(a => _attr((a && a.rule) || '?') + (a && a.origin ? ' from ' + _attr(a.origin) : '')).join('; ');
     const held = Number(b.held) || 0;
-    const more = `<div class="gr-c">Glorfindel no longer isolates nor blocks alone ${name === 'real' ? 'on the whole fleet' : 'in the exercises'}: <b>${Number(held)} held as card${held === 1 ? '' : 's'}</b> since, on their tiles. Approve one if it is real — its incident acts alone again.${given ? ` Given back: ${given}.` : ''}</div>`;
+    const more = `<div class="gr-c">Glorfindel no longer isolates nor blocks alone ${name === 'real' ? 'on the whole fleet' : 'in the exercises'}: <b>${Number(held)} held as card${held === 1 ? '' : 's'}</b> since. Approve one if it is real — its incident acts alone again.${given ? ` Given back: ${given}.` : ''} If the burst goes on, it trips again after ${Number(n)} more.</div>`
+      + `<div class="gr-act"><button type="button" class="action" ${_on('click', 'showHeld', name)}>${Number(held)} card${held === 1 ? '' : 's'} held ▸</button></div>`;
     return { cls: 'bad', html: _grLine('bad', title, '⛔ TRIPPED', `${_grBar(n, n)} tripped at ${_attr(_grHm(b.since))} · re-arms at ${_attr(_grHm(b.rearm_at))}`, more, said) };
   }
   return { cls: 'bad', html: _grLine('bad', title, '⛔ UNREADABLE', `its state could not be read (${_attr(b.why || '?')}) — held as tripped`, '<div class="gr-c">Every isolation or block is a card until it reads again.</div>', said) };
@@ -64,21 +65,34 @@ function _grBudget(name, mb) {
     return { cls: 'unk', html: _grLine('unk', title, 'UNKNOWN', `its count not read — ${_attr((mb && mb.why) || 'not sent by the console')}`, '', said) };
   }
   const spent = Number(x.spent) || 0, limit = x.limit == null ? null : Number(x.limit);
-  if (x.tripped) {
-    const more = `<div class="gr-c">${name === 'real' ? 'Glorfindel decides by its rules alone, without the model; the gravest keep their reserve.' : 'The exercises pause; the real keeps its own budget.'}</div>`;
-    return { cls: 'bad', html: _grLine('bad', title, '⛔ SPENT', `${limit != null ? _grMoney(spent, limit) + ' ' : ''}${_grUsd(spent)}${limit != null ? ` of ${_grUsd(limit)}` : ''} today · since ${_attr(_grHm(x.tripped))} · until 00:00 UTC`, more, said) };
+  // A VM's day share (the real), a campaign's (the exercises): spent apart, its own tripped — the others go on.
+  const apart = Number(x.apart) || 0, one = apart === 1, who = name === 'real' ? (one ? 'VM' : 'VMS') : (one ? 'CAMPAIGN' : 'CAMPAIGNS');
+  const shares = apart ? ` · ${Number(apart)} ${who.toLowerCase().replace('vm', 'VM')} spent ${one ? 'its' : 'their'} own share` : '';
+  const of = `${limit != null ? _grMoney(spent, limit) + ' ' : ''}${_grUsd(spent)}${limit != null ? ` of ${_grUsd(limit)}` : ''} today`;
+  if (x.tripped || limit === 0) {
+    const scope = name === 'real' ? (x.scope || 'all') : 'all';
+    const status = scope === 'ordinaries' ? '⛔ ORDINARIES SPENT' : scope === 'noncritical' ? '⛔ SPENT · ESSENTIALS KEPT' : '⛔ SPENT';
+    const what = name !== 'real' ? 'The exercises pause until midnight UTC; the real keeps its own budget.'
+      : scope === 'ordinaries' ? 'Until midnight UTC an ordinary detection becomes a card for you; a grave still reaches the model.'
+      : scope === 'noncritical' ? 'Until midnight UTC only a grave on an essential VM still reaches the model; another grave goes the code\'s path, an ordinary becomes a card.'
+      : 'Until midnight UTC no detection reaches the model: a grave goes the code\'s path, an ordinary becomes a card.';
+    const more = `<div class="gr-c">${_attr(what)}${x.filled ? ' Its count was lost: counted full until midnight but for the graves\' reserve.' : ''}</div>`
+      + `<div class="gr-act"><button type="button" class="action" ${_on('click', 'openWatchCards')}>its card ▸</button></div>`;
+    return { cls: 'bad', html: _grLine('bad', title, status, `${of}${scope === 'ordinaries' ? ' · the graves keep their reserve' : ''}${x.tripped ? ` · since ${_attr(_grHm(x.tripped))}` : ''} · until 00:00 UTC${shares}`, more, said) };
   }
-  if (limit == null) return { cls: 'ok', html: _grLine('ok', title, 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)`, '', said) };
-  const cls = limit > 0 && spent >= _GR_WARM_SHARE * limit ? 'warm' : 'ok';
-  return { cls, html: _grLine(cls, title, cls === 'warm' ? `${Number(Math.round(spent / limit * 100))} %` : 'ARMED', `${_grMoney(spent, limit)} ${_grUsd(spent)} of ${_grUsd(limit)} today (UTC)`, '', said) };
+  const spentApart = `${Number(apart)} ${who} SPENT`;
+  if (limit == null) return { cls: apart ? 'warm' : 'ok', html: _grLine(apart ? 'warm' : 'ok', title, apart ? spentApart : 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)${shares}`, '', said) };
+  const cls = apart || (limit > 0 && spent >= _GR_WARM_SHARE * limit) ? 'warm' : 'ok';
+  const word = apart ? spentApart : cls === 'warm' ? `${Number(Math.round(spent / limit * 100))} %` : 'ARMED';
+  return { cls, html: _grLine(cls, title, word, `${of} (UTC)${shares}`, '', said) };
 }
 // RELAXED BY YOU: the exceptions accepted (PRT3) — each live one, what they set aside, the proposals to answer.
 function _grExceptions(g) {
   if (!g || typeof g !== 'object') return { n: 0, html: '' };
-  if (g.error) return { n: 0, html: _grLine('rel', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS) };
+  if (g.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS) };
   const live = Object.values(g.vms || {}).flatMap(v => (Array.isArray(v && v.live) ? v.live : []).map(x => [v.name, x]));
   const waiting = Number(g.proposals) || 0, total = Number(g.total) || 0;
-  if (!live.length && !waiting) return { n: 0, html: '' };
+  if (!live.length && !waiting && !total) return { n: 0, html: '' };          // what they set aside, said while it counts
   const rows = live.map(([vm, x]) => `<div class="gr-i">${_attr(x.rule || '?')} · ${_attr(vm || '?')} · “${_attr(x.account || x.command || x.how || '—')}”<span class="gr-u">until ${_attr(String(x.expires_at || '').slice(0, 10))}</span></div>`).join('');
   const sum = `<div class="gr-c">${Number(total)} detection${total === 1 ? '' : 's'} set aside${g.since ? ` since ${_attr(String(g.since).slice(0, 10))}` : ''}${waiting ? ` · <b>${Number(waiting)} proposed, to answer</b> on ${waiting === 1 ? 'its card' : 'their cards'}` : ''}</div>`;
   return { n: live.length, html: _grLine('rel', 'EXCEPTIONS', `${Number(live.length)} ACCEPTED`, rows || 'none accepted yet', sum, _GR_EXCEPTIONS) };
@@ -86,7 +100,7 @@ function _grExceptions(g) {
 // RELAXED BY YOU: the VMs' exclusions (CFG2), what each VM ignores.
 function _grExclusions(x) {
   if (!x || typeof x !== 'object') return { n: 0, html: '' };
-  if (x.error) return { n: 0, html: _grLine('rel', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS) };
+  if (x.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS) };
   const vms = Object.entries(x.vms || {});
   if (!vms.length) return { n: 0, html: '' };
   const rows = vms.map(([name, v]) => `<div class="gr-i">${_attr(name)} · ${_attr((v && v.said) || '')}</div>`).join('');
@@ -103,13 +117,13 @@ function _grSection(st) {
                  _grBudget('real', st.model_budget), _grBudget('exercise', st.model_budget)];
   const ex = _grExceptions(st.gate), xl = _grExclusions(st.exclusions);
   const count = c => lines.filter(l => l.cls === c).length, bad = count('bad'), warm = count('warm'), unk = count('unk');
-  const relaxed = ex.n + xl.n;
+  const relaxed = ex.n + xl.n, unread = !!(ex.unread || xl.unread);
   const words = [bad ? `${Number(bad)} tripped` : '', warm ? `${Number(warm)} near ${warm === 1 ? 'its' : 'their'} limit` : '', unk ? `${Number(unk)} unknown` : '']
     .filter(Boolean).join(' · ') || 'all armed';
-  const cls = bad ? 'bad' : warm ? 'warm' : unk ? 'unk' : 'ok';
+  const cls = bad ? 'bad' : warm ? 'warm' : unk || unread ? 'unk' : 'ok';
   const rel = ex.html || xl.html ? `<div class="gr-sub">RELAXED BY YOU <span>· what Glorfindel lets pass because you said so</span></div>${ex.html}${xl.html}` : '';
   return {
-    word: words + (relaxed ? ` · ${Number(relaxed)} relaxed` : ''), cls, bad,
+    word: words + (relaxed ? ` · ${Number(relaxed)} relaxed` : '') + (unread ? ' · relaxed unknown' : ''), cls, bad: bad + (unread ? 1 : 0),
     html: '<details class="gr-what"><summary>What keeps Glorfindel from doing too much on its own — ⓘ what is this?</summary>'
       + '<div>A mode (human-only, non-disruptive) says what Glorfindel may do alone on a VM; a guardrail says how much, on the whole fleet, before a human takes it back. Each trips by itself and re-arms by itself; tripped, nothing is lost: what would have gone alone waits for you as a card.</div></details>'
       + lines.map(l => l.html).join('') + rel,

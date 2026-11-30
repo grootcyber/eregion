@@ -1644,15 +1644,25 @@ surtout expliquer ce que c'est. » Sur une maquette, une question à la fois (le
   « · N relaxed » ; « ⓘ what is this? » dit la différence avec le mode. Chaque ligne : son nom, son état, sa jauge, ce
   qu'elle fait en clair (un téléphone n'a pas de survol).
   - **Les disjoncteurs des actions** (DJA1, `breaker`) : réel et exercices, leurs 5 places ; orange à 3 sur 5 ; sauté,
-    depuis quand, jusqu'à quand, combien de cartes retenues, ce qui est rendu ; illisible, tenu pour sauté.
+    depuis quand, jusqu'à quand, combien de cartes retenues, ce qui est rendu, qu'il ressaute après 5 de plus ;
+    illisible, tenu pour sauté. Sauté, un bouton « N cards held ▸ » ouvre To judge sur les cartes qu'il a retenues, celles
+    de son enveloppe (`showHeld`, `_judgeShown` ; au téléphone, l'onglet To judge), « show all ✕ » les rend toutes ; le
+    compte et le badge de To judge restent sur toute la liste.
   - **Le budget du modèle** (PRT2, `model_budget`, la nouvelle clé de `/api/state`) : la dépense du jour sur sa borne,
-    par enveloppe, orange à 60 % ; épuisé, jusqu'à minuit UTC. La watch écrit ses bornes dans son compte (`limits`,
+    par enveloppe, orange à 60 % ; épuisé, jusqu'à minuit UTC, un bouton vers sa carte. L'enveloppe réelle est sautée dès
+    qu'un de ses seaux l'est (relecture de Driver) — `real/rest` (« ⛔ ORDINARIES SPENT · the graves keep their
+    reserve »), `real/noncritical` (« ⛔ SPENT · ESSENTIALS KEPT »), `real` (« ⛔ SPENT ») —, à la plus ancienne heure ;
+    un compte perdu, compté plein (`filled`), l'est aussi, et dit ; une borne de 0, épuisée. Les parts d'une VM
+    (`real/vm/*`) ou d'une campagne (`exercise/run/*`) épuisées se comptent à part, en orange (« 2 VMS SPENT »),
+    l'enveloppe encore armée. La watch écrit ses bornes dans son compte (`limits`,
     `glorfindel/model_budget.py` `_save`) ; la console les lit là, en lecture seule (`config_state.model_budget`),
     jamais dans son propre environnement : sans `limits`, « limit unknown » ; un compte absent, d'un autre jour ou
     illisible, « unknown », jamais « armed ».
   - **RELAXED BY YOU**, en jaune : les exceptions acceptées (PRT3, `gate` : chacune, sa règle, sa VM, son motif, jusqu'à
     quand ; ce qu'elles ont écarté ; celles proposées, à répondre) et les exclusions (CFG2, `exclusions` : ce que chaque
-    VM ignore ; illisibles, dit).
+    VM ignore ; illisibles, dit). Une relaxation illisible se compte dans la tête (« · relaxed unknown », en gris) et
+    dans le badge de l'onglet : ce que Glorfindel laisse passer n'est alors pas connu. Ce qu'elles ont écarté reste dit
+    tant qu'il compte, la dernière exception partie.
 - **Sa place** : sur un écran large, le coin bas droit, sous To judge (`InfraSky.skyLists`, `guard`) ; sur un petit
   écran (le cercle à droite, SKY7), au-dessus de la légende — mesuré : entre To judge et le fil, comme la maquette, elle
   descendait le fil au plus large du cercle, où ses lignes perdaient leur heure, leur action et leur part (370 px d'une
@@ -1665,8 +1675,8 @@ Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129, en tableau à 1 440 × 
 au calme puis un disjoncteur sauté (« 1 tripped » en rouge, le badge de l'onglet) ; aucune liste sur une autre, aucun
 défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_guardrails.py` (guardrails.js exécuté, la
 lecture du compte), `tests/unit/test_model_budget.py` (les bornes écrites), les tests du ciel, du téléphone, du
-disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727 (`scripts/mutants/GRD1.py`) ; M6686,
-M8189, M8260, M8265 et M8296 réancrés.
+disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727, et M8741–M8744 pour la relecture
+(`scripts/mutants/GRD1.py`) ; M6686, M8189, M8260, M8265 et M8296 réancrés.
 
 **Une seule fenêtre par VM, qui juge ; le Skip ; ce qui aide à juger (JUG6, #1304, 29/11).** Jonathan, sur Imladris : dans
 les détails d'une tuile, « to judge ▸ » ne faisait rien dans le ciel (JUG5) ; on ne pouvait pas acquitter sans juger ; et la
