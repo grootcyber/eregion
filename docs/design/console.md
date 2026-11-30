@@ -1688,8 +1688,8 @@ verdict ([`dossier-isolation.md`](dossier-isolation.md), §4.2, §11). La watch 
 (`eregion_console/dossier_view.py`), ne l'écrit jamais, et la page le dessine (`eregion_console/static/dossier_card.js`,
 chargé avant `judge_card.js`) :
 - **Où** : un champ `dossier` dans `/api/state`, sur l'état isolé d'une VM (le dossier composé pour cette isolation, par
-  son `isolated_at` ; sinon, une isolation approuvée depuis une carte, le dossier de la carte qui la proposait, jusqu'à un
-  jour avant) et sur chaque carte du cycle (par son signal et sa VM ; la carte de la coupure suivie par la réassertion,
+  son `isolated_at` ; sinon, une isolation approuvée depuis une carte, le dossier de la proposition qui la proposait,
+  jusqu'à un jour avant, jamais celui d'une autre isolation) et sur chaque carte du cycle (par son signal et sa VM ; la carte de la coupure suivie par la réassertion,
   par l'isolation de sa VM) ; dans `/api/to-judge`, sur chacune de ses cartes. `None` sans dossier.
 - **La ligne d'un coup d'œil**, composée par le code, sur la carte repliée : un segment par famille (Platform, Host,
   Recurrence, Logins, After the action, Decision), chacun dans la couleur de son état. Une famille dont un fait est
@@ -1701,11 +1701,13 @@ chargé avant `judge_card.js`) :
   non attribuée, écrit avant DOS4), puis chaque fait : son code, son état, « to measure » et sa DH quand il l'est, sa
   phrase, sa raison quand il est illisible, sa source, son auteur (Glorfindel, la plateforme, l'invité forgeable ou
   provocable), l'heure de sa lecture, l'état de sa lecture et sa requête. Dans la fenêtre « details », une carte sans
-  rien à juger le montre replié sous sa ligne ; sur le badge ISOLATED, une puce « ▤ dossier » compte les faits illisibles
+  rien à juger (une `lesson_proposal` comprise) le montre replié sous sa ligne, et son dépli tient d'un rafraîchissement
+  à l'autre (`_dossierOpen`, par l'id de la carte, l'action `dossierFold`) ; sur le badge ISOLATED, une puce « ▤ dossier » compte les faits illisibles
   et en attente, la ligne dans son titre.
 - **Les états, dits tels quels** : read, empty, not applicable, unreadable (et pourquoi), waiting, not composed. Un état
-  inconnu, une entrée d'une autre forme, un fichier qui ne se lit pas : illisible, jamais vide ni absent ; un lien n'est
-  jamais suivi. Un dossier non composé par le plafond de DOS3, d'avant DOS4, le dit avec sa raison.
+  inconnu, une entrée d'une autre forme, un fichier qui ne se lit pas ou de plus de 1 Mo : illisible, jamais vide ni
+  absent ; un lien n'est jamais suivi. Un budget éteint dit « not composed: off », jamais « ceiling reached ». Un dossier
+  non composé par le plafond de DOS3, d'avant DOS4, le dit avec sa raison. Le répertoire est lu une fois par requête.
 - **Rien du dehors écrit brut** : la phrase d'un fait porte ce qu'Azure ou l'invité a écrit ; tout passe par `_attr`,
   les comptes par `Number`. Une carte sans dossier ne dessine rien, et ne casse pas. **Aucun bouton** : le dossier n'est
   pas une action.
@@ -1713,8 +1715,8 @@ chargé avant `judge_card.js`) :
 Les textes de la console sont en anglais (ENG1a) ; la phrase d'un fait est celle que la watch a écrite (en français pour
 ceux de DOS4, jusqu'à ENG1m). **À mesurer**, par Jonathan : une capture de la carte de bree rejouée sur un jeu d'exemple
 (il n'en existe pas encore pour la page Glorfindel ; celui de `make console-shots` est celui de Dagorlad). Tests :
-`tests/unit/test_dossier_console.py` (dossier_card.js et judge_card.js exécutés) ; mutants M6995–M6997
-(`scripts/mutants/DOS6.py`).
+`tests/unit/test_dossier_console.py` (dossier_card.js et judge_card.js exécutés) ; mutants M6995–M6997, et de la
+relecture M8480–M8483 (`scripts/mutants/DOS6.py`).
 
 **Le satellite d'un coffre (SAT1, #1271, 27/11).** Jonathan, sur Imladris : le satellite `rsv-…` disait « 0 protected »
 et ne tirait aucun fil, quand le bloc RECOVER du tableau disait « 2 protected · oldest 10.2h », aucune VM « unprotected ».
