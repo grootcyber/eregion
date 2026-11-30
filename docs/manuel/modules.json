@@ -2838,6 +2838,19 @@
    "issue": 850
   },
   {
+   "id": "s-sec-a3a",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "1.0",
+   "lots": [
+    "SEC-A3a"
+   ],
+   "issue": 1361,
+   "doc": "SECURITY.md"
+  },
+  {
    "id": "s-inf-fl",
    "composant": "socle",
    "poste": "s-signer",
