@@ -147,9 +147,10 @@ class Lecteur:
             return catalog.Reading(read.id, catalog.REFUSEE, why=ARM_REFUSE)      # never run: refused, said
         self.faites.append((read.id, read.query))
         parts = str(valeurs.get("vault") or "").split("/")
+        connector = self.arm                 # the provider's connector (tests/unit/test_provider_interface.py reads it)
         try:
-            readings, calls = self.arm.enquiry_reads(valeurs["vm"], self.at, vault=parts[-1], vault_rg=parts[4],
-                                                     only=[read.id], now=self.now())
+            readings, calls = connector.enquiry_reads(valeurs["vm"], self.at, vault=parts[-1], vault_rg=parts[4],
+                                                      only=[read.id], now=self.now())
         except Exception:
             return None
         if self.compter and isinstance(calls, int) and calls > 1:

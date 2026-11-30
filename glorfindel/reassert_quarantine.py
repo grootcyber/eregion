@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 
+from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
+
 log = logging.getLogger("glorfindel.reassert")     # the pass's log, as before the split
 
 _QUARANTINE_PREFIX = "reassert-quarantine-"
@@ -64,7 +66,7 @@ def _report_altered_quarantines(connector, report: list[dict], nsgs: list | None
     said, it keeps the former one, and once the diff comes back to it — a forensic access
     added then taken off, or the configuration unreadable — the NSG, still stripped, read
     « said » with no card left."""
-    find = getattr(connector, "find_altered_quarantines", None)
+    find = provided(connector, "find_altered_quarantines")
     if find is None:
         return                                  # a provider without a quarantine NSG
     try:
@@ -97,7 +99,7 @@ def _report_altered_quarantines(connector, report: list[dict], nsgs: list | None
     cased = {_key(e.get("resource_id")): e.get("resource_id") for e in escalations.all_escalations()} \
         if any(rid == k for k, rid in missing.items()) else {}       # acknowledged alone: its name's case
     missing = {k: cased.get(k) or rid for k, rid in missing.items()}
-    reread, outside = getattr(connector, "read_quarantine", None), getattr(connector, "outside_subscription", None)
+    reread, outside = provided(connector, "read_quarantine"), provided(connector, "outside_subscription")
     elsewhere = {k: w for k, rid in missing.items() if outside and isinstance(w := outside(rid), str) and w}
     for k in elsewhere.keys() - _SAID_ELSEWHERE:
         log.warning("reassert: quarantine NSG %s is in subscription %s, not the one Glorfindel reads: its "

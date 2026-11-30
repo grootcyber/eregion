@@ -243,20 +243,56 @@ def class_shape(cls) -> dict:
         members = {k: v for k, v in members.items() if k not in names}
         members["(fields)"] = _fields(cls)
         members["(frozen)"] = cls.__dataclass_params__.frozen
+    else:
+        # An attribute declared without a value (CTR5: `dry_run`, `read_only`, `account_id`): each instance
+        # of an adapter sets it — required, no default.
+        for name, kind in annotations.items():
+            if not name.startswith("_") and name not in vars(cls):
+                members[name] = {"kind": "attribute", "type": _annotation(kind), "default": None, "required": True}
     return members
 
 
+def interface_classes(cls) -> list:
+    """``cls`` and what it inherits from the interface's own modules (CTR5: the verifications and the
+    hooks, glorfindel/providers/declared.py), the most basic first."""
+    return [k for k in reversed(cls.__mro__) if k.__module__ in INTERFACE_MODULES]
+
+
+def declared_shape(cls) -> dict:
+    """A class of the interface whole: its members and those it inherits from the interface's modules,
+    each as ``class_shape`` says it — a member it redeclares, its own."""
+    members = {}
+    for k in interface_classes(cls):
+        members.update(class_shape(k))
+    return members
+
+
+def required_attributes(base) -> list[str]:
+    """The attributes of the interface class ``base`` an adapter's instance must set (no default)."""
+    return sorted(n for n, m in declared_shape(base).items() if m.get("kind") == "attribute" and m.get("required"))
+
+
+# The modules the provider interface is written in.
+INTERFACE_MODULES = ("glorfindel.providers.interface", "glorfindel.providers.declared")
+
+
 def interface_shape():
-    """The provider interface (Q9): the two connectors, the capabilities' form, the common names,
-    how a provider's declaration is read."""
+    """The provider interface (Q9): the two connectors whole (CTR5: what they inherit of the interface's
+    modules — the verifications, the hooks), the capabilities' form, the common names, how a provider's
+    declaration is read, what stays out of the contract, and what the readiness says of a member left
+    to its default."""
+    from glorfindel.providers import declared
     from glorfindel.providers import interface as itf
     return {
-        "cloud": class_shape(itf.CloudConnector),
-        "detection": class_shape(itf.DetectionConnector),
+        "cloud": declared_shape(itf.CloudConnector),
+        "detection": declared_shape(itf.DetectionConnector),
         "capability": class_shape(itf.Capability),
         "provider_capabilities": class_shape(itf.ProviderCapabilities),
         "common_names": sorted(v for k, v in vars(itf).items() if k.isupper() and isinstance(v, str)),
         "capabilities_of": _params(itf.capabilities_of),
+        "out_of_contract": sorted(itf.OUT_OF_CONTRACT),
+        "verifies": sorted(declared.VERIFIES),
+        "follows": sorted(declared.FOLLOWS),
     }
 
 
@@ -411,7 +447,7 @@ def defaults_seen(cls, base, calls: dict) -> dict:
     does on an instance of ``cls``, called with the sample's fixed arguments ``calls[name]``. A
     default the sample gives no arguments for is said as such, never skipped."""
     seen = {}
-    for name, member in class_shape(base).items():
+    for name, member in declared_shape(base).items():
         if member.get("kind") not in ("method", "classmethod") or member.get("abstract") or name == "__init__":
             continue
         if any(name in vars(k) for k in cls.__mro__[:cls.__mro__.index(base)]):
@@ -442,7 +478,7 @@ def adapter_refusals(cls, base) -> list[str]:
     missing = sorted(getattr(cls, "__abstractmethods__", ()))
     if missing:
         out.append(f"{cls.__name__}: abstract, not implemented: {', '.join(missing)}")
-    for name, member in class_shape(base).items():
+    for name, member in declared_shape(base).items():
         if member.get("kind") not in ("method", "classmethod"):
             continue
         # Read on the class: a method's signature starts with `self`, a classmethod's is bound.
@@ -458,3 +494,10 @@ def adapter_refusals(cls, base) -> list[str]:
         except TypeError as exc:
             out.append(f"{cls.__name__}.{name}: refuses a call the interface allows ({exc})")
     return out
+
+
+def attributes_unset(instance, base) -> list[str]:
+    """The attributes the interface class ``base`` declares without a default that ``instance`` does
+    not set (CTR5: `dry_run`, `read_only`, `account_id`, which the core reads)."""
+    return [f"{type(instance).__name__}: does not set {name}" for name in required_attributes(base)
+            if not hasattr(instance, name)]

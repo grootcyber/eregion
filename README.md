@@ -782,7 +782,7 @@ infra/terraform/           → Celebrimbor: modular, namespaced, disposable test
 
 **1. Implement `DetectionConnector` and register it in the factory:**
 
-In its provider's adapter (`glorfindel/providers/<name>/`, the only place its SDK may be imported), registered in `glorfindel/detectors.py`:
+In its provider's adapter (`glorfindel/providers/<name>/`, the only place its SDK may be imported), added to the registry of `glorfindel/detectors.py` — closed: a source is added by a pull request, none is loaded from outside the repository:
 
 ```python
 # glorfindel/providers/prometheus/detector.py
@@ -791,13 +791,17 @@ class PrometheusDetector(DetectionConnector):   # glorfindel.providers.interface
         self.endpoint = workspace_id
 
     def poll_alert(
-        self, query: str, since: float, timeout_s: float, interval_s: float = 10.0
+        self, query: str, since: float, timeout_s: float, interval_s: float = 10.0, match_row=None,
     ) -> tuple[float, dict] | None:
-        # Poll until the query returns results or timeout_s expires
-        # Return (elapsed_seconds, first_result_row) or None
+        # Poll until a row match_row accepts (the first row, without one) or timeout_s expires
+        # Return (elapsed_seconds, that_row) or None
         ...
 
-_DETECTORS["prometheus"] = PrometheusDetector
+# glorfindel/detectors.py
+DETECTORS: dict[str, type[DetectionConnector]] = {
+    # … the sources already there, one line each
+    "prometheus": PrometheusDetector,
+}
 ```
 
 The result row is what the LLM sees to decide — include `CallerIpAddress` or `SourceIP` for internal/external IP routing to work correctly, and `_ResourceId` (or `CallerIpAddress`) so the row names its VM: a rule of the data plane without either is refused at load (SEC-A4). The `RulePoller` uses `interval_s` from each rule; `poll_detection` uses a tight 10s loop for `attack_started` signals.
@@ -837,13 +841,17 @@ monitoring_backends:
 
 ### Adding a cloud provider (AWS, GCP, ...)
 
-One adapter per provider under `glorfindel/providers/<name>/`, the only place its SDK is imported (a test in CI fails otherwise). It implements `CloudConnector` and declares its capabilities (`glorfindel/providers/interface.py`): the readiness check reads which rights an isolation, a block or a session cut needs from that declaration.
+One adapter per provider under `glorfindel/providers/<name>/`, the only place its SDK is imported (a test in CI fails otherwise). It implements `CloudConnector` and declares its capabilities (`glorfindel/providers/interface.py`), with the major of the provider interface it holds: the readiness check reads which rights an isolation, a block or a session cut needs from that declaration, and an adapter of another major is refused. Everything else the core reads is declared in the interface with a default that claims nothing: what an adapter leaves to it, the readiness says, « not verifiable » or « not followed », never « ready » (`CONTRIBUTING.md`, « How to add a cloud provider »).
 
 ```python
 class AwsConnector(CloudConnector):
-    def isolate_vm(self, resource_id) -> dict: ...
-    def block_suspicious_ip(self, ip, resource_id) -> dict: ...
-    def release_isolation(self, resource_id) -> dict: ...
+    CAPABILITIES = ProviderCapabilities(provider="aws", capabilities=(...), interface_major=1)
+
+    def isolate_vm(self, resource_id: str) -> dict: ...
+    def block_suspicious_ip(
+        self, ip: str, resource_id: str, scope: str = "vm", replace: bool = False, threat_port: int | None = None,
+    ) -> dict: ...
+    def release_isolation(self, resource_id: str) -> dict: ...
 ```
 
 The agent logic, scenarios, and RAG memory are provider-agnostic — they don't change. The connector itself is more than a stub, though: real isolation has to handle the provider's network topology (on Azure that means NIC-level vs subnet NSGs, multi-NIC VMs, and rule priorities — see `glorfindel/providers/azure/`). Budget for the connector, not a one-liner.

@@ -22,6 +22,7 @@ from glorfindel.providers.interface import (
 
 CAPABILITIES = ProviderCapabilities(
     provider="aws",
+    interface_major=1,                     # the provider interface it holds (INTERFACE_VERSION, CTR5)
     capabilities=(
         # The quarantine security group, in place of the ENI's groups for the time of the
         # isolation; the original groups as a tag on it.
