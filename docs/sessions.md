@@ -295,7 +295,7 @@ Quatre contrats passent une frontière, et la 1.0 les fige (`ROADMAP.md`, décis
     n'est un mineur que si le schéma d'expérience la tient déjà aussi serrée. Pour l'expérience, le
     catalogue et l'interface, tout resserrement est une casse ;
   - un sens resserré sans que la forme bouge (le même argument, devenu exigé) ne se voit pas dans
-    l'empreinte : la relecture le juge, et c'est une casse.
+    l'empreinte : la relecture le juge, et c'est une casse ; un échantillon qui le montre s'ajoute.
 - **Un déprécié** reste lu, et dit déprécié, jusqu'au majeur suivant du contrat, et pendant au moins
   deux releases mineures d'Eregion.
 - **Le gel, à la release 1.0.0.** D'ici là, chaque contrat reste à `1.0`, et sa table ne tient que
@@ -304,8 +304,19 @@ Quatre contrats passent une frontière, et la 1.0 les fige (`ROADMAP.md`, décis
   réécrit jamais une.
 - **Le test** : `tests/unit/test_contracts.py`, le registre dans `tests/unit/contracts.py`. Rouge si
   une forme change sans que la table suive, si un numéro n'a pas sa ligne, ou si un échantillon ne se
-  lit plus. Le message dit le contrat, le numéro, l'empreinte nouvelle et la règle. L'empreinte ignore
-  les descriptions, les titres, les commentaires et l'ordre ; elle voit tout le reste.
+  lit plus. Le message dit le contrat, le numéro, l'empreinte nouvelle et la règle.
+- **Ce que l'empreinte voit, et ce que voient les échantillons.**
+  - L'empreinte voit la **forme**. Pour les deux schémas, tout ce qu'ils acceptent ou refusent. Pour
+    les signaux, les constantes de l'admission : champs, événements, formes, bornes. Pour l'interface,
+    les signatures avec leurs types, ce que rend chaque méthode, lesquelles sont abstraites et les
+    attributs. Elle ignore les descriptions, les titres, les commentaires et l'ordre.
+  - Les échantillons voient le **comportement**, lu par les vrais lecteurs. Pour les signaux, une ligne
+    admise juste à chaque borne et une refusée juste après, avec sa raison. Pour l'interface, ce que
+    rend chaque défaut sur des entrées fixes. Pour l'expérience et le catalogue, des documents que le
+    schéma, Annatar, Gothmog et les deux chargeurs doivent lire.
+  - Restent à la relecture un resserrement qu'aucun échantillon n'atteint (une logique de refus
+    nouvelle hors des bornes échantillonnées) et un sens qui change sans que la forme bouge. Un
+    changement de contrat ajoute l'échantillon qui le montre.
 - **Chaque contrat a son répertoire** : CTR3, CTR4 et CTR5 tournent en parallèle et n'éditent jamais
   le même fichier, comme les fragments et les mutants (CI5).
 - **À la release** (CTR6) : la ligne « Contract `<nom>` X.Y » du fragment, et la porte de

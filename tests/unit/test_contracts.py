@@ -60,14 +60,18 @@ def test_the_freeze_is_the_release_1_0_0():
 
 
 def test_no_contract_directory_nothing_reads():
-    """A directory of tests/contracts/ is a contract of the register, with its table and samples."""
-    on_disk = sorted(p.name for p in ct.CONTRACTS_DIR.iterdir() if p.is_dir())
+    """A directory of tests/contracts/ is a contract of the register, holding its table and samples
+    only: every file under it, at any depth, is its table or a sample one of its readers reads."""
+    on_disk = sorted(p.name for p in ct.CONTRACTS_DIR.iterdir() if p.is_dir() and p.name != "__pycache__")
     assert on_disk == sorted(_names())
     for c in ct.CONTRACTS:
-        assert (ct.CONTRACTS_DIR / c.name / ct.TABLE).is_file()
-        files = sorted(p for p in (ct.CONTRACTS_DIR / c.name / ct.SAMPLES).iterdir() if p.is_file())
-        assert files, f"{c.name}: no sample"
-        assert ct.samples(c) == files, f"{c.name}: a sample nobody reads ({c.samples} only)"
+        where = ct.CONTRACTS_DIR / c.name
+        assert (where / ct.TABLE).is_file()
+        files = sorted(p for p in where.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+        found = ct.samples(c)
+        assert found, f"{c.name}: no sample"
+        assert files == sorted([where / ct.TABLE, *found]), (
+            f"{c.name}: a file nobody reads (its table, and {ct.SAMPLES}/{'|'.join(c.samples)} only)")
 
 
 # ── red when it must be, and saying why ──────────────────────────────────────────────────────────
@@ -221,7 +225,7 @@ def test_an_envelope_field_turned_required_moves_the_fingerprint():
     assert ct._fields(Before) != ct._fields(After)
 
 
-def test_the_interface_fingerprint_sees_abstract_methods_and_defaults():
+def test_the_interface_fingerprint_sees_abstract_methods_defaults_and_types():
     class Base(ABC):
         @abstractmethod
         def act(self, resource_id: str, scope: str = "vm") -> dict: ...
@@ -243,20 +247,79 @@ def test_the_interface_fingerprint_sees_abstract_methods_and_defaults():
         def read(self, resource_id: str) -> dict:
             return {}
 
-    class Annotated(ABC):
+    class Returns(ABC):
         @abstractmethod
-        def act(self, resource_id, scope="vm"): ...
+        def act(self, resource_id: str, scope: str = "vm") -> str: ...
 
-        def read(self, resource_id):
-            """Its docstring and annotations say; they never decide."""
+        def read(self, resource_id: str) -> dict:
             return {}
+
+    class Typed(ABC):
+        @abstractmethod
+        def act(self, resource_id: float, scope: str = "vm") -> dict: ...
+
+        def read(self, resource_id: str) -> dict:
+            return {}
+
+    class Built(ABC):
+        def __init__(self, subscription_id: str): ...
+
+        @abstractmethod
+        def act(self, resource_id: str, scope: str = "vm") -> dict: ...
+
+        def read(self, resource_id: str) -> dict:
+            return {}
+
+    class Said(ABC):
+        @abstractmethod
+        def act(self, resource_id: str, scope: str = "vm") -> dict:
+            """Its docstring says; it never decides."""
+
+        def read(self, resource_id: str) -> dict:
+            return {"verified": True}       # a body is no shape: the samples hold the defaults
 
     assert ct.class_shape(Abstract) != ct.class_shape(Base), "a method turned abstract"
     assert ct.class_shape(Default) != ct.class_shape(Base), "a default changed"
-    assert ct.class_shape(Annotated) == ct.class_shape(Base)
+    assert ct.class_shape(Returns) != ct.class_shape(Base), "a return type changed"
+    assert ct.class_shape(Typed) != ct.class_shape(Base), "a parameter's type changed"
+    assert ct.class_shape(Built) != ct.class_shape(Base), "an __init__ declared"
+    assert ct.class_shape(Said) == ct.class_shape(Base)
 
 
 # ── the samples, read by their readers ───────────────────────────────────────────────────────────
+
+# What the signal samples at a bound hold: each bound, a line admitted at it and one refused past it.
+SIGNAL_BOUNDS = ("detection_timeout_s", "detection_max_s", "detection_missed.detection_timeout_s",
+                 "attack_time", "run_id", "signal_id", "resource_type", "severity")
+
+
+def _boundary_cases(path):
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    return doc["now"], frozenset(w.lower() for w in doc["workspaces"]), doc["cases"]
+
+
+def test_the_signal_samples_at_the_bounds_are_admitted_or_refused_as_recorded():
+    """At each bound, form and refusal of the channel, a line admitted just at it and one refused
+    just past it, for the reason recorded: a bound or a form tightened turns an admitted sample red,
+    one loosened a refused one — what the fingerprint, which sees the constants only, cannot."""
+    from glorfindel import signal_origin as so
+    found = [p for p in ct.samples(ct.by_name("signaux")) if p.name.endswith(".bornes.json")]
+    assert found, "no sample at the bounds read"
+    sides: dict[str, set] = {}
+    for path in found:
+        now, workspaces, cases = _boundary_cases(path)
+        for case in cases:
+            adm = so.admit(case["line"], now=now, workspaces=workspaces)
+            where = f"{path.name}, {case['bound']}"
+            if case["refused"]:
+                assert adm.signal is None and case["refused"] in adm.refused, f"{where}: {adm.refused or 'admitted'}"
+            else:
+                assert adm.signal is not None, f"{where}: {adm.refused}"
+                assert adm.dropped == [], f"{where}: {adm.dropped}"
+            sides.setdefault(case["bound"], set()).add(bool(case["refused"]))
+    missing = [b for b in SIGNAL_BOUNDS if sides.get(b) != {True, False}]
+    assert not missing, f"a bound without a line admitted at it and one refused past it: {missing}"
+
 
 def test_the_signal_samples_are_admitted_by_the_watch():
     """Lines written by a real Annatar (its emitter), admitted by the channel as they are: no field
@@ -266,6 +329,8 @@ def test_the_signal_samples_are_admitted_by_the_watch():
     from glorfindel.watch.runs_channel import _parse_signal_line
     read, events = [], set()
     for path in ct.samples(ct.by_name("signaux")):
+        if path.name.endswith(".bornes.json"):
+            continue                        # the bounds: test_the_signal_samples_at_the_bounds_…
         lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
         assert lines, path.name
         for line in lines:
@@ -280,7 +345,7 @@ def test_the_signal_samples_are_admitted_by_the_watch():
             assert adm.what == so.CHANNEL_EVENTS[data["event"]]
             events.add(data["event"])
         read.append(path)
-    assert read == ct.samples(ct.by_name("signaux"))
+    assert read and read == [p for p in ct.samples(ct.by_name("signaux")) if p.suffix == ".jsonl"]
     assert events == set(so.CHANNEL_EVENTS)
 
 
@@ -306,7 +371,9 @@ def test_the_experiment_samples_are_read_by_the_schema_and_the_injectors():
 
 def test_the_catalogue_samples_are_read_by_their_readers():
     """Each sample valid under its schema, its techniques read alike by Annatar's planner and
-    Glorfindel's rule authoring, its faults by neither."""
+    Glorfindel's rule authoring — those of its `techniques:` lists, exactly: its faults by neither."""
+    import yaml
+
     from annatar.campaign.catalog import load_catalog as annatar_catalog
     from eregion_core.experiment import validate_catalog
     from glorfindel.detection_authoring import load_catalog as glorfindel_catalog
@@ -314,15 +381,19 @@ def test_the_catalogue_samples_are_read_by_their_readers():
     assert found
     for path in found:
         assert validate_catalog(path) == [], path.name
+        doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        written = {e["ttp"] for body in doc["resource_types"].values() for e in body.get("techniques") or []}
+        assert any(body.get("faults") for body in doc["resource_types"].values()), f"{path.name}: no fault"
         techniques = annatar_catalog(path)
-        assert techniques, path.name
-        assert set(glorfindel_catalog(path)) == set(techniques)
-        assert not any(k.startswith("sample-") for k in techniques), "a fault read as a technique"
+        assert written and set(techniques) == written, path.name
+        assert set(glorfindel_catalog(path)) == written, path.name
 
 
 def test_the_adapter_samples_hold_the_interface():
     """An adapter written against the interface of its day builds, declares in the common
-    vocabulary, and accepts every call the interface's signatures allow."""
+    vocabulary, accepts every call the interface's signatures allow, and each default of the
+    interface it inherits does on it what the sample recorded (DEFAULTS): a default that starts to
+    say « verified » where it said « no claim » turns it red."""
     from glorfindel.providers import interface as itf
     common = set(ct.interface_shape()["common_names"])
     held = {itf.CloudConnector: 0, itf.DetectionConnector: 0}
@@ -334,6 +405,8 @@ def test_the_adapter_samples_hold_the_interface():
                         and value.__module__ == module.__name__:
                     assert ct.adapter_refusals(value, base) == []
                     value()
+                    seen = ct.defaults_seen(value, base, module.CALLS)
+                    assert seen and seen == module.DEFAULTS[value.__name__], f"{path.name}, {value.__name__}"
                     held[base] += 1
                     if base is itf.CloudConnector:
                         declared = itf.capabilities_of(value())

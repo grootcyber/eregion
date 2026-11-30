@@ -58,3 +58,37 @@ class SampleConnector(CloudConnector):
 
     def restore_job_status(self, vault, vault_rg, job_name):
         return "Unknown"
+
+
+# The defaults of the interface this adapter inherits as they are, called with these fixed arguments
+# (tests/unit/contracts.py, `defaults_seen`): what each one did on 30/11 is DEFAULTS. A default that
+# starts to say something else — « verified » where it said « no claim » — turns the sample red.
+_VM = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/"
+       "Microsoft.Compute/virtualMachines/vm-sample")
+_SINCE = "2026-11-30T00:00:00+00:00"
+CALLS = {
+    "verify_release": {"resource_id": _VM},
+    "list_recovery_points": {"resource_id": _VM},
+    "observed_restore": {"resource_id": _VM, "since": _SINCE},
+    "observed_actors": {"resource_id": _VM, "since": _SINCE},
+    "dossier_reads": {"resource_id": _VM, "at": _SINCE},
+    "observed_rights": {"principal_ids": ["00000000-0000-0000-0000-000000000002"], "resource_id": _VM},
+    "vm_gone": {"resource_id": _VM},
+    "set_aside": {"rule_name": "sample-rule", "rows": [{"Computer": "vm-sample"}]},
+    "run_query": {"query": "Heartbeat | take 1"},
+}
+DEFAULTS = {
+    "SampleConnector": {
+        "verify_release": {"returns": "{'verified': None, 'method': 'not_implemented'}"},
+        "list_recovery_points": {"raises": "NotImplementedError: SampleConnector: no recovery points to list"},
+        "observed_restore": {"raises": "NotImplementedError: SampleConnector: no restore to observe"},
+        "observed_actors": {"raises": "NotImplementedError: SampleConnector: no actors to observe"},
+        "dossier_reads": {"raises": "NotImplementedError: SampleConnector: no dossier reads"},
+        "observed_rights": {"raises": "NotImplementedError: SampleConnector: no rights to observe"},
+        "vm_gone": {"returns": "None"},
+    },
+    "SampleDetector": {
+        "set_aside": {"returns": "([{'Computer': 'vm-sample'}], None)"},
+        "run_query": {"returns": "[]"},
+    },
+}

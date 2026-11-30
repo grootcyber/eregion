@@ -107,8 +107,17 @@ def _required(f: dataclasses.Field) -> bool:
     return f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING
 
 
+def _annotation(value):
+    """An annotation as it is written: a text under ``from __future__ import annotations`` (every
+    module of a contract), None when there is none."""
+    if value is inspect.Parameter.empty:
+        return None
+    return value if isinstance(value, str) else getattr(value, "__name__", repr(value))
+
+
 def _fields(cls) -> list:
-    return [[f.name, _required(f), None if _required(f) else
+    """A dataclass's fields: each one's name, type, whether it is required, its default."""
+    return [[f.name, _annotation(f.type), _required(f), None if _required(f) else
              repr(f.default if f.default is not dataclasses.MISSING else f.default_factory())]
             for f in dataclasses.fields(cls)]
 
@@ -145,17 +154,25 @@ def catalogue_shape():
 
 
 def _params(fn) -> list:
-    """A signature without its annotations: each parameter, its kind, its default (or none)."""
-    return [[p.name, p.kind.name, None if p.default is p.empty else repr(p.default)]
+    """A signature: each parameter, its kind, its type, its default (or none)."""
+    return [[p.name, p.kind.name, _annotation(p.annotation), None if p.default is p.empty else repr(p.default)]
             for p in inspect.signature(fn).parameters.values()]
+
+
+def _returns(fn):
+    """What a signature says it returns."""
+    return _annotation(inspect.signature(fn).return_annotation)
 
 
 def class_shape(cls) -> dict:
     """What a class of the interface declares, its own members only: each public method (its kind,
-    its signature, abstract or not) and each public attribute (its default)."""
+    its signature and what it returns, abstract or not), each public attribute (its type, its
+    default), and ``__init__`` when the class declares one (a dataclass's is its fields). What a
+    method's body does is not its shape: the defaults are held by the samples (``outcome``)."""
     members = {}
+    annotations = vars(cls).get("__annotations__", {})
     for name, raw in vars(cls).items():
-        if name.startswith("_"):
+        if name.startswith("_") and not (name == "__init__" and not dataclasses.is_dataclass(cls)):
             continue
         if isinstance(raw, (classmethod, staticmethod)):
             fn, kind = raw.__func__, type(raw).__name__
@@ -164,9 +181,10 @@ def class_shape(cls) -> dict:
         elif callable(raw):
             fn, kind = raw, "method"
         else:
-            members[name] = {"kind": "attribute", "default": repr(raw)}
+            members[name] = {"kind": "attribute", "type": _annotation(annotations.get(name, inspect.Parameter.empty)),
+                             "default": repr(raw)}
             continue
-        members[name] = {"kind": kind, "params": _params(fn),
+        members[name] = {"kind": kind, "params": _params(fn), "returns": _returns(fn),
                          "abstract": bool(getattr(fn, "__isabstractmethod__", False))}
     if dataclasses.is_dataclass(cls):
         names = {f.name for f in dataclasses.fields(cls)}
@@ -233,17 +251,18 @@ class Contract:
     where: str             # where its number lives
     number: Callable       # its number, as written there
     shape: Callable        # its shape today
-    samples: str           # the pattern of its samples
+    samples: tuple         # the patterns of its samples, each read by its own reader
 
 
 CONTRACTS = (
-    Contract("signaux", "eregion_core/signals.py, SIGNAL_FORMAT", _signal_version, signal_shape, "*.jsonl"),
+    Contract("signaux", "eregion_core/signals.py, SIGNAL_FORMAT", _signal_version, signal_shape,
+             ("*.jsonl", "*.bornes.json")),
     Contract("experience", "schemas/experiment.schema.json, version", _experiment_version,
-             experiment_shape, "*.yaml"),
+             experiment_shape, ("*.yaml",)),
     Contract("catalogue", "schemas/technique_catalog.schema.json, version", _catalogue_version,
-             catalogue_shape, "*.yaml"),
+             catalogue_shape, ("*.yaml",)),
     Contract("fournisseur", "glorfindel/providers/interface.py, INTERFACE_VERSION", _interface_version,
-             interface_shape, "*.py"),
+             interface_shape, ("*.py",)),
 )
 
 
@@ -322,8 +341,35 @@ def unfrozen_refusal(contract: Contract, contracts_dir: Path = CONTRACTS_DIR) ->
 # ── the samples ──────────────────────────────────────────────────────────────────────────────────
 
 def samples(contract: Contract, contracts_dir: Path = CONTRACTS_DIR) -> list[Path]:
-    """The contract's samples its readers read: every file of its directory of that pattern."""
-    return sorted((Path(contracts_dir) / contract.name / SAMPLES).glob(contract.samples))
+    """The contract's samples its readers read: every file of its directory of one of its patterns."""
+    where = Path(contracts_dir) / contract.name / SAMPLES
+    return sorted({path for pattern in contract.samples for path in where.glob(pattern)})
+
+
+def outcome(call):
+    """What a call does, as a sample records it: {"returns": its repr} or {"raises": "Type: message"}."""
+    try:
+        return {"returns": repr(call())}
+    except Exception as exc:                                  # what a default says by raising
+        return {"raises": f"{type(exc).__name__}: {exc}"}
+
+
+def defaults_seen(cls, base, calls: dict) -> dict:
+    """What each public method of ``base`` that ``cls`` inherits as is (a default of the interface)
+    does on an instance of ``cls``, called with the sample's fixed arguments ``calls[name]``. A
+    default the sample gives no arguments for is said as such, never skipped."""
+    seen = {}
+    for name, member in class_shape(base).items():
+        if member.get("kind") not in ("method", "classmethod") or member.get("abstract") or name == "__init__":
+            continue
+        if any(name in vars(k) for k in cls.__mro__[:cls.__mro__.index(base)]):
+            continue                                          # the adapter's own: not a default
+        if name not in calls:
+            seen[name] = {"unrecorded": "the sample gives no arguments for this default"}
+            continue
+        target = getattr(cls if member["kind"] == "classmethod" else cls(), name)
+        seen[name] = outcome(lambda: target(**calls[name]))
+    return seen
 
 
 def load_module(path: Path):

@@ -629,7 +629,7 @@ effectif, à ±50 %, comme la ROADMAP. Chaque lot demande sa plage de mutants à
 | **CTR3** | **Les signaux.** `signal_format` écrit par Annatar ; la watch lit l'absent comme `1` et refuse un majeur inconnu (dit, compté) ; `respond` passe par l'admission pour les champs, et garde `detection` d'un fichier local et `recovery_complete` du répertoire de restore ; `schemas/signal.schema.json`, tenu égal à `_FIELDS` ; les lignes de Gothmog dites hors contrat (Q6.1). | Une ligne d'aujourd'hui sans le champ est admise comme avant ; une ligne `signal_format: 2` est refusée et comptée ; `respond` ignore un champ inconnu ; un `recovery_complete` du répertoire de restore lève toujours l'isolation, et pas ailleurs ; le schéma publié et l'admission disent la même chose ; la table et les échantillons de CTR2 suivent. | CTR2, Q5, Q6 | ~7 : le majeur inconnu admis ; l'absent refusé ; `respond` qui lève sur un champ inconnu ; `respond` qui refuse `recovery_complete` du répertoire de restore ; `respond` qui l'admet hors de ce répertoire ; le schéma qui diverge | Glorfindel, Annatar | 2 j |
 | **CTR4** | **L'expérience et le catalogue.** `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
 | **CTR5** | **L'interface de fournisseur.** Les onze méthodes déclarées, chacune avec un défaut fermé ; `rules_at_isolation` dans la signature d'`observed_actors` ; `dry_run`, `read_only` déclarés, `_subscription_id` remplacé par un nom public ; les quatorze crochets déclarés avec un défaut qui dit ce qu'il ne fait pas (Q9.1), et la préparation et la console qui le disent ; `INTERFACE_VERSION` ; le majeur déclaré par chaque adaptateur, refusé s'il diffère ; un test qui relit le cœur et échoue sur un nom non déclaré ; les exemples de `CONTRIBUTING.md` et du README réalignés, vérifiés par un test. | Un adaptateur qui n'implémente que l'interface passe la préparation en disant ce qu'il ne vérifie pas et ce qu'il ne suit pas ; un adaptateur d'un autre majeur est refusé ; un `connector.<nom>` ajouté au cœur sans l'interface : rouge ; la machine à invariants reste verte sur AWS ; un exemple de doc qui diverge d'une signature : rouge. | CTR2, Q9 | ~9 : un défaut qui dit « prêt » ; un crochet absent qui se tait ; le majeur non lu ; le test de relecture du cœur qui manque un `getattr` ; un exemple de doc non comparé | Glorfindel, Console | 4–5 j |
-| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
+| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. L'`$id` compte dans l'empreinte des deux schémas : en le mettant à l'adresse du site, CTR6 réécrit leur ligne `1.0` (`tests/contracts/experience/`, `tests/contracts/catalogue/`). | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
 
 **CTR2, en place (#1350)**. Les quatre numéros sont à `1.0` : `SIGNAL_FORMAT` (`eregion_core/signals.py`),
 le `version` de chacun des deux schémas, `INTERFACE_VERSION` (`glorfindel/providers/interface.py`). Aucun
@@ -638,17 +638,34 @@ Ce que chaque empreinte couvre :
 - **`signaux`** : les champs de `Signal` et lesquels sont requis, `CHANNEL_EVENTS`, `_FIELDS`, `_TOP`,
   `SEVERITIES`, les formes (`_RUN_ID`, `_SIGNAL_ID`, `_RESOURCE_TYPE`), les bornes d'`attack_time` et
   `DURATION_BOUNDS_S`. Ses échantillons sont des lignes écrites par l'émetteur d'Annatar et admises par
-  `admit` sans champ retiré ;
+  `admit` sans champ retiré. D'autres échantillons se placent aux bornes : à chaque borne, forme ou refus
+  du canal, une ligne admise juste à la borne et une refusée juste après, avec la raison attendue. Les
+  cas couverts : les durées, `attack_time`, `run_id` (sa longueur, `..`), `signal_id` (`:`, la longueur),
+  `resource_type` (`/`, la longueur), un autre `provider`, les gravités, l'espace de travail, les
+  événements refusés et une technique inconnue ;
 - **`experience`** : le schéma entier, sans ses annotations. Ses échantillons sont une technique sans
   numéro (provisoire, §3.1, 7), une technique numérotée et une panne, lues par le schéma, par le parseur
   d'Annatar et par Gothmog ;
 - **`catalogue`** : le schéma du catalogue et `READY_STATUSES`. Son échantillon est lu par le schéma
   et par les deux chargeurs de techniques, qui n'y voient pas les pannes ;
-- **`fournisseur`** : les membres publics de `CloudConnector` et de `DetectionConnector` (signature
-  sans annotations, défauts, abstraite ou non, attributs), les champs de `Capability` et de
-  `ProviderCapabilities`, les noms communs, la signature de `capabilities_of`. Son échantillon est un
-  adaptateur écrit contre l'interface du jour : il se construit, déclare ses capacités dans le
-  vocabulaire commun, et accepte chaque appel que les signatures de l'interface permettent.
+- **`fournisseur`** : les membres publics de `CloudConnector` et de `DetectionConnector`, et un
+  `__init__` s'il y en a un. Pour chacun, la signature avec ses types et ses défauts, ce que rend la
+  méthode, si elle est abstraite, et les attributs avec leur type. S'y ajoutent les champs de
+  `Capability` et de `ProviderCapabilities`, les noms communs et la signature de `capabilities_of`. Son
+  échantillon est un adaptateur écrit contre l'interface du jour. Il se construit, déclare ses capacités
+  dans le vocabulaire commun et accepte chaque appel que permettent les signatures de l'interface. Et
+  chaque défaut qu'il hérite, appelé sur des entrées fixes, fait ce que l'échantillon consigne
+  (`DEFAULTS`).
+
+**Ce que l'empreinte voit, et ce qu'elle ne voit pas.**
+- Elle voit la **forme** : ce qu'un schéma accepte ou refuse, les constantes de l'admission, les
+  signatures et leurs types.
+- Elle ne voit pas le corps du code : ni la logique de refus d'`admit`, ni le corps d'un défaut. C'est
+  voulu. Une refonte sans effet ne doit pas faire monter un numéro après le gel.
+- Le **comportement** se prouve par les échantillons, lus par les vrais lecteurs : aux bornes pour les
+  signaux, par les défauts consignés pour l'interface.
+- Reste à la relecture un resserrement qu'aucun échantillon n'atteint, ou un sens qui change sans que
+  la forme bouge (§5). Le lot qui le fait ajoute l'échantillon qui le montre.
 
 Les crochets lus par `getattr` et les onze méthodes hors de l'interface (§2.4) n'y sont pas encore :
 CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
