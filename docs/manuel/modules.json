@@ -1725,6 +1725,19 @@
    "doc": "docs/design/reaffirmation.md"
   },
   {
+   "id": "g-vm-supprimee-balayage",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Proof: the invariant machine reads the orphan sweep narrowing a deleted VM's rule to free a live VM given its address as what the sweep must do, never as a write for the deleted VM; a rule of it rewritten whole, widened or changed on its other side still breaks E8; mutants M8864-M8867 caught; the product unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DEL1"
+   ],
+   "issue": 1388,
+   "doc": "docs/design/reaffirmation.md"
+  },
+  {
    "id": "g-perimetre-entree-ancienne",
    "composant": "glorfindel",
    "poste": "g-verifier",
