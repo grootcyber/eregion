@@ -9,7 +9,8 @@ Read from the files, no Azure, no Terraform needed (docs/design/corroboration.md
     the types kept, the identity watches — written once, the same in the three;
   - the script, run in bash with its system paths moved under tmp and its commands stubbed: the identity
     rules, auditd.conf's log_file, log_group, name_format, the file's and the folder's rights, all checked —
-    a rule not loaded, a right not set, a group refused: the extension fails;
+    a rule not loaded, a right not set, a group refused: the extension fails; each control stops the script
+    with its message on its own, without AUD1's `set -e` before it (SEC-A3d1, #1392);
   - the rule's DCR stays as it is; the Make targets touch the channel alone, never with a `-var`.
 The same contract, planned against fake providers: infra/terraform/tests/audit_channel.tftest.hcl.
 """
@@ -254,8 +255,8 @@ _ONE_LOST = 'auditctl() { grep "^-w " "$RULES" | tail -n +2 || true; }\n'
 # chown recorded (the test is not root), stat answering with it and the real mode.
 _STUBS = r'''augenrules() { echo "augenrules $*" >> "$LOG"; }
 service() { echo "service $*" >> "$LOG"; }
-getent() { [ "$2" = adm ] || [ "$2" = root ]; }
-chown() { printf '%s\n' "$1" > "$OWNERS/$(echo "$2" | tr / _)"; }
+getent() { [ -z "${GETENT_ABSENT:-}" ] && { [ "$2" = adm ] || [ "$2" = root ]; }; }
+chown() { [ "$2" = "${CHOWN_SKIP:-}" ] && return 0; printf '%s\n' "$1" > "$OWNERS/$(echo "$2" | tr / _)"; }
 stat() {
   local fmt="$2"; shift 2
   for p in "$@"; do
@@ -270,8 +271,15 @@ stat() {
 '''
 
 
+# What would run after the fragment: printed only if the script did not stop.
+_AFTER = "after the channel"
+
+
 def _run(tmp_path, group="adm", identity=None, auditctl=_LOADED, conf="log_group = root\nname_format = HOSTNAME\n",
-         chown_works=True):
+         chown_works=True, strict=True, chown_skip="", group_absent=False):
+    """The fragment run in bash. `strict`: after AUD1's `set -euo pipefail`, as in the extension; without it,
+    the fragment alone, its controls standing on their own (SEC-A3d1). `chown_skip`: one path whose owner is
+    never set; `group_absent`: the log group missing on the VM."""
     for d in ("rules.d", "owners", "log/audit", "etc"):
         (tmp_path / d).mkdir(parents=True, exist_ok=True)
     (tmp_path / "auditd.conf").write_text(conf, encoding="utf-8")
@@ -286,9 +294,11 @@ def _run(tmp_path, group="adm", identity=None, auditctl=_LOADED, conf="log_group
     head = (f'AUDIT_CHANNEL_FILE="{log_file}"\nAUDIT_CHANNEL_GROUP="{group}"\n'
             f'AUDIT_CHANNEL_KEY="identity"\nAUDIT_CHANNEL_IDENTITY="{identity}"\n')
     script = tmp_path / "run.sh"
-    script.write_text("set -euo pipefail\n" + stubs + auditctl + head + text, encoding="utf-8")
+    script.write_text(("set -euo pipefail\n" if strict else "") + stubs + auditctl + head + text
+                      + f'echo "{_AFTER}"\n', encoding="utf-8")
     env = {**os.environ, "LOG": str(tmp_path / "log.txt"), "OWNERS": str(tmp_path / "owners"),
-           "RULES": str(tmp_path / "rules.d/56-eregion-identity.rules")}
+           "RULES": str(tmp_path / "rules.d/56-eregion-identity.rules"), "CHOWN_SKIP": chown_skip,
+           "GETENT_ABSENT": "1" if group_absent else ""}
     res = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=30)
     return res, log_file
 
@@ -341,6 +351,55 @@ def test_rights_not_set_fail_the_extension(tmp_path):
     """The rights are checked after they are set: an owner that is not root fails, never a silent channel."""
     res, _ = _run(tmp_path, chown_works=False)
     assert res.returncode != 0
+
+
+# SEC-A3d1 (#1392): each control of the channel stops the script and says what it read — the group, the file's
+# rights, the folder's, the watches' count — alone or after AUD1's `set -e`; one control fails at a time.
+_FAILS = {
+    "the-group": (dict(group_absent=True), "SEC-A3d: group 'adm' is not on the VM"),
+    "the-file": (dict(chown_skip="FILE"), "SEC-A3d: FILE is 'nobody:nogroup 640', not 'root:adm 640'"),
+    "the-folder": (dict(chown_skip="DIR"), "SEC-A3d: DIR is 'nobody:nogroup 750', not 'root:adm 750'"),
+    "the-watches": (dict(auditctl=_ONE_LOST), "SEC-A3d: 1 identity watches loaded, 2 written"),
+}
+_MESSAGES = ("is not on the VM\n", "', not 'root:", "identity watches loaded")
+
+
+@bash
+@pytest.mark.parametrize("strict", [False, True], ids=["alone", "after-aud1-s-set-e"])
+@pytest.mark.parametrize("control", list(_FAILS))
+def test_each_control_stops_the_script_with_its_message(tmp_path, control, strict):
+    log_file = tmp_path / "log/audit/audit.log"
+    kwargs, message = _FAILS[control]
+    paths = {"FILE": str(log_file), "DIR": str(log_file.parent)}
+    kwargs = {k: paths.get(v, v) if isinstance(v, str) else v for k, v in kwargs.items()}
+    res, _ = _run(tmp_path, strict=strict, **kwargs)
+    message = message.replace("FILE", paths["FILE"]).replace("DIR", paths["DIR"])
+    assert res.returncode == 1, (res.returncode, res.stderr)
+    assert res.stderr.splitlines()[-1] == message, res.stderr
+    assert _AFTER not in res.stdout
+    # One control said, the one that failed: the script stopped there.
+    assert sum(res.stderr.count(m) for m in _MESSAGES) == 1, res.stderr
+
+
+@bash
+@pytest.mark.parametrize("strict", [False, True], ids=["alone", "after-aud1-s-set-e"])
+@pytest.mark.parametrize("group", ["adm", "root"])
+def test_the_script_passes_when_everything_is_right(tmp_path, group, strict):
+    res, log_file = _run(tmp_path, group=group, strict=strict)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines()[-1] == _AFTER
+    assert not any(m in res.stderr for m in _MESSAGES), res.stderr
+    mode = {"adm": ("640", "750"), "root": ("600", "700")}[group]
+    assert f"{log_file.parent} root:{group} {mode[1]}" in res.stdout
+    assert f"{log_file} root:{group} {mode[0]}" in res.stdout
+
+
+def test_the_controls_are_the_fragment_s_own_never_a_set_e():
+    """Each control ends in its own exit; no `set -e` laid by the fragment, which would change the scripts before it."""
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"(?m)^\s*set\s+-", text)
+    assert not re.search(r"(?m)^test ", text)
+    assert text.count('" >&2; exit 1; }\n') == 4
 
 
 @bash
