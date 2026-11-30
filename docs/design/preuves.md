@@ -308,7 +308,11 @@ jusqu'à la règle qui tourne — une boucle sans borne, à figer dans
 qui ne tient pas dans le temps ; une séquence de moins d'une seconde et des milliers derrière — un
 runner lent. Le test le prouve sur une sonde : une séquence qui ne finit pas, un garde-fou à 3 s, le
 processus tué par SIGKILL comme une borne coupe une étape ; son journal tient la graine, dite avant le
-garde-fou, et la pile jusqu'à la règle (`tests/unit/test_invariant_watchdog.py`).
+garde-fou, et la pile jusqu'à la règle (`tests/unit/test_invariant_watchdog.py`). Sous la charge
+(FLK7, #1345) : la sonde tourne à la priorité du test qui la lance, et un run dont le garde-fou a
+parlé avant la première séquence — ses minutes passées avant que Hypothesis en ait commencé une — se
+redemande avec trois fois les minutes, quatre runs au plus ; des mots dits pendant une séquence se
+jugent tels quels, et un garde-fou qui ne compte aucune séquence échoue au dernier (M8667).
 
 **La nuit du 20/11, rejouée sur le poste (CI13, 20/11).** Six passes, un seul processus à la fois,
 3 000 séquences chacune, graines tirées, sur la tête de la nuit (e2c64061) et sur main (20555320,
