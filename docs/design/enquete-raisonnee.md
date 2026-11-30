@@ -1557,7 +1557,12 @@ main de Jonathan, dans son propre lot.
      des dossiers bornés et leur battement, par l'extension et la facilité d'AUD1, et la lecture
      `process_write_audit` (§4.4), à part elle aussi. C'est elle qui tranche, au banc, si un processus modifie
      des fichiers de données pendant le pic de 02:00, ou si l'écriture n'est que le vidage du noyau (qu'aucune
-     montre ne voit) : `docs/operations.md`, « Qui écrit sous Linux, par auditd (WRT1) ».
+     montre ne voit) : `docs/operations.md`, « Qui écrit sous Linux, par auditd (WRT1) ». Parmi ses
+     dossiers par défaut, **`/mnt/testdata`**, le disque de T1486 sur les VM du banc
+     (`auditd_write_watch_dirs`, `infra/terraform/variables.tf` ; la montre dans
+     `/etc/audit/rules.d/55-eregion-wrt1.rules`). Un enrichissement facultatif, en recette seulement :
+     Eregion n'installe rien sur les VM d'un client (`docs/glorfindel.md`, « Rien à installer chez un
+     client »).
 
    La proposition d'ENQ5v, telle qu'elle était. L'agent sait collecter
    `process.disk.io` par processus (OpenTelemetry), avec `direction` (`write`), le nom de l'exécutable,

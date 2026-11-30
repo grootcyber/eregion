@@ -6860,6 +6860,10 @@ exécutée en root par une connexion humaine, fait une carte qui nomme le compte
 la forme réelle des lignes, le volume et le coût se mesurent au banc avec Jonathan. Les noms sont ceux
 du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
+**Un enrichissement facultatif, en recette seulement** : Eregion n'installe rien sur les VM d'un client
+([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client ») ; chez un client qui a un EDR, on
+le lit d'abord (DEF1).
+
 ### Ce que le drapeau pose
 
 | Variable (`terraform.tfvars`) | Ressource | Ce qu'elle fait |
@@ -7917,6 +7921,18 @@ aucun droit nouveau** : le même canal, la même table, le `Log Analytics Reader
 planifié ni appliqué : chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à
 remplacer, rien de réel dans ce dépôt.
 
+**Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
+d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client »).
+
+**`/mnt/testdata` fait partie des montres** : c'est le disque de données de T1486, où écrit le scénario
+(`annatar/scenarios/azure/ransomware-vm.yaml`), et l'un des dossiers par défaut d'`auditd_write_watch_dirs`
+(`infra/terraform/variables.tf`). `infra/terraform/vm.tf` le monte sur chaque VM du banc, au premier
+démarrage ; la charge de bree n'y écrit rien (`infra/terraform/scripts/workload.sh`).
+`scripts/auditd_write.sh` y pose, dans `/etc/audit/rules.d/55-eregion-wrt1.rules`, deux montres
+`-F dir=/mnt/testdata -F perm=w -k eregion_write` (en `b64` et en `b32`), si le dossier est présent sur la
+VM ; absent, il est sauté, et la sortie de l'extension le dit (ci-dessous, « L'extension a-t-elle
+tourné ? »).
+
 **La lecture** : `process_write_audit` (`glorfindel/auditd_write.py`), au catalogue de l'enquête **à part**
 (`catalog.A_MESURER`, comme `process_write_io`) : ni `investigate`, ni `decide`, ni la boucle ne la lancent ;
 seule la capture au banc la lit (`make enquete-capture`, sous `a_mesurer`, que le harnais ne joue pas). Son
@@ -8035,7 +8051,8 @@ tfvars. Un changement sur une VM, le workspace, le groupe ou la DCR : **s'arrêt
 rend pas — relevé au banc le 27/11, ENQ5c).
 Sa sortie doit lister deux règles `key=eregion_write` par dossier présent, puis les deux du battement
 (`key=eregion_write_beat`) ; un dossier absent y est dit (« WRT1: … is not on the VM (or is a link): not watched ») :
-c'est attendu pour `/mnt/testdata` sur bree, qui n'a pas le disque de T1486. Si la sortie est encore celle
+ce serait le cas de `/mnt/testdata` sur une VM sans le disque de T1486 (`infra/terraform/vm.tf` le monte
+sur chaque VM du banc, bree comprise : à relire dans la sortie, pas encore relevé ici). Si la sortie est encore celle
 d'AUD1 seul (les quatre règles, sans `eregion_write`), l'extension ne s'est pas relancée (W1).
 
 ### Les contrôles, en lecture seule

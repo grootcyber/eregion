@@ -196,6 +196,8 @@ The fastest, safest way to see Glorfindel: point it at your existing Log Analyti
 - **To your alert channel**, if you set one: each card, to the webhook or the Discord bot.
 - **Nowhere else**: the memory (ChromaDB) and its embedding model run locally; Eregion sends no telemetry of its own.
 
+**Nothing to install on your VMs.** Eregion installs no agent and no package on a customer's VMs: it reads what Azure Monitor already collects in your Log Analytics workspace (`Perf`, `Syslog`, `Heartbeat`, the Activity log), and acts through Azure's APIs; the cut of a VM's open sessions, at an isolation, is a command run through Run Command, by the VM's own Azure agent. auditd (AUD1, WRT1) is an optional enrichment, for the bench and acceptance runs only: off by default (`auditd_enabled`, `auditd_write_watch_enabled` in Celebrimbor's `terraform.tfvars`), set on the bench's VMs only. If you already run an EDR, Eregion should read it first, before anything is added to a VM: Defender for Cloud's and Sentinel's alerts as signals, by the workspace it already reads (DEF1, a design, nothing switched on: [`docs/design/alertes-hebergeur.md`](docs/design/alertes-hebergeur.md)).
+
 To keep the logs in-house, run a local model: `GLORFINDEL_LLM_MODEL=ollama/<model>` (and `GLORFINDEL_LLM_BASE_URL`), or `--model ollama/<model>` on `glorfindel watch` — or a provider under your own contract (Azure OpenAI in your tenant). Validated models, and how to compare them on your cases: `make llm-compare` (« Cost of running Glorfindel », below).
 
 **1. Create a Reader-only service principal** (no write permission anywhere):
