@@ -277,8 +277,8 @@ def test_the_bot_writes_the_cause_clicked_never_another(cause, label):
     said = _click(esc, lambda i: isinstance(i, bot._VerdictButton) and i.cause == cause)
     stored = _stored(esc)
     assert (stored["verdict"], stored["verdict_cause"], stored["status"]) == ("wrong", cause, "resolved")
-    assert said.followup.sent == [f"{label} — jugé par **jonathan**"]
-    assert bot._card_state_line(stored).startswith(f"jugée wrong · {verdict_cause.WORDS[cause]}")
+    assert said.followup.sent == [f"{label} — judged by **jonathan**"]
+    assert bot._card_state_line(stored).startswith(f"judged wrong · {verdict_cause.WORDS[cause]}")
 
 
 def test_the_bot_offers_too_strong_only_after_a_gesture_and_its_ids_are_judges():

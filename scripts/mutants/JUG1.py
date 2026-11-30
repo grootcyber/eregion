@@ -55,7 +55,7 @@ MUTANTS = [
      '        vm_notices.post_webhook(payload, key)\n        return "webhook"\n',
      '        return "none"\n'),
     ("M4920", "the announcement never names the card to judge (JUG1)", ESC,
-     '    card_said = f"Carte à juger : {card[:8]} (console, TO JUDGE)." if card else ""\n',
+     '    card_said = f"Card to judge: {card[:8]} (console, TO JUDGE)." if card else ""\n',
      '    card_said = ""\n'),
     ("M4921", "the card does not say the mode the action was taken in (JUG1)", AGENT,
      '    mode = state.get("autonomy_mode", "") or "?"\n',

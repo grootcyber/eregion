@@ -227,7 +227,7 @@ def test_the_bot_skips_greys_and_says_who_never_a_verdict():
     assert "verdict" not in stored and stored["skipped"] and stored["status"] == "resolved"
     assert interaction.followup.sent == ["↷ Skip — skipped by **jonathan**, no verdict"]
     assert all(i.disabled for i in view.children)
-    assert bot._card_state_line(stored) == "skipped, never judged · acquittée"
+    assert bot._card_state_line(stored) == "skipped, never judged · acknowledged"
     assert bot._stale_reason(stored, "judge") == "skipped, never judged"
 
 

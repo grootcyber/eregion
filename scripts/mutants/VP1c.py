@@ -44,7 +44,7 @@ MUTANTS = [
      "        if when is not None and now - when <= timedelta(days=_RESTORE_DAYS):\n"),
     ("M6375", "a card of unknown age acted on from the bot, as one of known age (VP1c)", BOT,
      '        if kind != "judge":\n'
-     '            return "heure illisible (sans fuseau)"\n',
+     '            return "time unreadable (no time zone)"\n',
      "        pass\n"),
 ]
 TESTS = {

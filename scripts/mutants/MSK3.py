@@ -46,8 +46,8 @@ MUTANTS = [
      '        cmd_display = "glorfindel " + " ".join(self.cli_args)\n'),
     ("M5026", "a command's output posted raw in the thread: Azure's « over scope '/subscriptions/…' » "
      "(MSK3)", BOT,
-     '        short = _masked(output.strip(), esc)[:1800].replace("`", "ˋ") or "(pas de sortie)"\n',
-     '        short = output.strip()[:1800].replace("`", "ˋ") or "(pas de sortie)"\n'),
+     '        short = _masked(output.strip(), esc)[:1800].replace("`", "ˋ") or "(no output)"\n',
+     '        short = output.strip()[:1800].replace("`", "ˋ") or "(no output)"\n'),
     ("M5027", "a notice posted in the VM's thread as the store keeps it: the id its text names, in the "
      "channel — and in the fallback's Discord message (MSK3)", NOTICES,
      "    from glorfindel.chat_text import discord_code, discord_text\n    notice = _shown(notice)\n",
