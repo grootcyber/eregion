@@ -1685,7 +1685,7 @@ def _decision_draws() -> int:
         raw = os.environ.get("GLORFINDEL_DECISION_DRAWS", "")
         _console.print(
             f"[yellow]GLORFINDEL_DECISION_DRAWS={raw!r} invalide — toute action disruptive "
-            f"autonome est retenue jusqu'à correction[/yellow]"
+            f"autonome et toute levée sont retenues jusqu'à correction[/yellow]"
         )
     return value
 
@@ -1966,7 +1966,7 @@ def decide(
             more, more_responses = _confirming_draws(litellm, call, required - 1, threshold)
             draws += more
             responses += more_responses
-        d["confidence"] = learned_threshold.median(draws)      # CAL1: the decision's confidence, its draws' median
+        d["confidence"] = learned_threshold.median(draws, d["action"])   # CAL1: the median of the draws of its action
         _apply_agreement_guard(d, draws, required)
     breaker = action_breaker.judge(d, signal)    # DJA1: what goes alone, counted on the fleet; the 6th in 15 min held
 

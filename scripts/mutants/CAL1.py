@@ -6,7 +6,11 @@ release held to 5 % in place of 2 % (M8506); a lowering applied alone, no human'
 waits for a card (M8508); the floor ignored, a lowering under 0.6 (M8509); a grave technique reading a lowered
 threshold (M8510); an unreadable table that loses the decision (M8511); the release on one draw (M8512);
 `revoke_temp_access` back among the disruptive actions (M8513); an exercise judged by hand counted as the
-bench (M8514). M8503–M8514, measured by tests/unit/test_learned_threshold.py.
+bench (M8514). After the review: a release (M8561) or a compromise (M8562) reading a lowered threshold; the
+bench diluting the human errors (M8563); one unreadable card taking the table down (M8564); the median counting the
+draws of another action (M8565); an acceptance read on a pending card (M8566) or another lowering's (M8567); a
+snapshot the ceiling brought back teaching the snapshot (M8568). M8503–M8514, M8561–M8568, measured by
+tests/unit/test_learned_threshold.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -54,6 +58,36 @@ MUTANTS = [
     ("M8514", "an exercise judged by hand teaches the table as the bench (CAL1)", LT,
      '        return ("right", BENCH_WEIGHT) if apprentissage.banc_confirme(card) else None\n',
      '        return ("right", BENCH_WEIGHT) if card.get("verdict") == "right" else None\n'),
+    # Round 2 (the review of 6bd6626a): M8561–M8568.
+    ("M8561", "a release reads a lowered threshold: its recovery_complete names no technique (CAL1, review)", LT,
+     'ALWAYS_GRAVE = frozenset({"release_isolation"})\n',
+     "ALWAYS_GRAVE = frozenset()\n"),
+    ("M8562", "a compromise (COR1) reads a lowered threshold: only a grave technique keeps the base (CAL1, review)", LT,
+     "    grave = decision_queue.gravity(signal) != decision_queue.LOW or action in ALWAYS_GRAVE\n",
+     "    grave = decision_queue.grave_technique(signal) or action in ALWAYS_GRAVE\n"),
+    ("M8563", "the bench's rights dilute the human errors: a hundred exercises hide four false alarms (CAL1, review)",
+     LT,
+     '    fails = r["errors"] >= target * max(r["human_weight"], need) - _EPS and r["errors"] > 0   # the bench never dilutes\n',
+     '    fails = r["errors"] >= target * max(r["weight"], need) - _EPS and r["errors"] > 0\n'),
+    ("M8564", "one card that cannot be read takes the whole table down, and every raise with it (CAL1, review)", LT,
+     "        except Exception:                      # a field of another type: skipped, counted, said\n",
+     "        except KeyError:\n"),
+    ("M8565", "the median counts the draws that proposed another action (CAL1, review)", LT,
+     '              and (action is None or x.get("action") == action)\n',
+     ""),
+    ("M8566", "an acceptance written by hand on a card still pending is read (CAL1, review)", LT,
+     '        if c.get("status") != "resolved":      # an acceptance written on a card still pending: not `accept`\'s\n'
+     "            continue\n",
+     ""),
+    ("M8567", "an acceptance read on a card of another lowering, its key never checked (CAL1, review)", LT,
+     '        if c.get("signal_id") != key(action, float(frm), float(to)):      # another lowering\'s card\n'
+     "            continue\n",
+     ""),
+    ("M8568", "a snapshot the rule's ceiling brought back teaches the snapshot at the isolation's confidence (CAL1, "
+     "review)", LT,
+     '    if isinstance(card.get("ceiling"), dict) and card["ceiling"].get("lowered"):\n'
+     "        return None                            # the rule's ceiling brought it back: the confidence is the isolation's\n",
+     ""),
 ]
 TESTS = {
     "M8503": f"{_T}test_the_confidence_of_a_decision_is_the_median_of_its_draws",
@@ -68,4 +102,12 @@ TESTS = {
     "M8512": f"{_T}test_the_release_pays_its_draws",
     "M8513": f"{_T}test_revoke_temp_access_is_no_longer_a_disruptive_action",
     "M8514": f"{_T}test_an_exercise_not_confirmed_teaches_nothing_nor_a_card_the_code_proposed",
+    "M8561": f"{_T}test_a_release_and_a_compromise_never_read_a_lowered_threshold",
+    "M8562": f"{_T}test_a_release_and_a_compromise_never_read_a_lowered_threshold",
+    "M8563": f"{_T}test_the_bench_never_dilutes_the_errors_seen_on_real_traffic",
+    "M8564": f"{_T}test_a_card_that_cannot_be_read_is_skipped_never_the_table",
+    "M8565": f"{_T}test_the_median_is_the_one_of_the_draws_of_its_action",
+    "M8566": f"{_T}test_an_acceptance_is_read_only_on_its_card_resolved_and_keyed",
+    "M8567": f"{_T}test_an_acceptance_is_read_only_on_its_card_resolved_and_keyed",
+    "M8568": f"{_T}test_a_snapshot_the_ceiling_brought_back_never_teaches_the_snapshot",
 }

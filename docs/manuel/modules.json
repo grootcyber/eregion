@@ -1111,7 +1111,7 @@
    "id": "g-seuil-appris",
    "composant": "glorfindel",
    "poste": "g-decider",
-   "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave technique; an unreadable table keeps 0.7; the release drawn three times",
+   "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave detection or a release; the bench never dilutes the human errors; an unreadable table keeps 0.7; the release drawn three times",
    "etat": "main",
    "release": "0.6",
    "lots": [

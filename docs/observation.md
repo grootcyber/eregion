@@ -253,12 +253,20 @@ dans la fenêtre des capacités, et la carte d'une baisse proposée s'accepte d'
 - **Les tranches** : ]0 ; 0,6[, [0,6 ; 0,7[, [0,7 ; 0,8[, [0,8 ; 0,9[, [0,9 ; 1]. Une tranche est **remplie**
   à ⌈3 / cible⌉ verdicts pondérés (60 pour isoler et bloquer, 15 pour l'instantané, 150 pour la levée) ;
   elle **tient** quand elle est remplie et que son erreur reste sous la cible (5, 5, 20, 2 %) ; elle
-  **échoue** quand ses erreurs pondérées atteignent la cible sur au moins l'effectif minimal (trois erreurs
-  pondérées suffisent).
+  **échoue** quand ses erreurs pondérées atteignent la cible sur au moins l'effectif minimal de verdicts
+  humains, le poids du banc hors de ce compte (trois erreurs pondérées, quatre « wrong », suffisent : le banc,
+  qui ne dit que « right », ne les dilue jamais).
 - **Le seuil** : au-dessus de la plus haute tranche qui échoue (remonté seul, `raised`) ; sinon la plus
   basse tranche, à 0,6 ou plus, d'où toutes tiennent jusqu'à la base — proposée sur une carte
-  (`threshold_proposal`), en vigueur une fois acceptée (`lowered`), jamais pour une technique grave ;
+  (`threshold_proposal`), en vigueur une fois acceptée (`lowered`), jamais pour une détection grave (une
+  technique grave, une compromission) ni une levée ;
   sinon la base (`default`). Une table illisible : la base (`unreadable`), dit.
+
+**Ce que B4a et la console comptent encore sur la base.** « Au-dessus du seuil » (ci-dessous), les indicateurs
+de la console et les réglages de la ligne du cycle (`confidence_threshold`) lisent la base
+(`GLORFINDEL_CONFIDENCE_THRESHOLD`), pas le seuil appris par action : avec une remontée en vigueur, B4a compte
+« au-dessus du seuil » ce que la porte retient. Le seuil que la porte a vraiment appliqué est sur chaque ligne
+du cycle (`threshold_applied`). L'alignement viendra dans un lot de suivi.
 
 ### Par confiance et par provenance (B4a, #991)
 

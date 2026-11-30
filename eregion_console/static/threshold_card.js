@@ -31,15 +31,15 @@ function _thresholdCapHtml() {
   const rows = acts.map(([a, x]) => {
     const src = String((x && x.source) || '');
     const color = src === 'raised' ? 'var(--orange)' : src === 'lowered' ? 'var(--green)' : 'var(--dim)';
-    const proposed = x && x.proposed !== null && x.proposed !== undefined && src !== 'lowered'
-      ? ` · lowering to ${_attr(_thresholdPct(x.proposed))} proposed` : '';
+    const lowering = x && x.lowering !== null && x.lowering !== undefined && src !== 'lowered'
+      ? ` · lowering to ${_attr(_thresholdPct(x.lowering))} on a card` : '';
     return `<div class="cap-item" title="Target ${_attr(_thresholdPct(x && x.target))} of errors; a band needs ${Number(x && x.min_count) || 0} weighted verdicts (bench 1, human 0.8)">`
       + `${_attr(_capActionLabel(a))}: <b>${_attr(_thresholdPct(x && x.applied))}</b> <span style="color:${color}">(${_attr(src)})</span>`
-      + ` · grave ${_attr(_thresholdPct(x && x.applied_grave))}${proposed}</div>`;
+      + ` · grave ${_attr(_thresholdPct(x && x.applied_grave))}${lowering}</div>`;
   }).join('');
   const err = s.error ? `<div class="cap-line" style="color:var(--yellow)">${_attr(s.error)}</div>` : '';
   return `<div class="cap-group"><div class="cap-head">Confidence threshold per action — base ${_attr(_thresholdPct(s.base))}, floor ${_attr(_thresholdPct(s.floor))}</div>`
-    + `${err}${rows}<div class="cap-line" style="color:var(--dim)">Learned from your verdicts and the bench, never from the model's confidence: raising applies alone, lowering waits for your accept on a card; a grave technique never reads a lowered one.</div></div>`;
+    + `${err}${rows}<div class="cap-line" style="color:var(--dim)">Learned from your verdicts and the bench, never from the model's confidence: raising applies alone, lowering waits for your accept on a card; a grave detection and a release never read a lowered one.</div></div>`;
 }
 
 // The card of a lower threshold to accept: its action, the base it lowers, the bands behind it.
@@ -51,7 +51,7 @@ function _thresholdNote(e) {
   const acc = t.acceptee && typeof t.acceptee === 'object'
     ? `<div style="font-size:10px;color:var(--green)">accepted ${_attr(String(t.acceptee.at || '').slice(0, 16))} — in force while the base and the verdicts hold it</div>`
     : e.status === 'pending'
-      ? `<div style="display:flex;gap:5px;margin-top:4px" ${_on('click', 'stop')}><button class="action" title="${_attr(t.action)} then acts alone from ${_attr(_thresholdPct(t.vers))}, never for a grave technique" ${_on('click', 'acceptThreshold', String(e.id))}>✓ Accept ${_attr(_thresholdPct(t.vers))}</button></div>`
+      ? `<div style="display:flex;gap:5px;margin-top:4px" ${_on('click', 'stop')}><button class="action" title="${_attr(t.action)} then acts alone from ${_attr(_thresholdPct(t.vers))}, never on a grave detection" ${_on('click', 'acceptThreshold', String(e.id))}>✓ Accept ${_attr(_thresholdPct(t.vers))}</button></div>`
       : `<div style="font-size:10px;color:var(--dim)">left: nothing is lowered</div>`;
   return `<div class="esc-context" style="margin:4px 0;font-size:10px">⚖ lower threshold · <b>${_attr(t.action)}</b> ${_attr(_thresholdPct(t.base))} → ${_attr(_thresholdPct(t.vers))}`
     + ` <span style="color:var(--dim)">(target ${_attr(_thresholdPct(t.target))}, ${Number(t.min_count) || 0} weighted verdicts a band, floor ${_attr(_thresholdPct(t.floor))})</span>`

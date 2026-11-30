@@ -78,6 +78,16 @@ def test_the_confidence_of_a_decision_is_the_median_of_its_draws():
     assert lt.median([{"action": "snapshot", "confidence": 0.6}]) == 0.6
 
 
+def test_the_median_is_the_one_of_the_draws_of_its_action():
+    """M8565: the draws that proposed another action counted — isolate 0.9, nothing 0.3, block 0.4 gave 0.4."""
+    draws = [{"action": "isolate_vm", "confidence": 0.9}, {"action": "", "confidence": 0.3},
+             {"action": "block_suspicious_ip", "confidence": 0.4}]
+    assert lt.median(draws, "isolate_vm") == 0.9
+    draws += [{"action": "isolate_vm", "confidence": 0.7}]
+    assert lt.median(draws, "isolate_vm") == pytest.approx(0.8)
+    assert lt.median([{"action": "isolate_vm", "confidence": 0.9, "error": "x"}], "isolate_vm") == 0.9
+
+
 @pytest.mark.usefixtures("rules_without_ceiling", "notified")
 def test_decide_records_the_median_on_the_cycle_and_the_card():
     from tests.unit.test_decision_stability import Model, _autonomous, _llm, _respond
@@ -152,15 +162,19 @@ def test_a_band_lowers_only_on_its_minimal_count():
     assert lt.learned(rows, 0.7) == (0.7, 0.6)
 
 
-@pytest.mark.parametrize("action, held, failed", [
-    ("isolate_vm", 78, 75), ("block_suspicious_ip", 78, 75), ("snapshot", 18, 15), ("release_isolation", 198, 195)])
-def test_each_action_holds_its_own_target(action, held, failed):
-    """M8506: the release held to 5 %. Five human errors (4 weighted) in [0.6, 0.7), and the bench's rights."""
-    wrong = [_card(action=action, verdict="wrong") for _ in range(5)]
-    ok = lt.table(wrong + [_card(action=action, bench=True) for _ in range(held)])[action]
+@pytest.mark.parametrize("action, humans, held, failed", [
+    ("isolate_vm", 200, 9, 10), ("block_suspicious_ip", 200, 9, 10), ("snapshot", 40, 7, 8),
+    ("release_isolation", 400, 7, 8)])
+def test_each_action_holds_its_own_target(action, humans, held, failed):
+    """M8506: the release held to 5 %. Human verdicts in [0.6, 0.7): just under the target, the band holds; at it,
+    it fails."""
+    def cards(wrong):
+        return ([_card(action=action, verdict="wrong") for _ in range(wrong)]
+                + [_card(action=action) for _ in range(humans - wrong)])
+    ok = lt.table(cards(held))[action]
     assert lt.learned(ok, 0.7) == (0.7, 0.6)
     assert _band(ok, "[0.6, 0.7)")["error_rate"] < lt.TARGETS[action]
-    ko = lt.table(wrong + [_card(action=action, bench=True) for _ in range(failed)])[action]
+    ko = lt.table(cards(failed))[action]
     assert lt.learned(ko, 0.7) == (0.7, None) and _band(ko, "[0.6, 0.7)")["fails"]
 
 
@@ -175,6 +189,17 @@ def test_raising_applies_alone_and_is_said():
     th = lt.for_decision("isolate_vm", RANSOM, 0.7)                         # a grave technique: raised all the same
     assert float(th) == lt.ABOVE_ALL and "no confidence" in th.said
     assert lt.passe()["remontes"] == {"isolate_vm": lt.ABOVE_ALL}
+
+
+def test_the_bench_never_dilutes_the_errors_seen_on_real_traffic():
+    """M8563: the bench's rights counted against the human errors — a hundred exercises hid four false alarms."""
+    wrong = [_card(confidence=0.75, verdict="wrong") for _ in range(4)]
+    rows = lt.table(wrong + [_card(confidence=0.75, bench=True) for _ in range(100)])["isolate_vm"]
+    band = _band(rows, "[0.7, 0.8)")
+    assert band["filled"] and band["human_weight"] == pytest.approx(3.2) and band["fails"]
+    assert lt.learned(rows, 0.7) == (0.8, None)
+    rows = lt.table([_card(verdict="wrong")] + [_card(bench=True) for _ in range(60)])["isolate_vm"]
+    assert lt.learned(rows, 0.7) == (0.7, 0.6)            # the bench still fills a band for a lowering
 
 
 def test_three_errors_are_not_a_raise_four_are():
@@ -264,6 +289,77 @@ def test_a_grave_technique_never_reads_a_lowered_threshold():
     assert float(lt.for_decision("isolate_vm", {"ttp": "T1486.001"}, 0.7)) == 0.7
     s = lt.state()["actions"]["isolate_vm"]
     assert (s["applied"], s["applied_grave"], s["source"]) == (0.6, 0.7, "lowered")
+
+
+def test_a_release_and_a_compromise_never_read_a_lowered_threshold():
+    """M8561: a release read the lowering (its recovery_complete names no technique). M8562: a compromise (COR1, the
+    RulePoller's critical) read it."""
+    _write([_card(bench=True) for _ in range(60)])
+    [cid] = lt.passe()["cartes"]
+    lt.accept(cid)
+    compromise = {"ttp": "T1110", "event": "detection", "severity": "critical",
+                  "context": {"run_id": "watch-ssh-brute-force-1", "rule_name": "ssh-brute-force"}}
+    th = lt.for_decision("isolate_vm", compromise, 0.7)
+    assert float(th) == 0.7 and th.etat["grave"] is True
+    assert float(lt.for_decision("isolate_vm", {**compromise, "severity": "high"}, 0.7)) == 0.6
+    escalations._STORE.write_text("")
+    _write([_card(action="release_isolation", bench=True) for _ in range(150)])
+    rows = lt.table(escalations.all_escalations())["release_isolation"]
+    assert lt.learned(rows, 0.7) == (0.7, 0.6)                 # the table would hold it…
+    assert lt.passe()["cartes"] == []                           # … never proposed
+    release = {"ttp": "", "event": "recovery_complete", "severity": "low"}
+    th = lt.for_decision("release_isolation", release, 0.7)
+    assert float(th) == 0.7 and th.etat["grave"] is True and th.etat["lowering"] is None
+    s = lt.state()["actions"]["release_isolation"]
+    assert (s["applied"], s["applied_grave"], s["lowering"]) == (0.7, 0.7, None)
+
+
+def test_a_card_that_cannot_be_read_is_skipped_never_the_table():
+    """M8564: one card whose action is a list took every raise down with the table."""
+    _write([_card(confidence=0.75, verdict="wrong") for _ in range(4)])
+    _write([_card(action=["isolate_vm"]), _card(escalation_type=["low_confidence"])])
+    th = lt.for_decision("isolate_vm", BRUTE, 0.7)
+    assert float(th) == 0.8 and th.etat["source"] == "raised" and th.etat["unread"] == 2
+    s = lt.state()
+    assert s["unread"] == 2 and "2 card(s) could not be read" in s["error"]
+    assert s["actions"]["isolate_vm"]["applied"] == 0.8
+
+
+def test_a_snapshot_the_ceiling_brought_back_never_teaches_the_snapshot():
+    """M8568: its confidence is the isolation's the model proposed."""
+    ceiling = {"rule": "ransomware-disk-write", "proposed": "isolate_vm", "confidence": 0.75, "lowered": "snapshot"}
+    assert lt.outcome(_card(action="snapshot", verdict="wrong", ceiling=ceiling)) is None
+    assert lt.outcome(_card(action="snapshot", verdict="wrong")) == ("wrong", 0.8)
+
+
+def test_an_acceptance_is_read_only_on_its_card_resolved_and_keyed():
+    """M8566: an acceptance written by hand on a pending card read. M8567: one on another lowering's card."""
+    _write([_card(bench=True) for _ in range(60)])
+    [cid] = lt.passe()["cartes"]
+    lines, i, e = escalations._one_card(cid)
+    e["threshold"]["acceptee"] = {"at": "2026-11-30T00:00:00+00:00", "note": "by hand"}
+    lines[i] = json.dumps(e)
+    escalations._write_lines(lines)
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.7          # still pending: not accept's
+    e["status"], e["signal_id"] = "resolved", "threshold-0000000000000000"
+    lines[i] = json.dumps(e)
+    escalations._write_lines(lines)
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.7          # resolved, another key
+    e["signal_id"] = lt.key("isolate_vm", 0.7, 0.6)
+    lines[i] = json.dumps(e)
+    escalations._write_lines(lines)
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.6
+
+
+def test_the_console_accepts_on_the_base_written_on_the_card(monkeypatch):
+    """The console's environment may not carry the watch's base: the card's is the one accepted, and the watch
+    applies it only under that base."""
+    _write([_card(bench=True) for _ in range(60)])
+    [cid] = lt.passe()["cartes"]
+    monkeypatch.setenv("GLORFINDEL_CONFIDENCE_THRESHOLD", "0.9")              # the console's own, another
+    lt.accept(cid)
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.6
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.9)) == 0.9
 
 
 def test_an_unreadable_table_keeps_the_base_and_says_it(monkeypatch):
@@ -393,7 +489,7 @@ def test_the_console_reads_the_state_and_accepts_with_the_token():
     [cid] = lt.passe()["cartes"]
     client = console()
     s = client.get("/api/thresholds").json()
-    assert s["base"] == 0.7 and s["actions"]["isolate_vm"]["proposed"] == 0.6
+    assert s["base"] == 0.7 and s["actions"]["isolate_vm"]["lowering"] == 0.6
     assert console(token=None).get("/api/thresholds").status_code in (401, 403)
     url = f"/api/escalations/{cid}/threshold/accept"
     assert console(token=None).post(url, json={}).status_code in (401, 403)
@@ -425,6 +521,19 @@ def test_the_console_card_and_popover_are_escaped():
 def test_the_threshold_card_is_no_decision_in_the_console_either():
     from tests.unit.test_console import _js_set
     assert lt.CARD_TYPE in _js_set("_NOT_DECISIONS")
+
+
+def test_the_harness_decides_on_an_empty_card_store(monkeypatch):
+    """Its measures never depend on the verdicts of the host that runs it (scripts/llm_smoke.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("llm_smoke_cal1", ROOT / "scripts" / "llm_smoke.py")
+    smoke = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(smoke)
+    _write([_card(confidence=0.75, verdict="wrong") for _ in range(4)])
+    assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.8
+    monkeypatch.setattr(escalations, "_STORE", escalations._STORE)          # restored after the test
+    smoke._empty_card_store()
+    assert not escalations._STORE.exists() and float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.7
 
 
 def test_the_report_says_each_action_s_threshold():

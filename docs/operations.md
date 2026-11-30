@@ -3385,6 +3385,13 @@ Rien n'est lancé, donc rien n'est payé, dans quatre cas :
 - `--attest` est passé sans référence, ou avec une référence qui ne correspond pas (runs,
   modèles).
 
+**Depuis CAL1 (#1323)**, deux choses changent dans ce que mesure le harnais. La confiance qu'il compte
+est **la médiane des tirages** qui proposent l'action de la décision, et non plus celle du premier : une
+mesure d'avant CAL1 et une d'après ne se comparent pas directement sur la confiance. Et le harnais
+décide sur **un magasin de cartes vide et temporaire** (`scripts/llm_smoke.py`, `_empty_card_store`) : le
+seuil appris par action lit les cartes, et les mesures ne dépendent jamais des verdicts de l'hôte qui le
+lance. La porte y applique donc la base (`GLORFINDEL_CONFIDENCE_THRESHOLD`) à chaque action.
+
 Sans `ATTEST`, `make llm-compare` reste la comparaison d'un seul passage. Ensuite,
 `make imladris-start REF=<tag>`, ou la release publiée que le CD déploie
 (`infra/glorfindel-host/README.md`). Un test (`tests/unit/test_dependency_lock.py`) échoue si une

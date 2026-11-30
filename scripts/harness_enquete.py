@@ -327,7 +327,8 @@ def _resume(e: loop.Enquete, budget: loop.Budget) -> dict:
 def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay: float,
            base: knowledge.Base, passe: list | None = None, now_s: int | None = None) -> dict:
     """One run of one case: the loop on its recorded reads, then today's decide on what it read — and,
-    under MEM-H (`passe`), the precedents a memory gives (scripts/harness_precedents.py: C5, C6)."""
+    under MEM-H (`passe`), the precedents a memory gives (scripts/harness_precedents.py: C5, C6). `decide` reads an
+    empty, temporary card store (`llm_smoke._empty_card_store`, CAL1): the learned threshold never the host's."""
     at = _quand(case.get("at")) or AT
     now = at + timedelta(seconds=now_s if now_s is not None else case.get("now_s", 600))
     ref = ref_.lire_dict(case["reference"]) if case.get("reference") else None

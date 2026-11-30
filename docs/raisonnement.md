@@ -58,7 +58,7 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 - **La porte de confiance apprend, sans jamais lire la confiance** (CAL1) : la confiance d'une décision
   est la médiane de ses tirages ; chaque action a son seuil, tiré des verdicts humains et du banc
   confirmé ; remonter s'applique seul, baisser attend un humain sur une carte, jamais sous 0,6 ni pour
-  une technique grave (§2.7).
+  une détection grave ou une levée (§2.7).
 - **La mesure** : le harnais (`make llm-compare`) note l'intégration, le jugement et les erreurs
   surconfiantes, et la latence, les jetons et le coût de chaque appel (HRN1) ; il atteste chaque verrou de dépendances pour le CD d'Imladris (anciennement H0) ; le
   rapport d'observation mesure la calibration sur les cartes jugées (§8).
@@ -586,7 +586,7 @@ le banc ont dit des décisions passées, **jamais sur la confiance du modèle** 
 de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFINDEL_CONFIDENCE_THRESHOLD`
 (0,7 par défaut) reste **la base** : tant qu'une tranche n'a pas assez de verdicts, c'est elle.
 
-- **La confiance d'une décision** est la médiane de ses tirages (`learned_threshold.median`, appelée par
+- **La confiance d'une décision** est la médiane de ses tirages qui proposent son action (`learned_threshold.median`, appelée par
   `decide` après les tirages), un appel en échec laissé de côté. Avant CAL1, la carte, la ligne du cycle
   et le rapport lisaient le premier tirage. La porte juge toujours le premier tirage avant de payer les
   autres, et chaque tirage de confirmation à son tour : l'accord demande que tous passent le seuil, la
@@ -596,9 +596,11 @@ de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFIND
   vérité d'une carte se lit par `apprentissage.verite` (ENQ6a) ; un exercice non confirmé n'apprend rien.
 - **Les cibles d'erreur** : isoler 5 %, bloquer 5 %, instantané 20 %, lever 2 %. **L'effectif minimal**
   d'une tranche, ⌈3 / cible⌉ (60, 60, 15, 150 verdicts pondérés) : la règle de trois.
-- **L'asymétrie** (la même qu'au §3.4 de la note de l'enquête) : trois erreurs pondérées dans une tranche
+- **L'asymétrie** (la même qu'au §3.4 de la note de l'enquête) : trois erreurs pondérées de verdicts humains
+  (quatre « wrong »), le poids du banc hors de ce compte (il ne dit que « right »), dans une tranche
   remontent le seuil au-dessus d'elle, seul, et c'est dit ; une baisse est une carte qu'un humain accepte.
-- **Le plancher**, 0,6 ; **une technique grave** ne lit jamais un seuil abaissé ; **une table illisible**
+- **Le plancher**, 0,6 ; **une détection grave** (une technique grave, une compromission) **et toute levée** ne
+  lisent jamais un seuil abaissé ; une carte illisible est sautée et comptée ; **une table illisible**
   garde la base, et le dit.
 
 ```mermaid
@@ -606,12 +608,12 @@ flowchart TB
     V["les verdicts humains (0,8)<br/>le banc confirmé, VP1 (1,0)"] --> T["la table par action<br/>et par tranche de confiance"]
     M["la confiance du modèle"] -. "jamais une vérité" .-> T
     T --> L{"learned : la plus basse confiance<br/>où l'erreur reste sous la cible,<br/>sur des tranches remplies (⌈3 / cible⌉)"}
-    L -->|"une tranche échoue<br/>(trois erreurs pondérées)"| R["remonter : s'applique seul,<br/>dit sur la carte, la ligne, la watch"]
+    L -->|"une tranche échoue<br/>(trois erreurs pondérées<br/>de verdicts humains)"| R["remonter : s'applique seul,<br/>dit sur la carte, la ligne, la watch"]
     L -->|"des tranches tiennent<br/>sous la base"| P["baisser : une carte<br/>threshold_proposal"]
     P -->|"un humain accepte"| A["le seuil abaissé, jamais sous 0,6 ;<br/>tant que la base et la table le tiennent"]
     L -->|"rien de rempli,<br/>ou la table illisible"| B["la base (0,7)"]
     R --> G["la porte de decide,<br/>au seuil de l'action"]
-    A -->|"jamais une technique grave"| G
+    A -->|"jamais une détection grave<br/>ni une levée"| G
     B --> G
     classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00

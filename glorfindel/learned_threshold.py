@@ -3,7 +3,8 @@ confidence itself (the maintainer's decisions of 23/11 and 29/11; `docs/design/e
 docs/raisonnement.md, « La porte de confiance apprise » ; docs/observation.md, « Le seuil appris »).
 
 **The confidence of a decision is the median of its draws** (`median`): the first draw and the confirming ones
-of D-1, a failed call left out (it gave none). Before CAL1 the card, the cycle line and the report carried the
+of D-1 that propose the decision's action, a failed call left out (it gave none) — the first draw's alone when no
+other does. Before CAL1 the card, the cycle line and the report carried the
 first draw's. The gate still judges each draw as it comes — the first before the draws are paid, each confirming
 one in `_confirming_draws` — and the agreement asks every draw above the threshold: the median of an agreed
 decision is above it by construction.
@@ -11,7 +12,10 @@ decision is above it by construction.
 **The table** (`table`), one per action of `TARGETS`, by band of confidence (`BANDS`), drawn from the cards
 alone — no call to the cloud, none to the model:
 - a card counts when it carries a decision of the model on one of these actions, at a confidence its verdict
-  judged (`calibration.judged_confidence`, B4a) — never a card whose action the code proposed (`CODE_PROPOSED`);
+  judged (`calibration.judged_confidence`, B4a) — never a card whose action the code proposed (`CODE_PROPOSED`),
+  nor a snapshot the rule's ceiling brought back from the model's isolation (`ceiling.lowered`: its confidence is
+  the isolation's); a card that cannot be read (a field of another type) is skipped and counted (`unread`), said,
+  and never takes the table down;
 - **its truth is read by `apprentissage.verite`** (ENQ6a), never from the confidence: after a gesture (isolate,
   block, snapshot), a false alarm is an error, and so is an action too strong — the attack was real, the gesture
   was not the right one —, and a « wrong » whose cause is unsaid (one of the two: the side to err on); after a
@@ -26,8 +30,11 @@ alone — no call to the cloud, none to the model:
 - **the minimal count of a band** (`min_count`) is ⌈3 / target⌉ weighted cards — 60, 60, 15, 150: the rule of
   three, the fewest decisions without an error for which the error's upper bound at 95 % is the target. Under it,
   a band says nothing that lowers;
-- **a band fails** when its weighted errors reach the target over at least that count — three weighted errors
-  in a band raise the threshold above it, whatever its count: tightening needs less proof than relaxing;
+- **a band fails** when its weighted errors reach the target over at least that count of **human verdicts** —
+  the bench's weight left out of that count: an exercise is a real attack, it only ever says « right », and it
+  would dilute the errors seen on real traffic. Three weighted errors (four human « wrong ») in a band raise the
+  threshold above it, whatever the bench says there: tightening needs less proof than relaxing. The bench still
+  fills the bands and weighs more where it knows something — for a lowering;
 - **raising applies alone, and is said** (the watch's console, the cycle line, the report): the threshold goes
   above the highest band that fails — above all of them (`ABOVE_ALL`) when the last one does: that action never
   goes alone;
@@ -36,8 +43,13 @@ alone — no call to the cloud, none to the model:
 - **the floor** (`FLOOR`, 0.6): one band under the default 0.7, never more. Below it, the model doubts as much as
   it believes — the harness of 24/11 measured 0.45 to 0.62 where a memory said benign and the gate held it —:
   no verdict makes it act alone there;
-- **a grave technique never reads a lowered threshold** (`decision_queue.grave_technique`): the raise applies to
-  it, never the accepted lowering;
+- **a grave detection never reads a lowered threshold** — a technique of `GRAVE_TTPS` or a compromise (COR1),
+  `decision_queue.gravity` above LOW — **nor any release** (`ALWAYS_GRAVE`: its `recovery_complete` carries no
+  technique; the release after a restore waits as a grave one in `decision_queue` too, whatever its technique): the
+  raise applies to them, never the accepted lowering — and no lowering of the release is ever proposed;
+- **an acceptance is read only on its card as `accept` writes it**: resolved, its key the one of its action, its
+  base and its lowering (`key`); the console accepts on the base written on the card, the watch applies it only
+  under that same base;
 - **an unreadable table keeps the base** (0.7 by default), and says so; a malformed base holds every action, as
   before (G2).
 
@@ -72,6 +84,8 @@ CARD_TYPE = "threshold_proposal"
 FIELD = "threshold"
 # The cards whose action the code proposed, never the model's: its confidence judged another action.
 CODE_PROPOSED = frozenset({"floor_proposal", "lateral_source", CARD_TYPE})
+# The actions that never read a lowered threshold, whatever their detection: the release (its signal names no technique).
+ALWAYS_GRAVE = frozenset({"release_isolation"})
 REPROPOSE_AFTER = timedelta(days=30)   # a lowering left (not accepted) is not proposed again before
 DEFAULT, RAISED, LOWERED, MALFORMED, UNREADABLE = "default", "raised", "lowered", "malformed", "unreadable"
 NOTE_MAX = 300
@@ -82,10 +96,11 @@ def min_count(action: str) -> int:
     return math.ceil(3.0 / TARGETS[action] - _EPS)
 
 
-def median(draws: list[dict]) -> float:
-    """The confidence of a decision: the median of its draws' — a failed call gave none, left out. The first
-    draw's alone when no other answered (one draw, or none asked)."""
+def median(draws: list[dict], action: str | None = None) -> float:
+    """The confidence of a decision: the median of its draws' that propose `action` (any, when None) — a failed
+    call gave none, left out. The first draw's alone when no other answered (one draw, or none asked)."""
     values = [float(x["confidence"]) for x in draws if isinstance(x, dict) and not x.get("error")
+              and (action is None or x.get("action") == action)
               and isinstance(x.get("confidence"), (int, float)) and not isinstance(x.get("confidence"), bool)]
     if not values:
         return float(draws[0].get("confidence") or 0.0) if draws else 0.0
@@ -102,6 +117,8 @@ def outcome(card: dict) -> tuple[str, float] | None:
         return None
     if card.get("escalation_type") in CODE_PROPOSED or not escalations.is_decision(card):
         return None
+    if isinstance(card.get("ceiling"), dict) and card["ceiling"].get("lowered"):
+        return None                            # the rule's ceiling brought it back: the confidence is the isolation's
     if calibration.judged_confidence(card) is None:
         return None
     if card.get("source") == "exercise":       # only the bench confirmed (VP1): the declared attack, its decision
@@ -125,28 +142,42 @@ def band_of(confidence: float) -> str:
 
 
 def _row(label: str, bottom: float, top: float) -> dict:
-    return {"band": label, "bottom": bottom, "top": top, "weight": 0.0, "errors": 0.0, "cards": 0, "bench": 0}
+    return {"band": label, "bottom": bottom, "top": top, "weight": 0.0, "human_weight": 0.0, "errors": 0.0,
+            "cards": 0, "bench": 0}
 
 
 def table(cards) -> dict[str, list[dict]]:
-    """Per action, its bands: the weighted count, the weighted errors, the cards, those of the bench."""
+    """Per action, its bands: the weighted count, the human verdicts' part, the weighted errors, the cards, those of
+    the bench."""
+    return table_read(cards)[0]
+
+
+def table_read(cards) -> tuple[dict[str, list[dict]], int]:
+    """`table`, and the count of the cards that could not be read — each skipped, never the table taken down."""
     from glorfindel import calibration
     out = {a: [_row(*b) for b in BANDS] for a in ACTIONS}
+    unread = 0
     for card in cards or ():
-        taught = outcome(card)
-        if taught is None:
+        try:
+            taught = outcome(card)
+            if taught is None:
+                continue
+            said, weight = taught
+            label = band_of(calibration.judged_confidence(card))
+        except Exception:                      # a field of another type: skipped, counted, said
+            unread += 1
             continue
-        said, weight = taught
-        label = band_of(calibration.judged_confidence(card))
         row = next(r for r in out[card["action"]] if r["band"] == label)
+        bench = card.get("source") == "exercise"
         row["weight"] += weight
+        row["human_weight"] += 0.0 if bench else weight
         row["errors"] += weight if said == "wrong" else 0.0
         row["cards"] += 1
-        row["bench"] += card.get("source") == "exercise"
+        row["bench"] += bench
     for action, rows in out.items():
         for r in rows:
             r.update(_judged(r, action))
-    return out
+    return out, unread
 
 
 def _judged(r: dict, action: str) -> dict:
@@ -154,7 +185,7 @@ def _judged(r: dict, action: str) -> dict:
     target, need = TARGETS[action], min_count(action)
     filled = r["weight"] >= need - _EPS
     rate = r["errors"] / r["weight"] if r["weight"] > 0 else None
-    fails = r["errors"] >= target * max(r["weight"], need) - _EPS and r["errors"] > 0
+    fails = r["errors"] >= target * max(r["human_weight"], need) - _EPS and r["errors"] > 0   # the bench never dilutes
     return {"filled": filled, "error_rate": rate, "fails": fails,
             "holds": filled and not fails and rate is not None and rate < target}
 
@@ -205,16 +236,24 @@ def accepted(cards, action: str, base: float) -> float | None:
         if not isinstance(t, dict) or not isinstance(t.get("acceptee"), dict) or t.get("action") != action:
             continue
         to, frm = t.get("vers"), t.get("base")
-        if (isinstance(to, (int, float)) and not isinstance(to, bool) and isinstance(frm, (int, float))
+        if not (isinstance(to, (int, float)) and not isinstance(to, bool) and isinstance(frm, (int, float))
                 and abs(frm - base) < _EPS and FLOOR - _EPS <= to < base):
-            out = float(to)
+            continue
+        if c.get("status") != "resolved":      # an acceptance written on a card still pending: not `accept`'s
+            continue
+        if c.get("signal_id") != key(action, float(frm), float(to)):      # another lowering's card
+            continue
+        out = float(to)
     return out
 
 
 def applied(action: str, rows: list[dict], cards, base: float, grave: bool) -> tuple[float, str, dict]:
     """(the threshold the gate applies, its source, what the table says) for `action` (the module's docstring)."""
     raised, lower = learned(rows, base)
-    said = {"raised": raised if raised > base else None, "proposed": lower}
+    grave = grave or action in ALWAYS_GRAVE
+    if action in ALWAYS_GRAVE:
+        lower = None                           # never lowered: nothing to propose
+    said = {"raised": raised if raised > base else None, "lowering": lower}
     if raised > base:
         return raised, RAISED, said
     to = accepted(cards, action, base)
@@ -230,7 +269,8 @@ def for_decision(action, signal: dict, base: float) -> Threshold:
     base, said. Never raises."""
     from glorfindel import decision_queue, escalations
     action = str(action or "")
-    grave = decision_queue.grave_technique(signal if isinstance(signal, dict) else {})
+    signal = signal if isinstance(signal, dict) else {}
+    grave = decision_queue.gravity(signal) != decision_queue.LOW or action in ALWAYS_GRAVE
     etat = {"action": action, "base": base if math.isfinite(base) else None, "source": DEFAULT, "grave": grave}
     if not math.isfinite(base):
         return Threshold(base, {**etat, "applied": None, "source": MALFORMED})
@@ -238,12 +278,13 @@ def for_decision(action, signal: dict, base: float) -> Threshold:
         return Threshold(base, {**etat, "applied": base})
     try:
         cards = escalations.all_escalations()
-        value, source, said = applied(action, table(cards)[action], cards, base, grave)
+        t, unread = table_read(cards)
+        value, source, said = applied(action, t[action], cards, base, grave)
     except Exception as exc:                  # never a decision lost to its table: the base, said
         why = f"{type(exc).__name__}: {str(exc)[:120]}"
         return Threshold(base, {**etat, "applied": base, "source": UNREADABLE, "why": why},
                          f" (the learned threshold's table is unreadable — {why}: the base {base:.0%} applies)")
-    etat.update(applied=value, source=source, **said)
+    etat.update(applied=value, source=source, unread=unread, **said)
     if source == RAISED:
         return Threshold(value, etat, f" (threshold for {action} raised alone by the calibration to {pct(value)}: "
                                       f"a band of its confidence was judged wrong past its target, "
@@ -269,13 +310,17 @@ def state(cards=None) -> dict:
         return out
     try:
         cards = escalations.all_escalations() if cards is None else cards
-        t = table(cards)
+        t, out["unread"] = table_read(cards)
+        if out["unread"]:
+            out["error"] = (f"{out['unread']} card(s) could not be read (a field of another type): skipped, the table "
+                            "computed without them")
         for a in ACTIONS:
             value, source, said = applied(a, t[a], cards, base, grave=False)
             grave, _, _ = applied(a, t[a], cards, base, grave=True)
             out["actions"][a] = {"target": TARGETS[a], "min_count": min_count(a), "applied": value,
                                  "applied_grave": grave, "source": source, **said,
-                                 "bands": [{k: r[k] for k in ("band", "weight", "errors", "cards", "bench",
+                                 "bands": [{k: r[k] for k in ("band", "weight", "human_weight", "errors", "cards",
+                                                              "bench",
                                                               "filled", "error_rate", "holds", "fails")}
                                            for r in t[a]]}
     except Exception as exc:
@@ -292,12 +337,12 @@ def lines(s: dict) -> list[str]:
     if s.get("base") is None:
         return [f"Learned threshold: {s.get('error') or 'base unreadable'}"]
     out = [f"Learned threshold (CAL1): base {s['base']:.0%}, floor {s['floor']:.0%} — raising applies alone, "
-           "lowering waits for a human on a card; a grave technique never reads a lowered one"]
+           "lowering waits for a human on a card; a grave detection and a release never read a lowered one"]
     if s.get("error"):
         out.append(s["error"])
     for a, x in (s.get("actions") or {}).items():
         filled = sum(1 for b in x.get("bands") or () if b.get("filled"))
-        extra = (f" · lowering to {x['proposed']:.0%} proposed" if x.get("proposed") is not None
+        extra = (f" · lowering to {x['lowering']:.0%} on a card" if x.get("lowering") is not None
                  and x.get("source") != LOWERED else "")
         out.append(f"  {a}: {pct(x['applied'])} ({x['source']}; grave {pct(x['applied_grave'])}) · target "
                    f"{x['target']:.0%} · {filled} band(s) filled (each at {x['min_count']} weighted verdicts){extra}")
@@ -318,12 +363,17 @@ def _when(value) -> datetime | None:
     return at if at.tzinfo is not None else None
 
 
+def _field(c: dict) -> dict:
+    t = c.get(FIELD) if isinstance(c, dict) else None
+    return t if isinstance(t, dict) else {}
+
+
 def _deja(cards, sid: str, now: datetime) -> bool:
     """A card of this lowering is pending, accepted, or left less than `REPROPOSE_AFTER` ago."""
     for c in cards or ():
         if not isinstance(c, dict) or c.get("signal_id") != sid or c.get("escalation_type") != CARD_TYPE:
             continue
-        if c.get("status") == "pending" or isinstance((c.get(FIELD) or {}).get("acceptee"), dict):
+        if c.get("status") == "pending" or isinstance(_field(c).get("acceptee"), dict):
             return True
         left = _when(c.get("resolved_at"))
         if left is None or now - left < REPROPOSE_AFTER:
@@ -364,17 +414,17 @@ def _passe(now: datetime) -> dict:
         sid = key(action, base, lower) if lower is not None else ""
         for c in cards:
             if (c.get("escalation_type") == CARD_TYPE and c.get("status") == "pending"
-                    and (c.get(FIELD) or {}).get("action") == action and c.get("signal_id") != sid):
+                    and _field(c).get("action") == action and c.get("signal_id") != sid):
                 escalations.resolve(str(c.get("id")), RETIREE)
                 done["fermees"].append(str(c.get("id")))
-        if lower is None or _deja(cards, sid, now):
+        if lower is None or action in ALWAYS_GRAVE or _deja(cards, sid, now):
             continue
         p = _proposal(action, base, lower, t[action])
         reason = (f"The calibration holds a lower threshold for {action}: {lower:.0%} in place of {base:.0%}. Every "
                   f"band from {lower:.0%} up to {base:.0%} has at least {min_count(action)} weighted verdicts (the "
                   f"bench weighs 1, a human verdict 0.8) and an error under {TARGETS[action]:.0%}. Accepting it lets "
-                  f"{action} go alone from {lower:.0%}, never under the floor ({FLOOR:.0%}); a grave technique "
-                  "keeps the base; it lapses if the base changes or the table no longer holds it. It applies "
+                  f"{action} go alone from {lower:.0%}, never under the floor ({FLOOR:.0%}); a grave detection "
+                  "(a grave technique, a compromise) keeps the base; it lapses if the base changes or the table no longer holds it. It applies "
                   "nothing alone.")
         done["cartes"].append(escalations.record(
             signal_id=sid, resource_id=f"~/.glorfindel/threshold/{action}", action="", escalation_type=CARD_TYPE,
@@ -395,21 +445,22 @@ def accept(escalation_id: str, note: str = "") -> dict:
 def _accept(escalation_id: str, note: str) -> dict:
     import json
     from glorfindel import escalations
-    from glorfindel.config import confidence_threshold
     lines_, i, e = escalations._one_card(escalation_id)
     t = e.get(FIELD)
     if e.get("escalation_type") != CARD_TYPE or not isinstance(t, dict) or t.get("action") not in TARGETS:
         raise ValueError("the card proposes no threshold")
     if t.get("acceptee") or e.get("status") != "pending":
         raise ValueError("the lowering was accepted or left already")
-    base, to = confidence_threshold(), t.get("vers")
-    if not math.isfinite(base) or not isinstance(t.get("base"), (int, float)) or abs(t["base"] - base) > _EPS:
-        raise ValueError("the base threshold changed since the card was written: nothing is lowered")
+    # The base written on the card, the watch's: the console's own environment may not carry it. The watch applies the
+    # acceptance only under that same base (`accepted`).
+    base, to = t.get("base"), t.get("vers")
+    if isinstance(base, bool) or not isinstance(base, (int, float)) or not math.isfinite(base) or not 0 <= base <= 1:
+        raise ValueError("the card's base threshold cannot be read: nothing is lowered")
     if not isinstance(to, (int, float)) or isinstance(to, bool) or not FLOOR - _EPS <= to < base:
         raise ValueError(f"the lowering is out of its bounds (the floor {FLOOR:.0%}, under the base)")
     cards = [c for ln in lines_ if (c := escalations._card_of(ln)) is not None]
     _, lower = learned(table(cards)[t["action"]], base)
-    if lower is None or lower > to + _EPS:
+    if lower is None or lower > to + _EPS or e.get("signal_id") != key(t["action"], float(base), float(to)):
         raise ValueError("the calibration no longer holds this lowering: nothing is lowered")
     now = datetime.now(timezone.utc).isoformat()
     t["acceptee"] = {"at": now, "note": str(note or "")[:NOTE_MAX]}
