@@ -3483,7 +3483,7 @@ def test_a_perimeter_block_notes_its_pair_before_writing_it(monkeypatch):
     connector = AzureConnector(dry_run=False)
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "Subnet-NSG"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "Subnet-NSG"))
     net = MagicMock()
     net.security_rules.list.return_value = []
     net.security_rules.begin_create_or_update.side_effect = RuntimeError("429 after the write")
@@ -3505,7 +3505,7 @@ def test_a_journal_that_cannot_be_written_never_stops_the_block(monkeypatch, cap
     connector = AzureConnector(dry_run=False)
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "subnet-nsg"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "subnet-nsg"))
     net = MagicMock()
     net.security_rules.list.return_value = []
     connector._network = net
@@ -3554,7 +3554,7 @@ def test_a_journal_that_is_not_a_regular_file_is_never_followed(monkeypatch, cap
     connector = AzureConnector(dry_run=False)
     monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
     monkeypatch.setattr(connector, "_get_primary_nic_id", lambda rg, vm: "nic-id")
-    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic: ("rg", "subnet-nsg"))
+    monkeypatch.setattr(connector, "_get_subnet_nsg", lambda nic, into=None: ("rg", "subnet-nsg"))
     net = MagicMock()
     net.security_rules.list.return_value = []
     connector._network = net

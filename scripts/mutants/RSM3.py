@@ -31,8 +31,9 @@ _REG = "tests/unit/test_invariant_regressions.py::"
 _AT_HOME = ('            reach: dict = {"off": []}        # its NSG off the VM\'s subnet: gone there, never bypassed '
             '(RSM3, #1057)\n'
             '            if entry.get("scoped") is False and (stop := self._pair_at_home(rg, vm_name, nsg_rg, nsg_name, '
-            'reach)):\n'
-            '                return stop\n')
+            'reach,\n'
+            '                                                                            entry.get("perimeter_subnet"))):\n'
+            '                return stop\n')                # re-anchored (RSM3b)
 _BYPASSED = ("                if self._threat_open(shadowed):\n"
              "                    return self._block_bypassed(ip, shadowed)\n")
 
@@ -40,20 +41,20 @@ MUTANTS = [
     ("M7057", "a merged entry's perimeter pair on an NSG taken off its subnet read held: the VM held by its own "
               "block, the check `True`, the subnet's other VMs reached, said nowhere (RSM3, night n° 50)",
      _PER,
-     ('                                    if v.get("nsg_rg")} for t in targets.values()):\n'
-      "            return {}\n"),
-     ('                                    if v.get("nsg_rg")} for t in targets.values()) or True:\n'
+     ("                                             for t in targets.values()):\n"
+      "            return {}\n"),                # re-anchored (RSM3b: the subnet its entry notes asked first)
+     ("                                             for t in targets.values()) or True:\n"
       "            return {}\n")),
     ("M7058", "a perimeter block alone on an NSG taken off its subnet read as before: « contourné » by an allow "
               "there (#1057), « ne couvre pas … (autre subnet) » without one (M5, #1036) (RSM3)",
-     _PER, '        if not seen or len(reach["off"]) < len(seen):\n            return {}\n',
+     _PER, '        if cause is None and (not seen or len(reach["off"]) < len(seen)):\n            return {}\n',
      "        if True:\n            return {}\n"),
     ("M7059", "the pair's NSG asked only after its precedence: an allow on the NSG taken off said « contourné » "
               "again, never gone (RSM3, #1057)",
      _VB, (_AT_HOME, _BYPASSED),
      ('            reach: dict = {"off": []}\n',
       _BYPASSED + '                if entry.get("scoped") is False and (stop := self._pair_at_home(rg, vm_name, '
-      'nsg_rg, nsg_name, reach)):\n                    return stop\n')),
+      'nsg_rg, nsg_name, reach, entry.get("perimeter_subnet"))):\n                    return stop\n')),
     ("M7060", "a pair on an NSG taken off its subnet put back by the first time, the VM's rules gone too: written "
               "on the NSG the subnet carries now, without the operator's decision (RSM3, E7)",
      _RP, '    if _pair_not_home(verification):\n        return False\n', ""),
@@ -62,8 +63,8 @@ MUTANTS = [
      _R, '    scopes = [s for s in scopes if s != "subnet"] if _pair_not_home(said) else scopes\n', ""),
     ("M7493", "an unreadable attachment read gone: the NIC's subnet a 429, the pair said off its subnet, a card "
               "that claims what was never read (RSM3, A0)",
-     _PER, '        if not targets or any(t.get("subnet_unreadable") for t in targets.values()):\n',
-     "        if not targets:\n"),
+     _PER, '                t.get("subnet_unreadable") for t in targets.values()))):\n',       # re-anchored (RSM3b)
+     "                False for t in targets.values()))):\n"),
     ("M7494", "a VM deleted said « non vérifiée » again, « (ResourceNotFound) », never that it no longer exists "
               "(RSM3, Q6)",
      _G, "    except Exception:\n        if _is_gone(connector, rid):\n            return dict(GONE)\n        raise\n",
@@ -71,8 +72,7 @@ MUTANTS = [
     ("M7495", "a put-back tried for a VM deleted, its rules gone: « le reposer a échoué : (ResourceNotFound) » "
               "(RSM3, Q6)",
      _G,
-     '    unsure = verification.get("verified") is None or (_missing(verification) and '
-     'verification.get("nics_unread"))\n',
+     '    unsure = verification.get("verified") is None or bool(verification.get("nics_unread"))\n',   # RSM3b
      '    unsure = verification.get("verified") is None\n'),
 ]
 _SAY_OFF = ("    # Its pair on an NSG off the subnet (E7): said before any return — a put-back's too (RW2's `partial_unsaid`).\n"
@@ -83,8 +83,8 @@ _PUT_BACK = ("    if pair is not None:\n"
 MUTANTS += [
     ("M7496", "the pair read « at home » while the VM's NICs are unread at the check: a pair there whole read held, "
               "a pair gone put back on the subnet's NSG of the moment (RSM3's review, A0)",
-     _PER, '        if targets and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t)\n',
-     '        if not targets or any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t)\n'),
+     _PER, '        if cause is None and targets and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower())\n',
+     '        if not targets or cause is None and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower())\n'),                # re-anchored (RSM3b)
     ("M7497", "the put-back held on `perimeter_off` alone: a pair unread where it lies (its NICs, their subnet) written "
               "on the NSG the subnet carries at the write (RSM3's review)",
      _G, '    return bool(verification.get("perimeter_off") or verification.get("pair_unread")\n'
@@ -101,10 +101,10 @@ MUTANTS += [
      _G, '    if (now or "").lower() != recorded.lower():\n', "    if now is None:\n"),
     ("M7501", "the card says the NSG taken off or replaced alone, never the VM moved: the subnet's other VMs said "
               "uncovered while the pair still covers them (RSM3's review)",
-     _G, ('              f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"\n',
-          '              "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n'),
-     ('              f"autre chose. Elle ne couvre plus {vm}"\n',
-      '              "et ne les couvre plus non plus. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n')),
+     _G, ('            f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"\n',
+          '            "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n'),
+     ('            f"autre chose. Elle ne couvre plus {vm}"\n',
+      '            "et ne les couvre plus non plus. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "\n')),   # re-anchored (RSM3b: an entry of an earlier version's words)
     ("M7502", "a fresh block whose check reads its pair off left `blocked`, « denied for ALL VMs » (RSM3's review)",
      _VB, "        if off := check.get(\"perimeter_off\"):    # its pair's NSG off the VM's subnet (RSM3): never `blocked`\n",
      '        if off := check.get("perimeter_off_never"):\n'),
@@ -169,7 +169,8 @@ TESTS = {
               f"{_GONE}test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg"),
     "M7493": f"{_GONE}test_an_unreadable_attachment_is_never_read_gone_nor_held",
     "M7494": f"{_GONE}test_an_isolated_vm_deleted_has_its_own_card_closed_at_the_release",
-    "M7495": f"{_GONE}test_a_blocked_vm_deleted_has_its_own_card_and_nothing_is_written",
+    "M7495": (f"{_GONE}test_a_blocked_vm_deleted_has_its_own_card_and_nothing_is_written "
+              f"{_REG}test_a_deleted_vm_whose_rule_was_turned_is_said_gone_never_bypassed"),     # RSM3b (E8)
     "M7496": f"{_GONE}test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg",
     "M7497": f"{_GONE}test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg",
     "M7498": f"{_GONE}test_a_put_back_never_lays_a_perimeter_on_an_nsg_its_entry_does_not_name",

@@ -1287,6 +1287,16 @@ briques:
     issue: 1036
     doc: docs/design/reaffirmation.md
 
+  - id: g-perimetre-sous-reseau
+    composant: glorfindel
+    poste: g-verifier
+    nom: "A perimeter block notes the subnet it protects: its pair is gone once its NSG is off that subnet, even while the NSG still governs a NIC of the VM on another subnet, said with its cause (taken off, replaced, or the VM moved away); an older entry keeps the earlier criterion; the machine draws one NSG on two subnets and judges a deleted VM's card: said once, nothing written, closed at the lift"
+    etat: main
+    release: "0.6"
+    lots: [RSM3b]
+    issue: 1329
+    doc: docs/design/reaffirmation.md
+
   - id: g-exemptions-du-journal
     composant: glorfindel
     poste: g-verifier

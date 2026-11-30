@@ -215,6 +215,10 @@ def _networks(draw):
         # Db--01's primary NIC on the data subnet (L1Qs): its perimeter block lies there, a
         # second perimeter next to one of the app subnet's VMs. Drawn last, as above.
         "data_primary": draw(st.booleans()),
+        # The app subnet's NSG on the data subnet too, in place of its own (RSM3b): one NSG, two subnets,
+        # Db--01 with a NIC on each — taken off one of them only, the perimeter laid on the other was read
+        # « at home » by the NIC still behind it. Drawn last, as above.
+        "data_shared": draw(st.booleans()),
     }
 
 
@@ -680,15 +684,17 @@ class IsolationMachine(RuleBasedStateMachine):
     def build(self, net):
         f = self.fake
         tier = f.add_nsg("rg-net", "nsg-tier", net["tier_rules"])
+        app = None if net["subnet_nsg"] is None else f.add_nsg("rg-net", "nsg-subnet", net["subnet_nsg"])
         subnets = {
-            _HUB: f.add_subnet("rg-net", "vnet-hub", "app", None if net["subnet_nsg"] is None
-                               else f.add_nsg("rg-net", "nsg-subnet", net["subnet_nsg"])),
+            _HUB: f.add_subnet("rg-net", "vnet-hub", "app", app),
             _EDGE: f.add_subnet("rg-edge", "vnet-edge", "edge", None if net["edge_nsg"] is None
                                 else f.add_nsg("rg-edge", "nsg-edge", net["edge_nsg"], location=_EDGE)),
         }
         split = net.get("data_subnet") is not None
-        data = f.add_subnet("rg-net", "vnet-hub", "data", f.add_nsg("rg-net", "nsg-data", net["data_subnet"])) \
-            if split else None
+        # The data subnet behind its own NSG, or behind the app subnet's (`data_shared`, RSM3b).
+        shared = bool(net.get("data_shared")) and app is not None
+        data = f.add_subnet("rg-net", "vnet-hub", "data", app if shared else
+                            f.add_nsg("rg-net", "nsg-data", net["data_subnet"])) if split else None
         self.vms = []
         for rg, name, loc, nics in _VMS:
             if split and net.get("data_primary") and name == "Db--01":
@@ -1889,6 +1895,7 @@ class IsolationMachine(RuleBasedStateMachine):
             self._isolation_cards_true(cards_before)
             self._isolations_said()
             self._drains_said()
+            self._deleted_vm_said(journal_at)
             self._no_drift_on_untouched(cards_before, quiet, named)
             # Liveness: a block whose rules all vanished from Azure is put back, or told
             # about — not left gone in silence.
@@ -2165,6 +2172,53 @@ class IsolationMachine(RuleBasedStateMachine):
             assert not reached, (
                 f"I3: the reassertion said the isolation of {vm} put back ({e['reason'][:100]}…), "
                 f"{sorted(reached)[:3]} still open")
+
+    def _named_by_state(self, vm: str) -> set:
+        """(NSG, rule) of every rule the VM's isolation state and block entry name — where they lie."""
+        from .fake_azure import nsg_id
+        state = self._state(vm) or {}
+        iso = {(key(nsg_id(p["nsg_rg"], p["nsg_name"])), str(p[r]).lower())
+               for p in (state.get("placements") or []) if isinstance(p, dict) and p.get("nsg_rg") and p.get("nsg_name")
+               for r in ("rule_in", "rule_out") if p.get(r)}
+        return iso | self._named_block_rules(vm)
+
+    def _deleted_vm_due(self, vm: str, entry: dict) -> bool:
+        """The VM's isolation state (or block entry) the pass must say gone (E8): not held by an operation, read in
+        the test's own journal (RSM2b, E3) — a lock held, an isolation's `_iso_held`, a block's `_block_held`:
+        never the code's marks, one set by a defect would silence E8 (the review of RSM3b) —, nor a block entry
+        of an earlier version (one rule, no placement: a limit known, docs/azure.md, RSM3)."""
+        if _is_busy(vm) or (self._block_held(vm) if "ip" in entry else self._iso_held(vm)):
+            return False
+        return "ip" not in entry or bool(entry.get("placements")) or entry.get("scoped") is False
+
+    def _deleted_vm_said(self, journal_at: int):
+        """E8 (RSM3b; docs/design/reaffirmation.md §3.5): a VM the test deleted (`deleted`), its isolation or its
+        block of the attacker still recorded. After an unfaulted pass: its own card (`vm_gone`), said once — one
+        card for each, whatever the passes —; nothing written of what its state names (but what a live VM's names
+        too: a perimeter pair it shares); and once lifted — nothing recorded any more —, its card closed. The VM
+        deleted read from the test's journal, never from the code's marks (A0); the cards from the store."""
+        from glorfindel.reassert_gone import GONE_TYPE
+        if actions.unreadable_states():
+            return                                   # what a state holds is unknown (SEC4b): nothing closes
+        cards = [e for e in escalations.all_escalations() if e.get("escalation_type") == GONE_TYPE]
+        shared = set().union(*(self._named_by_state(v) for v in self.live))
+        written = {(e["nsg"], e["rule"]) for e in self.fake.journal[journal_at:] if e.get("op") == "rule.write"}
+        for vm in self.deleted:
+            put = written & (self._named_by_state(vm) - shared)
+            assert not put, f"E8: the pass wrote {sorted(put)} for {vm}, deleted"
+            block = next((b for b in actions._load_block_entries(vm) if b.get("ip") == ATTACKER), None)
+            for ip, entry in (("", self._state(vm)), (ATTACKER, block)):
+                mine = [e for e in cards if key(e.get("resource_id") or "") == key(vm)
+                        and ((e.get("action_params") or {}).get("ip") or "") == ip]
+                what = "block" if ip else "isolation"
+                if entry is None:
+                    assert not [e for e in mine if e.get("status") == "pending"], (
+                        f"E8: the {what} of {vm}, deleted, lifted; its card « n'existe plus » still pending")
+                    continue
+                assert len(mine) <= 1, f"E8: the {what} of {vm}, deleted, said {len(mine)} times"
+                if self._deleted_vm_due(vm, entry):
+                    _note(f"a deleted VM's {what} said gone")
+                    assert mine, f"E8: {vm} deleted, its {what} recorded; no card says the VM no longer exists"
 
     def _drains_said(self):
         """L4 (DRN1), after a pass: a drain its VM's state still says pending has a Run Command still
@@ -3507,6 +3561,7 @@ class IsolationMachine(RuleBasedStateMachine):
         if not cards:
             return
         cid, rid, reason = cards[pick % len(cards)]
+        reason = reason.replace("is gone from", "a disparu de")    # a pair off its subnet, in English (RSM3b, ENG1a)
         escalations.resolve(cid)
         vm = next((v for v in self.live if key(v) == key(rid)), None)
         if vm and ("disparu" in reason or "a échoué" in reason):

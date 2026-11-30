@@ -6,8 +6,36 @@ VM's entry records may have been the gone VM's.
 from __future__ import annotations
 
 from glorfindel.providers.azure.nsg import _dropped_first
+from glorfindel.providers.azure.sdk import _is_not_found
 from glorfindel.providers.azure.turned import _held_by_turned
+from glorfindel.response.ids import _parse_nsg_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
+
+
+def _short(subnet: str | None) -> str:
+    return (subnet or "").rstrip("/").rsplit("/", 1)[-1]
+
+
+def off_error(nsg_name: str, vm_name: str, cause: str | None, subnet: str | None) -> str:
+    """Why a perimeter pair is off its subnet, by its cause (RSM3b): its NSG taken off the subnet the block
+    protects, another put there, or the VM gone from that subnet; unknown for an entry of an earlier version,
+    which notes no subnet (RSM3's words, kept as they were)."""
+    sn = _short(subnet)
+    return {"removed": f"the perimeter rule is on {nsg_name}, taken off the subnet {sn} it protects",
+            "replaced": f"the perimeter rule is on {nsg_name}, replaced by another NSG on the subnet {sn} it protects",
+            "moved": f"the perimeter rule is on {nsg_name}, still on the subnet {sn}, which {vm_name} left: it "
+                     "governs none of the VM's NICs"}.get(
+        cause or "", f"la règle de périmètre est sur {nsg_name}, qui ne gouverne plus aucune carte de {vm_name} "
+                     "(ôté de son sous-réseau, ou remplacé)")
+
+
+def off_note(nsg: str, off: str, vm_name: str, cause: str | None) -> str:
+    """The note of a fresh perimeter block whose check reads its pair off its subnet (RSM3, RSM3b): never
+    `blocked`; by its cause, when the entry notes its subnet."""
+    why = {"removed": "is no longer on the subnet it protects", "replaced": "was replaced on the subnet it protects",
+           "moved": "governs none of its NICs: the VM left that subnet"}.get(
+        cause or "", f"governs none of {vm_name}'s NICs")
+    return f"NSG {nsg} — perimeter block written, but at its check its pair's NSG {off} {why}: not denied by it here."
 
 
 class PerimeterMixin:
@@ -85,7 +113,35 @@ class PerimeterMixin:
                 if home not in {(v["nsg_rg"].lower(), v["nsg_name"].lower())
                                 for v in self._nic_nsg_views(t) if v.get("nsg_rg")}]
 
-    def _pair_off(self, cache: dict, perimeter, targets: dict, unread: list, ip: str) -> dict:
+    def _home_cause(self, nsg_rg: str, nsg_name: str, subnet: str, targets) -> str | None:
+        """Whether the subnet a perimeter block protects — noted when it was laid (`perimeter_subnet`,
+        RSM3b) — still carries its pair's NSG: None when it does, « removed » when it carries none,
+        « replaced » when another, « unread » when that can't be read (a 429: A0, never gone nor held),
+        « deleted » when it no longer exists (a 404: judged by RSM3's criterion, in RSM3's words).
+        Read from the VM's NICs on that subnet as the check read them (`subnet_nsg`), else asked of the
+        subnet itself (the VM's NICs all elsewhere): one NSG on two subnets of the VM, taken off one of
+        them, was read « at home » by the NIC still behind it on the other — the VMs of the first
+        reached, nothing said (the review of RSM3, 25/11)."""
+        from glorfindel.response.ids import _parse_subnet_resource_id
+        on = [t for t in targets if (t.get("subnet_id") or "").lower() == subnet.lower()]
+        if any(t.get("subnet_unreadable") for t in on):
+            return "unread"
+        if on:
+            now = on[0].get("subnet_nsg")
+        else:
+            try:
+                got = self._network.subnets.get(*_parse_subnet_resource_id(subnet)).network_security_group
+                now = _parse_nsg_resource_id(got.id) if got is not None else None
+            except Exception as exc:
+                # The subnet noted deleted since (a 404): a read, not an unknown — nothing left there to protect,
+                # judged by RSM3's criterion (the NICs), which puts a pair gone back at home; read « unread »,
+                # the check never concluded again and the pair was never put back (RSM3b's review).
+                return "deleted" if _is_not_found(exc) else "unread"
+        if now is None:
+            return "removed"
+        return None if (now[0].lower(), now[1].lower()) == (nsg_rg.lower(), nsg_name.lower()) else "replaced"
+
+    def _pair_off(self, cache: dict, perimeter, targets: dict, unread: list, ip: str, subnet: str | None = None) -> dict:
         """A merged entry's perimeter pair (RB1) on an NSG that governs none of the VM's NICs now —
         the subnet's NSG taken off it, or another put in its place (E7; RSM2a's night n° 50, #1057):
         gone for where it lies, whatever its content (docs/design/reaffirmation.md §2.3), never put
@@ -100,17 +156,26 @@ class PerimeterMixin:
         if perimeter is None:
             return {}
         home = (perimeter[0].lower(), perimeter[1].lower())
-        if targets and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(t)
-                                    if v.get("nsg_rg")} for t in targets.values()):
+        # The subnet its entry notes (RSM3b) asked first: its NSG off it, the pair is gone there whatever NIC of
+        # the VM it still governs elsewhere. An entry of an earlier version, without it: RSM3's criterion alone.
+        cause = self._home_cause(perimeter[0], perimeter[1], subnet, list(targets.values())) if subnet else None
+        if cause == "deleted":                # its subnet gone (a 404): RSM3's criterion and its three causes —
+            cause = subnet = None             # « moved » said the pair still covered a subnet that is no more
+        if cause is None and targets and any(home in {(v["nsg_rg"].lower(), v["nsg_name"].lower())
+                                                      for v in self._nic_nsg_views(t) if v.get("nsg_rg")}
+                                             for t in targets.values()):
             return {}
         names = [perimeter[2], f"{perimeter[2]}-out"]
-        if not targets or any(t.get("subnet_unreadable") for t in targets.values()):
+        if cause == "unread" or (cause is None and (not targets or any(
+                t.get("subnet_unreadable") for t in targets.values()))):
             if self._block_pair_state(cache, *perimeter, ip, None)[0] != "present":
                 return {}                     # gone (or unread) by its content, wherever its NSG is
             unread += [f"{n} ({perimeter[1]} : son rattachement au sous-réseau illisible)" for n in names]
             return {"pair_unread": names, "perimeter_nsg": perimeter[1], "pair_whole": True}
         self._list_rules(cache, perimeter[0], perimeter[1])
-        return {"perimeter_off": f"{perimeter[0]}/{perimeter[1]}", "perimeter_nsg": perimeter[1]}
+        # Its cause, known once the subnet is noted: the VM's NICs all off a subnet that still carries it, moved.
+        return {"perimeter_off": f"{perimeter[0]}/{perimeter[1]}", "perimeter_nsg": perimeter[1],
+                **({"perimeter_cause": cause or "moved"} if subnet else {})}
 
     def perimeter_nsg_now(self, resource_id: str) -> str | None:
         """« rg/name » of the NSG the VM's primary NIC's subnet carries now, None when it carries none; a
@@ -122,7 +187,8 @@ class PerimeterMixin:
         now = self._subnet_nsg_of(self._network.network_interfaces.get(*_parse_nic_resource_id(nic_id)))
         return f"{now[0]}/{now[1]}" if now else None
 
-    def _pair_at_home(self, rg: str, vm_name: str, nsg_rg: str, nsg_name: str, reach: dict) -> dict:
+    def _pair_at_home(self, rg: str, vm_name: str, nsg_rg: str, nsg_name: str, reach: dict,
+                      subnet: str | None = None) -> dict:
         """A perimeter block alone (RB1): whether its pair's NSG still governs the VM's subnet, asked
         first — before its content and its precedence (RSM3, #1057, E7). The customer took that NSG
         off the subnet, an allow added there: the block was said « contourné », the pair intact on an
@@ -138,12 +204,19 @@ class PerimeterMixin:
         except Exception as exc:
             return {"verified": None, "method": "nsg_check",
                     "error": f"blocage non vérifiable : cartes illisibles ({_first_line(exc)[:_ERR_MAX]})"}
-        if not seen or len(reach["off"]) < len(seen):
+        # The subnet its entry notes (RSM3b): its NSG off it, gone there, whatever NIC of the VM it governs elsewhere.
+        cause = self._home_cause(nsg_rg, nsg_name, subnet, seen) if subnet else None
+        if cause == "deleted":                # the subnet noted gone (a 404): as an entry that notes none (RSM3)
+            cause = subnet = None
+        if cause == "unread":
+            return {"verified": None, "method": "nsg_check",
+                    "error": f"block not verifiable: the subnet {_short(subnet)} it protects unreadable"}
+        if cause is None and (not seen or len(reach["off"]) < len(seen)):
             return {}
+        cause = cause or ("moved" if subnet else None)
         return {"verified": False, "method": "nsg_check", "perimeter_off": f"{nsg_rg}/{nsg_name}",
-                "perimeter_nsg": nsg_name,
-                "error": f"la règle de périmètre est sur {nsg_name}, qui ne gouverne plus aucune carte de "
-                         f"{vm_name} (ôté de son sous-réseau, ou remplacé)"}
+                "perimeter_nsg": nsg_name, **({"perimeter_cause": cause} if cause else {}),
+                "error": off_error(nsg_name, vm_name, cause, subnet)}
 
     def _promote(self, prev: dict | None, off_ids: set | None, nic_id: str, nsg: str,
                  rule_name: str, resource_id: str = "") -> tuple[list[str], list[dict], list[str]]:
