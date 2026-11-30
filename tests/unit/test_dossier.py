@@ -674,7 +674,10 @@ ALLOWED = {("glorfindel/agent.py", "store_cycle"), ("glorfindel/watch/dossier_ta
            ("glorfindel/dossier_pass.py", "_drain_now"), ("glorfindel/dossier_guest.py", "<module>"),
            ("glorfindel/watch/dossier_tasks.py", "_dossier_kql"),
            # DOS6: the console reads the dossier to show it — never a gate, never a write.
-           ("eregion_console/dossier_view.py", "<module>")}
+           ("eregion_console/dossier_view.py", "<module>"),
+           # ENQ6a (#1312, §8.3): the learning's pass reads the dossiers' facts as events of the base — no gate, and
+           # what the base learns is shown to the human only (tests/unit/test_enquiry_learning.py).
+           ("glorfindel/enquiry/apprentissage.py", "passe")}
 MODULES = ("glorfindel.dossier", "glorfindel.dossier_local", "glorfindel.dossier_platform", "glorfindel.dossier_pass",
            "glorfindel.dossier_guest")
 

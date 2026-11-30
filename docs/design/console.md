@@ -828,6 +828,24 @@ avec le toucher :
 
 Tests : `tests/unit/test_console_watch_cards.py` ; mutants M7556–M7565 (`scripts/mutants/MBV1.py`).
 
+### La ligne du disjoncteur des actions (DJA1, #1307, 29/11)
+
+Le disjoncteur des actions ([`glorfindel.md`](../glorfindel.md), « Le disjoncteur des actions ») est dit sur
+la page Glorfindel par une ligne au-dessus des cartes, avec les autres bandeaux (dans le ciel comme dans le
+tableau), une ligne par compte — le réel, puis les exercices (deux comptes, 29/11 au soir) —, lue dans
+`/api/state` (`breaker`, `envelopes`), qui lit le fichier de la watch sans rien écrire :
+
+- **armé** : une ligne discrète, « Action breaker armed · N/5 isolations or blocks gone alone in 15 min » ;
+- **sauté** : une bande rouge — depuis quand, combien d'actions retenues, que l'instantané part toujours, que
+  l'approbation d'une carte retenue rend l'autonomie à son incident (la règle, la source), les incidents déjà
+  rendus, et l'heure du réarmement, 15 min après le déclenchement ;
+- **illisible** : la même bande rouge, sa raison : un état qu'on ne lit pas est dit sauté, jamais armé.
+
+Chaque mot qui vient du fichier passe par `_attr`, chaque nombre par `Number` (#254). La carte retenue
+(`action_breaker`) est une carte retenue comme les autres (`_HELD_TYPES`) : « Approve & execute ». L'alerte
+(`action_breaker_tripped`) est une carte de la watch, sans VM : elle s'ouvre depuis la bande du nœud
+GLORFINDEL (MBV1), et n'est pas une décision à juger.
+
 ### Le titre d'une carte de détection cloud, tiré de sa règle (RTT1b, #1174, 25/11)
 
 Trois cartes « Entra ID identity change » venaient de `entra-sp-unusual-signin` : une connexion, rien
