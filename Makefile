@@ -2329,11 +2329,11 @@ orodruin-stratus: orodruin-known
 # avant tout appel au cloud si le tenant dédié manque, n'est pas un GUID, ou vaut le tenant réel.
 # Au banc (ID1, #281), de la main de Jonathan ; DRY_RUN=1 montre l'argv sans détoner.
 orodruin-stratus-dir: orodruin-known
-	@test -n "$(SCENARIO)" || { echo "SCENARIO=<nom de scénario d'annuaire> requis (DRY_RUN=1 pour sonder)"; exit 1; }
-	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "SCENARIO invalide : « $(SCENARIO) » (un nom de scénario)"; exit 1;; esac
-	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
+	@test -n "$(SCENARIO)" || { echo "SCENARIO=<directory scenario name> required (DRY_RUN=1 to probe)"; exit 1; }
+	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "invalid SCENARIO: $(SCENARIO) (a scenario name)"; exit 1;; esac
+	@case "$(DRY_RUN)" in ''|1) ;; *) echo "invalid DRY_RUN: $(DRY_RUN) (DRY_RUN=1, or nothing)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "certificat du tenant dédié absent ou vide : $(ORO_STRATUS_DIR_CERT) (G-T3, délivré hors du bac à sable, jamais dans le dépôt)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (G-T3, delivered outside the sandbox, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la

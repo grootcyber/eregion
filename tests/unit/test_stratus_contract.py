@@ -236,6 +236,19 @@ def test_arm_for_directory_carries_the_sandbox_guarantee_alone(monkeypatch):
     assert session.guarantees == frozenset({"sandbox"})
 
 
+def test_a_directory_arming_never_trusts_a_supplied_verdict(monkeypatch):
+    # The fail-open guard (ORG1-style): a caller that SUPPLIES an armed base verdict must never get
+    # a directory session unless read_sandbox was actually read. The directory arming always
+    # re-judges itself — here the sandbox fails, so no session, despite the armed verdict supplied.
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "sandbox",
+                        lambda: [orodruin._miss("stratus_sandbox_open", "x")])   # sandbox FAILS
+    armed_base = orodruin.Verdict(orodruin.ARMED, [],
+                                  {"max_injections": 20, "max_run_s": 3600}, [])
+    verdict, session = orodruin.arm("r", "annatar", verdict=armed_base, for_directory=True)
+    assert session is None   # the supplied armed verdict is ignored; the sandbox is re-judged, fails
+
+
 # ── read_sandbox: the DOCKER-USER rule that cuts the IMDS from Stratus's network (pièce 3) ──
 
 _DROP = f"-A DOCKER-USER -s {orodruin.SANDBOX_NET} -d {orodruin.IMDS_ADDR}/32 -j DROP"

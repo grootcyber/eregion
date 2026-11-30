@@ -290,11 +290,11 @@ rules:
   - name: entra-credential-added-dir-tenant
     title: "Entra ID credential added (dedicated tenant)"
     description: >
-      Identifiant (secret, certificat, identifiant fédéré) ajouté à une application ou à un
-      principal de service DANS LE TENANT DÉDIÉ — T1098.001 (Account Manipulation: Additional
-      Cloud Credentials). Détection ADDITIVE du banc (TEN2) : la règle livrée du même objet lit le
-      tenant réel ; celle-ci lit le workspace d'audit du tenant dédié (backend dir_tenant), jamais
-      une carte de VM. Seuil : chaque ajout réussi ; un retrait n'est pas un constat.
+      A credential (secret, certificate, federated identity) added to an application or a service
+      principal IN THE DEDICATED TENANT — T1098.001 (Account Manipulation: Additional Cloud
+      Credentials). The bench's ADDITIVE detection (TEN2): the shipped rule of the same object reads
+      the real tenant; this one reads the dedicated tenant's audit workspace (dir_tenant backend),
+      never a VM card. Threshold: every successful add; a removal is not a finding.
     enabled: true
     source: azure_entra
     ttp: T1098.001

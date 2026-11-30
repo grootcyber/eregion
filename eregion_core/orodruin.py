@@ -1016,6 +1016,8 @@ class Session:
     # that keeps the for_stratus arming from failing open if a path forgets the flag.
     for_stratus: bool = False
     # TEN2 (#857): a DIRECTORY run, armed on the sandbox guarantee alone (read_stratus set aside).
+    # A marker only — no scoping logic reads it; the net in stratus_host.py relies on ``guarantees``
+    # (the sandbox actually proven), never this flag, so a session cannot fail open by a stray True.
     for_directory: bool = False
     # The extra guarantees this session was armed on, beyond the base contract (TEN2): the net in
     # annatar/executors/stratus_host.py reads this, not a flag alone — a directory phase runs only
@@ -1067,9 +1069,9 @@ def arm(run_id: str, injector: str, verdict: Verdict | None = None,
     # A for_stratus / for_directory arming always judges the guarantees itself (ORG1): a caller's
     # pre-computed verdict (the drill's) is honoured only for a base arming, so a supplied base
     # verdict can never mark a guarded session without the sandbox (and closed role) actually proven.
-    # TEN2: a directory arming judges the sandbox alone here, before the Stratus/base gate below
-    # (which then no-ops because the verdict is already set); it never trusts a supplied verdict.
-    if for_directory and verdict is None:
+    # TEN2: a directory arming ALWAYS re-judges the sandbox here (never a supplied verdict), before
+    # the Stratus/base gate below, which then no-ops because the verdict is already set.
+    if for_directory:
         verdict = check(for_directory=True)
     if for_stratus or verdict is None:
         verdict = check(for_stratus=for_stratus)

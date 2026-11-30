@@ -69,6 +69,10 @@ _DIR_BOTH_CRED = f"{_TAS}::test_stratus_dir_env_refuses_both_a_secret_and_a_cert
 _DIR_ARM = f"{_TC}::test_directory_arming_requires_the_sandbox_but_not_the_closed_role"
 _TF_DELEG = f"{_TF}::test_the_lighthouse_delegation_needs_the_watch_principal"
 _HCR_ADDITIVE = f"{_HCR}::test_the_directory_rule_is_additive_and_bound_to_the_dedicated_backend"
+# 3ᵉ relecture 5.5 : fail-open d'arm, double armement du moteur, filet plan de contrôle.
+_DIR_NO_VERDICT = f"{_TC}::test_a_directory_arming_never_trusts_a_supplied_verdict"
+_DIR_ENGINE_ARM = f"{_TAS}::test_the_engine_arms_for_directory_for_an_entra_scenario"
+_DIR_CP_NET = f"{_TAS}::test_the_control_plane_net_refuses_a_directory_armed_session"
 
 MUTANTS = [
     # ── La garde de run d'annuaire (annatar/engines/stratus.py) ──
@@ -232,6 +236,19 @@ MUTANTS = [
     ("M8900", "the bench directory rule reads the WRONG backend — azure_monitor (the real tenant) "
      "instead of the dedicated tenant's workspace (TEN2)", CLIENT_RULES,
      "monitoring_backend: dir_tenant", "monitoring_backend: azure_monitor"),
+    # ── La 3ᵉ relecture 5.5 : fail-open d'arm, double armement du moteur, filet plan de contrôle ──
+    ("M8901", "a directory arming trusts a SUPPLIED armed verdict (fail-open ORG1-style) — a session "
+     "sorts on the sandbox guarantee without read_sandbox ever read (TEN2)", ORODRUIN,
+     "    if for_directory:\n        verdict = check(for_directory=True)",
+     "    if for_directory and verdict is None:\n        verdict = check(for_directory=True)"),
+    ("M8902", "the engine never re-arms for_directory — a directory run keeps the for_stratus "
+     "arming instead of the sandbox-only one (TEN2)", STRATUS_ENGINE_RUN,
+     "        if directory_run:\n            # TEN2 (#857): a directory run arms",
+     "        if False:\n            # TEN2 (#857): a directory run arms"),
+    ("M8903", "the executor takes EVERY technique for a directory one — a control-plane phase runs "
+     "on a sandbox-only (for_directory) session, missing the closed role (TEN2)", STRATUS_HOST,
+     "        directory = is_directory_technique(self.resolved.technique_id)",
+     "        directory = True"),
 ]
 
 TESTS = {
@@ -274,4 +291,7 @@ TESTS = {
     "M8898": _TF_DELEG,
     "M8899": _TF_LIGHTHOUSE_ASSIGN,
     "M8900": _HCR_ADDITIVE,
+    "M8901": _DIR_NO_VERDICT,
+    "M8902": _DIR_ENGINE_ARM,
+    "M8903": _DIR_CP_NET,
 }

@@ -674,6 +674,16 @@ def test_the_directory_executor_journals_with_the_sandbox_guarantee(tmp_path, mo
     ex.close()
 
 
+def test_the_control_plane_net_refuses_a_directory_armed_session(tmp_path):
+    # TEN2 round-3: a for_directory session (sandbox-only, for_stratus=False) must NOT run a
+    # CONTROL-PLANE phase — that net requires the full Stratus guarantees, which a directory
+    # session lacks. (The directory net and the control-plane net are chosen by the technique.)
+    ex = _executor(tmp_path, session=_session(tmp_path, for_stratus=False, for_directory=True))
+    with pytest.raises(Passive, match="Stratus guarantees"):
+        ex.warmup()
+    ex.close()
+
+
 def test_the_directory_executor_accepts_a_for_stratus_session_too(tmp_path, monkeypatch):
     # for_stratus implies the sandbox guarantee, so a (hypothetical) for_stratus-armed directory run
     # is not refused by the sandbox net.
@@ -1635,6 +1645,29 @@ def test_the_engine_arms_for_stratus_only_for_a_stratus_scenario(tmp_path, monke
     Engine().run(_stratus_yaml(tmp_path), skip_confirm=True)
     Engine().run(EXFIL_YAML, skip_confirm=True)
     assert seen == [True, False]   # Stratus run asks for the guarantees; a VM run does not
+
+
+def test_the_engine_arms_for_directory_for_an_entra_scenario(tmp_path, monkeypatch):
+    """TEN2 round-2/3: a directory scenario arms for_directory (the sandbox guarantee alone). The
+    engine re-arms after the standard for_stratus call (a single arm call cannot carry for_directory
+    without breaking the frozen V1/ORG1 anchors), so the LAST arming the run uses is the directory
+    one — for_directory=True, for_stratus=False."""
+    import eregion_core.orodruin as orodruin
+    seen = []
+
+    def spy_arm(run_id, injector, *a, for_stratus=False, for_directory=False, **k):
+        seen.append((for_stratus, for_directory))
+        return orodruin.Verdict(orodruin.PASSIVE, [orodruin._miss("net", "stop")], {}, []), None
+
+    monkeypatch.setattr("annatar.runner.engine.arm", spy_arm)
+    monkeypatch.setattr("annatar.engines.stratus.resolve",
+                        lambda *a, **k: SimpleNamespace(technique_id=ENTRA_SP))
+    for k, v in DIR_ENV.items():
+        monkeypatch.setenv(k, v)   # a valid dedicated tenant, so the pre-arm guard passes
+    monkeypatch.chdir(tmp_path)
+    Engine().run(_entra_yaml(tmp_path), skip_confirm=True)
+    assert seen[-1] == (False, True)        # the run's arming is the directory one
+    assert any(fd for _, fd in seen)        # a for_directory arming happened (the re-arm)
 
 
 def test_stratus_authoring_checks_do_not_touch_other_engines(tmp_path):

@@ -241,7 +241,9 @@ class Engine:
         if directory_run:
             # TEN2 (#857): a directory run arms on the sandbox guarantee ALONE (read_stratus set
             # aside — it authenticates by the dedicated tenant's native app, not Orodruin's
-            # identity). Re-judge here, discarding the for_stratus verdict above.
+            # identity). Re-judge for_directory, discarding the for_stratus verdict above. (A single
+            # arm call cannot carry for_directory without breaking the frozen V1/ORG1 anchors on the
+            # exact for_stratus arm block, so the directory path re-arms; the common path is one call.)
             verdict, session = arm(run_id, "annatar", request=self.request, for_directory=True)
         if session is None:
             console.print(f"[red]Orodruin passive — nothing touched:[/red] {outside(verdict.reasons())}")

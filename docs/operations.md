@@ -8595,7 +8595,9 @@ TEN3) : elle lit le workspace d'audit du **tenant dédié**. Ce n'est **pas** un
 règle livrée `entra-credential-added` reste intacte et lit le tenant **réel**. Les deux tournent côte
 à côte. C'est une règle de plan de contrôle / d'identité, jamais une carte de VM sur ce backend
 (conforme à TEN3). Un éventuel GUID dans la requête irait par `env_guids` (CAN2), jamais dans le
-dépôt.
+dépôt. **Le banc doit déclarer le backend `dir_tenant`** dans la `glorfindel-config.yaml` d'Imladris
+(`monitoring_backends`, avec le workspace du tenant dédié lu par Lighthouse) ; sinon la règle est
+**désactivée** et le dit (un backend dédié n'est jamais remplacé par un autre workspace — TEN3).
 
 **L'armement d'un run d'annuaire.** Décision de Jonathan : un run d'annuaire s'arme sur la **preuve du
 bac à sable** (IMDS coupé dans le réseau du détonateur) **seule** ; le rôle ARM du plan de contrôle de
