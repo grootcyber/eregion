@@ -37,8 +37,11 @@ permissions:
 # and two runs could each create the lot's thread. Known limit: GitHub keeps ONE pending run per
 # group, and a newer one cancels it — with three events at once, the middle one is lost. Its own
 # group (roadmap.yml has another): a roadmap run must never cancel a notification.
+# A published release has a queue of its own (REL5): on 30/11 the release of v0.7.0 was the middle
+# one of three events (a merge's run, then a CI's), and lost. No merge's, issue's or CI's event can
+# take its place again; two releases at once still wait one behind the other.
 concurrency:
-  group: notify-discord
+  group: notify-discord-${{ github.event_name == 'release' && 'release' || 'lots' }}
   cancel-in-progress: false
 
 jobs:
