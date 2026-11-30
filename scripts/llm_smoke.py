@@ -894,7 +894,7 @@ def _main_enquete(args, models: list[str], runs: int, kinds) -> int:
         meter = hm.Meter(budget=plafond)
         with meter.installed():
             r = he.run(model, runs, meter=meter, budget=budget, read_delay=args.read_delay, cases=cases,
-                       now_s=args.capture_now_s,
+                       now_s=args.capture_now_s, appris=args.learned,
                        decide=lambda s, m=model: decide(s, model=m, autonomy_override="non_disruptive"),
                        etat=lambda ttp, raw: _state(ttp, raw))
         r["measure"] = hm.measure(meter.calls)
@@ -1052,6 +1052,9 @@ def main() -> int:
                     help="with --enquete: replay each case this many seconds after its signal, 0 included "
                          "(the signal's own moment); default: the case's own (60 s for a capture, 600 s for a "
                          "recorded case) — only what had been ingested by then is read.")
+    ap.add_argument("--learned", action="store_true",
+                    help="with --enquete (ENQ6b): the enquiry is shown the sheet with what a recorded base learned, "
+                         "and the client's layer accepted on T1486-H2 (cases 3, 3b, 3c: it never relaxes).")
     ap.add_argument("--precedents", action="store_true",
                     help="MEM-H: the same cases under three memories — none, by distance, by keys — built by "
                          "the harness, one per case (make llm-compare PRECEDENTS=1); with --enquete, the "
