@@ -10547,3 +10547,53 @@ def test_a_deleted_vms_rule_narrowed_by_the_sweep_is_no_write_for_it(monkeypatch
          ("reassert", "non_disruptive", None),
          ("reassert", "non_disruptive", None),
          ("orphan_sweep", None, "non_disruptive"))         # A3 in that world: the VM held for nothing freed
+
+
+# DEL1b (#1393), E8: the review of DEL1 found the exemption looser than the sweep (`_freed_by_the_sweep`). Its two
+# probes, frozen: the same world as DEL1's, one pass. A narrowing the wrong way — web's address (the VM Glorfindel
+# holds) taken away, api's (held for nothing) kept — passed as « every address taken away held by a live NIC »;
+# the next pass removed the rest, and E8 never said it. And a faulty write of Db--01's rule (widened to every
+# address), then its narrowing, in the same pass, read as the narrowing alone: E8 judged the pass's net effect.
+# The oracle asks now each address taken away be of a live NIC that NSG governs, of a VM outside `_held()` as the
+# pass began, and the rule written once in the pass (its writes and deletes in the test's journal). Green on the
+# code; red under M8879 and M8881 (« E8: the pass wrote … for …/Db--01, deleted »).
+def _del1_world(monkeypatch, held: str, net: dict):
+    hold = ("isolate", _NEW_WEB, _NEW_WEB, None) if held == "isolate" else ("block", _NEW_WEB, _NEW_WEB, None, 22)
+    _run(monkeypatch, net,
+         ("block", DB, DB, None, 22),
+         ("delete_vm", DB),
+         ("create_vm", "westeurope", "rg-new", "batch", None, "Linux"),      # 10.0.0.6, db-nic-0's
+         ("create_vm", "westeurope", "rg-new", "web", None, "Linux"),        # 10.0.0.7, db-nic-1's first
+         ("create_vm", "westeurope", "rg-new", "api", None, "Linux"),        # 10.0.0.8, db-nic-1's second
+         hold,
+         ("reassert", "non_disruptive", None))
+
+
+@pytest.mark.parametrize("held", ["isolate", "block"])
+def test_a_deleted_vms_rule_narrowed_the_wrong_way_is_a_write_for_it(monkeypatch, held):
+    _del1_world(monkeypatch, held, _net(subnet_nsg=[]))
+
+
+@pytest.mark.parametrize("held", ["isolate", "block"])
+def test_a_deleted_vms_rule_written_twice_in_one_pass_is_a_write_for_it(monkeypatch, held):
+    _del1_world(monkeypatch, held, _net(subnet_nsg=[]))
+
+
+# DEL1b (#1393), E8, « that NSG governs »: db-nic-1 on the data subnet, behind its own NSG (nsg-data), Db--01's rule
+# for it there. Its two addresses given to web and api, made on the app subnet: nsg-data governs neither, the rule
+# cuts nobody — never narrowed, nothing written. A sweep that read every NIC holding its address as cut narrowed it
+# to free api, a write of Db--01's rule that frees nothing: the exemption took it for the sweep's, an address
+# taken away held by a live NIC anywhere. Green on the code; red under M8883.
+@pytest.mark.parametrize("held", ["isolate", "block"])
+def test_a_deleted_vms_rule_behind_an_nsg_that_does_not_govern_the_vm_freed_is_never_written(monkeypatch, held):
+    _del1_world(monkeypatch, held, _net(subnet_nsg=[], data_subnet=[]))
+
+
+# DEL1b (#1393), E8, « nothing written » for an isolation: web isolated by rules on its own NSG, deleted, its
+# isolation still recorded; the pass says it gone and writes none of its rules. Red under M8882.
+def test_a_deleted_vms_isolation_rules_are_never_written(monkeypatch):
+    _run(monkeypatch, _net(subnet_nsg=[], web_nic={"own": "dedicated"}),
+         ("isolate", WEB1, WEB1, None),
+         ("delete_vm", WEB1),
+         ("reassert", "non_disruptive", None),
+         ("reassert", "human_only", None))

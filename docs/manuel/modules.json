@@ -1765,6 +1765,19 @@
    "doc": "docs/design/reaffirmation.md"
   },
   {
+   "id": "g-vm-supprimee-resserre",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Proof: the exemption of the orphan sweep's narrowing of a deleted VM's rule is tightened; every address taken away is a live NIC's behind that NSG, of a VM Glorfindel does not hold, and the rule is written once in the pass; a narrowing the wrong way or a faulty write before it breaks E8; mutants M8879-M8883 caught; the product unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DEL1b"
+   ],
+   "issue": 1393,
+   "doc": "docs/design/reaffirmation.md"
+  },
+  {
    "id": "g-perimetre-entree-ancienne",
    "composant": "glorfindel",
    "poste": "g-verifier",
