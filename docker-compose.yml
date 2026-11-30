@@ -66,6 +66,12 @@ x-env: &env
   # Restore pour l'exécuteur de restore, qui ne démarre qu'avec lui. Vide (le défaut) : le Restore lance
   # la CLI, comme avant, que la file d'actions soit allumée ou non.
   EREGION_RESTORE_QUEUE: ${EREGION_RESTORE_QUEUE:-}
+  # CFG5 (#1319) : la configuration demandée par la file — « 1 » seulement, avec EREGION_ACTION_QUEUE=1 : la console
+  # dépose une demande signée, la watch seule écrit glorfindel-config.yaml et son état (runs/glorfindel/config/),
+  # et ce qui relâche est retenu jusqu'à confirmation. Avec lui, les montages du fichier s'inversent :
+  # EREGION_CONFIG_WATCH_MOUNT=rw et EREGION_CONFIG_CONSOLE_MOUNT=ro (le Makefile les pose avec le drapeau ; sur
+  # Imladris, les trois lignes dans host.env). Vide (le défaut) : rien ne change, la console écrit le mode.
+  EREGION_CONFIG_QUEUE: ${EREGION_CONFIG_QUEUE:-}
   ORT_LOGGING_LEVEL_DEFAULT: "3"
 
 # V-17 (SEC7) : un principal par service, au moindre droit (docs/operations.md, « Identités Azure ») :
@@ -254,7 +260,9 @@ services:
       # MEM2 (#1027) : la mémoire par clés (SQLite), quand l'interrupteur l'allume — montée ici
       # seulement : ce que le modèle lit de son passé, la watch seule l'écrit (glorfindel/memory_keys.py).
       - ${HOME}/.eregion/watch-memory:/root/.eregion/watch-memory
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro
+      # CFG5 : en lecture seule par défaut ; en écriture avec EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_WATCH_MOUNT=rw) —
+      # la watch seule l'écrit alors, sur place sous verrou (le fichier est monté seul : EBUSY).
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-ro}
       - ./technique_catalog.yaml:/app/technique_catalog.yaml:ro
     develop:
       watch:
@@ -309,6 +317,9 @@ services:
       # SEC2b : le réseau du client que la watch lit (jamais bloqué), ce seul sous-répertoire, en
       # lecture seule — la CLI que lancent ses boutons le lit avant un blocage.
       - ${EREGION_RUNS:-./runs}/glorfindel/network:/app/runs/glorfindel/network:ro
+      # CFG5 : l'état de la configuration que la watch seule écrit (l'historique, ce qu'elle applique), ce seul
+      # sous-répertoire, en lecture seule — le bot ne l'écrit jamais.
+      - ${EREGION_RUNS:-./runs}/glorfindel/config:/app/runs/glorfindel/config:ro
       # FS1g : les reçus de l'exécuteur de restore, en lecture seule — ce que devient un Restore déposé.
       - ${EREGION_RUNS:-./runs}/restore:/app/runs/restore:ro
       - ./glorfindel/rules:/app/glorfindel/rules:ro
@@ -379,8 +390,9 @@ services:
       # SEC-A1b : le battement des injecteurs, que seule la watch écrit — en lecture seule ici.
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel/injectors:ro
       - ${HOME}/.cache/chroma:/root/.cache/chroma
-      # Optional: mount glorfindel-config.yaml if it exists
-      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml
+      # Optional: mount glorfindel-config.yaml if it exists. CFG5: writable by default (the console writes the
+      # mode); read-only with EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_CONSOLE_MOUNT=ro) — the watch alone writes it.
+      - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_CONSOLE_MOUNT:-rw}
       # DG-b : le répertoire propre de la console — les demandes pour Orodruin (requests/), qu'elle
       # seule écrit, et son jeton tiré (token, SEC10). Aucun autre service ne le monte, ni ~/.eregion entier : une demande porte le
       # plan rouge, que la décision ne lit jamais (docs/design/console.md, §7, « Glorfindel reste

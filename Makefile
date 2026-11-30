@@ -14,6 +14,13 @@ SIGNALS  ?= $(shell ls runs/annatar/*_signals.jsonl 2>/dev/null | tail -1)
 # azurerm lit ARM_SUBSCRIPTION_ID. On le dérive de l'AZURE_SUBSCRIPTION_ID déjà
 # exporté par .envrc → les flux `make celebrimbor-*` marchent sans config en plus.
 export ARM_SUBSCRIPTION_ID ?= $(AZURE_SUBSCRIPTION_ID)
+# CFG5 (#1319) : la configuration demandée par la file signée (EREGION_CONFIG_QUEUE=1, avec EREGION_ACTION_QUEUE=1) —
+# les montages de glorfindel-config.yaml s'inversent : la watch en écriture, la console en lecture seule
+# (docker-compose.yml). Sans le drapeau, rien n'est posé : la console écrit le mode, comme avant.
+ifeq ($(EREGION_CONFIG_QUEUE),1)
+export EREGION_CONFIG_WATCH_MOUNT ?= rw
+export EREGION_CONFIG_CONSOLE_MOUNT ?= ro
+endif
 TF       := terraform -chdir=infra/terraform
 INSTANCE ?= default
 TOPO     ?=
@@ -427,7 +434,8 @@ RUNS_DIRS = for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs
 	{ test ! -L runs/glorfindel/queue || { echo "✗ runs/glorfindel/queue est un lien : rien n'est monté (FS1b)" >&2; exit 1; }; }; \
 	{ test ! -L runs/glorfindel/network || { echo "✗ runs/glorfindel/network est un lien : rien n'est monté (SEC2b)" >&2; exit 1; }; }; \
 	for d in runs/restore runs/console/restore runs/bot/restore; do { test ! -L "$$d" && { test ! -e "$$d" || test -d "$$d"; }; } || { echo "✗ $$d n'est pas un répertoire (un lien ?) : rien n'est monté (FS1g)" >&2; exit 1; }; done; \
-	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/restore runs/console/restore runs/bot/restore; \
+	{ test ! -L runs/glorfindel/config || { echo "✗ runs/glorfindel/config is a link: nothing is mounted (CFG5)" >&2; exit 1; }; }; \
+	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config runs/restore runs/console/restore runs/bot/restore; \
 	{ test -w runs/glorfindel/network || { echo "✗ runs/glorfindel/network n'est pas inscriptible (fait par docker, à root ?) : la watch n'y écrirait pas le réseau du client — le rendre à l'opérateur, en root : chown -R $$(id -u):$$(id -g) runs/glorfindel (SEC2c)" >&2; exit 1; }; }
 # SEC2c (the review of SEC2b): the directory made, its writing checked — made by docker as root before, the
 # watch could not write the client's network there, every block outside the Internet refused, said only then.
@@ -2364,6 +2372,9 @@ team-start: team-check build-glorfindel
 	@# SEC2b: the client's network the watch reads, the bot's other read-only subdirectory.
 	@test ! -L "$(TEAM_DIR)/runs/glorfindel/network" || { echo "✗ runs/glorfindel/network est un lien : rien n'est monté (SEC2b)" >&2; exit 1; }
 	mkdir -p "$(TEAM_DIR)/runs/glorfindel/network"
+	@# CFG5: the configuration's state the watch alone writes, the bot's third read-only subdirectory.
+	@test ! -L "$(TEAM_DIR)/runs/glorfindel/config" || { echo "✗ runs/glorfindel/config is a link: nothing is mounted (CFG5)" >&2; exit 1; }
+	mkdir -p "$(TEAM_DIR)/runs/glorfindel/config"
 	@# SEC2c: and writable — made by docker as root, the watch would not write the client's network there.
 	@test -w "$(TEAM_DIR)/runs/glorfindel/network" || { echo "✗ $(TEAM_DIR)/runs/glorfindel/network n'est pas inscriptible — le rendre à l'opérateur, en root : chown -R $$(id -u):$$(id -g) \"$(TEAM_DIR)/runs/glorfindel\" (SEC2c)" >&2; exit 1; }
 	$(TEAM_COMPOSE)$(if $(BOT), --profile bot) up -d watch war-room$(if $(BOT), bot)

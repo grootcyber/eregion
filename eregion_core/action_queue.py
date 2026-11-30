@@ -170,11 +170,19 @@ REFUSALS = {
             "again in a moment",
     "no_slot": "accepted, but no execution of the watch came free before the request's end of life: "
                "nothing is run — ask again",
+    # CFG5 (#1319, docs/design/configuration-console.md §4.2): a request of the configuration.
+    "unknown_op": "an operation of the configuration out of the closed list",
+    "op_not_allowed": "an operation of the configuration this service may not ask",
+    "config_changed": "glorfindel-config.yaml changed since the request read it (its base): read it again, "
+                      "then ask again",
+    "config_refused": "the file, or the result, is refused by the strict reading: nothing is written",
+    "confirmation_missing": "it relaxes something other than a mode: until CFG6, the queue takes no such change "
+                            "(it needs its confirmation, its delay and its announcement)",
 }
 # The refusals that say someone writes in a queue who should not (§2.11, « critique »): a card
 # decided by the code, never by a model (FS1b writes it).
 CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "wrong_service", "replayed",
-                      "verb_not_allowed"})
+                      "verb_not_allowed", "op_not_allowed"})
 
 
 class Refused(Exception):
@@ -1168,6 +1176,183 @@ def pin_problems(pins: Mapping[str, bytes], wrong=(), services=SERVICES) -> list
     out += [f"no key pinned for the {s}: its requests are refused (no_key_pinned) — {PIN_GESTURE}"
             for s in services if s not in pins]
     return out
+
+
+# ── CFG5 (#1319): a request of the configuration ──────────────────────────────────────
+# docs/design/configuration-console.md §4.1, §4.2: the console asks, the watch writes. Its own kind and its
+# own domain — a request of the configuration never reads as an action, nor the reverse —, the nonce, the
+# time and the register of FS1. Bound to the file (its ``base``, the digest the console read), never to a
+# card. ``op`` comes from a closed list, ``args`` its exact fields (glorfindel/config_edit.py checks them at
+# the watch): never a piece of free YAML. The class is never in the request: the watch computes it.
+
+KIND_CONFIG = "config_request"
+DOMAIN_CONFIG = "eregion.config-request/1"
+CONFIG_FIELDS = ("v", "kind", "id", "service", "by", "base", "op", "args", "confirm", "issued_at", "expires_at",
+                 "key", "sig")
+CONFIRM_FIELDS = ("typed", "code")
+# The operations the queue takes in CFG5 — glorfindel/config_edit.py's, the migration aside (the CLI's).
+# ``revert`` and ``cancel`` come with CFG6, the networks, the zones and the admins with CFG7 and CFG9.
+CONFIG_OPS = ("set_mode", "unset_mode", "set_default_mode", "exclude", "unexclude", "never_block_add",
+              "never_block_remove")
+# The operations each service may ask: the console all of them; the bot none in v1 (FS1g and TOT1 first).
+SERVICE_CONFIG_OPS: dict[str, frozenset[str]] = {"console": frozenset(CONFIG_OPS), "bot": frozenset()}
+CONFIG_FLAG_ENV = "EREGION_CONFIG_QUEUE"
+
+
+def config_queue_enabled(environ=None) -> bool:
+    """CFG5: the configuration asked through the queue — behind ``EREGION_CONFIG_QUEUE=1`` and the queue
+    itself (``EREGION_ACTION_QUEUE=1``), both, off by default. Off: nothing changes — the console writes the
+    mode itself, the file applies at its reading, as before CFG5."""
+    env = os.environ if environ is None else environ
+    return enabled(env) and env.get(CONFIG_FLAG_ENV, "") == "1"
+
+
+@dataclass(frozen=True)
+class ConfigRequest:
+    """A request of the configuration verified up to its operation (§2.8, steps 1 to 9). ``verb``,
+    ``resource_id``, ``ip``, ``scope`` and ``card_id`` as the receipts of the queue read them."""
+    id: str
+    service: str
+    by: dict
+    base: str
+    op: str
+    args: dict
+    confirm: dict
+    issued_at: datetime
+    expires_at: datetime
+    key: str
+    verb: str = KIND_CONFIG
+    ip: str = ""
+    scope: str = ""
+    card_id: str | None = None
+    proposal: str | None = None
+
+    @property
+    def resource_id(self) -> str:
+        vm = self.args.get("vm") if isinstance(self.args, dict) else ""
+        return vm if isinstance(vm, str) else ""
+
+
+def kind_of(data) -> str:
+    """The kind a file of a queue says it is — ``config_request`` or anything else (read as a request of
+    actions, refused there by its form). Raises Refused (``malformed``) when it is not a JSON object."""
+    kind = _parse(data).get("kind")
+    return KIND_CONFIG if kind == KIND_CONFIG else "request"
+
+
+def new_config_request(signer: watch_key.Signer, *, service: str, base: str, op: str, args: Mapping,
+                       by: Mapping[str, str] | None = None, confirm: Mapping[str, str] | None = None,
+                       now: datetime | None = None, lifetime_s: float = MAX_LIFETIME_S,
+                       nonce: str | None = None) -> dict:
+    """A request of the configuration, signed by ``signer`` (the service's key) under DOMAIN_CONFIG."""
+    now = now or datetime.now(timezone.utc)
+    body = {
+        "v": VERSION, "kind": KIND_CONFIG, "id": nonce or secrets.token_hex(16), "service": service,
+        "by": {f: str((by or {}).get(f, "")) for f in BY_FIELDS}, "base": base, "op": op, "args": dict(args),
+        "confirm": {f: str((confirm or {}).get(f, "")) for f in CONFIRM_FIELDS},
+        "issued_at": _iso(now), "expires_at": _iso(now + timedelta(seconds=lifetime_s)), "key": signer.fingerprint,
+    }
+    body["sig"] = signer.sign(DOMAIN_CONFIG, body)
+    return body
+
+
+def _config_form(doc: dict) -> tuple[datetime, datetime]:
+    """Step 2 for a request of the configuration: exactly its fields, each of its kind."""
+    extra = sorted(set(doc) - set(CONFIG_FIELDS))
+    if extra:
+        raise Refused("malformed", f"a field it never holds: {', '.join(str(f)[:40] for f in extra)}")
+    missing = [f for f in CONFIG_FIELDS if f not in doc and f not in SIGNATURE_FIELDS]
+    if missing:
+        raise Refused("malformed", f"lacks {', '.join(missing)}")
+    if isinstance(doc["v"], bool) or doc["v"] != VERSION or doc["kind"] != KIND_CONFIG:
+        raise Refused("malformed", f"not a request of the configuration, version {VERSION}")
+    if not isinstance(doc["id"], str) or not _ID.fullmatch(doc["id"]):
+        raise Refused("malformed", "its id is not 128 bits in hex")
+    for name in ("service", "op"):
+        _str(doc, name)
+    if not isinstance(doc["base"], str) or not _DIGEST.fullmatch(doc["base"]):
+        raise Refused("malformed", "base is not sha256:<64 hex>, the digest of the file read")
+    if not isinstance(doc["args"], dict):
+        raise Refused("malformed", "args is not an object")
+    for name, fields in (("by", BY_FIELDS), ("confirm", CONFIRM_FIELDS)):
+        value = doc[name]
+        if not isinstance(value, dict) or set(value) != set(fields) or not all(isinstance(v, str) for v in value.values()):
+            raise Refused("malformed", f"{name} is not exactly {', '.join(fields)}, as strings")
+    issued, expires = _time(doc["issued_at"], "issued_at"), _time(doc["expires_at"], "expires_at")
+    if expires <= issued:
+        raise Refused("malformed", "expires_at is not after issued_at")
+    if "key" in doc and not isinstance(doc["key"], str):
+        raise Refused("malformed", "key is not a string")
+    if doc.get("sig") is not None and "key" not in doc:
+        raise Refused("malformed", "signed without naming its key")
+    return issued, expires
+
+
+def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now: datetime, seen: Seen,
+                          rate: Rate) -> ConfigRequest:
+    """§2.8, steps 2 to 9, for a request of the configuration: the steps of ``verify_request`` under
+    DOMAIN_CONFIG — the form, a signature, the key pinned for this directory, the signature, the service,
+    the time, the rate, the nonce — then the operation, of the closed list and allowed to this service."""
+    if service not in SERVICES:
+        raise ValueError(f"not a service of the queue: {service!r}")
+    doc = _parse(data)
+    issued, expires = _config_form(doc)
+    if doc.get("sig") is None:
+        raise Refused("unsigned")
+    pin = pins.get(service)
+    if pin is None:
+        raise Refused("no_key_pinned", f"no key pinned for the {service}: {PIN_GESTURE}")
+    want, said = watch_key.fingerprint(pin), doc["key"]
+    if said != want:
+        for other, key in pins.items():
+            if other != service and watch_key.fingerprint(key) == said and watch_key.holds(key, DOMAIN_CONFIG, doc):
+                raise Refused("wrong_service", f"signed by the {other}'s key, in the {service}'s queue")
+        raise Refused("unknown_key", f"signed by another key ({watch_key._short(said)}) than the one pinned for "
+                                     f"the {service} ({watch_key._short(want)})")
+    if not watch_key.holds(pin, DOMAIN_CONFIG, doc):
+        raise Refused("bad_signature")
+    if doc["service"] != service:
+        raise Refused("wrong_service", f"a request of {str(doc['service'])[:20]!r} in the {service}'s queue")
+    if issued - now > timedelta(seconds=SKEW_S):
+        raise Refused("not_yet_valid")
+    if expires - issued > timedelta(seconds=MAX_LIFETIME_S):
+        raise Refused("too_long")
+    if now >= expires:
+        raise Refused("expired")
+    if not rate.take(service, now):
+        raise Refused("rate_limited")
+    try:
+        fresh = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
+    except (OSError, ValueError) as e:
+        raise Refused("seen_store_unavailable", f"{REFUSALS['seen_store_unavailable']} ({str(e)[:120]})") from None
+    if not fresh:
+        raise Refused("replayed")
+    op = doc["op"]
+    if op not in CONFIG_OPS:
+        raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
+    if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):
+        raise Refused("op_not_allowed", f"the {service} may not ask {op}")
+    return ConfigRequest(id=doc["id"], service=service, by=dict(doc["by"]), base=doc["base"], op=op,
+                         args=dict(doc["args"]), confirm=dict(doc["confirm"]), issued_at=issued, expires_at=expires,
+                         key=said)
+
+
+def deposit_config_request(service: str, *, base: str, op: str, args: Mapping, by: Mapping[str, str],
+                           root=None, confirm: Mapping[str, str] | None = None) -> dict:
+    """CFG5: a service's change of the configuration as a request of the queue, deposited and never
+    awaited (as ``deposit_request``): ``{"request": id}``, or ``{"error": …}``. Its fate is read by
+    ``follow``, its receipt is the queue's."""
+    try:
+        signer = load_service_key(service)
+    except watch_key.KeyUnavailable as e:
+        return {"error": f"the {service}'s key of the action queue is unavailable: {e}"}
+    sweep_requests(service, root)
+    request = new_config_request(signer, service=service, base=base, op=op, args=args, by=by, confirm=confirm)
+    try:
+        deposit(request, root)
+    except OSError as e:
+        return {"error": f"the request could not be written in runs/{service}/queue/: {e}"}
+    return {"request": request["id"]}
 
 
 def main(argv: list[str] | None = None) -> int:

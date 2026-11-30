@@ -1174,3 +1174,20 @@ def test_empty_vars_no_longer_break_the_credential_chain(monkeypatch):
     import os
     _drop_empty_service_principal_env(os.environ)
     EnvironmentCredential()  # raised ValueError("client_id should be …") before
+
+
+def test_check_holds_the_configurations_flag_and_the_files_mounts_together():
+    """CFG5 (#1319): with EREGION_CONFIG_QUEUE=1, the action queue's flag too and the file's mounts inverted (the
+    watch rw, the console ro); without it, the defaults — an inverted mount alone would break the console's mode."""
+    on = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1", "EREGION_CONFIG_WATCH_MOUNT": "rw",
+          "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}
+    assert host_env.config_queue_problems({}) == []
+    assert host_env.config_queue_problems(on) == []
+    assert host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "ro", "EREGION_CONFIG_CONSOLE_MOUNT": "rw"}) == []
+    assert len(host_env.config_queue_problems({**on, "EREGION_ACTION_QUEUE": ""})) == 1
+    assert len(host_env.config_queue_problems({**on, "EREGION_CONFIG_CONSOLE_MOUNT": ""})) == 1
+    assert len(host_env.config_queue_problems({"EREGION_CONFIG_WATCH_MOUNT": "rw"})) == 1
+    assert host_env.config_queue_problems({"EREGION_CONFIG_QUEUE": "yes"})[0].startswith("EREGION_CONFIG_QUEUE=")
+    example = (HOST / "host.env.example").read_text(encoding="utf-8")
+    for var in on:
+        assert f"\n{var}=\n" in example, var

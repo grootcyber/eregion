@@ -695,6 +695,14 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     import glorfindel.relaxed as relaxed
     monkeypatch.setattr(relaxed, "_STORE", tmp_path.joinpath("runs", "glorfindel", *relaxed.STORE_PARTS))
     monkeypatch.setattr(relaxed, "_LAST", {})          # the last view computed, never another test's
+    # CFG5: the history and the applied configuration, in the watch's own directory of runs/ — never in the
+    # checkout; no listener nor reading cached from another test; the configuration's queue off by default.
+    import glorfindel.config_applied as config_applied
+    import glorfindel.config_history as config_history
+    monkeypatch.setattr(config_history, "_DIR", tmp_path.joinpath("runs", "glorfindel", *config_history.STORE_PARTS))
+    monkeypatch.setattr(config_applied, "_LISTENERS", [])
+    monkeypatch.setattr(config_applied, "_CACHE", {})
+    monkeypatch.delenv("EREGION_CONFIG_QUEUE", raising=False)
     # SEC17: the memory of past cycles, which `glorfindel report` now reads.
     import glorfindel.memory as memory
     monkeypatch.setattr(memory, "_DEFAULT_PATH", home / "cycles")

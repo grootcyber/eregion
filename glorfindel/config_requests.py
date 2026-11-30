@@ -1,0 +1,139 @@
+"""CFG5 (#1319): the watch applies a request of the configuration the queue verified
+(eregion_core/action_queue.py, ``verify_config_request``; glorfindel/queue_watch.py picks it up, last in its
+wait list, after what contains and what lifts) — docs/design/configuration-console.md §4.
+
+In order, nothing written before the last step:
+
+1. **The base**: the file must still have the digest the console read — else ``config_changed``: the console
+   reads it again and shows the diff again. Read again under the file's lock by the write itself.
+2. **The operation** applied to the text (glorfindel/config_edit.py: its exact fields, an exact name, the
+   strict reading of the file and of the result) — refused: ``config_refused``, or the gesture's reason.
+3. **Its class**, computed here from the two texts (glorfindel/config_class.py), never read in the request.
+   **L2: until CFG6, a change that relaxes something other than a mode is refused** (``confirmation_missing``):
+   its confirmation, its delay and its announcement are CFG6's. The mode bolder passes: the console showed the
+   readiness first (L6), and the watch's gate holds the VM in human_only until it is ready.
+4. **The write**, by the same code as the CLI (``edit_config``: the lock, the round trip, the atomic or in-place
+   write), its line in the history with the request's author and id.
+5. **The applied configuration** (glorfindel/config_applied.py, ``reconcile``): the objects this request
+   touches confirmed by it — the RulePoller reloads its exclusions and ``expected_sudo`` without a restart.
+6. **To human_only en masse over time** (Jonathan, 24/11): five VMs or more turned human_only by the console
+   within ten minutes, over several requests, said loud (``loud``) — the banner and Discord are CFG6's.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from eregion_core import action_queue as aq
+
+MODE_OPS = frozenset({"set_mode", "unset_mode", "set_default_mode"})
+WINDOW = timedelta(minutes=10)
+_CODES = {"config_changed": "config_changed", "config_refused": "config_refused", "mismatch": "config_refused",
+          "layout": "config_refused", "bad_op": "unknown_op"}
+
+
+def _refused(exc) -> aq.Refused:
+    """An EditRefused as the queue's refusal: its code, or ``guard`` with its words (not found, a pattern…)."""
+    code = _CODES.get(getattr(exc, "code", ""), "guard")
+    return aq.Refused(code, str(exc)[:600])
+
+
+def _base_text(cfg_path: Path, base: str) -> str:
+    from glorfindel.config import _read_text
+    from glorfindel.config_edit import digest
+    try:
+        text = _read_text(cfg_path) if cfg_path.exists() else ""
+    except OSError as exc:
+        raise aq.Refused("config_refused", f"glorfindel-config.yaml could not be read ({exc.strerror or exc})") from None
+    if digest(text) != base:
+        raise aq.Refused("config_changed")
+    return text
+
+
+def judge(req: aq.ConfigRequest, cfg_path: Path) -> dict:
+    """Steps 1 to 3: the class of what the request asks, from the file it read — or Refused."""
+    from glorfindel.config_class import classify
+    from glorfindel.config_edit import EditRefused, apply_change
+    text = _base_text(cfg_path, req.base)
+    try:
+        new = apply_change(text, {"op": req.op, "args": req.args})
+        said = classify(text, new)
+    except EditRefused as exc:
+        raise _refused(exc) from None
+    except ValueError as exc:
+        raise aq.Refused("config_refused", str(exc)[:600]) from None
+    if said["class"] == "relax" and req.op not in MODE_OPS:            # L2, until CFG6
+        raise aq.Refused("confirmation_missing", f"{aq.REFUSALS['confirmation_missing']} — "
+                                                 + "; ".join(said["reasons"])[:400])
+    return said
+
+
+def config_path() -> Path:
+    from glorfindel import config
+    return next((p for p in config._DEFAULT_PATHS if p.exists()), config._DEFAULT_PATHS[0])
+
+
+def writable(cfg_path: Path) -> bool:
+    """Can the watch write the file — mounted read-write (the flag's mounts, docker-compose.yml)?"""
+    import os
+    target = cfg_path if cfg_path.exists() else cfg_path.parent
+    return os.access(target, os.W_OK)
+
+
+def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | None = None, say=print) -> tuple:
+    """(state, result, verification, reason) for the queue's receipt — ``done`` once written and applied.
+    Raises Refused for what the queue refuses (its receipt ``refused``, its code)."""
+    from glorfindel import config_applied
+    from glorfindel.config import edit_config
+    from glorfindel.config_edit import EditRefused
+    cfg_path = cfg_path or config_path()
+    if not writable(cfg_path):
+        raise aq.Refused("guard", "the watch cannot write glorfindel-config.yaml (mounted read-only?): "
+                                  "EREGION_CONFIG_WATCH_MOUNT=rw with EREGION_CONFIG_QUEUE=1 (docs/operations.md)")
+    # An edit from outside since the watch's last pass is said on its own line first, never folded into this one.
+    config_applied.reconcile(now, cfg_path, say=say)
+    judge(req, cfg_path)
+    op = {"op": req.op, "args": req.args}
+    try:
+        out = edit_config(cfg_path, op, base=req.base, by=req.by, request=req.id)
+    except EditRefused as exc:
+        raise _refused(exc) from None
+    loud = out.get("loud_said") or window_loud(req, now)
+    import yaml
+    from glorfindel.config import _read_text
+    try:
+        fraw = yaml.safe_load(_read_text(cfg_path)) or {}
+    except Exception:
+        fraw = {}
+    state = config_applied.reconcile(now, cfg_path, confirmed=frozenset(config_applied.units_of_op(op, fraw)), say=say)
+    held = [h for h in state.get("held", []) if h["unit"] in config_applied.units_of_op(op, fraw)]
+    result = {"applied": not held, "op": req.op, "before": out["before"], "after": out["after"],
+              "class": out["class"], "reasons": out["reasons"][:20], "loud": loud,
+              "held": [h["object"] for h in state.get("held", [])][:20]}
+    reason = ("written, and held: " + "; ".join(h["object"] for h in held)) if held else ""
+    return "done", result, None, reason
+
+
+def window_loud(req: aq.ConfigRequest, now: datetime | None = None) -> str | None:
+    """Q11 over time (Jonathan, 24/11; CFG4b): the VMs the console turned human_only within WINDOW, over its
+    requests — MASS_VMS or more, said loud. Counted from the history, by name."""
+    from glorfindel import config_history
+    from glorfindel.config_class import MASS_VMS
+    if req.op != "set_mode" or req.args.get("mode") != "human_only":
+        return None
+    now = now or datetime.now(timezone.utc)
+    names = set()
+    for item in config_history.read(limit=400):
+        if (item.get("by") or {}).get("via") != "console-token" or item.get("op") != "set_mode":
+            continue
+        if (item.get("args") or {}).get("mode") != "human_only" or item.get("class") != "tighten":
+            continue
+        try:
+            at = datetime.fromisoformat(str(item.get("at")))
+        except ValueError:
+            continue
+        if at.tzinfo is not None and now - at <= WINDOW:
+            names.add(str((item.get("args") or {}).get("vm", "")).lower())
+    if len(names) >= MASS_VMS:
+        return f"response disarmed on {len(names)} VMs within {int(WINDOW.total_seconds() // 60)} minutes"
+    return None

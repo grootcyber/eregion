@@ -1451,7 +1451,7 @@ def activate(vm: str, yes: bool):
         console.print("Aborted.")
         return
     try:
-        set_asset_mode(a["vm"], "non_disruptive")
+        set_asset_mode(a["vm"], "non_disruptive", by="cli")
     except ValueError as exc:                # CFG4: EditRefused — the file refused, or not an exact name
         raise click.ClickException(str(exc)) from exc
     readiness.record_assessment(a, rid)

@@ -1340,7 +1340,7 @@ _SETTLED_LOCK = _threading.Lock()      # the routes' threads and the state's rea
 def _note_queued(receipt: dict) -> None:
     """A gesture of the queue noted in runs/console for the feed and the indicators, from the
     receipt — as the direct call notes it."""
-    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") == "snapshot":
+    if receipt.get("state") not in ("done", "failed") or receipt.get("verb") in ("snapshot", "config_request"):
         return
     try:
         from glorfindel.cli import _record_manual_action
@@ -1549,90 +1549,9 @@ _READ_ONLY_MODE = ("observe-only (read-only credentials): the autonomy mode is l
                    "human-only")
 
 
-@app.post("/api/activate/{vm_name}")
-async def activate(vm_name: str, body: dict | None = None) -> dict:
-    """Switch a VM to autonomous response (non_disruptive). Recomputes the readiness
-    verdict and refuses a VM that isn't ready, or one whose reserves were not all
-    acknowledged (`acknowledged`: the reserve codes the operator was shown)."""
-    if _read_only():
-        return {"error": _READ_ONLY_MODE}
-    from glorfindel.readiness import activation_refusal
-    assessment = await asyncio.to_thread(_assess_vm, vm_name)
-    if "error" in assessment:
-        return assessment
-    refusal = activation_refusal(assessment, (body or {}).get("acknowledged"))
-    if refusal:
-        return {"error": refusal, "readiness": assessment}
-    try:
-        from glorfindel.config import set_asset_mode
-        path = await asyncio.to_thread(set_asset_mode, vm_name, "non_disruptive")
-    except OSError:
-        return {"error": _CFG_READONLY_MSG}
-    except Exception as e:
-        return {"error": str(e)}
-    # What the operator was shown and accepted: the watch's gate reads it (a reserve
-    # that appears later puts the VM back in human_only).
-    from glorfindel import readiness as _rd
-    rid = _resolve_vm(vm_name) or ""
-    await asyncio.to_thread(_rd.record_assessment, assessment, rid)
-    await asyncio.to_thread(_rd.acknowledge, rid or assessment["vm"], assessment["reserve_codes"], "war-room")
-    await asyncio.to_thread(_rd.resolve_card, rid or assessment["vm"])
-    return {"ok": True, "vm": vm_name, "mode": "non_disruptive", "path": str(path),
-            "acknowledged": assessment["reserve_codes"]}
-
-
-@app.post("/api/autonomy/{vm_name}")
-async def set_autonomy_mode(vm_name: str, body: dict) -> dict:
-    """Set the autonomy mode for an asset and persist to glorfindel-config.yaml.
-
-    Switching TO autonomous response goes through the readiness check, like
-    /api/activate: no VM leaves human_only without its reserves having been shown."""
-    if _read_only():
-        return {"error": _READ_ONLY_MODE}
-    mode = body.get("mode", "")
-    if mode == "non_disruptive":
-        return await activate(vm_name, body)
-    try:
-        from glorfindel.config import set_asset_mode
-        path = await asyncio.to_thread(set_asset_mode, vm_name, mode)
-        if mode == "human_only":
-            # Back to observation: a later activation shows the reserves again.
-            from glorfindel import readiness as _rd
-            await asyncio.to_thread(_rd.revoke, vm_name)
-            await asyncio.to_thread(_rd.resolve_card, vm_name)
-        return {"ok": True, "vm": vm_name, "mode": mode, "path": str(path)}
-    except ValueError as e:
-        return {"error": str(e)}
-    except OSError:
-        return {"error": _CFG_READONLY_MSG}
-    except Exception as e:
-        return {"error": str(e)}
-
-
-@app.patch("/api/config/autonomy/default")
-async def set_autonomy_default(body: dict) -> dict:
-    """Set the global default autonomy mode and persist to glorfindel-config.yaml.
-
-    Autonomous by default is safe for VMs created later: the watch checks each VM it
-    discovers, and only a ready one acts alone (L6 gate); the others stay in human_only
-    with a card asking to confirm their reserves."""
-    if _read_only():
-        return {"error": _READ_ONLY_MODE}
-    mode = body.get("mode", "")
-    try:
-        from glorfindel.config import set_default_mode
-        path = await asyncio.to_thread(set_default_mode, mode)
-        out = {"ok": True, "mode": mode, "path": str(path)}
-        if mode == "non_disruptive":
-            out["note"] = ("Ready VMs act alone within a minute; VMs with reserves stay "
-                           "in human-only and ask for confirmation.")
-        return out
-    except ValueError as e:
-        return {"error": str(e)}
-    except OSError:
-        return {"error": _CFG_READONLY_MSG}
-    except Exception as e:
-        return {"error": str(e)}
+# A VM's mode and the default (CFG5: asked through the signed queue behind its flag), the history: their own module.
+from eregion_console import config_routes  # noqa: E402
+app.include_router(config_routes.router)
 
 
 def _verify_approved(connector, esc: dict, action: str, resource_id: str, result: dict,

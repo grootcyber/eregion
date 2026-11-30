@@ -4,8 +4,9 @@
   "S1": {
    "ceiling": 191,
    "files": {
-    "glorfindel/bot.py": 113,
+    "glorfindel/bot.py": 112,
     "glorfindel/bot_restore.py": 8,
+    "glorfindel/bot_verdict.py": 1,
     "glorfindel/escalations.py": 68,
     "glorfindel/vm_notices.py": 2
    }
@@ -32,7 +33,7 @@
    }
   },
   "S3": {
-   "ceiling": 253,
+   "ceiling": 252,
    "files": {
     "glorfindel/approval.py": 18,
     "glorfindel/auditd.py": 15,
@@ -43,7 +44,7 @@
     "glorfindel/exposed_zone.py": 20,
     "glorfindel/lateral.py": 24,
     "glorfindel/model_budget.py": 35,
-    "glorfindel/queue_watch.py": 25,
+    "glorfindel/queue_watch.py": 24,
     "glorfindel/relaxed.py": 6,
     "glorfindel/signal_origin.py": 14
    }
