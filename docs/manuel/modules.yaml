@@ -311,7 +311,7 @@ releases:
   - version: "1.0"
     nom: "the CDR proven"
     etat: prevue
-    resume: "The maturity criteria met, the contracts frozen, the profiles proven in CI, the proof in production."
+    resume: "The maturity criteria met on the bench and by the tests, those that need a real fleet after it; the contracts frozen, the profiles proven in CI, the proof in production."
   - version: "1.x"
     nom: "new clouds, new engines"
     etat: prevue
@@ -4356,6 +4356,16 @@ briques:
     lots: [DOC8]
     issue: 1155
     doc: docs/glorfindel.md
+
+  - id: s-doc-07
+    composant: socle
+    poste: s-documenter
+    nom: "The docs of the 0.7: the 1.0 proven on the bench and by the tests, the criteria that need a real fleet after it; the figures of the end-to-end run of 29/11 and of the memory's replayed session; what non_disruptive allows; the gestures before and after a bench run; nothing to install on a customer's VMs"
+    etat: main
+    release: "0.6"
+    lots: [DOC10]
+    issue: 1325
+    doc: ROADMAP.md
 
   - id: s-sortie-anglais
     composant: socle

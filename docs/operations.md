@@ -2965,6 +2965,34 @@ de harnais (MEM-H) et le run de bout en bout de Jonathan.
   `glorfindel report` lancé depuis la console compte la distance. Un restore lancé par `glorfindel
   restore` sur l'hôte, sous l'interrupteur, les range dans les clés.
 
+### Avant et après un run au banc (DOC10)
+
+Les gestes qui entourent chaque run de bout en bout : ce sont ceux de Jonathan, depuis le poste.
+Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dans ce dépôt.
+
+- **Avant** :
+  - `make orodruin-start` : la VM d'Orodruin démarre (`az vm start`), puis **Orodruin se met à jour
+    lui-même** : la dernière release, vérifiée, si son image est plus ancienne (OI3). La mise à jour
+    demande `ORO_SSH_FINGERPRINT` (`make orodruin-fingerprint`) ; `NO_UPDATE=1` démarre sans elle.
+  - `az vm start` de la VM cible du banc, éteinte entre deux sessions :
+    `az vm start -g <groupe-du-banc> -n <vm-cible>`, ou `make celebrimbor-start VM=<nom>`, qui le lance
+    pour cette VM seule.
+- **Après** : `make orodruin-stop`, qui désalloue la VM d'Orodruin entre deux sessions.
+- **Aucun SSH sur les VM du banc** : on agit dans une VM par Run Command (`az vm run-command invoke …
+  --command-id RunShellScript --scripts '<commande>'`), par l'agent de la VM, sans IP publique
+  (`README.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
+  ([`banc-t1486.md`](banc-t1486.md)).
+- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git) : on l'édite
+  là, à la main, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
+  (`~/eregion/.env`, lu par docker compose), avec la config, après l'avoir vérifié (`host_env.py --check`).
+  Le push remplace le fichier entier : une ligne écrite sur Imladris seul serait écrasée au push suivant.
+- **La sortie d'une extension** (une CustomScript, celle d'auditd par exemple) se lit dans `statuses`,
+  pas dans `substatuses` ; `az vm extension show` ne la rend pas (relevé au banc le 27/11, ENQ5c) :
+  ```zsh
+  az vm get-instance-view -g <groupe-du-banc> -n <vm-cible> \
+    --query "instanceView.extensions[?name=='<nom>'].statuses[].message" -o tsv
+  ```
+
 ### L'enquête en production : l'interrupteur, le run de bout en bout (ENQ5b)
 
 `docs/design/enquete-raisonnee.md` §5, §6, §7, §9.4 ; [`raisonnement.md`](raisonnement.md) §10.4.
@@ -3000,7 +3028,8 @@ celui de MEM2 (§9.4 : un seul run, un même commit de `main`, les deux interrup
   nouveau seulement si `loop` revient (au plus 30 jours par objet).
 
 **Le modop du run de bout en bout** (un geste de Jonathan ; ses appels sont payants, sur le budget des
-exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
+exercices du disjoncteur, 2 $ par campagne et 5 $ par jour). Il s'entoure des gestes d'« Avant et après
+un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodruin éteint après.
 
 1. **Le commit.** Un même commit de `main` qui porte ENQ5b et MEM2b (§9.4). Sur le poste, la porte de
    release verte sur ce commit (CI6) ; noter son hash.
@@ -6831,6 +6860,10 @@ exécutée en root par une connexion humaine, fait une carte qui nomme le compte
 la forme réelle des lignes, le volume et le coût se mesurent au banc avec Jonathan. Les noms sont ceux
 du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
+**Un enrichissement facultatif, en recette seulement** : Eregion n'installe rien sur les VM d'un client
+([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client ») ; chez un client qui a un EDR, on
+le lit d'abord (DEF1).
+
 ### Ce que le drapeau pose
 
 | Variable (`terraform.tfvars`) | Ressource | Ce qu'elle fait |
@@ -7888,6 +7921,18 @@ aucun droit nouveau** : le même canal, la même table, le `Log Analytics Reader
 planifié ni appliqué : chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à
 remplacer, rien de réel dans ce dépôt.
 
+**Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
+d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client »).
+
+**`/mnt/testdata` fait partie des montres** : c'est le disque de données de T1486, où écrit le scénario
+(`annatar/scenarios/azure/ransomware-vm.yaml`), et l'un des dossiers par défaut d'`auditd_write_watch_dirs`
+(`infra/terraform/variables.tf`). `infra/terraform/vm.tf` le monte sur chaque VM du banc, au premier
+démarrage ; la charge de bree n'y écrit rien (`infra/terraform/scripts/workload.sh`).
+`scripts/auditd_write.sh` y pose, dans `/etc/audit/rules.d/55-eregion-wrt1.rules`, deux montres
+`-F dir=/mnt/testdata -F perm=w -k eregion_write` (en `b64` et en `b32`), si le dossier est présent sur la
+VM ; absent, il est sauté, et la sortie de l'extension le dit (ci-dessous, « L'extension a-t-elle
+tourné ? »).
+
 **La lecture** : `process_write_audit` (`glorfindel/auditd_write.py`), au catalogue de l'enquête **à part**
 (`catalog.A_MESURER`, comme `process_write_io`) : ni `investigate`, ni `decide`, ni la boucle ne la lancent ;
 seule la capture au banc la lit (`make enquete-capture`, sous `a_mesurer`, que le harnais ne joue pas). Son
@@ -8006,7 +8051,8 @@ tfvars. Un changement sur une VM, le workspace, le groupe ou la DCR : **s'arrêt
 rend pas — relevé au banc le 27/11, ENQ5c).
 Sa sortie doit lister deux règles `key=eregion_write` par dossier présent, puis les deux du battement
 (`key=eregion_write_beat`) ; un dossier absent y est dit (« WRT1: … is not on the VM (or is a link): not watched ») :
-c'est attendu pour `/mnt/testdata` sur bree, qui n'a pas le disque de T1486. Si la sortie est encore celle
+ce serait le cas de `/mnt/testdata` sur une VM sans le disque de T1486 (`infra/terraform/vm.tf` le monte
+sur chaque VM du banc, bree comprise : à relire dans la sortie, pas encore relevé ici). Si la sortie est encore celle
 d'AUD1 seul (les quatre règles, sans `eregion_write`), l'extension ne s'est pas relancée (W1).
 
 ### Les contrôles, en lecture seule
