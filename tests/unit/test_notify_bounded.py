@@ -212,7 +212,7 @@ def test_check_ttl_s_help_and_its_card_never_say_released():
     out = CliRunner().invoke(cli, ["check-ttl", "--help"]).output
     assert "auto-release" not in out and "never a release" in " ".join(out.split())
     label = escalations._ESCALATION_LABELS["ttl_exceeded"]
-    assert "jamais levée" in label and "levée à" not in label
+    assert "never released" in label and "released at" not in label
 
 
 # ── the webhook's secret never in the log (JUG2d review) ──────────────────────────────────────

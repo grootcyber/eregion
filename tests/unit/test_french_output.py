@@ -129,6 +129,20 @@ def test_the_first_leftovers_are_in_english(counts, ceiling):
     assert fo.surface_of("eregion_core/channel_reader.py") == "S6"     # with runs_channel, in ENG1g
 
 
+def test_the_bot_and_the_cards_labels_are_in_english(counts, ceiling):
+    """S1 (ENG1b, #1332): the Discord bot and the cards' labels — all at 0, S1 out of the ceilings; every
+    label a card is titled by reads English. COMPROMISE_MARK's French stays, read back (READ_BACK)."""
+    assert "S1" not in ceiling
+    for rel in ("glorfindel/bot.py", "glorfindel/bot_restore.py", "glorfindel/bot_verdict.py",
+                "glorfindel/escalations.py", "glorfindel/vm_notices.py"):
+        assert fo.surface_of(rel) == "S1" and rel not in counts, rel
+    from glorfindel import escalations
+    labels = [*escalations._ACTION_LABELS.values(), *escalations._ESCALATION_LABELS.values()]
+    assert len(labels) > 60 and [x for x in labels if fo.reads_french(x)] == []
+    assert not fo.reads_french(escalations.COMPROMISE_MARK)
+    assert fo.read_back("glorfindel/escalations.py", escalations.COMPROMISE_MARKS[1])
+
+
 def test_the_convention_is_written_where_the_guard_points():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "## The product's output, in English" in text

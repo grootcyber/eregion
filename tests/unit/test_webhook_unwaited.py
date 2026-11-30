@@ -147,7 +147,7 @@ def test_a_card_the_reassertion_writes_under_the_vm_s_lock_is_queued_then_said_o
     assert vm_notices.relay_pass() == 1
     [p] = hook.sent
     assert p["url"] == HOOK and p["text"] == escalations.card_payload(card)["text"]
-    assert p["text"].startswith(":rotating_light: *Coupure des sessions en attente")
+    assert p["text"].startswith(":rotating_light: *Session cut pending")
     reassert_pass(c, _ACT)
     assert vm_notices.relay_pass() == 0 and len(hook.sent) == 1
 

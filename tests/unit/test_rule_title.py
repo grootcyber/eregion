@@ -238,8 +238,8 @@ def test_the_two_types_and_their_guards_are_unchanged():
         k for k, v in agent._HELD_BY_TYPE.items() if v == "control_plane_change"}
     assert agent._HELD_BY_TYPE["identity"] == "identity_change"
     assert both <= set(escalations._ESCALATION_LABELS)
-    assert escalations._ESCALATION_LABELS["control_plane_change"] == "plan de contrôle modifié (détection seule)"
-    assert escalations._ESCALATION_LABELS["identity_change"] == "identité modifiée dans Entra ID (détection seule)"
+    assert escalations._ESCALATION_LABELS["control_plane_change"] == "control plane changed (detection only)"
+    assert escalations._ESCALATION_LABELS["identity_change"] == "identity changed in Entra ID (detection only)"
     assert both <= containment.GUARD_TYPES
     assert set(rule_title.NEUTRAL) == both
 

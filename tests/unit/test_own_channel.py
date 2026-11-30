@@ -422,13 +422,13 @@ def test_the_discord_card_says_not_attributed_never_its_anchor():
             "attribution": {"state": "unattributed",
                             "candidates": ["vm-celebrimbor-bree", "vm-celebrimbor-gondolin"]}}
     [(label, value, inline)] = _target_fields(card)
-    assert label == "Ressource" and inline is False
-    assert value == "non attribuée — candidates : `vm-celebrimbor-bree`, `vm-celebrimbor-gondolin`"
+    assert label == "Resource" and inline is False
+    assert value == "unattributed — candidates: `vm-celebrimbor-bree`, `vm-celebrimbor-gondolin`"
     many = {**card, "attribution": {"state": "unattributed", "candidates": [f"vm{i}" for i in range(11)]}}
-    assert _target_fields(many)[0][1].endswith("`vm7` et 3 autre(s)")
+    assert _target_fields(many)[0][1].endswith("`vm7` and 3 other(s)")
     # Held by the attribution guard before SLF1 (no attribution kept): not attributed, no name.
     legacy = {"id": "e2", "action": "isolate_vm", "escalation_type": "unattributed_signal", "resource_id": BREE}
-    assert _target_fields(legacy) == [("Ressource", "non attribuée — la détection ne nomme aucune VM", False)]
+    assert _target_fields(legacy) == [("Resource", "unattributed — the detection names no VM", False)]
     appliance = {**card, "attribution": {"state": "unattributed", "candidates": ["a"], "appliance": "vm-fw"}}
     assert "`vm-fw`" in _target_fields(appliance)[0][1] and "`a`" not in _target_fields(appliance)[0][1]
 
@@ -442,7 +442,7 @@ def test_an_attributed_card_keeps_its_resource(tmp_path, monkeypatch):
     _, card = _graph_card(tmp_path, monkeypatch, sig, confidence=0.5)
     assert card["resource_id"] == GONDOLIN and "attribution" not in card
     assert escalations.unattributed(card) is None
-    assert _target_fields(card) == [("Ressource", "`vm-celebrimbor-gondolin`", True)]
+    assert _target_fields(card) == [("Resource", "`vm-celebrimbor-gondolin`", True)]
     [line] = [c for c in escalations.to_judge() if c["id"] == card["id"]]
     assert line["attribution"] is None
     from glorfindel import cli

@@ -395,7 +395,7 @@ def test_the_bot_s_command_says_the_human_chooses_the_vm_to_snapshot():
     from glorfindel.bot import _cli_command
     for etype in ("mode_hold", "low_confidence", "unattributed_signal"):
         cmd = _cli_command(_card("snapshot", etype, loose=True))
-        assert "# la détection ne nomme aucune VM : choisir la VM à capturer" in cmd
+        assert "# the detection names no VM: choose the VM to capture" in cmd
         assert [ln for ln in cmd.splitlines() if not ln.startswith("#")] == [f"glorfindel ack {_cmd_id(cmd)}"]
         assert "rg/vm-b3a" not in cmd
     assert "choisir la VM à capturer" not in _cli_command(_card("isolate_vm", "low_confidence", loose=True))
@@ -534,7 +534,7 @@ def test_the_bot_says_an_unattributed_card_s_action_not_done():
     from glorfindel.bot import _embed_title
     for etype in ("low_confidence", "unattributed_signal"):
         title = _embed_title(_card("isolate_vm", etype, loose=True))
-        assert "non exécuté" in title and "isolée" not in title, title
+        assert "not executed" in title and "isolated" not in title, title
 
 
 # ── The suggested commands ───────────────────────────────────────────────────────────────────────
@@ -594,11 +594,11 @@ def test_the_model_s_steps_of_an_unattributed_card_are_said_aimed_at_the_anchor(
 def test_discord_says_the_model_s_steps_of_an_unattributed_card_aim_at_the_anchor():
     pytest.importorskip("discord")
     from glorfindel.bot import _embed_body
-    [steps] = [v for k, v, _ in _embed_body(_with_steps(True))[1] if k == "Prochaines étapes"]
+    [steps] = [v for k, v, _ in _embed_body(_with_steps(True))[1] if k == "Next steps"]
     first = steps.splitlines()[0]
-    assert first.startswith("⚓ non attribuée — candidates : `vm-b3a`, `vm-b3b`")
-    assert first.endswith("juger depuis la CLI, ces étapes visent la VM d'ancrage")
-    [own] = [v for k, v, _ in _embed_body(_with_steps(False))[1] if k == "Prochaines étapes"]
+    assert first.startswith("⚓ unattributed — candidates: `vm-b3a`, `vm-b3b`")
+    assert first.endswith("judge from the CLI, these steps concern the anchor VM")
+    [own] = [v for k, v, _ in _embed_body(_with_steps(False))[1] if k == "Next steps"]
     assert "⚓" not in own and own.startswith("• ")
 
 
@@ -635,7 +635,7 @@ def test_the_bot_never_names_nor_aims_at_the_vm_of_an_unattributed_card(action, 
     cmd = _cli_command(card)
     commands = [ln for ln in cmd.splitlines() if not ln.startswith("#")]
     assert commands == [f"glorfindel ack {card['id']}"]
-    assert "non attribuée — candidates : vm-b3a, vm-b3b" in cmd and "juger depuis la CLI" in cmd
+    assert "unattributed — candidates: vm-b3a, vm-b3b" in cmd and "judge from the CLI" in cmd
     assert "rg/vm-b3a" not in cmd and "restore" not in cmd and "revert" not in cmd
     assert action_queue.SERVICE_VERBS["bot"] == frozenset({"reset"})
 

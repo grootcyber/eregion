@@ -108,7 +108,7 @@ _ANCHORED_TYPES = {"control_plane_change", "identity_change", "unattributed_sign
 
 # Every identity card in one thread (AL1c): an identity's name is chosen by whoever registers
 # it — never a thread's name — and one thread per identity would spread them.
-_IDENTITY_THREAD = ("entra:identities", "Entra ID — identités")
+_IDENTITY_THREAD = ("entra:identities", "Entra ID — identities")
 
 
 # ── MSK3 (#772): no subscription's id in what the bot posts ───────────────────────────────────
@@ -132,7 +132,7 @@ def _masked(text, esc=None) -> str:
 
 # The keys of a plan's item that hold a command to copy: masked, it would no longer be one.
 _COMMAND_KEYS = ("command", "find", "before", "rollback")
-_COMMAND_HELD = "<la commande nomme un abonnement : la carte dans la console>"
+_COMMAND_HELD = "<the command names a subscription: the card in the console>"
 
 
 def _deep_masked(value, subs, key: str = ""):
@@ -229,10 +229,10 @@ def _cli_command(esc: dict) -> str:
         # on the VM it is filed on: « non attribuée », its candidates, and the judgement to the CLI.
         said = _unattributed_said(loose, _plain)
         # SEC-Ed (#954): a snapshot there — the human chooses the VM, never the one it is filed on.
-        choose = ("# la détection ne nomme aucune VM : choisir la VM à capturer, puis glorfindel "
-                  "snapshot <groupe>/<nom> --yes sur celle-là\n" if action == "snapshot" else "")
-        return (f"# {said}\n# juger depuis la CLI quelle VM elle concerne (glorfindel pending, la "
-                f"ligne de détection), puis agir sur celle-là\n{choose}glorfindel ack {esc_id}")
+        choose = ("# the detection names no VM: choose the VM to capture, then glorfindel "
+                  "snapshot <group>/<name> --yes on that one\n" if action == "snapshot" else "")
+        return (f"# {said}\n# judge from the CLI which VM it concerns (glorfindel pending, the "
+                f"detection's line), then act on that one\n{choose}glorfindel ack {esc_id}")
     if esc.get("escalation_type") in _ANCHORED_TYPES:
         return f"glorfindel ack {esc_id}"
     # MSK3: the VM by the name a command takes back to it, never its full id — the message is
@@ -247,7 +247,7 @@ def _cli_command(esc: dict) -> str:
         undo = (f"glorfindel release {vm} --yes" if action == "isolate_vm"
                 else f"glorfindel unblock {ip} {vm} --yes")
         return (f"glorfindel verdict {_arg(str(esc['id'])[:8])} right|wrong|unsure\n"
-                f"# jugée à tort : la défaire par le chemin habituel\n{undo}\n"
+                f"# judged wrong: undo it by the usual path\n{undo}\n"
                 f"glorfindel ack {esc_id}")
     if action == "restore_from_backup":
         # The moment is asked (SEC4c): the card's first detection — the attack began before.
@@ -257,7 +257,7 @@ def _cli_command(esc: dict) -> str:
         before = None if zone_missing(before) else before
         before = _arg(before) if before else "<ISO8601>"
         return (
-            "# --before : un instant avant le début de l'attaque (ici la 1re détection de la carte)\n"
+            "# --before: a moment before the attack began (here the card's first detection)\n"
             f"glorfindel restore {rid} --yes --before {before}\n"
             f"glorfindel ack {esc_id}"
         )
@@ -268,7 +268,7 @@ def _cli_command(esc: dict) -> str:
         )
     if esc["escalation_type"] == "readiness_hold":
         return (
-            f"# Lire les réserves, puis les accepter :\n"
+            f"# Read the caveats, then accept them:\n"
             f"glorfindel activate {rid}"
         )
     # No restore on a low_confidence card: a held snapshot never ran — restoring would
@@ -280,15 +280,15 @@ def _cli_command(esc: dict) -> str:
 # first real card of the pre-observation read « IP suspecte bloquée » for a block that
 # human_only had held (16/10) — _ACTION_LABELS are past participles, for what ran.
 _RECOMMEND_LABELS = {
-    "isolate_vm": "isoler la VM",
-    "release_isolation": "lever l'isolation",
-    "snapshot": "prendre un snapshot forensique",
-    "block_suspicious_ip": "bloquer l'IP suspecte",
-    "restore_from_backup": "restaurer depuis le backup",
-    "delete_resource": "supprimer la ressource",
-    "wipe_storage": "effacer le stockage",
-    "modify_network_rule": "modifier une règle réseau",
-    "escalate_permissions": "élever des permissions",
+    "isolate_vm": "isolate the VM",
+    "release_isolation": "release the isolation",
+    "snapshot": "take a forensic snapshot",
+    "block_suspicious_ip": "block the suspicious IP",
+    "restore_from_backup": "restore from the backup",
+    "delete_resource": "delete the resource",
+    "wipe_storage": "wipe the storage",
+    "modify_network_rule": "modify a network rule",
+    "escalate_permissions": "elevate permissions",
 }
 _RAN = {"verification_failed"}                   # the action ran; its check failed
 _ATTEMPTED = {"write_blocked", "action_failed"}  # tried, did not go through
@@ -304,16 +304,16 @@ def _embed_title(esc: dict) -> str:
         return f"🚨 {_ACTION_LABELS.get(action) or discord_text(action)} — {type_label}"
     if etype == esc_module.EXECUTED_TYPE:
         # JUG1: it ran alone and its check held — said done, to judge.
-        return f"✅ {_ACTION_LABELS.get(action) or discord_text(action)} — exécutée seule, à juger"
+        return f"✅ {_ACTION_LABELS.get(action) or discord_text(action)} — ran alone, to judge"
     rec = _RECOMMEND_LABELS.get(action)
     if etype in _ATTEMPTED:
         return f"🚨 {rec.capitalize() if rec else discord_text((action or '?').capitalize())} — {type_label}"
     if not rec or not esc_module.is_decision(esc):
         return f"🚨 {_ACTION_LABELS.get(action) or type_label[:1].upper() + type_label[1:]}"
-    return f"🚨 Recommandé : {rec} (non exécuté)"
+    return f"🚨 Recommended: {rec} (not executed)"
 
 
-_TARGET_KINDS = {"vm": "VM", "nsg": "NSG", "resource_group": "groupe de ressources"}
+_TARGET_KINDS = {"vm": "VM", "nsg": "NSG", "resource_group": "resource group"}
 _NAME_MAX = 120          # a name from outside, cut before it is escaped: never a cut escape
 _VMS_SHOWN = 8           # the VMs an NSG covers, named; beyond, counted
 
@@ -322,14 +322,14 @@ def _unattributed_said(loose: dict, name) -> str:
     """SLF1 (#929): « non attribuée », then the VMs watched that it could be (up to _VMS_SHOWN, the
     rest counted), or the appliance it came through — every name cut, then escaped."""
     if loose.get("appliance"):
-        return (f"non attribuée — l'appel vient de l'adresse de {name(loose['appliance'])}, qui fait "
-                "suivre les paquets : la VM source est derrière")
+        return (f"unattributed — the call comes from the address of {name(loose['appliance'])}, which "
+                "forwards the packets: the source VM is behind it")
     cands = [str(c) for c in loose.get("candidates") or []]
     if not cands:
-        return "non attribuée — la détection ne nomme aucune VM"
+        return "unattributed — the detection names no VM"
     shown = cands[:_VMS_SHOWN]
-    more = f" et {len(cands) - len(shown)} autre(s)" if len(cands) > len(shown) else ""
-    return f"non attribuée — candidates : {', '.join(name(c) for c in shown)}{more}"
+    more = f" and {len(cands) - len(shown)} other(s)" if len(cands) > len(shown) else ""
+    return f"unattributed — candidates: {', '.join(name(c) for c in shown)}{more}"
 
 
 def _target_fields(esc: dict) -> list[tuple[str, str, bool]]:
@@ -348,19 +348,19 @@ def _target_fields(esc: dict) -> list[tuple[str, str, bool]]:
         loose = esc_module.unattributed(esc)
         if loose is not None:
             # SLF1 (#929): a detection attributed to no VM — never the name of the VM it is filed on.
-            return [("Ressource", _unattributed_said(loose, name), False)]
+            return [("Resource", _unattributed_said(loose, name), False)]
         short = name(masking.name_said(rid))            # never a subscription's own id (MSK3)
         if esc.get("escalation_type") in ("control_plane_change", "identity_change"):
             # Filed before AL1c: on the first VM online — or on the VM itself (a role on the VM,
             # `attribution: asset`; a signal of `respond`): the card cannot tell which (review).
-            return [("Ressource", f"{short} — rangée là, la détection peut ne pas la viser", False)]
-        return [("Ressource", short, True)]
+            return [("Resource", f"{short} — filed there, the detection may not concern it", False)]
+        return [("Resource", short, True)]
     kind = t["kind"]
     via = f" — {discord_text(str(t['via'])[:_NAME_MAX])}" if t.get("via") else ""
     if kind == "identity":
         oid = f" ({discord_code(t['object_id'])})" if t.get("object_id") else ""
-        what = f"{discord_text(t.get('identity_type') or 'identité')} {name(t.get('name'))}{oid}"
-        out = [("Identité visée", what, False)]
+        what = f"{discord_text(t.get('identity_type') or 'identity')} {name(t.get('name'))}{oid}"
+        out = [("Identity concerned", what, False)]
     elif kind in _TARGET_KINDS:
         vms = [str(v) for v in (t.get("vm_names") or [])]
         head = f"{_TARGET_KINDS[kind]} {name(t.get('name'))}{via}"
@@ -370,17 +370,17 @@ def _target_fields(esc: dict) -> list[tuple[str, str, bool]]:
         # the rest counted.
         for n in range(min(len(vms), _VMS_SHOWN), -1, -1):
             if n:
-                more = f" et {len(vms) - n} autre(s)" if len(vms) > n else ""
-                value = f"{head} ; couvre {', '.join(name(v) for v in vms[:n])}{more}"
+                more = f" and {len(vms) - n} other(s)" if len(vms) > n else ""
+                value = f"{head}; covers {', '.join(name(v) for v in vms[:n])}{more}"
             else:
-                value = f"{head} ; couvre {len(vms)} VM" if vms else head
+                value = f"{head}; covers {len(vms)} VM(s)" if vms else head
             if len(value) <= 1024:
                 break
-        out = [("Ressource visée", value, False)]
+        out = [("Resource concerned", value, False)]
     else:
-        out = [("Ressource visée", f"le plan de contrôle{via}", False)]
+        out = [("Resource concerned", f"the control plane{via}", False)]
     if t.get("limit"):
-        out.append(("Limite", discord_text(str(t["limit"])[:900]), False))
+        out.append(("Limit", discord_text(str(t["limit"])[:900]), False))
     return out
 
 
@@ -401,18 +401,18 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
     params = esc.get("action_params") or {}
     if params.get("ip"):
         target = str(params["ip"]) + (f":{params['port']}" if params.get("port") else "")
-        fields.append(("Cible", discord_code(target), True))
+        fields.append(("Target", discord_code(target), True))
     if esc.get("rule_name"):
-        fields.append(("Règle", discord_code(esc["rule_name"]), True))
+        fields.append(("Rule", discord_code(esc["rule_name"]), True))
     if esc.get("confidence"):
-        fields.append(("Confiance", f"{round(float(esc['confidence']) * 100)} %", True))
+        fields.append(("Confidence", f"{round(float(esc['confidence']) * 100)}%", True))
     rec = esc.get("recurrence")
     if rec:
-        verdict = f", jugée {rec['last_verdict']}" if rec.get("last_verdict") else ""
-        fields.append(("Déjà vue", f"↻ même IP {rec['previous']}× en 7 jours — dernière le "
+        verdict = f", judged {rec['last_verdict']}" if rec.get("last_verdict") else ""
+        fields.append(("Seen before", f"↻ same IP {rec['previous']}× in 7 days — last on "
                        f"{str(rec.get('last_seen') or '')[:16].replace('T', ' ')} UTC{verdict}", False))
     type_label = _ESCALATION_LABELS.get(esc.get("escalation_type", ""), esc.get("escalation_type", ""))
-    fields.append(("Contexte", discord_text(" · ".join(filter(None, [
+    fields.append(("Context", discord_text(" · ".join(filter(None, [
         str(esc.get("ttp") or ""), str(esc.get("severity") or ""), type_label]))), False))
     # The reason of a decision built by the code (AL1, C2) begins with the explanation the
     # description already shows: said once (AL1c) — what is left says why nothing runs.
@@ -421,7 +421,7 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
     if isinstance(executed, dict):
         fields += _executed_fields(executed, why)
     elif explanation and why and reason != explanation:
-        fields.append(("Pourquoi rien n'est exécuté", discord_text(why)[:1024], False))
+        fields.append(("Why nothing runs", discord_text(why)[:1024], False))
     fields += _proposed_fields(esc)
     plan = esc.get("identity_plan")
     if isinstance(plan, dict) and plan.get("items"):
@@ -432,8 +432,8 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         if loose_steps is not None:
             # ATT1 (#936): the model's steps may name the VM the card is filed on — said first, by the code.
             said = _unattributed_said(loose_steps, lambda v: discord_code(str(v or "?")[:_NAME_MAX]))
-            steps = f"⚓ {said} ; juger depuis la CLI, ces étapes visent la VM d'ancrage\n{steps}"
-        fields.append(("Prochaines étapes", steps[:1024], False))
+            steps = f"⚓ {said}; judge from the CLI, these steps concern the anchor VM\n{steps}"
+        fields.append(("Next steps", steps[:1024], False))
     return discord_text(explanation or reason)[:2048], fields
 
 
@@ -444,16 +444,16 @@ def _proposed_fields(esc: dict) -> list[tuple[str, str, bool]]:
         return []
     p = esc.get(esc_module.PROPOSED_FIELD)
     if isinstance(p, dict):
-        said = (f"{discord_code(p.get('verdict'))} — la détection attendue par le drill "
-                f"{discord_code(p.get('drill'))} : règle {discord_code(p.get('rule'))}, sur sa cible, "
-                f"{int(p.get('after_s') or 0)} s après le T0 (≤ {int(p.get('within_s') or 0)} s). Seule la "
-                "détection est comparée : ne confirmer que si l'action était proportionnée.")
-        return [("Verdict proposé", said[:_FIELD_MAX], False)]
+        said = (f"{discord_code(p.get('verdict'))} — the detection the drill "
+                f"{discord_code(p.get('drill'))} expected: rule {discord_code(p.get('rule'))}, on its target, "
+                f"{int(p.get('after_s') or 0)} s after T0 (≤ {int(p.get('within_s') or 0)} s). Only the "
+                "detection is compared: confirm only if the action was proportionate.")
+        return [("Proposed verdict", said[:_FIELD_MAX], False)]
     if isinstance(esc.get(esc_module.PROPOSED_REFUSED), dict):
-        return [("Verdict proposé", "refusé — à juger", False)]
+        return [("Proposed verdict", "refused — to judge", False)]
     why = esc.get(esc_module.PROPOSED_WHY)
     if isinstance(why, dict) and why.get("said"):
-        return [("Pas de verdict proposé", discord_text(str(why["said"]))[:_FIELD_MAX], False)]
+        return [("No proposed verdict", discord_text(str(why["said"]))[:_FIELD_MAX], False)]
     return []
 
 
@@ -462,14 +462,14 @@ def _executed_fields(executed: dict, said: str) -> list[tuple[str, str, bool]]:
     the mode, the evidence of the row. Every value from outside escaped, then cut (SEC6)."""
     v = executed.get("verification") if isinstance(executed.get("verification"), dict) else {}
     check = " · ".join(filter(None, [
-        "vérifiée" if v.get("verified") is True else "", str(v.get("method") or ""),
-        f"{v['nics_covered']} carte(s) réseau" if v.get("nics_covered") else "",
-        str(v.get("nsg") or ""), f"coupure {v['drain']}" if v.get("drain") else "",
+        "verified" if v.get("verified") is True else "", str(v.get("method") or ""),
+        f"{v['nics_covered']} NIC(s)" if v.get("nics_covered") else "",
+        str(v.get("nsg") or ""), f"session cut {v['drain']}" if v.get("drain") else "",
         str(v.get("verified_at") or "")[:19].replace("T", " ") + " UTC" if v.get("verified_at") else ""]))
-    out = [("Exécutée", discord_text(said)[:_FIELD_MAX], False),
+    out = [("Executed", discord_text(said)[:_FIELD_MAX], False),
            ("Mode", discord_code(str(executed.get("mode") or "?")), True)]
     if check:
-        out.append(("Vérification", discord_text(check)[:_FIELD_MAX], False))
+        out.append(("Check", discord_text(check)[:_FIELD_MAX], False))
     evidence = [str(x) for x in (executed.get("evidence") or []) if isinstance(x, (str, int, float))]
     if evidence:
         lines, value = [], ""
@@ -480,7 +480,7 @@ def _executed_fields(executed: dict, said: str) -> list[tuple[str, str, bool]]:
             lines.append(line)
             value = "\n".join(lines)
         if value:
-            out.append(("Preuves", value, False))
+            out.append(("Evidence", value, False))
     return out
 
 
@@ -494,19 +494,19 @@ def _plan_block(i: dict) -> list[str]:
     """One item: what, its command as code, then what is not read (by why), what to keep before,
     the command that finds what is missing."""
     head = f"• {discord_text(i.get('n', '?'))}. {discord_text(i.get('what') or '')}"
-    lines = [head + (f" : {discord_code(i['command'])}" if i.get("command") else "")]
+    lines = [head + (f": {discord_code(i['command'])}" if i.get("command") else "")]
     unread: dict[str, list[str]] = {}
     for p in i.get("params") or []:
         if isinstance(p, dict) and not p.get("read"):
-            unread.setdefault(str(p.get("why") or "non lu"), []).append(str(p.get("name") or "?"))
+            unread.setdefault(str(p.get("why") or "not read"), []).append(str(p.get("name") or "?"))
     if unread:
-        lines.append("  ↳ non lu : " + discord_text(" ; ".join(f"{', '.join(n)} ({w})" for w, n in unread.items())))
+        lines.append("  ↳ not read: " + discord_text("; ".join(f"{', '.join(n)} ({w})" for w, n in unread.items())))
     if i.get("protected"):          # IR1f: why a human's, never_target's reason said here too
-        lines.append("  ↳ à la main : " + discord_text(i["protected"]))
+        lines.append("  ↳ by hand: " + discord_text(i["protected"]))
     if i.get("before"):
-        lines.append(f"  ↳ avant : {discord_code(i['before'])}")
+        lines.append(f"  ↳ before: {discord_code(i['before'])}")
     if i.get("find"):
-        lines.append(f"  ↳ pour le trouver : {discord_code(i['find'])}")
+        lines.append(f"  ↳ to find it: {discord_code(i['find'])}")
     return lines
 
 
@@ -515,8 +515,8 @@ def _said_title(plan: dict) -> str:
     protects (an operator's account, Orodruin), « Identité protégée »; an hour not read alone,
     « À savoir »."""
     if plan.get("defense") == "glorfindel":
-        return "Identité de la défense"
-    return "Identité protégée" if plan.get("defense") or plan.get("protected") else "À savoir"
+        return "The defense's identity"
+    return "Protected identity" if plan.get("defense") or plan.get("protected") else "Good to know"
 
 
 def _plan_fields(plan: dict) -> list[tuple[str, str, bool]]:
@@ -542,16 +542,16 @@ def _plan_fields(plan: dict) -> list[tuple[str, str, bool]]:
         if not fits(block) and fields[-1] and len(fields) < _STEP_FIELDS:
             fields.append([])
         if not fits(block):
-            fields[-1].append(f"• … {len(blocks) - k} de plus, avec effets de bord et retours : "
-                              "la carte dans la console")
+            fields[-1].append(f"• … {len(blocks) - k} more, with side effects and ways back: "
+                              "the card in the console")
             break
         fields[-1].extend(block)
-    names = ["Prochaines étapes", "Prochaines étapes (suite)"]
+    names = ["Next steps", "Next steps (continued)"]
     # IR1f: who is protected and why (an identity of the defense, an author never_target lists),
     # and an hour of the event not read — in their own field, ahead of the steps, never cut by them.
     said = [str(x) for x in plan.get("protected") or [] if x] + ([str(plan["event_at_why"])] if plan.get("event_at_why") else [])
     value = "\n".join(f"• {discord_text(x)}" for x in said)
-    value = value if len(value) <= _SAID_MAX else value[:_SAID_MAX - 30].rstrip() + " … (la carte dans la console)"
+    value = value if len(value) <= _SAID_MAX else value[:_SAID_MAX - 30].rstrip() + " … (the card in the console)"
     head = [(_said_title(plan), value, False)] if said else []
     return head + [(names[n], "\n".join(f)[:_FIELD_MAX], False) for n, f in enumerate(fields) if f]
 
@@ -619,31 +619,31 @@ def _stale_reason(esc: dict | None, kind: str, now=None, known_vms: set[str] | N
     card settled, expired, or whose VM the discovery no longer knows has no live button."""
     from datetime import datetime, timedelta, timezone
     if not isinstance(esc, dict):
-        return "carte introuvable"
+        return "card not found"
     now = now or datetime.now(timezone.utc)
     when = _posted_at(esc)
     if when is not None and when.tzinfo is None:
         # VP1c (#920): its age is not known, never guessed — judged all the same, never acted on here.
         if kind != "judge":
-            return "heure illisible (sans fuseau)"
+            return "time unreadable (no time zone)"
     elif when is None or now - when > timedelta(days=_RESTORE_DAYS):
-        return f"expirée (plus de {_RESTORE_DAYS} jours)"
+        return f"expired (over {_RESTORE_DAYS} days)"
     rid = str(esc.get("resource_id") or "").lower()
     if (known_vms is not None and esc.get("escalation_type") not in _ANCHORED_TYPES
             and "/virtualmachines/" in rid and rid.rstrip("/") not in known_vms):
-        return "sa VM n'est plus dans la découverte"
+        return "its VM is no longer in the discovery"
     if kind == bot_hypotheses.KIND:                     # ENQ6a: open, judged or not, while its hypotheses are
         return bot_hypotheses.stale(esc)
     if kind == "judge":
         if not esc_module.is_decision(esc):
-            return "rien à juger"
+            return "nothing to judge"
         if esc.get("verdict"):
-            return f"déjà jugée ({esc['verdict']})"
+            return f"judged already ({esc['verdict']})"
         if esc.get(esc_module.SKIPPED_FIELD):           # JUG6: left unjudged, out of TO JUDGE
             return "skipped, never judged"
         return ""
     if esc.get("status") != "pending":
-        return "acquittée"
+        return "acknowledged"
     return ""
 
 
@@ -676,7 +676,7 @@ async def _still_waits(interaction: discord.Interaction, esc_id: str, kind: str)
     _console.print(f"[dim]Stale button on {_outside(esc_id[:8])} {_outside(f'[{custom_id}]')} — "
                    f"{_outside(why)}[/dim]")
     await interaction.response.send_message(
-        f"✓ Carte réglée — {why} : ce bouton ne lance plus rien.", ephemeral=True)
+        f"✓ Card settled — {why}: this button no longer runs anything.", ephemeral=True)
     return False
 
 
@@ -721,13 +721,13 @@ def _card_state_line(esc: dict) -> str:
     """What became of the card, wherever it was handled (Discord, War Room, CLI)."""
     parts = []
     if esc.get("verdict"):
-        parts.append(f"jugée {verdict_cause.said(esc)}")
+        parts.append(f"judged {verdict_cause.said(esc)}")
     elif esc.get(esc_module.SKIPPED_FIELD):         # JUG6: left unjudged — never a verdict
         parts.append("skipped, never judged")
-    parts.append("acquittée" if esc.get("status") == "resolved" else "en attente")
+    parts.append("acknowledged" if esc.get("status") == "resolved" else "pending")
     n = int(esc.get("occurrences") or 1)
     if n > 1:
-        parts.append(f"{n}× (dernière : {str(esc.get('last_seen') or '')[11:16]} UTC)")
+        parts.append(f"{n}× (last: {str(esc.get('last_seen') or '')[11:16]} UTC)")
     return " · ".join(parts)
 
 
@@ -740,24 +740,24 @@ def _weekly_due(now, last_sent: str | None) -> bool:
 
 def _weekly_summary(report: dict, to_judge: int, now) -> str:
     from datetime import timedelta
-    start = (now - timedelta(days=7)).strftime("%d/%m")
+    start = (now - timedelta(days=7)).strftime("%Y-%m-%d")
     d = report.get("disruptive") or {}
-    rate = "—" if d.get("false_rate") is None else f"{round(d['false_rate'] * 100)} %"
+    rate = "—" if d.get("false_rate") is None else f"{round(d['false_rate'] * 100)}%"
     lines = [
-        f"📊 **Observation — semaine du {start} au {now.strftime('%d/%m')}**",
-        f"{report.get('cards', 0)} carte(s) de décision · {report.get('judged', 0)} jugée(s) · "
-        f"isoler/bloquer jugés faux : **{rate}**{bot_verdict.causes_said(d)}"
-        + (f" · {report['exercises']} exercice(s) écarté(s)" if report.get("exercises") else "")
+        f"📊 **Observation — week of {start} to {now.strftime('%Y-%m-%d')}**",
+        f"{report.get('cards', 0)} decision card(s) · {report.get('judged', 0)} judged · "
+        f"isolate/block judged wrong: **{rate}**{bot_verdict.causes_said(d)}"
+        + (f" · {report['exercises']} exercise(s) set aside" if report.get("exercises") else "")
         + (f" · {report['skipped']} skipped (no verdict)" if report.get("skipped") else ""),   # JUG6
     ]
     blocks = report.get("blocks") or {}
     if blocks.get("cards"):
-        lines.append(f"🔁 blocages recommandés : {blocks['cards']} carte(s) pour {blocks['distinct_ips']} IP distincte(s)")
+        lines.append(f"🔁 blocks recommended: {blocks['cards']} card(s) for {blocks['distinct_ips']} distinct IP(s)")
     rules = sorted((report.get("by_rule") or {}).items(), key=lambda kv: -sum(kv[1].values()))
     for name, b in rules[:5]:
-        lines.append(f"• {discord_code(name)} : {b.get('right', 0)} right · {b.get('wrong', 0)} wrong · "
-                     f"{b.get('unsure', 0)} unsure · {b.get('unjudged', 0)} non jugée(s)")
-    lines.append(f"⚖️ **{to_judge} carte(s) à juger**" if to_judge else "✓ Rien à juger.")
+        lines.append(f"• {discord_code(name)}: {b.get('right', 0)} right · {b.get('wrong', 0)} wrong · "
+                     f"{b.get('unsure', 0)} unsure · {b.get('unjudged', 0)} unjudged")
+    lines.append(f"⚖️ **{to_judge} card(s) to judge**" if to_judge else "✓ Nothing to judge.")
     return "\n".join(lines)
 
 
@@ -825,9 +825,9 @@ async def _refuse(interaction: discord.Interaction, esc_id: str, policy, command
     """Refused, said to the clicker and logged. `command`: a slash command's name, refused
     under the same policy as the buttons (SEC13, R-16)."""
     user = interaction.user
-    why = ("aucun utilisateur ni rôle autorisé (fermé par défaut)"
+    why = ("no user nor role allowed (closed by default)"
            if not isinstance(policy, ButtonPolicy) or not policy.configured
-           else "absent des utilisateurs et rôles autorisés")
+           else "not among the allowed users and roles")
     if command:
         where, what = f"/{command}", "Command"
     else:
@@ -839,8 +839,8 @@ async def _refuse(interaction: discord.Interaction, esc_id: str, policy, command
     except Exception as exc:
         _say_failure(_console, f"{what} refused (log)", exc)
     await interaction.response.send_message(
-        f"✗ {'Commande' if command else 'Bouton'} refusé{'e' if command else ''} : {why}. Un opérateur "
-        f"ajoute ton id Discord à `{_ALLOWED_USERS_ENV}` (ou un de tes rôles à `{_ALLOWED_ROLES_ENV}`).",
+        f"✗ {'Command' if command else 'Button'} refused: {why}. An operator "
+        f"adds your Discord id to `{_ALLOWED_USERS_ENV}` (or one of your roles to `{_ALLOWED_ROLES_ENV}`).",
         ephemeral=True,
     )
 
@@ -854,17 +854,17 @@ async def _pending_reply(interaction: discord.Interaction) -> None:
         return
     escs = esc_module.pending()
     if not escs:
-        await interaction.response.send_message("✓ Aucune escalade en attente.", ephemeral=True)
+        await interaction.response.send_message("✓ No escalation pending.", ephemeral=True)
         return
     lines = []
     for e in escs[:5]:
         label = _ACTION_LABELS.get(e["action"]) or discord_text(_masked(card_title(e) or e["action"], e))  # RTT1a
         short = masking.name_said(e["resource_id"])     # MSK3
         # SLF1: a detection attributed to no VM is on none — never its anchor's name.
-        on = "non attribuée" if esc_module.unattributed(e) is not None else f"sur {discord_code(short)}"
+        on = "unattributed" if esc_module.unattributed(e) is not None else f"on {discord_code(short)}"
         lines.append(f"• {discord_code(e['id'][:8])} — **{label}** {on}")
     if len(escs) > 5:
-        lines.append(f"_... et {len(escs) - 5} autre(s)_")
+        lines.append(f"_... and {len(escs) - 5} other(s)_")
     await interaction.response.send_message("\n".join(lines), ephemeral=True)
 
 
@@ -934,8 +934,8 @@ class _ExecuteButton(discord.ui.Button):
 # FS1c: how often the bot reads the receipt of its request, and what it says of each state — `rid`:
 # the request's id (8 characters), never a resource's (MSK3).
 QUEUE_POLL_S = 1.0
-_STATE_SAID = {"received": "📥 File d'actions ({rid}) : reçue par la watch.",
-               "accepted": "⚙️ File d'actions ({rid}) : acceptée — la watch exécute le reset."}
+_STATE_SAID = {"received": "📥 Action queue ({rid}): received by the watch.",
+               "accepted": "⚙️ Action queue ({rid}): accepted — the watch runs the reset."}
 
 
 def _deposit_reset(esc: dict, user) -> dict:
@@ -947,7 +947,7 @@ def _deposit_reset(esc: dict, user) -> dict:
     card = _current(esc["id"]) or esc
     proposal = card.get("proposal")
     if not isinstance(proposal, dict):
-        return {"error": f"refusé (proposal_missing) : {aq.REFUSALS['proposal_missing']}"}
+        return {"error": f"refused (proposal_missing): {aq.REFUSALS['proposal_missing']}"}
     by = {"via": "discord", "user": str(getattr(user, "id", "") or ""),
           "name": str(getattr(user, "display_name", "") or "")[:100]}
     # SEC-B: the target as the watch signed it, at the byte — what the watch compares and runs.
@@ -959,15 +959,15 @@ def _deposit_reset(esc: dict, user) -> dict:
 def _receipt_text(request_id: str, followed: dict) -> tuple[int, str]:
     """(0, what the receipt says) once ``done``; 1 otherwise — refused, failed, not taken, a receipt
     not to believe: said, and the card stays open (SEC4c)."""
-    head = f"file d'actions ({request_id[:8]})"
+    head = f"action queue ({request_id[:8]})"
     if "receipt" not in followed:
-        return 1, f"{head} : {followed.get('state', '?')} — {followed.get('error') or '?'}"
+        return 1, f"{head}: {followed.get('state', '?')} — {followed.get('error') or '?'}"
     r = followed["receipt"]
-    said = f"{head} : {r['state']}"
+    said = f"{head}: {r['state']}"
     if r.get("code"):
         said += f" — {r['code']}"
     if r.get("reason"):
-        said += f" : {r['reason']}"
+        said += f": {r['reason']}"
     result = r.get("result") or {}
     if isinstance(result, dict) and result.get("status"):
         said += f"\nreset → {result['status']}"
@@ -985,9 +985,9 @@ async def _queue_revert(esc: dict, user, channel, poll_s: float | None = None) -
     loop = asyncio.get_running_loop()
     deposited = await loop.run_in_executor(None, _deposit_reset, esc, user)
     if "error" in deposited:
-        return 1, f"file d'actions : {deposited['error']}"
+        return 1, f"action queue: {deposited['error']}"
     rid = deposited["request"]
-    await channel.send(f"📨 File d'actions ({rid[:8]}) : demande déposée — la watch la juge.")
+    await channel.send(f"📨 Action queue ({rid[:8]}): request deposited — the watch judges it.")
     public, _ = watch_key.pinned()
     said: set[str] = set()
     started = loop.time()
@@ -1000,8 +1000,8 @@ async def _queue_revert(esc: dict, user, channel, poll_s: float | None = None) -
         if followed["final"]:
             break
         if loop.time() - started > aq.TAKE_S + aq.RUN_S:
-            return 1, (f"file d'actions ({rid[:8]}) : toujours « {state} » après {aq.TAKE_S + aq.RUN_S:.0f} s — "
-                       "son reçu le dira ; la carte reste ouverte")
+            return 1, (f"action queue ({rid[:8]}): still “{state}” after {aq.TAKE_S + aq.RUN_S:.0f} s — "
+                       "its receipt will say; the card stays open")
         await asyncio.sleep(poll_s)
     # FS1c review: the Revert noted, from its receipt, by the read that withdrew its request — once.
     if aq.withdraw("bot", rid) and "receipt" in followed:
@@ -1051,10 +1051,10 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
         code, output = (await arun()) if arun is not None else await loop.run_in_executor(None, run)
         # The CLI's output (names from Azure in it): no ``` of its own closes the block. Masked
         # again here (MSK3): the CLI masks what it says, the queue's receipt is the bot's own.
-        short = _masked(output.strip(), esc)[:1800].replace("`", "ˋ") or "(pas de sortie)"
+        short = _masked(output.strip(), esc)[:1800].replace("`", "ˋ") or "(no output)"
         await channel.send(f"```\n{short}\n```")
         if code != 0:
-            await channel.send(f"✗ Refusé ou en échec (code {code}) : la carte reste ouverte.")
+            await channel.send(f"✗ Refused or failed (code {code}): the card stays open.")
             if card_message is not None and card_view is not None:
                 for item in card_view.children:
                     item.disabled = False  # type: ignore[attr-defined]
@@ -1071,7 +1071,7 @@ async def _execute_and_report(esc: dict, cli_args: list[str], channel, run, card
                 archived=True, reason="All escalations acknowledged"
             )
     except Exception as exc:
-        await channel.send(f"✗ Erreur lors de l'exécution : {discord_text(_masked(exc, esc))} — la carte reste ouverte.")
+        await channel.send(f"✗ Error while running: {discord_text(_masked(exc, esc))} — the card stays open.")
     finally:
         if on_done is not None:
             on_done()
@@ -1092,9 +1092,9 @@ async def _allowed(interaction: discord.Interaction, esc_id: str) -> bool:
 
 
 # The field's label, by where its moment comes from (a Discord label: 45 characters at most).
-_MOMENT_LABELS = {"exercise": "Point d'avant… (début de l'exercice, UTC)",
-                  "card": "Point d'avant… (1re détection, UTC)",
-                  "": "Point d'avant… (début de l'attaque, UTC)"}
+_MOMENT_LABELS = {"exercise": "Point before… (start of the exercise, UTC)",
+                  "card": "Point before… (first detection, UTC)",
+                  "": "Point before… (start of the attack, UTC)"}
 
 
 class _RestoreButton(discord.ui.Button):
@@ -1124,7 +1124,7 @@ class _RestoreButton(discord.ui.Button):
 
 class _RestoreModal(discord.ui.Modal):
     def __init__(self, esc: dict, plan: dict, card_message=None, card_view=None) -> None:
-        super().__init__(title="Restaurer depuis la sauvegarde", timeout=600)
+        super().__init__(title="Restore from the backup", timeout=600)
         self.esc, self.plan = esc, plan
         self.card_message, self.card_view = card_message, card_view
         text = _MOMENT_LABELS.get(plan.get("source", ""), _MOMENT_LABELS[""])
@@ -1170,24 +1170,24 @@ def _points_text(esc: dict, before: str, plan: dict, points: list[dict], unread:
     """What the confirmation shows: the moment, where it came from, the points before it — no
     subscription's id (MSK3): a vault's error names its scope."""
     vm = masking.name_said(esc.get("resource_id")) or "?"
-    lines = [f"🔄 Restaurer **{discord_text(vm)}** au point le plus récent d'avant "
+    lines = [f"🔄 Restore **{discord_text(vm)}** to the latest point before "
              f"{discord_code(before)}"]
     if plan.get("why") and plan.get("before") == before:
-        lines.append(f"Moment proposé : {discord_text(_masked(plan['why'], esc))}")
+        lines.append(f"Proposed moment: {discord_text(_masked(plan['why'], esc))}")
     from glorfindel.restore_plan import moment_warning
     warning = moment_warning(str(esc.get("resource_id") or ""), before)
     if warning:
         lines.append(f"⚠ {discord_text(_masked(warning, esc))}")
     if unread:
-        lines.append(f"Points de restauration illisibles : {discord_text(_masked(unread, esc)[:300])}")
+        lines.append(f"Restore points unreadable: {discord_text(_masked(unread, esc)[:300])}")
     elif not points:
-        lines.append("Aucun point de restauration avant ce moment : le restore sera refusé.")
+        lines.append("No restore point before this moment: the restore will be refused.")
     else:
-        lines.append("Points avant ce moment (lecture seule) :")
+        lines.append("Points before this moment (read only):")
         for i, p in enumerate(points[:8]):
-            tier = " · niveau coffre" if p.get("vault_tier") else ""
-            during = " · **pris pendant l'incident**" if p.get("during_incident") else ""
-            lines.append(f"• {discord_code(str(p.get('time')))}{tier}{during}" + (" ← restauré" if i == 0 else ""))
+            tier = " · vault tier" if p.get("vault_tier") else ""
+            during = " · **taken during the incident**" if p.get("during_incident") else ""
+            lines.append(f"• {discord_code(str(p.get('time')))}{tier}{during}" + (" ← restored" if i == 0 else ""))
     return "\n".join(lines)
 
 
@@ -1202,13 +1202,13 @@ class _RestoreConfirmView(discord.ui.View):
         return (await _allowed(interaction, self.esc["id"])
                 and await _still_waits(interaction, self.esc["id"], "act"))
 
-    @discord.ui.button(label="🔄 Confirmer le restore", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="🔄 Confirm the restore", style=discord.ButtonStyle.primary)
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
         from glorfindel import bot_restore, restore_plan
         esc_id = self.esc["id"]
         if esc_id in _RESTORING:
             await interaction.response.send_message(
-                "✗ Un restore de cette carte est déjà en cours : attendre sa fin (son résultat est dans le fil).",
+                "✗ A restore of this card is running already: wait for its end (its result is in the thread).",
                 ephemeral=True)
             return
         _RESTORING.add(esc_id)
@@ -1227,11 +1227,11 @@ class _RestoreConfirmView(discord.ui.View):
                                                 self.card_view, on_done=lambda: _RESTORING.discard(esc_id),
                                                 arun=bot_restore.arun(self.esc, self.before, interaction)))
 
-    @discord.ui.button(label="Annuler", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, button: discord.ui.Button):
         for item in self.children:
             item.disabled = True  # type: ignore[attr-defined]
-        await interaction.response.edit_message(content="Restore annulé.", view=self)
+        await interaction.response.edit_message(content="Restore cancelled.", view=self)
 
 
 def _make_action_button(esc: dict) -> discord.ui.Button | None:
@@ -1282,7 +1282,7 @@ async def _judged(button: discord.ui.Button, interaction: discord.Interaction, s
         await interaction.channel.edit(archived=True, reason="All escalations handled")
 
 
-_PROPOSED_WORDS = {"confirm": "✓ Confirmer le verdict proposé", "refuse": "✗ Refuser la proposition"}
+_PROPOSED_WORDS = {"confirm": "✓ Confirm the proposed verdict", "refuse": "✗ Refuse the proposal"}
 
 
 class _ProposedButton(discord.ui.Button):
@@ -1308,11 +1308,11 @@ class _ProposedButton(discord.ui.Button):
             return
         if self.what == "refuse":
             await interaction.response.edit_message(embed=_build_embed(e), view=_build_view(e))
-            await interaction.followup.send(f"Verdict proposé refusé par **{who}** — la carte reste à juger")
+            await interaction.followup.send(f"Proposed verdict refused by **{who}** — the card stays to judge")
             return
         # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.
         await _judged(self, interaction,
-                      f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposé, confirmé) — jugé par **{who}**")
+                      f"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) — judged by **{who}**")
 
 
 class EscalationView(discord.ui.View):
@@ -1395,7 +1395,7 @@ def _build_embed(esc: dict) -> discord.Embed:
     embed = discord.Embed(title=_embed_title(esc), description=description, color=color)
     for name, value, inline in fields + ([(*hf, False)] if (hf := bot_hypotheses.field(esc)) else []):
         embed.add_field(name=name, value=value, inline=inline)          # ENQ6a: the hypotheses' field
-    embed.add_field(name="État", value=_card_state_line(esc), inline=False)
+    embed.add_field(name="State", value=_card_state_line(esc), inline=False)
     embed.set_footer(text=f"Run: {_masked(esc.get('run_id', ''), esc)} · ID: {esc['id'][:8]}")
     return embed
 
@@ -1416,7 +1416,7 @@ class _SettledView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         await interaction.response.send_message(
-            "✓ Carte réglée : ce bouton ne lance plus rien.", ephemeral=True)
+            "✓ Card settled: this button no longer runs anything.", ephemeral=True)
         return False
 
 
@@ -1476,7 +1476,7 @@ class GlorfindelBot(discord.Client):
 
     async def setup_hook(self) -> None:
         @self.tree.command(
-            name="pending", description="Lister les escalades en attente"
+            name="pending", description="List the pending escalations"
         )
         async def pending_cmd(interaction: discord.Interaction) -> None:
             await _pending_reply(interaction)
@@ -1509,17 +1509,17 @@ class GlorfindelBot(discord.Client):
 
     async def on_ready(self) -> None:
         _console.print(
-            f"[green]🔵 Glorfindel bot connecté : {_outside(self.user)}[/green]"
+            f"[green]🔵 Glorfindel bot connected: {_outside(self.user)}[/green]"
         )
         channel = self.get_channel(self.channel_id)
         if channel is None:
             _console.print(
-                f"[red]✗ Channel {self.channel_id} introuvable — "
-                "vérifie DISCORD_CHANNEL_ID et que le bot est bien "
-                "invité dans le serveur.[/red]"
+                f"[red]✗ Channel {self.channel_id} not found — "
+                "check DISCORD_CHANNEL_ID, and that the bot is "
+                "invited to the server.[/red]"
             )
         else:
-            _console.print(f"[green]  → Channel : #{_outside(channel.name)}[/green]")
+            _console.print(f"[green]  → Channel: #{_outside(channel.name)}[/green]")
 
         if self._posted:
             _console.print(
@@ -1539,12 +1539,12 @@ class GlorfindelBot(discord.Client):
         while True:
             try:
                 await self._watch_escalations()
-                why: object = "la boucle a rendu la main"
+                why: object = "the loop returned"
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
                 why = exc
-            _say_failure(_console, "Boucle du bot arrêtée — relancée dans 5 s", why)
+            _say_failure(_console, "Bot loop stopped — started again in 5 s", why)
             await asyncio.sleep(5)
 
     async def _get_or_create_thread(
@@ -1828,11 +1828,11 @@ def _say_queue_key() -> None:
     try:
         signer = action_queue.load_service_key("bot")
     except watch_key.KeyUnavailable as exc:
-        _console.print(f"[red]File d'actions : la clé du bot est indisponible ({_esc_markup(str(exc))}) — "
-                       "son Revert n'est pas demandé[/red]")
+        _console.print(f"[red]Action queue: the bot's key is unavailable ({_esc_markup(str(exc))}) — "
+                       "its Revert is not requested[/red]")
         return
-    _console.print(f"[dim]  → File d'actions : clé du bot {signer.fingerprint} (make queue-keys pour "
-                   "l'épingler chez la watch)[/dim]")
+    _console.print(f"[dim]  → Action queue: the bot's key {signer.fingerprint} (make queue-keys "
+                   "pins it at the watch)[/dim]")
 
 
 def run() -> None:
@@ -1852,15 +1852,15 @@ def run() -> None:
     ping_role = int(ping_role_str) if ping_role_str else None
     policy, bad = ButtonPolicy.from_env(os.environ)
     for b in bad:
-        _console.print(f"[yellow]⚠ « {_outside(b)} » n'est pas un id Discord : ignoré "
+        _console.print(f"[yellow]⚠ “{_outside(b)}” is not a Discord id: ignored "
                        f"({_ALLOWED_USERS_ENV} / {_ALLOWED_ROLES_ENV})[/yellow]")
     if policy.configured:
-        _console.print(f"[dim]  → Boutons : {len(policy.users)} utilisateur(s), "
-                       f"{len(policy.roles)} rôle(s) autorisé(s)[/dim]")
+        _console.print(f"[dim]  → Buttons: {len(policy.users)} user(s), "
+                       f"{len(policy.roles)} role(s) allowed[/dim]")
     else:
         _console.print(
-            f"[yellow]⚠ {_ALLOWED_USERS_ENV} et {_ALLOWED_ROLES_ENV} vides : tous les boutons "
-            "refusent (fermé par défaut). Les cartes se jugent dans la console (page Glorfindel, TO JUDGE).[/yellow]")
+            f"[yellow]⚠ {_ALLOWED_USERS_ENV} and {_ALLOWED_ROLES_ENV} empty: every button "
+            "refuses (closed by default). The cards are judged in the console (Glorfindel page, TO JUDGE).[/yellow]")
     _say_queue_key()
     bot = GlorfindelBot(channel_id=int(channel_id_str), ping_role=ping_role, button_policy=policy)
     previous = _stop_on_sigterm()

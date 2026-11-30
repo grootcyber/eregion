@@ -47,8 +47,8 @@ MUTANTS = [
      "        _post_queued_notices()\n"),
     ("M5231", "the TTL's card says the isolation was released at the TTL's end, though nothing is released "
      "(JUG2d, Q1)", ESC,
-     "    \"ttl_exceeded\": \"isolation au-delà du TTL (à revoir, jamais levée seule)\",",
-     "    \"ttl_exceeded\": \"isolation levée à l'expiration du TTL\","),
+     "    \"ttl_exceeded\": \"isolation past its TTL (to review, never released alone)\",",
+     "    \"ttl_exceeded\": \"isolation released at the TTL's end\","),
     ("M5232", "README says `check-ttl` releases isolations past the TTL (JUG2d, Q1)", "README.md",
      "# escalate isolations older than TTL (default 4h): a card each, never a release",
      "# release isolations older than TTL (default 4h)"),

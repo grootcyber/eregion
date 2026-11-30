@@ -48,15 +48,15 @@ MUTANTS = [
     ("M6345", "after a confirmation, the VM's thread not archived — another path than a verdict's (VP1b)", BOT,
      "        # VP1b: the path of any verdict given — acknowledged, greyed, said, the thread archived.\n"
      "        await _judged(self, interaction,\n"
-     "                      f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposé, confirmé) "
-     "— jugé par **{who}**\")\n",
+     "                      f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) "
+     "— judged by **{who}**\")\n",
      "        esc_module.resolve(self.esc[\"id\"])\n"
      "        for item in self.view.children:\n"
      "            item.disabled = True\n"
      "        await interaction.response.edit_message(view=self.view)\n"
      "        await interaction.followup.send(\n"
-     "            f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposé, confirmé) "
-     "— jugé par **{who}**\")\n"),
+     "            f\"{_VERDICT_WORDS.get(e['verdict'], discord_code(e['verdict']))} (proposed, confirmed) "
+     "— judged by **{who}**\")\n"),
     ("M6346", "a judged card archives its VM's thread though a card still waits in it (VP1b)", BOT,
      "    if not remaining and isinstance(interaction.channel, discord.Thread):\n"
      '        await interaction.channel.edit(archived=True, reason="All escalations handled")\n',
