@@ -5870,6 +5870,19 @@
    "doc": "ROADMAP.md"
   },
   {
+   "id": "s-doc-10",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The scope of the 1.0 written down: a first corroborated autonomous isolation and a first identity verb, each path with its links, their state and whose they are; the switches in one table; two criteria rewritten, the decision allowed by its rule and a fact, the control set never receding; the bench's lateness measurements of 30/11, hypothesis by hypothesis",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOC13"
+   ],
+   "issue": 1368,
+   "doc": "ROADMAP.md"
+  },
+  {
    "id": "s-manuel-07",
    "composant": "socle",
    "poste": "s-documenter",
