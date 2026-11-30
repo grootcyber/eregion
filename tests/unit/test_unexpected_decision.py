@@ -27,10 +27,11 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from glorfindel import agent, corroboration, signal_origin
+from glorfindel import agent, signal_origin
 from glorfindel.config import AutonomyConfig
 from glorfindel.memory import CycleMemory
 from tests.unit.test_dependency_failures import FakeMemory, Recorder, _agent, _cards
+from tests.unit import corroborated  # noqa: E402  (SEC-A3b: the line's proof stands)
 
 RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-s4"
 OTHER = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-other"
@@ -97,8 +98,8 @@ def _state(signal: dict) -> dict:
     return {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True,
             "reasoning": "", "confidence": 0.0, "action": "", "reversible": True,
             "explanation": "", "escalate": False, "escalation_reason": "", "outcome": None,
-            # SEC-A3b: the verdict a signal of the RulePoller carries beside it, as `respond` takes it.
-            "telemetry_gaps": [], "corroboration": corroboration.carried(signal)}
+            # SEC-A3b: the line's proof stands (tests/unit/corroborated.py) — the property explores every action.
+            "telemetry_gaps": [], "corroboration": corroborated.verdict(signal)}
 
 
 def _decide(signal: dict, resp, mode: str = "non_disruptive") -> dict:

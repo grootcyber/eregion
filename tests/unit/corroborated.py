@@ -15,8 +15,7 @@ from glorfindel import corroboration
 
 def verdict(signal: dict, status: str = "", source: str = "flow_blobs", **over) -> dict:
     """The verdict for this signal's VM and for the address its block would take."""
-    from glorfindel.action_target import suspicious_ip
-    ip = suspicious_ip(signal) or ""
+    ip = corroboration.line_ip(corroboration._row_of(signal))      # the line's address, as in production
     status = status or ("corroborated" if ip else "not_required")
     v = corroboration.verdict(status, required=status != "not_required",
                               resource_id=str(signal.get("resource_id") or ""), ip=ip,

@@ -96,13 +96,19 @@ def _row_of(signal: dict) -> dict:
     return {}
 
 
-def bounded_evidence(evidence) -> dict:
-    """Numbers and instants only, at most EVIDENCE_KEYS_MAX keys (rule 4 of the interface)."""
+def bounded_evidence(evidence, facts=proof_source.B3A_FACTS) -> dict:
+    """Numbers and instants only, at most EVIDENCE_KEYS_MAX keys (rule 4 of the interface); `facts`, the B3a
+    facts the finding proves, those of the closed list `facts` only (its kind's: `proof_source.FACTS`)."""
     out: dict = {}
     if not isinstance(evidence, dict):
         return out
     for k, v in evidence.items():
         if len(out) >= EVIDENCE_KEYS_MAX or not isinstance(k, str) or len(k) > 40:
+            continue
+        if k == "facts":
+            named = sorted({f for f in v if isinstance(f, str) and f in facts}) if isinstance(v, (list, tuple)) else []
+            if named:
+                out[k] = named
             continue
         if isinstance(v, bool):
             continue
@@ -202,11 +208,14 @@ def _combine(findings: list[tuple[str, proof_source.Finding]]) -> tuple[str, str
     names = "+".join(k for k, _ in findings)
     why = "; ".join(f"{k}: {f.why}" for k, f in findings if f.why)
     evidence = next((dict(f.evidence or {}) for _, f in findings if f.status == "corroborated"), {})
+    named = sorted({x for _, f in findings if f.status == "corroborated" for x in (f.evidence or {}).get("facts", [])})
+    if named:
+        evidence["facts"] = named                       # each source's own facts, its kind's only (_checked)
     until = max((f.until for _, f in findings if f.status == "pending" and f.until), default="")
     return status, names, evidence, why, until
 
 
-def _checked(findings, n: int) -> list:
+def _checked(findings, n: int, kind: str = "") -> list:
     """A reply of a source, checked (rule 4, 5): n findings, each of a known status — else all unknown."""
     if not isinstance(findings, (list, tuple)) or len(findings) != n:
         raise ValueError(f"the source answered {len(findings) if isinstance(findings, (list, tuple)) else '?'} "
@@ -215,7 +224,8 @@ def _checked(findings, n: int) -> list:
     for f in findings:
         if not isinstance(f, proof_source.Finding) or f.status not in proof_source.FINDING_STATUSES:
             f = proof_source.Finding("unknown", why="a finding the core does not read")
-        out.append(proof_source.Finding(f.status, why=_said(f.why), evidence=bounded_evidence(f.evidence),
+        out.append(proof_source.Finding(f.status, why=_said(f.why),
+                                        evidence=bounded_evidence(f.evidence, proof_source.FACTS.get(kind, ())),
                                         until=str(f.until or "")[:40]))
     return out
 
@@ -313,7 +323,8 @@ def _ask(asks: dict, sources: list, out: dict, counts: Counter, run_query, now: 
             counts["reads"] += 1
             try:
                 got = _checked(reader.judge(items[0][1].resource_id, [c for _, c in items],
-                                            proof_source.Context(now=now, run_query=run_query)), len(items))
+                                            proof_source.Context(now=now, run_query=run_query)), len(items),
+                               decl.kind)
             except Exception as exc:
                 got = [proof_source.Finding("unknown", why=f"its read failed ({type(exc).__name__}: "
                                                            f"{_said(exc)[:120]})")] * len(items)
@@ -348,11 +359,13 @@ def judge_signal(query: str, signal: dict, run_query=None, *, data: bool = True,
 
 
 def facts_proven(facts, v) -> list[str]:
-    """B3a's facts this verdict proves (§3.8): only by the audit — the flows prove that an address spoke to
-    port 22, never that its login succeeded nor that root was taken."""
+    """B3a's facts this verdict proves (§3.8): those a finding named (`evidence["facts"]`), of a kind that may
+    name them (`proof_source.FACTS`: the audit — `USER_LOGIN res=success` for the login, `USER_CMD` or the
+    `execve` at uid = euid = 0 for root). The flows name none: an address spoke to port 22, never more."""
     if not isinstance(v, dict) or v.get("status") != "corroborated":
         return []
-    return list(facts) if "audit" in str(v.get("source") or "").split("+") else []
+    named = (v.get("evidence") or {}).get("facts") or []
+    return [f for f in facts if f in named and f in proof_source.B3A_FACTS]
 
 
 # ── The guard of `decide` ────────────────────────────────────────────────────────────────────────
@@ -445,7 +458,8 @@ def _snapshots() -> dict:
 
 def cap_snapshot(d: dict, signal: dict, v, now: datetime | None = None) -> None:
     """Q2: a snapshot decided without a proof runs alone at most once per VM and per hour; the next ones are
-    held, their card says why. The state unreadable: held (fail closed)."""
+    held, their card says why. The state unreadable: said, let go — the next note writes it anew (a snapshot
+    contains nothing: Q2 bounds a cost, never held for ever on a file)."""
     if d["escalate"] or d["action"] != "snapshot":
         return
     status, why = standing("snapshot", signal, v)
@@ -455,45 +469,52 @@ def cap_snapshot(d: dict, signal: dict, v, now: datetime | None = None) -> None:
     rid = str(signal.get("resource_id") or "").rstrip("/").lower()
     try:
         at = _snapshots().get(rid)
-        if at is None:
-            return                                       # none on this VM within the hour
-        last = datetime.fromisoformat(str(at))
-        if last.tzinfo is None:
-            raise ValueError("no time zone")
-        if not 0 <= (now - last).total_seconds() < SNAPSHOT_EVERY_S:
-            return
-        said = f"the last at {last.astimezone(timezone.utc):%H:%M} UTC"
-    except Exception as exc:
-        said = f"the ceiling's state unreadable ({type(exc).__name__})"
+    except Exception as exc:          # said, and let go: the next note writes the file anew (never held for ever)
+        logger.warning("corroboration: the snapshots' ceiling unreadable (%s) — this one let go, the file "
+                       "written anew at the next", type(exc).__name__)
+        return
+    last = _when(at)
+    # None on this VM, unreadable, or a date ahead of this clock (ignored, purged at the next note): no ceiling.
+    if last is None or not 0 <= (now - last).total_seconds() < SNAPSHOT_EVERY_S:
+        return
+    said = f"the last at {last.astimezone(timezone.utc):%H:%M} UTC"
     d["escalate"] = True
     d["held_by"] = HELD_REFUSED if status == "uncorroborated" else HELD_PENDING
     d["escalation_reason"] = (f"Ceiling of the snapshots without a proof (Q2): one per VM and per hour, {said}. "
                               f"{_phrase('snapshot', status, why)}")
 
 
-def note_snapshot(state: dict, now: datetime | None = None) -> None:
-    """A snapshot ran alone on a line without its proof: counted for the ceiling. Never raises."""
+def _when(at) -> datetime | None:
     try:
-        if state.get("action") != "snapshot":
+        when = datetime.fromisoformat(str(at))
+    except (TypeError, ValueError):
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def note_snapshot(state: dict, now: datetime | None = None) -> None:
+    """A snapshot ran alone on a line without its proof: counted for the ceiling — never in dry-run; the entries
+    older than the hour, ahead of this clock or unreadable dropped; an unreadable file written anew. Never raises."""
+    try:
+        if state.get("action") != "snapshot" or state.get("dry_run"):
             return
         if standing("snapshot", state["signal"], state.get(KEY))[0] in PASSES:
             return
         from glorfindel.response.state import _atomic_write_text
+        now = now or _now()
         with _SNAPSHOTS_LOCK:           # the VMs' threads of one watch: never an entry lost to another's write
-            data = _snapshots()
-            data[str(state["signal"].get("resource_id") or "").rstrip("/").lower()] = (now or _now()).isoformat()
-            cutoff = (now or _now()) - timedelta(seconds=SNAPSHOT_EVERY_S)
-            kept = {k: at for k, at in data.items() if _after(at, cutoff)}
+            try:
+                data = _snapshots()
+            except Exception as exc:
+                logger.warning("corroboration: the snapshots' ceiling unreadable (%s) — written anew",
+                               type(exc).__name__)
+                data = {}
+            data[str(state["signal"].get("resource_id") or "").rstrip("/").lower()] = now.isoformat()
+            cutoff = now - timedelta(seconds=SNAPSHOT_EVERY_S)
+            kept = {k: at for k, at in data.items() if (w := _when(at)) is not None and cutoff <= w <= now}
             _atomic_write_text(_snapshots_path(), json.dumps(kept, sort_keys=True))
     except Exception as exc:
         logger.warning("corroboration: the snapshot's ceiling not noted (%s)", exc)
-
-
-def _after(at, cutoff: datetime) -> bool:
-    try:
-        return datetime.fromisoformat(str(at)) >= cutoff
-    except (TypeError, ValueError):
-        return False
 
 
 # ── Said: the card, the notification, the counts, the report ─────────────────────────────────────

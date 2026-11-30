@@ -201,6 +201,9 @@ def _usd(v) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0 else None
 
 
+_APART_NAME, _APART_SHOWN = 64, 3          # MBC1: a VM's or a campaign's name in GUARDRAILS, how many named
+
+
 def model_budget(today: str | None = None) -> dict:
     """GRD1 (#1364): the model's budget of the day as the watch writes it (~/.glorfindel/model_budget.json, PRT2's
     `Ledger._save`), read only, for the section Guardrails: each envelope's spent today, its bound as the watch read it
@@ -237,8 +240,13 @@ def model_budget(today: str | None = None) -> dict:
         at = min([tripped[k] for k, _ in hit] + ([filled] if filled else []), default=None)
         scope = hit[0][1] if hit else ("ordinaries" if filled and key == "real" else "all" if filled else None)
         n = calls.get(key)
+        # MBC1 (#1394, on Imladris 30/11): which VMs, which campaigns — « 1 VM spent its own share » named none. Their
+        # names as the watch's keys hold them, each at most _APART_NAME, the first _APART_SHOWN in order (the page
+        # escapes them).
+        names = sorted({k[len(apart):][:_APART_NAME] for k in tripped if k.startswith(apart) and k[len(apart):]})
         return {"spent": _usd(raw["spent"].get(key, 0.0)), "limit": _usd(limits.get(key)), "tripped": at, "scope": scope,
                 "filled": bool(filled), "apart": sum(1 for k in tripped if k.startswith(apart)),
+                "apart_names": names[:_APART_SHOWN],
                 "calls": n if isinstance(n, int) and not isinstance(n, bool) else None}
     return {"state": "ok", "why": "", "day": today,
             "real": envelope("real", (("real", "all"), ("real/noncritical", "noncritical"), ("real/rest", "ordinaries")), "real/vm/"),

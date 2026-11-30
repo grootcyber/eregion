@@ -75,6 +75,9 @@ FUNCTIONS = frozenset({
 _TABULAR_CALLS = frozenset({"toscalar", "materialize"})
 # A list of values, or a tabular expression, inside their parentheses.
 _LIST_OPS = frozenset({"in", "has_any", "has_all"})
+# What may follow a table at a tabular head: a pipe, the end of its parentheses, of its statement, the next
+# operand of a union, or the `on` of a join or a lookup — never a joker (`Perf*`).
+_AFTER_HEAD = frozenset({"|", ")", ",", ";", "", "on"})
 # Words that may come before `(` without being a call: the operators' own keywords.
 _KEYWORDS = frozenset({"where", "filter", "and", "or", "by", "on", "between", "extend", "project",
                        "summarize", "let", "kind", "join", "lookup", "union"})
@@ -174,6 +177,10 @@ class _Reader:
         if self.kind(i) != "ident":
             raise Refused(f"{where}: no table at the head of a tabular expression ({self.text(i) or 'end'})")
         name = self.text(i)
+        if self.text(i + 1) not in _AFTER_HEAD:
+            # `union Perf*` reads every table whose name starts so (`Perf…_CL`, a text log a VM fills): a safe
+            # name is safe whole, never a prefix, nor followed by anything the reader does not know.
+            raise Refused(f"{where}: {name} followed by {self.text(i + 1)!r}, a shape the reader does not know")
         if name in self.lets:
             return
         if name not in SAFE_TABLES:

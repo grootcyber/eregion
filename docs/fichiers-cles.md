@@ -850,7 +850,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 « limit unknown »
   corroboration_snapshots.json → SEC-A3b (#1391, Q2) : par VM (son id, en minuscules), l'heure du dernier instantané
                                 parti seul sur une ligne sans sa preuve (`glorfindel/corroboration.py`, `note_snapshot`) ;
-                                le suivant dans l'heure est retenu, une carte ; illisible : retenu (échec fermé)
+                                le suivant dans l'heure est retenu, une carte (le chemin du code aussi) ;
+                                jamais écrit en dry-run ; une date en avance purgée ; illisible : dit, réécrit
+                                à la note suivante
   corroboration_pending.json  → SEC-A3c (#1399, Q3) : l'attente de la preuve (`glorfindel/corroboration_wait.py`), une
                                 entrée par (VM, règle, adresse) — la ligne, sa fenêtre, la source, les cartes qu'elle
                                 suit, l'échéance (`until`), la dernière lecture, l'état (`waiting`, `sent`, `taken`,

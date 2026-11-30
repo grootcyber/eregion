@@ -4255,14 +4255,22 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
 (`limits`), que la section Guardrails de la console lit en lecture seule : la dépense du jour sur sa borne, par
 enveloppe ; un compte absent, d'un autre jour ou illisible, « unknown » ; une borne non écrite, « limit unknown ». Quand un disjoncteur saute, une carte
 `model_budget_tripped` le dit, une fois par jour et par disjoncteur, sans VM (elle concerne toute la
-watch) : « Disjoncteur du modèle sauté le <jour> (UTC) : le budget du réel : 5.02 $ comptés aujourd'hui
-(UTC), au plus 5.00 $. Jusqu'à minuit UTC, une détection grave passe par le chemin du code (l'instantané
-sous le mode de la VM, une carte), une ordinaire devient une carte. » Pour les exercices : « … Les
-exercices sont en pause jusqu'à minuit UTC (une carte, aucun appel) ; le réel continue. » Chaque
-détection tenue hors du modèle a sa carte `undecided_detection` (« au-delà du budget du réel »,
-« exercice en pause (budget) », « limite du fournisseur ») ou, pour une grave, la carte du chemin du code
-(`uncontained_detection` quand l'instantané est parti seul, `mode_hold` en `human_only`), qui commence
-par « Décision du code, sans appel au modèle (PRT2) ».
+watch), en anglais depuis MBC1 (#1394) : « Model breaker tripped on <jour> (UTC): the share of VM vm-example-01:
+$0.69 counted today (UTC) + $0.00 held by the decisions in flight + $0.35 asked by this one (7 calls at $0.05) is
+past its bound, $1.00. Until midnight UTC, this VM's ordinary detections become cards; the other VMs and the grave
+detections go on. » La part que demandait la décision refusée y est dite : une décision réserve, avant de commencer,
+chacun de ses appels possibles à `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` (0,05 $) — d'où un disjoncteur qui saute à
+0,69 $ d'une borne de 1,00 $. Ses étapes nomment la variable de la part qui a sauté : `GLORFINDEL_MODEL_REAL_USD_PER_DAY`
+pour le réel (ses ordinaires et sa part hors des VM essentielles en sortent), `GLORFINDEL_MODEL_VM_USD_PER_DAY` pour
+la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN`
+pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
+hors du modèle a sa carte `undecided_detection` (« au-delà du budget du réel », « exercice en pause (budget) »,
+« limite du fournisseur ») ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
+l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
+modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
+relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
+disjoncteur, elle, est en anglais : la raison anglaise y dit la part demandée, la française du chemin du code ne la
+dit pas.
 
 **Les limites du fournisseur** (un 429, un quota, un crédit épuisé, un plafond de dépense atteint) : après les nouvelles tentatives de
 LiteLLM, la décision passe par le chemin du code, jamais un cycle échoué, et la watch ralentit 30 s (doublé
