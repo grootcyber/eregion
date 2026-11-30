@@ -20,8 +20,8 @@ MUTANTS = [
      "    return statistics.median(values)\n",
      "    return values[0]\n"),
     ("M8504", "the bench weighs as a human verdict: it no longer weighs more (CAL1)", LT,
-     '        return ("right", knowledge.poids(knowledge.BANC)) if apprentissage.banc_confirme(card) else None\n',
-     '        return ("right", knowledge.poids(knowledge.VERDICT)) if apprentissage.banc_confirme(card) else None\n'),
+     '        return ("right", BENCH_WEIGHT) if apprentissage.banc_confirme(card) else None\n',
+     '        return ("right", VERDICT_WEIGHT) if apprentissage.banc_confirme(card) else None\n'),
     ("M8505", "a band is filled on any count: a few verdicts lower the threshold (CAL1)", LT,
      '    filled = r["weight"] >= need - _EPS\n',
      '    filled = r["weight"] > 0\n'),
@@ -52,8 +52,8 @@ MUTANTS = [
      '_DISRUPTIVE_AUTONOMOUS = {"isolate_vm", "block_suspicious_ip"}\n',
      '_DISRUPTIVE_AUTONOMOUS = {"isolate_vm", "block_suspicious_ip", "revoke_temp_access"}\n'),
     ("M8514", "an exercise judged by hand teaches the table as the bench (CAL1)", LT,
-     '        return ("right", knowledge.poids(knowledge.BANC)) if apprentissage.banc_confirme(card) else None\n',
-     '        return ("right", knowledge.poids(knowledge.BANC)) if card.get("verdict") == "right" else None\n'),
+     '        return ("right", BENCH_WEIGHT) if apprentissage.banc_confirme(card) else None\n',
+     '        return ("right", BENCH_WEIGHT) if card.get("verdict") == "right" else None\n'),
 ]
 TESTS = {
     "M8503": f"{_T}test_the_confidence_of_a_decision_is_the_median_of_its_draws",

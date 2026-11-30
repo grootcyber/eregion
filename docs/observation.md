@@ -236,6 +236,30 @@ Une carte non jugée n'entre pas dans le taux. Un taux calculé sur trois cartes
 le rapport donne aussi les effectifs. Une carte passée (Skip, JUG6) est une carte non jugée : comptée
 dans `unjudged`, et dite à part, `skipped`.
 
+### Le seuil appris (CAL1, #1323)
+
+La porte de l'autonomie tire désormais son seuil de ces mêmes verdicts, action par action
+(`glorfindel/learned_threshold.py` ; [`raisonnement.md`](raisonnement.md), §2.7). `glorfindel report`
+l'écrit sous les tranches de B4a, une ligne par action (« isolate_vm: 80% (raised; grave 80%) · target 5% ·
+1 band(s) filled (each at 60 weighted verdicts) »), et `--json` le donne dans `thresholds`. La console le montre
+dans la fenêtre des capacités, et la carte d'une baisse proposée s'accepte d'un clic.
+
+- **Sur quoi** : toutes les cartes jugées, sans fenêtre (le seuil ne dépend pas de `--since`), exercices
+  compris quand leur verdict proposé a été confirmé (VP1, le banc, poids 1,0) ; un verdict humain pèse 0,8.
+  Un exercice non confirmé ou jugé à la main, une carte dont le code a proposé l'action, une carte sans
+  confiance jugée : rien.
+- **Ce qui est une erreur** : après un isolement, un blocage ou un instantané, tout « wrong » (une fausse
+  alerte, une action trop forte, ou sans cause) ; après une levée, l'attaque encore là (un « wrong »).
+- **Les tranches** : ]0 ; 0,6[, [0,6 ; 0,7[, [0,7 ; 0,8[, [0,8 ; 0,9[, [0,9 ; 1]. Une tranche est **remplie**
+  à ⌈3 / cible⌉ verdicts pondérés (60 pour isoler et bloquer, 15 pour l'instantané, 150 pour la levée) ;
+  elle **tient** quand elle est remplie et que son erreur reste sous la cible (5, 5, 20, 2 %) ; elle
+  **échoue** quand ses erreurs pondérées atteignent la cible sur au moins l'effectif minimal (trois erreurs
+  pondérées suffisent).
+- **Le seuil** : au-dessus de la plus haute tranche qui échoue (remonté seul, `raised`) ; sinon la plus
+  basse tranche, à 0,6 ou plus, d'où toutes tiennent jusqu'à la base — proposée sur une carte
+  (`threshold_proposal`), en vigueur une fois acceptée (`lowered`), jamais pour une technique grave ;
+  sinon la base (`default`). Une table illisible : la base (`unreadable`), dit.
+
 ### Par confiance et par provenance (B4a, #991)
 
 Le seuil de la porte de l'autonomie (`GLORFINDEL_CONFIDENCE_THRESHOLD`) ne reposait sur aucune

@@ -996,7 +996,7 @@
    "release": "0.2",
    "version": "0.2.0",
    "doc": "docs/glorfindel.md",
-   "note": "Under 0.7 confidence, or if the model fails, the decision goes back to a human."
+   "note": "Under its action's confidence threshold (0.7 until the verdicts move it, CAL1), or if the model fails, the decision goes back to a human."
   },
   {
    "id": "g-stabilite",
@@ -1106,6 +1106,19 @@
    ],
    "issue": 1307,
    "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-seuil-appris",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave technique; an unreadable table keeps 0.7; the release drawn three times",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "CAL1"
+   ],
+   "issue": 1323,
+   "doc": "docs/raisonnement.md"
   },
   {
    "id": "g-borne-depense",

@@ -16,7 +16,8 @@ alone — no call to the cloud, none to the model:
   block, snapshot), a false alarm is an error, and so is an action too strong — the attack was real, the gesture
   was not the right one —, and a « wrong » whose cause is unsaid (one of the two: the side to err on); after a
   release, a real attack still there is the error;
-- **the bench weighs more** (`knowledge.poids`: 1.0 against a human verdict's 0.8): an exercise's card counts
+- **the bench weighs more** (`BENCH_WEIGHT` 1.0 against a human verdict's `VERDICT_WEIGHT` 0.8, the weights of
+  `knowledge.poids`, §3.3 — copied, so that the gate never imports the base): an exercise's card counts
   only when its verdict proposed (VP1) was confirmed (`apprentissage.banc_confirme`) — the declared attack, its
   decision right. **An exercise not confirmed teaches nothing**, nor one judged by hand.
 
@@ -55,6 +56,7 @@ from datetime import datetime, timedelta, timezone
 TARGETS = {"isolate_vm": 0.05, "block_suspicious_ip": 0.05, "snapshot": 0.20, "release_isolation": 0.02}
 ACTIONS = tuple(TARGETS)
 FLOOR = 0.6
+BENCH_WEIGHT, VERDICT_WEIGHT = 1.0, 0.8   # §3.3's weights (knowledge.POIDS): the base itself never imported here
 ABOVE_ALL = 1.01                   # above every confidence: the action never goes alone
 _EPS = 1e-9
 # (label, bottom, top): closed at the bottom, open at the top, the last closed at 1. Under the floor, one band:
@@ -95,7 +97,7 @@ def median(draws: list[dict]) -> float:
 def outcome(card: dict) -> tuple[str, float] | None:
     """What a card teaches the table: ("right" | "wrong", its weight), or None (the module's docstring)."""
     from glorfindel import calibration, escalations, verdict_cause
-    from glorfindel.enquiry import apprentissage, knowledge
+    from glorfindel.enquiry import apprentissage
     if not isinstance(card, dict) or card.get("action") not in TARGETS:
         return None
     if card.get("escalation_type") in CODE_PROPOSED or not escalations.is_decision(card):
@@ -103,9 +105,9 @@ def outcome(card: dict) -> tuple[str, float] | None:
     if calibration.judged_confidence(card) is None:
         return None
     if card.get("source") == "exercise":       # only the bench confirmed (VP1): the declared attack, its decision
-        return ("right", knowledge.poids(knowledge.BANC)) if apprentissage.banc_confirme(card) else None
+        return ("right", BENCH_WEIGHT) if apprentissage.banc_confirme(card) else None
     truth, verdict = apprentissage.verite(card), card.get("verdict")
-    weight = knowledge.poids(knowledge.VERDICT)
+    weight = VERDICT_WEIGHT
     if not verdict_cause.gesture(card.get("action")):     # a release: the attack still there is the error
         return {apprentissage.BENIN: ("right", weight), apprentissage.ATTAQUE: ("wrong", weight)}.get(truth)
     if truth == apprentissage.ATTAQUE and verdict == "right":
@@ -298,7 +300,7 @@ def lines(s: dict) -> list[str]:
         extra = (f" · lowering to {x['proposed']:.0%} proposed" if x.get("proposed") is not None
                  and x.get("source") != LOWERED else "")
         out.append(f"  {a}: {pct(x['applied'])} ({x['source']}; grave {pct(x['applied_grave'])}) · target "
-                   f"{x['target']:.0%} · {filled} band(s) filled of {x['min_count']} weighted verdicts{extra}")
+                   f"{x['target']:.0%} · {filled} band(s) filled (each at {x['min_count']} weighted verdicts){extra}")
     return out
 
 

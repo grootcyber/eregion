@@ -78,8 +78,8 @@ def test_the_confidence_of_a_decision_is_the_median_of_its_draws():
     assert lt.median([{"action": "snapshot", "confidence": 0.6}]) == 0.6
 
 
-@pytest.mark.usefixtures("rules_without_ceiling")
-def test_decide_records_the_median_on_the_cycle_and_the_card(notified):
+@pytest.mark.usefixtures("rules_without_ceiling", "notified")
+def test_decide_records_the_median_on_the_cycle_and_the_card():
     from tests.unit.test_decision_stability import Model, _autonomous, _llm, _respond
     from tests.unit.test_dependency_failures import Recorder, _cards, _debug, _ransomware
     conn = Recorder()
@@ -103,6 +103,11 @@ def test_the_table_reads_the_verdicts_and_the_bench_the_bench_weighing_more():
     assert _band(t["isolate_vm"], "[0.7, 0.8)")["errors"] == pytest.approx(0.8)
     assert _band(t["snapshot"], "[0.9, 1]")["errors"] == pytest.approx(0.8)
     assert t["block_suspicious_ip"][0]["cards"] == 0 and len(t["release_isolation"]) == len(lt.BANDS)
+
+
+def test_the_weights_are_the_base_s_without_importing_it():
+    from glorfindel.enquiry import knowledge
+    assert (lt.BENCH_WEIGHT, lt.VERDICT_WEIGHT) == (knowledge.poids(knowledge.BANC), knowledge.poids(knowledge.VERDICT))
 
 
 def test_the_truth_is_the_verdict_s_never_the_confidence():
@@ -179,8 +184,8 @@ def test_three_errors_are_not_a_raise_four_are():
     assert lt.learned(rows, 0.7) == (0.8, None)
 
 
-@pytest.mark.usefixtures("rules_without_ceiling")
-def test_the_gate_s_card_says_the_raised_threshold(notified):
+@pytest.mark.usefixtures("rules_without_ceiling", "notified")
+def test_the_gate_s_card_says_the_raised_threshold():
     """The decision at 0.75 held by the gate, its card saying the threshold the calibration raised."""
     from tests.unit.test_decision_stability import Model, _autonomous, _llm, _respond
     from tests.unit.test_dependency_failures import Recorder, _debug, _ransomware
