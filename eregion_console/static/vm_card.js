@@ -8,14 +8,17 @@
 
 const _vmNetFolded = new Set();    // the tiles whose network is folded, kept across renders (unfolded at first: Ctrl+F finds an address, IPS1)
 
-// The priority (read only until CFG5: it is set by hand in the config file) and the mode (modeChange), at the top.
-function _vmCtl(vm, priority, mode, readOnly, holdChip) {
+// The priority (read only until CFG5: it is set by hand in the config file) and the mode (modeChange), at the top;
+// the mode locked while a request for it goes (ACT1, `busy`: one at a time a VM).
+function _vmCtl(vm, priority, mode, readOnly, holdChip, busy) {
   const level = priority === 'essential' || priority === 'quiet' ? priority : 'standard';
   const prio = ['essential', 'standard', 'quiet']
     .map(l => `<option value="${l}"${l === level ? ' selected' : ''}>${l === 'essential' ? 'ESSENTIAL' : l}</option>`).join('');
   const tip = `${_PRIORITY_TIP[level] || 'Standard (priority): the default — the model reads its detections in their turn.'} ${_PRIORITY_CFG_NOTE}`;
   const act = mode === 'non_disruptive';
-  const lock = readOnly ? ' disabled title="Observe-only (read-only credentials): human-only is locked"' : ' title="What Glorfindel may do alone on this VM"';
+  const lock = readOnly ? ' disabled title="Observe-only (read-only credentials): human-only is locked"'
+    : busy ? ' disabled title="A mode asked of the watch is under way: it applies it in a few seconds"'
+    : ' title="What Glorfindel may do alone on this VM"';
   return `<div class="vm-ctl">`
     + `<select class="vm-prio ${_attr(level)}" aria-label="Priority" disabled title="${_attr(tip)}">${prio}</select>`
     + `<select class="vm-mode${act ? ' act' : ''}" aria-label="Mode" ${_on('change', 'modeChange', vm)} ${_on('click', 'stop')}${lock}>`
