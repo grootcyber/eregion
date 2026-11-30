@@ -893,6 +893,16 @@ briques:
     issue: 1323
     doc: docs/raisonnement.md
 
+  - id: g-seuil-appris-tenu
+    composant: glorfindel
+    poste: g-decider
+    nom: "The learned threshold holds its last raise when the card store is unreadable — max(0.7, the last raise, kept on disk at each raise), said; both unreadable or the raise malformed, 0.7, never lower — and a lowering accepted lapses after 90 days, proposed again on a card while the table holds it"
+    etat: main
+    release: "0.7"
+    lots: [CAL1b]
+    issue: 1382
+    doc: docs/raisonnement.md
+
   - id: g-borne-depense
     composant: glorfindel
     poste: g-decider
