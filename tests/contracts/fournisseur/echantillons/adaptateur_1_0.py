@@ -1,0 +1,164 @@
+"""CTR2 (#1350), rewritten by CTR5 (#1375) before the freeze (Q12): an adapter written against the provider
+interface 1.0 — only what the interface requires: each abstract method with its signature, the three
+attributes the core reads, a declaration of capabilities in the common vocabulary with the major it holds.
+Everything else (the checks, the reads, the hooks) it leaves to the interface's defaults.
+tests/unit/test_contracts.py loads it as the core would: it must still build, declare, set its attributes,
+accept every call the interface's signatures allow, and each default must do what DEFAULTS records — none
+says « ready », none « nothing there ».
+
+Never imported by the product; it touches no cloud."""
+from __future__ import annotations
+
+from glorfindel.providers.interface import (
+    NETWORK_RULES,
+    Capability,
+    CloudConnector,
+    DetectionConnector,
+    ProviderCapabilities,
+)
+
+CAPABILITIES = ProviderCapabilities(
+    provider="sample",
+    capabilities=(Capability(NETWORK_RULES, ("isolate_vm", "release_isolation", "block_suspicious_ip")),),
+    interface_major=1,
+)
+
+
+class SampleDetector(DetectionConnector):
+    def poll_alert(self, query, since, timeout_s, interval_s=10.0, match_row=None):
+        return None
+
+
+class SampleConnector(CloudConnector):
+    CAPABILITIES = CAPABILITIES
+
+    def __init__(self, dry_run: bool = True, read_only: bool = True):
+        self.dry_run, self.read_only, self.account_id = dry_run, read_only, ""
+
+    def isolate_vm(self, resource_id):
+        return {"verified": False}
+
+    def release_isolation(self, resource_id):
+        return {"verified": False}
+
+    def block_suspicious_ip(self, ip, resource_id, scope="vm", replace=False, threat_port=None):
+        return {"verified": False}
+
+    def snapshot(self, resource_id, vault="", wait=True, vault_rg=""):
+        return ""
+
+    def verify_isolation(self, resource_id):
+        return {"verified": False}
+
+    def verify_snapshot(self, snap_id):
+        return {}
+
+    def restore_from_backup(self, resource_id, vault="", before_attack_time=None, wait=True,
+                            staging_storage="", vault_rg=""):
+        return {}
+
+    def verify_block_ip(self, ip, resource_id):
+        return {"verified": False}
+
+    def unblock_ip(self, ip, resource_id):
+        return {}
+
+    def restore_job_status(self, vault, vault_rg, job_name):
+        return "Unknown"
+
+
+# The defaults of the interface this adapter inherits as they are, called with these fixed arguments
+# (tests/unit/contracts.py, `defaults_seen`): what each one does is DEFAULTS. A default that starts to
+# say something else — « verified » where it said « no claim », « ok » where it said « not verifiable »,
+# an empty listing where it raised — turns the sample red.
+_VM = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/"
+       "Microsoft.Compute/virtualMachines/vm-sample")
+_NIC = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/"
+        "Microsoft.Network/networkInterfaces/nic-sample")
+_NSG = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/"
+        "Microsoft.Network/networkSecurityGroups/nsg-sample")
+_SINCE = "2026-11-30T00:00:00+00:00"
+CALLS = {
+    "verify_release": {"resource_id": _VM},
+    "list_recovery_points": {"resource_id": _VM},
+    "observed_restore": {"resource_id": _VM, "since": _SINCE},
+    "observed_actors": {"resource_id": _VM, "since": _SINCE, "rules_at_isolation": []},
+    "dossier_reads": {"resource_id": _VM, "at": _SINCE},
+    "observed_rights": {"principal_ids": ["00000000-0000-0000-0000-000000000002"], "resource_id": _VM},
+    "vm_gone": {"resource_id": _VM},
+    "set_aside": {"rule_name": "sample-rule", "rows": [{"Computer": "vm-sample"}]},
+    "run_query": {"query": "Heartbeat | take 1"},
+    # CTR5: the checks and reads the core calls.
+    "check_permissions": {"resource_id": _VM},
+    "check_nsg_access": {"resource_id": _VM},
+    "check_backup_points": {"resource_id": _VM, "vault": "rsv-sample", "vault_rg": "rg-sample"},
+    "check_compute_access": {"resource_id": _VM},
+    "list_backup_items": {"vault": "rsv-sample", "resource_group": "rg-sample"},
+    "vm_os": {"resource_id": _VM},
+    "sweep_vm_rules": {"resource_id": _VM, "dry_run": True},
+    "remove_orphan_rule": {"orphan": {"nsg_id": _NSG, "rule": "glorfindel-sample"}},
+    "recent_changes": {"resource_uri": _NIC},
+    "enquiry_reads": {"resource_id": _VM, "at": _SINCE, "only": ["sample"]},
+    "private_ip_owners": {},
+    "control_topology": {},
+    "client_network": {},
+    "permission_mode": {},
+    # CTR5: the hooks the reassertion follows.
+    "find_dormant_isolations": {"nsgs": []},
+    "followed_drains": {},
+    "superseded_drains": {},
+    "forget_superseded": {"resource_id": _VM, "asked_at": _SINCE},
+    "drop_drain": {"resource_id": _VM},
+    "drain_asked_at": {"resource_id": _VM},
+    "follow_drain": {"resource_id": _VM, "asked_at": _SINCE},
+    "nic_left_addresses": {"nic_id": _NIC, "ips": ["10.0.0.4"], "vm_id": _VM},
+    "vm_left_addresses": {"vm_id": _VM, "ips": ["10.0.0.4"]},
+    "find_orphan_rules": {"nsgs": []},
+    "nsg_listing": {},
+    "find_altered_quarantines": {"nsgs": []},
+    "read_quarantine": {"nsg_id": _NSG},
+    "outside_subscription": {"resource_id": _NSG},
+}
+DEFAULTS = {
+    "SampleConnector": {
+        "check_backup_points": {"returns": '{\'ok\': False, \'error\': "SampleConnector: check_backup_points not provided — the VM\'s recovery points in its vault: not verifiable"}'},
+        "check_compute_access": {"returns": "{'ok': False, 'error': 'SampleConnector: check_compute_access not provided — the reads of the VM and its disks a snapshot needs: not verifiable'}"},
+        "check_nsg_access": {"returns": "{'ok': False, 'error': 'SampleConnector: check_nsg_access not provided — the network rules that govern the VM (an allow before a deny): not verifiable'}"},
+        "check_permissions": {"returns": "{'ok': False, 'error': 'SampleConnector: check_permissions not provided — the rights its identity holds on the VM: not verifiable'}"},
+        "client_network": {"raises": "NotProvided: SampleConnector: client_network not provided — the client's networks (the exposed zone): not verifiable"},
+        "control_topology": {"raises": 'NotProvided: SampleConnector: control_topology not provided — what a card of the control plane is filed on: not verifiable'},
+        "dossier_reads": {"raises": 'NotImplementedError: SampleConnector: no dossier reads'},
+        "drain_asked_at": {"raises": 'NotProvided: SampleConnector: drain_asked_at not provided — the session cut after an isolation: not followed'},
+        "drop_drain": {"raises": 'NotProvided: SampleConnector: drop_drain not provided — the session cut after an isolation: not followed'},
+        "enquiry_reads": {"raises": "NotProvided: SampleConnector: enquiry_reads not provided — the platform's reads of the enquiry: not verifiable"},
+        "find_altered_quarantines": {"raises": 'NotProvided: SampleConnector: find_altered_quarantines not provided — a quarantine group altered by someone else: not followed'},
+        "find_dormant_isolations": {"raises": "NotProvided: SampleConnector: find_dormant_isolations not provided — an older version's isolation left on a network group: not followed"},
+        "find_orphan_rules": {"raises": "NotProvided: SampleConnector: find_orphan_rules not provided — the orphan rules (a rule of Glorfindel's left on what it no longer guards): not followed"},
+        "follow_drain": {"raises": 'NotProvided: SampleConnector: follow_drain not provided — the session cut after an isolation: not followed'},
+        "followed_drains": {"raises": 'NotProvided: SampleConnector: followed_drains not provided — the session cut after an isolation: not followed'},
+        "forget_superseded": {"raises": 'NotProvided: SampleConnector: forget_superseded not provided — the session cut after an isolation: not followed'},
+        "list_backup_items": {"raises": "NotProvided: SampleConnector: list_backup_items not provided — the vault's protected items: not verifiable"},
+        "list_recovery_points": {"raises": 'NotImplementedError: SampleConnector: no recovery points to list'},
+        "nic_left_addresses": {"raises": "NotProvided: SampleConnector: nic_left_addresses not provided — the proof that a VM left an orphan rule's addresses: not followed"},
+        "nsg_listing": {"raises": 'NotProvided: SampleConnector: nsg_listing not provided — one listing of the network groups shared by a pass of the reassertion: not followed'},
+        "observed_actors": {"raises": 'NotImplementedError: SampleConnector: no actors to observe'},
+        "observed_restore": {"raises": 'NotImplementedError: SampleConnector: no restore to observe'},
+        "observed_rights": {"raises": 'NotImplementedError: SampleConnector: no rights to observe'},
+        "outside_subscription": {"raises": 'NotProvided: SampleConnector: outside_subscription not provided — a quarantine group outside the account it reads: not followed'},
+        "permission_mode": {"returns": "'unknown'"},
+        "private_ip_owners": {"raises": 'NotProvided: SampleConnector: private_ip_owners not provided — which VM holds a private address: not verifiable'},
+        "read_quarantine": {"raises": 'NotProvided: SampleConnector: read_quarantine not provided — a quarantine group read again when the listing missed it: not followed'},
+        "recent_changes": {"raises": "NotProvided: SampleConnector: recent_changes not provided — who wrote the VM's network card lately: not verifiable"},
+        "remove_orphan_rule": {"returns": "{'removed': False, 'why': 'SampleConnector: remove_orphan_rule not provided — the removal of an orphan rule: not verifiable'}"},
+        "superseded_drains": {"raises": 'NotProvided: SampleConnector: superseded_drains not provided — the session cut after an isolation: not followed'},
+        "sweep_vm_rules": {"returns": '{\'deleted\': [], \'kept_perimeter\': [], \'failed\': ["SampleConnector: sweep_vm_rules not provided — the sweep of Glorfindel\'s rules on one VM: not verifiable"]}'},
+        "verify_release": {"returns": "{'verified': None, 'method': 'not_implemented'}"},
+        "vm_gone": {"returns": 'None'},
+        "vm_left_addresses": {"raises": "NotProvided: SampleConnector: vm_left_addresses not provided — the proof that a VM left an orphan rule's addresses: not followed"},
+        "vm_os": {"raises": "NotProvided: SampleConnector: vm_os not provided — the VM's operating system (a Windows VM keeps its open sessions): not verifiable"},
+    },
+    "SampleDetector": {
+        "run_query": {"returns": '[]'},
+        "set_aside": {"returns": "([{'Computer': 'vm-sample'}], None)"},
+    },
+}

@@ -625,7 +625,7 @@ def test_activate_says_its_reasons_without_the_subscriptions(monkeypatch, record
     """other_subscription names both subscriptions bare; the environment names neither."""
     from glorfindel import readiness
     monkeypatch.setattr("glorfindel.actions.active_isolations", lambda: [{"resource_id": VM}])
-    _connector(monkeypatch, _subscription_id=SUB2)
+    _connector(monkeypatch, account_id=SUB2)
     monkeypatch.setattr("glorfindel.config.load_glorfindel_config",
                         lambda *a, **k: SimpleNamespace(isolation=SimpleNamespace(quarantine_nsg=True)))
     monkeypatch.setattr(readiness, "assess", lambda rid, connector, quarantine_nsg=True: {

@@ -17,6 +17,7 @@ from glorfindel.providers.interface import (
 
 CAPABILITIES = ProviderCapabilities(
     provider="azure",
+    interface_major=1,                     # the provider interface it holds (INTERFACE_VERSION, CTR5)
     capabilities=(
         # The quarantine NSG put on each NIC for the time of the isolation (L4, JIT).
         Capability(NETWORK_QUARANTINE, ("isolate_vm", "release_isolation"), frozenset({
