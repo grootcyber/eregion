@@ -32,6 +32,7 @@ from glorfindel.response.policy import (
 )
 
 from . import kql_subset
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 SUB = "/subscriptions/00000000-0000-0000-0000-0000000000dd"
@@ -488,7 +489,7 @@ def graph(tmp_path, monkeypatch):
                                   readiness_gate=lambda vm, rid, configured: (configured, {}))
         with patch("litellm.completion", return_value=_llm(action)), \
                 patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-            final = a.respond(signal)
+            final = a.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
         return final, conn
     return run
 

@@ -27,6 +27,7 @@ import pytest
 from glorfindel import action_breaker as ab
 from glorfindel import agent, escalations
 from glorfindel.config import AutonomyConfig, AutonomyRule
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "eregion_console/static/glorfindel.js"
@@ -118,7 +119,8 @@ def _signal(i: int, rule: str = RULE, ip: str = ATTACKER, ttp: str = "T1110.001"
 
 
 def _decide(signal: dict, resp=None, mode: str = "non_disruptive", autonomy=None) -> dict:
-    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": []}
+    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "corroboration": corroborated.verdict(signal)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=resp or _llm()):
         return agent.decide(state, model="anthropic/claude-test",
                             autonomy=autonomy or AutonomyConfig(default=mode))
@@ -139,7 +141,7 @@ def graph(monkeypatch):
         agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
         with patch("litellm.completion", return_value=resp or _llm()), \
                 patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-            return agent_.respond(signal)
+            return agent_.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     run.conn = conn
     return run
 
@@ -776,7 +778,7 @@ def test_an_admitted_action_that_fails_at_azure_says_its_place_is_spent(breaker,
     agent_ = _agent(conn, autonomy=AutonomyConfig(default="non_disruptive"))
     with patch("litellm.completion", return_value=_llm()), \
             patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-        final = agent_.respond(_signal(1))
+        final = agent_.respond(corroborated.proven(_signal(1)))      # SEC-A3b: its proof stands
     assert final["outcome"]["escalation_type"] == "action_failed"
     assert "took its place in the action breaker's count" in final["escalation_reason"]
     assert ab.view(clock.t)["count"] == 1

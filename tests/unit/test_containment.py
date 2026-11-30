@@ -24,6 +24,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from analysis import containment as ct
+from . import corroborated
 
 VM = "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/vm-celebrimbor-gondolin"
 OTHER = "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/vm-celebrimbor-bree"
@@ -585,7 +586,7 @@ def _detect(agent, vm, *, action="isolate_vm", confidence=0.9, ttp="T1136.001", 
     }
     with patch("litellm.completion", return_value=_llm(action, confidence)), \
             patch("glorfindel.detectors.detector_for", return_value=_Law()):
-        return agent.respond(signal)
+        return agent.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
 
 
 def _technique_run(b, rid, seq, detect=None):

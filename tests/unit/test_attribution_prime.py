@@ -40,6 +40,7 @@ from eregion_core.action_queue import proposed_verbs
 from glorfindel import agent, escalations
 from glorfindel.approval import approval_refusal
 from glorfindel.config import AutonomyConfig
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "eregion_console/static/glorfindel.js"
@@ -96,7 +97,7 @@ def _signal(*, attributed: bool = False, **row) -> dict:
 
 def _decide(signal: dict, resp, mode: str = "non_disruptive") -> dict:
     state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True,
-             "telemetry_gaps": []}
+             "telemetry_gaps": [], "corroboration": corroborated.verdict(signal)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=resp):
         return agent.decide(state, model="anthropic/claude-test", autonomy=AutonomyConfig(default=mode))
 
@@ -278,7 +279,7 @@ def graph(monkeypatch):
         conn = Recorder()
         with patch("litellm.completion", return_value=resp), \
                 patch("glorfindel.detectors.detector_for", side_effect=RuntimeError("no LAW")):
-            final = _agent(conn, autonomy=AutonomyConfig(default=mode)).respond(signal)
+            final = _agent(conn, autonomy=AutonomyConfig(default=mode)).respond(corroborated.proven(signal))
         return final, conn
     return run
 

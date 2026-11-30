@@ -39,6 +39,7 @@ from glorfindel.config import (
 from glorfindel.detection_rules import DetectionRule, RulePoller, _row_identity, shipped_rules_path
 
 from . import kql_subset
+from . import corroborated
 
 SHIPPED = {r["name"]: r for r in yaml.safe_load(shipped_rules_path().read_text())["rules"]}
 SUB = "00000000-0000-0000-0000-0000000000bb"
@@ -545,7 +546,8 @@ def _run_graph(tmp_path, monkeypatch, sig, mode):
                                autonomy=AutonomyConfig(default=mode))
     initial = {"signal": sig, "past_cycles": [], "incident": None, "dry_run": False, "reasoning": "",
                "confidence": 0.0, "action": "", "reversible": True, "explanation": "", "escalate": False,
-               "escalation_reason": "", "suggested_steps": [], "outcome": None}
+               "escalation_reason": "", "suggested_steps": [], "outcome": None,
+               "corroboration": corroborated.verdict(sig)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=_llm("block_suspicious_ip")):
         return graph.invoke(initial), connector
 

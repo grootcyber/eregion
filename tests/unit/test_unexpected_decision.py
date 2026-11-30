@@ -27,7 +27,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from glorfindel import agent, signal_origin
+from glorfindel import agent, corroboration, signal_origin
 from glorfindel.config import AutonomyConfig
 from glorfindel.memory import CycleMemory
 from tests.unit.test_dependency_failures import FakeMemory, Recorder, _agent, _cards
@@ -97,7 +97,8 @@ def _state(signal: dict) -> dict:
     return {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True,
             "reasoning": "", "confidence": 0.0, "action": "", "reversible": True,
             "explanation": "", "escalate": False, "escalation_reason": "", "outcome": None,
-            "telemetry_gaps": []}
+            # SEC-A3b: the verdict a signal of the RulePoller carries beside it, as `respond` takes it.
+            "telemetry_gaps": [], "corroboration": corroboration.carried(signal)}
 
 
 def _decide(signal: dict, resp, mode: str = "non_disruptive") -> dict:

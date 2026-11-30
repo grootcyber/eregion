@@ -22,6 +22,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from glorfindel.config import AutonomyConfig
+from . import corroborated
 
 RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-g2"
 WRITES = {"isolate_vm", "release_isolation", "block_suspicious_ip", "snapshot"}
@@ -192,7 +193,7 @@ def _respond(agent, signal, *, llm, law: LogAnalytics | None = None):
     side = {"side_effect": llm} if isinstance(llm, BaseException) else {"return_value": llm}
     with patch("litellm.completion", **side), \
             patch("glorfindel.detectors.detector_for", return_value=law):
-        return agent.respond(signal)
+        return agent.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
 
 
 def _cards() -> list[dict]:

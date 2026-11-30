@@ -16,8 +16,9 @@ MUTANTS = [
      ""),
     ("M6979", "a field of the line leaks into the memory's cycle: it reaches the model by past_cycles (DOS2)",
      AGENT,
-     '        "corroborated": False,\n    }\n',
-     '        "corroborated": False,\n        "decision_model": state.get("decision_model", ""),\n    }\n'),
+     '        "corroborated": (state.get("corroboration") or {}).get("status") == "corroborated",\n    }\n',
+     '        "corroborated": (state.get("corroboration") or {}).get("status") == "corroborated",\n'
+     '        "decision_model": state.get("decision_model", ""),\n    }\n'),
     ("M7068", "the fingerprint read on disk, not from the poller's own queries: after an approve or an "
      "edited client layer, the line names a query that never fired (DOS2)", LINE,
      "    if name and name in _POLLED:\n",

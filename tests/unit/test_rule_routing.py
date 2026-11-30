@@ -360,7 +360,8 @@ def test_an_exfiltration_through_the_appliance_is_never_pinned_on_it(ip):
         assert "hub-fw" in final["escalation_reason"] and "journaux de l'appliance" in final["escalation_reason"]
     # The model's own escalation keeps its words, after the appliance's.
     final = _decide(sig, _decision(escalate=True, escalation_reason="doute du modèle"))
-    assert final["held_by"] == "attribution" and final["escalation_reason"].endswith("doute du modèle")
+    # SEC-A3b: the reason before keeps the model's doubt, then the corroboration's phrase (unknown: unattributed)
+    assert final["held_by"] == "attribution" and "doute du modèle" in final["escalation_reason"]
     # The spoke's own address still names it.
     (sig,) = _poll(_rule(), [_exfil("10.1.0.4")], [HUB, SPOKE], owners)
     assert sig["resource_id"] == SPOKE and sig["context"]["attribution"] == "asset"

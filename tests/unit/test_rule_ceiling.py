@@ -36,6 +36,7 @@ import yaml
 from glorfindel import agent, detection_rules, escalations, rule_ceiling
 from glorfindel.config import AutonomyConfig
 from glorfindel.detection_rules import RulePoller, base_rule_sha256, load_config, shipped_query, shipped_rules_path
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "eregion_console/static/glorfindel.js"
@@ -144,7 +145,7 @@ def graph(monkeypatch):
         agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
         with patch("litellm.completion", return_value=resp or _llm()), \
                 patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=fail)):
-            final = agent_.respond(signal)
+            final = agent_.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
         run.memory = agent_.memory
         return final, conn
     return run
@@ -166,7 +167,8 @@ def _one_click(card: dict) -> None:
 
 
 def _decide(signal: dict, resp=None, mode: str = "non_disruptive") -> dict:
-    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": []}
+    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "corroboration": corroborated.verdict(signal)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=resp or _llm()):
         return agent.decide(state, model="anthropic/claude-test", autonomy=AutonomyConfig(default=mode))
 

@@ -286,21 +286,33 @@ def _dated(incident: dict | None) -> dict | None:
 def _state(ttp: str, raw_signal: dict, past: list | None = None,
            incident: dict | None = None) -> dict:
     incident = _dated(incident)
+    signal = {
+        "signal_id": "smoke_detection",
+        "resource_id": _RID,
+        "resource_type": "vm",
+        "ttp": ttp,
+        "severity": "critical",
+        "event": "detection",
+        "raw_signal": raw_signal,
+        "context": {"run_id": "smoke"},
+    }
     return {
-        "signal": {
-            "signal_id": "smoke_detection",
-            "resource_id": _RID,
-            "resource_type": "vm",
-            "ttp": ttp,
-            "severity": "critical",
-            "event": "detection",
-            "raw_signal": raw_signal,
-            "context": {"run_id": "smoke"},
-        },
+        "signal": signal,
         "past_cycles": _past_cycles(past or []),
         "incident": incident,
         "dry_run": True,
+        # SEC-A3b (#1391): the harness measures the model's choice, never the corroboration (the code's, held by
+        # its tests): each case's line is taken as proven by a source the VM does not write, beside the signal —
+        # never in it, so what the model reads is the same to the byte.
+        "corroboration": _proven(signal),
     }
+
+
+def _proven(signal: dict) -> dict:
+    from glorfindel import corroboration
+    from glorfindel.action_target import suspicious_ip
+    return corroboration.verdict("corroborated", required=True, resource_id=_RID, ip=suspicious_ip(signal),
+                                 source="harness", why="the harness's case, taken as proven")
 
 
 # ── What each case drew (D-1) ──────────────────────────────────────────────────

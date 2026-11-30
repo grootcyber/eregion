@@ -669,6 +669,9 @@ class GlorfindelConfig:
     expected_names: list[str] = field(default_factory=list)
     # SEC17 (V-12): how old a past cycle may be to be given as a precedent.
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    # SEC-A3b (#1391): the sources of proof declared (glorfindel/config_corroboration.py) — none: every line
+    # that needs a proof is a card.
+    corroboration: object = None
 
     def monitoring_backend(self, name: str) -> MonitoringBackendConfig | None:
         return next((b for b in self.monitoring_backends if b.name == name), None)
@@ -779,6 +782,7 @@ _SECTIONS = {
     "monitoring_backends": "list", "action_backends": "list", "exceptions": "list",
     "autonomy": "table", "assets": "table", "isolation": "table", "never_block": "list",
     "expected_sudo": "table", "memory": "table", "networks": "table", "network_zones": "table",
+    "corroboration": "table",       # SEC-A3b: the sources of proof (glorfindel/config_corroboration.py)
 }
 _MONITORING_KEYS = ("name", "type", "workspace_id", "endpoint", "discovery")
 _DISCOVERY_KEYS = ("enabled", "interval_s")
@@ -1032,6 +1036,10 @@ def _parse_config(data: dict) -> GlorfindelConfig:
     memory = MemoryConfig(max_age_days=check.days(mem, "max_age_days", "memory", DEFAULT_MAX_AGE_DAYS,
                                                   MAX_AGE_CEILING_DAYS))
 
+    # SEC-A3b: the sources of proof, read as strictly as the rest.
+    from glorfindel.config_corroboration import check_corroboration
+    corroboration = check_corroboration(sections["corroboration"], check)
+
     if check.problems:
         n = len(check.problems)
         raise ConfigError(f"{n} problème{'s' if n > 1 else ''} :\n  - " + "\n  - ".join(check.problems))
@@ -1052,6 +1060,7 @@ def _parse_config(data: dict) -> GlorfindelConfig:
         exposed_names=exposed_names,
         expected_origins=expected_origins,
         expected_names=expected_names,
+        corroboration=corroboration,
     )
 
 

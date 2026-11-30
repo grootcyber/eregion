@@ -29,7 +29,7 @@ from glorfindel.detectors import (  # noqa: E402  (after optional deps)
     plane_of,
 )
 from glorfindel import auditd, card_target, correlation, expected_sudo, lateral, own_channel, read_budget, rule_ceiling  # noqa: E402
-from glorfindel import rule_title  # noqa: E402
+from glorfindel import corroboration, rule_title  # noqa: E402
 from eregion_core import rule_routing  # noqa: E402
 
 logger = logging.getLogger("glorfindel.detection_rules")
@@ -1912,6 +1912,7 @@ class RulePoller:
                     **lateral.origin_counts(s),          # SEC2d: the detections from an expected origin set aside
                     **unreadable_counts(s),
                     **({"auditd": s["auditd"]} if isinstance(s.get("auditd"), dict) else {}),
+                    **corroboration.counts_of(s),        # SEC-A3b: the lines judged, and how
                 })
             return out
 
@@ -2231,11 +2232,17 @@ class RulePoller:
         if aside_n:
             logger.info("detection rule '%s': %d detection(s) from an expected origin set aside, no card "
                         "(network_zones.expected_origins, SEC2d)", rule.name, aside_n)
+        # SEC-A3b (#1391): the corroboration, outside the lock — each line its verdict, carried beside its
+        # signal, never in it (glorfindel/corroboration.py). Never raises: a fault makes its lines unknown.
+        verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan, window,
+                                                 self._detector(rule).run_query, self._cfg,
+                                                 data=self._plane(rule) == "data")
         for key, tgt, send, extra in plan:
             for row, card_only in [(r, "") for r in send] + [(r, _SAME_PASS) for r in extra]:
                 sig = self._signal(rule, row, tgt, targets, now_iso)
                 if card_only:
                     sig["context"]["card_only"] = card_only
+                sig = corroboration.carry(sig, verdicts.get(id(row)))
                 signals.append(sig)
                 if not self._dry_run:
                     self._dispatch(sig)
@@ -2257,6 +2264,9 @@ class RulePoller:
                                        "origin_confirmed": expected_counts(st)["origin_confirmed"] + confirmed_n}
             if any(corr.values()):
                 st["correlation"] = correlation.add_counts(st.get("correlation"), corr, now_iso)
+            if corro_n:
+                # SEC-A3b: what the corroboration judged, counted where the console reads the rules.
+                st["corroboration"] = corroboration.add_counts(st.get("corroboration"), corro_n, now_iso)
             if aside_n:
                 st["expected_origins"] = lateral.add_count(st.get("expected_origins"), aside_n, now_iso)
             if own["writes"] or own["unread"] or own["unparsed"]:
