@@ -1,0 +1,3 @@
+### Fixed
+- **A request of a mode without a receipt in its span is no longer said refused** (ACT1b, #1381; `docs/design/console.md`). Past the 750 s of its receipt the watch may still apply it: it stays under way and locked, its pill says « ⏳ NO RECEIPT YET », a toast says it once, and its receipt is read every 15 s until it comes. And the request is let go whatever throws in the page: never a VM locked until the page is reloaded.
+  - Tests: `tests/unit/test_console_mode_ask.py`, `tests/unit/test_action_queue_async.py`; mutants M8816–M8820 (`scripts/mutants/ACT1b.py`); M8803–M8806 re-anchored.

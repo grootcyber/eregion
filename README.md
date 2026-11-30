@@ -407,7 +407,7 @@ The script writes the run's signals to a temporary file, then runs `glorfindel r
 Glorfindel doesn't require Annatar. Its main standalone path — **continuous detection** — is the **Evaluate on your infrastructure** section above (it polls the rules, auto-discovers assets, runs posture checks, and recommends or acts per the mode you set). Two more standalone uses below: manual signal injection and a pre-deployment audit.
 
 `glorfindel-config.yaml` is the single source of truth for infrastructure connection details:
-- `monitoring_backends` — LAW workspace IDs, Prometheus endpoints, etc.
+- `monitoring_backends` — LAW workspace IDs, Prometheus endpoints, etc. One reserved name, `dir_tenant`, makes a dedicated backend: read only by the rules that name it (`monitoring_backend: dir_tenant`), never by the discovery, the enquiry or the health, never taken by a rule that names no backend; a rule that names it while it is absent is disabled, and said (TEN3, `docs/glorfindel.md`, « Un backend dédié »).
 - `action_backends` — Recovery Services Vault for restore
 - `exceptions` — fnmatch patterns to opt specific VMs out of auto-discovered rules
 

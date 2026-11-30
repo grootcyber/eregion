@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 
+from glorfindel.dedicated_backends import is_dedicated
+
 AuditStatus = Literal["ok", "warn", "fail", "skip"]
 
 
@@ -329,6 +331,8 @@ def rule_coverage(rules, resource_id: str, telemetry: dict, status: dict, is_exc
     vm = resource_id.rstrip("/").split("/")[-1]
     out = []
     for r in rules:
+        if is_dedicated(getattr(r, "monitoring_backend_name", "")):
+            continue        # TEN3: a rule of a dedicated backend watches none of the watch's VMs
         rid = getattr(r, "resource_id", "") or ""
         if not getattr(r, "auto_apply", False) and rid.lower() != resource_id.lower():
             continue

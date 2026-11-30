@@ -324,6 +324,30 @@ _ESCALATION_LABELS = {
     THRESHOLD_TYPE: "lower confidence threshold held by the verdicts, to accept (never applied alone)",
 }
 
+# DJA1b (#1386): the breaker's alert of the exercises says its perimeter — never « the whole fleet ».
+_EXERCISE_BREAKER_LABEL = ("action breaker of the exercises tripped (the disruptive autonomy of the exercises "
+                           "suspended: campaigns, drills, faults)")
+
+
+def escalation_label(e: dict) -> str:
+    """A card's type, said — its label (`_ESCALATION_LABELS`), else the type itself. DJA1b: the action
+    breaker's alert says the count that tripped, the exercises' by its `source`; any other, the real's (the
+    whole fleet)."""
+    etype = str((e or {}).get("escalation_type") or "")
+    if etype == "action_breaker_tripped" and (e or {}).get("source") == "exercise":
+        return _EXERCISE_BREAKER_LABEL
+    return _ESCALATION_LABELS.get(etype, etype)
+
+
+def _breaker_envelope(e: dict) -> str:
+    """DJA1b: the count a card the action breaker held was held in (`action_breaker.envelope_of`, its one
+    rule: an exercise on the sentinel of production is the real's), "" for any other card — what the
+    console's GUARDRAILS filters TO JUDGE by."""
+    from glorfindel import action_breaker
+    held = action_breaker.held_of(e) if e.get("escalation_type") == action_breaker.HELD_TYPE else {}
+    return action_breaker.envelope_of(held) if held else ""
+
+
 # JUG1 (#760): the card of a disruptive action Glorfindel took alone (`non_disruptive`,
 # `full_auto`), once its check held — a judgement after the fact, never an action to approve (not in
 # `action_queue.APPROVABLE_TYPES`: no one-click execute, no proposal signed). Its `action` is the
@@ -561,6 +585,12 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
+                # gives its incident back under the trip open now; its text says that trip's (a state read
+                # unreadable included).
+                if escalation_type == "action_breaker" and breaker:
+                    material = material or (e.get("breaker") or {}).get("trip") != breaker.get("trip")
+                    e["breaker"] = dict(breaker)
                 if rises:
                     e["severity"] = severity
                 if material:
@@ -1027,11 +1057,10 @@ def card_payload(esc: dict) -> dict:
     def shown(value) -> str:
         return masked(str(value or ""), rid, subs)
     action = str(esc.get("action") or "")
-    etype = str(esc.get("escalation_type") or "")
     resource_short = webhook_code(name_said(rid))
     # RTT1a: a cloud card, which holds no action, is headed by its rule's title.
     label = _ACTION_LABELS.get(action) or webhook_text(shown(card_title(esc) or action))
-    type_label = _ESCALATION_LABELS.get(etype, etype)
+    type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
     return {
@@ -1426,6 +1455,7 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
         card["gesture"] = verdict_cause.gesture(e.get("action"))
         card["exercise"] = e.get("source") == "exercise"
         card["exercise_run"] = (e.get("exercise_run") or "") if card["exercise"] else ""
+        card["breaker_envelope"] = _breaker_envelope(e)      # DJA1b: the count that held it (the sentinel: real)
         # VP1: the verdict proposed, apart from a verdict given — on an exercise card only.
         for k in (PROPOSED_FIELD, PROPOSED_WHY, PROPOSED_REFUSED):
             card[k] = e.get(k) if card["exercise"] and isinstance(e.get(k), dict) else None

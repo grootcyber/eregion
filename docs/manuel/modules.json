@@ -1133,6 +1133,20 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-disjoncteur-sentinelle",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The breaker of the actions, sharpened: an exercise on the production sentinel counts to the real, as the model's budget reads it; a held card bound to its trip, approved after another trip it gives nothing back and says so; each alert says its perimeter, the whole fleet or the exercises; an unreadable state says that a new approval is needed",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DJA1b"
+   ],
+   "issue": 1386,
+   "pr": 1389,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-seuil-appris",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -1144,6 +1158,19 @@
     "CAL1"
    ],
    "issue": 1323,
+   "doc": "docs/raisonnement.md"
+  },
+  {
+   "id": "g-seuil-appris-tenu",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The learned threshold holds its last raise when the card store is unreadable or absent — max(base, the last raise), the base 0.7 by default, the raise kept on disk at each raise, never in dry-run, removed only under its own base; said; both unreadable or the raise malformed, the base, never lower — and a lowering accepted lapses after 90 days, proposed again on a card while the table holds it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CAL1b"
+   ],
+   "issue": 1382,
    "doc": "docs/raisonnement.md"
   },
   {
@@ -1592,6 +1619,19 @@
     "WCH2"
    ],
    "issue": 1150,
+   "doc": "docs/glorfindel.md"
+  },
+  {
+   "id": "g-backend-dedie",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A second workspace read only by the rules that name it: never a fallback on another, never taken by a rule that names none, unreadable said unreadable; the discovery, the enquiry and the health never read it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TEN3"
+   ],
+   "issue": 1380,
    "doc": "docs/glorfindel.md"
   },
   {
@@ -4363,7 +4403,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ACT1"
+    "ACT1",
+    "ACT1b"
    ],
    "issue": 1377,
    "doc": "docs/design/console.md"
