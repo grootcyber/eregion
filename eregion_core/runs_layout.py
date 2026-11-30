@@ -18,7 +18,7 @@ by those who read it (docs/fichiers-cles.md, « runs/ — qui écrit, qui lit, q
 - ``runs/restore/`` — the restore executor (FS1g): its receipts of those requests and its status,
   signed by its own key;
 - ``runs/annatar/`` — Annatar: ``*_signals.jsonl``, ``<run_id>.json``, ``exercises/``,
-  ``campaigns/``;
+  ``campaigns/``, ``model_spend/`` (PRT3b: its planner's calls, eregion_core/model_spend.py);
 - ``runs/gothmog/`` — Gothmog: ``*_signals.jsonl``, ``<run_id>.json``, ``exercises/``;
 - ``runs/orodruin/`` — the injectors on Orodruin's host and its runner: ``audit.jsonl``,
   ``requests/`` (the statuses, the registry, the lock of « one run at a time »); the drill of the
@@ -86,9 +86,10 @@ _FILES = {
 # FS1b: ``queue/`` — a service's requests of the action queue (console, bot), the watch's receipts
 # and its status (glorfindel).
 _DIRS = {
-    GLORFINDEL: ("campaigns", "exercises", "orodruin", "queue", "network", "config"),   # network/: SEC2b, the client's
+    GLORFINDEL: ("campaigns", "exercises", "orodruin", "queue", "network", "config",   # network/: SEC2b, the client's
+                 "model_calls"),                 # model_calls/: PRT3b, the watches' journal of their calls
     CONSOLE: ("queue", "restore"),     # restore/: FS1g, its requests for the restore executor
-    ANNATAR: ("campaigns", "exercises"),
+    ANNATAR: ("campaigns", "exercises", "model_spend"),   # model_spend/: PRT3b, its planner's calls
     GOTHMOG: ("exercises",),
     ORODRUIN: ("requests", "drills"),
     VERDICTS: ("detections",),

@@ -17,9 +17,13 @@ A process that bounds what its calls cost sets a guard (`set_guard`, PRT2: Glorf
 breaker in dollars, glorfindel/model_budget.py): `guard.before(model)` is asked before each call and
 raises when the call is refused — never made —; `guard.after(token, litellm, response, exc)` counts it
 once it returned or failed. No guard (Annatar's planner, the harness, `glorfindel respond` by hand): the
-call as before.
+call as before — and, for Annatar's planner alone (a tool of `model_spend.PLANNER_TOOLS`), a line in its
+own journal once it returned or failed (PRT3b, eregion_core/model_spend.py), which the watch counts in the
+exercises' envelope.
 """
 from __future__ import annotations
+
+from eregion_core import model_spend
 
 _AUTO_TOOL_CHOICE: set[str] = set()
 _NO_TEMPERATURE: set[str] = set()
@@ -68,8 +72,10 @@ def _complete(litellm, tool_name: str, **kwargs):
 
 def completion_with_tool(litellm, tool_name: str, *, temperature: float | None = None, **kwargs):
     guard = _GUARD
-    if guard is None:
+    if guard is None and tool_name not in model_spend.PLANNER_TOOLS:
         return _completion(litellm, tool_name, temperature=temperature, **kwargs)
+    if guard is None:                     # PRT3b: Annatar's planner, journaled for the watch to count
+        return _journaled(litellm, tool_name, temperature=temperature, **kwargs)
     token = guard.before(str(kwargs.get("model", "")))     # PRT2: refused, it raises — never made
     try:
         response = _completion(litellm, tool_name, temperature=temperature, **kwargs)
@@ -77,6 +83,17 @@ def completion_with_tool(litellm, tool_name: str, *, temperature: float | None =
         guard.after(token, litellm, None, exc)
         raise
     guard.after(token, litellm, response, None)
+    return response
+
+
+def _journaled(litellm, tool_name: str, *, temperature: float | None = None, **kwargs):
+    model = str(kwargs.get("model", ""))
+    try:
+        response = _completion(litellm, tool_name, temperature=temperature, **kwargs)
+    except BaseException as exc:
+        model_spend.record_unguarded(litellm, tool_name, model, None, exc)
+        raise
+    model_spend.record_unguarded(litellm, tool_name, model, response, None)
     return response
 
 
