@@ -1,6 +1,9 @@
 # La corroboration avant toute action autonome (SEC-A3, #632) — conception
 
-> **Statut : conception relue, questions tranchées par Jonathan le 09/11** (§6.1). Rien n'est codé.
+> **Statut : conception relue, questions tranchées par Jonathan le 09/11** (§6.1). **Le cœur est livré
+> (SEC-A3b, #1391)** : la liste blanche, l'étape, la garde, les deux cartes, le plafond des instantanés,
+> l'interface d'une source (§3.11) — sans aucune source réelle (SEC-A3f, SEC-A3e). Ce qui peut agir seul,
+> règle par règle : §2.5.
 > Ce document prépare les lots SEC-A3a à SEC-A3f (§7). Les mesures du §5 sont des gestes de
 > Jonathan, au banc, à faire avant le code : décision du 09/11, « mesurer au banc quelles sources
 > sont disponibles avant d'écrire le code ».
@@ -90,8 +93,7 @@ si).
 ### 2.1 La table
 
 « Forgeable » : un utilisateur local, sans privilège, peut faire naître la ligne qui déclenche la
-règle. La carte complète, règle par règle, de ce qui peut agir seul reviendra avec SEC-A3b, quand
-elle ne décrira plus un point ouvert.
+règle. La carte, règle par règle, de ce qui peut agir seul depuis SEC-A3b : §2.5.
 
 | Règle livrée (`detection_rules.yaml`) | Table lue | Forgeable | Preuve non forgeable à obtenir | Au banc |
 |---|---|---|---|---|
@@ -161,6 +163,22 @@ Les deux sources ne protègent donc pas la même chose : §3.9 et §3.10.
 Les VM du baseline ont une adresse publique et SSH ouvert à tous (`allow-ssh`, priorité 1000,
 `infra/terraform/network.tf:34-42`). Des scanners d'Internet y font donc de vrais brute force en
 continu. Le §5 s'en sert : il mesure la corroboration d'un vrai brute force sans lancer d'attaque.
+
+### 2.5 Ce qui peut agir seul, règle par règle (SEC-A3b)
+
+Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle de menace
+([`modele-de-menace.md`](modele-de-menace.md), §4, « Ce qui peut agir seul ») le reprend.
+
+| Règle livrée | La forme de sa requête | Isoler, bloquer, seul | La preuve qui le permettra |
+|---|---|---|---|
+| `ransomware-disk-write` (`Perf`) | exemptée | comme avant (le plafond de la règle, RDW1, la ramène à l'instantané) | aucune requise |
+| `data-exfiltration-blob` (`StorageBlobLogs`) | exemptée | comme avant | aucune requise |
+| `ssh-brute-force` (`Syslog`) | preuve requise | **non** : une carte, d'ici SEC-A3f | une connexion établie par 5-tuple, dans les blobs de flux (SEC-A3f) |
+| `sudo-privilege-escalation`, `t1136-001-…`, `auditd-sensitive-root-command`, `t1053-003-…`, `t1070-002-…`, `t1059-004-…` (`Syslog`) | preuve requise | **non** : une carte, d'ici SEC-A3e | l'audit (SEC-A3e) |
+| plan de contrôle, identités | exemptées | jamais : décision du code, une carte (AL1, C2) | — |
+| une règle du client, une règle proposée | lue par sa forme | seulement sur des tables sûres, dans des formes connues | celle de sa famille |
+| le plancher B3a | — | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | les deux faits par l'audit (SEC-A3e) |
+| l'instantané | — | oui, sans preuve : un par VM et par heure (Q2) | — |
 
 ## 3. Le mécanisme
 
@@ -469,6 +487,54 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
   lui fait pas confiance : seule l'action change de main.
 - **Ce n'est pas une détection de la forgerie.** Une ligne non corroborée n'est pas une attaque
   prouvée de l'utilisateur local. C'est une détection qui demande un humain.
+
+### 3.11 L'interface d'une source de preuve, son contrat (SEC-A3b)
+
+> **Livré par SEC-A3b (#1391).** Le cœur (`glorfindel/corroboration.py`) ne connaît aucune source : il en
+> lit la déclaration dans `glorfindel-config.yaml` et demande à chacune ce qu'elle prouve, par une interface
+> que SEC-A3f (les blobs de flux) et SEC-A3e (l'audit) remplissent **sans retoucher le cœur**
+> (`glorfindel/proof_source.py`). Les tests passent par une fausse source (`tests/unit/test_corroboration.py`).
+
+**La déclaration** (`corroboration.sources`, lue strictement : `glorfindel/config_corroboration.py`). Une
+source par type. Clés communes : `kind` (`flow_blobs` | `audit`, `proof_source.KINDS`), `wait_s` (facultatif,
+au plus 3600 s : le délai que lira l'attente, SEC-A3c). Clés de chaque type (`proof_source.KIND_KEYS`) :
+`flow_blobs.storage_account_id` (obligatoire, l'**id de ressource** complet du compte des flux, jamais son
+nom : §5.4) ; `audit.table` (par défaut `EregionAudit_CL`, le contrat d'`infra/terraform/audit_channel.yaml`).
+Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
+
+**Le contrat, en cinq règles** :
+
+1. **Un lecteur est un module** nommé dans `proof_source.READER_MODULES` (`flow_blobs` →
+   `glorfindel.providers.azure.flow_blobs`, `audit` → `glorfindel.audit_source`) ; il expose
+   `source(declaration) -> ProofSource`. Absent de la version (le cas de SEC-A3b), ou `source` qui lève : la
+   source est illisible, chaque ligne qu'elle couvre `unknown` (une carte approuvable). Un lecteur qui a besoin
+   d'un client coûteux le garde dans son module : `source` est appelé à chaque passe.
+2. **Une lecture par VM et par source, pour toutes les lignes de la passe** :
+   `judge(resource_id, claims, context) -> [Finding]`, un `Finding` par `Claim`, dans leur ordre. Le cœur
+   plafonne les lectures par règle et par passe (`READS_PER_PASS`, 8, à part de la corrélation) ; au-delà :
+   `unknown`. `covers(claim)` dit si la source juge ce fait (sa famille, `address` ou `vm`, sa technique) ;
+   la famille de chaque type, quand son lecteur manque : `proof_source.FAMILIES` (les flux : une adresse ;
+   l'audit : une adresse et un fait de la VM).
+3. **La source ne dit jamais ce qu'elle prouve.** Un `Claim` porte la VM **du registre** (`resource_id`,
+   jamais celle qu'écrit la ligne, comme COR2), l'adresse **lue dans la ligne** (`ip`, canonique, `""` pour
+   un fait de la VM ; jamais `context.suspicious_ip`), la règle, la technique, la fenêtre de la passe
+   (`window`, UTC : la période de la règle plus la marge d'ingestion ; la source l'élargit de son côté, §3.4)
+   et la ligne en lecture seule (`row`). Le cœur lie le verdict à ces deux cibles, quoi que dise le `Finding`.
+4. **Un `Finding` est borné** : `status` dans `corroborated`, `uncorroborated`, `pending`, `unknown`
+   (tout autre : `unknown`) ; `why` sur une ligne, au plus 300 caractères ; `evidence` des nombres et des
+   instants seulement, au plus 8 clés (`connections`, `first`, `last` pour les flux) ; `until`, l'instant
+   jusqu'où la preuve peut encore arriver (`pending`, lu par SEC-A3c).
+5. **Tout échoue fermé** : une exception, une réponse d'une autre longueur, un statut inconnu, une source
+   coupée à sa borne ou muette — `unknown` ; une source vivante qui ne montre rien — `uncorroborated`. Le
+   cœur n'écrit `corroborated` que lu dans un `Finding` de la source pour ce `Claim` même. Plusieurs sources
+   couvrent une ligne : **toutes** doivent corroborer (§2.1, « en plus, là où le canal d'audit existe ») ;
+   le pire statut l'emporte (`uncorroborated`, puis `unknown`, puis `pending`).
+
+**Ce que le cœur garde pour lui** : la liste blanche par la forme de la requête (Q4,
+`glorfindel/corroboration_query.py`), les lignes qui ne sont jamais corroborées (une ligne de synthèse, une
+détection attribuée à aucune VM : `unknown`), le lien du verdict à sa cible et la garde, les deux types de
+carte (Q8), le plafond des instantanés (Q2), le transport du verdict à côté du signal, les compteurs. Les
+faits de B3a ne sont corroborés que par l'audit (`corroboration.facts_proven`, `Incident.corroborated`).
 
 ## 4. Ce que ça coûte
 

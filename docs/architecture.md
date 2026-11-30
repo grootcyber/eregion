@@ -495,7 +495,10 @@ flowchart LR
     C -->|non| E2["low_confidence"]
     C -->|oui| S{"isoler, bloquer :<br/>signal caractérisé ?"}
     S -->|non| E3["uncharacterized_signal"]
-    S -->|oui| A{"isoler, bloquer :<br/>attribué à cette VM ?"}
+    S -->|oui| CO{"isoler, bloquer :<br/>une ligne que la VM écrit<br/>prouvée par une autre source,<br/>pour cette VM et cette adresse ?"}
+    CO -->|"pas encore, illisible"| ECP["corroboration_pending<br/>(SEC-A3b, un clic)"]
+    CO -->|"une source dit non,<br/>aucune source"| ECR["uncorroborated_signal<br/>(jamais en un clic)"]
+    CO -->|"oui, ou aucune<br/>preuve requise"| A{"isoler, bloquer :<br/>attribué à cette VM ?"}
     A -->|non| E4["unattributed_signal"]
     A -->|oui| T{"isoler, bloquer :<br/>télémétrie lue ?"}
     T -->|"requête d'enquête<br/>en échec"| E8["telemetry_gap"]

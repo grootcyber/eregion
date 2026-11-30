@@ -800,6 +800,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 `expected_sudo` : count, last, origin_count, origin_confirmed — ADM1, COR1, COR2 ;
                                 `correlation` : queries, origin, card, unknown, compromised, unchecked, confirmed,
                                 unconfirmed, last — COR1, COR2 ; lus par la console ;
+                                `corroboration` : required, corroborated, uncorroborated, pending, unknown, reads,
+                                last — SEC-A3b, les lignes qui demandaient une preuve d'une autre source ;
                                 `auditd` : events, sensitive, unreadable, at — AUD1, ce que la fenêtre de
                                 `auditd-sensitive-root-command` contient à sa dernière passe, lu par `glorfindel report` ;
                                 `own_channel` : writes, rows, last, reason, container, unread — SLF1, les écritures de
@@ -841,6 +843,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch les lit dans son environnement ; la section Guardrails de la console les lit là, en
                                 lecture seule — jamais dans son propre environnement : sans `limits` (une watch d'avant),
                                 « limit unknown »
+  corroboration_snapshots.json → SEC-A3b (#1391, Q2) : par VM (son id, en minuscules), l'heure du dernier instantané
+                                parti seul sur une ligne sans sa preuve (`glorfindel/corroboration.py`, `note_snapshot`) ;
+                                le suivant dans l'heure est retenu, une carte ; illisible : retenu (échec fermé)
   action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
                                 `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
                                 blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour

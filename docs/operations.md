@@ -3422,6 +3422,57 @@ chacune avec sa mesure et ce qui change selon le résultat.
 | **F3** | `FlowStartTime`–`FlowEndTime` d'un flux couvre la ligne `Accepted` à 120 s près | comparer les instants | rien | relever `PROOF_SKEW_S`, ou lire `FlowIntervalStartTime`–`FlowIntervalEndTime` |
 | **F4** | Traffic analytics à 10 minutes : la ligne arrive en moins de ~20 minutes (Microsoft Learn : jusqu'à une heure pour l'ingestion) | `TimeGenerated` − `FlowStartTime`, sur 24 h | un shell root ouvert dans ces minutes après la connexion fait une carte (la preuve n'est pas encore là) ; plus tard dans la session, il est écarté — à dire aux administrateurs | à 60 minutes : `flows` ne confirme presque jamais à temps — préférer `bastion` |
 
+### Déclarer les sources de preuve sur Imladris, avant la version (SEC-A3b, #1391)
+
+**À faire avant de déployer la version qui porte SEC-A3b, SEC-A3c et SEC-A3f.** Depuis SEC-A3b, une action
+disruptive (`isolate_vm`, `block_suspicious_ip`) décidée sur une ligne d'une table qu'un utilisateur local de
+la VM peut écrire (`Syslog` d'abord : le brute force, le sudo, la création de compte, les règles d'AUD1)
+attend la preuve d'une autre source ([`design/corroboration.md`](design/corroboration.md)). **Il n'y a aucune
+dérogation** : sans source déclarée, chacune de ces détections devient une carte `uncorroborated_signal`,
+jamais approuvable en un clic — en `non_disruptive`, le blocage autonome d'un brute force ne part plus.
+`Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
+
+1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
+   `Storage Blob Data Reader` de l'identité d'Imladris sur ce seul compte vient avec SEC-A3f). L'id de
+   ressource du compte, jamais son nom (§5.4 de la conception) :
+
+   ```bash
+   az network watcher flow-log list --location <région du banc> --query "[].storageId" -o tsv
+   ```
+
+   (le `storageId` du flow log lu sur Azure, avec l'identité de l'opérateur, sur l'abonnement du banc ;
+   c'est aussi la sortie `flow_logs_storage_account_id` de Celebrimbor). Contrôle sans l'afficher :
+   ajouter `| grep -c '/providers/Microsoft.Storage/storageAccounts/'`, qui rend `1`.
+2. **Déclarer** dans le `glorfindel-config.yaml` d'Imladris (hors du dépôt), lu strictement
+   (`glorfindel/config_corroboration.py`) :
+
+   ```yaml
+   corroboration:
+     sources:
+       - kind: flow_blobs
+         storage_account_id: <l'id de ressource complet du compte des flux>
+       # - kind: audit             # avec SEC-A3e, après l'étape 5 du §5 (le canal d'audit appliqué)
+       #   table: EregionAudit_CL
+   ```
+
+   Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
+   au-delà de 3600 s : le fichier est refusé, tout est dit d'un coup. Vérifier : `glorfindel rules check`.
+3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
+   dans la version (`flow_blobs` avant SEC-A3f) donne `unknown` (« a source declared, but its reader is not
+   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
+   `uncorroborated` (« no source corroborates this rule »), jamais en un clic.
+4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
+   `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
+   « glorfindel-config.yaml refusé ».
+5. **Vérifier** : la console, dans le détail de `ssh-brute-force`, « corroboration (SEC-A3): N line(s)
+   needed a proof from another source · … » ; une carte d'une ligne `sshd` dit sa corroboration
+   (« corroboration · not read (fail closed) · flow_blobs · … ») ; `make imladris-report` dit
+   « N autonomous action(s) on lines another source must prove, all corroborated ».
+
+**Le retour en arrière** : retirer la section `corroboration:` ne rend pas l'autonomie d'avant — sans
+source, ces détections restent des cartes ; c'est voulu (« Aucune dérogation »). Redéployer la version
+d'avant SEC-A3b la rend, avec V-01 ouvert.
+
 ---
 
 ## Verrou des dépendances
