@@ -478,9 +478,12 @@ class Ledger:
     def _pending(self, key: str) -> float:
         return sum((d.share + d.calls) * self.unknown_usd for d in self._flight if key in d.keys)
 
-    def _refusal(self, keys: tuple, calls: int) -> tuple[str, str] | None:
+    def _refusal(self, keys: tuple, calls: int) -> tuple[str, str, str] | None:
         """Under the lock: the first bucket these calls (at `UNKNOWN_USD` each) do not fit in, beside what
-        is spent today and the shares in flight — (its key, why), or None."""
+        is spent today and the shares in flight — (its key, why for the breaker's card, why for the code's path), or
+        None. MBC1 (review of Driver): the card's, in English with what this decision asked; the code's path's, the
+        words of before to the byte — a decision's reasoning is what the model reads back of its past cycles
+        (memory._cycle_to_text): never changed by a card's translation (ENG1d, ENG1e)."""
         for key in keys:
             limit = self._limit(key)
             if limit is None:
@@ -493,7 +496,9 @@ class Ledger:
                 return key, (f"{_word(key)}: ${spent:.2f} counted today (UTC) + ${pending:.2f} held by the decisions "
                              f"in flight + ${calls * self.unknown_usd:.2f} asked by this one ({calls} call"
                              f"{'' if calls == 1 else 's'} at ${self.unknown_usd:.2f}) is past its bound, "
-                             f"${max(0.0, limit):.2f}")
+                             f"${max(0.0, limit):.2f}"), \
+                    (f"{_word_read_back(key)} : {spent:.2f} $ comptés aujourd'hui (UTC), {pending:.2f} $ "
+                     f"réservés par les décisions en cours, au plus {max(0.0, limit):.2f} $")
         return None
 
     def _envelope(self, data: dict) -> tuple[str, str]:
@@ -528,14 +533,14 @@ class Ledger:
                     decision = _Decision(keys=keys, share=max(1, int(share)), envelope=envelope)
                     self._flight.add(decision)
                     return Verdict("model", decision=decision)
-                alerts = self._trip(*hit)
-                verdict = self._exhausted(envelope, grave, keys, hit[1])
+                alerts = self._trip(hit[0], hit[1])
+                verdict = self._exhausted(envelope, grave, keys, hit[2])
         self._emit(alerts)
         return verdict
 
     def _slowed(self, envelope: str, grave: bool, critical: bool, keys: tuple, now: float) -> Verdict:
-        why = (f"the model provider's limit reached ({self._strikes} time{'' if self._strikes == 1 else 's'} in a row): "
-               f"the watch slows down {int(self._until - now) + 1} s more")
+        why = (f"limite du fournisseur du modèle atteinte ({self._strikes} fois de suite) : la watch ralentit "
+               f"encore {int(self._until - now) + 1} s")
         if envelope == EXERCISE or not grave:
             return Verdict("card", why=why, card="provider_limit")
         if critical or self._strikes >= 2:
@@ -545,11 +550,11 @@ class Ledger:
     @staticmethod
     def _exhausted(envelope: str, grave: bool, keys: tuple, why: str) -> Verdict:
         if envelope == EXERCISE:
-            return Verdict("card", why=f"exercise paused, {why}", card="exercise_budget")
+            return Verdict("card", why=f"exercice en pause, {why}", card="exercise_budget")
         if grave:
-            said = f"model budget spent, {why}"
+            said = f"budget du modèle épuisé, {why}"
             return Verdict("code", why=said, decision=_Decision(keys=keys, share=0, envelope=envelope, refused=said))
-        return Verdict("card", why=f"model budget spent, {why}", card="budget")
+        return Verdict("card", why=f"budget du modèle épuisé, {why}", card="budget")
 
     def bound(self, verdict: Verdict, respond):
         """`respond` with this decision's draw on the budget while it runs; given back at its end."""
@@ -586,8 +591,8 @@ class Ledger:
             else:
                 hit = self._refusal(decision.keys, 1)
                 if hit is not None:
-                    alerts = self._trip(*hit)
-                    why = f"model budget spent, {hit[1]}"
+                    alerts = self._trip(hit[0], hit[1])
+                    why = f"budget du modèle épuisé, {hit[2]}"
             if not why:
                 decision.calls += 1
         self._emit(alerts)
@@ -699,6 +704,24 @@ def _word(key: str) -> str:
     return key
 
 
+def _word_read_back(key: str) -> str:
+    """MBC1: a bucket's words in the code's path's reason — French as before, to the byte: read back by the model in
+    its past cycles (`Ledger._refusal`)."""
+    if key == "real":
+        return "le budget du réel"
+    if key == "real/rest":
+        return "la part des ordinaires (le réel hors de la réserve des graves)"
+    if key == "real/noncritical":
+        return "le réel hors de la part des objets critiques"
+    if key.startswith("real/vm/"):
+        return f"la part de la VM {key[len('real/vm/'):]}"
+    if key == "exercise":
+        return "le budget des exercices"
+    if key.startswith("exercise/run/"):
+        return f"le budget de la campagne {key[len('exercise/run/'):]}"
+    return key
+
+
 def _alert_reason(key: str, why: str, day: str) -> str:
     """The alert's text, by the kind of bucket that tripped: what stops, what goes on."""
     if key in ("count", "count/full", "count/journal"):
@@ -803,8 +826,10 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     from glorfindel.decision_queue import LOW, call_class
     signal = state["signal"]
     limited = provider_limited(exc)
-    said = (f"the model provider's limit ({agent._first_line(exc)[:200]})" if limited else str(exc)[:400])
-    lead = f"The code's decision, without a call to the model (PRT2) — {said}."
+    # MBC1 (review of Driver): the reasoning and the reasons of the code's path, French as before to the byte — what the
+    # model reads back of a past cycle (memory._cycle_to_text); its steps and `uncontained` (on its card), in English.
+    said = (f"limite du fournisseur du modèle ({agent._first_line(exc)[:200]})" if limited else str(exc)[:400])
+    lead = f"Décision du code, sans appel au modèle (PRT2) — {said}."
     release = signal.get("event") == "recovery_complete"
     ordinary = not release and call_class(signal) == LOW
     d = {"action": "release_isolation" if release else "" if ordinary else "snapshot", "confidence": 0.0,
@@ -814,11 +839,11 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
         agent._apply_release_precondition(d, signal)        # its warnings on the card
         d["escalate"] = True
         d["escalation_reason"] = " ".join(filter(None, (
-            lead, d["escalation_reason"], "The release of the isolation after the restore stays with a human: the "
-            "VM stays isolated until they approve it.")))
+            lead, d["escalation_reason"], "La levée de l'isolation après le restore reste à un humain : la VM "
+            "reste isolée jusqu'à son approbation.")))
     elif ordinary:
         d["escalate"], d["held_by"] = True, "model_budget"
-        d["escalation_reason"] = f"{lead} An ordinary detection: no action, triage by hand."
+        d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
     agent._apply_attribution_guard(d, signal)
     mode_hold = agent._apply_autonomy_mode(d, mode, gate)
     if mode_hold:

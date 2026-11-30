@@ -142,7 +142,7 @@ def test_the_real_exhausted_a_grave_goes_the_code_s_path_without_a_call(tmp_path
         state, why, wait = decide_or_card(_grave(), _decide, gate, budget=ledger)
     model.assert_not_called()
     assert state["action"] == "snapshot" and state["escalate"] is False and state["decision_model"] == ""
-    assert "without a call to the model" in state["uncontained"] and "the real budget" in state["uncontained"]
+    assert "sans appel au modèle" in state["uncontained"] and "budget du réel" in state["uncontained"]
     assert not state.get("cycle_error") and wait == 0.0
     assert gate._reserved == {} and len(gate._calls) == 0
 
@@ -154,7 +154,7 @@ def test_the_real_exhausted_an_ordinary_becomes_a_card(tmp_path):
     _exhaust(ledger)
     seen = []
     state, why, wait = decide_or_card(_det(), lambda d: seen.append(d), DecisionGate(), budget=ledger)
-    assert state is None and not seen and "model budget spent" in why
+    assert state is None and not seen and "budget du modèle épuisé" in why
     card = _cards("undecided_detection")[-1]
     assert "au-delà du budget du réel" in card["reason"] and card["action"] == ""
 
@@ -171,9 +171,9 @@ def test_a_grave_on_a_human_only_vm_proposes_the_snapshot_and_a_release_stays_a_
                                        budget=ledger)
     model.assert_not_called()
     assert held["escalate"] and held["mode_hold"] and held["action"] == "snapshot"
-    assert "without a call to the model" in held["escalation_reason"]
+    assert "sans appel au modèle" in held["escalation_reason"]
     assert release["escalate"] and release["action"] == "release_isolation"
-    assert "the VM stays isolated until they approve it" in release["escalation_reason"]
+    assert "reste isolée" in release["escalation_reason"]
 
 
 # ── The exercises exhausted: the real goes on ───────────────────────────────────────────────────────
@@ -195,7 +195,7 @@ def test_the_exercises_exhausted_the_real_goes_on(tmp_path):
     seen = []
     state, why, _ = decide_or_card(_grave(exercise="run-d"), lambda d: seen.append(d) or {}, DecisionGate(),
                                    budget=ledger)
-    assert state is None and not seen and "exercise paused" in why
+    assert state is None and not seen and "exercice en pause" in why
     assert "exercice en pause (budget)" in _cards("undecided_detection")[-1]["reason"]
     state, _, _ = decide_or_card(_grave(), lambda d: seen.append(d) or {"decision_model": ""}, DecisionGate(),
                                  budget=ledger)
@@ -260,7 +260,7 @@ def test_the_floor_serves_every_grave_the_critical_part_the_critical_ones_alone(
     _spend(ledger, _grave(), 0.95)                                  # the floor, a grave's
     assert ledger._state["spent"]["real"] == pytest.approx(4.95)
     verdict = ledger.judge(_grave("vm-example-02"), 3)
-    assert verdict.kind == "code" and "the real budget:" in verdict.why   # then the general breaker
+    assert verdict.kind == "code" and "budget du réel" in verdict.why   # then the general breaker
     ledger = _ledger(tmp_path / "two", critical=(CRITICAL_VM, "vm-example-db2"))
     assert ledger.judge(_det(), 1).kind == "model" and ledger.critical_part() == pytest.approx(1.0)
     burst = 0
@@ -271,7 +271,7 @@ def test_the_floor_serves_every_grave_the_critical_part_the_critical_ones_alone(
         ledger.bound(verdict, lambda _d: _call(_LiteLLM(cost=0.1)))(_grave())
         burst += 1
     assert burst and ledger._state["spent"]["real"] <= mb.REAL_USD - 1.0 + 1e-9
-    assert verdict.kind == "code" and "essential VMs' part" in verdict.why
+    assert verdict.kind == "code" and "objets critiques" in verdict.why
     critical = ledger.judge(_grave(CRITICAL_VM), 3)
     assert critical.kind == "model" and critical.decision.keys == ("real", "real/critical")
 
@@ -304,7 +304,7 @@ def test_the_provider_s_limit_slows_and_a_grave_on_a_critical_object_never_waits
     with patch("litellm.completion") as model:                # M7423: the code's path makes no call
         state, _, _ = decide_or_card(_grave("vm-example-05"), _decide, DecisionGate(), budget=ledger)
     model.assert_not_called()
-    assert state["action"] == "snapshot" and "the model provider's limit" in state["uncontained"]
+    assert state["action"] == "snapshot" and "limite du fournisseur" in state["uncontained"]
     clock.t += mb.COOLDOWN_MAX_S + 1
     _call(_LiteLLM())
     assert ledger.judge(_grave(), 3).kind == "model"
@@ -320,7 +320,7 @@ def test_the_provider_s_limit_is_the_code_s_path_never_a_failed_cycle(tmp_path):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
     assert state["decision_model"] == "example/model" and dq.calls_made(_grave(), state, 3) == 1
-    assert "the model provider's limit" in state["uncontained"]
+    assert "limite du fournisseur" in state["uncontained"]
 
 
 class _SpendCap(Exception):
@@ -367,7 +367,7 @@ def test_both_spend_limits_of_the_provider_are_read_as_its_limit(tmp_path, exc):
     with patch("litellm.completion", side_effect=exc):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
-    assert "the model provider's limit" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
+    assert "limite du fournisseur" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
 
 
 def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
@@ -632,7 +632,7 @@ def test_a_release_on_the_code_s_path_says_its_precondition(tmp_path):
     model.assert_not_called()
     for state in (unknown, known):
         assert state["escalate"] and state["action"] == "release_isolation"
-        assert state["escalation_reason"].startswith("The code's decision, without a call to the model (PRT2)")
+        assert state["escalation_reason"].startswith("Décision du code, sans appel au modèle (PRT2)")
         assert state["held_by"] == "release_precondition"
     assert "n'a pas émis" in unknown["escalation_reason"]
     assert "CustomScript" in known["escalation_reason"]
@@ -647,7 +647,7 @@ def test_an_unattributed_grave_on_the_code_s_path_is_the_attribution_s_card(tmp_
     with patch("litellm.completion"):
         state, _, _ = decide_or_card(data, _decide, DecisionGate(), budget=ledger)
     assert state["escalate"] and state["held_by"] == "attribution" and not state["uncontained"]
-    assert "without a call to the model" in state["escalation_reason"]
+    assert "sans appel au modèle" in state["escalation_reason"]
 
 
 @pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
@@ -749,8 +749,11 @@ def test_the_card_says_what_the_refused_decision_asked():
     ledger = mb.Ledger.__new__(mb.Ledger)
     ledger._state, ledger._flight, ledger.unknown_usd = {"spent": {"real/vm/vm-celebrimbor-bree": 0.69}}, set(), 0.05
     ledger._limit = lambda key: 1.0
-    key, why = ledger._refusal(("real/vm/vm-celebrimbor-bree",), 7)
+    key, why, read_back = ledger._refusal(("real/vm/vm-celebrimbor-bree",), 7)
     assert key == "real/vm/vm-celebrimbor-bree"
+    # The code's path's form, French as before to the byte, without what this one asked (read back by the model).
+    assert read_back == ("la part de la VM vm-celebrimbor-bree : 0.69 $ comptés aujourd'hui (UTC), 0.00 $ réservés par "
+                         "les décisions en cours, au plus 1.00 $")
     assert why == ("the share of VM vm-celebrimbor-bree: $0.69 counted today (UTC) + $0.00 held by the decisions in "
                    "flight + $0.35 asked by this one (7 calls at $0.05) is past its bound, $1.00")
     assert ledger._refusal(("real/vm/vm-celebrimbor-bree",), 6) is None            # $0.30 fits: what the breaker did before
@@ -798,3 +801,43 @@ def test_the_breaker_itself_is_unchanged(tmp_path):
         assert ledger._refusal((key,), 1) is None, key                                  # its last call fits
         ledger._state["spent"] = {key: ledger._limit(key) - 0.04}
         assert ledger._refusal((key,), 1)[0] == key, key                                # one cent past: refused
+
+
+# The memory's lines of three cycles of the code's path, as the model reads them back (memory._cycle_to_text).
+def _code_path_lines(tmp_path) -> dict:
+    from glorfindel.memory import _cycle_to_text
+
+    def line(state):
+        sig = state["signal"]
+        return _cycle_to_text({"ttp": sig.get("ttp", ""), "severity": sig.get("severity", ""),
+                               "resource_type": sig.get("resource_type", ""), "event": sig.get("event", ""),
+                               "action": state["action"], "reasoning": state["reasoning"], "outcome": None})
+    ledger = _ledger(tmp_path)
+    _exhaust(ledger)
+    with patch("litellm.completion"):
+        grave, _, _ = decide_or_card(_grave(), _decide, DecisionGate(), budget=ledger)
+        release, _, _ = decide_or_card({**_grave(), "event": "recovery_complete"}, _decide, DecisionGate(), budget=ledger)
+    _ledger(tmp_path / "fresh")
+    with patch("litellm.completion", side_effect=_Limit("Rate limit reached for requests")):
+        ordinary = _decide(_det())
+    return {"grave": line(grave), "ordinary": line(ordinary), "release": line(release)}
+
+
+# Computed on origin/main (54176d9b), before MBC1: what the model reads back of a cycle of the code's path never changes
+# with the breaker's card (review of Driver: ENG1d, ENG1e keep these words until the prompt's own run).
+CODE_PATH_LINE_SHA256 = {
+    "grave": "cfa8615fcdb49976d33a2a3978bda21d1620cb7616bd8562837dcf31784548aa",
+    "ordinary": "f5bd971cdc91deb2832e0add96e40e7b668a89756fee52993c09716c5c003396",
+    "release": "b1c9500f69187059edbdcfbe48686256fb345212dc9548fb927ba17f64e3710f",
+}
+
+
+def test_what_the_model_reads_back_of_the_code_s_path_is_unchanged(tmp_path):
+    """MBC1 (review of Driver): the reasoning of a decision of the code — a grave refused by the budget, an
+    ordinary under the provider's limit, a release after a restore — is what the model reads back of its past cycles;
+    its words those of origin/main to the byte, whatever the breaker's card says."""
+    import hashlib
+    lines = _code_path_lines(tmp_path)
+    assert "budget du modèle épuisé, le budget du réel : 5.40 $ comptés" in lines["grave"]
+    assert "limite du fournisseur du modèle (Rate limit reached for requests)" in lines["ordinary"]
+    assert {k: hashlib.sha256(v.encode()).hexdigest() for k, v in lines.items()} == CODE_PATH_LINE_SHA256

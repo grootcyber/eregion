@@ -4134,8 +4134,11 @@ la part d'une VM, `GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY` pour les exercices, `G
 pour une campagne ; et les cartes que le modèle n'a pas vues, par leur nom dans la console. Chaque détection tenue
 hors du modèle a sa carte `undecided_detection` (« au-delà du budget du réel », « exercice en pause (budget) »,
 « limite du fournisseur ») ou, pour une grave, la carte du chemin du code (`uncontained_detection` quand
-l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « The code's decision, without a call
-to the model (PRT2) ».
+l'instantané est parti seul, `mode_hold` en `human_only`), qui commence par « Décision du code, sans appel au
+modèle (PRT2) » : ce texte de tête, ses raisons et ses mots restent en français, à l'octet, parce que le modèle les
+relit dans ses cycles passés (`memory._cycle_to_text`, figé par un sha256 ; MBC1, jusqu'au run d'ENG1d). La carte du
+disjoncteur, elle, est en anglais : la raison anglaise y dit la part demandée, la française du chemin du code ne la
+dit pas.
 
 **Les limites du fournisseur** (un 429, un quota, un crédit épuisé, un plafond de dépense atteint) : après les nouvelles tentatives de
 LiteLLM, la décision passe par le chemin du code, jamais un cycle échoué, et la watch ralentit 30 s (doublé
