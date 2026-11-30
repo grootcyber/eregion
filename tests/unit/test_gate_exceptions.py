@@ -1035,10 +1035,11 @@ def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree
     assert not allowed_path(f"{tree}/x") and not admitted(f"/usr/bin/cp /srv/x {tree}/x")
 
 
-def test_the_benchs_real_false_alarm_journalctl_vacuum_has_a_motif_three_false_alarms_propose():
-    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron, without a terminal. Under its narrow form
-    and above its floor, ADM1's « logs » no longer holds it for the motif (PRT3c, Jonathan 30/11, « forme étroite +
-    plancher »): three « False alarm » propose an exception on its exact line."""
+def test_journalctl_vacuum_from_an_allowed_pwd_has_a_motif_three_false_alarms_propose():
+    """The bench's command, `sudo journalctl --vacuum-time=14d` by cron, without a terminal — **on the hypothesis of
+    an allowed PWD** (`_sudo`: `PWD=/var/backups`), not the bench's real line (its PWD is under /home: the next test).
+    Under its narrow form and above its floor, ADM1's « logs » no longer holds it for the motif (PRT3c, Jonathan
+    30/11, « forme étroite + plancher »): three « False alarm » propose an exception on its exact line."""
     from glorfindel.gate_allowlist import PROGRAMS, admitted
     bench = "/usr/bin/journalctl --vacuum-time=14d"
     assert "journalctl" in PROGRAMS and admitted(bench)
@@ -1051,6 +1052,15 @@ def test_the_benchs_real_false_alarm_journalctl_vacuum_has_a_motif_three_false_a
     assert gx.refresh() == 1
     (card,) = _cards(gx.PROPOSAL_TYPE)
     assert card["gate_exception"]["command"] == bench and len(card["gate_exception"]["cards"]) == 3
+
+
+def test_the_benchs_real_journalctl_line_from_the_admins_cron_stays_a_card_by_its_pwd():
+    """The bench's real line (/etc/cron.d/eregion-workload, the admin's account): cron starts in the account's
+    home, so sudo writes `PWD=/home/<admin>` — a PWD under /home never has a motif (PRT3's limit, kept: widening it
+    is another decision). The same command from an allowed PWD has one. The bench's client layer (WL1) sets it aside."""
+    bench = "/usr/bin/journalctl --vacuum-time=14d"
+    assert gx.motif_of(_line("PWD=/home/admin ; USER=root ; ", bench, account="admin")) is None
+    assert gx.motif_of(_line("PWD=/srv ; USER=root ; ", bench, account="admin")) is not None
 
 
 @pytest.mark.parametrize("command", [

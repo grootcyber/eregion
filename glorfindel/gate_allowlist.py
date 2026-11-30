@@ -66,7 +66,8 @@ _SHELL_CHARS = set(";|&$`<>(){}'\"\\!~")
 JOURNAL_DIRS = ("/usr/bin", "/bin")
 JOURNAL_VACUUM = ("vacuum-time", "vacuum-size", "vacuum-files")
 # systemd's time units (man systemd.time), in microseconds; « μs » is not ASCII, and the message is (gate_exceptions).
-# A month is 30.44 days, a year 365.25 days; « m » is a minute, « M » a month.
+# A month is 2 629 800 s (systemd's USEC_PER_MONTH, « 30.44 days »), a year 365.25 days; « m » is a minute,
+# « M » a month.
 _S = 1_000_000
 TIME_UNITS = {**dict.fromkeys(("usec", "us"), 1), **dict.fromkeys(("msec", "ms"), 1000),
               **dict.fromkeys(("seconds", "second", "sec", "s"), _S),
@@ -74,7 +75,7 @@ TIME_UNITS = {**dict.fromkeys(("usec", "us"), 1), **dict.fromkeys(("msec", "ms")
               **dict.fromkeys(("hours", "hour", "hr", "h"), 3600 * _S),
               **dict.fromkeys(("days", "day", "d"), 86400 * _S),
               **dict.fromkeys(("weeks", "week", "w"), 7 * 86400 * _S),
-              **dict.fromkeys(("months", "month", "M"), 2_629_746 * _S),
+              **dict.fromkeys(("months", "month", "M"), 2_629_800 * _S),
               **dict.fromkeys(("years", "year", "y"), 31_557_600 * _S)}
 SIZE_UNITS = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
 TIME_FLOOR = 86400 * _S                 # one day
