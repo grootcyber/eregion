@@ -1,7 +1,8 @@
 """The store of the base's evolutions (ENQ3, #1077; `docs/design/enquete-raisonnee.md` §3.2): one SQLite
-table of events, appended to and never rewritten. **Empty, and written by nobody yet**: the watch alone
-will write it (ENQ6), the console and the bot read it to show it. No reader in production either: neither
-the watch, nor the graph, nor `investigate` imports this module (tests/unit/test_enquiry_knowledge.py).
+table of events, appended to and never rewritten. **The watch alone writes it** (ENQ6a, #1312:
+`glorfindel/enquiry/apprentissage.py`, at the end of a cycle and at its housekeeping); the console reads it
+to show it, read only (`lire_seul`: never a write, never a file created). Neither the graph nor `decide`
+reads it: what the model is shown is the seed (tests/unit/test_enquiry_learning.py, to the byte).
 
 - **Where**: `~/.glorfindel/enquiry/knowledge.sqlite` (`MAGASIN`), 0600, in a folder 0700, never through a
   link (SEC13, SEC16): a link, or anything but a regular file, in its place is refused before SQLite
@@ -66,6 +67,17 @@ def _preparer(path: Path) -> None:
         os.close(fd)
 
 
+def _lues(rows) -> tuple[list[knowledge.Lecon], list[str]]:
+    """The rows read, each a lesson — and why each row left out does not read."""
+    lecons, refus = [], []
+    for seq, *values in rows:
+        try:
+            lecons.append(knowledge.verifier(knowledge.Lecon(**dict(zip(COLONNES, values)))))
+        except (TypeError, ValueError) as exc:
+            refus.append(f"événement {seq} : {exc}")
+    return lecons, refus
+
+
 class Evolutions:
     """The events of the store at `path` (`MAGASIN` by default, read at the call)."""
 
@@ -101,14 +113,30 @@ class Evolutions:
         """Every event, in the order written, and why each row left out does not read."""
         with self._connect() as conn:
             rows = conn.execute(f"SELECT seq, {', '.join(COLONNES)} FROM evenements ORDER BY seq").fetchall()
-        lecons, refus = [], []
-        for seq, *values in rows:
-            try:
-                lecons.append(knowledge.verifier(knowledge.Lecon(**dict(zip(COLONNES, values)))))
-            except (TypeError, ValueError) as exc:
-                refus.append(f"événement {seq} : {exc}")
-        return lecons, refus
+        return _lues(rows)
 
     def compte(self) -> int:
         with self._connect() as conn:
             return conn.execute("SELECT COUNT(*) FROM evenements").fetchone()[0]
+
+
+def lire_seul(path: Path | None = None) -> tuple[list[knowledge.Lecon], list[str]]:
+    """The events of the store, read only (the console, ENQ6a): ([], []) when there is none yet — nothing
+    created, nothing written, never through a link; a file that is not a database raises, as `lire`."""
+    path = Path(path) if path is not None else MAGASIN
+    if path.is_symlink():
+        raise MagasinRefuse(f"{path} : un lien à sa place, jamais suivi")
+    if not path.exists():
+        return [], []
+    if not stat.S_ISREG(os.lstat(path).st_mode):
+        raise MagasinRefuse(f"{path} n'est pas un fichier ordinaire")
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=BUSY_S)
+    try:
+        rows = conn.execute(f"SELECT seq, {', '.join(COLONNES)} FROM evenements ORDER BY seq").fetchall()
+    except sqlite3.OperationalError as exc:
+        if "no such table" in str(exc):
+            return [], []
+        raise
+    finally:
+        conn.close()
+    return _lues(rows)

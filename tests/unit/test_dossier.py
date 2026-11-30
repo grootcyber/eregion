@@ -675,7 +675,10 @@ ALLOWED = {("glorfindel/agent.py", "store_cycle"), ("glorfindel/watch/dossier_ta
            ("glorfindel/watch/dossier_tasks.py", "_dossier_kql"),
            # DOS7: the notices of its steps — composed by the dossier, written inert by the notices at their post.
            ("glorfindel/dossier_notice.py", "<module>"), ("glorfindel/dossier_pass.py", "_say"),
-           ("glorfindel/vm_notices.py", "bot_message"), ("glorfindel/vm_notices.py", "webhook_payload")}
+           ("glorfindel/vm_notices.py", "bot_message"), ("glorfindel/vm_notices.py", "webhook_payload"),
+           # ENQ6a (#1312, §8.3): the learning's pass reads the dossiers' facts as events of the base — no gate, and
+           # what the base learns is shown to the human only (tests/unit/test_enquiry_learning.py).
+           ("glorfindel/enquiry/apprentissage.py", "passe")}
 MODULES = ("glorfindel.dossier", "glorfindel.dossier_local", "glorfindel.dossier_platform", "glorfindel.dossier_pass",
            "glorfindel.dossier_guest", "glorfindel.dossier_notice")
 

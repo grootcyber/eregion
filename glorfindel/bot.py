@@ -11,7 +11,7 @@ import discord
 from discord import app_commands
 from rich.markup import escape as _esc_markup
 
-from glorfindel import bot_beat, bot_verdict, masking, verdict_cause
+from glorfindel import bot_beat, bot_hypotheses, bot_verdict, masking, verdict_cause
 from glorfindel import escalations as esc_module
 from glorfindel.card_target import IDENTITY_PREFIX as _IDENTITY_PREFIX
 from glorfindel.chat_text import discord_code, discord_fenced, discord_text
@@ -609,6 +609,8 @@ _JUDGE_PREFIX = "glorfindel_verdict_"
 
 
 def _button_kind(custom_id: str) -> str:
+    if str(custom_id or "").startswith(bot_hypotheses.PREFIX):     # ENQ6a: the verdict per hypothesis
+        return bot_hypotheses.KIND
     return "judge" if str(custom_id or "").startswith(_JUDGE_PREFIX) else "act"
 
 
@@ -630,6 +632,8 @@ def _stale_reason(esc: dict | None, kind: str, now=None, known_vms: set[str] | N
     if (known_vms is not None and esc.get("escalation_type") not in _ANCHORED_TYPES
             and "/virtualmachines/" in rid and rid.rstrip("/") not in known_vms):
         return "sa VM n'est plus dans la découverte"
+    if kind == bot_hypotheses.KIND:                     # ENQ6a: open, judged or not, while its hypotheses are
+        return bot_hypotheses.stale(esc)
     if kind == "judge":
         if not esc_module.is_decision(esc):
             return "rien à juger"
@@ -644,8 +648,8 @@ def _stale_reason(esc: dict | None, kind: str, now=None, known_vms: set[str] | N
 
 
 def _waits(esc: dict, now=None, known_vms: set[str] | None = None) -> bool:
-    """The card still waits for something: its action or ack, or its verdict."""
-    return not _stale_reason(esc, "act", now, known_vms) or not _stale_reason(esc, "judge", now, known_vms)
+    """The card still waits for something: its action or ack, its verdict, or one on a hypothesis (ENQ6a)."""
+    return any(not _stale_reason(esc, k, now, known_vms) for k in ("act", "judge", bot_hypotheses.KIND))
 
 
 def _views_to_restore(escs: list[dict], messages: dict[str, int], now=None,
@@ -696,6 +700,7 @@ def _card_signature(esc: dict) -> str:
     sig = f"{esc.get('status', '')}|{esc.get('verdict') or ''}|{int(esc.get('occurrences') or 1)}"
     state = _proposed_state(esc)
     sig = f"{sig}|{state}" if state else sig
+    sig = f"{sig}|{hyp}" if (hyp := bot_hypotheses.signature(esc)) else sig      # ENQ6a: as VP1b, only when given
     return f"{sig}|skipped" if esc.get(esc_module.SKIPPED_FIELD) else sig     # JUG6: as VP1b, only when skipped
 
 
@@ -1324,6 +1329,8 @@ class EscalationView(discord.ui.View):
             if esc.get("source") == "exercise" and isinstance(esc.get(esc_module.PROPOSED_FIELD), dict):
                 self.add_item(_ProposedButton(esc, "confirm", discord.ButtonStyle.success))
                 self.add_item(_ProposedButton(esc, "refuse", discord.ButtonStyle.secondary))
+        if (menu := bot_hypotheses.select(esc)) is not None:      # ENQ6a: the verdict per hypothesis, row 4
+            self.add_item(menu)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         """Every button of the card, before its callback (M-3): the clicker must be allowed
@@ -1386,8 +1393,8 @@ def _build_embed(esc: dict) -> discord.Embed:
         pass
     description, fields = _embed_body(esc)
     embed = discord.Embed(title=_embed_title(esc), description=description, color=color)
-    for name, value, inline in fields:
-        embed.add_field(name=name, value=value, inline=inline)
+    for name, value, inline in fields + ([(*hf, False)] if (hf := bot_hypotheses.field(esc)) else []):
+        embed.add_field(name=name, value=value, inline=inline)          # ENQ6a: the hypotheses' field
     embed.add_field(name="État", value=_card_state_line(esc), inline=False)
     embed.set_footer(text=f"Run: {_masked(esc.get('run_id', ''), esc)} · ID: {esc['id'][:8]}")
     return embed
@@ -1405,6 +1412,7 @@ class _SettledView(discord.ui.View):
                *(f"{_JUDGE_PREFIX}{v}_{short}" for v in (*_VERDICT_WORDS, *_PROPOSED_WORDS))]
         for cid in ids:
             self.add_item(discord.ui.Button(label=cid, custom_id=cid, disabled=True))
+        self.add_item(bot_hypotheses.settled(short))        # ENQ6a: the hypotheses' menu, settled too
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         await interaction.response.send_message(
