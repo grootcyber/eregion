@@ -301,7 +301,6 @@ def test_a_number_that_is_no_date_is_never_normalized(name):
     ("/usr/bin/rsync -a /srv/ backup@10.0.0.5:/b", "/usr/bin/rsync -a /srv/ backup@203.0.113.66:/b"),
     ("/usr/bin/cp /srv/x /srv/backup/10.0.0.5", "/usr/bin/cp /srv/x /srv/backup/203.0.113.66"),
     ("/usr/bin/tar czf /var/2026/x.tgz /srv", "/usr/bin/tar czf /var/2027/x.tgz /srv"),     # a directory stays
-    ("/usr/bin/cat /etc/app20261127.conf", "/usr/bin/cat /etc/app20261128.conf"),         # the system's trees
     ("/usr/bin/ls /net/nas20261127", "/usr/bin/ls /net/nas20261128"),
     ("/usr/bin/du -s /srv/a", "/usr/bin/du -h /srv/a"),
     ("/usr/bin/xz -T2 /var/backups/a.tar", "/usr/bin/xz -T8 /var/backups/a.tar"),
@@ -359,6 +358,37 @@ NEVER = [
     ("PWD=/srv/work; ; USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),       # « ; » in a value
     ("PWD=/srv ; ENV=PATH=/srv/bin ; USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),
     ("USER=root ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),                       # no PWD
+    # The fourth review: sudo's other fields, rsync's remote paths, an option's value, the system's trees.
+    ("TTY=unknown ; PWD=/var/backups ; USER=root ; CHROOT=/tmp/jail ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),
+    ("PWD=/var/backups ; USER=root ; CHROOT=/home/backup/jail ; ", "/usr/bin/cat /srv/x"),
+    ("PWD=/var/backups ; USER=root ; CWD=/tmp ; ", "/usr/bin/tar czf /var/backups/a.tgz /srv"),
+    ("TTY=unknown ; PWD=/srv ; CWD=/home/admin ; USER=root ; ", "/usr/bin/tar -xf release.tar -C /usr/local/bin"),
+    ("PWD=/var/backups ; USER=root ; TSID=000001 ; ", "/usr/bin/cat /srv/x"),
+    ("PWD=/var/backups ; USER=#0 ; ", "/usr/bin/cat /srv/x"),
+    ("PWD=/var/backups ; USER=root ; GROUP=1disk ; ", "/usr/bin/cat /srv/x"),
+    (CRON, "/usr/bin/rsync -a localhost:/tmp/payload /srv/tool"), (CRON, "/usr/bin/rsync -a localhost:/home/admin/x /srv/x"),
+    (CRON, "/usr/bin/rsync -a localhost:/root/.ssh /srv/www/"), (CRON, "/usr/bin/rsync -a localhost: /srv/www/"),
+    (CRON, "/usr/bin/rsync -a /srv -- -Fx:/"), (CRON, "/usr/bin/rsync -a -- /srv -x:"),
+    (CRON, "/usr/bin/rsync -a admin@localhost:/home/admin/build/tool /srv/tool"),
+    (CRON, "/usr/bin/tar czf backup@203.0.113.9:x.tgz /srv"), (CRON, "/usr/bin/tar --file=evil:x -cz /srv"),
+    (CRON, "/usr/bin/tar -x --file=admin@localhost:tool.tar -C /srv"), (CRON, "/usr/bin/tar -xf /srv/a.tar -f -Fcfg:x"),
+    (CRON, "/usr/bin/tar -czf evil:x /srv"), (CRON, "/usr/bin/tar cf - /srv"), (CRON, "/usr/bin/tar -xf /srv/x.tar -C etc"),
+    (CRON, "/usr/bin/pg_dump -f x.sql app"), (CRON, "/usr/bin/mysqldump -r x.sql -h evil app"),
+    (CRON, "/usr/bin/pg_dump --dbname=host=evil sslmode=disable"), (CRON, "/usr/bin/find /srv -newer -exec -print"),
+    (CRON, "/usr/bin/mysqldump --host=db@evil app"), (CRON, "/usr/bin/mysqldump --host=evil:3306 app"),
+    (CRON, "/usr/bin/pg_dump -d host=evil app"), (CRON, "/usr/bin/pg_dump -U -c app"),
+    (CRON, "/usr/bin/mysqldump -u -h app"),
+    (CRON, "/usr/bin/cat /etc/ssh/ssh_host_ed25519_key"), (CRON, "/usr/bin/cat /etc/ssl/private/server.key"),
+    (CRON, "/usr/bin/cat /var/lib/waagent/ovf-env.xml"), (CRON, "/usr/bin/cp /srv/x /usr/local/bin/x"),
+    (CRON, "/usr/bin/cp -t /srv/www /etc/ssh/ssh_host_rsa_key"), (CRON, "/usr/bin/tar xzf /srv/in/a.tgz -C /etc"),
+    (CRON, "/usr/bin/cp -a /srv/x /var/spool/cron/crontabs/root"), (CRON, "/usr/bin/cp /srv/x /boot/grub/grub.cfg"),
+    (CRON, "/usr/bin/cat /var/mail/root"), (CRON, "/usr/bin/tar -xzf /srv/x.tgz -C /"),
+    # journalctl: only its narrow shape
+    (CRON, "/usr/bin/journalctl -u nginx"), (CRON, "/usr/bin/journalctl --vacuum-time=14d --file=/srv/x"),
+    (CRON, "/usr/bin/journalctl --directory=/srv/j --vacuum-time=14d"), (CRON, "/usr/bin/journalctl --vacuum-time=14 days"),
+    (CRON, "/usr/bin/journalctl --vacuum-time=-1"), (CRON, "/usr/bin/journalctl --vacuum-size=500X"),
+    (CRON, "/usr/bin/journalctl --vacuum-files=3x"), (CRON, "/usr/bin/journalctl --vacuum-time=14d /srv"),
+    (CRON, "/usr/bin/journalctl --vacuum-time 14d"), (TTY, "/usr/bin/journalctl --vacuum-time=14d"),
 ]
 
 
@@ -374,7 +404,10 @@ def test_the_allowlist_admits_the_bench_jobs_shapes():
                     "/usr/bin/rsync -az --delete /srv/ backup@10.0.0.5:/b/",
                     "/usr/bin/find /var/backups -name *.tgz -mtime +7 -print",
                     "/usr/bin/gzip -9 /var/backups/a.tar", "/usr/bin/pg_dump -U postgres -Fc -f /var/backups/db.dump db",
-                    "/usr/bin/mysqldump --single-transaction --all-databases --result-file=/var/backups/db.sql"):
+                    "/usr/bin/mysqldump --single-transaction --all-databases --result-file=/var/backups/db.sql",
+                    "/usr/bin/rsync -a /srv backup@203.0.113.9:/vol/", "/usr/bin/xz -T0 /var/backups/a.tar",
+                    "/usr/bin/journalctl --vacuum-time=14d", "/usr/bin/journalctl --vacuum-size=500M",
+                    "/usr/bin/journalctl --vacuum-files=5", "/usr/bin/journalctl --rotate"):
         assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
     from glorfindel.gate_allowlist import PROGRAMS
     assert all(spec.why for spec in PROGRAMS.values())
@@ -411,11 +444,11 @@ def test_the_configs_sensitive_commands_too_and_an_unreadable_config_gives_no_mo
 
 def test_adm1s_list_still_holds_behind_the_allowlist():
     """`expected_sudo.sensitive`, a defense more: a listed program on a sensitive file has no motif."""
-    for command in ("/usr/bin/cat /etc/shadow", "/usr/bin/cp /srv/job /etc/cron.d/job",
-                    "/usr/bin/cat /srv/.ssh/authorized_keys", "/usr/bin/cp /srv/x /etc/sudoers.d/app"):
-        assert gx.motif_of(_line(CRON, command)) is None, command
     from glorfindel.gate_allowlist import admitted
-    assert admitted("/usr/bin/cat /etc/shadow")            # admitted by the list: only ADM1's guard holds it
+    for command in ("/usr/bin/cat /srv/.ssh/authorized_keys", "/usr/bin/cp /srv/x /srv/backup/sudoers",
+                    "/usr/bin/cat /srv/backup/shadow"):
+        assert admitted(command), command                 # admitted by the list: only ADM1's guard holds it
+        assert gx.motif_of(_line(CRON, command)) is None, command
 
 
 def test_only_the_shipped_sudo_reader_gives_a_motif_never_auditd_nor_a_clients_rule():
@@ -956,3 +989,34 @@ def test_the_report_counts_by_the_vms_full_id_two_vms_of_one_name_apart():
     for vm, sid in ((a, "7"), (b, "8"), (b, "9")):
         assert gx.screen(_sudo(sid=sid, vm=vm)).startswith(gx.SET_ASIDE)
     assert gx.summary()["by_vm"] == {a: 1, b: 2}
+
+
+@pytest.mark.parametrize("tree", ["/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool"])
+def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree):
+    """The review of PRT3 (tour 4): its configuration, its secrets, its programs — neither read nor written."""
+    from glorfindel.gate_allowlist import admitted, allowed_path
+    assert not allowed_path(f"{tree}/x") and not allowed_path(tree)
+    assert not admitted(f"/usr/bin/cp {tree}/x /srv/x") and not admitted(f"/usr/bin/cp /srv/x {tree}/x")
+    assert allowed_path("/srv/data") and allowed_path("/var/backups/a.tgz")       # the bench's job stays
+
+
+def test_the_benchs_real_false_alarm_journalctl_vacuum_by_cron_is_proposed_and_accepted():
+    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron, three « False alarm », a proposal, the
+    acceptance; the same line set aside, another journalctl still a card."""
+    clock, graph = _Clock(), _Graph()
+    gate = DecisionGate(clock=clock)
+    line = "/usr/bin/journalctl --vacuum-time=14d"
+    for n in (1, 2, 3):
+        state, _why, _w = _night(gate, clock, graph, n, command=line)
+        assert state is not None
+        _false_alarm(_cards("low_confidence")[-1]["id"])
+    assert gx.refresh() == 1
+    proposal = _cards(gx.PROPOSAL_TYPE)[0]
+    assert proposal["gate_exception"]["line"] == f"backup : PWD=/var/backups ; USER=root ; COMMAND={line}"
+    escalations.answer_exception(proposal["id"], True)
+    gx.refresh()
+    state, why, _w = _night(gate, clock, graph, 4, command=line)
+    assert state is None and why.startswith(gx.SET_ASIDE)
+    state, _why, _w = _night(gate, clock, graph, 5, command="/usr/bin/journalctl --vacuum-time=1d")
+    assert state is not None                                       # another value: a card, and the exception broken
+    assert json.loads(gx.STORE.read_text())["ended"][-1]["why"] == "motif"

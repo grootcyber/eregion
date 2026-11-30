@@ -15,8 +15,13 @@ construction: what is not listed is refused, in doubt.
   one), or an option's value with a ``/`` — is an absolute path in
   normal form (`allowed_path`), outside the trees anyone may write or that are no files (`OPEN_TREES`: ``/home``,
   ``/root``, ``/tmp``, ``/var/tmp``, ``/dev``, ``/proc``, ``/sys``, ``/run``, ``/var/run``, ``/var/lock``,
-  ``/var/crash``, ``/usr/tmp``); never relative (an rsync remote, ``host:/path``, the only other form); no word
-  carries a character of the shell (``;|&$`<>(){}'"\\!~``).
+  ``/var/crash``, ``/usr/tmp``) and outside the system's own trees (``/etc``, ``/usr``, ``/boot``,
+  ``/var/lib/waagent``, ``/var/mail``, ``/var/spool``); never relative (an rsync remote, ``[user@]host:/path`` whose
+  user and host start with a letter or a digit and whose path is held as a local one, the only other form); no word
+  carries a character of the shell (``;|&$`<>(){}'"\\!~``);
+- **an option's value** never starts with « - » and never holds « : », « @ » or « = »; one that names a file or a
+  directory (``tar -f``, ``-C``, ``--file``; ``cp -t``; ``pg_dump -f``; ``mysqldump -r``…) is an allowed path, never
+  relative; journalctl's are held to their exact form (``14d``, ``500M``, an integer).
 """
 from __future__ import annotations
 
@@ -26,9 +31,14 @@ from dataclasses import dataclass
 
 PROGRAM_DIRS = ("/usr/bin", "/usr/sbin", "/bin", "/sbin")
 OPEN_TREES = ("/home", "/root", "/tmp", "/var/tmp", "/dev", "/proc", "/sys", "/run", "/var/run", "/var/lock",
-              "/var/crash", "/usr/tmp")
+              "/var/crash", "/usr/tmp",
+              # the system's own trees (review of PRT3, tour 4): its configuration and secrets, its programs, its boot,
+              # the Azure agent's (ovf-env.xml), the mail and the spools (cron's crontabs) — neither read nor written
+              "/etc", "/usr", "/boot", "/var/lib/waagent", "/var/mail", "/var/spool")
 _PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*/?")
-_REMOTE = re.compile(r"(?:[A-Za-z0-9._-]+@)?[A-Za-z0-9._-]+:(?:/[A-Za-z0-9._+-]+)*/?")
+# rsync's remote, [user@]host:/path — the user and the host start with a letter or a digit, the path is never empty
+# and is held to `allowed_path` as a local one.
+_REMOTE = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*:(/.*)")
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 _SHELL_CHARS = set(";|&$`<>(){}'\"\\!~")
 
@@ -42,6 +52,10 @@ class Spec:
     long_valued: frozenset = frozenset()    # given as --name=value only
     old_style: bool = False                 # tar: its first word may bundle its letters without a dash
     remote: bool = False                    # rsync: host:/path is an argument
+    formats: tuple = ()                     # (long option, the exact form of its value), held strictly
+    no_words: bool = False                  # journalctl: no argument at all
+    paths: str = ""                         # short options whose value is a file or a directory: an allowed path
+    long_paths: frozenset = frozenset()     # the long ones
     names: bool = False                     # pg_dump, mysqldump: an argument is a database's name, never a path
 
 
@@ -53,7 +67,8 @@ _COMPRESS = dict(flags="cdkfvqt123456789", long_flags=_f("stdout", "decompress",
                                                         "test"))
 PROGRAMS: dict[str, Spec] = {
     "tar": Spec("archives files: no option that runs a program is listed (-I, -F, --to-command, --checkpoint-action…)",
-                flags="cxtzjJavpkhW", valued="fC", old_style=True,
+                flags="cxtzjJavpkhW", valued="fC", old_style=True, paths="fC",
+                long_paths=_f("file", "directory", "exclude-from", "listed-incremental"),
                 long_flags=_f("create", "extract", "list", "gzip", "bzip2", "xz", "zstd", "auto-compress", "verbose",
                               "preserve-permissions", "same-owner", "numeric-owner", "one-file-system",
                               "ignore-failed-read", "sparse", "totals", "verify"),
@@ -63,7 +78,8 @@ PROGRAMS: dict[str, Spec] = {
     "bzip2": Spec("compresses a file, runs nothing", **_COMPRESS),
     "xz": Spec("compresses a file, runs nothing; -T its threads", valued="T", **_COMPRESS),
     "zstd": Spec("compresses a file, runs nothing; -T its threads", valued="T", **_COMPRESS),
-    "cp": Spec("copies files, runs nothing", flags="arRpfvunxd", valued="t",
+    "cp": Spec("copies files, runs nothing", flags="arRpfvunxd", valued="t", paths="t",
+               long_paths=_f("target-directory"),
                long_flags=_f("archive", "recursive", "no-clobber", "update", "verbose", "one-file-system",
                              "preserve"),
                long_valued=_f("preserve", "target-directory")),
@@ -72,7 +88,8 @@ PROGRAMS: dict[str, Spec] = {
                   long_flags=_f("archive", "verbose", "compress", "recursive", "delete", "delete-after",
                                 "numeric-ids", "partial", "hard-links", "acls", "xattrs", "one-file-system", "sparse",
                                 "stats", "human-readable", "checksum", "inplace", "times", "perms"),
-                  long_valued=_f("exclude", "exclude-from", "include", "bwlimit", "timeout")),
+                  long_valued=_f("exclude", "exclude-from", "include", "bwlimit", "timeout"),
+                  long_paths=_f("exclude-from")),
     "mkdir": Spec("makes a directory; no -m: never a mode", flags="pv", long_flags=_f("parents", "verbose")),
     "cat": Spec("reads a file, runs nothing", flags="n"),
     "ls": Spec("lists a directory, runs nothing", flags="lahRtrSd1i", long_flags=_f("all", "human-readable")),
@@ -83,13 +100,18 @@ PROGRAMS: dict[str, Spec] = {
                long_flags=_f("human-readable", "print-type", "portability", "local")),
     "find": Spec("walks a tree; never -exec, -execdir, -ok, -okdir, -delete nor -fprint: it runs and writes nothing"),
     "pg_dump": Spec("dumps a PostgreSQL database to a file, runs nothing", flags="cCOxvsw", valued="UhpdFfZnNtTj",
-                    names=True,
+                    names=True, paths="f", long_paths=_f("file"),
                     long_flags=_f("no-owner", "clean", "create", "verbose", "schema-only", "data-only",
                                   "no-privileges", "if-exists"),
                     long_valued=_f("username", "host", "port", "dbname", "format", "file", "compress", "schema",
                                    "table", "jobs")),
+    "journalctl": Spec("vacuums or rotates the journal, and only that: with no terminal there is no pager, and no "
+                       "--file, --directory nor reading option is listed (the bench's real false alarm, 29/11)",
+                       long_flags=_f("rotate"), long_valued=_f("vacuum-time", "vacuum-size", "vacuum-files"),
+                       formats=(("vacuum-time", r"[0-9]+[smhdwMy]?"), ("vacuum-size", r"[0-9]+[KMGT]?"),
+                                ("vacuum-files", r"[0-9]+")), no_words=True),
     "mysqldump": Spec("dumps a MySQL database to a file, runs nothing; no --defaults-file nor --plugin-dir",
-                      valued="uhPr", names=True,
+                      valued="uhPr", names=True, paths="r", long_paths=_f("result-file"),
                       long_flags=_f("single-transaction", "all-databases", "databases", "quick", "routines",
                                     "triggers", "events", "no-tablespaces", "lock-tables", "add-drop-table",
                                     "skip-lock-tables", "hex-blob"),
@@ -112,13 +134,23 @@ def allowed_path(path: str) -> bool:
     return not any(bare == t or bare.startswith(t + "/") for t in OPEN_TREES)
 
 
+def _remote(word: str) -> bool:
+    m = _REMOTE.fullmatch(word)
+    return m is not None and allowed_path(m.group(1))
+
+
 def _argument(word: str, spec: Spec) -> bool:
-    return (allowed_path(word) or (spec.remote and bool(_REMOTE.fullmatch(word)))
+    return (allowed_path(word) or (spec.remote and _remote(word))
             or (spec.names and bool(_NAME.fullmatch(word))))
 
 
 def _value(value: str) -> bool:
-    """An option's value: a path is held to `allowed_path`; any other text, as it is."""
+    """An option's value: never one that starts with « - » (an option in disguise), nor holds « : », « @ » or « = »
+    (a remote file, a host, a connection string); a path is held to `allowed_path`; any other text, as it is."""
+    if not value or value.startswith("-"):
+        return False
+    if any(c in value for c in ":@="):
+        return False
     return "/" not in value or allowed_path(value)
 
 
@@ -151,7 +183,7 @@ def _options(args: list[str], spec: Spec) -> bool:
         need = sum(1 for c in letters if c in spec.valued)
         if len(args) < 1 + need:
             return False
-        values += args[1:1 + need]
+        values += [(c in spec.paths, v) for c, v in zip([c for c in letters if c in spec.valued], args[1:1 + need])]
         i = 1 + need
     while i < len(args):
         a = args[i]
@@ -163,7 +195,10 @@ def _options(args: list[str], spec: Spec) -> bool:
             if not eq and name in spec.long_flags:
                 pass
             elif eq and name in spec.long_valued:
-                values.append(val)
+                fmt = dict(spec.formats).get(name)
+                if fmt is not None and not re.fullmatch(fmt, val):
+                    return False                # journalctl: its value's exact form, or no motif
+                values.append((name in spec.long_paths, val))
             else:
                 return False                    # an unknown long option: no motif
         elif a.startswith("-") and len(a) > 1:
@@ -175,10 +210,10 @@ def _options(args: list[str], spec: Spec) -> bool:
                     continue
                 if c in spec.valued:
                     if j + 1 < len(a):
-                        values.append(a[j + 1:])
+                        values.append((c in spec.paths, a[j + 1:]))
                     elif i + 1 < len(args):
                         i += 1
-                        values.append(args[i])
+                        values.append((c in spec.paths, args[i]))
                     else:
                         return False
                     break
@@ -186,7 +221,11 @@ def _options(args: list[str], spec: Spec) -> bool:
         else:
             words.append(a)
         i += 1
-    return all(_value(v) for v in values) and all(_argument(w, spec) for w in words)
+    if spec.no_words and words:
+        return False
+    # A file's or a directory's value: an allowed path, never relative (« -C etc », « -f x.sql »).
+    return (all(allowed_path(v) if path else _value(v) for path, v in values)
+            and all(_argument(w, spec) for w in words))
 
 
 def admitted(command: str) -> bool:

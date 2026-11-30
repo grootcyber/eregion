@@ -6,13 +6,16 @@ an allowlist, narrow by construction (decision of Jonathan, 30/11, « Une liste 
 rule gives one** (`sudo-privilege-escalation`, T1548.003, a row whose emitter is sudo, read by ADM1's
 `expected_sudo.parse`), and only when all of this holds:
 - **no terminal**: ``TTY=unknown`` or none — a job planned; a real TTY, no motif;
-- **sudo's fields** (`_how`), cut only on sudo's own separator (`` ; ``, or the one space before ``KEY=``): each
-  ``KEY=value``, none that ends or starts with a blank or holds « ; »; ``ENV=``, no motif; a ``PWD`` that is an
-  allowed path (glorfindel/gate_allowlist.py); every field kept as it is, ``TTY=unknown`` aside;
+- **sudo's fields** (`_how`), an allowlist too, cut only on sudo's own separator (`` ; ``, or the one space before
+  ``KEY=``): ``TTY=unknown``, ``PWD`` an allowed path (glorfindel/gate_allowlist.py), ``USER`` and ``GROUP`` plain
+  names; ``CHROOT``, ``CWD``, ``TSID``, ``ENV`` or any other key, no motif; none that ends or starts with a blank or
+  holds « ; »; kept as they are, ``TTY=unknown`` aside;
 - **the command is admitted by the allowlist** (`gate_allowlist.admitted`): the program an absolute path in normal
   form right under ``/usr/bin``, ``/usr/sbin``, ``/bin``, ``/sbin``, one of `gate_allowlist.PROGRAMS` (programs
   that open no shell and run none); only the options its entry lists (never one that takes a program); every
-  argument an absolute path outside the trees anyone may write; never a script — the line does not say what it does;
+  argument an absolute path outside the trees anyone may write and the system's own; an option's value never
+  starting with « - » nor holding « : », « @ » or « = »; never a script — the line does not say what it does;
+  ``journalctl`` only to vacuum or rotate (the bench's real false alarm, 29/11), out of ADM1's « logs » so;
 - **ADM1's sensitive list** (`expected_sudo.sensitive`, the config's `sensitive_commands`; the config unreadable,
   no motif) holds behind it, a defense more;
 - **the whole message** is ASCII, with no blank but the space, no two spaces together.
@@ -104,6 +107,8 @@ _ADDRESS = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+")     # an IPv4 in a file
 # them — the one space before the next KEY=.
 _AGENT_SPLIT = re.compile(r" (?=[A-Z][A-Z_]*=)")
 _KEY = re.compile(r"[A-Z][A-Z_]*")
+FIELD_KEYS = ("PWD", "USER", "GROUP")       # with TTY=unknown: the only fields of sudo a motif may carry
+_ACCOUNT = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]*")
 
 _LOCK = threading.Lock()
 _UNREADABLE_SAID: set[str] = set()
@@ -152,10 +157,12 @@ def normalized(command) -> str | None:
 
 
 def _how(fields: str) -> str | None:
-    """sudo's fields before COMMAND=, as it writes them (PWD, USER, GROUP, CHROOT, any other), one « ; » between —
-    or None, no motif: a terminal (a TTY but « unknown »: a job planned has none), ENV= (a variable handed on), a
-    field not KEY=value, a value that ends or starts with a blank or holds « ; », a PWD out of the allowlist's
-    trees, none. Its characters, ASCII and no blank but the space, are held on the whole message (`motif_of`)."""
+    """sudo's fields before COMMAND=, an allowlist too (review of PRT3, tour 4): ``TTY`` only when « unknown » (a job
+    planned has no terminal), ``PWD`` an allowed path (`gate_allowlist.allowed_path`), ``USER`` and ``GROUP`` a plain
+    name (`_ACCOUNT`); any other key — ``CHROOT`` (another root runs the program), ``CWD`` (another directory reads a
+    relative path), ``TSID``, ``ENV``, one unknown — no motif; a field not KEY=value, a value that ends or starts with
+    a blank or holds « ; », no PWD: none. Kept as they are, one « ; » between, TTY=unknown aside. Its characters,
+    ASCII and no blank but the space, are held on the whole message (`motif_of`)."""
     from glorfindel.gate_allowlist import allowed_path
     text = fields[:-3] if fields.endswith(" ; ") else fields[:-1] if fields.endswith(" ") else None
     if not text:
@@ -170,6 +177,10 @@ def _how(fields: str) -> str | None:
                 return None                     # a terminal: never a job planned
             continue
         if key == "PWD" and not allowed_path(value):
+            return None
+        if key not in FIELD_KEYS:
+            return None                         # CHROOT, CWD, TSID, ENV, a key unknown: never one motif
+        if key in ("USER", "GROUP") and not _ACCOUNT.fullmatch(value):
             return None
         out.append(item)
     if not any(i.startswith("PWD=") for i in out):
@@ -186,7 +197,12 @@ def _sensitive(command: str) -> bool:
         extra = load_glorfindel_config().expected_sudo.sensitive_commands
     except Exception:
         return True
-    return expected_sudo.sensitive(command, extra) is not None
+    category = expected_sudo.sensitive(command, extra)
+    # journalctl --vacuum-* (ADM1's « logs »), admitted only in its narrow shape (gate_allowlist.PROGRAMS): the real
+    # false alarm of the bench of 29/11, exceptable on its exact line (the coordinator, tour 4). Any other: a card.
+    if category == "logs" and command.split(" ", 1)[0].rsplit("/", 1)[-1] == "journalctl":
+        return False
+    return category is not None
 
 
 def motif_of(data) -> dict | None:
