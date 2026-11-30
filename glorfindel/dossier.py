@@ -288,6 +288,8 @@ def at_cycle_end(state: dict, data_plane: bool, source: str, exercise_run: str, 
         with _LOCK:
             _own_dir()
             _write(path, doc)
+        from glorfindel import dossier_notice      # DOS7: step 0 said in the VM's thread, once; never raises
+        dossier_notice.say(path, doc, "0", doc["compose_a"])
         return path.name
     except Exception as exc:          # the dossier never costs the cycle nor its debug line
         log.warning("dossier non écrit : %s", _first_line(exc))
