@@ -50,6 +50,11 @@ class AwsConnector(NetworkMixin, QuarantineMixin, IsolationMixin, BlockMixin, Cl
             read_only = read_only_requested()
         self.read_only = read_only
 
+    @property
+    def account_id(self) -> str:
+        """The AWS account it acts in (the interface's name, CTR5)."""
+        return self.account
+
     def permission_mode(self) -> str:
         return "read_only" if self.read_only else "read_write"
 
@@ -61,7 +66,7 @@ class AwsConnector(NetworkMixin, QuarantineMixin, IsolationMixin, BlockMixin, Cl
         if self._ec2 is None:
             raise RuntimeError("aucun client EC2 : l'adaptateur AWS est simulé (MC1), boto3 vient avec MC2")
 
-    def recent_changes(self, nic_id: str) -> list[str]:
+    def recent_changes(self, resource_uri: str, minutes: int = 60) -> list[str]:
         """Who wrote the ENI lately — CloudTrail, in MC2. Nothing to say today."""
         return []
 

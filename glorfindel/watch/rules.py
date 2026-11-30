@@ -24,7 +24,8 @@ def _shared_private_ips():
         if not made:
             from glorfindel.actions import AzureConnector
             made.append(AzureConnector(dry_run=False))
-        return made[0].private_ip_owners()
+        connector = made[0]
+        return connector.private_ip_owners()
     return IpOwners(listing)
 
 
@@ -39,7 +40,8 @@ def _shared_topology():
         if not made:
             from glorfindel.actions import AzureConnector
             made.append(AzureConnector(dry_run=False))
-        return made[0].control_topology()
+        connector = made[0]
+        return connector.control_topology()
     return Topology(listing)
 
 

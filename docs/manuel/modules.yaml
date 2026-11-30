@@ -4686,11 +4686,22 @@ briques:
     pr: 1363
     doc: docs/design/contrats-publics.md
 
+  - id: s-contrats-fournisseur
+    composant: socle
+    poste: s-prouver
+    nom: "The provider interface whole: everything the core reads of a connector declared, each check, read and hook with a default that claims nothing; the readiness and the console say what an adapter does not verify and does not follow, never ready; each adapter declares its major, another refused; a test that reads the core and fails on a name the interface does not declare; the docs' examples held to the signatures"
+    etat: main
+    release: "0.7"
+    lots: [CTR5]
+    issue: 1375
+    pr: 1376
+    doc: docs/design/contrats-publics.md
+
   - id: s-contrats-publics-code
     composant: socle
     poste: s-prouver
     nom: "The public contracts frozen: each one with its number, read by its readers; a test that fails when a contract changes without its number; the schemas on the site; the release that names each change"
     etat: prevue
     release: "1.0"
-    lots: [CTR4, CTR5, CTR6]
+    lots: [CTR4, CTR6]
     doc: docs/design/contrats-publics.md

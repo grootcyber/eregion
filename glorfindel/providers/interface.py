@@ -6,19 +6,41 @@ imported (`tests/unit/test_provider_boundary.py`). It implements `CloudConnector
 declares its capabilities: each one names the response actions it serves and the
 rights it needs. The readiness check reads that declaration — which rights a VM's
 isolation, blocks and session cut need — instead of knowing a cloud's permission names.
-Azure is the only adapter today (`glorfindel/providers/azure/`).
+Azure is the adapter of production (`glorfindel/providers/azure/`), AWS one written against a
+simulated world (`glorfindel/providers/aws/`, MC1).
+
+Everything the core reads of a connector is declared here (CTR5, Q9.1): the actions, the
+checks and reads it calls (`Verifications`), the hooks the reassertion follows when the adapter
+can (`Hooks`, read through `provided`), and three attributes. What an adapter leaves to the
+interface's defaults is said by the readiness (`unprovided`): « not verifiable », « not
+followed », never « ready ». Two members stay Azure's own, out of the contract (`OUT_OF_CONTRACT`).
 """
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from glorfindel.providers.declared import FOLLOWS, VERIFIES, Hooks, NotProvided, Verifications
+
+__all__ = ["INTERFACE_VERSION", "OUT_OF_CONTRACT", "Capability", "CloudConnector", "DetectionConnector",
+           "InterfaceRefused", "NotProvided", "ProviderCapabilities", "capabilities_of", "provided",
+           "unprovided"]
 
 # The number of the provider interface (CTR2, #1350; docs/design/contrats-publics.md, §3.5): the
 # signatures below, which methods are abstract, the capabilities' form and common names. MAJOR.MINOR,
 # its own, never Eregion's version. Public for an adapter written in the repository (Q9). Frozen at
 # the release 1.0.0 (Q12): until then the fingerprint table (tests/contracts/fournisseur/) is
-# rewritten, the number stays 1.0. Read by no adapter yet (CTR5).
+# rewritten, the number stays 1.0. Each adapter declares the major it holds
+# (`ProviderCapabilities.interface_major`); `capabilities_of` refuses another one (CTR5).
 INTERFACE_VERSION = (1, 0)
+
+# Read by the core, Azure's own, out of the contract (Q9): the restore executor's own principal, set on
+# the AzureConnector it builds (glorfindel/restore_executor.py), and the console's NSG inventory.
+OUT_OF_CONTRACT = frozenset({"explicit_credential", "list_nsgs"})
+
+
+class InterfaceRefused(TypeError):
+    """An adapter of another major of the provider interface than this Glorfindel's: refused."""
 
 
 @dataclass(frozen=True)
@@ -36,10 +58,12 @@ class Capability:
 
 @dataclass(frozen=True)
 class ProviderCapabilities:
-    """Everything one provider declares."""
+    """Everything one provider declares, and the major of the provider interface it holds
+    (`interface_major`, required: `capabilities_of` refuses another one)."""
 
     provider: str
     capabilities: tuple[Capability, ...]
+    interface_major: int = field(kw_only=True)
 
     def get(self, name: str) -> Capability | None:
         return next((c for c in self.capabilities if c.name == name), None)
@@ -66,17 +90,52 @@ def capabilities_of(connector=None) -> ProviderCapabilities:
     """What the connector's provider declares: on the instance when it carries a
     declaration, else on its class — `__class__`, which a `MagicMock(spec=AzureConnector)`
     reports as AzureConnector. A connector that is no CloudConnector (a plain test double,
-    or none at all: the audit) reads as the only adapter, Azure; a CloudConnector that
-    declares nothing is a programming error."""
+    or none at all: the audit) reads as the adapter of production, Azure; a CloudConnector
+    that declares nothing is a programming error. A declaration of another major of the
+    interface than INTERFACE_VERSION's is refused (InterfaceRefused): its adapter was written
+    against another contract (CTR5)."""
     declared = getattr(connector, "CAPABILITIES", None)
     if not isinstance(declared, ProviderCapabilities):
         declared = getattr(getattr(connector, "__class__", type(connector)), "CAPABILITIES", None)
     if isinstance(declared, ProviderCapabilities):
-        return declared
+        return _held(declared)
     if isinstance(connector, CloudConnector):
         raise TypeError(f"{type(connector).__name__} declares no capabilities (CAPABILITIES)")
     from glorfindel.providers.azure.capabilities import CAPABILITIES
-    return CAPABILITIES
+    return _held(CAPABILITIES)
+
+
+def _held(declared: ProviderCapabilities) -> ProviderCapabilities:
+    """The declaration, when it holds this Glorfindel's major of the interface; refused otherwise."""
+    major = declared.interface_major
+    if isinstance(major, bool) or not isinstance(major, int) or major != INTERFACE_VERSION[0]:
+        raise InterfaceRefused(
+            f"the provider “{declared.provider}” holds the provider interface {major!r}, this Glorfindel "
+            f"reads {INTERFACE_VERSION[0]}: refused (an adapter is written against the major it declares)")
+    return declared
+
+
+def provided(connector, name: str):
+    """The connector's own `name`, bound, or None when it leaves it to the interface's default (CTR5):
+    the way the core reads a hook — a pass whose hook is not provided does nothing, and the readiness
+    says it. A member the connector does not have at all (a plain test double): None too."""
+    found = getattr(connector, name, None)
+    if found is None or name in getattr(connector, "__dict__", {}):
+        return found
+    default = getattr(CloudConnector, name, None)
+    if default is not None and getattr(type(connector), name, None) is default:
+        return None
+    return found
+
+
+def unprovided(connector) -> dict[str, list[str]]:
+    """What the connector leaves to the interface's defaults (CTR5): {"verifies": the checks and reads
+    it does not do, "follows": the hooks it does not follow} — what the readiness and the console say.
+    A connector that is no CloudConnector (a test double) reads as Azure, as `capabilities_of`: none."""
+    if not isinstance(connector, CloudConnector):
+        return {"verifies": [], "follows": []}
+    return {"verifies": [n for n in VERIFIES if provided(connector, n) is None],
+            "follows": [n for n in FOLLOWS if provided(connector, n) is None]}
 
 
 class DetectionConnector(ABC):
@@ -131,12 +190,19 @@ class DetectionConnector(ABC):
         return []
 
 
-class CloudConnector(ABC):
+class CloudConnector(Verifications, Hooks, ABC):
     """Provider-agnostic interface. Azure now, AWS/GCP later.
 
-    Each implementation sets `CAPABILITIES` (see capabilities_of)."""
+    Each implementation sets `CAPABILITIES` (see capabilities_of), and on each instance the three
+    attributes the core reads: `dry_run` (nothing is written, nothing read on the provider),
+    `read_only` (its credentials can't write: every write refused), `account_id` (the provider's
+    account it acts in — an Azure subscription, an AWS account —, "" or None while not known). The
+    checks, reads and hooks it inherits (glorfindel/providers/declared.py) each claim nothing."""
 
     CAPABILITIES: ProviderCapabilities | None = None
+    dry_run: bool
+    read_only: bool
+    account_id: str | None
 
     @abstractmethod
     def isolate_vm(self, resource_id: str) -> dict:
@@ -226,11 +292,13 @@ class CloudConnector(ABC):
         they prove. A provider that can't read it says so."""
         raise NotImplementedError(f"{type(self).__name__}: no restore to observe")
 
-    def observed_actors(self, resource_id: str, since: str, until: str = "", disks=()) -> dict:
+    def observed_actors(self, resource_id: str, since: str, until: str = "", disks=(),
+                        rules_at_isolation=None) -> dict:
         """Who acted on the VM by the control plane since `since`, read only (LEV2): the gestures
         of a closed table — on the VM, its children, disks, network cards, the rules of the
         network groups that govern it, its identity —, each with its author, whatever its status.
-        {"verdict": "none" | "seen" | "unreadable", "actors", …}: a read cut or failed is
+        `rules_at_isolation`: the rules the isolation's state recorded, a gesture on them read
+        against. {"verdict": "none" | "seen" | "unreadable", "actors", …}: a read cut or failed is
         unreadable, never « nobody ». Facts only: the lift does not read them yet (LEV3)."""
         raise NotImplementedError(f"{type(self).__name__}: no actors to observe")
 
