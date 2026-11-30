@@ -2982,12 +2982,16 @@ Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dan
   --command-id RunShellScript --scripts '<commande>'`), par l'agent de la VM, sans IP publique
   (`README.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
   ([`banc-t1486.md`](banc-t1486.md)).
-- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git) : on l'édite
-  là, à la main, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
+- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git). Il est écrit
+  une première fois par `make imladris-env` (`host_env.py`, depuis l'environnement de l'opérateur, `.envrc`
+  chargé ; il n'écrase jamais un `host.env` existant), ou copié de `host.env.example` et rempli ; puis on
+  l'édite là, à la main, pour les interrupteurs, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
   (`~/eregion/.env`, lu par docker compose), avec la config, après l'avoir vérifié (`host_env.py --check`).
   Le push remplace le fichier entier : une ligne écrite sur Imladris seul serait écrasée au push suivant.
-- **La sortie d'une extension** (une CustomScript, celle d'auditd par exemple) se lit dans `statuses`,
-  pas dans `substatuses` ; `az vm extension show` ne la rend pas (relevé au banc le 27/11, ENQ5c) :
+- **La sortie d'une extension** (une CustomScript Linux, celle d'auditd par exemple) se lit dans
+  `statuses`, par la vue d'instance de la VM. La requête sur `substatuses`
+  (`az vm extension show … --instance-view --query "instanceView.substatuses[].message"`) l'a rendue vide
+  au banc le 27/11 (ENQ5c) : c'est la seule forme que cette doc donne, partout où elle lit une extension :
   ```zsh
   az vm get-instance-view -g <groupe-du-banc> -n <vm-cible> \
     --query "instanceView.extensions[?name=='<nom>'].statuses[].message" -o tsv
@@ -6979,7 +6983,9 @@ dépendances, une dérive en attente) : **s'arrêter**, et le traiter à part pa
 
 **L'extension a-t-elle tourné ?** Le portail (la VM, « Extensions + applications », `eregion-auditd`,
 son statut et sa sortie : les quatre règles `key=user_emulation` et `key=root_command`), ou :
-`az vm extension show -g rg-celebrimbor --vm-name vm-celebrimbor-gondolin -n eregion-auditd --instance-view --query "instanceView.substatuses[].message" -o tsv`.
+`az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-gondolin --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`
+(la sortie d'une CustomScript Linux est dans `statuses` ; la requête sur `substatuses` d'`az vm extension
+show` l'a rendue vide au banc le 27/11, ENQ5c : « Avant et après un run au banc »).
 Une sortie en erreur (« /sbin/audisp-syslog absent ») : A1.
 
 ### Les opérations de test
@@ -8047,8 +8053,8 @@ tfvars. Un changement sur une VM, le workspace, le groupe ou la DCR : **s'arrêt
 
 **L'extension a-t-elle tourné ?**
 `az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`
-(la sortie d'une CustomScript Linux est dans `statuses`, pas dans `substatuses` ; `az vm extension show` ne la
-rend pas — relevé au banc le 27/11, ENQ5c).
+(la sortie d'une CustomScript Linux est dans `statuses`, pas dans `substatuses` ; la requête sur
+`substatuses` d'`az vm extension show` l'a rendue vide — relevé au banc le 27/11, ENQ5c).
 Sa sortie doit lister deux règles `key=eregion_write` par dossier présent, puis les deux du battement
 (`key=eregion_write_beat`) ; un dossier absent y est dit (« WRT1: … is not on the VM (or is a link): not watched ») :
 ce serait le cas de `/mnt/testdata` sur une VM sans le disque de T1486 (`infra/terraform/vm.tf` le monte
