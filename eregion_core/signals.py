@@ -9,6 +9,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+# The number of the signal contract (CTR2, #1350; docs/design/contrats-publics.md, §3.2): what the
+# watch admits of a line of the runs/ channel — the envelope below and glorfindel/signal_origin.py's
+# events, fields, forms and bounds. MAJOR.MINOR, its own, never Eregion's version. Frozen at the
+# release 1.0.0 (Q12): until then the fingerprint table (tests/contracts/signaux/) is rewritten,
+# the number stays 1.0. Read by no code yet — the lines carry no number (CTR3).
+SIGNAL_FORMAT = (1, 0)
+
 _TTP_SEVERITY: dict[str, str] = {
     "T1486": "critical",    # Data Encrypted for Impact (ransomware)
     "T1041": "high",        # Exfiltration Over C2 Channel

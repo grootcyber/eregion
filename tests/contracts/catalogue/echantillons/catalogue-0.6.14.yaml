@@ -1,0 +1,38 @@
+# CTR2 (#1350) : un catalogue de la forme du 30/11 (0.6.14), lu par chacun de ses lecteurs
+# (tests/unit/test_contracts.py). Neutre : aucune technique jouée, aucun script.
+version: "1.0"
+
+resource_types:
+  azure_vm:
+    techniques:
+      - ttp: T1078
+        name: "Sample entry, planned"
+        tactic: initial-access
+        status: planned
+        log_source: Syslog
+        indicator_key: ""
+        indicator_columns: [Computer]
+        expected_latency_s: 120
+        destructive: false
+        requires_testdata: false
+        reference_script: null
+        setup_scripts: []
+
+      - ttp: T1530
+        name: "Sample entry, another resource read"
+        tactic: collection
+        status: planned
+        log_source: StorageBlobLogs
+        expected_latency_s: 120
+        destructive: false
+
+    faults:
+      - id: sample-restart
+        name: "Sample fault (graceful restart)"
+        status: implemented
+        engine: chaos-studio
+        engine_ref: exp-sample-restart
+        destructive: false
+        log_source: Perf
+        expected_effect: "the VM down one minute, then started again"
+        expected_latency_s: 180

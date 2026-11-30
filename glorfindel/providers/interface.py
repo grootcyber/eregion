@@ -13,6 +13,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+# The number of the provider interface (CTR2, #1350; docs/design/contrats-publics.md, §3.5): the
+# signatures below, which methods are abstract, the capabilities' form and common names. MAJOR.MINOR,
+# its own, never Eregion's version. Public for an adapter written in the repository (Q9). Frozen at
+# the release 1.0.0 (Q12): until then the fingerprint table (tests/contracts/fournisseur/) is
+# rewritten, the number stays 1.0. Read by no adapter yet (CTR5).
+INTERFACE_VERSION = (1, 0)
+
 
 @dataclass(frozen=True)
 class Capability:
