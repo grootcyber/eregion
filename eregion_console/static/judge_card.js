@@ -8,8 +8,8 @@
 // the report): « Was this decision clear? » is the measure (Jonathan, 29/11: « ça fait toute la différence sur
 // l'adoption »). Everything from the store goes through _attr; the counts through Number.
 // Plain functions on the page's globals (_attr, _on, actionLabelVerb, escTitle, _relTime, _proposedLine, _cardSteps,
-// _cardQuery, _identityPlan, _executedDetail, _ceilingNote, _targetNote, _enquiryNote, _heldWord), run as they are by
-// tests/unit/test_console_judge_card.py.
+// _cardQuery, _identityPlan, _executedDetail, _ceilingNote, _targetNote, _enquiryNote, _dossierNote, _dossierLine,
+// _heldWord), run as they are by tests/unit/test_console_judge_card.py.
 
 const _jcOpen = new Set();      // « where|id »: the cards unfolded, kept across renders
 
@@ -80,11 +80,14 @@ function _jcKnown(c, vmName, oor) {
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(c) : '';
   const check = `${c.identity_plan ? _identityPlan(c) : _cardSteps(c)}${_cardQuery(c)}`;
   const helps = _jcHelps(c);
+  // DOS6: the dossier of its isolation (dossier_card.js), its line and each fact, when the cycle has one.
+  const dossier = typeof _dossierNote === 'function' ? _dossierNote(c) : '';
   return '<dl class="jc-kv">'
     + `<dt>Happened</dt><dd>${_targetNote(c, vmName)}<div>${_attr(c.reason || '')}</div>${explanation}${enquiry}</dd>`
     + `<dt>Glorfindel</dt><dd>${_jcGlorfindel(c, oor)}</dd>`
     + (check.trim() ? `<dt>To check</dt><dd>${check}</dd>` : '')
     + (helps ? `<dt>Helps</dt><dd>${helps}</dd>` : '')
+    + (dossier ? `<dt>Dossier</dt><dd>${dossier}</dd>` : '')
     + '</dl>';
 }
 
@@ -126,7 +129,8 @@ function _jcHtml(c, where, o) {
     + `<span style="flex:1"></span><span class="judge-ts">${_attr(when)}${meta ? ' · ' + meta : ''}</span></div>`;
   const untimed = c.time_unreadable ? `<div class="judge-why judge-untimed" style="color:var(--yellow)" title="${_attr(_UNTIMED)}">⚠ time unreadable — judge it all the same</div>` : '';
   const body = open ? _jcKnown(c, o.vmName || '', !!o.oor)
-    : `<div class="judge-why jc-gist" title="${_attr(c.explanation || c.reason || '')}">${_attr(c.reason || c.explanation || '')}</div>`;
+    : `<div class="judge-why jc-gist" title="${_attr(c.explanation || c.reason || '')}">${_attr(c.reason || c.explanation || '')}</div>`
+      + (typeof _dossierLine === 'function' ? _dossierLine(c) : '');     // DOS6: its dossier at a glance, folded
   // Out of To judge (judged, skipped, older than 7 days): said in place of the answers — its Ack still, while it waits.
   const answers = o.judged ? `<div class="jc-judged">${_attr(o.judged)}${c.status === 'pending' ? ` <button type="button" class="action" ${_on('click', 'ackIn', where, id)}>✓ Ack</button>` : ''}</div>`
     : `${_proposedLine(c, where)}<div class="jc-q">${_attr(_jcQuestion(c))}</div>${_jcAnswers(c, where)}`;
