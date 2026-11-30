@@ -406,7 +406,8 @@ def test_a_release_delivers_the_bricks_on_main_and_publishes_its_step(manual):
             assert b == was[b["id"]]
     steps = {s["version"]: s for s in after["releases"]}
     assert (steps["0.6"]["etat"], steps["0.6"]["derniere"], steps["0.6"]["date"]) == ("publiee", "0.6.0", "2026-11-16")
-    assert steps["0.x"]["etat"] == "montage" and steps["0.5"] == before["releases"][3]
+    assert {v: s for v, s in steps.items() if v != "0.6"} == {s["version"]: s for s in before["releases"]
+                                                             if s["version"] != "0.6"}   # 0.6 was published
     assert mn.problems(after, ROOT) == [] and out.count("\n# ") == manual.count("\n# ")   # comments kept
 
 
@@ -433,17 +434,37 @@ def test_a_patch_delivers_into_its_own_line_and_leaves_the_step_in_progress(manu
 
 
 @pytest.mark.parametrize("manual", MANUALS.values(), ids=MANUALS.keys())
+def test_the_step_in_progress_is_published_by_its_first_version_and_the_next_one_takes_its_place(manual):
+    """MAN7 (#1346): the step 0.7 is the one being assembled, 0.x planned after it. Cutting 0.7.0
+    delivers each brick on main into 0.7, publishes the step, and 0.x becomes the one in progress
+    (already so once 0.7.0 is cut: the version's own pull request runs this test too)."""
+    was = {s["version"]: s for s in mn.load(manual)["releases"]}
+    out, delivered = mn.deliver(manual, "0.7.0", "2026-12-01")
+    after = mn.load(out)
+    assert "t-sur-main" in delivered
+    for b in after["briques"]:
+        if b["id"] in delivered:
+            assert (b["etat"], b["version"], b["release"]) == ("livree", "0.7.0", "0.7"), b
+    steps = {s["version"]: s for s in after["releases"]}
+    assert (steps["0.7"]["etat"], steps["0.7"]["derniere"], steps["0.7"]["date"]) == ("publiee", "0.7.0", "2026-12-01")
+    assert steps["0.x"]["etat"] == "montage"
+    assert {v: s for v, s in steps.items() if v not in ("0.7", "0.x")} == {v: s for v, s in was.items()
+                                                                          if v not in ("0.7", "0.x")}
+    assert mn.problems(after, ROOT) == []
+
+
+@pytest.mark.parametrize("manual", MANUALS.values(), ids=MANUALS.keys())
 def test_a_version_without_its_step_keeps_each_brick_s_release(manual):
     before = mn.load(manual)
-    out, delivered = mn.deliver(manual, "0.7.0", "2026-12-01")
+    out, delivered = mn.deliver(manual, "0.8.0", "2026-12-01")
     after = mn.load(out)
     assert "t-sur-main" in delivered   # never vacant: the tests' own brick is always delivered
     was = {b["id"]: b for b in before["briques"]}
     assert all(b["release"] == was[b["id"]]["release"] for b in after["briques"])
     mine = next(b for b in after["briques"] if b["id"] == "t-sur-main")
-    assert (mine["etat"], mine["version"], mine["release"]) == ("livree", "0.7.0", "0.6")
+    assert (mine["etat"], mine["version"], mine["release"]) == ("livree", "0.8.0", "0.6")
     assert [s for s in after["releases"]] == before["releases"]
-    assert mn.deliver(out, "0.7.1", "2026-12-02") == (out, [])   # nothing on main any more
+    assert mn.deliver(out, "0.8.1", "2026-12-02") == (out, [])   # nothing on main any more
 
 
 # ── the page ────────────────────────────────────────────────────────────────────────────

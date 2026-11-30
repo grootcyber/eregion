@@ -386,9 +386,15 @@
    "resume": "The Activity and Entra ID logs measured on the bench; a public technique against the test identity, seen by Glorfindel; the response to a stolen identity, on the card."
   },
   {
+   "version": "0.7",
+   "nom": "the loop that learns",
+   "etat": "montage",
+   "resume": "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
+  },
+  {
    "version": "0.x",
    "nom": "the proof at the customer's",
-   "etat": "montage",
+   "etat": "prevue",
    "resume": "Detection only in production, a sentinel VM, a twin and its gap report; precision measured on real data."
   },
   {
@@ -966,7 +972,7 @@
    "poste": "g-enqueter",
    "nom": "The enquiry learns, shown to the human only: each cycle's citations and code verdicts, a verdict per hypothesis in the console and on Discord, a card's verdict, the bench's confirmed verdict and the dossier's vault job, appended and never rewritten, each weighed by its source; only the bench and a human change a state, a fact of the guest never; an exercise never teaches that it is an exercise; what relaxes waits for a human, by a prepared PR on the seed or a card of the client's layer, one VM, one rule, one hypothesis, with a deadline; a grave technique never relaxed; the model still sees the seed, to the byte",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENQ6a"
    ],
@@ -1059,7 +1065,7 @@
    "poste": "g-decider",
    "nom": "The snapshot the rule's ceiling allows goes alone, even with a gap in the enquiry, under the VM's mode; an isolation the rule allows stays held by a gap; the ceiling's card, which proposes the isolation, says the gaps",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENQ5d"
    ],
@@ -1100,7 +1106,7 @@
    "poste": "g-decider",
    "nom": "The breaker of the actions: beyond 5 isolations or blocks gone alone in 15 minutes on the whole fleet, each new one is a card that asks whether it is real, critical objects included, with one critical alert; the real and the exercises in two counts; the snapshot still goes alone; approving a card gives the autonomy back to its incident alone, the same rule and the same source; re-armed 15 minutes after it trips; an unreadable state never releases",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DJA1"
    ],
@@ -1113,7 +1119,7 @@
    "poste": "g-decider",
    "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave detection or a release; the bench never dilutes the human errors; an unreadable table keeps 0.7; the release drawn three times",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "CAL1"
    ],
@@ -1140,7 +1146,7 @@
    "poste": "g-decider",
    "nom": "The gate sorts: the grave detections that wait are served by gravity, then the VM's declared level, then the new before the already handled, then their arrival; after three false alarms on one VM, one rule, one command and account, an exception proposed on a card, accepted for seven days, broken by a grave technique, another motif or a jump of volume; every detection it sets aside counted and said, never a grave technique",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "PRT3"
    ],
@@ -1153,7 +1159,7 @@
    "poste": "g-decider",
    "nom": "The model's budget without a hole: the real keeps its part of each minute, never taken by an exercise; a count lost is rebuilt from the journal of calls or counted full but for the graves' reserve, never reset in silence; two watches on one host and Annatar's planner counted",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "PRT3b"
    ],
@@ -1661,7 +1667,7 @@
    "poste": "g-verifier",
    "nom": "A perimeter block notes the subnet it protects: its pair is gone once its NSG is off that subnet, even while the NSG still governs a NIC of the VM on another subnet, said with its cause (taken off, replaced, or the VM moved away); an older entry keeps the earlier criterion; the machine draws one NSG on two subnets and judges a deleted VM's card: said once, nothing written, closed at the lift",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "RSM3b"
    ],
@@ -2428,7 +2434,7 @@
    "poste": "g-verifier",
    "nom": "The record of an isolation read in Log Analytics: the guest's writes by minute beside the host's minute after it, the recurrence over ten days crossed with the vault's backups, what the guest says it does, the logins; each window anchored on the signal, each value a checked literal, on this VM alone; on a Log Analytics budget of its own, apart from the detection's, a query held said not composed",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DOS5"
    ],
@@ -2441,7 +2447,7 @@
    "poste": "g-verifier",
    "nom": "The record of an isolation said in its VM's Discord thread, step by step: once per step, the line at a glance by family with the state of its facts, the unreadable first, each line made inert, within one Discord message; the card's embed unchanged, the announcement of an isolation naming its record",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DOS7"
    ],
@@ -4181,7 +4187,7 @@
    "poste": "k-juger",
    "nom": "A card's to judge link in a tile's details opens it to judge, in the sky as in the table",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "JUG5"
    ],
@@ -4208,7 +4214,7 @@
    "poste": "k-juger",
    "nom": "One window per VM, details, that judges too: each card drawn one way there and in To judge, with its question, what is known, what each answer means and its rule's record",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "JUG6"
    ],
@@ -4221,7 +4227,7 @@
    "poste": "k-juger",
    "nom": "Skip: a card seen and never judged leaves To judge, never a verdict, the memory reading nothing of it; from the console, Discord, and for several at once",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "JUG6"
    ],
@@ -4234,7 +4240,7 @@
    "poste": "k-juger",
    "nom": "The record of an isolation on its cards: a line at a glance, one segment per family of facts with its state, and each fact under it with its sentence, source, query, author, time of reading and what is still to measure; unreadable never shown as empty, everything from Azure escaped, a card without a record unbroken",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DOS6"
    ],
@@ -5108,7 +5114,7 @@
    "poste": "s-prouver",
    "nom": "A counterexample of the nightly invariants opens its issue, one per invariant and class, a later night commenting the open one; the week's reds counted by class, a cut apart from a counterexample (the workflow's patch, Jonathan's)",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "NGT1"
    ],
@@ -5717,7 +5723,7 @@
    "poste": "s-documenter",
    "nom": "The docs of the 0.7: the 1.0 proven on the bench and by the tests, the criteria that need a real fleet after it; the figures of the end-to-end run of 29/11 and of the memory's replayed session; what non_disruptive allows; the gestures before and after a bench run; nothing to install on a customer's VMs",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DOC10"
    ],
@@ -5730,12 +5736,25 @@
    "poste": "s-documenter",
    "nom": "The docs of the 0.7, taken up after DOC10's review: the lots in flight said in flight, one way to read an extension's output, the low class's per-minute ceiling named, what was deduced said deduced, where the host's environment file comes from, and what the old 0.6.8 line announced kept in view",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "DOC11"
    ],
    "issue": 1330,
    "doc": "ROADMAP.md"
+  },
+  {
+   "id": "s-manuel-07",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The manual's step 0.7, being assembled: every brick on main since the 0.6.14 ranged under it, the step 0.x planned after it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MAN7"
+   ],
+   "issue": 1346,
+   "doc": "docs/manuel/index.html"
   },
   {
    "id": "s-sortie-anglais",
@@ -5757,7 +5776,7 @@
    "poste": "s-documenter",
    "nom": "The product's output in English, the Discord bot and the cards' labels: every message, field, button and form of the bot, the titles of the cards and of their types, in English; a card filed in French before is read back as it was",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENG1b"
    ],
@@ -5770,7 +5789,7 @@
    "poste": "s-documenter",
    "nom": "The product's output in English, identity, the door and the dossier: an identity card's text and plan, Graph's errors, who acted on a VM and their rights, a recovery's facts, every fact of an isolation's dossier, in English; what the enquiry's reads of the vault tell the model stays as it was, and a dossier filed in French before is read back as it was",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENG1m"
    ],
@@ -5783,7 +5802,7 @@
    "poste": "s-documenter",
    "nom": "The product's output in English, the reasons the decision writes off the model: the control plane's and an identity's cards, the cards beside the decision, their steps and a cycle that failed, in English; what returns to the model (a data-plane escalation's reason, read again in the past cycles) left as it was, and a compromise said once in either language",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENG1e"
    ],
@@ -5796,7 +5815,7 @@
    "poste": "s-documenter",
    "nom": "The product's output in English, the operator's scripts: make doctor, the workstation opened to the phone and its tunnel, the pairs' expiry and rotation, the console's token rotation, the identity map, the adoption sheets, the sessions' GitHub token and the operator's address, in English; the CD's reminders and the identity map's words are read back in either language",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENG1i"
    ],
@@ -5809,7 +5828,7 @@
    "poste": "s-documenter",
    "nom": "The product's output in English, the reassertion's, the release's and the cleanup's cards: what is gone, put back, bypassed or left, the orphan rules, the exposed zone's lift, the session cut and the recovery, in English; what the model reads back left as it is; a card filed in French read back in both languages",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "ENG1c"
    ],
@@ -5822,7 +5841,7 @@
    "poste": "s-documenter",
    "nom": "Design: the public contracts frozen and versioned for the 1.0 (the signals, the experiment schema, the catalogue, the provider interface), each one inventoried in the code; one number per contract, what adds and what breaks, a fingerprint test, the schemas published; twelve questions for the maintainer",
    "etat": "main",
-   "release": "0.6",
+   "release": "0.7",
    "lots": [
     "CTR1"
    ],
