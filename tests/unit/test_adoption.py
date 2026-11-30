@@ -159,17 +159,17 @@ def test_a_figure_with_its_date_its_kind_and_its_source_passes():
 
 
 @pytest.mark.parametrize("bad, said", [
-    (dict(date=None), "sans date"),
-    (dict(date="02/11/2026"), "sans date"),
-    (dict(date="2026-13-01"), "sans date"),
-    (dict(date="2026-11-30"), "à venir"),
-    (dict(kind=None), "son genre"),
-    (dict(kind="hearsay"), "son genre"),
-    (dict(kind="to-remeasure"), "dit pourquoi"),
-    (dict(value="none"), "un chiffre"),
-    (dict(says=""), "ce qu'il mesure"),
-    (dict(source=None), "sans source"),
-    (dict(when="today"), "n'existe pas"),
+    (dict(date=None), "no date"),
+    (dict(date="02/11/2026"), "no date"),
+    (dict(date="2026-13-01"), "no date"),
+    (dict(date="2026-11-30"), "still to come"),
+    (dict(kind=None), "its kind"),
+    (dict(kind="hearsay"), "its kind"),
+    (dict(kind="to-remeasure"), "says why"),
+    (dict(value="none"), "a figure"),
+    (dict(says=""), "what it measures"),
+    (dict(source=None), "no source"),
+    (dict(when="today"), "does not exist"),
 ])
 def test_a_figure_without_its_date_kind_or_source_is_refused(bad, said):
     found = _found(_proof(**bad))   # a None drops the field
@@ -177,15 +177,15 @@ def test_a_figure_without_its_date_kind_or_source_is_refused(bad, said):
 
 
 @pytest.mark.parametrize("source, said", [
-    ({"path": "docs/absent.md", "quote": "x"}, "n'existe pas dans le dépôt"),
-    ({"path": "../outside.md", "quote": "x"}, "un chemin du dépôt"),
-    ({"path": "/etc/hostname", "quote": "x"}, "un chemin du dépôt"),
-    ({"path": "ROADMAP.md"}, "cite la phrase"),
-    ({"path": "ROADMAP.md", "anchor": "nowhere", "quote": "0 % sur 41 jugées en 30 jours"}, "pas de titre"),
-    ({"path": "ROADMAP.md", "anchor": "les-lots", "quote": "0 % sur 41 jugées en 30 jours"}, "ne dit plus"),
-    ({"path": "ROADMAP.md", "quote": "0 % sur 42 jugées en 30 jours"}, "ne dit plus"),
-    ({"path": "ROADMAP.md", "quote": "0 % sur 41 jugées en 30 jours", "run": "20990101T000000Z"}, "ne nomme pas le run"),
-    ({"path": "ROADMAP.md", "quote": "0 % sur 41 jugées en 30 jours", "line": 27}, "n'existe pas"),
+    ({"path": "docs/absent.md", "quote": "x"}, "does not exist in the repository"),
+    ({"path": "../outside.md", "quote": "x"}, "a path of the repository"),
+    ({"path": "/etc/hostname", "quote": "x"}, "a path of the repository"),
+    ({"path": "ROADMAP.md"}, "quotes the sentence"),
+    ({"path": "ROADMAP.md", "anchor": "nowhere", "quote": "0 % sur 41 jugées en 30 jours"}, "no heading"),
+    ({"path": "ROADMAP.md", "anchor": "les-lots", "quote": "0 % sur 41 jugées en 30 jours"}, "no longer says"),
+    ({"path": "ROADMAP.md", "quote": "0 % sur 42 jugées en 30 jours"}, "no longer says"),
+    ({"path": "ROADMAP.md", "quote": "0 % sur 41 jugées en 30 jours", "run": "20990101T000000Z"}, "does not name the run"),
+    ({"path": "ROADMAP.md", "quote": "0 % sur 41 jugées en 30 jours", "line": 27}, "does not exist"),
 ])
 def test_a_source_the_repository_does_not_hold_is_refused(source, said):
     found = _found(_proof(source=source))
@@ -194,7 +194,7 @@ def test_a_source_the_repository_does_not_hold_is_refused(source, said):
 
 def test_a_quote_that_does_not_give_the_figure_is_refused():
     found = _found(_proof(value="0 / 42"))
-    assert any("« value » dit 42" in p for p in found), found
+    assert any("“value” says 42" in p for p in found), found
 
 
 @pytest.mark.parametrize("field, text", [
@@ -203,7 +203,7 @@ def test_a_quote_that_does_not_give_the_figure_is_refused():
 ])
 def test_a_number_of_what_a_figure_says_or_of_its_note_that_no_quote_gives_is_refused(field, text):
     found = _found(_proof(**{field: text}))
-    assert any(f"« {field} » dit" in p for p in found), found
+    assert any(f"“{field}” says" in p for p in found), found
     assert _found(_proof(says="isolations and blocks judged wrong, over 30 days")) == []
 
 
@@ -211,12 +211,12 @@ def test_several_quotes_give_the_numbers_together_and_each_must_be_said():
     two = {"path": "README.md", "quotes": ["Over 30 days:", "detection in 107 s and a decision in 2 min (medians)"]}
     assert _found(_proof(value="107 s", says="median time to detect, over 30 days", source=two)) == []
     one = {"path": "README.md", "quote": "detection in 107 s and a decision in 2 min (medians)"}
-    assert any("« says » dit 30" in p for p in _found(_proof(value="107 s", says="over 30 days", source=one)))
+    assert any("“says” says 30" in p for p in _found(_proof(value="107 s", says="over 30 days", source=one)))
     lost = {"path": "README.md", "quotes": ["Over 30 days:", "detection in 106 s"]}
-    assert any("ne dit plus « detection in 106 s »" in p for p in _found(_proof(value="107 s", source=lost)))
+    assert any("no longer says “detection in 106 s”" in p for p in _found(_proof(value="107 s", source=lost)))
     for bad in ({"path": "README.md", "quotes": []}, {"path": "README.md", "quotes": "Over 30 days:"},
                 {"path": "README.md", "quote": "Over 30 days:", "quotes": ["Over 30 days:"]}):
-        assert any("cite la phrase" in p for p in _found(_proof(source=bad))), bad
+        assert any("quotes the sentence" in p for p in _found(_proof(source=bad))), bad
 
 
 def test_a_number_a_source_writes_in_words_gives_it_but_not_an_article():
@@ -249,13 +249,13 @@ def test_a_figure_shown_as_its_source_says_passes():
 
 
 @pytest.mark.parametrize("override, said", [
-    (dict(value="0 / 40"), "montre « 0 / 40 »"),
-    (dict(says="none judged wrong"), "ne dit pas ce que dit"),
-    (dict(date="3 Nov 2026"), "n'a pas la date"),
-    (dict(datetime="2026-11-03"), "n'a pas la date"),
-    (dict(href="https://github.com/grootcyber/eregion/blob/main/README.md"), "ne mène pas à sa source"),
-    (dict(path="README.md"), "ne mène pas à sa source"),
-    (dict(kind="estimate"), "son genre"),
+    (dict(value="0 / 40"), "shows “0 / 40”"),
+    (dict(says="none judged wrong"), "does not say what the source says"),
+    (dict(date="3 Nov 2026"), "does not have the source's date"),
+    (dict(datetime="2026-11-03"), "does not have the source's date"),
+    (dict(href="https://github.com/grootcyber/eregion/blob/main/README.md"), "does not lead to its source"),
+    (dict(path="README.md"), "does not lead to its source"),
+    (dict(kind="estimate"), "its kind"),
 ])
 def test_a_figure_shown_otherwise_than_its_source_is_refused(override, said):
     found, _ = ad.page_problems({"x": _proof()}, _stat(**override))
@@ -278,7 +278,7 @@ def test_a_card_says_nothing_outside_its_fields():
     for loose in ("99% of attacks stopped.", "Stopped everything."):
         card = _stat().replace("</small>", f"</small><p>{loose}</p>")
         found, _ = ad.page_problems({"x": _proof()}, card)
-        assert any("hors de ses champs" in p for p in found), (loose, found)
+        assert any("outside its fields" in p for p in found), (loose, found)
     found, _ = ad.page_problems({"x": _proof()}, _stat())
     assert found == []   # the separators « · » only
 
@@ -293,7 +293,7 @@ def test_a_card_says_nothing_outside_its_fields():
 ])
 def test_a_figure_in_a_title_a_label_or_a_meta_is_refused(html):
     found, _ = ad.page_problems({"x": _proof()}, html + _stat())
-    assert any("un chiffre hors de" in p for p in found), found
+    assert any("a figure outside" in p for p in found), found
 
 
 def test_the_viewport_and_an_issue_s_number_are_no_figures():
@@ -303,7 +303,7 @@ def test_the_viewport_and_an_issue_s_number_are_no_figures():
 
 
 def test_check_says_where_to_fix_a_figure(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(ad, "problems", lambda: ["x : sans date"])
+    monkeypatch.setattr(ad, "problems", lambda: ["x: no date"])
     assert ad.main(["check"]) == 1
     out = capsys.readouterr().out
     assert "docs/proofs.json and the page in the same pull request" in out and "docs/sessions.md" in out
@@ -315,9 +315,9 @@ def test_a_proof_no_page_shows_is_refused(tmp_path):
     proofs = {"x": _proof(), "y": copy.deepcopy(_proof())}
     (tmp_path / "docs" / "proofs.json").write_text(json.dumps({"proofs": proofs}), encoding="utf-8")
     (tmp_path / "docs" / "adoption" / "index.html").write_text(_stat(), encoding="utf-8")
-    assert ad.problems(tmp_path, TODAY) == ["y : aucune page ne le montre"]
+    assert ad.problems(tmp_path, TODAY) == ["y: no page shows it"]
     (tmp_path / "docs" / "proofs.json").write_text("{", encoding="utf-8")
-    assert "illisible" in ad.problems(tmp_path, TODAY)[0]
+    assert "unreadable" in ad.problems(tmp_path, TODAY)[0]
 
 
 # ── the page itself ────────────────────────────────────────────────────────────────────

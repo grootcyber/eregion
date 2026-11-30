@@ -45,12 +45,12 @@ class Refused(Exception):
 def check_address(text: str) -> str:
     """The address, when it is one public IPv4 address; else Refused, saying why (never echoing it)."""
     if not FORM.fullmatch(text):
-        raise Refused("pas une adresse IPv4 écrite en quatre nombres (une IPv6, /128 comprise, ne joint pas "
-                      "Imladris ni Orodruin : leur adresse publique est IPv4)")
+        raise Refused("not an IPv4 address written as four numbers (an IPv6, /128 included, reaches neither "
+                      "Imladris nor Orodruin: their public address is IPv4)")
     ip = ipaddress.IPv4Address(text)
     for net in RESERVED:
         if ip in ipaddress.IPv4Network(net):
-            raise Refused(f"une adresse de {net}, jamais publique (privée, boucle locale, partagée, réservée…)")
+            raise Refused(f"an address of {net}, never public (private, loopback, shared, reserved…)")
     return text
 
 
@@ -58,10 +58,10 @@ def check_cidr(value: str) -> str:
     """`<IPv4>/32` for one public address; else Refused — a range, a prefix other than /32."""
     address, slash, prefix = value.partition("/")
     if ":" in address:
-        raise Refused("une IPv6, /128 comprise : elle ne joint pas Imladris ni Orodruin, dont l'adresse publique "
-                      "est IPv4, et le pare-feu du canal ne prend que l'IPv4")
+        raise Refused("an IPv6, /128 included: it reaches neither Imladris nor Orodruin, whose public address "
+                      "is IPv4, and the channel's firewall takes IPv4 only")
     if not slash or prefix != "32":
-        raise Refused("pas un /32 : une seule adresse, jamais une plage (0.0.0.0/0, 0.0.0.0/1, /24…)")
+        raise Refused("not a /32: one address, never a range (0.0.0.0/0, 0.0.0.0/1, /24…)")
     return check_address(address) + "/32"
 
 
@@ -72,17 +72,17 @@ def from_service() -> str:
         with urllib.request.urlopen(req, timeout=5) as r:
             body = r.read(MAX + 1)
     except Exception as e:  # noqa: BLE001 — the network, the service: said, refused
-        raise Refused(f"{SERVICE} ne répond pas ({type(e).__name__})") from None
+        raise Refused(f"{SERVICE} does not answer ({type(e).__name__})") from None
     if len(body) > MAX:
-        raise Refused(f"la réponse de {SERVICE} n'est pas une adresse (trop longue)")
+        raise Refused(f"the answer of {SERVICE} is not an address (too long)")
     try:
         text = body.decode("ascii").strip()
     except UnicodeDecodeError:
-        raise Refused(f"la réponse de {SERVICE} n'est pas une adresse") from None
+        raise Refused(f"the answer of {SERVICE} is not an address") from None
     try:
         return check_address(text) + "/32"
     except Refused as e:
-        raise Refused(f"la réponse de {SERVICE} : {e}") from None
+        raise Refused(f"the answer of {SERVICE}: {e}") from None
 
 
 def main() -> int:
@@ -91,12 +91,12 @@ def main() -> int:
         if value:
             cidr = check_cidr(value)
         else:
-            print(f"  ℹ OPERATOR_CIDR non posé : ton adresse publique lue sur {SERVICE}, un service tiers, et "
-                  "vérifiée — OPERATOR_CIDR=<ton IP>/32 pour ne pas en dépendre", file=sys.stderr)
+            print(f"  ℹ OPERATOR_CIDR not set: your public address read on {SERVICE}, a third-party service, and "
+                  "checked — OPERATOR_CIDR=<your IP>/32 not to depend on it", file=sys.stderr)
             cidr = from_service()
     except Refused as e:
-        print(f"✗ OPERATOR_CIDR refusé : {e}. La seule source SSH admise vers Imladris et Orodruin est ton "
-              "adresse publique, en /32 : OPERATOR_CIDR=<ton IP>/32. Rien n'est planifié.", file=sys.stderr)
+        print(f"✗ OPERATOR_CIDR refused: {e}. The only SSH source allowed to Imladris and Orodruin is your "
+              "public address, as a /32: OPERATOR_CIDR=<your IP>/32. Nothing is planned.", file=sys.stderr)
         return 1
     print(cidr)
     return 0

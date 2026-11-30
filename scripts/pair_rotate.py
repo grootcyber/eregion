@@ -89,11 +89,11 @@ PAIRS = {name: (var, var.replace("_CLIENT_ID", "_CLIENT_SECRET")) for name, var 
 # service this command recreates, then the readers that take the new value at their next start.
 SERVICES = {"watch": "watch", "console": "war-room", "bot": "bot"}
 ELSEWHERE = {
-    "watch": ("une watch lancée depuis le venv (`AZURE_CLIENT_*` de .envrc) : à relancer à la main",
-              "make glorfindel-shell, et la CLI du venv : la nouvelle valeur à la commande suivante "
+    "watch": ("a watch started from the venv (`AZURE_CLIENT_*` of .envrc): to restart by hand",
+              "make glorfindel-shell, and the venv's CLI: the new value at the next command "
               "(source .envrc)"),
-    "console": ("un restore lancé du poste (make bench-restore, la CLI) : la nouvelle valeur à la commande "
-                "suivante (source .envrc)",),
+    "console": ("a restore started from the workstation (make bench-restore, the CLI): the new value at the "
+                "next command (source .envrc)",),
     "bot": (),
 }
 # The duration of a new secret, by default: 90 days, Jonathan's decision of 12/11 — its only place (the
@@ -105,8 +105,11 @@ ARM_READ = "https://management.azure.com/subscriptions?api-version=2022-12-01"
 BACKUP, TMP = ".envrc.pair-rotate.bak", ".envrc.pair-rotate.tmp"
 HOST_ENV = Path("infra") / "glorfindel-host" / "host.env"
 COMPOSE = ("docker", "compose", "--profile", "bot")
-NEVER = "ne fait jamais tourner un secret ni n'en note la date, l'opérateur les tape"
+NEVER = "never rotates a secret nor notes its date: the operator types them"
 YES = {"o", "oui", "y", "yes"}
+# How the CD of Imladris starts the line of a pair's reminders (`eregion_cd.py reminders`): in French until
+# ENG1h, in English after; a CD not reinstalled since speaks the first (ENG1i: both read).
+REMINDERS = ("rappels", "reminders")
 
 # One assignment of .envrc, its value literal: single-quoted, double-quoted without `$` nor a
 # backtick, or bare without any character the shell would read. Anything else is not a value.
@@ -215,13 +218,13 @@ def the_line(lines: list[str], name: str) -> tuple[int, str]:
     """The one active assignment of `name` in .envrc, and its literal value."""
     found = [i for i, ln in enumerate(lines) if _assigning(ln, name)]
     if not found:
-        raise Refused(f"{name} n'est posée par aucune ligne de .envrc : je ne sais pas où écrire")
+        raise Refused(f"{name} is set by no line of .envrc: I do not know where to write")
     if len(found) > 1:
-        raise Refused(f"{name} est posée par {len(found)} lignes de .envrc : une seule attendue")
+        raise Refused(f"{name} is set by {len(found)} lines of .envrc: one expected")
     value = literal(lines[found[0]])
     if not value:
-        raise Refused(f"{name} n'a pas une valeur écrite dans .envrc (une référence, une commande, ou vide) : "
-                      "je ne sais pas où écrire")
+        raise Refused(f"{name} has no value written in .envrc (a reference, a command, or empty): "
+                      "I do not know where to write")
     return found[0], value
 
 
@@ -232,11 +235,11 @@ def pair_id(lines: list[str], env: dict, var: str) -> str:
     loaded = (env.get(var) or "").strip()
     app_id = written or loaded
     if not app_id:
-        raise Refused(f"{var} vide : aucune paire à faire tourner")
+        raise Refused(f"{var} empty: no pair to rotate")
     if not bs.GUID.fullmatch(app_id):
-        raise Refused(f"{var} n'est pas un appId (un GUID)")
+        raise Refused(f"{var} is not an appId (a GUID)")
     if written and loaded and written != loaded:
-        raise Refused(f"{var} : l'environnement chargé n'est pas celui de .envrc (source .envrc, puis relancer)")
+        raise Refused(f"{var}: the loaded environment is not the one of .envrc (source .envrc, then run again)")
     return app_id
 
 
@@ -280,13 +283,13 @@ def key_ids(app_id: str, obj: str, ctx: Ctx) -> list[str]:
     res = run([ctx.az, "ad", obj, "show", "--id", app_id, "--query", "passwordCredentials[].keyId", "-o", "json"],
               ctx.env)
     if not res.ok:
-        raise RuntimeError(_error(res) or f"az a rendu {res.rc}")
+        raise RuntimeError(_error(res) or f"az returned {res.rc}")
     try:
         keys = json.loads(res.out)
     except ValueError:
-        raise RuntimeError("réponse d'az illisible") from None
+        raise RuntimeError("az's answer unreadable") from None
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
-        raise RuntimeError("réponse d'az inattendue (une liste attendue)")
+        raise RuntimeError("az's answer unexpected (a list expected)")
     return keys
 
 
@@ -294,17 +297,17 @@ def connects(tenant: str, client_id: str, secret: str, ctx: Ctx) -> tuple[bool, 
     """A token of the pair, then a read of Azure Resource Manager under it. The secret goes in the
     request's body only."""
     if not bs.GUID.fullmatch(tenant or ""):
-        return False, "le tenant ne se lit pas (ni dans la réponse d'az ni dans AZURE_TENANT_ID)"
+        return False, "the tenant is not read (neither in az's answer nor in AZURE_TENANT_ID)"
     code, doc = ctx.http("POST", f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
                          {"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret,
                           "scope": TOKEN_SCOPE})
     token = doc.get("access_token") if code == 200 else None
     if not token:
         said = re.sub(r"[^A-Za-z0-9_]", "", str(doc.get("error") or ""))[:40]
-        return False, f"jeton refusé (HTTP {code}{' ' + said if said else ''})"
+        return False, f"token refused (HTTP {code}{' ' + said if said else ''})"
     code, _ = ctx.http("GET", ARM_READ, None, {"Authorization": f"Bearer {token}"})
     if code != 200:
-        return False, f"lecture d'Azure Resource Manager refusée (HTTP {code})"
+        return False, f"read of Azure Resource Manager refused (HTTP {code})"
     return True, ""
 
 
@@ -332,14 +335,14 @@ def remove_keys(app_id: str, obj: str, keys, ctx: Ctx) -> list[str]:
 
 def nearest(app_id: str, ctx: Ctx) -> tuple[ce.Credential | None, list[ce.Credential]]:
     """PAIR1's reading on both objects: the nearest valid end, and every valid one. Raises when an
-    object can't be read — never read as « aucun »."""
+    object can't be read — never read as « none »."""
     found: list[ce.Credential] = []
     for obj, where in ce.OBJECTS:
         try:
             found += ce.credentials(app_id, obj, ctx.az)
         except Exception as e:  # noqa: BLE001
-            raise Refused(f"date de fin illisible sur {where} ({bs.scrub(str(e))[:160]}) : "
-                          "une date plus proche peut s'y trouver") from None
+            raise Refused(f"end date unreadable on {where} ({bs.scrub(str(e))[:160]}): "
+                          "a nearer date may be there") from None
     valid = sorted((c for c in found if c.end >= ctx.now), key=lambda c: c.end)
     return (valid[0] if valid else None), valid
 
@@ -350,7 +353,7 @@ def running(ctx: Ctx) -> tuple[set[str], str]:
     """The compose services that run, and why none could be read ('' when read)."""
     res = run([*COMPOSE, "ps", "--status", "running", "--services"], ctx.env, cwd=ctx.root)
     if not res.ok:
-        return set(), "docker compose ne répond pas (aucun conteneur lu)"
+        return set(), "docker compose does not answer (no container read)"
     return {s.strip() for s in res.out.splitlines() if s.strip()}, ""
 
 
@@ -365,14 +368,20 @@ def recreate(service: str, env: dict, ctx: Ctx) -> bool:
 
 # ── Imladris ─────────────────────────────────────────────────────────────────────────
 
+def reminder_of(line: str, pair: str) -> bool:
+    """A line of the CD's reminders that names this pair: « rappels · <pair> : … » (French, a space before the
+    colon) or « reminders · <pair>: … » (English, none)."""
+    return line.lstrip().startswith(REMINDERS) and re.search(rf" {re.escape(pair)}(?: |:)", line) is not None
+
+
 def note_on_imladris(pair: str, end: datetime, ctx: Ctx, by: str, again: str = "") -> tuple[bool, list[str]]:
     """The end written on Imladris (~/.eregion-cd/expiry/<pair>.json, 0600, by stdin), then what its
     CD says of its reminders. A date and a pair's name: nothing else leaves the workstation. `again`:
     the command to type when it fails (ROT2: the console's token notes itself under its own name)."""
     again = again or f"make pair-expiry-note PAIR={pair}"
     if not ctx.ssh:
-        return False, [f"⚠ Imladris : injoignable d'ici (pas d'adresse, ou sa clé d'hôte refusée : make "
-                       f"imladris-known) — la date n'est pas notée, aucun rappel ; ensuite {again}"]
+        return False, [f"⚠ Imladris: unreachable from here (no address, or its host key refused: make "
+                       f"imladris-known) — the date is not noted, no reminder; then {again}"]
     payload = json.dumps({"pair": pair, "end": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
                           "noted_at": ctx.now.strftime("%Y-%m-%dT%H:%M:%SZ"), "by": by})
     tmp, final = f".eregion-cd/expiry/.{pair}.json.tmp", f".eregion-cd/expiry/{pair}.json"
@@ -380,16 +389,16 @@ def note_on_imladris(pair: str, end: datetime, ctx: Ctx, by: str, again: str = "
               f"cat > {tmp} && mv -f {tmp} {final} && python3 .eregion-cd/eregion_cd.py reminders")
     res = run([*shlex.split(ctx.ssh), remote], ctx.env, stdin=payload + "\n", timeout=60)
     if res.rc == 3:
-        return False, ["✗ Imladris : son CD n'est pas installé (~/.eregion-cd absent : make imladris-cd-install) "
-                       f"— aucun rappel ; ensuite {again}"]
+        return False, ["✗ Imladris: its CD is not installed (~/.eregion-cd absent: make imladris-cd-install) "
+                       f"— no reminder; then {again}"]
     if res.rc == 2:
-        return False, ["⚠ Imladris : la date est notée, mais l'agent de son CD ne connaît pas encore les rappels "
-                       "(une version d'avant ROT1) : make imladris-cd-install, depuis un checkout de main à jour"]
+        return False, ["⚠ Imladris: the date is noted, but its CD's agent does not know the reminders yet "
+                       "(a version from before ROT1): make imladris-cd-install, from an up-to-date checkout of main"]
     if not res.ok:
-        return False, [f"✗ Imladris : la date n'est pas notée ({_error(res) or f'ssh a rendu {res.rc}'}) ; ensuite {again}"]
-    said = [bs.scrub(ln) for ln in res.out.splitlines() if ln.lstrip().startswith("rappels") and f" {pair} " in ln]
-    return True, [f"✓ Imladris : fin le {end:%Y-%m-%d} notée ; son CD rappelle dans #deploy à J-14, J-7, J-1 et le "
-                  "jour même"] + said
+        return False, [f"✗ Imladris: the date is not noted ({_error(res) or f'ssh returned {res.rc}'}); then {again}"]
+    said = [bs.scrub(ln) for ln in res.out.splitlines() if reminder_of(ln, pair)]
+    return True, [f"✓ Imladris: end on {end:%Y-%m-%d} noted; its CD reminds in #deploy at D-14, D-7, D-1 and on the "
+                  "day itself"] + said
 
 
 # ── the commands ─────────────────────────────────────────────────────────────────────
@@ -397,17 +406,17 @@ def note_on_imladris(pair: str, end: datetime, ctx: Ctx, by: str, again: str = "
 def refusal(target: str, ctx: Ctx, need_tty: bool) -> str:
     why = bs.session_refusal(ctx.env, ctx.cwd, ctx.here, never=NEVER)
     if why:
-        return f"✗ make {target} refusé : {why}. Rien n'est lu, rien n'est écrit."
+        return f"✗ make {target} refused: {why}. Nothing is read, nothing is written."
     tty = ctx.tty if ctx.tty is not None else (sys.stdin.isatty() and sys.stdout.isatty())
     if need_tty and not tty:
-        return (f"✗ make {target} refusé : sans terminal. La commande écrit un secret et demande ton accord : "
-                "à taper toi-même, dans ton terminal. Rien n'est lu, rien n'est écrit.")
+        return (f"✗ make {target} refused: no terminal. The command writes a secret and asks for your agreement: "
+                "to type yourself, in your terminal. Nothing is read, nothing is written.")
     return ""
 
 
 def _pair(pair: str) -> tuple[str, str]:
     if pair not in PAIRS:
-        raise Refused(f"PAIR={pair or '…'} : une de {', '.join(PAIRS)} attendue (make pair-rotate PAIR=console)")
+        raise Refused(f"PAIR={pair or '…'}: one of {', '.join(PAIRS)} expected (make pair-rotate PAIR=console)")
     return PAIRS[pair]
 
 
@@ -423,12 +432,12 @@ def note(pair: str, ctx: Ctx) -> int:
         app_id = pair_id(lines, ctx.env, id_var)
         first, valid = nearest(app_id, ctx)
         if not first:
-            raise Refused(f"aucun secret valable sur la paire « {pair} » : la faire tourner (make pair-rotate PAIR={pair})")
+            raise Refused(f"no valid secret on the pair “{pair}”: rotate it (make pair-rotate PAIR={pair})")
     except Refused as e:
-        say(f"✗ {pair} : {e}")
+        say(f"✗ {pair}: {e}")
         return 1
-    say(f"✓ {pair} : {first.kind} valable jusqu'au {first.end:%Y-%m-%d}, sur {ce._where(first.obj)}"
-        + (f" ({len(valid)} valables : la plus proche est notée)" if len(valid) > 1 else ""))
+    say(f"✓ {pair}: {first.kind} valid until {first.end:%Y-%m-%d}, on {ce._where(first.obj)}"
+        + (f" ({len(valid)} valid: the nearest is noted)" if len(valid) > 1 else ""))
     ok, said = note_on_imladris(pair, first.end, ctx, "pair-expiry-note")
     for line in said:
         say(line)
@@ -444,7 +453,7 @@ def rotate(pair: str, days: int, ctx: Ctx) -> int:
     try:
         return _rotate(pair, days, ctx)
     except Refused as e:
-        say(f"✗ {pair or 'pair-rotate'} : {e}")
+        say(f"✗ {pair or 'pair-rotate'}: {e}")
         return 1
 
 
@@ -452,13 +461,13 @@ def _rotate(pair: str, days: int, ctx: Ctx) -> int:
     say, env = ctx.say, ctx.env
     id_var, secret_var = _pair(pair)
     if not 1 <= days <= MAX_DAYS:
-        raise Refused(f"DAYS={days} : de 1 à {MAX_DAYS} jours")
+        raise Refused(f"DAYS={days}: from 1 to {MAX_DAYS} days")
     envrc = ctx.envrc
     if envrc.with_name(BACKUP).exists() or envrc.with_name(TMP).exists():
-        raise Refused(f"{BACKUP} (ou {TMP}) reste d'une rotation interrompue, à côté de .envrc : comparer, garder le "
-                      "bon .envrc, retirer la copie (elle tient un secret), puis relancer")
+        raise Refused(f"{BACKUP} (or {TMP}) is left from an interrupted rotation, beside .envrc: compare, keep the "
+                      "right .envrc, remove the copy (it holds a secret), then run again")
     if not envrc.is_file():
-        raise Refused(".envrc absent : la paire ne s'y lit pas")
+        raise Refused(".envrc absent: the pair is not read there")
     text = envrc.read_text(encoding="utf-8")
     mode = envrc.stat().st_mode & 0o777
     lines = text.splitlines(True)
@@ -467,14 +476,14 @@ def _rotate(pair: str, days: int, ctx: Ctx) -> int:
     # The loaded environment must be this .envrc: compose recreates the service from it, and a pair
     # missing there would restart it without its id — then its old secret removed.
     if (env.get(id_var) or "").strip() != app_id or (env.get(secret_var) or "") != old:
-        raise Refused(f"l'environnement chargé n'est pas celui de .envrc ({id_var} ou {secret_var} absent ou "
-                      "différent) : source .envrc, puis relancer")
+        raise Refused(f"the loaded environment is not the one of .envrc ({id_var} or {secret_var} absent or "
+                      "different): source .envrc, then run again")
     # Every line that holds the old value as written (AZURE_CLIENT_SECRET, when it is a copy).
     copies = [i for i, ln in enumerate(lines) if literal(ln) == old and _ASSIGN.match(ln.rstrip("\r\n"))]
     names = [_ASSIGN.match(lines[i].rstrip("\r\n")).group("name") for i in copies]
     if ctx.host_env.is_file() and old in ctx.host_env.read_text(encoding="utf-8"):
-        raise Refused("infra/glorfindel-host/host.env tient ce secret : Imladris n'en porte jamais (son identité "
-                      "managée, host_env.py) — le retirer de host.env d'abord, sinon son retrait couperait Imladris")
+        raise Refused("infra/glorfindel-host/host.env holds this secret: Imladris never carries one (its managed "
+                      "identity, host_env.py) — remove it from host.env first, else its removal would cut Imladris off")
 
     # Both objects, as PAIR1 reads them; the one that holds the secret is the one turned.
     held: dict[str, list[ce.Credential]] = {}
@@ -483,16 +492,16 @@ def _rotate(pair: str, days: int, ctx: Ctx) -> int:
         try:
             held[obj] = [c for c in ce.credentials(app_id, obj, ctx.az) if c.kind == "secret"]
             keys[obj] = key_ids(app_id, obj, ctx)
-        except Exception as e:  # noqa: BLE001 — never read as « aucun »
-            raise Refused(f"{where} ne se lit pas ({bs.scrub(str(e))[:160]}) : rien n'est fait") from None
+        except Exception as e:  # noqa: BLE001 — never read as « none »
+            raise Refused(f"{where} is not read ({bs.scrub(str(e))[:160]}): nothing is done") from None
     # The object that holds a valid secret; none valid (a pair already expired): the one holding any.
     holders = [obj for obj, _ in ce.OBJECTS if any(c.end >= ctx.now for c in held[obj])] \
         or [obj for obj, _ in ce.OBJECTS if keys[obj]]
     if len(holders) > 1:
-        raise Refused("des secrets valables sur son application et sur son principal de service : celui de .envrc "
-                      "ne se distingue pas — make azure-pairs-expiry dit leurs dates ; retirer les anciens, puis relancer")
+        raise Refused("valid secrets on its application and on its service principal: the one in .envrc "
+                      "cannot be told apart — make azure-pairs-expiry says their dates; remove the old ones, then run again")
     if not holders or not keys[holders[0]]:
-        raise Refused("aucun secret, ni sur son application ni sur son principal de service : rien à faire tourner")
+        raise Refused("no secret, neither on its application nor on its service principal: nothing to rotate")
     obj = holders[0]
     where, before = ce._where(obj), keys[obj]
     current = sorted(held[obj], key=lambda c: c.end)
@@ -501,27 +510,27 @@ def _rotate(pair: str, days: int, ctx: Ctx) -> int:
     up, docker_why = running(ctx)
     restart = [service] if service in up else []
 
-    say(f"Rotation du secret de la paire « {pair} » ({id_var[:-len('_CLIENT_ID')]}_CLIENT_*)")
-    say(f"  appId          {masked(app_id)} (masqué)")
-    say(f"  le secret vit  sur {where} : {len(before)} secret(s)"
-        + (f", fin le {current[0].end:%Y-%m-%d}" if current else ""))
-    say(f"  le nouveau     ajouté à côté de l'ancien (--append) sur {where}, pour {days} jours : fin le {end:%Y-%m-%d}")
-    say("  vérifié        avant tout le reste : un jeton de la paire, puis une lecture d'Azure Resource Manager")
-    say(f"  .envrc         {', '.join(names)} réécrite(s), ses droits gardés (copie de secours 0600, retirée une fois l'ancien secret retiré)")
-    say(f"  relancé        {service} (docker compose)" if restart else
-        f"  relancé        rien : {service} ne tourne pas{' — ' + docker_why if docker_why else ''}")
+    say(f"Rotation of the secret of the pair “{pair}” ({id_var[:-len('_CLIENT_ID')]}_CLIENT_*)")
+    say(f"  appId          {masked(app_id)} (masked)")
+    say(f"  the secret     lives on {where}: {len(before)} secret(s)"
+        + (f", ends on {current[0].end:%Y-%m-%d}" if current else ""))
+    say(f"  the new one    added beside the old one (--append) on {where}, for {days} days: ends on {end:%Y-%m-%d}")
+    say("  checked        before anything else: a token of the pair, then a read of Azure Resource Manager")
+    say(f"  .envrc         {', '.join(names)} rewritten, its rights kept (a backup copy 0600, removed once the old secret is removed)")
+    say(f"  restarted      {service} (docker compose)" if restart else
+        f"  restarted      nothing: {service} is not running{' — ' + docker_why if docker_why else ''}")
     for other in ELSEWHERE[pair]:
-        say(f"  ailleurs       {other}")
-    say(f"  puis retiré    l'ancien secret ({len(before)}), seulement une fois le nouveau vérifié et "
-        + ("le service relancé" if restart else ".envrc réécrite"))
-    say("  Imladris       la date de fin notée : rappels à J-14, J-7, J-1 et le jour même dans #deploy"
-        if ctx.ssh else "  Imladris       injoignable d'ici : la date ne sera pas notée (make pair-expiry-note ensuite)")
+        say(f"  elsewhere      {other}")
+    say(f"  then removed   the old secret ({len(before)}), only once the new one is checked and "
+        + ("the service restarted" if restart else ".envrc rewritten"))
+    say("  Imladris       the end date noted: reminders at D-14, D-7, D-1 and on the day itself in #deploy"
+        if ctx.ssh else "  Imladris       unreachable from here: the date will not be noted (make pair-expiry-note afterwards)")
     try:     # a Ctrl-C here (or in the reads above) is a traceback: nothing done yet (known limit)
-        answer = str(ctx.ask("Continuer ? [o/N] ") or "").strip().lower()
+        answer = str(ctx.ask("Continue? [y/N] ") or "").strip().lower()
     except EOFError:
         answer = ""
     if answer not in YES:
-        say("Rien n'est fait.")
+        say("Nothing is done.")
         return 1
 
     t = Turn(pair=pair, obj=obj, where=where, app_id=app_id, before=before, end=end, text=text, mode=mode,
@@ -555,7 +564,7 @@ class Turn:
     copy: Path | None = None         # .envrc's copy, while it exists
     replaced: bool = False           # .envrc holds the new value
     committed: bool = False          # the services run on it: no way back, only forward
-    step: str = "l'ajout du nouveau secret"
+    step: str = "the adding of the new secret"
 
 
 def _added(t: Turn, ctx: Ctx) -> list[str]:
@@ -575,11 +584,11 @@ def undo_new(t: Turn, ctx: Ctx) -> str:
         t.added = None
         added = _added(t, ctx)
     if added and not remove_keys(t.app_id, t.obj, added, ctx):
-        return "le nouveau secret retiré"
+        return "the new secret removed"
     if not added and not t.unread:
-        return "aucun nouveau secret lu sur Azure (make azure-pairs-expiry le confirme)"
-    return (f"le nouveau secret à retirer à la main (az ad {t.obj} credential list --id <appId> : celui qui finit "
-            f"le {t.end:%Y-%m-%d})")
+        return "no new secret read on Azure (make azure-pairs-expiry confirms it)"
+    return (f"the new secret to remove by hand (az ad {t.obj} credential list --id <appId>: the one that ends "
+            f"on {t.end:%Y-%m-%d})")
 
 
 def put_back(t: Turn, ctx: Ctx, step: str) -> int:
@@ -592,24 +601,24 @@ def put_back(t: Turn, ctx: Ctx, step: str) -> int:
     if t.copy:
         t.copy.unlink(missing_ok=True)
         t.copy = None
-    ctx.say(f"✗ {t.pair} : {step} ; .envrc remise comme avant"
-            + (f", {', '.join(t.restart)} relancé(s) sur l'ancien secret" if t.restart and not back else "")
-            + (f" — ⚠ {', '.join(back)} ne repart pas : make glorfindel-restart" if back else "")
-            + f" ; {undo_new(t, ctx)} ; l'ancien reste")
+    ctx.say(f"✗ {t.pair}: {step}; .envrc put back as it was"
+            + (f", {', '.join(t.restart)} restarted on the old secret" if t.restart and not back else "")
+            + (f" — ⚠ {', '.join(back)} does not start again: make glorfindel-restart" if back else "")
+            + f"; {undo_new(t, ctx)}; the old one stays")
     return 1
 
 
 def interrupted(t: Turn, ctx: Ctx, e: BaseException) -> int:
     """An exception or a Ctrl-C after the new secret was asked for: everything put back that can be,
     and what is in place said."""
-    what = "interrompue (Ctrl-C)" if isinstance(e, KeyboardInterrupt) else f"arrêtée ({type(e).__name__})"
+    what = "interrupted (Ctrl-C)" if isinstance(e, KeyboardInterrupt) else f"stopped ({type(e).__name__})"
     pair, say = t.pair, ctx.say
     if t.committed:
         if t.copy:
             t.copy.unlink(missing_ok=True)
-        say(f"✗ {pair} : rotation {what} pendant {t.step} ; le nouveau secret est en place (.envrc"
-            + (f", {', '.join(t.restart)}" if t.restart else "") + ") ; un ancien peut rester valable : make "
-            f"azure-pairs-expiry, puis az ad {t.obj} credential delete")
+        say(f"✗ {pair}: rotation {what} during {t.step}; the new secret is in place (.envrc"
+            + (f", {', '.join(t.restart)}" if t.restart else "") + "); an old one may stay valid: make "
+            f"azure-pairs-expiry, then az ad {t.obj} credential delete")
         return 1
     replaced = t.replaced
     if not replaced and t.copy:
@@ -619,26 +628,26 @@ def interrupted(t: Turn, ctx: Ctx, e: BaseException) -> int:
             replaced = True
     if replaced:
         try:
-            return put_back(t, ctx, f"rotation {what} pendant {t.step}")
+            return put_back(t, ctx, f"rotation {what} during {t.step}")
         except BaseException as e2:  # noqa: BLE001
-            say(f"✗ {pair} : rotation {what} pendant {t.step}, puis .envrc ne se remet pas ({type(e2).__name__}) : "
-                f"l'ancien .envrc est dans {BACKUP} (0600, ignoré par git, il tient les secrets) — cp -p {BACKUP} "
-                f".envrc, puis rm {BACKUP} ; l'ancien secret reste valable ; le nouveau : make azure-pairs-expiry")
+            say(f"✗ {pair}: rotation {what} during {t.step}, then .envrc is not put back ({type(e2).__name__}): "
+                f"the old .envrc is in {BACKUP} (0600, ignored by git, it holds the secrets) — cp -p {BACKUP} "
+                f".envrc, then rm {BACKUP}; the old secret stays valid; the new one: make azure-pairs-expiry")
             return 1
     try:
         undone = undo_new(t, ctx)
     except BaseException:  # noqa: BLE001
-        undone = (f"le nouveau secret à retirer à la main (az ad {t.obj} credential list --id <appId> : celui qui "
-                  f"finit le {t.end:%Y-%m-%d})")
+        undone = (f"the new secret to remove by hand (az ad {t.obj} credential list --id <appId>: the one that "
+                  f"ends on {t.end:%Y-%m-%d})")
     copy_said = ""
     if t.copy and t.copy.exists():   # a copy, whole or partial, of an .envrc that did not move
         try:
             t.copy.unlink()
-            copy_said = " ; la copie de secours retirée"
+            copy_said = "; the backup copy removed"
         except OSError:
-            copy_said = f" ; ⚠ {BACKUP} reste (0600, ignorée par git, elle tient les secrets) : la retirer"
-    say(f"✗ {pair} : rotation {what} pendant {t.step} ; .envrc et les services n'ont pas bougé ; {undone} ; "
-        f"l'ancien reste{copy_said}")
+            copy_said = f"; ⚠ {BACKUP} is left (0600, ignored by git, it holds the secrets): remove it"
+    say(f"✗ {pair}: rotation {what} during {t.step}; .envrc and the services did not move; {undone}; "
+        f"the old one stays{copy_said}")
     return 1
 
 
@@ -656,24 +665,24 @@ def turn(t: Turn, ctx: Ctx) -> int:
     t.new = str(answer_doc.get("password") or "") if isinstance(answer_doc, dict) else ""
     if not t.new:
         said = bs.scrub(bs.Result(res.rc, "", res.err).first_error())[:200]
-        say(f"✗ {pair} : az n'a pas rendu de nouveau secret ({said or f'az a rendu {res.rc}'}) ; {undo_new(t, ctx)} ; "
-            "l'ancien reste, .envrc et les services n'ont pas bougé (make azure-pairs-expiry le confirme)")
+        say(f"✗ {pair}: az gave back no new secret ({said or f'az returned {res.rc}'}); {undo_new(t, ctx)}; "
+            "the old one stays, .envrc and the services did not move (make azure-pairs-expiry confirms it)")
         return 1
     new = t.new
     tenant = str(answer_doc.get("tenant") or env.get("AZURE_TENANT_ID") or "")
     _added(t, ctx)
 
     # 4. Verified before anything else.
-    t.step = "la vérification du nouveau secret"
+    t.step = "the check of the new secret"
     ok, why = verify(tenant, app_id, new, ctx)
     if not ok:
-        say(f"✗ {pair} : le nouveau secret ne se connecte pas ({why}) ; {undo_new(t, ctx)} ; l'ancien reste, .envrc et "
-            "les services n'ont pas bougé")
+        say(f"✗ {pair}: the new secret does not connect ({why}); {undo_new(t, ctx)}; the old one stays, .envrc and "
+            "the services did not move")
         return 1
-    say(f"✓ {pair} : le nouveau secret se connecte (un jeton, puis une lecture d'Azure Resource Manager)")
+    say(f"✓ {pair}: the new secret connects (a token, then a read of Azure Resource Manager)")
 
     # 5. .envrc: its copy first, then rewritten beside it and renamed over it, its mode kept.
-    t.step = "l'écriture de .envrc"
+    t.step = "the writing of .envrc"
     t.copy = ctx.envrc.with_name(BACKUP)     # named before it is written: a partial one is said too
     keep_copy(ctx.envrc, t.text)
     new_lines = list(t.lines)
@@ -685,48 +694,48 @@ def turn(t: Turn, ctx: Ctx) -> int:
     t.replaced = True
     reread = ctx.envrc.read_text(encoding="utf-8").splitlines(True)
     if len(reread) != len(t.lines) or [literal(reread[i]) for i in t.copies] != [new] * len(t.copies):
-        return put_back(t, ctx, ".envrc ne se relit pas comme écrite")
+        return put_back(t, ctx, ".envrc is not read back as written")
 
     # 6. What reads the pair, recreated on the new value.
-    t.step = "la relance"
+    t.step = "the restart"
     for s in t.restart:
         if not recreate(s, new_env, ctx):
-            return put_back(t, ctx, f"{s} ne repart pas sur le nouveau secret")
+            return put_back(t, ctx, f"{s} does not start again on the new secret")
     if t.restart:
-        say(f"✓ {pair} : {', '.join(t.restart)} relancé(s) sur le nouveau secret")
+        say(f"✓ {pair}: {', '.join(t.restart)} restarted on the new secret")
     t.committed = True
 
     # 7. Only now, the old one(s); then the copy of .envrc.
-    t.step = "le retrait de l'ancien secret"
+    t.step = "the removal of the old secret"
     left = remove_keys(app_id, obj, t.before, ctx)
     if left:
-        say(f"⚠ {pair} : {len(left)} ancien(s) secret(s) ne se retire(nt) pas — toujours valable(s) ; à retirer : "
-            f"az ad {obj} credential list --id <appId>, puis az ad {obj} credential delete (make azure-pairs-expiry dit leurs dates)")
+        say(f"⚠ {pair}: {len(left)} old secret(s) not removed — still valid; to remove: "
+            f"az ad {obj} credential list --id <appId>, then az ad {obj} credential delete (make azure-pairs-expiry says their dates)")
     else:
-        say(f"✓ {pair} : l'ancien secret retiré de {t.where} ({len(t.before)})")
+        say(f"✓ {pair}: the old secret removed from {t.where} ({len(t.before)})")
     t.copy.unlink()
     t.copy = None
 
     # 8. Read again, as PAIR1 reads it, and noted on Imladris.
-    t.step = "la relecture et la note sur Imladris"
+    t.step = "the reading again and the note on Imladris"
     try:
         first, valid = nearest(app_id, ctx)
     except Refused as e:
-        say(f"⚠ {pair} : relecture : {e} ; la date n'est pas notée (make pair-expiry-note PAIR={pair} ensuite)")
+        say(f"⚠ {pair}: reading again: {e}; the date is not noted (make pair-expiry-note PAIR={pair} afterwards)")
         return 1
     secrets = [c for c in valid if c.kind == "secret"]     # a certificate beside it is not a second secret
     if not first or not secrets:
-        say(f"✗ {pair} : aucun secret valable relu — make azure-pairs-expiry")
+        say(f"✗ {pair}: no valid secret read again — make azure-pairs-expiry")
         return 1
-    say(f"✓ {pair} : {len(secrets)} secret(s) valable(s), le plus proche jusqu'au {secrets[0].end:%Y-%m-%d} sur "
-        f"{ce._where(secrets[0].obj)}" + ("" if len(secrets) == 1 else " — un seul attendu (make azure-pairs-expiry)"))
+    say(f"✓ {pair}: {len(secrets)} valid secret(s), the nearest until {secrets[0].end:%Y-%m-%d} on "
+        f"{ce._where(secrets[0].obj)}" + ("" if len(secrets) == 1 else " — one expected (make azure-pairs-expiry)"))
     noted, said = note_on_imladris(pair, first.end, ctx, "pair-rotate")
     for line in said:
         say(line)
     if t.names != [t.secret_var]:
-        say(f"ℹ .envrc : {', '.join(n for n in t.names if n != t.secret_var)} tenai(en)t la même valeur : "
-            "réécrite(s) aussi")
-    say("ℹ ton shell garde l'ancienne valeur : source .envrc (ou direnv allow)")
+        say(f"ℹ .envrc: {', '.join(n for n in t.names if n != t.secret_var)} held the same value: "
+            "rewritten too")
+    say("ℹ your shell keeps the old value: source .envrc (or direnv allow)")
     return 0 if not left and noted and len(secrets) == 1 else 1
 
 
@@ -752,7 +761,7 @@ def main(argv: list[str] | None = None, ctx: Ctx | None = None) -> int:
     try:
         days = int(args.days) if args.days.strip() else DEFAULT_DAYS     # make passes DAYS, empty when unset
     except ValueError:
-        ctx.say(f"✗ DAYS={args.days} : un nombre de jours attendu")
+        ctx.say(f"✗ DAYS={args.days}: a number of days expected")
         return 1
     return rotate(args.pair, days, ctx)
 

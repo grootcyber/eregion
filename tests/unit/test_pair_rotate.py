@@ -330,7 +330,7 @@ def test_a_new_secret_that_does_not_connect_is_removed_and_nothing_else_moves(tm
     assert not [c for c in w.calls("docker") if "up" in c["argv"]]
     assert not [c for c in w.calls("az") if "delete" in c["argv"] and "cccccccc-3333-4333-8333-000000000001" in c["argv"]]
     assert w.noted() is None
-    assert "ne se connecte pas" in w.said[-1] and "l'ancien reste" in w.said[-1]
+    assert "does not connect" in w.said[-1] and "the old one stays" in w.said[-1]
     tries = [c for c in w.calls("http") if c["method"] == "POST"]
     assert len(tries) == 3                                               # tried again while Entra propagates
     _never_shown(w, OLD, "NEW~secret.1-never-shown")
@@ -351,7 +351,7 @@ def test_a_service_that_does_not_restart_on_the_new_secret_puts_everything_back(
     assert "war-room" in json.loads(w.docker_state.read_text())["running"]
     assert not (w.repo / pr.BACKUP).exists()
     assert w.noted() is None
-    assert ".envrc remise comme avant" in w.said[-1] and "relancé(s) sur l'ancien secret" in w.said[-1]
+    assert ".envrc put back as it was" in w.said[-1] and "restarted on the old secret" in w.said[-1]
     _never_shown(w, OLD, "NEW~secret.1-never-shown")
 
 
@@ -363,7 +363,7 @@ def test_a_failed_reset_changes_nothing(tmp_path):
     before = w.envrc.read_bytes()
     assert w.rotate() == 1
     assert w.envrc.read_bytes() == before and [s["value"] for s in w.secrets()] == [OLD]
-    assert "az n'a pas rendu de nouveau secret" in w.said[-1]
+    assert "az gave back no new secret" in w.said[-1]
 
 
 @pytest.mark.parametrize("how", ["variable", "worktree"])
@@ -376,7 +376,7 @@ def test_refused_in_a_code_session_before_anything(tmp_path, how):
     assert pr.rotate("console", 90, ctx) == 1
     assert pr.note("console", ctx) == 1
     assert w.calls() == []                                    # nothing read, nothing written
-    assert len(w.said) == 2 and all("refusé" in s and "Rien n'est lu" in s for s in w.said)
+    assert len(w.said) == 2 and all("refused" in s and "Nothing is read" in s for s in w.said)
     # make runs the guard alone first, on both targets
     makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
     for target in ("pair-rotate", "pair-expiry-note"):
@@ -389,13 +389,13 @@ def test_refused_in_a_code_session_before_anything(tmp_path, how):
 def test_the_guard_alone_refuses_a_code_session(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("EREGION_AGENT_SESSION", "1")
     assert pr.main(["guard", "pair-rotate"]) == 1
-    assert "refusé" in capsys.readouterr().err
+    assert "refused" in capsys.readouterr().err
 
 
 def test_refused_without_a_terminal(tmp_path):
     w = World(tmp_path)
     assert w.rotate(tty=False) == 1
-    assert w.calls() == [] and "sans terminal" in w.said[0]
+    assert w.calls() == [] and "no terminal" in w.said[0]
 
 
 def test_a_no_does_nothing(tmp_path):
@@ -405,13 +405,13 @@ def test_a_no_does_nothing(tmp_path):
     assert w.envrc.read_bytes() == before
     assert not [c for c in w.calls("az") if "reset" in c["argv"]]
     plan = "\n".join(w.said)
-    assert "sur son principal de service" in plan and "…0002 (masqué)" in plan and IDS["console"] not in plan
-    assert "fin le 2027-02-10" in plan and "war-room" in plan and "restore lancé du poste" in plan
+    assert "on its service principal" in plan and "…0002 (masked)" in plan and IDS["console"] not in plan
+    assert "ends on 2027-02-10" in plan and "war-room" in plan and "restore started from the workstation" in plan
     _never_shown(w, OLD)
 
 
-@pytest.mark.parametrize("days, said", [("", "pour 90 jours : fin le 2027-02-10"), ("30", "pour 30 jours : fin le 2026-12-12"),
-                                        ("400", "DAYS=400 : de 1 à 365"), ("x", "DAYS=x")])
+@pytest.mark.parametrize("days, said", [("", "for 90 days: ends on 2027-02-10"), ("30", "for 30 days: ends on 2026-12-12"),
+                                        ("400", "DAYS=400: from 1 to 365"), ("x", "DAYS=x")])
 def test_the_duration_is_explicit_90_days_unless_days_says_otherwise(tmp_path, days, said):
     w = World(tmp_path)
     assert pr.main(["rotate", "console", "--days", days], ctx=w.ctx(answer="")) == 1   # « N »: nothing done
@@ -444,7 +444,7 @@ def test_the_watch_s_copies_take_the_new_value_a_reference_is_left_as_it_is(tmp_
     assert up["argv"][-1] == "watch"
     assert up["env"]["GLORFINDEL_AZURE_CLIENT_SECRET"] == new and up["env"]["AZURE_CLIENT_SECRET"] == new
     assert [s["value"] for s in w.secrets("watch", "app")] == [new]
-    assert any("une watch lancée depuis le venv" in s for s in w.said)
+    assert any("a watch started from the venv" in s for s in w.said)
     _never_shown(w, "watch-OLD-never", new)
 
 
@@ -456,9 +456,9 @@ def test_a_service_that_does_not_run_is_not_started(tmp_path):
 
 
 @pytest.mark.parametrize("case, said", [
-    ("both", "sur son application et sur son principal de service"),
-    ("none", "aucun secret"),
-    ("unreadable", "ne se lit pas"),
+    ("both", "on its application and on its service principal"),
+    ("none", "no secret"),
+    ("unreadable", "is not read"),
 ])
 def test_what_cannot_be_turned_safely_is_refused_before_anything(tmp_path, case, said):
     held = None
@@ -483,11 +483,11 @@ def test_what_cannot_be_turned_safely_is_refused_before_anything(tmp_path, case,
 
 @pytest.mark.parametrize("envrc, said", [
     (f"export EREGION_CONSOLE_AZURE_CLIENT_ID={IDS['console']}\n# export EREGION_CONSOLE_AZURE_CLIENT_SECRET=x\n",
-     "aucune ligne"),
+     "no line"),
     (f"export EREGION_CONSOLE_AZURE_CLIENT_ID={IDS['console']}\nexport EREGION_CONSOLE_AZURE_CLIENT_SECRET=$(pass x)\n",
-     "pas une valeur écrite"),
+     "no value written"),
     (f"export EREGION_CONSOLE_AZURE_CLIENT_ID={IDS['console']}\nEREGION_CONSOLE_AZURE_CLIENT_SECRET=a\n"
-     "EREGION_CONSOLE_AZURE_CLIENT_SECRET=b\n", "2 lignes"),
+     "EREGION_CONSOLE_AZURE_CLIENT_SECRET=b\n", "2 lines"),
 ])
 def test_an_envrc_it_cannot_write_safely_is_refused(tmp_path, envrc, said):
     w = World(tmp_path, envrc=envrc)
@@ -500,7 +500,7 @@ def test_a_copy_left_by_an_interrupted_rotation_refuses(tmp_path):
     w = World(tmp_path)
     (w.repo / pr.BACKUP).write_text("x")
     assert w.rotate() == 1
-    assert "interrompue" in w.said[-1] and w.calls() == []
+    assert "interrupted" in w.said[-1] and w.calls() == []
 
 
 def test_host_env_holding_the_secret_refuses(tmp_path):
@@ -517,7 +517,7 @@ def test_an_old_secret_that_will_not_go_is_said_and_the_end_still_noted(tmp_path
     st["fail_delete"] = ["cccccccc-3333-4333-8333-000000000001"]
     w.az_state.write_text(json.dumps(st))
     assert w.rotate() == 1
-    assert any("ne se retire" in s for s in w.said)
+    assert any("not removed" in s for s in w.said)
     assert w.noted()["end"] == "2026-12-08T10:00:00Z"                    # the nearest still decides (PAIR1)
 
 
@@ -540,7 +540,7 @@ def test_an_environment_that_is_not_the_envrc_refuses_before_anything(tmp_path, 
         env.pop(name)
     before = w.envrc.read_bytes()
     assert pr.rotate("console", 90, w.ctx(env=env)) == 1
-    assert "source .envrc, puis relancer" in w.said[-1]
+    assert "source .envrc, then run again" in w.said[-1]
     assert w.calls() == [] and w.envrc.read_bytes() == before
 
 
@@ -561,8 +561,8 @@ def test_envrc_that_does_not_write_removes_the_new_secret_and_says_nothing_moved
     assert w.envrc.read_bytes() == before
     assert [s["value"] for s in w.secrets()] == [OLD]                    # the new one removed, the old one stays
     assert not (w.repo / pr.BACKUP).exists() and not (w.repo / pr.TMP).exists()
-    assert "arrêtée (OSError) pendant l'écriture de .envrc" in w.said[-1]
-    assert ".envrc et les services n'ont pas bougé" in w.said[-1] and "le nouveau secret retiré" in w.said[-1]
+    assert "stopped (OSError) during the writing of .envrc" in w.said[-1]
+    assert ".envrc and the services did not move" in w.said[-1] and "the new secret removed" in w.said[-1]
     assert w.noted() is None
     _never_shown(w, OLD, "NEW~secret.1-never-shown")
 
@@ -578,7 +578,7 @@ def test_a_ctrl_c_during_the_verification_removes_the_new_secret(tmp_path):
     before = w.envrc.read_bytes()
     assert pr.rotate("console", 90, ctx) == 1
     assert w.envrc.read_bytes() == before and [s["value"] for s in w.secrets()] == [OLD]
-    assert "interrompue (Ctrl-C) pendant la vérification du nouveau secret" in w.said[-1]
+    assert "interrupted (Ctrl-C) during the check of the new secret" in w.said[-1]
 
 
 @pytest.mark.parametrize("why", ["refused", "unreadable"])
@@ -612,8 +612,8 @@ def test_ctrl_c_during_put_back_recreate(tmp_path, monkeypatch, why):
     assert seen[-1] == OLD and seen.count(OLD) == 2
     assert w.envrc.read_bytes() == before and [s["value"] for s in w.secrets()] == [OLD]
     assert not (w.repo / pr.BACKUP).exists()
-    assert "n'ont pas bougé" not in w.said[-1]
-    assert ".envrc remise comme avant, war-room relancé(s) sur l'ancien secret" in w.said[-1]
+    assert "did not move" not in w.said[-1]
+    assert ".envrc put back as it was, war-room restarted on the old secret" in w.said[-1]
 
 
 def test_a_ctrl_c_while_envrc_is_written_leaves_no_temporary_file(tmp_path, monkeypatch):
@@ -631,7 +631,7 @@ def test_a_ctrl_c_while_envrc_is_written_leaves_no_temporary_file(tmp_path, monk
     assert w.rotate() == 1
     assert not (w.repo / pr.TMP).exists() and not (w.repo / pr.BACKUP).exists()
     assert w.envrc.read_bytes() == before and [s["value"] for s in w.secrets()] == [OLD]
-    assert "la copie de secours retirée" in w.said[-1]
+    assert "the backup copy removed" in w.said[-1]
 
 
 def test_a_partial_copy_of_envrc_is_removed_and_said(tmp_path, monkeypatch):
@@ -642,7 +642,7 @@ def test_a_partial_copy_of_envrc_is_removed_and_said(tmp_path, monkeypatch):
     monkeypatch.setattr(pr.os, "fsync", full)
     assert w.rotate() == 1
     assert not (w.repo / pr.BACKUP).exists()
-    assert "arrêtée (OSError) pendant l'écriture de .envrc" in w.said[-1]
+    assert "stopped (OSError) during the writing of .envrc" in w.said[-1]
 
 
 def test_graph_late_to_show_the_new_key_is_read_once_more(tmp_path, monkeypatch):
@@ -658,7 +658,7 @@ def test_graph_late_to_show_the_new_key_is_read_once_more(tmp_path, monkeypatch)
     monkeypatch.setattr(pr, "key_ids", late)
     assert w.rotate() == 1
     assert [s["value"] for s in w.secrets()] == [OLD]                    # found on the second read, removed
-    assert "le nouveau secret retiré" in w.said[-1]
+    assert "the new secret removed" in w.said[-1]
 
 
 def test_a_ctrl_c_during_the_restart_puts_envrc_and_the_service_back(tmp_path, monkeypatch):
@@ -678,7 +678,7 @@ def test_a_ctrl_c_during_the_restart_puts_envrc_and_the_service_back(tmp_path, m
     assert seen == ["NEW~secret.1-never-shown", OLD]                       # put back on the old one
     assert [s["value"] for s in w.secrets()] == [OLD]
     assert not (w.repo / pr.BACKUP).exists()
-    assert ".envrc remise comme avant" in w.said[-1] and "interrompue (Ctrl-C) pendant la relance" in w.said[-1]
+    assert ".envrc put back as it was" in w.said[-1] and "interrupted (Ctrl-C) during the restart" in w.said[-1]
 
 
 def test_a_put_back_that_fails_keeps_the_copy_and_says_how_to_restore_it(tmp_path, monkeypatch):
@@ -698,7 +698,7 @@ def test_a_put_back_that_fails_keeps_the_copy_and_says_how_to_restore_it(tmp_pat
     assert w.rotate() == 1
     copy = w.repo / pr.BACKUP
     assert copy.read_text() == before and stat.S_IMODE(copy.stat().st_mode) == 0o600
-    assert f"cp -p {pr.BACKUP} .envrc" in w.said[-1] and "ne se remet pas" in w.said[-1]
+    assert f"cp -p {pr.BACKUP} .envrc" in w.said[-1] and "is not put back" in w.said[-1]
     assert OLD in [s["value"] for s in w.secrets()]                       # the old one never touched
     assert "NEW~secret.1-never-shown" not in "\n".join(w.said)
 
@@ -710,7 +710,7 @@ def test_a_reset_that_fails_after_adding_shows_nothing_of_its_answer_and_removes
     w.az_state.write_text(json.dumps(st))
     assert w.rotate() == 1
     assert [s["value"] for s in w.secrets()] == [OLD]
-    assert "az n'a pas rendu de nouveau secret" in w.said[-1] and "le nouveau secret retiré" in w.said[-1]
+    assert "az gave back no new secret" in w.said[-1] and "the new secret removed" in w.said[-1]
     _never_shown(w, OLD, "NEW~secret.1-never-shown")
 
 
@@ -724,7 +724,7 @@ def test_an_expired_leftover_on_the_other_object_does_not_refuse_and_a_certifica
     assert w.rotate() == 0, w.said
     assert [s["value"] for s in w.secrets()] == w.new_values()            # turned on the SP, which holds it
     assert [s["keyId"] for s in w.secrets("console", "app")] == ["k-app"]   # the expired leftover untouched
-    assert any("1 secret(s) valable(s)" in s for s in w.said)
+    assert any("1 valid secret(s)" in s for s in w.said)
 
 
 def test_the_copy_and_the_temporary_file_of_envrc_are_ignored_by_git():
@@ -752,7 +752,7 @@ def test_the_go_targets_read_imladris_s_address_in_the_shell_and_never_expand_pa
         res = subprocess.run(["make", "--no-print-directory", "-C", str(ROOT), target,
                               f"PAIR=$(shell touch {pwned}.pair)", f"DAYS=$(shell touch {pwned}.days)"],
                              capture_output=True, text=True, timeout=60, env=env)
-        assert res.returncode != 0 and "refusé" in res.stderr, (target, res.stderr)
+        assert res.returncode != 0 and "refused" in res.stderr, (target, res.stderr)
         assert not list(tmp_path.glob(f"pwned-{target}*")), target
 
 
@@ -765,7 +765,7 @@ def test_the_note_reads_both_objects_and_writes_a_date_only_on_imladris(tmp_path
                          "by": "pair-expiry-note"}
     shows = [c["argv"][1] for c in w.calls("az")]
     assert shows == ["app", "sp"]                                         # PAIR1: both objects, nothing written
-    assert "sur son principal de service" in w.said[0]
+    assert "on its service principal" in w.said[0]
     assert any("J-14 le 2026-11-24" in s for s in w.said)
     (ssh,) = w.calls("ssh")
     assert json.loads(ssh["stdin"]) == w.noted()
@@ -778,13 +778,13 @@ def test_the_note_refuses_an_object_it_cannot_read(tmp_path):
     st["unreadable"] = ["sp"]
     w.az_state.write_text(json.dumps(st))
     assert pr.note("console", w.ctx()) == 1
-    assert "illisible sur son principal de service" in w.said[-1] and w.noted() is None
+    assert "unreadable on its service principal" in w.said[-1] and w.noted() is None
 
 
 def test_the_note_without_the_cd_on_imladris_says_so(tmp_path):
     w = World(tmp_path, cd=False)
     assert pr.note("console", w.ctx()) == 1
-    assert "son CD n'est pas installé" in w.said[-1]
+    assert "its CD is not installed" in w.said[-1]
 
 
 def test_the_note_with_an_agent_from_before_rot1_says_to_update_it(tmp_path):
@@ -793,6 +793,20 @@ def test_the_note_with_an_agent_from_before_rot1_says_to_update_it(tmp_path):
     old_agent.write_text("import sys\nprint('usage')\nsys.exit(2)\n")
     assert pr.note("console", w.ctx()) == 1
     assert "make imladris-cd-install" in w.said[-1] and w.noted() is not None
+
+
+@pytest.mark.parametrize("line", [
+    "  rappels · console : fin le 2026-12-08 (dans 26 j) ; J-14 le 2026-11-24",     # a CD from before ENG1h
+    "  reminders · console: ends on 2026-12-08 (in 26 d); D-14 on 2026-11-24",     # a CD from after it
+])
+def test_eng1i_the_cd_s_reminders_are_read_in_either_language(tmp_path, line):
+    """ENG1i (#1340): the CD of Imladris (ENG1h) says a pair's reminders in French until it is reinstalled
+    after its translation, in English since: the note reads the line in both, the other pairs' never."""
+    w = World(tmp_path)
+    agent = w.imladris / ".eregion-cd" / "eregion_cd.py"
+    agent.write_text(f"print({line!r})\nprint({line.replace('console', 'watch')!r})\n")
+    assert pr.note("console", w.ctx()) == 0, w.said
+    assert line in w.said and not any("watch" in s for s in w.said[1:])
 
 
 # ── the reminders, on Imladris ───────────────────────────────────────────────────────

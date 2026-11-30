@@ -239,14 +239,14 @@ def test_a_missing_or_open_key_is_said_and_nothing_is_asked(agent, gh_fake):
     agent.key.chmod(0o644)
     _said(agent, agent.credential(), "chmod 600")
     agent.key.unlink()
-    _said(agent, agent.credential(), "la clé de l'App manque")
+    _said(agent, agent.credential(), "the App's key is missing")
     assert gh_fake.requests == []
 
 
 def test_a_missing_app_id_or_a_key_that_is_no_rsa_key_is_said(agent, gh_fake):
     (agent.dir / "app_id").unlink()
-    _said(agent, agent.credential(), "l'ID de l'App manque")
-    _said(agent, agent.credential(EREGION_AGENTS_APP_ID="12; rm"), "illisible")
+    _said(agent, agent.credential(), "the App's ID is missing")
+    _said(agent, agent.credential(EREGION_AGENTS_APP_ID="12; rm"), "unreadable")
     other = ec.generate_private_key(ec.SECP256R1()).private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
     agent.key.write_bytes(other)
@@ -255,8 +255,8 @@ def test_a_missing_app_id_or_a_key_that_is_no_rsa_key_is_said(agent, gh_fake):
 
 
 @pytest.mark.parametrize("path, status, words", [
-    ("/repos/o/r/installation", 404, "n'est pas installée sur o/r"),
-    ("/repos/o/r/installation", 401, "horloge"),
+    ("/repos/o/r/installation", 404, "is not installed on o/r"),
+    ("/repos/o/r/installation", 401, "clock"),
     ("/app/installations/7/access_tokens", 403, "403"),
     ("/app/installations/7/access_tokens", 422, "422"),
 ])
@@ -267,13 +267,13 @@ def test_what_github_refuses_is_said(agent, gh_fake, path, status, words):
 
 
 @pytest.mark.parametrize("answer, words", [
-    ({"token": "ghs_x\npassword=other"}, "jeton lisible"),       # a line of git's protocol
-    ({"token": ""}, "jeton lisible"),
-    ({"expires_at": None}, "quand le jeton expire"),
-    ({"expires_at": "tomorrow"}, "quand le jeton expire"),
-    ({"expires_at": "2026-11-02T10:00:00"}, "quand le jeton expire"),    # no time zone
-    ({"expires_at": _iso(time.time() + 120)}, "expire trop tôt"),
-    ({"expires_at": _iso(time.time() + 3 * 3600)}, "plus tard qu'un jeton d'installation"),
+    ({"token": "ghs_x\npassword=other"}, "no readable token"),       # a line of git's protocol
+    ({"token": ""}, "no readable token"),
+    ({"expires_at": None}, "when the token expires"),
+    ({"expires_at": "tomorrow"}, "when the token expires"),
+    ({"expires_at": "2026-11-02T10:00:00"}, "when the token expires"),    # no time zone
+    ({"expires_at": _iso(time.time() + 120)}, "expires too soon"),
+    ({"expires_at": _iso(time.time() + 3 * 3600)}, "later than an installation token"),
 ])
 def test_an_answer_that_is_not_a_token_is_refused(agent, gh_fake, answer, words):
     gh_fake.answer = answer
@@ -284,7 +284,7 @@ def test_an_answer_that_is_not_a_token_is_refused(agent, gh_fake, answer, words)
 def test_a_cache_in_a_directory_not_ours_is_refused_before_any_draw(agent, gh_fake):
     if os.getuid() == 0:
         pytest.skip("root owns every directory")
-    _said(agent, agent.credential(EREGION_AGENT_CACHE="/token.json"), "n'appartient pas à cet utilisateur")
+    _said(agent, agent.credential(EREGION_AGENT_CACHE="/token.json"), "does not belong to this user")
     assert gh_fake.draws() == []
 
 
@@ -293,14 +293,14 @@ def test_a_redirection_is_never_followed_with_the_jwt(agent, gh_fake, keypair):
     elsewhere = FakeGitHub(keypair[1])
     try:
         gh_fake.redirect["/repos/o/r/installation"] = f"{elsewhere.base}/repos/o/r/installation"
-        _said(agent, agent.credential(), "jamais suivi")
+        _said(agent, agent.credential(), "never followed")
         assert elsewhere.requests == []
     finally:
         elsewhere.close()
 
 
 def test_github_out_of_reach_is_said(agent):
-    _said(agent, agent.credential(EREGION_AGENT_API="http://127.0.0.1:9"), "injoignable")
+    _said(agent, agent.credential(EREGION_AGENT_API="http://127.0.0.1:9"), "unreachable")
 
 
 # ── the outputs ──────────────────────────────────────────────────────────────────────
@@ -357,7 +357,7 @@ def test_without_a_token_gh_is_never_run(agent, gh_fake, real_gh):
     bin_dir, out = real_gh
     gh_fake.status["/repos/o/r/installation"] = 404
     res = agent.run("gh", "pr", "merge", "1", EREGION_AGENT_GH=str(bin_dir / "gh"), FAKE_GH_OUT=str(out))
-    _said(agent, res, "n'est pas installée")
+    _said(agent, res, "is not installed")
     assert not out.exists()
 
 
