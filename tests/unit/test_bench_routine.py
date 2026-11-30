@@ -130,16 +130,20 @@ def test_the_bench_layer_replaces_the_shipped_rule_said_and_without_drift(tmp_pa
                       environ={"EREGION_RULE_CANARY_APPID": "00000000-0000-0000-0000-00000000ca17"})
     [rule] = [r for r in cfg.rules if r.name == NAME]
     assert rule.layer == "client" and rule.replaces_base and rule.query == CLIENT[NAME]["query"]
-    assert cfg.overrides == [NAME, *canary] and cfg.drifted == [] and cfg.disabled_base == []
-    assert cfg.notes == [f"règle de base « {n} » remplacée par celle de la couche du client" for n in (NAME, *canary)]
+    # WL2's copy (test_bench_auditd_routine.py) takes none; the overrides in the base's order.
+    replaced = (NAME, "auditd-sensitive-root-command", *canary)
+    assert cfg.overrides == list(replaced) and cfg.drifted == [] and cfg.disabled_base == []
+    # …and the notes in the layer's.
+    assert cfg.notes == [f"règle de base « {n} » remplacée par celle de la couche du client"
+                         for n in (NAME, *canary, "auditd-sensitive-root-command")]
     # The base itself is untouched: an update of Glorfindel replaces it, never this layer.
     assert "celebrimbor" not in shipped_rules_path().read_text()
 
 
-def test_the_bench_layer_holds_this_rule_and_the_canary_s_alone():
+def test_the_bench_layer_holds_this_rule_the_canary_s_and_the_auditd_copy_alone():
     data = yaml.safe_load(BENCH.read_text())
     assert set(data) == {"rules"} and list(CLIENT) == [NAME, "nsg-change-outside-glorfindel",
-                                                       "entra-sp-unusual-signin"]
+                                                       "entra-sp-unusual-signin", "auditd-sensitive-root-command"]
 
 
 # ── The cron passes; the shipped rule still sees it ─────────────────────────────────

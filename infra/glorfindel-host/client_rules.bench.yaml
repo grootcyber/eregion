@@ -199,3 +199,79 @@ rules:
                 ActorName = ServicePrincipalName, ActorId = ServicePrincipalId, ActorAppId = AppId,
                 ActorIp = IPAddress, Location, TargetName = strcat_array(Resources, ", "),
                 SignIns, BaselineSignIns, BaselineDays, CredentialKeyIds, FederatedSignIns, CorrelationId
+
+  # auditd-sensitive-root-command : la règle livrée, recopiée à l'identique, plus une exclusion — la
+  # routine de bree, `sudo -n journalctl --vacuum-time=14d` toutes les six heures sous celebrimbor
+  # (/etc/cron.d/eregion-workload, infra/terraform/scripts/workload.sh), le bruit bénin voulu de la
+  # pré-observation (WL1) : une carte « logs » à chaque passage, jugée « False alarm ». Décision de
+  # Jonathan, 30/11 (WL2, #1370) : « comme WL1 ». Les deux exécutions de la ligne du cron sont
+  # écartées, chacune exacte (celle de sudo lui-même, sous user_emulation, et celle de journalctl,
+  # sous root_command) ; toute autre exécution reste une carte. La dérive : `base_sha256`, comme WL1.
+  - name: auditd-sensitive-root-command
+    description: >
+      Sensitive command run as root by a human login account, read in auditd's lines (the auid
+      kept through sudo and su) — T1059.004. The sensitive commands are ADM1's list; an expected
+      account stays held to it. (bench: without bree's journalctl routine, WL2)
+    enabled: true
+    ttp: T1059.004
+    assets: [auto]
+    interval_s: 60
+    expected_latency_s: 480
+    base_sha256: 4f6a8841cec70d6a2df87af3b07b01d0acb615f6cfdd2c1bbc184bcfe57c53e9
+    query: |
+      Syslog
+      | where TimeGenerated > ago(10m)
+      // The bench's audisp-syslog writes to local6 (hypothesis A2), tagged audisp-syslog — or
+      // audispd, auditd 2's own dispatcher (A3).
+      | where Facility == "local6"
+      | where ProcessName in ("audisp-syslog", "audispd")
+      | where SyslogMessage has "msg=audit("
+      | extend AuditEvent = extract(@"msg=audit\((\d+\.\d+:\d+)\)", 1, SyslogMessage),
+               RecordType = extract(@"(?:^|\s)type=(SYSCALL|EXECVE)\s", 1, SyslogMessage)
+      | where isnotempty(AuditEvent) and isnotempty(RecordType)
+      // A human login's exec as root: its SYSCALL record (A4) carries one of the two keys, an
+      // auid of a human (A9), never unset, and euid 0.
+      | extend Auid = tolong(extract(@"(?:^|\s)auid=(\d+)", 1, SyslogMessage)),
+               Euid = tolong(extract(@"(?:^|\s)euid=(\d+)", 1, SyslogMessage)),
+               Key = extract(@'(?:^|\s)key="([^"]*)"', 1, SyslogMessage)
+      | extend Human = RecordType == "SYSCALL" and Key in ("user_emulation", "root_command")
+                       and Auid >= 1000 and Auid != 4294967295 and Euid == 0
+      // One row per event (Computer, its serial): every distinct SYSCALL and EXECVE record of it,
+      // never one chosen — an intruder root on the VM can write a line at its own event's
+      // serial; two of either make a card, read by the poller (A5).
+      | summarize TimeGenerated = min(TimeGenerated), Humans = countif(Human),
+                  Syscall = make_set_if(SyslogMessage, RecordType == "SYSCALL", 4),
+                  Execve = make_set_if(SyslogMessage, RecordType == "EXECVE", 4)
+                  by Computer, _ResourceId, AuditEvent
+      | where Humans > 0
+      // WL2 (#1370), the bench only: bree's journalctl routine (infra/terraform/scripts/workload.sh,
+      // /etc/cron.d/eregion-workload: `sudo -n journalctl --vacuum-time=14d` every six hours, as
+      // celebrimbor), benign noise kept on purpose for Imladris's pre-observation (WL1). One cron line,
+      // two execs, each one event: sudo itself (setuid: uid 1000, euid 0, key user_emulation), then
+      // journalctl, which sudo runs (uid = euid = 0, key root_command). An event is set aside only
+      // when everything holds: bree (its host name and its resource), one SYSCALL and one EXECVE
+      // record alone (two of either, a line written at its serial, stay a card), the account
+      // celebrimbor by its auid (1000), no terminal (tty=(none): cron's), and one of these two execs
+      // exactly — the program by the kernel's path (exe, which argv[0] cannot hide) under its key
+      // and its uid, and the EXECVE record whole, from its start to its end: argc and every argument,
+      // `journalctl --vacuum-time=14d`, or `sudo -n journalctl --vacuum-time=14d`, nothing after.
+      // argv[0] is the caller's to write: its name or its path, the program is exe's. The arguments
+      // are read one by one (a0, a1…, each in quotes: none of these holds a space or a quote, so the
+      // kernel never writes them in hex). Anything else — another account, a terminal, another
+      // argument or one more, another program, another VM — is a card, as with the shipped rule.
+      | where not(Computer == "vm-celebrimbor-bree"
+            and _ResourceId endswith "/resourcegroups/rg-celebrimbor/providers/microsoft.compute/virtualmachines/vm-celebrimbor-bree"
+            and array_length(Syscall) == 1 and array_length(Execve) == 1
+            and tostring(Syscall[0]) matches regex @"^ *type=SYSCALL msg=audit\([0-9]+\.[0-9]+:[0-9]+\): "
+            and tostring(Syscall[0]) matches regex @" auid=1000 "
+            and tostring(Syscall[0]) matches regex @" euid=0 "
+            and tostring(Syscall[0]) matches regex @" tty=\(none\) "
+            and ((tostring(Syscall[0]) matches regex @" uid=0 "
+                  and tostring(Syscall[0]) matches regex @' exe="/usr/bin/journalctl"'
+                  and tostring(Syscall[0]) matches regex @' key="root_command"'
+                  and tostring(Execve[0]) matches regex @'^ *type=EXECVE msg=audit\([0-9]+\.[0-9]+:[0-9]+\): argc=2 a0="(/usr/bin/)?journalctl" a1="--vacuum-time=14d"$')
+              or (tostring(Syscall[0]) matches regex @" uid=1000 "
+                  and tostring(Syscall[0]) matches regex @' exe="/usr/bin/sudo"'
+                  and tostring(Syscall[0]) matches regex @' key="user_emulation"'
+                  and tostring(Execve[0]) matches regex @'^ *type=EXECVE msg=audit\([0-9]+\.[0-9]+:[0-9]+\): argc=4 a0="(/usr/bin/)?sudo" a1="-n" a2="journalctl" a3="--vacuum-time=14d"$')))
+      | project TimeGenerated, Computer, _ResourceId, AuditEvent, Syscall, Execve
