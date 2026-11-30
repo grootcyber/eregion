@@ -19,8 +19,9 @@ MUTANTS = [
      '        return fact("F3c", "past_cards", etat=VIDE, dit="0 carte(s)", **common)\n'),
     ("M6981", "the dossier in the signal: the signal reaches the model through _build_user_message (DOS3)",
      DOSSIER,
-     "            _write(path, doc)\n        return path.name\n",
-     '            _write(path, doc)\n        signal["dossier"] = path.name\n        return path.name\n'),
+     '        dossier_notice.say(path, doc, "0", doc["compose_a"])\n        return path.name\n',
+     '        dossier_notice.say(path, doc, "0", doc["compose_a"])\n        signal["dossier"] = path.name\n'
+     '        return path.name\n'),
     ("M6982", "a cycle out of scope composed: a control-plane or identity cycle gets a dossier (DOS3)", DOSSIER,
      '    if state.get("dry_run") or not data_plane:\n',
      '    if state.get("dry_run"):\n'),

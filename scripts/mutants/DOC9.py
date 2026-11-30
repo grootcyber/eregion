@@ -15,18 +15,22 @@ MUTANTS = [
 ''',
      '''                    f"({self.campaign_usd:.2f} $ par campagne) — le plafond dur est chez le fournisseur"
 '''),
-    ("M7483", "a count lost says the hard ceiling still holds at the provider's: a limit supposed set (DOC9)", MB,
-     '''                "plus compté : jusqu'à minuit UTC, cette watch peut dépenser de nouveau tout son budget, et rien "
-                "côté Eregion ne borne ce qui l'a été avant. Chez le fournisseur, seul le plafond du palier de "
-                "l'organisation la retient, ou une limite plus basse si l'opérateur en a posé une (recommandé).")
+    ("M7483", "a count lost says the hard ceiling still holds at the provider's: a limit supposed set (DOC9; "
+     "on the card in English since PRT3b)", MB,
+     '''        return (f"The model budget's count, on {day} (UTC): {why}. {said} Beyond it, at the provider's, only "
+                "the organisation's tier cap holds the watch, or a lower limit if the operator set one "
+                "(recommended).")
 ''',
-     '''                "plus compté : le plafond dur reste chez le fournisseur.")
+     '''        return (f"The model budget's count, on {day} (UTC): {why}. {said} The hard ceiling stays at the "
+                "provider's.")
 '''),
-    ("M7484", "a count lost says the breaker still holds what it no longer counts (DOC9)", MB,
-     '''cette watch peut dépenser de nouveau tout son budget, et rien "
-                "côté Eregion ne borne ce qui l'a été avant.''',
-     '''le disjoncteur retient encore ce qui "
-                "a été dépensé avant.'''),
+    ("M7484", "a count lost says the breaker still holds what it no longer counts (DOC9; PRT3b: what the journal "
+     "does not hold)", MB,
+     '''                "What the journal does not hold is not counted: a watch or a planner on another host, or whose "
+                "journal is elsewhere.")
+''',
+     '''                "Everything spent today is counted.")
+'''),
     ("M7485", "the alert's last step says the hard ceiling is at the provider's again (DOC9)", MB,
      '''    "Côté Eregion, ce disjoncteur est la seule borne de la watch ; le fournisseur plafonne au palier de "
     "l'organisation, ou plus bas si l'opérateur a posé une limite sur l'espace de travail de la clé — "
@@ -45,14 +49,17 @@ MUTANTS = [
      "**Une limite chez le fournisseur : recommandée, jamais obligatoire.**",
      "**Le plafond dur est chez le fournisseur : geste de l'opérateur, une fois.**"),
     ("M7489", "the docs forget that a second watch is outside the breaker (DOC9)", OPS,
-     '''- une seconde watch : chaque watch a son propre compte, et deux watches sur la même clé dépensent chacune
-  tout leur budget ;
+     '''- une seconde watch : chaque watch a son propre compte ; deux watches sur le même hôte qui partagent le
+  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (ses
+  appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
+  hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
 ''', ""),
     ("M7490", "only the organisation's « specified API usage limit » read: a limit set on a workspace (« specified "
      "workspace API usage limits ») is a failed cycle (DOC9)", MB,
      '"credit balance", "usage limit", "spend limit")', '"credit balance", "specified api usage limit", "spend limit")'),
-    ("M7491", "the docs no longer say a count file deleted starts from 0 without a card (DOC9)", OPS,
-     "  un fichier effacé, lui, repart à 0 en silence (une ligne de journal n'est même pas écrite).",
-     "  un fichier effacé aussi."),
+    ("M7491", "the docs no longer say a count and its journal deleted together start from 0 (DOC9; PRT3b: one "
+     "of them lost, the day rebuilt)", OPS,
+     "- le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la\n",
+     "- un fichier effacé, aussi : la ligne de démarrage le dit\n"),
 ]
 TESTS = {f"M{n}": _T for n in range(7482, 7492)}

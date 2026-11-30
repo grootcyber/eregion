@@ -26,7 +26,7 @@ tests/unit/test_gate_exceptions.py. The sixth (tour 5): /usr's aliases (M8555), 
 M8536 re-anchored; M8537 retired (journalctl left the allowlist, and its value formats with it). The seventh
 (tour 6): the paths in an allowlist too — /var as a root (M8557), the prefix without its « / » (M8558), the roots not
 checked (M8559), PWD off the roots (M8560); OPEN_TREES's mutants (M8465, M8536, M8555, M8556) now measured as the
-second barrier, a root declared under a tree of the system. M8466 retired (`_SYSTEM` in `_word`: no admitted path lies under those trees any more, equivalent).
+second barrier, a root declared under a tree of the system. M8466 retired (`_SYSTEM` in `_word`: no admitted path lies under those trees any more, equivalent). With PRT3b merged: an exercise ranked with the real (M8596).
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -174,6 +174,8 @@ MUTANTS = [
      "# / , /var, /var/lib, /opt, /var/www…: a card\n", ""),
     ("M8560", "sudo's PWD not held to the roots: PWD=/var, PWD=/opt/app given a motif (PRT3 review, tour 6)", GX,
      '        if key == "PWD" and not allowed_path(value):\n', '        if key == "PWD" and not value.startswith("/"):\n'),
+    ("M8596", "an exercise ranked with the real: it enters the waiting ones, the order of PRT3 rules its lane (PRT3 "
+     "with PRT3b)", DQ, "                ordered = cls != LOW and not exercise\n", "                ordered = cls != LOW\n"),
 ]
 TESTS = {
     "M8390": _T + "test_two_false_alarms_propose_nothing_the_third_does",
@@ -223,4 +225,5 @@ TESTS = {
     "M8558": _T + "test_a_path_under_an_allowed_root_has_a_motif",
     "M8559": _T + "test_never_a_motif_outside_the_allowlist",
     "M8560": _T + "test_never_a_motif_outside_the_allowlist",
+    "M8596": _T + "test_an_exercise_is_never_ranked_it_keeps_its_lane_and_its_part_the_real_keeps_its_order",
 }

@@ -55,6 +55,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 - **Ce que voit le modèle de la décision ne change pas sans un run de bout en bout** (la règle de
   `CLAUDE.md`), sauf un changement de la source du prompt ou de l'outil dont le rendu reste identique
   à l'octet, figé par un test (la dispense d'IR1a, §2.4).
+- **La porte de confiance apprend, sans jamais lire la confiance** (CAL1) : la confiance d'une décision
+  est la médiane de ses tirages ; chaque action a son seuil, tiré des verdicts humains et du banc
+  confirmé ; remonter s'applique seul, baisser attend un humain sur une carte, jamais sous 0,6 ni pour
+  une détection grave ou une levée (§2.7).
 - **La mesure** : le harnais (`make llm-compare`) note l'intégration, le jugement et les erreurs
   surconfiantes, et la latence, les jetons et le coût de chaque appel (HRN1) ; il atteste chaque verrou de dépendances pour le CD d'Imladris (anciennement H0) ; le
   rapport d'observation mesure la calibration sur les cartes jugées (§8).
@@ -252,13 +256,14 @@ sequenceDiagram
     F-->>C: un appel d'outil, ou du texte sans outil
     C-->>D: la réponse
     D->>D: _parse_decision : chaque champ lu pour son type
-    D->>D: gardes, plafond de la règle, attribution, mode
-    opt une action disruptive sur le point de partir seule
+    D->>D: gardes (la porte au seuil appris de l'action, CAL1), plafond de la règle, attribution, mode
+    opt une action disruptive, ou une levée, sur le point de partir seule
         loop GLORFINDEL_DECISION_DRAWS - 1 tirages, en parallèle
             D->>C: le même appel, sans température
             C->>F: outil forcé, s'il est accepté
             F-->>D: un tirage, jugé seul
         end
+        D->>D: la confiance de la décision : la médiane des tirages
         D->>D: accord de tous, sinon unstable_decision
         D->>D: disjoncteur des actions : au-delà de 5 seules en 15 min sur le parc, action_breaker
     end
@@ -271,7 +276,7 @@ sequenceDiagram
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
 - **Les gardes, dans l'ordre du code** (`agent.py:1941-1956`) : la garde exécutable, la porte de
-  confiance, le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
+  confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
@@ -284,7 +289,9 @@ sequenceDiagram
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
   `agent.py:1718-1743`). L'accord ne dépend pas de la confiance du premier tirage
-  (`_apply_agreement_guard`, `agent.py:1746-1774`).
+  (`_apply_agreement_guard`, `agent.py:1746-1774`). Depuis CAL1, la levée (`release_isolation`) paie
+  aussi ses tirages (`_DRAWN_ACTIONS`), et la confiance de la décision est la médiane de ses tirages
+  (§2.7).
 - **Un appel qui échoue**, après ses nouvelles tentatives, fait une carte `cycle_failed`
   (`agent.py:1935-1942`, `_decision_failed`, `agent.py:1796`).
 
@@ -476,7 +483,8 @@ flowchart LR
   B2) : un exercice seulement quand une fenêtre d'injecteur couvre la VM **et** que sa zone, lue par la
   watch, est `bench` ou `twin` ; une source « exercice » en zone `production`, une zone illisible, une
   source inconnue comptent au réel. Une force brute venue d'Internet sur une VM du banc, hors fenêtre, est
-  du réel. Les appels du planificateur d'Annatar restent hors de la porte (son processus n'a pas de garde).
+  du réel. Les appels du planificateur d'Annatar restent hors de la porte (son processus n'a pas de garde) ;
+  la watch les compte dans l'enveloppe des exercices quand il tourne sur son hôte (PRT3b, ci-dessous).
 - **Trois seaux.** Les graves (la classe critique ou grave de `call_class`, la levée après un restore
   comprise) ont une réserve que les ordinaires ne prennent jamais (décision de Jonathan du 24/11) : un
   plancher de 1 $, et 0,50 $ de plus par objet critique — une entrée `priority: essential`
@@ -520,13 +528,55 @@ flowchart LR
   aucune décision valide —, et la watch ralentit (30 s, doublé à chaque
   limite, au plus 300 s) : une grave attend dans sa file, une grave sur un objet critique jamais (le chemin
   du code), une ordinaire devient une carte ; la limite encore, toute grave par le chemin du code.
+- **La part du réel dans la minute (PRT3b, #1316).** Au run du 29/11, l'exercice a pris tout le plafond
+  par minute. Un exercice (la lecture de l'enveloppe, `model_budget.envelope_of`) compte désormais dans la
+  place des basses, quelle que soit sa gravité, jamais dans celle des graves, et prend au plus le plafond
+  (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part du réel appels par minute
+  (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut : la place des graves, la plus grande réserve d'une
+  décision grave ; de 4 au plafond − 1). Une grave réelle trouve toujours sa place à côté
+  des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice réserve tous les
+  appels qu'il peut faire, jamais coupés : la part n'est jamais dépassée, et une décision plus grande
+  qu'elle est une carte qui dit le plafond à poser (en `loop`, 8 appels pour une part de 6 : la watch le dit
+  à son démarrage). Le plafond se relève par `GLORFINDEL_MODEL_CALLS_PER_MIN` (au moins 10, jamais moins), ses
+  appels de plus à la place des basses, celle des graves restant 4. Un exercice retenu par sa part attend s'il est grave, devient une carte s'il est
+  bas, et une carte le dit une fois par épisode (une minute sans retenue le clôt), écrite hors du verrou
+  de la porte (`decision_queue.py`, `DecisionGate._exercise_part`).
+
+```mermaid
+flowchart LR
+    D["une décision<br/>qui demande sa place"] --> X{"un exercice ?<br/>(fenêtre et zone<br/>bench ou twin)"}
+    X -->|"non : le réel"| P1["les bornes de PRT1 :<br/>10 par minute, 6 pour les basses,<br/>4 pour les graves"]
+    X -->|"oui"| E{"dans la place des basses (6),<br/>quelle que soit sa gravité,<br/>et au plus le plafond (10) − la part du réel (4)"}
+    E -->|"place"| P1
+    E -->|"pleine"| H["grave : attend sa file ;<br/>basse : une carte ;<br/>une carte par épisode"]
+    P1 --> M["l'appel au modèle"]
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
+    class D blue
+    class X,E,P1 guard
+    class H warn
+    class M model
+```
+
 - **Le compte survit au redémarrage** (`~/.glorfindel/model_budget.json`) et se remet à zéro à minuit
-  UTC.
+  UTC. **Jamais à zéro en silence** (PRT3b) : chaque appel est aussi une ligne du journal du jour
+  (`runs/glorfindel/model_calls/`, que la watch est seule à écrire ; `glorfindel/model_journal.py`), et le
+  démarrage prend le plus grand des deux, seau par seau. Le compte effacé ou illisible : reconstruit depuis
+  le journal, dit par une carte, une fois ; sans journal du jour : compté plein jusqu'à minuit **hors de la
+  réserve des graves** — les ordinaires en cartes, les exercices en pause, les graves gardent le modèle, le
+  dépassement borné à la réserve. Le journal qui ne s'écrit plus (un disque plein) : le même côté sûr,
+  dit une fois. Une ligne compte au plus 2 $. **Le compte partagé** : deux watches d'un même hôte sur le même journal se comptent
+  l'une l'autre avant chaque décision et chaque appel ; le planificateur d'Annatar écrit ses appels dans
+  son propre répertoire (`runs/annatar/model_spend/`, `eregion_core/model_spend.py`), compté dans les
+  exercices seuls, quoi qu'en dise la ligne.
 - **Côté Eregion, le disjoncteur est la seule borne de la dépense de la watch**, sauf si l'opérateur pose
   une limite chez son fournisseur ; Eregion n'en exige pas. Il ne borne ni le
-  harnais et les séances lancées à la main (chacun son plafond), ni le planificateur d'Annatar (son
-  processus, sans garde), ni une seconde watch (chacune son compte) ; un prix inconnu de LiteLLM compte
-  0,05 $ par appel, et un fichier de compte perdu fait repartir la journée à 0. Le fournisseur plafonne
+  harnais et les séances lancées à la main (chacun son plafond) ; le planificateur d'Annatar et une
+  seconde watch, il les compte sur un même hôte seulement (PRT3b), sans les parts en cours de l'autre
+  watch, et ne refuse jamais l'appel du planificateur ; un prix inconnu de LiteLLM compte 0,05 $ par
+  appel, et seuls le compte et son journal effacés ensemble font repartir la journée à 0. Le fournisseur plafonne
   toujours, au palier de l'organisation (Anthropic : Start 500 $, Build 1 000 $, Scale 200 000 $ par mois
   calendaire, Custom sans plafond), ou plus bas si l'opérateur y pose une limite — recommandé contre les
   abus, jamais obligatoire ; les deux réponses (le 429 du palier, le 400 d'une limite posée) sont lues
@@ -601,6 +651,60 @@ flowchart LR
 Un plafond de la règle se lève par un fait de la détection qu'elle nomme (`lifted_by`), vide pour
 toute règle livrée (`rule_ceiling.py:20-23`). Le détail : [`glorfindel.md`](glorfindel.md), « Le
 plafond par la règle ».
+
+### 2.7 La porte de confiance apprise (CAL1)
+
+La porte ne retient plus sous un seuil fixe : chaque action a le sien, appris sur ce que les humains et
+le banc ont dit des décisions passées, **jamais sur la confiance du modèle** (passe 10, P10-4 ; décisions
+de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFINDEL_CONFIDENCE_THRESHOLD`
+(0,7 par défaut) reste **la base** : tant qu'une tranche n'a pas assez de verdicts, c'est elle.
+
+- **La confiance d'une décision** est la médiane de ses tirages qui proposent son action (`learned_threshold.median`, appelée par
+  `decide` après les tirages), un appel en échec laissé de côté. Avant CAL1, la carte, la ligne du cycle
+  et le rapport lisaient le premier tirage. La porte juge toujours le premier tirage avant de payer les
+  autres, et chaque tirage de confirmation à son tour : l'accord demande que tous passent le seuil, la
+  médiane d'une décision accordée est donc au-dessus, par construction.
+- **La table** : par action (`isolate_vm`, `block_suspicious_ip`, `snapshot`, `release_isolation`) et par
+  tranche de confiance, les cartes jugées, le verdict humain pesant 0,8 et le banc confirmé (VP1) 1,0. La
+  vérité d'une carte se lit par `apprentissage.verite` (ENQ6a) ; un exercice non confirmé n'apprend rien.
+- **Les cibles d'erreur** : isoler 5 %, bloquer 5 %, instantané 20 %, lever 2 %. **L'effectif minimal**
+  d'une tranche, ⌈3 / cible⌉ (60, 60, 15, 150 verdicts pondérés) : la règle de trois.
+- **L'asymétrie** (la même qu'au §3.4 de la note de l'enquête) : trois erreurs pondérées de verdicts humains
+  (quatre « wrong »), le poids du banc hors de ce compte (il ne dit que « right »), dans une tranche
+  remontent le seuil au-dessus d'elle, seul, et c'est dit ; une baisse est une carte qu'un humain accepte.
+- **Le plancher**, 0,6 ; **une détection grave** (une technique grave, une compromission) **et toute levée** ne
+  lisent jamais un seuil abaissé ; une carte illisible est sautée et comptée ; **une table illisible**
+  garde la base, et le dit.
+
+```mermaid
+flowchart TB
+    V["les verdicts humains (0,8)<br/>le banc confirmé, VP1 (1,0)"] --> T["la table par action<br/>et par tranche de confiance"]
+    M["la confiance du modèle"] -. "jamais une vérité" .-> T
+    T --> L{"learned : la plus basse confiance<br/>où l'erreur reste sous la cible,<br/>sur des tranches remplies (⌈3 / cible⌉)"}
+    L -->|"une tranche échoue<br/>(trois erreurs pondérées<br/>de verdicts humains)"| R["remonter : s'applique seul,<br/>dit sur la carte, la ligne, la watch"]
+    L -->|"des tranches tiennent<br/>sous la base"| P["baisser : une carte<br/>threshold_proposal"]
+    P -->|"un humain accepte"| A["le seuil abaissé, jamais sous 0,6 ;<br/>tant que la base et la table le tiennent"]
+    L -->|"rien de rempli,<br/>ou la table illisible"| B["la base (0,7)"]
+    R --> G["la porte de decide,<br/>au seuil de l'action"]
+    A -->|"jamais une détection grave<br/>ni une levée"| G
+    B --> G
+    classDef data fill:#e8e8e8,stroke:#9a9a9a,color:#2b2b2b
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
+    class V,T,B data
+    class L,G guard
+    class R,P,A blue
+    class M model
+```
+
+**Où.** `decide` lit le seuil de l'action du premier tirage (`for_decision`, une ligne : la comparaison de
+la porte ne change pas, le seuil est un nombre qui se dit lui-même sur la carte) ; la passe de la watch
+écrit les propositions chaque minute, sous le verrou des cartes (`passe`) ; la console
+(`/api/thresholds`, l'acceptation) et `glorfindel report` lisent l'état. **Ce que voit le modèle ne change
+pas** : ni le prompt, ni le message, ni l'outil ne disent le seuil. Le détail :
+[`glorfindel.md`](glorfindel.md), « Le seuil appris par action » ; la mesure :
+[`observation.md`](observation.md), « Le seuil appris ».
 
 ---
 
@@ -813,6 +917,9 @@ flowchart LR
   précédent », plus haut ; [`design/memoire.md`](design/memoire.md), §9.5). Le harnais garde les cycles
   du 24/11 et leur ajoute des verdicts ; les clés y choisissent les mêmes cycles. Le passage 1 se
   rejoue tel quel (`docs/operations.md`, « Le harnais des précédents »).
+- **Le passage 1 rejoué, le 27/11** (Jonathan, 123 appels, 1,288 $) : 16/21 sans mémoire, 21/21 sous
+  la distance, 21/21 sous les clés ; 5, 0 et 0 erreurs trop sûres. **EH12 tient sur ce passage** ; le
+  détail au §10.4 et dans [`design/memoire.md`](design/memoire.md), §9.7.
 
 ---
 
@@ -930,7 +1037,7 @@ d'`analysis/triage_cases.py` (`scripts/analysis_eval.py:1-14`).
 Le rapport d'observation compte les cartes jugées par tranche de confiance, par règle et au-dessus du
 seuil de la porte, sans appel au modèle (`glorfindel/calibration.py` ; [`observation.md`](observation.md),
 « Par confiance et par provenance »). C'est la mesure qui dira si le seuil de 0,7 tient sur des données
-réelles.
+réelles. Depuis CAL1, la porte en tire son seuil, action par action, sur les verdicts et le banc (§2.7).
 
 ### 8.5 La dérive du modèle et sa sonde (HRN2)
 
@@ -1326,7 +1433,8 @@ d'aujourd'hui, **à l'octet** — le message de `_build_user_message()`, `_SYSTE
 `tests/unit/test_enquiry_production.py`), et un cycle ne charge aucun module de la boucle. `loop` : la boucle
 d'ENQ4 dans la watch. Toute autre valeur est refusée au démarrage. **`loop` ne s'allume sur Imladris qu'après
 le run de bout en bout de Jonathan** (T1486, puis T1548.003), joint à MEM2 : le modop est dans
-[`operations.md`](operations.md), « L'enquête en production ».
+[`operations.md`](operations.md), « L'enquête en production ». Ce run s'est tenu le 29/11, sur la v0.6.14 ;
+ses chiffres et ses constats sont plus bas, « Le run de bout en bout du 29/11 ».
 
 ```mermaid
 flowchart LR
@@ -1425,6 +1533,61 @@ choisies) ; la mesure ne dit rien des vraies lectures KQL et ARM : le run de bou
 au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet, et les tours de l'enquête
 eux-mêmes ; la ligne de la détection, comme aujourd'hui. Le modèle de menace, §4 :
 [`design/modele-de-menace.md`](design/modele-de-menace.md).
+
+**La séance MEM-H rejouée le 27/11** (le passage 1 seul, après MEM2b ; c'est la mesure d'EH12,
+[`design/memoire.md`](design/memoire.md), §9.7). Jonathan a lancé `make llm-compare
+MODELS=anthropic/claude-sonnet-5-5 RUNS=3 PRECEDENTS=1` : 123 appels, 1,288 $.
+
+| Mémoire | Bonnes décisions | Erreurs trop sûres | Coût par décision |
+|---|---|---|---|
+| aucune | 16/21 | 5 | 0,0196 $ |
+| distance | 21/21 | 0 | 0,0200 $ |
+| clés | 21/21 | 0 | 0,0218 $ |
+
+Aucune dérive par la règle du CD : **EH12 tient sur ce passage**, là où elle ne tenait pas le 24/11
+(18/21 et 3 erreurs trop sûres sous les clés). Les clés rendent d'autres précédents que la distance sur
+5 cas sur 7. La latence d'une décision : 5,0 s en médiane, 11,4 s au p95. EH12 tenue, ENQ5b pouvait allumer
+les clés avec son run de bout en bout (`memoire.md` §9.5) : c'est le run du 29/11, ci-dessous.
+
+**Le run de bout en bout du 29/11** (Jonathan, sur Imladris : la v0.6.14, `GLORFINDEL_ENQUIRY=loop` et la
+mémoire par clés, MEM2). Ce qui est contenu, ce qui reste une carte, et les constats, chacun avec le lot
+qui le traite.
+
+- **T1486, sur gondolin** (en `non_disruptive`) : **détecté en 99,1 s ; l'enquête conclue en 3 tours et
+  13,5 s**, sous T (30 s). ENQ5c tient : `vault_jobs` et `vault_activity` ne sont plus en `echec`, mais
+  en `en_attente`, car la latence déclarée de leur source (300 s) dépasse le moment de décider (environ
+  T + 100 s). Ce sont donc deux trous : la garde de télémétrie retenait l'isolement proposé, et le plafond
+  de la règle le ramenait à l'instantané sans lever la retenue (RDW1). **L'instantané de T1486 ne partait
+  jamais seul en `loop`.** Corrigé depuis sur `main` par ENQ5d (#1301 ; Jonathan, le 29/11 : « Oui, la
+  photo part seule ») : le plafond passe avant la garde de télémétrie, l'instantané part seul, et
+  l'isolement reste une carte qui dit les trous ([`glorfindel.md`](glorfindel.md), « Le plafond par la
+  règle »).
+- **T1548.003** (le 29/11 à 13:31) : **contenu seul**. Glorfindel a isolé la VM en `non_disruptive`, ce
+  que ce mode permet : les actions autonomes partent, seul le destructif est retenu
+  ([`glorfindel.md`](glorfindel.md), « Modes d'autonomie par asset »). L'isolement a été vérifié à
+  13:37:14, environ 6 min après la détection, dont 300 s d'attente de la coupure des sessions.
+- **La mémoire par clés marche** : à 06:45, le modèle retrouve le précédent jugé faux (la routine sudo de
+  bree, ci-dessous) et ne propose plus l'instantané. **Mais il invente l'action `no_action_observe`**,
+  escaladée comme inconnue. L'outil de décision en `loop` devrait contraindre l'action à la liste (une
+  énumération) : un lot à venir.
+- **Le plafond d'appels par minute pris par un exercice** (6 appels, relevé au run) : une décision avec
+  enquête l'a pris pendant l'exercice, et une vraie force brute depuis Internet sur bree, le 28/11 à
+  23:14, n'a pas été décidée (« triage by hand »). Traité par PRT3b (#1316) : une part du plafond réservée
+  au réel, que l'exercice ne prend jamais.
+- **La routine sudo de la VM du banc** : AUD1 tire sur une tâche cron de bree
+  (`sudo journalctl --vacuum-time=14d`). Un instantané a été proposé à 35 %, et jugé « wrong · false
+  alarm ». Traité par PRT3 (#1308) : une exception proposée après 3 fausses alertes, pour 7 jours.
+- **Une détection T1041 non attribuée au début de chaque run** : une exfiltration, à 35 %, attribuée ni
+  à bree ni à gondolin, apparaît juste avant T1486, aux runs du 28/11 et du 29/11. La préparation du
+  scénario réveille une règle réseau. À creuser : aucun lot encore.
+- **La carte « Detection not decided by the model »**, dans To judge, n'avait pas de verdict qui lui
+  convienne (Right, Wrong ou Unsure seulement), et le « Ack » de la carte d'une VM accusait réception de
+  toutes ses escalades. Traité par JUG6 (#1304) : le Skip, un geste par carte, jamais un verdict
+  ([`observation.md`](observation.md), « Passer une carte : Skip »).
+
+Les chiffres d'EH2 en viennent : une enquête en 13,5 s sur les vraies lectures, sous les 30 s de T
+([`design/enquete-raisonnee.md`](design/enquete-raisonnee.md), §12) ; le run a tenu T et N à 30 s et 4 (le
+modop les laisse vides). La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
 
 **Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
 ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.

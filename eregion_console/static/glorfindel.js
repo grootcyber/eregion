@@ -100,6 +100,7 @@ const ESC_LABELS = {
   gate_exception_proposed: 'exception proposed after three false alarms (accept or refuse)',
   gate_exception_broken: 'accepted exception broken (grave technique, other motif or volume)',
   lesson_proposal:     'a lesson that relaxes, proper to this VM (to accept, narrow and dated)',   // ENQ6a
+  threshold_proposal:  'a lower confidence threshold the verdicts hold (to accept, never applied alone)',   // CAL1
 };
 
 // Cards anchored on a VM the detection does not name (an Activity Log row, an identity,
@@ -118,7 +119,7 @@ const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altere
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped',
-  'lesson_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
+  'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
 // A card on an NSG (a quarantine altered, an orphan rule no VM holds) gets an NSG tile.
 function _isNsgId(rid) { return /\/providers\/microsoft\.network\/networksecuritygroups\//i.test(rid || ''); }
@@ -228,6 +229,7 @@ const _ESC_TITLES = {
   gate_exception_proposed: 'Exception proposed — three false alarms (PRT3)',
   gate_exception_broken: 'Exception broken — the detections go to the model again (PRT3)',
   lesson_proposal:      'A lesson that relaxes, to accept — never applied alone (ENQ6a)',
+  threshold_proposal:   'A lower confidence threshold, to accept — never applied alone (CAL1)',
 };
 
 // What a card is about, on one line: technique, confidence, severity (critical stands
@@ -4486,7 +4488,8 @@ function _capabilityHtml(mode) {
       <div class="cap-head" style="color:var(--orange)">Always asks first · irreversible</div>
       ${gated.map(a => `<div class="cap-item">🔒 ${_attr(_capActionLabel(a))}</div>`).join('')}
     </div>
-    <div class="cap-line" style="color:var(--orange);margin-top:8px">⚠ Any action below ${pct}% confidence is escalated anyway.</div>
+    <div class="cap-line" style="color:var(--orange);margin-top:8px">⚠ Any action below ${pct}% confidence is escalated anyway — or below its learned threshold:</div>
+    ${typeof _thresholdCapHtml === 'function' ? _thresholdCapHtml() : ''}
     ${ro ? `<div class="cap-line" style="color:var(--blue)">👁 Observe-only credentials: autonomous actions are recommended but won't actually execute.</div>` : ''}`;
 }
 
@@ -4912,11 +4915,12 @@ function _cardBody(e, vmName) {
     ? `<div style="color:var(--dim);font-size:10px;line-height:1.5;margin-top:3px">${_attr(e.explanation)}</div>` : '';
   // ENQ5b: the enquiry's hypotheses (enquiry_card.js), when the cycle had one.
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(e) : '';
+  const threshold = typeof _thresholdNote === 'function' ? _thresholdNote(e) : '';   // CAL1 (threshold_card.js)
   // DOS6: the dossier of its isolation (dossier_card.js), its line at a glance, its facts folded under it.
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${explanation}${enquiry}${dossier}${_executedDetail(e)}`;
+    ${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays
@@ -5473,6 +5477,7 @@ const ACTIONS = {
   refuseProposed,                                 // VP1: a verdict proposed on an exercise card refused (its Confirm: confirmProposedIn)
   answerException,                                // PRT3: an exception of the gate accepted or refused
   judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)
+  acceptThreshold,                                // CAL1: a lower threshold the verdicts hold, accepted (threshold_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
   dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },   // DOS6: kept unfolded across redraws

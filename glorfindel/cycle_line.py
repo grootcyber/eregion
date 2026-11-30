@@ -15,6 +15,8 @@ What it writes (`decision_fields`, merged into the line by `agent._write_debug_r
   `decision_draws_required` (0 when GLORFINDEL_DECISION_DRAWS is malformed), the settings as they stand
   at the cycle's end (the environment of the watch, read again — no line in the graph's state);
   `glorfindel_version`, `{ref, revision, package}` (`eregion_core/version.py`);
+- on a decision of the model: `threshold_applied` (CAL1), the threshold the gate applied to its action — the
+  base, raised alone by the calibration, or lowered as a human accepted —, its source, what the table said;
 - on a detection: `rule_fingerprint`, the rule that detected and the first eight hex characters of the
   sha256 of the query that fired — the one the RulePoller of this process loaded (`note_polled`), never
   the rules on disk since; a polled `detection_query`; else the rules on disk (`rule_fingerprint`) — a
@@ -146,6 +148,10 @@ def decision_fields(state: dict) -> dict:
         out["decision_model"] = str(state["decision_model"])
         out["decision_sampling"] = sampling(state)
         out["confirming_sampling"] = dict(CONFIRMING_SAMPLING)
+    if isinstance(state.get("threshold"), dict):
+        # CAL1 (#1323): the threshold the gate applied to this decision's action — the base, raised alone by
+        # the calibration, or lowered as a human accepted —, its source and what the table said.
+        out["threshold_applied"] = dict(state["threshold"])
     try:
         out.update(settings())
     except Exception as exc:              # the settings never cost the line

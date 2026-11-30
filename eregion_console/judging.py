@@ -111,3 +111,29 @@ async def learned() -> dict:
         return apprentissage.vue_humaine()
     except Exception as exc:              # an unreadable store: said, never an empty base
         return {"error": f"the enquiry's base cannot be read ({type(exc).__name__})"}
+
+
+# CAL1 (#1323; docs/observation.md, « Le seuil appris »): the confidence threshold learned per action, read only,
+# and a lowering the calibration holds accepted on its card — the same path as a card's verdict
+# (glorfindel/learned_threshold.py), never a write to Azure. Raising applies alone, in decide; never here.
+
+@router.get("/api/thresholds")
+async def thresholds() -> dict:
+    """Each action's threshold as the gate applies it, its target, its minimal count, its bands — read only."""
+    from glorfindel import learned_threshold
+    try:
+        return learned_threshold.state()
+    except Exception as exc:              # never an empty state: said
+        return {"error": f"the learned threshold cannot be read ({type(exc).__name__})"}
+
+
+@router.post("/api/escalations/{esc_id}/threshold/accept")
+async def accept_threshold(esc_id: str, body: dict) -> dict:
+    """A lower threshold the calibration holds for one action, accepted — held again to the table, the base and
+    the floor."""
+    from glorfindel import learned_threshold
+    try:
+        e = learned_threshold.accept(esc_id, str((body or {}).get("note", ""))[:300])
+    except (KeyError, ValueError) as exc:
+        return {"error": str(exc).strip("'")}
+    return {"ok": True, "action": e["threshold"]["action"], "vers": e["threshold"]["vers"]}

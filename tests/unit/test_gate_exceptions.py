@@ -1058,3 +1058,37 @@ def test_a_path_under_an_allowed_root_has_a_motif(command):
     assert gx.motif_of(_line("PWD=/var/backups ; USER=root ; ", command)) is not None, command
     assert all(allowed_path(r) for r in ALLOWED_ROOTS)
     assert not any(allowed_path(p) for p in ("/", "/var", "/var/lib", "/opt", "/srvx", "/mntfoo", "/var/backupsx"))
+
+
+def _exercise(data: dict) -> dict:
+    """A detection of an exercise, as PRT3b's tests mark it (`exercise_of` reads the context's word here)."""
+    return {**data, "context": {**data["context"], "src": "exercise"}}
+
+
+def test_an_exercise_is_never_ranked_it_keeps_its_lane_and_its_part_the_real_keeps_its_order(monkeypatch):
+    """PRT3 with PRT3b: the order ranks the real graves only. An exercise that waits never enters the waiting ones,
+    never holds a real one back, and a real grave is never held behind it."""
+    monkeypatch.setattr(dq, "exercise_of", lambda data: (data.get("context") or {}).get("src") == "exercise")
+    clock = _Clock()
+    gate = DecisionGate(clock=clock)
+    # Three real graves in flight take nine calls of the ten: the low class's room is empty, so an exercise passes
+    # its part (PRT3b) and meets the ceiling itself — where the order of PRT3 would rank it, and must not.
+    flight = [(_ransomware(vm=_vm(f"vm-real-{i}")), (1, 0)) for i in (5, 6, 7)]
+    flight = [(data, gate.admit(data, order=order)[2]) for data, order in flight]
+    assert all(ticket for _, ticket in flight)                                       # in flight
+    real = _ransomware(vm=_vm("vm-real-2"))
+    exercise = _exercise(_ransomware(vm=_vm("vm-ex-1")))
+    assert gate.admit(real, order=(1, 0))[0] == "wait"              # the ceiling: the real one is ranked
+    assert gate.admit(exercise, order=(1, 1))[0] == "wait"          # and the exercise waits in its lane
+    assert list(gate._waiting) == [gate._ident(real)]               # never among the waiting ones
+    for data, ticket in flight:                                      # they end, no call made: the room comes back
+        gate.spent(data, {"signal": data}, ticket)
+    clock.t += dq.IN_FLIGHT_RECHECK_S                                # the real one due back now
+    kind, _why, _ticket = gate.admit(exercise, order=(1, 1))         # ranked behind the real, were it ranked
+    assert kind != "order"                                           # never ranked, whatever its order
+    kind, _why, ticket = gate.admit(real, order=(1, 0))
+    assert kind == "" and ticket                                     # never held behind the exercise
+    # The real's part of PRT3b holds with the order: a real ordinary beside an exercise is never ranked.
+    assert gate.admit(_sudo(vm=_vm("vm-low-9"), sid="9"))[0] != "order"
+    assert gate.real_per_min == dq.real_calls_per_min(gate.per_min, gate.low_per_min)
+

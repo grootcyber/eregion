@@ -60,6 +60,29 @@ class LocalReads:
                                    f"card (to accept, narrow and dated), {len(done['fermees'])} closed, their "
                                    "verdicts withdrawn[/dim]")
 
+    def _calibrate(self) -> None:
+        """CAL1 (#1323): every minute, the threshold learned per action from the verdicts and the bench
+        (glorfindel/learned_threshold.py): a lowering the table holds proposed on a card, one no longer held
+        closed, and a raise — applied alone by `decide` — said when it changes. Local files only; the model
+        sees nothing of it. Never in --dry-run (the cards are the watch's own state)."""
+        if self.dry_run:
+            return
+        from glorfindel import learned_threshold
+        done = learned_threshold.passe()
+        raised = done["remontes"]
+        lines = [f"Learned threshold: {a} raised alone to {learned_threshold.pct(v)} (its verdicts past its target)"
+                 for a, v in sorted(raised.items()) if getattr(self, "_raised_said", {}).get(a) != v]
+        lines += [f"Learned threshold: {a} back to the base" for a in sorted(getattr(self, "_raised_said", {}))
+                  if a not in raised]
+        self._raised_said = dict(raised)
+        if done["cartes"] or done["fermees"]:
+            lines.append(f"Learned threshold: {len(done['cartes'])} lowering(s) proposed on a card (to accept), "
+                         f"{len(done['fermees'])} closed, no longer held by the verdicts")
+        if lines:
+            with self._output_lock:
+                for line in lines:
+                    self.console.print(f"[dim]{_outside(line)}[/dim]")
+
     def _judge_drill(self) -> None:
         """DRL1b (#613): every minute, the drill of the week judged — its last occurrence's verdict,
         the absence alarm, by the code over what this host pulled (glorfindel/drill_watch.py), kept for

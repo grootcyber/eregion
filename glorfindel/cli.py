@@ -1227,7 +1227,7 @@ def report(since_text: str, as_json: bool):
     """What the observation measured: the operator's verdicts on Glorfindel's
     recommendations, and the false rate of the disruptive ones (isolate, block)."""
     import json as _json
-    from glorfindel import escalations, expected_sudo, gate_cli, gate_exceptions, verdict_cause
+    from glorfindel import escalations, expected_sudo, gate_cli, gate_exceptions, learned_threshold, verdict_cause
     since = _since(since_text)
     r = escalations.observation_report(since)
     # ADM1: the administrators' sudo that opened no card — counted, never silent.
@@ -1255,6 +1255,7 @@ def report(since_text: str, as_json: bool):
     if r["cards"] and r["judged"] < r["cards"]:
         console.print(f"[dim]{r['cards'] - r['judged']} card(s) not judged: glorfindel verdict <id> right|wrong|unsure[/dim]")
     _print_confidence(r)
+    console.print("\n".join(_esc_markup(x) for x in learned_threshold.lines(r.get("thresholds"))))   # CAL1
     b = r.get("blocks") or {}
     if b.get("cards"):
         console.print(f"Block recommendations: {b['cards']} card(s) for {b['distinct_ips']} distinct IP(s)")
