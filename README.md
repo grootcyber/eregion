@@ -451,7 +451,7 @@ Three modes, resolved per asset. The default is intentionally conservative.
 | Mode | Behavior |
 |------|----------|
 | `human_only` | Everything escalated as a recommendation — no autonomous action, including reversible ones. Default. |
-| `non_disruptive` | Historical behavior: reversible actions (`isolate_vm`, `block`, `snapshot`) run autonomously; destructive always gated. |
+| `non_disruptive` | The four autonomous actions — isolate (`isolate_vm`), block an address (`block_suspicious_ip`), snapshot, lift the isolation (`release_isolation`) — run alone; only the destructive ones (delete, wipe, restore) wait for a human. An isolation is not a card because of this mode: when it becomes one, a guard held it and the card names it (the confidence, the rule's ceiling, the telemetry, the breaker of the actions…). |
 | `full_auto` | Deferred — value rejected by config validation. |
 
 Modes resolve per asset via `glorfindel-config.yaml` (fnmatch pattern matching, case ignored as Azure ignores it in a VM's name; tied entries that disagree give the most prudent mode). Run `non_disruptive` on test VMs, `human_only` on production assets, in the same `watch` session.
