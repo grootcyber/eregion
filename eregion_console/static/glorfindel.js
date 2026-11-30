@@ -2704,9 +2704,10 @@ const _faultSeen = new Map();
 function _glorfindelFaults() {
   const out = [], det = _cfgData && _cfgData.detection;
   if (det && det.inert) {
-    const rules = Array.isArray(det.rules) ? det.rules : [];
-    const why = !(_cfgData.monitoring_backends || []).length ? 'no backend' : rules.length && rules.every(r => !r.enabled) ? 'every rule off' : 'no rule reaches a backend';
-    out.push({ key: 'inert', mods: ['d'], word: `inert, ${why}`, why });
+    // The server's reason (detection_rules.inert_reason): a rule loaded and off is one whose backend resolved no
+    // workspace, never one turned off in the file — the page never guesses it from `enabled`.
+    const why = Object.hasOwn(_INERT_WHY, det.inert_reason) ? det.inert_reason : '';
+    out.push({ key: 'inert', mods: ['d'], word: `inert, ${_INERT_WHY[why][0]}`, why });
   }
   const audit = _auditStale || (_auditData && _auditData.error);
   if (audit) out.push({ key: 'audit', mods: ['p', 'r'], word: 'not audited', why: String(audit) });
@@ -2715,17 +2716,24 @@ function _glorfindelFaults() {
   for (const x of out) { if (!_faultSeen.has(x.key)) _faultSeen.set(x.key, now); x.since = _faultSeen.get(x.key); }
   return out;
 }
-const _FAULT_FIX = {
-  'no backend': 'a monitoring backend in glorfindel-config.yaml — a Log Analytics workspace the watch can read (monitoring.backends) —, then restart the watch.',
-  'every rule off': 'turn on a rule in detection_rules.yaml (enabled: true), then restart the watch.',
-  'no rule reaches a backend': 'name each rule\'s backend among those of glorfindel-config.yaml (monitoring.backends), then restart the watch.',
+// Each reason the server gives: its word on the label, its head in the card, what to fix — the keys as the config has
+// them (`monitoring_backends`, a section of glorfindel-config.yaml: a key it does not know is refused).
+const _INERT_WHY = {
+  no_backend: ['no backend', 'no monitoring backend resolved',
+    'a monitoring backend in glorfindel-config.yaml — a Log Analytics workspace the watch can read, under monitoring_backends —, then restart the watch.'],
+  no_rule: ['no rule loaded', 'no rule loaded',
+    'turn a rule back on in detection_rules.yaml (enabled: true, or out of its layer\'s disable), then restart the watch.'],
+  no_rule_reaches_a_backend: ['no rule reaches a backend', 'no rule reaches a backend',
+    'give each rule a backend of monitoring_backends in glorfindel-config.yaml whose workspace resolves (a rule whose backend resolves none is turned off as it loads), then restart the watch.'],
+  '': ['no rule can poll', 'no rule can poll',
+    'a monitoring backend under monitoring_backends in glorfindel-config.yaml, and a rule that reaches it, then restart the watch.'],
 };
 function _faultBlock(x) {
   const seen = `seen by this page since ${_attr(fmtTime(x.since))}`;
   if (x.key === 'inert') {
-    const what = { 'no backend': 'no monitoring backend resolved', 'every rule off': 'every rule is off' }[x.why] || 'no rule reaches a backend';
+    const [, what, fix] = _INERT_WHY[Object.hasOwn(_INERT_WHY, x.why) ? x.why : ''];
     return `<div class="sky-fault d"><b>⚠ Inert — ${_attr(what)}</b><span class="sky-fault-x">No rule can poll: nothing is detected, on any resource · ${seen}.</span>`
-      + `<span>To fix: ${_attr(_FAULT_FIX[x.why] || _FAULT_FIX['no rule reaches a backend'])}</span></div>`;
+      + `<span>To fix: ${_attr(fix)}</span></div>`;
   }
   const kept = _auditStale ? `the cards show the read of ${_attr(fmtTime(_auditLastRun))}` : 'every card\'s checks and addresses unknown';
   return `<div class="sky-fault o"><b>⚠ Readiness audit not read</b><span class="sky-fault-x">${_attr(x.why)} — ${kept} · ${seen}.</span>`

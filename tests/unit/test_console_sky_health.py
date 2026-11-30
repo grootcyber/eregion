@@ -14,8 +14,11 @@ the page's functions run as they are (tests/unit/js_engine.py). No browser, no n
 """
 from __future__ import annotations
 
+import html as _html
 import json
 from pathlib import Path
+
+import pytest
 
 from tests.unit import js_engine
 
@@ -140,7 +143,7 @@ const again = _glorfindelFaults();
 emit(JSON.stringify({ faults: first, same_since: first.map(f => f.since).join() === again.map(f => f.since).join(),
                       d: _skyPanelHtml({ m: 'd' }, m), p: _skyPanelHtml({ m: 'p' }, m), g: _skyPanelHtml({ g: 1 }, m) }));
 """
-_FNS = js_engine.take(JS, "_attr", "fmtTime", "_faultSeen", "_glorfindelFaults", "_FAULT_FIX", "_faultBlock", "_hmOf",
+_FNS = js_engine.take(JS, "_attr", "fmtTime", "_faultSeen", "_INERT_WHY", "_glorfindelFaults", "_faultBlock", "_hmOf",
                       "_detectFacts", "_skyPanelHtml")
 
 
@@ -154,40 +157,87 @@ _RULES = [{"name": "ssh-brute-force", "enabled": True, "last_poll": "", "last_er
           {"name": "sudo", "enabled": True, "last_poll": "not a time", "last_error": ""}]
 
 
+def _inert(reason: str) -> dict:
+    return {"detection": {"inert": True, "inert_reason": reason, "rules": _RULES}, "monitoring_backends": []}
+
+
 def test_the_detection_inert_and_the_audit_not_read_are_glorfindel_s_faults():
     """M8735: the detection inert not a fault. M8736: the audit kept from before, its read failing, not said."""
-    got = _page({"detection": {"inert": True, "rules": _RULES}, "monitoring_backends": []}, stale="timeout (20s)",
-                audit={"audits": [{"vm": "x"}]})
+    got = _page(_inert("no_backend"), stale="timeout (20s)", audit={"audits": [{"vm": "x"}]})
     assert [(f["key"], f["mods"], f["word"]) for f in got["faults"]] == [
         ("inert", ["d"], "inert, no backend"), ("audit", ["p", "r"], "not audited")]
-    off = _page({"detection": {"inert": True, "rules": [{**_RULES[0], "enabled": False}]}, "monitoring_backends": [{"name": "law-a"}]})
-    assert off["faults"][0]["word"] == "inert, every rule off"
-    unresolved = _page({"detection": {"inert": True, "rules": _RULES}, "monitoring_backends": [{"name": "law-a"}]})
-    assert unresolved["faults"][0]["word"] == "inert, no rule reaches a backend"
     never = _page({"detection": {"inert": False}}, audit={"audits": [], "error": "HTTP 502"})
     assert [f["key"] for f in never["faults"]] == ["audit"]
 
 
+def test_the_reason_is_the_server_s_never_guessed_from_a_rule_off():
+    """M8751 (review of Driver): a rule loaded and off — its backend resolved no workspace — read as « every rule off »:
+    the card said to turn a rule on, which fixes nothing. The page says the server's reason, and its fix."""
+    for reason, word, fix in (
+            ("no_backend", "inert, no backend", "To fix: a monitoring backend in glorfindel-config.yaml — a Log Analytics workspace the watch can read, under monitoring_backends"),
+            ("no_rule", "inert, no rule loaded", "To fix: turn a rule back on in detection_rules.yaml (enabled: true"),
+            ("no_rule_reaches_a_backend", "inert, no rule reaches a backend", "To fix: give each rule a backend of monitoring_backends in glorfindel-config.yaml whose workspace resolves"),
+            ("toString", "inert, no rule can poll", "To fix: a monitoring backend under monitoring_backends in glorfindel-config.yaml, and a rule that reaches it")):
+        got = _page({**_inert(reason), "monitoring_backends": [{"name": "law-a"}]})
+        assert got["faults"][0]["word"] == word, reason
+        assert fix in _html.unescape(got["d"]), reason
+    # Whatever its rules say of themselves: a rule off with backends there is never « every rule off ».
+    off = _page({"detection": {"inert": True, "inert_reason": "no_rule_reaches_a_backend", "rules": [{**_RULES[0], "enabled": False}]},
+                 "monitoring_backends": [{"name": "law-a"}]})
+    assert off["faults"][0]["word"] == "inert, no rule reaches a backend"
+
+
+def test_the_server_says_why_no_rule_can_poll(tmp_path):
+    """M8752: the reason the console shows, from what the loader made of the rules (detection_rules.inert_reason)."""
+    from glorfindel.detection_rules import DetectionRule, MonitoringBackend, inert_reason, load_config
+    rule = lambda ws, enabled=True: DetectionRule(name="r", source="azure_monitor", workspace_id=ws, query="q",   # noqa: E731
+                                                  ttp="T1486", resource_id="", enabled=enabled)
+    law = MonitoringBackend(name="law-a", type="azure_monitor", workspace_id="ws-a")
+    assert inert_reason([rule("ws-a")], [law]) == ""
+    assert inert_reason([], []) == inert_reason([rule("", enabled=False)], []) == "no_backend"
+    assert inert_reason([], [law]) == "no_rule"
+    assert inert_reason([rule("", enabled=False)], [law]) == "no_rule_reaches_a_backend"
+    # As the loader leaves it: two workspaces, a rule naming neither — loaded, turned off, its backend there.
+    f = tmp_path / "rules.yaml"
+    f.write_text("monitoring_backends:\n"
+                 "  - name: law-a\n    type: azure_monitor\n    workspace_id: ws-a\n"
+                 "  - name: law-b\n    type: azure_monitor\n    workspace_id: ws-b\n"
+                 'rules:\n  - name: disk-write\n    ttp: T1486\n    assets: [auto]\n    query: "Perf | limit 1"\n')
+    cfg = load_config(f)
+    assert [r.enabled for r in cfg.rules] == [False] and inert_reason(cfg.rules, cfg.backends) == "no_rule_reaches_a_backend"
+
+
+def test_the_console_s_config_carries_the_reason():
+    """M8754: the reason left out of /api/config — the card falls back to « no rule can poll »."""
+    pytest.importorskip("fastapi")
+    from .console_client import console
+    det = console().get("/api/config").json()["detection"]
+    # The suite's: the shipped rules, no glorfindel-config.yaml (conftest) — no monitoring backend.
+    assert det["inert"] is True and det["inert_reason"] == "no_backend"
+
+
 def test_a_silent_workspace_is_its_satellite_s_never_the_centre_s():
     """LOGF1: a log source silent or unreachable is said on its satellite (its ring red), never a fault of Glorfindel."""
-    got = _page({"detection": {"inert": False, "rules": _RULES}, "monitoring_backends": [{"name": "law-dev", "reachable": False}]})
+    got = _page({"detection": {"inert": False, "inert_reason": "", "rules": _RULES}, "monitoring_backends": [{"name": "law-dev", "reachable": False}]})
     assert got["faults"] == []
     assert "nothing wrong with Glorfindel itself" in got["g"]
 
 
 def test_a_fault_s_since_is_when_this_page_first_saw_it():
     """M8737: the « since » taken again at each read: always « now »."""
-    got = _page({"detection": {"inert": True, "rules": _RULES}, "monitoring_backends": []})
+    got = _page(_inert("no_backend"))
     assert got["same_since"] and got["faults"][0]["since"].endswith("Z")
 
 
 def test_the_module_s_card_says_what_since_when_how_to_fix_and_what_it_reaches():
-    """M8738: DETECT's card without its fault."""
-    got = _page({"detection": {"inert": True, "rules": _RULES}, "monitoring_backends": []})
+    """M8738: DETECT's card without its fault. M8753 (review of Driver): the fix naming a key the config refuses
+    (`monitoring.backends`) — the operator would write a config refused at its load."""
+    got = _page(_inert("no_backend"))
     d = got["d"]
     assert '<div class="sky-fault d"><b>⚠ Inert — no monitoring backend resolved</b>' in d
     assert "No rule can poll: nothing is detected, on any resource · seen by this page since " in d
     assert "To fix: a monitoring backend in glorfindel-config.yaml" in d and "then restart the watch." in d
+    assert "under monitoring_backends" in d and "monitoring.backends" not in JS                 # the config's own key
     assert ("<span>Backends</span><span>none resolved</span><span>Rules</span><span>2 loaded · none can poll</span>"
             "<span>Last poll</span><span>?</span><span>Reaches</span><span>0 of 3 resources — nothing watched</span>") in d
     assert d.index("sky-fault") < d.index("DETECT block")                     # the fault first, the block under it
@@ -196,8 +246,7 @@ def test_the_module_s_card_says_what_since_when_how_to_fix_and_what_it_reaches()
 
 def test_two_faults_the_centre_s_card_lists_them():
     """M8739: the centre's card without the faults."""
-    got = _page({"detection": {"inert": True, "rules": _RULES}, "monitoring_backends": []}, stale="timeout (20s)",
-                audit={"audits": [{"vm": "x"}]})
+    got = _page(_inert("no_backend"), stale="timeout (20s)", audit={"audits": [{"vm": "x"}]})
     g = got["g"]
     assert '<div class="sky-panel-name">GLORFINDEL</div><div class="sky-panel-dim">watch · 4s ago · 2 to look at</div>' in g
     assert g.index("⚠ Inert") < g.index("⚠ Readiness audit not read")
@@ -208,7 +257,7 @@ def test_two_faults_the_centre_s_card_lists_them():
 def test_what_comes_from_outside_is_never_written_raw():
     """M8732: the audit's reason written raw — it comes from the server, or a proxy's answer."""
     bad = "<img src=x onerror=alert(1)>"
-    got = _page({"detection": {"inert": True, "rules": [{**_RULES[0], "last_poll": bad}]}, "monitoring_backends": []},
+    got = _page({"detection": {"inert": True, "inert_reason": "no_backend", "rules": [{**_RULES[0], "last_poll": bad}]}, "monitoring_backends": []},
                 audit={"audits": [], "error": bad}, backends=[{"id": "nb-x", "name": bad}])
     for card in (got["d"], got["p"], got["g"]):
         assert "<img" not in card

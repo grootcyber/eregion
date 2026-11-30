@@ -10,7 +10,7 @@ feed over To judge (M8260), the circle never smaller, a line cut beside it (M826
 drawing not following the lists (M8263), a tile's card over a list when there is room between them (M8264); from the
 relecture, out of the sky the
 drawing left at the right and smaller (M8297), the drawing aligned and its labels read before it is drawn (M8298).
-M8248–M8264, M8297 and M8298 (M8265 and M8296, the bands' place, gone with the bands: GRD2), measured by tests/unit/test_console_sky_feed.py.
+M8248–M8264, M8297 and M8298 (M8265 and M8296 retired by GRD2, #1365), measured by tests/unit/test_console_sky_feed.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -57,6 +57,8 @@ MUTANTS = [
      "InfraSkyDraw.align(L.align, L.padY);", "InfraSkyDraw.align(L.align);"),
     ("M8264", "a tile's card over a list when there is room between them (SKY7)", SKY_JS,
      "    const byLists = (avoid || []).flatMap(o => [[o.x, o.y + o.h + gap], [o.x, o.y - h - gap]]);", "    const byLists = [];"),
+    # M8265 and M8296 (on a small screen, the bands over To judge, over a feed wider than it) retired by GRD2 (#1365): no
+    # band over the sky any more — Glorfindel's health said at its centre, the bands' place gone (scripts/mutants/GRD2.py).
     ("M8297", "out of the sky, the drawing left at the right and smaller: 24 px of nothing on a phone (SKY7, relecture)", GF_JS,
      "    if (typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.align('xMidYMid', 0);  // the drawing centred, at its size\n", ""),
     ("M8298", "the drawing aligned and its labels read before it is drawn: at its first drawing, another group by (SKY7, relecture)", GF_JS,

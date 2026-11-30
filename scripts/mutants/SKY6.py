@@ -1,7 +1,7 @@
 """SKY6 (#1268): the lists in the sky — on a desktop, the 360° without the column, To judge, the feed and the legend in
 the room the circle leaves, the bubble (Jonathan, 27/11, on the mockup v26). Each mutant takes a piece back:
 - the lists' places: always the wide window's (M8140), a corner not narrowed to its room (M8141), the legend at
-  its full width over the orbit (M8142); the bands' place (M8143) gone with the bands (GRD2);
+  its full width over the orbit (M8142); M8143 (the bands at the sky's left edge) retired by GRD2 (#1365);
 - the bubble's and the card's places: the bubble on its inner side first (M8144), over the lists (M8145), the
   card over them (M8146);
 - the column's nodes: left in the sky for the table (M8147), never given back to the column (M8148), the sky's
@@ -35,6 +35,8 @@ MUTANTS = [
     ("M8142", "the legend at its full width in a wide window, over the orbit's labels (SKY6)", SK_JS,
      "      const lg = corner('legend', false, Math.min(1100, box.w - 2 * EDGE), 14, ww);",
      "      const lg = { w: Math.min(1100, box.w - 2 * EDGE), h: heightOf('legend', Math.min(1100, box.w - 2 * EDGE)) };"),
+    # M8143 (the bands at the sky's left edge, under the feed) retired by GRD2 (#1365): no band over the sky any more —
+    # Glorfindel's health said at its centre, #sky-bands and its place in InfraSky.skyLists gone (scripts/mutants/GRD2.py).
     ("M8144", "the bubble on its target's inner side first, toward Glorfindel (SKY6)", SK_JS,
      "const out = right ? t.x + t.w + gap : t.x - w - gap, inn = right ? t.x - w - gap : t.x + t.w + gap;",
      "const inn = right ? t.x + t.w + gap : t.x - w - gap, out = right ? t.x - w - gap : t.x + t.w + gap;"),

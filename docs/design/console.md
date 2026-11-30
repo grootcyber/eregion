@@ -1683,8 +1683,13 @@ disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727,
 inerte et l'audit non lu « concernent Glorfindel, donc ça devrait aller au centre » ; quatre propositions (A l'anneau
 orange, B l'arc concerné, C le halo, D la pastille), puis, retenu : **E1 au repos, E′ au clic**. Et, à sa question « le
 module ou le nœud ? » : au centre, les défauts de Glorfindel lui-même ; sur un satellite, ceux d'une source.
-- **Les défauts** (`_glorfindelFaults`) : la **détection inerte** (`detection.inert` : aucun backend de surveillance
-  résolu, toutes les règles éteintes, ou aucune règle qui atteint un backend — dit tel quel) touche DETECT ; l'**audit
+- **Les défauts** (`_glorfindelFaults`) : la **détection inerte** touche DETECT, sa raison dite par le serveur
+  (`detection.inert_reason`, `detection_rules.inert_reason`) — aucun backend dans `monitoring_backends`, aucune règle
+  chargée (chacune `enabled: false` dans le fichier, ou dans le `disable` de sa couche), ou aucune règle qui atteint un
+  backend. Jamais devinée par la page depuis `enabled` (relecture de Driver) : le chargeur éteint une règle
+  `azure_monitor` dont le backend ne résout aucun workspace, et une règle éteinte dans le fichier n'est pas chargée —
+  une règle chargée et éteinte n'est donc jamais une règle à rallumer. Chaque « To fix » nomme les clés de la config
+  telles qu'elle les lit (`monitoring_backends`, une section de premier niveau : une clé inconnue est refusée). L'**audit
   de préparation non lu** (le dernier bon gardé, sa lecture qui échoue ; ou jamais lu) touche PROTECT et RECOVER, leurs
   contrôles et leurs adresses. Leur « depuis » : quand cette page les a vus la première fois — le serveur ne date ni
   l'un ni l'autre ; dit « seen by this page since ».
@@ -1708,8 +1713,9 @@ plus, au repos puis au clic : les arcs en pointillé, la pastille « ⚠1 » pui
 étiquettes et la bonne carte (DETECT, puis le centre) ; aucune liste sous une autre, aucun défilement horizontal,
 aucune erreur JS. Au téléphone, la carte monte en feuille ; la pastille y fait 14 px, comme le reste du dessin à
 390 px. Tests : `tests/unit/test_console_sky_health.py` (le dessin monté sur un DOM du test, un clic donné à son
-propre écouteur ; les défauts et les cartes de la page) ; mutants M8728–M8740 (`scripts/mutants/GRD2.py`) ; M7994,
-M8011 et M8189 réancrés.
+propre écouteur ; les défauts et les cartes de la page ; la raison du serveur et `/api/config`) ; mutants M8728–M8740,
+et M8751–M8754 pour la relecture (`scripts/mutants/GRD2.py`) ; M7994, M8011 et M8189 réancrés ; M8143, M8265 et M8296
+retirés par GRD2 (#1365).
 
 **Une seule fenêtre par VM, qui juge ; le Skip ; ce qui aide à juger (JUG6, #1304, 29/11).** Jonathan, sur Imladris : dans
 les détails d'une tuile, « to judge ▸ » ne faisait rien dans le ciel (JUG5) ; on ne pouvait pas acquitter sans juger ; et la
