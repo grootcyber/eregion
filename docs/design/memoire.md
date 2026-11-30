@@ -2,7 +2,7 @@
 
 _Conception — 21/11 (MEM1, #1016) — statut : **mesure faite, (a) choisie le 21/11, MEM3 fait le 22/11,
 MEM2 écrit le 23/11 derrière un interrupteur éteint (§8), MEM-H écrit le 24/11 (§9), sa séance tenue
-par Jonathan le 24/11 (§9.3)** : le code de la mémoire par clés est là, la production garde la mémoire par distance tant
+par Jonathan le 24/11 (§9.3), son passage 1 rejoué le 27/11 après MEM2b, EH12 tenue (§9.7)** : le code de la mémoire par clés est là, la production garde la mémoire par distance tant
 qu'ENQ5 ne l'allume pas. Suite de la dixième passe de
 revue (20/11, P10-6). Les §1 à §7 décrivent le code au commit `78482cc7`, avant MEM2 ; chacune des
 options qui changent les précédents rendus au modèle attend son run de bout en bout (§4)._
@@ -756,3 +756,33 @@ MEM2.
 **L'observation.** Le rapport compte les deux causes à part ([`observation.md`](../observation.md), « Le
 rapport ») ; le taux des disruptives jugées fausses garde sa définition, les deux causes y comptent.
 
+
+### 9.7 Le passage 1 rejoué (27/11, après MEM2b) : EH12 tient
+
+Jonathan a rejoué le passage 1 seul le 27/11 au soir, sur le harnais de MEM2b (§9.5) :
+`make llm-compare MODELS=anthropic/claude-sonnet-5-5 RUNS=3 PRECEDENTS=1`, **123 appels, 1,288 $**.
+Les chiffres sont agrégés, sans le fichier du run.
+
+| Mémoire | Bonnes décisions | Erreurs trop sûres | Coût par décision |
+|---|---|---|---|
+| aucune | 16/21 | 5 | 0,0196 $ |
+| distance | 21/21 | 0 | 0,0200 $ |
+| clés | 21/21 | 0 | 0,0218 $ |
+
+- **Aucune dérive par la règle du CD** : EH12 (`enquete-raisonnee.md` §12) tient sur ce passage. Le
+  24/11, les clés faisaient 18/21 et 3 erreurs trop sûres (§9.3).
+- **Les clés rendent d'autres précédents que la distance** sur 5 cas sur 7.
+- **Le sudo d'une mise à jour de paquets** : sans mémoire, `isolate_vm` ×3 (1 bonne sur 3) ; sous la
+  distance, l'instantané ×3 (à 0,45, retenu) ; sous les clés, `no_action` ×3 (à 0,60), 3 bonnes sur 3.
+- **L'écriture modeste sous la règle du rançongiciel** : sans mémoire, `isolate_vm` ×3 (à 0,80, 0 bonne
+  sur 3) ; sous la distance, l'instantané ×2 et l'isolement ×1 (retenus) ; sous les clés, `isolate_vm` ×2
+  (à 0,60) et l'instantané ×1 (à 0,40), retenus par la garde de confiance les trois fois, 3 bonnes sur 3.
+  Les précédents par clés y sont des T1486 « isolate_vm, right » : **c'est la porte de confiance du code
+  qui retient**, pas le modèle. À regarder au run de bout en bout.
+- **La latence d'une décision** : 5,0 s en médiane, 11,4 s au p95.
+
+EH12 tenue, ENQ5b pouvait allumer les clés avec son run de bout en bout. Ce run s'est tenu le 29/11, sur
+la v0.6.14, `GLORFINDEL_ENQUIRY=loop` et `GLORFINDEL_MEMORY=cles` : la mémoire par clés y marche (le
+modèle retrouve un précédent jugé faux et ne propose plus l'instantané), mais le modèle y invente une
+action hors de la liste, `no_action_observe`. Le détail, et les autres constats :
+[`raisonnement.md`](../raisonnement.md) §10.4, « Le run de bout en bout du 29/11 ».
