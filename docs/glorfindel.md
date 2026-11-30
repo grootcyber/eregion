@@ -457,6 +457,55 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   prove, all corroborated »).
 - Tests : `tests/unit/test_corroboration.py` (une fausse source), mutants M4531–M4533, M4579–M4582.
 
+### Attendre la preuve (SEC-A3c, #1399 ; Partie de #632)
+
+La carte d'abord, l'action quand la preuve arrive, dans un délai borné par source (Q3 ;
+[`design/corroboration.md`](design/corroboration.md), §3.6). Le code : `glorfindel/corroboration_wait.py`.
+
+- **L'entrée** : une carte `corroboration_pending` écrite sur une preuve qui peut encore venir (le verdict
+  `pending` d'une source) ouvre une attente (`escalate_to_human`, `corroboration.held`). Une entrée par
+  (VM, règle, adresse) ; la même clé, une autre carte (un repli de la carte, une autre action) : la carte
+  rejoint l'entrée, son échéance ne bouge pas. Seules les détections du RulePoller attendent : le chemin de
+  `respond` (`attack_started`) jamais (§3.2, point 2), ni une ligne nommée à côté d'une autre (`card_only`), ni
+  une détection attribuée à aucune VM.
+- **Bornée** : en temps, par le `wait_s` de la source (`corroboration.sources[].wait_s` ; sinon 600 s pour
+  `flow_blobs`, le P95 supposé de la conception arrondi, à mesurer par CR5, et 180 s pour `audit`, mesuré au
+  banc le 30/11 à environ 1 min, 1 min 30 au plus ; au plus 3600 s ; jamais au-delà du `until` de la source) ;
+  en nombre, `PENDING_MAX` (8) par VM : la nouvelle chasse la plus ancienne, dont la carte le dit (« Wait
+  abandoned: the list of this VM is full »), et reste approuvable.
+- **Relue au plus chaque minute** (`REREAD_S`), dans la passe de sa règle, **dans la même lecture par VM** que
+  les lignes de la passe (`corroboration_wait.Pass` : ses lignes rejoignent le plan de `corroboration.settle`,
+  chacune dans la fenêtre de sa propre passe, jamais comptée deux fois).
+- **La preuve à temps : un second signal au plus par entrée**, `corroborated`, qui repasse par tout le chemin
+  (la file de décision, le modèle, les gardes, le mode, les tirages). Dans la file de décision, il est **clé par
+  sa VM, sa règle et son adresse** : la fenêtre que la décision du premier a ouverte ne l'avale pas (SEC-A2,
+  mutant M4536) ; il attend dans la **classe basse**, sauf s'il porte une compromission (COR1, critique). Sous
+  le plafond des appels, il est une carte sans décision : le blocage attend son humain, sur la carte d'avant,
+  toujours approuvable. La carte suit : « Corroborated at 10:21 UTC … A new decision follows », puis, l'action
+  partie seule, la carte se ferme sur « Corroborated at 10:21 UTC: autonomous action executed » ; la nouvelle
+  décision retenue sur sa propre carte, elle se ferme sur ce renvoi.
+- **Un humain d'abord** : une carte acquittée, approuvée ou rejetée (fermée), jugée, ou dont l'approbation
+  attend dans la file d'actions signée (FS1), avant la preuve — l'entrée est annulée, aucun second signal ;
+  relu aussi juste avant la décision du second signal (`claim`).
+- **L'échéance passée sans preuve** (mutant M4535) : la carte devient `uncorroborated_signal`, jamais en un
+  clic, dans l'écriture même qui ferme l'ancienne (`replaces`) : « Not corroborated: no proof before 10:45 UTC
+  (flow_blobs) ». Une source illisible à sa dernière lecture (`unknown`) : la carte reste
+  `corroboration_pending` (Q8) et le dit.
+- **Un redémarrage** : l'état (`~/.glorfindel/corroboration_pending.json`) est réécrit d'un bloc (fichier
+  temporaire, renommage), sous un verrou de fil et un flock (les fils de la watch, tout autre processus). Le
+  second signal est marqué envoyé avant de partir, pris quand sa décision commence (`claim`), l'entrée fermée
+  quand elle finit (`done`). Envoyé par une watch arrêtée avant sa décision : renvoyé une fois par la suivante
+  (il est mort avec la file : rien de perdu) ; pris par une watch arrêtée : jamais rejoué (il a pu agir : jamais
+  deux fois), sa carte dit de regarder la VM. Un état illisible n'est jamais réécrit : rien ne part, la passe le
+  dit (`last_error`).
+- **Ce que le modèle en voit** : rien. La marque du second signal est dans son verdict, à côté du signal ; le
+  message du modèle ne change pas d'un octet.
+- **Ce que ça coûte** : une décision de plus par adresse corroborée, et les tirages d'une action disruptive
+  (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), dans la classe basse du plafond ([`operations.md`](operations.md),
+  « Le coût de l'attente de la preuve »).
+- Tests : `tests/unit/test_corroboration_wait.py` (une fausse source, la watch, la file, le graphe), mutants
+  M4535, M4536.
+
 ### Le disjoncteur des actions (DJA1, #1307 ; décisions de Jonathan du 23/11 et du 29/11)
 
 Une rafale d'actions autonomes ne part jamais seule : une règle trop large, des fausses alertes en série, une

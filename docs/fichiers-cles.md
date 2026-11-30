@@ -851,6 +851,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   corroboration_snapshots.json → SEC-A3b (#1391, Q2) : par VM (son id, en minuscules), l'heure du dernier instantané
                                 parti seul sur une ligne sans sa preuve (`glorfindel/corroboration.py`, `note_snapshot`) ;
                                 le suivant dans l'heure est retenu, une carte ; illisible : retenu (échec fermé)
+  corroboration_pending.json  → SEC-A3c (#1399, Q3) : l'attente de la preuve (`glorfindel/corroboration_wait.py`), une
+                                entrée par (VM, règle, adresse) — la ligne, sa fenêtre, la source, les cartes qu'elle
+                                suit, l'échéance (`until`), la dernière lecture, l'état (`waiting`, `sent`, `taken`,
+                                `expired`) et la watch qui l'a envoyée ; réécrit d'un bloc sous flock
+                                (`corroboration_pending.json.lock`) ; illisible : jamais réécrit, rien ne part
   action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
                                 `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
                                 blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour

@@ -244,6 +244,8 @@ L'origine d'une session confirmée hors de la VM (#427) n'est plus ouverte : **t
 | Le plancher B3a | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | les deux faits par l'audit (SEC-A3e) |
 | L'instantané | oui, sans preuve : un par VM et par heure (Q2) | — |
 
+**La preuve qui arrive après la ligne** (SEC-A3c, #1399) : la carte part tout de suite ; la preuve arrivée dans le délai de sa source (`wait_s`, borné) fait un second signal au plus par (VM, règle, adresse), qui repasse par toutes les gardes et le mode ; après le délai, la carte devient `uncorroborated_signal` et rien ne part. Une carte qu'un humain a prise avant la preuve annule l'attente. L'attente ne prouve rien d'elle-même : seule une source le fait, et aucune n'est encore réelle (SEC-A3f, SEC-A3e).
+
 **Ouvert** : la décision face à une réponse, une mémoire ou une ligne imprévues — planifié : #275 ; ce que la corrélation recopie d'une ligne Syslog vers le modèle — planifié : #632 ; la preuve par une source réelle, flux et audit — planifié : #632 ; la mémoire face à un cycle non corroboré — planifié : #632 ; une adresse privée rattachée selon la portée du compte — planifié : #850.
 
 ---

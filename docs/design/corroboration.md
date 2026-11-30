@@ -3,7 +3,7 @@
 > **Statut : conception relue, questions tranchées par Jonathan le 09/11** (§6.1). **Le cœur est livré
 > (SEC-A3b, #1391)** : la liste blanche, l'étape, la garde, les deux cartes, le plafond des instantanés,
 > l'interface d'une source (§3.11) — sans aucune source réelle (SEC-A3f, SEC-A3e). Ce qui peut agir seul,
-> règle par règle : §2.5.
+> règle par règle : §2.5. **L'attente de la preuve est livrée (SEC-A3c, #1399)** : §3.6, « Livré ».
 > Ce document prépare les lots SEC-A3a à SEC-A3f (§7). Les mesures du §5 sont des gestes de
 > Jonathan, au banc, à faire avant le code : décision du 09/11, « mesurer au banc quelles sources
 > sont disponibles avant d'écrire le code ».
@@ -365,6 +365,29 @@ retenue :
 - **L'échéance passée sans preuve**, la carte reste, change de type (§3.2, point 4) et le dit :
   « aucune preuve avant 10:45 UTC ».
 
+> **Livré par SEC-A3c (#1399)** : `glorfindel/corroboration_wait.py` (le détail : `docs/glorfindel.md`,
+> « Attendre la preuve » ; le délai et le coût : `docs/operations.md`, « L'attente de la preuve »). Ce qui est
+> lu ici, et ce que le code en a fait :
+>
+> - **L'état est un fichier à lui**, `~/.glorfindel/corroboration_pending.json`, et non une clé de
+>   `rule_status.json` : celui-ci est l'instantané en mémoire d'un RulePoller, réécrit d'un bloc sans flock, et
+>   l'attente doit tenir sous un verrou entre deux processus. Réécrit d'un bloc (fichier temporaire, renommage),
+>   sous un verrou de fil et un flock ; illisible, il n'est jamais réécrit, et rien ne part.
+> - **L'entrée s'ouvre sur la carte**, pas sur la passe : `escalate_to_human` l'ouvre quand il écrit une carte
+>   `corroboration_pending` sur un verdict `pending` (`corroboration.held`). Elle connaît ainsi les cartes
+>   qu'un humain peut prendre ; une décision retenue par une garde plus tôt, ou sans action, n'en ouvre pas.
+> - **Les délais par défaut** : `flow_blobs` 600 s (le P95 supposé du §4, 480 s, arrondi ; à régler sur CR5),
+>   `audit` 180 s (mesuré au banc le 30/11 : environ 1 min, 1 min 30 au plus) ; `PENDING_MAX` = 8 par VM.
+> - **La source illisible à l'échéance** (`unknown` à sa dernière lecture) : la carte reste
+>   `corroboration_pending` (Q8 : `unknown` est approuvable) et le dit ; seule une preuve absente fait
+>   `uncorroborated_signal`.
+> - **Le second signal sans décision** (le plafond de la classe basse, une décision en échec, aucune action) :
+>   la carte d'avant reste, approuvable, et le dit — le blocage attend son humain.
+> - **Un redémarrage** : un second signal envoyé par une watch arrêtée avant sa décision est renvoyé une fois ;
+>   un second signal dont la décision a commencé n'est jamais rejoué, sa carte dit de regarder la VM.
+> - **Limite** : une règle qui ne tourne plus (retirée, désactivée) garde ses attentes, et ses cartes restent
+>   `corroboration_pending`, approuvables, sans action.
+
 ### 3.7 Ce qui est dit
 
 - **Sur la carte** (raison, et le champ `corroboration` structuré pour la console et le bot), par
@@ -497,7 +520,7 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 
 **La déclaration** (`corroboration.sources`, lue strictement : `glorfindel/config_corroboration.py`). Une
 source par type. Clés communes : `kind` (`flow_blobs` | `audit`, `proof_source.KINDS`), `wait_s` (facultatif,
-au plus 3600 s : le délai que lira l'attente, SEC-A3c). Clés de chaque type (`proof_source.KIND_KEYS`) :
+au plus 3600 s : le délai de l'attente, SEC-A3c ; sans lui, 600 s pour `flow_blobs`, 180 s pour `audit`). Clés de chaque type (`proof_source.KIND_KEYS`) :
 `flow_blobs.storage_account_id` (obligatoire, l'**id de ressource** complet du compte des flux, jamais son
 nom : §5.4) ; `audit.table` (par défaut `EregionAudit_CL`, le contrat d'`infra/terraform/audit_channel.yaml`).
 Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
@@ -546,7 +569,7 @@ faits de B3a ne sont corroborés que par l'audit (`corroboration.facts_proven`, 
 | **Plancher B3a** | carte qui propose `isolate_vm` tant que les deux faits ne sont pas corroborés par l'audit |
 | **Collecte** | **rien de plus pour les flux** : les blobs sont déjà écrits au banc (rétention 7 jours). Leur coût n'est pas relevé dans `docs/operations.md` (« Coûts réels ») : à relever sur la facture (§5, geste 1). Canal d'audit : l'ingestion Analytics, 2,99 USD le Go en West Europe au-delà des 5 Go gratuits du mois (même tarif qu'AUD1). Estimation pour une VM exposée : ~5 000 tentatives SSH par jour × 2 enregistrements × ~400 octets, soit ~0,12 Go par mois, plus les `execve` des deux clés d'AUD1. Le banc reste sous 1 USD par mois, à mesurer (CR10). Le canal A remplaçant `local6` (Q7), le volume d'AUD1 dans `Syslog` disparaît |
 | **Requêtes** | pour l'audit, une par VM et par passe quand une ligne en a besoin, plus les relectures en attente (au plus une par minute et par VM). Gratuites sur le niveau Analytics |
-| **Appels au modèle** | aucun de plus pour la garde. Avec l'attente (SEC-A3c), une décision de plus **par adresse corroborée** (une entrée, un second signal au plus) : un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), dans la classe basse du plafond |
+| **Appels au modèle** | aucun de plus pour la garde. Avec l'attente (SEC-A3c, livrée), une décision de plus **par adresse corroborée** (une entrée, un second signal au plus) : un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), dans la classe basse du plafond |
 | **Le chemin `attack_started` (`respond`, exercices)** | **pas d'attente** sur ce chemin (§3.2). Comme les blobs arrivent en général avant la ligne `Syslog`, un T1110 d'exercice (BL1, Annatar depuis Orodruin) devrait être corroboré quand `poll_alert` le trouve ; s'il ne l'est pas, c'est une carte. À mesurer (CR5) avant de compter sur BL1. Un T1486 d'exercice (`Perf`) ne change pas |
 | **Instantanés** | le plafond retenu (Q2) : un instantané autonome non corroboré au plus par VM et par heure, soit 24 par jour et par VM ; les suivants sont dits sur la carte. La file de décision seule ne borne pas assez le coût d'un flot de lignes forgées (lecture du code, à vérifier dans SEC-A3b) |
 | **Indicateurs** | pour les techniques lues dans `Syslog`, « part contenue seule » dépend désormais des sources déclarées ; « temps pour contenir » d'un brute force dépend de CR5. C'est le prix de la décision. Le contenu seul du T1548.003 (BL1) suppose SEC-A3e |
