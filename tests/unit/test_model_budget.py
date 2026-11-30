@@ -534,6 +534,22 @@ def test_the_count_survives_the_restart_and_resets_at_midnight_utc(tmp_path):
     assert _ledger(tmp_path, clock=clock)._state["spent"] == {}
 
 
+def test_the_count_is_written_with_the_bounds_the_watch_reads(tmp_path, monkeypatch):
+    """GRD1 (#1364), M8713: the bounds in force beside the count — the console's Guardrails show a bound the watch
+    wrote, never one of its own environment. A bound changed for the next watch, written so at its first save."""
+    monkeypatch.setenv("GLORFINDEL_MODEL_REAL_USD_PER_DAY", "7")
+    ledger = _ledger(tmp_path)
+    _spend(ledger, _det(), 0.4)
+    raw = json.loads((tmp_path / "model_budget.json").read_text())
+    assert raw["limits"] == {"real": 7.0, "exercise": 5.0, "campaign": 2.0}
+    assert raw["spent"]["real"] == pytest.approx(0.4)
+    monkeypatch.setenv("GLORFINDEL_MODEL_REAL_USD_PER_DAY", "3")
+    again = _ledger(tmp_path)
+    assert again._state["spent"]["real"] == pytest.approx(0.4)          # the count read back as before
+    _spend(again, _det(), 0.1)
+    assert json.loads((tmp_path / "model_budget.json").read_text())["limits"]["real"] == 3.0
+
+
 def test_an_unreadable_count_without_a_journal_is_counted_full_but_for_the_graves_reserve_and_said(tmp_path):
     """PRT3b: never from zero in silence — no journal of the day to rebuild it, the day counted full but for
     the graves' reserve, said on the start line."""

@@ -189,6 +189,7 @@ def test_the_page_loads_the_logic_before_it_and_the_selector_acts():
             '<script src="/static/dossier_card.js"></script>\n'      # DOS6: the dossier of an isolation, before it
             '<script src="/static/vm_card.js"></script>\n'           # SKY10: a VM's tile unfolded, before the page
             '<script src="/static/judge_card.js"></script>\n'        # JUG6: a card to judge, drawn one way
+            '<script src="/static/guardrails.js"></script>\n'        # GRD1: the section Guardrails
             '<script src="/static/glorfindel.js"></script>') in HTML
     assert "let _groupBy = InfraGroups.load(() => localStorage);" in JS
     sel = _fn("setGroupBy")

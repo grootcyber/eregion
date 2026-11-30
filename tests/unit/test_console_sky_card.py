@@ -251,10 +251,10 @@ def test_a_module_s_card_holds_its_whole_block_and_a_focus_on_no_module_the_modu
 
 def test_what_cannot_wait_for_a_click_is_said_above_the_sky_and_the_card_s_css():
     sky = JS.split("\nfunction _renderSky(", 1)[1].split("\n}\n", 1)[0]
-    # DJA1: the breaker of the actions first, right after « group by » — above the detection inert, the
-    # exclusions and the audit, in the sky's top as in its bands.
-    assert "${_groupBar('sky')}${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}" in sky
-    assert "${_breakerBand()}${_inertBanner()}${_exclusionsBand()}${_auditBand()}` : ''" in sky
+    # GRD1 (#1364): the breaker's, the gate's and exceptions[]'s bands gone — said in GUARDRAILS; the detection inert
+    # and the audit left, in the sky's top as in its bands.
+    assert "${_groupBar('sky')}${_inertBanner()}${_auditBand()}" in sky
+    assert "${_inertBanner()}${_auditBand()}` : ''" in sky and "_breakerBand" not in JS and "_exclusionsBand" not in JS
     assert 'class="sky-hint"' in sky and "hidden></aside>" in sky                               # closed at the start
     assert "  .sky-wrap { position: relative; }" in STYLE and "  .sky-panel[hidden] { display: none; }" in STYLE
     assert "    .sky-panel, .sky-panel.docked { position: fixed; left: 0; right: 0; bottom: 0;" in PHONE   # a phone: a sheet (SKY5)

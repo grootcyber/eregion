@@ -7,6 +7,8 @@ tests/unit/test_file_sizes.py), and a part a test reaches alone stays one it can
 """
 from __future__ import annotations
 
+import json
+
 
 def vm_names(discovered: list[dict], resources: list[dict], escalations: list[dict]) -> set[str]:
     """Every VM the page can render: discovered, isolated or blocked, or the target of a card."""
@@ -191,6 +193,46 @@ def gate() -> dict:
     except Exception as exc:        # never a page without its state: said, not hidden
         return {"error": f"gate exceptions not read ({type(exc).__name__})", "vms": {}, "total": 0,
                 "proposals": 0, "ended": []}
+
+
+def _usd(v) -> float | None:
+    """A sum of the budget's file: a finite number, never a bool, never below 0; else None."""
+    import math
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0 else None
+
+
+def model_budget(today: str | None = None) -> dict:
+    """GRD1 (#1364): the model's budget of the day as the watch writes it (~/.glorfindel/model_budget.json, PRT2's
+    `Ledger._save`), read only, for the section Guardrails: each envelope's spent today, its bound as the watch read it
+    (`limits`, GRD1 — absent: None, « limit unknown », never this process's own environment), when it tripped. A file
+    absent, of another day, of another form or unreadable: « unknown », never « armed »."""
+    from datetime import datetime, timezone
+
+    def unknown(why: str) -> dict:
+        return {"state": "unknown", "why": why, "real": None, "exercise": None, "campaign_limit": None}
+    try:
+        from glorfindel import model_budget as mb
+        raw = json.loads(mb._default_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return unknown("no count written today — the watch has not called the model yet, or does not run")
+    except Exception as exc:
+        return unknown(f"its count unreadable ({type(exc).__name__})")
+    today = today or datetime.now(timezone.utc).date().isoformat()
+    if not (isinstance(raw, dict) and raw.get("version") == mb.VERSION and isinstance(raw.get("spent"), dict)
+            and isinstance(raw.get("tripped"), dict)):
+        return unknown("its count of another form")
+    if raw.get("day") != today:
+        return unknown(f"its count is of another day ({str(raw.get('day'))[:10]})")
+    limits = raw.get("limits") if isinstance(raw.get("limits"), dict) else {}
+    calls = raw.get("calls") if isinstance(raw.get("calls"), dict) else {}
+
+    def envelope(key: str) -> dict:
+        tripped = raw["tripped"].get(key)
+        return {"spent": _usd(raw["spent"].get(key, 0.0)), "limit": _usd(limits.get(key)),
+                "tripped": str(tripped)[:32] if isinstance(tripped, str) else None,
+                "calls": calls.get(key) if isinstance(calls.get(key), int) and not isinstance(calls.get(key), bool) else None}
+    return {"state": "ok", "why": "", "day": today, "real": envelope("real"), "exercise": envelope("exercise"),
+            "campaign_limit": _usd(limits.get("campaign"))}
 
 
 def breaker() -> dict:

@@ -78,6 +78,8 @@ tourne.
 | Passer une carte (JUG6, #1304, 29/11, sur Imladris) | **un Skip dans To judge** : vue, jamais jugée, elle sort de To judge ; jamais un verdict, la mémoire n'en lit rien | l'Ack seul, la carte restant à juger |
 | L'Ack d'une carte (JUG6, 29/11, sur la maquette) | **avec les autres réponses**, sur la même ligne : les verdicts, puis après un trait ce qui ne juge pas maintenant, Ack (vue, jugée plus tard) et Skip ; l'Ack d'un groupe seulement là où rien n'est à juger | l'Ack sur le groupe ; dans la tête de la carte |
 | Aider à juger (JUG6, 29/11 : « très clair pour les décisions à donner à l'utilisateur, ça fait l'adoption ») | **les quatre** : la question de la carte en clair, une ligne « Glorfindel » même quand il n'a rien fait, le sens de chaque réponse sous son nom, le bilan de sa règle tel que le rapport le compte | sans le bilan (il pourrait faire répéter les verdicts d'avant) ; la question seule |
+| Les garde-fous (GRD1, #1364, 30/11, sur Imladris puis sur une maquette) | **une section GUARDRAILS**, au rang de To judge et du fil : « tout ce qui borne ou relâche » — les disjoncteurs des actions (réel, exercices), le budget du modèle, puis en jaune RELAXED BY YOU (les exceptions acceptées, les exclusions) ; son titre dit l'état d'un mot, en couleur ; chaque ligne sa jauge et ce qu'elle fait ; plus aucun bandeau du disjoncteur ni de la porte en haut du ciel | les disjoncteurs seuls ; disjoncteurs et budget sans ce qui relâche |
+| Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
 | La liste To judge (JUG6, 29/11) | **la même carte partout** : chaque ligne est la carte de la fenêtre, repliée — sa tête, sa question, ses réponses, « ▸ more » pour le reste ; un tap juge encore sur un téléphone | des lignes qui ouvrent la fenêtre, un tap de plus par carte |
 | Les mots sous les satellites (SKY5, #1257, 27/11) | **un mélange court**, qui compte ce que comptent les blocs des modules : « 8 VMs · 4 to judge », « 13 VMs · 2 acted », « 13 kept · 1 restoring » ; jamais « rules » pour un compte de VM | « watched · governed · protected » (SKY4) |
 | Les fils de la 360° face à la légende (LEG2, #1244, 26/11) | **la 360° suit la règle de LEG1** (la couleur dit l'action, le pointillé qui coule dit l'attente), dans un lot à part juste après OCT1 ; OCT1 laisse la légende telle quelle | la légende suit la 360° : le violet pour toute attente ; ou la même chose dans OCT1 |
@@ -1632,6 +1634,39 @@ juger. Mesuré dans Chromium, dans le ciel et dans le tableau : le lien des dét
 vm-dev-1 » et ses verdicts, aucune tuile épinglée ; une ligne de To judge, la bulle dans le ciel, sa carte dans le tableau ;
 aucune erreur JS. Tests : `tests/unit/test_console_sky_lists.py`, `tests/unit/test_judge_console.py` ; mutants M8341–M8343
 (`scripts/mutants/JUG5.py`) ; M4926 (JUG1) réancré.
+
+**Les garde-fous, une section du ciel (GRD1, #1364, 30/11).** Jonathan, sur ses captures d'Imladris (v0.6.14 · 36f1d48) :
+les deux bandeaux « Action breaker … armed » de DJA1, gris, toujours là, posés sur le haut du cercle (« TENANT »), et rien
+ne disait ce que c'est. « Une section dédiée comme to judge et live feed, genre guardrails … des couleurs qui se voient et
+surtout expliquer ce que c'est. » Sur une maquette, une question à la fois (les deux lignes « GRD1 » des décisions) :
+- **La section GUARDRAILS** (`eregion_console/static/guardrails.js`, `_grSection`) : sa tête dit l'état d'un mot, en
+  couleur — « all armed » en vert, « N near their limit » en orange, « N tripped » en rouge, « N unknown » en gris,
+  « · N relaxed » ; « ⓘ what is this? » dit la différence avec le mode. Chaque ligne : son nom, son état, sa jauge, ce
+  qu'elle fait en clair (un téléphone n'a pas de survol).
+  - **Les disjoncteurs des actions** (DJA1, `breaker`) : réel et exercices, leurs 5 places ; orange à 3 sur 5 ; sauté,
+    depuis quand, jusqu'à quand, combien de cartes retenues, ce qui est rendu ; illisible, tenu pour sauté.
+  - **Le budget du modèle** (PRT2, `model_budget`, la nouvelle clé de `/api/state`) : la dépense du jour sur sa borne,
+    par enveloppe, orange à 60 % ; épuisé, jusqu'à minuit UTC. La watch écrit ses bornes dans son compte (`limits`,
+    `glorfindel/model_budget.py` `_save`) ; la console les lit là, en lecture seule (`config_state.model_budget`),
+    jamais dans son propre environnement : sans `limits`, « limit unknown » ; un compte absent, d'un autre jour ou
+    illisible, « unknown », jamais « armed ».
+  - **RELAXED BY YOU**, en jaune : les exceptions acceptées (PRT3, `gate` : chacune, sa règle, sa VM, son motif, jusqu'à
+    quand ; ce qu'elles ont écarté ; celles proposées, à répondre) et les exclusions (CFG2, `exclusions` : ce que chaque
+    VM ignore ; illisibles, dit).
+- **Sa place** : sur un écran large, le coin bas droit, sous To judge (`InfraSky.skyLists`, `guard`) ; sur un petit
+  écran (le cercle à droite, SKY7), au-dessus de la légende — mesuré : entre To judge et le fil, comme la maquette, elle
+  descendait le fil au plus large du cercle, où ses lignes perdaient leur heure, leur action et leur part (370 px d'une
+  ligne gardés, 400 nécessaires) ; sous le cercle (une boîte haute), sous To judge à droite. Dans la vue tableau, dans la
+  colonne, entre To judge et le fil. Au téléphone, son onglet, « Guardrails », son badge rouge quand un garde-fou saute.
+- **Plus de bandeaux** du disjoncteur, de la porte (PRT3) ni d'`exceptions[]` illisible en haut du ciel ni au-dessus des
+  tuiles : dits dans la section (`_breakerBand`, `_gateBand`, `_exclusionsBand` retirés). La détection inerte et l'audit
+  non lu restent des bandeaux jusqu'à GRD2 (la santé de Glorfindel au centre).
+Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129, en tableau à 1 440 × 900 et au téléphone à 390 × 844 : la section
+au calme puis un disjoncteur sauté (« 1 tripped » en rouge, le badge de l'onglet) ; aucune liste sur une autre, aucun
+défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_guardrails.py` (guardrails.js exécuté, la
+lecture du compte), `tests/unit/test_model_budget.py` (les bornes écrites), les tests du ciel, du téléphone, du
+disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727 (`scripts/mutants/GRD1.py`) ; M6686,
+M8189, M8260, M8265 et M8296 réancrés.
 
 **Une seule fenêtre par VM, qui juge ; le Skip ; ce qui aide à juger (JUG6, #1304, 29/11).** Jonathan, sur Imladris : dans
 les détails d'une tuile, « to judge ▸ » ne faisait rien dans le ciel (JUG5) ; on ne pouvait pas acquitter sans juger ; et la
