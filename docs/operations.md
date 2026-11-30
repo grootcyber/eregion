@@ -8499,17 +8499,25 @@ le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
 avertissement, `check.audit_channel_needs_auditd`) :
 
 - la table `EregionAudit_CL` du workspace du banc ;
-- une DCR à part, `dcr-celebrimbor-audit` (kind `Linux`), son association à chaque VM du banc et le rôle
-  `Monitoring Metrics Publisher` de l'identité de chaque VM sur elle (le droit qu'elle a déjà sur la DCR de
-  la règle, `ama_dcr`). **La DCR de la règle reste intacte** : `local6` y reste tant que les règles d'AUD1 et
-  de VM3 lisent `Syslog` (Q7, SEC-A3e) ;
+- une DCR à part, `dcr-celebrimbor-audit` (kind `Linux`), et son association à chaque VM du banc. **La DCR
+  de la règle reste intacte** : `local6` y reste tant que les règles d'AUD1 et de VM3 lisent `Syslog` (Q7,
+  SEC-A3e) ;
 - dans la même extension `eregion-auditd`, après le script d'AUD1 (et de WRT1) : `scripts/audit_channel.sh`.
+
+**Aucun rôle à l'identité des VM** : ni sur la DCR du canal, ni sur la table, ni sur le workspace, ni
+au-dessus (tenu par `infra/terraform/tests/audit_channel.tftest.hcl` et
+`tests/unit/test_bench_audit_channel.py`). `Monitoring Metrics Publisher` sur une DCR est le droit de l'API
+Logs Ingestion (`Microsoft.Insights/Telemetry/Write`). L'identité d'une VM se prend par IMDS depuis tout
+compte local ; par un point d'ingestion qui atteint la DCR (il en existe un dès que PIO1 est allumé), elle
+écrirait un faux `USER_CMD` que la transformation garde. L'agent n'en a pas besoin : il passe par son
+identité managée et l'association. **Si CR9 montre que l'agent n'envoie rien sans ce rôle**, il revient
+dans un lot à lui, avec la mesure du refus d'un envoi d'essai (ci-dessous, étape 8), jamais ici.
 
 **Aucun fournisseur nouveau** : azurerm 4.81.0 sait la table (`azurerm_log_analytics_workspace_table_custom_log`)
 et le journal texte d'une DCR. **Aucun point de collecte (DCE)** : Learn n'en demande pas pour un journal
 texte hors Private Link ; si rien n'arrive, c'est le premier contrôle (ci-dessous).
 
-**Éteint, rien ne change** : ni table, ni DCR, ni association, ni rôle, et le script de l'extension reste
+**Éteint, rien ne change** : ni table, ni DCR, ni association, et le script de l'extension reste
 celui d'AUD1 (ou d'AUD1 puis WRT1), à l'octet. Le contrat, planifié contre de faux fournisseurs :
 `terraform -chdir=infra/terraform test -filter=tests/audit_channel.tftest.hcl` (après un
 `init -backend=false`).
@@ -8538,10 +8546,10 @@ make celebrimbor-audit-channel-up YES=1
 - `+ azurerm_log_analytics_workspace_table_custom_log.audit_channel[0]` (`EregionAudit_CL`) ;
 - `+ azurerm_monitor_data_collection_rule.audit_channel[0]` (`dcr-celebrimbor-audit`) ;
 - `+ azurerm_monitor_data_collection_rule_association.audit_channel["bree"]` et `["gondolin"]` ;
-- `+ azurerm_role_assignment.audit_channel_ama_dcr["bree"]` et `["gondolin"]` ;
 - `~ azurerm_virtual_machine_extension.auditd["bree"]` et `["gondolin"]`, mis à jour sur place : seul
   `settings` change (le script, plus long) ;
-- `Plan: 6 to add, 2 to change, 0 to destroy`, et l'avertissement de Terraform sur le ciblage — attendu.
+- `Plan: 4 to add, 2 to change, 0 to destroy`, et l'avertissement de Terraform sur le ciblage — attendu ;
+- **aucune** `azurerm_role_assignment`.
 
 Un changement sur une VM, le workspace, le groupe ou la DCR de la règle : **s'arrêter**, et le traiter à
 part par `make celebrimbor-plan`. Un avertissement `audit_channel_needs_auditd` : `auditd_enabled` manque
@@ -8564,21 +8572,35 @@ Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur
    un DCE manque, le dire dans un lot à lui.
 2. **M3** (`design/corroboration.md`, §5.4) : les lignes, les octets (`_BilledSize`) et le délai p95 entre
    `msg=audit(…)` et `TimeGenerated`, par type — `wait_s` de l'audit (CR9), le volume (CR10).
-3. **Une ligne, un enregistrement** : `EregionAudit_CL | where RawData has "\n" or RawData !startswith "type=" | count`
-   doit rendre 0, et les types vus doivent être ceux du contrat.
+3. **Une ligne, un enregistrement** : `EregionAudit_CL | where RawData contains "\n" | count` doit rendre 0
+   (`contains`, pas `has` : un saut de ligne n'est pas un terme), et les types vus doivent être ceux du
+   contrat.
 4. **La rotation (CR9)** : `sudo service auditd rotate` ; les lignes continuent d'arriver, sans doublon
    (`summarize count() by RawData | where count_ > 1`).
 5. **Le sudo (CR12)** : un `sudo -n true` ; son `USER_CMD` dans la table et sa ligne `Syslog` à 2 s au plus.
 6. **La ligne forgée (CR11)** : l'étape 3 du §5.2 refaite — la ligne `audisp-syslog` forgée est dans
-   `Syslog`, absente de `EregionAudit_CL`.
-7. **CR7** : en compte sans privilège, `auditctl -m test` échoue, et rien de nouveau dans la table.
+   `Syslog`, absente de `EregionAudit_CL`. Le fichier n'est pas la seule voie d'écriture dans la table : il
+   y en a deux autres, que mesurent les étapes 7 et 8.
+7. **CR7, et les points d'entrée locaux de l'agent (CR17)** : en compte sans privilège, `auditctl -m test`
+   échoue, et rien de nouveau dans la table. Puis `sudo ss -tlnp` (et `ss -xlp`) : chaque port TCP local et
+   chaque socket de l'agent (`mdsd`, `fluent-bit`, `amacoreagent`), avec qui peut y écrire. Sur chacun, en
+   compte sans privilège, un envoi d'essai d'une ligne à la forme d'un enregistrement (`type=USER_CMD
+   msg=audit(…): … eregion-sec-a3d-probe`) : rien ne doit arriver dans `EregionAudit_CL`
+   (`where RawData has "eregion-sec-a3d-probe"`). Un point d'entrée qui accepte un enregistrement du flux
+   `Custom-EregionAudit` d'un compte sans privilège : le canal n'est pas une preuve, revoir Q1 avant SEC-A3e.
+8. **L'ingestion par l'identité de la VM (CR17)** : depuis la VM, en compte sans privilège, le jeton de son
+   identité managée par IMDS (`curl -s -H Metadata:true "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://monitor.azure.com"`),
+   puis un POST de la même ligne d'essai vers le flux, par chaque point d'ingestion du groupe du banc (un
+   DCE, s'il y en a un, celui de PIO1 compris) : `POST https://<point d'ingestion>/dataCollectionRules/<immutableId de dcr-celebrimbor-audit>/streams/Custom-EregionAudit?api-version=2023-01-01`,
+   le jeton en `Authorization: Bearer`. **Attendu : un refus (403)**, et rien dans la table. Le jeton ne
+   s'écrit nulle part, et ce geste est celui de Jonathan.
 
-Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12) et ici ; SEC-A3e part d'eux.
+Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici ; SEC-A3e part d'eux.
 
 ### Revenir en arrière
 
 `audit_channel_enabled = false` (ou la ligne retirée), puis le même `make celebrimbor-audit-channel-plan` —
-il montre la table, la DCR, ses associations et ses rôles retirés, et l'extension mise à jour (le script
+il montre la table, la DCR et ses associations retirées, et l'extension mise à jour (le script
 redevient celui d'AUD1, ou d'AUD1 puis WRT1) — et `make celebrimbor-audit-channel-up YES=1`. Retirer la
 table efface ses lignes. Cela ne défait rien sur la VM, comme pour AUD1 : sur chaque VM,
 `sudo rm /etc/audit/rules.d/56-eregion-identity.rules`, `log_group = root` dans `/etc/audit/auditd.conf`,

@@ -4,10 +4,12 @@
 # PR (ci.yml, job terraform-test, CI4) ; à la main :
 #   terraform -chdir=infra/terraform init -backend=false -lockfile=readonly
 #   terraform -chdir=infra/terraform test -filter=tests/audit_channel.tftest.hcl
-# Éteint (le défaut), rien n'est posé : ni table, ni DCR, ni association, ni rôle, et le script de
+# Éteint (le défaut), rien n'est posé : ni table, ni DCR, ni association, et le script de
 # l'extension reste celui d'AUD1, à l'octet. Allumé sans auditd, rien non plus, et le plan l'avertit.
-# Allumé avec auditd : la table, la DCR du journal texte, une association et un rôle par VM du banc, le
-# script d'AUD1 puis les variables du contrat puis celui du canal ; la DCR de la règle ne change pas.
+# Allumé avec auditd : la table, la DCR du journal texte, une association par VM du banc, le script
+# d'AUD1 puis les variables du contrat puis celui du canal ; la DCR de la règle ne change pas. Aucune
+# identité de VM n'a de rôle sur la DCR du canal, sur la table ni sur le workspace, ni au-dessus : par
+# IMDS, tout compte local de la VM s'en servirait pour écrire dans la table par l'API Logs Ingestion.
 # Le contrat est relu dans audit_channel.yaml : la table, la DCR et le script disent la même chose.
 # tests/unit/test_bench_audit_channel.py tient le même contrat en lisant les fichiers.
 
@@ -15,6 +17,71 @@ mock_provider "azurerm" {}
 mock_provider "azapi" {}
 mock_provider "null" {}
 mock_provider "azuread" {}
+
+# Des ids connus au plan, pour la garde inverse (comme flow_logs.tftest.hcl) : la DCR du canal, la table,
+# le workspace, le groupe, la DCR de la règle, le compte des exercices, et l'identité de chaque VM.
+override_resource {
+  target          = azurerm_resource_group.celebrimbor
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor"
+  }
+}
+
+override_resource {
+  target          = azurerm_log_analytics_workspace.celebrimbor
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.OperationalInsights/workspaces/law-celebrimbor"
+    # Un GUID, comme l'API : le flow log le valide (traffic_analytics).
+    workspace_id = "00000000-0000-0000-0000-0000000000e1"
+  }
+}
+
+override_resource {
+  target          = azurerm_log_analytics_workspace_table_custom_log.audit_channel
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.OperationalInsights/workspaces/law-celebrimbor/tables/EregionAudit_CL"
+  }
+}
+
+override_resource {
+  target          = azurerm_monitor_data_collection_rule.audit_channel
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.Insights/dataCollectionRules/dcr-celebrimbor-audit"
+  }
+}
+
+override_resource {
+  target          = azurerm_monitor_data_collection_rule.celebrimbor
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.Insights/dataCollectionRules/dcr-celebrimbor"
+  }
+}
+
+override_resource {
+  target          = azurerm_storage_account.exfil
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.Storage/storageAccounts/stcelebrimborexfil"
+  }
+}
+
+override_resource {
+  target          = azurerm_linux_virtual_machine.baseline
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/vm-celebrimbor-baseline"
+    identity = {
+      type         = "SystemAssigned"
+      principal_id = "00000000-0000-0000-0000-0000000000c1"
+      tenant_id    = "00000000-0000-0000-0000-0000000000f0"
+    }
+  }
+}
 
 variables {
   # La clé jetable du test d'ID1 (sa clé privée n'a jamais été gardée).
@@ -40,9 +107,8 @@ run "off_nothing_is_added_and_the_script_is_aud1_s" {
   assert {
     condition = (length(azurerm_log_analytics_workspace_table_custom_log.audit_channel) == 0
       && length(azurerm_monitor_data_collection_rule.audit_channel) == 0
-      && length(azurerm_monitor_data_collection_rule_association.audit_channel) == 0
-    && length(azurerm_role_assignment.audit_channel_ama_dcr) == 0)
-    error_message = "le canal d'audit éteint pose quelque chose : une table, une DCR, une association ou un rôle"
+    && length(azurerm_monitor_data_collection_rule_association.audit_channel) == 0)
+    error_message = "le canal d'audit éteint pose quelque chose : une table, une DCR ou une association"
   }
   assert {
     condition = alltrue([for k, e in azurerm_virtual_machine_extension.auditd :
@@ -133,16 +199,10 @@ run "on_the_table_the_dcr_and_the_script_say_the_contract" {
     error_message = "la transformation ne garde pas les seuls types du contrat, lus en tête de ligne, ni les seules colonnes du contrat"
   }
 
-  # Une association et un rôle par VM du banc, sur la DCR du canal.
+  # Une association par VM du banc, sur la DCR du canal.
   assert {
-    condition = (keys(azurerm_monitor_data_collection_rule_association.audit_channel) == keys(azurerm_linux_virtual_machine.baseline)
-    && keys(azurerm_role_assignment.audit_channel_ama_dcr) == keys(azurerm_linux_virtual_machine.baseline))
+    condition     = keys(azurerm_monitor_data_collection_rule_association.audit_channel) == keys(azurerm_linux_virtual_machine.baseline)
     error_message = "le canal d'audit n'est pas associé à chaque VM du banc, et à elles seules"
-  }
-  assert {
-    condition = alltrue([for k, r in azurerm_role_assignment.audit_channel_ama_dcr :
-    r.role_definition_name == "Monitoring Metrics Publisher"])
-    error_message = "l'agent reçoit sur la DCR du canal un autre rôle que celui qu'il a sur la DCR de la règle"
   }
 
   # Le script : celui d'AUD1, puis les variables du contrat, puis celui du canal ; rien d'autre.
@@ -162,6 +222,36 @@ run "on_the_table_the_dcr_and_the_script_say_the_contract" {
     condition = (jsonencode(azurerm_monitor_data_collection_rule.celebrimbor.data_flow[0].streams) == jsonencode(["Microsoft-Perf", "Microsoft-Syslog"])
     && toset(azurerm_monitor_data_collection_rule.celebrimbor.data_sources[0].syslog[0].facility_names) == toset(["auth", "authpriv", "syslog", "daemon", "local6"]))
     error_message = "le canal d'audit change la DCR de la règle"
+  }
+}
+
+run "on_no_vm_identity_is_granted_the_channel_the_table_nor_the_workspace" {
+  command = plan
+
+  variables {
+    audit_channel_enabled = true
+  }
+
+  # Une attribution « sur la DCR du canal, la table ou le workspace » : sa portée est l'une d'elles, ou un
+  # préfixe de son id (le groupe, l'abonnement) — un rôle hérité y vaut autant. Les attributions du
+  # module à une identité de VM du banc ; les topologies multinic et sharednsg, éteintes ici, sont tenues
+  # par tests/unit/test_bench_audit_channel.py, qui lit chaque attribution du module.
+  assert {
+    condition = alltrue(flatten([
+      for ra in concat(values(azurerm_role_assignment.vm_storage_exfil), values(azurerm_role_assignment.ama_dcr)) : [
+        for target in [azurerm_monitor_data_collection_rule.audit_channel[0].id,
+          azurerm_log_analytics_workspace_table_custom_log.audit_channel[0].id,
+        azurerm_log_analytics_workspace.celebrimbor.id] :
+        !(lower(ra.scope) == lower(target) || startswith(lower(target), "${lower(ra.scope)}/"))
+      ]
+    ]))
+    error_message = "l'identité d'une VM du banc a une attribution sur la DCR du canal, la table ou le workspace, ou au-dessus : elle écrirait dans la table par l'API Logs Ingestion"
+  }
+  # Non vide : les attributions lues sont bien celles des VM du banc.
+  assert {
+    condition = (length(azurerm_role_assignment.ama_dcr) == 2
+    && alltrue([for ra in values(azurerm_role_assignment.ama_dcr) : ra.principal_id == "00000000-0000-0000-0000-0000000000c1"]))
+    error_message = "la garde ne lit pas les attributions des VM du banc"
   }
 }
 

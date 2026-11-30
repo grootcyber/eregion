@@ -1056,8 +1056,8 @@ celebrimbor-process-io-up:
 	@$(TF) workspace select $(INSTANCE)
 	@$(TF) apply$(if $(YES), -auto-approve) $(PROCESS_IO_TARGETS)
 
-# SEC-A3d (#1372) : le canal d'audit — la table EregionAudit_CL, la DCR du journal texte, ses associations
-# et son rôle (audit_channel.tf), et l'extension d'auditd qui pose les règles identity et les droits
+# SEC-A3d (#1372) : le canal d'audit — la table EregionAudit_CL, la DCR du journal texte et ses associations
+# (audit_channel.tf, aucun rôle), et l'extension d'auditd qui pose les règles identity et les droits
 # d'audit.log, à eux seuls : ni la DCR de la règle, ni les VM, ni le workspace (une dérive en attente de
 # l'un d'eux y paraîtrait, une dépendance : alors s'arrêter, et la traiter par celebrimbor-plan). Jamais
 # de `-var` d'ici : audit_channel_enabled, audit_channel_log_group et auditd_enabled viennent de
@@ -1066,7 +1066,7 @@ celebrimbor-process-io-up:
 # banc (SEC-A3d) ».
 #   make celebrimbor-audit-channel-plan        # lecture seule
 #   make celebrimbor-audit-channel-up [YES=1]  # YES=1 : sans confirmation, plan relu avant
-AUDIT_CHANNEL_TARGETS = -target=azurerm_virtual_machine_extension.auditd -target=azurerm_log_analytics_workspace_table_custom_log.audit_channel -target=azurerm_monitor_data_collection_rule.audit_channel -target=azurerm_monitor_data_collection_rule_association.audit_channel -target=azurerm_role_assignment.audit_channel_ama_dcr
+AUDIT_CHANNEL_TARGETS = -target=azurerm_virtual_machine_extension.auditd -target=azurerm_log_analytics_workspace_table_custom_log.audit_channel -target=azurerm_monitor_data_collection_rule.audit_channel -target=azurerm_monitor_data_collection_rule_association.audit_channel
 
 celebrimbor-audit-channel-plan:
 	$(CELEBRIMBOR_SUB_GUARD)

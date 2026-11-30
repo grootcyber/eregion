@@ -75,9 +75,8 @@ def test_every_resource_is_gated_by_the_flag():
         ("azurerm_log_analytics_workspace_table_custom_log", "audit_channel"),
         ("azurerm_monitor_data_collection_rule", "audit_channel"),
         ("azurerm_monitor_data_collection_rule_association", "audit_channel"),
-        ("azurerm_role_assignment", "audit_channel_ama_dcr"),
     }
-    assert code.count('resource "') == 4
+    assert code.count('resource "') == 3
     for _, _, kind, value in blocks:
         assert value.strip() in ("local.audit_channel ? 1 : 0", "local.audit_channel_vms"), value
     assert "audit_channel_vms = { for k, v in local.vms : k => v if local.audit_channel }" in code
@@ -88,6 +87,102 @@ def test_every_resource_is_gated_by_the_flag():
 def test_the_rule_s_dcr_stays_as_it_is():
     assert "audit_channel" not in (TF / "monitoring.tf").read_text(encoding="utf-8")
     assert "audit" not in (TF / "vm.tf").read_text(encoding="utf-8")
+
+
+# ── No VM identity writes to the table (review of SEC-A3d, round 1) ──────────────────────────────────
+# Monitoring Metrics Publisher on a DCR is the Logs Ingestion API's right (Telemetry/Write); a VM's identity
+# is taken through IMDS by any local account, and through an ingestion endpoint that reaches the DCR it would
+# write a forged USER_CMD the transformation keeps. The agent needs no role: its managed identity and the
+# association. So no role assignment of the module, whatever its principal, at the channel's DCR, at its
+# table, or at the workspace — but the bench's read identity (BRO1), which is no VM's — nor above them (the
+# group, the subscription: test_bench_flow_logs.py refuses those for every assignment).
+
+_CHANNEL_SCOPES = re.compile(r"azurerm_monitor_data_collection_rule\.audit_channel\b|"
+                             r"azurerm_log_analytics_workspace_table_custom_log\.audit_channel\b|"
+                             r"azurerm_log_analytics_workspace\.celebrimbor\b")
+_VM = re.compile(r"azurerm_linux_virtual_machine\.\w+(\[[^]]*\])?\.identity")
+# The one assignment on the workspace, by name, and its principal: the bench's read identity, never a VM's.
+_WORKSPACE_READERS = {"bench_reader": "azuread_service_principal.bench_reader[0].object_id"}
+
+
+def _module_texts() -> dict[str, str]:
+    return {f.name: f.read_text(encoding="utf-8") for f in sorted(TF.glob("*.tf"))}
+
+
+def _assignments(texts: dict[str, str]):
+    """Every `resource "azurerm_role_assignment"` of the module: (file, name, scope, principal), braces matched."""
+    found = []
+    for fname, text in texts.items():
+        for m in re.finditer(r'(?m)^resource "azurerm_role_assignment" "([\w-]+)" \{', text):
+            depth, i = 1, m.end()
+            while depth:
+                depth += {"{": 1, "}": -1}.get(text[i], 0)
+                i += 1
+            body = text[m.end():i - 1]
+            attr = {k: re.search(rf"(?m)^\s*{k}\s*=\s*(.+)$", body) for k in ("scope", "principal_id")}
+            found.append((fname, m.group(1), attr["scope"].group(1).strip(), attr["principal_id"].group(1).strip()))
+    return found
+
+
+def _through_locals(value: str, texts: dict[str, str]) -> str:
+    """A scope or a principal through a local, read through it: its expression, wherever it is defined."""
+    m = re.fullmatch(r"local\.(\w+)", value)
+    if not m:
+        return value
+    d = re.search(rf"(?m)^\s*{m.group(1)}\s*=\s*(.+)$", "\n".join(texts.values()))
+    return d.group(1).strip() if d else value
+
+
+def _refused(texts: dict[str, str]) -> list[str]:
+    refused = []
+    for f, n, scope, principal in _assignments(texts):
+        scope, principal = _through_locals(scope, texts), _through_locals(principal, texts)
+        if _CHANNEL_SCOPES.search(scope) and _WORKSPACE_READERS.get(n) != principal:
+            refused.append(f"{f}: {n} at {scope} for {principal}")
+        elif _CHANNEL_SCOPES.search(scope) and _VM.search(principal):
+            refused.append(f"{f}: {n} gives a VM's identity a role at {scope}")
+    for f, text in texts.items():
+        if re.search(r"Microsoft\.Authorization/roleAssignments", text, re.I):
+            refused.append(f"{f}: a role assignment through azapi")
+    return refused
+
+
+def test_no_vm_identity_is_granted_the_channel_the_table_nor_the_workspace():
+    texts = _module_texts()
+    assert _refused(texts) == []
+    # Not vacuous: the VMs' assignments are read (the agent's on the rule's DCR, the exercises' write).
+    names = {n for _, n, _, p in _assignments(texts) if _VM.search(p)}
+    assert {"ama_dcr", "vm_storage_exfil", "multinic_ama_dcr", "sharednsg_ama_dcr"} <= names
+    assert "audit_channel_ama_dcr" not in {n for _, n, _, _ in _assignments(texts)}
+
+
+_PROBE = """
+locals {
+  p = azurerm_linux_virtual_machine.baseline["gondolin"].identity[0].principal_id
+  s = azurerm_monitor_data_collection_rule.audit_channel[0].id
+}
+
+resource "azurerm_role_assignment" "probe" {
+  scope                = SCOPE
+  role_definition_name = "Monitoring Metrics Publisher"
+  principal_id         = PRINCIPAL
+}
+"""
+
+
+@pytest.mark.parametrize("scope,principal", [
+    ("azurerm_monitor_data_collection_rule.audit_channel[0].id",
+     "azurerm_linux_virtual_machine.baseline[each.key].identity[0].principal_id"),
+    ("azurerm_log_analytics_workspace_table_custom_log.audit_channel[0].id",
+     "azurerm_linux_virtual_machine.baseline[each.key].identity[0].principal_id"),
+    ("azurerm_log_analytics_workspace.celebrimbor.id",
+     "azurerm_linux_virtual_machine.sharednsg[each.key].identity[0].principal_id"),
+    ("local.s", "local.p"),
+    ("azurerm_monitor_data_collection_rule.audit_channel[0].id", "var.any_principal"),
+], ids=["the-dcr", "the-table", "the-workspace", "through-locals", "any-principal"])
+def test_the_probe_is_refused(scope, principal):
+    texts = {**_module_texts(), "probe.tf": _PROBE.replace("SCOPE", scope).replace("PRINCIPAL", principal)}
+    assert [r for r in _refused(texts) if "probe" in r], (scope, principal)
 
 
 # ── One contract ─────────────────────────────────────────────────────────────────────────────────────
@@ -276,8 +371,8 @@ def test_the_bench_targets_touch_the_channel_alone():
     assert ("AUDIT_CHANNEL_TARGETS = -target=azurerm_virtual_machine_extension.auditd "
             "-target=azurerm_log_analytics_workspace_table_custom_log.audit_channel "
             "-target=azurerm_monitor_data_collection_rule.audit_channel "
-            "-target=azurerm_monitor_data_collection_rule_association.audit_channel "
-            "-target=azurerm_role_assignment.audit_channel_ama_dcr\n") in make
+            "-target=azurerm_monitor_data_collection_rule_association.audit_channel\n") in make
+    assert "role_assignment" not in make[make.index("AUDIT_CHANNEL_TARGETS ="):].split("\n")[0]
     for target in ("celebrimbor-audit-channel-plan", "celebrimbor-audit-channel-up"):
         recipe = make[make.index(f"\n{target}:"):]
         recipe = recipe[:recipe.index("\n\n")]
@@ -290,7 +385,7 @@ def test_the_docs_say_the_gestures_the_rights_and_the_way_back():
     section = ops[start:ops.index("\n## ", start + 1)]
     for word in ("make celebrimbor-audit-channel-plan", "make celebrimbor-audit-channel-up", "EregionAudit_CL",
                  "/var/log/audit/audit.log", "0640", "root:adm", "audit_channel_log_group", "CR9", "CR11",
-                 "Revenir en arrière", "M3"):
+                 "Revenir en arrière", "M3", "CR17", "403", "4 to add", "Aucun rôle à l'identité des VM"):
         assert word in section, word
     design = (ROOT / "docs/design/corroboration.md").read_text(encoding="utf-8")
     assert "infra/terraform/audit_channel.yaml" in design

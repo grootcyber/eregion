@@ -17,9 +17,13 @@
 #   - une DCR à part, `dcr-celebrimbor-audit` (kind Linux), qui lit le fichier et l'envoie à la table par
 #     sa transformation. **La DCR de la règle (monitoring.tf) reste intacte** : local6 y reste tant que les
 #     règles d'AUD1 et de VM3 lisent Syslog (Q7, SEC-A3e) ;
-#   - son association à chaque VM du banc, et le rôle que l'agent a déjà sur la DCR de la règle
-#     (Monitoring Metrics Publisher, comme azurerm_role_assignment.ama_dcr) : le même droit, sur la DCR
-#     sœur ;
+#   - son association à chaque VM du banc. **Aucun rôle à l'identité des VM** : ni sur cette DCR, ni sur
+#     la table, ni sur le workspace. Monitoring Metrics Publisher sur une DCR est le droit de l'API Logs
+#     Ingestion (Microsoft.Insights/Telemetry/Write) ; l'identité d'une VM se prend par IMDS depuis tout
+#     compte local, et un point d'ingestion qui atteint la DCR (il en existe un dès que PIO1 est allumé)
+#     lui ferait écrire un faux USER_CMD que la transformation garde. L'agent n'en a pas besoin : il passe
+#     par son identité managée et l'association. Si CR9 montre le contraire, le rôle revient dans un lot
+#     à lui, avec la mesure du refus d'un envoi d'essai (docs/operations.md, l'étape 5) ;
 #   - dans l'extension d'auditd (auditd.tf), après le script d'AUD1 (et de WRT1) : scripts/audit_channel.sh,
 #     les règles `identity` qui manquaient (§2.4), le chemin du fichier et ses droits, vérifiés.
 #
@@ -35,7 +39,7 @@
 # suive sa rotation ; que chaque ligne fasse un enregistrement ; que la transformation garde ce qu'il faut ;
 # le délai ; le volume (estimé sous 1 USD par mois au banc, CR10).
 #
-# Désactivé, rien ne s'exécute : ni la table, ni la DCR, ni l'association, ni le rôle (`count`, `for_each`),
+# Désactivé, rien ne s'exécute : ni la table, ni la DCR, ni l'association (`count`, `for_each`),
 # et le script de l'extension reste celui d'AUD1 (ou d'AUD1 puis WRT1), à l'octet.
 
 locals {
@@ -146,11 +150,4 @@ resource "azurerm_monitor_data_collection_rule_association" "audit_channel" {
   name                    = "dcra-${local.project}-${each.key}-audit${local.ns}"
   target_resource_id      = azurerm_linux_virtual_machine.baseline[each.key].id
   data_collection_rule_id = azurerm_monitor_data_collection_rule.audit_channel[0].id
-}
-
-resource "azurerm_role_assignment" "audit_channel_ama_dcr" {
-  for_each             = local.audit_channel_vms
-  scope                = azurerm_monitor_data_collection_rule.audit_channel[0].id
-  role_definition_name = "Monitoring Metrics Publisher"
-  principal_id         = azurerm_linux_virtual_machine.baseline[each.key].identity[0].principal_id
 }
