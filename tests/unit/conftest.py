@@ -227,6 +227,12 @@ def hermetic_orodruin(tmp_path, monkeypatch):
     monkeypatch.setenv("EREGION_ANALYSIS_INDEX", str(tmp_path / "analysis-index"))
     # Its model's bound at the default, whatever the operator set in .envrc.
     monkeypatch.delenv("EREGION_ANALYSIS_TIMEOUT_S", raising=False)
+    # PRT3b: the planner's journal of its calls in tmp, never the repository's runs/annatar; the watches'
+    # journal beside their count (in tmp), the real's part of the minute at its default.
+    monkeypatch.setenv("EREGION_MODEL_SPEND_ROOT", str(tmp_path / "model-spend-runs"))
+    monkeypatch.delenv("GLORFINDEL_MODEL_JOURNAL_DIR", raising=False)
+    monkeypatch.delenv("GLORFINDEL_MODEL_REAL_CALLS_PER_MIN", raising=False)
+    monkeypatch.delenv("GLORFINDEL_MODEL_CALLS_PER_MIN", raising=False)
 
 
 @pytest.fixture(autouse=True)
