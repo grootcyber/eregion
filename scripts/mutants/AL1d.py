@@ -139,9 +139,9 @@ MUTANTS += [
     ("M4504", "the card of an operation whose lines name several callers says a success took effect: "
               "it may be another's (AL1d)", AGENT,
      "        if _named_callers(row) > 1:\n"
-     "            what += (\" Statut lu à sa dernière ligne ; une de ses lignes a réussi, mais elle \"\n",
+     "            what += \" Status read at its last line; one of its lines succeeded, but it may be another caller's.\"\n",
      "        if False:\n"
-     "            what += (\" Statut lu à sa dernière ligne ; une de ses lignes a réussi, mais elle \"\n"),
+     "            what += \" Status read at its last line; one of its lines succeeded, but it may be another caller's.\"\n"),
 ]
 TESTS = {**{f"M{n}": _TESTS for n in range(4380, 4390)}, **{f"M{n}": _RP_TESTS for n in range(4490, 4494)},
          **{m: _TESTS for m in ("M4494", "M4500", "M4501", "M4502", "M4504")}, "M4503": _RP_TESTS,

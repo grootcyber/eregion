@@ -5778,6 +5778,19 @@
    "doc": "CONTRIBUTING.md"
   },
   {
+   "id": "s-sortie-anglais-raisons",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, the reasons the decision writes off the model: the control plane's and an identity's cards, the cards beside the decision, their steps and a cycle that failed, in English; what returns to the model (a data-plane escalation's reason, read again in the past cycles) left as it was, and a compromise said once in either language",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "ENG1e"
+   ],
+   "issue": 1336,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "s-sortie-anglais-reaffirmation",
    "composant": "socle",
    "poste": "s-documenter",

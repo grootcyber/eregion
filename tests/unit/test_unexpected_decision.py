@@ -214,7 +214,7 @@ def test_a_characterized_detection_a_snapshot_alone_answers_leaves_a_card():
     cards = _cards()
     assert [c["escalation_type"] for c in cards] == ["uncontained_detection"]
     assert cards[0]["action"] == "" and "snap-1" in cards[0]["reason"]
-    assert "instantané" in cards[0]["reason"]
+    assert "answered by a snapshot alone" in cards[0]["reason"]
 
 
 def test_the_floor_holds_whatever_the_mode_of_the_snapshot_and_only_where_it_should():
@@ -248,13 +248,13 @@ def test_no_floor_when_a_previous_cycle_already_contains(monkeypatch):
     monkeypatch.setattr(actions, "_load_block_entries", lambda rid: [])
     assert not _decide(_detection(), _decision(action="snapshot"))["uncontained"]
     monkeypatch.setattr(actions, "_load_isolation_state", lambda rid: {"partial": True})
-    assert "partielle" in _decide(_detection(), _decision(action="snapshot"))["uncontained"]
+    assert "partial" in _decide(_detection(), _decision(action="snapshot"))["uncontained"]
     monkeypatch.setattr(actions, "_load_isolation_state", lambda rid: None)
     monkeypatch.setattr(actions, "_load_block_entries", lambda rid: [{"ip": "203.0.113.7"}])
     assert not _decide(det, _decision(action="snapshot"))["uncontained"]
     monkeypatch.setattr(actions, "_load_block_entries", lambda rid: [{"ip": "198.51.100.9"}])
     reason = _decide(det, _decision(action="snapshot"))["uncontained"]
-    assert "198.51.100.9" in reason and "pas isolée" in reason
+    assert "198.51.100.9" in reason and "not isolated" in reason
 
 
 def test_a_snapshot_that_failed_has_its_own_card_only():

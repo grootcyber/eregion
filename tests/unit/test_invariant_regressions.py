@@ -2039,7 +2039,7 @@ def test_a_merged_block_card_says_what_is_back_and_what_still_holds(monkeypatch)
         m.reassert(Script("human_only", None))
         (card,) = _cards(m)
         assert "is no longer blocked on db-nic-1" in card and "db-nic-0" in card and "perimeter" in card, card
-        assert ": put back once" not in card, card
+        assert "put back" not in card, card
         from glorfindel import actions
         actions._update_block_entry(DB, ATTACKER, drift_alerted_at=None)      # the operator acknowledged it
         m.reassert(Script("non_disruptive", None))

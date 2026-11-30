@@ -15,7 +15,7 @@ MUTANTS = [
     ("M6466", "the summary keeps each operation's Caller alone again (CPT1b)", RULES,
      "             **caller_columns(r),\n", '             "Caller": r.get("Caller") or "",\n'),
     ("M6467", "the summary card reads each operation's Caller alone, « ? » else (CPT1b)", AGENT,
-     "par {_caller_said({}, o)} sur ", "par {o.get('Caller') or '?'} sur "),
+     "by {_caller_said({}, o)} on ", "by {o.get('Caller') or '?'} on "),
     ("M6468", "the summary loses each operation's resource (CPT1b)", RULES,
      '             "_ResourceId": operation_resource(r),\n', '             "_ResourceId": "",\n'),
     ("M6469", "the summary card reads each operation's resource in ResourceId alone (CPT1b)", AGENT,
@@ -30,8 +30,8 @@ MUTANTS = [
      '_CLAIM_NAME = ("upn", "unique_name",\n'),
     ("M6473", "the long URI of name unread in Claims (CPT1b)", RULES,
      '               "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name",\n', ""),
-    ("M6474", "a true void of a summary said « ? », not « appelant inconnu » (CPT1b)", AGENT,
-     '    return "appelant inconnu"\n', '    return "?"\n'),
+    ("M6474", "a true void of a summary said « ? », not « unknown caller » (CPT1b; ENG1e: in English)", AGENT,
+     '    return "unknown caller"\n', '    return "?"\n'),
     ("M6475", "the card no longer reads the caller in a projected Claims (CPT1b)", AGENT,
      "    claimed = claimed_caller(row)\n", '    claimed = {"name": "", "oid": "", "app": ""}\n'),
     ("M6476", "the summary drops the object id drawn from Claims (CPT1b)", RULES,
@@ -48,18 +48,18 @@ MUTANTS = [
     ("M6480", "the object id named before the caller's name (CPT1b)", AGENT,
      '''    name = str(row.get("CallerName") or "").strip() or claimed["name"]
     if name:
-        return f"{name} (lu dans Claims, Caller vide)"
+        return f"{name} (read in Claims, Caller empty)"
     oid = str(row.get("CallerObjectId") or "").strip()
     oid = oid or claimed["oid"]
     if oid:
-        return f"l'identité d'objet {oid} (lue dans Claims, Caller vide)"
+        return f"the object identity {oid} (read in Claims, Caller empty)"
 ''', '''    oid = str(row.get("CallerObjectId") or "").strip()
     oid = oid or claimed["oid"]
     if oid:
-        return f"l'identité d'objet {oid} (lue dans Claims, Caller vide)"
+        return f"the object identity {oid} (read in Claims, Caller empty)"
     name = str(row.get("CallerName") or "").strip() or claimed["name"]
     if name:
-        return f"{name} (lu dans Claims, Caller vide)"
+        return f"{name} (read in Claims, Caller empty)"
 '''),
     ("M6447", "the summary drops the CallerName a client's rule projects (CPT1b)", RULES,
      '            "CallerName": _text(row.get("CallerName")) or claimed["name"],\n',

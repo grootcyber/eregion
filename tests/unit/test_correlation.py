@@ -546,7 +546,7 @@ def test_a_compromise_blocked_alone_in_non_disruptive_still_makes_a_human_card(t
     assert card["escalation_type"] == "account_compromised" and card["action"] == ""
     [executed] = [e for e in escalations.pending() if e["escalation_type"] == escalations.EXECUTED_TYPE]
     assert executed["action"] == "block_suspicious_ip" and executed["action_params"]["ip"] == STRANGER
-    assert "Account possibly compromised" in card["reason"] and STRANGER in card["reason"]
+    assert "Compte peut-être compromis" in card["reason"] and STRANGER in card["reason"]
     assert "ops" in card["reason"] and "block_suspicious_ip" in card["reason"]
     pytest.importorskip("fastapi")
     from eregion_console.api import _approval_refusal
@@ -558,7 +558,7 @@ def test_a_compromise_held_in_human_only_is_one_card_that_says_so(tmp_path, monk
     final, connector = _run_graph(tmp_path, monkeypatch, _compromise_signal(), "human_only")
     connector.block_suspicious_ip.assert_not_called()
     [card] = escalations.pending()
-    assert card["escalation_type"] == "mode_hold" and card["reason"].startswith("Account possibly compromised")
+    assert card["escalation_type"] == "mode_hold" and card["reason"].startswith("Compte peut-être compromis")
 
 
 def test_a_compromise_after_a_held_brute_force_rewrites_its_card(tmp_path, monkeypatch):
@@ -574,7 +574,7 @@ def test_a_compromise_after_a_held_brute_force_rewrites_its_card(tmp_path, monke
     _run_graph(tmp_path, monkeypatch, second, "human_only")
     [card] = escalations.pending()
     assert card["occurrences"] == 2 and card["severity"] == "critical"
-    assert card["reason"].startswith("Account possibly compromised") and STRANGER in card["reason"]
+    assert card["reason"].startswith("Compte peut-être compromis") and STRANGER in card["reason"]
 
 
 def test_two_compromises_from_two_addresses_are_two_cards(tmp_path, monkeypatch):
@@ -602,7 +602,7 @@ def test_a_compromise_whose_block_fails_its_check_is_one_card(tmp_path, monkeypa
         final, _ = _run_graph(tmp_path, monkeypatch, _compromise_signal(), "non_disruptive")
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed"
-    assert card["reason"].startswith("Account possibly compromised")
+    assert card["reason"].startswith("Compte peut-être compromis")
 
 
 def test_a_brute_force_whose_logins_cannot_be_read_is_said_to_a_human(tmp_path, monkeypatch):
@@ -689,6 +689,47 @@ def test_a_card_filed_in_french_is_no_new_compromise_for_the_english_mark():
     from glorfindel import escalations
     card = _refired_on_a_french_card(f"{escalations.COMPROMISE_MARK}: brute force SSH, then a successful login.", 0.9)
     assert card["reason"] == _FRENCH_CARD and "first_reason" not in card and card["occurrences"] == 2
+
+
+# ENG1e (#1336): escalate_to_human says the compromise once — read by its mark, in either language, never
+# by the text up to « : » (an English sentence writes the mark without its space). The forms a reason
+# already carries: a card filed in French, ENG1b's English mark before its French text, and the English.
+_STORED_FORMS = [_FRENCH_CARD,
+                 "Account possibly compromised : brute force SSH puis connexion réussie. Mode human_only.",
+                 "Account possibly compromised: SSH brute force, then a successful login. Mode human_only."]
+
+
+def _held_on(reason: str, *, unchecked: bool = False) -> dict:
+    from glorfindel.correlation import COMPROMISED
+    row = ({"SourceIP": STRANGER, "LoginCheck": {"status": "unchecked", "why": "journal illisible"}} if unchecked
+           else {"SourceIP": STRANGER, "Correlation": COMPROMISED, "SuccessfulLogins": [{"account": "ops"}]})
+    return {"signal": {"signal_id": "s", "resource_id": VM, "event": "detection", "ttp": "T1110.001",
+                       "raw_signal": {"first_result_row": row}},
+            "action": "block_suspicious_ip", "escalation_reason": reason, "dry_run": True, "outcome": None}
+
+
+@pytest.mark.parametrize("reason", _STORED_FORMS)
+def test_a_reason_that_says_the_compromise_already_never_says_it_twice(reason):
+    """M8613, M8614: the mark found in the reason, in either language — never prefixed again."""
+    from glorfindel import agent, escalations
+    out = agent.escalate_to_human(_held_on(reason))
+    assert out["escalation_reason"] == reason == out["outcome"]["reason"]
+    assert sum(reason.count(m) for m in escalations.COMPROMISE_MARKS) == 1
+
+
+def test_a_reason_that_does_not_say_it_is_prefixed_once_and_only_once():
+    from glorfindel import agent, escalations
+    said = agent.escalate_to_human(_held_on("Mode human_only."))["escalation_reason"]
+    assert said.startswith(escalations.COMPROMISE_MARKS[1]) and said.endswith(" Mode human_only.")
+    assert agent.escalate_to_human(_held_on(said))["escalation_reason"] == said
+
+
+def test_an_unchecked_login_is_said_once_too():
+    """M8615: the brute force whose logins could not be read, by its own mark."""
+    from glorfindel import agent
+    said = agent.escalate_to_human(_held_on("Mode human_only.", unchecked=True))["escalation_reason"]
+    assert said.startswith(agent.UNCHECKED_MARK) and said.endswith(" Mode human_only.")
+    assert agent.escalate_to_human(_held_on(said, unchecked=True))["escalation_reason"] == said
 
 
 def test_a_week_of_sudo_does_not_fill_the_reading():

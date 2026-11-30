@@ -90,7 +90,8 @@ def test_a_blocked_vm_deleted_has_its_own_card_and_nothing_is_written(machine, m
     (card,) = _cards(WEB1)
     assert card["action"] == "review_gone_vm" and card["action_params"] == {"ip": ATTACKER}, card
     assert f"glorfindel unblock {ATTACKER} rg-app1/web --yes" in card["reason"], card
-    assert "of le blocage" not in card["reason"] and "back failed" not in card["reason"]
+    assert f"(VM deleted): the block of {ATTACKER}, which Glorfindel's local state still holds, can no longer be " \
+        "checked nor put back" in card["reason"] and "back failed" not in card["reason"], card["reason"]
     assert not tried and not writes, (tried, writes)
     m.connector.unblock_ip(ATTACKER, WEB1)
     _pass(m)

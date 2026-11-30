@@ -137,15 +137,15 @@ def test_the_row_of_the_16_11_is_one_card_of_an_unreadable_reply(tmp_path, monke
     final, card = _card(tmp_path, monkeypatch, sig)
     assert final["held_by"] == "control_plane_unreadable" and final["action"] == ""
     assert card["escalation_type"] == "control_plane_change" and card["severity"] == "medium"
-    assert card["reason"].startswith(f"{UNREADABLE_REPLY} : colonnes attendues absentes.")
-    assert "Sévérité : moyenne" in card["reason"]
+    assert card["reason"].startswith(f"{UNREADABLE_REPLY}: expected columns absent.")
+    assert "Severity: medium" in card["reason"]
     text = card["explanation"]
-    assert "appelant inconnu" not in text and " sur ?" not in text and INCOMPLETE_TELEMETRY not in text
-    assert "1 ligne(s) de cette règle" in text
-    assert "Absentes : " + ", ".join(UNREADABLE_EXPECTED) + "." in text
-    assert "TimeGenerated = « Exceptions »" in text and "TimeGenerated est un texte, pas une date" in text
-    assert "Glorfindel" not in text.split("Ce que portaient les lignes", 1)[1]
-    assert card["suggested_steps"][0].startswith("Rejouer la requête de la règle")
+    assert "unknown caller" not in text and " on ?" not in text and INCOMPLETE_TELEMETRY not in text
+    assert "1 row(s) of this rule" in text
+    assert "Absent: " + ", ".join(UNREADABLE_EXPECTED) + "." in text
+    assert "TimeGenerated = “Exceptions”" in text and "TimeGenerated is a text, not a date" in text
+    assert "Glorfindel" not in text.split("What the rows carried", 1)[1]
+    assert card["suggested_steps"][0].startswith("Replay the rule's query")
     # Visible where the operator judges; the rule's status says it.
     assert [c["id"] for c in escalations.to_judge()] == [card["id"]]
     counts = unreadable_counts(_load_status()[rule_name])
@@ -186,8 +186,8 @@ def test_many_unreadable_rows_in_one_poll_are_one_card_with_their_number(tmp_pat
     row = sent[0]["raw_signal"]["first_result_row"]
     assert row["UnreadableCount"] == 40 and len(row["UnreadableRows"]) == 5
     _final, card = _card(tmp_path, monkeypatch, sent[0])
-    assert "40 ligne(s) de cette règle" in card["explanation"]
-    assert "(35 ligne(s) de plus, non montrées.)" in card["explanation"]
+    assert "40 row(s) of this rule" in card["explanation"]
+    assert "(35 more row(s), not shown.)" in card["explanation"]
     p.poll_once(rule)
     assert len(sent) == 1
     counts = unreadable_counts(_load_status()[rule_name])
@@ -219,7 +219,7 @@ def test_a_complete_line_beside_an_unreadable_row_keeps_its_card(tmp_path, monke
     assert complete["raw_signal"]["first_result_row"] == alone[0]["raw_signal"]["first_result_row"]
     assert complete["severity"] == "high" == alone[0]["severity"]
     what, _steps = _control_plane_text(complete)
-    assert what.startswith("Plan de contrôle : ") and f"par {OUTSIDER}" in what
+    assert what.startswith("Control plane: ") and f"by {OUTSIDER}" in what
     assert _unreadable_signal(sent)["severity"] == "medium"
 
 
@@ -264,7 +264,7 @@ def test_a_grave_row_out_of_schema_stays_critical(tmp_path, monkeypatch, mark):
     assert grave["severity"] == "critical"
     assert _unreadable_signal(sent)["raw_signal"]["first_result_row"]["UnreadableCount"] == 1
     final, card = _card(tmp_path, monkeypatch, grave)
-    assert card["severity"] == "critical" and "Sévérité : critique" in card["reason"]
+    assert card["severity"] == "critical" and "Severity: critical" in card["reason"]
     assert final["held_by"] == "control_plane" and UNREADABLE_REPLY not in card["reason"]
 
 
@@ -289,7 +289,7 @@ def test_a_high_signal_of_the_16_11_replayed_is_a_medium_card(tmp_path, monkeypa
            "raw_signal": {"detection_source": "azure_activity", "first_result_row": dict(ROW_1611)}}
     final, card = _card(tmp_path, monkeypatch, sig)
     assert card["severity"] == "medium" and final["held_by"] == "control_plane_unreadable"
-    assert card["reason"].startswith(UNREADABLE_REPLY) and "TimeGenerated = « Exceptions »" in card["explanation"]
+    assert card["reason"].startswith(UNREADABLE_REPLY) and "TimeGenerated = “Exceptions”" in card["explanation"]
 
 
 # ── the reading of a row ──────────────────────────────────────────────────────────────

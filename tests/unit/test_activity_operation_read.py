@@ -277,7 +277,7 @@ def test_a_succeeded_operation_whose_latest_line_failed_has_its_card(workspace, 
     row = sent[0]["raw_signal"]["first_result_row"]
     assert (row["ActivityStatusValue"], row["Succeeded"]) == ("Failure", 1)
     what, _steps = _control_plane_text(sent[0])
-    assert "une de ses lignes a réussi" in what and "a pris effet" in what
+    assert "one of its lines succeeded" in what and "took effect" in what
     p.poll_once(rule)                                            # the same operation: one card
     assert len(sent) == 1
 
@@ -482,8 +482,8 @@ def test_another_caller_under_glorfindel_s_correlation_id_has_its_card(workspace
         p.poll_once(rule)
         assert len(sent) == 1
         what, steps = _control_plane_text(sent[0])
-        assert "nomment 2 appelants" in what
-        assert any("plusieurs appelants" in s for s in steps)
+        assert "name 2 callers" in what
+        assert any("several callers" in s for s in steps)
 
 
 def test_another_s_run_command_under_glorfindel_s_drain_is_critical(workspace):
@@ -525,8 +525,8 @@ def test_a_success_under_two_callers_does_not_say_it_took_effect(workspace):
     assert (row["ActivityStatusValue"], row["Succeeded"], row["Callers"], row["Caller"]) == (
         "Failure", 1, 2, OUTSIDER)
     what, _ = _control_plane_text(sig)
-    assert "a pris effet" not in what
-    assert "peut être celle d'un autre appelant" in what
+    assert "took effect" not in what
+    assert "it may be another caller's" in what
 
 
 def test_one_caller_named_in_one_form_is_carried_whatever_the_order():
