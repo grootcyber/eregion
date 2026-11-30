@@ -10521,3 +10521,29 @@ def test_a_deleted_vm_whose_rule_was_turned_is_said_gone_never_bypassed(monkeypa
          ("turned_then_address_reused", WEB1, WEB1, None, 22, "both", 22,
           (_i7b_nsg("rg-net", "nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"),
           "non_disruptive", False, 22, False, "rg-app1", "web", False, "non_disruptive"))
+
+
+# DEL1 (#1388), E8: the night of 30/11 (13:46) found the orphan sweep's narrowing (U1G) read as a write « for »
+# a VM deleted. Db--01 blocked (a rule per NIC on the subnet's NSG), deleted, its block still recorded; Azure gives
+# db-nic-1's two addresses to two new VMs, one isolated by Glorfindel, the other held for nothing. The watch's pass,
+# in non_disruptive, narrows db-nic-1's rule to the isolated VM's address and frees the other (A3, U1G) — what the
+# sweep's own property demands (`orphan_sweep`, the teardown). E8 counted that write as one for Db--01. The oracle
+# reads it now in the test's world: a rule of the deleted VM's state, still a deny, its addresses fewer, and every
+# address taken away one a live NIC holds behind that NSG — a VM freed, never Db--01 put back nor widened.
+_NEW_WEB = "/subscriptions/s/resourceGroups/rg-new/providers/Microsoft.Compute/virtualMachines/web"
+_NEW_API = "/subscriptions/s/resourceGroups/rg-new/providers/Microsoft.Compute/virtualMachines/api"
+
+
+@pytest.mark.parametrize("held", ["isolate", "block"])
+def test_a_deleted_vms_rule_narrowed_by_the_sweep_is_no_write_for_it(monkeypatch, held):
+    hold = ("isolate", _NEW_WEB, _NEW_WEB, None) if held == "isolate" else ("block", _NEW_WEB, _NEW_WEB, None, 22)
+    _run(monkeypatch, _net(subnet_nsg=[]),
+         ("block", DB, DB, None, 22),
+         ("delete_vm", DB),
+         ("create_vm", "westeurope", "rg-new", "batch", None, "Linux"),      # 10.0.0.6, db-nic-0's
+         ("create_vm", "westeurope", "rg-new", "web", None, "Linux"),        # 10.0.0.7, db-nic-1's first
+         ("create_vm", "westeurope", "rg-new", "api", None, "Linux"),        # 10.0.0.8, db-nic-1's second
+         hold,
+         ("reassert", "non_disruptive", None),
+         ("reassert", "non_disruptive", None),
+         ("orphan_sweep", None, "non_disruptive"))         # A3 in that world: the VM held for nothing freed
