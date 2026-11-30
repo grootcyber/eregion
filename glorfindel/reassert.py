@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
+from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
 from glorfindel.reassert_gone import (PairUnread, _pair_not_home, checked, defer_marks, deferred_again, deferred_said,
                                       gone_released, pair_alone, refresh_deferred, refused_elsewhere,
                                       say_perimeter_off, say_vm_gone, withheld)
@@ -220,7 +221,7 @@ def _whatever_the_state(connector, autonomy, report: list[dict]) -> None:
     unverified_released()                     # a check that raised, its VM released since (V-16)
     gone_released()                           # a VM gone, lifted since (Q6, RSM3)
     nsgs = None
-    lister = getattr(connector, "nsg_listing", None)
+    lister = provided(connector, "nsg_listing")
     if lister is not None and getattr(connector, "dry_run", False) is not True:
         try:
             nsgs = lister()

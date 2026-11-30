@@ -22,6 +22,8 @@ import contextlib
 import json
 import logging
 
+from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
+
 log = logging.getLogger(__name__)
 
 _LOCK_WAIT_S = 30
@@ -110,9 +112,9 @@ def _proven_left(connector, e: dict, o: dict) -> bool:
     vm = e["vm"].lstrip("~")
     try:
         if e.get("nic"):
-            check = getattr(connector, "nic_left_addresses", None)
+            check = provided(connector, "nic_left_addresses")
             return check is not None and check(e["nic"], o["ips"], vm) is True
-        check = getattr(connector, "vm_left_addresses", None)
+        check = provided(connector, "vm_left_addresses")
         return check is not None and check(vm, o["ips"]) is True
     except Exception:
         return False
@@ -211,7 +213,7 @@ def sweep_orphan_rules(connector, autonomy=None, report: list | None = None, nsg
 
 
 def _orphan_pass(connector, autonomy, report: list, nsgs) -> list[dict]:
-    find = getattr(connector, "find_orphan_rules", None)
+    find = provided(connector, "find_orphan_rules")
     if find is None or getattr(connector, "dry_run", False) is True:
         return report
     try:

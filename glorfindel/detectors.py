@@ -11,12 +11,14 @@ from glorfindel.providers.azure.entra import AzureEntraDetector
 from glorfindel.providers.azure.monitor import AzureMonitorDetector
 from glorfindel.providers.interface import DetectionConnector
 
-__all__ = ["AzureActivityDetector", "AzureEntraDetector", "AzureMonitorDetector",
+__all__ = ["DETECTORS", "AzureActivityDetector", "AzureEntraDetector", "AzureMonitorDetector",
            "DetectionConnector", "backend_type_of", "detector_class", "detector_for",
            "is_control_plane_source", "is_identity_source", "plane_of"]
 
 
-_DETECTORS: dict[str, type[DetectionConnector]] = {
+# The registry of the detection sources, closed (CTR5, Q9): a source is added here, in its own line, by a
+# pull request — no source is loaded from outside the repository before the 1.x.
+DETECTORS: dict[str, type[DetectionConnector]] = {
     "azure_monitor": AzureMonitorDetector,
     "azure_activity": AzureActivityDetector,
     "azure_entra": AzureEntraDetector,
@@ -24,7 +26,7 @@ _DETECTORS: dict[str, type[DetectionConnector]] = {
 
 
 def detector_class(source: str) -> type[DetectionConnector] | None:
-    return _DETECTORS.get(source or "")
+    return DETECTORS.get(source or "")
 
 
 def is_control_plane_source(source: str) -> bool:
@@ -58,10 +60,10 @@ def detector_for(source: str, **kwargs) -> DetectionConnector:
     kwargs are passed to the constructor (e.g. workspace_id for AzureMonitorDetector).
     Raises ValueError for unknown sources.
     """
-    cls = _DETECTORS.get(source)
+    cls = DETECTORS.get(source)
     if cls is None:
         raise ValueError(
             f"Unknown detection source: '{source}'. "
-            f"Supported: {sorted(_DETECTORS)}"
+            f"Supported: {sorted(DETECTORS)}"
         )
     return cls(**kwargs)

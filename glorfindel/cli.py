@@ -1426,7 +1426,7 @@ def activate(vm: str, yes: bool):
     a = readiness.assess(rid, connector, quarantine_nsg=quarantine)
     # « VM dans l'abonnement <target>, Glorfindel agit dans <mine> » (other_subscription): both said without their ids (MSK2).
     from glorfindel.actions import _subscription_of
-    subs = [s for s in (getattr(connector, "_subscription_id", None), _subscription_of(rid))
+    subs = [s for s in (getattr(connector, "account_id", None), _subscription_of(rid))
             if isinstance(s, str) and s]
     colors = {"ready": "green", "reserve": "yellow", "not_ready": "red"}
     console.rule(f"[bold]Autonomous response — {a['vm']}[/bold]")

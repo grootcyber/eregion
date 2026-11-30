@@ -29,6 +29,8 @@ from __future__ import annotations
 import json
 import logging
 
+from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
+
 log = logging.getLogger(__name__)
 
 TYPE = "dormant_isolation"
@@ -129,7 +131,7 @@ def say_dormant_isolations(connector, report: list | None = None, nsgs=None) -> 
     and governing nothing, said. `nsgs`: the NSGs the watch's pass already listed. Never raises,
     never writes on Azure."""
     report = report if report is not None else []
-    find = getattr(connector, "find_dormant_isolations", None)
+    find = provided(connector, "find_dormant_isolations")
     if find is None or getattr(connector, "dry_run", False) is True:
         return report
     alerts = _load_alerts()

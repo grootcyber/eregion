@@ -53,6 +53,8 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
+from glorfindel.providers.interface import provided   # a hook read so: never the interface's default (CTR5)
+
 log = logging.getLogger(__name__)
 
 # Past this after it was asked, a drain still running is said never to have ended: 302 s measured
@@ -127,7 +129,7 @@ def _follow_all(connector, report: list[dict]) -> None:
     _close_the_others(connector, waiting, report)
     # A poller this process keeps for a VM whose state no longer waits for it (released, the state
     # lost): dropped, never read later as another drain's outcome.
-    followed = getattr(connector, "followed_drains", None)
+    followed = provided(connector, "followed_drains")
     for rid in (followed() if callable(followed) else []):
         _drop_if_not_pending(connector, rid)
 
@@ -149,8 +151,8 @@ def _say_due_locked(vm: str, rid: str, report: list[dict]) -> None:
 def _close_superseded(connector, report: list[dict]) -> None:
     """The drains this process asked again before their end (a VM isolated anew while its cut still
     ran): each closed « plus suivie : reprise avant sa fin », once, then forgotten."""
-    superseded = getattr(connector, "superseded_drains", None)
-    forget = getattr(connector, "forget_superseded", None)
+    superseded = provided(connector, "superseded_drains")
+    forget = provided(connector, "forget_superseded")
     if not callable(superseded) or not callable(forget):
         return
     for rid, asked in superseded():
@@ -166,7 +168,7 @@ def _drop_if_not_pending(connector, rid: str) -> None:
     """Under the VM's lock (an isolation running holds it: its drain is asked before its state is
     written), the poller dropped when the state no longer waits for a drain."""
     from glorfindel.actions import _isolation_unreadable, _load_isolation_state, _vm_lock
-    drop = getattr(connector, "drop_drain", None)
+    drop = provided(connector, "drop_drain")
     if not callable(drop) or not rid:
         return
     try:
@@ -191,14 +193,14 @@ def closure_key(rid: str, asked_at) -> str:
 def _let_go(connector, rid: str, state: dict | None) -> None:
     """The poller dropped; the drain it followed, never closed (its VM released, or isolated again
     before its end), closed first — said once (DRN2)."""
-    asked_of = getattr(connector, "drain_asked_at", None)
+    asked_of = provided(connector, "drain_asked_at")
     asked = asked_of(rid) if callable(asked_of) else None
     recorded = ((state or {}).get("drain") or {}).get("asked_at") if isinstance(state, dict) else None
     # The drain the state records is its own business (its outcome, its closure due): only a poller
     # of another drain — its VM released, or isolated again — is closed here as no longer followed.
     if isinstance(asked, str) and asked and asked != recorded:
         _say_unfollowed(rid, asked, "released" if not state else "taken again")
-    drop = getattr(connector, "drop_drain", None)
+    drop = provided(connector, "drop_drain")
     if callable(drop):
         drop(rid)
 
@@ -249,7 +251,7 @@ def _follow_one(connector, vm: str, rid: str, report: list[dict]) -> bool:
     if not isinstance(drain, dict) or drain.get("status") != "pending":
         _let_go(connector, rid, state)            # released, or ended, meanwhile
         return False
-    follow = getattr(connector, "follow_drain", None)
+    follow = provided(connector, "follow_drain")
     # The drain the state waits for, by its nonce: another process's (`glorfindel respond`) is not
     # this poller's (DRN1 review).
     got = follow(rid, asked_at=drain.get("asked_at")) if callable(follow) else None

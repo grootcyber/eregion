@@ -192,10 +192,10 @@ def test_the_data_plane_copy_agrees_with_the_watch():
     planes as `RulePoller._plane` does: every registered source, and the tables that move a
     query of another source to the control plane or to identities."""
     from types import SimpleNamespace
-    from glorfindel.detectors import _DETECTORS
+    from glorfindel.detectors import DETECTORS
     queries = ["Syslog | where x", "AzureActivity | project Caller", "SigninLogs | take 1",
                "AADServicePrincipalSignInLogs | take 1", "Syslog // AzureActivity\n| take 1"]
-    for source in list(_DETECTORS) + ["", "unknown"]:
+    for source in list(DETECTORS) + ["", "unknown"]:
         for q in queries:
             watch = RulePoller._plane(SimpleNamespace(source=source or "azure_monitor", query=q)) == "data"
             assert rule_routing.data_plane(source, q) is watch, (source, q)
