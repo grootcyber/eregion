@@ -2056,7 +2056,7 @@ class RulePoller:
                 # TEN3: a dedicated workspace that fails is said unreadable, never « no match ».
                 st["last_poll"], st["last_error"] = now_iso, dedicated.poll_error(rule, exc)
                 _save_status(self._status)
-            corroboration_wait.Pass(rule.name, reads=False)    # SEC-A3c: a deadline past turns its cards still
+            corroboration_wait.Pass(rule.name, reads=False, dry_run=self._dry_run)    # SEC-A3c: deadlines turn
             return []
 
         targets = self._targets(rule)
@@ -2262,7 +2262,7 @@ class RulePoller:
         # SEC-A3b (#1391): the corroboration, outside the lock — each line its verdict, carried beside its
         # signal, never in it (glorfindel/corroboration.py). Never raises: a fault makes its lines unknown.
         # SEC-A3c (#1399): the lines awaiting their proof, read again in the same read per VM (at most each minute).
-        waits = corroboration_wait.Pass(rule.name, reads=self._plane(rule) == "data")
+        waits = corroboration_wait.Pass(rule.name, reads=self._plane(rule) == "data", dry_run=self._dry_run)
         verdicts, corro_n = corroboration.settle(rule.name, rule.ttp, rule.query, plan + waits.plan, window,
                                                  self._detector(rule).run_query, self._cfg,
                                                  data=self._plane(rule) == "data", windows=waits.windows)
@@ -2276,7 +2276,7 @@ class RulePoller:
                 if not self._dry_run:
                     self._dispatch(sig)
         # SEC-A3c: a proof arrived in time — one second signal per entry, the whole way again.
-        for row, tgt, proof in waits.emit(verdicts, targets, dry_run=self._dry_run):
+        for row, tgt, proof in waits.emit(verdicts, targets):
             sig = corroboration.carry(self._signal(rule, row, tgt, targets, now_iso), proof)
             signals.append(sig)
             if not self._dry_run:

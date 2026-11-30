@@ -3548,9 +3548,10 @@ preuve ») : la carte `corroboration_pending` part tout de suite, et la watch at
 #### Le coût de l'attente de la preuve
 
 **Des appels au modèle en plus** : une décision de plus par adresse corroborée (une entrée, un second signal au
-plus), soit un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut) — 3
-appels au plus par adresse, dans la classe basse du plafond (`LOW_CALLS_PER_MIN`) et dans le budget en
-dollars du réel (PRT2). Au-delà, le second signal est une carte sans décision, jamais une action. La relecture
+plus), soit un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), plus,
+quand le mode enquête est actif (`GLORFINDEL_ENQUIRY=loop`), les tours de son enquête (`investigate`, N + 1) —
+3 appels au plus par adresse sans enquête, 3 + N + 1 avec, dans la classe basse du plafond (`LOW_CALLS_PER_MIN`,
+la réserve de la décision les compte tous) et dans le budget en dollars du réel (PRT2). Au-delà, le second signal est une carte sans décision, jamais une action. La relecture
 de la preuve ne coûte aucun appel au modèle : une lecture de la source par VM et par minute au plus, dans
 celle de la passe.
 
@@ -8760,7 +8761,7 @@ puis `sudo augenrules --load && sudo service auditd restart` et
 - **auditd au banc (AUD1)**, s'il est activé : les lignes d'auditd dans `Syslog` (local6), 2,99 USD le Go
   en West Europe au-delà des 5 Go gratuits du mois — estimées à moins de 1 USD par mois sur le banc
   (~3 Ko par exécution d'un humain en root), à mesurer (« auditd au banc (AUD1) », ci-dessus).
-- **L'attente de la preuve (SEC-A3c)** : aucune ressource ; une décision du modèle de plus par adresse corroborée, 3 appels au plus avec ses tirages (« Le coût de l'attente de la preuve », ci-dessus).
+- **L'attente de la preuve (SEC-A3c)** : aucune ressource ; une décision du modèle de plus par adresse corroborée, 3 appels au plus avec ses tirages, plus les tours de l'enquête quand elle est active (« Le coût de l'attente de la preuve », ci-dessus).
 - **Le compte des flux réseau (INF-FL)** : un compte de stockage n'a pas de frais fixes ; on paie la capacité et les opérations, à l'usage (Azure Blob Storage). Les blobs des flux, leurs écritures (un ajout par minute) et les lectures de traffic analytics **changent de compte, ils ne doublent pas** : le coût total reste celui d'avant. Le seul surcoût est passager : l'ancien historique, 7 jours au plus, dans le compte des exercices. Le coût réel se relève sur la facture, avec ceux des flux (`docs/design/corroboration.md`, §5.2, étape 1).
 - **Orodruin et le drill de la semaine (DRL1c)** : la VM (D2als_v6) éteinte chaque soir à 23:00 UTC, et réveillée le mardi à 18:40 UTC par la Logic App du drill, une fois armé : environ 4 h 20 de VM par semaine, quelques euros par mois ; la Logic App (Consumption) coûte une exécution d'une action par semaine, négligeable. Ordre de grandeur, moins de 10 € par mois avec gondolin (`docs/design/drill-banc.md`, §5.3), à relever sur la facture après une semaine armée.
 - **Qui écrit sous Linux (PIO1)**, s'il est activé : les échantillons de `process.disk.io` dans l'espace de travail Azure Monitor, 0,11 USD les 10 millions ingérés (prix de détail public relevé le 27/11, 18 mois de rétention compris) — environ 0,29 USD par mois pour les deux VM du banc, 1,43 USD pour dix, à relever sur la facture (« Qui écrit sous Linux, au banc (PIO1) », ci-dessus).

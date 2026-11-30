@@ -316,9 +316,11 @@ sequenceDiagram
   corroboration, que tiennent ses tests.
 - **L'attente de la preuve : une décision de plus** (SEC-A3c, #1399). Une preuve arrivée après la ligne, dans
   son délai, fait un second signal de la même ligne, qui repasse par le modèle : une décision de plus par
-  adresse corroborée, et ses tirages (classe basse du plafond). Le modèle lit le même message qu'à la première
-  décision, à l'octet : la marque du second signal est dans son verdict, à côté du signal
-  ([`glorfindel.md`](glorfindel.md), « Attendre la preuve »).
+  adresse corroborée, et ses tirages (classe basse du plafond), et les tours de l'enquête quand elle est active.
+  L'attente n'ajoute rien à ce que lit le modèle, et le code du message ne change pas : même format, nourri de
+  l'état du moment — le contexte de l'incident, les cycles passés (dont la première décision, retenue), un
+  `signal_id` et une heure nouveaux. La marque du second signal est dans son verdict, à côté du signal, jamais
+  dans le message (un test le tient) ([`glorfindel.md`](glorfindel.md), « Attendre la preuve »).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
   `agent.py:1718-1743`). L'accord ne dépend pas de la confiance du premier tirage

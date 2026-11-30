@@ -295,10 +295,12 @@ def held(state: dict, card_id: str, card_type: str, now: datetime | None = None,
 class Pass:
     """The wait in one pass of a rule (the RulePoller's, outside its lock): its entries past their deadline
     turned; those due read again (`plan`, `windows`: they join the step's read per VM); after the step, `emit`
-    the second signals. Never raises: a fault is said (`fault`), and nothing is sent."""
+    the second signals. Never raises: a fault is said (`fault`), and nothing is sent. `dry_run` (a watch run
+    with --dry-run): it reads, never writes — no state rewritten, no card turned, no entry taken off (another
+    watch, alive on the same home, may be deciding it); the state is rewritten only when it changed."""
 
-    def __init__(self, rule: str, *, reads: bool = True, now: datetime | None = None) -> None:
-        self.rule, self.now, self.fault = rule, now or _now(), ""
+    def __init__(self, rule: str, *, reads: bool = True, dry_run: bool = False, now: datetime | None = None) -> None:
+        self.rule, self.now, self.fault, self.dry_run = rule, now or _now(), "", dry_run
         self.plan: list = []
         self.windows: dict = {}
         self._due: dict[int, dict] = {}
@@ -313,21 +315,30 @@ class Pass:
         turned, stopped = [], []
         with _locked():
             data = _load()
+            changed = False
             for key, e in list(data.items()):
                 if e.get("rule") != self.rule:
                     continue
                 until = _at(e.get("until"))
                 if e.get("state") == WAITING and (until is None or self.now >= until):
-                    e["state"] = EXPIRED              # past its deadline: its cards turn (below)
+                    if self.dry_run:
+                        continue                      # past its deadline: the watch that writes turns it
+                    e["state"], changed = EXPIRED, True   # past its deadline: its cards turn (below)
                 if e.get("state") == EXPIRED:
-                    turned.append(dict(e))
+                    if not self.dry_run:
+                        turned.append(dict(e))
                 elif e.get("state") == TAKEN and e.get("by") != _INSTANCE:
-                    stopped.append(data.pop(key))      # its decision began in a watch that stopped: never again
+                    if not self.dry_run:              # its decision began in a watch that stopped: never again
+                        stopped.append(data.pop(key))
+                        changed = True
                 elif e.get("state") == SENT and e.get("by") != _INSTANCE and reads:
-                    self._again.append(dict(e))       # sent by a watch that stopped: it died with its queue
+                    if not self.dry_run:              # sent by a watch that stopped: it died with its queue
+                        self._again.append(dict(e))
                 elif e.get("state") == SENT and e.get("by") == _INSTANCE and \
                         (self.now - (_at(e.get("queued_at")) or self.now)).total_seconds() > SENT_MAX_S:
-                    stopped.append(data.pop(key))      # never taken by this watch: given up, said
+                    if not self.dry_run:              # never taken by this watch: given up, said
+                        stopped.append(data.pop(key))
+                        changed = True
                 elif e.get("state") == WAITING and reads and \
                         (self.now - (_at(e.get("read_at")) or self.now)).total_seconds() >= REREAD_S:
                     row = dict(e.get("row") or {})
@@ -335,7 +346,8 @@ class Pass:
                     self.plan.append(("corroboration-wait", (e["vm"], e.get("name") or ""), [row], []))
                     self.windows[id(row)] = (start or self.now, end or self.now)
                     self._due[id(row)] = dict(e)
-            _save(data)
+            if changed:
+                _save(data)
         for e in turned:
             _turn(e)
             with _locked():
@@ -349,12 +361,12 @@ class Pass:
                            "watch stopped, or it never left its queue): nothing is replayed — look at the VM's "
                            "state.")
 
-    def emit(self, verdicts: dict, targets, *, dry_run: bool = False) -> list[tuple[dict, tuple, dict]]:
+    def emit(self, verdicts: dict, targets, *, dry_run: bool | None = None) -> list[tuple[dict, tuple, dict]]:
         """(row, target, verdict) of each second signal to send now — the entries whose proof arrived in time,
         and those a stopped watch had sent —, each marked sent before it is (one at most per entry). Never
         raises: a fault is said, nothing sent."""
         try:
-            return self._emit(verdicts, targets, dry_run)
+            return self._emit(verdicts, targets, self.dry_run if dry_run is None else dry_run)
         except Exception as exc:
             self.fault = self.fault or f"corroboration_wait: {type(exc).__name__}: {corroboration._said(exc)[:200]}"
             return []
@@ -373,6 +385,8 @@ class Pass:
             refused[e["key"]] = taken_by_human(e["cards"])       # a human first (outside the wait's lock)
         if dry_run:
             return [(dict(e["row"]), (e["vm"], e.get("name") or ""), v) for e, v in ready if not refused[e["key"]]]
+        if not found and not ready:
+            return []                                         # nothing read, nothing to send: nothing written
         out, cancelled = [], []
         with _locked():
             data = _load()

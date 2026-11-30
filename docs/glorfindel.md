@@ -501,10 +501,13 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   (il est mort avec la file : rien de perdu) ; pris par une watch arrêtée : jamais rejoué (il a pu agir : jamais
   deux fois), sa carte dit de regarder la VM. Un état illisible n'est jamais réécrit : rien ne part, la passe le
   dit (`last_error`).
-- **Ce que le modèle en voit** : rien. La marque du second signal est dans son verdict, à côté du signal ; le
-  message du modèle ne change pas d'un octet.
-- **Ce que ça coûte** : une décision de plus par adresse corroborée, et les tirages d'une action disruptive
-  (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), dans la classe basse du plafond ([`operations.md`](operations.md),
+- **Ce que le modèle en voit** : rien de l'attente. La marque du second signal est dans son verdict, à côté
+  du signal, jamais dans le message (un test le tient) ; le code du message ne change pas — même format, nourri
+  de l'état du moment (le contexte de l'incident, les cycles passés dont la première décision, un `signal_id` et
+  une heure nouveaux).
+- **Ce que ça coûte** : une décision de plus par adresse corroborée, les tirages d'une action disruptive
+  (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut) et, le mode enquête actif, les tours de son enquête, dans la classe
+  basse du plafond ([`operations.md`](operations.md),
   « Le coût de l'attente de la preuve »).
 - Tests : `tests/unit/test_corroboration_wait.py` (une fausse source, la watch, la file, le graphe), mutants
   M4535, M4536.

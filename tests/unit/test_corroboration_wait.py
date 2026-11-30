@@ -11,7 +11,8 @@ The card first, the action when the proof arrives, within a bound per source. He
   by SEC-A2 (M4536);
 - a list of waits full chases the oldest, and its card says it;
 - after a restart, nothing lost, nothing replayed twice; the state written whole, under a lock between processes;
-- the respond path never waits; what the model reads never names the wait.
+- the respond path never waits; the wait adds nothing to what the model reads (the second signal's message
+  never names it); a watch in dry-run writes nothing of it.
 """
 from __future__ import annotations
 
@@ -461,3 +462,72 @@ def test_the_console_says_until_when_a_proof_is_awaited():
     note = note[:note.index("\n}\n")]
     assert "status === 'pending' && c.until" in note and "${_attr(String(c.until).slice(11, 16))}" in note
     assert "${c.until}" not in note                       # nothing raw
+
+
+def test_the_message_of_the_second_signal_never_names_the_wait(source, clock, tmp_path):
+    """What the model reads of the second signal: its message, built by the same code, never names the wait —
+    neither its entry, its nonce, its cards, nor the word."""
+    from glorfindel import agent
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    seen: list[str] = []
+
+    def completion(**kw):
+        seen.extend(m["content"] for m in kw["messages"] if m["role"] == "user")
+        return _llm("block_suspicious_ip")
+    with patch("litellm.completion", side_effect=completion), \
+            patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
+        dq.decide_or_card(second, watch.agent.respond, watch.gate)
+    s = corroboration.carried(second)[cw.SECOND]
+    assert seen
+    for text in seen:
+        for mark in ("corroborat", "second", s["key"], s["nonce"], card["id"], "Waiting for its proof"):
+            assert mark not in text, mark
+    assert agent._build_user_message(corroboration.strip(second), []) == \
+        agent._build_user_message(json.loads(json.dumps(second)), [])
+
+
+def test_a_watch_in_dry_run_writes_nothing_of_the_wait(source, clock, monkeypatch):
+    """A watch run with --dry-run on the same home reads the wait, never writes it: no state rewritten, no card
+    past its deadline turned, no entry another watch has taken taken off, nothing sent."""
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [second] = watch.poll()
+    assert cw.claim(second) == (True, "")               # a live watch is deciding it
+    _first_key = next(iter(cw.entries()))
+    escalations.record(signal_id="other", resource_id=VM, action="block_suspicious_ip",
+                       escalation_type=corroboration.PENDING_TYPE, reason="Awaiting corroboration: w.",
+                       action_params={"ip": NEIGHBOUR}, rule_name="ssh-brute-force")
+    other = next(e for e in escalations.all_escalations() if e.get("signal_id") == "other")
+    sig = {"signal_id": "other", "event": "detection", "ttp": "T1110.001", "severity": "high", "resource_id": VM,
+           "context": {"rule_name": "ssh-brute-force", "run_id": "watch-ssh-brute-force-1", "attribution": "asset"},
+           "raw_signal": {"first_result_row": _bf_row(ip=NEIGHBOUR)}}
+    v = corroboration.verdict("pending", required=True, resource_id=VM, ip=NEIGHBOUR, source="flow_blobs")
+    cw.held({"signal": sig, corroboration.KEY: v}, other["id"], corroboration.PENDING_TYPE)
+    before = cw._path().read_bytes()
+    stamp = cw._path().stat().st_mtime_ns
+    cards = escalations._STORE.read_bytes()
+    monkeypatch.setattr(cw, "_INSTANCE", "a-watch-in-dry-run")
+    dry = RulePoller([_rule()], lambda s: None, dry_run=True)
+    dry._detector = lambda r: _Det([_bf_row()])
+    dry._registry = _Registry(VM)
+    dry._status = watch.poller._status
+    clock.after(cw.WAIT_DEFAULT_S["flow_blobs"] + 1)    # the other's deadline past, the first taken by another
+    dry.poll_once(dry._rules[0])
+    assert cw._path().read_bytes() == before and cw._path().stat().st_mtime_ns == stamp
+    assert escalations._STORE.read_bytes() == cards
+    assert {e["state"] for e in cw.entries().values()} == {cw.TAKEN, cw.WAITING}
+
+
+def test_a_pass_with_nothing_changed_writes_nothing(source, clock):
+    watch = Watch([_bf_row()])
+    _first(watch, source, clock)
+    stamp = cw._path().stat().st_mtime_ns
+    clock.after(10)                                     # not due, not past: nothing to write
+    watch.poll()
+    assert cw._path().stat().st_mtime_ns == stamp
