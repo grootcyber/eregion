@@ -1,16 +1,6 @@
 {
  "_": "ENG1a (#1184): one ceiling per surface, the strings of its files that still read French (scripts/french_output.py); only ever lowered, by --lower. A surface absent is at 0. The files' counts are for information: a file may take what another of its surface gives up.",
  "surfaces": {
-  "S1": {
-   "ceiling": 191,
-   "files": {
-    "glorfindel/bot.py": 112,
-    "glorfindel/bot_restore.py": 8,
-    "glorfindel/bot_verdict.py": 1,
-    "glorfindel/escalations.py": 68,
-    "glorfindel/vm_notices.py": 2
-   }
-  },
   "S2": {
    "ceiling": 307,
    "files": {

@@ -299,7 +299,7 @@ def test_a_card_refused_never_stops_the_announcement(azure, posts, monkeypatch):
     monkeypatch.setattr(escalations, "_write_lines", full)
     final = _respond(c, _ransomware(), "isolate_vm")
     assert final["outcome"]["verified"] is True and len(_robot(posts)) == 1
-    assert "Carte à juger" not in _robot(posts)[0]
+    assert "Card to judge" not in _robot(posts)[0]
 
 
 # ── nothing to approve on it ───────────────────────────────────────────────────────────────────
@@ -327,11 +327,11 @@ def test_the_bot_card_says_it_ran_and_offers_only_its_verdict(azure, posts):
     async def build():
         return bot._build_embed(card), bot.EscalationView(card)
     embed, view = asyncio.run(build())
-    assert embed.title == "✅ VM isolée du réseau — exécutée seule, à juger"
+    assert embed.title == "✅ VM isolated from the network — ran alone, to judge"
     fields = {fl.name: fl.value for fl in embed.fields}
-    assert "Pourquoi rien n'est exécuté" not in fields
-    assert fields["Mode"] == "`non_disruptive`" and "vérifiée" in fields["Vérification"]
-    assert "MaxWrite: 147000000" in fields["Preuves"]
+    assert "Why nothing runs" not in fields
+    assert fields["Mode"] == "`non_disruptive`" and "verified" in fields["Check"]
+    assert "MaxWrite: 147000000" in fields["Evidence"]
     assert bot._make_action_button(card) is None                       # no execute, no revert
     labels = [getattr(i, "label", "") for i in view.children]
     assert "✓ Right" in labels and not any("Revert" in str(x) or "Restore" in str(x) for x in labels)
@@ -347,8 +347,8 @@ def test_without_the_bot_the_webhook_says_it_once_as_before(azure, posts):
     _respond(c, _ransomware(), "isolate_vm")
     [card] = _cards()
     [text] = _robot(posts)
-    assert text.startswith(":robot_face: *VM isolée du réseau* ✓  |  `web`")
-    assert f"Carte à juger : {card['id'][:8]}" in text and "mode non_disruptive" in text
+    assert text.startswith(":robot_face: *VM isolated from the network* ✓  |  `web`")
+    assert f"Card to judge: {card['id'][:8]}" in text and "mode non_disruptive" in text
     assert [p for p in posts if p["text"].startswith(":rotating_light:")] == []
     [n] = _announcements()
     assert n["via"] == "webhook" and n["detail"]["card"] == card["id"]
@@ -375,9 +375,9 @@ def test_with_the_bot_everything_is_in_the_vm_s_thread_and_the_channel_stays_qui
     assert asyncio.run(turn(b)) == 1
     assert list(threads) == [WEB.lower()]                               # one thread, the VM's
     embed_msg, notice_msg = threads[WEB.lower()].sent
-    assert embed_msg["embed"].title.startswith("✅ VM isolée du réseau")
-    assert notice_msg["content"].startswith("✅ **VM isolée du réseau ✓** · `web`")
-    assert f"Carte à juger : {card['id'][:8]}" in notice_msg["content"]
+    assert embed_msg["embed"].title.startswith("✅ VM isolated from the network")
+    assert notice_msg["content"].startswith("✅ **VM isolated from the network ✓** · `web`")
+    assert f"Card to judge: {card['id'][:8]}" in notice_msg["content"]
     again = _bot(threads)                                               # the bot restarted
     assert asyncio.run(again._post_notices(None)) == 0
 
@@ -427,7 +427,7 @@ def test_the_card_of_an_action_taken_alone_pings_the_role_in_a_thread_already_op
     b = _bot(threads)
     asyncio.run(b._post_escalation(None, card))
     [ping] = _pings(threads)
-    assert ping["content"] == f"<@&{ROLE}>" and ping["embed"].title.startswith("✅ VM isolée du réseau")
+    assert ping["content"] == f"<@&{ROLE}>" and ping["embed"].title.startswith("✅ VM isolated from the network")
     mentions = ping["allowed_mentions"]
     assert mentions.everyone is False and mentions.users is False and mentions.replied_user is False
     assert [r.id for r in mentions.roles] == [ROLE]
@@ -516,7 +516,7 @@ def test_a_full_disk_with_the_bot_still_alerts_by_the_webhook(azure, bot_on, mon
     final = _respond(c, _ransomware(), "isolate_vm")
     assert final["outcome"]["verified"] is True and _cards() == []
     [text] = _robot(bot_on)
-    assert text.startswith(":robot_face: *VM isolée du réseau* ✓") and "Carte à juger" not in text
+    assert text.startswith(":robot_face: *VM isolated from the network* ✓") and "Card to judge" not in text
 
 
 def test_a_vm_isolated_alone_still_gives_no_moment_to_a_restore(azure, posts):
@@ -560,4 +560,4 @@ def test_the_bot_card_escapes_its_evidence():
     fields = dict((n, v) for n, v, _ in bot._executed_fields(
         {"mode": "non_disruptive", "verification": {"verified": True, "method": "nsg"},
          "evidence": [f"Computer: {EVIL}"]}, "fait"))
-    assert "@everyone" not in fields["Preuves"] and "\\[support\\]" in fields["Preuves"]
+    assert "@everyone" not in fields["Evidence"] and "\\[support\\]" in fields["Evidence"]

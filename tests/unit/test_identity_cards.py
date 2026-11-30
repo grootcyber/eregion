@@ -411,7 +411,7 @@ def _card(row, reader):
 def _fields(esc) -> list[str]:
     from glorfindel import bot
     _, fields = bot._embed_body(esc)
-    return [v for n, v, _ in fields if n.startswith("Prochaines étapes")]
+    return [v for n, v, _ in fields if n.startswith("Next steps")]
 
 
 def _field(esc) -> str:
@@ -465,7 +465,7 @@ def test_discord_says_what_does_not_fit(tenant):
     esc = _card(_role(), tenant)
     esc["identity_plan"]["items"] = esc["identity_plan"]["items"] * 6
     value = _field(esc)
-    assert value.endswith("la carte dans la console") and len(_fields(esc)) == 2
+    assert value.endswith("the card in the console") and len(_fields(esc)) == 2
     assert all(v.count("`") % 2 == 0 for v in _fields(esc))           # no code span cut
 
 
@@ -548,9 +548,9 @@ def test_discord_says_the_card_is_the_defenses_and_never_proposes_to_disable_it(
     (row,) = entra.prepare_rows([_app_role("Application.Read.All")], {SP})
     desc, fields, plan = _discord(row, tenant, entra_plan.never_target_protected({"EREGION_OPERATOR_OBJECT_ID": ADMIN}))
     assert "identité de la défense" in desc
-    assert "Identité de la défense" in fields and "Glorfindel" in fields["Identité de la défense"]
-    assert "L'auteur" in fields["Identité de la défense"] and len(fields["Identité de la défense"]) <= 1024
-    steps = fields["Prochaines étapes"]
+    assert "The defense's identity" in fields and "Glorfindel" in fields["The defense's identity"]
+    assert "L'auteur" in fields["The defense's identity"] and len(fields["The defense's identity"]) <= 1024
+    steps = fields["Next steps"]
     assert "accountEnabled=false" not in steps and "revokeSignInSessions" not in steps
     assert "Vérifier avec l" in steps and "Si ce n" in steps
 
@@ -559,22 +559,22 @@ def test_discord_says_why_a_step_is_a_humans_never_targets_reason(tenant):
     """The list unreadable: the client's disabling stays, a human's — and Discord says why."""
     pytest.importorskip("discord")
     _, fields, _ = _discord(_consent(), tenant, entra_plan.never_target_protected({}))
-    assert "à la main : never\\_target illisible" in fields["Prochaines étapes"]
+    assert "by hand: never\\_target illisible" in fields["Next steps"]
 
 
 def test_discord_r1_another_protected_identity_is_never_titled_the_defenses(tenant):
-    """Relecture (r1): « Identité de la défense » for Glorfindel's alone — a client never_target lists,
-    or an operator who consented, « Identité protégée »."""
+    """Relecture (r1): « The defense's identity » for Glorfindel's alone — a client never_target lists,
+    or an operator who consented, « Protected identity »."""
     pytest.importorskip("discord")
     _, listed, plan = _discord(_consent(), tenant, entra_plan.never_target_protected(
         {"EREGION_OPERATOR_OBJECT_ID": ADMIN, "EREGION_PROTECTED_IDENTITIES": SP}))
     assert plan["defense"] == "listed"
-    assert "Identité protégée" in listed and "Identité de la défense" not in listed
+    assert "Protected identity" in listed and "The defense's identity" not in listed
     _, author, plan = _discord(_consent(), tenant, entra_plan.never_target_protected({"EREGION_OPERATOR_OBJECT_ID": ADMIN}))
-    assert plan["defense"] is False and "Identité protégée" in author and "L'auteur" in author["Identité protégée"]
+    assert plan["defense"] is False and "Protected identity" in author and "L'auteur" in author["Protected identity"]
 
 
 def test_discord_says_an_hour_not_read(tenant):
     pytest.importorskip("discord")
     _, fields, _ = _discord(_role(TimeGenerated="hier"), tenant, None)
-    assert "heure de l" in fields["À savoir"] and "jamais tenu" in fields["À savoir"]
+    assert "heure de l" in fields["Good to know"] and "jamais tenu" in fields["Good to know"]

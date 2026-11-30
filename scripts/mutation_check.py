@@ -5484,10 +5484,10 @@ MUTANTS += [
      "            and False):\n"),
     ("M1413", "a restore's confirmation runs on a card settled since its form (SEC7, V-08)", BOT,
      '                and await _still_waits(interaction, self.esc["id"], "act"))\n\n'
-     '    @discord.ui.button(label="🔄 Confirmer le restore"',
-     '                and True)\n\n    @discord.ui.button(label="🔄 Confirmer le restore"'),
+     '    @discord.ui.button(label="🔄 Confirm the restore"',
+     '                and True)\n\n    @discord.ui.button(label="🔄 Confirm the restore"'),
     ("M1414", "a verdict given in the console given again from Discord (SEC7, V-08)", BOT,
-     '        if esc.get("verdict"):\n            return f"déjà jugée', '        if False:\n            return f"déjà jugée'),
+     '        if esc.get("verdict"):\n            return f"judged already', '        if False:\n            return f"judged already'),
     ("M1415", "a rule of another source on AzureActivity, no OperationNameValue: the data plane (SEC7, N-10)", DR,
      '        elif plane == "data" and _reads_activity_table(rule.query):\n            plane = "control"\n', ""),
     ("M1416", "respond on an AzureActivity query of another source: the data plane (SEC7, N-10)", AGT,
@@ -5582,7 +5582,7 @@ MUTANTS += [
      "                    pass\n"),
     ("M1572", "a settled message's click answers nothing (SEC7, V-08)", BOT,
      '        await interaction.response.send_message(\n'
-     '            "✓ Carte réglée : ce bouton ne lance plus rien.", ephemeral=True)\n        return False',
+     '            "✓ Card settled: this button no longer runs anything.", ephemeral=True)\n        return False',
      "        return False"),
     ("M1573", "a release whose writes the read-only root refuses kept on H0 (SEC7, V-34)",
      "infra/glorfindel-host/cd/eregion_cd.py",
@@ -7561,7 +7561,7 @@ TESTS.update({f"M{n}": _COR for n in range(3020, 3030)})
 MUTANTS += [
     ("M3070", "a plain re-fire of the address wipes the compromise off its card (COR1, second review)",
      "glorfindel/escalations.py",
-     '                    if COMPROMISE_MARK in (reason or "") or COMPROMISE_MARK not in (e.get("reason") or ""):\n',
+     '                    if _says_compromise(reason) or not _says_compromise(e.get("reason")):\n',
      "                    if True:\n"),
     ("M3071", "sudo's own session lines read: a week of sudo fills the reading, every root shell a card (COR1, second review)",
      COR, "f\"SyslogMessage has {kql.literal(f'for user {a}')}\"", "f\"SyslogMessage has {kql.literal(a)}\""),

@@ -4407,3 +4407,13 @@ briques:
     lots: [ENG1a]
     issue: 1184
     doc: CONTRIBUTING.md
+
+  - id: s-sortie-anglais-bot
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English, the Discord bot and the cards' labels: every message, field, button and form of the bot, the titles of the cards and of their types, in English; a card filed in French before is read back as it was"
+    etat: main
+    release: "0.6"
+    lots: [ENG1b]
+    issue: 1332
+    doc: CONTRIBUTING.md

@@ -123,7 +123,9 @@ carte ne disparaît jamais derrière elle. Après une action exécutée et véri
 (`glorfindel/agent.py`, accroché à `verify_action`) écrit une carte `account_compromised` : l'adresse,
 les comptes, l'action déjà faite, les gestes à faire (mot de passe, clés, sessions). Elle n'est jamais
 approuvable en un clic. Une carte que le cycle fait de toute façon (mode `human_only`, garde, action
-en échec, vérification en défaut) commence par « Compte peut-être compromis ».
+en échec, vérification en défaut) commence par « Account possibly compromised » (ENG1b, #1332) ; une
+carte rangée avant, qui commence par « Compte peut-être compromis », se relit pareil (`COMPROMISE_MARKS`) :
+un nouveau signal ne la lui retire pas, et la marque anglaise ne la redit pas.
 
 La marque est un texte, donc elle fait partie de l'identité de dédoublonnage de la ligne agrégée. Un
 brute force déjà envoyé, puis réussi, donne **un** signal critique de plus, puis plus rien pour cette

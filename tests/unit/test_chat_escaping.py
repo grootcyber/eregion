@@ -108,7 +108,7 @@ def test_an_entra_name_reaches_the_bots_card_inert_through_its_plan():
            "ActorName": "[admin](https://evil.example) @everyone", "ActorId": "00000000-0000-0000-0000-00000000ab01"}
     esc["identity_plan"] = entra_plan.build(row, None)
     description, fields = bot._embed_body(esc)
-    steps = [v for n, v, _ in fields if n.startswith("Prochaines étapes")]
+    steps = [v for n, v, _ in fields if n.startswith("Next steps")]
     assert steps and "evil.example" in "".join(steps)            # the names are there, shown
     for text in [description] + [v for _, v, _ in fields]:
         prose = re.sub(r"(?<!\\)`[^`\n]*`", "", text)
@@ -184,7 +184,7 @@ def test_a_cards_steps_are_escaped_whole(steps):
     pytest.importorskip("discord")
     from glorfindel import bot
     _, fields = bot._embed_body({**_identity_card(), "suggested_steps": steps})
-    (value,) = [v for n, v, _ in fields if n == "Prochaines étapes"]
+    (value,) = [v for n, v, _ in fields if n == "Next steps"]
     assert _unescaped(value, "[]()<>*_~|`") == [] and "@everyone" not in value
 
 
@@ -196,7 +196,7 @@ def test_the_weekly_summary_never_lets_a_nameless_rule_swallow_a_line():
     text = bot._weekly_summary({"cards": 1, "judged": 0, "disruptive": {"false_rate": None},
                                 "by_rule": {"": {"right": 1}, "[x](https://e.example)": {"wrong": 1}}},
                                0, datetime(2026, 10, 26, 8, 0, tzinfo=timezone.utc))
-    assert "``" not in text and "• `—` :" in text
+    assert "``" not in text and "• `—`:" in text
 
 
 def test_the_ping_alone_may_mention_and_only_its_role():

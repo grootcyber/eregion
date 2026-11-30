@@ -170,8 +170,8 @@ def _card_of(line: str) -> dict | None:
         if len(_UNREADABLE_SAID) >= _UNREADABLE_KEPT:
             _UNREADABLE_SAID.clear()
         _UNREADABLE_SAID.add(mark)
-        log.warning("escalations.jsonl : une ligne qui n'est pas une carte (%d caractères, empreinte %s) — "
-                    "ignorée, gardée telle quelle dans le fichier (SEC-B)", len(line), mark)
+        log.warning("escalations.jsonl: a line that is not a card (%d characters, fingerprint %s) — "
+                    "passed over, kept as it is in the file (SEC-B)", len(line), mark)
     return None
 
 
@@ -198,7 +198,18 @@ _MATERIAL_CONFIDENCE_DELTA = 0.1
 # COR1 (#407): what a card that says a possible compromise opens with (agent._correlation_said).
 # A card that did not say it, re-fired by a signal that does, is a material change: never a
 # silent fold. So is a severity that rises (high → critical).
-COMPROMISE_MARK = "Compte peut-être compromis"
+COMPROMISE_MARK = "Account possibly compromised"
+# ENG1b (#1332): the mark a card filed before the product spoke English opens with — such a card is read
+# back in either language: a plain re-fire never wipes its compromise off, nor says it anew.
+COMPROMISE_MARKS = (COMPROMISE_MARK, "Compte peut-être compromis")
+
+
+def _says_compromise(reason) -> bool:
+    """The reason says a possible compromise (COR1), in either language (ENG1b)."""
+    text = str(reason or "")
+    return any(mark in text for mark in COMPROMISE_MARKS)
+
+
 _SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
 # I3G (#446): the signal ids of what the reassertion says (glorfindel/reassert.py,
 # reassert_cards.py, reassert_quarantine.py). Its cards never fold into a card of another
@@ -223,90 +234,90 @@ def _drain_follow(signal_id) -> bool:
 
 
 _ACTION_LABELS = {
-    "isolate_vm": "VM isolée du réseau",
-    "release_isolation": "Isolation levée",
-    "snapshot": "Snapshot forensique créé",
-    "block_suspicious_ip": "IP suspecte bloquée",
-    "revoke_temp_access": "Accès temporaire révoqué",
-    "restore_from_backup": "Restauration depuis backup",
-    "delete_resource": "Ressource supprimée",
-    "wipe_storage": "Stockage effacé",
-    "modify_network_rule": "Règle réseau modifiée",
-    "escalate_permissions": "Permissions élevées",
-    "improve_detection": "Règle de détection proposée",
-    "investigate_detection_gap": "Détection empêchée — enquête requise",
-    "activate_autonomy": "Réponse autonome en attente de confirmation",
-    "review_isolation": "Isolation à revoir (TTL dépassé)",
-    "review_recovery": "Reprise à revoir (restauration lue sur Azure, levée retenue)",
-    "review_bypass": "Contournement à revoir (règle d'un tiers)",
-    "repair_local_state": "État local à réparer",
-    "review_left_rule": "Règle laissée à revoir (elle vise une autre VM)",
-    "review_unverified": "Isolation ou blocage non vérifié (la vérification échoue)",
-    "review_gone_vm": "VM supprimée : isolation ou blocage à lever (rien n'est écrit)",
-    "review_drain": "Coupure des sessions en attente (Run Command en cours sur Azure)",
-    "review_dormant_isolation": "Ancienne isolation possible à vérifier (rien n'est retiré)",
+    "isolate_vm": "VM isolated from the network",
+    "release_isolation": "Isolation released",
+    "snapshot": "Forensic snapshot taken",
+    "block_suspicious_ip": "Suspicious IP blocked",
+    "revoke_temp_access": "Temporary access revoked",
+    "restore_from_backup": "Restored from backup",
+    "delete_resource": "Resource deleted",
+    "wipe_storage": "Storage wiped",
+    "modify_network_rule": "Network rule modified",
+    "escalate_permissions": "Permissions elevated",
+    "improve_detection": "Detection rule proposed",
+    "investigate_detection_gap": "Detection prevented — investigation needed",
+    "activate_autonomy": "Autonomous response awaiting confirmation",
+    "review_isolation": "Isolation to review (TTL exceeded)",
+    "review_recovery": "Recovery to review (restore read on Azure, release held)",
+    "review_bypass": "Bypass to review (a third party's rule)",
+    "repair_local_state": "Local state to repair",
+    "review_left_rule": "Rule left to review (it concerns another VM)",
+    "review_unverified": "Isolation or block not verified (the check fails)",
+    "review_gone_vm": "VM deleted: isolation or block to lift (nothing is written)",
+    "review_drain": "Session cut pending (Run Command running on Azure)",
+    "review_dormant_isolation": "Possible old isolation to check (nothing is removed)",
 }
 
 _ESCALATION_LABELS = {
-    "low_confidence": "confiance insuffisante",
-    "destructive_action": "action destructive",
-    "proposed_action": "action inconnue",
-    "verification_failed": "vérification échouée",
-    "proposed_rule": "règle de détection proposée",
-    "posture_gap": "gap de posture",
-    "orphan_rule": "règle orpheline (carte disparue)",
-    "dormant_isolation": "possible ancienne isolation de Glorfindel (noms fixes, jamais retirée seule)",
-    "quarantine_altered": "NSG de quarantaine modifié",
-    "vm_gone": "VM supprimée (isolation ou blocage encore enregistré)",
-    "perimeter_off": "règle de périmètre sur un NSG ôté de son sous-réseau",
-    "detection_blocked": "détection empêchée (règle déjà en place)",
-    "mode_hold": "action retenue (mode human_only)",
-    "write_blocked": "écriture refusée (droits)",
-    "action_failed": "action en échec",
-    "cycle_failed": "signal non traité (cycle interrompu)",
-    "uncharacterized_signal": "signal non caractérisé (garde-fou)",
-    "release_hold": "levée retenue (restauration non terminée, ou rejeu possible au démarrage)",
-    "ttl_exceeded": "isolation au-delà du TTL (à revoir, jamais levée seule)",   # JUG2d: never released
-    "unattributed_signal": "détection non attribuée à cette VM",
-    "telemetry_gap": "télémétrie incomplète (requêtes d'enquête en échec)",
-    "unstable_decision": "décision instable (les tirages ne s'accordent pas)",
-    "floor_proposal": ("isolation proposée par un plancher du code (brute force réussi puis root, ou technique "
-                       "grave que la décision ne contient pas), jamais exécutée seule"),
-    "ceiling_proposal": "isolation proposée sous le plafond de la règle (sa preuve seule ne suffit pas), jamais exécutée seule",
-    "readiness_hold": "VM retenue en observation (préparation)",
-    "queue_tampered": "file d'actions : une demande que son service n'a pas écrite (FS1b)",
-    "queue_unavailable": "file d'actions : le registre de la watch illisible (FS1b)",
-    "control_plane_change": "plan de contrôle modifié (détection seule)",
-    "identity_change": "identité modifiée dans Entra ID (détection seule)",
-    "protected_address": "adresse protégée (jamais bloquée)",
+    "low_confidence": "confidence too low",
+    "destructive_action": "destructive action",
+    "proposed_action": "unknown action",
+    "verification_failed": "check failed",
+    "proposed_rule": "detection rule proposed",
+    "posture_gap": "posture gap",
+    "orphan_rule": "orphan rule (its card gone)",
+    "dormant_isolation": "possible old isolation by Glorfindel (fixed names, never removed alone)",
+    "quarantine_altered": "quarantine NSG altered",
+    "vm_gone": "VM deleted (isolation or block still recorded)",
+    "perimeter_off": "perimeter rule on an NSG taken off its subnet",
+    "detection_blocked": "detection prevented (rule already in place)",
+    "mode_hold": "action held (human_only mode)",
+    "write_blocked": "write refused (rights)",
+    "action_failed": "action failed",
+    "cycle_failed": "signal not processed (cycle interrupted)",
+    "uncharacterized_signal": "signal not characterized (safeguard)",
+    "release_hold": "release held (restore not finished, or a replay possible at start)",
+    "ttl_exceeded": "isolation past its TTL (to review, never released alone)",   # JUG2d: never released
+    "unattributed_signal": "detection not attributed to this VM",
+    "telemetry_gap": "telemetry incomplete (enquiry queries failed)",
+    "unstable_decision": "unstable decision (the draws disagree)",
+    "floor_proposal": ("isolation proposed by a floor of the code (a brute force that succeeded then root, or a "
+                       "severe technique the decision does not hold), never executed alone"),
+    "ceiling_proposal": "isolation proposed under the rule's ceiling (its evidence alone is not enough), never executed alone",
+    "readiness_hold": "VM held in observation (readiness)",
+    "queue_tampered": "action queue: a request its service did not write (FS1b)",
+    "queue_unavailable": "action queue: the watch's register unreadable (FS1b)",
+    "control_plane_change": "control plane changed (detection only)",
+    "identity_change": "identity changed in Entra ID (detection only)",
+    "protected_address": "protected address (never blocked)",
     # SEC2d (#1147): a brute force from the client's network (glorfindel/lateral.py), behind its switch.
-    "lateral_source": "isolation de la VM source proposée (force brute depuis le réseau du client), jamais exécutée seule",
-    "lateral_unknown_source": "force brute depuis le réseau du client, aucune VM surveillée à isoler (à examiner)",
+    "lateral_source": "isolation of the source VM proposed (brute force from the client's network), never executed alone",
+    "lateral_unknown_source": "brute force from the client's network, no watched VM to isolate (to examine)",
     # SEC2b (#1089): the client's network, read by the discovery (glorfindel/client_network_watch.py).
-    "client_network_unreadable": "réseau du client non fiable (blocages hors Internet refusés)",
-    "network_changed": "réseau nommé modifié (ce que le nom désigne a changé)",
+    "client_network_unreadable": "client's network not reliable (blocks off the Internet refused)",
+    "network_changed": "named network changed (what the name stands for changed)",
     # SEC2c (#1107): a block of the exposed zone lifted by the watch (glorfindel/exposed_blocks.py).
-    "exposed_block_lifted": "blocage de la zone exposée levé seul (24 h, ou l'adresse passée à une autre VM)",
-    "exposed_block_lift_failed": "levée d'un blocage de la zone exposée en échec (retentée à chaque passe)",
-    "uncontained_detection": "détection non contenue (instantané seul)",
-    "bypassed": "contournée (une règle d'autorisation passe avant le deny)",
-    "state_unreadable": "état local illisible",
+    "exposed_block_lifted": "block of the exposed zone lifted alone (24 h, or the address passed to another VM)",
+    "exposed_block_lift_failed": "lifting a block of the exposed zone failed (tried again at each pass)",
+    "uncontained_detection": "detection not contained (snapshot only)",
+    "bypassed": "bypassed (an allow rule comes before the deny)",
+    "state_unreadable": "local state unreadable",
     # MEM2b (#1161): the memory by keys asked for and not opened — the watch decides on the distance's.
-    "memory_fallback": "mémoire par clés non ouverte (la watch retombe sur la distance)",
-    "rule_left": "règle du blocage laissée (retournée, elle vise une autre VM)",
-    "unverified": "non vérifiée (la vérification échoue)",
-    "account_compromised": "compte peut-être compromis (brute force puis connexion réussie)",
-    "compromise_unchecked": "connexion après brute force non vérifiée",
-    "undecided_detection": "détection non décidée par le modèle (dédoublonnée, plafond, file pleine, budget)",
+    "memory_fallback": "memory by keys not opened (the watch falls back on the distance)",
+    "rule_left": "rule of the block left (turned, it concerns another VM)",
+    "unverified": "not verified (the check fails)",
+    "account_compromised": "account possibly compromised (brute force, then a successful login)",
+    "compromise_unchecked": "login after a brute force not checked",
+    "undecided_detection": "detection not decided by the model (deduplicated, ceiling, queue full, budget)",
     # PRT2 (#1160): the model's breaker in dollars tripped (glorfindel/model_budget.py), once a day for each.
-    "model_budget_tripped": "disjoncteur du modèle sauté (budget du jour, ou limite du fournisseur)",
+    "model_budget_tripped": "model's breaker tripped (the day's budget, or the provider's limit)",
     # LOGF1 (#1183): a table the rules read receives nothing past the threshold — once an episode, per table.
-    "logs_silent": "journaux muets (une table que lisent les règles ne reçoit plus rien)",
+    "logs_silent": "logs silent (a table the rules read receives nothing any more)",
     # DJA1 (#1307): the breaker of the actions (glorfindel/action_breaker.py) — a card it held, its alert.
     "action_breaker": "held: action breaker (beyond 5 isolations or blocks alone in 15 min)",
     "action_breaker_tripped": "action breaker tripped (the disruptive autonomy suspended on the whole fleet)",
-    "drain_pending": "coupure des sessions en attente (l'isolation tient, la coupure est suivie)",
-    "autonomous_action": "action autonome exécutée et vérifiée (à juger)",
+    "drain_pending": "session cut pending (the isolation holds, the cut is followed)",
+    "autonomous_action": "autonomous action executed and verified (to judge)",
     # ENQ6a (#1312): a lesson that relaxes, proper to the environment — the client's layer, to accept (§3.4).
     LESSON_TYPE: "lesson that relaxes, proper to this environment (to accept, narrow and dated)",
     # CAL1 (#1323): a lower confidence threshold the calibration holds for one action (glorfindel/learned_threshold.py).
@@ -537,7 +548,7 @@ def record(
                     material = False
                 # COR1: a compromise said now, or a severity that rises — the card says it.
                 rises = _SEVERITY_RANK.get(severity or "", 0) > _SEVERITY_RANK.get(e.get("severity") or "", 0)
-                said = COMPROMISE_MARK in (reason or "") and COMPROMISE_MARK not in (e.get("reason") or "")
+                said = _says_compromise(reason) and not _says_compromise(e.get("reason"))
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
@@ -550,7 +561,7 @@ def record(
                     e.setdefault("first_confidence", e.get("confidence", 0.0))
                     # COR1: a card that says a compromise keeps saying it — a plain re-fire of
                     # the same address (a scanner that goes on) never wipes it out.
-                    if COMPROMISE_MARK in (reason or "") or COMPROMISE_MARK not in (e.get("reason") or ""):
+                    if _says_compromise(reason) or not _says_compromise(e.get("reason")):
                         e["reason"] = reason
                     e["suggested_steps"] = steps
                     e["confidence"] = confidence
@@ -873,7 +884,7 @@ def _action_words(action: str, resource_id: str, run_id: str, confidence: float,
     status = "✓" if verified else ("⚠" if verified is None else "✗")
     pct = f"{int(confidence * 100)}% confidence"
     meta = " · ".join(filter(None, [ttp, severity, pct, f"mode {mode}" if mode else ""]))
-    card_said = f"Carte à juger : {card[:8]} (console, TO JUDGE)." if card else ""
+    card_said = f"Card to judge: {card[:8]} (console, TO JUDGE)." if card else ""
     # DOS7 (#1321): an isolation has its dossier, said step by step after this announcement.
     dossier_said, dossier_hook = (DOSSIER_IN_THREAD, DOSSIER_BY_WEBHOOK) if action == "isolate_vm" else ("", "")
     # The card and the run before the explanation: a text cut (the webhook's 800 characters, the
@@ -1399,7 +1410,7 @@ def rule_counts(cards: list[dict]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for e in cards:
         v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
-        out.setdefault(rule_of(e) or "(sans règle)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
+        out.setdefault(rule_of(e) or "(no rule)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
     return out
 
 

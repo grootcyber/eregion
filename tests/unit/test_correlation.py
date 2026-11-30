@@ -546,7 +546,7 @@ def test_a_compromise_blocked_alone_in_non_disruptive_still_makes_a_human_card(t
     assert card["escalation_type"] == "account_compromised" and card["action"] == ""
     [executed] = [e for e in escalations.pending() if e["escalation_type"] == escalations.EXECUTED_TYPE]
     assert executed["action"] == "block_suspicious_ip" and executed["action_params"]["ip"] == STRANGER
-    assert "Compte peut-être compromis" in card["reason"] and STRANGER in card["reason"]
+    assert "Account possibly compromised" in card["reason"] and STRANGER in card["reason"]
     assert "ops" in card["reason"] and "block_suspicious_ip" in card["reason"]
     pytest.importorskip("fastapi")
     from eregion_console.api import _approval_refusal
@@ -558,7 +558,7 @@ def test_a_compromise_held_in_human_only_is_one_card_that_says_so(tmp_path, monk
     final, connector = _run_graph(tmp_path, monkeypatch, _compromise_signal(), "human_only")
     connector.block_suspicious_ip.assert_not_called()
     [card] = escalations.pending()
-    assert card["escalation_type"] == "mode_hold" and card["reason"].startswith("Compte peut-être compromis")
+    assert card["escalation_type"] == "mode_hold" and card["reason"].startswith("Account possibly compromised")
 
 
 def test_a_compromise_after_a_held_brute_force_rewrites_its_card(tmp_path, monkeypatch):
@@ -574,7 +574,7 @@ def test_a_compromise_after_a_held_brute_force_rewrites_its_card(tmp_path, monke
     _run_graph(tmp_path, monkeypatch, second, "human_only")
     [card] = escalations.pending()
     assert card["occurrences"] == 2 and card["severity"] == "critical"
-    assert card["reason"].startswith("Compte peut-être compromis") and STRANGER in card["reason"]
+    assert card["reason"].startswith("Account possibly compromised") and STRANGER in card["reason"]
 
 
 def test_two_compromises_from_two_addresses_are_two_cards(tmp_path, monkeypatch):
@@ -602,7 +602,7 @@ def test_a_compromise_whose_block_fails_its_check_is_one_card(tmp_path, monkeypa
         final, _ = _run_graph(tmp_path, monkeypatch, _compromise_signal(), "non_disruptive")
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed"
-    assert card["reason"].startswith("Compte peut-être compromis")
+    assert card["reason"].startswith("Account possibly compromised")
 
 
 def test_a_brute_force_whose_logins_cannot_be_read_is_said_to_a_human(tmp_path, monkeypatch):
@@ -631,7 +631,7 @@ def test_the_observation_report_names_a_compromise_card(tmp_path, monkeypatch):
     _run_graph(tmp_path, monkeypatch, _compromise_signal(), "non_disruptive")
     by_action = escalations.observation_report()["by_action"]
     # JUG1: and the block taken alone, its own card to judge.
-    assert list(by_action) == ["compte peut-être compromis (brute force puis connexion réussie)",
+    assert list(by_action) == ["account possibly compromised (brute force, then a successful login)",
                                "block_suspicious_ip"]
 
 
@@ -653,12 +653,42 @@ def test_a_plain_refire_never_wipes_the_compromise_off_a_card():
     kw = dict(signal_id="s", resource_id=VM, action="block_suspicious_ip", escalation_type="mode_hold",
               action_params={"ip": STRANGER})
     escalations.record(reason="Mode human_only.", severity="high", confidence=0.9, **kw)
-    escalations.record(reason="Compte peut-être compromis : brute force puis connexion. Mode human_only.",
+    escalations.record(reason=f"{escalations.COMPROMISE_MARK} : brute force puis connexion. Mode human_only.",
                        severity="critical", confidence=0.9, **kw)
     escalations.record(reason="Mode human_only, encore.", severity="high", confidence=0.7, **kw)
     [card] = escalations.pending()
-    assert card["reason"].startswith("Compte peut-être compromis") and card["severity"] == "critical"
+    assert card["reason"].startswith("Account possibly compromised") and card["severity"] == "critical"
     assert card["occurrences"] == 3 and card["confidence"] == 0.7
+
+
+# ENG1b (#1332): a card filed before the product spoke English opens with the French mark.
+_FRENCH_CARD = "Compte peut-être compromis : brute force SSH puis connexion réussie. Mode human_only."
+
+
+def _refired_on_a_french_card(reason: str, confidence: float) -> dict:
+    from glorfindel import escalations
+    kw = dict(signal_id="s", resource_id=VM, action="block_suspicious_ip", escalation_type="mode_hold",
+              action_params={"ip": STRANGER}, severity="critical")
+    escalations.record(reason=_FRENCH_CARD, confidence=0.9, **kw)
+    escalations.record(reason=reason, confidence=confidence, **kw)
+    [card] = escalations.pending()
+    return card
+
+
+def test_a_card_filed_in_french_keeps_its_compromise_on_a_plain_refire():
+    """ENG1b: the French mark read back — a plain re-fire whose confidence moved never wipes it off."""
+    from glorfindel import escalations
+    assert "Compte peut-être compromis" in escalations.COMPROMISE_MARKS
+    card = _refired_on_a_french_card("Mode human_only, encore.", 0.7)
+    assert card["reason"] == _FRENCH_CARD and card["confidence"] == 0.7 and card["occurrences"] == 2
+
+
+def test_a_card_filed_in_french_is_no_new_compromise_for_the_english_mark():
+    """ENG1b: a card that says the compromise in French, re-fired by the same in English — nothing new said,
+    the card folded in silence: its reason as filed, no first triage kept beside it."""
+    from glorfindel import escalations
+    card = _refired_on_a_french_card(f"{escalations.COMPROMISE_MARK}: brute force SSH, then a successful login.", 0.9)
+    assert card["reason"] == _FRENCH_CARD and "first_reason" not in card and card["occurrences"] == 2
 
 
 def test_a_week_of_sudo_does_not_fill_the_reading():
