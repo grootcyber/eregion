@@ -2517,7 +2517,9 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
 - **confirmer sur l'hôte** : `glorfindel config held` liste ce qui est retenu, par unité (`entry:vm-a`,
   `exceptions:vm-a`, `never_block:203.0.113.9/32`, `key:assets.default_mode`, `section:monitoring_backends`) ;
   `glorfindel config confirm <unité> --reason "…"` confirme cette unité seule (sa ligne dans l'historique,
-  liée au condensé du fichier, une heure au plus) ; la watch l'applique à son passage suivant, dans la minute. Sur Imladris, dans le
+  liée au condensé du fichier et à celui de la configuration appliquée, une heure au plus, jamais datée dans
+  le futur ; appliquée, elle meurt : un resserrement ensuite, puis le fichier remis aux mêmes octets, est
+  retenu de nouveau) ; la watch l'applique à son passage suivant, dans la minute. Sur Imladris, dans le
   conteneur de la watch : `docker exec -it eregion-watch glorfindel config held`. La confirmation depuis
   la console, son délai et son annonce sur Discord viennent avec CFG6 ;
 - **`applied.json` perdu** une fois installé (effacé, illisible, ou que la watch ne peut plus écrire) : ni la
@@ -2532,6 +2534,11 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
   suivant (une minute), plus seulement au redémarrage. La découverte, le `PostureChecker` et la liaison des
   règles à leurs backends gardent la configuration du démarrage ;
 - `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason … ».
+
+**Le geste d'urgence, drapeau allumé** : vers `human_only`, seule la demande par la console est immédiate
+(la watch l'applique dès qu'elle la prend). Une édition à la main ou un geste de la CLI ne s'applique qu'au
+passage suivant de la watch, une minute au plus. Le champ `confirm` d'une demande est signé mais jamais lu
+en CFG5 : la confirmation depuis la console vient avec CFG6, avec son délai et son annonce.
 
 **Les montages s'inversent avec le drapeau** (`docker-compose.yml`) : la watch monte
 `glorfindel-config.yaml` en écriture (`EREGION_CONFIG_WATCH_MOUNT=rw`, `ro` par défaut), la console en

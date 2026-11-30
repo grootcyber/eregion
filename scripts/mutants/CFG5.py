@@ -79,9 +79,28 @@ MUTANTS += [
      "    if expires <= now:\n        raise Refused(\"expired\")\n", "    if False:\n        raise Refused(\"expired\")\n"),
     ("M8546", "the file's mounts inverted with the configuration's flag alone: the console read-only, no queue to "
               "take its mode (CFG5 review)", MAKE,
-     "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)\n", "ifeq ($(EREGION_CONFIG_QUEUE),1)\n"),
+     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n", "ifeq ($(EREGION_CONFIG_QUEUE),1)\n"),
 ]
 
-TESTS = {f"M{n}": _T for n in (*range(8468, 8480), *range(8539, 8546))}
+# The review of the second round (30/11): M8581–M8584 — a confirmation at the CLI replayed after a tightening
+# (not bound to the applied configuration, the review's P11); one dated ahead of the watch's clock taken (P17);
+# the CLI writing no applied digest with it (every confirmation then dead: the gesture lost); the Makefile
+# taking « 11 » for both flags.
+MUTANTS += [
+    ("M8581", "a confirmation typed at the CLI replayed after a tightening: not bound to the applied configuration "
+              "(CFG5 review, P11)", APPLIED,
+     "        if item.get(\"applied\") != applied:\n            continue\n", ""),
+    ("M8582", "a confirmation dated ahead of the watch's clock taken, and valid for ever (CFG5 review, P17)", APPLIED,
+     "        if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:\n",
+     "        if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:\n"),
+    ("M8583", "the Makefile takes one flag written 11 for both: the console read-only, no queue (CFG5 review)", MAKE,
+     "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)\n",
+     "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)\n"),
+    ("M8584", "the CLI's confirmation written without the applied digest: the gesture never applied (CFG5 review)",
+     CLIC, "applied=(state.get(\"applied\") or {}).get(\"digest\", \"\")", "applied=\"\""),
+]
+
+TESTS = {f"M{n}": _T for n in (*range(8468, 8480), *range(8539, 8546), 8581, 8582, 8584)}
+TESTS["M8583"] = "tests/unit/test_profiles.py"
 TESTS["M8474"] = "tests/unit/test_cli.py tests/unit/test_config_edit.py"
 TESTS["M8546"] = "tests/unit/test_profiles.py"

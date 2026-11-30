@@ -17,7 +17,7 @@ export ARM_SUBSCRIPTION_ID ?= $(AZURE_SUBSCRIPTION_ID)
 # CFG5 (#1319) : la configuration demandée par la file signée (EREGION_CONFIG_QUEUE=1, avec EREGION_ACTION_QUEUE=1) —
 # les montages de glorfindel-config.yaml s'inversent : la watch en écriture, la console en lecture seule
 # (docker-compose.yml), les deux drapeaux posés seulement. Sinon rien n'est posé : la console écrit le mode.
-ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)
+ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)
 export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)
 export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)
 endif

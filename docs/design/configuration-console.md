@@ -360,7 +360,13 @@ administrateurs attendus viennent avec leurs gestes (CFG7, CFG9).
     **Livré par CFG5 (#1319, 30/11), derrière son drapeau** (§4.6) : la comparaison avec `applied.json`, la
     fusion objet par objet, le défaut prudent quand `applied.json` est perdu, le marqueur de
     l'installation, la confirmation tapée à la CLI sur l'hôte. Drapeau éteint, une édition à la main
-    s'applique encore à la relecture ; elle est dite dans l'historique.
+    s'applique encore à la relecture ; elle est dite dans l'historique. **Drapeau allumé, le geste d'urgence
+    n'est immédiat que par la console** (sa demande est appliquée par la watch dès qu'elle la prend) : une
+    édition à la main ou un geste de la CLI vers `human_only` ne s'applique qu'au passage suivant de la watch,
+    une minute au plus. **Une confirmation tapée à la CLI** est liée au condensé du fichier et à celui de la
+    configuration appliquée au moment où elle est tapée : une fois appliquée, ce condensé change et la ligne
+    meurt ; un resserrement ensuite (le geste d'urgence, un `unexclude`), puis le fichier remis aux mêmes
+    octets, est retenu de nouveau (relecture du 30/11, P11). Une ligne datée dans le futur n'est jamais prise.
 - **Un fichier refusé par A3** (une faute à la main) : la watch ne démarre pas, comme aujourd'hui. Une
   watch déjà en route tombe du côté prudent : `decide` met toutes les VM en `human_only` (G2), et une
   liste `never_block` illisible refuse tout blocage. La console montre les problèmes, chacun à son
@@ -566,7 +572,8 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
 - **Le genre** (`eregion_core/action_queue.py`) : `config_request`, ses champs exacts (`CONFIG_FIELDS` : `v`,
   `kind`, `id`, `service`, `by`, `base`, `op`, `args`, `confirm` — `typed`, `code` —, `issued_at`,
   `expires_at`, `key`, `sig`), signé sous `eregion.config-request/1`, borné à 4 Ko, vérifié dans l'ordre de
-  FS1 (`verify_config_request`). Les opérations (`CONFIG_OPS`) : celles de CFG4 sans la migration
+  FS1 (`verify_config_request`). **Le champ `confirm` est signé, mais jamais lu en CFG5** : CFG6 ne devra pas
+  le prendre pour la confirmation d'un relâchement sans le délai et l'annonce prouvée par le bot (Q2). Les opérations (`CONFIG_OPS`) : celles de CFG4 sans la migration
   (`set_mode`, `unset_mode`, `set_default_mode`, `exclude`, `unexclude`, `never_block_add`,
   `never_block_remove`) ; la console peut toutes les demander, le bot aucune (`op_not_allowed`, critique).
   `revert` et `cancel` viennent avec CFG6, les réseaux, les zones et les administrateurs avec CFG7 et CFG9.

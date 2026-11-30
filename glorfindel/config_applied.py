@@ -138,11 +138,11 @@ def applied_text(environ=None) -> str | None:
     path = applied_path()
     try:
         st = path.stat()
-        key = (str(path), st.st_mtime_ns, st.st_size)
+        key = (str(path), st.st_ino, st.st_mtime_ns, st.st_size)     # a replace changes the inode
     except OSError:
         key = (str(path), "absent")
     if _CACHE.get("key") != key:
-        state = read_state(path) if key[1] != "absent" else None
+        state = read_state(path) if len(key) > 2 else None
         _CACHE.update(key=key, text=state["applied"]["text"] if state else None)
     if _CACHE.get("text") is not None:
         return _CACHE["text"]
@@ -330,17 +330,23 @@ def units_of_op(op: dict, f: dict) -> set[str]:
     return set()
 
 
-def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime) -> dict:
-    """{object (lower case): its line} — the confirmations typed at the CLI for this very file, recent."""
+def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime, applied: str) -> dict:
+    """{unit (lower case): its line} — the confirmations typed at the CLI for this very file, recent (never dated
+    ahead of the watch's clock), and for this very applied configuration (``applied``, its digest when the human
+    typed it): once applied, the applied configuration changes and the line is dead — a tightening after it
+    (the emergency gesture to human_only, an unexclude), then the file put back to the confirmed bytes, is held
+    again, never applied by the old confirmation (the review of 30/11, P11)."""
     out = {}
     for item in lines:
         if item.get("kind") != "confirm" or item.get("after") != digest or (item.get("by") or {}).get("via") != "cli":
+            continue
+        if item.get("applied") != applied:
             continue
         try:
             at = datetime.fromisoformat(str(item.get("at")))
         except ValueError:
             continue
-        if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:
+        if at.tzinfo is not None and timedelta(0) <= now - at <= CONFIRM_MAX_AGE:
             out[str((item.get("args") or {}).get("unit", "")).lower()] = item
     return out
 
@@ -407,7 +413,7 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
         fdigest = digest(text)
         if fdigest != seen.get("digest"):
             _note_outside(seen.get("text", ""), text, lines, say)
-        cli = _confirmed_at_cli(lines, fdigest, now)
+        cli = _confirmed_at_cli(lines, fdigest, now, digest(text_a))
         before_a, op_applied = text_a, False
         if hold:
             if op is not None and file_after is not None and fdigest == file_after:

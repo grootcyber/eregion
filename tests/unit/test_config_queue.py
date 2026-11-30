@@ -359,6 +359,61 @@ def test_a_confirmation_at_the_cli_confirms_one_unit_never_every_unit_of_a_name(
     assert cfg.autonomy.resolve("vm-a") == "non_disruptive" and not cfg.is_excluded("vm-a", "r")
 
 
+def _confirm(unit: str) -> None:
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    res = CliRunner().invoke(cli, ["config", "confirm", unit, "--reason", "wanted"])
+    assert res.exit_code == 0, res.output
+
+
+def test_a_confirmation_never_replays_after_a_tightening_of_its_mode(world):
+    """The review's P11: vm-a bolder by hand, confirmed at the CLI, applied; then the emergency gesture to human_only
+    by the console; then the file put back to the confirmed bytes, within the hour — held again, never applied by
+    the old confirmation: it was bound to the applied configuration it was typed for."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("entry:vm-a")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    assert _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})["state"] == "done"
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_a_confirmed_exclusion_removed_then_written_back_is_held_again(world):
+    with_dev = TEXT + "  - asset_pattern: vm-dev\n    exclude_all: true\n"
+    world["cfg"].write_text(with_dev, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("exceptions:vm-dev")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().is_excluded("vm-dev", "r")
+    assert _ask(world, "unexclude", {"vm": "vm-dev"})["state"] == "done"
+    assert not config.load_glorfindel_config().is_excluded("vm-dev", "r")
+    world["cfg"].write_text(with_dev, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["exceptions:vm-dev"]
+    assert not config.load_glorfindel_config().is_excluded("vm-dev", "r")
+
+
+def test_a_confirmation_dated_ahead_of_the_watchs_clock_is_never_taken(world):
+    """The review's P17: a line `confirm` dated ten years ahead is no confirmation, now nor in a month."""
+    from datetime import timedelta
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    state = config_applied.read_state()
+    text = world["cfg"].read_text()
+    config_history.append(config_history.line(
+        by="cli", before_text=text, after_text=text, kind="confirm", now=datetime.now(timezone.utc) + timedelta(days=3650),
+        op={"op": "", "args": {"unit": "entry:vm-a", "reason": "x"}}, applied=state["applied"]["digest"]))
+    config_applied.reconcile(say=world["said"].append, now=datetime.now(timezone.utc) + timedelta(days=30))
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
 def test_without_the_flag_nothing_is_held_and_the_change_is_still_said(world, monkeypatch):
     monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
     world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")

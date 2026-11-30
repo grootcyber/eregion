@@ -6,7 +6,8 @@ the watch holds, at the CLI (docs/design/configuration-console.md §3.3, §3.4).
 history (``kind: confirm``, bound to the digest of the file as it is now), and the watch's next pass applies
 the relaxation it holds for that object — within a minute, without the delay of CFG6, the bot stopped
 included: whoever holds a shell on the host holds the watch's identity already (FS1, Q4). A confirmation
-holds for this very file, an hour at most. Run in the watch's container on Imladris (``docker exec``): its
+holds for this very file and this very applied configuration (its digest written with it: applied, the line is
+dead — a later tightening, then the file put back to the same bytes, is held again), an hour at most. Run in the watch's container on Imladris (``docker exec``): its
 directory of runs/ is the watch's.
 """
 from __future__ import annotations
@@ -81,7 +82,8 @@ def confirm(unit: str, reason: str) -> None:
         raise click.ClickException("glorfindel-config.yaml changed since the watch last read it: wait for its "
                                    "next pass (a minute), then confirm again")
     entry = config_history.line(by="cli", before_text=text, after_text=text, kind="confirm",
-                                op={"op": "", "args": {"unit": named[0]["unit"], "reason": reason.strip()}})
+                                op={"op": "", "args": {"unit": named[0]["unit"], "reason": reason.strip()}},
+                                applied=(state.get("applied") or {}).get("digest", ""), since=named[0].get("since", ""))
     entry["op"] = "confirm"
     config_history.append(entry)
     click.echo(f"confirmed: {named[0]['unit']} — the watch applies it at its next pass (a minute)")
