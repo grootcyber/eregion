@@ -10,7 +10,10 @@ the threshold, every new isolation or block becomes a card, and a human says whe
 campaigns, the drills, Gothmog) — by the source of the event (`_cycle_source`, B2). Five exercises in 15
 min trip the exercises alone, and only the exercises' actions are held then; the real keeps its own count:
 an exercise never suspends the real's autonomy, the real never uses the exercises' margin. A source
-`unknown` (nothing read) counts to the real: the safe side.
+`unknown` (nothing read) counts to the real: the safe side. **The sentinel of production counts to the
+real** (DJA1b, #1386; the maintainer's decision of 30/11): an exercise is believed only where the model's
+budget believes one (PRT2, `model_budget.envelope_of`: a zone `bench` or `twin`) — on a VM of the zone
+`production`, a zone unread or unreadable, its action counts to the real (`_believed`).
 
 **The count.** Only what goes alone: an `isolate_vm` or a `block_suspicious_ip` every gate of `decide` let
 go (`COUNTED`). An action a human approved, the snapshot, the release never count. On the whole fleet, in
@@ -36,14 +39,20 @@ action, gives the autonomy back to that incident alone — the same rule, the sa
 alone and no longer count — and the watch runs the other actions held for it (`replay_pass`: the approval's
 guards, each tried once — written on disk first —, verified, its card `autonomous_action` when the check
 holds). An action of another incident trips the breaker again: a new alert. Refusing (an Ack, a verdict)
-leaves the cards to the human.
+leaves the cards to the human. **A card is bound to its trip** (DJA1b): approved once the breaker tripped
+again (another trip opened since: re-armed then tripped, or tripped again by another incident), it gives
+nothing back to the incident of the new trip, and says so (`approved`'s word, in the approval's answer);
+its other held actions do not go: they are judged again under the current trip (they go only if a card
+of that trip gives their incident back).
 
 **On disk, under a lock.** `~/.glorfindel/action_breaker.json`, written whole (never half a file), under
 an flock (`response/locks._file_lock`): the watch counts and replays, the console approves — two
 processes. It survives the watch's restart. **Unreadable never releases**: a file corrupt, of another
 shape, a field out of its type or its range, a disk full, a lock that does not come — the action is held,
 said; a file absent while a trip is witnessed (its mark `action_breaker.tripped`, or a card held still
-open) is a trip, started again now.
+open) is a trip, started again now. The state read unreadable is written over, the incidents given back
+and the cards already tried forgotten: the alert and the card say it (`UNREADABLE_WORDS`), and nothing
+resumes without a new approval (DJA1b).
 
 **Where.** The watch installs it (`install`, glorfindel/watch/dispatch.py); `decide` asks it (`judge`), after
 the agreement of the draws — the last gate on the model's own choice — and before the floors, which only
@@ -68,6 +77,7 @@ ENVELOPES = (REAL, EXERCISE)
 HELD_TYPE = "action_breaker"
 ALERT_TYPE = "action_breaker_tripped"
 HELD_WORDS = "held: action breaker"
+UNREADABLE_WORDS = "the breaker's state was unreadable: a new approval is needed"     # DJA1b: said, never silent
 VERSION = 2
 LOCK_WAIT_S = 10.0
 _KEEP_S = 2 * WINDOW_S        # what the file keeps of the actions: the window, and as much again to say it
@@ -120,18 +130,38 @@ def motif(signal: dict) -> dict:
         source = agent._cycle_source(signal)[0] or REAL
     except Exception:          # never a cycle broken by its label: the real
         source = REAL
-    return {"rule": rule[:200], "origin": origin[:64], "source": source, "key": f"{rule[:200]}|{origin[:64]}|{source}"}
+    return {"rule": rule[:200], "origin": origin[:64], "source": source, "envelope": _believed(signal, source),
+            "key": f"{rule[:200]}|{origin[:64]}|{source}"}
+
+
+def _believed(signal: dict, source: str) -> str:
+    """DJA1b (#1386; the maintainer's decision of 30/11): the count an incident draws on, by the model's
+    budget's own rule (PRT2, `model_budget.envelope_of`), never another — an exercise only when the zone the
+    watch reads for the VM is the bench's or the twin's; on the sentinel of production, a zone unread or
+    unreadable, the real. Any other source: as `envelope_of` reads it."""
+    if source != EXERCISE:
+        return envelope_of({"source": source})
+    try:
+        from glorfindel import model_budget
+        return model_budget.envelope_of(signal, read_source=lambda _data: (source, ""))[0]
+    except Exception:          # the rule itself unreadable: the real (the safe side)
+        return REAL
 
 
 def envelope_of(m: dict) -> str:
     """The count an incident draws on: the exercises' only for a source read as an exercise — `unknown`
-    (nothing read), anything else, the real (the safe side)."""
+    (nothing read), anything else, the real (the safe side). Its `envelope`, as `motif` read the zone, only
+    ever moves it to the real (DJA1b: the sentinel of production), never to the exercises."""
+    if m.get("envelope") == REAL:          # DJA1b: an exercise the zone does not believe
+        return REAL
     return EXERCISE if m.get("source") == EXERCISE else REAL
 
 
 def said_motif(m: dict) -> str:
+    ex = m.get("source") == EXERCISE
     return (f"rule '{m.get('rule') or '?'}'" + (f", source {m['origin']}" if m.get("origin") else "")
-            + (", exercise" if m.get("source") == EXERCISE else ""))
+            + ((", exercise" if envelope_of(m) == EXERCISE else
+                ", an exercise counted to the real (zone production, or unread)") if ex else ""))
 
 
 def _said_env(env: str) -> str:
@@ -281,6 +311,9 @@ def _held_reason(action: str, confidence: float, v: Verdict, m: dict) -> str:
             "re-arms 15 min after it tripped; if the burst goes on, it trips again after 5 more, with a new alert.")
 
 
+_SUSPENDED_BOTH = ("the disruptive autonomy of the real and of the exercises is suspended on the whole fleet, "
+                   "critical objects included")
+
 _ALERT_STEPS = (
     "Read the cards 'held: action breaker': a rule too wide, false positives in series or a loop make a "
     "burst; a real attack too.",
@@ -292,9 +325,12 @@ _ALERT_STEPS = (
 
 
 def _alert_reason(trip: dict, env: str) -> str:
-    return (f"Action breaker of {_said_env(env)} tripped at {_hm(trip['at'])} UTC: {trip.get('why') or ''} "
-            f"{_suspended(env)[0].upper()}{_suspended(env)[1:]}: every new isolation or block of "
-            f"{_said_env(env)} becomes a card 'held: action breaker'. The snapshot still goes alone, under the "
+    both = str(trip.get("id") or "").endswith("-u")      # DJA1b: a state read unreadable trips both counts
+    who = "the real and the exercises" if both else _said_env(env)
+    stops = (_SUSPENDED_BOTH if both else _suspended(env))
+    return (f"Action breaker of {who} tripped at {_hm(trip['at'])} UTC: {trip.get('why') or ''} "
+            f"{stops[0].upper()}{stops[1:]}: every new isolation or block of "
+            f"{who} becomes a card 'held: action breaker'. The snapshot still goes alone, under the "
             "VM's mode. Approving a held card (it is real) gives its incident alone its autonomy back (the same "
             "rule, the same source). The breaker re-arms 15 min after it tripped, whatever happens; if the burst "
             "goes on, at most 5 more go alone before it trips again, with a new alert.")
@@ -334,7 +370,7 @@ class Breaker:
         for line in lines:
             self._say(line)
         if alert:
-            self._alert(alert, env)
+            self._alert(alert, REAL if str(alert.get("id") or "").endswith("-u") else env)
         return v
 
     def _judged(self, now: float, m: dict, vm: str, action: str, env_name: str, lines: list) -> tuple:
@@ -382,7 +418,8 @@ class Breaker:
         trip["held"] = int(trip.get("held", 0)) + 1
         _save(state)                         # Unreadable (a disk full): the caller holds all the same
         lines.append(f"action breaker: '{action}' on {vm} held ({said_motif(m)}) — a card")
-        return Verdict(ok=False, count=n, envelope=env_name, trip=dict(trip)), alert
+        why = str(trip["why"]) if str(trip["id"]).endswith("-u") else ""    # DJA1b: tripped by an unreadable state
+        return Verdict(ok=False, count=n, envelope=env_name, trip=dict(trip), why=why), alert
 
     def _unreadable(self, why: str, now: float, m: dict, vm: str, action: str, env_name: str,
                     lines: list) -> tuple:
@@ -390,7 +427,9 @@ class Breaker:
         (they re-arm 15 min after; never released by what could not be read). Raises Unreadable when it
         cannot be written either."""
         state = _fresh()
-        said_why = f"the breaker's state is unreadable ({why}): both counts are held tripped."
+        said_why = (f"{UNREADABLE_WORDS} — {why}; both counts are held tripped, the incidents given back and the "
+                    "cards already tried forgotten: nothing resumes without a human's approval of a card of this "
+                    "trip.")
         for name in ENVELOPES:
             state["envelopes"][name]["trips"] = 1
             state["envelopes"][name]["trip"] = {"id": f"{name}-{int(now)}-u", "at": now, "last_held": now,
@@ -399,7 +438,8 @@ class Breaker:
         _save(state)
         lines.append(f"action breaker: state unreadable ({why}) — held tripped, '{action}' on {vm} held")
         trip = dict(state["envelopes"][env_name]["trip"])
-        return Verdict(ok=False, why=said_why, envelope=env_name, trip=trip), trip
+        alert = dict(state["envelopes"][REAL]["trip"])  # DJA1b: both counts tripped — the whole fleet's alert
+        return Verdict(ok=False, why=said_why, envelope=env_name, trip=trip), alert
 
     def _unwritten(self, why: str, now: float, m: dict, vm: str, action: str, env_name: str,
                    lines: list) -> tuple:
@@ -456,7 +496,7 @@ def judge(d: dict, signal: dict) -> dict:
     d["held_by"] = "breaker"
     d["escalation_reason"] = _held_reason(d["action"], float(d.get("confidence") or 0.0), v, m)
     return {"motif": m["key"], "rule": m["rule"], "origin": m["origin"], "source": m["source"],
-            "trip": str(v.trip.get("id") or "")}
+            "envelope": envelope_of(m), "trip": str(v.trip.get("id") or "")}
 
 
 def spent(action: str) -> str:
@@ -482,7 +522,9 @@ def approved(esc: dict, clock=None) -> str:
     its incident given back — its actions go alone and no longer count, until its count re-arms; the trip
     acknowledged (another incident trips it again). Returns what is said, "" for another card (the floor's
     card of B3a may carry the field: it gives nothing back). Never raises: unreadable, the incident is not
-    given back (said; the other cards stay to the human)."""
+    given back (said; the other cards stay to the human). DJA1b: a card held under another trip than the one
+    open now gives nothing back (`_stale`), said — its incident already given back under this trip excepted
+    (nothing to give)."""
     if not isinstance(esc, dict) or esc.get("escalation_type") != HELD_TYPE:
         return ""
     held = held_of(esc)
@@ -499,6 +541,10 @@ def approved(esc: dict, clock=None) -> str:
                 _save(state)
                 return "action breaker already re-armed: nothing to give back"
             if key not in env["allowed"]:        # a replay of its own cards never acknowledges a trip after
+                stale = _stale(held, env["trip"])
+                if stale:                        # DJA1b: bound to its trip — nothing given to the new one
+                    log.warning("%s", stale)
+                    return stale
                 env["allowed"][key] = {"at": now, "card": str(esc.get("id") or "")[:64]}
                 env["trip"]["acknowledged"] = True
                 _save(state)
@@ -509,6 +555,18 @@ def approved(esc: dict, clock=None) -> str:
     line = f"action breaker: incident given back to the autonomy ({said_motif(held)}), until the re-arm"
     log.warning("%s", line)
     return line
+
+
+def _stale(held: dict, trip: dict) -> str:
+    """DJA1b (#1386): why a card gives nothing back to the trip open now — it was held under another, or it
+    names none —, or "". Its other held actions are judged again under the current trip."""
+    mine, now_id = str(held.get("trip") or ""), str(trip.get("id") or "")
+    if mine and mine == now_id:
+        return ""
+    return (f"action breaker: incident not given back to the autonomy — this card was held under an earlier "
+            f"trip ({mine[:40] or 'none named'}), and the breaker tripped again since ({now_id[:40]}): its own "
+            "action ran as approved; its other held actions stay cards, judged under the current trip — approve "
+            "a card of the current trip to give its incident back")
 
 
 # ── the actions held for an incident given back: run by the watch ─────────────────────────────────
@@ -541,17 +599,17 @@ def replay_pass(connector, say=None, clock=None) -> list[dict]:
         state = load()
     except Unreadable:
         return []
-    allowed = {}
+    allowed = set()                       # (its count, its incident): a key given back in one count only
     for name, env in state["envelopes"].items():
         _settle(env, now, name)
         if env.get("trip"):
-            allowed.update({k: name for k in env["allowed"]})
+            allowed.update((name, k) for k in env["allowed"])
     if not allowed:
         return []
     tried = state["tried"]
     from glorfindel import escalations
     cards = [e for e in escalations.pending() if e.get("escalation_type") == HELD_TYPE
-             and str(held_of(e).get("motif") or "") in allowed
+             and (envelope_of(held_of(e)), str(held_of(e).get("motif") or "")) in allowed
              and str(e.get("id") or "") not in tried and str(e.get("id") or "") not in _TRIED]
     return [_replay_one(connector, card, say, now) for card in cards]
 

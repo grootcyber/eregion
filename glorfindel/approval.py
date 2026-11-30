@@ -259,10 +259,11 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
     a session cut still running is read again by nobody — not verified, a card. DJA1 (#1307): every
     approval comes here once its action ran — the console's click, the signed queue's replay, the breaker's
     own replay —: a card the breaker of the actions held gives its incident back to the autonomy
-    (`action_breaker.approved`), whatever the check says."""
+    (`action_breaker.approved`), whatever the check says — and what it says is in the answer (`breaker`,
+    DJA1b: a card of an earlier trip gives nothing back, said where the approval is answered)."""
     from glorfindel import action_breaker, escalations as _esc
     from glorfindel.actions import isolation_verdict
-    action_breaker.approved(esc)
+    breaker_said = action_breaker.approved(esc)
     try:
         if action == "isolate_vm":
             verification = isolation_verdict(connector.verify_isolation(resource_id), result,
@@ -292,4 +293,4 @@ def verify_approved(connector, esc: dict, action: str, resource_id: str, result:
                     + f"{verification.get('error', 'check failed' if failed else 'Azure illisible')}"),
             ttp=esc.get("ttp", ""), severity=esc.get("severity", ""),
         )
-    return verification
+    return {**verification, "breaker": breaker_said} if breaker_said else verification
