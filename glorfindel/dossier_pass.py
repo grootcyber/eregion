@@ -341,7 +341,7 @@ def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kq
             continue
         line = {"vm": str(doc.get("vm") or ""), "dossier": path.name, "etape": step or "kql"}
         t = _when(doc.get("T"))
-        readings, refused = {}, False
+        readings, refused, last = {}, False, None     # DOS7: `last`, the dossier as this pass wrote it
         if step and step != SETTLING:
             need = sum(CALLS[i] for i in ids) if t is not None else 0
             # Strict order, on ARM only: a step that takes nothing of ARM (KQL) never waits behind it.
@@ -352,23 +352,46 @@ def reads_pass(connector, now: datetime | None = None, budget=None, kql=None, kq
                 readings, calls = _read(connector, doc, ids, t, now, vault)
                 if calls > need:
                     budget.spend(calls - need, read_budget.DOSSIER)
-                dossier.update(path, lambda d: _apply(d, readings, calls, step, t or now, now))
+                last = dossier.update(path, lambda d: _apply(d, readings, calls, step, t or now, now))
         if kql_ids:                              # DOS5: on their own budget, whatever ARM's
             guest = _guest(dossier._read(path) or doc, kql_ids, readings, t, now, runner)
-            dossier.update(path, lambda d: _apply_kql(d, guest, t or now, now))
+            last = dossier.update(path, lambda d: _apply_kql(d, guest, t or now, now)) or last
+        said = ""                                # DOS7: the step this pass settled, said in the VM's thread
         if step == SETTLING:
-            dossier.update(path, lambda d: _settled(d, now))
+            last = dossier.update(path, lambda d: _settled(d, now))
             report.append({**line, "issue": "regle"})
+            said = SAID_SETTLED
         elif refused and step == "1":
             why = _budget_why(budget)
             written = dossier.update(path, lambda d: _waiting(d, now, t, why))
             issue = (written or dossier._read(path) or doc).get("lectures", {}).get("etat")
             report.append({**line, "issue": "non_compose" if issue == NOT_COMPOSED else "attente_budget"})
+            said, last = (SAID_SETTLED if written is not None and issue == NOT_COMPOSED else ""), written or last
         elif refused:
             if t is not None and now >= t + timedelta(seconds=SETTLE_S):
                 # Its last reading refused: settled all the same, each fact still open saying why.
-                dossier.update(path, lambda d: _settled(d, now))
+                last = dossier.update(path, lambda d: _settled(d, now))
                 report.append({**line, "issue": "regle"})
+                said = SAID_SETTLED
         else:
             report.append({**line, "issue": "lu"})
+            said = step if step in SAID_STEPS else ""
+        if said and last is not None:
+            _say(path, last, said, now)
     return report
+
+
+# DOS7 (#1321): the steps said in the VM's thread — 1 and 2 once made, the settling (or the reads of Azure not
+# composed) once; « 1 bis » and a pass of KQL alone have no notice of their own: what they write is said by the
+# next step, which says every fact written since the last step said (glorfindel/dossier_notice.py, `since_of`).
+SAID_STEPS = ("1", "2")
+SAID_SETTLED = "settled"
+
+
+def _say(path, doc: dict, step: str, now: datetime) -> None:
+    """DOS7: the notice of `step` of the dossier as this pass wrote it (`doc`, never read again: another pass's
+    write is never said for this one), once per key, from this thread — never waiting for a webhook
+    (`vm_notices.deferred`: queued for the watch's relay pass); never raises."""
+    from glorfindel import dossier_notice, vm_notices
+    with vm_notices.deferred():
+        dossier_notice.say(path, doc, step, now.isoformat())

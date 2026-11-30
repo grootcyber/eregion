@@ -196,6 +196,8 @@ The fastest, safest way to see Glorfindel: point it at your existing Log Analyti
 - **To your alert channel**, if you set one: each card, to the webhook or the Discord bot.
 - **Nowhere else**: the memory (ChromaDB) and its embedding model run locally; Eregion sends no telemetry of its own.
 
+**Nothing to install on your VMs.** Eregion installs no agent and no package on a customer's VMs: it reads what Azure Monitor already collects in your Log Analytics workspace (`Perf`, `Syslog`, `Heartbeat`, the Activity log), and acts through Azure's APIs; the cut of a VM's open sessions, at an isolation, is a command run through Run Command, by the VM's own Azure agent. auditd (AUD1, WRT1) is an optional enrichment, for the bench and acceptance runs only: off by default (`auditd_enabled`, `auditd_write_watch_enabled` in Celebrimbor's `terraform.tfvars`), set on the bench's VMs only. If you already run an EDR, Eregion should read it first, before anything is added to a VM: Defender for Cloud's and Sentinel's alerts as signals, by the workspace it already reads (DEF1, a design, nothing switched on: [`docs/design/alertes-hebergeur.md`](docs/design/alertes-hebergeur.md)).
+
 To keep the logs in-house, run a local model: `GLORFINDEL_LLM_MODEL=ollama/<model>` (and `GLORFINDEL_LLM_BASE_URL`), or `--model ollama/<model>` on `glorfindel watch` — or a provider under your own contract (Azure OpenAI in your tenant). Validated models, and how to compare them on your cases: `make llm-compare` (« Cost of running Glorfindel », below).
 
 **1. Create a Reader-only service principal** (no write permission anywhere):
@@ -451,7 +453,7 @@ Three modes, resolved per asset. The default is intentionally conservative.
 | Mode | Behavior |
 |------|----------|
 | `human_only` | Everything escalated as a recommendation — no autonomous action, including reversible ones. Default. |
-| `non_disruptive` | Historical behavior: reversible actions (`isolate_vm`, `block`, `snapshot`) run autonomously; destructive always gated. |
+| `non_disruptive` | The four autonomous actions — isolate (`isolate_vm`), block an address (`block_suspicious_ip`), snapshot, lift the isolation (`release_isolation`) — run alone; only the destructive ones (delete, wipe, restore) wait for a human. An isolation is not a card because of this mode: when it becomes one, a guard held it and the card names it (the confidence, the rule's ceiling, the telemetry, the breaker of the actions…). |
 | `full_auto` | Deferred — value rejected by config validation. |
 
 Modes resolve per asset via `glorfindel-config.yaml` (fnmatch pattern matching, case ignored as Azure ignores it in a VM's name; tied entries that disagree give the most prudent mode). Run `non_disruptive` on test VMs, `human_only` on production assets, in the same `watch` session.
@@ -645,9 +647,9 @@ GLORFINDEL_KEEP_ISOLATED=1          # forensic mode — VM stays isolated after 
 GLORFINDEL_ISOLATION_TTL_H=4        # isolation TTL in hours (default: 4): past it, a ttl_exceeded card — never an automatic release; 0: every isolation escalated at once (as check-ttl --ttl 0); negative or unreadable: check-ttl refuses it (code 1), the watch says it and keeps 4 h
 GLORFINDEL_RECOVERY_INTERVAL_S=60   # the watch reads on Azure the recovery of a VM it isolated, restored from another host (default: 60 s; 0: never)
 GLORFINDEL_INCIDENT_TTL_S=300       # incident grouping window in seconds (default: 300)
-GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # min LLM confidence for autonomous action (default: 0.7 — below this, escalate; unreadable or outside [0, 1]: every autonomous action is held)
+GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # min LLM confidence for autonomous action (default: 0.7 — below this, escalate; unreadable or outside [0, 1]: every autonomous action is held). The base: each action's threshold is then learned from the verdicts and the bench (raised alone, lowered only on a card a human accepts, never under 0.6 — CAL1, docs/raisonnement.md §2.7)
 GLORFINDEL_LLM_TIMEOUT_S=120        # bound on one model call, per attempt (default: 120 s; a hung provider ends as a cycle_failed card)
-GLORFINDEL_DECISION_DRAWS=3         # draws that must agree before a disruptive autonomous action (default: 3, 2 to 10; unreadable, 1 or above 10: every disruptive autonomous action is held)
+GLORFINDEL_DECISION_DRAWS=3         # draws that must agree before a disruptive autonomous action (default: 3, 2 to 10; unreadable, 1 or above 10: every disruptive autonomous action, and every release, is held)
 GLORFINDEL_OWN_CALLERS=<id>,<id>    # Glorfindel's identities on Azure (the console's and the bot's appIds, V-17), besides its token and AZURE_CLIENT_ID: its own writes in the Activity Log are not escalated (AL1); in Entra ID's logs nothing is left out under them, they are marked critical (C2)
 ```
 

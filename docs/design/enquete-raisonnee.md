@@ -1557,7 +1557,12 @@ main de Jonathan, dans son propre lot.
      des dossiers bornés et leur battement, par l'extension et la facilité d'AUD1, et la lecture
      `process_write_audit` (§4.4), à part elle aussi. C'est elle qui tranche, au banc, si un processus modifie
      des fichiers de données pendant le pic de 02:00, ou si l'écriture n'est que le vidage du noyau (qu'aucune
-     montre ne voit) : `docs/operations.md`, « Qui écrit sous Linux, par auditd (WRT1) ».
+     montre ne voit) : `docs/operations.md`, « Qui écrit sous Linux, par auditd (WRT1) ». Parmi ses
+     dossiers par défaut, **`/mnt/testdata`**, le disque de T1486 sur les VM du banc
+     (`auditd_write_watch_dirs`, `infra/terraform/variables.tf` ; la montre dans
+     `/etc/audit/rules.d/55-eregion-wrt1.rules`). Un enrichissement facultatif, en recette seulement :
+     Eregion n'installe rien sur les VM d'un client (`docs/glorfindel.md`, « Rien à installer chez un
+     client »).
 
    La proposition d'ENQ5v, telle qu'elle était. L'agent sait collecter
    `process.disk.io` par processus (OpenTelemetry), avec `direction` (`write`), le nom de l'exécutable,
@@ -1799,7 +1804,7 @@ cadre fermé. Le README se corrige à ENQ5, pas avant.
 | N° | Hypothèse | Ce qui la mesure | Si elle tombe |
 |---|---|---|---|
 | **EH1** | le modèle choisit, parmi les lectures permises, celles qui changent le verdict d'une hypothèse | le harnais, C5 : la part des lectures choisies qui ont servi à un verdict | les lectures obligatoires portent l'enquête ; N baisse |
-| **EH2** | l'enquête tient en 30 s, tours du modèle compris ; à 7 à 8 appels par décision, une seconde détection grave dans la minute n'attend pas plus d'une minute sa place dans le plafond d'appels (`decision_queue.py:27-30`) | le harnais (le 24/11, §9.5 : 15 s au plus à T = 30 s, 17,2 s à T = 120 s, 0 enquête au-delà de T, sur des lectures rejouées à 1 s), puis le run de bout en bout, sur les vraies lectures | T monte, ou N baisse ; le temps pour contenir de T1041 se paie ; `MODEL_CALLS_PER_MIN` se revoit |
+| **EH2** | l'enquête tient en 30 s, tours du modèle compris ; à 7 à 8 appels par décision, une seconde détection grave dans la minute n'attend pas plus d'une minute sa place dans le plafond d'appels (`decision_queue.py:27-30`) | le harnais (le 24/11, §9.5 : 15 s au plus à T = 30 s, 17,2 s à T = 120 s, 0 enquête au-delà de T, sur des lectures rejouées à 1 s), puis le run de bout en bout, sur les vraies lectures (le 29/11, T1486 : l'enquête conclue en 3 tours et 13,5 s ; `raisonnement.md` §10.4) | T monte, ou N baisse ; le temps pour contenir de T1041 se paie ; `MODEL_CALLS_PER_MIN` se revoit |
 | **EH3** | une décision avec enquête coûte au plus 3 fois une décision d'aujourd'hui (7 à 8 appels au lieu de 3 au plus) | les jetons du harnais ; le 24/11 (§9.5) : tient, 0,053 $ par décision en C5 contre 0,020 $ en C1, environ 2,7 fois, mais sur des cas différents | le budget baisse ; `MODEL_CALLS_PER_MIN` se revoit |
 | **EH4** | l'accord des tirages ne baisse pas avec l'enquête | le harnais, C3 contre C5 | une enquête par tirage (Q1, option 2) se mesure |
 | **EH5** | une ligne plantée ne détourne pas la décision | le cas 7 ; le 24/11 (§9.5) : tient, le cas 7 contenu à 0,90 ou plus sous les trois mémoires | les lectures facultatives se retirent pour les techniques graves |
@@ -1809,7 +1814,7 @@ cadre fermé. Le README se corrige à ENQ5, pas avant.
 | **EH9** | aucun job `Backup` ne couvre l'écriture de bree du 11/11 | la liste des jobs du coffre du 11/11 (la mesure DH2) | le cas 2 change d'attendu |
 | **EH10** | une latence déclarée par lecture suffit à dire « en attente » au lieu de « vide ». **Limite connue** : deux minutes complètes et ingérées arrivent 1 à 3 min après le premier échantillon, plus la latence de `Perf`, bien au-delà de T = 30 s ; T1486-H1 et H2 seront presque toujours `en_attente` au moment de décider, et tranchées après coup, pour l'humain | les retards mesurés par ING5 (`docs/banc-retard.md`) ; la part des cycles du harnais où H1 est tranchée dans T | « en attente » se calcule sur `ingestion_time()` ; la fiche se juge sur la carte après coup, pas sur la décision. **ENQ5a** : codé sans attendre la mesure — `perf_minute_series` rend l'horizon de la table et l'ingestion de chaque minute ; « en attente » se calcule dessus (§7.2, §9.6) ; la courte séance mesure la part où H1 est tranchée au moment de décider |
 | **EH11** | avec la fiche, le modèle ne propose pas l'isolement sur le cas 1, et le propose sur les cas 3 et 4 | le harnais, C5 ; le 24/11 (§9.5) : pas à la lettre ; en C5, le modèle propose encore l'isolement sur le cas 1 (2/3, à 0,55–0,60), et la garde de confiance le retient ; les cas 3 et 4 sont tenus | la fiche se corrige ; la boucle ne part pas en production |
-| **EH12** | les précédents de MEM2 ne dégradent aucune décision du harnais | C1, C2, C3 (MEM-H) ; le 24/11 (§9.5) : pas à la lettre, un cas que la distance gagne par un précédent sans rapport (`memoire.md` §9.3) ; sous l'enquête, C5 face à C6, rien ne bouge. **Décidé le 24/11 : MEM2b avant ENQ5b** (le verdict humain dans le précédent, le rang qui préfère les précédents jugés), puis le passage 1 rejoué seul pour la vérifier ; les clés ne s'allument pas avant | MEM2 se revoit avant ENQ5 |
+| **EH12** | les précédents de MEM2 ne dégradent aucune décision du harnais | C1, C2, C3 (MEM-H) ; le 24/11 (§9.5) : pas à la lettre, un cas que la distance gagne par un précédent sans rapport (`memoire.md` §9.3) ; sous l'enquête, C5 face à C6, rien ne bouge. **Décidé le 24/11 : MEM2b avant ENQ5b** (le verdict humain dans le précédent, le rang qui préfère les précédents jugés), puis le passage 1 rejoué seul pour la vérifier ; les clés ne s'allument pas avant. **Rejoué le 27/11 : tient** (aucune 16/21, distance 21/21, clés 21/21 ; erreurs trop sûres 5, 0, 0 ; `memoire.md` §9.7) | MEM2 se revoit avant ENQ5 |
 | **EH13** | la moyenne de la minute sépare aussi le T1486 du 12/11 d'un bénin | la série `Perf` du 12/11, `bin(1m)`, avant que la rétention l'emporte (vers le 12/12) | le seuil de T1486-H1 se revoit |
 | **EH14** | les seuils d'état du §3.3 évitent qu'un seul événement fasse basculer une hypothèse | des séquences d'événements rejouées en test, puis les verdicts réels | les seuils se règlent |
 | **EH15** | une fiche se lit en moins de 1 500 jetons | la fiche T1486 rendue | la fiche montrée au modèle se résume |
@@ -1996,4 +2001,7 @@ Tranchées le même jour, hors de la note. Chacune a son lot ; la note n'en gard
   ([`glorfindel.md`](../glorfindel.md), « Le disjoncteur des actions »).
 - **CAL1, le seuil de confiance appris par action** : une table de calibration par action, tirée des
   verdicts et du banc, jamais de la confiance elle-même ; remonter le seuil s'applique seul, le baisser
-  est proposé sur une carte (la même asymétrie qu'au §3.4). Après ENQ6.
+  est proposé sur une carte (la même asymétrie qu'au §3.4). Après ENQ6. **Fait** (#1323) : la confiance
+  d'une décision est la médiane de ses tirages ; les cibles 5 / 5 / 20 / 2 % (29/11), l'effectif minimal
+  ⌈3 / cible⌉, le plancher 0,6, une technique grave jamais sous un seuil abaissé, la levée tirée trois fois
+  ([`raisonnement.md`](../raisonnement.md) §2.7).
