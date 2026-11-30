@@ -983,6 +983,7 @@ async def config() -> dict:
     backends_info: list[dict] = []
     assets_info: list[dict] = []
     detection_is_inert = False  # True if no rule can poll → detection fires nothing
+    detection_inert_why = ""    # GRD2: why, for the card's « To fix »
     rules_path = _base_rules_path()
     if rules_path:
         try:
@@ -990,6 +991,7 @@ async def config() -> dict:
                 _load_status,
                 detection_inert,
                 exercise_channel_counts,
+                inert_reason,
                 expected_counts,
                 load_config,
                 msi_certificate_counts,
@@ -1000,6 +1002,7 @@ async def config() -> dict:
             cfg = load_config(rules_path, glorfindel_cfg=glorfindel_cfg)
             status = _load_status()
             detection_is_inert = detection_inert(cfg.rules)
+            detection_inert_why = inert_reason(cfg.rules, cfg.backends)
 
             # Per-backend reachability from rule poll status. A backend whose rules are
             # erroring is unreachable (deleted LAW / IAM revoked / wrong GUID) — surfaced
@@ -1102,6 +1105,7 @@ async def config() -> dict:
             "rules": rules_info,
             "rules_file": str(rules_path) if rules_path else None,
             "inert": detection_is_inert,
+            "inert_reason": detection_inert_why,
         },
         "monitoring_backends": backends_info,
         "assets": assets_info,

@@ -3651,6 +3651,19 @@
    "doc": "infra/glorfindel-host/README.md"
   },
   {
+   "id": "c-couche-client-auditd",
+   "composant": "celebrimbor",
+   "poste": "c-construire",
+   "nom": "The bench's customer layer: bree's journalctl routine set aside from the auditd rule, exactly, the shipped rule unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WL2"
+   ],
+   "issue": 1370,
+   "doc": "infra/glorfindel-host/README.md"
+  },
+  {
    "id": "c-rancongiciel",
    "composant": "celebrimbor",
    "poste": "c-construire",
@@ -4313,6 +4326,19 @@
     "GRD1"
    ],
    "issue": 1364,
+   "doc": "docs/design/console.md"
+  },
+  {
+   "id": "k-sky-health",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "Glorfindel's health at the sky's centre: the arc of the module a fault touches dashed in its own colour, an orange badge on the heart that counts the faults; a click puts each fault on its module's label and opens its card; the heart stays the watch's beat",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "GRD2"
+   ],
+   "issue": 1365,
    "doc": "docs/design/console.md"
   },
   {
@@ -5880,6 +5906,19 @@
     "DOC12"
    ],
    "issue": 1354,
+   "doc": "ROADMAP.md"
+  },
+  {
+   "id": "s-doc-10",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The scope of the 1.0 written down: a first corroborated autonomous isolation and a first identity verb, each path with its links, their state and whose they are; the switches in one table; two criteria rewritten, the decision allowed by its rule and a fact, the control set never receding; the bench's lateness measurements of 30/11, hypothesis by hypothesis",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOC13"
+   ],
+   "issue": 1368,
    "doc": "ROADMAP.md"
   },
   {

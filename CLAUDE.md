@@ -1,7 +1,7 @@
 # Eregion — Contexte projet pour Claude Code
 
 ## Concept
-Plateforme OSS (Apache 2.0) de défense active cloud : un SOC pour les charges cloud des équipes sans SOC, prouvé par l'attaque et par la panne. Trois agents en boucle :
+Cloud Detection & Response pour les équipes sans SOC (OSS, Apache 2.0) : leurs charges cloud défendues, prouvé par l'attaque et par la panne. Trois agents en boucle :
 - **Glorfindel** (bleu) — **le produit** : détecte, répond de façon autonome, vérifie, apprend via ChromaDB
 - **Annatar** (rouge) simule des attaques réelles sur l'infra cloud (MITRE ATT&CK) ; devient des adaptateurs vers des bibliothèques publiques (R1 Atomic Red Team, R2 Stratus Red Team)
 - **Gothmog** (pannes, G0 ✅ 19/10) : pannes déclarées en code, par un moteur public (Chaos Studio d'abord) ; éprouve d'abord Glorfindel (bruit bénin, dépendances, reprise)

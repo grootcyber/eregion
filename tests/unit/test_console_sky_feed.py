@@ -35,7 +35,7 @@ _HEIGHTS = "const heightOf = (name, w) => name === 'legend' ? (w >= 600 ? 64 : w
 def _lists(w, h, feed="undefined"):
     return json.loads(js_engine.run(SKY + _HEIGHTS + f"""
 const L = InfraSky.skyLists({{ w: {w}, h: {h} }}, heightOf, {feed});
-emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, bands: L.bands, c: L.c,
+emit(JSON.stringify({{ arr: L.arr, align: L.align, feed: L.feed, judge: L.judge, legend: L.legend, c: L.c,
                       padY: L.padY, k: InfraSky.skyFit({{ w: {w}, h: {h} }}).k, G: InfraSky.G, arcG: InfraSky.arcR(), RL: InfraSky.RL }}));
 """))
 
@@ -58,7 +58,6 @@ def test_the_feed_is_as_wide_as_its_lines_short_of_to_judge():
     now = _lists(1406, 1028, _feed(404))
     assert now["feed"]["width"] == 404                        # as wide as its widest line
     assert math.isclose(now["feed"]["arc"], now["arcG"] * _k(now, 1028), rel_tol=1e-3)   # its lines off the arc drawn
-    assert now["bands"]["left"] >= now["judge"]["left"] + now["judge"]["width"] + 20   # the bands right of To judge
     assert _lists(1406, 1028, _feed(120))["feed"]["width"] == before["feed"]["width"]   # never narrower than before
     huge = _lists(1406, 1028, _feed(2000))
     assert huge["feed"]["left"] + huge["feed"]["width"] <= huge["c"]["x"]   # short of the circle's centre
@@ -73,7 +72,7 @@ def test_the_feed_is_as_wide_as_its_lines_short_of_to_judge():
 _ALIGNED = r"""
 const box = h => ({ offsetHeight: h, style: {} });
 const els = { 'sky-wrap': { clientWidth: 1406, clientHeight: 1028, dataset: {} }, 'sky-judge': box(92), 'sky-feed': box(157),
-              'sky-legend': box(96), 'sky-guard': box(92), 'sky-bands': { style: {} } };   // GRD1: its fourth list
+              'sky-legend': box(96), 'sky-guard': box(92) };   // GRD1: its fourth list
 const doc = { getElementById: id => els[id] || null };
 let aligned = null;
 const InfraSkyDraw = { align: (how, padY) => { aligned = [how, padY]; } }, _skyFull = () => true;
@@ -106,8 +105,7 @@ def test_on_a_small_screen_the_circle_at_the_right_a_little_smaller_the_three_at
     assert got["feed"]["left"] == 10 and got["feed"]["top"] == 10 + 92 + 14              # the feed under it
     assert got["legend"]["left"] == 10 and got["legend"]["bottom"] == 10                 # the legend at the bottom
     wide = _lists(1256, 799, _feed(436))                      # the relecture: a feed wider than To judge, under it
-    assert wide["bands"]["left"] >= 10 + max(wide["judge"]["width"], wide["feed"]["width"]) + 20 == 10 + 436 + 20
-    assert wide["bands"]["left"] + wide["bands"]["width"] <= 1256 - 10                  # the bands never over the feed
+    assert wide["feed"]["width"] == 436                                                  # its lines whole, under To judge
     roomy = _lists(1256, 799, _feed(404))                     # 1280 × 900: room enough, the circle as it was
     assert roomy["arr"] == "left" and roomy["padY"] == 0 and math.isclose(_k(roomy, 799), roomy["k"])
     cramped = _lists(1056, 754, _feed(404))                   # a vertical screen shared by two: 10 % at most

@@ -18,7 +18,8 @@ function returns — the Activity Log's `Claims`, AL2, AL1d. For the Entra sign-
 aggregations `dcount(f)` and `make_set(f[, n])`, the functions `bin(t, span)` (a datetime
 floored to the span, from the epoch) and `strcat_array(a, sep)`. For the exfiltration rule (SLF1, SEC-I): `split(s, sep)` and an index
 (`[0]`, `[2]`) on the array it returns (null past its end), `bag_pack(k, v, …)`, the aggregations
-`sum(f)` and `make_list(f[, n])`, and a `summarize` over what a `summarize` returned. For WRT1's reader:
+`sum(f)` and `make_list(f[, n])`, and a `summarize` over what a `summarize` returned. For the bench's
+auditd copy (WL2): `array_length(a)`, and an index (`[0]`) on a `make_set_if` column. For WRT1's reader:
 a datetime literal, `datetime(<ISO, UTC>)`. Anything
 else raises NotImplementedError: a rule this reader cannot follow fails its test, never
 passes it by accident. `has` is KQL's term match (case-insensitive, at term boundaries);
@@ -319,6 +320,10 @@ class _Parser:
                     return None
                 return epoch + timedelta(seconds=((t - epoch).total_seconds() // seconds) * seconds)
             return floor
+        if name == "array_length":
+            # KQL's array_length (WL2): an array's length, null for anything else.
+            (_, f), = args
+            return lambda r: len(f(r)) if isinstance(f(r), list) else None
         if name == "strcat_array":
             (_, f), (_, sep) = args
             return lambda r: str(sep(r)).join("" if v is None else str(v) for v in (f(r) or []))

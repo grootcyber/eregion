@@ -14,8 +14,10 @@ de l'invité (RH5).
 - RH10, qui attend ING3.
 
 Les requêtes sont écrites ici et vérifiées à la lecture contre les règles livrées
-(`glorfindel/rules/azure/detection_rules.yaml`) et la conception. **Aucune n'a encore tourné** :
-une requête refusée par Log Analytics se corrige ici, dans un lot relu.
+(`glorfindel/rules/azure/detection_rules.yaml`) et la conception. **Elles ont tourné le 30/11**, en
+trois séances de Jonathan, sans changement, et aucune n'a été refusée : les verdicts sont à la fin
+([« Les résultats du 30/11 »](#les-résultats-du-3011)). Une requête refusée par Log Analytics se
+corrige ici, dans un lot relu.
 
 ## Les règles de la session
 
@@ -90,13 +92,15 @@ relit au journal d'activité.
 
 | Quarantaine | Isolement | Levée | Ce qui s'y est passé |
 |---|---|---|---|
-| gondolin, 09/11 (le T1486, sans REC1) | 16:43:03 | 21:05:49 | désallouée de 17:10:35 à 20:50:19, le disque restauré depuis un point de 15:49 ; redémarrée sous la quarantaine à 20:50:28 |
-| bree, 10/11 → 11/11 (la sauvegarde nocturne, un faux positif) | ≈ 02:36:15 le 10/11 | 15:54:10 le 11/11 | 37 h 18 en marche, sans restore |
-| bree, 11/11 (la réisolation) | ≈ 16:17:40 | ≈ 18:40:30 | 2 h 23 en marche, sans restore ; levée par Jonathan, puis `human_only` |
-| gondolin, 12/11 (le T1486, avec REC1) | 09:18:46 | 10:06:23 | désallouée à 09:44:54, redémarrée après le restore à 10:00:38, sous la quarantaine |
+| gondolin, 09/11 (le T1486, sans REC1) | 16:43:02 | 21:05:47 | désallouée de 17:10:35 à 20:50:19, le disque restauré depuis un point de 15:49 ; redémarrée sous la quarantaine à 20:50:28 |
+| bree, 10/11 → 11/11 (la sauvegarde nocturne, un faux positif) | 02:36:22 le 10/11 | 15:54:09 le 11/11 | 37 h 18 en marche, sans restore |
+| bree, 11/11 (la réisolation) | 16:17:41 | 18:36:24 | 2 h 19 en marche, sans restore ; levée par Jonathan, puis `human_only` |
+| gondolin, 12/11 (le T1486, avec REC1) | 09:18:47 | 10:06:20 | désallouée à 09:44:54, redémarrée après le restore à 10:00:38, sous la quarantaine |
 
-« ≈ » : déduite d'une autre heure (le cycle moins `action_s`, le message de Jonathan) ; l'étape 1 la
-donne.
+Les heures sont celles du journal d'activité, relues à l'étape 1 le 30/11 (le premier `Success` de
+l'écriture des cartes réseau) ; elles remplacent celles des comptes rendus, qui différaient de quelques
+secondes, et de 4 min pour la levée du 11/11 au soir. Aucune écriture du 02/11 au 09/11 : pas de
+quarantaine cachée dans la semaine de RH1.
 
 ## 1. Les bornes : chaque écriture des cartes réseau, du 02/11 au 13/11
 
@@ -879,3 +883,37 @@ qui change :
 - RH7 vers ING7 ;
 - RH9 vers le modèle de menace ;
 - RH12 vers ING4.
+
+## Les résultats du 30/11
+
+Les trois séances de Jonathan, en lecture seule (comptes rendus sur #758 ; les sorties restent sur le
+poste). Les chiffres de chaque hypothèse sont au §10 de la conception
+([`design/mesure-en-retard.md`](design/mesure-en-retard.md)), une ligne par hypothèse ; DH2 et DH11
+aussi au §9 du dossier.
+
+| N° | Verdict | En un chiffre |
+|---|---|---|
+| RH1 | tient en temps normal | P95 108 s (bree), 119 s (gondolin), aucune ligne au-delà de 600 s hors des rafales de l'arrêt |
+| RH2 | tient (gondolin : hors des rattrapages) | P99 de 96 à 114 s par facilité (bree) |
+| RH3 | nuancé | `Syslog` retenu comme `Perf` sous la quarantaine ; après la levée, `Perf` attend derrière sa file (jusqu'à 1 350 s), une partie de `Syslog` passe au fil de l'eau |
+| RH4 | tombe | 7 h 16 des 37 h jamais livrées ; la file a gardé les 30 dernières heures |
+| RH5 | tient, avec un bord de 2 min | la coupure prend effet environ 2 min après l'écriture ; les battements sous quarantaine sont perdus |
+| RH6 | tombe | le rattrapage grandit avec la durée : 1 365 s après 37 h 18, 31 s après 2 h 19 ; un restore efface la file |
+| RH7 | tient | P95 619 s (`AzureActivity`), aucune ligne au-delà de 1 200 s |
+| RH8 | tient | P95 131 s sur 17 290 écritures |
+| RH9 | à faire | — |
+| RH10 | attend ING3 | — |
+| RH11 | tient, sauf `StorageBlobLogs` (à refaire un autre jour) | `WithArrival` = `Rows` sur cinq tables |
+| RH12 | tient | `Heartbeat` toutes les 60 s ; aucun silence de `Syslog` au-delà de 600 s |
+| DH2 | tient | 11 nuits, 11 jobs `Backup` `Completed` |
+| DH11 | tient | la coupure : 7 min 14 s, dont 4 min 41 s sous la tâche de l'instantané |
+
+**Deux limites découvertes.**
+- **La file de l'agent garde environ 30 h.** Au-delà, la télémétrie de l'invité se perd depuis le
+  début de la quarantaine.
+- **Les deux dernières minutes avant l'arrêt d'une VM arrivent à son démarrage suivant**, de 13 h à
+  36 h plus tard, et après un restore aux heures du point restauré : une règle ne les voit pas tant
+  que la VM n'a pas redémarré.
+
+**Reste** : RH9 (le geste sur gondolin), RH10 (après ING3), RH11 pour `StorageBlobLogs` et
+`AuditLogs` un jour où ils ont des lignes, et la rafale du 29/11 de 13:34 à 13:41 à confirmer.

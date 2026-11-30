@@ -3,7 +3,8 @@
 _Conception — 12/11 (ING1, #738) — statut : **conception seulement, questions ouvertes** (§12). Rien
 n'est codé ni mesuré par ce lot. Jonathan a décidé le lot le 12/11 (« conception maintenant »), sur
 un trou de détection mesuré au banc. Les lots de code (§11) attendent ses réponses ; chaque retard
-d'une source reste à mesurer avant d'être cru (§10)._
+d'une source reste à mesurer avant d'être cru (§10). **Mesuré le 30/11 par ING5**, sauf RH9 et RH10 :
+les verdicts, au §10._
 
 **Lié** : [`levee-probation.md`](levee-probation.md) (LEV1 : la levée, la probation, la borne de la
 fin du restore) ; [`dossier-isolation.md`](dossier-isolation.md) (DOS1 : le dossier d'une isolation,
@@ -718,8 +719,9 @@ pas le moment où sa ligne est jugée.
 
 ## 10. Ce qui n'est pas mesuré
 
-Aucune mesure n'est faite par ce lot. La plupart se font **en lecture seule, sur les données
-gardées** : `Perf` et `Syslog` sont gardés 30 jours au banc (`infra/terraform/config.yaml:114`,
+Aucune mesure n'est faite par ce lot. **ING5 les a faites le 30/11**, en trois séances de Jonathan
+(#758), pour toutes sauf RH9 et RH10 : les résultats suivent la table, une ligne par hypothèse. Elles
+se font **en lecture seule, sur les données gardées** : `Perf` et `Syslog` sont gardés 30 jours au banc (`infra/terraform/config.yaml:114`,
 `log_retention_days: 30`). Les lignes de la levée du 11/11 disparaissent vers le 11/12 ; celles du
 T1486 du 09/11 sur gondolin (une isolation, puis un restore), vers le 09/12.
 
@@ -744,6 +746,53 @@ protocole est [`docs/banc-retard.md`](../banc-retard.md) (ING5, #758) : les requ
 avec sa fenêtre datée et sa date limite, que Jonathan lance depuis le poste ; rien n'écrit sur Azure,
 sauf le geste de RH9. RH3 à RH5 se font en même temps que DOS8, sur la même VM et les mêmes jours ; DH2
 et DH11 du dossier d'une isolation s'y joignent.
+
+**Les résultats d'ING5** (Jonathan, 30/11, lecture seule ; les comptes rendus sur #758, les sorties hors
+du dépôt ; les requêtes de [`docs/banc-retard.md`](../banc-retard.md), sans changement, aucune refusée).
+La fenêtre normale de bree : du 02/11 au 09/11. Celle de gondolin : les 30 jours avant le 30/11, sans
+ses deux quarantaines ni l'heure qui suit chacune (elle est éteinte entre deux sessions : 12 démarrages,
+73 heures de marche sur 11 jours). Les bornes des quarantaines sont celles du journal d'activité
+(premier `Success` de l'écriture des cartes réseau) : bree, du 10/11 02:36:22 au 11/11 15:54:09, puis le
+11/11 de 16:17:41 à 18:36:24 ; gondolin, le 09/11 de 16:43:02 à 21:05:47, puis le 12/11 de 09:18:47 à
+10:06:20.
+
+| N° | Verdict | Le chiffre | Lu le |
+|---|---|---|---|
+| RH1 | **tient** en temps normal, avec la limite de l'arrêt (ci-dessous) | bree : 959 399 lignes, P50 85 s, P95 108 s, P99 113 s, max 209 s, aucune au-delà de 600 s. gondolin : 470 361 lignes, P50 77 s, P95 119 s, P99 174 s ; ses 2 038 lignes au-delà de 600 s viennent toutes de rafales | 30/11 |
+| RH2 | **tient** pour bree ; pour gondolin, hors des rattrapages | bree : auth P99 103 s (max 194 s), authpriv 96 s (125 s), daemon 114 s (240 s), aucune au-delà de 600 s. gondolin : auth P99 119 s, authpriv 170 s, syslog 144 s ; daemon (P99 808 s) et local6 (P99 47 184 s) gonflés par les mêmes rafales | 30/11 |
+| RH3 | **nuancé** | sous la quarantaine, `Syslog` est retenu comme `Perf`, dans le même bloc, livré de 15:55 à 16:15. Après la levée, `Perf` attend derrière sa file : ses lignes vivantes datées de 15:54 à 16:16 n'arrivent qu'à partir de 16:16:47, jusqu'à 1 350 s de retard ; une partie de `Syslog` passe au fil de l'eau (28 à 91 s), l'autre dans le bloc ; `Heartbeat` vivant dès 15:55:39 (4 s) | 30/11 |
+| RH4 | **tombe** : des heures manquent | des 37 h de bree, les lignes du 10/11 de 02:37 à 09:53 (**7 h 16**) ne sont jamais livrées, `Perf` comme `Syslog`. La file a gardé **les 30 dernières heures** (10/11 09:53 → 11/11 15:53 ; environ 340 lignes `Perf` et 670 à 770 `Syslog` par heure), livrées dans l'ordre, la plus ancienne d'abord, de 15:55 à 16:17. Aucun battement | 30/11 |
+| RH5 | **tient**, avec un bord de 2 min | sous les deux quarantaines de bree, aucune ligne datée plus de 2 min après l'isolement n'arrive avant la levée (`Perf` 92 052 et 6 669 lignes, `Syslog` 21 057 et 1 753, toutes après). 9 lignes `Perf` (bree, 11/11) et 11 (gondolin, 12/11), datées juste après le bord d'une minute, arrivent avant la levée, à 2 min 07 s et 2 min 01 s de l'écriture : la coupure prend effet environ 2 min après l'écriture, pas 1 ; aucun agent ne passe la quarantaine. Les battements datés sous une quarantaine n'arrivent jamais : perdus, jamais mis en file | 30/11 |
+| RH6 | **tombe** : le rattrapage grandit avec la durée | bree, 37 h 18 : la dernière ligne arrive 1 365 s après la levée (`Perf`), 1 274 s (`Syslog`) ; bree, 2 h 19 : 31 s et 37 s. gondolin (09/11, 12/11) : rien à rattraper, aucune ligne datée sous la quarantaine n'arrive jamais : la VM a été désallouée et son disque restauré, la file est partie avec | 30/11 |
+| RH7 | **tient** | `AzureActivity` : 1 171 lignes, P50 422 s, P95 619 s, P99 713 s, max 1 070 s. `AuditLogs` : 28 lignes, P95 308 s, max 309 s. `AADServicePrincipalSignInLogs` : 198 lignes, P95 159 s, max 266 s. Aucune au-delà de 1 200 s | 30/11 |
+| RH8 | **tient** | écritures d'appelants privés : 17 290 lignes sur 13 jours, P50 90 s, P95 131 s, max 724 s, 2 au-delà de 300 s ; lectures privées : P95 132 s, 4 au-delà de 300 s ; appelants publics : 14 lignes | 30/11 |
+| RH9 | **à faire** | le geste sur gondolin, un jour où elle tourne hors quarantaine | — |
+| RH10 | **attend ING3** | — | — |
+| RH11 | **tient**, sauf `StorageBlobLogs`, à refaire | le 11/11, `WithArrival` égale `Rows` sur `Perf`, `Syslog`, `Heartbeat`, `AzureActivity` et `AADServicePrincipalSignInLogs` ; le SDK rend un `datetime` pour `Perf`, `Syslog` et `Heartbeat`. `StorageBlobLogs` et `AuditLogs` n'ont aucune ligne ce jour-là : un autre jour | 30/11 |
+| RH12 | **tient** | `Heartbeat` : une période nette de 60 s (bree : P50 et P99 60 s, max 120 s ; gondolin : P99 61 s, au plus 1 140 s, 2 silences au-delà de 180 s). `Syslog` : bree P99 30 s, max 31 s toutes facilités (auth au plus 429 s, authpriv 301 s) ; gondolin P99 23 s, au plus 350 s quand elle tourne ; aucun silence au-delà de 600 s | 30/11 |
+| DH2 (dossier) | **tient** | chacune des 11 nuits du 01/11 au 11/11 a son job `Backup` sur bree, `Completed`, parti entre 02:30 et 02:51, fini entre 04:26 et 05:49 ; le coffre tient 26 jobs sur la plage | 30/11 |
+| DH11 (dossier) | **tient** | la tâche « Take Snapshot » va de 02:33:21 à 02:41:03 ; la Run Command de la coupure démarre à 02:36:22, est acceptée à 02:36:24 et réussit à 02:43:36 : 7 min 14 s, dont 4 min 41 s sous la tâche de l'instantané | 30/11 |
+
+**Les deux limites découvertes.**
+- **La file de l'agent garde environ 30 h** (RH4). Au-delà, la télémétrie de l'invité se perd depuis
+  le début de la quarantaine ; un restore efface la file entière (RH6) ; les battements ne sont jamais
+  mis en file (RH5).
+- **Les deux dernières minutes avant l'arrêt d'une VM arrivent à son démarrage suivant** (RH1, RH2) :
+  les lignes datées de la dernière ou des deux dernières minutes avant l'arrêt arrivent en rafales (61
+  à 296 lignes par table), de 13 h à 36 h plus tard (les arrêts de 23:00 et 23:43 des 20/11, 21/11,
+  27/11 et 28/11, et celui du 19/11 à 15:41). Le même schéma se voit après un restore, aux heures des
+  points restaurés (09/11 15:49, 12/11 08:30). **Une règle ne voit donc jamais les deux dernières
+  minutes avant l'arrêt d'une VM**, tant qu'elle n'a pas redémarré.
+
+Une rafale à part, le 29/11 de 13:34 à 13:41 (840 lignes `Perf` et 765 `Syslog`, 16 à 17 min de retard,
+pendant le run d'ENQ5b), reste à confirmer : le démarrage de la VM juste avant le run est probable.
+
+**Ce que ça dit pour le produit.** Après une longue quarantaine, les règles sur `Perf` voient des données
+en retard pendant environ 20 min après la levée, le temps que la file se vide ; le retard le plus long
+mesuré (1 365 s) tient sous l'horizon de Q2 (2 h). RH5, RH3, RH4 et RH6 vont à LEV3 et LEV4 (§7) ;
+RH2, RH3, RH4 et RH6 à ING3 (l'horizon) ; RH7 n'appelle pas ING7 (rien au-delà de 45 min) ; RH12 à ING4
+(la période de `Heartbeat`, 60 s, fixe le seuil de « muette ») ; DH2 et DH11 au §9 du dossier
+([`dossier-isolation.md`](dossier-isolation.md)).
 
 ---
 

@@ -7251,7 +7251,8 @@ Chacune est connue et sans effet sur le banc. Noter l'heure UTC juste avant (`da
    --command-id RunShellScript --scripts "cat /etc/shadow > /dev/null"`. Attendu : aucune ligne, aucune
    carte (pas d'auid : A9).
 5. **Le bruit** (A13) : `sudo apt-get update && sudo apt-get install --reinstall -y cron` dans une
-   session SSH, puis compter les cartes et les lignes (Q2) ; noter la carte de la routine de bree à
+   session SSH, puis compter les cartes et les lignes (Q2) ; noter la carte de la routine de bree (sans la couche du banc poussée : avec elle, WL2, la routine
+   ne fait plus de carte — `docs/glorfindel.md`, « La routine `journalctl` de bree ») à
    l'heure suivante en `45 */6`.
 6. **Rien de perdu** (A10) : sur la VM, `sudo ausearch -k root_command --start <heure> | grep -c
    'type=SYSCALL'`, à comparer au nombre d'événements de Q2 pour la même période ; et
