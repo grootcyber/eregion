@@ -47,7 +47,7 @@ today) is the real's, and checked the same way.
 
 **It survives the watch's restart**: `~/.glorfindel/model_budget.json` (docs/fichiers-cles.md), written after
 each call; a file of another day is a new day, from zero. **Never from zero in silence** (PRT3b, #1316): each call
-is also a line of the journal of the day (glorfindel/model_journal.py, `~/.glorfindel/model_calls/`), and the
+is also a line of the journal of the day (glorfindel/model_journal.py, `runs/glorfindel/model_calls/`), and the
 count read at the start is the larger of the two, bucket by bucket. The count deleted or unreadable: rebuilt from
 the journal of the day, said by a card, once (`count`); unreadable and no journal of the day: counted **full until
 midnight UTC but for the graves' reserve** (`_fill`, a card `count/full`) — the ordinaries become cards, the

@@ -528,7 +528,9 @@ flowchart LR
   plus grande réserve d'une décision grave ; de 4 à 9). Une grave réelle trouve toujours sa place à côté
   des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice réserve tous les
   appels qu'il peut faire, jamais coupés : la part n'est jamais dépassée, et une décision plus grande
-  qu'elle est une carte. Un exercice retenu par sa part attend s'il est grave, devient une carte s'il est
+  qu'elle est une carte qui dit le plafond à poser (en `loop`, 8 appels pour une part de 6 : la watch le dit
+  à son démarrage). Le plafond se relève par `GLORFINDEL_MODEL_CALLS_PER_MIN` (au moins 10, jamais moins), ses
+  appels de plus à la place des basses, celle des graves restant 4. Un exercice retenu par sa part attend s'il est grave, devient une carte s'il est
   bas, et une carte le dit une fois par épisode (une minute sans retenue le clôt), écrite hors du verrou
   de la porte (`decision_queue.py`, `DecisionGate._exercise_part`).
 

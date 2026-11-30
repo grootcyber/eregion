@@ -74,15 +74,18 @@ no call). The bounds above hold behind it unchanged.
 
 The real's part of each minute (PRT3b, #1316): an exercise (`exercise_of`, the envelope the breaker reads: an
 injector's window *and* a zone `bench` or `twin`) never takes the graves' room — each of its calls counts in the
-low class's, whatever its gravity (`_recent`) —, and takes at most `MODEL_CALLS_PER_MIN − real_per_min` calls a
-minute (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 by default: the graves' room, a grave decision's largest reserve;
-from 4 to 9, read at the watch's start; anything else, the default). The real takes the whole minute: a real
+low class's, whatever its gravity (`_recent`) —, and takes at most `per_min − real_per_min` calls a minute
+(`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 by default: the graves' room, a grave decision's largest reserve; from 4
+to `per_min − 1`, read at the watch's start; anything else, the default). The real takes the whole minute: a real
 grave always finds its room beside the exercises, whatever they took; a real ordinary shares the low class's
-with them, and a part above 4 keeps it some of it. An exercise held by its part is a card if low, waits if
-grave, as beyond the ceiling —, and the hold is said once an episode (`on_exercise_held`: an episode ends after
-`EXERCISE_EPISODE_S` without a hold), never in silence, its card written once the gate's lock is let go. An
-exercise reserves every call it may make (`DecisionGate.share`: its draws and its enquiry's turns, never cut): one
-larger than its part never calls the model — a card that says the part is too small for a decision.
+with them, and a part above 4 keeps it some of it. An exercise held by its part is a card if low and waits if
+grave, as beyond the ceiling. The hold is said once an episode (`on_exercise_held`: an episode ends after
+`EXERCISE_EPISODE_S` without a hold), never in silence, its card written by the call that held it once the gate's
+lock is let go. An exercise reserves every call it may make (`DecisionGate.share`: its draws and its enquiry's
+turns, never cut): one larger than its part never calls the model — a card, and the watch's start, say the
+ceiling to set (`unreachable`). The ceiling itself may only go up (`GLORFINDEL_MODEL_CALLS_PER_MIN`, 10 at the
+least, `calls_per_min`): the calls above 10 go to the low class's room, where the exercises count — the graves'
+room stays 4, the real's.
 
 A detection with no decision of the model is a card `undecided_detection` (`record_undecided`):
 no action, no investigation, nothing in the memory; the card of a VM and a rule names the latest of
@@ -113,6 +116,11 @@ LOW_CALLS_PER_MIN = 6
 # PRT3b (#1316): the calls of each minute the exercises never take — at least the graves' room (the exercise
 # counts in the low class's): 4 by default, up to MODEL_CALLS_PER_MIN − 1.
 REAL_CALLS_ENV = "GLORFINDEL_MODEL_REAL_CALLS_PER_MIN"
+# PRT3b: the ceiling of calls a minute may be raised, never lowered — in `loop`, an exercise's decision needs its
+# draws and its enquiry's turns (3 + 5 = 8), above the exercises' part at 10 (6).
+CALLS_ENV = "GLORFINDEL_MODEL_CALLS_PER_MIN"
+# What the start line, the card and the operator read when an exercise cannot reach the model.
+UNREACHABLE = "exercises cannot reach the model in this enquiry mode"
 # PRT3b: an episode of exercises held ends after this long without a hold — one card an episode, never one a
 # minute during a campaign.
 EXERCISE_EPISODE_S = 60.0
@@ -256,6 +264,19 @@ def exercise_of(data: dict) -> bool:
         return envelope_of(data)[0] == EXERCISE
     except Exception:
         return False
+
+
+def calls_per_min(environ=None) -> int:
+    """PRT3b: the ceiling of calls a minute (`CALLS_ENV`): an integer at least `MODEL_CALLS_PER_MIN`; unset,
+    malformed or below it, `MODEL_CALLS_PER_MIN` — the setting only ever raises it, never takes room from the
+    real."""
+    import os
+    raw = str((os.environ if environ is None else environ).get(CALLS_ENV) or "").strip()
+    try:
+        value = int(raw)
+    except ValueError:
+        return MODEL_CALLS_PER_MIN
+    return value if value >= MODEL_CALLS_PER_MIN else MODEL_CALLS_PER_MIN
 
 
 def real_calls_per_min(per_min: int, low_per_min: int, environ=None) -> int:
@@ -404,8 +425,11 @@ class DecisionGate:
     def __init__(self, *, window_s: float | None = None, per_min: int | None = None,
                  low_per_min: int | None = None, clock: Callable[[], float] = time.monotonic) -> None:
         self.window_s = DEDUP_WINDOW_S if window_s is None else window_s
-        self.per_min = MODEL_CALLS_PER_MIN if per_min is None else per_min
-        self.low_per_min = LOW_CALLS_PER_MIN if low_per_min is None else low_per_min
+        self.per_min = calls_per_min() if per_min is None else per_min
+        # PRT3b: a ceiling raised gives its calls to the low class's room (where the exercises count): the graves'
+        # room stays MODEL_CALLS_PER_MIN − LOW_CALLS_PER_MIN, the real's.
+        self.low_per_min = (LOW_CALLS_PER_MIN + max(0, self.per_min - MODEL_CALLS_PER_MIN)
+                            if low_per_min is None else low_per_min)
         self._clock = clock
         self._lock = threading.Lock()
         self._decided: dict[tuple, float] = {}
@@ -425,7 +449,6 @@ class DecisionGate:
         self._ex_calls: deque[float] = deque()
         self._ex_reserved: dict[int, int] = {}
         self._ex_last_held = float("-inf")
-        self._ex_notice = ""
         self.on_exercise_held: Callable[[str], None] | None = None
 
     def _key(self, data: dict) -> tuple:
@@ -499,7 +522,17 @@ class DecisionGate:
         """One line for the watch's start: the ceiling, and what of it the exercises never take."""
         return (f"model ceiling: {self.per_min} calls a minute, at most {self.low_per_min} for the low ones, where "
                 f"the exercises count; {self.real_per_min} kept for the real (the exercises at most "
-                f"{self.per_min - self.real_per_min}, {REAL_CALLS_ENV})")
+                f"{self.per_min - self.real_per_min}, {REAL_CALLS_ENV}; the ceiling, {CALLS_ENV})")
+
+    def unreachable(self, data: dict | None = None) -> str:
+        """Why an exercise's decision cannot reach the model in the current enquiry mode — its share (its draws
+        and its enquiry's turns) above the exercises' part —, with the ceiling to set; "" when it can."""
+        share = self.share(data or {"event": "detection", "context": {}})
+        part = self.per_min - self.real_per_min
+        if share <= part:
+            return ""
+        return (f"{UNREACHABLE}: an exercise decision needs {share} calls, their part is {part}; raise "
+                f"{CALLS_ENV} to at least {self.real_per_min + share}")
 
     def _ex_recent(self, now: float) -> int:
         """Under the lock: the exercises' calls of the last minute and their reserves in flight."""
@@ -507,13 +540,14 @@ class DecisionGate:
             self._ex_calls.popleft()
         return len(self._ex_calls) + sum(self._ex_reserved.values())
 
-    def _exercise_part(self, data: dict, cls: int, confirmed: list[str], now: float) -> tuple[int, tuple | None]:
+    def _exercise_part(self, data: dict, cls: int, confirmed: list[str], now: float,
+                       said: list) -> tuple[int, tuple | None]:
         """Under the lock: (its reserve, held or None) — an exercise in the low class's room whatever its
         gravity, and within its part of the minute (`per_min − real_per_min`), B3a's floor included: the floor
         passes the low class's room, never the real's part. Its reserve is its share (`share`: every call it may
         make, never cut), so the part is never passed: one larger than the part never fits — a card, whatever
         its gravity. Held by its part: a card if low, waits if grave; by the low ones' room or the ceiling, as
-        any detection (`ceiling`, or waits). Said once an episode (`_held`)."""
+        any detection (`ceiling`, or waits). Said once an episode (`_held`), by this call: its notice in `said`."""
         part = self.per_min - self.real_per_min
         share = self.share(data)
         n, low, _fl = self._recent(now)
@@ -521,10 +555,7 @@ class DecisionGate:
         floor = cls == LOW and data.get("event") == "detection" and _FLOOR_PAIR <= set(confirmed) | set(facts_of(data))
         waits = cls != LOW or data.get("event") == "detection_timeout"
         if share > part:
-            kind, why = "exercise_share", (
-                f"the exercises' part of the model ceiling too small for a decision ({share} call(s) it may make, "
-                f"its draws and its enquiry's turns; at most {part} for the exercises, {self.real_per_min} kept "
-                "for the real)")
+            kind, why = "exercise_share", self.unreachable(data)
         elif ex + share > part:
             kind, why = ("wait" if waits else "exercise_share"), (
                 f"the exercises' part of the model ceiling reached ({ex} exercise call(s) in the last minute, "
@@ -537,29 +568,27 @@ class DecisionGate:
                 f"{self.low_per_min})")
         else:
             return share, None
-        self._held(why, now)
+        self._held(why, now, said)
         return share, (kind, why, 0)
 
-    def _held(self, why: str, now: float) -> None:
-        """Under the lock: an exercise held — its notice kept for `_say_held`, once an episode (an episode ends
-        after `EXERCISE_EPISODE_S` without a hold)."""
+    def _held(self, why: str, now: float, said: list) -> None:
+        """Under the lock: an exercise held — its notice in this call's `said`, once an episode (an episode ends
+        after `EXERCISE_EPISODE_S` without a hold). Never a field of the gate: the notice is the call's own."""
         if now - self._ex_last_held >= EXERCISE_EPISODE_S:
-            self._ex_notice = why
+            said.append(why)
         self._ex_last_held = now
 
-    def _say_held(self) -> None:
-        """Outside the lock: the notice of an exercise held, said — its card may wait on a webhook, the gate never
-        does."""
-        with self._lock:
-            why, self._ex_notice = self._ex_notice, ""
-        if not why:
-            return
-        log.warning("decision gate: %s", why)
-        try:
-            if self.on_exercise_held is not None:
-                self.on_exercise_held(why)
-        except Exception as exc:
-            log.warning("decision gate: the exercise held not said on a card (%s)", exc)
+    def _say_held(self, said: list) -> None:
+        """Outside the lock: this call's notice of an exercise held, said — its card may wait on a webhook, the
+        gate never does."""
+        for why in said:
+            log.warning("decision gate: %s", why)
+            try:
+                if self.on_exercise_held is not None:
+                    self.on_exercise_held(why)
+            except Exception as exc:
+                log.warning("decision gate: the exercise held not said on a card (%s)", exc)
+        said.clear()
 
     def _floor(self, data: dict, confirmed: list[str], now: float) -> bool:
         """B3a's pair confirmed on the VM with this detection's facts: never held by the ceiling —
@@ -583,13 +612,15 @@ class DecisionGate:
         return True
 
     def admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False) -> tuple[str, str, int]:
-        """`_admit`; then, the gate's lock let go, an exercise held said (PRT3b, `_say_held`)."""
+        """`_admit`; then, the gate's lock let go, the exercise this call held said (PRT3b, `_say_held`)."""
+        said: list = []
         try:
-            return self._admit(data, confirmed, code=code)
+            return self._admit(data, confirmed, code=code, said=said)
         finally:
-            self._say_held()
+            self._say_held(said)
 
-    def _admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False) -> tuple[str, str, int]:
+    def _admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False,
+               said: list | None = None) -> tuple[str, str, int]:
         """("", "", ticket) when the detection may call the model — its reserve counted (`reserve`,
         PRT1) until `spent(data, state, ticket)` —; else (kind, why, 0): `same_pass`, `dedup`,
         `addresses`, `ceiling` — a card —, or `wait` — a grave or a critical one, or a release after
@@ -624,7 +655,7 @@ class DecisionGate:
                 return "", "", 0
             reserve = self.reserve(data, cls)
             if exercise:
-                reserve, held = self._exercise_part(data, cls, confirmed or [], now)
+                reserve, held = self._exercise_part(data, cls, confirmed or [], now, [] if said is None else said)
                 if held:
                     return held
             floor = True
@@ -765,13 +796,29 @@ _SHARE_STEPS = (
 )
 
 
+# PRT3b: an exercise that cannot reach the model in this enquiry mode — what to set, never to wait.
+_UNREACHABLE_STEPS = (
+    "Nothing to do for the real: its part of each minute stays whole.",
+    f"Raise {CALLS_ENV} to the value the card gives (in host.env on Imladris), then restart the watch "
+    "(docs/operations.md, the model's budget in the watch).",
+)
+
+
 def say_exercise_held(why: str, *, dry_run: bool = False, clock: Callable[[], float] = time.time) -> str:
     """PRT3b: the card that says an exercise is held by its part of the minute (`model_budget_tripped`, no
-    VM) — once an episode, `DecisionGate.on_exercise_held`. Its id, or "" in dry-run."""
+    VM) — once an episode, `DecisionGate.on_exercise_held`; or that no exercise can reach the model in this
+    enquiry mode (`UNREACHABLE`: the ceiling to set, at the start and once an episode). Its id, or "" in
+    dry-run."""
     if dry_run:
         return ""
     from glorfindel import escalations
     from glorfindel.model_budget import TYPE
+    if why.startswith(UNREACHABLE):
+        return escalations.record(
+            signal_id=f"model-exercise-unreachable-{int(clock())}", resource_id="", action="", escalation_type=TYPE,
+            reason=(f"The exercises' part of the model ceiling — {why}. No exercise decision calls the model until "
+                    "the ceiling is raised; each becomes a card. The real keeps its part and goes through."),
+            suggested_steps=list(_UNREACHABLE_STEPS))
     return escalations.record(
         signal_id=f"model-exercise-share-{int(clock())}", resource_id="", action="", escalation_type=TYPE,
         reason=(f"The exercises' part of the model ceiling — {why}. Until the minute empties, a grave exercise "

@@ -10,8 +10,12 @@ an exercise held written under the gate's lock (M8487); an exercise larger than 
 cut (M8488); the journal not written, nothing refused (M8489); a line torn by a full disk stuck to the next
 (M8490); a forged line counted at its word (M8491); the journal back in ~/.glorfindel, which the console, the
 bot and the restore executor write (M8492); the zone ignored by the gate's reading (M8493); an episode measured
-from its first hold, one card a minute during a campaign (M8494).
-M8436–M8443, M8487–M8494, measured by tests/unit/test_model_budget_share.py.
+from its first hold, one card a minute during a campaign (M8494). From its second review (#1318): the ceiling
+lowered by its variable (M8515); a ceiling raised kept from the low class's room, an exercise of `loop` still out
+(M8516); an exercise that cannot reach the model never said (M8517), nor on a card at the start (M8518); the
+ceiling to set said wrong (M8519); its card that says « waits » and « widen the real's part » (M8520); the
+notice in a field of the gate, said by another call's thread (M8521); the ceiling's variable never read (M8522).
+M8436–M8443, M8487–M8494, M8515–M8522, measured by tests/unit/test_model_budget_share.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -20,6 +24,7 @@ DQ = "glorfindel/decision_queue.py"
 SPEND = "eregion_core/model_spend.py"
 MB = "glorfindel/model_budget.py"
 MJ = "glorfindel/model_journal.py"
+DISPATCH = "glorfindel/watch/dispatch.py"
 
 _T = "tests/unit/test_model_budget_share.py::"
 
@@ -55,8 +60,8 @@ MUTANTS = [
     # The review of PRT3b (#1318).
     ("M8487", "the card of an exercise held written under the gate's lock: a real grave waits on its webhook "
      "(PRT3b, review)", DQ,
-     "            self._ex_notice = why\n",
-     "            self._ex_notice = (self.on_exercise_held(why) if self.on_exercise_held else None) and \"\"\n"),
+     "            said.append(why)\n",
+     "            said.append(why) if self.on_exercise_held is None else self.on_exercise_held(why)\n"),
     ("M8488", "an exercise larger than its part let through: its reserve cut, the part passed by its draws "
      "(PRT3b, review)", DQ,
      "        if share > part:\n",
@@ -79,9 +84,39 @@ MUTANTS = [
     ("M8493", "the zone ignored by the gate's reading: an exercise believed in production (PRT3b, review)", MB,
      "    if zone not in _ZONES:\n        return REAL, \"\"\n    return EXERCISE, run\n",
      "    return EXERCISE, run\n"),
+    # The second review of PRT3b (#1318).
+    ("M8515", "the ceiling's variable lowers it: room taken from the real (PRT3b, review 2)", DQ,
+     "    return value if value >= MODEL_CALLS_PER_MIN else MODEL_CALLS_PER_MIN\n",
+     "    return value if value >= 1 else MODEL_CALLS_PER_MIN\n"),
+    ("M8516", "a ceiling raised kept from the low class's room: an exercise of `loop` still never fits (PRT3b, "
+     "review 2)", DQ,
+     "        self.low_per_min = (LOW_CALLS_PER_MIN + max(0, self.per_min - MODEL_CALLS_PER_MIN)\n",
+     "        self.low_per_min = (LOW_CALLS_PER_MIN\n"),
+    ("M8517", "an exercise that cannot reach the model never said (PRT3b, review 2)", DQ,
+     "        if share <= part:\n            return \"\"\n",
+     "        if True:\n            return \"\"\n"),
+    ("M8518", "the watch's start says it, but no card (PRT3b, review 2)", DISPATCH,
+     "            _dq.say_exercise_held(why, dry_run=dry_run)\n",
+     "            pass\n"),
+    ("M8519", "the ceiling to set said without the real's part: set so, the exercises still never fit (PRT3b, "
+     "review 2)", DQ,
+     "{CALLS_ENV} to at least {self.real_per_min + share}",
+     "{CALLS_ENV} to at least {share}"),
+    ("M8520", "the card of an exercise that cannot reach the model says it waits, and to widen the real's part "
+     "(PRT3b, review 2)", DQ,
+     "    if why.startswith(UNREACHABLE):\n",
+     "    if False:\n"),
+    ("M8521", "the notice of an exercise held in a field of the gate: another call's thread says it (PRT3b, "
+     "review 2)", DQ,
+     "        said: list = []\n",
+     "        said: list = self.__dict__.setdefault(\"_said\", [])\n"),
+    ("M8522", "the ceiling's variable never read: an exercise of `loop` never reaches the model (PRT3b, review 2)",
+     DQ,
+     "        self.per_min = calls_per_min() if per_min is None else per_min\n",
+     "        self.per_min = MODEL_CALLS_PER_MIN if per_min is None else per_min\n"),
     ("M8494", "an episode measured from its first hold: one card a minute during a campaign (PRT3b, review)", DQ,
-     "            self._ex_notice = why\n        self._ex_last_held = now\n",
-     "            self._ex_notice = why\n            self._ex_last_held = now\n"),
+     "            said.append(why)\n        self._ex_last_held = now\n",
+     "            said.append(why)\n            self._ex_last_held = now\n"),
 ]
 TESTS = {
     "M8436": f"{_T}test_the_exercise_never_takes_the_graves_room_a_real_grave_finds_it_beside_a_real_ordinary",
@@ -100,4 +135,12 @@ TESTS = {
     "M8492": f"{_T}test_the_watches_journal_is_in_the_watch_s_own_directory_never_in_glorfindel_s_state",
     "M8493": f"{_T}test_exercise_of_reads_the_window_and_the_zone_through_its_real_reader",
     "M8494": f"{_T}test_an_episode_ends_after_a_minute_without_a_hold_never_once_a_minute_in_a_campaign",
+    "M8515": f"{_T}test_the_ceiling_s_variable_only_ever_raises_it",
+    "M8516": f"{_T}test_a_ceiling_raised_lets_an_exercise_of_loop_through_and_the_real_grave_keeps_its_room",
+    "M8517": f"{_T}test_in_loop_at_the_defaults_the_start_says_the_ceiling_to_set_on_its_line_and_a_card",
+    "M8518": f"{_T}test_in_loop_at_the_defaults_the_start_says_the_ceiling_to_set_on_its_line_and_a_card",
+    "M8519": f"{_T}test_in_loop_at_the_defaults_the_start_says_the_ceiling_to_set_on_its_line_and_a_card",
+    "M8520": f"{_T}test_the_card_of_an_exercise_too_large_says_the_ceiling_to_set_never_to_wait",
+    "M8521": f"{_T}test_the_notice_of_an_exercise_held_is_said_by_its_own_call_never_by_another_s_thread",
+    "M8522": f"{_T}test_a_ceiling_raised_lets_an_exercise_of_loop_through_and_the_real_grave_keeps_its_room",
 }

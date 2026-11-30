@@ -3009,13 +3009,21 @@ exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
 3. **Les deux interrupteurs**, dans `infra/glorfindel-host/host.env` **sur le poste** (ignoré par git ; le run
    du 28/11 l'a relevé, ENQ5c), à la main dans l'éditeur, le fichier jamais affiché ni copié : ajouter les deux
    lignes `GLORFINDEL_ENQUIRY=loop` et `GLORFINDEL_MEMORY=cles`, sans toucher aux autres. T et N restent vides
-   (30 s et 4). Contrôle, sans rien afficher d'autre :
-   `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles)$' infra/glorfindel-host/host.env` rend 2. Puis
+   (30 s et 4). **Et, pour que ces exercices atteignent le modèle, une troisième ligne,
+   `GLORFINDEL_MODEL_CALLS_PER_MIN=12`** (PRT3b) : en `loop`, la décision d'un exercice réserve ses 3 tirages et
+   ses N + 1 = 5 tours, 8 appels, alors que la part des exercices dans le plafond de 10 n'en tient que 6
+   (10 − les 4 gardés au réel) ; sans elle, chaque détection de T1486 et de T1548.003 deviendrait une carte
+   « exercises cannot reach the model in this enquiry mode », et la watch le dit à son démarrage. 12 = les 4
+   du réel + les 8 de l'exercice ; les 2 appels de plus vont à la place des basses, la place des graves reste
+   4. Couper les tours de l'exercice rendrait la preuve du banc moins fidèle au réel. La ligne retirée après
+   le run, le plafond revient à 10. Contrôle, sans rien afficher d'autre :
+   `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env`
+   rend 3. Puis
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
    les modes des VM gardés tels qu'ils sont sur Imladris.
 4. **Le déploiement** : `make imladris-start REF=<le hash>`. Contrôle : `make imladris-logs` montre la ligne
-   « Enquête : GLORFINDEL_ENQUIRY=loop … » et la ligne `Memory:` de la mémoire par clés ; aucune ligne
-   « refusé ».
+   « Enquête : GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
+   « model ceiling: 12 calls a minute … » ; aucune ligne « refusé », ni « exercises cannot reach the model ».
 5. **T1486 d'abord, sur gondolin** : `make orodruin-run SCENARIO=ransomware-vm`. C'est la technique grave,
    la fiche, les trois obligatoires (dont deux lectures du coffre par ARM), le prédicat de H1 et H2, le
    plafond de la règle (RDW1) et le plancher V-11 étendu : tout le chemin neuf de `decide`.
@@ -3833,6 +3841,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | les exercices au plus 10 − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
+| Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4) |
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
@@ -3860,8 +3869,13 @@ ordinaire réelle partage la place des basses avec l'exercice, et peut devenir u
 Une valeur illisible, en dehors de 4 à 9, ou absente prend 4. Le réel prend toute la minute, sous les
 bornes de PRT1. Un exercice réserve tous les appels qu'il peut faire (ses tirages et les tours de son
 enquête, jamais coupés) : la part n'est jamais dépassée, et une décision d'exercice plus grande que la part
-(3 tirages pour une part de 1, la variable à 9) n'appelle jamais le modèle — une carte le dit (« too small
-for a decision »). Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
+(en `loop`, 3 tirages et 5 tours, 8 appels, pour une part de 6) n'appelle jamais le modèle — une carte le
+dit, et la watch à son démarrage, avec la valeur à poser : « exercises cannot reach the model in this
+enquiry mode: an exercise decision needs 8 calls, their part is 6; raise GLORFINDEL_MODEL_CALLS_PER_MIN to
+at least 12 ». Le plafond de PRT1 se relève par `GLORFINDEL_MODEL_CALLS_PER_MIN` (au moins 10 : le réglage
+ne fait que monter, jamais il ne prend de place au réel) ; les appels au-delà de 10 vont à la place des
+basses, où comptent les exercices, et la part des exercices vaut ce plafond moins la part du réel. Pour un
+run d'exercices en `loop`, ci-dessous (« L'enquête en production »), 12. Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
 `undecided_detection` (« exercise beyond its part of the ceiling ») s'il est bas ; retenu par la place des
 basses ou par le plafond, il est traité comme toute détection (une carte « ceiling », ou il attend). Une
 carte `model_budget_tripped` le dit une fois par épisode — un épisode finit après une minute sans aucune

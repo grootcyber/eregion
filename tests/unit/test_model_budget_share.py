@@ -383,7 +383,9 @@ def test_an_exercise_larger_than_its_part_never_calls_and_says_why(monkeypatch):
     gate = _gate(monkeypatch, "9")
     for data in (_grave("vm-example-11", "exercise"), _det(vm="vm-example-12", src="exercise")):
         kind, why, ticket = gate.admit(data)
-        assert (kind, ticket) == ("exercise_share", 0) and "too small for a decision" in why
+        assert (kind, ticket) == ("exercise_share", 0) and why == (
+            f"{dq.UNREACHABLE}: an exercise decision needs 3 calls, their part is 1; raise {dq.CALLS_ENV} to at "
+            "least 12")
     missed = _det(vm="vm-example-13", src="exercise", event="detection_missed")
     assert gate.admit(missed)[2] and gate._ex_recent(1000.0) == 1
 
@@ -482,3 +484,97 @@ def test_exercise_of_reads_the_window_and_the_zone_through_its_real_reader(monke
     assert _EXERCISE_OF(_grave()) is exercise
     monkeypatch.setattr(mb, "_default_source", lambda data: (_ for _ in ()).throw(RuntimeError("x")))
     assert _EXERCISE_OF(_grave()) is False
+
+
+# ── The second review of PRT3b (#1318): `loop`, the ceiling raised, the notice of its own call ──────────
+
+_LOOP_NEEDS = (f"{dq.UNREACHABLE}: an exercise decision needs 8 calls, their part is 6; raise {dq.CALLS_ENV} to "
+               "at least 12")
+
+
+@pytest.mark.parametrize("raw, ceiling", [("", 10), ("x", 10), ("9", 10), ("0", 10), ("-5", 10), ("10", 10),
+                                          ("12", 12), ("12.5", 10)])
+def test_the_ceiling_s_variable_only_ever_raises_it(raw, ceiling):
+    """M8515: never below 10 — the setting never takes room from the real."""
+    assert dq.calls_per_min({dq.CALLS_ENV: raw}) == ceiling
+
+
+def test_in_loop_at_the_defaults_the_start_says_the_ceiling_to_set_on_its_line_and_a_card(monkeypatch):
+    """M8517, M8518, M8519: in `loop`, an exercise's decision needs 3 draws and 5 turns, their part is 6 — the
+    watch's start says it loud, with the ceiling to set (the real's part + 8), on its line and by a card."""
+    from glorfindel.watch.dispatch import Dispatcher
+    monkeypatch.setenv("GLORFINDEL_ENQUIRY", "loop")
+    console = MagicMock()
+    Dispatcher(console, threading.Lock(), MagicMock(), dry_run=False,
+               show_signal=lambda s: None, show_decision=lambda s, d: None)
+    said = " ".join(str(c.args[0]) for c in console.print.call_args_list)
+    assert _LOOP_NEEDS in said
+    assert [c for c in _cards() if _LOOP_NEEDS in c["reason"]]
+    monkeypatch.setenv(dq.CALLS_ENV, "12")
+    assert DecisionGate().unreachable() == ""
+
+
+def test_the_card_of_an_exercise_too_large_says_the_ceiling_to_set_never_to_wait(monkeypatch):
+    """M8520: the card of an exercise that cannot reach the model says the value to set — never that it waits,
+    never to widen the real's part (which would hold it more)."""
+    monkeypatch.setenv("GLORFINDEL_ENQUIRY", "loop")
+    gate = _gate(monkeypatch)
+    gate.on_exercise_held = lambda why: dq.say_exercise_held(why)
+    kind, why, _t = gate.admit(_grave("vm-example-11", "exercise"))
+    assert kind == "exercise_share" and why == _LOOP_NEEDS
+    card = [c for c in _cards() if _LOOP_NEEDS in c["reason"]][-1]
+    text = card["reason"] + " ".join(card["suggested_steps"])
+    assert "wait" not in text and "Widen the real's part" not in text and dq.CALLS_ENV in text
+
+
+def test_a_ceiling_raised_lets_an_exercise_of_loop_through_and_the_real_grave_keeps_its_room(monkeypatch):
+    """M8516, M8522: the ceiling at 12 — its calls above 10 to the low class's room: an exercise of `loop`
+    (8 calls) passes, and a real grave arriving then keeps the graves' room."""
+    monkeypatch.setenv("GLORFINDEL_ENQUIRY", "loop")
+    monkeypatch.setenv(dq.CALLS_ENV, "12")
+    gate = DecisionGate(clock=_Clock(1000.0))
+    assert (gate.per_min, gate.low_per_min, gate.real_per_min) == (12, 8, 4)
+    assert gate.admit(_grave("vm-example-11", "exercise"))[2]
+    assert gate.admit(_grave("vm-example-12", "exercise"))[0] == "wait"
+    kind, why, ticket = gate.admit(_grave("vm-example-01"))
+    assert (kind, why) == ("", "") and ticket
+
+
+class _Hooked:
+    """The gate's lock, instrumented: once the thread named `exercise` lets it go, `then` runs — before that
+    thread goes on (the interleaving forced)."""
+
+    def __init__(self, inner) -> None:
+        self.inner, self.then = inner, None
+
+    def __enter__(self):
+        self.inner.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        self.inner.release()
+        then = self.then
+        if then is not None and threading.current_thread().name == "exercise":
+            self.then = None
+            then()
+        return False
+
+
+def test_the_notice_of_an_exercise_held_is_said_by_its_own_call_never_by_another_s_thread(monkeypatch):
+    """M8521: the notice belongs to the call that set it — a real grave admitted between the exercise's hold
+    and its saying never says it (never a field of the gate)."""
+    gate = _gate(monkeypatch, "9")
+    who: list[str] = []
+    gate.on_exercise_held = lambda why: who.append(threading.current_thread().name)
+    gate._lock = _Hooked(gate._lock)
+
+    def real():
+        t = threading.Thread(target=gate.admit, args=(_grave("vm-example-01"),), name="real")
+        t.start()
+        t.join(5)
+
+    gate._lock.then = real
+    t = threading.Thread(target=gate.admit, args=(_grave("vm-example-11", "exercise"),), name="exercise")
+    t.start()
+    t.join(5)
+    assert who == ["exercise"]

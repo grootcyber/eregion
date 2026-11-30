@@ -55,8 +55,13 @@ class Dispatcher:
         self.watch_channel = None
 
     def _say_gate(self, console, dry_run: bool) -> None:
-        """PRT3b: the ceiling and the real's part, at the start."""
+        """PRT3b: the ceiling and the real's part, at the start; an exercise that cannot reach the model in this
+        enquiry mode said loud — on the start line and by a card, once."""
         console.print(f"[dim]{_esc_markup(self._decision_gate.said())}[/dim]")
+        why = self._decision_gate.unreachable()
+        if why:
+            console.print(f"[bold red]{_esc_markup(why)}[/bold red]")
+            _dq.say_exercise_held(why, dry_run=dry_run)
 
     def _say_breaker(self, line: str) -> None:
         """DJA1: what the breaker of the actions says — trips, holds, re-arms — in the journal, bold."""
