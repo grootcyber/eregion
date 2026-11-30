@@ -1185,15 +1185,15 @@ def _closed(ended: dict):
 
 def _unfollowed():
     from glorfindel import drain_watch
-    drain_watch._say_unfollowed(WEB, ASKED, "levée")
+    drain_watch._say_unfollowed(WEB, ASKED, "released")
 
 
 CLOSURES = {
-    "drained": (_closed({"status": "drained"}), "✅ **Coupure des sessions aboutie**"),
-    "refused": (_closed({"status": "failed", "refused": True, "error": "403"}), "🚨 **Coupure des sessions"),
-    "open": (_closed({"status": "partial", "error": "ss -K"}), "🚨 **Coupure des sessions"),
-    "never": (_closed({"status": "failed", "never": True, "error": "non relu"}), "⚠️ **Coupure des sessions"),
-    "unfollowed": (_unfollowed, "⚠️ **Coupure des sessions"),
+    "drained": (_closed({"status": "drained"}), "✅ **Session cut done**"),
+    "refused": (_closed({"status": "failed", "refused": True, "error": "403"}), "🚨 **Session cut: "),
+    "open": (_closed({"status": "partial", "error": "ss -K"}), "🚨 **Session cut: "),
+    "never": (_closed({"status": "failed", "never": True, "error": "non relu"}), "⚠️ **Session cut: "),
+    "unfollowed": (_unfollowed, "⚠️ **Session cut: "),
 }
 
 
@@ -1253,7 +1253,7 @@ def test_the_bot_alive_a_closure_stays_in_the_vm_s_thread(bot_set):
     threads: dict = {}
     assert asyncio.run(_bot(threads)._post_notices(None)) == 1
     [msg] = threads[WEB.lower()].sent
-    assert msg["content"].startswith("✅ **Coupure des sessions aboutie**") and _pings(threads) == []
+    assert msg["content"].startswith("✅ **Session cut done**") and _pings(threads) == []
 
 
 def test_a_closure_left_to_the_bot_then_mute_goes_by_the_webhook_at_the_next_pass(bot_set, answers):

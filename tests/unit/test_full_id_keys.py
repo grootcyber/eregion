@@ -91,7 +91,7 @@ def test_a_user_through_the_trusted_application_neutralizes_nothing():
     runs = _connector([_user_event("2026-11-18T10:00:00Z")])._run_commands_on(VM, "2026-11-18T09:00:00Z")
     got, why = recovery_watch.neutralized_by_the_control_plane(
         {"run_commands": runs}, _epoch("2026-11-18T11:00:00Z"), frozenset({TRUSTED_APPID}))
-    assert got is False and "pas d'un principal qui restaure" in why
+    assert got is False and "not from a principal that restores" in why
 
 
 def test_the_object_id_of_the_principal_that_restores_still_neutralizes():

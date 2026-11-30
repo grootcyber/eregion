@@ -24,7 +24,7 @@ OFF_TYPE = "perimeter_off"
 _GONE_ACTION = "review_gone_vm"
 _GONE_PREFIX = "reassert-gone-"
 _OFF_PREFIX = "reassert-off-"
-LIFTED = "Levé : plus rien d'enregistré pour cette VM."     # a card closed at the lift (here, `reassert_skipped`)
+LIFTED = "Lifted: nothing recorded any more for this VM."     # a card closed at the lift (here, `reassert_skipped`)
 
 
 def _gone_id(vm: str, rid: str, ip: str = "") -> str:
@@ -45,7 +45,7 @@ def _is_gone(connector, rid: str) -> bool:
         return False
 
 
-GONE = {"verified": None, "method": "vm_gone", "vm_gone": True, "error": "la VM n'existe plus"}
+GONE = {"verified": None, "method": "vm_gone", "vm_gone": True, "error": "the VM no longer exists"}
 
 
 def _pair_not_home(verification: dict) -> bool:
@@ -126,14 +126,14 @@ def deferred_said(reason: str, deferred: bool, pair: dict | None = None) -> str:
     règles réécrites une fois » of rules this pass did not write (RSM3's third review). Refused unread again
     (`deferred_again`), still deferred: said so again. Not deferred, the card ends with its full stop."""
     if pair_alone(pair) and not deferred:
-        return reason.replace("ses règles réécrites une fois",
-                              "sa règle de périmètre reposée une fois, reportée faute de lecture", 1)
+        return reason.replace("its rules rewritten once",
+                              "its perimeter rule put back once, deferred for want of a read", 1)
     if not deferred:
         return _sentence(reason)
-    note = ("Sa règle de périmètre n'a pas été reposée, faute de lecture de l'endroit où elle est : elle le sera, "
-            "une fois, à la passe suivante si la lecture le permet, sinon à la première qui le permet, sur son "
-            "propre NSG seulement.")
-    head = " Glorfindel ne les réécrit pas de nouveau : "
+    note = ("Its perimeter rule was not put back, for want of a read of where it lies: it will be, "
+            "once, at the next pass if the read allows it, else at the first that allows it, on its "
+            "own NSG only.")
+    head = " Glorfindel does not rewrite them again: "
     return reason.replace(head, f" {note}{head}", 1) if head in reason else f"{_sentence(reason)} {note}"
 
 
@@ -152,10 +152,10 @@ def refused_elsewhere(connector, b: dict, scope: str) -> None:
     try:
         now = read(connector, b.get("resource_id") or "")
     except Exception as exc:
-        raise PairUnread(f"refusé : le NSG du sous-réseau ne se lit pas ({exc}) — rien n'est posé") from exc
+        raise PairUnread(f"refused: the subnet's NSG cannot be read ({exc}) — nothing is placed") from exc
     if (now or "").lower() != recorded.lower():
-        raise RuntimeError(f"refusé : le sous-réseau porte {now or 'aucun NSG'}, l'entrée enregistre {recorded} — "
-                           "Glorfindel ne pose pas le périmètre sur un autre NSG sans décision")
+        raise RuntimeError(f"refused: the subnet carries {now or 'no NSG'}, the entry records {recorded} — "
+                           "Glorfindel does not place the perimeter on another NSG without a decision")
 
 
 def checked(connector, rid: str, check) -> dict:
@@ -188,21 +188,21 @@ def say_vm_gone(vm: str, rid: str, report: list[dict], ip: str = "") -> None:
     sid = _gone_id(vm, rid, ip)
     for e in escalations.pending():
         if same_sid(e.get("signal_id"), _unverified_id(vm, rid, ip)):
-            _resolve(e["id"], note="La VM n'existe plus : une carte le dit.")
+            _resolve(e["id"], note="The VM no longer exists: a card says it.")
     last = next((e for e in reversed(_history()) if same_sid(e.get("signal_id"), sid)), None)
     if last is not None and (last.get("status") == "pending" or not last.get("resolution")):
         return                                  # said: pending, or closed by the operator
     target = group_and_name(rid)
     if ip:
-        what, lift = (f"le blocage de {ip}", f"glorfindel unblock {ip} {target} --yes")
-        tail = "Le lever : `" + lift + "` ; la carte se ferme au déblocage."
+        what, lift = (f"the block of {ip}", f"glorfindel unblock {ip} {target} --yes")
+        tail = "Lift it: `" + lift + "`; the card closes at the unblock."
     else:
-        what, lift = ("son isolation", f"glorfindel release {target} --yes")
-        tail = "La lever : `" + lift + "` ; la carte se ferme à la levée."
-    reason = (f"{vm} n'existe plus sur Azure (VM supprimée) : {what}, que l'état local de Glorfindel tient "
-              f"encore, ne peut plus être vérifié{'' if ip else 'e'} ni remis — rien n'est écrit. {tail}")
+        what, lift = ("its isolation", f"glorfindel release {target} --yes")
+        tail = "Lift it: `" + lift + "`; the card closes at the release."
+    reason = (f"{vm} no longer exists on Azure (VM deleted): {what}, which Glorfindel's local state still "
+              f"holds, can no longer be checked nor put back — nothing is written. {tail}")
     _record(signal_id=sid, resource_id=rid, action=_GONE_ACTION, escalation_type=GONE_TYPE, reason=reason,
-            severity="medium", suggested_steps=[f"Vérifier que la suppression de {vm} est voulue.", f"Lever : {lift}"],
+            severity="medium", suggested_steps=[f"Check that the deletion of {vm} is wanted.", f"Lift: {lift}"],
             action_params={"ip": ip} if ip else None)
     log.warning("reassert: %s", reason)
     report.append({"kind": "block" if ip else "isolation", "vm": vm, **({"ip": ip} if ip else {}),
@@ -246,15 +246,15 @@ def _off_reason(vm: str, ip: str, off: str, target: str, merged: bool, cause: st
         return (f"The perimeter rule of the block of {ip} ({vm}) is gone from {vm}{own}: the VM left the subnet "
                 f"{sn}, and its NSG {off}, still on {sn}, governs none of its NICs. It still covers the other VMs "
                 f"there. {tail} on its subnet of today{lift}")
-    return (f"La règle de périmètre du blocage de {ip} ({vm}) a disparu du sous-réseau de {vm} : son NSG {off} "
-            f"ne gouverne plus aucune carte de {vm} — ôté du sous-réseau par le client, remplacé par un autre, ou "
-            f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"
-            + (", qui a ses propres règles de blocage, lues à part" if merged else "")
-            + ". Ôté ou remplacé, ce NSG ne la fait plus tenir pour les autres VM du sous-réseau ; la VM déplacée, "
-            "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "
-            f"Remettre le NSG sur le sous-réseau, ou re-bloquer : `glorfindel block {ip} {target} --scope subnet "
-            "--yes` (sur le NSG que porte le sous-réseau aujourd'hui, s'il en a un), ou `--scope vm` pour la VM "
-            f"seule ; `glorfindel unblock {ip} {target} --yes` si c'est voulu.")
+    return (f"The perimeter rule of the block of {ip} ({vm}) is gone from the subnet of {vm}: its NSG {off} "
+            f"governs none of the NICs of {vm} any more — taken off the subnet by the customer, replaced by another, "
+            f"or the VM changed subnet. It no longer covers {vm}"
+            + (own if merged else "")
+            + ". Taken off or replaced, that NSG no longer holds it for the other VMs of the subnet; the VM moved, "
+            "it still covers them. Glorfindel does not put it back, neither on that NSG nor on another without a "
+            f"decision. Put the NSG back on the subnet, or block again: `glorfindel block {ip} {target} --scope "
+            "subnet --yes` (on the NSG the subnet carries today, if any), or `--scope vm` for the VM "
+            f"alone; `glorfindel unblock {ip} {target} --yes` if this is wanted.")
 
 
 def say_perimeter_off(vm: str, rid: str, ip: str, b: dict, v: dict, report: list[dict], ref: str = "") -> None:
@@ -271,8 +271,8 @@ def say_perimeter_off(vm: str, rid: str, ip: str, b: dict, v: dict, report: list
         # Its card closes once the pair is read at home, mark or none: the block written whole again drops
         # the mark (REL068b) — closed only on the mark, a card said of a pair that holds stayed pending.
         if v.get("verified") is not None and not (v.get("nics_unread") or v.get("pair_unread")):
-            note = (f"Le NSG {mark} est de nouveau celui du sous-réseau de {vm}." if mark else
-                    f"La règle de périmètre du blocage de {ip} est de nouveau sur le NSG du sous-réseau de {vm}.")
+            note = (f"The NSG {mark} is again the one of the subnet of {vm}." if mark else
+                    f"The perimeter rule of the block of {ip} is again on the NSG of the subnet of {vm}.")
             for e in escalations.pending():
                 if same_sid(e.get("signal_id"), sid):
                     _resolve(e["id"], note=note)
@@ -287,13 +287,13 @@ def say_perimeter_off(vm: str, rid: str, ip: str, b: dict, v: dict, report: list
     # Its own type: a drift card of the same block (`verification_failed`, its VM rules gone too) and this
     # one are two cards — one type, the store folded one into the other, its words lost (`escalations.record`).
     # Closed in the write of the new one, never before it (L1A).
-    replaced = {e["id"]: "Remplacée : une nouvelle carte la suit." for e in escalations.pending()
+    replaced = {e["id"]: "Replaced: a new card follows it." for e in escalations.pending()
                 if same_sid(e.get("signal_id"), sid)}
     _record(signal_id=sid, resource_id=rid, action="block_suspicious_ip", escalation_type=OFF_TYPE,
             reason=reason, severity="high", action_params={"ip": ip}, replaces=replaced,
-            suggested_steps=[f"Lire le sous-réseau de {vm} : qui a ôté {off} (journal d'activité), et pourquoi.",
-                             f"Remettre {off} sur le sous-réseau, ou re-bloquer : glorfindel block {ip} {target} "
-                             "--scope subnet --yes (ou --scope vm).",
-                             f"Ou lever le blocage : glorfindel unblock {ip} {target} --yes."])
+            suggested_steps=[f"Read the subnet of {vm}: who took {off} off (activity log), and why.",
+                             f"Put {off} back on the subnet, or block again: glorfindel block {ip} {target} "
+                             "--scope subnet --yes (or --scope vm).",
+                             f"Or lift the block: glorfindel unblock {ip} {target} --yes."])
     _update_block_entry(ref or vm, ip, perimeter_off_said=str(off).lower())     # after its card (L1F)
     report.append({"kind": "block", "vm": vm, "ip": ip, "outcome": "escalated", "detail": reason})

@@ -32,7 +32,7 @@ MUTANTS = [
      "                pass\n"),
     ("M8117", "a card « sautée » kept pending when its VM is read again: after a restart, the count at 0, it never "
               "closes (RSM6)",
-     _S, ('                _resolve(e["id"], note="La réaffirmation relit la VM de nouveau.")\n'
+     _S, ('                _resolve(e["id"], note="The reassertion reads the VM again.")\n'
           "                continue\n"),
      "                continue\n"),
     # Without the skip guard alone, a VM skipped is still recorded, its card kept as held (RSM6's review): the

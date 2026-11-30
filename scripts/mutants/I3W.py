@@ -53,7 +53,7 @@ _WRITE = ('        self._put_deny_rule(nsg_rg, nsg_name, rule_name, "Inbound", p
           '        self._put_deny_rule(nsg_rg, nsg_name, f"{rule_name}-out", "Outbound", priority["outbound"],\n'
           '                            src="*", dst=ip)\n')
 _WAYS = '    return "" if out == {True, False} else " outbound" if out == {True} else " inbound"\n'
-_WAY = '    return "" if out == {True, False} else " en sortie" if out == {True} else " en entrée"\n'
+_WAY = '    return "" if out == {True, False} else " outbound" if out == {True} else " inbound"\n'
 
 MUTANTS = [
     ("M5088", "a perimeter block whose pair is gone at a check that reads the VM held by its own block says "

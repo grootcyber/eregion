@@ -222,7 +222,7 @@ def test_a_subnet_noted_then_deleted_never_says_the_vm_moved(machine, merged):
         assert check.get("perimeter_off") == "rg-net/nsg-subnet" and "perimeter_cause" not in check, check
         _, writes = _pass(m)
         (card,) = _off_card(WEB1)
-        assert "ou la VM a changé de sous-réseau" in card["reason"], card["reason"]
+        assert "or the VM changed subnet" in card["reason"], card["reason"]
         assert "It still covers the other VMs there" not in card["reason"], card["reason"]
         assert not [w for w in writes if w.get("nsg") == key(_SUBNET_NSG)], writes
     finally:

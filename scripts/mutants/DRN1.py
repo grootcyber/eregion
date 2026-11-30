@@ -40,9 +40,9 @@ MUTANTS = [
     ("M4673", "a drain the watch no longer follows (a restart) read as a cut: sessions perhaps open, "
      "said cut (DRN1)", WATCH,
      '        ended = {**drain, "status": "failed", "never": True,\n'
-     '                 "error": ("statut non relu',
+     '                 "error": ("status not read again',
      '        ended = {**drain, "status": "drained",\n'
-     '                 "error": ("statut non relu'),
+     '                 "error": ("status not read again'),
     ("M4674", "the drain's card folded into another card of the reassertion on the VM: one reason "
      "written over the other (DRN1)", ESC,
      '                and _drain_follow(e.get("signal_id")) == _drain_follow(signal_id)\n',

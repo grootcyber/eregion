@@ -397,3 +397,43 @@ def test_the_command_says_what_the_test_says(capsys):
     assert fo.main([]) == 0
     assert "no surface over its ceiling" in capsys.readouterr().out
     assert fo.main(["--show", "glorfindel/tui.py"]) == 0 and capsys.readouterr().out == ""
+
+
+# ── S2 (ENG1c): the reassertion, release and cleanup cards ───────────────────────────────────────
+
+S2_LEFT = {"glorfindel/response/policy.py", "glorfindel/response/state.py", "glorfindel/response/unread.py"}
+
+
+def test_the_reassertion_and_release_cards_are_in_english(counts):
+    """S2 (ENG1c, #1337): the reassertion's, the release's and the cleanup's cards at 0 — but what goes into a
+    cycle's `outcome` (response/*: the drain's words, a block refused, a local state unreadable), which the model
+    reads back (`memory._cycle_to_text`): left French, for the lot that translates it with a run end to end."""
+    for rel in ("glorfindel/reassert.py", "glorfindel/reassert_cards.py", "glorfindel/reassert_gone.py",
+                "glorfindel/reassert_said.py", "glorfindel/reassert_quarantine.py", "glorfindel/reassert_skipped.py",
+                "glorfindel/orphans.py", "glorfindel/dormant_isolations.py", "glorfindel/exposed_blocks.py",
+                "glorfindel/drain_watch.py", "glorfindel/recovery_watch.py", "glorfindel/drill_watch.py",
+                "glorfindel/response/pair_journal.py"):
+        assert fo.surface_of(rel) == "S2" and rel not in counts, rel
+    assert {rel for rel in counts if fo.surface_of(rel) == "S2"} == S2_LEFT
+    from glorfindel import orphans, reassert_cards
+    assert fo.read_back("glorfindel/orphans.py", orphans.OUR_RULE[0])
+    assert fo.read_back("glorfindel/reassert_cards.py", reassert_cards.INCONCLUSIVE[1])
+
+
+# The memory's line of a cycle whose outcome carries what response/* writes (the drain's words, a list that
+# can't be trusted): what the model reads back. Pinned on origin/main's texts (ENG1c changed none of them).
+MEMORY_LINE_SHA256 = "d75a46e9eca81bf7d1969b196e0a318678d8dc9ce3f14badf63877a90272140d"
+
+
+def test_what_the_model_reads_back_of_response_is_unchanged():
+    import hashlib
+    from glorfindel.memory import _cycle_to_text
+    from glorfindel.response import policy
+    outcome = {"status": "escalated", "error": policy.DRAIN_UNFOLLOWED, "drain_case": "open",
+               "reason": "Action 'isolate_vm' executed but verification failed: "
+                         + policy.drain_said({"status": "partial", "error": "ss -K"}),
+               "message": policy.DRAIN_UNWATCHED + policy.degraded_words("x")}
+    line = _cycle_to_text({"ttp": "T1486", "severity": "high", "resource_type": "vm", "event": "e",
+                           "action": "isolate_vm", "reasoning": "r", "outcome": outcome})
+    assert "sessions restées ouvertes : règles posées" in line and "coupure en attente, non suivie" in line
+    assert hashlib.sha256(line.encode()).hexdigest() == MEMORY_LINE_SHA256

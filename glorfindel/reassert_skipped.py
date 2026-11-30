@@ -42,9 +42,9 @@ def skipped(report: list[dict], vm: str, rid: str, ip: str = "") -> None:
     sid = _sid(vm, rid, ip)
     _PASS["skipped"].add(sid)
     n = _SKIPPED[sid] = _SKIPPED.get(sid, 0) + 1
-    what = f"le blocage de {ip} sur {vm}" if ip else f"l'isolation de {vm}"
-    detail = (f"{what} non vérifiée : une écriture tient la VM ({n} passe(s) de suite) — relue à la "
-              "passe suivante")
+    what = f"the block of {ip} on {vm}" if ip else f"the isolation of {vm}"
+    detail = (f"{what} not checked: a write holds the VM ({n} pass(es) in a row) — read at the "
+              "next pass")
     report.append({"kind": "block" if ip else "isolation", "vm": vm, **({"ip": ip} if ip else {}),
                    "outcome": "skipped", "detail": detail})
     if n != skips_said():
@@ -55,13 +55,13 @@ def skipped(report: list[dict], vm: str, rid: str, ip: str = "") -> None:
             return
         escalations.record(
             signal_id=sid, resource_id=rid, action="reassert_skipped", escalation_type="verification_failed",
-            reason=(f"Réaffirmation sautée {n} passes de suite : {what} n'est plus vérifiée, une écriture "
-                    "tient la VM depuis (une levée, une isolation, un blocage qui attend Azure). Ce que "
-                    "la VM porte sur Azure n'est pas relu tant que ça dure."),
-            suggested_steps=["Lire ce que la watch, la console ou la CLI font sur cette VM (leurs journaux).",
-                             "Une écriture bloquée sur Azure tombe d'elle-même (GLORFINDEL_ARM_WRITE_TIMEOUT_S) ; "
-                             "la carte se ferme à la première passe qui relit la VM, ou qui ne l'a plus à "
-                             "relire (levée, débloquée)."],
+            reason=(f"Reassertion skipped {n} passes in a row: {what} is no longer checked, a write "
+                    "has held the VM since (a release, an isolation, a block waiting on Azure). What "
+                    "the VM carries on Azure is not read again while it lasts."),
+            suggested_steps=["Read what the watch, the console or the CLI do on this VM (their logs).",
+                             "A write stuck on Azure drops by itself (GLORFINDEL_ARM_WRITE_TIMEOUT_S); "
+                             "the card closes at the first pass that reads the VM again, or no longer has it "
+                             "to read (released, unblocked)."],
             severity="high", action_params={"ip": ip} if ip else None)
     except Exception as exc:                    # said again at the next pass past the count
         log.warning("reassert: skip card not recorded (%s)", exc)
@@ -109,7 +109,7 @@ def settle() -> None:
             if not sid.startswith(_PREFIX) or e.get("status") != "pending" or sid in skipped_now:
                 continue
             if sid in read_now:
-                _resolve(e["id"], note="La réaffirmation relit la VM de nouveau.")
+                _resolve(e["id"], note="The reassertion reads the VM again.")
                 continue
             # Lifted: read from what is recorded (as `gone_released`), never from « not read »: a lock that raised
             # an OSError (`unrecorded`) left the VM neither read nor skipped, still held.

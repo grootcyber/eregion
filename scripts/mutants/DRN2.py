@@ -29,10 +29,10 @@ MUTANTS = [
      "    _save_isolation_state(rid, {k: v for k, v in state.items() if k != \"drain_closure_due\"})\n",
      "        _save_isolation_state(rid, {k: v for k, v in state.items() if k != \"drain_closure_due\"})\n"
      "        _say_closed(vm, rid, drain, after, report, read=due.get(\"read\") is True)\n"),
-    ("M4893", "« relue » said of a cut nothing read: the watch restarted, its poller lost (DRN2 review)",
+    ("M4893", "« read » said of a cut nothing read: the watch restarted, its poller lost (DRN2 review)",
      WATCH,
-     '    word = "relue " if read else ""\n',
-     '    word = "relue "\n'),
+     '    word = "read " if read else ""\n',
+     '    word = "read "\n'),
     ("M4894", "the webhook speaks too while the bot is configured: the closure posted twice, in the channel "
      "and in the VM's thread (DRN2)", NOTICES,
      '    if notice["via"] == "webhook":\n',

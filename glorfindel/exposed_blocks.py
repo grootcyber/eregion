@@ -56,16 +56,16 @@ def due(entry: dict, now: datetime, snap) -> str:
     mark = entry.get("exposed") or {}
     deadline = _when(mark.get("expires_at"))
     if deadline is None:
-        return f"échéance illisible ({str(mark.get('expires_at'))[:40]!r}) : levé comme à échéance"
+        return f"deadline unreadable ({str(mark.get('expires_at'))[:40]!r}): lifted as if due"
     if now >= deadline:
-        return f"échéance de 24 h atteinte (posé le {str(mark.get('at') or entry.get('blocked_at'))[:16]} UTC)"
+        return f"24 h deadline reached (placed at {str(mark.get('at') or entry.get('blocked_at'))[:16]} UTC)"
     if snap.state != "fresh":
         return ""
     now_held, then = holder_of(entry.get("ip", ""), snap), str(mark.get("holder") or "")
     if now_held and now_held != then:
         short = ", ".join(v.rsplit("/", 1)[-1] for v in now_held.split(","))
-        return (f"l'adresse est passée à une autre VM ({short}"
-                + (f", tenue avant par {', '.join(v.rsplit('/', 1)[-1] for v in then.split(','))}" if then else "")
+        return (f"the address passed to another VM ({short}"
+                + (f", held before by {', '.join(v.rsplit('/', 1)[-1] for v in then.split(','))}" if then else "")
                 + ")")
     return ""
 
@@ -89,7 +89,7 @@ def expiry_pass(connector, now: datetime | None = None) -> list[dict]:
     try:
         _close_replaced(entries)     # SEC2d: after the lifts, guarded — the cards' file never holds a lift back
     except Exception as exc:
-        logger.warning("cartes des levées en échec remplacées non fermées (%s: %s) — prochaine passe",
+        logger.warning("cards of failed lifts replaced, not closed (%s: %s) — next pass",
                        type(exc).__name__, exc)
     return report
 
@@ -107,8 +107,8 @@ def _close_replaced(entries: list[dict]) -> None:
         entry = next((b for b in entries if b["resource_id"].rstrip("/").lower() == rid and b.get("ip") == ip), None)
         said_at, marked_at = _when(e.get("first_seen") or e.get("timestamp")), _when((entry or {}).get("exposed", {}).get("at"))
         if entry is not None and said_at is not None and marked_at is not None and marked_at > said_at:
-            escalations.resolve(e["id"], "remplacée : un nouveau blocage de l'adresse depuis, avec son échéance à lui")
-            logger.info("levée en échec de %s sur %s : épisode remplacé (un nouveau blocage depuis), carte fermée",
+            escalations.resolve(e["id"], "replaced: a new block of the address since, with its own deadline")
+            logger.info("failed lift of %s on %s: episode replaced (a new block since), card closed",
                         ip, entry.get("vm_name"))
 
 
@@ -124,16 +124,16 @@ def _lift(connector, entry: dict, why: str, now: datetime, snap) -> dict:
         with _vm_lock(vm, timeout=_LOCK_WAIT_S):
             now_entry = next((e for e in _load_block_entries(rid) if e.get("ip") == ip), None)
             if not now_entry or not isinstance(now_entry.get("exposed"), dict):
-                return {"vm": vm, "ip": ip, "why": why, "outcome": "gone", "detail": "levé entre-temps"}
+                return {"vm": vm, "ip": ip, "why": why, "outcome": "gone", "detail": "lifted meanwhile"}
             if now_entry["exposed"] != entry["exposed"] or not due(now_entry, now, snap):
                 return {"vm": vm, "ip": ip, "why": why, "outcome": "renewed",
-                        "detail": "un nouveau blocage depuis : son échéance à lui"}
+                        "detail": "a new block since: its own deadline"}
             try:
                 out = connector.unblock_ip(ip, rid)
             except Exception as exc:
                 out = {"status": "error", "failed": [f"{type(exc).__name__}: {_first_line(exc)}"]}
     except TimeoutError:
-        return {"vm": vm, "ip": ip, "why": why, "outcome": "busy", "detail": "VM occupée : prochaine passe"}
+        return {"vm": vm, "ip": ip, "why": why, "outcome": "busy", "detail": "VM busy: next pass"}
     if out.get("status") in ("unblocked", "not_found"):
         return _said_lifted(entry, why, out)
     return _said_failed(entry, why, out)
@@ -159,18 +159,18 @@ def _said_lifted(entry: dict, why: str, out: dict) -> dict:
     from glorfindel import escalations
     from glorfindel.vm_command import group_and_name
     vm, ip, mark = entry["vm_name"], entry.get("ip", ""), entry.get("exposed") or {}
-    reason = (f"Blocage de {ip} sur {vm} levé seul par Glorfindel : {why}. Zone exposée {mark.get('zone')} "
-              f"({mark.get('source')}) — un blocage y expire au bout de 24 h, puis la prochaine détection "
-              "le reprend si l'attaque continue.")
-    replaced = {e["id"]: ("levée passée" if e.get("escalation_type") == FAILED_TYPE
-                          else "remplacée : un nouveau blocage de l'adresse, levé à son tour")
+    reason = (f"Block of {ip} on {vm} lifted by Glorfindel alone: {why}. Exposed zone {mark.get('zone')} "
+              f"({mark.get('source')}) — a block there expires after 24 h, then the next detection "
+              "takes it again if the attack goes on.")
+    replaced = {e["id"]: ("lift passed" if e.get("escalation_type") == FAILED_TYPE
+                          else "replaced: a new block of the address, lifted in its turn")
                 for e in _pending_of(entry, (FAILED_TYPE, LIFTED_TYPE))}
     escalations.record(signal_id=f"{_card_id(entry)}-{str(mark.get('at'))[:19]}", resource_id=entry["resource_id"],
                        action="none", escalation_type=LIFTED_TYPE, severity="medium", source="real", reason=reason,
                        action_params={"ip": ip}, replaces=replaced or None,
-                       suggested_steps=["Rien à faire si l'adresse ne se manifeste plus",
-                                        f"La rebloquer à la main : glorfindel block {ip} "
-                                        f"{group_and_name(entry['resource_id'])} --yes (elle expirera de même)"])
+                       suggested_steps=["Nothing to do if the address shows up no more",
+                                        f"Block it again by hand: glorfindel block {ip} "
+                                        f"{group_and_name(entry['resource_id'])} --yes (it will expire the same way)"])
     logger.warning("%s", reason)
     return {"vm": vm, "ip": ip, "why": why, "outcome": "lifted", "detail": out.get("status", "")}
 
@@ -181,14 +181,14 @@ def _said_failed(entry: dict, why: str, out: dict) -> dict:
     from glorfindel.vm_command import group_and_name
     vm, ip = entry["vm_name"], entry.get("ip", "")
     failed = "; ".join(str(f) for f in out.get("failed") or []) or str(out.get("status") or "?")
-    reason = (f"Levée du blocage de {ip} sur {vm} en échec ({why}) : {failed[:600]}. Les règles encore "
-              "posées bloquent toujours l'adresse ; Glorfindel retente à chaque passe (environ chaque minute).")
+    reason = (f"Lift of the block of {ip} on {vm} failed ({why}): {failed[:600]}. The rules still "
+              "placed keep blocking the address; Glorfindel tries again at each pass (about every minute).")
     escalations.record(signal_id=_card_id(entry), resource_id=entry["resource_id"], action="none",
                        escalation_type=FAILED_TYPE, severity="high", source="real", reason=reason,
                        action_params={"ip": ip},
-                       suggested_steps=["Lire ce qu'Azure refuse (droits de la watch, un verrou, une règle "
-                                        "retournée)",
-                                        f"Lever à la main : glorfindel unblock {ip} "
+                       suggested_steps=["Read what Azure refuses (the watch's rights, a lock, a turned "
+                                        "rule)",
+                                        f"Lift it by hand: glorfindel unblock {ip} "
                                         f"{group_and_name(entry['resource_id'])} --yes"])
     logger.warning("%s", reason)
     return {"vm": vm, "ip": ip, "why": why, "outcome": "failed", "detail": failed}
@@ -201,7 +201,7 @@ def said(entry: dict, now: datetime | None = None) -> str:
         return ""
     deadline = _when(mark.get("expires_at"))
     if deadline is None:
-        return "  · zone exposée, échéance illisible (levé à la prochaine passe)"
+        return "  · exposed zone, deadline unreadable (lifted at the next pass)"
     left_h = ((deadline - (now or datetime.now(timezone.utc))).total_seconds()) / 3600
-    return (f"  · zone exposée {mark.get('zone')}, levé seul le {deadline.isoformat()[:16].replace('T', ' ')} UTC"
-            + (f" (dans {left_h:.1f} h)" if left_h > 0 else " (échu : levé à la prochaine passe)"))
+    return (f"  · exposed zone {mark.get('zone')}, lifted alone at {deadline.isoformat()[:16].replace('T', ' ')} UTC"
+            + (f" (in {left_h:.1f} h)" if left_h > 0 else " (due: lifted at the next pass)"))

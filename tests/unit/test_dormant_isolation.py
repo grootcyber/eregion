@@ -104,8 +104,8 @@ def test_the_narrow_world_is_said_once_and_nothing_is_taken_off(monkeypatch):
     assert card["action"] == "review_dormant_isolation" and card["severity"] == "medium"
     reason = card["reason"]
     assert "nsg-web" in reason and FIXED in reason and f"{FIXED}-out" in reason
-    assert "ne gouverne aucune carte ni aucun sous-réseau" in reason and "SEC-H" in reason
-    assert "VM " not in reason and "suffixés" not in reason            # the fixed `-out` names no VM `out`
+    assert "governs no NIC nor subnet" in reason and "SEC-H" in reason
+    assert "VM " not in reason and "suffixed by" not in reason            # the fixed `-out` names no VM `out`
     assert f"az network nsg rule delete -g rg-app1 --nsg-name nsg-web -n {FIXED}-out" in card["suggested_steps"][-1]
     assert [r["kind"] for r in report] == ["dormant_isolation"]
     # Said once: the next passes neither add a card nor bump it.
@@ -142,7 +142,7 @@ def test_the_card_closes_when_the_rules_are_taken_off(monkeypatch):
         f.nsgs[key(web_nsg)]["rules"].pop(n)                   # the operator, by hand
     sweep_orphan_rules(c, None)
     [card] = _cards()
-    assert card["status"] == "resolved" and "retirés" in card["resolution"]
+    assert card["status"] == "resolved" and "(removed)" in card["resolution"]
     assert json.loads(_alerts_path().read_text()) == {}
 
 
@@ -153,7 +153,7 @@ def test_the_card_closes_when_the_nsg_is_deleted_proven_by_its_id(monkeypatch):
     f.nsgs.pop(key(web_nsg))
     sweep_orphan_rules(c, None)
     [card] = _cards()
-    assert card["status"] == "resolved" and "n'existe plus" in card["resolution"]
+    assert card["status"] == "resolved" and "no longer exists" in card["resolution"]
 
 
 def test_an_nsg_the_listing_leaves_out_keeps_its_card(monkeypatch):
@@ -200,17 +200,17 @@ def test_a_card_follows_what_the_nsg_governs(monkeypatch):
     nic["nsg"] = web_nsg
     sweep_orphan_rules(c, None)
     [on_a] = _pending()
-    assert "la carte web-nic" in on_a["reason"]
+    assert "the NIC web-nic" in on_a["reason"]
     nic["nsg"] = None
     f.nics[key(f.vms[key(other)]["nics"][0])]["nsg"] = web_nsg
     sweep_orphan_rules(c, None)
     [on_b] = _pending()
-    assert on_b["id"] != on_a["id"] and "la carte app-nic" in on_b["reason"] and "web-nic" not in on_b["reason"]
-    assert "gouverne désormais app-nic" in next(e for e in _cards() if e["id"] == on_a["id"])["resolution"]
+    assert on_b["id"] != on_a["id"] and "the NIC app-nic" in on_b["reason"] and "web-nic" not in on_b["reason"]
+    assert "now governs app-nic" in next(e for e in _cards() if e["id"] == on_a["id"])["resolution"]
     f.add_subnet("rg-net", "vnet-hub", "data", web_nsg)
     sweep_orphan_rules(c, None)
     [both] = _pending()
-    assert both["id"] != on_b["id"] and "la carte app-nic" in both["reason"] and "le sous-réseau data" in both["reason"]
+    assert both["id"] != on_b["id"] and "the NIC app-nic" in both["reason"] and "the subnet data" in both["reason"]
     sweep_orphan_rules(c, None)
     assert len(_cards()) == 4                       # dormant, A, B, B and the subnet: each once
 
@@ -241,9 +241,9 @@ def test_put_back_on_a_nic_the_card_is_replaced_by_what_it_cuts(monkeypatch):
     sweep_orphan_rules(c, None)
     [card] = _pending()
     assert card["id"] != first["id"] and card["severity"] == "high"
-    assert "gouverne de nouveau la carte web-nic" in card["reason"]
+    assert "governs the NIC web-nic again" in card["reason"]
     old = next(e for e in _cards() if e["id"] == first["id"])
-    assert old["status"] == "resolved" and "gouverne de nouveau" in old["resolution"]
+    assert old["status"] == "resolved" and "governs a NIC or a subnet again" in old["resolution"]
     sweep_orphan_rules(c, None)
     assert len(_cards()) == 2
     assert _fixed_on(f, web_nsg) == [FIXED, f"{FIXED}-out"]
@@ -280,7 +280,7 @@ def test_only_the_older_names_denied_count(monkeypatch):
     [card] = _pending()
     assert f"{FIXED} (inbound" in card["reason"] and f"{FIXED}-out" not in card["reason"]
     assert "deny-all-web" not in card["reason"] and "glorfindel-iso-web" not in card["reason"]
-    assert "suffixés" not in card["reason"]
+    assert "suffixed by" not in card["reason"]
 
 
 # ORPH2b (#1126) — the same version's names suffixed by a VM (`glorfindel-isolation-deny-all-<vm>`,
@@ -320,11 +320,11 @@ def test_the_names_suffixed_by_a_vm_are_said_once_and_nothing_is_taken_off(monke
     [card] = _pending()
     assert card["resource_id"].lower() == web_nsg.lower() and card["severity"] == "medium"
     reason = card["reason"]
-    assert f"{FIXED}-web (inbound, priorité 300, VM web)" in reason
-    assert f"{FIXED}-web-out (outbound, priorité 301, VM web)" in reason
-    assert "les noms suffixés par la VM qu'ils isolaient (web)" in reason and "noms fixes" not in reason
-    assert "peut-être une ancienne isolation de web" in reason and "SEC-H" in reason
-    assert "ne gouverne aucune carte ni aucun sous-réseau" in reason
+    assert f"{FIXED}-web (inbound, priority 300, VM web)" in reason
+    assert f"{FIXED}-web-out (outbound, priority 301, VM web)" in reason
+    assert "the names suffixed by the VM they isolated (web)" in reason and "fixed names" not in reason
+    assert "perhaps an old isolation of web" in reason and "SEC-H" in reason
+    assert "governs no NIC nor subnet" in reason
     assert f"az network nsg rule delete -g rg-app1 --nsg-name nsg-web -n {FIXED}-web-out" in card["suggested_steps"][-1]
     c.release_isolation(WEB)
     c.sweep_vm_rules(WEB)
@@ -344,16 +344,16 @@ def test_a_subnet_nsg_detached_since_is_said_with_the_vm_it_named(monkeypatch):
     sweep_orphan_rules(c, None)
     [card] = _pending()
     assert "nsg-app-subnet (rg-net)" in card["reason"]
-    assert "Glorfindel-Isolation-Deny-All-App-01-out (outbound, priorité 301, VM App-01)" in card["reason"]
+    assert "Glorfindel-Isolation-Deny-All-App-01-out (outbound, priority 301, VM App-01)" in card["reason"]
     assert "(api-out, App-01)" in card["reason"] and "App-01-out" not in card["reason"].split(" — ", 1)[1]
     # A VM named `…-out`: inbound, its name stays whole; outbound, only the last `-out` goes.
-    assert f"{FIXED}-api-out (inbound, priorité 320, VM api-out)" in card["reason"]
-    assert f"{FIXED}-api-out-out (outbound, priorité 321, VM api-out)" in card["reason"]
+    assert f"{FIXED}-api-out (inbound, priority 320, VM api-out)" in card["reason"]
+    assert f"{FIXED}-api-out-out (outbound, priority 321, VM api-out)" in card["reason"]
     f.subnets[key(subnet)]["nsg"] = nsg                                # put back on its subnet
     sweep_orphan_rules(c, None)
     [high] = _pending()
     assert high["id"] != card["id"] and high["severity"] == "high"
-    assert "gouverne de nouveau le sous-réseau legacy" in high["reason"]
+    assert "governs the subnet legacy again" in high["reason"]
 
 
 def test_a_card_says_the_fixed_names_and_the_vms_together(monkeypatch):
@@ -362,9 +362,9 @@ def test_a_card_says_the_fixed_names_and_the_vms_together(monkeypatch):
                              *_suffixed("db", "10.0.0.6", priority=310)])
     sweep_orphan_rules(c, None)
     [card] = _pending()
-    assert ("les noms fixes du refus total et les noms suffixés par la VM qu'ils isolaient (db, web)"
+    assert ("the fixed names of the total deny and the names suffixed by the VM they isolated (db, web)"
             in card["reason"])
-    assert f"{FIXED}-out (outbound, priorité 100)," in card["reason"]       # a fixed name, no VM `out`
+    assert f"{FIXED}-out (outbound, priority 100)," in card["reason"]       # a fixed name, no VM `out`
 
 
 def test_a_suffixed_rule_taken_off_by_hand_replaces_the_card(monkeypatch):
@@ -378,10 +378,10 @@ def test_a_suffixed_rule_taken_off_by_hand_replaces_the_card(monkeypatch):
     sweep_orphan_rules(c, None)
     [left] = _pending()
     assert left["id"] != first["id"] and f"{FIXED}-web-out" not in left["reason"]
-    assert "ont changé" in next(e for e in _cards() if e["id"] == first["id"])["resolution"]
+    assert "changed." in next(e for e in _cards() if e["id"] == first["id"])["resolution"]
     f.nsgs[key(nsg)]["rules"].pop(f"{FIXED}-web")
     sweep_orphan_rules(c, None)
-    assert _pending() == [] and "retirés" in next(e for e in _cards() if e["id"] == left["id"])["resolution"]
+    assert _pending() == [] and "(removed)" in next(e for e in _cards() if e["id"] == left["id"])["resolution"]
 
 
 def test_a_suffixed_name_on_an_nsg_that_governs_something_stays_to_its_vm(monkeypatch):

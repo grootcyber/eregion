@@ -239,7 +239,7 @@ def test_a_point_after_the_incident_lifts_nothing_and_says_it_once():
     _from_the_workstation(f, c, vm, point="p-during")
     signals, report = _pass(c)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
-    assert len(_mine()) == 1 and "n'est pas antérieur" in _mine()[0]["reason"]
+    assert len(_mine()) == 1 and "is not earlier than" in _mine()[0]["reason"]
     assert _mine()[0]["escalation_type"] == "release_hold" and _mine()[0]["action"] == "review_recovery"
     again, report = _pass(c, 90)
     assert again == [] and report == [] and len(_mine()) == 1
@@ -261,7 +261,7 @@ def test_an_isolation_dated_without_zone_lifts_nothing_and_writes_no_time(monkey
     signals, report = _pass(c)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
     [held] = _mine()
-    assert "n'est pas antérieur" in held["reason"] and "sans fuseau" in held["reason"]
+    assert "is not earlier than" in held["reason"] and "sans fuseau" in held["reason"]
     steps = " ".join(held["suggested_steps"])
     assert "--before <ISO8601>" in steps and "--before ?" not in steps
     assert _load_isolation_state(vm) is not None
@@ -275,7 +275,7 @@ def test_a_job_that_did_not_succeed_lifts_nothing(status):
     _from_the_workstation(f, c, vm, status=status)
     signals, report = _pass(c)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
-    assert status in _mine()[0]["reason"] and "aucune levée" in _mine()[0]["reason"]
+    assert status in _mine()[0]["reason"] and "no release" in _mine()[0]["reason"]
     assert _pass(c, 90) == ([], []) and len(_mine()) == 1
 
 
@@ -288,7 +288,7 @@ def test_a_stopped_vm_lifts_nothing_says_it_once_then_lifts_once_started():
     assert signals == [] and _mine() == [] and report[0]["outcome"] == "wait"
     signals, report = _pass(c, 60)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
-    assert "ne tourne pas" in _mine()[0]["reason"]
+    assert "is not running" in _mine()[0]["reason"]
     assert _pass(c, 70) == ([], []) and len(_mine()) == 1
     # Started: the restored disk boots and replays the VM model's last command (the harmless one).
     v = f.vms[key(vm)]
@@ -304,7 +304,7 @@ def test_a_point_the_job_does_not_name_lifts_nothing():
     _points(f, vm)
     _from_the_workstation(f, c, vm, bag="none")
     signals, _ = _pass(c)
-    assert signals == [] and "ne se lit pas" in _mine()[0]["reason"]
+    assert signals == [] and "cannot be read on Azure" in _mine()[0]["reason"]
 
 
 def test_a_point_named_by_its_id_is_read_from_the_vault():
@@ -339,7 +339,7 @@ def test_the_first_detection_before_the_isolation_dates_the_incident(monkeypatch
     start, why = restore_plan.incident_start(vm)
     assert start == first and "première détection" in why
     signals, _ = _pass(c, 80)
-    assert signals == [] and "n'est pas antérieur" in _mine()[0]["reason"]
+    assert signals == [] and "is not earlier than" in _mine()[0]["reason"]
 
 
 # SEC-B (V-12): lines of the store that are not cards — unreadable JSON, an object a byte that is not
@@ -378,7 +378,7 @@ def test_lines_that_are_not_cards_lift_nothing_wrongly_the_readable_facts_decide
         assert [r["outcome"] for r in report] == ["emitted"], report
     else:
         assert signals == [] and [r["outcome"] for r in report] == ["card"], report
-        assert "n'est pas antérieur" in _mine()[0]["reason"]
+        assert "is not earlier than" in _mine()[0]["reason"]
     again, _ = _pass(c, 90)
     assert again == []
     text = escalations._STORE.read_bytes().decode("utf-8", "surrogateescape").splitlines()
@@ -568,7 +568,7 @@ def test_a_restore_elsewhere_lifts_nothing_and_says_the_vm_was_not_restored(kind
     signals, report = _pass(c)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
     reason = _mine()[0]["reason"]
-    assert "pas une restauration sur place" in reason and "ne pas lever" in reason
+    assert "not an in-place restore" in reason and "do not release" in reason
     assert _pass(c, 90) == ([], []) and len(_mine()) == 1
 
 
@@ -582,7 +582,7 @@ def test_a_replace_job_whose_disk_was_not_created_during_it_lifts_nothing():
     _from_the_workstation(f, c, vm)
     f.vms[key(vm)]["os_disk"] = old
     signals, _ = _pass(c)
-    assert signals == [] and "n'a pas été créé pendant le job" in _mine()[0]["reason"]
+    assert signals == [] and "was not created during the job" in _mine()[0]["reason"]
 
 
 def test_an_unknown_job_type_lifts_nothing(monkeypatch):
@@ -592,7 +592,7 @@ def test_an_unknown_job_type_lifts_nothing(monkeypatch):
     _isolated(f, c, vm)
     _points(f, vm)
     _from_the_workstation(f, c, vm)
-    assert _pass(c)[0] == [] and "« Restore VM »" in _mine()[0]["reason"]
+    assert _pass(c)[0] == [] and "“Restore VM”" in _mine()[0]["reason"]
 
 
 def test_a_restore_without_neutralization_whose_attacker_prints_the_marker_lifts_nothing():
@@ -806,7 +806,7 @@ def test_the_word_of_the_guest_present_and_contrary_holds_the_release():
     v["said"] = {"message": "Enable succeeded:\n[stdout]\nsomething else\n[stderr]\n", "time": _t(42)}
     sig, report = _pass(c)
     assert sig[0]["raw_signal"]["run_command_neutralized"] is False
-    assert "l'invité dit autre chose" in report[0]["detail"]
+    assert "the guest says otherwise" in report[0]["detail"]
     d = {"escalate": False, "action": "release_isolation"}
     _apply_release_precondition(d, sig[0])
     assert d["escalate"] is True and d["held_by"] == "release_precondition"
@@ -993,7 +993,7 @@ def test_a_job_naming_no_container_lifts_only_by_the_id_of_its_point():
     _isolated(f, c, vm)
     _points(f, vm)
     _from_the_workstation(f, c, vm, container=False)
-    assert _pass(c)[0] == [] and "ne nomme pas son conteneur" in _mine()[0]["reason"]
+    assert _pass(c)[0] == [] and "does not name its container" in _mine()[0]["reason"]
     recovery_watch.RECOVERIES_FILE.unlink(missing_ok=True)   # a second world: the same VM, the same job name
     f2, c2, vm2 = _world()
     _isolated(f2, c2, vm2)

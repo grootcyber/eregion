@@ -114,14 +114,14 @@ def test_a_cut_that_ends_after_its_first_wait_gives_a_verified_isolation(azure):
     reassert_pass(c, _ACT)
     [card] = _drain_cards()
     assert card["escalation_type"] == "drain_pending" and card["action"] == "review_drain"
-    assert card["reason"].startswith("Coupure en attente sur web") and card["drain_case"] == "pending"
+    assert card["reason"].startswith("Cut pending on web") and card["drain_case"] == "pending"
     reassert_pass(c, _ACT)
     assert [e["occurrences"] for e in _drain_cards()] == [1]          # one card, not one a minute
     f.end_run_commands()
     report = reassert_pass(c, _ACT)
     assert not _drain_cards() and not [e for e in escalations.pending() if e["escalation_type"] == "verification_failed"]
     [closed] = [e for e in escalations.all_escalations() if e["id"] == card["id"]]
-    assert closed["status"] == "resolved" and "isolement vérifié" in closed["resolution"]
+    assert closed["status"] == "resolved" and "isolation checked" in closed["resolution"]
     assert _load_isolation_state(_WEB)["drain"]["status"] == "drained"
     assert any(r["kind"] == "drain" and r["outcome"] == "drained" for r in report)
     assert c.follow_drain(_WEB) is None                               # forgotten once it ended
@@ -136,10 +136,10 @@ def test_a_cut_that_never_ends_is_said_so(azure, monkeypatch):
     reassert_pass(c, _ACT)
     [card] = _drain_cards()
     assert card["escalation_type"] == "verification_failed" and card["action"] == "isolate_vm"
-    assert "coupure jamais aboutie" in card["reason"] and "toujours en cours sur Azure" in card["reason"]
+    assert "coupure jamais aboutie" in card["reason"] and "still running on Azure" in card["reason"]
     assert card["drain_case"] == "never"
     [closed] = [e for e in escalations.all_escalations() if e["id"] == pending["id"]]
-    assert closed["status"] == "resolved" and "jamais aboutie" in closed["resolution"]
+    assert closed["status"] == "resolved" and "cut never completed" in closed["resolution"]
     drain = _load_isolation_state(_WEB)["drain"]
     assert drain["never"] is True and drain_case(drain) == "never"
     assert c.follow_drain(_WEB) is None                               # given up
@@ -155,7 +155,7 @@ def test_the_watch_restarted_during_the_cut_says_it_was_not_read(azure):
     reassert_pass(c, _ACT)
     [card] = _drain_cards()
     assert card["escalation_type"] == "verification_failed" and "coupure jamais aboutie" in card["reason"]
-    assert "redémarrée" in card["reason"] and "journal d'activité" in card["reason"]
+    assert "restarted" in card["reason"] and "activity log" in card["reason"]
 
 
 def test_a_cut_refused_is_said_as_refused(azure):
@@ -299,9 +299,9 @@ def test_another_process_s_isolation_is_never_read_from_this_poller(azure):
     reassert_pass(c, _ACT)
     [card] = _drain_cards()
     assert card["escalation_type"] == "verification_failed" and card["drain_case"] == "never"
-    assert "isolée par un autre processus" in card["reason"] and "glorfindel respond" in card["reason"]
+    assert "isolated by another process" in card["reason"] and "glorfindel respond" in card["reason"]
     assert "peut-être pas été coupées" in card["reason"]
-    assert not [e for e in escalations.all_escalations() if "isolement vérifié" in (e.get("resolution") or "")]
+    assert not [e for e in escalations.all_escalations() if "isolation checked" in (e.get("resolution") or "")]
 
 
 def test_a_released_vm_s_poller_is_dropped(azure):

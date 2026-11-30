@@ -252,6 +252,19 @@ def test_release_said_is_the_reassertions_own_words(bench):
     assert ct.not_holding(vm, 0.0, time.time() + 60, cards) is None
 
 
+def test_release_said_reads_the_cards_filed_before_in_french():
+    """ENG1c: a card of an interrupted release written in French, before the reassertion spoke English, is
+    still a lifting a human started — never a containment that did not hold."""
+    old = [{"escalation_type": "verification_failed", "action": "isolate_vm", "resource_id": "/x/vm1",
+            "timestamp": "2026-11-01T10:00:00+00:00", "reason": reason}
+           for reason in ("La levée de l'isolation de vm1 a été interrompue (commencée le …)",
+                          "Le déblocage de 203.0.113.9 sur vm1 a été interrompu (commencé le …)")]
+    assert all(c["reason"].startswith(ct.RELEASE_SAID) for c in old)
+    assert ct.not_holding("/x/vm1", 0.0, 4e9, old) is None
+    gone = [{**old[0], "reason": "The isolation of vm1 is gone from Azure (rules or quarantine NSG removed)"}]
+    assert ct.not_holding("/x/vm1", 0.0, 4e9, gone) is not None
+
+
 def test_read_liftings_reads_the_operator_and_the_watch(tmp_path):
     """SEC18: the operator's gestures from the console's directory, the watch's releases from its
     own — a gesture or a release written anywhere else is never read."""

@@ -57,7 +57,7 @@ def test_an_isolated_vm_deleted_has_its_own_card_closed_at_the_release(machine, 
     report, writes = _pass(m)
     (card,) = _cards(WEB1)
     assert card["action"] == "review_gone_vm" and card["escalation_type"] == "vm_gone", card
-    assert "web n'existe plus sur Azure" in card["reason"] and "glorfindel release rg-app1/web --yes" in card["reason"]
+    assert "web no longer exists on Azure" in card["reason"] and "glorfindel release rg-app1/web --yes" in card["reason"]
     assert "ResourceNotFound" not in card["reason"] and not _cards(WEB1, action="review_unverified")
     assert [r["outcome"] for r in report if r.get("vm") == "web"] == ["escalated"], report
     assert not writes, writes
@@ -90,7 +90,8 @@ def test_a_blocked_vm_deleted_has_its_own_card_and_nothing_is_written(machine, m
     (card,) = _cards(WEB1)
     assert card["action"] == "review_gone_vm" and card["action_params"] == {"ip": ATTACKER}, card
     assert f"glorfindel unblock {ATTACKER} rg-app1/web --yes" in card["reason"], card
-    assert "de le blocage" not in card["reason"] and "a échoué" not in card["reason"]
+    assert f"(VM deleted): the block of {ATTACKER}, which Glorfindel's local state still holds, can no longer be " \
+        "checked nor put back" in card["reason"] and "back failed" not in card["reason"], card["reason"]
     assert not tried and not writes, (tried, writes)
     m.connector.unblock_ip(ATTACKER, WEB1)
     _pass(m)
@@ -108,14 +109,38 @@ def test_a_vm_whose_read_fails_is_never_read_gone(machine, monkeypatch):
         assert m.connector.vm_gone(WEB1) is None
         _pass(m)
     assert [e["action"] for e in _cards(WEB1)] == ["review_unverified"]
-    assert "La vérification du blocage de" in _cards(WEB1)[0]["reason"], "« du blocage », never « de le »"
+    assert "The check of the block of" in _cards(WEB1)[0]["reason"], "« of the block », never « of le »"
 
 
 def test_the_unverified_card_says_du_blocage():
     from glorfindel.reassert_cards import _unverified_reason
-    assert _unverified_reason(f"le blocage de {ATTACKER} sur web", "x", "x").startswith(
-        f"La vérification du blocage de {ATTACKER} sur web échoue (x)")
-    assert _unverified_reason("l'isolation de web", "x", "x").startswith("La vérification de l'isolation de web")
+    assert _unverified_reason(f"the block of {ATTACKER} on web", "x", "x").startswith(
+        f"The check of the block of {ATTACKER} on web fails (x)")
+    assert _unverified_reason("the isolation of web", "x", "x").startswith("The check of the isolation of web")
+
+
+@pytest.mark.parametrize("filed", ["vérification non concluante", "check inconclusive"])
+def test_an_unverified_card_filed_in_either_language_is_not_refreshed_for_its_translation(filed):
+    """ENG1c: a card « non vérifiée » filed before, its last error in French (`unverified_last`), read back by
+    the next pass's inconclusive check, now English: the same error — not refreshed, not said again. Another
+    error still refreshes it."""
+    from glorfindel import escalations
+    from glorfindel.reassert_cards import INCONCLUSIVE, _same_error, _unverified_id, new_pass, say_unverified
+    assert _same_error(filed, "check inconclusive") and not _same_error(filed, "(AuthorizationFailed) x")
+    assert set(INCONCLUSIVE) == {"check inconclusive", "vérification non concluante"}
+    sid = _unverified_id("web", WEB1)
+    card = escalations.record(signal_id=sid, resource_id=WEB1, action="review_unverified",
+                              escalation_type="unverified", reason=f"La vérification … échoue ({filed}) : …",
+                              severity="high")
+    escalations.refresh(card, f"La vérification … échoue ({filed}) : …", unverified_first=filed, unverified_last=filed)
+    new_pass()
+    say_unverified("web", WEB1, "check inconclusive", [])
+    (e,) = [x for x in escalations.pending() if x["id"] == card]
+    assert e["unverified_last"] == filed and e["reason"] == f"La vérification … échoue ({filed}) : …", e
+    new_pass()
+    say_unverified("web", WEB1, "(AuthorizationFailed) x", [])
+    (e,) = [x for x in escalations.pending() if x["id"] == card]
+    assert e["unverified_last"] == "(AuthorizationFailed) x" and e["reason"].startswith("The check of"), e
 
 
 # ── a perimeter pair on an NSG taken off its subnet (E7, #1057, night n° 50) ────────────────────────────────
@@ -157,10 +182,10 @@ def test_a_perimeter_alone_on_an_nsg_taken_off_is_said_gone_never_bypassed_nor_a
         assert "no longer holds it for the VMs of app." in reason and "left the subnet" not in reason
     else:
         assert "perimeter_cause" not in check, check
-        assert "rg-net/nsg-subnet" in reason and "a disparu du sous-réseau de web" in reason
-        assert "ne couvre plus web." in reason and "ou la VM a changé de sous-réseau" in reason
-        assert "la VM déplacée, elle les couvre encore" in reason
-    assert "autre subnet" not in reason and "contourné" not in reason and "ne couvre pas" not in reason
+        assert "rg-net/nsg-subnet" in reason and "is gone from the subnet of web" in reason
+        assert "no longer covers web." in reason and "or the VM changed subnet" in reason
+        assert "the VM moved, it still covers them" in reason
+    assert "another subnet" not in reason and "bypassed" not in reason and "does not cover" not in reason
     assert f"glorfindel block {ATTACKER} rg-app1/web --scope subnet --yes" in reason
     assert not writes, writes
     _, writes = _pass(m)
@@ -330,7 +355,7 @@ def test_a_put_back_never_lays_a_perimeter_on_an_nsg_its_entry_does_not_name(mac
         _, writes = _pass(m)
     assert not writes, writes
     (card,) = _cards(WEB1)
-    assert "refusé : le sous-réseau porte rg-net/nsg-other, l'entrée enregistre rg-net/nsg-subnet" in card["reason"]
+    assert "refused: the subnet carries rg-net/nsg-other, the entry records rg-net/nsg-subnet" in card["reason"]
     assert m.connector.perimeter_nsg_now(WEB1).lower() == "rg-net/nsg-subnet", "read as it is, unpatched"
 
 
@@ -455,15 +480,15 @@ def test_a_transient_429_defers_the_pairs_put_back_never_spends_it(machine, monk
     entry = _load_block_entries(WEB2)[0]
     assert entry.get("pair_deferred") and entry.get("reasserted_at"), entry      # the VM's rules spent (3rd review)
     (card,) = _cards(WEB2, escalation_type="verification_failed")
-    assert "n'a pas été reposée, faute de lecture" in card["reason"] and "à la passe suivante" in card["reason"], card
-    assert "deuxième fois" not in card["reason"], card          # the VM's rules spent, the pair not (3rd review)
+    assert "was not put back, for want of a read" in card["reason"] and "at the next pass" in card["reason"], card
+    assert "second time" not in card["reason"], card          # the VM's rules spent, the pair not (3rd review)
     _, writes = _pass(m)
     assert len(_pair_on(m, "nsg-subnet")) == 2, "pass 2: the pair put back"
     pair = {e["nsg"] for e in writes if not e["rule"].startswith("glorfindel-block-192-31-196-7-web")}
     assert pair == {key(_NSG.format(rg="rg-net", name="nsg-subnet"))}, writes        # on its own NSG only
     assert {e["nsg"] for e in writes} <= {key(_NSG.format(rg="rg-net", name=n)) for n in ("nsg-subnet", "nsg-tier")}
     assert not _load_block_entries(WEB2)[0].get("pair_deferred")
-    assert not any("deuxième fois" in e["reason"] for e in _cards(WEB2))
+    assert not any("second time" in e["reason"] for e in _cards(WEB2))
 
 
 def test_a_read_that_keeps_failing_writes_nothing_and_says_it_once(machine, monkeypatch):
@@ -542,7 +567,7 @@ def test_a_terraform_that_keeps_taking_the_vm_rules_off_is_never_fought(machine,
     assert {e["nsg"] for e in writes} == {subnet}, writes                                  # once, on its own NSG
     assert not _load_block_entries(WEB2)[0].get("pair_deferred")
     reasons = [e["reason"] for e in _cards(WEB2)]
-    assert not any("réécrites une fois" in r and "reportée" in r for r in reasons), reasons
+    assert not any("rewritten once" in r and "deferred" in r for r in reasons), reasons
     _strip(m, "nsg-subnet", "nsg-tier")
     _, writes = _pass(m)
     assert not writes, ("spent: said, never written again", writes)
@@ -561,8 +586,8 @@ def test_the_deferred_pair_is_put_back_once_when_the_read_comes_back(machine, mo
     _, writes = _pass(m)
     assert {e["nsg"] for e in writes} == {subnet} and len(_pair_on(m, "nsg-subnet")) == 2, writes
     reasons = [e["reason"] for e in _cards(WEB2, escalation_type="verification_failed")]
-    assert any("sa règle de périmètre reposée une fois, reportée faute de lecture" in r for r in reasons), reasons
-    assert not any("ses règles réécrites une fois" in r for r in reasons), reasons
+    assert any("its perimeter rule put back once, deferred for want of a read" in r for r in reasons), reasons
+    assert not any("its rules rewritten once" in r for r in reasons), reasons
     _strip(m, "nsg-subnet")
     _, writes = _pass(m)
     assert not writes, writes

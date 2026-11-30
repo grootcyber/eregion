@@ -36,7 +36,7 @@ def _open_journal(path: Path, flags: int) -> int:
     fd = os.open(path, flags | _JOURNAL_FLAGS, 0o600)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise OSError(f"{path} n'est pas un fichier ordinaire : refusé")
+            raise OSError(f"{path} is not a regular file: refused")
     except BaseException:
         os.close(fd)
         raise

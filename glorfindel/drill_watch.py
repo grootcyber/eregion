@@ -517,10 +517,10 @@ def key(v: dict) -> str:
 
 
 _LABELS = {
-    "proof": "✅ preuve", "missed": "❌ manquée", "unknown": "❔ inconnue", "refused": "⛔ refusée",
-    "skipped": "⏭ fil sauté", "stopped": "⏹ arrêtée", "not_run": "🚨 non jouée",
-    "rearm_expected": "🔁 réarmement attendu", "self_disarmed": "⚠ permis présent, Orodruin se dit désarmé",
-    "channel_unread": "📡 canal illisible",
+    "proof": "✅ proof", "missed": "❌ missed", "unknown": "❔ unknown", "refused": "⛔ refused",
+    "skipped": "⏭ wire skipped", "stopped": "⏹ stopped", "not_run": "🚨 not run",
+    "rearm_expected": "🔁 re-arming expected", "self_disarmed": "⚠ permit present, Orodruin says it is disarmed",
+    "channel_unread": "📡 channel unreadable",
 }
 
 
@@ -529,7 +529,7 @@ def bot_message(v: dict) -> str:
     glorfindel/chat_text.py) — the mention, when there is one, is the bot's (the role configured)."""
     from glorfindel.chat_text import discord_code, discord_text
     o = _when(v.get("occurrence"))
-    when = o.strftime("%a %d/%m %H:%M UTC") if o else "—"
+    when = o.strftime("%a %Y-%m-%d %H:%M UTC") if o else "—"
     nxt = _when(v.get("next"))
     parts = [f"**drill {discord_code(v.get('drill'))} · {discord_text(_LABELS.get(v.get('state'), v.get('state')))}**"
              f" · occurrence {discord_code(when)}"]
@@ -539,7 +539,7 @@ def bot_message(v: dict) -> str:
     said = discord_text(" ".join(str(v.get("said") or "").split())[:900])
     tail = f"\n> {said}" if said else ""
     if nxt:
-        tail += f"\nprochaine : {discord_code(nxt.strftime('%a %d/%m %H:%M UTC'))}"
+        tail += f"\nnext: {discord_code(nxt.strftime('%a %Y-%m-%d %H:%M UTC'))}"
     return line + tail
 
 

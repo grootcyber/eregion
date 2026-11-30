@@ -11,14 +11,14 @@ MUTANTS = [
      '        reread = ""\n'),
     ("M4211", "a re-read that raises read as holds: « reposée une fois » of what nobody read (RW3)", REASSERT,
      "            after = connector.verify_isolation(rid)\n        except Exception as exc:\n"
-     '            after = {"verified": None, "error": f"relecture impossible : {exc}"}\n',
+     '            after = {"verified": None, "error": f"re-read failed: {exc}"}\n',
      "            after = connector.verify_isolation(rid)\n        except Exception as exc:\n"
      '            after = {"verified": True}\n'),
     ("M4212", "a re-read that raises: its error left off the card (RW3)", REASSERT,
      "            after = connector.verify_isolation(rid)\n        except Exception as exc:\n"
-     '            after = {"verified": None, "error": f"relecture impossible : {exc}"}\n',
+     '            after = {"verified": None, "error": f"re-read failed: {exc}"}\n',
      "            after = connector.verify_isolation(rid)\n        except Exception as exc:\n"
-     '            after = {"verified": None, "error": "relecture impossible"}\n'),
+     '            after = {"verified": None, "error": "re-read failed"}\n'),
     ("M4213", "an unreadable re-read (`verified` None) read as holds (RW3)", REASSERT,
      '    if verified is True:\n        return ""\n    after = after if',
      '    if verified is not False:\n        return ""\n    after = after if'),
@@ -29,13 +29,13 @@ MUTANTS = [
      '    if outcome == "partial" and reread:\n',
      "    if False:\n"),
     ("M4216", "the re-read's words dropped when the provider spoke (RW3)", REASSERT,
-     '        short = " ; ".join(x for x in (_isolation_said(put), reread) if x)\n',
+     '        short = "; ".join(x for x in (_isolation_said(put), reread) if x)\n',
      "        short = _isolation_said(put) or reread\n"),
     ("M4217", "the provider's words dropped when the re-read spoke (RW3)", REASSERT,
-     '        short = " ; ".join(x for x in (_isolation_said(put), reread) if x)\n',
+     '        short = "; ".join(x for x in (_isolation_said(put), reread) if x)\n',
      "        short = reread or _isolation_said(put)\n"),
     ("M4218", "the NICs the re-read finds without isolation left off the card (RW3)", REASSERT,
-     '    parts = ["sans isolation : " + ", ".join(str(n) for n in after["uncovered_nics"])] if after.get(\n'
+     '    parts = ["without isolation: " + ", ".join(str(n) for n in after["uncovered_nics"])] if after.get(\n'
      '        "uncovered_nics") else []\n',
      "    parts = []\n"),
     ("M4219", "the re-read's reason (a bypass, a quarantine altered) left off the card (RW3)", REASSERT,
@@ -54,7 +54,7 @@ MUTANTS = [
      "        say_bypass(vm, rid, after, report, ref=ref)\n",
      "        say_bypass(vm, rid, verification, report, ref=ref)\n"),
     ("M4224", "a re-read that holds nothing it names said with empty brackets (RW3)", REASSERT,
-     "    return f\"relue, elle ne tient pas ({' ; '.join(parts) or 'non vérifiée'})\"\n",
-     "    return f\"relue, elle ne tient pas ({' ; '.join(parts)})\"\n"),
+     "    return f\"read again, it does not hold ({'; '.join(parts) or 'not verified'})\"\n",
+     "    return f\"read again, it does not hold ({'; '.join(parts)})\"\n"),
 ]
 TESTS = {f"M{n}": _TESTS for n in range(4210, 4225)}
