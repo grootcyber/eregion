@@ -18,7 +18,7 @@ and compared with what the watch applies.
   while the file is still the one the watch wrote (its digest, ``file_after``: an edit by hand in between is
   never taken for confirmed); its request is its confirmation, the readiness of L6 shown first by the console
   (L2: until CFG6 the queue takes no other relaxation) — or by a confirmation typed at the CLI on the host
-  (``glorfindel config confirm <unit> --reason …``, the unit as ``held`` names it, ``entry:vm-a``, a line of the
+  (``glorfindel config confirm <unit> --reason <why>``, the unit as ``held`` names it, ``entry:vm-a``, a line of the
   history bound to the file's digest). The console's confirmation, its delay and its announcement: CFG6.
 - **At the first start** (no ``applied.json``, no marker), the file is applied as it is, and it is said.
   **``applied.json`` lost** once installed (removed, unreadable, of another form): the watch never takes the

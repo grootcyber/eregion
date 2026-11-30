@@ -1207,7 +1207,7 @@ def activated_said(vm: str) -> str:
     from glorfindel import config_applied
     if config_applied.holding():
         return (f"[yellow]✓ {vm}: written, held until confirmed: glorfindel config confirm entry:{vm.lower()} "
-                "--reason …[/yellow]")
+                "--reason <why>[/yellow]")
     return f"[green]✓ {vm}: autonomous response on (non_disruptive).[/green]"
 
 

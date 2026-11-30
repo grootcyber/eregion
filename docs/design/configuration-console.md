@@ -621,8 +621,8 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   encore appliqué, les derniers changements (l'auteur, la classe, le diff). Le changement de mode est suivi
   jusqu'à son reçu.
 - **La CLI** : `glorfindel activate` et `glorfindel config migrate` écrivent leur ligne (`by="cli"`) ; drapeau
-  allumé, `activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason … ».
-  `glorfindel config history`, `held`, `confirm <unité> --reason …` : l'unité telle que `held` la nomme, son
+  allumé, `activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
+  `glorfindel config history`, `held`, `confirm <unité> --reason <raison>` : l'unité telle que `held` la nomme, son
   genre et son objet (`entry:vm-a`, `exceptions:vm-a`) — une seule unité, jamais toutes celles d'un même nom.
 - **Relu sans redémarrage** : le RulePoller reprend les exclusions et `expected_sudo` de la configuration
   appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`). **Drapeau éteint aussi** : la

@@ -4,7 +4,7 @@
 // - The queue: on (the console asks, the watch writes) or off (the console writes the mode itself); on and the
 //   console still mounting the file writable: said.
 // - What the watch applies: since when, what it holds until confirmed (a relaxation of the file it does not
-//   apply yet: `glorfindel config confirm <object> --reason …` on the host), the configuration lost, the file
+//   apply yet: `glorfindel config confirm <unit> --reason <why>` on the host), the configuration lost, the file
 //   changed and not applied yet.
 // - Each change: when, who (the console's session, the CLI, outside), its operation, its class, what it says
 //   loud, the backends it removed, its diff (shown, never applied).
@@ -44,7 +44,7 @@ function _heldRow(h) {
   return `<div class="cfg-row relaxed-row" title="${_attr((h.reasons || []).join(' ; '))}">
       <span class="cfg-key">${_attr(h.object)}</span>
       <span class="cfg-val">held since ${_attr(String(h.since || '').slice(0, 16).replace('T', ' '))}
-        <span style="color:var(--dim)">· confirm on the host: glorfindel config confirm ${_attr(h.unit)} --reason …</span></span>
+        <span style="color:var(--dim)">· confirm on the host: glorfindel config confirm ${_attr(h.unit)} --reason &lt;why&gt;</span></span>
     </div>`;
 }
 

@@ -2536,7 +2536,7 @@ défense : la watch voit chaque changement du fichier qu'aucun écrivain n'a not
   change, sans redémarrage — **drapeau éteint aussi** : l'exclusion écrite à la main est reprise au passage
   suivant (une minute), plus seulement au redémarrage. La découverte, le `PostureChecker` et la liaison des
   règles à leurs backends gardent la configuration du démarrage ;
-- `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason … ».
+- `glorfindel activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason <why> ».
 
 **Le geste d'urgence, drapeau allumé** : vers `human_only`, seule la demande par la console est immédiate
 (la watch l'applique dès qu'elle la prend). Une édition à la main ou un geste de la CLI ne s'applique qu'au

@@ -59,7 +59,7 @@ def held() -> None:
         return
     for h in state["held"]:
         click.echo(f"{h.get('object')}  since {str(h.get('since', ''))[:19]}  — {'; '.join(h.get('reasons') or [])}")
-    click.echo("confirm one: glorfindel config confirm <unit> --reason \"…\" (the unit as written above)")
+    click.echo("confirm one: glorfindel config confirm <unit> --reason <why> (the unit as written above)")
 
 
 @config_group.command("confirm")

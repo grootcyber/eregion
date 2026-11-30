@@ -51,7 +51,9 @@ _SEC6 (#277), 28/10, sur la 0.4.3. Une page par frontière : qui y est de confia
 
 **Choix assumé** : un jeton, tous les droits de la console — ni comptes ni rôles avant la 1.x. Une demande n'est pas signée par la console : ce qui la tient, c'est le geste de l'opérateur et le jugement d'Orodruin, pas sa provenance.
 
-**Ouvert** : **drapeau éteint (le défaut), la console écrit encore le mode elle-même** dans `glorfindel-config.yaml`, monté en écriture chez elle — un geste que la watch relit à chaque cycle, pas un geste sur Azure ; la watch le voit et le dit dans l'historique (« outside »), sans le retenir (L5 de [`configuration-console.md`](configuration-console.md)). Le relâchement confirmé depuis la console, son délai et son annonce viennent avec CFG6. Au-delà, rien de connu à cette frontière que ce choix.
+**Drapeau éteint (le défaut)** : la console écrit encore le mode elle-même dans `glorfindel-config.yaml`, monté en écriture chez elle — un geste que la watch relit à chaque cycle, pas un geste sur Azure. La watch le voit et le dit dans l'historique (« outside »), sans le retenir (L5 de [`configuration-console.md`](configuration-console.md)). Le relâchement confirmé depuis la console, son délai et son annonce viennent avec CFG6.
+
+**Ouvert** : le mode écrit par la console, drapeau éteint — planifié ; la confirmation d'un relâchement depuis la console — planifié
 
 ---
 
