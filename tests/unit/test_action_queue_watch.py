@@ -782,7 +782,7 @@ def test_the_bot_deposits_its_revert_behind_the_flag(world, monkeypatch):
     assert code == 0 and "done" in said, said
     assert _flows(world)
     assert (world["root"] / "bot" / "queue").is_dir()
-    assert "déposée" in thread.said[0], thread.said
+    assert "deposited" in thread.said[0], thread.said
 
 
 def test_without_the_flag_the_bots_revert_runs_the_cli(world, monkeypatch):
@@ -1092,7 +1092,7 @@ def test_pending_passes_over_a_line_that_is_not_a_card_and_says_it_once(world, c
         assert [e["id"] for e in escalations.pending()] == [card["id"]]
         assert [e["id"] for e in escalations.pending()] == [card["id"]]
         assert [e["id"] for e in escalations.all_escalations()] == [card["id"]]
-    said = [r.getMessage() for r in caplog.records if "pas une carte" in r.getMessage()]
+    said = [r.getMessage() for r in caplog.records if "not a card" in r.getMessage()]
     assert len(said) == len(_NOT_CARDS), said
     assert not any("not json" in s or "a list" in s for s in said)
     _still_there(bad)

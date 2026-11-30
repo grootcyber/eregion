@@ -489,7 +489,7 @@ def test_the_bot_deposits_follows_and_says_the_receipt(world, monkeypatch):
     monkeypatch.setattr(rq, "request_dir", lambda s, root=None, _r=rq.request_dir: _r(s, world["root"]))
     code, text = asyncio.run(bot_restore.ask(card, BEFORE, User(), channel, poll_s=0))
     assert code == 1 and "second_factor" in text
-    assert any("déposée" in s for s in channel.sent)
+    assert any("deposited" in s for s in channel.sent)
     assert rq.waiting("bot", world["root"]) == []
 
 
@@ -702,7 +702,7 @@ def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):
     from glorfindel import bot_restore
     assert bot_restore.said() == ""
     monkeypatch.setenv(rq.FLAG_ENV, "1")
-    assert "exécuteur de restore" in bot_restore.said()
+    assert "restore executor" in bot_restore.said()
 
 
 # ── The principal in Imladris's Terraform (Jonathan, 24/11) ───────────────────────────────

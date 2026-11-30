@@ -73,8 +73,8 @@ def _click(esc, what):
 def test_the_proposal_is_shown_escaped_with_its_two_buttons():
     esc = _stored(_exercise_card())
     _, fields = bot._embed_body(esc)
-    said = dict((n, v) for n, v, _ in fields)["Verdict proposé"]
-    assert "`right`" in said and "`a-rule_*x*`" in said and "130 s" in said and "proportionnée" in said
+    said = dict((n, v) for n, v, _ in fields)["Proposed verdict"]
+    assert "`right`" in said and "`a-rule_*x*`" in said and "130 s" in said and "proportionate" in said
     assert [b.what for b in _buttons(esc)] == ["confirm", "refuse"]
     assert all(b.custom_id.startswith(bot._JUDGE_PREFIX) for b in _buttons(esc))
     assert "proposed:right" in bot._card_signature(esc)
@@ -86,14 +86,14 @@ def test_a_card_without_a_proposal_has_no_such_button_and_says_why():
     escalations.note_proposals({esc_id: {"why": {"code": "rule", "said": "the card's rule *is* not it"}}})
     esc = _stored(esc_id)
     assert _buttons(esc) == []
-    said = dict((n, v) for n, v, _ in bot._embed_body(esc)[1])["Pas de verdict proposé"]
+    said = dict((n, v) for n, v, _ in bot._embed_body(esc)[1])["No proposed verdict"]
     assert said == "the card's rule \\*is\\* not it"
 
 
 def test_a_real_card_carrying_a_forged_proposal_shows_nothing_of_it():
     esc = {**_stored(_exercise_card()), "source": "real"}
     assert _buttons(esc) == []
-    assert "Verdict proposé" not in dict((n, v) for n, v, _ in bot._embed_body(esc)[1])
+    assert "Proposed verdict" not in dict((n, v) for n, v, _ in bot._embed_body(esc)[1])
     assert bot._proposed_state(esc) == ""
 
 
@@ -103,7 +103,7 @@ def test_confirm_makes_it_the_clickers_verdict_and_acknowledges_the_card():
     stored = _stored(esc_id)
     assert (stored["verdict"], stored["verdict_from"], stored["status"]) == ("right", "proposed", "resolved")
     assert all(b.disabled for b in view.children)
-    assert "jugé par **jonathan**" in interaction.followup.sent[0]
+    assert "judged by **jonathan**" in interaction.followup.sent[0]
 
 
 def test_refuse_erases_it_the_card_still_to_judge():
@@ -114,7 +114,7 @@ def test_refuse_erases_it_the_card_still_to_judge():
     assert stored["status"] == "pending"
     rebuilt = interaction.response.edited["view"]
     assert not [i for i in rebuilt.children if isinstance(i, bot._ProposedButton)]
-    assert "refusé" in interaction.followup.sent[0]
+    assert "refused" in interaction.followup.sent[0]
 
 
 def test_a_settled_message_greys_the_proposals_buttons_too():

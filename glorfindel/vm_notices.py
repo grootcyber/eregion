@@ -502,11 +502,11 @@ def _mark_relayed(notice: dict, why: str, now: datetime | None = None) -> None:
     notice["relayed"] = {"at": (now or datetime.now(timezone.utc)).isoformat(), "why": why, "ping": ping}
 
 
-_RELAY_LINE = ("Le bot Discord se tait : annoncée ici par le webhook. La carte à juger est dans la "
-               "console (TO JUDGE), et dans le fil de la VM au retour du bot.")
+_RELAY_LINE = ("The Discord bot is silent: announced here by the webhook. The card to judge is in the "
+               "console (TO JUDGE), and in the VM's thread when the bot is back.")
 # JUG2b: a cut's closure has no card to judge of its own — its isolation's card is in the console.
-_CLOSURE_LINE = ("Le bot Discord se tait : dite ici par le webhook. L'isolement de la VM et ses cartes "
-                 "sont dans la console.")
+_CLOSURE_LINE = ("The Discord bot is silent: said here by the webhook. The VM's isolation and its cards "
+                 "are in the console.")
 
 
 def _relay_line(notice: dict) -> str:

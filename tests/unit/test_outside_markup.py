@@ -383,8 +383,8 @@ def test_the_bot_s_loop_ended_by_an_error_is_said_and_started_again(monkeypatch)
     asyncio.run(go())
     assert len(calls) == 3
     out = buf.getvalue()
-    assert f"Boucle du bot arrêtée — relancée dans 5 s : {EVIL}" in out
-    assert "Boucle du bot arrêtée — relancée dans 5 s : la boucle a rendu la main" in out
+    assert f"Bot loop stopped — started again in 5 s : {EVIL}" in out
+    assert "Bot loop stopped — started again in 5 s : the loop returned" in out
 
 
 def _press_refused(monkeypatch, name: str, console=None):
@@ -404,7 +404,7 @@ def _press_refused(monkeypatch, name: str, console=None):
 def test_a_click_refused_is_answered_and_logged_whatever_the_name(monkeypatch, name):
     click, log, stored = _press_refused(monkeypatch, name)
     assert stored.get("verdict") is None                              # nothing done
-    assert len(click.ephemeral) == 1 and click.ephemeral[0][0].startswith("✗ Bouton refusé")
+    assert len(click.ephemeral) == 1 and click.ephemeral[0][0].startswith("✗ Button refused")
     assert f"Button refused: user 222 ({name}) on " in log
     assert "[/" not in _plain(log)
 
@@ -414,7 +414,7 @@ def test_a_click_refused_is_answered_even_when_its_log_fails(monkeypatch, capsys
         def print(self, *a, **k):
             raise OSError("terminal gone")
     click, _log, _stored_card = _press_refused(monkeypatch, "an operator", console=Broken())
-    assert len(click.ephemeral) == 1 and click.ephemeral[0][0].startswith("✗ Bouton refusé")
+    assert len(click.ephemeral) == 1 and click.ephemeral[0][0].startswith("✗ Button refused")
     assert "terminal gone" in capsys.readouterr().err
 
 

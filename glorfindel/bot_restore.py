@@ -19,8 +19,8 @@ from eregion_core import restore_queue as rq
 SERVICE = "bot"
 POLL_S = 1.0
 RUN_S = 900                 # a restore's start waits for the VM's deallocation (minutes)
-_STATE_SAID = {"received": "📥 Restore ({rid}) : reçu par l'exécuteur de restore.",
-               "accepted": "⚙️ Restore ({rid}) : accepté — l'exécuteur lance le restore."}
+_STATE_SAID = {"received": "📥 Restore ({rid}): received by the restore executor.",
+               "accepted": "⚙️ Restore ({rid}): accepted — the executor starts the restore."}
 
 
 def arun(esc: dict, before: str, interaction):
@@ -35,21 +35,21 @@ def arun(esc: dict, before: str, interaction):
 def said() -> str:
     """What the bot says it does once the restore is confirmed — with the flag, a request for the
     executor, never `glorfindel restore`; "" without it (the bot says the command, as before)."""
-    return ("une demande de restore signée, déposée pour l'exécuteur de restore (qui la juge)"
+    return ("a signed restore request, deposited for the restore executor (which judges it)"
             if rq.enabled() else "")
 
 
 def _text(request_id: str, followed: dict) -> tuple[int, str]:
     head = f"restore ({request_id[:8]})"
     if "receipt" not in followed:
-        return 1, f"{head} : {followed.get('state', '?')} — {followed.get('error') or '?'}"
+        return 1, f"{head}: {followed.get('state', '?')} — {followed.get('error') or '?'}"
     r = followed["receipt"]
-    said = f"{head} : {r['state']}" + (f" — {r['code']}" if r.get("code") else "")
+    said = f"{head}: {r['state']}" + (f" — {r['code']}" if r.get("code") else "")
     if r.get("reason"):
-        said += f" : {r['reason']}"
+        said += f": {r['reason']}"
     result = r.get("result") if isinstance(r.get("result"), dict) else {}
     if result.get("recovery_point_time"):
-        said += f"\npoint de restauration : {result['recovery_point_time']}"
+        said += f"\nrestore point: {result['recovery_point_time']}"
     return (0 if r["state"] == "done" else 1), said
 
 
@@ -60,16 +60,16 @@ async def ask(esc: dict, before: str, user, channel, poll_s: float | None = None
     try:
         moment = restore_plan.parse_moment(before)
     except ValueError as exc:
-        return 1, f"restore : le moment ne se lit pas ({exc})"
+        return 1, f"restore: the moment does not read ({exc})"
     by = {"via": "discord", "user": str(getattr(user, "id", "") or ""),
           "name": str(getattr(user, "display_name", "") or "")[:100]}
     loop = asyncio.get_running_loop()
     deposited = await loop.run_in_executor(None, lambda: rq.deposit(
         SERVICE, str(esc.get("resource_id") or ""), card=str(esc.get("id") or ""), before=moment, by=by))
     if "error" in deposited:
-        return 1, f"restore : {deposited['error']}"
+        return 1, f"restore: {deposited['error']}"
     rid = deposited["request"]
-    await channel.send(f"📨 Restore ({rid[:8]}) : demande déposée — l'exécuteur de restore la juge.")
+    await channel.send(f"📨 Restore ({rid[:8]}): request deposited — the restore executor judges it.")
     public, said, started = rq.pinned_key(), set(), loop.time()
     while True:
         followed = rq.follow(SERVICE, rid, public=public)
@@ -80,8 +80,8 @@ async def ask(esc: dict, before: str, user, channel, poll_s: float | None = None
         if followed["final"]:
             break
         if loop.time() - started > rq.TAKE_S + RUN_S:
-            return 1, (f"restore ({rid[:8]}) : toujours « {state} » après {rq.TAKE_S + RUN_S:.0f} s — son reçu "
-                       "le dira ; la carte reste ouverte")
+            return 1, (f"restore ({rid[:8]}): still “{state}” after {rq.TAKE_S + RUN_S:.0f} s — its receipt "
+                       "will say; the card stays open")
         await asyncio.sleep(poll_s)
     rq.withdraw(SERVICE, rid)
     return _text(rid, followed)

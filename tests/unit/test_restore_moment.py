@@ -238,9 +238,9 @@ def _bot_restore(monkeypatch, ran, answer, moment=None):
 
 def test_the_bot_asks_the_moment_shows_the_points_then_runs_with_it(monkeypatch, ran, points):
     esc_id, thread, card, form, text = _bot_restore(monkeypatch, ran, (0, "✓ Restore job started."))
-    assert form.moment.default == _first_seen(esc_id) and "1re détection" in form.field.text
+    assert form.moment.default == _first_seen(esc_id) and "first detection" in form.field.text
     assert "l'attaque a commencé avant" in form.field.description
-    assert "Points avant ce moment (lecture seule)" in text and "2026-10-29T07:00:00+00:00" in text
+    assert "Points before this moment (read only)" in text and "2026-10-29T07:00:00+00:00" in text
     assert ran.args == [["restore", VM, "--yes", "--before", _first_seen(esc_id)]]
     stored = next(e for e in escalations.all_escalations() if e["id"] == esc_id)
     assert stored["status"] != "pending"                      # acknowledged: the restore started
@@ -251,7 +251,7 @@ def test_the_bot_says_a_refusal_and_keeps_the_card_open(monkeypatch, ran, points
         monkeypatch, ran, (1, "✗ No recovery point found before attack time"), moment="2026-10-01T00:00:00Z")
     assert ran.args == [["restore", VM, "--yes", "--before", "2026-10-01T00:00:00+00:00"]]
     said = " ".join(t for t, _ in thread.posted)
-    assert "No recovery point found" in said and "la carte reste ouverte" in said
+    assert "No recovery point found" in said and "the card stays open" in said
     assert next(e for e in escalations.all_escalations() if e["id"] == esc_id)["status"] == "pending"
     assert card.edits and not any(i.disabled for i in card.edits[-1]["view"].children)   # buttons back
 
@@ -419,7 +419,7 @@ def test_a_second_confirmation_of_one_card_is_refused(monkeypatch, ran, points):
         a, b = _Interaction(bot, thread), _Interaction(bot, thread)
         await first.confirm.callback(a)
         await second.confirm.callback(b)                     # before the first has ended
-        assert b.ephemeral and "déjà en cours" in b.ephemeral[0]
+        assert b.ephemeral and "running already" in b.ephemeral[0]
         await _settle()
         release.set()
         c = _Interaction(bot, thread)

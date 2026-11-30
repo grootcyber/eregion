@@ -469,16 +469,16 @@ def test_the_bot_says_each_state_of_its_receipt_and_holds_no_thread(world, monke
     thread = _Thread()
     code, said = asyncio.run(bot._queue_revert({"id": "c1"}, None, thread, poll_s=0))
     assert code == 0 and "done" in said and "reset → clean" in said
-    assert [s.split(" : ")[0] for s in thread.said] == [f"📨 File d'actions ({rid[:8]})",
-                                                       f"📥 File d'actions ({rid[:8]})",
-                                                       f"⚙️ File d'actions ({rid[:8]})"], thread.said
+    assert [s.split(": ")[0] for s in thread.said] == [f"📨 Action queue ({rid[:8]})",
+                                                       f"📥 Action queue ({rid[:8]})",
+                                                       f"⚙️ Action queue ({rid[:8]})"], thread.said
 
 
 def test_the_bot_says_a_refusal_and_its_card_stays_open(world, monkeypatch):
     pytest.importorskip("discord")
     bot, _ = _scripted(monkeypatch, ["received", "refused"])
     code, said = asyncio.run(bot._queue_revert({"id": "c1"}, None, _Thread(), poll_s=0))
-    assert code == 1 and "refused — guard : no" in said
+    assert code == 1 and "refused — guard: no" in said
 
 
 def test_the_bot_never_waits_past_the_requests_life_and_its_run(world, monkeypatch):
@@ -487,7 +487,7 @@ def test_the_bot_never_waits_past_the_requests_life_and_its_run(world, monkeypat
     monkeypatch.setattr(aq, "TAKE_S", 0)
     monkeypatch.setattr(aq, "RUN_S", -1)
     code, said = asyncio.run(bot._queue_revert({"id": "c1"}, None, _Thread(), poll_s=0))
-    assert code == 1 and "la carte reste ouverte" in said
+    assert code == 1 and "the card stays open" in said
 
 
 def test_a_card_without_proposal_is_refused_by_the_bot_before_any_deposit(world, monkeypatch):
