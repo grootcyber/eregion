@@ -102,9 +102,9 @@ def test_a_bare_line_on_each_rule_is_a_card_of_incomplete_telemetry(tmp_path, mo
     assert final["held_by"] == "control_plane_incomplete" and final["action"] == ""
     assert card["escalation_type"] == "control_plane_change"
     assert card["severity"] == "medium"
-    assert card["reason"].startswith(INCOMPLETE_TELEMETRY) and "Sévérité : moyenne" in card["reason"]
-    assert "ni l'appelant" in card["explanation"] and "ni la ressource" in card["explanation"]
-    assert card["suggested_steps"][0].startswith("Lire toutes les lignes de cette opération")
+    assert card["reason"].startswith(INCOMPLETE_TELEMETRY) and "Severity: medium" in card["reason"]
+    assert "neither the caller" in card["explanation"] and "nor the resource" in card["explanation"]
+    assert card["suggested_steps"][0].startswith("Read every line of this operation")
     # Visible where the operator judges.
     assert [c["id"] for c in escalations.to_judge()] == [card["id"]]
     assert escalations.to_judge()[0]["severity"] == "medium"
@@ -148,7 +148,7 @@ def test_a_high_signal_on_a_bare_row_is_still_a_medium_card(tmp_path, monkeypatc
     sig = _signal(workspace, rule_name, [_bare(rule_name, "Success", 5)])
     final, card = _card(tmp_path, monkeypatch, {**sig, "severity": "high"})
     assert card["severity"] == "medium" and final["signal"]["severity"] == "medium"
-    assert "Sévérité : moyenne" in card["reason"]
+    assert "Severity: medium" in card["reason"]
 
 
 # ── a row that names one of the two: as before ──────────────────────────────────
@@ -163,7 +163,7 @@ def test_a_line_naming_only_its_caller_keeps_its_high_card(tmp_path, monkeypatch
     final, card = _card(tmp_path, monkeypatch, sig)
     assert final["held_by"] == "control_plane"
     assert card["severity"] == "high" and INCOMPLETE_TELEMETRY not in card["reason"]
-    assert f"par {OUTSIDER}" in card["explanation"]
+    assert f"by {OUTSIDER}" in card["explanation"]
 
 
 @pytest.mark.parametrize("rule_name", TWO)
@@ -175,7 +175,7 @@ def test_a_line_naming_only_its_resource_keeps_its_high_card(tmp_path, monkeypat
     final, card = _card(tmp_path, monkeypatch, sig)
     assert final["held_by"] == "control_plane"
     assert card["severity"] == "high" and INCOMPLETE_TELEMETRY not in card["reason"]
-    assert "appelant inconnu" in card["explanation"]
+    assert "unknown caller" in card["explanation"]
 
 
 @pytest.mark.parametrize("rule_name", TWO)
@@ -186,8 +186,8 @@ def test_a_complete_line_is_read_as_before(tmp_path, monkeypatch, workspace, rul
     final, card = _card(tmp_path, monkeypatch, sig)
     assert final["held_by"] == "control_plane"
     assert card["severity"] == "high" and INCOMPLETE_TELEMETRY not in card["reason"]
-    assert card["explanation"].startswith("Plan de contrôle : ")
-    assert f"par {OUTSIDER}" in card["explanation"] and "Sévérité : haute" in card["reason"]
+    assert card["explanation"].startswith("Control plane: ")
+    assert f"by {OUTSIDER}" in card["explanation"] and "Severity: high" in card["reason"]
 
 
 # ── the extraction: the caller's ids the rules draw from Claims ──────────────────
@@ -202,7 +202,7 @@ def test_an_empty_caller_with_its_object_id_in_claims_is_named(tmp_path, monkeyp
     assert (row["Caller"], row["CallerObjectId"]) == ("", OUTSIDER_OID)
     assert sig["severity"] == "high"
     _final, card = _card(tmp_path, monkeypatch, sig)
-    assert "appelant inconnu" not in card["explanation"] and OUTSIDER_OID in card["explanation"]
+    assert "unknown caller" not in card["explanation"] and OUTSIDER_OID in card["explanation"]
     assert card["severity"] == "high"
 
 
@@ -213,7 +213,7 @@ def test_an_empty_caller_with_only_an_application_id_is_named_as_an_application(
     sig = _signal(workspace, rule_name, lines)
     assert sig["raw_signal"]["first_result_row"]["CallerAppId"] == APP
     _final, card = _card(tmp_path, monkeypatch, sig)
-    assert f"l'application {APP}" in card["explanation"] and "appelant inconnu" not in card["explanation"]
+    assert f"the application {APP}" in card["explanation"] and "unknown caller" not in card["explanation"]
     assert card["severity"] == "high"
 
 
@@ -261,8 +261,9 @@ def test_a_summary_card_and_a_data_row_are_not_cards_of_incomplete_telemetry():
 # It read each one's caller in `Caller` alone, « ? » else: an operation whose caller the rules name
 # from `Claims` (`CallerObjectId`, `CallerAppId`) read « … par ? sur … », whereas its own card would
 # have named it. Each operation is now read by the individual card's readings (`_caller_said`,
-# `operation_resource`); a true void stays « appelant inconnu ». The shipped queries never give a row
-# without its `OperationNameValue`: the « ? » of an operation cannot come from them.
+# `operation_resource`); a true void stays « unknown caller » (« appelant inconnu » before ENG1e). The
+# shipped queries never give a row without its `OperationNameValue`: the « ? » of an operation cannot
+# come from them.
 
 UPN_URI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn"
 NAME_URI = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"
@@ -299,14 +300,14 @@ def test_a_summary_card_names_the_caller_and_the_resource_of_each_operation(
     and resource, never « ? »; its card, through the graph, says the same."""
     sig = _summary_of(workspace, rule_name, _ops(rule_name, 8))
     what = _listed(sig)
-    assert "3 opération(s) de plus" in what
+    assert "3 more operation(s)" in what
     for i in (5, 6, 7):
-        assert f"par {OUTSIDER} sur {_target(rule_name, i)} (" in what, what
-    assert "par ?" not in what and "sur ?" not in what and "appelant inconnu" not in what
+        assert f"by {OUTSIDER} on {_target(rule_name, i)} (" in what, what
+    assert "by ?" not in what and "on ?" not in what and "unknown caller" not in what
     _final, card = _card(tmp_path, monkeypatch, sig)
     assert card["severity"] == "high" and INCOMPLETE_TELEMETRY not in card["reason"]
     for i in (5, 6, 7):
-        assert f"par {OUTSIDER} sur {_target(rule_name, i)} (" in card["explanation"]
+        assert f"by {OUTSIDER} on {_target(rule_name, i)} (" in card["explanation"]
 
 
 @pytest.mark.parametrize("rule_name", TWO)
@@ -322,24 +323,24 @@ def test_a_summary_operation_whose_caller_is_in_claims_alone_is_named(workspace,
     assert [(o["Caller"], o["CallerObjectId"], o["CallerAppId"]) for o in omitted[-2:]] == [
         ("", OUTSIDER_OID, ""), ("", "", APP)]
     what = _listed(sig)
-    assert (f"par l'identité d'objet {OUTSIDER_OID} (lue dans Claims, Caller vide) sur "
+    assert (f"by the object identity {OUTSIDER_OID} (read in Claims, Caller empty) on "
             f"{_target(rule_name, 'oid')} (") in what
-    assert f"par l'application {APP} (lue dans Claims, Caller vide" in what
-    assert f"sur {_target(rule_name, 'app')} (" in what
-    assert "par ?" not in what and "appelant inconnu" not in what
+    assert f"by the application {APP} (read in Claims, Caller empty" in what
+    assert f"on {_target(rule_name, 'app')} (" in what
+    assert "by ?" not in what and "unknown caller" not in what
 
 
 @pytest.mark.parametrize("rule_name", TWO)
 def test_a_true_void_in_a_summary_stays_unknown(workspace, rule_name):
-    """An operation whose lines name no one and nothing: « appelant inconnu », its resource « ? » —
+    """An operation whose lines name no one and nothing: « unknown caller », its resource « ? » —
     nothing made up; the others of the summary still named."""
     lines = _ops(rule_name, 7) + [_bare(rule_name, "Success", 30, corr="c-bare")]
     sig = _summary_of(workspace, rule_name, lines)
     what = _listed(sig)
-    assert f"{RULES[rule_name][0]} par appelant inconnu sur ? (" in what
-    assert what.count("appelant inconnu") == 1
+    assert f"{RULES[rule_name][0]} by unknown caller on ? (" in what
+    assert what.count("unknown caller") == 1
     for i in (5, 6):
-        assert f"par {OUTSIDER} sur {_target(rule_name, i)} (" in what
+        assert f"by {OUTSIDER} on {_target(rule_name, i)} (" in what
 
 
 def test_a_summary_reads_what_a_clients_rule_projects():
@@ -358,8 +359,8 @@ def test_a_summary_reads_what_a_clients_rule_projects():
     listed = _listed({"raw_signal": {"first_result_row": summary}})
     for row, entry in zip(rows, summary["OmittedOperations"]):
         own_card = _listed({"raw_signal": {"first_result_row": row}})
-        who = own_card.split(" par ", 1)[1].split(" sur ", 1)[0]
-        assert who != "appelant inconnu" and f"par {who} sur {row['ResourceId']} (" in listed, who
+        who = own_card.split(" by ", 1)[1].split(" on ", 1)[0]
+        assert who != "unknown caller" and f"by {who} on {row['ResourceId']} (" in listed, who
         assert entry["_ResourceId"] == row["ResourceId"]
     assert [e["CallerName"] for e in summary["OmittedOperations"]] == [SOMEONE_ELSE, "Some One", "", "", "alice@example.com"]
     assert [e["CallerObjectId"] for e in summary["OmittedOperations"]] == ["", "", OUTSIDER_OID, "", ""]
@@ -374,7 +375,7 @@ def test_an_older_summary_card_with_caller_alone_reads_as_before():
         {"OperationNameValue": op, "Caller": OUTSIDER, "_ResourceId": "/r/1", "TimeGenerated": ""},
         {"OperationNameValue": op, "Caller": "", "_ResourceId": "", "TimeGenerated": ""}]}
     what = _listed({"raw_signal": {"first_result_row": row}})
-    assert f"{op} par {OUTSIDER} sur /r/1 ()" in what and f"{op} par appelant inconnu sur ? ()" in what
+    assert f"{op} by {OUTSIDER} on /r/1 ()" in what and f"{op} by unknown caller on ? ()" in what
 
 
 @pytest.mark.parametrize("rule_name", TWO)
@@ -384,8 +385,8 @@ def test_the_individual_card_is_unchanged(workspace, rule_name):
     workspace += _ops(rule_name, 8)
     p.poll_once(rule)
     for i, sig in enumerate(sent[:5]):
-        assert _listed(sig) == (f"Plan de contrôle : {RULES[rule_name][0]} (Success) par {OUTSIDER} "
-                                f"depuis 203.0.113.7 sur {_target(rule_name, i)}.")
+        assert _listed(sig) == (f"Control plane: {RULES[rule_name][0]} (Success) by {OUTSIDER} "
+                                f"from 203.0.113.7 on {_target(rule_name, i)}.")
         assert sig["raw_signal"]["normalized_signal"]["resource"] == _target(rule_name, i)
 
 
@@ -405,18 +406,18 @@ def test_the_shipped_queries_never_give_an_operation_without_its_name(rule_name)
 # ── CPT1b: the limits CPT1's review left ─────────────────────────────────────────
 
 def test_a_critical_signal_on_a_bare_row_never_says_lower_severity(tmp_path, monkeypatch, workspace):
-    """« Télémétrie incomplète … Sévérité moindre » only when the card is lowered: a signal that came
+    """« Incomplete telemetry … Lower severity » only when the card is lowered: a signal that came
     critical stays critical, and its text says no lower severity."""
     rule_name = "role-assignment-write"
     sig = _signal(workspace, rule_name, [_bare(rule_name, "Success", 5)])
     critical = {**sig, "severity": "critical"}
     what, _steps = _control_plane_text(critical)
-    assert INCOMPLETE_TELEMETRY not in what and "Sévérité moindre" not in what
+    assert INCOMPLETE_TELEMETRY not in what and "Lower severity" not in what
     final, card = _card(tmp_path, monkeypatch, critical)
     assert card["severity"] == "critical" and final["held_by"] == "control_plane"
-    assert "Sévérité : critique" in card["reason"] and "Sévérité moindre" not in card["reason"]
+    assert "Severity: critical" in card["reason"] and "Lower severity" not in card["reason"]
     # Lowered, it says so.
-    assert "Sévérité moindre" in _listed(sig)
+    assert "Lower severity" in _listed(sig)
 
 
 @pytest.mark.parametrize("claim", [UPN_URI, NAME_URI])
@@ -427,7 +428,7 @@ def test_the_long_uris_of_upn_and_name_name_the_caller(claim):
     assert not names_no_one(row)
     assert not names_no_one({**_BARE_ROW, "Claims_d": {claim: SOMEONE_ELSE}})
     what = _listed({"raw_signal": {"first_result_row": row}})
-    assert f"par {SOMEONE_ELSE} (lu dans Claims, Caller vide)" in what and INCOMPLETE_TELEMETRY not in what
+    assert f"by {SOMEONE_ELSE} (read in Claims, Caller empty)" in what and INCOMPLETE_TELEMETRY not in what
 
 
 def test_a_clients_rule_that_projects_the_callers_name_alone_is_not_lowered():
@@ -436,7 +437,7 @@ def test_a_clients_rule_that_projects_the_callers_name_alone_is_not_lowered():
     row = {**_BARE_ROW, "CallerName": "ops@example.org"}
     assert not names_no_one(row)
     what = _listed({"raw_signal": {"first_result_row": row}})
-    assert INCOMPLETE_TELEMETRY not in what and "par ops@example.org (lu dans Claims, Caller vide)" in what
+    assert INCOMPLETE_TELEMETRY not in what and "by ops@example.org (read in Claims, Caller empty)" in what
     assert names_no_one({**_BARE_ROW, "CallerName": "  "})       # blank is nothing
 
 
@@ -446,7 +447,7 @@ def test_the_short_name_claim_names_the_caller():
     row = {**_BARE_ROW, "Claims": json.dumps({"name": "Some One"})}
     assert not names_no_one(row)
     what = _listed({"raw_signal": {"first_result_row": row}})
-    assert "par Some One (lu dans Claims, Caller vide)" in what and INCOMPLETE_TELEMETRY not in what
+    assert "by Some One (read in Claims, Caller empty)" in what and INCOMPLETE_TELEMETRY not in what
 
 
 def test_the_caller_is_named_by_its_name_then_its_object_id_then_its_application():
@@ -454,8 +455,8 @@ def test_the_caller_is_named_by_its_name_then_its_object_id_then_its_application
     on a summary's."""
     both = json.dumps({UPN_URI: SOMEONE_ELSE, "oid": OUTSIDER_OID, "appid": APP})
     ids = json.dumps({"oid": OUTSIDER_OID, "appid": APP})
-    for claims, said, unsaid in ((both, f"par {SOMEONE_ELSE} (lu dans Claims", (OUTSIDER_OID, APP)),
-                                 (ids, f"par l'identité d'objet {OUTSIDER_OID}", (APP, SOMEONE_ELSE))):
+    for claims, said, unsaid in ((both, f"by {SOMEONE_ELSE} (read in Claims", (OUTSIDER_OID, APP)),
+                                 (ids, f"by the object identity {OUTSIDER_OID}", (APP, SOMEONE_ELSE))):
         row = {**_BARE_ROW, "Claims": claims}
         summary = _control_plane_summary([dict(row, CorrelationId=f"c-{i}") for i in range(2)])
         for what in (_listed({"raw_signal": {"first_result_row": row}}),
@@ -465,7 +466,7 @@ def test_the_caller_is_named_by_its_name_then_its_object_id_then_its_application
     # The columns the shipped rules project, in the same order.
     what = _listed({"raw_signal": {"first_result_row": {
         **_BARE_ROW, "CallerObjectId": OUTSIDER_OID, "CallerAppId": APP}}})
-    assert f"par l'identité d'objet {OUTSIDER_OID}" in what and APP not in what
+    assert f"by the object identity {OUTSIDER_OID}" in what and APP not in what
 
 
 def test_a_row_with_the_callers_address_alone_is_lowered(tmp_path, monkeypatch, workspace):
@@ -480,7 +481,7 @@ def test_a_row_with_the_callers_address_alone_is_lowered(tmp_path, monkeypatch, 
     assert sig["severity"] == "medium"
     _final, card = _card(tmp_path, monkeypatch, sig)
     assert card["severity"] == "medium" and card["reason"].startswith(INCOMPLETE_TELEMETRY)
-    assert "depuis 203.0.113.7" in card["explanation"]
+    assert "from 203.0.113.7" in card["explanation"]
 
 
 def test_the_console_feed_names_a_card_of_incomplete_telemetry():

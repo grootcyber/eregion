@@ -190,7 +190,7 @@ def test_outside_an_isolation_it_is_a_critical_card(law):
     d = _control_plane_decision(_initial(sig))
     assert "a lancé une commande sur vm2 par Run Command hors d'une isolation" in d["escalation_reason"]
     assert orc.REASONS["no_isolation"] in d["escalation_reason"]
-    assert "Sévérité : critique" in d["escalation_reason"]
+    assert "Severity: critical" in d["escalation_reason"]
     assert any("runCommand" in s for s in d["suggested_steps"])
     # The generic sentence of AL1 gives way to the reason.
     assert "une opération qu'il ne fait pas" not in d["escalation_reason"]
@@ -372,7 +372,7 @@ def test_the_summary_card_says_a_run_command_was_among_its_operations():
     assert summary["OmittedOperations"][1][orc.MARK] == "no_isolation"
     from glorfindel.agent import _control_plane_text
     what, _ = _control_plane_text({"raw_signal": {"first_result_row": summary}, "ttp": "T1651"})
-    assert "Run Command hors d'une isolation" in what
+    assert "Run Command outside an isolation" in what
 
 
 # ── decided by the code: nothing acts on the VM ───────────────────────────────

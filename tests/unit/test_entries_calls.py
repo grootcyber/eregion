@@ -746,10 +746,10 @@ def _floor(monkeypatch, iso):
 
 @pytest.mark.parametrize("iso, said", [
     ({"isolated_at": "2026-10-29T06:00:00+00:00", "releasing_at": "2026-10-29T09:00:00+00:00"},
-     "levée de l'isolation en cours depuis 2026-10-29T09:00:00+00:00"),
+     "release of the isolation under way since 2026-10-29T09:00:00+00:00"),
     ({"isolated_at": "2026-10-29T06:00:00+00:00", "release_failed": ["nic-a: 409"]},
-     "levée de l'isolation en échec"),
-    ({"isolated_at": "2026-10-29T06:00:00+00:00", "partial": True}, "isolation partielle"),
+     "release of the isolation failed"),
+    ({"isolated_at": "2026-10-29T06:00:00+00:00", "partial": True}, "partial isolation"),
 ])
 def test_an_isolation_being_lifted_leaves_the_card(monkeypatch, iso, said):
     (contained, note), card = _floor(monkeypatch, iso)

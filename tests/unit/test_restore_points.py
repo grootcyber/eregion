@@ -337,7 +337,7 @@ def test_an_operation_that_succeeded_makes_a_card_whatever_its_latest_line(table
     assert (row["ActivityStatusValue"], row["Succeeded"], row["Caller"]) == (failed, 1, HUMAN)
     from glorfindel.agent import _control_plane_text
     what, _ = _control_plane_text(sig)
-    assert "une de ses lignes a réussi" in what and "a pris effet" in what
+    assert "one of its lines succeeded" in what and "took effect" in what
 
 
 def test_a_bare_failure_after_a_success_names_the_caller(table):

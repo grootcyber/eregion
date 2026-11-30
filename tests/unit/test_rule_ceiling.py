@@ -213,7 +213,7 @@ def test_the_vm_disk_write_rows_make_no_isolation_and_the_card_says_so(graph, wa
     assert reason.startswith(f"Plafond de la règle « {RULE} »") and "ne prouve qu'un débit" in reason
     assert "'isolate_vm' (confiance 80%)" in reason and "ramené à 'snapshot'" in reason
     assert "proposé sur la carte du plafond, approuvable en un clic" in reason
-    assert "Instantané pris : snap-1." in reason
+    assert "Snapshot taken: snap-1." in reason
     _one_click(card)
 
 
@@ -232,7 +232,7 @@ def test_in_human_only_the_snapshot_is_held_and_the_isolation_proposed_beside_it
     assert "Mode human_only — action 'snapshot' recommandée" in held["reason"]
     assert "action 'isolate_vm' recommandée" not in held["reason"]
     [card] = _of("ceiling_proposal")
-    assert card["action"] == "isolate_vm" and "Instantané pris" not in card["reason"]
+    assert card["action"] == "isolate_vm" and "Snapshot taken" not in card["reason"]
     _one_click(card)
     assert len(escalations.pending()) == 2
 
@@ -305,7 +305,7 @@ def test_with_a_gap_the_snapshot_goes_alone_and_the_isolation_card_says_the_gaps
     [card] = escalations.pending()
     assert (card["escalation_type"], card["action"]) == ("ceiling_proposal", "isolate_vm")
     reason = card["reason"]
-    assert reason.startswith(f"Plafond de la règle « {RULE} »") and "Instantané pris : snap-1." in reason
+    assert reason.startswith(f"Plafond de la règle « {RULE} »") and "Snapshot taken: snap-1." in reason
     assert GAPS in reason and "'isolate_vm' retenue pour revue humaine" in reason
     assert all(g in reason for g in final["telemetry_gaps"])
     _one_click(card)
@@ -386,7 +386,7 @@ def test_a_block_proposed_above_the_ceiling_leaves_nothing_to_approve(graph, wat
     [card] = _of("ceiling_proposal")
     assert card["action"] == "" and proposed_verbs(card) == frozenset()
     assert card["ceiling"]["proposed"] == "block_suspicious_ip"
-    assert "'block_suspicious_ip' reste à faire à la main" in " ".join(card["suggested_steps"])
+    assert "`block_suspicious_ip` is left to do by hand" in " ".join(card["suggested_steps"])
 
 
 @pytest.mark.parametrize("action", ["isolate_vm", "block_suspicious_ip"])
@@ -402,7 +402,7 @@ def test_the_snapshot_the_model_chose_is_untouched():
     """The model's own snapshot is within the ceiling: no ceiling said, the floor of V-11 as before."""
     out = _decide(_signal(), _llm("snapshot", 0.9))
     assert out["action"] == "snapshot" and out["ceiling"] == {}
-    assert out["uncontained"].startswith("Détection caractérisée (T1486)")
+    assert out["uncontained"].startswith("A characterized detection (T1486)")
 
 
 def test_an_action_only_a_human_approves_is_untouched():

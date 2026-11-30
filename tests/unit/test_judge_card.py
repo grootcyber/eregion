@@ -198,7 +198,7 @@ def test_an_autonomous_isolation_verified_makes_one_card_to_judge(azure, posts):
     assert x["verification"]["verified"] is True and x["verification"]["method"]
     assert x["verification"]["verified_at"] == final["outcome"]["verified_at"]
     assert "MaxWrite: 147000000" in x["evidence"]
-    assert "mode non_disruptive" in card["reason"] and "vérifiée sur Azure" in card["reason"]
+    assert "mode non_disruptive" in card["reason"] and "checked on Azure" in card["reason"]
     assert "`glorfindel release rg-app1/web --yes`" in card["suggested_steps"][0]   # <groupe>/<nom> (MSK3b)
     # Nothing else: no escalation — the action ran and held.
     assert [e["escalation_type"] for e in escalations.pending()] == [escalations.EXECUTED_TYPE]

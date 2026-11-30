@@ -36,7 +36,7 @@ MUTANTS = [
      '    if any(_said(row.get(c)) for c in ("OperationNameValue", "CorrelationId", "ResourceGroup")):\n',
      '    if any(_said(row.get(c)) for c in ("CorrelationId", "ResourceGroup")):\n'),
     ("M6545", "the card no longer names the columns that are missing (CPT1c)", AGENT,
-     '    if absent:\n        what += " Absentes : "', '    if False:\n        what += " Absentes : "'),
+     '    if absent:\n        what += " Absent: "', '    if False:\n        what += " Absent: "'),
 ]
 TESTS = {
     "M6536": f"{_T}::test_the_row_of_the_16_11_is_one_card_of_an_unreadable_reply",

@@ -234,7 +234,7 @@ def test_its_identity_writing_a_customer_rule_is_kept_marked_and_critical(law):
         assert sig["raw_signal"]["first_result_row"]["GlorfindelManaged"] is False
     from glorfindel.agent import _control_plane_decision
     d = _control_plane_decision(_initial(sent[0]))
-    assert "identité de Glorfindel" in d["escalation_reason"] and "Sévérité : critique" in d["escalation_reason"]
+    assert "Glorfindel's identity" in d["escalation_reason"] and "Severity: critical" in d["escalation_reason"]
 
 
 def test_its_identity_on_its_own_nsg_doing_what_it_never_does_is_kept():
@@ -542,7 +542,7 @@ def test_the_control_plane_decision_escalates_and_recommends_nothing():
     assert d["escalate"] is True and d["held_by"] == "control_plane" and d["action"] == ""
     assert d["llm_usage"] is None and d["mode_hold"] is False and d["confidence"] == 0.0
     for text in (RULE_OP, "(Success)", OUTSIDER, "203.0.113.7", f"{NSG}/securityrules/allow-web",
-                 "Sévérité : haute", "Détection seule", "sans appel au modèle"):
+                 "Severity: high", "Detection only", "with no call to the model"):
         assert text in d["escalation_reason"], text
     assert d["suggested_steps"] and "c-1" in d["suggested_steps"][0]
 
@@ -559,9 +559,9 @@ def test_the_control_plane_decision_names_the_gravest_cases():
     sig = {**_signal(), "severity": "critical"}
     sig["raw_signal"]["normalized_signal"].update(glorfindel_managed=True, glorfindel_identity=True)
     d = _control_plane_decision(_initial(sig))
-    assert "règle gérée par Glorfindel" in d["escalation_reason"]
-    assert "identité de Glorfindel" in d["escalation_reason"]
-    assert "Sévérité : critique" in d["escalation_reason"]
+    assert "rule Glorfindel manages" in d["escalation_reason"]
+    assert "Glorfindel's identity" in d["escalation_reason"]
+    assert "Severity: critical" in d["escalation_reason"]
 
 
 def test_an_operation_read_at_its_start_says_so():
@@ -570,7 +570,7 @@ def test_an_operation_read_at_its_start_says_so():
     from glorfindel.agent import _control_plane_decision
     sig = _signal()
     sig["raw_signal"]["first_result_row"]["ActivityStatusValue"] = "Start"
-    assert "a pu échouer" in _control_plane_decision(_initial(sig))["escalation_reason"]
+    assert "may have failed afterwards" in _control_plane_decision(_initial(sig))["escalation_reason"]
 
 
 def _llm(action, confidence=0.99):
@@ -627,7 +627,7 @@ def test_an_outside_nsg_change_escalates_and_nothing_acts(tmp_path, monkeypatch,
     assert final["held_by"] == "control_plane" and final["action"] == ""
     cards = escalations.pending()
     assert [c["escalation_type"] for c in cards] == ["control_plane_change"]
-    assert cards[0]["action"] == "" and "règle gérée par Glorfindel" in cards[0]["reason"]
+    assert cards[0]["action"] == "" and "rule Glorfindel manages" in cards[0]["reason"]
     from eregion_console.api import _approval_refusal
     assert _approval_refusal(cards[0], "vm1")
 
