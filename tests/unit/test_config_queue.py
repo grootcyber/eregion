@@ -158,6 +158,21 @@ def test_a_request_on_a_stale_version_of_the_file_is_refused_nothing_written(wor
     assert world["cfg"].read_bytes() == before and not _lines(op="set_mode")
 
 
+def test_a_file_changed_between_the_judgement_and_the_write_is_refused(world, monkeypatch):
+    """The base read again under the file's lock by the write itself: an edit by hand between the watch's
+    judgement and its write is never overwritten."""
+    real = config_requests.judge
+
+    def judged_then_edited(req, path):
+        said = real(req, path)
+        path.write_text(TEXT + "# edited by hand meanwhile\n", encoding="utf-8")
+        return said
+    monkeypatch.setattr(config_requests, "judge", judged_then_edited)
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "refused" and r["code"] == "config_changed"
+    assert "vm-b" not in world["cfg"].read_text() and "meanwhile" in world["cfg"].read_text()
+
+
 def test_until_cfg6_the_queue_refuses_every_relaxation_but_the_mode(world):
     """L2: an exclusion relaxes — refused, nothing written; one removed tightens — applied; a mode bolder
     passes (the readiness shown first by the console, the watch's gate after)."""
@@ -240,6 +255,9 @@ def test_the_history_is_written_in_the_watchs_directory_only(world):
     assert config_applied.applied_path().parent == config_history.history_path().parent
     from eregion_core import runs_layout
     assert config_history.STORE_PARTS == ("config",) and "config" in runs_layout._DIRS[runs_layout.GLORFINDEL]
+    # where the module writes outside the tests: the watch's directory of runs/, never ~/.glorfindel
+    from pathlib import Path
+    assert config_history.default_dir() == Path("runs") / "glorfindel" / "config"
 
 
 # ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────

@@ -1258,9 +1258,9 @@ def new_config_request(signer: watch_key.Signer, *, service: str, base: str, op:
 
 def _config_form(doc: dict) -> tuple[datetime, datetime]:
     """Step 2 for a request of the configuration: exactly its fields, each of its kind."""
-    extra = sorted(set(doc) - set(CONFIG_FIELDS))
-    if extra:
-        raise Refused("malformed", f"a field it never holds: {', '.join(str(f)[:40] for f in extra)}")
+    unknown = sorted(set(doc) - set(CONFIG_FIELDS))
+    if unknown:
+        raise Refused("malformed", "a field it never holds: " + ", ".join(str(f)[:40] for f in unknown))
     missing = [f for f in CONFIG_FIELDS if f not in doc and f not in SIGNATURE_FIELDS]
     if missing:
         raise Refused("malformed", f"lacks {', '.join(missing)}")
@@ -1297,37 +1297,39 @@ def verify_config_request(data, *, service: str, pins: Mapping[str, bytes], now:
         raise ValueError(f"not a service of the queue: {service!r}")
     doc = _parse(data)
     issued, expires = _config_form(doc)
-    if doc.get("sig") is None:
+    if "sig" not in doc or doc["sig"] is None:                     # 3. a signature
         raise Refused("unsigned")
-    pin = pins.get(service)
+    pin = pins.get(service)                                         # 4. the key pinned for this directory
     if pin is None:
         raise Refused("no_key_pinned", f"no key pinned for the {service}: {PIN_GESTURE}")
     want, said = watch_key.fingerprint(pin), doc["key"]
-    if said != want:
-        for other, key in pins.items():
-            if other != service and watch_key.fingerprint(key) == said and watch_key.holds(key, DOMAIN_CONFIG, doc):
-                raise Refused("wrong_service", f"signed by the {other}'s key, in the {service}'s queue")
+    if want != said:
+        other = next((o for o, k in pins.items() if o != service and watch_key.fingerprint(k) == said
+                      and watch_key.holds(k, DOMAIN_CONFIG, doc)), None)
+        if other is not None:
+            raise Refused("wrong_service", f"signed by the {other}'s key, in the {service}'s queue")
         raise Refused("unknown_key", f"signed by another key ({watch_key._short(said)}) than the one pinned for "
                                      f"the {service} ({watch_key._short(want)})")
-    if not watch_key.holds(pin, DOMAIN_CONFIG, doc):
+    if not watch_key.holds(pin, DOMAIN_CONFIG, doc):               # 5. its own domain, never an action's
         raise Refused("bad_signature")
-    if doc["service"] != service:
+    if service != doc["service"]:                                   # 6. the service is this directory's
         raise Refused("wrong_service", f"a request of {str(doc['service'])[:20]!r} in the {service}'s queue")
-    if issued - now > timedelta(seconds=SKEW_S):
+    if (issued - now).total_seconds() > SKEW_S:                     # 7. the time
         raise Refused("not_yet_valid")
-    if expires - issued > timedelta(seconds=MAX_LIFETIME_S):
+    if (expires - issued).total_seconds() > MAX_LIFETIME_S:
         raise Refused("too_long")
-    if now >= expires:
+    if expires <= now:
         raise Refused("expired")
-    if not rate.take(service, now):
+    taken = rate.take(service, now)                                 # 8. the rate, then the nonce
+    if not taken:
         raise Refused("rate_limited")
     try:
-        fresh = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
-    except (OSError, ValueError) as e:
-        raise Refused("seen_store_unavailable", f"{REFUSALS['seen_store_unavailable']} ({str(e)[:120]})") from None
-    if not fresh:
+        claimed = seen.claim(doc["id"], expires + timedelta(seconds=SKEW_S), now)
+    except (OSError, ValueError) as exc:
+        raise Refused("seen_store_unavailable", REFUSALS["seen_store_unavailable"] + f" ({str(exc)[:120]})") from None
+    if claimed is not True:
         raise Refused("replayed")
-    op = doc["op"]
+    op = doc["op"]                                                  # 9. the operation
     if op not in CONFIG_OPS:
         raise Refused("unknown_op", f"{op[:40]!r} is not an operation of the queue ({', '.join(CONFIG_OPS)})")
     if op not in SERVICE_CONFIG_OPS.get(service, frozenset()):

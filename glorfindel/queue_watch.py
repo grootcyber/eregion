@@ -276,16 +276,13 @@ class QueueWatch:
             except FileNotFoundError:
                 raise aq.Refused("malformed", "gone before it was read") from None
             if aq.kind_of(data) == aq.KIND_CONFIG:              # CFG5: a request of the configuration
-                req = aq.verify_config_request(data, service=service, pins=self.pins, now=now, seen=self.seen,
-                                               rate=self.rate)
-                card, proposal, ctx = None, None, self._config_guards(req)
-            else:
-                req = aq.verify_request(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
-                card, proposal = self._attach(req)
-                req = _signed_target(req, proposal)              # SEC-B: what runs is what was signed
-                ctx = self._guards(req, card, proposal, now)
+                return self._judge_config(service, request_id, data, now)
+            req = aq.verify_request(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
             if req.id != request_id:
                 raise aq.Refused("malformed", "its name is not its nonce")
+            card, proposal = self._attach(req)
+            req = _signed_target(req, proposal)                  # SEC-B: what runs is what was signed
+            ctx = self._guards(req, card, proposal, now)
             if self.read_only:                                   # 12. the posture
                 raise aq.Refused("read_only")
             if not self.inline and self._backlog.qsize() >= BACKLOG:
@@ -296,8 +293,7 @@ class QueueWatch:
         except _Guard as g:
             return self._refuse(service, request_id, req, aq.Refused("guard", str(g)), now)
         accepted = self._receipt(service, request_id, "accepted", request=req, now=now)
-        self.say(f"action queue: the {service} asks {getattr(req, 'op', req.verb)} on {_vm(req.resource_id) or '-'}"
-                 " — accepted")
+        self.say(f"action queue: the {service} asks {req.verb} on {_vm(req.resource_id)} — accepted")
         item = (service, req, card, proposal, ctx)
         if self.inline:
             return self._take(item, now)
@@ -410,12 +406,33 @@ class QueueWatch:
 
     # ── CFG5: a request of the configuration (glorfindel/config_requests.py) ─────────
 
-    def _config_guards(self, req: aq.ConfigRequest) -> dict:
-        """What the watch refuses before the wait list: the configuration asked through the queue off here
-        (EREGION_CONFIG_QUEUE), a watch read-only."""
-        if not aq.config_queue_enabled(self.environ):
-            raise _Guard(f"the watch does not take requests of the configuration ({aq.CONFIG_FLAG_ENV} is not 1)")
-        return {}
+    def _judge_config(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
+        """§2.8 for a request of the configuration (aq.verify_config_request), then what the watch refuses before
+        the wait list: the configuration's queue off here (EREGION_CONFIG_QUEUE), a watch read-only, a wait list
+        full. Accepted: last in the wait list (``_priority``)."""
+        req = None
+        try:
+            req = aq.verify_config_request(data, service=service, pins=self.pins, now=now, seen=self.seen,
+                                           rate=self.rate)
+            if request_id != req.id:
+                raise aq.Refused("malformed", "its name is not its nonce")
+            if not aq.config_queue_enabled(self.environ):
+                raise aq.Refused("guard", f"the watch does not take requests of the configuration "
+                                          f"({aq.CONFIG_FLAG_ENV} is not 1)")
+            if self.read_only:
+                raise aq.Refused("read_only")
+            if self._backlog.qsize() >= BACKLOG and not self.inline:
+                raise aq.Refused("busy", f"{BACKLOG} requests waiting: nothing is run — ask again in a moment")
+        except aq.Refused as r:
+            return self._refuse(service, request_id, req, r, now)
+        receipt = self._receipt(service, request_id, "accepted", request=req, now=now)
+        self.say(f"action queue: the {service} asks {req.op} of the configuration — accepted")
+        item = (service, req, None, None, {})
+        if self.inline:
+            return self._take(item, now)
+        self._backlog.put_nowait((_priority(aq.KIND_CONFIG), next(self._arrival), item))
+        self._serve()
+        return receipt
 
     def _run_config(self, service: str, req: aq.ConfigRequest, now: datetime) -> dict:
         """Its turn come: refused when its life ended while it waited (``no_slot``), else applied by the watch
@@ -423,7 +440,7 @@ class QueueWatch:
         raises."""
         from glorfindel import config_requests
         try:
-            if now >= req.expires_at:
+            if req.expires_at <= now:
                 raise aq.Refused("no_slot", f"{aq.REFUSALS['no_slot']} (waited past its end of life)")
             state, result, verification, reason = config_requests.run(req, now=now, say=self.say)
         except aq.Refused as r:

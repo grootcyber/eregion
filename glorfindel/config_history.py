@@ -32,14 +32,21 @@ from pathlib import Path
 from eregion_core import runs_layout
 
 STORE_PARTS = ("config",)
-# runs/glorfindel/config/, from the working directory as every reader of runs/ (the tests point it at tmp).
-_DIR = runs_layout.dir_of(runs_layout.GLORFINDEL).joinpath(*STORE_PARTS)
 NAME = "history.jsonl"
 MAX_BYTES = 2 * 1024 * 1024
 DIFF_MAX = 8 * 1024
 READ_MAX = 1024 * 1024        # the tail read back (the console, the watch's confirmations)
 KINDS = ("change", "confirm", "first", "lost")
 CLI = {"via": "cli", "user": "", "name": "", "session": ""}
+
+
+def default_dir() -> Path:
+    """runs/glorfindel/config/, from the working directory as every reader of runs/ — the watch's own directory,
+    never ~/.glorfindel, which the console writes."""
+    return runs_layout.dir_of(runs_layout.GLORFINDEL).joinpath(*STORE_PARTS)
+
+
+_DIR = default_dir()                 # the tests point it at tmp
 
 
 def store_dir() -> Path:
