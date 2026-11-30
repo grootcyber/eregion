@@ -4130,16 +4130,18 @@ function _guardReadOnly() {
 // FS1c: a write route of the queue answers at once with its request (`pending`); its receipt is
 // followed here — received, accepted, then the answer the route gave before (ok, error, refused).
 const _QUEUE_SAID = { waiting: 'deposited', received: 'received by the watch', accepted: 'accepted — the watch runs it' };
-async function _settled(d) {
+// every: between two reads of its receipt; span: how long, then said — ACT1b: `timeout`, no receipt yet, never a
+// refusal: the watch may still apply it.
+async function _settled(d, every = 1000, span = 750 * 1000) {
   if (!d || !d.pending || !d.request) return d;
   let said = '';
   // The request's life and the run's (action_queue TAKE_S + RUN_S): past it, said, never a hang.
-  const until = Date.now() + 750 * 1000;
+  const until = Date.now() + span;
   for (;;) {
     if (Date.now() > until) {
-      return { ...d, pending: false, error: `request ${String(d.request).slice(0, 8)} still ${said || 'pending'}: its receipt will say it (GET /api/queue/${String(d.request)})` };
+      return { ...d, pending: false, timeout: true, error: `request ${String(d.request).slice(0, 8)} still ${said || 'pending'}: its receipt will say it (GET /api/queue/${String(d.request)})` };
     }
-    await new Promise(res => setTimeout(res, 1000));
+    await new Promise(res => setTimeout(res, every));
     let f;
     try { f = await (await fetch(`/api/queue/${_seg(d.request)}`)).json(); }
     catch (e) { continue; }
@@ -4245,31 +4247,45 @@ const _ASK_WORDS = {               // its pill while it goes, its toast on the c
 const _askWords = what => _ASK_WORDS[Object.hasOwn(_ASK_WORDS, what) ? what : 'human_only'];
 function _askPending(vm) { const a = _modeAsk.get(vm); return !!(a && a.pending); }
 // send(): the request's first answer (its JSON); said(d): [the toast of its outcome, how long it stays].
+// ACT1b (#1381, review of Driver): no receipt in its span is no refusal — the watch may still apply it: the request
+// stays under way, its pill says « NO RECEIPT YET », its lock held, its receipt read on, slower, until it comes. And
+// the request is let go whatever throws (a paint, a toast): never under way until the page is reloaded.
+const _ASK_AGAIN_MS = 15000;                       // past its span, a read of its receipt every 15 s
 async function _askMode(vm, what, send, said) {
   if (_askPending(vm)) { toast(`⏳ ${vm || 'The default mode'}: a change is already under way — the watch applies it`); return; }
-  _modeAsk.set(vm, { what, at: new Date().toISOString(), pending: true, why: '' });
-  toast(`⏳ ${_askWords(what)[1]} ${vm ? `for ${vm}` : 'as the default mode'} — the watch applies it`, 4000);
-  _askPaint(vm);
-  let d;
-  try { d = await _settled(await send()); }        // CFG5: through the signed queue, its receipt followed
-  catch (e) { d = { error: e.message }; }
-  if (d.error) {
-    _modeAsk.set(vm, { what, at: new Date().toISOString(), pending: false, why: String(d.error) });
-    toast('✗ ' + d.error, 6000);
-  } else {
-    const [text, ms] = said(d);
-    toast(text, ms);
+  const asked = new Date().toISOString();
+  _modeAsk.set(vm, { what, at: asked, pending: true, why: '' });
+  let d = null;
+  try {
+    toast(`⏳ ${_askWords(what)[1]} ${vm ? `for ${vm}` : 'as the default mode'} — the watch applies it`, 4000);
+    _askPaint(vm);
+    try { d = await _settled(await send()); }      // CFG5: through the signed queue, its receipt followed
+    catch (e) { d = { error: e.message }; }
+    if (d.timeout) {
+      _modeAsk.set(vm, { what, at: asked, pending: true, stale: true, why: '' });
+      toast(`⏳ No receipt yet for ${vm || 'the default mode'}: the watch may still apply it — ${vm ? 'its tile' : 'Config'} says it when its receipt comes`, 7000);
+      _askPaint(vm);
+    }
+    while (d.timeout) d = await _settled({ pending: true, request: d.request }, _ASK_AGAIN_MS, Infinity);
+    if (d.error) toast('✗ ' + d.error, 6000);
+    else { const [text, ms] = said(d); toast(text, ms); }
+    await refreshState();                          // the mode as the server says it now, before the pill goes
+  } finally {
+    if (!d || d.error) _modeAsk.set(vm, { what, at: new Date().toISOString(), pending: false,
+                                          why: d ? String(d.error) : 'the page stopped before the watch answered — reload it to see the mode' });
+    else _modeAsk.delete(vm);
+    try { _askPaint(vm); } catch (e) { /* the paint that threw already said nothing more */ }
   }
-  await refreshState();                            // the mode as the server says it now, before the pill goes
-  if (!d.error) _modeAsk.delete(vm);
-  _askPaint(vm);
 }
 function _askPaint(vm) { if (vm) renderInfra(); else _defaultAskPaint(); }
 // The tile's pill while its request goes; the line of one not applied, its reason the server's.
 function _askChip(vm) {
   const a = _modeAsk.get(vm);
   if (!a || !a.pending) return '';
-  return `<span class="mode-asking" title="${_attr(`Asked at ${fmtTime(a.at)} — the watch applies it`)}"><span class="spinner" aria-hidden="true"></span>${_attr(_askWords(a.what)[0])}</span>`;
+  const [word, tip] = a.stale
+    ? ['NO RECEIPT YET', `Asked at ${fmtTime(a.at)} — no receipt from the watch yet: it may still apply it; its receipt will say it`]
+    : [_askWords(a.what)[0], `Asked at ${fmtTime(a.at)} — the watch applies it`];
+  return `<span class="mode-asking${a.stale ? ' stale' : ''}" title="${_attr(tip)}"><span class="spinner" aria-hidden="true"></span>${_attr(word)}</span>`;
 }
 function _askLine(vm) {
   const a = _modeAsk.get(vm);

@@ -4362,7 +4362,8 @@
    "etat": "main",
    "release": "0.7",
    "lots": [
-    "ACT1"
+    "ACT1",
+    "ACT1b"
    ],
    "issue": 1377,
    "doc": "docs/design/console.md"
