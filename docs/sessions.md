@@ -115,6 +115,9 @@ lire le contenu.
      - un nouveau fichier de test va dans la liste de son composant ou dans `TOGETHER` (D1,
        `tests/unit/test_components.py`) ;
      - une dépendance ajoutée à `pyproject.toml` demande `make lock` dans la même PR.
+   - Un lot qui change un contrat public (les signaux, le schéma d'expérience, le catalogue, l'interface
+     de fournisseur) met à jour sa table et ses échantillons dans `tests/contracts/<contrat>/` (plus
+     bas, « Les contrats publics »).
    - Un fichier neuf (code ou test) visé ou lu par un mutant : `git add -N` avant de mesurer, car le
      harnais ne copie que les fichiers suivis.
    - **La brique du lot dans le manuel public** (MAN1, #664 ; plus bas, « Le manuel public ») : la PR
@@ -266,6 +269,47 @@ lire le contenu.
 7. **Après.**
    - Mets à jour ton status (`collab/<rôle>_status.md`).
    - Écris dans l'inbox des sessions qu'un changement touche.
+
+## Les contrats publics (CTR2, #1350)
+
+Quatre contrats passent une frontière, et la 1.0 les fige (`ROADMAP.md`, décisions de Jonathan du
+30/11, `docs/design/contrats-publics.md`, §6) :
+
+| Contrat | Ce qui est figé | Son numéro | Sa table et ses échantillons |
+|---|---|---|---|
+| `signaux` | la ligne du canal `runs/annatar/`, telle que la watch l'admet : l'enveloppe (`Signal`), les événements, leurs champs, leurs formes, leurs bornes (`glorfindel/signal_origin.py`). Ni les `Signal` que la watch construit, ni les lignes de Gothmog | `SIGNAL_FORMAT`, `eregion_core/signals.py` | `tests/contracts/signaux/` |
+| `experience` | `schemas/experiment.schema.json`, entier | son `version` | `tests/contracts/experience/` |
+| `catalogue` | la forme du catalogue : son schéma, les statuts qu'`is_ready` prend ; jamais ses entrées | le `version` de `schemas/technique_catalog.schema.json` | `tests/contracts/catalogue/` |
+| `fournisseur` | l'interface de fournisseur, pour un adaptateur du dépôt : les signatures, les méthodes abstraites, la forme des capacités et leurs noms communs | `INTERFACE_VERSION`, `glorfindel/providers/interface.py` | `tests/contracts/fournisseur/` |
+
+- **Le numéro** : `MAJEUR.MINEUR`, celui du contrat, jamais la version d'Eregion. Un document n'en
+  porte que le majeur (CTR3, CTR4).
+- **Ce qui change quoi** :
+  - un ajout (un champ facultatif, un événement, une méthode avec un défaut, une valeur
+    d'énumération) change le mineur ;
+  - une casse change le majeur : un champ retiré, renommé ou devenu requis, un sens qui change, une
+    méthode devenue abstraite, une validation qui refuse ce qu'elle acceptait ;
+  - **pour les signaux seuls**, un resserrement de sûreté est un mineur annoncé « (sûreté) », à deux
+    conditions. Chaque échantillon du même majeur, écrit par un vrai Annatar de chaque version encore
+    lue, passe la borne nouvelle. Et une borne nouvelle sur une valeur que la ligne recopie du scénario
+    n'est un mineur que si le schéma d'expérience la tient déjà aussi serrée. Pour l'expérience, le
+    catalogue et l'interface, tout resserrement est une casse ;
+  - un sens resserré sans que la forme bouge (le même argument, devenu exigé) ne se voit pas dans
+    l'empreinte : la relecture le juge, et c'est une casse.
+- **Un déprécié** reste lu, et dit déprécié, jusqu'au majeur suivant du contrat, et pendant au moins
+  deux releases mineures d'Eregion.
+- **Le gel, à la release 1.0.0.** D'ici là, chaque contrat reste à `1.0`, et sa table ne tient que
+  cette ligne. Un lot qui change un contrat réécrit la ligne `1.0` de sa table et ses échantillons, sans
+  changer de numéro, et le dit dans son fragment. Après le gel, un changement ajoute sa ligne, et n'en
+  réécrit jamais une.
+- **Le test** : `tests/unit/test_contracts.py`, le registre dans `tests/unit/contracts.py`. Rouge si
+  une forme change sans que la table suive, si un numéro n'a pas sa ligne, ou si un échantillon ne se
+  lit plus. Le message dit le contrat, le numéro, l'empreinte nouvelle et la règle. L'empreinte ignore
+  les descriptions, les titres, les commentaires et l'ordre ; elle voit tout le reste.
+- **Chaque contrat a son répertoire** : CTR3, CTR4 et CTR5 tournent en parallèle et n'éditent jamais
+  le même fichier, comme les fragments et les mutants (CI5).
+- **À la release** (CTR6) : la ligne « Contract `<nom>` X.Y » du fragment, et la porte de
+  `make release`, qui s'arme au gel.
 
 ## Le cycle d'une release (CI6, #514)
 

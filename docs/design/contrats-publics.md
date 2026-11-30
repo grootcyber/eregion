@@ -4,9 +4,10 @@ _Note de conception, sans code, 30/11. Un critère de la 1.0 (`ROADMAP.md:76`) :
 et versionnés : signaux, schéma d'expérience, catalogue, interface de fournisseur. » Et plus haut
 (`ROADMAP.md:72`) : « En 0.x, schémas, signaux et interface peuvent encore changer ; la 1.0 les fige. »
 Aucun lot ne le portait. La note fait l'inventaire, lu dans le code de `main` (`b049e62b`, 30/11),
-dit ce que « figé et versionné » voudrait dire pour chacun, et pose les questions. **Rien n'est
-tranché** : chaque choix porte « proposé », et les douze questions du §6 attendent Jonathan. Le
-découpage du §7 suppose les options recommandées ; il se refait sur ses réponses. Deuxième tour,
+dit ce que « figé et versionné » voudrait dire pour chacun, et pose les questions. **Tranché le
+30/11** : Jonathan a répondu aux douze questions du §6, toutes sur l'option recommandée (« Les
+réponses de Jonathan (30/11) ») ; ce qui porte « proposé » ci-dessous est décidé, et le découpage du
+§7 tient tel quel. CTR2 en a posé le registre (§7). Deuxième tour,
 après la relecture du 30/11 : le compte de l'interface de fournisseur refait (§2.4), DEF1 remis à sa
 place (§2.1), la décision de #165 dite (§2.2, Q7), deux questions ajoutées (Q6, Q12). Troisième tour : la règle de compatibilité
 remise en question (Q3), avec le resserrement de sûreté à part ; la porte de `make release` avant le gel
@@ -380,11 +381,32 @@ Chaque ligne est une question du §6 ; l'option recommandée vient en premier.
 
 ## 6. Questions pour Jonathan
 
-Une à la fois, dans l'ordre. L'option recommandée vient en premier. Rien n'est tranché ici : c'est
-Driver qui les pose. **Q5 à Q8 se lisent sur la réponse à Q2** : chacune dit ce qui est figé, et Q2
+Une à la fois, dans l'ordre. L'option recommandée vient en premier. Les questions restent ici telles
+que Driver les a posées ; les réponses de Jonathan, du 30/11, suivent juste après. **Q5 à Q8 se lisent sur la réponse à Q2** : chacune dit ce qui est figé, et Q2
 dit où son numéro s'écrit. Avec Q2.1, la ligne de signal porte `signal_format: 1`, une expérience
 `schema_version: "1"`, le catalogue `version: "1"` ; avec Q2.2, `1.0` partout ; avec Q2.3, la version
 d'Eregion. Ce qu'un numéro absent veut dire est la règle du §3.1, 4.
+
+### Les réponses de Jonathan (30/11)
+
+Toutes sur l'option recommandée, la première de chaque question. Le découpage du §7 tient donc tel
+quel ; ce que le §3 dit « proposé » est décidé. La règle qui en sort, pour les sessions :
+`docs/sessions.md`, « Les contrats publics » (CTR2).
+
+| Question | L'option retenue |
+|---|---|
+| Q1, les contrats | Q1.1 : les quatre de la ROADMAP, chacun réduit à ce qui passe une frontière. Les formats voisins (§2.5) gardent leur numéro d'aujourd'hui, sans empreinte. |
+| Q2, le numéro | Q2.1 : `MAJEUR.MINEUR` par contrat, indépendant de la version d'Eregion. Le code et le schéma publié portent les deux ; un document ne porte que le majeur. |
+| Q3, ajout ou casse | Q3.1 : un ajout change le mineur, une casse le majeur. Pour les signaux seuls, un resserrement de sûreté est un mineur « (sûreté) », aux deux conditions de la note : chaque échantillon du même majeur le passe, et aucune valeur recopiée du scénario n'est bornée plus serré que le schéma d'expérience. Toute autre restriction est une casse. |
+| Q4, la dépréciation | Q4.1 : un déprécié vit jusqu'au majeur suivant du contrat, et au moins deux releases mineures d'Eregion. |
+| Q5, les signaux | Q5.1 : la ligne du canal. `respond` lit les champs par la même admission et garde ses deux entrées du défenseur (CTR3). |
+| Q6, Gothmog | Q6.1 : ses lignes restent hors contrat, son journal ; Gothmog n'écrit pas `signal_format`. |
+| Q7, l'expérience | Q7.1 : le JSON Schema valide au run, jamais au plan ; la décision de #165 tient (CTR4). |
+| Q8, le catalogue | Q8.1 : la forme figée, les entrées libres. |
+| Q9, le fournisseur | Q9.1 : tout ce que lit le cœur entre dans l'interface, crochets compris ; l'interface ne vaut que pour un adaptateur du dépôt (CTR5). |
+| Q10, la publication | Q10.1 : `docs/contrats/` sur le site, l'`$id` à l'adresse du site (CTR6). |
+| Q11, la release | Q11.1 : une ligne « Contract `<nom>` X.Y » dans la section qui convient, et la porte de `make release` (CTR6). |
+| Q12, le gel | Q12.1 : le gel à la release 1.0.0. D'ici là, la table et les échantillons se réécrivent sans changer de numéro ; la porte de `make release` dit un contrat changé sans refuser. |
 
 **Q1. Quels contrats la 1.0 fige-t-elle ?**
 _Ce qu'on sait_ : la ROADMAP en nomme quatre (`ROADMAP.md:76`). Les formats qui passent vraiment un hôte
@@ -608,6 +630,28 @@ effectif, à ±50 %, comme la ROADMAP. Chaque lot demande sa plage de mutants à
 | **CTR4** | **L'expérience et le catalogue.** `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
 | **CTR5** | **L'interface de fournisseur.** Les onze méthodes déclarées, chacune avec un défaut fermé ; `rules_at_isolation` dans la signature d'`observed_actors` ; `dry_run`, `read_only` déclarés, `_subscription_id` remplacé par un nom public ; les quatorze crochets déclarés avec un défaut qui dit ce qu'il ne fait pas (Q9.1), et la préparation et la console qui le disent ; `INTERFACE_VERSION` ; le majeur déclaré par chaque adaptateur, refusé s'il diffère ; un test qui relit le cœur et échoue sur un nom non déclaré ; les exemples de `CONTRIBUTING.md` et du README réalignés, vérifiés par un test. | Un adaptateur qui n'implémente que l'interface passe la préparation en disant ce qu'il ne vérifie pas et ce qu'il ne suit pas ; un adaptateur d'un autre majeur est refusé ; un `connector.<nom>` ajouté au cœur sans l'interface : rouge ; la machine à invariants reste verte sur AWS ; un exemple de doc qui diverge d'une signature : rouge. | CTR2, Q9 | ~9 : un défaut qui dit « prêt » ; un crochet absent qui se tait ; le majeur non lu ; le test de relecture du cœur qui manque un `getattr` ; un exemple de doc non comparé | Glorfindel, Console | 4–5 j |
 | **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
+
+**CTR2, en place (#1350)**. Les quatre numéros sont à `1.0` : `SIGNAL_FORMAT` (`eregion_core/signals.py`),
+le `version` de chacun des deux schémas, `INTERFACE_VERSION` (`glorfindel/providers/interface.py`). Aucun
+code ne les lit encore. Le registre est `tests/unit/contracts.py`, le test `tests/unit/test_contracts.py`.
+Ce que chaque empreinte couvre :
+- **`signaux`** : les champs de `Signal` et lesquels sont requis, `CHANNEL_EVENTS`, `_FIELDS`, `_TOP`,
+  `SEVERITIES`, les formes (`_RUN_ID`, `_SIGNAL_ID`, `_RESOURCE_TYPE`), les bornes d'`attack_time` et
+  `DURATION_BOUNDS_S`. Ses échantillons sont des lignes écrites par l'émetteur d'Annatar et admises par
+  `admit` sans champ retiré ;
+- **`experience`** : le schéma entier, sans ses annotations. Ses échantillons sont une technique sans
+  numéro (provisoire, §3.1, 7), une technique numérotée et une panne, lues par le schéma, par le parseur
+  d'Annatar et par Gothmog ;
+- **`catalogue`** : le schéma du catalogue et `READY_STATUSES`. Son échantillon est lu par le schéma
+  et par les deux chargeurs de techniques, qui n'y voient pas les pannes ;
+- **`fournisseur`** : les membres publics de `CloudConnector` et de `DetectionConnector` (signature
+  sans annotations, défauts, abstraite ou non, attributs), les champs de `Capability` et de
+  `ProviderCapabilities`, les noms communs, la signature de `capabilities_of`. Son échantillon est un
+  adaptateur écrit contre l'interface du jour : il se construit, déclare ses capacités dans le
+  vocabulaire commun, et accepte chaque appel que les signatures de l'interface permettent.
+
+Les crochets lus par `getattr` et les onze méthodes hors de l'interface (§2.4) n'y sont pas encore :
+CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
 
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
