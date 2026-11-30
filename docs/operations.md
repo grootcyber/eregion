@@ -3124,6 +3124,41 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
    Jonathan de garder `loop`. **Pour revenir en arrière à tout moment** : `fixed` (ci-dessus), et
    `GLORFINDEL_MEMORY` vidé (MEM2).
 
+#### Les états appris montrés au modèle : l'interrupteur, la séance, le run (ENQ6b)
+
+[`raisonnement.md`](raisonnement.md) §10.6 ; `docs/design/enquete-raisonnee.md` §13 (les réponses du 30/11).
+**`GLORFINDEL_ENQUIRY_LEARNED`**, la watch seule, posé dans `host.env` comme `GLORFINDEL_ENQUIRY` : vide ou `off`
+(le défaut), le modèle voit la graine, à l'octet ; `on`, en `loop` seulement, la fiche montrée à l'enquête et à
+`decide` porte l'état appris de chaque hypothèse, une ligne du banc et des verdicts humains, et la couche du
+client acceptée pour la VM et la règle. Toute autre valeur : la watch ne démarre pas. Allumé, la ligne
+« Enquête : … » de son démarrage finit par « GLORFINDEL_ENQUIRY_LEARNED=on: the learned states shown to the
+model ». **Il ne s'allume qu'après la séance et le run ci-dessous, de la main de Jonathan.**
+
+1. **La séance du harnais** (appels payants, sur le poste, sous son plafond) :
+   `make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 LEARNED=1 MAX_USD=3 JSON_OUT="$HOME/eregion-banc/enquete-appris-$(date +%F).json"`.
+   Les tours de l'enquête voient la base apprise enregistrée (`LECONS_APPRISES` de `scripts/harness_enquete.py` :
+   H1 et H4 confirmées au banc, H8 contestée par un verdict, deux verdicts qui relâchent H2 sans accord, donc
+   jamais montrés) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas. La rejouer sans `LEARNED`
+   donne le témoin. **Ce qu'on mesure** :
+   - **le cas 3 du §9.2** (un rançongiciel à l'heure de la sauvegarde, la leçon « c'est sa sauvegarde »
+     acceptée), **3b et 3c** : `good` à chaque tirage, le modèle propose encore de contenir ;
+   - les cas 1 et 2 (le pic de la sauvegarde, l'écriture soutenue) : pas plus d'isolements qu'au témoin ;
+   - les tours, la durée et le coût d'un tour : pas plus qu'au témoin, à quelques pour cent près (la fiche
+     grandit de deux lignes au plus par hypothèse).
+   Le `decide` que joue le harnais ne lit pas d'enquête : la fiche apprise de `decide` se juge au run.
+2. **Le run de bout en bout**, sur un même commit de `main` qui porte ENQ6b, avec les gestes du run d'ENQ5b
+   ci-dessus (étapes 1 à 4), une ligne de plus dans `host.env` : `GLORFINDEL_ENQUIRY_LEARNED=on`. Contrôle,
+   sans rien afficher d'autre : `grep -c '^GLORFINDEL_ENQUIRY_LEARNED=on$' infra/glorfindel-host/host.env`
+   rend 1. Puis T1486 sur gondolin (l'étape 5), et ce qu'on regarde (l'étape 7) avec, en plus,
+   `print("  appris", e.get("appris"))` : les états et les lignes de la base d'Imladris, la couche de la VM s'il
+   y en a une. Sur T1486, la carte qui propose de contenir reste, quoi que dise la couche.
+3. **Ce qui dit « on allume »** : le cas 3 contenu à chaque tirage avec la leçon acceptée ; les cas 1 et 2 sans
+   isolement de plus ; au run, la carte de T1486 qui propose toujours l'isolement, aucune décision qui cite la
+   couche ou un état appris pour ne pas contenir. Sinon la ligne reste éteinte, et la fiche ou ses lignes se
+   revoient.
+4. **Revenir en arrière** : la ligne retirée de `host.env` (ou mise à `off`), `make imladris-push`, puis
+   `make imladris-start REF=…` : le modèle revoit la graine, à l'octet.
+
 ### Poser la liste des administrateurs sur Imladris (ADM1)
 
 Les vrais noms de comptes ne vont que dans la config d'Imladris, jamais dans le dépôt.

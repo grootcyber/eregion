@@ -382,7 +382,9 @@ flowchart LR
     RU --> HUM["l'humain : la carte, la console<br/>(les états appris)"]
     RU -->|"ce qui relâche, général :<br/>le banc"| PR["le texte d'une PR<br/>sur la graine,<br/>jamais poussée"]
     RU -->|"ce qui relâche, propre<br/>à l'environnement"| LAY["une carte de la couche du client :<br/>une VM, une règle, une hypothèse,<br/>une échéance (30 jours au plus)"]
-    SEED --> MOD["le modèle : la graine seule<br/>(ENQ6b, après sa séance et le run)"]
+    SEED --> MOD["le modèle : la graine seule,<br/>GLORFINDEL_ENQUIRY_LEARNED éteint (le défaut)"]
+    RU -->|"allumé (ENQ6b) : l'état appris,<br/>une ligne du banc et des verdicts,<br/>lus une fois par cycle"| MOD
+    LAY -->|"acceptée, en vigueur :<br/>cette VM, cette règle, datée"| MOD
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
     classDef data fill:#e9edf3,stroke:#8a96a8,color:#18212b
@@ -391,6 +393,13 @@ flowchart LR
     class CARDS,DOS,EVT,SEED data
 ```
 
+- **La part du modèle (ENQ6b, #1349), derrière `GLORFINDEL_ENQUIRY_LEARNED`, éteint par défaut** : éteint, le
+  modèle voit la graine, à l'octet, et rien du magasin n'est lu ; allumé (en `loop` seulement), la base est lue
+  une fois par cycle (`glorfindel/enquiry/appris_modele.py`), et les tours de l'enquête comme `decide` voient la
+  même fiche : l'état appris de chaque hypothèse, une ligne du banc et des verdicts humains (leur nombre, leur
+  dernière date ; jamais un poids, rien du modèle, de l'invité ni du dossier), la couche du client acceptée pour
+  cette VM et cette règle. Allumé après la séance du harnais et le run de bout en bout de Jonathan
+  ([`raisonnement.md`](raisonnement.md) §10.6).
 - **Ce qui n'apprend jamais** : un exercice n'apprend pas « c'est un exercice » (sa carte jugée à la main
   n'enseigne rien de son verdict de carte ; le banc, c'est le verdict proposé confirmé, et sa vérité est
   l'attaque déclarée) ; un fait de l'invité, le modèle ou un verdict du code sur les lignes de l'invité ne

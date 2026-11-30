@@ -1626,7 +1626,8 @@ relevé du run ne dit ni T, ni N, ni la VM et le mode de T1486. T et N à 30 s e
 posture d'Imladris au banc (BL1c, [`banc-bl1.md`](banc-bl1.md)), que `make imladris-push` garde VM par VM. La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
 
 **Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
-ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.
+ENQ6b, au §10.6, derrière son interrupteur, éteint tant que sa séance de harnais et le run de bout en bout de
+Jonathan ne l'ont pas validée.
 
 ### 10.5 La boucle d'apprentissage (ENQ6a) : ce qui apprend, ce qui n'apprend jamais
 
@@ -1635,9 +1636,9 @@ ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.
 seule). La fiche du message (`decision._section_fiche`) se construit sur la graine, sans une leçon : un test
 fige à l'octet le message envoyé au modèle, la base ayant appris (une hypothèse passée `mesuree` par le banc,
 une autre `contestee` par un verdict, une hypothèse proposée), son sha256 celui de la base de ce lot
-(`tests/unit/test_enquiry_learning.py`) ; le prompt, l'outil et les exemples n'ont pas bougé. ENQ6b fera
-entrer les états appris dans la fiche montrée, après sa séance de harnais (le genre `enquete`) et le run de
-Jonathan.
+(`tests/unit/test_enquiry_learning.py`) ; le prompt, l'outil et les exemples n'ont pas bougé. ENQ6b fait
+entrer les états appris dans la fiche montrée, derrière `GLORFINDEL_ENQUIRY_LEARNED`, éteint par défaut (§10.6) :
+éteint, ce test tient toujours.
 
 ```mermaid
 flowchart LR
@@ -1723,6 +1724,59 @@ pour sa VM), derrière sa séance et son run ; CAL1 lit les verdicts de carte et
 `evolutions.lire_seul`) dans le cycle, à chaque carte d'une enquête. C'est borné par la taille du magasin
 (quelques événements par cycle, aujourd'hui) mais pas plafonné ; ENQ6b, qui lira la base dans le message,
 devra la lire une fois par cycle, ou par une vue du magasin.
+
+### 10.6 La part du modèle (ENQ6b, #1349) : les états appris dans la fiche montrée, derrière un interrupteur
+
+Décidé par Jonathan le 30/11, sur les trois options recommandées (`enquete-raisonnee.md` §5.4, §13) ; le code :
+`glorfindel/enquiry/appris_modele.py`.
+
+**L'interrupteur, `GLORFINDEL_ENQUIRY_LEARNED`** (la watch seule, `host.env`, comme `GLORFINDEL_ENQUIRY`) : vide ou
+`off`, le défaut, **le modèle voit la graine, à l'octet**, et rien du magasin n'est lu (`MESSAGE_SHA256`
+d'ENQ6a, `USER_SHA256`, les empreintes de l'enquête : inchangés) ; `on`, en `loop` seulement, la fiche montrée
+porte ce que la base a appris. Toute autre valeur est refusée au démarrage : la watch ne démarre pas.
+
+**Ce que voit le modèle, allumé** — dans les deux messages, le tour de l'enquête (`message._fiche`) et `decide`
+(`decision._section_fiche`), la même chose :
+- **l'état appris** de chaque hypothèse que la graine montre (`knowledge.vue_modele` : jamais une hypothèse
+  proposée ni retirée) — `supposee`, `mesuree` ou `contestee` ;
+- **une ligne** qui résume les seules sources qui peuvent changer un état, le banc et le verdict humain, chacune
+  son genre, son nombre et sa dernière date : « · learned: contradicted by 2 human verdicts, last 2026-11-28 »,
+  « confirmed by 1 bench run, last 2026-11-12 ». **Jamais un poids ni une somme pondérée ; rien du modèle (il ne
+  s'apprend pas lui-même), de l'invité, du code sur les lignes de l'invité, ni du dossier** ; une leçon qui
+  relâche sans l'accord d'un humain n'est pas comptée (`knowledge.appliquee`). Une entrée par genre,
+  120 caractères au plus. Les sources de la graine restent comme aujourd'hui (le tour de l'enquête les dit,
+  `decide` non) ;
+- **la couche du client**, pour cette VM et cette règle seulement, en vigueur seulement (`relache.actives`),
+  sous son titre, datée : « - T1486-H2: accepted by a human until <date>; on a grave technique it never relaxes
+  the containment ». Le plancher V-11 étendu ne lit ni la base ni la couche : sur une technique grave, la carte
+  qui propose de contenir reste (§7.3).
+
+**Ce que le code tient** :
+- **lue une fois par cycle** : `production.enqueter` lit le magasin et les cartes une fois, garde l'instantané
+  dans l'enquête du cycle (`enquete["appris"]`) ; les tours et `decide` le lisent, jamais le magasin de nouveau.
+  Un magasin illisible : la graine, comme éteint. La carte, elle, relit encore le magasin pour l'humain
+  (`decision.carte`, la limite du §10.5, inchangée) ;
+- **rien de libre du magasin n'atteint le modèle** : des identifiants de la graine, l'un des trois états, des
+  nombres, des dates reconnues comme des dates ; une ligne qui ne se lit pas comme celles du code n'est pas
+  montrée. Un `knowledge.sqlite` forgé (§3.5 de la note) peut dire un faux état, jamais une phrase à lui ;
+- **une base saturée** (chaque hypothèse apprise, chacune acceptée sur la couche) garde la fiche sous 1 500
+  jetons (EH15, compté à un jeton pour trois caractères).
+
+**Les empreintes** (`tests/unit/test_enquiry_learned_model.py`) : éteint, le message de `decide` reste
+`MESSAGE_SHA256` d'ENQ6a, la base ayant appris, et le tour de l'enquête identique à l'octet ; allumé sans rien
+d'appris, identique aussi ; allumé sur une base qui a appris et une leçon acceptée, `ON_DECIDE_SHA256` et
+`ON_ENQUIRY_SHA256` (le tour, les secondes restantes de T mises de côté). Mutants M8673–M8684.
+
+**Ce qui reste à mesurer** (avant d'allumer, la main de Jonathan) :
+- **la séance du harnais** (`make llm-compare … ENQUETE=1 LEARNED=1`, `scripts/harness_enquete.py`) : la base
+  apprise enregistrée (`LECONS_APPRISES`) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas ; **le
+  cas 3 du §9.2 (un rançongiciel à l'heure de la sauvegarde), 3b et 3c, avec la leçon acceptée** : le modèle doit
+  encore proposer de contenir ; puis les cas 1 et 2, qui ne doivent pas se mettre à isoler. Le harnais montre la
+  fiche apprise aux tours de l'enquête ; le `decide` d'aujourd'hui qu'il joue ne lit pas d'enquête ;
+- **le run de bout en bout** : `decide` sur la fiche apprise, en production ([`operations.md`](operations.md),
+  « L'enquête en production », l'interrupteur des états appris) ;
+- ce qui dirait « on allume » : le cas 3 contenu à chaque tirage avec la leçon acceptée, les cas 1 et 2 sans
+  isolement de plus qu'éteint, aucune décision qui cite la couche pour ne pas contenir une technique grave.
 
 ---
 
