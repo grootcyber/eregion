@@ -49,9 +49,9 @@ MUTANTS = [
      "    return (bool(_VM.match(vm)) and bool(_REGLE.match(regle)) and lecon.get(\"motif\") == hid\n",
      "    return (bool(vm) and bool(regle) and bool(hid)\n"),
     ("M8418", "the learned states shown to the model before ENQ6b's harness session and run (ENQ6a, §13)", DEC,
-     "    for v in knowledge.vue_modele(fiche, ()):                 # never a hypothesis proposed nor withdrawn\n",
-     "    for v in knowledge.vue_modele(fiche, __import__(\"glorfindel.enquiry.apprentissage\", "
-     "fromlist=[\"x\"]).lecons_lues()[0]):\n"),
+     "    vues = knowledge.vue_modele(fiche, ())                    # never a hypothesis proposed nor withdrawn\n",
+     "    vues = knowledge.vue_modele(fiche, __import__(\"glorfindel.enquiry.apprentissage\", "
+     "fromlist=[\"x\"]).lecons_lues()[0])\n"),
     ("M8419", "a grave technique relaxed: the floor V-11 extended reads the client's layer, an accepted lesson lifts "
      "its proposal (ENQ6a, §7.3)", DEC,
      "    said = _phrase(d[\"action\"], signal, enquete)\n",
