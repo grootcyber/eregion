@@ -486,14 +486,16 @@ fichier reste), jusqu'au retour à une référence avec P1.
 ### La couche du client du banc (WL1)
 
 Les règles que le dépôt tient pour le banc sont dans `infra/glorfindel-host/client_rules.bench.yaml`.
-Aujourd'hui trois : `sudo-privilege-escalation`, la règle livrée recopiée, sans la maintenance
+Aujourd'hui quatre : `sudo-privilege-escalation`, la règle livrée recopiée, sans la maintenance
 programmée de bree (décision de Jonathan, 06/11 ; `docs/glorfindel.md`, « La maintenance
 programmée de bree ») ; `nsg-change-outside-glorfindel`, la règle livrée recopiée, sans les runs
 du canari azurerm dans `rg-eregion-canary` sous son propre principal (CAN2, #605, décision de
 Jonathan du 06/11 ; `docs/glorfindel.md`, « Le canari azurerm ») ; et `entra-sp-unusual-signin`,
 la règle livrée recopiée, sans les connexions OIDC du canari depuis les runners de GitHub (CAN3,
 #673, décision de Jonathan du 09/11 ; `docs/glorfindel.md`, « Les connexions OIDC du canari
-azurerm »). Rien ne les pose seul sur Imladris : ni le CD, ni `imladris-push`, ni
+azurerm ») ; et `auditd-sensitive-root-command`, la règle livrée recopiée, sans les deux exécutions
+de la routine `sudo -n journalctl --vacuum-time=14d` de bree (WL2, #1370, décision de Jonathan du
+30/11 ; `docs/glorfindel.md`, « La routine `journalctl` de bree »). Rien ne les pose seul sur Imladris : ni le CD, ni `imladris-push`, ni
 `imladris-start`. Le geste est celui de Jonathan, depuis le poste, **une fois déployée une
 release qui contient WL1** (avant, la watch ne connaît pas `base_sha256` : elle charge la
 copie, même périmée, sans jamais dire sa dérive). Une couche d'Imladris qui tiendrait encore une copie

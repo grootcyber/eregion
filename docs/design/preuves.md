@@ -2399,6 +2399,23 @@ attrapés de même.
 | M4369 | copie périmée écartée malgré une autre entrée du même nom | une entrée `enabled: false` gagne : plus rien ne détecte |
 | M4395 | une copie invalide lue pour la dérive | une note de dérive pour une règle ignorée |
 
+### La routine `journalctl` de bree hors de `auditd-sensitive-root-command` (WL2)
+
+La copie d'auditd de la couche du client du banc écarte les deux exécutions de la ligne du cron de
+bree (`sudo -n journalctl --vacuum-time=14d` : sudo, puis journalctl), et rien d'autre. Un mutant
+par propriété de l'exclusion, chacun l'élargit ; mesurés par `tests/unit/test_bench_auditd_routine.py`,
+tous attrapés (30/11), chacun par le test de sa propriété — une cible où le hasard ne joue pas (CI10a).
+La dérive de la copie est celle de WL1, ses mutants plus haut.
+
+| Mutant | Défaut réinjecté | Effet |
+|---|---|---|
+| M8745 | tout auid humain écarté | la même exécution d'un autre compte sans carte |
+| M8746 | tout `tty=` écarté | la même exécution depuis un terminal sans carte |
+| M8747 | l'EXECVE sans ancre de fin | un enregistrement qui porte un champ après ses arguments sans carte |
+| M8748 | l'exclusion sur toute VM | la même exécution sur gondolin sans carte |
+| M8749 | un enregistrement lu parmi plusieurs | une ligne écrite au numéro de l'événement : le premier choisi, sans carte |
+| M8750 | le programme plus lu (`exe`) | `cat` lancé sous l'argv de journalctl sans carte |
+
 ### Le canari azurerm hors de `nsg-change-outside-glorfindel` (CAN2)
 
 La copie du banc (`infra/glorfindel-host/client_rules.bench.yaml`) écarte une opération sur un NSG
