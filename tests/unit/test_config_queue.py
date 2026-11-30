@@ -423,6 +423,23 @@ def test_a_confirmation_typed_during_a_loss_never_lives_again_after_a_second_los
     assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
 
 
+def test_a_confirmation_is_for_the_applied_configuration_the_human_saw(world):
+    """Bound to the applied configuration it was typed for: vm-a held and confirmed; before the watch's pass, the file
+    changes (vm-old's exclusion removed: it tightens, applied) — vm-a still held, the same `since`; then the file put
+    back to the confirmed bytes. The applied configuration is no longer the one the human saw: vm-a stays held."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("entry:vm-a")
+    world["cfg"].write_text(bold.replace("  - asset_pattern: vm-old\n    exclude_all: true\n", ""), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
 def test_a_confirmation_dated_ahead_of_the_watchs_clock_is_never_taken(world):
     """The review's P17: a line `confirm` dated ten years ahead is no confirmation, now nor in a month."""
     from datetime import timedelta
