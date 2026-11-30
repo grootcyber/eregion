@@ -126,7 +126,7 @@ sudo systemctl daemon-reload && sudo sshd -t && sudo systemctl enable --now ssh.
   tard, aucun redémarrage de l'un ni de l'autre. **On en déduit** que le drop-in qui attend
   l'adresse de Tailscale a tenu : `ssh` actif deux secondes après `tailscaled`, jamais relancé — son
   attente elle-même n'a pas été regardée ; `/run/sshd` recréé par le service lui-même, `ssh` actif sans aucun geste ; `make
-  imladris-tunnel-check` tout ✓, avec « ℹ tunnel : non armé » : jamais au boot, comme voulu.
+  imladris-tunnel-check` tout ✓, avec « ℹ tunnel: not armed » : jamais au boot, comme voulu.
 - **Le contrôle**, en lecture seule, chaque fois que la configuration change :
 
 ```zsh
@@ -462,7 +462,7 @@ Les deux barrières se ferment l'une sans l'autre ; fermer les deux, puis ce que
    **Non vérifié** comme enchaînement.
 4. `make imladris-tunnel-off` sur le poste : le tunnel vers la console d'Imladris s'arrête avant la fin
    de ses 12 h.
-5. `make imladris-tunnel-check` : une clé de moins, « ℹ tunnel : non armé ».
+5. `make imladris-tunnel-check` : une clé de moins, « ℹ tunnel: not armed ».
 
 ## Ce qui a été mesuré, ce qui reste à mesurer
 

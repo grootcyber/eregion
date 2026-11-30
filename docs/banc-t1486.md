@@ -936,7 +936,7 @@ commande. Vide, il ne fait pas échouer : il prend une autre identité, sans le 
 
 ```zsh
 echo ${#EREGION_CONSOLE_AZURE_CLIENT_ID} ${#EREGION_CONSOLE_AZURE_CLIENT_SECRET}   # deux longueurs non nulles, jamais les valeurs
-make azure-pairs-expiry            # « ✓ console : secret valable jusqu'au … (… j), sur son … », une seule date
+make azure-pairs-expiry            # « ✓ console: secret valid until … (… d), on its … », une seule date
 AZURE_CLIENT_ID=${EREGION_CONSOLE_AZURE_CLIENT_ID} AZURE_CLIENT_SECRET=${EREGION_CONSOLE_AZURE_CLIENT_SECRET} \
   .venv/bin/glorfindel audit $(az vm show -g rg-celebrimbor -n vm-celebrimbor-gondolin --query id -o tsv)   # lecture seule
 ```

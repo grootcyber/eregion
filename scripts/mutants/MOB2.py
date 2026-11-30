@@ -26,7 +26,7 @@ MUTANTS = [
      "    if False:\n"),
     ("M4780", "a forward bound to every interface read as 127.0.0.1: the tunnel exposes the console of "
      "Imladris to the LAN and the tailnet (MOB2)", MOBILE,
-     '        return "sur toutes les interfaces"\n',
+     '        return "on every interface"\n',
      '        return ""\n'),
     # Review round 1: what systemd loaded read beside the file; the unit bounded alone by its deadline.
     ("M4784", "imladris-tunnel-check reads the file, not what systemd loaded: a drop-in, another file, an infinite "

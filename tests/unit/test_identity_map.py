@@ -195,7 +195,7 @@ def test_an_identity_added_without_its_line_fails(copy, case):
     else:
         _edit(path, *edit)
     found = idm.problems(copy)
-    assert any(p.startswith(key + " ") and "sans sa ligne" in p for p in found), found
+    assert any(p.startswith(key + " ") and "without its line" in p for p in found), found
     # Its line in the register, and the map holds again.
     _append(copy / idm.DOC, "")
     doc = copy / idm.DOC
@@ -203,8 +203,8 @@ def test_an_identity_added_without_its_line_fails(copy, case):
           "| `workflow:roadmap.yml:secrets.EREGION_DISCORD_ROADMAP_CHANNEL` | `atelier-bot` |\n"
           f"| `{key}` | `imladris-mi` |\n")
     # A new role still wants its rows in §3.0: said as such, and only that.
-    rest = [p for p in idm.problems(copy) if "le rôle « Eregion Glorfindel Probe »" not in p
-            and not (p.lower().startswith("probe (") and "sans ses actions dans §3.0" in p)]
+    rest = [p for p in idm.problems(copy) if "the role “Eregion Glorfindel Probe”" not in p
+            and not (p.lower().startswith("probe (") and "without its actions in §3.0" in p)]
     assert rest == []
 
 
@@ -213,8 +213,8 @@ def test_a_line_of_the_register_the_repository_no_longer_declares_fails(copy):
           'resource "azurerm_storage_blob" "channel_operator" {')
     found = idm.problems(copy)
     assert any(p.startswith("infra/orodruin:azurerm_role_assignment.channel_operator [Storage Blob Data Contributor @ "
-                            "azurerm_storage_container.exercises → data.azurerm_client_config.operator.object_id] : "
-                            "au registre, mais le dépôt ne la déclare plus") for p in found), found
+                            "azurerm_storage_container.exercises → data.azurerm_client_config.operator.object_id]: "
+                            "in the register, but the repository no longer declares it") for p in found), found
 
 
 _BENCH_READER = ('resource "azurerm_role_assignment" "bench_reader" {\n'
@@ -237,10 +237,10 @@ _HOST = "azurerm_linux_virtual_machine.host.identity[0].principal_id"
 def test_an_assignment_whose_role_scope_or_principal_changes_is_a_new_key(copy, old, new, key):
     _edit(copy / "infra/glorfindel-host/main.tf", _BENCH_READER, _BENCH_READER.replace(old, new))
     found = idm.problems(copy)
-    assert any(p.startswith(key + " ") and "sans sa ligne" in p for p in found), found
+    assert any(p.startswith(key + " ") and "without its line" in p for p in found), found
     assert any(p.startswith("infra/glorfindel-host:azurerm_role_assignment.bench_reader [Reader @ "
-                            f"data.azurerm_resource_group.bench → {_HOST}] : au registre, mais le dépôt ne la déclare "
-                            "plus") for p in found), found
+                            f"data.azurerm_resource_group.bench → {_HOST}]: in the register, but the repository no longer "
+                            "declares it") for p in found), found
 
 
 # An action added to a role: said role by role, even when §3.0 already names it on another role's row.
@@ -272,7 +272,7 @@ def test_a_role_whose_actions_differ_from_its_table_fails(copy, case):
     rel, old, new, role, action, row_end = ACTIONS[case]
     _edit(copy / rel, old, new)
     found = idm.problems(copy)
-    assert any(p.startswith(f"{role} ({rel}) : ses actions dans §3.0 ne sont pas les siennes") and action in p
+    assert any(p.startswith(f"{role} ({rel}): its actions in §3.0 are not its own") and action in p
                for p in found), found
     # Its row in §3.0 takes the action, and the map holds again.
     doc = copy / idm.DOC
@@ -292,8 +292,8 @@ def test_a_role_without_its_rows_in_the_table_fails(copy):
     text = doc.read_text(encoding="utf-8")
     doc.write_text("".join(line for line in text.splitlines(keepends=True)
                            if not line.startswith("| **Restore Staging** |")), encoding="utf-8")
-    assert ("Restore Staging (infra/identities/glorfindel-restore-staging.json) : un rôle que le dépôt définit, sans ses "
-            "actions dans §3.0") in idm.problems(copy)
+    assert ("Restore Staging (infra/identities/glorfindel-restore-staging.json): a role the repository defines, without its "
+            "actions in §3.0") in idm.problems(copy)
 
 
 RIGHTS = {
@@ -319,7 +319,7 @@ def test_a_right_the_matrix_does_not_name_fails(copy, case):
     rel, old, new, right = RIGHTS[case]
     _edit(copy / rel, old, new)
     found = idm.problems(copy)
-    assert any(p.startswith(f"{right} ({rel}) : un droit que le dépôt déclare, nommé nulle part") for p in found), found
+    assert any(p.startswith(f"{right} ({rel}): a right the repository declares, named nowhere") for p in found), found
     # Named in the matrix, between backticks, and it holds again.
     _edit(copy / idm.DOC, "### 3.1 Imladris\n", f"Le droit de l'essai : `{right}`.\n\n### 3.1 Imladris\n")
     assert [p for p in idm.problems(copy) if right in p] == []
@@ -340,7 +340,7 @@ def test_every_role_is_read_action_by_action():
 def test_a_register_row_naming_an_unknown_line_fails(copy):
     _edit(copy / idm.DOC, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |",
           "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `cle-inconnue` |")
-    assert any("`cle-inconnue`, absente de la matrice" in p for p in idm.problems(copy))
+    assert any("`cle-inconnue`, absent from the matrix" in p for p in idm.problems(copy))
 
 
 def test_a_line_marked_from_the_repository_must_be_fed_by_a_declaration(copy):
@@ -350,13 +350,13 @@ def test_a_line_marked_from_the_repository_must_be_fed_by_a_declaration(copy):
                 "secrets.CANARY_AZURE_SUBSCRIPTION_ID"):
         _edit(doc, f"| `workflow:canary-azurerm.yml:{key}` | `canari` |",
               f"| `workflow:canary-azurerm.yml:{key}` | `github-token` |")
-    assert "`canari` : marquée « dépôt », mais aucune déclaration du dépôt ne la nourrit" in idm.problems(copy)
+    assert "`canari`: marked “dépôt”, but no declaration of the repository feeds it" in idm.problems(copy)
 
 
 def test_a_planned_line_is_not_declared_yet(copy):
     _edit(copy / idm.DOC, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |",
           "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `totp` |")
-    assert "`totp` : marquée « prévue », mais le dépôt la déclare déjà" in idm.problems(copy)
+    assert "`totp`: marked “prévue”, but the repository declares it already" in idm.problems(copy)
 
 
 @pytest.mark.parametrize("ident", idm.PLANNED)
@@ -370,7 +370,7 @@ def test_a_planned_identity_missing_fails(copy):
     text = doc.read_text(encoding="utf-8")
     doc.write_text("\n".join(line for line in text.splitlines() if not line.startswith("| `graph-dediee`")) + "\n",
                    encoding="utf-8")
-    assert "`graph-dediee` : l'identité prévue manque à la matrice" in idm.problems(copy)
+    assert "`graph-dediee`: the planned identity is missing from the matrix" in idm.problems(copy)
 
 
 def test_every_line_has_its_nine_columns_its_frontier_and_its_source():
@@ -387,20 +387,20 @@ def test_a_line_without_its_frontier_or_with_an_unknown_source_fails(copy):
     _edit(doc, "| §8 | dépôt |", "| la session | dépôt |")
     _edit(doc, "| §4 | à la main |", "| §4 | ailleurs |")
     found = idm.problems(copy)
-    assert "`lecteur-banc` : aucune frontière du modèle de menace (§1 à §9)" in found
-    assert any(p.startswith("`cle-modele` : « ailleurs »") for p in found), found
+    assert "`lecteur-banc`: no boundary of the threat model (§1 to §9)" in found
+    assert any(p.startswith("`cle-modele`: “ailleurs”") for p in found), found
 
 
 def test_a_role_not_named_on_its_lines_fails(copy):
     _edit(copy / "infra/identities/glorfindel-restore-staging.json", '"Name": "Eregion Glorfindel Restore Staging"',
           '"Name": "Eregion Glorfindel Restore Transit"')
-    assert ("infra/identities/glorfindel-restore-staging.json : le rôle « Eregion Glorfindel Restore Transit » "
-            "n'est nommé sur aucune de ses lignes") in idm.problems(copy)
+    assert ("infra/identities/glorfindel-restore-staging.json: the role “Eregion Glorfindel Restore Transit” "
+            "is named on none of its lines") in idm.problems(copy)
 
 
 def test_a_file_the_map_reads_gone_is_said(copy):
     (copy / "team.env.example").unlink()
-    assert idm.problems(copy) == ["team.env.example : introuvable — la carte ne se relit pas sans lui"]
+    assert idm.problems(copy) == ["team.env.example: not found — the map is not read without it"]
 
 
 def test_the_reader_never_reads_a_state_nor_a_secret_file():
@@ -411,7 +411,7 @@ def test_the_reader_never_reads_a_state_nor_a_secret_file():
 
 def test_the_cli_says_the_map_holds_and_fails_on_a_missing_line(copy, capsys):
     assert idm.main(["check"]) == 0
-    assert "tient chaque déclaration" in capsys.readouterr().out
+    assert "holds every declaration" in capsys.readouterr().out
     _append(copy / "infra/orodruin/main.tf", '\nresource "azurerm_role_assignment" "probe" {\n}\n')
     assert idm.main(["check"], repo=copy) == 1
     assert "infra/orodruin:azurerm_role_assignment.probe" in capsys.readouterr().out
@@ -439,3 +439,33 @@ def test_the_map_names_no_real_identifier():
         assert ip.startswith(("127.", "100.64.", "10.", "169.254.", "168.63.")), ip
     # The host is named Imladris, its former name said once at its first mention.
     assert "Imladris (anciennement H0)" in text
+
+
+# ENG1i (#1340): the map is in docs/, which stays French; its headings and its sources are read as written
+# there, and in English too — each English form read as its French one, one test per text read back.
+@pytest.mark.parametrize("english", sorted(idm.SOURCE_WORDS))
+def test_eng1i_a_source_written_in_english_is_read_as_its_french(copy, english):
+    doc = copy / idm.DOC
+    text = doc.read_text(encoding="utf-8")
+    french = idm.SOURCE_WORDS[english]
+    turned = text.replace(f"| {french} |\n", f"| {english} |\n")
+    assert turned != text, french
+    doc.write_text(turned, encoding="utf-8")
+    assert idm.problems(copy) == []
+    assert any(cells[-1] == english for cells in idm.read_matrix(turned).values())
+
+
+@pytest.mark.parametrize("english", sorted(idm.HEADINGS))
+def test_eng1i_a_heading_written_in_english_is_read_as_its_french(copy, english):
+    doc = copy / idm.DOC
+    _edit(doc, f"\n{idm.HEADINGS[english]}\n", f"\n{english}\n")
+    assert idm.problems(copy) == []
+    assert idm.read_matrix(doc.read_text(encoding="utf-8")) and idm.read_register(doc.read_text(encoding="utf-8"))
+
+
+def test_eng1i_a_planned_line_written_in_english_is_still_not_declared_yet(copy):
+    doc = copy / idm.DOC
+    text = doc.read_text(encoding="utf-8")
+    doc.write_text(text.replace("| prévue |\n", "| planned |\n"), encoding="utf-8")
+    _edit(doc, "| `env:EREGION_HARNESS_KEY` | `cle-harnais` |", "| `env:EREGION_HARNESS_KEY` | `cle-harnais`, `totp` |")
+    assert "`totp`: marked “prévue”, but the repository declares it already" in idm.problems(copy)
