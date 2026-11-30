@@ -662,6 +662,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 verrou (`flock` sur `escalations.jsonl.lock`, `response/locks.py::_file_lock`), le
                                 magasin réécrit entier : aucune carte perdue entre écrivains, aucune lecture tronquée
                                 (`tests/unit/test_locks.py`, vrais processus)
+  threshold_raises/<action>.json → CAL1b (#1382) : la dernière remontée du seuil appris d'une action (valeur,
+                                action, base, heure), écrite d'un coup (0600) par la porte de `decide` et la passe de
+                                la watch, jamais en dry-run ; effacée quand la table ne remonte plus, seulement sous
+                                sa base et jamais quand `escalations.jsonl` est absent ; le magasin des cartes
+                                illisible ou absent, le seuil la tient (`glorfindel/threshold_hold.py`)
   recovery_signals/           → SEC3 (V-05) : le `recovery_complete` qu'écrit `glorfindel restore --wait` pour un
                                 `glorfindel respond` plus tard — seul endroit d'où ce signal lève une isolation seul
                                 (`glorfindel/signal_origin.py`) ; plus `runs/recovery/`, que les injecteurs écrivent

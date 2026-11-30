@@ -1147,6 +1147,19 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "g-seuil-appris-tenu",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The learned threshold holds its last raise when the card store is unreadable or absent — max(base, the last raise), the base 0.7 by default, the raise kept on disk at each raise, never in dry-run, removed only under its own base; said; both unreadable or the raise malformed, the base, never lower — and a lowering accepted lapses after 90 days, proposed again on a card while the table holds it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CAL1b"
+   ],
+   "issue": 1382,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-borne-depense",
    "composant": "glorfindel",
    "poste": "g-decider",

@@ -337,7 +337,7 @@ def test_an_acceptance_is_read_only_on_its_card_resolved_and_keyed():
     _write([_card(bench=True) for _ in range(60)])
     [cid] = lt.passe()["cartes"]
     lines, i, e = escalations._one_card(cid)
-    e["threshold"]["acceptee"] = {"at": "2026-11-30T00:00:00+00:00", "note": "by hand"}
+    e["threshold"]["acceptee"] = {"at": datetime.now(timezone.utc).isoformat(), "note": "by hand"}   # CAL1b: dated today
     lines[i] = json.dumps(e)
     escalations._write_lines(lines)
     assert float(lt.for_decision("isolate_vm", BRUTE, 0.7)) == 0.7          # still pending: not accept's

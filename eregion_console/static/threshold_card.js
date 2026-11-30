@@ -30,12 +30,15 @@ function _thresholdCapHtml() {
   const acts = s.actions && typeof s.actions === 'object' ? Object.entries(s.actions).slice(0, 8) : [];
   const rows = acts.map(([a, x]) => {
     const src = String((x && x.source) || '');
-    const color = src === 'raised' ? 'var(--orange)' : src === 'lowered' ? 'var(--green)' : 'var(--dim)';
+    // CAL1b: a raise held while the store is unreadable is a raise; a lowering accepted lapses after 90 days.
+    const color = src === 'raised' || src.startsWith('unreadable · held') ? 'var(--orange)' : src === 'lowered' ? 'var(--green)' : 'var(--dim)';
     const lowering = x && x.lowering !== null && x.lowering !== undefined && src !== 'lowered'
       ? ` · lowering to ${_attr(_thresholdPct(x.lowering))} on a card` : '';
+    const lapsed = x && x.expired && typeof x.expired === 'object'
+      ? ` · the lowering accepted to ${_attr(_thresholdPct(x.expired.to))} lapsed after 90 days` : '';
     return `<div class="cap-item" title="Target ${_attr(_thresholdPct(x && x.target))} of errors; a band needs ${Number(x && x.min_count) || 0} weighted verdicts (bench 1, human 0.8)">`
       + `${_attr(_capActionLabel(a))}: <b>${_attr(_thresholdPct(x && x.applied))}</b> <span style="color:${color}">(${_attr(src)})</span>`
-      + ` · grave ${_attr(_thresholdPct(x && x.applied_grave))}${lowering}</div>`;
+      + ` · grave ${_attr(_thresholdPct(x && x.applied_grave))}${lowering}${lapsed}</div>`;
   }).join('');
   const err = s.error ? `<div class="cap-line" style="color:var(--yellow)">${_attr(s.error)}</div>` : '';
   return `<div class="cap-group"><div class="cap-head">Confidence threshold per action — base ${_attr(_thresholdPct(s.base))}, floor ${_attr(_thresholdPct(s.floor))}</div>`
@@ -49,7 +52,7 @@ function _thresholdNote(e) {
   const bands = (Array.isArray(t.bands) ? t.bands : []).slice(0, 6)
     .map(b => `${_attr(b.band)}: ${Number(b.cards) || 0} card(s), ${Number(b.bench) || 0} of the bench, errors ${Number(b.errors) || 0} of ${Number(b.weight) || 0}`).join(' · ');
   const acc = t.acceptee && typeof t.acceptee === 'object'
-    ? `<div style="font-size:10px;color:var(--green)">accepted ${_attr(String(t.acceptee.at || '').slice(0, 16))} — in force while the base and the verdicts hold it</div>`
+    ? `<div style="font-size:10px;color:var(--green)">accepted ${_attr(String(t.acceptee.at || '').slice(0, 16))} — in force 90 days, while the base and the verdicts hold it</div>`
     : e.status === 'pending'
       ? `<div style="display:flex;gap:5px;margin-top:4px" ${_on('click', 'stop')}><button class="action" title="${_attr(t.action)} then acts alone from ${_attr(_thresholdPct(t.vers))}, never on a grave detection" ${_on('click', 'acceptThreshold', String(e.id))}>✓ Accept ${_attr(_thresholdPct(t.vers))}</button></div>`
       : `<div style="font-size:10px;color:var(--dim)">left: nothing is lowered</div>`;
