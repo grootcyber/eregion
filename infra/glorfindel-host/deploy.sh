@@ -201,7 +201,9 @@ start() {
     [ ! -L runs/glorfindel/queue ] || die "runs/glorfindel/queue est un lien : rien n'est démarré (FS1b)"
     # SEC2b: the client's network the watch reads, the bot's other read-only subdirectory.
     [ ! -L runs/glorfindel/network ] || die "runs/glorfindel/network est un lien : rien n'est démarré (SEC2b)"
-    mkdir -p runs/glorfindel/queue runs/glorfindel/network
+    # CFG5: the configuration's state (its history, what the watch applies), the bot's third one.
+    [ ! -L runs/glorfindel/config ] || die "runs/glorfindel/config is a link: nothing is started (CFG5)"
+    mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config
     # Made by docker for the bot's mount (a CD installed before SEC2b): root's — the watch could never
     # write the client's network there, and every block outside the Internet would stay refused.
     [ -w runs/glorfindel/network ] || die "runs/glorfindel/network n'est pas inscriptible (créé par docker, à root ?) : sudo chown -R \"\$(id -u):\$(id -g)\" runs/glorfindel/network, puis relancer (SEC2b)"

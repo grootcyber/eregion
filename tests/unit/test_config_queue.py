@@ -1,0 +1,659 @@
+"""CFG5 (#1319, docs/design/configuration-console.md §3.3, §4): the configuration asked through the signed queue —
+the console asks, the watch writes; the history; what the watch applies, what it holds until confirmed.
+
+The guards of the lot, each with its test:
+- the watch alone writes the file and its state (the console's route deposits and never writes; the state lives
+  in runs/glorfindel/config/, the console's and the bot's mounts read-only — test_profiles.py holds the mounts);
+- a request on a stale version of the file is refused (``config_changed``), nothing written;
+- each change has its line (the queue's, the CLI's, an edit from outside, a backend removed);
+- the mode works with and without the flag;
+- a change applied is held by the watch without a restart (the RulePoller's exclusions reloaded).
+
+And the decision of 26/11: what relaxes is held until confirmed, whoever writes the file; until CFG6, the queue
+refuses every relaxation but the mode (L2). Keys from fixed seeds, runs/ and the HOME in tmp, no Azure, no model.
+Mutants M8468–M8479 (scripts/mutants/CFG5.py) are measured here.
+"""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
+
+import pytest
+import yaml
+
+import eregion_core.action_queue as aq
+import eregion_core.watch_key as watch_key
+from glorfindel import config, config_applied, config_history, config_requests, queue_watch
+from glorfindel.config_edit import digest
+
+WATCH = watch_key.Signer(bytes(range(32)))
+CONSOLE = watch_key.Signer(bytes(range(40, 72)))
+BOT = watch_key.Signer(bytes(range(80, 112)))
+PINS = {"console": CONSOLE.public, "bot": BOT.public}
+BY = {"via": "console-token", "user": "", "name": "", "session": "0a1b2c3d"}
+FLAGS = {aq.FLAG_ENV: "1", aq.CONFIG_FLAG_ENV: "1"}
+TEXT = """# the client's file — its comments kept
+assets:
+  default_mode: human_only
+  list:
+    - match: vm-a
+      mode: human_only
+exceptions:
+  - asset_pattern: vm-old
+    exclude_all: true
+"""
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    for k, v in FLAGS.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("GLORFINDEL_READ_ONLY", raising=False)
+    monkeypatch.chdir(tmp_path)
+    cfg = tmp_path / "glorfindel-config.yaml"
+    cfg.write_text(TEXT, encoding="utf-8")
+    monkeypatch.setattr(config, "_DEFAULT_PATHS", [cfg])
+    said: list[str] = []
+    q = queue_watch.QueueWatch(WATCH, MagicMock(), root=tmp_path / "runs", pins=PINS, say=said.append, inline=True,
+                               environ=dict(FLAGS), read_only=False)
+    config_applied.reconcile(say=said.append)                  # the watch's first pass: the file applied as it is
+    return {"cfg": cfg, "q": q, "root": tmp_path / "runs", "said": said, "tmp": tmp_path}
+
+
+def _ask(w, op, args, *, base=None, signer=CONSOLE, service="console", **kw) -> dict:
+    doc = aq.new_config_request(signer, service=service, base=base or digest(w["cfg"].read_bytes()), op=op,
+                                args=args, by=BY, **kw)
+    aq.deposit(doc, w["root"])
+    w["q"].poll()
+    return aq.read_receipt(service, doc["id"], root=w["root"], watch_public=WATCH.public)
+
+
+def _lines(**match) -> list[dict]:
+    return [x for x in config_history.read() if all(x.get(k) == v for k, v in match.items())]
+
+
+def _applied() -> dict:
+    return yaml.safe_load(config_applied.read_state()["applied"]["text"]) or {}
+
+
+# ── the kind of request: its fields, its domain, its operations ─────────────────────────────────────
+
+def test_a_request_of_the_configuration_is_its_own_kind_under_its_own_domain():
+    now = datetime.now(timezone.utc)
+    doc = aq.new_config_request(CONSOLE, service="console", base=digest(""), op="set_mode",
+                                args={"vm": "vm-a", "mode": "human_only"}, by=BY, now=now)
+    assert set(doc) == set(aq.CONFIG_FIELDS) and doc["kind"] == aq.KIND_CONFIG
+    assert aq.DOMAIN_CONFIG not in (aq.DOMAIN_REQUEST, aq.DOMAIN_QUEUE)
+    req = aq.verify_config_request(json.dumps(doc), service="console", pins=PINS, now=now, seen=aq.MemorySeen(),
+                                   rate=aq.Rate())
+    assert (req.op, req.args, req.base, req.verb) == ("set_mode", {"vm": "vm-a", "mode": "human_only"}, digest(""),
+                                                      aq.KIND_CONFIG)
+    assert aq.kind_of(json.dumps(doc)) == aq.KIND_CONFIG
+    # signed for an action: never read as a change of the configuration
+    forged = dict(doc)
+    forged["sig"] = CONSOLE.sign(aq.DOMAIN_REQUEST, forged)
+    with pytest.raises(aq.Refused) as r:
+        aq.verify_config_request(json.dumps(forged), service="console", pins=PINS, now=now, seen=aq.MemorySeen(),
+                                 rate=aq.Rate())
+    assert r.value.code == "bad_signature"
+    # a field more, a base that is not a digest: malformed
+    for bad in ({**doc, "card": None}, {**doc, "base": "yesterday"}):
+        with pytest.raises(aq.Refused) as r:
+            aq.verify_config_request(json.dumps(bad), service="console", pins=PINS, now=now, seen=aq.MemorySeen(),
+                                     rate=aq.Rate())
+        assert r.value.code == "malformed"
+
+
+def test_the_operations_are_a_closed_list_and_the_bot_asks_none():
+    now = datetime.now(timezone.utc)
+    assert "migrate" not in aq.CONFIG_OPS and aq.SERVICE_CONFIG_OPS["bot"] == frozenset()
+    for signer, service, op, code in ((CONSOLE, "console", "write_yaml", "unknown_op"),
+                                      (BOT, "bot", "set_mode", "op_not_allowed")):
+        doc = aq.new_config_request(signer, service=service, base=digest(""), op=op, args={}, by=BY, now=now)
+        with pytest.raises(aq.Refused) as r:
+            aq.verify_config_request(json.dumps(doc), service=service, pins=PINS, now=now, seen=aq.MemorySeen(),
+                                     rate=aq.Rate())
+        assert r.value.code == code
+    assert aq.Refused("op_not_allowed").critical
+
+
+def test_the_flag_is_both_queues_and_off_by_default():
+    assert not aq.config_queue_enabled({})
+    assert not aq.config_queue_enabled({aq.CONFIG_FLAG_ENV: "1"})
+    assert not aq.config_queue_enabled({aq.FLAG_ENV: "1", aq.CONFIG_FLAG_ENV: "true"})
+    assert aq.config_queue_enabled(FLAGS)
+
+
+def test_a_request_of_the_configuration_waits_after_every_action():
+    """§4.2.3: the last place in the wait list — a burst of changes never delays an isolation, nor a lift."""
+    import queue as _queue
+    pq: _queue.PriorityQueue = _queue.PriorityQueue()
+    for n, verb in enumerate((aq.KIND_CONFIG, "release_isolation", "isolate_vm", aq.KIND_CONFIG, "block_ip")):
+        pq.put((queue_watch._priority(verb), n, verb))
+    order = [pq.get()[2] for _ in range(5)]
+    assert order == ["isolate_vm", "block_ip", "release_isolation", aq.KIND_CONFIG, aq.KIND_CONFIG]
+
+
+# ── the watch applies: the base, the class, the history ──────────────────────────────────────────
+
+def test_the_mode_asked_by_the_queue_is_written_by_the_watch_with_its_line(world):
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "done" and r["result"]["applied"] is True, r
+    text = world["cfg"].read_text()
+    assert "# the client's file — its comments kept" in text and "vm-b" in text
+    [line] = _lines(op="set_mode")
+    assert line["by"]["via"] == "console-token" and line["by"]["session"] == "0a1b2c3d"
+    assert line["request"] == r["request"] and line["after"] == digest(text) and "+    - match: \"vm-b\"" in line["diff"]
+    assert r["config"] == {"op": "set_mode", "args": {"vm": "vm-b", "mode": "human_only"}, "base": line["before"]}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-b") == "human_only"
+
+
+def test_a_request_on_a_stale_version_of_the_file_is_refused_nothing_written(world):
+    stale = digest(world["cfg"].read_bytes())
+    world["cfg"].write_text(TEXT + "# edited by hand\n", encoding="utf-8")
+    before = world["cfg"].read_bytes()
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"}, base=stale)
+    assert r["state"] == "refused" and r["code"] == "config_changed"
+    assert world["cfg"].read_bytes() == before and not _lines(op="set_mode")
+
+
+def test_a_file_changed_between_the_judgement_and_the_write_is_refused(world, monkeypatch):
+    """The base read again under the file's lock by the write itself: an edit by hand between the watch's
+    judgement and its write is never overwritten."""
+    real = config_requests.judge
+
+    def judged_then_edited(req, path):
+        said = real(req, path)
+        path.write_text(TEXT + "# edited by hand meanwhile\n", encoding="utf-8")
+        return said
+    monkeypatch.setattr(config_requests, "judge", judged_then_edited)
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "refused" and r["code"] == "config_changed"
+    assert "vm-b" not in world["cfg"].read_text() and "meanwhile" in world["cfg"].read_text()
+
+
+def test_a_mode_asked_by_the_queue_never_lets_a_relaxation_held_on_its_entry_through(world):
+    """L2 (the review's P2): vm-a's priority lowered by hand (essential to quiet) is held; a request on vm-a's mode
+    applies its operation to the applied configuration — the priority held stays held, never taken with it."""
+    world["cfg"].write_text("assets:\n  default_mode: human_only\n  list:\n    - match: vm-a\n      mode: human_only\n"
+                            "      priority: essential\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    world["cfg"].write_text("assets:\n  default_mode: human_only\n  list:\n    - match: vm-a\n      mode: human_only\n"
+                            "      priority: quiet\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})
+    assert r["state"] == "done" and r["result"]["applied"] is True, r        # its operation, applied
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.level_of("vm-a") == "essential"
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive"})        # the mode alone goes through
+    cfg = config.load_glorfindel_config()
+    assert cfg.autonomy.resolve("vm-a") == "non_disruptive" and cfg.autonomy.level_of("vm-a") == "essential"
+
+
+def test_an_edit_by_hand_after_the_write_is_never_taken_for_confirmed(world, monkeypatch):
+    """The request confirms its operation only while the file is the one the watch wrote: an edit by hand between
+    the write and the watch's pass leaves the mode bolder held, as any relaxation."""
+    real = config.edit_config
+
+    def written_then_edited(path, op, **kw):
+        out = real(path, op, **kw)
+        path.write_text(path.read_text() + "  - asset_pattern: vm-dev\n    exclude_all: true\n", encoding="utf-8")
+        return out
+    monkeypatch.setattr(config, "edit_config", written_then_edited)
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive"})
+    assert r["state"] == "done" and r["result"]["applied"] is False, r
+    assert {h["unit"] for h in config_applied.read_state()["held"]} == {"entry:vm-a", "exceptions:vm-dev"}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_the_author_of_a_line_is_the_service_the_queue_verified(world):
+    """The review's P4: a request of the console that says it comes from the CLI is written as the console's."""
+    doc = aq.new_config_request(CONSOLE, service="console", base=digest(world["cfg"].read_bytes()), op="set_mode",
+                                args={"vm": "vm-b", "mode": "human_only"}, by={**BY, "via": "cli"})
+    aq.deposit(doc, world["root"])
+    world["q"].poll()
+    [line] = _lines(op="set_mode")
+    assert line["by"] == {"via": "console-token", "user": "", "name": "", "session": "0a1b2c3d"}
+    assert line["request"] == doc["id"]
+
+
+def test_until_cfg6_the_queue_refuses_every_relaxation_but_the_mode(world):
+    """L2: an exclusion relaxes — refused, nothing written; one removed tightens — applied; a mode bolder
+    passes (the readiness shown first by the console, the watch's gate after)."""
+    before = world["cfg"].read_bytes()
+    r = _ask(world, "exclude", {"vm": "vm-dev", "rules": "all", "reason": "dev"})
+    assert r["state"] == "refused" and r["code"] == "confirmation_missing"
+    assert world["cfg"].read_bytes() == before
+    r = _ask(world, "never_block_add", {"address": "203.0.113.9"})              # public: relaxes (Q10)
+    assert r["code"] == "confirmation_missing"
+    assert _ask(world, "unexclude", {"vm": "vm-old"})["state"] == "done"
+    assert "vm-old" not in world["cfg"].read_text()
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive"})
+    assert r["state"] == "done" and r["result"]["class"] == "relax" and r["result"]["applied"] is True
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+
+
+def test_the_watch_without_the_flag_takes_no_request_of_the_configuration(world, monkeypatch):
+    world["q"].environ = {aq.FLAG_ENV: "1"}
+    before = world["cfg"].read_bytes()
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "refused" and r["code"] == "guard" and aq.CONFIG_FLAG_ENV in r["reason"]
+    assert world["cfg"].read_bytes() == before
+
+
+def test_a_watch_read_only_takes_no_change(world):
+    world["q"].read_only = True
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "refused" and r["code"] == "read_only"
+
+
+def test_a_file_the_watch_cannot_write_refuses_and_says_the_mount(world, monkeypatch):
+    monkeypatch.setattr(config_requests, "writable", lambda path: False)
+    r = _ask(world, "set_mode", {"vm": "vm-b", "mode": "human_only"})
+    assert r["state"] == "refused" and "EREGION_CONFIG_WATCH_MOUNT=rw" in r["reason"]
+
+
+def test_five_vms_to_human_only_within_ten_minutes_is_said_loud(world):
+    """Q11 over time (Jonathan, 24/11): over several requests of the console."""
+    text = "assets:\n  default_mode: human_only\n  list:\n" + "".join(
+        f"    - match: vm-{i}\n      mode: non_disruptive\n" for i in range(5))
+    world["cfg"].write_text(text, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append, confirmed=frozenset(f"entry:vm-{i}" for i in range(5)))
+    loud = [_ask(world, "set_mode", {"vm": f"vm-{i}", "mode": "human_only"})["result"]["loud"] for i in range(5)]
+    assert loud[:4] == [None] * 4 and loud[4] == "response disarmed on 5 VMs within 10 minutes"
+
+
+# ── the history: each change its line ────────────────────────────────────────────────────────────
+
+def test_the_cli_writes_its_line(world):
+    config.set_asset_mode("vm-c", "non_disruptive", by="cli")
+    [line] = _lines(op="set_mode")
+    assert line["by"]["via"] == "cli" and line["class"] == "relax" and line["args"] == {"vm": "vm-c",
+                                                                                         "mode": "non_disruptive"}
+    config_applied.reconcile(say=world["said"].append)
+    assert not _lines(**{"kind": "change"})[1:], "the CLI's write is never taken for an edit from outside"
+
+
+def test_an_edit_from_outside_is_seen_said_and_written(world):
+    world["cfg"].write_text(TEXT.replace("vm-old", "vm-older"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    [line] = [x for x in config_history.read() if x["by"]["via"] == "outside"]
+    assert line["class"] == "relax" and "-  - asset_pattern: vm-old" in line["diff"]
+    assert any("changed outside the console" in s for s in world["said"])
+    config_applied.reconcile(say=world["said"].append)
+    assert len([x for x in config_history.read() if x["by"]["via"] == "outside"]) == 1      # said once
+
+
+def test_a_backend_removed_has_its_line_classed_relax(world):
+    with_backend = TEXT + "monitoring_backends:\n  - name: law-main\n    type: azure_monitor\n    workspace_id: w-1\n"
+    world["cfg"].write_text(with_backend, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    world["cfg"].write_text(TEXT, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    line = [x for x in config_history.read() if x["by"]["via"] == "outside"][-1]
+    assert line["backends_removed"] == ["law-main"] and line["class"] == "relax" and line["at"]
+
+
+def test_the_history_is_written_in_the_watchs_directory_only(world):
+    assert config_history.history_path().parent == world["tmp"] / "runs" / "glorfindel" / "config"
+    assert config_applied.applied_path().parent == config_history.history_path().parent
+    from eregion_core import runs_layout
+    assert config_history.STORE_PARTS == ("config",) and "config" in runs_layout._DIRS[runs_layout.GLORFINDEL]
+    # where the module writes outside the tests: the watch's directory of runs/, never ~/.glorfindel
+    from pathlib import Path
+    assert config_history.default_dir() == Path("runs") / "glorfindel" / "config"
+
+
+# ── what relaxes is held until confirmed, whoever writes ─────────────────────────────────────────
+
+def test_a_relaxation_by_hand_is_held_and_what_tightens_applies_at_once(world):
+    """One edit by hand, mixed: vm-a bolder and vm-dev excluded (both relax: held, the old values applied), vm-old's
+    exclusion removed (it tightens: applied at once)."""
+    world["cfg"].write_text("""assets:
+  default_mode: human_only
+  list:
+    - match: vm-a
+      mode: non_disruptive
+exceptions:
+  - asset_pattern: vm-dev
+    exclude_all: true
+""", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    held = {h["unit"] for h in config_applied.read_state()["held"]}
+    assert held == {"entry:vm-a", "exceptions:vm-dev"}
+    cfg = config.load_glorfindel_config()
+    assert cfg.autonomy.resolve("vm-a") == "human_only"                       # the old value stays applied
+    assert not cfg.is_excluded("vm-dev", "any-rule") and not cfg.is_excluded("vm-old", "any-rule")   # vm-old: tightened
+    assert any("2 relaxation(s) held until confirmed" in x for x in world["said"])
+
+
+def test_a_relaxation_is_applied_once_confirmed_at_the_cli(world):
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert CliRunner().invoke(cli, ["config", "held"]).output.startswith("entry:vm-a")
+    assert CliRunner().invoke(cli, ["config", "confirm", "vm-a", "--reason", "x"]).exit_code != 0   # its unit, typed
+    res = CliRunner().invoke(cli, ["config", "confirm", "entry:vm-a", "--reason", "on call tonight"])
+    assert res.exit_code == 0, res.output
+    config_applied.reconcile(say=world["said"].append)
+    assert config_applied.read_state()["held"] == []
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    assert CliRunner().invoke(cli, ["config", "confirm", "entry:vm-z", "--reason", "x"]).exit_code != 0
+
+
+def test_a_confirmation_at_the_cli_confirms_one_unit_never_every_unit_of_a_name(world):
+    """vm-a bolder and vm-a excluded, both held: confirming the mode leaves the exclusion held."""
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+                            + "  - asset_pattern: vm-a\n    exclude_all: true\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert {h["unit"] for h in config_applied.read_state()["held"]} == {"entry:vm-a", "exceptions:vm-a"}
+    assert CliRunner().invoke(cli, ["config", "confirm", "entry:vm-a", "--reason", "on call"]).exit_code == 0
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["exceptions:vm-a"]
+    cfg = config.load_glorfindel_config()
+    assert cfg.autonomy.resolve("vm-a") == "non_disruptive" and not cfg.is_excluded("vm-a", "r")
+
+
+def _confirm(unit: str) -> None:
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    res = CliRunner().invoke(cli, ["config", "confirm", unit, "--reason", "wanted"])
+    assert res.exit_code == 0, res.output
+
+
+def test_a_confirmation_never_replays_after_a_tightening_of_its_mode(world):
+    """The review's P11: vm-a bolder by hand, confirmed at the CLI, applied; then the emergency gesture to human_only
+    by the console; then the file put back to the confirmed bytes, within the hour — held again, never applied by
+    the old confirmation: it was bound to the applied configuration it was typed for."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("entry:vm-a")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    assert _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})["state"] == "done"
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_a_confirmed_exclusion_removed_then_written_back_is_held_again(world):
+    with_dev = TEXT + "  - asset_pattern: vm-dev\n    exclude_all: true\n"
+    world["cfg"].write_text(with_dev, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("exceptions:vm-dev")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().is_excluded("vm-dev", "r")
+    assert _ask(world, "unexclude", {"vm": "vm-dev"})["state"] == "done"
+    assert not config.load_glorfindel_config().is_excluded("vm-dev", "r")
+    world["cfg"].write_text(with_dev, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["exceptions:vm-dev"]
+    assert not config.load_glorfindel_config().is_excluded("vm-dev", "r")
+
+
+def test_a_confirmation_typed_during_a_loss_never_lives_again_after_a_second_loss(world):
+    """The review's Q2b: confirmed during a loss of applied.json, applied, tightened by the console, the file put back
+    by hand; then applied.json lost again within the hour — the prudent default gives the same applied digest,
+    but the unit is held anew (a new `since`): the old confirmation is dead, two passes after too."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append, confirmed=frozenset({"entry:vm-a"}))
+    config_applied.applied_path().unlink()
+    config_applied.reconcile(say=world["said"].append)
+    lost_digest = config_applied.read_state()["applied"]["digest"]
+    _confirm("entry:vm-a")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
+    assert _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})["state"] == "done"
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    config_applied.applied_path().unlink()
+    config_applied.reconcile(say=world["said"].append)
+    assert config_applied.read_state()["applied"]["digest"] == lost_digest      # the same applied digest again
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_a_confirmation_is_for_the_applied_configuration_the_human_saw(world):
+    """Bound to the applied configuration it was typed for: vm-a held and confirmed; before the watch's pass, the file
+    changes (vm-old's exclusion removed: it tightens, applied) — vm-a still held, the same `since`; then the file put
+    back to the confirmed bytes. The applied configuration is no longer the one the human saw: vm-a stays held."""
+    bold = TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    _confirm("entry:vm-a")
+    world["cfg"].write_text(bold.replace("  - asset_pattern: vm-old\n    exclude_all: true\n", ""), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    world["cfg"].write_text(bold, encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert "entry:vm-a" in {h["unit"] for h in config_applied.read_state()["held"]}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_a_confirmation_dated_ahead_of_the_watchs_clock_is_never_taken(world):
+    """The review's P17: a line `confirm` dated ten years ahead is no confirmation, now nor in a month."""
+    from datetime import timedelta
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    state = config_applied.read_state()
+    text = world["cfg"].read_text()
+    config_history.append(config_history.line(
+        by="cli", before_text=text, after_text=text, kind="confirm", now=datetime.now(timezone.utc) + timedelta(days=3650),
+        op={"op": "", "args": {"unit": "entry:vm-a", "reason": "x"}}, applied=state["applied"]["digest"],
+        since=state["held"][0]["since"]))
+    config_applied.reconcile(say=world["said"].append, now=datetime.now(timezone.utc) + timedelta(days=30))
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_without_the_flag_nothing_is_held_and_the_change_is_still_said(world, monkeypatch):
+    monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert config_applied.read_state()["held"] == [] and config_applied.applied_text() is None
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"      # read from the file
+    assert [x["class"] for x in config_history.read() if x["by"]["via"] == "outside"] == ["relax"]
+
+
+def test_the_applied_configuration_lost_is_never_replaced_by_the_file(world):
+    world["cfg"].write_text(TEXT.replace("default_mode: human_only", "default_mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    config_applied.applied_path().unlink()
+    config_applied.reconcile(say=world["said"].append)
+    state = config_applied.read_state()
+    assert state["lost"] and "key:assets.default_mode" in {h["unit"] for h in state["held"]}
+    assert config.load_glorfindel_config().autonomy.default == "human_only"
+    assert any("applied configuration is lost" in s for s in world["said"])
+    assert [x["kind"] for x in config_history.read() if x["kind"] in ("first", "lost")] == ["first", "lost"]
+
+
+@pytest.mark.parametrize("damage", ["removed", "corrupted", "unwritable"])
+def test_without_the_applied_configuration_the_readers_take_the_prudent_default(world, monkeypatch, damage):
+    """The review's P3 and P8: once installed, an applied.json removed or unreadable — or one the watch cannot write
+    again — never hands the file to the readers: the prudent default, never the relaxation of the file."""
+    world["cfg"].write_text(TEXT.replace("default_mode: human_only", "default_mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.default == "human_only"            # held
+    if damage == "corrupted":
+        config_applied.applied_path().write_text("{not json", encoding="utf-8")
+    else:
+        config_applied.applied_path().unlink()
+    if damage == "unwritable":
+        def refused(*a, **k):
+            raise PermissionError(13, "Permission denied")
+        monkeypatch.setattr(config_applied, "_write", refused)
+        with pytest.raises(OSError):
+            config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.default == "human_only"
+    assert config_applied.applied_text() == ""
+    for p in (config_applied.marker_path(), config_history.store_dir() / config_applied.RUNS_MARKER):
+        p.unlink()
+    assert config_applied.applied_text() is None             # never installed: the file, as at the first reading
+
+
+def test_a_file_refused_falls_to_the_prudent_side_as_before(world):
+    world["cfg"].write_text("assets: [\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert config_applied.read_state()["file"]["state"] == "refused"
+    with pytest.raises(config.ConfigError):
+        config.load_glorfindel_config()
+
+
+# ── held without a restart: the RulePoller's exclusions reloaded ─────────────────────────────────
+
+def test_a_change_applied_reloads_the_pollers_exclusions(world):
+    from glorfindel.watch.rules import Rules
+    rules = Rules(MagicMock(), None, dry_run=True, mode_override=None)
+    rules._rule_poller = MagicMock(_registry=object(), _cfg=config.load_glorfindel_config())
+    config_applied.on_change(rules.reload)
+    assert rules._rule_poller._cfg.is_excluded("vm-old", "r")
+    assert _ask(world, "unexclude", {"vm": "vm-old"})["state"] == "done"
+    assert not rules._rule_poller._cfg.is_excluded("vm-old", "r") and not rules.cfg.is_excluded("vm-old", "r")
+
+
+# ── the console: it asks, never writes ───────────────────────────────────────────────────────────
+
+@pytest.fixture
+def console(world, monkeypatch):
+    from fastapi.testclient import TestClient
+    from eregion_console import api
+    from .console_client import console as _console
+    monkeypatch.setattr(api, "_RUNS", world["root"])
+    monkeypatch.setattr(aq, "load_service_key", lambda service: CONSOLE)
+    monkeypatch.setenv("GLORFINDEL_READ_ONLY", "0")
+    assert TestClient
+    return _console()
+
+
+def test_the_console_with_the_flag_deposits_and_never_writes_the_file(world, console, monkeypatch):
+    monkeypatch.setattr("glorfindel.config.set_asset_mode", lambda *a, **k: pytest.fail("the console wrote the file"))
+    before = world["cfg"].read_bytes()
+    d = console.post("/api/autonomy/vm-b", json={"mode": "human_only"}).json()
+    assert d["pending"] and d["via"] == "queue", d
+    assert world["cfg"].read_bytes() == before
+    [doc] = [json.loads(p.read_text()) for p in (world["root"] / "console" / "queue").glob("*.json")]
+    assert doc["kind"] == aq.KIND_CONFIG and doc["base"] == digest(before) and doc["op"] == "set_mode"
+    world["q"].poll()                                               # the watch takes it: the watch writes
+    assert "vm-b" in world["cfg"].read_text()
+    got = console.get(f"/api/queue/{d['request']}").json()
+    assert got["ok"] and got["result"]["applied"], got
+    h = console.get("/api/config/history").json()
+    assert h["queue"]["on"] and h["lines"][0]["op"] == "set_mode" and h["lines"][0]["via"] == "console-token"
+
+
+def test_the_console_without_the_flag_writes_the_mode_as_before(world, console, monkeypatch):
+    monkeypatch.delenv(aq.CONFIG_FLAG_ENV)
+    d = console.post("/api/autonomy/vm-b", json={"mode": "human_only"}).json()
+    assert d["ok"] and "pending" not in d, d
+    assert "vm-b" in world["cfg"].read_text()
+    assert not list((world["root"] / "console" / "queue").glob("*.json")) if (world["root"] / "console" / "queue").exists() else True
+    config_applied.reconcile(say=world["said"].append)                # L5: the watch sees it, outside
+    assert [x["by"]["via"] for x in config_history.read() if x["kind"] == "change"] == ["outside"]
+
+
+def test_the_default_mode_through_the_queue(world, console):
+    d = console.patch("/api/config/autonomy/default", json={"mode": "human_only"}).json()
+    assert d["pending"] and d["op"] == "set_default_mode", d
+    assert console.patch("/api/config/autonomy/default", json={"mode": "full_auto"}).json()["error"]
+
+
+def test_the_configurations_directory_is_made_before_compose_mounts_it():
+    """Left to docker, the bot's mount would make runs/glorfindel/config as root: the watch could no longer write
+    its history there. Made by the operator first — on a workstation, for a team, on Imladris."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    make = (root / "Makefile").read_text(encoding="utf-8")
+    deploy = (root / "infra" / "glorfindel-host" / "deploy.sh").read_text(encoding="utf-8")
+    start = deploy.split("\nstart() {", 1)[1].split("\n}", 1)[0]
+    assert start.index("runs/glorfindel/config") < start.index("docker compose --profile bot up")
+    assert "runs/glorfindel/config" in make.split("RUNS_DIRS =", 1)[1].split("\n#", 1)[0]
+    team = make.split("\nteam-start:", 1)[1].split("\n\n", 1)[0]
+    assert team.index('mkdir -p "$(TEAM_DIR)/runs/glorfindel/config"') < team.index("up -d watch war-room")
+
+
+def test_the_page_follows_the_mode_through_the_queue_and_shows_the_changes():
+    """The page: each change of the mode followed to its receipt (`_settled`), the section « Changes » drawn from
+    the route, each value through `_attr` (test_console_escaping.py reads every line)."""
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
+    js = (static / "glorfindel.js").read_text(encoding="utf-8")
+    for route in ("/api/autonomy/", "/api/activate/", "/api/config/autonomy/default"):
+        before, after = js.split(route, 1)
+        around = before[-120:] + after[:400]
+        assert "_settled(" in around and "_modeSaid(d," in around, route
+    page = (static / "config_changes.js").read_text(encoding="utf-8")
+    assert "fetch('/api/config/history?limit=30')" in page
+    assert '<script src="/static/config_changes.js"></script>' in (static / "glorfindel.html").read_text()
+
+
+# ── the review's P9: each refusal of a request of the configuration ────────────────────────────────
+
+def _verify(doc, service="console", seen=None, rate=None, now=None):
+    try:
+        aq.verify_config_request(doc if isinstance(doc, (bytes, str)) else json.dumps(doc), service=service, pins=PINS,
+                                 now=now or datetime.now(timezone.utc), seen=seen or aq.MemorySeen(),
+                                 rate=rate or aq.Rate())
+        return "ok"
+    except aq.Refused as r:
+        return r.code
+
+
+def _signed(**kw):
+    from datetime import timedelta
+    signer = kw.pop("signer", CONSOLE)
+    if "ago" in kw:
+        kw["now"] = datetime.now(timezone.utc) - timedelta(seconds=kw.pop("ago"))
+    return aq.new_config_request(signer, service=kw.pop("service", "console"), base=digest(""), op="set_mode",
+                                 args=kw.pop("args", {"vm": "vm-a", "mode": "human_only"}), by=BY, **kw)
+
+
+@pytest.mark.parametrize("case, code", [
+    ("replayed", "replayed"), ("unknown_key", "unknown_key"), ("wrong_service", "wrong_service"),
+    ("expired", "expired"), ("too_long", "too_long"), ("rate_limited", "rate_limited"),
+    ("too_large", "malformed"), ("args_changed", "bad_signature"), ("unsigned", "unsigned"),
+    ("read_as_an_action", "malformed"),
+])
+def test_each_refusal_of_a_request_of_the_configuration(case, code):
+    seen, rate = aq.MemorySeen(), aq.Rate()
+    if case == "replayed":
+        doc = _signed()
+        assert _verify(doc, seen=seen) == "ok"
+        got = _verify(doc, seen=seen)
+    elif case == "unknown_key":
+        got = _verify(_signed(signer=watch_key.Signer(bytes(range(120, 152)))))
+    elif case == "wrong_service":
+        got = _verify(_signed(signer=BOT, service="bot"), service="console")
+    elif case == "expired":
+        got = _verify(_signed(ago=200))
+    elif case == "too_long":
+        got = _verify(_signed(lifetime_s=600))
+    elif case == "rate_limited":
+        one = aq.Rate(per_min=1)
+        assert _verify(_signed(), rate=one) == "ok"
+        got = _verify(_signed(), rate=one)
+    elif case == "too_large":
+        got = _verify(_signed(args={"vm": "x" * 5000, "mode": "human_only"}))
+    elif case == "args_changed":
+        doc = _signed()
+        doc["args"] = {"vm": "vm-a", "mode": "non_disruptive"}
+        got = _verify(doc)
+    elif case == "unsigned":
+        got = _verify({k: v for k, v in _signed().items() if k != "sig"})
+    else:
+        try:
+            aq.verify_request(json.dumps(_signed()), service="console", pins=PINS, now=datetime.now(timezone.utc),
+                              seen=seen, rate=rate)
+            got = "ok"
+        except aq.Refused as r:
+            got = r.code
+    assert got == code

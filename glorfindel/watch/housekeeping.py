@@ -18,6 +18,7 @@ import time
 from glorfindel.terminal import outside as _outside, say_failure as _say_failure
 from glorfindel.watch import passes
 from glorfindel.watch.breaker_tasks import BreakerTasks
+from glorfindel.watch.config_tasks import ConfigTasks
 from glorfindel.watch.dossier_tasks import DossierTasks
 from glorfindel.watch.local_reads import LocalReads
 from glorfindel.watch.log_tasks import LogTasks
@@ -25,7 +26,7 @@ from glorfindel.watch.name_tasks import NameTasks
 from glorfindel.watch.passes import Solo, interval_s
 
 
-class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks):
+class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, ConfigTasks):
     """The watch's periodic tasks and the memory they keep between passes. `emit` hands a
     recovery_complete to its VM's queue; `say_channel` says a line of the runs/ channel."""
 

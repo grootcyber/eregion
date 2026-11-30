@@ -219,10 +219,14 @@ def migrate(to: str, path: str | None, yes: bool) -> None:
     if not yes and not click.confirm(f"Write {cfg_path}?", default=False):
         raise click.Abort()
     try:
-        out = edit_config(cfg_path, op, base=digest(raw), vms=[])
+        out = edit_config(cfg_path, op, base=digest(raw), vms=[], by="cli")
     except EditRefused as exc:
         raise click.ClickException(f"{cfg_path}: {exc}") from None
     except OSError as exc:              # a config mounted read-only (EROFS), or not ours to write (EACCES)
         raise click.ClickException(f"{cfg_path} can't be written ({exc.strerror or type(exc).__name__}): nothing "
                                    "is written (a config mounted read-only, as in the watch's container, is migrated elsewhere)") from None
     click.echo(f"written: {cfg_path} ({out['before'][:15]}… → {out['after'][:15]}…), class {out['class']}")
+
+
+# CFG5 (#1319): `glorfindel config history`, `held` and `confirm`, on the same group.
+from glorfindel import config_cli  # noqa: E402,F401

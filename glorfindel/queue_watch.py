@@ -101,7 +101,10 @@ def _vm(resource_id: str) -> str:
 
 
 def _priority(verb: str) -> int:
-    """0 for what contains, 1 for what lifts: a lift never passes before a containment."""
+    """0 for what contains, 1 for what lifts: a lift never passes before a containment. CFG5: 2 for a request
+    of the configuration — last, after everything else: a burst of changes never delays an isolation."""
+    if verb == aq.KIND_CONFIG:
+        return 2
     return 0 if verb in CONTAIN else 1
 
 
@@ -172,6 +175,8 @@ class QueueWatch:
             "verification": _plain(verification) if verification is not None else None,
             "at": _iso(now or datetime.now(timezone.utc)),
         }
+        if isinstance(request, aq.ConfigRequest):        # CFG5: what it asked of the configuration
+            body["config"] = {"op": request.op, "args": _plain(request.args, 2048), "base": request.base}
         doc = aq.sign_watch("receipt", body, self.signer)
         path = aq.receipt_path(service, request_id, self.root)
         path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -270,6 +275,8 @@ class QueueWatch:
                 data = aq.read_request(path)
             except FileNotFoundError:
                 raise aq.Refused("malformed", "gone before it was read") from None
+            if aq.kind_of(data) == aq.KIND_CONFIG:              # CFG5: a request of the configuration
+                return self._judge_config(service, request_id, data, now)
             req = aq.verify_request(data, service=service, pins=self.pins, now=now, seen=self.seen, rate=self.rate)
             if req.id != request_id:
                 raise aq.Refused("malformed", "its name is not its nonce")
@@ -286,7 +293,7 @@ class QueueWatch:
         except _Guard as g:
             return self._refuse(service, request_id, req, aq.Refused("guard", str(g)), now)
         accepted = self._receipt(service, request_id, "accepted", request=req, now=now)
-        self.say(f"file d'actions : {service} demande {req.verb} sur {_vm(req.resource_id)} — acceptée")
+        self.say(f"action queue: the {service} asks {req.verb} on {_vm(req.resource_id)} — accepted")
         item = (service, req, card, proposal, ctx)
         if self.inline:
             return self._take(item, now)
@@ -311,7 +318,7 @@ class QueueWatch:
         with self._lock:
             workers = list(self._workers)
         for _ in workers:
-            self._backlog.put((2, next(self._arrival), None))
+            self._backlog.put((3, next(self._arrival), None))
 
     def _work(self) -> None:
         while True:
@@ -341,6 +348,8 @@ class QueueWatch:
         consumed — one proposal, one execution — then run."""
         service, req, card, proposal, ctx = item
         now = now or self.clock()
+        if isinstance(req, aq.ConfigRequest):
+            return self._run_config(service, req, now)
         try:
             if now >= req.expires_at:
                 raise aq.Refused("no_slot", f"{aq.REFUSALS['no_slot']} (waited past its end of life, "
@@ -394,6 +403,57 @@ class QueueWatch:
                                source="real")
         except Exception as exc:
             self.say(f"file d'actions : carte non écrite ({exc})")
+
+    # ── CFG5: a request of the configuration (glorfindel/config_requests.py) ─────────
+
+    def _judge_config(self, service: str, request_id: str, data: bytes, now: datetime) -> dict:
+        """§2.8 for a request of the configuration (aq.verify_config_request), then what the watch refuses before
+        the wait list: the configuration's queue off here (EREGION_CONFIG_QUEUE), a watch read-only, a wait list
+        full. Accepted: last in the wait list (``_priority``)."""
+        req = None
+        try:
+            req = aq.verify_config_request(data, service=service, pins=self.pins, now=now, seen=self.seen,
+                                           rate=self.rate)
+            if request_id != req.id:
+                raise aq.Refused("malformed", "its name is not its nonce")
+            if not aq.config_queue_enabled(self.environ):
+                raise aq.Refused("guard", f"the watch does not take requests of the configuration "
+                                          f"({aq.CONFIG_FLAG_ENV} is not 1)")
+            if self.read_only:
+                raise aq.Refused("read_only")
+            if self._backlog.qsize() >= BACKLOG and not self.inline:
+                raise aq.Refused("busy", f"{BACKLOG} requests waiting: nothing is run — ask again in a moment")
+        except aq.Refused as r:
+            return self._refuse(service, request_id, req, r, now)
+        receipt = self._receipt(service, request_id, "accepted", request=req, now=now)
+        self.say(f"action queue: the {service} asks {req.op} of the configuration — accepted")
+        item = (service, req, None, None, {})
+        if self.inline:
+            return self._take(item, now)
+        self._backlog.put_nowait((_priority(aq.KIND_CONFIG), next(self._arrival), item))
+        self._serve()
+        return receipt
+
+    def _run_config(self, service: str, req: aq.ConfigRequest, now: datetime) -> dict:
+        """Its turn come: refused when its life ended while it waited (``no_slot``), else applied by the watch
+        alone — the base, the operation, its class, the write, the history, the applied configuration. Never
+        raises."""
+        from glorfindel import config_requests
+        try:
+            if req.expires_at <= now:
+                raise aq.Refused("no_slot", f"{aq.REFUSALS['no_slot']} (waited past its end of life)")
+            state, result, verification, reason = config_requests.run(req, now=now, say=self.say)
+        except aq.Refused as r:
+            return self._refuse(service, req.id, req, r, now)
+        except Exception as exc:
+            state, result, verification, reason = "failed", None, None, f"{type(exc).__name__}: {str(exc)[:300]}"
+        self.say(f"action queue: the {service}'s {req.op} → {state}" + (f" ({reason[:200]})" if reason else ""))
+        try:
+            return self._receipt(service, req.id, state, request=req, result=result, verification=verification,
+                                 reason=reason)
+        except Exception as exc:
+            self.say(f"action queue: receipt {req.id[:8]} not written ({exc})")
+            return {}
 
     # ── Step 10, the attachment ──────────────────────────────────────────────────────
 

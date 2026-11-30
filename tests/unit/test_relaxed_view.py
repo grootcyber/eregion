@@ -616,8 +616,8 @@ def _body(head: str) -> str:
 
 def test_the_config_page_shows_the_view_read_from_the_route():
     page = _body("async function refreshConfig() {")
-    assert "await Promise.all([fetch('/api/config'), _fetchRelaxed()]);" in page
-    assert "      ${_relaxedConfig()}\n\n      ${_sectionsConfig()}\n" in page
+    assert "await Promise.all([fetch('/api/config'), _fetchRelaxed(), _fetchConfigHistory()]);" in page
+    assert "      ${_relaxedConfig()}\n\n      ${_changesConfig()}\n\n      ${_sectionsConfig()}\n" in page   # CFG5
     assert "const r = await fetch('/api/config/relaxed');" in _body("async function _fetchRelaxed() {")
 
 

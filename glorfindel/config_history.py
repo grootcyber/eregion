@@ -1,0 +1,203 @@
+"""CFG5 (#1319): the history of glorfindel-config.yaml — one line per change, in the watch's own directory
+(docs/design/configuration-console.md §3.4, §4.3).
+
+``runs/glorfindel/config/history.jsonl``: written by the watch, and by the CLI that runs in its container
+(the same directory) — never by the console, which mounts ``runs/glorfindel`` read-only, nor by the bot,
+which mounts ``runs/glorfindel/config`` read-only. A console taken can neither forge an author, a reason nor
+a date there, nor hide a change it made.
+
+A line (``line``):
+
+- ``at``, ``by`` (``via``: ``console-token`` with its session, ``cli``, ``outside`` for an edit the watch saw
+  and no writer noted, ``watch`` for what the watch did itself: the first reading, the configuration lost),
+  ``request`` (the queue's id, or ""), ``kind`` (``change``, ``confirm``, ``first``, ``lost``);
+- ``op`` and ``args`` — **they are what counts**: ``previous`` the entry aimed at as it was before; ``diff``
+  serves the display only, **it is never applied**;
+- ``class``, ``latent``, ``reasons`` (glorfindel/config_class.py, from the two texts alone), ``loud``;
+- ``before`` and ``after``, the digests of the file (glorfindel/config_edit.py, ``digest``);
+- ``backends_removed``: the detection backends a change takes away (CFG3b, Jonathan 24/11: a removal is a
+  change, not a state — the view « Relaxed » has no line of it; this history has, classed « relax »).
+
+The journal is bounded: past MAX_BYTES, it is renamed ``history.1.jsonl`` (one generation kept) and begun
+again. Appended under an exclusive lock, one line in one write.
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from eregion_core import runs_layout
+
+STORE_PARTS = ("config",)
+NAME = "history.jsonl"
+MAX_BYTES = 2 * 1024 * 1024
+DIFF_MAX = 8 * 1024
+READ_MAX = 1024 * 1024        # the tail read back (the console, the watch's confirmations)
+KINDS = ("change", "confirm", "first", "lost")
+CLI = {"via": "cli", "user": "", "name": "", "session": ""}
+
+
+def default_dir() -> Path:
+    """runs/glorfindel/config/, from the working directory as every reader of runs/ — the watch's own directory,
+    never ~/.glorfindel, which the console writes."""
+    return runs_layout.dir_of(runs_layout.GLORFINDEL).joinpath(*STORE_PARTS)
+
+
+_DIR = default_dir()                 # the tests point it at tmp
+
+
+def store_dir() -> Path:
+    """runs/glorfindel/config/ — the watch's own directory of the configuration (SEC18)."""
+    return _DIR
+
+
+def history_path() -> Path:
+    return _DIR / NAME
+
+
+def now_iso(now: datetime | None = None) -> str:
+    return (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def diff(before: str, after: str, name: str = "glorfindel-config.yaml") -> str:
+    """The unified diff shown beside a line — bounded, never applied."""
+    text = "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True), name, name, n=1))
+    return text if len(text) <= DIFF_MAX else text[:DIFF_MAX] + "\n… (cut)\n"
+
+
+def by_of(by) -> dict:
+    """``by`` as a line holds it: ``"cli"`` → the CLI's; a service's own words kept, as strings."""
+    if by == "cli":
+        return dict(CLI)
+    if isinstance(by, dict):
+        return {k: str(by.get(k, ""))[:80] for k in ("via", "user", "name", "session")}
+    return {"via": str(by or "outside")[:40], "user": "", "name": "", "session": ""}
+
+
+def backends_removed(before: dict, after: dict) -> list[str]:
+    """The names of the monitoring backends ``before`` holds and ``after`` does not (CFG3b)."""
+    def names(raw) -> set:
+        items = raw.get("monitoring_backends") if isinstance(raw, dict) else None
+        return {str(b.get("name")) for b in items or [] if isinstance(b, dict) and b.get("name")}
+    return sorted(names(before) - names(after))
+
+
+def previous(data: dict, op: dict):
+    """The entry an operation aims at, as the file held it before (§3.4) — None when there was none."""
+    from glorfindel.config_edit import _canon, _exact, form_paths
+    name, args = op.get("op"), op.get("args") or {}
+    data = data or {}
+    sec, lst, dflt = form_paths(data)
+    if name in ("set_mode", "unset_mode"):
+        entries = (data.get(sec) or {}).get(lst) or []
+        found = [entries[i] for i in _exact(entries, "match", str(args.get("vm", "")))]
+        return found or None
+    if name == "set_default_mode":
+        return (data.get(sec) or {}).get(dflt)
+    if name in ("exclude", "unexclude"):
+        entries = data.get("exceptions") or []
+        found = [entries[i] for i in _exact(entries, "asset_pattern", str(args.get("vm", "")))]
+        return found or None
+    if name in ("never_block_add", "never_block_remove"):
+        want = _canon(args.get("address", ""))
+        found = [x for x in data.get("never_block") or [] if _canon(x) == want]
+        return found or None
+    return None
+
+
+def line(*, by, before_text: str, after_text: str, op: dict | None = None, request: str = "", said: dict | None = None,
+         kind: str = "change", loud: str | None = None, now: datetime | None = None, **extra) -> dict:
+    """One line of the history (module docstring) from the two texts: their digests, the diff shown, the
+    entry aimed at before, the backends taken away."""
+    import yaml
+    from glorfindel.config_edit import digest
+    if kind not in KINDS:
+        raise ValueError(f"not a kind of the history: {kind!r}")
+
+    def raw(text: str) -> dict:
+        try:
+            data = yaml.safe_load(text) if text.strip() else {}
+        except yaml.YAMLError:
+            return {}
+        return data if isinstance(data, dict) else {}
+    rb, ra = raw(before_text), raw(after_text)
+    said = said or {}
+    return {
+        "at": now_iso(now), "kind": kind, "by": by_of(by), "request": str(request or ""),
+        "op": (op or {}).get("op", ""), "args": dict((op or {}).get("args") or {}),
+        "previous": previous(rb, op) if op else None,
+        "class": said.get("class", "unknown"), "latent": bool(said.get("latent")),
+        "reasons": [str(r)[:300] for r in said.get("reasons") or []][:40],
+        "loud": loud if loud is not None else said.get("loud_said"),
+        "before": digest(before_text), "after": digest(after_text),
+        "backends_removed": backends_removed(rb, ra),
+        "diff": diff(before_text, after_text) if before_text != after_text else "",
+        **extra,
+    }
+
+
+def append(entry: dict, path: Path | None = None) -> None:
+    """One line appended, under an exclusive lock — the journal renamed once past MAX_BYTES. Raises OSError
+    when it cannot be written (the writer says it)."""
+    import fcntl
+    path = path or history_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(entry, ensure_ascii=False, sort_keys=True, default=str) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if os.fstat(fd).st_size + len(data) > MAX_BYTES:
+            os.replace(path, path.with_name("history.1.jsonl"))
+            os.close(fd)
+            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+
+
+def read(limit: int | None = None, path: Path | None = None) -> list[dict]:
+    """The last lines (``limit`` at most), oldest first — at most READ_MAX bytes from the end; a line that is
+    not one skipped. Absent: []."""
+    from eregion_core import channel_reader
+    path = path or history_path()
+    try:
+        size = path.stat().st_size
+        if size <= READ_MAX:
+            raw = channel_reader.read_file(path, READ_MAX)
+        else:
+            with open(path, "rb") as f:
+                f.seek(size - READ_MAX)
+                raw = f.read(READ_MAX).split(b"\n", 1)[-1]
+    except OSError:
+        return []
+    out = []
+    for text in raw.decode("utf-8", "replace").splitlines():
+        try:
+            item = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and isinstance(item.get("after"), str):
+            out.append(item)
+    return out[-limit:] if limit else out
+
+
+def accounted(before: str, after: str, lines: list[dict]) -> dict | None:
+    """The line that accounts for the file going from the digest ``before`` to ``after`` — written by the
+    one who made the change (the watch for the queue, the CLI) — or None: no writer noted it, an edit from
+    outside."""
+    for item in reversed(lines):
+        if item.get("kind") == "change" and item.get("after") == after and item.get("before") == before:
+            return item
+    return None
+
+
+def record(text_before: str, text_after: str, *, by, op: dict | None = None, request: str = "",
+           said: dict | None = None, path: Path | None = None) -> dict:
+    """The line of a change a writer made (edit_config, under the file's lock): written, and returned."""
+    entry = line(by=by, before_text=text_before, after_text=text_after, op=op, request=request, said=said)
+    append(entry, path)
+    return entry

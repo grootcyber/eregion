@@ -104,7 +104,8 @@ def test_the_bot_mounts_the_watchs_receipts_only_read_only():
     block, read-only too; nothing else; the watch mounts the bot's requests read-only; no other
     service mounts a subdirectory — but the restore executor (FS1g), the console's and the bot's
     restore requests, read-only, and nothing else of their directories."""
-    assert _subdirs() == {"bot": [("glorfindel", "/queue", True), ("glorfindel", "/network", True)],
+    assert _subdirs() == {"bot": [("glorfindel", "/queue", True), ("glorfindel", "/network", True),
+                                  ("glorfindel", "/config", True)],   # CFG5: the configuration's state, read-only
                           "restore": [("console", "/restore", True), ("bot", "/restore", True)]}
     assert ("bot", True) in {(w, ro) for w, _, ro in _mounts()["watch"]}
     assert "${EREGION_RUNS:-./runs}/bot:/app/runs/bot" in COMPOSE["bot"]["volumes"]

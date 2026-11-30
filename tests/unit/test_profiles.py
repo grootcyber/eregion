@@ -319,16 +319,73 @@ def test_every_service_is_hardened():
         assert not s.get("privileged") and not s.get("cap_add"), name
 
 
+def _modes(name: str, env: dict | None = None) -> dict:
+    """target → read-only, as compose mounts it with ``env`` (CFG5: a mount's mode may be a variable)."""
+    mounts = {}
+    for v in SERVICES[name]["volumes"]:
+        parts = _interpolate(v, env or {}).split(":")
+        # x:/root/x[:ro|:rw] — interpolated first: a ${VAR:-default} holds its own colon.
+        target, ro = (parts[-2], parts[-1] == "ro") if parts[-1] in ("ro", "rw") else (parts[-1], False)
+        mounts[target] = ro
+    return mounts
+
+
 def test_what_each_service_writes_is_a_writable_volume():
     for name, targets in WRITES.items():
-        mounts = {}
-        for v in SERVICES[name]["volumes"]:
-            parts = v.split(":")
-            # ${HOME}/x:/root/x[:ro] — the source may hold a ${VAR:-default} with its own colon.
-            target, ro = (parts[-2], True) if parts[-1] == "ro" else (parts[-1], False)
-            mounts[target] = ro
+        mounts = _modes(name)
         for t in targets:
             assert mounts.get(t) is False, (name, t)
+
+
+# CFG5 (#1319): the file's mounts follow the configuration's flag — both forms held.
+CONFIG_ON = {"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1", "EREGION_CONFIG_WATCH_MOUNT": "rw",
+             "EREGION_CONFIG_CONSOLE_MOUNT": "ro"}
+
+
+def test_the_config_file_is_written_by_the_console_without_the_flag_by_the_watch_with_it():
+    """Off (the default): the console mounts glorfindel-config.yaml writable (it writes the mode), the watch and
+    the bot read-only — as before CFG5. On: the watch alone writes it, the console and the bot read it. The
+    state of the configuration (runs/glorfindel/config/) is the watch's: the console and the bot read it only."""
+    target = "/app/glorfindel-config.yaml"
+    off = {n: _modes(n)[target] for n in ("watch", "war-room", "bot")}
+    on = {n: _modes(n, CONFIG_ON)[target] for n in ("watch", "war-room", "bot")}
+    assert off == {"watch": True, "war-room": False, "bot": True}
+    assert on == {"watch": False, "war-room": True, "bot": True}
+    for env in ({}, CONFIG_ON):
+        assert _modes("watch", env)["/app/runs/glorfindel"] is False
+        assert _modes("war-room", env)["/app/runs/glorfindel"] is True
+        assert _modes("bot", env)["/app/runs/glorfindel/config"] is True
+    for name in ("watch", "war-room"):
+        assert "EREGION_CONFIG_QUEUE" in str(SERVICES[name]["environment"]), name
+
+
+def test_the_makefile_inverts_the_mounts_with_the_flag_only():
+    """CFG5: `make glorfindel-start` with EREGION_CONFIG_QUEUE=1 passes the inverted mounts to compose; without
+    it, neither variable is set (compose's defaults, the console writes)."""
+    # both flags: the configuration's alone would leave the console read-only with no queue to take its mode
+    head = "ifeq ($(EREGION_CONFIG_QUEUE):$(EREGION_ACTION_QUEUE),1:1)"
+    assert MAKEFILE.count(head) == 1
+    block = MAKEFILE.split(head, 1)[1].split("endif", 1)[0]
+    assert "export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)" in block
+    assert "export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)" in block
+    assert MAKEFILE.count("EREGION_CONFIG_WATCH_MOUNT") == 2
+
+
+@needs_make
+@pytest.mark.parametrize("flags, want", [
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}, "rw/ro"),
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "/"),        # the configuration's flag alone
+    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": "1"}, "/"),
+    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""}, "/"),
+    ({"EREGION_CONFIG_QUEUE": "11", "EREGION_ACTION_QUEUE": ""}, "/"),     # one flag written « 11 »: never both
+])
+def test_make_inverts_the_mounts_only_with_both_flags(flags, want):
+    """CFG5: what make hands compose — the mounts inverted with both flags only, compose's defaults otherwise."""
+    env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
+    res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
+                "cfg5-mounts", extra_env=env)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip().splitlines()[-1] == want
 
 
 def test_the_injectors_image_never_opens_the_analysis_index():

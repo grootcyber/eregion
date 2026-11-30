@@ -255,7 +255,7 @@ def test_the_console_and_the_cli_write_keep_the_comments(tmp_path):
 
 def test_glorfindel_activate_writes_through_set_asset_mode():
     from glorfindel import cli
-    assert "set_asset_mode(a[\"vm\"], \"non_disruptive\")" in inspect.getsource(cli)
+    assert "set_asset_mode(a[\"vm\"], \"non_disruptive\", by=\"cli\")" in inspect.getsource(cli)
     src = inspect.getsource(__import__("glorfindel.config", fromlist=["x"]).set_asset_mode)
     assert "edit_config(cfg_path, {\"op\": \"set_mode\"" in src and "safe_dump" not in src
 
