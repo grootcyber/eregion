@@ -195,11 +195,14 @@ def table_of(rule) -> str | None:
 
 def _followed(rules):
     """(rule, table) for each rule enabled and bound to Log Analytics whose table is read."""
+    from glorfindel.dedicated_backends import is_dedicated
     from glorfindel.detection_rules import pollable_rules
     from glorfindel.detectors import backend_type_of
     for rule in pollable_rules(list(rules or [])):
         if backend_type_of(rule.source) != "azure_monitor":
             continue
+        if is_dedicated(getattr(rule, "monitoring_backend_name", "")):
+            continue        # TEN3: the watch's health never reads a dedicated workspace (another tenant's)
         table = table_of(rule)
         if table and _IDENT.match(table):
             yield rule, table

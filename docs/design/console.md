@@ -850,6 +850,13 @@ Chaque mot qui vient du fichier passe par `_attr`, chaque nombre par `Number` (#
 (`action_breaker_tripped`) est une carte de la watch, sans VM : elle s'ouvre depuis la bande du nœud
 GLORFINDEL (MBV1), et n'est pas une décision à juger.
 
+DJA1b (#1386) : l'alerte dit son périmètre, « the whole fleet » pour le réel, « the exercises » pour les
+exercices (`_escSaid`, par la source de la carte, comme `escalations.escalation_label` côté watch et
+Discord). Le filtre de TO JUDGE depuis GUARDRAILS (`_judgeShown`) range une carte par le compte qui l'a
+retenue (`breaker_envelope`) : la carte d'un exercice sur la sentinelle de production est avec le réel.
+L'approbation d'une carte du disjoncteur dit, dans son toast, ce que le disjoncteur en a fait
+(`verification.breaker`) : son incident rendu, ou rien, si la carte vient d'un déclenchement plus ancien.
+
 ### Le titre d'une carte de détection cloud, tiré de sa règle (RTT1b, #1174, 25/11)
 
 Trois cartes « Entra ID identity change » venaient de `entra-sp-unusual-signin` : une connexion, rien
@@ -1706,6 +1713,13 @@ Mesuré dans Chromium à 1 440 × 900, une file du test qui reçoit la demande e
 le toast de la watch et le mode ; refusée, « ✗ NOT TURNED ON » sur la ligne, la raison sur la tuile ouverte ; aucune
 erreur JS. Tests : `tests/unit/test_console_mode_ask.py` ; mutants M8801–M8814 (`scripts/mutants/ACT1.py`) ; M7919
 et M8306 réancrés.
+- **Sans reçu n'est pas refusé** (ACT1b, #1381, relecture de Driver). Passé les 750 s du reçu (`_settled`, `timeout`),
+  la watch peut encore appliquer la demande : elle reste en cours, verrouillée, sa pastille dit « ⏳ NO RECEIPT YET » (en
+  orange, son titre : elle peut encore l'appliquer), un toast le dit une fois, et son reçu se lit encore toutes les 15 s
+  jusqu'à ce qu'il vienne — jamais « ✗ NOT TURNED ON » pour un reçu qui tarde. Et la demande est libérée quoi qu'il
+  lève (`finally`) : une peinture qui casse ne laisse plus la VM verrouillée jusqu'au rechargement — sa ligne le dit,
+  « the page stopped before the watch answered — reload it to see the mode ». Mutants M8816–M8820
+  (`scripts/mutants/ACT1b.py`) ; M8803–M8806 réancrés.
 
 **La santé de Glorfindel au centre du ciel (GRD2, #1365, 30/11).** Jonathan, sur les maquettes de GRD1 : la détection
 inerte et l'audit non lu « concernent Glorfindel, donc ça devrait aller au centre » ; quatre propositions (A l'anneau

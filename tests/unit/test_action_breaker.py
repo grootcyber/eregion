@@ -25,7 +25,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from glorfindel import action_breaker as ab
-from glorfindel import agent, escalations
+from glorfindel import agent, escalations, model_budget
 from glorfindel.config import AutonomyConfig, AutonomyRule
 from . import corroborated
 
@@ -34,6 +34,7 @@ JS = ROOT / "eregion_console/static/glorfindel.js"
 RULE = "ssh-brute-force"
 ATTACKER = "203.0.113.7"
 T0 = 1_800_000_000.0
+GIVEN = "action breaker: incident given back to the autonomy"
 
 
 def _vm(i: int) -> str:
@@ -590,7 +591,7 @@ def test_what_the_model_sees_does_not_change():
 
 def _ex(rule: str = RULE, ip: str = ATTACKER) -> dict:
     m = _m(rule, ip)
-    return {**m, "source": "exercise", "key": f"{m['rule']}|{m['origin']}|exercise"}
+    return {**m, "source": "exercise", "envelope": "exercise", "key": f"{m['rule']}|{m['origin']}|exercise"}
 
 
 def test_a_burst_of_exercises_never_holds_a_real_action(breaker, clock, graph, monkeypatch):
@@ -613,8 +614,10 @@ def test_a_burst_of_exercises_never_holds_a_real_action(breaker, clock, graph, m
 
 
 def test_an_exercise_detection_draws_on_the_exercises_count(breaker, clock, monkeypatch):
-    """The envelope by the source of the event (B2): a window of an injector on the VM, the exercises'."""
+    """The envelope by the source of the event (B2): a window of an injector on a VM of the bench, the
+    exercises'."""
     monkeypatch.setattr(agent, "_cycle_source", lambda s: ("exercise", "run-1"))
+    monkeypatch.setattr(model_budget, "_default_zone", lambda rid: "bench")      # DJA1b: the zone believed
     for i in range(5):
         breaker.admit(_vm(i), "isolate_vm", ab.motif(_signal(i)))
     out = _decide(_signal(6))
@@ -666,7 +669,9 @@ def _given_back(breaker) -> None:
     """Tripped, then its incident given back by a human (the approval's funnel)."""
     for i in range(6):
         breaker.admit(_vm(i), "isolate_vm", _m())
-    assert ab.approved({"escalation_type": ab.HELD_TYPE, "id": "c0", "breaker": {**_m(), "motif": _m()["key"]}})
+    trip = ab.load()["envelopes"]["real"]["trip"]["id"]                # DJA1b: a card bound to its trip
+    assert ab.approved({"escalation_type": ab.HELD_TYPE, "id": "c0", "breaker": {**_m(), "motif": _m()["key"],
+                                                                                 "trip": trip}}).startswith(GIVEN)
 
 
 def _held_card(i: int, action: str = "isolate_vm", **params) -> dict:
@@ -782,3 +787,264 @@ def test_an_admitted_action_that_fails_at_azure_says_its_place_is_spent(breaker,
     assert final["outcome"]["escalation_type"] == "action_failed"
     assert "took its place in the action breaker's count" in final["escalation_reason"]
     assert ab.view(clock.t)["count"] == 1
+
+
+# ── DJA1b (#1386; Jonathan, 30/11): the sentinel of production counts to the real ───────────────────
+
+def _exercise_on(monkeypatch, zone) -> None:
+    """A window of an injector covers the VMs (B2), and the watch reads `zone` for them — or cannot."""
+    monkeypatch.setattr(agent, "_cycle_source", lambda s: ("exercise", "run-1"))
+
+    def read_zone(rid):
+        if zone == "raises":
+            raise PermissionError("tags unreadable (DJA1b test)")
+        return zone
+    monkeypatch.setattr(model_budget, "_default_zone", read_zone)
+
+
+@pytest.mark.parametrize("zone, count", [("production", "real"), ("Production", "real"), ("", "real"),
+                                         ("raises", "real"), ("bench", "exercise"), ("twin", "exercise")])
+def test_an_exercise_on_the_production_sentinel_counts_to_the_real(breaker, clock, monkeypatch, zone, count):
+    """M8848, M8849: the model's budget's rule (PRT2), never another — an exercise on a VM of the zone
+    `production` (the sentinel), a zone unread or unreadable, counts to the real; on the bench or the twin,
+    to the exercises. Through `decide`, the sixth held in that count, its card saying so."""
+    _exercise_on(monkeypatch, zone)
+    for i in range(5):
+        clock.t += 1
+        v = breaker.admit(_vm(i), "isolate_vm", ab.motif(_signal(i)))
+        assert v.ok and v.envelope == count, (zone, i)
+    other = "exercise" if count == "real" else "real"
+    view = ab.view(clock.t)
+    assert view["envelopes"][count]["count"] == 5 and view["envelopes"][other]["count"] == 0
+    clock.t += 1
+    out = _decide(_signal(6))
+    assert out["held_by"] == "breaker" and out["breaker"]["source"] == "exercise"
+    assert out["breaker"]["envelope"] == count and ab.view(clock.t)["envelopes"][count]["state"] == "tripped"
+    if count == "real":
+        assert "an exercise counted to the real" in out["escalation_reason"]
+        assert ab.view(clock.t)["envelopes"]["exercise"]["state"] == "armed"
+
+
+def test_the_sentinel_holds_the_real_and_its_card_gives_back_in_the_real(breaker, clock, monkeypatch):
+    """A burst of exercises on the sentinel holds a real action (the same count); approving one of its cards
+    gives its incident back in the real's count, where it was held — never in the exercises'."""
+    _exercise_on(monkeypatch, "production")
+    for i in range(5):
+        assert breaker.admit(_vm(i), "isolate_vm", ab.motif(_signal(i))).ok
+    monkeypatch.setattr(agent, "_cycle_source", lambda s: ("real", ""))
+    assert not breaker.admit(_vm(7), "isolate_vm", ab.motif(_signal(7, rule="sudo-privilege-escalation"))).ok
+    _exercise_on(monkeypatch, "production")
+    out = _decide(_signal(8))
+    card = {"escalation_type": ab.HELD_TYPE, "id": "c8", "breaker": out["breaker"]}
+    assert ab.approved(card).startswith(GIVEN)
+    view = ab.view(clock.t)
+    assert view["envelopes"]["real"]["allowed"] == [{"rule": RULE, "origin": ATTACKER, "source": "exercise"}]
+    assert view["envelopes"]["exercise"]["allowed"] == []
+
+
+def test_the_rule_of_the_model_budget_unreadable_counts_to_the_real(breaker, clock, monkeypatch):
+    """M8850: the zone's rule itself unreadable (anything unforeseen): the real, the safe side."""
+    _exercise_on(monkeypatch, "bench")
+    assert ab.motif(_signal(1))["envelope"] == "exercise"
+
+    def broken(*_a, **_k):
+        raise RuntimeError("the budget's rule broken (DJA1b test)")
+    monkeypatch.setattr(model_budget, "envelope_of", broken)
+    assert ab.motif(_signal(1))["envelope"] == "real" and ab.envelope_of(ab.motif(_signal(1))) == "real"
+
+
+def test_an_envelope_never_moves_an_incident_to_the_exercises():
+    """`envelope` only moves an incident to the real: a field « exercise » on a real source is the real."""
+    assert ab.envelope_of({"source": "real", "envelope": "exercise"}) == "real"
+    assert ab.envelope_of({"source": "exercise", "envelope": "real"}) == "real"
+    assert ab.envelope_of({"source": "exercise"}) == "exercise"          # a card of before DJA1b: its source
+
+
+# ── a card bound to its trip ───────────────────────────────────────────────────────────────────────
+
+def _trip_id(env: str = "real") -> str:
+    return ab.load()["envelopes"][env]["trip"]["id"]
+
+
+def test_a_card_of_an_earlier_trip_approved_gives_nothing_back_to_the_next(graph, breaker, clock, watch, said,
+                                                                         monkeypatch):
+    """M8851, M8853: a card held under a trip, approved once the breaker re-armed and tripped again, runs its
+    own action but gives nothing back to the new trip — said in the approval's answer; its other card held
+    under the first trip does not go: judged again under the current trip, it goes only once a card of that
+    trip gives the incident back."""
+    old = _tripped_with_cards(graph, clock)                           # trip 1: vm-05, vm-06 held
+    first = _trip_id()
+    assert {c["breaker"]["trip"] for c in old} == {first}
+    clock.t += ab.WINDOW_S + 1                                         # re-armed …
+    for i in range(10, 16):                                            # … five alone, then trip 2
+        clock.t += 5
+        graph(_signal(i))
+    [new] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(15)]
+    assert new["breaker"]["trip"] != first and new["breaker"]["trip"] == _trip_id()
+    r = _approve(old[0], monkeypatch)                                  # the console's click on trip 1's card
+    assert "earlier trip" in r["verification"]["breaker"] and "not given back" in r["verification"]["breaker"]
+    assert ab.view(clock.t)["allowed"] == []
+    assert ab.replay_pass(Drained(), say=said.append) == []           # vm-06's card stays a card
+    assert old[1]["id"] in {c["id"] for c in _of(ab.HELD_TYPE)}
+    clock.t += 5
+    assert graph(_signal(20))["held_by"] == "breaker"                 # the incident still held
+    r = _approve(new, monkeypatch)                                     # a card of the current trip
+    assert r["verification"]["breaker"].startswith(GIVEN)
+    out = ab.replay_pass(Drained(), say=said.append)                   # judged under trip 2: they go now
+    assert old[1]["id"] in {o["card"] for o in out if o["outcome"] == "done"}
+
+
+def test_a_card_of_a_trip_acknowledged_then_tripped_again_gives_nothing_back(breaker, clock):
+    """M8851: tripped again by another incident (a new trip, a new alert), a card of the first trip of that
+    other incident gives nothing back — its incident waits for a card of the current trip."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())                     # trip 1, incident A held
+    first = _trip_id()
+    b = _m("sudo-privilege-escalation", "198.51.100.9")
+    breaker.admit(_vm(6), "isolate_vm", b)                            # incident B held under trip 1
+    card_a = {"escalation_type": ab.HELD_TYPE, "id": "a", "breaker": {**_m(), "motif": _m()["key"], "trip": first}}
+    card_b = {"escalation_type": ab.HELD_TYPE, "id": "b", "breaker": {**b, "motif": b["key"], "trip": first}}
+    assert ab.approved(card_a).startswith(GIVEN)                      # A given back, trip 1 acknowledged
+    clock.t += 5
+    assert not breaker.admit(_vm(7), "isolate_vm", b).ok              # B again: trip 2
+    assert _trip_id() != first and len(_of(ab.ALERT_TYPE)) == 2
+    said_b = ab.approved(card_b)
+    assert "earlier trip" in said_b and not said_b.startswith(GIVEN)
+    assert ab.view(clock.t)["allowed"] == [{"rule": RULE, "origin": ATTACKER, "source": "real"}]
+    assert ab.approved(card_a).startswith(GIVEN)                      # already given back: nothing changes
+
+
+def test_a_card_naming_no_trip_gives_nothing_back(breaker, clock):
+    """M8852: a card that names no trip (written by another hand) gives nothing back: the safe side."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _m())
+    card = {"escalation_type": ab.HELD_TYPE, "id": "c1", "breaker": {**_m(), "motif": _m()["key"]}}
+    assert "none named" in ab.approved(card)
+    assert ab.view(clock.t)["allowed"] == []
+
+
+def test_a_key_given_back_in_one_count_never_replays_a_card_of_the_other(breaker, clock, said):
+    """M8858: an incident given back in the exercises' count never runs a card of the same incident the real
+    held (an exercise on the sentinel): each count gives back its own."""
+    for i in range(6):
+        breaker.admit(_vm(i), "isolate_vm", _ex())                    # the exercises tripped
+    ex = _trip_id("exercise")
+    assert ab.approved({"escalation_type": ab.HELD_TYPE, "id": "e0",
+                        "breaker": {**_ex(), "motif": _ex()["key"], "trip": ex}}).startswith(GIVEN)
+    escalations.record(signal_id="s-9", resource_id=_vm(9), action="isolate_vm", escalation_type=ab.HELD_TYPE,
+                       reason="held", rule_name=RULE,
+                       breaker={**_ex(), "envelope": "real", "motif": _ex()["key"], "trip": "real-1-1"})
+    assert ab.replay_pass(Drained(), say=said.append) == []
+
+
+# ── the two alerts say their perimeter ─────────────────────────────────────────────────────────────
+
+def test_the_two_alerts_say_their_perimeter(breaker, clock):
+    """M8854, M8855: the alert of the exercises says « the exercises », never « the whole fleet »; the real's,
+    « the whole fleet » — in the card's label, Discord's title and fields, the webhook, the page."""
+    from glorfindel import bot
+
+    from tests.unit import js_engine
+    for i in range(6):
+        clock.t += 1
+        breaker.admit(_vm(i), "isolate_vm", _ex())
+        breaker.admit(_vm(10 + i), "isolate_vm", _m())
+    alerts = {a["source"]: a for a in _of(ab.ALERT_TYPE)}
+    assert set(alerts) == {"real", "exercise"}
+    for src, words, never in (("exercise", "the exercises", "whole fleet"), ("real", "the whole fleet", "exercises")):
+        a = alerts[src]
+        label = escalations.escalation_label(a)
+        assert words in label and never not in label, label
+        assert words in bot._embed_title(a) and never not in bot._embed_title(a)
+        fields = {n: v for n, v, _ in bot._embed_body(a)[1]}
+        assert words in fields["Context"] and never not in fields["Context"]
+        assert words in escalations.card_payload(a)["text"]
+    said = js_engine.take(JS.read_text(), "_BREAKER_EXERCISES_SAID", "_escSaid")
+    out = json.loads(js_engine.run(
+        "const _DETECTION_ONLY = new Set(); const _ESC_TITLES = {}; const _ruleTitle = () => '';\n"
+        "const escLabel = t => ({action_breaker_tripped: 'action breaker tripped (the disruptive autonomy suspended "
+        "on the whole fleet)'})[t] || t;\n" + said
+        + "\nemit(JSON.stringify([_escSaid({escalation_type: 'action_breaker_tripped', source: 'exercise'}),"
+        " _escSaid({escalation_type: 'action_breaker_tripped', source: 'real'})]));"))
+    assert "the exercises" in out[0] and "whole fleet" not in out[0] and "whole fleet" in out[1]
+
+
+# ── an unreadable state, said ──────────────────────────────────────────────────────────────────────
+
+def test_an_unreadable_state_says_a_new_approval_is_needed_and_nothing_resumes(breaker, clock, said):
+    """M8856, M8857: the state read unreadable is written over — the incidents given back and the cards tried
+    forgotten: the alert and every card held under that trip say it; nothing resumes alone, the cards of
+    before give nothing back, a card of the new trip does."""
+    _given_back(breaker)
+    card = _held_card(7)                                              # its incident given back, to replay
+    ab.state_path().write_text("{not json")
+    clock.t += 5
+    d = {"action": "isolate_vm", "escalate": False, "confidence": 0.9}
+    ab.judge(d, _signal(8))
+    assert ab.UNREADABLE_WORDS in d["escalation_reason"]
+    [alert] = [a for a in _of(ab.ALERT_TYPE) if ab.UNREADABLE_WORDS in a["reason"]]
+    assert alert["source"] == "real" and "nothing resumes without a human's approval" in alert["reason"]
+    clock.t += 5
+    d2 = {"action": "isolate_vm", "escalate": False, "confidence": 0.9}
+    ab.judge(d2, _signal(9))                                          # the next card of that trip says it too
+    assert ab.UNREADABLE_WORDS in d2["escalation_reason"] and "0 isolations" not in d2["escalation_reason"]
+    assert ab.replay_pass(Drained(), say=said.append) == []            # nothing resumes alone
+    assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
+    assert "earlier trip" in ab.approved({**card, "breaker": {**card["breaker"], "trip": "real-1-1"}})
+    now = _trip_id()
+    assert now.endswith("-u")
+    assert ab.approved({"escalation_type": ab.HELD_TYPE, "id": "n1",
+                        "breaker": {**_m(), "motif": _m()["key"], "trip": now}}).startswith(GIVEN)
+    [out] = ab.replay_pass(Drained(), say=said.append)                 # a new approval: it resumes
+    assert out["card"] == card["id"] and out["outcome"] == "done"
+
+
+def test_to_judge_and_the_page_file_a_sentinel_card_with_the_real(breaker, clock):
+    """M8859: TO JUDGE files a card the real held for an exercise on the sentinel with the real's cards
+    (`breaker_envelope`), not with the exercises'."""
+    from tests.unit import js_engine
+    escalations.record(signal_id="s-1", resource_id=_vm(1), action="isolate_vm", escalation_type=ab.HELD_TYPE,
+                       reason="held", rule_name=RULE, source="exercise",
+                       breaker={**_ex(), "envelope": "real", "motif": _ex()["key"], "trip": "real-1-1"})
+    [card] = [c for c in escalations.to_judge() if c["escalation_type"] == ab.HELD_TYPE]
+    assert card["exercise"] is True and card["breaker_envelope"] == "real"
+    shown = js_engine.take(JS.read_text(), "_judgeShown")
+    held = [{"id": "s", "escalation_type": "action_breaker", "exercise": True, "breaker_envelope": "real"},
+            {"id": "e", "escalation_type": "action_breaker", "exercise": True, "breaker_envelope": "exercise"}]
+    run = lambda env: json.loads(js_engine.run(f"let _toJudge = {json.dumps(held)}; let _judgeHeld = '{env}';\n"  # noqa: E731
+                                               + shown + "\nemit(JSON.stringify(_judgeShown().map(c => c.id)));"))
+    assert (run("real"), run("exercise")) == (["s"], ["e"])
+
+
+def test_a_card_held_again_under_the_next_trip_names_it_and_gives_back(graph, breaker, clock, watch):
+    """M8872 (DJA1b, review): the same incident held again on the same VM after the re-arm folds into its card,
+    which then names the trip open now — approved, it gives its incident back, never « an earlier trip »."""
+    _tripped_with_cards(graph, clock)                                 # trip 1: vm-05, vm-06 held
+    [card] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(5)]
+    first = card["breaker"]["trip"]
+    clock.t += ab.WINDOW_S + 1                                         # re-armed …
+    for i in range(10, 15):                                            # … five alone
+        clock.t += 5
+        graph(_signal(i))
+    clock.t += 5
+    again = {**_signal(5), "signal_id": _signal(5)["signal_id"] + "-again"}
+    assert graph(again)["held_by"] == "breaker"                       # trip 2, the same VM and incident
+    [folded] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(5)]
+    assert folded["id"] == card["id"] and folded["occurrences"] == 2
+    assert folded["breaker"]["trip"] == _trip_id() != first
+    assert ab.approved(folded).startswith(GIVEN)
+
+
+def test_an_unreadable_state_read_by_an_exercise_alerts_the_whole_fleet(breaker, clock):
+    """M8873, M8874 (DJA1b, review): both counts held tripped — the alert is the whole fleet's, even when an
+    exercise's action read the state: never titled « the exercises »."""
+    ab.state_path().parent.mkdir(parents=True, exist_ok=True)
+    ab.state_path().write_text("{not json")
+    v = breaker.admit(_vm(1), "isolate_vm", _ex())
+    assert not v.ok and v.envelope == "exercise"
+    [alert] = _of(ab.ALERT_TYPE)
+    label = escalations.escalation_label(alert)
+    assert alert["source"] == "real" and "whole fleet" in label and "the exercises" not in label
+    assert "Action breaker of the real and the exercises tripped" in alert["reason"]
+    assert "the exercises keep their own count" not in alert["reason"]
+    assert ab.UNREADABLE_WORDS in alert["reason"]

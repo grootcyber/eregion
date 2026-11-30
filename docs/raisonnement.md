@@ -714,6 +714,31 @@ de Jonathan du 23/11 et du 29/11 ; `glorfindel/learned_threshold.py`). `GLORFIND
 - **Le plancher**, 0,6 ; **une détection grave** (une technique grave, une compromission) **et toute levée** ne
   lisent jamais un seuil abaissé ; une carte illisible est sautée et comptée ; **une table illisible**
   garde la base, et le dit.
+- **La dernière remontée tient** (CAL1b, #1382 ; décisions de Jonathan du 30/11 ;
+  `glorfindel/threshold_hold.py`). Chaque calcul qui remonte le seuil d'une action l'écrit : la valeur,
+  l'action, la base et l'heure, un fichier par action sous `~/.glorfindel/threshold_raises/`, à côté des
+  cartes, écrit d'un coup (fichier temporaire, puis remplacement). Le calcul de la porte (`for_decision`)
+  et la passe de la watch l'écrivent ; la console et le rapport le lisent seulement. Le magasin des cartes
+  illisible, le seuil vaut `max(base, la dernière remontée)`, dit « unreadable · held at the last raise »
+  sur la carte de la porte, la ligne du cycle et l'état ; la remontée illisible aussi, ou malformée (une
+  valeur hors de ]0 ; 1,01], une autre action, pas d'heure), la base, dite « unreadable » : jamais plus
+  bas, jamais une remontée malformée lue comme 0 ; son heure dans le futur la date encore (son heure ne
+  change rien à sa valeur). Le magasin redevenu lisible, la table décide de nouveau et le fichier la suit :
+  une table qui ne remonte plus l'efface, le seuil redescend comme avant — seulement une remontée écrite
+  sous la même base (un processus lancé avec une autre ne retire jamais celle de la watch). **Un magasin
+  absent** n'efface jamais la remontée : elle tient, dite comme un magasin illisible. **En dry-run**
+  (`glorfindel watch --dry-run`, un `respond` en dry-run, tout `decide` en dry-run), rien n'est écrit ni
+  effacé. La passe qui ne peut pas écrire la remontée le dit dans la watch, une fois par changement.
+  **Une limite, dite** : les lignes illisibles du magasin sont sautées (`escalations.all_escalations`), un
+  magasin dont toutes les lignes sont corrompues se lit donc vide, et la table décide sur ce qui reste.
+- **Une baisse acceptée expire après 90 jours** (CAL1b). Elle est datée par son acceptation
+  (`acceptee.at`, qu'écrit `accept`) ; sans cette date (une acceptation écrite à la main), par l'heure la
+  plus ancienne de sa carte (la carte est plus vieille que son acceptation : le côté sûr) ; sans aucune
+  date, expirée tout de suite, jamais éternelle. Une date dans le futur ne date rien. Expirée, la baisse
+  n'agit plus : le seuil est celui de la table, et la ligne du cycle (`threshold_applied.expired`), la
+  carte de la porte, l'état (`/api/thresholds`, la fenêtre des capacités) et `glorfindel report` le
+  disent. La passe de la watch repropose la baisse sur une carte neuve tant que la table la tient,
+  jamais à côté d'une carte encore ouverte ; une baisse de moins de 90 jours agit comme avant.
 
 ```mermaid
 flowchart TB
@@ -722,8 +747,11 @@ flowchart TB
     T --> L{"learned : la plus basse confiance<br/>où l'erreur reste sous la cible,<br/>sur des tranches remplies (⌈3 / cible⌉)"}
     L -->|"une tranche échoue<br/>(trois erreurs pondérées<br/>de verdicts humains)"| R["remonter : s'applique seul,<br/>dit sur la carte, la ligne, la watch"]
     L -->|"des tranches tiennent<br/>sous la base"| P["baisser : une carte<br/>threshold_proposal"]
-    P -->|"un humain accepte"| A["le seuil abaissé, jamais sous 0,6 ;<br/>tant que la base et la table le tiennent"]
-    L -->|"rien de rempli,<br/>ou la table illisible"| B["la base (0,7)"]
+    P -->|"un humain accepte"| A["le seuil abaissé, jamais sous 0,6 ;<br/>90 jours, tant que la base et la table le tiennent"]
+    A -. "après 90 jours :<br/>reproposée si la table la tient" .-> P
+    R -->|"gardée sur disque"| K["la dernière remontée<br/>(threshold_raises/)"]
+    L -->|"rien de rempli"| B["la base (0,7)"]
+    K -->|"le magasin illisible :<br/>max(base, remontée)"| G
     R --> G["la porte de decide,<br/>au seuil de l'action"]
     A -->|"jamais une détection grave<br/>ni une levée"| G
     B --> G
@@ -731,7 +759,7 @@ flowchart TB
     classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
     classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
     classDef model fill:#0f8b8d,stroke:#0a5f60,color:#ffffff
-    class V,T,B data
+    class V,T,B,K data
     class L,G guard
     class R,P,A blue
     class M model

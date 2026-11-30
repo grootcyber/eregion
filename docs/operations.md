@@ -2595,7 +2595,8 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
 `allow_destructive: "vm-*"` devenait les motifs `v`, `m`, `-` et `*`.
 
 - Clés connues : `monitoring_backends` (`name`, `type`, `workspace_id`, `endpoint`, `discovery` :
-  `enabled`, `interval_s`), `action_backends` (`name`, `type`, `vault_name`, `resource_group`,
+  `enabled`, `interval_s` ; un nom réservé, `dir_tenant`, fait un backend dédié, lu par les seules règles
+  qui le nomment — TEN3, « Le workspace dédié » ci-dessous), `action_backends` (`name`, `type`, `vault_name`, `resource_group`,
   `restore_staging_storage`), `exceptions` (`asset_pattern`, `exclude_all`, `exclude_rules`, `reason`),
   `assets` (PRI2a : `default_mode`, `allow_destructive`, `list` : `match`, `mode`, `priority`, `reason` —
   ci-dessous) ou, l'ancien format lu jusqu'à la 1.0, `autonomy` (`default`, `assets` : `match`, `mode`,
@@ -3421,6 +3422,45 @@ chacune avec sa mesure et ce qui change selon le résultat.
 | **F2** | sshd écoute sur le port 22 (`SSH_PORT`) | `ss -tlnp` sur la VM | rien | un port par VM : une clé de config, un lot |
 | **F3** | `FlowStartTime`–`FlowEndTime` d'un flux couvre la ligne `Accepted` à 120 s près | comparer les instants | rien | relever `PROOF_SKEW_S`, ou lire `FlowIntervalStartTime`–`FlowIntervalEndTime` |
 | **F4** | Traffic analytics à 10 minutes : la ligne arrive en moins de ~20 minutes (Microsoft Learn : jusqu'à une heure pour l'ingestion) | `TimeGenerated` − `FlowStartTime`, sur 24 h | un shell root ouvert dans ces minutes après la connexion fait une carte (la preuve n'est pas encore là) ; plus tard dans la session, il est écarté — à dire aux administrateurs | à 60 minutes : `flows` ne confirme presque jamais à temps — préférer `bastion` |
+
+### Le workspace dédié : `dir_tenant` (TEN3, #1380)
+
+Un second workspace que la watch lit **pour les seules règles qui le nomment**
+(`monitoring_backend: dir_tenant`) — celui d'un autre tenant, lu par la délégation qu'un autre lot pose
+(aucun code d'authentification de plus : le même client que le workspace de la watch). La découverte,
+l'enquête, la santé des journaux, la préparation et les propositions de règle ne le lisent jamais
+(`docs/glorfindel.md`, « Un backend dédié »). Sans lui, rien ne change.
+
+1. **Ce que c'est** : le GUID du workspace, son `customerId` — **pas** son id ARM
+   (`/subscriptions/…/workspaces/…`). L'autre lot donne l'id ARM en sortie Terraform, sous
+   `dir_tenant_workspace_id`.
+2. **La commande qui le lit**, depuis l'id ARM :
+   `az monitor log-analytics workspace show --ids <id ARM> --query customerId -o tsv`.
+3. **Où l'écrire** : la config de la watch, **hors du dépôt** (le `glorfindel-config.yaml` d'Imladris,
+   poussé par `make imladris-push`), sous `monitoring_backends`, sous le nom `dir_tenant` exactement — le
+   gabarit de `glorfindel-config.yaml.example` (en commentaire), jamais une valeur réelle dans le dépôt :
+
+   ```yaml
+   monitoring_backends:
+     - name: law-…            # celui de la watch, inchangé
+       …
+     - name: dir_tenant
+       type: azure_monitor
+       workspace_id: "<dir-tenant-workspace-guid>"
+   ```
+4. **Le contrôler sans l'afficher** : `grep -cE '^\s*-\s*name:\s*dir_tenant\s*$' glorfindel-config.yaml` rend
+   `1` (une ligne non commentée : le gabarit de l'exemple, `# - name: dir_tenant`, ne compte pas) ;
+   `grep -cE '^\s*workspace_id:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"' glorfindel-config.yaml`
+   compte un GUID de plus qu'avant (le gabarit `<dir-tenant-workspace-guid>` laissé tel quel : pas de
+   GUID, la règle dite illisible au premier poll) ; et la lecture stricte, sans la valeur :
+   `python -c "from glorfindel.config import load_glorfindel_config as l; c = l(); print([b.name for b in c.dedicated_backends], [b.name for b in c.monitoring_backends])"`
+   — `['dir_tenant']` d'un côté, le backend de la watch seul de l'autre.
+5. **Ce qui le dit ensuite** : `glorfindel rules` montre la règle `auto (dir_tenant)` ; une règle qui le
+   nomme alors qu'il est absent est désactivée, et la note le dit (« dedicated backend … absent … never
+   replaced by another workspace ») ; un workspace illisible (pas de délégation, droit refusé,
+   introuvable) : `last_error` « dedicated workspace 'dir_tenant' unreadable … » dans `rule_status.json`
+   et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
+   une fois.
 
 ### Déclarer les sources de preuve sur Imladris, avant la version (SEC-A3b, #1391)
 

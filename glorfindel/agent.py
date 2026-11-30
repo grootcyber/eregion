@@ -1933,7 +1933,7 @@ def decide(
 
     d, raw_conf = _parse_decision(response)
     enquete = interrupteur.citations(response, state)     # ENQ5b (§6.3): what it cites, checked by the code
-    threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold())   # CAL1: per action
+    threshold = learned_threshold.for_decision(d["action"], signal, _confidence_threshold(), keep=not state.get("dry_run"))   # CAL1, CAL1b
     incident = state.get("incident")
     _apply_executable_guard(d)
     _apply_confidence_gate(d, raw_conf, threshold)
