@@ -1986,6 +1986,18 @@ def test_a_new_push_on_a_pull_request_cancels_the_run_it_replaces_never_on_main(
         assert _expr(c["cancel-in-progress"], event) is False
 
 
+def test_a_published_release_never_waits_in_the_lots_queue():
+    """REL5: GitHub keeps one pending run per concurrency group, and a newer one cancels it. On 30/11
+    the release of v0.7.0, pending behind a merge's notification, was taken by a CI's one a second
+    later: its announcement lost. The release has a queue of its own; every other event shares one."""
+    doc = _load(ROOT / ".github" / "workflows" / "notify.yml")
+    c = doc["concurrency"]
+    assert _expr(c["group"], "release") == "notify-discord-release"
+    others = {_expr(c["group"], event) for event in ("workflow_run", "pull_request_target", "issues")}
+    assert others == {"notify-discord-lots"}
+    assert _expr(c["cancel-in-progress"], "release") is False or str(c["cancel-in-progress"]).lower() == "false"
+
+
 def test_no_other_workflow_cancels_a_run_in_progress():
     """Publish, Notify, the canary, the night: never cancelled by a newer run."""
     for path in WORKFLOWS:
