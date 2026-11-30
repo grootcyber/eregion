@@ -8464,6 +8464,82 @@ de Log Analytics au-delà de quelques milliers).
 
 ---
 
+## Le tenant de test dédié pour les techniques d'annuaire (TEN2, #857)
+
+_Gestes de Jonathan, datés du 2026-11-30. Une session n'applique jamais, ne lance jamais une
+technique, ne fait jamais `az login`. Plan montré avant tout `apply`. Valeurs réelles en variables,
+écrites une fois dans un fichier **hors dépôt** (`${DIR}`, p. ex. `~/ten2.env`), jamais recopiées de
+l'écran ; `export DIR=~/ten2.env`, chaque relevé par `echo "VAR=$(…)" >> ${DIR}`. Conception :
+`docs/design/tenant-test-annuaire.md`._
+
+**Pourquoi.** Une technique d'annuaire a besoin, au warmup, d'écritures Graph privilégiées, à
+l'échelle du tenant. Le contrat d'Orodruin les refuse à raison sur le tenant réel. Un tenant dédié
+(jetable, sans valeur) borne le rayon de souffle : la frontière est **structurelle** (frontière de
+tenant). Le code refuse déjà de jouer une technique d'annuaire sans tenant dédié (`EREGION_STRATUS_DIR_TENANT`
+renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son identité et la détection.
+
+### Les gestes `[J]`, dans l'ordre
+
+1. **`[J]` G-T1 — le tenant workforce dédié.** Le créer sous le rôle **Tenant Creator** (un tenant
+   workforce supplémentaire, réservé aux clients payants ; sa suppression est bridée — abonnements
+   et licences à retirer d'abord). Relever son tenant id dans `${DIR}` :
+   `echo "DIR_TENANT=<le tenant id relevé dans le portail>" >> ${DIR}`. C'est
+   `EREGION_STRATUS_DIR_TENANT` (hors dépôt, dans `orodruin.env` pour le run, et
+   `dir_tenant_id` côté Terraform). **Jamais** le tenant réel d'Orodruin (la garde du code et la
+   `precondition` Terraform le refusent).
+
+2. **`[J]` G-T2 — une souscription liée au tenant dédié.** Payant ; vide hormis le workspace des
+   AuditLogs (elle n'est **pas** l'abonnement de test de R2b, qui vit dans le tenant d'Orodruin).
+   Vérif — sous le `az login` sur le tenant dédié :
+   `az account show --subscription <dédié> --query '{id:id,tenant:tenantId}' -o json` répond, et
+   `az resource list --subscription <dédié> -o tsv | head` est quasi vide (hors le workspace).
+   Relever : `echo "DIR_SUB=$(az account show --subscription <dédié> --query id -o tsv)" >> ${DIR}`
+   (`dir_tenant_subscription_id`). Y créer le **workspace Log Analytics** des AuditLogs et relever
+   son id de ressource : `echo "DIR_WS=$(az monitor log-analytics workspace show -g <rg> -n <ws> --subscription <dédié> --query id -o tsv)" >> ${DIR}`
+   (`dir_tenant_workspace_id`).
+
+3. **`[J]` G-T3 — l'application native + son credential + les rôles Graph d'écriture.** Une
+   application **enregistrée DANS le tenant dédié** (pas l'identité managée d'Orodruin — une
+   identité managée vit dans un seul tenant), avec ses rôles Graph d'écriture **scopés à l'annuaire
+   de ce tenant seul** (le rôle minimal est à mesurer au banc : `Application.ReadWrite.OwnedBy`
+   suffit-il, ou `.All` ? `RoleManagement.ReadWrite.Directory` nécessaire pour assigner le rôle ?),
+   avec le **consentement administrateur** dans le tenant dédié. Un **certificat** de préférence,
+   à **expiration courte**, en rotation ; jamais dans le dépôt. Relever appid / oid dans `${DIR}` :
+   `echo "DIR_APPID=<app id>" >> ${DIR}` ; `echo "DIR_OID=<object id du SP>" >> ${DIR}`. Ce sont,
+   pour le run, `EREGION_STRATUS_DIR_CLIENT_ID` et le credential (`EREGION_STRATUS_DIR_CLIENT_SECRET`
+   ou `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`, montés dans le run par Orodruin **hors du bac à
+   sable**). Le code vérifie que le client id du credential **diffère** de celui de la MI.
+
+4. **`[J]` G-T4 — le paramètre de diagnostic Entra.** AuditLogs (et SignInLogs si une règle les
+   lit) → le workspace du tenant dédié, en Terraform (alias `azurerm.dir_tenant`). Copier
+   `infra/orodruin/dir_tenant.auto.tfvars.example` en `dir_tenant.auto.tfvars` (hors dépôt),
+   renseigner `dir_tenant_id`, `dir_tenant_subscription_id`, `dir_tenant_workspace_id`,
+   `dir_tenant_audit_categories`, puis `dir_tenant_guardrails_enabled = true` ; **plan montré** avant
+   l'apply. **Premier test** (avant tout run) : une activité d'annuaire synthétique → vérifier son
+   arrivée dans le workspace : `az monitor log-analytics query -w ${DIR_WS_GUID} --analytics-query "AuditLogs | take 5"`
+   (`-w` attend le **GUID** du workspace).
+
+5. **`[J]` G-T5 — la délégation Azure Lighthouse.** Log Analytics Reader à l'identité de la watch
+   (Imladris), scopé au **seul** workspace du tenant dédié, pour qu'elle le lise depuis le tenant
+   d'Orodruin — sans identité invitée ni secret. En Terraform (même alias) : renseigner
+   `watch_principal_id` (l'object id de l'identité de la watch, **dans** le tenant d'Orodruin) ;
+   le relever sans l'afficher en clair plus que nécessaire :
+   `echo "WATCH_OID=$(az ad sp show --id <watch> --query id -o tsv)" >> ${DIR}`. Plan montré avant
+   l'apply. **À mesurer au banc** : la portée exacte (un seul workspace, Log Analytics Reader et
+   rien d'autre) et la latence des AuditLogs jusqu'à la watch.
+
+6. **`[J]` G-T6 — semer les identités de test.** Des utilisateurs de test **synthétiques** (noms
+   génériques, jamais de vrais), et au besoin un groupe, pour donner du contexte aux AuditLogs.
+   Posés par le même apply Terraform : `dir_tenant_seed_users` (parties locales génériques),
+   `dir_tenant_user_domain` (le domaine du tenant dédié), et le mot de passe **hors dépôt**, passé à
+   l'apply (`TF_VAR_dir_tenant_seed_password=…` ou `-var`, depuis un fichier hors dépôt) — jamais
+   dans le dépôt, jamais à l'écran. **Aucune** invitation B2B / invité vers le tenant réel.
+
+**Ce qui reste à mesurer au banc** (pas au design) : le rôle Graph minimal du warmup ; la latence
+des AuditLogs ; la portée et la latence de la délégation Lighthouse ; le témoin du bornage
+structurel (un credential du tenant dédié ne peut pas émettre de jeton Graph pour le tenant réel).
+Le run réel et la mesure de détection restent **ID1 (#281)**, de la main de Jonathan.
+
 ## Coûts réels (West Europe)
 
 - **Infra existante** : LLM API uniquement (Anthropic défaut), <$2/mois (~$0.05–0.10 par run)

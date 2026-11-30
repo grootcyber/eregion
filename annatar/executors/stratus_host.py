@@ -16,7 +16,8 @@ import subprocess
 from dataclasses import dataclass
 
 from annatar.console import console, outside
-from annatar.engines.stratus import (ResolvedTechnique, airgap_env, azure_provider_env,
+from annatar.engines.stratus import (ResolvedTechnique, airgap_env, assert_directory_tenant,
+                                      azure_provider_env, is_directory_technique, stratus_dir_env,
                                       stratus_run_env)
 
 
@@ -188,7 +189,14 @@ class StratusExecutor:
         overrides = airgap_env(self._ensure_run_home(),
                                terraform_binary=self._staged_terraform(),
                                terraformrc=self.layout.terraformrc)
-        identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
+        # TEN2 (#857): a DIRECTORY technique authenticates as its dedicated tenant's native
+        # application (cross-tenant, never Orodruin's managed identity nor the real tenant); the
+        # guard inside stratus_dir_env refuses before any cloud call if the dedicated tenant is
+        # unset or equals the real one. A control-plane technique keeps R2b's path.
+        if is_directory_technique(self.resolved.technique_id):
+            identity = stratus_dir_env(os.environ, technique_id=self.resolved.technique_id)
+        else:
+            identity = stratus_run_env(os.environ) or azure_provider_env(os.environ)
         return {**os.environ, **overrides, **identity}
 
     def _before_call(self, phase: str, detail: str) -> None:
@@ -245,6 +253,10 @@ class StratusExecutor:
         if self.dry_run:   # nothing runs, so nothing is journaled against the contract
             console.print(f"  [yellow]DRY RUN[/yellow] stratus {name}: {outside(' '.join(phase.argv))}")
             return ""
+        # TEN2 (#857): a directory technique refuses on the bridge — before journaling, before
+        # delegating to the detonator, before any cloud call — unless the dedicated tenant is
+        # configured and differs from the real one (assert_directory_tenant). Inert otherwise.
+        assert_directory_tenant(os.environ, self.resolved.technique_id)
         self._before_call(name, phase.label)   # journal first (O1), under the armed contract
         console.print(f"  [dim]Stratus → {name}: {self.resolved.technique_id}[/dim]")
         out, err, rc = self._detonate(name) if self._detonate else self.run_subprocess(name)

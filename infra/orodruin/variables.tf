@@ -265,3 +265,67 @@ variable "drill_autostart_at" {
     error_message = "drill_autostart_at : « <jour> HH:MM » en UTC, le jour en trois lettres (mon … sun), l'heure sur 24 h — par exemple « tue 18:40 »."
   }
 }
+
+# ── TEN2 (#857) — le tenant de test DÉDIÉ pour les techniques d'annuaire ─────────────────────
+# docs/design/tenant-test-annuaire.md. Tout ÉTEINT par défaut ; valeurs réelles jamais dans le
+# dépôt (variables, fichier hors dépôt). Les ressources vivent dans le tenant dédié (alias
+# azuread/azurerm), jamais le tenant réel d'Orodruin.
+
+variable "dir_tenant_guardrails_enabled" {
+  description = "TEN2 — pose les garde-fous du tenant de test dédié (le paramètre de diagnostic Entra, la délégation Lighthouse, les identités de test synthétiques). false (défaut) : rien n'est posé, un apply normal d'Orodruin n'y touche pas."
+  type        = bool
+  default     = false
+}
+
+variable "dir_tenant_id" {
+  description = "TEN2 — le tenant id du tenant de test DÉDIÉ (un GUID). Vide (défaut) : rien n'est posé. JAMAIS le tenant réel d'Orodruin — la precondition de terraform_data.dir_tenant_guard le refuse (une écriture d'annuaire y atteindrait tout l'annuaire réel). Valeur réelle jamais dans le dépôt."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.dir_tenant_id == "" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.dir_tenant_id))
+    error_message = "dir_tenant_id : un tenant id d'Entra ID (un GUID), ou vide."
+  }
+}
+
+variable "dir_tenant_subscription_id" {
+  description = "TEN2 — l'abonnement, LIÉ AU TENANT DÉDIÉ, qui porte le workspace Log Analytics des AuditLogs (il n'est PAS l'abonnement de test de R2b, qui vit dans le tenant d'Orodruin — ne pas confondre). Vide (défaut) : le fournisseur azurerm.dir_tenant reste inerte. Valeur réelle jamais dans le dépôt."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.dir_tenant_subscription_id == "" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.dir_tenant_subscription_id))
+    error_message = "dir_tenant_subscription_id : un abonnement Azure (un GUID), ou vide."
+  }
+}
+
+variable "dir_tenant_workspace_id" {
+  description = "TEN2 — l'id de RESSOURCE du workspace Log Analytics du tenant dédié (destination du paramètre de diagnostic Entra ET portée unique de la délégation Lighthouse). Vide (défaut) : ni le diagnostic ni la délégation ne sont posés. Valeur réelle jamais dans le dépôt."
+  type        = string
+  default     = ""
+}
+
+variable "dir_tenant_audit_categories" {
+  description = "TEN2 — les catégories de journaux d'Entra ID routées vers le workspace du tenant dédié. AuditLogs (la technique d'annuaire s'y voit) ; SignInLogs si une règle les lit."
+  type        = list(string)
+  default     = ["AuditLogs", "SignInLogs"]
+}
+
+variable "dir_tenant_seed_users" {
+  description = "TEN2 — les parties locales (avant le @) des utilisateurs de test SYNTHÉTIQUES à semer dans le tenant dédié. Noms génériques seulement (repo public) ; vide (défaut) : seul le groupe est posé. Les utilisateurs ne sont posés qu'avec dir_tenant_user_domain et dir_tenant_seed_password."
+  type        = list(string)
+  default     = []
+}
+
+variable "dir_tenant_user_domain" {
+  description = "TEN2 — le domaine du tenant dédié (p. ex. <tenant>.onmicrosoft.com) pour les UPN des utilisateurs de test. Vide (défaut) : aucun utilisateur posé. Valeur réelle jamais dans le dépôt."
+  type        = string
+  default     = ""
+}
+
+variable "dir_tenant_seed_password" {
+  description = "TEN2 — le mot de passe initial des utilisateurs de test synthétiques, fourni HORS DÉPÔT (sensible) au moment de l'apply ; jamais de valeur par défaut, jamais dans le dépôt. Vide (défaut) : aucun utilisateur posé."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

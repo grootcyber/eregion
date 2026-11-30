@@ -309,3 +309,34 @@ def test_the_contract_allow_list_equals_the_terraform_closed_role():
     assert m, "actions list not found in the closed role"
     tf_actions = {a.lower() for a in re.findall(r'"([^"]+)"', m.group(1))}
     assert tf_actions == set(orodruin.STRATUS_CLOSED_ROLE_ACTIONS)
+
+
+# ── TEN2 (#857): the real-tenant contract stays read-only, unchanged ──────────────────
+# docs/design/tenant-test-annuaire.md § 4. #857 adds the directory-run guard and the cross-tenant
+# plumbing (annatar/), never touching Orodruin's Graph contract on the REAL tenant. These prove the
+# managed identity holds no directory write there — the reason a directory technique needs the
+# dedicated tenant.
+
+def test_graph_read_only_grants_no_write_on_the_real_tenant():
+    # GRAPH_READ_ONLY is the only Graph the managed identity may hold on the real tenant: reads
+    # alone, no ReadWrite, no directory-role write. TEN2 leaves it untouched.
+    for scope in orodruin.GRAPH_READ_ONLY:
+        assert ".Read" in scope and "ReadWrite" not in scope, scope
+    assert orodruin.GRAPH_READ_ONLY == frozenset(
+        {"Application.Read.All", "RoleManagement.Read.Directory"})
+
+
+def test_the_managed_identity_holding_a_directory_write_role_is_refused():
+    # a Graph app role granting a directory WRITE (the right a directory technique's warmup needs)
+    # on the real tenant: assess_graph refuses it — so Orodruin can never write the real directory,
+    # and the technique must use the dedicated tenant instead (unchanged by TEN2).
+    for write in ("RoleManagement.ReadWrite.Directory", "Application.ReadWrite.All"):
+        codes = [m["code"] for m in orodruin.assess_graph({"roles": [write]}, declared=True)]
+        assert "graph_unlisted_right" in codes, write
+
+
+def test_a_directory_role_in_the_token_is_refused_on_the_real_tenant():
+    # a directory ROLE (wids) beyond the app default is refused: the managed identity holds none.
+    codes = [m["code"] for m in orodruin.assess_graph(
+        {"roles": [], "wids": ["62e90394-69f5-4237-9190-012177145e10"]}, declared=True)]
+    assert "graph_directory_role" in codes

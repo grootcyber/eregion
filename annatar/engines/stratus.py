@@ -396,3 +396,105 @@ def stratus_run_env(environ: Mapping[str, str]) -> dict[str, str]:
         "ARM_SUBSCRIPTION_ID": sub, "AZURE_SUBSCRIPTION_ID": sub,
         "ARM_OIDC_TOKEN_FILE_PATH": token_file, "AZURE_FEDERATED_TOKEN_FILE": token_file,
     }
+
+
+# ── TEN2 (#857): a DIRECTORY (Entra ID) technique runs in a dedicated, throwaway TENANT ────────
+# docs/design/tenant-test-annuaire.md. A directory technique (platform ``entra-id.*``) needs
+# privileged Graph WRITES at warmup (create an application + its service principal, assign a
+# directory role, add a secret). Orodruin's contract refuses — rightly — any Graph write on the
+# real tenant (``EREGION_TENANT_ID``): such a right is tenant-wide, so granting it on the real
+# directory would put the whole directory in the blast radius. A directory technique runs instead
+# under a NATIVE APPLICATION of a DEDICATED tenant — a throwaway directory where a write is without
+# consequence on the real one. The structural boundary is the tenant frontier itself: a credential
+# of an application of tenant B cannot mint a Graph token for tenant A (§ 3). This is distinct from
+# R2b's control-plane guard, which bounds a dedicated SUBSCRIPTION within Orodruin's OWN tenant.
+STRATUS_DIR_TENANT_ENV = "EREGION_STRATUS_DIR_TENANT"
+STRATUS_DIR_CLIENT_ID_ENV = "EREGION_STRATUS_DIR_CLIENT_ID"
+STRATUS_DIR_CLIENT_SECRET_ENV = "EREGION_STRATUS_DIR_CLIENT_SECRET"
+STRATUS_DIR_CERT_PATH_ENV = "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH"
+# The real (bench) tenant — the name Orodruin's contract uses (eregion_core/orodruin.py,
+# GRAPH_DECLARED_ENV). It is the managed identity's tenant: the dedicated tenant must differ from
+# it, and so must the native-app credential (the verifiable control, § 4).
+REAL_TENANT_ENV = "EREGION_TENANT_ID"
+# Orodruin's managed-identity client id, if any is in the environment (a system-assigned identity
+# sets none; a developer run or a service principal may). The directory credential must differ from
+# it — never Orodruin's identity acting in the directory.
+_MI_CLIENT_SRC = ("ARM_CLIENT_ID", "AZURE_CLIENT_ID")
+
+
+def is_directory_technique(technique_id: str) -> bool:
+    """A Stratus technique that acts in the Entra ID DIRECTORY (platform ``entra-id``), not the
+    Azure resource control plane (``azure``). A directory technique runs cross-tenant, in the
+    dedicated tenant (TEN2, #857); a control-plane one keeps R2b's subscription path."""
+    return (technique_id or "").strip().lower().startswith("entra-id.")
+
+
+def assert_directory_tenant(environ: Mapping[str, str], technique_id: str) -> None:
+    """The directory-run guard (TEN2, #857, docs/design/tenant-test-annuaire.md § 4) — the refusal
+    that fires BEFORE any cloud call. Inert for a non-directory technique. For a directory
+    technique it RAISES unless ``EREGION_STRATUS_DIR_TENANT`` is set AND differs from the real
+    tenant (``EREGION_TENANT_ID``): never write the real directory. It is the mirror of R2b's
+    subscription non-equality refusal. A blank dedicated tenant, an unset real tenant (the
+    non-equality then cannot be proven — fail closed), or the two being equal all refuse."""
+    if not is_directory_technique(technique_id):
+        return
+    dir_tenant = (environ.get(STRATUS_DIR_TENANT_ENV) or "").strip()
+    real_tenant = (environ.get(REAL_TENANT_ENV) or "").strip()
+    if not dir_tenant:
+        raise RuntimeError(
+            f"a directory technique ({technique_id}) requires {STRATUS_DIR_TENANT_ENV} — the "
+            "dedicated test tenant — set to a tenant other than the real one; it is unset, so the "
+            "run refuses before any cloud call (TEN2: never write the real directory)")
+    if not real_tenant:
+        raise RuntimeError(
+            f"a directory technique ({technique_id}) requires {REAL_TENANT_ENV} (the real tenant) "
+            f"set, to prove {STRATUS_DIR_TENANT_ENV} differs from it — it is unset, so the "
+            "non-equality cannot be proven; the run refuses before any cloud call (fail closed)")
+    if dir_tenant.lower() == real_tenant.lower():
+        raise RuntimeError(
+            f"a directory technique ({technique_id}): {STRATUS_DIR_TENANT_ENV} equals the real "
+            f"tenant ({REAL_TENANT_ENV}) — a directory write there would reach the real directory. "
+            "The run refuses before any cloud call (TEN2: the dedicated tenant must be another one)")
+
+
+def stratus_dir_env(environ: Mapping[str, str], *, technique_id: str) -> dict[str, str]:
+    """The auth overrides for a DIRECTORY (Entra ID) Stratus run, against the DEDICATED tenant and
+    its native application (TEN2, #857, § 3). Empty for a non-directory technique — the control
+    plane keeps its own path (``stratus_run_env`` / MSI1). For a directory technique it first runs
+    the directory-run guard (``assert_directory_tenant`` — refuse before any cloud call), then
+    hands the subprocess the native application's credential pointing at the dedicated tenant: its
+    tenant, its client id, and a client SECRET or a CERTIFICATE path (delivered by Orodruin's
+    process OUTSIDE the sandbox, § 3) — never Orodruin's managed identity (the IMDS is blocked from
+    the sandbox), never the real tenant. An incomplete credential RAISES (fail closed). The
+    verifiable control (§ 4): the tenant and client id of the credential differ from the managed
+    identity's — the real tenant (the guard) and any configured Orodruin client id (below)."""
+    if not is_directory_technique(technique_id):
+        return {}
+    assert_directory_tenant(environ, technique_id)   # refuse before any cloud call
+    tenant = _first_set(environ, (STRATUS_DIR_TENANT_ENV,))
+    client_id = _first_set(environ, (STRATUS_DIR_CLIENT_ID_ENV,))
+    secret = _first_set(environ, (STRATUS_DIR_CLIENT_SECRET_ENV,))
+    cert = _first_set(environ, (STRATUS_DIR_CERT_PATH_ENV,))
+    if not client_id or not (secret or cert):
+        raise RuntimeError(
+            f"{STRATUS_DIR_TENANT_ENV} is set but the native application's credential is incomplete "
+            f"({STRATUS_DIR_CLIENT_ID_ENV} and one of {STRATUS_DIR_CLIENT_SECRET_ENV} / "
+            f"{STRATUS_DIR_CERT_PATH_ENV}) — refusing to fall back to the managed identity or the "
+            "real tenant (fail closed)")
+    mi_client = _first_set(environ, _MI_CLIENT_SRC)
+    if mi_client and client_id.lower() == mi_client.lower():
+        raise RuntimeError(
+            "the directory credential's client id equals Orodruin's managed-identity client id — "
+            "a directory technique must act as its dedicated native application, never Orodruin's "
+            "identity (TEN2: the credential must differ from the managed identity, § 4)")
+    env = {
+        "ARM_TENANT_ID": tenant, "AZURE_TENANT_ID": tenant,
+        "ARM_CLIENT_ID": client_id, "AZURE_CLIENT_ID": client_id,
+    }
+    if secret:
+        env["ARM_CLIENT_SECRET"] = secret
+        env["AZURE_CLIENT_SECRET"] = secret
+    if cert:
+        env["ARM_CLIENT_CERTIFICATE_PATH"] = cert
+        env["AZURE_CLIENT_CERTIFICATE_PATH"] = cert
+    return env
