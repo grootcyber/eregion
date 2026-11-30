@@ -78,41 +78,55 @@ my-real-resource-group
 
 ## How to add a detection source
 
-Implement `DetectionConnector` (`glorfindel/providers/interface.py`) in its provider's adapter, `glorfindel/providers/<name>/` — the only place its SDK may be imported (Azure Monitor: `glorfindel/providers/azure/monitor.py`) — and register it in `detector_for()` (`glorfindel/detectors.py`):
+Implement `DetectionConnector` (`glorfindel/providers/interface.py`) in its provider's adapter, `glorfindel/providers/<name>/` — the only place its SDK may be imported (Azure Monitor: `glorfindel/providers/azure/monitor.py`) — and add it to the registry `DETECTORS` (`glorfindel/detectors.py`), which `detector_for()` reads. The registry is closed: a source is added there by a pull request, none is loaded from outside the repository.
 
 ```python
 class PrometheusDetector(DetectionConnector):
-    def poll_alert(self, query: str, since: float, timeout_s: float) -> tuple[float, dict] | None:
-        # Poll your source every 10s until detection or timeout
+    def poll_alert(
+        self, query: str, since: float, timeout_s: float, interval_s: float = 10.0, match_row=None,
+    ) -> tuple[float, dict] | None:
+        # Poll your source every interval_s until a row match_row accepts (the first row, without one)
         # Return (detection_s, result_row) or None on timeout
         ...
 
-def detector_for(source: str, **kwargs) -> DetectionConnector:
-    if source == "prometheus":
-        return PrometheusDetector(...)
+# glorfindel/detectors.py
+DETECTORS: dict[str, type[DetectionConnector]] = {
+    # … the sources already there, one line each
+    "prometheus": PrometheusDetector,
+}
 ```
 
-`poll_alert()` is called every 10s by the `poll_detection` node. The `result_row` dict is what the LLM sees — include `SourceIP` or `CallerIpAddress` for IP-based routing to work correctly.
+`poll_alert()` is called by the `poll_detection` node (every 10 s) and by the `RulePoller` (each rule's `interval_s`). The `result_row` dict is what the LLM sees — include `SourceIP` or `CallerIpAddress` for IP-based routing to work correctly.
 
 ## How to add a cloud provider
 
-Add an adapter under `glorfindel/providers/<name>/` — the only place its SDK may be imported (`tests/unit/test_provider_boundary.py`, run in CI) — that implements `CloudConnector` (`glorfindel/providers/interface.py`) and declares its capabilities (`CAPABILITIES`, see `glorfindel/providers/azure/capabilities.py`): the readiness check reads the rights each one needs from there.
+Add an adapter under `glorfindel/providers/<name>/` — the only place its SDK may be imported (`tests/unit/test_provider_boundary.py`, run in CI) — that implements `CloudConnector` (`glorfindel/providers/interface.py`) and declares its capabilities (`CAPABILITIES`, see `glorfindel/providers/azure/capabilities.py`), with the major of the provider interface it holds (`interface_major`): the readiness check reads the rights each one needs from there, and refuses an adapter of another major. The interface is public for an adapter written in this repository (`docs/design/contrats-publics.md`, §3.5); its number is `INTERFACE_VERSION`.
 
 ```python
 class AwsConnector(CloudConnector):
+    CAPABILITIES = ProviderCapabilities(provider="aws", capabilities=(...), interface_major=1)
+
+    def __init__(self, dry_run: bool = False, read_only: bool = False):
+        self.dry_run, self.read_only, self.account_id = dry_run, read_only, ""   # the core reads all three
+
     def isolate_vm(self, resource_id: str) -> dict: ...
     def release_isolation(self, resource_id: str) -> dict: ...
-    def block_suspicious_ip(self, ip: str, resource_id: str) -> dict: ...
+    def block_suspicious_ip(
+        self, ip: str, resource_id: str, scope: str = "vm", replace: bool = False, threat_port: int | None = None,
+    ) -> dict: ...
     def unblock_ip(self, ip: str, resource_id: str) -> dict: ...
-    def snapshot(self, resource_id: str) -> str: ...
+    def snapshot(self, resource_id: str, vault: str = "", wait: bool = True, vault_rg: str = "") -> str: ...
     def verify_isolation(self, resource_id: str) -> dict: ...
     def verify_snapshot(self, snap_id: str) -> dict: ...
     def verify_block_ip(self, ip: str, resource_id: str) -> dict: ...
-    def restore_from_backup(self, resource_id: str, vault: str, before_attack_time: str | None) -> dict: ...
+    def restore_from_backup(
+        self, resource_id: str, vault: str = "", before_attack_time: str | None = None, wait: bool = True,
+        staging_storage: str = "", vault_rg: str = "",
+    ) -> dict: ...
     def restore_job_status(self, vault: str, vault_rg: str, job_name: str) -> str: ...
 ```
 
-The agent, scenarios, and RAG memory don't change — only the connector.
+These are the abstract methods. Everything else the core reads is declared in the interface too, with a default that claims nothing (`glorfindel/providers/declared.py`): the checks and reads (`check_permissions`, `check_nsg_access`, `vm_os`, `recent_changes`…) answer « not verifiable », and the hooks the reassertion follows (the session cut after an isolation, the orphan rules, an altered quarantine…) are not followed. The readiness says each one the adapter leaves to its default, as a reserve (`provider_unverified`, `provider_unfollowed`), never « ready ». Implement them as the provider allows. The agent, scenarios, and RAG memory don't change — only the connector. `tests/unit/test_provider_interface.py` holds these examples to the interface's signatures.
 
 ## How to add a scenario
 

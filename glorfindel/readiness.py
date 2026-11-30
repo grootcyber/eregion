@@ -71,6 +71,35 @@ def _reason(code: str, level: str, message: str, fix: str = "") -> dict:
     return {"code": code, "level": level, "message": message, "fix": fix}
 
 
+def provider_gaps(connector) -> list[dict]:
+    """What the connector's adapter leaves to the provider interface's defaults (CTR5, Q9.1), each a
+    reserve: the checks it does not verify (« not verifiable », never « ready ») and the hooks it does
+    not follow (the pass that would use them does nothing, and nothing else says it). Azure leaves
+    nothing: no reason."""
+    from glorfindel.providers.interface import FOLLOWS, VERIFIES, capabilities_of, unprovided
+    gaps = unprovided(connector)
+    if not gaps["verifies"] and not gaps["follows"]:
+        return []
+    who = capabilities_of(connector).provider
+    fix = "Implement them in the adapter (glorfindel/providers/<name>/), against glorfindel/providers/interface.py."
+    out = []
+    if gaps["verifies"]:
+        out.append(_reason(
+            "provider_unverified", "reserve",
+            f"The “{who}” adapter does not verify: "
+            + "; ".join(f"{VERIFIES[n]} (`{n}`)" for n in gaps["verifies"]) + ". Not verifiable, never ready.", fix))
+    if gaps["follows"]:
+        phrases: dict[str, list[str]] = {}
+        for n in gaps["follows"]:
+            phrases.setdefault(FOLLOWS[n], []).append(f"`{n}`")
+        out.append(_reason(
+            "provider_unfollowed", "reserve",
+            f"The “{who}” adapter does not follow: "
+            + "; ".join(f"{p} ({', '.join(ns)})" for p, ns in phrases.items())
+            + ". Nothing is done for it on this VM.", fix))
+    return out
+
+
 def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
     """Verdict + reasons for one VM. `quarantine_nsg`: the JIT isolation is enabled
     (glorfindel-config.yaml `isolation.quarantine_nsg`)."""
@@ -87,7 +116,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
 
     from glorfindel.actions import _subscription_of
     target = _subscription_of(resource_id)
-    mine = getattr(connector, "_subscription_id", None)
+    mine = getattr(connector, "account_id", None)
     if isinstance(mine, str) and mine and target and target.lower() != mine.lower():
         reasons.append(_reason(
             "other_subscription", "not_ready",
@@ -101,6 +130,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             "Identifiants en lecture seule : Glorfindel peut détecter et recommander, pas agir.",
             "Utiliser une identité avec des droits d'écriture (voir « droits » ci-dessous)."))
         return _verdict(vm, reasons)
+    reasons += provider_gaps(connector)          # what its adapter leaves to the interface (CTR5)
 
     # A config that exists but can't be read stops every isolation (sixth review, S1):
     # not ready, said plainly, rather than a crash further down or a guessed default.

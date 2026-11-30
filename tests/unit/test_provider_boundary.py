@@ -194,7 +194,7 @@ def test_a_spec_mock_and_an_instance_declaration_are_read():
     mock.vm_os.return_value = "linux"
     assert assess(RID, mock)["verdict"] == "ready"
 
-    own = ProviderCapabilities("other", ())
+    own = ProviderCapabilities("other", (), interface_major=1)
     conn = AzureConnector(dry_run=True, read_only=False)
     conn.CAPABILITIES = own
     assert capabilities_of(conn) is own
@@ -228,11 +228,11 @@ def test_the_readiness_reads_the_declaration():
 
     assert assess(RID, _readiness_conn(CAPABILITIES))["verdict"] == "ready"
     no_drain = ProviderCapabilities("other", tuple(c for c in CAPABILITIES.capabilities
-                                                   if c.name != SESSION_DRAIN))
+                                                   if c.name != SESSION_DRAIN), interface_major=1)
     assert "no_drain" in assess(RID, _readiness_conn(no_drain))["reserve_codes"]
     custom = ProviderCapabilities("other", tuple(
         Capability(NETWORK_QUARANTINE, c.actions, frozenset({"other/quarantine"}))
-        if c.name == NETWORK_QUARANTINE else c for c in CAPABILITIES.capabilities))
+        if c.name == NETWORK_QUARANTINE else c for c in CAPABILITIES.capabilities), interface_major=1)
     a = assess(RID, _readiness_conn(custom, missing=["other/quarantine"]))
     assert "rules_fallback" in a["reserve_codes"]
     assert "other/quarantine" in next(r["fix"] for r in a["reasons"] if r["code"] == "rules_fallback")
