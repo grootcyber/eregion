@@ -8,6 +8,11 @@ its decision graph (``glorfindel/cli.py``, ``_dispatch``): a ``fault_started`` t
 start a decision cycle on the declaration itself. Glorfindel learns of a fault by its exercise
 window (``kind: fault``) and by its own telemetry — what a real outage would give it. Written as
 every writer writes ``runs/`` (SEC16): one whole line, never through a link.
+
+Out of the signal contract (CTR3, Q6.1; docs/design/contrats-publics.md, §3.2): these lines are
+Gothmog's journal, read by no one — their gravity ``info`` and their four events are none the watch
+admits. They carry no ``signal_format``; the day something reads them, they enter the contract by an
+addition, with their admission.
 """
 from __future__ import annotations
 

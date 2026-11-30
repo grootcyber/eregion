@@ -240,7 +240,8 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
     from glorfindel.signals import load_signals
 
     try:
-        signals = load_signals(signals_file)
+        # CTR3: the fields by the channel's admission — a line refused or a field ignored, said.
+        signals = load_signals(signals_file, say=lambda text: console.print(f"[yellow]{_outside(text)}[/yellow]"))
     except Refused as exc:   # SEC-A1 (V-02): a pipe, a link, a file too large — never read
         raise click.ClickException(f"{signals_file} refusé : {exc} — jamais lu") from None
     if not signals:
