@@ -13,9 +13,10 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel import bot_beat, bot_hypotheses, bot_verdict, masking, verdict_cause
 from glorfindel import escalations as esc_module
-from glorfindel.card_target import IDENTITY_PREFIX as _IDENTITY_PREFIX
+from glorfindel.bot_threads import (  # noqa: F401 — said as before: bot._thread_name, bot._thread_key …
+    _IDENTITY_THREAD, _is_watch_card, _renamed_if_it_names_a_subscription, _thread_key, _thread_name)
 from glorfindel.chat_text import discord_code, discord_fenced, discord_text
-from glorfindel.escalations import _ACTION_LABELS, _ESCALATION_LABELS, card_title, escalation_label
+from glorfindel.escalations import _ACTION_LABELS, _ESCALATION_LABELS, WATCH_TITLES, card_title, escalation_label
 from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_failure as _say_failure
 
 # SEC-F (#845): a print never raises on markup — the last guard; what comes from outside (a card's
@@ -106,11 +107,6 @@ def _save_threads(threads: dict[str, int]) -> None:
 # VM it has nothing to do with — still never a command nor a button: the answer is a human's.
 _ANCHORED_TYPES = {"control_plane_change", "identity_change", "unattributed_signal"}
 
-# Every identity card in one thread (AL1c): an identity's name is chosen by whoever registers
-# it — never a thread's name — and one thread per identity would spread them.
-_IDENTITY_THREAD = ("entra:identities", "Entra ID — identities")
-
-
 # ── MSK3 (#772): no subscription's id in what the bot posts ───────────────────────────────────
 # A message of the bot is posted in a channel, from which an operator may paste it in an issue of
 # the public repository: as the CLI (MSK2), every text it shows is masked (glorfindel/masking.py) —
@@ -186,24 +182,6 @@ def _vm_for_a_command(resource_id: str) -> str:
 def _args_said(args: list[str]) -> str:
     """A command the bot runs, as it says it ran: each ARM id by `<groupe>/<nom>`."""
     return " ".join(_vm_for_a_command(a) if "subscriptions/" in str(a).lower() else str(a) for a in args)
-
-
-def _thread_key(esc: dict) -> str:
-    """The card's thread: the resource it is filed on — its VM, its NSG, its group, the control
-    plane —, or the identities' one thread (AL1c). By its `resource_id` alone: a card posted
-    before AL1c, filed on a VM, stays in that VM's thread, where its message is."""
-    if str(esc.get("resource_id") or "").startswith(_IDENTITY_PREFIX):
-        return _IDENTITY_THREAD[0]
-    return str(esc.get("resource_id") or "")
-
-
-def _thread_name(key: str) -> str:
-    """What the thread is called: the resource's short name, or « Entra ID — identités »."""
-    if key == _IDENTITY_THREAD[0]:
-        return _IDENTITY_THREAD[1]
-    if key.startswith("drill:"):                         # DRL1b: the drill's own thread
-        return f"drill · {key[len('drill:'):]}"
-    return masking.name_said(key) or "unknown"          # never a subscription's id (MSK3)
 
 
 def _arg(value) -> str:
@@ -308,6 +286,8 @@ def _embed_title(esc: dict) -> str:
     rec = _RECOMMEND_LABELS.get(action)
     if etype in _ATTEMPTED:
         return f"🚨 {rec.capitalize() if rec else discord_text((action or '?').capitalize())} — {type_label}"
+    if _is_watch_card(esc) and etype in WATCH_TITLES:   # WTH1: the console's title, to the byte
+        return f"🚨 {WATCH_TITLES[etype]}"
     if not rec or not esc_module.is_decision(esc):
         return f"🚨 {_ACTION_LABELS.get(action) or type_label[:1].upper() + type_label[1:]}"
     return f"🚨 Recommended: {rec} (not executed)"
@@ -394,7 +374,9 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
     esc = _shown(esc)
     explanation = (esc.get("explanation") or "").strip()
     reason = (esc.get("reason") or "").strip()
-    fields: list[tuple[str, str, bool]] = [
+    # WTH1: a card of the watch — no action, no resource — without « Action — » and « Resource ? », which say nothing.
+    watch = _is_watch_card(esc) and not esc.get("action")
+    fields: list[tuple[str, str, bool]] = [] if watch else [
         ("Action", discord_code(esc.get("action") or "—"), True),
         *_target_fields(esc),
     ]
@@ -411,9 +393,12 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         verdict = f", judged {rec['last_verdict']}" if rec.get("last_verdict") else ""
         fields.append(("Seen before", f"↻ same IP {rec['previous']}× in 7 days — last on "
                        f"{str(rec.get('last_seen') or '')[:16].replace('T', ' ')} UTC{verdict}", False))
-    type_label = escalation_label(esc)                               # DJA1b: the breaker's alert says its count
-    fields.append(("Context", discord_text(" · ".join(filter(None, [
-        str(esc.get("ttp") or ""), str(esc.get("severity") or ""), type_label]))), False))
+    # DJA1b: the breaker's alert says its count (and its perimeter, here too); WTH1: a card titled as the console titles
+    # it (WATCH_TITLES) says its type in its title already.
+    type_label = "" if watch and esc.get("escalation_type") in WATCH_TITLES else escalation_label(esc)
+    context = " · ".join(filter(None, [str(esc.get("ttp") or ""), str(esc.get("severity") or ""), type_label]))
+    if context:
+        fields.append(("Context", discord_text(context), False))
     # The reason of a decision built by the code (AL1, C2) begins with the explanation the
     # description already shows: said once (AL1c) — what is left says why nothing runs.
     why = reason.replace(explanation, "", 1).strip() if explanation and explanation in reason else reason
@@ -1429,27 +1414,6 @@ def _build_view(esc: dict, known_vms: set[str] | None = None) -> EscalationView:
         if _stale_reason(esc, _button_kind(getattr(item, "custom_id", "")), known_vms=known_vms):
             item.disabled = True  # type: ignore[attr-defined]
     return view
-
-
-async def _renamed_if_it_names_a_subscription(thread, key: str, vm_name: str) -> bool:
-    """A thread opened before MSK3 on a card filed on a subscription was named by its id
-    (« 🔴 <guid> »): renamed when it is used again (MSK3 review) — only when its name carries a
-    subscription's id, so a name an operator chose is kept and a long name, cut by Discord, is not
-    renamed at every post (Discord allows two renames per ten minutes). A refusal (the bot without
-    the right to manage threads) is logged: the post goes on. True when renamed."""
-    name = str(getattr(thread, "name", "") or "")
-    subs = masking.subscriptions_known(key)
-    if masking.ids_masked(name, subscriptions=subs) == name:
-        return False
-    try:
-        await thread.edit(name=f"🔴 {vm_name}"[:100])
-    except discord.NotFound:
-        raise
-    except discord.HTTPException as exc:
-        _console.print(f"[yellow]Thread {_outside(getattr(thread, 'id', '?'))} not renamed: "
-                       f"{_outside(exc)}[/yellow]")
-        return False
-    return True
 
 
 class GlorfindelBot(discord.Client):
