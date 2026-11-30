@@ -271,7 +271,7 @@ def test_entra_rows_through_the_sdk_keep_their_thresholds_marks_and_hour():
     assert type(signin["BaselineDays"]) is int and consent["AdminConsent"] is True
     assert (consent["GlorfindelIdentity"], role["GlorfindelIdentity"]) == (True, False)
     what, _steps = entra.describe(consent)
-    assert "consentement d'administrateur" in what
+    assert "an administrator's consent" in what
     assert entra_plan.build(role, None)["event_at"] == _iso_z(AT)
     # poll_alert: the first row above the thresholds, marked.
     _elapsed, first = det.poll_alert(SHIPPED["entra-privileged-role-assigned"]["query"], since=AT.timestamp(),

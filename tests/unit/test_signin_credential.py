@@ -191,7 +191,7 @@ def test_two_credentials_used_propose_to_disable_the_principal(tenant):
     assert sorted(json.loads(row[entra_items.USED_CREDENTIALS])) == sorted([KEY, OTHER_KEY])
     plan = entra_plan.build(row, tenant, now=NOW)
     assert _disables(plan)
-    assert "2 identifiants" in _first(plan)["what"]
+    assert "2 credentials" in _first(plan)["what"]
 
 
 def test_a_sign_in_that_names_no_credential_beside_one_that_does_is_two(tenant):
@@ -207,17 +207,17 @@ def test_no_credential_named_proposes_to_disable_the_principal(tenant, keys):
     [row] = _rows(_history() + _now(*keys))
     plan = entra_plan.build(row, tenant, now=NOW)
     assert _disables(plan)
-    assert "ne nomme aucun identifiant" in _first(plan)["what"]
+    assert "names no credential" in _first(plan)["what"]
 
 
 @pytest.mark.parametrize("graph", ["read", "unread"])
 def test_a_value_that_is_no_key_id_proposes_nothing_more_than_disabling(tenant, graph):
     from glorfindel.providers.azure.graph import NoGraph
     [row] = _rows(_history() + _now("not-a-key; az ad app delete"))
-    plan = entra_plan.build(row, tenant if graph == "read" else NoGraph("droit absent sur Graph (403)"), now=NOW)
+    plan = entra_plan.build(row, tenant if graph == "read" else NoGraph("missing right on Graph (403)"), now=NOW)
     assert _disables(plan)
     assert not any("not-a-key" in (i["command"] + i["rollback"] + i["what"]) for i in plan["items"])
-    assert "n'est pas un keyId" in _first(plan)["what"]
+    assert "is not a keyId" in _first(plan)["what"]
 
 
 def test_a_key_id_graph_finds_on_neither_object_proposes_to_disable(tenant):
@@ -227,7 +227,7 @@ def test_a_key_id_graph_finds_on_neither_object_proposes_to_disable(tenant):
     [row] = _rows(_history() + _now(KEY))
     plan = entra_plan.build(row, tenant, now=NOW)
     assert _disables(plan)
-    assert "ni l'application ni le principal" in _first(plan)["what"]
+    assert "neither the application nor the principal" in _first(plan)["what"]
 
 
 def test_graph_unread_the_key_id_of_the_log_is_still_proposed():
@@ -235,7 +235,7 @@ def test_graph_unread_the_key_id_of_the_log_is_still_proposed():
     and its object not read — as before CRD1, never a disable in its place."""
     from glorfindel.providers.azure.graph import NoGraph
     [row] = _rows(_history() + _now(KEY))
-    plan = entra_plan.build(row, NoGraph("droit absent sur Graph (403)"), now=NOW)
+    plan = entra_plan.build(row, NoGraph("missing right on Graph (403)"), now=NOW)
     first = _first(plan)
     assert first["verb"] == "entra_remove_credential" and not first["complete"]
     assert {p["name"]: p["value"] for p in first["params"]}["keyId"] == KEY
@@ -254,7 +254,7 @@ def test_an_illegible_text_proposes_to_disable_the_principal_and_never_raises(te
     assert isinstance(row[entra_items.USED_CREDENTIALS], str)
     plan = entra_plan.build(row, tenant, now=NOW)
     assert _disables(plan)
-    assert "illisible" in _first(plan)["what"]
+    assert "unreadable" in _first(plan)["what"]
 
 
 @pytest.mark.parametrize("value", [
@@ -295,9 +295,9 @@ def test_the_old_names_are_no_longer_read():
 def test_five_credentials_are_said_at_least_five():
     keys = [f"00000000-0000-0000-0000-00000000010{n}" for n in range(5)]
     row = {entra_items.USED_CREDENTIALS: json.dumps(keys), entra_items.FEDERATED_SIGNINS: 0}
-    assert "au moins 5 identifiants" in entra_items.used_credential(row)[1]
+    assert "at least 5 credentials" in entra_items.used_credential(row)[1]
     row[entra_items.USED_CREDENTIALS] = json.dumps(keys[:3])
-    assert "3 identifiants" in entra_items.used_credential(row)[1]
+    assert "3 credentials" in entra_items.used_credential(row)[1]
 
 
 # ── A federated sign-in: the disabling, with or without Graph ───────────────────────────────────
@@ -313,9 +313,9 @@ def test_a_federated_sign_in_proposes_to_disable_the_principal(tenant, graph):
     from glorfindel.providers.azure.graph import NoGraph
     [row] = _rows(_history() + _now(KEY, fic=FIC))
     assert row[entra_items.FEDERATED_SIGNINS] == 1 and json.loads(row[entra_items.USED_CREDENTIALS]) == [KEY]
-    plan = entra_plan.build(row, tenant if graph == "read" else NoGraph("droit absent sur Graph (403)"), now=NOW)
+    plan = entra_plan.build(row, tenant if graph == "read" else NoGraph("missing right on Graph (403)"), now=NOW)
     assert _disables(plan)
-    assert "identifiant fédéré" in _first(plan)["what"]
+    assert "federated credential" in _first(plan)["what"]
 
 
 def test_one_federated_sign_in_among_others_proposes_to_disable(tenant):
@@ -336,7 +336,7 @@ def test_the_query_counts_the_federated_sign_ins(bench):
 def test_the_removal_says_the_credential_was_used_never_added(tenant):
     [row] = _rows(_history() + _now(KEY))
     what = _first(entra_plan.build(row, tenant, now=NOW))["what"]
-    assert "utilisé par la connexion" in what and "ajouté" not in what
+    assert "the sign-in used" in what and "added" not in what
 
 
 # ── never_target on the sign-in's subject (IDI1, IR1f; the review of CRD1) ──────────────────────
@@ -355,9 +355,9 @@ def test_a_listed_principal_s_used_credential_is_never_removed_by_default(tenant
     plan = entra_plan.build(row, tenant, now=NOW, protected=protected)
     assert plan["defense"] == "listed" and plan["protected"]
     first = _first(plan)
-    assert first["unchecked"] and first["verb"] == "" and "Vérifier avec l'opérateur" in first["what"]
+    assert first["unchecked"] and first["verb"] == "" and "Check with the operator" in first["what"]
     remove = next(i for i in plan["items"] if i["verb"] == "entra_remove_credential")
-    assert remove["by"] == "human" and remove["optional"] and remove["what"].startswith("Si ce n'est pas")
+    assert remove["by"] == "human" and remove["optional"] and remove["what"].startswith("If it is not")
     assert remove["protected"] and "never_target" in remove["why_human"]
     assert all(i["by"] == "human" for i in plan["items"])
 
@@ -375,10 +375,10 @@ def test_an_unreadable_list_without_graph_every_verb_is_a_human_s():
     from glorfindel.providers.azure.graph import NoGraph
     protected = entra_plan.never_target_protected({})
     [row] = _rows(_history() + _now(KEY))
-    plan = entra_plan.build(row, NoGraph("droit absent sur Graph (403)"), now=NOW, protected=protected)
+    plan = entra_plan.build(row, NoGraph("missing right on Graph (403)"), now=NOW, protected=protected)
     remove = _first(plan)
     assert remove["verb"] == "entra_remove_credential" and remove["target"].get("id") == ""
-    assert remove["by"] == "human" and "illisible" in remove["why_human"]
+    assert remove["by"] == "human" and "unreadable" in remove["why_human"]
     assert all(i["by"] == "human" for i in plan["items"])
 
 
@@ -396,7 +396,7 @@ def test_glorfindel_s_sign_in_never_removes_its_credential_alone(tenant, mark):
     [row] = _rows(_history() + _now(KEY))
     plan = entra_plan.build({**row, mark: True}, tenant, now=NOW)
     assert not any(i["verb"] in ("entra_remove_credential", "entra_disable_principal") for i in plan["items"])
-    assert "Renouveler les identifiants de Glorfindel" in _first(plan)["what"]
+    assert "Renew Glorfindel's credentials" in _first(plan)["what"]
 
 
 # ── The whole path: the RulePoller, the decision, the card's plan ───────────────────────────────
@@ -433,4 +433,4 @@ def test_through_the_poller_two_credentials_the_card_proposes_to_disable():
     d = _card(_history() + _now(KEY, OTHER_KEY))
     first = _first(d["identity_plan"])
     assert d["action"] == "" and first["verb"] == "entra_disable_principal" and first["why_human"]
-    assert first["what"].startswith("Bloquer la connexion du principal de service sp-ci-deploy,")   # E-6
+    assert first["what"].startswith("Block the sign-in of the service principal sp-ci-deploy,")   # E-6

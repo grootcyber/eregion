@@ -260,7 +260,7 @@ class RecoveryMixin:
         try:
             out["run_commands"] = self._run_commands_on(resource_id, since)
         except Exception as exc:               # unreadable: the neutralization unknown, said
-            out["run_commands_error"] = f"journal d'activité illisible : {str(exc)[:160]}"
+            out["run_commands_error"] = f"activity log unreadable: {str(exc)[:160]}"
         view = self._compute.virtual_machines.instance_view(rg, vm_name)
         out["power"] = self._power_of(view)
         if out["power"] == "running":
@@ -315,16 +315,16 @@ class RecoveryMixin:
             name = named.rstrip("/").rsplit("/", 1)[-1]
             if name in points:
                 return {"name": name, "time": points[name].isoformat(), "by": "id"}
-            return {"time": "", "why": f"le point {name[:60]} que nomme le job n'est pas parmi ceux de la VM"}
+            return {"time": "", "why": f"the point {name[:60]} the job names is not among the VM's"}
         said = bag.get("recovery point time", "")
         if not said:
-            return {"time": "", "why": "le job ne dit pas quel point il a restauré"}
+            return {"time": "", "why": "the job does not say which point it restored"}
         hits = {n for n, t in points.items() for c in _bag_times(said) if abs((t - c).total_seconds()) < 1}
         if len(hits) == 1:
             name = hits.pop()
             return {"name": name, "time": points[name].isoformat(), "by": "time"}
-        return {"time": "", "why": (f"« {said[:40]} » ne désigne "
-                                    + ("aucun" if not hits else "pas un seul") + " point de la VM")}
+        return {"time": "", "why": (f"“{said[:40]}” names "
+                                    + ("no" if not hits else "not one single") + " point of the VM")}
 
     def _os_disk_created(self, rg: str, vm_name: str) -> dict:
         """When the VM's current OS disk was created (ARM): a restore in place puts new disks on the
@@ -334,14 +334,14 @@ class RecoveryMixin:
             disk_id = str(getattr(getattr(getattr(vm.storage_profile, "os_disk", None), "managed_disk", None),
                                   "id", "") or "")
             if not disk_id:
-                return {"os_disk_created": "", "os_disk_why": "la VM ne nomme pas de disque OS managé"}
+                return {"os_disk_created": "", "os_disk_why": "the VM names no managed OS disk"}
             d_rg, d_name = _parse_vm_resource_id(disk_id)
             created = _utc(getattr(self._compute.disks.get(d_rg, d_name), "time_created", None))
             if created is None:
-                return {"os_disk_created": "", "os_disk_why": "la date de création du disque OS ne se lit pas"}
+                return {"os_disk_created": "", "os_disk_why": "the OS disk's creation time cannot be read"}
             return {"os_disk_created": created.isoformat(), "os_disk": disk_id}
         except Exception as exc:
-            return {"os_disk_created": "", "os_disk_why": f"disque OS illisible : {str(exc)[:160]}"}
+            return {"os_disk_created": "", "os_disk_why": f"OS disk unreadable: {str(exc)[:160]}"}
 
     def _run_commands_on(self, resource_id: str, since: str) -> list[dict]:
         """Every Run Command (v1, `runCommand/action`) event on this VM since `since`, from the
@@ -385,17 +385,17 @@ class RecoveryMixin:
         events: list[dict] = []
         for _ in range(ACTIVITY_PAGES):        # bounded: a VM's few hours of events
             if not str(url).startswith(ARM_PREFIX):
-                raise RuntimeError("journal d'activité : page suivante hors d'Azure Resource Manager, refusée")
+                raise RuntimeError("activity log: a next page outside Azure Resource Manager, refused")
             r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=20, params=params)
             if not r.ok:
-                raise RuntimeError(f"journal d'activité : {r.status_code} {r.text[:120]}")
+                raise RuntimeError(f"activity log: {r.status_code} {r.text[:120]}")
             body = r.json()
             events += list(body.get("value") or [])
             url, params = body.get("nextLink"), None
             if not url:
                 return events
         # Pages left past the bound: what they hold is unknown — the last command among them, maybe.
-        raise RuntimeError(f"journal d'activité : plus de {ACTIVITY_PAGES} pages, la suite n'est pas lue")
+        raise RuntimeError(f"activity log: more than {ACTIVITY_PAGES} pages, the rest is not read")
 
     @staticmethod
     def _power_of(view) -> str:
@@ -423,11 +423,11 @@ class RecoveryMixin:
                 if at is not None and (latest is None or at > latest[0]):
                     latest = (at, str(getattr(s, "message", "") or ""))
         if latest is None:
-            return {"neutralized": None, "why": "aucune parole de Run Command sur la VM"}
+            return {"neutralized": None, "why": "no word of Run Command on the VM"}
         if end is None or latest[0] <= end:
-            return {"neutralized": None, "why": "Run Command n'a rien dit depuis la fin du restore"}
+            return {"neutralized": None, "why": "Run Command has said nothing since the restore's end"}
         out, err = _sections(latest[1])
         if out == NEUTRALIZED_MARKER and not err:
             return {"neutralized": True, "why": ""}
         return {"neutralized": False,
-                "why": "la dernière commande Run Command rejouée n'est pas l'inoffensive de Glorfindel"}
+                "why": "the last Run Command replayed is not Glorfindel's harmless one"}

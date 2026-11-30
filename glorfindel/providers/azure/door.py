@@ -55,42 +55,42 @@ ACTIVITY_SELECT = ("caller,claims,operationName,operationId,eventTimestamp,submi
 # (`<nsg>/securityRules/<name>`), subnet (a subnet of its NICs), identity, group (the VM's group).
 DOOR_TABLE = (
     ("Microsoft.Compute/virtualMachines/runCommand/action", ("vm",),
-     "du code dans l'invité, en root (Run Command v1)"),
+     "code in the guest, as root (Run Command v1)"),
     ("Microsoft.Compute/virtualMachines/runCommands/write", ("vm_child",),
-     "une Run Command managée (v2), rejouée au démarrage"),
+     "a managed Run Command (v2), replayed at boot"),
     ("Microsoft.Compute/virtualMachines/runCommands/delete", ("vm_child",),
-     "une Run Command managée (v2) retirée"),
+     "a managed Run Command (v2) removed"),
     ("Microsoft.Compute/virtualMachines/extensions/write", ("vm_child",),
-     "une extension : du code, un accès remis ou ouvert (VMAccess, connexion AAD), un agent"),
+     "an extension: code, an access reset or opened (VMAccess, AAD login), an agent"),
     ("Microsoft.Compute/virtualMachines/extensions/delete", ("vm_child",),
-     "une extension retirée"),
+     "an extension removed"),
     ("Microsoft.Compute/virtualMachines/write", ("vm",),
-     "le profil d'OS, userData, customData, une identité, un disque, les tags"),
+     "the OS profile, userData, customData, an identity, a disk, the tags"),
     ("Microsoft.Compute/virtualMachines/attachDetachDataDisks/action", ("vm",),
-     "un disque attaché ou détaché hors du restore"),
-    ("Microsoft.Compute/virtualMachines/reimage/action", ("vm",), "la VM réimagée"),
-    ("Microsoft.Compute/virtualMachines/redeploy/action", ("vm",), "la VM redéployée"),
-    ("Microsoft.Compute/disks/write", ("disk",), "un disque de la VM écrit"),
-    ("Microsoft.Compute/disks/beginGetAccess/action", ("disk",), "un disque de la VM exporté par un SAS"),
+     "a disk attached or detached outside the restore"),
+    ("Microsoft.Compute/virtualMachines/reimage/action", ("vm",), "the VM reimaged"),
+    ("Microsoft.Compute/virtualMachines/redeploy/action", ("vm",), "the VM redeployed"),
+    ("Microsoft.Compute/disks/write", ("disk",), "a disk of the VM written"),
+    ("Microsoft.Compute/disks/beginGetAccess/action", ("disk",), "a disk of the VM exported by a SAS"),
     ("Microsoft.SerialConsole/serialPorts/connect/action", ("vm_child",),
-     "une console interactive sur la VM (hypothèse H6 : sa ressource)"),
+     "an interactive console on the VM (hypothesis H6: its resource)"),
     ("Microsoft.Network/networkInterfaces/write", ("nic",),
-     "une carte changée : une adresse, une IP publique, un autre NSG"),
+     "a NIC changed: an address, a public IP, another NSG"),
     ("Microsoft.Network/publicIPAddresses/join/action", ("public_ip", "nic"),
-     "une IP publique posée sur une carte (hypothèse H7 : sa ressource)"),
+     "a public IP put on a NIC (hypothesis H7: its resource)"),
     ("Microsoft.Network/networkSecurityGroups/securityRules/write", ("nsg_rule",),
-     "un port ouvert devant la VM"),
+     "a port opened in front of the VM"),
     ("Microsoft.Network/networkSecurityGroups/securityRules/delete", ("nsg_rule",),
-     "une règle retirée devant la VM : un refus retiré rouvre un port (Q16)"),
+     "a rule removed in front of the VM: a deny removed opens a port again (Q16)"),
     ("Microsoft.Network/virtualNetworks/subnets/write", ("subnet",),
-     "le sous-réseau de la VM : un NSG ou une table de routes détachés ou changés (Q16)"),
-    ("Microsoft.Network/networkSecurityGroups/write", ("nsg",), "le NSG de la VM réécrit"),
+     "the VM's subnet: an NSG or a route table detached or changed (Q16)"),
+    ("Microsoft.Network/networkSecurityGroups/write", ("nsg",), "the VM's NSG rewritten"),
     ("Microsoft.ManagedIdentity/userAssignedIdentities/assign/action", ("identity",),
-     "une identité donnée à la VM"),
+     "an identity given to the VM"),
     ("Microsoft.Resources/tags/write", ("vm", "vm_child", "group"),
-     "les tags d'inscription et de zone"),
+     "the enrolment and zone tags"),
     ("Microsoft.Resources/subscriptions/resourceGroups/write", ("group",),
-     "le groupe de la VM et ses tags"),
+     "the VM's group and its tags"),
 )
 DOOR_OPERATIONS = {op.lower(): (kinds, why) for op, kinds, why in DOOR_TABLE}
 _RULE_OP = "microsoft.network/networksecuritygroups/securityrules/write"
@@ -140,7 +140,7 @@ class DoorMixin:
         if given is not None:
             return given(url, params)
         if not url.startswith(f"{ARM}/"):
-            raise RuntimeError("page suivante hors d'Azure Resource Manager, refusée")
+            raise RuntimeError("a next page outside Azure Resource Manager, refused")
         import requests
         ensure = getattr(self, "_ensure_clients", None)   # ENQ5c: the credential made before its first use —
         if ensure is not None and getattr(self, "_credential", None) is None:   # the enquiry reads first
@@ -162,19 +162,19 @@ class DoorMixin:
         items: list = []
         for page in range(1, bound + 1):
             if not str(url).startswith(f"{ARM}/"):
-                raise RuntimeError("page suivante hors d'Azure Resource Manager, refusée")
+                raise RuntimeError("a next page outside Azure Resource Manager, refused")
             body = self._arm_get(url, params)
             value = body.get("value") if isinstance(body, dict) else None
             link = body.get("nextLink") if isinstance(body, dict) else None
             # The documented shape, or an error: a page without its list never reads « nothing ».
             if not isinstance(value, list) or not all(isinstance(i, dict) for i in value) \
                     or not (link is None or isinstance(link, str)):
-                raise RuntimeError("réponse d'ARM mal formée : pas la liste `value` d'une page")
+                raise RuntimeError("a malformed answer of ARM: not a page's `value` list")
             items += value
             url, params = link, None
             if not url:
                 return items, page
-        raise CutRead(f"plus de {bound} pages, la suite n'est pas lue")
+        raise CutRead(f"more than {bound} pages, the rest is not read")
 
     def _activity_read(self, how: str, value: str, since: datetime, until: datetime) -> tuple[list, int]:
         """The activity log's events, `how`: "uri" (resourceUri eq) or "group" (resourceGroupName
@@ -241,7 +241,7 @@ class DoorMixin:
                 rules = {str(getattr(r, "name", "")).lower(): _rule_fields(r) for r in getattr(view, "security_rules", None) or []}
                 out["nsgs"][nsg_id] = {"alone": alone, "rules": rules}
             except Exception as exc:          # its rules count whole: who wrote one is still read
-                out["nsgs"][nsg_id] = {"alone": None, "rules": {}, "why": f"NSG illisible : {str(exc)[:120]}"}
+                out["nsgs"][nsg_id] = {"alone": None, "rules": {}, "why": f"NSG unreadable: {str(exc)[:120]}"}
         return out
 
     # ── the gestures ─────────────────────────────────────────────────────────────
@@ -262,16 +262,16 @@ class DoorMixin:
         start, end = _utc(since), _utc(until) or datetime.now(timezone.utc)
         if self.dry_run:
             return {"verdict": "unreadable", "since": since, "until": until, "actors": [], "reads": [],
-                    "unreadable": ["dry run : rien n'est lu"], "scopes": [], "notes": [], "dry_run": True}
+                    "unreadable": ["dry run: nothing is read"], "scopes": [], "notes": [], "dry_run": True}
         if start is None:
             return {"verdict": "unreadable", "since": since, "until": until, "actors": [], "reads": [],
-                    "unreadable": [f"début de fenêtre illisible : {str(since)[:40]}"], "scopes": [], "notes": []}
+                    "unreadable": [f"the window's start unreadable: {str(since)[:40]}"], "scopes": [], "notes": []}
         out = {"since": _iso(start), "until": _iso(end), "actors": [], "reads": [], "unreadable": [],
                "scopes": [], "notes": []}
         try:
             t = self._door_targets(resource_id, disks, rules_at_isolation)
         except Exception as exc:
-            out["unreadable"].append(f"la VM ou une de ses cartes ne se lit pas : {str(exc)[:160]}")
+            out["unreadable"].append(f"the VM or one of its NICs cannot be read: {str(exc)[:160]}")
             out["verdict"] = "unreadable"
             return out
         out["notes"] += [n["why"] for n in t["nsgs"].values() if n.get("why")]
@@ -288,7 +288,7 @@ class DoorMixin:
                 got, pages = self._activity_read(how, value, start, end)
             except Exception as exc:
                 out["reads"].append({"how": how, "what": what, "error": str(exc)[:160]})
-                out["unreadable"].append(f"journal d'activité ({'groupe' if how == 'group' else what}) : "
+                out["unreadable"].append(f"activity log ({'group' if how == 'group' else what}): "
                                          f"{str(exc)[:160]}")
                 continue
             out["reads"].append({"how": how, "what": what, "pages": pages, "events": len(got)})

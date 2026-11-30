@@ -168,6 +168,22 @@ def test_the_reasons_agent_writes_off_the_model_are_in_english(counts, ceiling):
     assert ceiling["S4"] < 158 and counts["glorfindel/agent.py"] == ceiling["S4"]
 
 
+def test_the_providers_of_identity_the_door_and_the_dossier_are_in_english(counts, ceiling):
+    """S12 (ENG1m, #1335): every file of the identity, the door and the dossier at 0 but `dossier.py`, whose
+    one string left is a value of the dossier's schema (`T_lu_dans`), which stays. Out of the count, by name:
+    the reads of ARM the enquiry shares with the dossier — their reasons go to the model (MODEL) — and the
+    texts read back: the schema's states, and « à mesurer » of a dossier filed before (READ_BACK)."""
+    assert ceiling.get("S12", 0) <= 1 and set(f for f in counts if fo.surface_of(f) == "S12") <= {"glorfindel/dossier.py"}
+    reads = "glorfindel/providers/azure/dossier_reads.py"
+    assert {"_platform_reads", "_dossier_values", "_dossier_paged", "_activity_of",
+            "_dossier_backup_jobs"} <= set(fo.MODEL[reads])
+    source = (ROOT / reads).read_text(encoding="utf-8")
+    assert "dry run : rien n'est lu" in source and fo.french_in(reads, source) == []
+    from glorfindel import dossier_notice
+    assert fo.read_back("glorfindel/dossier_notice.py", dossier_notice.TO_MEASURE_FILED)
+    assert fo.read_back("glorfindel/dossier.py", "illisible") and fo.read_back("glorfindel/dossier.py", "lu")
+
+
 def test_the_convention_is_written_where_the_guard_points():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "## The product's output, in English" in text

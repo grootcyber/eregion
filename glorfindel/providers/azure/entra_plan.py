@@ -71,8 +71,8 @@ from glorfindel.providers.azure.entra_items import (
 
 # ── The plan ───────────────────────────────────────────────────────────────────────────────
 
-_LISTED = ("une identité jamais ciblée (never_target : Glorfindel, Orodruin, Annatar, un opérateur, "
-           "une identité listée)")
+_LISTED = ("an identity never targeted (never_target: Glorfindel, Orodruin, Annatar, an operator, "
+           "an identity listed)")
 
 
 def never_target_protected(env=None):
@@ -86,7 +86,7 @@ def never_target_protected(env=None):
     def protected(object_id: str) -> str:
         if not never.covers(object_id):
             return ""
-        return ("never_target illisible, aucune identité n'est une cible : " + never.refusal()
+        return ("never_target unreadable, no identity is a target: " + never.refusal()
                 if never.refusal() else _LISTED)
 
     def listed(object_id: str) -> bool:
@@ -109,8 +109,8 @@ _CUTS = ("entra_disable_principal", "entra_disable_user", "entra_revoke_sessions
 _SIGNIN_CUTS = _CUTS + ("entra_remove_credential",)
 # The kinds whose actor is an author (an audit log's InitiatedBy); a sign-in's actor is its subject.
 _AUTHORED = ("credential", "consent", "role")
-_IF_NOT_OPERATOR = "Si ce n'est pas le geste de l'opérateur : "
-_ASK = "Graph ne peut pas le vérifier : que ce soit le geste de l'opérateur, lui seul le dit"
+_IF_NOT_OPERATOR = "If it is not the operator's gesture: "
+_ASK = "Graph cannot check it: whether it is the operator's gesture, only the operator says"
 
 
 def _conditional(i: dict) -> dict:
@@ -128,13 +128,13 @@ def _ask_the_operator(who: str, why: str, *, glorfindel: bool) -> dict:
     """The first step of a plan on an identity of the defense: what to check, and why. The example
     of the watch's reads of Graph only for a consent given to Glorfindel."""
     if glorfindel:
-        return _item(f"Vérifier avec l'opérateur que ce geste est le sien (par exemple les lectures de Microsoft "
-                     f"Graph données à la watch, docs/operations.md) : {who} — jamais désactivée ni privée de "
-                     "ses droits d'office, un attaquant ne doit pas pouvoir faire couper la défense par Eregion "
+        return _item(f"Check with the operator that this gesture is theirs (for example the reads of Microsoft "
+                     f"Graph given to the watch, docs/operations.md): {who}. Never disabled nor stripped of "
+                     "its rights by default: an attacker must never be able to have Eregion cut off the defense "
                      "(§3.5)", why_human=why, unchecked=_ASK)
-    return _item(f"Vérifier avec l'opérateur que ce constat est attendu : {who} — jamais désactivée ni ses "
-                 "sessions révoquées d'office, un attaquant ne doit pas pouvoir faire couper par Eregion une "
-                 "identité que never_target protège (§3.5)", why_human=why, unchecked=_ASK)
+    return _item(f"Check with the operator that this finding is expected: {who}. Never disabled nor its "
+                 "sessions revoked by default: an attacker must never be able to have Eregion cut off an "
+                 "identity never_target protects (§3.5)", why_human=why, unchecked=_ASK)
 
 
 def _authors(row: dict) -> set[str]:
@@ -169,11 +169,11 @@ def _defend(row: dict, kind: str, items: list[dict], protected, said: list[str])
         # Only what cuts it off: what was added to it (its own credential, the classic persistence
         # of a stolen one) is still removed — a human's step, never_target's reason said.
         items = [i for i in items if not (i["verb"] in _CUTS and i["target"].get("id") in held)]
-        said.append(f"L'auteur, {str(row.get('ActorName') or '').strip()[:200] or ', '.join(sorted(held))}, "
-                    f"est protégé ({protected(sorted(held)[0])}) : aucune étape ne le coupe (ni désactivation ni "
-                    "révocation de ses sessions) ; ce qui lui a été ajouté se retire encore, à la main. Vérifier "
-                    "que ce geste est le sien (un opérateur : avec lui) ; sinon, son compte ou ses identifiants "
-                    "sont entre d'autres mains — sa réponse revient à un humain de son niveau, hors de ce plan.")
+        said.append(f"The author, {str(row.get('ActorName') or '').strip()[:200] or ', '.join(sorted(held))}, "
+                    f"is protected ({protected(sorted(held)[0])}): no step cuts it off (neither a disabling nor a "
+                    "revocation of its sessions); what was added to it is still removed, by hand. Check "
+                    "that this gesture is its own (an operator: with them); otherwise its account or its credentials "
+                    "are in other hands, and the answer is a human's of its level, outside this plan.")
     subject = _subject(row, kind)
     cut = [i for i in items if _cuts(i, kind, subject, listed)]
     glorfindel = _glorfindels(row)
@@ -186,20 +186,21 @@ def _defend(row: dict, kind: str, items: list[dict], protected, said: list[str])
         for i in items:
             i.update(by="human", why_human=_GLORFINDEL)
     if glorfindel and not (kind == "consent" and row.get("GlorfindelIdentity") is not True):
-        items.insert(0, _item("Renouveler les identifiants de Glorfindel, puis revoir ce qu'ils ont fait "
-                              "(geste de l'opérateur)", why_human=_GLORFINDEL,
-                              unchecked="Graph ne peut pas le vérifier : le renouvellement des identifiants de Glorfindel se dit par l'opérateur"))
-        said.append("Identité de la défense : l'identité de Glorfindel, "
-                    + ("l'acteur." if row.get("GlorfindelIdentity") is True else "la cible."))
+        items.insert(0, _item("Renew Glorfindel's credentials, then review what they have done "
+                              "(the operator's gesture)", why_human=_GLORFINDEL,
+                              unchecked="Graph cannot check it: the renewal of Glorfindel's credentials is the operator's to say"))
+        said.append("The defense's identity: Glorfindel's identity, "
+                    + ("the actor." if row.get("GlorfindelIdentity") is True else "the target."))
     elif glorfindel or cut:
-        who = ("l'application cliente est l'identité de Glorfindel, une identité de la défense" if glorfindel else
-               " ; ".join(sorted({str(i["target"].get("name") or i["target"].get("id")
+        who = ("the client application is Glorfindel's identity, an identity of the defense" if glorfindel else
+               "; ".join(sorted({str(i["target"].get("name") or i["target"].get("id")
                                       or str(row.get("ActorName") or "").strip()[:200] or ", ".join(subject) or "?")
                                   for i in cut}))
-               + f" : {_LISTED}")
+               + f": {_LISTED}")
         items = [_ask_the_operator(who, _GLORFINDEL if glorfindel else _LISTED, glorfindel=glorfindel)] + \
             [_conditional(i) for i in items]
-        said.append(f"{'Identité de la défense' if glorfindel else 'Identité protégée'} — {who}.")
+        title = "The defense's identity" if glorfindel else "Protected identity"
+        said.append(f"{title}: {who}.")
     return items, "glorfindel" if glorfindel else "listed" if cut else False
 
 
@@ -207,7 +208,7 @@ def _hold(i: dict, why: str) -> None:
     """A human's step, never_target's reason said (as `build` does for an item's own target)."""
     i.update(by="human", protected=why,
              why_human=why if i["by"] == "executor" or i["why_human"] in ("", why, _NO_EXECUTOR)
-             else f"{why} ; {i['why_human']}")
+             else f"{why}; {i['why_human']}")
 
 
 def _ordered(items: list[dict]) -> list[dict]:
@@ -229,7 +230,7 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
     note = ""
     items: list[dict] = []
     if row.get("OmittedOperations"):
-        note = "carte de synthèse : chaque opération a son plan sur sa propre carte, une fois relevée"
+        note = "a summary card: each operation has its plan on its own card, once polled"
     elif kind == "credential":
         items = _credential_items(row, reads)
     elif kind == "consent":
@@ -239,7 +240,7 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
     elif kind == "signin":
         items = _signin_items(row, reads)
     else:
-        note = "constat d'un autre type : aucun plan écrit par le code, vérifier dans les journaux d'Entra ID"
+        note = "a finding of another kind: no plan written by the code, check in Entra ID's logs"
     said: list[str] = []
     items, defense = _defend(row, kind, items, protected, said)
     subject = _subject(row, kind)
@@ -257,7 +258,7 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
         if held:          # never a verb of the executor on it: a human's step (§3.5, the first lock), its reason said
             i.update(by="human", protected=held,
                      why_human=held if i["by"] == "executor" or i["why_human"] in ("", held, _NO_EXECUTOR)
-                     else f"{held} ; {i['why_human']}")
+                     else f"{held}; {i['why_human']}")
         elif i["by"] == "executor":
             i["why_human"] = _NO_EXECUTOR
     corr = str(row.get("CorrelationId") or "").strip()[:120]
@@ -267,16 +268,16 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
         "version": PLAN_VERSION, "kind": kind, "built_at": now.isoformat(), "event_at": event_at,
         # E-3 (IR1f): an hour absent or illegible is said — Verify then says « unreadable », never « held ».
         "event_at_why": "" if event_at or not sessions else (
-            "l'heure de l'événement n'est pas lue (TimeGenerated absent ou illisible) : la révocation des "
-            "sessions ne peut pas lui être comparée — « Verify » dira illisible, jamais tenu"),
+            "the event's time is not read (TimeGenerated absent or unreadable): the revocation of the "
+            "sessions cannot be compared with it, and “Verify” will say unreadable, never held"),
         # E-1, E-2 (IR1f): an identity of the defense in the finding, and who is protected, and why.
         "defense": defense, "protected": said,
         "correlation_id": corr,
         "graph": {"read": reader is not None and not reads.why and reads.done > 0,
-                  "why": reads.why or ("" if reads.done else "rien à lire")},
-        "confirm": ("Vérifier d'abord avec l'auteur ou le propriétaire que ce n'est pas voulu"
-                    + (f" (CorrelationId {corr})" if corr else "") + " : légitime (un pipeline connu), "
-                    "l'exclure dans la couche du client, et ne rien retirer."),
+                  "why": reads.why or ("" if reads.done else "nothing to read")},
+        "confirm": ("Check first with the author or the owner that it is not intended"
+                    + (f" (CorrelationId {corr})" if corr else "") + ": legitimate (a known pipeline), "
+                    "exclude it in the client's layer, and remove nothing."),
         "items": _ordered(items), "note": note,
     }
 
@@ -287,24 +288,24 @@ def steps_text(plan: dict) -> list[str]:
     lines = [plan.get("confirm") or ""] + [str(x) for x in plan.get("protected") or []]
     for i in plan.get("items") or []:
         tag = f"[{i['verb']}] " if i.get("verb") else ""
-        cmd = f" : `{i['command']}`" if i.get("command") else ""
+        cmd = f": `{i['command']}`" if i.get("command") else ""
         line = f"{i['n']}. {tag}{i['what']}{cmd}"
         unread = [p for p in i.get("params") or [] if not p.get("read")]
         if unread:
-            line += " — non lu : " + " ; ".join(
-                f"{p['name']} ({p.get('why') or 'non lu'})"
-                + (f", à mettre à la place de {placeholder(p['name'])}" if placeholder(p["name"]) in i.get("command", "") else "")
+            line += ". Not read: " + "; ".join(
+                f"{p['name']} ({p.get('why') or 'not read'})"
+                + (f", to put in place of {placeholder(p['name'])}" if placeholder(p["name"]) in i.get("command", "") else "")
                 for p in unread)
         if i.get("protected"):
-            line += f" — à la main : {i['protected']}"
+            line += f". By hand: {i['protected']}"
         if i.get("find"):
-            line += f" — pour le trouver : `{i['find']}`"
+            line += f". To find it: `{i['find']}`"
         if i.get("before"):
-            line += f" — avant : `{i['before']}`"
+            line += f". Before: `{i['before']}`"
         if i.get("side_effect"):
-            line += f" — effet de bord : {i['side_effect']}"
+            line += f". Side effect: {i['side_effect']}"
         if i.get("rollback"):
-            line += f" — retour : {i['rollback']}"
+            line += f". Way back: {i['rollback']}"
         lines.append(line)
     if plan.get("note"):
         lines.append(plan["note"])
@@ -312,8 +313,8 @@ def steps_text(plan: dict) -> list[str]:
         lines.append(str(plan["event_at_why"])[:1].upper() + str(plan["event_at_why"])[1:] + ".")
     graph = plan.get("graph") or {}
     if not graph.get("read") and graph.get("why") and plan.get("items"):
-        lines.append(f"Graph non lu ({graph['why']}) : chaque paramètre non lu est marqué, jamais inventé.")
+        lines.append(f"Graph not read ({graph['why']}): each parameter not read is marked, never made up.")
     if any(i.get("check") for i in plan.get("items") or []):
-        lines.append("Après le geste : « Verify » sur la carte, dans la console — la watch relit Graph et dit "
-                     "tenu, pas tenu ou illisible.")
+        lines.append("After the gesture: “Verify” on the card, in the console. The watch reads Graph again and says "
+                     "held, not held or unreadable.")
     return [x for x in lines if x]

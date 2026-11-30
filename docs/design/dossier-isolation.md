@@ -572,7 +572,7 @@ interne qu'un blocage puisse viser hors de cette fenêtre.
 **Une détection non attribuée** (décision du 23/11) garde son dossier de l'étape 0, ses faits locaux,
 marqué « non attribuée » (l'en-tête `attribution` : `unattributed`, codé par DOS3). DOS4 ne lit jamais
 Azure pour elle, et le dossier le dit, dès l'étape 0 : `lectures.etat` vaut `sans_lecture`, et le fait
-`F1 platform_reads`, `sans_objet`, dit « pas de lecture d'Azure, aucune VM attribuée » (codé par DOS4).
+`F1 platform_reads`, `sans_objet`, dit « no read of Azure, no VM attributed » (codé par DOS4 ; en anglais depuis ENG1m, comme tout le texte du dossier : ses clés et ses états, eux, ne changent pas).
 
 **Une proposition de blocage approuvée plus tard** (un point ouvert, relevé par DOS3b le 23/11 ; à
 DOS4, §11) : la carte qui propose `block_suspicious_ip` a son dossier (Q2). Si un humain l'approuve

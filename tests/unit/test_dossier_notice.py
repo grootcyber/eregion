@@ -444,3 +444,44 @@ def test_the_announcement_of_an_isolation_says_where_its_dossier_is():
     _, text, _, payload = escalations._action_words("block_suspicious_ip", rid, "run-1", 0.9, "why", True, "",
                                                     "", "", "", "")
     assert "Dossier" not in text and "Dossier" not in payload["text"]   # a block alone has no dossier
+
+
+# ── ENG1m: what a dossier filed before ENG1m wrote in French, read back in either language ─────────────────
+
+@pytest.mark.parametrize("measure", ["to measure (DH2)", "à mesurer (DH2)", "to measure (DH5 measured 12/11; DH13)"])
+def test_a_fact_to_measure_is_said_so_whether_its_dossier_was_filed_in_french_or_in_english(measure):
+    """DOS4 wrote « à mesurer (DH…) » until ENG1m, « to measure (DH…) » since; a dossier is kept 30 days after
+    its lift, so the notice reads both (`TO_MEASURE_FILED`): never a fact to measure said measured."""
+    f = {"code": "F1a", "id": "backup_job", "etat": "lu", "dit": "x", "mesure": measure}
+    assert dossier_notice.fact_line(f).endswith("(to measure)")
+    assert not dossier_notice.fact_line({**f, "mesure": "local"}).endswith("(to measure)")
+    assert dossier_notice.TO_MEASURE_FILED in dossier_notice.TO_MEASURE
+
+
+@pytest.mark.parametrize("why", ["the dossier's reads of Azure off (GLORFINDEL_ARM_BUDGET_PER_MIN=0)",
+                                 "lectures d'Azure du dossier éteintes (GLORFINDEL_ARM_BUDGET_PER_MIN=0)"])
+def test_the_reads_of_azure_turned_off_are_said_off_in_either_language(why):
+    """The reason `dossier_pass._budget_why` writes when the dossier's ARM budget is 0, in English since ENG1m,
+    in French before: « off » both ways (its variable at 0), here and on the console's card."""
+    from eregion_console import dossier_view
+    assert dossier_notice._not_composed(why) == dossier_notice.OFF
+    assert dossier_view._not_composed(why) == dossier_view.OFF
+    held = why.replace("=0", "=60").replace(" off ", " held ").replace(" éteintes ", " tenues ")
+    assert dossier_notice._not_composed(held) == dossier_notice.CEILING
+
+
+def test_the_budget_s_reason_said_off_or_held_is_read_so():
+    """What `_budget_why` writes is read back by the notice and the console: off at 0, its ceiling else."""
+    class _B:
+        env, service = "GLORFINDEL_ARM_BUDGET_PER_MIN", "ARM"
+
+        def __init__(self, cap):
+            self.cap = cap
+
+        def per_min(self):
+            return self.cap
+
+        def used(self):
+            return {"dossier": self.cap}
+    assert dossier_notice._not_composed(dossier_pass._budget_why(_B(0))) == dossier_notice.OFF
+    assert dossier_notice._not_composed(dossier_pass._budget_why(_B(60))) == dossier_notice.CEILING

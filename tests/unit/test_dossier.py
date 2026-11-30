@@ -98,7 +98,7 @@ def test_a_fact_says_its_source_its_author_its_reading_and_its_state():
 
 def test_an_unreadable_fact_always_says_why_and_an_unknown_state_is_refused():
     f = dossier.fact("F3c", "past_cards", etat=dossier.ILLISIBLE, dit="?", source="s", lecture="l", lu_a="")
-    assert f["pourquoi"] == "raison non dite"
+    assert f["pourquoi"] == "no reason said"
     with pytest.raises(ValueError):
         dossier.fact("F3c", "past_cards", etat="rien", dit="?", source="s", lecture="l", lu_a="")
 
@@ -118,7 +118,7 @@ def test_past_cards_of_the_vm_and_the_rule_with_their_verdicts():
            _card(resource_id=VM.replace("vm-dos3", "vm-other")))
     f = _facts(_isolated())["F3c"]
     assert f["etat"] == "lu" and f["valeurs"]["cartes"] == 3
-    assert f["valeurs"]["par_verdict"] == {"benign": 2, "sans verdict": 1} and f["valeurs"]["en_attente"] == 1
+    assert f["valeurs"]["par_verdict"] == {"benign": 2, "no verdict": 1} and f["valeurs"]["en_attente"] == 1
     assert f["valeurs"]["jours"] == 10 and f["valeurs"]["jusqu_a"] == T
     assert f["valeurs"]["dernieres"][0]["first_seen"] == "2026-11-09T02:35:00+00:00"
 
@@ -134,7 +134,7 @@ def test_a_store_that_cannot_be_read_is_unreadable_never_empty():
     escalations._STORE.parent.mkdir(parents=True, exist_ok=True)
     escalations._STORE.mkdir()                     # read_bytes on a directory: an OSError
     f = _facts(_isolated())["F3c"]
-    assert f["etat"] == "illisible" and "magasin des cartes" in f["pourquoi"]
+    assert f["etat"] == "illisible" and "cards' store" in f["pourquoi"]
 
 
 def test_lines_that_are_not_cards_make_none_unreadable_and_some_at_least():
@@ -143,7 +143,7 @@ def test_lines_that_are_not_cards_make_none_unreadable_and_some_at_least():
     assert f["etat"] == "illisible" and f["valeurs"]["lignes_illisibles"] == 1
     _store(_card(), raw=("{not a card",))
     f = _facts(_isolated(signal={**_signal(), "signal_id": "rule-x-00000003"}))["F3c"]
-    assert f["etat"] == "lu" and "au moins" in f["dit"]
+    assert f["etat"] == "lu" and "at least" in f["dit"]
 
 
 def test_a_card_whose_time_has_no_zone_is_counted_never_placed():
@@ -157,7 +157,7 @@ def test_a_signal_without_a_time_leaves_the_window_unanchored():
     signal["raw_signal"]["first_result_row"].pop("TimeGenerated")
     signal["timestamp"] = "pas une heure"
     f = _facts(_isolated(signal=signal))["F3c"]
-    assert f["etat"] == "illisible" and "ne s'ancre pas" in f["pourquoi"]
+    assert f["etat"] == "illisible" and "cannot be anchored" in f["pourquoi"]
 
 
 def test_t_is_the_row_s_time_else_the_signal_s():
@@ -180,10 +180,10 @@ def test_the_login_lines_the_model_saw_each_state():
                                    "signal_id": "rule-x-00000005"}, telemetry_gaps=["successful_auth_from_ip"]))
     assert gap["F4c"]["etat"] == "illisible"
     none = _facts(_isolated(signal={**_signal(), "signal_id": "rule-x-00000006"}))["F4c"]
-    assert none["etat"] == "sans_objet" and "aucune requête" in none["dit"]       # no workspace, nothing run
+    assert none["etat"] == "sans_objet" and "ran no query" in none["dit"]       # no workspace, nothing run
     other = _facts(_isolated(signal={**_signal(investigative_context={"heartbeat_gap": []}),
                                      "signal_id": "rule-x-0000000c"}))["F4c"]
-    assert other["etat"] == "sans_objet" and "pas un brute force" in other["dit"]
+    assert other["etat"] == "sans_objet" and "not a brute force" in other["dit"]
 
 
 # ── F5b, F5c : la coupure et la vérification ─────────────────────────────────────────────────────
@@ -217,7 +217,7 @@ def test_an_isolation_state_that_cannot_be_read_leaves_the_drain_unreadable():
     st._ISOLATION_STATE_DIR.mkdir(parents=True, exist_ok=True)
     (st._ISOLATION_STATE_DIR / f"vm-dos3--{st._rid_hash(VM)}.json").write_text("{cut")
     f = _facts(_isolated())["F5b"]
-    assert f["etat"] == "illisible" and "illisible" in f["pourquoi"]
+    assert f["etat"] == "illisible" and "unreadable" in f["pourquoi"]
 
 
 def test_no_drain_said_anywhere_is_unreadable_never_cut():
@@ -248,7 +248,7 @@ def test_a_proposal_has_no_drain_nor_verification():
 def test_the_rule_its_fingerprint_and_the_row():
     f = _facts(_isolated())["F6a"]
     assert f["etat"] == "lu" and f["valeurs"]["ligne"]["MaxWrite"] == "65900000"
-    assert f["valeurs"]["empreinte"]["name"] == RULE and "non lus" in f["dit"]
+    assert f["valeurs"]["empreinte"]["name"] == RULE and "not read" in f["dit"]
 
 
 def test_a_rule_whose_fingerprint_cannot_be_read_is_unreadable(monkeypatch):
@@ -261,7 +261,7 @@ def test_a_rule_whose_fingerprint_cannot_be_read_is_unreadable(monkeypatch):
 def test_a_threshold_that_cannot_be_read_leaves_the_gates_unreadable(monkeypatch):
     monkeypatch.setenv("GLORFINDEL_CONFIDENCE_THRESHOLD", "beaucoup")
     f = _facts(_proposed())["F6b"]
-    assert f["etat"] == "illisible" and "seuil" in f["pourquoi"] and f["valeurs"]["seuil"] is None
+    assert f["etat"] == "illisible" and "threshold" in f["pourquoi"] and f["valeurs"]["seuil"] is None
 
 
 def test_a_detection_without_its_row_is_unreadable():
@@ -273,7 +273,7 @@ def test_a_detection_without_its_row_is_unreadable():
 def test_the_gates_the_mode_the_threshold_and_what_held():
     f = _facts(_proposed(held_by="confidence"))["F6b"]
     assert f["valeurs"]["mode"] == "human_only" and f["valeurs"]["seuil"] == 0.7
-    assert f["valeurs"]["retenue_par"] == "confidence" and "retenue par confidence" in f["dit"]
+    assert f["valeurs"]["retenue_par"] == "confidence" and "held by confidence" in f["dit"]
 
 
 def test_the_draws_and_the_model_and_its_sampling():
@@ -337,11 +337,11 @@ def test_the_process_counter_under_windows_may_be_empty():
 
 def test_a_failed_query_is_unreadable():
     f = _facts(_inputs(telemetry_gaps=["heartbeat_gap"]))["F6g"]
-    assert f["etat"] == "illisible" and f["pourquoi"].startswith("heartbeat_gap : en échec")
+    assert f["etat"] == "illisible" and f["pourquoi"].startswith("heartbeat_gap: failed")
 
 
 def test_the_source_real_exercise_or_unreadable():
-    assert _facts(_isolated(), source="exercise", run="run-1")["F6h"]["dit"] == "exercice (run-1)"
+    assert _facts(_isolated(), source="exercise", run="run-1")["F6h"]["dit"] == "exercise (run-1)"
     assert _facts(_isolated(signal={**_signal(), "signal_id": "rule-x-00000009"}),
                   source="unknown")["F6h"]["etat"] == "illisible"
 
@@ -470,9 +470,9 @@ def test_a_dossier_says_its_reads_to_come_or_why_none():
     loose = _signal()
     loose["context"] = {**loose["context"], "attribution": "unattributed"}
     doc = _compose(_isolated(signal=loose))
-    assert doc["lectures"] == {"etat": "sans_lecture", "pourquoi": "pas de lecture d'Azure, aucune VM attribuée"}
+    assert doc["lectures"] == {"etat": "sans_lecture", "pourquoi": "no read of Azure, no VM attributed"}
     said = {f["code"]: f for f in doc["faits"]}["F1"]
-    assert said["etat"] == "sans_objet" and said["dit"] == "pas de lecture d'Azure, aucune VM attribuée"
+    assert said["etat"] == "sans_objet" and said["dit"] == "no read of Azure, no VM attributed"
 
 
 # ── La rétention (Q7) ─────────────────────────────────────────────────────────────────────────────

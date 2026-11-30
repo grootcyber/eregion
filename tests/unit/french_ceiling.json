@@ -180,25 +180,9 @@
    }
   },
   "S12": {
-   "ceiling": 424,
+   "ceiling": 1,
    "files": {
-    "glorfindel/door_facts.py": 1,
-    "glorfindel/dossier.py": 14,
-    "glorfindel/dossier_local.py": 59,
-    "glorfindel/dossier_pass.py": 15,
-    "glorfindel/dossier_platform.py": 34,
-    "glorfindel/providers/azure/door.py": 30,
-    "glorfindel/providers/azure/door_rights.py": 14,
-    "glorfindel/providers/azure/dossier_reads.py": 13,
-    "glorfindel/providers/azure/entra.py": 17,
-    "glorfindel/providers/azure/entra_check.py": 37,
-    "glorfindel/providers/azure/entra_consent.py": 17,
-    "glorfindel/providers/azure/entra_grants.py": 54,
-    "glorfindel/providers/azure/entra_items.py": 64,
-    "glorfindel/providers/azure/entra_msi.py": 1,
-    "glorfindel/providers/azure/entra_plan.py": 29,
-    "glorfindel/providers/azure/graph.py": 9,
-    "glorfindel/providers/azure/recovery.py": 16
+    "glorfindel/dossier.py": 1
    }
   },
   "S13": {

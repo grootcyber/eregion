@@ -35,7 +35,7 @@ MUTANTS = [
      "        for _ in range(10**6):\n"),
     ("M7293", "a metrics' answer of another shape read as « no point » (DOS4)", READS,
      "            if not isinstance(series, list):\n"
-     "                raise RuntimeError(\"réponse d'ARM mal formée : une métrique sans sa liste `timeseries`\")\n",
+     "                raise RuntimeError(\"a malformed answer of ARM: a metric without its `timeseries` list\")\n",
      "            if not isinstance(series, list):\n                continue\n"),
     ("M7294", "Resource Health answering without its state, read as a state (DOS4)", READS,
      '        if not isinstance(props, dict) or not props.get("availabilityState"):\n',
