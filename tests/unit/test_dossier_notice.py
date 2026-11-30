@@ -151,7 +151,7 @@ def test_a_dossier_not_composed_says_its_settling_once():
     assert _steps() == ["0", "settled"]
     settled = _notice("settled")
     assert settled["title"] == "Dossier of the proposal · settled, its reads of Azure not composed"
-    assert "1 not composed · Host" in settled["text"].split("\n")[0]          # its reads of Azure, held
+    assert "not composed: ceiling reached · F1 platform_reads" in _all_lines("settled")   # its reads of Azure, held
     assert dossier_pass.reads_pass(w.c, now=w.now + timedelta(hours=1), budget=_budget()) == []
     assert _steps() == ["0", "settled"]
 
@@ -163,7 +163,7 @@ def test_a_detection_attributed_to_no_vm_says_its_step_0_marked():
     assert name and _steps() == ["0"]
     zero = _notice("0")
     assert zero["title"] == "Dossier of the proposal (exercise, unattributed) · step 0, what the cycle knows"
-    assert zero["text"].startswith("Platform: 1 not applicable · ")                # « no read of Azure, no VM attributed »
+    assert zero["text"].startswith("Platform: not applicable · ")       # « no read of Azure, no VM attributed »
 
 
 # ── What it says: the glance line, the unreadable first ─────────────────────────────────────────────
@@ -174,43 +174,150 @@ def test_the_notice_says_the_glance_line_then_the_unreadable_first_then_what_its
     _pass(w, Kql(fails={"ssh_logins"}))
     lines = _notice("1")["text"].split("\n")
     glance = lines[0]
-    assert glance.startswith("Platform: ") and "Logins: 2 unreadable" in glance and " · Host: " in glance
+    assert glance.startswith("Platform: ") and "Logins: unreadable (2 of 3)" in glance and " · Host: " in glance
     facts = lines[1:-1]
     assert len(facts) == dossier_notice.FACTS_SAID and lines[-1].endswith("more fact(s) on the console's card")
     states = [ln.split(" · ")[0] for ln in facts]
     assert states[:2] == ["unreadable", "unreadable"] and "F4a ssh_accepted" in facts[0]
     assert "why: the query did not complete" in facts[0] and "[guest, forgeable]" in facts[0]
     assert "(to measure)" in facts[0]
-    ranks = [dossier_notice.WORDS.index(s) for s in states]
+    words = ["unreadable", "not composed", "waiting", "read", "empty", "not applicable"]
+    ranks = [next(i for i, w_ in enumerate(words) if s.startswith(w_)) for s in states]
     assert ranks == sorted(ranks)                     # unreadable, not composed, waiting, read, empty, not applicable
 
 
-def test_a_query_its_budget_held_is_said_not_composed_never_empty():
+def test_a_query_its_budget_off_or_held_is_said_not_composed_never_empty():
     from .test_dossier_kql import _la
     w = World().bree()
     _dossier(w)
     _pass(w, Kql(), la=_la(0))                                          # the dossier's queries of KQL off
     lines = _notice("1")["text"].split("\n")
-    assert "Logins: 2 not composed" in lines[0] and "Recurrence: 2 not composed" in lines[0]
-    assert all(ln.startswith("not composed · ") for ln in lines[1:-1]) and "why: not composed" in lines[1]
+    assert "Logins: not composed: off" in lines[0] and "Recurrence: not composed: off" in lines[0]
+    off = [ln for ln in _all_lines("1").split("\n") if ln.startswith("not composed: off · ")]
+    assert len(off) >= 4 and all("why: not composed" in ln for ln in off)
+    # Its cap reached, not off: « ceiling reached », as the console says it (DOS6).
+    f = {"code": "F4a", "id": "ssh_accepted", "etat": "illisible",
+         "pourquoi": "not composed: the dossier's Log Analytics budget of the minute is held (5 of 5 queries)"}
+    assert dossier_notice.fact_line(f).startswith("not composed: ceiling reached · F4a")
 
 
-def test_each_state_is_said_as_it_is_an_unknown_one_never_shown_empty():
+def test_each_state_is_said_as_it_is_an_unknown_one_unreadable_never_shown_empty():
     doc = {"faits": [{"code": "F1a", "id": "backup_job", "etat": "forged", "dit": "x"},
                      {"code": "F1b", "id": "extensions_log", "etat": "illisible", "dit": "y", "pourquoi": "403"},
                      {"code": "F4a", "id": "ssh_accepted", "etat": "vide", "dit": "no line"},
-                     {"code": "F6d", "id": "model", "etat": "sans_objet", "dit": "z"}]}
-    assert dossier_notice.glance(doc) == ("Platform: 1 state unknown, 1 unreadable · Logins: 1 empty · "
-                                          "Decision: 1 not applicable")
-    lines, left = dossier_notice.facts_said(doc, "settled", "2026-01-01T00:00:00+00:00")
-    assert lines[0] == "state unknown · F1a backup_job — x — why: not said" and left == 0
+                     {"code": "F6d", "id": "model", "etat": "sans_objet", "dit": "z"},
+                     {"code": "X9", "id": "loose", "etat": "lu", "dit": "a code of no family"}]}
+    assert dossier_notice.glance(doc) == ("Platform: unreadable (2 of 2) · Logins: empty · Decision: not applicable"
+                                          " · Other: a code of no family")
+    lines, left = dossier_notice.facts_said("x.json", doc, "settled", "2026-01-01T00:00:00+00:00")
+    assert lines[0] == "unreadable · F1a backup_job — x — why: unknown state 'forged'" and left == 1
     assert lines[1] == "unreadable · F1b extensions_log — y — why: 403"
-    assert lines[2:] == ["empty · F4a ssh_accepted — no line", "not applicable · F6d model — z"]
-    # A step's pass says its own facts; one of a state the dossier does not know, always.
-    lines, _ = dossier_notice.facts_said(doc, "1", "2026-01-01T00:00:00+00:00")
-    assert lines == ["state unknown · F1a backup_job — x — why: not said"]
+    assert lines[2:] == ["read · X9 loose — a code of no family", "empty · F4a ssh_accepted — no line"]
+    # With a step said before it, a step says what was written since; one of a state unknown, always.
+    doc["compose_a"], doc["etapes"] = "2026-01-01T00:00:00+00:00", {"0": "2026-01-01T00:00:00+00:00"}
+    dossier_notice.say(dossier.DOSSIER_DIR / "x.json", doc, "0", doc["compose_a"])
+    lines, _ = dossier_notice.facts_said("x.json", doc, "1", "2026-01-01T00:01:00+00:00")
+    assert lines == ["unreadable · F1a backup_job — x — why: unknown state 'forged'"]
     assert dossier_notice.glance({"faits": "not a list"}) == "Facts: unreadable (the dossier holds no list of facts)"
     assert dossier_notice.glance({"faits": []}) == "Facts: none in the dossier"
+
+
+# ── Every fact said once: since the last step said ──────────────────────────────────────────────────
+
+def test_what_a_pass_of_kql_alone_wrote_before_step_1_is_said_at_step_1():
+    """The review's probe: a critical dossier waits for ARM's budget while its queries of KQL run alone; F4a,
+    unreadable then, is said at step 1, first."""
+    from .test_dossier_kql import _la
+    w, kql = World().bree(), Kql(fails={"ssh_logins"})
+    _dossier(w)
+    held = _budget()
+    held.take(held.per_min())
+    assert [r["issue"] for r in dossier_pass.reads_pass(w.c, now=w.now, budget=held, kql=kql, la_budget=_la())] \
+        == ["attente_budget"]
+    assert _steps() == ["0"]                                           # a pass of KQL alone: no notice
+    w.now += timedelta(seconds=30)
+    _pass(w, kql)
+    assert _steps() == ["0", "1"]
+    assert _notice("1")["text"].split("\n")[1].startswith("unreadable · F4a ssh_accepted")
+
+
+def test_what_1_bis_read_again_before_step_2_is_said_at_step_2():
+    from glorfindel.response import state as st
+    w = World(at=T + timedelta(minutes=2))
+    w.f.metric(w.vm, OS_WRITE, T.replace(second=0), 9.4e6, delay_s=240)       # the host, four minutes late
+    state = _state(w.vm)
+    state.update(action="isolate_vm", escalate=False, mode_hold=False,
+                 outcome={"status": "isolated", "executed": True, "verified": True, "drain": {"status": "pending"}})
+    st._save_isolation_state(w.vm, {"resource_id": w.vm, "isolated_at": (T + timedelta(seconds=20)).isoformat(),
+                                    "placements": [], "drain": {"status": "pending"},
+                                    "drains_at": [(T + timedelta(seconds=26)).isoformat()]})
+    dossier.at_cycle_end(state, True, "real", "", now=T.timestamp() + 60)
+    kql = Kql()
+    _pass(w, kql)
+    w.now = T + timedelta(minutes=5, seconds=30)
+    assert [r["etape"] for r in _pass(w, kql)] == ["1 bis"]            # the host read again
+    w.now = T + timedelta(minutes=8)
+    st._save_isolation_state(w.vm, {**st._load_isolation_state(w.vm), "drain": {"status": "drained"},
+                                    "drain_ended_at": (T + timedelta(seconds=460)).isoformat()})
+    assert [r["etape"] for r in _pass(w, kql)] == ["2"]
+    two = _notice("2")["text"]
+    assert two.count("\n") >= 2 and ("F2 host_metric" in two or "more fact(s)" in two)
+    assert "F2 host_metric" in _all_lines("2")
+
+
+def _all_lines(step: str) -> str:
+    """Every fact a step's notice would say, its cap of four aside."""
+    n = _notice(step)
+    path = dossier.DOSSIER_DIR / n["detail"]["dossier"]
+    doc = _doc(path)
+    saved, dossier_notice.FACTS_SAID = dossier_notice.FACTS_SAID, 100
+    try:
+        lines, _ = dossier_notice.facts_said(path.name, doc, step, n["at"])
+    finally:
+        dossier_notice.FACTS_SAID = saved
+    return "\n".join(lines)
+
+
+def test_a_notice_lost_has_its_facts_said_by_the_next_step(monkeypatch):
+    """The store refused step 1's notice (a full disk): it is not a step said — its facts are said at the
+    settling, F4a among them."""
+    w, kql = World().bree(), Kql(fails={"ssh_logins"})
+    _dossier(w)
+    real = vm_notices._record
+
+    def refused(notice):
+        if notice["key"].endswith(":1"):
+            raise OSError("No space left on device")
+        return real(notice)
+    monkeypatch.setattr(vm_notices, "_record", refused)
+    _pass(w, kql)
+    assert _steps() == ["0"]                                            # lost, said in the log
+    monkeypatch.setattr(vm_notices, "_record", real)
+    w.now += timedelta(minutes=1)
+    _pass(w, kql)
+    assert _steps() == ["0", "settled"]
+    assert _notice("settled")["text"].split("\n")[1].startswith("unreadable · F4a ssh_accepted")
+
+
+def test_the_bot_mute_a_dossier_s_notice_is_never_relayed_by_the_webhook(posts, monkeypatch):
+    """The bot configured and mute (no heartbeat), a webhook set: the notices wait for the bot (they are not in
+    `RELAY_KINDS`), the webhook carries none of them; the console's card holds the dossier."""
+    from glorfindel import bot_beat
+    monkeypatch.setenv("GLORFINDEL_DISCORD_BOT", "1")
+    monkeypatch.setenv("DISCORD_CHANNEL_ID", "1")
+    bot_beat.clear()
+    w, kql = World().bree(), Kql()
+    _dossier(w)
+    _pass(w, kql)
+    for _ in range(2):
+        vm_notices.relay_pass()
+    assert posts == [] and [n["via"] for n in _said()] == ["bot", "bot"]
+
+
+def test_a_store_written_by_another_hand_keeps_four_facts_counting_the_rest():
+    lines = ["glance"] + [f"fact {i}" for i in range(9)] + ["+3 more fact(s) on the console's card"]
+    kept, left = dossier_notice._split({"text": "\n".join(lines)})
+    assert kept == ["glance", "fact 0", "fact 1", "fact 2", "fact 3"] and left == 3 + 5
 
 
 # ── At its post: inert, masked, within one Discord message ──────────────────────────────────────────

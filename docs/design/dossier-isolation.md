@@ -977,7 +977,7 @@ ne gagnent qu'un appel, payé d'avance.
 | **DOS4** — les lectures d'Azure — **fait (#1138, 24/11)** | Glorfindel | `glorfindel/providers/azure/dossier_reads.py` : le journal d'activité de la fenêtre (la VM et ses enfants, la durée par `operationId`), les jobs du coffre, le modèle et la vue d'instance, les métriques de l'hôte (REST d'ARM, `metrics`, `PT1M`), la santé de la ressource ; chaque lecture ancrée sur `T`, bornée, illisible jamais vide, chaque appel compté. Déclarées dans la forme du catalogue (`glorfindel/enquiry/platform.py`), hors de `READS` tant que le banc ne les a pas mesurées. **Jamais de lecture d'Azure pour une détection non attribuée** (23/11) : son dossier garde ses faits locaux et le dit (« pas de lecture d'Azure, aucune VM attribuée »). Le fil `dossier` de la watch (étapes 1, 1 bis, 2, réglé quand sa dernière lecture est complète, `T + 35 min`). **Un budget par service** (décisions du 24/11) : Log Analytics pour les requêtes KQL de la détection, jamais refusées ; ARM pour le dossier, qui prend avant de lire, dans son ordre (le réel avant l'exercice, l'objet critique d'abord, le plus ancien), et dit « non composé » avec ce qui tenait le budget ; chacun dit sa pression une fois par épisode ; le plafond de Q9 retiré. **La rétention d'une proposition de blocage approuvée** tranchée : tenue tant que le blocage est inscrit, 30 jours après le déblocage. Le faux Azure gagne les jobs `Backup`, les métriques, la santé | DH1, DH2, DH3, DH4, DH7 sur bree au prochain isolement ; DH14 (les deux budgets) | **6** prévus ; **26** codés : M7290–M7309, M7338–M7343 |
 | **DOS5** — les faits de KQL — **fait (#1309, 29/11)** | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 ; **DH13** (la stabilité du décalage d'une minute, sur plus de deux VM et plus de trois minutes : à mesurer, par Jonathan) | **5** prévus : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog`. **16** codés : M6990–M6994, et M8406–M8409 (la minute de l'hôte non décalée ; la fenêtre ancrée sur la lecture ; une requête en échec écrite vide ; le dossier qui prendrait sur le budget de la détection) ; et, de la relecture, M8423–M8427 (une réponse d'une autre forme lue comme un fait, deux fois ; le KQL retenu par l'ordre strict d'ARM ; une absence dite vide sur un système non lu ; les faits de KQL laissés en attente quand ARM n'est pas composé) ; et, du troisième tour, M8452–M8453 (une lecture tenue par son budget remise à la seule marque suivante ; le résumé F1 écrit avant les lectures KQL) |
 | **DOS6** — la section de la console | Console | le champ `dossier` de `/api/state` et des cartes du cycle ; la ligne d'un coup d'œil, le détail au dépli, l'état de chaque fait, « à mesurer », « non composé : plafond atteint » ; l'échappement. `eregion_console/api.py` reste sous son plafond (WCH1) | une capture de la carte de bree rejouée sur le jeu d'exemple | **3** : un texte d'Azure non échappé ; un illisible affiché comme vide ; la carte qui casse sur un dossier absent |
-| **DOS7** — les messages dans le fil de la VM — **fait (#1321, 30/11)** | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc : **à mesurer**, par Jonathan | **2** prévus : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord. **5** codés : M6998–M6999, et M8484–M8486 (les illisibles plus en tête ; un état inconnu caché ; les lignes postées brutes) |
+| **DOS7** — les messages dans le fil de la VM — **fait (#1321, 30/11)** | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc : **à mesurer**, par Jonathan | **2** prévus : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord. **9** codés : M6998–M6999, M8484–M8486 (les illisibles plus en tête ; un état inconnu caché ; les lignes postées brutes) et, de la relecture, M8527–M8530 |
 | **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 ; et DH13, la stabilité du décalage d'une minute (sur plus de deux VM et plus de trois minutes), que DOS5 lit sans la mesurer | DH1 à DH13 | **0** |
 | **DOS9** — la garde de l'hôte | Glorfindel | **ne part pas** (Q1, 12/11) : la mesure ne lui donne pas d'objet (§5.4). Elle ne se rouvrirait que sur une mesure nouvelle d'une divergence franche et stable | — | — |
 | **DOS10** — le contexte de la plateforme au modèle | Glorfindel | **ne part pas en v1** (Q3, 12/11). Se rejuge quand le dossier aura montré au banc ce qu'il apporte, avec un run de bout en bout T1486 et un autre TTP, par Jonathan. Dans la direction d'ENQ1, le dossier nourrit la base, pas le message : Q3 tient. Y revenir serait une question à Jonathan, posée par ENQ1 | — | — |
@@ -1084,24 +1084,33 @@ ne gagnent qu'un appel, payé d'avance.
 **Ce que DOS7 a fait autrement que la table** (30/11, `docs/glorfindel.md`, « Le dossier d'une isolation »).
 - **Les étapes dites** : 0, 1, 2 et le réglage (`settled`, à `T + 35 min`, ou les lectures d'Azure non
   composées), le dernier mot du dossier, où ce qui attendait devient illisible avec sa raison. « 1 bis » et
-  une passe de KQL seule ne disent rien d'elles-mêmes : ce qu'elles ont changé est dit au réglage. Un dossier
-  critique qui attend le budget d'ARM n'a pas de notice d'étape 1 tant qu'il attend : sa carte le dit.
+  une passe de KQL seule n'ont pas de notice à elles. Un dossier critique qui attend le budget d'ARM n'a pas de
+  notice d'étape 1 tant qu'il attend : sa carte le dit.
 - **La clé** porte aussi le moment de composition du dossier (`compose_a`, haché) : un dossier réécrit depuis
   l'étape 0 par un second cycle du même signal est dit de nouveau, ses étapes avec lui.
-- **Les faits dits** sont ceux que l'étape a écrits (le réglage : depuis la dernière étape dite), non tous les
-  illisibles du dossier à chaque message : la ligne d'un coup d'œil compte, elle, tout le dossier. Les mots
-  d'état sont ceux de la console (DOS6) : `unreadable`, `not composed`, `waiting`, `read`, `empty`,
-  `not applicable`, et `state unknown` pour un état que le dossier ne connaît pas.
+- **Les faits dits** sont tous ceux écrits depuis la dernière étape dite avant elle (relecture du 30/11 : l'étape
+  1 depuis l'étape 0, la 2 depuis la 1, le réglage depuis la dernière des trois), non tous les illisibles du
+  dossier à chaque message : ce qu'une passe de KQL seule a écrit avant l'étape 1, ce que « 1 bis » et le KQL ont
+  écrit entre 1 et 2, est dit par l'étape suivante ; une notice que le magasin a refusée n'est pas une étape
+  dite, ses faits passent à la suivante. La ligne d'un coup d'œil dit, elle, tout le dossier.
+- **Les mots** sont ceux de la console (DOS6), et son segment par famille : l'état qui parle pour elle, les
+  illisibles d'abord (« unreadable (n of m) », « not composed: ceiling reached » ou « off », « waiting, N min »,
+  sinon la phrase de son fait de tête) ; un état inconnu est `unreadable`, avec sa raison ; un code d'aucune
+  famille va dans Other.
 - **La composition est faite deux fois**, pour Discord ici (`glorfindel/dossier_notice.py`) et pour la console
-  (DOS6, `eregion_console/dossier_view.py`), que le bot n'importe pas (D1) : un lot suivant pourra la déplacer
-  dans un module neutre de `glorfindel/` que la console lira.
+  (DOS6, `eregion_console/dossier_view.py`), que le bot n'importe pas (D1), alignées à la main : un lot suivant
+  pourra la déplacer dans un module neutre de `glorfindel/` que la console lira.
+- **La limite de Discord** (2 000) est comptée en points de code : comment Discord compte un emoji est à mesurer
+  au banc.
 - **Le bot muet** : une notice du dossier n'est pas relayée par le webhook (elle n'est pas dans
   `RELAY_KINDS`) ; elle attend le bot, 24 h au plus, et le dossier reste sur la carte.
 - **Le fil `dossier`** n'attend jamais un webhook : sa notice est mise en file (`vm_notices.deferred`) pour la
   passe de relais de la watch. L'étape 0, dite à la fin de `store_cycle`, part comme une carte.
 - **`glorfindel/bot.py`** n'est pas touché : le bot poste la notice comme les autres (`_post_notices`), son rendu
-  vit dans `vm_notices.bot_message`. Mutants : **5** codés, M6998–M6999 (les deux de la table) et
-  M8484–M8486 (les illisibles plus en tête ; un état inconnu caché ; les lignes postées brutes).
+  vit dans `vm_notices.bot_message`. Mutants : **9** codés, M6998–M6999 (les deux de la table),
+  M8484–M8486 (les illisibles plus en tête ; un état inconnu caché ; les lignes postées brutes) et, de la
+  relecture, M8527–M8530 (les faits de la seule passe de l'étape ; le dossier relayé par le webhook, le bot
+  muet ; une notice refusée prise pour dite ; un budget éteint dit « ceiling reached »).
 
 **Le rappel de Q4** (§4.3) : un lot à part, du bot, hors de cette table. L'Orchestre lui donne son
 nom et sa plage.
