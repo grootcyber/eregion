@@ -2202,8 +2202,8 @@ def _is_compromise(signal: dict) -> bool:
     return _correlation_row(signal).get("Correlation") == COMPROMISED
 
 
-# COR1: what a brute force whose logins could not be checked opens with — French, as the rest of its text,
-# which reaches the model by the escalation's reason (`outcome.reason`, the memory's cycle: ENG1e).
+# COR1: what an unchecked brute force opens with — French, as the compromise's (its French mark: what the model
+# read before ENG1b, to the byte, ENG1e), for it reaches the model by `outcome.reason` (the memory's cycle).
 UNCHECKED_MARK = "Connexion après brute force non vérifiée"
 
 
@@ -2218,14 +2218,14 @@ def _correlation_marks(etype: str) -> tuple[str, ...]:
 def _correlation_said(signal: dict) -> tuple[str, str] | None:
     """COR1: (card type, text) when the RulePoller's correlation must reach a human — an
     account maybe compromised, or a brute force whose logins could not be checked."""
-    from glorfindel.escalations import COMPROMISE_MARK
+    from glorfindel.escalations import COMPROMISE_MARKS
     row = _correlation_row(signal)
     ip = row.get("SourceIP") or "?"
     if _is_compromise(signal):
         logins = [x for x in row.get("SuccessfulLogins") or [] if isinstance(x, dict)]
         accounts = ", ".join(sorted({str(x.get("account") or "?")[:64] for x in logins})) or "?"
         return "account_compromised", (
-            f"{COMPROMISE_MARK} : brute force SSH puis connexion réussie depuis {ip} (compte : "
+            f"{COMPROMISE_MARKS[1]} : brute force SSH puis connexion réussie depuis {ip} (compte : "
             f"{accounts}) — corrélation COR1, revue humaine toujours, quelle que soit l'action autonome.")
     check = row.get("LoginCheck")
     if isinstance(check, dict) and check.get("status") == "unchecked":

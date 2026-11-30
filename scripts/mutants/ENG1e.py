@@ -6,7 +6,9 @@ French form is said twice (M8613), or by its English mark alone (M8614); an unch
 (M8615); the control plane's severity back in French (M8616), its French spacing (M8617), its quotes (M8618),
 the rows of an unreadable reply (M8619); a cycle that raised said in French (M8620); the outcome that no
 longer carries the escalation's reason, the path the reasons left French are read again by (M8621); a step
-of the compromise's own card back in French (M8622). M8613–M8622; M8623–M8624 unused.
+of the compromise's own card back in French (M8622); the English mark back in the escalation's reason, which
+the memory keeps and the model reads again — what ENG1b had changed with no run end to end (M8623).
+M8613–M8623; M8624 unused.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -47,6 +49,9 @@ MUTANTS = [
     ("M8622", "a step of the compromise's own card back in French (ENG1e)", AGENT,
      '            suggested_steps=["Change the account\'s password and revoke its SSH keys.",\n',
      '            suggested_steps=["Changer le mot de passe et révoquer les clés SSH du compte.",\n'),
+    ("M8623", "the English mark back in a compromise's escalation reason: the model reads it again (ENG1e)", AGENT,
+     '            f"{COMPROMISE_MARKS[1]} : brute force SSH puis connexion réussie depuis {ip} (compte : "\n',
+     '            f"{COMPROMISE_MARKS[0]} : brute force SSH puis connexion réussie depuis {ip} (compte : "\n'),
 ]
 
 TESTS = {
@@ -60,4 +65,5 @@ TESTS = {
     "M8620": _EN,
     "M8621": "tests/unit/test_cycle_line.py::test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle",
     "M8622": f"{_FO}test_no_product_file_reads_more_french_than_its_ceiling",
+    "M8623": "tests/unit/test_cycle_line.py::test_a_compromise_s_escalation_gives_the_model_what_it_read_before_eng1b",
 }

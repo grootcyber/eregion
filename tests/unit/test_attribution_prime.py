@@ -398,7 +398,7 @@ def test_the_bot_s_command_says_the_human_chooses_the_vm_to_snapshot():
         assert "# the detection names no VM: choose the VM to capture" in cmd
         assert [ln for ln in cmd.splitlines() if not ln.startswith("#")] == [f"glorfindel ack {_cmd_id(cmd)}"]
         assert "rg/vm-b3a" not in cmd
-    assert "choose the VM to capture" not in _cli_command(_card("isolate_vm", "low_confidence", loose=True))
+    assert "choisir la VM à capturer" not in _cli_command(_card("isolate_vm", "low_confidence", loose=True))
 
 
 def _cmd_id(cmd: str) -> str:

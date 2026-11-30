@@ -234,7 +234,14 @@ Deux messages (`agent.py:1917-1934`) :
     recopie dans `outcome.reason`. Les raisons qu'écrivent les gardes de `decide` sur le plan des données
     reviennent donc au modèle, au cycle suivant ; un cycle du plan de contrôle ou d'une identité n'entre
     jamais dans la mémoire (ENG1e, #1336 ; `tests/unit/test_cycle_line.py`,
-    `test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle`).
+    `test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle`). **ENG1b (#1334) l'avait
+    changé sans run de bout en bout** : la marque d'une compromission (COR1), passée en anglais, entrait
+    ainsi dans la mémoire (« Account possibly compromised : … » au lieu de « Compte peut-être compromis :
+    … »). ENG1e la rétablit à l'octet : `_correlation_said` écrit la marque française
+    (`escalations.COMPROMISE_MARKS[1]`), et la ligne de mémoire d'une escalade de compromission est figée
+    sur celle de main avant ENG1b, b6e17266 (`test_a_compromise_s_escalation_gives_the_model_what_it_read_before_eng1b`,
+    mutant M8623). La carte de compromission affiche donc la marque française jusqu'au lot qui la
+    traduira, avec un run de bout en bout de la main de Jonathan.
 
 Ce que le modèle ne voit jamais : les requêtes en échec ou non lancées (`telemetry_gaps`, gardées hors
 du signal, `investigate`, `agent.py:545-551` ; `Reading.gap`, `catalog.py:138-140`), l'état de chaque
@@ -320,9 +327,11 @@ sequenceDiagram
   un cycle interrompu. Ceux qui lui reviennent restent tels qu'écrits : la raison d'une escalade du plan
   des données (par `outcome.reason`, ci-dessus), le raisonnement de `_detection_blocked` (le
   `reasoning` du cycle), les erreurs qu'une action pose dans `outcome.error`. Leur traduction change ce
-  que lit le modèle : elle attend son lot, avec un run de bout en bout. La compromission (COR1) se lit
-  par sa marque, dans les deux langues (`escalations.COMPROMISE_MARKS`, `agent._correlation_marks`),
-  jamais par le texte jusqu'au « : » : elle n'est jamais dite deux fois.
+  que lit le modèle : elle attend son lot, avec un run de bout en bout, de la main de Jonathan. La
+  marque de la compromission en est : ENG1b l'avait passée en anglais sans run, ENG1e rend au modèle la
+  marque française (§2.1). La compromission (COR1) se lit par sa marque, dans les deux langues
+  (`escalations.COMPROMISE_MARKS`, `agent._correlation_marks`), jamais par le texte jusqu'au « : » :
+  elle n'est jamais dite deux fois.
 - **Le mouvement latéral, derrière son interrupteur** (SEC2d, #1147 ;
   [`design/mouvement-lateral.md`](design/mouvement-lateral.md)) : `GLORFINDEL_LATERAL` éteint (le défaut),
   le modèle lit ce qu'il lisait, à l'octet — la règle livrée, le message, le prompt, l'outil
