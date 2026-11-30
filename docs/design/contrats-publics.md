@@ -34,8 +34,8 @@ remise en question (Q3), avec le resserrement de sûreté à part ; la porte de 
   par une empreinte (`USER_SHA256`). Il s'agit de reprendre ces formes, pas d'en inventer.
 - **Proposé** :
   - un numéro par contrat, indépendant de la version d'Eregion ;
-  - un ajout ne casse rien, une casse change le majeur ; un resserrement de sûreté, à part, un mineur
-    annoncé (Q3) ;
+  - un ajout ne casse rien, une casse change le majeur ; un resserrement de sûreté des signaux, à
+    part, un mineur annoncé (Q3) ;
   - un test d'empreinte, rouge si un contrat change sans son numéro, et des échantillons de la version
     figée que le lecteur doit toujours lire ;
   - les schémas publiés sur le site ;
@@ -235,19 +235,26 @@ Question de périmètre, Q1.
    - **une casse** change le majeur : un champ retiré ou renommé, un sens qui change, un champ qui
      devient requis, une méthode qui devient abstraite, une validation qui refuse ce qu'elle acceptait.
      VM3b et SEC4c (§2.2, §2.4) en seraient ;
-   - **un resserrement de sûreté**, proposé à part : une borne, une forme ou un événement que le lecteur
-     refuse désormais pour fermer un trou, sans rien retirer de ce qu'un écrivain du dépôt écrit encore
-     (le test de parité le prouve), change le mineur et s'annonce comme tel. Ce qui sort de la borne est
-     refusé fermé, dit, compté ; un écrivain plus ancien n'y perd que ce qui était dangereux. Sans cette
-     classe, SEC3, SEC4a, SEC4c, SEC8, SEC16, SEC18 et SEC-F, sept resserrements de l'admission en trois semaines
-     (§2.1), auraient fait sept majeurs, chacun refusé en bloc par les lecteurs plus anciens. Q3 tranche ;
+   - **un resserrement de sûreté**, proposé à part, **pour les signaux seuls** : une borne ou une forme
+     que la watch refuse désormais pour fermer un trou change le mineur et s'annonce « (sûreté) », à une
+     condition : chaque échantillon du même majeur, écrit par un vrai écrivain de chacune des versions
+     encore lues (l'Annatar d'Orodruin peut avoir une release de retard sur Imladris, « le passage »),
+     passe encore la borne nouvelle. Ce qui sort de la borne est refusé fermé, dit, compté. **Ce qui le
+     prouve** : les échantillons seuls. Le test de parité (`test_signal_origin.py:84-107`) ne compare
+     que des noms, les événements et les clés, jamais une valeur, une borne ou une forme ; il ne prouve
+     rien d'un resserrement. **Pourquoi les signaux seuls** : leur ligne n'a pas d'écrivain hors du dépôt
+     (un injecteur tiers reste une hypothèse, Q5), et les versions encore lues sont celles que le dépôt
+     a publiées, dont on garde les échantillons. Une expérience a des écrivains hors du dépôt (le
+     scénario d'un opérateur ou d'un client, §1) qu'aucun échantillon ne représente : la refuser sous un
+     mineur contredirait le principe 3 ci-dessous. Pour l'expérience, le catalogue et l'interface, tout
+     resserrement reste une casse. Q3 tranche ;
    - **une dépréciation** : le champ ou la méthode reste lu, et dit déprécié, pendant une durée à
      trancher (Q4).
 3. **Le sens de la compatibilité** : un lecteur d'une version lit tout document du même majeur, à son
    mineur ou plus bas. Un lecteur plus ancien qu'un document le refuse fermé, et dit pourquoi, par
    exemple « format 1.3, ce lecteur va jusqu'à 1.2 : mettre Glorfindel à jour ». C'est la direction
    du « passage » d'Imladris à Orodruin, et celle d'une campagne relue après une mise à jour.
-4. **Un numéro absent ne se lit pas pareil partout, et c'est voulu** (proposé, Q2 à Q8) :
+4. **Un numéro absent ne se lit pas pareil partout, et c'est voulu** (proposé ; Q2, Q5, Q7, Q8) :
    - **une ligne de signal sans numéro se lit `1`.** Une ligne est écrite par du code, jamais à la main,
      et ne vit que le temps d'un run. Sans numéro, elle vient d'un Annatar d'avant CTR3, dont la forme
      est exactement celle qu'on fige. La refuser, ce serait perdre en silence (comptées, mais jamais
@@ -286,7 +293,7 @@ Question de périmètre, Q1.
 | **Ce qui est figé** | la ligne du canal : les dix champs de l'enveloppe, les deux événements admis, leurs champs, leurs formes et leurs bornes, c'est-à-dire `CHANNEL_EVENTS`, `_FIELDS`, `_TOP`, `SEVERITIES`, `_RUN_ID`, les bornes de `signal_origin`. Pas les `Signal` que la watch construit (RulePoller, DEF1) ni leur contexte ; pas les lignes de Gothmog (Q6.1). |
 | **Le numéro** | `SIGNAL_FORMAT = (1, 0)` dans `eregion_core/signals.py`, le majeur écrit dans chaque ligne par Annatar (`signal_format: 1`, si Q2.1). Une ligne sans ce champ se lit `1` (§3.1, 4). Un majeur que la watch ne connaît pas : refusé, dit, compté (`channel_refusals.json`), comme un événement inconnu. |
 | **Un ajout** | un champ facultatif dans `raw_signal` ou `context`, un événement nouveau, une gravité nouvelle. Une watch plus ancienne ignore le champ (elle le fait déjà, `runs_channel.py:22-28`) ou refuse l'événement : fermé. |
-| **Une casse** | un champ retiré ou renommé, un événement retiré, un champ qui devient requis. Une borne resserrée (`ATTACK_TIME_MAX_AGE_S` raccourci), une forme resserrée (SEC-F) : un resserrement de sûreté, un mineur annoncé si Q3.1, un majeur si Q3.2. |
+| **Une casse** | un champ retiré ou renommé, un événement retiré, un champ qui devient requis, une borne ou une forme qui refuse ce qu'écrit une version encore lue d'Annatar. Une borne resserrée (`ATTACK_TIME_MAX_AGE_S` raccourci), une forme resserrée (SEC-F) que tous les échantillons du majeur passent encore : un resserrement de sûreté, un mineur annoncé si Q3.1, un majeur si Q3.2. |
 | **Le test** | l'empreinte de la forme admise (les constantes ci-dessus, la liste des champs de `Signal`) ; des lignes de la version figée dans le dépôt, que l'admission accepte toujours ; le test de parité d'aujourd'hui (`test_signal_origin.py:84`) reste. |
 | **`respond`** | lit les champs comme le canal (un champ inconnu ignoré, les mêmes formes), et garde ses deux entrées du défenseur, dites à part : `detection` d'un fichier local (son usage, le README le montre) et `recovery_complete` lu dans `~/.glorfindel/recovery_signals/` (SEC3, `cli.py:251-258`), toujours garanti et toujours refusé ailleurs. |
 | **Publié** | `schemas/signal.schema.json`, la ligne du canal en JSON Schema, tenu égal à `_FIELDS` par un test (le code reste la source). |
@@ -298,7 +305,7 @@ Question de périmètre, Q1.
 | **Ce qui est figé** | `schemas/experiment.schema.json`, entier. |
 | **Le numéro** | dans le schéma : `$id` versionné et un champ `version` du schéma (`1.0`) ; dans chaque document : `schema_version: "1"`, le majeur (si Q2.1), **requis à partir du gel** (§3.1, 4). Les cinq scénarios qui ne le portent pas le reçoivent dans le même lot. |
 | **Un ajout** | un champ facultatif, une valeur d'énumération (`engine`, `resource_type`, un statut). |
-| **Une casse** | un champ requis de plus, une valeur retirée. VM3b (`requires_probe` requis) en aurait été une : il retirait ce que VM3 écrivait. Un motif resserré pour la sûreté (`engine_args`, VM3b : aucun argument en « - ») : un mineur annoncé si Q3.1. |
+| **Une casse** | un champ requis de plus, une valeur retirée, un motif resserré, même pour la sûreté (`engine_args`, VM3b : aucun argument en « - ») : un scénario d'opérateur valide hier serait refusé demain. VM3b (`requires_probe` requis) en aurait été une. La classe de sûreté de Q3.1 ne vaut pas ici (§3.1, 2). |
 | **Un seul validateur, au run, pas au plan** | le JSON Schema valide au run : `annatar run`, `annatar campaign run` et `gothmog run` le lancent avant tout appel. Le plan ne change pas : la décision de #165 tient (le synthétiseur ne valide pas au plan, M120 et `test_atomic_synthesizes_without_jsonschema` restent), et une expérience synthétisée est de toute façon validée quand elle est jouée. Le parseur d'Annatar ne garde que ce qu'un schéma ne sait pas dire (un moteur connu de lui, `KNOWN_ENGINES`). Le prix : `schemas/` copié dans l'image d'Annatar, qui porte aussi Gothmog (`annatar/Dockerfile:52`), et la liste de `scripts/image_check.py` ; le commentaire du test de #165, qui dit l'image sans `jsonschema`, réécrit : le plan reste indépendant du schéma par choix, plus par manque. L'image de Glorfindel ne lit pas d'expérience : rien à y copier. |
 | **Le test** | l'empreinte du schéma, sans ses descriptions ; les scénarios et les pannes du jour du gel gardés comme échantillons ; `test_schemas_are_versioned` lit la table au lieu d'un « v1 » écrit en dur. |
 | **`scenario.schema.json`** | retiré, ou réduit à un renvoi vers le schéma d'expérience : deux schémas pour un même fichier, c'est deux vérités. |
@@ -321,7 +328,7 @@ Question de périmètre, Q1.
 | **Ce qui est figé** | ce qu'un adaptateur doit tenir pour que Glorfindel tourne : les signatures de `CloudConnector` et de `DetectionConnector` ; **les onze méthodes que le cœur appelle déjà** (§2.4), déclarées avec un défaut qui ne prétend rien (`NotImplementedError` ou « ne sait pas » : la préparation dit alors « non vérifiable », jamais « prêt ») ; l'argument `rules_at_isolation` d'`observed_actors` ; `dry_run` et `read_only`, déclarés ; `_subscription_id` remplacé par un nom public ; les noms des capacités ; la forme de `Capability`. **Les quatorze crochets** : déclarés aussi, chacun avec un défaut qui dit ce qu'il ne fait pas (Q9.1), ou dits hors contrat dans une liste fermée (Q9.2). `explicit_credential` et `list_nsgs` (la console) restent propres à Azure, hors contrat. |
 | **Le numéro** | `INTERFACE_VERSION = (1, 0)` dans `interface.py` ; chaque adaptateur déclare le majeur qu'il tient, dans sa déclaration de capacités (`ProviderCapabilities`) ; `capabilities_of` refuse un adaptateur d'un autre majeur. |
 | **Un ajout** | une méthode avec un défaut fermé, une capacité nouvelle, un argument facultatif. Les sept ajouts du §2.4 en étaient. |
-| **Une casse** | une méthode abstraite de plus, un argument requis, une capacité renommée. Un sens resserré pour la sûreté (SEC4c : un restore sans `before_attack_time` refusé) : un mineur annoncé si Q3.1, puisque le cœur, seul appelant, passait déjà l'argument ; un majeur si Q3.2. |
+| **Une casse** | une méthode abstraite de plus, un argument requis, une capacité renommée, un sens resserré, même pour la sûreté (SEC4c : un restore sans `before_attack_time` refusé). La classe de sûreté de Q3.1 ne vaut pas ici (§3.1, 2). |
 | **Le test** | l'empreinte des signatures (`inspect.signature` de chaque méthode publique, l'ensemble des abstraites, les noms des capacités) ; un test qui relit le cœur (`connector.<nom>`, `getattr(connector, "<nom>")`) et échoue sur un nom que l'interface ne déclare pas et que la liste hors contrat ne nomme pas ; le faux AWS et l'adaptateur AWS déclarent `1` et passent la machine à invariants, comme aujourd'hui. |
 | **Les valeurs rendues** | typées (`TypedDict`) pour ce que le cœur lit vraiment (`verified`, `method`…), ou dites comme une limite connue. Proposé : une limite connue en 1.0, typées en 1.x : c'est le plus long, et rien ne passe un hôte. |
 | **La doc** | les exemples de `CONTRIBUTING.md` et du README tirés des vraies signatures, ou vérifiés par un test qui compare leur texte aux signatures. |
@@ -336,7 +343,7 @@ Chaque ligne est une question du §6 ; l'option recommandée vient en premier.
 |---|---|---|---|
 | périmètre (Q1) | les quatre | rien de plus que la ROADMAP ; la 1.0 tient sa date | le rapport de run en plus (petit, déjà numéroté) ; tous les formats qui passent un hôte (deux à trois semaines de plus) |
 | le numéro (Q2) | un par contrat, `MAJEUR.MINEUR`, le majeur seul dans la donnée | un champ dans chaque document, une constante par contrat | le mineur aussi dans la donnée (chaque ajout réécrit chaque fichier) ; la version d'Eregion (un bump des quatre pour un champ d'un seul) |
-| la compatibilité (Q3) | ajout mineur, casse majeure ; un resserrement de sûreté, un mineur annoncé | le test de parité devient la preuve de la classe | tout resserrement majeur (sept majeurs depuis le 28/10 sur l'admission) ; pas de règle (un numéro qui ne promet rien) |
+| la compatibilité (Q3) | ajout mineur, casse majeure ; pour les signaux seuls, un resserrement de sûreté que tous les échantillons du majeur passent, un mineur annoncé | des échantillons de chaque version encore lue, écrits par les vrais écrivains ; la preuve vient d'eux, jamais du test de parité, qui ne voit que des noms | tout resserrement majeur (sept majeurs depuis le 28/10 sur l'admission, au lieu de deux) ; pas de règle (un numéro qui ne promet rien) |
 | la dépréciation (Q4) | gardé jusqu'au majeur suivant, deux releases mineures d'Eregion au moins | une règle dite, des échantillons à garder | une seule release (un opérateur qui saute une version casse) ; aucune dépréciation (chaque nettoyage devient un majeur) |
 | les signaux (Q5) | la ligne du canal ; `respond` par la même admission, ses deux entrées du défenseur gardées | deux lecteurs, un écrivain touchés | la classe entière (fige l'interne de la watch, DEF1 compris) ; l'enveloppe seule (ne fige pas ce que la watch admet vraiment) |
 | Gothmog (Q6) | ses lignes hors contrat, dites journal de Gothmog | une phrase de doc | dans le contrat (une seconde admission que personne ne lit) ; retirées (un lot de Gothmog, un mutant de SEC18 à revoir) |
@@ -407,18 +414,32 @@ devenu exigé), et, sur l'admission du canal, sept en trois semaines, tous pour 
 événements seuls admis, `attack_adapted` retiré, `recovery_complete` refusé du canal), SEC4a
 (`attack_time` borné), SEC4c, SEC8 (durées bornées, techniques connues seules, espace de travail de la
 config seul), SEC16, SEC18 (un répertoire par écrivain), SEC-F (gravité, identifiant et type de ressource
-d'une forme bornée) (§2.1). Chacun a gardé ce qu'Annatar écrit encore : SEC3 a retiré `attack_adapted`
-des deux côtés à la fois, et le test de parité (`test_signal_origin.py:84`) a tenu à chaque fois.
-1. **Un ajout change le mineur ; une casse le majeur ; un resserrement de sûreté, qui ne retire rien de
-   ce qu'un écrivain du dépôt écrit encore, change le mineur et s'annonce « (sûreté) » ; ce qui sort de la
-   borne est refusé fermé, dit, compté** (recommandé). _Ce que ça fait_ : SEC3 à SEC-F auraient fait sept
-   mineurs annoncés, `signal_format` serait resté `1` ; un correctif de sûreté ne se retarde jamais pour
-   éviter un majeur ; un resserrement qui retire ce qu'un écrivain écrit (VM3b, un champ requis) reste une
-   casse ; le test de parité devient la preuve qu'un resserrement est bien de cette classe.
+d'une forme bornée) (§2.1). Le test de parité (`test_signal_origin.py:84-107`) ne compare que des
+noms (les événements, les clés), jamais une valeur, une borne ou une forme : il ne dit pas si un
+resserrement refuse ce qu'écrit un Annatar plus ancien. Seuls des échantillons écrits par chaque version
+encore lue le disent. Les écrivains ne se déploient pas ensemble : Imladris d'abord, Orodruin ensuite
+(« le passage »). Et une expérience a des écrivains hors du dépôt, un opérateur, un client.
+1. **Un ajout change le mineur ; une casse le majeur. Pour les signaux seuls, un resserrement de sûreté
+   change le mineur et s'annonce « (sûreté) », si chaque échantillon du même majeur, écrit par un vrai
+   Annatar de chaque version encore lue, passe la borne nouvelle ; ce qui sort de la borne est refusé
+   fermé, dit, compté. Pour l'expérience, le catalogue et l'interface, qui ont ou peuvent avoir des
+   écrivains hors du dépôt, tout resserrement est une casse** (recommandé). _Ce que ça fait_ : jugés
+   ainsi, à la lecture du code, SEC4a (un `attack_time` qu'Annatar prend à l'instant), SEC4c (la lecture
+   d'un fichier bornée à son dernier MiB), SEC8 (des durées et des techniques qu'Annatar tire de ses
+   scénarios et du catalogue), SEC16 (des fichiers ordinaires) et SEC-F (des formes qu'Annatar écrit
+   déjà) auraient fait cinq mineurs annoncés ; SEC3 et SEC18 deux majeurs, et `signal_format` serait à
+   `3`. SEC3 retirait `attack_adapted`, que l'Annatar d'avant écrivait encore, et SEC18 le répertoire à
+   plat où il écrivait : refusés, ses signaux n'auraient plus été décidés. **La note range SEC3 parmi
+   les casses, sans exception pour « ce qui était lui-même le danger »** : une exception de jugement ne
+   se vérifie pas sur un échantillon, et c'est la condition de la classe. Les cinq mineurs restent à
+   prouver par les échantillons (CTR2) ; un correctif de sûreté ne se retarde jamais pour éviter un
+   majeur ; VM3b, dans l'expérience, reste une casse ; un scénario d'opérateur valide en 1.0 l'est en
+   1.x.
 2. **Tout resserrement est une casse** : une validation qui refuse ce qu'elle acceptait change le majeur.
-   _Ce que ça fait_ : la règle la plus simple à dire ; SEC3 à SEC-F auraient fait sept majeurs, la ligne
-   serait à `signal_format: 8`, et chaque majeur aurait été refusé en bloc par une watch plus ancienne ;
-   la tentation de retenir un correctif de sûreté jusqu'au majeur suivant.
+   _Ce que ça fait_ : la règle la plus simple à dire, la même pour les quatre contrats ; SEC3 à SEC-F
+   auraient fait sept majeurs, la ligne serait à `signal_format: 8`, et chaque majeur aurait été refusé
+   en bloc par une watch plus ancienne ; la tentation de retenir un correctif de sûreté jusqu'au majeur
+   suivant.
 3. Pas de règle écrite : la relecture juge chaque changement, et choisit le numéro. _Ce que ça fait_ :
    rien à tenir ; l'empreinte dit qu'on a changé, jamais ce que ça vaut, et le numéro ne promet rien à
    un lecteur.
@@ -538,7 +559,8 @@ _Ce qu'on sait_ : un fragment n'a que quatre sections (`scripts/release.py:66`, 
 rien ne relie aujourd'hui un changement de contrat à sa ligne. Ce que dit une dépréciation est Q4 ; ici,
 seulement où elle s'écrit.
 1. **Aucune section nouvelle : la ligne commence par « Contract `<nom>` X.Y », dans la section qui
-   convient (Added pour un ajout, Changed pour une casse ou une dépréciation) ; `make release` compare
+   convient (Added pour un ajout, Changed pour une casse, une dépréciation ou un mineur
+   de sûreté de Q3.1, ce dernier avec la mention « (sûreté) ») ; `make release` compare
    chaque empreinte à celle du tag précédent, refuse s'il manque la ligne, et écrit le tableau des versions
    dans le corps de la release** (recommandé). _Ce que ça fait_ : un lecteur de la release voit les
    contrats d'un coup d'œil ; un oubli bloque la porte, pas la relecture.
@@ -561,7 +583,8 @@ Q5.1), les suites de MC1. Les versions 0.x d'ici là sont des releases comme les
    _Ce que ça fait_ : la 1.0 sort sur des contrats déjà tenus une release ; V31 et les lots de décembre
    paient un mineur s'ils changent une forme ; la porte de `make release` s'arme dès cette release.
 3. Le gel à la fusion de CTR2. _Ce que ça fait_ : le plus tôt ; mais CTR3 à CTR5 changent encore les
-   formes, et chacun devrait bumper ce qu'il vient de figer.
+   formes, et chacun devrait bumper ce qu'il vient de figer ; la porte de `make release`, qui n'existe
+   qu'avec CTR6, s'arme à la première release après CTR6.
 
 ---
 
@@ -576,7 +599,7 @@ effectif, à ±50 %, comme la ROADMAP. Chaque lot demande sa plage de mutants à
 | **CTR3** | **Les signaux.** `signal_format` écrit par Annatar ; la watch lit l'absent comme `1` et refuse un majeur inconnu (dit, compté) ; `respond` passe par l'admission pour les champs, et garde `detection` d'un fichier local et `recovery_complete` du répertoire de restore ; `schemas/signal.schema.json`, tenu égal à `_FIELDS` ; les lignes de Gothmog dites hors contrat (Q6.1). | Une ligne d'aujourd'hui sans le champ est admise comme avant ; une ligne `signal_format: 2` est refusée et comptée ; `respond` ignore un champ inconnu ; un `recovery_complete` du répertoire de restore lève toujours l'isolation, et pas ailleurs ; le schéma publié et l'admission disent la même chose ; la table et les échantillons de CTR2 suivent. | CTR2, Q5, Q6 | ~7 : le majeur inconnu admis ; l'absent refusé ; `respond` qui lève sur un champ inconnu ; `respond` qui refuse `recovery_complete` du répertoire de restore ; `respond` qui l'admet hors de ce répertoire ; le schéma qui diverge | Glorfindel, Annatar | 2 j |
 | **CTR4** | **L'expérience et le catalogue.** `schema_version` requis, les cinq scénarios mis à jour (leurs échantillons d'avant deviennent des cas de refus dit) ; le JSON Schema au run chez Annatar et Gothmog, jamais au plan (M120 et son test gardés, son commentaire réécrit) ; `schemas/` copié dans l'image d'Annatar et dans `scripts/image_check.py` ; le parseur réduit ; `proven` aux deux schémas, si V31 ne l'a pas fait ; `version: "1"` lu par chaque lecteur du catalogue ; `scenario.schema.json` retiré ou réduit à un renvoi. | Un scénario sans numéro est refusé au run avec la raison ; un document refusé l'est en CI comme au run ; le plan d'une campagne ne lit toujours pas le schéma (M120 attrapé) ; l'image d'Annatar contient `schemas/` ; une entrée et une panne `proven` valident ; un catalogue `version: "2"` refusé, dit, par chaque lecteur. | CTR2, Q7, Q8 ; V31 en dépendance molle (fusionné ou non, CTR4 part) | ~9 : le run qui ne valide pas ; le parseur qui accepte ce que le schéma refuse ; un lecteur du catalogue qui ignore la version ; `proven` refusé par l'un des schémas ; `schemas/` absent de l'image | Annatar, Gothmog, Glorfindel | 3–4 j |
 | **CTR5** | **L'interface de fournisseur.** Les onze méthodes déclarées, chacune avec un défaut fermé ; `rules_at_isolation` dans la signature d'`observed_actors` ; `dry_run`, `read_only` déclarés, `_subscription_id` remplacé par un nom public ; les quatorze crochets déclarés avec un défaut qui dit ce qu'il ne fait pas (Q9.1), et la préparation et la console qui le disent ; `INTERFACE_VERSION` ; le majeur déclaré par chaque adaptateur, refusé s'il diffère ; un test qui relit le cœur et échoue sur un nom non déclaré ; les exemples de `CONTRIBUTING.md` et du README réalignés, vérifiés par un test. | Un adaptateur qui n'implémente que l'interface passe la préparation en disant ce qu'il ne vérifie pas et ce qu'il ne suit pas ; un adaptateur d'un autre majeur est refusé ; un `connector.<nom>` ajouté au cœur sans l'interface : rouge ; la machine à invariants reste verte sur AWS ; un exemple de doc qui diverge d'une signature : rouge. | CTR2, Q9 | ~9 : un défaut qui dit « prêt » ; un crochet absent qui se tait ; le majeur non lu ; le test de relecture du cœur qui manque un `getattr` ; un exemple de doc non comparé | Glorfindel, Console | 4–5 j |
-| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
+| **CTR6** | **La publication et la release.** `docs/contrats/` (un schéma et une page par contrat, l'`$id` à l'adresse du site, un test qui tient les copies égales) ; une brique du manuel par contrat ; `scripts/release.py` : l'empreinte comparée au tag précédent, la ligne « Contract … » exigée, le tableau des versions dans le corps ; `changes/README.md`. **La porte s'arme au gel** (Q12) : à partir de la release 1.0.0 si Q12.1, de la release qui porte CTR6 si Q12.2, de la première release après CTR6 si Q12.3. Avant, la ligne est facultative : `make release` dit seulement « contract `<nom>` changed (0.x, not frozen) » dans sa sortie et le corps de la release, sans refuser ; un lot de décembre ne paie rien de plus que sa table tenue à jour. | Avant le gel, `DRY_RUN=1` sur une 0.x dont une empreinte a changé sans ligne passe, et le dit « 0.x » ; au gel, `DRY_RUN=1` sur la même empreinte changée sans ligne est refusé, avec le contrat ; avec la ligne, il passe ; le tableau des versions apparaît dans le corps ; chaque schéma publié est celui de `schemas/`. | CTR3, CTR4, CTR5 ; Q10, Q11, Q12 | ~6 : la comparaison au mauvais tag ; la ligne non exigée au gel ; la porte armée avant le gel ; une copie qui diverge | General, Orchestre (`release.py`) | 2 j |
 
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
