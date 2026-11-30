@@ -3684,7 +3684,7 @@ MUTANTS += [
     ("M1339", "the floor ignores the source already blocked (SEC4a)", AGT,
      '    if ip and ip in blocked:\n        return True, ""\n', ""),
     ("M1360", "a partial isolation read as contained by the floor (SEC4a)", AGT,
-     '    if iso.get("partial"):\n        return "isolation partielle"\n', ""),
+     '    if iso.get("partial"):\n        return "partial isolation"\n', ""),
     ("M1361", "a confidence above 1 read as sent (SEC4a)", AGT,
      "        if raw_conf is not None and not 0.0 <= confidence <= 1.0:\n",
      "        if raw_conf is not None and not 0.0 <= confidence:\n"),
@@ -7517,13 +7517,13 @@ MUTANTS += [
     ("M2756", "a compromise not recognised in the graph (COR1)", "glorfindel/agent.py",
      '    return _correlation_row(signal).get("Correlation") == COMPROMISED\n', "    return False\n"),
     ("M2757", "a card held on a compromise does not say the account may be compromised (COR1)", "glorfindel/agent.py",
-     '    if said and said[1].split(" :", 1)[0] not in (state.get("escalation_reason") or ""):\n',
+     '    if said and not any(mark in reason for mark in _correlation_marks(said[0])):\n',
      "    if False:\n"),
     ("M2758", "a compromise's card approvable in one click (COR1)", "glorfindel/agent.py",
      'action="", escalation_type=etype,', 'action="", escalation_type="low_confidence",'),
     ("M2759", "a compromise's card marked made but never written (COR1)", "glorfindel/agent.py",
-     "    if not state.get(\"dry_run\", False):\n        from glorfindel import escalations\n        source, exercise_run = _cycle_source(signal)\n        action = state.get(\"action\") or \"aucune\"\n",
-     "    if False:\n        from glorfindel import escalations\n        source, exercise_run = _cycle_source(signal)\n        action = state.get(\"action\") or \"aucune\"\n"),
+     "    if not state.get(\"dry_run\", False):\n        from glorfindel import escalations\n        source, exercise_run = _cycle_source(signal)\n        action = state.get(\"action\") or \"none\"\n",
+     "    if False:\n        from glorfindel import escalations\n        source, exercise_run = _cycle_source(signal)\n        action = state.get(\"action\") or \"none\"\n"),
 ]
 TESTS.update({f"M{n}": _COR for n in range(2755, 2760)})
 # COR1, its review (02/11): a compromise never folded into a card that does not say it, one

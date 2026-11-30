@@ -362,6 +362,57 @@ def test_the_memory_s_cycle_is_unchanged_to_the_byte():
     assert set(NEW_FIELDS) <= set(line)
 
 
+def test_an_escalation_s_reason_reaches_the_model_by_the_memory_s_cycle():
+    """ENG1e (#1336): why the reasons of a data-plane escalation stay as they were written — the escalation
+    copies its reason into the outcome (`escalate_to_human`), and the memory's cycle, as the model reads it
+    again among the past cycles (`memory._cycle_to_text`), carries the outcome whole. A control-plane or an
+    identity cycle is never stored: their reasons went to English."""
+    from glorfindel.memory import _cycle_to_text
+    mem = FakeMemory()
+    held = "Mode human_only — action 'snapshot' recommandée (confiance 80%) mais retenue."
+    state = {"signal": _bree(), "past_cycles": PAST, "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "reasoning": "Écritures soutenues.", "confidence": 0.8, "action": "snapshot", "escalate": True,
+             "escalation_reason": held, "suggested_steps": [], "outcome": None, "mode_hold": True,
+             "autonomy_mode": "human_only", "autonomy_gate": {}}
+    agent.store_cycle(agent.escalate_to_human(state), memory=mem)
+    [stored] = mem.stored
+    assert held in _cycle_to_text(stored)
+
+
+# ENG1e: the memory's line of a compromise's escalation, as main wrote it before ENG1b (b6e17266) — computed
+# there, by escalate_to_human and memory._cycle_to_text, on the state below; frozen here.
+COMPROMISE_LINE = (
+    "TTP: T1110.001 | severity: critical | resource_type: vm | event: detection | action: block_suspicious_ip "
+    "| reasoning: Brute force puis connexion. | outcome: {'status': 'escalated', 'escalation_type': 'mode_hold', "
+    "'reason': \"Compte peut-être compromis : brute force SSH puis connexion réussie depuis 203.0.113.9 (compte "
+    ": ops) — corrélation COR1, revue humaine toujours, quelle que soit l'action autonome. Mode human_only — "
+    "action 'block_suspicious_ip' recommandée (confiance 90%) mais retenue : approbation humaine requise.\", "
+    "'action_pending': 'block_suspicious_ip', 'executed': False}")
+
+
+def test_a_compromise_s_escalation_gives_the_model_what_it_read_before_eng1b():
+    """M8623: ENG1b had written the compromise's mark in English in the escalation's reason — which the memory
+    keeps and the model reads again — with no run end to end. ENG1e gives it back the French mark, to the byte;
+    its translation waits for its run (the card shows the French mark until then)."""
+    from glorfindel.correlation import COMPROMISED
+    from glorfindel.memory import _cycle_to_text
+    vm = "/subscriptions/s/resourceGroups/rg-bench/providers/Microsoft.Compute/virtualMachines/vm-cor1"
+    row = {"SourceIP": "203.0.113.9", "Correlation": COMPROMISED, "SuccessfulLogins": [{"account": "ops"}]}
+    state = {"signal": {"signal_id": "rule-ssh-brute-force-0000cor1", "event": "detection", "ttp": "T1110.001",
+                        "severity": "critical", "resource_id": vm, "resource_type": "vm",
+                        "context": {"rule_name": "ssh-brute-force"}, "raw_signal": {"first_result_row": row}},
+             "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "reasoning": "Brute force puis connexion.", "confidence": 0.9, "action": "block_suspicious_ip",
+             "escalate": True, "mode_hold": True, "suggested_steps": [], "outcome": None,
+             "escalation_reason": ("Mode human_only — action 'block_suspicious_ip' recommandée (confiance 90%) "
+                                   "mais retenue : approbation humaine requise."),
+             "autonomy_mode": "human_only", "autonomy_gate": {}}
+    mem = FakeMemory()
+    agent.store_cycle(agent.escalate_to_human(state), memory=mem)
+    [stored] = mem.stored
+    assert _cycle_to_text(stored) == COMPROMISE_LINE
+
+
 def test_a_whole_cycle_keeps_the_new_fields_out_of_the_memory_and_the_signal():
     final, line, agent_ = _cycle()
     [stored] = agent_.memory.stored

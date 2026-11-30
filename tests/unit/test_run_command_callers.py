@@ -226,8 +226,8 @@ def test_an_operation_is_a_card_with_no_action_and_a_refused_one_too(workspace, 
     by = {_row(s)["CorrelationId"]: _decision(s) for s in sent}
     for d in by.values():
         assert d["escalate"] is True and d["action"] == "" and d["held_by"] == "control_plane"
-        assert d["llm_usage"] is None and "aucune action autonome" in d["escalation_reason"]
-    assert "(Failure)" in by["c-refused"]["explanation"] and "a échoué" in by["c-refused"]["explanation"]
+        assert d["llm_usage"] is None and "no autonomous action" in d["escalation_reason"]
+    assert "(Failure)" in by["c-refused"]["explanation"] and "failed, with no line in success" in by["c-refused"]["explanation"]
     assert "(Success)" in by["c-1"]["explanation"] and "échoué" not in by["c-1"]["explanation"]
 
 
@@ -239,9 +239,9 @@ def test_a_failure_is_said_only_when_the_count_is_read():
             "_ResourceId": VM1, "CorrelationId": "c-1"}
     for extra in ({}, {"Succeeded": None}, {"Succeeded": "n/a"}):
         what, _ = _control_plane_text({"raw_signal": {"first_result_row": {**base, **extra}}})
-        assert "(Failure)" in what and "échoué" not in what
+        assert "(Failure)" in what and "with no line in success" not in what
     what, _ = _control_plane_text({"raw_signal": {"first_result_row": {**base, "Succeeded": 0}}})
-    assert "a échoué" in what
+    assert "failed, with no line in success" in what
 
 
 def test_the_two_rules_show_in_the_status_and_are_seen_recently_matched(workspace):

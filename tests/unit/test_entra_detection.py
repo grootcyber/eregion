@@ -290,7 +290,7 @@ def test_each_rule_detects_and_escalates_with_its_steps_without_model_or_action(
     steps = " ".join(cards[0]["suggested_steps"])
     assert REVOKE[kind] in steps and "c-1" in steps
     reason = cards[0]["reason"]
-    assert "Détection seule" in reason and "sans appel au modèle" in reason
+    assert "Detection only" in reason and "with no call to the model" in reason
     who = "sp-ci-deploy" if kind == "signin" else ADMIN_UPN
     assert who in reason
 
@@ -303,7 +303,7 @@ def test_what_each_card_says():
     assert "Mail.Read" in texts["consent"] and "an administrator's consent" in texts["consent"]
     assert "“Global Administrator”" in texts["role"] and "new-admin@example.org" in texts["role"]
     assert "198.51.100.23" in texts["signin"] and "12 days" in texts["signin"]
-    assert all("Sévérité : haute" in t for t in texts.values())
+    assert all("Severity: high" in t for t in texts.values())
 
 
 def test_no_upn_reaches_the_models_provider_nor_the_memory_it_reads(tmp_path, monkeypatch, law):
@@ -493,7 +493,7 @@ def test_glorfindels_identity_as_actor_or_target_is_kept_critical_and_first(law)
     assert act["GlorfindelIdentity"] is True and tgt["GlorfindelManaged"] is True
     d_act = _identity_decision(_initial(sent[0]))
     d_tgt = _identity_decision(_initial(sent[1]))
-    assert "Glorfindel's identity" in d_act["escalation_reason"] and "Sévérité : critique" in d_act["escalation_reason"]
+    assert "Glorfindel's identity" in d_act["escalation_reason"] and "Severity: critical" in d_act["escalation_reason"]
     assert any("Renew Glorfindel's credentials" in s for s in d_act["suggested_steps"])
     assert "The target is Glorfindel's identity" in d_tgt["escalation_reason"]
 

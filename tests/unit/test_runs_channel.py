@@ -807,7 +807,7 @@ def test_the_watch_debug_line_never_through_a_link_never_blocking_the_cycle_goes
             assert got is None, got                                  # never raised: the cycle goes on
         assert trap != "link" or elsewhere.read_text() == "kept\n"
         out = " ".join(capsys.readouterr().out.split())
-        assert out.count("debug non écrit") == 1 and "r1_debug.jsonl" in out
+        assert out.count("debug not written") == 1 and "r1_debug.jsonl" in out
         assert {"link": "un lien, jamais suivi", "fifo": "un tube nommé", "dir": "un répertoire",
                 "disk-full": "No space left on device"}[trap] in out
     finally:

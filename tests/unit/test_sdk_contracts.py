@@ -189,7 +189,7 @@ def test_an_nsg_write_read_through_the_sdk_is_one_card_that_names_its_caller():
     assert isinstance(row["TimeGenerated"], datetime) and row["Succeeded"] == 1
     assert (row["GlorfindelManaged"], row["GlorfindelIdentity"]) == (False, False)
     what, _steps = _control_plane_text(sent[0])
-    assert f"par {OUTSIDER}" in what
+    assert f"by {OUTSIDER}" in what
     p.poll_once(rule)
     assert len(sent) == 1
 

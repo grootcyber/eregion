@@ -614,8 +614,8 @@ def test_the_card_s_snapshot_step_never_names_the_vm_it_is_filed_on():
     detection, the judgement first, the VM to snapshot named by the human; else as before."""
     out = _decide(_signal(), _decision("snapshot", 0.5))
     steps = " ".join(_card_of(out)["suggested_steps"])
-    assert "Détection non attribuée (candidates : vm-b3a, vm-b3b)" in steps
-    assert "glorfindel snapshot <groupe>/<nom> --yes" in steps and "rg/vm-b3a" not in steps
+    assert "Unattributed detection (candidates: vm-b3a, vm-b3b)" in steps
+    assert "glorfindel snapshot <group>/<name> --yes" in steps and "rg/vm-b3a" not in steps
     witness = _decide(_signal(attributed=True), _decision("snapshot", 0.5))
     assert "`glorfindel snapshot rg/vm-b3a --yes`" in " ".join(_card_of(witness)["suggested_steps"])
 
