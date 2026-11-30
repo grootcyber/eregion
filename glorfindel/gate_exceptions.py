@@ -30,7 +30,7 @@ alarm » — a « wrong » whose cause is ``false_alarm`` (VRD1) — on three ca
 motif, never two; real cards only (an exercise's never counts), each card one motif (a card that
 folded detections of two motifs counts for none), never a grave technique nor a critical card. A card
 `gate_exception_proposed` before a human; nothing changes until they answer (`escalations.answer_exception`:
-the console, `glorfindel exception accept|refuse`). Refused, it is proposed again only after three new
+the console, `glorfindel exception accept <card>`, `glorfindel exception refuse <card>`). Refused, it is proposed again only after three new
 false alarms; so after an end.
 
 **Accepted**, it lives `LIFETIME_S` (seven days) from the moment the watch takes the answer — never from a

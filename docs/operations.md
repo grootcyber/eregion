@@ -263,8 +263,9 @@ glorfindel ack --all                         # acquitter toutes
 glorfindel verdict <id> right|wrong|unsure [--cause false_alarm|too_strong] [--note "…"]  # observation : la recommandation était-elle juste ? (VRD1 : la cause d'un wrong)
 glorfindel report [--since 7d|4w|all] [--json]  # verdicts par action et par règle, taux de disruptives fausses
                                              # PRT3 : et les détections écartées par une exception acceptée
-glorfindel exception accept|refuse <carte> [--note "…"]  # PRT3 : l'exception proposée après 3 fausses alertes,
-                                             # acceptée (7 jours, à la passe suivante de la watch) ou refusée
+glorfindel exception accept <carte> [--note "…"]  # PRT3 : l'exception proposée après 3 fausses alertes, acceptée
+                                             # acceptée : 7 jours, à la passe suivante de la watch
+glorfindel exception refuse <carte> [--note "…"]  # PRT3 : ou refusée (rien ne change ; reproposée après 3 nouvelles)
 glorfindel exception list                    # PRT3 : les exceptions vivantes, ce qu'elles ont écarté, les fins
                                              # (docs/observation.md — le critère « 4 semaines en human_only »)
 glorfindel check-ttl                         # escalade les isolations au-delà du TTL (ne lève JAMAIS — quatrième passe Q1)
