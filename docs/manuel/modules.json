@@ -3638,6 +3638,19 @@
    "doc": "infra/glorfindel-host/README.md"
   },
   {
+   "id": "c-couche-client-auditd",
+   "composant": "celebrimbor",
+   "poste": "c-construire",
+   "nom": "The bench's customer layer: bree's journalctl routine set aside from the auditd rule, exactly, the shipped rule unchanged",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WL2"
+   ],
+   "issue": 1370,
+   "doc": "infra/glorfindel-host/README.md"
+  },
+  {
    "id": "c-rancongiciel",
    "composant": "celebrimbor",
    "poste": "c-construire",
