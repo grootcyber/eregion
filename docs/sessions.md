@@ -861,10 +861,10 @@ geste). Ces refus attrapent une dérive, pas un `Makefile` hostile, qui peut ne 
 assumé, comme les autres recettes vers Imladris. Elles tournent sous l'utilisateur de la VM, membre du
 groupe `docker` (l'équivalent de root) : aucun `sudo` n'est écrit dans le `Makefile`, mais une commande
 `docker` peut faire autant. Assumé pour la même raison : le mainteneur lance ces recettes sur son poste,
-et lit ce qu'il lance (`docs/design/modele-de-menace.md`, §7). Une fois
-« Require review from Code Owners » posé sur la règle de `main` (le geste de Jonathan, après la fusion
-de SEC-K : « Les règles du dépôt », plus bas), une PR qui en touche un attend son approbation ; les
-autres fusionnent comme avant. **D'ici ce réglage, rien ne l'impose.** La clé de l'App est lisible par les sessions : elles
+et lit ce qu'il lance (`docs/design/modele-de-menace.md`, §7). **Depuis le 18/11**, la règle de
+`main` exige l'approbation des Code Owners (« Require review from Code Owners », le geste de Jonathan
+après la fusion de SEC-K : « Les règles du dépôt », plus bas) : une PR qui en touche un attend son
+approbation ; les autres fusionnent comme avant. La clé de l'App est lisible par les sessions : elles
 tournent sous le même utilisateur Unix. Elle ne donne que les droits de l'App.
 
 ### L'App (fait, 02/11)
@@ -1021,7 +1021,7 @@ ci-dessous présents dans le ruleset « main »** : sans eux, une PR rouge devie
        - `terraform test (mock providers)` (CI4, `docs/operations.md`) ;
        - `image (glorfindel)` ;
        - `image (annatar)` ;
-     - **Require review from Code Owners** (SEC-K, #847, décision du 15/11) — **seulement une fois
+     - **Require review from Code Owners** (SEC-K, #847, décision du 15/11 ; **posé le 18/11**) — **seulement une fois
        SEC-K fusionné** : avant, l'ancien `CODEOWNERS` (sa ligne `*`) ferait attendre chaque PR. Avec
        lui, une PR qui touche un chemin de `.github/CODEOWNERS` (ce que les workflows à secrets ou à
        OIDC exécutent, le canari, le CD d'Imladris, le Terraform du banc `infra/terraform/`, `.github/`) attend ton approbation ; les autres
