@@ -339,12 +339,11 @@ def queue_card(esc: dict) -> str:
     once, by the card's id, `via: outbox` — a pass of the watch posts it, bounded (`_post`), and
     settles it (`relay_pass`). The store refused (a full disk): posted from a thread of its own, never
     waited for (`detached`) — said rather than never. Never raises."""
-    from glorfindel.escalations import _ESCALATION_LABELS
+    from glorfindel.escalations import escalation_label
     card = {k: esc.get(k) for k in CARD_FIELDS}
     key = f"card:{esc.get('id') or '?'}"
-    etype = str(esc.get("escalation_type") or "")
     notice = {"key": key, "resource_id": str(esc.get("resource_id") or ""), "kind": CARD_KIND,
-              "title": _ESCALATION_LABELS.get(etype, etype), "text": str(esc.get("reason") or ""),
+              "title": escalation_label(esc), "text": str(esc.get("reason") or ""),
               "level": "failed", "via": OUTBOX, "queued": True,
               "at": datetime.now(timezone.utc).isoformat(), "detail": {"card": card}}
     try:

@@ -15,7 +15,7 @@ from glorfindel import bot_beat, bot_hypotheses, bot_verdict, masking, verdict_c
 from glorfindel import escalations as esc_module
 from glorfindel.card_target import IDENTITY_PREFIX as _IDENTITY_PREFIX
 from glorfindel.chat_text import discord_code, discord_fenced, discord_text
-from glorfindel.escalations import _ACTION_LABELS, _ESCALATION_LABELS, card_title
+from glorfindel.escalations import _ACTION_LABELS, _ESCALATION_LABELS, card_title, escalation_label
 from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_failure as _say_failure
 
 # SEC-F (#845): a print never raises on markup — the last guard; what comes from outside (a card's
@@ -299,7 +299,7 @@ def _embed_title(esc: dict) -> str:
     label for (the model may name any action) is shown as written, never as Markdown."""
     esc = _shown(esc)                                   # MSK3: no subscription's id shown
     action, etype = esc.get("action", ""), esc.get("escalation_type", "")
-    type_label = discord_text(card_title(esc)) or _ESCALATION_LABELS.get(etype) or discord_text(etype)  # RTT1a
+    type_label = discord_text(card_title(esc)) or (escalation_label(esc) if etype in _ESCALATION_LABELS else discord_text(etype))  # RTT1a, DJA1b
     if etype in _RAN:
         return f"🚨 {_ACTION_LABELS.get(action) or discord_text(action)} — {type_label}"
     if etype == esc_module.EXECUTED_TYPE:
@@ -411,7 +411,7 @@ def _embed_body(esc: dict) -> tuple[str, list[tuple[str, str, bool]]]:
         verdict = f", judged {rec['last_verdict']}" if rec.get("last_verdict") else ""
         fields.append(("Seen before", f"↻ same IP {rec['previous']}× in 7 days — last on "
                        f"{str(rec.get('last_seen') or '')[:16].replace('T', ' ')} UTC{verdict}", False))
-    type_label = _ESCALATION_LABELS.get(esc.get("escalation_type", ""), esc.get("escalation_type", ""))
+    type_label = escalation_label(esc)                               # DJA1b: the breaker's alert says its count
     fields.append(("Context", discord_text(" · ".join(filter(None, [
         str(esc.get("ttp") or ""), str(esc.get("severity") or ""), type_label]))), False))
     # The reason of a decision built by the code (AL1, C2) begins with the explanation the

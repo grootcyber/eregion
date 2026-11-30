@@ -242,9 +242,12 @@ function _escCtx(e, pct, lean, title, manyRules) {
   return (lean ? [ttp, sev] : [ttp, pct, sev, rule, _attr(_escSaid(e, title))])
     .filter(Boolean).join(' · ');
 }
+const _BREAKER_EXERCISES_SAID = 'action breaker of the exercises tripped (the disruptive autonomy of the exercises suspended: campaigns, drills, faults)';
 // RTT1: what a detection-only card is, said by its rule's title; else its type. `title`, a group's: the
 // rule's title its cards share, '' when they share none — the type then, never one card's for all.
 function _escSaid(e, title) {
+  // DJA1b (#1386): the action breaker's alert says its perimeter — the exercises' never « the whole fleet ».
+  if (e.escalation_type === 'action_breaker_tripped' && e.source === 'exercise') return _BREAKER_EXERCISES_SAID;
   const t = _DETECTION_ONLY.has(e.escalation_type) && (title === undefined ? _ruleTitle(e) : title);
   // The neutral title (RTT1a writes it for a rule without one) says no more than the type's own words.
   return t && t !== _ESC_TITLES[e.escalation_type] ? `${t} (detection only)` : escLabel(e.escalation_type);
@@ -3813,7 +3816,9 @@ function _retype(root, typed) {
 let _judgeHeld = '';
 function _judgeShown() {
   if (!_judgeHeld) return _toJudge;
-  return _toJudge.filter(c => c.escalation_type === 'action_breaker' && (c.exercise ? 'exercise' : 'real') === _judgeHeld);
+  // DJA1b: the count that held it (`breaker_envelope`: an exercise on the sentinel of production, the real's).
+  return _toJudge.filter(c => c.escalation_type === 'action_breaker'
+    && (c.breaker_envelope || (c.exercise ? 'exercise' : 'real')) === _judgeHeld);
 }
 function showHeld(envelope) {
   if (envelope !== 'real' && envelope !== 'exercise') return;
@@ -4200,6 +4205,8 @@ async function doApproveAction(escId, vmName, opts) {
     if (d.error) { toast('✗ ' + d.error, 6000); return; }
     const scopeNote = d.scope === 'subnet' ? ' — whole subnet' : '';
     if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
+    // DJA1b: what the action breaker said of the approval (its incident given back, or not: an earlier trip's card).
+    else if (d.verification && d.verification.breaker) toast('✓ Action approved and executed' + scopeNote + ' — ' + String(d.verification.breaker), 12000);
     else toast('✓ Action approved and executed' + scopeNote);
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
