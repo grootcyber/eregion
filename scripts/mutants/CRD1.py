@@ -16,9 +16,9 @@ MUTANTS = [
      "always disables the principal (CRD1)", RULES, _PROJECTED, _LOST),
     ("M6943", "a keyId Graph finds on neither object still proposed for removal (a federated sign-in's, or "
      "one already removed): the principal never disabled (CRD1)", ITEMS,
-     "            used, why_not = \"\", (\"ni l'application",
-     "            items.append(_remove_credential(\"applications\", _param(\"id de l'objet\", \"\", \"\", \"absent\"), "
-     "key_p, \"\", name))\n            used, why_not = used, (\"ni l'application"),
+     "            used, why_not = \"\", (\"neither the application",
+     "            items.append(_remove_credential(\"applications\", _param(\"object id\", \"\", \"\", \"absent\"), "
+     "key_p, \"\", name))\n            used, why_not = used, (\"neither the application"),
     ("M6944", "several credentials taken for one by the query: a set of one, the first sign-in's key "
      "proposed for removal while another still signs in (CRD1)", RULES,
      "make_set(ServicePrincipalCredentialKeyId, 5)", "make_set(ServicePrincipalCredentialKeyId, 1)"),
@@ -58,8 +58,9 @@ MUTANTS = [
     ("M7004", "the federated sign-ins lost by the shipped query: counted, never projected (CRD1, review)",
      RULES, "BaselineDays, CredentialKeyIds, FederatedSignIns, CorrelationId",
      "BaselineDays, CredentialKeyIds, CorrelationId"),
-    ("M6951", "E-6 back: « Bloquer la connexion de le principal de service » (CRD1)", ITEMS,
-     "        f\"Bloquer la connexion {_of(label)} ", "        f\"Bloquer la connexion de {label} "),
+    ("M6951", "E-6 back: the label without its preposition, « Block the sign-in the service principal » "
+     "(CRD1; ENG1m: « de le principal de service » before)", ITEMS,
+     "        f\"Block the sign-in {_of(label)} ", "        f\"Block the sign-in {label} "),
 ]
 TESTS = {
     "M6942": _T + "test_one_credential_used_proposes_its_removal",

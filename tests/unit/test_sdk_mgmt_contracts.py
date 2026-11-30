@@ -668,7 +668,7 @@ def test_a_job_whose_details_carry_no_extended_info(monkeypatch):
     bag = _bag(c._backup.job_details.get(VAULT, VAULT_RG, _restore_job()["name"]))
     assert bag == {}
     assert c._restored_point(c._backup, bag, VAULT, VAULT_RG, _rg(VM_ID), _name(VM_ID)) == {
-        "time": "", "why": "le job ne dit pas quel point il a restauré"}
+        "time": "", "why": "the job does not say which point it restored"}
 
 
 # ── 10. recovery_points.list ────────────────────────────────────────────────────────────────────

@@ -132,7 +132,7 @@ def test_a_next_page_outside_arm_is_refused_before_the_token_goes_there():
         calls.append(url)
         return _page([], "https://elsewhere.example.invalid/page2")
     with patch("requests.get", side_effect=get):
-        with pytest.raises(RuntimeError, match="hors d'Azure Resource Manager"):
+        with pytest.raises(RuntimeError, match="outside Azure Resource Manager"):
             c._activity_events(VM, "2026-11-18T09:00:00Z")
     assert len(calls) == 1 and calls[0].startswith("https://management.azure.com/")
 

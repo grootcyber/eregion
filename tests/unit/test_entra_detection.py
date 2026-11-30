@@ -300,9 +300,9 @@ def test_what_each_card_says():
     texts = {k: _identity_decision(_initial(_signal(k)))["escalation_reason"] for k in RULES}
     assert "KeyIdentifier=00000000-0000-0000-0000-000000000001" in texts["credential"]
     assert "app-billing" in texts["credential"]
-    assert "Mail.Read" in texts["consent"] and "consentement d'administrateur" in texts["consent"]
-    assert "« Global Administrator »" in texts["role"] and "new-admin@example.org" in texts["role"]
-    assert "198.51.100.23" in texts["signin"] and "12 jours" in texts["signin"]
+    assert "Mail.Read" in texts["consent"] and "an administrator's consent" in texts["consent"]
+    assert "“Global Administrator”" in texts["role"] and "new-admin@example.org" in texts["role"]
+    assert "198.51.100.23" in texts["signin"] and "12 days" in texts["signin"]
     assert all("Sévérité : haute" in t for t in texts.values())
 
 
@@ -493,9 +493,9 @@ def test_glorfindels_identity_as_actor_or_target_is_kept_critical_and_first(law)
     assert act["GlorfindelIdentity"] is True and tgt["GlorfindelManaged"] is True
     d_act = _identity_decision(_initial(sent[0]))
     d_tgt = _identity_decision(_initial(sent[1]))
-    assert "l'identité de Glorfindel" in d_act["escalation_reason"] and "Sévérité : critique" in d_act["escalation_reason"]
-    assert any("Renouveler les identifiants de Glorfindel" in s for s in d_act["suggested_steps"])
-    assert "La cible est l'identité de Glorfindel" in d_tgt["escalation_reason"]
+    assert "Glorfindel's identity" in d_act["escalation_reason"] and "Sévérité : critique" in d_act["escalation_reason"]
+    assert any("Renew Glorfindel's credentials" in s for s in d_act["suggested_steps"])
+    assert "The target is Glorfindel's identity" in d_tgt["escalation_reason"]
 
 
 def test_a_consent_whose_client_is_its_own_identity_is_kept_critical_and_marked(law):
@@ -517,7 +517,7 @@ def test_a_consent_whose_client_is_its_own_identity_is_kept_critical_and_marked(
     assert len(sent) == 1 and sent[0]["severity"] == "critical"
     assert sent[0]["raw_signal"]["normalized_signal"]["glorfindel_managed"] is True
     d = _identity_decision(_initial(sent[0]))
-    assert d["action"] == "" and "identité de la défense" in d["escalation_reason"]
+    assert d["action"] == "" and "identity of the defense" in d["escalation_reason"]
     assert not any(f"--id {OWN_OID} --set accountEnabled=false" in s for s in d["suggested_steps"])
     assert d["identity_plan"]["event_at"] == "2026-11-14T10:00:00Z"
 
@@ -737,7 +737,7 @@ def test_a_consent_card_never_proposes_to_block_the_resources_principal():
     grant = _steps(EntraOperation="Add delegated permission grant", TargetId=GRAPH_SP,
                    TargetName="Microsoft Graph")
     assert "accountEnabled=false" not in grant
-    assert "Identifier l'application cliente" in grant
+    assert "Identify the client application" in grant
     with_client = _steps(EntraOperation="Add app role assignment to service principal",
                          TargetId=GRAPH_SP, ClientId=SP_OID)
     assert f"az ad sp update --id {SP_OID} --set accountEnabled=false" in with_client

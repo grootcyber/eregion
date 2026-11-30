@@ -14,9 +14,9 @@ _T = "tests/unit/test_dossier.py"
 MUTANTS = [
     ("M6980", "an unreadable store of cards written empty: « no past card » where none could be read (DOS3)",
      LOCAL,
-     '        return fact("F3c", "past_cards", etat=ILLISIBLE, dit="cartes passées non lues",\n'
-     '                    pourquoi=f"le magasin des cartes ne se lit pas : {_first_line(exc)}", **common)\n',
-     '        return fact("F3c", "past_cards", etat=VIDE, dit="0 carte(s)", **common)\n'),
+     '        return fact("F3c", "past_cards", etat=ILLISIBLE, dit="past cards not read",\n'
+     '                    pourquoi=f"the cards\' store cannot be read: {_first_line(exc)}", **common)\n',
+     '        return fact("F3c", "past_cards", etat=VIDE, dit="0 card(s)", **common)\n'),
     ("M6981", "the dossier in the signal: the signal reaches the model through _build_user_message (DOS3)",
      DOSSIER,
      '        dossier_notice.say(path, doc, "0", doc["compose_a"])\n        return path.name\n',

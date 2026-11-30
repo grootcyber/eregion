@@ -81,7 +81,7 @@ def read_facts(connector, iso: dict, now: float) -> dict:
             "read_at": datetime.fromtimestamp(now, tz=timezone.utc).isoformat(), "for_information": True}
     since = _since(iso.get("isolated_at", ""))
     if not since:
-        return {**base, "verdict": "unreadable", "actors": [], "unreadable": ["moment de l'isolement illisible"]}
+        return {**base, "verdict": "unreadable", "actors": [], "unreadable": ["the isolation's moment unreadable"]}
     try:
         until = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         seen = connector.observed_actors(rid, since, until=until, disks=disks,
@@ -90,18 +90,18 @@ def read_facts(connector, iso: dict, now: float) -> dict:
         raise
     except Exception as exc:                  # whatever broke: unreadable, never « nobody »
         return {**base, "since": since, "verdict": "unreadable", "actors": [],
-                "unreadable": [f"acteurs illisibles : {str(exc)[:160]}"]}
+                "unreadable": [f"actors unreadable: {str(exc)[:160]}"]}
     actors = list(seen.get("actors") or [])
     reading: dict = {}                         # the reads of this pass, shared by its actors (the adapter's)
     for i, a in enumerate(actors):
         if i >= MAX_ACTORS:
-            a["rights"] = {"verdict": "unreadable", "unreadable": [f"plus de {MAX_ACTORS} acteurs : droits non lus"]}
+            a["rights"] = {"verdict": "unreadable", "unreadable": [f"more than {MAX_ACTORS} actors: rights not read"]}
             continue
         try:
             a["rights"] = connector.observed_rights(a.get("ids") or [], rid, scopes=seen.get("scopes") or (),
                                                     reading=reading)
         except Exception as exc:
-            a["rights"] = {"verdict": "unreadable", "unreadable": [f"droits illisibles : {str(exc)[:160]}"]}
+            a["rights"] = {"verdict": "unreadable", "unreadable": [f"rights unreadable: {str(exc)[:160]}"]}
     return {**base, "since": seen.get("since", since), "until": seen.get("until", ""),
             "verdict": seen.get("verdict", "unreadable"), "actors": actors,
             "unreadable": list(seen.get("unreadable") or []), "notes": list(seen.get("notes") or []),

@@ -138,37 +138,37 @@ def line(row: dict) -> str:
     # The permission.
     if grants:
         scopes = " ".join(dict.fromkeys(w for g in grants for w in (g["added"] or g["scope"]).split()))
-        perm = f"« {scopes} »" if scopes else "portée non reprise (des caractères inattendus)"
+        perm = f"“{scopes}”" if scopes else "scope not carried over (unexpected characters)"
     elif parsed["words"]:
-        perm = f"« {parsed['words']} »"
+        perm = f"“{parsed['words']}”"
     elif parsed["format"] == "unknown":
-        perm = "non lue (format du journal non reconnu, voir AuditLogs par son CorrelationId)"
+        perm = "not read (the log's format not recognised, see AuditLogs by its CorrelationId)"
     else:
-        perm = "non nommée par le journal"
-    label = {DELEGATED: "Permission déléguée", APPLICATION: "Permission d'application"}.get(
-        kind, "Permission (déléguée ou d'application : non lu)")
+        perm = "not named by the log"
+    label = {DELEGATED: "Delegated permission", APPLICATION: "Application permission"}.get(
+        kind, "Permission (delegated or application: not read)")
     # The application (the client), and the resource it reaches.
     target = _name(row.get("TargetName"), guid(row.get("TargetId")))
     if consent_flow:
-        app = target or "non nommée"
+        app = target or "not named"
         resources = sorted({g["resource"] for g in grants if g["resource"]})
-        on = f" sur la ressource {', '.join(resources)}" if resources else ""
+        on = f" on the resource {', '.join(resources)}" if resources else ""
     else:
         clients = {g["client"] for g in grants if g["client"]} | ({guid(row.get("ClientId"))} - {""})
-        app = ", ".join(sorted(clients)) or "non nommée par le journal"
-        on = f" sur {target}" if target else ""
+        app = ", ".join(sorted(clients)) or "not named by the log"
+        on = f" on {target}" if target else ""
     # For whom.
     admin = _flag(row.get("AdminConsent")) is True
     types = {g["consent_type"] for g in grants}
     principals = sorted({g["principal"] for g in grants if g["principal"]})
     if kind == APPLICATION:
-        who = "sans utilisateur : l'application agit en son propre nom, sur tout le tenant"
+        who = "with no user: the application acts in its own name, on the whole tenant"
     elif "AllPrincipals" in types or (admin and not principals):
-        who = "pour tous les utilisateurs du tenant"
+        who = "for all the tenant's users"
     elif principals:
-        who = f"pour l'utilisateur {', '.join(principals)} seulement"
+        who = f"for the user {', '.join(principals)} only"
     elif consent_flow and not admin and kind == DELEGATED:
-        who = "pour l'utilisateur qui consent seulement"
+        who = "for the consenting user only"
     else:
-        who = "pour qui : non lu"
-    return f"{label} {perm} accordée à l'application {app}{on}, {who}."
+        who = "for whom: not read"
+    return f"{label} {perm} granted to the application {app}{on}, {who}."

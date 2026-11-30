@@ -79,11 +79,11 @@ class GraphReader:
                 self._credential = DefaultAzureCredential()
             return self._credential.get_token(SCOPE).token
         except Exception as exc:
-            raise Unreadable(f"jeton de Graph indisponible ({type(exc).__name__})", "right") from None
+            raise Unreadable(f"Graph token unavailable ({type(exc).__name__})", "right") from None
 
     def _get(self, url: str, params: dict | None, deadline: float | None = None, page: int = 0):
         if not url.startswith(GRAPH + "/"):
-            raise Unreadable("adresse hors de Graph refusée", "error")
+            raise Unreadable("an address outside Graph, refused", "error")
         import time
 
         import requests
@@ -92,42 +92,42 @@ class GraphReader:
         if deadline is not None:        # the caller's budget in all (a plan: entra_items.PLAN_BUDGET_S)
             left = deadline - time.monotonic()
             if left <= 0:
-                raise Unreadable("budget de lecture de Graph dépassé", "delay")
+                raise Unreadable("Graph read budget spent", "delay")
             timeout = (min(timeout[0], left), min(timeout[1], left))
         try:
             r = session.get(url, headers={"Authorization": f"Bearer {self._token()}"},
                             params=params, timeout=timeout, allow_redirects=False)
         except requests.Timeout:
-            raise Unreadable(f"Graph n'a pas répondu à temps ({self._timeout[1]} s)", "delay") from None
+            raise Unreadable(f"Graph did not answer in time ({self._timeout[1]} s)", "delay") from None
         except requests.ConnectionError:
-            raise Unreadable(f"Graph injoignable en {self._timeout[0]} s", "delay") from None
+            raise Unreadable(f"Graph unreachable in {self._timeout[0]} s", "delay") from None
         except requests.RequestException as exc:
-            raise Unreadable(f"Graph : {type(exc).__name__}", "error") from None
+            raise Unreadable(f"Graph: {type(exc).__name__}", "error") from None
         status = getattr(r, "status_code", 0)
         if status == 404:
             return None
         code = graph_error_code(r) if status != 200 else ""
         said = f"{status}{' ' + code if code else ''}"
         if status in (401, 403):
-            raise Unreadable(f"droit absent sur Graph ({said})", "right", status=status, code=code, page=page)
+            raise Unreadable(f"missing right on Graph ({said})", "right", status=status, code=code, page=page)
         if 300 <= status < 400:         # never followed: Graph's answer is on Graph's host, or none
-            raise Unreadable(f"Graph a répondu une redirection ({said}) : non suivie", "error",
+            raise Unreadable(f"Graph answered with a redirection ({said}): not followed", "error",
                              status=status, code=code, page=page)
         if status != 200:
-            raise Unreadable(f"Graph a répondu {said}", "error", status=status, code=code, page=page)
+            raise Unreadable(f"Graph answered {said}", "error", status=status, code=code, page=page)
         try:
             body = r.json()
         except Exception:
-            raise Unreadable("réponse de Graph illisible (pas du JSON)", "error") from None
+            raise Unreadable("Graph's answer unreadable (not JSON)", "error") from None
         if not isinstance(body, dict):
-            raise Unreadable("réponse de Graph illisible (pas un objet)", "error")
+            raise Unreadable("Graph's answer unreadable (not an object)", "error")
         return body
 
     def get(self, path: str, params: dict | None = None, deadline: float | None = None):
         """The object at `path`, None if Graph says it does not exist, else `Unreadable`.
         `deadline` (time.monotonic): no read past it, each socket wait bounded by what is left."""
         if not path.startswith("/") or "://" in path:
-            raise Unreadable("chemin de Graph refusé", "error")
+            raise Unreadable("Graph path refused", "error")
         return self._get(GRAPH + path, params, deadline)
 
     def list(self, path: str, params: dict | None = None, deadline: float | None = None) -> list[dict] | None:
@@ -146,7 +146,7 @@ class GraphReader:
                 return None
             items += list(body.get("value") or [])
         if body.get("@odata.nextLink"):
-            raise Unreadable(f"liste de Graph au-delà de {MAX_PAGES} pages : une absence n'y serait pas sûre",
+            raise Unreadable(f"a Graph list beyond {MAX_PAGES} pages: an absence in it would not be sure",
                              "error")
         return [i for i in items if isinstance(i, dict)]
 

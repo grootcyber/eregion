@@ -80,7 +80,7 @@ def test_graph_unreadable_the_thread_says_unreadable_never_held(monkeypatch):
     tenant.fail = "right"
     console().post(f"/api/identity/verify/{cid}", json={})
     (out,) = run_requested(tenant)
-    assert out["verdict"] == "unreadable" and "droit absent" in out["items"][0]["why"]
+    assert out["verdict"] == "unreadable" and "missing right" in out["items"][0]["why"]
     assert escalations.pending()[0]["identity_checks"][-1]["verdict"] == "unreadable"
 
 
@@ -89,11 +89,11 @@ def test_without_graph_the_card_still_has_its_plan_and_verify_says_unreadable(mo
     marked; Verify says unreadable."""
     from glorfindel import escalations
     from glorfindel.identity_checks import run_requested
-    cid = _card(monkeypatch, graph.NoGraph("droit absent sur Graph (403)"))
+    cid = _card(monkeypatch, graph.NoGraph("missing right on Graph (403)"))
     plan = escalations.pending()[0]["identity_plan"]
     assert plan["graph"]["read"] is False and plan["items"][0]["complete"]
     console().post(f"/api/identity/verify/{cid}", json={})
-    (out,) = run_requested(graph.NoGraph("droit absent sur Graph (403)"))
+    (out,) = run_requested(graph.NoGraph("missing right on Graph (403)"))
     assert out["verdict"] == "unreadable"
 
 

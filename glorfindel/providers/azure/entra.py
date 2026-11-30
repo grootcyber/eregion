@@ -161,7 +161,7 @@ def _target(row: dict) -> str:
 def _actor(row: dict) -> str:
     who = str(row.get("ActorName") or row.get("ActorId") or row.get("ActorAppId") or "").strip()
     where = str(row.get("ActorIp") or "").strip()
-    return (who or "acteur inconnu") + (f" depuis {where}" if where else "")
+    return (who or "unknown actor") + (f" from {where}" if where else "")
 
 
 def _ref(row: dict) -> str:
@@ -179,58 +179,58 @@ def describe(row: dict, plan: dict | None = None) -> tuple[str, list[str]]:
     target, actor = _target(row), _actor(row)
     if kind == "credential":
         added = str(row.get("CredentialAdded") or "").strip()
-        what = (f"Entra ID : identifiant ajouté ({op}) par {actor} sur {target}."
-                + (f" Identifiant : {added}." if added else ""))
+        what = (f"Entra ID: credential added ({op}) by {actor} to {target}."
+                + (f" Credential: {added}." if added else ""))
     elif kind == "consent":
         # C2b: the permission, the application, its nature and for whom, in one line — never the
         # raw diff of ConsentAction.Permissions (`[] => [[Id: …, ClientId: …]]`).
         from glorfindel.providers.azure import entra_consent
         admin = str(row.get("AdminConsent") or "").strip().lower() in ("true", "1")
-        what = (f"Entra ID : consentement accordé ({op}) par {actor}"
-                + (" — consentement d'administrateur, pour tout le tenant" if admin else "")
+        what = (f"Entra ID: consent granted ({op}) by {actor}"
+                + (", an administrator's consent, for the whole tenant" if admin else "")
                 + f". {entra_consent.line(row)}")
     elif kind == "role":
-        role = str(row.get("RoleName") or "").strip() or "rôle non lu"
-        what = (f"Entra ID : rôle d'annuaire privilégié « {role} » attribué ({op}) par {actor} "
-                f"à {target}.")
+        role = str(row.get("RoleName") or "").strip() or "role not read"
+        what = (f"Entra ID: privileged directory role “{role}” assigned ({op}) by {actor} "
+                f"to {target}.")
     elif kind == "signin":
         loc = str(row.get("Location") or "").strip()
         days, count = row.get("BaselineDays"), row.get("SignIns")
-        what = (f"Entra ID : connexion inhabituelle du principal de service {actor}"
-                + (f" ({loc})" if loc else "") + " : adresse jamais vue dans sa base"
-                + (f" ({days} jours d'historique)" if days not in (None, "") else "")
-                + (f", {count} connexion(s)" if count not in (None, "") else "")
-                + (f", vers {row['TargetName']}" if row.get("TargetName") else "") + ".")
+        what = (f"Entra ID: unusual sign-in of the service principal {actor}"
+                + (f" ({loc})" if loc else "") + ": an address never seen in its baseline"
+                + (f" ({days} days of history)" if days not in (None, "") else "")
+                + (f", {count} sign-in(s)" if count not in (None, "") else "")
+                + (f", to {row['TargetName']}" if row.get("TargetName") else "") + ".")
     else:
-        what = f"Entra ID : {op} par {actor} sur {target}{_ref(row)}."
+        what = f"Entra ID: {op} by {actor} on {target}{_ref(row)}."
     if row.get("GlorfindelIdentity") is True:
-        what += (" L'acteur est l'identité de Glorfindel : il n'écrit rien dans Entra ID, et "
-                 "une connexion depuis une adresse nouvelle est son identifiant utilisé "
-                 "ailleurs — ses identifiants sont peut-être entre d'autres mains.")
+        what += (" The actor is Glorfindel's identity: it writes nothing in Entra ID, and "
+                 "a sign-in from a new address is its credential used "
+                 "elsewhere. Its credentials may be in other hands.")
     if row.get("GlorfindelManaged") is True and kind == "consent":
-        what += (" L'application cliente est l'identité de Glorfindel, une identité de la défense : "
-                 "des permissions données à la watch. Attendu si c'est le geste de l'opérateur (les "
-                 "lectures de Microsoft Graph de la watch, docs/operations.md) ; sinon, qui tient ses "
-                 "identifiants tient ces droits. Jamais désactivée par le plan : un attaquant ne doit "
-                 "pas pouvoir faire couper la défense par Eregion.")
+        what += (" The client application is Glorfindel's identity, an identity of the defense: "
+                 "permissions given to the watch. Expected if it is the operator's gesture (the "
+                 "watch's reads of Microsoft Graph, docs/operations.md); otherwise, whoever holds its "
+                 "credentials holds these rights. Never disabled by the plan: an attacker must "
+                 "never be able to have Eregion cut off the defense.")
     elif row.get("GlorfindelManaged") is True:
-        what += (" La cible est l'identité de Glorfindel : un identifiant ou un rôle ajouté là "
-                 "donne ses droits (isoler, bloquer) à quelqu'un d'autre.")
+        what += (" The target is Glorfindel's identity: a credential or a role added there "
+                 "gives its rights (isolate, block) to someone else.")
     omitted = row.get("OmittedOperations") or []
     if omitted:
         listed = "; ".join(
-            f"{o.get('EntraOperation') or '?'} par {o.get('ActorName') or '?'} sur "
+            f"{o.get('EntraOperation') or '?'} by {o.get('ActorName') or '?'} on "
             f"{o.get('TargetName') or o.get('TargetId') or '?'} ({str(o.get('TimeGenerated') or '')[:19]})"
             for o in omitted)
-        what = (f"Entra ID : {len(omitted)} opération(s) de plus dans le même relevé, au-delà "
-                f"des cartes individuelles — chacune listée ici : {listed}.")
+        what = (f"Entra ID: {len(omitted)} more operation(s) in the same poll, beyond "
+                f"the individual cards, each listed here: {listed}.")
         if any(o.get("GlorfindelManaged") for o in omitted):
-            what += " Au moins une vise l'identité de Glorfindel."
+            what += " At least one targets Glorfindel's identity."
         if any(o.get("GlorfindelIdentity") for o in omitted):
-            what += " Au moins une est faite sous l'identité de Glorfindel."
+            what += " At least one is made under Glorfindel's identity."
     steps = entra_plan.steps_text(plan if plan is not None else entra_plan.build(row, None))
-    steps.append("Légitime (un pipeline connu) : l'exclure dans la couche du client. Glorfindel "
-                 "n'agit jamais seul sur une identité (détection seule).")
+    steps.append("Legitimate (a known pipeline): exclude it in the client's layer. Glorfindel "
+                 "never acts alone on an identity (detection only).")
     return what, steps
 
 

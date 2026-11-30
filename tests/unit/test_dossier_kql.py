@@ -605,6 +605,6 @@ def test_f1_s_summary_says_the_queries_and_the_states_of_kql_of_its_pass():
     path = _dossier(w)
     _pass(w, kql)
     summary = _facts(path)[("F1", "platform_reads")]
-    assert "7 appel(s) ARM, 5 requête(s) KQL" in summary["dit"] and "ssh_logins" in summary["dit"]
+    assert "7 ARM call(s), 5 KQL query(ies)" in summary["dit"] and "ssh_logins" in summary["dit"]
     etats = summary["valeurs"]["etats"]
     assert etats["ssh_logins"] == "echec" and etats["perf_recurrence"] == "lignes" and etats["backup_jobs"] == "lignes"

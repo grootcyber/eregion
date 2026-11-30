@@ -4437,3 +4437,13 @@ briques:
     lots: [ENG1b]
     issue: 1332
     doc: CONTRIBUTING.md
+
+  - id: s-sortie-anglais-identite-dossier
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English, identity, the door and the dossier: an identity card's text and plan, Graph's errors, who acted on a VM and their rights, a recovery's facts, every fact of an isolation's dossier, in English; what the enquiry's reads of the vault tell the model stays as it was, and a dossier filed in French before is read back as it was"
+    etat: main
+    release: "0.6"
+    lots: [ENG1m]
+    issue: 1335
+    doc: CONTRIBUTING.md

@@ -93,18 +93,18 @@ class DoorRightsMixin:
         reading.read.add(key)
         kind = scope_kind(scope)
         for what, path, api, extra, into, label in (
-                ("assignments", "roleAssignments", ASSIGNMENTS_API, {}, reading.assignments, "attributions"),
+                ("assignments", "roleAssignments", ASSIGNMENTS_API, {}, reading.assignments, "assignments"),
                 ("eligibilities", "roleEligibilityScheduleInstances", ELIGIBILITY_API, {"$filter": "atScope()"},
-                 reading.eligibilities, "éligibilités PIM (hypothèse H2)")):
+                 reading.eligibilities, "PIM eligibilities (hypothesis H2)")):
             url = f"{ARM}{scope.rstrip('/')}/providers/Microsoft.Authorization/{path}"
             try:
                 items, pages = self._arm_paged(url, {"api-version": api, **extra})
             except CutRead as exc:
-                reading.errors.append(f"{label} sur {kind} : {exc}")
+                reading.errors.append(f"{label} on {kind}: {exc}")
                 reading.reads.append({"what": what, "scope": kind, "error": str(exc)[:120]})
                 continue
             except Exception as exc:
-                reading.errors.append(f"{label} sur {kind} : {str(exc)[:120]}")
+                reading.errors.append(f"{label} on {kind}: {str(exc)[:120]}")
                 reading.reads.append({"what": what, "scope": kind, "error": str(exc)[:120]})
                 continue
             reading.reads.append({"what": what, "scope": kind, "pages": pages, "items": len(items),
@@ -123,7 +123,7 @@ class DoorRightsMixin:
                 perms = p.get("permissions")
                 # A role without its list of permissions is no role read: never « gives nothing ».
                 if not isinstance(perms, list) or not all(isinstance(x, dict) for x in perms):
-                    raise RuntimeError("réponse d'ARM mal formée : une définition sans ses permissions")
+                    raise RuntimeError("a malformed answer of ARM: a definition without its permissions")
                 reading.definitions[key] = {"name": str(p.get("roleName") or role.rsplit("/", 1)[-1]),
                                             "perms": list(perms)}
             except Exception as exc:
@@ -138,7 +138,7 @@ class DoorRightsMixin:
         `scopes`: where its gestures are made (observed_actors' `scopes`; the VM alone if none).
         `reading`: shared by the actors of one pass. `deleted`: the principal is known deleted."""
         if self.dry_run:
-            return {"verdict": "unreadable", "held": [], "groups": [], "unreadable": ["dry run : rien n'est lu"],
+            return {"verdict": "unreadable", "held": [], "groups": [], "unreadable": ["dry run: nothing is read"],
                     "reads": [], "dry_run": True}
         if isinstance(reading, dict):         # a pass's cache, neutral: this adapter's reading in it
             reading = reading.setdefault("azure", RightsReading())
@@ -153,8 +153,8 @@ def rights_verdict(reading: RightsReading, principal_ids, deleted, definition) -
     ids = {str(i).strip().lower() for i in principal_ids or [] if str(i).strip()}
     out = {"verdict": "", "held": [], "groups": [], "unreadable": list(reading.errors), "reads": list(reading.reads)}
     if not any(_OBJECT_ID.match(i) for i in ids):
-        out["unreadable"].append("l'appelant n'a pas d'identifiant objet dans le journal : ses attributions "
-                                 "ne se rattachent pas")
+        out["unreadable"].append("the caller has no object id in the log: its assignments "
+                                 "cannot be tied to it")
     every = list(reading.assignments.values()) + list(reading.eligibilities.values())
     # Deleted: said by the caller, or an orphan of its object id (hypothesis H11).
     gone = bool(deleted) or any(a["principal"] in ids and a["type"] == "unknown" for a in every)
@@ -164,12 +164,12 @@ def rights_verdict(reading: RightsReading, principal_ids, deleted, definition) -
         if not (mine or group):
             continue
         if mine and gone and a["kind"] == "assignments":
-            out["unreadable"].append(f"principal supprimé, restaurable : une attribution reste sur "
-                                     f"{scope_kind(a['scope'])} — la supprimer ferme la porte")
+            out["unreadable"].append(f"principal deleted, restorable: an assignment is left on "
+                                     f"{scope_kind(a['scope'])}, and deleting it closes the door")
             continue
-        role = definition(reading, a["role"]) if a["role"] else {"error": "rôle non nommé"}
+        role = definition(reading, a["role"]) if a["role"] else {"error": "role not named"}
         if "error" in role:
-            out["unreadable"].append(f"la définition d'un rôle sur {scope_kind(a['scope'])} ne se lit pas : "
+            out["unreadable"].append(f"the definition of a role on {scope_kind(a['scope'])} cannot be read: "
                                      f"{role['error']}")
             continue
         door = door_held(role["perms"])
@@ -178,20 +178,20 @@ def rights_verdict(reading: RightsReading, principal_ids, deleted, definition) -
         where = scope_kind(a["scope"])
         said = {"role": role["name"], "scope": where, "door": door[:4]}
         if _MG in a["scope"].lower():
-            out["unreadable"].append(f"« {role['name']} » à un groupe d'administration : au-dessus de "
-                                     "l'abonnement, hors de ce qu'Imladris lit")
+            out["unreadable"].append(f"“{role['name']}” at a management group: above the "
+                                     "subscription, beyond what Imladris reads")
         elif a["kind"] == "eligibilities":
-            out["unreadable"].append(f"une éligibilité PIM à « {role['name']} » sur {where}"
-                                     + (" (à un groupe)" if group and not mine else ""))
+            out["unreadable"].append(f"a PIM eligibility to “{role['name']}” on {where}"
+                                     + (" (to a group)" if group and not mine else ""))
         elif mine:
             out["held"].append({**said, "assignment": a["id"]})
         elif a["type"] != "group":
             out["groups"].append(said)
-            out["unreadable"].append(f"« {role['name']} » sur {where} à un principal de type "
-                                     f"{a['type'] or 'absent'} : qui il porte ne se lit pas")
+            out["unreadable"].append(f"“{role['name']}” on {where} to a principal of type "
+                                     f"{a['type'] or 'absent'}: who it holds cannot be read")
         else:
             out["groups"].append(said)
-            out["unreadable"].append(f"« {role['name']} » sur {where} à un groupe : Imladris n'en lit pas les membres")
+            out["unreadable"].append(f"“{role['name']}” on {where} to a group: Imladris does not read its members")
     out["unreadable"] = list(dict.fromkeys(out["unreadable"]))
     out["verdict"] = "held" if out["held"] else "unreadable" if out["unreadable"] else "absent"
     return out
