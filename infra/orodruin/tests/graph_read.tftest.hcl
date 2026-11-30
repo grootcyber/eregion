@@ -39,6 +39,16 @@ mock_provider "azurerm" {
   alias = "stratus"
 }
 
+# TEN2 (#857) : les fournisseurs aliasés du tenant de test dédié — sans ces faux, Terraform
+# configurerait les vrais (dir_tenant_guardrails.tf).
+mock_provider "azurerm" {
+  alias = "dir_tenant"
+}
+
+mock_provider "azuread" {
+  alias = "dir_tenant"
+}
+
 # Microsoft Graph tel que le tenant le publie : son principal et deux de ses rôles d'application.
 mock_provider "azuread" {
   mock_data "azuread_application_published_app_ids" {
