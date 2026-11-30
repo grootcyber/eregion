@@ -1,0 +1,81 @@
+# SEC-A3d (#1372) — le contrat du canal d'audit, écrit une seule fois (docs/design/corroboration.md,
+# §2.3, canal A ; §3.9 ; Q1). Trois parties le lisent :
+#   - le script posé sur la VM (scripts/audit_channel.sh) : Terraform lui écrit, juste avant lui, le
+#     fichier, son groupe de lecture, les fichiers d'identité suivis et leur clé (audit_channel.tf) ;
+#   - la DCR du journal texte et la table (audit_channel.tf) : le fichier lu, le flux, les colonnes,
+#     les types gardés par la transformation, le format de début d'enregistrement ;
+#   - le lecteur à venir (SEC-A3e, la source `audit` de glorfindel/corroboration.py) : la table, ses
+#     colonnes, les types qu'il peut y trouver. Un test le comparera à ce fichier.
+# tests/unit/test_bench_audit_channel.py tient que les trois disent la même chose ;
+# infra/terraform/tests/audit_channel.tftest.hcl le planifie contre de faux fournisseurs.
+#
+# Changer ce fichier change ce que collecte le banc : une PR, puis le plan et l'apply de Jonathan
+# (docs/operations.md, « Le canal d'audit au banc (SEC-A3d) »).
+
+# Le journal que l'agent lit. auditd seul l'écrit, en root (CR7). Le script pose `log_file` à ce
+# chemin dans /etc/audit/auditd.conf et vérifie ses droits après le redémarrage d'auditd.
+file: /var/log/audit/audit.log
+
+# Ses droits, écrits par le script et vérifiés par lui : propriétaire root, jamais d'écriture pour le
+# groupe ni pour les autres. Le groupe est celui de `log_group` (auditd.conf) : la variable
+# audit_channel_log_group (défaut adm : root:adm, fichier 0640, dossier 0750 ; root : root:root, 0600,
+# 0700). Un groupe de lecture, jamais un droit d'écriture (CR9).
+owner: root
+file_mode:
+  adm: "0640"
+  root: "0600"
+dir_mode:
+  adm: "0750"
+  root: "0700"
+
+# Le flux d'entrée de la DCR et la table de destination (Custom-<table> en sortie).
+stream: Custom-EregionAudit
+table: EregionAudit_CL
+
+# Les colonnes, celles du journal texte d'AMA (Learn, « Collect text file from virtual machine ») :
+# TimeGenerated est l'heure d'ingestion — le lecteur date un événement par `msg=audit(<s>.<ms>:<n>)`,
+# jamais par elle (§3.4). RawData est la ligne entière, telle qu'auditd l'a écrite.
+columns:
+  - name: TimeGenerated
+    type: datetime
+  - name: Computer
+    type: string
+  - name: FilePath
+    type: string
+  - name: RawData
+    type: string
+
+# Chaque ligne d'audit.log commence par `type=<TYPE> msg=audit(` (le script pose `name_format = NONE` :
+# aucun préfixe `node=`). La transformation ne garde que ces types, lus en tête de ligne, jamais une
+# sous-chaîne (§3.9) : ceux que lira SEC-A3e.
+#   - USER_AUTH, USER_LOGIN : sshd et PAM, avec addr= et res= (le brute force, la connexion de B3a) ;
+#   - USER_CMD : sudo (l'élévation) ; ADD_USER : useradd (la création de compte) ;
+#   - SYSCALL, EXECVE : l'execve à uid = euid = 0 sous l'auid du compte (root_command, AUD1), le sudo
+#     d'une image sans USER_CMD (Q6) ; les règles d'AUD1 et de VM3 qui liront la table (Q7) ;
+#   - PATH : le fichier touché d'une montre (identity ci-dessous ; log_tamper de VM3 ; WRT1).
+# Tout autre type (CRED_*, USER_START, SERVICE_*, PROCTITLE, CWD…) ne sort pas de la VM.
+types:
+  - USER_AUTH
+  - USER_LOGIN
+  - USER_CMD
+  - ADD_USER
+  - SYSCALL
+  - EXECVE
+  - PATH
+
+# Le début d'un enregistrement, pour l'agent : aucune ligne d'audit.log n'en porte, chaque ligne est
+# donc un enregistrement (Learn : sans date au format, la fin de ligne délimite). Un format avec une
+# espace, exprès : le noyau et libaudit écrivent en hexadécimal toute chaîne choisie par un utilisateur
+# qui contient une espace (§3.9) ; un argument ne peut donc pas imiter ce début et coller deux lignes.
+# À mesurer (CR9, CR11) ; le lecteur refuse un RawData qui tient plus d'une ligne.
+record_start_timestamp_format: "YYYY-MM-DD HH:MM:SS"
+
+# Les règles d'audit qui manquaient (§2.4) : la surveillance des fichiers d'identité du CIS,
+# `-w <fichier> -p wa -k identity`. Un fichier dont le dossier manque sur la VM est sauté, et dit.
+identity_key: identity
+identity_files:
+  - /etc/group
+  - /etc/passwd
+  - /etc/gshadow
+  - /etc/shadow
+  - /etc/security/opasswd

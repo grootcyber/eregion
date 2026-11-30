@@ -662,6 +662,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 verrou (`flock` sur `escalations.jsonl.lock`, `response/locks.py::_file_lock`), le
                                 magasin réécrit entier : aucune carte perdue entre écrivains, aucune lecture tronquée
                                 (`tests/unit/test_locks.py`, vrais processus)
+  threshold_raises/<action>.json → CAL1b (#1382) : la dernière remontée du seuil appris d'une action (valeur,
+                                action, base, heure), écrite d'un coup (0600) par la porte de `decide` et la passe de
+                                la watch, jamais en dry-run ; effacée quand la table ne remonte plus, seulement sous
+                                sa base et jamais quand `escalations.jsonl` est absent ; le magasin des cartes
+                                illisible ou absent, le seuil la tient (`glorfindel/threshold_hold.py`)
   recovery_signals/           → SEC3 (V-05) : le `recovery_complete` qu'écrit `glorfindel restore --wait` pour un
                                 `glorfindel respond` plus tard — seul endroit d'où ce signal lève une isolation seul
                                 (`glorfindel/signal_origin.py`) ; plus `runs/recovery/`, que les injecteurs écrivent
@@ -850,7 +855,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch a tentées de rejouer (un jour), jamais deux fois. Chaque champ lu strictement (son
                                 type, un moment entre 2000 et 2100). Écrit d'un bloc sous un flock
                                 (`locks/action_breaker.lock`), par la watch (le compte, la reprise) et la console (une carte
-                                approuvée) ; illisible, il retient
+                                approuvée) ; illisible, il retient, et il est réécrit sauté, ses incidents rendus et
+                                `tried` perdus : une nouvelle approbation est demandée (DJA1b). Le `trip` a un `id` :
+                                une carte `action_breaker` porte celui du dernier déclenchement qui l'a retenue
+                                (`breaker.trip`, mis à jour quand elle se replie ; avec `breaker.envelope`, le compte qui
+                                l'a retenue), et ne rend son incident que sous ce même déclenchement
   action_breaker.tripped      → DJA1 : la marque d'un déclenchement, écrite quand il saute, retirée au réarmement — le
                                 fichier ci-dessus absent alors qu'elle est là : un déclenchement, jamais un compte nul
   log_freshness.json          → LOGF1 (#1183) : la fraîcheur des journaux (`glorfindel/log_freshness.py`) — read_at,

@@ -715,6 +715,43 @@ CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
   borne (absent, `1`, `1.0` admis ; `2`, `0`, `true`, `"1"`, `null` refusés). Ceux de 0.6.14, sans le
   champ, restent : ils doivent toujours passer. Le numéro reste `1.0` (Q12).
 
+**CTR5, en place (#1375).** L'interface de fournisseur dit tout ce que le cœur lit d'un connecteur (Q9.1).
+Ce qui a changé :
+- **Les vérifications et les lectures** que le cœur appelle (`glorfindel/providers/declared.py`,
+  `Verifications`) : les onze du §2.4, et trois que le cœur lit depuis l'inventaire du 30/11
+  (`control_topology`, `client_network`, `permission_mode`). Chacune a un défaut qui ne prétend rien :
+  une vérification rend `ok` faux avec sa raison (« not verifiable »), un balayage ou un retrait ne
+  fait rien et le dit, une lecture lève `NotProvided`, le régime des identifiants vaut `unknown`.
+  Jamais « prêt », jamais « rien ».
+- **Les quatorze crochets** (`Hooks`), chacun avec un défaut qui lève `NotProvided` en disant ce
+  qu'il ne suit pas. Le cœur les lit par `provided(connector, nom)` (`interface.py`) : le défaut de
+  l'interface n'est pas un crochet, la passe qui le lirait ne fait rien, comme avant.
+- **La préparation le dit** (`readiness.provider_gaps`) : deux réserves, `provider_unverified` et
+  `provider_unfollowed`, qui nomment chaque membre laissé au défaut. La console les montre dans la
+  fenêtre d'activation, comme les autres réserves. Azure ne laisse rien : sa préparation ne change pas.
+- **`observed_actors`** déclare `rules_at_isolation`. **Les trois attributs** sont déclarés sans
+  valeur, posés par l'instance de l'adaptateur : `dry_run`, `read_only` et `account_id`, le nom
+  public du compte où il agit (l'abonnement d'Azure ; le cœur ne lit plus `_subscription_id`).
+  `explicit_credential` et `list_nsgs` restent à Azure, dans une liste fermée (`OUT_OF_CONTRACT`).
+- **Le majeur** : `ProviderCapabilities.interface_major`, requis ; Azure et AWS déclarent `1`.
+  `capabilities_of` refuse un autre majeur (`InterfaceRefused`), donc la préparation aussi.
+- **Les tests** (`tests/unit/test_provider_interface.py`) : l'un relit le cœur (`glorfindel/` hors
+  des adaptateurs, et la console) et échoue sur un `connector.<nom>`, un `getattr`, un `hasattr` ou un
+  `provided` d'un nom que l'interface ne déclare pas. Un connecteur se tient dans un nom qui finit par
+  `connector` (`self._connector`, `ttl_connector`) ou se construit sur place (`AzureConnector(…).x`) :
+  c'est la limite de la relecture, et deux lectures ont reçu ce nom (`enquiry/lecteur.py`,
+  `watch/rules.py`). L'autre compare les exemples de `CONTRIBUTING.md` et du README aux signatures
+  (les paramètres, leurs défauts, leurs annotations, le retour) ; le registre des sources est devenu
+  public (`DETECTORS`), fermé : une source s'y ajoute par une PR.
+- **La table et l'échantillon** : la ligne `1.0` de `tests/contracts/fournisseur/empreintes.json`
+  est réécrite. L'empreinte voit ce que l'interface hérite de `declared.py`, les attributs déclarés
+  sans valeur, la liste fermée et les noms des deux tables de phrases. L'échantillon devient
+  `adaptateur_1_0.py` : son majeur déclaré, ses attributs posés, chaque défaut hérité consigné.
+  Celui de 0.6.14 ne se construirait plus (le majeur est requis) : il est réécrit, non gardé. Le
+  numéro reste `1.0` (Q12).
+- **Une limite connue** : les valeurs rendues restent des `dict` dits dans les docstrings (§3.5,
+  « Les valeurs rendues ») ; le cœur construit toujours `AzureConnector` lui-même (MC2, §5).
+
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
 crochets demandent des cartes ou des lignes de console neuves).

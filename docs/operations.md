@@ -2595,7 +2595,8 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
 `allow_destructive: "vm-*"` devenait les motifs `v`, `m`, `-` et `*`.
 
 - Clés connues : `monitoring_backends` (`name`, `type`, `workspace_id`, `endpoint`, `discovery` :
-  `enabled`, `interval_s`), `action_backends` (`name`, `type`, `vault_name`, `resource_group`,
+  `enabled`, `interval_s` ; un nom réservé, `dir_tenant`, fait un backend dédié, lu par les seules règles
+  qui le nomment — TEN3, « Le workspace dédié » ci-dessous), `action_backends` (`name`, `type`, `vault_name`, `resource_group`,
   `restore_staging_storage`), `exceptions` (`asset_pattern`, `exclude_all`, `exclude_rules`, `reason`),
   `assets` (PRI2a : `default_mode`, `allow_destructive`, `list` : `match`, `mode`, `priority`, `reason` —
   ci-dessous) ou, l'ancien format lu jusqu'à la 1.0, `autonomy` (`default`, `assets` : `match`, `mode`,
@@ -3421,6 +3422,45 @@ chacune avec sa mesure et ce qui change selon le résultat.
 | **F2** | sshd écoute sur le port 22 (`SSH_PORT`) | `ss -tlnp` sur la VM | rien | un port par VM : une clé de config, un lot |
 | **F3** | `FlowStartTime`–`FlowEndTime` d'un flux couvre la ligne `Accepted` à 120 s près | comparer les instants | rien | relever `PROOF_SKEW_S`, ou lire `FlowIntervalStartTime`–`FlowIntervalEndTime` |
 | **F4** | Traffic analytics à 10 minutes : la ligne arrive en moins de ~20 minutes (Microsoft Learn : jusqu'à une heure pour l'ingestion) | `TimeGenerated` − `FlowStartTime`, sur 24 h | un shell root ouvert dans ces minutes après la connexion fait une carte (la preuve n'est pas encore là) ; plus tard dans la session, il est écarté — à dire aux administrateurs | à 60 minutes : `flows` ne confirme presque jamais à temps — préférer `bastion` |
+
+### Le workspace dédié : `dir_tenant` (TEN3, #1380)
+
+Un second workspace que la watch lit **pour les seules règles qui le nomment**
+(`monitoring_backend: dir_tenant`) — celui d'un autre tenant, lu par la délégation qu'un autre lot pose
+(aucun code d'authentification de plus : le même client que le workspace de la watch). La découverte,
+l'enquête, la santé des journaux, la préparation et les propositions de règle ne le lisent jamais
+(`docs/glorfindel.md`, « Un backend dédié »). Sans lui, rien ne change.
+
+1. **Ce que c'est** : le GUID du workspace, son `customerId` — **pas** son id ARM
+   (`/subscriptions/…/workspaces/…`). L'autre lot donne l'id ARM en sortie Terraform, sous
+   `dir_tenant_workspace_id`.
+2. **La commande qui le lit**, depuis l'id ARM :
+   `az monitor log-analytics workspace show --ids <id ARM> --query customerId -o tsv`.
+3. **Où l'écrire** : la config de la watch, **hors du dépôt** (le `glorfindel-config.yaml` d'Imladris,
+   poussé par `make imladris-push`), sous `monitoring_backends`, sous le nom `dir_tenant` exactement — le
+   gabarit de `glorfindel-config.yaml.example` (en commentaire), jamais une valeur réelle dans le dépôt :
+
+   ```yaml
+   monitoring_backends:
+     - name: law-…            # celui de la watch, inchangé
+       …
+     - name: dir_tenant
+       type: azure_monitor
+       workspace_id: "<dir-tenant-workspace-guid>"
+   ```
+4. **Le contrôler sans l'afficher** : `grep -cE '^\s*-\s*name:\s*dir_tenant\s*$' glorfindel-config.yaml` rend
+   `1` (une ligne non commentée : le gabarit de l'exemple, `# - name: dir_tenant`, ne compte pas) ;
+   `grep -cE '^\s*workspace_id:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"' glorfindel-config.yaml`
+   compte un GUID de plus qu'avant (le gabarit `<dir-tenant-workspace-guid>` laissé tel quel : pas de
+   GUID, la règle dite illisible au premier poll) ; et la lecture stricte, sans la valeur :
+   `python -c "from glorfindel.config import load_glorfindel_config as l; c = l(); print([b.name for b in c.dedicated_backends], [b.name for b in c.monitoring_backends])"`
+   — `['dir_tenant']` d'un côté, le backend de la watch seul de l'autre.
+5. **Ce qui le dit ensuite** : `glorfindel rules` montre la règle `auto (dir_tenant)` ; une règle qui le
+   nomme alors qu'il est absent est désactivée, et la note le dit (« dedicated backend … absent … never
+   replaced by another workspace ») ; un workspace illisible (pas de délégation, droit refusé,
+   introuvable) : `last_error` « dedicated workspace 'dir_tenant' unreadable … » dans `rule_status.json`
+   et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
+   une fois.
 
 ---
 
@@ -8540,6 +8580,156 @@ renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son ide
 des AuditLogs ; la portée et la latence de la délégation Lighthouse ; le témoin du bornage
 structurel (un credential du tenant dédié ne peut pas émettre de jeton Graph pour le tenant réel).
 Le run réel et la mesure de détection restent **ID1 (#281)**, de la main de Jonathan.
+
+---
+
+## Le canal d'audit au banc (SEC-A3d, #1372)
+
+**Pourquoi** ([`design/corroboration.md`](design/corroboration.md), §2.3, Q1). Les lignes d'AUD1 vont à
+`Syslog` par `audisp-syslog`, et tout utilisateur local y écrit sous la même étiquette (`logger`) : elles ne
+corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que par auditd, en root (CR7).
+SEC-A3d fait lire ce fichier par l'agent Azure Monitor comme un **journal texte**, vers une table à lui,
+`EregionAudit_CL`. Le canal tient contre un utilisateur sans privilège, jamais contre root. Glorfindel ne lit
+pas encore la table : c'est SEC-A3e. Rien n'est planifié ni appliqué : chaque geste ci-dessous est de
+Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
+
+**Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
+d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client »).
+
+### Le contrat, écrit une fois
+
+`infra/terraform/audit_channel.yaml` dit ce que lisent la DCR (`infra/terraform/audit_channel.tf`), le
+script posé sur la VM (`infra/terraform/scripts/audit_channel.sh`, ses variables écrites par Terraform) et
+le lecteur à venir (SEC-A3e). `tests/unit/test_bench_audit_channel.py` et
+`infra/terraform/tests/audit_channel.tftest.hcl` tiennent que les trois disent la même chose.
+
+| | Le contrat |
+|---|---|
+| Le fichier | `/var/log/audit/audit.log` (`log_file` d'`auditd.conf`, posé par le script) |
+| Ses droits | propriétaire root ; jamais d'écriture pour le groupe ni pour les autres. `audit_channel_log_group = "adm"` (le défaut) : `root:adm`, fichier `0640`, dossier `/var/log/audit` `0750` — le groupe des journaux d'Ubuntu, pour un agent qui ne lirait pas en root. `"root"` : `root:root`, `0600` et `0700`, root seul. Un groupe de lecture, jamais un droit d'écriture (CR9). Le script les pose, puis les vérifie : un écart fait échouer l'extension |
+| La forme d'une ligne | `type=<TYPE> msg=audit(<s>.<ms>:<n>): …` : le script pose `name_format = NONE` (aucun préfixe `node=`) et `write_logs = yes` ; `log_format = ENRICHED` vient d'AUD1 |
+| Le flux, la table | `Custom-EregionAudit` vers `EregionAudit_CL` (plan Analytics, la rétention du workspace), colonnes `TimeGenerated` (l'heure d'ingestion : le lecteur date un événement par `msg=audit(…)`, §3.4), `Computer`, `FilePath`, `RawData` (la ligne entière) |
+| Les types gardés | la transformation lit le type **en tête de ligne** (`^type=([A-Z_]+) msg=audit\(`), jamais une sous-chaîne, et ne garde que `USER_AUTH`, `USER_LOGIN`, `USER_CMD`, `ADD_USER`, `SYSCALL`, `EXECVE`, `PATH` (§2.1, §3.9). Le reste (`CRED_*`, `USER_START`, `SERVICE_*`, `PROCTITLE`, `CWD`…) ne sort pas de la VM |
+| Le début d'un enregistrement | `YYYY-MM-DD HH:MM:SS`, qu'aucune ligne d'audit ne porte : chaque ligne est un enregistrement. Un format avec une espace, exprès : le noyau et libaudit écrivent en hexadécimal toute chaîne choisie par un utilisateur qui en contient une, si bien qu'un argument ne peut pas imiter ce début (CR9, CR11) |
+| Les règles qui manquaient | `/etc/audit/rules.d/56-eregion-identity.rules` : `-w <fichier> -p wa -k identity` sur `/etc/group`, `/etc/passwd`, `/etc/gshadow`, `/etc/shadow`, `/etc/security/opasswd` (CIS) ; un fichier dont le dossier manque est sauté, et dit |
+
+### Ce que le drapeau pose
+
+`audit_channel_enabled = true`, **avec `auditd_enabled = true`** (seul, sans effet : le plan le dit par un
+avertissement, `check.audit_channel_needs_auditd`) :
+
+- la table `EregionAudit_CL` du workspace du banc ;
+- une DCR à part, `dcr-celebrimbor-audit` (kind `Linux`), et son association à chaque VM du banc. **La DCR
+  de la règle reste intacte** : `local6` y reste tant que les règles d'AUD1 et de VM3 lisent `Syslog` (Q7,
+  SEC-A3e) ;
+- dans la même extension `eregion-auditd`, après le script d'AUD1 (et de WRT1) : `scripts/audit_channel.sh`.
+
+**Aucun rôle à l'identité des VM** : ni sur la DCR du canal, ni sur la table, ni sur le workspace, ni
+au-dessus (tenu par `infra/terraform/tests/audit_channel.tftest.hcl` et
+`tests/unit/test_bench_audit_channel.py`). `Monitoring Metrics Publisher` sur une DCR est le droit de l'API
+Logs Ingestion (`Microsoft.Insights/Telemetry/Write`). L'identité d'une VM se prend par IMDS depuis tout
+compte local ; par un point d'ingestion qui atteint la DCR (il en existe un dès que PIO1 est allumé), elle
+écrirait un faux `USER_CMD` que la transformation garde. L'agent n'en a pas besoin : il passe par son
+identité managée et l'association. **Si CR9 montre que l'agent n'envoie rien sans ce rôle**, il revient
+dans un lot à lui, avec la mesure du refus d'un envoi d'essai (ci-dessous, étape 8), jamais ici.
+
+**Aucun fournisseur nouveau** : azurerm 4.81.0 sait la table (`azurerm_log_analytics_workspace_table_custom_log`)
+et le journal texte d'une DCR. **Aucun point de collecte (DCE)** : Learn n'en demande pas pour un journal
+texte hors Private Link ; si rien n'arrive, c'est le premier contrôle (ci-dessous).
+
+**Éteint, rien ne change** : ni table, ni DCR, ni association, et le script de l'extension reste
+celui d'AUD1 (ou d'AUD1 puis WRT1), à l'octet. Le contrat, planifié contre de faux fournisseurs :
+`terraform -chdir=infra/terraform test -filter=tests/audit_channel.tftest.hcl` (après un
+`init -backend=false`).
+
+**Le coût** (CR10, l'estimation de la conception, §4) : ~5 000 tentatives SSH par jour × 2 enregistrements
+× ~400 octets pour une VM exposée, plus les `execve` des clés d'AUD1, soit ~0,12 Go par mois et par VM ;
+2,99 USD le Go en West Europe au-delà des 5 Go gratuits du mois. Le banc reste sous 1 USD par mois, à
+mesurer (M3, ci-dessous).
+
+### Le plan, puis l'application (gestes de Jonathan)
+
+Avant : `auditd_enabled = true` et l'extension d'AUD1 posée (« auditd au banc », ci-dessus) ; la console
+d'Imladris montre gondolin et bree en `human_only` pendant la mesure (§5.2, étape 0).
+
+```bash
+# 1. Dans infra/terraform/terraform.tfvars (persistant, ignoré par git), avec auditd_enabled = true :
+#      audit_channel_enabled   = true
+#      audit_channel_log_group = "adm"     # le défaut ; "root" : root seul lit le fichier
+# 2. Le plan ciblé, l'abonnement du banc vérifié d'abord (lecture seule) :
+TF_CLI_ARGS_plan=-no-color make celebrimbor-audit-channel-plan
+# 3. Une fois le plan relu :
+make celebrimbor-audit-channel-up YES=1
+```
+
+**Le plan doit montrer**, et rien d'autre :
+- `+ azurerm_log_analytics_workspace_table_custom_log.audit_channel[0]` (`EregionAudit_CL`) ;
+- `+ azurerm_monitor_data_collection_rule.audit_channel[0]` (`dcr-celebrimbor-audit`) ;
+- `+ azurerm_monitor_data_collection_rule_association.audit_channel["bree"]` et `["gondolin"]` ;
+- `~ azurerm_virtual_machine_extension.auditd["bree"]` et `["gondolin"]`, mis à jour sur place : seul
+  `settings` change (le script, plus long) ;
+- `Plan: 4 to add, 2 to change, 0 to destroy`, et l'avertissement de Terraform sur le ciblage — attendu ;
+- **aucune** `azurerm_role_assignment`.
+
+Un changement sur une VM, le workspace, le groupe ou la DCR de la règle : **s'arrêter**, et le traiter à
+part par `make celebrimbor-plan`. Un avertissement `audit_channel_needs_auditd` : `auditd_enabled` manque
+au tfvars.
+
+**L'extension a-t-elle tourné ?**
+`az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`.
+Sa sortie doit finir par les droits (`/var/log/audit root:adm 750`, `/var/log/audit/audit.log root:adm 640`)
+et les cinq montres `-w … -p wa -k identity`. Si elle est encore celle d'AUD1 seul, l'extension ne s'est
+pas relancée.
+
+### La mesure : l'étape 5 du §5 (lecture seule, sauf les lignes forgées)
+
+Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur la VM par SSH :
+
+1. **Des lignes arrivent (CR9)** : `EregionAudit_CL | where TimeGenerated > ago(1h) | summarize count() by Computer, FilePath`.
+   Rien : la DCR associée (`az monitor data-collection rule association list --resource <id de la VM>`),
+   le battement de l'agent (`Heartbeat`), puis les droits (`sudo stat -c '%U:%G %a' /var/log/audit /var/log/audit/audit.log`).
+   Si l'agent ne lit pas le fichier avec ces droits, changer de groupe, jamais donner une écriture ; si
+   un DCE manque, le dire dans un lot à lui.
+2. **M3** (`design/corroboration.md`, §5.4) : les lignes, les octets (`_BilledSize`) et le délai p95 entre
+   `msg=audit(…)` et `TimeGenerated`, par type — `wait_s` de l'audit (CR9), le volume (CR10).
+3. **Une ligne, un enregistrement** : `EregionAudit_CL | where RawData contains "\n" | count` doit rendre 0
+   (`contains`, pas `has` : un saut de ligne n'est pas un terme), et les types vus doivent être ceux du
+   contrat.
+4. **La rotation (CR9)** : `sudo service auditd rotate` ; les lignes continuent d'arriver, sans doublon
+   (`summarize count() by RawData | where count_ > 1`).
+5. **Le sudo (CR12)** : un `sudo -n true` ; son `USER_CMD` dans la table et sa ligne `Syslog` à 2 s au plus.
+6. **La ligne forgée (CR11)** : l'étape 3 du §5.2 refaite — la ligne `audisp-syslog` forgée est dans
+   `Syslog`, absente de `EregionAudit_CL`. Le fichier n'est pas la seule voie d'écriture dans la table : il
+   y en a deux autres, que mesurent les étapes 7 et 8.
+7. **CR7, et les points d'entrée locaux de l'agent (CR17)** : en compte sans privilège, `auditctl -m test`
+   échoue, et rien de nouveau dans la table. Puis `sudo ss -tlnp` et `sudo ss -xlp` : les points d'entrée
+   de l'agent, relevés sur bree le 30/11 (l'étape 4 du §5) : les sockets `/run/azuremonitoragent/default_fluent.socket`, `default_json.socket`, `default_djson.socket`, `default_influx.socket`, `default_syslog.socket`, en `srw-rw-rw-` au nom de `syslog:syslog` — **tout compte local y écrit** —, et les ports `127.0.0.1:28130`, `28230`, `28330` (`mdsd`), `127.0.0.1:12563`, `13005` (`amacoreagent`). Dans chacun de ces sockets et de ces ports (`default_fluent.socket` et
+   `default_json.socket` au moins), un compte sans privilège écrit un faux enregistrement d'audit, une ligne
+   à la forme d'un enregistrement (`type=USER_CMD msg=audit(…): … eregion-sec-a3d-probe`), et, pour les
+   sockets qui l'attendent, dans la forme du flux (`Custom-EregionAudit`, ses colonnes). Puis M3 : rien ne
+   doit arriver dans `EregionAudit_CL` (`where RawData has "eregion-sec-a3d-probe"`). **Si un faux
+   enregistrement y arrive, le canal A ne corrobore plus rien, et Q1 est à revoir** avant SEC-A3e
+   (`design/corroboration.md`, §5, CR17).
+8. **L'ingestion par l'identité de la VM (CR17)** : depuis la VM, en compte sans privilège, le jeton de son
+   identité managée par IMDS (`curl -s -H Metadata:true "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://monitor.azure.com"`),
+   puis un POST de la même ligne d'essai vers le flux, par chaque point d'ingestion du groupe du banc (un
+   DCE, s'il y en a un, celui de PIO1 compris) : `POST https://<point d'ingestion>/dataCollectionRules/<immutableId de dcr-celebrimbor-audit>/streams/Custom-EregionAudit?api-version=2023-01-01`,
+   le jeton en `Authorization: Bearer`. **Attendu : un refus (403)**, et rien dans la table. Le jeton ne
+   s'écrit nulle part, et ce geste est celui de Jonathan.
+
+Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici ; SEC-A3e part d'eux.
+
+### Revenir en arrière
+
+`audit_channel_enabled = false` (ou la ligne retirée), puis le même `make celebrimbor-audit-channel-plan` —
+il montre la table, la DCR et ses associations retirées, et l'extension mise à jour (le script
+redevient celui d'AUD1, ou d'AUD1 puis WRT1) — et `make celebrimbor-audit-channel-up YES=1`. Retirer la
+table efface ses lignes. Cela ne défait rien sur la VM, comme pour AUD1 : sur chaque VM,
+`sudo rm /etc/audit/rules.d/56-eregion-identity.rules`, `log_group = root` dans `/etc/audit/auditd.conf`,
+puis `sudo augenrules --load && sudo service auditd restart` et
+`sudo chmod 0700 /var/log/audit && sudo chown root:root /var/log/audit /var/log/audit/audit.log && sudo chmod 0600 /var/log/audit/audit.log`.
+
+---
 
 ## Coûts réels (West Europe)
 

@@ -3497,7 +3497,7 @@ def test_an_action_in_another_subscription_is_refused(monkeypatch):
 
 def test_readiness_says_a_vm_of_another_subscription_is_not_ready():
     from glorfindel.readiness import assess
-    c = MagicMock(read_only=False, _subscription_id="sub-a")
+    c = MagicMock(read_only=False, account_id="sub-a")
     a = assess("/subscriptions/sub-b/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm", c)
     assert a["verdict"] == "not_ready" and a["reasons"][0]["code"] == "other_subscription"
     c.check_permissions.assert_not_called()

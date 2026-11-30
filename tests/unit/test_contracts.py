@@ -538,8 +538,9 @@ def test_the_adapter_samples_hold_the_interface():
                     assert seen and seen == module.DEFAULTS[value.__name__], f"{path.name}, {value.__name__}"
                     held[base] += 1
                     if base is itf.CloudConnector:
-                        declared = itf.capabilities_of(value())
+                        declared = itf.capabilities_of(value())      # CTR5: its major read, refused if another
                         assert {c.name for c in declared.capabilities} <= common
+                        assert ct.attributes_unset(value(), base) == []   # CTR5: what the core reads, set
     assert all(held.values()), held
 
 

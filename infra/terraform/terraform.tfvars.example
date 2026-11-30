@@ -21,6 +21,12 @@ vm_shutdown_email    = "you@example.com"
 # make celebrimbor-auditd-plan (docs/operations.md, « Qui écrit sous Linux, par auditd (WRT1) »).
 # auditd_write_watch_enabled = true
 # auditd_write_watch_dirs    = ["/home", "/root", "/srv", "/var/www", "/var/backups", "/mnt/testdata"]
+# SEC-A3d (#1372) — avec auditd_enabled : le canal d'audit, /var/log/audit/audit.log lu par l'agent vers
+# la table EregionAudit_CL (une DCR à part), les règles identity du CIS. Désactivé par défaut ; à poser
+# ici, jamais en -var. Puis : make celebrimbor-audit-channel-plan, et make celebrimbor-audit-channel-up
+# (docs/operations.md, « Le canal d'audit au banc (SEC-A3d) »).
+# audit_channel_enabled   = true
+# audit_channel_log_group = "adm"   # ou "root" : root seul lit le fichier
 
 # Optionnel (VM3, #548) — la facilité cron dans la DCR, pour la détection de persistance cron
 # (T1053.003). Désactivé par défaut ; à poser ici, jamais en -var (monitoring.tf).

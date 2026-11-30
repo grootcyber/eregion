@@ -81,6 +81,7 @@ tourne.
 | Les garde-fous (GRD1, #1364, 30/11, sur Imladris puis sur une maquette) | **une section GUARDRAILS**, au rang de To judge et du fil : « tout ce qui borne ou relâche » — les disjoncteurs des actions (réel, exercices), le budget du modèle, puis en jaune RELAXED BY YOU (les exceptions acceptées, les exclusions) ; son titre dit l'état d'un mot, en couleur ; chaque ligne sa jauge et ce qu'elle fait ; plus aucun bandeau du disjoncteur ni de la porte en haut du ciel | les disjoncteurs seuls ; disjoncteurs et budget sans ce qui relâche |
 | Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
+| Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
 | La liste To judge (JUG6, 29/11) | **la même carte partout** : chaque ligne est la carte de la fenêtre, repliée — sa tête, sa question, ses réponses, « ▸ more » pour le reste ; un tap juge encore sur un téléphone | des lignes qui ouvrent la fenêtre, un tap de plus par carte |
 | Les mots sous les satellites (SKY5, #1257, 27/11) | **un mélange court**, qui compte ce que comptent les blocs des modules : « 8 VMs · 4 to judge », « 13 VMs · 2 acted », « 13 kept · 1 restoring » ; jamais « rules » pour un compte de VM | « watched · governed · protected » (SKY4) |
 | Les fils de la 360° face à la légende (LEG2, #1244, 26/11) | **la 360° suit la règle de LEG1** (la couleur dit l'action, le pointillé qui coule dit l'attente), dans un lot à part juste après OCT1 ; OCT1 laisse la légende telle quelle | la légende suit la 360° : le violet pour toute attente ; ou la même chose dans OCT1 |
@@ -848,6 +849,13 @@ Chaque mot qui vient du fichier passe par `_attr`, chaque nombre par `Number` (#
 (`action_breaker`) est une carte retenue comme les autres (`_HELD_TYPES`) : « Approve & execute ». L'alerte
 (`action_breaker_tripped`) est une carte de la watch, sans VM : elle s'ouvre depuis la bande du nœud
 GLORFINDEL (MBV1), et n'est pas une décision à juger.
+
+DJA1b (#1386) : l'alerte dit son périmètre, « the whole fleet » pour le réel, « the exercises » pour les
+exercices (`_escSaid`, par la source de la carte, comme `escalations.escalation_label` côté watch et
+Discord). Le filtre de TO JUDGE depuis GUARDRAILS (`_judgeShown`) range une carte par le compte qui l'a
+retenue (`breaker_envelope`) : la carte d'un exercice sur la sentinelle de production est avec le réel.
+L'approbation d'une carte du disjoncteur dit, dans son toast, ce que le disjoncteur en a fait
+(`verification.breaker`) : son incident rendu, ou rien, si la carte vient d'un déclenchement plus ancien.
 
 ### Le titre d'une carte de détection cloud, tiré de sa règle (RTT1b, #1174, 25/11)
 
@@ -1678,6 +1686,40 @@ défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_guard
 lecture du compte), `tests/unit/test_model_budget.py` (les bornes écrites), les tests du ciel, du téléphone, du
 disjoncteur et des exclusions qui lisaient les bandeaux ; mutants M8713–M8727, et M8741–M8744 pour la relecture
 (`scripts/mutants/GRD1.py`) ; M6686, M8189, M8260, M8265 et M8296 réancrés.
+
+**Un mode demandé à la watch, dit dès le clic (ACT1, #1377, 30/11).** Jonathan, sur Imladris : « Turn on autonomous
+response » prend bien le clic, « par contre ça prend 2 ou 3 s avant que la modale se ferme […] il se demande s'il a bien
+cliqué ». Un mode passe par la file signée (CFG5) : la console dépose la demande, la watch l'applique, la page suit son
+reçu (`_settled`) ; pendant ce temps rien ne bougeait, et le bouton restait cliquable — un deuxième clic déposait une
+deuxième demande. Le choix du mode d'une VM et le mode par défaut avaient le même silence. Sur une maquette (A le bouton
+qui attend, B fermer tout de suite, C un toast seul, puis B+), retenu : **B+**, « ça permet à l'utilisateur de revenir sur
+l'UI peu importe le temps que prendra l'action ».
+- **Un seul chemin** (`_askMode`) pour l'activation, le mode d'une VM (`setAutonomyMode`) et le mode par défaut
+  (`setDefaultMode`) : la demande notée en cours, un toast à l'instant (« ⏳ Turning on autonomous response for … — the
+  watch applies it »), son reçu suivi, son résultat en toast (`_modeSaid`). L'état relu avant que la pastille parte :
+  la tuile ne redit jamais l'ancien mode un instant.
+- **La fenêtre d'activation se ferme au clic** (les réserves acceptées d'abord, comme avant).
+- **La tuile le dit** : la pastille « ⏳ TURNING ON » (« SETTING HUMAN-ONLY » pour un mode) à la place du mode, sur la
+  ligne repliée du tableau comme sur la tuile dépliée, son menu de mode verrouillé pendant ce temps.
+- **Non appliquée** : le toast (6 s), et une ligne qui reste sur la tuile — « ✗ Not turned on (14:32:12 UTC) : <la raison
+  du serveur> », « Review & turn on ▸ » pour une activation, ✕ pour la laisser — jusqu'à la demande suivante ; la ligne
+  repliée porte « ✗ NOT TURNED ON », la raison dans son titre (une ligne est un bouton : rien à presser dedans). Le mode
+  par défaut : son menu verrouillé pendant ce temps, puis rendu au vrai défaut, jamais au mode non appliqué, sa ligne
+  à côté.
+- **Une seule demande à la fois par VM** : un deuxième clic, ou la fenêtre rouverte depuis « ⏸ CONFIRM », le dit et
+  n'envoie rien. La décision reste à la file signée : rien ne change côté watch.
+Mesuré dans Chromium à 1 440 × 900, une file du test qui reçoit la demande en 2,5 s : la fenêtre fermée en moins de
+150 ms, le toast à l'instant, la ligne « TURNING ON », un second essai qui n'envoie rien (une demande reçue) ; acceptée,
+le toast de la watch et le mode ; refusée, « ✗ NOT TURNED ON » sur la ligne, la raison sur la tuile ouverte ; aucune
+erreur JS. Tests : `tests/unit/test_console_mode_ask.py` ; mutants M8801–M8814 (`scripts/mutants/ACT1.py`) ; M7919
+et M8306 réancrés.
+- **Sans reçu n'est pas refusé** (ACT1b, #1381, relecture de Driver). Passé les 750 s du reçu (`_settled`, `timeout`),
+  la watch peut encore appliquer la demande : elle reste en cours, verrouillée, sa pastille dit « ⏳ NO RECEIPT YET » (en
+  orange, son titre : elle peut encore l'appliquer), un toast le dit une fois, et son reçu se lit encore toutes les 15 s
+  jusqu'à ce qu'il vienne — jamais « ✗ NOT TURNED ON » pour un reçu qui tarde. Et la demande est libérée quoi qu'il
+  lève (`finally`) : une peinture qui casse ne laisse plus la VM verrouillée jusqu'au rechargement — sa ligne le dit,
+  « the page stopped before the watch answered — reload it to see the mode ». Mutants M8816–M8820
+  (`scripts/mutants/ACT1b.py`) ; M8803–M8806 réancrés.
 
 **La santé de Glorfindel au centre du ciel (GRD2, #1365, 30/11).** Jonathan, sur les maquettes de GRD1 : la détection
 inerte et l'audit non lu « concernent Glorfindel, donc ça devrait aller au centre » ; quatre propositions (A l'anneau

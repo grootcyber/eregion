@@ -293,7 +293,7 @@ def test_the_page_greys_its_write_buttons_by_the_queues_posture_and_follows_the_
     assert "q.on && !q.ok" in blocked and "q.why" in blocked
     guards = js.split("function _applyReadOnlyGuards(root)", 1)[1].split("\n}\n", 1)[0]
     assert "_writesBlocked()" in guards and "b.title = why" in guards
-    assert "/api/queue/${_seg(d.request)}" in js.split("async function _settled(d)", 1)[1].split("\n}\n", 1)[0]
+    assert "/api/queue/${_seg(d.request)}" in js.split("async function _settled(d, ", 1)[1].split("\n}\n", 1)[0]
     for handler in ("doRelease", "doUnblockIp", "doBlockPromote", "doRevert", "doSnapshot", "doApproveAction"):
         body = js.split(f"async function {handler}(", 1)[1].split("\n}\n", 1)[0]
         assert "await _settled(await r.json())" in body, handler

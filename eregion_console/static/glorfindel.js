@@ -242,9 +242,12 @@ function _escCtx(e, pct, lean, title, manyRules) {
   return (lean ? [ttp, sev] : [ttp, pct, sev, rule, _attr(_escSaid(e, title))])
     .filter(Boolean).join(' · ');
 }
+const _BREAKER_EXERCISES_SAID = 'action breaker of the exercises tripped (the disruptive autonomy of the exercises suspended: campaigns, drills, faults)';
 // RTT1: what a detection-only card is, said by its rule's title; else its type. `title`, a group's: the
 // rule's title its cards share, '' when they share none — the type then, never one card's for all.
 function _escSaid(e, title) {
+  // DJA1b (#1386): the action breaker's alert says its perimeter — the exercises' never « the whole fleet ».
+  if (e.escalation_type === 'action_breaker_tripped' && e.source === 'exercise') return _BREAKER_EXERCISES_SAID;
   const t = _DETECTION_ONLY.has(e.escalation_type) && (title === undefined ? _ruleTitle(e) : title);
   // The neutral title (RTT1a writes it for a rule without one) says no more than the type's own words.
   return t && t !== _ESC_TITLES[e.escalation_type] ? `${t} (detection only)` : escLabel(e.escalation_type);
@@ -1249,7 +1252,7 @@ function _tableRow(r, s, ctx) {
   const mark = prio === 'standard' ? '' : `<span class="prio-mark ${_attr(prio)}" title="${_attr(_PRIORITY_TIP[prio])}">${prio === 'essential' ? 'ESSENTIAL' : 'quiet'}</span>`;
   const pill = (m, [text, tone]) => `<span class="tbl-pill ${_attr(m)} t-${_attr(tone)}">${_attr(text)}</span>`;
   const row = `<button type="button" class="tbl-row${open ? ' open' : ''}${oor ? ' oor' : ''}" data-row="${_attr(r.key)}" aria-expanded="${open ? 'true' : 'false'}" ${_on('click', 'toggleRow', r.key)}>`
-    + `<span class="tbl-nm"><span class="tbl-caret" aria-hidden="true">${open ? '▾' : '▸'}</span><span class="tbl-dot t-${_attr(oor ? 'none' : c.dot)}">●</span><span class="tbl-name">${_attr(r.label || r.vm_name || r.key)}</span>${mark}</span>`
+    + `<span class="tbl-nm"><span class="tbl-caret" aria-hidden="true">${open ? '▾' : '▸'}</span><span class="tbl-dot t-${_attr(oor ? 'none' : c.dot)}">●</span><span class="tbl-name">${_attr(r.label || r.vm_name || r.key)}</span>${mark}${_askRowMark(r.vm_name)}</span>`
     + `${pill('d', c.d)}${pill('p', c.p)}${pill('r', c.r)}</button>`;
   return open ? `${row}<div class="tbl-open">${_unfolded(r, ctx)}</div>` : row;
 }
@@ -3267,7 +3270,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     : '';
   // CRT1: the VM's priority, as the server read it (`level_of`), its mark beside the mode (priorities.js).
   const priority = _priorityOf(_state?.priority_levels, vm_name);
-  const modeBadge = oor ? _oorChip(oor) : holdChip + (modeHold
+  const modeBadge = oor ? _oorChip(oor) : _askChip(vm_name) || holdChip + (modeHold
     ? `<span ${_modeClick} title="Held in human-only until its readiness allows (configured: ${_attr(modeHold.configured)}) · click for capability" style="${_modeBase};background:transparent;color:var(--dim);border:1px solid var(--border)">${modeTxt}</span>`
     : !modeDeviates
     ? `<span ${_modeClick} title="Autonomy — matches global default · click for capability" style="${_modeBase};background:transparent;color:var(--dim);border:1px solid var(--border)">${modeTxt}</span>`
@@ -3334,7 +3337,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
       ${_groupEscs(myDetEscs).map(g => _renderEscGroup(g, resource)).join('')}
     </div>` : ''}`;
   const expandedBody = `
-    ${oor ? '' : _vmCtl(vm_name, priority, autonomyMode, !!_state?.read_only, holdChip)}
+    ${oor ? '' : _vmCtl(vm_name, priority, autonomyMode, !!_state?.read_only, _askChip(vm_name) || holdChip, _askPending(vm_name))}
     ${_priorityLine(priority)}
     <div class="vm-ckl">${idRows}${idRows ? '<span class="vm-sep"></span>' : ''}${checkRows}${netTable ? `<div class="vm-net-row">${netTable}</div>` : ''}</div>
     ${waits.trim() ? `<hr class="vm-rule">${waits}` : ''}`;
@@ -3380,6 +3383,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
       ${_exclusionBand(vm_name)}
       ${_setAsideBand(resource_id)}
       ${_handledLines(resource_id, vm_name)}
+      ${_askLine(vm_name)}
     </div>
     ${isExpanded ? expandedBody : compactBody}
   </div>`;
@@ -3812,7 +3816,9 @@ function _retype(root, typed) {
 let _judgeHeld = '';
 function _judgeShown() {
   if (!_judgeHeld) return _toJudge;
-  return _toJudge.filter(c => c.escalation_type === 'action_breaker' && (c.exercise ? 'exercise' : 'real') === _judgeHeld);
+  // DJA1b: the count that held it (`breaker_envelope`: an exercise on the sentinel of production, the real's).
+  return _toJudge.filter(c => c.escalation_type === 'action_breaker'
+    && (c.breaker_envelope || (c.exercise ? 'exercise' : 'real')) === _judgeHeld);
 }
 function showHeld(envelope) {
   if (envelope !== 'real' && envelope !== 'exercise') return;
@@ -4129,16 +4135,18 @@ function _guardReadOnly() {
 // FS1c: a write route of the queue answers at once with its request (`pending`); its receipt is
 // followed here — received, accepted, then the answer the route gave before (ok, error, refused).
 const _QUEUE_SAID = { waiting: 'deposited', received: 'received by the watch', accepted: 'accepted — the watch runs it' };
-async function _settled(d) {
+// every: between two reads of its receipt; span: how long, then said — ACT1b: `timeout`, no receipt yet, never a
+// refusal: the watch may still apply it.
+async function _settled(d, every = 1000, span = 750 * 1000) {
   if (!d || !d.pending || !d.request) return d;
   let said = '';
   // The request's life and the run's (action_queue TAKE_S + RUN_S): past it, said, never a hang.
-  const until = Date.now() + 750 * 1000;
+  const until = Date.now() + span;
   for (;;) {
     if (Date.now() > until) {
-      return { ...d, pending: false, error: `request ${String(d.request).slice(0, 8)} still ${said || 'pending'}: its receipt will say it (GET /api/queue/${String(d.request)})` };
+      return { ...d, pending: false, timeout: true, error: `request ${String(d.request).slice(0, 8)} still ${said || 'pending'}: its receipt will say it (GET /api/queue/${String(d.request)})` };
     }
-    await new Promise(res => setTimeout(res, 1000));
+    await new Promise(res => setTimeout(res, every));
     let f;
     try { f = await (await fetch(`/api/queue/${_seg(d.request)}`)).json(); }
     catch (e) { continue; }
@@ -4199,6 +4207,8 @@ async function doApproveAction(escId, vmName, opts) {
     if (d.error) { toast('✗ ' + d.error, 6000); return; }
     const scopeNote = d.scope === 'subnet' ? ' — whole subnet' : '';
     if (d.cli_instruction) { toast('✓ Approved — run: ' + d.cli_instruction, 5000); }
+    // DJA1b: what the action breaker said of the approval (its incident given back, or not: an earlier trip's card).
+    else if (d.verification && d.verification.breaker) toast('✓ Action approved and executed' + scopeNote + ' — ' + String(d.verification.breaker), 12000);
     else toast('✓ Action approved and executed' + scopeNote);
     refreshState();
   } catch (e) { toast('✗ ' + e.message); }
@@ -4229,14 +4239,88 @@ function showBlockScopeModal(escId, vmName, ip) {
   document.getElementById('modal').classList.add('open');
 }
 
-async function setAutonomyMode(vmName, mode) {
+// ── ACT1 (#1377; Jonathan 30/11, on a mockup, « B+ »): a mode asked, said at once ─────────────────────────────
+// A mode goes through the signed queue (CFG5): the watch applies it in a few seconds. Before, the window stayed open
+// and silent meanwhile — « did I click? » —, and a second click deposited a second request. Now the window closes on
+// the click; a toast and the tile say it is under way (« ⏳ TURNING ON »), its outcome a toast; one not applied stays
+// written on the tile — the server's reason and its time — until asked again or let go (✕). One request at a time a
+// VM ('' : the default mode). The decision stays the queue's: nothing changes on the watch's side.
+const _modeAsk = new Map();        // a VM's name ('' the default mode) → { what, at, pending, why }
+const _ASK_WORDS = {               // its pill while it goes, its toast on the click, its line when not applied
+  activation: ['TURNING ON', 'Turning on autonomous response', 'Not turned on'],
+  human_only: ['SETTING HUMAN-ONLY', 'Setting human-only', 'Human-only not set'],
+  non_disruptive: ['SETTING NON-DISRUPTIVE', 'Setting non-disruptive', 'Non-disruptive not set'],
+};
+const _askWords = what => _ASK_WORDS[Object.hasOwn(_ASK_WORDS, what) ? what : 'human_only'];
+function _askPending(vm) { const a = _modeAsk.get(vm); return !!(a && a.pending); }
+// send(): the request's first answer (its JSON); said(d): [the toast of its outcome, how long it stays].
+// ACT1b (#1381, review of Driver): no receipt in its span is no refusal — the watch may still apply it: the request
+// stays under way, its pill says « NO RECEIPT YET », its lock held, its receipt read on, slower, until it comes. And
+// the request is let go whatever throws (a paint, a toast): never under way until the page is reloaded.
+const _ASK_AGAIN_MS = 15000;                       // past its span, a read of its receipt every 15 s
+async function _askMode(vm, what, send, said) {
+  if (_askPending(vm)) { toast(`⏳ ${vm || 'The default mode'}: a change is already under way — the watch applies it`); return; }
+  const asked = new Date().toISOString();
+  _modeAsk.set(vm, { what, at: asked, pending: true, why: '' });
+  let d = null;
   try {
-    const r = await _post(`/api/autonomy/${_seg(vmName)}`, { mode });
-    const d = await _settled(await r.json());      // CFG5: through the signed queue, its receipt followed
-    if (d.error) { toast('✗ ' + d.error); return; }
-    toast(_modeSaid(d, `Mode ${mode} set for ${vmName}`));
-    refreshState();
-  } catch (e) { toast('✗ ' + e.message); }
+    toast(`⏳ ${_askWords(what)[1]} ${vm ? `for ${vm}` : 'as the default mode'} — the watch applies it`, 4000);
+    _askPaint(vm);
+    try { d = await _settled(await send()); }      // CFG5: through the signed queue, its receipt followed
+    catch (e) { d = { error: e.message }; }
+    if (d.timeout) {
+      _modeAsk.set(vm, { what, at: asked, pending: true, stale: true, why: '' });
+      toast(`⏳ No receipt yet for ${vm || 'the default mode'}: the watch may still apply it — ${vm ? 'its tile' : 'Config'} says it when its receipt comes`, 7000);
+      _askPaint(vm);
+    }
+    while (d.timeout) d = await _settled({ pending: true, request: d.request }, _ASK_AGAIN_MS, Infinity);
+    if (d.error) toast('✗ ' + d.error, 6000);
+    else { const [text, ms] = said(d); toast(text, ms); }
+    await refreshState();                          // the mode as the server says it now, before the pill goes
+  } finally {
+    if (!d || d.error) _modeAsk.set(vm, { what, at: new Date().toISOString(), pending: false,
+                                          why: d ? String(d.error) : 'the page stopped before the watch answered — reload it to see the mode' });
+    else _modeAsk.delete(vm);
+    try { _askPaint(vm); } catch (e) { /* the paint that threw already said nothing more */ }
+  }
+}
+function _askPaint(vm) { if (vm) renderInfra(); else _defaultAskPaint(); }
+// The tile's pill while its request goes; the line of one not applied, its reason the server's.
+function _askChip(vm) {
+  const a = _modeAsk.get(vm);
+  if (!a || !a.pending) return '';
+  const [word, tip] = a.stale
+    ? ['NO RECEIPT YET', `Asked at ${fmtTime(a.at)} — no receipt from the watch yet: it may still apply it; its receipt will say it`]
+    : [_askWords(a.what)[0], `Asked at ${fmtTime(a.at)} — the watch applies it`];
+  return `<span class="mode-asking${a.stale ? ' stale' : ''}" title="${_attr(tip)}"><span class="spinner" aria-hidden="true"></span>${_attr(word)}</span>`;
+}
+function _askLine(vm) {
+  const a = _modeAsk.get(vm);
+  if (!a || a.pending) return '';
+  const again = vm && a.what === 'activation' ? `<button type="button" class="action" ${_on('click', 'openActivation', vm)}>Review & turn on ▸</button>` : '';
+  return `<div class="mode-refused" role="status">✗ ${_attr(_askWords(a.what)[2])} (${_attr(fmtTime(a.at))}): ${_attr(a.why)}${again}`
+    + `<button type="button" class="action" ${_on('click', 'letAskGo', vm)} title="Let it go" aria-label="Let it go">✕</button></div>`;
+}
+// A table's row, folded (a button: nothing to press within): the pill while it goes, a mark when not applied — its
+// reason in its title, and in full on the tile, the row opened.
+function _askRowMark(vm) {
+  const a = vm ? _modeAsk.get(vm) : null;
+  if (!a) return '';
+  if (a.pending) return _askChip(vm);
+  return `<span class="mode-refused-mark" title="${_attr(`✗ ${_askWords(a.what)[2]} (${fmtTime(a.at)}): ${a.why} — open the row`)}">✗ ${_attr(_askWords(a.what)[2].toUpperCase())}</span>`;
+}
+// The default mode, in Config: its menu locked while its request goes, back to the real default after; its line.
+function _defaultAskPaint() {
+  const sel = document.getElementById('default-mode'), out = document.getElementById('default-ask');
+  if (!sel || !out) return;
+  sel.disabled = !!_state?.read_only || _askPending('');
+  if (!_askPending('') && _state) sel.value = _state.autonomy_default || 'human_only';   // never the one not applied
+  out.innerHTML = _askChip('') || _askLine('');
+}
+
+function setAutonomyMode(vmName, mode) {
+  return _askMode(vmName, mode, async () => (await _post(`/api/autonomy/${_seg(vmName)}`, { mode })).json(),
+                  d => [_modeSaid(d, `Mode ${mode} set for ${vmName}`)]);
 }
 
 // ── Activation (L6): no VM leaves human-only without its readiness being shown ──
@@ -4247,6 +4331,7 @@ const _VERDICT = {
 };
 
 async function openActivation(vmName) {
+  if (_askPending(vmName)) { toast(`⏳ ${vmName}: a change is already under way — the watch applies it`); return; }   // ACT1
   document.getElementById('modal-title').textContent = `Autonomous response for ${vmName}`;
   const body = document.getElementById('modal-body');
   body.innerHTML = '<div style="color:var(--dim)">Checking rights and network on Azure (nothing is changed)…</div>';
@@ -4270,29 +4355,22 @@ async function openActivation(vmName) {
   if (a.verdict === 'not_ready') { refreshState(); return; }
   confirm.style.display = '';
   confirm.textContent = 'Turn on autonomous response';
-  confirm.onclick = async () => {
+  confirm.onclick = () => {
     if (a.verdict === 'reserve' && !document.getElementById('activation-ack')?.checked) {
       toast('Confirm the reserves first'); return;
     }
-    try {
-      const d = await _settled(await (await _post(`/api/activate/${_seg(vmName)}`,
-                                   { acknowledged: a.reserve_codes || [] })).json());
-      if (d.error) { toast('✗ ' + d.error, 6000); return; }
-      closeModal(); toast(_modeSaid(d, `Autonomous response on for ${vmName}`)); refreshState();
-    } catch (e) { toast('✗ ' + e.message); }
+    closeModal();                                  // ACT1: at once — the tile says the rest
+    _askMode(vmName, 'activation', async () => (await _post(`/api/activate/${_seg(vmName)}`,
+                                                          { acknowledged: a.reserve_codes || [] })).json(),
+             d => [_modeSaid(d, `Autonomous response on for ${vmName}`)]);
   };
   // Cancel or click outside: the selector re-renders from the real mode.
   document.getElementById('modal-cancel').onclick = () => { closeModal(); refreshState(); };
 }
 
-async function setDefaultMode(mode) {
-  try {
-    const r = await _post('/api/config/autonomy/default', { mode }, 'PATCH');
-    const d = await _settled(await r.json());
-    if (d.error) { toast('✗ ' + d.error); return; }
-    toast(_modeSaid(d, `Default mode set to ${mode}`) + (d.note ? ` — ${d.note}` : ''), d.note ? 7000 : undefined);
-    refreshState();
-  } catch (e) { toast('✗ ' + e.message); }
+function setDefaultMode(mode) {
+  return _askMode('', mode, async () => (await _post('/api/config/autonomy/default', { mode }, 'PATCH')).json(),
+                  d => [_modeSaid(d, `Default mode set to ${mode}`) + (d.note ? ` — ${d.note}` : ''), d.note ? 7000 : undefined]);
 }
 
 // ── Feed ───────────────────────────────────────────────────────────────────────
@@ -5332,11 +5410,12 @@ async function refreshConfig() {
         <div class="cfg-row">
           <span class="cfg-key">default mode</span>
           <span class="cfg-val">
-            <select ${_on('change', 'defaultMode')}${_state?.read_only ? ' disabled title="Observe-only (read-only credentials): human-only is locked"' : ''}
+            <select id="default-mode" ${_on('change', 'defaultMode')}${_state?.read_only ? ' disabled title="Observe-only (read-only credentials): human-only is locked"' : ''}
               style="font-size:11px;background:var(--bg2);border:1px solid var(--border);color:var(--text);padding:2px 6px;border-radius:3px;cursor:pointer">
               <option value="human_only"${(_state?.autonomy_default||'human_only') === 'human_only' ? ' selected' : ''}>human-only (recommend)</option>
               <option value="non_disruptive"${(_state?.autonomy_default) === 'non_disruptive' ? ' selected' : ''}>non-disruptive (execute)</option>
             </select>
+            <span id="default-ask"></span>
           </span>
         </div>
         ${_state?.read_only ? `<div style="color:var(--blue);font-size:10px;padding:4px 0 6px">
@@ -5363,6 +5442,7 @@ async function refreshConfig() {
       <div style="padding:12px 0 0;color:var(--dim);font-size:11px">
         Monitoring backends, detection rules and action backends are visible on Glorfindel's infrastructure map.
       </div>`;
+    _defaultAskPaint();                            // ACT1: a default asked, still going or not applied
 
   } catch (e) {
     panel.innerHTML = `<div style="color:var(--red);padding:16px">Failed to load config: ${_attr(e.message)}</div>`;
@@ -5573,6 +5653,7 @@ const ACTIONS = {
     else setAutonomyMode(vm, _target.value);
   },
   defaultMode() { if (_target instanceof HTMLSelectElement) setDefaultMode(_target.value); },
+  letAskGo(vm) { _modeAsk.delete(String(vm || '')); _askPaint(String(vm || '')); },   // ACT1: a line not applied, let go
   skyUnpin() { if (typeof InfraSkyDraw !== 'undefined') InfraSkyDraw.unpin(); },   // SKY4: the card's ✕
   // SKY6: the bubble's ✕ (pinned: let go; opened by itself: closed), its « open its card ▸ », the legend's « more ».
   skyBubbleClose() { if (typeof InfraSkyDraw === 'undefined') return; if (InfraSkyDraw.pinned()) InfraSkyDraw.unpin(); else { _skyAuto = null; _skyBubble(); } },

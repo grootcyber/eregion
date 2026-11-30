@@ -97,6 +97,11 @@ class AzureConnector(
         self._compute = None
         self._clients_lock = threading.Lock()
 
+    @property
+    def account_id(self) -> str | None:
+        """The subscription it acts in, None until its clients are built (the interface's name, CTR5)."""
+        return getattr(self, "_subscription_id", None)
+
     def permission_mode(self) -> str:
         """Return the effective permission regime: 'read_only' or 'read_write'."""
         return "read_only" if self.read_only else "read_write"

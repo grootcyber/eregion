@@ -587,10 +587,13 @@ def test_the_page_follows_the_mode_through_the_queue_and_shows_the_changes():
     from pathlib import Path
     static = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
     js = (static / "glorfindel.js").read_text(encoding="utf-8")
+    # ACT1 (#1377): each through _askMode — said at once, one at a time a VM —, which follows its receipt.
+    ask = js.split("async function _askMode(", 1)[1].split("\n}\n", 1)[0]
+    assert "try { d = await _settled(await send()); }" in ask
     for route in ("/api/autonomy/", "/api/activate/", "/api/config/autonomy/default"):
         before, after = js.split(route, 1)
-        around = before[-120:] + after[:400]
-        assert "_settled(" in around and "_modeSaid(d," in around, route
+        around = before[-160:] + after[:300]
+        assert "_askMode(" in around and "_modeSaid(d," in around, route
     page = (static / "config_changes.js").read_text(encoding="utf-8")
     assert "fetch('/api/config/history?limit=30')" in page
     assert '<script src="/static/config_changes.js"></script>' in (static / "glorfindel.html").read_text()

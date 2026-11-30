@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from glorfindel.dedicated_backends import is_dedicated
+
 try:
     import yaml
 except ImportError:
@@ -317,6 +319,9 @@ class MonitoringBackendConfig:
     workspace_id: str = ""       # LAW workspace GUID or Prometheus URL
     endpoint: str = ""
     discovery: DiscoveryConfig = field(default_factory=DiscoveryConfig)
+    # TEN3 (#1380): its place in the file's list — the dedicated ones kept apart (`dedicated_backends`),
+    # the others keep their path (`monitoring_backends[<at>]`, CFG3b). None: not read from a file.
+    at: int | None = None
 
 
 @dataclass
@@ -643,6 +648,9 @@ class MemoryConfig:
 @dataclass
 class GlorfindelConfig:
     monitoring_backends: list[MonitoringBackendConfig] = field(default_factory=list)
+    # TEN3 (#1380, glorfindel/dedicated_backends.py): the backends of a reserved name, read only by the rules
+    # that name them — never by the discovery, the enquiry, the health, the readiness, nor a proposal.
+    dedicated_backends: list[MonitoringBackendConfig] = field(default_factory=list)
     action_backends: list[ActionBackendConfig] = field(default_factory=list)
     exceptions: list[ExceptionConfig] = field(default_factory=list)
     autonomy: AutonomyConfig = field(default_factory=AutonomyConfig)
@@ -950,7 +958,7 @@ def _parse_config(data: dict) -> GlorfindelConfig:
     sections = {name: (check.items if kind == "list" else check.table)(data.get(name), name)
                 for name, kind in _SECTIONS.items()}
 
-    monitoring_backends = []
+    monitoring_backends, dedicated_backends = [], []
     for i, b in enumerate(sections["monitoring_backends"]):
         where = f"monitoring_backends[{i}]"
         if not isinstance(b, dict):
@@ -959,8 +967,10 @@ def _parse_config(data: dict) -> GlorfindelConfig:
         check.keys(b, where, _MONITORING_KEYS)
         disc_raw = check.table(b.get("discovery"), f"{where}.discovery")
         check.keys(disc_raw, f"{where}.discovery", _DISCOVERY_KEYS)
-        monitoring_backends.append(MonitoringBackendConfig(
-            name=check.text(b, "name", where, required=True),
+        name = check.text(b, "name", where, required=True)
+        # TEN3: a reserved name is a dedicated backend, kept apart — read only by the rules that name it.
+        (dedicated_backends if is_dedicated(name) else monitoring_backends).append(MonitoringBackendConfig(
+            name=name,
             type=check.choice(b, "type", where, _MONITORING_TYPES, default="azure_monitor"),
             workspace_id=check.text(b, "workspace_id", where),
             endpoint=check.text(b, "endpoint", where),
@@ -968,6 +978,7 @@ def _parse_config(data: dict) -> GlorfindelConfig:
                 enabled=check.flag(disc_raw, "enabled", f"{where}.discovery", True),
                 interval_s=check.seconds(disc_raw, "interval_s", f"{where}.discovery", 1800.0),
             ),
+            at=i,
         ))
 
     action_backends = []
@@ -1037,6 +1048,7 @@ def _parse_config(data: dict) -> GlorfindelConfig:
         raise ConfigError(f"{n} problème{'s' if n > 1 else ''} :\n  - " + "\n  - ".join(check.problems))
     return GlorfindelConfig(
         monitoring_backends=monitoring_backends,
+        dedicated_backends=dedicated_backends,
         action_backends=action_backends,
         exceptions=exceptions,
         autonomy=autonomy,

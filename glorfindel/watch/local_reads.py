@@ -75,6 +75,10 @@ class LocalReads:
         lines += [f"Learned threshold: {a} back to the base" for a in sorted(getattr(self, "_raised_said", {}))
                   if a not in raised]
         self._raised_said = dict(raised)
+        unwritten = done.get("unwritten") or {}           # CAL1b: a raise the pass could not keep, said once
+        lines += [f"Learned threshold: {a}'s last raise could not be kept on disk — {why}"
+                  for a, why in sorted(unwritten.items()) if getattr(self, "_unwritten_said", {}).get(a) != why]
+        self._unwritten_said = dict(unwritten)
         if done["cartes"] or done["fermees"]:
             lines.append(f"Learned threshold: {len(done['cartes'])} lowering(s) proposed on a card (to accept), "
                          f"{len(done['fermees'])} closed, no longer held by the verdicts")

@@ -79,7 +79,7 @@ MUTANTS = [
      "        console.print(f\"  • [{r['level']}] {r['message']}\",\n"),
     ("M4985", "glorfindel activate forgets the connector's subscription: « Glorfindel agit dans <guid> » "
      "stays when the environment names none (MSK2)", CLI,
-     '    subs = [s for s in (getattr(connector, "_subscription_id", None), _subscription_of(rid))\n',
+     '    subs = [s for s in (getattr(connector, "account_id", None), _subscription_of(rid))\n',
      "    subs = [s for s in (_subscription_of(rid),)\n"),
     ("M4986", "an id encoded whole (« %2Fsubscriptions%2F<guid> ») read as no id: its subscription stays "
      "(MSK2)", MASK,

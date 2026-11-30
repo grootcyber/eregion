@@ -50,8 +50,9 @@ alone — no call to the cloud, none to the model:
 - **an acceptance is read only on its card as `accept` writes it**: resolved, its key the one of its action, its
   base and its lowering (`key`); the console accepts on the base written on the card, the watch applies it only
   under that same base;
-- **an unreadable table keeps the base** (0.7 by default), and says so; a malformed base holds every action, as
-  before (G2).
+- **an unreadable table keeps the base** (0.7 by default), **or the action's last raise kept** (CAL1b,
+  `threshold_hold`), and says so; a malformed base holds every action, as before (G2); **an accepted lowering
+  lapses after 90 days**, proposed again on a card while the table holds it (CAL1b).
 
 **Where.** `agent.decide` asks `for_decision` for the first draw's action (one line: the gate's comparison
 does not change, the threshold is a float that says itself); the watch's housekeeping writes the proposals (`passe`,
@@ -228,9 +229,12 @@ def pct(x: float) -> str:
     return "no confidence (every one held)" if x > 1.0 else f"{x:.0%}"
 
 
-def accepted(cards, action: str, base: float) -> float | None:
-    """The lowering a human accepted for `action` from `base`, at the floor or above — the latest; None."""
-    out = None
+def accepted(cards, action: str, base: float, now: datetime | None = None) -> tuple[float | None, dict | None]:
+    """(the lowering a human accepted for `action` from `base`, at the floor or above, less than 90 days ago — the
+    latest; None), and when none is in force, what says the last one that lapsed (CAL1b, `threshold_hold.lapsed`)."""
+    from glorfindel import threshold_hold
+    now = now or datetime.now(timezone.utc)
+    out, gone = None, None
     for c in cards or ():
         t = c.get(FIELD) if isinstance(c, dict) and c.get("escalation_type") == CARD_TYPE else None
         if not isinstance(t, dict) or not isinstance(t.get("acceptee"), dict) or t.get("action") != action:
@@ -243,11 +247,15 @@ def accepted(cards, action: str, base: float) -> float | None:
             continue
         if c.get("signal_id") != key(action, float(frm), float(to)):      # another lowering's card
             continue
+        if (lapse := threshold_hold.lapsed(c, t, now)) is not None:      # past 90 days: it acts no more
+            gone = lapse
+            continue
         out = float(to)
-    return out
+    return out, (None if out is not None else gone)
 
 
-def applied(action: str, rows: list[dict], cards, base: float, grave: bool) -> tuple[float, str, dict]:
+def applied(action: str, rows: list[dict], cards, base: float, grave: bool,
+            now: datetime | None = None) -> tuple[float, str, dict]:
     """(the threshold the gate applies, its source, what the table says) for `action` (the module's docstring)."""
     raised, lower = learned(rows, base)
     grave = grave or action in ALWAYS_GRAVE
@@ -256,18 +264,20 @@ def applied(action: str, rows: list[dict], cards, base: float, grave: bool) -> t
     said = {"raised": raised if raised > base else None, "lowering": lower}
     if raised > base:
         return raised, RAISED, said
-    to = accepted(cards, action, base)
+    to, said["expired"] = accepted(cards, action, base, now)
     said["accepted"] = to
     if to is not None and lower is not None and lower <= to + _EPS and not grave:
         return to, LOWERED, said
     return base, DEFAULT, said
 
 
-def for_decision(action, signal: dict, base: float) -> Threshold:
+def for_decision(action, signal: dict, base: float, now: datetime | None = None, keep: bool = True) -> Threshold:
     """The threshold the gate applies to `action` on this decision: the base (`agent._confidence_threshold`), raised
-    alone by the table, or lowered as a human accepted — never for a grave technique. The table unreadable: the
-    base, said. Never raises."""
-    from glorfindel import decision_queue, escalations
+    alone by the table, or lowered as a human accepted — never for a grave technique, nor past 90 days. The table
+    unreadable or absent: the base, or the last raise kept (CAL1b), said. A raise computed is kept, none removed —
+    never in dry-run (`keep` False: nothing written). Never raises."""
+    from glorfindel import decision_queue, escalations, threshold_hold as hold
+    now = now or datetime.now(timezone.utc)
     action = str(action or "")
     signal = signal if isinstance(signal, dict) else {}
     grave = decision_queue.gravity(signal) != decision_queue.LOW or action in ALWAYS_GRAVE
@@ -277,14 +287,18 @@ def for_decision(action, signal: dict, base: float) -> Threshold:
     if action not in TARGETS:
         return Threshold(base, {**etat, "applied": base})
     try:
+        hold.absent(action, base, now)                           # CAL1b: an absent store never lets a raise go
         cards = escalations.all_escalations()
         t, unread = table_read(cards)
-        value, source, said = applied(action, t[action], cards, base, grave)
+        value, source, said = applied(action, t[action], cards, base, grave, now)
     except Exception as exc:                  # never a decision lost to its table: the base, said
         why = f"{type(exc).__name__}: {str(exc)[:120]}"
-        return Threshold(base, {**etat, "applied": base, "source": UNREADABLE, "why": why},
-                         f" (the learned threshold's table is unreadable — {why}: the base {base:.0%} applies)")
+        value, source, kept = hold.held(action, base, now)       # CAL1b: max(base, the last raise kept)
+        etat.update(applied=value, source=source, why=why, **kept)
+        return Threshold(value, etat, hold.held_said(action, value, source, why, kept))
     etat.update(applied=value, source=source, unread=unread, **said)
+    if keep and (unwritten := hold.follow(action, said["raised"], base, now)):     # CAL1b: never in dry-run
+        etat["raise_unwritten"] = unwritten
     if source == RAISED:
         return Threshold(value, etat, f" (threshold for {action} raised alone by the calibration to {pct(value)}: "
                                       f"a band of its confidence was judged wrong past its target, "
@@ -292,16 +306,22 @@ def for_decision(action, signal: dict, base: float) -> Threshold:
     if source == LOWERED:
         return Threshold(value, etat, f" (threshold for {action} lowered to {value:.0%}, as a human accepted on the "
                                       "calibration's card)")
+    if isinstance(gone := said.get("expired"), dict):
+        return Threshold(value, etat, f" (the lowering to {pct(float(gone['to']))} accepted for {action} lapsed after "
+                                      "90 days: the table's threshold applies, the lowering proposed again on a card "
+                                      "while the table holds it)")
     return Threshold(value, etat)
 
 
 # ── the state, for the console and the report ────────────────────────────────────────────────────
 
-def state(cards=None) -> dict:
+def state(cards=None, now: datetime | None = None) -> dict:
     """Each action's threshold as the gate applies it (a technique not grave, and a grave one), its target, its
-    minimal count, its bands — read only. The table unreadable: the base for each, and why."""
-    from glorfindel import escalations
+    minimal count, its bands — read only. The table unreadable: the base for each, or its last raise kept (CAL1b),
+    and why."""
+    from glorfindel import escalations, threshold_hold as hold
     from glorfindel.config import confidence_threshold
+    now = now or datetime.now(timezone.utc)
     base = confidence_threshold()
     out = {"base": base if math.isfinite(base) else None, "floor": FLOOR, "above_all": ABOVE_ALL, "actions": {},
            "error": ""}
@@ -309,14 +329,16 @@ def state(cards=None) -> dict:
         out["error"] = "GLORFINDEL_CONFIDENCE_THRESHOLD invalid: every autonomous action is held"
         return out
     try:
+        for a in ACTIONS if cards is None else ():           # CAL1b: an absent store, a raise kept: held
+            hold.absent(a, base, now)
         cards = escalations.all_escalations() if cards is None else cards
         t, out["unread"] = table_read(cards)
         if out["unread"]:
             out["error"] = (f"{out['unread']} card(s) could not be read (a field of another type): skipped, the table "
                             "computed without them")
         for a in ACTIONS:
-            value, source, said = applied(a, t[a], cards, base, grave=False)
-            grave, _, _ = applied(a, t[a], cards, base, grave=True)
+            value, source, said = applied(a, t[a], cards, base, grave=False, now=now)
+            grave, _, _ = applied(a, t[a], cards, base, grave=True, now=now)
             out["actions"][a] = {"target": TARGETS[a], "min_count": min_count(a), "applied": value,
                                  "applied_grave": grave, "source": source, **said,
                                  "bands": [{k: r[k] for k in ("band", "weight", "human_weight", "errors", "cards",
@@ -324,9 +346,11 @@ def state(cards=None) -> dict:
                                                               "filled", "error_rate", "holds", "fails")}
                                            for r in t[a]]}
     except Exception as exc:
-        out["error"] = f"the learned threshold's table is unreadable ({type(exc).__name__}): the base applies"
-        out["actions"] = {a: {"target": TARGETS[a], "min_count": min_count(a), "applied": base, "applied_grave": base,
-                              "source": UNREADABLE, "bands": []} for a in ACTIONS}
+        out["error"] = (f"the learned threshold's table is unreadable ({type(exc).__name__}): the base applies, or an "
+                        "action's last raise where one is kept")
+        out["actions"] = {a: {"target": TARGETS[a], "min_count": min_count(a), "applied": v, "applied_grave": v,
+                              "source": src, "bands": [], **kept}
+                          for a in ACTIONS for v, src, kept in [hold.held(a, base, now)]}
     return out
 
 
@@ -344,6 +368,8 @@ def lines(s: dict) -> list[str]:
         filled = sum(1 for b in x.get("bands") or () if b.get("filled"))
         extra = (f" · lowering to {x['lowering']:.0%} on a card" if x.get("lowering") is not None
                  and x.get("source") != LOWERED else "")
+        if isinstance(x.get("expired"), dict):              # CAL1b
+            extra += f" · the lowering accepted to {pct(float(x['expired']['to']))} lapsed after 90 days"
         out.append(f"  {a}: {pct(x['applied'])} ({x['source']}; grave {pct(x['applied_grave'])}) · target "
                    f"{x['target']:.0%} · {filled} band(s) filled (each at {x['min_count']} weighted verdicts){extra}")
     return out
@@ -355,27 +381,25 @@ def key(action: str, base: float, to: float) -> str:
     return "threshold-" + hashlib.sha256(f"{action}\n{base:.4f}\n{to:.4f}".encode()).hexdigest()[:16]
 
 
-def _when(value) -> datetime | None:
-    try:
-        at = datetime.fromisoformat(str(value))
-    except (TypeError, ValueError):
-        return None
-    return at if at.tzinfo is not None else None
-
-
 def _field(c: dict) -> dict:
     t = c.get(FIELD) if isinstance(c, dict) else None
     return t if isinstance(t, dict) else {}
 
 
 def _deja(cards, sid: str, now: datetime) -> bool:
-    """A card of this lowering is pending, accepted, or left less than `REPROPOSE_AFTER` ago."""
+    """A card of this lowering is pending, accepted less than 90 days ago (CAL1b), or left less than
+    `REPROPOSE_AFTER` ago."""
+    from glorfindel import threshold_hold
     for c in cards or ():
         if not isinstance(c, dict) or c.get("signal_id") != sid or c.get("escalation_type") != CARD_TYPE:
             continue
-        if c.get("status") == "pending" or isinstance(_field(c).get("acceptee"), dict):
+        if c.get("status") == "pending":
             return True
-        left = _when(c.get("resolved_at"))
+        if isinstance(_field(c).get("acceptee"), dict):
+            if threshold_hold.lapsed(c, _field(c), now) is None:
+                return True
+            continue                           # lapsed after 90 days: proposed again while the table holds it
+        left = threshold_hold._when(c.get("resolved_at"), now)
         if left is None or now - left < REPROPOSE_AFTER:
             return True
     return False
@@ -399,7 +423,7 @@ def passe(now: datetime | None = None) -> dict:
 
 
 def _passe(now: datetime) -> dict:
-    from glorfindel import escalations
+    from glorfindel import escalations, threshold_hold
     from glorfindel.config import confidence_threshold
     base = confidence_threshold()
     done: dict = {"cartes": [], "fermees": [], "remontes": {}}
@@ -411,6 +435,8 @@ def _passe(now: datetime) -> dict:
         raised, lower = learned(t[action], base)
         if raised > base:
             done["remontes"][action] = raised
+        if unwritten := threshold_hold.follow(action, raised, base, now):      # CAL1b: the last raise kept
+            done.setdefault("unwritten", {})[action] = unwritten
         sid = key(action, base, lower) if lower is not None else ""
         for c in cards:
             if (c.get("escalation_type") == CARD_TYPE and c.get("status") == "pending"
@@ -424,8 +450,10 @@ def _passe(now: datetime) -> dict:
                   f"band from {lower:.0%} up to {base:.0%} has at least {min_count(action)} weighted verdicts (the "
                   f"bench weighs 1, a human verdict 0.8) and an error under {TARGETS[action]:.0%}. Accepting it lets "
                   f"{action} go alone from {lower:.0%}, never under the floor ({FLOOR:.0%}); a grave detection "
-                  "(a grave technique, a compromise) keeps the base; it lapses if the base changes or the table no longer holds it. It applies "
+                  "(a grave technique, a compromise) keeps the base; it lapses after 90 days, if the base changes or the table no longer holds it. It applies "
                   "nothing alone.")
+        if gone := accepted(cards, action, base, now)[1]:                    # CAL1b: proposed again
+            reason += threshold_hold.reproposed(p, gone)
         done["cartes"].append(escalations.record(
             signal_id=sid, resource_id=f"~/.glorfindel/threshold/{action}", action="", escalation_type=CARD_TYPE,
             reason=reason, threshold=p,
@@ -435,14 +463,15 @@ def _passe(now: datetime) -> dict:
     return done
 
 
-def accept(escalation_id: str, note: str = "") -> dict:
-    """The lowering a card proposes, accepted — held again to the table, the base and the floor. ValueError: not
-    such a card, accepted or left already, a base changed since, a lowering the table no longer holds. The card."""
+def accept(escalation_id: str, note: str = "", now: datetime | None = None) -> dict:
+    """The lowering a card proposes, accepted, dated `now` — held again to the table, the base and the floor.
+    ValueError: not such a card, accepted or left already, a base changed since, a lowering the table no longer
+    holds. The card."""
     from glorfindel import escalations
-    return escalations._locked(_accept)(escalation_id, note)
+    return escalations._locked(_accept)(escalation_id, note, now or datetime.now(timezone.utc))
 
 
-def _accept(escalation_id: str, note: str) -> dict:
+def _accept(escalation_id: str, note: str, at: datetime) -> dict:
     import json
     from glorfindel import escalations
     lines_, i, e = escalations._one_card(escalation_id)
@@ -462,7 +491,7 @@ def _accept(escalation_id: str, note: str) -> dict:
     _, lower = learned(table(cards)[t["action"]], base)
     if lower is None or lower > to + _EPS or e.get("signal_id") != key(t["action"], float(base), float(to)):
         raise ValueError("the calibration no longer holds this lowering: nothing is lowered")
-    now = datetime.now(timezone.utc).isoformat()
+    now = at.isoformat()
     t["acceptee"] = {"at": now, "note": str(note or "")[:NOTE_MAX]}
     e[FIELD], e["status"], e["resolved_at"] = t, "resolved", now
     lines_[i] = json.dumps(e, default=str)
