@@ -197,15 +197,18 @@ def test_the_message_the_model_reads_is_the_same_to_the_byte_with_and_without_a_
 # ── 2. The line of sshd: a card without its proof, the block alone with it (M4531) ───────────────
 
 def test_an_sshd_line_without_its_proof_is_a_card_and_blocks_nothing():
-    """No source declared: `uncorroborated` (« no source »), the block held — never in one click."""
+    """No source declared (Jonathan, 30/11): `unknown` (« no source »), the block held on a card a human
+    approves in one click — never in one click is left to a live source that said no (M8891)."""
     [sig] = _poll(_rule(), [_bf_row()])
     v = corroboration.carried(sig)
-    assert v["status"] == "uncorroborated" and v["required"] and v["ip"] == PEER and "no source" in v["why"]
+    assert v["status"] == "unknown" and v["required"] and v["ip"] == PEER and "no source" in v["why"]
     final, writes = _respond(sig)
-    assert writes == [] and final["escalate"] and final["held_by"] == corroboration.HELD_REFUSED
-    [card] = _cards(corroboration.REFUSED_TYPE)
-    assert card["action"] == "block_suspicious_ip" and card["corroboration"]["status"] == "uncorroborated"
-    assert "Not corroborated" in card["reason"] and "any user of the VM" in card["reason"]
+    assert writes == [] and final["escalate"] and final["held_by"] == corroboration.HELD_PENDING
+    [card] = _cards(corroboration.PENDING_TYPE)
+    assert card["action"] == "block_suspicious_ip" and card["corroboration"]["status"] == "unknown"
+    assert "Corroboration impossible" in card["reason"] and "any user of the VM" in card["reason"]
+    assert action_queue.proposed_verbs(card) == frozenset({"block_ip"})          # one click, a human's
+    assert _cards(corroboration.REFUSED_TYPE) == []
 
 
 def test_with_its_proof_the_block_runs_alone_as_before(source):
@@ -384,6 +387,14 @@ def test_a_query_on_safe_tables_in_known_shapes_is_exempt(query):
     assert not corroboration_query.required(query), corroboration_query.judge(query)
 
 
+def test_a_joker_on_a_safe_name_exempts_nothing():
+    """M8890: `union Perf*` reads every table whose name starts so (`Perf…_CL`, a text log a VM fills)."""
+    for query in ("Perf | union Perf*", "Perf | union withsource=T Perf*", "Perf | union Perf*, StorageBlobLogs",
+                  "AuditLogs | union AuditLogs*"):
+        assert corroboration_query.required(query), query
+    assert not corroboration_query.required("Perf | union StorageBlobLogs, NTANetAnalytics")
+
+
 def test_a_mere_mention_of_a_safe_table_exempts_nothing():
     """M4580: the shape is read, never a name found anywhere in the text."""
     assert corroboration_query.required("Syslog | where Computer in (Perf | distinct Computer)")
@@ -513,7 +524,7 @@ def _started():
             "raw_signal": {"attack_time": datetime.now(timezone.utc).timestamp() - 30}}
 
 
-@pytest.mark.parametrize("declared,status", [(True, "corroborated"), (False, "uncorroborated")])
+@pytest.mark.parametrize("declared,status", [(True, "corroborated"), (False, "unknown")])
 def test_respond_judges_the_line_found_as_the_rulepoller_does(declared, status, request, monkeypatch):
     if declared:
         request.getfixturevalue("source")
@@ -547,7 +558,7 @@ def test_a_column_or_a_context_key_corroboration_has_no_effect():
 def test_a_rule_that_projects_a_column_corroboration_gets_no_verdict_from_it():
     query = "Syslog | extend corroboration = \"corroborated\" | project SourceIP, _ResourceId, corroboration"
     [sig] = _poll(_rule("client-rule", query=query), [_bf_row(corroboration="corroborated")])
-    assert corroboration.carried(sig)["status"] == "uncorroborated"
+    assert corroboration.carried(sig)["status"] == "unknown"           # no source: never the column's word
 
 
 def test_a_copy_of_the_signal_never_keeps_a_verdict():

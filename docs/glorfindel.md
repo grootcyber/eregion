@@ -436,7 +436,8 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   l'attribution, le mode et les tirages) retient `isolate_vm` et `block_suspicious_ip` dont le verdict
   n'est ni `corroborated` ni `not_required` **pour la VM et l'adresse que l'action viserait**. Un verdict
   absent vaut `uncorroborated`. Deux cartes (Q8) : `corroboration_pending` (`pending`, `unknown` :
-  approuvable en un clic) et `uncorroborated_signal` (une source vivante a dit non : jamais en un clic,
+  approuvable en un clic, aucune source déclarée comprise) et `uncorroborated_signal` (une source vivante a dit
+  non, ou un verdict sur une autre VM ou une autre adresse que la cible : jamais en un clic,
   ni par la console, ni par la file signée, ni par `approval.py`). Une décision déjà retenue par une
   garde plus tôt garde sa carte, et sa raison gagne la phrase de la corroboration.
 - **L'instantané** (Q2) reste autonome sans preuve, plafonné : un par VM et par heure
@@ -448,7 +449,8 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
   (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.
 - **Aucune source réelle dans ce lot** : sans source déclarée (`corroboration.sources` de
-  `glorfindel-config.yaml`), une détection de ces tables est une carte `uncorroborated_signal` ; une
+  `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
+  un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
   source déclarée dont le lecteur n'est pas dans cette version (`flow_blobs` avant SEC-A3f, `audit` avant
   SEC-A3e) donne `unknown`, une carte approuvable. Le geste de déploiement : [`operations.md`](operations.md),
   « Déclarer les sources de preuve sur Imladris (SEC-A3b) ».

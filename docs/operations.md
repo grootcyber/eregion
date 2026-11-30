@@ -3468,8 +3468,10 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
 disruptive (`isolate_vm`, `block_suspicious_ip`) décidée sur une ligne d'une table qu'un utilisateur local de
 la VM peut écrire (`Syslog` d'abord : le brute force, le sudo, la création de compte, les règles d'AUD1)
 attend la preuve d'une autre source ([`design/corroboration.md`](design/corroboration.md)). **Il n'y a aucune
-dérogation** : sans source déclarée, chacune de ces détections devient une carte `uncorroborated_signal`,
-jamais approuvable en un clic — en `non_disruptive`, le blocage autonome d'un brute force ne part plus.
+dérogation** : sans source déclarée, chacune de ces détections devient une carte `corroboration_pending`
+(« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
+le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
+compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -3500,7 +3502,9 @@ jamais approuvable en un clic — en `non_disruptive`, le blocage autonome d'un 
 3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
    dans la version (`flow_blobs` avant SEC-A3f) donne `unknown` (« a source declared, but its reader is not
    in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
-   `uncorroborated` (« no source corroborates this rule »), jamais en un clic.
+   `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
+   Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
+   qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
 4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
    `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
    « glorfindel-config.yaml refusé ».
