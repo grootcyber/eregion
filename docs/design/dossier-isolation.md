@@ -1,10 +1,11 @@
 # Le dossier d'une isolation : les faits lus pour qu'un humain n'ait plus qu'à juger (DOS1, #727) — conception
 
 _Conception — 11/11 (DOS1, #727), mise à jour le 22/11 (DOS1b, #1041), le 23/11 (DOS3b, #1063), le
-24/11 (DOS4, #1138) et le 29/11 (DOS5, #1309) — statut : **conception, questions tranchées** (§12, les
+24/11 (DOS4, #1138), le 29/11 (DOS5, #1309) et le 30/11 (DOS6, #1320) — statut : **conception, questions tranchées** (§12, les
 décisions de Jonathan du 12/11, du 23/11 et du 24/11). Codés : la ligne de debug (DOS2), l'étape 0 du
 dossier avec son fichier (DOS3, 22/11), les lectures d'Azure, le fil `dossier` de la watch et un budget de
-lectures par service (DOS4, 24/11, §11), les faits de KQL (DOS5, 29/11, §11) ; le reste ne l'est pas. Jonathan a décidé le
+lectures par service (DOS4, 24/11, §11), les faits de KQL (DOS5, 29/11, §11), le dossier sur les cartes de la
+console (DOS6, 30/11, §11) ; le reste ne l'est pas. Jonathan a décidé le
 lot le 11/11 (« conception maintenant »), après l'enquête qu'il a menée à la main sur bree. Une
 première mesure, DOS8, a été faite le 12/11, en lecture seule (§9.2) ; chaque autre fait nouveau
 reste à mesurer au banc avant d'être cru (§9)._
@@ -976,7 +977,7 @@ ne gagnent qu'un appel, payé d'avance.
 | **DOS3b** — le blocage d'une adresse interne — **doc seulement : le cas n'arrive pas pour une adresse privée (SEC2)** (#1063, 23/11) | Glorfindel | les décisions du 23/11, écrites au §4.6 et au §12. Un blocage exécuté seul n'a pas de dossier. Pour une adresse privée, l'exception demandée n'arrive jamais : SEC2 ne la bloque jamais (`never_block`, `blockable_ip`). Une adresse d'un réseau du client hors des plages privées peut être bloquée aujourd'hui (SEC2 ne connaît pas ces réseaux, sauf inscrits dans `never_block`) : l'exception demanderait d'abord que la découverte garde les réseaux du client. Le code écrit pour elle ne couvrait que les plages privées ; il a été retiré, sur décision de Jonathan (23/11) : il serait mort. Rien ne change dans `glorfindel/dossier.py` | — | **0** (M7091–M7094 libérés) |
 | **DOS4** — les lectures d'Azure — **fait (#1138, 24/11)** | Glorfindel | `glorfindel/providers/azure/dossier_reads.py` : le journal d'activité de la fenêtre (la VM et ses enfants, la durée par `operationId`), les jobs du coffre, le modèle et la vue d'instance, les métriques de l'hôte (REST d'ARM, `metrics`, `PT1M`), la santé de la ressource ; chaque lecture ancrée sur `T`, bornée, illisible jamais vide, chaque appel compté. Déclarées dans la forme du catalogue (`glorfindel/enquiry/platform.py`), hors de `READS` tant que le banc ne les a pas mesurées. **Jamais de lecture d'Azure pour une détection non attribuée** (23/11) : son dossier garde ses faits locaux et le dit (« pas de lecture d'Azure, aucune VM attribuée »). Le fil `dossier` de la watch (étapes 1, 1 bis, 2, réglé quand sa dernière lecture est complète, `T + 35 min`). **Un budget par service** (décisions du 24/11) : Log Analytics pour les requêtes KQL de la détection, jamais refusées ; ARM pour le dossier, qui prend avant de lire, dans son ordre (le réel avant l'exercice, l'objet critique d'abord, le plus ancien), et dit « non composé » avec ce qui tenait le budget ; chacun dit sa pression une fois par épisode ; le plafond de Q9 retiré. **La rétention d'une proposition de blocage approuvée** tranchée : tenue tant que le blocage est inscrit, 30 jours après le déblocage. Le faux Azure gagne les jobs `Backup`, les métriques, la santé | DH1, DH2, DH3, DH4, DH7 sur bree au prochain isolement ; DH14 (les deux budgets) | **6** prévus ; **26** codés : M7290–M7309, M7338–M7343 |
 | **DOS5** — les faits de KQL — **fait (#1309, 29/11)** | Glorfindel | la série de l'invité par minute et son rapport à l'hôte, sur la minute décalée que DH5 a mesurée (F2) ; la récurrence sur 10 jours (Q6) et son croisement avec les sauvegardes (F3a, F3b) ; le contexte de l'invité (F1e), qui dit les facilités non collectées ; les connexions (F4a, F4b) ; fenêtres absolues, littéraux vérifiés (SEC4c), lignes bornées. **Attend la forme du catalogue d'ENQ1**, comme DOS4 | DH8, DH9 sur les données gardées ; DH5 et DH6 rejouées par le code face à la mesure du 12/11 ; **DH13** (la stabilité du décalage d'une minute, sur plus de deux VM et plus de trois minutes : à mesurer, par Jonathan) | **5** prévus : la série de l'invité comparée au pic plutôt qu'à la minute ; le filtre `startswith "Accepted "` relâché ; une valeur de la ligne hors de son littéral ; la récurrence sur toutes les VM ; « forgeable » retiré de `Syslog`. **16** codés : M6990–M6994, et M8406–M8409 (la minute de l'hôte non décalée ; la fenêtre ancrée sur la lecture ; une requête en échec écrite vide ; le dossier qui prendrait sur le budget de la détection) ; et, de la relecture, M8423–M8427 (une réponse d'une autre forme lue comme un fait, deux fois ; le KQL retenu par l'ordre strict d'ARM ; une absence dite vide sur un système non lu ; les faits de KQL laissés en attente quand ARM n'est pas composé) ; et, du troisième tour, M8452–M8453 (une lecture tenue par son budget remise à la seule marque suivante ; le résumé F1 écrit avant les lectures KQL) |
-| **DOS6** — la section de la console | Console | le champ `dossier` de `/api/state` et des cartes du cycle ; la ligne d'un coup d'œil, le détail au dépli, l'état de chaque fait, « à mesurer », « non composé : plafond atteint » ; l'échappement. `eregion_console/api.py` reste sous son plafond (WCH1) | une capture de la carte de bree rejouée sur le jeu d'exemple | **3** : un texte d'Azure non échappé ; un illisible affiché comme vide ; la carte qui casse sur un dossier absent |
+| **DOS6** — la section de la console — **fait (#1320, 30/11)** | Console | le champ `dossier` de `/api/state` et des cartes du cycle ; la ligne d'un coup d'œil, le détail au dépli, l'état de chaque fait, « à mesurer », « non composé : plafond atteint » ; l'échappement. `eregion_console/api.py` reste sous son plafond (WCH1) | une capture de la carte de bree rejouée sur le jeu d'exemple | **3** : un texte d'Azure non échappé ; un illisible affiché comme vide ; la carte qui casse sur un dossier absent. **3** codés : M6995–M6997 ; et, de la relecture, M8480–M8483 (le dossier replié de la fenêtre qui se refermait à chaque rafraîchissement ; le repli d'une isolation pris sur une autre isolation ; un budget éteint dit « plafond atteint » ; un fichier de toute taille lu en entier) |
 | **DOS7** — les messages dans le fil de la VM | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc | **2** : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord |
 | **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 ; et DH13, la stabilité du décalage d'une minute (sur plus de deux VM et plus de trois minutes), que DOS5 lit sans la mesurer | DH1 à DH13 | **0** |
 | **DOS9** — la garde de l'hôte | Glorfindel | **ne part pas** (Q1, 12/11) : la mesure ne lui donne pas d'objet (§5.4). Elle ne se rouvrirait que sur une mesure nouvelle d'une divergence franche et stable | — | — |
@@ -1080,6 +1081,31 @@ ne gagnent qu'un appel, payé d'avance.
   règle de collecte) dans un lot à part.
 - **Pas fait** : le trou de `Heartbeat` de F1c (son résultat n'est toujours pas gardé par le cycle) ; une VM
   Windows ne lit pas `Syslog` (`sans_objet`), son journal d'événements n'est pas lu.
+
+**Ce que DOS6 a fait autrement que la table** (30/11, [`console.md`](console.md), « Le dossier d'une isolation sur ses cartes »).
+- **Où il se lit** : la console ne l'écrit jamais ; `eregion_console/dossier_view.py` le lit, borné (80 faits, leurs
+  textes coupés ; un fichier de plus de 1 Mo refusé à son `lstat`, dit illisible), jamais à travers un lien, relu
+  seulement quand le fichier change (un cache par fichier, le moins récemment lu sorti d'abord, 2 000 au plus) ; le
+  répertoire n'est parcouru qu'une fois par requête de `/api/state`, pour toutes les VM. Sur l'état isolé,
+  le dossier composé pour cette isolation (son `isolated_at`) ; à défaut, pour une isolation approuvée depuis sa carte,
+  le dernier dossier d'une **proposition** de la VM qui proposait d'isoler, jusqu'à un jour avant — jamais le dossier
+  d'une autre isolation, levée depuis (la relecture : P proposée à 08:00, A isolée seule à 10:00 et levée à 11:00, P
+  approuvée à 12:00 montre P). Sur une carte, celui de son
+  signal et de sa VM ; la carte de la coupure suivie par la réassertion (DRN1), dont le signal n'est pas celui du cycle,
+  prend celui de l'isolation de sa VM. `/api/to-judge` le porte aussi : la même carte partout (JUG6).
+- **La ligne d'un coup d'œil** est composée par la console, pas par la watch : DOS7 aura à la composer pour Discord, ou à
+  reprendre celle-ci : une question pour DOS7. Un segment par famille (F1 à F6), son état celui qui parle pour
+  elle (un illisible d'abord, puis un non composé, puis une attente) ; tout lu, la phrase de son fait de tête, coupée.
+- **« non composé : plafond atteint »** se lit à trois endroits : une requête KQL que son budget a tenue (`not composed:`
+  de DOS5), le résumé F1 des lectures d'ARM non composées (DOS4), et un dossier d'avant DOS4 que le plafond de Q9 n'a pas
+  composé (`compose: false`, DOS3), avec sa raison telle qu'écrite. Un budget **éteint** (sa variable à 0) se dit
+  « not composed: off », jamais « plafond atteint ».
+- **Le dépli dans la fenêtre « details »** tient d'un rafraîchissement à l'autre (toutes les 5 s) : gardé par l'id de
+  la carte, comme `_jcOpen` garde celui d'une carte (la relecture).
+- **« à mesurer »** : toute mesure autre que `local` se dit « to measure », sa DH gardée — DOS4 l'écrit en français,
+  DOS5 en anglais.
+- **Pas fait** : la capture de la carte de bree rejouée sur un jeu d'exemple, à mesurer par Jonathan (la page Glorfindel
+  n'a pas de jeu d'exemple ; celui de `make console-shots` est celui de Dagorlad).
 
 **Le rappel de Q4** (§4.3) : un lot à part, du bot, hors de cette table. L'Orchestre lui donne son
 nom et sa plage.

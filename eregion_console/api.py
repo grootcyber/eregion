@@ -684,23 +684,15 @@ def _handled(now: datetime) -> list[dict]:
     return out
 
 
-def _door_view(resource_id: str) -> dict | None:
-    """The door's facts of an isolated VM as the watch last wrote them (LEV2), or None — a file
-    that can't be read is None too: information, never a reason to fail the state."""
-    try:
-        from glorfindel.door_facts import card_view
-        return card_view(resource_id)
-    except Exception:
-        return None
-
-
 @app.get("/api/state")
 async def state() -> dict:
     from glorfindel import escalations as esc_module
     from glorfindel.actions import active_blocks, active_isolations
+    from eregion_console import dossier_view  # LEV2's door, DOS6's dossier: out of this file (WCH1)
 
     now = datetime.now(timezone.utc)
     isolations = {i["resource_id"]: i for i in active_isolations()}
+    dossiers = dossier_view.scan() if isolations else []        # DOS6: the dossiers read once, for every VM
     blocks: dict[str, list] = {}
     for b in active_blocks():
         blocks.setdefault(b["resource_id"], []).append(b)
@@ -738,7 +730,8 @@ async def state() -> dict:
                 "drain_view": _drain_view(_iso),
                 # LEV2: who acted on the VM by the control plane, and their rights — read by the
                 # watch, for information only (nothing here lifts or holds); None: not read yet.
-                "door": _door_view(resource_id),
+                "door": dossier_view.door_view(resource_id),
+                "dossier": dossier_view.isolation_view(resource_id, _iso, dossiers),   # DOS6: for the human only
                 # LEV2: its disks as noted at the isolation (evidence after a restore in place).
                 "disks_at_isolation": [str(d) for d in ((_iso.get("disks_at_isolation") or {}).get("ids") or [])],
             })
@@ -818,7 +811,7 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": pending_escalations,
+        "escalations": dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers),   # DOS6
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -2007,7 +2000,8 @@ async def to_judge(since: str = "7d") -> dict:
         start = _since_start(since)
     except ValueError as exc:
         return {"error": str(exc)}
-    return {"cards": esc_module.to_judge(start)}
+    from eregion_console.dossier_view import with_dossiers
+    return {"cards": with_dossiers(esc_module.to_judge(start))}       # DOS6: each card with its dossier
 
 
 @app.get("/api/audit/{vm_name}")
