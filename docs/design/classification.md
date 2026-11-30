@@ -145,7 +145,8 @@ budget ne passe pas par le modèle, `glorfindel/model_budget.py:419-425`). **`qu
 ### 1.3 Ce qui attend la criticité d'un objet
 
 - **PRT3**, la porte qui trie (`enquete-raisonnee.md:1610-1612`, et sa ligne au plan) : « la criticité de
-  l'objet dans la classe, le déjà traité, des exceptions proposées », en 0.7 ou après.
+  l'objet dans la classe, le déjà traité, des exceptions proposées », en 0.7 ou après. **Fait (#1308)** : la
+  classe range les graves qui attendent (§4.2), jamais une raison d'écarter ou de garder une détection.
 - **Le dossier d'une isolation** (`dossier-isolation.md:992-993`) : « Un objet critique, en attendant la
   criticité d'un objet (PRT3) : une détection de la classe critique ou d'une technique grave ». Le code :
   `_critical(signal)` (`glorfindel/dossier.py:232-239`) lit la gravité de la détection, pas l'objet. Un
@@ -330,9 +331,14 @@ plafond de règle levé (Q3).
     les VM, donc pas de rang à leur donner ;
   - la classe ne fait jamais passer une détection basse d'une VM `essential` devant une grave d'une VM
     `standard` : un rançongiciel sur `vm-dev-01` passe avant une force brute sur `vm-db-prod`.
-- **La forme, à fixer par PRI4** : un registre des **graves et des critiques** qui attendent une place,
-  rangé par cet ordre ; quand une place revient, la première du registre la prend, et les autres
-  réessaient après elle. Sans ce registre, le niveau ne change rien au rang, et la note ne le promet pas.
+- **La forme, posée par PRT3 (#1308), qui reprend PRI4** : un registre des **graves et des critiques** qui
+  attendent une place (`DecisionGate._waiting`), rangé par cet ordre — la gravité, puis le niveau, puis **le
+  neuf avant le déjà traité** (un incident ouvert sur la VM pour la même technique), puis l'arrivée ; quand une
+  place revient, la première du registre la prend, et les autres réessaient après elle (une décision rangée
+  derrière une autre due dans les 6 s attend 0,5 s). **Jamais une famine** : après 120 s d'attente, seules la
+  gravité et l'arrivée rangent une grave ; une attente qui ne revient pas ne retient personne au-delà de 5 s.
+  Le niveau est lu par `level_of`, au moment de chaque essai ; illisible, la VM est rangée en tête, jamais
+  plus tard (`glorfindel/decision_queue.py`, `order_of`).
 - **L'admission** : la place des graves (quatre appels par minute) ne change pas ; aucune place n'est
   réservée à `essential` (une place réservée serait prise aux autres graves).
 - **L'attente** : pendant le refroidissement du fournisseur, une grave `essential` part tout de suite par
@@ -342,10 +348,11 @@ plafond de règle levé (Q3).
   raccourcir pour `essential` multiplierait les appels sans preuve de plus.
 - **`quiet`** : aucun rang à part. Ses basses, comme toutes, n'attendent pas ; ses graves et ses critiques
   se rangent avec celles de `standard`.
-- **PRT3**, en 0.7 : la classe y entre **comme un ordre et un budget seulement**. Elle n'y est jamais une
-  raison d'écarter ou de garder une détection : les exceptions de la porte (proposées, datées, cassées par
-  un saut de volume ou une technique grave) ne lisent pas la classe, et une détection écartée reste dite, à
-  tous les niveaux.
+- **PRT3** (#1308, fait) : la classe y entre **comme un ordre et un budget seulement**. Elle n'y est jamais
+  une raison d'écarter ou de garder une détection : les exceptions de la porte (proposées après trois fausses
+  alertes, sept jours, cassées par un saut de volume, une technique grave ou un motif différent,
+  `glorfindel/gate_exceptions.py`) ne lisent pas la classe, et une détection écartée reste dite, à tous les
+  niveaux (un compteur dans `/api/state`, la console, `glorfindel report` et le journal).
 
 ### 4.3 (c) Sort : l'enquête et le dossier par niveau
 
@@ -1130,9 +1137,9 @@ PRI2a. La courte séance du banc (§8.3) après PRI4. PRT3 en 0.7. PRI7 à la 1.
 - **Une console compromise peut tout monter en `essential`.** C'est un resserrement, il s'applique ; il
   réduit les ordinaires du parc et rend l'ordre des files sans effet. L'annonce forte au-delà de 5 VM (§6)
   le rend visible ; elle ne l'empêche pas.
-- **Le rang dans la porte n'existe pas aujourd'hui** (§4.2) : entre les VM, la première qui réessaie
-  passe. Jusqu'à PRI4, `essential` n'est servie d'abord nulle part ; elle n'attend ni l'argent ni le
-  refroidissement du fournisseur, c'est tout.
+- **Le rang dans la porte existe depuis PRT3** (§4.2, #1308) : entre les graves qui attendent, `essential`
+  passe d'abord, à gravité égale. Il ne vaut que là : une basse n'attend jamais, et la place réservée de PRT1
+  ne change pas.
 - **D'ici CFG5, une descente s'applique** (§6) : une priorité descendue à la main, ou un `quiet` posé, prend
   effet à la relecture, sans confirmation. Le risque est faible : la classe ne touche ni la détection ni
   la remédiation (Q10).

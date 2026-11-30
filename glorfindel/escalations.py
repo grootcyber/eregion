@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from glorfindel import rule_title, verdict_cause
+from glorfindel import gate_exceptions, rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
 # ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
@@ -408,11 +408,17 @@ def record(
     attribution: dict | None = None,
     ceiling: dict | None = None,
     enquete: dict | None = None,
+    gate_exception: dict | None = None,
     breaker: dict | None = None,
     lecon: dict | None = None,
     threshold: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
+    `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
+    (`answer_exception`). And PRT3's motif: a card written while a detection's decision is in flight carries
+    that detection's motif (`gate_exceptions.stamp`), what three « False alarm » verdicts are counted by.
 
     `breaker` (DJA1, #1307): on a card the breaker of the actions held (`action_breaker`), its incident —
     the rule, the source, its key (`motif`) —, what approving it gives back to the autonomy. Part of the
@@ -515,6 +521,8 @@ def record(
                 and escalation_type != "model_budget_tripped"
                 # Nor logs gone silent (LOGF1): each is one table's episode — two tables never one card.
                 and escalation_type != "logs_silent"
+                # Nor PRT3's proposals and breaks: each is one exception, answered or said on its own.
+                and escalation_type not in (gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE)
                 # Nor the breaker of the actions' alert (DJA1): each is one trip, said once.
                 and escalation_type != "action_breaker_tripped"
                 # A card it held is one incident's (DJA1): approving it gives that incident back, never another.
@@ -540,6 +548,7 @@ def record(
             ):
                 e["occurrences"] = int(e.get("occurrences", 1)) + 1
                 e["last_seen"] = now
+                gate_exceptions.stamp(e, new=False)     # PRT3: a detection of another motif folded, mixed
                 try:
                     material = abs(
                         float(confidence or 0.0) - float(e.get("confidence") or 0.0)
@@ -630,6 +639,9 @@ def record(
         esc["ceiling"] = dict(ceiling)
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
+    if gate_exception:
+        esc["gate_exception"] = dict(gate_exception)    # PRT3: the exception proposed, its answer beside it
+    gate_exceptions.stamp(esc, new=True)            # PRT3: the motif of the detection in flight
     if breaker:
         esc["breaker"] = dict(breaker)              # DJA1: the incident the breaker held it for
     if lecon and escalation_type == LESSON_TYPE:
@@ -1096,6 +1108,8 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   "memory_fallback",
                   # LOGF1: the logs of a table gone silent — said, nothing decided.
                   "logs_silent",
+                  # PRT3: an exception proposed (accepted or refused, never judged), one broken — said.
+                  gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE,
                   # DJA1: the breaker of the actions tripped — said; its held cards are decisions to judge.
                   "action_breaker_tripped",
                   # ENQ6a: a lesson of the client's layer to accept — nothing decided on a detection.
@@ -1253,6 +1267,32 @@ def refuse_proposed(escalation_id: str, note: str = "") -> dict:
     e.pop(PROPOSED_FIELD, None)
     e[PROPOSED_REFUSED] = {"at": datetime.now(timezone.utc).isoformat(),
                            "verdict": str(proposal.get("verdict") or ""), "note": note}
+    lines[i] = json.dumps(e, default=str)
+    _write_lines(lines)
+    return e
+
+
+# PRT3 (#1308): an exception proposed after three false alarms, answered on its card — accepted or refused by the
+# operator (the console, `glorfindel exception`). Only the answer is written here, beside the proposal, and the
+# card closed: the watch alone takes it, from the proposal it made itself (glorfindel/gate_exceptions.py), and
+# writes the exception in its own state — a card it did not propose is never taken.
+ANSWERS = ("accepted", "refused")
+
+
+@_locked
+def answer_exception(escalation_id: str, accept: bool, note: str = "") -> dict:
+    """The operator's answer to an exception proposed: accepted or refused, once. ValueError on a card that
+    proposes none, or answered already; KeyError when no card matches. Returns the card."""
+    lines, i, e = _one_card(escalation_id)
+    proposal = e.get("gate_exception")
+    if e.get("escalation_type") != gate_exceptions.PROPOSAL_TYPE or not isinstance(proposal, dict):
+        raise ValueError("the card proposes no exception")
+    if proposal.get("answer") in ANSWERS:
+        raise ValueError(f"the exception is {proposal['answer']} already")
+    now = datetime.now(timezone.utc).isoformat()
+    e["gate_exception"] = {**proposal, "answer": ANSWERS[0] if accept else ANSWERS[1], "answered_at": now,
+                           "note": str(note or "")[:300]}
+    e["status"], e["resolved_at"] = "resolved", now
     lines[i] = json.dumps(e, default=str)
     _write_lines(lines)
     return e

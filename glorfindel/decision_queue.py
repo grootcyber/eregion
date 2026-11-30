@@ -72,6 +72,17 @@ card, an exercise beyond its own a card that says the pause, a grave the code's 
 the model; `admit(code=True)`: the same pass, the dedup and the addresses hold it, never the ceiling, it makes
 no call). The bounds above hold behind it unchanged.
 
+The gate sorts (PRT3, #1308). Before the breaker, the exceptions a human accepted (glorfindel/gate_exceptions.py):
+a detection of their VM, rule and motif set aside — no call, no card, counted and journaled, never silent; never a
+grave one. And in the room of the grave ones, the decisions that wait are served in an order (`order_of`,
+`DecisionGate._ahead`): **the gravity first, always** — a compromise (critical), then a grave technique, then the
+rest —; at equal gravity **the VM's level** (`essential`, then `standard` and `quiet` together: the operator's
+declaration, PRI1, never the model's estimate); then **the new before the already handled** (an incident open on
+the VM for the same technique); then **the arrival**. After ORDER_AGE_S of waiting, only the gravity and the
+arrival rank it: none starves. The order never admits beyond the room: it only makes a lower one wait a moment. It
+ranks the real only: an exercise (`exercise_of`, PRT3b) never enters the waiting ones nor holds one back — it keeps
+its lane and its part of the minute.
+
 The real's part of each minute (PRT3b, #1316): an exercise (`exercise_of`, the envelope the breaker reads: an
 injector's window *and* a zone `bench` or `twin`) never takes the graves' room — each of its calls counts in the
 low class's, whatever its gravity (`_recent`) —, and takes at most `per_min − real_per_min` calls a minute
@@ -142,6 +153,14 @@ CARD_ROWS = 20
 MODEL_EVENTS = frozenset({"detection", "detection_timeout", "recovery_complete", "detection_missed"})
 # A grave detection held only by the reserves of the decisions in flight: looked at again this soon.
 IN_FLIGHT_RECHECK_S = 5.0
+# PRT3 (#1308): the order of the decisions that wait for the room of the grave ones (`DecisionGate._ahead`).
+# One that ranks behind a waiting one due within ORDER_GRACE_S waits ORDER_RECHECK_S; a waiting one not back
+# ORDER_STALE_S after its moment is gone (decided, carded, out of its queue); after ORDER_AGE_S of waiting, its
+# level and its « already handled » no longer hold it back — never a grave one starved by the others.
+ORDER_GRACE_S = IN_FLIGHT_RECHECK_S + 1.0     # a decision in flight ends within a recheck
+ORDER_RECHECK_S = 0.5
+ORDER_STALE_S = 5.0
+ORDER_AGE_S = 120.0
 
 CRITICAL, GRAVE, LOW = 0, 1, 2
 _CLASS_WORD = {CRITICAL: "critique", GRAVE: "grave", LOW: "basse"}
@@ -313,6 +332,29 @@ def opens_window(state) -> bool:
         return False
 
 
+def order_of(data: dict, incidents=None, autonomy=None) -> tuple[int, int]:
+    """PRT3 (#1308): what ranks a decision among the waiting ones of its class, after its gravity — (its VM's
+    level: 0 `essential`, 1 `standard` and `quiet` together, the operator's declaration, never the model's
+    estimate; already handled: 1 when an incident is open on the VM for the same technique, its rule's — the
+    incident keeps the techniques, not the rules). What cannot be read ranks first: (0, 0), never later."""
+    vm = str(data.get("resource_id") or "").rstrip("/").rsplit("/", 1)[-1]
+    try:
+        if autonomy is None:
+            from glorfindel.config import load_glorfindel_config
+            autonomy = load_glorfindel_config().autonomy
+        from glorfindel.config import ESSENTIAL
+        level = 0 if autonomy.level_of(vm) == ESSENTIAL else 1
+    except Exception:
+        level = 0
+    try:
+        inc = incidents.get_active(str(data.get("resource_id") or "")) if incidents is not None else None
+        ttp = str(data.get("ttp") or "")
+        handled = 1 if inc is not None and ttp and ttp in (inc.ttps or []) else 0
+    except Exception:
+        handled = 0
+    return level, handled
+
+
 class DecisionQueue:
     """A VM's queue: the gravest first, first come first served in a class; bounded.
 
@@ -443,6 +485,9 @@ class DecisionGate:
         # ends, however long it takes.
         self._reserved: dict[int, tuple[int, bool, bool]] = {}
         self._tickets = itertools.count(1)
+        # PRT3: the decisions of the grave room sent back to wait — ident → [rank, due, first, seq].
+        self._waiting: dict[tuple, list] = {}
+        self._wait_seq = itertools.count()
         # PRT3b: the exercises' part — their calls of the last minute, their reserves in flight (by ticket);
         # an exercise counts in the low class's room (`_reserved`, `_calls`: low), never the graves'.
         self.real_per_min = real_calls_per_min(self.per_min, self.low_per_min)
@@ -511,10 +556,41 @@ class DecisionGate:
         """Seconds until a call of the last minute ages out (at least one tenth) — at most
         `IN_FLIGHT_RECHECK_S` while a decision is in flight: its end may give its reserve back."""
         with self._lock:
-            soon = IN_FLIGHT_RECHECK_S if self._reserved else 60.0
-            if not self._calls:
-                return 0.1 if not self._reserved else soon
-            return max(0.1, min(soon, 60.0 - (self._clock() - self._calls[0][0])))
+            return self._room_in(self._clock())
+
+    def _room_in(self, now: float) -> float:
+        soon = IN_FLIGHT_RECHECK_S if self._reserved else 60.0
+        if not self._calls:
+            return 0.1 if not self._reserved else soon
+        return max(0.1, min(soon, 60.0 - (now - self._calls[0][0])))
+
+    # ── PRT3: the order of the waiting ones ──────────────────────────────────────────────────────
+
+    @staticmethod
+    def _ident(data: dict) -> tuple:
+        return (str(data.get("resource_id") or "").lower(), str(data.get("signal_id") or ""),
+                str(data.get("event") or ""), str(data.get("timestamp") or ""),
+                str(_context(data).get("rule_name") or ""))
+
+    def _rank(self, ident: tuple, cls: int, order: tuple | None, now: float) -> tuple:
+        """(gravity, level, already handled, arrival): the gravity first, always; the level and « already
+        handled » no longer count after ORDER_AGE_S of waiting."""
+        entry = self._waiting.get(ident)
+        first, seq = (entry[2], entry[3]) if entry else (now, next(self._wait_seq))
+        level, handled = (0, 0) if order is None or now - first >= ORDER_AGE_S else order
+        return (cls, level, handled, seq), first
+
+    def _waits(self, ident: tuple, rank: tuple, first: float, due: float) -> None:
+        self._waiting[ident] = [rank, due, first, rank[3]]
+
+    def _ahead(self, ident: tuple, rank: tuple, now: float) -> int:
+        """The waiting ones ranked before this decision and due within ORDER_GRACE_S. One not back ORDER_STALE_S
+        after its moment holds no other, but keeps its arrival and its age for ORDER_AGE_S more: back late, it
+        is still the one that waited (review of PRT3); only then is it gone."""
+        for k in [k for k, w in self._waiting.items() if now > w[1] + ORDER_STALE_S + ORDER_AGE_S]:
+            del self._waiting[k]
+        return sum(1 for k, w in self._waiting.items()
+                   if k != ident and w[0] < rank and w[1] <= now + ORDER_GRACE_S and now <= w[1] + ORDER_STALE_S)
 
     # ── PRT3b: the real's part of each minute ────────────────────────────────────────────────────
 
@@ -611,16 +687,18 @@ class DecisionGate:
             del self._floored[k]
         return True
 
-    def admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False) -> tuple[str, str, int]:
-        """`_admit`; then, the gate's lock let go, the exercise this call held said (PRT3b, `_say_held`)."""
+    def admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False,
+              order: tuple | None = None) -> tuple[str, str, int]:
+        """`_admit`; then, the gate's lock let go, the exercise this call held said (PRT3b, `_say_held`). `order`:
+        PRT3's rank among the real graves that wait (`order_of`); an exercise is never ranked, it keeps its part."""
         said: list = []
         try:
-            return self._admit(data, confirmed, code=code, said=said)
+            return self._admit(data, confirmed, code=code, order=order, said=said)
         finally:
             self._say_held(said)
 
     def _admit(self, data: dict, confirmed: list[str] | None = None, *, code: bool = False,
-               said: list | None = None) -> tuple[str, str, int]:
+               order: tuple | None = None, said: list | None = None) -> tuple[str, str, int]:
         """("", "", ticket) when the detection may call the model — its reserve counted (`reserve`,
         PRT1) until `spent(data, state, ticket)` —; else (kind, why, 0): `same_pass`, `dedup`,
         `addresses`, `ceiling` — a card —, or `wait` — a grave or a critical one, or a release after
@@ -628,7 +706,8 @@ class DecisionGate:
         call the model reserves nothing: ("", "", 0). `confirmed`: what the VM's incident holds, live.
         `code` (PRT2): the decision goes the code's path, the budget in dollars refused its calls — the
         same pass, the dedup and the addresses hold it as before; the ceiling never (it makes no call):
-        ("", "", 0)."""
+        ("", "", 0). `order` (PRT3, `order_of`): in the room of the grave ones, a decision ranked behind one that
+        waits for it, due soon, waits too — ("order", why, 0); the floor of B3a and the code's path never."""
         if not calls_model(data):
             return "", "", 0
         # V-13: the older lines of a pass, named beside its newest — never the model's.
@@ -669,15 +748,28 @@ class DecisionGate:
                     # SEC-E (V-02): a critical one counts as a grave one — the room reserved, finite.
                     limit = self.per_min
                     full = n + reserve > limit and (n - low - fl) + reserve > self.per_min - self.low_per_min
+                ident = self._ident(data)
+                # PRT3, PRT3b: the order ranks the real graves only — an exercise keeps its lane and its part,
+                # never in `_waiting`, never ahead of the real nor held behind it by the order.
+                ordered = cls != LOW and not exercise
+                rank, first = self._rank(ident, cls, order, now) if ordered else ((), now)
                 if full:
                     what = ("proposition de règle non faite (plafond) : relancer le scénario — "
                             if data.get("event") == "detection_missed" else "")
                     # PRT1: an attack the monitoring missed is never a card — it waits, in its class.
                     waits = cls != LOW or data.get("event") == "detection_timeout"
+                    if ordered:
+                        self._waits(ident, rank, first, now + self._room_in(now))     # PRT3: ranked
                     return ("wait" if waits else "ceiling"), (
                         f"{what}plafond des appels au modèle atteint ({n} dans la dernière minute, "
                         f"décisions en cours comprises, dont {low} de gravité basse ; celle-ci en réserve "
                         f"{reserve} ; au plus {limit} pour une détection de gravité {_CLASS_WORD[cls]})"), 0
+                if ordered and (ahead := self._ahead(ident, rank, now)):
+                    self._waits(ident, rank, first, now + ORDER_RECHECK_S)
+                    return "order", (
+                        f"ranked behind {ahead} decision(s) waiting for the room of the grave ones before it "
+                        "(the gravity, then the VM's level, then the already handled, then the arrival)"), 0
+            self._waiting.pop(self._ident(data), None)       # PRT3: admitted, it waits no more
             self._admitted(data, key, now)
             ticket = next(self._tickets)
             self._reserved[ticket] = (reserve, cls == LOW or exercise, floor)
@@ -910,7 +1002,26 @@ def decide_or_card(data: dict, respond: Callable[[dict], dict], gate: DecisionGa
     reserve — an ordinary beyond its budget, an exercise beyond its own, a card; a grave one, the code's
     path (`respond` all the same, its calls refused: `decide` builds its decision without the model);
     the provider's limit, a grave one waits its cool-down. Admitted, its share is the decision's while
-    `respond` runs (`bound`), and given back at its end."""
+    `respond` runs (`bound`), and given back at its end.
+
+    PRT3 (#1308, glorfindel/gate_exceptions.py): before all, an exception a human accepted — a detection of its
+    VM, rule and motif set aside, counted, its facts kept; never a grave one. And the cards the decision writes
+    carry its motif (`in_flight`), what three « False alarm » verdicts propose an exception by."""
+    from glorfindel import gate_exceptions
+    try:
+        said = gate_exceptions.screen(data, dry_run=dry_run)
+    except Exception:       # an exception that cannot be read sets nothing aside: the detection goes on
+        said = ""
+    if said:
+        keep_facts(data, incidents)         # B3a: its facts never lost, whatever set it aside
+        return None, said, 0.0
+    with gate_exceptions.in_flight(data):
+        return _decide(data, respond, gate, dry_run=dry_run, incidents=incidents, budget=budget)
+
+
+def _decide(data: dict, respond: Callable[[dict], dict], gate: DecisionGate, *, dry_run: bool, incidents,
+            budget) -> tuple[dict | None, str, float]:
+    """`decide_or_card` past the exceptions (PRT3): the budget, the gate, the decision."""
     try:
         verdict = budget.judge(data, DecisionGate.share(data)) if budget is not None and calls_model(data) else None
     except Exception:       # never a detection lost to the breaker: its calls still checked one by one
@@ -923,7 +1034,9 @@ def decide_or_card(data: dict, respond: Callable[[dict], dict], gate: DecisionGa
         return None, verdict.why, 0.0
     code = verdict is not None and verdict.kind == "code"
     try:
-        kind, why, ticket = gate.admit(data, _confirmed_on_vm(data, incidents), code=code)
+        # PRT3: the rank among the grave ones that wait — the VM's level, the already handled.
+        order = order_of(data, incidents) if calls_model(data) and call_class(data) != LOW else None
+        kind, why, ticket = gate.admit(data, _confirmed_on_vm(data, incidents), code=code, order=order)
     except BaseException:
         if verdict is not None:
             budget.done(verdict)            # PRT2: a share never left in flight, whatever raised
@@ -934,6 +1047,8 @@ def decide_or_card(data: dict, respond: Callable[[dict], dict], gate: DecisionGa
         keep_facts(data, incidents)
         if kind == "wait":
             return None, why, gate.room_in()
+        if kind == "order":
+            return None, why, ORDER_RECHECK_S      # PRT3: behind a graver, or a better ranked, one
         record_undecided(data, kind, why, dry_run=dry_run)
         return None, why, 0.0
     if verdict is not None:

@@ -501,8 +501,8 @@ flowchart LR
   leurs graves (aucune autre grave, aucune ordinaire n'y puise), et une grave sur un objet critique n'est
   retenue que par le disjoncteur général du réel ; pendant le refroidissement du fournisseur, elle passe
   sans attendre, par le chemin du code. Il ne vaut pas pour le plafond par minute de PRT1 : là, elle attend
-  sa place comme toute grave, au plus une minute environ (`room_in`) ; la criticité de l'objet dans le tri
-  de la porte revient à PRI4, puis PRT3.
+  sa place comme toute grave, au plus une minute environ (`room_in`) — et, depuis PRT3, entre les graves
+  qui attendent, une grave d'un objet critique passe d'abord, à gravité égale (ci-dessous).
 - **La priorité n'entre jamais dans ce que voit le modèle** (PRI2a) : ni `_build_user_message()`, ni
   `_SYSTEM_PROMPT`, ni les exemples ; `decide` ne la lit pas (une garde de structure,
   `tests/unit/test_priority_boundary.py`). `quiet` a le budget de `standard`.
@@ -585,6 +585,36 @@ flowchart LR
   ([`operations.md`](operations.md), « Le budget du modèle dans la watch »).
 - **Ce que voit le modèle ne change pas** : ni le prompt, ni `_build_user_message()`, ni le few-shot ;
   une décision que le budget refuse ne lui est jamais envoyée.
+
+- **La porte qui trie (PRT3, #1308).** Deux choses avant le budget, sans rien changer à ce que voit le
+  modèle. **L'ordre** des décisions qui attendent la place des graves : la gravité d'abord, toujours (une
+  compromission, puis une technique grave) ; à gravité égale, le niveau de la VM (`essential` d'abord,
+  `standard` et `quiet` ensemble — la classe que déclare l'opérateur, jamais une estimation du modèle) ; puis
+  le neuf avant le déjà traité (un incident ouvert sur la VM pour la même technique) ; puis l'arrivée ; après
+  120 s d'attente, la gravité et l'arrivée seules. L'ordre ne fait qu'attendre un instant une décision moins
+  bien rangée : il n'admet jamais au-delà de la place de PRT1. **Les exceptions** : au 3ᵉ verdict « False
+  alarm » sur une même VM, une même règle et un même motif (exactement la même ligne sudo, d'un programme de la liste blanche, sans terminal ; seule une date dans un nom de fichier peut changer ; jamais un script, un shell root ni la liste sensible d'ADM1, décisions du 30/11), jamais au 2ᵉ,
+  Glorfindel propose une exception sur une carte ; acceptée par un humain, elle vit 7 jours dans l'état de la
+  watch et écarte ces détections sans appel au modèle — comptées, dites, jamais en silence ; elle se casse seule
+  sur une technique grave, un motif différent ou un saut de volume (plus de 3 fois sa base dans l'heure), et ne
+  dispense jamais une technique grave ([`glorfindel.md`](glorfindel.md), « La porte qui trie »).
+
+```mermaid
+flowchart LR
+    FA["3 verdicts « False alarm »<br/>même VM, même règle,<br/>même motif"] --> P["carte<br/>gate_exception_proposed"]
+    P -->|"refusée"| R["rien ne change ;<br/>3 nouvelles fausses alertes<br/>pour la reproposer"]
+    P -->|"acceptée"| X["l'exception, 7 jours,<br/>dans l'état de la watch"]
+    X --> S{"une détection<br/>de sa VM"}
+    S -->|"même règle, même motif,<br/>réelle, sous le volume"| E["écartée : aucun appel,<br/>aucune carte, comptée,<br/>dite (console, report, journal)"]
+    S -->|"technique grave,<br/>autre motif,<br/>saut de volume"| B["cassée, dite :<br/>carte gate_exception_broken ;<br/>la détection va au modèle"]
+    X -->|"7 jours"| T["échue, dite"]
+    classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+    classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
+    classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+    class FA,P blue
+    class S guard
+    class B,T,R warn
+```
 
 ### 2.6 Le plafond de la watch n'est pas le plafond de la règle
 
@@ -1547,13 +1577,15 @@ qui le traite.
   classe basse prend donc ses 6 appels tant qu'elle tourne (3 tirages et 5 tours aux défauts, ramenés à 6).
   Le relevé : une décision avec enquête, pendant un exercice, a pris ces 6 appels, et une vraie force brute
   depuis Internet sur bree, le 28/11 à 23:14, n'a pas été décidée (« triage by hand »). Sur `main`, cette
-  porte ne distingue pas l'exercice du réel ; seul le disjoncteur en dollars les sépare, par jour et par
-  campagne (`glorfindel/model_budget.py`), jamais par minute. À traiter par PRT3b (#1316, en cours : PR #1318, pas sur
-  `main`) : une part de la minute réservée au réel, que l'exercice ne prend jamais.
+  porte ne distinguait pas l'exercice du réel ; seul le disjoncteur en dollars les séparait, par jour et par
+  campagne (`glorfindel/model_budget.py`), jamais par minute. Fait par PRT3b (#1316, PR #1318) : le réel garde sa
+  part de chaque minute (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut, la place des graves) ; un exercice compte
+  dans la place de la classe basse, prend au plus le reste, et n'entre jamais dans l'ordre de PRT3 (il garde sa voie).
 - **La routine sudo de la VM du banc** : AUD1 tire sur une tâche cron de bree
   (`sudo journalctl --vacuum-time=14d`). Un instantané a été proposé à 35 %, et jugé « wrong · false
-  alarm ». À traiter par PRT3 (#1308, en cours : PR #1314, pas sur `main`) : une exception proposée après
-  3 fausses alertes, pour 7 jours.
+  alarm ». Fait par PRT3 (#1308, PR #1314) : une exception proposée après 3 fausses alertes, pour 7 jours, sur la
+  ligne exacte d'une liste blanche. Cette ligne-ci n'en aura pas : `journalctl --vacuum-*` est dans la catégorie
+  « logs » d'ADM1, jamais exceptée ; elle reste une carte jusqu'au mot de Jonathan.
 - **Une détection T1041 non attribuée au début de chaque run** : une exfiltration, à 35 %, attribuée ni
   à bree ni à gondolin, apparaît juste avant T1486, aux runs du 28/11 et du 29/11. La préparation du
   scénario réveille une règle réseau. À creuser : aucun lot encore.

@@ -146,6 +146,7 @@ class Watch:
                 hk._check_ttl, hk._reconcile_jobs, hk._reassert, self.beat._write_heartbeat,
                 hk._observe_windows,
                 hk._propose_verdicts,   # VP1: after the windows are read, on the cards of the week
+                hk._gate_exceptions,    # PRT3: the exceptions ended, answered, proposed — local
                 hk._learn,              # ENQ6a: the verdicts and the bench in the enquiry's base, after VP1
                 hk._calibrate,          # CAL1: the threshold learned per action — a lowering proposed, a raise said
                 hk._judge_drill,        # DRL1b: the drill of the week's verdict, for the bot and the console

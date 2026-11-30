@@ -750,6 +750,10 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(own_channel, "_EXERCISE", (None, ""))
     import glorfindel.watch.beat as watch_beat       # the injectors' heartbeat directory (SEC3, WCH1)
     monkeypatch.setattr(watch_beat, "_INJECTORS_DIR", home / "injectors")
+    import glorfindel.gate_exceptions as gate_exceptions   # PRT3: the gate's exceptions, the watch's state
+    monkeypatch.setattr(gate_exceptions, "STORE", home / "gate_exceptions.json")
+    monkeypatch.setattr(gate_exceptions, "JOURNAL", home / "gate_exceptions.jsonl")
+    monkeypatch.setattr(gate_exceptions, "_UNREADABLE_SAID", set())
     import glorfindel.enquiry.evolutions as evolutions   # ENQ3: the store of the enquiry base's evolutions
     monkeypatch.setattr(evolutions, "MAGASIN", home / "enquiry" / "knowledge.sqlite")
     try:
