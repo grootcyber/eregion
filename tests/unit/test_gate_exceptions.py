@@ -382,9 +382,22 @@ NEVER = [
     (CRON, "/usr/bin/cp -t /srv/www /etc/ssh/ssh_host_rsa_key"), (CRON, "/usr/bin/tar xzf /srv/in/a.tgz -C /etc"),
     (CRON, "/usr/bin/cp -a /srv/x /var/spool/cron/crontabs/root"), (CRON, "/usr/bin/cp /srv/x /boot/grub/grub.cfg"),
     (CRON, "/usr/bin/cat /var/mail/root"), (CRON, "/usr/bin/tar -xzf /srv/x.tgz -C /"),
-    # journalctl: never (ADM1's « logs »; the bench's false alarm of 29/11 waits for Jonathan's word), in any shape
-    (CRON, "/usr/bin/journalctl"), (CRON, "/usr/bin/journalctl --rotate"), (CRON, "/usr/bin/journalctl --vacuum-size=500M"),
-    (CRON, "/usr/bin/journalctl --vacuum-files=5"), (CRON, "/usr/bin/journalctl --rotate --vacuum-time=1s"),
+    # journalctl: its narrow form only, each value at its floor (PRT3c, Jonathan 30/11); anything else, a card
+    (CRON, "/usr/bin/journalctl"), (CRON, "/usr/bin/journalctl --rotate"), (CRON, "/usr/bin/journalctl --rotate --vacuum-time=1s"),
+    (CRON, "/usr/bin/journalctl --vacuum-time=1s"), (CRON, "/usr/bin/journalctl --vacuum-time=14"),
+    (CRON, "/usr/bin/journalctl --vacuum-time=23h"), (CRON, "/usr/bin/journalctl --vacuum-time=14dd"),
+    (CRON, "/usr/bin/journalctl --vacuum-time=+14d"), (CRON, "/usr/bin/journalctl --vacuum-time=14D"),
+    (CRON, "/usr/bin/journalctl --vacuum-size=1K"), (CRON, "/usr/bin/journalctl --vacuum-size=9M"),
+    (CRON, "/usr/bin/journalctl --vacuum-size=500"), (CRON, "/usr/bin/journalctl --vacuum-size=10m"),
+    (CRON, "/usr/bin/journalctl --vacuum-files=1"), (CRON, "/usr/bin/journalctl --vacuum-files=0"),
+    (CRON, "/usr/bin/journalctl --vacuum-files="), (CRON, "/usr/bin/journalctl --vacuum-time=14d --vacuum-time=14d"),
+    (CRON, "/usr/bin/journalctl --rotate --rotate --vacuum-time=14d"), (CRON, "/usr/bin/journalctl --rotate=1 --vacuum-time=14d"),
+    (CRON, "/usr/bin/journalctl -D /srv/j --vacuum-time=14d"), (CRON, "/usr/bin/journalctl -M x --vacuum-time=14d"),
+    (CRON, "/usr/bin/journalctl --root=/srv --vacuum-time=14d"), (CRON, "/usr/bin/journalctl --image=/srv/x.img --vacuum-time=14d"),
+    (CRON, "/usr/bin/journalctl --vacuum-time=14d --flush"), (CRON, "/usr/bin/journalctl --vacuum-time=14d -q"),
+    (CRON, "/usr/sbin/journalctl --vacuum-time=14d"), (CRON, "/sbin/journalctl --vacuum-time=14d"),
+    (CRON, "/usr/local/bin/journalctl --vacuum-time=14d"), (CRON, "/srv/journalctl --vacuum-time=14d"),
+    (CRON, "/usr/bin/journalctl  --vacuum-time=14d"),
     # /usr's aliases on a merged /usr, and what runs as root later (review of PRT3, tour 5)
     (CRON, "/usr/bin/cp /srv/x /bin/tar"), (CRON, "/usr/bin/cp /srv/x /sbin/sshd"), (CRON, "/usr/bin/cp -t /bin /srv/x"),
     (CRON, "/usr/bin/cp /srv/x /lib/udev/rules.d/99-x.rules"), (CRON, "/usr/bin/cp /srv/x /lib/tmpfiles.d/x.conf"),
@@ -1022,18 +1035,53 @@ def test_the_systems_own_trees_are_refused_as_a_source_and_as_a_destination(tree
     assert not allowed_path(f"{tree}/x") and not admitted(f"/usr/bin/cp /srv/x {tree}/x")
 
 
-def test_the_benchs_real_false_alarm_journalctl_vacuum_stays_a_card_until_jonathans_word():
-    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron is in ADM1's « logs » — a command of its
-    sensitive list is never excepted (Jonathan, 30/11). Three « False alarm » propose nothing; it stays a card."""
+def test_the_benchs_real_false_alarm_journalctl_vacuum_has_a_motif_three_false_alarms_propose():
+    """The bench VM of 29/11: `sudo journalctl --vacuum-time=14d` by cron, without a terminal. Under its narrow form
+    and above its floor, ADM1's « logs » no longer holds it for the motif (PRT3c, Jonathan 30/11, « forme étroite +
+    plancher »): three « False alarm » propose an exception on its exact line."""
     from glorfindel.gate_allowlist import PROGRAMS, admitted
-    assert "journalctl" not in PROGRAMS and not admitted("/usr/bin/journalctl --vacuum-time=14d")
+    bench = "/usr/bin/journalctl --vacuum-time=14d"
+    assert "journalctl" in PROGRAMS and admitted(bench)
     clock, graph = _Clock(), _Graph()
     gate = DecisionGate(clock=clock)
     for n in (1, 2, 3):
-        state, _why, _w = _night(gate, clock, graph, n, command="/usr/bin/journalctl --vacuum-time=14d")
-        assert state is not None and "motif" not in _cards("low_confidence")[-1]
+        state, _why, _w = _night(gate, clock, graph, n, command=bench)
+        assert state is not None and _cards("low_confidence")[-1]["motif"]["command"] == bench
         _false_alarm(_cards("low_confidence")[-1]["id"])
-    assert gx.refresh() == 0 and not _cards(gx.PROPOSAL_TYPE)
+    assert gx.refresh() == 1
+    (card,) = _cards(gx.PROPOSAL_TYPE)
+    assert card["gate_exception"]["command"] == bench and len(card["gate_exception"]["cards"]) == 3
+
+
+@pytest.mark.parametrize("command", [
+    "/usr/bin/journalctl --vacuum-time=14d", "/bin/journalctl --vacuum-time=14d", "/usr/bin/journalctl --vacuum-time=1d",
+    "/usr/bin/journalctl --vacuum-time=24h", "/usr/bin/journalctl --vacuum-time=1440min", "/usr/bin/journalctl --vacuum-time=2w",
+    "/usr/bin/journalctl --vacuum-time=1M", "/usr/bin/journalctl --vacuum-time=1y", "/usr/bin/journalctl --vacuum-time=86400s",
+    "/usr/bin/journalctl --vacuum-time=14days", "/usr/bin/journalctl --vacuum-size=10M", "/usr/bin/journalctl --vacuum-size=10240K",
+    "/usr/bin/journalctl --vacuum-size=1G", "/usr/bin/journalctl --vacuum-files=2", "/usr/bin/journalctl --vacuum-files=5",
+    "/usr/bin/journalctl --rotate --vacuum-time=14d", "/usr/bin/journalctl --vacuum-time=14d --rotate",
+    "/usr/bin/journalctl --vacuum-time=14d --vacuum-size=500M --vacuum-files=5 --rotate",
+])
+def test_journalctls_narrow_form_at_its_floor_has_a_motif(command):
+    assert gx.motif_of(_line(CRON, command, account="admin")) is not None
+
+
+@pytest.mark.parametrize("listed", ["journalctl", "VACUUM-TIME", "14d"])
+def test_the_clients_sensitive_list_still_holds_journalctls_narrow_form(listed, monkeypatch):
+    """`expected_sudo.sensitive_commands` names the command: no motif, « logs » aside or not (PRT3c)."""
+    cfg = SimpleNamespace(expected_sudo=SimpleNamespace(sensitive_commands=[listed]))
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda *a, **k: cfg)
+    assert gx.motif_of(_line(CRON, "/usr/bin/journalctl --vacuum-time=14d")) is None
+
+
+def test_logs_is_set_aside_for_journalctls_narrow_form_only_adm1s_cards_unchanged():
+    """The motif's reading only: any other line of « logs » stays sensitive, and ADM1's card still says « logs »."""
+    from glorfindel import expected_sudo
+    assert not gx._sensitive("/usr/bin/journalctl --vacuum-time=14d")
+    for command in ("/usr/bin/rm -rf /var/log/x", "/usr/bin/journalctl --vacuum-time=1s",
+                    "/usr/bin/journalctl --vacuum-time=14d --file=/srv/x", "/usr/sbin/journalctl --vacuum-time=14d"):
+        assert gx._sensitive(command), command
+    assert expected_sudo.sensitive("/usr/bin/journalctl --vacuum-time=14d") == "logs"
 
 
 def test_the_program_word_keeps_its_directories_bin_and_sbin_stay_programs():

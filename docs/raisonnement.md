@@ -1607,8 +1607,10 @@ qui le traite.
 - **La routine sudo de la VM du banc** : AUD1 tire sur une tâche cron de bree
   (`sudo journalctl --vacuum-time=14d`). Un instantané a été proposé à 35 %, et jugé « wrong · false
   alarm ». Fait par PRT3 (#1308, PR #1314) : une exception proposée après 3 fausses alertes, pour 7 jours, sur la
-  ligne exacte d'une liste blanche. Cette ligne-ci n'en aura pas : `journalctl --vacuum-*` est dans la catégorie
-  « logs » d'ADM1, jamais exceptée ; elle reste une carte jusqu'au mot de Jonathan.
+  ligne exacte d'une liste blanche. Cette ligne-ci en a une depuis PRT3c (#1353 ; Jonathan, 30/11, « forme
+  étroite + plancher ») : `journalctl` est admis sous sa seule forme étroite (`--vacuum-time=`, `--vacuum-size=`,
+  `--vacuum-files=`, `--rotate`, rien d'autre), chaque valeur au-dessus d'un plancher (un jour, 10M, 2 fichiers) ;
+  la catégorie « logs » d'ADM1 ne la retient plus pour le motif seul, la liste sensible du client tient toujours.
 - **Une détection T1041 non attribuée au début de chaque run** : une exfiltration, à 35 %, attribuée ni
   à bree ni à gondolin, apparaît juste avant T1486, aux runs du 28/11 et du 29/11. La préparation du
   scénario réveille une règle réseau. À creuser : aucun lot encore.

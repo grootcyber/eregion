@@ -211,6 +211,7 @@ def test_no_list_expects_nobody():
     ("/usr/bin/rm -f /var/log/auth.log", "logs"),
     ("/bin/sh -c > /var/log/syslog", "logs"),
     ("/usr/bin/journalctl --vacuum-time=1s", "logs"),
+    ("/usr/bin/journalctl --vacuum-time=14d", "logs"),      # ADM1's card unchanged: only the gate's motif sets it aside
     ("/usr/bin/tee -a /root/.ssh/authorized_keys", "ssh_keys"),
     ("/usr/bin/vi /etc/pam.d/sshd", "pam"),
     ("/usr/bin/tee /etc/ld.so.preload", "preload"),

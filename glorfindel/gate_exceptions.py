@@ -15,10 +15,11 @@ rule gives one** (`sudo-privilege-escalation`, T1548.003, a row whose emitter is
   that open no shell and run none); only the options its entry lists (never one that takes a program); every
   argument an absolute path under an allowed root (`gate_allowlist.ALLOWED_ROOTS`: the data and the backups), never in a tree of the system; an option's value never
   starting with « - » nor holding « : », « @ » or « = »; never a script — the line does not say what it does;
-  never ``journalctl``: the bench's real false alarm of 29/11, ``journalctl --vacuum-time=14d``, is in ADM1's
-  « logs », and stays a card until Jonathan says otherwise;
+  ``journalctl`` under its narrow form only, each value at its floor (`gate_allowlist.journal_vacuum`, PRT3c):
+  the bench's real false alarm of 29/11, ``journalctl --vacuum-time=14d`` by cron, has a motif;
 - **ADM1's sensitive list** (`expected_sudo.sensitive`, the config's `sensitive_commands`; the config unreadable,
-  no motif) holds behind it, a defense more;
+  no motif) holds behind it, a defense more — its « logs » aside for journalctl's narrow form only (Jonathan,
+  30/11, « forme étroite + plancher »), the client's list and every other category kept;
 - **the whole message** is ASCII, with no blank but the space, no two spaces together.
 **Only a date may change**: ``YYYYMMDD``, ``YYYY-MM-DD`` or ``YYYYMMDDHHMM``, a valid one, in the last part of a
 path, read ``<date>``; everything else — the VM, the rule, the account, sudo's fields, the command, any other number —
@@ -193,12 +194,17 @@ def _sensitive(command: str) -> bool:
     """ADM1's list — a root shell, the shipped categories, the config's `sensitive_commands`: never excepted
     (decision of Jonathan, 30/11, « Jamais »). The config unreadable: sensitive, the safe side."""
     from glorfindel import expected_sudo
+    from glorfindel.gate_allowlist import journal_vacuum
     try:
         from glorfindel.config import load_glorfindel_config
         extra = load_glorfindel_config().expected_sudo.sensitive_commands
     except Exception:
         return True
     category = expected_sudo.sensitive(command, extra)
+    if category == "logs" and journal_vacuum(command):
+        # PRT3c (Jonathan, 30/11, « forme étroite + plancher »): « logs » no longer holds journalctl's narrow form,
+        # for the motif only; every other category, and the client's list, still does.
+        category = expected_sudo.sensitive(command, extra, skip=("logs",))
     return category is not None
 
 
