@@ -53,7 +53,7 @@ lecteurs passent ces frontières, et la règle de compatibilité dépend d'eux :
 | Qui | Exemple | Ce qui compte |
 |---|---|---|
 | un autre composant, à la même version | Annatar écrit une ligne de signal, la watch du même hôte la lit | rien ne casse dans le dépôt : un test de parité suffit |
-| un autre hôte, à une autre version | Imladris déployé d'abord, Orodruin ensuite (`infra/orodruin/README.md:79-82`, « Le passage ») | un lecteur plus récent lit un écrit plus ancien ; un lecteur plus ancien refuse fermé, et le dit |
+| un autre hôte, à une autre version | Imladris (anciennement H0) déployé d'abord, Orodruin ensuite (`infra/orodruin/README.md:79-82`, « Le passage ») | un lecteur plus récent lit un écrit plus ancien ; un lecteur plus ancien refuse fermé, et le dit |
 | une bibliothèque publique épinglée | Atomic Red Team, Stratus Red Team, appelés par `engine_ref` | l'identifiant est le leur ; l'épingle (`PIN`) tient leur contrat, pas le nôtre |
 | un opérateur ou un client | un scénario écrit à la main, la couverture lue dans la console | ce qu'il a écrit hier se lit encore demain, ou on lui dit pourquoi |
 | un contributeur | un adaptateur de fournisseur, une source de détection | une signature stable, une doc qui dit la vraie signature |
