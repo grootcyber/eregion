@@ -484,8 +484,10 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   **Une action d'un autre incident refait sauter le disjoncteur** : une nouvelle alerte. **Refuser**
   (acquitter, un verdict) laisse les cartes à l'humain : rien n'est rendu.
 
-  **Une carte liée à son déclenchement** (DJA1b) : la carte porte l'identifiant du déclenchement qui l'a
-  retenue (`breaker.trip`). Approuvée alors qu'un autre déclenchement s'est ouvert depuis (réarmé puis
+  **Une carte liée à son déclenchement** (DJA1b) : la carte porte l'identifiant du dernier déclenchement qui
+  l'a retenue (`breaker.trip`) — retenu de nouveau sur la même VM pour le même incident, après un réarmement,
+  le pli de la carte (`escalations.record`) la fait nommer le déclenchement en cours et réécrit son texte :
+  une carte par VM et par incident, approuvable sous le déclenchement ouvert. Approuvée alors qu'un autre déclenchement s'est ouvert depuis (réarmé puis
   resauté, ou resauté par un autre incident), elle fait partir sa propre action, approuvée, mais **ne rend
   rien** à l'incident du nouveau déclenchement, et le dit dans la réponse de l'approbation
   (`verification.breaker`, le toast de la console, le reçu de la file). Ses autres actions retenues ne
@@ -503,7 +505,8 @@ Un prérequis avant toute VM hors du banc, comme FS1 (23/11). Le code : `glorfin
   toujours. Un fichier illisible est réécrit, ses deux comptes sautés (ils se réarment 15 min après) ; les
   incidents rendus et la liste des cartes déjà tentées sont perdus avec lui : l'alerte et chaque carte de ce
   déclenchement le disent, « the breaker's state was unreadable: a new approval is needed » (DJA1b,
-  `UNREADABLE_WORDS`). Le défaut reste fermé : rien ne reprend seul, une carte d'avant ne rend rien, seule
+  `UNREADABLE_WORDS`) ; l'alerte est celle de tout le parc, « the real and the exercises », même quand une
+  action d'exercice a lu l'état, puisque les deux comptes sont sautés. Le défaut reste fermé : rien ne reprend seul, une carte d'avant ne rend rien, seule
   l'approbation d'une carte du nouveau déclenchement rend son incident. Un
   fichier absent alors qu'un déclenchement est attesté (sa marque, ou une carte qu'il a retenue encore
   ouverte) est un déclenchement, recommencé maintenant. Un état qui ne s'écrit pas : rien ne part seul tant

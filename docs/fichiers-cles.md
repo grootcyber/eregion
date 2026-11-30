@@ -852,8 +852,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 (`locks/action_breaker.lock`), par la watch (le compte, la reprise) et la console (une carte
                                 approuvée) ; illisible, il retient, et il est réécrit sauté, ses incidents rendus et
                                 `tried` perdus : une nouvelle approbation est demandée (DJA1b). Le `trip` a un `id` :
-                                une carte `action_breaker` le porte (`breaker.trip`, avec `breaker.envelope`, le compte
-                                qui l'a retenue), et n'est approuvée pour son incident que sous ce même déclenchement
+                                une carte `action_breaker` porte celui du dernier déclenchement qui l'a retenue
+                                (`breaker.trip`, mis à jour quand elle se replie ; avec `breaker.envelope`, le compte qui
+                                l'a retenue), et ne rend son incident que sous ce même déclenchement
   action_breaker.tripped      → DJA1 : la marque d'un déclenchement, écrite quand il saute, retirée au réarmement — le
                                 fichier ci-dessus absent alors qu'elle est là : un déclenchement, jamais un compte nul
   log_freshness.json          → LOGF1 (#1183) : la fraîcheur des journaux (`glorfindel/log_freshness.py`) — read_at,

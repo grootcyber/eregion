@@ -311,6 +311,9 @@ def _held_reason(action: str, confidence: float, v: Verdict, m: dict) -> str:
             "re-arms 15 min after it tripped; if the burst goes on, it trips again after 5 more, with a new alert.")
 
 
+_SUSPENDED_BOTH = ("the disruptive autonomy of the real and of the exercises is suspended on the whole fleet, "
+                   "critical objects included")
+
 _ALERT_STEPS = (
     "Read the cards 'held: action breaker': a rule too wide, false positives in series or a loop make a "
     "burst; a real attack too.",
@@ -322,9 +325,12 @@ _ALERT_STEPS = (
 
 
 def _alert_reason(trip: dict, env: str) -> str:
-    return (f"Action breaker of {_said_env(env)} tripped at {_hm(trip['at'])} UTC: {trip.get('why') or ''} "
-            f"{_suspended(env)[0].upper()}{_suspended(env)[1:]}: every new isolation or block of "
-            f"{_said_env(env)} becomes a card 'held: action breaker'. The snapshot still goes alone, under the "
+    both = str(trip.get("id") or "").endswith("-u")      # DJA1b: a state read unreadable trips both counts
+    who = "the real and the exercises" if both else _said_env(env)
+    stops = (_SUSPENDED_BOTH if both else _suspended(env))
+    return (f"Action breaker of {who} tripped at {_hm(trip['at'])} UTC: {trip.get('why') or ''} "
+            f"{stops[0].upper()}{stops[1:]}: every new isolation or block of "
+            f"{who} becomes a card 'held: action breaker'. The snapshot still goes alone, under the "
             "VM's mode. Approving a held card (it is real) gives its incident alone its autonomy back (the same "
             "rule, the same source). The breaker re-arms 15 min after it tripped, whatever happens; if the burst "
             "goes on, at most 5 more go alone before it trips again, with a new alert.")
@@ -364,7 +370,7 @@ class Breaker:
         for line in lines:
             self._say(line)
         if alert:
-            self._alert(alert, env)
+            self._alert(alert, REAL if str(alert.get("id") or "").endswith("-u") else env)
         return v
 
     def _judged(self, now: float, m: dict, vm: str, action: str, env_name: str, lines: list) -> tuple:
@@ -432,7 +438,8 @@ class Breaker:
         _save(state)
         lines.append(f"action breaker: state unreadable ({why}) — held tripped, '{action}' on {vm} held")
         trip = dict(state["envelopes"][env_name]["trip"])
-        return Verdict(ok=False, why=said_why, envelope=env_name, trip=trip), trip
+        alert = dict(state["envelopes"][REAL]["trip"])  # DJA1b: both counts tripped — the whole fleet's alert
+        return Verdict(ok=False, why=said_why, envelope=env_name, trip=trip), alert
 
     def _unwritten(self, why: str, now: float, m: dict, vm: str, action: str, env_name: str,
                    lines: list) -> tuple:

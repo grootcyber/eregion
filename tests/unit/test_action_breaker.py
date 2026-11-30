@@ -1012,3 +1012,37 @@ def test_to_judge_and_the_page_file_a_sentinel_card_with_the_real(breaker, clock
     run = lambda env: json.loads(js_engine.run(f"let _toJudge = {json.dumps(held)}; let _judgeHeld = '{env}';\n"  # noqa: E731
                                                + shown + "\nemit(JSON.stringify(_judgeShown().map(c => c.id)));"))
     assert (run("real"), run("exercise")) == (["s"], ["e"])
+
+
+def test_a_card_held_again_under_the_next_trip_names_it_and_gives_back(graph, breaker, clock, watch):
+    """M8872 (DJA1b, review): the same incident held again on the same VM after the re-arm folds into its card,
+    which then names the trip open now — approved, it gives its incident back, never « an earlier trip »."""
+    _tripped_with_cards(graph, clock)                                 # trip 1: vm-05, vm-06 held
+    [card] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(5)]
+    first = card["breaker"]["trip"]
+    clock.t += ab.WINDOW_S + 1                                         # re-armed …
+    for i in range(10, 15):                                            # … five alone
+        clock.t += 5
+        graph(_signal(i))
+    clock.t += 5
+    again = {**_signal(5), "signal_id": _signal(5)["signal_id"] + "-again"}
+    assert graph(again)["held_by"] == "breaker"                       # trip 2, the same VM and incident
+    [folded] = [c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(5)]
+    assert folded["id"] == card["id"] and folded["occurrences"] == 2
+    assert folded["breaker"]["trip"] == _trip_id() != first
+    assert ab.approved(folded).startswith(GIVEN)
+
+
+def test_an_unreadable_state_read_by_an_exercise_alerts_the_whole_fleet(breaker, clock):
+    """M8873, M8874 (DJA1b, review): both counts held tripped — the alert is the whole fleet's, even when an
+    exercise's action read the state: never titled « the exercises »."""
+    ab.state_path().parent.mkdir(parents=True, exist_ok=True)
+    ab.state_path().write_text("{not json")
+    v = breaker.admit(_vm(1), "isolate_vm", _ex())
+    assert not v.ok and v.envelope == "exercise"
+    [alert] = _of(ab.ALERT_TYPE)
+    label = escalations.escalation_label(alert)
+    assert alert["source"] == "real" and "whole fleet" in label and "the exercises" not in label
+    assert "Action breaker of the real and the exercises tripped" in alert["reason"]
+    assert "the exercises keep their own count" not in alert["reason"]
+    assert ab.UNREADABLE_WORDS in alert["reason"]

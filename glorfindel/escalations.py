@@ -585,6 +585,12 @@ def record(
                 material = material or rises or said
                 # SEC-A2: the card of the detections without a decision names the latest of them.
                 material = material or escalation_type == "undecided_detection"
+                # DJA1b: a breaker's card held again names the latest trip that held it — approved, it
+                # gives its incident back under the trip open now; its text says that trip's (a state read
+                # unreadable included).
+                if escalation_type == "action_breaker" and breaker:
+                    material = material or (e.get("breaker") or {}).get("trip") != breaker.get("trip")
+                    e["breaker"] = dict(breaker)
                 if rises:
                     e["severity"] = severity
                 if material:

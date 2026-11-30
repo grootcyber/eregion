@@ -6,8 +6,10 @@ perimeter, an unreadable state said. Each mutant takes a piece back: an exercise
 that gives back (M8852); the breaker's word never in the approval's answer (M8853); the exercises' alert said
 « the whole fleet » (M8854); Discord's fields without the perimeter (M8855); an unreadable state not said
 (M8856); the next card of that trip silent on it (M8857); a key given back in one count replaying a card of
-the other (M8858); TO JUDGE filing a sentinel's card with the exercises (M8859).
-M8848–M8859, measured by tests/unit/test_action_breaker.py.
+the other (M8858); TO JUDGE filing a sentinel's card with the exercises (M8859); after the review, a card
+held again keeping its first trip (M8872), an unreadable state's alert titled « the exercises » (M8873) or
+saying one count suspended (M8874).
+M8848–M8859, M8872–M8874, measured by tests/unit/test_action_breaker.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -61,6 +63,17 @@ MUTANTS = [
     ("M8859", "TO JUDGE files a sentinel's card with the exercises, by its source alone (DJA1b)", PAGE,
      "    && (c.breaker_envelope || (c.exercise ? 'exercise' : 'real')) === _judgeHeld);\n",
      "    && (c.exercise ? 'exercise' : 'real') === _judgeHeld);\n"),
+    ("M8872", "a card held again under the next trip keeps its first trip: its approval refused (DJA1b, review)",
+     ESCALATIONS,
+     "                    e[\"breaker\"] = dict(breaker)\n",
+     "                    pass\n"),
+    ("M8873", "an unreadable state read by an exercise titles its alert « the exercises » (DJA1b, review)", BREAKER,
+     "            self._alert(alert, REAL if str(alert.get(\"id\") or \"\").endswith(\"-u\") else env)\n",
+     "            self._alert(alert, env)\n"),
+    ("M8874", "the alert of an unreadable state says one count suspended, the other keeping its own (DJA1b, review)",
+     BREAKER,
+     "    both = str(trip.get(\"id\") or \"\").endswith(\"-u\")      # DJA1b: a state read unreadable trips both counts\n",
+     "    both = False\n"),
 ]
 
 TESTS = {
@@ -76,4 +89,7 @@ TESTS = {
     "M8857": f"{_T}test_an_unreadable_state_says_a_new_approval_is_needed_and_nothing_resumes",
     "M8858": f"{_T}test_a_key_given_back_in_one_count_never_replays_a_card_of_the_other",
     "M8859": f"{_T}test_to_judge_and_the_page_file_a_sentinel_card_with_the_real",
+    "M8872": f"{_T}test_a_card_held_again_under_the_next_trip_names_it_and_gives_back",
+    "M8873": f"{_T}test_an_unreadable_state_read_by_an_exercise_alerts_the_whole_fleet",
+    "M8874": f"{_T}test_an_unreadable_state_read_by_an_exercise_alerts_the_whole_fleet",
 }
