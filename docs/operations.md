@@ -3016,7 +3016,12 @@ exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
    « exercises cannot reach the model in this enquiry mode », et la watch le dit à son démarrage. 12 = les 4
    du réel + les 8 de l'exercice ; les 2 appels de plus vont à la place des basses, la place des graves reste
    4. Couper les tours de l'exercice rendrait la preuve du banc moins fidèle au réel. La ligne retirée après
-   le run, le plafond revient à 10. Contrôle, sans rien afficher d'autre :
+   le run, le plafond revient à 10. **La limite, à 12** : un exercice en `loop` remplit alors la place des
+   basses (8 appels sur 8), et une ordinaire réelle arrivée pendant sa décision devient une carte (les graves
+   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire :
+   `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=6` et `GLORFINDEL_MODEL_CALLS_PER_MIN=14` (6 + 8 ; deux appels gardés
+   aux ordinaires réelles). La variable atteint la watch par `docker-compose.yml`, qui la passe à la watch
+   seule, comme les autres `GLORFINDEL_MODEL_*`. Contrôle, sans rien afficher d'autre :
    `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env`
    rend 3. Puis
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
@@ -3840,7 +3845,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
-| La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | les exercices au plus 10 − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
+| La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
 | Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4) |
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
@@ -3860,13 +3865,13 @@ ci-dessous, « Le compte partagé »).
 dont 6 au plus pour les basses) est celui de toute la watch. Au run du 29/11, l'exercice l'a pris en
 entier : une détection réelle arrivée à ce moment aurait attendu. Désormais, un exercice (la même lecture
 que l'enveloppe : la fenêtre d'un injecteur **et** une zone `bench` ou `twin`) compte dans la place des
-basses, quelle que soit sa gravité, jamais dans celle des graves ; et il prend au plus 10 − la part du
-réel appels par minute. Le défaut, **4**, est la place des graves : la plus grande réserve d'une
+basses, quelle que soit sa gravité, jamais dans celle des graves ; et il prend au plus le plafond (10,
+`GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part du réel appels par minute. Le défaut, **4**, est la place des graves : la plus grande réserve d'une
 décision grave (PRT1). Avec lui, une grave réelle trouve toujours sa place à côté des exercices, quoi
-qu'ils aient pris, et c'est pourquoi c'est le plus petit défaut sûr. Une part plus large (de 5 à 9) se
+qu'ils aient pris, et c'est pourquoi c'est le plus petit défaut sûr. Une part plus large (de 5 au plafond − 1) se
 prend sur la place des basses de l'exercice, et garde aussi de la place aux ordinaires réelles : à 4, une
 ordinaire réelle partage la place des basses avec l'exercice, et peut devenir une carte s'il l'a remplie.
-Une valeur illisible, en dehors de 4 à 9, ou absente prend 4. Le réel prend toute la minute, sous les
+Une valeur illisible, en dehors de 4 au plafond − 1, ou absente prend 4. Le réel prend toute la minute, sous les
 bornes de PRT1. Un exercice réserve tous les appels qu'il peut faire (ses tirages et les tours de son
 enquête, jamais coupés) : la part n'est jamais dépassée, et une décision d'exercice plus grande que la part
 (en `loop`, 3 tirages et 5 tours, 8 appels, pour une part de 6) n'appelle jamais le modèle — une carte le

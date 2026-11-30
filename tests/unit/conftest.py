@@ -232,6 +232,7 @@ def hermetic_orodruin(tmp_path, monkeypatch):
     monkeypatch.setenv("EREGION_MODEL_SPEND_ROOT", str(tmp_path / "model-spend-runs"))
     monkeypatch.delenv("GLORFINDEL_MODEL_JOURNAL_DIR", raising=False)
     monkeypatch.delenv("GLORFINDEL_MODEL_REAL_CALLS_PER_MIN", raising=False)
+    monkeypatch.delenv("GLORFINDEL_MODEL_CALLS_PER_MIN", raising=False)
 
 
 @pytest.fixture(autouse=True)

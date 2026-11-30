@@ -15,7 +15,10 @@ lowered by its variable (M8515); a ceiling raised kept from the low class's room
 (M8516); an exercise that cannot reach the model never said (M8517), nor on a card at the start (M8518); the
 ceiling to set said wrong (M8519); its card that says « waits » and « widen the real's part » (M8520); the
 notice in a field of the gate, said by another call's thread (M8521); the ceiling's variable never read (M8522).
-M8436–M8443, M8487–M8494, M8515–M8522, measured by tests/unit/test_model_budget_share.py.
+From its third review (#1318): a variable of the model's budget left out of the watch's service in
+docker-compose.yml, set in host.env and never reaching the watch (M8547–M8553); the watch's start broken by the
+card of the exercises' reach (M8554).
+M8436–M8443, M8487–M8494, M8515–M8522, M8547–M8554, measured by tests/unit/test_model_budget_share.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -25,6 +28,7 @@ SPEND = "eregion_core/model_spend.py"
 MB = "glorfindel/model_budget.py"
 MJ = "glorfindel/model_journal.py"
 DISPATCH = "glorfindel/watch/dispatch.py"
+COMPOSE = "docker-compose.yml"
 
 _T = "tests/unit/test_model_budget_share.py::"
 
@@ -96,8 +100,8 @@ MUTANTS = [
      "        if share <= part:\n            return \"\"\n",
      "        if True:\n            return \"\"\n"),
     ("M8518", "the watch's start says it, but no card (PRT3b, review 2)", DISPATCH,
-     "            _dq.say_exercise_held(why, dry_run=dry_run)\n",
-     "            pass\n"),
+     "                _dq.say_exercise_held(why, dry_run=dry_run)\n",
+     "                pass\n"),
     ("M8519", "the ceiling to set said without the real's part: set so, the exercises still never fit (PRT3b, "
      "review 2)", DQ,
      "{CALLS_ENV} to at least {self.real_per_min + share}",
@@ -117,6 +121,37 @@ MUTANTS = [
     ("M8494", "an episode measured from its first hold: one card a minute during a campaign (PRT3b, review)", DQ,
      "            said.append(why)\n        self._ex_last_held = now\n",
      "            said.append(why)\n            self._ex_last_held = now\n"),
+    # The third review of PRT3b (#1318).
+    ("M8547", "GLORFINDEL_MODEL_CALLS_PER_MIN left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_CALLS_PER_MIN: ${GLORFINDEL_MODEL_CALLS_PER_MIN:-}\n", ""),
+    ("M8548", "GLORFINDEL_MODEL_REAL_CALLS_PER_MIN left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_REAL_CALLS_PER_MIN: ${GLORFINDEL_MODEL_REAL_CALLS_PER_MIN:-}\n", ""),
+    ("M8549", "GLORFINDEL_MODEL_JOURNAL_DIR left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_JOURNAL_DIR: ${GLORFINDEL_MODEL_JOURNAL_DIR:-}\n", ""),
+    ("M8550", "GLORFINDEL_MODEL_REAL_USD_PER_DAY left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_REAL_USD_PER_DAY: ${GLORFINDEL_MODEL_REAL_USD_PER_DAY:-}\n", ""),
+    ("M8551", "GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY: ${GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY:-}\n", ""),
+    ("M8552", "GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN left out of the watch's service: set in host.env, it never reaches the watch "
+     "(PRT3b, review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN: ${GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN:-}\n", ""),
+    ("M8553", "the part of a VM and the price of an unknown call left out of the watch's service (PRT3b, "
+     "review 3)", COMPOSE,
+     "      GLORFINDEL_MODEL_VM_USD_PER_DAY: ${GLORFINDEL_MODEL_VM_USD_PER_DAY:-}\n"
+     "      GLORFINDEL_MODEL_UNKNOWN_CALL_USD: ${GLORFINDEL_MODEL_UNKNOWN_CALL_USD:-}\n", ""),
+    ("M8554", "the card of the exercises' reach not guarded: a disk full keeps the watch from starting (PRT3b, "
+     "review 3)", DISPATCH,
+     "            try:                            # the watch always starts: a card that cannot be written is said\n"
+     "                _dq.say_exercise_held(why, dry_run=dry_run)\n"
+     "            except Exception as exc:\n"
+     "                console.print(f\"[bold red]exercises' reach: card not recorded \"\n"
+     "                              f\"({_esc_markup(type(exc).__name__)})[/bold red]\")\n",
+     "            _dq.say_exercise_held(why, dry_run=dry_run)\n"),
 ]
 TESTS = {
     "M8436": f"{_T}test_the_exercise_never_takes_the_graves_room_a_real_grave_finds_it_beside_a_real_ordinary",
@@ -143,4 +178,6 @@ TESTS = {
     "M8520": f"{_T}test_the_card_of_an_exercise_too_large_says_the_ceiling_to_set_never_to_wait",
     "M8521": f"{_T}test_the_notice_of_an_exercise_held_is_said_by_its_own_call_never_by_another_s_thread",
     "M8522": f"{_T}test_a_ceiling_raised_lets_an_exercise_of_loop_through_and_the_real_grave_keeps_its_room",
+    **{f"M{n}": f"{_T}test_each_variable_of_the_model_s_budget_reaches_the_watch_alone" for n in range(8547, 8554)},
+    "M8554": f"{_T}test_the_start_never_breaks_on_the_card_of_the_exercises_reach",
 }

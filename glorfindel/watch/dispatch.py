@@ -61,7 +61,11 @@ class Dispatcher:
         why = self._decision_gate.unreachable()
         if why:
             console.print(f"[bold red]{_esc_markup(why)}[/bold red]")
-            _dq.say_exercise_held(why, dry_run=dry_run)
+            try:                            # the watch always starts: a card that cannot be written is said
+                _dq.say_exercise_held(why, dry_run=dry_run)
+            except Exception as exc:
+                console.print(f"[bold red]exercises' reach: card not recorded "
+                              f"({_esc_markup(type(exc).__name__)})[/bold red]")
 
     def _say_breaker(self, line: str) -> None:
         """DJA1: what the breaker of the actions says — trips, holds, re-arms — in the journal, bold."""

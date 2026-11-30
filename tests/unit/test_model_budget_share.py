@@ -578,3 +578,39 @@ def test_the_notice_of_an_exercise_held_is_said_by_its_own_call_never_by_another
     t.start()
     t.join(5)
     assert who == ["exercise"]
+
+
+# ── The third review of PRT3b (#1318): the variables reach the watch, its start never broken by a card ──
+
+_WATCH_VARS = ("GLORFINDEL_MODEL_CALLS_PER_MIN", "GLORFINDEL_MODEL_REAL_CALLS_PER_MIN", "GLORFINDEL_MODEL_JOURNAL_DIR",
+               "GLORFINDEL_MODEL_REAL_USD_PER_DAY", "GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY",
+               "GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN", "GLORFINDEL_MODEL_VM_USD_PER_DAY",
+               "GLORFINDEL_MODEL_UNKNOWN_CALL_USD")
+
+
+@pytest.mark.parametrize("name", _WATCH_VARS)
+def test_each_variable_of_the_model_s_budget_reaches_the_watch_alone(name):
+    """M8547–M8553: the watch's service lists its variables one by one (no env_file: the .env only
+    substitutes) — each budget variable there, `${NAME:-}`, and in no other service."""
+    import yaml
+    from pathlib import Path
+    compose = yaml.safe_load((Path(__file__).resolve().parents[2] / "docker-compose.yml").read_text())["services"]
+    assert {svc for svc, s in compose.items() if name in (s.get("environment") or {})} == {"watch"}
+    assert compose["watch"]["environment"][name] == "${" + name + ":-}"
+
+
+def test_the_start_never_breaks_on_the_card_of_the_exercises_reach(monkeypatch):
+    """M8554: the card of an exercise that cannot reach the model, not written (a disk full) — the watch starts
+    all the same, and says the card was not recorded."""
+    from glorfindel.watch.dispatch import Dispatcher
+
+    def full(**kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setenv("GLORFINDEL_ENQUIRY", "loop")
+    monkeypatch.setattr(escalations, "record", full)
+    console = MagicMock()
+    Dispatcher(console, threading.Lock(), MagicMock(), dry_run=False,
+               show_signal=lambda s: None, show_decision=lambda s, d: None)
+    said = " ".join(str(c.args[0]) for c in console.print.call_args_list)
+    assert _LOOP_NEEDS in said and "card not recorded (OSError)" in said

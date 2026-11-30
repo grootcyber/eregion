@@ -523,9 +523,10 @@ flowchart LR
   du code), une ordinaire devient une carte ; la limite encore, toute grave par le chemin du code.
 - **La part du réel dans la minute (PRT3b, #1316).** Au run du 29/11, l'exercice a pris tout le plafond
   par minute. Un exercice (la lecture de l'enveloppe, `model_budget.envelope_of`) compte désormais dans la
-  place des basses, quelle que soit sa gravité, jamais dans celle des graves, et prend au plus 10 − la part
-  du réel appels par minute (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut : la place des graves, la
-  plus grande réserve d'une décision grave ; de 4 à 9). Une grave réelle trouve toujours sa place à côté
+  place des basses, quelle que soit sa gravité, jamais dans celle des graves, et prend au plus le plafond
+  (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part du réel appels par minute
+  (`GLORFINDEL_MODEL_REAL_CALLS_PER_MIN`, 4 par défaut : la place des graves, la plus grande réserve d'une
+  décision grave ; de 4 au plafond − 1). Une grave réelle trouve toujours sa place à côté
   des exercices ; le réel prend toute la minute, sous les bornes de PRT1. Un exercice réserve tous les
   appels qu'il peut faire, jamais coupés : la part n'est jamais dépassée, et une décision plus grande
   qu'elle est une carte qui dit le plafond à poser (en `loop`, 8 appels pour une part de 6 : la watch le dit
@@ -538,7 +539,7 @@ flowchart LR
 flowchart LR
     D["une décision<br/>qui demande sa place"] --> X{"un exercice ?<br/>(fenêtre et zone<br/>bench ou twin)"}
     X -->|"non : le réel"| P1["les bornes de PRT1 :<br/>10 par minute, 6 pour les basses,<br/>4 pour les graves"]
-    X -->|"oui"| E{"dans la place des basses (6),<br/>quelle que soit sa gravité,<br/>et au plus 10 − la part du réel (4)"}
+    X -->|"oui"| E{"dans la place des basses (6),<br/>quelle que soit sa gravité,<br/>et au plus le plafond (10) − la part du réel (4)"}
     E -->|"place"| P1
     E -->|"pleine"| H["grave : attend sa file ;<br/>basse : une carte ;<br/>une carte par épisode"]
     P1 --> M["l'appel au modèle"]

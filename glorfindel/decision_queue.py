@@ -114,7 +114,7 @@ DEDUP_WINDOW_S = 300.0
 MODEL_CALLS_PER_MIN = 10
 LOW_CALLS_PER_MIN = 6
 # PRT3b (#1316): the calls of each minute the exercises never take — at least the graves' room (the exercise
-# counts in the low class's): 4 by default, up to MODEL_CALLS_PER_MIN − 1.
+# counts in the low class's): 4 by default, up to the ceiling (10, CALLS_ENV) − 1.
 REAL_CALLS_ENV = "GLORFINDEL_MODEL_REAL_CALLS_PER_MIN"
 # PRT3b: the ceiling of calls a minute may be raised, never lowered — in `loop`, an exercise's decision needs its
 # draws and its enquiry's turns (3 + 5 = 8), above the exercises' part at 10 (6).
@@ -791,7 +791,8 @@ _SHARE_STEPS = (
     "empties.",
     "A low exercise detection held has its card undecided_detection (\"exercise beyond its part of the "
     "ceiling\"); a grave one waits in its queue.",
-    "Widen the real's part if that is wanted: GLORFINDEL_MODEL_REAL_CALLS_PER_MIN (from 4 to 9), then restart "
+    "Widen the real's part if that is wanted: GLORFINDEL_MODEL_REAL_CALLS_PER_MIN (from 4 to the ceiling - 1, "
+    "the ceiling 10 or GLORFINDEL_MODEL_CALLS_PER_MIN), then restart "
     "the watch (docs/operations.md, the model's budget in the watch).",
 )
 
