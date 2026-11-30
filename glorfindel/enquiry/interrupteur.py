@@ -32,6 +32,13 @@ counted when it ends (`calls_made`, from the state's `enquete.appels`). Each tur
 `completion_with_tool`, so through the breaker in dollars; a turn refused stops the enquiry, and `decide`
 takes the code's path.
 
+**The learned states, shown to the model** (ENQ6b, #1349): ``GLORFINDEL_ENQUIRY_LEARNED``, the operator's too —
+``off`` (the default, unset or empty): the model is shown the seed, to the byte, whatever the base learned;
+``on``: in ``loop`` only, the sheet shown to the enquiry's turns and to `decide` carries each hypothesis's
+learned state, the line that sums up the bench's and the human verdicts' lessons, and the client's layer in
+force for this VM and this rule (`appris_modele.py`). Switched on after the harness's session and Jonathan's
+end-to-end run only. Any other value is refused at the start, like the switch.
+
 This module loads nothing of the loop: `agent.py` and the gate import it alone; the loop's modules are
 imported only once the switch says ``loop``, and a cycle carries an enquiry (`state["enquete"]`).
 """
@@ -47,6 +54,8 @@ T_SWITCH, N_SWITCH = "GLORFINDEL_ENQUIRY_T_S", "GLORFINDEL_ENQUIRY_N"
 # Q2 (23/11), kept by Jonathan on 24/11 after the harness's session (§9.5): the module's docstring says why.
 N_DEFAUT, T_DEFAUT = 4, 30.0
 N_BORNES, T_BORNES = (1, 8), (5.0, 120.0)
+LEARNED_SWITCH = "GLORFINDEL_ENQUIRY_LEARNED"
+OFF, ON = "off", "on"
 
 
 class Refuse(ValueError):
@@ -75,6 +84,17 @@ def boucle(env=None) -> bool:
     return mode(env) == LOOP
 
 
+def appris(env=None) -> bool:
+    """``GLORFINDEL_ENQUIRY_LEARNED`` says ``on`` (unset, empty or ``off``: the seed alone) — anything else
+    raises `Refuse`."""
+    raw = (os.environ if env is None else env).get(LEARNED_SWITCH)
+    value = raw.strip() if isinstance(raw, str) else ""
+    if value in ("", OFF, ON):
+        return value == ON
+    raise Refuse(f"{LEARNED_SWITCH}={_shown(raw)!r} refused: {OFF} (the default, the model is shown the seed) "
+                 f"or {ON} (the learned states shown to the model) — no other value is read as one of the two")
+
+
 def _borne(env, name: str, default, bornes, kind):
     raw = (os.environ if env is None else env).get(name)
     if not isinstance(raw, str) or not raw.strip():
@@ -100,13 +120,15 @@ def t(env=None) -> float:
 
 
 def verifier(env=None) -> str:
-    """What the start says of the switch: "" in ``fixed``; in ``loop``, the switch, T and N. Raises
-    `Refuse` on a value that is none of theirs — the switch, T or N."""
+    """What the start says of the switch: "" in ``fixed``; in ``loop``, the switch, T and N (and the learned
+    states, when on). Raises `Refuse` on a value that is none of theirs — the switch, T, N or the learned one."""
+    learned = appris(env)
     if mode(env) == FIXED:
         n(env), t(env)
         return ""
     return (f"{SWITCH}={LOOP} : la boucle de l'enquête — au plus {n(env)} lecture(s) choisies par le modèle, "
-            f"en {t(env):g} s, les obligatoires de la fiche d'abord")
+            f"en {t(env):g} s, les obligatoires de la fiche d'abord"
+            + (f" · {LEARNED_SWITCH}={ON}: the learned states shown to the model" if learned else ""))
 
 
 def refuser(console) -> None:

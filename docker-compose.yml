@@ -228,6 +228,10 @@ services:
       GLORFINDEL_ENQUIRY: ${GLORFINDEL_ENQUIRY:-}
       GLORFINDEL_ENQUIRY_T_S: ${GLORFINDEL_ENQUIRY_T_S:-}
       GLORFINDEL_ENQUIRY_N: ${GLORFINDEL_ENQUIRY_N:-}
+      # ENQ6b (#1349) : vide ou « off » (le défaut), le modèle voit la graine, à l'octet ; « on », en « loop »
+      # seulement, la fiche montrée porte les états appris et la couche du client de la VM. Allumé après la
+      # séance du harnais et le run de Jonathan. Toute autre valeur : la watch ne démarre pas. À la watch seule.
+      GLORFINDEL_ENQUIRY_LEARNED: ${GLORFINDEL_ENQUIRY_LEARNED:-}
       # PRT2 (#1160) : le disjoncteur en dollars — vides, les défauts (le réel 5 $ par jour, les exercices 5 $
       # par jour et 2 $ par campagne, 1 $ par VM, 0,05 $ l'appel au coût inconnu). Avant PRT3b, absents d'ici :
       # posés dans host.env, ils n'atteignaient jamais la watch. À la watch seule.

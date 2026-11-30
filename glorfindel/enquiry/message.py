@@ -137,16 +137,20 @@ def _sources(h: knowledge.Hypothese) -> str:
     return ", ".join(f"{s.genre} {s.date}".strip() for s in h.sources)
 
 
-def _fiche(fiche: knowledge.Fiche, verdicts=None) -> list[str]:
+def _fiche(fiche: knowledge.Fiche, verdicts=None, appris=None) -> list[str]:
+    """The sheet: the seed's (`appris` None, the switch off), else with what the base learned (ENQ6b,
+    `appris_modele`: the learned state, its line, the client's layer for this VM and this rule)."""
+    from glorfindel.enquiry import appris_modele as am
     par_id, verdicts = {h.id: h for h in fiche.hypotheses}, verdicts or {}
     out = [f"## The sheet {fiche.technique} — {fiche.nom}" + (" (a grave technique)" if fiche.grave else "")]
-    for v in knowledge.vue_modele(fiche, ()):            # never a hypothesis proposed nor withdrawn
+    vues = knowledge.vue_modele(fiche, ())                # never a hypothesis proposed nor withdrawn
+    for v in vues:
         h = par_id[v.id]
-        out.append(f"- {v.id} [{v.etat}] sense {v.sens}, effect {v.effet}: {v.enonce} — reads: "
+        out.append(f"- {v.id} [{am.etat(appris, v)}] sense {v.sens}, effect {v.effet}: {v.enonce} — reads: "
                    f"{', '.join(h.lectures)}; sources: {_sources(h)}"
                    + ("; its verdict is computed by the code" if h.predicat else "")
-                   + (f" (now: {verdicts[v.id]})" if v.id in verdicts else ""))
-    return out
+                   + (f" (now: {verdicts[v.id]})" if v.id in verdicts else "") + am.suffixe(appris, v.id))
+    return out + am.lignes_couche(appris, {v.id for v in vues})
 
 
 def _bloc(lu: catalog.Reading, obligatoire: bool) -> list[str]:
@@ -189,12 +193,14 @@ def _non_servie(lu: catalog.Reading) -> str:
 
 
 def message(*, detection: dict, fiche, permises, non_servies: dict, faites: dict, obligatoires,
-            reste_n: int, reste_t: float, ref: ref_.Reference | None, recevable: str, verdicts=None) -> str:
+            reste_n: int, reste_t: float, ref: ref_.Reference | None, recevable: str, verdicts=None,
+            appris=None) -> str:
     """The message of one turn, in the order of §5.4. `non_servies`: {id: the reading a request gets};
-    `verdicts`: the code's verdict of each coded predicate on today's reads (ENQ5a)."""
+    `verdicts`: the code's verdict of each coded predicate on today's reads (ENQ5a); `appris`: the cycle's
+    snapshot of what the base learned (ENQ6b, its switch on), None for the seed alone."""
     out = ["## The detection (data)", _borne(detection, DETECTION_MAX)]
     if fiche is not None:
-        out += _fiche(fiche, verdicts)
+        out += _fiche(fiche, verdicts, appris)
     else:
         out.append("## No sheet for this technique: the reads of the catalogue that apply to this system")
     out.append(f"## The reads permitted — {reste_n} choice(s) left, about {max(0, int(reste_t))} s left")

@@ -216,7 +216,8 @@ class _Delai:
 
 class _Boucle:
     def __init__(self, *, detection, vm, regle, technique, systeme, fiche, lecteur, modele, budget,
-                 reference, at, maintenant, horloge, coffre=""):
+                 reference, at, maintenant, horloge, coffre="", appris=None):
+        self.appris = appris                     # ENQ6b: the cycle's snapshot of the base, None for the seed alone
         self.detection = detection if isinstance(detection, dict) else {}
         self.vm, self.regle, self.technique, self.systeme = vm or "", regle, technique, systeme
         self.coffre = coffre or ""
@@ -320,7 +321,7 @@ class _Boucle:
             detection=self.detection, fiche=self.fiche, permises=demandables, non_servies=self.non_servies,
             faites=self.out.lectures, obligatoires=self.out.d_office,
             reste_n=max(0, self.budget.n - self.out.choisies), reste_t=self.delai.restant(),
-            ref=self.out.reference, recevable=self.recevable, verdicts=self.out.verdicts_code)
+            ref=self.out.reference, recevable=self.recevable, verdicts=self.out.verdicts_code, appris=self.appris)
         outil = message.outil(demandables, lire_permis=lire_permis)
         reste = max(0.0, self.delai.restant())
         fut = self.pool.submit(self.modele, message.ENQUIRY_PROMPT, texte, outil, reste)
@@ -455,17 +456,19 @@ def enqueter(*, detection: dict, vm: str, regle: str, technique: str, systeme: s
              fiche: knowledge.Fiche | None, lecteur: Callable, modele: Callable,
              budget: Budget = Budget(), reference: ref_.Reference | None = None,
              at: datetime | None = None, maintenant: Callable[[], datetime] | None = None,
-             horloge: Callable[[], float] = time.monotonic, coffre: str = "") -> Enquete:
+             horloge: Callable[[], float] = time.monotonic, coffre: str = "", appris: dict | None = None) -> Enquete:
     """One enquiry on the detection `detection`, on the registry's VM `vm` (its system `systeme`), its
     vault `coffre` the configuration's (ENQ5a; "" when none is known: a read of the vault is refused).
 
     `lecteur(read, valeurs)` runs one read of the catalogue with the values the code checked: its rows,
     `catalog.Lu` (its rows and how far its source ingested), or None when it failed (the harness's
     recorded or captured reads; `lecteur.Lecteur`, anchored on `at`). `modele(prompt, message, outil,
-    timeout)` is one turn of the model: the tool's arguments, or None. Neither is ever called past T."""
+    timeout)` is one turn of the model: the tool's arguments, or None. Neither is ever called past T.
+    `appris`: what the base learned, its snapshot for this cycle (ENQ6b, `appris_modele.lire`), None for the seed."""
     b = _Boucle(detection=detection, vm=vm, regle=regle, technique=technique, systeme=systeme, fiche=fiche,
                 lecteur=lecteur, modele=modele, budget=budget, reference=reference, at=at,
-                maintenant=maintenant or (lambda: datetime.now(timezone.utc)), horloge=horloge, coffre=coffre)
+                maintenant=maintenant or (lambda: datetime.now(timezone.utc)), horloge=horloge, coffre=coffre,
+                appris=appris)
     try:
         b.obligatoires()
         b.conclure(b.tours())

@@ -179,10 +179,11 @@ def lectures_de(enquete: dict) -> dict[str, catalog.Reading]:
 
 def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lecteur=None, modele=None,
              base_=None, systeme: str | None = None, coffre: str | None = None, maintenant=None,
-             horloge=None) -> dict:
+             horloge=None, apprises=None) -> dict:
     """The watch's enquiry on this cycle's detection: the state, with its `enquete`, its gaps and the rows
     the code read. The readers, the model, the base, the system and the vault are the watch's unless given
-    (the tests: no call to Azure nor to a model)."""
+    (the tests: no call to Azure nor to a model). `apprises`: the store's events and the cards, given (the
+    tests), else read once here when ``GLORFINDEL_ENQUIRY_LEARNED`` is on (ENQ6b)."""
     from glorfindel.enquiry import decision
     signal = state["signal"]
     raw = signal.get("raw_signal") or {}
@@ -197,6 +198,7 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
     fiche = (base_ or base()).pour(regle, technique)
     systeme = systeme_de(rid) if systeme is None else systeme
     coffre = coffre_de(rid) if coffre is None else coffre
+    appris = _appris(fiche, vm, regle, now(), apprises)
     appels = Appels()
     e = loop.enqueter(
         detection=row if isinstance(row, dict) else {}, vm=vm, regle=regle, technique=technique,
@@ -206,10 +208,12 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
         modele=modele or tour_du_modele(model, appels),
         budget=loop.Budget(n=interrupteur.n(), t=interrupteur.t()),
         reference=memoire.lire(vm, regle, now=now()) if vm and regle else None,
-        **({"horloge": horloge} if horloge is not None else {}))
+        appris=appris, **({"horloge": horloge} if horloge is not None else {}))
     if modele is not None and hasattr(modele, "appels"):
         appels.n, appels.refusee = modele.appels, getattr(modele, "refusee", "")
     enquete = serialiser(e, regle=regle, technique=technique, systeme=systeme, fiche=fiche, appels=appels)
+    if appris is not None:                     # ENQ6b: the one snapshot decide reads too, never the store again
+        enquete["appris"] = appris
     gaps = decision.trous(enquete)
     _dire(enquete, gaps, rid)
     contexte = e.contexte
@@ -217,6 +221,20 @@ def enqueter(state: dict, workspace_id: str, *, model: str, connector=None, lect
     if contexte:
         out["signal"] = {**signal, "raw_signal": {**raw, "investigative_context": contexte}}
     return out
+
+
+def _appris(fiche, vm: str, regle: str, now: datetime, apprises=None) -> dict | None:
+    """What the base learned, read once for this cycle (ENQ6b, `appris_modele.lire`), when the switch says
+    ``on`` — None otherwise, or when it does not read: the seed alone, to the byte."""
+    try:
+        on = interrupteur.appris()
+    except interrupteur.Refuse:                # refused at the start; read here as off: the seed, never more
+        on = False
+    if not on:
+        return None
+    from glorfindel.enquiry import appris_modele
+    lecons, cartes = apprises if apprises is not None else (None, None)
+    return appris_modele.lire(fiche, vm, regle, lecons=lecons, cartes=cartes, now=now)
 
 
 def _dire(enquete: dict, gaps: list[str], rid: str) -> None:

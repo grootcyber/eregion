@@ -453,6 +453,9 @@ _LAB |= {"glorfindel.enquiry.production", "glorfindel.enquiry.decision", "glorfi
 # ENQ6a (#1312): the learning loop — its events written by the watch, what it learned shown to the human only, the
 # lessons that relax proposed; the model is shown the seed (tests/unit/test_enquiry_learning.py, to the byte).
 _LAB |= {"glorfindel.enquiry.apprentissage", "glorfindel.enquiry.relache"}
+# ENQ6b (#1349): what the model is shown of the base, behind GLORFINDEL_ENQUIRY_LEARNED (off: the seed, to the byte),
+# read by the sheet's two builders only (tests/unit/test_enquiry_learned_model.py).
+_LAB |= {"glorfindel.enquiry.appris_modele"}
 
 
 def _imports(path: Path) -> set[str]:

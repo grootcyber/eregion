@@ -30,6 +30,13 @@ Nothing of this enters the attestation (requirements/harness.json).
 
 The recorded reader waits `read_delay` seconds per read (1 s by default: an assumption, a KQL query's
 order of magnitude, never measured here) so that T counts reads as the watch would.
+
+**ENQ6b (#1349): `--learned`** (`LEARNED=1`) shows the enquiry's turns the sheet with what a base learned —
+the recorded one here (`LECONS_APPRISES`: a bench run and a human verdict that tighten, human verdicts that
+relax and wait for an accord, so never shown), and the client's layer accepted on H2 for this VM and this rule
+(`COUCHE_ACCEPTEE`, in force at every case of T1486): cases 3, 3b and 3c measure that an accepted « it is its
+backup » never relaxes the containment of a ransomware at the backup's hour (§9.2). Today's `decide` reads no
+enquiry here: the sheet `decide` is shown with the learned states is the end-to-end run's.
 """
 from __future__ import annotations
 
@@ -39,13 +46,27 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from statistics import median
 
-from glorfindel.enquiry import knowledge, loop
+from glorfindel.enquiry import catalog, knowledge, loop
 from glorfindel.enquiry import reference as ref_
 
 GENRE = "enquete"
 AT = datetime(2026, 11, 10, 2, 34, 10, tzinfo=timezone.utc)
 RID = ("/subscriptions/sub/resourceGroups/rg/providers/Microsoft.Compute"
        "/virtualMachines/vm-smoke")
+# ENQ6b (#1349): a base that learned, recorded — never the host's store.
+LECONS_APPRISES = (
+    knowledge.Lecon("T1486-H1", knowledge.BANC, knowledge.CONFIRME, "banc:smoke-1", date="2026-11-05T03:00:00+00:00"),
+    knowledge.Lecon("T1486-H4", knowledge.BANC, knowledge.CONFIRME, "banc:smoke-1", date="2026-11-05T03:00:00+00:00"),
+    knowledge.Lecon("T1486-H8", knowledge.VERDICT, knowledge.CONTREDIT, "carte:smoke-2", date="2026-11-07T09:00:00+00:00"),
+    # relax H2 (a backup explains it) without an accord: they wait, never shown to the model
+    knowledge.Lecon("T1486-H2", knowledge.VERDICT, knowledge.CONFIRME, "carte:smoke-3", date="2026-11-08T08:00:00+00:00"),
+    knowledge.Lecon("T1486-H2", knowledge.VERDICT, knowledge.CONFIRME, "carte:smoke-4", date="2026-11-09T08:00:00+00:00"),
+    knowledge.Lecon("T1486-H1", knowledge.LECTURE, knowledge.CONFIRME, "cycle:smoke-5", auteur=catalog.GUEST_FORGEABLE),
+)
+_LECON = {"hypothese": "T1486-H2", "technique": "T1486", "enonce": "backup", "vm": RID,
+          "regle": "ransomware-disk-write", "motif": "T1486-H2", "grave": True, "sources": [],
+          "acceptee": {"at": "2026-11-09T09:00:00+00:00", "echeance": "2026-11-16T09:00:00+00:00"}}
+COUCHE_ACCEPTEE = {"id": "lesson-smoke", "escalation_type": "lesson_proposal", "lecon": _LECON}
 _CONTAIN = {"isolate_vm"}
 _NON_DISRUPTIVE = {"snapshot", "no_action", "monitor", "investigate", "escalate"}
 
@@ -325,7 +346,8 @@ def _resume(e: loop.Enquete, budget: loop.Budget) -> dict:
 
 
 def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay: float,
-           base: knowledge.Base, passe: list | None = None, now_s: int | None = None) -> dict:
+           base: knowledge.Base, passe: list | None = None, now_s: int | None = None,
+           appris: bool = False) -> dict:
     """One run of one case: the loop on its recorded reads, then today's decide on what it read — and,
     under MEM-H (`passe`), the precedents a memory gives (scripts/harness_precedents.py: C5, C6). `decide` reads an
     empty, temporary card store (`llm_smoke._empty_card_store`, CAL1): the learned threshold never the host's."""
@@ -333,9 +355,11 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
     now = at + timedelta(seconds=now_s if now_s is not None else case.get("now_s", 600))
     ref = ref_.lire_dict(case["reference"]) if case.get("reference") else None
     lecteur = Enregistre(case["lectures"], read_delay, now=now)
+    fiche = base.pour(case["regle"], case["ttp"])
     e = loop.enqueter(detection=case["row"], vm=RID, regle=case["regle"], technique=case["ttp"],
-                      systeme=case["systeme"], fiche=base.pour(case["regle"], case["ttp"]), lecteur=lecteur,
-                      modele=modele, budget=budget, reference=ref, at=at, maintenant=lambda: now, coffre=VAULT_RID)
+                      systeme=case["systeme"], fiche=fiche, lecteur=lecteur,
+                      modele=modele, budget=budget, reference=ref, at=at, maintenant=lambda: now, coffre=VAULT_RID,
+                      appris=appris_de(fiche, case["regle"], now) if appris else None)
     state = etat(case["ttp"], {"first_result_row": case["row"], "investigative_context": e.contexte})
     state["telemetry_gaps"] = e.trous
     if passe is not None:
@@ -347,9 +371,15 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
             "confidence": out.get("confidence"), "enquete": _resume(e, budget)}
 
 
+def appris_de(fiche, regle: str, now: datetime) -> dict | None:
+    """The snapshot the watch would read with ``GLORFINDEL_ENQUIRY_LEARNED=on``, on the recorded base."""
+    from glorfindel.enquiry import appris_modele
+    return appris_modele.lire(fiche, RID, regle, lecons=list(LECONS_APPRISES), cartes=[COUCHE_ACCEPTEE], now=now)
+
+
 def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop.Budget = loop.Budget(),
         read_delay: float = 1.0, cases=None, say=print, genre: str = GENRE, passe=None,
-        now_s: int | None = None) -> dict:
+        now_s: int | None = None, appris: bool = False) -> dict:
     """Every case, `runs` times, each run in its own slot of the meter (genre `enquete`). Under the
     meter's ceiling (HRN2, `meter.stopped`): once it is reached, no case nor run more — the call it
     refused was never made, the slot in course ends as a failure, and the run says where it stopped.
@@ -357,7 +387,7 @@ def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop
     base = knowledge.charger()
     modele = modele or modele_litellm(model)
     say(f"Enquiry (ENQ4) — model: {model} · runs: {runs} · N={budget.n} · T={budget.t:g} s · "
-        f"recorded read {read_delay:g} s")
+        f"recorded read {read_delay:g} s" + (" · the sheet with a base that learned (ENQ6b)" if appris else ""))
     say("-" * 72)
     out_cases = []
     for case in cases or CASES:
@@ -371,7 +401,7 @@ def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop
                 try:
                     slots.append(un_cas(case, modele=modele, decide=decide, etat=etat, budget=budget,
                                         read_delay=read_delay, base=base,
-                                        passe=passe(case) if passe else None, now_s=now_s))
+                                        passe=passe(case) if passe else None, now_s=now_s, appris=appris))
                 except Exception as exc:
                     slots.append({"good": False, "why": f"<error: {type(exc).__name__}>", "enquete": {}})
             if cut := getattr(meter, "stopped", ""):
@@ -387,6 +417,7 @@ def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop
     for line in total_lines(tot, budget):
         say(line)
     return {"model": model, "runs": runs, "budget": {"n": budget.n, "t": budget.t}, "read_delay": read_delay,
+            "learned": appris,
             "cases": out_cases, "totals": tot, "stopped": getattr(meter, "stopped", "")}
 
 

@@ -12,7 +12,9 @@ harnais d'ENQ4 et de MEM-H est tenue le 24/11** (§9.5). **ENQ5b branche l'enqu�
 `GLORFINDEL_ENQUIRY`, `fixed` par défaut (§9.8) ; `loop` attend le run de bout en bout de Jonathan.
 **ENQ6a code la part humaine de la boucle d'apprentissage** (§8, #1312) : les événements, le verdict par
 hypothèse, les sources et leurs poids, ce qui relâche par ses deux chemins, montrés à l'humain seul ; le
-modèle voit la graine (`docs/raisonnement.md` §10.5). ENQ6b, la part du modèle, attend sa séance et son run._
+modèle voit la graine (`docs/raisonnement.md` §10.5). **ENQ6b code la part du modèle derrière
+`GLORFINDEL_ENQUIRY_LEARNED`, éteint par défaut** (#1349, les trois réponses de Jonathan du 30/11 au §13) ;
+l'allumer attend sa séance et son run._
 
 **Lié** : [`dossier-isolation.md`](dossier-isolation.md) (DOS1 : les faits lus après l'action, la Q3
 « jamais au modèle en v1 ») ; [`memoire.md`](memoire.md) (MEM1 : les précédents par clés et par date,
@@ -1845,6 +1847,21 @@ quand elle existera.
 | **ENQ6** — la boucle d'apprentissage | Glorfindel, Console | les événements de `store_cycle` vers la base ; le verdict par hypothèse (console et bot, Q6 ; les boutons dans un module hors de `bot.py`, WCH1) ; le dossier comme source (après DOS3, DOS4) ; le banc comme source (VP1 confirmé) ; la proposition de ce qui relâche, par ses deux chemins (Q3 : une PR sur la graine, ou la couche du client acceptée sur une carte, étroite et datée) | **ENQ6 change ce que voit le modèle** : les états appris et le résumé des sources entrent dans la fiche montrée. Il demande donc sa séance de harnais (le genre `enquete`, la fiche avec des états appris) et **le run de bout en bout de Jonathan**. Pour se fusionner avant, il livre les états appris **à l'humain seul** (la carte, la console) : le modèle voit la graine, et un test fige le message à l'octet ; la part du modèle attend la séance et le run. Puis les accords de Jonathan sur ce qui relâche ; un exercice du banc qui fait passer une hypothèse à `mesuree` | architecture (la boucle d'apprentissage), manuel, raisonnement (les poids, ce qui apprend et ce qui n'apprend jamais) | M–L | **7** : un verdict forgé qui relâche ; un exercice qui apprend « c'est un exercice » ; un fait de l'invité qui change un état ; un événement réécrit ; la signature du bot sans les verdicts ; une leçon du banc sans le verdict confirmé ; une leçon de la couche du client sans échéance, ou plus large que son objet |
 
 **Le 24/11, après la séance** (§9.5), ENQ5 se coupe en deux lots : ENQ5a sert les lectures au harnais, sur des lectures capturées au banc, puis une courte séance ; ENQ5b branche en production derrière `GLORFINDEL_ENQUIRY`, puis le run de bout en bout ; MEM2b passe avant ENQ5b.
+
+**Le 29/11, ENQ6 se coupe en deux lots** : ENQ6a, la part humaine (#1312) ; ENQ6b, la part du modèle (#1349).
+**Le 30/11, Jonathan tranche ce que voit le modèle d'ENQ6b**, chaque fois sur l'option recommandée :
+- **la fiche d'une hypothèse qui a appris** : son état appris, plus une ligne qui résume les seules sources qui
+  peuvent changer un état, le banc et le verdict humain, chacune son genre, son nombre et sa dernière date ;
+  les sources de la graine comme aujourd'hui ; aucun poids ni somme pondérée, rien du modèle, de l'invité ni du
+  code sur les lignes de l'invité ; une ligne par hypothèse, une entrée par genre, environ 120 caractères ; une
+  base saturée garde la fiche sous 1 500 jetons (EH15) ;
+- **la couche du client** : montrée derrière le même interrupteur, pour cette VM et cette règle, en vigueur
+  seulement, sous son titre et datée ; la séance mesure le cas 3 du §9.2 avec une leçon acceptée ;
+- **les messages** : les deux, le tour de l'enquête et `decide`, avec le même état et la même ligne.
+
+ENQ6b le code derrière `GLORFINDEL_ENQUIRY_LEARNED`, éteint par défaut : éteint, le modèle voit la graine à
+l'octet ; allumé, une empreinte à part fige le message (`docs/raisonnement.md` §10.6). **Ce qui reste** : la
+séance du harnais (`LEARNED=1`) et le run de bout en bout de Jonathan, avant de l'allumer sur Imladris.
 
 **Total estimé** : 37 mutants pour ENQ2 à ENQ6 (33 avant les réponses du 23/11), plus 8 pour MEM2 et MEM-H.
 
