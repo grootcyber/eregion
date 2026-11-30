@@ -22,6 +22,10 @@
 #   - les droits du fichier et de son dossier : root, jamais d'écriture pour le groupe ni les autres ;
 #     lisibles par le groupe `adm` (0640 et 0750) ou par root seul (0600 et 0700). Vérifiés à la fin.
 #
+# Chaque contrôle arrête l'extension et dit ce qu'il a lu (SEC-A3d1, #1392) : le groupe, les droits du
+# fichier, ceux du dossier, le compte des montres. Sans `set -e` à lui : le fragment ne compte pas sur
+# celui d'auditd.sh, et n'en pose pas un qui changerait les scripts qui le précèdent.
+#
 # Ce qui reste des hypothèses, à mesurer au banc avec Jonathan (docs/operations.md, « Le canal d'audit au
 # banc (SEC-A3d) », l'étape 5 du §5 de la conception : CR7, CR9 à CR12) : que l'agent lise le fichier
 # avec ces droits et suive sa rotation par auditd, le délai, le volume.
@@ -36,7 +40,8 @@ case "$AUDIT_CHANNEL_GROUP" in
   root) AUDIT_CHANNEL_FILE_MODE=600; AUDIT_CHANNEL_DIR_MODE=700 ;;
   *) echo "SEC-A3d: log group '$AUDIT_CHANNEL_GROUP' refused (adm or root)" >&2; exit 1 ;;
 esac
-getent group "$AUDIT_CHANNEL_GROUP" > /dev/null
+getent group "$AUDIT_CHANNEL_GROUP" > /dev/null \
+  || { echo "SEC-A3d: group '$AUDIT_CHANNEL_GROUP' is not on the VM" >&2; exit 1; }
 
 AUDIT_CHANNEL_WATCHED=0
 {
@@ -80,7 +85,13 @@ chmod "0$AUDIT_CHANNEL_FILE_MODE" "$AUDIT_CHANNEL_FILE"
 
 # Dit ce qui est posé, puis le vérifie : les droits du fichier et du dossier, les montres chargées.
 stat -c '%n %U:%G %a' "$AUDIT_CHANNEL_DIR" "$AUDIT_CHANNEL_FILE"
-test "$(stat -c '%U:%G %a' "$AUDIT_CHANNEL_FILE")" = "root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_FILE_MODE"
-test "$(stat -c '%U:%G %a' "$AUDIT_CHANNEL_DIR")" = "root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_DIR_MODE"
+AUDIT_CHANNEL_RIGHTS=$(stat -c '%U:%G %a' "$AUDIT_CHANNEL_FILE" || true)
+[ "$AUDIT_CHANNEL_RIGHTS" = "root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_FILE_MODE" ] \
+  || { echo "SEC-A3d: $AUDIT_CHANNEL_FILE is '$AUDIT_CHANNEL_RIGHTS', not 'root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_FILE_MODE'" >&2; exit 1; }
+AUDIT_CHANNEL_RIGHTS=$(stat -c '%U:%G %a' "$AUDIT_CHANNEL_DIR" || true)
+[ "$AUDIT_CHANNEL_RIGHTS" = "root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_DIR_MODE" ] \
+  || { echo "SEC-A3d: $AUDIT_CHANNEL_DIR is '$AUDIT_CHANNEL_RIGHTS', not 'root:$AUDIT_CHANNEL_GROUP $AUDIT_CHANNEL_DIR_MODE'" >&2; exit 1; }
 auditctl -l | grep -E -- "-k $AUDIT_CHANNEL_KEY\$" || true
-test "$(auditctl -l | grep -cE -- "-k $AUDIT_CHANNEL_KEY\$")" -eq "$AUDIT_CHANNEL_WATCHED"
+AUDIT_CHANNEL_LOADED=$(auditctl -l | grep -cE -- "-k $AUDIT_CHANNEL_KEY\$" || true)
+[ "$AUDIT_CHANNEL_LOADED" = "$AUDIT_CHANNEL_WATCHED" ] \
+  || { echo "SEC-A3d: ${AUDIT_CHANNEL_LOADED:-no} identity watches loaded, $AUDIT_CHANNEL_WATCHED written" >&2; exit 1; }
