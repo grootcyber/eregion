@@ -364,7 +364,8 @@ class BlockMixin:
         took its block off (RB1, review). One the verification couldn't read is named unread
         (`nics_unread`), never uncovered: both can be said of one block (I3Q, #771)."""
         nic_id = self._get_primary_nic_id(rg, vm_name)
-        nsg_rg, nsg_name = self._get_subnet_nsg(nic_id)
+        home: dict = {}                       # the subnet it protects, noted with it (RSM3b): the primary's
+        nsg_rg, nsg_name = self._get_subnet_nsg(nic_id, into=home)
         rule_name = self._block_rule_name(ip, vm_name, scope="vm")  # shared (no VM suffix)
         try:
             off = self._off_perimeter(rg, vm_name, nsg_rg, nsg_name)
@@ -397,8 +398,7 @@ class BlockMixin:
             vm_name, ip, resource_id,
             nsg=f"{nsg_rg}/{nsg_name}", nsg_scope="subnet", rule=rule_name, scoped=False,
             placements=kept if replace else None, threat_port=threat_port, alive=self._placement_alive(),
-            exposed=exposed,
-        )
+            exposed=exposed, subnet=home.get("subnet"))
         # A NIC off the perimeter's subnet is blocked only by its own block — as Azure reads
         # it, never as the state remembers it (a partial one, rules gone since).
         uncovered = [t["nic_short"] for t in off]

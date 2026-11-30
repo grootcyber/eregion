@@ -45,3 +45,16 @@ def _parse_nic_resource_id(resource_id: str) -> tuple[str, str]:
 
 def _parse_nsg_resource_id(resource_id: str) -> tuple[str, str]:
     return _parse_vm_resource_id(resource_id)
+
+
+def _subnet_id_of(nic) -> str | None:
+    """The id of the subnet the NIC's first IP configuration lies on, as Azure gives it; None without one."""
+    sub = getattr(getattr((getattr(nic, "ip_configurations", None) or [None])[0], "subnet", None), "id", None)
+    return sub if isinstance(sub, str) and sub else None
+
+
+def _parse_subnet_resource_id(resource_id: str) -> tuple[str, str, str]:
+    """(resource group, virtual network, subnet) of a subnet's id."""
+    parts = resource_id.split("/")
+    low = [p.lower() for p in parts]
+    return parts[low.index("resourcegroups") + 1], parts[low.index("virtualnetworks") + 1], parts[-1]

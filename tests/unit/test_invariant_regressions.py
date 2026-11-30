@@ -10453,3 +10453,59 @@ def test_the_sequence_of_seed_264378056_an_unblock_that_leaves_an_older_rule_sai
           "non_disruptive"),
          ("an_earlier_version_isolates_or_blocks", DB, DB, (3, "after-429"), "block", None),
          ("concurrently", DB, "unblock", 0, DB, "reassert", "non_disruptive", 27))
+
+
+# RSM3b (#1329), the review of RSM3 (25/11): one NSG on two subnets of a VM. nsg-subnet on app and on data (the
+# machine's `data_shared`), Db--01's NICs on app (the primary) and on data, each behind its own NSG; Db--01 blocked
+# on its subnet, for itself too or not; nsg-subnet then taken off app alone. RSM3's criterion — « the pair's NSG
+# still governs a NIC of the VM » — read the pair held by db-nic-1, behind nsg-subnet on data: the check `True`, the
+# pass silent, web of rg-app1 (on app) reached. The oracle read it so too (`invariant_hold`); it now reads the pair
+# gone once its NSG is off the subnet it was laid on, and the code notes that subnet with the block
+# (`perimeter_subnet`): the pass says it. Red on `main` (L1: « the block on …/Db--01 vanished from Azure »).
+def _shared_net() -> dict:
+    return {**_net(subnet_nsg=[], data_subnet=[], db_nic_0={"own": "dedicated"}, db_nic_1={"own": "dedicated"}),
+            "data_primary": False, "data_shared": True}
+
+
+_APP_SUBNET = "/subscriptions/s/resourcegroups/rg-net/providers/microsoft.network/virtualnetworks/vnet-hub/subnets/app"
+
+
+@pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
+@pytest.mark.parametrize("merged", [True, False], ids=["merged", "alone"])
+def test_a_shared_nsg_taken_off_the_perimeters_subnet_alone_is_said_by_the_pass(monkeypatch, merged, mode):
+    steps = [("block_perimeter", DB, DB, None, False)] + ([("block", DB, DB, None, 22)] if merged else [])
+    _run(monkeypatch, _shared_net(), *steps,
+         ("customer_changes_subnet_nsg", _APP_SUBNET, "off"),
+         ("reassert", mode, None))
+
+
+# RSM3b (#1329), E8 (docs/design/reaffirmation.md §5): what the pass says of a VM deleted had unit tests alone
+# (RSM3). The machine's property (`_deleted_vm_said`) judges it now, after every unfaulted pass: its own card
+# (`vm_gone`), said once whatever the passes, nothing written of what its state names, closed once it is lifted.
+@pytest.mark.parametrize("what", ["isolate", "block", "block_perimeter"])
+def test_a_deleted_vm_is_said_once_nothing_written_and_its_card_closes_at_the_lift(monkeypatch, what):
+    hold = {"isolate": (what, WEB1, WEB1, None), "block": (what, WEB1, WEB1, None, 22),
+            "block_perimeter": (what, WEB1, WEB1, None, False)}[what]
+    lift = [("release", WEB1, WEB1, None), ("reassert", "non_disruptive", None)] if what == "isolate" else []
+    _run(monkeypatch, _net(subnet_nsg=[], web_nic={"own": "dedicated"}), hold,
+         ("delete_vm", WEB1),
+         ("reassert", "non_disruptive", None),
+         ("reassert", "human_only", None),
+         ("reassert", "non_disruptive", None), *lift)
+
+
+def test_a_deleted_vm_whose_rule_was_turned_is_said_gone_never_bypassed(monkeypatch):
+    """The first find of E8's property (RSM3b, 30/11, 200 sequences): web blocked for itself and on its subnet, its
+    own deny turned into an allow behind a customer allow-ssh, then deleted, its address given to a new VM. The check
+    read the bypass on the placements alone, the NICs unread (« (ResourceNotFound) »): verified `False`, nothing
+    missing — the VM was asked gone only where rules were missing —, so the pass said « contourné » of a VM that no
+    longer exists, never « n'existe plus ». A check that concludes without reading the VM's NICs now asks whether it
+    is gone (`reassert_gone.checked`). Red on `main` (« E8: … deleted, its block recorded; no card says the VM no
+    longer exists »)."""
+    from .test_invariants import _TEMPLATES, _rule
+    net = {**_net(subnet_nsg=[_rule("allow-ssh", 100, _TEMPLATES["allow-ssh"])], data_subnet=[],
+                  legacy=("web-nic", False)), "data_primary": True, "data_shared": False}
+    _run(monkeypatch, net,
+         ("turned_then_address_reused", WEB1, WEB1, None, 22, "both", 22,
+          (_i7b_nsg("rg-net", "nsg-subnet"), "glorfindel-block-192-31-196-7-web-web-nic-eac6a0ca6f60403dd58999aa40946459"),
+          "non_disruptive", False, 22, False, "rg-app1", "web", False, "non_disruptive"))
