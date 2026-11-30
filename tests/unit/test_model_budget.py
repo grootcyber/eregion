@@ -23,6 +23,7 @@ from eregion_core import llm_call
 from glorfindel import decision_queue as dq
 from glorfindel import escalations
 from glorfindel import model_budget as mb
+from glorfindel import model_journal
 from glorfindel.config import AutonomyConfig, AutonomyRule
 from glorfindel.decision_queue import DecisionGate, decide_or_card
 
@@ -81,9 +82,11 @@ class _Limit(Exception):
 
 def _ledger(tmp_path, *, critical=(), source=None, zone=None, clock=None) -> mb.Ledger:
     autonomy = AutonomyConfig(assets=[AutonomyRule(match=m, mode="human_only", priority="essential") for m in critical])
+    # PRT3b: each watch of a test its own journal, beside its count — the watches of two folders never share one.
+    journal = model_journal.Journal(tmp_path / "model_calls", tmp_path / "planner")
     ledger = mb.Ledger(tmp_path / "model_budget.json", clock=clock or _Clock(),
                        source=source or (lambda d: ("real", "")), zone=zone or (lambda rid: "bench"),
-                       autonomy=lambda: autonomy)
+                       autonomy=lambda: autonomy, journal=journal)
     mb.install(ledger)
     return ledger
 
@@ -380,19 +383,22 @@ def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
 
 
 def test_a_count_lost_never_says_a_bound_still_holds_what_it_no_longer_counts():
-    """M7483, M7484 (DOC9): the card of a count unreadable says what was spent today is no longer counted —
-    the watch may spend its whole budget again, nothing on Eregion's side bounds what was spent before —,
-    and what still holds at the provider's: the tier's cap, or a limit the operator set (recommended)."""
-    reason = mb._alert_reason("count", "compte illisible", "2026-11-18")
-    assert "n'est plus compté" in reason and "dépenser de nouveau tout son budget" in reason
-    assert "rien côté Eregion ne borne ce qui l'a été avant" in reason
-    assert "plafond du palier de l'organisation" in reason and "recommandé" in reason
-    assert "plafond dur" not in reason
+    """M7483, M7484 (DOC9; PRT3b: the count lost is rebuilt from the journal, or counted full): the card says
+    what the journal does not hold is not counted — a watch or a planner on another host —, and what still
+    holds at the provider's: the tier's cap, or a limit the operator set (recommended)."""
+    for key in ("count", "count/full"):
+        reason = mb._alert_reason(key, "compte illisible", "2026-11-18")
+        assert "organisation's tier cap" in reason and "(recommended)" in reason
+        assert "plafond dur" not in reason and "hard ceiling" not in reason
+    rebuilt = mb._alert_reason("count", "compte illisible", "2026-11-18")
+    assert "What the journal does not hold is not counted" in rebuilt and "another host" in rebuilt
+    full = mb._alert_reason("count/full", "compte illisible", "2026-11-18")
+    assert "the graves keep their reserve" in full and "exercises are paused" in full
 
 
 def test_the_docs_say_what_the_breaker_bounds_and_never_a_limit_set_at_the_provider_s():
     """M7488, M7489, M7491 (DOC9): `docs/operations.md` says the breaker is the watch's only bound, what it
-    does not bound (a count file deleted: from 0, silently), the provider's cap and its answers, and
+    does not bound (PRT3b: the count and its journal deleted together, from 0), the provider's cap and its answers, and
     recommends a limit there — never as a step; no text of the repository says the hard ceiling is at the
     provider's."""
     import re
@@ -402,7 +408,8 @@ def test_the_docs_say_what_the_breaker_bounds_and_never_a_limit_set_at_the_provi
     section = " ".join(ops.split("### Le budget du modèle dans la watch", 1)[1].split("\n### ", 1)[0].split())
     assert "la seule borne de la dépense de la watch" in section
     for missed in ("le harnais", "le planificateur d'Annatar", "une seconde watch", "0,05 $ par appel",
-                   "la journée repart à 0", "un fichier effacé, lui, repart à 0 en silence"):
+                   "hôtes, ou deux journaux, elles dépensent chacune tout leur budget",
+                   "la journée repart à 0", "le compte et son journal effacés ensemble"):
         assert missed in section, missed
     assert "enforced_spend_limit_reached" in section and "API usage limits" in section
     assert "specified workspace API usage limits" in section and "aucune borne en Custom" in section
@@ -527,10 +534,13 @@ def test_the_count_survives_the_restart_and_resets_at_midnight_utc(tmp_path):
     assert _ledger(tmp_path, clock=clock)._state["spent"] == {}
 
 
-def test_an_unreadable_count_is_counted_from_zero_and_said(tmp_path):
+def test_an_unreadable_count_without_a_journal_is_counted_full_but_for_the_graves_reserve_and_said(tmp_path):
+    """PRT3b: never from zero in silence — no journal of the day to rebuild it, the day counted full but for
+    the graves' reserve, said on the start line."""
     (tmp_path / "model_budget.json").write_text("{not json")
     ledger = _ledger(tmp_path)
-    assert ledger._state["spent"] == {} and "illisible" in ledger.note and "illisible" in ledger.said()
+    assert ledger._state["spent"]["real/rest"] == pytest.approx(mb.REAL_USD - mb.GRAVE_FLOOR_USD)
+    assert "unreadable" in ledger.note and "counted full" in ledger.said()
 
 
 def test_the_breaker_says_it_tripped_once_a_day(tmp_path):
@@ -541,7 +551,8 @@ def test_the_breaker_says_it_tripped_once_a_day(tmp_path):
     _exhaust(ledger)
     for _ in range(3):
         ledger.judge(_grave(), 3)
-    _ledger(tmp_path, clock=clock).judge(_grave(), 3)
+    ledger = _ledger(tmp_path, clock=clock)         # the watch restarted: the former one is gone
+    ledger.judge(_grave(), 3)
     real = [c for c in _cards(mb.TYPE) if "budget du réel" in c["reason"]]
     assert len(real) == 1 and "minuit UTC" in real[0]["reason"]
     clock.t += 24 * 3600
@@ -683,13 +694,15 @@ def test_a_response_without_usage_is_an_unknown_cost(tmp_path):
     assert ledger._state["spent"]["real"] == pytest.approx(mb.UNKNOWN_USD) and ledger._state["unknown"]["real"] == 1
 
 
-def test_a_count_with_a_value_unreadable_starts_from_zero_and_says_it_on_a_card(tmp_path):
+def test_a_count_with_a_value_unreadable_is_rebuilt_from_the_journal_and_said_on_a_card(tmp_path):
+    """PRT3b: a value that does not read — the journal of the day rebuilds the count, a card says it."""
+    _spend(_ledger(tmp_path), _det(), 0.3)
     (tmp_path / "model_budget.json").write_text(json.dumps({
         "version": 1, "day": "2026-11-18", "spent": {"real": 1.0}, "calls": {"real": "x"}, "unknown": {},
         "tripped": {}}))
     ledger = _ledger(tmp_path)
-    assert ledger._state["spent"] == {} and "illisible" in ledger.note
-    assert [c for c in _cards(mb.TYPE) if "plus compté" in c["reason"]]
+    assert ledger._state["spent"]["real"] == pytest.approx(0.3) and "value unreadable" in ledger.note
+    assert [c for c in _cards(mb.TYPE) if "rebuilt from the day's journal" in c["reason"]]
 
 
 def test_each_kind_of_bucket_says_what_stops_and_what_goes_on(tmp_path):

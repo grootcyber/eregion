@@ -649,9 +649,9 @@ GLORFINDEL_KEEP_ISOLATED=1          # forensic mode — VM stays isolated after 
 GLORFINDEL_ISOLATION_TTL_H=4        # isolation TTL in hours (default: 4): past it, a ttl_exceeded card — never an automatic release; 0: every isolation escalated at once (as check-ttl --ttl 0); negative or unreadable: check-ttl refuses it (code 1), the watch says it and keeps 4 h
 GLORFINDEL_RECOVERY_INTERVAL_S=60   # the watch reads on Azure the recovery of a VM it isolated, restored from another host (default: 60 s; 0: never)
 GLORFINDEL_INCIDENT_TTL_S=300       # incident grouping window in seconds (default: 300)
-GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # min LLM confidence for autonomous action (default: 0.7 — below this, escalate; unreadable or outside [0, 1]: every autonomous action is held)
+GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # min LLM confidence for autonomous action (default: 0.7 — below this, escalate; unreadable or outside [0, 1]: every autonomous action is held). The base: each action's threshold is then learned from the verdicts and the bench (raised alone, lowered only on a card a human accepts, never under 0.6 — CAL1, docs/raisonnement.md §2.7)
 GLORFINDEL_LLM_TIMEOUT_S=120        # bound on one model call, per attempt (default: 120 s; a hung provider ends as a cycle_failed card)
-GLORFINDEL_DECISION_DRAWS=3         # draws that must agree before a disruptive autonomous action (default: 3, 2 to 10; unreadable, 1 or above 10: every disruptive autonomous action is held)
+GLORFINDEL_DECISION_DRAWS=3         # draws that must agree before a disruptive autonomous action (default: 3, 2 to 10; unreadable, 1 or above 10: every disruptive autonomous action, and every release, is held)
 GLORFINDEL_OWN_CALLERS=<id>,<id>    # Glorfindel's identities on Azure (the console's and the bot's appIds, V-17), besides its token and AZURE_CLIENT_ID: its own writes in the Activity Log are not escalated (AL1); in Entra ID's logs nothing is left out under them, they are marked critical (C2)
 ```
 

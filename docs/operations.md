@@ -686,7 +686,7 @@ EREGION_CONSOLE_HOSTS=nom,nom       # SEC1 : noms (sans port) sous lesquels la c
                                     # modification n'est acceptée que de l'origine de la console sous ce nom (compose la passe à la console)
 GLORFINDEL_APPROVAL_MAX_AGE_H=2     # âge max d'une carte exécutable en un clic (console, « Approve & execute ») ; nan/inf → 2 ; ≤0 → approbation en un clic fermée
 GLORFINDEL_INCIDENT_TTL_S=300       # TTL fenêtre incident
-GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # gate autonomie LLM (défaut 0.7 — en dessous → escalade forcée) ; illisible, hors [0, 1] → tout est retenu
+GLORFINDEL_CONFIDENCE_THRESHOLD=0.7 # gate autonomie LLM (défaut 0.7 — en dessous → escalade forcée) ; illisible, hors [0, 1] → tout est retenu ; la base du seuil appris par action (CAL1 : remonté seul par les verdicts, abaissé sur une carte acceptée, jamais sous 0,6)
 GLORFINDEL_LLM_TIMEOUT_S=120        # borne d'un appel au modèle de Glorfindel (décision, autoring de règle), par tentative (défaut 120 ; illisible, ≤0, >3600 → 120) ; pas le rapport de campagne : EREGION_ANALYSIS_TIMEOUT_S
 GLORFINDEL_DECISION_DRAWS=3         # D-1 : tirages qui doivent s'accorder avant une action disruptive autonome (défaut 3 ; entier de 2 à 10 ; illisible, 1, >10 → toute action disruptive autonome retenue) ; aucun tirage de plus en human_only ; la watch réserve ces tirages à l'admission de chaque décision (PRT1) : au-delà de 4, la place des graves, la borne de 10 appels par minute ne tient plus, les tirages en plus sont comptés après la décision (docs/glorfindel.md, « La file de décision »)
 GLORFINDEL_READ_ONLY=1              # creds lecture seule (SP Reader) — mode observe-only ; toute valeur sauf vide/0/false/no/off = lecture seule
@@ -3083,12 +3083,16 @@ Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dan
   --command-id RunShellScript --scripts '<commande>'`), par l'agent de la VM, sans IP publique
   (`README.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
   ([`banc-t1486.md`](banc-t1486.md)).
-- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git) : on l'édite
-  là, à la main, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
+- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git). Il est écrit
+  une première fois par `make imladris-env` (`host_env.py`, depuis l'environnement de l'opérateur, `.envrc`
+  chargé ; il n'écrase jamais un `host.env` existant), ou copié de `host.env.example` et rempli ; puis on
+  l'édite là, à la main, pour les interrupteurs, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
   (`~/eregion/.env`, lu par docker compose), avec la config, après l'avoir vérifié (`host_env.py --check`).
   Le push remplace le fichier entier : une ligne écrite sur Imladris seul serait écrasée au push suivant.
-- **La sortie d'une extension** (une CustomScript, celle d'auditd par exemple) se lit dans `statuses`,
-  pas dans `substatuses` ; `az vm extension show` ne la rend pas (relevé au banc le 27/11, ENQ5c) :
+- **La sortie d'une extension** (une CustomScript Linux, celle d'auditd par exemple) se lit dans
+  `statuses`, par la vue d'instance de la VM. La requête sur `substatuses`
+  (`az vm extension show … --instance-view --query "instanceView.substatuses[].message"`) l'a rendue vide
+  au banc le 27/11 (ENQ5c) : c'est la seule forme que cette doc donne, partout où elle lit une extension :
   ```zsh
   az vm get-instance-view -g <groupe-du-banc> -n <vm-cible> \
     --query "instanceView.extensions[?name=='<nom>'].statuses[].message" -o tsv
@@ -3139,13 +3143,32 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
 3. **Les deux interrupteurs**, dans `infra/glorfindel-host/host.env` **sur le poste** (ignoré par git ; le run
    du 28/11 l'a relevé, ENQ5c), à la main dans l'éditeur, le fichier jamais affiché ni copié : ajouter les deux
    lignes `GLORFINDEL_ENQUIRY=loop` et `GLORFINDEL_MEMORY=cles`, sans toucher aux autres. T et N restent vides
-   (30 s et 4). Contrôle, sans rien afficher d'autre :
-   `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles)$' infra/glorfindel-host/host.env` rend 2. Puis
+   (30 s et 4). **Et, pour que ces exercices atteignent le modèle, une troisième ligne,
+   `GLORFINDEL_MODEL_CALLS_PER_MIN=12`** (PRT3b) : en `loop`, la décision d'un exercice réserve ses 3 tirages et
+   ses N + 1 = 5 tours, 8 appels, alors que la part des exercices dans le plafond de 10 n'en tient que 6
+   (10 − les 4 gardés au réel) ; sans elle, chaque détection de T1486 et de T1548.003 deviendrait une carte
+   « exercises cannot reach the model in this enquiry mode », et la watch le dit à son démarrage. 12 = les 4
+   du réel + les 8 de l'exercice ; les 2 appels de plus vont à la place des basses, la place des graves reste
+   4. Couper les tours de l'exercice rendrait la preuve du banc moins fidèle au réel. La ligne retirée après
+   le run, le plafond revient à 10. **La limite, à 12** : un exercice en `loop` remplit alors la place des
+   basses (8 appels sur 8), et une ordinaire réelle arrivée pendant sa décision devient une carte (les graves
+   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire : en `loop`, une ordinaire
+   réelle réserve elle aussi ses 8 appels (3 tirages et 5 tours), et deux appels de plus ne la font jamais
+   passer. La règle : la part du réel vaut 4 (les graves) + 8 par ordinaire réelle à garder, et le plafond
+   vaut cette part + 8 (l'exercice). Pour une ordinaire : `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=12` et
+   `GLORFINDEL_MODEL_CALLS_PER_MIN=20` — 4 pour les graves, 8 pour une ordinaire réelle, 8 pour l'exercice.
+   Ces variables atteignent la watch par `docker-compose.yml`, qui les passe à la watch seule, comme les
+   autres `GLORFINDEL_MODEL_*`. `GLORFINDEL_MODEL_JOURNAL_DIR`, s'il est posé, est un chemin vu du conteneur
+   de la watch : hors de `runs/glorfindel` (sous `~/.glorfindel` par exemple, que la console, le bot et
+   l'exécuteur de restore écrivent), il défait la protection de SEC18 — une ligne forgée y mettrait le réel en
+   pause ; le laisser vide. Contrôle, sans rien afficher d'autre :
+   `grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env`
+   rend 3. Puis
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
    les modes des VM gardés tels qu'ils sont sur Imladris.
 4. **Le déploiement** : `make imladris-start REF=<le hash>`. Contrôle : `make imladris-logs` montre la ligne
-   « Enquête : GLORFINDEL_ENQUIRY=loop … » et la ligne `Memory:` de la mémoire par clés ; aucune ligne
-   « refusé ».
+   « Enquête : GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
+   « model ceiling: 12 calls a minute … » ; aucune ligne « refusé », ni « exercises cannot reach the model ».
 5. **T1486 d'abord, sur gondolin** : `make orodruin-run SCENARIO=ransomware-vm`. C'est la technique grave,
    la fiche, les trois obligatoires (dont deux lectures du coffre par ARM), le prédicat de H1 et H2, le
    plafond de la règle (RDW1) et le plancher V-11 étendu : tout le chemin neuf de `decide`.
@@ -3514,6 +3537,13 @@ Rien n'est lancé, donc rien n'est payé, dans quatre cas :
   BASE=<la release d'avant> ») ;
 - `--attest` est passé sans référence, ou avec une référence qui ne correspond pas (runs,
   modèles).
+
+**Depuis CAL1 (#1323)**, deux choses changent dans ce que mesure le harnais. La confiance qu'il compte
+est **la médiane des tirages** qui proposent l'action de la décision, et non plus celle du premier : une
+mesure d'avant CAL1 et une d'après ne se comparent pas directement sur la confiance. Et le harnais
+décide sur **un magasin de cartes vide et temporaire** (`scripts/llm_smoke.py`, `_empty_card_store`) : le
+seuil appris par action lit les cartes, et les mesures ne dépendent jamais des verdicts de l'hôte qui le
+lance. La porte y applique donc la base (`GLORFINDEL_CONFIDENCE_THRESHOLD`) à chaque action.
 
 Sans `ATTEST`, `make llm-compare` reste la comparaison d'un seul passage. Ensuite,
 `make imladris-start REF=<tag>`, ou la release publiée que le CD déploie
@@ -3962,6 +3992,9 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Une campagne d'exercice (un run) | 2 $ | `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` | cette campagne en pause, les autres non |
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
+| La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
+| Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4) |
+| Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
 illisible, négative ou infinie prend le défaut ; 0 est un budget de rien (aucun appel). La réserve des
@@ -3971,7 +4004,35 @@ plancher de 1 $ pour toutes les graves, et 0,50 $ de plus par objet essentiel (u
 jusqu'à 2,50 $ — cette part-là ne sert qu'aux graves
 des objets critiques : une rafale de graves sur des VM non critiques ne la vide jamais. Sans objet
 critique, les ordinaires de toutes les VM s'arrêtent à 4 $. Le planificateur d'Annatar
-(`annatar campaign plan`) reste hors de ce compte : il tourne dans son propre processus.
+(`annatar campaign plan --llm`) tourne dans son propre processus, sans garde : la watch ne refuse jamais
+son appel, mais le compte dans l'enveloppe des exercices quand il tourne sur le même hôte (PRT3b,
+ci-dessous, « Le compte partagé »).
+
+**La part du réel dans le plafond par minute (PRT3b, #1316).** Le plafond de PRT1 (10 appels par minute,
+dont 6 au plus pour les basses) est celui de toute la watch. Au run du 29/11, l'exercice l'a pris en
+entier : une détection réelle arrivée à ce moment aurait attendu. Désormais, un exercice (la même lecture
+que l'enveloppe : la fenêtre d'un injecteur **et** une zone `bench` ou `twin`) compte dans la place des
+basses, quelle que soit sa gravité, jamais dans celle des graves ; et il prend au plus le plafond (10,
+`GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part du réel appels par minute. Le défaut, **4**, est la place des graves : la plus grande réserve d'une
+décision grave (PRT1). Avec lui, une grave réelle trouve toujours sa place à côté des exercices, quoi
+qu'ils aient pris, et c'est pourquoi c'est le plus petit défaut sûr. Une part plus large (de 5 au plafond − 1) se
+prend sur la place des basses de l'exercice, et garde aussi de la place aux ordinaires réelles : à 4, une
+ordinaire réelle partage la place des basses avec l'exercice, et peut devenir une carte s'il l'a remplie.
+Une valeur illisible, en dehors de 4 au plafond − 1, ou absente prend 4. Le réel prend toute la minute, sous les
+bornes de PRT1. Un exercice réserve tous les appels qu'il peut faire (ses tirages et les tours de son
+enquête, jamais coupés) : la part n'est jamais dépassée, et une décision d'exercice plus grande que la part
+(en `loop`, 3 tirages et 5 tours, 8 appels, pour une part de 6) n'appelle jamais le modèle — une carte le
+dit, et la watch à son démarrage, avec la valeur à poser : « exercises cannot reach the model in this
+enquiry mode: an exercise decision needs 8 calls, their part is 6; raise GLORFINDEL_MODEL_CALLS_PER_MIN to
+at least 12 ». Le plafond de PRT1 se relève par `GLORFINDEL_MODEL_CALLS_PER_MIN` (au moins 10 : le réglage
+ne fait que monter, jamais il ne prend de place au réel) ; les appels au-delà de 10 vont à la place des
+basses, où comptent les exercices, et la part des exercices vaut ce plafond moins la part du réel. Pour un
+run d'exercices en `loop`, ci-dessous (« L'enquête en production »), 12. Un exercice retenu par sa part attend dans sa file s'il est grave, devient une carte
+`undecided_detection` (« exercise beyond its part of the ceiling ») s'il est bas ; retenu par la place des
+basses ou par le plafond, il est traité comme toute détection (une carte « ceiling », ou il attend). Une
+carte `model_budget_tripped` le dit une fois par épisode — un épisode finit après une minute sans aucune
+retenue, jamais une carte par minute pendant une campagne —, écrite une fois la porte relâchée (son
+webhook ne la retient jamais), et la watch dit la part au démarrage.
 
 ```yaml
 assets:
@@ -3983,6 +4044,39 @@ assets:
 Une VM est essentielle par la règle de la priorité (l'entrée exacte, puis le motif le plus long, PRI2a) ;
 les seaux du compte gardent leurs noms (`real/critical`, `real/noncritical`) : le compte du jour survit à
 la mise à jour. Une VM `quiet` a le budget d'une VM `standard`.
+
+**Le compte perdu, jamais remis à 0 en silence (PRT3b).** Chaque appel est compté deux fois : dans le
+compte du jour (`model_budget.json`) et par une ligne du journal du jour
+(`runs/glorfindel/model_calls/<jour>.jsonl`, écrite sous verrou, dans le répertoire que la watch est seule
+à écrire). Au démarrage, la watch prend le plus grand des deux, seau par seau :
+- le compte effacé ou illisible, et le journal du jour là : le compte est **reconstruit depuis le
+  journal**, et une carte `model_budget_tripped` le dit, une fois ;
+- le compte illisible ou effacé, et aucun journal du jour (le répertoire du journal là) : le jour est
+  **compté plein jusqu'à minuit UTC, hors de la réserve des graves** — une ordinaire devient une carte, les exercices sont en pause, les graves
+  gardent leur réserve ; une carte le dit. Le choix : compter tout plein enlèverait le modèle aux graves
+  pour un fichier ; garder la réserve borne le dépassement à elle seule (2,50 $ au plus), si le compte
+  perdu était déjà plein ;
+- ni compte ni répertoire du journal : un premier démarrage — ou les deux effacés ensemble, que rien ne
+  distingue ; la ligne de démarrage de la watch le dit.
+
+Une ligne du journal illisible compte un appel au prix inconnu (0,05 $), dans le réel ; une ligne coupée
+par un disque plein ne se colle jamais à la suivante. Une ligne compte au plus 2 $ (`LINE_MAX_USD`) : une
+ligne forgée ne pèse jamais plus qu'un appel ne peut, et une somme n'est jamais infinie.
+
+**Le journal qui ne s'écrit pas** (un disque plein) : ce qui est dépensé ne vit plus qu'en mémoire, et un
+redémarrage le perdrait. La watch compte alors le jour plein jusqu'à minuit UTC, hors de la réserve des
+graves (le côté sûr : les ordinaires et les exercices refusés, les graves gardent leur réserve), et le dit
+une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
+
+**Le compte partagé (PRT3b).** Ce qui se compte sur un même hôte est compté :
+- **une seconde watch** qui nomme le même journal (`GLORFINDEL_MODEL_JOURNAL_DIR`, ou le même
+  `runs/glorfindel`) : chaque watch lit les lignes de l'autre avant chaque décision et chaque appel, et les
+  compte dans leurs seaux ; les siennes, une fois ;
+- **le planificateur d'Annatar** : son appel, sans garde, écrit une ligne dans le répertoire d'Annatar
+  (`runs/annatar/model_spend/<jour>.jsonl`, un répertoire par écrivain, SEC18), que la watch monte en
+  lecture seule et compte dans l'enveloppe des exercices **seule**, quoi que dise la ligne : une ligne
+  forgée par le rouge met les exercices en pause, jamais le réel. Le contrat passe par
+  `eregion_core/model_spend.py`, jamais par un import d'un composant dans l'autre.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Quand un disjoncteur saute, une carte
@@ -4010,13 +4104,23 @@ recommandée contre les abus). Il borne les appels de cette watch, dans son proc
 - le harnais (`make llm-compare`, `scripts/llm_smoke.py`) et les séances lancées à la main : chacun a son
   propre plafond (`--max-usd`, ci-dessus « Le plafond d'un run ») ;
 - le planificateur d'Annatar (`annatar campaign plan`) : il tourne dans son propre processus, sans garde ;
-- une seconde watch : chaque watch a son propre compte, et deux watches sur la même clé dépensent chacune
-  tout leur budget ;
+  la watch compte ses appels (PRT3b) mais ne les refuse jamais, et ne les voit pas quand il tourne sur un
+  autre hôte (Orodruin, le poste d'un opérateur) ou hors du `runs/` qu'elle monte ;
+- une seconde watch : chaque watch a son propre compte ; deux watches sur le même hôte qui partagent le
+  journal se comptent l'une l'autre (PRT3b), mais pas les parts des décisions en cours de l'autre (ses
+  appels au prix inconnu, 0,15 $ ou plus chacune : trois tirages, et les tours de son enquête) ; sur deux
+  hôtes, ou deux journaux, elles dépensent chacune tout leur budget ;
 - un prix que LiteLLM ne connaît pas : il compte 0,05 $ par appel (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`),
   qui peut être moins que le vrai prix ;
-- un fichier de compte perdu : la journée repart à 0, et la watch peut dépenser de nouveau tout son
-  budget du jour. Un fichier illisible, ou d'une autre forme, le dit sur une carte `model_budget_tripped` ;
-  un fichier effacé, lui, repart à 0 en silence (une ligne de journal n'est même pas écrite).
+- le compte et son journal effacés ensemble : la journée repart à 0, comme un premier démarrage ; la
+  ligne de démarrage de la watch le dit (« no count and no journal of calls »). Un seul des deux
+  perdu, la journée est reconstruite, ou comptée pleine (ci-dessus, « Le compte perdu ») ;
+- le disque plein qui empêche d'écrire et le journal et le compte : la dépense du jour ne vit qu'en
+  mémoire ; la watch compte alors le jour plein hors de la réserve des graves (ci-dessus), mais un
+  redémarrage avant minuit relit ce qui avait été écrit avant, et la dépense d'après est perdue pour lui ;
+- le compte du jour lui-même : il est dans `~/.glorfindel`, que la console, le bot et l'exécuteur de
+  restore écrivent aussi ; un compte forgé y fait compter plus (le réel en pause), comme avant PRT3b
+  ([`modele-de-menace.md`](design/modele-de-menace.md), §4).
 
 **Le plafond du fournisseur.** Le fournisseur plafonne toujours. Chez Anthropic, chaque palier de
 l'organisation a son plafond de dépense par mois calendaire, pour toutes ses clés ensemble :
@@ -7080,7 +7184,9 @@ dépendances, une dérive en attente) : **s'arrêter**, et le traiter à part pa
 
 **L'extension a-t-elle tourné ?** Le portail (la VM, « Extensions + applications », `eregion-auditd`,
 son statut et sa sortie : les quatre règles `key=user_emulation` et `key=root_command`), ou :
-`az vm extension show -g rg-celebrimbor --vm-name vm-celebrimbor-gondolin -n eregion-auditd --instance-view --query "instanceView.substatuses[].message" -o tsv`.
+`az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-gondolin --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`
+(la sortie d'une CustomScript Linux est dans `statuses` ; la requête sur `substatuses` d'`az vm extension
+show` l'a rendue vide au banc le 27/11, ENQ5c : « Avant et après un run au banc »).
 Une sortie en erreur (« /sbin/audisp-syslog absent ») : A1.
 
 ### Les opérations de test
@@ -8148,8 +8254,8 @@ tfvars. Un changement sur une VM, le workspace, le groupe ou la DCR : **s'arrêt
 
 **L'extension a-t-elle tourné ?**
 `az vm get-instance-view -g rg-celebrimbor -n vm-celebrimbor-bree --query "instanceView.extensions[?name=='eregion-auditd'].statuses[].message" -o tsv`
-(la sortie d'une CustomScript Linux est dans `statuses`, pas dans `substatuses` ; `az vm extension show` ne la
-rend pas — relevé au banc le 27/11, ENQ5c).
+(la sortie d'une CustomScript Linux est dans `statuses`, pas dans `substatuses` ; la requête sur
+`substatuses` d'`az vm extension show` l'a rendue vide — relevé au banc le 27/11, ENQ5c).
 Sa sortie doit lister deux règles `key=eregion_write` par dossier présent, puis les deux du battement
 (`key=eregion_write_beat`) ; un dossier absent y est dit (« WRT1: … is not on the VM (or is a link): not watched ») :
 ce serait le cas de `/mnt/testdata` sur une VM sans le disque de T1486 (`infra/terraform/vm.tf` le monte

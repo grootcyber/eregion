@@ -33,7 +33,7 @@
    }
   },
   "S3": {
-   "ceiling": 252,
+   "ceiling": 248,
    "files": {
     "glorfindel/approval.py": 18,
     "glorfindel/auditd.py": 15,
@@ -43,7 +43,7 @@
     "glorfindel/decision_queue.py": 22,
     "glorfindel/exposed_zone.py": 20,
     "glorfindel/lateral.py": 24,
-    "glorfindel/model_budget.py": 35,
+    "glorfindel/model_budget.py": 31,
     "glorfindel/queue_watch.py": 24,
     "glorfindel/relaxed.py": 6,
     "glorfindel/signal_origin.py": 14

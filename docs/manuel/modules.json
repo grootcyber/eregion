@@ -996,7 +996,7 @@
    "release": "0.2",
    "version": "0.2.0",
    "doc": "docs/glorfindel.md",
-   "note": "Under 0.7 confidence, or if the model fails, the decision goes back to a human."
+   "note": "Under its action's confidence threshold (0.7 until the verdicts move it, CAL1), or if the model fails, the decision goes back to a human."
   },
   {
    "id": "g-stabilite",
@@ -1108,6 +1108,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-seuil-appris",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave detection or a release; the bench never dilutes the human errors; an unreadable table keeps 0.7; the release drawn three times",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "CAL1"
+   ],
+   "issue": 1323,
+   "doc": "docs/raisonnement.md"
+  },
+  {
    "id": "g-borne-depense",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -1119,6 +1132,19 @@
     "DOC9"
    ],
    "issue": 1166,
+   "doc": "docs/operations.md"
+  },
+  {
+   "id": "g-budget-sans-trou",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The model's budget without a hole: the real keeps its part of each minute, never taken by an exercise; a count lost is rebuilt from the journal of calls or counted full but for the graves' reserve, never reset in silence; two watches on one host and Annatar's planner counted",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "PRT3b"
+   ],
+   "issue": 1316,
    "doc": "docs/operations.md"
   },
   {
@@ -5682,6 +5708,19 @@
     "DOC10"
    ],
    "issue": 1325,
+   "doc": "ROADMAP.md"
+  },
+  {
+   "id": "s-doc-08",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The docs of the 0.7, taken up after DOC10's review: the lots in flight said in flight, one way to read an extension's output, the low class's per-minute ceiling named, what was deduced said deduced, where the host's environment file comes from, and what the old 0.6.8 line announced kept in view",
+   "etat": "main",
+   "release": "0.6",
+   "lots": [
+    "DOC11"
+   ],
+   "issue": 1330,
    "doc": "ROADMAP.md"
   },
   {

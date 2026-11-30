@@ -46,7 +46,21 @@ beyond its share, a call passes only when one more at `UNKNOWN_USD` fits. A call
 today) is the real's, and checked the same way.
 
 **It survives the watch's restart**: `~/.glorfindel/model_budget.json` (docs/fichiers-cles.md), written after
-each call; a file of another day is a new day, from zero. Unreadable: from zero, said.
+each call; a file of another day is a new day, from zero. **Never from zero in silence** (PRT3b, #1316): each call
+is also a line of the journal of the day (glorfindel/model_journal.py, `runs/glorfindel/model_calls/`), and the
+count read at the start is the larger of the two, bucket by bucket. The count deleted or unreadable: rebuilt from
+the journal of the day, said by a card, once (`count`); unreadable and no journal of the day: counted **full until
+midnight UTC but for the graves' reserve** (`_fill`, a card `count/full`) — the ordinaries become cards, the
+exercises pause, the graves keep their reserve: the overrun is bounded by the reserve (2.50 $ at most), never the
+graves without the model for a file. No count and no journal at all is a first start (or both deleted), said on
+the start line.
+
+**The account shared** (PRT3b): the journal of the day is common to the watches that name the same directory
+(`GLORFINDEL_MODEL_JOURNAL_DIR`, on one host), under a lock; each reads the others' lines before each decision and
+each call (`_sync`). Annatar's planner journals its calls in its own directory (eregion_core/model_spend.py),
+read here into the exercises' envelope alone. What cannot be counted is said (docs/operations.md, « Ce que le
+disjoncteur ne borne pas »): another host, the shares in flight of another watch, the harness and the sessions
+run by hand.
 
 **Exhausted.** A grave goes the code's path (`code_decision`: what a refused call already had — the snapshot,
 under the VM's mode and the attribution's guard, SEC4a's card beside it; B3a's floor proposing the
@@ -61,8 +75,8 @@ that succeeds ends the episode; one alert an episode.
 
 **On Eregion's side, this breaker is the watch's only bound**, unless the operator sets a limit at the
 provider's; Eregion requires none (DOC9). It does not bound the harness and the sessions run by hand (each its
-own ceiling), Annatar's planner (its own process, no guard), a second watch (each its own count); a price
-LiteLLM does not know counts `UNKNOWN_USD` a call, a count file lost starts the day from 0. The provider always
+own ceiling); Annatar's planner and a second watch, it counts on one host only (PRT3b, above), and never refuses
+the planner's call (its own process, no guard); a price LiteLLM does not know counts `UNKNOWN_USD` a call. The provider always
 caps at the organisation's tier (its monthly spend cap: a 429 of type `rate_limit_error`, its
 `error.details.error_code` `enforced_spend_limit_reached`), or lower where the operator set a limit (a 400
 « You have reached your specified [workspace] API usage limits ») — which docs/operations.md recommends,
@@ -79,6 +93,8 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
+
+from glorfindel import model_journal
 
 log = logging.getLogger(__name__)
 
@@ -193,6 +209,25 @@ def _default_zone(resource_id: str) -> str:
     return zone_of(resource_id)
 
 
+def envelope_of(data: dict, read_source=None, read_zone=None) -> tuple[str, str]:
+    """(envelope, campaign): an exercise only when its window covers the VM and the zone read is the
+    bench's or the twin's — in production, unread, unknown: the real. The one reading the ledger and the
+    gate's part per minute make (PRT3b: the exercise never takes the real's calls of a minute)."""
+    try:
+        source, run = (read_source or _default_source)(data)
+    except Exception:
+        return REAL, ""
+    if source != EXERCISE:
+        return REAL, ""
+    try:
+        zone = (read_zone or _default_zone)(str(data.get("resource_id") or ""))
+    except Exception:
+        zone = ""
+    if zone not in _ZONES:
+        return REAL, ""
+    return EXERCISE, run
+
+
 def _default_autonomy():
     """The config's autonomy, read fresh (the console's changes taken at the next decision); unreadable:
     None — no object critical, no reserve."""
@@ -239,7 +274,7 @@ class Ledger:
     """The watch's breaker in dollars (module docstring): one for the watch, the guard of its calls."""
 
     def __init__(self, path=None, *, clock=time.time, source=None, zone=None, autonomy=None,
-                 dry_run: bool = False) -> None:
+                 dry_run: bool = False, journal: model_journal.Journal | None = None) -> None:
         self._path = path
         self._clock = clock
         self._source = source or _default_source
@@ -261,9 +296,12 @@ class Ledger:
         self._until = 0.0
         self._limit_said = False
         self.note = ""
+        self._note_key = "count"
+        self._first = False
+        self._journal = journal or model_journal.Journal(model_journal.directory_of(), _planner_dir())
         self._state = self._load()
-        if self.note:                   # a count that could not be read: a card, once, beside the log
-            self._emit([("count", self.note)])
+        if self.note:                   # PRT3b: a count lost, rebuilt or counted full — a card, once, beside the log
+            self._emit([(self._note_key, self.note)])
 
     # ── the file ──────────────────────────────────────────────────────────────────────────────────
 
@@ -277,28 +315,111 @@ class Ledger:
     def _fresh(self) -> dict:
         return {"version": VERSION, "day": self._today(), "spent": {}, "calls": {}, "unknown": {}, "tripped": {}}
 
-    def _load(self) -> dict:
+    def _read_count(self) -> tuple[dict, str]:
+        """(the count of the file, or a fresh one; why it was lost: `_ABSENT`, why it does not read, or "")."""
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return self._fresh()
+            return self._fresh(), _ABSENT
         except (OSError, ValueError) as exc:
-            self.note = f"compte du budget du modèle illisible ({type(exc).__name__}) : compté depuis zéro"
-            log.warning("model budget: %s", self.note)
-            return self._fresh()
+            return self._fresh(), f"the model budget's count unreadable ({type(exc).__name__})"
         ok = (isinstance(raw, dict) and raw.get("version") == VERSION
               and all(isinstance(raw.get(k), dict) for k in ("spent", "calls", "unknown", "tripped")))
         if not ok:
-            self.note = "compte du budget du modèle d'une autre forme : compté depuis zéro"
-            log.warning("model budget: %s", self.note)
-            return self._fresh()
+            return self._fresh(), "the model budget's count of another form"
         if raw.get("day") != self._today():
-            return self._fresh()
+            return self._fresh(), ""
         if not all(_counted(v) for k in ("spent", "calls", "unknown") for v in raw[k].values()):
-            self.note = "compte du budget du modèle avec une valeur illisible : compté depuis zéro"
-            log.warning("model budget: %s", self.note)
-            return self._fresh()
-        return {**raw, "spent": {k: float(v) for k, v in raw["spent"].items()}}
+            return self._fresh(), "the model budget's count with a value unreadable"
+        return {**raw, "spent": {k: float(v) for k, v in raw["spent"].items()}}, ""
+
+    def _load(self) -> dict:
+        """PRT3b: the count of the file and the journal of the day, the larger of the two by bucket; the count
+        lost — rebuilt from the journal, or counted full but for the graves' reserve —, said (module docstring)."""
+        known = self._journal.known()
+        state, lost = self._read_count()
+        read = self._rebuild(state)
+        if read.bad:
+            self.note = (f"{read.bad} line(s) unreadable in the day's journal of calls, each counted at the "
+                         f"unknown price ({self.unknown_usd:.2f} $)")
+        if not lost:
+            return state
+        if read.present:
+            self.note = "; ".join(filter(None, (
+                f"{lost}: rebuilt from the day's journal of calls ({len(read.calls)} call(s); real "
+                f"{state['spent'].get('real', 0.0):.2f} $, exercises {state['spent'].get('exercise', 0.0):.2f} $)",
+                self.note)))
+        elif lost == _ABSENT and not known:
+            self._first = True          # a first start — or the count and its journal deleted together
+            return state
+        else:
+            self._fill(state)
+            self._note_key = "count/full"
+            self.note = (f"{lost}, and no journal of the day's calls: counted full until midnight UTC, but for "
+                         "the graves' reserve")
+        log.warning("model budget: %s", self.note)
+        return state
+
+    def _rebuild(self, state: dict) -> model_journal.Read:
+        """The journal of the day read from its start, merged into ``state`` by the larger of the two."""
+        try:
+            read = self._journal.rebuild(state["day"])
+        except Exception as exc:        # a journal that cannot be read never keeps the watch from starting
+            log.warning("model budget: journal not read (%s)", exc)
+            return model_journal.Read()
+        self._merge(state, read, larger=True)
+        return read
+
+    def _fill(self, state: dict) -> None:
+        """PRT3b: a count lost with no journal — full until midnight but for the graves' reserve: the ordinaries
+        and the exercises stop, the graves keep their reserve (read now), the overrun at most the reserve."""
+        try:
+            autonomy = self._autonomy()
+            self._critical_count = autonomy.critical_count() if autonomy is not None else 0
+        except Exception:
+            self._critical_count = 0
+        rest = max(0.0, self.real_usd - self.reserve())
+        spent = state["spent"]
+        for key in ("real", "real/noncritical", "real/rest"):
+            spent[key] = max(spent.get(key, 0.0), rest)
+        spent["exercise"] = max(spent.get("exercise", 0.0), self.exercise_usd)
+        state["filled"] = datetime.fromtimestamp(self._clock(), timezone.utc).isoformat()
+
+    def _merge(self, state: dict, read: model_journal.Read, *, larger: bool = False) -> None:
+        """The calls a read brought, each at its price (unknown: `UNKNOWN_USD`), into ``state``: added, or —
+        ``larger``, the count of the file beside the journal — the larger of the two by bucket."""
+        tally: dict = {"spent": {}, "calls": {}, "unknown": {}}
+        for keys, usd in read.calls:
+            for key in keys:
+                tally["spent"][key] = tally["spent"].get(key, 0.0) + (self.unknown_usd if usd is None else usd)
+                tally["calls"][key] = tally["calls"].get(key, 0) + 1
+                if usd is None:
+                    tally["unknown"][key] = tally["unknown"].get(key, 0) + 1
+        for kind, values in tally.items():
+            for key, v in values.items():
+                had = state[kind].get(key, 0)
+                state[kind][key] = max(had, v) if larger else had + v
+
+    def _unjournaled(self, why: str) -> list:
+        """Under the lock (PRT3b): the day's journal not written (a disk full) — what is spent lives in memory
+        alone, a restart would lose it: the day counted full until midnight but for the graves' reserve, said
+        once (a card, and the start line's note)."""
+        log.warning("model budget: call not journaled (%s)", why)
+        if self._state.get("filled"):
+            return []
+        self._fill(self._state)
+        self._save()
+        self.note = (f"the day's journal of calls not written ({why[:200]}): counted full until midnight UTC, "
+                     "but for the graves' reserve")
+        return [("count/journal", self.note)]
+
+    def _sync(self) -> None:
+        """Under the lock: the others' calls since the last read — another watch on the same journal, Annatar's
+        planner (PRT3b)."""
+        try:
+            self._merge(self._state, self._journal.sync(self._state["day"]))
+        except Exception as exc:
+            log.warning("model budget: the others' calls not read (%s)", exc)
 
     def _save(self) -> None:
         """Under the lock: the day's count, written at once (never half a file)."""
@@ -313,6 +434,7 @@ class Ledger:
         """Under the lock: midnight UTC passed — a new day, from zero (its breakers rearmed)."""
         if self._state.get("day") != self._today():
             self._state = self._fresh()
+            self._rebuild(self._state)      # PRT3b: what the others already spent of the new day
 
     # ── the buckets ───────────────────────────────────────────────────────────────────────────────
 
@@ -368,21 +490,7 @@ class Ledger:
         return None
 
     def _envelope(self, data: dict) -> tuple[str, str]:
-        """(envelope, campaign): an exercise only when its window covers the VM and the zone read is the
-        bench's or the twin's — in production, unread, unknown: the real."""
-        try:
-            source, run = self._source(data)
-        except Exception:
-            return REAL, ""
-        if source != EXERCISE:
-            return REAL, ""
-        try:
-            zone = self._zone(str(data.get("resource_id") or ""))
-        except Exception:
-            zone = ""
-        if zone not in _ZONES:
-            return REAL, ""
-        return EXERCISE, run
+        return envelope_of(data, self._source, self._zone)
 
     # ── the decision ──────────────────────────────────────────────────────────────────────────────
 
@@ -403,6 +511,7 @@ class Ledger:
         with self._lock:
             self._critical_count = count
             self._roll()
+            self._sync()
             now = self._clock()
             if self._until > now:
                 verdict = self._slowed(envelope, grave, critical, keys, now)
@@ -462,6 +571,7 @@ class Ledger:
         why = ""
         with self._lock:
             self._roll()
+            self._sync()
             if decision.refused:
                 why = decision.refused
             elif decision.share > 0:
@@ -496,6 +606,9 @@ class Ledger:
                     state["calls"][key] = state["calls"].get(key, 0) + 1
                     if cost is None:
                         state["unknown"][key] = state["unknown"].get(key, 0) + 1
+                written = self._journal.write(state["day"], decision.keys, cost, self._clock())
+                if written:                      # the safe side: the day full but for the graves' reserve
+                    alerts += self._unjournaled(written)
                 alerts += self._limited(limited, exc)
                 for key in decision.keys:        # the widest bucket reached first: one alert, not two
                     limit = self._limit(key)
@@ -559,7 +672,9 @@ class Ledger:
                     f"({self.campaign_usd:.2f} $ par campagne) — côté Eregion, ce compte est la seule borne de "
                     "cette watch ; le fournisseur plafonne au palier de l'organisation, ou plus bas si l'opérateur "
                     "y a posé une limite (recommandé)"
-                    + (f" ; {self.note}" if self.note else ""))
+                    + (f" ; {self.note}" if self.note else "")
+                    + ("; no count and no journal of calls: counted from 0 (a first start, or both deleted "
+                       "together)" if self._first else ""))
 
 
 def _word(key: str) -> str:
@@ -580,11 +695,15 @@ def _word(key: str) -> str:
 
 def _alert_reason(key: str, why: str, day: str) -> str:
     """The alert's text, by the kind of bucket that tripped: what stops, what goes on."""
-    if key == "count":
-        return (f"Compte du budget du modèle, le {day} (UTC) : {why}. Ce qui était dépensé aujourd'hui n'est "
-                "plus compté : jusqu'à minuit UTC, cette watch peut dépenser de nouveau tout son budget, et rien "
-                "côté Eregion ne borne ce qui l'a été avant. Chez le fournisseur, seul le plafond du palier de "
-                "l'organisation la retient, ou une limite plus basse si l'opérateur en a posé une (recommandé).")
+    if key in ("count", "count/full", "count/journal"):
+        said = ("Until midnight UTC, an ordinary detection becomes a card and the exercises are paused; the "
+                "graves keep their reserve, the overrun at most that reserve if the count lost was full."
+                if key != "count" else
+                "What the journal does not hold is not counted: a watch or a planner on another host, or whose "
+                "journal is elsewhere.")
+        return (f"The model budget's count, on {day} (UTC): {why}. {said} Beyond it, at the provider's, only "
+                "the organisation's tier cap holds the watch, or a lower limit if the operator set one "
+                "(recommended).")
     if key.startswith("real/vm/"):
         return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Jusqu'à minuit UTC, les détections "
                 "ordinaires de cette VM deviennent des cartes ; les autres VM et les graves continuent.")
@@ -616,6 +735,14 @@ _ALERT_STEPS = (
     "l'organisation, ou plus bas si l'opérateur a posé une limite sur l'espace de travail de la clé — "
     "recommandé, contre une clé qui fuit (docs/operations.md, « Le budget du modèle »).",
 )
+
+
+_ABSENT = "the model budget's count absent"
+
+
+def _planner_dir():
+    from eregion_core import model_spend
+    return model_spend.planner_dir()
 
 
 def install(ledger: Ledger | None):

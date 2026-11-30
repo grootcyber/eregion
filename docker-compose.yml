@@ -228,6 +228,20 @@ services:
       GLORFINDEL_ENQUIRY: ${GLORFINDEL_ENQUIRY:-}
       GLORFINDEL_ENQUIRY_T_S: ${GLORFINDEL_ENQUIRY_T_S:-}
       GLORFINDEL_ENQUIRY_N: ${GLORFINDEL_ENQUIRY_N:-}
+      # PRT2 (#1160) : le disjoncteur en dollars — vides, les défauts (le réel 5 $ par jour, les exercices 5 $
+      # par jour et 2 $ par campagne, 1 $ par VM, 0,05 $ l'appel au coût inconnu). Avant PRT3b, absents d'ici :
+      # posés dans host.env, ils n'atteignaient jamais la watch. À la watch seule.
+      GLORFINDEL_MODEL_REAL_USD_PER_DAY: ${GLORFINDEL_MODEL_REAL_USD_PER_DAY:-}
+      GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY: ${GLORFINDEL_MODEL_EXERCISE_USD_PER_DAY:-}
+      GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN: ${GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN:-}
+      GLORFINDEL_MODEL_VM_USD_PER_DAY: ${GLORFINDEL_MODEL_VM_USD_PER_DAY:-}
+      GLORFINDEL_MODEL_UNKNOWN_CALL_USD: ${GLORFINDEL_MODEL_UNKNOWN_CALL_USD:-}
+      # PRT3b (#1316) : le plafond des appels par minute (vide : 10 ; il ne fait que monter — 12 pour un run
+      # d'exercices en loop), la part du réel (vide : 4), le journal des appels (vide : runs/glorfindel/model_calls).
+      # À la watch seule.
+      GLORFINDEL_MODEL_CALLS_PER_MIN: ${GLORFINDEL_MODEL_CALLS_PER_MIN:-}
+      GLORFINDEL_MODEL_REAL_CALLS_PER_MIN: ${GLORFINDEL_MODEL_REAL_CALLS_PER_MIN:-}
+      GLORFINDEL_MODEL_JOURNAL_DIR: ${GLORFINDEL_MODEL_JOURNAL_DIR:-}
     volumes:
       # SEC18 : son répertoire en écriture (ses cycles ; sur Imladris, ce qu'elle tire du canal et les
       # rapports de campagne ; FS1b : ses reçus de la file et son statut, queue/) ; ceux des

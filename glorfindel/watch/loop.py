@@ -149,6 +149,7 @@ class Watch:
                 hk._observe_windows,
                 hk._propose_verdicts,   # VP1: after the windows are read, on the cards of the week
                 hk._learn,              # ENQ6a: the verdicts and the bench in the enquiry's base, after VP1
+                hk._calibrate,          # CAL1: the threshold learned per action — a lowering proposed, a raise said
                 hk._judge_drill,        # DRL1b: the drill of the week's verdict, for the bot and the console
                 hk._publish_relaxed,    # CFG3: the view « Relaxed », written by the watch alone
                 hk._reconcile_config,   # CFG5: a change seen and said, what relaxes held, the poller reloaded

@@ -35,10 +35,13 @@ class Dispatcher:
         self._render_decision = show_decision
         self._resource_queues: dict[str, _dq.DecisionQueue] = {}
         self._decision_gate = _dq.DecisionGate()
+        # PRT3b: an exercise held by its part of the minute, said on a card once an episode.
+        self._decision_gate.on_exercise_held = lambda why: _dq.say_exercise_held(why, dry_run=dry_run)
         # PRT2: the breaker in dollars, before the gate; the guard of every call of the watch.
         self.budget = _mb.Ledger(dry_run=dry_run)
         _mb.install(self.budget)
         console.print(f"[dim]{_esc_markup(self.budget.said())}[/dim]")     # its two envelopes, at the start
+        self._say_gate(console, dry_run)                    # PRT3b: the real's part, the exercises' reach
         # DJA1: the breaker of the actions — beyond 5 isolations or blocks gone alone in 15 min, cards; said.
         self.breaker = _ab.Breaker(dry_run=dry_run, say=self._say_breaker)
         _ab.install(self.breaker)
@@ -50,6 +53,19 @@ class Dispatcher:
         self.room = ChannelRoom(self._resource_queues)
         self._ip_owners = ip_owners
         self.watch_channel = None
+
+    def _say_gate(self, console, dry_run: bool) -> None:
+        """PRT3b: the ceiling and the real's part, at the start; an exercise that cannot reach the model in this
+        enquiry mode said loud — on the start line and by a card, once."""
+        console.print(f"[dim]{_esc_markup(self._decision_gate.said())}[/dim]")
+        why = self._decision_gate.unreachable()
+        if why:
+            console.print(f"[bold red]{_esc_markup(why)}[/bold red]")
+            try:                            # the watch always starts: a card that cannot be written is said
+                _dq.say_exercise_held(why, dry_run=dry_run)
+            except Exception as exc:
+                console.print(f"[bold red]exercises' reach: card not recorded "
+                              f"({_esc_markup(type(exc).__name__)})[/bold red]")
 
     def _say_breaker(self, line: str) -> None:
         """DJA1: what the breaker of the actions says — trips, holds, re-arms — in the journal, bold."""
