@@ -51,7 +51,7 @@ def history(limit: int = 50) -> dict:
         applied = {"at": state.get("at"), "since": state.get("since"), "hold": bool(state.get("hold")),
                    "lost": bool(state.get("lost")), "file": state.get("file") or {},
                    "digest": (state.get("applied") or {}).get("digest", ""),
-                   "held": [{"object": str(h.get("object", ""))[:120], "unit": str(h.get("unit", ""))[:160],
+                   "held": [{"object": str(h.get("name", h.get("object", "")))[:120], "unit": str(h.get("unit", ""))[:160],
                              "since": str(h.get("since", ""))[:40],
                              "reasons": [str(r)[:300] for r in h.get("reasons") or []][:5]}
                             for h in state.get("held", []) if isinstance(h, dict)][:50],

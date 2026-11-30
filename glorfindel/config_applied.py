@@ -13,18 +13,25 @@ and compared with what the watch applies.
   brought into the applied configuration in turn, and kept only if glorfindel/config_class.py does not call
   that step « relax »; the others stay as they were applied, listed in ``held``. The merge passes the strict
   reading, as any write; refused, the applied configuration stays whole, and it is said.
-- **A relaxation is applied once confirmed**: by the queue for the mode (its request is its confirmation, the
-  readiness of L6 shown first by the console — L2: until CFG6 the queue takes no other relaxation), or by a
-  confirmation typed at the CLI on the host (``glorfindel config confirm <object> --reason …``, a line of
-  the history bound to the file's digest). The console's confirmation, its delay and its announcement: CFG6.
+- **A relaxation is applied once confirmed**: by the queue for the mode — **its operation applied to the
+  applied text, never the file's object taken whole** (a relaxation held on the same entry stays held), and only
+  while the file is still the one the watch wrote (its digest, ``file_after``: an edit by hand in between is
+  never taken for confirmed); its request is its confirmation, the readiness of L6 shown first by the console
+  (L2: until CFG6 the queue takes no other relaxation) — or by a confirmation typed at the CLI on the host
+  (``glorfindel config confirm <unit> --reason …``, the unit as ``held`` names it, ``entry:vm-a``, a line of the
+  history bound to the file's digest). The console's confirmation, its delay and its announcement: CFG6.
 - **At the first start** (no ``applied.json``, no marker), the file is applied as it is, and it is said.
   **``applied.json`` lost** once installed (removed, unreadable, of another form): the watch never takes the
   file for reference in its place — the prudent default (``GlorfindelConfig()``) is, everything that relaxes
-  from it held, said loud. The marker lives beside the watch's register (``~/.eregion/watch-queue/``), which
-  the watch alone mounts.
+  from it held, said loud (every section it does not classify too, the backends included: the watch stays
+  blind to them until they are confirmed). The marker lives beside the watch's register
+  (``~/.eregion/watch-queue/``, the watch alone mounts it) and in ``runs/glorfindel/config/`` (``installed``,
+  for the readers of the other services, which mount it read-only).
 
 **Its readers** (``applied_text``): behind ``EREGION_CONFIG_QUEUE=1`` (``action_queue.config_queue_enabled``),
-``load_glorfindel_config()`` returns the applied configuration, never the file — every reader of the
+``load_glorfindel_config()`` returns the applied configuration, never the file — once installed, an
+``applied.json`` absent, unreadable or of another form gives the prudent default, never the file; a state that
+cannot be written leaves the last one written (the pass raises, its caller says it) — every reader of the
 configuration that goes through it (``decide``'s mode, the exclusions, ``never_block``, the readiness, the
 budget). Off, nothing is held: the file applies at its reading, as before CFG5, and the history still says
 each change (L5). **Its listeners** (``on_change``): the RulePoller's exclusions and ``expected_sudo``, read
@@ -46,6 +53,7 @@ from glorfindel import config_history
 VERSION = 1
 NAME = "applied.json"
 MARKER = "config-installed"
+RUNS_MARKER = "installed"
 MAX_BYTES = 2 * 1024 * 1024
 CONFIRM_MAX_AGE = timedelta(hours=1)     # a confirmation typed at the CLI holds this long, for this file
 _LOCK = threading.Lock()
@@ -63,14 +71,26 @@ def marker_path() -> Path:
     return action_queue.queue_dir() / MARKER
 
 
+def installed() -> bool:
+    """The watch was installed already (its marker, beside its register or beside its state): a missing
+    ``applied.json`` is then a loss, never a first reading."""
+    return marker_path().exists() or (config_history.store_dir() / RUNS_MARKER).exists()
+
+
 def holding(environ=None) -> bool:
     """What relaxes is held (and the readers read the applied configuration) behind the flag only."""
     from eregion_core import action_queue
     return action_queue.config_queue_enabled(environ)
 
 
+class _NoAliases(yaml.SafeDumper):
+    def ignore_aliases(self, data):
+        return True
+
+
 def _dump(raw: dict) -> str:
-    return yaml.safe_dump(raw, sort_keys=False, allow_unicode=True) if raw else ""
+    """A configuration as text, never an anchor nor an alias (the round trip refuses them)."""
+    return yaml.dump(raw, Dumper=_NoAliases, sort_keys=False, allow_unicode=True) if raw else ""
 
 
 def _load(text: str) -> dict:
@@ -118,13 +138,15 @@ def applied_text(environ=None) -> str | None:
     path = applied_path()
     try:
         st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size)
     except OSError:
-        return None
-    key = (str(path), st.st_mtime_ns, st.st_size)
+        key = (str(path), "absent")
     if _CACHE.get("key") != key:
-        state = read_state(path)
+        state = read_state(path) if key[1] != "absent" else None
         _CACHE.update(key=key, text=state["applied"]["text"] if state else None)
-    return _CACHE.get("text")
+    if _CACHE.get("text") is not None:
+        return _CACHE["text"]
+    return "" if installed() else None              # lost once installed: the prudent default, never the file
 
 
 def on_change(listener) -> None:
@@ -288,7 +310,7 @@ def merge(a: dict, f: dict, confirmed=frozenset()) -> tuple[dict, list[dict]]:
             cur, moved = trial, True
             waiting.remove(unit)
             reasons.pop(unit, None)
-    held = [{"unit": u, "object": unit_object(u), "reasons": reasons.get(u, [])} for u in waiting]
+    held = [{"unit": u, "object": u, "name": unit_object(u), "reasons": reasons.get(u, [])} for u in waiting]
     return cur, held
 
 
@@ -319,7 +341,7 @@ def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime) -> dict:
         except ValueError:
             continue
         if at.tzinfo is not None and now - at <= CONFIRM_MAX_AGE:
-            out[str((item.get("args") or {}).get("object", "")).lower()] = item
+            out[str((item.get("args") or {}).get("unit", "")).lower()] = item
     return out
 
 
@@ -344,12 +366,27 @@ def config_file() -> Path | None:
     return next((p for p in config._DEFAULT_PATHS if p.exists()), None)
 
 
+def _with_op(text_a: str, op: dict, say) -> tuple[str, bool]:
+    """The applied text with the queue's operation applied to it (the round trip of CFG4) — the request
+    confirms its operation, never the file's object whole. Refused (an entry the applied text lacks): the
+    applied text unchanged, the file then merged as any other change."""
+    from glorfindel.config_edit import EditRefused, apply_change
+    try:
+        return apply_change(text_a, op), True
+    except EditRefused as exc:
+        say(f"configuration: the request's {op.get('op')} not applied to the applied configuration ({exc.code}): "
+            "the file is merged as any change")
+        return text_a, False
+
+
 def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirmed=frozenset(), say=print,
-              environ=None) -> dict:
+              environ=None, op: dict | None = None, file_after: str | None = None) -> dict:
     """The watch's pass (module docstring): the file read again, a change no writer noted written in the
     history (``outside``), the objects that tighten applied, those that relax held unless ``confirmed``,
     ``applied.json`` written, the listeners told when the applied configuration changed. Returns the state.
-    Raises OSError when the state can't be written (the caller says it)."""
+    ``op``: the queue's operation the watch just wrote, the file then at ``file_after`` — applied to the
+    applied text only while the file is still that one. Raises OSError when the state can't be written (the
+    caller says it)."""
     from glorfindel.config_edit import digest
     now = now or datetime.now(timezone.utc)
     hold = holding(environ)
@@ -371,9 +408,12 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
         if fdigest != seen.get("digest"):
             _note_outside(seen.get("text", ""), text, lines, say)
         cli = _confirmed_at_cli(lines, fdigest, now)
+        before_a, op_applied = text_a, False
         if hold:
+            if op is not None and file_after is not None and fdigest == file_after:
+                text_a, op_applied = _with_op(text_a, op, say)
             fraw = _load(text)
-            wanted = set(confirmed) | {u for u in units(_load(text_a), fraw) if unit_object(u).lower() in cli}
+            wanted = set(confirmed) | {u for u in units(_load(text_a), fraw) if u.lower() in cli}
             raw, held = merge(_load(text_a), fraw, frozenset(wanted))
             new_text = text if not held else _dump(raw)
         else:
@@ -381,20 +421,20 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
         since = {h["unit"]: h.get("since") for h in (prior or {}).get("held", []) if isinstance(h, dict)}
         for h in held:
             h["since"] = since.get(h["unit"]) or now.isoformat()
-        changed = digest(new_text) != digest(text_a)
+        changed = digest(new_text) != digest(before_a)
         state = {"v": VERSION, "at": now.isoformat(),
                  "since": now.isoformat() if changed or prior is None else prior.get("since", now.isoformat()),
                  "hold": hold, "lost": lost and bool(held),
                  "file": {"path": str(path or ""), "state": fstate, "digest": fdigest, "error": ""},
                  "applied": {"digest": digest(new_text), "text": new_text},
-                 "seen": {"digest": fdigest, "text": text}, "held": held,
+                 "seen": {"digest": fdigest, "text": text}, "held": held, "op_applied": op_applied,
                  "parts": _parts(_load(new_text), _load(text))}
         _write(state)
     if changed:
         _notify(new_text, say)
     if held and (changed or prior is None or [h["unit"] for h in held] != [h.get("unit") for h in prior.get("held", [])]):
         say(f"configuration: {len(held)} relaxation(s) held until confirmed — "
-            + ", ".join(str(h["object"])[:60] for h in held[:10]) + " (glorfindel config held)")
+            + ", ".join(str(h["unit"])[:60] for h in held[:10]) + " (glorfindel config held)")
     return state
 
 
@@ -409,19 +449,18 @@ def _baseline(text: str, fstate: str, hold: bool, now: datetime, say) -> tuple[s
     start applies the file as it is (said, the marker set); once installed, the prudent default — never the
     file, else removing ``applied.json`` would let a relaxation through."""
     from glorfindel.config_edit import digest
-    marker = marker_path()
-    installed = marker.exists()
     seen_text = text if fstate == "read" else ""
-    if installed and hold:
+    if installed() and hold:
         say("configuration: the applied configuration is lost (runs/glorfindel/config/applied.json absent or "
             "unreadable) — the prudent default applies, every relaxation of the file held until confirmed")
         _line("lost", seen_text, now)
         return "", {"digest": digest(seen_text), "text": seen_text}, True
-    try:
-        marker.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        marker.write_text(now.isoformat() + "\n", encoding="utf-8")
-    except OSError as exc:
-        say(f"configuration: the marker of the installation could not be written ({exc.strerror or exc})")
+    for marker, mode in ((marker_path(), 0o700), (config_history.store_dir() / RUNS_MARKER, 0o755)):
+        try:
+            marker.parent.mkdir(mode=mode, parents=True, exist_ok=True)
+            marker.write_text(now.isoformat() + "\n", encoding="utf-8")
+        except OSError as exc:
+            say(f"configuration: the marker of the installation could not be written ({exc.strerror or exc})")
     say("configuration: first reading — glorfindel-config.yaml applied as it is")
     _line("first", seen_text, now)
     return seen_text, {"digest": digest(seen_text), "text": seen_text}, False

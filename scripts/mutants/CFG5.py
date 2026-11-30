@@ -23,8 +23,8 @@ MUTANTS = [
      "    return Path.home() / \".glorfindel\" / \"config\"\n"),
     ("M8469", "the base ignored by the write: an edit by hand between the judgement and the write overwritten "
               "(CFG5)", REQ,
-     "        out = edit_config(cfg_path, op, base=req.base, by=req.by, request=req.id)\n",
-     "        out = edit_config(cfg_path, op, base=None, by=req.by, request=req.id)\n"),
+     "        out = edit_config(cfg_path, op, base=req.base, by=author(req), request=req.id)\n",
+     "        out = edit_config(cfg_path, op, base=None, by=author(req), request=req.id)\n"),
     ("M8470", "a request of the configuration before an isolation: first in the wait list (CFG5)", QW,
      "    if verb == aq.KIND_CONFIG:\n        return 2\n", "    if verb == aq.KIND_CONFIG:\n        return 0\n"),
     ("M8471", "the mode broken under the read-only mount: the console writes the file itself, the flag on (CFG5)",
@@ -39,14 +39,49 @@ MUTANTS = [
     ("M8475", "a relaxation other than the mode accepted before CFG6: an exclusion through the queue (CFG5, L2)", REQ,
      "    if said[\"class\"] == \"relax\" and req.op not in MODE_OPS:", "    if False:"),
     ("M8476", "a relaxation by hand applied at once: nothing held until confirmed (CFG5, 26/11)", APPLIED,
-     "        if hold:\n            fraw = _load(text)\n", "        if False:\n            fraw = _load(text)\n"),
+     "        if hold:\n            if op is not None and file_after",
+     "        if False:\n            if op is not None and file_after"),
     ("M8477", "the applied configuration lost and the file taken for reference in its place (CFG5, §3.3)", APPLIED,
-     "    if installed and hold:\n", "    if False:\n"),
+     "    if installed() and hold:\n", "    if False:\n"),
     ("M8478", "a backend removed without its trace in the history (CFG5, CFG3b)", HIST,
      "        \"backends_removed\": backends_removed(rb, ra),\n", "        \"backends_removed\": [],\n"),
     ("M8479", "a reader of the file instead of the applied configuration: a relaxation held reaches decide (CFG5)",
      CFG, "    applied = _applied_text() if path is None else None\n", "    applied = None\n"),
 ]
 
-TESTS = {f"M{n}": _T for n in range(8468, 8480)}
+# The review of 30/11 (Opus 5.5, PR #1326): M8539–M8546 — a request of the mode confirming the file's entry whole
+# (a relaxation held on it let through, the review's P2); an edit by hand after the write taken for confirmed;
+# applied.json lost handing the file to the readers (P3, P8); the author of a line taken from the request (P4);
+# a confirmation at the CLI by name, every unit of it; a request replayed, or expired, taken (P9); the mounts
+# inverted with the configuration's flag alone.
+CLIC = "glorfindel/config_cli.py"
+AQ = "eregion_core/action_queue.py"
+MAKE = "Makefile"
+MUTANTS += [
+    ("M8539", "an edit by hand between the write and the pass taken for confirmed by the request (CFG5 review)",
+     APPLIED, "            if op is not None and file_after is not None and fdigest == file_after:\n",
+     "            if op is not None:\n"),
+    ("M8540", "a request of the mode confirms the file's entry whole: a priority lowered by hand let through "
+              "(CFG5 review, L2)", APPLIED,
+     "                text_a, op_applied = _with_op(text_a, op, say)\n",
+     "                confirmed, op_applied = set(confirmed) | units_of_op(op, _load(text)), True\n"),
+    ("M8541", "applied.json lost once installed: the readers read the file, its relaxations with it (CFG5 review)",
+     APPLIED, "    return \"\" if installed() else None", "    return None"),
+    ("M8542", "the author of a line taken from what the request says of itself: the console writes as the CLI "
+              "(CFG5 review)", REQ,
+     "    return {\"via\": VIA[req.service], **{k:", "    return {\"via\": said.get(\"via\", \"\"), **{k:"),
+    ("M8543", "a confirmation at the CLI by a name: every unit of that name, a mode and an exclusion (CFG5 review)",
+     CLIC, "if str(h.get(\"unit\", \"\")).lower() == unit.lower()]",
+     "if unit.lower() in (str(h.get(\"unit\", \"\")).lower(), str(h.get(\"name\", \"\")).lower())]"),
+    ("M8544", "a request of the configuration replayed taken again (CFG5 review, P9)", AQ,
+     "    if claimed is not True:\n", "    if False:\n"),
+    ("M8545", "a request of the configuration expired taken (CFG5 review, P9)", AQ,
+     "    if expires <= now:\n        raise Refused(\"expired\")\n", "    if False:\n        raise Refused(\"expired\")\n"),
+    ("M8546", "the file's mounts inverted with the configuration's flag alone: the console read-only, no queue to "
+              "take its mode (CFG5 review)", MAKE,
+     "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)\n", "ifeq ($(EREGION_CONFIG_QUEUE),1)\n"),
+]
+
+TESTS = {f"M{n}": _T for n in (*range(8468, 8480), *range(8539, 8546))}
 TESTS["M8474"] = "tests/unit/test_cli.py tests/unit/test_config_edit.py"
+TESTS["M8546"] = "tests/unit/test_profiles.py"

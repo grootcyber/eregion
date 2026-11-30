@@ -173,6 +173,52 @@ def test_a_file_changed_between_the_judgement_and_the_write_is_refused(world, mo
     assert "vm-b" not in world["cfg"].read_text() and "meanwhile" in world["cfg"].read_text()
 
 
+def test_a_mode_asked_by_the_queue_never_lets_a_relaxation_held_on_its_entry_through(world):
+    """L2 (the review's P2): vm-a's priority lowered by hand (essential to quiet) is held; a request on vm-a's mode
+    applies its operation to the applied configuration — the priority held stays held, never taken with it."""
+    world["cfg"].write_text("assets:\n  default_mode: human_only\n  list:\n    - match: vm-a\n      mode: human_only\n"
+                            "      priority: essential\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    world["cfg"].write_text("assets:\n  default_mode: human_only\n  list:\n    - match: vm-a\n      mode: human_only\n"
+                            "      priority: quiet\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "human_only"})
+    assert r["state"] == "done" and r["result"]["applied"] is True, r        # its operation, applied
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["entry:vm-a"]
+    assert config.load_glorfindel_config().autonomy.level_of("vm-a") == "essential"
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive"})        # the mode alone goes through
+    cfg = config.load_glorfindel_config()
+    assert cfg.autonomy.resolve("vm-a") == "non_disruptive" and cfg.autonomy.level_of("vm-a") == "essential"
+
+
+def test_an_edit_by_hand_after_the_write_is_never_taken_for_confirmed(world, monkeypatch):
+    """The request confirms its operation only while the file is the one the watch wrote: an edit by hand between
+    the write and the watch's pass leaves the mode bolder held, as any relaxation."""
+    real = config.edit_config
+
+    def written_then_edited(path, op, **kw):
+        out = real(path, op, **kw)
+        path.write_text(path.read_text() + "  - asset_pattern: vm-dev\n    exclude_all: true\n", encoding="utf-8")
+        return out
+    monkeypatch.setattr(config, "edit_config", written_then_edited)
+    r = _ask(world, "set_mode", {"vm": "vm-a", "mode": "non_disruptive"})
+    assert r["state"] == "done" and r["result"]["applied"] is False, r
+    assert {h["unit"] for h in config_applied.read_state()["held"]} == {"entry:vm-a", "exceptions:vm-dev"}
+    assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "human_only"
+
+
+def test_the_author_of_a_line_is_the_service_the_queue_verified(world):
+    """The review's P4: a request of the console that says it comes from the CLI is written as the console's."""
+    doc = aq.new_config_request(CONSOLE, service="console", base=digest(world["cfg"].read_bytes()), op="set_mode",
+                                args={"vm": "vm-b", "mode": "human_only"}, by={**BY, "via": "cli"})
+    aq.deposit(doc, world["root"])
+    world["q"].poll()
+    [line] = _lines(op="set_mode")
+    assert line["by"] == {"via": "console-token", "user": "", "name": "", "session": "0a1b2c3d"}
+    assert line["request"] == doc["id"]
+
+
 def test_until_cfg6_the_queue_refuses_every_relaxation_but_the_mode(world):
     """L2: an exclusion relaxes — refused, nothing written; one removed tightens — applied; a mode bolder
     passes (the readiness shown first by the console, the watch's gate after)."""
@@ -288,13 +334,29 @@ def test_a_relaxation_is_applied_once_confirmed_at_the_cli(world):
     from glorfindel.cli import cli
     world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive"), encoding="utf-8")
     config_applied.reconcile(say=world["said"].append)
-    assert CliRunner().invoke(cli, ["config", "held"]).output.startswith("vm-a")
-    res = CliRunner().invoke(cli, ["config", "confirm", "vm-a", "--reason", "on call tonight"])
+    assert CliRunner().invoke(cli, ["config", "held"]).output.startswith("entry:vm-a")
+    assert CliRunner().invoke(cli, ["config", "confirm", "vm-a", "--reason", "x"]).exit_code != 0   # its unit, typed
+    res = CliRunner().invoke(cli, ["config", "confirm", "entry:vm-a", "--reason", "on call tonight"])
     assert res.exit_code == 0, res.output
     config_applied.reconcile(say=world["said"].append)
     assert config_applied.read_state()["held"] == []
     assert config.load_glorfindel_config().autonomy.resolve("vm-a") == "non_disruptive"
-    assert CliRunner().invoke(cli, ["config", "confirm", "vm-z", "--reason", "x"]).exit_code != 0
+    assert CliRunner().invoke(cli, ["config", "confirm", "entry:vm-z", "--reason", "x"]).exit_code != 0
+
+
+def test_a_confirmation_at_the_cli_confirms_one_unit_never_every_unit_of_a_name(world):
+    """vm-a bolder and vm-a excluded, both held: confirming the mode leaves the exclusion held."""
+    from click.testing import CliRunner
+    from glorfindel.cli import cli
+    world["cfg"].write_text(TEXT.replace("      mode: human_only", "      mode: non_disruptive")
+                            + "  - asset_pattern: vm-a\n    exclude_all: true\n", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert {h["unit"] for h in config_applied.read_state()["held"]} == {"entry:vm-a", "exceptions:vm-a"}
+    assert CliRunner().invoke(cli, ["config", "confirm", "entry:vm-a", "--reason", "on call"]).exit_code == 0
+    config_applied.reconcile(say=world["said"].append)
+    assert [h["unit"] for h in config_applied.read_state()["held"]] == ["exceptions:vm-a"]
+    cfg = config.load_glorfindel_config()
+    assert cfg.autonomy.resolve("vm-a") == "non_disruptive" and not cfg.is_excluded("vm-a", "r")
 
 
 def test_without_the_flag_nothing_is_held_and_the_change_is_still_said(world, monkeypatch):
@@ -316,6 +378,30 @@ def test_the_applied_configuration_lost_is_never_replaced_by_the_file(world):
     assert config.load_glorfindel_config().autonomy.default == "human_only"
     assert any("applied configuration is lost" in s for s in world["said"])
     assert [x["kind"] for x in config_history.read() if x["kind"] in ("first", "lost")] == ["first", "lost"]
+
+
+@pytest.mark.parametrize("damage", ["removed", "corrupted", "unwritable"])
+def test_without_the_applied_configuration_the_readers_take_the_prudent_default(world, monkeypatch, damage):
+    """The review's P3 and P8: once installed, an applied.json removed or unreadable — or one the watch cannot write
+    again — never hands the file to the readers: the prudent default, never the relaxation of the file."""
+    world["cfg"].write_text(TEXT.replace("default_mode: human_only", "default_mode: non_disruptive"), encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.default == "human_only"            # held
+    if damage == "corrupted":
+        config_applied.applied_path().write_text("{not json", encoding="utf-8")
+    else:
+        config_applied.applied_path().unlink()
+    if damage == "unwritable":
+        def refused(*a, **k):
+            raise PermissionError(13, "Permission denied")
+        monkeypatch.setattr(config_applied, "_write", refused)
+        with pytest.raises(OSError):
+            config_applied.reconcile(say=world["said"].append)
+    assert config.load_glorfindel_config().autonomy.default == "human_only"
+    assert config_applied.applied_text() == ""
+    for p in (config_applied.marker_path(), config_history.store_dir() / config_applied.RUNS_MARKER):
+        p.unlink()
+    assert config_applied.applied_text() is None             # never installed: the file, as at the first reading
 
 
 def test_a_file_refused_falls_to_the_prudent_side_as_before(world):
@@ -411,3 +497,66 @@ def test_the_page_follows_the_mode_through_the_queue_and_shows_the_changes():
     page = (static / "config_changes.js").read_text(encoding="utf-8")
     assert "fetch('/api/config/history?limit=30')" in page
     assert '<script src="/static/config_changes.js"></script>' in (static / "glorfindel.html").read_text()
+
+
+# ── the review's P9: each refusal of a request of the configuration ────────────────────────────────
+
+def _verify(doc, service="console", seen=None, rate=None, now=None):
+    try:
+        aq.verify_config_request(doc if isinstance(doc, (bytes, str)) else json.dumps(doc), service=service, pins=PINS,
+                                 now=now or datetime.now(timezone.utc), seen=seen or aq.MemorySeen(),
+                                 rate=rate or aq.Rate())
+        return "ok"
+    except aq.Refused as r:
+        return r.code
+
+
+def _signed(**kw):
+    from datetime import timedelta
+    signer = kw.pop("signer", CONSOLE)
+    if "ago" in kw:
+        kw["now"] = datetime.now(timezone.utc) - timedelta(seconds=kw.pop("ago"))
+    return aq.new_config_request(signer, service=kw.pop("service", "console"), base=digest(""), op="set_mode",
+                                 args=kw.pop("args", {"vm": "vm-a", "mode": "human_only"}), by=BY, **kw)
+
+
+@pytest.mark.parametrize("case, code", [
+    ("replayed", "replayed"), ("unknown_key", "unknown_key"), ("wrong_service", "wrong_service"),
+    ("expired", "expired"), ("too_long", "too_long"), ("rate_limited", "rate_limited"),
+    ("too_large", "malformed"), ("args_changed", "bad_signature"), ("unsigned", "unsigned"),
+    ("read_as_an_action", "malformed"),
+])
+def test_each_refusal_of_a_request_of_the_configuration(case, code):
+    seen, rate = aq.MemorySeen(), aq.Rate()
+    if case == "replayed":
+        doc = _signed()
+        assert _verify(doc, seen=seen) == "ok"
+        got = _verify(doc, seen=seen)
+    elif case == "unknown_key":
+        got = _verify(_signed(signer=watch_key.Signer(bytes(range(120, 152)))))
+    elif case == "wrong_service":
+        got = _verify(_signed(signer=BOT, service="bot"), service="console")
+    elif case == "expired":
+        got = _verify(_signed(ago=200))
+    elif case == "too_long":
+        got = _verify(_signed(lifetime_s=600))
+    elif case == "rate_limited":
+        one = aq.Rate(per_min=1)
+        assert _verify(_signed(), rate=one) == "ok"
+        got = _verify(_signed(), rate=one)
+    elif case == "too_large":
+        got = _verify(_signed(args={"vm": "x" * 5000, "mode": "human_only"}))
+    elif case == "args_changed":
+        doc = _signed()
+        doc["args"] = {"vm": "vm-a", "mode": "non_disruptive"}
+        got = _verify(doc)
+    elif case == "unsigned":
+        got = _verify({k: v for k, v in _signed().items() if k != "sig"})
+    else:
+        try:
+            aq.verify_request(json.dumps(_signed()), service="console", pins=PINS, now=datetime.now(timezone.utc),
+                              seen=seen, rate=rate)
+            got = "ok"
+        except aq.Refused as r:
+            got = r.code
+    assert got == code

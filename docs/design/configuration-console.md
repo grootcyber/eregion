@@ -578,18 +578,29 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
 - **La watch applique** (`glorfindel/config_requests.py`) : son passage d'abord (une édition du dehors a sa
   ligne à elle), la `base` relue, l'opération sur le texte, la classe calculée, **L2** (un relâchement autre que
   le mode refusé, `confirmation_missing`), l'écriture par `edit_config` (le verrou, l'aller-retour, la `base`
-  relue sous le verrou : `config_changed`), la ligne d'historique, puis la configuration appliquée, les objets de
-  la demande confirmés par elle. Une watch qui ne peut pas écrire le fichier refuse (`guard`), et le dit à son
-  démarrage.
+  relue sous le verrou : `config_changed`), la ligne d'historique, puis la configuration appliquée : **l'opération
+  de la demande appliquée au texte appliqué, jamais l'objet du fichier repris entier** (relecture du 30/11 : un
+  relâchement retenu sur la même entrée, une priorité baissée à la main, reste retenu), et seulement si le fichier
+  est encore celui que la watch vient d'écrire (son condensé `after`) : une édition à la main entre l'écriture et
+  le passage n'est jamais prise pour confirmée. L'auteur de la ligne est le service vérifié (`via` :
+  `console-token`), jamais ce que la demande dit d'elle-même ; d'elle, la watch ne garde que `session`, `user`
+  et `name`. Une watch qui ne peut pas écrire le fichier refuse (`guard`), et le dit à son démarrage.
 - **L'état** (`runs/glorfindel/config/`) : `history.jsonl` (`glorfindel/config_history.py`) et `applied.json`
   (`glorfindel/config_applied.py`), écrits par la watch seule (et la CLI dans son conteneur) ; la console monte
   `runs/glorfindel` en lecture seule, le bot `runs/glorfindel/config` en lecture seule. `pending/`,
   `notices.jsonl` et la preuve du bot viennent avec CFG6.
 - **Ce que lisent les lecteurs** : derrière le drapeau, `load_glorfindel_config()` rend la configuration appliquée,
   jamais le fichier — `decide`, les exclusions, `never_block`, la préparation, le budget, tout ce qui l'appelle
-  sans chemin. Le fichier est lu d'abord : refusé, il refuse comme avant (G2).
+  sans chemin. Le fichier est lu d'abord : refusé, il refuse comme avant (G2). **Une fois installée**
+  (le marqueur, à côté du registre de la watch et dans `runs/glorfindel/config/installed`, que les autres
+  services lisent), un `applied.json` absent, illisible ou d'une autre forme rend le défaut prudent, jamais le
+  fichier ; un état que la watch ne peut plus écrire laisse le dernier écrit, et son passage le dit.
+- **Ce que la perte d'`applied.json` retient** : tout ce qui relâche depuis le défaut prudent, donc aussi toute
+  section que `classify` ne classe pas — **les backends de surveillance compris** (un backend ajouté à la main
+  est retenu de même) : la watch reste aveugle à eux jusqu'à leur confirmation (`glorfindel config confirm
+  section:monitoring_backends`).
 - **Les montages** : la watch `rw` et la console `ro` avec le drapeau (`EREGION_CONFIG_WATCH_MOUNT`,
-  `EREGION_CONFIG_CONSOLE_MOUNT`, posés par le Makefile ; trois lignes dans `host.env`, tenues ensemble par
+  `EREGION_CONFIG_CONSOLE_MOUNT`, posés par le Makefile quand les deux drapeaux sont là ; trois lignes dans `host.env`, tenues ensemble par
   `host_env.py --check`) ; `tests/unit/test_profiles.py` tient les deux formes.
 - **La console** (`eregion_console/config_routes.py`, sorti d'`api.py`) : les trois routes du mode déposent une
   demande derrière le drapeau, la préparation (L6) d'abord ; sans lui, elles écrivent comme avant (Q5). La page
@@ -597,12 +608,21 @@ délai d'un relâchement (10 minutes, décidé Q2) est plus long. Proposé, pour
   non, ce qui est appliqué et depuis quand, ce qui est retenu et comment le confirmer, le fichier changé et pas
   encore appliqué, les derniers changements (l'auteur, la classe, le diff). Le changement de mode est suivi
   jusqu'à son reçu.
-- **La CLI** : `glorfindel activate` et `glorfindel config migrate` écrivent leur ligne (`by="cli"`) ;
-  `glorfindel config history`, `held`, `confirm <objet> --reason …`.
+- **La CLI** : `glorfindel activate` et `glorfindel config migrate` écrivent leur ligne (`by="cli"`) ; drapeau
+  allumé, `activate` dit « written, held until confirmed: glorfindel config confirm entry:<vm> --reason … ».
+  `glorfindel config history`, `held`, `confirm <unité> --reason …` : l'unité telle que `held` la nomme, son
+  genre et son objet (`entry:vm-a`, `exceptions:vm-a`) — une seule unité, jamais toutes celles d'un même nom.
 - **Relu sans redémarrage** : le RulePoller reprend les exclusions et `expected_sudo` de la configuration
-  appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`).
+  appliquée dès qu'elle change (`config_applied.on_change`, `Rules.reload`). **Drapeau éteint aussi** : la
+  configuration appliquée y est le fichier, et une exclusion écrite à la main est reprise au passage suivant de
+  la watch (une minute), plus seulement à son redémarrage — sans danger, c'est le fichier tel qu'il est lu.
+  **Ce qui garde la configuration du démarrage** : la découverte et le `PostureChecker` (les backends, leurs
+  intervalles), la liaison des règles à leurs backends ; un
+  changement de ces parties prend effet au redémarrage de la watch.
 - **En masse, dans le temps** (Q11, Jonathan 24/11) : cinq VM ou plus passées en `human_only` par la console en dix
-  minutes, sur plusieurs demandes, sont dites fortes dans le reçu et l'historique ; la bannière et Discord : CFG6.
+  minutes, sur plusieurs demandes, sont dites fortes **dans le reçu seulement** (`result.loud`) : la ligne
+  d'historique est écrite avant ce compte, et ne porte que l'annonce du changement lui-même ; la bannière et
+  Discord : CFG6.
 
 **Ce que CFG5 ne fait pas**, et qui reste ouvert :
 - **la priorité** d'une entrée n'a pas d'opération (`config_edit.OPS`) : elle s'écrit encore à la main, et la

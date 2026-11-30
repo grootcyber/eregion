@@ -44,7 +44,7 @@ function _heldRow(h) {
   return `<div class="cfg-row relaxed-row" title="${_attr((h.reasons || []).join(' ; '))}">
       <span class="cfg-key">${_attr(h.object)}</span>
       <span class="cfg-val">held since ${_attr(String(h.since || '').slice(0, 16).replace('T', ' '))}
-        <span style="color:var(--dim)">· confirm on the host: glorfindel config confirm ${_attr(h.object)} --reason …</span></span>
+        <span style="color:var(--dim)">· confirm on the host: glorfindel config confirm ${_attr(h.unit)} --reason …</span></span>
     </div>`;
 }
 

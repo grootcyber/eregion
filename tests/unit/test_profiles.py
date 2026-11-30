@@ -362,10 +362,29 @@ def test_the_config_file_is_written_by_the_console_without_the_flag_by_the_watch
 def test_the_makefile_inverts_the_mounts_with_the_flag_only():
     """CFG5: `make glorfindel-start` with EREGION_CONFIG_QUEUE=1 passes the inverted mounts to compose; without
     it, neither variable is set (compose's defaults, the console writes)."""
-    block = MAKEFILE.split("ifeq ($(EREGION_CONFIG_QUEUE),1)", 1)[1].split("endif", 1)[0]
-    assert "export EREGION_CONFIG_WATCH_MOUNT ?= rw" in block
-    assert "export EREGION_CONFIG_CONSOLE_MOUNT ?= ro" in block
-    assert MAKEFILE.count("EREGION_CONFIG_WATCH_MOUNT") == 1
+    # both flags: the configuration's alone would leave the console read-only with no queue to take its mode
+    head = "ifeq ($(EREGION_CONFIG_QUEUE)$(EREGION_ACTION_QUEUE),11)"
+    assert MAKEFILE.count(head) == 1
+    block = MAKEFILE.split(head, 1)[1].split("endif", 1)[0]
+    assert "export EREGION_CONFIG_WATCH_MOUNT := $(or $(EREGION_CONFIG_WATCH_MOUNT),rw)" in block
+    assert "export EREGION_CONFIG_CONSOLE_MOUNT := $(or $(EREGION_CONFIG_CONSOLE_MOUNT),ro)" in block
+    assert MAKEFILE.count("EREGION_CONFIG_WATCH_MOUNT") == 2
+
+
+@needs_make
+@pytest.mark.parametrize("flags, want", [
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": "1"}, "rw/ro"),
+    ({"EREGION_CONFIG_QUEUE": "1", "EREGION_ACTION_QUEUE": ""}, "/"),        # the configuration's flag alone
+    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": "1"}, "/"),
+    ({"EREGION_CONFIG_QUEUE": "", "EREGION_ACTION_QUEUE": ""}, "/"),
+])
+def test_make_inverts_the_mounts_only_with_both_flags(flags, want):
+    """CFG5: what make hands compose — the mounts inverted with both flags only, compose's defaults otherwise."""
+    env = {**flags, "EREGION_CONFIG_WATCH_MOUNT": "", "EREGION_CONFIG_CONSOLE_MOUNT": ""}
+    res = _make("--eval", "cfg5-mounts:\n\t@echo $(EREGION_CONFIG_WATCH_MOUNT)/$(EREGION_CONFIG_CONSOLE_MOUNT)",
+                "cfg5-mounts", extra_env=env)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip().splitlines()[-1] == want
 
 
 def test_the_injectors_image_never_opens_the_analysis_index():

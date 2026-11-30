@@ -27,6 +27,9 @@ from pathlib import Path
 from eregion_core import action_queue as aq
 
 MODE_OPS = frozenset({"set_mode", "unset_mode", "set_default_mode"})
+# The author of a line: the service the queue verified (its key, its directory), never what the request says
+# of itself; of the request, only the human it names (its session, its user, its name).
+VIA = {"console": "console-token", "bot": "discord"}
 WINDOW = timedelta(minutes=10)
 _CODES = {"config_changed": "config_changed", "config_refused": "config_refused", "mismatch": "config_refused",
           "layout": "config_refused", "bad_op": "unknown_op"}
@@ -95,7 +98,7 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
     judge(req, cfg_path)
     op = {"op": req.op, "args": req.args}
     try:
-        out = edit_config(cfg_path, op, base=req.base, by=req.by, request=req.id)
+        out = edit_config(cfg_path, op, base=req.base, by=author(req), request=req.id)
     except EditRefused as exc:
         raise _refused(exc) from None
     loud = out.get("loud_said") or window_loud(req, now)
@@ -105,13 +108,21 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
         fraw = yaml.safe_load(_read_text(cfg_path)) or {}
     except Exception:
         fraw = {}
-    state = config_applied.reconcile(now, cfg_path, confirmed=frozenset(config_applied.units_of_op(op, fraw)), say=say)
+    state = config_applied.reconcile(now, cfg_path, say=say, op=op, file_after=out["after"])
     held = [h for h in state.get("held", []) if h["unit"] in config_applied.units_of_op(op, fraw)]
-    result = {"applied": not held, "op": req.op, "before": out["before"], "after": out["after"],
+    applied = bool(state.get("op_applied")) if state.get("hold") else not held
+    result = {"applied": applied, "op": req.op, "before": out["before"], "after": out["after"],
               "class": out["class"], "reasons": out["reasons"][:20], "loud": loud,
               "held": [h["object"] for h in state.get("held", [])][:20]}
-    reason = ("written, and held: " + "; ".join(h["object"] for h in held)) if held else ""
+    reason = "" if applied else (("written, and held: " + "; ".join(h["object"] for h in held)) if held
+                                 else "written; the file changed meanwhile: merged as any change")
     return "done", result, None, reason
+
+
+def author(req: aq.ConfigRequest) -> dict:
+    """``by`` as the history writes it: ``via`` from the service verified, the rest from the request."""
+    said = req.by if isinstance(req.by, dict) else {}
+    return {"via": VIA[req.service], **{k: str(said.get(k, ""))[:80] for k in ("user", "name", "session")}}
 
 
 def window_loud(req: aq.ConfigRequest, now: datetime | None = None) -> str | None:
@@ -124,7 +135,7 @@ def window_loud(req: aq.ConfigRequest, now: datetime | None = None) -> str | Non
     now = now or datetime.now(timezone.utc)
     names = set()
     for item in config_history.read(limit=400):
-        if (item.get("by") or {}).get("via") != "console-token" or item.get("op") != "set_mode":
+        if (item.get("by") or {}).get("via") != VIA["console"] or not item.get("request") or item.get("op") != "set_mode":
             continue
         if (item.get("args") or {}).get("mode") != "human_only" or item.get("class") != "tighten":
             continue

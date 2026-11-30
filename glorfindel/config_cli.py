@@ -1,7 +1,8 @@
 """CFG5 (#1319): ``glorfindel config history``, ``held`` and ``confirm`` — the configuration's history and what
 the watch holds, at the CLI (docs/design/configuration-console.md §3.3, §3.4).
 
-``confirm`` is the confirmation typed on the host (the object's name, the reason): it writes its line in the
+``confirm`` is the confirmation typed on the host (the held unit as ``held`` names it — its kind and its object,
+``entry:vm-a``, ``exceptions:vm-a``: one unit, never every unit of a name —, the reason): it writes its line in the
 history (``kind: confirm``, bound to the digest of the file as it is now), and the watch's next pass applies
 the relaxation it holds for that object — within a minute, without the delay of CFG6, the bot stopped
 included: whoever holds a shell on the host holds the watch's identity already (FS1, Q4). A confirmation
@@ -56,20 +57,21 @@ def held() -> None:
         return
     for h in state["held"]:
         click.echo(f"{h.get('object')}  since {str(h.get('since', ''))[:19]}  — {'; '.join(h.get('reasons') or [])}")
-    click.echo("confirm one: glorfindel config confirm <object> --reason \"…\"")
+    click.echo("confirm one: glorfindel config confirm <unit> --reason \"…\" (the unit as written above)")
 
 
 @config_group.command("confirm")
-@click.argument("obj", metavar="OBJECT")
+@click.argument("unit", metavar="UNIT")
 @click.option("--reason", required=True, help="why this relaxation is wanted: kept in the history")
-def confirm(obj: str, reason: str) -> None:
-    """Confirm a relaxation the watch holds, on the host — OBJECT typed as `glorfindel config held` names it."""
+def confirm(unit: str, reason: str) -> None:
+    """Confirm a relaxation the watch holds, on the host — UNIT typed as `glorfindel config held` names it
+    (entry:vm-a, exceptions:vm-a, never_block:203.0.113.9/32, key:assets.default_mode, section:…)."""
     from glorfindel import config_applied, config_history
     from glorfindel.config_edit import digest
     state = config_applied.read_state()
-    named = [h for h in (state or {}).get("held", []) if str(h.get("object", "")).lower() == obj.lower()]
+    named = [h for h in (state or {}).get("held", []) if str(h.get("unit", "")).lower() == unit.lower()]
     if not named:
-        raise click.ClickException(f"{obj}: the watch holds nothing of that name (glorfindel config held)")
+        raise click.ClickException(f"{unit}: the watch holds no such unit (glorfindel config held names them)")
     if not reason.strip() or len(reason) > 200 or "\n" in reason:
         raise click.ClickException("--reason: one line of at most 200 characters")
     path = config_applied.config_file()
@@ -79,7 +81,7 @@ def confirm(obj: str, reason: str) -> None:
         raise click.ClickException("glorfindel-config.yaml changed since the watch last read it: wait for its "
                                    "next pass (a minute), then confirm again")
     entry = config_history.line(by="cli", before_text=text, after_text=text, kind="confirm",
-                                op={"op": "", "args": {"object": named[0]["object"], "reason": reason.strip()}})
+                                op={"op": "", "args": {"unit": named[0]["unit"], "reason": reason.strip()}})
     entry["op"] = "confirm"
     config_history.append(entry)
-    click.echo(f"confirmed: {named[0]['object']} — the watch applies it at its next pass (a minute)")
+    click.echo(f"confirmed: {named[0]['unit']} — the watch applies it at its next pass (a minute)")

@@ -1201,6 +1201,16 @@ def set_default_mode(mode: str, path: str | Path | None = None, by=None) -> str:
     return str(cfg_path)
 
 
+def activated_said(vm: str) -> str:
+    """What `glorfindel activate` says once written: behind EREGION_CONFIG_QUEUE=1 the watch holds a mode
+    turned bolder until it is confirmed on the host (CFG5) — the gesture said, never « on »."""
+    from glorfindel import config_applied
+    if config_applied.holding():
+        return (f"[yellow]✓ {vm}: written, held until confirmed: glorfindel config confirm entry:{vm.lower()} "
+                "--reason …[/yellow]")
+    return f"[green]✓ {vm}: autonomous response on (non_disruptive).[/green]"
+
+
 def set_asset_mode(asset_name: str, mode: str, path: str | Path | None = None, by=None) -> str:
     """Set the autonomy mode for a single asset and persist to glorfindel-config.yaml.
 

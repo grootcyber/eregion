@@ -1416,7 +1416,7 @@ def activate(vm: str, yes: bool):
     """
     from glorfindel import readiness
     from glorfindel.actions import AzureConnector
-    from glorfindel.config import load_glorfindel_config, set_asset_mode
+    from glorfindel.config import activated_said, load_glorfindel_config, set_asset_mode
 
     rid = _resolve_resource_id(vm)
     if "/" not in rid:
@@ -1457,7 +1457,7 @@ def activate(vm: str, yes: bool):
     readiness.record_assessment(a, rid)
     readiness.acknowledge(rid, a["reserve_codes"], by="cli")
     readiness.resolve_card(rid)
-    console.print(f"[green]✓ {a['vm']}: autonomous response on (non_disruptive).[/green]")
+    console.print(activated_said(a["vm"]))
 
 
 @cli.command("list")
