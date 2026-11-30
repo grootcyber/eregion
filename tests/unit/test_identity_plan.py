@@ -188,8 +188,8 @@ def test_a_credential_added_its_removal_with_the_keyid_read_on_graph(tenant):
     first = plan["items"][0]
     assert (first["verb"], first["by"]) == ("entra_remove_credential", "executor")
     assert first["command"] == f"az ad app credential delete --id {APP} --key-id {KEY}" and first["complete"]
-    assert {p["name"]: p["from"] for p in first["params"]} == {"id de l'objet": "log", "keyId": "graph"}
-    assert "ne revient pas" in first["rollback"] and first["side_effect"]
+    assert {p["name"]: p["from"] for p in first["params"]} == {"object id": "log", "keyId": "graph"}
+    assert "never comes back" in first["rollback"] and first["side_effect"]
     assert first["check"] == {"kind": "credential_gone", "collection": "applications", "id": APP, "key_id": KEY}
     # then the steps for a human: the other credentials, if the author is not expected
     assert [i["by"] for i in plan["items"]] == ["executor", "human"] and plan["items"][1]["optional"]
@@ -220,7 +220,7 @@ def test_a_consent_disables_the_client_never_the_resource_and_lists_each_grant(t
     by = [(i["verb"], i["by"]) for i in plan["items"]]
     assert by[0] == ("entra_disable_principal", "executor")
     assert plan["items"][0]["command"] == f"az ad sp update --id {SP} --set accountEnabled=false"
-    assert "il est actif (lu dans Graph)" in plan["items"][0]["rollback"]
+    assert "it is enabled (read in Graph)" in plan["items"][0]["rollback"]
     cmds = " ".join(_commands(plan))
     assert RES not in plan["items"][0]["command"] and f"--id {RES}" not in cmds
     grant = next(i for i in plan["items"] if i["check"] and i["check"]["kind"] == "grant_gone")
@@ -238,7 +238,7 @@ def test_a_consent_disables_the_client_never_the_resource_and_lists_each_grant(t
 def test_a_consent_outside_its_flow_names_no_client_and_blocks_nothing(tenant):
     plan = _plan(_row("consent", EntraOperation="Add delegated permission grant", TargetId=RES), tenant)
     assert not any(i["verb"] == "entra_disable_principal" for i in plan["items"])
-    assert "Identifier l'application cliente" in plan["items"][0]["what"]
+    assert "Identify the client application" in plan["items"][0]["what"]
 
 
 def test_a_privileged_role_its_assignment_read_and_the_members_sessions(tenant):
@@ -276,7 +276,7 @@ def test_an_unusual_signin_removes_the_credential_it_used_else_blocks_the_princi
     assert none["items"][0]["verb"] == "entra_disable_principal"
     assert none["items"][0]["command"] == f"az ad sp update --id {SP} --set accountEnabled=false"
     # E-6 (CRD1): « du principal de service », never « de le ».
-    assert none["items"][0]["what"].startswith("Bloquer la connexion du principal de service sp-ci-deploy,")
+    assert none["items"][0]["what"].startswith("Block the sign-in of the service principal sp-ci-deploy,")
 
 
 @pytest.mark.parametrize("mark", ["GlorfindelIdentity", "GlorfindelManaged"])
@@ -284,20 +284,20 @@ def test_an_unusual_signin_removes_the_credential_it_used_else_blocks_the_princi
 def test_glorfindels_identity_no_verb_of_the_executor_its_credentials_renewed(tenant, mark, kind):
     plan = _plan(_row(kind, **{mark: True}), tenant)
     assert all(i["by"] == "human" for i in plan["items"])
-    assert "Renouveler les identifiants de Glorfindel" in plan["items"][0]["what"]
+    assert "Renew Glorfindel's credentials" in plan["items"][0]["what"]
     assert not any(i["verb"] in ("entra_disable_principal", "entra_disable_user") for i in plan["items"])
 
 
 def test_never_target_turns_a_verb_into_a_humans_step(tenant):
-    plan = _plan(_row("consent"), tenant, protected=lambda oid: "jamais ciblée" if oid == SP else "")
+    plan = _plan(_row("consent"), tenant, protected=lambda oid: "never targeted" if oid == SP else "")
     first = next(i for i in plan["items"] if i["verb"] == "entra_disable_principal")
-    assert first["by"] == "human" and first["why_human"] == "jamais ciblée"
+    assert first["by"] == "human" and first["why_human"] == "never targeted"
 
 
 def test_never_target_unreadable_covers_every_identity():
     """No operator named (H0 today): the list refuses every identity — every verb a human's."""
     protected = entra_plan.never_target_protected({})
-    assert "illisible" in protected(SP)
+    assert "unreadable" in protected(SP)
     named = entra_plan.never_target_protected({"EREGION_OPERATOR_OBJECT_ID": ADMIN})
     assert named(SP) == "" and named(ADMIN)
 
@@ -307,19 +307,19 @@ def test_never_target_unreadable_covers_every_identity():
 def test_without_graph_the_plan_stays_useful_and_marks_what_it_did_not_read():
     """H0 today: no right on Graph. The keyId comes from the log (an id, checked); what only
     Graph would give — a grant's id — is marked « not read », its command not complete."""
-    plan = _plan(_row("credential"), NoGraph("droit absent sur Graph (403)"))
-    assert plan["graph"] == {"read": False, "why": "droit absent sur Graph (403)"}
+    plan = _plan(_row("credential"), NoGraph("missing right on Graph (403)"))
+    assert plan["graph"] == {"read": False, "why": "missing right on Graph (403)"}
     first = plan["items"][0]
     assert first["complete"] and {p["name"]: p["from"] for p in first["params"]}["keyId"] == "log"
-    assert "non confirmé dans Graph" in first["params"][1]["note"]
-    consent = _plan(_row("consent"), NoGraph("droit absent sur Graph (403)"))
+    assert "not confirmed in Graph" in first["params"][1]["note"]
+    consent = _plan(_row("consent"), NoGraph("missing right on Graph (403)"))
     grant = next(i for i in consent["items"] if i["check"] and i["check"]["kind"] == "consent_gone")
-    assert not grant["complete"] and "oauth2PermissionGrants/<id-de-l-octroi>" in grant["command"]
-    assert grant["params"][0] == {"name": "id de l'octroi", "value": "", "from": "", "read": False,
-                                  "why": "droit absent sur Graph (403)"}
+    assert not grant["complete"] and "oauth2PermissionGrants/<grant-id>" in grant["command"]
+    assert grant["params"][0] == {"name": "grant id", "value": "", "from": "", "read": False,
+                                  "why": "missing right on Graph (403)"}
     assert "az ad app permission list-grants --id" in grant["find"]
     text = " ".join(entra_plan.steps_text(consent))
-    assert "non lu : id de l'octroi" in text and "Graph non lu" in text
+    assert "Not read: grant id" in text and "Graph not read" in text
 
 
 def test_a_keyid_the_log_does_not_give_is_never_chosen_among_the_credentials(tenant):
@@ -333,7 +333,7 @@ def test_a_keyid_the_log_does_not_give_is_never_chosen_among_the_credentials(ten
 def test_a_role_without_its_name_is_never_guessed(tenant):
     plan = _plan(_row("role", RoleName=""), tenant)
     assert not plan["items"][0]["complete"] and plan["items"][0]["check"] is None
-    assert "le journal ne nomme pas le rôle" in plan["items"][0]["params"][0]["why"]
+    assert "the log does not name the role" in plan["items"][0]["params"][0]["why"]
 
 
 # ── A field of the log that is no id never reaches a command ────────────────────────────────
@@ -350,7 +350,7 @@ def test_a_hostile_field_of_the_log_never_reaches_a_command(tenant, kind):
     # what is no id is said, never used
     params = [p for i in plan["items"] for p in i["params"] if not p["read"]]
     if kind in ("credential", "role", "signin"):
-        assert any("n'est pas un identifiant" in p["why"] for p in params), params
+        assert any("is not an object id" in p["why"] for p in params), params
     assert HOSTILE not in plan["correlation_id"] or len(plan["correlation_id"]) <= 120
 
 
@@ -417,13 +417,13 @@ def test_a_revocation_before_the_event_is_not_held(tenant):
     plan = _plan(_row("role"), tenant)
     out = entra_check.verify(plan, tenant, now=NOW)
     member = next(i for i in out["items"] if "new-admin" in i["what"])
-    assert member["state"] == "not_held" and "avant l'événement" in member["why"]
+    assert member["state"] == "not_held" and "before the event" in member["why"]
 
 
 def test_a_plan_with_nothing_to_check_is_unreadable_and_says_why():
     plan = _plan({"EntraKind": "other", "EntraOperation": "x"}, None)
     out = entra_check.verify(plan, FakeGraph(), now=NOW)
-    assert out["verdict"] == "unreadable" and out["why"] == "rien que Graph puisse vérifier dans ce plan"
+    assert out["verdict"] == "unreadable" and out["why"] == "nothing in this plan that Graph can check"
 
 
 def test_a_check_rebuilds_its_path_from_ids_only():
@@ -541,8 +541,8 @@ def test_an_assignment_whose_role_is_not_read_is_a_candidate_never_held(tenant):
     tenant.roles.clear()                                     # the definition comes back without a name
     plan = _plan(_row("role"), tenant)
     remove = plan["items"][0]
-    assert not remove["complete"] and "déjà retirée" not in remove["params"][0]["why"]
-    assert "aucune lue sous le nom" in remove["params"][0]["why"]
+    assert not remove["complete"] and "already removed" not in remove["params"][0]["why"]
+    assert "none read under the name" in remove["params"][0]["why"]
     assert [c["id"] for c in remove["candidates"]] == [ASSIGNMENT]
     assert entra_check.verify(plan, tenant, now=NOW)["items"][0]["state"] == "unreadable"
     tenant.role_assignments.clear()
@@ -554,7 +554,7 @@ def test_a_member_with_other_roles_is_shown_them_never_already_removed(tenant):
     tenant.role_assignments[0]["roleDefinitionId"] = "00000000-0000-0000-0000-0000000000e8"
     plan = _plan(_row("role"), tenant)
     remove = plan["items"][0]
-    assert "le membre tient 1 attribution(s)" in remove["params"][0]["why"]
+    assert "the member holds 1 assignment(s)" in remove["params"][0]["why"]
     assert remove["candidates"][0]["name"] == "Security Reader"
 
 
@@ -566,7 +566,7 @@ def test_a_consent_without_its_client_is_never_held_whatever_else_holds(tenant):
     out = entra_check.verify(plan, tenant, now=NOW)
     assert out["verdict"] == "unreadable"
     first = out["items"][0]
-    assert first["state"] == "unreadable" and first["why"].startswith("Graph ne peut pas le vérifier")
+    assert first["state"] == "unreadable" and first["why"].startswith("Graph cannot check it")
 
 
 def test_glorfindels_plan_is_never_held_its_renewal_unchecked(tenant):
@@ -574,7 +574,7 @@ def test_glorfindels_plan_is_never_held_its_renewal_unchecked(tenant):
     tenant.apps[APP]["passwordCredentials"] = []
     out = entra_check.verify(plan, tenant, now=NOW)
     assert out["verdict"] == "unreadable"
-    assert out["items"][0]["why"].startswith("Graph ne peut pas le vérifier")
+    assert out["items"][0]["why"].startswith("Graph cannot check it")
 
 
 def test_a_review_stays_out_of_the_verdict(tenant):
@@ -682,13 +682,13 @@ def test_a_404_on_a_members_filtered_roles_is_unreadable_never_held(monkeypatch)
 def test_a_deleted_application_still_holds_its_federated_credential_for_all_we_know():
     """Deleted, an application is restored for 30 days with its credentials: unreadable, never held."""
     out = entra_check.check_item({"kind": "federated_gone", "id": APP, "fic_id": FIC}, FakeGraph())
-    assert out["state"] == "unreadable" and "30 jours" in out["why"]
+    assert out["state"] == "unreadable" and "30 days" in out["why"]
 
 
 def test_a_deleted_client_still_holds_its_app_role_assignment_for_all_we_know():
     out = entra_check.check_item({"kind": "assignment_gone", "client": SP, "assignment_id": APP_ROLE_ASSIGNMENT},
                                  FakeGraph())
-    assert out["state"] == "unreadable" and "30 jours" in out["why"]
+    assert out["state"] == "unreadable" and "30 days" in out["why"]
 
 
 # ── IR1f (#828) : the bench of 14/11, four real consent cards ─────────────────────────────────
@@ -731,7 +731,7 @@ def test_e1_a_consent_whose_client_is_the_watch_is_marked_glorfindels_and_said()
     (row,) = entra.prepare_rows([_watch_consent()], {WATCH})
     assert row["GlorfindelManaged"] is True and row["GlorfindelIdentity"] is False
     what, _ = entra.describe(row)
-    assert "L'application cliente est l'identité de Glorfindel, une identité de la défense" in what
+    assert "The client application is Glorfindel's identity, an identity of the defense" in what
     (other,) = entra.prepare_rows([_watch_consent(ClientId=SP)], {WATCH})
     assert other["GlorfindelManaged"] is False                  # another client: never marked by the watch
     (raw,) = entra.prepare_rows([_watch_consent(EntraKind="credential")], {WATCH})
@@ -746,15 +746,15 @@ def test_e1_the_watchs_consent_plan_never_disables_it_it_says_what_to_check(benc
     assert not any(f"--id {WATCH} --set accountEnabled=false" in (i["command"] or "") for i in items)
     first = items[0]
     assert first["n"] == 1 and first["by"] == "human" and not first["optional"]
-    assert first["what"].startswith("Vérifier avec l'opérateur que ce geste est le sien")
-    assert "identité de la défense" in first["what"] and "couper la défense" in first["what"]
+    assert first["what"].startswith("Check with the operator that this gesture is theirs")
+    assert "identity of the defense" in first["what"] and "cut off the defense" in first["what"]
     # Every other step only if the gesture is not the operator's: never a default step.
-    assert items[1:] and all(i["optional"] and i["what"].startswith("Si ce n'est pas le geste de l'opérateur : ")
+    assert items[1:] and all(i["optional"] and i["what"].startswith("If it is not the operator's gesture: ")
                              for i in items[1:])
     assert all(i["by"] == "human" for i in items)
     assert plan["defense"] == "glorfindel"
-    assert any("Identité de la défense" in x and "Glorfindel" in x for x in plan["protected"])
-    assert any("Identité de la défense" in s for s in entra_plan.steps_text(plan))
+    assert any("The defense's identity" in x and "Glorfindel" in x for x in plan["protected"])
+    assert any("The defense's identity" in s for s in entra_plan.steps_text(plan))
     # Verify: never « held » while the operator has not said it was his gesture.
     bench.app_roles[WATCH] = []
     assert entra_check.verify(plan, bench, now=NOW)["verdict"] == "unreadable"
@@ -765,21 +765,21 @@ def test_e1_a_client_never_target_lists_is_never_cut_by_default(tenant):
     no default step — a conditional one, a human's, never_target's reason said."""
     plan = _plan(_row("consent"), tenant, protected=_operator_named(EREGION_PROTECTED_IDENTITIES=SP))
     items = plan["items"]
-    assert items[0]["what"].startswith("Vérifier avec l'opérateur") and not items[0]["optional"]
+    assert items[0]["what"].startswith("Check with the operator") and not items[0]["optional"]
     cut = next(i for i in items if i["verb"] == "entra_disable_principal")
-    assert cut["optional"] and cut["by"] == "human" and cut["what"].startswith("Si ce n'est pas le geste")
+    assert cut["optional"] and cut["by"] == "human" and cut["what"].startswith("If it is not the operator's gesture")
     assert cut["protected"] and "never_target" in cut["why_human"]
     assert plan["defense"] == "listed" and plan["protected"]
-    assert any("à la main : une identité jamais ciblée" in s for s in entra_plan.steps_text(plan))
+    assert any("By hand: an identity never targeted" in s for s in entra_plan.steps_text(plan))
     # Relecture (r1): « Identité protégée », never « de la défense »; no example of the watch's reads.
-    assert plan["protected"][-1].startswith("Identité protégée")
-    assert "lectures de Microsoft Graph" not in items[0]["what"] and "constat est attendu" in items[0]["what"]
+    assert plan["protected"][-1].startswith("Protected identity")
+    assert "reads of Microsoft Graph" not in items[0]["what"] and "finding is expected" in items[0]["what"]
 
 
 def test_e1_r1_the_watchs_reads_of_graph_the_example_of_glorfindels_consent_alone(bench, tenant):
     (row,) = entra.prepare_rows([_watch_consent()], {WATCH})
     ask = _plan(row, bench, protected=_operator_named())["items"][0]
-    assert "les lectures de Microsoft Graph données à la watch" in ask["what"]
+    assert "the reads of Microsoft Graph given to the watch" in ask["what"]
     signin = _plan(_row("signin"), tenant, protected=_operator_named(EREGION_PROTECTED_IDENTITIES=SP))
     assert signin["defense"] == "listed"
     assert "lectures de Microsoft Graph" not in signin["items"][0]["what"]
@@ -797,7 +797,7 @@ def test_e2_r1_a_listed_principal_adding_itself_a_credential_keeps_its_removal(t
     assert removal["target"]["id"] == SP and removal["by"] == "human" and not removal["optional"]
     assert removal["command"] == f"az ad sp credential delete --id {SP} --key-id {KEY}"
     assert "never_target" in removal["protected"]
-    assert "L'auteur, sp-ci-deploy, est protégé" in plan["protected"][0]
+    assert "The author, sp-ci-deploy, is protected" in plan["protected"][0]
     assert entra_check.verify(plan, tenant, now=NOW)["verdict"] == "not_held"
     tenant.sps[SP]["passwordCredentials"] = []
     assert entra_check.verify(plan, tenant, now=NOW)["verdict"] == "held"
@@ -806,11 +806,11 @@ def test_e2_r1_a_listed_principal_adding_itself_a_credential_keeps_its_removal(t
 def test_e2_r1_a_predicate_without_listed_lists_no_one(tenant):
     """Relecture (r1): a `protected` without `listed` is no list — its reasons said, nothing dropped,
     no step made conditional."""
-    plan = _plan(_row("consent"), tenant, protected=lambda oid: "jamais ciblée")
+    plan = _plan(_row("consent"), tenant, protected=lambda oid: "never targeted")
     assert plan["protected"] == [] and plan["defense"] is False
     assert any(i["target"].get("id") == ADMIN for i in plan["items"])
     assert not any(i["optional"] for i in plan["items"] if i["verb"] == "entra_disable_principal")
-    assert all(i["why_human"].startswith("jamais ciblée") for i in plan["items"] if i["target"].get("id"))
+    assert all(i["why_human"].startswith("never targeted") for i in plan["items"] if i["target"].get("id"))
 
 
 def test_e1_never_target_unreadable_the_step_stays_its_reason_said(tenant):
@@ -818,9 +818,9 @@ def test_e1_never_target_unreadable_the_step_stays_its_reason_said(tenant):
     the steps — Discord's too."""
     plan = _plan(_row("consent"), tenant, protected=entra_plan.never_target_protected({}))
     cut = next(i for i in plan["items"] if i["verb"] == "entra_disable_principal")
-    assert not cut["optional"] and cut["by"] == "human" and "illisible" in cut["protected"]
+    assert not cut["optional"] and cut["by"] == "human" and "unreadable" in cut["protected"]
     assert plan["defense"] is False and plan["protected"] == []
-    assert any("à la main : never_target illisible" in s for s in entra_plan.steps_text(plan))
+    assert any("By hand: never_target unreadable" in s for s in entra_plan.steps_text(plan))
     assert entra_plan.never_target_protected({}).listed(SP) is False
 
 
@@ -831,11 +831,11 @@ def test_e2_an_author_never_target_lists_is_said_protected_and_no_step_aims_at_i
     assert not any(i["target"].get("id") == ADMIN for i in plan["items"])
     assert not any(ADMIN in (i["command"] or "") for i in plan["items"])
     said = " ".join(plan["protected"])
-    assert "L'auteur, admin@example.org, est protégé" in said and "aucune étape ne le coupe" in said
+    assert "The author, admin@example.org, is protected" in said and "no step cuts it off" in said
     # A customer's consent by a listed author: the same.
     cust = _plan(_row("consent"), _authors_tenant(), protected=_operator_named())
     assert not any(i["target"].get("id") == ADMIN for i in cust["items"])
-    assert cust["defense"] is False and "L'auteur" in cust["protected"][0]
+    assert cust["defense"] is False and "The author" in cust["protected"][0]
     # Not listed: its sessions stay a step.
     other = _plan(_row("consent"), _authors_tenant(),
                   protected=entra_plan.never_target_protected({"EREGION_OPERATOR_OBJECT_ID": USER}))
@@ -847,7 +847,7 @@ def test_e2_a_roles_author_listed_its_sessions_dropped_the_members_kept(tenant):
     assert not any(i["target"].get("id") == ADMIN for i in plan["items"])
     member = next(i for i in plan["items"] if i["verb"] == "entra_revoke_sessions")
     assert member["target"]["id"] == USER and not member["optional"]
-    assert "L'auteur" in plan["protected"][0]
+    assert "The author" in plan["protected"][0]
 
 
 def test_e2_a_humans_step_on_a_protected_identity_says_never_targets_reason(tenant):
@@ -855,7 +855,7 @@ def test_e2_a_humans_step_on_a_protected_identity_says_never_targets_reason(tena
     identity now says it too (docs/glorfindel.md : « la raison dite »)."""
     plan = _plan(_row("role"), tenant, protected=entra_plan.never_target_protected({}))
     member = next(i for i in plan["items"] if i["verb"] == "entra_revoke_sessions" and i["target"]["id"] == USER)
-    assert "illisible" in member["protected"] and member["why_human"].startswith("never_target illisible")
+    assert "unreadable" in member["protected"] and member["why_human"].startswith("never_target unreadable")
     assert "IDI1b" in member["why_human"]
 
 
@@ -866,8 +866,8 @@ def test_e2_a_signins_principal_is_its_subject_not_an_author(tenant):
     assert plan["protected"] == [] and plan["items"][0]["verb"] == "entra_disable_principal"
     listed = _plan(_row("signin"), tenant, protected=_operator_named(EREGION_PROTECTED_IDENTITIES=SP))
     cut = next(i for i in listed["items"] if i["verb"] == "entra_disable_principal")
-    assert cut["target"]["id"] == SP and cut["optional"] and listed["items"][0]["what"].startswith("Vérifier")
-    assert not any(x.startswith("L'auteur") for x in listed["protected"])
+    assert cut["target"]["id"] == SP and cut["optional"] and listed["items"][0]["what"].startswith("Check")
+    assert not any(x.startswith("The author") for x in listed["protected"])
 
 
 @pytest.mark.parametrize("at", [datetime(2026, 11, 5, 10, 0, tzinfo=timezone.utc),
@@ -881,12 +881,12 @@ def test_e3_time_generated_as_azure_monitor_query_gives_it_reaches_the_plan(tena
     assert plan["event_at"] == "2026-11-05T10:00:00Z" and plan["event_at_why"] == ""
     member = next(i for i in plan["items"] if i["verb"] == "entra_revoke_sessions" and i["target"]["id"] == USER)
     assert member["check"]["after"] == "2026-11-05T10:00:00Z"
-    review = next(i for i in plan["items"] if i["what"].startswith("Revoir"))
+    review = next(i for i in plan["items"] if i["what"].startswith("Review"))
     assert "datetime(2026-11-05T10:00:00Z)" in review["find"]
 
 
 def _sessions_of_the_member(out):
-    return next(x for x in out["items"] if x["what"].startswith("Révoquer les sessions de new-admin"))
+    return next(x for x in out["items"] if x["what"].startswith("Revoke the sessions of new-admin"))
 
 
 def test_e3_the_sessions_check_runs_on_a_real_cards_hour(tenant):
@@ -895,7 +895,7 @@ def test_e3_the_sessions_check_runs_on_a_real_cards_hour(tenant):
     assert plan["event_at"] == "2026-11-05T10:00:00.123456Z"
     tenant.role_assignments.clear()
     before = _sessions_of_the_member(entra_check.verify(plan, tenant, now=NOW))
-    assert before["state"] == "not_held" and "avant l'événement" in before["why"]
+    assert before["state"] == "not_held" and "before the event" in before["why"]
     tenant.users[USER]["signInSessionsValidFromDateTime"] = "2026-11-05T10:05:00Z"
     assert _sessions_of_the_member(entra_check.verify(plan, tenant, now=NOW))["state"] == "held"
 
@@ -904,8 +904,8 @@ def test_e3_the_sessions_check_runs_on_a_real_cards_hour(tenant):
 def test_e3_an_hour_absent_or_illegible_is_said_never_taken_for_checked(tenant, at):
     plan = _plan(_row("role", TimeGenerated=at), tenant)
     assert plan["event_at"] == ""
-    assert "l'heure de l'événement n'est pas lue" in plan["event_at_why"]
-    assert any("L'heure de l'événement n'est pas lue" in s for s in entra_plan.steps_text(plan))
+    assert "the event's time is not read" in plan["event_at_why"]
+    assert any("The event's time is not read" in s for s in entra_plan.steps_text(plan))
     tenant.role_assignments.clear()
     tenant.users[USER]["signInSessionsValidFromDateTime"] = "2026-11-05T10:05:00Z"
     out = entra_check.verify(plan, tenant, now=NOW)
@@ -933,4 +933,4 @@ def test_ir1f_nothing_glorfindel_does_alone_changes(bench, monkeypatch):
     plan = state["identity_plan"]
     assert plan["event_at"] == "2026-11-14T10:00:00Z" and plan["defense"] == "glorfindel"
     assert not any(i["verb"] in _CUTS for i in plan["items"] if i["target"].get("id") in (WATCH, ADMIN))
-    assert "identité de la défense" in state["escalation_reason"]
+    assert "identity of the defense" in state["escalation_reason"]

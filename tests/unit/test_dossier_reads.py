@@ -123,11 +123,11 @@ def test_a_vm_read_whole_gives_its_facts_with_their_source_author_and_measure():
     facts, doc = _facts(path), _doc(path)
     job = facts[("F1a", "backup_job")]
     assert job["etat"] == "lu" and job["etat_lecture"] == "lignes" and job["auteur"] == "plateforme"
-    assert job["valeurs"]["liste"][0]["ecart_s"] == -157 and "(-157 s de T)" in job["dit"]
-    assert len(job["valeurs"]["sauvegardes_10j"]) == 2 and job["mesure"] == "à mesurer (DH2)"
+    assert job["valeurs"]["liste"][0]["ecart_s"] == -157 and "(-157 s from T)" in job["dit"]
+    assert len(job["valeurs"]["sauvegardes_10j"]) == 2 and job["mesure"] == "to measure (DH2)"
     assert facts[("F1b", "extensions_log")]["etat"] == "lu"
     assert facts[("F1c", "reboot")]["etat"] == "vide"
-    assert facts[("F1d", "availability")]["dit"].startswith("disponibilité selon Azure : Available")
+    assert facts[("F1d", "availability")]["dit"].startswith("availability according to Azure: Available")
     assert facts[("F1d", "service_health")]["etat"] == "sans_objet"
     assert facts[("F2", "host_metric")]["valeurs"]["nombre"] == 3
     own = facts[("F5a", "own_operations")]
@@ -314,7 +314,7 @@ def test_a_detection_attributed_to_no_vm_is_never_read_on_azure_and_says_it():
     assert w.f.rest_calls == []
     doc = _doc(path)
     assert doc["lectures"]["etat"] == "sans_lecture"
-    assert _facts(path)[("F1", "platform_reads")]["dit"] == "pas de lecture d'Azure, aucune VM attribuée"
+    assert _facts(path)[("F1", "platform_reads")]["dit"] == "no read of Azure, no VM attributed"
 
 
 # ── The steps: 1, 1 bis, 2, settled ─────────────────────────────────────────────────────────────────
@@ -373,11 +373,11 @@ def test_a_fact_read_with_its_window_open_says_when_it_is_read_again():
     path = _dossier(w)
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
     ext = _facts(path)[("F1b", "extensions_log")]
-    assert ext["etat"] == "lu" and ext["dit"].endswith("(fenêtre encore ouverte : relu vers 02:50 UTC)")
+    assert ext["etat"] == "lu" and ext["dit"].endswith("(window still open: read again around 02:50 UTC)")
     assert "activity_window" in _doc(path)["lectures"]["a_relire"]
     w.now = T + timedelta(minutes=40)
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
-    assert "fenêtre encore ouverte" not in _facts(path)[("F1b", "extensions_log")]["dit"]
+    assert "window still open" not in _facts(path)[("F1b", "extensions_log")]["dit"]
 
 
 def test_what_is_still_waiting_at_the_settling_is_unreadable_never_empty_with_its_true_reason():
@@ -410,7 +410,7 @@ def test_the_system_read_in_the_vms_model_says_the_process_counter_without_objec
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
     f6g = _facts(path)[("F6g", "model_inputs")]
     by = {i["requete"]: i for i in f6g["valeurs"]["requetes"]}
-    assert f6g["valeurs"]["systeme"] == "linux" and f6g["valeurs"]["systeme_lu_dans"] == "le modèle de la VM (ARM)"
+    assert f6g["valeurs"]["systeme"] == "linux" and f6g["valeurs"]["systeme_lu_dans"] == "the VM's model (ARM)"
     assert by["backup_agent_check"]["etat"] == "sans_objet" and "Linux" in by["backup_agent_check"]["pourquoi"]
 
 
@@ -505,8 +505,8 @@ def test_a_minute_without_room_the_dossier_waits_and_says_what_held_it():
     assert w.f.rest_calls == []
     said = _facts(path)[("F1", "platform_reads")]
     assert said["etat"] == "en_attente" and _doc(path)["lectures"]["etat"] == "attente_budget"
-    assert _doc(path)["lectures"]["pourquoi"] == ("budget ARM du dossier tenu : 60 appel(s) dans la minute (dossier "
-                                                  "60) sur 60 (GLORFINDEL_ARM_BUDGET_PER_MIN)")
+    assert _doc(path)["lectures"]["pourquoi"] == ("the dossier's ARM budget held: 60 call(s) in the minute (dossier "
+                                                  "60) of 60 (GLORFINDEL_ARM_BUDGET_PER_MIN)")
 
 
 def test_the_dossier_takes_from_arm_never_from_the_detection_s_budget(monkeypatch):
@@ -533,8 +533,8 @@ def test_a_dossier_without_room_by_its_settling_says_it_was_not_composed_and_why
     dossier._write(path, doc)
     assert [r["issue"] for r in dossier_pass.reads_pass(w.c, now=w.now, budget=budget)] == ["non_compose"]
     said = _facts(path)[("F1", "platform_reads")]
-    assert said["etat"] == "illisible" and "budget ARM du dossier tenu" in said["pourquoi"]
-    assert "GLORFINDEL_ARM_BUDGET_PER_MIN" in said["pourquoi"] and "détection" not in said["pourquoi"]
+    assert said["etat"] == "illisible" and "the dossier's ARM budget held" in said["pourquoi"]
+    assert "GLORFINDEL_ARM_BUDGET_PER_MIN" in said["pourquoi"] and "detection" not in said["pourquoi"]
     assert dossier_pass.reads_pass(w.c, now=w.now + timedelta(hours=1), budget=_budget()) == []
 
 
@@ -546,7 +546,7 @@ def test_an_arm_budget_of_zero_says_the_reads_are_off(monkeypatch):
     doc["critique"] = False
     dossier._write(path, doc)
     dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
-    assert "éteintes (GLORFINDEL_ARM_BUDGET_PER_MIN=0)" in _facts(path)[("F1", "platform_reads")]["pourquoi"]
+    assert "off (GLORFINDEL_ARM_BUDGET_PER_MIN=0)" in _facts(path)[("F1", "platform_reads")]["pourquoi"]
 
 
 def test_an_arm_budget_under_one_pass_still_lets_a_dossier_read(monkeypatch):

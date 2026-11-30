@@ -39,8 +39,8 @@ RULE = "entra-credential-added"
 VARIABLE = "EREGION_ENTRA_MSI_ACTOR_ID"
 OPERATION = "add service principal"
 TARGET_TYPE = "serviceprincipal"
-REASON = ("the certificate Azure puts on a managed identity it creates: by the tenant's « Managed Service "
-          f"Identity » principal ({VARIABLE}), « Add service principal » on a ServicePrincipal, every "
+REASON = ("the certificate Azure puts on a managed identity it creates: by the tenant's “Managed Service "
+          f"Identity” principal ({VARIABLE}), “Add service principal” on a ServicePrincipal, every "
           "credential an AsymmetricX509Cert of usage Verify (MID1)")
 # The longest CredentialAdded text read: a managed identity's certificate is one key description of a
 # few hundred characters; a text past it is not read (the row stays a card).

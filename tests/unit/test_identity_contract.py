@@ -571,7 +571,7 @@ NOTE = "eligible roles: none can exist, the tenant has no PIM license (Graph: Aa
 
 def _no_license(status=400, code="AadPremiumLicenseRequired", page=0) -> Unreadable:
     """What GraphReader raises when Graph answers so (tested on the reader below)."""
-    return Unreadable(f"Graph a répondu {status} {code}".strip(), "error", status=status, code=code, page=page)
+    return Unreadable(f"Graph answered {status} {code}".strip(), "error", status=status, code=code, page=page)
 
 
 def test_a_tenant_without_pim_has_no_eligible_role_and_the_contract_says_so(monkeypatch):
@@ -606,7 +606,7 @@ def test_a_tenant_without_pim_has_no_eligible_role_and_the_contract_says_so(monk
     (ELIGIBLE, _no_license(status=403)),                               # another status (M4471)
     (ELIGIBLE, _no_license(status=0)),                                 # no answer at all
     (ELIGIBLE, _no_license(page=1)),                                   # a next page (M4473)
-    (ELIGIBLE, Unreadable("Graph a répondu 400", "error")),            # nothing known of the answer
+    (ELIGIBLE, Unreadable("Graph answered 400", "error")),            # nothing known of the answer
     ("/roleManagement/directory/roleAssignments", _no_license()),     # another read (M4472)
     (f"/servicePrincipals/{OID}/transitiveMemberOf", _no_license()),
     (f"/servicePrincipals/{OID}/appRoleAssignments", _no_license()),
@@ -654,14 +654,14 @@ def test_graph_s_reader_says_the_status_the_code_and_the_page_of_a_refusal():
         _reader(_Resp(400, NO_LICENSE_BODY)).list(ELIGIBLE)
     e = exc.value
     assert (e.status, e.code, e.page, e.kind) == (400, "AadPremiumLicenseRequired", 0, "error")
-    assert str(e) == "Graph a répondu 400 AadPremiumLicenseRequired"
+    assert str(e) == "Graph answered 400 AadPremiumLicenseRequired"
     nxt = f"https://graph.microsoft.com/v1.0{ELIGIBLE}?$skiptoken=2"
     with pytest.raises(Unreadable) as exc:
         _reader(_Resp(200, {"value": [], "@odata.nextLink": nxt}), _Resp(400, NO_LICENSE_BODY)).list(ELIGIBLE)
     assert (exc.value.status, exc.value.code, exc.value.page) == (400, "AadPremiumLicenseRequired", 1)
     with pytest.raises(Unreadable) as exc:
         _reader(_Resp(403, {"error": {"code": "Forbidden"}})).get(f"/servicePrincipals/{OID}")
-    assert exc.value.kind == "right" and str(exc.value) == "droit absent sur Graph (403 Forbidden)"
+    assert exc.value.kind == "right" and str(exc.value) == "missing right on Graph (403 Forbidden)"
 
 
 @pytest.mark.parametrize("body, code", [
@@ -677,7 +677,7 @@ def test_graph_s_reader_says_a_code_filtered_never_raw(body, code):
     """Data from outside: ASCII letters and « _ » only, at most 64, else nothing (M4479)."""
     with pytest.raises(Unreadable) as exc:
         _reader(_Resp(400, body)).list(ELIGIBLE)
-    assert exc.value.code == code and str(exc.value) == f"Graph a répondu 400{' ' + code if code else ''}"
+    assert exc.value.code == code and str(exc.value) == f"Graph answered 400{' ' + code if code else ''}"
 
 
 def test_through_graph_s_reader_the_exact_answer_is_none_and_a_next_page_is_not():

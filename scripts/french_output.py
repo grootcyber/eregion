@@ -134,6 +134,11 @@ MODEL = {
     # the smoke test's scenarios.
     "scripts/harness_precedents.py": ("CONTAINED", "CLOSED"),
     "scripts/llm_smoke.py": ("SCENARIOS",),
+    # ENG1m: the reads of ARM the enquiry shares with the dossier (`enquiry_reads`, ENQ5a): a reading's `why`
+    # goes to the model (glorfindel/enquiry/message.py, « why: »), in the harness and at the bench — its
+    # refusals, its cut pages, its malformed answers stay as the model reads them.
+    "glorfindel/providers/azure/dossier_reads.py": ("_platform_reads", "_dossier_values", "_dossier_paged",
+                                                    "_activity_of", "_dossier_backup_jobs"),
 }
 
 # The texts some code reads back: they stay French while their reader knows one language, and are no
@@ -190,6 +195,13 @@ READ_BACK = (
     ("scripts/identity_map.py", "à la main", "the same"),
     ("scripts/identity_map.py", "## 4. D'où vient chaque ligne", "a heading of the map in docs/, which stays French"),
     ("scripts/mobile.py", "clé d'hôte", "picks the pin's line out of unit_lines' own texts (ENG1i, both together)"),
+    ("glorfindel/dossier_notice.py", "à mesurer",
+     "TO_MEASURE_FILED: a fact « to measure » of a dossier filed before ENG1m (kept 30 days after its lift) says it "
+     "in French; the notice reads both (ENG1m)"),
+    ("glorfindel/dossier.py", "lu", "a state of the dossier's schema, which stays as it is (DOS3: the notices, the "
+     "console and the enquiry read it back)"),
+    ("glorfindel/dossier.py", "illisible", "the same"),
+    ("glorfindel/dossier_pass.py", "lu", "the issue of a dossier's pass, read back by the watch (dossier_tasks.py)"),
 )
 
 RULE_FILES = ("glorfindel/rules/**/*.yaml", "infra/glorfindel-host/client_rules*.yaml")

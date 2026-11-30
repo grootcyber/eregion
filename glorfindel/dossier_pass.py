@@ -53,13 +53,13 @@ from glorfindel.enquiry.platform import PLATFORM_READS
 # are noted after): the activity log reads the VM and its group, the instance view the model and the view.
 CALLS = {"activity_window": 2, "backup_jobs": 1, "instance_view": 2, "host_metrics": 1, "resource_health": 1}
 STEP2_READS = ("activity_window",)
-NOTHING = "la source n'a rien livré : sa fenêtre close et sa latence passée"
-NOT_READ_AGAIN = "sa fenêtre n'était pas close à sa dernière lecture, et le budget ne l'a pas laissé relire"
-DRAIN_OPEN = "la coupure est toujours en attente sur Azure au réglage du dossier"
+NOTHING = "the source delivered nothing: its window closed and its latency passed"
+NOT_READ_AGAIN = "its window was not closed at its last reading, and the budget did not let it be read again"
+DRAIN_OPEN = "the cut is still pending on Azure when the dossier is settled"
 WAITING, NOT_COMPOSED, DONE, SETTLED = "attente_budget", "non_composees", "faites", "reglees"
 _SUMMARY = ("F1", "platform_reads")
-SETTLING = "réglé"           # the step of the settling, as `due` names it
-UNANCHORED = "l'heure du signal ne se lit pas : la fenêtre ne s'ancre pas"
+SETTLING = "settled"         # the step of the settling, as `due` names it (« réglé » before ENG1m)
+UNANCHORED = "the signal's time cannot be read: the window cannot be anchored"
 
 
 def _when(text) -> datetime | None:
@@ -81,7 +81,7 @@ def _facts_of(doc: dict) -> dict:
 
 
 def due(doc: dict, now: datetime) -> tuple[str, list[str]]:
-    """(the step due now — "1", "1 bis", "2", "réglé" or "" — and the reads it makes)."""
+    """(the step due now — "1", "1 bis", "2", "settled" or "" — and the reads it makes)."""
     lec = doc.get("lectures")
     if not doc.get("compose") or not isinstance(lec, dict) or lec.get("etat") in (NOT_COMPOSED, SETTLED, "sans_lecture"):
         return "", []
@@ -124,7 +124,7 @@ def due_kql(doc: dict, now: datetime, room: bool = True) -> list[str]:
 
 def _summary(etat: str, dit: str, now: datetime, pourquoi: str = "", valeurs=None) -> dict:
     return fact(*_SUMMARY, etat=etat, dit=dit, pourquoi=pourquoi, valeurs=valeurs, lu_a=now.isoformat(),
-                source="la watch (le fil dossier)", lecture="les lectures d'Azure du dossier (DOS4)")
+                source="the watch (the dossier thread)", lecture="the dossier's reads of Azure (DOS4)")
 
 
 def _merged(doc: dict, new: list[dict]) -> list[dict]:
@@ -170,8 +170,8 @@ def _done(lec: dict, now: datetime) -> dict:
     """F1's summary once the reads of ARM are made: their calls, the queries of KQL, what is unreadable."""
     etats = lec.get("etats") or {}
     unread = sorted(i for i, e in etats.items() if catalog.CARD_STATE.get(e) == ILLISIBLE)
-    return _summary(LU, f"lectures d'Azure faites ({lec.get('appels', 0)} appel(s) ARM, {lec.get('requetes', 0)} requête(s) KQL)" + (
-        f" ; illisibles : {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats})
+    return _summary(LU, f"reads of Azure made ({lec.get('appels', 0)} ARM call(s), {lec.get('requetes', 0)} KQL query(ies))" + (
+        f"; unreadable: {', '.join(unread)}" if unread else ""), now, valeurs={"etats": etats})
 
 
 def _apply_kql(doc: dict, guest: dict, t: datetime, now: datetime) -> dict:
@@ -273,9 +273,9 @@ def _budget_why(budget) -> str:
     """What held the ARM budget, as its count says it — never a guess."""
     cap, used = budget.per_min(), budget.used()
     if not cap:
-        return f"lectures d'Azure du dossier éteintes ({budget.env}=0)"
-    return (f"budget {budget.service} du dossier tenu : {sum(used.values())} appel(s) dans la minute "
-            f"({', '.join(f'{k} {v}' for k, v in sorted(used.items())) or 'aucun'}) sur {cap} ({budget.env})")
+        return f"the dossier's reads of Azure off ({budget.env}=0)"
+    return (f"the dossier's {budget.service} budget held: {sum(used.values())} call(s) in the minute "
+            f"({', '.join(f'{k} {v}' for k, v in sorted(used.items())) or 'none'}) of {cap} ({budget.env})")
 
 
 def _waiting(doc: dict, now: datetime, t: datetime | None, why: str) -> dict | None:
@@ -285,7 +285,7 @@ def _waiting(doc: dict, now: datetime, t: datetime | None, why: str) -> dict | N
     since = lec.get("attente_budget_depuis") or now.isoformat()
     if not doc.get("critique", True) and (t is None or now >= t + timedelta(seconds=SETTLE_S)):
         lec.update(etat=NOT_COMPOSED, pourquoi=why, attente_budget_depuis=since)
-        summary = _summary(ILLISIBLE, "lectures d'Azure non composées", now, pourquoi=why)
+        summary = _summary(ILLISIBLE, "reads of Azure not composed", now, pourquoi=why)
         # DOS5: the facts of KQL, read on their own budget, are settled with it — each still waiting says why,
         # never « not composed » for ARM.
         return {**doc, "lectures": lec, "faits": [_settle_kql(f, t, now) for f in _merged(doc, [summary])]}
@@ -293,7 +293,7 @@ def _waiting(doc: dict, now: datetime, t: datetime | None, why: str) -> dict | N
         if lec.get("etat") == WAITING:
             return None                       # said already: nothing to write
         lec.update(etat=WAITING, pourquoi=why, attente_budget_depuis=since)
-        summary = _summary(EN_ATTENTE, "lectures d'Azure en attente du budget ARM du dossier", now, pourquoi=why)
+        summary = _summary(EN_ATTENTE, "reads of Azure waiting for the dossier's ARM budget", now, pourquoi=why)
     return {**doc, "lectures": lec, "faits": _merged(doc, [summary])}
 
 
@@ -305,9 +305,9 @@ def _read(connector, doc: dict, ids: list[str], t: datetime | None, now: datetim
         return connector.dossier_reads(str(doc.get("resource_id") or ""), t, vault=vault[0], vault_rg=vault[1],
                                        only=ids, now=now)
     except NotImplementedError:
-        why = "le fournisseur ne lit pas le dossier"
+        why = "the provider does not read the dossier"
     except Exception as exc:
-        why = f"lecture en erreur : {dossier._first_line(exc)}"
+        why = f"read failed: {dossier._first_line(exc)}"
     return {i: catalog.Reading(i, catalog.ECHEC, why=why) for i in ids}, 0
 
 

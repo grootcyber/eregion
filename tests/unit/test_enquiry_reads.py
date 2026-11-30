@@ -401,6 +401,41 @@ def test_the_loop_s_reader_hands_the_vault_s_reads_to_the_adapter_with_the_code_
     assert isinstance(failed, catalog.Reading) and failed.etat == catalog.ECHEC and "403" in failed.why
 
 
+def test_eng1m_the_vault_s_reads_give_the_model_the_reasons_it_read_before(monkeypatch):
+    """ENG1m: the reads the enquiry shares with the dossier (`enquiry_reads`: the same loop, the same pages)
+    hand their reason to the model (`message.py`, « why: »), in the harness and at the bench — so they stay as
+    the model reads them, while the dossier's own reads speak English (scripts/french_output.py, MODEL)."""
+    from glorfindel.providers.azure import dossier_reads
+    from glorfindel.providers.azure.door import ARM, CutRead
+    from glorfindel.providers.azure.dossier_reads import Calls
+    w = Coffre()
+    none, _ = w.c.enquiry_reads(w.vm, T, vault="", now=w.now)
+    assert {r.why for r in none.values()} == {"aucun coffre connu (action_backends, GLORFINDEL_BACKUP_VAULT)"}
+    bad, _ = w.c.enquiry_reads(w.vm, T, vault="rsv bench';", vault_rg="rg-bench", now=w.now)
+    assert all(r.why.startswith("le coffre refusé : ") for r in bad.values()), bad
+    vm, _ = w.c.enquiry_reads("not-a-vm", T, vault="rsv-bench", vault_rg="rg-bench", now=w.now)
+    assert all(r.why.startswith("la VM refusée : ") for r in vm.values()), vm
+    monkeypatch.setattr(dossier_reads, "JOBS_MAX", 0)
+    w.f.backup_job(w.vm, T - timedelta(seconds=157), T + timedelta(minutes=20))
+    assert w.reads(only=[JOBS])[0][JOBS].why == "plus de 0 jobs dans le coffre, la suite n'est pas lue"
+    pages = {"outside": {"value": [], "nextLink": "https://evil.example/next"},
+             "malformed": {"value": "rows"}, "endless": {"value": [], "nextLink": f"{ARM}/next"}}
+    for kind, said in (("outside", "page suivante hors d'Azure Resource Manager, refusée"),
+                       ("malformed", "réponse d'ARM mal formée : pas la liste `value` d'une page"),
+                       ("endless", "plus de 20 pages, la suite n'est pas lue")):
+        w.c._rest = lambda url, params, page=pages[kind]: page
+        with pytest.raises((RuntimeError, CutRead)) as exc:
+            w.c._dossier_paged(f"{ARM}/first", None, Calls())
+        assert str(exc.value) == said
+    event = {"eventTimestamp": T.isoformat(), "resourceId": w.vm, "operationName": {"value": "x/write"}}
+    w.c._rest = lambda url, params: {"value": [{**event, "eventDataId": "a"}, {**event, "eventDataId": "b"}]}
+    monkeypatch.setattr(dossier_reads, "ROWS_MAX", 1)
+    with pytest.raises(CutRead, match="^plus de 1 événements dans la fenêtre, la suite n'est pas gardée$"):
+        w.c._activity_of(w.vm, T, w.now, Calls())
+    w.c.dry_run = True
+    assert {r.why for r in w.reads()[0].values()} == {"dry run : rien n'est lu"}
+
+
 # ── ENQ5v (#1221; §9.7): the vault's listing asked on the read's window, never on the service's default ───
 # The fake's default range (`jobs_default_range`) is a hypothesis, unmeasured: bree's backup of 10/11 02:33:19,
 # seen in the vault, read 0 rows by the capture of 26/11. Whatever that range is, the read asks its own.
