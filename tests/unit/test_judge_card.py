@@ -66,6 +66,11 @@ def hermetic(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     import glorfindel.agent as agent
     monkeypatch.setattr(agent, "CycleMemory", FakeMemory)
+    # DOS7: an isolation's dossier says its step 0 in the VM's thread too — said and counted on its own in
+    # tests/unit/test_dossier_notice.py (beside the announcement and its card, and the bot mute: never relayed);
+    # here, and in tests/unit/test_bot_fallback.py, which takes this fixture, these two alone.
+    from glorfindel import dossier_notice
+    monkeypatch.setattr(dossier_notice, "say", lambda *a, **k: "")
     run_command._FOLLOWED.clear()
     yield
     run_command._FOLLOWED.clear()
