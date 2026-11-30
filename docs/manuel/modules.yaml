@@ -1833,6 +1833,16 @@ briques:
     issue: 1309
     doc: docs/glorfindel.md
 
+  - id: g-dossier-fil-vm
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The record of an isolation said in its VM's Discord thread, step by step: once per step, the line at a glance by family with the state of its facts, the unreadable first, each line made inert, within one Discord message; the card's embed unchanged, the announcement of an isolation naming its record"
+    etat: main
+    release: "0.6"
+    lots: [DOS7]
+    issue: 1321
+    doc: docs/glorfindel.md
+
   - id: g-dossier-local
     composant: glorfindel
     poste: g-verifier
