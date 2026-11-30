@@ -4573,11 +4573,21 @@ briques:
     pr: 1352
     doc: docs/design/contrats-publics.md
 
+  - id: s-contrats-signaux
+    composant: socle
+    poste: s-prouver
+    nom: "The signal contract read on every line: Annatar writes its major, the watch reads a line without it as 1 and refuses, says and counts another; glorfindel respond reads a file's fields by the same admission, an unknown field ignored, and keeps the defender's own entries apart; the line published as a JSON Schema held equal to the admission; Gothmog's lines out of the contract"
+    etat: main
+    release: "0.7"
+    lots: [CTR3]
+    issue: 1360
+    doc: docs/design/contrats-publics.md
+
   - id: s-contrats-publics-code
     composant: socle
     poste: s-prouver
     nom: "The public contracts frozen: each one with its number, read by its readers; a test that fails when a contract changes without its number; the schemas on the site; the release that names each change"
     etat: prevue
     release: "1.0"
-    lots: [CTR3, CTR4, CTR5, CTR6]
+    lots: [CTR4, CTR5, CTR6]
     doc: docs/design/contrats-publics.md

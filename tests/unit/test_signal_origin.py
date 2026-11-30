@@ -107,6 +107,129 @@ def test_the_inventory_of_the_injectors_is_the_channels():
     assert "SIGNALS_SUBDIR" in gothmog
 
 
+# ── The contract's major (CTR3, #1360) ────────────────────────────────────────────────
+
+def _admitted(data: dict):
+    return signal_origin.admit(data, now=time.time(), known={"T1486"}, workspaces=frozenset())
+
+
+def test_a_line_without_the_format_is_admitted_as_before():
+    """A line of an Annatar from before CTR3 reads as format 1: admitted exactly as a line that
+    says 1 — the same signal, nothing dropped; the number is never in what the watch decides on."""
+    data = _line("attack_started", raw_signal={"attack_time": time.time() - 60})
+    before, said = _admitted(data), _admitted({**data, "signal_format": 1})
+    assert before.signal is not None and before.dropped == []
+    assert said.signal == before.signal and said.dropped == [] and said.what == before.what == "poll"
+    assert "signal_format" not in said.signal
+    assert _admitted({**data, "signal_format": 1.0}).signal == before.signal      # the JSON number 1
+
+
+@pytest.mark.parametrize("value", [2, 0, -1, 99, True, False, "1", None, 1.5, [1], {"major": 1}])
+def test_a_major_this_watch_does_not_read_is_refused(value):
+    """Another major, or no integer: refused, before anything else of the line — even an event the
+    channel refuses anyway is refused for its format first."""
+    for event in ("attack_started", "detection_missed", "recovery_complete"):
+        adm = _admitted(_line(event, signal_format=value))
+        assert adm.signal is None and adm.refused.startswith("signal_format "), (value, event, adm.refused)
+    if value == 2:
+        assert "reads the signal format 1 only" in _admitted(_line("attack_started", signal_format=2)).refused
+
+
+def test_a_line_of_another_major_is_refused_and_counted_by_the_channel(tmp_path):
+    """The watch says it and counts it (~/.glorfindel/channel_refusals.json), as an unknown event."""
+    from rich.console import Console
+
+    from glorfindel.watch.runs_channel import _admit_from_runs
+    console = Console(file=open(tmp_path / "out.txt", "w"), width=200)
+    data = _line("attack_started", raw_signal={"attack_time": time.time() - 60}, signal_format=2)
+    assert _admit_from_runs(console, data, "r2_signals.jsonl") is None
+    console.file.close()
+    assert signal_origin.refused_counts() == {"attack_started": 1}
+    kept = json.loads(signal_origin.REFUSALS_FILE.read_text())
+    assert kept["counts"] == {"attack_started": 1} and "signal_format 2" in kept["last"]["why"]
+    assert "signal_format 2" in (tmp_path / "out.txt").read_text()
+
+
+def test_the_moment_of_a_restore_never_comes_from_a_line_of_another_major(tmp_path):
+    t0 = time.time() - 600
+    runs = tmp_path / "annatar"
+    runs.mkdir()
+    line = _line("attack_started", raw_signal={"attack_time": t0}, signal_format=2)
+    (runs / "r_signals.jsonl").write_text(json.dumps(line) + "\n")
+    assert signal_origin.attack_moment(VM, runs_dir=runs) is None
+    (runs / "r_signals.jsonl").write_text(json.dumps({**line, "signal_format": 1}) + "\n")
+    assert signal_origin.attack_moment(VM, runs_dir=runs) == (t0, "r_signals.jsonl")
+
+
+# ── What `glorfindel respond` takes (CTR3, Q5.1) ──────────────────────────────────────
+
+def test_respond_reads_the_channels_fields_by_its_admission():
+    """A line of the channel's events: the fields an injector writes, an unknown one ignored and
+    said, the same forms — never the admission's bounds (the watch never reads this file; the
+    moment and the durations are bounded again by the search, resolve_attack_started)."""
+    data = _line("attack_started", raw_signal={"attack_time": 1.0, "detection_query": "print x=1"},
+                 context={"run_id": "r1", "suspicious_ip": "203.0.113.9"}, extra="x", ttp="T9999")
+    adm = signal_origin.admit_local(data)
+    assert adm.signal["raw_signal"] == {"attack_time": 1.0} and adm.signal["context"] == {"run_id": "r1"}
+    assert "extra" not in adm.signal
+    assert sorted(adm.dropped) == ["context.suspicious_ip", "extra", "raw_signal.detection_query"]
+    assert signal_origin.admit_local(_line("attack_started", severity="urgent")).signal is None
+    assert signal_origin.admit_local(_line("detection_missed", context={"run_id": "../x"})).signal is None
+
+
+@pytest.mark.parametrize("event", signal_origin.LOCAL_EVENTS)
+def test_respond_keeps_the_defenders_entries_apart(event):
+    """`detection` (and its timeout) written by hand, `recovery_complete` written by `glorfindel
+    restore`: refused by the channel, taken by `respond` — their raw_signal and context whole, an
+    unknown top-level field ignored, the same format and forms."""
+    raw, ctx = {"first_result_row": {"MaxWrite": 1e9}, "passed": True}, {"run_id": "r1", "detection_s": 4}
+    data = _line(event, raw_signal=raw, context=ctx, extra="x", signal_format=1)
+    assert signal_origin.admit(data).signal is None
+    adm = signal_origin.admit_local(data)
+    assert adm.what == "local" and adm.signal["raw_signal"] == raw and adm.signal["context"] == ctx
+    assert adm.dropped == ["extra"] and "extra" not in adm.signal and "signal_format" not in adm.signal
+    assert signal_origin.admit_local({**data, "signal_format": 2}).refused.startswith("signal_format 2")
+    assert signal_origin.admit_local({**data, "signal_id": "a/b"}).signal is None
+
+
+@pytest.mark.parametrize("event", ["fault_started", "attack_adapted", "release_isolation", ""])
+def test_respond_refuses_what_is_neither_an_injectors_nor_the_defenders(event):
+    adm = signal_origin.admit_local(_line(event))
+    assert adm.signal is None and "neither an injector's" in adm.refused
+    assert signal_origin.admit_local([1]).signal is None
+
+
+def test_respond_ignores_an_unknown_field_and_says_it(tmp_path, monkeypatch):
+    """`glorfindel respond` used to build Signal(**line): a field it did not know raised. It is
+    ignored now, and said; a line refused is said and never reaches the decision."""
+    from click.testing import CliRunner
+
+    from glorfindel import cli
+    seen: list[dict] = []
+
+    class _Agent:
+        def __init__(self, **kw):
+            pass
+
+        def respond(self, data):
+            seen.append(dict(data))
+            return {"action": "none", "escalate": False, "confidence": 0.0, "outcome": {}}
+
+    monkeypatch.setattr("glorfindel.agent.GlorfindelAgent", _Agent)
+    monkeypatch.setattr(cli, "_render_decision", lambda *a, **k: None)
+    path = tmp_path / "mine_signals.jsonl"
+    path.write_text("\n".join(json.dumps(line) for line in (
+        _line("detection", added_by_a_newer_writer=True, signal_format=1),
+        _line("detection", signal_id="refused_one", signal_format=2),
+        _line("fault_started"))) + "\n")
+    result = CliRunner().invoke(cli.cli, ["respond", str(path), "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert [s["event"] for s in seen] == ["detection"]
+    assert "added_by_a_newer_writer" not in seen[0] and "signal_format" not in seen[0]
+    out = " ".join(result.output.split())
+    assert "added_by_a_newer_writer" in out and "signal_format 2" in out and "neither an injector's" in out
+
+
 def test_a_refusal_is_logged_and_counted(caplog):
     with caplog.at_level("WARNING"):
         signal_origin.refuse(_line("recovery_complete"), "pas d'ici", "x_signals.jsonl")

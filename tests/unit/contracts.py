@@ -125,7 +125,7 @@ def _fields(cls) -> list:
 def signal_shape():
     """The line of the runs/ channel, as the watch admits it (Q5): the envelope's fields and which
     are required, the events and what the watch does with each, their fields, the forms, the bounds."""
-    from eregion_core.signals import Signal
+    from eregion_core.signals import SIGNAL_FORMAT_FIELD, Signal
     from glorfindel import signal_origin as so
     return {
         "envelope": _fields(Signal),
@@ -139,6 +139,58 @@ def signal_shape():
         "bounds": {"attack_time_max_age_s": so.ATTACK_TIME_MAX_AGE_S,
                    "attack_time_future_s": so.ATTACK_TIME_FUTURE_S,
                    "durations_s": dict(so.DURATION_BOUNDS_S)},
+        # CTR3: the number the line carries — its field, what its absence reads as, the majors read.
+        "format": {"field": SIGNAL_FORMAT_FIELD, "absent": so.FORMAT_ABSENT, "majors": sorted(so.FORMAT_MAJORS)},
+    }
+
+
+SIGNAL_SCHEMA = ROOT / "schemas" / "signal.schema.json"
+
+
+def _optional(pattern: str, lookahead: str = "") -> dict:
+    """A field of a bounded form that may be absent, null or "" (as `admit` reads it): the form in
+    full, anchored."""
+    return {"type": ["string", "null"], "pattern": f"^{lookahead}(?:{pattern})?$"}
+
+
+def signal_schema_from_code() -> dict:
+    """What schemas/signal.schema.json must say, built from the admission's constants (CTR3): the
+    code stays the source, the published schema is held equal to it (test_contracts.py). What only
+    the watch knows at its run — the moment around now, the techniques it knows, the workspaces of
+    its config — no schema can say: a type there, and the published schema's descriptions say the rest."""
+    from eregion_core.signals import SIGNAL_FORMAT, SIGNAL_FORMAT_FIELD
+    from glorfindel import signal_origin as so
+    durations = {name: {"type": "number", "exclusiveMinimum": 0, "maximum": bound}
+                 for name, bound in so.DURATION_BOUNDS_S.items()}
+    run_id = _optional(so._RUN_ID.pattern, lookahead=r"(?!.*\.\.)")
+    known = {"attack_time": {"type": "number"}, "run_id": run_id,
+             "workspace_id": {"type": ["string", "null"]}, **durations}
+    rules = []
+    for event, parts in so._FIELDS.items():
+        then = {part: {"properties": {name: known.get(name, {}) for name in names}}
+                for part, names in parts.items()}
+        rules.append({"if": {"required": ["event"], "properties": {"event": {"const": event}}},
+                      "then": {"properties": then}})
+    top = {name: {} for name in so._TOP}
+    top.update({
+        "signal_id": _optional(so._SIGNAL_ID.pattern),
+        "resource_type": _optional(so._RESOURCE_TYPE.pattern),
+        "severity": {"enum": [*so.SEVERITIES, "", None]},
+        "resource_id": {"type": "string"},
+        "ttp": {"type": "string", "minLength": 1},
+        "event": {"enum": list(so.CHANNEL_EVENTS)},
+        "raw_signal": {},
+        "context": {},
+        SIGNAL_FORMAT_FIELD: {"type": "integer", "enum": list(so.FORMAT_MAJORS)},
+    })
+    return {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$id": "https://github.com/grootcyber/eregion/schemas/signal.schema.v1.json",
+        "version": f"{SIGNAL_FORMAT[0]}.{SIGNAL_FORMAT[1]}",
+        "type": "object",
+        "required": ["event", "ttp"],
+        "properties": top,
+        "allOf": rules,
     }
 
 

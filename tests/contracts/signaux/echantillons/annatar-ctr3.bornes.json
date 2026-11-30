@@ -1,0 +1,257 @@
+{
+ "now": 1796025660.0,
+ "workspaces": [
+  "00000000-0000-0000-0000-000000000001"
+ ],
+ "cases": [
+  {
+   "bound": "signal_format",
+   "refused": "",
+   "line": {
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "",
+   "line": {
+    "signal_format": 1,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "",
+   "line": {
+    "signal_format": 1.0,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format 2",
+   "line": {
+    "signal_format": 2,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format 0",
+   "line": {
+    "signal_format": 0,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format ",
+   "line": {
+    "signal_format": true,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format ",
+   "line": {
+    "signal_format": "1",
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format ",
+   "line": {
+    "signal_format": null,
+    "signal_id": "sample-run-1_attack_started",
+    "timestamp": "2026-11-30T08:33:08.284984+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "attack_started",
+    "raw_signal": {
+     "attack_time": 1796025600.0,
+     "detection_timeout_s": 300.0,
+     "detection_max_s": 9999.0
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "",
+   "line": {
+    "signal_format": 1,
+    "signal_id": "sample-run-1_detection_missed",
+    "timestamp": "2026-11-30T08:33:08.285150+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "detection_missed",
+    "raw_signal": {
+     "failed_query": "Perf | take 1",
+     "detection_source": "azure_monitor",
+     "detection_hints": {
+      "log_source": "Perf"
+     }
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario",
+     "workspace_id": "00000000-0000-0000-0000-000000000001",
+     "detection_timeout_s": 300,
+     "failed_query": "Perf | take 1"
+    }
+   }
+  },
+  {
+   "bound": "signal_format",
+   "refused": "signal_format 2",
+   "line": {
+    "signal_format": 2,
+    "signal_id": "sample-run-1_detection_missed",
+    "timestamp": "2026-11-30T08:33:08.285150+00:00",
+    "provider": "azure",
+    "resource_id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-sample/providers/Microsoft.Compute/virtualMachines/vm-sample",
+    "resource_type": "vm",
+    "ttp": "T1486",
+    "severity": "critical",
+    "event": "detection_missed",
+    "raw_signal": {
+     "failed_query": "Perf | take 1",
+     "detection_source": "azure_monitor",
+     "detection_hints": {
+      "log_source": "Perf"
+     }
+    },
+    "context": {
+     "run_id": "sample-run-1",
+     "scenario": "sample-scenario",
+     "workspace_id": "00000000-0000-0000-0000-000000000001",
+     "detection_timeout_s": 300,
+     "failed_query": "Perf | take 1"
+    }
+   }
+  }
+ ]
+}

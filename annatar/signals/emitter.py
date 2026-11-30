@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from eregion_core import channel_reader, runs_layout
-from eregion_core.signals import Signal, severity_for_ttp
+from eregion_core.signals import SIGNAL_FORMAT, SIGNAL_FORMAT_FIELD, Signal, severity_for_ttp
 
 _PROVIDER_MAP: dict[str, str] = {
     "azure": "azure",
@@ -79,6 +79,8 @@ class SignalEmitter:
             },
         )
         self._output.parent.mkdir(parents=True, exist_ok=True)
-        # SEC16, SEC18: one whole line, never through a link — as every writer writes runs/.
-        channel_reader.append_line(self._output, json.dumps(asdict(signal)))
+        # SEC16, SEC18: one whole line, never through a link — as every writer writes runs/. CTR3: the
+        # line carries its contract's major (signal_format), first; the Signal returned does not.
+        line = {SIGNAL_FORMAT_FIELD: SIGNAL_FORMAT[0], **asdict(signal)}
+        channel_reader.append_line(self._output, json.dumps(line))
         return signal
