@@ -380,7 +380,8 @@ def _resolve_backend_for_rule(
     Returns the chosen MonitoringBackend, or None (caller disables the rule).
     """
     if named_backend_name:
-        b = backend_by_name.get(named_backend_name)
+        # TEN3: a dedicated one written in another case is the same backend — never another workspace.
+        b = backend_by_name.get(named_backend_name) or dedicated.alike(named_backend_name, backend_by_name)
         if b is not None:
             return b
         logger.warning(
@@ -1163,8 +1164,16 @@ def detection_inert(rules: list[DetectionRule]) -> bool:
     resolves to an empty workspace_id) or every rule is disabled. Honest signal >
     silence: callers (watch banner, /api/state) surface this so a deployment that
     detects nothing doesn't look healthy — a key defined-but-inert must shout, not
-    fail quietly."""
-    return len(pollable_rules(rules)) == 0
+    fail quietly.
+
+    TEN3: a rule of a dedicated backend does not count — the watch's own park unread (no backend of its own:
+    no discovery, `watch/rules.py`) is inert, whatever another tenant's workspace reads."""
+    return len(watch_pollable(rules)) == 0
+
+
+def watch_pollable(rules: list[DetectionRule]) -> list[DetectionRule]:
+    """TEN3: the rules that can poll, but a dedicated backend's (glorfindel/dedicated_backends.py)."""
+    return [r for r in pollable_rules(rules) if not dedicated.is_dedicated(r.monitoring_backend_name)]
 
 
 def inert_reason(rules: list[DetectionRule], backends: list) -> str:
@@ -1175,7 +1184,7 @@ def inert_reason(rules: list[DetectionRule], backends: list) -> str:
     - ``no_rule_reaches_a_backend``: rules loaded, none with a workspace — the loader turned off each `azure_monitor`
       rule whose backend resolved none (`load_config`), so a rule loaded and off is never one the operator turned off.
     """
-    if pollable_rules(rules):
+    if watch_pollable(rules):         # TEN3: a dedicated backend's rule alone never reads the watch's park
         return ""
     if not [b for b in backends if dedicated.candidate(b)]:      # TEN3: a dedicated one is not the watch's
         return "no_backend"

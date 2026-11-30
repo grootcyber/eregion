@@ -61,6 +61,12 @@ MUTANTS = [
     ("M8835", "the relaxed view naming another backend's place when a dedicated one comes first (TEN3)",
      "glorfindel/relaxed.py",
      '        i = backend.at if getattr(backend, "at", None) is not None else i\n', ""),
+    ("M8870", "a watch blind to its own park (the dedicated backend alone) not said inert by its banner (TEN3, "
+     "review)", RULES,
+     "    return len(watch_pollable(rules)) == 0", "    return len(pollable_rules(rules)) == 0"),
+    ("M8871", "the health card saying nothing of a watch with the dedicated backend alone (TEN3, review)", RULES,
+     "    if watch_pollable(rules):         # TEN3: a dedicated backend's rule alone never reads the watch's park",
+     "    if pollable_rules(rules):"),
 ]
 TESTS = {
     "M8821": f"{_T}test_the_config_keeps_a_dedicated_backend_apart_from_the_watchs",
@@ -78,4 +84,6 @@ TESTS = {
     "M8833": f"{_T}test_rules_check_says_why_a_rule_on_an_absent_dedicated_backend_does_not_run",
     "M8834": f"{_T}test_no_backend_but_a_dedicated_one_is_no_backend_for_the_health",
     "M8835": f"{_T}test_the_relaxed_view_keeps_each_backends_place_in_the_file",
+    "M8870": f"{_T}test_a_watch_with_the_dedicated_backend_alone_is_inert_said_no_backend",
+    "M8871": f"{_T}test_a_watch_with_the_dedicated_backend_alone_is_inert_said_no_backend",
 }

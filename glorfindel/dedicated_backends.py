@@ -41,6 +41,15 @@ def candidate(backend) -> bool:
     return not is_dedicated(getattr(backend, "name", ""))
 
 
+def alike(name, backends_by_name: dict):
+    """The dedicated backend `name` designates when the config writes it in another case (`DIR_TENANT` for
+    `dir_tenant`), None otherwise — a name that is not reserved never matches here."""
+    if not is_dedicated(name):
+        return None
+    want = str(name).strip().lower()
+    return next((b for n, b in backends_by_name.items() if str(n).strip().lower() == want), None)
+
+
 def missing_note(rule_name: str, backend_name: str) -> str:
     """La raison d'une règle désactivée : elle nomme un backend dédié que la config ne déclare pas."""
     return (f"rule '{rule_name}': dedicated backend '{backend_name}' absent from glorfindel-config.yaml "

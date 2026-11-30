@@ -176,6 +176,27 @@ def test_no_backend_but_a_dedicated_one_is_no_backend_for_the_health():
                                                   workspace_id="ws-watch")]) == "no_rule_reaches_a_backend"
 
 
+def test_a_watch_with_the_dedicated_backend_alone_is_inert_said_no_backend(tmp_path):
+    """No backend of its own: no discovery, the watch's park unread — inert, though a rule reads the dedicated
+    workspace (the banner and the health card say it)."""
+    from glorfindel.detection_rules import detection_inert
+    cfg = _load(tmp_path, [_rule("named", source="azure_entra", monitoring_backend="dir_tenant")], DEDICATED)
+    assert [(r.workspace_id, r.enabled) for r in cfg.rules] == [("ws-dedicated", True)]
+    assert detection_inert(cfg.rules) is True
+    assert inert_reason(cfg.rules, cfg.backends) == "no_backend"
+    both = _load(tmp_path, [_rule("named", source="azure_entra", monitoring_backend="dir_tenant"),
+                            _rule("plain", source="azure_entra")], WATCH, DEDICATED)
+    assert detection_inert(both.rules) is False and inert_reason(both.rules, both.backends) == ""
+
+
+def test_a_dedicated_backend_written_in_another_case_is_the_same_backend(tmp_path):
+    upper = {**DEDICATED, "name": "DIR_TENANT"}
+    [r] = _load(tmp_path, [_rule("named", source="azure_entra", monitoring_backend="dir_tenant")],
+                WATCH, upper).rules
+    assert (r.enabled, r.workspace_id, r.monitoring_backend_name) == (True, "ws-dedicated", "DIR_TENANT")
+    assert dedicated.alike("law-watch", {"law-watch": object()}) is None
+
+
 def test_a_data_plane_rule_on_it_is_said_to_watch_no_vm(tmp_path):
     cfg = _load(tmp_path, [_rule("data", source="azure_monitor", monitoring_backend="dir_tenant",
                                  query="Perf | where TimeGenerated > ago(10m) | project _ResourceId"),

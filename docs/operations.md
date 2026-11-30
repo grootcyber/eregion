@@ -3448,8 +3448,9 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
        type: azure_monitor
        workspace_id: "<dir-tenant-workspace-guid>"
    ```
-4. **Le contrôler sans l'afficher** : `grep -c 'name: dir_tenant' glorfindel-config.yaml` rend `1` ;
-   `grep -cE 'workspace_id: "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"' glorfindel-config.yaml`
+4. **Le contrôler sans l'afficher** : `grep -cE '^\s*-\s*name:\s*dir_tenant\s*$' glorfindel-config.yaml` rend
+   `1` (une ligne non commentée : le gabarit de l'exemple, `# - name: dir_tenant`, ne compte pas) ;
+   `grep -cE '^\s*workspace_id:\s*"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"' glorfindel-config.yaml`
    compte un GUID de plus qu'avant (le gabarit `<dir-tenant-workspace-guid>` laissé tel quel : pas de
    GUID, la règle dite illisible au premier poll) ; et la lecture stricte, sans la valeur :
    `python -c "from glorfindel.config import load_glorfindel_config as l; c = l(); print([b.name for b in c.dedicated_backends], [b.name for b in c.monitoring_backends])"`
