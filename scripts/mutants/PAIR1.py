@@ -7,11 +7,11 @@ _T = "tests/unit/test_credential_expiry.py"
 MUTANTS = [
     ("M4824", "the application read alone: a secret on the service principal (the console's, on the bench "
      "of 12/11) said « aucun », its expiry never seen (PAIR1, the defect back)", EXPIRY,
-     'OBJECTS = (("app", "son application"), ("sp", "son principal de service"))\n',
-     'OBJECTS = (("app", "son application"),)\n'),
+     'OBJECTS = (("app", "its application"), ("sp", "its service principal"))\n',
+     'OBJECTS = (("app", "its application"),)\n'),
     ("M4825", "an object az can't read taken for an empty one: « aucun secret » said of a pair whose "
      "service principal was not read, the failure gone (PAIR1)", EXPIRY,
-     "                lines.append(f\"✗ {name} : date de fin illisible sur {where} ({_GUID.sub('<id>', str(e))})\")\n"
+     "                lines.append(f\"✗ {name}: end date unreadable on {where} ({_GUID.sub('<id>', str(e))})\")\n"
      "                unread.append(where)\n"
      "                broken = True\n",
      "                continue\n"),
@@ -21,7 +21,7 @@ MUTANTS = [
      "        found = found\n"),
     ("M4827", "the certificates (`keyCredentials`) not read: a pair held by a certificate said « aucun », "
      "a certificate's end never seen (PAIR1)", EXPIRY,
-     'KINDS = (("secrets", "secret", ""), ("certificates", "certificat", " --cert"))\n',
+     'KINDS = (("secrets", "secret", ""), ("certificates", "certificate", " --cert"))\n',
      'KINDS = (("secrets", "secret", ""),)\n'),
 ]
 TESTS = {

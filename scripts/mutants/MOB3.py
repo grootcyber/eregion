@@ -9,8 +9,8 @@ _SSH = "tests/unit/test_host_ssh.py"
 MUTANTS = [
     ("M4816", "the tunnel's hours said « UTC » but read in the workstation's zone: « armé depuis … expire à … » "
      "is an hour of another zone, read on the phone (MOB3)", MOBILE,
-     '    return time.strftime("%d/%m %H:%M UTC", time.gmtime(t))\n',
-     '    return time.strftime("%d/%m %H:%M UTC", time.localtime(t))\n'),
+     '    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(t))\n',
+     '    return time.strftime("%Y-%m-%d %H:%M UTC", time.localtime(t))\n'),
     ("M4817", "make imladris-ssh prints its command again: the address of Imladris and the key's path "
      "shown, and the line left as it was once pasted (MOB3)", MAKEFILE,
      "imladris-ssh: imladris-known\n\t@$(HOST_SSH)\n",

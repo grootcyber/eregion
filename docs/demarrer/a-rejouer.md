@@ -35,7 +35,7 @@ Trois rejeux du guide bleu, en utilisateur non root (uid 1000), et un de `make d
 | Étape | Le geste | Ce qu'on doit voir |
 |---|---|---|
 | 1 | `az ad sp create-for-rbac … --role Reader`, puis `Log Analytics Reader` | un `appId`, un `password` ; `az role assignment list --assignee <appId> --all` : ces deux rôles seulement |
-| 2–3 | `.envrc`, `glorfindel-config.yaml` avec le vrai espace | `make doctor` : « Tout est prêt. », code 0 |
+| 2–3 | `.envrc`, `glorfindel-config.yaml` avec le vrai espace | `make doctor` : « Everything is ready. », code 0 |
 | 5 | `make profile-discover` sur un poste avec Docker | l'image construite (sa durée : jamais notée sur un poste neuf ; 72 s sans cache sur celui de l'opérateur, le 29/10), deux conteneurs `eregion-watch` et `eregion-war-room` ; l'URL de la console à la fin |
 | 6 | `make glorfindel-logs` | `Autonomy: default = human_only`, `Credentials: read_only`, `Observe-only deployment` ; puis, en moins d'une minute, `discovery: backend … heartbeat → N VM(s)` |
 | 6 | la console, page Glorfindel | les VM de l'espace, chacune en `human_only`, le badge `OBSERVE-ONLY` ; Annatar et Gothmog grisés ; l'accueil dit « PROOF none yet » |

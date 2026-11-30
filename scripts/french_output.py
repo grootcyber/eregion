@@ -204,7 +204,6 @@ READ_BACK = (
     ("scripts/identity_map.py", "prévue", "the same"),
     ("scripts/identity_map.py", "à la main", "the same"),
     ("scripts/identity_map.py", "## 4. D'où vient chaque ligne", "a heading of the map in docs/, which stays French"),
-    ("scripts/mobile.py", "clé d'hôte", "picks the pin's line out of unit_lines' own texts (ENG1i, both together)"),
     ("glorfindel/dossier_notice.py", "à mesurer",
      "TO_MEASURE_FILED: a fact « to measure » of a dossier filed before ENG1m (kept 30 days after its lift) says it "
      "in French; the notice reads both (ENG1m)"),

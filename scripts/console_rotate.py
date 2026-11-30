@@ -72,6 +72,8 @@ NAME = "console-token"
 ROTATE, NOTE = "imladris-console-rotate", "imladris-console-token-note"
 # The day to turn it again, by default: 90 days, as the pairs (ROT1) — its only place. 365 at most.
 DEFAULT_DAYS, MAX_DAYS = 90, 365
+# What a session never does: a part of the sentence bench_shared.session_refusal writes in French (ENG1j),
+# French with it until that lot (ENG1i).
 NEVER = "ne fait jamais tourner le jeton de la console ni n'en note la date, l'opérateur les tape"
 # The console of Imladris, behind its loopback (docker-compose.yml: 127.0.0.1:7007), probed as status.sh does.
 PROBE_PATH = "/api/to-judge?since=7d"
@@ -134,7 +136,7 @@ def draw_token() -> str:
 def refusal(target: str, ctx: Ctx) -> str:
     why = bs.session_refusal(ctx.env, ctx.cwd, ctx.here, never=NEVER)
     if why:
-        return f"✗ make {target} refusé : {why}. Rien n'est lu, rien n'est écrit."
+        return f"✗ make {target} refused: {why}. Nothing is read, nothing is written."
     return ""
 
 
@@ -142,9 +144,9 @@ def _days(raw: str) -> int:
     try:
         days = int(raw) if str(raw).strip() else DEFAULT_DAYS     # make passes DAYS, empty when unset
     except ValueError:
-        raise Refused(f"DAYS={raw} : un nombre de jours attendu") from None
+        raise Refused(f"DAYS={raw}: a number of days expected") from None
     if not 1 <= days <= MAX_DAYS:
-        raise Refused(f"DAYS={days} : de 1 à {MAX_DAYS} jours")
+        raise Refused(f"DAYS={days}: from 1 to {MAX_DAYS} days")
     return days
 
 
@@ -159,16 +161,16 @@ def read_token(path: Path) -> tuple[str, str, str]:
     """(its text, the name that carries the token, the token) — refused when host.env is missing,
     unreadable, or carries no token: nothing is drawn then."""
     if not path.is_file():
-        raise Refused(f"{HOST_ENV} manquant (make imladris-env) : aucun jeton à faire tourner")
+        raise Refused(f"{HOST_ENV} missing (make imladris-env): no token to rotate")
     try:
         text = path.read_bytes().decode("utf-8")     # never read_text: it would turn a CRLF into a LF
     except (OSError, UnicodeDecodeError) as e:
-        raise Refused(f"{HOST_ENV} illisible ({type(e).__name__}) : rien n'est fait") from None
+        raise Refused(f"{HOST_ENV} unreadable ({type(e).__name__}): nothing is done") from None
     env = he.read_env(path)
     name = he.token_name(env)
     if not name:
-        raise Refused(f"{HOST_ENV} : aucun jeton de la console ({he.TOKEN}, ou son ancien nom {he.LEGACY_TOKEN}) "
-                      "— rien à faire tourner ; make imladris-push le refuserait aussi")
+        raise Refused(f"{HOST_ENV}: no token of the console ({he.TOKEN}, or its former name {he.LEGACY_TOKEN}) "
+                      "— nothing to rotate; make imladris-push would refuse it too")
     return text, name, he.unquoted(env[name])      # as compose hands it to the console: quotes removed
 
 
@@ -196,7 +198,7 @@ def _checked(path: Path, shown: Path) -> str:
         with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
             he.check(str(path))
     except SystemExit as e:
-        return str(e.code if e.code is not None else "").replace(str(path), str(shown)) or "refusé"
+        return str(e.code if e.code is not None else "").replace(str(path), str(shown)) or "refused"
     return ""
 
 
@@ -215,7 +217,7 @@ def write_atomic(path: Path, text: str) -> None:
         finally:
             os.close(fd)
         if why := _checked(tmp, path):
-            raise Refused(f"{HOST_ENV} ne passerait pas host_env.py --check : {why} — rien n'est écrit")
+            raise Refused(f"{HOST_ENV} would not pass host_env.py --check: {why} — nothing is written")
         os.replace(tmp, path)
     except BaseException:    # a refusal, an OSError or a Ctrl-C: never a temporary file left, it holds a token
         tmp.unlink(missing_ok=True)
@@ -233,7 +235,7 @@ def push(ctx: Ctx) -> tuple[bool, str]:
         rc = subprocess.run(shlex.split(ctx.push), env=ctx.env, cwd=ctx.root, timeout=300).returncode
     except (OSError, subprocess.TimeoutExpired) as e:
         return False, type(e).__name__
-    return rc == 0, f"make imladris-push a rendu {rc}"
+    return rc == 0, f"make imladris-push returned {rc}"
 
 
 def restart(ctx: Ctx) -> tuple[bool, str]:
@@ -241,9 +243,9 @@ def restart(ctx: Ctx) -> tuple[bool, str]:
     A deployment in progress (its lock held): refused, said."""
     res = _run([*shlex.split(ctx.ssh), RESTART], ctx, stdin="")     # never the terminal's input
     if res.rc == LOCKED:
-        return False, ("un déploiement est en cours sur Imladris (le CD tient ~/.eregion-deploy.lock) : la console "
-                       "n'est pas relancée — make imladris-cd-status")
-    return res.ok, (pr._error(res) or f"ssh a rendu {res.rc}")
+        return False, ("a deployment is in progress on Imladris (the CD holds ~/.eregion-deploy.lock): the console "
+                       "is not restarted — make imladris-cd-status")
+    return res.ok, (pr._error(res) or f"ssh returned {res.rc}")
 
 
 def probe(new: str, old: str, ctx: Ctx) -> tuple[str, str]:
@@ -261,18 +263,18 @@ def note_on_imladris(end: datetime, ctx: Ctx, by: str) -> tuple[bool, list[str]]
     reads only the three pairs) is said: the date is there, no reminder leaves."""
     pctx = pr.Ctx(env=ctx.env, root=ctx.root, ssh=ctx.ssh, now=ctx.now, cwd=ctx.cwd, here=ctx.here)
     ok, said = pr.note_on_imladris(NAME, end, pctx, by, again=f"make {NOTE}")
-    if ok and not any(f" {NAME} " in s for s in said[1:]):
-        return False, ["⚠ Imladris : la date est notée, mais l'agent de son CD ne connaît pas encore le jeton de la "
-                       "console (une version d'avant ROT2) : make imladris-cd-install, depuis un checkout de main à jour"]
+    if ok and not any(pr.reminder_of(s, NAME) for s in said[1:]):
+        return False, ["⚠ Imladris: the date is noted, but its CD's agent does not know the console's token yet "
+                       "(a version from before ROT2): make imladris-cd-install, from an up-to-date checkout of main"]
     if ok:
-        said[0] = (f"✓ Imladris : à faire tourner le {end:%Y-%m-%d} ; son CD le rappelle dans #deploy à J-14, J-7, "
-                   "J-1 et le jour même")
+        said[0] = (f"✓ Imladris: to rotate on {end:%Y-%m-%d}; its CD reminds it in #deploy at D-14, D-7, "
+                   "D-1 and on the day itself")
     return ok, said
 
 
 def _reach(ctx: Ctx, nothing: str) -> None:
     if not ctx.ssh:
-        raise Refused("Imladris injoignable d'ici (pas d'adresse, ou sa clé d'hôte refusée : make imladris-known, "
+        raise Refused("Imladris unreachable from here (no address, or its host key refused: make imladris-known, "
                       f"HOST_SSH_FINGERPRINT) — {nothing}")
 
 
@@ -283,9 +285,9 @@ def rotate(days_raw: str, ctx: Ctx) -> int:
         return 1
     try:
         days = _days(days_raw)
-        _reach(ctx, "rien n'est tiré")
+        _reach(ctx, "nothing is drawn")
         if not ctx.push:
-            raise Refused("le chemin de la pose manque (make imladris-push) : à lancer par make imladris-console-rotate")
+            raise Refused("the path of the push is missing (make imladris-push): to run by make imladris-console-rotate")
         text, name, old = read_token(ctx.host_env)
         new = draw_token()
         while new == old:                       # never the same, however unlikely
@@ -295,32 +297,32 @@ def rotate(days_raw: str, ctx: Ctx) -> int:
         say(f"✗ {e}")
         return 1
     end = ctx.now + timedelta(days=days)
-    renamed = f" (sous {he.TOKEN}, son ancien nom {he.LEGACY_TOKEN} retiré)" if name == he.LEGACY_TOKEN else ""
-    say(f"✓ {HOST_ENV} : un nouveau jeton de la console{renamed}, 0600 ; aucune autre ligne n'a changé")
-    left = (f"{HOST_ENV} porte le nouveau jeton (le poste) ; la console d'Imladris accepte encore l'ancien. "
-            f"Une fois Imladris joignable, relance make {ROTATE} : un autre jeton, la même pose")
+    renamed = f" (under {he.TOKEN}, its former name {he.LEGACY_TOKEN} removed)" if name == he.LEGACY_TOKEN else ""
+    say(f"✓ {HOST_ENV}: a new token of the console{renamed}, 0600; no other line changed")
+    left = (f"{HOST_ENV} carries the new token (the workstation); the console of Imladris still accepts the old one. "
+            f"Once Imladris is reachable, run make {ROTATE} again: another token, the same push")
     ok, why = push(ctx)
     if not ok:
-        say(f"✗ la pose a échoué ({why}) : {left}")
+        say(f"✗ the push failed ({why}): {left}")
         return 1
     ok, why = restart(ctx)
     if not ok:
-        say(f"✗ la console d'Imladris ne redémarre pas ({why}) : ~/eregion/.env porte le nouveau jeton, mais la "
-            f"console a pu garder l'ancien. {left}")
+        say(f"✗ the console of Imladris does not restart ({why}): ~/eregion/.env carries the new token, but the "
+            f"console may have kept the old one. {left}")
         return 1
-    say("✓ la console d'Imladris relancée seule (war-room) : la watch et le bot n'ont pas bougé")
+    say("✓ the console of Imladris restarted alone (war-room): the watch and the bot did not move")
     got_new, got_old = probe(new, old, ctx)
     if got_new != "200" or got_old != "401":
-        said = "pas de réponse" if not got_new else f"le nouveau : {got_new}, l'ancien : {got_old}"
-        say(f"✗ la console d'Imladris ne répond pas comme attendu ({said} ; 200 et 401 attendus) : make "
+        said = "no answer" if not got_new else f"the new one: {got_new}, the old one: {got_old}"
+        say(f"✗ the console of Imladris does not answer as expected ({said}; 200 and 401 expected): make "
             f"imladris-status, make imladris-logs. {left}")
         return 1
-    say("✓ la console d'Imladris accepte le nouveau jeton et refuse l'ancien : toute session de l'ancien est "
-        "refusée, le navigateur et le téléphone compris")
+    say("✓ the console of Imladris accepts the new token and refuses the old one: every session of the old one is "
+        "refused, the browser and the phone included")
     noted, said = note_on_imladris(end, ctx, ROTATE)
     for line in said:
         say(line)
-    say("ℹ l'URL : make imladris-url (le jeton n'est jamais affiché ici)")
+    say("ℹ the URL: make imladris-url (the token is never shown here)")
     return 0 if noted else 1
 
 
@@ -331,13 +333,13 @@ def note(days_raw: str, ctx: Ctx) -> int:
         return 1
     try:
         days = _days(days_raw)
-        _reach(ctx, "rien n'est noté")
+        _reach(ctx, "nothing is noted")
         read_token(ctx.host_env)                # a token in place, or nothing to note
     except Refused as e:
         say(f"✗ {e}")
         return 1
     end = ctx.now + timedelta(days=days)
-    say(f"ℹ le jeton en place, compté comme tiré aujourd'hui : à faire tourner dans {days} jours (DAYS=…)")
+    say(f"ℹ the token in place, counted as drawn today: to rotate in {days} days (DAYS=…)")
     ok, said = note_on_imladris(end, ctx, NOTE)
     for line in said:
         say(line)

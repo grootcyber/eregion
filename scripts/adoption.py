@@ -53,7 +53,7 @@ NUMBER_WORDS = {w: n for n, ws in enumerate(((), (), ("deux", "two"), ("trois", 
 FREE = re.compile(r"\bT\d{4}(?:\.\d{3})?\b|\bApache 2\.0\b|\(#\d+\)")
 # What a page tells about the place of each fix (scripts/adoption.py check prints it on a failure).
 HINT = ("update docs/proofs.json and the page in the same pull request "
-        "(docs/sessions.md, « Les fiches d'adoption »)")
+        "(docs/sessions.md, “Les fiches d'adoption”)")
 FIELDS = ("value", "says", "date", "source", "kind", "note")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -125,60 +125,60 @@ def source_url(src: dict) -> str:
 
 def _source_problems(key: str, src, root: Path) -> list[str]:
     if not isinstance(src, dict):
-        return [f"{key} : la source est un objet (path, quote, anchor ou run)"]
-    found = [f"{key} : « {k} » n'existe pas dans une source" for k in sorted(set(src) - SOURCE_KEYS)]
+        return [f"{key}: the source is an object (path, quote, anchor or run)"]
+    found = [f"{key}: “{k}” does not exist in a source" for k in sorted(set(src) - SOURCE_KEYS)]
     path = src.get("path")
     if not isinstance(path, str) or not path or path.startswith("/") or ".." in Path(path).parts:
-        return found + [f"{key} : la source dit un chemin du dépôt"]
+        return found + [f"{key}: the source names a path of the repository"]
     if ("quote" in src) == ("quotes" in src):
-        return found + [f"{key} : la source cite la phrase qui donne le chiffre (quote), ou ses phrases (quotes)"]
+        return found + [f"{key}: the source quotes the sentence that gives the figure (quote), or its sentences (quotes)"]
     said = quotes(src)
     if not said or not all(isinstance(q, str) and q.strip() for q in said):
-        return found + [f"{key} : la source cite la phrase qui donne le chiffre (quote), ou ses phrases (quotes)"]
+        return found + [f"{key}: the source quotes the sentence that gives the figure (quote), or its sentences (quotes)"]
     file = root / path
     if not file.is_file():
-        return found + [f"{key} : {path} n'existe pas dans le dépôt"]
+        return found + [f"{key}: {path} does not exist in the repository"]
     text = file.read_text(encoding="utf-8")
     where, scope = text, path
     if src.get("anchor") is not None:
         where = section(text, src["anchor"]) if isinstance(src["anchor"], str) else None
         if where is None:
-            return found + [f"{key} : {path} n'a pas de titre #{src['anchor']}"]
+            return found + [f"{key}: {path} has no heading #{src['anchor']}"]
         scope = f"{path}#{src['anchor']}"
     if src.get("run") is not None and (not isinstance(src["run"], str) or src["run"] not in text):
-        found.append(f"{key} : {path} ne nomme pas le run {src.get('run')}")
+        found.append(f"{key}: {path} does not name the run {src.get('run')}")
     for quote in said:
         if norm(quote) not in norm(where):
-            found.append(f"{key} : {scope} ne dit plus « {quote} »")
+            found.append(f"{key}: {scope} no longer says “{quote}”")
     return found
 
 
 def proof_problems(proofs: dict, root: Path = ROOT, today: dt.date | None = None) -> list[str]:
     today = today or dt.date.today()
     if not isinstance(proofs, dict) or not proofs:
-        return ["proofs.json : « proofs » tient au moins un chiffre"]
+        return ["proofs.json: “proofs” holds at least one figure"]
     found: list[str] = []
     for key, p in proofs.items():
         if not re.fullmatch(r"[a-z][a-z0-9_]*", key) or not isinstance(p, dict):
-            found.append(f"{key} : un id en minuscules, et un objet")
+            found.append(f"{key}: an id in lowercase, and an object")
             continue
-        found += [f"{key} : « {k} » n'existe pas dans une preuve" for k in sorted(set(p) - PROOF_KEYS)]
+        found += [f"{key}: “{k}” does not exist in a proof" for k in sorted(set(p) - PROOF_KEYS)]
         value, says = p.get("value"), p.get("says")
         if not isinstance(value, str) or not numbers(value):
-            found.append(f"{key} : la valeur est un chiffre, écrit comme la page le montre")
+            found.append(f"{key}: the value is a figure, written as the page shows it")
         if not isinstance(says, str) or not says.strip():
-            found.append(f"{key} : il dit ce qu'il mesure (says)")
+            found.append(f"{key}: it says what it measures (says)")
         day = parse_date(p.get("date"))
         if day is None:
-            found.append(f"{key} : sans date (AAAA-MM-JJ, ou AAAA-MM pour un mois)")
+            found.append(f"{key}: no date (YYYY-MM-DD, or YYYY-MM for a month)")
         elif day > today:
-            found.append(f"{key} : daté du {p['date']}, à venir")
+            found.append(f"{key}: dated {p['date']}, still to come")
         if p.get("kind") not in KINDS:
-            found.append(f"{key} : son genre est l'un de {', '.join(KINDS)}")
+            found.append(f"{key}: its kind is one of {', '.join(KINDS)}")
         if p.get("kind") == "to-remeasure" and not (isinstance(p.get("note"), str) and p["note"].strip()):
-            found.append(f"{key} : une mesure à reprendre dit pourquoi (note)")
+            found.append(f"{key}: a measure to take again says why (note)")
         if "source" not in p:
-            found.append(f"{key} : sans source")
+            found.append(f"{key}: no source")
             continue
         src_found = _source_problems(key, p["source"], root)
         found += src_found
@@ -189,7 +189,7 @@ def proof_problems(proofs: dict, root: Path = ROOT, today: dt.date | None = None
                     continue
                 missing = sorted(set(numbers(p[field])) - given, key=int)
                 if missing:
-                    found.append(f"{key} : « {field} » dit {', '.join(missing)}, que la phrase citée ne donne pas")
+                    found.append(f"{key}: “{field}” says {', '.join(missing)}, which the quoted sentence does not give")
     return found
 
 
@@ -258,7 +258,7 @@ def read_page(html: str) -> _Page:
     return page
 
 
-def page_problems(proofs: dict, html: str, name: str = "la page") -> tuple[list[str], set[str]]:
+def page_problems(proofs: dict, html: str, name: str = "the page") -> tuple[list[str], set[str]]:
     """What a page shows that its source does not say; and the proofs it shows."""
     page = read_page(html)
     found: list[str] = []
@@ -267,30 +267,30 @@ def page_problems(proofs: dict, html: str, name: str = "la page") -> tuple[list[
         key, f, attrs = s["key"], {k: norm(v) for k, v in s["fields"].items()}, s["attrs"]
         p = proofs.get(key)
         if not isinstance(p, dict):
-            found.append(f"{name} : data-proof=« {key} » n'est pas dans {PROOFS}")
+            found.append(f"{name}: data-proof=“{key}” is not in {PROOFS}")
             continue
         shown.add(key)
         if s["loose"].replace("·", "").strip():
-            found.append(f"{name} : {key} dit « {norm(s['loose'])} » hors de ses champs : un texte que la source ne dit pas")
+            found.append(f"{name}: {key} says “{norm(s['loose'])}” outside its fields: a text the source does not say")
         if f.get("value") != norm(str(p.get("value"))):
-            found.append(f"{name} : {key} montre « {f.get('value')} », la source dit « {p.get('value')} »")
+            found.append(f"{name}: {key} shows “{f.get('value')}”, the source says “{p.get('value')}”")
         if f.get("says") != norm(str(p.get("says"))):
-            found.append(f"{name} : {key} ne dit pas ce que dit la source")
+            found.append(f"{name}: {key} does not say what the source says")
         if parse_date(p.get("date")) and (attrs.get("date", {}).get("datetime") != p["date"]
                                           or f.get("date") != show_date(p["date"])):
-            found.append(f"{name} : {key} n'a pas la date de la source ({p['date']})")
+            found.append(f"{name}: {key} does not have the source's date ({p['date']})")
         src = p.get("source") if isinstance(p.get("source"), dict) else {}
         if src.get("path") and (attrs.get("source", {}).get("href") != source_url(src) or f.get("source") != src["path"]):
-            found.append(f"{name} : {key} ne mène pas à sa source ({source_url(src)})")
+            found.append(f"{name}: {key} does not lead to its source ({source_url(src)})")
         if f.get("kind", "") != KINDS.get(p.get("kind"), ""):
-            found.append(f"{name} : {key} ne dit pas son genre (« {KINDS.get(p.get('kind'), '')} »)")
+            found.append(f"{name}: {key} does not say its kind (“{KINDS.get(p.get('kind'), '')}”)")
         if f.get("note", "") != norm(str(p.get("note") or "")):
-            found.append(f"{name} : {key} ne porte pas la note de la source")
+            found.append(f"{name}: {key} does not carry the source's note")
     for text in page.outside:
         bare = FREE.sub("", text)
         if re.search(r"\d", bare):
             m = re.search(r"\d", bare)
-            found.append(f"{name} : un chiffre hors de {PROOFS} : « {norm(bare[max(0, m.start() - 30):m.end() + 30])} »")
+            found.append(f"{name}: a figure outside {PROOFS}: “{norm(bare[max(0, m.start() - 30):m.end() + 30])}”")
     return found, shown
 
 
@@ -298,7 +298,7 @@ def problems(root: Path = ROOT, today: dt.date | None = None) -> list[str]:
     try:
         data = json.loads((root / PROOFS).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return [f"{PROOFS} : illisible ({exc})"]
+        return [f"{PROOFS}: unreadable ({exc})"]
     proofs = data.get("proofs") if isinstance(data, dict) else None
     found = proof_problems(proofs, root, today)
     if not isinstance(proofs, dict):
@@ -308,7 +308,7 @@ def problems(root: Path = ROOT, today: dt.date | None = None) -> list[str]:
         page_found, page_shown = page_problems(proofs, (root / rel).read_text(encoding="utf-8"), rel)
         found += page_found
         shown |= page_shown
-    found += [f"{key} : aucune page ne le montre" for key in proofs if key not in shown]
+    found += [f"{key}: no page shows it" for key in proofs if key not in shown]
     return found
 
 
@@ -323,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
     if found:
         print(f"→ {HINT}")
     else:
-        print(f"✓ {PROOFS} : chaque chiffre daté et sourcé, chaque page le montre tel quel")
+        print(f"✓ {PROOFS}: every figure dated and sourced, every page shows it as it is")
     return 1 if found else 0
 
 

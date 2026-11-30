@@ -886,8 +886,8 @@ Code lancées dans `~/eregion` basculent. Ce sont tes fichiers : une session ne 
      worktree, ou depuis un autre dossier) : elle n'a ni l'emballage ni la config `git` de l'App, et
      retombe sur tes identifiants. Lance les sessions depuis `~/eregion` ;
    - `command -v gh` donne `~/.local/bin/gh`, l'aiguilleur. Dans ton terminal ou un autre projet, il passe au `gh` du système ;
-   - `python3 ~/eregion/scripts/agent_token.py whoami` donne `jeton de l'App <ID> : grootcyber/eregion ;
-     expire dans 59 min` (code 1 si le jeton atteint un autre dépôt) ;
+   - `python3 ~/eregion/scripts/agent_token.py whoami` donne `the App's token <ID>: grootcyber/eregion;
+     expires in 59 min` (code 1 si le jeton atteint un autre dépôt) ;
    - `gh api /installation/repositories -q '.repositories[].full_name'` donne `grootcyber/eregion`, seul ;
    - `gh api graphql -f query='{viewer{login}}'` donne `eregion-agents[bot]` (mesuré le 02/11). `gh api user` répond 403 (« Resource not accessible by integration ») : c'est le cas
      d'un jeton d'installation, la preuve que ce n'est plus ton compte ;

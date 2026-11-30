@@ -184,6 +184,28 @@ def test_the_providers_of_identity_the_door_and_the_dossier_are_in_english(count
     assert fo.read_back("glorfindel/dossier.py", "illisible") and fo.read_back("glorfindel/dossier.py", "lu")
 
 
+SESSION_PARTS = {"scripts/mobile.py": 2, "scripts/pair_rotate.py": 1, "scripts/console_rotate.py": 1}
+
+
+def test_the_operator_s_scripts_are_in_english(counts, ceiling):
+    """S8 (ENG1i, #1340), its first half: every operator's script at 0 but the four parts of the sentence
+    bench_shared.session_refusal writes in French (ENG1j: `NEVER`, `NEVER_TUNNEL`, `NEVER_TOKEN`); the
+    Makefile and infra/terraform/ (another's, CODEOWNERS) keep the rest of S8. Read back, by name: the
+    sources and the headings of the identity map, in docs/, which stay French."""
+    scripts = {f: n for f, n in counts.items() if fo.surface_of(f) == "S8" and f.startswith("scripts/")}
+    assert scripts == SESSION_PARTS, scripts
+    infra = sum(n for f, n in counts.items() if fo.surface_of(f) == "S8" and f.startswith("infra/terraform/"))
+    assert ceiling["S8"] <= counts["Makefile"] + infra + sum(SESSION_PARTS.values())
+    for rel in ("scripts/doctor.py", "scripts/identity_map.py", "scripts/adoption.py", "scripts/agent_token.py",
+                "scripts/credential_expiry.py", "scripts/operator_cidr.py"):
+        assert fo.surface_of(rel) == "S8" and rel not in counts, rel
+    spec = importlib.util.spec_from_file_location("identity_map", ROOT / "scripts" / "identity_map.py")
+    idm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(idm)
+    assert all(fo.read_back("scripts/identity_map.py", s) for s in (idm.REPO_SOURCE, idm.PLANNED_SOURCE, idm.REGISTER))
+    assert not [e for e in fo.READ_BACK if e[0] == "scripts/mobile.py"]   # the pin's line: written and read in English
+
+
 def test_the_convention_is_written_where_the_guard_points():
     text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
     assert "## The product's output, in English" in text

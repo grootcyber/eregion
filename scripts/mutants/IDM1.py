@@ -28,13 +28,13 @@ MUTANTS = [
      'IDENTITY_VAR = re.compile(r"CLIENT_ID|PASSWORD|'),
     ("M4768", "a declaration without its line in the register is not said: the map lies by omission (IDM1)", MAP,
      "        if key not in register:\n"
-     '            out.append(f"{key} ({declared[key]}) : déclarée dans le dépôt, sans sa ligne',
+     '            out.append(f"{key} ({declared[key]}): declared in the repository, without its line',
      "        if False:\n"
-     '            out.append(f"{key} ({declared[key]}) : déclarée dans le dépôt, sans sa ligne'),
+     '            out.append(f"{key} ({declared[key]}): declared in the repository, without its line'),
     ("M4769", "a line marked « dépôt » that nothing feeds passes: a hand-made identity reads as declared (IDM1)",
      MAP,
-     '        if "dépôt" in source and ident not in fed:\n',
-     '        if False and "dépôt" in source and ident not in fed:\n'),
+     '        if REPO_SOURCE in source and ident not in fed:\n',
+     '        if False and REPO_SOURCE in source and ident not in fed:\n'),
     # The first review of IDM1: a right softened in the map passed in silence.
     ("M4773", "an assignment's key loses its role: Reader turned Owner on the same address passes unsaid (IDM1)",
      MAP, _KEY, '    return f"{addr} [? @ {scope} → {principal}]"\n'),
