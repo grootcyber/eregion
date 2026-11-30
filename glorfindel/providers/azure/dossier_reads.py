@@ -260,12 +260,12 @@ class DossierReadsMixin:
                               "aggregation": "Average,Maximum", "timespan": f"{_iso(start)}/{_iso(end)}"})
         metrics = body.get("value") if isinstance(body, dict) else None
         if not isinstance(metrics, list) or not all(isinstance(m, dict) for m in metrics):
-            raise RuntimeError("réponse d'ARM mal formée : pas la liste `value` des métriques")
+            raise RuntimeError("a malformed answer of ARM: not the metrics' `value` list")
         rows = []
         for m in metrics:
             series = m.get("timeseries")
             if not isinstance(series, list):
-                raise RuntimeError("réponse d'ARM mal formée : une métrique sans sa liste `timeseries`")
+                raise RuntimeError("a malformed answer of ARM: a metric without its `timeseries` list")
             for ts in series:
                 for d in (ts.get("data") if isinstance(ts, dict) else None) or []:
                     if not isinstance(d, dict) or (d.get("average") is None and d.get("maximum") is None):
@@ -273,7 +273,7 @@ class DossierReadsMixin:
                     rows.append({"metrique": _value(m, "name"), "minute": str(d.get("timeStamp") or ""),
                                  "moyenne": d.get("average"), "maximum": d.get("maximum")})
                     if len(rows) > POINTS_MAX:
-                        raise CutRead(f"plus de {POINTS_MAX} points de métrique, la suite n'est pas gardée")
+                        raise CutRead(f"more than {POINTS_MAX} metric points, the rest is not kept")
         return sorted(rows, key=lambda r: (r["metrique"], r["minute"]))
 
     def _dossier_resource_health(self, values: dict, start: datetime, end: datetime, made: Calls,
@@ -283,7 +283,7 @@ class DossierReadsMixin:
                              {"api-version": HEALTH_API})
         props = body.get("properties") if isinstance(body, dict) else None
         if not isinstance(props, dict) or not props.get("availabilityState"):
-            raise RuntimeError("réponse d'ARM mal formée : pas d'availabilityState")
+            raise RuntimeError("a malformed answer of ARM: no availabilityState")
         return [{"etat": str(props.get("availabilityState"))[:40], "raison": str(props.get("reasonType") or "")[:80],
                  "resume": str(props.get("summary") or "")[:200],
                  "depuis": str(props.get("occuredTime") or props.get("occurredTime") or ""),

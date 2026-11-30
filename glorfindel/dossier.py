@@ -74,15 +74,15 @@ def fact(code: str, id_: str, *, etat: str, dit: str, source: str, lecture: str,
     """One fact of the dossier. An `illisible` always says why. `etat_lecture`: the state of the read it
     comes from (one of `catalog.ETATS`), whose word `etat` must be (DOS4)."""
     if etat not in ETATS:
-        raise ValueError(f"état inconnu : {etat}")
+        raise ValueError(f"unknown state: {etat}")
     if etat_lecture and catalog.CARD_STATE.get(etat_lecture) != etat:
-        raise ValueError(f"état {etat} pour une lecture {etat_lecture}")
+        raise ValueError(f"state {etat} for a read {etat_lecture}")
     out = {"code": code, "id": id_, "etat": etat, "dit": _cut(dit, 600), "valeurs": valeurs or {},
            "source": source, "lecture": lecture, "auteur": auteur, "lu_a": lu_a, "mesure": mesure}
     if etat_lecture:
         out["etat_lecture"] = etat_lecture
     if etat == ILLISIBLE:
-        out["pourquoi"] = _cut(pourquoi or "raison non dite", 300)
+        out["pourquoi"] = _cut(pourquoi or "no reason said", 300)
     return out
 
 
@@ -166,8 +166,8 @@ def _isolation_state(rid: str) -> tuple[dict | None, str]:
     try:
         data = json.loads(f.read_text())
     except (OSError, ValueError) as exc:
-        return None, f"état d'isolement illisible : {_first_line(exc)}"
-    return (data, "") if isinstance(data, dict) else (None, "état d'isolement d'une autre forme")
+        return None, f"isolation state unreadable: {_first_line(exc)}"
+    return (data, "") if isinstance(data, dict) else (None, "isolation state of another shape")
 
 
 # ── The file (§4.1), the ceiling (Q9), the retention (Q7) ────────────────────────────────────────────
@@ -191,7 +191,7 @@ def _own_dir() -> Path:
         DOSSIER_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
         st = os.lstat(DOSSIER_DIR)
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
-        raise Refused(f"{DOSSIER_DIR} n'est pas un répertoire (un lien, jamais suivi)")
+        raise Refused(f"{DOSSIER_DIR} is not a directory (a link, never followed)")
     if stat.S_IMODE(st.st_mode) & 0o077:
         os.chmod(DOSSIER_DIR, 0o700)
     return DOSSIER_DIR
@@ -262,7 +262,7 @@ def _header(state: dict, kind: str, action: str, source: str, exercise_run: str,
                          else {"etat": "a_faire"})}
 
 
-NO_READ_UNATTRIBUTED = "pas de lecture d'Azure, aucune VM attribuée"
+NO_READ_UNATTRIBUTED = "no read of Azure, no VM attributed"
 
 
 def at_cycle_end(state: dict, data_plane: bool, source: str, exercise_run: str, now: float | None = None) -> str:
@@ -283,8 +283,8 @@ def at_cycle_end(state: dict, data_plane: bool, source: str, exercise_run: str, 
         doc.update(compose=True, faits=local_facts(state, kind, source, exercise_run, _iso(now)))
         if doc["lectures"]["etat"] == "sans_lecture":      # DOS4: the reads of Azure never made, said
             doc["faits"].append(fact("F1", "platform_reads", etat=SANS_OBJET, dit=NO_READ_UNATTRIBUTED,
-                                     lu_a=_iso(now), source="la watch (le fil dossier)",
-                                     lecture="aucune : la détection n'est attribuée à aucune VM"))
+                                     lu_a=_iso(now), source="the watch (the dossier thread)",
+                                     lecture="none: the detection is attributed to no VM"))
         with _LOCK:
             _own_dir()
             _write(path, doc)
@@ -292,7 +292,7 @@ def at_cycle_end(state: dict, data_plane: bool, source: str, exercise_run: str, 
         dossier_notice.say(path, doc, "0", doc["compose_a"])
         return path.name
     except Exception as exc:          # the dossier never costs the cycle nor its debug line
-        log.warning("dossier non écrit : %s", _first_line(exc))
+        log.warning("dossier not written: %s", _first_line(exc))
         return ""
 
 
@@ -356,7 +356,7 @@ def _gone(f: Path) -> int:
         f.unlink(missing_ok=True)
         return 1
     except OSError as exc:
-        log.warning("dossier non retiré : %s — %s", f.name, _first_line(exc))
+        log.warning("dossier not removed: %s: %s", f.name, _first_line(exc))
         return 0
 
 
@@ -364,7 +364,7 @@ def _rewritten(f: Path, doc: dict) -> None:
     try:
         _write(f, doc)
     except OSError as exc:
-        log.warning("dossier non réécrit : %s — %s", f.name, _first_line(exc))
+        log.warning("dossier not rewritten: %s: %s", f.name, _first_line(exc))
 
 
 def retention_pass(now: float | None = None) -> int:

@@ -35,9 +35,9 @@ class FakeGraph:
         if self.fail == "crash":
             raise RuntimeError("a reader's bug")
         if self.fail:
-            raise Unreadable({"right": "droit absent sur Graph (403 Authorization_RequestDenied)",
-                              "error": "Graph a répondu 503",
-                              "delay": "Graph n'a pas répondu à temps (15 s)"}[self.fail], self.fail)
+            raise Unreadable({"right": "missing right on Graph (403 Authorization_RequestDenied)",
+                              "error": "Graph answered 503",
+                              "delay": "Graph did not answer in time (15 s)"}[self.fail], self.fail)
 
     def get(self, path: str, params: dict | None = None, deadline: float | None = None):
         self.calls.append(("get", path, params))

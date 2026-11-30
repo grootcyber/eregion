@@ -247,7 +247,7 @@ def _reads(c, vm):
     return [(r["how"], r["what"]) for r in base["reads"]]
 
 
-@pytest.mark.parametrize("cut", [CutRead("plus de 20 pages, la suite n'est pas lue"),
+@pytest.mark.parametrize("cut", [CutRead("more than 20 pages, the rest is not read"),
                                  RuntimeError("HTTP 403 AuthorizationFailed"), RuntimeError("HTTP 429")])
 def test_every_read_cut_or_failed_makes_the_actors_unreadable_never_none(cut):
     """THE property of LEV2, at each read the adapter makes, one at a time: the VM, its NIC, each disk,

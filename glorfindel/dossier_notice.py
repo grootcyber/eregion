@@ -52,8 +52,11 @@ from glorfindel.dossier_guest import BUDGET_HELD, MEASURE as GUEST_MEASURE
 from glorfindel.dossier_platform import MEASURE as PLATFORM_MEASURE
 
 log = logging.getLogger(__name__)
-# What a fact « to measure » says it with: the words of DOS4's reads and of DOS5's, as they write them.
-TO_MEASURE = tuple({m.split(" (")[0] for m in (*PLATFORM_MEASURE.values(), *GUEST_MEASURE.values())})
+# What a fact « to measure » says it with: the words of DOS4's reads and of DOS5's, as they write them —
+# and, for a dossier filed before ENG1m (kept 30 days after its lift), DOS4's words in French.
+TO_MEASURE_FILED = "à mesurer"
+TO_MEASURE = tuple(sorted({m.split(" (")[0] for m in (*PLATFORM_MEASURE.values(), *GUEST_MEASURE.values())}
+                          | {TO_MEASURE_FILED}))
 
 KIND = "dossier"
 LEVEL = "info"

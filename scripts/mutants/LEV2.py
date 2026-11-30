@@ -16,7 +16,7 @@ _T = "tests/unit/test_door_facts.py"
 MUTANTS = [
     ("M4720", "a read past its bound taken as all read: a busy group's 21st page, a third party's gesture "
      "in it, never seen — the actors « none » (LEV2)", DOOR,
-     '        raise CutRead(f"plus de {bound} pages, la suite n\'est pas lue")\n',
+     '        raise CutRead(f"more than {bound} pages, the rest is not read")\n',
      "        return items, bound\n"),
     ("M4721", "a read that failed leaves the verdict to what was read: a log refused (403) reads « nobody "
      "acted on the VM » (LEV2)", DOOR,
@@ -41,7 +41,7 @@ MUTANTS = [
      "                if False:\n                    return None\n"),
     ("M4726", "a right through a group read as absent: members H0 never reads, the door left open behind "
      "« absent » (LEV2, Q11)", RIGHTS,
-     '            out["unreadable"].append(f"« {role[\'name\']} » sur {where} à un groupe : Imladris n\'en lit pas les membres")\n',
+     '            out["unreadable"].append(f"“{role[\'name\']}” on {where} to a group: Imladris does not read its members")\n',
      "            pass\n"),
     ("M4727", "the PIM eligibilities never judged: a third party eligible to Owner read as absent (LEV2, "
      "H2)", RIGHTS,
@@ -57,11 +57,11 @@ MUTANTS = [
      '    if False:\n        return kept\n'),
     ("M4745", "a page of ARM taken whatever its shape: `200 {}` without its list read « nobody acted on the "
      "VM », a third party's extension in the log (LEV2, review round 1)", DOOR,
-     "                raise RuntimeError(\"réponse d'ARM mal formée : pas la liste `value` d'une page\")\n",
+     "                raise RuntimeError(\"a malformed answer of ARM: not a page's `value` list\")\n",
      "                value = []\n"),
     ("M4746", "a role read without its permissions: a definition `{}` gives nothing, the Owner read « absent » "
      "(LEV2, review round 1)", RIGHTS,
-     '                    raise RuntimeError("réponse d\'ARM mal formée : une définition sans ses permissions")\n',
+     '                    raise RuntimeError("a malformed answer of ARM: a definition without its permissions")\n',
      "                    perms = []\n"),
     ("M4747", "a user known by its token's appid, the client tool's: Jonathan and an attacker under `az` one "
      "actor, the role `restore` of one hiding the other (LEV2, review round 1)", DOOR,
@@ -74,7 +74,7 @@ MUTANTS = [
     ("M4749", "the VM's subnet written out of the table: its NSG or its routes detached, never a gesture "
      "(LEV2, Q16)", DOOR,
      '    ("Microsoft.Network/virtualNetworks/subnets/write", ("subnet",),\n'
-     '     "le sous-réseau de la VM : un NSG ou une table de routes détachés ou changés (Q16)"),\n',
+     '     "the VM\'s subnet: an NSG or a route table detached or changed (Q16)"),\n',
      ""),
     ("M4750", "a principal of a type absent or unknown ignored: an Owner without a type read « absent » "
      "(LEV2, review round 1)", RIGHTS,

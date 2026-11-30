@@ -30,12 +30,12 @@ from glorfindel.enquiry.platform import PLATFORM_READS
 ALL_READS = {**PLATFORM_READS, **GUEST_READS}
 POINTS_KEPT = 60              # DOS5: the host's points kept in F2 for the guest's series beside them
 
-MEASURE = {"activity_window": "à mesurer (DH1)", "backup_jobs": "à mesurer (DH2)",
-           "instance_view": "à mesurer (DH3)", "host_metrics": "à mesurer (DH4, DH13)",
-           "resource_health": "à mesurer (DH7)"}
-_SOURCE = {"activity_window": "le journal d'activité (ARM)", "backup_jobs": "les jobs du coffre (ARM)",
-           "instance_view": "le modèle et la vue d'instance de la VM (ARM)",
-           "host_metrics": "Azure Monitor, les métriques de l'hôte (ARM)",
+MEASURE = {"activity_window": "to measure (DH1)", "backup_jobs": "to measure (DH2)",
+           "instance_view": "to measure (DH3)", "host_metrics": "to measure (DH4, DH13)",
+           "resource_health": "to measure (DH7)"}
+_SOURCE = {"activity_window": "the activity log (ARM)", "backup_jobs": "the vault's jobs (ARM)",
+           "instance_view": "the VM's model and instance view (ARM)",
+           "host_metrics": "Azure Monitor, the host's metrics (ARM)",
            "resource_health": "Resource Health (ARM)"}
 _OWN_ENV = ("AZURE_CLIENT_ID", "GLORFINDEL_OWN_CALLERS")
 _EXTENSION_OPS = ("microsoft.compute/virtualmachines/extensions/write",
@@ -109,12 +109,12 @@ class _Facts:
             common["auteur"] = auteur
         if reading.etat in (catalog.ECHEC, catalog.REFUSEE, catalog.NON_PERMISE, catalog.SANS_OBJET):
             return fact(code, id_, etat=catalog.CARD_STATE[reading.etat], etat_lecture=reading.etat,
-                        dit=f"{_SOURCE[read_id]} : non lu", pourquoi=reading.why, **common)
+                        dit=f"{_SOURCE[read_id]}: not read", pourquoi=reading.why, **common)
         listed = rows[:LISTED]
         vals = {"nombre": len(rows), "liste": listed, **(valeurs or {})}
         if rows:
             again = None if complete(read_id, self.t, self.now) else next_mark(self.t, self.now)
-            open_ = f" (fenêtre encore ouverte : relu vers {again:%H:%M} UTC)" if again else ""
+            open_ = f" (window still open: read again around {again:%H:%M} UTC)" if again else ""
             return _of(read_id, fact(code, id_, etat=LU, etat_lecture=catalog.LIGNES, dit=dit(rows) + open_,
                                      valeurs=vals, **common))
         if complete(read_id, self.t, self.now):
@@ -122,8 +122,8 @@ class _Facts:
                                      **common))
         latency = PLATFORM_READS[read_id].latency_s
         return _of(read_id, fact(code, id_, etat=EN_ATTENTE, etat_lecture=catalog.EN_ATTENTE, valeurs=vals, **common,
-                                 dit=f"{_SOURCE[read_id]} : rien encore — sa fenêtre n'est pas close, ou sa latence "
-                                     f"({latency} s) pas passée"))
+                                 dit=f"{_SOURCE[read_id]}: nothing yet, its window not closed or its latency "
+                                     f"({latency} s) not passed"))
 
     def events(self, ops=(), category: str = "") -> list:
         rows = self.readings["activity_window"].rows if "activity_window" in self.readings else []
@@ -158,53 +158,53 @@ def platform_facts(readings: dict, t: datetime, now: datetime) -> list[dict]:
                 if _when(j.get("start")) and t - JOB_BEFORE <= _when(j["start"]) <= t + JOB_AFTER]
         backups = [j["start"] for j in jobs if str(j.get("operation")).lower() == "backup"]
         out.append(f.drawn("F1a", "backup_job", "backup_jobs", near, valeurs={"sauvegardes_10j": backups[-40:]},
-                           dit=lambda r: (f"{len(r)} job(s) du coffre de T − 30 min à T + 10 min : "
-                                          + "; ".join(f"{j['operation']} {j['status']} parti à {j['start']} "
-                                                      f"({j['ecart_s']:+d} s de T)" for j in r[:3]))
-                           if r else "aucun job du coffre de T − 30 min à T + 10 min — l'heure d'une sauvegarde "
-                                     "est prévisible : une attaque peut s'y caler"))
+                           dit=lambda r: (f"{len(r)} job(s) of the vault from T − 30 min to T + 10 min: "
+                                          + "; ".join(f"{j['operation']} {j['status']} started at {j['start']} "
+                                                      f"({j['ecart_s']:+d} s from T)" for j in r[:3]))
+                           if r else "no job of the vault from T − 30 min to T + 10 min. A backup's time "
+                                     "is predictable: an attack can fit itself to it"))
     if "activity_window" in readings:
         ext = _ops_of(f.events(_EXTENSION_OPS))
         out.append(f.drawn("F1b", "extensions_log", "activity_window", ext,
-                           dit=lambda r: f"{len(r)} écriture(s) d'extension au journal d'activité dans la fenêtre"
-                           if r else "aucune écriture d'extension au journal d'activité de T − 30 à T + 30 min"))
+                           dit=lambda r: f"{len(r)} extension write(s) in the activity log in the window"
+                           if r else "no extension write in the activity log from T − 30 to T + 30 min"))
         boots = _ops_of(f.events(_BOOT_OPS))
         out.append(f.drawn("F1c", "reboot", "activity_window", boots,
-                           dit=lambda r: "; ".join(f"{o['operation'].rsplit('/', 2)[-2]} {o['statut']} à {o['debut']}"
+                           dit=lambda r: "; ".join(f"{o['operation'].rsplit('/', 2)[-2]} {o['statut']} at {o['debut']}"
                                                    for o in r[:3]) if r else
-                           "aucun démarrage, redémarrage ni redéploiement au journal d'activité dans la fenêtre"))
+                           "no start, restart nor redeploy in the activity log in the window"))
         health = _ops_of(f.events(category="resourcehealth"))
         out.append(f.drawn("F1d", "health_events", "activity_window", health,
-                           dit=lambda r: f"{len(r)} événement(s) de santé de la VM dans la fenêtre" if r
-                           else "aucun événement de santé de la VM au journal d'activité dans la fenêtre"))
+                           dit=lambda r: f"{len(r)} health event(s) of the VM in the window" if r
+                           else "no health event of the VM in the activity log in the window"))
         out.append(_own_operations(f))
     if "instance_view" in readings:
         view = (readings["instance_view"].rows or [{}])[0]
         exts = view.get("extensions") or []
         out.append(f.drawn("F1b", "extensions_view", "instance_view", exts,
-                           dit=lambda r: "état des extensions, dit par l'agent de la VM (l'invité) : "
+                           dit=lambda r: "the extensions' state, said by the VM's agent (the guest): "
                                          + "; ".join(f"{e['name']} {(e['states'] or [{}])[-1].get('code', '?')}"
                                                      for e in r[:4]) if r else
-                           "aucune extension dans la vue d'instance (dit par l'agent de la VM)"))
+                           "no extension in the instance view (said by the VM's agent)"))
         m = view.get("maintenance")
         out.append(f.drawn("F1d", "maintenance", "instance_view", [m] if m else [], auteur=catalog.PLATFORM,
-                           dit=lambda r: f"maintenance planifiée : {r[0]}" if r
-                           else "aucune maintenance planifiée dans la vue d'instance"))
+                           dit=lambda r: f"planned maintenance: {r[0]}" if r
+                           else "no planned maintenance in the instance view"))
     if "resource_health" in readings:
         out.append(f.drawn("F1d", "availability", "resource_health", readings["resource_health"].rows,
-                           dit=lambda r: f"disponibilité selon Azure : {r[0]['etat']}"
+                           dit=lambda r: f"availability according to Azure: {r[0]['etat']}"
                                          + (f" ({r[0]['raison']})" if r[0].get("raison") else "") if r
-                           else "Resource Health ne dit rien de la VM"))
-        out.append(fact("F1d", "service_health", etat=SANS_OBJET, source="ServiceHealth (abonnement)",
-                        lecture="aucune", lu_a=f.lu_a, auteur=catalog.PLATFORM, mesure=MEASURE["resource_health"],
-                        dit="ServiceHealth vit au niveau de l'abonnement : sans objet sous le Reader du groupe, "
-                            "aucun droit n'est demandé (§3.2)"))
+                           else "Resource Health says nothing of the VM"))
+        out.append(fact("F1d", "service_health", etat=SANS_OBJET, source="ServiceHealth (subscription)",
+                        lecture="none", lu_a=f.lu_a, auteur=catalog.PLATFORM, mesure=MEASURE["resource_health"],
+                        dit="ServiceHealth lives at the subscription's level: not applicable under the group's Reader, "
+                            "no right is asked (§3.2)"))
     if "host_metrics" in readings:
         points = readings["host_metrics"].rows
         out.append(f.drawn("F2", "host_metric", "host_metrics", points, valeurs={"serie": points[:POINTS_KEPT]},
-                           dit=lambda r: f"{len(r)} point(s) de l'hôte, à la minute, de T − 5 à T + 3 min (le "
-                                         "rapport à l'invité, minute décalée : DOS5)" if r
-                           else "l'hôte ne donne aucun point d'écriture disque de T − 5 à T + 3 min"))
+                           dit=lambda r: f"{len(r)} point(s) of the host, by the minute, from T − 5 to T + 3 min (the "
+                                         "ratio to the guest, a minute shifted: DOS5)" if r
+                           else "the host gives no disk write point from T − 5 to T + 3 min"))
     return out
 
 
@@ -214,17 +214,17 @@ def _own_operations(f: _Facts) -> dict:
     reading = f.readings["activity_window"]
     if not mine and reading.etat in (catalog.LIGNES, catalog.VIDE, catalog.EN_ATTENTE):
         return fact("F5a", "own_operations", etat=ILLISIBLE, **f._common("activity_window", reading),
-                    dit="gestes de Glorfindel non reconnus",
-                    pourquoi="l'identité de Glorfindel n'est pas connue de la watch (AZURE_CLIENT_ID, "
+                    dit="Glorfindel's gestures not recognised",
+                    pourquoi="Glorfindel's identity is not known to the watch (AZURE_CLIENT_ID, "
                              "GLORFINDEL_OWN_CALLERS)")
     since = f.t - timedelta(minutes=1)
     rows = [r for r in f.events() if mine & set(r.get("ids") or []) and (_when(r.get("at")) or since) >= since]
     ops = _ops_of(rows)
     return f.drawn("F5a", "own_operations", "activity_window", ops,
                    dit=lambda r: "; ".join(f"{o['operation']} {o['statut']}"
-                                           + (f" en {o['duree_s']} s" if "duree_s" in o else "")
+                                           + (f" in {o['duree_s']} s" if "duree_s" in o else "")
                                            for o in r[:4]) if r else
-                   "aucun geste de Glorfindel sur la VM au journal d'activité depuis T")
+                   "no gesture of Glorfindel on the VM in the activity log since T")
 
 
 def system_of(readings: dict) -> str:
@@ -250,5 +250,5 @@ def with_system(model_inputs: dict, system: str) -> dict:
             if not why:
                 item.pop("pourquoi", None)
         items.append(item)
-    return {**model_inputs, "valeurs": {**vals, "systeme": system, "systeme_lu_dans": "le modèle de la VM (ARM)",
+    return {**model_inputs, "valeurs": {**vals, "systeme": system, "systeme_lu_dans": "the VM's model (ARM)",
                                         "requetes": items}}

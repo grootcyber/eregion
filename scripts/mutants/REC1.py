@@ -67,7 +67,7 @@ MUTANTS = [
      '            if op != RUN_COMMAND_OP or status != "Succeeded" or rid != want or at is None:\n'),
     ("M4640", "an activity log longer than its bound read as all read: the last command, past the last "
      "page, never seen (REC1, round 2 m2)", READ,
-     '        raise RuntimeError(f"journal d\'activité : plus de {ACTIVITY_PAGES} pages, la suite n\'est pas lue")\n',
+     '        raise RuntimeError(f"activity log: more than {ACTIVITY_PAGES} pages, the rest is not read")\n',
      "        return events\n"),
     ("M4641", "another's Run Command read only after the job began: one between the neutralization and "
      "the restore, the model's last, never seen (REC1, round 2 m1)", WATCH,

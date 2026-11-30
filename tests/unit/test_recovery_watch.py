@@ -784,7 +784,7 @@ def test_a_view_without_run_command_and_a_control_plane_proof_lifts_once():
     _from_the_workstation(f, c, vm)
     iso = _load_isolation_state(vm)["isolated_at"]
     obs = c.observed_restore(vm, iso, vault=VAULT)
-    assert obs["run_command"] == {"neutralized": None, "why": "aucune parole de Run Command sur la VM"}
+    assert obs["run_command"] == {"neutralized": None, "why": "no word of Run Command on the VM"}
     signals, report = _pass(c, 46)                          # end 40, grace 5 min
     assert [r["outcome"] for r in report] == ["emitted"] and len(signals) == 1
     assert signals[0]["raw_signal"]["run_command_neutralized"] is True

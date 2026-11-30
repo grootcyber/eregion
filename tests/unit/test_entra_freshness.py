@@ -37,7 +37,7 @@ HOST = ROOT / "infra/glorfindel-host"
 AUDIT = [ENTRA[0]]                                  # a rule of Entra ID on AuditLogs
 DIR = "/auditLogs/directoryAudits"
 SIGNINS = "/auditLogs/signIns"
-FORBIDDEN = g.Unreadable("droit absent sur Graph (403 Authorization_RequestDenied)", "right", status=403,
+FORBIDDEN = g.Unreadable("missing right on Graph (403 Authorization_RequestDenied)", "right", status=403,
                          code="Authorization_RequestDenied")
 
 
