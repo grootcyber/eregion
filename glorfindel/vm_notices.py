@@ -171,6 +171,9 @@ RELAY_KINDS = (ACTION_KIND, CLOSURE_KIND)
 # JUG2c (#788): a card's notification queued for the webhook, the bot not configured — said where no
 # webhook may be waited for (`must_defer`): the card's message as `escalations._notify` writes it.
 CARD_KIND = "escalation"
+# DOS7 (#1321): a dossier's settled step (glorfindel/dossier_notice.py) — its lines kept at its post, within
+# one Discord message; never relayed when the bot is mute (it waits for the bot, and stays on the card).
+DOSSIER_KIND = "dossier"
 # A notice queued for the webhook (`queued`): `via: outbox` until a pass of the watch posts it.
 OUTBOX = "outbox"
 QUEUED_WHY = "deferred"
@@ -230,7 +233,8 @@ _DEFER = threading.local()      # `deferred()`: this thread waits for no webhook
 KEPT = 500
 # What a notice's level shows: (Discord, the webhook's Slack format).
 LEVELS = {"ok": ("✅", ":white_check_mark:"), "failed": ("🚨", ":rotating_light:"),
-          "unknown": ("⚠️", ":warning:")}
+          "unknown": ("⚠️", ":warning:"),
+          "info": ("📋", ":clipboard:")}       # DOS7: a dossier's step — facts, never an outcome
 
 
 def _lock():
@@ -766,6 +770,9 @@ def bot_message(notice: dict) -> str:
     from glorfindel.chat_text import discord_code, discord_text
     notice = _shown(notice)
     icon = LEVELS.get(notice.get("level"), LEVELS["unknown"])[0]
+    if notice.get("kind") == DOSSIER_KIND:       # DOS7: its lines kept, within one Discord message
+        from glorfindel.dossier_notice import discord_message
+        return discord_message(notice, icon, _short(notice.get("resource_id")))
     return (f"{icon} **{discord_text(notice.get('title', ''))}** · {discord_code(_short(notice.get('resource_id')))}\n"
             f"> {discord_text(' '.join(str(notice.get('text', '')).split())[:1500])}")
 
@@ -776,6 +783,9 @@ def webhook_payload(notice: dict) -> dict:
     from glorfindel.chat_text import webhook_code, webhook_text
     notice = _shown(notice)
     icon = LEVELS.get(notice.get("level"), LEVELS["unknown"])[1]
+    if notice.get("kind") == DOSSIER_KIND:       # DOS7: its lines kept, within the same limit
+        from glorfindel.dossier_notice import webhook_message
+        return webhook_message(notice, icon, _short(notice.get("resource_id")))
     return {"text": (f"{icon} *{webhook_text(notice.get('title', ''))}*  |  "
                      f"`{webhook_code(_short(notice.get('resource_id')))}`\n"
                      f"> {webhook_text(str(notice.get('text', ''))[:800])}")}

@@ -2,7 +2,9 @@
 
 Le mode autonome d'une VM ne se décide pas sur une impression. Le dernier critère de
 maturité du ROADMAP le dit : **au moins quatre semaines en `human_only` sur un parc réel,
-avec un taux de recommandations disruptives fausses mesuré et jugé acceptable.** Cette page
+avec un taux de recommandations disruptives fausses mesuré et jugé acceptable.** Depuis la
+décision de Jonathan du 30/11, ce critère passe **après la 1.0**, que le banc et les tests
+prouvent (`ROADMAP.md`, « Vers la 1.0 ») ; il reste ouvert jusque-là. Cette page
 décrit comment mener cette observation et lire ce qu'elle mesure.
 
 Pendant l'observation, Glorfindel détecte, enquête et décide comme en production, mais

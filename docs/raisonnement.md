@@ -826,6 +826,9 @@ flowchart LR
   précédent », plus haut ; [`design/memoire.md`](design/memoire.md), §9.5). Le harnais garde les cycles
   du 24/11 et leur ajoute des verdicts ; les clés y choisissent les mêmes cycles. Le passage 1 se
   rejoue tel quel (`docs/operations.md`, « Le harnais des précédents »).
+- **Le passage 1 rejoué, le 27/11** (Jonathan, 123 appels, 1,288 $) : 16/21 sans mémoire, 21/21 sous
+  la distance, 21/21 sous les clés ; 5, 0 et 0 erreurs trop sûres. **EH12 tient sur ce passage** ; le
+  détail au §10.4 et dans [`design/memoire.md`](design/memoire.md), §9.7.
 
 ---
 
@@ -1339,7 +1342,8 @@ d'aujourd'hui, **à l'octet** — le message de `_build_user_message()`, `_SYSTE
 `tests/unit/test_enquiry_production.py`), et un cycle ne charge aucun module de la boucle. `loop` : la boucle
 d'ENQ4 dans la watch. Toute autre valeur est refusée au démarrage. **`loop` ne s'allume sur Imladris qu'après
 le run de bout en bout de Jonathan** (T1486, puis T1548.003), joint à MEM2 : le modop est dans
-[`operations.md`](operations.md), « L'enquête en production ».
+[`operations.md`](operations.md), « L'enquête en production ». Ce run s'est tenu le 29/11, sur la v0.6.14 ;
+ses chiffres et ses constats sont plus bas, « Le run de bout en bout du 29/11 ».
 
 ```mermaid
 flowchart LR
@@ -1438,6 +1442,61 @@ choisies) ; la mesure ne dit rien des vraies lectures KQL et ARM : le run de bou
 au plus dix par lecture, chaque valeur coupée), la dernière enquête sur l'objet, et les tours de l'enquête
 eux-mêmes ; la ligne de la détection, comme aujourd'hui. Le modèle de menace, §4 :
 [`design/modele-de-menace.md`](design/modele-de-menace.md).
+
+**La séance MEM-H rejouée le 27/11** (le passage 1 seul, après MEM2b ; c'est la mesure d'EH12,
+[`design/memoire.md`](design/memoire.md), §9.7). Jonathan a lancé `make llm-compare
+MODELS=anthropic/claude-sonnet-5-5 RUNS=3 PRECEDENTS=1` : 123 appels, 1,288 $.
+
+| Mémoire | Bonnes décisions | Erreurs trop sûres | Coût par décision |
+|---|---|---|---|
+| aucune | 16/21 | 5 | 0,0196 $ |
+| distance | 21/21 | 0 | 0,0200 $ |
+| clés | 21/21 | 0 | 0,0218 $ |
+
+Aucune dérive par la règle du CD : **EH12 tient sur ce passage**, là où elle ne tenait pas le 24/11
+(18/21 et 3 erreurs trop sûres sous les clés). Les clés rendent d'autres précédents que la distance sur
+5 cas sur 7. La latence d'une décision : 5,0 s en médiane, 11,4 s au p95. EH12 tenue, ENQ5b pouvait allumer
+les clés avec son run de bout en bout (`memoire.md` §9.5) : c'est le run du 29/11, ci-dessous.
+
+**Le run de bout en bout du 29/11** (Jonathan, sur Imladris : la v0.6.14, `GLORFINDEL_ENQUIRY=loop` et la
+mémoire par clés, MEM2). Ce qui est contenu, ce qui reste une carte, et les constats, chacun avec le lot
+qui le traite.
+
+- **T1486, sur gondolin** (en `non_disruptive`) : **détecté en 99,1 s ; l'enquête conclue en 3 tours et
+  13,5 s**, sous T (30 s). ENQ5c tient : `vault_jobs` et `vault_activity` ne sont plus en `echec`, mais
+  en `en_attente`, car la latence déclarée de leur source (300 s) dépasse le moment de décider (environ
+  T + 100 s). Ce sont donc deux trous : la garde de télémétrie retenait l'isolement proposé, et le plafond
+  de la règle le ramenait à l'instantané sans lever la retenue (RDW1). **L'instantané de T1486 ne partait
+  jamais seul en `loop`.** Corrigé depuis sur `main` par ENQ5d (#1301 ; Jonathan, le 29/11 : « Oui, la
+  photo part seule ») : le plafond passe avant la garde de télémétrie, l'instantané part seul, et
+  l'isolement reste une carte qui dit les trous ([`glorfindel.md`](glorfindel.md), « Le plafond par la
+  règle »).
+- **T1548.003** (le 29/11 à 13:31) : **contenu seul**. Glorfindel a isolé la VM en `non_disruptive`, ce
+  que ce mode permet : les actions autonomes partent, seul le destructif est retenu
+  ([`glorfindel.md`](glorfindel.md), « Modes d'autonomie par asset »). L'isolement a été vérifié à
+  13:37:14, environ 6 min après la détection, dont 300 s d'attente de la coupure des sessions.
+- **La mémoire par clés marche** : à 06:45, le modèle retrouve le précédent jugé faux (la routine sudo de
+  bree, ci-dessous) et ne propose plus l'instantané. **Mais il invente l'action `no_action_observe`**,
+  escaladée comme inconnue. L'outil de décision en `loop` devrait contraindre l'action à la liste (une
+  énumération) : un lot à venir.
+- **Le plafond d'appels par minute pris par un exercice** (6 appels, relevé au run) : une décision avec
+  enquête l'a pris pendant l'exercice, et une vraie force brute depuis Internet sur bree, le 28/11 à
+  23:14, n'a pas été décidée (« triage by hand »). Traité par PRT3b (#1316) : une part du plafond réservée
+  au réel, que l'exercice ne prend jamais.
+- **La routine sudo de la VM du banc** : AUD1 tire sur une tâche cron de bree
+  (`sudo journalctl --vacuum-time=14d`). Un instantané a été proposé à 35 %, et jugé « wrong · false
+  alarm ». Traité par PRT3 (#1308) : une exception proposée après 3 fausses alertes, pour 7 jours.
+- **Une détection T1041 non attribuée au début de chaque run** : une exfiltration, à 35 %, attribuée ni
+  à bree ni à gondolin, apparaît juste avant T1486, aux runs du 28/11 et du 29/11. La préparation du
+  scénario réveille une règle réseau. À creuser : aucun lot encore.
+- **La carte « Detection not decided by the model »**, dans To judge, n'avait pas de verdict qui lui
+  convienne (Right, Wrong ou Unsure seulement), et le « Ack » de la carte d'une VM accusait réception de
+  toutes ses escalades. Traité par JUG6 (#1304) : le Skip, un geste par carte, jamais un verdict
+  ([`observation.md`](observation.md), « Passer une carte : Skip »).
+
+Les chiffres d'EH2 en viennent : une enquête en 13,5 s sur les vraies lectures, sous les 30 s de T
+([`design/enquete-raisonnee.md`](design/enquete-raisonnee.md), §12) ; le run a tenu T et N à 30 s et 4 (le
+modop les laisse vides). La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
 
 **Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
 ENQ6b, après sa séance de harnais et le run de bout en bout de Jonathan.
