@@ -327,6 +327,8 @@ def _cut_while_a_sequence_runs(tmp_path: Path, env: dict, *, wait: float, more: 
                          kill_when=SPOKE, wait=wait + at * 60, more=more)
         assert code == -signal.SIGKILL, log[-3000:]
         if attempt < ATTEMPTS and SPOKE in log and _before_any_sequence(_seed_said(log)[1]):
+            print(f"FLK7: run {attempt}, the watchdog at {at:g} min spoke before the first sequence; "
+                  f"asked again at {at * LATER:g} min")
             at *= LATER
             continue
         return _cut_night(log)
@@ -392,6 +394,8 @@ def test_measured_a_machine_that_ends_is_disarmed_and_says_its_longest_sequence(
                          "probe_never_ends or probe_plain_after", kill_when=None, wait=120 + at * 180)
         assert code == 0, log[-3000:]
         if attempt < ATTEMPTS and _spoke_in_the_machine(log):
+            print(f"FLK7: run {attempt}, the watchdog at {at:g} min spoke while the machine ran; "
+                  f"asked again at {at * LATER:g} min")
             at *= LATER
             continue
         break
