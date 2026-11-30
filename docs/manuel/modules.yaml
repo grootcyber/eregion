@@ -2217,7 +2217,7 @@ briques:
     nom: "Security hardening"
     etat: main
     release: "1.0"
-    lots: [SEC-A3d]
+    lots: [SEC-A3d, SEC-A3d1]
     issue: 1372
     doc: SECURITY.md
 
