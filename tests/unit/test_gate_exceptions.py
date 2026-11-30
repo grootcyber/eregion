@@ -173,7 +173,7 @@ def _ordered(monkeypatch, essential=(), handled=None):
 
 def _retry(data, graph, gate, incidents=None):
     state, why, wait_s = decide_or_card(data, graph, gate, incidents=incidents)
-    return "decided" if state is not None else ("order" if why.startswith("rangée") else "wait")
+    return "decided" if state is not None else ("order" if why.startswith("ranked behind") else "wait")
 
 
 def test_the_level_ranks_the_grave_ones_that_wait_essential_first(monkeypatch):
@@ -688,7 +688,7 @@ def test_the_watch_pass_runs_every_minute_and_says_its_lines(monkeypatch):
     monkeypatch.setattr(gx, "refresh", lambda **kw: (seen.append(kw["dry_run"]), kw["say"]("x")))
     LocalReads._gate_exceptions(hk)
     assert seen == [False] and said == ["Exceptions : x"]
-    assert gx.refresh.__name__ == "<lambda>" and gx.SET_ASIDE == "écartée par l'exception"
+    assert gx.refresh.__name__ == "<lambda>" and gx.SET_ASIDE == "set aside by the exception"
 
 
 # ── an unreadable state, two processes ────────────────────────────────────────────────────────────
@@ -749,7 +749,7 @@ def test_the_bench_backup_three_false_alarms_proposed_accepted_its_term_then_a_j
     assert "seven days" in proposal["reason"] and "Never a grave technique" in proposal["reason"]
     # Exactly what will be set aside — two nights of different dates are one line — and when the three were seen.
     line = "backup : PWD=/var/backups ; USER=root ; COMMAND=/usr/bin/tar czf /var/backups/vm-example-01-<date>.tgz /srv/data"
-    assert f"« {line} »" in proposal["reason"] and proposal["gate_exception"]["line"] == line
+    assert f'"{line}"' in proposal["reason"] and proposal["gate_exception"]["line"] == line
     assert len(proposal["gate_exception"]["seen"]) == 3 and proposal["reason"].count(" UTC") >= 3
     assert "another command" in proposal["reason"] and "another account" in proposal["reason"]
     assert "a terminal" in proposal["reason"] and "a script" in proposal["reason"]
@@ -873,7 +873,7 @@ def test_a_proposal_closed_without_an_answer_is_a_refusal_said_and_listed_with_i
     gx.refresh(say=said.append)
     st = json.loads(gx.STORE.read_text())
     assert not st["exceptions"] and not st["proposals"] and st["ended"][-1]["why"] == "closed"
-    assert any("sans réponse" in x for x in said)
+    assert any("without an answer" in x for x in said)
     journal = [json.loads(x) for x in gx.JOURNAL.read_text().splitlines()]
     assert journal[-1]["event"] == "refused" and journal[-1]["why"] == "closed without an answer"
     assert gx.refresh() == 0                           # three new false alarms needed

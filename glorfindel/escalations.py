@@ -12,6 +12,10 @@ from pathlib import Path
 from glorfindel import gate_exceptions, rule_title, verdict_cause
 
 _STORE = Path.home() / ".glorfindel" / "escalations.jsonl"
+# ENQ6a (#1312; docs/design/enquete-raisonnee.md §3.4): the card of a lesson that relaxes, proper to one
+# environment — one VM, one rule, one hypothesis —, accepted by a human with its deadline, or left
+# (glorfindel/enquiry/relache.py). Never a decision: nothing to judge, nothing to approve, no action.
+LESSON_TYPE = "lesson_proposal"
 log = logging.getLogger(__name__)
 
 # SEC3 (V-10): the store has many writers — the watch's workers and its reassertion pass, the
@@ -295,8 +299,13 @@ _ESCALATION_LABELS = {
     "model_budget_tripped": "disjoncteur du modèle sauté (budget du jour, ou limite du fournisseur)",
     # LOGF1 (#1183): a table the rules read receives nothing past the threshold — once an episode, per table.
     "logs_silent": "journaux muets (une table que lisent les règles ne reçoit plus rien)",
+    # DJA1 (#1307): the breaker of the actions (glorfindel/action_breaker.py) — a card it held, its alert.
+    "action_breaker": "held: action breaker (beyond 5 isolations or blocks alone in 15 min)",
+    "action_breaker_tripped": "action breaker tripped (the disruptive autonomy suspended on the whole fleet)",
     "drain_pending": "coupure des sessions en attente (l'isolation tient, la coupure est suivie)",
     "autonomous_action": "action autonome exécutée et vérifiée (à juger)",
+    # ENQ6a (#1312): a lesson that relaxes, proper to the environment — the client's layer, to accept (§3.4).
+    LESSON_TYPE: "lesson that relaxes, proper to this environment (to accept, narrow and dated)",
 }
 
 # JUG1 (#760): the card of a disruptive action Glorfindel took alone (`non_disruptive`,
@@ -384,6 +393,8 @@ def record(
     ceiling: dict | None = None,
     enquete: dict | None = None,
     gate_exception: dict | None = None,
+    breaker: dict | None = None,
+    lecon: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
 
@@ -391,6 +402,14 @@ def record(
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
     (`answer_exception`). And PRT3's motif: a card written while a detection's decision is in flight carries
     that detection's motif (`gate_exceptions.stamp`), what three « False alarm » verdicts are counted by.
+
+    `breaker` (DJA1, #1307): on a card the breaker of the actions held (`action_breaker`), its incident —
+    the rule, the source, its key (`motif`) —, what approving it gives back to the autonomy. Part of the
+    dedup: a card of one incident never folds into another's.
+
+    `lecon` (ENQ6a, #1312): on a card of `LESSON_TYPE`, the lesson that relaxes it proposes — its
+    hypothesis, its VM, its rule, its sources (`glorfindel/enquiry/relache.py`). Such a card never folds
+    into another: each is one lesson on one object.
 
     `enquete` (ENQ5b, #1284, GLORFINDEL_ENQUIRY=loop): what the cycle's enquiry says — each hypothesis of
     the sheet, its state, its verdict on this cycle and what settled it, each read with its state, the gaps
@@ -483,6 +502,11 @@ def record(
                 and escalation_type != "logs_silent"
                 # Nor PRT3's proposals and breaks: each is one exception, answered or said on its own.
                 and escalation_type not in (gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE)
+                # Nor the breaker of the actions' alert (DJA1): each is one trip, said once.
+                and escalation_type != "action_breaker_tripped"
+                # A card it held is one incident's (DJA1): approving it gives that incident back, never another.
+                and (escalation_type != "action_breaker"
+                     or (e.get("breaker") or {}).get("motif") == (breaker or {}).get("motif"))
                 # Two addresses are two cards (SEC2): folded into one, its approval
                 # blocked the first address only, the other never said.
                 and (e.get("action_params") or {}).get("ip") == (action_params or {}).get("ip")
@@ -496,6 +520,8 @@ def record(
                 # JUG1: each action taken alone has its own card — judged on its own, counted once
                 # each among the disruptive actions; never folded into the card of another.
                 and escalation_type != EXECUTED_TYPE
+                # ENQ6a: each lesson its own card — two hypotheses on one VM are two lessons to accept.
+                and escalation_type != LESSON_TYPE
             ):
                 e["occurrences"] = int(e.get("occurrences", 1)) + 1
                 e["last_seen"] = now
@@ -593,6 +619,10 @@ def record(
     if gate_exception:
         esc["gate_exception"] = dict(gate_exception)    # PRT3: the exception proposed, its answer beside it
     gate_exceptions.stamp(esc, new=True)            # PRT3: the motif of the detection in flight
+    if breaker:
+        esc["breaker"] = dict(breaker)              # DJA1: the incident the breaker held it for
+    if lecon and escalation_type == LESSON_TYPE:
+        esc["lecon"] = dict(lecon)                  # ENQ6a: the lesson of the client's layer, to accept
     if escalation_type in rule_title.NEUTRAL:
         # RTT1a (#1174): the title its rule declares, read from the rule (its name only chooses which),
         # never from the signal nor the model; written once, here — a rule renamed later never rewrites
@@ -1045,7 +1075,11 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   # LOGF1: the logs of a table gone silent — said, nothing decided.
                   "logs_silent",
                   # PRT3: an exception proposed (accepted or refused, never judged), one broken — said.
-                  gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE}
+                  gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE,
+                  # DJA1: the breaker of the actions tripped — said; its held cards are decisions to judge.
+                  "action_breaker_tripped",
+                  # ENQ6a: a lesson of the client's layer to accept — nothing decided on a detection.
+                  LESSON_TYPE}
 
 
 def all_escalations() -> list[dict]:

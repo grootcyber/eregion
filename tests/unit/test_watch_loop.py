@@ -89,7 +89,7 @@ HOUSEKEEPING = ["_recoveries", "_door_facts", "_dossier_retention", "_dossier_re
                 "_check_ttl", "_reconcile_jobs", "_reassert",
                 "_write_heartbeat", "_observe_windows", "_propose_verdicts",
                 "_gate_exceptions",                                                         # PRT3
-                "_judge_drill",
+                "_learn", "_judge_drill",                                                   # ENQ6a
                 "_publish_relaxed",                                                         # CFG3
                 "_log_freshness",                                                           # LOGF1
                 "_subscription_names"]                                                      # SUBN1
@@ -101,9 +101,10 @@ def test_a_tick_reads_runs_says_verify_every_5_polls_and_keeps_house_every_30():
         w.tick()
     assert calls.count("_poll") == 30
     assert calls.count("_identity_checks") == 6            # « Verify » answered within ~10 s (IR1a)
+    assert calls.count("_breaker_replay") == 6             # DJA1: an incident given back, within ~10 s
     assert calls[-len(HOUSEKEEPING):] == HOUSEKEEPING       # once, at the 30th, in its order
     assert calls.count("_reassert") == 1
-    assert calls[-len(HOUSEKEEPING) - 2:-len(HOUSEKEEPING)] == ["_poll", "_identity_checks"]
+    assert calls[-len(HOUSEKEEPING) - 3:-len(HOUSEKEEPING)] == ["_poll", "_identity_checks", "_breaker_replay"]
 
 
 def test_the_windows_are_read_after_the_heartbeat_and_the_verdicts_proposed_after_the_windows():
@@ -120,7 +121,7 @@ def test_a_task_that_keeps_failing_never_skips_the_others():
     w, calls, buf = _ticking(fail=("_recoveries", "_reassert"))
     w._ttl_check_counter = 29
     w.tick()
-    assert calls[2:] == HOUSEKEEPING                     # after the poll and « Verify »
+    assert calls[3:] == HOUSEKEEPING                     # after the poll, « Verify » and the breaker (DJA1)
     out = _flat(buf)
     assert f"watch: _recoveries en erreur : _recoveries {EVIL}" in out
     assert f"watch: _reassert en erreur : _reassert {EVIL}" in out

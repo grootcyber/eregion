@@ -134,7 +134,7 @@ class Watch:
         self.channel._poll()
         self._ttl_check_counter += 1
         if self._ttl_check_counter % IDENTITY_EVERY == 0:      # « Verify » answered within ~10 s (IR1a)
-            self._each((hk._identity_checks,))
+            self._each((hk._identity_checks, hk._breaker_replay))   # DJA1: an incident given back, its actions
         if self._ttl_check_counter % HOUSEKEEPING_EVERY == 0:  # housekeeping every 30 polls (~1 min at 2s interval)
             self._each((
                 hk._recoveries,         # REC1: its own thread, started here at most once a pass
@@ -147,6 +147,7 @@ class Watch:
                 hk._observe_windows,
                 hk._propose_verdicts,   # VP1: after the windows are read, on the cards of the week
                 hk._gate_exceptions,    # PRT3: the exceptions ended, answered, proposed — local
+                hk._learn,              # ENQ6a: the verdicts and the bench in the enquiry's base, after VP1
                 hk._judge_drill,        # DRL1b: the drill of the week's verdict, for the bot and the console
                 hk._publish_relaxed,    # CFG3: the view « Relaxed », written by the watch alone
                 hk._log_freshness,      # LOGF1: the logs of each table the rules read, every 15 min

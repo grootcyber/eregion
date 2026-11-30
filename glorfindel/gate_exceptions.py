@@ -80,7 +80,7 @@ _JOURNAL_MAX_BYTES = 2 * 1024 * 1024
 PROPOSAL_TYPE = "gate_exception_proposed"
 BROKEN_TYPE = "gate_exception_broken"
 # What the watch's console says of a detection set aside (glorfindel/watch/dispatch.py reads it).
-SET_ASIDE = "écartée par l'exception"
+SET_ASIDE = "set aside by the exception"
 WHY_SAID = {"expired": "its seven days are over", "grave": "a grave technique on its VM",
             "motif": "a different motif of its rule on its VM", "volume": "a jump of volume",
             "refused": "refused by a human", "card_gone": "its proposal card is gone",
@@ -398,9 +398,9 @@ def screen(data, *, now: datetime | None = None, dry_run: bool = False) -> str:
                 _journal("set_aside", {**x, "key": key}, now, signal_id=str(data.get("signal_id") or ""))
                 x["recent"], x["set_aside"] = recent + [now.isoformat()], x["set_aside"] + 1
                 state["set_aside_total"] += 1
-                said = (f"{SET_ASIDE} {key[:8]} (règle {rule}, compte {x['account'] or '—'}, commande "
-                        f"{x['command'] or '—'}) : {x['set_aside']} écartée(s) depuis son acceptation, "
-                        f"jusqu'au {x['expires_at'][:16]} UTC ; aucun appel au modèle, aucune carte")
+                said = (f"{SET_ASIDE} {key[:8]} (rule {rule}, account {x['account'] or '—'}, command "
+                        f"{x['command'] or '—'}): {x['set_aside']} set aside since it was accepted, until "
+                        f"{x['expires_at'][:16]} UTC; no call to the model, no card")
         else:
             breaking = {}
         for k, why_broken in breaking.items():
@@ -469,14 +469,14 @@ def _take_answers(state: dict, cards: list[dict], now: datetime, say) -> None:
             state["proposals"].pop(key)
             state["exceptions"][key] = x
             _journal("accepted", {**x, "key": key}, now)
-            say(f"exception {key[:8]} acceptée : règle {x['rule']}, jusqu'au {x['expires_at'][:16]} UTC")
+            say(f"exception {key[:8]} accepted: rule {x['rule']}, until {x['expires_at'][:16]} UTC")
         elif answer == "refused":
             _journal("refused", {**p, "key": key}, now)
             _end(state, key, "refused", now)
         elif card.get("status") != "pending":
             _journal("refused", {**p, "key": key}, now, why="closed without an answer")
             _end(state, key, "closed", now)
-            say(f"exception {key[:8]} : sa carte fermée sans réponse, comptée comme un refus")
+            say(f"exception {key[:8]}: its card closed without an answer, counted as a refusal")
 
 
 def refresh(*, now: datetime | None = None, say=None, dry_run: bool = False) -> int:
@@ -496,7 +496,7 @@ def refresh(*, now: datetime | None = None, say=None, dry_run: bool = False) -> 
             if not _live(x) or now >= _parse(x["expires_at"]):
                 _journal("expired", {**(x if isinstance(x, dict) else {}), "key": k}, now)
                 _end(state, k, "expired", now)
-                say(f"exception {k[:8]} échue")
+                say(f"exception {k[:8]} expired")
         cards = escalations.all_escalations()
         _take_answers(state, cards, now, say)
         for key, judged in sorted(_false_alarms(cards).items()):
@@ -508,7 +508,7 @@ def refresh(*, now: datetime | None = None, say=None, dry_run: bool = False) -> 
                 continue
             made += 1
             _propose(state, key, [e for _, e in judged], now)
-            say(f"exception proposée {key[:8]} : {len(judged)} fausses alertes, règle {judged[0][1].get('rule_name')}")
+            say(f"exception {key[:8]} proposed: {len(judged)} false alarms, rule {judged[0][1].get('rule_name')}")
         _save(state)
     return made
 
@@ -535,13 +535,13 @@ def _propose(state: dict, key: str, cards: list[dict], now: datetime) -> None:
     seen = [str(e.get("first_seen") or e.get("timestamp") or "?")[:16].replace("T", " ") + " UTC" for e in cards]
     p = {**{k: m[k] for k in MOTIF_KEYS}, "vm": vm, "resource_id": str(last.get("resource_id")),
          "base": base, "cards": [str(e.get("id")) for e in cards], "seen": seen, "proposed_at": now.isoformat()}
-    line = f"{m['account']} : {m['how']} ; COMMAND={m['command']}"
+    line = " ".join((m["account"], ":", m["how"], ";", "COMMAND=" + m["command"]))     # sudo's own line
     p["card"] = escalations.record(
         signal_id=f"gate-exception-{key}-{now.strftime('%Y%m%dT%H%M%S')}", resource_id=p["resource_id"], action="",
         escalation_type=PROPOSAL_TYPE, rule_name=m["rule"], ttp=str(last.get("ttp") or ""), severity="low", source="real",
         reason=(f"{len(cards)} false alarms on this VM, rule {m['rule']}, at {', '.join(seen)}. Glorfindel proposes an "
                 f"exception for seven days: exactly this sudo line is set aside — no call to the model, no card — and "
-                f"counted: « {line} », where only {DATE} may change (a valid date in a file's name). Everything else "
+                f"counted: \"{line}\", where only {DATE} may change (a valid date in a file's name). Everything else "
                 "always alerts: another command, another argument, another account, another field of sudo (PWD, "
                 "USER…), a terminal, a script. It breaks by itself on a grave technique on the VM, a different motif "
                 f"of the rule, or more than {VOLUME_FACTOR * base} in an hour. Never a grave technique."),

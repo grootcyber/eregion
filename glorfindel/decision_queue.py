@@ -597,8 +597,8 @@ class DecisionGate:
                 if cls != LOW and (ahead := self._ahead(ident, rank, now)):
                     self._waits(ident, rank, first, now + ORDER_RECHECK_S)
                     return "order", (
-                        f"rangée derrière {ahead} décision(s) qui attendent la place des graves avant elle "
-                        "(la gravité, puis le niveau de la VM, puis le déjà traité, puis l'arrivée)"), 0
+                        f"ranked behind {ahead} decision(s) waiting for the room of the grave ones before it "
+                        "(the gravity, then the VM's level, then the already handled, then the arrival)"), 0
             self._waiting.pop(self._ident(data), None)       # PRT3: admitted, it waits no more
             self._admitted(data, key, now)
             ticket = next(self._tickets)

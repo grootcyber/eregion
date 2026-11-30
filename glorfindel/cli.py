@@ -2538,10 +2538,7 @@ def bot():
 
 @cli.command()
 def dashboard():
-    """Full-screen TUI: resources, live feed, and escalations in one view.
-
-    Refreshes every 2s. Reads active isolations/blocks from ~/.glorfindel/ and the most recent run from runs/. Press Ctrl+C to exit.
-    """
+    """Full-screen TUI: resources, live feed, and escalations in one view; refreshes every 2s. Reads active isolations/blocks from ~/.glorfindel/ and the most recent run from runs/. Press Ctrl+C to exit."""
     from glorfindel.tui import run
     run()
 
@@ -2555,6 +2552,8 @@ def war_room(host: str, port: int):
     serve(host=host, port=port)
 
 from glorfindel.config_migrate import config_group as _config_group  # noqa: E402 — PRI2a: `glorfindel config`
+cli.add_command(_config_group)
 from glorfindel.gate_cli import exception_group as _exception_group  # noqa: E402 — PRT3: `glorfindel exception`
-for _group in (_config_group, _exception_group):
-    cli.add_command(_group)
+cli.add_command(_exception_group)
+from glorfindel.status_cmd import status as _status  # noqa: E402 — DJA1: `glorfindel status`, the breaker of the actions
+cli.add_command(_status)

@@ -1,7 +1,9 @@
 """The console's judging gestures (observation, docs/observation.md) — out of api.py (its ceiling, WCH1): a verdict
-and why a « wrong » (VRD1), a verdict proposed on an exercise confirmed or refused (VP1), the Skip (JUG6, #1304), and
-the answer to an exception of the gate proposed after three false alarms (PRT3, #1308).
-Each writes the cards' store of this host, as the CLI and the bot do (glorfindel/escalations.py); none writes in Azure.
+and why a « wrong » (VRD1), a verdict proposed on an exercise confirmed or refused (VP1), the Skip (JUG6, #1304), a
+verdict on a hypothesis and a lesson of the client's layer accepted (ENQ6a, #1312) — and what the enquiry's base
+learned, read only —, and the answer to an exception of the gate proposed after three false alarms (PRT3, #1308).
+Each gesture writes the cards' store of this host, as the CLI and the bot do (glorfindel/escalations.py); none
+writes in Azure.
 """
 from __future__ import annotations
 
@@ -69,3 +71,43 @@ async def skip(esc_id: str, body: dict) -> dict:
     except (KeyError, ValueError) as exc:
         return {"error": str(exc).strip("'")}
     return {"ok": True, "skipped": e[esc_module.SKIPPED_FIELD]["at"]}
+
+
+# ENQ6a (#1312; docs/design/enquete-raisonnee.md §8.2, §3.4): a verdict on a hypothesis of a card's enquiry, and a
+# lesson of the client's layer accepted — the same path as a card's verdict (glorfindel/hypothesis_verdict.py), never
+# a write to Azure; and what the base learned, read only (glorfindel/enquiry/apprentissage.py): the human's alone.
+
+@router.post("/api/escalations/{esc_id}/hypotheses/{hypothese}/verdict")
+async def set_hypothesis_verdict(esc_id: str, hypothese: str, body: dict) -> dict:
+    """The operator's verdict on one hypothesis of the card (right / wrong / unsure)."""
+    from glorfindel import hypothesis_verdict
+    try:
+        e = hypothesis_verdict.set_hypothesis_verdict(esc_id, hypothese, str((body or {}).get("verdict", "")),
+                                                      str((body or {}).get("note", ""))[:300])
+    except (KeyError, ValueError) as exc:
+        return {"error": str(exc).strip("'")}
+    return {"ok": True, "hypothese": hypothese, "verdict": hypothesis_verdict.of(e)[hypothese]["verdict"]}
+
+
+@router.post("/api/escalations/{esc_id}/lesson/accept")
+async def accept_lesson(esc_id: str, body: dict) -> dict:
+    """A lesson that relaxes, proper to this environment, accepted until its deadline (in days)."""
+    from glorfindel import hypothesis_verdict
+    jours = (body or {}).get("jours")
+    try:
+        e = hypothesis_verdict.accept_lesson(esc_id, jours if isinstance(jours, int) else -1,
+                                             str((body or {}).get("note", ""))[:300])
+    except (KeyError, ValueError) as exc:
+        return {"error": str(exc).strip("'")}
+    return {"ok": True, "echeance": e["lecon"]["acceptee"]["echeance"]}
+
+
+@router.get("/api/enquiry/learned")
+async def learned() -> dict:
+    """What the base learned, the lessons that relax proposed by their two paths, the client's layer in force —
+    read only, for the human: the model is shown the seed (ENQ6b brings the rest, after its run)."""
+    from glorfindel.enquiry import apprentissage
+    try:
+        return apprentissage.vue_humaine()
+    except Exception as exc:              # an unreadable store: said, never an empty base
+        return {"error": f"the enquiry's base cannot be read ({type(exc).__name__})"}

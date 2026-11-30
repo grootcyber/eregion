@@ -2,8 +2,8 @@
 nothing changed in what each does, says, or when.
 
 Every minute, nothing here reaches Azure: the exercise windows (SEC14) and what runs/ holds out of its
-writers' places (SEC18), the verdicts proposed (VP1), the drill of the week judged (DRL1b), and the view
-« Relaxed » (CFG3), that one in a thread of its own. A mixin of `Housekeeping`: it reads its console, its
+writers' places (SEC18), the verdicts proposed (VP1), the enquiry's learning (ENQ6a), the drill of the week
+judged (DRL1b), and the view « Relaxed » (CFG3), that one in a thread of its own. A mixin of `Housekeeping`: it reads its console, its
 lock, its runs/, its --mode and its runs/ channel.
 """
 from __future__ import annotations
@@ -44,6 +44,21 @@ class LocalReads:
         motif (glorfindel/gate_exceptions.py). Local; written by the watch alone, in its state."""
         from glorfindel import gate_exceptions
         gate_exceptions.refresh(dry_run=self.dry_run, say=lambda text: self._say_channel(f"Exceptions : {text}"))
+
+    def _learn(self) -> None:
+        """ENQ6a (#1312): every minute, the verdicts per hypothesis, the cards' verdicts, the bench's
+        confirmed verdicts (VP1) and the dossiers' facts reported in the enquiry's base, appended and never
+        rewritten; the lessons that relax proposed (glorfindel/enquiry/apprentissage.py). Local files only;
+        what the model is shown stays the seed. Never in --dry-run (the base is the watch's own state)."""
+        if self.dry_run:
+            return
+        from glorfindel.enquiry import apprentissage
+        done = apprentissage.passe()
+        if done["cartes"] or done["fermees"]:
+            with self._output_lock:
+                self.console.print(f"[dim]Enquiry: {len(done['cartes'])} lesson(s) that relax proposed on a "
+                                   f"card (to accept, narrow and dated), {len(done['fermees'])} closed, their "
+                                   "verdicts withdrawn[/dim]")
 
     def _judge_drill(self) -> None:
         """DRL1b (#613): every minute, the drill of the week judged — its last occurrence's verdict,

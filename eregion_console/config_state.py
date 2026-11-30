@@ -191,3 +191,15 @@ def gate() -> dict:
     except Exception as exc:        # never a page without its state: said, not hidden
         return {"error": f"gate exceptions not read ({type(exc).__name__})", "vms": {}, "total": 0,
                 "proposals": 0, "ended": []}
+
+
+def breaker() -> dict:
+    """DJA1 (#1307): the breaker of the actions as the watch's file says it (glorfindel/action_breaker.py,
+    `view`), read only: armed and its count, tripped since when and until when, the incidents given back,
+    or unreadable — the page says it as tripped. Never raises: a failure here is said as unreadable."""
+    try:
+        from glorfindel import action_breaker
+        return action_breaker.view()
+    except Exception as exc:
+        bad = {"state": "unreadable", "why": f"{type(exc).__name__}: {str(exc)[:200]}", "count": None, "allowed": []}
+        return {**bad, "threshold": 5, "window_s": 900, "envelopes": {"real": dict(bad), "exercise": dict(bad)}}
