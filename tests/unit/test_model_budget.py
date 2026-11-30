@@ -142,7 +142,7 @@ def test_the_real_exhausted_a_grave_goes_the_code_s_path_without_a_call(tmp_path
         state, why, wait = decide_or_card(_grave(), _decide, gate, budget=ledger)
     model.assert_not_called()
     assert state["action"] == "snapshot" and state["escalate"] is False and state["decision_model"] == ""
-    assert "sans appel au modèle" in state["uncontained"] and "budget du réel" in state["uncontained"]
+    assert "without a call to the model" in state["uncontained"] and "the real budget" in state["uncontained"]
     assert not state.get("cycle_error") and wait == 0.0
     assert gate._reserved == {} and len(gate._calls) == 0
 
@@ -154,7 +154,7 @@ def test_the_real_exhausted_an_ordinary_becomes_a_card(tmp_path):
     _exhaust(ledger)
     seen = []
     state, why, wait = decide_or_card(_det(), lambda d: seen.append(d), DecisionGate(), budget=ledger)
-    assert state is None and not seen and "budget du modèle épuisé" in why
+    assert state is None and not seen and "model budget spent" in why
     card = _cards("undecided_detection")[-1]
     assert "au-delà du budget du réel" in card["reason"] and card["action"] == ""
 
@@ -171,9 +171,9 @@ def test_a_grave_on_a_human_only_vm_proposes_the_snapshot_and_a_release_stays_a_
                                        budget=ledger)
     model.assert_not_called()
     assert held["escalate"] and held["mode_hold"] and held["action"] == "snapshot"
-    assert "sans appel au modèle" in held["escalation_reason"]
+    assert "without a call to the model" in held["escalation_reason"]
     assert release["escalate"] and release["action"] == "release_isolation"
-    assert "reste isolée" in release["escalation_reason"]
+    assert "the VM stays isolated until they approve it" in release["escalation_reason"]
 
 
 # ── The exercises exhausted: the real goes on ───────────────────────────────────────────────────────
@@ -195,7 +195,7 @@ def test_the_exercises_exhausted_the_real_goes_on(tmp_path):
     seen = []
     state, why, _ = decide_or_card(_grave(exercise="run-d"), lambda d: seen.append(d) or {}, DecisionGate(),
                                    budget=ledger)
-    assert state is None and not seen and "exercice en pause" in why
+    assert state is None and not seen and "exercise paused" in why
     assert "exercice en pause (budget)" in _cards("undecided_detection")[-1]["reason"]
     state, _, _ = decide_or_card(_grave(), lambda d: seen.append(d) or {"decision_model": ""}, DecisionGate(),
                                  budget=ledger)
@@ -260,7 +260,7 @@ def test_the_floor_serves_every_grave_the_critical_part_the_critical_ones_alone(
     _spend(ledger, _grave(), 0.95)                                  # the floor, a grave's
     assert ledger._state["spent"]["real"] == pytest.approx(4.95)
     verdict = ledger.judge(_grave("vm-example-02"), 3)
-    assert verdict.kind == "code" and "budget du réel" in verdict.why   # then the general breaker
+    assert verdict.kind == "code" and "the real budget:" in verdict.why   # then the general breaker
     ledger = _ledger(tmp_path / "two", critical=(CRITICAL_VM, "vm-example-db2"))
     assert ledger.judge(_det(), 1).kind == "model" and ledger.critical_part() == pytest.approx(1.0)
     burst = 0
@@ -271,7 +271,7 @@ def test_the_floor_serves_every_grave_the_critical_part_the_critical_ones_alone(
         ledger.bound(verdict, lambda _d: _call(_LiteLLM(cost=0.1)))(_grave())
         burst += 1
     assert burst and ledger._state["spent"]["real"] <= mb.REAL_USD - 1.0 + 1e-9
-    assert verdict.kind == "code" and "objets critiques" in verdict.why
+    assert verdict.kind == "code" and "essential VMs' part" in verdict.why
     critical = ledger.judge(_grave(CRITICAL_VM), 3)
     assert critical.kind == "model" and critical.decision.keys == ("real", "real/critical")
 
@@ -304,7 +304,7 @@ def test_the_provider_s_limit_slows_and_a_grave_on_a_critical_object_never_waits
     with patch("litellm.completion") as model:                # M7423: the code's path makes no call
         state, _, _ = decide_or_card(_grave("vm-example-05"), _decide, DecisionGate(), budget=ledger)
     model.assert_not_called()
-    assert state["action"] == "snapshot" and "limite du fournisseur" in state["uncontained"]
+    assert state["action"] == "snapshot" and "the model provider's limit" in state["uncontained"]
     clock.t += mb.COOLDOWN_MAX_S + 1
     _call(_LiteLLM())
     assert ledger.judge(_grave(), 3).kind == "model"
@@ -320,7 +320,7 @@ def test_the_provider_s_limit_is_the_code_s_path_never_a_failed_cycle(tmp_path):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
     assert state["decision_model"] == "example/model" and dq.calls_made(_grave(), state, 3) == 1
-    assert "limite du fournisseur" in state["uncontained"]
+    assert "the model provider's limit" in state["uncontained"]
 
 
 class _SpendCap(Exception):
@@ -367,7 +367,7 @@ def test_both_spend_limits_of_the_provider_are_read_as_its_limit(tmp_path, exc):
     with patch("litellm.completion", side_effect=exc):
         state = _decide(_grave())
     assert not state.get("cycle_error") and state["action"] == "snapshot"
-    assert "limite du fournisseur" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
+    assert "the model provider's limit" in state["uncontained"] and ledger._state["spent"].get("real", 0.0) == 0.0
 
 
 def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
@@ -376,10 +376,10 @@ def test_the_watch_says_its_count_is_eregion_s_only_bound(tmp_path):
     only bound on Eregion's side; the provider caps at the organisation's tier, or lower where a limit was
     set, which is recommended."""
     said = _ledger(tmp_path).said()
-    steps = mb._ALERT_STEPS[-1]
+    steps = mb._alert_steps("real")[-1]
     for text in (said, steps):
-        assert "plafond dur" not in text and "seule borne" in text
-        assert "palier de l'organisation" in text and "recommandé" in text
+        assert "plafond dur" not in text and "hard ceiling" not in text and "only bound" in text
+        assert "organisation's tier" in text and "recommended" in text
 
 
 def test_a_count_lost_never_says_a_bound_still_holds_what_it_no_longer_counts():
@@ -528,7 +528,7 @@ def test_the_count_survives_the_restart_and_resets_at_midnight_utc(tmp_path):
     _spend(ledger, _det(), 0.4)
     again = _ledger(tmp_path, clock=clock)
     assert again._state["spent"]["real"] == pytest.approx(0.4)
-    assert "réel 0.40 / 5.00 $" in again.said()
+    assert "real $0.40 / $5.00" in again.said()
     clock.t += 24 * 3600
     assert again.judge(_det(), 1).kind == "model" and again._state["spent"] == {}
     assert _ledger(tmp_path, clock=clock)._state["spent"] == {}
@@ -569,12 +569,12 @@ def test_the_breaker_says_it_tripped_once_a_day(tmp_path):
         ledger.judge(_grave(), 3)
     ledger = _ledger(tmp_path, clock=clock)         # the watch restarted: the former one is gone
     ledger.judge(_grave(), 3)
-    real = [c for c in _cards(mb.TYPE) if "budget du réel" in c["reason"]]
-    assert len(real) == 1 and "minuit UTC" in real[0]["reason"]
+    real = [c for c in _cards(mb.TYPE) if "the real budget:" in c["reason"]]
+    assert len(real) == 1 and "midnight UTC" in real[0]["reason"]
     clock.t += 24 * 3600
     _exhaust(ledger)
     ledger.judge(_grave(), 3)
-    assert len([c for c in _cards(mb.TYPE) if "budget du réel" in c["reason"]]) == 2
+    assert len([c for c in _cards(mb.TYPE) if "the real budget:" in c["reason"]]) == 2
 
 
 def test_the_watch_installs_its_breaker_as_the_guard_of_its_calls():
@@ -585,7 +585,7 @@ def test_the_watch_installs_its_breaker_as_the_guard_of_its_calls():
                             show_signal=lambda s: None, show_decision=lambda s, d: None)
     assert llm_call._GUARD is dispatcher.budget and dispatcher.budget.dry_run
     said = " ".join(str(c.args[0]) for c in console.print.call_args_list)
-    assert "budget du modèle : réel 0.00 / 5.00 $" in said and "la seule borne de cette watch" in said
+    assert "model budget: real $0.00 / $5.00" in said and "this watch's only bound" in said
 
 
 def test_a_breaker_that_raises_never_loses_a_detection(tmp_path):
@@ -632,7 +632,7 @@ def test_a_release_on_the_code_s_path_says_its_precondition(tmp_path):
     model.assert_not_called()
     for state in (unknown, known):
         assert state["escalate"] and state["action"] == "release_isolation"
-        assert state["escalation_reason"].startswith("Décision du code, sans appel au modèle (PRT2)")
+        assert state["escalation_reason"].startswith("The code's decision, without a call to the model (PRT2)")
         assert state["held_by"] == "release_precondition"
     assert "n'a pas émis" in unknown["escalation_reason"]
     assert "CustomScript" in known["escalation_reason"]
@@ -647,7 +647,7 @@ def test_an_unattributed_grave_on_the_code_s_path_is_the_attribution_s_card(tmp_
     with patch("litellm.completion"):
         state, _, _ = decide_or_card(data, _decide, DecisionGate(), budget=ledger)
     assert state["escalate"] and state["held_by"] == "attribution" and not state["uncontained"]
-    assert "sans appel au modèle" in state["escalation_reason"]
+    assert "without a call to the model" in state["escalation_reason"]
 
 
 @pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
@@ -726,7 +726,7 @@ def test_each_kind_of_bucket_says_what_stops_and_what_goes_on(tmp_path):
     _spend(ledger, _det(), 0.99)
     ledger.judge(_det(), 1)                                      # its VM's part
     said = " ".join(c["reason"] for c in _cards(mb.TYPE))
-    assert "de cette VM deviennent des cartes ; les autres VM et les graves continuent" in said
+    assert "this VM's ordinary detections become cards; the other VMs and the grave detections go on" in said
 
 
 def test_a_gate_that_raises_gives_the_share_back(tmp_path):
@@ -739,3 +739,62 @@ def test_a_gate_that_raises_gives_the_share_back(tmp_path):
     with pytest.raises(RuntimeError):
         decide_or_card(_grave(), lambda d: {}, _Broken(), budget=ledger)
     assert ledger._flight == {ledger._loose}
+
+
+# ── MBC1 (#1394; Jonathan's first real breaker, on Imladris 30/11) ────────────────────────────────────────────────
+
+def test_the_card_says_what_the_refused_decision_asked():
+    """M8884: « $0.69 counted today, at most $1.00 » alone — read as a breaker tripped at 69 %: what this decision asked
+    (its calls at the unknown price) is said, beside what is counted and held."""
+    ledger = mb.Ledger.__new__(mb.Ledger)
+    ledger._state, ledger._flight, ledger.unknown_usd = {"spent": {"real/vm/vm-celebrimbor-bree": 0.69}}, set(), 0.05
+    ledger._limit = lambda key: 1.0
+    key, why = ledger._refusal(("real/vm/vm-celebrimbor-bree",), 7)
+    assert key == "real/vm/vm-celebrimbor-bree"
+    assert why == ("the share of VM vm-celebrimbor-bree: $0.69 counted today (UTC) + $0.00 held by the decisions in "
+                   "flight + $0.35 asked by this one (7 calls at $0.05) is past its bound, $1.00")
+    assert ledger._refusal(("real/vm/vm-celebrimbor-bree",), 6) is None            # $0.30 fits: what the breaker did before
+    ledger._state["spent"]["real/vm/vm-celebrimbor-bree"] = 0.99
+    assert "+ $0.05 asked by this one (1 call at $0.05)" in ledger._refusal(("real/vm/vm-celebrimbor-bree",), 1)[1]
+
+
+_SIX = {"real": "real", "real/rest": "real", "real/noncritical": "real", "real/vm/vm-a": "vm",
+        "exercise": "exercise", "exercise/run/camp-1": "campaign"}
+
+
+def test_each_bucket_s_steps_name_the_variable_that_sets_it(tmp_path, monkeypatch):
+    """M8885: every card said the real's variable — a VM's share is set by its own (GLORFINDEL_MODEL_VM_USD_PER_DAY).
+    The six kinds of bucket, each its variable from `_ENV`, and that variable does set its bound (read by the ledger)."""
+    for key, env in _SIX.items():
+        steps = mb._alert_steps(key)
+        assert len(steps) == 3 and mb._ENV[env] in steps[1], key
+        assert [v for v in mb._ENV.values() if v in steps[1]] == [mb._ENV[env]], key        # that one, no other
+        monkeypatch.setenv(mb._ENV[env], "9")
+        before = _ledger(tmp_path)._limit(key)
+        monkeypatch.setenv(mb._ENV[env], "11")
+        assert _ledger(tmp_path)._limit(key) == pytest.approx(before + 2), key              # its bound follows it
+        monkeypatch.delenv(mb._ENV[env])
+    assert "Wait for a call to be served" in mb._alert_steps("provider")[1]
+    assert not any(v in mb._alert_steps("provider")[1] for v in mb._ENV.values())
+
+
+def test_the_cards_the_model_did_not_see_are_named_as_the_console_shows_them():
+    """M8886: the step named the cards by their types (undecided_detection, uncontained_detection) — never what the
+    operator reads in To judge. The console's own words, read in glorfindel.js."""
+    from pathlib import Path
+    page = (Path(__file__).resolve().parents[2] / "eregion_console" / "static" / "glorfindel.js").read_text(encoding="utf-8")
+    step = mb._alert_steps("real/vm/vm-a")[0]
+    for shown in ("Detection not decided by the model — triage by hand", "detection not contained (snapshot only)"):
+        assert f"'{shown}'" in page and f"“{shown}”" in step
+    assert "undecided_detection" not in step and "uncontained_detection" not in step
+
+
+def test_the_breaker_itself_is_unchanged(tmp_path):
+    """M8887: MBC1 changes what the card says, never what trips: each bucket at its bound, to the cent."""
+    ledger = _ledger(tmp_path)
+    assert [ledger._limit(k) for k in _SIX] == pytest.approx([5.0, 4.0, 5.0, 1.0, 5.0, 2.0])
+    for key in _SIX:
+        ledger._state["spent"] = {key: ledger._limit(key) - 0.05}
+        assert ledger._refusal((key,), 1) is None, key                                  # its last call fits
+        ledger._state["spent"] = {key: ledger._limit(key) - 0.04}
+        assert ledger._refusal((key,), 1)[0] == key, key                                # one cent past: refused

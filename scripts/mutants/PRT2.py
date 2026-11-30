@@ -25,8 +25,8 @@ MUTANTS = [
      "            return (\"exercise\", f\"exercise/run/{campaign or '?'}\")\n",
      "            return (\"real\", f\"exercise/run/{campaign or '?'}\")\n"),
     ("M7417", "the real exhausted, a grave becomes a card: no snapshot, nothing done by the code (PRT2)", MB,
-     '        if grave:\n            said = f"budget du modèle épuisé, {why}"\n',
-     '        if False:\n            said = f"budget du modèle épuisé, {why}"\n'),
+     '        if grave:\n            said = f"model budget spent, {why}"\n',
+     '        if False:\n            said = f"model budget spent, {why}"\n'),   # MBC1: in English, re-anchored
     ("M7418", "an unknown cost counted 0: a model LiteLLM cannot price is free, the breaker never trips (PRT2)",
      MB, "            charged = self.unknown_usd if cost is None else cost\n",
      "            charged = 0.0 if cost is None else cost\n"),

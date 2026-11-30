@@ -67,7 +67,10 @@ function _grBudget(name, mb) {
   const spent = Number(x.spent) || 0, limit = x.limit == null ? null : Number(x.limit);
   // A VM's day share (the real), a campaign's (the exercises): spent apart, its own tripped — the others go on.
   const apart = Number(x.apart) || 0, one = apart === 1, who = name === 'real' ? (one ? 'VM' : 'VMS') : (one ? 'CAMPAIGN' : 'CAMPAIGNS');
-  const shares = apart ? ` · ${Number(apart)} ${who.toLowerCase().replace('vm', 'VM')} spent ${one ? 'its' : 'their'} own share` : '';
+  // MBC1 (#1394): named — the server's first three, the others counted; never named without a name the watch wrote.
+  const named = (Array.isArray(x.apart_names) ? x.apart_names : []).slice(0, 3).map(v => _attr(String(v))), rest = apart - named.length;
+  const whose = named.length ? named.join(', ') + (rest > 0 ? ` and ${Number(rest)} more` : '') : `${Number(apart)} ${who.toLowerCase().replace('vm', 'VM')}`;
+  const shares = apart ? ` · ${whose} spent ${one ? 'its' : 'their'} own share` : '';
   const of = `${limit != null ? _grMoney(spent, limit) + ' ' : ''}${_grUsd(spent)}${limit != null ? ` of ${_grUsd(limit)}` : ''} today`;
   if (x.tripped || limit === 0) {
     const scope = name === 'real' ? (x.scope || 'all') : 'all';

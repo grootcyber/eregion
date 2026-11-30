@@ -488,8 +488,12 @@ class Ledger:
             spent = self._state["spent"].get(key, 0.0)
             pending = self._pending(key)
             if spent + pending + calls * self.unknown_usd > limit + 1e-9:
-                return key, (f"{_word(key)} : {spent:.2f} $ comptés aujourd'hui (UTC), {pending:.2f} $ "
-                             f"réservés par les décisions en cours, au plus {max(0.0, limit):.2f} $")
+                # MBC1 (#1394, on Imladris 30/11): what this decision asked, said — « $0.69 counted, at most $1.00 »
+                # alone read as a breaker tripped at 69 %.
+                return key, (f"{_word(key)}: ${spent:.2f} counted today (UTC) + ${pending:.2f} held by the decisions "
+                             f"in flight + ${calls * self.unknown_usd:.2f} asked by this one ({calls} call"
+                             f"{'' if calls == 1 else 's'} at ${self.unknown_usd:.2f}) is past its bound, "
+                             f"${max(0.0, limit):.2f}")
         return None
 
     def _envelope(self, data: dict) -> tuple[str, str]:
@@ -530,8 +534,8 @@ class Ledger:
         return verdict
 
     def _slowed(self, envelope: str, grave: bool, critical: bool, keys: tuple, now: float) -> Verdict:
-        why = (f"limite du fournisseur du modèle atteinte ({self._strikes} fois de suite) : la watch ralentit "
-               f"encore {int(self._until - now) + 1} s")
+        why = (f"the model provider's limit reached ({self._strikes} time{'' if self._strikes == 1 else 's'} in a row): "
+               f"the watch slows down {int(self._until - now) + 1} s more")
         if envelope == EXERCISE or not grave:
             return Verdict("card", why=why, card="provider_limit")
         if critical or self._strikes >= 2:
@@ -541,11 +545,11 @@ class Ledger:
     @staticmethod
     def _exhausted(envelope: str, grave: bool, keys: tuple, why: str) -> Verdict:
         if envelope == EXERCISE:
-            return Verdict("card", why=f"exercice en pause, {why}", card="exercise_budget")
+            return Verdict("card", why=f"exercise paused, {why}", card="exercise_budget")
         if grave:
-            said = f"budget du modèle épuisé, {why}"
+            said = f"model budget spent, {why}"
             return Verdict("code", why=said, decision=_Decision(keys=keys, share=0, envelope=envelope, refused=said))
-        return Verdict("card", why=f"budget du modèle épuisé, {why}", card="budget")
+        return Verdict("card", why=f"model budget spent, {why}", card="budget")
 
     def bound(self, verdict: Verdict, respond):
         """`respond` with this decision's draw on the budget while it runs; given back at its end."""
@@ -583,7 +587,7 @@ class Ledger:
                 hit = self._refusal(decision.keys, 1)
                 if hit is not None:
                     alerts = self._trip(*hit)
-                    why = f"budget du modèle épuisé, {hit[1]}"
+                    why = f"model budget spent, {hit[1]}"
             if not why:
                 decision.calls += 1
         self._emit(alerts)
@@ -616,8 +620,8 @@ class Ledger:
                 for key in decision.keys:        # the widest bucket reached first: one alert, not two
                     limit = self._limit(key)
                     if limit is not None and state["spent"].get(key, 0.0) >= limit:
-                        alerts += self._trip(key, f"{_word(key)} : {state['spent'][key]:.2f} $ comptés "
-                                                  f"aujourd'hui (UTC), au plus {max(0.0, limit):.2f} $")
+                        alerts += self._trip(key, f"{_word(key)}: ${state['spent'][key]:.2f} counted today (UTC), "
+                                                  f"its bound ${max(0.0, limit):.2f}")
                         break
                 self._save()
             self._emit(alerts)
@@ -631,7 +635,7 @@ class Ledger:
             self._until = self._clock() + min(COOLDOWN_S * 2 ** (self._strikes - 1), COOLDOWN_MAX_S)
             if not self._limit_said:
                 self._limit_said = True
-                return [("provider", f"limite du fournisseur du modèle atteinte ({str(exc)[:200]})")]
+                return [("provider", f"the model provider's limit reached ({str(exc)[:200]})")]
         elif exc is None:
             self._strikes, self._until, self._limit_said = 0, 0.0, False
         return []
@@ -660,7 +664,7 @@ class Ledger:
                     signal_id=f"model-budget-{day}-{key}" if key != "provider"
                     else f"model-provider-limit-{int(self._clock())}",
                     resource_id="", action="", escalation_type=TYPE, reason=reason,
-                    suggested_steps=list(_ALERT_STEPS))
+                    suggested_steps=_alert_steps(key))
             except Exception as exc:
                 log.warning("model budget: alert not recorded (%s)", exc)
 
@@ -669,12 +673,11 @@ class Ledger:
         with self._lock:
             self._roll()
             spent = self._state["spent"]
-            return (f"budget du modèle : réel {spent.get('real', 0.0):.2f} / {self.real_usd:.2f} $ aujourd'hui "
-                    f"(UTC ; réserve des graves {self.reserve():.2f} $, {self.vm_usd:.2f} $ par VM), exercices "
-                    f"{spent.get('exercise', 0.0):.2f} / {self.exercise_usd:.2f} $ "
-                    f"({self.campaign_usd:.2f} $ par campagne) — côté Eregion, ce compte est la seule borne de "
-                    "cette watch ; le fournisseur plafonne au palier de l'organisation, ou plus bas si l'opérateur "
-                    "y a posé une limite (recommandé)"
+            return (f"model budget: real ${spent.get('real', 0.0):.2f} / ${self.real_usd:.2f} today (UTC; the graves' "
+                    f"reserve ${self.reserve():.2f}, ${self.vm_usd:.2f} a VM), exercises "
+                    f"${spent.get('exercise', 0.0):.2f} / ${self.exercise_usd:.2f} (${self.campaign_usd:.2f} a "
+                    "campaign) — on Eregion's side, this count is this watch's only bound; the provider caps at the "
+                    "organisation's tier, or lower if the operator set a limit there (recommended)"
                     + (f" ; {self.note}" if self.note else "")
                     + ("; no count and no journal of calls: counted from 0 (a first start, or both deleted "
                        "together)" if self._first else ""))
@@ -682,17 +685,17 @@ class Ledger:
 
 def _word(key: str) -> str:
     if key == "real":
-        return "le budget du réel"
+        return "the real budget"
     if key == "real/rest":
-        return "la part des ordinaires (le réel hors de la réserve des graves)"
+        return "the ordinary detections' share (the real budget but for the graves' reserve)"
     if key == "real/noncritical":
-        return "le réel hors de la part des objets critiques"
+        return "the real budget but for the essential VMs' part"
     if key.startswith("real/vm/"):
-        return f"la part de la VM {key[len('real/vm/'):]}"
+        return f"the share of VM {key[len('real/vm/'):]}"
     if key == "exercise":
-        return "le budget des exercices"
+        return "the exercises' budget"
     if key.startswith("exercise/run/"):
-        return f"le budget de la campagne {key[len('exercise/run/'):]}"
+        return f"the budget of campaign {key[len('exercise/run/'):]}"
     return key
 
 
@@ -708,36 +711,58 @@ def _alert_reason(key: str, why: str, day: str) -> str:
                 "the organisation's tier cap holds the watch, or a lower limit if the operator set one "
                 "(recommended).")
     if key.startswith("real/vm/"):
-        return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Jusqu'à minuit UTC, les détections "
-                "ordinaires de cette VM deviennent des cartes ; les autres VM et les graves continuent.")
+        return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, this VM's ordinary detections "
+                "become cards; the other VMs and the grave detections go on.")
     if key == "real/rest":
-        return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Jusqu'à minuit UTC, une détection "
-                "ordinaire devient une carte ; les graves gardent leur réserve.")
+        return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, an ordinary detection becomes a "
+                "card; the grave ones keep their reserve.")
     if key == "real/noncritical":
-        return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Jusqu'à minuit UTC, une détection "
-                "grave sur une VM non critique passe par le chemin du code ; les graves des VM critiques gardent "
-                "leur part.")
+        return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, a grave detection on a VM that is "
+                "not essential goes the code's path; the essential VMs' grave detections keep their part.")
     if key.startswith("exercise/run/"):
-        return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Cette campagne est en pause jusqu'à "
-                "minuit UTC (une carte, aucun appel) ; les autres exercices et le réel continuent.")
+        return (f"Model breaker tripped on {day} (UTC): {why}. This campaign is paused until midnight UTC (a card, "
+                "no call); the other exercises and the real go on.")
     if key == "provider":
-        return (f"Disjoncteur du modèle, le {day} (UTC) : {why}. La watch ralentit ; une détection grave passe par le chemin "
-                "du code (instantané, carte), une ordinaire devient une carte, jusqu'à ce qu'un appel passe.")
+        return (f"Model breaker on {day} (UTC): {why}. The watch slows down; a grave detection goes the code's path "
+                "(a snapshot, a card), an ordinary one becomes a card, until a call is served.")
     if key.startswith("exercise"):
-        return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Les exercices sont en pause jusqu'à minuit UTC (une "
-                "carte, aucun appel) ; le réel continue.")
-    return (f"Disjoncteur du modèle sauté le {day} (UTC) : {why}. Jusqu'à minuit UTC, une détection grave passe par le "
-            "chemin du code (l'instantané sous le mode de la VM, une carte), une ordinaire devient une carte.")
+        return (f"Model breaker tripped on {day} (UTC): {why}. The exercises are paused until midnight UTC (a card, "
+                "no call); the real goes on.")
+    return (f"Model breaker tripped on {day} (UTC): {why}. Until midnight UTC, a grave detection goes the code's path "
+            "(the snapshot under the VM's mode, a card), an ordinary one becomes a card.")
 
 
-_ALERT_STEPS = (
-    "Lire les cartes undecided_detection et uncontained_detection du jour : le modèle ne les a pas vues.",
-    "Relever le budget si c'est voulu : GLORFINDEL_MODEL_REAL_USD_PER_DAY (ou celui des exercices), puis "
-    "redémarrer la watch (docs/operations.md, « Le budget du modèle »).",
-    "Côté Eregion, ce disjoncteur est la seule borne de la watch ; le fournisseur plafonne au palier de "
-    "l'organisation, ou plus bas si l'opérateur a posé une limite sur l'espace de travail de la clé — "
-    "recommandé, contre une clé qui fuit (docs/operations.md, « Le budget du modèle »).",
-)
+# MBC1 (#1394): the cards the model did not see, named as the console shows them (glorfindel.js: the title of an
+# `undecided_detection`, the word of an `uncontained_detection`) — never their types.
+_UNSEEN = ("Read today's cards the model did not see, in To judge: “Detection not decided by the model — triage by "
+           "hand”, and those said “detection not contained (snapshot only)”.")
+_ALONE = ("On Eregion's side, this breaker is the watch's only bound; the provider caps at the organisation's tier, or "
+          "lower if the operator set a limit on the key's workspace — recommended, against a key that leaks "
+          "(docs/operations.md, the model budget's section).")
+
+
+def _knob(key: str) -> tuple[str, str] | None:
+    """MBC1: what sets the bound of the bucket `key` — (its words, the variable the ledger reads, `_ENV`); the
+    provider's limit: none of ours. Before, every card said the real's variable — a VM's share is set by its own."""
+    if key in ("real", "real/rest", "real/noncritical"):
+        return "the real budget (the graves' reserve and the essential VMs' part come out of it)", _ENV["real"]
+    if key.startswith("real/vm/"):
+        return "each VM's share", _ENV["vm"]
+    if key == "exercise":
+        return "the exercises' budget", _ENV["exercise"]
+    if key.startswith("exercise/run/"):
+        return "each campaign's budget", _ENV["campaign"]
+    return None
+
+
+def _alert_steps(key: str) -> list[str]:
+    """The breaker's card's steps, by the bucket that tripped: the variable that sets it, from `_ENV`."""
+    knob = _knob(key)
+    raise_it = (f"If that is wanted, raise {knob[0]}: {knob[1]}, then restart the watch (docs/operations.md, the "
+                "model budget's section)." if knob else
+                "Wait for a call to be served (the watch slows down meanwhile), or raise the limit at the provider's "
+                "for the key's workspace.")
+    return [_UNSEEN, raise_it, _ALONE]
 
 
 _ABSENT = "the model budget's count absent"
@@ -758,9 +783,9 @@ def install(ledger: Ledger | None):
 # ── the code's path ───────────────────────────────────────────────────────────────────────────────────
 
 _CODE_STEPS = (
-    "Juger la détection : le modèle ne l'a pas vue (budget du jour épuisé, ou limite du fournisseur).",
-    "Isoler la VM ou bloquer la source à la main si la détection le demande : le code ne fait seul que "
-    "l'instantané, sous le mode de la VM.",
+    "Judge the detection: the model did not see it (the day's budget spent, or the provider's limit).",
+    "Isolate the VM or block the source by hand if the detection calls for it: the code alone only takes the "
+    "snapshot, under the VM's mode.",
 )
 
 
@@ -778,8 +803,8 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     from glorfindel.decision_queue import LOW, call_class
     signal = state["signal"]
     limited = provider_limited(exc)
-    said = (f"limite du fournisseur du modèle ({agent._first_line(exc)[:200]})" if limited else str(exc)[:400])
-    lead = f"Décision du code, sans appel au modèle (PRT2) — {said}."
+    said = (f"the model provider's limit ({agent._first_line(exc)[:200]})" if limited else str(exc)[:400])
+    lead = f"The code's decision, without a call to the model (PRT2) — {said}."
     release = signal.get("event") == "recovery_complete"
     ordinary = not release and call_class(signal) == LOW
     d = {"action": "release_isolation" if release else "" if ordinary else "snapshot", "confidence": 0.0,
@@ -789,11 +814,11 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
         agent._apply_release_precondition(d, signal)        # its warnings on the card
         d["escalate"] = True
         d["escalation_reason"] = " ".join(filter(None, (
-            lead, d["escalation_reason"], "La levée de l'isolation après le restore reste à un humain : la VM "
-            "reste isolée jusqu'à son approbation.")))
+            lead, d["escalation_reason"], "The release of the isolation after the restore stays with a human: the "
+            "VM stays isolated until they approve it.")))
     elif ordinary:
         d["escalate"], d["held_by"] = True, "model_budget"
-        d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
+        d["escalation_reason"] = f"{lead} An ordinary detection: no action, triage by hand."
     agent._apply_attribution_guard(d, signal)
     mode_hold = agent._apply_autonomy_mode(d, mode, gate)
     if mode_hold:
@@ -807,8 +832,8 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     if not (d["escalate"] or floor):
         contained, note = agent._contained_now(signal)
         if not contained:
-            uncontained = (f"{lead} Seul un instantané a répondu : la VM n'est pas isolée{note}, l'attaque peut "
-                           "continuer. Juger s'il faut isoler la VM ou bloquer la source.")
+            uncontained = (f"{lead} Only a snapshot answered: the VM is not isolated{note}, the attack may go on. "
+                           "Judge whether to isolate the VM or block the source.")
     return {
         **state,
         "reasoning": d["reasoning"], "confidence": 0.0, "action": d["action"], "reversible": True,
