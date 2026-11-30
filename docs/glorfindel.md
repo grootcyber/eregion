@@ -440,7 +440,10 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   ni par la console, ni par la file signée, ni par `approval.py`). Une décision déjà retenue par une
   garde plus tôt garde sa carte, et sa raison gagne la phrase de la corroboration.
 - **L'instantané** (Q2) reste autonome sans preuve, plafonné : un par VM et par heure
-  (`~/.glorfindel/corroboration_snapshots.json`), les suivants retenus et dits ; l'état illisible : retenu.
+  (`~/.glorfindel/corroboration_snapshots.json`, jamais écrit en dry-run), les suivants retenus et dits — sur
+  le chemin du code aussi (PRT2 : la raison du cycle y reste celle du chemin du code, le plafond dit dans la
+  première étape de la carte) ; une date en avance sur l'horloge est ignorée puis purgée ; l'état illisible est
+  dit, laissé passer, et réécrit à la note suivante.
 - **Le plancher B3a** ne fait jamais moins : un blocage corroboré part seul, la carte propose `isolate_vm`
   à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
   (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.

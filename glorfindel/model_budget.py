@@ -812,6 +812,21 @@ _CODE_STEPS = (
 )
 
 
+def _cap_snapshot(d: dict, signal: dict, verdict, lead: str) -> None:
+    """SEC-A3b (Q2): the snapshot of the code's path, on a line without its proof, runs alone once a VM and an
+    hour, as the model's would — the flood of forged lines Q2 bounds is the one that spends the budget. Held:
+    its card's type the corroboration's; its reason the code's path's own words (`lead`, MBC1: what the model
+    reads back of the cycle stays the same to the byte), the ceiling's said in the card's first step."""
+    if d["action"] != "snapshot" or d["escalate"]:
+        return
+    from glorfindel import corroboration
+    probe = dict(d)
+    corroboration.cap_snapshot(probe, signal, verdict)
+    if probe["escalate"]:
+        d.update(escalate=True, held_by=probe["held_by"], escalation_reason=lead,
+                 suggested_steps=[probe["escalation_reason"], *d["suggested_steps"]])
+
+
 def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model: str) -> dict:
     """`decide`'s decision when its call is refused (PRT2: the budget, or the provider's limit) — the code's
     path, no call: what a refused call already had. For a grave one, a snapshot, as the model's would be
@@ -844,6 +859,7 @@ def code_decision(state: dict, exc: BaseException, mode: str, gate: dict, model:
     elif ordinary:
         d["escalate"], d["held_by"] = True, "model_budget"
         d["escalation_reason"] = f"{lead} Détection ordinaire : aucune action, triage humain."
+    _cap_snapshot(d, signal, state.get("corroboration"), lead)       # SEC-A3b, Q2: the code's path too
     agent._apply_attribution_guard(d, signal)
     mode_hold = agent._apply_autonomy_mode(d, mode, gate)
     if mode_hold:

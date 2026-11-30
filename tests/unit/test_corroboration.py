@@ -322,6 +322,16 @@ REQUIRED = [
     "Perf | lookup kind=leftouter Syslog on Computer",
     "Perf | union Syslog",
     "Perf | union (StorageBlobLogs), Syslog",
+    # A joker reads every table whose name starts so (`Perf…_CL`, a text log a VM fills) — review, tour 1.
+    "Perf | union Perf*",
+    "Perf | union withsource=T Perf*",
+    "Perf | union Perf*, StorageBlobLogs",
+    "Perf | union kind=outer StorageBlobLogs, Perf*",
+    "AuditLogs | union AuditLogs*",
+    "SigninLogs | union withsource=T SigninLogs*",
+    "Perf* | where x",
+    "let s = Perf; Perf | union s*",
+    "Perf | join kind=inner (StorageBlobLogs*) on x",
     "Syslog | where ProcessName == \"sshd\"",
     "SomeTable_CL | where x",
     "MyStoredFunction | where x",
@@ -563,6 +573,29 @@ def test_b3a_without_the_audit_runs_the_corroborated_block_and_proposes_the_isol
     assert corroboration.facts_proven([agent.LOGIN_AFTER_BRUTE_FORCE], v) == []
 
 
+def test_a_finding_names_the_facts_it_proves_and_only_the_audit_may_name_them(source):
+    """facts_proven reads the facts a finding named (`evidence["facts"]`, a closed list of B3a's), of a kind that
+    may name them (the audit) — never every fact of a source that contains `audit`, never the flows'."""
+    assert proof_source.B3A_FACTS == {agent.LOGIN_AFTER_BRUTE_FORCE, agent.ROOT_ELEVATION}
+    both = [agent.LOGIN_AFTER_BRUTE_FORCE, agent.ROOT_ELEVATION]
+    source.answer = lambda c: proof_source.Finding("corroborated", evidence={"facts": both + ["anything"]})
+    [sig] = _poll(_rule(), [_bf_row()])
+    v = corroboration.carried(sig)
+    assert v["status"] == "corroborated" and "facts" not in v["evidence"]      # the flows name none
+    assert corroboration.facts_proven(both, v) == []
+    audit = corroboration.verdict("corroborated", required=True, resource_id=VM, source="audit",
+                                  evidence={"facts": [agent.ROOT_ELEVATION, "anything"]})
+    assert audit["evidence"]["facts"] == [agent.ROOT_ELEVATION]
+    assert corroboration.facts_proven(both, audit) == [agent.ROOT_ELEVATION]
+    plain = corroboration.verdict("corroborated", required=True, resource_id=VM, source="audit")
+    assert corroboration.facts_proven(both, plain) == []
+    # Through the step, an audit finding's facts are kept, a flows finding's dropped.
+    found = [("audit", proof_source.Finding("corroborated", evidence={"facts": [agent.ROOT_ELEVATION]}))]
+    checked = corroboration._checked([found[0][1]], 1, "audit")
+    assert checked[0].evidence["facts"] == [agent.ROOT_ELEVATION]
+    assert "facts" not in corroboration._checked([found[0][1]], 1, "flow_blobs")[0].evidence
+
+
 def test_the_incident_keeps_the_facts_the_audit_proved_apart(tmp_path):
     from glorfindel.incidents import IncidentRegistry, live_corroborated
     reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
@@ -571,8 +604,9 @@ def test_the_incident_keeps_the_facts_the_audit_proved_apart(tmp_path):
     inc = reg.confirm(VM, [agent.LOGIN_AFTER_BRUTE_FORCE])
     assert inc.confirmed == [agent.ROOT_ELEVATION, agent.LOGIN_AFTER_BRUTE_FORCE]
     assert inc.corroborated == [agent.ROOT_ELEVATION] and live_corroborated(inc) == [agent.ROOT_ELEVATION]
-    audit = corroboration.verdict("corroborated", required=True, resource_id=VM, source="audit")
-    assert corroboration.facts_proven(["x"], audit) == ["x"]
+    audit = corroboration.verdict("corroborated", required=True, resource_id=VM, source="audit",
+                                  evidence={"facts": [agent.ROOT_ELEVATION]})
+    assert corroboration.facts_proven([agent.ROOT_ELEVATION, "x"], audit) == [agent.ROOT_ELEVATION]
     reg.forget_facts(VM)
     assert reg.get_active(VM).corroborated == []
 
@@ -622,18 +656,73 @@ def test_a_snapshot_without_its_proof_runs_once_a_vm_and_an_hour():
     assert writes == ["snapshot"]
 
 
-def test_the_snapshot_s_ceiling_lets_one_go_again_after_an_hour_and_fails_closed():
-    d = {"action": "snapshot", "escalate": False, "confidence": 0.9}
+def _snap():
+    return {"action": "snapshot", "escalate": False, "confidence": 0.9}
+
+
+def test_the_snapshot_s_ceiling_lets_one_go_again_after_an_hour():
+    d = _snap()
     at = datetime.now(timezone.utc)
     corroboration.note_snapshot({"action": "snapshot", "signal": _signal(), "corroboration": None}, now=at)
     corroboration.cap_snapshot(d, _signal(), None, now=at + timedelta(seconds=3601))
     assert d["escalate"] is False
     corroboration.cap_snapshot(d, _signal(), None, now=at + timedelta(seconds=60))
     assert d["escalate"] is True
-    corroboration._snapshots_path().write_text("[1, 2]")
-    d = {"action": "snapshot", "escalate": False, "confidence": 0.9}
+
+
+def test_the_snapshot_s_ceiling_writes_nothing_in_dry_run():
+    corroboration.note_snapshot({"action": "snapshot", "signal": _signal(), "corroboration": None,
+                                 "dry_run": True})
+    assert not corroboration._snapshots_path().exists()
+
+
+def test_a_date_ahead_of_the_clock_is_ignored_then_purged():
+    at = datetime.now(timezone.utc)
+    ahead = (at + timedelta(days=30)).isoformat()
+    path = corroboration._snapshots_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({VM.lower(): ahead, OTHER.lower(): ahead}))
+    d = _snap()
+    corroboration.cap_snapshot(d, _signal(), None, now=at)
+    assert d["escalate"] is False                       # ahead of the clock: never a ceiling held for a month
+    corroboration.note_snapshot({"action": "snapshot", "signal": _signal(), "corroboration": None}, now=at)
+    assert json.loads(path.read_text()) == {VM.lower(): at.isoformat()}     # the date ahead purged
+
+
+def test_an_unreadable_ceiling_is_said_let_go_and_written_anew(caplog):
+    path = corroboration._snapshots_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[1, 2]")
+    d = _snap()
     corroboration.cap_snapshot(d, _signal(), None)
-    assert d["escalate"] and "unreadable" in d["escalation_reason"]
+    assert d["escalate"] is False and "unreadable" in caplog.text
+    at = datetime.now(timezone.utc)
+    corroboration.note_snapshot({"action": "snapshot", "signal": _signal(), "corroboration": None}, now=at)
+    assert json.loads(path.read_text()) == {VM.lower(): at.isoformat()}
+    d = _snap()
+    corroboration.cap_snapshot(d, _signal(), None, now=at + timedelta(seconds=60))
+    assert d["escalate"] is True                        # the ceiling holds again
+
+
+def test_the_snapshot_s_ceiling_plays_on_the_code_s_path_too(tmp_path):
+    """Review, tour 1 (PRT2): the budget spent, a grave detection gets the code's snapshot — once a VM and an
+    hour without a proof, as the model's; what the model reads back of the cycle (its reasoning and its reason)
+    stays the code's path's own words, the ceiling said on the card's first step."""
+    from glorfindel import model_budget
+    grave = {**_signal(), "ttp": "T1486"}           # a grave technique: the code's path takes the snapshot
+    state = {"signal": grave, "past_cycles": [], "incident": None, "dry_run": False, "corroboration": None}
+    refused = model_budget.Refused("budget du modèle épuisé, le budget du réel")
+    first = model_budget.code_decision(state, refused, "non_disruptive", {}, "m")
+    assert first["action"] == "snapshot" and first["escalate"] is False
+    corroboration.note_snapshot({**first, "signal": grave})
+    second = model_budget.code_decision(state, refused, "non_disruptive", {}, "m")
+    assert second["action"] == "snapshot" and second["escalate"] is True
+    assert second["held_by"] == corroboration.HELD_REFUSED
+    assert second["reasoning"] == first["reasoning"] and second["escalation_reason"] == first["reasoning"]
+    assert "one per VM and per hour" in second["suggested_steps"][0]
+    # A corroborated line: never held.
+    proven = model_budget.code_decision({**state, "corroboration": corroboration.carried(corroboration.carry(grave, _verdict()))}, refused, "non_disruptive", {}, "m")
+    assert proven["escalate"] is False
 
 
 # ── 11. `corroboration:` of glorfindel-config.yaml, read strictly ────────────────────────────────

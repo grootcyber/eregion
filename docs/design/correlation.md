@@ -229,8 +229,8 @@ que soit le tirage du modèle, la preuve de bout en bout du plancher dans le CD.
     jamais une isolation, et jamais moins que ce que le modèle a choisi. La preuve de ces faits par
     une source que la VM n'écrit pas reste à SEC-A3.
   - **Depuis SEC-A3b (#1391)** : l'incident garde, à côté de `confirmed` (inchangé), l'ensemble des faits
-    corroborés (`Incident.corroborated`) — ceux que le verdict de la détection prouve par l'**audit**
-    seulement (`corroboration.facts_proven`) : les flux prouvent qu'une adresse a parlé au port 22, jamais
+    corroborés (`Incident.corroborated`) — ceux qu'un `Finding` de l'**audit** nomme, seulement
+    (`evidence["facts"]`, `corroboration.facts_proven`) : les flux prouvent qu'une adresse a parlé au port 22, jamais
     qu'elle s'est connectée ni que root a été pris. Un incident d'avant n'a aucun fait corroboré ; un fait
     corroboré le reste tant qu'il vit, et tombe avec lui (TTL, levée de l'isolation). Le plancher lit
     toujours `confirmed` et ne fait que proposer ; il deviendra autonome avec les deux faits corroborés

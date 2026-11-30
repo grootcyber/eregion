@@ -850,7 +850,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 « limit unknown »
   corroboration_snapshots.json → SEC-A3b (#1391, Q2) : par VM (son id, en minuscules), l'heure du dernier instantané
                                 parti seul sur une ligne sans sa preuve (`glorfindel/corroboration.py`, `note_snapshot`) ;
-                                le suivant dans l'heure est retenu, une carte ; illisible : retenu (échec fermé)
+                                le suivant dans l'heure est retenu, une carte (le chemin du code aussi) ;
+                                jamais écrit en dry-run ; une date en avance purgée ; illisible : dit, réécrit
+                                à la note suivante
   action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
                                 `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
                                 blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour

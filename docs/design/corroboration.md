@@ -522,8 +522,13 @@ Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
    et la ligne en lecture seule (`row`). Le cœur lie le verdict à ces deux cibles, quoi que dise le `Finding`.
 4. **Un `Finding` est borné** : `status` dans `corroborated`, `uncorroborated`, `pending`, `unknown`
    (tout autre : `unknown`) ; `why` sur une ligne, au plus 300 caractères ; `evidence` des nombres et des
-   instants seulement, au plus 8 clés (`connections`, `first`, `last` pour les flux) ; `until`, l'instant
-   jusqu'où la preuve peut encore arriver (`pending`, lu par SEC-A3c).
+   instants seulement, au plus 8 clés (`connections`, `first`, `last` pour les flux) — et `facts`, **les
+   faits de B3a que le `Finding` prouve**, pris dans une liste fermée (`proof_source.B3A_FACTS` :
+   `login_after_brute_force`, `root_elevation`) et seulement pour un type qui peut les nommer
+   (`proof_source.FACTS` : l'audit, par `USER_LOGIN res=success` pour la connexion, `USER_CMD` ou l'`execve`
+   à uid = euid = 0 pour root, §3.8, §3.9 ; jamais les flux) ; un autre fait, ou un fait d'un autre type, est
+   retiré. `corroboration.facts_proven` ne lit que cette liste : SEC-A3e la remplit sans toucher au cœur ;
+   `until`, l'instant jusqu'où la preuve peut encore arriver (`pending`, lu par SEC-A3c).
 5. **Tout échoue fermé** : une exception, une réponse d'une autre longueur, un statut inconnu, une source
    coupée à sa borne ou muette — `unknown` ; une source vivante qui ne montre rien — `uncorroborated`. Le
    cœur n'écrit `corroborated` que lu dans un `Finding` de la source pour ce `Claim` même. Plusieurs sources
@@ -534,7 +539,12 @@ Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.
 `glorfindel/corroboration_query.py`), les lignes qui ne sont jamais corroborées (une ligne de synthèse, une
 détection attribuée à aucune VM : `unknown`), le lien du verdict à sa cible et la garde, les deux types de
 carte (Q8), le plafond des instantanés (Q2), le transport du verdict à côté du signal, les compteurs. Les
-faits de B3a ne sont corroborés que par l'audit (`corroboration.facts_proven`, `Incident.corroborated`).
+faits de B3a ne sont corroborés que nommés par un `Finding` de l'audit (`corroboration.facts_proven`,
+`Incident.corroborated`). Le plafond des instantanés joue aussi sur le chemin du code (PRT2,
+`model_budget.code_decision`) : le flot de lignes forgées que Q2 borne est celui qui épuise le budget ; ce que
+le modèle relit du cycle (son raisonnement, sa raison) y reste les mots du chemin du code, à l'octet (MBC1),
+et le plafond est dit dans la première étape de la carte. Une liste qui nomme une table par un joker
+(`union Perf*`) n'est jamais exemptée : un nom sûr l'est entier, jamais comme préfixe.
 
 ## 4. Ce que ça coûte
 

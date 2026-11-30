@@ -18,7 +18,8 @@ The contract, in five rules:
    writes) and the address read in the line; the core binds the verdict to them, whatever the finding says.
    The source only says whether it found the proof for *that* claim.
 4. **A finding is bounded**: its status in `FINDING_STATUSES` (anything else: `unknown`), its `why` cut to
-   `WHY_MAX` characters, its `evidence` numbers and instants only (`corroboration.bounded_evidence`).
+   `WHY_MAX` characters, its `evidence` numbers and instants only (`corroboration.bounded_evidence`) — and
+   `facts`, the B3a facts it proves, from the closed list `FACTS` of its kind (any other is dropped).
 5. **Everything fails closed**: an exception, a reply of another length, a status unknown, a source cut at
    its bound or silent — `unknown`; a live source that shows nothing — `uncorroborated`. Never a
    `corroborated` the core did not read from a finding of the source for that very claim.
@@ -44,6 +45,11 @@ COMMON_KEYS = ("kind", "wait_s")
 READER_MODULES = {"flow_blobs": "glorfindel.providers.azure.flow_blobs", "audit": "glorfindel.audit_source"}
 
 FINDING_STATUSES = ("corroborated", "uncorroborated", "pending", "unknown")
+# B3a's facts (`agent.LOGIN_AFTER_BRUTE_FORCE`, `agent.ROOT_ELEVATION`): a finding names those it proves in
+# `evidence["facts"]` — only a kind of `FACTS` may name them (the audit: `USER_LOGIN res=success`, the sudo;
+# never the flows, which prove that an address spoke to port 22, never a login nor root).
+B3A_FACTS = frozenset({"login_after_brute_force", "root_elevation"})
+FACTS: dict[str, frozenset] = {"audit": B3A_FACTS}
 WHY_MAX = 300
 
 
