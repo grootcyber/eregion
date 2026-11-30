@@ -1334,8 +1334,8 @@ sur son application (la forme d'`az ad sp create-for-rbac`), celui de la console
 de service (posé le 09/11 pour 30 jours). La commande lit les deux, comme `make azure-pairs-expiry`
 (RST1) : `az ad app show --id <appId>` puis `az ad sp show --id <appId>`, la même requête aux deux,
 `{secrets: passwordCredentials[].endDateTime, certificates: keyCredentials[].endDateTime}`, puis les
-seuls `keyId` des secrets ; elle fait tourner celui de l'objet qui le porte et le dit (« sur son
-application », « sur son principal de service »). **Quand le faire** : quand `#deploy` le rappelle
+seuls `keyId` des secrets ; elle fait tourner celui de l'objet qui le porte et le dit
+(« on its application », « on its service principal »). **Quand le faire** : quand `#deploy` le rappelle
 (ci-dessous), ou quand `make azure-pairs-expiry` avertit, à moins de 14 jours. Ce contrôle lit sous
 ton `az login` la date de fin des secrets et des certificats des trois paires, sur les deux objets ;
 la plus proche fait le verdict ; il dit « no pair » pour une paire absente, un ancien secret
@@ -1367,7 +1367,7 @@ n'écrit jamais de secret Azure). Une instance d'équipe (`team.env`) n'est pas 
    objets (celui de `.envrc` ne s'en distingue pas : `make azure-pairs-expiry` dit leurs dates ; un
    reste expiré sur l'autre objet ne compte pas), une copie de secours restée d'une rotation
    interrompue, un `host.env` qui tiendrait ce secret.
-3. **Elle dit ce qu'elle va faire, puis demande « [o/N] »** : la paire, son appId masqué (ses quatre
+3. **Elle dit ce qu'elle va faire, puis demande « Continue? [y/N] »** : la paire, son appId masqué (ses quatre
    derniers caractères), l'objet qui porte le secret, la durée et la nouvelle date de fin, les lignes de
    `.envrc`, le service relancé, les autres lecteurs, ce qui sera retiré, la note sur Imladris.
 4. **Un nouveau secret, à côté de l'ancien** : `az ad <app|sp> credential reset --id <appId>

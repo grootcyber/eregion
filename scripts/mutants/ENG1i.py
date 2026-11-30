@@ -6,7 +6,8 @@ English only, or with the French spacing only (M8655–M8657); the console's tok
 (M8658); the identity map's English sources, headings or planned mark no longer read as their French
 (M8659–M8661); the pin's line written in other words than the dry run leaves out (M8662); the tunnel's hours in
 `%d/%m` again (M8663); a string of `make doctor` back in French (M8664); the identity map's French sources
-counted as a debt (M8665). M8655–M8665.
+counted as a debt (M8665); a reminder's pair read without its bound, the console's token said with the
+console's (M8666). M8655–M8666.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the test that catches it); paths as plain strings.
@@ -33,6 +34,9 @@ MUTANTS = [
     ("M8657", "a reminder's pair read with the French spacing only: « reminders · console: … » not the console's "
      "(ENG1i)", PAIR,
      're.search(rf" {re.escape(pair)}(?: |:)", line)', 're.search(rf" {re.escape(pair)} ", line)'),
+    ("M8666", "a reminder's pair read without its bound: `PAIR=console` says the reminders of `console-token` "
+     "too (ENG1i)", PAIR,
+     're.search(rf" {re.escape(pair)}(?: |:)", line)', 're.search(rf" {re.escape(pair)}", line)'),
     ("M8658", "the console's token read in the CD's French line only: an English CD said « from before ROT2 » "
      "(ENG1i)", ROTATE,
      "    if ok and not any(pr.reminder_of(s, NAME) for s in said[1:]):\n",
@@ -64,6 +68,7 @@ TESTS = {
     "M8655": _PAIR,
     "M8656": _PAIR,
     "M8657": _PAIR,
+    "M8666": _PAIR,
     "M8658": _ROTATE,
     "M8659": f"{_MAP}test_eng1i_a_source_written_in_english_is_read_as_its_french",
     "M8660": f"{_MAP}test_eng1i_a_heading_written_in_english_is_read_as_its_french",

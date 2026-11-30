@@ -325,4 +325,4 @@ def test_the_target_is_phony_helped_called_at_the_bench_s_step_0_and_cited_in_th
     assert "make azure-pairs-expiry" in rotation
     # PAIR1: the two forms, and both objects read.
     assert "az ad app show" in rotation and "az ad sp show" in rotation
-    assert "sur son principal de service" in rotation and "sur son application" in rotation
+    assert "on its service principal" in rotation and "on its application" in rotation

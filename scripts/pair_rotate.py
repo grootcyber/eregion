@@ -14,13 +14,14 @@ console's secret, on its service principal (PAIR1), ends around 08/12.
      without a terminal: it writes a secret;
   1. reads, before anything: .envrc (the pair's two lines, literal values, one each) and the
      loaded environment, which must be that .envrc (else a service would be recreated without its
-     id: « source .envrc, puis relancer »); both objects of the pair as PAIR1 reads them (`az ad app
+     id: « source .envrc, then run again »); both objects of the pair as PAIR1 reads them (`az ad app
      show`, `az ad sp show`: the end dates, then the key ids of the secrets — never a secret, a
      hint, an id printed); the object that holds the valid secret is the one to turn (both, or
      neither: refused, said; an expired leftover on the other object does not count); the compose
      services that run;
   2. says what it will do — the pair, its appId masked, the object, the duration and the new end,
-     the lines of .envrc, the services, the other readers — and asks « [o/N] »;
+     the lines of .envrc, the services, the other readers — and asks « Continue? [y/N] » (« o » and
+     « oui » still taken for a yes);
   3. adds a new secret on that object, beside the old one (`credential reset --append
      --end-date`): the old one still holds, nothing is cut — a reset without --append would cut
      every reader at once;

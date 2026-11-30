@@ -8,18 +8,18 @@ the watch's, the console's, the bot's — under the operator's own `az login` (M
 
 PAIR1 (#736): a pair's secret lives on one of two objects, its application or its service
 principal. On the bench, 12/11, the watch's was on its application, the console's on its service
-principal — and `az ad app credential list`, which reads only the application, said « aucun
+principal — and `az ad app credential list`, which reads only the application, said « no
 secret » of a pair that connected, and would never have seen its secret expire. So each pair is
 read twice, `az ad app show --id <appId>` then `az ad sp show --id <appId>`, both asked the same
 query, the end dates only:
 
     {secrets: passwordCredentials[].endDateTime, certificates: keyCredentials[].endDateTime}
 
-and each date is said with where it lives (« sur son principal de service »). It says:
-  - « aucune paire » for a pair whose `…_CLIENT_ID` is empty;
+and each date is said with where it lives (« on its service principal »). It says:
+  - « no pair » for a pair whose `…_CLIENT_ID` is empty;
   - the nearest end of the two objects decides: a warning under 14 days, ✗ when none is valid;
-  - « aucun secret ni certificat » only when both objects are read and both are empty (✗);
-  - an object that can't be read: ✗, said so, never read as « aucun » — and no ✓ beside it, a
+  - « no secret nor certificate » only when both objects are read and both are empty (✗);
+  - an object that can't be read: ✗, said so, never read as « none » — and no ✓ beside it, a
     nearer date could be there;
   - several valid secrets: their dates and places, and that one is expected;
   - an expired secret beside a valid one: an old one, to remove — the pair is not broken.

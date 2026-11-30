@@ -770,8 +770,9 @@ def test_install_dry_run_shows_the_unit_and_writes_nothing(tmp_path):
 
 def test_eng1i_a_dry_run_before_known_host_sh_leaves_out_the_pin_s_line_alone(tmp_path):
     """ENG1i (#1340): the dry run picks the line of the pin out of unit_lines' own texts, by PIN_MISSING —
-    written and read in mobile.py alone, in English both. Before known_host.sh, that line alone goes; any
-    other refusal of the unit still refuses."""
+    written and read in mobile.py alone, in English both. Before known_host.sh, the pin's line is the unit's
+    one refusal and the dry run passes; a unit that cannot be written (a user that is no user's name) is still
+    refused, without the pin's line."""
     home = _home(tmp_path)
     env = _env(home)
     (home / ".eregion" / "h0_known_hosts").write_text("")                  # known_host.sh not run yet

@@ -801,12 +801,16 @@ def test_the_note_with_an_agent_from_before_rot1_says_to_update_it(tmp_path):
 ])
 def test_eng1i_the_cd_s_reminders_are_read_in_either_language(tmp_path, line):
     """ENG1i (#1340): the CD of Imladris (ENG1h) says a pair's reminders in French until it is reinstalled
-    after its translation, in English since: the note reads the line in both, the other pairs' never."""
+    after its translation, in English since: the note reads the line in both, the other pairs' never — the
+    console's token (`console-token`) neither, whose name begins with the pair's."""
     w = World(tmp_path)
     agent = w.imladris / ".eregion-cd" / "eregion_cd.py"
-    agent.write_text(f"print({line!r})\nprint({line.replace('console', 'watch')!r})\n")
+    others = [line.replace("console", "watch"), line.replace("console", "console-token"),
+              "  rappels · console-token : fin le 2027-02-18 (dans 90 j)",
+              "  reminders · console-token: ends on 2027-02-18 (in 90 d)"]
+    agent.write_text("".join(f"print({s!r})\n" for s in [line, *others]))
     assert pr.note("console", w.ctx()) == 0, w.said
-    assert line in w.said and not any("watch" in s for s in w.said[1:])
+    assert line in w.said and not any("watch" in s or "console-token" in s for s in w.said[1:]), w.said
 
 
 # ── the reminders, on Imladris ───────────────────────────────────────────────────────
