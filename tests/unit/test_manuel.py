@@ -456,15 +456,15 @@ def test_the_step_in_progress_is_published_by_its_first_version_and_the_next_one
 @pytest.mark.parametrize("manual", MANUALS.values(), ids=MANUALS.keys())
 def test_a_version_without_its_step_keeps_each_brick_s_release(manual):
     before = mn.load(manual)
-    out, delivered = mn.deliver(manual, "0.8.0", "2026-12-01")
+    out, delivered = mn.deliver(manual, "9.9.0", "2026-12-01")
     after = mn.load(out)
     assert "t-sur-main" in delivered   # never vacant: the tests' own brick is always delivered
     was = {b["id"]: b for b in before["briques"]}
     assert all(b["release"] == was[b["id"]]["release"] for b in after["briques"])
     mine = next(b for b in after["briques"] if b["id"] == "t-sur-main")
-    assert (mine["etat"], mine["version"], mine["release"]) == ("livree", "0.8.0", "0.6")
+    assert (mine["etat"], mine["version"], mine["release"]) == ("livree", "9.9.0", "0.6")
     assert [s for s in after["releases"]] == before["releases"]
-    assert mn.deliver(out, "0.8.1", "2026-12-02") == (out, [])   # nothing on main any more
+    assert mn.deliver(out, "9.9.1", "2026-12-02") == (out, [])   # nothing on main any more
 
 
 # ── the page ────────────────────────────────────────────────────────────────────────────

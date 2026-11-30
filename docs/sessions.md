@@ -673,8 +673,9 @@ dépôt, `docs/manuel/modules.yaml`.
   planification peut ajouter des briques `prevue`. `make release` passe chaque brique `main` en
   `livree`, avec la version et sa release X.Y (si le manuel a cette étape). L'étape X.Y passe alors
   `publiee`, avec sa dernière version et sa date, et si elle était en montage, l'étape suivante la
-  remplace (`scripts/release.py`, `scripts/manuel.py deliver`). Rien n'écrit le manuel public en dehors
-  d'une PR.
+  remplace (`scripts/release.py`, `scripts/manuel.py deliver`). Une étape en montage ne retient pas ses
+  briques : un correctif X.(Y-1).z coupé avant X.Y.0 les livre dans X.(Y-1) (MAN7). Rien n'écrit le
+  manuel public en dehors d'une PR.
 - **Au chargement**, la page relit l'API publique de GitHub, sans jeton : les PR ouvertes, les issues
   ouvertes et la dernière release, trois requêtes gardées dix minutes dans la session du navigateur
   (la limite est de 60 par heure). Une PR ouverte sur une brique `prevue` ou `dev`, par son numéro ou

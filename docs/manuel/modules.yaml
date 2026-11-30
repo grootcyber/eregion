@@ -305,6 +305,7 @@ releases:
     date: "2026-11-28"
     resume: "The Activity and Entra ID logs measured on the bench; a public technique against the test identity, seen by Glorfindel; the response to a stolen identity, on the card."
   - version: "0.7"
+    # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
     etat: montage
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
