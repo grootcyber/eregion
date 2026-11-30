@@ -9,7 +9,9 @@ canonical form and the readers: tests/unit/contracts.py. Held here:
 - every sample read by its readers, none left aside; no contract directory that nothing reads;
 - the fingerprint ignores descriptions, titles, comments and orders, and sees every other change:
   a required field, an enum value, a method turned abstract, a default, a bound.
-Nothing changes in the product: the numbers are read by no code yet (CTR3 to CTR5).
+The signals' number is read since CTR3 (#1360): Annatar writes its major, the watch refuses another; the
+other numbers are read by no code yet (CTR4, CTR5). The published signal schema is held equal to the
+admission (CTR3).
 """
 from __future__ import annotations
 
@@ -199,6 +201,8 @@ def test_every_change_of_what_is_accepted_moves_the_fingerprint():
     ("ATTACK_TIME_MAX_AGE_S", lambda so: so.ATTACK_TIME_MAX_AGE_S - 1, True),
     ("DURATION_BOUNDS_S", lambda so: {**so.DURATION_BOUNDS_S, "detection_timeout_s": 7200}, True),
     ("CHANNEL_EVENTS", lambda so: {**so.CHANNEL_EVENTS, "attack_adapted": "poll"}, True),
+    ("FORMAT_MAJORS", lambda so: (*so.FORMAT_MAJORS, 2), True),          # CTR3: a major read
+    ("FORMAT_ABSENT", lambda so: so.FORMAT_ABSENT + 1, True),            # what an absent number reads as
     ("SEVERITIES", lambda so: tuple(reversed(so.SEVERITIES)), False),     # a set: its order says nothing
     ("_TOP", lambda so: tuple(reversed(so._TOP)), False),
 ])
@@ -290,7 +294,7 @@ def test_the_interface_fingerprint_sees_abstract_methods_defaults_and_types():
 
 # What the signal samples at a bound hold: each bound, a line admitted at it and one refused past it.
 SIGNAL_BOUNDS = ("detection_timeout_s", "detection_max_s", "detection_missed.detection_timeout_s",
-                 "attack_time", "run_id", "signal_id", "resource_type", "severity")
+                 "attack_time", "run_id", "signal_id", "resource_type", "severity", "signal_format")
 
 
 def _boundary_cases(path):
@@ -347,6 +351,131 @@ def test_the_signal_samples_are_admitted_by_the_watch():
         read.append(path)
     assert read and read == [p for p in ct.samples(ct.by_name("signaux")) if p.suffix == ".jsonl"]
     assert events == set(so.CHANNEL_EVENTS)
+
+
+def test_the_newest_signal_sample_is_what_annatar_writes_today(tmp_path):
+    """The newest lines kept (annatar-ctr3.jsonl) are those of today's emitter, key for key: a field
+    the emitter starts to write, or stops writing, turns this red until the samples follow."""
+    from annatar.signals.emitter import SignalEmitter
+
+    def keys(node):
+        return {k: keys(v) for k, v in node.items()} if isinstance(node, dict) else type(node).__name__
+
+    sample = [json.loads(line) for line in (ct.CONTRACTS_DIR / "signaux" / ct.SAMPLES / "annatar-ctr3.jsonl")
+              .read_text(encoding="utf-8").splitlines() if line.strip()]
+    emitter = SignalEmitter(run_id="sample-run-1", scenario_name="sample-scenario", scenario_mitre="T1486",
+                            target={"type": "azure_vm"}, resource_id=sample[0]["resource_id"], runs_dir=tmp_path)
+    for line in sample:
+        ctx = {k: v for k, v in line["context"].items() if k not in ("run_id", "scenario")}
+        emitter.emit(event=line["event"], raw_signal=line["raw_signal"], metrics=ctx)
+    written = [json.loads(line) for line in (tmp_path / "sample-run-1_signals.jsonl").read_text().splitlines()]
+    assert [keys(w) for w in written] == [keys(s) for s in sample]
+    assert [list(w)[0] for w in written] == ["signal_format"] * len(sample)
+
+
+# ── the published signal schema (CTR3) ───────────────────────────────────────────────────────────
+
+def _signal_schema():
+    return ct.schema_document(ct.SIGNAL_SCHEMA)
+
+
+def test_the_published_signal_schema_is_the_admissions():
+    """schemas/signal.schema.json says what the code admits (`signal_schema_from_code`, built from
+    glorfindel/signal_origin.py): the code stays the source, a schema that drifts from it is red."""
+    import jsonschema
+
+    from eregion_core.signals import SIGNAL_FORMAT
+    published = _signal_schema()
+    jsonschema.Draft7Validator.check_schema(published)
+    assert ct.canonical_schema(published) == ct.canonical_schema(ct.signal_schema_from_code())
+    assert published["version"] == ct.version_text(SIGNAL_FORMAT)
+
+
+@pytest.mark.parametrize("name, changed", [
+    ("_FIELDS", lambda so: {**so._FIELDS, "detection_missed": {**so._FIELDS["detection_missed"],
+                                                               "raw_signal": ("failed_query",)}}),
+    ("DURATION_BOUNDS_S", lambda so: {**so.DURATION_BOUNDS_S, "detection_max_s": 3600}),
+    ("FORMAT_MAJORS", lambda so: (1, 2)),
+    ("SEVERITIES", lambda so: so.SEVERITIES[:-1]),
+    ("CHANNEL_EVENTS", lambda so: {"attack_started": "poll"}),
+])
+def test_the_published_signal_schema_follows_every_constant(monkeypatch, name, changed):
+    from glorfindel import signal_origin as so
+    monkeypatch.setattr(so, name, changed(so))
+    assert ct.canonical_schema(_signal_schema()) != ct.canonical_schema(ct.signal_schema_from_code())
+
+
+def _known_at_run_only(data: dict, refused: str) -> bool:
+    """A refusal on what only the watch knows when it reads the line — no schema can say it: the
+    moment around now, a technique (a text) it does not know, a workspace (a text) not of its config."""
+    ttp = data.get("ttp")
+    ws = (data.get("context") or {}).get("workspace_id") if isinstance(data.get("context"), dict) else None
+    return (refused.startswith(("attack_time trop ancien", "attack_time dans le futur"))
+            or (refused.startswith("technique «") and isinstance(ttp, str) and ttp != "")
+            or (refused.startswith("workspace_id «") and isinstance(ws, str)))
+
+_EDGES = [
+    {}, {"signal_format": 2}, {"signal_format": 1.0}, {"signal_format": True}, {"signal_format": "1"},
+    {"signal_format": None}, {"event": "recovery_complete"}, {"event": "fault_started"}, {"event": None},
+    {"severity": "info"}, {"severity": ""}, {"severity": None}, {"severity": 3}, {"signal_id": None},
+    {"signal_id": ""}, {"signal_id": 7}, {"signal_id": "a b"}, {"resource_type": "a b"}, {"resource_id": None},
+    {"resource_id": 7}, {"ttp": None}, {"ttp": ""}, {"raw_signal": []}, {"context": "x"}, {"unknown": [1]},
+    {"context": {"run_id": None}}, {"context": {"run_id": "a..b"}}, {"context": {"run_id": "-a"}},
+    {"raw_signal": {"detection_timeout_s": 0}}, {"raw_signal": {"detection_timeout_s": True}},
+    {"raw_signal": {"detection_timeout_s": None}}, {"raw_signal": {"detection_max_s": 86400}},
+    {"raw_signal": {"attack_time": "now"}}, {"raw_signal": {"attack_time": True}},
+]
+
+
+def _signal_lines():
+    """Every signal sample — the lines kept, each case at a bound — and each sample line changed by
+    each edge: (line, now, workspaces)."""
+    found = ct.samples(ct.by_name("signaux"))
+    out = []
+    for path in found:
+        if path.name.endswith(".bornes.json"):
+            now, workspaces, cases = _boundary_cases(path)
+            out += [(case["line"], now, workspaces) for case in cases]
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                data = json.loads(line)
+                raw, ctx = data.get("raw_signal") or {}, data.get("context") or {}
+                now = float(raw["attack_time"]) + 60 if "attack_time" in raw else None
+                workspaces = frozenset({str(ctx["workspace_id"]).lower()}) if ctx.get("workspace_id") else frozenset()
+                out.append((data, now, workspaces))
+                for edge in _EDGES:
+                    changed = copy.deepcopy(data)
+                    for key, value in edge.items():
+                        if isinstance(value, dict) and isinstance(changed.get(key), dict):
+                            changed[key] = {**changed[key], **value}
+                        else:
+                            changed[key] = value
+                    out.append((changed, now, workspaces))
+    return out
+
+
+def test_the_published_signal_schema_and_the_admission_say_the_same():
+    """On every sample and every edge: the schema takes a line exactly when the admission does —
+    but for what only the watch knows at its run (the moment around now, its techniques, its
+    workspaces), where the schema takes what the admission may refuse."""
+    import jsonschema
+
+    from glorfindel import signal_origin as so
+    validator = jsonschema.Draft7Validator(_signal_schema())
+    lines = _signal_lines()
+    assert len(lines) > 60
+    sides = set()
+    for data, now, workspaces in lines:
+        adm = so.admit(data, now=now, workspaces=workspaces)
+        valid = validator.is_valid(data)
+        if adm.signal is None and _known_at_run_only(data, adm.refused):
+            assert valid, (data, adm.refused)
+            continue
+        assert valid is (adm.signal is not None), (data, adm.refused or "admitted",
+                                                   [e.message for e in validator.iter_errors(data)][:2])
+        sides.add(valid)
+    assert sides == {True, False}
 
 
 def test_the_experiment_samples_are_read_by_the_schema_and_the_injectors():

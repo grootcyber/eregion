@@ -670,6 +670,51 @@ Ce que chaque empreinte couvre :
 Les crochets lus par `getattr` et les onze méthodes hors de l'interface (§2.4) n'y sont pas encore :
 CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
 
+**CTR3, en place (#1360).** Le numéro des signaux est lu. Ce qui a changé :
+- **Annatar écrit `signal_format: 1`** en tête de chaque ligne (`annatar/signals/emitter.py`), le
+  majeur seul (Q2.1). La classe `Signal` ne change pas : le champ est celui de la ligne, pas de
+  l'enveloppe (`SIGNAL_FORMAT_FIELD`, `eregion_core/signals.py`).
+- **La watch** lit une ligne sans le champ comme `1` (`FORMAT_ABSENT`), admise à l'identique.
+  Elle refuse un autre majeur que les siens (`FORMAT_MAJORS`), ou ce qui n'est pas un entier
+  (`true`, `"1"`, `null`) : le refus passe avant tout le reste de la ligne, il est dit et compté
+  (`format_refusal`, `channel_refusals.json`). Le champ n'entre jamais dans la ligne nettoyée, ni
+  dans les champs ignorés. La recherche du moment d'un restore (`attack_moment`) passe par la même
+  admission.
+- **`glorfindel respond`** lit les champs par la même admission (`admit_local`, `admit_fields`). Un
+  champ inconnu est ignoré et dit. Un champ de tête inconnu levait ; les sous-champs de `raw_signal`
+  et de `context` d'un `attack_started` étaient lus, et ne le sont plus : sa requête, sa source et
+  son espace de travail (`detection_query`, `detection_source`, `log_analytics_workspace_id`) sont
+  toujours ceux d'une règle chargée, `respond` compris. Une `detection` écrite à la main garde son
+  `raw_signal`. Un événement qui n'est ni d'un injecteur ni du
+  défenseur est refusé et dit ; il passait au modèle. Les entrées du défenseur, que le canal refuse,
+  sont gardées à part (`LOCAL_EVENTS`) : `detection` et `detection_timeout`, écrites à la main (le
+  README, `scripts/simulate_annatar.py`), et `recovery_complete`. Leurs `raw_signal` et `context`
+  sont gardés entiers, avec le même format et les mêmes formes. Un `recovery_complete` n'est garanti
+  que lu dans `~/.glorfindel/recovery_signals/`, et lève alors l'isolation. Lu ailleurs, il passe à
+  la décision sans garantie, et la levée attend un humain (`agent.py`, la précondition de la
+  levée). « Refusé ailleurs », au §3.2, veut dire cela : jamais garanti, la levée retenue. Les
+  bornes de l'admission (le moment, les durées, les techniques, l'espace de travail) restent au
+  canal. La recherche borne encore le moment et les durées, `respond` compris.
+- **`schemas/signal.schema.json`** dit la ligne du canal en JSON Schema (draft-07, `version: "1.0"`).
+  `tests/unit/contracts.py` (`signal_schema_from_code`) le reconstruit depuis les constantes de
+  l'admission, et le test exige les deux égaux, annotations à part. Un second test passe chaque
+  échantillon, et chaque échantillon modifié par une trentaine de cas limites, au schéma et à
+  l'admission : ils disent la même chose. Seule exception, ce que la watch sait à sa lecture : le
+  moment autour de maintenant, ses techniques, les espaces de sa config. Le schéma prend la ligne,
+  et ses descriptions le disent. Une limite connue : un motif JSON Schema se lit par `re.search`
+  en Python, et `$` y prend une fin de ligne finale (`"a\n"`), que `fullmatch` refuse. Aucun
+  écrivain du dépôt n'en écrit. Une autre : le `json` de Python lit `NaN` et `Infinity`, que le
+  schéma admet comme nombres et que l'admission refuse (une durée, un moment non finis). Aucun
+  écrivain du dépôt n'en écrit non plus.
+- **Gothmog** reste hors du contrat (Q6.1) : sa doc et son émetteur le disent, ses lignes ne portent
+  pas le champ.
+- **La table et les échantillons** : la ligne `1.0` de `tests/contracts/signaux/empreintes.json`
+  est réécrite. L'empreinte voit désormais le nom du champ, ce qu'un absent vaut et les majeurs lus.
+  Deux échantillons s'ajoutent : `annatar-ctr3.jsonl`, les lignes de l'émetteur d'aujourd'hui (un
+  test exige les mêmes clés que ce qu'il écrit), et `annatar-ctr3.bornes.json`, le format à sa
+  borne (absent, `1`, `1.0` admis ; `2`, `0`, `true`, `"1"`, `null` refusés). Ceux de 0.6.14, sans le
+  champ, restent : ils doivent toujours passer. Le numéro reste `1.0` (Q12).
+
 **Le total** : de 13 à 15 jours de travail, environ 37 mutants. L'écart vient de deux lots : CTR4 (3 jours
 sans surprise, 4 si l'image d'Annatar ou le parseur résistent) et CTR5 (4 jours, 5 si les défauts des
 crochets demandent des cartes ou des lignes de console neuves).

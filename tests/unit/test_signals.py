@@ -81,6 +81,24 @@ def test_emit_writes_jsonl(tmp_path, monkeypatch):
     assert data["context"]["scenario"] == "azure-ransomware-vm"
 
 
+def test_every_line_carries_the_contracts_major(tmp_path):
+    """CTR3 (#1360): Annatar writes the signal contract's major (the major only: Q2.1) in each line,
+    an integer; the Signal it returns, the envelope, does not grow a field."""
+    import dataclasses
+
+    from eregion_core.signals import SIGNAL_FORMAT, SIGNAL_FORMAT_FIELD
+    emitter = SignalEmitter(run_id="r1", scenario_name="s", scenario_mitre="T1486", target=TARGET,
+                            resource_id=RESOURCE_ID, runs_dir=tmp_path)
+    returned = [emitter.emit(event="attack_started", raw_signal={"attack_time": 1.0}),
+                emitter.emit(event="detection_missed")]
+    lines = [json.loads(line) for line in (tmp_path / "r1_signals.jsonl").read_text().splitlines()]
+    assert [line[SIGNAL_FORMAT_FIELD] for line in lines] == [SIGNAL_FORMAT[0]] * 2 == [1, 1]
+    assert all(type(line[SIGNAL_FORMAT_FIELD]) is int for line in lines)
+    assert all(SIGNAL_FORMAT_FIELD not in dataclasses.asdict(sig) for sig in returned)
+    assert [{k: v for k, v in line.items() if k != SIGNAL_FORMAT_FIELD} for line in lines] == \
+        [dataclasses.asdict(sig) for sig in returned]
+
+
 def test_emit_multiple_events_append(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 

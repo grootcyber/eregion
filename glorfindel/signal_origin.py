@@ -27,6 +27,13 @@ defender a query of its own, an IP to block or an attribution. Anything else —
 too, no longer emitted since SEC3), a run id that is not a plain name — is refused: logged,
 counted (~/.glorfindel/channel_refusals.json), never decided.
 
+The line carries its contract's major (CTR3, #1360; docs/design/contrats-publics.md, §3.2):
+`signal_format`, written by Annatar. Absent, it reads FORMAT_ABSENT — a line of an Annatar from
+before CTR3, of exactly the shape 1.0 froze; another major than this watch's (FORMAT_MAJORS) is
+refused, said, counted, before anything else of the line is read (`format_refusal`).
+`glorfindel respond` reads a file's fields by the same admission (`admit_local`), and keeps the
+defender's own entries apart (LOCAL_EVENTS).
+
 `recovery_complete` lifts an isolation without a human. Only Glorfindel's own path emits it:
 `glorfindel restore --wait` builds it and answers it in its own process; written for later,
 it goes to ~/.glorfindel/recovery_signals/, a directory no injector mounts (docker-compose.yml).
@@ -48,6 +55,7 @@ import threading
 from pathlib import Path
 
 from eregion_core import runs_layout
+from eregion_core.signals import SIGNAL_FORMAT, SIGNAL_FORMAT_FIELD
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +88,20 @@ _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 SEVERITIES = ("critical", "high", "medium", "low")
 _SIGNAL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,199}")
 _RESOURCE_TYPE = re.compile(r"[A-Za-z][A-Za-z0-9._/-]{0,79}")
+
+# CTR3 (#1360): the contract's number a line carries, its major only (Q2.1). Absent: FORMAT_ABSENT, for
+# ever 1 — the lines written before CTR3 are of the shape 1.0 froze; refusing them would lose, counted
+# but never decided, the detections of an Annatar image not yet rebuilt, and gain nothing. The majors
+# this watch reads: FORMAT_MAJORS. Another is refused, closed: this watch cannot know what it says.
+FORMAT_ABSENT = 1
+FORMAT_MAJORS = (SIGNAL_FORMAT[0],)
+
+# CTR3 (Q5.1): what `glorfindel respond` takes, beside the channel's events, from a file the operator
+# names — the defender's own entries, which the channel always refuses: a `detection` (or its
+# `detection_timeout`) written by hand (README, « Manual signal injection »; scripts/simulate_annatar.py)
+# and the `recovery_complete` `glorfindel restore` writes (vouched for only when read from
+# RECOVERY_SIGNALS_DIR: glorfindel/cli.py, `respond`).
+LOCAL_EVENTS = ("detection", "detection_timeout", "recovery_complete")
 
 _LOCK = threading.Lock()
 _REFUSED: dict[str, int] = {}
@@ -235,12 +257,41 @@ def form_refusal(clean: dict) -> str:
     return ""
 
 
-def admit(data: dict, now: float | None = None, known=None, workspaces=None) -> Admission:
-    """The line as the watch may take it from runs/, or why it is refused. Never raises.
-    `now`: the moment an attack_time is bounded around (default: the clock); `known`: the
-    techniques the watch knows (default: `known_techniques`); `workspaces`: the configured
-    workspace ids, lowercased (default: `configured_workspaces`)."""
-    event = str((data or {}).get("event") or "")
+def format_refusal(data: dict) -> str:
+    """Why a line's contract major is refused (CTR3), or "" when this watch reads it: absent, it is
+    FORMAT_ABSENT; present, an integer (a JSON number, 1 or 1.0 — never true, nor "1") of
+    FORMAT_MAJORS. Never raises."""
+    value = data.get(SIGNAL_FORMAT_FIELD, FORMAT_ABSENT) if isinstance(data, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (
+            isinstance(value, float) and not value.is_integer()):
+        return f"{SIGNAL_FORMAT_FIELD} is not a major number ({str(value)[:20]!r})"
+    if int(value) not in FORMAT_MAJORS:
+        return (f"{SIGNAL_FORMAT_FIELD} {int(value)}: this watch reads the signal format "
+                f"{', '.join(str(m) for m in FORMAT_MAJORS)} only — update Glorfindel")
+    return ""
+
+
+def _shape_refusal(clean: dict) -> str:
+    """Why a line's run id, resource id, gravity, signal id or resource type is refused, or ""."""
+    run_id = clean["context"].get("run_id")
+    if run_id not in (None, "") and not (isinstance(run_id, str) and _RUN_ID.fullmatch(run_id)
+                                         and ".." not in run_id):
+        return f"identifiant de run invalide ({str(run_id)[:40]!r})"
+    if not isinstance(clean["resource_id"], str):
+        return "resource_id n'est pas une chaîne"
+    why = form_refusal(clean)
+    return why
+
+
+def admit_fields(data: dict) -> Admission:
+    """The line's format, event, fields and forms as the channel admits them: `admit` without its
+    bounds (the moment, the durations, the workspace, the technique). Never raises."""
+    if not isinstance(data, dict):
+        return Admission(None, refused="the line is not a JSON object")
+    why = format_refusal(data)
+    if why:
+        return Admission(None, refused=why)
+    event = str(data.get("event") or "")
     if event not in CHANNEL_EVENTS:
         why = ("n'est accepté que de `glorfindel restore`, jamais du canal runs/"
                if event == "recovery_complete" else
@@ -248,20 +299,59 @@ def admit(data: dict, now: float | None = None, known=None, workspaces=None) -> 
         return Admission(None, refused=f"« {event[:60] or '?'} » {why}")
     fields = _FIELDS[event]
     clean = {k: data.get(k, "") for k in _TOP}
-    dropped = [k for k in data if k not in _TOP and k not in fields]
+    dropped = [k for k in data if k not in _TOP and k not in fields and k != SIGNAL_FORMAT_FIELD]
     for part in ("raw_signal", "context"):
         given = data.get(part) if isinstance(data.get(part), dict) else {}
         clean[part] = {k: given[k] for k in fields[part] if k in given}
         dropped += [f"{part}.{k}" for k in given if k not in fields[part]]
-    run_id = clean["context"].get("run_id")
-    if run_id not in (None, "") and not (isinstance(run_id, str) and _RUN_ID.fullmatch(run_id)
-                                         and ".." not in run_id):
-        return Admission(None, refused=f"identifiant de run invalide ({str(run_id)[:40]!r})")
-    if not isinstance(clean["resource_id"], str):
-        return Admission(None, refused="resource_id n'est pas une chaîne")
-    why = form_refusal(clean)
+    why = _shape_refusal(clean)
     if why:
         return Admission(None, refused=why)
+    return Admission(clean, CHANNEL_EVENTS[event], dropped=dropped)
+
+
+def admit_local(data: dict) -> Admission:
+    """What `glorfindel respond` takes of one line of a file the operator names (CTR3, Q5.1).
+
+    A line of the channel's events: its fields by the channel's admission (`admit_fields`: the same
+    format, fields and forms, an unknown field ignored and said in `dropped`). Apart, the defender's
+    own entries (LOCAL_EVENTS), which the channel refuses: the same format and forms, an unknown
+    top-level field ignored, their raw_signal and context, the defender's, kept whole; `what` is
+    "local". The admission's bounds stay the channel's: they hold what a writer of runs/ may start in
+    the watch, which never reads this file (the moment and the durations are bounded again by the
+    search, agent.resolve_attack_started). Whether a recovery_complete is vouched for depends on where
+    it was read (`in_recovery_dir`), never on this. Anything else is refused. Never raises."""
+    event = str(data.get("event") or "") if isinstance(data, dict) else ""
+    if event not in LOCAL_EVENTS:
+        adm = admit_fields(data)
+        if adm.signal is None and isinstance(data, dict) and event not in CHANNEL_EVENTS \
+                and not format_refusal(data):
+            return Admission(None, refused=(f"event {event[:60] or '?'!r} is neither an injector's "
+                                            f"({', '.join(CHANNEL_EVENTS)}) nor the defender's "
+                                            f"({', '.join(LOCAL_EVENTS)})"))
+        return adm
+    why = format_refusal(data)
+    if why:
+        return Admission(None, refused=why)
+    clean = {k: data.get(k, "") for k in _TOP}
+    for part in ("raw_signal", "context"):
+        clean[part] = dict(data[part]) if isinstance(data.get(part), dict) else {}
+    dropped = [k for k in data if k not in _TOP and k not in ("raw_signal", "context", SIGNAL_FORMAT_FIELD)]
+    why = _shape_refusal(clean)
+    if why:
+        return Admission(None, refused=why)
+    return Admission(clean, "local", dropped=dropped)
+
+
+def admit(data: dict, now: float | None = None, known=None, workspaces=None) -> Admission:
+    """The line as the watch may take it from runs/, or why it is refused. Never raises.
+    `now`: the moment an attack_time is bounded around (default: the clock); `known`: the
+    techniques the watch knows (default: `known_techniques`); `workspaces`: the configured
+    workspace ids, lowercased (default: `configured_workspaces`)."""
+    adm = admit_fields(data)
+    if adm.signal is None:
+        return adm
+    clean, event = adm.signal, adm.signal["event"]
     if event == "attack_started" and "attack_time" in clean["raw_signal"]:
         why = attack_time_refusal(clean["raw_signal"]["attack_time"], now=now)
         if why:
@@ -282,7 +372,7 @@ def admit(data: dict, now: float | None = None, known=None, workspaces=None) -> 
     if not isinstance(ttp, str) or ttp not in (known_techniques() if known is None else known):
         return Admission(None, refused=(f"technique « {str(ttp)[:24]} » inconnue de la watch (ni son "
                                         "catalogue, ni ses règles) : aucune détection ni appel au modèle"))
-    return Admission(clean, CHANNEL_EVENTS[event], dropped=dropped)
+    return adm
 
 
 def refuse(data: dict, why: str, source: str = "", count: int = 1) -> None:

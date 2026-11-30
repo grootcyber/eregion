@@ -13,8 +13,13 @@ from dataclasses import dataclass, field
 # watch admits of a line of the runs/ channel — the envelope below and glorfindel/signal_origin.py's
 # events, fields, forms and bounds. MAJOR.MINOR, its own, never Eregion's version. Frozen at the
 # release 1.0.0 (Q12): until then the fingerprint table (tests/contracts/signaux/) is rewritten,
-# the number stays 1.0. Read by no code yet — the lines carry no number (CTR3).
+# the number stays 1.0. CTR3 (#1360): Annatar writes its major in every line (SIGNAL_FORMAT_FIELD, the
+# major only: Q2.1); the watch reads a line without it as 1 — a line of an Annatar from before CTR3,
+# of exactly the shape frozen — and refuses, says and counts a major it does not read
+# (glorfindel/signal_origin.py, `format_refusal`). Gothmog's lines are out of the contract and carry
+# no number (Q6.1).
 SIGNAL_FORMAT = (1, 0)
+SIGNAL_FORMAT_FIELD = "signal_format"
 
 _TTP_SEVERITY: dict[str, str] = {
     "T1486": "critical",    # Data Encrypted for Impact (ransomware)

@@ -1,0 +1,170 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/grootcyber/eregion/schemas/signal.schema.v1.json",
+  "title": "Eregion signal line v1",
+  "version": "1.0",
+  "description": "One line of the runs/ channel (runs/annatar/<run_id>_signals.jsonl), as Glorfindel's watch admits it (CTR3; docs/design/contrats-publics.md, §3.2). The code is the source: glorfindel/signal_origin.py (admit) and eregion_core/signals.py (SIGNAL_FORMAT); tests/unit/test_contracts.py holds this schema equal to it. A field this schema does not name is ignored, never refused. What only the watch knows when it reads the line is no schema's: attack_time lies within 2 h back and 5 min ahead of the moment it is read, the technique (ttp) is one of its catalogue or rules, a detection_missed's workspace_id is one of its config. Gothmog's lines (runs/gothmog/) are out of this contract.",
+  "type": "object",
+  "required": [
+    "event",
+    "ttp"
+  ],
+  "properties": {
+    "signal_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9._:-]{0,199})?$",
+      "description": "`<run_id>_<event>`: absent, null or empty, or of this form."
+    },
+    "timestamp": {
+      "description": "When the line was written: not read by the admission's forms."
+    },
+    "provider": {
+      "description": "The cloud: not read by the admission's forms."
+    },
+    "resource_id": {
+      "type": "string",
+      "description": "The VM the line names."
+    },
+    "resource_type": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^(?:[A-Za-z][A-Za-z0-9._/-]{0,79})?$",
+      "description": "A plain word (vm, azure_vm, Microsoft.Compute/virtualMachines): absent, null or empty, or of this form."
+    },
+    "ttp": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The technique: one the watch knows (its catalogue, its rules), never empty."
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "",
+        null
+      ],
+      "description": "One of the gravities the injectors write, or absent."
+    },
+    "event": {
+      "enum": [
+        "attack_started",
+        "detection_missed"
+      ],
+      "description": "attack_started: the watch runs its own rule for the technique; detection_missed: a rule proposal, a card."
+    },
+    "raw_signal": {
+      "description": "The event's fields (allOf below); any other is ignored. Not an object: read as empty."
+    },
+    "context": {
+      "description": "The event's fields (allOf below); any other is ignored. Not an object: read as empty."
+    },
+    "signal_format": {
+      "type": "integer",
+      "enum": [
+        1
+      ],
+      "description": "The contract's major (MAJOR only: Q2.1). Absent, it reads 1: a line written before CTR3. Another major is refused, said and counted."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "const": "attack_started"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "raw_signal": {
+            "properties": {
+              "attack_time": {
+                "type": "number"
+              },
+              "detection_timeout_s": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 3600
+              },
+              "detection_max_s": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              }
+            }
+          },
+          "context": {
+            "properties": {
+              "run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^(?!.*\\.\\.)(?:[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$"
+              },
+              "scenario": {}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "const": "detection_missed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "raw_signal": {
+            "properties": {
+              "failed_query": {},
+              "detection_source": {},
+              "detection_hints": {}
+            }
+          },
+          "context": {
+            "properties": {
+              "run_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^(?!.*\\.\\.)(?:[A-Za-z0-9][A-Za-z0-9._-]{0,127})?$"
+              },
+              "scenario": {},
+              "workspace_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "detection_timeout_s": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 3600
+              },
+              "failed_query": {}
+            }
+          }
+        }
+      }
+    }
+  ]
+}
