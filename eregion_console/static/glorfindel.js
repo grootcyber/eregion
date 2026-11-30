@@ -636,6 +636,10 @@ function _doorNote(s) {
   const base = 'font-size:8px;font-weight:600;padding:0 4px;border-radius:3px;flex-shrink:0;border:1px solid var(--border)';
   return ` <span style="${base};color:${chip.color}" title="${_attr(lines.join('\n'))}">⚑ ${chip.label}${n ? ' · ' + n : ''}</span>`;
 }
+// DOS6 (#1320): the dossier of the isolation, its line at a glance in the title of a chip (dossier_card.js).
+function _dossierBadge(s) {
+  return typeof _dossierChip === 'function' ? _dossierChip(s) : '';
+}
 
 // Last meaningful lines of a CLI run (release / reset print the rules still in place).
 function _cliTail(text, n = 4) {
@@ -3066,7 +3070,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     restoreInfo ? `<span class="badge restoring" style="font-size:9px">🔄 RESTORING · ${_attr(restoreInfo.elapsed_label)}</span>` : '',
     ...states.filter(s => s.type === 'isolated').map(s =>
       `<span class="badge isolated" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
-           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}`),
+           ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}`),
     ...(blocks.length > 1 ? [_blocksSummary(blocks, resource_id)] : blocks.map(s =>
       `<span class="badge blocked" style="font-size:9px${!isExpanded ? ';cursor:pointer' : ''}"
            ${!isExpanded ? `${_on('click', 'showIsolationModal', vm_name)}` : ''}>BLOCKED ${_attr(s.ip)} · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}`)),
@@ -3120,7 +3124,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
     let corrBtn = '';
     if (a.action === 'isolate_vm' && isIsolated) {
       const s = states.find(s => s.type === 'isolated');
-      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}` : '';
+      badge   = s ? `<span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}` : '';
       corrBtn = `<button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px;margin-left:auto">↩️ Release</button>`;
     } else if (a.action === 'block_suspicious_ip' && isBlocked) {
       // The latest decision keeps its row; the blocks are all said, never the first one alone
@@ -3156,7 +3160,7 @@ function _renderAssetNode(resource, vmEscs, detEscs, restoreByVm) {
   if (isIsolated && !coveredByDec.has('isolate_vm')) {
     const s = states.find(s => s.type === 'isolated');
     fallbackRows.push(`<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}
+      <span class="badge isolated" style="font-size:9px;cursor:default">ISOLATED · ${age(s?.since)}</span>${_scopeNote(s)}${_nicNote(s, vm_name)}${_doorNote(s)}${_dossierBadge(s)}
       <button class="action danger" ${_on('click', 'confirmRelease', vm_name)} style="font-size:9px;padding:2px 7px">↩️ Release</button>
     </div>`);
   }
@@ -4866,9 +4870,11 @@ function _cardBody(e, vmName) {
     ? `<div style="color:var(--dim);font-size:10px;line-height:1.5;margin-top:3px">${_attr(e.explanation)}</div>` : '';
   // ENQ5b: the enquiry's hypotheses (enquiry_card.js), when the cycle had one.
   const enquiry = typeof _enquiryNote === 'function' ? _enquiryNote(e) : '';
+  // DOS6: the dossier of its isolation (dossier_card.js), its line at a glance, its facts folded under it.
+  const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${explanation}${enquiry}${_executedDetail(e)}`;
+    ${explanation}${enquiry}${dossier}${_executedDetail(e)}`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays
@@ -5426,6 +5432,7 @@ const ACTIONS = {
   judgeHypothesis, acceptLesson,                  // ENQ6a: a verdict on a hypothesis, a lesson of the client's layer (enquiry_card.js)
   _glowNsgVms,
   stop() {},                                      // only keeps the click from the element around
+  dossierFold(id) { if (typeof id === 'string' && typeof _dossierFold === 'function') _dossierFold(id); },   // DOS6: kept unfolded across redraws
   ackAllAndClose(ids) { doAckAll(ids); closeModal(); },
   snapshotAndClose(vm) { doSnapshot(vm); closeModal(); },
   approveRuleAndClose(pid, id) { doApproveRule(pid, id); closeModal(); },
