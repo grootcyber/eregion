@@ -2965,6 +2965,34 @@ de harnais (MEM-H) et le run de bout en bout de Jonathan.
   `glorfindel report` lancé depuis la console compte la distance. Un restore lancé par `glorfindel
   restore` sur l'hôte, sous l'interrupteur, les range dans les clés.
 
+### Avant et après un run au banc (DOC10)
+
+Les gestes qui entourent chaque run de bout en bout : ce sont ceux de Jonathan, depuis le poste.
+Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dans ce dépôt.
+
+- **Avant** :
+  - `make orodruin-start` : la VM d'Orodruin démarre (`az vm start`), puis **Orodruin se met à jour
+    lui-même** : la dernière release, vérifiée, si son image est plus ancienne (OI3). La mise à jour
+    demande `ORO_SSH_FINGERPRINT` (`make orodruin-fingerprint`) ; `NO_UPDATE=1` démarre sans elle.
+  - `az vm start` de la VM cible du banc, éteinte entre deux sessions :
+    `az vm start -g <groupe-du-banc> -n <vm-cible>`, ou `make celebrimbor-start VM=<nom>`, qui le lance
+    pour cette VM seule.
+- **Après** : `make orodruin-stop`, qui désalloue la VM d'Orodruin entre deux sessions.
+- **Aucun SSH sur les VM du banc** : on agit dans une VM par Run Command (`az vm run-command invoke …
+  --command-id RunShellScript --scripts '<commande>'`), par l'agent de la VM, sans IP publique
+  (`README.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
+  ([`banc-t1486.md`](banc-t1486.md)).
+- **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git) : on l'édite
+  là, à la main, sans jamais l'afficher ni le copier. `make imladris-push` l'envoie vers Imladris
+  (`~/eregion/.env`, lu par docker compose), avec la config, après l'avoir vérifié (`host_env.py --check`).
+  Le push remplace le fichier entier : une ligne écrite sur Imladris seul serait écrasée au push suivant.
+- **La sortie d'une extension** (une CustomScript, celle d'auditd par exemple) se lit dans `statuses`,
+  pas dans `substatuses` ; `az vm extension show` ne la rend pas (relevé au banc le 27/11, ENQ5c) :
+  ```zsh
+  az vm get-instance-view -g <groupe-du-banc> -n <vm-cible> \
+    --query "instanceView.extensions[?name=='<nom>'].statuses[].message" -o tsv
+  ```
+
 ### L'enquête en production : l'interrupteur, le run de bout en bout (ENQ5b)
 
 `docs/design/enquete-raisonnee.md` §5, §6, §7, §9.4 ; [`raisonnement.md`](raisonnement.md) §10.4.
@@ -3000,7 +3028,8 @@ celui de MEM2 (§9.4 : un seul run, un même commit de `main`, les deux interrup
   nouveau seulement si `loop` revient (au plus 30 jours par objet).
 
 **Le modop du run de bout en bout** (un geste de Jonathan ; ses appels sont payants, sur le budget des
-exercices du disjoncteur, 2 $ par campagne et 5 $ par jour).
+exercices du disjoncteur, 2 $ par campagne et 5 $ par jour). Il s'entoure des gestes d'« Avant et après
+un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodruin éteint après.
 
 1. **Le commit.** Un même commit de `main` qui porte ENQ5b et MEM2b (§9.4). Sur le poste, la porte de
    release verte sur ce commit (CI6) ; noter son hash.
