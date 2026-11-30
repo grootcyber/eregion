@@ -241,11 +241,13 @@ def _gives_a_shell(prog: str, args: list[str], command: str) -> bool:
     return False
 
 
-def sensitive(command: str, extra=()) -> str | None:
-    """What makes this command sensitive (a shipped category, or the config's text), or None."""
+def sensitive(command: str, extra=(), skip=()) -> str | None:
+    """What makes this command sensitive (a shipped category, or the config's text), or None. `skip`: shipped
+    categories not read — only the gate's motif passes one (PRT3c: « logs », for journalctl's narrow form); ADM1's
+    cards never do."""
     text = command[:_COMMAND_READ]
     for name, rx in _SENSITIVE:
-        if rx.search(text):
+        if name not in skip and rx.search(text):
             return name
     if root_shell(text):
         return "root_shell"

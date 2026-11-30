@@ -907,6 +907,16 @@ briques:
     issue: 1308
     doc: docs/glorfindel.md
 
+  - id: g-porte-journal-etroit
+    composant: glorfindel
+    poste: g-decider
+    nom: "The gate admits the journal's vacuum under its narrow form only, each value above a floor (a day, 10M, two files): it has a motif when the rest of the line holds, and is proposed after three false alarms; the bench's real line, from the admin's cron in its home, stays a card by the limit of the working directory, and the bench's client layer sets it aside already; no unit, under the floor, another option, an argument, a repeated option or another directory stays a card; the client's sensitive list still holds, and the expected-sudo cards do not change"
+    etat: main
+    release: "0.7"
+    lots: [PRT3c]
+    issue: 1353
+    doc: docs/glorfindel.md
+
   - id: g-budget-sans-trou
     composant: glorfindel
     poste: g-decider

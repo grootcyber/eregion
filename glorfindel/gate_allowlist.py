@@ -24,7 +24,16 @@ construction: what is not listed is refused, in doubt.
   carries a character of the shell (``;|&$`<>(){}'"\\!~``);
 - **an option's value** never starts with « - » and never holds « : », « @ » or « = »; one that names a file or a
   directory (``tar -f``, ``-C``, ``--file``; ``cp -t``; ``pg_dump -f``; ``mysqldump -r``…) is an allowed path, never
-  relative. ``journalctl`` is not listed: its vacuum is in ADM1's « logs », never excepted (Jonathan, 30/11).
+  relative.
+- **``journalctl``**, under its narrow form only (PRT3c, #1353; Jonathan, 30/11, « forme étroite + plancher »;
+  `journal_vacuum`): right under ``/usr/bin`` or ``/bin``; only ``--vacuum-time=``, ``--vacuum-size=``,
+  ``--vacuum-files=`` and ``--rotate``, each at most once, a value given with ``=`` only, at least one
+  ``--vacuum-*``; no argument, no other option (neither ``--file``, ``--directory``, ``-D``, ``-M``, ``--root`` nor
+  ``--image``). A floor on each value: ``--vacuum-time=`` an integer and one of systemd's units (`TIME_UNITS`, read
+  in ``man systemd.time``), at least one day; ``--vacuum-size=`` an integer and ``K``, ``M``, ``G`` or ``T``, at least
+  10M; ``--vacuum-files=`` an integer, at least 2. No unit, under the floor, unreadable: no motif. An exception holds
+  the exact line: replaying it erases only what the next pass would have erased; a degenerate value
+  (``--vacuum-time=1s``) would erase everything, hence the floor.
 """
 from __future__ import annotations
 
@@ -52,6 +61,29 @@ _PATH = re.compile(r"/[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*/?")
 _REMOTE = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9._-]*:(/.*)")
 _NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]*")
 _SHELL_CHARS = set(";|&$`<>(){}'\"\\!~")
+
+# journalctl's narrow form (PRT3c): its directories (never /usr/sbin nor /sbin), its options, the floor.
+JOURNAL_DIRS = ("/usr/bin", "/bin")
+JOURNAL_VACUUM = ("vacuum-time", "vacuum-size", "vacuum-files")
+# systemd's time units (man systemd.time), in microseconds; « μs » is not ASCII, and the message is (gate_exceptions).
+# A month is 2 629 800 s (systemd's USEC_PER_MONTH, « 30.44 days »), a year 365.25 days; « m » is a minute,
+# « M » a month.
+_S = 1_000_000
+TIME_UNITS = {**dict.fromkeys(("usec", "us"), 1), **dict.fromkeys(("msec", "ms"), 1000),
+              **dict.fromkeys(("seconds", "second", "sec", "s"), _S),
+              **dict.fromkeys(("minutes", "minute", "min", "m"), 60 * _S),
+              **dict.fromkeys(("hours", "hour", "hr", "h"), 3600 * _S),
+              **dict.fromkeys(("days", "day", "d"), 86400 * _S),
+              **dict.fromkeys(("weeks", "week", "w"), 7 * 86400 * _S),
+              **dict.fromkeys(("months", "month", "M"), 2_629_800 * _S),
+              **dict.fromkeys(("years", "year", "y"), 31_557_600 * _S)}
+SIZE_UNITS = {"K": 1024, "M": 1024 ** 2, "G": 1024 ** 3, "T": 1024 ** 4}
+TIME_FLOOR = 86400 * _S                 # one day
+SIZE_FLOOR = 10 * 1024 ** 2             # 10M
+FILES_FLOOR = 2
+_TIME = re.compile(r"([0-9]{1,12})([A-Za-z]+)")
+_SIZE = re.compile(r"([0-9]{1,12})([KMGT])")
+_COUNT = re.compile(r"[0-9]{1,12}")
 
 
 @dataclass(frozen=True)
@@ -107,6 +139,7 @@ PROGRAMS: dict[str, Spec] = {
                long_valued=_f("max-depth")),
     "df": Spec("measures the file systems, runs nothing", flags="hTPia",
                long_flags=_f("human-readable", "print-type", "portability", "local")),
+    "journalctl": Spec("vacuums the journal, runs nothing: its narrow form only, with a floor (`journal_vacuum`)"),
     "find": Spec("walks a tree; never -exec, -execdir, -ok, -okdir, -delete nor -fprint: it runs and writes nothing"),
     "pg_dump": Spec("dumps a PostgreSQL database to a file, runs nothing", flags="cCOxvsw", valued="UhpdFfZnNtTj",
                     names=True, paths="f", long_paths=_f("file"),
@@ -235,6 +268,37 @@ def _options(args: list[str], spec: Spec) -> bool:
             and all(_argument(w, spec) for w in words))
 
 
+def _floor(option: str, value: str) -> bool:
+    """A vacuum's value at its floor or above: a time with its unit, at least a day; a size with its unit, at least
+    10M; a count of files, at least 2. Anything else — no unit, an unknown one, a sign, a blank — is no motif."""
+    if option == "vacuum-time":
+        m = _TIME.fullmatch(value)
+        return m is not None and m[2] in TIME_UNITS and int(m[1]) * TIME_UNITS[m[2]] >= TIME_FLOOR
+    if option == "vacuum-size":
+        m = _SIZE.fullmatch(value)
+        return m is not None and int(m[1]) * SIZE_UNITS[m[2]] >= SIZE_FLOOR
+    return _COUNT.fullmatch(value) is not None and int(value) >= FILES_FLOOR
+
+
+def journal_vacuum(command: str) -> bool:
+    """Is this the narrow form of journalctl's vacuum, each value at its floor? (module docstring)"""
+    words = command.split(" ")
+    folder, _, name = words[0].rpartition("/")
+    if folder not in JOURNAL_DIRS or name != "journalctl":
+        return False
+    seen: set[str] = set()
+    for word in words[1:]:
+        option, eq, value = word[2:].partition("=") if word.startswith("--") else ("", "", "")
+        if word == "--rotate":
+            option = "rotate"
+        elif not eq or option not in JOURNAL_VACUUM or not _floor(option, value):
+            return False                        # an argument, another option, a value without « = »: no motif
+        if option in seen:
+            return False                        # an option given twice: no motif
+        seen.add(option)
+    return any(o in seen for o in JOURNAL_VACUUM)
+
+
 def admitted(command: str) -> bool:
     """May this sudo command have a motif? (module docstring)"""
     words = command.split(" ")
@@ -246,4 +310,6 @@ def admitted(command: str) -> bool:
         return False
     if name == "find":
         return _find(words[1:])
+    if name == "journalctl":
+        return journal_vacuum(command)
     return _options(words[1:], PROGRAMS[name])
