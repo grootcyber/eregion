@@ -681,7 +681,11 @@ CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
   dans les champs ignorés. La recherche du moment d'un restore (`attack_moment`) passe par la même
   admission.
 - **`glorfindel respond`** lit les champs par la même admission (`admit_local`, `admit_fields`). Un
-  champ inconnu est ignoré et dit ; il levait. Un événement qui n'est ni d'un injecteur ni du
+  champ inconnu est ignoré et dit. Un champ de tête inconnu levait ; les sous-champs de `raw_signal`
+  et de `context` d'un `attack_started` étaient lus, et ne le sont plus : sa requête, sa source et
+  son espace de travail (`detection_query`, `detection_source`, `log_analytics_workspace_id`) sont
+  toujours ceux d'une règle chargée, `respond` compris. Une `detection` écrite à la main garde son
+  `raw_signal`. Un événement qui n'est ni d'un injecteur ni du
   défenseur est refusé et dit ; il passait au modèle. Les entrées du défenseur, que le canal refuse,
   sont gardées à part (`LOCAL_EVENTS`) : `detection` et `detection_timeout`, écrites à la main (le
   README, `scripts/simulate_annatar.py`), et `recovery_complete`. Leurs `raw_signal` et `context`
@@ -699,7 +703,9 @@ CTR5 les déclare, puis réécrit la ligne `1.0` de la table.
   moment autour de maintenant, ses techniques, les espaces de sa config. Le schéma prend la ligne,
   et ses descriptions le disent. Une limite connue : un motif JSON Schema se lit par `re.search`
   en Python, et `$` y prend une fin de ligne finale (`"a\n"`), que `fullmatch` refuse. Aucun
-  écrivain du dépôt n'en écrit.
+  écrivain du dépôt n'en écrit. Une autre : le `json` de Python lit `NaN` et `Infinity`, que le
+  schéma admet comme nombres et que l'admission refuse (une durée, un moment non finis). Aucun
+  écrivain du dépôt n'en écrit non plus.
 - **Gothmog** reste hors du contrat (Q6.1) : sa doc et son émetteur le disent, ses lignes ne portent
   pas le champ.
 - **La table et les échantillons** : la ligne `1.0` de `tests/contracts/signaux/empreintes.json`

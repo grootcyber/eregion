@@ -192,6 +192,18 @@ def test_respond_keeps_the_defenders_entries_apart(event):
     assert signal_origin.admit_local({**data, "signal_id": "a/b"}).signal is None
 
 
+def test_respond_admits_the_recovery_complete_glorfindel_restore_writes():
+    """The very line `glorfindel restore` builds and keeps in the defender's directory: admitted whole
+    by `respond` — a form that changed one day would hold the release, and this says it."""
+    from glorfindel import cli
+    built = cli._build_recovery_signal(VM, {"recovery_point_time": "2026-11-30T00:00:00Z",
+                                            "run_command_neutralized": True, "replay_vectors": ["x"],
+                                            "run_command_refused": True}, 1120)
+    adm = signal_origin.admit_local(json.loads(json.dumps(built)))
+    assert adm.signal is not None and adm.dropped == [], adm.refused
+    assert {k: adm.signal[k] for k in built} == built
+
+
 @pytest.mark.parametrize("event", ["fault_started", "attack_adapted", "release_isolation", ""])
 def test_respond_refuses_what_is_neither_an_injectors_nor_the_defenders(event):
     adm = signal_origin.admit_local(_line(event))

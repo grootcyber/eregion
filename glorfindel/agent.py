@@ -347,7 +347,7 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
     """Poll the detection source for an attack_started signal and return the resolved signal.
 
     Detection config is resolved in priority order:
-    1. Fields in the signal's raw_signal (backward compat / explicit override)
+    1. Fields in raw_signal set in this process — never a file's: both admissions drop them (CTR3)
     2. Matching rule in glorfindel/rules/azure/detection_rules.yaml (primary source)
 
     Returns a signal with event='detection' (+ detection_time_s, detected_data) or
@@ -430,9 +430,9 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
     vm_rid = signal.get("resource_id") or ""
     # SEC-A4 (review R1): the row read by the keys the polled query proves. A line the watch takes
     # from runs/ never brings a query of its own (SEC3, SEC8: `signal_origin.admit` drops
-    # `detection_query`): the query is a loaded rule's, already proven at load. `respond <file>`
-    # does not go through the admission and keeps the file's `detection_query` — the operator's,
-    # never proven at load: its keys are read here, by the same reader. When none is proven, no row
+    # `detection_query`): the query is a loaded rule's, already proven at load. Since CTR3 `respond
+    # <file>` reads the file by the same admission (`signal_origin.admit_local`): its query is a
+    # loaded rule's too. Its keys are read here, by the same reader. When none is proven, no row
     # of it names the VM: each is pinned `unattributed`, and the attribution guard holds its
     # isolation and its block (SEC-A4b).
     from glorfindel.detection_rules import proven_keys
