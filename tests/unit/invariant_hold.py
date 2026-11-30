@@ -9,7 +9,8 @@ table is the reference (Q1, Jonathan's decision of 21/11):
   now on the other (anyone, for a perimeter pair) — on an NSG that governs the NIC;
 - **gone**: absent; present but refusing no longer what it must — turned into an allow (Q2: gone, as the
   code reads it), narrowed to a port or a protocol, aimed at an address its NIC no longer has —; or lying
-  on an NSG that no longer governs the NIC (its own NSG taken off it, the subnet's taken off the subnet: E7);
+  on an NSG that no longer governs the NIC (its own NSG taken off it, the subnet's taken off the subnet: E7) — a
+  perimeter pair, too, once its NSG is off the subnet it was laid on (RSM3b);
 - **bypassed**: intact, but a rule of someone else's evaluated before it lets through what it refuses —
   judged by the flows, the hold's intact rules evaluated first (`bypassed()` in the machine, L1V);
 - **unknown**: on an NSG the identity can't read (a role removed: `fake.unreadable`; one out of sight, I1S).
@@ -160,10 +161,15 @@ def block_pieces(m, vm: str, at_ack: bool = False) -> list[Piece]:
         # The pair holds the VM's NICs it governs: on its subnet, or carrying it as their own NSG (I5S). None
         # any more — the subnet's NSG taken off, or another put in its place (E7) — it holds nothing: gone.
         governed = frozenset(k for k, n in nics.items() if nsg in _chain(m, n))
+        # Nor once its NSG is off the subnet it was laid on — its VM's primary NIC's, which no rule of the machine
+        # moves —, whatever NIC of the VM that NSG still governs on another subnet (RSM3b: one NSG on two subnets,
+        # taken off one, was read held by the NIC behind it on the other, the first subnet's VMs reached).
+        home = m.fake.subnets.get(key(m._nics(vm)[0]["subnet"])) if nics else None
+        off_home = home is not None and key(home["nsg"] or "") != nsg
         for name, direction in ((entry["rule"], "inbound"), (f'{entry["rule"]}-out', "outbound")):
             if unreadable(m, nsg):
                 state = UNKNOWN
-            elif not refuses(_rule(m, nsg, name), direction, ATTACKER, None) or not governed:
+            elif not refuses(_rule(m, nsg, name), direction, ATTACKER, None) or not governed or off_home:
                 state = GONE
             else:
                 state = INTACT

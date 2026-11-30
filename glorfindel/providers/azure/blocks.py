@@ -18,7 +18,7 @@ from glorfindel.providers.azure.nsg import (
 from glorfindel.providers.azure.sdk import _enum_text
 from glorfindel.exposed_zone import mark as exposed_mark
 from glorfindel.providers.azure.turned import _waits_for
-from glorfindel.response.ids import _parse_vm_resource_id
+from glorfindel.response.ids import _parse_vm_resource_id, _same_id
 from glorfindel.response.policy import _first_line, PartialActionError, blockable_ip
 from glorfindel.response.pair_journal import note_pair_write
 from glorfindel.response.state import _clear_block_state, _load_block_entries, _save_block_state
@@ -366,8 +366,9 @@ class BlockMixin:
         nic_id = self._get_primary_nic_id(rg, vm_name)
         nsg_rg, nsg_name = self._get_subnet_nsg(nic_id)
         rule_name = self._block_rule_name(ip, vm_name, scope="vm")  # shared (no VM suffix)
+        seen: list = []                       # the subnet it protects, noted with it (RSM3b): the primary's
         try:
-            off = self._off_perimeter(rg, vm_name, nsg_rg, nsg_name)
+            off = self._off_perimeter(rg, vm_name, nsg_rg, nsg_name, seen=seen)
             off_ids, unread = {t["nic_id"].rstrip("/").lower() for t in off}, ""
         except Exception as exc:              # unknown: no NIC's own block taken off
             off, off_ids, unread = [], None, _first_line(exc)
@@ -397,8 +398,7 @@ class BlockMixin:
             vm_name, ip, resource_id,
             nsg=f"{nsg_rg}/{nsg_name}", nsg_scope="subnet", rule=rule_name, scoped=False,
             placements=kept if replace else None, threat_port=threat_port, alive=self._placement_alive(),
-            exposed=exposed,
-        )
+            exposed=exposed, subnet=next((t.get("subnet_id") for t in seen if _same_id(t["nic_id"], nic_id)), None))
         # A NIC off the perimeter's subnet is blocked only by its own block — as Azure reads
         # it, never as the state remembers it (a partial one, rules gone since).
         uncovered = [t["nic_short"] for t in off]

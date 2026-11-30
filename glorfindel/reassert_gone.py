@@ -160,18 +160,19 @@ def refused_elsewhere(connector, b: dict, scope: str) -> None:
 
 def checked(connector, rid: str, check) -> dict:
     """The check of an isolation or a block, or, its VM gone, what says so (`vm_gone`): asked only where
-    the check raised, could not conclude, or read rules gone without reading the VM's NICs
-    (`nics_unread`) — where the pass would say « non vérifiée », or write for it: its rules gone, a VM
-    deleted was put back, « le reposer a échoué : (ResourceNotFound) ». A check that read the NICs read
-    the VM: nothing more is asked (the cost of a pass that puts back is one read of each, as before)."""
-    from glorfindel.reassert import _missing
+    the check raised, could not conclude, or concluded without reading the VM's NICs (`nics_unread`) —
+    where the pass would say « non vérifiée », or write for it: its rules gone, a VM deleted was put back,
+    « le reposer a échoué : (ResourceNotFound) »; or say what it read on the placements alone: a rule turned
+    before the deletion, the VM gone was said « contourné », never gone (the machine's E8, RSM3b). A check
+    that read the NICs read the VM: nothing more is asked (the cost of a pass that puts back is one read of
+    each, as before)."""
     try:
         verification = check()
     except Exception:
         if _is_gone(connector, rid):
             return dict(GONE)
         raise
-    unsure = verification.get("verified") is None or (_missing(verification) and verification.get("nics_unread"))
+    unsure = verification.get("verified") is None or bool(verification.get("nics_unread"))
     if unsure and verification.get("method") != "dry_run" and _is_gone(connector, rid):
         return dict(GONE)
     return verification
@@ -224,6 +225,38 @@ def gone_released() -> None:
             _resolve(e["id"], note=LIFTED)
 
 
+def _off_reason(vm: str, ip: str, off: str, target: str, merged: bool, cause: str | None, sn: str) -> str:
+    """The words of a pair off its subnet, by its cause (RSM3b), in English (ENG1a): the subnet its entry notes
+    (`sn`) no longer carries its NSG — taken off, or another put there: the pair no longer holds for the VMs of
+    that subnet, whatever NIC of the VM it still governs elsewhere —, or the VM left that subnet, which still
+    carries it: it covers the others there still. An entry of an earlier version notes no subnet: the cause is
+    not known, said as the three it may be, and the subnet's other VMs said uncovered only on the first two —
+    RSM3's words, as they were."""
+    own = ", which has its own block rules, read apart" if merged else ""
+    tail = ("Glorfindel does not put it back, neither on that NSG nor on another without a decision. "
+            f"Block again: `glorfindel block {ip} {target} --scope subnet --yes`")
+    lift = f", or `--scope vm` for the VM alone; `glorfindel unblock {ip} {target} --yes` if this is wanted."
+    if cause in ("removed", "replaced"):
+        how = (f"its NSG {off} was taken off the subnet {sn} by the customer" if cause == "removed" else
+               f"the customer put another NSG than {off} on the subnet {sn}")
+        return (f"The perimeter rule of the block of {ip} ({vm}) is gone from the subnet {sn} it protects: {how}. "
+                f"That NSG no longer holds it for the VMs of {sn}" + (f"; {vm}{own}" if merged else "")
+                + f". Put {off} back on {sn}, or: {tail} (on the NSG {sn} carries today, if any){lift}")
+    if cause == "moved":
+        return (f"The perimeter rule of the block of {ip} ({vm}) is gone from {vm}{own}: the VM left the subnet "
+                f"{sn}, and its NSG {off}, still on {sn}, governs none of its NICs. It still covers the other VMs "
+                f"there. {tail} on its subnet of today{lift}")
+    return (f"La règle de périmètre du blocage de {ip} ({vm}) a disparu du sous-réseau de {vm} : son NSG {off} "
+            f"ne gouverne plus aucune carte de {vm} — ôté du sous-réseau par le client, remplacé par un autre, ou "
+            f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"
+            + (", qui a ses propres règles de blocage, lues à part" if merged else "")
+            + ". Ôté ou remplacé, ce NSG ne la fait plus tenir pour les autres VM du sous-réseau ; la VM déplacée, "
+            "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "
+            f"Remettre le NSG sur le sous-réseau, ou re-bloquer : `glorfindel block {ip} {target} --scope subnet "
+            "--yes` (sur le NSG que porte le sous-réseau aujourd'hui, s'il en a un), ou `--scope vm` pour la VM "
+            f"seule ; `glorfindel unblock {ip} {target} --yes` si c'est voulu.")
+
+
 def say_perimeter_off(vm: str, rid: str, ip: str, b: dict, v: dict, report: list[dict], ref: str = "") -> None:
     """The entry's perimeter pair read on an NSG that governs none of the VM's NICs (`perimeter_off`): said
     once per NSG on a card of the block — the NSG taken off its subnet, the subnet no longer covered by it,
@@ -249,18 +282,8 @@ def say_perimeter_off(vm: str, rid: str, ip: str, b: dict, v: dict, report: list
     if (mark or "").lower() == str(off).lower():
         return                                  # said for this NSG: its card, pending or acknowledged
     target = group_and_name(rid)
-    merged = bool(b.get("placements"))
-    # The cause is not read (the NSG's own subnets are not asked): said as the three it may be, and the
-    # subnet's other VMs said uncovered only on the first two (the review of RSM3).
-    reason = (f"La règle de périmètre du blocage de {ip} ({vm}) a disparu du sous-réseau de {vm} : son NSG {off} "
-              f"ne gouverne plus aucune carte de {vm} — ôté du sous-réseau par le client, remplacé par un autre, ou "
-              f"la VM a changé de sous-réseau. Elle ne couvre plus {vm}"
-              + (", qui a ses propres règles de blocage, lues à part" if merged else "")
-              + ". Ôté ou remplacé, ce NSG ne la fait plus tenir pour les autres VM du sous-réseau ; la VM déplacée, "
-              "elle les couvre encore. Glorfindel ne la repose pas, ni sur ce NSG ni sur un autre sans décision. "
-              f"Remettre le NSG sur le sous-réseau, ou re-bloquer : `glorfindel block {ip} {target} --scope subnet "
-              "--yes` (sur le NSG que porte le sous-réseau aujourd'hui, s'il en a un), ou `--scope vm` pour la VM "
-              f"seule ; `glorfindel unblock {ip} {target} --yes` si c'est voulu.")
+    reason = _off_reason(vm, ip, str(off), target, bool(b.get("placements")), v.get("perimeter_cause"),
+                         str(b.get("perimeter_subnet") or "").rstrip("/").rsplit("/", 1)[-1])
     # Its own type: a drift card of the same block (`verification_failed`, its VM rules gone too) and this
     # one are two cards — one type, the store folded one into the other, its words lost (`escalations.record`).
     # Closed in the write of the new one, never before it (L1A).

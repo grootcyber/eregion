@@ -124,16 +124,22 @@ def _off_card(vm: str) -> list[dict]:
     return _cards(vm, escalation_type="perimeter_off")
 
 
+@pytest.mark.parametrize("entry", ["noted", "earlier version"])
 @pytest.mark.parametrize("allow", [False, True], ids=["alone", "an allow there"])
 @pytest.mark.parametrize("how", ["off", "replaced"])
 @pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
 def test_a_perimeter_alone_on_an_nsg_taken_off_is_said_gone_never_bypassed_nor_another_subnet(
-        machine, allow, how, mode):
+        machine, allow, how, mode, entry):
     """A perimeter block alone, its subnet's NSG taken off (or another put in its place), an allow added there
     or not: one card of the block that names the NSG — never « contourné » (#1057), never « autre subnet » (M5,
-    #1036) —, nothing written, the subnet's new NSG left as it is; said once."""
+    #1036) —, nothing written, the subnet's new NSG left as it is; said once. Its entry notes the subnet it
+    protects (RSM3b): the card says the cause; an entry of an earlier version, without it, the three it may be."""
+    from glorfindel import actions
     m = machine(_net(subnet_nsg=[]), mode)
     m.block_perimeter(data=Script(WEB1, WEB1, None, False))
+    assert key(actions._load_block_entries(WEB1)[0]["perimeter_subnet"]) == _APP
+    if entry == "earlier version":
+        actions._update_block_entry(WEB1, ATTACKER, perimeter_subnet=None)
     m.customer_changes_subnet_nsg(data=Script(_APP, how))
     if allow:
         m._tamper_with_our_rule(Script("rogue", key(_SUBNET_NSG)))
@@ -144,8 +150,16 @@ def test_a_perimeter_alone_on_an_nsg_taken_off_is_said_gone_never_bypassed_nor_a
     (card,) = _cards(WEB1)
     assert card["action"] == "block_suspicious_ip" and card["escalation_type"] == "perimeter_off", card
     reason = card["reason"]
-    assert "rg-net/nsg-subnet" in reason and "a disparu du sous-réseau de web" in reason and "ne couvre plus web." in reason
-    assert "ou la VM a changé de sous-réseau" in reason and "la VM déplacée, elle les couvre encore" in reason
+    if entry == "noted":
+        assert check["perimeter_cause"] == {"off": "removed", "replaced": "replaced"}[how], check
+        assert "rg-net/nsg-subnet" in reason and "is gone from the subnet app it protects" in reason, reason
+        assert ("was taken off the subnet app" if how == "off" else "another NSG than rg-net/nsg-subnet") in reason
+        assert "no longer holds it for the VMs of app." in reason and "left the subnet" not in reason
+    else:
+        assert "perimeter_cause" not in check, check
+        assert "rg-net/nsg-subnet" in reason and "a disparu du sous-réseau de web" in reason
+        assert "ne couvre plus web." in reason and "ou la VM a changé de sous-réseau" in reason
+        assert "la VM déplacée, elle les couvre encore" in reason
     assert "autre subnet" not in reason and "contourné" not in reason and "ne couvre pas" not in reason
     assert f"glorfindel block {ATTACKER} rg-app1/web --scope subnet --yes" in reason
     assert not writes, writes
@@ -165,7 +179,7 @@ def test_a_merged_perimeter_on_an_nsg_taken_off_is_said_and_closes_when_it_is_ba
     m.customer_changes_subnet_nsg(data=Script(_APP, "off"))
     _, writes = _pass(m)
     (card,) = _off_card(WEB2)
-    assert "propres règles de blocage, lues à part" in card["reason"], card
+    assert "which has its own block rules, read apart" in card["reason"], card
     assert not writes and len(_cards(WEB2)) == 1
     assert actions._load_block_entries(WEB2)[0]["perimeter_off_said"] == "rg-net/nsg-subnet"
     m.customer_changes_subnet_nsg(data=Script(_APP, "back"))
@@ -205,15 +219,19 @@ def test_a_bypass_said_before_the_nsg_is_taken_off_closes(machine):
     assert [e["escalation_type"] for e in _cards(WEB1)] == ["perimeter_off"], [e["reason"] for e in _cards(WEB1)]
 
 
+@pytest.mark.parametrize("noted", [True, False], ids=["noted", "earlier version"])
 @pytest.mark.parametrize("entry", ["merged", "alone"])
-def test_an_unreadable_attachment_is_never_read_gone_nor_held(machine, monkeypatch, entry):
+def test_an_unreadable_attachment_is_never_read_gone_nor_held(machine, monkeypatch, entry, noted):
     """The subnet of the VM's NIC unreadable (a 429), the pair's NSG governing none of its NICs as read: whether it
     still governs the subnet is not known (A0) — `None`, never `perimeter_off` (gone), never `True` (held); no
-    card of the pair, nothing written."""
+    card of the pair, nothing written. Its entry noting the subnet it protects (RSM3b) or not, an earlier version's."""
+    from glorfindel.actions import _update_block_entry
     m = machine(_net(subnet_nsg=[], web_nic={"own": "tier"}))
     m.block_perimeter(data=Script(WEB2, WEB2, None, False))
     if entry == "merged":
         m.block(data=Script(WEB2, WEB2, None, 22))
+    if not noted:
+        _update_block_entry(WEB2, ATTACKER, perimeter_subnet=None)
     real = m.connector._subnet_nsg_of
 
     def subnet_of(nic):
@@ -252,16 +270,21 @@ def _merged_off(machine, how):
     return m, tier
 
 
+@pytest.mark.parametrize("entry", ["earlier version", "noted"])
 @pytest.mark.parametrize("defence", ["the write asks too", "the read alone"])
 @pytest.mark.parametrize("how", ["replaced", "off"])
-def test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg(machine, monkeypatch, how, defence):
+def test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg(machine, monkeypatch, how, defence, entry):
     """The review's finding 1: the VM's NICs unread at the check (a 429), its pair's NSG taken off or replaced,
     its own rules gone. The pair, where it lies unread, was read « at home » and put back on the subnet's NSG of
     the moment (nsg-subnet-b). Now the pair is unread (`pair_unread`, « rattachement illisible »), and neither
     time writes it: only the VM's own rules are put back, on nsg-tier. Measured with the write's own check
-    (`refused_elsewhere`) and without it: each guard holds alone."""
-    from glorfindel.actions import AzureConnector
+    (`refused_elsewhere`) and without it: each guard holds alone. An entry that notes the subnet its pair protects
+    (RSM3b) has that subnet read in its own right: the NSG off it is known, the pair off (`perimeter_off`), never
+    written either; an entry of an earlier version, without it, reads the pair unread, as before."""
+    from glorfindel.actions import AzureConnector, _update_block_entry
     m, tier = _merged_off(machine, how)
+    if entry == "earlier version":
+        _update_block_entry(WEB2, ATTACKER, perimeter_subnet=None)
     real_targets, real_verify, busy = m.connector._get_vm_nic_targets, m.connector.verify_block_ip, []
 
     def targets(*a, **k):
@@ -281,7 +304,10 @@ def test_nics_unread_at_the_check_never_put_the_pair_on_another_nsg(machine, mon
         if defence == "the read alone":
             mp.setattr(AzureConnector, "perimeter_nsg_now", None)      # a provider that cannot say
         check = verify(ATTACKER, WEB2)
-        assert check.get("pair_unread") and check.get("nics_unread") and "perimeter_off" not in check, check
+        if entry == "noted":
+            assert check.get("perimeter_off") and check.get("nics_unread") and "pair_unread" not in check, check
+        else:
+            assert check.get("pair_unread") and check.get("nics_unread") and "perimeter_off" not in check, check
         _, writes = _pass(m)
     assert writes and {e["nsg"] for e in writes} == {tier}, writes
 

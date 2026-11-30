@@ -298,12 +298,17 @@ def _save_block_state(
     vm_name: str, ip: str, resource_id: str,
     nsg: str = "", nsg_scope: str = "", rule: str = "", scoped: bool = True,
     placements: list | None = None, partial: bool = False, threat_port: int | None = None, alive=None,
-    exposed: dict | None = None,
+    exposed: dict | None = None, subnet: str | None = None,
 ) -> None:
     """`exposed` (SEC2c, glorfindel/exposed_zone.py `mark`): a block of the exposed zone — its zone, its
     deadline, who held the address —, kept with a new entry: a block written again (a retry, the
     reassertion's) keeps the deadline of its first write, and an Internet block stays one; written whole
-    over an unblock that failed or was cut off, it is a new episode, judged anew."""
+    over an unblock that failed or was cut off, it is a new episode, judged anew.
+
+    `subnet` (RSM3b): of a perimeter block (`scoped` False), the id of the subnet it protects — its primary
+    NIC's when it was laid —, noted `perimeter_subnet`: its pair is gone once its NSG is no longer there,
+    whatever NIC of the VM that NSG still governs elsewhere. Written again, the subnet of that write; one
+    unknown (None) leaves the entry without it, judged by RSM3's criterion, as an earlier version's."""
     from datetime import datetime, timezone
     # A file that can't be read is set aside first (SEC-H), as an isolation's: read as no entry
     # and written over, the blocks of the other addresses it held were lost — their rules left on
@@ -326,12 +331,15 @@ def _save_block_state(
             "partial": partial,
             "threat_port": threat_port,
             **({"exposed": exposed} if exposed else {}),
+            **({"perimeter_subnet": subnet} if subnet and not scoped else {}),
         })
     else:
         # The IP already recorded (a retry, another scope): merged, every rule known to unblock.
         # Written whole, it supersedes a failed or cut-off unblock: its marks go (L1B, #355).
         if not scoped:
-            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False)
+            prev.update(nsg=nsg, nsg_scope=nsg_scope, rule=rule, scoped=False, perimeter_subnet=subnet)
+            if not subnet:
+                prev.pop("perimeter_subnet", None)
         # An unblock's entry (failed, or cut off before its last write): only what is still on
         # Azure (`alive`, the provider's reading) — the rest the unblock took off (U7D's review).
         old = prev.get("placements") or []

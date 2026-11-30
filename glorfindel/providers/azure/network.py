@@ -9,7 +9,7 @@ from glorfindel.providers.azure.nsg import _nic_hash, _nic_mark, _rule_name
 from glorfindel.providers.azure.public_ips import public_ip_ids
 from glorfindel.providers.azure.quarantine import _is_quarantine_nsg
 from glorfindel.providers.azure.sdk import _finished, _is_not_found
-from glorfindel.response.ids import _parse_nic_resource_id, _parse_nsg_resource_id, _same_id
+from glorfindel.response.ids import _parse_nic_resource_id, _parse_nsg_resource_id, _same_id, _subnet_id_of
 from glorfindel.response.policy import _ERR_MAX, _first_line
 
 # A VM block's name before the VM was in it: the attacker's address alone (an older
@@ -208,6 +208,8 @@ class NetworkMixin:
                 "nic_has_nsg": bool(own_id),
                 "own_nsg_id": own_id,
                 "subnet_unreadable": subnet_unreadable,
+                # Its subnet and the NSG it carries, as read here: where a perimeter lies (RSM3b, `perimeter_cause`).
+                "subnet_id": _subnet_id_of(nic), "subnet_nsg": subnet_nsg,
                 # Its own NSG is its subnet's too: a plain-named block there may be a
                 # perimeter block — said so when it is left (ISU, #264).
                 **({"subnet_nsg_too": True} if own_id and subnet_nsg and tuple(
