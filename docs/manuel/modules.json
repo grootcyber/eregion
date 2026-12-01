@@ -407,7 +407,7 @@
    "version": "0.7",
    "nom": "the loop that learns",
    "etat": "publiee",
-   "derniere": "0.7.1",
+   "derniere": "0.7.2",
    "date": "2026-12-01",
    "resume": "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   },
@@ -1019,8 +1019,9 @@
    "composant": "glorfindel",
    "poste": "g-enqueter",
    "nom": "Enquiry startup messages in English: invalid settings identify the refused variable and learned states are reported as ineffective in fixed mode. Capture replays date the synthetic accepted lesson at each replay, and the harness rejects learned-state runs with precedents.",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENQ6c"
    ],
@@ -1140,8 +1141,9 @@
    "composant": "glorfindel",
    "poste": "g-decider",
    "nom": "The model budget's count written at the watch's start, with the bounds in force: the console never says “limit unknown” until the first call; a count that does not read is never written, the breaker never reopened by a start",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "LIM1"
    ],
@@ -2404,8 +2406,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The console API serves each watch-card title from the catalog shared with Discord",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "WTH1b"
    ],
@@ -2543,8 +2546,9 @@
    "composant": "glorfindel",
    "poste": "g-decider",
    "nom": "The watch reports an essential priority lost outside the signed queue, at startup or on reread, with an informational card for each affected name or pattern",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "PRI2c"
    ],
@@ -3026,8 +3030,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "Security hardening",
-   "etat": "main",
-   "release": "1.0",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "SEC-A3b"
    ],
@@ -3039,8 +3044,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "Security hardening",
-   "etat": "main",
-   "release": "1.0",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "SEC-A3c"
    ],
@@ -3052,8 +3058,9 @@
    "composant": "socle",
    "poste": "s-signer",
    "nom": "Security hardening",
-   "etat": "main",
-   "release": "1.0",
+   "etat": "livree",
+   "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "SEC-A3f"
    ],
@@ -3447,8 +3454,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "The dedicated test tenant has its own Terraform module, applied from its own window (a separate Microsoft account: no identity reaches both tenants): the audit workspace alone in its group, the Entra audit logs routed to it, the injector's application with its public certificate and one Graph consent per listed permission, the Lighthouse read for the watch, synthetic test identities; a guard refuses at plan an empty or equal tenant, a session or a subscription of another tenant, and the make targets refuse the real tenant's credentials before any terraform; the directory run mounts its certificate as a PKCS#12 bundle — Jonathan applies",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "TEN2b"
    ],
@@ -4543,8 +4551,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "GUARDRAILS compact at rest: a green guardrail on one row, its gauge and a number, a click for what it does; a line not green always open, never hidden behind a click",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "GRD3"
    ],
@@ -5664,8 +5673,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The order of the corroboration's gestures on Imladris said right: the reader role before the version, the source declared once it is deployed, since the version before refuses a section it does not know",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "DOC14a"
    ],
@@ -6219,8 +6229,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The manual opens on how it works: the diagram marks a model where the code calls one, the gate and learning among its stages; Glorfindel's flow under it, stage by stage; the rest folded",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "MAN4"
    ],
@@ -6302,8 +6313,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English, Imladris first part: deployment, status, CD installation, SSH, host checks, the model probe, published-image verification and harness attestation",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENG1h"
    ],
@@ -6315,8 +6327,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "Imladris CD reminders, checks and deployment notices in English",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENG1hb"
    ],
@@ -6328,8 +6341,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "Bench commands and reports in English, with a decimal point in timings",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENG1jb"
    ],
@@ -6341,8 +6355,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English, bench compatibility: the preflight reads deployed and latest releases from Imladris in both languages",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENG1j"
    ],
@@ -6454,8 +6469,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English for the Glorfindel CLI, manual actions, audit, readiness and restore",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.2",
    "lots": [
     "ENG1f"
    ],
