@@ -753,9 +753,18 @@ dépôt, `docs/manuel/modules.yaml`.
   - Une note seulement sur une brique livrée.
 - **Le format** : un sous-ensemble strict de YAML, lu sans bibliothèque (`make release` tourne sur
   `python3` seul), et un `modules.json` écrit par `make manuel`, que la page lit. Un YAML se lit mal sans
-  bibliothèque dans un navigateur, et la page n'en charge aucune. La page n'exécute que `manuel.js`, sous
-  une politique de contenu qui ne permet que `api.github.com` en plus d'elle-même. Elle n'écrit aucune
-  donnée lue comme du HTML.
+  bibliothèque dans un navigateur, et la page n'en charge aucune. La page n'exécute que `manuel.js` et
+  `flow.js`, sous une politique de contenu qui ne permet que `api.github.com` en plus d'elle-même. Elle
+  n'écrit aucune donnée lue comme du HTML.
+- **Ce que montre la page** (MAN4, #1403, décision de Jonathan du 30/11 : « How it works seul + le flux ») :
+  elle s'ouvre sur « How it works », le schéma d'ensemble puis « Inside Glorfindel », le flux du produit,
+  étape par étape ; le chantier, les vues éclatées et la frise sont repliés dans « Details ». Le schéma
+  marque un modèle là où le code en appelle un, et seulement là (`data-model`, le fichier que nomme
+  `docs/raisonnement.md` §1.2). Le flux est `docs/manuel/flow.json`, écrit à la main en anglais : **un lot
+  qui change une étape de Glorfindel** (ce qu'elle fait, un interrupteur, un appel au modèle) met à jour sa
+  brique de `flow.json` dans sa PR ; l'état de chaque partie (sur `main`, prévue) se lit dans le manuel par
+  ses lots, sans rien recopier. Un lot de sécurité n'y est jamais nommé : ce qui vient s'y dit « coming »,
+  sans ses lots. `tests/unit/test_manuel_flow.py` tient ces règles.
 
 ## Les fiches d'adoption (ADO2, #671)
 
