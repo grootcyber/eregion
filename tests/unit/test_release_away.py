@@ -687,8 +687,8 @@ def test_a_plain_reset_dry_run_never_says_clean(monkeypatch):
     f, c, own, q = _partial_left(monkeypatch, with_state=True)
     res = _cli(monkeypatch, c, "reset", WEB, "--dry-run")
     assert res.exit_code == 0, res.output
-    assert "clean" not in res.output and "DRY RUN — aucune modification" in res.output, res.output
-    assert "lever l'isolation" in res.output and _iso_on(f, q)
+    assert "clean" not in res.output and "DRY RUN — no changes made" in res.output, res.output
+    assert "lift isolation" in res.output and _iso_on(f, q)
 
 
 # REL068 (the 0.6.8 release gate): a block whose entry names an NSG the customer took off the subnet. The

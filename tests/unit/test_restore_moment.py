@@ -84,7 +84,7 @@ def test_the_console_proposes_the_card_s_first_detection_and_its_points(console,
     esc_id = _card()
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={esc_id}").json()
     assert d["source"] == "card" and d["before"] == _first_seen(esc_id) == d["moment"]
-    assert "l'attaque a commencé avant" in d["why"]
+    assert "The attack began earlier" in d["why"]
     assert [p["name"] for p in d["points"]] == ["rp-1", "rp-0"]
     # A moment given: the points before it, read only.
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={esc_id}&before=2026-10-28T12:00:00Z").json()
@@ -106,11 +106,11 @@ def test_the_console_proposes_the_exercise_s_moment_when_runs_gives_it(console, 
     # An exercise card of that run (SEC8): the channel gives its moment.
     drill = _card(source="exercise", exercise_run="20261029T100000Z")
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={drill}").json()
-    assert d["source"] == "exercise" and "attack_started de runs/annatar/20261029T100000Z_signals.jsonl" in d["why"]
+    assert d["source"] == "exercise" and "attack_started from runs/annatar/20261029T100000Z_signals.jsonl" in d["why"]
     escalations.resolve(drill)
     # A real card: the same line gives nothing — the card's first detection, and it is said.
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={_card()}").json()
-    assert d["source"] == "card" and "incident réel" in d["why"] and "le plus ancien des moments sûrs" in d["why"]
+    assert d["source"] == "card" and "real incident" in d["why"] and "earliest recorded time" in d["why"]
 
 
 def test_unreadable_points_are_said_and_the_restore_stays_possible(console, monkeypatch):
@@ -239,7 +239,7 @@ def _bot_restore(monkeypatch, ran, answer, moment=None):
 def test_the_bot_asks_the_moment_shows_the_points_then_runs_with_it(monkeypatch, ran, points):
     esc_id, thread, card, form, text = _bot_restore(monkeypatch, ran, (0, "✓ Restore job started."))
     assert form.moment.default == _first_seen(esc_id) and "first detection" in form.field.text
-    assert "l'attaque a commencé avant" in form.field.description
+    assert "The attack began earlier" in form.field.description
     assert "Points before this moment (read only)" in text and "2026-10-29T07:00:00+00:00" in text
     assert ran.args == [["restore", VM, "--yes", "--before", _first_seen(esc_id)]]
     stored = next(e for e in escalations.all_escalations() if e["id"] == esc_id)
@@ -361,7 +361,7 @@ def test_the_console_says_a_moment_after_the_isolation(console, points, monkeypa
                         lambda rid: {"isolated_at": "2026-10-28T06:00:00+00:00"})
     esc_id = _card()
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={esc_id}&before=2026-10-28T12:00:00Z").json()
-    assert "postérieur à l'isolation" in d["warning"]
+    assert "after the VM was isolated" in d["warning"]
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={esc_id}").json()
     assert d["before"] == "2026-10-28T06:00:00+00:00" and d["warning"] == ""      # the isolation, first
 

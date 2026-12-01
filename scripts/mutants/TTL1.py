@@ -38,9 +38,9 @@ MUTANTS = [
      "        import os\n        ttl_h = float(os.environ.get(\"GLORFINDEL_ISOLATION_TTL_H\") or \"4\")\n"),
     ("M5303", "`check-ttl` falls back to 4 h on a refused TTL instead of refusing it: escalates, code 0 "
      "(TTL1)", CLI,
-     "        console.print(f\"[bold red]TTL refusé[/bold red] — {_esc_markup(str(exc))} ; rien n'est escaladé.\")\n"
+     "        console.print(f\"[bold red]TTL refused[/bold red] — {_esc_markup(str(exc))}. No escalation recorded.\")\n"
      "        raise SystemExit(1)\n",
-     "        console.print(f\"[bold red]TTL refusé[/bold red] — {_esc_markup(str(exc))} ; rien n'est escaladé.\")\n"
+     "        console.print(f\"[bold red]TTL refused[/bold red] — {_esc_markup(str(exc))}. No escalation recorded.\")\n"
      "        ttl_h = _cfg.ISOLATION_TTL_H\n"),
     ("M5304", "`check-ttl --dry-run` returns before reading the TTL: a negative one passes, code 0 (TTL1)", CLI,
      "    from glorfindel import config as _cfg\n    try:\n        ttl_h = _cfg.isolation_ttl_h(ttl)",

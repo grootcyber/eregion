@@ -529,7 +529,7 @@ def test_a_vm_isolated_alone_still_gives_no_moment_to_a_restore(azure, posts):
     _respond(c, _ransomware(), "isolate_vm")
     assert len(_cards()) == 1 and restore_plan.card_of(WEB) is None
     before, why = _restore_before(WEB, None)
-    assert before == "" and "passer --before" in why
+    assert before == "" and "Pass --before" in why
     held = escalations.record("rule-x-0000j1j9", WEB, "restore_from_backup", "destructive_action", "à restaurer")
     assert restore_plan.card_of(WEB)["id"] == held
 

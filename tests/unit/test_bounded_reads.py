@@ -328,7 +328,7 @@ def test_respond_says_a_refused_signals_file_and_stops(tmp_path):
     os.mkfifo(fifo)
     result = _quick(lambda: CliRunner().invoke(cli, ["respond", str(fifo), "--dry-run"]), fifo)
     assert result.exit_code == 1
-    assert "refusé : un tube nommé — jamais lu" in result.output
+    assert "refused: un tube nommé — never read" in result.output
 
 
 # ── 5. A campaign's manifest (V-02) ─────────────────────────────────────────────────────────

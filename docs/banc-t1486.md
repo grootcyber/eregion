@@ -92,7 +92,7 @@ dépôt) ; les chiffres sont aussi sur #665.
   coupure des sessions, 304,2 s sous la quarantaine. La confiance de l'isolement : 75 % (82 % le 09/11).
 - **La restauration** : `restore_time` de 25 min 14 s, du point de 08:29:59 (le point propre de
   l'étape 2, au niveau du coffre, le plus récent avant T0). Le job Azure seul a duré 917 s. La
-  neutralisation a été faite avant (« ✓ Run Command neutralisée avant le restore »).
+  neutralisation a été faite avant (« ✓ Run Command neutralized before restore »).
 - **Au sens du README** (la détection, puis l'isolement, puis `restore_time`, sans le temps des
   décisions humaines) : 141,6 + 19,5 + 1514 = 1675,1 s, soit 27 min 55 s. Le 09/11 : environ
   33 min 57 ; le 09/06, sur l'ancienne architecture : 21 min 29 s.
@@ -267,8 +267,8 @@ commande. Le point à la demande est gardé 30 jours (`glorfindel/providers/azur
   gondolin.
 - **`--before` est obligatoire sur le poste.** Sans lui, la commande prend le moment de la carte en
   attente de la VM ; mais les cartes sont sur Imladris, pas sur le poste. Elle refuse alors, avant tout
-  appel à Azure (`glorfindel/cli.py:2287-2312`). *Vérifié à blanc* : « Moment de l'attaque inconnu
-  pour vm-celebrimbor-gondolin : aucune carte en attente de cette VM n'en donne un ». On lui donne
+  appel à Azure (`glorfindel/cli.py:2287-2312`). *Vérifié à blanc* : « Unknown attack time for
+  vm-celebrimbor-gondolin: no pending card for this VM provides one ». On lui donne
   le moment noté juste après le point propre (`AVANT`, étape 2) : le point le plus récent avant
   lui est celui-là. Un instantané qu'Imladris prendrait seul après l'isolement est postérieur, donc écarté.
 - **La neutralisation (SEC17)** se fait sur gondolin, par le principal qui restaure, avant
@@ -682,7 +682,7 @@ Azure (**non vérifiée**) :
 - « Using pre-attack recovery point: … », qui doit être le point de l'étape 2 ;
 - « Still restoring… », minute par minute ;
 - « ✓ Restore complete. restore_time: … » : **le noter** ;
-- « ✓ Run Command neutralisée avant le restore » ;
+- « ✓ Run Command neutralized before restore » ;
 - « --keep-isolated: VM stays isolated. » (`cli.py:1490-1518`).
 
 La VM est désallouée, ses disques remplacés, puis redémarrée. Elle reste isolée : le NSG est sur
@@ -709,7 +709,7 @@ place : la noter dans l'issue avec sa raison, puis suivre la suite de cette éta
 
 **Sans REC1 (0.5.8)**, ou après une telle carte : la levée humaine, ci-dessous.
 
-**Si la sortie disait « ⚠ Run Command non neutralisée »**, ne pas lever. Le disque restauré a pu
+**Si la sortie disait « ⚠ Run Command was not neutralized before restore »**, ne pas lever. Le disque restauré a pu
 rejouer le chiffrement au démarrage. Le lire d'abord, avec ton `az login` :
 
 ```zsh
@@ -830,7 +830,7 @@ Puis, sur Imladris :
 
 ```bash
 docker exec eregion-watch glorfindel list                                 # gondolin : ni ISOLATED ni BLOCKED
-docker exec eregion-war-room glorfindel reset vm-celebrimbor-gondolin --from-azure --dry-run   # « Aucune règle Glorfindel de vm-celebrimbor-gondolin sur ses NSG. »
+docker exec eregion-war-room glorfindel reset vm-celebrimbor-gondolin --from-azure --dry-run   # « No Glorfindel rules for vm-celebrimbor-gondolin on its NSGs. »
 docker exec eregion-watch glorfindel pending                              # les cartes de l'exercice jugées ou acquittées
 exit
 ```

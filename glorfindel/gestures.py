@@ -98,16 +98,16 @@ def direct_refusal(resource_id: str) -> str:
     name it — read the card, acknowledge it, then act on the VM it is about."""
     from glorfindel import approval
     if not approval.is_vm_id(resource_id):
-        return (f"{str(resource_id)[:80]} : pas une VM connue ici (ni découverte, ni tenue, ni d'une carte) "
-                "— son id complet : glorfindel list --ids (ce terminal seulement)")
+        return (f"{str(resource_id)[:80]}: unknown VM (not discovered, held or named on a card). "
+                "Use `glorfindel list --ids` in this terminal for its full ID.")
     if not approval.in_perimeter(resource_id):
-        return ("cette VM n'est pas du périmètre de la watch (ni découverte, ni isolée ou bloquée, ni d'une "
-                "carte en attente) : rien n'est fait")
+        return ("This VM is outside the watch perimeter (not discovered, isolated, blocked or named on a "
+                "pending card). No changes made.")
     anchored = [e for e in _pending_on(resource_id) if e.get("escalation_type") in ANCHORED_TYPES]
     if anchored:
         ids = ", ".join(str(e.get("id", ""))[:8] for e in anchored)
-        return (f"carte(s) {ids} ancrée(s) sur cette VM sans que la détection la nomme (AL1) : la lire, "
-                "l'acquitter (glorfindel ack <id>), puis agir sur la VM qu'elle concerne")
+        return (f"Card(s) {ids} are anchored to this VM, but the detection does not name it (AL1). "
+                "Read and acknowledge the card(s) (`glorfindel ack <id>`), then act on the VM concerned.")
     return ""
 
 
@@ -172,7 +172,7 @@ def _partial(action: str, resource_id: str, exc, record) -> dict:
     from glorfindel import escalations
     covered = list(getattr(exc, "covered", None) or [])
     failed = str(getattr(exc, "failed_nic", "") or "?")
-    why = (f"en partie seulement : {', '.join(covered) or 'aucune carte réseau'} couverte(s), {failed} en échec — "
+    why = (f"Partial action: covered {', '.join(covered) or 'no NICs'}, failed on {failed} — "
            f"{str(exc)[:300]}")
     result = {"status": f"{action}_partial", "partial": True, "covered": covered, "failed_nic": failed}
     verification = {"verified": False, "error": why}
@@ -183,7 +183,7 @@ def _partial(action: str, resource_id: str, exc, record) -> dict:
             pass
     escalations.record(signal_id=f"cli-{action}", resource_id=resource_id, action=action,
                        escalation_type="verification_failed",
-                       reason=f"Action '{action}' faite à la main, {why}", ttp="", severity="")
+                       reason=f"Manual action `{action}`: {why}", ttp="", severity="")
     return {"result": result, "verification": verification}
 
 
@@ -236,7 +236,7 @@ def zone_of(resource_id: str) -> tuple[str, str]:
     reader.start()
     reader.join(READ_TIMEOUT_S)
     if "tags" not in box and "error" not in box:
-        return "unreadable", f"pas de réponse en {READ_TIMEOUT_S:g} s"
+        return "unreadable", f"no response in {READ_TIMEOUT_S:g} s"
     try:
         if "error" in box:
             raise box["error"]
@@ -248,4 +248,4 @@ def zone_of(resource_id: str) -> tuple[str, str]:
         return "not_enrolled", verdict.reason
     if verdict.zone not in ZONES:
         return "unknown", verdict.zone
-    return verdict.zone, "ancien tag" if verdict.legacy else ""
+    return verdict.zone, "legacy tag" if verdict.legacy else ""

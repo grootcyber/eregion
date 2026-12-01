@@ -47,7 +47,7 @@ MUTANTS = [
      '_VARIABLE = r"""[^\\s"\',]+"""\n'),
     ("M4878", "glorfindel restore says the VM by its full id again: the subscription's id pasted with its "
      "output (IML1c)", CLI,
-     '            return f"{name} (groupe {parts[i + 1]})"\n',
+     '            return f"{name} (group {parts[i + 1]})"\n',
      '            return resource_id\n'),
     ("M4879", "the hint of a fire-and-forget restore gives the full id: the subscription's id on the "
      "terminal (IML1c)", CLI,

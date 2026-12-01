@@ -23,8 +23,8 @@ FUTURE_MARGIN_S = 300
 # RTZ1 (#923): a time written without its time zone is refused on the whole restore path, never
 # taken for UTC (nor for the host's local time): the moment chooses the point restored, and a zone
 # guessed wrong picks one after the attack began, or hours too early. What the refusal asks for.
-NO_ZONE = ("heure sans fuseau, jamais devinée — donner un instant ISO 8601 avec fuseau "
-           "(ex. 2026-11-19T14:05:00Z)")
+NO_ZONE = ("time without a time zone. Provide an ISO 8601 timestamp with a time zone "
+           "(e.g. 2026-11-19T14:05:00Z)")
 
 
 class NoTimeZone(ValueError):
@@ -47,29 +47,28 @@ def parse_moment(text, now: float | None = None) -> str:
     UTC; with one (`Z`, `+00:00`, `+01:00`), it is converted to UTC."""
     import time
     if not isinstance(text, str) or not text.strip():
-        raise ValueError("aucun moment donné")
+        raise ValueError("no timestamp provided")
     try:
         dt = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
         if dt.tzinfo is None:
-            raise NoTimeZone(f"{text[:60]!r} : {NO_ZONE}")
+            raise NoTimeZone(f"{text[:60]!r}: {NO_ZONE}")
         dt = dt.astimezone(timezone.utc)
         epoch = dt.timestamp()
     except NoTimeZone:
         raise
     except (ValueError, OverflowError, OSError):
-        raise ValueError(f"{text[:60]!r} : pas un instant ISO 8601 "
-                         "(ex. 2026-05-24T13:44:00+00:00)") from None
+        raise ValueError(f"{text[:60]!r}: not an ISO 8601 timestamp "
+                         "(e.g. 2026-05-24T13:44:00+00:00)") from None
     now = time.time() if now is None else now
     if epoch > now + FUTURE_MARGIN_S:
-        raise ValueError(f"{dt.isoformat()} est dans le futur : un instant avant le début de "
-                         "l'attaque est passé")
+        raise ValueError(f"{dt.isoformat()} is in the future. Provide a past time before the attack began.")
     return dt.isoformat()
 
 
 def _unzoned_card_why(esc: dict | None, text: str) -> str:
     """What a card whose time carries no zone is said to carry (RTZ1): by its short id, its text."""
     short = str((esc or {}).get("id") or "")[:8]
-    return f"la carte {short + ' ' if short else ''}porte {text[:60]!r} : {NO_ZONE}"
+    return f"card {short + ' ' if short else ''}has {text[:60]!r}: {NO_ZONE}"
 
 
 def card_moment(esc: dict | None) -> tuple[str, str]:
@@ -82,22 +81,22 @@ def card_moment(esc: dict | None) -> tuple[str, str]:
     except NoTimeZone:
         return "", _unzoned_card_why(esc, text)
     except ValueError as exc:
-        return "", f"l'heure de la carte ne se lit pas ({exc})"
+        return "", f"cannot read the card's timestamp ({exc})"
 
 
 def moment_warning(resource_id: str, before: str) -> str:
     """What to say of a moment after the VM's isolation (not refused: said), or ""."""
     loose = unzoned_isolation(resource_id)
     if loose:         # RTZ1: neither after nor before, its zone unknown — said, never guessed
-        return (f"l'état d'isolation de la VM porte {loose[:60]!r}, une heure sans fuseau : rien ne "
-                "dit si ce moment la précède")
+        return (f"The VM's isolation state has {loose[:60]!r}, a time without a time zone. "
+                "Cannot tell whether the proposed time precedes isolation.")
     isolated_at, text = isolation_time(resource_id)
     try:
         after = isolated_at is not None and datetime.fromisoformat(before).timestamp() > isolated_at
     except (ValueError, OverflowError, OSError):
         return ""
-    return (f"ce moment est postérieur à l'isolation de la VM ({text}) : l'attaque a commencé "
-            "avant, un point pris entre les deux l'a peut-être déjà" if after else "")
+    return (f"This time is after the VM was isolated ({text}). The attack began earlier, "
+            "and any recovery point between them may already contain the attack." if after else "")
 
 
 def _isolated_text(resource_id: str) -> str:
@@ -145,8 +144,8 @@ def exercise_moment(resource_id: str, runs_dir=None, run_id: str = "",
         return "", ""
     at, source = found
     return (datetime.fromtimestamp(at, tz=timezone.utc).isoformat(),
-            f"début de l'exercice sur cette VM : attack_started de runs/annatar/{source}, avant la "
-            "première détection de la carte")
+            f"start of the exercise on this VM: attack_started from runs/annatar/{source}, "
+            "before the card's first detection")
 
 
 def card_run(esc: dict | None) -> str:
@@ -193,18 +192,18 @@ def incident_start(resource_id: str) -> tuple[float | None, str]:
     card still pending moves it back: stricter, never past the incident."""
     loose = unzoned_isolation(resource_id)
     if loose:
-        return None, f"l'état d'isolation de la VM porte {loose[:60]!r} : {NO_ZONE}"
+        return None, f"the VM's isolation state has {loose[:60]!r}: {NO_ZONE}"
     isolated_at, isolated = isolation_time(resource_id)
     esc = card_of(resource_id)
     first = _first_seen(esc) if esc else float("inf")
     if first == float("-inf"):
         return None, card_moment(esc)[1]
     if first != float("inf") and (isolated_at is None or first < isolated_at):
-        return first, (f"première détection de la carte en attente "
+        return first, (f"first detection of the pending card "
                        f"({datetime.fromtimestamp(first, tz=timezone.utc).isoformat()})")
     if isolated_at is not None:
-        return isolated_at, f"isolation de la VM ({isolated})"
-    return None, "ni isolation ni carte en attente pour dater l'incident"
+        return isolated_at, f"VM isolation ({isolated})"
+    return None, "no isolation or pending card to date the incident"
 
 
 def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
@@ -221,7 +220,7 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
     loose = unzoned_isolation(resource_id)
     if loose:            # RTZ1: the earliest safe moment can't be told — asked, never guessed
         return {"before": "", "source": "", "no_zone": loose[:60],
-                "why": f"l'état d'isolation de la VM porte {loose[:60]!r} : {NO_ZONE}"}
+                "why": f"the VM's isolation state has {loose[:60]!r}: {NO_ZONE}"}
     # RTZ1, review: a pending card of this VM whose time carries no zone — the card clicked, or an
     # earlier one beside it (`card_of` sorts it first) — may date the attack before all the others:
     # no moment is proposed from a later card, nor from the isolation, on any face.
@@ -243,22 +242,21 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
                                      not_after=datetime.fromisoformat(before).timestamp())
         if found:
             return {"before": found, "source": "exercise", "why": why}
-    note = ((f" ; aucune ligne attack_started du run {run} admise avant elle" if read_runs else
-             f" ; runs/ non lu pour le run {run} (le temps a manqué)") if run else
-            " ; incident réel : aucune ligne de runs/ n'en donne le moment") if esc else ""
+    note = ((f"; no attack_started entry from run {run} admitted before the first detection" if read_runs else
+             f"; runs/ not read for run {run} (ran out of time)") if run else
+            "; real incident: no entry in runs/ dates it") if esc else ""
     isolated_at, isolated = isolation_time(resource_id)
     if before and isolated_at is not None and isolated_at < datetime.fromisoformat(before).timestamp():
         return {"before": datetime.fromtimestamp(isolated_at, tz=timezone.utc).isoformat(), "source": "card",
-                "why": (f"le plus ancien des moments sûrs : isolation de la VM ({isolated}), avant la "
-                        "première détection de la carte — l'attaque a commencé avant, reculer si "
-                        "elle a commencé plus tôt" + note)}
+                "why": (f"earliest recorded time: VM isolation ({isolated}), before the card's first detection. "
+                        "The attack began earlier. Choose an earlier time if needed" + note)}
     if before:
         return {"before": before, "source": "card",
-                "why": ("le plus ancien des moments sûrs : première détection de la carte — "
-                        "l'attaque a commencé avant, reculer si elle a commencé plus tôt" + note)}
+                "why": ("earliest recorded time: the card's first detection. "
+                        "The attack began earlier. Choose an earlier time if needed" + note)}
     return {"before": "", "source": "",
-            "why": "moment de l'attaque inconnu : le donner"
-                   + (f" (VM isolée depuis {isolated}, l'attaque a commencé avant)" if isolated else "")}
+            "why": "unknown attack time: provide one"
+                   + (f" (VM isolated since {isolated}, the attack began earlier)" if isolated else "")}
 
 
 def points_before(resource_id: str, before: str, connector=None) -> list[dict]:

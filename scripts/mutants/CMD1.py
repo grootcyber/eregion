@@ -48,13 +48,13 @@ MUTANTS = [
      '                                                record=None, signal_id=f"cli-{action}",\n'),
     ("M5212", "read-only credentials are found only at the write: the boundary says « a state file owned by "
      "root » (CMD1)", CLI,
-     '    if getattr(connector, "read_only", False):\n        raise click.ClickException("credentials en lecture',
-     '    if False:\n        raise click.ClickException("credentials en lecture'),
+     '    if getattr(connector, "read_only", False):\n        raise click.ClickException("Read-only credentials',
+     '    if False:\n        raise click.ClickException("Read-only credentials'),
     ("M5213", "the CLI resolves the held card of its gesture in silence: the human never reads it, nor checks "
      "before acknowledging (CMD1)", CLI,
-     "        console.print(f\"  [cyan]Carte {e['id'][:8]} en attente pour ce geste",
+     "        console.print(f\"  [cyan]Card {e['id'][:8]} remains pending for this action",
      "        __import__(\"glorfindel.escalations\").escalations.resolve(e[\"id\"]) or "
-     "console.print(f\"  [cyan]Carte {e['id'][:8]} en attente pour ce geste"),
+     "console.print(f\"  [cyan]Card {e['id'][:8]} remains pending for this action"),
     ("M5214", "`block --scope subnet` blocks the VM alone: the human's reach dropped (CMD1)", GESTURES,
      "        return connector.block_suspicious_ip(ip, resource_id, scope, False, port)\n",
      '        return connector.block_suspicious_ip(ip, resource_id, "vm", False, port)\n'),
@@ -84,8 +84,8 @@ MUTANTS = [
      "        if False:\n"),
     ("M5276", "the CLI's isolate never says whether a watch lives here: the cut it leaves running is "
      "followed by nobody, said held (CMD1, review)", CLI,
-     '                           drain_followed=None if watched else False)\n    _contained_said(out, "VM isolée"',
-     '                           drain_followed=None)\n    _contained_said(out, "VM isolée"'),
+     '                           drain_followed=None if watched else False)\n    _contained_said(out, "VM isolated"',
+     '                           drain_followed=None)\n    _contained_said(out, "VM isolated"'),
     ("M5277", "the gesture drops what the CLI knows of the watch here: the check reads the reassertion's "
      "setting only (CMD1, review)", GESTURES,
      "                                                drain_followed=drain_followed)\n",
@@ -113,8 +113,8 @@ MUTANTS = [
      '    if not dry_run and getattr(connector, "read_only", False):\n'),
     ("M5283", "the line to the watch's container gives `docker exec` without `-it`: the prompt reads an end "
      "of file, the gesture aborted (CMD1, review)", CLI,
-     '"conteneur (docker exec -it eregion-watch …).[/yellow]")',
-     '"conteneur (docker exec eregion-watch …).[/yellow]")'),
+     '"(`docker exec -it eregion-watch …`).[/yellow]")',
+     '"(`docker exec eregion-watch …`).[/yellow]")'),
     ("M5284", "a session cut no watch here rereads is said « the reassertion is off »: the wrong cause, the "
      "wrong remedy (CMD1, review)", POLICY,
      '                    "drain_followed": False, "error": DRAIN_UNWATCHED}\n',

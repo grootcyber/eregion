@@ -174,7 +174,7 @@ def test_run_names_its_report_and_before_wins(runs):
     ({"BENCH_RUN": "r-none"}, "aucun rapport du run r-none"),
     ({"BENCH_RUN": "r-bree"}, "ne visait pas"),
     ({"BENCH_BEFORE": "2027-01-01T00:00:00+00:00"}, "futur"),
-    ({"BENCH_BEFORE": "hier"}, "pas un instant"),
+    ({"BENCH_BEFORE": "hier"}, "not an ISO 8601 timestamp"),
 ])
 def test_no_moment_no_restore(runs, env, said):
     d, report = runs

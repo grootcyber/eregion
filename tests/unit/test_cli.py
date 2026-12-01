@@ -263,7 +263,7 @@ def test_reset_from_azure_says_what_it_could_not_settle(monkeypatch):
     monkeypatch.setattr("glorfindel.actions.AzureConnector", _Conn)
     result = CliRunner().invoke(cli.cli, ["reset", _FULL, "--from-azure", "--yes"])
     assert result.exit_code == 2
-    assert "glorfindel-orig-1234" in result.output and "Aucune règle" not in result.output
+    assert "glorfindel-orig-1234" in result.output and "No Glorfindel rules" not in result.output
 
 
 def _discovered(*rids):

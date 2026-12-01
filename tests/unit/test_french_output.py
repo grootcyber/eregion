@@ -437,3 +437,7 @@ def test_what_the_model_reads_back_of_response_is_unchanged():
                            "action": "isolate_vm", "reasoning": "r", "outcome": outcome})
     assert "sessions restées ouvertes : règles posées" in line and "coupure en attente, non suivie" in line
     assert hashlib.sha256(line.encode()).hexdigest() == MEMORY_LINE_SHA256
+
+
+def test_s5_only_counts_the_readiness_text_the_model_reads(counts):
+    assert {rel: n for rel, n in counts.items() if fo.surface_of(rel) == "S5"} == {"glorfindel/readiness.py": 8}

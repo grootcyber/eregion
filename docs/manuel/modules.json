@@ -6332,6 +6332,19 @@
     "CTR6"
    ],
    "doc": "docs/design/contrats-publics.md"
+  },
+  {
+   "id": "s-sortie-anglais-cli-gestes",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English for the Glorfindel CLI, manual actions, audit, readiness and restore",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1f"
+   ],
+   "issue": 1414,
+   "doc": "CONTRIBUTING.md"
   }
  ]
 }
