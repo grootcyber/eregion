@@ -12,6 +12,7 @@ holds the lock. No VM, no network, no Azure, no model.
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -278,8 +279,19 @@ def test_the_cli_says_its_usage_and_exits_2(capsys):
     assert "host_client_rules.py RULES.yaml H0_LAYER.yaml OUT.yaml" in capsys.readouterr().err
 
 
+@pytest.fixture
+def _glorfindel_log_level():
+    # main() quiets the "glorfindel" logger for the CLI: a test that calls it gives the level back,
+    # or a later test in the same process loses its warnings (test_reassert reads them by caplog).
+    logger = logging.getLogger("glorfindel")
+    level = logger.level
+    yield
+    logger.setLevel(level)
+
+
 @pytest.mark.parametrize("config", ["declared", "undeclared", "missing", "malformed", "unreadable"])
-def test_the_cli_reports_dedicated_binding_from_the_operator_config(tmp_path, capsys, config):
+def test_the_cli_reports_dedicated_binding_from_the_operator_config(tmp_path, capsys, config,
+                                                                     _glorfindel_log_level):
     path = tmp_path / "glorfindel-config.yaml"
     if config == "declared":
         _write(path, {"monitoring_backends": [
