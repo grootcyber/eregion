@@ -115,7 +115,7 @@ def get_pages(url: str, az=bs.az_json) -> dict:
     events, pages = [], 0
     while url and pages < MEASURE_PAGES:
         if not url.startswith(f"{ARM}/"):
-            raise Lev2Error("une page suivante hors d'Azure Resource Manager : refusée")
+            raise Lev2Error("Next page is outside Azure Resource Manager: refused")
         body = az(["rest", "--method", "get", "--uri", url]) or {}
         pages += 1
         events += list(body.get("value") or [])
@@ -128,11 +128,11 @@ def bench_vm(name: str, az=bs.az_json) -> dict:
     found = [v for v in (az(["vm", "list", "--query", "[].{name:name, id:id}"]) or [])
              if str(v.get("name") or "").lower() == name.lower()]
     if len(found) != 1:
-        raise Lev2Error(f"{len(found)} VM nommée(s) {name} : il en faut une seule")
+        raise Lev2Error(f"Found {len(found)} VM(s) named {name}, expected one")
     vm = az(["vm", "show", "--ids", found[0]["id"]]) or {}
     zone = str((vm.get("tags") or {}).get("eregion-zone") or "")
     if zone.lower() != "bench":
-        raise Lev2Error(f"{name} n'est pas du banc (eregion-zone={zone or 'absent'}) : refusé")
+        raise Lev2Error(f"{name} is outside the bench (eregion-zone={zone or 'absent'}): refused")
     return vm
 
 
@@ -183,7 +183,7 @@ def read_gestures(text: str) -> list[dict]:
             continue
         parts = line.split()
         if len(parts) < 2 or _epoch(parts[0]) is None or "/" not in parts[1]:
-            raise Lev2Error(f"geste illisible : {bs.scrub(line)[:80]}")
+            raise Lev2Error(f"Unreadable operation: {bs.scrub(line)[:80]}")
         out.append({"at": _epoch(parts[0]), "op": parts[1].lower(), "label": " ".join(parts[2:])})
     return out
 
@@ -199,12 +199,12 @@ def _kind(rid: str, t: dict) -> str:
     kind = _kind_of(_k(rid), _door_targets(t))
     if kind == "vm_child":
         rest = _k(rid)[len(_k(t["vm"])) + 1:].split("/")
-        return f"enfant de la VM ({rest[0]}{'/' + rest[-2] if len(rest) > 2 else ''})"
+        return f"VM child resource ({rest[0]}{'/' + rest[-2] if len(rest) > 2 else ''})"
     if kind is None:
         return elsewhere(rid, t)
-    return {"vm": "la VM", "disk": "un disque", "nic": "une carte", "nsg": "un NSG", "nsg_rule": "une règle de NSG",
-            "public_ip": "une IP publique", "identity": "une identité", "group": "le groupe",
-            "subnet": "le sous-réseau"}.get(kind, str(kind))
+    return {"vm": "the VM", "disk": "a disk", "nic": "a NIC", "nsg": "an NSG", "nsg_rule": "an NSG rule",
+            "public_ip": "a public IP", "identity": "an identity", "group": "the resource group",
+            "subnet": "the subnet"}.get(kind, str(kind))
 
 
 # The words a type may say, a closed list (review round 1: a pattern let a name of letters through,
@@ -235,23 +235,23 @@ def elsewhere(rid, t: dict) -> str:
     a closed list (_NAMESPACES, _TYPES), any other said `?`."""
     parts, mine = _k(rid).split("/"), _k(t["group"]).split("/")
     if len(parts) < 3 or parts[:2] != ["", "subscriptions"]:
-        return "une autre ressource (sans identifiant ARM)"
+        return "another resource (no ARM ID)"
     other_sub = parts[2] != mine[2]
     if "providers" not in parts[3:]:
         if len(parts) <= 3:
-            return "un autre abonnement" if other_sub else "l'abonnement de la VM"
-        return "un groupe d'un autre abonnement" if other_sub else "un autre groupe"
+            return "another subscription" if other_sub else "the VM's subscription"
+        return "a resource group in another subscription" if other_sub else "another resource group"
     i = len(parts) - 1 - parts[::-1].index("providers")
     words = [w if w in _NAMESPACES else "?" for w in parts[i + 1:i + 2]]
     words += [w if w in _TYPES else "?" for w in parts[i + 2::2]]
     what = "/".join(words) or "?"
     if other_sub:
-        where = "d'un autre abonnement"
+        where = "in another subscription"
     elif parts[3] == "providers":
-        where = "de l'abonnement de la VM"
+        where = "in the VM's subscription"
     else:
-        where = "du groupe de la VM, hors de la VM" if parts[:5] == mine[:5] else "d'un autre groupe"
-    return f"une autre ressource (`{what}`, {where})"
+        where = "in the VM's group, outside the VM" if parts[:5] == mine[:5] else "in another group"
+    return f"another resource (`{what}`, {where})"
 
 
 def window(gestures: list[dict], i: int) -> tuple[float, float]:
@@ -286,17 +286,21 @@ def failure_said(events: list[dict]) -> str:
         status = str(props.get("statusCode") or (e.get("subStatus") or {}).get("value") or "?").strip()
         code = error_code(props.get("statusMessage")) or "?"
         if _fold(e.get("operationId")) in refused:
-            verdict = "refus de la plateforme, écarté"
+            verdict = "platform refusal, excluded"
         elif _refused(e):
-            verdict = ("refus de la plateforme, mais son opération compte : un autre de ses événements "
-                       "n'est pas le `Started` qui le précède (REC1b)")
+            verdict = ((
+                "platform refusal, but the operation counts: another event is not the preceding "
+                "`Started` (REC1b)"
+            ))
         elif _fold(status) == "conflict":
-            verdict = ("un échec, il compte : Glorfindel n'écarte un `Conflict` que sous le code "
-                       "`OperationNotAllowed` (REC1b)")
+            verdict = ((
+                "failure, counted: Glorfindel excludes a `Conflict` only with code "
+                "`OperationNotAllowed` (REC1b)"
+            ))
         else:
-            verdict = "un échec, il compte"
-        said.add(f"`{status}` `{code}` : {verdict}")
-    return " ; ".join(sorted(said))
+            verdict = "failure, counted"
+        said.add(f"`{status}` `{code}`: {verdict}")
+    return "; ".join(sorted(said))
 
 
 def error_code(message) -> str:
@@ -344,14 +348,15 @@ def report(d: Path, gestures_text: str) -> str:
     t = json.loads((d / "targets.json").read_text())
     gestures = read_gestures(gestures_text)
     rounds = load_rounds(d)
-    lines = ["# LEV2 au banc : H7, H9, H12", "",
-             f"{len(gestures)} geste(s), {len(rounds)} tour(s) de lecture. Aucun identifiant : des sortes de "
-             "ressources, des opérations, des durées.", ""]
+    lines = ["# LEV2 on the bench: H7, H9, H12", "",
+             f"{len(gestures)} operation(s), {len(rounds)} read round(s). Resource types, operations and timings only.", ""]
     # ── H7 and H12, gesture by gesture
-    lines += ["## Les gestes (H7, H12)", "",
-              "| Geste | Opération | Lu | Ressource de l'événement (H7) | Par quelle lecture | Statuts | "
-              "Un échec : son statut, son code, ce qu'il compte | "
-              "Latence de la première lecture (H12) | eventTimestamp − geste | submission − event |",
+    lines += ["## Operations (H7, H12)", "",
+              (
+                  "| Operation label | Operation | Seen | Event resource (H7) | Read by | Statuses | Failure "
+                  "status, code and treatment | First read latency (H12) | eventTimestamp − operation | "
+                  "submission − event |"
+              ),
               "|---|---|---|---|---|---|---|---|---|---|"]
     found_events: dict[int, list[tuple[dict, dict]]] = {}
     for gi, g in enumerate(gestures):
@@ -367,23 +372,20 @@ def report(d: Path, gestures_text: str) -> str:
                             first = _epoch(rec.get("fetched_at"))
         found_events[gi] = hits
         if not hits:
-            lines.append(f"| {bs.scrub(g['label'] or '—')} | `{g['op']}` | **non** | — | — | — | — | — | — | — |")
+            lines.append(f"| {bs.scrub(g['label'] or '—')} | `{g['op']}` | **no** | — | — | — | — | — | — | — |")
             continue
         kinds = sorted({_kind(e.get("resourceId"), t) for _, e in hits})
-        how = sorted({("exacte " + rec["what"]) if rec["how"] == "uri" else "groupe" for rec, _ in hits})
+        how = sorted({("exact " + rec["what"]) if rec["how"] == "uri" else "resource group" for rec, _ in hits})
         statuses = sorted({str((e.get("status") or {}).get("value") or "") for _, e in hits})
         ev = min(_epoch(e.get("eventTimestamp")) for _, e in hits)
         subm = [(_epoch(e.get("submissionTimestamp")) or 0) - (_epoch(e.get("eventTimestamp")) or 0)
                 for _, e in hits if e.get("submissionTimestamp")]
-        lines.append(f"| {bs.scrub(g['label'] or '—')} | `{g['op']}` | oui | {', '.join(kinds)} | {', '.join(how)} | "
-                     f"{', '.join(statuses)} | {failure_said([e for _, e in hits])} | "
-                     f"{bs.duration(first - g['at']) if first else '—'} | "
-                     f"{bs.duration(ev - g['at'])} | {bs.duration(max(subm)) if subm else '—'} |")
+        lines.append(f"| {bs.scrub(g['label'] or '—')} | `{g['op']}` | yes | {', '.join(kinds)} | {', '.join(how)} | {', '.join(statuses)} | {failure_said([e for _, e in hits])} | {bs.duration(first - g['at']) if first else '—'} | {bs.duration(ev - g['at'])} | {bs.duration(max(subm)) if subm else '—'} |")
     # ── H7: a Run Command v1 and its extension write
-    lines += ["", "## Une Run Command v1 écrit-elle aussi une extension ? (H7)", ""]
+    lines += ["", "## Does Run Command v1 also write an extension? (H7)", ""]
     v1 = [(gi, g) for gi, g in enumerate(gestures) if g["op"] == RUN_COMMAND_V1]
     if not v1:
-        lines.append("Aucune Run Command v1 notée.")
+        lines.append("No Run Command v1 recorded.")
     all_events = {json.dumps(e, sort_keys=True): e for rnd in rounds for rec in rnd for e in rec.get("events") or []}
     for gi, g in v1:
         callers = frozenset().union(*[_callers(e) for _, e in found_events[gi]]) if found_events[gi] else frozenset()
@@ -391,17 +393,17 @@ def report(d: Path, gestures_text: str) -> str:
         ext = [e for e in all_events.values() if _op(e) == EXTENSION_WRITE and _callers(e) & callers
                and abs((_epoch(e.get("eventTimestamp")) or 0) - at) <= SAME_MOMENT_S]
         said = ", ".join(sorted({_kind(e.get("resourceId"), t) for e in ext}))
-        lines.append(f"- {bs.scrub(g['label'] or 'Run Command v1')} : "
-                     + (f"**oui**, sous le même appelant, à moins de {SAME_MOMENT_S} s : {said}" if ext else
-                        "non : aucune écriture d'extension du même appelant au même moment"))
+        lines.append(f"- {bs.scrub(g['label'] or 'Run Command v1')}: "
+                     + (f"**yes**, by the same caller within {SAME_MOMENT_S} s: {said}" if ext else
+                        "no extension write by the same caller at the same time"))
     # ── H9: the exact filter, and the pages
-    lines += ["", "## Le filtre exact, et les pages (H9)", ""]
+    lines += ["", "## Exact filter and pagination (H9)", ""]
     children, pages, cut, errors = {}, {}, set(), []
     for rnd in rounds:
         for rec in rnd:
-            key = ("exacte " + rec["what"]) if rec["how"] == "uri" else "groupe"
+            key = ("exact " + rec["what"]) if rec["how"] == "uri" else "resource group"
             if rec.get("error"):
-                errors.append(f"{key} : {rec['error']}")
+                errors.append(f"{key}: {rec['error']}")
                 continue
             pages[key] = max(pages.get(key, 0), int(rec.get("pages") or 0))
             if rec.get("cut") or int(rec.get("pages") or 0) > BOUND:
@@ -413,14 +415,13 @@ def report(d: Path, gestures_text: str) -> str:
                     children.setdefault(key, set()).update(_kind(e.get("resourceId"), t) for e in other)
     if children:
         for key, kinds in sorted(children.items()):
-            lines.append(f"- la lecture {key} rend d'autres ressources que la sienne : {', '.join(sorted(kinds))} "
-                         "(le filtre n'est **pas exact**)")
+            lines.append(f"- Read {key} returned other resources: {', '.join(sorted(kinds))} (filter **not exact**)")
     else:
-        lines.append("- le filtre exact ne rend que sa ressource, jamais ses enfants (**exact**)")
+        lines.append("- The filter returned only the requested resource and no children (**exact**)")
     for key in sorted(pages):
-        lines.append(f"- {key} : {pages[key]} page(s) au plus" + (" — **au-delà de la borne de 20**" if key in cut else ""))
+        lines.append(f"- {key}: up to {pages[key]} page(s)" + (" — **over the 20-page limit**" if key in cut else ""))
     for e in sorted(set(errors)):
-        lines.append(f"- en échec : {bs.scrub(e)}")
+        lines.append(f"- Failed: {bs.scrub(e)}")
     return bs.scrub("\n".join(lines)) + "\n"
 
 
@@ -440,17 +441,19 @@ def main(argv: list[str] | None = None) -> int:
     a = parser.parse_args(argv)
     try:
         if a.cmd == "fetch":
-            refusal = bench_reader.code_session_refusal()
+            refusal = bench_reader.code_session_refusal(activity="bench measurement")
             if refusal:
-                raise Lev2Error(refusal.replace("l'identité de lecture du banc est", "la mesure au banc est"))
+                raise Lev2Error(refusal)
             if not bs.VM_NAME.fullmatch(a.vm):
-                raise Lev2Error("--vm : un nom de VM du banc")
+                raise Lev2Error("--vm: enter a bench VM name")
             since = a.since or datetime.now(timezone.utc).replace(minute=0, second=0).strftime("%Y-%m-%dT%H:%M:%SZ")
             if _epoch(since) is None:
-                raise Lev2Error("--since : une date ISO 8601")
+                raise Lev2Error("--since: use an ISO 8601 date")
             n = fetch(a.vm, Path(a.out), since, a.every, a.duration)
-            print(f"{n} tour(s) de lecture sous {a.out} (identifiants compris : ne pas les publier). "
-                  f"Puis : bench_lev2.py report --dir {a.out} --gestures <fichier>")
+            print((
+                f"{n} read round(s) in {a.out} (contains identifiers, keep private). Then run bench_lev2.py report"
+                f" --dir {a.out} --gestures <file>"
+            ))
         else:
             text = report(Path(a.dir), Path(a.gestures).read_text(encoding="utf-8"))
             if a.out:
@@ -458,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 sys.stdout.write(text)
     except (Lev2Error, OSError, ValueError) as e:
-        print(f"bench_lev2 : {bs.scrub(str(e))}", file=sys.stderr)
+        print(f"bench_lev2: {bs.scrub(str(e))}", file=sys.stderr)
         return 1
     return 0
 

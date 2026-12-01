@@ -74,16 +74,17 @@ def reader_dir(env: dict[str, str] | None = None) -> Path:
 
 # ── the guard ────────────────────────────────────────────────────────────────
 
-def code_session_refusal(env: dict[str, str] | None = None, cwd: str | None = None) -> str:
+def code_session_refusal(env: dict[str, str] | None = None, cwd: str | None = None, *,
+                         activity: str = "the bench read identity") -> str:
     """Why this is a code session, or ''. A lot's session carries EREGION_AGENT_SESSION (the
     repository's settings, SEC12) and works in .claude/worktrees/<lot>."""
     env = os.environ if env is None else env
     if env.get("EREGION_AGENT_SESSION"):
-        return ("une session de code (EREGION_AGENT_SESSION) : l'identité de lecture du banc est à la "
-                "session Banc seule (docs/sessions.md)")
+        return (f"Code session (EREGION_AGENT_SESSION): {activity} is reserved for the Bench session "
+                "(docs/sessions.md)")
     where = Path(cwd or os.getcwd()).resolve()
     if ".claude" in where.parts and "worktrees" in where.parts[where.parts.index(".claude"):]:
-        return f"le worktree d'un lot ({where}) : l'identité de lecture du banc est à la session Banc seule"
+        return f"Lot worktree ({where}): {activity} is reserved for the Bench session"
     return ""
 
 
@@ -96,14 +97,18 @@ def banc_session_refusal(env: dict[str, str] | None = None, cwd: str | None = No
     if refusal:
         return refusal
     if env.get("EREGION_BANC_SESSION") != "1":
-        return ("EREGION_BANC_SESSION n'est pas 1 : seule la session Banc s'en sert, lancée depuis son "
-                "dossier (docs/operations.md, « L'identité de lecture du banc (BRO1) »)")
+        return ((
+            "EREGION_BANC_SESSION is not 1: start the Bench session from its own directory "
+            "(docs/operations.md, “L'identité de lecture du banc (BRO1)”)"
+        ))
     own = reader_dir(env) / "az"
     cfg = env.get("AZURE_CONFIG_DIR", "")
     if not cfg or Path(cfg).expanduser().resolve() != own.expanduser().resolve():
-        return (f"AZURE_CONFIG_DIR n'est pas {own} : sans lui, un az nu de la session lit ton ~/.azure, ta "
-                "propre connexion. Le poser dans le .claude/settings.local.json de ~/eregion-banc/ "
-                "(docs/operations.md, « La remise à la session Banc »)")
+        return ((
+            f"AZURE_CONFIG_DIR must be {own}. Otherwise a plain az command uses your own login in ~/.azure. "
+            f"Set it in the Bench session's .claude/settings.local.json under ~/eregion-banc/ "
+            f"(docs/operations.md, “La remise à la session Banc”)"
+        ))
     return ""
 
 
@@ -112,13 +117,12 @@ def _private(path: Path, *, directory: bool) -> None:
     try:
         st = path.lstat()
     except FileNotFoundError:
-        raise ReaderError(f"{path} absent : make celebrimbor-reader-key, puis make celebrimbor-reader-profile")
+        raise ReaderError(f"{path} missing: run make celebrimbor-reader-key, then make celebrimbor-reader-profile")
     kind = stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode)
     if not kind or st.st_uid != os.getuid():
-        raise ReaderError(f"{path} : pas un {'dossier' if directory else 'fichier'} de l'utilisateur, refusé")
+        raise ReaderError(f"{path}: expected a {'directory' if directory else 'file'} owned by the user")
     if st.st_mode & 0o077:
-        raise ReaderError(f"{path} est lisible par d'autres ({stat.filemode(st.st_mode)}) : chmod "
-                          f"{'700' if directory else '600'}, refusé")
+        raise ReaderError(f"{path} is readable by other users ({stat.filemode(st.st_mode)}): run chmod {'700' if directory else '600'}")
 
 
 # ── the profile ──────────────────────────────────────────────────────────────
@@ -131,16 +135,16 @@ def parse_profile(text: str) -> dict[str, str]:
             continue
         key, sep, value = line.partition("=")
         if not sep or key not in PROFILE_KEYS or key in values:
-            raise ReaderError(f"profil : ligne refusée ({key or line[:40]!r})")
+            raise ReaderError(f"Profile: rejected line ({key or line[:40]!r})")
         values[key] = value
     missing = [k for k in PROFILE_KEYS if k not in values]
     if missing:
-        raise ReaderError(f"profil : {', '.join(missing)} manque")
+        raise ReaderError(f"Profile: {', '.join(missing)} is missing")
     for key in PROFILE_KEYS[:3]:
         if not GUID.fullmatch(values[key]):
-            raise ReaderError(f"profil : {key} n'est pas un GUID en minuscules")
+            raise ReaderError(f"Profile: {key} must be a lowercase GUID")
     if not WORKSPACE_ID.fullmatch(values["EREGION_BANC_WORKSPACE_RESOURCE_ID"]):
-        raise ReaderError("profil : EREGION_BANC_WORKSPACE_RESOURCE_ID n'est pas l'id ARM d'un workspace")
+        raise ReaderError("Profile: EREGION_BANC_WORKSPACE_RESOURCE_ID must be a workspace ARM ID")
     return values
 
 
@@ -149,11 +153,14 @@ def profile_from_output(raw: str) -> str:
     try:
         out = json.loads(raw)
     except json.JSONDecodeError:
-        raise ReaderError("la sortie de terraform n'est pas du JSON (terraform output -json bench_reader)")
+        raise ReaderError("Terraform output is not JSON (terraform output -json bench_reader)")
     if not isinstance(out, dict):
-        raise ReaderError("bench_reader est null : bench_reader_enabled = true, puis make celebrimbor-reader-up")
+        raise ReaderError((
+            "bench_reader is null: set bench_reader_enabled = true, then run make "
+            "celebrimbor-reader-up"
+        ))
     if out.get("role") != ROLE:
-        raise ReaderError(f"le rôle de la sortie n'est pas {ROLE} : refusé")
+        raise ReaderError(f"Unexpected role in the output: expected {ROLE}")
     text = "".join(f"{k}={out.get(f)}\n" for k, f in zip(PROFILE_KEYS, (
         "tenant_id", "client_id", "workspace_id", "workspace_resource_id")))
     parse_profile(text)
@@ -191,10 +198,10 @@ def parse_days(raw: str | None) -> int:
     if raw in (None, ""):
         return DAYS_DEFAULT
     if not re.fullmatch(r"[0-9]{1,3}", raw):
-        raise ReaderError(f"DAYS : un nombre de jours, 1 à {DAYS_MAX}")
+        raise ReaderError(f"DAYS: enter a day count from 1 to {DAYS_MAX}")
     days = int(raw)
     if not 1 <= days <= DAYS_MAX:
-        raise ReaderError(f"DAYS : {days} jours refusés — 1 à {DAYS_MAX} (une identité à durée courte)")
+        raise ReaderError(f"DAYS: {days} days rejected — use 1 to {DAYS_MAX} for a short-lived identity")
     return days
 
 
@@ -203,11 +210,11 @@ def end_date(enddate: str) -> str:
     Terraform poses on the identifier (bench_reader_certificate_end_file), never the API's."""
     value = enddate.strip().removeprefix("notAfter=")
     if not value.endswith(" GMT"):
-        raise ReaderError(f"la fin du certificat est illisible ({enddate.strip()[:60]!r})")
+        raise ReaderError(f"Cannot read certificate expiry ({enddate.strip()[:60]!r})")
     try:
         when = datetime.strptime(" ".join(value.removesuffix(" GMT").split()), "%b %d %H:%M:%S %Y")
     except ValueError:
-        raise ReaderError(f"la fin du certificat est illisible ({enddate.strip()[:60]!r})")
+        raise ReaderError(f"Cannot read certificate expiry ({enddate.strip()[:60]!r})")
     return when.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -215,14 +222,17 @@ def posed_end_said(path: Path, now: datetime | None = None) -> str:
     """What `status` says of reader.end: the date, and PASSÉE once past — the plan does not stop on a
     past end (no lower bound: stable plans), the identity just no longer signs in."""
     if not path.is_file():
-        return "absente"
+        return "missing"
     text = path.read_text(encoding="utf-8").strip()
     try:
         when = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
     except ValueError:
-        return f"illisible ({text[:40]!r})"
+        return f"unreadable ({text[:40]!r})"
     if when <= (now or datetime.now(timezone.utc)):
-        return f"{text} — PASSÉE : une paire neuve, make celebrimbor-reader-key, puis make celebrimbor-reader-plan"
+        return (
+            f"{text} — EXPIRED: generate a new pair with make celebrimbor-reader-key, then run make "
+            f"celebrimbor-reader-plan"
+        )
     return text
 
 
@@ -235,11 +245,11 @@ def keygen(d: Path, days: int, openssl: str = "openssl") -> None:
                               "-out", str(crt), "-days", str(days), "-subj", SUBJECT],
                              capture_output=True, text=True, timeout=120)
         if res.returncode != 0 or not key.exists() or not crt.exists():
-            raise ReaderError(f"openssl a échoué : {res.stderr.strip()[:300]}")
+            raise ReaderError(f"openssl failed: {res.stderr.strip()[:300]}")
         end = subprocess.run([openssl, "x509", "-noout", "-enddate", "-in", str(crt)],
                              capture_output=True, text=True, timeout=30)
         if end.returncode != 0:
-            raise ReaderError(f"openssl a échoué : {end.stderr.strip()[:300]}")
+            raise ReaderError(f"openssl failed: {end.stderr.strip()[:300]}")
         when = end_date(end.stdout)
         cert = crt.read_bytes()
         _write_private(d / "reader.pem", key.read_bytes() + cert)
@@ -262,7 +272,7 @@ def az_env(d: Path, env: dict[str, str] | None = None) -> dict[str, str]:
 def _az(d: Path, args: list[str]) -> subprocess.CompletedProcess:
     az = shutil.which("az")
     if not az:
-        raise ReaderError("az introuvable sur le PATH")
+        raise ReaderError("az not found on PATH")
     return subprocess.run([az, *args], env=az_env(d), capture_output=True, text=True, timeout=300)
 
 
@@ -274,12 +284,12 @@ def login_args(profile: dict[str, str], d: Path) -> list[str]:
 
 def query_args(profile: dict[str, str], kql: str, timespan: str | None) -> list[str]:
     if not kql.strip():
-        raise ReaderError("une requête KQL vide")
+        raise ReaderError("Empty KQL query")
     args = ["monitor", "log-analytics", "query", "--workspace", profile["EREGION_BANC_WORKSPACE_ID"],
             "--analytics-query", kql, "--output", "json"]
     if timespan:
         if not TIMESPAN.fullmatch(timespan) or timespan in ("P", "PT"):
-            raise ReaderError("--timespan : une durée ISO 8601 (P1D, PT6H)")
+            raise ReaderError("--timespan: use an ISO 8601 duration (P1D, PT6H)")
         args += ["--timespan", timespan]
     return args
 
@@ -326,9 +336,10 @@ def _session(d: Path) -> dict[str, str]:
         raise ReaderError(refusal)
     leaked = inherited_credentials()
     if leaked:
-        raise ReaderError(f"la session a hérité de {', '.join(leaked)} (le shell qui l'a lancée) : la relancer "
-                          "d'un terminal neuf, où .envrc n'a jamais été sourcé (docs/operations.md, « La remise "
-                          "à la session Banc »)")
+        raise ReaderError((
+            f"The session inherited {', '.join(leaked)} from its shell. Restart it from a fresh terminal where "
+            f".envrc has never been sourced (docs/operations.md, “La remise à la session Banc”)"
+        ))
     profile = load_profile(d)
     _private(d / "reader.pem", directory=False)
     _ensure_dir(d / "az")
@@ -358,61 +369,62 @@ def main(argv: list[str] | None = None) -> int:
             days = parse_days(os.environ.get("EREGION_BANC_DAYS"))
             keygen(d, days)
             end = (d / "reader.end").read_text(encoding="utf-8").strip()
-            print(f"{d}/reader.pem (la clé, 0600), {d}/reader.crt (le certificat public) et {d}/reader.end "
-                  f"(sa fin, {end}) : {days} jours. Puis make celebrimbor-reader-plan, et make "
-                  "celebrimbor-reader-up YES=1.")
+            print((
+                f"{d}/reader.pem (key, 0600), {d}/reader.crt (public certificate) and {d}/reader.end (expiry, "
+                f"{end}): {days} days. Then run make celebrimbor-reader-plan and make celebrimbor-reader-up YES=1."
+            ))
         elif a.cmd == "profile":
             text = profile_from_output(sys.stdin.read())
             _ensure_dir(d)
             _write_private(d / "profile.env", text.encode())
-            print(f"{d}/profile.env écrit (0600) : tenant, application, workspace — aucun secret.")
+            print(f"Wrote {d}/profile.env (0600) with tenant, application and workspace, without secrets.")
         elif a.cmd == "status":
             p = load_profile(d)
             end = subprocess.run(["openssl", "x509", "-noout", "-enddate", "-in", str(d / "reader.crt")],
                                  capture_output=True, text=True, timeout=30)
             print(f"application {p['EREGION_BANC_CLIENT_ID']}, workspace {p['EREGION_BANC_WORKSPACE_ID']} ({ROLE})")
-            print(f"certificat : {end.stdout.strip() or 'illisible'}")
+            print(f"Certificate: {end.stdout.strip() or 'unreadable'}")
             posed = d / "reader.end"
-            print(f"fin posée sur l'identifiant (reader.end) : {posed_end_said(posed)}")
+            print(f"Expiry recorded on the credential (reader.end): {posed_end_said(posed)}")
         elif a.cmd == "login":
             p = _session(d)
             res = _az(d, login_args(p, d))
             if res.returncode != 0:
-                raise ReaderError(f"az login a échoué : {res.stderr.strip()[-400:]}")
-            print(f"connecté comme l'identité de lecture du banc ({p['EREGION_BANC_CLIENT_ID']}), "
-                  f"AZURE_CONFIG_DIR={d / 'az'}")
+                raise ReaderError(f"az login failed: {res.stderr.strip()[-400:]}")
+            print(f"Signed in as the bench read identity ({p['EREGION_BANC_CLIENT_ID']}), AZURE_CONFIG_DIR={d / 'az'}")
         elif a.cmd == "query":
             p = _session(d)
             res = _az(d, query_args(p, a.kql, a.timespan))
             if res.returncode != 0:
-                raise ReaderError(f"la requête a échoué : {res.stderr.strip()[-400:]}")
+                raise ReaderError(f"Query failed: {res.stderr.strip()[-400:]}")
             sys.stdout.write(res.stdout)
         elif a.cmd == "verify":
             p = _session(d)
             read = _az(d, query_args(p, "print ok = 1", None))
             if read.returncode != 0:
-                raise ReaderError(f"la lecture a échoué : {read.stderr.strip()[-400:]}")
-            print("lecture : passée")
+                raise ReaderError(f"Read failed: {read.stderr.strip()[-400:]}")
+            print("Read: passed")
             write = _az(d, write_args(p))
             if write.returncode == 0:
                 _az(d, ["tag", "update", "--resource-id", p["EREGION_BANC_WORKSPACE_RESOURCE_ID"],
                         "--operation", "delete", "--tags", f"{VERIFY_TAG}=1", "--output", "none"])
-                raise ReaderError("ÉCRITURE PASSÉE : l'identité de lecture écrit sur le workspace. Retirer son "
-                                  "rôle (bench_reader_enabled = false, make celebrimbor-reader-up), puis comprendre")
+                raise ReaderError((
+                    "WRITE SUCCEEDED: the read identity can write to the workspace. Remove its role"
+                    " (bench_reader_enabled = false, make celebrimbor-reader-up), then investigate"
+                ))
             if "AuthorizationFailed" not in write.stderr:
-                raise ReaderError(f"l'écriture a échoué, pas par un refus d'autorisation : "
-                                  f"{write.stderr.strip()[-400:]}")
-            print("écriture : refusée (AuthorizationFailed)")
+                raise ReaderError(f"Write failed for a reason other than authorization: {write.stderr.strip()[-400:]}")
+            print("Write: denied (AuthorizationFailed)")
         elif a.cmd == "logout":
             refusal = banc_session_refusal()
             if refusal:
                 raise ReaderError(refusal)
             res = _az(d, ["account", "clear"])
             if res.returncode != 0:
-                raise ReaderError(f"az account clear a échoué : {res.stderr.strip()[-400:]}")
-            print("les jetons de l'identité de lecture sont effacés")
+                raise ReaderError(f"az account clear failed: {res.stderr.strip()[-400:]}")
+            print("Cleared the bench read identity's tokens")
     except ReaderError as e:
-        print(f"bench_reader : {e}", file=sys.stderr)
+        print(f"bench_reader: {e}", file=sys.stderr)
         return 1
     return 0
 

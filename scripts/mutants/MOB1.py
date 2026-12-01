@@ -22,8 +22,8 @@ _MX = "tests/unit/test_makefile_exercise.py"
 MUTANTS = [
     ("M4696", "bench-run's guard read and not obeyed: an agent session, or a lot's worktree, launches an "
      "attack on the bench (MOB1)", RUN,
-     '    if refusal:\n        say(f"✗ make bench-run refusé',
-     '    if False:\n        say(f"✗ make bench-run refusé'),
+     '    if refusal:\n        say(f"✗ make bench-run refused',
+     '    if False:\n        say(f"✗ make bench-run refused'),
     ("M4697", "the name typed for bench-run never compared to the target: any name, then « o », sends the "
      "request (MOB1)", RUN,
      "    if got != wire.target_name:\n",
@@ -33,8 +33,8 @@ MUTANTS = [
      "    if steps.preflight(target) is None:\n"),
     ("M4699", "bench-restore's guard read and not obeyed: an agent session restores a VM under the "
      "console's pair (MOB1)", RESTORE,
-     '    if refusal:\n        say(f"✗ make bench-restore refusé',
-     '    if False:\n        say(f"✗ make bench-restore refusé'),
+     '    if refusal:\n        say(f"✗ make bench-restore refused',
+     '    if False:\n        say(f"✗ make bench-restore refused'),
     ("M4700", "the VM's name typed for bench-restore never compared: another name restores it all the same "
      "(MOB1)", RESTORE,
      "    if got != name:\n",
@@ -49,8 +49,8 @@ MUTANTS = [
      '        found.append((t0, str(doc.get("composed_at") or doc.get("t0")), rid))\n'),
     ("M4703", "bench-run without a terminal read on: a name piped (`printf … | make bench-run`) is taken for "
      "a name typed (MOB1, review round 1)", RUN,
-     '    if not (sys.stdin.isatty() if tty is None else tty):\n        say("✗ pas de terminal : le nom de la cible',
-     '    if False:\n        say("✗ pas de terminal : le nom de la cible'),
+     '    if not (sys.stdin.isatty() if tty is None else tty):\n        say("✗ No terminal: type the target name',
+     '    if False:\n        say("✗ No terminal: type the target name'),
     ("M4704", "a listener on every interface read as on the private address: imladris-tunnel-check passes an SSH "
      "server open to the LAN (MOB1)", MOBILE,
      '    if addr in ("*", "0.0.0.0", "::", ""):\n        return "every"\n',
@@ -61,8 +61,8 @@ MUTANTS = [
      ''),
     ("M4737", "bench-restore without a terminal read on: a name piped restores the VM under the console's "
      "pair (MOB1, review round 1)", RESTORE,
-     '    if not (sys.stdin.isatty() if tty is None else tty):\n        say("✗ pas de terminal : le nom de la VM',
-     '    if False:\n        say("✗ pas de terminal : le nom de la VM'),
+     '    if not (sys.stdin.isatty() if tty is None else tty):\n        say("✗ No terminal: type the VM name',
+     '    if False:\n        say("✗ No terminal: type the VM name'),
     ("M4738", "orodruin-exercise's names read from a pipe: a request carried to Orodruin with names nobody "
      "typed (MOB1, review round 1)", REQUEST,
      '    if not (sys.stdin.isatty() if tty is None else tty):\n        print("✗ no terminal',

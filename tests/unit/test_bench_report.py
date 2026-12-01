@@ -3,7 +3,7 @@
 On a fake bench (tests/unit/bench_world.py: `az`, `terraform`, `make`, and Imladris read by ssh through
 scripts/bench_h0_reader.py, run for real on a fake Imladris), with the shapes measured on 09/11 (RAN1,
 #665), the report composes again what was rebuilt by hand that night:
-  - T0, the detection at 70,3 s, the isolation, the session drain 302 s, the verification read
+  - T0, the detection at 70.3 s, the isolation, the session drain 302 s, the verification read
     false, the neutralization 152 s, the restore job 15 min 17, the start held by the quarantine,
     the lift at T0 + 15 863 s, the guest agent `Ready`;
   - the Run Commands of the target, each caller a role (Orodruin, Imladris, the console, a human);
@@ -128,20 +128,20 @@ def test_the_0911_chronology_is_composed_again(tmp_path):
     assert doc["request"] == bw.REQUEST
     # T0, the detection, the isolation (H0's network write: its state is gone, released)
     assert "| T0 | 16:41:26 | 0 s |" in md
-    assert "| Détection | 16:42:36 | **70,3 s** |" in md
+    assert "| Detection | 16:42:36 | **70.3 s** |" in md
     assert figs["isolation"]["at"].startswith("2026-11-09T16:43:02")
     # the drain: asked, done on Azure in 302 s; the verification read false
-    assert "| Coupure aboutie sur Azure | 16:48:05 | 399 s | journal d'activité : Succeeded, 302 s après sa soumission |" in md
-    assert "| Vérification relue, **fausse** | 16:48:05,4 | 399,4 s |" in md
+    assert "| Session drain completed on Azure | 16:48:05 | 399 s | Activity log: Succeeded, 302 s after submission |" in md
+    assert "| Verification read back, **false** | 16:48:05.4 | 399.4 s |" in md
     assert "`action_s` = 305" in md
     # the neutralization 152 s, the job 15 min 17, the start held, the lift, the agent
-    assert "| Neutralisation (console) | 17:07:22 → 17:09:54 | — | journal d'activité, Succeeded, 152 s |" in md
-    assert "| Job de restore | 20:34:25 → 20:49:42 | — | le coffre : `Completed`, **15 min 17** |" in md
-    assert "| Démarrage après restore | 20:50:19 → 21:06:05 |" in md
-    assert "| Levée (service rendu) | 21:05:49 | **15 863 s (4 h 24 min 23 s)** |" in md
-    assert "| Agent invité `Ready` | 21:06:30 |" in md
-    assert "- le job : **15 min 17** ;" in md
-    assert "- le démarrage : **15 min 46**, retenu par la quarantaine jusqu'à la levée." in md
+    assert "| Neutralization (console) | 17:07:22 → 17:09:54 | — | Activity log, Succeeded, 152 s |" in md
+    assert "| Restore job | 20:34:25 → 20:49:42 | — | Vault: `Completed`, **15 min 17** |" in md
+    assert "| Start after restore | 20:50:19 → 21:06:05 |" in md
+    assert "| Isolation lifted (service restored) | 21:05:49 | **15 863 s (4 h 24 min 23 s)** |" in md
+    assert "| Guest agent `Ready` | 21:06:30 |" in md
+    assert "- Job: **15 min 17**." in md
+    assert "- Startup: **15 min 46**, held by quarantine until isolation was lifted." in md
     assert doc["restore_time"] == {"job_s": 917.0, "start_s": 946.0, "held_by_quarantine": True}
 
 
@@ -151,20 +151,20 @@ def test_the_run_commands_say_their_callers_as_roles(tmp_path):
     assert code == 0
     rcs = json.loads(out.read_text())["run_commands"]
     assert [(r["caller"], r["status"], r["what"]) for r in rcs] == [
-        ("orodruin", "Succeeded", "les préparatifs de l'attaque (mise en place, contrôle d'intégrité)"),
-        ("orodruin", "Succeeded", "les préparatifs de l'attaque (mise en place, contrôle d'intégrité)"),
-        ("orodruin", "Succeeded", "l'attaque"),
-        ("h0", "Succeeded", "la coupure des sessions"),
-        ("console", "Succeeded", "la neutralisation"),
-        ("console", "Failed", "une tentative refusée"),
-        ("console", "Failed", "une tentative refusée"),
-        ("console", "Failed", "une tentative refusée"),
-        ("human", "Succeeded", "une Run Command humaine"),
+        ("orodruin", "Succeeded", "attack preparation (setup and integrity check)"),
+        ("orodruin", "Succeeded", "attack preparation (setup and integrity check)"),
+        ("orodruin", "Succeeded", "the attack"),
+        ("h0", "Succeeded", "session drain"),
+        ("console", "Succeeded", "neutralization"),
+        ("console", "Failed", "a rejected attempt"),
+        ("console", "Failed", "a rejected attempt"),
+        ("console", "Failed", "a rejected attempt"),
+        ("human", "Succeeded", "a Run Command from a human"),
     ]
     assert [r["duration_s"] for r in rcs][:5] == [22.0, 21.0, 61.0, 302.0, 152.0]
-    assert "| 4 | Imladris | 16:43:03 → 16:48:05 | Succeeded | 302 s | la coupure des sessions |" in md
-    assert "| 6 | console | 20:09:29 → 20:09:29 | Failed (`Conflict`) | 0 s | une tentative refusée |" in md
-    assert "| 9 | un humain |" in md
+    assert "| 4 | Imladris | 16:43:03 → 16:48:05 | Succeeded | 302 s | session drain |" in md
+    assert "| 6 | console | 20:09:29 → 20:09:29 | Failed (`Conflict`) | 0 s | a rejected attempt |" in md
+    assert "| 9 | human |" in md
     # bree's Run Command and the unknown principal's ListServiceSas are not the target's Run Commands
     assert len(rcs) == 9
 
@@ -175,20 +175,20 @@ def test_the_chronology_is_in_order_and_says_the_point_and_the_failed_job(tmp_pa
     tl = json.loads(out.read_text())["timeline"]
     assert [x["at"] for x in tl] == sorted(x["at"] for x in tl)
     whats = [x["what"] for x in tl]
-    assert whats[0] == "point de restauration pris (job de sauvegarde)"
-    assert "**T0**, l'attaque" in whats and "**levée**" in whats
-    assert any(x.startswith("job de restore Failed (4,5 s)") for x in whats)
-    assert any(x.startswith("désallocation de vm-celebrimbor-gondolin") for x in whats)
-    assert any("coupure des sessions par Imladris (302 s, Succeeded)" in x for x in whats)
-    assert "| 15:49:23 → 16:15:00 | point de restauration pris (job de sauvegarde) |" in md
+    assert whats[0] == "Restore point taken (backup job)"
+    assert "**T0**, the attack" in whats and "**isolation lifted**" in whats
+    assert any(x.startswith("Restore job Failed (4.5 s)") for x in whats)
+    assert any(x.startswith("Deallocated vm-celebrimbor-gondolin") for x in whats)
+    assert any("Imladris session drain (302 s, Succeeded)" in x for x in whats)
+    assert "| 15:49:23 → 16:15:00 | Restore point taken (backup job) |" in md
 
 
 def test_the_isolation_state_gives_the_tenth_when_h0_still_holds_it(tmp_path):
     w = _world_0911(tmp_path, isolated=True)
     code, md, _, _ = _report(w)
     assert code == 0
-    assert "| Isolement exécuté (NSG de quarantaine posé) | 16:43:02,8 | **96,8 s** | `isolated_at`, l'état d'isolation d'Imladris |" in md
-    assert "| Coupure des sessions demandée | 16:43:03,3 | 97,3 s | `drains_at`, l'état d'Imladris |" in md
+    assert "| Isolation applied (quarantine NSG attached) | 16:43:02.8 | **96.8 s** | `isolated_at` in the Imladris isolation state |" in md
+    assert "| Session drain requested | 16:43:03.3 | 97.3 s | `drains_at` in the Imladris state |" in md
 
 
 def test_no_identifier_leaves_the_report(tmp_path):
@@ -225,7 +225,7 @@ def test_a_watch_release_with_rec1_is_the_lift(tmp_path):
     os.utime(f, (t0 + 1000, t0 + 1000))
     code, md, _, _ = _report(w)
     assert code == 0
-    assert "| Levée (service rendu) | 21:01:12 | **15 586 s (4 h 19 min 46 s)** | le cycle `recovery_complete` de la watch (REC1), `verified=True` |" in md
+    assert "| Isolation lifted (service restored) | 21:01:12 | **15 586 s (4 h 19 min 46 s)** | The watch's `recovery_complete` cycle (REC1), `verified=True` |" in md
 
 
 def test_what_could_not_be_read_is_said(tmp_path):
@@ -235,10 +235,10 @@ def test_what_could_not_be_read_is_said(tmp_path):
                            err=f"ERROR: AuthorizationFailed for {bw.HUMAN_UPN} on /subscriptions/{bw.SUB}/x\n"))
     code, md, _, _ = _report(w)
     assert code == 0
-    assert "## Ce qui n'a pas pu être lu" in md
-    assert ("le journal d'activité de vm-celebrimbor-gondolin : illisible (ERROR: AuthorizationFailed for <upn> on "
-            "<ressource>)") in md
-    assert "la vue d'instance : illisible" in md
+    assert "## Unreadable or missing evidence" in md
+    assert ("Activity log for vm-celebrimbor-gondolin: unreadable (ERROR: AuthorizationFailed for <upn> on "
+            "<resource>)") in md
+    assert "Instance view: unreadable" in md
     assert leaks(md) == []
 
 
@@ -247,7 +247,7 @@ def test_a_run_unknown_on_h0_refuses(tmp_path):
     (w.app / f"runs/glorfindel/{bw.RUN}.json").unlink()
     code, md, err, out = _report(w)
     assert code == 1 and md == "" and not out.exists()
-    assert f"le rapport du run {bw.RUN} est absent d'Imladris" in err
+    assert f"Report for run {bw.RUN} missing on Imladris" in err
 
 
 @pytest.mark.parametrize("bad", ["", "$(touch x)", "a b", "-rf"])
@@ -308,12 +308,12 @@ def test_the_h0_reader_runs_in_a_disposable_container_of_the_deployed_image(tmp_
 
 
 @pytest.mark.parametrize("mounts,why", [
-    ([], "ne monte pas /app/runs/glorfindel"),
+    ([], "does not mount /app/runs/glorfindel"),
     ([{"Type": "bind", "Source": "/home/x/runs/glorfindel,type=volume", "Destination": "/app/runs/glorfindel"}],
-     "pas un chemin attendu"),
+     "Unexpected mount path"),
     ([{"Type": "volume", "Source": "/var/lib/docker/volumes/x/_data", "Destination": "/app/runs/glorfindel"}],
-     "ne monte pas /app/runs/glorfindel"),
-    ([{"Type": "bind", "Source": "/home/x/../../etc", "Destination": "/app/runs/glorfindel"}], "pas un chemin attendu"),
+     "does not mount /app/runs/glorfindel"),
+    ([{"Type": "bind", "Source": "/home/x/../../etc", "Destination": "/app/runs/glorfindel"}], "Unexpected mount path"),
 ])
 def test_the_reader_s_mounts_are_refused_when_they_are_not_the_watch_s(mounts, why):
     with pytest.raises(RuntimeError, match=why):
@@ -335,7 +335,7 @@ def test_an_unverified_h0_host_key_sends_nothing(tmp_path, ssh, known_rc):
                               err=f"✗ HOST_SSH_FINGERPRINT requis : la clé d'hôte de {bw.H0_IP}\n"))
     code, md, err, out = _report(w, env_extra={"BENCH_H0_SSH": ssh})
     assert code == 1 and md == "" and not out.exists()
-    assert "clé d'hôte d'Imladris n'est pas vérifiée" in err and bw.H0_IP not in err
+    assert "The Imladris host key has not been verified" in err and bw.H0_IP not in err
     assert not [c for c in w.calls() if c[0] == "ssh"]
 
 
@@ -351,7 +351,7 @@ def test_out_md_never_writes_over_the_json(tmp_path, monkeypatch):
         code = br.main(["--run", bw.RUN, "--out", str(out), "--config", str(w.config)], env=env, now=NOW)
     assert code == 0
     assert json.loads((tmp_path / "out" / "x.json").read_text())["run_id"] == bw.RUN
-    assert out.read_text().startswith("# Rapport du banc")
+    assert out.read_text().startswith("# Bench report")
 
 
 def test_a_cut_activity_log_is_said(tmp_path, monkeypatch):
@@ -359,8 +359,8 @@ def test_a_cut_activity_log_is_said(tmp_path, monkeypatch):
     w = _world_0911(tmp_path)
     code, md, _, _ = _report(w)
     assert code == 0
-    assert ("le journal d'activité de vm-celebrimbor-gondolin : 3 événements lus, le plafond — la suite n'est pas "
-            "lue, la chronologie peut être coupée") in md
+    assert ("Activity log for vm-celebrimbor-gondolin: reached the 3-event limit. "
+            "The timeline may be incomplete") in md
     reads = [c for c in w.calls() if c[0] == "az" and "activity-log" in c]
     assert len(reads) == 2 and all("--resource-id" in c and "--resource-group" not in c for c in reads)
 
@@ -370,7 +370,7 @@ def test_an_unreadable_workstation_config_is_said_without_its_values(tmp_path):
     w.config.write_text(f"autonomy:\n  default: {bw.HUMAN_UPN}\nunknown_{bw.CONSOLE_APP.replace('-', '_')}: 1\n")
     code, md, err, _ = _report(w)
     assert code == 0, err
-    assert "la configuration du poste : illisible (ConfigError) — les jobs du coffre ne sont pas lus" in md
+    assert "Workstation config: unreadable (ConfigError). Vault jobs skipped" in md
     assert leaks(md + err) == []
 
 
@@ -382,7 +382,7 @@ def test_any_failure_is_said_masked_never_a_trace(tmp_path, monkeypatch):
     monkeypatch.setattr(br, "compose", broken)
     code, md, err, out = _report(w)
     assert code == 1 and md == "" and not out.exists()
-    assert err.startswith("✗ le rapport n'a pas pu être composé (KeyError: ") and "Traceback" not in err
+    assert err.startswith("✗ Could not generate the report (KeyError: ") and "Traceback" not in err
     assert leaks(err) == []
 
 
@@ -444,9 +444,9 @@ def test_a_report_composed_before_the_run_s_cycle_says_it_is_not_yet_written(tmp
     _no_cycle_yet(w)
     code, md, err, _ = _report(w)
     assert code == 0, err
-    assert ("le cycle de ce run n'est pas encore écrit sur Imladris : la watch l'écrit une fois l'action vérifiée, "
-            f"la coupure des sessions comprise — `make bench-report RUN={bw.RUN}` le relira") in md
-    assert "une action retenue" not in md
+    assert ("The run cycle has not been written on Imladris yet. The watch writes it after verifying the action, "
+            f"including the session drain. Run `make bench-report RUN={bw.RUN}` to check again") in md
+    assert "action held" not in md
 
 
 def test_a_run_s_cycle_of_another_action_is_named(tmp_path):
@@ -455,8 +455,8 @@ def test_a_run_s_cycle_of_another_action_is_named(tmp_path):
     debug.write_text(debug.read_text().replace('"action": "isolate_vm"', '"action": "snapshot"'))
     code, md, _, _ = _report(w)
     assert code == 0
-    assert ("aucun cycle `isolate_vm` de ce run sur Imladris (la watch a écrit `snapshot`) : une action retenue, "
-            "ou une recommandation") in md
+    assert ("No `isolate_vm` cycle for this run on Imladris (the watch recorded `snapshot`): action held "
+            "or recommendation only") in md
 
 
 def test_bench_run_s_report_waits_for_the_run_s_cycle_then_reads_azure(tmp_path):
@@ -469,10 +469,10 @@ def test_bench_run_s_report_waits_for_the_run_s_cycle_then_reads_azure(tmp_path)
     clock = Clock(written)
     code, md, err, _ = _report_waiting(w, "cycle", clock)
     assert code == 0, err
-    assert "| Vérification relue, **fausse** | 16:48:05,4 | 399,4 s |" in md
-    assert "pas encore écrit" not in md
+    assert "| Verification read back, **false** | 16:48:05.4 | 399.4 s |" in md
+    assert "has yet to record" not in md
     assert clock.slept == [30.0, 30.0, 30.0] and _reads(w) == 4
-    assert "relu toutes les 30 s, 10 min au plus" in err and "✓ le cycle du run lu après 90 s" in err
+    assert "Checking every 30 s for up to 10 min" in err and "✓ Read the run cycle after 90 s" in err
     # Azure is read after the wait, never before: its reads come after Imladris's last one
     calls = w.calls()
     last_h0 = max(i for i, c in enumerate(calls) if c[0] == "ssh")
@@ -488,8 +488,8 @@ def test_the_wait_for_the_cycle_is_bounded_then_the_report_says_it(tmp_path):
     assert code == 0, err
     # the first read, then one after each sleep but the last: none past the bound (review round 1)
     assert clock.t == br.CYCLE_WAIT_S == 600.0 and _reads(w) == 600 // 30
-    assert ("le cycle du run : pas encore écrit sur Imladris (attendu 10 min 00, la borne) — "
-            f"`make bench-report RUN={bw.RUN}` le relira plus tard") in md
+    assert ("Imladris has yet to record the run cycle (reached the 10 min 00 time limit) — run "
+            f"`make bench-report RUN={bw.RUN}` to check later") in md
     assert json.loads(out.read_text())["run_id"] == bw.RUN
 
 
@@ -503,7 +503,7 @@ def test_a_run_not_detected_is_composed_at_once(tmp_path):
     clock = Clock()
     code, md, _, _ = _report_waiting(w, "cycle", clock)
     assert code == 0 and clock.slept == [] and _reads(w) == 1
-    assert "aucun cycle de ce run sur Imladris : aucune détection" in md
+    assert "No cycle for this run on Imladris: no detection" in md
 
 
 def test_ctrl_c_ends_the_wait_never_the_report(tmp_path):
@@ -516,7 +516,7 @@ def test_ctrl_c_ends_the_wait_never_the_report(tmp_path):
     clock.sleep = interrupted
     code, md, err, _ = _report_waiting(w, "cycle", clock)
     assert code == 0, err
-    assert "le cycle du run : pas encore écrit sur Imladris (attente interrompue)" in md
+    assert "Imladris has yet to record the run cycle (wait interrupted)" in md
 
 
 def _lift_later(w: bw.World) -> tuple[Path, str]:
@@ -537,8 +537,8 @@ def test_bench_restore_s_report_follows_the_lift(tmp_path):
     clock = Clock(lifted)
     code, md, err, _ = _report_waiting(w, "lift", clock)
     assert code == 0, err
-    assert "| Levée (service rendu) | 21:05:49 | **15 863 s (4 h 24 min 23 s)** |" in md
-    assert len(clock.slept) == 12 and "30 min au plus" in err
+    assert "| Isolation lifted (service restored) | 21:05:49 | **15 863 s (4 h 24 min 23 s)** |" in md
+    assert len(clock.slept) == 12 and "up to 30 min" in err
 
 
 def test_the_wait_for_the_lift_is_bounded_at_thirty_minutes(tmp_path):
@@ -548,8 +548,8 @@ def test_the_wait_for_the_lift_is_bounded_at_thirty_minutes(tmp_path):
     code, md, err, _ = _report_waiting(w, "lift", clock)
     assert code == 0, err
     assert clock.t == br.LIFT_WAIT_S == 1800.0 and _reads(w) == 1800 // 30
-    assert "la levée de la cible : pas encore écrit sur Imladris (attendu 30 min 00, la borne)" in md
-    assert "aucune levée de la cible après T0 sur Imladris" in md
+    assert "Imladris has yet to record the target's isolation lift (reached the 30 min 00 time limit)" in md
+    assert "No lift for the target after T0 on Imladris" in md
 
 
 def _hold_card(w: bw.World, tmp_path, kind: str, at: str, status: str = "pending") -> None:
@@ -576,8 +576,8 @@ def test_a_lift_held_by_the_watch_ends_the_wait_and_is_said(tmp_path, kind, ends
     code, md, _, _ = _report_waiting(w, "lift", clock)
     assert code == 0
     assert (clock.slept == []) is ends
-    assert (f"la levée retenue par la reprise de la watch (une carte `release_hold`, `{kind}`, 20:55:00) : "
-            "aucune levée") in md
+    assert (f"Watch recovery held the lift (`release_hold` card, `{kind}`, 20:55:00): "
+            "no lift recorded") in md
     assert leaks(md) == []
     # the reader itself sends back the card's kind, time and status, never its reason nor its ids
     res = subprocess.run([sys.executable, "-", "report", bw.VM, bw.RUN],
@@ -604,7 +604,7 @@ def test_a_card_of_a_restore_before_never_ends_the_wait(tmp_path, status, at):
     code, md, err, _ = _report_waiting(w, "lift", clock, "--since", bw.ts("20:50:00"))
     assert code == 0, err
     assert len(clock.slept) == 4
-    assert "| Levée (service rendu) | 21:05:49 |" in md and "levée retenue" not in md
+    assert "| Isolation lifted (service restored) | 21:05:49 |" in md and "Watch recovery held the lift" not in md
 
 
 def test_a_lift_before_this_restore_is_not_its_lift(tmp_path):
@@ -613,7 +613,7 @@ def test_a_lift_before_this_restore_is_not_its_lift(tmp_path):
     clock = Clock()
     code, md, _, _ = _report_waiting(w, "lift", clock, "--since", bw.ts("21:30:00"))
     assert code == 0 and len(clock.slept) == br.LIFT_WAIT_S // br.POLL_S
-    assert "aucune levée de la cible après T0 sur Imladris" in md
+    assert "No lift for the target after T0 on Imladris" in md
 
 
 def test_a_since_that_is_no_instant_is_refused_before_anything(tmp_path):
@@ -639,7 +639,7 @@ def test_ctrl_c_before_imladris_is_read_says_it_never_a_trace(tmp_path, monkeypa
     monkeypatch.setattr(br.bs, "read_h0", interrupted)
     code, md, err, out = _report_waiting(w, "lift", Clock())
     assert code == br.INTERRUPTED == 130 and md == "" and not out.exists()
-    assert "interrompu (Ctrl-C) avant toute lecture d'Imladris : rien n'est composé" in err
+    assert "Interrupted (Ctrl-C) before reading Imladris" in err
     assert "Traceback" not in err
 
 
@@ -654,8 +654,8 @@ def test_ctrl_c_during_azure_s_reads_composes_with_what_was_read(tmp_path, monke
     monkeypatch.setattr(br.bs, "az_json", az)
     code, md, err, _ = _report(w)
     assert code == 0, err
-    assert "les lectures d'Azure : interrompues (Ctrl-C) — ce qui suit n'est pas lu" in md
-    assert "| Neutralisation (console) | 17:07:22 → 17:09:54 |" in md          # the activity log, read before
+    assert "Azure reads interrupted (Ctrl-C) — remaining reads skipped" in md
+    assert "| Neutralization (console) | 17:07:22 → 17:09:54 |" in md          # the activity log, read before
 
 
 def test_the_vault_s_jobs_of_the_day_are_read(tmp_path):
@@ -694,8 +694,8 @@ def test_await_reads_again_until_ready_and_keeps_the_view_before_a_failed_read()
     h0, unsaid = br.await_h0(reader([{"n": 1}] + [RuntimeError("ssh")] * 30), lambda v: False, 90, "x",
                              sleep=clock.sleep, clock=clock, say=lambda s: None)
     assert h0 == {"n": 1} and clock.t == 90 and budgets == [None, 60.0, 30.0]
-    assert unsaid == ["x : pas encore écrit sur Imladris (attendu 90 s, la borne, 2 relecture(s) d'Imladris "
-                      "échouée(s)) — `make bench-report RUN=<run_id>` le relira plus tard"]
+    assert unsaid == ["Imladris has yet to record x (reached the 90 s time limit, 2 failed Imladris "
+                      "read(s)) — run `make bench-report RUN=<run_id>` to check later"]
 
 
 def test_a_read_of_imladris_keeps_within_its_budget(monkeypatch):
@@ -719,5 +719,5 @@ def test_a_read_of_imladris_keeps_within_its_budget(monkeypatch):
     env = {"BENCH_H0_SSH": f"ssh {bw.PINNED} glorfindel@{bw.H0_IP}"}
     assert bs.read_h0("report", bw.VM, bw.RUN, env=env, budget=90) == {"run": None}
     assert timeouts == [60, 65.0]                       # 90 s, 25 of them taken by the inspect
-    with pytest.raises(RuntimeError, match="plus de temps"):
+    with pytest.raises(RuntimeError, match="reached its time limit"):
         bs.read_h0("report", bw.VM, bw.RUN, env=env, budget=90)     # 100 s gone at its first ssh

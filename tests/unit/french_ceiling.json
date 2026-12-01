@@ -76,12 +76,6 @@
     "glorfindel/watch/startup.py": 17
    }
   },
-  "S7": {
-   "ceiling": 244,
-   "files": {
-    "infra/glorfindel-host/cd/eregion_cd.py": 244
-   }
-  },
   "S8": {
    "ceiling": 343,
    "files": {
@@ -93,21 +87,6 @@
     "scripts/console_rotate.py": 1,
     "scripts/mobile.py": 2,
     "scripts/pair_rotate.py": 1
-   }
-  },
-  "S9": {
-   "ceiling": 438,
-   "files": {
-    "scripts/bench_h0_reader.py": 2,
-    "scripts/bench_history.py": 58,
-    "scripts/bench_lev2.py": 38,
-    "scripts/bench_preflight.py": 81,
-    "scripts/bench_reader.py": 37,
-    "scripts/bench_report.py": 87,
-    "scripts/bench_restore.py": 35,
-    "scripts/bench_run.py": 35,
-    "scripts/bench_shared.py": 20,
-    "scripts/bench_snapshot.py": 45
    }
   },
   "S10": {

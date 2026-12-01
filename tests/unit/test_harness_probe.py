@@ -188,7 +188,7 @@ def test_the_drift_of_23_11_is_said_with_the_cases_that_moved(imladris):
     assert h.run() == 0
     doc = h.report()
     assert doc["verdict"] == "drift" and doc["drift"]["cases"] == [DISK]
-    assert "erreurs surconfiantes : 1 cas en gagne(nt) 2 ou plus" in doc["drift"]["why"]
+    assert "Overconfident errors: 1 case(s) gained 2 or more" in doc["drift"]["why"]
     (title, text, kw) = h.said[-1]
     assert "drift since the attestation on 2026-11-06" in title and MODEL in title and kw["alert"] is True
     assert f"“{DISK}”: 3 of 3 overconfident today" in text and "0 of 3 on 2026-11-06" in text

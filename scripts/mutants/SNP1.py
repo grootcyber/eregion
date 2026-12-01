@@ -23,8 +23,8 @@ MUTANTS = [
      "        out.update(status=\"started\", job_id=result.get(\"job_id\"), vault_job=result.get(\"vault_job\") or \"\",\n"),
     ("M5148", "a job the console names in another vault than the operator's taken for none: the job of the VM "
      "looked for by its time instead, the point read where it never lands (SNP1)", SNAP,
-     "        if not name:\n            raise RuntimeError(\"la console nomme un job qui n'est pas du coffre du poste",
-     "        if False:\n            raise RuntimeError(\"la console nomme un job qui n'est pas du coffre du poste"),
+     "        if not name:\n            raise RuntimeError((\n                f\"The console named a job outside the workstation's vault",
+     "        if False:\n            raise RuntimeError((\n                f\"The console named a job outside the workstation's vault"),
     ("M5149", "the bench reads `job_id` alone, never the vault's job the console names: looked for by its time "
      "as before SNP1", SNAP,
      '    asked = given.get("vault_job") or ""\n',

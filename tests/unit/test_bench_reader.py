@@ -294,10 +294,10 @@ def test_reader_key_passes_days_by_the_environment():
 # ── the guard ────────────────────────────────────────────────────────────────
 
 def test_a_code_session_is_refused(tmp_path):
-    assert "session de code" in br.code_session_refusal({"EREGION_AGENT_SESSION": "1"}, str(tmp_path))
+    assert "Code session" in br.code_session_refusal({"EREGION_AGENT_SESSION": "1"}, str(tmp_path))
     lot = tmp_path / "eregion" / ".claude" / "worktrees" / "agent-x" / "scripts"
     lot.mkdir(parents=True)
-    assert "worktree d'un lot" in br.code_session_refusal({}, str(lot))
+    assert "Lot worktree" in br.code_session_refusal({}, str(lot))
     assert br.code_session_refusal({}, str(tmp_path)) == ""
     # A lot is refused even when it sets the Banc session's variable.
     assert br.banc_session_refusal({"EREGION_AGENT_SESSION": "1", "EREGION_BANC_SESSION": "1"}, str(tmp_path))
@@ -416,9 +416,9 @@ def test_query_reads_the_profile_s_workspace_alone(banc):
 
 
 @pytest.mark.parametrize("extra,cwd_lot,said", [
-    ({"EREGION_AGENT_SESSION": "1"}, False, "session de code"),
+    ({"EREGION_AGENT_SESSION": "1"}, False, "Code session"),
     ({"EREGION_BANC_SESSION": ""}, False, "EREGION_BANC_SESSION"),
-    ({}, True, "worktree d'un lot"),
+    ({}, True, "Lot worktree"),
     ({"AZURE_CONFIG_DIR": ""}, False, "AZURE_CONFIG_DIR"),
 ])
 @pytest.mark.parametrize("cmd", [("login",), ("query", "Syslog"), ("verify",), ("logout",)])
@@ -444,7 +444,7 @@ def test_a_credential_inherited_from_the_launching_shell_is_refused_before_any_c
     """.envrc sourced in the shell that launched the session: a terraform, an SDK or a gh of the
     session would use what the script strips from its own az. Refused, the name said, never the value."""
     code, out, calls = banc(*cmd, extra={name: "the-operator-s-value"})
-    assert code == 1 and name in out and "terminal neuf" in out and calls == []
+    assert code == 1 and name in out and "fresh terminal" in out and calls == []
     assert "the-operator-s-value" not in out
 
 
@@ -484,7 +484,7 @@ def test_profile_writes_identifiers_alone_private(banc):
         "EREGION_BANC_WORKSPACE_RESOURCE_ID": WS_ID}
     assert calls == []
     code, out, _ = banc("profile", extra={"EREGION_BANC_DIR": str(d / "off")}, stdin="null")
-    assert code == 1 and "bench_reader est null" in out and not (d / "off").exists()
+    assert code == 1 and "bench_reader is null" in out and not (d / "off").exists()
 
 
 @pytest.mark.parametrize("days", ["91", "0", "abc", "30;rm"])
@@ -497,33 +497,33 @@ def test_keygen_refuses_days_beyond_ninety_before_openssl(banc, days):
 def test_keygen_and_profile_refused_in_a_code_session(banc):
     for cmd in ("keygen", "profile"):
         code, out, _ = banc(cmd, extra={"EREGION_AGENT_SESSION": "1"})
-        assert code == 1 and "session de code" in out, cmd
+        assert code == 1 and "Code session" in out, cmd
 
 
 @pytest.mark.parametrize("victim,mode", [("", 0o750), ("profile.env", 0o640), ("reader.pem", 0o644)])
 def test_a_file_others_can_read_is_refused(banc, victim, mode):
     (banc.dir / victim).chmod(mode)
     code, out, calls = banc("query", "Syslog")
-    assert code == 1 and "lisible par d'autres" in out and calls == []
+    assert code == 1 and "readable by other users" in out and calls == []
 
 
 def test_verify_one_read_one_write_refused(banc):
     code, out, calls = banc("verify")
     assert code == 0, out
-    assert "lecture : passée" in out and "écriture : refusée" in out
+    assert "Read: passed" in out and "Write: denied" in out
     assert calls[1]["args"][:2] == ["tag", "update"] and WS_ID in calls[1]["args"]
 
 
 def test_verify_says_a_write_that_passes_and_takes_it_back(banc):
     code, out, calls = banc("verify", extra={"FAKE_AZ_WRITE": "passes"})
-    assert code == 1 and "ÉCRITURE PASSÉE" in out
+    assert code == 1 and "WRITE SUCCEEDED" in out
     assert calls[-1]["args"][:5] == ["tag", "update", "--resource-id", WS_ID, "--operation"]
     assert calls[-1]["args"][5] == "delete"
 
 
 @pytest.mark.parametrize("raw,said", [
-    ("null", "bench_reader est null"),
-    (json.dumps({**OUTPUT, "role": "Log Analytics Contributor"}), "rôle"),
+    ("null", "bench_reader is null"),
+    (json.dumps({**OUTPUT, "role": "Log Analytics Contributor"}), "Unexpected role"),
     (json.dumps({**OUTPUT, "client_id": "not-a-guid"}), "GUID"),
     (json.dumps({**OUTPUT, "workspace_resource_id": "/subscriptions/x"}), "workspace"),
     ("{", "JSON"),
@@ -578,16 +578,16 @@ def test_status_says_a_posed_end_already_past(tmp_path):
     from datetime import datetime, timezone
     now = datetime(2026, 11, 6, tzinfo=timezone.utc)
     end = tmp_path / "reader.end"
-    assert br.posed_end_said(end, now) == "absente"
+    assert br.posed_end_said(end, now) == "missing"
     end.write_text("2026-12-06T00:00:00Z\n")
     assert br.posed_end_said(end, now) == "2026-12-06T00:00:00Z"
     end.write_text("2026-11-01T00:00:00Z\n")
-    assert "PASSÉE" in br.posed_end_said(end, now) and "celebrimbor-reader-key" in br.posed_end_said(end, now)
+    assert "EXPIRED" in br.posed_end_said(end, now) and "celebrimbor-reader-key" in br.posed_end_said(end, now)
     end.write_text("demain\n")
-    assert "illisible" in br.posed_end_said(end, now)
+    assert "unreadable" in br.posed_end_said(end, now)
 
 
 @pytest.mark.parametrize("raw", ["", "notAfter=Dec  6 12:00:00 2026", "notAfter=6/12/2026 GMT", "garbage GMT"])
 def test_an_unreadable_end_is_refused(raw):
-    with pytest.raises(br.ReaderError, match="illisible"):
+    with pytest.raises(br.ReaderError, match="Cannot read certificate expiry"):
         br.end_date(raw)

@@ -43,7 +43,7 @@ WARNING_PREFIXES = ("Warning:", "WARNING:")
 RUN_COMMAND_OP = "microsoft.compute/virtualmachines/runcommand/action"
 
 
-NEVER = "ne lance jamais une attaque ni un restore, l'opérateur les tape"
+NEVER = "never launches an attack or a restore. The operator runs them"
 
 
 def session_refusal(env: dict | None = None, cwd: str | os.PathLike | None = None,
@@ -56,19 +56,17 @@ def session_refusal(env: dict | None = None, cwd: str | os.PathLike | None = Non
     reads the console's token)."""
     env = os.environ if env is None else env
     if env.get("EREGION_AGENT_SESSION"):
-        return (f"une session de code (EREGION_AGENT_SESSION) : une session {never} "
-                "sur son poste (docs/sessions.md)")
+        return (f"Code session (EREGION_AGENT_SESSION): a session {never} from the workstation (docs/sessions.md)")
     for where in (Path(cwd or os.getcwd()), Path(here or REPO)):
         parts = where.resolve().parts
         if ".claude" in parts and "worktrees" in parts[parts.index(".claude"):]:
-            return (f"le worktree d'un lot (.claude/worktrees/) : une session {never} "
-                    "depuis son propre checkout")
+            return (f"Lot worktree (.claude/worktrees/): a session {never} from the operator’s own checkout")
     return ""
 
 
 # An operation of Microsoft.Resources names the path of its type, never an id:
 # `Microsoft.Resources/subscriptions/resourceGroups/write` (LEV2b, #763: the bench's report of 12/11
-# read `microsoft.resources<ressource>`). Only the shape of an operation is kept: words of a closed
+# read `microsoft.resources<resource>`). Only the shape of an operation is kept: words of a closed
 # list of Microsoft.Resources' types, then its verb, whatever the case. Any other word — a group, a VM
 # (`…/resourceGroups/gondolin`, review round 1) — and the path is masked as an id.
 RESOURCES_NS = "microsoft.resources"
@@ -79,7 +77,7 @@ OPERATION_PATH = re.compile(rf"/subscriptions(?:/(?:{RESOURCES_TYPES}))*/(?:read
 
 
 def _mask_id(m: re.Match) -> str:
-    """`<ressource>`, unless the match is the path of a Microsoft.Resources operation: written right
+    """`<resource>`, unless the match is the path of a Microsoft.Resources operation: written right
     after its namespace, of the shape OPERATION_PATH, nothing after it but punctuation (a closing
     backtick)."""
     found = m.group(0)
@@ -88,11 +86,11 @@ def _mask_id(m: re.Match) -> str:
     namespace = m.string[max(0, m.start() - len(RESOURCES_NS)):m.start()].lower()
     if namespace == RESOURCES_NS and path and not re.search(r"[\w/-]", after):
         return found
-    return "<ressource>"
+    return "<resource>"
 
 
 def scrub(text: str) -> str:
-    """The line without an id: an ARM id becomes `<ressource>`, a GUID `<id>`, an address `<ip>`,
+    """The line without an id: an ARM id becomes `<resource>`, a GUID `<id>`, an address `<ip>`,
     a user's name `<upn>`. The name of an operation is no id: kept (`_mask_id`)."""
     out = ARM_ID.sub(_mask_id, str(text))
     out = UPN.sub("<upn>", out)
@@ -140,7 +138,7 @@ class Result:
             return scrub(said[:200])
         if warnings:
             first = next((w for w in warnings if w), "")
-            return scrub(f"code {self.rc}, rien que des avertissements" + (f" : {first}"[:200] if first else ""))
+            return scrub(f"Exit code {self.rc} with warnings only" + (f": {first}"[:200] if first else ""))
         return f"code {self.rc}"
 
 
@@ -150,9 +148,9 @@ def run(argv: list[str], stdin: str | None = None, timeout: float = 180, env: di
         res = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
                              env=env, cwd=REPO)
     except FileNotFoundError:
-        return Result(127, "", f"{argv[0]} : introuvable")
+        return Result(127, "", f"{argv[0]}: command not found")
     except subprocess.TimeoutExpired:
-        return Result(124, "", f"{argv[0]} : pas de réponse en {int(timeout)} s")
+        return Result(124, "", f"{argv[0]}: no response in {int(timeout)} s")
     return Result(res.returncode, res.stdout or "", res.stderr or "")
 
 
@@ -164,7 +162,7 @@ def az_json(args: list[str], timeout: float = 120):
     try:
         return json.loads(res.out or "null")
     except ValueError as e:
-        raise RuntimeError("réponse d'az illisible") from e
+        raise RuntimeError("Unreadable az response") from e
 
 
 def tf_output(module: str, name: str) -> str:
@@ -223,7 +221,7 @@ def reader_command(mounts: list[dict], image: str, ask: str, vm: str, run_id: st
     `readonly` (`--mount`: a source that is not there is refused, never created). Raises RuntimeError
     on a mount or an image it does not recognize."""
     if not _IMAGE_ID.fullmatch(image or ""):
-        raise RuntimeError("l'image de la watch d'Imladris ne se lit pas (docker inspect)")
+        raise RuntimeError("Cannot read the Imladris watch image (docker inspect)")
     # Bind mounts only: a volume or a tmpfs names no host path of the watch's.
     by_target = {str(m.get("Destination") or ""): str(m.get("Source") or "") for m in mounts
                  if isinstance(m, dict) and m.get("Type") == "bind"}
@@ -232,10 +230,10 @@ def reader_command(mounts: list[dict], image: str, ask: str, vm: str, run_id: st
         source = by_target.get(target, "")
         if not source:
             if required:
-                raise RuntimeError(f"la watch d'Imladris ne monte pas {target}")
+                raise RuntimeError(f"The Imladris watch does not mount {target}")
             continue
         if not _SAFE_PATH.fullmatch(source) or ".." in source.split("/"):
-            raise RuntimeError(f"le montage de {target} sur Imladris n'est pas un chemin attendu")
+            raise RuntimeError(f"Unexpected mount path for {target} on Imladris")
         words += ["--mount", f"type=bind,source={source},target={target},readonly"]
     return [*words, "--entrypoint", "python", image, "-", ask, vm, *([run_id] if run_id else [])]
 
@@ -257,43 +255,48 @@ def read_h0(ask: str, vm: str, run_id: str = "", env: dict | None = None, timeou
             return limit
         left = budget - (_clock() - began)
         if left <= 0:
-            raise RuntimeError("la lecture d'Imladris n'a plus de temps (la borne de l'attente)")
+            raise RuntimeError("The Imladris read reached its time limit")
         return min(limit, left)
     base = ssh_argv("BENCH_H0_SSH", env)
     if not base:
-        raise RuntimeError("BENCH_H0_SSH vide : lancer par make (la commande ssh d'Imladris vient du Makefile)")
+        raise RuntimeError((
+            "BENCH_H0_SSH is empty: run via make (the Makefile supplies the Imladris SSH "
+            "command)"
+        ))
     if not host_key_pinned(base):
-        raise RuntimeError("la clé d'hôte d'Imladris n'est pas vérifiée par son empreinte (HOST_SSH_FINGERPRINT, "
-                           "make imladris-known) : rien n'est envoyé")
+        raise RuntimeError((
+            "The Imladris host key has not been verified by fingerprint (HOST_SSH_FINGERPRINT,"
+            " make imladris-known): nothing sent"
+        ))
     if not VM_NAME.fullmatch(vm) or (run_id and not RUN_ID.fullmatch(run_id)):
-        raise RuntimeError("nom de VM ou run_id invalide")
+        raise RuntimeError("Invalid VM name or run_id")
     inspect = ["docker", "inspect", "--format", "{{json .Mounts}}|{{.Image}}", "eregion-watch"]
     seen = run(remote(base, " ".join(shlex.quote(w) for w in inspect)), timeout=within(60))
     if not seen.ok:
-        raise RuntimeError(f"Imladris ne répond pas par ssh ({seen.first_error()})")
+        raise RuntimeError(f"Imladris did not respond over SSH ({seen.first_error()})")
     try:
         mounts_text, image = seen.out.strip().splitlines()[-1].rsplit("|", 1)
         mounts = json.loads(mounts_text)
     except (ValueError, IndexError) as e:
-        raise RuntimeError("la watch d'Imladris ne se lit pas (docker inspect)") from e
+        raise RuntimeError("Cannot inspect the Imladris watch (docker inspect)") from e
     words = reader_command(mounts if isinstance(mounts, list) else [], image.strip(), ask, vm, run_id)
     res = run(remote(base, " ".join(shlex.quote(w) for w in words)),
               stdin=READER.read_text(encoding="utf-8"), timeout=within(timeout))
     if not res.ok:
-        raise RuntimeError(f"la lecture d'Imladris a échoué ({res.first_error()})")
+        raise RuntimeError(f"Imladris read failed ({res.first_error()})")
     try:
         doc = json.loads(res.out.strip().splitlines()[-1])
     except (ValueError, IndexError) as e:
-        raise RuntimeError("la lecture d'Imladris n'a pas rendu de JSON") from e
+        raise RuntimeError("Imladris read returned no JSON") from e
     if not isinstance(doc, dict) or doc.get("error"):
-        raise RuntimeError(f"la lecture d'Imladris a échoué ({scrub(str((doc or {}).get('error')))[:120]})")
+        raise RuntimeError(f"Imladris read failed ({scrub(str((doc or {}).get('error')))[:120]})")
     return doc
 
 
 # ── who a caller is ───────────────────────────────────────────────────────────
 
 ROLE_NAMES = {"console": "console", "bot": "bot", "h0": "Imladris", "orodruin": "Orodruin",
-              "watch": "la watch du poste", "human": "un humain", "unknown": "inconnu"}
+              "watch": "workstation watch", "human": "human", "unknown": "unknown"}
 _USER_CLAIMS = ("upn", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn", "unique_name",
                 "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name")
 
@@ -359,23 +362,23 @@ def iso(t: float | None) -> str:
 
 
 def hms(t: float | None, tenth: bool = False) -> str:
-    """16:43:02 — or 16:43:02,8 with `tenth` when the time has one."""
+    """16:43:02 — or 16:43:02.8 with `tenth` when the time has one."""
     if t is None:
         return "—"
     dt = datetime.fromtimestamp(t, timezone.utc)
     out = dt.strftime("%H:%M:%S")
     d = int(round((t - int(t)) * 10))
-    return f"{out},{d}" if tenth and 0 < d < 10 else out
+    return f"{out}.{d}" if tenth and 0 < d < 10 else out
 
 
 def _number(x: float) -> str:
-    """70,3 — or 152 when whole."""
+    """70.3 — or 152 when whole."""
     r = round(x, 1)
-    return str(int(r)) if r == int(r) else f"{r:.1f}".replace(".", ",")
+    return str(int(r)) if r == int(r) else f"{r:.1f}"
 
 
 def duration(s: float | None) -> str:
-    """70,3 s · 302 s · 15 min 17 · 4 h 24 min 23 s — the bench's way (09/11): seconds under ten
+    """70.3 s · 302 s · 15 min 17 · 4 h 24 min 23 s — the bench's way (09/11): seconds under ten
     minutes."""
     if s is None:
         return "—"
@@ -390,7 +393,7 @@ def duration(s: float | None) -> str:
 
 
 def since_t0(s: float | None) -> str:
-    """From T0: 70,3 s · 302 s · 15 863 s (4 h 24 min 23 s)."""
+    """From T0: 70.3 s · 302 s · 15 863 s (4 h 24 min 23 s)."""
     if s is None:
         return "—"
     if s < 3600:

@@ -26,8 +26,8 @@ MUTANTS = [
      "    if not say(title, text, color=nd.GREEN) and False:\n"),
     ("M7521", "without #deploy's webhook the confirmation counted sent: never posted once the webhook is "
      "there, never said (ROT3)", CD,
-     "    if not hook:\n        return [f\"  rappels · {pair} : renouvellement non confirmé",
-     "    if False:\n        return [f\"  rappels · {pair} : renouvellement non confirmé"),
+     '    if not hook:\n        return [(\n            f"  reminders · {pair}: renewal unconfirmed',
+     '    if False:\n        return [(\n            f"  reminders · {pair}: renewal unconfirmed'),
     ("M7522", "a confirmation still waiting lost by a second rotation: the stale reminder never answered "
      "(ROT3)", CD,
      "    if isinstance(waiting, dict) and not waiting.get(\"posted\")",
@@ -36,15 +36,15 @@ MUTANTS = [
      "    if pair == CONSOLE_TOKEN:\n        # the CD sees a later day",
      "    if False:\n        # the CD sees a later day"),
     ("M7524", "status never says « renouvelé le … »: a confirmation sent shown with an unreadable day (ROT3)", CD,
-     "(f\" ; renouvelé le {posted}\" if isinstance(posted, str)",
-     "(f\" ; renouvelé le {posted}\" if False and isinstance(posted, str)"),
+     '(f"; renewed on {posted}" if isinstance(posted, str)',
+     '(f"; renewed on {posted}" if False and isinstance(posted, str)'),
     ("M7525", "the confirmation pings Jonathan: good news with the mention, like a reminder (ROT3)", CD,
      "    if not say(title, text, color=nd.GREEN):\n",
      "    if not say(title, text, color=nd.GREEN, alert=True):\n"),
     ("M7531", "a full disk after the confirmation left: the OSError out of remind(), the confirmation posted "
      "at every pass and the pair's due tier skipped (ROT3)", CD,
-     "    except OSError:\n        return [f\"  rappels · {pair} : {what}",
-     "    except ZeroDivisionError:\n        return [f\"  rappels · {pair} : {what}"),
+     '    except OSError:\n        return [(\n            f"  reminders · {pair}: {what}',
+     '    except ZeroDivisionError:\n        return [(\n            f"  reminders · {pair}: {what}'),
     ("M7532", "a confirmation still waiting past the new end posted: « renouvelé … (déjà passée) » beside "
      "« a expiré » (ROT3)", CD,
      "    if days_left < 0:\n        ren[\"dropped\"]",

@@ -165,32 +165,36 @@ def anchor(jobs: list[dict], vm: str, created: float | None, now: float, in_plac
     mine = vm_jobs(jobs, vm, rg)
     restores = [j for j in mine if j["operation"].lower() == "restore"]
     if any(j["status"].lower() in ("inprogress", "cancelling") for j in restores):
-        raise Unreadable("un restore de la VM est en cours dans le coffre")
+        raise Unreadable("A restore of the VM is in progress in the vault")
     done = sorted((j for j in restores if j["status"].lower() == "completed" and j["end"] is not None),
                   key=lambda j: j["end"], reverse=True)
     refused: list[str] = []
     for j in done[:MAX_RESTORES_READ]:
-        verdict = in_place(j) if in_place is not None else "son détail n'est pas lu"
+        verdict = in_place(j) if in_place is not None else "job details were not read"
         if verdict is True:
             return Anchor(j["start"], j["end"], "restore")
-        day = datetime.fromtimestamp(j["end"], timezone.utc).strftime("%d/%m")
-        refused.append(f"{bs.hms(j['end'])} le {day} : {verdict}")
-    said = " ; ".join(refused[:3])
+        day = datetime.fromtimestamp(j["end"], timezone.utc).strftime("%Y-%m-%d")
+        refused.append(f"{day} {bs.hms(j['end'])} UTC: {verdict}")
+    said = "; ".join(refused[:3])
     if created is not None and now - created <= HORIZON_S:
-        return Anchor(created, created, "creation", notes=f"restore(s) non prouvé(s) en place : {said}" if said else "")
+        return Anchor(created, created, "creation", notes=f"In-place restore(s) unverified: {said}" if said else "")
     if refused:
-        raise Unreadable(f"restore non prouvé en place ({said}){NOT_PROVEN_HINT}")
-    raise Unreadable(f"aucun restore de la VM lu dans les jobs du coffre sur {HORIZON_DAYS} jours, et la VM est "
-                     "plus ancienne (ou sa création ne se lit pas) : la liste ne remonte pas jusqu'à son dernier "
-                     "restore")
+        raise Unreadable(f"In-place restore unverified ({said}){NOT_PROVEN_HINT}")
+    raise Unreadable((
+        f"No VM restore found in {HORIZON_DAYS} days of vault jobs. The VM is older or its creation time is "
+        f"unreadable, so the list does not reach its last restore"
+    ))
 
 
 # What to do when the last restore is not proven in place — not « restore again » after a
 # `make bench-restore` that has just succeeded: read the job's bag, and say it (BNC3b review).
-NOT_PROVEN_HINT = (" — si make bench-restore vient de réussir, lire le sac du job (az backup job show -g <groupe du "
-                   "coffre> -v <coffre> -n <le job, az backup job list> --query properties.extendedInfo.propertyBag ; "
-                   "attendu : « Job Type » « Replace disks ») et le disque OS de la VM (créé pendant le job), puis le "
-                   "signaler ; un « Restore disks » ou une nouvelle VM faits à la main : restaurer en place")
+NOT_PROVEN_HINT = ((
+    " — if make bench-restore just succeeded, check and report the job's property bag (az "
+    "backup job show -g <vault resource group> -v <vault> -n <job from az backup job list> "
+    "--query properties.extendedInfo.propertyBag, expect “Job Type” = “Replace disks”) and the"
+    " VM's OS disk (created during the job). For a manual “Restore disks” or a new VM, restore"
+    " in place"
+))
 
 
 def target_ops(events: list[dict], roles: bs.Roles, vm: str) -> list[dict]:
@@ -213,34 +217,37 @@ def calm(ops: list[dict], power: str, created: float | None, now: float, vm: str
     last restore (`restored`) —, and no Run Command on it for CALM_S (Q6). No start read and its creation
     unread: unreadable, a ✗."""
     if power != "running":
-        return bs.FAIL, (f"le calme : {vm} est {power or 'dans un état illisible'} — make celebrimbor-start VM=…, "
-                         "puis 10 min, puis relancer")
+        return bs.FAIL, (f"Quiet period: {vm} is {power or 'in an unknown state'} — run make celebrimbor-start VM=…, wait 10 min, then retry")
     starts = [o for o in ops if o["op"] in START_OPS and o["status"].lower() != "failed"]
     moments = [_last_moment(o, now) for o in starts] + ([restored] if restored is not None else [])
     started = max(moments, default=None)
     if started is None:
         if created is None:
-            return bs.FAIL, (f"le calme : illisible — ni démarrage de {vm} lu en {HORIZON_DAYS} jours, ni sa "
-                             "création (az vm show, timeCreated) : jamais un ✓ sur une lecture qui manque")
+            return bs.FAIL, ((
+                f"Quiet period: unreadable — no start of {vm} found within {HORIZON_DAYS} days and no creation "
+                f"time (az vm show, timeCreated). Cannot pass without a readable history"
+            ))
         if now - created <= HORIZON_S:
             started = created
     rcs = [o for o in ops if o["op"] == bs.RUN_COMMAND_OP]
     last_rc = max((_last_moment(o, now) for o in rcs), default=None)
     waits = []
     if started is not None and now - started < CALM_S:
-        waits.append((CALM_S - (now - started), f"démarrée il y a {bs.duration(now - started)}"))
+        waits.append((CALM_S - (now - started), f"started {bs.duration(now - started)} ago"))
     if last_rc is not None and now - last_rc < CALM_S:
-        waits.append((CALM_S - (now - last_rc), f"sa dernière Run Command il y a {bs.duration(now - last_rc)}"))
+        waits.append((CALM_S - (now - last_rc), f"last Run Command {bs.duration(now - last_rc)} ago"))
     if waits:
         left = max(w for w, _ in waits)
         minutes = max(1, int(-(-left // 60)))
-        return bs.FAIL, (f"le calme : {vm} {' ; '.join(s for _, s in waits)} — il reste {minutes} min : relancer "
-                         "make bench-run alors (un ✗, jamais une attente)")
-    since = (f"démarrée il y a {bs.duration(now - started)}" if started is not None
-             else f"démarrée avant les {HORIZON_DAYS} jours lus")
-    rc = (f"sa dernière Run Command il y a {bs.duration(now - last_rc)}" if last_rc is not None
-          else "aucune Run Command lue")
-    return bs.OK, f"le calme : {vm} {since}, {rc} (10 min au moins)"
+        return bs.FAIL, ((
+            f"Quiet period: {vm} {'; '.join(s for _, s in waits)} — {minutes} min left. Run make bench-run again then (this check fails "
+            f"immediately)"
+        ))
+    since = (f"started {bs.duration(now - started)} ago" if started is not None
+             else f"started before the {HORIZON_DAYS}-day window")
+    rc = (f"last Run Command {bs.duration(now - last_rc)} ago" if last_rc is not None
+          else "no Run Command found")
+    return bs.OK, f"Quiet period: {vm} {since}, {rc} (at least 10 min)"
 
 
 # ── the quarantines and the drains, as Imladris recorded them ────────────────
@@ -254,11 +261,14 @@ def isolation_times(x: dict) -> tuple[float, float]:
         at = bs.epoch(x.get("verified_at")) or bs.epoch(x.get("timestamp"))
         spent = x.get("action_s")
         if at is None or not isinstance(spent, (int, float)) or isinstance(spent, bool):
-            raise Unreadable("une isolation de la watch sans `verified_at` ou sans `action_s` : son début ne se lit pas")
+            raise Unreadable((
+                "A watch isolation is missing `verified_at` or `action_s`, so its start time is "
+                "unknown"
+            ))
         return at - float(spent), at
     at = bs.epoch(x.get("timestamp"))
     if at is None:
-        raise Unreadable("une isolation de la console ou du bot sans heure")
+        raise Unreadable("A console or bot isolation is missing its timestamp")
     return at - MANUAL_BEFORE_S, at
 
 
@@ -268,14 +278,13 @@ def isolation_start(x: dict) -> float:
 
 def _checked(history: dict) -> dict:
     if not isinstance(history, dict):
-        raise Unreadable("l'historique d'Imladris ne se lit pas")
+        raise Unreadable("Cannot read Imladris history")
     if history.get("unreadable"):
-        raise Unreadable("des fichiers de la watch d'Imladris ne se lisent pas ("
+        raise Unreadable("Unreadable Imladris watch files ("
                          + ", ".join(str(u) for u in history["unreadable"][:3]) + ")")
     files = history.get("files")
     if not isinstance(files, int) or isinstance(files, bool) or files < 1:
-        raise Unreadable("aucun fichier de cycles de la watch sur Imladris : une quarantaine non lue n'est pas "
-                         "une quarantaine absente")
+        raise Unreadable("No watch cycle files on Imladris: cannot verify whether quarantine is active")
     return history
 
 
@@ -310,7 +319,7 @@ def quarantines(history: dict, now: float) -> list[tuple[float, float | None]]:
     if now_iso:
         at = bs.epoch(now_iso.get("isolated_at"))
         if at is None:
-            raise Unreadable("l'isolation en cours de la VM sur Imladris n'a pas d'heure")
+            raise Unreadable("The VM's active isolation on Imladris has no timestamp")
         out.append((at, None))
     return out
 
@@ -344,36 +353,38 @@ def restore_first(ops: list[dict], since: Anchor, drains, technique) -> tuple[st
             harmless += 1
             continue
         destructive.append(rc)
-    when = ("son dernier restore" if since.kind == "restore" else "sa création")
-    at = bs.hms(since.end) + " le " + datetime.fromtimestamp(since.end, timezone.utc).strftime("%d/%m")
+    when = ("its last restore" if since.kind == "restore" else "its creation")
+    at = datetime.fromtimestamp(since.end, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     if destructive:
         who = ", ".join(dict.fromkeys(bs.ROLE_NAMES.get(r["role"], r["role"]) for r in destructive))
         last = destructive[-1]["start"]
         notes = f" ({since.notes}{NOT_PROVEN_HINT})" if since.notes else ""
-        return bs.FAIL, (f"restore d'abord : {len(destructive)} Run Command sur la VM depuis {when} ({at}) — {who}, "
-                         f"la dernière à {bs.hms(last)} — : elle peut porter un run destructif ; make bench-restore "
-                         f"TARGET=… RUN=… (ou BEFORE=…), puis relancer{notes}")
+        return bs.FAIL, ((
+            f"Restore first: {len(destructive)} Run Command operation(s) on the VM since {when} ({at}) — {who}, latest at "
+            f"{bs.hms(last)}. It may have run a destructive test. Run make bench-restore TARGET=… RUN=… (or "
+            f"BEFORE=…), then retry{notes}"
+        ))
     out = []
     if drained:
-        out.append(f"{drained} coupure(s) des sessions d'Imladris")
+        out.append(f"{drained} Imladris session drain(s)")
     if harmless:
-        out.append(f"{harmless} Run Command d'un run non destructif d'Orodruin")
-    tail = f" ; hors du compte : {', '.join(out)}" if out else ""
-    return bs.OK, f"restore d'abord : aucune Run Command destructive depuis {when} ({at}){tail}"
+        out.append(f"{harmless} Run Command operation(s) from a non-destructive Orodruin run")
+    tail = f"; excluded: {', '.join(out)}" if out else ""
+    return bs.OK, f"Restore first: no destructive Run Command since {when} ({at}){tail}"
 
 
 def point_clean(point: float | None, since: Anchor, quarantine: list[tuple[float, float | None]]) -> tuple[bool, str]:
     """(clean, why) for the newest point: after the last restore, outside every quarantine."""
     if point is None:
-        return False, "aucun point lu pour la cible"
+        return False, "No restore point found for the target"
     if point <= since.end:
-        what = "son dernier restore" if since.kind == "restore" else "sa création"
-        return False, f"le plus récent ({bs.hms(point)}) est d'avant {what}"
+        what = "its last restore" if since.kind == "restore" else "its creation"
+        return False, f"The latest point ({bs.hms(point)}) predates {what}"
     for s, e in quarantine:
         if point >= s and (e is None or point < e):
-            lifted = f", levée à {bs.hms(e)}" if e is not None else ", sans levée lue"
-            return False, f"le plus récent ({bs.hms(point)}) est pris dans une quarantaine (depuis {bs.hms(s)}{lifted})"
-    return True, f"le plus récent ({bs.hms(point)}), pris après le dernier restore et hors de toute quarantaine"
+            lifted = f", lifted at {bs.hms(e)}" if e is not None else ", no lift found"
+            return False, f"The latest point ({bs.hms(point)}) was taken during quarantine (from {bs.hms(s)}{lifted})"
+    return True, f"The latest point ({bs.hms(point)}) was taken after the last restore and outside quarantine"
 
 
 # ── the reads ─────────────────────────────────────────────────────────────────
@@ -420,12 +431,11 @@ class Reads:
                               "--end-time", end.strftime("%Y-%m-%dT%H:%M:%SZ"), "--max-events", str(MAX_EVENTS)],
                              timeout=300)
             if not isinstance(got, list):
-                raise Unreadable("le journal d'activité de la VM : une réponse qui n'est pas une liste")
+                raise Unreadable("VM activity log: expected a list")
             if len(got) >= MAX_EVENTS:
-                raise Unreadable(f"le journal d'activité de la VM : {MAX_EVENTS} événements lus, la borne — la "
-                                 "lecture est coupée")
+                raise Unreadable(f"VM activity log: truncated at the limit of {MAX_EVENTS} events")
             return got
-        return self._once("events", lambda: _said("le journal d'activité de la VM", read))
+        return self._once("events", lambda: _said("VM activity log", read))
 
     def ops(self) -> list[dict]:
         return target_ops(self.events(), self.roles(), self.target)
@@ -433,14 +443,14 @@ class Reads:
     def jobs(self) -> list[dict]:
         def read():
             if not self.vault:
-                raise Unreadable("aucun coffre dans la configuration du poste")
+                raise Unreadable("No vault in the workstation config")
             got = bs.az_json(["backup", "job", "list", "-g", self.vault_rg, "-v", self.vault,
                               "--start-date", _days(self.now - HORIZON_S),
                               "--end-date", _days(self.now + 86400)], timeout=300)
             if not isinstance(got, list):
-                raise Unreadable("les jobs du coffre : une réponse qui n'est pas une liste")
+                raise Unreadable("Vault jobs: expected a list")
             return got
-        return self._once("jobs", lambda: _said("les jobs du coffre", read))
+        return self._once("jobs", lambda: _said("Vault jobs", read))
 
     def created(self) -> float | None:
         def read():
@@ -455,21 +465,21 @@ class Reads:
         names this VM, its « Job Type » is « Replace disks », the VM's current OS disk was created during
         it —, else why not (a str)."""
         if not _JOB_NAME.fullmatch(job.get("name") or ""):
-            return "son nom ne se lit pas"
+            return "the job name is unreadable"
         if not job.get("container"):
-            return "il ne nomme pas son conteneur : rien ne dit que c'est cette VM qui a été restaurée"
+            return "the job has no container name, so it cannot be tied to this VM"
         try:
             detail = bs.az_json(["backup", "job", "show", "-g", self.vault_rg, "-v", self.vault, "-n", job["name"]])
         except RuntimeError as e:
-            return f"son détail ne se lit pas ({bs.scrub(str(e))[:120]})"
+            return f"unreadable job details ({bs.scrub(str(e))[:120]})"
         if not said_in_place(detail):
-            return f"son type est « {job_type(detail) or 'non dit'} », pas « Replace disks »"
+            return f"expected “Replace disks”, found “{job_type(detail) or 'unspecified'}”"
         try:
             created = self.os_disk_created()
         except Unreadable as e:
-            return f"le disque OS de la VM ne se lit pas ({e})"
+            return f"the VM's OS disk is unreadable ({e})"
         if not disk_created_during(created, job):
-            return "le disque OS de la VM n'a pas été créé pendant le job"
+            return "the VM's OS disk was not created during the job"
         return True
 
     def os_disk_created(self) -> float | None:
@@ -477,10 +487,10 @@ class Reads:
         def read():
             disk = bs.az_json(["vm", "show", "--ids", self.vm_id, "--query", "storageProfile.osDisk.managedDisk.id"])
             if not isinstance(disk, str) or not disk.lower().startswith("/subscriptions/"):
-                raise Unreadable("la VM ne nomme pas de disque OS managé")
+                raise Unreadable("the VM has no managed OS disk ID")
             created = bs.epoch(bs.az_json(["disk", "show", "--ids", disk, "--query", "timeCreated"]))
             if created is None:
-                raise Unreadable("la date de création du disque OS ne se lit pas")
+                raise Unreadable("unreadable OS disk creation time")
             return created
         return self._once("os_disk", read)
 
@@ -500,7 +510,7 @@ class Reads:
         return max(ends, default=None)
 
     def history(self) -> dict:
-        return self._once("history", lambda: _said("l'historique d'Imladris",
+        return self._once("history", lambda: _said("Imladris history",
                                                    lambda: bs.read_h0("history", self.target, env=self.env)))
 
     def drains(self) -> list[float]:
@@ -536,7 +546,7 @@ def _said(what: str, read):
     except Unreadable:
         raise
     except RuntimeError as e:
-        raise Unreadable(f"{what} : illisible ({bs.scrub(str(e))[:200]})") from e
+        raise Unreadable(f"{what}: unreadable ({bs.scrub(str(e))[:200]})") from e
 
 
 # ── Orodruin's journal in the channel ────────────────────────────────────────
@@ -557,7 +567,10 @@ class Channel:
         url = bs.tf_output("orodruin", "channel_url")
         m = CHANNEL_URL.fullmatch(url or "")
         if not m:
-            raise Unreadable("le canal d'Orodruin ne se lit pas (terraform output channel_url d'infra/orodruin)")
+            raise Unreadable((
+                "Cannot read the Orodruin channel (terraform output channel_url in "
+                "infra/orodruin)"
+            ))
         return cls(m.group(1), m.group(2))
 
     def _base(self) -> list[str]:
@@ -570,9 +583,9 @@ class Channel:
                               "[].{name:name, created:properties.creationTime, modified:properties.lastModified}"],
                              timeout=120)
             if not isinstance(got, list):
-                raise Unreadable("le journal d'Orodruin : une liste illisible")
+                raise Unreadable("Orodruin log: unreadable list")
             if len(got) >= MAX_BLOBS:
-                raise Unreadable(f"le journal d'Orodruin : {MAX_BLOBS} blobs listés, la borne")
+                raise Unreadable(f"Orodruin log: reached the {MAX_BLOBS}-blob listing limit")
             self._listing = got
         return self._listing
 
@@ -580,16 +593,16 @@ class Channel:
         if name in self._blobs:
             return self._blobs[name]
         if self.downloads >= MAX_JOURNALS:
-            raise Unreadable(f"le journal d'Orodruin : plus de {MAX_JOURNALS} blobs à lire")
+            raise Unreadable(f"Orodruin log: more than {MAX_JOURNALS} blobs to read")
         self.downloads += 1
         with tempfile.TemporaryDirectory(prefix="bench-channel-") as tmp:
             path = Path(tmp) / "blob"
             res = bs.run(["az", "storage", "blob", "download", *self._base(), "--name", name, "--file", str(path),
                           "--no-progress", "-o", "none"], timeout=120)
             if not res.ok or not path.is_file():
-                raise Unreadable(f"le blob du canal ne se lit pas ({res.first_error()})")
+                raise Unreadable(f"Unreadable channel blob ({res.first_error()})")
             if path.stat().st_size > MAX_BLOB_BYTES:
-                raise Unreadable("un blob du canal dépasse sa borne")
+                raise Unreadable("A channel blob exceeds its size limit")
             text = path.read_text(encoding="utf-8", errors="replace")
         self._blobs[name] = text
         return text

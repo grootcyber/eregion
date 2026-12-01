@@ -221,10 +221,7 @@ const _ESC_TITLES = {
   drain_pending:        'Session cut pending — followed on Azure (DRN1)',
   control_plane_change: 'Control-plane detection',   // RTT1: the neutral title, a rule's own before it
   identity_change:      'Entra ID detection',
-  model_budget_tripped: 'Model breaker tripped',
   action_breaker_tripped: 'Action breaker tripped',
-  logs_silent:          'Logs silent — a table the rules read receives nothing',
-  essential_priority_lost: 'Essential priority lost outside the queue',
   account_compromised:  'Account maybe compromised — always to a human (COR1)',
   compromise_unchecked: 'Login after a brute force not checked (COR1)',
   undecided_detection:  'Detection not decided by the model — triage by hand',
@@ -498,7 +495,7 @@ function escTitle(e) {
   if (_DETECTION_ONLY.has(e.escalation_type)) return _ruleTitle(e) || _ESC_TITLES[e.escalation_type];   // RTT1
   // Real remediation action → its label; otherwise a readable type title.
   if (e.action && ACTION_LABELS[e.action]) return ACTION_LABELS[e.action];
-  return _ESC_TITLES[e.escalation_type] || escLabel(e.escalation_type) || e.action || '?';
+  return e.title || _ESC_TITLES[e.escalation_type] || escLabel(e.escalation_type) || e.action || '?';
 }
 
 // RTT1: a group (_groupEscs) folds the cards of one action — detection-only cards of several rules fold
