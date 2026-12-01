@@ -1,0 +1,3 @@
+### Changed
+- **GUARDRAILS compact at rest** (GRD3, #1432; `docs/design/console.md`). On a smaller screen the two budgets went under a scroll: every line always said what it does. At rest, a green guardrail — or a relaxation read with nothing to answer — is one row: its name, its gauge and a number, its state; a click (or Enter) opens what it counts and what it does, in the same words. A line not green (near its limit, tripped, unknown, unreadable, a proposal to answer) is written open as before, never hidden behind a click; a row the operator opened stays open across a refresh.
+  - Tests: `tests/unit/test_console_guardrails.py`; mutants M8989–M8993 (`scripts/mutants/GRD3.py`); M8714 re-anchored.
