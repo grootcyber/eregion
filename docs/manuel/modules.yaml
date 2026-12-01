@@ -332,7 +332,7 @@ releases:
   - version: "1.0"
     nom: "the CDR proven"
     etat: prevue
-    resume: "The maturity criteria met on the bench and by the tests, those that need a real fleet after it; the contracts frozen, the profiles proven in CI, the proof in production."
+    resume: "The maturity criteria met on the bench and by the tests, those that need a real fleet after it; the contracts frozen, the profiles proven in CI; a first autonomous block, corroborated outside the VM; the proof in production after it."
   - version: "1.x"
     nom: "new clouds, new engines"
     etat: prevue
@@ -4848,6 +4848,16 @@ briques:
     version: "0.7.1"
     lots: [DOC13]
     issue: 1368
+    doc: ROADMAP.md
+
+  - id: s-doc-10-blocage
+    composant: socle
+    poste: s-documenter
+    nom: "The scope of the 1.0 rewritten once the bench showed the audit table is never a proof: its corroborated autonomous action is blocking a brute force's address, proven by the flow logs outside the VM; isolation on root stays a card, the audit shown on it as a hint"
+    etat: main
+    release: "0.7"
+    lots: [DOC14]
+    issue: 1453
     doc: ROADMAP.md
 
   - id: s-manuel-flux
