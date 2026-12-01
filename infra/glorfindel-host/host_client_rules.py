@@ -50,13 +50,13 @@ def _rules_to_push(path: Path) -> list[dict]:
     try:
         data = yaml.safe_load(path.read_text())
     except (OSError, yaml.YAMLError) as exc:
-        raise rule_layers.ClientLayerError(f"{path} illisible : {exc}") from exc
+        raise rule_layers.ClientLayerError(f"{path} is unreadable: {exc}") from exc
     if not isinstance(data, dict) or set(data) - {"rules"} or not isinstance(data.get("rules"), list):
-        raise rule_layers.ClientLayerError(f"{path} : un dictionnaire avec `rules:` (une liste) seulement")
+        raise rule_layers.ClientLayerError(f"{path}: expected a mapping containing only a `rules:` list")
     rules = data["rules"]
     if not rules or not all(isinstance(r, dict) and isinstance(r.get("name"), str) and r["name"].strip()
                             for r in rules):
-        raise rule_layers.ClientLayerError(f"{path} : chaque règle a un nom (et il en faut une)")
+        raise rule_layers.ClientLayerError(f"{path}: provide at least one rule, each with a name")
     return rules
 
 
@@ -69,8 +69,8 @@ def merge(rules_path: Path, h0_layer: Path, out: Path, base: Path | None = None)
     said = []
     for rule in rules:
         how = rule_layers._upsert(items, rule)
-        said.append({"added": "ajoutée", "replaced": "remplacée", "same": "inchangée"}[how]
-                    + f" : « {rule['name']} »")
+        said.append({"added": "added", "replaced": "replaced", "same": "unchanged"}[how]
+                    + f": “{rule['name']}”")
     data["rules"] = items
     # Read back as the watch will, before anything is written: the merged layer over the base.
     staged = out.with_name(f".{out.name}.check")
@@ -89,18 +89,18 @@ def merge(rules_path: Path, h0_layer: Path, out: Path, base: Path | None = None)
     wrong = []
     for n in names:
         if n in cfg.drifted:            # set aside by the watch (or its base gone): never pushed
-            wrong.append(f"« {n} » est une copie périmée de la base (dérive, voir la note)")
+            wrong.append(f"“{n}” is a stale copy of the base rule (see drift note)")
         elif n not in loaded and any(r.get("name") == n and r.get("enabled", True) for r in rules):
-            wrong.append(f"« {n} » serait ignorée par la watch (voir la note)")
+            wrong.append(f"“{n}” would be ignored by the watch (see note)")
     if wrong:
-        raise rule_layers.ClientLayerError("rien d'envoyé : " + " ; ".join(wrong)
+        raise rule_layers.ClientLayerError("nothing sent: " + "; ".join(wrong)
                                            + "".join(f"\n  · {note}" for note in cfg.notes))
     rule_layers._write(out, data)
     for rule in rules:
         if rule.get("enabled", True) and isinstance(rule.get("env_guids"), list):
-            said.append(f"ℹ « {rule['name']} » prend {', '.join(map(str, rule['env_guids']))} dans "
-                        "l'environnement de la watch d'Imladris (host.env, un GUID) : sans elle, la règle "
-                        "livrée tourne à sa place, et la watch le dit")
+            said.append(f"ℹ “{rule['name']}” reads {', '.join(map(str, rule['env_guids']))} from "
+                        "the Imladris watch environment (a GUID in host.env). If it is missing, "
+                        "the watch logs that it is using the shipped rule instead")
     return said + [f"  · {note}" for note in cfg.notes]
 
 

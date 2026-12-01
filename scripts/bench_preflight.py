@@ -154,10 +154,11 @@ class Context:
 def check_h0(ctx: Context) -> list:
     res = bs.run(["make", "-s", "--no-print-directory", "imladris-status"], timeout=300)
     text = res.out + "\n" + res.err
-    ref = re.search(r"([✓⚠✗]) référence déployée : (\S+)(?: \(([0-9a-f]{7,40})\))?", text)
+    labels = ("deployed reference:", "référence déployée :")
+    ref = re.search(r"([✓⚠✗]) (?:" + "|".join(labels) + r") (\S+)(?: \(([0-9a-f]{7,40})\))?", text)
     up = {name: mark for mark, name in re.findall(r"([✓✗])\s+(watch|console|bot)\s+eregion-", text)}
     failed = [ln.strip()[1:].strip() for ln in text.splitlines()
-              if ln.strip().startswith(bs.FAIL) and "référence déployée" not in ln]
+              if ln.strip().startswith(bs.FAIL) and not any(label in ln for label in labels)]
     if ref is None and not up:
         return [line(bs.FAIL, f"Imladris : illisible par make imladris-status ({res.first_error()})")]
     out = []
@@ -179,13 +180,13 @@ def check_h0(ctx: Context) -> list:
 def check_cd(ctx: Context) -> list:
     res = bs.run(["make", "-s", "--no-print-directory", "imladris-cd-status"], timeout=120)
     text = res.out + "\n" + res.err
-    runs = re.search(r"tourne : (\S+)", text)
-    latest = re.search(r"dernière release : (\S+)", text)
+    runs = re.search(r"(?:running:|tourne :) (\S+)", text)
+    latest = re.search(r"(?:latest release:|dernière release :) (\S+)", text)
     timer = re.search(r"timer : (\S+)", text)
     if not runs:
         return [line(bs.WARN, f"le CD d'Imladris : illisible ({res.first_error()})")]
     said = f"le CD d'Imladris : Imladris sur {runs.group(1)}"
-    if latest and latest.group(1) not in ("illisible", "aucune") and latest.group(1) != runs.group(1):
+    if latest and latest.group(1) not in ("unreadable", "none", "illisible", "aucune") and latest.group(1) != runs.group(1):
         return [line(bs.WARN, f"{said}, la dernière release est {latest.group(1)} : le CD peut basculer "
                               "pendant la session (make imladris-cd-disable)")]
     state = timer.group(1) if timer else "illisible"

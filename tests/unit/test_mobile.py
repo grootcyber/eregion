@@ -996,7 +996,7 @@ def test_make_install_pins_the_key_known_host_sh_checked(tmp_path, spies):
     calls = spies[1].read_text().splitlines()
     assert calls == ["systemctl --user daemon-reload"], calls
     res = _make_at(_operator(tmp_path), spies, home, "imladris-tunnel-install", f"HOST_IP={HOST}")
-    assert res.returncode != 0 and "HOST_SSH_FINGERPRINT requis" in res.stdout + res.stderr
+    assert res.returncode != 0 and "HOST_SSH_FINGERPRINT is required" in res.stdout + res.stderr
 
 
 @needs_make

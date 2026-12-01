@@ -286,7 +286,7 @@ par la watch d'Imladris ; la 0.5.8, en service quand la page a été écrite, ne
 porte (CHANGELOG). Depuis le poste :
 
 ```zsh
-make imladris-status               # « référence déployée : <ref> (<sha>) »
+make imladris-status               # “deployed reference: <ref> (<sha>)”
 SHA=<le sha affiché>
 git fetch -q origin && git cat-file -e ${SHA}:glorfindel/recovery_watch.py && print -r -- "avec REC1" || print -r -- "sans REC1"
 ```
@@ -911,7 +911,7 @@ regarder de plus près. Ces sorties-là affichent des identifiants : ne pas les 
 
 ```zsh
 source .envrc
-make imladris-status               # « ✓ référence déployée : v<la release publiée> », les trois conteneurs ✓, aucune erreur
+make imladris-status               # “✓ deployed reference: v<published release>”, les trois conteneurs ✓, aucune erreur
 make imladris-cd-status            # actif : ne publie aucune release pendant la session (ou make imladris-cd-disable)
 docker ps --no-trunc --format '{{.Names}}\t{{.Image}}\t{{.Label "com.docker.compose.service"}}\t{{.Command}}'
                                    # aucun "glorfindel watch …" ni service watch d'eregion-glorfindel :

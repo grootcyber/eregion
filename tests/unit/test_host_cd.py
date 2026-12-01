@@ -1201,11 +1201,11 @@ def _lock_files(**over):
 
 
 @pytest.mark.parametrize("signer, files, said", [
-    (None, {}, "n'est pas signée"),                                                      # M3254
-    (OTHER_KEY, {}, "signée d'une autre clé"),                                           # M3255
+    (None, {}, "is unsigned"),                                                      # M3254
+    (OTHER_KEY, {}, "signed by a different key"),                                           # M3255
     (SIGNER, {"requirements/harness.json.sigstore.json":                                 # M3256
               blob_bundle(_attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong()] * 3})).encode(), SIGNER)},
-     "ne couvre pas ce fichier"),
+     "does not cover this file"),
 ])
 def test_an_attestation_not_signed_by_the_maintainer_is_refused_as_if_absent(tmp_path, fake, signer, files, said):
     """Unsigned, signed by another key, or a signature of another file (here: of an attestation that
@@ -1226,7 +1226,7 @@ def test_an_attestation_not_signed_by_the_maintainer_is_refused_as_if_absent(tmp
 
 @pytest.mark.parametrize("env, said", [
     ("EREGION_CONSOLE_TOKEN=tok\n", "aucune clé de l'attestation déclarée sur Imladris"),       # M3257
-    ("EREGION_CONSOLE_TOKEN=tok\nEREGION_HARNESS_KEY=pas-une-clé\n", "illisible"),       # M3259
+    ("EREGION_CONSOLE_TOKEN=tok\nEREGION_HARNESS_KEY=pas-une-clé\n", "unreadable"),       # M3259
 ])
 def test_without_a_readable_key_declared_on_h0_no_attestation_is_believed(tmp_path, fake, env, said):
     """The key comes from H0's config, never from the repository — unset or unreadable, refused, the
@@ -1249,7 +1249,7 @@ def test_a_release_cannot_name_its_own_key(tmp_path, fake):
             c2_files=_lock_files(**{"requirements/harness.json": text,
                                     ".env": f"EREGION_HARNESS_KEY={pinned(OTHER_KEY)}\n"}))
     assert h0.run().returncode == 1 and h0.running() == {"v0.3.1"}
-    assert "signée d'une autre clé" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "signed by a different key" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 def test_the_attestation_is_verified_offline(tmp_path, fake):
@@ -2349,8 +2349,7 @@ def test_a_switch_taken_up_after_a_cut_compares_with_what_was_checked_before(h0)
 
 
 # The agent, imported as a module (its functions alone): sys.path is put back after.
-@pytest.fixture
-def agent(monkeypatch):
+def _load_agent(monkeypatch):
     import importlib.util
     monkeypatch.setattr(sys, "path", list(sys.path))
     spec = importlib.util.spec_from_file_location("eregion_cd_h2", AGENT)
@@ -2358,6 +2357,11 @@ def agent(monkeypatch):
     spec.loader.exec_module(mod)
     mod.read_only_errors = lambda since: ([], [])   # no real docker here (V-34's own tests set it)
     return mod
+
+
+@pytest.fixture
+def agent(monkeypatch):
+    return _load_agent(monkeypatch)
 
 
 @pytest.mark.parametrize("budget", [3.0, 40.0, 180.0, 900.0])
@@ -2505,11 +2509,11 @@ def _sha(h0, over):
 
 
 @pytest.mark.parametrize("over, said", [
-    ({"sign": False}, "signature absente"),
-    ({"workflow": ".github/workflows/images.yml"}, "d'un autre workflow"),
-    ({"ref": "refs/heads/side"}, "d'un autre workflow"),
-    ({"trigger": "workflow_dispatch"}, "d'un autre workflow"),
-    ({"sha": "c1"}, "d'un autre workflow"),
+    ({"sign": False}, "signature missing"),
+    ({"workflow": ".github/workflows/images.yml"}, "from a different workflow"),
+    ({"ref": "refs/heads/side"}, "from a different workflow"),
+    ({"trigger": "workflow_dispatch"}, "from a different workflow"),
+    ({"sha": "c1"}, "from a different workflow"),
 ])
 def test_an_image_not_signed_by_the_publishing_workflow_at_its_commit_is_refused(tmp_path, fake, over, said):
     """Unsigned, or signed by another workflow, branch, trigger, or for another commit: refused,
@@ -2529,7 +2533,7 @@ def test_an_image_signed_for_another_repository_is_refused(h0):
     h0.sig.publish(f"ghcr.io/{GHCR_REPO}", h0.digest, "x/y", h0.commits["c2"])
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "d'un autre workflow, dépôt" in _refusal(h0)[1]
+    assert "from a different workflow, repository" in _refusal(h0)[1]
 
 
 def test_a_signed_image_without_its_provenance_is_refused(h0):
@@ -2538,14 +2542,14 @@ def test_a_signed_image_without_its_provenance_is_refused(h0):
     h0.sig.sign(h0.digest, claims("o/r", h0.commits["c2"]))
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "provenance absente" in _refusal(h0)[1]
+    assert "provenance missing" in _refusal(h0)[1]
 
 
 @pytest.mark.parametrize("change, said", [
-    ({"commit": "c1"}, "provenance d'un autre commit"),
-    ({"name": "ghcr.io/grootcyber/eregion-annatar"}, "ne porte pas sur"),
-    ({"workflow": ".github/workflows/images.yml"}, "provenance d'ailleurs"),
-    ({"runner": "self-hosted"}, "provenance d'ailleurs"),
+    ({"commit": "c1"}, "provenance from a different commit"),
+    ({"name": "ghcr.io/grootcyber/eregion-annatar"}, "does not cover"),
+    ({"workflow": ".github/workflows/images.yml"}, "provenance from a different source"),
+    ({"runner": "self-hosted"}, "provenance from a different source"),
 ])
 def test_a_provenance_that_says_otherwise_is_refused_though_its_certificate_matches(h0, change, said):
     """What cosign verified is read again: its subject, its workflow, its source commit, its runner."""
@@ -2563,9 +2567,9 @@ def test_a_provenance_that_says_otherwise_is_refused_though_its_certificate_matc
 
 
 @pytest.mark.parametrize("setup, said", [
-    (lambda h0: h0.fake.registry[GHCR_REPO]["tags"].clear(), "aucune image"),
-    (lambda h0: h0.fake.registry_private.add(GHCR_REPO), "doit être public"),
-    (lambda h0: h0.fake.registry_lie.update({h0.digest: "sha256:" + "0" * 64}), "pour un manifeste de"),
+    (lambda h0: h0.fake.registry[GHCR_REPO]["tags"].clear(), "no published image"),
+    (lambda h0: h0.fake.registry_private.add(GHCR_REPO), "must be public"),
+    (lambda h0: h0.fake.registry_lie.update({h0.digest: "sha256:" + "0" * 64}), "for a manifest with digest"),
 ])
 def test_an_image_the_registry_does_not_give_as_published_is_refused(h0, setup, said):
     setup(h0)
@@ -2578,7 +2582,7 @@ def test_an_image_whose_labels_name_another_commit_is_refused_and_removed(h0):
     h0.digest = h0.image("c2", "v0.4.0", label_revision=h0.commits["c1"])
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "l'image dit" in _refusal(h0)[1] and "eregion-glorfindel:v0.4.0" not in h0.docker()["images"]
+    assert "image reports" in _refusal(h0)[1] and "eregion-glorfindel:v0.4.0" not in h0.docker()["images"]
 
 
 def test_a_digest_that_moved_since_the_release_was_first_seen_is_refused(h0):
@@ -2600,7 +2604,7 @@ def test_a_cosign_that_is_not_the_pinned_one_is_never_run(h0):
     (h0.cd / "cosign").write_text("#!/bin/sh\nexit 0\n")
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "cosign absent ou altéré" in _refusal(h0)[1] and h0.sig.calls() == []
+    assert "cosign missing or modified" in _refusal(h0)[1] and h0.sig.calls() == []
 
 
 @pytest.mark.parametrize("env", [{"EREGION_REGISTRY_API": "http://127.0.0.1:9/registry"}, {"FAKE_PULL_FAIL": "1"},
@@ -2660,7 +2664,7 @@ def test_a_private_package_is_refused_at_once_never_waited_for(h0):
     """GHCR's 403 at the anonymous token (measured): refused on the first pass, with the mention."""
     h0.fake.registry_private.add(GHCR_REPO)
     assert h0.run().returncode == 1 and h0.outcome("v0.4.0") == "refused"
-    assert "doit être public" in _refusal(h0)[1]
+    assert "must be public" in _refusal(h0)[1]
 
 
 def test_the_installation_carries_the_verifier():
@@ -2758,3 +2762,17 @@ def test_cd_status_reads_its_own_unit_over_the_last_day(tmp_path):
     assert args[args.index("--since") + 1] == "-1d"
     assert args[args.index("-u") + 1] == "eregion-cd"
     assert not [a for a in args if a.startswith(("-n", "--lines", "-r", "--reverse"))], args
+
+
+@pytest.fixture
+def discord_fallback(monkeypatch):
+    monkeypatch.setitem(sys.modules, "chat_text", None)
+    return _load_agent(monkeypatch).discord_text
+
+
+def test_discord_fallback_keeps_typographic_quotes(discord_fallback):
+    assert discord_fallback("“Release” «Release»") == "“Release” «Release»"
+
+
+def test_discord_fallback_still_replaces_disallowed_characters(discord_fallback):
+    assert discord_fallback("“@release*”") == "“·release·”"

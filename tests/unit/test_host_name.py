@@ -236,7 +236,7 @@ def test_a_former_command_is_read_but_in_the_history_and_the_kept_texts(tmp_path
                      "infra/glorfindel-host/README.md": "Le message a changé.\n"})
     said = host_name.problems(tmp_path)
     assert any(p.startswith("ROADMAP.md:1: a former command") for p in said)
-    assert any("the kept command « `make glorfindel-host-cd-install` (qui marche encore) » is gone" in p
+    assert any("the kept command “`make glorfindel-host-cd-install` (qui marche encore)” is gone" in p
                for p in said)
 
 
@@ -304,5 +304,5 @@ def test_a_kept_text_renamed_or_a_quotation_its_source_no_longer_says_is_said(tm
     _tree(tmp_path, files)
     said = host_name.problems(tmp_path)
     assert len(said) == 2, said
-    assert said[0].startswith(RULES + ": the kept text « Measured on H0's Syslog » is gone")
-    assert said[1].startswith(readme + ": « « Verified as H0 verifies it » » quotes .github/workflows/publish.yml")
+    assert said[0].startswith(RULES + ": the kept text “Measured on H0's Syslog” is gone")
+    assert said[1].startswith(readme + ": “« Verified as H0 verifies it »” quotes .github/workflows/publish.yml")

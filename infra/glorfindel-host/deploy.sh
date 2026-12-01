@@ -61,11 +61,11 @@ point_origin() {
   have=$(git remote get-url origin 2>/dev/null || true)
   [ "$have" = "$REPO_URL" ] && return 0
   if [ -n "$have" ]; then
-    git remote set-url origin "$REPO_URL" || die "git remote set-url a échoué : rien n'est déployé"
+    git remote set-url origin "$REPO_URL" || die "git remote set-url failed: nothing deployed"
   else
-    git remote add origin "$REPO_URL" || die "git remote add a échoué : rien n'est déployé"
+    git remote add origin "$REPO_URL" || die "git remote add failed: nothing deployed"
   fi
-  echo "  ↪ origin du dépôt d'Imladris : ${have:-aucun} → $REPO_URL (SEC-C)" >&2
+  echo "  ↪ Imladris repository origin: ${have:-none} → $REPO_URL (SEC-C)" >&2
 }
 
 # One deployment at a time: the CD (H1) takes the lock for its pass and tells this script
@@ -73,7 +73,7 @@ point_origin() {
 lock() {
   [ -n "${EREGION_DEPLOY_LOCKED:-}" ] && return 0
   exec 9>"$HOME/.eregion-deploy.lock"
-  flock -n 9 || die "un déploiement est en cours (le CD d'Imladris, H1) : rien n'est fait. Réessayer après, ou make imladris-cd-status."
+  flock -n 9 || die "a deployment is in progress (Imladris CD, H1): no changes made. Retry later or run make imladris-cd-status."
 }
 
 # The ref to deploy → "<ref> <full commit>", or die. A tag (refs/tags/REF) or a full commit id (40
@@ -86,7 +86,7 @@ lock() {
 resolve() {
   local ref="$1" image_rev="${2:-}" commit
   case "$ref" in
-    "" | -* | .* | *[!A-Za-z0-9._-]*) die "référence invalide : « $ref » (un tag ou un commit)" ;;
+    "" | -* | .* | *[!A-Za-z0-9._-]*) die "invalid reference: “$ref” (expected a tag or commit)" ;;
   esac
   if commit=$(git rev-parse -q --verify "refs/tags/$ref^{commit}" 2>/dev/null); then
     echo "$ref $commit"
@@ -99,7 +99,7 @@ resolve() {
     return
   fi
   if git show-ref -q --verify "refs/heads/$ref" || git show-ref -q --verify "refs/remotes/origin/$ref"; then
-    die "« $ref » est une branche : elle bouge. Déployer un tag (v*) ou un commit."
+    die "“$ref” is a branch and can move. Deploy a tag (v*) or a commit."
   fi
   if [ -n "$image_rev" ] && [[ "$ref" =~ ^[0-9a-f]{7,39}$ ]] && [[ "$image_rev" =~ ^[0-9a-f]{40}$ ]] \
       && [[ "$image_rev" == "$ref"* ]] && git cat-file -e "$image_rev^{commit}" 2>/dev/null; then
@@ -107,31 +107,31 @@ resolve() {
     return
   fi
   if [[ "$ref" =~ ^[0-9a-f]{1,39}$ ]]; then
-    die "« $ref » est un préfixe de commit : le commit entier (40 caractères) ou un tag — un préfixe peut nommer un autre commit (SEC-G)."
+    die "“$ref” is a commit prefix: use the full commit (40 characters) or a tag. A prefix can refer to a different commit (SEC-G)."
   fi
-  die "« $ref » n'est ni un tag ni un commit connu (après git fetch)."
+  die "“$ref” is not a known tag or commit after git fetch."
 }
 
 checkout() {
   local want="${1:-}" tolerant="${2:-}" expect="${3:-}" verified="${4:-}" pair dirty rules
   point_origin
   if ! git fetch -q --tags --force origin; then
-    [ -n "$tolerant" ] || die "git fetch a échoué : rien n'est déployé"
-    echo "⚠ git fetch a échoué : la référence est résolue sur la VM" >&2
+    [ -n "$tolerant" ] || die "git fetch failed: nothing deployed"
+    echo "⚠ git fetch failed: resolving the reference on the VM" >&2
   fi
   # V-22 (SEC14): named, or nothing moves — never « the latest tag ».
-  [ -n "$want" ] || die "REF exigée : un tag ou un commit (make imladris-start REF=<tag ou commit>) ; rien n'est déployé"
+  [ -n "$want" ] || die "REF required: supply a tag or commit (make imladris-start REF=<tag-or-commit>). Nothing deployed"
   pair=$(resolve "$want" "$expect")
   # SEC-C: the commit the workstation verified, or nothing moves — never a name resolved here alone.
   if [ -n "$verified" ] && [ "${pair#* }" != "$verified" ]; then
-    die "« $want » désigne ${pair#* } sur la VM, le poste a vérifié $verified : rien n'est déployé (un tag réécrit, ou un autre dépôt ?)"
+    die "“$want” points to ${pair#* } on the VM, but the workstation verified $verified: nothing deployed (tag rewritten or different repository?)"
   fi
   # The image was built from one commit (H1): a tag rewritten since names another — its compose,
   # its rules, its catalogue beside the old image. The image's own commit is checked out
   # instead, said; refused if the VM does not have it.
   if [ -n "$expect" ] && [ "${pair#* }" != "$expect" ]; then
-    git cat-file -e "$expect^{commit}" 2>/dev/null || die "« $want » désigne maintenant ${pair#* }, son image a été construite depuis $expect, absent de la VM (tag réécrit) : rien n'a bougé"
-    echo "⚠ « $want » désigne maintenant ${pair#* } (tag réécrit) : le commit de son image, $expect, est extrait" >&2
+    git cat-file -e "$expect^{commit}" 2>/dev/null || die "“$want” now points to ${pair#* }. Its image was built from $expect, which is missing on the VM (tag rewritten): no changes made"
+    echo "⚠ “$want” now points to ${pair#* } (tag rewritten): checking out its image commit, $expect" >&2
     pair="${pair% *} $expect"
   fi
   # A tracked file changed on the VM would ride along into the image: refused. The detection
@@ -141,8 +141,8 @@ checkout() {
   # with what to do, before anything moves.
   dirty=$(git status --porcelain --untracked-files=no | awk '{print $NF}')
   rules=$(echo "$dirty" | grep '^glorfindel/rules/' || true)
-  [ -z "$rules" ] || die "$(echo "$rules" | tr '\n' ' ')— modifié sur la VM (règles approuvées avant P1) : rien n'est déployé. Les migrer vers la couche du client (~/.glorfindel/client_rules.yaml) : infra/glorfindel-host/README.md, « Migrer les règles approuvées vers la couche du client ». Jamais git checkout -- glorfindel/rules : il les efface."
-  [ -z "$dirty" ] || die "fichiers suivis modifiés sur la VM (rien n'est déployé) : $(echo "$dirty" | tr '\n' ' ')"
+  [ -z "$rules" ] || die "$(echo "$rules" | tr '\n' ' ')— modified on the VM (rules approved before P1): nothing deployed. Migrate them to the client layer (~/.glorfindel/client_rules.yaml): infra/glorfindel-host/README.md, “Migrer les règles approuvées vers la couche du client”. Never run git checkout -- glorfindel/rules: it discards those changes."
+  [ -z "$dirty" ] || die "tracked files modified on the VM (nothing deployed): $(echo "$dirty" | tr '\n' ' ')"
   git -c advice.detachedHead=false checkout -q --detach "${pair#* }"
   echo "$pair"
 }
@@ -179,7 +179,7 @@ start() {
   # MEM2b (#1161): made by docker for its mount (a CD installed before MEM2), the memory's directory is
   # root's, and mkdir leaves it so — the memory by keys could not open there. Said, never a stop: the
   # watch falls back on the memory by distance and says it on a card (glorfindel/memory.py).
-  [ -O "$HOME/.eregion/watch-memory" ] || echo "⚠ ~/.eregion/watch-memory n'est pas à $(id -un) (créé par docker, à root ?) : la mémoire par clés ne s'y ouvrira pas, la watch retombera sur la distance — make fix-state-ownership (ou sudo chown -R \"\$(id -u):\$(id -g)\" ~/.eregion/watch-memory), puis relancer (MEM2b)" >&2
+  [ -O "$HOME/.eregion/watch-memory" ] || echo "⚠ ~/.eregion/watch-memory is not owned by $(id -un) (created by Docker as root?): keyed memory will not open there. The watch will fall back to distance-based matching — make fix-state-ownership (or sudo chown -R \"\$(id -u):\$(id -g)\" ~/.eregion/watch-memory), then retry (MEM2b)" >&2
   # SEC18 (N-05): runs/ has one directory per writer, each service mounts its own (compose). The
   # former layout (files flat in runs/) is moved to its writers' directories here, on the host —
   # no service mounts the whole of runs/ — and those directories made as the operator. Nothing is
@@ -191,22 +191,22 @@ start() {
     local d
     for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs/orodruin runs/verdicts runs/bot runs/restore; do
       { [ ! -L "$d" ] && { [ ! -e "$d" ] || [ -d "$d" ]; }; } \
-        || die "$d n'est pas un répertoire (un lien ?) : rien n'est démarré — le retirer à la main (SEC18)"
+        || die "$d is not a directory (a symlink?): nothing started. Remove it manually (SEC18)"
     done
     if python3 -m eregion_core.runs_layout pending runs; then
       docker compose --profile bot stop watch war-room bot || true
     fi
-    python3 -m eregion_core.runs_layout migrate runs || die "runs/ : la migration de SEC18 a échoué — rien n'est démarré (docs/operations.md, « runs/ : un répertoire par écrivain — le redéploiement coordonné »)"
+    python3 -m eregion_core.runs_layout migrate runs || die "runs/: SEC18 migration failed. Nothing started (docs/operations.md, “runs/ : un répertoire par écrivain — le redéploiement coordonné”)"
     # FS1b: the watch's receipts of the action queue, the one subdirectory the bot mounts.
-    [ ! -L runs/glorfindel/queue ] || die "runs/glorfindel/queue est un lien : rien n'est démarré (FS1b)"
+    [ ! -L runs/glorfindel/queue ] || die "runs/glorfindel/queue is a symlink: nothing started (FS1b)"
     # SEC2b: the client's network the watch reads, the bot's other read-only subdirectory.
-    [ ! -L runs/glorfindel/network ] || die "runs/glorfindel/network est un lien : rien n'est démarré (SEC2b)"
+    [ ! -L runs/glorfindel/network ] || die "runs/glorfindel/network is a symlink: nothing started (SEC2b)"
     # CFG5: the configuration's state (its history, what the watch applies), the bot's third one.
     [ ! -L runs/glorfindel/config ] || die "runs/glorfindel/config is a link: nothing is started (CFG5)"
     mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config
     # Made by docker for the bot's mount (a CD installed before SEC2b): root's — the watch could never
     # write the client's network there, and every block outside the Internet would stay refused.
-    [ -w runs/glorfindel/network ] || die "runs/glorfindel/network n'est pas inscriptible (créé par docker, à root ?) : sudo chown -R \"\$(id -u):\$(id -g)\" runs/glorfindel/network, puis relancer (SEC2b)"
+    [ -w runs/glorfindel/network ] || die "runs/glorfindel/network is not writable (created by Docker as root?): sudo chown -R \"\$(id -u):\$(id -g)\" runs/glorfindel/network, then retry (SEC2b)"
   fi
   docker compose --profile bot up -d watch war-room bot
 }
@@ -237,16 +237,16 @@ show() {
   rev=$(docker inspect -f "{{index .Config.Labels \"$LABEL_REV\"}}" eregion-watch 2>/dev/null || true)
   head=$(git rev-parse HEAD 2>/dev/null || true)
   if [ -z "$ref" ] || [ "$ref" = "<no value>" ]; then
-    echo "  ⚠ référence déployée : inconnue (image sans référence) — checkout ${head:0:12}"
+    echo "  ⚠ deployed reference: unknown (image has no reference) — checkout ${head:0:12}"
     return 0
   fi
   if [ "$rev" != "$head" ]; then
-    mark="⚠"; notes=" — le checkout est ailleurs (${head:0:12}) : redéployer"
+    mark="⚠"; notes=" — checkout is at a different commit (${head:0:12}): redeploy"
   fi
   if git symbolic-ref -q HEAD >/dev/null; then
-    mark="⚠"; notes="$notes — checkout sur une branche"
+    mark="⚠"; notes="$notes — checkout is on a branch"
   fi
-  echo "  $mark référence déployée : $ref (${rev:0:12})$notes"
+  echo "  $mark deployed reference: $ref (${rev:0:12})$notes"
 }
 
 case "${1:-}" in
@@ -254,41 +254,41 @@ case "${1:-}" in
     show ;;
   --checkout-only)
     lock
-    [ -z "${3:-}" ] || [[ "${3:-}" =~ ^[0-9a-f]{40}$ ]] || die "commit vérifié invalide : « ${3:-} » (40 chiffres hexadécimaux)"
+    [ -z "${3:-}" ] || [[ "${3:-}" =~ ^[0-9a-f]{40}$ ]] || die "invalid verified commit: “${3:-}” (expected 40 hexadecimal digits)"
     checkout "${2:-}" "" "" "${3:-}" ;;
   --build-only)
-    [ -n "${2:-}" ] || die "--build-only REF : la référence manque"
+    [ -n "${2:-}" ] || die "--build-only REF: reference missing"
     name="${3:-$2}"
-    case "$name" in -* | .* | *[!A-Za-z0-9._-]*) die "nom d'image invalide : « $name »" ;; esac
+    case "$name" in -* | .* | *[!A-Za-z0-9._-]*) die "invalid image name: “$name”" ;; esac
     pair=$(resolve "$2")
-    [ "$(git rev-parse HEAD)" = "${pair#* }" ] || die "le répertoire n'est pas au commit de « $2 » : rien n'est construit"
+    [ "$(git rev-parse HEAD)" = "${pair#* }" ] || die "checkout is not at the commit for “$2”: nothing built"
     build "${pair% *}" "${pair#* }" "" "$name"
-    echo "✓ construite : $IMAGE:$name (${pair#* }) — rien n'a basculé" ;;
+    echo "✓ built: $IMAGE:$name (${pair#* }) — nothing activated" ;;
   --activate)
-    [ -n "${2:-}" ] || die "--activate REF : la référence manque"
+    [ -n "${2:-}" ] || die "--activate REF: reference missing"
     lock
-    docker image inspect "$IMAGE:$2" >/dev/null 2>&1 || die "pas d'image $IMAGE:$2 sur la VM : rien n'a bougé"
+    docker image inspect "$IMAGE:$2" >/dev/null 2>&1 || die "image $IMAGE:$2 is missing on the VM: no changes made"
     rev=$(docker image inspect -f "{{index .Config.Labels \"$LABEL_REV\"}}" "$IMAGE:$2" 2>/dev/null || true)
     [ "$rev" = "<no value>" ] && rev=""
     pair=$(checkout "$2" tolerant "$rev")
     docker tag "$IMAGE:${pair% *}" "$IMAGE"
     start
-    echo "✓ activé : ${pair% *} (${pair#* })" ;;
+    echo "✓ activated: ${pair% *} (${pair#* })" ;;
   --prune)
     shift
     lock
     prune "$@"
-    echo "✓ images gardées : les trois plus récentes et $*" ;;
+    echo "✓ images retained: the three newest and $*" ;;
   *)
     lock
     # SEC-C: REF and the commit the workstation verified (make imladris-start), never REF alone.
-    [ -n "${1:-}" ] || die "REF exigée : un tag ou un commit (make imladris-start REF=<tag ou commit>) ; rien n'est déployé"
-    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || die "le commit vérifié manque : ce chemin ne déploie que ce que le poste a vérifié (make imladris-start REF=${1:-}, la signature de son image publiée) ; rien n'est déployé"
+    [ -n "${1:-}" ] || die "REF required: supply a tag or commit (make imladris-start REF=<tag-or-commit>). Nothing deployed"
+    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || die "verified commit missing: this command deploys images whose signatures the workstation verified (make imladris-start REF=${1:-}). Nothing deployed"
     pair=$(checkout "${1:-}" "" "" "$2")
     before=$(running_ref)                  # the containers have not moved yet
     commit="${pair#* }"
     build "${pair% *}" "$commit" latest
     start
     prune "${pair% *}" "$before"
-    echo "✓ déployé : ${pair% *} (${commit:0:12})" ;;
+    echo "✓ deployed: ${pair% *} (${commit:0:12})" ;;
 esac

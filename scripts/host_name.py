@@ -79,6 +79,10 @@ KEPT = {
     "glorfindel/rules/azure/detection_rules.yaml": (
         ("Measured on H0's Syslog", "the text of a query: its WL1 fingerprint covers the whole rule", None),
     ),
+    "scripts/french_output.py": (
+        ("« Verified as H0 verifies it »", "the output guard records this quotation as a reader literal",
+         ("infra/glorfindel-host/README.md", "« Verified as H0 verifies it »")),
+    ),
     "infra/glorfindel-host/README.md": (
         ("« Verified as H0 verifies it »", QUOTE,
          (".github/workflows/publish.yml", "name: Verified as H0 verifies it")),
@@ -265,17 +269,17 @@ def kept_gone(root: Path) -> list[str]:
         if text is None:
             continue
         for kept in [k for k, _why in entries if k not in text]:
-            out.append(f"{rel}: the kept command « {kept} » is gone — take it out of OLD_KEPT (IML1b)")
+            out.append(f"{rel}: the kept command “{kept}” is gone — take it out of OLD_KEPT (IML1b)")
     for rel, entries in KEPT.items():
         text = _text(root / rel)
         if text is None:
             continue
         for kept, _why, source in entries:
             if kept not in text:
-                out.append(f"{rel}: the kept text « {kept} » is gone — take it out of KEPT (IML1)")
+                out.append(f"{rel}: the kept text “{kept}” is gone — take it out of KEPT (IML1)")
             said = _text(root / source[0]) if source else None
             if said is not None and source[1] not in said:
-                out.append(f"{rel}: « {kept} » quotes {source[0]}, which no longer says it — "
+                out.append(f"{rel}: “{kept}” quotes {source[0]}, which no longer says it — "
                            "the doc follows its source (IML1)")
     return out
 
@@ -295,7 +299,7 @@ def problems(root: Path = REPO, only: list[str] | None = None) -> list[str]:
         for n, line in host_mentions(text, kept):
             out.append(f"{rel}:{n}: H0 names the host — Imladris (IML1): {line[:160]}")
         if rel.endswith(".md") and not rel.startswith(FIRST_MENTION_NOT) and first_mention_unsaid(text):
-            out.append(f"{rel}: its first « Imladris » does not say « (anciennement H0) » (IML1)")
+            out.append(f"{rel}: its first mention of Imladris must include its former name (H0) (IML1)")
     if only is None:
         out += kept_gone(root)
     return out

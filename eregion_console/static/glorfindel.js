@@ -95,6 +95,7 @@ const ESC_LABELS = {
   action_breaker:      'held: action breaker (beyond 5 isolations or blocks alone in 15 min on the fleet)',
   action_breaker_tripped: 'action breaker tripped (the disruptive autonomy suspended on the whole fleet)',
   logs_silent:         'logs silent (a table the rules read receives nothing)',
+  essential_priority_lost: 'essential priority lost outside the queue',
   drain_pending:       'session cut pending (the isolation holds, the cut is followed)',
   autonomous_action:   'taken alone and verified (to judge)',
   gate_exception_proposed: 'exception proposed after three false alarms (accept or refuse)',
@@ -118,7 +119,7 @@ const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altere
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
   'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
-  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped',
+  'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
 function _isAnchored(e) { return _ANCHORED_TYPES.has(e.escalation_type); }
 // A card on an NSG (a quarantine altered, an orphan rule no VM holds) gets an NSG tile.

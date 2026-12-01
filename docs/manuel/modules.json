@@ -85,11 +85,20 @@
    "chaine": "The loop"
   },
   {
+   "id": "g-porte",
+   "composant": "glorfindel",
+   "nom": "The gate",
+   "legende": "before any call: a queue, a ceiling, a breaker in dollars",
+   "nature": "garde",
+   "schema": "g-porte",
+   "chaine": "The loop"
+  },
+  {
    "id": "g-enqueter",
    "composant": "glorfindel",
    "nom": "Investigate",
-   "legende": "targeted queries before deciding",
-   "nature": "code",
+   "legende": "the model picks its readings, the code checks; behind a switch, off by default",
+   "nature": "ia",
    "schema": "g-enqueter",
    "chaine": "The loop"
   },
@@ -130,10 +139,19 @@
    "chaine": "The loop"
   },
   {
+   "id": "g-apprendre",
+   "composant": "glorfindel",
+   "nom": "Learn",
+   "legende": "tighten alone, loosen through a human",
+   "nature": "code",
+   "schema": "g-apprendre",
+   "chaine": "The loop"
+  },
+  {
    "id": "g-memoire",
    "composant": "glorfindel",
    "nom": "Memory",
-   "legende": "past cycles, exercise or real",
+   "legende": "precedents, past real cycles: by distance (a local model); by keys with the human verdict, behind a switch",
    "nature": "ia",
    "schema": "g-memoire",
    "chaine": "What it learns"
@@ -971,7 +989,7 @@
   {
    "id": "g-enquete-apprentissage",
    "composant": "glorfindel",
-   "poste": "g-enqueter",
+   "poste": "g-apprendre",
    "nom": "The enquiry learns, shown to the human only: each cycle's citations and code verdicts, a verdict per hypothesis in the console and on Discord, a card's verdict, the bench's confirmed verdict and the dossier's vault job, appended and never rewritten, each weighed by its source; only the bench and a human change a state, a fact of the guest never; an exercise never teaches that it is an exercise; what relaxes waits for a human, by a prepared PR on the seed or a card of the client's layer, one VM, one rule, one hypothesis, with a deadline; a grave technique never relaxed; the model still sees the seed, to the byte",
    "etat": "livree",
    "release": "0.7",
@@ -985,7 +1003,7 @@
   {
    "id": "g-enquete-appris-au-modele",
    "composant": "glorfindel",
-   "poste": "g-enqueter",
+   "poste": "g-apprendre",
    "nom": "What the enquiry learned, shown to the model behind a switch off by default: off, the model sees the seed, to the byte, and nothing of the base is read; on, the base read once per cycle, the enquiry's turns and the decision shown the same sheet: each hypothesis's learned state and one line of the bench's and the human verdicts' lessons, their count and last date, never a weight, nothing of the model, the guest or the dossier, nothing that relaxes without a human's accord, about 120 characters; the client's layer accepted for this VM and this rule, in force, dated, which never relaxes the containment of a grave technique; any other value refused at the start; switched on only after the harness's session and the maintainer's end-to-end run",
    "etat": "livree",
    "release": "0.7",
@@ -995,6 +1013,19 @@
    ],
    "issue": 1349,
    "doc": "docs/raisonnement.md"
+  },
+  {
+   "id": "g-enquete-appris-demarrage-rejeu",
+   "composant": "glorfindel",
+   "poste": "g-enqueter",
+   "nom": "Enquiry startup messages in English: invalid settings identify the refused variable and learned states are reported as ineffective in fixed mode. Capture replays date the synthetic accepted lesson at each replay, and the harness rejects learned-state runs with precedents.",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENQ6c"
+   ],
+   "issue": 1407,
+   "doc": "docs/operations.md"
   },
   {
    "id": "g-enquete-coffre-identifiant",
@@ -1093,7 +1124,7 @@
   {
    "id": "g-plafond-tient",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-porte",
    "nom": "The watch's ceiling of calls to the model holds its bound: every call a decision may make reserved when it is admitted, given back when it ends; the release after a restore and the rule proposal counted too",
    "etat": "livree",
    "release": "0.6",
@@ -1107,7 +1138,7 @@
   {
    "id": "g-disjoncteur-dollars",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-porte",
    "nom": "The breaker in dollars: the real and the exercises, each with its daily budget, every call counted at its price before it is made; the graves keep a reserve for the critical objects; exhausted, a grave goes the code's path, an ordinary becomes a card, an exercise pauses, never the real",
    "etat": "livree",
    "release": "0.6",
@@ -1121,7 +1152,7 @@
   {
    "id": "g-disjoncteur-actions",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-garder",
    "nom": "The breaker of the actions: beyond 5 isolations or blocks gone alone in 15 minutes on the whole fleet, each new one is a card that asks whether it is real, critical objects included, with one critical alert; the real and the exercises in two counts; the snapshot still goes alone; approving a card gives the autonomy back to its incident alone, the same rule and the same source; re-armed 15 minutes after it trips; an unreadable state never releases",
    "etat": "livree",
    "release": "0.7",
@@ -1135,7 +1166,7 @@
   {
    "id": "g-disjoncteur-sentinelle",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-garder",
    "nom": "The breaker of the actions, sharpened: an exercise on the production sentinel counts to the real, as the model's budget reads it; a held card bound to its trip, approved after another trip it gives nothing back and says so; each alert says its perimeter, the whole fleet or the exercises; an unreadable state says that a new approval is needed",
    "etat": "livree",
    "release": "0.7",
@@ -1150,7 +1181,7 @@
   {
    "id": "g-seuil-appris",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-apprendre",
    "nom": "The confidence threshold learned per action, from the human verdicts and the confirmed bench, never from the model's confidence: a decision's confidence is its draws' median; targets of 5, 5, 20 and 2 % of errors (isolate, block, snapshot, release), a band filled at three over the target; raising applies alone and is said, lowering waits for a human on a card, never under 0.6 nor for a grave detection or a release; the bench never dilutes the human errors; an unreadable table keeps 0.7; the release drawn three times",
    "etat": "livree",
    "release": "0.7",
@@ -1164,7 +1195,7 @@
   {
    "id": "g-seuil-appris-tenu",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-apprendre",
    "nom": "The learned threshold holds its last raise when the card store is unreadable or absent — max(base, the last raise), the base 0.7 by default, the raise kept on disk at each raise, never in dry-run, removed only under its own base; said; both unreadable or the raise malformed, the base, never lower — and a lowering accepted lapses after 90 days, proposed again on a card while the table holds it",
    "etat": "livree",
    "release": "0.7",
@@ -1192,7 +1223,7 @@
   {
    "id": "g-porte-trie",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-porte",
    "nom": "The gate sorts: the grave detections that wait are served by gravity, then the VM's declared level, then the new before the already handled, then their arrival; after three false alarms on one VM, one rule, one command and account, an exception proposed on a card, accepted for seven days, broken by a grave technique, another motif or a jump of volume; every detection it sets aside counted and said, never a grave technique",
    "etat": "livree",
    "release": "0.7",
@@ -1206,7 +1237,7 @@
   {
    "id": "g-porte-journal-etroit",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-porte",
    "nom": "The gate admits the journal's vacuum under its narrow form only, each value above a floor (a day, 10M, two files): it has a motif when the rest of the line holds, and is proposed after three false alarms; the bench's real line, from the admin's cron in its home, stays a card by the limit of the working directory, and the bench's client layer sets it aside already; no unit, under the floor, another option, an argument, a repeated option or another directory stays a card; the client's sensitive list still holds, and the expected-sudo cards do not change",
    "etat": "livree",
    "release": "0.7",
@@ -1220,7 +1251,7 @@
   {
    "id": "g-budget-sans-trou",
    "composant": "glorfindel",
-   "poste": "g-decider",
+   "poste": "g-porte",
    "nom": "The model's budget without a hole: the real keeps its part of each minute, never taken by an exercise; a count lost is rebuilt from the journal of calls or counted full but for the graves' reserve, never reset in silence; two watches on one host and Annatar's planner counted",
    "etat": "livree",
    "release": "0.7",
@@ -2495,6 +2526,19 @@
    "doc": "docs/design/classification.md"
   },
   {
+   "id": "g-classification-loss",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The watch reports an essential priority lost outside the signed queue, at startup or on reread, with an informational card for each affected name or pattern",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PRI2c"
+   ],
+   "issue": 1232,
+   "doc": "docs/design/classification.md"
+  },
+  {
    "id": "g-classification-code",
    "composant": "glorfindel",
    "poste": "g-decider",
@@ -3343,6 +3387,18 @@
    "version": "0.7.1",
    "lots": [
     "TEN2"
+   ],
+   "issue": 857
+  },
+  {
+   "id": "a-tenant-annuaire-module",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The dedicated test tenant has its own Terraform module, applied from its own window (a separate Microsoft account: no identity reaches both tenants): the audit workspace alone in its group, the Entra audit logs routed to it, the injector's application with its public certificate and one Graph consent per listed permission, the Lighthouse read for the watch, synthetic test identities; a guard refuses at plan an empty or equal tenant, a session or a subscription of another tenant, and the make targets refuse the real tenant's credentials before any terraform; the directory run mounts its certificate as a PKCS#12 bundle — Jonathan applies",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TEN2b"
    ],
    "issue": 857
   },
@@ -6082,6 +6138,19 @@
    "doc": "ROADMAP.md"
   },
   {
+   "id": "s-manuel-flux",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The manual opens on how it works: the diagram marks a model where the code calls one, the gate and learning among its stages; Glorfindel's flow under it, stage by stage; the rest folded",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MAN4"
+   ],
+   "issue": 1403,
+   "doc": "docs/manuel/index.html"
+  },
+  {
    "id": "s-manuel-07",
    "composant": "socle",
    "poste": "s-documenter",
@@ -6150,6 +6219,32 @@
    ],
    "issue": 1336,
    "doc": "docs/raisonnement.md"
+  },
+  {
+   "id": "s-sortie-anglais-imladris",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, Imladris first part: deployment, status, CD installation, SSH, host checks, the model probe, published-image verification and harness attestation",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1h"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
+   "id": "s-sortie-anglais-banc",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, bench compatibility: the preflight reads deployed and latest releases from Imladris in both languages",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1j"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
   },
   {
    "id": "s-sortie-anglais-scripts-operateur",

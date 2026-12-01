@@ -58,6 +58,8 @@ def test_the_bot_uses_each_watch_title():
     for etype, title in escalations.WATCH_TITLES.items():
         assert bot._embed_title({**BREAKER, "escalation_type": etype}) == f"🚨 {title}"
     assert bot._embed_title(BREAKER) == "🚨 Model breaker tripped"
+    loss = {**BREAKER, "escalation_type": escalations.ESSENTIAL_LOSS_TYPE}
+    assert bot._embed_title(loss) == "🚨 Essential priority lost outside the queue"
     # Filed on a resource, a card of these types keeps its title as before (never the watch's).
     on_vm = {**BREAKER, "resource_id": "/subscriptions/x/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/v"}
     assert bot._embed_title(on_vm) != "🚨 Model breaker tripped"

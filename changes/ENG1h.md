@@ -1,0 +1,3 @@
+### Changed
+- **Imladris host commands and the model probe report in English** (ENG1h, #1417, first part). The deployment and host status scripts, CD installation and sudo scripts, SSH diagnostics, host configuration and client-rule checks, probe reports, published-image verification and harness attestation commands now print English messages. The CD status uses “running” and “latest release”. Its Discord fallback preserves English typographic quotation marks and still replaces disallowed characters.
+  - Tests: `tests/unit/test_host_deploy.py`, `tests/unit/test_host_cd.py`, `tests/unit/test_host_console.py`, `tests/unit/test_host_ssh_owned.py`, `tests/unit/test_harness_probe.py`, `tests/unit/test_published_image.py`.

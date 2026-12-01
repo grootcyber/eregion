@@ -95,9 +95,9 @@ def test_the_texts_read_back_are_still_there_and_not_counted():
                       ("glorfindel/response/policy.py", "zone exposée"),
                       ("glorfindel/exposed_zone.py", "réservée"),
                       ("eregion_console/api.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]"),
-                      ("scripts/bench_preflight.py", "référence déployée"),
+                      ("scripts/bench_preflight.py", "référence déployée :"),
                       ("scripts/notify_discord.py", "[^\\w .,:;!?'’«»/=+-]|_"),
-                      ("infra/glorfindel-host/cd/eregion_cd.py", "[^\\w .,:;!?'’«»()/=+-]")]:
+                      ("infra/glorfindel-host/cd/eregion_cd.py", "[^\\w .,:;!?'’«»“”()/=+-]")]:
         assert (rel, text) in said
         assert all(why for *_, why in fo.READ_BACK)
         found = [s for _, s in fo.strings_of(rel, (ROOT / rel).read_text(encoding="utf-8"))]

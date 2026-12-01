@@ -198,6 +198,8 @@ def accounted(before: str, after: str, lines: list[dict]) -> dict | None:
 def record(text_before: str, text_after: str, *, by, op: dict | None = None, request: str = "",
            said: dict | None = None, path: Path | None = None) -> dict:
     """The line of a change a writer made (edit_config, under the file's lock): written, and returned."""
-    entry = line(by=by, before_text=text_before, after_text=text_after, op=op, request=request, said=said)
+    # A queue write may follow the priority baseline in the same second (PRI2c).
+    timing = {"at": datetime.now(timezone.utc).isoformat()} if request else {}
+    entry = line(by=by, before_text=text_before, after_text=text_after, op=op, request=request, said=said, **timing)
     append(entry, path)
     return entry

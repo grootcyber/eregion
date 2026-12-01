@@ -1188,7 +1188,7 @@ def test_can1_the_groups_read_goes_through_the_wrapper(tmp_path, code, rc):
 # Jonathan, 31/10: each module's lock is committed (versions and hashes, linux_amd64 and darwin),
 # `init` never upgrades on its own, and an upgrade is wanted (`make providers-lock`, then a PR).
 
-TF_MODULES = ("terraform", "glorfindel-host", "orodruin")
+TF_MODULES = ("terraform", "glorfindel-host", "orodruin", "dir-tenant")
 
 
 def _terraform_job() -> dict:
@@ -1240,7 +1240,7 @@ def test_the_terraform_tests_run_on_each_push_and_pull_request():
     # SEC11, Orodruin's since CI7 (#554) — each in a step that runs its `test`, after the retried
     # step of its `init` (CI8).
     tested = {p.parent.parent.name for p in ROOT.glob("infra/*/tests/*.tftest.hcl")}
-    assert tested == {"terraform", "glorfindel-host", "orodruin"}
+    assert tested == {"terraform", "glorfindel-host", "orodruin", "dir-tenant"}
     for module in tested:
         runs = [i for i, s in enumerate(steps)
                 if f"terraform -chdir=infra/{module} test -no-color" in str(s.get("run") or "")]
@@ -1251,16 +1251,25 @@ def test_the_terraform_tests_run_on_each_push_and_pull_request():
         if runs:
             assert len(runs) == len(inits) == 1 and inits[0] < runs[0], (module, inits, runs)
     for module in TF_AWAITING_STEP:
-        assert any(f"terraform -chdir=infra/{module} validate -no-color" in str(s.get("run") or "")
-                   for s in steps), module
+        validated = any(f"terraform -chdir=infra/{module} validate -no-color" in str(s.get("run") or "")
+                        for s in steps)
+        assert validated is (module not in TF_AWAITING_VALIDATE), module
 
 
 # A module whose tests wait for their step in ci.yml (Jonathan pushes what touches .github/: the
-# agents' App has no Workflows permission, SEC12). Empty since CI7 (#554): Orodruin's tests
-# (WC1 watch_writers, IDI1 graph_read) run in « Terraform test — Orodruin (mock providers) », the
-# step « Terraform validate — Orodruin » renamed. A module that gains tests before its step is
-# listed here, with its reason, and the test above holds it.
-TF_AWAITING_STEP: dict[str, str] = {}
+# agents' App has no Workflows permission, SEC12). Orodruin's tests (WC1 watch_writers, IDI1
+# graph_read) run since CI7 (#554) in « Terraform test — Orodruin (mock providers) », the step
+# « Terraform validate — Orodruin » renamed. A module that gains tests before its step is listed
+# here, with its reason, and the test above holds it.
+TF_AWAITING_STEP: dict[str, str] = {
+    # TEN2b (#857): the dedicated test tenant's own module, new — its init, validate and test steps
+    # are Jonathan's gesture (the lines are in the pull request). When he adds them, he empties this
+    # entry and TF_AWAITING_VALIDATE's in the same commit: the test above fails until he does.
+    "dir-tenant": "a new module: its init, validate and test steps in ci.yml await Jonathan (TEN2b, SEC12)",
+}
+# An awaiting module whose validation awaits too (a new module has no step at all yet); any other
+# awaiting module must already be validated in ci.yml.
+TF_AWAITING_VALIDATE = {"dir-tenant"}
 
 
 def test_every_terraform_test_only_plans():
@@ -1340,11 +1349,11 @@ def test_init_never_upgrades_the_providers_on_its_own():
                 found.append(f"{name}:{n + 1}: {line.strip()}")
     assert found == []
     assert any(upgrade.search(ln) for ln in lines[start:end]), "providers-lock no longer upgrades"
-    for var in ("$(TF)", "$(HOST_TF)", "$(ORO_TF)"):
+    for var in ("$(TF)", "$(HOST_TF)", "$(ORO_TF)", "$(DIR_TF)"):
         assert any(f"{var} init" in ln for ln in lines), var
     recipe = "\n".join(lines[start:end])
     assert "-platform=linux_amd64" in "\n".join(lines) and "providers lock $(TF_PLATFORMS)" in recipe
-    assert 'case "$(MODULE)" in ""|terraform|glorfindel-host|orodruin)' in recipe
+    assert 'case "$(MODULE)" in ""|terraform|glorfindel-host|orodruin|dir-tenant)' in recipe
 
 
 # ── SEC14 (#420): the SBOM's tool pinned, the bot's token kept from forks, the advisories on each PR ──

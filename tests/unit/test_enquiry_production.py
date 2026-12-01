@@ -164,7 +164,7 @@ def test_the_watch_does_not_start_on_a_switch_it_cannot_read(monkeypatch):
     console = MagicMock()
     with pytest.raises(SystemExit) as exc:
         interrupteur.refuser(console)
-    assert exc.value.code == 2 and "refusé" in console.print.call_args[0][0]
+    assert exc.value.code == 2 and "GLORFINDEL_ENQUIRY='lop' refused" in console.print.call_args[0][0]
     with pytest.raises(interrupteur.Refuse):
         agent.GlorfindelAgent(dry_run=True, memory_path=None)
 
