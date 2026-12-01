@@ -445,10 +445,15 @@ def test_the_docs_say_the_gestures_the_rights_and_the_way_back():
     for word in ("make celebrimbor-audit-channel-plan", "make celebrimbor-audit-channel-up", "EregionAudit_CL",
                  "/var/log/audit/audit.log", "0640", "root:adm", "audit_channel_log_group", "CR9", "CR11",
                  "Revenir en arrière", "M3", "CR17", "403", "4 to add", "Aucun rôle à l'identité des VM",
-                 "default_fluent.socket", "default_json.socket", "28230", "13005", "Q1 est à revoir"):
+                 "points d'entrée", "Mesurée le 01/12", "indiscernable", "détail hors du dépôt",
+                 "été revue le 01/12"):
         assert word in section, word
+    # DOC14 (#1453): the bench gestures stay neutral, no socket path nor probe line in the public docs.
+    for word in ("default_fluent.socket", "default_json.socket", "eregion-sec-a3d-probe", "type=USER_CMD"):
+        assert word not in section, word
     design = (ROOT / "docs/design/corroboration.md").read_text(encoding="utf-8")
     assert "infra/terraform/audit_channel.yaml" in design
-    assert "srw-rw-rw-" in design and "le canal A ne corrobore plus rien, et Q1 est à revoir" in design
+    assert "srw-rw-rw-" in design and "le canal A ne corrobore plus rien, et Q1 est revue le 01/12" in design
     threats = (ROOT / "docs/design/modele-de-menace.md").read_text(encoding="utf-8")
-    assert "default_fluent.socket" in threats and "Q1 est à revoir" in threats
+    assert "les points d'entrée locaux de l'agent acceptent l'écriture d'un compte sans privilège" in threats
+    assert "Q1 a été revue le 01/12" in threats and "default_fluent.socket" not in threats

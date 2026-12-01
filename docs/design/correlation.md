@@ -227,7 +227,7 @@ que soit le tirage du modèle, la preuve de bout en bout du plancher dans le CD.
     élévation.
   - Une ligne forgée sur la VM fait proposer l'isolation de la VM : une carte devant un humain,
     jamais une isolation, et jamais moins que ce que le modèle a choisi. La preuve de ces faits par
-    une source que la VM n'écrit pas reste à SEC-A3.
+    une source que la VM n'écrit pas vient après la 1.0 : DEF1.
   - **Depuis SEC-A3b (#1391)** : l'incident garde, à côté de `confirmed` (inchangé), l'ensemble des faits
     corroborés (`Incident.corroborated`) — ceux qu'un `Finding` de l'**audit** nomme, seulement
     (`evidence["facts"]`, `corroboration.facts_proven`) : les flux prouvent qu'une adresse a parlé au port 22, jamais

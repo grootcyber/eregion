@@ -9082,21 +9082,19 @@ Quinze minutes après l'apply, dans l'espace de travail du banc (Logs), puis sur
    y en a deux autres, que mesurent les étapes 7 et 8.
 7. **CR7, et les points d'entrée locaux de l'agent (CR17)** : en compte sans privilège, `auditctl -m test`
    échoue, et rien de nouveau dans la table. Puis `sudo ss -tlnp` et `sudo ss -xlp` : les points d'entrée
-   de l'agent, relevés sur bree le 30/11 (l'étape 4 du §5) : les sockets `/run/azuremonitoragent/default_fluent.socket`, `default_json.socket`, `default_djson.socket`, `default_influx.socket`, `default_syslog.socket`, en `srw-rw-rw-` au nom de `syslog:syslog` — **tout compte local y écrit** —, et les ports `127.0.0.1:28130`, `28230`, `28330` (`mdsd`), `127.0.0.1:12563`, `13005` (`amacoreagent`). Dans chacun de ces sockets et de ces ports (`default_fluent.socket` et
-   `default_json.socket` au moins), un compte sans privilège écrit un faux enregistrement d'audit, une ligne
-   à la forme d'un enregistrement (`type=USER_CMD msg=audit(…): … eregion-sec-a3d-probe`), et, pour les
-   sockets qui l'attendent, dans la forme du flux (`Custom-EregionAudit`, ses colonnes). Puis M3 : rien ne
-   doit arriver dans `EregionAudit_CL` (`where RawData has "eregion-sec-a3d-probe"`). **Si un faux
-   enregistrement y arrive, le canal A ne corrobore plus rien, et Q1 est à revoir** avant SEC-A3e
-   (`design/corroboration.md`, §5, CR17).
+   locaux de l'agent, relevés sur bree le 30/11 (l'étape 4 du §5). Dans chacun, un enregistrement d'audit
+   écrit par un compte local. Puis M3 : rien ne devait arriver dans `EregionAudit_CL`. **Mesurée le 01/12 :
+   un faux arrive, indiscernable (CR17) ; détail hors du dépôt.** Le canal A ne corrobore donc rien, et Q1 a
+   été revue le 01/12 (`design/corroboration.md`, §5, CR17, et §6.1 ter).
 8. **L'ingestion par l'identité de la VM (CR17)** : depuis la VM, en compte sans privilège, le jeton de son
    identité managée par IMDS (`curl -s -H Metadata:true "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://monitor.azure.com"`),
-   puis un POST de la même ligne d'essai vers le flux, par chaque point d'ingestion du groupe du banc (un
+   puis un POST d'un enregistrement d'essai vers le flux, par chaque point d'ingestion du groupe du banc (un
    DCE, s'il y en a un, celui de PIO1 compris) : `POST https://<point d'ingestion>/dataCollectionRules/<immutableId de dcr-celebrimbor-audit>/streams/Custom-EregionAudit?api-version=2023-01-01`,
    le jeton en `Authorization: Bearer`. **Attendu : un refus (403)**, et rien dans la table. Le jeton ne
    s'écrit nulle part, et ce geste est celui de Jonathan.
 
-Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici ; SEC-A3e part d'eux.
+Les chiffres vont dans `design/corroboration.md` (§5, CR7, CR9 à CR12, CR17) et ici. Depuis CR17, la table
+n'est jamais une preuve, quel que soit le résultat de l'étape 8 ; SEC-A3e, réduit, la montre comme un indice.
 
 ### Revenir en arrière
 
