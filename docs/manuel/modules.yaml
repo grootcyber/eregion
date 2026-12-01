@@ -4248,6 +4248,15 @@ briques:
     lots: [REL071]
     issue: 1408
 
+  - id: s-porte-durees
+    composant: socle
+    poste: s-prouver
+    nom: "The release gate's shards cut on today's durations: the invariant machine's mutants had grown three to ten times slower, the old measure packed them in one shard, which ran past its bound twice"
+    etat: main
+    release: "0.7"
+    lots: [REL071b]
+    issue: 1418
+
   - id: s-machine-aucun-nsg
     composant: socle
     poste: s-prouver
