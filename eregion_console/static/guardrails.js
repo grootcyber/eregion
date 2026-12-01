@@ -33,10 +33,18 @@ function _grMoney(spent, limit) {
 }
 const _grUsd = v => `$${(Number(v) || 0).toFixed(2)}`;
 const _grHm = iso => { const t = String(iso || '').match(/T(\d{2}:\d{2})/); return t ? `${t[1]} UTC` : '?'; };
-// One line: its class (ok, warm, bad, unk, rel), its name, its state's word, what it counts, more, what it does.
-function _grLine(cls, name, status, count, more, what) {
-  return `<div class="gr-g ${cls}"><div class="gr-gh"><span class="gr-n">${_attr(name)}</span><span class="gr-s">${_attr(status)}</span></div>`
-    + `<div class="gr-c">${count}</div>${more || ''}<div class="gr-x">${_attr(what)}</div></div>`;
+// One line: its class (ok, warm, bad, unk, rel; relw, a relaxation not read or a proposal waiting), its name, its state's
+// word, what it counts, more, what it does; `short`, its count in short for the row at rest (GRD3).
+// GRD3 (#1432; Jonathan 01/12, on a mockup): at rest — green, or a relaxation read with nothing to answer — one row:
+// its name, its gauge and its count in short, its state; a click (or Enter) opens what it counts and what it does, in
+// the same words. A line not green — near its limit, tripped, unknown, unreadable, a relaxation not read or with a
+// proposal to answer (relw, SKY11 — the review of GRD3) — is never a row: open, its detail and its button, never hidden
+// behind a click. Decided here, by its class, whatever `short` the caller passes.
+function _grLine(cls, name, status, count, more, what, short = null) {
+  const n = `<span class="gr-n">${_attr(name)}</span>`, s = `<span class="gr-s">${_attr(status)}</span>`;
+  const body = `<div class="gr-c">${count}</div>${more || ''}<div class="gr-x">${_attr(what)}</div>`;
+  if (short == null || !(cls === 'ok' || cls === 'rel')) return `<div class="gr-g ${cls}"><div class="gr-gh">${n}${s}</div>${body}</div>`;
+  return `<details class="gr-g gr-row ${cls}" data-k="${_attr(name)}"><summary class="gr-gh">${n}<span class="gr-k">${short}</span>${s}</summary>${body}</details>`;
 }
 
 // A breaker of the actions (DJA1): armed and its count, tripped since when and until when, unreadable (said as tripped).
@@ -46,7 +54,8 @@ function _grBreaker(name, b, n) {
   if (b.state === 'armed') {
     const k = Number(b.count) || 0, cls = k >= _GR_WARM ? 'warm' : 'ok';
     const count = `${_grBar(k, n)} ${Number(k)} of ${Number(n)} gone alone · last 15 min · ${name === 'real' ? 'whole fleet' : 'campaigns, drills, faults'}`;
-    return { cls, html: _grLine(cls, title, cls === 'warm' ? `${Number(k)} OF ${Number(n)}` : 'ARMED', count, '', said) };
+    return { cls, html: _grLine(cls, title, cls === 'warm' ? `${Number(k)} OF ${Number(n)}` : 'ARMED', count, '', said,
+                                `${_grBar(k, n)} ${Number(k)}/${Number(n)}`) };
   }
   if (b.state === 'tripped') {
     const given = (Array.isArray(b.allowed) ? b.allowed : []).map(a => _attr((a && a.rule) || '?') + (a && a.origin ? ' from ' + _attr(a.origin) : '')).join('; ');
@@ -84,30 +93,33 @@ function _grBudget(name, mb) {
     return { cls: 'bad', html: _grLine('bad', title, status, `${of}${scope === 'ordinaries' ? ' · the graves keep their reserve' : ''}${x.tripped ? ` · since ${_attr(_grHm(x.tripped))}` : ''} · until 00:00 UTC${shares}`, more, said) };
   }
   const spentApart = `${Number(apart)} ${who} SPENT`;
-  if (limit == null) return { cls: apart ? 'warm' : 'ok', html: _grLine(apart ? 'warm' : 'ok', title, apart ? spentApart : 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)${shares}`, '', said) };
+  if (limit == null) return { cls: apart ? 'warm' : 'ok', html: _grLine(apart ? 'warm' : 'ok', title, apart ? spentApart : 'ARMED', `${_grUsd(spent)} spent today · limit unknown (the watch did not write it)${shares}`, '', said,
+                                                                      `${_grUsd(spent)} · ?`) };
   const cls = apart || (limit > 0 && spent >= _GR_WARM_SHARE * limit) ? 'warm' : 'ok';
   const word = apart ? spentApart : cls === 'warm' ? `${Number(Math.round(spent / limit * 100))} %` : 'ARMED';
-  return { cls, html: _grLine(cls, title, word, `${of} (UTC)${shares}`, '', said) };
+  return { cls, html: _grLine(cls, title, word, `${of} (UTC)${shares}`, '', said, `${_grMoney(spent, limit)} ${_grUsd(spent)}`) };
 }
 // RELAXED BY YOU: the exceptions accepted (PRT3) — each live one, what they set aside, the proposals to answer.
 function _grExceptions(g) {
   if (!g || typeof g !== 'object') return { n: 0, html: '' };
-  if (g.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS) };
+  if (g.error) return { n: 0, unread: true, html: _grLine('relw', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS, '') };
   const live = Object.values(g.vms || {}).flatMap(v => (Array.isArray(v && v.live) ? v.live : []).map(x => [v.name, x]));
   const waiting = Number(g.proposals) || 0, total = Number(g.total) || 0;
   if (!live.length && !waiting && !total) return { n: 0, html: '' };          // what they set aside, said while it counts
   const rows = live.map(([vm, x]) => `<div class="gr-i">${_attr(x.rule || '?')} · ${_attr(vm || '?')} · “${_attr(x.account || x.command || x.how || '—')}”<span class="gr-u">until ${_attr(String(x.expires_at || '').slice(0, 10))}</span></div>`).join('');
   const sum = `<div class="gr-c">${Number(total)} detection${total === 1 ? '' : 's'} set aside${g.since ? ` since ${_attr(String(g.since).slice(0, 10))}` : ''}${waiting ? ` · <b>${Number(waiting)} proposed, to answer</b> on ${waiting === 1 ? 'its card' : 'their cards'}` : ''}</div>`;
-  return { n: live.length, html: _grLine('rel', 'EXCEPTIONS', `${Number(live.length)} ACCEPTED`, rows || 'none accepted yet', sum, _GR_EXCEPTIONS) };
+  // Proposals to answer: open — something waits for the operator (GRD3; relw, its class, SKY11).
+  return { n: live.length, html: _grLine(waiting ? 'relw' : 'rel', 'EXCEPTIONS', `${Number(live.length)} ACCEPTED`, rows || 'none accepted yet', sum,
+                                         _GR_EXCEPTIONS, `${Number(total)} set aside`) };
 }
 // RELAXED BY YOU: the VMs' exclusions (CFG2), what each VM ignores.
 function _grExclusions(x) {
   if (!x || typeof x !== 'object') return { n: 0, html: '' };
-  if (x.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS) };
+  if (x.error) return { n: 0, unread: true, html: _grLine('relw', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS, '') };
   const vms = Object.entries(x.vms || {});
   if (!vms.length) return { n: 0, html: '' };
   const rows = vms.map(([name, v]) => `<div class="gr-i">${_attr(name)} · ${_attr((v && v.said) || '')}</div>`).join('');
-  return { n: vms.length, html: _grLine('rel', 'EXCLUSIONS', `${Number(vms.length)} VM${vms.length === 1 ? '' : 'S'}`, rows, '', _GR_EXCLUSIONS) };
+  return { n: vms.length, html: _grLine('rel', 'EXCLUSIONS', `${Number(vms.length)} VM${vms.length === 1 ? '' : 'S'}`, rows, '', _GR_EXCLUSIONS, '') };
 }
 
 // The section from /api/state: { head: its word, its class, the tripped count (the phone's badge), html: its body }.

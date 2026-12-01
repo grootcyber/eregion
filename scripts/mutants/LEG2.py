@@ -5,7 +5,8 @@ block waiting said another card (M7978), a restore waiting said another card (M7
 waits on it (M7980), a restore waiting drawn from the NSG (M7981), out of reach every kind drawn (M7982), only verdicts
 waiting not blue (M7983), the 360°'s legend lines hidden on a phone again (M7984); its relecture: a line waiting
 under the line done of its colour — keyed without its stroke (M8014), drawn on the same path (M8015), a step of nothing
-(M8017) —, a sun's ring decided by the order of its tiles (M8016). M7975–M7984 and M8014–M8017, measured by
+(M8017) —; M8016 (a sun's ring decided by the order of its tiles) retired by SKY11 (#1435). M7975–M7984 and
+M8014–M8017, measured by
 tests/unit/test_console_table.py, tests/unit/test_console_sky.py, tests/unit/test_console_legend.py and
 tests/unit/test_console_sky_lines.py.
 
@@ -48,9 +49,8 @@ MUTANTS = [
      "line(`${t.key}|${src.sat}|${l.c}|${l.wait ? 'w' : l.pulse ? 'p' : 's'}`,", "line(`${t.key}|${src.sat}|${l.c}`,"),
     ("M8015", "a line waiting drawn on the very path of the line done of its colour (LEG2, relecture)", SD_JS,
      "sh = (S.SHIFT[l.c] || 0) + (l.wait ? S.SHIFT.wait : 0);", "sh = (S.SHIFT[l.c] || 0);"),
-    ("M8016", "a sun's ring decided by the order of its tiles: a verdict before a card waiting (LEG2, relecture)", SD_JS,
-     "        if (r > w || (worst && r === w && S.TONE(worst.s) === 'verdict' && S.TONE(t.s) !== 'verdict')) worst = t;",
-     "        if (r > w) worst = t;"),
+    # M8016 (a sun's ring decided by the order of its tiles) retired by SKY11 (#1435): a sun has no ring any more — its
+    # planets speak for themselves, its line says them in words; its core is the group's (scripts/mutants/SKY11.py).
     ("M8017", "a line waiting a step of nothing beside the line done (LEG2, relecture)", SK_JS,
      "blue: -3, wait: 8 };", "blue: -3, wait: 0 };"),
 ]
@@ -68,6 +68,5 @@ TESTS = {
     "M7984": f"{_L}test_the_360_s_legend_says_its_lines_on_a_phone_too",
     "M8014": f"{_D}test_a_line_waiting_is_drawn_beside_the_line_done_of_its_colour_never_under_it",
     "M8015": f"{_D}test_a_line_waiting_is_drawn_beside_the_line_done_of_its_colour_never_under_it",
-    "M8016": f"{_D}test_a_sun_s_ring_takes_a_card_waiting_before_a_verdict_whatever_the_order",
     "M8017": f"{_D}test_a_line_waiting_is_drawn_beside_the_line_done_of_its_colour_never_under_it",
 }

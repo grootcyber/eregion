@@ -240,8 +240,8 @@ def test_the_watch_files_a_card_while_the_list_can_t_be_trusted_then_closes_it(c
     cnw.refresh(refused, cfg)
     [card] = [e for e in escalations.pending() if e["escalation_type"] == cn.CARD_TYPE]
     assert card["resource_id"] == cn.CARD_RESOURCE and card["occurrences"] == 2
-    assert "non fiable" in card["reason"] and "no credential" in card["reason"]
-    assert "bloquable" in card["reason"]
+    assert "inventory is unreliable" in card["reason"] and "no credential" in card["reason"]
+    assert "can still be blocked" in card["reason"]
     cnw.refresh(lambda: _read(), cfg)
     assert not [e for e in escalations.pending() if e["escalation_type"] == cn.CARD_TYPE]
 
@@ -363,8 +363,8 @@ def test_a_change_of_what_a_name_designates_is_said_on_a_card(cfg_file):
         cnw.refresh(lambda: _read(moved), cfg)
     [card] = [e for e in escalations.pending() if e["escalation_type"] == cn.CHANGE_TYPE]
     assert card["resource_id"] == f"{cn.CARD_RESOURCE}/dmz"
-    assert "maintenant 203.0.113.128/26 — avant : 203.0.113.64/26" in card["reason"]
-    assert "Où il sert : never_block" in card["reason"]
+    assert "now resolves to 203.0.113.128/26 — previously: 203.0.113.64/26" in card["reason"]
+    assert "Used by: never_block" in card["reason"]
 
 
 # ── The order of the layers (decision 8) ─────────────────────────────────────────────────────
@@ -387,17 +387,17 @@ def test_the_watch_says_each_name_its_overlaps_and_the_list_at_its_start(cfg_fil
                         "  libre: [203.0.113.0/25]\nnever_block: [bureau, dmz]\n")
     cfg = config.load_glorfindel_config()
     before = cnw.start_lines(cfg)
-    assert before[-1][0] == "loud" and "jamais lue" in before[-1][1] and "bloquable" in before[-1][1]
+    assert before[-1][0] == "loud" and "jamais lue" in before[-1][1] and "can still be blocked" in before[-1][1]
     _saved(cfg)
     lines = cnw.start_lines(cfg)
     said = [t for _, t in lines]
-    assert "réseau nommé « dmz » : sous-réseau vnet-hub/snet-dmz → 203.0.113.0/26 — sert : never_block" in said
-    assert "réseau nommé « libre » : 203.0.113.0/25 — sert : aucune clé" in said
+    assert "Named network “dmz”: sous-réseau vnet-hub/snet-dmz → 203.0.113.0/26 — used by: never_block" in said
+    assert "Named network “libre”: 203.0.113.0/25 — used by: no keys" in said
     assert any(t.startswith("networks.libre: declared and unused") for t in said)
-    assert any(t.startswith("chevauchement : 203.0.113.0/26 (never_block, réseau nommé « dmz ») chevauche")
+    assert any(t.startswith("Overlap: 203.0.113.0/26 (never_block, réseau nommé « dmz ») overlaps")
                for t in said)
-    assert not [t for t in said if t.startswith("chevauchement") and t.count("« bureau »") == 2]   # one name
-    assert lines[-1][0] == "info" and "jamais bloqué" in lines[-1][1]
+    assert not [t for t in said if t.startswith("Overlap:") and t.count("« bureau »") == 2]   # one name
+    assert lines[-1][0] == "info" and "The client network is protected from blocks" in lines[-1][1]
 
 
 def test_the_discovery_reads_the_network_at_its_own_cadence(cfg_file):
@@ -422,8 +422,8 @@ def test_the_watch_prints_its_lines_loud_when_the_list_can_t_be_trusted(cfg_file
     cfg_file.write_text("networks:\n  bureau: [198.51.100.0/28]\nnever_block: [bureau]\n")
     say_networks(console, dry_run=False)
     out = console.export_text()
-    assert "réseau nommé « bureau » : 198.51.100.0/28 — sert : never_block" in out
-    assert "⚠ Réseau du client non fiable : liste du réseau du client jamais lue" in out
+    assert "Named network “bureau”: 198.51.100.0/28 — used by: never_block" in out
+    assert "⚠ Client network inventory is unreliable: liste du réseau du client jamais lue" in out
 
 
 # ── Never read from a file the console writes (the review of CFG1) ──────────────────────────
@@ -588,4 +588,31 @@ def test_a_whole_read_with_no_vnet_while_the_registry_knows_vms_is_said(cfg_file
                                             monitoring_backend="law",
                                             last_seen=datetime.now(timezone.utc).isoformat())])
     said = [t for lvl, t in cnw.start_lines(config.load_glorfindel_config()) if lvl == "note"]
-    assert any("sans aucun VNet" in t and "1 VM Azure" in t for t in said)
+    assert any("lists no VNets" in t and "1 Azure VMs" in t for t in said)
+
+
+@pytest.mark.parametrize("source", ["réseau nommé « bureau »", "named network “bureau”"])
+def test_overlap_recognizes_the_same_named_network_in_either_language(source):
+    entries = [
+        ("203.0.113.0/26", NEVER_BLOCK, f"never_block, {source}"),
+        ("203.0.113.0/26", CLIENT, "réseau nommé « bureau »"),
+    ]
+    assert cnw._overlaps(entries) == []
+    entries[1] = ("203.0.113.0/26", CLIENT, "named network “other”")
+    assert len(cnw._overlaps(entries)) == 1
+
+
+@pytest.mark.parametrize("source", ["plage privée livrée", "shipped private range"])
+def test_start_lines_filter_shipped_private_overlaps_in_either_language(cfg_file, monkeypatch, source):
+    from glorfindel.response import policy
+
+    cfg = config.load_glorfindel_config()
+    entries = [
+        ("10.0.0.0/8", CLIENT, source),
+        ("10.2.0.0/24", NEVER_BLOCK, "named network “other”"),
+    ]
+    monkeypatch.setattr(policy, "address_layers", lambda *a: (entries, []))
+    snap = cn.Snapshot(state="fresh")
+    assert not any(line.startswith("Overlap:") for _, line in cnw.start_lines(cfg, snap))
+    entries[1] = ("10.2.0.0/24", NEVER_BLOCK, "never_block")
+    assert any(line.startswith("Overlap:") for _, line in cnw.start_lines(cfg, snap))

@@ -38,13 +38,18 @@ terraform {
   required_version = ">= 1.5"
 }
 
-# Le tenant et l'abonnement DÉDIÉS, écrits dans la configuration des deux fournisseurs : un jeton ne se
-# demande qu'au tenant dédié, quelle que soit la session az. Depuis la fenêtre A (le compte du tenant
-# réel, qui n'a pas accès au tenant dédié), l'authentification échoue avant tout appel.
+# Le tenant et l'abonnement DÉDIÉS, écrits dans la configuration des deux fournisseurs, sans repli : un
+# jeton ne se demande qu'au tenant dédié, quelle que soit la session az. Leurs variables n'ont pas de
+# défaut et leur validation exige un GUID (variables.tf) : elle s'évalue AVANT la configuration des
+# fournisseurs, qui les lisent — un tenant vide ne laisse donc jamais un fournisseur se configurer sur le
+# tenant de la session az (azurerm enregistre ses fournisseurs de ressources à sa configuration : une
+# écriture, avant que la garde ne lise quoi que ce soit). Depuis la fenêtre A, le compte du tenant réel
+# n'a pas accès au tenant dédié : le jeton de ce tenant ne s'obtient pas, et la configuration échoue
+# (attendu, pas mesuré). Si une session y avait accès, la garde refuse au plan (3, 4).
 provider "azurerm" {
   features {}
   subscription_id = var.dir_subscription_id
-  tenant_id       = var.dir_tenant_id != "" ? var.dir_tenant_id : null
+  tenant_id       = var.dir_tenant_id
 
   # Les fournisseurs de ressources : enregistrés à la main le 01/12 (G-T2). Ici, ces trois seulement,
   # enregistrés au démarrage s'ils manquent, sans effet s'ils le sont ; aucun autre de l'ensemble « core »
@@ -54,7 +59,7 @@ provider "azurerm" {
 }
 
 provider "azuread" {
-  tenant_id = var.dir_tenant_id != "" ? var.dir_tenant_id : null
+  tenant_id = var.dir_tenant_id
 }
 
 # Qui est authentifié, et où vit l'abonnement — lus au plan, relus par la garde.
@@ -76,13 +81,19 @@ locals {
 
 # La garde, fail-closed. En Terraform, un `check` raté n'est qu'un avertissement ; le refus est une
 # `precondition`, sur une ressource dont dépend chaque ressource du module (depends_on) : un plan qui
-# la manque échoue avant de rien poser. Inerte (aucun appel au cloud). Quatre refus :
-#   (1) les deux tenants renseignés, chacun un GUID (un nom de domaine ne se compare pas) ;
+# la manque échoue avant de rien poser. La ressource n'écrit rien (terraform_data) ; ses préconditions
+# lisent trois sources de données, des lectures faites au plan, après la configuration des fournisseurs.
+# Quatre refus :
+#   (1) les deux tenants renseignés, chacun un GUID (un nom de domaine ne se compare pas) — la
+#       validation des variables le refuse déjà, plus tôt ; redit ici, si une validation venait à se
+#       relâcher ;
 #   (2) le tenant dédié DIFFÉRENT du tenant réel — une écriture d'annuaire n'atteint jamais le réel ;
-#   (3) la session authentifiée est celle du tenant dédié, pour les deux fournisseurs : un plan lancé
-#       par erreur depuis la fenêtre A est refusé ici, au plan ;
+#   (3) la session authentifiée est celle du tenant dédié. Côté azuread, le tenant du client lu au plan.
+#       Côté azurerm, presque une tautologie : `tenant_id` est écrit dans le fournisseur, et
+#       `azurerm_client_config` rend ce tenant-là ; gardé comme filet, il ne prouve presque rien ;
 #   (4) l'abonnement appartient au tenant dédié (son tenant d'attache, lu d'Azure) : jamais un
-#       abonnement du tenant réel.
+#       abonnement du tenant réel. C'est le vrai contrôle côté ARM : il lit l'abonnement, pas la
+#       configuration.
 resource "terraform_data" "dir_tenant_guard" {
   input = var.dir_tenant_id
 

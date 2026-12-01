@@ -10,8 +10,9 @@
 
 # G-T2 — la région du workspace (westeurope refuse les nouveaux abonnements) :
 location = "francecentral"
-# Importer un groupe fait à la main ailleurs : sa région (sinon le groupe, et le workspace, sont recréés).
-# resource_group_location = "westeurope"
+# La région du groupe, si elle doit différer de celle du workspace (défaut : la même). Changer la
+# région d'un groupe existant le recrée, et le workspace avec lui.
+# resource_group_location = "francecentral"
 resource_group_name = "rg-audit-annuaire"
 workspace_name      = "law-audit-annuaire"
 

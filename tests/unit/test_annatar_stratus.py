@@ -521,10 +521,10 @@ def test_stratus_dir_env_targets_the_dedicated_tenant_and_native_app():
 def test_stratus_dir_env_accepts_a_certificate_instead_of_a_secret():
     env = stratus_dir_env(
         {**{k: v for k, v in DIR_ENV.items() if k != "EREGION_STRATUS_DIR_CLIENT_SECRET"},
-         "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH": "/run/cert.pem"},
+         "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH": "/run/cert.pfx"},
         technique_id=ENTRA_SP)
-    assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == "/run/cert.pem"
-    assert env["ARM_CLIENT_CERTIFICATE_PATH"] == "/run/cert.pem"
+    assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == "/run/cert.pfx"
+    assert env["ARM_CLIENT_CERTIFICATE_PATH"] == "/run/cert.pfx"
     assert "AZURE_CLIENT_SECRET" not in env
 
 
@@ -611,10 +611,10 @@ def test_the_executor_env_mounts_the_dedicated_certificate_for_a_directory_techn
     for k, v in DIR_ENV.items():
         if k != "EREGION_STRATUS_DIR_CLIENT_SECRET":
             monkeypatch.setenv(k, v)
-    monkeypatch.setenv("EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH", "/run/dir-cert.pem")
+    monkeypatch.setenv("EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH", "/run/dir-cert.pfx")
     env = _dir_executor(tmp_path, dry_run=True)._env()
-    assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pem"
-    assert env["ARM_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pem"
+    assert env["AZURE_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pfx"
+    assert env["ARM_CLIENT_CERTIFICATE_PATH"] == "/run/dir-cert.pfx"
     assert "AZURE_CLIENT_SECRET" not in env
 
 
@@ -699,7 +699,7 @@ def test_the_directory_executor_accepts_a_for_stratus_session_too(tmp_path, monk
 # ── TEN2 round-2 D: exactly one credential — a secret OR a certificate, never both ────
 
 def test_stratus_dir_env_refuses_both_a_secret_and_a_certificate():
-    env = {**DIR_ENV, "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH": "/run/cert.pem"}
+    env = {**DIR_ENV, "EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH": "/run/cert.pfx"}
     with pytest.raises(RuntimeError, match="EXACTLY ONE credential"):
         stratus_dir_env(env, technique_id=ENTRA_SP)
 

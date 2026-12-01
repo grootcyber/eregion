@@ -156,7 +156,7 @@ def test_the_real_exhausted_an_ordinary_becomes_a_card(tmp_path):
     state, why, wait = decide_or_card(_det(), lambda d: seen.append(d), DecisionGate(), budget=ledger)
     assert state is None and not seen and "budget du modèle épuisé" in why
     card = _cards("undecided_detection")[-1]
-    assert "au-delà du budget du réel" in card["reason"] and card["action"] == ""
+    assert "over the budget for real detections" in card["reason"] and card["action"] == ""
 
 
 def test_a_grave_on_a_human_only_vm_proposes_the_snapshot_and_a_release_stays_a_human_s(tmp_path):
@@ -196,7 +196,7 @@ def test_the_exercises_exhausted_the_real_goes_on(tmp_path):
     state, why, _ = decide_or_card(_grave(exercise="run-d"), lambda d: seen.append(d) or {}, DecisionGate(),
                                    budget=ledger)
     assert state is None and not seen and "exercice en pause" in why
-    assert "exercice en pause (budget)" in _cards("undecided_detection")[-1]["reason"]
+    assert "exercise paused (budget)" in _cards("undecided_detection")[-1]["reason"]
     state, _, _ = decide_or_card(_grave(), lambda d: seen.append(d) or {"decision_model": ""}, DecisionGate(),
                                  budget=ledger)
     assert state is not None and len(seen) == 1                                    # the real, decided

@@ -348,8 +348,8 @@ def test_an_expected_origin_wins_over_the_exposed_zone_and_the_overlap_is_said(c
         blockable_ip("10.1.3.40")
     assert "origine attendue" in held_words("10.1.3.40")
     notes = [t for lvl, t in cnw.start_lines(cfg) if lvl == "note"]
-    assert any(t.startswith("chevauchement : 10.1.3.32/28 (origine attendue) chevauche 10.1.3.0/24 (zone "
-                            "exposée) — origine attendue l'emporte") for t in notes), notes
+    assert any(t.startswith("Overlap: 10.1.3.32/28 (origine attendue) overlaps 10.1.3.0/24 (zone "
+                            "exposée) — origine attendue takes precedence") for t in notes), notes
 
 
 def test_the_exposed_zone_wins_over_the_client_s_network_no_card_of_the_source(network, lateral_on):
@@ -590,7 +590,7 @@ def test_on_the_switch_is_said_loud_and_each_origin(network, lateral_on):
     assert any(t.startswith("Mouvement latéral vu (GLORFINDEL_LATERAL=on") for t in strong)
     assert any(t.startswith(f"Origine attendue {SCANNER} (origine attendue, réseau nommé « scanner »)")
                for lvl, t in lines if lvl == "info")
-    assert any("réseau nommé « scanner »" in t and "sert : network_zones.expected_origins" in t for _, t in lines)
+    assert any("Named network “scanner”:" in t and "used by: network_zones.expected_origins" in t for _, t in lines)
     assert not any("en plage privée : la règle livrée" in t for _, t in lines)       # decision 6's note: time 1
 
 

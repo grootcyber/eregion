@@ -7,26 +7,29 @@
 # ── Les identifiants : la garde de main.tf les relit ────────────────────────────────────────────
 
 variable "dir_tenant_id" {
-  description = "Le tenant de test DÉDIÉ (un GUID) : DIR_TENANT de la fenêtre B. Vide : la garde refuse. Jamais le tenant réel (la garde le refuse aussi)."
+  description = "Le tenant de test DÉDIÉ (un GUID) : DIR_TENANT de la fenêtre B. Requis, sans défaut : vide ou pas un GUID, la validation refuse avant toute configuration de fournisseur. Jamais le tenant réel (la garde le refuse)."
   type        = string
-  default     = ""
   nullable    = false
 
+  # TEN2c : aucun défaut, et un GUID exigé. La validation d'une variable s'évalue avant la configuration
+  # des fournisseurs qui la lisent ; un tenant vide n'atteint donc jamais un `tenant_id` (le fournisseur se
+  # serait configuré sur le tenant de la session az, et azurerm enregistre ses fournisseurs de ressources
+  # à sa configuration : une écriture, avant la garde).
   validation {
-    condition     = var.dir_tenant_id == "" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.dir_tenant_id))
-    error_message = "dir_tenant_id: an Entra ID tenant id (a GUID)."
+    condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.dir_tenant_id))
+    error_message = "dir_tenant_id: required, an Entra ID tenant id (a GUID) — DIR_TENANT in window B's environment. Nothing is configured nor planned (#857)."
   }
 }
 
 variable "real_tenant_id" {
-  description = "Le tenant RÉEL (un GUID), relevé en fenêtre A : REAL_TENANT. Jamais appelé : comparé (la garde refuse s'il vaut dir_tenant_id) et nommé comme tenant gestionnaire de la délégation Lighthouse (celui d'où la watch lit)."
+  description = "Le tenant RÉEL (un GUID), relevé en fenêtre A : REAL_TENANT. Requis, sans défaut. Jamais appelé : comparé (la garde refuse s'il vaut dir_tenant_id) et nommé comme tenant gestionnaire de la délégation Lighthouse (celui d'où la watch lit)."
   type        = string
-  default     = ""
   nullable    = false
 
+  # TEN2c : requis, un GUID — sans lui, la non-égalité avec le tenant dédié ne se prouve pas.
   validation {
-    condition     = var.real_tenant_id == "" || can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.real_tenant_id))
-    error_message = "real_tenant_id: an Entra ID tenant id (a GUID)."
+    condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.real_tenant_id))
+    error_message = "real_tenant_id: required, an Entra ID tenant id (a GUID) — REAL_TENANT, read in window A. Nothing is configured nor planned (#857)."
   }
 }
 
@@ -62,7 +65,7 @@ variable "location" {
 }
 
 variable "resource_group_location" {
-  description = "La région (métadonnée) du groupe du workspace. null (défaut) : celle du workspace (location). Ne sert qu'à IMPORTER un groupe fait à la main ailleurs (westeurope, le 01/12) : changer la région d'un groupe le recrée, et le workspace avec lui."
+  description = "La région (métadonnée) du groupe du workspace. null (défaut) : celle du workspace (location). Le groupe fait à la main le 01/12 (westeurope) a été recréé par le module le même jour : plus rien à importer, garder null. Changer la région d'un groupe existant le recrée, et le workspace avec lui."
   type        = string
   default     = null
 }

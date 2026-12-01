@@ -153,7 +153,7 @@ MUTANTS += [
      "    # A record there",
      "    except OSError:\n        return None\n    # A record there"),
     ("M4032", "a pass of the queue's thread that raises goes unsaid (FS1b review)", QW,
-     "                self.say(f\"file d'actions : passage en erreur — {type(exc).__name__}: {exc}\")\n",
+     "                self.say(f\"Action queue: poll failed — {type(exc).__name__}: {exc}\")\n",
      "                pass\n"),
     ("M4033", "a team's runs/glorfindel/queue left to docker, made as root: no receipt written (FS1b review)",
      "Makefile", '\tmkdir -p "$(TEAM_DIR)/runs/glorfindel/queue"\n', ""),

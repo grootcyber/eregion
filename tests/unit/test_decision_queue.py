@@ -172,10 +172,10 @@ def test_the_queue_is_bounded_and_what_leaves_it_is_a_card():
     for i in range(dq.QUEUE_MAX + 7):
         q.put((_ssh(i), None, False))
     assert q.qsize() == dq.QUEUE_MAX and q.dropped == 7 and len(left) == 7
-    assert all(f"{dq.QUEUE_MAX} détections" in why for why in left)
+    assert all(f"{dq.QUEUE_MAX} detections" in why for why in left)
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     assert card["occurrences"] == 7 and card["action"] == ""
-    assert "7 file pleine" in card["reason"] and "203.0.113.56" in card["reason"]
+    assert "7 queue full" in card["reason"] and "203.0.113.56" in card["reason"]
 
 
 def test_a_grave_detection_enters_a_full_queue_the_newest_low_one_leaves():
@@ -198,11 +198,11 @@ def test_a_deduplicated_detection_costs_no_call_and_is_named_on_a_card():
     decide_or_card(_ssh(1), respond, gate)
     clock.t += 30
     state, why, _wait = decide_or_card(_ssh(2), respond, gate)
-    assert state is None and "dédoublonnée" in why
+    assert state is None and "Duplicate detection" in why
     assert len(respond.seen) == 1
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     assert card["action"] == "" and card["rule_name"] == "ssh-brute-force"
-    assert "203.0.113.2" in card["reason"] and "1 dédoublonnées" in card["reason"]
+    assert "203.0.113.2" in card["reason"] and "1 duplicates" in card["reason"]
 
 
 def test_the_dedup_holds_one_rule_one_vm_one_gravity_one_window():
@@ -248,7 +248,7 @@ def test_the_ceiling_of_calls_holds_and_beyond_it_a_card_never_an_action():
     cards = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     assert len(cards) == len(rules) - HUMAN_ONLY_LOWS
     assert all(c["action"] == "" and not c["action_params"] for c in cards)
-    assert all("plafond des appels au modèle" in c["reason"] for c in cards)
+    assert all("Model call limit reached" in c["reason"] for c in cards)
     clock.t += 61
     decide_or_card(_det("rule-late", row={"SourceIP": "203.0.113.99"}), respond, gate)
     assert len(respond.seen) == HUMAN_ONLY_LOWS + 1
@@ -262,7 +262,7 @@ def test_a_grave_detection_past_the_ceiling_waits_and_is_decided_when_the_room_c
     decide_or_card(_det("rule-b", "T1486", row={"x": "b"}), respond, gate)
     late = _det("rule-c", "T1486", row={"x": "c"})
     state, why, wait_s = decide_or_card(late, respond, gate)
-    assert state is None and wait_s > 0 and "plafond" in why
+    assert state is None and wait_s > 0 and "Model call limit reached" in why
     assert not [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     clock.t += 61
     state, _why, wait_s = decide_or_card(late, respond, gate)
@@ -316,7 +316,7 @@ def test_a_compromise_counts_as_a_grave_one_in_the_ceiling():
         state, _why, wait_s = decide_or_card(_compromise(ip), respond, gate)
         assert state is not None and wait_s == 0
     state, why, wait_s = decide_or_card(_compromise("198.51.100.9"), respond, gate)
-    assert state is None and wait_s > 0 and "plafond" in why and "critique" in why
+    assert state is None and wait_s > 0 and "Model call limit reached" in why and "severity critical" in why
     assert not [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     clock.t += 61
     state, _why, wait_s = decide_or_card(_compromise("198.51.100.9"), respond, gate)
@@ -332,7 +332,7 @@ def test_a_compromise_is_deduplicated_by_vm_and_rule_the_address_for_the_card():
         decide_or_card(_compromise(f"198.51.100.{i}"), respond, gate)
     assert len(respond.seen) == 1
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert "19 dédoublonnées" in card["reason"] and "198.51.100.19" in card["reason"]
+    assert "19 duplicates" in card["reason"] and "198.51.100.19" in card["reason"]
 
 
 def test_a_flood_of_compromises_from_distinct_addresses_is_bounded():
@@ -345,7 +345,7 @@ def test_a_flood_of_compromises_from_distinct_addresses_is_bounded():
         decide_or_card(_compromise(f"198.51.100.{i}"), respond, gate)
     assert len(respond.seen) == dq.CRITICAL_ADDRESSES
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert f"{12 - dq.CRITICAL_ADDRESSES} adresses au-delà du plafond" in card["reason"]
+    assert f"{12 - dq.CRITICAL_ADDRESSES} addresses over the limit" in card["reason"]
     state, _why, _wait = decide_or_card(_compromise("198.51.100.0"), respond, gate)   # an address known
     assert state is not None
     state, _why, _wait = decide_or_card(_compromise("198.51.100.50", vm=_vm("vm-example-02")), respond, gate)
@@ -412,7 +412,7 @@ def test_the_pair_lifts_the_ceiling_only_never_the_window(tmp_path):
     assert state is not None
     same_pass = {**_sudo(2), "timestamp": first["timestamp"]}
     state, why, _wait = decide_or_card(same_pass, nothing, gate, incidents=incidents)
-    assert state is None and "plafond" in why
+    assert state is None and "Model call limit reached" in why
     for i in range(3, 6):                                    # later passes: the floor's card each time
         clock.t += 30
         later = {**_sudo(i), "timestamp": f"2026-11-06T10:0{i}:00+00:00"}
@@ -508,7 +508,7 @@ def test_a_decoy_line_after_the_real_one_never_hides_it():
     assert "card_only" not in seen["context"]
     # The real one, marked sent, is named on a card — never said nowhere.
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert "/tmp/.x/payload" in card["reason"] and "même passe" in card["reason"]
+    assert "/tmp/.x/payload" in card["reason"] and "same pass" in card["reason"]
     assert card["rule_name"] == "t1053-003-cron-crontab-replace"
 
 
@@ -523,7 +523,7 @@ def test_the_lines_of_a_pass_named_beside_the_newest_never_call_the_model():
     state, why, _wait = decide_or_card(named, respond, gate)
     assert state is None and respond.seen == [] and why == "même passe"
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert "1 même passe" in card["reason"]
+    assert "1 same pass" in card["reason"]
 
 
 def test_a_pass_of_many_lines_names_them_on_the_card_and_counts_them():
@@ -540,8 +540,8 @@ def test_a_pass_of_many_lines_names_them_on_the_card_and_counts_them():
     assert len(sent) == 2
     decide_or_card(sent[1], _Respond(), DecisionGate(clock=_Clock()))
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert "forged28" in card["reason"] and "29 même passe" in card["reason"]
-    assert "… et 9 ligne(s) de plus" in card["reason"]
+    assert "forged28" in card["reason"] and "29 same pass" in card["reason"]
+    assert "… and 9 more line(s)" in card["reason"]
 
 
 # ── PRT1 (#1060): the ceiling holds — every call a decision may make reserved at its admission ──
@@ -686,7 +686,7 @@ def test_a_reserve_not_used_is_given_back_for_the_next():
     second, third = _ssh(2, vm=_vm("vm-example-02")), _ssh(3, vm=_vm("vm-example-03"))
     decide_or_card(_ssh(1), then(second, third), gate)
     assert out[second["resource_id"]][0] is not None
-    assert out[third["resource_id"]][0] is None and "plafond" in out[third["resource_id"]][1]
+    assert out[third["resource_id"]][0] is None and "Model call limit reached" in out[third["resource_id"]][1]
     assert _counted(gate, clock) == (2, 2)
     state, _why, _wait = decide_or_card(_ssh(4, vm=_vm("vm-example-04")), _Respond(), gate)
     assert state is not None
@@ -701,7 +701,7 @@ def test_a_low_reserve_never_takes_the_places_of_the_grave_ones():
     for i in range(4):
         decide_or_card(_ssh(i, vm=_vm(f"vm-example-{i:02d}")), respond, gate)
     state, why, _wait = decide_or_card(_ssh(5, vm=_vm("vm-example-05")), respond, gate)
-    assert state is None and "plafond" in why
+    assert state is None and "Model call limit reached" in why
     for i in range(2):
         state, _why, wait_s = decide_or_card(_ransomware(vm=_vm(f"vm-grave-{i:02d}")), respond, gate)
         assert state is not None and wait_s == 0
@@ -736,7 +736,7 @@ def test_a_release_after_a_restore_is_counted_and_waits_never_refused():
     for i in range(3):
         decide_or_card(_ransomware(vm=_vm(f"vm-grave-{i:02d}")), _Respond(draws=3), gate)
     state, why, wait_s = decide_or_card(_recovery(), _Respond(), gate)
-    assert state is None and wait_s > 0 and "plafond" in why
+    assert state is None and wait_s > 0 and "Model call limit reached" in why
     assert not [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     clock.t += 61
     state, _why, wait_s = decide_or_card(_recovery(), _Respond(), gate)
@@ -752,11 +752,11 @@ def test_a_rule_proposal_is_counted_as_a_low_one_and_beyond_it_a_card():
     for i in range(2):
         decide_or_card(_ssh(i, vm=_vm(f"vm-example-{i:02d}")), _Respond(draws=3), gate)
     state, why, wait_s = decide_or_card(_missed(), _Respond(), gate)
-    assert state is None and wait_s == 0 and "plafond" in why
+    assert state is None and wait_s == 0 and "Model call limit reached" in why
     [card] = [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
-    assert card["ttp"] == "T1486" and "plafond des appels au modèle" in card["reason"]
-    assert "proposition de règle non faite (plafond) : relancer le scénario" in card["reason"]
-    assert any("Relancer le scénario" in step for step in card["suggested_steps"])
+    assert card["ttp"] == "T1486" and "Model call limit reached" in card["reason"]
+    assert "Rule proposal skipped (limit reached): rerun the scenario" in card["reason"]
+    assert any("Rerun the exercise scenario" in step for step in card["suggested_steps"])
     clock.t += 61
     proposed = _Respond(proposed_rule={"query": "Syslog"}, decision_model="")
     state, _why, _wait = decide_or_card(_missed(), proposed, gate)
@@ -778,7 +778,7 @@ def test_the_floor_stays_the_only_way_past_the_ceiling():
     assert kind == ""
     gate.spent(first, {"decision_model": "example/model", "decision_draws": [{}] * 3}, *_)
     kind, why, *_ = gate.admit({**_sudo(2), "timestamp": first["timestamp"]}, pair)   # same pass
-    assert kind == "ceiling" and "plafond" in why
+    assert kind == "ceiling" and "Model call limit reached" in why
     assert _counted(gate, clock) == (9, 6)
     state, _why, wait_s = decide_or_card(_ransomware(), _Respond(draws=3), gate)
     assert state is not None and wait_s == 0
@@ -804,7 +804,7 @@ def test_the_floor_s_calls_count_the_low_class_gives_way_the_grave_ones_keep_the
         gate.spent(floor, _floor_respond(floor), ticket)
     assert _counted(gate, clock) == (9, 0)
     state, why, _wait = decide_or_card(_ssh(1, vm=_vm("vm-example-02")), _Respond(), gate)
-    assert state is None and "plafond" in why
+    assert state is None and "Model call limit reached" in why
     state, _why, wait_s = decide_or_card(_ransomware(vm=_vm("vm-grave-00")), _Respond(draws=3), gate)
     assert state is not None and wait_s == 0
 
@@ -823,7 +823,7 @@ def test_a_floor_of_the_runs_channel_once_per_vm_and_source_in_a_window():
     gate.spent(lines[0], _floor_respond(lines[0]), ticket)
     for line in lines[1:]:
         kind, why, _t = gate.admit(line, pair)
-        assert kind == "ceiling" and "plafond" in why
+        assert kind == "ceiling" and "Model call limit reached" in why
     clock.t += dq.DEDUP_WINDOW_S + 1
     kind, _why, _t = gate.admit(lines[2], pair)
     assert kind == ""
@@ -839,7 +839,7 @@ def test_the_floor_is_a_detection_s_only(event):
     data = {"detection_missed": _missed(), "recovery_complete": _recovery(),
             "detection_timeout": {**_ssh(1, run_id="20261106T100000Z_ab12"), "event": "detection_timeout"}}[event]
     kind, why, ticket = gate.admit(data, pair)
-    assert kind in ("ceiling", "wait") and "plafond" in why and ticket == 0
+    assert kind in ("ceiling", "wait") and "Model call limit reached" in why and ticket == 0
 
 
 def test_calls_made_reads_the_state_the_safe_side_when_it_cannot():
@@ -890,7 +890,7 @@ def test_a_grave_one_held_by_reserves_in_flight_looks_again_soon():
         kind, _why, _t = gate.admit(_ransomware(vm=_vm(f"vm-grave-{i:02d}")))
         assert kind == ""
     state, why, wait_s = decide_or_card(_ransomware(vm=_vm("vm-grave-03")), _Respond(), gate)
-    assert state is None and "plafond" in why and not gate._calls
+    assert state is None and "Model call limit reached" in why and not gate._calls
     assert 0 < wait_s <= dq.IN_FLIGHT_RECHECK_S <= 5
 
 
@@ -904,7 +904,7 @@ def test_an_attack_the_monitoring_missed_waits_in_its_technique_s_class_never_a_
         decide_or_card(_ransomware(vm=_vm(f"vm-grave-{i:02d}")), _Respond(draws=3), gate)
     missed = {**_ssh(1, run_id="20261106T100000Z_ab12"), "event": "detection_timeout"}
     state, why, wait_s = decide_or_card(missed, _Respond(), gate)
-    assert state is None and wait_s > 0 and "plafond" in why
+    assert state is None and wait_s > 0 and "Model call limit reached" in why
     assert not [c for c in _cards() if c["escalation_type"] == "undecided_detection"]
     clock.t += 61
     state, _why, wait_s = decide_or_card(missed, _Respond(), gate)
@@ -926,7 +926,7 @@ def test_a_flood_of_timeouts_of_the_channel_never_delays_a_grave_detection():
         kind, _why, _t = gate.admit(_timeout(i))
         assert kind == ""
     kind, why, _t = gate.admit(_timeout(2))
-    assert kind == "wait" and "plafond" in why
+    assert kind == "wait" and "Model call limit reached" in why
     kind, _why, _t = gate.admit(_ransomware())
     assert kind == ""
     q = DecisionQueue()
@@ -1006,4 +1006,4 @@ def test_the_watch_decides_through_the_gate_and_says_a_card(tmp_path, monkeypatc
     responded, _polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=1, slow_respond=0.3)
     assert len(responded) == 1, out
     flat = " ".join(out.split())
-    assert flat.count("Non décidée par le modèle") == 2 and "plafond des appels au modèle" in flat
+    assert flat.count("Non décidée par le modèle") == 2 and "Model call limit reached" in flat
