@@ -1744,8 +1744,9 @@ maquette en quatre versions (aujourd'hui et proposé côte à côte ; un cœur v
 - **Les noms de DETECT écartés** : deux satellites en haut, leur nom ancré comme la ligne sous lui, l'un à gauche,
   l'autre à droite ; un seul en haut reste centré.
 - **La bulle hors du disque** de Glorfindel (`InfraSky.bubbleAt`, `c.r`), comme la carte : au-dessus, en dessous ou
-  vers l'extérieur ; sans place libre, elle reste dans la boîte et hors de sa cible. Au téléphone, pas de bulle : la
-  feuille du bas, inchangée.
+  vers l'extérieur ; sans place libre des deux (un système seul en haut du ciel, mesuré à 1 600 × 900), hors des listes
+  d'abord (la relecture de SKY6, deux fois), le moins sur le disque ; elle reste dans la boîte et hors de sa cible. Au
+  téléphone, pas de bulle : la feuille du bas, inchangée.
 - **Des fils d'un seul arc** (`InfraSky.route`) : l'angle et le rayon bougent ensemble, une bosse par orbite (14, 3 par
   orbite, le pas de sa couleur) pour que deux satellites n'aient jamais la même trace ; jamais plus près du centre que
   ses deux bouts ; depuis l'anneau lui-même (une tuile sans satellite de son module), il sort d'abord ; une cible
