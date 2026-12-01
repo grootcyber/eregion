@@ -124,8 +124,8 @@ def test_a_task_that_keeps_failing_never_skips_the_others():
     w.tick()
     assert calls[3:] == HOUSEKEEPING                     # after the poll, « Verify » and the breaker (DJA1)
     out = _flat(buf)
-    assert f"watch: _recoveries en erreur : _recoveries {EVIL}" in out
-    assert f"watch: _reassert en erreur : _reassert {EVIL}" in out
+    assert f"watch: _recoveries failed: _recoveries {EVIL}" in out
+    assert f"watch: _reassert failed: _reassert {EVIL}" in out
 
 
 def test_a_bad_iteration_is_said_and_the_loop_goes_on_until_ctrl_c(monkeypatch):
@@ -150,7 +150,7 @@ def test_a_bad_iteration_is_said_and_the_loop_goes_on_until_ctrl_c(monkeypatch):
     assert calls == ["_poll", "_poll", "stop", "_remove_heartbeat"]
     assert w._ttl_check_counter == 1                       # the iteration that raised is not counted
     out = _flat(buf)
-    assert f"watch: itération en erreur : unreadable {EVIL}" in out and out.endswith("Watch stopped.")
+    assert f"watch: loop iteration failed: unreadable {EVIL}" in out and out.endswith("Watch stopped.")
 
 
 # ── 2. runs/: the channel's room (SEC8) ──────────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ def test_one_search_per_vm_and_technique_its_room_given_back_when_it_ends(monkey
     why, search = room._channel_room(_line("attack_started"))
     assert why == "" and search == (VM.lower(), "T1486")
     why, again = room._channel_room(_line("attack_started", resource_id=VM.upper()))
-    assert "déjà en cours" in why and again is None
+    assert why == "a search for this technique on this VM is already running" and again is None
     room._free_search(search)
     assert room._channel_room(_line("attack_started"))[0] == ""
 
@@ -180,13 +180,13 @@ def test_the_searches_in_flight_are_bounded(monkeypatch):
     room = _room(monkeypatch, polls=2, vms=10)
     assert [room._channel_room(_line("attack_started", resource_id=_vm(i)))[0] for i in range(2)] == ["", ""]
     why, _ = room._channel_room(_line("attack_started", resource_id=_vm(3)))
-    assert why == "2 recherches du canal déjà en cours : une de plus est refusée"
+    assert why == "2 channel searches already running: additional search refused"
 
 
 def test_the_lines_waiting_for_one_vm_are_bounded_and_freed_as_they_are_decided(monkeypatch):
     room = _room(monkeypatch, per_vm=2)
     assert [room._channel_room(_line())[0] for _ in range(2)] == ["", ""]
-    assert room._channel_room(_line())[0].startswith("2 lignes du canal attendent déjà")
+    assert room._channel_room(_line())[0].startswith("2 channel lines already waiting")
     room._free_line(VM.lower())
     assert room._channel_room(_line())[0] == ""
     for _ in range(5):
@@ -198,7 +198,7 @@ def test_the_vms_the_channel_names_are_bounded_a_vm_with_a_queue_already_named(m
     queues: dict = {}
     room = _room(monkeypatch, vms=2, per_vm=10, queues=queues)
     assert [room._channel_room(_line(resource_id=_vm(i)))[0] for i in range(2)] == ["", ""]
-    assert room._channel_room(_line(resource_id=_vm(2)))[0] == "le canal nomme déjà 2 VM : une de plus est refusée"
+    assert room._channel_room(_line(resource_id=_vm(2)))[0] == "the channel already names 2 VMs: additional VM refused"
     queues[_vm(3).lower()] = object()                      # a queue of its own already (the RulePoller's)
     assert room._channel_room(_line(resource_id=_vm(3)))[0] == ""
 
@@ -215,7 +215,7 @@ def test_a_line_of_runs_is_admitted_then_dispatched_with_its_source_a_bad_one_sa
         f.write("{not json\n")
     channel._poll()
     assert dispatched == [("r1_detection_missed", "r1_signals.jsonl")]
-    assert "Ligne de signal ignorée (r1_signals.jsonl)" in _flat(buf)
+    assert "Signal line skipped (r1_signals.jsonl)" in _flat(buf)
 
 
 def test_the_channels_rate_passed_is_said_in_one_line_and_counted(monkeypatch):
@@ -226,7 +226,7 @@ def test_the_channels_rate_passed_is_said_in_one_line_and_counted(monkeypatch):
     channel.console, channel._output_lock = console, threading.Lock()
     channel._say_rate({f"f{i}_signals.jsonl": (2, 10) for i in range(7)})
     out = _flat(buf)
-    assert out.count("Canal runs/ :") == 1 and "14 ligne(s) refusée(s) et 70 octet(s) non lus" in out
+    assert out.count("runs/ channel rate limit:") == 1 and "14 line(s) refused and 70 byte(s) skipped" in out
     assert " …" in out and refused == [14]
 
 
@@ -275,7 +275,7 @@ def test_a_display_that_fails_never_stands_between_a_detection_and_its_decision(
     d.room._channel_waiting[VM.lower()] = 1
     d._one(q, VM.lower(), (data, _sig(data), True))
     out = _flat(buf)
-    assert f"Affichage du signal en erreur : head {EVIL}" in out and q.done == 1
+    assert f"Could not display signal: head {EVIL}" in out and q.done == 1
     assert d.room._channel_waiting[VM.lower()] == 0        # decided: its channel line freed
 
 
@@ -287,13 +287,13 @@ def test_a_detection_past_the_ceiling_waits_in_its_queue_and_its_line_still_coun
     d._one(q, VM.lower(), (data, _sig(data), True))
     assert q.back and q.back[0][1] == 30.0
     assert d.room._channel_waiting[VM.lower()] == 1        # it still waits
-    assert "En attente du plafond (30 s) : plafond" in _flat(buf)
+    assert "Waiting for model budget (30 s): plafond" in _flat(buf)
 
 
 def test_a_detection_the_model_does_not_decide_is_said_as_its_card():
     d, buf = _dispatcher()
     d._say_decided(_sig(_line()), None, "même passe", 0.0)
-    assert "Non décidée par le modèle : même passe — carte undecided_detection" in _flat(buf)
+    assert "No model decision: même passe — card undecided_detection" in _flat(buf)
 
 
 def test_a_decision_whose_display_fails_is_said_taken_never_unprocessed(monkeypatch):
@@ -302,7 +302,7 @@ def test_a_decision_whose_display_fails_is_said_taken_never_unprocessed(monkeypa
     d, buf = _dispatcher(show_decision=broken)
     d._say_decided(_sig(_line()), {"action": "isolate_vm"}, "", 0.0)
     out = _flat(buf)
-    assert f"Décision prise pour s1, son affichage a échoué : display {EVIL}" in out
+    assert f"Decision made for s1, could not display it: display {EVIL}" in out
     assert "Error processing" not in out
 
 
@@ -315,7 +315,7 @@ def test_a_detection_out_of_a_full_queue_is_said_carded_and_frees_its_line(monke
     data = _line()
     d._left(VM, VM.lower(), (data, _sig(data), True), "file pleine")
     assert recorded == [("s1", "full")] and d.room._channel_waiting[VM.lower()] == 0
-    assert f"File pleine ({VM}) : s1 — file pleine ; carte undecided_detection" in _flat(buf)
+    assert f"Queue full ({VM}): s1 — file pleine — card undecided_detection" in _flat(buf)
 
 
 def test_whatever_one_detection_raised_its_vms_thread_takes_the_next(monkeypatch):
@@ -330,7 +330,7 @@ def test_whatever_one_detection_raised_its_vms_thread_takes_the_next(monkeypatch
             raise RuntimeError(EVIL)
     monkeypatch.setattr(d, "_one", one)
     d._worker(SimpleNamespace(get=lambda: next(items)), VM.lower())
-    assert taken == ["a", "b"] and f"Error processing a : {EVIL}" in _flat(buf)
+    assert taken == ["a", "b"] and f"Error processing a: {EVIL}" in _flat(buf)
 
 
 def test_a_line_the_channel_has_no_room_for_is_refused_said_and_never_queued(monkeypatch):
@@ -343,7 +343,7 @@ def test_a_line_the_channel_has_no_room_for_is_refused_said_and_never_queued(mon
     data = _line()
     d._dispatch(data, _sig(data), source="x_signals.jsonl")
     assert refused == ["x_signals.jsonl"] and queued == []
-    assert "Signal refusé (x_signals.jsonl) : plus de place" in _flat(buf)
+    assert "Signal refused (x_signals.jsonl): plus de place" in _flat(buf)
     d._dispatch(data, _sig(data))                            # the RulePoller's: never bounded by the channel
     assert queued == [(data, _sig(data), False)]
 
@@ -375,7 +375,7 @@ def test_a_search_that_fails_is_a_card_said_never_a_thread_dead_in_silence(monke
     data = _line("attack_started", signal_id="r1_attack")
     d._poll_and_enqueue(data, _sig(data), VM)
     assert failed == ["detection"] and d._resource_queues == {}
-    assert f"Détection impossible pour r1_attack (escalade cycle_failed enregistrée) : backend {EVIL}" in _flat(buf)
+    assert f"Detection failed for r1_attack (cycle_failed escalation recorded): backend {EVIL}" in _flat(buf)
 
 
 def test_a_rule_detection_is_noted_on_the_return_channel_then_queued(monkeypatch):
@@ -510,7 +510,7 @@ def test_verify_reads_graph_only_when_asked_in_its_own_thread_and_says_its_failu
     asked.append({"id": "x"})
     hk._identity_checks()
     _join("identity-checks")
-    assert f"watch: vérification d'identité en erreur : graph {EVIL}" in _flat(buf)
+    assert f"watch: identity check failed: graph {EVIL}" in _flat(buf)
 
 
 def test_the_notices_relay_never_holds_the_loop_and_runs_one_pass_at_a_time(monkeypatch):
@@ -531,7 +531,7 @@ def test_the_notices_relay_never_holds_the_loop_and_runs_one_pass_at_a_time(monk
     go.set()
     _join("relay-notices")
     assert passes_run == [1]
-    assert "2 notice(s) dite(s) par le webhook" in _flat(buf)
+    assert "2 notice(s) sent by the webhook" in _flat(buf)
 
 
 def test_past_the_ttl_an_isolation_is_said_escalated_never_released(monkeypatch):
@@ -568,7 +568,7 @@ def test_the_windows_the_verdicts_and_the_drill_are_read_from_the_watchs_runs(mo
     hk._propose_verdicts()
     hk._judge_drill()
     assert seen == ["observe", "runs", "runs", ("drill", "runs")]
-    assert said == ["Canal runs/ : stray", "Verdict proposé : card"]
+    assert said == ["Unexpected entry in runs/: stray", "Proposed verdict: card"]
 
 
 # ── 5. The heartbeats ────────────────────────────────────────────────────────────────────────────
@@ -599,7 +599,7 @@ def test_the_injectors_beat_not_written_is_said_and_the_watch_goes_on(tmp_path, 
     console, buf = _console()
     beat.Heartbeat(console)._write_heartbeat()
     assert (tmp_path / ".glorfindel" / "watch_heartbeat").exists()
-    assert "Battement pour les injecteurs non écrit" in _flat(buf)
+    assert "Injector heartbeat could not be written" in _flat(buf)
 
 
 @pytest.mark.parametrize("age_s,warned", [(10, True), (200, False), (None, False)])
@@ -622,7 +622,7 @@ def test_the_watch_key_is_said_once_until_what_it_says_changes(monkeypatch):
     assert hb._signer() is None and hb._signer() is None
     assert hb._signer().fingerprint == "ab12"
     out = _flat(buf)
-    assert out.count("Clé de la watch indisponible") == 1 and out.count("Clé de la watch : ab12") == 1
+    assert out.count("Watch signing key unavailable") == 1 and out.count("Watch signing key: ab12") == 1
 
 
 # ── 6. The rules: the poller kept, what fails said ───────────────────────────────────────────────
@@ -679,8 +679,8 @@ def test_the_client_layer_is_said_its_drift_loudly(monkeypatch):
     rules._say_layers(console, _det_cfg(client_file="client.yaml", notes=[f"note {EVIL}"],
                                         overrides=["a"], disabled_base=["b"], drifted=["c"]))
     out = _flat(buf)
-    assert "Couche du client : 0 règle(s) — client.yaml" in out and f"· note {EVIL}" in out
-    assert "« a » remplacée" in out and "« b » désactivée" in out and "« c » : copie périmée" in out
+    assert "Client layer: 0 rule(s) — client.yaml" in out and f"· note {EVIL}" in out
+    assert "“a” overridden by the client layer" in out and "“b” disabled by the client layer" in out and "“c”: stale copy of a shipped rule" in out
 
 
 def test_an_expansion_that_fails_is_said_and_never_stops_the_loop(monkeypatch):
@@ -718,7 +718,7 @@ def test_an_unreadable_config_says_every_vm_in_human_only_the_mode_ignored(monke
     console, buf = _console()
     startup._say_autonomy(console, _agent(config_error=f"broken {EVIL}"), "non_disruptive", dry_run=False)
     out = _flat(buf)
-    assert f"glorfindel-config.yaml illisible (broken {EVIL})" in out and "--mode non_disruptive ignoré" in out
+    assert f"glorfindel-config.yaml unreadable (broken {EVIL})" in out and "--mode non_disruptive ignored" in out
 
 
 @pytest.mark.parametrize("default,modes,dry_run,gate", [
@@ -761,13 +761,13 @@ def test_a_second_watch_on_this_home_is_refused_another_failure_of_the_queue_sai
     monkeypatch.setattr(queue_watch, "start", second)
     with pytest.raises(SystemExit) as e:
         startup._start_action_queue(console, True, None, print, "runs")
-    assert e.value.code == 1 and f"Watch refusée : une autre watch {EVIL}" in _flat(buf)
+    assert e.value.code == 1 and f"Watch startup refused: une autre watch {EVIL}" in _flat(buf)
 
     def broken(*a, **k):
         raise OSError("queue unreadable")
     monkeypatch.setattr(queue_watch, "start", broken)
     startup._start_action_queue(console, True, None, print, "runs")      # goes on
-    assert "File d'actions non relevée : queue unreadable" in _flat(buf)
+    assert "Action queue could not start: queue unreadable" in _flat(buf)
 
 
 def test_a_dry_run_opens_no_return_channel_and_sets_no_writes_aside(monkeypatch):
@@ -802,4 +802,4 @@ def test_an_agent_that_cannot_be_imported_is_said_never_a_search_thread_dead_in_
     d._poll_and_enqueue(data, _sig(data), VM)
     assert d._resource_queues == {}
     said = _flat(buf)
-    assert "Détection impossible pour r2_attack, et son escalade non enregistrée (ImportError)" in said
+    assert "Detection failed for r2_attack, and its escalation could not be recorded (ImportError)" in said

@@ -35,7 +35,7 @@ class DossierTasks:
         removed = dossier.retention_pass()
         if removed:
             with self._output_lock:
-                self.console.print(f"[dim]{removed} dossier(s) retiré(s) : 30 jours après la levée (DOS3)[/dim]")
+                self.console.print(f"[dim]{removed} dossier(s) removed: 30 days after release (DOS3)[/dim]")
 
     def _say_budgets(self):
         """DOS4: a budget's value raised or not read, said at the start; each held, once an episode after."""
@@ -73,9 +73,9 @@ class DossierTasks:
             kql, why = self._dossier_kql()
             report = dossier_pass.reads_pass(self.ttl_connector, kql=kql, kql_why=why)
         except Exception as exc:
-            _say_failure(self.console, "watch: lectures du dossier en erreur", exc, self._output_lock)
+            _say_failure(self.console, "watch: dossier reads failed", exc, self._output_lock)
             return
         for r in report:
             if r["issue"] != "lu" or r["etape"] == "1":
                 with self._output_lock:
-                    self.console.print(f"[dim]dossier {_outside(r['vm'])} : étape {r['etape']} → {r['issue']}[/dim]")
+                    self.console.print(f"[dim]dossier {_outside(r['vm'])}: step {r['etape']} → {r['issue']}[/dim]")

@@ -38,37 +38,20 @@
    }
   },
   "S6": {
-   "ceiling": 179,
+   "ceiling": 94,
    "files": {
-    "eregion_core/action_queue.py": 3,
-    "eregion_core/channel_reader.py": 15,
-    "eregion_core/exercise_request.py": 1,
-    "eregion_core/orodruin.py": 1,
-    "eregion_core/run_report.py": 1,
     "glorfindel/calibration.py": 1,
     "glorfindel/config.py": 44,
     "glorfindel/config_assets.py": 3,
     "glorfindel/config_networks.py": 11,
     "glorfindel/config_zones.py": 11,
     "glorfindel/detection_rules.py": 1,
-    "glorfindel/exclusions.py": 1,
     "glorfindel/kql.py": 6,
     "glorfindel/memory.py": 6,
     "glorfindel/memory_import.py": 8,
-    "glorfindel/read_budget.py": 5,
     "glorfindel/rule_ceiling.py": 1,
-    "glorfindel/terminal.py": 1,
-    "glorfindel/watch/beat.py": 4,
-    "glorfindel/watch/dispatch.py": 8,
-    "glorfindel/watch/dossier_tasks.py": 4,
-    "glorfindel/watch/housekeeping.py": 5,
-    "glorfindel/watch/local_reads.py": 2,
-    "glorfindel/watch/loop.py": 1,
-    "glorfindel/watch/networks.py": 1,
-    "glorfindel/watch/passes.py": 1,
-    "glorfindel/watch/rules.py": 5,
-    "glorfindel/watch/runs_channel.py": 11,
-    "glorfindel/watch/startup.py": 17
+    "glorfindel/watch/dossier_tasks.py": 1,
+    "glorfindel/watch/runs_channel.py": 1
    }
   },
   "S8": {

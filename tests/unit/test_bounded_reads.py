@@ -86,7 +86,7 @@ def test_a_pipe_among_the_windows_never_blocks_the_watch_and_is_said(capsys):
     fifo = d / "r0.json"
     os.mkfifo(fifo)
     assert [w["run_id"] for w in _quick(load_windows, fifo)] == ["r1"]
-    assert "r0.json refused: never read: un tube nommé" in capsys.readouterr().out
+    assert "r0.json refused: never read: named pipe" in capsys.readouterr().out
     _quick(load_windows, fifo)
     assert "r0.json" not in capsys.readouterr().out                   # said once
     assert _quick(lambda: source_of(VM, _now()), fifo) == ("exercise", "r1")
@@ -100,7 +100,7 @@ def test_a_window_through_a_link_is_never_followed(tmp_path, capsys):
     d.mkdir(parents=True, exist_ok=True)
     (d / "r1.json").symlink_to(elsewhere)
     assert _quick(load_windows) == []
-    assert "r1.json refused: never read: un lien, jamais suivi" in capsys.readouterr().out
+    assert "r1.json refused: never read: symbolic link, never followed" in capsys.readouterr().out
     assert source_of(VM, _now()) == ("real", "")
 
 
@@ -110,7 +110,7 @@ def test_a_window_file_too_large_is_refused_never_read_whole(capsys):
     d = exercise.exercises_dir()
     _put(d, _window("r1", padding="x" * WINDOW_BYTES))
     assert _quick(load_windows) == []
-    assert f"r1.json refused: never read: plus de {WINDOW_BYTES} octets" in capsys.readouterr().out
+    assert f"r1.json refused: never read: more than {WINDOW_BYTES} bytes" in capsys.readouterr().out
 
 
 def test_the_window_files_read_are_bounded_the_rest_said_once(monkeypatch, capsys):
@@ -305,19 +305,19 @@ def test_the_signals_are_read_as_runs_is_read(tmp_path):
     from glorfindel.signals import load_signals
     fifo = tmp_path / "r1_signals.jsonl"
     os.mkfifo(fifo)
-    with pytest.raises(Refused, match="un tube nommé"):
+    with pytest.raises(Refused, match="named pipe"):
         _quick(lambda: load_signals(fifo), fifo)
     real = tmp_path / "real.jsonl"
     real.write_text(_signal_line() + "\n")
     assert len(load_signals(real)) == 1
     link = tmp_path / "link_signals.jsonl"
     link.symlink_to(real)
-    with pytest.raises(Refused, match="un lien"):
+    with pytest.raises(Refused, match="symbolic link"):
         _quick(lambda: load_signals(link))
     big = tmp_path / "big_signals.jsonl"
     with open(big, "wb") as f:
         f.truncate(FILE_BYTES + 1)                         # sparse: nothing written
-    with pytest.raises(Refused, match="plus de"):
+    with pytest.raises(Refused, match="more than"):
         _quick(lambda: load_signals(big))
 
 
@@ -328,7 +328,7 @@ def test_respond_says_a_refused_signals_file_and_stops(tmp_path):
     os.mkfifo(fifo)
     result = _quick(lambda: CliRunner().invoke(cli, ["respond", str(fifo), "--dry-run"]), fifo)
     assert result.exit_code == 1
-    assert "refused: un tube nommé — never read" in result.output
+    assert "refused: named pipe — never read" in result.output
 
 
 # ── 5. A campaign's manifest (V-02) ─────────────────────────────────────────────────────────
@@ -349,7 +349,7 @@ def _campaign(tmp_path, *, how):
     return cdir, target
 
 
-@pytest.mark.parametrize("how,why", [("fifo", "un tube nommé"), ("link", "un lien"), ("big", "plus de")])
+@pytest.mark.parametrize("how,why", [("fifo", "named pipe"), ("link", "symbolic link"), ("big", "more than")])
 def test_a_campaigns_manifest_is_read_as_runs_is_read(tmp_path, how, why):
     """M4522: Annatar's runner, its CLI and Glorfindel's replay read the manifest bounded."""
     from annatar.campaign.manifest import CampaignManifest
@@ -370,7 +370,7 @@ def test_the_clis_say_a_refused_manifest(tmp_path):
     cdir, target = _campaign(tmp_path / "linked", how="link")
     out = _quick(lambda: CliRunner().invoke(
         glorfindel_cli, ["replay-campaign", cdir.name, "--runs-dir", str(tmp_path / "linked" / "runs"), "--dry-run"]))
-    assert out.exit_code == 1 and "refused" in out.output and "un lien" in out.output
+    assert out.exit_code == 1 and "refused" in out.output and "symbolic link" in out.output
     cdir, target = _campaign(tmp_path, how="fifo")
     out = _quick(lambda: CliRunner().invoke(
         annatar_cli, ["campaign", "list", "--runs-dir", str(tmp_path / "runs" / "annatar")]), target)

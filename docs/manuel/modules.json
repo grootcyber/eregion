@@ -6474,6 +6474,19 @@
    ],
    "issue": 1444,
    "doc": "CONTRIBUTING.md"
+  },
+  {
+   "id": "s-sortie-anglais-watch-canaux",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English for watch startup, logs and channels",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1gb"
+   ],
+   "issue": 1449,
+   "doc": "CONTRIBUTING.md"
   }
  ]
 }

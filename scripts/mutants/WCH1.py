@@ -17,8 +17,8 @@ _S = "tests/unit/test_file_sizes.py"
 MUTANTS = [
     ("M7005", "the housekeeping stops at the first task that fails: the reassertion and the heartbeat "
      "skipped at every pass, the watch looks dead (WCH1, Q12 back)", LOOP,
-     '                _say_failure(self.console, f"watch: {_task.__name__} en erreur", exc, self._output_lock)\n',
-     '                _say_failure(self.console, f"watch: {_task.__name__} en erreur", exc, self._output_lock)\n'
+     '                _say_failure(self.console, f"watch: {_task.__name__} failed", exc, self._output_lock)\n',
+     '                _say_failure(self.console, f"watch: {_task.__name__} failed", exc, self._output_lock)\n'
      "                return\n"),
     ("M7006", "« Verify » read every minute only, never within ~10 s (WCH1, IR1a)", LOOP,
      "        if self._ttl_check_counter % IDENTITY_EVERY == 0:",

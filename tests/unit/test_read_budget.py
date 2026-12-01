@@ -50,7 +50,7 @@ def test_two_budgets_each_with_its_variable_and_its_default(monkeypatch):
     assert read_budget.ARM.per_min() == 0 and not read_budget.ARM.take(1)
     for raw in ("beaucoup", "-4"):
         monkeypatch.setenv(ENVS[1], raw)
-        assert read_budget.ARM.per_min() == 60 and "le défaut" in read_budget.ARM.note()
+        assert read_budget.ARM.per_min() == 60 and "using the default" in read_budget.ARM.note()
     assert not hasattr(read_budget, "per_min") and not hasattr(read_budget, "BUDGET")
 
 
@@ -63,7 +63,7 @@ def test_an_arm_budget_under_one_pass_is_raised_to_it_and_said_at_the_start(monk
     assert read_budget.ARM.per_min() == read_budget.MINIMUM
     assert read_budget.ReadBudget("ARM", ENVS[1], 60, floor=read_budget.MINIMUM).take(read_budget.MINIMUM)
     said = read_budget.notes()
-    assert said == [f"{ENVS[1]}=3 : lu comme 7 lectures par minute (au moins une passe d'un dossier, 7 appels)"]
+    assert said == [f"{ENVS[1]}=3 set to 7 reads per minute (at least one dossier pass (7 calls))"]
 
 
 def test_the_watch_says_the_budgets_raised_at_its_start(monkeypatch):
@@ -76,7 +76,7 @@ def test_the_watch_says_the_budgets_raised_at_its_start(monkeypatch):
     out = io.StringIO()
     Housekeeping(Console(file=out, width=300), threading.Lock(), dry_run=True, mode_override=None,
                  runs_dir="runs", ttl_h=24, emit=lambda *_: None, say_channel=lambda *_: None)
-    assert "GLORFINDEL_ARM_BUDGET_PER_MIN=2 : lu comme 7" in out.getvalue()
+    assert "GLORFINDEL_ARM_BUDGET_PER_MIN=2 set to 7" in out.getvalue()
 
 
 def test_the_dossier_takes_only_what_the_minute_leaves_and_a_refusal_counts_nothing(monkeypatch):
@@ -161,7 +161,7 @@ def test_a_budget_held_is_said_once_an_episode(monkeypatch):
     assert p.lines() == []
     la.spend(130)
     first = p.lines()
-    assert len(first) == 1 and "Log Analytics tenu : 130 appel(s)" in first[0] and "DH14" in first[0]
+    assert len(first) == 1 and "Log Analytics read budget reached: 130 call(s)" in first[0] and "DH14" in first[0]
     assert p.lines() == []                                 # the same episode: said once
     assert not arm.take(61)
     assert len(p.lines()) == 1                             # ARM's own episode

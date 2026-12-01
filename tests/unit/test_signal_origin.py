@@ -409,7 +409,7 @@ def test_a_recovery_complete_written_in_runs_by_another_process_never_acts(tmp_p
     assert [p["raw_signal"] for p in polled] == [{"attack_time": t0}]
     assert signal_origin.refused_counts() == {"recovery_complete": 1, "detection": 1, "something_else": 1,
                                               "attack_started": 1, "attack_adapted": 1}
-    assert out.count("Signal refusé") == 5
+    assert out.count("Signal refused") == 5
 
 
 # ── recovery_complete: only Glorfindel's own path ─────────────────────────────────────

@@ -27,16 +27,16 @@ MUTANTS = [
      "                self._render_decision(state, self.dry_run)\n"
      "            except ZeroDivisionError as e:\n"),
     ("M6273", "a decision's display that fails swallowed in silence (SEC-Fc)", DISPATCH,
-     '                _say_failure(self.console, f"Décision prise pour {_sig.signal_id}, "\n'
-     '                             "son affichage a échoué", e)   # the lock held already\n',
+     '                _say_failure(self.console, f"Decision made for {_sig.signal_id}, "\n'
+     '                             "could not display it", e)   # the lock held already\n',
      "                pass\n"),
     ("M6274", "pending's fallback names the VM unquoted in its `az vm show` (SEC-Fc)", CLI,
      "-n {shlex.quote(_short_name(e['resource_id']))} ",
      "-n {_short_name(e['resource_id'])} "),
     ("M6275", "the error that keeps the campaign reports off printed raw (SEC-Fc, the defect back)", STARTUP,
-     '        console.print(f"[yellow]Rapports de campagne désactivés — {type(exc).__name__}: "\n'
+     '        console.print(f"[yellow]Campaign reports disabled — {type(exc).__name__}: "\n'
      '                      f"{_outside(exc)}[/yellow]")\n',
-     '        console.print(f"[yellow]Rapports de campagne désactivés — {type(exc).__name__}: "\n'
+     '        console.print(f"[yellow]Campaign reports disabled — {type(exc).__name__}: "\n'
      '                      f"{exc}[/yellow]")\n'),
     ("M6276", "literal() shows no control character: every `Text` of the TUI hands an escape sequence "
      "to the terminal (SEC-Fc)", TERM,

@@ -876,7 +876,7 @@ l'écrit pas : elle monte `runs/glorfindel` en lecture seule.
     « ⚠ unbound » (`_ruleRow`, `eregion_console/static/glorfindel.js:1303`), et retirée de la santé de
     son backend, qui compte ses « · N unbound ». Une règle liée à aucun backend connu va dans un nœud à
     part, « unbound rules — no backend resolved — N rules not polling » (`orphanRules`, `:1376`). Au
-    démarrage, la watch dit « ⚠ DÉTECTION INERTE » si aucune règle ne peut interroger un backend
+    démarrage, la watch dit « ⚠ DETECTION INACTIVE » si aucune règle ne peut interroger un backend
     (`_say_inert`, `glorfindel/watch/rules.py`).
 - **Les origines attendues (CFG3c, #1154)** : une ligne par entrée de `network_zones.expected_origins`
   (« expected origin » dans la console), quand `classify` dit « relâche » du fichier sans elle vers le

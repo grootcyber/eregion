@@ -460,7 +460,7 @@ def test_a_status_there_but_refused_is_said_never_not_carried_yet(client, tmp_pa
     assert (out["phase"], out["why"]) == ("running", "status_unreadable")
 
 
-@pytest.mark.parametrize("trap, why", [("pipe", "un tube nommé"), ("link", "un lien, jamais suivi")])
+@pytest.mark.parametrize("trap, why", [("pipe", "named pipe"), ("link", "symbolic link, never followed")])
 def test_a_status_that_is_no_file_is_refused_said_never_not_carried_yet(client, tmp_path, trap, why):
     """SEC15 (#425): Orodruin's status read as the watch reads runs/ — a pipe never blocks the
     page, a link is never followed even to a status of the right shape; refused, said, and the

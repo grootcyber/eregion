@@ -133,10 +133,10 @@ class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, 
         try:
             for r in run_requested():
                 with self._output_lock:
-                    self.console.print(f"[dim]Vérification d'identité {_outside(r['id'][:8])} : "
+                    self.console.print(f"[dim]Identity check {_outside(r['id'][:8])}: "
                                        f"{_outside(r['verdict'])}[/dim]")
         except Exception as exc:
-            _say_failure(self.console, "watch: vérification d'identité en erreur", exc, self._output_lock)
+            _say_failure(self.console, "watch: identity check failed", exc, self._output_lock)
 
     def _recoveries(self) -> None:
         if self.dry_run or self._recovery_every_s <= 0:
@@ -178,12 +178,12 @@ class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, 
         try:
             said = _vm_notices.relay_pass()
         except Exception as exc:
-            _say_failure(self.console, "watch: _relay_notices en erreur", exc, self._output_lock)
+            _say_failure(self.console, "watch: notice relay failed", exc, self._output_lock)
             return
         if said:
             with self._output_lock:
-                self.console.print(f"[yellow]{said} notice(s) dite(s) par le webhook : le bot Discord "
-                                   "se tait (JUG2)[/yellow]")
+                self.console.print(f"[yellow]{said} notice(s) sent by the webhook: the Discord bot "
+                                   "stays silent (JUG2)[/yellow]")
 
     def _expire_exposed(self) -> None:
         """SEC2c (#1107): every minute, the blocks of the exposed zone due — their 24 h past, or the address
@@ -199,11 +199,11 @@ class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, 
         try:
             report = exposed_blocks.expiry_pass(self.ttl_connector)
         except Exception as exc:
-            _say_failure(self.console, "watch: expiration des blocages de la zone exposée en erreur", exc,
+            _say_failure(self.console, "watch: exposed-zone block expiry failed", exc,
                          self._output_lock)
             return
         for r in report:
             if r["outcome"] in ("lifted", "failed"):
                 with self._output_lock:
-                    self.console.print(f"[yellow]zone exposée : {_outside(r['ip'])} sur {_outside(r['vm'])} → "
+                    self.console.print(f"[yellow]Exposed zone: {_outside(r['ip'])} on {_outside(r['vm'])} → "
                                        f"{r['outcome']}[/yellow] ({_outside(r['why'])})")

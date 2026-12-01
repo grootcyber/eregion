@@ -97,13 +97,13 @@ def test_the_console_never_raises_on_markup():
 def test_an_error_is_said_escaped_and_its_saying_never_raises(capsys):
     console, buf = _console()
     terminal.say_failure(console, f"head {EVIL}", RuntimeError(EVIL))
-    assert buf.getvalue().strip() == f"head {EVIL} : {EVIL}"
+    assert buf.getvalue().strip() == f"head {EVIL}: {EVIL}"
 
     class Broken:
         def print(self, *a, **k):
             raise OSError("terminal gone")
     terminal.say_failure(Broken(), "head", RuntimeError("x" + chr(0x1b)))     # never raises
-    assert "head : x\\x1b" in capsys.readouterr().err
+    assert "head: x\\x1b" in capsys.readouterr().err
 
 
 # ── 2. the watch, end to end: its decision thread of a VM ───────────────────────────────────────
@@ -202,7 +202,7 @@ def test_a_signal_and_a_decision_from_outside_are_shown_as_they_are_and_the_next
     assert f"Signal — {EVIL}" in out
     assert f"Severity: {EVIL}" in out and f"Resource: {EVIL}" in out
     assert _row("Decision", EVIL, out)
-    assert "en erreur" not in out and "Error processing" not in out
+    assert "Could not display signal" not in out and "Error processing" not in out
     assert "[/" not in _plain(out)                                    # no markup of its own left
 
 
@@ -211,7 +211,7 @@ def test_the_control_at_normal_values(tmp_path, monkeypatch):
     responded, out = _watch(tmp_path, monkeypatch, lines, lambda d: _decided(), 2)
     assert [d["signal_id"] for d in responded] == ["first_detection_missed", "next_detection_missed"]
     assert "Signal — first_detection_missed" in out and _row("Decision", "isolate_vm", out)
-    assert "en erreur" not in out and "Error processing" not in out
+    assert "Could not display signal" not in out and "Error processing" not in out
 
 
 def test_a_display_that_fails_never_leaves_the_detection_undecided(tmp_path, monkeypatch):
@@ -223,7 +223,7 @@ def test_a_display_that_fails_never_leaves_the_detection_undecided(tmp_path, mon
     lines = [_line("first_detection_missed"), _line("next_detection_missed")]
     responded, out = _watch(tmp_path, monkeypatch, lines, lambda d: _decided(), 2)
     assert [d["signal_id"] for d in responded] == ["first_detection_missed", "next_detection_missed"]
-    assert out.count(f"Affichage du signal en erreur : head {EVIL}") == 2
+    assert out.count(f"Could not display signal: head {EVIL}") == 2
 
 
 def test_whatever_one_detection_raised_the_thread_takes_the_next(tmp_path, monkeypatch):
@@ -241,9 +241,9 @@ def test_whatever_one_detection_raised_the_thread_takes_the_next(tmp_path, monke
     responded, out = _watch(tmp_path, monkeypatch, lines, decide, 3)
     assert [d["signal_id"] for d in responded] == [
         "first_detection_missed", "second_detection_missed", "next_detection_missed"]
-    assert f"Error processing first_detection_missed : {EVIL}" in out
+    assert f"Error processing first_detection_missed: {EVIL}" in out
     assert "Error processing second_detection_missed" not in out
-    assert "Décision prise pour second_detection_missed, son affichage a échoué" in out
+    assert "Decision made for second_detection_missed, could not display it" in out
     assert "Signal — next_detection_missed" in out
 
 
@@ -277,7 +277,7 @@ def test_the_watch_refuses_such_a_line_says_it_and_decides_the_next(tmp_path, mo
     lines = [_line("bad_detection_missed", resource_type=EVIL), _line("next_detection_missed")]
     responded, out = _watch(tmp_path, monkeypatch, lines, lambda d: _decided(), 1)
     assert [d["signal_id"] for d in responded] == ["next_detection_missed"]
-    assert "Signal refusé (run_signals.jsonl) : type de ressource hors forme" in out
+    assert "Signal refused (run_signals.jsonl): type de ressource hors forme" in out
     assert "[/" not in _plain(out)
 
 
@@ -345,7 +345,7 @@ def test_a_card_from_outside_never_stops_the_bot_s_loop(monkeypatch):
     assert posted == [(1, "evil0001"), (1, "good0003"), (2, "next0004")]
     assert notices == [1, 2]
     assert f"✓ Posted evil0001 ({EVIL})" in log
-    assert f"Bot post error : {EVIL}" in log
+    assert f"Bot post error: {EVIL}" in log
     assert "[/" not in _plain(log)
 
 
@@ -383,8 +383,8 @@ def test_the_bot_s_loop_ended_by_an_error_is_said_and_started_again(monkeypatch)
     asyncio.run(go())
     assert len(calls) == 3
     out = buf.getvalue()
-    assert f"Bot loop stopped — started again in 5 s : {EVIL}" in out
-    assert "Bot loop stopped — started again in 5 s : the loop returned" in out
+    assert f"Bot loop stopped — started again in 5 s: {EVIL}" in out
+    assert "Bot loop stopped — started again in 5 s: the loop returned" in out
 
 
 def _press_refused(monkeypatch, name: str, console=None):
@@ -625,9 +625,9 @@ def test_a_decision_whose_display_fails_is_said_taken_never_error_processing(tmp
     responded, out = _watch(tmp_path, monkeypatch, lines, decide, 2)
     assert stored == ["first_detection_missed", "next_detection_missed"]
     assert "Error processing" not in out
-    assert (f"Décision prise pour first_detection_missed, son affichage a échoué : render {EVIL}"
+    assert (f"Decision made for first_detection_missed, could not display it: render {EVIL}"
             in out)
-    assert "Décision prise pour next_detection_missed, son affichage a échoué" in out
+    assert "Decision made for next_detection_missed, could not display it" in out
 
 
 def test_pending_s_fallback_steps_quote_the_card_s_name_and_id(monkeypatch):
@@ -739,7 +739,7 @@ def test_the_tui_s_feed_never_hands_a_control_character_to_the_terminal(tmp_path
     _runs(tmp_path, monkeypatch, f"r{NAME_ESC}[bold]")
     feed = tui._load_feed()
     refused = _never_raw(Text.from_markup(feed[0]).plain)
-    assert refused == "⚠ r\\x1b[2Jx\\x9b[bold]_debug.jsonl: un lien, jamais suivi — never read"
+    assert refused == "⚠ r\\x1b[2Jx\\x9b[bold]_debug.jsonl: symbolic link, never followed — never read"
     label = tui._current_run_label()
     title = _never_raw(Text.from_markup(tui._feed_renderable(feed, label).title).plain)
     assert title == "FEED  r\\x1b[2Jx\\x9b[bold]"
@@ -749,7 +749,7 @@ def test_the_control_the_tui_s_feed_at_normal_values(tmp_path, monkeypatch):
     from glorfindel import tui
     _runs(tmp_path, monkeypatch, "r1")
     feed = tui._load_feed()
-    assert feed[0] == "[yellow]⚠ r1_debug.jsonl: un lien, jamais suivi — never read[/yellow]"
+    assert feed[0] == "[yellow]⚠ r1_debug.jsonl: symbolic link, never followed — never read[/yellow]"
     assert tui._feed_renderable(feed, tui._current_run_label()).title == "[bold]FEED[/bold]  [dim]r1[/dim]"
 
 

@@ -293,9 +293,9 @@ def test_the_reader_follows_the_newest_files_only(tmp_path, monkeypatch):
     got = reader.poll()
     assert sorted(p.name for p in reader.offsets) == [f"{n}_signals.jsonl" for n in names[2:]]
     assert {line for _, line in got} == {json.dumps({"n": 0, "name": n}) for n in names[2:]}
-    assert sum("plus suivis" in s for s in said) == 1
+    assert sum("no longer tracked" in s for s in said) == 1
     reader.poll()
-    assert sum("plus suivis" in s for s in said) == 1    # said once while it lasts
+    assert sum("no longer tracked" in s for s in said) == 1    # said once while it lasts
     (tmp_path / f"{names[3]}_signals.jsonl").unlink()
     reader.poll()
     assert tmp_path / f"{names[3]}_signals.jsonl" not in reader.offsets

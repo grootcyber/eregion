@@ -734,7 +734,7 @@ def test_the_reports_off_say_their_error_as_it_is(tmp_path, monkeypatch):
         raise ImportError(f"no module {evil}")
     monkeypatch.setattr(hr, "start", boom)
     assert _never_raises(startup._start_campaign_reports, gcli.console, tmp_path) is False
-    assert f"Rapports de campagne désactivés — ImportError: no module {evil}" in buf.getvalue()
+    assert f"Campaign reports disabled — ImportError: no module {evil}" in buf.getvalue()
 
 
 def test_without_annatar_the_watch_says_once_that_the_reports_are_off(tmp_path, monkeypatch):
@@ -764,7 +764,7 @@ def test_without_annatar_the_watch_says_once_that_the_reports_are_off(tmp_path, 
 
     assert _never_raises(startup._start_campaign_reports, gcli.console, tmp_path) is False
     assert started == []
-    assert [s for s in said if "Rapports de campagne désactivés" in s] == said and len(said) == 1
+    assert [s for s in said if "Campaign reports disabled" in s] == said and len(said) == 1
     assert "annatar" in said[0]
 
 

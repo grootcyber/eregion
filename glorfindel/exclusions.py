@@ -81,7 +81,7 @@ def said(view: dict) -> str:
         head = "EXCLUDED from no rule applied to every VM"
     parts = [head + (", and from the posture checks" if view["posture"] else "")]
     reasons = [e["reason"] for e in view["entries"] if e["reason"]]
-    parts.append(" · ".join(f"« {r} »" for r in reasons) if reasons else "no reason given (written by hand)")
+    parts.append(" · ".join(f"“{r}”" for r in reasons) if reasons else "no reason given (written by hand)")
     patterns = [e["pattern"] for e in view["entries"] if e["by_pattern"]]
     if patterns:
         parts.append("by the pattern " + ", ".join(patterns))

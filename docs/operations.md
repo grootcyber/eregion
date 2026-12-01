@@ -2207,7 +2207,7 @@ console.
    migration suivante échouerait sur eux. Puis publier : le CD la déploie (`deploy.sh` migre
    `~/eregion/runs` avant `docker compose up`) ; ou à la main, `make imladris-start REF=<tag>`,
    qui lance le `deploy.sh` de la release. Vérifier : `make imladris-logs` ne dit aucun
-   « Canal runs/ : … jamais lu », et la console montre les campagnes et les runs d'avant.
+   « Unexpected entry in runs/: … never read », et la console montre les campagnes et les runs d'avant.
 3. **Orodruin.** `make orodruin-push REF=<le même tag>` : l'image vérifiée, chargée, puis `~/runs`
    migré (`ORO_MIGRATE`) ; puis `make orodruin-check`.
 
@@ -2335,7 +2335,7 @@ reste `make imladris-start REF=<tag>`.
 
 **Si l'ordre n'est pas tenu** :
 - la release publiée avant l'étape 2 : `~/.eregion/watch-key` est créé par docker, au nom de root ;
-  la watch le dit en rouge (« Clé de la watch indisponible ») et ses battements partent sans
+  la watch le dit en rouge (« Watch signing key unavailable ») et ses battements partent sans
   signature, refusés par les injecteurs à jour. Sur Imladris (`make imladris-ssh`) :
   `sudo chown "$USER": ~/.eregion/watch-key && chmod 700 ~/.eregion/watch-key && docker restart eregion-watch`,
   puis l'étape 2 ;
@@ -2386,7 +2386,7 @@ nonces vus et les propositions exécutées) est à elle seule ; illisible, elle 
 `runs/glorfindel/queue/` (le bot en monte ce seul sous-répertoire, en lecture seule).
 
 **Une seule watch par HOME, le drapeau mis (SEC-B)** : une seconde est refusée et s'arrête en erreur
-(« Watch refusée : une autre watch relève déjà la file d'actions de ce HOME », le pid de la première,
+(« Watch startup refused: une autre watch relève déjà la file d'actions de ce HOME », le pid de la première,
 `~/.eregion/watch-queue/watch.lock`) — arrêter l'autre (`make glorfindel-stop`), puis relancer. Une
 demande refusée `busy` (les 4 exécutions prises et 32 demandes qui attendent déjà) ou `no_slot`
 (acceptée, mais sa fin de vie passée avant son tour) n'a rien exécuté : la redemander ; sa proposition
@@ -3287,7 +3287,7 @@ Les vrais noms de comptes ne vont que dans la config d'Imladris, jamais dans le 
    sans toucher au reste.
 4. **Redémarrer la watch** (la config se lit au démarrage) : `make imladris-ssh`, puis
    `cd eregion && docker compose restart watch war-room`. `make imladris-logs` : pas de
-   « glorfindel-config.yaml refusé ».
+   « glorfindel-config.yaml rejected ».
 5. **Vérifier** : après le prochain sudo d'un administrateur, `make imladris-report` dit
    « Expected sudo (no card, ADM1): N — per VM … per account … » et la console montre
    « N expected » sur `sudo-privilege-escalation`, sans carte nouvelle ; un `sudo cat /etc/shadow`
@@ -3316,7 +3316,7 @@ Les vraies plages et les vrais noms ne vont que dans la config d'Imladris, jamai
 4. **Redémarrer la watch** : `make imladris-ssh`, puis `cd eregion && docker compose restart watch
    war-room`. `make imladris-logs` : chaque réseau nommé, ce qu'il contient, où il sert, puis
    « Réseau du client : lu à … » ou, en rouge, « Réseau du client non fiable : … ». Pas de
-   « glorfindel-config.yaml refusé ».
+   « glorfindel-config.yaml rejected ».
 5. **Vérifier la lecture** (après une dizaine de minutes) : `make imladris-ssh`, puis
    `cd eregion && docker compose exec watch python -c "from glorfindel.client_network import load; s = load(); print(s.state, s.read_at, len(s.vnets), len(s.public_ips), s.degraded())"`
    — `fresh`, une heure de lecture récente, le nombre de VNet et d'IP publiques attendu, rien de
@@ -3354,7 +3354,7 @@ Les vraies adresses ne vont que dans la config d'Imladris, jamais dans le dépô
    `make imladris-ssh`).
 4. **Redémarrer la watch** : `make imladris-ssh`, puis
    `cd eregion && docker compose restart watch war-room` ; `make imladris-logs` : pas de
-   « glorfindel-config.yaml refusé ».
+   « glorfindel-config.yaml rejected ».
 5. **Vérifier** : un `sudo -i` depuis une origine déclarée n'ouvre pas de carte, et
    `make imladris-report` dit « of which root shells from an expected origin (COR1): N —
    <origine> N » ; la console montre le compte des requêtes de corrélation dans le détail de
@@ -3381,7 +3381,7 @@ Avec Jonathan, au banc : les tables et leurs colonnes sont prises de la document
    lecture stricte : `glorfindel rules check`.
 4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
    `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
-   « glorfindel-config.yaml refusé ». Imladris doit tourner une version qui lit `origin_proof`.
+   « glorfindel-config.yaml rejected ». Imladris doit tourner une version qui lit `origin_proof`.
 5. **Vérifier** : un `sudo -i` après une connexion par Bastion n'ouvre pas de carte (si B2 tient), et
    `make imladris-report` dit « every one confirmed outside the VM (COR2) » ; la console, dans
    le détail de `sudo-privilege-escalation`, « N confirmed outside the VM (COR2) ». Une ligne écrite à
@@ -3525,7 +3525,7 @@ compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
    qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
 4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
    `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
-   « glorfindel-config.yaml refusé ».
+   « glorfindel-config.yaml rejected ».
 5. **Vérifier** : la console, dans le détail de `ssh-brute-force`, « corroboration (SEC-A3): N line(s)
    needed a proof from another source · … » ; une carte d'une ligne `sshd` dit sa corroboration
    (« corroboration · not read (fail closed) · flow_blobs · … ») ; `make imladris-report` dit

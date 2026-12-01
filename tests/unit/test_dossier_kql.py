@@ -380,8 +380,8 @@ def test_the_dossier_s_budget_held_is_said_in_the_watch_s_log_once_an_episode(mo
     la.take(5, read_budget.DOSSIER)
     assert not la.take(1, read_budget.DOSSIER)
     pressure = read_budget.Pressure()
-    assert pressure.lines() == ["budget de lectures Log Analytics (dossier) tenu : 5 appel(s) dans la minute "
-                                "(dossier 5) sur 5 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) — DH14"]
+    assert pressure.lines() == ["Log Analytics (dossier) read budget reached: 5 call(s) in the last minute "
+                                "(dossier 5) out of 5 (GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN) — DH14"]
     assert pressure.lines() == []
 
 
@@ -398,8 +398,8 @@ def test_a_dossier_budget_of_zero_reads_nothing_of_log_analytics_and_says_it(mon
 def test_a_dossier_budget_under_one_pass_is_raised_to_it_and_said_at_the_start(monkeypatch):
     monkeypatch.setenv("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN", "2")
     assert read_budget.DOSSIER_LA.per_min() == 5
-    assert ("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=2 : lu comme 5 lectures par minute (au moins une passe d'un "
-            "dossier, 5 appels)") in read_budget.notes()
+    assert ("GLORFINDEL_DOSSIER_LA_BUDGET_PER_MIN=2 set to 5 reads per minute (at least one dossier pass "
+            "(5 calls))") in read_budget.notes()
 
 
 def test_the_caps_on_log_analytics_past_the_prudent_sum_are_said_at_the_start(monkeypatch):

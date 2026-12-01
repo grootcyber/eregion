@@ -27,7 +27,7 @@ class LocalReads:
         places, said once (``runs_layout.say_strays``)."""
         from eregion_core import exercise as _exercise, runs_layout as _layout
         _exercise.observe()
-        _layout.say_strays(self.runs_dir, lambda text: self._say_channel(f"Canal runs/ : {text}"))
+        _layout.say_strays(self.runs_dir, lambda text: self._say_channel(f"Unexpected entry in runs/: {text}"))
 
     def _propose_verdicts(self) -> None:
         """VP1 (#615): every minute, the exercise cards of the week still to judge, held to what the
@@ -36,14 +36,14 @@ class LocalReads:
         (glorfindel/proposed_verdict.py). Never a verdict given; the decision never reads it."""
         from glorfindel import proposed_verdict
         # VP1b: a card the pass cannot assess is skipped and said once, here — the others still proposed.
-        proposed_verdict.refresh(self.runs_dir, say=lambda text: self._say_channel(f"Verdict proposé : {text}"))
+        proposed_verdict.refresh(self.runs_dir, say=lambda text: self._say_channel(f"Proposed verdict: {text}"))
 
     def _gate_exceptions(self) -> None:
         """PRT3 (#1308): every minute, the gate's exceptions — those at their seven days ended, the answers
         given on their cards taken, one proposed where three « False alarm » verdicts stand on one VM, rule and
         motif (glorfindel/gate_exceptions.py). Local; written by the watch alone, in its state."""
         from glorfindel import gate_exceptions
-        gate_exceptions.refresh(dry_run=self.dry_run, say=lambda text: self._say_channel(f"Exceptions : {text}"))
+        gate_exceptions.refresh(dry_run=self.dry_run, say=lambda text: self._say_channel(f"Exceptions: {text}"))
 
     def _learn(self) -> None:
         """ENQ6a (#1312): every minute, the verdicts per hypothesis, the cards' verdicts, the bench's
@@ -109,7 +109,7 @@ class LocalReads:
         try:
             view = relaxed.publish(mode_override=self.mode_override)
         except Exception as exc:
-            _say_failure(self.console, "watch: vue « Relaxed » non écrite (runs/glorfindel/config/)", exc,
+            _say_failure(self.console, "watch: could not write the “Relaxed” view (runs/glorfindel/config/)", exc,
                          self._output_lock)
             return
         if self._relaxed_said:

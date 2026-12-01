@@ -64,18 +64,21 @@ CHANNEL_VMS = 64
 _FLAGS = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
 
 
+SYMLINK_REFUSAL = "symbolic link, never followed"
+
+
 class Refused(OSError):
     """This entry of runs/ is not a regular file: never read (an OSError: whoever reads a file
     of runs/ and skips one it cannot read skips this one too)."""
 
 
 def _kind(mode: int) -> str:
-    for test, name in ((stat.S_ISFIFO, "un tube nommé"), (stat.S_ISCHR, "un périphérique"),
-                       (stat.S_ISBLK, "un périphérique"), (stat.S_ISSOCK, "une socket"),
-                       (stat.S_ISDIR, "un répertoire"), (stat.S_ISLNK, "un lien")):
+    for test, name in ((stat.S_ISFIFO, "named pipe"), (stat.S_ISCHR, "device"),
+                       (stat.S_ISBLK, "device"), (stat.S_ISSOCK, "socket"),
+                       (stat.S_ISDIR, "directory"), (stat.S_ISLNK, "symbolic link")):
         if test(mode):
             return name
-    return "pas un fichier ordinaire"
+    return "not a regular file"
 
 
 def open_regular(path) -> int:
@@ -85,9 +88,9 @@ def open_regular(path) -> int:
         fd = os.open(path, _FLAGS)
     except OSError as exc:
         if exc.errno == errno.ELOOP:
-            raise Refused("un lien, jamais suivi") from None
+            raise Refused(SYMLINK_REFUSAL) from None
         if exc.errno in (errno.ENXIO, errno.EOPNOTSUPP):     # a socket
-            raise Refused("une socket") from None
+            raise Refused("socket") from None
         raise
     try:
         mode = os.fstat(fd).st_mode
@@ -212,7 +215,7 @@ def read_regular(path, max_bytes: int = FILE_BYTES) -> tuple[bytes, os.stat_resu
         st = os.fstat(f.fileno())
         data = f.read(max_bytes + 1)
     if len(data) > max_bytes:
-        raise Refused(f"plus de {max_bytes} octets")
+        raise Refused(f"more than {max_bytes} bytes")
     return data, st
 
 
@@ -231,7 +234,7 @@ def lstat_regular(path) -> os.stat_result:
     else is Refused, in the words ``open_regular`` uses; OSError when it is gone."""
     st = os.lstat(path)
     if not stat.S_ISREG(st.st_mode):
-        raise Refused("un lien, jamais suivi" if stat.S_ISLNK(st.st_mode) else _kind(st.st_mode))
+        raise Refused(SYMLINK_REFUSAL if stat.S_ISLNK(st.st_mode) else _kind(st.st_mode))
     return st
 
 
@@ -267,14 +270,14 @@ def _refuse_open(path, exc: OSError) -> None:
     read would use — a link, a directory, a pipe no one reads, a socket. Any other failure:
     nothing raised here (the caller raises it)."""
     if exc.errno == errno.ELOOP:
-        raise Refused("un lien, jamais suivi") from None
+        raise Refused(SYMLINK_REFUSAL) from None
     if exc.errno == errno.EISDIR:
-        raise Refused("un répertoire") from None
+        raise Refused("directory") from None
     if exc.errno in (errno.ENXIO, errno.EOPNOTSUPP):     # a pipe no one reads, a socket
         try:
             kind = _kind(os.lstat(path).st_mode)
         except OSError:
-            kind = "pas un fichier ordinaire"
+            kind = "not a regular file"
         raise Refused(kind) from None
 
 
@@ -453,8 +456,8 @@ class ChannelReader:
                 self._forget(path)
             self._untracked.add(path)
         if older and not self._flooded:
-            self.say(f"{len(older)} fichier(s) de {self.runs_dir.name} au-delà des {TRACKED_MAX} "
-                     "plus récents : plus suivis (SEC-A1b)", "refused")
+            self.say(f"{len(older)} file(s) in {self.runs_dir.name} outside the newest {TRACKED_MAX}: "
+                     "no longer tracked (SEC-A1b)", "refused")
         self._flooded = bool(older)
         for path in listed[-TRACKED_MAX:]:
             if path in self.offsets:
@@ -487,7 +490,7 @@ class ChannelReader:
     def _refuse(self, path: Path, why: str) -> None:
         if self._refused.get(path) != why:         # said once, not at every poll
             self._refused[path] = why
-            self.say(f"{path.name} refusé : {why} — jamais lu (SEC8)", "refused")
+            self.say(f"{path.name} refused: {why} — never read (SEC8)", "refused")
 
     def poll(self) -> list[tuple[Path, str]]:
         self._follow(self._listing())
@@ -529,15 +532,15 @@ class ChannelReader:
                 self._forget(path)
                 continue
             except OSError as exc:
-                self._refuse(path, f"illisible ({type(exc).__name__})")
+                self._refuse(path, f"unreadable ({type(exc).__name__})")
                 continue
             self._refused.pop(path, None)
             self.offsets[path], self._skipping[path], self._ino[path] = got.offset, got.skipping, got.ino
             if got.restarted:
-                self.say(f"{path.name} : remplacé ou tronqué — relu depuis son début (SEC8)", "new")
+                self.say(f"{path.name}: replaced or truncated — reread from the start (SEC8)", "new")
             if got.too_long:
-                self.say(f"{path.name} : {got.too_long} ligne(s) de plus de {LINE_BYTES // 1024} Kio "
-                         "refusée(s) — rien n'est décidé (SEC8)", "refused")
+                self.say(f"{path.name}: {got.too_long} line(s) longer than {LINE_BYTES // 1024} KiB "
+                         "refused — no decision made (SEC8)", "refused")
             out += [(path, line) for line in got.lines
                     if line.strip() and self.budget.take(path.name)]
             if self.budget.room(path.name)[0] <= 0 and regular and got.offset < st.st_size:

@@ -148,7 +148,7 @@ def test_the_watch_reads_a_valid_ttl_as_it_is(raw, ttl, monkeypatch, capsys):
     if raw is not None:
         monkeypatch.setenv(ENV, raw)
     assert _watch_ttl_h(console) == ttl
-    assert "TTL refusé" not in capsys.readouterr().out
+    assert "TTL rejected" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("raw,why", [("-1", "negative TTL refused"), ("abc", "expected a number of hours"), ("nan", "expected a number of hours")])
@@ -157,9 +157,9 @@ def test_the_watch_says_a_refused_ttl_and_keeps_four_hours(raw, why, monkeypatch
     with caplog.at_level(logging.WARNING, logger="glorfindel.ttl"):
         assert _watch_ttl_h(console) == config.ISOLATION_TTL_H == 4.0
     out = " ".join(capsys.readouterr().out.split())
-    assert "TTL refusé" in out and why in out and "la watch garde 4 h" in out
+    assert "TTL rejected" in out and why in out and "the watch keeps 4 h" in out
     [logged] = [r.getMessage() for r in caplog.records if r.name == "glorfindel.ttl"]
-    assert why in logged and "la watch garde 4 h" in logged
+    assert why in logged and "the watch keeps 4 h" in logged
 
 
 @pytest.mark.parametrize("raw", ["-1", "abc"])
@@ -181,7 +181,7 @@ def test_the_watch_never_stops_for_a_ttl(raw, monkeypatch, tmp_path):
     r = CliRunner().invoke(cli, ["watch", str(runs), "--dry-run"])
     # The CLI says any error as « ✗ <type>: … »: the watch reached the agent, no ValueError before it.
     assert "Started: the watch went on" in r.output and "ValueError" not in r.output, r.output
-    assert "TTL refusé" in r.output and "la watch garde 4 h" in " ".join(r.output.split())
+    assert "TTL rejected" in r.output and "the watch keeps 4 h" in " ".join(r.output.split())
 
 
 def test_the_watch_and_check_ttl_read_the_ttl_by_the_same_function(monkeypatch):

@@ -27,7 +27,7 @@ def _make_injectors_dir(console) -> None:
         _INJECTORS_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
         os.chmod(_INJECTORS_DIR, 0o755)      # theirs to read, whatever the umask
     except OSError as exc:
-        console.print(f"[yellow]~/.glorfindel/injectors non créé ({_outside(exc)})[/yellow]")
+        console.print(f"[yellow]~/.glorfindel/injectors could not be created ({_outside(exc)})[/yellow]")
 
 
 def _write_watch_heartbeat(path: Path, at) -> None:
@@ -80,10 +80,10 @@ class Heartbeat:
         if said != self._key_said:
             self._key_said = said
             if signer:
-                self.console.print(f"[dim]Clé de la watch : {signer.fingerprint} (make watch-key pour l'épingler)[/dim]")
+                self.console.print(f"[dim]Watch signing key: {signer.fingerprint} (run `make watch-key` to pin it)[/dim]")
             else:
-                self.console.print(f"[red]Clé de la watch indisponible — battements non signés, les injecteurs "
-                                   f"les refusent (SEC19) :[/red] {_outside(why)}")
+                self.console.print(f"[red]Watch signing key unavailable — "
+                                   f"injectors reject unsigned heartbeats (SEC19):[/red] {_outside(why)}")
         return signer
 
     def _write_heartbeat(self) -> None:
@@ -97,8 +97,8 @@ class Heartbeat:
             # read: nothing secret. SEC19: signed by the watch's key.
             _atomic_write_text(self._INJECTOR_BEAT, json.dumps(beat_body(at, signer=self._signer())), mode=0o644)
         except OSError as exc:          # a directory docker made as root: the watch goes on
-            self.console.print(f"[yellow]Battement pour les injecteurs non écrit ({_outside(exc)}) — "
-                               "`make glorfindel-start` crée ~/.glorfindel/injectors[/yellow]")
+            self.console.print(f"[yellow]Injector heartbeat could not be written ({_outside(exc)}) — "
+                               "`make glorfindel-start` creates ~/.glorfindel/injectors[/yellow]")
 
     def _remove_heartbeat(self) -> None:
         self._HEARTBEAT.unlink(missing_ok=True)

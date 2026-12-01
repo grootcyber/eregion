@@ -1058,7 +1058,7 @@ def test_the_watch_command_refuses_to_run_beside_another(tmp_path, monkeypatch):
         raise queue_watch.SecondWatch("une autre watch relève déjà la file d'actions de ce HOME")
     monkeypatch.setattr(queue_watch, "start", refused)
     _, _, output = _run_watch(tmp_path, monkeypatch, [], 0, exit_code=1)
-    assert "Watch refusée" in output and "une autre watch" in output
+    assert "Watch startup refused:" in output and "une autre watch" in output
 
 
 # V-12: a line of the store that is not a card.

@@ -54,13 +54,13 @@ def _say_inert(console, rules, dry_run: bool) -> None:
     from glorfindel.detection_rules import detection_inert as _det_inert
     if not dry_run and rules and _det_inert(rules):
         console.print(
-            "[bold red]⚠ DÉTECTION INERTE[/bold red] — aucune règle ne peut "
-            "interroger un backend de monitoring.\n"
-            "  Cause probable : aucun [bold]monitoring_backend[/bold] (avec "
-            "workspace_id) résolu dans glorfindel-config.yaml, ou toutes les "
-            "règles désactivées.\n"
-            "  → Renseigne la section [bold]monitoring_backends[/bold] de "
-            "glorfindel-config.yaml. Sans ça, Glorfindel ne détecte rien."
+            "[bold red]⚠ DETECTION INACTIVE[/bold red] — no rule can "
+            "query a monitoring backend.\n"
+            "  Likely cause: no [bold]monitoring_backend[/bold] (with "
+            "workspace_id) resolved in glorfindel-config.yaml, or all "
+            "rules are disabled.\n"
+            "  → Configure [bold]monitoring_backends[/bold] in "
+            "glorfindel-config.yaml. Detection requires a configured backend and an enabled rule."
         )
 
 
@@ -69,27 +69,27 @@ def _say_layers(console, det_cfg) -> None:
     rules = det_cfg.rules
     if det_cfg.client_file:
         n_client = sum(1 for r in rules if r.layer == "client")
-        console.print(f"[dim]Couche du client :[/dim] {n_client} règle(s) — "
+        console.print(f"[dim]Client layer:[/dim] {n_client} rule(s) — "
                       f"[dim]{det_cfg.client_file}[/dim]")
     for note in det_cfg.notes:
         console.print(f"  [yellow]·[/yellow] {_esc_markup(note)}")
     # SEC2: a shipped rule replaced by the client's layer — its detection is gone
     # unless the replacement detects as well. Said loudly, not as one note among others.
     for name in det_cfg.overrides:
-        console.print(f"[bold red]⚠ Règle livrée « {_esc_markup(name)} » remplacée par la "
-                      f"couche du client[/bold red] — la règle livrée n'est plus chargée "
-                      f"([dim]{det_cfg.client_file}[/dim]) ; si ce n'est pas voulu, la "
-                      f"retirer de la couche du client.")
+        console.print(f"[bold red]⚠ Shipped rule “{_esc_markup(name)}” overridden by the "
+                      f"client layer[/bold red] — the shipped rule is no longer loaded "
+                      f"([dim]{det_cfg.client_file}[/dim]). To undo this, "
+                      f"remove the override from the client layer.")
     for name in det_cfg.disabled_base:
-        console.print(f"[bold red]⚠ Règle livrée « {_esc_markup(name)} » désactivée par la "
-                      f"couche du client[/bold red] — sa technique n'est plus détectée "
-                      f"([dim]{det_cfg.client_file}[/dim]) ; si ce n'est pas voulu, la "
-                      f"réactiver.")
+        console.print(f"[bold red]⚠ Shipped rule “{_esc_markup(name)}” disabled by the "
+                      f"client layer[/bold red] — its technique is no longer detected "
+                      f"([dim]{det_cfg.client_file}[/dim]). To undo this, "
+                      f"re-enable the rule.")
     # WL1: a client rule copied from a shipped one that changed (or went) since — stale.
     for name in det_cfg.drifted:
-        console.print(f"[bold red]⚠ Règle du client « {_esc_markup(name)} » : copie périmée "
-                      f"d'une règle livrée[/bold red] — la base a changé depuis la copie (la "
-                      f"note ci-dessus dit laquelle tourne) ; reprendre la copie dans "
+        console.print(f"[bold red]⚠ Client rule “{_esc_markup(name)}”: stale copy "
+                      f"of a shipped rule[/bold red] — the base has changed (the "
+                      f"note above says which rule is active). Refresh the copy in "
                       f"[dim]{det_cfg.client_file}[/dim].")
 
 

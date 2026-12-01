@@ -23,8 +23,8 @@ MUTANTS = [
      "            raise\n"),
     ("M5703", "say_failure prints the error raw: the tag it quotes raises in the handler itself "
      "(SEC-F, the defect back)", TERM,
-     '            console.print(f"[red]{outside(head)} :[/red] {outside(exc)}")\n',
-     '            console.print(f"[red]{head} :[/red] {exc}")\n'),
+     '            console.print(f"[red]{outside(head)}:[/red] {outside(exc)}")\n',
+     '            console.print(f"[red]{head}:[/red] {exc}")\n'),
     ("M5704", "the watch prints a signal's id raw: an injector's line breaks the head of its display "
      "(SEC-F)", CLI,
      '    console.rule(f"[bold cyan]Signal — {_outside(sig.signal_id)}[/bold cyan]")\n',
