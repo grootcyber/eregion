@@ -7,7 +7,9 @@ séparé, aucune identité n'a accès aux deux tenants ; TEN2 avait posé ses re
 (docs/design/tenant-test-annuaire.md ; infra/dir-tenant/tests/dir_tenant.tftest.hcl les éprouve par un
 vrai plan contre de faux fournisseurs) :
 
-- la garde refuse, au plan : un tenant vide ou pas un GUID, le tenant dédié égal au réel, une session
+- les validations des variables refusent, avant toute configuration de fournisseur, un identifiant
+  vide ou pas un GUID (aucun défaut, TEN2c) ;
+- la garde refuse, au plan : un tenant pas un GUID (redit), le tenant dédié égal au réel, une session
   authentifiée ailleurs que dans le tenant dédié (la fenêtre A), un abonnement d'un autre tenant ;
   chaque ressource en dépend ;
 - G-T2 : un groupe qui ne porte que le workspace, francecentral ; G-T4 : AuditLogs, SignInLogs éteint ;
@@ -106,9 +108,26 @@ def test_the_providers_target_the_dedicated_tenant_only():
     for prov in ("azurerm", "azuread"):
         block = _block(_MAIN, f'provider "{prov}"')
         assert "alias" not in block
-        assert "var.dir_tenant_id" in block
+        # TEN2c : le tenant dédié tel quel, sans repli sur null (un tenant vide aurait configuré le
+        # fournisseur sur le tenant de la session az, avant la garde).
+        assert re.search(r"\n  tenant_id\s*=\s*var\.dir_tenant_id\n", block), prov
+        assert "null" not in block and "?" not in block, prov
         assert "real_tenant_id" not in block       # le tenant réel n'est jamais appelé
     assert "subscription_id = var.dir_subscription_id" in _block(_MAIN, 'provider "azurerm"')
+
+
+_GUID_RE = '"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"'
+
+
+@pytest.mark.parametrize("name", ["dir_tenant_id", "real_tenant_id", "dir_subscription_id", "watch_principal_id"])
+def test_the_identifiers_are_required_guids(name):
+    # TEN2c : aucun défaut (ni "" ni null), et une validation qui exige un GUID — elle s'évalue avant la
+    # configuration des fournisseurs ; le vide n'est plus une valeur admise.
+    block = _block(_VARIABLES, f'variable "{name}"')
+    assert re.search(r"^\s*default\s*=", block, re.MULTILINE) is None, name
+    assert re.search(r"nullable\s*=\s*false", block), name
+    assert f"    condition     = can(regex({_GUID_RE}, var.{name}))\n" in block, name
+    assert '== ""' not in block, name
 
 
 def test_the_providers_register_three_resource_providers_and_nothing_else():
@@ -306,7 +325,10 @@ def test_the_state_and_the_real_tfvars_are_ignored_and_the_lock_is_not():
         return subprocess.run(["git", "check-ignore", "-q", rel], cwd=ROOT).returncode == 0
     for rel in ("infra/dir-tenant/terraform.tfstate", "infra/dir-tenant/terraform.tfstate.backup",
                 "infra/dir-tenant/dir_tenant.auto.tfvars", "infra/dir-tenant/terraform.tfvars",
-                "infra/dir-tenant/.terraform/providers", "infra/dir-tenant/plan.tfplan"):
+                "infra/dir-tenant/.terraform/providers", "infra/dir-tenant/plan.tfplan",
+                # TEN2c : le verrou d'un plan, une clé ou le PKCS#12 du run posés ici par erreur.
+                "infra/dir-tenant/.terraform.tfstate.lock.info", "infra/dir-tenant/dir-client-cert.pfx",
+                "infra/dir-tenant/dir-client.p12", "infra/dir-tenant/dir-client.key"):
         assert ignored(rel), rel
     for rel in ("infra/dir-tenant/.terraform.lock.hcl", "infra/dir-tenant/dir_tenant.auto.tfvars.example",
                 "infra/dir-tenant/tests/fixtures/dir_client.crt"):
@@ -326,7 +348,7 @@ def test_orodruin_holds_nothing_of_the_dedicated_tenant():
 def test_the_directory_run_mounts_a_pkcs12_bundle():
     # hashicorp/azuread 2.53.1 (celui des techniques d'annuaire de la bibliothèque) ne lit, par
     # ARM_CLIENT_CERTIFICATE_PATH, qu'un PKCS#12 ; le même chemin va au SDK Go (PEM ou PKCS#12).
-    assert "ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pfx" in _MAKEFILE
+    assert "ORO_STRATUS_DIR_CERT = $$HOME/.eregion-dir/dir-client-cert.pfx" in _MAKEFILE
     assert "ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pfx" in _MAKEFILE
     assert "dir-client-cert.pem" not in _MAKEFILE
 

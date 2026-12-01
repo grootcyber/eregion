@@ -2688,6 +2688,15 @@ briques:
     lots: [TEN2b]
     issue: 857
 
+  - id: a-tenant-annuaire-certificat
+    composant: annatar
+    poste: a-attaquer
+    nom: "The directory run's certificate reaches Orodruin through the pinned SSH only, checked before it is sent (a PKCS#12 bundle readable without a password, a SHA-1 MAC, a private key inside; never a PEM, never its content shown), written mode 600 and removed after the run; the dedicated tenant's module requires its tenant ids as GUIDs before any provider is configured — Jonathan copies and runs"
+    etat: main
+    release: "0.7"
+    lots: [TEN2c]
+    issue: 857
+
   - id: a-pendant-panne
     composant: annatar
     poste: a-attaquer
