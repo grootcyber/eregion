@@ -12,6 +12,7 @@ holds the lock. No VM, no network, no Azure, no model.
 """
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import subprocess
@@ -38,6 +39,12 @@ APPROVED = {"name": "log-clearing", "ttp": "T1070.002", "assets": ["auto"], "mon
             "query": 'Syslog\n| where SyslogMessage has "rm -f /var/log"\n'}
 needs_tools = pytest.mark.skipif(not (shutil.which("make") and shutil.which("flock")),
                                  reason="make or flock not installed")
+
+
+@pytest.fixture(autouse=True)
+def _operator_checkout(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "infra").symlink_to(ROOT / "infra", target_is_directory=True)
 
 
 def _h0_layer(home: Path, data: dict | None, raw: str | None = None) -> Path:
@@ -79,7 +86,8 @@ def _make(tmp_path, *args, touch_on_push: bool = False):
     for k in ("HOST_SSH_FINGERPRINT", "HOST_KNOWN_HOSTS", "HOST_IP", "HOST_SSH_KEY", "CLIENT_RULES"):
         env.pop(k, None)
     # The host key aside (tests/unit/test_host_ssh.py: required since SEC-C): the layer is what is read here.
-    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "-o", "imladris-known",
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-f", str(ROOT / "Makefile"),
+                          "-o", "imladris-known",
                           "imladris-client-rules", f"HOST_IP={IP}", f"PYTHON={sys.executable}", *args],
                          env=env, capture_output=True, text=True, timeout=120)
     return res, log.read_text().splitlines(), home
@@ -269,3 +277,47 @@ def test_merge_reads_against_the_base_of_this_checkout():
 def test_the_cli_says_its_usage_and_exits_2(capsys):
     assert host_client_rules.main([]) == 2
     assert "host_client_rules.py RULES.yaml H0_LAYER.yaml OUT.yaml" in capsys.readouterr().err
+
+
+@pytest.fixture
+def _glorfindel_log_level():
+    # main() quiets the "glorfindel" logger for the CLI: a test that calls it gives the level back,
+    # or a later test in the same process loses its warnings (test_reassert reads them by caplog).
+    logger = logging.getLogger("glorfindel")
+    level = logger.level
+    yield
+    logger.setLevel(level)
+
+
+@pytest.mark.parametrize("config", ["declared", "undeclared", "missing", "malformed", "unreadable"])
+def test_the_cli_reports_dedicated_binding_from_the_operator_config(tmp_path, capsys, config,
+                                                                     _glorfindel_log_level):
+    path = tmp_path / "glorfindel-config.yaml"
+    if config == "declared":
+        _write(path, {"monitoring_backends": [
+            {"name": "DIR_TENANT", "type": "azure_monitor", "workspace_id": "dedicated-workspace"},
+        ]})
+    elif config == "undeclared":
+        _write(path, {"monitoring_backends": [
+            {"name": "law-watch", "type": "azure_monitor", "workspace_id": "watch-workspace"},
+        ]})
+    elif config == "malformed":
+        path.write_text("monitoring_backends: [\n")
+    elif config == "unreadable":
+        path.mkdir()
+
+    assert host_client_rules.main([str(BENCH), "seen.yaml", "out.yaml"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert _rules(tmp_path / "out.yaml")[ENTRA] == _rules(BENCH)[ENTRA]
+    notes = [line for line in captured.out.splitlines() if "·" in line and ENTRA in line]
+    if config == "declared":
+        assert notes == []
+    elif config == "undeclared":
+        [note] = notes
+        assert "absent from glorfindel-config.yaml (dedicated_backends) — rule disabled" in note
+    else:
+        [note] = notes
+        assert "cannot assess dedicated backend 'dir_tenant'" in note
+        assert "missing or unreadable" in note
+        assert "rule disabled" not in captured.out

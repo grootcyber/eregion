@@ -1313,6 +1313,16 @@ briques:
     issue: 1380
     doc: docs/glorfindel.md
 
+  - id: g-relecture-backend-dedie
+    composant: glorfindel
+    poste: g-detecter
+    nom: "The workstation checks dedicated rule backends against the operator's configuration and reports when it cannot assess a binding"
+    etat: main
+    release: "0.7"
+    lots: [TEN3b]
+    issue: 1430
+    doc: docs/operations.md
+
   - id: g-identite-unique
     composant: glorfindel
     poste: g-agir

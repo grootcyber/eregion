@@ -139,7 +139,7 @@ def test_the_bench_layer_replaces_the_shipped_rule_said_and_without_drift(tmp_pa
         f"règle de base « {n} » remplacée par celle de la couche du client"
         for n in (NAME, *canary, "auditd-sensitive-root-command")
     ] + ["rule 'entra-credential-added-dir-tenant': dedicated backend 'dir_tenant' absent from "
-         "glorfindel-config.yaml (monitoring_backends) — rule disabled; a dedicated backend is "
+         "glorfindel-config.yaml (dedicated_backends) — rule disabled; a dedicated backend is "
          "never replaced by another workspace (TEN3)"]
     # The base itself is untouched: an update of Glorfindel replaces it, never this layer.
     assert "celebrimbor" not in shipped_rules_path().read_text()
