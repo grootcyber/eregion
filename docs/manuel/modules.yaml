@@ -4355,6 +4355,15 @@ briques:
     lots: [FLK7]
     issue: 1345
 
+  - id: s-mutants-sortie-anglaise
+    composant: socle
+    poste: s-prouver
+    nom: "Two mutants caught again after the output went English: a test that read a refusal's first words, which the next refusal now shares, and a mutant whose filter no English line meets"
+    etat: main
+    release: "0.7"
+    lots: [REL072b]
+    issue: 1441
+
   - id: s-tests-fragment-par-nom
     composant: socle
     poste: s-prouver
