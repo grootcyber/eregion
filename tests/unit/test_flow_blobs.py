@@ -16,6 +16,7 @@ through `requests`' shape: no Azure, no network, no model.
 from __future__ import annotations
 
 import hashlib
+import re
 import json
 import types
 from datetime import datetime, timedelta, timezone
@@ -62,6 +63,8 @@ ROLES = {
     "contributor": ("Contributor", {"actions": ["*"], "notActions": [
         "Microsoft.Authorization/*/Delete", "Microsoft.Authorization/*/Write"]}),
     "owner": ("Owner", {"actions": ["*"]}),
+    "role_writer": ("Role Definition Writer", {"actions": ["*/read", "Microsoft.Authorization/roleDefinitions/write"]}),
+    "custom": ("Eregion Custom Reader", {"actions": ["*/read"]}),
     "uaa": ("User Access Administrator", {"actions": ["*/read", "Microsoft.Authorization/*"]}),
 }
 _ROLE_N = {name: f"{i:02d}" for i, name in enumerate(ROLES, start=10)}
@@ -153,9 +156,16 @@ class Azure:
         self.calls.append((url, params, headers))
         if url.startswith(ARM + "/"):
             path = unquote(urlsplit(url).path).lower()
-            if path.endswith("/providers/microsoft.authorization/roleassignments"):
-                assert params.get("$filter") == "atScope()"
-                return Resp(200, {"value": self.assignments})
+            tail = "/providers/microsoft.authorization/roleassignments"
+            if path.endswith(tail):
+                # As Azure lists them: without a filter, at, above and below the scope; `atScope()`, at and above.
+                scope, at = path[:-len(tail)], params.get("$filter") == "atScope()"
+                assert set(params) <= {"api-version", "$filter"} and params.get("$filter") in (None, "atScope()")
+                def above(a):            # a management group is above every subscription of the fake
+                    x = a["properties"]["scope"].lower()
+                    return scope.startswith(x) or x.startswith("/providers/microsoft.management/")
+                return Resp(200, {"value": [a for a in self.assignments if above(a) or (
+                    not at and a["properties"]["scope"].lower().startswith(scope))]})
             got = self.arm.get(path)
             return Resp(got, {"error": {"code": "Nope"}}) if isinstance(got, int) else \
                 Resp(200, got) if got is not None else Resp(404, {"error": {"code": "NotFound"}})
@@ -201,7 +211,7 @@ class Cred:
 @pytest.fixture(autouse=True)
 def _hermetic(_hermetic_fixture):  # noqa: F811 — the imported fixture, by its name
     """test_corroboration's home and fakes; the reader's memory forgotten between tests."""
-    for cache in (flow_blobs._CHECK, flow_blobs._CARDS, flow_blobs._ROLES, flow_store._STORES):
+    for cache in (flow_blobs._CHECK, flow_blobs._CARDS, flow_store._STORES):
         cache.clear()
     yield
 
@@ -279,6 +289,8 @@ def test_one_read_for_every_line_of_the_vm_each_its_finding(azure):
     ((1, 60), (5, 300)),        # SYN-ACKs retransmitted: a source spoofed never answers
     ((20, 800), (20, 800)),     # RSTs in number, to spoofed ACKs
     ((2, 112), (1, 60)),        # a handshake, nothing after
+    ((3, 180), (4, 1400)),      # a banner reader: the VM sends its banner, the source a handshake only
+    ((1, 200), (1, 300)),       # one packet each way, however big
     ((3, 172), (2, 120)),       # a handshake and an ACK: still below the mean size
 ])
 def test_a_handshake_proves_nothing(azure, out, back):
@@ -435,6 +447,9 @@ def test_the_windows_beyond_its_hours_are_not_read(azure):
     (VM_PID, "contributor", SUB),                              # listKeys, from the subscription
     (OTHER_PID, "uaa", SUB),                                   # it may give itself the data
     (OTHER_PID, "owner", "/providers/Microsoft.Management/managementGroups/mg-a3"),
+    (VM_PID, "blob_contributor", STORAGE + "/blobServices/default/containers/insights-logs-flowlogflowevent"),           # below the account: its container (B1)
+    (OTHER_PID, "blob_contributor", STORAGE + "/blobServices/default/containers/insights-logs-flowlogflowevent" + "/blobs/x.json"),    # a blob
+    (VM_PID, "role_writer", SUB),                              # it may rewrite a role it holds (B2)
 ])
 def test_an_identity_of_a_vm_that_may_write_the_account_refuses_the_source(azure, pid, role, scope):
     azure.registry = [VM, OTHER]
@@ -459,7 +474,8 @@ def test_a_user_assigned_identity_counts_too(azure):
 
 
 @pytest.mark.parametrize("props,said", [({}, "shared keys"), ({"allowSharedKeyAccess": True}, "shared keys"),
-                                        (403, "unread")])
+                                        (403, "unread")] + [
+    ({"allowSharedKeyAccess": False, feature: True}, feature) for feature in flow_access.FEATURES])
 def test_an_account_that_allows_its_keys_or_unread_refuses_the_source(azure, props, said):
     azure.arm[STORAGE.lower()] = props if isinstance(props, int) else {"properties": props}
     [f] = judge(azure)
@@ -649,3 +665,121 @@ def test_through_the_rulepoller_a_refused_account_is_a_card(azure, monkeypatch):
     assert v["status"] == "unknown" and "written from a VM" in v["why"]
     final, writes = _respond(sig)
     assert writes == [] and final["held_by"] == corroboration.HELD_PENDING
+
+
+# ── 10. The ports of the failures only; the clocks; the bounds; a read that fails ────────────────
+
+_PEER_PORT = re.compile(r"from (\d{1,3}(?:\.\d{1,3}){3}) port (\d+)( ssh2)?( \[preauth\])?\]?\s*$")
+
+
+def syslog(lines):
+    """A workspace that applies the ports query's own filters (its facility, its `has` terms, its addresses) to
+    lines of Syslog `(minutes before NOW, facility, message)` — to see which lines lend their port."""
+    def run(query, timespan=None):
+        facility = re.search(r'Facility == "(\w+)"', query).group(1)
+        terms = re.findall(r'SyslogMessage has "([^"]+)"', query)
+        ips = re.findall(r'"([\d.]+)"', query.split("SourceIP in (", 1)[1].split(")", 1)[0])
+        out: dict = {}
+        for before, fac, message in lines:
+            m = _PEER_PORT.search(message)
+            if fac != facility or not any(t in message for t in terms) or not m or m.group(1) not in ips:
+                continue
+            at = NOW - timedelta(minutes=before)
+            first, last = out.get((m.group(1), int(m.group(2))), (at, at))
+            out[(m.group(1), int(m.group(2)))] = (min(first, at), max(last, at))
+        return [{"SourceIP": ip, "SourcePort": port, "First": f.isoformat(), "Last": la.isoformat()}
+                for (ip, port), (f, la) in out.items()]
+    return run
+
+
+def test_a_real_login_never_lends_its_port_to_forged_failures(azure):
+    """C1: the established connection is a real login (`Accepted`, its port); the failures naming the address
+    are forged, on other ports — and an `authpriv` line, or another line of sshd, lends nothing either."""
+    lines = [(10, "auth", f"Accepted password for admin1 from {PEER} port {PORT} ssh2"),
+             (10, "authpriv", f"Failed password for root from {PEER} port {PORT} ssh2"),
+             (10, "auth", f"Connection closed by authenticating user root {PEER} port {PORT} [preauth]"),
+             (10, "auth", f"Did not receive identification string from {PEER} port {PORT}"),
+             (10, "auth", f"Failed password for root from {PEER} port 41001 ssh2")]
+    assert judge(azure, run=syslog(lines))[0].status == "uncorroborated"
+    lines.append((10, "auth", f"Failed password for invalid user oracle from {PEER} port {PORT} ssh2"))
+    assert judge(azure, run=syslog(lines))[0].status == "corroborated"
+
+
+def test_the_ports_window_is_written_in_utc_whatever_the_verdict_s_zone(azure):
+    seen: list[str] = []
+    paris = timezone(timedelta(hours=2))
+    judge(azure, [claim(window=(WINDOW[0].astimezone(paris), WINDOW[1].astimezone(paris)))],
+          run=ports_query(seen=seen))
+    assert "datetime(2026-11-30T10:13:00Z) .. datetime(2026-11-30T10:27:00Z)" in seen[0]
+
+
+def test_ports_past_their_bound_are_unknown(azure, monkeypatch):
+    monkeypatch.setattr(flow_blobs, "PORT_ROWS_MAX", 1)
+    rows = [{"SourceIP": PEER, "SourcePort": p, "First": WINDOW[0].isoformat(), "Last": WINDOW[1].isoformat()}
+            for p in (PORT, PORT + 1)]
+    [f] = judge(azure, run=ports_query(rows))
+    assert f.status == "unknown" and "past its bound" in f.why
+
+
+class Clock:
+    def __init__(self, monkeypatch):
+        self.t = 1000.0
+        monkeypatch.setattr(flow_blobs, "_clock", lambda: self.t)
+
+
+def test_a_check_that_failed_to_read_is_tried_again_soon_one_that_read_kept_an_hour(azure, monkeypatch):
+    """C7: a 429 refuses the source a minute and a half, never an hour; a check that read everything is kept an
+    hour (or to the next reading of the configuration)."""
+    clock, decl = Clock(monkeypatch), declare()
+    azure.arm[STORAGE.lower()] = 429
+    assert "not checked" in judge(azure, declaration=decl)[0].why
+    azure.arm[STORAGE.lower()] = {"properties": {"allowSharedKeyAccess": False}}
+    clock.t += 60
+    assert judge(azure, declaration=decl)[0].status == "unknown"
+    clock.t += flow_blobs.WRITERS_RETRY_S
+    assert judge(azure, declaration=decl)[0].status == "corroborated"
+    azure.assign(VM_PID, "blob_contributor", STORAGE)
+    clock.t += flow_blobs.WRITERS_TTL_S - 1
+    assert judge(azure, declaration=decl)[0].status == "corroborated"
+    clock.t += 2
+    assert "written from a VM" in judge(azure, declaration=decl)[0].why
+
+
+def test_a_role_rewritten_since_the_last_check_is_read_as_it_is_now(azure):
+    """B2: the role definitions are read anew at each check — a custom role held, rewritten to write."""
+    azure.assign(VM_PID, "custom", RG)
+    assert judge(azure, declaration=declare())[0].status == "corroborated"
+    azure.arm[(ROLE % _ROLE_N["custom"]).lower()]["properties"]["permissions"] = [{"dataActions": [
+        "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/*"]}]
+    [f] = judge(azure, declaration=declare())
+    assert f.status == "unknown" and "Eregion Custom Reader" in f.why
+
+
+def test_new_blocks_whose_bytes_before_differ_are_never_read_on(azure):
+    blob = flow_records.Blob(CARD1).whole(doc(record(CARD1, [life()])))
+    with pytest.raises(flow_records.Unreadable, match="changed before its last record"):
+        blob.more(b"x" * len(blob.tail) + b"]}", "e2")
+    assert blob.more(blob.tail + b"]}", "e2").records == 1
+
+
+def test_a_read_of_new_blocks_that_fails_counts_nothing_twice(azure):
+    """C9: the new blocks are read into a copy — a read that fails leaves the blob as it was, and the next read
+    counts its records once. Here a record whose packets, counted twice, would pass the handshake."""
+    r = reader(azure)
+    ctx = proof_source.Context(now=NOW, run_query=ports_query())
+    name = blob_of(CARD1)
+    azure.blobs[name] = doc(record(CARD1, [life()]))
+    assert r.judge(VM, [claim()], ctx)[0].status == "uncorroborated"
+    half = record(CARD1, [tup(NOW - timedelta(minutes=10), out=(1, 300), back=(1, 400))])
+    base = azure.blobs[name][:-2]
+    azure.blobs[name] = base + b"," + json.dumps(half).encode() + b",{oops]}"
+    assert r.judge(VM, [claim()], ctx)[0].status == "unknown"
+    azure.blobs[name] = base + b"," + json.dumps(half).encode() + b"]}"
+    assert r.judge(VM, [claim()], ctx)[0].status == "uncorroborated"
+
+
+def test_a_json_nested_past_the_stack_is_unknown(azure):
+    deep = b'{"records":[' + b"[" * 200_000 + b"]" * 200_000 + b"]}"
+    azure.blobs[blob_of(CARD1)] = deep
+    [f] = judge(azure)
+    assert f.status == "unknown" and "not JSON" in f.why

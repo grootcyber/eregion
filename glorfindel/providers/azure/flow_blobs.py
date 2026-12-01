@@ -5,14 +5,18 @@ the contract it fills: §3.11, `glorfindel/proof_source.py`). Read-only, by the 
 For one VM of the registry, one read for every line of the pass (`judge`):
 
 1. **The account's writers** (CR15, `flow_access.writers`): no identity of a VM of the registry may write the
-   account, on it or above. Checked at the first read after the watch starts, at each reading of the
-   configuration (a new declaration), when the registry changes, and at least every `WRITERS_TTL_S`. One that
-   can: the source is refused — every line `unknown`, a card (« compte des flux écrit depuis une VM »).
+   account, on it, above it or below it. Checked at the first read after the watch starts, at each reading of
+   the configuration (a new declaration), when the registry changes, and at least every `WRITERS_TTL_S` (a check
+   whose read failed: again after `WRITERS_RETRY_S`). One that can: the source is refused — every line
+   `unknown`, a card (« compte des flux écrit depuis une VM »).
 2. **The VM's cards** (`flow_access.interfaces`): every private address of every network card of the VM **of
    the registry**, and their MACs (their blobs) — never `Computer` nor `HostIP` of the line.
 3. **The ports sshd wrote** (CR13, measured at the bench on 30/11, #632: « c'est le port source relié à la ligne
-   de sshd qui fait la preuve »): one query of the rule's workspace, `Syslog` of that VM, the lines of sshd that
-   end `from <address> port <n>`, in the windows. No port read for an address: `unknown`.
+   de sshd qui fait la preuve »): one query of the rule's workspace, `Syslog` of that VM, the failures of sshd the
+   rule counts (`auth`, `Failed password`, `Invalid user`) that end `from <address> port <n>`, in the windows. No
+   port read for an address: `unknown`. It narrows the proof, it does not change its nature: any local account
+   reads the source ports of the connections established, and a forger who watches them can name one (open
+   until the audit, SEC-A3e).
 4. **The blobs** (`flow_store`): each hour the windows touch, of each card, its new blocks only.
 5. **The test of life** (CR6): no record for the VM's cards in `silent_s`: the source is silent, `unknown`.
 6. **Each line** (`flow_records.connections`): a connection proves the address — `corroborated`. None, while the
@@ -39,20 +43,24 @@ KIND = "flow_blobs"
 SKEW_S = 120                    # the two clocks, the VM's and Azure's (§3.4; correlation.PROOF_SKEW_S)
 SILENT_S = 600.0                # no record for the VM's cards this long: silent (CR6: one each minute at the bench)
 HOURS_MAX = 4                   # the hours one read covers at most (the windows, the test of life)
-WRITERS_TTL_S = 3600.0
+WRITERS_TTL_S = 3600.0          # a check that read everything: kept an hour (or to the next reading of the config)
+WRITERS_RETRY_S = 90.0          # a check whose read failed (a 429, a timeout): read again soon, never an hour
 CARDS_TTL_S = 300.0
 PORT_ROWS_MAX = 2000
 WHY = proof_source.WHY_MAX
 _LOCK = threading.Lock()
 _CHECK: dict = {}               # the last check of the writers: its declaration, its VMs, when, its answer
 _CARDS: dict[str, tuple[float, list]] = {}
-_ROLES: dict = {}               # role definitions read, by id (they do not change)
+_clock = time.monotonic
 
-# The ports sshd wrote for these addresses on this VM — the end of its line, as the shipped rule reads it (SEC2).
+# The ports sshd wrote for these addresses on this VM, in the lines the shipped rule counts only — a failure
+# (`Failed password`, `Invalid user`) under `auth`, never an `Accepted` nor another line of sshd: a real login
+# must not lend its port to failures forged in its name. The end of its line, as the rule reads it (SEC2).
 _PORTS_Q = """Syslog
 | where TimeGenerated between (datetime(%(start)s) .. datetime(%(end)s))
 | where _ResourceId =~ %(rid)s
-| where Facility in ("auth", "authpriv") and ProcessName in ("sshd", "sshd-session")
+| where Facility == "auth" and ProcessName in ("sshd", "sshd-session")
+| where SyslogMessage has "Failed password" or SyslogMessage has "Invalid user"
 | extend SourceIP = extract(@"from (\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}) port \\d+( ssh2)?( \\[preauth\\])?\\]?\\s*$", 1, SyslogMessage),
          SourcePort = toint(extract(@"from \\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3} port (\\d+)( ssh2)?( \\[preauth\\])?\\]?\\s*$", 1, SyslogMessage))
 | where SourceIP in (%(ips)s) and isnotnull(SourcePort)
@@ -124,20 +132,18 @@ class FlowBlobs:
         vms = frozenset(r.rstrip("/").lower() for r in [*self.registry(), resource_id] if r)
         with _LOCK:
             c = dict(_CHECK)
-            if c.get("decl") is self.decl and c.get("vms") == vms and \
-                    time.monotonic() - c.get("at", 0.0) < WRITERS_TTL_S:
+            if c.get("decl") is self.decl and c.get("vms") == vms and _clock() - c.get("at", 0.0) < c.get("ttl", 0):
                 return c["why"]
-            principals, why = {}, ""
-            for rid in sorted(vms):
-                try:
+            ttl = WRITERS_TTL_S
+            try:
+                principals: dict = {}
+                for rid in sorted(vms):
                     principals.update(flow_access.identities(self.arm, rid))
-                except flow_access.AccessError as exc:
-                    why = f"the account's writers not checked: {exc}"
-                    break
-            if not why:
-                why = flow_access.writers(self.arm, self.storage_id, principals, _ROLES)
+                why = flow_access.writers(self.arm, self.storage_id, principals)
+            except flow_access.AccessError as exc:
+                why, ttl = f"the account's writers not checked: {exc}", WRITERS_RETRY_S
             _CHECK.clear()
-            _CHECK.update(decl=self.decl, vms=vms, at=time.monotonic(), why=why)
+            _CHECK.update(decl=self.decl, vms=vms, at=_clock(), ttl=ttl, why=why)
         if why:
             logger.warning("corroboration: the source flow_blobs refused — %s", why)
         return why
@@ -148,11 +154,11 @@ class FlowBlobs:
         key = resource_id.rstrip("/").lower()
         with _LOCK:
             at, got = _CARDS.get(key, (0.0, []))
-        if got and time.monotonic() - at < CARDS_TTL_S:
+        if got and _clock() - at < CARDS_TTL_S:
             return got
         got = flow_access.interfaces(self.arm, resource_id)
         with _LOCK:
-            _CARDS[key] = (time.monotonic(), got)
+            _CARDS[key] = (_clock(), got)
         return got
 
     # ── 3. the ports sshd wrote ──

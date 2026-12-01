@@ -6,11 +6,13 @@ read-only, with the watch's identity (`Reader` suffices) — docs/design/corrobo
   « l'une des adresses de l'une des interfaces de la VM du registre », as the isolation reads them). A card
   that names another VM, an address or a MAC that does not read: `AccessError`, the line `unknown`.
 - **The writers of the account** (`writers`, CR15): the account's own `allowSharedKeyAccess` (a key or a SAS
-  put on a VM would write), then every role assignment on the account **and above** (`$filter=atScope()`: its
-  group, its subscription, the management groups) given to an identity of a VM of the registry (its
-  system-assigned identity, each user-assigned one), whose role writes the data or leads to it: a write of the
-  blobs, `listKeys`, a SAS, the account rewritten, a local user, a role assignment written. One: the source is
-  refused — « compte des flux écrit depuis une VM ». An identity this check cannot read: refused too.
+  put on a VM would write) and its features that write beside the roles (`FEATURES`: POSIX ACLs, SFTP, local
+  users, NFS v3), then every role assignment on the account, **above it** (its group, its subscription, the
+  management groups) **and below it** (a container, a blob: the listing without a filter) given to an identity
+  of a VM of the registry (its system-assigned identity, each user-assigned one), whose role writes the data or
+  leads to it: a write of the blobs, `listKeys`, a SAS, the account rewritten, a local user, a role assignment
+  or a role definition written. One: the source is refused — « compte des flux écrit depuis une VM ». A read
+  that fails (`AccessError`): refused too, for a short while (the caller retries).
 
 What is left open, said in the threat model: an identity of a VM that is a member of an Entra group which
 writes (Graph is not read here), and a condition on an assignment (read as no condition: refused).
@@ -53,6 +55,7 @@ WRITE_PLANE = (
     "Microsoft.Storage/storageAccounts/localusers/regeneratePassword/action",
     "Microsoft.Storage/storageAccounts/localusers/listKeys/action",
     "Microsoft.Authorization/roleAssignments/write",
+    "Microsoft.Authorization/roleDefinitions/write",       # a role it holds, rewritten to write
 )
 
 
@@ -184,17 +187,28 @@ def grants(permissions) -> list[str]:
     return sorted(set(out))
 
 
-def writers(arm: Arm, storage_id: str, principals: dict[str, str], roles: dict | None = None) -> str:
-    """Why the account cannot be a proof — "" when no identity of a VM of the registry can write it (CR15)."""
+# The account's features through which a principal writes beside RBAC (CR15): POSIX ACLs (a hierarchical
+# namespace), SFTP and its local users, NFS v3 — each one on: the account is no proof.
+FEATURES = ("isHnsEnabled", "isSftpEnabled", "isLocalUserEnabled", "isNfsV3Enabled")
+
+
+def writers(arm: Arm, storage_id: str, principals: dict[str, str]) -> str:
+    """Why the account cannot be a proof — "" when no identity of a VM of the registry can write it (CR15). Every
+    assignment on the account, above it (its group, the subscription, the management groups) **and below it** (a
+    container, a blob): the listing without a filter. The role definitions read anew at each check (a custom role
+    rewritten since is read as it is now). A read that fails: `AccessError` (the caller retries soon)."""
     try:
         acct = arm.json(storage_id, API["storage"]).get("properties") or {}
     except Exception as exc:
-        return f"the account of the flows unread ({_said(exc)})"
+        raise AccessError(f"the account of the flows unread ({_said(exc)})") from None
     if acct.get("allowSharedKeyAccess") is not False:
         return ("the account of the flows allows its shared keys (allowSharedKeyAccess): a key or a SAS put on a "
                 "VM would write it")
-    roles = {} if roles is None else roles
-    url, params, pages = f"{storage_id}/providers/Microsoft.Authorization/roleAssignments", {"$filter": "atScope()"}, 0
+    on = [f for f in FEATURES if acct.get(f) is True]
+    if on:
+        return f"the account of the flows lets write beside its roles ({', '.join(on)})"
+    roles: dict = {}
+    url, params, pages = f"{storage_id}/providers/Microsoft.Authorization/roleAssignments", {}, 0
     while url:
         pages += 1
         if pages > PAGES_MAX:
@@ -202,7 +216,7 @@ def writers(arm: Arm, storage_id: str, principals: dict[str, str], roles: dict |
         try:
             body = arm.json(url, API["authorization"], params)
         except Exception as exc:
-            return f"the role assignments of the account unread ({_said(exc)})"
+            raise AccessError(f"the role assignments of the account unread ({_said(exc)})") from None
         for a in body.get("value") or []:
             props = (a or {}).get("properties") or {}
             who = principals.get(str(props.get("principalId") or "").lower())
@@ -215,7 +229,7 @@ def writers(arm: Arm, storage_id: str, principals: dict[str, str], roles: dict |
                 try:
                     roles[role_id.lower()] = arm.json(role_id, API["authorization"]).get("properties") or {}
                 except Exception as exc:
-                    return f"{who}: its role unread ({_said(exc)})"
+                    raise AccessError(f"{who}: its role unread ({_said(exc)})") from None
             role = roles[role_id.lower()]
             found = grants(role.get("permissions"))
             if found:

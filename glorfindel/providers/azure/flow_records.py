@@ -28,7 +28,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, NamedTuple
 
 CONTAINER = "insights-logs-flowlogflowevent"
@@ -189,8 +189,8 @@ class Blob:
                     i += 1
             try:
                 rec, i = _DECODER.raw_decode(text, i)
-            except ValueError as exc:
-                raise Unreadable(f"a record that is not JSON ({str(exc)[:60]})") from None
+            except (ValueError, RecursionError) as exc:     # a JSON nested past Python's stack: unread
+                raise Unreadable(f"a record that is not JSON ({type(exc).__name__}: {str(exc)[:60]})") from None
             self._record(rec)
             first = False
 
@@ -209,16 +209,17 @@ class Blob:
         return self
 
     def more(self, body: bytes, etag: str) -> "Blob":
-        """The new blocks: `body` starts TAIL bytes before the end of the last record read (`off`), and those
-        bytes must be the same — else `Unreadable`, and the caller reads the blob whole again."""
+        """The new blocks, read into a copy: `body` starts TAIL bytes before the end of the last record read
+        (`off`), and those bytes must be the same — else `Unreadable`, and the caller reads the blob whole again.
+        This blob never changes: a read that fails leaves it as it was (nothing counted twice after)."""
         if len(body) < len(self.tail) or body[:len(self.tail)] != self.tail or not body.isascii():
             raise Unreadable("the blob changed before its last record: read again whole")
+        got = replace(self, kept=list(self.kept))
         text = body[len(self.tail):].decode("ascii")
-        base = self.off
-        end = self._records(text, 0, self.records == 0)
-        self.etag = etag
-        self._mark(body[len(self.tail):], end, base)
-        return self
+        end = got._records(text, 0, got.records == 0)
+        got.etag = etag
+        got._mark(body[len(self.tail):], end, self.off)
+        return got
 
     def _mark(self, body: bytes, end: int, base: int = 0) -> None:
         self.off = base + end
