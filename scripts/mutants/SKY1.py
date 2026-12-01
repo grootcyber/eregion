@@ -49,8 +49,11 @@ MUTANTS = [
     ("M7910", "a restore drawn from the workspace, not from its vault (SKY1)", SK_JS,
      "    if (!t.out && s.r === 'restoring') out.push({ from: from.vault, c: 'green', pulse: true });",
      "    if (!t.out && s.r === 'restoring') out.push({ from: from.law, c: 'green', pulse: true });"),
-    ("M7911", "a line through Glorfindel: its lane ignored (SKY1)", SK_JS,
-     "    const L = lane + shift, pts = [];", "    const L = 40 + shift, pts = [];"),
+    # M7911 re-anchored by SKY11 (#1435): a line no longer runs on its lane, it goes in one arc between its two ends'
+    # radii — a line through Glorfindel is now one drawn straight, not around.
+    ("M7911", "a line through Glorfindel: drawn straight, not around (SKY1)", SK_JS,
+     "      pts.push(polar(a1 + da * smooth(Math.max(0, (t - wait) / (1 - wait))), r1 + (r2 - r1) * s + Math.max(0, bulge) * Math.sin(Math.PI * t)));",
+     "      pts.push([p1[0] + (p2[0] - p1[0]) * s, p1[1] + (p2[1] - p1[1]) * s]);"),
     ("M7912", "a tile's workspace never the discovery's: every VM drawn from the first (SKY1)", GF_JS,
      "             law: d && d.monitoring_backend ? 'nb-' + d.monitoring_backend : dets.length ? 'nb-' + dets[0].name : '',",
      "             law: dets.length ? 'nb-' + dets[0].name : '',"),

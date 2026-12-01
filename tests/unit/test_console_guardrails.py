@@ -196,7 +196,7 @@ def test_relaxed_by_you_the_exceptions_and_the_exclusions_in_yellow():
     excl = {"vms": {"vm-core-04": {"all": False, "said": "ignores ssh-brute-force"}}, "count": {"vms": 1}, "error": ""}
     got = _run({"breaker": ARMED, "model_budget": BUDGET, "gate": gate, "exclusions": excl})
     assert got["word"] == "all armed · 2 relaxed"
-    assert _lines(got["html"])[4:] == [("rel", "EXCEPTIONS", "1 ACCEPTED"), ("rel", "EXCLUSIONS", "1 VM")]
+    assert _lines(got["html"])[4:] == [("relw", "EXCEPTIONS", "1 ACCEPTED"), ("rel", "EXCLUSIONS", "1 VM")]   # a proposal waits
     t = _text(got["html"])
     assert "RELAXED BY YOU · what Glorfindel lets pass because you said so" in t
     assert "sudo-privilege-escalation · vm-celebrimbor-gondolin · “apt maintenance” until 2026-12-05" in t
@@ -211,10 +211,11 @@ def test_a_relaxation_not_read_said_in_the_head_and_the_badge():
     """M8744 (review of Driver): an exclusion or an exception not read, and the head said « all armed », the phone's badge
     hidden — what Glorfindel lets pass is then not known."""
     unread = _run({"breaker": ARMED, "model_budget": BUDGET, "exclusions": {"error": "rules file not found", "vms": {}}})
-    assert _lines(unread["html"])[4] == ("rel", "EXCLUSIONS", "NOT READ") and "exceptions[] not read: rules file not found" in _text(unread["html"])
+    assert _lines(unread["html"])[4] == ("relw", "EXCLUSIONS", "NOT READ") and "exceptions[] not read: rules file not found" in _text(unread["html"])
     assert (unread["word"], unread["cls"], unread["bad"]) == ("all armed · relaxed unknown", "unk", 1)
     gate = _run({"breaker": ARMED, "model_budget": BUDGET, "gate": {"error": "PermissionError"}})
     assert (gate["word"], gate["bad"]) == ("all armed · relaxed unknown", 1)
+    assert _lines(gate["html"])[4] == ("relw", "EXCEPTIONS", "NOT READ")
 
 
 def test_what_comes_from_outside_is_never_written_raw():
@@ -359,6 +360,8 @@ def test_a_line_not_green_is_never_hidden_behind_a_click():
 
 
 def test_a_relaxation_a_row_unless_something_waits_or_it_does_not_read():
+    """M9001 (SKY11, the review of GRD3): a proposal to answer made a row — its caller passes its count in short, waiting
+    or not; it is _grLine that keeps it open, by its class (relw), never the caller's `short`."""
     gate = {"vms": {"/s/x/vm-a": {"name": "vm-a", "set_aside": 2, "live": [{"rule": "sudo", "account": "apt", "expires_at": "2026-12-05"}]}},
             "total": 2, "since": "2026-11-28T08:00:00+00:00", "proposals": 0}
     excl = {"vms": {"vm-core-04": {"all": False, "said": "ignores ssh-brute-force"}}, "count": {"vms": 1}, "error": ""}
@@ -368,6 +371,10 @@ def test_a_relaxation_a_row_unless_something_waits_or_it_does_not_read():
     assert waits["EXCEPTIONS"] == "open"                                           # a proposal to answer: never hidden
     unread = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "exclusions": {"error": "x", "vms": {}}})["html"]))
     assert unread["EXCLUSIONS"] == "open"
+    # SKY11 (the review of GRD3): the exceptions not read, open too — never a row, whatever `short` is passed.
+    unread = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "gate": {"error": "PermissionError"}})["html"]))
+    assert unread["EXCEPTIONS"] == "open"
+
 
 
 def test_a_row_the_operator_opened_stays_open_across_a_rewrite():

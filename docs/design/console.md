@@ -80,6 +80,8 @@ tourne.
 | Aider à juger (JUG6, 29/11 : « très clair pour les décisions à donner à l'utilisateur, ça fait l'adoption ») | **les quatre** : la question de la carte en clair, une ligne « Glorfindel » même quand il n'a rien fait, le sens de chaque réponse sous son nom, le bilan de sa règle tel que le rapport le compte | sans le bilan (il pourrait faire répéter les verdicts d'avant) ; la question seule |
 | Les garde-fous (GRD1, #1364, 30/11, sur Imladris puis sur une maquette) | **une section GUARDRAILS**, au rang de To judge et du fil : « tout ce qui borne ou relâche » — les disjoncteurs des actions (réel, exercices), le budget du modèle, puis en jaune RELAXED BY YOU (les exceptions acceptées, les exclusions) ; son titre dit l'état d'un mot, en couleur ; chaque ligne sa jauge et ce qu'elle fait ; plus aucun bandeau du disjoncteur ni de la porte en haut du ciel | les disjoncteurs seuls ; disjoncteurs et budget sans ce qui relâche |
 | Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
+| Le groupe et son soleil (SKY11, #1435, 01/12, sur maquette) | **le groupe est son soleil**, groupé par resource group : la carte posée sur le groupe ne fait plus un second corps à côté ; le soleil n'a **plus d'anneau**, son cœur dit le groupe dans le code de tout corps (vert au repos, bleu quand sa carte attend un verdict, violet une autre carte) et sa ligne dit ses VM en mots (« 2 resources · 2 blocked · the group: 1 to judge ») ; groupé par abonnement ou pas du tout, le corps seul du groupe reste | le cœur jaune et l'anneau du pire (avant) ; le cœur gris au repos (vu sur la maquette) |
+| Les fils du ciel (SKY11, #1435, 01/12, sur maquette) | **d'un seul arc** : un fil tourne et s'éloigne d'un même geste, jamais plus près du centre que ses deux bouts ; depuis l'anneau de Glorfindel, il sort d'abord | sortir jusqu'à son orbite, la suivre, rentrer (le « S » d'avant, « un effet un poil bizarre ») |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -1207,12 +1209,12 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
   `prefers-reduced-motion` ; sans groupe, une étoile par ressource (la constellation). L'Entra ID, le plan de contrôle
   et la tuile d'un groupe, des corps seuls de la taille d'un soleil. Un secteur par abonnement, nommé comme ses files
   (SUBN1), celui du tenant en haut ; hors de portée, en pointillé. L'anneau d'un soleil prend la couleur du pire de ses
-  planètes.
+  planètes (retiré par SKY11, plus bas : plus d'anneau, le groupe est son soleil).
 - **Un fil ne s'allume que lorsqu'il se passe quelque chose**, dans les couleurs de LEG1 : il coule en pointillé tant
   qu'un humain doit agir (une carte, une action à approuver), il est plein une fois fait (rouge isolée, orange
   bloquée), il pulse tant qu'une restauration dure. Hors de portée, DETECT seul. Un fil ne traverse jamais Glorfindel :
   chaque satellite a son orbite ; vers une planète, il va droit quand elle fait face, par le soleil quand elle est
-  derrière, d'un seul arc. Les fils sont gardés d'une image à l'autre : leur mouvement ne repart pas.
+  derrière, d'un seul arc (SKY11, plus bas : le fil entier d'un seul arc, son orbite une simple bosse). Les fils sont gardés d'une image à l'autre : leur mouvement ne repart pas.
 - **Les gestes** : survoler une ressource allume ses fils, même calmes, et estompe le reste ; un soleil, le système
   (ses planètes grossissent sur place et prennent leur nom) ; un satellite, ce qu'il sert ; un arc, tout son module
   (vers un soleil, un seul fil par satellite, aussi épais que ce qu'il sert). Un clic épingle, un second relâche ; au
@@ -1293,14 +1295,14 @@ l'action, le pointillé qui coule dit qu'un humain doit agir. La 360° dessinait
 - **Le résumé d'une tuile** dit ce qui attend, par type (`w`, `_waitKind` dans glorfindel.js) ; `linesOf`
   (infra_sky.js) tire un fil par type, et le fil calme d'un backend s'efface sous un fil qui attend.
 - **Le cœur d'une planète** est bleu quand seuls des verdicts attendent, la ligne « Dots » de la légende (« a
-  verdict waits ») ; violet quand une autre carte attend. L'anneau du soleil suit, et la pastille d'une tuile dans
-  le panneau aussi.
+  verdict waits ») ; violet quand une autre carte attend. L'anneau du soleil suit (jusqu'à SKY11, qui l'a retiré : le
+  cœur du soleil dit le groupe dans ce même code), et la pastille d'une tuile dans le panneau aussi.
 - **Au téléphone**, la légende de la 360° dit ses lignes : la 360° y trace des fils. Celle du tableau n'en a pas
   (OCT1).
 - **Un fil qui attend ne se perd jamais sous le fil fait de sa couleur** (la relecture) : une VM isolée dont la
   vérification a raté (un cas courant), ou bloquée avec un blocage à approuver, a deux fils rouges ou orange ; son
   trait est dans sa clé, et le fil qui attend court un pas à côté (`SHIFT.wait`). L'anneau d'un soleil, à rang égal,
-  prend une carte qui attend avant un verdict, quel que soit l'ordre des tuiles.
+  prenait une carte qui attend avant un verdict, quel que soit l'ordre des tuiles (retiré par SKY11 avec l'anneau).
 - **Laissé pour plus tard** : le cœur d'une planète et le point de sa tuile divergent encore dans deux cas — une
   règle proposée (la planète bleue, la tuile `s-clean`) et une tuile hors de portée avec une carte d'isolation.
 
@@ -1725,15 +1727,54 @@ et M8306 réancrés.
   « the page stopped before the watch answered — reload it to see the mode ». Mutants M8816–M8820
   (`scripts/mutants/ACT1b.py`) ; M8803–M8806 réancrés.
 
+**Le groupe est son soleil, des fils d'un seul arc (SKY11, #1435, 01/12).** Jonathan, sur la 0.7.1 groupée par
+resource group : « on parle bien ici du RG non ? pk c'est pas le même que celui tout en bas avec les 2 VMs ? » — la
+carte posée sur le groupe faisait un second corps « rg-celebrimbor » à côté du soleil du même groupe ; puis « les
+traits jaunes font un effet un poil bizarre », et « pk a-t-on besoin de mettre un anneau au soleil du coup ? ». Sur une
+maquette en quatre versions (aujourd'hui et proposé côte à côte ; un cœur vert ou gris au repos), retenu :
+- **Le groupe est son soleil** (`InfraSky.selfOf`, `self`) : groupé par resource group, la tuile du groupe ne fait plus
+  de corps ; son fil va au soleil, sa bulle s'ouvre sur lui (épinglée depuis To judge ou le fil), le survol du soleil
+  la compte. Un clic (ou Entrée) sur le soleil d'un groupe qui attend quelque chose épingle le groupe — sa bulle, ses
+  boutons —, comme un clic sur son corps avant ; un groupe calme, la carte du système (la relecture de Driver : une
+  carte à approuver sur le groupe ne s'atteignait plus depuis le ciel). Groupé par abonnement, ou sans groupe, ou un
+  groupe sans VM : son corps seul reste, son fil et sa bulle avec lui.
+- **Plus d'anneau** : les planètes disent leur état elles-mêmes ; le cœur et le halo du soleil disent le groupe dans le
+  code de tout corps (vert au repos, bleu un verdict attend, violet une autre carte, grisé hors de portée), son nom
+  dans la couleur du texte ; sa ligne compte ses VM en mots (`InfraSky.said`, « 4 resources · 1 to approve · 1 to judge
+  · 1 with a card · the group: 1 to judge »), et la carte du système dit la même chose : ses ressources sans le groupe,
+  le groupe à part. Le vert au repos gardé après avoir vu le gris : c'est la couleur de tout corps
+  calme.
+- **Les noms de DETECT écartés** : deux satellites en haut, leur nom ancré comme la ligne sous lui, l'un à gauche,
+  l'autre à droite ; un seul en haut reste centré.
+- **La bulle hors du disque** de Glorfindel (`InfraSky.bubbleAt`, `c.r`), comme la carte : au-dessus, en dessous ou
+  vers l'extérieur ; sans place libre des deux (un système seul en haut du ciel, mesuré à 1 600 × 900), hors des listes
+  d'abord (la relecture de SKY6, deux fois), le moins sur le disque ; elle reste dans la boîte et hors de sa cible. Au
+  téléphone, pas de bulle : la feuille du bas, inchangée.
+- **Des fils d'un seul arc** (`InfraSky.route`) : l'angle et le rayon bougent ensemble, une bosse par orbite (14, 3 par
+  orbite, le pas de sa couleur) pour que deux satellites n'aient jamais la même trace ; jamais plus près du centre que
+  ses deux bouts ; depuis l'anneau lui-même (une tuile sans satellite de son module, dit par sa source, jamais lu de
+  son rayon : l'arrondi d'un satellite l'y mettait), il sort d'abord ; une cible proche (moins de 0,6 rad), une seule
+  courbe, comme avant — elle peut descendre d'un ou deux pixels sous son plus petit bout : la règle « jamais plus près
+  du centre » vaut pour l'arc.
+- **La relecture de GRD3** (Driver) : une relaxation non lue, ou des exceptions avec une proposition à répondre, ont
+  leur classe `relw` (jaune), que `_grLine` refuse en ligne compacte quoi que passe l'appelant.
+Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et 390 × 844, groupé par resource group, par abonnement et sans
+groupe, une carte posée sur le groupe : un seul corps et un soleil sans anneau groupé par resource group, le corps seul
+ailleurs ; la bulle du groupe et d'une VM hors du disque et dans l'écran ; au téléphone, la carte du groupe dans la
+feuille du bas ; aucun défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_sky_sun.py`,
+`tests/unit/test_console_sky_lines.py`, `tests/unit/test_console_guardrails.py` ; mutants M8994–M9001, M9004 et M9005
+(`scripts/mutants/SKY11.py`) ; M8016 retiré (l'anneau), M7911 et M8145 réancrés.
+
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
 passaient sous un défilement. Sur une maquette (aujourd'hui et compact, côte à côte, cinq cas), retenu : compact.
 - **Une ligne au repos** (`_grLine`, `short`) : un garde-fou vert, ou une relaxation lue sans proposition à répondre,
   est un `<details>` : son nom, sa jauge et un nombre (« 1/5 », « $1.90 », « $0.53 · ? » sans borne), son état ; un
   clic, ou Entrée, ouvre ce qu'il compte et ce qu'il fait, avec les mêmes mots qu'avant.
-- **Jamais caché** : une ligne qui n'est plus verte (près de sa limite, sautée, inconnue, illisible, une proposition à
-  répondre) est écrite ouverte, comme avant, son détail et son bouton — décidé dans `_grLine`, quoi que passe
-  l'appelant (la borne de Driver : un garde-fou déclenché ne se cache jamais derrière un clic).
+- **Jamais caché** : une ligne qui n'est plus verte (près de sa limite, sautée, inconnue, illisible, une relaxation non
+  lue ou une proposition à répondre) est écrite ouverte, comme avant, son détail et son bouton — décidé dans `_grLine`
+  par sa classe (`relw` pour une relaxation non lue ou en attente, depuis SKY11, la relecture de Driver), quoi que passe
+  l'appelant en `short` (la borne de Driver : un garde-fou déclenché ne se cache jamais derrière un clic).
 - **Une ligne ouverte par l'opérateur le reste** d'un rafraîchissement à l'autre (`renderGuardrails`, par son nom).
 Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et 390 × 844 : au calme, les quatre garde-fous en 124 px, sans
 défilement, aucun compte coupé (sa jauge plus fine dans une ligne) ; un disjoncteur sauté, ouvert en tête. Tests :

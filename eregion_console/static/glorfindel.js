@@ -1587,7 +1587,7 @@ function _skyPlaceBubble() {
   // tall window, then over To judge and the feed in the corners once it carried its verdicts).
   const want = Math.max(120, Math.min(Math.round(w.height * 0.6), (el.scrollHeight || el.offsetHeight) + 2));
   const at = InfraSky.bubbleAt({ w: w.width, h: w.height }, { x: L0 - w.left, y: T0 - w.top, w: R0 - L0, h: B0 - T0 },
-                               { w: el.offsetWidth, h: want }, { x: c.x - w.left, y: c.y - w.top }, lists);
+                               { w: el.offsetWidth, h: want }, { x: c.x - w.left, y: c.y - w.top, r: c.r }, lists);   // SKY11: off the disc
   // Opened by itself, with no room off the lists: none — the line of the feed says it.
   if (!at.clear && el.dataset.auto) { _skyAuto = null; el.hidden = true; el.replaceChildren(); el.dataset.auto = ''; _skyBubbleLast = _skyBubbleGuard = ''; return; }
   const most = at.h + 'px';
@@ -1862,12 +1862,12 @@ function _skyPanelHtml(f, m) {
   if (f && f.s) {
     const l = (m.lanes || []).find(x => 'sys:' + x.key === f.s);
     if (l) {
-      const n = w => l.tiles.filter(t => w(t.s || {})).length;
-      const said = [[n(s => s.p === 'isolated' || s.p === 'both'), 'isolated'], [n(s => s.p === 'blocked' || s.p === 'both'), 'blocked'],
-                    [n(s => s.a), 'to approve'], [n(s => s.d === 'judge'), 'to judge'], [n(s => s.r === 'restoring'), 'restoring']]
-        .filter(([k]) => k).map(([k, w]) => `${Number(k)} ${_attr(w)}`).join(' · ');
+      // SKY11 (the relecture): what the sun's line says — its resources, the group itself apart when it is the sun.
+      const planets = l.tiles.filter(t => !t.own), self = InfraSky.selfOf(l, m.mode);
+      const words = InfraSky.said(planets);
+      if (self && InfraSky.said([self]).length) words.push('the group: ' + InfraSky.said([self]).join(' · '));
       return head('the system') + `<div class="sky-panel-name">${_attr(l.label)}</div>`
-        + `<div class="sky-panel-dim">${Number(l.tiles.length)} resource${l.tiles.length > 1 ? 's' : ''} · ${said || 'all calm'}</div>` + chips(l.tiles);
+        + `<div class="sky-panel-dim">${Number(planets.length)} resource${planets.length > 1 ? 's' : ''} · ${_attr(words.join(' · ')) || 'all calm'}</div>` + chips(l.tiles);
     }
   }
   if (f && f.b) {

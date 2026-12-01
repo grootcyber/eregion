@@ -126,7 +126,7 @@ let frameFn = null;
   const svg = slot.children[0], out = { placed_mount: placed };
   out.core = Number(svg.all().find(e => (e.attrs.class || '') === 'sky-heart').attrs.r);
   out.ring = InfraSky.G.RG;
-  out.subs = svg.all().map(e => e.textContent).filter(t => / · |watched|governed|protected/.test(t)).sort();
+  out.subs = svg.all().map(e => e.textContent).filter(t => / · |watched|governed|protected/.test(t) && !/^\d+ resources? /.test(t)).sort();   // a sun's line, SKY11
   model.backends.d[0].sub = '3 watched'; InfraSkyDraw.mount(slot, model);        // a refresh: its line follows, no rebuild
   out.sub_after = svg.all().some(e => e.textContent === '3 watched') && !svg.all().some(e => e.textContent === '3 watched · 1 to judge');
   const before = placed; frameFn(16); frameFn(32); out.placed_frames = placed - before;   // the planets turn: told

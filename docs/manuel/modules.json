@@ -4572,6 +4572,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-group-sun",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "The group is its sun: grouped by resource group, a card on the group colours its sun (green at rest, blue a verdict waits), no second body, no ring; lines in one arc, the bubble off Glorfindel's disc",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY11"
+   ],
+   "issue": 1435,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-guardrails-compact",
    "composant": "console",
    "poste": "k-voir",
