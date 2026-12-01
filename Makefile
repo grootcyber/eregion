@@ -1704,7 +1704,9 @@ ORO_RUN_ENGINE = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.e
 # Terraform azuread des techniques d'annuaire, 2.53.1 : un PKCS#12 seulement, jamais un PEM) et à
 # AZURE_CLIENT_CERTIFICATE_PATH (le SDK Go : PEM ou PKCS#12, mais pas un PKCS#12 à MAC SHA-256, le
 # défaut d'OpenSSL 3 sans -legacy). docs/operations.md, « Le tenant de test dédié ».
-ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pfx
+# TEN2c : HORS de ~/runs, que tous les autres conteneurs d'Orodruin montent en écriture (ORO_MOUNT :
+# moteurs, Gothmog, contrat) ; ~/.eregion-dir (700) n'est monté que dans le détonateur, en lecture seule.
+ORO_STRATUS_DIR_CERT = $$HOME/.eregion-dir/dir-client-cert.pfx
 ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pfx
 # NB : l'ordre des arguments diffère volontairement d'ORO_RUN_DETONATOR (env-file avant --network,
 # le montage IPC avant celui du certificat) pour que les fragments ancrés par les mutants de R2c
@@ -2371,7 +2373,7 @@ orodruin-dir-cert: orodruin-known
 	printf '%s\n' "$$info" | grep -Eq '^(Shrouded Keybag|Key bag)' \
 	  || { echo "✗ DIR_PFX: no private key inside (the directory run signs with it). Nothing is sent." >&2; exit 1; }; \
 	size=$$(wc -c < "$$pfx" | tr -d ' '); \
-	got=$$($(ORO_SSH) '$(ORO_DIRS) umask 077 && f="$(ORO_STRATUS_DIR_CERT)" && d="$${f%/*}" && mkdir -p "$$d" && t=$$(mktemp "$$d/.dir-client-cert.XXXXXX") && { { cat > "$$t" && chmod 600 "$$t" && mv -f "$$t" "$$f"; } || { rm -f "$$t"; exit 1; }; } && stat -c %s "$$f"' < "$$pfx") \
+	got=$$($(ORO_SSH) '$(ORO_DIRS) umask 077 && f="$(ORO_STRATUS_DIR_CERT)" && d="$${f%/*}" && test ! -L "$$d" && mkdir -p "$$d" && chmod 700 "$$d" && t=$$(mktemp "$$d/.dir-client-cert.XXXXXX") && { { cat > "$$t" && chmod 600 "$$t" && mv -f "$$t" "$$f"; } || { rm -f "$$t"; exit 1; }; } && stat -c %s "$$f"' < "$$pfx") \
 	  || { echo "✗ The copy to Orodruin failed: nothing is in place (make orodruin-dir-cert again)." >&2; exit 1; }; \
 	[ "$$got" = "$$size" ] || { echo "✗ The copy on Orodruin is $$got bytes, the local bundle $$size: not the same file. Run make orodruin-dir-cert again, or make orodruin-dir-cert-rm." >&2; exit 1; }; \
 	echo "  ✓ The directory run's PKCS#12 is on Orodruin ($$size bytes, mode 600): make orodruin-stratus-dir, then make orodruin-dir-cert-rm."

@@ -22,7 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 _MAKEFILE = (ROOT / "Makefile").read_text(encoding="utf-8")
 ORO_IP = "203.0.113.7"                      # TEST-NET-3 : jamais une vraie adresse
-REMOTE_REL = Path("runs/orodruin/dir-client-cert.pfx")
+REMOTE_REL = Path(".eregion-dir/dir-client-cert.pfx")
 
 pytestmark = pytest.mark.skipif(
     not all(shutil.which(t) for t in ("make", "openssl", "ssh-keygen")),
@@ -141,6 +141,30 @@ def test_the_bundle_lands_at_the_mounted_path_mode_600(world, bundles):
     _no_content(out, bundles["good"])
 
 
+def test_the_bundle_lives_outside_the_runs_every_container_mounts(world, bundles):
+    """Relecture 5.5 de TEN2c, note 1 : ~/runs est monté en écriture dans les autres conteneurs
+    d'Orodruin (ORO_MOUNT) ; la clé privée du tenant dédié vit hors de ~/runs, dans un dossier 700,
+    et seul le détonateur la monte."""
+    code, out = world.run("orodruin-dir-cert", DIR_PFX=str(bundles["good"]))
+    assert code == 0, out
+    dest = world.remote / REMOTE_REL
+    assert "runs" not in REMOTE_REL.parts
+    assert stat.S_IMODE(dest.parent.stat().st_mode) == 0o700
+    mounts = [line for line in _MAKEFILE.splitlines() if "$(ORO_STRATUS_DIR_CERT):" in line]
+    assert len(mounts) == 1 and mounts[0].startswith("ORO_RUN_DETONATOR_DIR =")
+
+
+def test_a_linked_bundle_directory_refuses(world, bundles):
+    """Le dossier du certificat, s'il est un lien, n'est pas suivi : rien n'est écrit ailleurs."""
+    elsewhere = world.remote / "elsewhere"
+    elsewhere.mkdir()
+    (world.remote / REMOTE_REL.parent).symlink_to(elsewhere)
+    code, out = world.run("orodruin-dir-cert", DIR_PFX=str(bundles["good"]))
+    assert code != 0, out
+    assert list(elsewhere.iterdir()) == []
+    _no_content(out, bundles["good"])
+
+
 def test_the_copy_goes_through_the_pinned_ssh_and_stdin(world, bundles):
     code, out = world.run("orodruin-dir-cert", DIR_PFX=str(bundles["good"]))
     assert code == 0, out
@@ -151,7 +175,7 @@ def test_the_copy_goes_through_the_pinned_ssh_and_stdin(world, bundles):
     assert call[-2] == f"orodruin@{ORO_IP}"
     remote_cmd = call[-1]
     # Le chemin distant : ORO_STRATUS_DIR_CERT, celui que monte orodruin-stratus-dir.
-    assert 'f="$HOME/runs/orodruin/dir-client-cert.pfx"' in remote_cmd
+    assert 'f="$HOME/.eregion-dir/dir-client-cert.pfx"' in remote_cmd
     assert "umask 077" in remote_cmd and 'mv -f "$t" "$f"' in remote_cmd and 'chmod 600 "$t"' in remote_cmd
     # Le contenu passe par l'entrée standard : ni le fichier local, ni son contenu dans les arguments.
     assert all(str(bundles["good"]) not in a for a in call)

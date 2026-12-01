@@ -348,7 +348,7 @@ def test_orodruin_holds_nothing_of_the_dedicated_tenant():
 def test_the_directory_run_mounts_a_pkcs12_bundle():
     # hashicorp/azuread 2.53.1 (celui des techniques d'annuaire de la bibliothèque) ne lit, par
     # ARM_CLIENT_CERTIFICATE_PATH, qu'un PKCS#12 ; le même chemin va au SDK Go (PEM ou PKCS#12).
-    assert "ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pfx" in _MAKEFILE
+    assert "ORO_STRATUS_DIR_CERT = $$HOME/.eregion-dir/dir-client-cert.pfx" in _MAKEFILE
     assert "ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pfx" in _MAKEFILE
     assert "dir-client-cert.pem" not in _MAKEFILE
 

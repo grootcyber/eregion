@@ -8886,8 +8886,9 @@ tout, et ses ressources ne se posent plus à la main.
 SCENARIO=backdoor-application-service-principal` (DRY_RUN=1 pour sonder sans détoner). À la
 différence de `orodruin-stratus` (plan de contrôle, R2b), il ne **tire ni ne monte** l'assertion de
 l'identité managée ; le **certificat** de l'application native du tenant dédié — le PKCS#12
-`~/runs/orodruin/dir-client-cert.pfx` sur Orodruin, mode 600 — est monté en lecture seule dans le
-**seul** détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`),
+`~/.eregion-dir/dir-client-cert.pfx` sur Orodruin, mode 600, dans un dossier 700 **hors de `~/runs`** (que
+les autres conteneurs d'Orodruin montent en écriture) — est monté en lecture seule dans le **seul**
+détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`),
 et l'env hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel,
 `EREGION_STRATUS_*` de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
 `EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`), puis `make orodruin-push` (ou `orodruin-push-dev`) les
@@ -8909,7 +8910,7 @@ dont le MAC n'est pas `sha1` (le format du run, plus haut : un PKCS#12 à MAC SH
 d'OpenSSL 3, n'est pas lu par le SDK Go), ou sans clé privée ; sans adresse d'Orodruin, ou sans
 l'empreinte de sa clé d'hôte. Le fichier passe par l'entrée standard de ssh (jamais en argument),
 s'écrit sous `umask 077` dans un temporaire du même dossier, puis `chmod 600` et `mv` vers
-`~/runs/orodruin/dir-client-cert.pfx` ; la taille relue sur Orodruin doit égaler la locale, sinon
+`~/.eregion-dir/dir-client-cert.pfx` (le dossier en 700, refusé s'il est un lien) ; la taille relue sur Orodruin doit égaler la locale, sinon
 l'échec est dit. Ce qu'on doit voir : `✓ The directory run's PKCS#12 is on Orodruin (<n> bytes, mode
 600)`. `orodruin-dir-cert-rm` retire le fichier (et un temporaire resté d'une copie interrompue) ;
 `orodruin-stratus-dir` refuse ensuite, avant tout appel, tant que le fichier manque.
