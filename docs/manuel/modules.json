@@ -1845,7 +1845,7 @@
    "id": "g-levee-nsg-lu",
    "composant": "glorfindel",
    "poste": "g-verifier",
-   "nom": "A release and an unblock take off a rule of the VM on an NSG they read, even once that NSG no longer governs the NIC the rule names; never released or unblocked said with it left; three counterexamples of the invariant machine frozen, mutants M9040-M9041 caught",
+   "nom": "A release and an unblock take off a rule of the VM on an NSG they read, even once that NSG no longer governs the NIC the rule names; never released or unblocked said with it left; three counterexamples of the invariant machine frozen; a partial release is never verified with another NIC's pair left; mutants M9040-M9044 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

@@ -10711,3 +10711,28 @@ def test_inv1_unblock_i7_an_unblock_looks_where_its_entry_places_the_nic(monkeyp
          _INV1_WEB_NIC, 0, 20, "rg-new", "api", _INV1_NSG_DB0, "Windows"),
         ("customer_changes_subnet_nsg", _SUBNET_APP, "replaced"),
     ], check=check)          # the teardown unblocks web (I7)
+
+
+# INV1, its review (Opus 5.5, 02/12): the release takes the other NIC's pair off now, but a release cut off by a 429
+# on that pair's delete answered `release_partial`, and its retry — `glorfindel release`, the console's approval,
+# a request of the queue — asks `verify_release` first (`release_needed`). It looked, NIC by NIC, only at that NIC's
+# rules: « verified », the state cleared, exit 0, db-nic-0's pair left on nsg-subnet. It reads the other NICs' pairs
+# on each NSG too now (`_mates_iso_rules`, read only). The world of I3 with the writes allowed, Db--01's state lost,
+# the release's 13th call (the delete of db-nic-0's inbound rule) throttled. Red under M9042.
+def test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_nics_pair_left(monkeypatch):
+    def check(m):
+        left = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if "db--01-db-nic-0" in n]
+        assert left, "the trap: db-nic-0's pair still on nsg-subnet after the partial release"
+        assert m._state(DB) is not None, "a partial release keeps the state"
+        out = m.connector.verify_release(DB)
+        assert out["verified"] is False and any(n in s for n in left for s in out["still_isolated"]), out
+        m.release_by_the_cli(data=Script(DB, DB, None))
+        left = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if "db--01-db-nic-0" in n]
+        assert not left or m._state(DB) is not None, f"the CLI's release said released, the pair left: {left}"
+
+    _night_25_11(monkeypatch, _inv1_net(), [
+        _INV1_ISOLATE_BOTH,
+        ("customer_changes_subnet_nsg", _SUBNET_APP, "off"),
+        ("lose_state", DB),
+        ("release", DB, DB, (13, "before-429")),
+    ], check=check)

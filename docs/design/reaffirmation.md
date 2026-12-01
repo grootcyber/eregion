@@ -693,10 +693,18 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
   sous-réseau d'app. Le déblocage va sur nsg-subnet pour les noms de son entrée (son étape 1) et son
   balayage ne lit que les NSG que la carte porte : la première règle reste, `unblocked` est dit.
   *Corrigé* : le balayage du déblocage lit aussi le NSG où l'entrée place la carte, hors de sa vue
-  (`_entry_nsgs_away`), comme le reset (REL068). Figés :
+  (`_entry_nsgs_away`), comme le reset (REL068), lu comme un NSG partagé et une seule fois. *La relecture
+  (02/12)* : `verify_release` gardait la tache aveugle — une levée coupée par un 429 sur la paire de
+  l'autre carte, sa reprise par la CLI, la console ou la file lisait « vérifiée », effaçait l'état, la
+  paire restée ; il lit maintenant ces paires (`_mates_iso_rules`, en lecture seule). Figés :
   `test_inv1_release_i3_a_release_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic`,
-  `test_inv1_release_u1_a_live_nics_pair_left_by_its_release_never_cuts_a_new_vm` et
-  `test_inv1_unblock_i7_an_unblock_looks_where_its_entry_places_the_nic` ; M9040, M9041.
+  `test_inv1_release_u1_a_live_nics_pair_left_by_its_release_never_cuts_a_new_vm`,
+  `test_inv1_unblock_i7_an_unblock_looks_where_its_entry_places_the_nic` et
+  `test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_nics_pair_left` ; la garde
+  du NSG partagé et la lecture unique, dans `test_release_away.py` ; M9040–M9044. *Limites connues* : sur
+  un tel NSG, seule l'empreinte de 128 bits d'une autre carte est prise — ses noms d'avant SEC-H (6 ou
+  8 hex) et d'avant L24 y restent, sans être dits ; `reset --from-azure` (`sweep_vm_rules`) a le même
+  défaut, suivi par #1466 (INV2).
 - *Un défaut du produit trouvé (RSM2a, 22/11, #1057).* À 2 000 exemples : une paire de périmètre sur le NSG
   ôté du sous-réseau, une règle d'autorisation ajoutée sur ce NSG détaché — la passe dit le blocage
   « contourné » par elle, n'écrit rien, et ne dit ni la disparition ni la carte non couverte, alors que la

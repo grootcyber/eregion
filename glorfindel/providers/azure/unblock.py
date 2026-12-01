@@ -184,7 +184,7 @@ class UnblockMixin:
         for t0 in targets:
             if t0.get("subnet_unreadable"):
                 failed.append(f'{t0["nic_short"]} : NSG du subnet illisible, déblocage non vérifié')
-            views = self._nic_nsg_views(t0) + away.get(t0["nic_id"].rstrip("/").lower(), [])
+            views = self._nic_nsg_views(t0)
             try:
                 original = self._original_away(t0, rg)
             except Exception as exc:
@@ -197,6 +197,11 @@ class UnblockMixin:
             if original:
                 o_rg, o_name = _parse_nsg_resource_id(original)
                 views = views + [{**t0, "nsg_rg": o_rg, "nsg_name": o_name, "scope": "nic", "ip_scoped": True}]
+            # Where the entry places the NIC off its views (INV1), each NSG read once: the original NSG of a NIC in
+            # quarantine is both — read twice, its rule taken off twice, a 429 at the second said `unblock_partial`.
+            looked = {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in views}
+            views = views + [v for v in away.get(t0["nic_id"].rstrip("/").lower(), [])
+                             if (v["nsg_rg"].lower(), v["nsg_name"].lower()) not in looked]
             for t in views:
                 rules = self._list_rules(cache, t["nsg_rg"], t["nsg_name"])
                 if rules is None:
