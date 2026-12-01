@@ -311,12 +311,28 @@ def _section(text: str, start: str) -> str:
     return text[head:min(ends) if ends else len(text)]
 
 
+def _entries_of(lot: str) -> list[str]:
+    """A lot's changelog entries, wherever they are: in its fragment under changes/ before the
+    release, in CHANGELOG.md after it — `make release` removes the fragment (REL071, #1408)."""
+    sources = sorted((ROOT / "changes").glob("*.md")) + [ROOT / "CHANGELOG.md"]
+    entries = []
+    for source in sources:
+        lines = source.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            if line.startswith("- **") and f"({lot}," in line:
+                end = next((j for j in range(i + 1, len(lines)) if not lines[j].startswith("  ")), len(lines))
+                entries.append("\n".join(lines[i:end]))
+    return entries
+
+
 def test_no_real_identifier_of_the_dedicated_workspace_in_the_repository():
-    """The example holds the template only; the lot's doc and fragment hold no GUID nor ARM id."""
+    """The example holds the template only; the lot's doc and changelog entry hold no GUID nor ARM id."""
     example = (ROOT / "glorfindel-config.yaml.example").read_text(encoding="utf-8")
     block = example[example.index("# - name: dir_tenant"):].split("\n\n", 1)[0]
     assert 'workspace_id: "<dir-tenant-workspace-guid>"' in block
-    texts = [block, (ROOT / "changes" / "TEN3.md").read_text(encoding="utf-8"),
+    entries = _entries_of("TEN3")
+    assert entries, "TEN3's changelog entry, in its fragment or in CHANGELOG.md"
+    texts = [block, *entries,
              _section((ROOT / "docs" / "operations.md").read_text(encoding="utf-8"), "### Le workspace dédié"),
              (ROOT / "glorfindel" / "dedicated_backends.py").read_text(encoding="utf-8"),
              Path(__file__).read_text(encoding="utf-8")]
