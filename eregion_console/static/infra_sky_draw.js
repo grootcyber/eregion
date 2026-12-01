@@ -131,7 +131,7 @@ const InfraSkyDraw = (() => {
     for (let i = 0; i < 120; i++) el('circle', { cx: (rnd() * G.W).toFixed(1), cy: (rnd() * G.H).toFixed(1), r: (rnd() * 1.2 + 0.3).toFixed(2), fill: C('dim'), opacity: (rnd() * 0.3 + 0.08).toFixed(2) }, L.sky);
     laid = S.layout(S.bodies(M.tiles, M.lanes, M.mode));
     bodyOf = new Map();
-    for (const b of laid.bodies) (b.lone ? [b.lone] : b.planets).forEach(k => bodyOf.set(k, b));
+    for (const b of laid.bodies) (b.lone ? [b.lone] : [...b.planets, ...(b.self ? [b.self] : [])]).forEach(k => bodyOf.set(k, b));
     // The sectors: an arc and a name per subscription, the name along its arc (the right way up below).
     const RO = grouped() ? G.RS : G.RA;
     laid.sectors.forEach(s => {
@@ -160,12 +160,14 @@ const InfraSkyDraw = (() => {
       el('circle', { cx: x, cy: y, r: b.r * 0.42, fill: col }, g);
       const ux = (x - G.cx) / G.RB, uy = (y - G.cy) / G.RB, o = b.r + 8, ly = y + uy * o + 4 + (uy < -0.5 ? -4 : uy > 0.5 ? 6 : 0);
       const anchor = Math.abs(ux) < 0.35 ? 'middle' : ux > 0 ? 'start' : 'end';
-      label(x + ux * o, ly, b.more ? b.name : b.name, col, 11, 700, anchor, g);
+      // Side by side over the ring (DETECT's workspaces), each away from its neighbour: never one over the other — its
+      // name as the line under it (SKY11, #1435: the names were centred, and touched), a lone one at the top centred.
+      const side = anchor !== 'middle' ? anchor : ux < -0.02 ? 'end' : ux > 0.02 ? 'start' : 'middle';
+      const sx2 = x + ux * o + (side === anchor ? 0 : side === 'start' ? -6 : 6);
+      label(sx2, ly, b.name, col, 11, 700, side, g);
       // SKY4: what its module's block says of it, under its name (above, for a satellite over the ring): the card is
       // closed at rest.
-      // Side by side over the ring (DETECT's workspaces), each line away from its neighbour: never one over the other.
-      const side = anchor !== 'middle' ? anchor : ux < -0.02 ? 'end' : ux > 0.02 ? 'start' : 'middle';
-      L.bsub[id] = label(x + ux * o + (side === anchor ? 0 : side === 'start' ? -6 : 6), uy < -0.5 ? ly - 13 : ly + 12, '', C('dim'), 9, 600, side, g);
+      L.bsub[id] = label(sx2, uy < -0.5 ? ly - 13 : ly + 12, '', C('dim'), 9, 600, side, g);
     }
     el('circle', { cx: G.cx, cy: G.cy, r: G.RG, fill: C('bg') }, L.figure);
     L.alarm = el('g', {}, L.figure);
@@ -197,22 +199,23 @@ const InfraSkyDraw = (() => {
     el('circle', { cx: bx, cy: by, r: br, fill: C('orange'), stroke: C('bg'), 'stroke-width': 2.5, class: 'sky-pulse' }, L.badge);
     L.badgeN = el('text', { x: bx, y: by + 3.5, fill: C('bg'), 'font-family': 'JetBrains Mono, ui-monospace, monospace', 'font-size': 10, 'font-weight': 800, 'text-anchor': 'middle' }, L.badge);
     L.watch = label(G.cx, G.cy - G.RG - 46, '', C('red'), 10.5, 700, 'middle', L.figure);
-    // The suns, a system each: its orbit, its glow, a ring in the colour of the worst on its planets.
+    // The suns, a system each: its orbit, its glow, its core. SKY11 (#1435; Jonathan 01/12, on a mockup): no ring — its
+    // planets speak for themselves, its line says them in words; its core the group itself (its own card, when grouped by
+    // resource group), in the tone of any body: green at rest. Painted at each refresh.
     L.sun = {};
     for (const b of laid.bodies.filter(x => x.planets.length)) {
-      const [x, y] = b.pos, col = C(b.out ? 'dim' : 'yellow'), g = el('g', { 'data-s': b.id, class: 'sky-sun', tabindex: 0 }, L.suns);
+      const [x, y] = b.pos, g = el('g', { 'data-s': b.id, class: 'sky-sun', tabindex: 0 }, L.suns);
       el('circle', { cx: x, cy: y, r: b.pr + 6, fill: 'transparent' }, g);   // SKY3: the pointer's reach, its orbit — no more
       el('circle', { cx: x, cy: y, r: b.pr, fill: 'none', stroke: C('border'), 'stroke-dasharray': b.out ? '3 5' : '2 4', opacity: 0.9 }, g);
-      el('circle', { cx: x, cy: y, r: b.rs * 2.5, fill: col, opacity: b.out ? 0.05 : 0.1 }, g);
-      const ring = el('circle', { cx: x, cy: y, r: b.rs + 5, fill: 'none', 'stroke-width': 2.4 }, g);
-      el('circle', { cx: x, cy: y, r: b.rs, fill: col, 'fill-opacity': b.out ? 0.35 : 1 }, g);
-      label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), col, 10.5, 700, 'middle', g);
-      label(x, y + b.pr + 32, `${b.planets.length} resource${b.planets.length > 1 ? 's' : ''}${b.out ? ' · out of reach' : ''}`, C('dim'), 9, 600, 'middle', g);
-      L.sun[b.id] = { g, ring };
+      const glow = el('circle', { cx: x, cy: y, r: b.rs * 2.5 }, g);
+      const heart = el('circle', { cx: x, cy: y, r: b.rs, 'fill-opacity': b.out ? 0.35 : 1, 'data-core': 1 }, g);
+      label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
+      L.sun[b.id] = { g, glow, heart, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
-    // The tiles: a star, a planet, a lone body — a group each, moved by its transform.
+    // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, none.
     L.star = {};
     for (const t of M.tiles) {
+      if (bodyOf.get(t.key)?.self === t.key) continue;
       const g = el('g', { 'data-a': t.key, class: 'sky-star', tabindex: 0 }, L.stars);
       el('circle', { r: 16, fill: 'transparent' }, g);
       el('circle', { r: 17, opacity: 0, 'data-glow': 1 }, g);
@@ -230,6 +233,10 @@ const InfraSkyDraw = (() => {
   // ── Painted at each refresh: colours, halos, what a hover dims, the watch's waves ─────────────────────────
   const served = f => S.served(f, M.tiles, laid.bodies, id => S.satOf(id, sats));
   const core = t => (t.out ? C('dim') : C({ red: 'red', orange: 'orange', green: 'green', wait: 'purple', verdict: 'blue', quiet: 'green' }[S.TONE(t.s)]));
+  // SKY11: what waits on tiles, in words — as the system's card says it (glorfindel.js, _skyPanelHtml).
+  const said = ts => [[s => s.p === 'isolated' || s.p === 'both', 'isolated'], [s => s.p === 'blocked' || s.p === 'both', 'blocked'],
+                      [s => s.a, 'to approve'], [s => s.d === 'judge', 'to judge'], [s => s.r === 'restoring', 'restoring']]
+    .map(([w, word]) => [ts.filter(t => w(t.s || {})).length, word]).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
   function paint() {
     const f = focusNow(), on = served(f);
     for (const t of M.tiles) {
@@ -247,17 +254,16 @@ const InfraSkyDraw = (() => {
       glow.setAttribute('fill', core(t)); glow.setAttribute('opacity', lone ? '0.14' : '0');
     }
     for (const [id, sun] of Object.entries(L.sun)) {
-      const b = laid.bodies.find(x => x.id === id);
-      // The worst on its planets; at the same rank, a card waiting before a verdict (LEG2, its relecture): never the order
-      // of the tiles that decides the ring's colour.
-      let worst = null;
-      for (const k of b.planets) {
-        const t = tileBy.get(k); if (!t) continue;
-        const r = S.RANK(t.s), w = worst ? S.RANK(worst.s) : 0;
-        if (r > w || (worst && r === w && S.TONE(worst.s) === 'verdict' && S.TONE(t.s) !== 'verdict')) worst = t;
-      }
-      sun.ring.setAttribute('stroke', worst ? core(worst) : 'transparent'); sun.ring.setAttribute('class', worst ? 'sky-pulse' : '');
-      sun.g.style.opacity = !f || (f.s ? f.s === id : f.a ? bodyOf.get(f.a) === b : b.planets.some(k => on && on.has(k))) ? '1' : '0.3';
+      const b = laid.bodies.find(x => x.id === id), self = b.self ? tileBy.get(b.self) : null;
+      // SKY11: its core and its glow in the group's own tone (blue, its card waiting for a verdict); without one, green.
+      const tone = self ? core(self) : b.out ? C('dim') : C('green');
+      sun.heart.setAttribute('fill', tone); sun.glow.setAttribute('fill', tone);
+      sun.glow.setAttribute('opacity', b.out ? '0.05' : self && S.RANK(self.s) ? '0.16' : '0.1');
+      const words = [...said(b.planets.map(k => tileBy.get(k)).filter(Boolean))];
+      if (self && said([self]).length) words.push('the group: ' + said([self]).join(' · '));
+      const sub = `${b.planets.length} resource${b.planets.length > 1 ? 's' : ''}${words.map(w => ' · ' + w).join('')}${b.out ? ' · out of reach' : ''}`;
+      if (sun.sub.textContent !== sub) sun.sub.textContent = sub;
+      sun.g.style.opacity = !f || (f.s ? f.s === id : f.a ? bodyOf.get(f.a) === b : [...b.planets, b.self].some(k => on && on.has(k))) ? '1' : '0.3';
     }
     svg.querySelectorAll('[data-b]').forEach(g => {
       const b = sats[g.dataset.b];
@@ -318,7 +324,7 @@ const InfraSkyDraw = (() => {
   function at(t) {
     const b = bodyOf.get(t.key);
     if (!b) return [G.cx, G.cy];
-    return b.lone ? b.pos : S.planetAt(b, b.planets.indexOf(t.key), tau);
+    return b.lone || b.self === t.key ? b.pos : S.planetAt(b, b.planets.indexOf(t.key), tau);
   }
   function place() {
     for (const t of M.tiles) {
@@ -353,7 +359,7 @@ const InfraSkyDraw = (() => {
     gen++;
     const f = focusNow(), on = served(f);
     for (const t of M.tiles) {
-      const mine = !!f && f.a === t.key, here = !!(on && on.has(t.key)), b = bodyOf.get(t.key), planet = !!b && !b.lone;
+      const mine = !!f && f.a === t.key, here = !!(on && on.has(t.key)), b = bodyOf.get(t.key), planet = !!b && !b.lone && b.self !== t.key;
       for (const l of S.linesOf(t, mine || (here && !(grouped() && planet)))) {
         const src = from(l.from);
         const lit = S.lit(f, mine, here, src.sat, (sats[src.sat] || {}).mod);
@@ -445,7 +451,8 @@ const InfraSkyDraw = (() => {
   // SKY4: where a focus is drawn, and Glorfindel's disc, in the page's pixels — the floating card's place.
   function elOf(f) {
     if (!svg || !f) return null;
-    return (f.a ? L.star[f.a] : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m] : f.g ? L.core
+    const sunOf = k => { const b = bodyOf && bodyOf.get(k); return b && b.self === k ? (L.sun[b.id] || {}).g : null; };   // SKY11
+    return (f.a ? L.star[f.a] || sunOf(f.a) : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m] : f.g ? L.core
       : f.b ? [...svg.querySelectorAll('[data-b]')].find(g => g.dataset.b === f.b) : null) || null;
   }
   function rectOf(f) { const e = elOf(f); return e ? e.getBoundingClientRect() : null; }

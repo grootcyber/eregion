@@ -1587,7 +1587,7 @@ function _skyPlaceBubble() {
   // tall window, then over To judge and the feed in the corners once it carried its verdicts).
   const want = Math.max(120, Math.min(Math.round(w.height * 0.6), (el.scrollHeight || el.offsetHeight) + 2));
   const at = InfraSky.bubbleAt({ w: w.width, h: w.height }, { x: L0 - w.left, y: T0 - w.top, w: R0 - L0, h: B0 - T0 },
-                               { w: el.offsetWidth, h: want }, { x: c.x - w.left, y: c.y - w.top }, lists);
+                               { w: el.offsetWidth, h: want }, { x: c.x - w.left, y: c.y - w.top, r: c.r }, lists);   // SKY11: off the disc
   // Opened by itself, with no room off the lists: none — the line of the feed says it.
   if (!at.clear && el.dataset.auto) { _skyAuto = null; el.hidden = true; el.replaceChildren(); el.dataset.auto = ''; _skyBubbleLast = _skyBubbleGuard = ''; return; }
   const most = at.h + 'px';

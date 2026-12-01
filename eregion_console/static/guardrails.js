@@ -33,12 +33,13 @@ function _grMoney(spent, limit) {
 }
 const _grUsd = v => `$${(Number(v) || 0).toFixed(2)}`;
 const _grHm = iso => { const t = String(iso || '').match(/T(\d{2}:\d{2})/); return t ? `${t[1]} UTC` : '?'; };
-// One line: its class (ok, warm, bad, unk, rel), its name, its state's word, what it counts, more, what it does; `short`,
-// its count in short for the row at rest (GRD3).
+// One line: its class (ok, warm, bad, unk, rel; relw, a relaxation not read or a proposal waiting), its name, its state's
+// word, what it counts, more, what it does; `short`, its count in short for the row at rest (GRD3).
 // GRD3 (#1432; Jonathan 01/12, on a mockup): at rest — green, or a relaxation read with nothing to answer — one row:
 // its name, its gauge and its count in short, its state; a click (or Enter) opens what it counts and what it does, in
-// the same words. A line not green — near its limit, tripped, unknown, unreadable — is never a row: open, its detail
-// and its button, never hidden behind a click. Decided here, whatever the caller passes.
+// the same words. A line not green — near its limit, tripped, unknown, unreadable, a relaxation not read or with a
+// proposal to answer (relw, SKY11 — the review of GRD3) — is never a row: open, its detail and its button, never hidden
+// behind a click. Decided here, by its class, whatever `short` the caller passes.
 function _grLine(cls, name, status, count, more, what, short = null) {
   const n = `<span class="gr-n">${_attr(name)}</span>`, s = `<span class="gr-s">${_attr(status)}</span>`;
   const body = `<div class="gr-c">${count}</div>${more || ''}<div class="gr-x">${_attr(what)}</div>`;
@@ -101,20 +102,20 @@ function _grBudget(name, mb) {
 // RELAXED BY YOU: the exceptions accepted (PRT3) — each live one, what they set aside, the proposals to answer.
 function _grExceptions(g) {
   if (!g || typeof g !== 'object') return { n: 0, html: '' };
-  if (g.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS) };
+  if (g.error) return { n: 0, unread: true, html: _grLine('relw', 'EXCEPTIONS', 'NOT READ', _attr(g.error), '', _GR_EXCEPTIONS, '') };
   const live = Object.values(g.vms || {}).flatMap(v => (Array.isArray(v && v.live) ? v.live : []).map(x => [v.name, x]));
   const waiting = Number(g.proposals) || 0, total = Number(g.total) || 0;
   if (!live.length && !waiting && !total) return { n: 0, html: '' };          // what they set aside, said while it counts
   const rows = live.map(([vm, x]) => `<div class="gr-i">${_attr(x.rule || '?')} · ${_attr(vm || '?')} · “${_attr(x.account || x.command || x.how || '—')}”<span class="gr-u">until ${_attr(String(x.expires_at || '').slice(0, 10))}</span></div>`).join('');
   const sum = `<div class="gr-c">${Number(total)} detection${total === 1 ? '' : 's'} set aside${g.since ? ` since ${_attr(String(g.since).slice(0, 10))}` : ''}${waiting ? ` · <b>${Number(waiting)} proposed, to answer</b> on ${waiting === 1 ? 'its card' : 'their cards'}` : ''}</div>`;
-  // Proposals to answer: open — something waits for the operator (GRD3).
-  return { n: live.length, html: _grLine('rel', 'EXCEPTIONS', `${Number(live.length)} ACCEPTED`, rows || 'none accepted yet', sum, _GR_EXCEPTIONS,
-                                         waiting ? null : `${Number(total)} set aside`) };
+  // Proposals to answer: open — something waits for the operator (GRD3; relw, its class, SKY11).
+  return { n: live.length, html: _grLine(waiting ? 'relw' : 'rel', 'EXCEPTIONS', `${Number(live.length)} ACCEPTED`, rows || 'none accepted yet', sum,
+                                         _GR_EXCEPTIONS, `${Number(total)} set aside`) };
 }
 // RELAXED BY YOU: the VMs' exclusions (CFG2), what each VM ignores.
 function _grExclusions(x) {
   if (!x || typeof x !== 'object') return { n: 0, html: '' };
-  if (x.error) return { n: 0, unread: true, html: _grLine('rel', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS) };
+  if (x.error) return { n: 0, unread: true, html: _grLine('relw', 'EXCLUSIONS', 'NOT READ', `exceptions[] not read: ${_attr(x.error)}`, '', _GR_EXCLUSIONS, '') };
   const vms = Object.entries(x.vms || {});
   if (!vms.length) return { n: 0, html: '' };
   const rows = vms.map(([name, v]) => `<div class="gr-i">${_attr(name)} · ${_attr((v && v.said) || '')}</div>`).join('');

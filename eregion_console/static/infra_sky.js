@@ -212,7 +212,10 @@ const InfraSky = (() => {
     const out = right ? t.x + t.w + gap : t.x - w - gap, inn = right ? t.x - w - gap : t.x + t.w + gap;
     const at = h => [[out, ty - h / 2], [inn, ty - h / 2], [tx - w / 2, t.y + t.h + 12], [tx - w / 2, t.y - h - 12]]
       .map(([x, y]) => [Math.max(pad, Math.min(box.w - w - pad, x)), Math.max(pad, Math.min(box.h - h - pad, y))]);
-    const clear = ([x, y], h) => (lists || []).every(o => x >= o.x + o.w || x + w <= o.x || y >= o.y + o.h || y + h <= o.y);
+    // SKY11 (#1435): never over Glorfindel's disc (`c.r`, its labels with it), as the card (placeCard) — its inner side,
+    // toward the centre, a place only when it keeps off it.
+    const disc = ([x, y], h) => !!c.r && Math.hypot(Math.max(x, Math.min(c.x, x + w)) - c.x, Math.max(y, Math.min(c.y, y + h)) - c.y) < c.r;
+    const clear = ([x, y], h) => !disc([x, y], h) && (lists || []).every(o => x >= o.x + o.w || x + w <= o.x || y >= o.y + o.h || y + h <= o.y);
     // Held within the box, a place may come back over its own target (the relecture: a tall window): never then.
     const covers = ([x, y], h) => x < t.x + t.w && x + w > t.x && y < t.y + t.h && y + h > t.y;
     const lo = Math.min(size.h, least || 140);
@@ -221,7 +224,7 @@ const InfraSky = (() => {
       if (q) return { left: Math.round(q[0]), top: Math.round(q[1]), h: Math.round(h), clear: true };
       if (h === lo) break;
     }
-    const tries = at(size.h), q = tries.find(p => !covers(p, size.h)) || tries[0];
+    const tries = at(size.h), q = tries.find(p => !covers(p, size.h) && !disc(p, size.h)) || tries.find(p => !covers(p, size.h)) || tries[0];
     return { left: Math.round(q[0]), top: Math.round(q[1]), h: Math.round(size.h), clear: false };
   }
   // SKY6: a bubble that opens by itself stays a minute (an event that leaves a card to judge or to approve).
@@ -239,8 +242,11 @@ const InfraSky = (() => {
     }
     for (const l of lanes) {
       const orbit = l.tiles.filter(t => !t.own);
-      for (const t of l.tiles.filter(t => t.own)) out.push({ id: 'lone:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: 1.5 });
-      if (orbit.length) out.push({ id: 'sys:' + l.key, label: l.label, lone: null, planets: orbit.map(t => t.key),
+      // SKY11 (#1435; Jonathan 01/12, on a mockup): grouped by resource group, the group's own tile — a card filed on the
+      // group — is its sun, never a second body beside it; without VMs, or grouped otherwise, it keeps its own body.
+      const self = mode === 'rg' && orbit.length ? l.tiles.find(t => t.own === 'resource_group') || null : null;
+      for (const t of l.tiles.filter(t => t.own && t !== self)) out.push({ id: 'lone:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: 1.5 });
+      if (orbit.length) out.push({ id: 'sys:' + l.key, label: l.label, lone: null, planets: orbit.map(t => t.key), self: self ? self.key : null,
                                    sector: sectorOf(orbit[0]), out: !!l.out, own: !!l.own, w: 1 + orbit.length * 0.35 });
     }
     return out;
@@ -331,8 +337,11 @@ const InfraSky = (() => {
   const verdict = s => Array.isArray(s.w) && s.w.length > 0 && s.w.every(k => k === 'detect');
   const TONE = s => (RANK(s) === 2 && verdict(s) ? 'verdict' : ['quiet', '', 'wait', 'green', 'orange', 'red'][RANK(s)] || 'quiet');
 
-  // A line never crosses Glorfindel: it leaves its satellite outward, runs around the centre on its backend's own
-  // orbit (a lane each), and comes out to its target; a near target, one smooth curve.
+  // A line never crosses Glorfindel. SKY11 (#1435; Jonathan 01/12, « les traits jaunes font un effet un poil bizarre »):
+  // one arc — it turns and moves out or in at once, from its satellite to its target, never nearer the centre than its two
+  // ends (never across Glorfindel); its lane a bulge at its middle, so that two satellites' lines never share a track.
+  // Before, it went out to its lane first, nearly without turning, ran around, then came in: an S. A near target, one
+  // smooth curve.
   const smooth = x => x * x * (3 - 2 * x);
   const quad = (p, q, r, n = 20) => Array.from({ length: n + 1 }, (_, i) => {
     const u = i / n, v = 1 - u;
@@ -348,11 +357,12 @@ const InfraSky = (() => {
       const ox = mx - cx, oy = my - cy, ol = Math.hypot(ox, oy) || 1;
       return quad(p1, [mx - dy / len * shift * 2.5 + ox / ol * 10, my + dx / len * shift * 2.5 + oy / ol * 10], p2, 24);
     }
-    const L = lane + shift, pts = [];
-    for (let i = 0; i <= 40; i++) {
-      const t = i / 40, a = a1 + da * smooth(Math.min(1, Math.max(0, (t - 0.12) / 0.76)));
-      const r = t < 0.3 ? r1 + (L - r1) * smooth(t / 0.3) : t > 0.7 ? L + (r2 - L) * smooth((t - 0.7) / 0.3) : L;
-      pts.push(polar(a, r));
+    // Its lane a bulge (as on the mockup Jonathan validated: 14, 3 a lane, its colour's step), never inward. From the
+    // ring itself (a tile with no satellite of its module), out first, then the arc: never along Glorfindel's names.
+    const bulge = (lane - (lane >= LANE0.none ? LANE0.none : LANE0.grouped)) * 0.6 + shift + 14, wait = r1 < G.RB ? 0.2 : 0, pts = [];
+    for (let i = 0; i <= 48; i++) {
+      const t = i / 48, s = smooth(t);
+      pts.push(polar(a1 + da * smooth(Math.max(0, (t - wait) / (1 - wait))), r1 + (r2 - r1) * s + Math.max(0, bulge) * Math.sin(Math.PI * t)));
     }
     return pts;
   }
@@ -370,7 +380,8 @@ const InfraSky = (() => {
   // LEG2 (its relecture): a line waiting of the colour of a line done — an isolation and its check that failed — runs
   // a step beside it, never under it.
   const SHIFT = { red: 0, orange: 5, purple: -5, green: 3, blue: -3, wait: 8 };
-  function laneOf(index, grouped) { return (grouped ? G.RB + 32 : 268) + (index % 9) * 5; }
+  const LANE0 = { grouped: G.RB + 32, none: 268 };   // where a satellite's lanes start: grouped, or not
+  function laneOf(index, grouped) { return (grouped ? LANE0.grouped : LANE0.none) + (index % 9) * 5; }
   const toPath = pts => 'M' + pts.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' L');
 
   // What a focus serves — the tiles a hover lights: a tile, a system's planets, what a satellite serves, a module's
@@ -378,7 +389,7 @@ const InfraSky = (() => {
   function served(f, tiles, list, satOfId) {
     if (!f) return null;
     if (f.a) return new Set([f.a]);
-    if (f.s) { const b = list.find(x => x.id === f.s); return new Set(b ? (b.lone ? [b.lone] : b.planets) : []); }
+    if (f.s) { const b = list.find(x => x.id === f.s); return new Set(b ? (b.lone ? [b.lone] : [...b.planets, ...(b.self ? [b.self] : [])]) : []); }
     if (f.b) return new Set(tiles.filter(t => [['d', t.law], ['p', t.nsg], ['r', t.vault]]
       .some(([m, id]) => id && satOfId(id) === f.b && (m === 'd' || !t.out))).map(t => t.key));
     if (f.m) return new Set(tiles.filter(t => f.m === 'd' || (!t.out && (f.m === 'p' ? !!t.s.p : t.s.r === 'protected' || t.s.r === 'restoring'))).map(t => t.key));

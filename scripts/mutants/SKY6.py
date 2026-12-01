@@ -41,7 +41,7 @@ MUTANTS = [
      "const out = right ? t.x + t.w + gap : t.x - w - gap, inn = right ? t.x - w - gap : t.x + t.w + gap;",
      "const inn = right ? t.x + t.w + gap : t.x - w - gap, out = right ? t.x - w - gap : t.x + t.w + gap;"),
     ("M8145", "the bubble over the lists (SKY6)", SK_JS,
-     "    const clear = ([x, y], h) => (lists || []).every(", "    const clear = ([x, y], h) => [].every("),
+     "    const clear = ([x, y], h) => !disc([x, y], h) && (lists || []).every(", "    const clear = ([x, y], h) => !disc([x, y], h) && [].every("),
     ("M8146", "the card over the lists (SKY6)", SK_JS,
      "+ over(p) * 5e3 +", "+ 0 +"),
     ("M8147", "the table written over the sky with the column's nodes in it: To judge and the feed lost (SKY6)", GF_JS,
