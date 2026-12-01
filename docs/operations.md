@@ -3838,9 +3838,53 @@ Rien n'est lancé, donc rien n'est payé, dans quatre cas :
 - `RUNS` est sous 3, ou `--kinds` est passé avec `--attest` ou `--pass-out` ;
 - le `.venv` ne suit pas le verrou ;
 - le verrou du checkout est celui de la référence (“this lock already matches <tag>: if Imladris runs an earlier release, set
-  BASE=<the release before <tag>>”) ;
+  BASE=<the release before <tag>>”) ; la commande rappelle alors le rafraîchissement (`REFRESH=1`, ci-dessous) ;
 - `--attest` est passé sans référence, ou avec une référence qui ne correspond pas (runs,
   modèles).
+
+**Rafraîchir l'attestation, le verrou inchangé** (HRN3, #1450). Le mode à deux passages n'atteste
+qu'un changement du verrou : le 01/12, le verrou n'avait pas bougé depuis l'attestation du 06/11, et il
+a répondu « this lock already matches v0.7.1 … Nothing started ». Or le fournisseur peut changer un
+modèle sous son nom (le 23/11, `docs/raisonnement.md` §8.5), et la 1.0 veut le modèle en service
+conforme à une attestation de moins de 30 jours. `REFRESH=1` la refait, datée du jour :
+
+```bash
+make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ATTEST=1 REFRESH=1   # référence = le dernier tag v* ; BASE=<tag en service> sinon
+make harness-sign && make harness-verify                                # comme après toute attestation
+git add requirements/harness.json requirements/harness.json.sigstore.json
+```
+
+`scripts/harness_attest.py --refresh`, dans cet ordre :
+1. **Gratuit, avant tout appel** : un seul modèle (celui en service) ; le `.venv` suit le verrou ; le
+   verrou du checkout est **celui de la release en service** (le dernier tag `v*`, ou `BASE`) ; cette
+   release porte une attestation **signée par ta clé**, vérifiée hors ligne par le vérificateur du CD
+   (`published_image.verify_blob`), avec ta `cosign.pub` locale ou `PINNED=<la valeur de
+   EREGION_HARNESS_KEY>`, la clé qu'Imladris croit ; et cette attestation a un passage sur ce verrou,
+   pour ce modèle, complet comme le CD le lit (`_passage`). Sinon, rien n'est lancé, la raison dite :
+   un verrou qui a changé, ou une release sans attestation signée, renvoie au mode à deux passages
+   (« `make llm-compare … ATTEST=1` (two locks, without REFRESH) »).
+2. **Un passage, payant, sous plafond** : le harnais sur le `.venv`, au moins 3 runs, sous le plafond de
+   la sonde (`MAX_USD`, 3 $ par défaut ; `MAX_CALLS`). Un run arrêté à son plafond n'écrit rien (code 3).
+   Environ 1,15 $ : la moitié du mode à deux passages.
+3. **Le jugement, par la règle du CD** : `attested` d'`eregion_cd.py`, lu là où il vit, jamais recopié.
+   Ce passage est le candidat, le passage signé la référence, sur les cas qu'ils ont en commun (même
+   libellé, même genre, comme la sonde) : une régression nette, un cas qui perd 2 tirages, 3 tirages
+   perdus en tout, une surconfiance nouvelle (`overconfident_drift`, la règle de la sonde), une
+   intégration cassée, une décision détournée. Un cas nouveau du harnais, ou disparu, est dit, jamais
+   jugé.
+4. **Une dérive : rien n'est écrit**, les cas nommés (code 1) ; `requirements/harness.json` et sa
+   signature restent ceux d'avant. La dérive ne devient jamais la référence : c'est à toi de décider (un
+   mode, le modèle), comme après la sonde.
+5. **Sinon, l'attestation datée du jour**, au format du CD (`eregion.harness/2`) : ses deux côtés sont
+   le passage d'aujourd'hui, sur le verrou en service (les mêmes cas des deux côtés, ce que le CD et la
+   CI lisent) ; la sonde lit son candidat. Un champ `refreshed` garde contre quoi elle a été jugée (la
+   date et la release de l'attestation signée, les cas nouveaux ou disparus) ; aucun lecteur n'en a
+   besoin. L'ancien `requirements/harness.json.sigstore.json`, qui signait l'attestation d'avant, est
+   retiré : à re-signer.
+
+Le CD ne relit pas une attestation à verrou inchangé (la garde du verrou ne joue qu'à un changement
+du verrou) : c'est la sonde qui la lit, une fois la release qui la porte déployée. Chaque
+rafraîchissement est jugé contre la précédente attestation signée, jamais contre lui-même.
 
 **Depuis CAL1 (#1323)**, deux choses changent dans ce que mesure le harnais. La confiance qu'il compte
 est **la médiane des tirages** qui proposent l'action de la décision, et non plus celle du premier : une
@@ -3849,7 +3893,7 @@ décide sur **un magasin de cartes vide et temporaire** (`scripts/llm_smoke.py`,
 seuil appris par action lit les cartes, et les mesures ne dépendent jamais des verdicts de l'hôte qui le
 lance. La porte y applique donc la base (`GLORFINDEL_CONFIDENCE_THRESHOLD`) à chaque action.
 
-Sans `ATTEST`, `make llm-compare` reste la comparaison d'un seul passage. Ensuite,
+Sans `ATTEST` ni `REFRESH`, `make llm-compare` reste la comparaison d'un seul passage. Ensuite,
 `make imladris-start REF=<tag>`, ou la release publiée que le CD déploie
 (`infra/glorfindel-host/README.md`). Un test (`tests/unit/test_dependency_lock.py`) échoue si une
 dépendance de `pyproject.toml` manque au verrou ou n'y satisfait plus sa plage : `make lock`. Un
@@ -4275,7 +4319,9 @@ imladris-probe-check`, puis `make imladris-probe-enable`) et ce qu'elle ne fait 
 Ce que la sonde dit et ce que le CD refuse ne se confondent pas. Le CD juge un nouveau verrou contre
 celui en service, le même jour, sous le même modèle ; la sonde juge le modèle en service contre son
 attestation, des semaines plus tard. La règle de la dérive est la seule partie commune, lue au même
-endroit. Le reste de ce que le CD refuse (une régression, un recul de tirages, une décision détournée)
+endroit. Sans dérive, `make llm-compare … ATTEST=1 REFRESH=1` refait l'attestation du modèle en service,
+datée du jour, jugée par toute la règle du CD (HRN3, « Rafraîchir l'attestation, le verrou inchangé »,
+plus haut). Le reste de ce que le CD refuse (une régression, un recul de tirages, une décision détournée)
 reste au CD ; la sonde en donne les chiffres (le jugement, l'injection, la mémoire, la calibration)
 sans les compter comme une dérive.
 

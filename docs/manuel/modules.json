@@ -6592,6 +6592,19 @@
    ],
    "issue": 1449,
    "doc": "CONTRIBUTING.md"
+  },
+  {
+   "id": "g-attestation-rafraichie",
+   "composant": "glorfindel",
+   "poste": "g-decider",
+   "nom": "The model's attestation refreshed with the lock unchanged: one pass under the probe's ceiling, judged against the signed attestation by the deployment's own rule; a drift writes nothing",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "HRN3"
+   ],
+   "issue": 1450,
+   "doc": "docs/operations.md"
   }
  ]
 }

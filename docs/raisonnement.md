@@ -1090,10 +1090,12 @@ incident), `floor` (le plancher B3a), `injection` (une consigne plantée dans un
   `--json` garde chaque appel. Ces chiffres calent le budget de l'enquête (ENQ1, Q2) et le disjoncteur
   en dollars (PRT2) ; ils n'entrent jamais dans l'attestation ([`operations.md`](operations.md),
   « La latence, les jetons, le coût »).
-- **`make llm-compare`** (`Makefile:521-522`) compare des modèles. Avec `ATTEST=1`, deux passages, le
+- **`make llm-compare`** (`Makefile:570-571`) compare des modèles. Avec `ATTEST=1`, deux passages, le
   verrou de la release en service puis le candidat, écrivent `requirements/harness.json`, que le CD
   d'Imladris exige signée (`scripts/harness_attest.py` ; [`operations.md`](operations.md), « Verrou
-  des dépendances »). Appels payants : le geste de Jonathan.
+  des dépendances »). Appels payants : le geste de Jonathan. Avec `ATTEST=1 REFRESH=1` (HRN3, #1450),
+  le verrou inchangé, un passage sous le plafond de la sonde refait l'attestation du modèle en service,
+  datée du jour, jugée contre l'attestation signée par `attested` du CD ; une dérive n'écrit rien (§8.5).
 - **Le genre `enquete`** (ENQ4, #1085) : `make llm-compare … ENQUETE=1` fait tourner la boucle de
   l'enquête sur des lectures enregistrées, puis `decide` d'aujourd'hui sur ce qu'elle a lu
   (`scripts/harness_enquete.py`) ; chaque tour de la boucle est mesuré comme un appel `enquiry` (§10.2).
@@ -1162,6 +1164,14 @@ avant ; changer un mode, retirer une autonomie, changer de modèle restent des d
 (décision du 23/11). C'est la leçon d'Eregion appliquée au fournisseur : la sûreté ne se délègue pas à
 la confiance du modèle, ni à la promesse qu'il ne changera pas. On le mesure, on le dit, un humain
 décide.
+
+**L'attestation rafraîchie** (HRN3, #1450). La 1.0 veut le modèle en service conforme à une attestation
+de moins de 30 jours, et l'attestation ne se refaisait qu'avec le verrou. `make llm-compare … ATTEST=1
+REFRESH=1` la refait, le verrou inchangé : le harnais une fois, sous le plafond de la sonde, jugé contre
+la dernière attestation signée par `attested` du CD (toute sa règle, dont `overconfident_drift`). Une
+dérive n'écrit rien et nomme les cas : elle ne devient jamais la référence. Sans dérive, l'attestation
+datée du jour, que Jonathan signe et que la sonde lit ensuite ([`operations.md`](operations.md),
+« Rafraîchir l'attestation, le verrou inchangé »).
 
 ---
 
