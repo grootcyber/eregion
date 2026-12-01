@@ -5,8 +5,9 @@ Glorfindel's disc; a line in one arc, out first from the ring; and the review of
 read is never a row, by its class. Each mutant takes a piece back: the group's card a second body (M8994), merged
 grouped by subscription too (M8995), the sun's core green whatever its group's card (M8996), the group's line to no
 planet's place instead of its sun (M8997), DETECT's names centred, touching (M8998), the bubble over the disc (M8999),
-a line from the ring turning at once, along Glorfindel's names (M9000), a proposal to answer made a row (M9001).
-M8994–M9001, measured by tests/unit/test_console_sky_sun.py and tests/unit/test_console_guardrails.py."""
+a line from the ring turning at once, along Glorfindel's names (M9000), a proposal to answer made a row (M9001); its
+relecture: a click on the sun of a group that waits opening the system's card, the group's card out of reach (M9004).
+M8994–M9001 and M9004, measured by tests/unit/test_console_sky_sun.py and tests/unit/test_console_guardrails.py."""
 SK_JS = "eregion_console/static/infra_sky.js"
 SD_JS = "eregion_console/static/infra_sky_draw.js"
 GR = "eregion_console/static/guardrails.js"
@@ -31,6 +32,8 @@ MUTANTS = [
      "wait = ring ? 0.2 : 0,", "wait = 0,"),
     ("M9001", "a proposal to answer made a row, hidden behind a click (SKY11, the review of GRD3)", GR,
      "_grLine(waiting ? 'relw' : 'rel', 'EXCEPTIONS'", "_grLine('rel', 'EXCEPTIONS'"),
+    ("M9004", "a click on the sun of a group that waits opens the system's card: the group's card out of reach (SKY11, relecture)", SD_JS,
+     "    return t && S.RANK(t.s) ? { a: t.key } : f;", "    return f;"),
 ]
 TESTS = {
     "M8994": f"{_T}test_grouped_by_resource_group_the_group_is_its_sun_never_a_second_body",
@@ -41,4 +44,5 @@ TESTS = {
     "M8999": f"{_T}test_the_bubble_keeps_off_glorfindel_s_disc_and_within_a_narrow_box",
     "M9000": f"{_T}test_a_line_from_the_ring_goes_out_before_it_turns",
     "M9001": f"{_G}test_a_relaxation_a_row_unless_something_waits_or_it_does_not_read",
+    "M9004": f"{_T}test_a_click_on_the_sun_of_a_group_that_waits_opens_the_group_s_bubble",
 }

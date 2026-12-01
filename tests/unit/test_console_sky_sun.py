@@ -177,7 +177,7 @@ def test_the_group_s_line_goes_to_its_sun(ran):
 
 
 def test_a_click_on_the_sun_of_a_group_that_waits_opens_the_group_s_bubble(ran):
-    """The relecture of Driver: grouped by resource group, the group had no body of its own any more — a click on its
+    """M9004 (the relecture of Driver): grouped by resource group, the group had no body of its own any more — a click on its
     sun opened the system's card, a card to approve on the group out of reach from the sky. A click (or Enter) on a sun
     whose group waits pins the group, as a click on its body did; again, it lets go; a calm group, the system's card."""
     assert ran["rg"]["pinned"]["clicked"] == [{"a": GRP}, None, {"a": GRP}]
