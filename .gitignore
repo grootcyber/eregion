@@ -68,6 +68,12 @@ infra/orodruin/terraform.tfstate*
 infra/orodruin/*.tfplan
 infra/orodruin/orodruin.env
 
+# Le tenant de test dédié (TEN2b, #857) — état séparé, appliqué depuis la fenêtre B ; ses vrais *.tfvars
+# sont déjà ignorés (*.tfvars plus haut), son .terraform.lock.hcl est suivi (CI4).
+infra/dir-tenant/.terraform/
+infra/dir-tenant/terraform.tfstate*
+infra/dir-tenant/*.tfplan
+
 # pip-audit, son venv à part (make audit, CI2)
 .venv-audit/
 
