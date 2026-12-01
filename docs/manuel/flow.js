@@ -267,7 +267,7 @@
         }
       }
     } catch { /* without the manual, no part says its state: the flow still reads */ }
-    read(data);
+    read(data && typeof data === "object" ? data : {});
     if (!stages.length) { msg.textContent = "flow.json holds no stage."; return; }
     msg.textContent = best.size ? "Each part's state as the manual says it." : "The manual cannot be read: no part says its state.";
     renderChips();

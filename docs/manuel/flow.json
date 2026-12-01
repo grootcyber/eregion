@@ -133,7 +133,7 @@
          "lines": ["a brute force that", "succeeded, then root:", "isolation proposed at least", "a floor proposes,", "never executes"],
          "lots": ["B3a"]},
         {"id": "r-corroboration", "col": 2, "row": "d", "kind": "garde", "title": "Corroboration",
-         "lines": ["a disruptive action alone", "will need a fact the guest", "cannot write: a network", "flow, the kernel's audit;", "the code judges it"],
+         "lines": ["a disruptive action alone", "will need a fact a local", "user cannot write: a", "network flow, the kernel's", "audit; the code judges it"],
          "state": "coming"}
       ],
       "arrows": [["r-breaker", "b", "r-sentinel", "t"], ["r-floors", "b", "r-corroboration", "t", "dash"]]
@@ -187,9 +187,9 @@
       "arrows": [["f-azure", "b", "f-budgets", "t"], ["f-card", "b", "f-next", "t", "dash"]]
     },
     {
-      "id": "learn", "name": "Learn", "kind": "code",
+      "id": "learn", "name": "Learn", "kind": "ia",
       "lots": ["ENQ6a", "ENQ6b", "CAL1", "CAL1b", "PRT3"],
-      "gist": ["tighten alone, loosen", "through a human; the", "sources weighted, the", "model never alone"],
+      "gist": ["tighten alone, loosen", "through a human; a rule", "proposed by the model,", "a human approves it"],
       "spine": ["l-sources", "l-loosen", "l-what"],
       "nodes": [
         {"id": "l-sources", "col": 0, "row": "m", "kind": "code", "title": "Weighted sources",
@@ -201,6 +201,9 @@
         {"id": "l-loosen", "col": 1, "row": "m", "kind": "humain", "title": "Loosen: a human",
          "lines": ["a lower threshold: a card", "a human accepts; never", "under 0.6, never for a", "grave one nor a release", "a lesson that relaxes: a", "pull request, or a narrow", "dated card"],
          "lots": ["CAL1", "ENQ6a"]},
+        {"id": "l-rule", "col": 0, "row": "d", "kind": "ia", "title": "Write a rule (the model)",
+         "model": "glorfindel/detection_authoring.py",
+         "lines": ["an exercise not detected:", "the model proposes a rule,", "a human approves it; until", "then, it never detects"]},
         {"id": "l-exceptions", "col": 1, "row": "d", "kind": "humain", "title": "Exceptions of the gate",
          "lines": ["the 3rd false alarm, same", "VM, rule and motive: one", "proposed; accepted, it", "lives 7 days, broken by", "a grave one or a jump"],
          "lots": ["PRT3"]},

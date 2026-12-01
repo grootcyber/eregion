@@ -97,7 +97,7 @@
    "id": "g-enqueter",
    "composant": "glorfindel",
    "nom": "Investigate",
-   "legende": "the model picks its readings, the code checks",
+   "legende": "the model picks its readings, the code checks; behind a switch, off by default",
    "nature": "ia",
    "schema": "g-enqueter",
    "chaine": "The loop"
@@ -151,7 +151,7 @@
    "id": "g-memoire",
    "composant": "glorfindel",
    "nom": "Memory",
-   "legende": "precedents: past real cycles, by keys with the human verdict",
+   "legende": "precedents, past real cycles: by distance (a local model); by keys with the human verdict, behind a switch",
    "nature": "ia",
    "schema": "g-memoire",
    "chaine": "What it learns"

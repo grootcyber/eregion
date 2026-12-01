@@ -79,14 +79,14 @@
             <div class="steps-g">
               <div class="srow k-code"><i>1</i><b>Detect</b><small>deterministic rules, continuously</small><div class="mbs" data-slot="g-detecter"></div></div>
               <div class="srow k-garde"><i>2</i><b>The gate</b><small>a queue, a call ceiling, a breaker in dollars</small><div class="mbs" data-slot="g-porte"></div></div>
-              <div class="srow k-ia" data-model="glorfindel/enquiry/production.py"><i>3</i><b>Investigate</b><small>the model picks its readings, the code checks; behind a switch</small><div class="mbs" data-slot="g-enqueter"></div></div>
-              <div class="srow k-ia" data-model="glorfindel/agent.py"><i>4</i><b>Decide</b><small>the model proposes, three draws agree</small><div class="mbs" data-slot="g-decider"></div></div>
+              <div class="srow k-ia" data-model="glorfindel/enquiry/production.py"><i>3</i><b>Investigate</b><small>the model picks its readings, the code checks; behind a switch, off by default</small><div class="mbs" data-slot="g-enqueter"></div></div>
+              <div class="srow k-ia" data-model="glorfindel/agent.py"><i>4</i><b>Decide</b><small>the model proposes; three draws before it acts alone</small><div class="mbs" data-slot="g-decider"></div></div>
               <div class="srow k-garde"><i>5</i><b>Guardrails</b><small>in series, in code; the action breaker</small><div class="mbs" data-slot="g-garder"></div></div>
               <div class="srow k-code"><i>6</i><b>Act</b><small>reversible, VM by VM</small><div class="mbs" data-slot="g-agir"></div></div>
               <div class="srow k-code"><i>7</i><b>Verify</b><small>against the real state</small><div class="mbs" data-slot="g-verifier"></div></div>
               <div class="srow k-code"><i>8</i><b>Learn</b><small>tighten alone, loosen through a human</small><div class="mbs" data-slot="g-apprendre"></div></div>
             </div>
-            <div class="bx k-ia" data-model="glorfindel/memory.py"><header><b>Memory</b><small>precedents, past real cycles: by distance, a local model; by keys with the human verdict, behind a switch</small></header><div class="mbs" data-slot="g-memoire"></div></div>
+            <div class="bx k-ia" data-model="glorfindel/memory.py"><header><b>Memory</b><small>precedents, past real cycles: by distance (a local model); by keys with the human verdict, behind a switch</small></header><div class="mbs" data-slot="g-memoire"></div></div>
             <div class="bx k-ia" data-model="glorfindel/detection_authoring.py"><header><b>Write a rule</b><small>if an attack gets through, for approval</small></header><div class="mbs" data-slot="g-rediger"></div></div>
           </div>
           <div class="gut ga-g2">
@@ -120,7 +120,7 @@
         </div>
       </div>
       <div class="legend kinds">
-        <span><i class="sw k-ia"></i>AI: a model or memory</span>
+        <span><i class="sw k-ia"></i>AI: the code calls a model</span>
         <span><i class="sw k-garde"></i>deterministic guardrails</span>
         <span><i class="sw k-code"></i>code</span>
         <span><i class="sw k-humain"></i>human</span>
@@ -162,7 +162,8 @@
   <details class="more" id="more">
     <summary><span class="kicker">Details</span> <b>On the workbench, exploded views, the road</b></summary>
     <p class="pub-note">A security lot appears here only under a neutral title, with no finding; no operator's
-    gesture, no review; no note on what is not released yet. The manual is a file of the repository, updated by
+    gesture, no review; no note on what is not released yet. In the flow, a part still to come says only what
+    its published design already says, never its lot nor a finding. The manual is a file of the repository, updated by
     the pull request of each lot; the state of the pull requests and issues is read again from GitHub when the
     page loads.</p>
 

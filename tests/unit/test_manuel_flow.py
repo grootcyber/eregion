@@ -130,8 +130,10 @@ def test_the_flow_marks_a_model_where_the_code_calls_one_and_only_there():
             assert "model" not in n, n["id"]
     for s in STAGES:
         assert (s["kind"] == "ia") == any(n["kind"] == "ia" for n in s["nodes"]), s["id"]
-    assert {n["model"] for n in NODES if n["kind"] == "ia"} >= {"glorfindel/agent.py", "glorfindel/enquiry/production.py",
-                                                                "glorfindel/memory.py"}
+    # Both ways, every use of a model by Glorfindel that the table lists: none missing from the flow, none more.
+    glorfindel = {f for f in files if f.startswith("glorfindel/")}
+    assert len(glorfindel) >= 4
+    assert {n["model"] for n in NODES if n["kind"] == "ia"} == glorfindel
 
 
 def test_each_step_of_glorfindel_has_its_station_of_the_same_nature():

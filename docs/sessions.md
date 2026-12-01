@@ -763,8 +763,13 @@ dépôt, `docs/manuel/modules.yaml`.
   `docs/raisonnement.md` §1.2). Le flux est `docs/manuel/flow.json`, écrit à la main en anglais : **un lot
   qui change une étape de Glorfindel** (ce qu'elle fait, un interrupteur, un appel au modèle) met à jour sa
   brique de `flow.json` dans sa PR ; l'état de chaque partie (sur `main`, prévue) se lit dans le manuel par
-  ses lots, sans rien recopier. Un lot de sécurité n'y est jamais nommé : ce qui vient s'y dit « coming »,
-  sans ses lots. `tests/unit/test_manuel_flow.py` tient ces règles.
+  ses lots, sans rien recopier. `tests/unit/test_manuel_flow.py` tient ces règles.
+  - **Une exception à la règle publique, une seule** : la corroboration, une conception de sécurité non
+    livrée, a sa partie dans le flux, marquée « coming », au lieu de se taire sous « Security hardening ».
+    Sa raison : cette conception est déjà publique (`ROADMAP.md`, « Le chemin vers l'autonomie » ;
+    `docs/design/corroboration.md` ; le modèle de menace), et le flux n'en dit que ce qu'elle dit (« a fact
+    a local user cannot write »). Il n'y nomme jamais un lot ni un constat : une partie « coming » n'a pas
+    de lots, et la note publique de la page le dit.
 
 ## Les fiches d'adoption (ADO2, #671)
 
