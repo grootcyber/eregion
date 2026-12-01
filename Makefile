@@ -177,6 +177,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
+	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys harness-key harness-sign harness-verify \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
@@ -372,6 +373,8 @@ help:
 	@echo "  make orodruin-campaign-plan CAMPAIGN_TARGET=<rid> [CAMPAIGN_MAX=5]  Planifie (rend un id)"
 	@echo "  make orodruin-campaign-run  CAMPAIGN=<id>    Joue la campagne (la watch d'Imladris répond selon le mode de chaque VM)"
 	@echo "  make orodruin-run           SCENARIO=<nom> [DRY_RUN=1]   Joue UN scénario sur Orodruin armé (geste opérateur ; DRY_RUN pour sonder)"
+	@echo "  make orodruin-dir-cert [DIR_PFX=…]           The directory run's PKCS#12 to Orodruin, through the pinned SSH, checked before it is sent (TEN2c)"
+	@echo "  make orodruin-dir-cert-rm                    Removes it from Orodruin, after the run"
 	@echo "  make imladris-campaign-report CAMPAIGN=<id>  Son rapport, écrit seul sur Imladris"
 	@echo "    (#167 : code, tests et mutants — rien de mesuré sur le banc)"
 	@echo "  CAMPAIGN_DECLARED=annatar/campaign/declared/bl1-reponse.yaml  Le plan : exactement ses techniques (BL1)"
@@ -2340,7 +2343,44 @@ orodruin-stratus-dir: orodruin-known
 	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "invalid SCENARIO: $(SCENARIO) (a scenario name)"; exit 1;; esac
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "invalid DRY_RUN: $(DRY_RUN) (DRY_RUN=1, or nothing)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
-	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (G-T3, delivered outside the sandbox, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (make orodruin-dir-cert copies it from this workstation; G-T3, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+
+# TEN2c (#857) : le PKCS#12 du run d'annuaire, du poste vers Orodruin (ORO_STRATUS_DIR_CERT), par le SSH
+# ÉPINGLÉ (orodruin-known, SSH_OPTS : jamais un scp à la main, qui sauterait la clé d'hôte). La source :
+# DIR_PFX, défaut ~/eregion-secrets/dir-client-cert.pfx (hors dépôt). Refusé AVANT TOUT ENVOI, et sans
+# jamais montrer le contenu : absent ou vide ; un PEM (le fournisseur azuread des techniques d'annuaire
+# ne lit qu'un PKCS#12) ; un PKCS#12 illisible sans mot de passe, dont le MAC n'est pas sha1 (le SDK Go ne
+# lit pas un MAC SHA-256, le défaut d'OpenSSL 3 sans -legacy), ou sans clé privée. L'envoi : sur l'entrée
+# standard de ssh (jamais en argument), umask 077, un fichier temporaire du même dossier puis mv (atomique),
+# chmod 600 ; la taille relue à distance doit égaler la locale. orodruin-dir-cert-rm le retire après le
+# run : le certificat vaut 90 jours, il n'a pas à rester sur un hôte jetable. docs/operations.md,
+# « Le run d'annuaire ».
+#   make orodruin-dir-cert [DIR_PFX=…]    # avant make orodruin-stratus-dir
+#   make orodruin-dir-cert-rm             # après le run
+DIR_PFX_FILE = $${DIR_PFX:-$$HOME/eregion-secrets/dir-client-cert.pfx}
+
+orodruin-dir-cert: orodruin-known
+	@test -n "$(ORO_IP)" || { echo "✗ No Orodruin address (make orodruin-up first): nothing is sent." >&2; exit 1; }
+	@pfx="$(DIR_PFX_FILE)"; \
+	{ [ -f "$$pfx" ] && [ -s "$$pfx" ]; } || { echo "✗ DIR_PFX: missing or empty ($$pfx). Nothing is sent." >&2; exit 1; }; \
+	! grep -q -- '-----BEGIN' "$$pfx" || { echo "✗ DIR_PFX is a PEM file: the directory run reads a PKCS#12 bundle only (openssl pkcs12 -export -legacy … -passout pass:). Nothing is sent." >&2; exit 1; }; \
+	info=$$(openssl pkcs12 -in "$$pfx" -info -noout -passin pass: -legacy 2>&1) \
+	  || { echo "✗ DIR_PFX: not a PKCS#12 bundle readable without a password. Nothing is sent." >&2; exit 1; }; \
+	printf '%s\n' "$$info" | grep -q '^MAC: sha1,' \
+	  || { echo "✗ DIR_PFX: its MAC is not sha1 (OpenSSL 3 defaults to SHA-256, which the Go SDK does not read): export it again with -legacy. Nothing is sent." >&2; exit 1; }; \
+	printf '%s\n' "$$info" | grep -Eq '^(Shrouded Keybag|Key bag)' \
+	  || { echo "✗ DIR_PFX: no private key inside (the directory run signs with it). Nothing is sent." >&2; exit 1; }; \
+	size=$$(wc -c < "$$pfx" | tr -d ' '); \
+	got=$$($(ORO_SSH) '$(ORO_DIRS) umask 077 && f="$(ORO_STRATUS_DIR_CERT)" && d="$${f%/*}" && mkdir -p "$$d" && t=$$(mktemp "$$d/.dir-client-cert.XXXXXX") && { { cat > "$$t" && chmod 600 "$$t" && mv -f "$$t" "$$f"; } || { rm -f "$$t"; exit 1; }; } && stat -c %s "$$f"' < "$$pfx") \
+	  || { echo "✗ The copy to Orodruin failed: nothing is in place (make orodruin-dir-cert again)." >&2; exit 1; }; \
+	[ "$$got" = "$$size" ] || { echo "✗ The copy on Orodruin is $$got bytes, the local bundle $$size: not the same file. Run make orodruin-dir-cert again, or make orodruin-dir-cert-rm." >&2; exit 1; }; \
+	echo "  ✓ The directory run's PKCS#12 is on Orodruin ($$size bytes, mode 600): make orodruin-stratus-dir, then make orodruin-dir-cert-rm."
+
+orodruin-dir-cert-rm: orodruin-known
+	@test -n "$(ORO_IP)" || { echo "✗ No Orodruin address: nothing to remove from." >&2; exit 1; }
+	@$(ORO_SSH) 'f="$(ORO_STRATUS_DIR_CERT)"; rm -f "$$f" "$${f%/*}"/.dir-client-cert.* && ! test -e "$$f"' \
+	  || { echo "✗ The directory run's PKCS#12 could not be removed from Orodruin: check with make orodruin-ssh." >&2; exit 1; }
+	@echo "  ✓ The directory run's PKCS#12 is removed from Orodruin."
 
 # ── TEN2b (#857) : le tenant de test dédié, un module à part (infra/dir-tenant) ───────────────
 # Son état à lui, appliqué depuis la FENÊTRE B, jamais la A : la session az du tenant dédié (son propre
