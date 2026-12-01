@@ -119,6 +119,10 @@ L'instantané suit Q2 (§6.1) : autonome sans corroboration, plafonné.
   vérifie qu'aucun point d'entrée local de l'agent n'accepte des compteurs.
 - **`StorageBlobLogs`.** Azure Storage écrit l'adresse qu'il voit. Un utilisateur local peut faire un
   vrai envoi, par l'identité de la VM via IMDS. C'est aussi un fait réel, hors de V-01.
+- **Pas la table d'audit** (décision de Jonathan du 01/12, après la mesure de CR17) : ses enregistrements ne
+  se distinguent pas des vrais quand un compte local sans privilège y écrit. Elle n'est jamais une preuve, et
+  une requête qui la lit demande une preuve comme `Syslog`. Pour la 1.0, l'action autonome corroborée est le
+  blocage de l'adresse d'un brute force, prouvé par les flux ; l'isolement sur root reste une carte.
 - **Le plan de contrôle et les identités** ne font jamais agir seul (`_control_plane_decision`,
   `_identity_decision`).
 
@@ -175,10 +179,11 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
 | `ransomware-disk-write` (`Perf`) | exemptée | comme avant (le plafond de la règle, RDW1, la ramène à l'instantané) | aucune requise |
 | `data-exfiltration-blob` (`StorageBlobLogs`) | exemptée | comme avant | aucune requise |
 | `ssh-brute-force` (`Syslog`) | preuve requise | **oui, quand les blobs de flux prouvent la connexion** (SEC-A3f) ; sinon une carte | une connexion établie par 5-tuple, dans les blobs de flux (§3.10, « Livré ») |
-| `sudo-privilege-escalation`, `t1136-001-…`, `auditd-sensitive-root-command`, `t1053-003-…`, `t1070-002-…`, `t1059-004-…` (`Syslog`) | preuve requise | **non** : une carte, d'ici SEC-A3e | l'audit (SEC-A3e) |
+| `sudo-privilege-escalation`, `t1136-001-…`, `auditd-sensitive-root-command`, `t1053-003-…`, `t1070-002-…`, `t1059-004-…` (`Syslog`) | preuve requise | **non** : une carte, pour la 1.0 | aucune pour l'instant : la table d'audit n'est pas une preuve (CR17, 01/12) |
+| une règle qui lit la table d'audit (`EregionAudit_CL`) | preuve requise (01/12) | **non** : une carte | — |
 | plan de contrôle, identités | exemptées | jamais : décision du code, une carte (AL1, C2) | — |
 | une règle du client, une règle proposée | lue par sa forme | seulement sur des tables sûres, dans des formes connues | celle de sa famille |
-| le plancher B3a | — | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | les deux faits par l'audit (SEC-A3e) |
+| le plancher B3a | — | **non** : il propose `isolate_vm` ; un blocage corroboré du modèle part seul à côté | aucune pour la 1.0 : l'isolement sur root reste une carte (01/12) |
 | l'instantané | — | oui, sans preuve : un par VM et par heure (Q2) | — |
 
 ## 3. Le mécanisme
@@ -195,8 +200,8 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
   Sans ce test, la règle de `CLAUDE.md` imposerait un run T1486 et un autre TTP.
 - **Quelles lignes la demandent : par la forme de la requête, en liste blanche, jamais par le nom
   de la règle (Q4).** Une liste fermée de tables qu'un utilisateur local ne peut pas écrire : `Perf`,
-  `StorageBlobLogs`, `NTANetAnalytics`, la table d'audit du canal A, et les tables du plan de
-  contrôle et des identités (déjà jamais autonomes). Une requête est `not_required` seulement si
+  `StorageBlobLogs`, `NTANetAnalytics`, et les tables du plan de contrôle et des identités (déjà jamais
+  autonomes). La table d'audit du canal A en est sortie le 01/12 (CR17, §2.2) : elle n'est jamais une preuve. Une requête est `not_required` seulement si
   les deux conditions tiennent :
   - **une table lue est tout identifiant qui ouvre une expression tabulaire, où qu'il soit** : en
     tête d'une instruction ou d'un pipeline, juste avant un `|`, juste après une `(` qui ouvre un
@@ -272,7 +277,12 @@ Depuis SEC-A3b (#1391), sur une VM en `non_disruptive` : le tableau du modèle d
    quand le statut change : à l'échéance de l'attente (§3.6), `pending` devient `uncorroborated`, et
    la carte passe à `uncorroborated_signal` (`escalations.record`, changement matériel). Une action
    déjà retenue par une garde plus tôt garde son type, et sa raison gagne la phrase de la
-   corroboration, comme le fait la garde de télémétrie.
+   corroboration, comme le fait la garde de télémétrie — **sauf quand la source a dit non**
+   (`uncorroborated`) : la carte devient alors `uncorroborated_signal`, jamais en un clic, quelle que soit la
+   garde qui l'a retenue avant (décision de Jonathan du 01/12, comme ATT1 ; la raison d'avant reste dans le
+   texte, et l'attribution, qui passe après, prime toujours). En défense en profondeur, l'approbation en un
+   clic (`approval.approval_refusal`) refuse toute carte qui porte un verdict `uncorroborated`, quel que soit
+   son type, les cartes écrites avant comprises.
 
 ### 3.3 Ce qu'elle ajoute, et où
 
@@ -522,15 +532,23 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 > - **La mesure du 30/11 (#632, étapes 0 à 4 du §5)** a tranché CR13 : dans les fenêtres de brute force, les
 >   paquets de la VM vers la source font en médiane de 176 à 319 octets ; mais 590 adresses ont des connexions
 >   établies vers le port 22 sans aucun échec dans `Syslog` (des lecteurs de bannière). **Le rapprochement des
->   ports est donc retenu** : le port source du 5-tuple doit être l'un de ceux que sshd a écrits pour cette
->   adresse sur cette VM, relus par une requête du workspace de la règle (`Syslog` de la VM du registre, **les
->   seules lignes d'échec que la règle compte** : `auth`, `Failed password`, `Invalid user`, qui finissent par
->   `from <adresse> port <n>`, dans la fenêtre élargie de 120 s ; jamais un `Accepted`, qui prêterait son port à
->   des échecs forgés au même nom). Aucun port lu : `unknown`.
-> - **Ce que le rapprochement vaut.** Il écarte le lecteur de bannière et le forgeur qui ne regarde pas : il ne
->   change pas la nature de la preuve. Tout compte local lit les ports source des connexions établies de sa
->   VM ; un forgeur qui les regarde peut nommer, au bon port, une adresse vraiment connectée. Ce cas reste
->   ouvert jusqu'à l'audit (`USER_AUTH`, SEC-A3e) ; `never_block` protège les adresses déclarées.
+>   ports est donc retenu, ligne par ligne** (décision de Jonathan du 01/12, constat 3) : au moins **une** des
+>   lignes d'échec que la règle a comptées, **dans sa fenêtre à elle**, doit correspondre par son port **et**
+>   son instant (à 120 s près) à une session établie de l'adresse. Les lignes sont relues par une requête du
+>   workspace de la règle (`Syslog` de la VM du registre, **les seules lignes d'échec que la règle compte** :
+>   `auth`, `Failed password`, `Invalid user`, qui finissent par `from <adresse> port <n>` ; jamais un
+>   `Accepted`, qui prêterait son port à des échecs forgés au même nom), gardées **à la minute**
+>   (`bin(TimeGenerated, 1m)`) : un port n'a jamais l'étendue de lignes de plusieurs fenêtres. Une ligne hors
+>   de la fenêtre de la ligne jugée ne prouve rien. Aucune ligne lue : `unknown`.
+> - **Session par session** (constat 2) : un 5-tuple est coupé en sessions (un `B` en ouvre une, un `E` la
+>   ferme) ; seule une session qui a un enregistrement dans la fenêtre compte, et elle passe les seuils sur ses
+>   propres comptes — jamais une session plus ancienne sur le même port source.
+> - **Ce que le rapprochement vaut.** Il écarte le lecteur de bannière : une session qui ne correspond à aucune
+>   ligne d'échec, par son port et son instant, ne prouve rien. Il ne change pas la nature de la preuve : les
+>   flux disent qu'une adresse a parlé à sshd, pas qu'elle a échoué. La limite qui reste : un forgeur qui lit
+>   les ports source des connexions établies de sa VM peut nommer, au bon port et au bon moment, une adresse
+>   vraiment connectée. `never_block` protège les adresses déclarées ; ce cas reste ouvert (la table d'audit
+>   n'est pas une preuve, CR17).
 > - **Les seuils** : au moins 2 paquets et une taille moyenne d'au moins 75 octets dans chaque sens, déclarables
 >   (`vm_mean_bytes`, `peer_mean_bytes`, entre 75 et 1500 : jamais sous une poignée de main). **Les deux sont à
 >   confirmer par M1b** : le 30/11 n'a mesuré que les vraies connexions (côté VM, des médianes de 176 à 319

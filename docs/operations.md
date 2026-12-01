@@ -3494,8 +3494,8 @@ compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
      sources:
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
-       # - kind: audit             # avec SEC-A3e, après l'étape 5 du §5 (le canal d'audit appliqué)
-       #   table: EregionAudit_CL
+       # pas de source `audit` pour la 1.0 : la table d'audit n'est pas une preuve
+       # (mesure CR17, décision de Jonathan du 01/12)
    ```
 
    Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
@@ -8718,6 +8718,10 @@ de Log Analytics au-delà de quelques milliers).
 ---
 
 ## Le canal d'audit au banc (SEC-A3d, #1372)
+
+> **Depuis le 01/12** (la mesure de CR17, décision de Jonathan) : la table `EregionAudit_CL` n'est jamais une
+> preuve. Une requête qui la lit demande une preuve, comme `Syslog` (`glorfindel/corroboration_query.py`). Le
+> canal reste une collecte ; pour la 1.0, l'isolement sur root reste une carte.
 
 **Pourquoi** ([`design/corroboration.md`](design/corroboration.md), §2.3, Q1). Les lignes d'AUD1 vont à
 `Syslog` par `audisp-syslog`, et tout utilisateur local y écrit sous la même étiquette (`logger`) : elles ne

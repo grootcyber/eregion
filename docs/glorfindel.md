@@ -420,7 +420,8 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
 
 - **Quelles lignes la demandent** : par la forme de la requête de la règle, jamais par son nom
   (`glorfindel/corroboration_query.py`, Q4). Une requête qui ne lit que `Perf`, `StorageBlobLogs`,
-  `NTANetAnalytics`, la table d'audit (`EregionAudit_CL`), le plan de contrôle ou les identités, dans des
+  `NTANetAnalytics`, le plan de contrôle ou les identités — jamais la table d'audit (`EregionAudit_CL`), qui
+  n'est pas une preuve depuis CR17 (décision de Jonathan du 01/12) —, dans des
   opérateurs et des fonctions d'une liste fermée, est `not_required` ; `Syslog`, une table inconnue, une
   sous-requête (`in (Syslog | …)`, `toscalar(…)`), une fonction du workspace, `search`, `externaldata`,
   `mv-apply`, une règle du client ou proposée : une preuve requise. Lecture statique, avant toute requête.
@@ -439,7 +440,10 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   approuvable en un clic, aucune source déclarée comprise) et `uncorroborated_signal` (une source vivante a dit
   non, ou un verdict sur une autre VM ou une autre adresse que la cible : jamais en un clic,
   ni par la console, ni par la file signée, ni par `approval.py`). Une décision déjà retenue par une
-  garde plus tôt garde sa carte, et sa raison gagne la phrase de la corroboration.
+  garde plus tôt garde sa carte, et sa raison gagne la phrase de la corroboration — **sauf quand la source a
+  dit non** : la carte devient `uncorroborated_signal`, jamais en un clic, quelle que soit la garde d'avant
+  (décision du 01/12, comme ATT1 ; l'attribution prime toujours). `approval.approval_refusal` refuse aussi
+  toute carte qui porte un verdict `uncorroborated`, quel que soit son type (mutants M8942, M8943).
 - **L'instantané** (Q2) reste autonome sans preuve, plafonné : un par VM et par heure
   (`~/.glorfindel/corroboration_snapshots.json`, jamais écrit en dry-run), les suivants retenus et dits — sur
   le chemin du code aussi (PRT2 : la raison du cycle y reste celle du chemin du code, le plafond dit dans la
@@ -538,24 +542,26 @@ dépendance nouvelle.
      (« the account of the flows written from a VM: … ») — mutant M4587 ;
   2. **les cartes réseau de la VM du registre** : chaque adresse privée de chaque carte, et sa MAC (son blob) —
      jamais `Computer` ni `HostIP` de la ligne (mutant M4534) ;
-  3. **les ports que sshd a écrits** : une requête du workspace de la règle, `Syslog` de cette VM, **les seules
-     lignes d'échec que la règle compte** (`auth`, `Failed password`, `Invalid user` ; jamais un `Accepted`,
-     qui prêterait son port à des échecs forgés), qui finissent par `from <adresse> port <n>`, dans les
-     fenêtres (CR13, mesuré au banc le 30/11 : 590 adresses avaient des connexions établies vers le port 22
-     sans aucun échec, des lecteurs de bannière). Aucun port lu : `unknown`. Le rapprochement écarte le lecteur
-     de bannière et le forgeur qui ne regarde pas, rien de plus : tout compte local lit les ports source des
-     connexions établies de sa VM ; « une adresse vraiment connectée, nommée par une ligne forgée » reste
-     ouvert jusqu'à l'audit (SEC-A3e) ;
+  3. **les lignes d'échec que sshd a écrites** : une requête du workspace de la règle, `Syslog` de cette VM,
+     **les seules lignes d'échec que la règle compte** (`auth`, `Failed password`, `Invalid user` ; jamais un
+     `Accepted`, qui prêterait son port à des échecs forgés), qui finissent par `from <adresse> port <n>`,
+     gardées à la minute (CR13, mesuré au banc le 30/11 : 590 adresses avaient des connexions établies vers le
+     port 22 sans aucun échec, des lecteurs de bannière). Aucune ligne dans la fenêtre de la ligne jugée :
+     `unknown`. Le rapprochement écarte le lecteur de bannière ; un forgeur qui lit les ports source des
+     connexions établies de sa VM peut encore nommer une adresse vraiment connectée — ouvert (la table d'audit
+     n'est pas une preuve, CR17) ;
   4. **les blobs** de chaque heure des fenêtres, de chaque carte, sur le seul compte déclaré (par son id de
      ressource), **leurs blocs nouveaux seulement** (un `Range` depuis la fin du dernier enregistrement lu ; un
      blob inchangé, 304) ; bornés en octets (16 Mio un blob, 64 Mio une lecture), en enregistrements, en pages
      de listage et en blobs ;
   5. **le test de vie** (CR6) : aucun enregistrement des cartes de la VM depuis `silent_s` (600 s par défaut) :
      la source est muette, `unknown`.
-- **Le critère** (§3.10) : un même 5-tuple, de l'adresse de la ligne vers le port 22 d'une adresse du registre,
-  TCP, entrant, autorisé (un état `D`, un autre port : rien, mutant M4586), avec un enregistrement dans la
-  fenêtre (élargie de 120 s de chaque côté), son port source écrit par sshd, et **plus qu'une poignée de main
-  dans chaque sens** : au moins 2 paquets, et une taille moyenne d'au moins `vm_mean_bytes` de la VM vers
+- **Le critère** (§3.10) : **une session** d'un 5-tuple (un `B` l'ouvre, un `E` la ferme — mutant M8946), de
+  l'adresse de la ligne vers le port 22 d'une adresse du registre, TCP, entrant, autorisé (un état `D`, un
+  autre port : rien, mutant M4586), avec un enregistrement dans la fenêtre (élargie de 120 s de chaque côté),
+  **appariée à une ligne d'échec de la fenêtre de la ligne jugée, par son port et son instant, à 120 s près**
+  (décision du 01/12 ; mutants M8944, M8945), et **plus qu'une poignée de main dans chaque sens, sur ses propres
+  comptes** : au moins 2 paquets, et une taille moyenne d'au moins `vm_mean_bytes` de la VM vers
   l'adresse et `peer_mean_bytes` de l'adresse vers la VM (75 octets par défaut : un SYN seul, des SYN-ACK
   retransmis, des RST en nombre font 40 à 74 octets — mutant M4583). Les seuils se relèvent dans la déclaration,
   jamais sous 75. **Les deux sont à confirmer par M1b** (la distribution des sondes) : le 30/11 n'a mesuré que
