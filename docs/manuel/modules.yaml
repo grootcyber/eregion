@@ -4403,6 +4403,15 @@ briques:
     lots: [FLK7]
     issue: 1345
 
+  - id: s-tests-cd-sante-charge
+    composant: socle
+    poste: s-prouver
+    nom: "The host CD tests under runner load: a simulated rules check reports its result when the fake command finishes; Docker keeps its last complete state if a check is cut; the deliberate timeout still exercises the CD's cutoff"
+    etat: main
+    release: "0.7"
+    lots: [FLK8]
+    issue: 1452
+
   - id: s-mutants-sortie-anglaise
     composant: socle
     poste: s-prouver

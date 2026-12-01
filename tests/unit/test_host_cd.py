@@ -60,7 +60,10 @@ args = sys.argv[1:]
 with open(os.environ["FAKE_DOCKER_LOG"], "a") as f:
     f.write(" ".join(args) + "\n")
 def save():
-    state_p.write_text(json.dumps(st))
+    # docker exec can be killed by the CD while it records a call. Keep the last complete state.
+    tmp = state_p.with_name(f"{state_p.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(st))
+    os.replace(tmp, state_p)
 def now_ns():
     # FL1: the agent's clock (CLOCK), never the kernel's; H1d: set back by FAKE_CLOCK_STEP's ns.
     step = Path(os.environ["FAKE_CLOCK_STEP"])
@@ -201,15 +204,25 @@ elif cmd == "compose":
 # read) and for the tests that set it back on purpose (FAKE_CLOCK_BACK_S). The fake watch beats
 # as the real one, by a rename: at its start, then at each look of the health (a real watch beats
 # about every minute). On H0, the agent runs unchanged: only these tests inject the clock.
-# Everything else (the module) is run as on H0: `python eregion_cd.py <mode>`, its __file__, its
-# sys.argv, its exit code.
+# The launcher also makes fake rule checks wait for the child's result. The module still runs
+# as a script with its own __file__, sys.argv and exit code.
 CLOCK = r'''"""The CD as on H0, its time.time() and time.time_ns() on FAKE_CLOCK_BASE_NS + CLOCK_MONOTONIC (FL1),
 set back by what FAKE_CLOCK_STEP holds (ns), when it holds anything (H1d)."""
-import os, runpy, sys, time
+import os, runpy, subprocess, sys, time
 from pathlib import Path
 base, step = int(os.environ["FAKE_CLOCK_BASE_NS"]), Path(os.environ["FAKE_CLOCK_STEP"])
 time.time_ns = lambda: base + time.monotonic_ns() - (int(step.read_text()) if step.exists() else 0)
 time.time = lambda: time.time_ns() / 1e9
+
+run = subprocess.run
+def run_on_fake_host(args, **kwargs):
+    # A fake rules result is ready when the child exits, regardless of runner scheduling.
+    # Keep the real cutoff for the test that deliberately hangs the fake check.
+    if args[:2] == ["docker", "exec"] and not os.environ.get("FAKE_REAL_RULES_TIMEOUT"):
+        kwargs.pop("timeout", None)
+    return run(args, **kwargs)
+
+subprocess.run = run_on_fake_host
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 '''
@@ -2290,11 +2303,20 @@ def test_rules_without_an_answer_are_said_never_a_rollback(h0):
 def test_a_check_that_never_ends_is_cut_said_and_the_release_kept(h0):
     import time
     started = time.monotonic()
-    res = h0.run(FAKE_RULES_SLEEP="20", EREGION_CD_RULES_MARGIN_S="0.5")
+    res = h0.run(FAKE_RULES_SLEEP="20", FAKE_REAL_RULES_TIMEOUT="1", EREGION_CD_RULES_MARGIN_S="0.5")
     assert time.monotonic() - started < 15                    # cut at its budget, never waited for
     assert res.returncode == 0, res.stdout + res.stderr
+    assert "Rules (after the switch): stopped after 1 s" in res.stdout
     assert h0.running() == {"v0.4.0"} and len(_execs(h0)) == 2
     assert "unverified" in _desc(_titled(h0, "⚠️")[0])
+
+
+def test_a_slow_fake_check_still_reports_its_rule_result(h0):
+    out = _rules(_rule("sudo-root", "unproven", "partial", "x", "RuntimeError"))
+    res = h0.run(FAKE_RULES_OUT=out, FAKE_RULES_RC="3", FAKE_RULES_SLEEP="1.2")
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
+    assert "“sudo-root”" in _desc(_titled(h0, "⚠️")[0])
 
 
 def test_a_release_from_before_h2_is_kept_its_rules_unproven(h0):
