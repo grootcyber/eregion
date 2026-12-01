@@ -8897,7 +8897,9 @@ détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT
 et l'env hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel,
 `EREGION_STRATUS_*` de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
 `EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`), puis `make orodruin-push` (ou `orodruin-push-dev`) les
-pose sur Orodruin.
+pose sur Orodruin. Une phase qui échoue dit la cause donnée par Stratus : son stderr, sinon son stdout,
+où Stratus écrit l'erreur de Terraform (SPE1, #1457), ses 600 derniers caractères — plus besoin de
+rejouer la phase pour la lire.
 
 **Le PKCS#12 sur Orodruin, puis retiré (TEN2c).** Avant le run, **fenêtre A** (Orodruin est dans le
 tenant réel ; `ORO_SSH_FINGERPRINT` posée, comme pour toute commande vers Orodruin) :
