@@ -4239,6 +4239,15 @@ briques:
     lots: [FLK7]
     issue: 1345
 
+  - id: s-tests-fragment-par-nom
+    composant: socle
+    poste: s-prouver
+    nom: "No test opens a fragment of changes/ by its name: the release removes them, and one did, failing the 0.7.1's version; a lot's entry is read wherever it is, its fragment then the CHANGELOG"
+    etat: main
+    release: "0.7"
+    lots: [REL071]
+    issue: 1408
+
   - id: s-machine-aucun-nsg
     composant: socle
     poste: s-prouver
