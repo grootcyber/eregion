@@ -163,7 +163,7 @@ ORDER_STALE_S = 5.0
 ORDER_AGE_S = 120.0
 
 CRITICAL, GRAVE, LOW = 0, 1, 2
-_CLASS_WORD = {CRITICAL: "critique", GRAVE: "grave", LOW: "basse"}
+_CLASS_WORD = {CRITICAL: "critical", GRAVE: "high", LOW: "low"}
 # B3a's pair: both confirmed on a VM, its floor proposes isolate_vm whatever the model chose.
 _FLOOR_PAIR = frozenset({"login_after_brute_force", "root_elevation"})
 
@@ -418,8 +418,8 @@ class DecisionQueue:
     def _said(self, dropped) -> None:
         if dropped is not None and self._on_drop is not None:
             self._on_drop(dropped[2], (
-                f"la file de cette VM tient déjà {self._max} détections : celle-ci, de gravité "
-                f"{_CLASS_WORD.get(dropped[0], dropped[0])}, en sort sans décision du modèle"))
+                f"This VM's queue already holds {self._max} detections: this one, of severity "
+                f"{_CLASS_WORD.get(dropped[0], dropped[0])}, was dropped without a model decision"))
 
     def put(self, item: tuple) -> bool:
         """False when the item did not enter (the queue full, and it is no graver)."""
@@ -531,9 +531,9 @@ class DecisionGate:
             del seen[a]
         if addr in seen or len(seen) < CRITICAL_ADDRESSES:
             return ""
-        return (f"{len(seen)} adresses distinctes ont déjà eu une décision du modèle sur cette VM pour une "
-                f"compromission dans les {int(self.window_s)} s (au plus {CRITICAL_ADDRESSES}) : celle-ci "
-                "est nommée sur la carte, sans appel")
+        return (f"{len(seen)} distinct addresses already received a model decision for a compromise on this VM "
+                f"in the past {int(self.window_s)} s (limit {CRITICAL_ADDRESSES}): this address is listed on the "
+                "card without a model call")
 
     def _admitted(self, data: dict, key: tuple, now: float) -> None:
         if key[2] == CRITICAL:
@@ -742,9 +742,9 @@ class DecisionGate:
                 at = self._decided.get(key)
                 if at is not None and now - at < self.window_s:
                     return "dedup", (
-                        f"dédoublonnée : la règle {key[1]} a déjà eu une décision du modèle sur cette "
-                        f"VM il y a {int(now - at)} s, pour une détection de même gravité (une par "
-                        f"fenêtre de {int(self.window_s)} s)"), 0
+                        f"Duplicate detection: rule {key[1]} already received a model decision on this VM "
+                        f"{int(now - at)} s ago for a detection of the same severity "
+                        f"(one per window of {int(self.window_s)} s)"), 0
                 if cls == CRITICAL:
                     why = self._address_refused(data, key, now)
                     if why:
@@ -774,16 +774,16 @@ class DecisionGate:
                 ordered = cls != LOW and not exercise
                 rank, first = self._rank(ident, cls, order, now) if ordered else ((), now)
                 if full:
-                    what = ("proposition de règle non faite (plafond) : relancer le scénario — "
+                    what = ("Rule proposal skipped (limit reached): rerun the scenario — "
                             if data.get("event") == "detection_missed" else "")
                     # PRT1: an attack the monitoring missed is never a card — it waits, in its class.
                     waits = cls != LOW or data.get("event") == "detection_timeout"
                     if ordered:
                         self._waits(ident, rank, first, now + self._room_in(now))     # PRT3: ranked
                     return ("wait" if waits else "ceiling"), (
-                        f"{what}plafond des appels au modèle atteint ({n} dans la dernière minute, "
-                        f"décisions en cours comprises, dont {low} de gravité basse ; celle-ci en réserve "
-                        f"{reserve} ; au plus {limit} pour une détection de gravité {_CLASS_WORD[cls]})"), 0
+                        f"{what}Model call limit reached ({n} in the past minute, "
+                        f"including decisions in progress, of which {low} are low severity; this detection reserves "
+                        f"{reserve}; limit {limit} for a detection of severity {_CLASS_WORD[cls]})"), 0
                 if ordered and (ahead := self._ahead(ident, rank, now)):
                     self._waits(ident, rank, first, now + ORDER_RECHECK_S)
                     return "order", (
@@ -828,11 +828,11 @@ class DecisionGate:
 _SEEN_LOCK = threading.Lock()
 # (vm, rule, source) → the latest detections without a decision, and the count of each reason.
 _SEEN: dict[tuple, tuple[deque, dict]] = {}
-_KIND_WORD = {"dedup": "dédoublonnées", "same_pass": "même passe", "ceiling": "au-delà du plafond",
-              "full": "file pleine", "addresses": "adresses au-delà du plafond",
+_KIND_WORD = {"dedup": "duplicates", "same_pass": "same pass", "ceiling": "over the limit",
+              "full": "queue full", "addresses": "addresses over the limit",
               # PRT2: the budget in dollars (glorfindel/model_budget.py).
-              "budget": "au-delà du budget du réel", "exercise_budget": "exercice en pause (budget)",
-              "provider_limit": "limite du fournisseur",
+              "budget": "over the budget for real detections", "exercise_budget": "exercise paused (budget)",
+              "provider_limit": "provider limit",
               # PRT3b: an exercise held by its part of the minute, the real's kept.
               "exercise_share": "exercise beyond its part of the ceiling"}
 
@@ -869,32 +869,30 @@ def row_labels(row: dict) -> tuple[list[str], int]:
     except (TypeError, ValueError):
         total = len(omitted)
     if total > len(labels):
-        labels.append(f"… et {total - len(labels)} ligne(s) de plus")
+        labels.append(f"… and {total - len(labels)} more line(s)")
     return labels, total
 
 
 _UNDECIDED_STEPS = (
-    "Lire les lignes que la carte nomme : chacune est une détection que le modèle n'a pas vue.",
-    "Une rafale de lignes forgées par un compte local de la VM se dédoublonne ainsi : "
-    "chercher qui les écrit, et la vraie détection parmi elles.",
-    "Agir à la main si l'une d'elles le demande : aucune action ne part seule d'une "
-    "détection non décidée, et cette carte n'en propose aucune.",
+    "Read the lines listed on the card: each is a detection the model did not see.",
+    "A burst of lines forged by a local VM account is deduplicated this way: "
+    "identify who wrote them and find the real detection among them.",
+    "Act manually if any detection requires it: an undecided detection triggers no automatic action, "
+    "and this card proposes none.",
 )
 # PRT1: a rule proposal beyond the ceiling is not made, and nothing asks for it again.
 _MISSED_STEPS = (
-    "Aucune règle n'a été proposée : le plafond des appels au modèle était atteint, et rien ne "
-    "redemande la proposition.",
-    "Relancer le scénario de l'exercice quand la watch est plus calme : sa détection manquée "
-    "redemandera une proposition de règle.",
-    "Ou écrire la règle à la main dans la couche du client, pour la technique que la carte nomme.",
+    "No rule was proposed: the model call limit was reached, and nothing retries the proposal.",
+    "Rerun the exercise scenario when the watch is quieter: its missed detection will request a rule proposal again.",
+    "Or write the rule manually in the client layer for the technique listed on the card.",
 )
 # PRT2: a detection the budget in dollars, or the provider's limit, kept from the model.
 _BUDGET_STEPS = (
-    "Lire la détection : le modèle ne l'a pas vue, son budget du jour (ou la limite du fournisseur) "
-    "est atteint ; aucune action n'en est partie.",
-    "Agir à la main si elle le demande. Le budget se remet à zéro à minuit UTC ; le relever se fait "
-    "par les variables GLORFINDEL_MODEL_* et un redémarrage de la watch (docs/operations.md).",
-    "Un exercice en pause reprend avec le budget du jour suivant ; le réel n'attend jamais un exercice.",
+    "Read the detection: the model did not see it because the daily budget or provider limit was reached. "
+    "No action was taken.",
+    "Act manually if the detection requires it. The budget resets at midnight UTC. To raise it, set the "
+    "GLORFINDEL_MODEL_* variables and restart the watch (docs/operations.md).",
+    "A paused exercise resumes with the next day's budget. Real detections never wait for an exercise.",
 )
 _BUDGET_KINDS = ("budget", "exercise_budget", "provider_limit")
 # PRT3b: an exercise held by its part of the minute — said once an episode.
@@ -961,9 +959,9 @@ def record_undecided(data: dict, kind: str, why: str, *, dry_run: bool = False) 
     if dry_run:
         return ""
     reason = (
-        f"Détection non décidée par le modèle — {why}. Aucune action, ni enquête : triage humain. "
-        f"Règle {rule or '(sans règle)'}, technique {data.get('ttp') or '?'}. Depuis le démarrage "
-        f"de la watch : {said}. Les plus récentes : " + " · ".join(named))
+        f"Detection without a model decision — {why}. No action or investigation: human triage. "
+        f"Rule {rule or '(no rule)'}, technique {data.get('ttp') or '?'}. Since the watch started: {said}. "
+        "Most recent: " + " · ".join(named))
     from glorfindel import escalations
     return escalations.record(
         signal_id=str(data.get("signal_id") or ""),

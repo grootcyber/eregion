@@ -236,8 +236,8 @@ class QueueWatch:
                             self._said.add(key)
                             with self._lock:
                                 self.refused["malformed"] += 1
-                            self.say(f"file d'actions : {service}/queue/{e.name[:60]!r} n'est pas une demande "
-                                     "(son nom n'est pas son nonce) : jamais lue")
+                            self.say(f"Action queue: {service}/queue/{e.name[:60]!r} is not a request "
+                                     "(its name differs from its nonce): never read")
                         continue
                     if (service, stem) in self._judged:
                         continue
@@ -258,11 +258,11 @@ class QueueWatch:
                 try:
                     out.append(self.judge(service, path, now or datetime.now(timezone.utc)))
                 except Exception as exc:   # a request never stops the queue
-                    self.say(f"file d'actions : {service}/{path.name} — erreur {type(exc).__name__}: {exc}")
+                    self.say(f"Action queue: {service}/{path.name} — error {type(exc).__name__}: {exc}")
         try:
             self.status(now or datetime.now(timezone.utc))
         except Exception as exc:
-            self.say(f"file d'actions : statut non écrit ({exc})")
+            self.say(f"Action queue: status write failed ({exc})")
         return out
 
     def judge(self, service: str, path: Path, now: datetime) -> dict:
@@ -331,7 +331,7 @@ class QueueWatch:
             try:
                 self._take(item)
             except Exception as exc:            # a worker never dies on one request
-                self.say(f"file d'actions : exécution en erreur — {type(exc).__name__}: {exc}")
+                self.say(f"Action queue: execution failed — {type(exc).__name__}: {exc}")
             finally:
                 with self._lock:
                     self._running -= 1
@@ -369,7 +369,7 @@ class QueueWatch:
     def _refuse(self, service: str, request_id: str, req, refused: aq.Refused, now: datetime) -> dict:
         with self._lock:              # the relève and the workers both refuse: never a count lost
             self.refused[refused.code] += 1
-        self.say(f"file d'actions : {service} {request_id[:8]} refusée — {refused.code} : {refused.reason}")
+        self.say(f"Action queue: {service} {request_id[:8]} refused — {refused.code}: {refused.reason}")
         if refused.critical or refused.code == "seen_store_unavailable":
             self._card(service, refused, now)
         return self._receipt(service, request_id, "refused", request=req, code=refused.code,
@@ -388,21 +388,21 @@ class QueueWatch:
         try:
             from glorfindel import escalations
             if critical:
-                reason = (f"File d'actions de {service} : une demande refusée ({refused.code} — "
-                          f"{refused.reason[:300]}). Quelqu'un écrit dans la file de ce service sans être lui, ou "
-                          "la rejoue : examiner l'hôte (qui écrit runs/" + service + "/queue/), la clé épinglée "
-                          "(EREGION_QUEUE_KEYS) et la clé du service. Aucune action n'est prise.")
+                reason = (f"Action queue for {service}: request refused ({refused.code} — "
+                          f"{refused.reason[:300]}). Someone else is writing to this service's queue or replaying "
+                          f"a request: inspect the host (who writes to runs/{service}/queue/), the pinned key "
+                          "(EREGION_QUEUE_KEYS) and the service key. No action is taken.")
                 etype, severity = "queue_tampered", "critical"
             else:
-                reason = (f"File d'actions : le registre de la watch ne se lit ou ne s'écrit pas "
-                          f"({refused.reason[:300]}) — aucune demande n'est prise tant qu'il ne se tient pas "
+                reason = (f"Action queue: the watch ledger cannot be read or written "
+                          f"({refused.reason[:300]}) — requests are suspended until the ledger is available "
                           "(~/.eregion/watch-queue/).")
                 etype, severity = "queue_unavailable", "high"
             escalations.record(signal_id=f"queue-{service}-{refused.code}", resource_id=f"~/runs/{service}/queue",
                                action="none", escalation_type=etype, reason=reason, severity=severity,
                                source="real")
         except Exception as exc:
-            self.say(f"file d'actions : carte non écrite ({exc})")
+            self.say(f"Action queue: card write failed ({exc})")
 
     # ── CFG5: a request of the configuration (glorfindel/config_requests.py) ─────────
 
@@ -493,7 +493,7 @@ class QueueWatch:
             ctx.update(ip=block["ip"], block_rid=block.get("resource_id") or rid, scoped=block.get("scoped", True))
         # Step 11, the guards of the gesture.
         if not approval.in_perimeter(rid):
-            raise _Guard(f"{vm[:64]!r} n'est pas une VM du périmètre de la watch")
+            raise _Guard(f"{vm[:64]!r} is not a VM in the watch scope")
         if card is not None and req.verb != "reset":
             why = approval.approval_refusal(card, vm, dated=proposal["issued_at"], now=now)
             if why:
@@ -505,7 +505,7 @@ class QueueWatch:
         if req.verb == "block_ip":
             ip = proposal["ip"] or req.ip
             if not ip:
-                raise _Guard("la carte ne porte pas l'adresse : la nommer (ip)")
+                raise _Guard("the card has no address: specify ip")
             ip, why = approval.address_refusal(ip)
             if why:
                 raise _Guard(why)
@@ -521,9 +521,9 @@ class QueueWatch:
             ctx.update(vault=vault, vault_rg=vault_rg)
         elif req.verb == "promote_block":
             if req.scope not in ("", "vm"):
-                raise _Guard(f"une promotion part d'un blocage de la VM (scope vm), pas {req.scope[:20]!r}")
+                raise _Guard(f"promotion requires a VM block (scope vm), got {req.scope[:20]!r}")
             if ctx["scoped"] is False:
-                raise _Guard(f"{ctx['ip']} est déjà bloquée pour tout le sous-réseau")
+                raise _Guard(f"{ctx['ip']} is already blocked across the subnet")
         return ctx
 
     # ── The execution ────────────────────────────────────────────────────────────────
@@ -538,13 +538,13 @@ class QueueWatch:
         except Exception as exc:
             state, result, verification = "failed", None, None
             reason = f"{type(exc).__name__}: {str(exc)[:300]}"
-        self.say(f"file d'actions : {service} {req.verb} sur {_vm(req.resource_id)} → {state}"
+        self.say(f"Action queue: {service} {req.verb} on {_vm(req.resource_id)} → {state}"
                  + (f" ({reason[:200]})" if reason else ""))
         try:
             return self._receipt(service, req.id, state, request=req, result=result,
                                  verification=verification, reason=reason)
         except Exception as exc:
-            self.say(f"file d'actions : reçu {req.id[:8]} non écrit ({exc})")
+            self.say(f"Action queue: receipt {req.id[:8]} write failed ({exc})")
             return {}
 
     def _settle(self, card) -> None:
@@ -555,10 +555,10 @@ class QueueWatch:
             return
         try:
             from glorfindel import escalations
-            escalations.resolve(card["id"], note="exécutée par la file d'actions (FS1b)")
+            escalations.resolve(card["id"], note="executed by the action queue (FS1b)")
         except Exception as exc:
-            self.say(f"file d'actions : carte {str(card.get('id'))[:8]} non réglée ({type(exc).__name__}: "
-                     f"{str(exc)[:200]}) — l'action est faite, la carte reste ouverte")
+            self.say(f"Action queue: card {str(card.get('id'))[:8]} could not be resolved ({type(exc).__name__}: "
+                     f"{str(exc)[:200]}) — the action completed and the card remains open")
 
     def _check(self, req, card, action: str, result, ip: str = "") -> dict:
         """``approval.verify_approved``; a card ``verification_failed`` it leaves bears the request's
@@ -677,7 +677,7 @@ class QueueWatch:
             self.poll()
         except Exception as exc:
             try:
-                self.say(f"file d'actions : passage en erreur — {type(exc).__name__}: {exc}")
+                self.say(f"Action queue: poll failed — {type(exc).__name__}: {exc}")
             except Exception:
                 pass
 
@@ -728,9 +728,9 @@ def hold_the_queue(directory=None) -> int:
             other = ""
         os.close(fd)
         raise SecondWatch(
-            f"une autre watch relève déjà la file d'actions de ce HOME ({directory / WATCH_LOCK}"
-            + (f", pid {other[:12]}" if other.isdigit() else "") + ") : deux watches sur les mêmes "
-            "registres doublent les actions — arrêter l'autre (make glorfindel-stop), puis relancer") from None
+            f"another watch is already polling the action queue for this HOME ({directory / WATCH_LOCK}"
+            + (f", pid {other[:12]}" if other.isdigit() else "") + "): two watches using the same ledgers duplicate actions. "
+            "Stop the other watch with `make glorfindel-stop`, then restart") from None
     except BaseException:
         os.close(fd)
         raise
@@ -751,16 +751,16 @@ def start(connector, signer_of, *, say=print, root=None) -> QueueWatch | None:
         return None
     signer = signer_of()
     if signer is None:
-        say("File d'actions : la clé de la watch est indisponible — la file n'est pas relevée")
+        say("Action queue: the watch key is unavailable — polling disabled")
         return None
     hold = hold_the_queue()
     pins, wrong = aq.pinned_keys()
     # FS1c: the start says each key that is missing or wrong — the same words as host_env.py --check.
     for line in aq.pin_problems(pins, wrong):
-        say(f"File d'actions : {line}")
+        say(f"Action queue: {line}")
     q = QueueWatch(signer, connector, root=root, pins=pins, pin_errors=wrong, say=say)
     q._hold = hold
     q.start()
-    say(f"File d'actions relevée : runs/console/queue, runs/bot/queue → runs/glorfindel/queue "
-        f"({'lecture seule' if q.read_only else 'écriture'})")
+    say(f"Polling action queues: runs/console/queue, runs/bot/queue → runs/glorfindel/queue "
+        f"({'read-only' if q.read_only else 'write'})")
     return q
