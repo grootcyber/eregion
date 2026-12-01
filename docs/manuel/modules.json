@@ -2350,6 +2350,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-titre-carte-watch",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The console API serves each watch-card title from the catalog shared with Discord",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "WTH1b"
+   ],
+   "issue": 1424,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-commandes-groupe-nom",
    "composant": "glorfindel",
    "poste": "g-agir",

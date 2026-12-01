@@ -387,6 +387,9 @@ Après I1F, AL1, C2 et A3 (27/10) :
   la détection : la décision reste à juger. Aucune autre carte n'en montre (`to_judge` ne le porte que
   sur une carte d'exercice). Textes échappés (`_attr`), actions dans `ACTIONS` (`confirmProposed`,
   `refuseProposed` et leurs variantes de la carte ouverte).
+- **Le titre d’une carte de la watch** (WTH1b, #1424) vient de `escalations.WATCH_TITLES`, que lit aussi
+  le bot Discord. `/api/state` et `/api/to-judge` ajoutent `title` aux cartes des types du catalogue. La
+  console échappe ce titre à l’affichage et se replie sur le libellé du type si le champ manque.
 - **Une carte sans fuseau reste dans TO JUDGE** (VP1c, #920 ; `docs/observation.md`) : `/api/to-judge`
   la garde quelle que soit la période, en tête, `time_unreadable: true` ; la ligne dit « ⚠ time
   unreadable — judge it all the same » (`_UNTIMED` en titre) et ne la date pas. Tout âge que la page

@@ -329,9 +329,7 @@ _EXERCISE_BREAKER_LABEL = ("action breaker of the exercises tripped (the disrupt
                            "suspended: campaigns, drills, faults)")
 
 
-# WTH1 (#1401): the title of a card of the watch (about no resource: `resource_id` empty, the console's `_isWatchCard`)
-# where the bot posts it — the console's own (glorfindel.js `_ESC_TITLES`), to the byte: two literals, one truth, held
-# by tests/unit/test_bot_watch_thread.py. A title served with the card, read by both, is for later (WTH1's fragment).
+# WTH1b (#1424): the Discord bot's watch-card titles, also served with each matching console card.
 # The action breaker's alert keeps its label for a title: it says its perimeter, the exercises' or the fleet's (DJA1b).
 WATCH_TITLES = {
     "model_budget_tripped": "Model breaker tripped",
