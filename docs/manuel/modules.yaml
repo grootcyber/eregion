@@ -884,6 +884,16 @@ briques:
     issue: 1060
     doc: docs/glorfindel.md
 
+  - id: g-budget-bornes-demarrage
+    composant: glorfindel
+    poste: g-decider
+    nom: "The model budget's count written at the watch's start, with the bounds in force: the console never says “limit unknown” until the first call; a count that does not read is never written, the breaker never reopened by a start"
+    etat: main
+    release: "0.7"
+    lots: [LIM1]
+    issue: 1426
+    doc: docs/operations.md
+
   - id: g-disjoncteur-dollars
     composant: glorfindel
     poste: g-porte

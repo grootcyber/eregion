@@ -841,3 +841,46 @@ def test_what_the_model_reads_back_of_the_code_s_path_is_unchanged(tmp_path):
     assert "budget du modèle épuisé, le budget du réel : 5.40 $ comptés" in lines["grave"]
     assert "limite du fournisseur du modèle (Rate limit reached for requests)" in lines["ordinary"]
     assert {k: hashlib.sha256(v.encode()).hexdigest() for k, v in lines.items()} == CODE_PATH_LINE_SHA256
+
+
+# ── LIM1 (#1426; the 0.7.1 on Imladris: « limit unknown » until the watch's first call) ─────────────────────────
+
+def _old_count(tmp_path, **over) -> dict:
+    """The day's count as a watch of before GRD1 wrote it: no `limits`."""
+    raw = {"version": 1, "day": "2026-11-18", "spent": {"real": 0.53, "real/rest": 0.53}, "calls": {"real": 9},
+           "unknown": {}, "tripped": {}, **over}
+    (tmp_path / "model_budget.json").write_text(json.dumps(raw))
+    return raw
+
+
+def test_a_count_without_its_bounds_is_written_with_them_at_the_start(tmp_path):
+    """M8973: the count of a watch of before written again only at its first call — the console said « limit
+    unknown » meanwhile. Written at the start: the bounds in force, the count identical."""
+    before = _old_count(tmp_path)
+    _ledger(tmp_path)
+    after = json.loads((tmp_path / "model_budget.json").read_text())
+    assert after["limits"] == {"real": mb.REAL_USD, "exercise": mb.EXERCISE_USD, "campaign": mb.CAMPAIGN_USD}
+    assert {k: after[k] for k in before} == before                                   # nothing counted, nothing lost
+    first = tmp_path / "first"                                                      # a first start: today's, from zero
+    _ledger(first)
+    assert json.loads((first / "model_budget.json").read_text())["spent"] == {}
+
+
+def test_a_count_that_does_not_read_is_never_written_at_the_start(tmp_path):
+    """M8974: a count unreadable written at the start — its fresh count from zero: the breaker reopened by a start.
+    Left as it is; nor one of another form, nor one rebuilt from the journal or counted full, nor in dry-run."""
+    path = tmp_path / "model_budget.json"
+    for raw in ("{not json", json.dumps({"version": 2, "day": "x"})):
+        path.write_text(raw)
+        _ledger(tmp_path)
+        assert path.read_text() == raw
+    path.unlink()
+    (tmp_path / "model_calls").mkdir(exist_ok=True)                                 # absent, its journal's folder there
+    ledger = _ledger(tmp_path)
+    assert "counted full" in ledger.note and not path.exists()                      # full in memory, the file untouched
+    dry = tmp_path / "dry"
+    _old_count(dry.mkdir() or dry)
+    raw = (dry / "model_budget.json").read_text()
+    mb.Ledger(dry / "model_budget.json", clock=_Clock(), dry_run=True,
+              journal=model_journal.Journal(dry / "model_calls", dry / "planner"))
+    assert (dry / "model_budget.json").read_text() == raw

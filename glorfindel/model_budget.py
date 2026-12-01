@@ -298,10 +298,18 @@ class Ledger:
         self.note = ""
         self._note_key = "count"
         self._first = False
+        self._read_well = False
         self._journal = journal or model_journal.Journal(model_journal.directory_of(), _planner_dir())
         self._state = self._load()
         if self.note:                   # PRT3b: a count lost, rebuilt or counted full — a card, once, beside the log
             self._emit([(self._note_key, self.note)])
+        # LIM1 (#1426, 0.7.1 on Imladris: « limit unknown » until the first call): the count written at the start, with
+        # the bounds in force, as the first call would — only a count read well (a day of before: today's from zero)
+        # or a first start; never a count that does not read, rebuilt or counted full (the breaker never reopened by
+        # a start), never in dry-run. At once (`_save`: a file then a replace), under the ledger's lock.
+        if self._read_well and not self.dry_run:
+            with self._lock:
+                self._save()
 
     # ── the file ──────────────────────────────────────────────────────────────────────────────────
 
@@ -339,6 +347,7 @@ class Ledger:
         known = self._journal.known()
         state, lost = self._read_count()
         read = self._rebuild(state)
+        self._read_well = not lost              # LIM1: read as it was written, or a day of before
         if read.bad:
             self.note = (f"{read.bad} line(s) unreadable in the day's journal of calls, each counted at the "
                          f"unknown price ({self.unknown_usd:.2f} $)")
@@ -351,6 +360,7 @@ class Ledger:
                 self.note)))
         elif lost == _ABSENT and not known:
             self._first = True          # a first start — or the count and its journal deleted together
+            self._read_well = True      # LIM1: nothing to keep, as the first call would write it
             return state
         else:
             self._fill(state)

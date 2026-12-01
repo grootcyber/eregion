@@ -4373,7 +4373,7 @@ une fois, par une carte `model_budget_tripped` et sur sa ligne de démarrage.
 
 **Ce que la watch dit.** Le compte du jour est dans `~/.glorfindel/model_budget.json`
 ([`fichiers-cles.md`](fichiers-cles.md)) : il survit au redémarrage. Depuis GRD1 (#1364), avec les bornes en vigueur
-(`limits`), que la section Guardrails de la console lit en lecture seule : la dépense du jour sur sa borne, par
+(`limits`), que la section Guardrails de la console lit en lecture seule — écrites aussi dès le démarrage de la watch depuis LIM1 (#1426 : sinon « limit unknown » jusqu'à son premier appel), pour un compte bien lu ou un premier démarrage, jamais pour un compte illisible : la dépense du jour sur sa borne, par
 enveloppe ; un compte absent, d'un autre jour ou illisible, « unknown » ; une borne non écrite, « limit unknown ». Quand un disjoncteur saute, une carte
 `model_budget_tripped` le dit, une fois par jour et par disjoncteur, sans VM (elle concerne toute la
 watch), en anglais depuis MBC1 (#1394) : « Model breaker tripped on <jour> (UTC): the share of VM vm-example-01:
