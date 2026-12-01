@@ -1,0 +1,24 @@
+{
+  "sample": "Glorfindel's cards on Dagorlad's sample bench: what its page shows, for the public site's captures (SITE1). Fictitious; the documentation's addresses only.",
+  "cards": [
+    {"on": "vm-celebrimbor-gondolin", "signal_id": "rule-linux-reverse-shell-0000bbbb", "action": "isolate_vm",
+     "escalation_type": "mode_hold", "reason": "A shell spawned by the web server, talking to 198.51.100.9:4444.",
+     "explanation": "nginx → /bin/sh → nc: a reverse shell.", "ttp": "T1059.004", "severity": "high",
+     "rule_name": "linux-reverse-shell", "confidence": 0.88,
+     "suggested_steps": ["Read the process tree of nginx on the VM", "Check 198.51.100.9 against your partners"]},
+    {"on": "vm-celebrimbor-gondolin", "signal_id": "rule-ssh-bruteforce-success-0000cccc", "action": "block_suspicious_ip",
+     "escalation_type": "autonomous_action", "reason": "41 failed SSH logins from 203.0.113.50, then one that succeeded, as azureuser.",
+     "ttp": "T1110", "severity": "high", "rule_name": "ssh-bruteforce-success", "confidence": 0.93,
+     "action_params": {"ip": "203.0.113.50"},
+     "executed": {"mode": "non_disruptive", "verification": {"verified": true, "method": "nsg_check", "nsg": "nsg-gondolin"},
+                  "evidence": ["41 failures in 6 min", "1 success as azureuser"]}},
+    {"on": "vm-celebrimbor-bree", "signal_id": "rule-disk-burst-0000eeee", "action": "snapshot",
+     "escalation_type": "low_confidence", "reason": "A burst of disk writes, 74 MB/s for 40 s.", "ttp": "T1486",
+     "severity": "medium", "rule_name": "disk-burst", "confidence": 0.55},
+    {"on": "group:rg-celebrimbor", "signal_id": "rule-activity-nsg-write-0000ffff", "action": "",
+     "escalation_type": "control_plane_change", "reason": "An NSG rule written in the group by a caller the watch does not know.",
+     "ttp": "T1562.007", "severity": "medium", "rule_name": "activity-nsg-write"},
+    {"on": "vm-sentinel", "signal_id": "posture-sentinel-backup", "action": "backup", "escalation_type": "posture_gap",
+     "reason": "No backup point in the last 24 h."}
+  ]
+}

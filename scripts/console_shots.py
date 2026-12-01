@@ -438,7 +438,10 @@ def exit_with_parent(parent: int, poll: float = PARENT_POLL_S, end=os._exit) -> 
     return t
 
 
-def serve(work: Path, port: int, parent: int | None = None) -> int:
+def serve(work: Path, port: int, parent: int | None = None, seed=None) -> int:
+    """``seed``: what is written in the throwaway HOME before the console reads it (SITE1: the watch's
+    cards, scripts/console_shots_glorfindel.py) — only once the server is refused nowhere, confined to
+    the loopback, its configuration the sample's."""
     reason = serve_refusal(work, os.environ, Path.home(), Path.cwd())
     if reason:
         print(f"console_shots: refused — {reason}", file=sys.stderr)
@@ -448,6 +451,8 @@ def serve(work: Path, port: int, parent: int | None = None) -> int:
     loopback_only()
     sys.path.insert(0, str(REPO))
     confine_config(work)
+    if seed is not None:
+        seed()
     import uvicorn
 
     import eregion_console.api as api
@@ -499,7 +504,7 @@ def stop(proc: subprocess.Popen | None) -> None:
         proc.wait(timeout=10)
 
 
-def start_server(work: Path, token: str) -> tuple[subprocess.Popen, int]:
+def start_server(work: Path, token: str, script: Path | None = None) -> tuple[subprocess.Popen, int]:
     """The console on the sample, answering on a free port of the loopback — or SystemExit that
     says why, within SERVER_START_S. Its output goes to ``work/server.log``, never to the
     caller's: a console left behind would otherwise hold the caller's pipe open, and the command
@@ -508,7 +513,7 @@ def start_server(work: Path, token: str) -> tuple[subprocess.Popen, int]:
     env = server_env(work, token)
     log_path = work / SERVER_LOG
     with open(log_path, "wb") as log:
-        proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--serve", str(work),
+        proc = subprocess.Popen([sys.executable, str(Path(script or __file__).resolve()), "--serve", str(work),
                                  "--port", str(port), "--parent", str(os.getpid())], cwd=str(work / "cwd"), env=env,
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log)
     deadline = time.monotonic() + SERVER_START_S
