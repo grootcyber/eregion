@@ -242,6 +242,17 @@ const InfraSky = (() => {
 
   // The bodies: a system per lane (its tiles that orbit: a VM, a cluster, an NSG), a lone body per tile of its own
   // (Entra ID, the control plane, a group) — and, without a grouping, a lone star per tile.
+  // SKY11 (#1435; Jonathan 01/12, on a mockup): grouped by resource group, the group's own tile — a card filed on the
+  // group — is its sun, never a second body beside it; without VMs, or grouped otherwise, it keeps its own body.
+  function selfOf(lane, mode) {
+    return mode === 'rg' && lane.tiles.some(t => !t.own) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;
+  }
+  // SKY11: what waits on tiles, in words — the sun's line and the system's card say the same (the relecture: a card
+  // other than a verdict, purple, was left out).
+  const SAID = [[s => s.p === 'isolated' || s.p === 'both', 'isolated'], [s => s.p === 'blocked' || s.p === 'both', 'blocked'],
+                [s => s.a, 'to approve'], [s => s.d === 'judge', 'to judge'], [s => s.d === 'card', 'with a card'],
+                [s => s.r === 'restoring', 'restoring']];
+  const said = ts => SAID.map(([w, word]) => [ts.filter(t => w(t.s || {})).length, word]).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
   function bodies(tiles, lanes, mode) {
     const out = [];
     const sectorOf = t => (t.tenant ? 'tenant' : t.sub || '?');
@@ -252,9 +263,7 @@ const InfraSky = (() => {
     }
     for (const l of lanes) {
       const orbit = l.tiles.filter(t => !t.own);
-      // SKY11 (#1435; Jonathan 01/12, on a mockup): grouped by resource group, the group's own tile — a card filed on the
-      // group — is its sun, never a second body beside it; without VMs, or grouped otherwise, it keeps its own body.
-      const self = mode === 'rg' && orbit.length ? l.tiles.find(t => t.own === 'resource_group') || null : null;
+      const self = selfOf(l, mode);
       for (const t of l.tiles.filter(t => t.own && t !== self)) out.push({ id: 'lone:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: 1.5 });
       if (orbit.length) out.push({ id: 'sys:' + l.key, label: l.label, lone: null, planets: orbit.map(t => t.key), self: self ? self.key : null,
                                    sector: sectorOf(orbit[0]), out: !!l.out, own: !!l.own, w: 1 + orbit.length * 0.35 });
@@ -357,7 +366,7 @@ const InfraSky = (() => {
     const u = i / n, v = 1 - u;
     return [v * v * p[0] + 2 * v * u * q[0] + u * u * r[0], v * v * p[1] + 2 * v * u * q[1] + u * u * r[1]];
   });
-  function route(p1, p2, lane, shift = 0) {
+  function route(p1, p2, lane, shift = 0, ring = false) {
     const { cx, cy } = G;
     const a1 = Math.atan2(p1[1] - cy, p1[0] - cx), r1 = Math.hypot(p1[0] - cx, p1[1] - cy);
     const a2 = Math.atan2(p2[1] - cy, p2[0] - cx), r2 = Math.hypot(p2[0] - cx, p2[1] - cy);
@@ -368,8 +377,9 @@ const InfraSky = (() => {
       return quad(p1, [mx - dy / len * shift * 2.5 + ox / ol * 10, my + dx / len * shift * 2.5 + oy / ol * 10], p2, 24);
     }
     // Its lane a bulge (as on the mockup Jonathan validated: 14, 3 a lane, its colour's step), never inward. From the
-    // ring itself (a tile with no satellite of its module), out first, then the arc: never along Glorfindel's names.
-    const bulge = (lane - (lane >= LANE0.none ? LANE0.none : LANE0.grouped)) * 0.6 + shift + 14, wait = r1 < G.RB ? 0.2 : 0, pts = [];
+    // ring itself (`ring`: a tile with no satellite of its module, said by its source — never read from a radius, which
+    // a satellite's rounding puts under its own), out first, then the arc: never along Glorfindel's names.
+    const bulge = (lane - (lane >= LANE0.none ? LANE0.none : LANE0.grouped)) * 0.6 + shift + 14, wait = ring ? 0.2 : 0, pts = [];
     for (let i = 0; i <= 48; i++) {
       const t = i / 48, s = smooth(t);
       pts.push(polar(a1 + da * smooth(Math.max(0, (t - wait) / (1 - wait))), r1 + (r2 - r1) * s + Math.max(0, bulge) * Math.sin(Math.PI * t)));
@@ -378,10 +388,10 @@ const InfraSky = (() => {
   }
   // Into a system: toward the planet itself when it faces the source, toward the sun when it hides behind it, then
   // from the system's edge in one arc to the planet — no elbow, no jump as it turns.
-  function intoSystem(src, sun, pr, to, lane, shift) {
+  function intoSystem(src, sun, pr, to, lane, shift, ring = false) {
     const px = to[0] - sun[0], py = to[1] - sun[1], sx = src[0] - sun[0], sy = src[1] - sun[1];
     const k = ((px * sx + py * sy) / ((Math.hypot(px, py) * Math.hypot(sx, sy)) || 1) + 1) / 2;
-    const w = [sun[0] + px * k, sun[1] + py * k], pts = route(src, w, lane, shift);
+    const w = [sun[0] + px * k, sun[1] + py * k], pts = route(src, w, lane, shift, ring);
     let i = pts.findIndex(q => Math.hypot(q[0] - sun[0], q[1] - sun[1]) < pr * 1.1);
     if (i < 1) i = pts.length - 1;
     return pts.slice(0, i).concat(quad(pts[i], w, to, 14));
@@ -433,5 +443,5 @@ const InfraSky = (() => {
   }
 
   return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf,
-           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit };
+           linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said };
 })();

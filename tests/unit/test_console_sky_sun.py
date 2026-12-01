@@ -37,7 +37,7 @@ El.prototype.getAttribute = function (k) { const v = k.startsWith('data-') ? thi
 El.prototype.appendChild = function (c) { if (c.parentNode) c.remove(); c.parentNode = this; this.children.push(c); return c; };
 El.prototype.remove = function () { const p = this.parentNode; if (p) { p.children = p.children.filter(x => x !== this); this.parentNode = null; } };
 El.prototype.replaceChildren = function () { this.children.forEach(c => { c.parentNode = null; }); this.children = []; };
-El.prototype.addEventListener = function () {};
+El.prototype.addEventListener = function (type, fn) { (this.on = this.on || {})[type] = [...((this.on || {})[type] || []), fn]; };
 El.prototype.focus = function () { focused = this; };
 El.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 0, height: 0 }; };
 El.prototype.all = function () { return this.children.flatMap(c => [c, ...c.all()]); };
@@ -74,8 +74,16 @@ const root = new El('div');
     const paths = svg.all().filter(e => e.tagName === 'path' && e.dataset.gen).map(e => ({ stroke: e.attrs.stroke, end: end(e.attrs.d) }));
     const names = svg.all().filter(e => e.dataset.b && e.dataset.b.startsWith('nb-law')).map(g => g.children
       .filter(x => x.tagName === 'text' && x.attrs['font-size'] === '11').map(x => [x.textContent, x.attrs['text-anchor']])[0]);
+    // A click on the sun, then Enter on it (the relecture of Driver): what it pins.
+    const sunEl = svg.all().find(e => e.dataset.s), hit = sunEl ? sunEl.children[0] : null, clicked = [];
+    if (hit) {
+      (svg.on.click || []).forEach(fn => fn({ target: hit })); clicked.push(D.pinned());
+      (svg.on.click || []).forEach(fn => fn({ target: hit })); clicked.push(D.pinned());
+      (svg.on.keydown || []).forEach(fn => fn({ target: hit, key: 'Enter', preventDefault() {} })); clicked.push(D.pinned());
+      D.unpin();
+    }
     focused = null; D.pinTo({ a: GRP_KEY }); D.focusOn({ a: GRP_KEY });
-    const pinned = { focus: focused ? (focused.dataset.s || focused.dataset.a || '') : null, system: D.systemOf(GRP_KEY) };
+    const pinned = { focus: focused ? (focused.dataset.s || focused.dataset.a || '') : null, system: D.systemOf(GRP_KEY), clicked };
     slot.remove();
     return { suns, stars, lone, paths, names, pinned };
   };
@@ -83,10 +91,12 @@ const root = new El('div');
   const vm2 = T('vm-2', { d: 'watched', p: 'ready', a: false, r: 'protected', w: [] });
   const verdict = G({ d: 'judge', p: '', a: false, r: '', w: ['detect'] });
   const card = G({ d: 'card', p: '', a: false, r: '', w: ['other'] });
+  const vm3 = T('vm-3', { d: 'card', p: 'ready', a: false, r: 'protected', w: ['other'] });
   const quiet = G({ d: 'watched', p: '', a: false, r: '', w: [] });
   const out = {};
   out.rg = draw([vm1, vm2, verdict], 'rg');
   out.rg_card = draw([vm1, vm2, card], 'rg');
+  out.rg_card3 = draw([vm1, vm2, vm3, card], 'rg');
   out.rg_quiet = draw([vm1, vm2, quiet], 'rg');
   out.rg_none = draw([vm1, vm2], 'rg');
   out.sub = draw([vm1, vm2, verdict], 'subscription');
@@ -114,9 +124,12 @@ const root = new El('div');
   out.arcs = arcs;
   const two = [S.route(S.polar(-1.4, S.G.RB), S.polar(1.2, S.G.RS), S.laneOf(0, true), 0), S.route(S.polar(-1.4, S.G.RB), S.polar(1.2, S.G.RS), S.laneOf(1, true), 0)];
   out.lanes_apart = Math.max(...two[0].map((q, i) => Math.hypot(q[0] - two[1][i][0], q[1] - two[1][i][1])));
-  const ring = S.route(S.polar(-Math.PI / 2, S.G.RG + 4), S.polar(Math.PI * 0.9, S.G.RS), S.laneOf(0, true), 0);
+  const ring = S.route(S.polar(-Math.PI / 2, S.G.RG + 4), S.polar(Math.PI * 0.9, S.G.RS), S.laneOf(0, true), 0, true);
   out.from_ring = ring.slice(0, 10).map(q => Math.round(ang(q) * 1000) / 1000);
   out.from_ring_min = Math.round(Math.min(...ring.map(r)));
+  // A satellite on its orbit (its radius read back a hair under G.RB, as Math.hypot rounds it): it turns at once.
+  const sats = [-1.75, -1.39, 0.52, 2.62].map(a => S.route(S.polar(a, S.G.RB), S.polar(a + 2, S.G.RS), S.laneOf(0, true), 0));
+  out.from_sat = sats.map(pts => Math.round(Math.abs(ang(pts[3]) - ang(pts[0])) * 1000) / 1000);
   out.near = S.route(S.polar(0, S.G.RB), S.polar(0.3, S.G.RS), S.laneOf(3, true), 0).length;
   emit(JSON.stringify(out));
 })({ createElementNS: (ns, tag) => new El(tag), documentElement: root }, () => ({ getPropertyValue: n => n.slice(2) }), () => 1);
@@ -134,7 +147,7 @@ def test_grouped_by_resource_group_the_group_is_its_sun_never_a_second_body(ran)
     d = ran["rg"]
     assert [s["id"] for s in d["suns"]] == ["sys:s/rg"]
     assert GRP not in d["stars"] and sorted(d["stars"]) == ["vm-1", "vm-2"]
-    assert d["pinned"] == {"focus": "sys:s/rg", "system": "sys:s/rg"}      # pinned from To judge: the sun, its bubble there
+    assert (d["pinned"]["focus"], d["pinned"]["system"]) == ("sys:s/rg", "sys:s/rg")   # pinned from To judge: the sun, its bubble there
 
 
 def test_the_sun_has_no_ring_its_core_the_group_s_tone_green_at_rest(ran):
@@ -149,6 +162,8 @@ def test_the_sun_has_no_ring_its_core_the_group_s_tone_green_at_rest(ran):
 
 def test_the_sun_says_its_vms_in_words_and_the_group_s_own_card(ran):
     assert ran["rg"]["suns"][0]["sub"] == "2 resources · 1 blocked · the group: 1 to judge"
+    # The relecture: a card other than a verdict (purple) was left out of the words.
+    assert ran["rg_card3"]["suns"][0]["sub"] == "3 resources · 1 blocked · 1 with a card · the group: 1 with a card"
     assert ran["rg_quiet"]["suns"][0]["sub"] == "2 resources · 1 blocked"
     assert ran["rg_none"]["suns"][0]["sub"] == "2 resources · 1 blocked"
 
@@ -159,6 +174,38 @@ def test_the_group_s_line_goes_to_its_sun(ran):
     sun = d["suns"][0]["pos"]
     blue = [p for p in d["paths"] if p["stroke"] == "blue"]
     assert blue and all(math.dist(p["end"], sun) < 0.2 for p in blue), (blue, sun)
+
+
+def test_a_click_on_the_sun_of_a_group_that_waits_opens_the_group_s_bubble(ran):
+    """The relecture of Driver: grouped by resource group, the group had no body of its own any more — a click on its
+    sun opened the system's card, a card to approve on the group out of reach from the sky. A click (or Enter) on a sun
+    whose group waits pins the group, as a click on its body did; again, it lets go; a calm group, the system's card."""
+    assert ran["rg"]["pinned"]["clicked"] == [{"a": GRP}, None, {"a": GRP}]
+    assert ran["rg_card"]["pinned"]["clicked"] == [{"a": GRP}, None, {"a": GRP}]
+    assert ran["rg_quiet"]["pinned"]["clicked"] == [{"s": "sys:s/rg"}, None, {"s": "sys:s/rg"}]
+    assert ran["rg_none"]["pinned"]["clicked"] == [{"s": "sys:s/rg"}, None, {"s": "sys:s/rg"}]
+
+
+_PANEL = r"""
+const _attr = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _tiles = new Map();
+SKY_SRC
+FNS
+const T = (key, s, own = '') => ({ key, name: key, own, s });
+const tiles = [T('vm-1', { p: 'blocked' }), T('vm-2', { d: 'card' }), T('GRP', { d: 'judge' }, 'resource_group')];
+const m = mode => ({ mode, tiles, lanes: [{ key: 's/rg', label: 's / rg', tiles }], backends: { d: [], p: [], r: [] } });
+const dim = html => (/class="sky-panel-dim">([^<]*)</.exec(html) || [])[1];
+emit(JSON.stringify({ rg: dim(_skyPanelHtml({ s: 'sys:s/rg' }, m('rg'))), sub: dim(_skyPanelHtml({ s: 'sys:s/rg' }, m('subscription'))) }));
+"""
+
+
+def test_the_system_s_card_says_what_its_sun_says():
+    """The relecture of Driver: the system's card counted « 3 resources », the group with them, where its sun said 2;
+    and left a card other than a verdict out."""
+    fns = js_engine.take((STATIC / "glorfindel.js").read_text(encoding="utf-8"), "_skyPanelHtml")
+    got = json.loads(js_engine.run(_PANEL.replace("SKY_SRC", SKY).replace("FNS", fns)))
+    assert got == {"rg": "2 resources · 1 blocked · 1 with a card · the group: 1 to judge",
+                   "sub": "2 resources · 1 blocked · 1 with a card"}
 
 
 @pytest.mark.parametrize("view", ["sub", "flat"])
@@ -198,6 +245,8 @@ def test_a_line_from_the_ring_goes_out_before_it_turns(ran):
     Glorfindel's names, its arcs' letters."""
     assert len(set(ran["from_ring"])) == 1, ran["from_ring"]
     assert ran["from_ring_min"] >= 75
+    # The relecture of Driver: read from its radius, a satellite's rounding (171.99999…) took it for the ring.
+    assert all(d > 0.01 for d in ran["from_sat"]), ran["from_sat"]
 
 
 _BUBBLE = r"""

@@ -15,10 +15,10 @@ _G = "tests/unit/test_console_guardrails.py::"
 
 MUTANTS = [
     ("M8994", "the group's card a second body beside its own sun, grouped by resource group (SKY11)", SK_JS,
-     "const self = mode === 'rg' && orbit.length ? l.tiles.find(t => t.own === 'resource_group') || null : null;",
-     "const self = null;"),
+     "    return mode === 'rg' && lane.tiles.some(t => !t.own) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;",
+     "    return null;"),
     ("M8995", "the group's card taken into the subscription's sun, grouped by subscription (SKY11)", SK_JS,
-     "const self = mode === 'rg' && orbit.length ?", "const self = orbit.length ?"),
+     "return mode === 'rg' && lane.tiles.some(t => !t.own) ?", "return lane.tiles.some(t => !t.own) ?"),
     ("M8996", "the sun's core green whatever its group's card: a verdict waiting on the group unseen (SKY11)", SD_JS,
      "const tone = self ? core(self) : b.out ? C('dim') : C('green');", "const tone = b.out ? C('dim') : C('green');"),
     ("M8997", "the group's line to a planet's place that is none, not to its sun (SKY11)", SD_JS,
@@ -28,7 +28,7 @@ MUTANTS = [
     ("M8999", "the bubble over Glorfindel's disc (SKY11)", SK_JS,
      "const clear = (p, h) => !disc(p, h) && off(p, h);", "const clear = (p, h) => off(p, h);"),
     ("M9000", "a line from the ring turning at once, along Glorfindel's names (SKY11)", SK_JS,
-     "wait = r1 < G.RB ? 0.2 : 0,", "wait = 0,"),
+     "wait = ring ? 0.2 : 0,", "wait = 0,"),
     ("M9001", "a proposal to answer made a row, hidden behind a click (SKY11, the review of GRD3)", GR,
      "_grLine(waiting ? 'relw' : 'rel', 'EXCEPTIONS'", "_grLine('rel', 'EXCEPTIONS'"),
 ]
