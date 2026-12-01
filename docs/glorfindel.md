@@ -474,8 +474,8 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   rejoint l'entrée, son échéance ne bouge pas. Seules les détections du RulePoller attendent : le chemin de
   `respond` (`attack_started`) jamais (§3.2, point 2), ni une ligne nommée à côté d'une autre (`card_only`), ni
   une détection attribuée à aucune VM.
-- **Bornée** : en temps, par le `wait_s` de la source (`corroboration.sources[].wait_s` ; sinon 600 s pour
-  `flow_blobs`, le P95 supposé de la conception arrondi, à mesurer par CR5, et 180 s pour `audit`, mesuré au
+- **Bornée** : en temps, par le `wait_s` de la source (`corroboration.sources[].wait_s` ; sinon 180 s pour
+  `flow_blobs`, mesuré par CR5 au banc le 01/12 (p95 131 s, au plus 138 s), et 180 s pour `audit`, mesuré au
   banc le 30/11 à environ 1 min, 1 min 30 au plus ; au plus 3600 s ; jamais au-delà du `until` de la source) ;
   en nombre, `PENDING_MAX` (8) par VM : la nouvelle chasse la plus ancienne, dont la carte le dit (« Wait
   abandoned: the list of this VM is full »), et reste approuvable.

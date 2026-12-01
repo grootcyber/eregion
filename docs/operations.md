@@ -3531,7 +3531,7 @@ preuve ») : la carte `corroboration_pending` part tout de suite, et la watch at
     sources:
       - kind: flow_blobs
         storage_account_id: <l'id de ressource complet du compte des flux>
-        wait_s: 600     # défaut : 600 s (le P95 supposé, 480 s, arrondi ; à régler sur la mesure de CR5)
+        wait_s: 180     # défaut : 180 s (CR5, mesuré au banc le 01/12 : p95 131 s, au plus 138 s)
       - kind: audit
         wait_s: 180     # défaut : 180 s (mesuré au banc le 30/11 : ~1 min, 1 min 30 au plus)
   ```
@@ -3598,7 +3598,7 @@ Jonathan, dans cet ordre :
      sources:
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
-         # wait_s: 600         # défaut ; à régler sur le délai réel d'écriture d'un blob (CR5)
+         # wait_s: 180         # défaut, mesuré par CR5 le 01/12 (p95 131 s, au plus 138 s)
          # vm_mean_bytes: 75   # défaut ; jamais sous 75 (une poignée de main) — à confirmer par M1b (la distribution des sondes)
          # peer_mean_bytes: 75 # défaut ; jamais sous 75 — à confirmer par M1b (ce côté n'a pas été mesuré)
          # silent_s: 600       # défaut : aucun flux des cartes de la VM depuis 10 min, la source est muette (CR6)
@@ -3637,9 +3637,11 @@ Jonathan, dans cet ordre :
      n'est affiché d'autre (ni id, ni principal). Un 403, ou zéro attribution sur l'abonnement : le `Reader`
      d'Imladris doit monter à l'abonnement pour que CR15 voie ce qui est hérité — à dire dans
      `design/corroboration.md`, §3.10, « Livré ».
-6. **Mesurer `wait_s`** (CR5, ce qui reste de la séance du 30/11) : l'heure de dernière modification du blob
-   qui porte le premier enregistrement d'une fenêtre de brute force, face à la fin de la fenêtre ; `wait_s`
-   = le p95 arrondi.
+6. **`wait_s`, mesuré** (CR5, au banc le 01/12, 15 minutes de relevés toutes les 20 s sur les blobs de bree) :
+   Network Watcher ajoute un bloc chaque minute ; de l'heure d'un enregistrement à son apparition dans le
+   blob, p50 100 s, p95 131 s, au plus 138 s sur 315 enregistrements (les fins de connexion SSH entrantes :
+   au plus 88 s, sur 5). Le défaut est donc 180 s. À refaire si un blob tarde : une preuve venue après
+   l'attente laisse une carte, jamais une action.
 
 **Le retour en arrière** : retirer la source de `corroboration.sources` ne rend pas l'autonomie d'avant — sans
 source, ces détections restent des cartes (« Aucune dérogation », ci-dessus). Pour retirer le droit :

@@ -378,7 +378,8 @@ retenue :
 > - **L'entrée s'ouvre sur la carte**, pas sur la passe : `escalate_to_human` l'ouvre quand il écrit une carte
 >   `corroboration_pending` sur un verdict `pending` (`corroboration.held`). Elle connaît ainsi les cartes
 >   qu'un humain peut prendre ; une décision retenue par une garde plus tôt, ou sans action, n'en ouvre pas.
-> - **Les délais par défaut** : `flow_blobs` 600 s (le P95 supposé du §4, 480 s, arrondi ; à régler sur CR5),
+> - **Les délais par défaut** : `flow_blobs` 180 s (mesuré par CR5 au banc le 01/12 : un bloc chaque minute ; de
+>   l'heure d'un enregistrement à son blob, p50 100 s, p95 131 s, au plus 138 s sur 315 enregistrements),
 >   `audit` 180 s (mesuré au banc le 30/11 : environ 1 min, 1 min 30 au plus) ; `PENDING_MAX` = 8 par VM.
 > - **La source illisible à l'échéance** (`unknown` à sa dernière lecture) : la carte reste
 >   `corroboration_pending` (Q8 : `unknown` est approuvable) et le dit ; seule une preuve absente fait
@@ -557,8 +558,9 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 > - **Le test de vie** (CR6, tenu le 30/11 : un enregistrement chaque minute sur 24 h) : aucun enregistrement
 >   des cartes de la VM depuis `silent_s` (600 s par défaut, de 120 à 3600) : la source est muette, `unknown`.
 > - **L'attente** : sans preuve, `pending` tant que les blobs ne sont pas écrits au-delà de la fenêtre élargie
->   et que `wait_s` n'est pas passé, puis `uncorroborated`. **`wait_s` reste 600 s** : le délai réel d'écriture
->   d'un blob (`lastModified`) n'a pas été lu le 30/11 (CR5, à mesurer).
+>   et que `wait_s` n'est pas passé, puis `uncorroborated`. **`wait_s` vaut 180 s** : le délai réel d'écriture
+>   d'un blob, mesuré par CR5 le 01/12 (p95 131 s, au plus 138 s). Trop court ne coûte qu'une carte : une
+>   preuve venue après l'attente laisse la détection non corroborée, jamais une action.
 > - **Les limites** :
 >   - root sur la VM peut faire répondre sa pile réseau à un SYN usurpé : « hors de portée de root » vaut pour
 >     l'écriture des blobs, pas pour ce qu'ils enregistrent ;
@@ -580,7 +582,7 @@ C'est la même discipline que le lecteur d'AUD1 (`glorfindel/auditd.py`). Les `U
 
 **La déclaration** (`corroboration.sources`, lue strictement : `glorfindel/config_corroboration.py`). Une
 source par type. Clés communes : `kind` (`flow_blobs` | `audit`, `proof_source.KINDS`), `wait_s` (facultatif,
-au plus 3600 s : le délai de l'attente, SEC-A3c ; sans lui, 600 s pour `flow_blobs`, 180 s pour `audit`). Clés de chaque type (`proof_source.KIND_KEYS`) :
+au plus 3600 s : le délai de l'attente, SEC-A3c ; sans lui, 180 s pour `flow_blobs` (CR5, mesuré le 01/12), 180 s pour `audit`). Clés de chaque type (`proof_source.KIND_KEYS`) :
 `flow_blobs.storage_account_id` (obligatoire, l'**id de ressource** complet du compte des flux, jamais son
 nom : §5.4) ; `audit.table` (par défaut `EregionAudit_CL`, le contrat d'`infra/terraform/audit_channel.yaml`).
 Un lot lecteur ajoute ses clés à `KIND_KEYS`, avec ses tests.

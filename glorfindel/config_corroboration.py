@@ -6,7 +6,7 @@ corroboration:
   sources:
     - kind: flow_blobs        # the VNet flow logs' blobs (SEC-A3f)
       storage_account_id: /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<name>
-      wait_s: 600             # optional: how long a proof may still arrive (SEC-A3c)
+      wait_s: 180             # optional: how long a proof may still arrive (SEC-A3c; CR5, measured)
       vm_mean_bytes: 75       # optional (SEC-A3f): the mean size of a packet from the VM, at least (CR13)
       peer_mean_bytes: 75     # optional: the same from the address
       silent_s: 600           # optional: no flow of the VM's cards this long, the source is silent (CR6)

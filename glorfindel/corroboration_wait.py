@@ -44,9 +44,11 @@ logger = logging.getLogger(__name__)
 # The key of a second signal's verdict (beside the signal, never in it): its entry, its nonce, its cards.
 SECOND = "second"
 # How long a proof may still arrive, by kind, when the declaration gives no `wait_s`: the audit channel was
-# measured at about one minute, 1 min 30 at most (bench, 30/11, #632); the flows' blobs, the P95 the design
-# supposes (480 s, §4) rounded up — to measure (CR5).
-WAIT_DEFAULT_S = {"flow_blobs": 600.0, "audit": 180.0}
+# measured at about one minute, 1 min 30 at most (bench, 30/11, #632); the flows' blobs, measured by CR5 on
+# the bench (01/12, #632: a block appended each minute; from a record's own time to its blob, p50 100 s,
+# p95 131 s, at most 138 s over 315 records) — 180 s covers the most with a margin. Too short costs only a
+# card, never an action: a proof come after the wait leaves the detection uncorroborated.
+WAIT_DEFAULT_S = {"flow_blobs": 180.0, "audit": 180.0}
 WAIT_MAX_S = 3600.0                   # as `corroboration.sources[].wait_s` (config_corroboration.WAIT_MAX_S)
 REREAD_S = 60.0                       # an entry read again at most each minute
 PENDING_MAX = 8                       # entries waiting per VM

@@ -369,7 +369,7 @@ def test_no_proof_yet_waits_until_the_blobs_are_written_past_the_window(azure):
     now_window = (NOW - timedelta(minutes=10), NOW)
     [f] = judge(azure, [claim(window=now_window)])
     assert f.status == "pending" and "yet" in f.why
-    assert f.until == (NOW + timedelta(seconds=120 + 600)).isoformat()
+    assert f.until == (NOW + timedelta(seconds=120 + 180)).isoformat()
     [f] = judge(azure, [claim(window=now_window)], declaration=declare())
     decl = proof_source.Declaration("flow_blobs", 120.0, types.MappingProxyType({"storage_account_id": STORAGE}))
     assert judge(azure, [claim(window=now_window)], declaration=decl)[0].until == \

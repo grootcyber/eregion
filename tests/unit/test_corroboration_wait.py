@@ -129,9 +129,9 @@ def test_a_proof_within_its_wait_makes_one_autonomous_action_and_the_card_says_i
     watch = Watch([_bf_row()])
     _sig, card = _first(watch, source, clock)
     waiting = escalations.card_of(card["id"])
-    assert "Waiting for its proof until 10:10 UTC (flow_blobs)" in waiting["reason"]
+    assert "Waiting for its proof until 10:03 UTC (flow_blobs)" in waiting["reason"]
     assert waiting["corroboration"]["status"] == "pending"
-    assert waiting["corroboration"]["until"] == (T0 + timedelta(seconds=600)).isoformat()
+    assert waiting["corroboration"]["until"] == (T0 + timedelta(seconds=180)).isoformat()
     [entry] = cw.entries().values()
     assert entry["key"] == cw.key_of(VM, "ssh-brute-force", PEER) and entry["cards"] == [card["id"]]
     source.answer = _proof
@@ -181,11 +181,11 @@ def test_a_proof_after_its_wait_is_a_card_that_says_no_proof_before_and_no_actio
     clock.after(cw.WAIT_DEFAULT_S["flow_blobs"] + 1)
     assert watch.poll() == []
     [turned] = _cards(corroboration.REFUSED_TYPE)
-    assert turned["reason"].startswith("Not corroborated: no proof before 10:10 UTC (flow_blobs).")
+    assert turned["reason"].startswith("Not corroborated: no proof before 10:03 UTC (flow_blobs).")
     assert turned["corroboration"]["status"] == "uncorroborated"
     assert turned["action"] == "block_suspicious_ip" and turned["action_params"]["ip"] == PEER
     old = escalations.card_of(card["id"])
-    assert old["status"] == "resolved" and "No proof before 10:10 UTC" in old["resolution"]
+    assert old["status"] == "resolved" and "No proof before 10:03 UTC" in old["resolution"]
     assert watch.writes() == [] and cw.entries() == {}
     from glorfindel import approval
     assert approval.approval_refusal(turned, "vm-a3") is not None     # never in one click
@@ -196,7 +196,7 @@ def test_the_wait_is_bounded_by_the_declared_wait_and_by_what_the_source_says(so
                                                         "wait_s": 120}]}})
     monkeypatch.setattr("glorfindel.config.load_glorfindel_config", lambda *a, **k: cfg)
     assert cw.wait_s("flow_blobs") == 120 and cw.wait_s("audit", cfg) == cw.WAIT_DEFAULT_S["audit"] == 180
-    assert cw.wait_s("flow_blobs+audit") == 180 and cw.WAIT_DEFAULT_S["flow_blobs"] == 600
+    assert cw.wait_s("flow_blobs+audit") == 180 and cw.WAIT_DEFAULT_S["flow_blobs"] == 180
     watch = Watch([_bf_row()])
     _first(watch, source, clock)
     [entry] = cw.entries().values()
@@ -223,7 +223,7 @@ def test_an_entry_whose_source_could_not_be_read_at_its_deadline_stays_approvabl
     watch.poll()
     still = escalations.card_of(card["id"])
     assert still["status"] == "pending" and still["escalation_type"] == corroboration.PENDING_TYPE
-    assert "No proof read before 10:10 UTC: the source could not be read" in still["reason"]
+    assert "No proof read before 10:03 UTC: the source could not be read" in still["reason"]
     assert _cards(corroboration.REFUSED_TYPE) == [] and cw.entries() == {}
 
 
