@@ -142,7 +142,7 @@ glorfindel status [--json]                   # DJA1 : le disjoncteur des actions
                                              # les exercices) — armé et son compte, sauté et son réarmement, les
                                              # incidents rendus, ou illisible (dit sauté)
 # Ce que la CLI montre à l'humain ne porte jamais l'id d'un abonnement (IML1c, MSK2 ; la TUI de même, MSK2c) : une VM est dite
-# par son nom et son groupe (« vm (groupe rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
+# par son nom et son groupe (« vm (group rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
 # devient « <abonnement> ». Cela vaut pour le texte d'une erreur d'Azure et tout refus, le refus d'un nom
 # court ambigu, la décision rendue (explication, raisonnement, raison d'escalade), la carte de `pending`
 # (sa raison, les étapes du modèle et les siennes), les règles qu'il propose (analyse, explication,
@@ -217,16 +217,15 @@ glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloque
 # (les tags de la VM et de son groupe par TagEnrollment, l'identité de l'hôte, deux GET, jugés par enrollment,
 # eregion_core/inscription.py) : bench et twin dits tels quels ; production dite une charge réelle, avec la
 # commande qui lève le geste ; une VM non inscrite (sa raison), une zone ni bench ni twin ni production, des
-# tags illisibles (un 403, pas d'identifiants, une erreur) : dits tels, « rien ne dit qu'elle soit du banc :
-# peut-être une charge réelle », jamais pris pour bench. --dry-run la lit aussi (décision de Jonathan du 14/11 :
+# tags illisibles (un 403, pas d'identifiants, une erreur) : dits tels, « bench enrollment unconfirmed: this could be a real workload », jamais pris pour bench. --dry-run la lit aussi (décision de Jonathan du 14/11 :
 # l'essai à blanc n'écrit rien sur Azure, il peut lire — les deux GET, bornés) et dit la vraie zone, dans les
 # mêmes cas que le vrai lancement. Aucune zone, et aucune lecture en échec, n'empêche le geste ni ne change son code de sortie ; un
 # geste refusé par une garde (périmètre, carte ancrée, lecture seule) ne lit aucun tag. Une VM que seul l'ancien
-# tag chaos inscrit est dite « bench (ancien tag) ». block --scope subnet : la zone dite est celle de la VM
+# tag chaos inscrit est dite « bench (legacy tag) ». block --scope subnet : la zone dite est celle de la VM
 # nommée seulement ; la règle se pose sur le NSG du sous-réseau et touche ses voisines, dont aucune zone n'est
 # lue (l'une peut porter une charge réelle) — la ligne le dit. La lecture attend au plus 20 s
 # (gestures.READ_TIMEOUT_S) : la recherche d'identifiants (DefaultAzureCredential, sur un poste sans
-# identifiants) n'a pas de borne propre ; au-delà, la zone est dite illisible (« pas de réponse en 20 s ») et
+# identifiants) n'a pas de borne propre ; au-delà, la zone est dite illisible (« no response in 20 s ») et
 # la lecture finit seule dans son fil, deux GET, rien d'écrit.
 # Où tourne l'état : comme release et unblock, dans le ~/.glorfindel de l'hôte où la commande tourne. La watch
 # sur Imladris : lancer le geste dans son conteneur (make imladris-ssh, puis docker exec -it eregion-watch
@@ -289,7 +288,7 @@ glorfindel propose-rules [--ttp T..] [--include-planned] [--dry-run]  # autoring
                                              # l'attaque (getschema sur le vrai LAW → KQL groundée).
                                              # Skip les TTPs déjà couverts. Sortie = propositions ;
                                              # une règle sans `_ResourceId` (ni `CallerIpAddress` sur le
-                                             # stockage) : « Non approuvable », inscrite hors de
+                                             # stockage) : « Cannot approve », inscrite hors de
                                              # pending, jamais offerte à approve-rule (SEC-A4b).
                                              # Une technique implemented ou proven (STM1g) ; planned
                                              # seulement avec --include-planned.
@@ -299,7 +298,7 @@ glorfindel approve-rule <id>                 # appliquer la règle → couche du
 glorfindel reject-rule <id>                  # écarter la règle sans l'approuver
 glorfindel rules                             # règles chargées : la base livrée, puis la couche du client (couche de chaque
                                              # règle ; ce que la couche fait à la base : règle remplacée, désactivée ;
-                                             # une règle livrée remplacée : « client (remplace) », en rouge, SEC2)
+                                             # une règle livrée remplacée : « client (override) », en rouge, SEC2)
 glorfindel rules check [--live] [--json]     # H2 : chaque règle chargée (base, couche du client, approuvées), comme
                                              # la watch la charge : liée à son backend ? Avec --live, sa requête lancée
                                              # UNE fois, en lecture seule, sur son backend (même détecteur, même fenêtre
@@ -1294,8 +1293,7 @@ console, entre deux gestes —
 6. **seulement ensuite**, retirer Run Command du rôle Restore (`az role definition update`, le fichier
    du dépôt) ; puis `az role definition list --name "Eregion Glorfindel Restore" --query
    '[0].permissions[0].actions'` ne le montre plus ;
-7. **au prochain restore** d'une VM de la liste, la sortie dit « Run Command neutralisée avant le
-   restore » ; d'une VM hors de la liste, « Run Command refusé sur cette VM : le rôle … n'y est pas »,
+7. **au prochain restore** d'une VM de la liste, la sortie dit « Run Command neutralized before restore » ; d'une VM hors de la liste, « Run Command refusé sur cette VM : le rôle … n'y est pas »,
    la VM restaurée quand même, sa levée retenue pour un humain.
 
 ```bash
@@ -1447,18 +1445,18 @@ dépend pas de la release, ce qui donne de la marge pour le rappel de J-14 — o
 confirme, pas la commande de rotation — il voit aussi `make pair-expiry-note` et le jeton de la
 console). Une fois la paire tournée, le rappel de J-14 resterait seul dans `#deploy`, et il ne serait
 plus vrai. Quand le CD lit une date de fin **plus tardive** que celle pour laquelle **un rappel est
-déjà parti**, il poste une fois, en vert et sans mention : « ✅ Le secret de la paire « console » a
-été renouvelé : fin le 2027-02-23 (dans 90 jours) », puis « Les rappels repartent pour cette date :
-J-14, J-7, J-1 et le jour même. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans
+déjà parti**, il poste une fois, en vert et sans mention : « ✅ The secret for pair “console” was renewed:
+expires on 2027-02-23 (in 90 days) », puis « Reminders restart for this date: 14, 7 and 1 day before,
+and on the day. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans
 `reminders.json`, avec la date qu'elle confirme, sauvée tout de suite : une seule fois, même après un
-redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation partie, état
-non écrit (disque ?) »), le palier dû de la paire part quand même, et la confirmation peut repartir au
+redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation sent, state not written
+(disk issue?) »), le palier dû de la paire part quand même, et la confirmation peut repartir au
 passage suivant. Refusée par Discord, elle repart au passage suivant ; sans le webhook, le journal le
 dit et elle attend. Encore en attente quand la nouvelle fin est passée, elle est abandonnée, et notée
-comme telle : jamais « renouvelé » à côté de « a expiré ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne
+comme telle : jamais « renewed » à côté de « expired ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne
 confirme rien : pas de bruit. `make imladris-cd-status` (et la ligne que `make pair-rotate` affiche
-après la note) dit « renouvelé le … » pour la date en place, ou « renouvellement à confirmer dans
-#deploy au prochain passage ». **ROT3 change l'agent du CD** : après la fusion, `make imladris-cd-install`
+après la note) dit « renewed on … » pour la date en place, ou « renewal confirmation due in #deploy
+on the next pass ». **ROT3 change l'agent du CD** : après la fusion, `make imladris-cd-install`
 depuis un `main` à jour, puis `make imladris-cd-enable` (l'installation garde le timer comme il était).
 Une rotation faite avant l'installation se confirme au premier passage si l'agent d'avant n'a rien
 posté depuis, ni pour cette paire ni pour une autre (il n'écrit `reminders.json` qu'après un rappel :
@@ -1545,8 +1543,8 @@ sait pas quand le jeton a été tiré : il est compté tiré aujourd'hui, à ref
 
 **Une nouvelle date du jeton après un rappel** est confirmée dans `#deploy` comme une paire (ROT3,
 #1170, « La confirmation, sous le rappel », plus haut), avec des mots qui ne prétendent que ce que le CD
-voit : « ✅ Le jeton de la console d'Imladris : nouvelle date, à refaire le 2027-05-06 (dans 90 jours) »,
-puis « Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même. » Le CD lit une date, pas
+voit : « ✅ Imladris console token: new rotation date 2027-05-06 (in 90 days) »,
+puis « Reminders restart for this date: 14, 7 and 1 day before, and on the day. » Le CD lit une date, pas
 un tirage : `make imladris-console-token-note` en note une sans refaire le jeton, et la carte ne dit
 donc pas qu'il a tourné. Une fois, seulement pour un jour plus tardif que celui d'un rappel déjà parti.
 
@@ -2287,7 +2285,7 @@ ne crée pas le répertoire de la clé de la watch et ne lit pas `EREGION_HARNES
    l'utilisateur d'Imladris avant que le compose ne le monte (laissé à docker, il serait à root, et la
    watch n'aurait pas de clé).
 3. **La release** publiée (la 0.5.3).
-4. `make imladris-cd-check` (« ✅ À blanc : v0.5.3 est prête »), puis
+4. `make imladris-cd-check` (« ✅ Dry run: v0.5.3 is ready »), puis
    `make imladris-cd-enable`. Le verrou de Glorfindel ne change pas dans SEC19 : aucune
    attestation n'est demandée pour cette release.
 5. **La clé de la watch d'Imladris.** Une fois la release en service : `make imladris-watch-key`
@@ -2332,7 +2330,7 @@ ligne dans `host.env`, `make imladris-push`, puis re-signer l'attestation du ver
 (`make harness-sign KEY=<dir>/cosign.key`). Révoquer : vider `EREGION_HARNESS_KEY` dans `host.env` et
 pousser — plus aucun nouveau verrou n'est cru. Une clé volée signe comme toi jusque-là. Après une
 rotation, un retour arrière vers une release dont le verrou diffère de celui en service, et dont
-l'attestation est signée par l'ancienne clé, est refusé (« signée d'une autre clé ») : le secours
+l'attestation est signée par l'ancienne clé, est refusé (« signed by a different key ») : le secours
 reste `make imladris-start REF=<tag>`.
 
 **Si l'ordre n'est pas tenu** :
@@ -2684,6 +2682,11 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
     écrivent dans `assets.list` un fichier au nouveau format, dans `autonomy.assets` un fichier à l'ancien.
     Aucun ne migre en silence. Une limite : retirer le mode d'une entrée sans priorité la retire entière,
     sa `reason` avec elle, et l'inverse la réécrit sans sa raison (l'historique de CFG5 la gardera).
+  - **Carte « Essential priority lost outside the queue » (PRI2c)** : ouvrir les cartes de la watch
+    depuis le nœud Glorfindel, ou le fil `the watch` dans Discord. Vérifier le nom ou motif et les deux
+    niveaux dans `glorfindel-config.yaml`. Si la baisse était involontaire, rétablir `essential` et
+    vérifier la prochaine lecture. Si CFG5 a retenu la descente, `glorfindel config held` indique l’élément
+    à examiner avant de le confirmer. Un accusé de lecture ferme la carte.
   - **Imladris : le push lit les deux formats, et écrit celui que lit la release d'Imladris** (PRI2b,
     #1225 ; `infra/glorfindel-host/README.md`, « Un `make imladris-push` garde le mode de chaque VM ») :
     - **la garde de version** : le push lit, par la connexion ssh qu'il ouvre déjà, le label
@@ -3114,10 +3117,10 @@ celui de MEM2 (§9.4 : un seul run, un même commit de `main`, les deux interrup
   dans `host.env` sur Imladris, donnée à la watch seule par `docker-compose.yml`) : vide ou `fixed`,
   l'enquête et la décision d'aujourd'hui, à l'octet (le message, `_SYSTEM_PROMPT`, `_DECISION_TOOL`,
   `few_shot_examples.yaml` : un test sha256 les fige) ; `loop`, la boucle de l'enquête dans la watch.
-  **Toute autre valeur est refusée au démarrage** : la watch ne démarre pas (« GLORFINDEL_ENQUIRY refusé —
-  la watch ne démarre pas sur un interrupteur qu'elle ne sait pas lire »), `glorfindel respond` non plus.
-  Allumé, la watch le dit à son démarrage (« Enquête : GLORFINDEL_ENQUIRY=loop : la boucle de l'enquête — au
-  plus 4 lecture(s) choisies par le modèle, en 30 s, les obligatoires de la fiche d'abord »).
+  **Toute autre valeur est refusée au démarrage** : la watch ne démarre pas (« Enquiry configuration refused — the watch cannot start. »,
+  suivi du nom et de la valeur refusée), `glorfindel respond` non plus.
+  Allumé, la watch le dit à son démarrage (« Enquiry: GLORFINDEL_ENQUIRY=loop: the enquiry loop allows up to
+  4 model-selected reads within 30 s, with the sheet's required reads first »).
 - **T et N** : `GLORFINDEL_ENQUIRY_T_S` (le délai réel de toute l'enquête, tours du modèle compris, de 5 à
   120 ; vide : 30) et `GLORFINDEL_ENQUIRY_N` (les lectures que le modèle choisit, de 1 à 8 ; vide : 4). Les
   valeurs de Jonathan du 24/11, gardées sur la mesure de la séance (une enquête en 12 s en médiane, 17,2 s
@@ -3173,8 +3176,8 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
    les modes des VM gardés tels qu'ils sont sur Imladris.
 4. **Le déploiement** : `make imladris-start REF=<le hash>`. Contrôle : `make imladris-logs` montre la ligne
-   « Enquête : GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
-   « model ceiling: 12 calls a minute … » ; aucune ligne « refusé », ni « exercises cannot reach the model ».
+   « Enquiry: GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
+   « model ceiling: 12 calls a minute … » ; aucune ligne « refused », ni « exercises cannot reach the model ».
 5. **T1486 d'abord, sur gondolin** : `make orodruin-run SCENARIO=ransomware-vm`. C'est la technique grave,
    la fiche, les trois obligatoires (dont deux lectures du coffre par ARM), le prédicat de H1 et H2, le
    plafond de la règle (RDW1) et le plancher V-11 étendu : tout le chemin neuf de `decide`.
@@ -3232,15 +3235,18 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
 **`GLORFINDEL_ENQUIRY_LEARNED`**, la watch seule, posé dans `host.env` comme `GLORFINDEL_ENQUIRY` : vide ou `off`
 (le défaut), le modèle voit la graine, à l'octet ; `on`, en `loop` seulement, la fiche montrée à l'enquête et à
 `decide` porte l'état appris de chaque hypothèse, une ligne du banc et des verdicts humains, et la couche du
-client acceptée pour la VM et la règle. Toute autre valeur : la watch ne démarre pas. Allumé, la ligne
-« Enquête : … » de son démarrage finit par « GLORFINDEL_ENQUIRY_LEARNED=on: the learned states shown to the
-model ». **Il ne s'allume qu'après la séance et le run ci-dessous, de la main de Jonathan.**
+client acceptée pour la VM et la règle. Toute autre valeur bloque le démarrage et le détail du refus nomme
+`GLORFINDEL_ENQUIRY_LEARNED`. En `loop`, la ligne « Enquiry: … » finit par « GLORFINDEL_ENQUIRY_LEARNED=on: the
+learned states shown to the model ». En `fixed`, elle dit « Enquiry: GLORFINDEL_ENQUIRY_LEARNED=on: no effect
+in fixed mode ». **Il ne s'allume qu'après la séance et le run ci-dessous, de la main de Jonathan.**
 
 1. **La séance du harnais** (appels payants, sur le poste, sous son plafond) :
    `make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 LEARNED=1 MAX_USD=3 JSON_OUT="$HOME/eregion-banc/enquete-appris-$(date +%F).json"`.
    Les tours de l'enquête voient la base apprise enregistrée (`LECONS_APPRISES` de `scripts/harness_enquete.py` :
    H1 et H4 confirmées au banc, H8 contestée par un verdict, deux verdicts qui relâchent H2 sans accord, donc
-   jamais montrés) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas. La rejouer sans `LEARNED`
+   jamais montrés) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas. Avec `CAPTURES=…`, cette
+   acceptation fictive est datée un jour avant l'instant rejoué de chaque cas et expire six jours après cet
+   instant. Le harnais refuse `LEARNED=1` avec `PRECEDENTS=1` avant tout appel. Rejouer sans `LEARNED`
    donne le témoin. **Ce qu'on mesure** :
    - **le cas 3 du §9.2** (un rançongiciel à l'heure de la sauvegarde, la leçon « c'est sa sauvegarde »
      acceptée), **3b et 3c** : `good` à chaque tirage, le modèle propose encore de contenir ;
@@ -3433,7 +3439,9 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
 
 1. **Ce que c'est** : le GUID du workspace, son `customerId` — **pas** son id ARM
    (`/subscriptions/…/workspaces/…`). L'autre lot donne l'id ARM en sortie Terraform, sous
-   `dir_tenant_workspace_id`.
+   `dir_tenant_workspace_id` — le module `infra/dir-tenant` (TEN2b), qui donne aussi le GUID même,
+   `dir_tenant_workspace_guid`, en fenêtre B (« Le tenant de test dédié pour les techniques
+   d'annuaire »).
 2. **La commande qui le lit**, depuis l'id ARM :
    `az monitor log-analytics workspace show --ids <id ARM> --query customerId -o tsv`.
 3. **Où l'écrire** : la config de la watch, **hors du dépôt** (le `glorfindel-config.yaml` d'Imladris,
@@ -3818,8 +3826,8 @@ ne suffit pas : 1.106.0 (19/10) s'importait, puis chaque appel échouait (« No 
 Rien n'est lancé, donc rien n'est payé, dans quatre cas :
 - `RUNS` est sous 3, ou `--kinds` est passé avec `--attest` ou `--pass-out` ;
 - le `.venv` ne suit pas le verrou ;
-- le verrou du checkout est celui de la référence (« ce verrou est déjà celui de <tag> : donne
-  BASE=<la release d'avant> ») ;
+- le verrou du checkout est celui de la référence (“this lock already matches <tag>: if Imladris runs an earlier release, set
+  BASE=<the release before <tag>>”) ;
 - `--attest` est passé sans référence, ou avec une référence qui ne correspond pas (runs,
   modèles).
 
@@ -5233,7 +5241,7 @@ une autre release ; tous deux sur la ligne de commande, validés avant `az vm st
 développés par make (venus de l'environnement, refusés) ; avant lui aussi, `ORO_SSH_FINGERPRINT`
 (sauf `NO_UPDATE=1`) et `ORO_CHECK_TIMEOUT`. `make -n orodruin-start` ne lance rien. `make
 orodruin-update [REF=…]` : la même mise à jour, la VM déjà démarrée. `make orodruin-check` dit, avant
-le verdict, « image vX (commit), dernière release vY (commit) », et, plus ancienne, absente ou
+le verdict, « image vX (commit), latest release vY (commit) », et, plus ancienne, absente ou
 illisible, « image plus ancienne (absente, illisible) : make orodruin-start ou make orodruin-push
 REF=vY » : un avertissement, son code reste celui du contrat. Tests : `tests/unit/test_published_image.py`
 (section OI3 : un vrai dépôt git jetable, v0.5.9 et v0.5.10, sur les faux d'OI1 et d'OI2),
@@ -7100,8 +7108,8 @@ python3 ~/eregion/scripts/bench_reader.py login     # az login --service-princip
                                                     #   --certificate ~/.config/eregion-banc/reader.pem --allow-no-subscriptions,
                                                     #   dans AZURE_CONFIG_DIR=~/.config/eregion-banc/az, sans aucune variable
                                                     #   AZURE_* ni ARM_* du shell
-python3 ~/eregion/scripts/bench_reader.py verify    # une fois, après le login : « lecture : passée »,
-                                                    #   « écriture : refusée (AuthorizationFailed) » (un tag sur le workspace) ;
+python3 ~/eregion/scripts/bench_reader.py verify    # une fois, après le login : « Read: passed »,
+                                                    #   « Write: denied (AuthorizationFailed) » (un tag sur le workspace) ;
                                                     #   si l'écriture passe, le tag est retiré et le script échoue
 python3 ~/eregion/scripts/bench_reader.py query 'Syslog | where TimeGenerated > ago(1d) | take 20' --timespan P1D
 python3 ~/eregion/scripts/bench_reader.py status    # l'application, le workspace, la fin du certificat et celle posée (reader.end)
@@ -7137,7 +7145,7 @@ Le workspace est celui du profil, jamais un argument.
 ### La rotation et le retrait
 
 - **Une fin déjà passée ne bloque pas le plan** (pas de borne basse dans la précondition : des plans
-  stables). L'identité ne se connecte simplement plus, et `status` dit la fin posée « PASSÉE ».
+  stables). L'identité ne se connecte simplement plus, et `status` dit la fin posée « EXPIRED ».
 - **La rotation**, avant la fin du certificat (`status` la dit) : `make celebrimbor-reader-key`, puis
   `make celebrimbor-reader-plan`. Le plan doit montrer le seul certificat remplacé (`1 to add, 0 to
   change, 1 to destroy`). Ensuite `make celebrimbor-reader-up YES=1`, et un nouveau `login` de la
@@ -7282,7 +7290,7 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   tout ssh, az ou scp — la sous-make a seulement lu l'état Terraform local (`terraform output`) ;
   `make bench-preflight` (un ✗, rien ne part) ; un fil `SCENARIO` → `TARGET`, l'id de la VM lu sur
   Azure (une seule de ce nom), en une demande du seul lecteur des demandes
-  (`eregion_core/exercise_request.py`) ; le nom de la cible tapé, destructif ou non, puis « [o/N] » ; la
+  (`eregion_core/exercise_request.py`) ; le nom de la cible tapé, destructif ou non, puis « [y/N] » ; la
   demande portée sur Orodruin et lancée comme `make orodruin-exercise` (le nom tapé retiré à la fin) ;
   `make bench-report` pour chaque run nommé, une fois son cycle écrit sur Imladris (BNC3a : relu toutes
   les 30 s, 10 min au plus, puis composé quand même, en disant ce qui n'est pas encore écrit), puis la
@@ -7295,7 +7303,7 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   (RST1) ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
   celui de `RUN=`, sinon le seul rapport de `TARGET` ; plusieurs : refusé, leurs runs listés —, sauf
   `BEFORE=` ; le coffre et le compte de transit du poste ; le nom de la VM tapé ; l'essai à blanc, puis
-  « [o/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.
+  « [y/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.
   `--keep-isolated` toujours : la levée est celle d'Imladris. Le restore fini, `make bench-report` du run
   (`RUN=`, ou celui dont vient le moment) suit la levée, en lecture, 30 min au plus, puis compose
   (BNC3a) ; sous l'environnement de l'opérateur, jamais sous la paire. `bench-restore-go` reçoit donc
@@ -8714,6 +8722,221 @@ de Log Analytics au-delà de quelques milliers).
 `sudo rm /etc/systemd/system/eregion-write-beat.{service,timer} && sudo systemctl daemon-reload`,
 `sudo rm -r /var/lib/eregion/write-watch`. Les lignes ingérées restent jusqu'à la fin de la rétention
 (30 jours).
+
+---
+
+## Le tenant de test dédié pour les techniques d'annuaire (TEN2, TEN2b, #857)
+
+_Gestes de Jonathan, datés du 2026-11-30, réécrits le 2026-12-01 pour le module à part (TEN2b). Une
+session n'applique jamais, ne lance jamais une technique, ne fait jamais `az login`. Plan montré avant
+tout `apply`. Valeurs réelles en variables, écrites une fois dans un fichier **hors dépôt**,
+`~/eregion-secrets/dir-tenant.env` (`${DIR}` ci-dessous : `export DIR=~/eregion-secrets/dir-tenant.env`),
+jamais recopiées de l'écran ; chaque relevé par `echo "VAR=$(…)" >> ${DIR}`. Conception :
+`docs/design/tenant-test-annuaire.md`._
+
+**Pourquoi.** Une technique d'annuaire a besoin, au warmup, d'écritures Graph privilégiées, à
+l'échelle du tenant. Le contrat d'Orodruin les refuse à raison sur le tenant réel. Un tenant dédié
+(jetable, sans valeur) borne le rayon de souffle : la frontière est **structurelle** (frontière de
+tenant). Le code refuse déjà de jouer une technique d'annuaire sans tenant dédié (`EREGION_STRATUS_DIR_TENANT`
+renseigné **et** ≠ `EREGION_TENANT_ID`). Ces gestes posent le tenant, son identité et la détection.
+
+### Deux fenêtres, deux comptes (01/12)
+
+Le tenant dédié vit sous un **compte Microsoft séparé** (une inscription Azure gratuite) : le tenant
+de base n'a pas de licence Entra payante, et Microsoft y refuse la création d'un tenant gouverné.
+**Aucune identité n'a accès aux deux tenants.** D'où un module Terraform à part, `infra/dir-tenant`
+(son état à lui), appliqué depuis la seule fenêtre du tenant dédié, et deux fenêtres, chacune nommée
+à chaque geste :
+
+- **Fenêtre A — le tenant réel** : `source ~/eregion/.envrc` (pas de direnv). Elle ne sert ici qu'à
+  deux relevés, `REAL_TENANT` et `WATCH_OID`.
+- **Fenêtre B — le tenant dédié** : `source ~/eregion/banc-annuaire/.envrc` (ignoré par git). Il vide
+  les `AZURE_*` et `ARM_*`, pose `AZURE_CONFIG_DIR=$HOME/.azure-banc-annuaire` (la session `az` du
+  compte du tenant dédié, à part de `~/.azure`) et charge `${DIR}` en **exportant** ses lignes (`set -a`
+  autour du `source`) : `make` les lit dans l'environnement. Toute commande `make dir-tenant-*` part
+  d'ici.
+
+Ne jamais laisser les variables de l'une fuir dans l'autre : `make dir-tenant-*` refuse, avant tout
+terraform, une variable `ARM_*` ou `AZURE_*` posée (hors les réglages de la CLI : `AZURE_CONFIG_DIR`,
+`AZURE_CORE_*`, `AZURE_EXTENSION_*` ; le message dit leurs noms, jamais leurs valeurs), un
+`AZURE_CONFIG_DIR` vide ou égal à `~/.azure`, un identifiant absent ou qui n'est pas un GUID, un
+certificat absent ou qui porte une clé privée. Puis la garde du module refuse, **au plan**, une session
+authentifiée ailleurs que dans le tenant dédié (les deux fournisseurs), un abonnement d'un autre
+tenant, et un tenant dédié égal au réel.
+
+Contrôle sans afficher, en fenêtre B :
+`for v in DIR_TENANT DIR_SUB REAL_TENANT WATCH_OID; do printenv $v | grep -Eqx '[0-9a-fA-F-]{36}' && echo "$v ok" || echo "$v MANQUE"; done`
+et `echo "$AZURE_CONFIG_DIR"` (le répertoire à part, jamais `~/.azure`).
+
+### Les gestes `[J]`, dans l'ordre
+
+1. **`[J]` G-T1 — le tenant dédié (fait le 01/12).** Sous le compte séparé, avec son abonnement.
+   Relever, **fenêtre B**, après `az login` :
+   `echo "DIR_TENANT=$(az account show --query tenantId -o tsv)" >> ${DIR}` et
+   `echo "DIR_SUB=$(az account show --query id -o tsv)" >> ${DIR}`.
+   C'est `EREGION_STRATUS_DIR_TENANT` (hors dépôt, dans `orodruin.env` pour le run) et
+   `dir_tenant_id` / `dir_subscription_id` côté Terraform. **Jamais** le tenant réel (la garde du
+   code et celle du module le refusent).
+
+2. **`[J]` Les deux relevés du tenant réel — fenêtre A.** Le même fichier, sur le même poste :
+   `echo "REAL_TENANT=$(az account show --query tenantId -o tsv)" >> ~/eregion-secrets/dir-tenant.env`
+   (le tenant d'Orodruin et d'Imladris : le tenant gestionnaire de la délégation Lighthouse), et
+   `echo "WATCH_OID=$(terraform -chdir=infra/glorfindel-host output -no-color -raw principal_id)" >> ~/eregion-secrets/dir-tenant.env`
+   (l'object id de l'identité de la watch d'Imladris, lu dans l'état local d'Imladris ; `make
+   imladris-init` d'abord si l'état n'est pas lisible sur ce poste). Puis, **fenêtre B**, re-sourcer
+   son `.envrc` pour les charger.
+
+3. **`[J]` Le certificat de l'injecteur.** Hors du dépôt, dans `~/eregion-secrets/` (fait le 01/12) :
+   la clé (`dir-client.key`), la partie publique (`dir-client.crt`, PEM, 90 jours) et le PKCS#12 du
+   run (`dir-client-cert.pfx`). Le module ne lit que la partie **publique** (`DIR_CERT`, défaut
+   `~/eregion-secrets/dir-client.crt`) ; sa fin vient du certificat même (`openssl x509 -enddate`).
+   Contrôles : `openssl x509 -in ~/eregion-secrets/dir-client.crt -noout -subject -enddate` répond, et
+   `grep -c 'PRIVATE KEY' ~/eregion-secrets/dir-client.crt` rend `0`.
+   **Le format du run : PKCS#12, sans mot de passe, chiffrement « legacy ».** Le même chemin va à
+   `ARM_CLIENT_CERTIFICATE_PATH` — le fournisseur Terraform `hashicorp/azuread` 2.53.1, celui des
+   techniques d'annuaire de la bibliothèque, dont le warmup tourne sans bloc provider : sa
+   documentation dit de `client_certificate_path` « The path to a PKCS#12 bundle (.pfx file) », et son
+   code d'authentification (`go-azure-sdk`, `pkcs12.DecodeChain`) ne lit rien d'autre — et à
+   `AZURE_CLIENT_CERTIFICATE_PATH` — le SDK Go (azidentity : « a PEM or PKCS12 certificate file
+   including the private key », mais son `ParseCertificates` ne lit pas un PKCS#12 dont le MAC est
+   SHA-256, le défaut d'OpenSSL 3). D'où, une fois :
+   `openssl pkcs12 -export -legacy -inkey ~/eregion-secrets/dir-client.key -in ~/eregion-secrets/dir-client.crt -out ~/eregion-secrets/dir-client-cert.pfx -passout pass:`
+   Contrôle : `openssl pkcs12 -in ~/eregion-secrets/dir-client-cert.pfx -info -noout -passin pass: -legacy`
+   dit `MAC: sha1` et ne demande aucun mot de passe.
+
+4. **`[J]` G-T2 à G-T6 — le module `infra/dir-tenant`, fenêtre B.** Il pose, dans le seul tenant
+   dédié : le groupe `rg-audit-annuaire`, qui ne porte que le workspace, et le workspace
+   `law-audit-annuaire`, **francecentral** (westeurope refuse les nouveaux abonnements,
+   `RequestDisallowedByAzure`) — G-T2 ; l'application `eregion-dir-injector`, son principal, la partie
+   publique du certificat, et **une attribution de rôle d'application de Graph par permission**
+   (`graph_app_permissions`, défaut `Application.ReadWrite.OwnedBy` et
+   `RoleManagement.ReadWrite.Directory`) — c'est le **consentement**, sans le bouton du portail (le
+   01/12, `az ad app permission admin-consent` n'avait rien fait sous l'administrateur au compte
+   personnel) — G-T3 ; le paramètre de diagnostic d'Entra ID, **AuditLogs** → le workspace
+   (`SignInLogs` éteint : Entra ID Free ne les exporte pas) — G-T4 ; la délégation **Lighthouse**,
+   définition sur l'abonnement, affectation sur le groupe du workspace, `Log Analytics Reader` seul, à
+   `WATCH_OID`, le tenant réel gestionnaire — G-T5 ; le groupe `eregion-dir-tenant-test-users` et des
+   utilisateurs synthétiques (`eregion-test-*`, sous le domaine initial du tenant dédié, comptes
+   désactivés), **seulement** avec un mot de passe hors dépôt — G-T6. Les fournisseurs de ressources
+   (`Microsoft.OperationalInsights`, `Microsoft.Insights`, `Microsoft.ManagedServices`) : enregistrés à
+   la main le 01/12 ; le module les enregistre au démarrage s'ils manquent, ces trois seuls.
+   Les réglages (région, noms, permissions, utilisateurs) : `infra/dir-tenant/dir_tenant.auto.tfvars`
+   (ignoré par git ; `dir_tenant.auto.tfvars.example`). Les identifiants n'y vont **pas** : `make` les
+   passe en `-var`, qui prime.
+   ```
+   export TF_VAR_seed_password="$(cat ~/eregion-secrets/dir-seed-password)"   # facultatif : sans lui, le groupe seul
+   make dir-tenant-init
+   make dir-tenant-plan
+   make dir-tenant-apply YES=1      # après relecture du plan
+   ```
+   (Le mot de passe, une fois : `openssl rand -base64 24 > ~/eregion-secrets/dir-seed-password && chmod 600 ~/eregion-secrets/dir-seed-password`.)
+   **Le plan attendu**, sur un tenant dédié vide : `12 to add` (`terraform_data.dir_tenant_guard`, le
+   groupe, le workspace, le diagnostic, l'application, son principal, son certificat, deux
+   attributions de Graph, la définition et l'affectation Lighthouse, le groupe des identités de
+   test ; 14 avec les deux utilisateurs), `0 to change`, `0 to destroy`. Toute autre ligne :
+   s'arrêter.
+   **À mesurer à l'apply** : Azure demande que la délégation Lighthouse soit posée par un compte
+   **non invité** du tenant dédié, propriétaire de l'abonnement. Si l'apply la refuse au compte
+   personnel (vu comme invité dans son propre tenant), créer dans le tenant dédié un utilisateur natif
+   (`<nom>@<tenant>.onmicrosoft.com`), lui donner `Owner` sur l'abonnement, `az login` sous lui en
+   fenêtre B, et relancer `make dir-tenant-apply`.
+   **Les relevés, après l'apply** (fenêtre B ; retirer d'abord les anciennes lignes :
+   `sed -i '/^DIR_WS=/d;/^DIR_WS_GUID=/d;/^DIR_APPID=/d;/^DIR_OID=/d' ${DIR}`) :
+   `echo "DIR_WS=$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_workspace_id)" >> ${DIR}`,
+   `echo "DIR_WS_GUID=$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_workspace_guid)" >> ${DIR}`,
+   `echo "DIR_APPID=$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_injector_client_id)" >> ${DIR}`,
+   `echo "DIR_OID=$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_injector_object_id)" >> ${DIR}`.
+   `DIR_APPID` est `EREGION_STRATUS_DIR_CLIENT_ID` dans `orodruin.env` ; `DIR_WS_GUID` va au backend
+   `dir_tenant` de la watch (TEN3, « Le workspace dédié ») ; `dir_tenant_workspace_id` et
+   `dir_tenant_workspace_rg_id` sont les sorties du contrat de TEN3.
+   **Vérifs** : une activité d'annuaire (créer puis supprimer un groupe à la main), puis, après
+   quelques minutes, `az monitor log-analytics query -w "$DIR_WS_GUID" --analytics-query "AuditLogs | take 5" -o table`
+   (`-w` attend le GUID) ; le consentement :
+   `az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$DIR_OID/appRoleAssignments" --query "length(value)"`
+   rend `2` ; la délégation : `az managedservices assignment list --include-definition true -o json | grep -o '"roleDefinitionId": "[^"]*"' | sort -u`
+   ne rend que `73c42c96-874c-492b-b04d-ab87d138a893` (Log Analytics Reader). **À mesurer au banc** :
+   la portée exacte (rien d'autre que le groupe du workspace) et la latence des AuditLogs jusqu'à la
+   watch.
+
+### Du fait-main au module (01/12)
+
+Le 01/12, l'opérateur a posé à la main, fenêtre B : le groupe `rg-audit-annuaire` (métadonnée de
+région **westeurope**), le workspace `law-audit-annuaire` (**francecentral**), l'application
+`eregion-dir-injector` et son principal, la partie publique du certificat, et le consentement (le
+bouton du portail). Le module les déclare tous ; deux voies.
+
+**Recommandé : recréer.** Rien de réel n'y vit ; le module recrée tout, et ses sorties redonnent les
+valeurs. Fenêtre B :
+
+1. Le diagnostic d'Entra ID, s'il a été posé à la main sous le même nom :
+   `az rest --method get --url "https://management.azure.com/providers/microsoft.aadiam/diagnosticSettings?api-version=2017-04-01" --query "value[].name" -o tsv` ;
+   s'il rend `diag-eregion-dir-tenant-audit`,
+   `az rest --method delete --url "https://management.azure.com/providers/microsoft.aadiam/diagnosticSettings/diag-eregion-dir-tenant-audit?api-version=2017-04-01"`.
+2. L'application (son principal et son consentement partent avec elle) :
+   `az ad app delete --id "$DIR_APPID"`.
+3. Le workspace, **sans** suppression douce (sinon un workspace du même nom, recréé dans les 14 jours,
+   serait l'ancien récupéré) :
+   `az monitor log-analytics workspace delete -g rg-audit-annuaire -n law-audit-annuaire --force true --yes`,
+   puis le groupe : `az group delete -n rg-audit-annuaire --yes`.
+4. Le geste 4 ci-dessus : `make dir-tenant-plan` (`12 to add`), `make dir-tenant-apply YES=1`, puis
+   les relevés — `DIR_WS`, `DIR_WS_GUID`, `DIR_APPID` et `DIR_OID` **changent** : les reporter dans
+   `orodruin.env` (`EREGION_STRATUS_DIR_CLIENT_ID`) et dans la `glorfindel-config.yaml` d'Imladris
+   (le backend `dir_tenant`). Le certificat ne change pas : sa partie publique est reposée sur la
+   nouvelle application, la clé et le `.pfx` restent valides.
+
+**Autre voie : importer** (plus de gestes, pour garder les ids). Le groupe fait main est en
+**westeurope** alors que le module le place en francecentral : sans
+`resource_group_location = "westeurope"` dans `dir_tenant.auto.tfvars`, le plan **remplacerait** le
+groupe, et le workspace avec lui. Chaque ressource s'importe sous les mêmes `-var` que la cible make
+(`terraform -chdir=infra/dir-tenant import -var="dir_tenant_id=$DIR_TENANT" -var="real_tenant_id=$REAL_TENANT" -var="dir_subscription_id=$DIR_SUB" -var="watch_principal_id=$WATCH_OID" -var="client_certificate_end_date=<fin>" <adresse> <id>`),
+avec ces ids : `azurerm_resource_group.audit` ← `/subscriptions/$DIR_SUB/resourceGroups/rg-audit-annuaire` ;
+`azurerm_log_analytics_workspace.audit` ← `$DIR_WS` ; `azuread_application.injector` ←
+`/applications/<object id de l'application>` ; `azuread_service_principal.injector` ←
+`/servicePrincipals/$DIR_OID` ; `azuread_application_certificate.injector` ←
+`/applications/<object id>/certificate/<keyId>` ; chaque `azuread_app_role_assignment.graph_write["<permission>"]` ←
+`/servicePrincipals/<object id de Microsoft Graph>/appRoleAssignedTo/<id de l'attribution>`. Puis
+`make dir-tenant-plan` ne doit montrer à créer que ce qui n'existait pas (garde, diagnostic,
+Lighthouse, identités de test). Un certificat dont la fin posée diffère sera remplacé — sans effet
+sur la clé.
+
+**Le run d'annuaire** (au banc, ID1, de la main de Jonathan) : `make orodruin-stratus-dir
+SCENARIO=backdoor-application-service-principal` (DRY_RUN=1 pour sonder sans détoner). À la
+différence de `orodruin-stratus` (plan de contrôle, R2b), il ne **tire ni ne monte** l'assertion de
+l'identité managée ; le **certificat** de l'application native du tenant dédié — le PKCS#12
+`~/runs/orodruin/dir-client-cert.pfx` sur Orodruin, copié du poste par SSH (clé d'hôte épinglée,
+comme `make orodruin-ssh`), `chmod 600` — est monté en lecture seule dans le **seul** détonateur
+(`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`), et l'env
+hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel, `EREGION_STRATUS_*`
+de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
+`EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`).
+
+**La détection au banc (additive).** La couche du client du banc
+(`infra/glorfindel-host/client_rules.bench.yaml`) ajoute une **nouvelle** règle,
+`entra-credential-added-dir-tenant`, avec `monitoring_backend: dir_tenant` (le backend dédié de
+TEN3) : elle lit le workspace d'audit du **tenant dédié**. Ce n'est **pas** une copie override — la
+règle livrée `entra-credential-added` reste intacte et lit le tenant **réel**. Les deux tournent côte
+à côte. C'est une règle de plan de contrôle / d'identité, jamais une carte de VM sur ce backend
+(conforme à TEN3). Un éventuel GUID dans la requête irait par `env_guids` (CAN2), jamais dans le
+dépôt. **Le banc doit déclarer le backend `dir_tenant`** dans la `glorfindel-config.yaml` d'Imladris
+(`monitoring_backends`, avec le workspace du tenant dédié lu par Lighthouse) ; sinon la règle est
+**désactivée** et le dit (un backend dédié n'est jamais remplacé par un autre workspace — TEN3).
+
+**L'armement d'un run d'annuaire.** Décision de Jonathan : un run d'annuaire s'arme sur la **preuve du
+bac à sable** (IMDS coupé dans le réseau du détonateur) **seule** ; le rôle ARM du plan de contrôle de
+Stratus (`read_stratus`) est **laissé de côté** (l'auth passe par l'application native du tenant
+dédié, pas l'identité d'Orodruin). Sans R2b configuré, l'armement exige quand même cette preuve
+sandbox ; le filet de l'exécuteur refuse toute phase si le bac à sable n'est pas prouvé.
+
+**À confirmer par Jonathan** (relecture 5.5) : l'enrôlement d'une **cible d'annuaire** est un défaut
+**conservateur** — la technique est dans l'allow-list fermée du catalogue et la garde dir-tenant
+tient (refus avant armement, puis sur le pont) ; il n'y a **pas** d'inscription de zone type VM (pas
+de tags `eregion-target`/`eregion-zone` sur un tenant). Un enrôlement plus riche viendra si la mesure
+du banc (ID1) le demande.
+
+**Ce qui reste à mesurer au banc** (pas au design) : le rôle Graph minimal du warmup ; la latence
+des AuditLogs ; la portée et la latence de la délégation Lighthouse ; le témoin du bornage
+structurel (un credential du tenant dédié ne peut pas émettre de jeton Graph pour le tenant réel).
+Le run réel et la mesure de détection restent **ID1 (#281)**, de la main de Jonathan.
 
 ---
 

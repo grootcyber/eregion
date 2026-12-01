@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<!-- The public manual (MAN1, #664; in English since MAN1b, #676): nothing runs but manuel.js, nothing is
-     fetched but modules.json and GitHub's public API, read without a token (tests/unit/test_manuel.py). -->
+<!-- The public manual (MAN1, #664; in English since MAN1b, #676): nothing runs but manuel.js and flow.js
+     (MAN4, #1403), nothing is fetched but modules.json, flow.json and GitHub's public API, read without a
+     token (tests/unit/test_manuel.py, tests/unit/test_manuel_flow.py). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>The Eregion manual</title>
 <meta name="description" content="Where Eregion stands, component by component: what is released, what is on main, what is in progress and what is planned, release by release.">
 <link rel="stylesheet" href="manuel.css">
 <script src="manuel.js" defer></script>
+<script src="flow.js" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -22,11 +24,8 @@
       </div>
       <span class="live off" id="live"><i></i><span id="live-t">reading the manual…</span></span>
     </div>
-    <p class="lead">Where the project stands, component by component: each brick is a module, its colour tells its
-    part, its shape tells its state. The manual is a file of the repository, updated by the pull request of each
-    lot; the state of the pull requests and issues is read again from GitHub when the page loads.</p>
-    <p class="pub-note">A security lot appears here only under a neutral title, with no finding; no operator's
-    gesture, no review; no note on what is not released yet.</p>
+    <p class="lead">How Eregion works, and where it stands: each brick is a module, its colour tells its part,
+    its shape tells its state.</p>
     <div class="where">
       <div><span class="kicker">Published</span><b id="w-pub">…</b><span id="w-pub-s"></span></div>
       <div><span class="kicker">Being assembled</span><b id="w-mont">…</b><span id="w-mont-s"></span></div>
@@ -65,10 +64,10 @@
           <div class="bx k-orodruin ga-oro">
             <header><b>Orodruin · the workshop</b><small>execution under contract</small></header>
             <div class="mbs" data-slot="orodruin"></div>
-            <div class="bx k-annatar"><header><b>Annatar · attack</b><small>public libraries, pinned</small></header><div class="mbs" data-slot="annatar"></div></div>
+            <div class="bx k-annatar"><header><b>Annatar · attack</b><small>public libraries, pinned</small></header><div class="bx k-ia sub" data-model="annatar/campaign/planner.py"><header><b>Planner, optional</b><small>a model proposes a campaign, the catalogue bounds it</small></header></div><div class="mbs" data-slot="annatar"></div></div>
             <div class="bx k-gothmog"><header><b>Gothmog · fault</b><small>the cloud's native chaos, for a bounded time</small></header><div class="mbs" data-slot="gothmog"></div></div>
             <div class="vlink runs"><i class="av down"></i>runs</div>
-            <div class="bx k-ia"><header><b>Analysis AI · report</b><small>every claim cites its run</small></header><div class="mbs" data-slot="analyse"></div></div>
+            <div class="bx k-ia" data-model="analysis/campaign_report.py analysis/triage.py"><header><b>Analysis AI · report, triage</b><small>every claim cites its run</small></header><div class="mbs" data-slot="analyse"></div></div>
           </div>
           <div class="gut ga-g1">
             <div class="arr">exercises<i class="ah"></i></div>
@@ -76,17 +75,19 @@
           </div>
 
           <div class="bx k-glorfindel main ga-glo">
-            <header><b>Glorfindel · the product</b><small>the model decides, the code guards</small></header>
+            <header><b>Glorfindel · the product</b><small>the model proposes, the code decides</small></header>
             <div class="steps-g">
-              <div class="srow k-code"><i>1</i><b>Detect</b><small>continuous queries</small><div class="mbs" data-slot="g-detecter"></div></div>
-              <div class="srow k-code"><i>2</i><b>Investigate</b><small>targeted queries</small><div class="mbs" data-slot="g-enqueter"></div></div>
-              <div class="srow k-ia"><i>3</i><b>Decide</b><small>bounded AI, confidence</small><div class="mbs" data-slot="g-decider"></div></div>
-              <div class="srow k-garde"><i>4</i><b>Guardrails</b><small>in series, in code</small><div class="mbs" data-slot="g-garder"></div></div>
-              <div class="srow k-code"><i>5</i><b>Act</b><small>reversible, VM by VM</small><div class="mbs" data-slot="g-agir"></div></div>
-              <div class="srow k-code"><i>6</i><b>Verify</b><small>against the real state</small><div class="mbs" data-slot="g-verifier"></div></div>
+              <div class="srow k-code"><i>1</i><b>Detect</b><small>deterministic rules, continuously</small><div class="mbs" data-slot="g-detecter"></div></div>
+              <div class="srow k-garde"><i>2</i><b>The gate</b><small>a queue, a call ceiling, a breaker in dollars</small><div class="mbs" data-slot="g-porte"></div></div>
+              <div class="srow k-ia" data-model="glorfindel/enquiry/production.py"><i>3</i><b>Investigate</b><small>the model picks its readings, the code checks; behind a switch, off by default</small><div class="mbs" data-slot="g-enqueter"></div></div>
+              <div class="srow k-ia" data-model="glorfindel/agent.py"><i>4</i><b>Decide</b><small>the model proposes; three draws before it acts alone</small><div class="mbs" data-slot="g-decider"></div></div>
+              <div class="srow k-garde"><i>5</i><b>Guardrails</b><small>in series, in code; the action breaker</small><div class="mbs" data-slot="g-garder"></div></div>
+              <div class="srow k-code"><i>6</i><b>Act</b><small>reversible, VM by VM</small><div class="mbs" data-slot="g-agir"></div></div>
+              <div class="srow k-code"><i>7</i><b>Verify</b><small>against the real state</small><div class="mbs" data-slot="g-verifier"></div></div>
+              <div class="srow k-code"><i>8</i><b>Learn</b><small>tighten alone, loosen through a human</small><div class="mbs" data-slot="g-apprendre"></div></div>
             </div>
-            <div class="bx k-ia"><header><b>Memory</b><small>past cycles: exercise or real</small></header><div class="mbs" data-slot="g-memoire"></div></div>
-            <div class="bx k-ia"><header><b>Write a rule</b><small>if an attack gets through, for approval</small></header><div class="mbs" data-slot="g-rediger"></div></div>
+            <div class="bx k-ia" data-model="glorfindel/memory.py"><header><b>Memory</b><small>precedents, past real cycles: by distance (a local model); by keys with the human verdict, behind a switch</small></header><div class="mbs" data-slot="g-memoire"></div></div>
+            <div class="bx k-ia" data-model="glorfindel/detection_authoring.py"><header><b>Write a rule</b><small>if an attack gets through, for approval</small></header><div class="mbs" data-slot="g-rediger"></div></div>
           </div>
           <div class="gut ga-g2">
             <div class="arr">protects<i class="ah"></i></div>
@@ -119,7 +120,7 @@
         </div>
       </div>
       <div class="legend kinds">
-        <span><i class="sw k-ia"></i>AI: a model or memory</span>
+        <span><i class="sw k-ia"></i>AI: the code calls a model</span>
         <span><i class="sw k-garde"></i>deterministic guardrails</span>
         <span><i class="sw k-code"></i>code</span>
         <span><i class="sw k-humain"></i>human</span>
@@ -128,9 +129,43 @@
       </div>
     </div>
     <p class="dia-note">The workshop acts only on enrolled targets of the bench; Glorfindel learns from the exercises
-    without mistaking them for the real thing. Under 0.7 confidence, or if the model fails, the decision goes back
-    to a human.</p>
+    without mistaking them for the real thing. Under the threshold its action has learned (0.7 until enough
+    verdicts), when a guard or a breaker holds, or if the model fails, the decision goes back to a human.</p>
+
+    <div class="inside" aria-labelledby="h-inside">
+      <div class="sec-head">
+        <h3 id="h-inside">Inside Glorfindel</h3>
+        <p>One brick per stage, on a single line. A click on a brick unfolds its parts in place; a click on the
+        header of an open stage folds it back. The line scrolls in its own frame: use the slider, or jump to a
+        stage. A part behind a switch says it, off by default; each part's state is read from the manual.</p>
+      </div>
+      <div class="legend kinds">
+        <span><i class="sw k-ia"></i>the code calls a model</span>
+        <span><i class="sw k-garde"></i>a guard or a breaker</span>
+        <span><i class="sw k-code"></i>code</span>
+        <span><i class="sw k-humain"></i>human</span>
+        <span><i class="sw off"></i>behind a switch, off by default</span>
+        <span><i class="sw opt"></i>not released yet</span>
+      </div>
+      <div class="flow-bar">
+        <div class="chips" id="flow-chips" role="group" aria-label="Jump to a stage"></div>
+        <button type="button" class="chip" id="flow-all" aria-pressed="false">Expand all</button>
+      </div>
+      <label class="flow-range"><span class="mono">Scroll</span><input type="range" id="flow-range" min="0" max="1000" value="0" aria-label="Scroll the flow"></label>
+      <div class="flow-frame" id="flow-scroll" tabindex="0" aria-label="The flow, scrolled in its frame">
+        <svg class="flow-svg" id="flow-svg" role="group" aria-label="Glorfindel on a single line: detect, the gate, investigate, decide, the guardrails, act and verify, the record, learn, and the weekly probe of the model"></svg>
+      </div>
+      <p class="flow-msg mono" id="flow-msg">The flow is on its way.</p>
+    </div>
   </section>
+
+  <details class="more" id="more">
+    <summary><span class="kicker">Details</span> <b>On the workbench, exploded views, the road</b></summary>
+    <p class="pub-note">A security lot appears here only under a neutral title, with no finding; no operator's
+    gesture, no review; no note on what is not released yet. In the flow, a part still to come says only what
+    its published design already says, never its lot nor a finding. The manual is a file of the repository, updated by
+    the pull request of each lot; the state of the pull requests and issues is read again from GitHub when the
+    page loads.</p>
 
   <section aria-labelledby="h-bench">
     <div class="sec-head">
@@ -160,6 +195,7 @@
     <div class="card"><div class="tl-wrap"><div class="tl" id="tl"></div></div></div>
     <ol class="steps" id="steps"></ol>
   </section>
+  </details>
 
   <footer>
     The source: <a href="https://github.com/grootcyber/eregion/blob/main/docs/manuel/modules.yaml">docs/manuel/modules.yaml</a>,

@@ -188,12 +188,11 @@ def _absent(name: str, message: str, fix: str, unattributed: int, unit: str) -> 
     data: dict = {"present": False}
     if unattributed:
         data["unattributed"] = unattributed
-        message += (f" {unattributed} {unit} portent son nom d'hôte sans identifiant de ressource "
-                    "(`_ResourceId` vide) : ni l'audit ni les règles ne les rattachent à cette VM, "
-                    "elles peuvent venir d'elle (un agent qui ne le renseigne pas) ou d'un autre "
-                    "hôte du workspace qui porte ce nom.")
-        fix = (fix + " Vérifier que l'agent de la VM renseigne `_ResourceId` (Azure Monitor Agent, "
-               "VM associée à la DCR).")
+        message += (f" {unattributed} {unit} carry this hostname with no resource ID "
+                    "(`_ResourceId` is empty). The audit and the rules cannot attribute them to this VM. "
+                    "They may come from its agent or another host with the same name in the workspace.")
+        fix = (fix + " Verify that the VM agent populates `_ResourceId` (Azure Monitor Agent, "
+               "VM associated with the DCR).")
     return AuditCheck("detection", name, "warn", message, fix, data=data)
 
 
@@ -210,7 +209,7 @@ def _query_scope(resource_id: str) -> tuple[str, str] | str:
         rid = kql.resource_id(resource_id)
         return kql.literal(rid), kql.literal(kql.name(rid.rstrip("/").split("/")[-1]))
     except kql.UnsafeValue as exc:
-        return f"Requête non lancée : {exc}."
+        return f"Query not run: {exc}."
 
 
 def _check_perf_sampling(resource_id: str, workspace_id: str, detector=None) -> AuditCheck:
@@ -244,33 +243,31 @@ def _check_perf_sampling(resource_id: str, workspace_id: str, detector=None) -> 
             detector = detector_for("azure_monitor", workspace_id=workspace_id)
         rows = detector.run_query(query)
     except Exception as e:
-        return AuditCheck("detection", name, "warn", f"Échantillonnage illisible ({str(e)[:160]}).",
+        return AuditCheck("detection", name, "warn", f"Sampling data unreadable ({str(e)[:160]}).",
                           data={"present": None})
-    fix = ("Collecter \\LogicalDisk(*)\\Disk Write Bytes/sec dans la DCR Perf, toutes les "
-           "10 à 15 s.")
+    fix = r"Collect \LogicalDisk(*)\Disk Write Bytes/sec in the Perf DCR every 10 to 15 s."
     if not rows or int(rows[0].get("n") or 0) < 2:
-        message = ("Aucun échantillon « Disk Write Bytes/sec » depuis 1 h : la détection ransomware "
-                   "est aveugle pour cette VM (compteur absent de la DCR) — ou la VM est éteinte.")
-        return _absent(name, message, fix, _unattributed(detector, _PERF_ROWS, scope[1]), "échantillons")
+        message = ("No “Disk Write Bytes/sec” samples in the past hour: ransomware detection is blind "
+                   "for this VM (the DCR lacks the counter, or the VM is off).")
+        return _absent(name, message, fix, _unattributed(detector, _PERF_ROWS, scope[1]), "samples")
     n = int(rows[0]["n"])
     if not int(rows[0].get("gaps") or 0) or rows[0].get("step") is None:
         return AuditCheck(
             "detection", name, "warn",
-            f"Compteur présent, cadence pas encore mesurable : {n} échantillons, pas encore deux à "
-            "des instants distincts (premier envoi de l'agent après un démarrage). Relancer dans "
-            "quelques minutes.",
+            f"Counter present, sampling interval not yet measurable: {n} samples, with fewer than two "
+            "distinct timestamps (the agent's first upload after startup). Retry in a few minutes.",
             data={"present": True, "samples": n, "step_s": None})
     step = float(rows[0]["step"])
     data = {"present": True, "samples": n, "step_s": round(step)}
     if step <= _COARSE_STEP_S:
         return AuditCheck("detection", name, "ok",
-                          f"Échantillonnage ~{step:.0f} s : règle ransomware en mode fin "
-                          "(2 échantillons > 45 Mo/s, calibré sur le banc).", data=data)
+                          f"Sampling every ~{step:.0f} s: ransomware rule in fine mode "
+                          "(2 samples > 45 MB/s, calibrated on the bench).", data=data)
     return AuditCheck(
         "detection", name, "warn",
-        f"Échantillonnage ~{step:.0f} s : règle ransomware en mode grossier (1 échantillon "
-        "> 25 Mo/s) — seuil provisoire, marge mince ; une attaque courte ou un disque lent "
-        "peut passer sous le seuil.", fix, data=data)
+        f"Sampling every ~{step:.0f} s: ransomware rule in coarse mode (1 sample > 25 MB/s). "
+        "The threshold is provisional and the margin is narrow. A brief attack or slow disk "
+        "may stay below the threshold.", fix, data=data)
 
 
 def _check_syslog(resource_id: str, workspace_id: str, detector=None) -> AuditCheck:
@@ -291,19 +288,19 @@ def _check_syslog(resource_id: str, workspace_id: str, detector=None) -> AuditCh
             detector = detector_for("azure_monitor", workspace_id=workspace_id)
         rows = detector.run_query(query)
     except Exception as e:
-        return AuditCheck("detection", name, "warn", f"Syslog illisible ({str(e)[:160]}).",
+        return AuditCheck("detection", name, "warn", f"Syslog unreadable ({str(e)[:160]}).",
                           data={"present": None})
     n = int((rows[0].get("n") if rows else 0) or 0)
     if not n:
         return _absent(
             name,
-            "Aucune ligne Syslog depuis 1 h : les règles qui lisent Syslog sont aveugles pour "
-            "cette VM (DCR Syslog absente) — ou la VM est éteinte.",
-            "Associer la VM à une DCR Syslog (facilities auth et authpriv au moins).",
-            _unattributed(detector, _SYSLOG_ROWS, scope[1]), "lignes")
+            "No Syslog rows in the past hour: Syslog rules are blind for this VM "
+            "(Syslog DCR missing or VM powered off).",
+            "Associate the VM with a Syslog DCR (at least the auth and authpriv facilities).",
+            _unattributed(detector, _SYSLOG_ROWS, scope[1]), "rows")
     facilities = str(rows[0].get("facilities") or "")
     return AuditCheck("detection", name, "ok",
-                      f"{n} lignes Syslog depuis 1 h" + (f" ({facilities})" if facilities else "") + ".",
+                      f"{n} Syslog rows in the past hour" + (f" ({facilities})" if facilities else "") + ".",
                       data={"present": True, "rows": n, "facilities": facilities})
 
 
@@ -356,12 +353,12 @@ def rule_coverage(rules, resource_id: str, telemetry: dict, status: dict, is_exc
     return out
 
 
-# (one rule, several rules) — a rule is « une règle ».
+# Labels for a single rule and for multiple rules.
 _COVERAGE_LABEL = {
-    "covered": ("voit des données", "voient des données"), "blind": ("aveugle", "aveugles"),
-    "unknown": ("inconnue", "inconnues"), "error": ("en erreur", "en erreur"),
-    "not_vm": ("hors VM", "hors VM"), "excluded": ("exclue", "exclues"),
-    "disabled": ("désactivée", "désactivées"),
+    "covered": ("sees data", "see data"), "blind": ("blind", "blind"),
+    "unknown": ("unknown", "unknown"), "error": ("in error", "in error"),
+    "not_vm": ("outside VM", "outside VM"), "excluded": ("excluded", "excluded"),
+    "disabled": ("disabled", "disabled"),
 }
 
 
@@ -390,10 +387,10 @@ def _check_rule_coverage(resource_id: str, checks: list) -> AuditCheck:
         rules, cfg = _load_rules()
         cov = rule_coverage(rules, resource_id, telemetry, _load_status(), getattr(cfg, "is_excluded", None))
     except Exception as e:
-        return AuditCheck("detection", name, "warn", f"Règles illisibles ({str(e)[:160]}).")
+        return AuditCheck("detection", name, "warn", f"Rules unreadable ({str(e)[:160]}).")
     data = {"rules": cov}
     if not cov:
-        return AuditCheck("detection", name, "warn", "Aucune règle de détection ne s'applique à cette VM.",
+        return AuditCheck("detection", name, "warn", "No detection rules apply to this VM.",
                           data=data)
     counts: dict[str, int] = {}
     for r in cov:
@@ -402,13 +399,13 @@ def _check_rule_coverage(resource_id: str, checks: list) -> AuditCheck:
     weak = [r for r in cov if r["state"] in ("blind", "unknown", "error")]
     excluded = _excluded_said(cov, cfg, resource_id)
     if not weak and not excluded:
-        return AuditCheck("detection", name, "ok", f"{len(cov)} règles : {summary}.", data=data)
-    detail = " ; ".join(f"{r['name']} ({r['table'] or '?'}) {_COVERAGE_LABEL[r['state']][0]}" for r in weak)
-    fix = ("Voir « Disk write sampling » et « Syslog » ci-dessus : la DCR de la VM doit "
-           "collecter ce que lisent ses règles." if weak else
-           "Une exclusion se retire de exceptions[] dans glorfindel-config.yaml ; la watch la lit à son démarrage.")
+        return AuditCheck("detection", name, "ok", f"{len(cov)} rules: {summary}.", data=data)
+    detail = "; ".join(f"{r['name']} ({r['table'] or '?'}) {_COVERAGE_LABEL[r['state']][0]}" for r in weak)
+    fix = ("See “Disk write sampling” and “Syslog” above. The VM's DCR must collect the data its rules read."
+           if weak else "Remove the exclusion from `exceptions[]` in `glorfindel-config.yaml`. "
+           "The watch reads it at startup.")
     return AuditCheck("detection", name, "warn",
-                      f"{len(cov)} règles : {summary}" + "".join(f" — {x}" for x in (detail, excluded) if x) + ".",
+                      f"{len(cov)} rules: {summary}" + "".join(f" — {x}" for x in (detail, excluded) if x) + ".",
                       fix, data=data)
 
 
@@ -420,8 +417,8 @@ def _excluded_said(cov: list[dict], cfg, resource_id: str) -> str:
         return ""
     vm = resource_id.rstrip("/").split("/")[-1]
     reasons = [e.reason for e in getattr(cfg, "exceptions", None) or [] if e.matches(vm) and e.reason]
-    why = " · ".join(f"« {r} »" for r in reasons) if reasons else "sans raison"
-    return f"exclue{'s' if len(gone) > 1 else ''} par exceptions[] ({why}) : {', '.join(gone)}"
+    why = " · ".join(f"“{r}”" for r in reasons) if reasons else "no reason given"
+    return f"excluded by `exceptions[]` ({why}): {', '.join(gone)}"
 
 
 def _check_permissions(resource_id: str, connector) -> AuditCheck | list:
@@ -436,16 +433,16 @@ def _check_permissions(resource_id: str, connector) -> AuditCheck | list:
     name, action = "Isolation permissions", "isolate_vm, block_suspicious_ip"
     if not res.get("ok"):
         return AuditCheck(action, name, "warn",
-                          f"Droits non vérifiables : {res.get('error', '?')}",
-                          fix="Donner au moins Reader sur le resource group pour lire les permissions.")
+                          f"Cannot verify permissions: {res.get('error', '?')}",
+                          fix="Grant at least Reader on the resource group to read permissions.")
     missing = res.get("missing") or []
     if not missing:
         return AuditCheck(action, name, "ok",
-                          "Échange du NSG, coupure des sessions et règles de repli : droits présents.")
+                          "Permissions are present for the NSG swap, session drain and fallback rules.")
     by_scope: dict[str, list[str]] = {}
     for m in missing:
         by_scope.setdefault(m["scope"], []).append(m["action"])
-    detail = " ; ".join(f"{scope} : {', '.join(acts)}" for scope, acts in by_scope.items())
+    detail = "; ".join(f"{scope}: {', '.join(acts)}" for scope, acts in by_scope.items())
     from glorfindel.providers.interface import SESSION_DRAIN, capabilities_of
     drain = capabilities_of(connector).rights(SESSION_DRAIN)
     if drain and {m["action"] for m in missing} <= drain:
@@ -453,18 +450,17 @@ def _check_permissions(resource_id: str, connector) -> AuditCheck | list:
         # holds without it; the sessions already open are not cut, and the card says so.
         return AuditCheck(
             action, name, "warn",
-            f"Coupure des sessions impossible sur cette VM — {detail} : l'isolation se fait, les "
-            "sessions déjà ouvertes restent.",
-            fix=("Le rôle « Eregion Glorfindel Session Drain » (infra/identities/glorfindel-session-drain.json) "
-                 "sur cette VM, si Glorfindel la défend (session_drain_vms sur Imladris) — "
-                 "docs/operations.md, « Identités Azure »."),
+            f"Cannot drain sessions on this VM — {detail}. Isolation still works and existing sessions stay open.",
+            fix=("Grant the “Eregion Glorfindel Session Drain” role (`infra/identities/glorfindel-session-drain.json`) "
+                 "on this VM if Glorfindel defends it (`session_drain_vms` on Imladris). "
+                 "See docs/operations.md, “Identités Azure”."),
             data={"missing_permissions": missing},
         )
     return AuditCheck(
         action, name, "fail",
-        f"Droits manquants — {detail}",
-        fix=("Le rôle « Eregion Glorfindel Response » (infra/identities/glorfindel-response.json) "
-             "sur le resource group — docs/operations.md, « Identités Azure »."),
+        f"Missing permissions — {detail}",
+        fix=("Grant the “Eregion Glorfindel Response” role (`infra/identities/glorfindel-response.json`) "
+             "on the resource group. See docs/operations.md, “Identités Azure”."),
         data={"missing_permissions": missing},
     )
 
@@ -486,9 +482,9 @@ def _check_precedence(issues: list[dict]) -> AuditCheck | None:
             action="isolate_vm, block_suspicious_ip",
             name="NSG precedence",
             status="warn",
-            message="Préséance non vérifiable : règles illisibles sur " + ", ".join(unreadable),
-            fix="Vérifier le droit Microsoft.Network/networkSecurityGroups/securityRules/read, "
-                "puis relancer l'audit",
+            message="Cannot verify precedence: rules unreadable on " + ", ".join(unreadable),
+            fix="Check the `Microsoft.Network/networkSecurityGroups/securityRules/read` permission, "
+                "then rerun the audit",
             data={"precedence": [], "precedence_unreadable": unreadable},
         )
     rules: dict[tuple[str, str], dict] = {}
@@ -498,20 +494,20 @@ def _check_precedence(issues: list[dict]) -> AuditCheck | None:
     parts, fixes = [], []
     for (nsg, rule), info in rules.items():
         parts.append(
-            f"'{rule}' (priorité {info['priority']}, {info['direction']}, ports {info['ports']}) "
-            f"sur {nsg} → contourne {', '.join(sorted(info['actions']))}"
+            f"`{rule}` (priority {info['priority']}, {info['direction']}, ports {info['ports']}) "
+            f"on {nsg} → bypasses {', '.join(sorted(info['actions']))}"
         )
         rg, name = nsg.split("/", 1)
         fixes.append(f"az network nsg rule update -g {rg} --nsg-name {name} -n {rule} --priority 1000")
-    message = "Règle(s) allow évaluée(s) avant les deny de Glorfindel : " + " ; ".join(parts)
+    message = "Allow rule(s) evaluated before Glorfindel's deny rules: " + "; ".join(parts)
     if unreadable:
-        message += " (règles illisibles, non vérifié : " + ", ".join(unreadable) + ")"
+        message += " (unverified because rules could not be read: " + ", ".join(unreadable) + ")"
     return AuditCheck(
         action="isolate_vm, block_suspicious_ip",
         name="NSG precedence",
         status="fail",
         message=message,
-        fix=" ; ".join(fixes) + "  — placer les allow après la plage de Glorfindel (100–999)",
+        fix="; ".join(fixes) + " — move the allow rules after Glorfindel's range (100–999)",
         data={"precedence": issues, "precedence_unreadable": unreadable},
     )
 
@@ -540,19 +536,19 @@ def _align_precedence(checks: list, resource_id: str = "") -> None:
     blk = sorted({i["rule"] for i in issues if i.get("action") == "block_suspicious_ip"})
     reserves = []
     if iso and not jit:
-        reserves.append("isolation par règles contournée : " + ", ".join(iso))
+        reserves.append("rule-based isolation bypassed: " + ", ".join(iso))
     if blk:
-        reserves.append("blocage d'IP contourné si l'allow ouvre le port de l'attaque : " + ", ".join(blk))
+        reserves.append("IP block bypassed if the allow rule opens the attack port: " + ", ".join(blk))
     prec.data = {**prec.data, "isolation_by_quarantine": jit}
-    note = (" L'isolation passe par le NSG de quarantaine : son deny-all suffit, ces allow ne la "
-            "contournent pas." if iso and jit else "")
+    note = (" Isolation uses the quarantine NSG, whose deny-all rule prevents these allow rules "
+            "from bypassing it." if iso and jit else "")
     if not reserves:
         prec.status, prec.action = "ok", "isolate_vm"
         prec.message = prec.message + "." + note
         return
     prec.status = "warn"
     prec.action = ", ".join(a for a, rules in (("isolate_vm", iso and not jit), ("block_suspicious_ip", blk)) if rules)
-    prec.message = "Réserve (comme la préparation) — " + " ; ".join(reserves) + ". " + prec.message + "." + note
+    prec.message = "Reserve (as in readiness) — " + "; ".join(reserves) + ". " + prec.message + "." + note
 
 
 def _check_nsg(resource_id: str, connector) -> AuditCheck:
@@ -613,8 +609,8 @@ def _check_backup(resource_id: str, connector, vault: str, vault_rg: str = "") -
     if not vault and not getattr(connector, "dry_run", False):
         from glorfindel.config import NO_VAULT_MSG
         return AuditCheck("restore_from_backup", "Backup vault", "fail",
-                          "Restauration impossible : " + NO_VAULT_MSG,
-                          "Déclarer le coffre dans action_backends de glorfindel-config.yaml.")
+                          "Cannot restore: " + NO_VAULT_MSG,
+                          "Declare the vault in `action_backends` in `glorfindel-config.yaml`.")
     rg = _rg(resource_id)
     vm = resource_id.split("/")[-1]
     # az backup commands are scoped to the VAULT's resource group, not the VM's.
@@ -660,11 +656,10 @@ def _check_backup(resource_id: str, connector, vault: str, vault_rg: str = "") -
             # identity's to take (the audit runs in the watch): « Eregion Glorfindel Restore »
             # goes to the console's and the bot's principals only (SEC7).
             fix=(
-                f"az role assignment create --assignee $AZURE_CLIENT_ID "
-                f"--role Reader "
+                "az role assignment create --assignee $AZURE_CLIENT_ID --role Reader "
                 f"--scope /subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/{vrg} "
-                f"— le restore : « Eregion Glorfindel Restore » à la console et au bot seulement "
-                f"(docs/operations.md, « Identités Azure »)"
+                "— for restore, grant “Eregion Glorfindel Restore” only to the console and bot "
+                "(docs/operations.md, “Identités Azure”)"
             ),
         )
     if _is_transient_error(err):

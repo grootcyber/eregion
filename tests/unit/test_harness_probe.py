@@ -188,12 +188,12 @@ def test_the_drift_of_23_11_is_said_with_the_cases_that_moved(imladris):
     assert h.run() == 0
     doc = h.report()
     assert doc["verdict"] == "drift" and doc["drift"]["cases"] == [DISK]
-    assert "erreurs surconfiantes : 1 cas en gagne(nt) 2 ou plus" in doc["drift"]["why"]
+    assert "Overconfident errors: 1 case(s) gained 2 or more" in doc["drift"]["why"]
     (title, text, kw) = h.said[-1]
-    assert "dérive depuis l'attestation du 2026-11-06" in title and MODEL in title and kw["alert"] is True
-    assert f"« {DISK} » : 3 surconfiante(s) sur 3 aujourd'hui" in text and "0 sur 3 le 2026-11-06" in text
-    assert "rapport : ~/.glorfindel/harness-probe/2026-11-29.json" in text
-    assert "rien n'a changé : la watch continue comme avant, les modes restent ta décision" in text
+    assert "drift since the attestation on 2026-11-06" in title and MODEL in title and kw["alert"] is True
+    assert f"“{DISK}”: 3 of 3 overconfident today" in text and "0 of 3 on 2026-11-06" in text
+    assert "report: ~/.glorfindel/harness-probe/2026-11-29.json" in text
+    assert "the watch continues as before and mode selection remains with the operator" in text
 
 
 def test_a_run_like_its_reference_says_no_drift_in_one_short_line(imladris):
@@ -206,10 +206,10 @@ def test_a_run_like_its_reference_says_no_drift_in_one_short_line(imladris):
     assert h.run() == 0
     assert h.report()["verdict"] == "steady" and h.report()["drift"] == {"why": "", "cases": []}
     [(title, text, kw)] = h.said
-    assert title == f"🔭 Sonde du modèle : aucune dérive ({MODEL})" and "\n" not in text
+    assert title == f"🔭 Model probe: no drift ({MODEL})" and "\n" not in text
     assert kw.get("alert") is False
-    assert text.startswith(f"juste {3 * len(CASES) - 6}/{3 * len(CASES)} (le 2026-11-06 : {3 * len(CASES)}/")
-    assert "0 surconfiante(s)" in text and "coût 1.15 $" in text and "latence médiane 5.8 s" in text
+    assert text.startswith(f"correct {3 * len(CASES) - 6}/{3 * len(CASES)} (2026-11-06: {3 * len(CASES)}/")
+    assert "0 overconfident" in text and "cost $1.15" in text and "median latency 5.8 s" in text
 
 
 def test_a_cost_unknown_is_said_with_its_known_part(imladris):
@@ -217,7 +217,7 @@ def test_a_cost_unknown_is_said_with_its_known_part(imladris):
     run["models"][0]["measure"]["all"].update(cost_unknown=2, cost_known_usd=1.12)
     h = imladris(docker=FakeDocker(run=run))
     assert h.run() == 0
-    assert "coût inconnu (1.12 $ connus), latence médiane" in h.said[-1][1]
+    assert "cost unknown ($1.12 known), median latency" in h.said[-1][1]
 
 
 @pytest.mark.parametrize("cases, drift", [(1, False), (2, True)])
@@ -263,8 +263,8 @@ def test_a_case_new_to_the_harness_is_said_never_judged(imladris):
     doc = h.report()
     assert doc["verdict"] == "steady" and doc["new_cases"] == [new[0]] and doc["gone_cases"] == [CASES[-1][0]]
     # « aucune dérive », but never without what was not compared: their count in #deploy, names in the report.
-    assert "aucune dérive" in h.said[-1][0]
-    assert "2 cas non comparé(s) (nouveaux ou disparus depuis l'attestation)" in h.said[-1][1]
+    assert "no drift" in h.said[-1][0]
+    assert "2 cases excluded from comparison (added or removed since the attestation)" in h.said[-1][1]
 
 
 def test_a_run_without_a_case_in_common_is_no_measure_with_the_mention(imladris):
@@ -274,9 +274,9 @@ def test_a_run_without_a_case_in_common_is_no_measure_with_the_mention(imladris)
     h = imladris(docker=FakeDocker(probe_pass=renamed))
     assert h.run() == 1
     doc = h.report()
-    assert doc["verdict"] == "no-measure" and "aucun cas commun" in doc["why"] and doc["alert"] is True
+    assert doc["verdict"] == "no-measure" and "share no cases" in doc["why"] and doc["alert"] is True
     [(title, text, kw)] = h.said
-    assert "pas de mesure" in title and "aucune dérive" not in title and kw["alert"] is True
+    assert "no measurement" in title and "no drift" not in title and kw["alert"] is True
 
 
 def test_the_reference_is_the_attestation_s_pass_on_the_lock_in_service(imladris):
@@ -291,10 +291,10 @@ def test_the_reference_is_the_attestation_s_pass_on_the_lock_in_service(imladris
 # ── Nothing run without a bound, a reference, a signature ───────────────────────────────────────
 
 @pytest.mark.parametrize("files, signed, said", [
-    ({"requirements/harness.json": None}, True, "n'a pas d'attestation du harnais"),
-    ({}, False, "n'est pas crue"),
-    ({"scripts/llm_smoke.py": b"# a harness from before HRN2\n"}, True, "pas de plafond de dépense"),
-    ({"requirements/glorfindel.txt": b"litellm==9.9.9\n"}, True, "aucun passage sur le verrou en service"),
+    ({"requirements/harness.json": None}, True, "has no harness attestation"),
+    ({}, False, "could not be verified"),
+    ({"scripts/llm_smoke.py": b"# a harness from before HRN2\n"}, True, "no spending limit"),
+    ({"requirements/glorfindel.txt": b"litellm==9.9.9\n"}, True, "no pass for the running lock"),
 ])
 def test_without_a_signed_reference_or_a_ceiling_nothing_is_run(imladris, files, signed, said):
     h = imladris(files=files, signed=signed)
@@ -303,7 +303,7 @@ def test_without_a_signed_reference_or_a_ceiling_nothing_is_run(imladris, files,
     doc = h.report()
     assert doc["verdict"] == "no-measure" and said in doc["why"]
     [(title, text, kw)] = h.said
-    assert "pas de mesure" in title and said in text
+    assert "no measurement" in title and said in text
 
 
 def test_the_signature_is_checked_in_the_probe_s_own_folder_never_the_cd_s(imladris):
@@ -354,7 +354,7 @@ def test_a_run_stopped_at_its_ceiling_is_said_never_compared(imladris):
     doc = h.report()
     assert doc["verdict"] == "stopped" and "the ceiling of $3.00 reached" in doc["why"] and "cases" not in doc
     [(title, text, kw)] = h.said
-    assert "arrêtée à son plafond" in title and "le run n'est pas comparé" in text and kw["alert"] is True
+    assert "stopped at its spending limit" in title and "run excluded from comparison" in text and kw["alert"] is True
 
 
 # ── What it writes, what it never touches ────────────────────────────────────────────────────────
@@ -389,7 +389,7 @@ def test_the_container_mounts_neither_the_watch_s_state_nor_a_secret(imladris, c
     seen = " ".join(argv) + h.reports()[-1].read_text() + json.dumps(h.said) + capsys.readouterr().out
     for secret in (SECRET, "bot-PLACEHOLDER-token", "https://h/x"):
         assert secret not in seen
-    assert "key <masqué>" in seen and "AuthenticationError: <masqué> refused" in seen and MODEL in seen
+    assert "key <masked>" in seen and "AuthenticationError: <masked> refused" in seen and MODEL in seen
 
 
 def test_reports_are_never_overwritten_and_the_last_26_are_kept(imladris):
@@ -414,14 +414,14 @@ def test_check_is_free_and_names_the_variables_never_their_values(imladris, caps
     out = capsys.readouterr().out
     assert h.docker.runs() == [] and h.said == [] and not h.reports()
     assert "ANTHROPIC_API_KEY, GLORFINDEL_LLM_MODEL" in out and SECRET not in out
-    assert "référence : l'attestation du 2026-11-06" in out and "plafond 3 $" in out
+    assert "reference: signed attestation from 2026-11-06" in out and "spending limit $3" in out
 
 
 def test_a_probe_that_breaks_says_so(imladris, monkeypatch):
     h = imladris()
     monkeypatch.setattr(h.mod, "in_service", lambda: 1 / 0)
     assert h.mod.main(["run"]) == 1
-    assert h.said[-1][0] == "⚠️ La sonde du modèle a échoué"
+    assert h.said[-1][0] == "⚠️ Model probe failed"
     assert h.mod.main([]) == 2 and h.mod.main(["run", "x"]) == 2
 
 

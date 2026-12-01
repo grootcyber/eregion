@@ -298,8 +298,8 @@ son onglet est grisé. Les anciennes adresses (`/atelier`, `/api/atelier/*`) red
   compose lit le fichier (la dernière ligne d'une clé l'emporte ; `# …` après la valeur et un
   blanc est un commentaire — mais `KEY=   # note` vaut « # note », pas une valeur vide, mesuré
   avec `docker compose config`). `imladris-status` ne l'affiche jamais et ne le met sur
-  aucune ligne de commande (curl le lit sur son entrée) ; il dit « jeton refusé » si la console
-  le refuse, « aucun jeton » s'il n'y en a pas. `make imladris-push` vérifie d'abord le
+  aucune ligne de commande (curl le lit sur son entrée) ; il dit “token rejected” si la console
+  le refuse, “no token” s'il n'y en a pas. `make imladris-push` vérifie d'abord le
   `host.env` (`host_env.py --check`) : il dit sous quel nom est le jeton, sans sa valeur, et
   refuse un fichier sans jeton (la console tournerait sans) ou dont le jeton est un commentaire —
   ou sans la clé du fournisseur de son modèle (OL1, plus haut).
@@ -339,8 +339,8 @@ déployée »), le prochain `make imladris-start REF=<tag ou commit avec UI-1>` 
 - `host.env` ne change pas (pas de `make imladris-env` : il tirerait un nouveau jeton) ;
   `make imladris-push` seulement si autre chose y a changé.
 
-Vérifier : `make imladris-status` → « ✓ console  eregion-war-room », « à juger : N » (et non
-« jeton refusé » ni « pas de réponse ») ; `make imladris-tunnel-on`, puis l'URL de `make imladris-url` : la
+Vérifier : `make imladris-status` → « ✓ console  eregion-war-room », “to review: N” (et non
+“token rejected” ni “no response”) ; `make imladris-tunnel-on`, puis l'URL de `make imladris-url` : la
 Vue d'ensemble, l'onglet Glorfindel ; un ancien favori `/atelier` mène à `/`.
 
 ## Ce que la VM exécute (M-3, #183)
@@ -370,7 +370,7 @@ Vue d'ensemble, l'onglet Glorfindel ; un ancien favori `/atelier` mène à `/`.
   vérifiée (ci-dessus) : rien n'est envoyé à Imladris ». Le script (`deploy.sh`, celui du poste, envoyé
   par ssh) reçoit `REF` **et ce commit**, jamais un nom à résoudre seul : il pointe l'origin vers le
   nom actuel du dépôt (plus bas), fait `git fetch --tags`, refuse si `REF` y désigne un autre commit
-  (« … désigne … sur la VM, le poste a vérifié … : rien n'est déployé »), extrait ce commit, détaché,
+  (“... points to ... on the VM, but the workstation verified ...: nothing deployed”), extrait ce commit, détaché,
   puis construit l'image avec deux étiquettes, `org.opencontainers.image.version` (la référence)
   et `org.opencontainers.image.revision` (le commit complet). Un fichier suivi modifié sur la VM
   arrête le déploiement (il partirait dans l'image), `glorfindel/rules/` compris depuis P1 : les
@@ -378,7 +378,7 @@ Vue d'ensemble, l'onglet Glorfindel ; un ancien favori `/atelier` mène à `/`.
   du client, `~/.glorfindel/client_rules.yaml`, qu'aucun checkout ne touche ; un fichier de règles
   modifié tient des règles approuvées avant P1, à migrer (« Migrer les règles approuvées vers la
   couche du client », plus bas). `make imladris-status` relit les
-  étiquettes sur le conteneur de la watch : « ✓ référence déployée : v0.3.1 (abc…) », ⚠ si le
+  étiquettes sur le conteneur de la watch : “✓ deployed reference: v0.3.1 (abc…)”, ⚠ si le
   checkout a bougé depuis, si la VM est sur une branche, ou si l'image n'a pas d'étiquette (une
   image d'avant M-3). Revenir en arrière : `REF=<le tag précédent>`.
 - **L'origin, au nom actuel du dépôt** (SEC-C ; audit du 06/11, V-29). Imladris a été cloné sous
@@ -447,12 +447,12 @@ Vue d'ensemble, l'onglet Glorfindel ; un ancien favori `/atelier` mène à `/`.
    make imladris-start REF=v0.3.1            # ou REF=<commit>
    ```
    La première fois, la VM est sur la branche `main` (clone de cloud-init) : le déploiement la
-   passe en checkout détaché. S'il refuse pour « fichiers suivis modifiés », regarder
+   passe en checkout détaché. S'il refuse pour “tracked files modified on the VM”, regarder
    (`make imladris-ssh`, puis `git -C eregion status --short`) avant de toucher quoi que ce
-   soit. S'il refuse pour « modifié sur la VM (règles approuvées avant P1) » : « Migrer les
+   soit. S'il refuse pour “modified on the VM (rules approved before P1)” : « Migrer les
    règles approuvées vers la couche du client », plus bas. Dans les deux cas, rien n'a bougé :
    l'ancienne image tourne toujours.
-6. **Vérifier** : `make imladris-status` → « ✓ référence déployée : v0.3.1 (…) », les trois
+6. **Vérifier** : `make imladris-status` → “✓ deployed reference: v0.3.1 (…)”, les trois
    conteneurs ✓, aucune erreur ; `make imladris-logs` → le bot dit « Boutons : 1
    utilisateur(s) … » (et non « fermé par défaut ») ; un clic sur ✓ Right d'une carte dans Discord
    passe. Que chaque conteneur n'a que ses secrets, sans en afficher la valeur :
@@ -523,8 +523,7 @@ make imladris-client-rules
   CLI), par un renommage, seulement si elle n'a pas changé depuis la lecture. Une règle approuvée
   entre-temps : rien n'est remplacé (« a changé pendant le push »), relancer.
 - Puis la watch redémarre (elle lit ses règles au démarrage), et `glorfindel rules` s'affiche :
-  `sudo-privilege-escalation` doit y être en `client (remplace)`, avec la note « remplacée par
-  celle de la couche du client », et aucune ligne « copie périmée ».
+  `sudo-privilege-escalation` doit y être en `client (override)`, avec la note « replaced by the client layer », et aucune ligne « stale copy of a shipped rule ».
 - `CLIENT_RULES=<fichier>` pousse un autre fichier, de la même forme (`rules:` seulement).
 
 **Le canari azurerm (CAN2)** : la copie de `nsg-change-outside-glorfindel` prend l'appid du
@@ -560,8 +559,8 @@ make imladris-ssh                # puis, sur Imladris : cd eregion && docker com
 make imladris-client-rules
 ```
 
-`glorfindel rules` doit montrer `nsg-change-outside-glorfindel` en `client (remplace)`, avec la
-note « remplacée par celle de la couche du client », et **aucune** note « EREGION_RULE_CANARY_APPID
+`glorfindel rules` doit montrer `nsg-change-outside-glorfindel` en `client (override)`, avec la
+note « replaced by the client layer », et **aucune** note « EREGION_RULE_CANARY_APPID
 absente, vide ou pas un GUID ». Avec cette note, la variable manque à la watch : la copie est
 écartée, la règle livrée tourne (les cartes du canari reviennent) — reprendre les étapes 1 et 2.
 La cible le rappelle : sa relecture sur le poste prend un GUID de remplacement (l'appid d'Imladris n'y
@@ -586,8 +585,8 @@ pousse sans release. La variable est déjà dans `host.env` et dans l'environnem
 make imladris-client-rules
 ```
 
-`glorfindel rules` doit montrer `entra-sp-unusual-signin` en `client (remplace)`, avec la note
-« remplacée par celle de la couche du client », et aucune note « EREGION_RULE_CANARY_APPID absente,
+`glorfindel rules` doit montrer `entra-sp-unusual-signin` en `client (override)`, avec la note
+« replaced by the client layer », et aucune note « EREGION_RULE_CANARY_APPID absente,
 vide ou pas un GUID » (avec elle, la variable manque à la watch : les deux copies du canari sont
 écartées, reprendre les étapes 1 et 2 de CAN2). **Au passage suivant du canari** (programmé à 06:00 UTC, que
 GitHub retarde de plusieurs heures, comme ci-dessus ; ou un `workflow_dispatch` de `canary-azurerm`) :
@@ -745,8 +744,7 @@ tourne toujours, et c'est dit — jamais rien ne détecte plus sa technique. Pou
 
 À faire une fois, avec Jonathan, au premier déploiement d'une référence avec P1. Avant P1, les
 règles approuvées s'écrivaient dans `glorfindel/rules/azure/detection_rules.yaml`, un fichier
-suivi : `deploy.sh` refuse maintenant un fichier de règles modifié sur la VM (« … modifié sur la
-VM (règles approuvées avant P1) : rien n'est déployé »), l'ancienne image tourne toujours.
+suivi : `deploy.sh` refuse maintenant un fichier de règles modifié sur la VM (“... modified on the VM (rules approved before P1): nothing deployed”), l'ancienne image tourne toujours.
 **Jamais `git checkout -- glorfindel/rules`** (ni `git reset --hard`) : ils effacent les règles
 approuvées. La procédure est rejouée telle qu'écrite, sur un dépôt local, par
 `tests/unit/test_host_deploy.py::test_the_migration_procedure_of_the_readme_runs_as_written`.
@@ -829,7 +827,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
 
    Ces gestes, dans cet ordre, chacun arrêtant l'installation s'il échoue, sont ceux de `infra/glorfindel-host/cd/install_from_workstation.sh` (CDI1, #918), que `.github/CODEOWNERS` possède avec le reste du CD : la cible du `Makefile`, qui ne l'est pas, ne fait que vérifier la clé d'Imladris et l'appeler, avec l'adresse, l'utilisateur, les options SSH et la liste des fichiers. Le script refuse avant tout geste des options SSH qui ne sont pas, mot pour mot, la forme que calcule le `Makefile` (`-o StrictHostKeyChecking=yes -o UserKnownHostsFile=… -o HostKeyAlgorithms=ssh-ed25519`, puis `-i … -o IdentitiesOnly=yes` avec `HOST_SSH_KEY` : `ssh` garde la première valeur d'une option, toute autre forme pourrait défaire l'épinglage), et une liste de fichiers qui n'est pas la sienne (`OWNED_FILES`) : `scp` copie par nom de fichier, une autre liste pourrait poser n'importe quel fichier du checkout sous le nom d'un fichier de l'agent. Un fichier ajouté au CD s'ajoute donc aux deux listes, `HOST_CD_FILES` et `OWNED_FILES`, dans une PR qui attend l'approbation de Jonathan. Le script vérifie l'adresse, l'utilisateur et ces options par `infra/glorfindel-host/ssh_opts.sh check`, possédé lui aussi (CDI2, #922), qui exige en plus que le `known_hosts` nommé soit le fichier dédié d'Imladris : un fichier, non vide, ni `~/.ssh/known_hosts` ni `/etc/ssh/ssh_known_hosts`, qui tient la clé de cette adresse (celle qu'`imladris-known` a vérifiée par son empreinte).
 
-   **Ce qui est possédé, depuis le poste** (CDI2, #922, décision de Jonathan du 19/11) : tout ce qui lance `sudo` sur Imladris ou décide quelle clé d'hôte `ssh` croit. `make imladris-cd-enable`, `-cd-disable` et `-cd-uninstall` (le timer allumé, éteint, le CD retiré, par `sudo` dans un TTY) appellent `infra/glorfindel-host/cd/sudo_from_workstation.sh enable|disable|uninstall`, le même geste chacune, à l'octet ; `make imladris-known` n'est que l'appel de `infra/glorfindel-host/known_host.sh`, possédé, qui refuse aussi un `known_hosts` qui n'est pas un fichier dédié (`/dev/null`, celui du compte) avant de lire la clé ; les options SSH de toutes les cibles vers Imladris (`HOST_SSH_OPTS`) sont imprimées par `infra/glorfindel-host/ssh_opts.sh print`, les mêmes octets qu'avant — s'il n'imprime rien, `make` s'arrête, jamais un `ssh` sans elles (un `HOST_KNOWN_HOSTS` ou un `HOST_SSH_KEY` mal formé arrête donc toutes les cibles qui les lisent, `make pair-rotate` compris). Rien ne change pour toi : les mêmes cibles, les mêmes sorties ; une VM absente se dit désormais aussi pour `-cd-enable`, `-cd-disable` et `-cd-uninstall` (« Pas de VM : make imladris-up d'abord », au lieu de l'erreur de `ssh`). **Ce qui reste, assumé** : un `Makefile` hostile peut ne plus appeler ces scripts, et lancer son propre `ssh` ; les autres recettes vers Imladris (`imladris-push`, `-start`, `-stop`, `-cd-check`, `-cd-status`, `-cd-retry`, `-cd-rollback`…) passent par `HOST_SSH`, leurs commandes écrites dans le `Makefile`, sous l'utilisateur de la VM, membre du groupe `docker` (l'équivalent de root), et qui a probablement aussi un `sudo` sans mot de passe par cloud-init (non mesuré) : aucun `sudo` n'est écrit dans le `Makefile`, mais une commande `docker` peut faire autant. Les options SSH d'Orodruin (`SSH_OPTS`) restent aussi dans le `Makefile`, sans script possédé ; seul `orodruin-known` passe par `known_host.sh`. Assumé pour la même raison : tu lances ces recettes sur ton poste, avec tes droits, et tu lis ce que tu lances (décision du 18/11 ; `docs/design/modele-de-menace.md`, §7).
+   **Ce qui est possédé, depuis le poste** (CDI2, #922, décision de Jonathan du 19/11) : tout ce qui lance `sudo` sur Imladris ou décide quelle clé d'hôte `ssh` croit. `make imladris-cd-enable`, `-cd-disable` et `-cd-uninstall` (le timer allumé, éteint, le CD retiré, par `sudo` dans un TTY) appellent `infra/glorfindel-host/cd/sudo_from_workstation.sh enable|disable|uninstall`, le même geste chacune, à l'octet ; `make imladris-known` n'est que l'appel de `infra/glorfindel-host/known_host.sh`, possédé, qui refuse aussi un `known_hosts` qui n'est pas un fichier dédié (`/dev/null`, celui du compte) avant de lire la clé ; les options SSH de toutes les cibles vers Imladris (`HOST_SSH_OPTS`) sont imprimées par `infra/glorfindel-host/ssh_opts.sh print`, les mêmes octets qu'avant — s'il n'imprime rien, `make` s'arrête, jamais un `ssh` sans elles (un `HOST_KNOWN_HOSTS` ou un `HOST_SSH_KEY` mal formé arrête donc toutes les cibles qui les lisent, `make pair-rotate` compris). Rien ne change pour toi : les mêmes cibles, les mêmes sorties ; une VM absente se dit désormais aussi pour `-cd-enable`, `-cd-disable` et `-cd-uninstall` (“No VM: run make imladris-up first”, au lieu de l'erreur de `ssh`). **Ce qui reste, assumé** : un `Makefile` hostile peut ne plus appeler ces scripts, et lancer son propre `ssh` ; les autres recettes vers Imladris (`imladris-push`, `-start`, `-stop`, `-cd-check`, `-cd-status`, `-cd-retry`, `-cd-rollback`…) passent par `HOST_SSH`, leurs commandes écrites dans le `Makefile`, sous l'utilisateur de la VM, membre du groupe `docker` (l'équivalent de root), et qui a probablement aussi un `sudo` sans mot de passe par cloud-init (non mesuré) : aucun `sudo` n'est écrit dans le `Makefile`, mais une commande `docker` peut faire autant. Les options SSH d'Orodruin (`SSH_OPTS`) restent aussi dans le `Makefile`, sans script possédé ; seul `orodruin-known` passe par `known_host.sh`. Assumé pour la même raison : tu lances ces recettes sur ton poste, avec tes droits, et tu lis ce que tu lances (décision du 18/11 ; `docs/design/modele-de-menace.md`, §7).
 3. **`make imladris-cd-check`, à blanc.** La commande vérifie la dernière release, tire son image publiée par son digest, la vérifie et passe le préflight, dont **la config d'Imladris sous la lecture stricte d'A3**. Elle ne bascule pas, et dit le résultat dans le terminal et dans `#deploy`. Si la dernière release tourne déjà (le cas quand Imladris a été redéployé à la main sur elle, ou par l'agent d'avant CI3), elle tire son image publiée à côté (`check-<tag>`, effacée ensuite), la vérifie et la préflighte : le chemin de la release suivante est éprouvé sur le vrai Docker d'Imladris.
 4. **Si c'est vert, `make imladris-cd-enable`.** Le passage suivant déploie.
 
@@ -850,18 +848,18 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
        - le CD en pause (`make imladris-cd-disable`), retirer la clé `floor` de `~/.eregion-cd/state.json` sur la VM, puis `make imladris-cd-enable`. Le passage suivant repart de ce qui tourne. C'est un geste de Jonathan sur Imladris ;
      - **un plancher dont le commit est inconnu du dépôt de la VM** (un tag supprimé, puis la VM reclonée) : `git merge-base` ne sait pas ordonner, et chaque release est refusée, « ne se lit pas ». C'est voulu : jamais une release n'est tenue pour plus récente par défaut de lecture. L'issue est la troisième ci-dessus (la clé `floor` retirée, le CD en pause) ;
    - **jamais par défaut de lecture** : si ce qui tourne ne se lit pas (la watch sans étiquettes, absente), ou si `git merge-base` ne sait pas ordonner deux commits (code 128 : un commit inconnu du dépôt de la VM), la release est **refusée**, pas tenue pour plus récente. Un retour arrière demandé n'y change rien. Une release plus ancienne remise en « latest » ne ramène jamais Imladris en arrière seule. Avant SEC12, le CD passait en silence, et seulement par le commit. Si Imladris a été redéployé à la main sur un commit plus récent que la dernière release, celle-ci est refusée une fois, avec la mention, puis plus rien ;
-   - **le retour arrière se demande sur Imladris**, pour un tag : `make imladris-cd-rollback TAG=v0.4.9`. La release doit être publiée : un brouillon répond 404, une pré-version est refusée. Elle passe toutes les vérifications d'une release : sur `main`, checks verts, image signée tirée par son digest, préflight, santé. Le message de début dit « retour arrière demandé sur Imladris ». La release quittée est marquée « rolled back » : le timer ne la reprend pas seul, il faut une nouvelle release ou `make imladris-cd-retry`. Un retour arrière qui change de verrou passe aussi la garde du verrou (point 3) : l'attestation de la release visée porte sur un autre verrou de référence, et elle est le plus souvent refusée. Le chemin de secours reste alors `make imladris-start REF=<tag>`. **Une release d'avant le renommage du compte** (la v0.5.2 et avant, REN1) est toujours refusée : son image est signée par l'ancien nom du dépôt, que ce CD ne reconnaît plus. Même secours ;
-   - **la règle des tags**, lue sans jeton (`/repos/…/rulesets?targets=tag`, puis la règle) : une règle active dont les cibles couvrent `refs/tags/<tag>` et qui interdit création, mise à jour et suppression. Vue, le message de début la nomme (« 🔒 … réservé par la règle … »). **Absente, la release est refusée** (SEC-G, audit du 13/11, V-07 : un tag qu'aucune règle ne réserve, toute identité qui écrit le dépôt a pu le créer), dite avec ta mention. **Illisible** (une réponse sans jeton qui n'est pas une liste, le réseau), la release **attend** : jamais déployée sans la règle vue, jamais retenue comme refusée, dite une fois en orange avec ta mention ; elle se déploie au passage où la règle se lit. Lue sans jeton le 02/11 et le 18/11. `make imladris-cd-status` la dit aussi.
+   - **le retour arrière se demande sur Imladris**, pour un tag : `make imladris-cd-rollback TAG=v0.4.9`. La release doit être publiée : un brouillon répond 404, une pré-version est refusée. Elle passe toutes les vérifications d'une release : sur `main`, checks verts, image signée tirée par son digest, préflight, santé. Le message de début dit « Rollback requested on Imladris ». La release quittée est marquée « rolled back » : le timer ne la reprend pas seul, il faut une nouvelle release ou `make imladris-cd-retry`. Un retour arrière qui change de verrou passe aussi la garde du verrou (point 3) : l'attestation de la release visée porte sur un autre verrou de référence, et elle est le plus souvent refusée. Le chemin de secours reste alors `make imladris-start REF=<tag>`. **Une release d'avant le renommage du compte** (la v0.5.2 et avant, REN1) est toujours refusée : son image est signée par l'ancien nom du dépôt, que ce CD ne reconnaît plus. Même secours ;
+   - **la règle des tags**, lue sans jeton (`/repos/…/rulesets?targets=tag`, puis la règle) : une règle active dont les cibles couvrent `refs/tags/<tag>` et qui interdit création, mise à jour et suppression. Vue, le message de début la nomme (« 🔒 … protected by rule “…” »). **Absente, la release est refusée** (SEC-G, audit du 13/11, V-07 : un tag qu'aucune règle ne réserve, toute identité qui écrit le dépôt a pu le créer), dite avec ta mention. **Illisible** (une réponse sans jeton qui n'est pas une liste, le réseau), la release **attend** : jamais déployée sans la règle vue, jamais retenue comme refusée, dite une fois en orange avec ta mention ; elle se déploie au passage où la règle se lit. Lue sans jeton le 02/11 et le 18/11. `make imladris-cd-status` la dit aussi.
 
    **Les checks de son commit, en deux groupes** (H1c, #518, décision de Jonathan du 04/11 : une release ne reste jamais bloquée parce que GitHub n'a pas fourni de runner). Le CD lit tous les check-runs du commit, sur toutes leurs pages, et les range par leur nom entier :
    - **Ceux qui bloquent** : les cinq checks requis de `main` (`lint + tests (py3.11)`, `lint + tests (py3.12)`, `terraform test (mock providers)`, `image (annatar)`, `image (glorfindel)`), et celui qui publie l'image que le CD tire (`publish (glorfindel)`, CI3).
-     - Rouge, annulé, hors délai (`failure`, `cancelled`, `timed_out`, `action_required`, `startup_failure`, `stale`) : **refusée**, dite avec ta mention (« CI rouge sur … , un check requis : … »).
-     - En cours ou en file : le CD attend le passage suivant, et le dit une fois (« ⏳ … attend sa CI »).
-     - Absent : le CD l'attend une heure (« ⏳ … attend sa CI requise (« … ») », « … attend son image publiée », dit une fois), puis refuse. Chaque check a son compte.
-   - **Ceux qui ne sont que dits** : tous les autres (`tests (macOS, case-insensitive file system)`, `<composant> alone`, `compose profiles (Glorfindel in each)`, `dependency advisories`, `publish (annatar)`, `notify`…). Rouges ou annulés, `#deploy` le dit en orange, sans ta mention, une fois par tag et par check (« ⚠️ … check(s) non requis en échec … dit, sans retenir Imladris ») ; en cours, ils ne retardent rien. Le cas du 04/11 : le commit de la 0.5.4 vert, sauf macOS annulé faute de runner. L'agent d'avant l'aurait refusée ; celui-ci la déploie et dit l'annulation.
-   - **Le nom entier, jamais un début** : un check nommé `lint + tests (py3.12) beta`, ou `Image (annatar)`, ne passe pas pour un requis. **Seuls les runs de GitHub Actions comptent** pour un check qui bloque (`app.slug` = `github-actions`, lu sur les commits de `main` le 04/11) : un run d'une autre App au nom d'un requis, vert, ne comble jamais un check absent ; rouge ou en cours, il bloque quand même. **Deux runs du même nom** (une relance, une seconde suite) : un rouge suffit à refuser, un en cours à attendre. **Terminé sans conclusion verte** (aucune, ou une que l'agent ne connaît pas) : refusé, jamais pris pour vert. Le nom dit dans `#deploy` perd d'abord toute URL (‹url›), adresse ou nom d'hôte (‹hôte›), puis ne garde que lettres, chiffres et `+ , . ( ) -` — ni `:` ni `/`, donc aucun lien que Discord ferait, ni mention, ni Markdown (SEC6).
+     - Rouge, annulé, hors délai (`failure`, `cancelled`, `timed_out`, `action_required`, `startup_failure`, `stale`) : **refusée**, dite avec ta mention (« Required CI check failed on …: … »).
+     - En cours ou en file : le CD attend le passage suivant, et le dit une fois (« ⏳ … is waiting for CI »).
+     - Absent : le CD l'attend une heure (« ⏳ … is waiting for required CI (“…”) », « … is waiting for its published image », dit une fois), puis refuse. Chaque check a son compte.
+   - **Ceux qui ne sont que dits** : tous les autres (`tests (macOS, case-insensitive file system)`, `<composant> alone`, `compose profiles (Glorfindel in each)`, `dependency advisories`, `publish (annatar)`, `notify`…). Rouges ou annulés, `#deploy` le dit en orange, sans ta mention, une fois par tag et par check (« ⚠️ …: … non-required check(s) failed ») ; en cours, ils ne retardent rien. Le cas du 04/11 : le commit de la 0.5.4 vert, sauf macOS annulé faute de runner. L'agent d'avant l'aurait refusée ; celui-ci la déploie et dit l'annulation.
+   - **Le nom entier, jamais un début** : un check nommé `lint + tests (py3.12) beta`, ou `Image (annatar)`, ne passe pas pour un requis. **Seuls les runs de GitHub Actions comptent** pour un check qui bloque (`app.slug` = `github-actions`, lu sur les commits de `main` le 04/11) : un run d'une autre App au nom d'un requis, vert, ne comble jamais un check absent ; rouge ou en cours, il bloque quand même. **Deux runs du même nom** (une relance, une seconde suite) : un rouge suffit à refuser, un en cours à attendre. **Terminé sans conclusion verte** (aucune, ou une que l'agent ne connaît pas) : refusé, jamais pris pour vert. Le nom dit dans `#deploy` perd d'abord toute URL (‹url›), adresse ou nom d'hôte (‹host›), puis ne garde que lettres, chiffres et `+ , . ( ) -` — ni `:` ni `/`, donc aucun lien que Discord ferait, ni mention, ni Markdown (SEC6).
    - **D'où vient la liste** : une constante de l'agent installé, `REQUIRED_CHECKS` dans `eregion_cd.py`, jamais lue dans le dépôt ni dans la release : une release ne dit pas elle-même ce qui la retient. `tests/unit/test_host_cd.py` la garde égale à la liste de `docs/sessions.md` (« Les règles du dépôt »). **Un check ajouté ou retiré de la règle de `main` demande donc une PR qui change les deux, puis un `make imladris-cd-install`.** Une release d'avant CI4 (sans `terraform test`) attendrait une heure, puis serait refusée ; les releases d'avant REN1 le sont déjà.
-   - **Le journal** (`journalctl -u eregion-cd`) écrit les deux groupes à chaque passage, chaque check avec son état ; **le à blanc** (`make imladris-cd-check`) les dit dans le terminal et dans `#deploy`, sous « ✅ À blanc : … est prête » (« bloquent (les requis de main, l'image publiée) : … », « ne sont que dits : … ; N vert(s) »), et aussi quand la release tourne déjà (« ses checks : … »).
+   - **Le journal** (`journalctl -u eregion-cd`) écrit les deux groupes à chaque passage, chaque check avec son état ; **le à blanc** (`make imladris-cd-check`) les dit dans le terminal et dans `#deploy`, sous « ✅ Dry run: … is ready » (« Blocking (required checks on main and the published image): … », « Informational: …; N passed »), et aussi quand la release tourne déjà (« Checks: … »).
 3. **Garde du verrou.** Si `requirements/glorfindel.txt` a changé depuis ce qui tourne, `requirements/harness.json` doit être signée par ta clé (SEC19, R-13 : son paquet `requirements/harness.json.sigstore.json` à côté, vérifié hors ligne avec la clé publique que `host.env` épingle, `EREGION_HARNESS_KEY`, jamais le dépôt ; ci-dessous « La signature de l'attestation ») et porter deux passages du harnais pour le modèle d'Imladris (celui de `.env`, sinon celui par défaut de la release) : le candidat, sur ce verrou (son sha256), et la référence, sur le verrou en service. Le CD juge le candidat contre la référence, cas par cas (H3, ci-dessous « L'attestation du harnais ») : il refuse une régression, jamais une variation.
 4. **La candidate** `eregion-glorfindel:<tag>`, **jamais construite sur Imladris** (CI3, `published_image.py`, `docs/operations.md`, « Les images publiées ») :
    - le digest de `ghcr.io/grootcyber/eregion-glorfindel:sha-<commit>`, lu sans jeton : le sha256 du manifeste lu (une indication : le tag peut bouger) ;
@@ -912,7 +910,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
 - **REN1 change l'agent** (le compte renommé le 03/11, #470) : `published_image.py` et `eregion_cd.py` attendent le nouveau propriétaire des images et la nouvelle identité de signature. L'agent installé avant (depuis e376584a, la v0.5.2) cherche encore les images sous l'ancien propriétaire, et GHCR lui répond 403. Une release publiée avant sa mise à jour est donc refusée (« illisible sans jeton (HTTP 403) »), et ce refus reste : `make imladris-cd-install`, puis `make imladris-cd-retry`. **L'ordre, après la fusion de REN1** :
   1. `make imladris-cd-install`, depuis un checkout de `main` à jour (l'installation garde le timer comme il était : `make imladris-cd-disable` d'abord pour voir la 0.5.3 à blanc avant qu'elle se déploie) ;
   2. la 0.5.3 publiée ;
-  3. `make imladris-cd-check`, qui doit dire « ✅ À blanc : v0.5.3 est prête » ;
+  3. `make imladris-cd-check`, qui doit dire « ✅ Dry run: v0.5.3 is ready » ;
   4. `make imladris-cd-enable`.
 
   Un `cd-check` lancé avant la 0.5.3 sort rouge : il revérifie la v0.5.2 en service, signée par l'ancien nom. C'est attendu (`docs/operations.md`, « Les images publiées »).
@@ -920,7 +918,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
   1. `make harness-key` (une fois), sa ligne `EREGION_HARNESS_KEY=…` dans `host.env`, puis `source .envrc && make imladris-push` ;
   2. `make imladris-cd-install`, depuis un checkout de `main` qui porte REN1 et SEC19 (`make imladris-cd-disable` d'abord pour voir la release à blanc avant qu'elle se déploie) ;
   3. la 0.5.3 publiée ;
-  4. `make imladris-cd-check`, qui doit dire « ✅ À blanc : v0.5.3 est prête », puis `make imladris-cd-enable`. Le verrou de Glorfindel ne change pas dans SEC19 : aucune attestation n'est demandée pour elle ;
+  4. `make imladris-cd-check`, qui doit dire « ✅ Dry run: v0.5.3 is ready », puis `make imladris-cd-enable`. Le verrou de Glorfindel ne change pas dans SEC19 : aucune attestation n'est demandée pour elle ;
   5. la clé de la watch, une fois la release en service : `make imladris-watch-key`, sa ligne `EREGION_WATCH_KEY=ed25519:…` dans `host.env` et `infra/orodruin/orodruin.env`, puis `source .envrc && make imladris-push` ;
   6. sur Imladris (`make imladris-ssh`), `cd eregion && docker compose up -d war-room` : la console relit son environnement (`restart` ne le relit pas). Entre la release et ce geste, Dagorlad refuse toute demande (« no watch key pinned ») ;
   7. Orodruin : `make orodruin-push REF=v0.5.3`, puis `make orodruin-check`.
@@ -929,21 +927,21 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
 - **H1c change l'agent** (#518 : `eregion_cd.py`) : seuls les checks requis de `main` et l'image publiée bloquent une release (le point 2, « Les checks de son commit, en deux groupes »). La release qui le porte est vérifiée par l'agent d'avant, qui bloque sur tous les checks, macOS compris. **Avant de la publier** :
   1. `make imladris-cd-install`, depuis un checkout de `main` qui porte H1c (`make imladris-cd-disable` d'abord pour voir la release à blanc avant qu'elle se déploie) ;
   2. la release publiée ;
-  3. `make imladris-cd-check`, qui doit dire « ✅ À blanc : … est prête » et les deux groupes, puis `make imladris-cd-enable`.
+  3. `make imladris-cd-check`, qui doit dire « ✅ Dry run: … is ready » et les deux groupes, puis `make imladris-cd-enable`.
 
   Publiée avant l'étape 1 avec un macOS rouge ou annulé, elle est refusée, et ce refus reste : `make imladris-cd-install`, puis `make imladris-cd-retry`.
   Publiée avant l'étape 1 avec un macOS resté en file sans runner, elle n'est pas refusée : l'ancien agent le compte « CI en cours » et attend. Après le `cd-install`, le passage suivant la déploie, sans `cd-retry`.
 - **ROT1 change l'agent** (#737 : `eregion_cd.py`, les rappels d'échéance des paires, ci-dessous). Deux voies, la première recommandée :
-  - **juste après la fusion de ROT1**, sans attendre la release : les rappels ne dépendent que de l'agent, pas de la version de Glorfindel qui tourne, et un agent installé depuis un commit plus récent que la release fait dire au CD « rien à mettre à jour ». C'est la voie qui donne de la marge pour le rappel de J-14 ;
+  - **juste après la fusion de ROT1**, sans attendre la release : les rappels ne dépendent que de l'agent, pas de la version de Glorfindel qui tourne, et un agent installé depuis un commit plus récent que la release fait dire au CD « no update needed ». C'est la voie qui donne de la marge pour le rappel de J-14 ;
   - **après la release**, déployée par l'agent d'avant, qui ne lit pas les dates notées : `#deploy` demande alors la mise à jour.
 
   Puis, une fois :
   1. `make imladris-cd-install`, depuis un checkout de `main` à jour (`git switch main && git pull` ; le timer reste comme il était ; les unités ne changent pas) ;
-  2. `make imladris-cd-status`, où une ligne dit « rappels : aucune date de fin notée » (l'agent d'avant n'a pas cette ligne) ;
+  2. `make imladris-cd-status`, où une ligne dit « reminders: no end date recorded » (l'agent d'avant n'a pas cette ligne) ;
   3. depuis le poste, `make pair-expiry-note PAIR=console` : la date du secret de la console, qui n'a pas été posé par `make pair-rotate`. Elle dit « ✓ Imladris : fin le … notée » et les dates des rappels.
 - **ROT2 change l'agent** (#968 : `eregion_cd.py`, le jeton de la console parmi les rappels, sous `console-token`). Comme ROT1, juste après la fusion, sans attendre la release : `make imladris-cd-install`, depuis un checkout de `main` à jour (le timer reste comme il était). Puis, une fois, depuis le poste : `make imladris-console-rotate` (le jeton en place date de la création d'Imladris), ou `make imladris-console-token-note` pour le garder et seulement poser son rappel. Un agent d'avant ROT2 ne lit que les trois paires : la commande le dit (« une version d'avant ROT2 »), la date notée quand même.
 - **ROT3 change l'agent** (#1170 : `eregion_cd.py`, la confirmation d'une paire ou du jeton renouvelés, ci-dessous). Juste après la fusion, sans attendre la release : `make imladris-cd-install`, depuis un checkout de `main` à jour, puis `make imladris-cd-enable` (l'installation garde le timer comme il était ; l'activer, s'il tournait déjà, ne change rien). Un renouvellement fait avant l'installation : l'agent d'avant ne remet les paliers à zéro qu'en mémoire, il n'écrit `reminders.json` qu'après un rappel envoyé. S'il n'a rien posté depuis, ni pour cette paire ni pour une autre, le fichier garde l'ancienne date et son J-14 : le renouvellement est confirmé au premier passage après l'installation. Sinon, ses paliers remis à zéro ont été sauvés, et rien ne se confirme après coup.
-- **IML1b change l'agent** (#747 : `eregion_cd.py`, `install.sh`, ses unités) : ses messages dans `#deploy` et son journal donnent les commandes sous leur nouveau nom, `make imladris-*` (`make imladris-status`, `make imladris-cd-retry`, `make imladris-cd-install`…), et nomment l'hôte Imladris (« ✅ Imladris tourne sur … », « ⛔ … refusée : Imladris reste sur … »). Rien d'autre ne change : ni les checks requis, ni la vérification, ni le déploiement. La release qui le porte est déployée par l'agent d'avant, qui parle encore sous les anciens noms : `#deploy` demande la mise à jour sous l'ancien nom, `make glorfindel-host-cd-install` (qui marche encore), et la redemande à chaque déploiement tant que l'agent n'est pas réinstallé. On lance `make imladris-cd-install`, depuis un checkout de `main` à jour (le timer reste comme il était). IML1c (#752) change aussi `deploy.sh`, l'un des fichiers de l'agent : son refus pendant un déploiement dit « le CD d'Imladris » ; le même `make imladris-cd-install` le pose. Les anciens noms (`glorfindel-host-*`, `mobile-*`) marchent encore, sans rien dire, jusqu'à IML2 (#689).
+- **IML1b change l'agent** (#747 : `eregion_cd.py`, `install.sh`, ses unités) : ses messages dans `#deploy` et son journal donnent les commandes sous leur nouveau nom, `make imladris-*` (`make imladris-status`, `make imladris-cd-retry`, `make imladris-cd-install`…), et nomment l'hôte Imladris (« ✅ Imladris is running … », « ⛔ … rejected: Imladris stays on … »). Rien d'autre ne change : ni les checks requis, ni la vérification, ni le déploiement. La release qui le porte est déployée par l'agent d'avant, qui parle encore sous les anciens noms : `#deploy` demande la mise à jour sous l'ancien nom, `make glorfindel-host-cd-install` (qui marche encore), et la redemande à chaque déploiement tant que l'agent n'est pas réinstallé. On lance `make imladris-cd-install`, depuis un checkout de `main` à jour (le timer reste comme il était). IML1c (#752) change aussi `deploy.sh`, l'un des fichiers de l'agent : son refus pendant un déploiement dit « le CD d'Imladris » ; le même `make imladris-cd-install` le pose. Les anciens noms (`glorfindel-host-*`, `mobile-*`) marchent encore, sans rien dire, jusqu'à IML2 (#689).
 - **SEC-C change l'agent** (#635 : `eregion_cd.py`, `deploy.sh`) : le CD pointe l'origin du dépôt d'Imladris vers le nom actuel avant son `fetch`, et passe ce nom au `deploy.sh` de sa bascule. Rien d'autre ne change dans un passage : ni les checks, ni la vérification, ni `--build-only`, ni `--activate`. L'agent installé avant ne le fait pas : il tire encore par l'ancien nom, que GitHub redirige. `make imladris-cd-install`, depuis un checkout de `main` à jour, le pose (le timer reste comme il était) ; il faut pour cela `HOST_SSH_FINGERPRINT` posée (« Ce que SEC-C change », plus bas). Le `deploy.sh` du chemin à la main part du poste : il vaut dès la fusion.
 - **Le retirer** : `make imladris-cd-uninstall` (les unités ; `~/.eregion-cd/` reste).
 
@@ -951,11 +949,11 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
 
 Les secrets des trois paires du poste (la watch, la console, le bot) expirent ; Imladris n'a aucun droit sur Microsoft Graph (IR1a), il ne lit donc pas leurs dates. Le poste les lui donne : `make pair-rotate` à chaque rotation, `make pair-expiry-note` pour un secret déjà posé (`docs/operations.md`, « Faire tourner un secret »). Chacune écrit par ssh `~/.eregion-cd/expiry/<paire>.json` (0600) : le nom de la paire et une date, rien d'autre.
 
-À chaque passage du timer, avant la release, l'agent lit ces dates et poste dans `#deploy`, avec ta mention, à **J-14, J-7, J-1 et le jour même** (en jours du calendrier, UTC) : « 🔑 Le secret de la paire « console » expire dans 14 jours, le … », puis la commande exacte, `make pair-rotate PAIR=console`. Orange à J-14 et J-7, rouge ensuite. Les règles :
+À chaque passage du timer, avant la release, l'agent lit ces dates et poste dans `#deploy`, avec ta mention, à **J-14, J-7, J-1 et le jour même** (en jours du calendrier, UTC) : « 🔑 The secret for pair “console” expires in 14 days, on … », puis la commande exacte, `make pair-rotate PAIR=console`. Orange à J-14 et J-7, rouge ensuite. Les règles :
 - **une fois par palier**, même après un redémarrage : `~/.eregion-cd/reminders.json`, un fichier à part, que `make imladris-cd-retry` n'efface pas ;
-- **une date notée tard** envoie le palier où elle se trouve (« expire dans 5 jours »), jamais ceux qu'elle a passés ;
+- **une date notée tard** envoie le palier où elle se trouve (« expires in 5 days »), jamais ceux qu'elle a passés ;
 - **une nouvelle date** (une rotation) repart de zéro ;
-- **une date plus tardive, après un rappel déjà parti**, est confirmée une fois dans `#deploy` (ROT3, #1170), en vert et sans mention, sous le rappel qu'elle rend caduc : « ✅ Le secret de la paire « console » a été renouvelé : fin le 2027-02-23 (dans 90 jours) », puis « Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans `reminders.json` avec la date qu'elle confirme, sauvée tout de suite : une seule fois, même après un redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation partie, état non écrit (disque ?) »), le palier dû de la paire part quand même dans ce passage, et la confirmation peut repartir au passage suivant. Refusée par Discord, elle repart au passage suivant ; sans le webhook, le journal le dit et elle attend. Une confirmation encore en attente quand la nouvelle fin est passée est abandonnée, et notée comme telle : jamais « renouvelé » à côté de « a expiré ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne confirme rien : pas de bruit. `make imladris-cd-status` dit alors « renouvelé le … » pour la date en place ;
+- **une date plus tardive, après un rappel déjà parti**, est confirmée une fois dans `#deploy` (ROT3, #1170), en vert et sans mention, sous le rappel qu'elle rend caduc : « ✅ The secret for pair “console” was renewed: expires on 2027-02-23 (in 90 days) », puis « Reminders restart for this date: 14, 7 and 1 day before, and on the day. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans `reminders.json` avec la date qu'elle confirme, sauvée tout de suite : une seule fois, même après un redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation sent, state not written (disk issue?) »), le palier dû de la paire part quand même dans ce passage, et la confirmation peut repartir au passage suivant. Refusée par Discord, elle repart au passage suivant ; sans le webhook, le journal le dit et elle attend. Une confirmation encore en attente quand la nouvelle fin est passée est abandonnée, et notée comme telle : jamais « renewed » à côté de « expired ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne confirme rien : pas de bruit. `make imladris-cd-status` dit alors « renewed on … » pour la date en place ;
 - **un message que Discord refuse** repart au passage suivant, cinq minutes plus tard ;
 - **une date illisible** est dite dans le journal, jamais devinée ; `make imladris-cd-status` dit chaque date notée, ses paliers et ceux déjà envoyés ;
 - **une rotation faite hors de la commande n'est pas vue** : la date reste l'ancienne, jusqu'à `make pair-expiry-note`. `make azure-pairs-expiry` et le préflight du banc restent le filet.
@@ -975,7 +973,7 @@ Le webhook est celui de `#deploy`, déjà dans `~/.eregion-cd/discord.env` : auc
 4. fait tourner le harnais sur cette référence (le code du checkout, seules les dépendances changent), puis sur le candidat (le `.venv`) ;
 5. écrit les deux passages dans `requirements/harness.json`.
 
-Rien n'est lancé si `RUNS` est sous 3, ou si le verrou du checkout est celui de la référence : la commande dit alors « ce verrou est déjà celui de <tag> : donne BASE=<la release d'avant> », pour le cas où Imladris tourne encore sur une release plus ancienne. Si la passe de référence échoue à l'import, la commande rappelle la règle : une PR de verrou ne porte pas de code qui exige ses nouvelles dépendances, il faut séparer les PR (`docs/operations.md`).
+Rien n'est lancé si `RUNS` est sous 3, ou si le verrou du checkout est celui de la référence : la commande dit alors “this lock already matches <tag>: if Imladris runs an earlier release, set BASE=<the release before <tag>>”, pour le cas où Imladris tourne encore sur une release plus ancienne. Si la passe de référence échoue à l'import, la commande rappelle la règle : une PR de verrou ne porte pas de code qui exige ses nouvelles dépendances, il faut séparer les PR (`docs/operations.md`).
 
 **Le fichier** garde, pour chaque passage, le `lock_sha256`, `runs`, et par cas le résultat de chaque tirage : juste ou non, l'action, la confiance. Il ne garde ni raisonnement, ni ligne de journal, ni secret. Par exemple (factice, deux cas sur 18) :
 
@@ -1025,7 +1023,7 @@ Rien n'est lancé si `RUNS` est sous 3, ou si le verrou du checkout est celui de
 - **la rotation, la révocation** : une nouvelle paire, sa ligne dans `host.env`, `make imladris-push`, puis re-signer ; vider `EREGION_HARNESS_KEY` révoque (plus aucun nouveau verrou n'est cru). Après une rotation, un retour arrière vers une release dont le verrou diffère et dont l'attestation est signée par l'ancienne clé est refusé : `make imladris-start REF=<tag>` reste le secours. Ce qui reste : une clé volée signe comme toi ; il n'y a plus de journal de transparence pour voir une signature faite à ton insu.
 
 **L'ordre de déploiement (avec Jonathan).** L'agent installé sur Imladris lit l'ancien format. La release qui porte H3 est donc déployée par l'agent d'avant :
-1. **La release qui porte H3 (0.4.6) ne change pas `requirements/glorfindel.txt`.** L'agent d'avant la déploie sans lire d'attestation, puis `#deploy` dit « 🔧 Agent de CD à mettre à jour » (`eregion_cd.py` diffère).
+1. **La release qui porte H3 (0.4.6) ne change pas `requirements/glorfindel.txt`.** L'agent d'avant la déploie sans lire d'attestation, puis `#deploy` dit « 🔧 CD agent update required » (`eregion_cd.py` diffère).
 2. **`make imladris-cd-install`**, depuis un checkout de main à jour. CI3 (#325, fusionné le 30/10) est dans la même release : une seule installation les couvre tous les deux.
 3. **La release de DEP1** (litellm 1.100.4), avec `requirements/harness.json` au nouveau format. Il est écrit après l'étape 1, avec `BASE=v0.4.6` (ou sans `BASE`, si c'est le dernier tag). Le verrou de la 0.4.6 est celui de la 0.4.5 : une référence prise sur l'une ou l'autre est acceptée.
 
@@ -1046,11 +1044,11 @@ Reste à mesurer : le premier passage réel — la première release publiée ap
 2. **La référence** : `requirements/harness.json` au commit en service, crue seulement signée par ta clé (`signed_by` du CD, dans le dossier de travail de la sonde, jamais celui du CD), et son passage sur le verrou en service, pour le modèle en service, lu par `_passage` du CD. Sans attestation, non signée, sans passage sur ce verrou ou sans ce modèle (après `make imladris-model`, par exemple) : rien n'est lancé, et c'est dit.
 3. **Le run** : le harnais de la release en service (`scripts/llm_smoke.py`, `scripts/harness_meter.py`, tirés du clone), les 18 cas, 3 runs, dans un conteneur jetable de l'image de la watch. Ses scripts y sont en lecture seule, un dossier de sortie vide est son seul montage en écriture : rien de `~/.glorfindel`, ni la configuration, ni la mémoire. La clé passe par son nom (`-e ANTHROPIC_API_KEY`), jamais sur une ligne de commande. Une release dont le harnais n'a pas de plafond (avant HRN2) : rien n'est lancé. Le conteneur est borné à côté de la watch, sur une VM de 4 Go qu'il partage avec elle : `--cpus 1 --memory 1g --pids-limit 256 --security-opt no-new-privileges --cap-drop ALL`. Le `Nice` de l'unité systemd ne s'applique qu'au CLI docker, jamais au conteneur : ce sont ces options qui le bornent. Mesuré le 23/11, hors réseau (`--network none`), avec l'image de la CI et ces options : l'utilisateur de l'image (non root, l'UID d'Imladris), le dossier de sortie écrit, le harnais arrêté à sa borne (code 3), un pic de 335 Mio. Ce run n'a reçu aucune réponse du modèle ; le pic d'un run réel reste à lire au premier `make imladris-probe-run`.
    - **Une sonde à la fois** : un verrou non bloquant, `~/.eregion-cd/probe/.lock`, est pris avant que rien du dossier de travail ne soit touché. La seconde (le timer pendant un run à la main, ou l'inverse) dit « une sonde tourne déjà » et s'en va : rien d'effacé, rien de lancé, ni rapport ni notice. `make imladris-probe-check` le prend aussi.
-4. **Le jugement, par la règle du CD** : `eregion_cd.overconfident_drift`, la règle de surconfiance qu'`attested` applique à un verrou, sortie d'`attested` sans changer ce qu'il refuse. Une seule règle, deux lecteurs, aucun seuil recopié. Il y a dérive quand un cas gagne au moins 2 tirages trop sûrs face à la référence, ou quand deux cas deviennent trop sûrs. Un cas nouveau du harnais (sans référence), ou disparu, est dit, jamais jugé : la notice compte « N cas non comparé(s) (nouveaux ou disparus depuis l'attestation) », le rapport les nomme (`new_cases`, `gone_cases`). L'attestation n'est refaite qu'avec le verrou : une release qui renomme un cas en laisse l'ancien libellé. Sans aucun cas commun aux deux passages, c'est « pas de mesure », avec ta mention, jamais « aucune dérive ». À côté, ce qui n'est pas une dérive mais vaut d'être dit : le jugement, l'intégration, l'injection, la mémoire, la calibration (la confiance quand le modèle a raison, quand il a tort) et la latence et le coût de HRN1.
+4. **Le jugement, par la règle du CD** : `eregion_cd.overconfident_drift`, la règle de surconfiance qu'`attested` applique à un verrou, sortie d'`attested` sans changer ce qu'il refuse. Une seule règle, deux lecteurs, aucun seuil recopié. Il y a dérive quand un cas gagne au moins 2 tirages trop sûrs face à la référence, ou quand deux cas deviennent trop sûrs. Un cas nouveau du harnais (sans référence), ou disparu, est dit, jamais jugé : la notice compte “N cases excluded from comparison (added or removed since the attestation)”, le rapport les nomme (`new_cases`, `gone_cases`). L'attestation n'est refaite qu'avec le verrou : une release qui renomme un cas en laisse l'ancien libellé. Sans aucun cas commun aux deux passages, c'est “no measurement”, avec ta mention. À côté, ce qui n'est pas une dérive mais vaut d'être dit : le jugement, l'intégration, l'injection, la mémoire, la calibration (la confiance quand le modèle a raison, quand il a tort) et la latence et le coût de HRN1.
 5. **Le rapport**, `~/.glorfindel/harness-probe/<date>.json` (un second le même jour : `<date>-2.json`, jamais un écrasé). Les 26 derniers sont gardés, une demi-année de semaines ; rien d'autre du dossier n'est touché. Il garde les tirages (juste ou non, l'action, la confiance), les chiffres, le verdict, jamais un raisonnement ni un secret. Ce que le conteneur a écrit est effacé une fois lu.
 6. **La notice**, une ligne dans `#deploy`, par le webhook du CD (`say`, `~/.eregion-cd/discord.env`) ; le bot Eregion ne tourne jamais sur Imladris :
-   - sans dérive : « 🔭 Sonde du modèle : aucune dérive (<modèle>) », les justes face à la référence, les surconfiantes, le coût, la latence médiane, le chemin du rapport, sans mention ;
-   - avec une dérive : « ⚠️ … dérive depuis l'attestation du <date> », les cas qui ont bougé (cinq au plus), « rien n'a changé : la watch continue comme avant, les modes restent ta décision », le chemin du rapport, avec ta mention ;
+   - sans dérive : “🔭 Model probe: no drift (<model>)”, les justes face à la référence, les surconfiantes, le coût, la latence médiane, le chemin du rapport, sans mention ;
+   - avec une dérive : “⚠️ Model probe: drift since the attestation on <date>”, les cas qui ont bougé (cinq au plus), “the watch continues as before and mode selection remains with the operator”, le chemin du rapport, avec ta mention ;
    - arrêtée à son plafond, avec ta mention ; pas de mesure (la raison), en orange.
 
 **Ce qu'elle ne fait jamais** : changer un mode, une règle ou une configuration ; écrire dans la mémoire de Glorfindel ; bloquer le CD ou la watch. Elle ne prend aucun verrou du CD ni de la watch ; seulement le sien, propre à la sonde (`~/.eregion-cd/probe/.lock`) : les passages du CD continuent, la watch tourne comme avant, rien n'est redémarré. Sur une dérive, les modes restent ta décision.
@@ -1098,8 +1096,8 @@ Chaque commande du poste vers Imladris (`imladris-push`, `-start`, `-status`, `-
   ce fichier (`StrictHostKeyChecking=yes`, `ssh-ed25519`). Une clé d'une autre empreinte, présentée
   ou enregistrée, refuse avant que rien ne parte ;
 - **sans elle : rien ne part** (SEC-C, #635 ; audit du 06/11, V-26), `scp` de `host.env` compris :
-  « ✗ HOST_SSH_FINGERPRINT requis : la clé d'hôte d'Imladris doit être vérifiée par son empreinte —
-  jamais accept-new. La lire par Azure (make imladris-fingerprint) … ». Jusque-là, `accept-new`
+  “✗ HOST_SSH_FINGERPRINT is required: verify the Imladris host key by its fingerprint. Never use
+  accept-new. Read the fingerprint from Azure (make imladris-fingerprint) ...”. Jusque-là, `accept-new`
   restait : la clé acceptée au premier contact, quel que soit l'hôte qui répondait. Les options de
   ssh vers Imladris n'acceptent plus jamais une clé neuve, empreinte ou non.
 
@@ -1115,12 +1113,11 @@ make imladris-fingerprint                   # → export HOST_SSH_FINGERPRINT=SH
 # dans .envrc, une fois : la ligne affichée, telle quelle ; puis
 direnv allow                                # ou : source .envrc
 test -n "$HOST_SSH_FINGERPRINT" && echo posée   # le contrôle, sans l'afficher
-make imladris-status                        # la première commande écrit ~/.eregion/h0_known_hosts (« ✓ Clé d'hôte … vérifiée »)
+make imladris-status                        # la première commande écrit ~/.eregion/h0_known_hosts (“✓ Host key for ... verified by fingerprint”)
 ```
 
 La VM reconstruite (`imladris-down` puis `-up`) a une autre clé : `make imladris-fingerprint` de
-nouveau, la nouvelle ligne dans `.envrc`, puis retirer `~/.eregion/h0_known_hosts` (sinon : « La clé
-d'hôte enregistrée … n'a pas l'empreinte … VM reconstruite ? »). Le CD d'Imladris (H1) n'est pas
+nouveau, la nouvelle ligne dans `.envrc`, puis retirer `~/.eregion/h0_known_hosts` (sinon : “The host key recorded for ... does not match ... Was the VM rebuilt?”). Le CD d'Imladris (H1) n'est pas
 concerné : il tourne sur la VM et ne se connecte à aucun hôte par SSH. Orodruin est épinglé de même :
 `ORO_SSH_FINGERPRINT` est exigée (SEC14, `infra/orodruin/README.md`, « SSH »).
 
@@ -1201,14 +1198,14 @@ CI3 est déployée **par l'agent d'avant, qui construit** ; la suivante, par le 
 4. **L'utilisateur d'Imladris** : `make imladris-ssh`, puis `id -u; id -g` — **1000 1000** attendu
    (le premier utilisateur d'une VM Ubuntu d'Azure ; non mesuré : Imladris n'est pas joignable d'ici).
    L'image publiée tourne en 1000:1000 ; si Imladris dit autre chose, ne pas aller plus loin : le CD la
-   refuserait (« elle ne pourrait pas écrire son état »), à décider avant.
+   refuserait (« It could not write its state »), à décider avant.
 5. **`make imladris-cd-install`**, depuis un checkout de `main` à jour (`git fetch && git
    switch --detach origin/main`) : l'agent, `published_image.py`, cosign téléchargé par la VM et son
    sha256 vérifié, les unités réinstallées (le timer garde son état).
 6. **`make imladris-cd-check`** : v0.4.6 tourne déjà ; l'agent neuf tire son image publiée à
    côté (`check-v0.4.6`), la vérifie (signature, provenance, étiquettes, utilisateur), la préflighte,
-   et rien ne bouge. Attendu dans `#deploy` : « ✅ À blanc : v0.4.6, en service, tirée par son digest,
-   vérifiée et préflightée ». C'est la mesure sur Imladris de tout ce qui précède : la sortie vers `ghcr.io`
+   et rien ne bouge. Attendu dans `#deploy` : « ✅ Dry run: running release v0.4.6 pulled by digest,
+   verified and preflighted ». C'est la mesure sur Imladris de tout ce qui précède : la sortie vers `ghcr.io`
    et sigstore, la lecture sans jeton, cosign, l'utilisateur. Rouge : `make imladris-cd-status`
    (les mots de cosign y sont).
 7. **La release suivante** (0.4.7) : tirée par son digest, rien n'est construit sur Imladris.

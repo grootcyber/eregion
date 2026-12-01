@@ -223,7 +223,7 @@ def _lines_said(path: Path, unread: list):
     except (OSError, UnicodeDecodeError) as e:
         unread.append(f"{path.name}: {type(e).__name__}")
     if bad:
-        unread.append(f"{path.name}: {bad} ligne(s) illisible(s)")
+        unread.append(f"{path.name}: {bad} unreadable line(s)")
 
 
 def history(vm: str) -> dict:
@@ -250,7 +250,7 @@ def history(vm: str) -> dict:
                               "status": str(o.get("status") or "")})
     for hand in ("console", "bot"):
         if not (RUNS / hand).is_dir():
-            unread.append(f"runs/{hand} : absent (son montage manque)")
+            unread.append(f"runs/{hand}: missing (the mount is absent)")
             continue
         path = RUNS / hand / "manual_actions.jsonl"
         if not path.exists():

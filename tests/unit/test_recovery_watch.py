@@ -261,7 +261,7 @@ def test_an_isolation_dated_without_zone_lifts_nothing_and_writes_no_time(monkey
     signals, report = _pass(c)
     assert signals == [] and [r["outcome"] for r in report] == ["card"]
     [held] = _mine()
-    assert "is not earlier than" in held["reason"] and "sans fuseau" in held["reason"]
+    assert "is not earlier than" in held["reason"] and "without a time zone" in held["reason"]
     steps = " ".join(held["suggested_steps"])
     assert "--before <ISO8601>" in steps and "--before ?" not in steps
     assert _load_isolation_state(vm) is not None
@@ -337,7 +337,7 @@ def test_the_first_detection_before_the_isolation_dates_the_incident(monkeypatch
     f.add_point(vm, "p-between", datetime.fromtimestamp(first + 600, tz=timezone.utc))
     _from_the_workstation(f, c, vm, point="p-between", start=40, end=60)
     start, why = restore_plan.incident_start(vm)
-    assert start == first and "première détection" in why
+    assert start == first and "first detection" in why
     signals, _ = _pass(c, 80)
     assert signals == [] and "is not earlier than" in _mine()[0]["reason"]
 

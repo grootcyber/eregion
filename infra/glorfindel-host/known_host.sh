@@ -32,34 +32,34 @@ file=${2:-}
 var=${3:-HOST_SSH_FINGERPRINT}
 case "$var" in
   HOST_SSH_FINGERPRINT | ORO_SSH_FINGERPRINT) ;;
-  *) echo "✗ known_host.sh : HOST_SSH_FINGERPRINT ou ORO_SSH_FINGERPRINT, pas « $var »" >&2; exit 1 ;;
+  *) echo "✗ known_host.sh: expected HOST_SSH_FINGERPRINT or ORO_SSH_FINGERPRINT, got “$var”" >&2; exit 1 ;;
 esac
 want=${!var:-}
 
 [ -n "$ip" ] || exit 0          # no VM: the target says so itself
 if [ -z "$want" ]; then
   case "$var" in
-    ORO_SSH_FINGERPRINT) host="d'Orodruin"; target="make orodruin-fingerprint" ;;
-    *) host="d'Imladris"; target="make imladris-fingerprint" ;;
+    ORO_SSH_FINGERPRINT) host="Orodruin"; target="make orodruin-fingerprint" ;;
+    *) host="Imladris"; target="make imladris-fingerprint" ;;
   esac
-  echo "✗ $var requis : la clé d'hôte $host doit être vérifiée par son empreinte — jamais" \
-       "accept-new. La lire par Azure ($target) et poser sa ligne export dans ton environnement" \
-       "(.envrc) : rien n'est lancé." >&2
+  echo "✗ $var is required: verify the $host host key by its fingerprint. Never use" \
+       "accept-new. Read the fingerprint from Azure ($target) and add its export line to your environment" \
+       "(.envrc). Nothing started." >&2
   exit 1
 fi
 case "$want" in
   SHA256:?*) ;;
-  *) echo "✗ $var : une empreinte SHA256:… (ssh-keygen -lf …), pas « $want » : rien n'est lancé." >&2
+  *) echo "✗ $var: expected a SHA256:… fingerprint (ssh-keygen -lf …), got “$want”. Nothing started." >&2
      exit 1 ;;
 esac
-[ -n "$file" ] || { echo "✗ pas de fichier known_hosts" >&2; exit 1; }
+[ -n "$file" ] || { echo "✗ no known_hosts file" >&2; exit 1; }
 # CDI2 (#922): the dedicated file, before any ssh-keyscan — never one that keeps nothing (/dev/null: the
 # key « written », then nothing pinned), nor the account's or the system's known_hosts, which hold keys
 # accepted elsewhere (-ef: the same file, through any link).
 if { [ -e "$file" ] && [ ! -f "$file" ]; } || [ "$file" -ef "${HOME:-/nonexistent}/.ssh/known_hosts" ] \
    || [ "$file" -ef /etc/ssh/ssh_known_hosts ]; then
-  echo "✗ $file : pas un known_hosts dédié (un fichier à lui seul, ni /dev/null, ni ~/.ssh/known_hosts," \
-       "ni /etc/ssh/ssh_known_hosts) : rien n'est lancé." >&2
+  echo "✗ $file: expected a dedicated known_hosts file (excluding /dev/null, ~/.ssh/known_hosts," \
+       "and /etc/ssh/ssh_known_hosts). Nothing started." >&2
   exit 1
 fi
 
@@ -72,9 +72,9 @@ if [ -s "$file" ]; then
     if printf '%s\n' "$known" | fingerprints | grep -qxF -- "$want"; then
       exit 0
     fi
-    echo "✗ La clé d'hôte enregistrée pour $ip dans $file n'a pas l'empreinte $var :" \
-         "rien n'est lancé. VM reconstruite ? Relever sa nouvelle empreinte sur la VM, la poser," \
-         "puis retirer $file." >&2
+    echo "✗ The host key recorded for $ip in $file does not match $var." \
+         "Nothing started. Was the VM rebuilt? Read and set its new fingerprint," \
+         "then remove $file." >&2
     exit 1
   fi
 fi
@@ -89,11 +89,11 @@ while IFS= read -r line; do
   fi
 done <<< "$scanned"
 if [ -z "$match" ]; then
-  echo "✗ La clé d'hôte que présente $ip n'a pas l'empreinte $var (ou l'hôte ne répond" \
-       "pas) : rien n'est lancé. Une autre machine à cette adresse ? Relever l'empreinte sur la VM." >&2
+  echo "✗ The host key presented by $ip does not match $var, or the host did not respond." \
+       "Nothing started. Check whether the address points to another machine and read the fingerprint from the VM." >&2
   exit 1
 fi
 mkdir -p "$(dirname "$file")"
 umask 077
 printf '%s\n' "$match" >> "$file"
-echo "  ✓ Clé d'hôte de $ip vérifiée par son empreinte, écrite dans $file" >&2
+echo "  ✓ Host key for $ip verified by fingerprint and written to $file" >&2

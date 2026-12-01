@@ -219,7 +219,7 @@ def test_the_overconfidence_is_the_cds_own_rule(hp):
                                                           hp.KEYS: [wrong] * 3}}]
     t = hp.compare(rows)["totals"]
     assert t["memories"]["cles"]["overconfident"] == 3
-    assert t["pairs"]["distance->cles"]["drift"].startswith("erreurs surconfiantes")
+    assert t["pairs"]["distance->cles"]["drift"].startswith("Overconfident errors")
     assert t["pairs"]["aucune->distance"]["drift"] == "" and t["other_precedents"] == 0
 
 

@@ -684,6 +684,21 @@ def _handled(now: datetime) -> list[dict]:
     return out
 
 
+def _with_watch_titles(cards: list[dict]) -> list[dict]:
+    """Serve the console's title from the same catalog as the Discord bot."""
+    from glorfindel.escalations import WATCH_TITLES
+
+    out = []
+    for card in cards:
+        view = {**card}
+        view.pop("title", None)
+        title = WATCH_TITLES.get(str(card.get("escalation_type") or ""))
+        if title:
+            view["title"] = title
+        out.append(view)
+    return out
+
+
 @app.get("/api/state")
 async def state() -> dict:
     from glorfindel import escalations as esc_module
@@ -811,7 +826,7 @@ async def state() -> dict:
 
     return {
         "resources": resources,
-        "escalations": dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers),   # DOS6
+        "escalations": _with_watch_titles(dossier_view.with_dossiers(pending_escalations, isolations, docs=dossiers)),
         "handled": handled,
         "restores": _active_restores(),
         "restore_failures": _restore_failures(),
@@ -2008,7 +2023,7 @@ async def to_judge(since: str = "7d") -> dict:
     except ValueError as exc:
         return {"error": str(exc)}
     from eregion_console.dossier_view import with_dossiers
-    return {"cards": with_dossiers(esc_module.to_judge(start))}       # DOS6: each card with its dossier
+    return {"cards": _with_watch_titles(with_dossiers(esc_module.to_judge(start)))}
 
 
 @app.get("/api/audit/{vm_name}")

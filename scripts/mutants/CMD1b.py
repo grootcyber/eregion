@@ -20,8 +20,8 @@ MUTANTS = [
      '        return "unknown", verdict.zone\n',
      '        return "bench", ""\n'),
     ("M5288", "production is said a zone like another: the line no longer says a real load (CMD1b)", CLI,
-     'f"  [bold red]Zone     : production{note} — une charge réelle : ce geste la touche pour "',
-     'f"  [bold red]Zone     : production{note} — ce geste la touche "'),
+     'f"  [bold red]Zone     : production{note} — this action affects a real workload "',
+     'f"  [bold red]Zone     : production{note} — this action may proceed "'),
     ("M5289", "the zone refuses: a gesture on a VM of production is refused, against Jonathan's decision "
      "(CMD1b)", CLI,
      '        lift = "glorfindel release" if action == "isolate_vm" else "glorfindel unblock"\n',
@@ -49,18 +49,18 @@ MUTANTS = [
     # Review of CMD1b.
     ("M5305", "`block --scope subnet` says the named VM's zone as if it were the block's: its neighbours, any "
      "of them a real load, unsaid (CMD1b, review)", CLI,
-     '             "zones non lues") if scope == "subnet" else ""\n',
-     '             "zones non lues") if False else ""\n'),
+     'Their zones were not checked") if scope == "subnet" else ""\n',
+     'Their zones were not checked") if False else ""\n'),
     ("M5306", "the read of the zone waits as long as the credential's search: tens of seconds before the "
      "prompt, unsaid (CMD1b, review)", GESTURES,
      "    reader.join(READ_TIMEOUT_S)\n",
      "    reader.join()\n"),
     ("M5307", "a read that does not answer in time is taken for the bench (CMD1b, review)", GESTURES,
-     '        return "unreadable", f"pas de réponse en {READ_TIMEOUT_S:g} s"\n',
+     '        return "unreadable", f"no response in {READ_TIMEOUT_S:g} s"\n',
      '        return "bench", ""\n'),
     ("M5308", "a VM enrolled by the old chaos tag alone is said bench as if by eregion-target (CMD1b, review)",
      GESTURES,
-     '    return verdict.zone, "ancien tag" if verdict.legacy else ""\n',
+     '    return verdict.zone, "legacy tag" if verdict.legacy else ""\n',
      '    return verdict.zone, ""\n'),
     ("M5309", "a reason left empty shows « () » (CMD1b, review)", CLI,
      '    note = f" ({why})" if why else ""',

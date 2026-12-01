@@ -1066,7 +1066,8 @@ def main() -> int:
                          "recorded case) — only what had been ingested by then is read.")
     ap.add_argument("--learned", action="store_true",
                     help="with --enquete (ENQ6b): the enquiry is shown the sheet with what a recorded base learned, "
-                         "and the client's layer accepted on T1486-H2 (cases 3, 3b, 3c: it never relaxes).")
+                         "and the client's layer accepted on T1486-H2 (cases 3, 3b, 3c: it never relaxes). "
+                         "Incompatible with --precedents.")
     ap.add_argument("--precedents", action="store_true",
                     help="MEM-H: the same cases under three memories — none, by distance, by keys — built by "
                          "the harness, one per case (make llm-compare PRECEDENTS=1); with --enquete, the "
@@ -1077,6 +1078,8 @@ def main() -> int:
     ap.add_argument("--max-calls", type=int, default=None,
                     help="with --max-usd: the run's bound of calls (default: cases × runs × draws).")
     args = ap.parse_args()
+    if args.learned and args.precedents:
+        ap.error("--learned cannot be used with --precedents")
     runs = max(1, args.runs)
     kinds = {k.strip() for k in args.kinds.split(",") if k.strip()} or None
     models = [m.strip() for m in args.models.split(",") if m.strip()] or [args.model]

@@ -32,6 +32,7 @@ NAME = "sudo-privilege-escalation"
 CANARY = "nsg-change-outside-glorfindel"      # CAN2: its appid from the environment of H0's watch
 SIGNIN = "entra-sp-unusual-signin"             # CAN3: the same variable
 AUDITD = "auditd-sensitive-root-command"       # WL2: bree's journalctl routine
+ENTRA = "entra-credential-added-dir-tenant"    # TEN2: a NEW client rule (added, not an override)
 IP = "192.0.2.10"   # TEST-NET-1: no machine answers there
 APPROVED = {"name": "log-clearing", "ttp": "T1070.002", "assets": ["auto"], "monitoring_backends": ["law-main"],
             "query": 'Syslog\n| where SyslogMessage has "rm -f /var/log"\n'}
@@ -103,7 +104,7 @@ def test_the_bench_rule_is_merged_beside_the_rules_approved_on_h0(tmp_path):
     assert rules[NAME] == yaml.safe_load(BENCH.read_text())["rules"][0]
     assert yaml.safe_load(layer.read_text())["disable"] == ["data-exfiltration-blob"]
     assert oct(layer.stat().st_mode & 0o777) == "0o600" and _left_over(home) == []
-    assert f"ajoutée : « {NAME} »" in res.stdout and "couche du client écrite" in res.stdout
+    assert f"added: “{NAME}”" in res.stdout and "couche du client écrite" in res.stdout
     assert "remplacée par celle de la couche du client" in res.stdout   # what the watch will say
     assert "docker compose restart watch" in calls
     assert any(c == "docker exec eregion-watch glorfindel rules" for c in calls)
@@ -114,10 +115,10 @@ def test_an_h0_without_a_layer_gets_one_and_a_second_push_changes_nothing(tmp_pa
     res, _, home = _make(tmp_path)
     assert res.returncode == 0, res.stdout + res.stderr
     layer = home / ".glorfindel" / "client_rules.yaml"
-    assert list(_rules(layer)) == [NAME, CANARY, SIGNIN, AUDITD]
+    assert list(_rules(layer)) == [NAME, CANARY, SIGNIN, AUDITD, ENTRA]
     first = layer.read_text()
     res, _, _ = _make(tmp_path)
-    assert res.returncode == 0 and f"inchangée : « {NAME} »" in res.stdout
+    assert res.returncode == 0 and f"unchanged: “{NAME}”" in res.stdout
     assert layer.read_text() == first
 
 
@@ -146,7 +147,7 @@ def test_a_stale_copy_of_the_base_is_refused_before_anything_is_sent(tmp_path):
     stale = tmp_path / "stale.yaml"
     stale.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
     res, calls, home = _make(tmp_path, f"CLIENT_RULES={stale}")
-    assert res.returncode != 0 and "dérive" in res.stderr
+    assert res.returncode != 0 and "stale copy" in res.stderr
     assert not any(c.startswith(("scp", "docker")) for c in calls)
     assert not (home / ".glorfindel" / "client_rules.yaml").exists()
 
@@ -164,8 +165,11 @@ def test_a_disable_of_the_same_name_on_h0_does_not_stop_the_pushed_rule(tmp_path
     cfg = load_config(shipped_rules_path(), client_layer=layer)
     [rule] = [r for r in cfg.rules if r.name == NAME]
     assert rule.layer == "client" and rule.query == yaml.safe_load(BENCH.read_text())["rules"][0]["query"]
-    # The canary's copies need their GUID (none here: set aside); WL2's copy needs none.
+    # The canary's copies need their GUID (none here: set aside); WL2's copy needs none. TEN2's
+    # entra rule is ADDED under its own name (not an override of a shipped rule), so it is not in
+    # overrides.
     assert sorted(cfg.overrides) == sorted([NAME, AUDITD]) and cfg.disabled_base == [] and cfg.drifted == []
+    assert ENTRA in {r.name for r in cfg.rules}   # the added directory rule still loads
 
 
 def test_the_target_waits_on_the_host_key_check():
@@ -196,11 +200,25 @@ def test_merge_replaces_by_name_and_keeps_every_other_entry(tmp_path):
     h0 = _write(tmp_path / "h0.yaml", {"rules": [APPROVED, old], "assets": [{"name": "a", "type": "azure_vm"}]})
     out = tmp_path / "out.yaml"
     said = host_client_rules.merge(BENCH, h0, out)
-    assert f"remplacée : « {NAME} »" in said
+    assert f"replaced: “{NAME}”" in said
     data = yaml.safe_load(out.read_text())
-    assert [r["name"] for r in data["rules"]] == ["log-clearing", NAME, CANARY, SIGNIN, AUDITD]
+    assert [r["name"] for r in data["rules"]] == ["log-clearing", NAME, CANARY, SIGNIN, AUDITD, ENTRA]
     assert data["rules"][1]["interval_s"] == 30 and data["assets"] == [{"name": "a", "type": "azure_vm"}]
     assert not list(tmp_path.glob(".out.yaml.*"))
+
+
+def test_the_directory_rule_is_additive_and_bound_to_the_dedicated_backend():
+    # TEN2 round-2 B: the bench detection of the directory technique is ADDITIVE — a NEW client rule
+    # bound to the dedicated backend, never a copy (no base_sha256). The shipped rule stays intact.
+    rules = {r["name"]: r for r in yaml.safe_load(BENCH.read_text())["rules"]}
+    r = rules[ENTRA]
+    assert r["monitoring_backend"] == "dir_tenant"   # reads the dedicated tenant's workspace
+    assert "base_sha256" not in r                     # a new rule, not a copy of a shipped one
+    assert r["source"] == "azure_entra" and r["ttp"] == "T1098.001"
+    # the shipped rule of the same object stays untouched (real tenant, no backend named):
+    from glorfindel.detection_rules import _named, _read_layer, shipped_rules_path
+    shipped = {x["name"]: x for x in _named(_read_layer(shipped_rules_path()).get("rules"))}
+    assert "monitoring_backend" not in shipped["entra-credential-added"]
 
 
 @pytest.mark.parametrize("content", [
@@ -218,7 +236,7 @@ def test_merge_refuses_a_rules_file_it_cannot_read_whole(tmp_path, content):
 def test_merge_refuses_a_rule_the_watch_would_skip(tmp_path):
     rule = {**yaml.safe_load(BENCH.read_text())["rules"][0], "interval_s": "30s"}
     src = _write(tmp_path / "src.yaml", {"rules": [rule]})
-    with pytest.raises(host_client_rules.rule_layers.ClientLayerError, match="ignorée par la watch"):
+    with pytest.raises(host_client_rules.rule_layers.ClientLayerError, match="ignored by the watch"):
         host_client_rules.merge(src, tmp_path / "absent.yaml", tmp_path / "out.yaml")
     assert not (tmp_path / "out.yaml").exists()
 
@@ -230,16 +248,16 @@ def test_merge_reads_a_rule_that_takes_a_guid_of_h0_s_watch_with_a_stand_in_and_
     monkeypatch.delenv("EREGION_RULE_CANARY_APPID", raising=False)
     out = tmp_path / "out.yaml"
     said = host_client_rules.merge(BENCH, tmp_path / "absent.yaml", out)
-    assert f"ajoutée : « {CANARY} »" in said
+    assert f"added: “{CANARY}”" in said
     assert any("EREGION_RULE_CANARY_APPID" in line and "Imladris" in line and CANARY in line for line in said)
-    assert f"ajoutée : « {SIGNIN} »" in said and _rules(out)[SIGNIN] == _rules(BENCH)[SIGNIN]
+    assert f"added: “{SIGNIN}”" in said and _rules(out)[SIGNIN] == _rules(BENCH)[SIGNIN]
     assert any("EREGION_RULE_CANARY_APPID" in line and "Imladris" in line and SIGNIN in line for line in said)
     assert _rules(out)[CANARY] == _rules(BENCH)[CANARY]
     assert "${EREGION_RULE_CANARY_APPID}" in _rules(out)[CANARY]["query"]
     assert host_client_rules._STAND_IN not in out.read_text()
     # A copy whose variable is named wrong is refused: the watch would skip it.
     wrong = {**_rules(BENCH)[CANARY], "env_guids": ["AZURE_CLIENT_ID"]}
-    with pytest.raises(host_client_rules.rule_layers.ClientLayerError, match="ignorée par la watch"):
+    with pytest.raises(host_client_rules.rule_layers.ClientLayerError, match="ignored by the watch"):
         host_client_rules.merge(_write(tmp_path / "src.yaml", {"rules": [wrong]}), tmp_path / "absent.yaml",
                                 tmp_path / "out2.yaml")
 

@@ -173,6 +173,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-env imladris-report imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
+	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
@@ -834,11 +835,12 @@ canary-jit:
 # vérifie chaque paquet ; il ne monte plus rien seul. Monter un provider est un geste voulu :
 # `make providers-lock`, relire le diff, une PR, puis le plan de Jonathan avant l'apply (comme les
 # dépendances Python, M-3). Le canari (infra/canary/) reste, lui, sur le dernier azurerm : c'est son
-# rôle. MODULE=terraform|glorfindel-host|orodruin : un seul module, sinon les trois.
-TF_MODULES   := terraform glorfindel-host orodruin
+# rôle. MODULE=terraform|glorfindel-host|orodruin|dir-tenant : un seul module, sinon les quatre
+# (dir-tenant, TEN2b : le tenant de test dédié, son verrou repris de celui d'Orodruin).
+TF_MODULES   := terraform glorfindel-host orodruin dir-tenant
 TF_PLATFORMS := -platform=linux_amd64 -platform=darwin_arm64 -platform=darwin_amd64
 providers-lock:
-	@case "$(MODULE)" in ""|terraform|glorfindel-host|orodruin) ;; *) echo "MODULE invalide : terraform, glorfindel-host ou orodruin"; exit 1;; esac
+	@case "$(MODULE)" in ""|terraform|glorfindel-host|orodruin|dir-tenant) ;; *) echo "MODULE invalide : terraform, glorfindel-host, orodruin ou dir-tenant"; exit 1;; esac
 	@for m in $(or $(MODULE),$(TF_MODULES)); do \
 	   echo "== infra/$$m"; \
 	   terraform -chdir=infra/$$m init -backend=false -upgrade -input=false >/dev/null && \
@@ -1687,6 +1689,25 @@ ORO_RUN_DETONATOR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-
 # (l'assertion pour la lecture (b) de read_stratus, la preuve sandbox), la watch, la fenêtre, le
 # journal ; chaque phase déléguée au détonateur par EREGION_STRATUS_IPC. JAMAIS --network sandbox.
 ORO_RUN_ENGINE = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.env -e EREGION_STRATUS_ASSERTION_FILE=$(ORO_STRATUS_MOUNT) -e EREGION_STRATUS_IPC=$(ORO_IPC_MOUNT) -v $(ORO_STRATUS_ASSERTION):$(ORO_STRATUS_MOUNT):ro -v $(ORO_SANDBOX_PROOF):$(ORO_SANDBOX_PROOF):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(call ORO_MOUNT,annatar) $(call ORO_MOUNT,orodruin) $(ORO_IMAGE)
+# TEN2 (#857) : un run d'ANNUAIRE (entra-id.*) tourne dans le TENANT DÉDIÉ, par l'application native
+# de ce tenant — jamais l'identité managée d'Orodruin. On ne TIRE NI ne MONTE l'assertion de la MI
+# (pas d'ORO_STRATUS_FETCH) ; le CERTIFICAT de l'application native (délivré HORS du bac à sable par
+# Jonathan, G-T3, jamais dans le dépôt) est monté EN LECTURE SEULE dans le SEUL détonateur, nommé par
+# EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH. Le code (annatar/executors/stratus_host.py) nettoie
+# l'env hérité (sous du banc, tenant réel, EREGION_STRATUS_* de R2b) pour le sous-processus
+# cross-tenant. Le reste (bac à sable IMDS DROP, IPC, moteur sur le bridge) est inchangé.
+# TEN2b : le certificat est un PKCS#12 (.pfx) SANS mot de passe, chiffrement « legacy »
+# (openssl pkcs12 -export -legacy). Le même chemin va à ARM_CLIENT_CERTIFICATE_PATH (le fournisseur
+# Terraform azuread des techniques d'annuaire, 2.53.1 : un PKCS#12 seulement, jamais un PEM) et à
+# AZURE_CLIENT_CERTIFICATE_PATH (le SDK Go : PEM ou PKCS#12, mais pas un PKCS#12 à MAC SHA-256, le
+# défaut d'OpenSSL 3 sans -legacy). docs/operations.md, « Le tenant de test dédié ».
+ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pfx
+ORO_STRATUS_DIR_CERT_MOUNT = /run/stratus/dir-cert.pfx
+# NB : l'ordre des arguments diffère volontairement d'ORO_RUN_DETONATOR (env-file avant --network,
+# le montage IPC avant celui du certificat) pour que les fragments ancrés par les mutants de R2c
+# restent uniques dans le Makefile (scripts/mutant_anchors.py) — même effet docker.
+ORO_RUN_DETONATOR_DIR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) -d --name eregion-stratus-detonator $(ORO_EXEC_HOME) --env-file orodruin.env --network $(ORO_SANDBOX_NET) -e EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH=$(ORO_STRATUS_DIR_CERT_MOUNT) -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) -v $(ORO_STRATUS_DIR_CERT):$(ORO_STRATUS_DIR_CERT_MOUNT):ro $(ORO_IMAGE)
+ORO_RUN_ENGINE_DIR = $(ORO_DIRS) docker run --rm $(ORO_HARDEN) --env-file orodruin.env -e EREGION_STRATUS_IPC=$(ORO_IPC_MOUNT) -v $(ORO_SANDBOX_PROOF):$(ORO_SANDBOX_PROOF):ro -v $(ORO_IPC_HOST):$(ORO_IPC_MOUNT) $(call ORO_MOUNT,annatar) $(call ORO_MOUNT,orodruin) $(ORO_IMAGE)
 # PRINCIPAL / VM_ID : pour un kill même si l'état Terraform est illisible.
 ORO_PRINCIPAL  = $(or $(PRINCIPAL),$(shell $(ORO_TF) output -no-color -raw principal_id 2>/dev/null))
 ORO_VM_ID      = $(or $(VM_ID),$(shell $(ORO_TF) output -no-color -raw vm_id 2>/dev/null))
@@ -2308,6 +2329,67 @@ orodruin-stratus: orodruin-known
 	@case "$(DRY_RUN)" in ''|1) ;; *) echo "DRY_RUN invalide : « $(DRY_RUN) » (DRY_RUN=1, ou rien)"; exit 1;; esac
 	@$(PYTHON) scripts/orodruin_run.py --guard-only
 	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) '$(ORO_STRATUS_FETCH) && rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1; exit $$rc; }'
+
+# TEN2 (#857) : un run d'ANNUAIRE — comme orodruin-stratus, mais SANS tirer ni monter l'assertion de
+# la MI ; le CERTIFICAT de l'application native monté en lecture seule dans le SEUL détonateur. Le
+# tenant dédié et le credential viennent d'orodruin.env (EREGION_STRATUS_DIR_*). La garde refuse
+# avant tout appel au cloud si le tenant dédié manque, n'est pas un GUID, ou vaut le tenant réel.
+# Au banc (ID1, #281), de la main de Jonathan ; DRY_RUN=1 montre l'argv sans détoner.
+orodruin-stratus-dir: orodruin-known
+	@test -n "$(SCENARIO)" || { echo "SCENARIO=<directory scenario name> required (DRY_RUN=1 to probe)"; exit 1; }
+	@case "$(SCENARIO)" in ''|*[!A-Za-z0-9._-]*) echo "invalid SCENARIO: $(SCENARIO) (a scenario name)"; exit 1;; esac
+	@case "$(DRY_RUN)" in ''|1) ;; *) echo "invalid DRY_RUN: $(DRY_RUN) (DRY_RUN=1, or nothing)"; exit 1;; esac
+	@$(PYTHON) scripts/orodruin_run.py --guard-only
+	ssh $(SSH_OPTS) -o ServerAliveInterval=60 $(ORO_USER)@$(ORO_IP) 'test -s "$(ORO_STRATUS_DIR_CERT)" || { echo "the dedicated tenant certificate is missing or empty: $(ORO_STRATUS_DIR_CERT) (G-T3, delivered outside the sandbox, never in the repo)" >&2; exit 1; }; rm -rf $(ORO_IPC_HOST) && mkdir -p $(ORO_IPC_HOST) && $(ORO_RUN_DETONATOR_DIR) python -m annatar.executors.stratus_detonator $(ORO_IPC_MOUNT) $(SCENARIO) && { $(ORO_RUN_ENGINE_DIR) annatar run $(SCENARIO)$(if $(filter 1,$(DRY_RUN)), --dry-run) --yes$(ORO_WITHOUT); rc=$$?; docker rm -f eregion-stratus-detonator >/dev/null 2>&1 || true; exit $$rc; }'
+
+# ── TEN2b (#857) : le tenant de test dédié, un module à part (infra/dir-tenant) ───────────────
+# Son état à lui, appliqué depuis la FENÊTRE B, jamais la A : la session az du tenant dédié (son propre
+# AZURE_CONFIG_DIR), aucune variable ARM_* ni AZURE_* d'identité. Les valeurs viennent de
+# l'environnement de la fenêtre B (~/eregion-secrets/dir-tenant.env, hors dépôt, exporté) : DIR_TENANT,
+# DIR_SUB, REAL_TENANT et WATCH_OID (ces deux relevés en fenêtre A), DIR_CERT (la partie PUBLIQUE du
+# certificat de l'injecteur ; défaut ~/eregion-secrets/dir-client.crt). Elles passent en -var (qui prime
+# sur tout *.tfvars) ; make -n n'en montre que les noms. La fin du certificat est lue du certificat même.
+# dir-tenant-guard refuse, avant tout terraform (init compris) :
+#   - une variable ARM_* ou AZURE_* posée, hors les réglages de la CLI az (AZURE_CONFIG_DIR, AZURE_CORE_*,
+#     AZURE_EXTENSION_*) : un identifiant du tenant réel fuirait dans ce module (le message dit leurs
+#     noms, jamais leurs valeurs) ;
+#   - AZURE_CONFIG_DIR vide, ou celui par défaut (~/.azure : la session de la fenêtre A) ;
+#   - un des quatre identifiants absent, ou qui n'est pas un GUID ;
+#   - le certificat absent, sans bloc CERTIFICATE, ou avec une clé privée (jamais dans l'état).
+# Puis la garde du module refuse, au plan, une session authentifiée ailleurs que dans DIR_TENANT, un
+# abonnement d'un autre tenant, DIR_TENANT égal à REAL_TENANT. docs/operations.md, « Le tenant de test
+# dédié ».
+#   make dir-tenant-plan                 # lecture seule (le plan à relire)
+#   make dir-tenant-apply [YES=1]        # YES=1 : sans confirmation, le plan relu avant
+DIR_TF := terraform -chdir=infra/dir-tenant
+DIR_TENANT_CERT_FILE = $${DIR_CERT:-$$HOME/eregion-secrets/dir-client.crt}
+# Le certificat et sa fin (RFC 3339, UTC), dans le shell de la commande terraform.
+DIR_TENANT_CERT = cert="$(DIR_TENANT_CERT_FILE)"; \
+	end=$$(openssl x509 -in "$$cert" -noout -enddate -dateopt iso_8601 2>/dev/null | sed -n 's/^notAfter=\([0-9-]*\) \([0-9:]*\)Z$$/\1T\2Z/p'); \
+	[ -n "$$end" ] || { echo "✗ The certificate's end date does not read (openssl x509 -enddate -dateopt iso_8601, OpenSSL 3): terraform is not run." >&2; exit 1; }
+DIR_TENANT_VARS = -var="dir_tenant_id=$$DIR_TENANT" -var="real_tenant_id=$$REAL_TENANT" -var="dir_subscription_id=$$DIR_SUB" -var="watch_principal_id=$$WATCH_OID" -var="client_certificate_path=$$cert" -var="client_certificate_end_date=$$end"
+
+dir-tenant-guard:
+	@leak=$$(env | grep -E '^(ARM|AZURE)_[A-Za-z0-9_]*=.' | cut -d= -f1 | grep -Ev '^(AZURE_CONFIG_DIR|AZURE_CORE_[A-Z0-9_]*|AZURE_EXTENSION_[A-Z0-9_]*)$$' | sort | tr '\n' ' '); \
+	[ -z "$$leak" ] || { echo "✗ Identity variables are set ($$leak): window A's credentials would reach the dedicated tenant's module. Run from window B (source its .envrc). terraform is not run." >&2; exit 1; }
+	@[ -n "$$AZURE_CONFIG_DIR" ] && [ "$$AZURE_CONFIG_DIR" != "$$HOME/.azure" ] || { echo "✗ AZURE_CONFIG_DIR is unset or the default ~/.azure (window A's az session): run from window B, its own az session. terraform is not run." >&2; exit 1; }
+	@for v in DIR_TENANT DIR_SUB REAL_TENANT WATCH_OID; do \
+	  printenv "$$v" | grep -Eqx '$(ORO_GUID)' || { echo "✗ $$v is unset or not a GUID (window B's environment; REAL_TENANT and WATCH_OID are read in window A). terraform is not run." >&2; exit 1; }; \
+	done
+	@cert="$(DIR_TENANT_CERT_FILE)"; \
+	grep -q -- '-----BEGIN CERTIFICATE-----' "$$cert" 2>/dev/null && ! grep -qi 'PRIVATE KEY' "$$cert" \
+	  || { echo "✗ DIR_CERT: the injector certificate's PUBLIC part (PEM, BEGIN CERTIFICATE), never a private key; missing, or a key inside. terraform is not run." >&2; exit 1; }
+
+dir-tenant-init: dir-tenant-guard
+	@$(DIR_TF) init -input=false
+
+dir-tenant-plan: dir-tenant-init
+	@$(DIR_TENANT_CERT); \
+	$(DIR_TF) plan -input=false $(DIR_TENANT_VARS)
+
+dir-tenant-apply: dir-tenant-init
+	@$(DIR_TENANT_CERT); \
+	$(DIR_TF) apply -input=false $(DIR_TENANT_VARS)$(if $(YES), -auto-approve)
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la

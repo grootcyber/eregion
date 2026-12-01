@@ -1668,8 +1668,8 @@ MUTANTS = [
      'curl -s -H "Authorization: Bearer $tok" "http://127.0.0.1:7007$1"'),
     ("M747", "status.sh traces its remote script: the token is printed (UI-1c)",
      "infra/glorfindel-host/status.sh",
-     'cd eregion || { echo "  ✗ dépôt absent"; exit 1; }\n',
-     'set -x; cd eregion || { echo "  ✗ dépôt absent"; exit 1; }\n'),
+     'cd eregion || { echo "  ✗ repository missing"; exit 1; }\n',
+     'set -x; cd eregion || { echo "  ✗ repository missing"; exit 1; }\n'),
     ("M748", "a new host's token is drawn under the former name (UI-1c)", "infra/glorfindel-host/host_env.py",
      "    out[TOKEN] = secrets.token_urlsafe(24)\n", "    out[LEGACY_TOKEN] = secrets.token_urlsafe(24)\n"),
     ("M749", "host_env.py --check refuses H0's host.env, under the former name (UI-1c)",
@@ -3110,8 +3110,8 @@ MUTANTS += [
     ("M1012", "a case gaining 2 overconfident draws over the reference accepted: the gate no longer stops them (H1, H3)",
      CD, "    if gained:\n", "    if False:\n"),
     ("M1013", "H0's config refused by A3 and the release switched to anyway: the watch exits 2 (H1)", CD,
-     '        if res.returncode != 0:\n            raise Refused("préflight : la config d\'Imladris',
-     '        if False:\n            raise Refused("préflight : la config d\'Imladris'),
+     '        if res.returncode != 0:\n            raise Refused((\n                "Preflight: A3 strict',
+     '        if False:\n            raise Refused((\n                "Preflight: A3 strict'),
     ("M1014", "the candidate built as the running image: a refused release replaces it anyway (H1)", DEPLOY,
      '    build "${pair% *}" "${pair#* }" "" "$name"\n',
      '    build "${pair% *}" "${pair#* }" latest "$name"\n'),
@@ -3135,9 +3135,9 @@ TESTS["M1002"] = "tests/unit/test_host_cd.py"
 # H1 after its review (28/10): the image to go back to outlives the switch (finding 1).
 MUTANTS += [
     ("M1003", "--activate prunes before the health: two refused candidates, and the image to go back to is gone (H1, review 1)",
-     DEPLOY, '    start\n    echo "✓ activé', '    start\n    prune "${pair% *}"\n    echo "✓ activé'),
+     DEPLOY, '    start\n    echo "✓ activated', '    start\n    prune "${pair% *}"\n    echo "✓ activated'),
     ("M1004", "a switch without an image to go back to: the rollback has nothing to retag (H1, review 1)", CD,
-     "    raise Refused(f\"pas d'image {IMAGE}:{ref} pour revenir en arrière : rien n'a basculé\")\n", ""),
+     '    raise Refused(f"No rollback image {IMAGE}:{ref} — no switch took place")\n', ''),
 ]
 TESTS.update({"M1003": "tests/unit/test_host_cd.py", "M1004": "tests/unit/test_host_cd.py"})
 # H1 after its second review (28/10): two guards of a deployment on the host. M1050–M1059 given
@@ -3892,8 +3892,8 @@ MUTANTS += [
     ("M1512", "with --json, the full words lost: the CD's journal has nothing to read (H2, review)", RCK,
      '                echo_err(f"{o.name} [{o.status}/{o.kind}] : {o.detail}")\n', "                pass\n"),
     ("M1513", "the command's stderr never in the CD's journal (H2, review)", CD,
-     '        print(f"glorfindel rules check ({label}, code {res.returncode}) :\\n{res.stderr.strip()[-4000:]}")\n',
-     "        pass\n"),
+     '        print((\n            f"glorfindel rules check ({label}, exit code {res.returncode}):\\n"\n            f"{res.stderr.strip()[-4000:]}"\n        ))\n',
+     '        pass\n'),
     ("M1514", "every code 2 read as a release from before H2: an option refused, unsaid (H2, review)", CD,
      '            return {"state": "absent" if any(w in said for w in NO_COMMAND) else "usage", "code": code}\n',
      '            return {"state": "absent", "code": code}\n'),
@@ -4093,8 +4093,8 @@ MUTANTS += [
      '    if parsed < slots or int(entry.get("integration") or 0) < int(entry.get("slots") or 0):\n',
      "    if False:\n"),
     ("M1673", "an attestation without a reference judged anyway (H3)", CD,
-     "    if not isinstance(ref, dict):\n        raise Refused(f\"l'attestation du harnais n'a pas de référence",
-     "    if False:\n        raise Refused(f\"l'attestation du harnais n'a pas de référence"),
+     '    if not isinstance(ref, dict):\n        raise Refused(f"The harness attestation has no baseline',
+     '    if False:\n        raise Refused(f"The harness attestation has no baseline'),
     ("M1674", "a reference on another lock than the one in service accepted (H3)", CD,
      '    if running.returncode != 0 or ref.get("lock_sha256") != hashlib.sha256(running.stdout.encode()).hexdigest():\n',
      "    if False:\n"),
@@ -4156,16 +4156,14 @@ MUTANTS += [
     ("M1708", "a release that changes glorfindel/ with the lock: what the attestation does not measure unsaid (H3, review)",
      CD, "    if code_changed:\n", "    if False:\n"),
     ("M1709", "the orange said again at every pass that waits after the guard (H3, review, CI3)", CD,
-     '            say_once(state, tag, "harness", f"⚠️ {tag} : le harnais n\'a pas tout prouvé", harness["orange"],\n'
-     "                     color=nd.ORANGE, url=url)",
-     '            say(f"⚠️ {tag} : le harnais n\'a pas tout prouvé", harness["orange"],\n'
-     "                     color=nd.ORANGE, url=url)"),
+     '            say_once(state, tag, "harness", f"⚠️ {tag} has unproven harness cases", harness["orange"],\n                     color=nd.ORANGE, url=url)',
+     '            say(f"⚠️ {tag} has unproven harness cases", harness["orange"],\n                     color=nd.ORANGE, url=url)'),
     ("M1710", "the command to run again loses BASE=<tag en service> (H3, review)", CD,
-     "            f\"BASE={dep_ref or '<tag en service>'}, dans la PR du verrou\")",
-     '            ", dans la PR du verrou")'),
+     " BASE={dep_ref or '<running tag>'} in the lockfile PR",
+     ' in the lockfile PR'),
     ("M1711", "what runs unknown: the deployment by hand unsaid (H3, review)", CD,
-     '                      f"déploiement à la main : make imladris-start REF={tag}")',
-     '                      "")'),
+     '            f"deploy manually with make imladris-start REF={tag}"\n',
+     '            ""\n'),
     ("M1712", "the CI reads a partial attestation without the CD's _passage (H3, review)", _SMOKE_T,
      '            _entry, cases[side] = cd._passage(p, model, side, "make llm-compare … ATTEST=1")\n',
      "            cases[side] = {}\n"),
@@ -4176,12 +4174,12 @@ MUTANTS += [
     ("M1715", "--attest with --kinds or fewer than 3 runs pays a pass the CD refuses (H3, review)", "scripts/llm_smoke.py",
      "    if (args.attest or args.pass_out) and (kinds or runs < 3):\n", "    if False:\n"),
     ("M1716", "a reference that cannot import the code: the rule (separate the PRs) unsaid (H3, review)", _ATT,
-     '              "sépare les PR — le verrou d\'abord, attesté et déployé, puis le code qui s\'en sert.")',
+     '              "Use separate PRs. Attest and deploy the lock first, then submit the code that uses it.")',
      '              "")'),
     ("M1717", "the lock already the latest tag's: BASE=<the release before> unsaid (H3, review)", _ATT,
-     '        print(f"ce verrou est déjà celui de {tag} : si Imladris tourne sur une release d\'avant, donne "\n'
-     '              f"BASE=<la release d\'avant {tag}> ; sinon le CD n\'a rien à attester — rien lancé")',
-     '        print("rien lancé")'),
+     '        print(f"this lock already matches {tag}: if Imladris runs an earlier release, set "\n'
+     '              f"BASE=<the release before {tag}>. Otherwise the CD has nothing to attest. Nothing started")',
+     '        print("Nothing started")'),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_host_cd.py" for n in range(1700, 1712)})
 TESTS.update({f"M{n}": _SMOKE_T for n in range(1712, 1718)})
@@ -4524,9 +4522,9 @@ MUTANTS += [
     ("M1659", "the provenance's subject name not read: another image's provenance accepted (CI3)", PIM,
      's.get("name") == reference(image) and ', ""),
     ("M1660", "cosign run without its pinned sha256 checked: an altered verifier trusted (CI3)", PIM,
-     "    if not cosign_ok(cosign):\n        raise Unverified(f\"cosign absent ou altéré ({cosign}) : il doit être "
+     "    if not cosign_ok(cosign):\n        raise Unverified(f\"cosign missing or modified ({cosign}): expected "
      "{COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…\")\n    ref = ",          # re-anchored (SEC19)
-     "    if False:\n        raise Unverified(f\"cosign absent ou altéré ({cosign}) : il doit être "
+     "    if False:\n        raise Unverified(f\"cosign missing or modified ({cosign}): expected "
      "{COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…\")\n    ref = "),
     ("M1661", "a downloaded cosign kept whatever its sha256 (CI3)", PIM,
      "    if hashlib.sha256(body).hexdigest() != COSIGN_SHA256:\n", "    if False:\n"),
@@ -4544,9 +4542,8 @@ MUTANTS += [
     ("M1667", "the image's user not compared with H0's: a release that cannot write its state deployed (CI3)", CD,
      "    if res.returncode != 0 or said != mine:\n", "    if res.returncode != 0:\n"),
     ("M1668", "an unverified image made a silent wait instead of a refusal said with the mention (CI3)", CD,
-     '        raise Refused(f"image de {tag} refusée : {discord_text(str(e))} — Imladris ne construit pas d\'image",\n'
-     '                      e.detail) from None\n',
-     '        raise Quiet(f"{tag} : {e}") from None\n'),
+     '        raise Refused(f"Image for {tag} rejected: {discord_text(str(e))} — Imladris does not build images",\n                      e.detail) from None\n',
+     '        raise Quiet(f"{tag}: {e}") from None\n'),
     ("M1669", "the publishing workflow run on pull requests too (a fork's included) (CI3)", PUB,
      "on:\n  push:\n    branches: [main]\n", "on:\n  push:\n    branches: [main]\n  pull_request:\n"),
 ]
@@ -4574,7 +4571,7 @@ MUTANTS += [
     ("M1696", "the CI's wait and the image's share one count (CI3, review)", CD,
      '        key = f"{tag} {name}"\n', "        key = tag\n"),       # re-anchored (H1c)
     ("M1697", "the registry's header quoted as it came, toward #deploy (SEC6, CI3, review)", PIM,
-     'shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "un en-tête illisible"', "shown = said"),
+     'shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "an unreadable header"', "shown = said"),
     ("M1698", "~/.eregion-image left naming the old image when the new one fails (CI3, review)", "Makefile",
      "\t $(ORO_SSH) 'rm -f .eregion-image' || exit 1; \\\n", ""),
     ("M1699", "an image refused on Orodruin left there under its waiting tag (CI3, review)", "Makefile",
@@ -5523,7 +5520,7 @@ MUTANTS += [
      '            why = ("the copy pulled before cannot be read here" if not isinstance(old, dict)\n',
      '            why = ("the copy pulled before cannot be read here" if False\n'),
     ("M1428", "a live restore's claim lapses at 2 h: a second restore let through (SEC7)", "glorfindel/jobs.py",
-     '    if held:\n        return f"un restore', '    if False:\n        return f"un restore'),
+     '    if held:\n        return f"A restore', '    if False:\n        return f"A restore'),
     ("M1429", "a restore leaving removes another's claim (SEC7)", "glorfindel/jobs.py",
      "            if self._read_token() == self._token:\n                self.path.unlink()",
      "            if True:\n                self.path.unlink()"),
@@ -5586,8 +5583,8 @@ MUTANTS += [
      "        return False"),
     ("M1573", "a release whose writes the read-only root refuses kept on H0 (SEC7, V-34)",
      "infra/glorfindel-host/cd/eregion_cd.py",
-     "            if ro:\n                return (f\"{', '.join(ro)} : « {READ_ONLY_FS} »",
-     "            if False:\n                return (f\"{', '.join(ro)} : « {READ_ONLY_FS} »"),
+     '            if ro:\n                return ((\n                    f"{\', \'.join(ro)}: “{READ_ONLY_FS}”',
+     '            if False:\n                return ((\n                    f"{\', \'.join(ro)}: “{READ_ONLY_FS}”'),
     ("M1574", "a read-only error that ran before rolls H0 back: no regression (SEC7, V-34, H2)",
      "infra/glorfindel-host/cd/eregion_cd.py",
      "            ro = [n for n in found if n not in known_ro]\n",
@@ -5606,9 +5603,9 @@ MUTANTS += [
     ("M1578", "NO_WATCH=0 bypasses Orodruin's guard (SEC7)", MAKE,
      '\t@if [ "$(NO_WATCH)" != 1 ] &&', '\t@if [ -z "$(NO_WATCH)" ] &&'),
     ("M1579", "the audit run in the watch advises it the restore's role (SEC7, V-17)", "glorfindel/audit.py",
-     '                f"--role Reader "\n'
+     '                "az role assignment create --assignee $AZURE_CLIENT_ID --role Reader "\n'
      '                f"--scope /subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/{vrg} "',
-     '                f"--role \'Eregion Glorfindel Restore\' "\n'
+     '                "az role assignment create --assignee $AZURE_CLIENT_ID --role \'Eregion Glorfindel Restore\' "\n'
      '                f"--scope /subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/{vrg} "'),
 ]
 TESTS["M1570"] = "tests/unit/test_makefile_secrets.py"
@@ -7686,8 +7683,8 @@ MUTANTS += [
      "    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None\n",
      "    return (m.group(1), m.group(2), m.group(3)) if m else None\n"),
     ("M2911", "an older release made « latest » passed over in silence, never said (SEC12)", HCD,
-     '        raise Refused(f"{why} : jamais de retour arrière sans qu\'on le demande sur Imladris "\n',
-     '        raise Quiet(f"{why} : jamais de retour arrière sans qu\'on le demande sur Imladris "\n'),
+     '        raise Refused((\n            f"{why}: rollback requires',
+     '        raise Quiet((\n            f"{why}: rollback requires'),
     ("M2912", "the way back asked on H0 undone by the next pass: the release it left deployed again (SEC12)", HCD,
      "    if back_to and code == 0:\n        left_behind(state, dep_ref, tag)\n",
      "    if False:\n        left_behind(state, dep_ref, tag)\n"),
@@ -7711,13 +7708,13 @@ TESTS["M2914"] = "tests/unit/test_review_verdict.py"
 # token. M2975–M2979.
 MUTANTS += [
     ("M2975", "what runs unreadable (the watch without labels): the release deployed blind (SEC12)",
-     HCD, '    if not dep_ref and not dep_commit:\n        raise Refused("ce qui tourne sur Imladris ne se lit pas',
-     '    if False:\n        raise Refused("ce qui tourne sur Imladris ne se lit pas'),
+     HCD, '    if not dep_ref and not dep_commit:\n        raise Refused((\n            f"Cannot identify',
+     '    if False:\n        raise Refused((\n            f"Cannot identify'),
     ("M2976", "two commits git cannot order (merge-base: 128) taken for « not older » (SEC12)", HCD,
      "            if before is None:\n", "            if before is None and False:\n"),
     ("M2977", "the floor never read: H0 put back by hand reopens the door to the releases before (SEC12)", HCD,
-     '             (str(floor.get("tag") or ""), str(floor.get("commit") or ""), "déjà déployée sur Imladris"))\n',
-     "             )\n"),
+     '             (str(floor.get("tag") or ""), str(floor.get("commit") or ""), "already deployed on Imladris"))\n',
+     '             )\n'),
     ("M2978", "the check reads the verdict for the head of the moment: a push after the review merged (SEC12)",
      "scripts/review_verdict.py", "    if head != reviewed:\n", "    if False:\n"),
     ("M2979", "a redirection followed with the App's JWT in its header, to the host the answer names (SEC12)", ATK,
@@ -8987,7 +8984,7 @@ MUTANTS += [
     ("M3034", "the card says the drain goes to the enrolled VMs, not to those Glorfindel defends (SEC11, R-03, review)", ISO,
      '"que Glorfindel défend : session_drain_vms) — "', '"inscrites) — "'),
     ("M3035", "the readiness names no list where the drain is given (SEC11, R-03, review)", "glorfindel/readiness.py",
-     '"session_drain_vms sur Imladris —, jamais sur le groupe', '"jamais sur le groupe'),
+     '"(`session_drain_vms` on Imladris). See docs/operations.md', '"See docs/operations.md'),
     ("M3036", "a container on a workstation said to fall back on the machine's az login (SEC11, V-17, review)", "glorfindel/watch/startup.py",
      "    if in_container:\n", "    if False:\n"),
 ]
@@ -9122,8 +9119,8 @@ TESTS.update({"M2953": "tests/unit/test_host_ssh.py", "M2954": "tests/unit/test_
 # SEC14 (#420, V-22): the path that builds on H0 builds only a REF the operator names.
 MUTANTS += [
     ("M2955", "a deployment by hand without REF builds the latest tag it finds on H0 (V-22)",
-     "infra/glorfindel-host/deploy.sh", '  [ -n "$want" ] || die "REF exigée',
-     """  [ -n "$want" ] || want=$(git tag -l 'v*' --sort=-v:refname | head -1); true || die "REF exigée"""),
+     "infra/glorfindel-host/deploy.sh", '  [ -n "$want" ] || die "REF required',
+     """  [ -n "$want" ] || want=$(git tag -l 'v*' --sort=-v:refname | head -1); true || die "REF required"""),
 ]
 
 
@@ -10177,8 +10174,8 @@ MUTANTS += [
      "    if res.returncode == 0:\n        return\n    hint, want = _bundle_hint(bundle), key_hint(der)\n",
      "    if res.returncode == 0 or _bundle_hint(bundle):\n        return\n    hint, want = _bundle_hint(bundle), key_hint(der)\n"),
     ("M3256", "a signature that does not hold said, and the lock deployed anyway (SEC19, R-13)", CDA,
-     '    except pim.Unverified as e:\n        raise Refused(f"{ATTESTATION} de {tag} refusée',
-     '    except pim.Unverified as e:\n        print(e)\n        return\n        raise Refused(f"{ATTESTATION} de {tag} refusée'),
+     '    except pim.Unverified as e:\n        raise Refused(f"{ATTESTATION} for {tag} rejected',
+     '    except pim.Unverified as e:\n        print(e)\n        return\n        raise Refused(f"{ATTESTATION} for {tag} rejected'),
     ("M3257", "no key declared on H0: the attestation believed unsigned (SEC19, R-13)", CDA,
      "    if not pinned:\n        raise Refused(", "    if not pinned:\n        return\n        raise Refused("),
     ("M3258", "the attestation checked against sigstore's log it was never sent to: every lock refused (SEC19, R-13)",

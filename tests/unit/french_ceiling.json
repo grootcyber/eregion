@@ -32,15 +32,9 @@
    }
   },
   "S5": {
-   "ceiling": 202,
+   "ceiling": 8,
    "files": {
-    "glorfindel/audit.py": 44,
-    "glorfindel/cli.py": 74,
-    "glorfindel/gestures.py": 7,
-    "glorfindel/jobs.py": 5,
-    "glorfindel/readiness.py": 47,
-    "glorfindel/restore_executor.py": 3,
-    "glorfindel/restore_plan.py": 22
+    "glorfindel/readiness.py": 8
    }
   },
   "S6": {
@@ -82,25 +76,6 @@
     "glorfindel/watch/startup.py": 17
    }
   },
-  "S7": {
-   "ceiling": 560,
-   "files": {
-    "infra/glorfindel-host/cd/eregion_cd.py": 245,
-    "infra/glorfindel-host/cd/harness_probe.py": 41,
-    "infra/glorfindel-host/cd/install.sh": 8,
-    "infra/glorfindel-host/cd/install_from_workstation.sh": 3,
-    "infra/glorfindel-host/cd/sudo_from_workstation.sh": 3,
-    "infra/glorfindel-host/deploy.sh": 36,
-    "infra/glorfindel-host/host_client_rules.py": 11,
-    "infra/glorfindel-host/host_env.py": 15,
-    "infra/glorfindel-host/known_host.sh": 15,
-    "infra/glorfindel-host/ssh_opts.sh": 11,
-    "infra/glorfindel-host/status.sh": 12,
-    "scripts/harness_attest.py": 14,
-    "scripts/host_name.py": 15,
-    "scripts/published_image.py": 131
-   }
-  },
   "S8": {
    "ceiling": 343,
    "files": {
@@ -112,21 +87,6 @@
     "scripts/console_rotate.py": 1,
     "scripts/mobile.py": 2,
     "scripts/pair_rotate.py": 1
-   }
-  },
-  "S9": {
-   "ceiling": 441,
-   "files": {
-    "scripts/bench_h0_reader.py": 2,
-    "scripts/bench_history.py": 58,
-    "scripts/bench_lev2.py": 38,
-    "scripts/bench_preflight.py": 84,
-    "scripts/bench_reader.py": 37,
-    "scripts/bench_report.py": 87,
-    "scripts/bench_restore.py": 35,
-    "scripts/bench_run.py": 35,
-    "scripts/bench_shared.py": 20,
-    "scripts/bench_snapshot.py": 45
    }
   },
   "S10": {

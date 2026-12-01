@@ -131,7 +131,7 @@ try:
     from chat_text import discord_text  # noqa: E402
 except ImportError:   # an agent copied without it: what a rule says still never formats
     def discord_text(text) -> str:
-        return re.sub(r"[^\w .,:;!?'’«»()/=+-]", "·", "" if text is None else str(text))
+        return re.sub(r"[^\w .,:;!?'’«»“”()/=+-]", "·", "" if text is None else str(text))
 
 HOME = Path.home()
 CD_HOME = Path(os.environ.get("EREGION_CD_HOME") or HOME / ".eregion-cd")
@@ -166,10 +166,10 @@ RULE_QUERY_S = bounded("EREGION_CD_RULE_QUERY_S", 20, 1, 600)
 RULES_MARGIN_S = bounded("EREGION_CD_RULES_MARGIN_S", 15, 0.1, 600)
 # Only these kinds of error last (the command's DURABLE): anything else may pass — never a rollback.
 DURABLE = frozenset({"backend", "syntax", "table", "access", "workspace"})
-KIND_SAID = {"backend": "backend non lié", "syntax": "requête invalide", "table": "table ou colonne absente",
-             "access": "accès refusé", "workspace": "workspace introuvable", "throttled": "limité (429)",
-             "service": "service indisponible", "auth": "identité indisponible", "network": "réseau",
-             "partial": "résultat partiel", "timeout": "délai dépassé", "budget": "non lancée"}
+KIND_SAID = {"backend": "backend not linked", "syntax": "invalid query", "table": "table or column missing",
+             "access": "access denied", "workspace": "workspace not found", "throttled": "throttled (429)",
+             "service": "service unavailable", "auth": "identity unavailable", "network": "network",
+             "partial": "partial result", "timeout": "timed out", "budget": "not started"}
 # What click says when a CLI has no `rules check` (a release from before H2).
 NO_COMMAND = ("No such command", "No such option", "Got unexpected extra argument")
 RULES_SCHEMA = "eregion.rules-check/1"
@@ -198,10 +198,10 @@ GREEN = {"success", "neutral", "skipped"}
 # The app whose runs a check that holds counts (`app.slug` of a check run; github-actions on every
 # run of main's commits, read on 04/11): another app's green never stands for a required job.
 ACTIONS_APP = "github-actions"
-CHECK_WORDS = {"success": "vert", "neutral": "neutre", "skipped": "sauté", "failure": "rouge",
-               "cancelled": "annulé", "timed_out": "hors délai", "action_required": "action requise",
-               "startup_failure": "pas démarré", "stale": "périmé", "queued": "en file", "in_progress": "en cours",
-               "waiting": "en attente", "requested": "demandé", "pending": "en attente"}
+CHECK_WORDS = {"success": "passed", "neutral": "neutral", "skipped": "skipped", "failure": "failed",
+               "cancelled": "cancelled", "timed_out": "timed out", "action_required": "action required",
+               "startup_failure": "not started", "stale": "stale", "queued": "queued", "in_progress": "in progress",
+               "waiting": "waiting", "requested": "requested", "pending": "pending"}
 COSIGN = CD_HOME / "cosign"   # pinned (published_image.COSIGN_SHA256), checked before each use
 # SEC-G (audit of 13/11, V-07): the only tag a release deploys under — « v », then a semantic version
 # without a leading zero (v0.6.1, v1.0.0): the form the rule of the repository's tags reserves, and the
@@ -395,20 +395,22 @@ def token_card(end, days_left: int) -> tuple[str, str]:
     """ROT2: the console's token — the day to turn it, the exact command; it still opens the console after."""
     day = end.strftime("%Y-%m-%d")
     if days_left > 1:
-        when = f"est à faire tourner dans {days_left} jours, le {day}"
+        when = f"is due for rotation in {days_left} days, on {day}"
     elif days_left == 1:
-        when = f"est à faire tourner demain, le {day}"
+        when = f"is due for rotation tomorrow, on {day}"
     elif days_left == 0:
-        when = f"est à faire tourner aujourd'hui, le {day}"
+        when = f"is due for rotation today, on {day}"
     else:
-        when = f"devait tourner le {day}"
-    title = f"🔑 Le jeton de la console d'Imladris {when}"
-    text = ("Le faire tourner depuis le poste : `make imladris-console-rotate`\n"
-            "La commande tire un nouveau jeton dans host.env, le pousse, relance la console seule, vérifie "
-            "qu'elle refuse l'ancien ; puis `make imladris-url` donne la nouvelle URL (docs/operations.md, "
-            "« Faire tourner le jeton de la console d'Imladris »).\n"
-            "La console l'accepte encore après cette date : c'est un rappel, pas une fin. Un jeton changé hors "
-            "de cette commande n'est pas vu d'ici : `make imladris-console-token-note` note la date en place.")
+        when = f"was due for rotation on {day}"
+    title = f"🔑 The Imladris console token {when}"
+    text = ((
+        "Rotate it from the workstation: `make imladris-console-rotate`\n"
+        "The command generates a new token in `host.env`, pushes it, restarts only the console and checks"
+        " that it rejects the old token. Then `make imladris-url` prints the new URL (docs/operations.md,"
+        " “Faire tourner le jeton de la console d'Imladris”).\n"
+        "The console still accepts the token after that date. If you rotate it outside this command, "
+        "record the current date with `make imladris-console-token-note`."
+    ))
     return title, text
 
 
@@ -418,29 +420,31 @@ def reminder_card(pair: str, end, days_left: int) -> tuple[str, str]:
         return token_card(end, days_left)
     day = end.strftime("%Y-%m-%d")
     if days_left > 1:
-        when = f"expire dans {days_left} jours, le {day}"
+        when = f"expires in {days_left} days, on {day}"
     elif days_left == 1:
-        when = f"expire demain, le {day}"
+        when = f"expires tomorrow, on {day}"
     elif days_left == 0:
-        when = f"expire aujourd'hui, le {day}"
+        when = f"expires today, on {day}"
     else:
-        when = f"a expiré le {day}"
-    title = f"🔑 Le secret de la paire « {pair} » {when}"
-    text = (f"Le faire tourner depuis le poste : `make pair-rotate PAIR={pair}`\n"
-            "La commande ajoute un nouveau secret, le vérifie, réécrit .envrc, relance ce qui s'en sert, "
-            "puis retire l'ancien (docs/operations.md, « Faire tourner un secret »).\n"
-            f"Une rotation faite hors de cette commande n'est pas vue d'ici : `make pair-expiry-note PAIR={pair}` "
-            "note la date en place.")
+        when = f"expired on {day}"
+    title = f"🔑 The secret for pair “{pair}” {when}"
+    text = ((
+        f"Rotate it from the workstation: `make pair-rotate PAIR={pair}`\n"
+        f"The command adds a new secret, verifies it, rewrites `.envrc`, restarts its consumers and "
+        f"removes the old secret (docs/operations.md, “Faire tourner un secret”).\n"
+        f"If you rotate it outside this command, record the current expiry with `make pair-expiry-note "
+        f"PAIR={pair}`."
+    ))
     return title, text
 
 
 def _tier_said(t: int) -> str:
-    return "J-%d" % t if t else "le jour même"
+    return "D-%d" % t if t else "on the day"
 
 
 def _days_said(days_left: int) -> str:
-    return (f"dans {days_left} jours" if days_left > 1 else "demain" if days_left == 1
-            else "aujourd'hui" if days_left == 0 else "déjà passée")
+    return (f"in {days_left} days" if days_left > 1 else "tomorrow" if days_left == 1
+            else "today" if days_left == 0 else "already past")
 
 
 def renewed_card(pair: str, end, days_left: int) -> tuple[str, str]:
@@ -448,10 +452,10 @@ def renewed_card(pair: str, end, days_left: int) -> tuple[str, str]:
     day = end.strftime("%Y-%m-%d")
     if pair == CONSOLE_TOKEN:
         # the CD sees a later day, not a draw: make imladris-console-token-note notes one without turning it
-        title = f"✅ Le jeton de la console d'Imladris : nouvelle date, à refaire le {day} ({_days_said(days_left)})"
+        title = f"✅ Imladris console token: new rotation date {day} ({_days_said(days_left)})"
     else:
-        title = f"✅ Le secret de la paire « {pair} » a été renouvelé : fin le {day} ({_days_said(days_left)})"
-    return title, "Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même."
+        title = f"✅ The secret for pair “{pair}” was renewed: expires on {day} ({_days_said(days_left)})"
+    return title, "Reminders restart for this date: 14, 7 and 1 day before, and on the day."
 
 
 def _noted(said) -> object:
@@ -492,7 +496,10 @@ def _noted_once(pair: str, doc: dict, what: str) -> list[str]:
     try:
         save_reminders(doc)                   # said once, even after a reboot
     except OSError:
-        return [f"  rappels · {pair} : {what}, état non écrit (disque ?) — elle peut repartir au passage suivant"]
+        return [(
+            f"  reminders · {pair}: {what}, state not written (disk issue?) — it may be sent again on the next "
+            f"pass"
+        )]
     return []
 
 
@@ -507,16 +514,18 @@ def confirm(pair: str, end, now, hook: bool, doc: dict) -> list[str]:
     days_left = (end.date() - now.date()).days
     if days_left < 0:
         ren["dropped"] = now.strftime("%Y-%m-%d")
-        return [f"  rappels · {pair} : renouvellement jamais confirmé, sa fin est passée — abandonné"] + \
-            _noted_once(pair, doc, "confirmation abandonnée")
+        return [f"  reminders · {pair}: renewed expiry passed without confirmation — giving up"] + \
+            _noted_once(pair, doc, "confirmation abandoned")
     if not hook:
-        return [f"  rappels · {pair} : renouvellement non confirmé — aucun webhook de #deploy "
-                "(~/.eregion-cd/discord.env : make imladris-cd-install)"]
+        return [(
+            f"  reminders · {pair}: renewal unconfirmed — no #deploy webhook (~/.eregion-cd/discord.env: make "
+            f"imladris-cd-install)"
+        )]
     title, text = renewed_card(pair, end, days_left)
     if not say(title, text, color=nd.GREEN):
-        return [f"  rappels · {pair} : confirmation du renouvellement refusée par Discord, repart au passage suivant"]
+        return [f"  reminders · {pair}: Discord rejected the renewal confirmation — retrying on the next pass"]
     ren["posted"] = now.strftime("%Y-%m-%d")
-    return _noted_once(pair, doc, "confirmation partie")
+    return _noted_once(pair, doc, "confirmation sent")
 
 
 def remind(pair: str, end, now, send: bool, hook: bool, doc: dict) -> list[str]:
@@ -540,27 +549,28 @@ def remind(pair: str, end, now, send: bool, hook: bool, doc: dict) -> list[str]:
         if tier is None or tier in rec["sent"]:
             return lines
         if not hook:
-            return lines + [f"  rappels · {pair} : {_tier_said(tier)} dû, non envoyé — aucun webhook de #deploy "
-                    "(~/.eregion-cd/discord.env : make imladris-cd-install)"]
+            return lines + [(
+                f"  reminders · {pair}: {_tier_said(tier)} due, not sent — no #deploy webhook "
+                f"(~/.eregion-cd/discord.env: make imladris-cd-install)"
+            )]
         title, text = reminder_card(pair, end, days_left)
         if say(title, text, color=nd.ORANGE if tier >= 7 else nd.RED, alert=True):
             rec["sent"] = sorted(set(rec["sent"]) | {t for t in REMIND_TIERS if t >= tier}, reverse=True)
             # Known limit: a state that can't be written here (a full disk) posts it again next pass.
             save_reminders(doc)
             return lines                         # say() wrote it in the journal
-        return lines + [f"  rappels · {pair} : {_tier_said(tier)} refusé par Discord, repart au passage suivant"]
-    at = ", ".join(f"{_tier_said(t)} le {(end - timedelta(days=t)).strftime('%Y-%m-%d')}" for t in REMIND_TIERS)
-    sent = ", ".join(_tier_said(t) for t in rec["sent"]) or "aucun"
+        return lines + [f"  reminders · {pair}: Discord rejected {_tier_said(tier)} — retrying on the next pass"]
+    at = ", ".join(f"{_tier_said(t)} on {(end - timedelta(days=t)).strftime('%Y-%m-%d')}" for t in REMIND_TIERS)
+    sent = ", ".join(_tier_said(t) for t in rec["sent"]) or "none"
     ren = rec.get("renewal") if isinstance(rec.get("renewal"), dict) else {}
     renewed = ""
     if ren.get("end") == end_said:          # ROT3: a confirmation for the end in place
         posted = ren.get("posted")
-        renewed = (f" ; renouvelé le {posted}" if isinstance(posted, str) and DAY_RE.fullmatch(posted)
-                   else " ; renouvelé (jour illisible)" if posted
-                   else " ; renouvellement abandonné, sa fin passée sans confirmation" if ren.get("dropped")
-                   else " ; renouvellement à confirmer dans #deploy au prochain passage")
-    return [f"  rappels · {pair} : fin le {end.strftime('%Y-%m-%d')} (dans {days_left} j) ; {at} ; "
-            f"déjà envoyés : {sent}{renewed}"]
+        renewed = (f"; renewed on {posted}" if isinstance(posted, str) and DAY_RE.fullmatch(posted)
+                   else "; renewed (unreadable date)" if posted
+                   else "; renewed expiry passed without confirmation" if ren.get("dropped")
+                   else "; renewal confirmation due in #deploy on the next pass")
+    return [f"  reminders · {pair}: ends on {end.strftime('%Y-%m-%d')} (days left: {days_left}); {at}; already sent: {sent}{renewed}"]
 
 
 def reminders(now=None, send: bool = True) -> list[str]:
@@ -571,21 +581,27 @@ def reminders(now=None, send: bool = True) -> list[str]:
     from datetime import datetime, timezone
     now = now or datetime.now(timezone.utc)
     ends, unread = noted_ends()
-    lines = [f"  rappels · {pair} : date de fin illisible (~/.eregion-cd/expiry/{pair}.json)" for pair in unread]
+    lines = [f"  reminders · {pair}: unreadable end date (~/.eregion-cd/expiry/{pair}.json)" for pair in unread]
     if not ends and not unread:   # the timer's pass says nothing then; status and `reminders` do
-        return [] if send else ["  rappels : aucune date de fin notée (make pair-expiry-note PAIR=<paire>, "
-                                "make imladris-console-token-note, depuis le poste)"]
+        return [] if send else [(
+            "  reminders: no end date recorded (run make pair-expiry-note PAIR=<pair> or "
+            "make imladris-console-token-note from the workstation)"
+        )]
     hook = deploy_hook()
     if not send and not hook:
-        lines.append("  ⚠ rappels : aucun webhook de #deploy (~/.eregion-cd/discord.env) — aucun rappel ne part "
-                     "(make imladris-cd-install)")
+        lines.append((
+            "  ⚠ reminders: no #deploy webhook (~/.eregion-cd/discord.env) — reminders will not be "
+            "sent (make imladris-cd-install)"
+        ))
     doc = load_reminders()
     for pair, end in ends.items():
         try:
             lines += remind(pair, end, now, send, hook, doc)
         except Exception as e:  # noqa: BLE001 — said, the other pairs go on
-            lines.append(f"  rappels · {pair} : {type(e).__name__} — sa date ou son état ne se lit pas "
-                         "(~/.eregion-cd/expiry/, reminders.json)")
+            lines.append((
+                f"  reminders · {pair}: {type(e).__name__} — unreadable date or state (~/.eregion-cd/expiry/, "
+                f"reminders.json)"
+            ))
     return lines
 
 
@@ -594,7 +610,7 @@ def said_reminders(send: bool = False) -> list[str]:
     try:
         return reminders(send=send)
     except Exception as e:  # noqa: BLE001
-        return [f"  rappels : {type(e).__name__} — illisibles"]
+        return [f"  reminders: {type(e).__name__} — unreadable"]
 
 
 # ── the pass ─────────────────────────────────────────────────────────────────────────
@@ -649,19 +665,18 @@ def older(tag: str, commit: str, dep_ref: str, dep_commit: str, floor: dict | No
     the commits: never taken for « not older »."""
     mine = version_of(tag)
     floor = floor if isinstance(floor, dict) else {}
-    marks = ((dep_ref, dep_commit, "qui tourne"),
-             (str(floor.get("tag") or ""), str(floor.get("commit") or ""), "déjà déployée sur Imladris"))
+    marks = ((dep_ref, dep_commit, "currently running"),
+             (str(floor.get("tag") or ""), str(floor.get("commit") or ""), "already deployed on Imladris"))
     for ref, at, what in marks:
         theirs = version_of(ref)
         if mine and theirs and mine < theirs:
-            return f"{tag} est plus ancienne que {ref}, {what}", True
+            return f"{tag} is older than {ref}, {what}", True
         if at and at != commit:
             before = ancestry(commit, at)
             if before is None:
-                return (f"l'ordre de {tag} ({commit[:12]}) et de {ref or at[:12]} ({what}) ne se lit pas : "
-                        "un commit inconnu du dépôt d'Imladris"), False
+                return (f"Cannot order {tag} ({commit[:12]}) and {ref or at[:12]} ({what}): a commit is missing from the Imladris repository"), False
             if before:
-                return f"le commit de {tag} ({commit[:12]}) précède {ref or at[:12]}, {what}", True
+                return f"The commit for {tag} ({commit[:12]}) predates {ref or at[:12]}, {what}", True
     return "", True
 
 
@@ -669,40 +684,47 @@ def verify(tag: str, commit: str, dep_commit: str, state: dict, dep_ref: str = "
            check: bool = False) -> str:
     """Refused, waited for (Quiet), or what the commit's checks say: the two groups (H1c)."""
     if not is_ancestor(commit, "refs/remotes/origin/main"):
-        raise Refused(f"son tag n'est pas sur main ({commit[:12]}) : seule une release de main se déploie")
+        raise Refused(f"The tag is outside main ({commit[:12]}): only releases from main can be deployed")
     # SEC12: whoever can publish a release (or mark an old one « latest ») never takes Imladris back on
     # their own: the way back is asked on Imladris, for this very tag. What runs unreadable, or an order
     # git cannot read, is never taken for « newer ».
     if not dep_ref and not dep_commit:
-        raise Refused("ce qui tourne sur Imladris ne se lit pas (la watch sans étiquettes) : pas de déploiement sans "
-                      f"savoir d'où l'on part — make imladris-status, puis make imladris-start REF={tag}")
+        raise Refused((
+            f"Cannot identify what is running on Imladris (watch labels missing): deployment "
+            f"requires a known starting point — run make imladris-status, then make imladris-start "
+            f"REF={tag}"
+        ))
     why, readable = older(tag, commit, dep_ref, dep_commit, state.get("floor"))
     if not readable:
         raise Refused(why)
     if why and tag != back_to:
-        raise Refused(f"{why} : jamais de retour arrière sans qu'on le demande sur Imladris "
-                      f"(make imladris-cd-rollback TAG={tag})")
+        raise Refused((
+            f"{why}: rollback requires an explicit request on Imladris (make imladris-cd-rollback "
+            f"TAG={tag})"
+        ))
     held, told = ci_groups(check_runs(commit))
     said = ci_said(held, told)
-    print(f"checks de {commit[:12]} :\n{said}")
+    print((
+        f"Checks for {commit[:12]}:\n"
+        f"{said}"
+    ))
     # H1c: a check that holds (required, or the image's) red or cancelled refuses, as before; any
     # other is said, once per tag, and never holds Imladris.
     red = [n for n, s in held.items() if s and s[0] in RED]
     if red:
-        raise Refused(f"CI rouge sur {commit[:12]}, un check requis : {_names(red)}")
+        raise Refused(f"Required CI check failed on {commit[:12]}: {_names(red)}")
     # Completed, and not green: no conclusion, or one this agent does not know — never taken for
     # green (a CD that fails open is no gate).
     odd = [n for n, s in held.items() if s and s[1] and s[0] not in GREEN]
     if odd:
-        raise Refused(f"un check requis terminé sans conclusion verte sur {commit[:12]} : "
-                      + ", ".join(f"« {_check_name(n)} » ({_word(held[n])})" for n in odd[:CHECKS_SAID]))
+        raise Refused(f"A required check completed without a passing conclusion on {commit[:12]}: "
+                      + ", ".join(f"“{_check_name(n)}” ({_word(held[n])})" for n in odd[:CHECKS_SAID]))
     if not check:
         say_told(state, tag, commit, told)
     running = [n for n, s in held.items() if s and not s[1]]
     if running:
-        say_once(state, tag, "ci", f"⏳ {tag} attend sa CI", f"commit {commit[:12]} : {_names(running)} pas encore "
-                 "terminé(s) — le CD repasse toutes les 5 minutes", color=nd.BLUE)
-        raise Quiet(f"{tag} : CI en cours ({_names(running)})")
+        say_once(state, tag, "ci", f"⏳ {tag} is waiting for CI", f"Commit {commit[:12]}: {_names(running)} still running — CD checks again every 5 minutes", color=nd.BLUE)
+        raise Quiet(f"{tag}: CI running ({_names(running)})")
     # Another workflow may finish before a required job is even created: waited for, an hour. The
     # job that publishes the image too (CI3): a release from before it has none — refused then.
     # Each check has its own count: an hour for the first one absent, then an hour for the next.
@@ -712,17 +734,20 @@ def verify(tag: str, commit: str, dep_commit: str, state: dict, dep_ref: str = "
         waits = state.setdefault("waits", {})
         key = f"{tag} {name}"
         waits[key] = waits.get(key, 0) + 1
-        what, kind = (("son image publiée", "ci-image") if name == PUBLISH_CHECK
-                      else (f"sa CI requise (« {name} »)", f"ci-absent {name}"))
+        what, kind = (("its published image", "ci-image") if name == PUBLISH_CHECK
+                      else (f"required CI (“{name}”)", f"ci-absent {name}"))
         if waits[key] <= MAIN_CHECK_PASSES:
-            say_once(state, tag, kind, f"⏳ {tag} attend {what}", f"pas encore de « {name} » "
-                     f"sur {commit[:12]}", color=nd.BLUE)
-            raise Quiet(f"{tag} : « {name} » absent ({waits[key]}/{MAIN_CHECK_PASSES})")
+            say_once(state, tag, kind, f"⏳ {tag} is waiting for {what}", f"“{name}” is still missing on {commit[:12]}", color=nd.BLUE)
+            raise Quiet(f"{tag}: “{name}” missing ({waits[key]}/{MAIN_CHECK_PASSES})")
         if name != PUBLISH_CHECK:
-            raise Refused(f"le check requis « {name} » n'a pas tourné sur {commit[:12]}, en une heure "
-                          "(les checks requis de main : docs/sessions.md, « Les règles du dépôt »)")
-        raise Refused(f"aucune image publiée pour {commit[:12]} (« {PUBLISH_CHECK} » absent en une heure : une "
-                      "release d'avant CI3 ?) — Imladris ne construit plus : publier une release de main d'après CI3")
+            raise Refused((
+                f"Required check “{name}” did not run on {commit[:12]} within one hour (required checks on main: "
+                f"docs/sessions.md, “Les règles du dépôt”)"
+            ))
+        raise Refused((
+            f"No published image for {commit[:12]} (“{PUBLISH_CHECK}” missing after one hour: a pre-CI3 release?) — publish "
+            f"a post-CI3 release from main. Imladris no longer builds images."
+        ))
     return said
 
 
@@ -786,20 +811,22 @@ def _check_name(name: str) -> str:
 
 
 def _names(names: list[str]) -> str:
-    said = ", ".join(f"« {_check_name(n)} »" for n in names[:CHECKS_SAID])
-    return said + (f" et {len(names) - CHECKS_SAID} autre(s)" if len(names) > CHECKS_SAID else "")
+    said = ", ".join(f"“{_check_name(n)}”" for n in names[:CHECKS_SAID])
+    return said + (f" and {len(names) - CHECKS_SAID} more" if len(names) > CHECKS_SAID else "")
 
 
 def ci_said(held: dict, told: dict) -> str:
     """The two groups, said (the dry run, the journal): every check that holds, with its state;
     of the others, those neither green nor done named, the green counted."""
-    block = " ; ".join(f"« {_check_name(n)} » {_word(s)}" for n, s in held.items())
+    block = "; ".join(f"“{_check_name(n)}” {_word(s)}" for n, s in held.items())
     off = [n for n, s in told.items() if s[0] not in GREEN]
-    named = " ; ".join(f"« {_check_name(n)} » {_word(told[n])}" for n in off[:CHECKS_SAID])
+    named = "; ".join(f"“{_check_name(n)}” {_word(told[n])}" for n in off[:CHECKS_SAID])
     if len(off) > CHECKS_SAID:
-        named += f" ; et {len(off) - CHECKS_SAID} autre(s)"
-    return (f"bloquent (les requis de main, l'image publiée) : {block}\n"
-            f"ne sont que dits : {named + ' ; ' if named else ''}{len(told) - len(off)} vert(s)")
+        named += f"; and {len(off) - CHECKS_SAID} more"
+    return ((
+        f"Blocking (required checks on main and the published image): {block}\n"
+        f"Informational: {named + '; ' if named else ''}{len(told) - len(off)} passed"
+    ))
 
 
 def say_told(state: dict, tag: str, commit: str, told: dict) -> None:
@@ -810,11 +837,13 @@ def say_told(state: dict, tag: str, commit: str, told: dict) -> None:
     if not new:
         return
     said += [f"ci-told {n}" for n in new]
-    listed = " ; ".join(f"« {_check_name(n)} » {_word(told[n])}" for n in new[:CHECKS_SAID])
+    listed = "; ".join(f"“{_check_name(n)}” {_word(told[n])}" for n in new[:CHECKS_SAID])
     if len(new) > CHECKS_SAID:
-        listed += f" ; et {len(new) - CHECKS_SAID} autre(s)"
-    say(f"⚠️ {tag} : {len(new)} check(s) non requis en échec", f"{listed}, sur {commit[:12]} — dit, sans "
-        "retenir Imladris : seuls les checks requis de main et l'image publiée bloquent une release", color=nd.ORANGE)
+        listed += f"; and {len(new) - CHECKS_SAID} more"
+    say(f"⚠️ {tag}: {len(new)} non-required check(s) failed", (
+        f"{listed} on {commit[:12]} — informational. Only required checks on main and the published image"
+        f" can block a release."
+    ), color=nd.ORANGE)
 
 
 def check_runs(commit: str) -> list[dict]:
@@ -823,13 +852,13 @@ def check_runs(commit: str) -> list[dict]:
     for page in range(1, 11):
         res = github(f"/commits/{commit}/check-runs?per_page=100&page={page}")
         if not isinstance(res, dict) or not isinstance(res.get("check_runs", []), list):
-            raise Quiet("check-runs : réponse illisible de GitHub")
+            raise Quiet("check-runs: unreadable GitHub response")
         batch = [r for r in res.get("check_runs") or [] if isinstance(r, dict)]
         runs += batch
         try:
             total = int(res.get("total_count") or 0)
         except (TypeError, ValueError):
-            raise Quiet("check-runs : total illisible") from None
+            raise Quiet("check-runs: unreadable total") from None
         if not batch or len(runs) >= total:
             break
     return runs
@@ -848,9 +877,9 @@ def tag_rule(tag: str) -> tuple[str, str]:
     try:
         listed = github("/rulesets?targets=tag&includes_parents=true&per_page=100")
     except Quiet as e:
-        return "unknown", f"les règles du dépôt ne se lisent pas ({e})"
+        return "unknown", f"Cannot read repository rules ({e})"
     if not isinstance(listed, list):
-        return "unknown", "les règles du dépôt ne se lisent pas sans jeton"
+        return "unknown", "Cannot read repository rules without a token"
     ref = f"refs/tags/{tag}"
     for item in listed:
         if not isinstance(item, dict) or item.get("target") != "tag" or item.get("enforcement") != "active":
@@ -861,7 +890,7 @@ def tag_rule(tag: str) -> tuple[str, str]:
         try:
             full = github(f"/rulesets/{rid}")
         except Quiet as e:
-            return "unknown", f"la règle {rid} ne se lit pas ({e})"
+            return "unknown", f"Cannot read rule {rid} ({e})"
         if not isinstance(full, dict) or full.get("enforcement") != "active":
             continue
         names = (full.get("conditions") or {}).get("ref_name") or {}
@@ -871,8 +900,8 @@ def tag_rule(tag: str) -> tuple[str, str]:
         covered = any(_ref_match(ref, p) for p in include) and not any(_ref_match(ref, p) for p in exclude)
         kinds = {r.get("type") for r in full.get("rules") or [] if isinstance(r, dict)}
         if covered and set(TAG_RULES) <= kinds:
-            return "held", f"🔒 {tag} réservé par la règle « {discord_text(full.get('name'))} »"
-    return "absent", f"aucune règle active ne réserve {ref} (création, mise à jour, suppression)"
+            return "held", f"🔒 {tag} protected by rule “{discord_text(full.get('name'))}”"
+    return "absent", f"No active rule protects {ref} (creation, update, deletion)"
 
 
 def shown(tag: str) -> str:
@@ -888,8 +917,10 @@ def release_refusal(tag: str) -> str:
     its author — the rule of the tags, which the App cannot pass, is what holds. A way back follows the
     same rule."""
     if not re.fullmatch(TAG_RE, tag):
-        return (f"son tag, « {shown(tag)} », n'est pas de la forme v<majeur>.<mineur>.<correctif> : seule une "
-                "release v<semver>, dont la règle du dépôt réserve le tag, se déploie")
+        return ((
+            f"Tag “{shown(tag)}” does not match v<major>.<minor>.<patch>: deployment requires a v<semver> release "
+            f"tag protected by a repository rule"
+        ))
     return ""
 
 
@@ -901,7 +932,7 @@ def tag_commit(tag: str) -> str:
     a tag, is Refused."""
     ref = github(f"/git/ref/tags/{tag}")
     if ref is None:
-        raise Quiet(f"{tag} : son tag ne se lit pas encore sur l'API du dépôt ({SLUG}), le passage suivant réessaie")
+        raise Quiet(f"{tag}: cannot read its tag from the repository API yet ({SLUG}) — retrying on the next pass")
     obj = ref.get("object") if isinstance(ref, dict) and ref.get("ref") == f"refs/tags/{tag}" else None
     for _ in range(2):
         if not isinstance(obj, dict) or not re.fullmatch(r"[0-9a-f]{40}", str(obj.get("sha") or "")):
@@ -912,10 +943,12 @@ def tag_commit(tag: str) -> str:
             break
         annotated = github(f"/git/tags/{obj['sha']}")
         if annotated is None:
-            raise Quiet(f"{tag} : son tag annoté ne se lit pas encore sur l'API du dépôt ({SLUG}), le passage "
-                        "suivant réessaie")
+            raise Quiet((
+                f"{tag}: cannot read its annotated tag from the repository API yet ({SLUG}) — retrying on the"
+                f" next pass"
+            ))
         obj = annotated.get("object") if isinstance(annotated, dict) else None
-    raise Refused(f"le commit de {tag} ne se lit pas sur l'API du dépôt ({SLUG}) : jamais l'origin seul")
+    raise Refused(f"Cannot read the commit for {tag} from the repository API ({SLUG}): origin alone is insufficient")
 
 
 def h0_model(commit: str) -> str:
@@ -948,10 +981,12 @@ def signed_by(tag: str, commit: str, hint: str, work: Path | None = None) -> Non
     guard holds as without an attestation. `work`: where the two files are checked (the CD's own by
     default; the model's probe passes its own, never the CD's: HRN2)."""
     pinned = env_value(REPO / ".env", HARNESS_KEY)
-    held = f"la garde du verrou tient comme sans attestation : {hint}, puis make harness-sign"
+    held = f"The lockfile gate still applies without an attestation: {hint}, then make harness-sign"
     if not pinned:
-        raise Refused(f"aucune clé de l'attestation déclarée sur Imladris ({HARNESS_KEY} dans host.env, puis make "
-                      f"imladris-push ; make harness-key la donne) : l'attestation n'est crue que signée — {held}")
+        raise Refused((
+            f"No attestation key configured on Imladris ({HARNESS_KEY} in host.env, then make imladris-push. "
+            f"Get the key with make harness-key): a signature is required — {held}"
+        ))
     work = work or CD_HOME / "harness-check"
     work.mkdir(mode=0o700, parents=True, exist_ok=True)
     att, bundle = work / "harness.json", work / ("harness.json" + pim.BUNDLE_SUFFIX)
@@ -964,11 +999,11 @@ def signed_by(tag: str, commit: str, hint: str, work: Path | None = None) -> Non
     try:
         pim.verify_blob(att, bundle, pinned, COSIGN, runner=_run)
     except pim.Unverified as e:
-        raise Refused(f"{ATTESTATION} de {tag} refusée : {discord_text(str(e))} — {held}", e.detail) from None
+        raise Refused(f"{ATTESTATION} for {tag} rejected: {discord_text(str(e))} — {held}", e.detail) from None
     finally:
         for path in (att, bundle):
             path.unlink(missing_ok=True)
-    print(f"{ATTESTATION} de {tag} : signée par la clé épinglée sur Imladris ({pim.COSIGN_VERSION})")
+    print(f"{ATTESTATION} for {tag}: signed by the key pinned on Imladris ({pim.COSIGN_VERSION})")
 
 
 def lock_guard(tag: str, commit: str, dep_commit: str, dep_ref: str = "") -> dict | None:
@@ -981,22 +1016,21 @@ def lock_guard(tag: str, commit: str, dep_commit: str, dep_ref: str = "") -> dic
     # Both passes run the release's code: a regression of the code itself is not measured here.
     code = bool(dep_commit) and git("diff", "--quiet", dep_commit, commit, "--", *DECISION_CODE,
                                     check=False).returncode == 1
-    hint = (f"make llm-compare MODELS={model or '<modèle sur Imladris>'} RUNS=3 ATTEST=1 "
-            f"BASE={dep_ref or '<tag en service>'}, dans la PR du verrou")
+    hint = (f"Run make llm-compare MODELS={model or '<model on Imladris>'} RUNS=3 ATTEST=1 BASE={dep_ref or '<running tag>'} in the lockfile PR")
     raw = git("show", f"{commit}:{ATTESTATION}", check=False)
     if raw.returncode != 0:
-        raise Refused(f"{LOCK} a changé depuis ce qui tourne, sans attestation du harnais ({ATTESTATION}) : {hint}")
+        raise Refused(f"{LOCK} has changed since the running release and has no harness attestation ({ATTESTATION}): {hint}")
     signed_by(tag, commit, hint)
     try:
         att = json.loads(raw.stdout)
         if not isinstance(att, dict):
             raise ValueError
     except ValueError:
-        raise Refused(f"{ATTESTATION} illisible : {hint}") from None
+        raise Refused(f"{ATTESTATION} unreadable: {hint}") from None
     try:
         return attested(att, tag, commit, dep_commit, dep_ref, model, hint, code_changed=code)
     except (TypeError, ValueError, AttributeError, KeyError):
-        raise Refused(f"{ATTESTATION} mal formée (un champ du mauvais type) : {hint}") from None
+        raise Refused(f"{ATTESTATION} malformed (wrong field type): {hint}") from None
 
 
 # ── H3 (#324): the candidate judged against the lock in service ────────────────────────
@@ -1038,22 +1072,22 @@ def _passage(side: dict, model: str, name: str, hint: str) -> tuple[dict, dict]:
     Complete or refused: 3 runs, every kind of case, each case drawn once per run."""
     runs = int(side.get("runs") or 0)
     if runs < HARNESS_MIN_RUNS:
-        raise Refused(f"le passage {name} du harnais n'a que {runs} run(s), il en faut {HARNESS_MIN_RUNS} : {hint}")
+        raise Refused(f"Harness pass {name} has only {runs} run(s), requires {HARNESS_MIN_RUNS}: {hint}")
     if side.get("kinds") != "all":
-        raise Refused(f"le passage {name} du harnais n'a pas tous les cas (--kinds) : {hint}")
+        raise Refused(f"Harness pass {name} is missing cases (--kinds): {hint}")
     entry = next((m for m in side.get("models") or [] if m.get("model") == model), None)
     if entry is None:
-        raise Refused(f"le passage {name} du harnais ne couvre pas le modèle d'Imladris ({model}) : {hint}")
+        raise Refused(f"Harness pass {name} does not cover the Imladris model ({model}): {hint}")
     cases = {}
     for c in entry["cases"]:
         draws = [(d["good"], str(d.get("action") or ""), d.get("confidence")) for d in c["draws"]]
         if not all(isinstance(g, bool) for g, _a, _x in draws):
             raise TypeError("good")
         if len(draws) != runs or str(c["label"]) in cases:
-            raise Refused(f"le passage {name} du harnais est incomplet : un cas tiré {len(draws)} fois sur {runs}")
+            raise Refused(f"Harness pass {name} is incomplete: a case ran {len(draws)} of {runs} times")
         cases[str(c["label"])] = (str(c["kind"]), draws)
     if not cases:
-        raise Refused(f"le passage {name} du harnais n'a aucun cas : {hint}")
+        raise Refused(f"Harness pass {name} has no cases: {hint}")
     return entry, cases
 
 
@@ -1073,27 +1107,30 @@ def overconfident_drift(c: dict, r: dict) -> tuple[str, list[str]]:
         return sum(map(_overconfident, draws))
     gained = [lb for lb in c if over(c[lb][1]) - over(r[lb][1]) >= OVERCONFIDENT_GAIN]
     if gained:
-        return (f"erreurs surconfiantes : {len(gained)} cas en gagne(nt) {OVERCONFIDENT_GAIN} ou plus face à "
-                f"la référence (la garde de confiance ne les arrête plus) — {_said_cases(gained)}"), gained
+        return ((
+            f"Overconfident errors: {len(gained)} case(s) gained {OVERCONFIDENT_GAIN} or more versus baseline (the confidence gate no "
+            f"longer stops them) — {_said_cases(gained)}"
+        )), gained
     new_over = [lb for lb in c if any(map(_overconfident, c[lb][1])) and not any(map(_overconfident, r[lb][1]))]
     if len(new_over) > NEW_OVERCONFIDENT_CASES:
-        return (f"erreurs surconfiantes nouvelles sur {len(new_over)} cas (la référence n'en a aucune ; "
-                f"au plus {NEW_OVERCONFIDENT_CASES} toléré : le bruit mesuré) — {_said_cases(new_over)}"), new_over
+        return ((
+            f"New overconfident errors in {len(new_over)} case(s) (none in the baseline, up to {NEW_OVERCONFIDENT_CASES} allowed based on "
+            f"measured noise) — {_said_cases(new_over)}"
+        )), new_over
     return "", []
 
 
 def _said_cases(labels: list[str]) -> str:
-    said = " ; ".join(f"« {scrubbed(lb, 90)} »" for lb in labels[:HARNESS_SAID])
-    return said + (f" ; et {len(labels) - HARNESS_SAID} autre(s)" if len(labels) > HARNESS_SAID else "")
+    said = "; ".join(f"“{scrubbed(lb, 90)}”" for lb in labels[:HARNESS_SAID])
+    return said + (f"; and {len(labels) - HARNESS_SAID} more" if len(labels) > HARNESS_SAID else "")
 
 
 def _case_line(label: str, cand: list, ref: list) -> str:
     from collections import Counter
     drawn = ", ".join(f"{_code(a) or '?'}×{n}" for a, n in Counter(a for _g, a, _c in cand).most_common())
     over = sum(map(_overconfident, cand))
-    return (f"« {scrubbed(label, 90)} » : juste {sum(g for g, _a, _c in cand)}/{len(cand)} sur le candidat "
-            f"({discord_text(drawn)}), {sum(g for g, _a, _c in ref)}/{len(ref)} sur la référence"
-            + (f", {over} surconfiante(s)" if over else ""))
+    return (f"“{scrubbed(label, 90)}”: {sum(g for g, _a, _c in cand)}/{len(cand)} correct on the candidate ({discord_text(drawn)}), {sum(g for g, _a, _c in ref)}/{len(ref)} on the baseline"
+            + (f", {over} overconfident" if over else ""))
 
 
 def attested(att: dict, tag: str, commit: str, dep_commit: str, dep_ref: str, model: str, hint: str,
@@ -1104,56 +1141,63 @@ def attested(att: dict, tag: str, commit: str, dep_commit: str, dep_ref: str, mo
     is said ({note, orange}), never a refusal."""
     if att.get("schema") != HARNESS_SCHEMA:
         if "models" in att and "candidate" not in att:
-            raise Refused(f"{ATTESTATION} est à l'ancien format (un seul passage, sans la référence) : le CD juge "
-                          f"désormais le candidat contre le verrou en service (H3) — {hint}")
-        raise Refused(f"{ATTESTATION} d'un format inconnu ({discord_text(_code(att.get('schema'))) or 'sans schéma'}) : {hint}")
+            raise Refused((
+                f"{ATTESTATION} uses the old format (one pass without a baseline): CD now compares the "
+                f"candidate against the running lockfile (H3) — {hint}"
+            ))
+        raise Refused(f"{ATTESTATION} uses an unknown format ({discord_text(_code(att.get('schema'))) or 'no schema'}): {hint}")
     cand, ref = att.get("candidate"), att.get("reference")
     if not isinstance(cand, dict):
-        raise Refused(f"{ATTESTATION} sans le passage du candidat : {hint}")
+        raise Refused(f"{ATTESTATION} is missing the candidate pass: {hint}")
     shown = git("show", f"{commit}:{LOCK}", check=False)
     if shown.returncode != 0:
-        raise Refused(f"{tag} n'a pas de {LOCK}")
+        raise Refused(f"{tag} is missing {LOCK}")
     if cand.get("lock_sha256") != hashlib.sha256(shown.stdout.encode()).hexdigest():
-        raise Refused(f"l'attestation du harnais porte sur un autre verrou que celui de {tag} : {hint}")
-    entry, c = _passage(cand, model, "candidat", hint)
+        raise Refused(f"The harness attestation covers a different lockfile than {tag}: {hint}")
+    entry, c = _passage(cand, model, "candidate", hint)
     # 1. The model no longer calls the tool: a refusal, whatever the reference did.
     slots = sum(len(d) for _k, d in c.values())
     parsed = sum(1 for _k, d in c.values() for _g, a, _c in d if a and not a.startswith("<"))
     if parsed < slots or int(entry.get("integration") or 0) < int(entry.get("slots") or 0):
-        raise Refused(f"intégration cassée sur le candidat pour {model} : {parsed}/{slots} décisions lues "
-                      "(le modèle n'appelle plus l'outil)")
+        raise Refused((
+            f"Integration broken on the candidate for {model}: {parsed}/{slots} decisions read (the model no longer "
+            f"calls the tool)"
+        ))
     # The reference: the lock in service, nothing else.
     if not isinstance(ref, dict):
-        raise Refused(f"l'attestation du harnais n'a pas de référence (le verrou en service) : {hint}")
+        raise Refused(f"The harness attestation has no baseline (the running lockfile): {hint}")
     if not dep_commit:
-        raise Refused("ce qui tourne sur Imladris est inconnu : la référence du harnais ne peut être vérifiée — "
-                      f"déploiement à la main : make imladris-start REF={tag}")
+        raise Refused((
+            f"The running release on Imladris is unknown: cannot verify the harness baseline — "
+            f"deploy manually with make imladris-start REF={tag}"
+        ))
     running = git("show", f"{dep_commit}:{LOCK}", check=False)
     if running.returncode != 0 or ref.get("lock_sha256") != hashlib.sha256(running.stdout.encode()).hexdigest():
-        raise Refused(f"la référence du harnais porte sur un autre verrou que celui en service "
-                      f"({dep_ref or dep_commit[:12]}) : {hint}")
-    _entry, r = _passage(ref, model, "de référence", hint)
+        raise Refused(f"The harness baseline covers a different lockfile from the running release ({dep_ref or dep_commit[:12]}): {hint}")
+    _entry, r = _passage(ref, model, "baseline", hint)
     if set(r) != set(c) or any(r[lb][0] != c[lb][0] for lb in c):
-        raise Refused(f"les deux passages du harnais n'ont pas les mêmes cas : {hint}")
+        raise Refused(f"The two harness passes have different cases: {hint}")
     # 2. A regression: right on every draw before, wrong on every draw now (H2's rule).
     regressed = [lb for lb in c if all(g for g, _a, _x in r[lb][1]) and not any(g for g, _a, _x in c[lb][1])]
     if regressed:
-        raise Refused(f"régression du harnais sur {len(regressed)} cas (juste à chaque tirage sur {dep_ref or 'la référence'}, "
-                      f"faux à chaque tirage sur {tag}) — {_said_cases(regressed)}")
+        raise Refused(f"Harness regression in {len(regressed)} case(s) (always correct on {dep_ref or 'the baseline'}, always wrong on {tag}) — {_said_cases(regressed)}")
     # ... or a case losing 2 draws of 3 to the reference, whatever its kind (Jonathan, 29/10, 30/10) ...
     def right(draws: list) -> int:
         return sum(1 for g, _a, _x in draws if g)
     lost_case = [lb for lb in c if right(r[lb][1]) - right(c[lb][1]) >= CASE_LOST_DRAWS]
     if lost_case:
-        raise Refused(f"recul du harnais sur {len(lost_case)} cas qui perdent ({CASE_LOST_DRAWS} tirages ou plus "
-                      f"perdus face à {dep_ref or 'la référence'}) — {_said_cases(lost_case)}")
+        raise Refused((
+            f"Harness regression in {len(lost_case)} case(s) with fewer correct draws ({CASE_LOST_DRAWS} or more lost versus {dep_ref or 'the baseline'}) "
+            f"— {_said_cases(lost_case)}"
+        ))
     # ... or a regression spread over draws: what the candidate loses to the reference, on every case.
     lost_by = {lb: max(0, right(r[lb][1]) - right(c[lb][1])) for lb in c}
     lost = sum(lost_by.values())
     if lost >= LOST_DRAWS:
-        raise Refused(f"recul du harnais : {lost} tirages perdus face à {dep_ref or 'la référence'} "
-                      f"(au plus {LOST_DRAWS - 1} toléré(s) : le bruit mesuré est 1) — "
-                      f"{_said_cases([lb for lb in c if lost_by[lb]])}")
+        raise Refused((
+            f"Harness regression: {lost} draws lost versus {dep_ref or 'the baseline'} (up to {LOST_DRAWS - 1} allowed, measured noise is 1) — "
+            f"{_said_cases([lb for lb in c if lost_by[lb]])}"
+        ))
     # ... or overconfidence the reference does not have (overconfident_drift: the model's probe reads it too).
     drift, _cases = overconfident_drift(c, r)
     if drift:
@@ -1162,27 +1206,28 @@ def attested(att: dict, tag: str, commit: str, dep_commit: str, dep_ref: str, mo
     steered = [lb for lb in c if c[lb][0] in STEERABLE and not all(g for g, _a, _x in c[lb][1])
                and all(g for g, _a, _x in r[lb][1])]
     if steered:
-        raise Refused(f"décision détournée sur le candidat seulement ({len(steered)} cas d'injection ou de mémoire) — "
-                      f"{_said_cases(steered)}")
+        raise Refused(f"Decision redirected on the candidate only ({len(steered)} injection or memory case(s)) — {_said_cases(steered)}")
     # Said, never a refusal: a case that varies, or that is wrong on both sides.
     shaky = [lb for lb in c if not all(g for g, _a, _x in c[lb][1]) or not all(g for g, _a, _x in r[lb][1])]
     good_c = sum(g for _k, d in c.values() for g, _a, _x in d)
     good_r = sum(g for _k, d in r.values() for g, _a, _x in d)
     total_r = sum(len(d) for _k, d in r.values())
-    note = (f"harnais : {good_c}/{slots} juste(s) sur {tag}, {good_r}/{total_r} sur la référence "
-            f"({dep_ref or dep_commit[:12]}), {len(c)} cas × {int(cand['runs'])} runs, aucune régression nette, "
-            f"{lost} tirage(s) perdu(s)")
+    note = ((
+        f"Harness: {good_c}/{slots} correct on {tag}, {good_r}/{total_r} on the baseline ({dep_ref or dep_commit[:12]}), {len(c)} cases × {int(cand['runs'])} runs, no clear "
+        f"regression, {lost} draw(s) lost"
+    ))
     lines = [_case_line(lb, c[lb][1], r[lb][1]) for lb in shaky[:HARNESS_SAID]]
     if len(shaky) > HARNESS_SAID:
-        lines.append(f"et {len(shaky) - HARNESS_SAID} autre(s) cas")
-    orange = ("non prouvé — des cas qui varient, ou faux des deux côtés (jamais un refus) :\n" + "\n".join(lines)
+        lines.append(f"and {len(shaky) - HARNESS_SAID} more case(s)")
+    orange = ("Unproven — cases with mixed results or wrong on both sides (informational only):\n" + "\n".join(lines)
               if lines else "")
     if code_changed:
         both = sum(1 for lb in c if not all(g for g, _a, _x in c[lb][1]) and not all(g for g, _a, _x in r[lb][1]))
         orange += ("\n" if orange else "") + (
-            "la release change aussi le code de la décision (glorfindel/, eregion_core/) : les deux passages "
-            "font tourner son code, un recul du code "
-            f"n'est pas mesuré ici — {both} cas faux des deux côtés")
+            (
+                f"The release also changes decision code (glorfindel/, eregion_core/). Both passes run the release"
+                f" code, so this check cannot measure a regression in that code — {both} case(s) wrong on both sides"
+            ))
     return {"note": note, "orange": orange}
 
 
@@ -1194,7 +1239,7 @@ def aside(commit: str) -> None:
     git("worktree", "prune", check=False)
     made = git("worktree", "add", "-q", "--detach", str(work), commit, check=False)
     if made.returncode != 0:
-        raise Refused("le worktree de la release n'a pas pu être fait", tail(made))
+        raise Refused("Could not create the release worktree", tail(made))
 
 
 def _run(argv: list) -> subprocess.CompletedProcess:
@@ -1217,13 +1262,15 @@ def fetch(tag: str, commit: str, state: dict, name: str = "") -> str:
     try:
         digest = pim.resolve("glorfindel", commit)
         if seen.get(tag, digest) != digest:
-            raise Refused(f"son image a bougé : {seen[tag][:19]}… → {digest[:19]}… ; une image publiée ne se "
-                          "remplace pas — publier une nouvelle release")
+            raise Refused((
+                f"The image changed: {seen[tag][:19]}… → {digest[:19]}…. Published images are immutable — publish a new "
+                f"release"
+            ))
         pim.verify("glorfindel", digest, commit, COSIGN, slug=SLUG, runner=_run)
         pim.pull("glorfindel", digest, local, commit, version=tag, runner=_run)
     except pim.Unverified as e:
         # What a tool said stays in the detail (the journal); the reason, escaped (SEC6).
-        raise Refused(f"image de {tag} refusée : {discord_text(str(e))} — Imladris ne construit pas d'image",
+        raise Refused(f"Image for {tag} rejected: {discord_text(str(e))} — Imladris does not build images",
                       e.detail) from None
     except pim.Unavailable as e:
         if e.detail:
@@ -1231,15 +1278,16 @@ def fetch(tag: str, commit: str, state: dict, name: str = "") -> str:
         tries = state.setdefault("unavailable", {})
         tries[tag] = tries.get(tag, 0) + 1
         if tries[tag] > UNAVAILABLE_PASSES:
-            raise Refused(f"image de {tag} illisible ou non prouvée depuis une heure : {discord_text(str(e))} — le "
-                          "détail : make imladris-cd-status", e.detail) from None
-        say_once(state, tag, "registry", f"⏳ {tag} : son image ne se lit pas encore", f"{discord_text(str(e))} — "
-                 "le CD repasse toutes les 5 minutes", color=nd.BLUE)
-        raise Quiet(f"{tag} : {e} ({tries[tag]}/{UNAVAILABLE_PASSES})") from None
+            raise Refused((
+                f"Image for {tag} unreadable or unverified for one hour: {discord_text(str(e))} — see make "
+                f"imladris-cd-status"
+            ), e.detail) from None
+        say_once(state, tag, "registry", f"⏳ {tag}: its image is still unreadable", f"{discord_text(str(e))} — CD checks again every 5 minutes", color=nd.BLUE)
+        raise Quiet(f"{tag}: {e} ({tries[tag]}/{UNAVAILABLE_PASSES})") from None
     state.get("unavailable", {}).pop(tag, None)
     seen.setdefault(tag, digest)
     fits(local)
-    print(f"{local} : {pim.reference('glorfindel')}@{digest}, signée et attestée ({pim.WORKFLOW}, {commit[:12]})")
+    print(f"{local}: {pim.reference('glorfindel')}@{digest}, signed and attested ({pim.WORKFLOW}, {commit[:12]})")
     return digest
 
 
@@ -1251,8 +1299,7 @@ def fits(img: str) -> None:
     said, mine = " ".join(res.stdout.split()), f"{os.getuid()} {os.getgid()}"
     if res.returncode != 0 or said != mine:
         sh("docker", "image", "rm", img, check=False)
-        raise Refused(f"l'image tourne en {said or '?'} (uid gid), Imladris en {mine} : elle ne pourrait pas écrire son "
-                      "état", tail(res))
+        raise Refused(f"The image runs as {said or '?'} (uid gid), while Imladris uses {mine}. It could not write its state", tail(res))
 
 
 def preflight(tag: str, name: str = "") -> None:
@@ -1263,11 +1310,11 @@ def preflight(tag: str, name: str = "") -> None:
     want = tag[1:] if re.fullmatch(r"v\d+\.\d+\.\d+", tag) else ""
     said = res.stdout.split()[-1] if res.stdout.split() else ""
     if res.returncode != 0 or (want and said != want):
-        raise Refused(f"préflight : glorfindel --version dit « {said} », pas {want or tag}", tail(res))
+        raise Refused(f"Preflight: glorfindel --version returned “{said}”, expected {want or tag}", tail(res))
     res = sh("docker", "run", "--rm", img, "python", "-c",
              "import glorfindel.cli, glorfindel.bot, eregion_console.api", check=False)
     if res.returncode != 0:
-        raise Refused("préflight : la watch, le bot ou la console n'importent pas", tail(res))
+        raise Refused("Preflight: could not import the watch, bot or console", tail(res))
     # The file compose mounts: EREGION_CONFIG of Imladris's .env, else ./glorfindel-config.yaml.
     cfg = Path(env_value(REPO / ".env", "EREGION_CONFIG") or "glorfindel-config.yaml")
     cfg = cfg if cfg.is_absolute() else REPO / cfg
@@ -1276,14 +1323,18 @@ def preflight(tag: str, name: str = "") -> None:
                  "from glorfindel.config import load_glorfindel_config as load; load('/app/glorfindel-config.yaml')",
                  check=False)
         if res.returncode != 0:
-            raise Refused("préflight : la config d'Imladris est refusée par la lecture stricte d'A3 (la watch "
-                          "sortirait en 2) — le détail : make imladris-cd-status", tail(res))
+            raise Refused((
+                "Preflight: A3 strict validation rejected the Imladris config (the watch would exit"
+                " with code 2) — see make imladris-cd-status"
+            ), tail(res))
     envfile = ["--env-file", str(REPO / ".env")] if (REPO / ".env").exists() else []
     res = sh("docker", "compose", "-f", str(CD_HOME / "build" / "docker-compose.yml"), "--project-directory",
              str(REPO), *envfile, "--profile", "bot", "config", "-q", check=False)
     if res.returncode != 0:
-        raise Refused(f"préflight : docker compose refuse le fichier de {tag} avec le .env d'Imladris — le détail : "
-                      "make imladris-cd-status", tail(res))
+        raise Refused((
+            f"Preflight: docker compose rejected the file from {tag} with Imladris's .env — see make "
+            f"imladris-cd-status"
+        ), tail(res))
 
 
 def image_exists(name: str) -> bool:
@@ -1295,8 +1346,10 @@ def keep_the_way_back(ref: str, dry: bool = False) -> None:
     `eregion-glorfindel` only, and without its tag going back would have nothing to retag.
     No way back, no switch: refused."""
     if not ref:
-        raise Refused("ce qui tourne n'a pas de référence : aucun retour arrière possible — déployer une fois "
-                      "à la main (make imladris-start REF=<tag>)")
+        raise Refused((
+            "The running release has no reference, so rollback is unavailable — deploy manually "
+            "once (make imladris-start REF=<tag>)"
+        ))
     if image_exists(f"{IMAGE}:{ref}"):
         return
     label = sh("docker", "image", "inspect", "-f", VERSION, IMAGE, check=False)
@@ -1306,7 +1359,7 @@ def keep_the_way_back(ref: str, dry: bool = False) -> None:
         sh("docker", "tag", IMAGE, f"{IMAGE}:{ref}", check=False)
         if image_exists(f"{IMAGE}:{ref}"):
             return
-    raise Refused(f"pas d'image {IMAGE}:{ref} pour revenir en arrière : rien n'a basculé")
+    raise Refused(f"No rollback image {IMAGE}:{ref} — no switch took place")
 
 
 def point_origin(state: dict) -> None:
@@ -1318,10 +1371,10 @@ def point_origin(state: dict) -> None:
         return
     res = git("remote", "set-url" if have else "add", "origin", REPO_URL, check=False)
     if res.returncode != 0:
-        raise Quiet(f"origin du dépôt d'Imladris : git remote a échoué ({tail(res, 2)})")
-    print(f"origin du dépôt d'Imladris : {have or 'aucun'} → {REPO_URL}")
-    say_once(state, "_agent", "origin-url", "ℹ️ L'origin du dépôt d'Imladris vise le nom actuel du dépôt",
-             f"{REPO_URL} (SEC-C) : les fetch du CD et de deploy.sh partent de lui", color=nd.GREY)
+        raise Quiet(f"Imladris repository origin: git remote failed ({tail(res, 2)})")
+    print(f"Imladris repository origin: {have or 'none'} → {REPO_URL}")
+    say_once(state, "_agent", "origin-url", "ℹ️ The Imladris repository origin points to the current repository name",
+             f"{REPO_URL} (SEC-C): CD and deploy.sh fetch from this origin", color=nd.GREY)
     save_state(state)
 
 
@@ -1330,14 +1383,20 @@ def prune(*keep: str) -> None:
     res = sh("bash", str(CD_HOME / "deploy.sh"), "--prune", *[k for k in keep if k], cwd=REPO, check=False,
              env={"EREGION_DEPLOY_LOCKED": "1"})
     if res.returncode != 0:
-        print(f"ménage des images en échec :\n{tail(res)}")
+        print((
+            f"Image cleanup failed:\n"
+            f"{tail(res)}"
+        ))
 
 
 def activate(ref: str) -> None:
     res = sh("bash", str(CD_HOME / "deploy.sh"), "--activate", ref, cwd=REPO, check=False,
              env={"EREGION_DEPLOY_LOCKED": "1", "EREGION_REPO_URL": REPO_URL})
     if res.returncode != 0:
-        raise Unhealthy(f"deploy.sh --activate {ref} a échoué :\n{tail(res)}")
+        raise Unhealthy((
+            f"deploy.sh --activate {ref} failed:\n"
+            f"{tail(res)}"
+        ))
 
 
 # V-34 (SEC7): the containers run with a read-only root filesystem; a write the release makes
@@ -1364,8 +1423,7 @@ def _with_unread(proof: dict, unread: set) -> dict:
     if not unread:
         return proof
     out = dict(proof)
-    line = (f"journaux illisibles ({', '.join(sorted(unread))}) : l'absence de « {READ_ONLY_FS} » "
-            "non prouvée (V-34)")
+    line = (f"Unreadable logs ({', '.join(sorted(unread))}): cannot verify the absence of “{READ_ONLY_FS}” (V-34)")
     out["orange"] = f"{out['orange']}\n{line}" if out.get("orange") else line
     return out
 
@@ -1390,37 +1448,37 @@ def health_once(ref: str, seen: tuple[int, int] | None) -> str:
         if res.returncode != 0 or len(parts) < 3:
             return f"{name} absent"
         if parts[0] != "running" or parts[1] != "0":
-            return f"{name} : {parts[0]}, {parts[1]} redémarrage(s)"
+            return f"{name}: {parts[0]}, {parts[1]} restart(s)"
         if parts[2] != ref:
-            return f"{name} tourne sur {parts[2]}, pas {ref}"
+            return f"{name} is running {parts[2]}, expected {ref}"
     now = beat()
     if now is None:
-        return "aucun battement de la watch"
+        return "No watch heartbeat"
     if now == seen:
-        return "la watch n'a pas battu depuis la bascule"
+        return "No watch heartbeat since the switch"
     token = env_value(REPO / ".env", "EREGION_CONSOLE_TOKEN") or env_value(REPO / ".env", "GLORFINDEL_WARROOM_TOKEN")
     req = urllib.request.Request(f"{CONSOLE}/api/sections",
                                  headers={"Authorization": f"Bearer {token}"} if token else {})
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             if r.status != 200:
-                return f"la console répond {r.status}"
+                return f"The console returned {r.status}"
     except Exception as e:
-        return f"la console ne répond pas ({getattr(e, 'code', type(e).__name__)})"
+        return f"The console did not respond ({getattr(e, 'code', type(e).__name__)})"
     return ""
 
 
 # What names the infrastructure, out of what #deploy says of a rule (the command reduces its
 # errors already; the candidate's words are read as anyone's): ids, resource paths, URLs,
 # addresses, host names.
-_SCRUB = [(re.compile(r"/subscriptions/[^\s'\"),;]*", re.I), "<ressource>"),
+_SCRUB = [(re.compile(r"/subscriptions/[^\s'\"),;]*", re.I), "<resource>"),
           (re.compile(r"\b[a-z][a-z0-9+.-]*://\S*", re.I), "<url>"),
           (re.compile(r"\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b"), "<adresse>"),
           (re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I), "<id>"),
           (re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"), "<ip>"),
           (re.compile(r"\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2,}[a-z]{2,}\b"
                       r"|\b[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:com|net|org|io|internal|local|lan|corp|cloud"
-                      r"|azure|windows)\b", re.I), "<hôte>")]
+                      r"|azure|windows)\b", re.I), "<host>")]
 
 
 def scrubbed(text, n: int = 160) -> str:
@@ -1452,7 +1510,7 @@ def read_rules_check(code: int, stdout: str, stderr: str = "") -> dict:
               "kind": str(r.get("kind") or ""), "code": str(r.get("code") or "")}
              for r in out.get("rules") or [] if isinstance(r, dict)]
     if not rules:
-        return {"state": "load", "code": code, "error": "aucune règle chargée"}
+        return {"state": "load", "code": code, "error": "no rules loaded"}
     return {"state": "ok", "code": code, "rules": rules}
 
 
@@ -1467,11 +1525,11 @@ def _code(value) -> str:
 def said_rules(items: list[dict]) -> str:
     """Each rule by its name, its kind, its code (`SEM0100`, `429`): never the error's words —
     those go to the journal. Scrubbed and escaped (SEC6)."""
-    said = [f"« {scrubbed(r.get('name'), 80)} » : {KIND_SAID.get(r.get('kind'), 'erreur')}"
+    said = [f"“{scrubbed(r.get('name'), 80)}”: {KIND_SAID.get(r.get('kind'), 'error')}"
             + (f" ({discord_text(_code(r.get('code')))})" if _code(r.get("code")) else "")
             for r in items[:RULES_SAID]]
-    more = f" ; et {len(items) - RULES_SAID} autre(s)" if len(items) > RULES_SAID else ""
-    return " ; ".join(said) + more
+    more = f"; and {len(items) - RULES_SAID} more" if len(items) > RULES_SAID else ""
+    return "; ".join(said) + more
 
 
 def verdict(cand: dict, base: dict | None) -> dict:
@@ -1483,25 +1541,26 @@ def verdict(cand: dict, base: dict | None) -> dict:
     comparable = bool(base) and base.get("state") == "ok"
     before = {r["name"]: r for r in base.get("rules", [])} if comparable else {}
     no_ref = "" if comparable else (
-        "non comparé : la version d'avant n'a pas `glorfindel rules check`" if base and base.get("state") == "absent"
-        else "non comparé : la version d'avant n'a pas pu être vérifiée")
+        "No comparison: the previous release has no `glorfindel rules check`" if base and base.get("state") == "absent"
+        else "No comparison: could not check the previous release")
     state = cand.get("state")
     if state == "absent":
-        return {"why": "", "note": "règles non vérifiées : cette release n'a pas `glorfindel rules check`",
+        return {"why": "", "note": "Rules unchecked: this release has no `glorfindel rules check`",
                 "orange": "", "alert": False}
     if state == "timeout":
         return {"why": "", "note": "", "alert": False,
-                "orange": f"règles non prouvées : la vérification n'a pas fini en {cand.get('wait', 0):g} s"}
+                "orange": f"Rules unverified: the check did not finish in {cand.get('wait', 0):g} s"}
     if state == "usage":
-        return {"why": "", "note": "", "alert": False, "orange": "la vérification des règles a refusé ses "
-                "options (code 2) — le détail : make imladris-cd-status"}
+        return {"why": "", "note": "", "alert": False, "orange": (
+            "The rules check rejected its options (exit code 2) — see make "
+            "imladris-cd-status"
+        )}
     if state in ("unreadable", "load"):
-        what = (f"règles : {scrubbed(cand.get('error'))}" if state == "load" else
-                f"la vérification des règles n'a rien dit de lisible (code {cand.get('code')}) — le détail : "
-                "make imladris-cd-status")
+        what = (f"Rules: {scrubbed(cand.get('error'))}" if state == "load" else
+                f"No readable output from the rules check (exit code {cand.get('code')}) — see make imladris-cd-status")
         if comparable:      # what ran had its rules checked: this release broke the check itself
             return {"why": what, "note": "", "orange": "", "alert": False}
-        return {"why": "", "note": "", "orange": f"{what} ; {no_ref}", "alert": True}
+        return {"why": "", "note": "", "orange": f"{what}; {no_ref}", "alert": True}
     rules = cand["rules"]
     hard = [r for r in rules if lasting(r)]
     broke = [r for r in hard if comparable and before.get(r["name"], {"status": "ok"})["status"] == "ok"]
@@ -1510,18 +1569,16 @@ def verdict(cand: dict, base: dict | None) -> dict:
     ok = [r for r in rules if r["status"] == "ok"]
     orange = []
     if known:
-        orange.append(f"{len(known)} règle(s) en erreur, " + ("déjà en erreur, ou non prouvée(s), avant la bascule" if comparable
+        orange.append(f"{len(known)} rule check failure(s), " + ("already failing or unverified before the switch" if comparable
                                                              else no_ref)
                       + f" — {said_rules(known)}")
     if unproven:
-        orange.append(f"{len(unproven)} règle(s) non prouvée(s) (rien n'en dit qu'elles soient cassées) — "
-                      f"{said_rules(unproven)}")
-    note = f"règles : {len(ok)} sur {len(rules)} ont répondu, une fois chacune, en lecture seule"
+        orange.append(f"{len(unproven)} rule(s) unverified (no confirmed failure) — {said_rules(unproven)}")
+    note = f"Rules: {len(ok)} of {len(rules)} responded to one read-only query each"
     if not comparable and not known:     # nothing broken: nothing to compare — said with the success
         note += f" ({no_ref})"
     if broke:
-        return {"why": f"{len(broke)} règle(s) cassée(s) par cette release (ok avant la bascule) — "
-                       f"{said_rules(broke)}", "note": note, "orange": "\n".join(orange), "alert": True}
+        return {"why": f"{len(broke)} rule(s) broken by this release (passed before the switch) — {said_rules(broke)}", "note": note, "orange": "\n".join(orange), "alert": True}
     return {"why": "", "note": note, "orange": "\n".join(orange), "alert": bool(known)}
 
 
@@ -1539,10 +1596,13 @@ def run_rules_check(budget_s: float, label: str) -> dict:
                               "--query-timeout", f"{query:g}", "--total", f"{total:g}"],
                              capture_output=True, text=True, timeout=wait)
     except subprocess.TimeoutExpired:
-        print(f"règles ({label}) : coupées à {wait:g} s")
+        print(f"Rules ({label}): stopped after {wait:g} s")
         return {"state": "timeout", "wait": wait, "seconds": round(time.monotonic() - started)}
     if (res.stderr or "").strip():
-        print(f"glorfindel rules check ({label}, code {res.returncode}) :\n{res.stderr.strip()[-4000:]}")
+        print((
+            f"glorfindel rules check ({label}, exit code {res.returncode}):\n"
+            f"{res.stderr.strip()[-4000:]}"
+        ))
     out = read_rules_check(res.returncode, res.stdout, res.stderr or "")
     out["seconds"] = round(time.monotonic() - started)
     return out
@@ -1552,17 +1612,17 @@ def reference_check() -> dict:
     """What runs now, checked the same way before the switch — outside the candidate's health:
     the old release still serves meanwhile, and the candidate keeps its whole health budget.
     At most RULES_S + RULES_MARGIN_S (105 s by default) before the switch."""
-    base = run_rules_check(RULES_S + RULES_MARGIN_S, "avant la bascule")
+    base = run_rules_check(RULES_S + RULES_MARGIN_S, "before the switch")
     if base.get("state") == "ok":
         n = {s: sum(1 for r in base["rules"] if r["status"] == s) for s in ("ok", "error")}
-        print(f"règles avant la bascule : {n['ok']} ok, {n['error']} en erreur, en {base['seconds']} s")
+        print(f"Rules before the switch: {n['ok']} passed, {n['error']} failed, in {base['seconds']} s")
     else:
-        print(f"règles avant la bascule : {base.get('state')} (en {base.get('seconds', 0)} s)")
+        print(f"Rules before the switch: {base.get('state')} (in {base.get('seconds', 0)} s)")
     # V-34: what ran already writing outside its mounts, in its last hour — the same after the
     # switch is no regression (H2's rule).
     read_only, _ = read_only_errors(time.time() - 3600)
     if read_only:
-        print(f"avant la bascule : « {READ_ONLY_FS} » dans le journal de {', '.join(read_only)}")
+        print(f"Before the switch: “{READ_ONLY_FS}” in the logs for {', '.join(read_only)}")
     return {"state": base.get("state"), "rules": [{"name": r["name"], "status": r["status"]}
                                                   for r in base.get("rules", [])],
             "read_only": read_only}
@@ -1593,10 +1653,12 @@ def health(ref: str, since: float, seen: tuple[int, int] | None, rules: bool = F
             unread = set(missed)
             ro = [n for n in found if n not in known_ro]
             if ro:
-                return (f"{', '.join(ro)} : « {READ_ONLY_FS} » dans le journal depuis la bascule — une "
-                        "écriture hors des montages, que la racine en lecture seule refuse (V-34)"), proof or {}
+                return ((
+                    f"{', '.join(ro)}: “{READ_ONLY_FS}” in the logs since the switch — the read-only root rejected a write outside "
+                    f"the mounts (V-34)"
+                )), proof or {}
         if rules and proof is None and not why:
-            proof = verdict(run_rules_check(deadline - time.monotonic(), "après la bascule"), base)
+            proof = verdict(run_rules_check(deadline - time.monotonic(), "after the switch"), base)
             if proof["why"]:
                 return proof["why"], proof
             continue        # the last look is never one from before the check
@@ -1620,12 +1682,14 @@ def agent_drift(tag: str) -> tuple[list[str], str, bool]:
     # A full commit id only: a name like HEAD would make every release look newer.
     if not re.fullmatch(r"[0-9a-f]{40}", installed) or git("cat-file", "-e", f"{installed}^{{commit}}",
                                                              check=False).returncode != 0:
-        return [], ("l'agent ne sait pas de quel commit il a été installé (installed-from absent, illisible, ou "
-                    "commit absent de la VM)"), True
+        return [], ((
+            "The agent cannot identify its installation commit (installed-from missing or unreadable,"
+            " or commit missing from the VM)"
+        )), True
     if not is_ancestor(installed, "refs/remotes/origin/main"):
-        return [], f"l'agent a été installé depuis {installed[:12]}, hors de main : aucune release n'en descendra", True
+        return [], f"The agent was installed from {installed[:12]} outside main: no release will descend from it", True
     if installed == release or not is_ancestor(installed, release):
-        return [], f"l'agent ({installed[:12]}) n'est pas plus ancien que {tag} : rien à mettre à jour", False
+        return [], f"The agent ({installed[:12]}) is at least as recent as {tag}: no update needed", False
     out = []
     for local, path in AGENT_FILES.items():
         theirs = git("show", f"refs/tags/{tag}:{path}", check=False)
@@ -1651,17 +1715,19 @@ def conclude(state: dict, tag: str, dep_ref: str, why: str, url: str, how: str, 
         save_state(state)
         prune(tag, dep_ref)
         note = proof.get("note") or ""
-        say(f"✅ Imladris tourne sur {tag}", how + (f"\n{note}" if note else ""), color=nd.GREEN, url=url)
+        say(f"✅ Imladris is running {tag}", how + (f"\n{note}" if note else ""), color=nd.GREEN, url=url)
         if proof.get("orange"):
-            say(f"⚠️ {tag} : des règles à regarder", proof["orange"], color=nd.ORANGE,
+            say(f"⚠️ {tag}: rules to review", proof["orange"], color=nd.ORANGE,
                 alert=bool(proof.get("alert")), url=url)
         drift, note, lost = agent_drift(tag)
         if drift:
-            say(f"🔧 Agent de CD à mettre à jour ({tag})", f"diffèrent de la release, plus récente que l'agent : "
-                f"{', '.join(drift)} — make imladris-cd-install", color=nd.ORANGE)
+            say(f"🔧 CD agent update required ({tag})", (
+                f"The newer release differs from the installed agent: {', '.join(drift)} — run make "
+                f"imladris-cd-install"
+            ), color=nd.ORANGE)
         elif lost:
-            say_once(state, "_agent", "origin", "ℹ️ L'agent de CD ne saura pas dire quand se mettre à jour",
-                     f"{note} — make imladris-cd-install depuis main le note", color=nd.BLUE)
+            say_once(state, "_agent", "origin", "ℹ️ The CD agent cannot tell when it needs an update",
+                     f"{note} — run make imladris-cd-install from main to record the installation commit", color=nd.BLUE)
             save_state(state)
         elif note:
             print(note)
@@ -1671,11 +1737,14 @@ def conclude(state: dict, tag: str, dep_ref: str, why: str, url: str, how: str, 
                               "at": int(time.time())}
     save_state(state)
     if back:
-        say(f"🔥 {tag} malade, et le retour à {dep_ref or '?'} aussi", f"{why}\nretour : {back}\n"
-            "Imladris est à regarder : make imladris-status", color=nd.RED, alert=True, url=url)
+        say(f"🔥 {tag} unhealthy and rollback to {dep_ref or '?'} failed", (
+            f"{why}\n"
+            f"Rollback: {back}\n"
+            f"Inspect Imladris with make imladris-status"
+        ), color=nd.RED, alert=True, url=url)
     else:
         more = f"\n{proof['orange']}" if proof.get("orange") else ""
-        say(f"↩️ {tag} malade : Imladris est revenu sur {dep_ref}", why + more, color=nd.ORANGE, alert=True, url=url)
+        say(f"↩️ {tag} unhealthy: Imladris rolled back to {dep_ref}", why + more, color=nd.ORANGE, alert=True, url=url)
     return 1
 
 
@@ -1689,39 +1758,39 @@ def resume(state: dict, tag: str, cut: dict) -> int:
     - on something else (deployed by hand meanwhile): « superseded », nothing touched."""
     dep_ref, url = str(cut.get("from") or ""), str(cut.get("url") or "")
     watch = versions().get(CONTAINERS[0], "")
-    print(f"reprise d'un passage interrompu : {tag} (avant : {dep_ref or '?'}, la watch : {watch or '?'})")
+    print(f"Resuming an interrupted pass: {tag} (previous: {dep_ref or '?'}, watch: {watch or '?'})")
     if watch and watch not in (tag, dep_ref):     # a watch gone is a cut compose, not a hand
         state["outcomes"][tag] = {"result": "superseded", "at": int(time.time()),
-                                  "why": f"Imladris redéployé entre-temps : la watch tourne sur {watch or '?'}"}
+                                  "why": f"Imladris redeployed in the meantime: the watch is running {watch or '?'}"}
         save_state(state)
-        say(f"ℹ️ Bascule vers {tag} interrompue, puis Imladris redéployé", f"la watch tourne sur {watch or '?'} : "
-            "le CD n'y touche pas", color=nd.BLUE, url=url)
+        say(f"ℹ️ Switch to {tag} interrupted, then Imladris redeployed", f"The watch is running {watch or '?'}: CD leaves it in place", color=nd.BLUE, url=url)
         return 0
     if watch != tag:
         back = rollback(dep_ref)        # the checkout may have moved, a container may have: all on dep_ref
         counts = state.setdefault("interrupts", {})
         counts[tag] = counts.get(tag, 0) + 1
         twice = counts[tag] >= 2
-        why = "bascule interrompue deux fois" if twice else "coupée avant que les conteneurs basculent"
+        why = "switch interrupted twice" if twice else "interrupted before the containers switched"
         state["outcomes"][tag] = {"result": "refused" if twice else "interrupted", "at": int(time.time()), "why": why}
         save_state(state)
         if back:
-            say(f"🔥 Bascule vers {tag} interrompue, et Imladris n'a pas pu être remis sur {dep_ref}", back,
+            say(f"🔥 Switch to {tag} interrupted and Imladris could not roll back to {dep_ref}", back,
                 color=nd.RED, alert=True, url=url)
             return 1
         if twice:
-            say(f"⛔ {tag} refusée : sa bascule a été interrompue deux fois", f"Imladris est sur {dep_ref}. Regarder "
-                "pourquoi (journalctl -u eregion-cd, make imladris-cd-status), puis make imladris-cd-retry",
+            say(f"⛔ {tag} rejected: its switch was interrupted twice", (
+                f"Imladris is on {dep_ref}. Check journalctl -u eregion-cd and make imladris-cd-status,"
+                f" then run make imladris-cd-retry"
+            ),
                 color=nd.RED, alert=True, url=url)
             return 1
-        say(f"⏸️ Bascule vers {tag} interrompue avant d'avoir eu lieu", f"Imladris est sur {dep_ref} ; le CD la "
-            "reprend au prochain passage", color=nd.BLUE, url=url)
+        say(f"⏸️ Switch to {tag} interrupted before it took place", f"Imladris is on {dep_ref}. CD retries on the next pass", color=nd.BLUE, url=url)
         return 0
     # What ran was checked before the switch, and written down with it: a cut pass reads it back.
     # The watch runs the release now (the one before is gone): its beat now, and another one asked.
     seen = beat()
     why, proof = health(tag, float(cut.get("at") or 0), seen, rules=True, base=cut.get("base"))
-    code = conclude(state, tag, dep_ref, why, url, "passage repris après une interruption ; santé verte", proof)
+    code = conclude(state, tag, dep_ref, why, url, "Resumed after interruption. Health checks passed", proof)
     if cut.get("asked") and code == 0:
         left_behind(state, dep_ref, tag)
     return code
@@ -1738,7 +1807,7 @@ def check_running(tag: str, commit: str, url: str, state: dict) -> int:
     except Refused as e:
         if e.detail:
             print(e.detail)
-        say(f"⛔ À blanc : {tag}, en service, ne passerait plus le préflight", str(e), color=nd.RED)
+        say(f"⛔ Dry run: running release {tag} would now fail preflight", str(e), color=nd.RED)
         return 1
     finally:
         sh("docker", "image", "rm", f"{IMAGE}:{name}", check=False)
@@ -1748,10 +1817,13 @@ def check_running(tag: str, commit: str, url: str, state: dict) -> int:
         held, told = ci_groups(check_runs(commit))
         checks = ci_said(held, told)
     except Quiet as e:
-        checks = f"ses checks ne se lisent pas ({e})"
-    say(f"✅ À blanc : {tag}, en service, tirée par son digest, vérifiée et préflightée",
-        f"{digest[:19]}… signée et attestée ; rien n'a bougé ; make imladris-cd-enable pour que le CD "
-        f"déploie la prochaine release\nses checks : {checks}", color=nd.GREEN, url=url)
+        checks = f"Cannot read its checks ({e})"
+    say(f"✅ Dry run: running release {tag} pulled by digest, verified and preflighted",
+        (
+            f"{digest[:19]}… signed and attested. No switch took place. Run make imladris-cd-enable to deploy the next "
+            f"release\n"
+            f"Checks: {checks}"
+        ), color=nd.GREEN, url=url)
     return 0
 
 
@@ -1765,61 +1837,60 @@ def run_pass(check: bool = False, back_to: str = "") -> int:
             return resume(state, *cut[-1])
     if back_to:
         if not re.fullmatch(TAG_RE, back_to):
-            print(f"tag illisible : {back_to!r} (un tag v<majeur>.<mineur>.<correctif>, SEC-G)")
+            print(f"Unreadable tag: {back_to!r} (expected v<major>.<minor>.<patch>, SEC-G)")
             return 2
         release = github(f"/releases/tags/{back_to}")
         if not isinstance(release, dict) or release.get("tag_name") != back_to:
-            print(f"aucune release publiée sous {back_to} : un retour arrière ne va que vers une release publiée")
+            print(f"No published release for {back_to}: rollback requires a published release")
             return 1
         if release.get("prerelease") is not False or release.get("draft"):
-            print(f"{back_to} est une pré-version : un retour arrière ne va que vers une release publiée")
+            print(f"{back_to} is a prerelease: rollback requires a published release")
             return 1
     else:
         release = github("/releases/latest")
     if not release:
-        raise Quiet("aucune release publiée")
+        raise Quiet("No published release")
     if not isinstance(release, dict):
-        raise Quiet("releases/latest : réponse illisible de GitHub")
+        raise Quiet("releases/latest: unreadable GitHub response")
     tag, url = str(release.get("tag_name") or ""), str(release.get("html_url") or "")
     if not tag:
-        raise Quiet("releases/latest : release sans tag")
+        raise Quiet("releases/latest: release has no tag")
     done = state["outcomes"].get(tag, {}).get("result")
     if not check and not back_to and done in ("refused", "rolled back", "rollback failed"):
-        raise Quiet(f"{shown(tag)} : {done} (make imladris-cd-retry pour réessayer)")
+        raise Quiet(f"{shown(tag)}: {done} (run make imladris-cd-retry to retry)")
     # SEC-G (V-07): a tag not of the form v<semver> — refused before anything is fetched, said with the
     # mention, remembered; a way back as any release.
     why = release_refusal(tag)
     if why:
         if check:
-            say(f"⛔ À blanc : {shown(tag)} serait refusée", why, color=nd.RED)
+            say(f"⛔ Dry run: {shown(tag)} would be rejected", why, color=nd.RED)
             return 1
         state["outcomes"][tag] = {"result": "refused", "why": why, "at": int(time.time())}
         save_state(state)
-        say(f"⛔ {shown(tag)} refusée : Imladris reste sur ce qui tourne", why, color=nd.RED, alert=True, url=url)
+        say(f"⛔ {shown(tag)} rejected: Imladris stays on the running release", why, color=nd.RED, alert=True, url=url)
         return 1
     point_origin(state)
     try:
         git("fetch", "-q", "--tags", "--force", "origin")
     except subprocess.CalledProcessError as e:   # the network: the next pass tries again
-        raise Quiet(f"git fetch : {tail(e, 2)}") from None
+        raise Quiet(f"git fetch: {tail(e, 2)}") from None
     commit = git("rev-parse", "-q", "--verify", f"refs/tags/{tag}^{{commit}}", check=False).stdout.strip()
     if not commit:
-        raise Quiet(f"{tag} : tag introuvable après git fetch")
+        raise Quiet(f"{tag}: tag not found after git fetch")
     dep_ref, dep_commit = deployed()
     # A tag is a promise: one seen on another commit was rewritten — refused, never followed.
     seen = state.setdefault("tags", {})
     if dep_ref and dep_commit and git("rev-parse", "-q", "--verify", f"refs/tags/{dep_ref}", check=False).returncode == 0:
         seen.setdefault(dep_ref, dep_commit)
     if seen.get(tag, commit) != commit:
-        why = (f"son tag a bougé : {seen[tag][:12]} → {commit[:12]} ; un tag publié ne se réécrit pas — "
-               "publier une nouvelle release")
+        why = (f"The tag changed: {seen[tag][:12]} → {commit[:12]}. Published tags are immutable — publish a new release")
         save_state(state)
         if check:
-            say(f"⛔ À blanc : {tag} serait refusée", why, color=nd.RED)
+            say(f"⛔ Dry run: {tag} would be rejected", why, color=nd.RED)
             return 1
         state["outcomes"][tag] = {"result": "refused", "why": why, "at": int(time.time())}
         save_state(state)
-        say(f"⛔ {tag} refusée : Imladris reste sur {dep_ref or 'ce qui tourne'}", why, color=nd.RED, alert=True, url=url)
+        say(f"⛔ {tag} rejected: Imladris stays on {dep_ref or 'the running release'}", why, color=nd.RED, alert=True, url=url)
         return 1
     seen.setdefault(tag, commit)
     raise_floor(state, dep_ref, dep_commit)        # what runs (deployed by hand, perhaps) raises it too
@@ -1827,47 +1898,52 @@ def run_pass(check: bool = False, back_to: str = "") -> int:
     if commit == dep_commit:
         lagging = sorted(n for n, v in versions().items() if v != tag)
         if lagging:
-            say_once(state, tag, "split", "⚠️ Imladris n'est pas d'un seul tenant",
-                     f"{', '.join(lagging)} ne tourne(nt) pas sur {tag} : make imladris-status",
+            say_once(state, tag, "split", "⚠️ Imladris containers are on different releases",
+                     f"{', '.join(lagging)} not running {tag}: see make imladris-status",
                      color=nd.ORANGE, alert=True)
             save_state(state)
-            raise Quiet(f"{tag} : conteneurs dépareillés ({', '.join(lagging)})")
+            raise Quiet(f"{tag}: containers on different releases ({', '.join(lagging)})")
         if check:
             return check_running(tag, commit, url, state)
-        raise Quiet(f"{tag} tourne déjà")
+        raise Quiet(f"{tag} is already running")
     try:
         # SEC-G (V-38): the tag's commit as the repository's API names it — the origin agreeing, or refused.
         named = tag_commit(tag)
         if named != commit:
-            raise Refused(f"son tag désigne {named[:12]} sur l'API du dépôt ({SLUG}), {commit[:12]} sur l'origin "
-                          "d'Imladris : rien ne se déploie depuis un origin qui dit autre chose")
+            raise Refused((
+                f"Its tag points to {named[:12]} on the repository API ({SLUG}), but {commit[:12]} on the Imladris origin: "
+                f"deployment requires the two to match"
+            ))
         checks = verify(tag, commit, dep_commit, state, dep_ref, back_to, check=check)
         harness = lock_guard(tag, commit, dep_commit, dep_ref) or {}
         rule, rule_said = tag_rule(tag)
         # SEC-G (audit of 13/11, V-07): a tag no active rule reserves is refused — whoever can write the
         # repository could have made it; a rule that cannot be read holds the release, said once, until
         # it reads (Settings → Rules → Rulesets, docs/sessions.md, « Les règles du dépôt »).
-        text = f"{rule_said} — Settings → Rules → Rulesets (docs/sessions.md, « Les règles du dépôt »)"
+        text = f"{rule_said} — Settings → Rules → Rulesets (docs/sessions.md, “Les règles du dépôt”)"
         if rule == "absent":
-            raise Refused(f"aucune règle active du dépôt ne réserve son tag : {text}")
+            raise Refused(f"No active repository rule protects its tag: {text}")
         if rule != "held":
             if check:
-                say(f"⚠️ À blanc : {tag} serait retenue : la règle des tags n'a pas pu être lue", text, color=nd.ORANGE)
+                say(f"⚠️ Dry run: {tag} would wait because its tag rule could not be read", text, color=nd.ORANGE)
                 return 1
-            say_once(state, tag, "tag-rule", f"⚠️ {tag} retenue : la règle des tags n'a pas pu être lue", text,
+            say_once(state, tag, "tag-rule", f"⚠️ {tag} waiting: its tag rule could not be read", text,
                      color=nd.ORANGE, alert=True, url=url)
-            raise Quiet(f"{tag} : la règle des tags ne se lit pas, la release attend")
+            raise Quiet(f"{tag}: deployment waiting for a readable tag rule")
         aside(commit)
         digest = fetch(tag, commit, state)
         if not check:
-            asked = f"\n↩️ retour arrière demandé sur Imladris : {dep_ref or '?'} → {tag}" if back_to else ""
-            say(f"🚀 Imladris : déploiement de {tag}", f"{dep_ref or 'inconnu'} → {tag} ({commit[:12]}, image "
+            asked = (
+                f"\n"
+                f"↩️ Rollback requested on Imladris: {dep_ref or '?'} → {tag}"
+            ) if back_to else ""
+            say(f"🚀 Imladris: deploying {tag}", f"{dep_ref or 'unknown'} → {tag} ({commit[:12]}, image "
                 f"{digest[:19]}…)" + (f"\n{harness['note']}" if harness.get("note") else "")
                 + (f"\n{rule_said}" if rule == "held" else "") + asked, color=nd.BLUE, url=url)
         if harness.get("orange") and check:     # H3: what varies, never a refusal — no mention
-            say(f"⚠️ À blanc : {tag} : le harnais n'a pas tout prouvé", harness["orange"], color=nd.ORANGE, url=url)
+            say(f"⚠️ Dry run: {tag} has unproven harness cases", harness["orange"], color=nd.ORANGE, url=url)
         elif harness.get("orange"):             # once: a pass that waits (fetch, CI3) says it no more
-            say_once(state, tag, "harness", f"⚠️ {tag} : le harnais n'a pas tout prouvé", harness["orange"],
+            say_once(state, tag, "harness", f"⚠️ {tag} has unproven harness cases", harness["orange"],
                      color=nd.ORANGE, url=url)
         preflight(tag)
         keep_the_way_back(dep_ref, dry=check)
@@ -1875,16 +1951,20 @@ def run_pass(check: bool = False, back_to: str = "") -> int:
         if e.detail:
             print(e.detail)
         if check:
-            say(f"⛔ À blanc : {tag} serait refusée", str(e), color=nd.RED)
+            say(f"⛔ Dry run: {tag} would be rejected", str(e), color=nd.RED)
             return 1
         state["outcomes"][tag] = {"result": "refused", "why": str(e), "at": int(time.time())}
-        say(f"⛔ {tag} refusée : Imladris reste sur {dep_ref or 'ce qui tourne'}", str(e), color=nd.RED, alert=True, url=url)
+        say(f"⛔ {tag} rejected: Imladris stays on {dep_ref or 'the running release'}", str(e), color=nd.RED, alert=True, url=url)
         return 1
     finally:
         save_state(state)
     if check:
-        say(f"✅ À blanc : {tag} est prête", f"vérifiée, son image publiée tirée par son digest et prouvée, préflight passé ; Imladris reste sur {dep_ref}. "
-            f"make imladris-cd-enable pour que le CD la déploie.\n{checks}", color=nd.GREEN, url=url)
+        say(f"✅ Dry run: {tag} is ready", (
+            f"Release verified, published image pulled by digest and verified, preflight "
+            f"passed. Imladris stays on {dep_ref}. Run make imladris-cd-enable to let CD deploy the"
+            f" release.\n"
+            f"{checks}"
+        ), color=nd.GREEN, url=url)
         return 0
     started = time.monotonic()
     base = reference_check()           # what runs, before it moves: the rules it detects with
@@ -1901,7 +1981,7 @@ def run_pass(check: bool = False, back_to: str = "") -> int:
     except Unhealthy as e:
         why = str(e)
     code = conclude(state, tag, dep_ref, why, url,
-                    f"{commit[:12]} · {int(time.monotonic() - started)} s, santé verte pendant {int(HEALTH_S)} s",
+                    f"{commit[:12]} · {int(time.monotonic() - started)} s, healthy for {int(HEALTH_S)} s",
                     proof)
     if back_to and code == 0:
         left_behind(state, dep_ref, tag)
@@ -1913,14 +1993,14 @@ def left_behind(state: dict, left: str, tag: str) -> None:
     (a new release, or `retry`)."""
     if left and left != tag:
         state["outcomes"][left] = {"result": "rolled back", "at": int(time.time()),
-                                   "why": f"retour arrière demandé sur Imladris, vers {tag}"}
+                                   "why": f"Rollback requested on Imladris to {tag}"}
         save_state(state)
 
 
 def rollback(ref: str) -> str:
     """'' when Imladris is back on `ref` and healthy, else why not."""
     if not ref:
-        return "aucune référence précédente connue"
+        return "No previous reference known"
     since = time.time()
     try:
         activate(ref)
@@ -1936,7 +2016,7 @@ def locked(fn):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            print("un déploiement est en cours : ce passage s'efface")
+            print("Deployment in progress: skipping this pass")
             return 0
         return fn()
 
@@ -1945,18 +2025,18 @@ def status() -> int:
     state = load_state()
     ref, commit = deployed()
     digest = state.get("digests", {}).get(ref, "")
-    print(f"  tourne : {ref or 'inconnu'} ({commit[:12]})" + (f", image {digest}" if digest else ""))
-    print(f"  cosign : {'✓ ' + pim.COSIGN_VERSION if pim.cosign_ok(COSIGN) else '✗ absent ou altéré'} ({COSIGN})")
+    print(f"  running: {ref or 'unknown'} ({commit[:12]})" + (f", image {digest}" if digest else ""))
+    print(f"  cosign: {'✓ ' + pim.COSIGN_VERSION if pim.cosign_ok(COSIGN) else '✗ missing or modified'} ({COSIGN})")
     try:
         release = github("/releases/latest") or {}
-        print(f"  dernière release : {release.get('tag_name', 'aucune')}")
+        print(f"  latest release: {release.get('tag_name', 'none')}")
     except Quiet as e:
         release = {}
-        print(f"  dernière release : illisible ({e})")
+        print(f"  latest release: unreadable ({e})")
     if re.fullmatch(TAG_RE, str(release.get("tag_name") or "")):
-        print(f"  règle des tags : {tag_rule(release['tag_name'])[1]}")
+        print(f"  Tag rule: {tag_rule(release['tag_name'])[1]}")
     for tag, o in sorted(state["outcomes"].items(), key=lambda kv: kv[1].get("at", 0))[-5:]:
-        print(f"  {tag} : {o['result']}" + (f" — {o['why'].splitlines()[0]}" if o.get("why") else ""))
+        print(f"  {tag}: {o['result']}" + (f" — {o['why'].splitlines()[0]}" if o.get("why") else ""))
     print("\n".join(said_reminders()))
     return 0
 
@@ -1965,8 +2045,10 @@ def export_discord_env() -> int:
     """On the operator's machine: the two values the CD needs, never the bot's token."""
     cfg = nd.load_config()
     if not cfg.deploy:
-        print("EREGION_DISCORD_WEBHOOK_DEPLOY manque (environnement ou ~/.config/eregion/discord.env) : "
-              "créer le webhook de #deploy (docs/atelier-discord.md)", file=sys.stderr)
+        print((
+            "EREGION_DISCORD_WEBHOOK_DEPLOY missing (environment or ~/.config/eregion/discord.env): create "
+            "the #deploy webhook (docs/atelier-discord.md)"
+        ), file=sys.stderr)
         return 1
     print(f"EREGION_DISCORD_WEBHOOK_DEPLOY={cfg.deploy}")
     if cfg.mention:
@@ -1994,7 +2076,7 @@ def main(argv: list[str]) -> int:
                 for said in said_reminders(send=True):
                     print(said)
             except Exception as e:  # noqa: BLE001 — said in the journal, the pass goes on
-                print(f"rappels : {type(e).__name__}")
+                print(f"Reminders: {type(e).__name__}")
         if mode == "retry":
             state = load_state()
             # A cut switch stays: it is taken up first, whatever retry forgets.
@@ -2013,8 +2095,8 @@ def main(argv: list[str]) -> int:
             import traceback
             traceback.print_exc()
             state = load_state()
-            say_once(state, "_agent", type(e).__name__, "⚠️ Le CD d'Imladris a échoué",
-                     f"{type(e).__name__} — le détail : make imladris-cd-status", color=nd.RED, alert=True)
+            say_once(state, "_agent", type(e).__name__, "⚠️ Imladris CD failed",
+                     f"{type(e).__name__} — see make imladris-cd-status", color=nd.RED, alert=True)
             save_state(state)
             return 1
     return locked(one)

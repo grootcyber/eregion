@@ -354,7 +354,7 @@ def test_the_terminal_says_each_rule(tmp_path, backend, config):
 def test_glorfindel_rules_still_lists(tmp_path, config):
     from glorfindel.cli import cli
     res = CliRunner().invoke(cli, ["rules", "--rules", _base(tmp_path)], catch_exceptions=False)
-    assert res.exit_code == 0 and "ssh-brute-force" in res.output and "Couche du client" in res.output
+    assert res.exit_code == 0 and "ssh-brute-force" in res.output and "Client layer" in res.output
 
 
 def test_the_groups_rules_option_reaches_check(tmp_path, backend, config):

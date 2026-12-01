@@ -200,6 +200,55 @@ def test_check_still_arms_with_a_reader_set_that_has_no_stratus():
     assert orodruin.check(readers).armed
 
 
+# ── TEN2 (#857): a DIRECTORY arming — the sandbox ALONE, read_stratus set aside ──────────
+
+def _arm_all_hold(monkeypatch):
+    """Swap the module READERS so every base reader holds — the derivation path (readers=None) is
+    then hermetic and honours for_stratus / for_directory."""
+    for k in ("identity", "graph", "network"):
+        monkeypatch.setitem(orodruin.READERS, k, lambda: [])
+    monkeypatch.setitem(orodruin.READERS, "cap",
+                        lambda: ([], {"max_injections": 20, "max_run_s": 3600}))
+
+
+def test_directory_arming_requires_the_sandbox_but_not_the_closed_role(monkeypatch):
+    # Jonathan's decision: a directory run arms on the sandbox ALONE. read_stratus (the control-
+    # plane closed role) is set aside; the sandbox (IMDS blocked) is mandatory.
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "stratus",
+                        lambda: [orodruin._miss("stratus_not_cold", "x")])   # would block for_stratus
+    monkeypatch.setitem(orodruin.READERS, "sandbox", lambda: [])             # holds
+    assert orodruin.check(for_directory=True).armed          # armed: read_stratus ignored
+    assert not orodruin.check(for_stratus=True).armed        # a Stratus arming still needs it
+    # (i) R2b configured OR not, the directory run plays — but (ii) the sandbox stays mandatory:
+    monkeypatch.setitem(orodruin.READERS, "sandbox",
+                        lambda: [orodruin._miss("stratus_sandbox_open", "x")])
+    v = orodruin.check(for_directory=True)
+    assert not v.armed and [m["code"] for m in v.missing] == ["stratus_sandbox_open"]
+
+
+def test_arm_for_directory_carries_the_sandbox_guarantee_alone(monkeypatch):
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "stratus", lambda: [])
+    monkeypatch.setitem(orodruin.READERS, "sandbox", lambda: [])
+    verdict, session = orodruin.arm("r1", "annatar", for_directory=True)
+    assert session is not None and session.for_directory and not session.for_stratus
+    assert session.guarantees == frozenset({"sandbox"})
+
+
+def test_a_directory_arming_never_trusts_a_supplied_verdict(monkeypatch):
+    # The fail-open guard (ORG1-style): a caller that SUPPLIES an armed base verdict must never get
+    # a directory session unless read_sandbox was actually read. The directory arming always
+    # re-judges itself — here the sandbox fails, so no session, despite the armed verdict supplied.
+    _arm_all_hold(monkeypatch)
+    monkeypatch.setitem(orodruin.READERS, "sandbox",
+                        lambda: [orodruin._miss("stratus_sandbox_open", "x")])   # sandbox FAILS
+    armed_base = orodruin.Verdict(orodruin.ARMED, [],
+                                  {"max_injections": 20, "max_run_s": 3600}, [])
+    verdict, session = orodruin.arm("r", "annatar", verdict=armed_base, for_directory=True)
+    assert session is None   # the supplied armed verdict is ignored; the sandbox is re-judged, fails
+
+
 # ── read_sandbox: the DOCKER-USER rule that cuts the IMDS from Stratus's network (pièce 3) ──
 
 _DROP = f"-A DOCKER-USER -s {orodruin.SANDBOX_NET} -d {orodruin.IMDS_ADDR}/32 -j DROP"
@@ -309,3 +358,34 @@ def test_the_contract_allow_list_equals_the_terraform_closed_role():
     assert m, "actions list not found in the closed role"
     tf_actions = {a.lower() for a in re.findall(r'"([^"]+)"', m.group(1))}
     assert tf_actions == set(orodruin.STRATUS_CLOSED_ROLE_ACTIONS)
+
+
+# ── TEN2 (#857): the real-tenant contract stays read-only, unchanged ──────────────────
+# docs/design/tenant-test-annuaire.md § 4. #857 adds the directory-run guard and the cross-tenant
+# plumbing (annatar/), never touching Orodruin's Graph contract on the REAL tenant. These prove the
+# managed identity holds no directory write there — the reason a directory technique needs the
+# dedicated tenant.
+
+def test_graph_read_only_grants_no_write_on_the_real_tenant():
+    # GRAPH_READ_ONLY is the only Graph the managed identity may hold on the real tenant: reads
+    # alone, no ReadWrite, no directory-role write. TEN2 leaves it untouched.
+    for scope in orodruin.GRAPH_READ_ONLY:
+        assert ".Read" in scope and "ReadWrite" not in scope, scope
+    assert orodruin.GRAPH_READ_ONLY == frozenset(
+        {"Application.Read.All", "RoleManagement.Read.Directory"})
+
+
+def test_the_managed_identity_holding_a_directory_write_role_is_refused():
+    # a Graph app role granting a directory WRITE (the right a directory technique's warmup needs)
+    # on the real tenant: assess_graph refuses it — so Orodruin can never write the real directory,
+    # and the technique must use the dedicated tenant instead (unchanged by TEN2).
+    for write in ("RoleManagement.ReadWrite.Directory", "Application.ReadWrite.All"):
+        codes = [m["code"] for m in orodruin.assess_graph({"roles": [write]}, declared=True)]
+        assert "graph_unlisted_right" in codes, write
+
+
+def test_a_directory_role_in_the_token_is_refused_on_the_real_tenant():
+    # a directory ROLE (wids) beyond the app default is refused: the managed identity holds none.
+    codes = [m["code"] for m in orodruin.assess_graph(
+        {"roles": [], "wids": ["62e90394-69f5-4237-9190-012177145e10"]}, declared=True)]
+    assert "graph_directory_role" in codes

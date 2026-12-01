@@ -238,7 +238,7 @@ def test_run_backup_fail_iam():
     bk = next(ch for ch in result.checks if ch.name == "Backup vault")
     assert bk.status == "fail"
     assert "IAM" in bk.message
-    assert "--role Reader " in bk.fix and "à la console et au bot seulement" in bk.fix
+    assert "--role Reader " in bk.fix and "only to the console and bot" in bk.fix
 
 
 def test_run_backup_fail_not_configured():
@@ -328,11 +328,11 @@ def test_perf_sampling_fine_coarse_and_missing():
     from glorfindel.audit import _check_perf_sampling
     rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
     fine = _check_perf_sampling(rid, "ws", _PerfDet([{"n": 361, "step": 10, "gaps": 360}]))
-    assert fine.status == "ok" and "fin" in fine.message
+    assert fine.status == "ok" and "fine mode" in fine.message
     coarse = _check_perf_sampling(rid, "ws", _PerfDet([{"n": 61, "step": 60, "gaps": 60}]))
-    assert coarse.status == "warn" and "grossier" in coarse.message
+    assert coarse.status == "warn" and "coarse mode" in coarse.message
     missing = _check_perf_sampling(rid, "ws", _PerfDet([]))
-    assert missing.status == "warn" and "aveugle" in missing.message and missing.fix
+    assert missing.status == "warn" and "blind" in missing.message and missing.fix
 
 
 
@@ -360,7 +360,7 @@ def test_perf_sampling_does_not_read_a_cadence_from_the_boot_batch():
     under one timestamp. The step read ~0 s and the check claimed the fine mode."""
     from glorfindel.audit import _check_perf_sampling
     boot = _check_perf_sampling(_RID, "ws", _PerfDet([{"n": 6, "step": None, "gaps": 0}]))
-    assert boot.status == "warn" and "pas encore mesurable" in boot.message
+    assert boot.status == "warn" and "not yet measurable" in boot.message
     assert boot.data == {"present": True, "samples": 6, "step_s": None}
     # The batch, then samples the agent sent with gaps of 25, 20, 10, 20 s (measured): the
     # query keeps the smallest gap between single-sample seconds — 10 s, the real cadence.
@@ -385,7 +385,7 @@ def test_syslog_present_missing_and_unreadable():
     seen = _check_syslog(_RID, "ws", _PerfDet([{"n": 42, "facilities": "auth, authpriv"}]))
     assert seen.status == "ok" and seen.data["present"] is True and "authpriv" in seen.message
     none = _check_syslog(_RID, "ws", _PerfDet([{"n": 0, "facilities": ""}]))
-    assert none.status == "warn" and none.data == {"present": False} and "aveugles" in none.message and none.fix
+    assert none.status == "warn" and none.data == {"present": False} and "blind" in none.message and none.fix
     assert _check_syslog(_RID, "ws", _Boom()).data == {"present": None}
 
 
@@ -436,7 +436,7 @@ def test_coverage_check_flags_a_blind_vm(monkeypatch):
     perf = AuditCheck("detection", "Disk write sampling", "warn", "", data={"present": False})
     syslog = AuditCheck("detection", "Syslog", "ok", "", data={"present": True})
     blind = audit._check_rule_coverage(_RID, [perf, syslog])
-    assert blind.status == "warn" and "ransomware-disk-write (Perf) aveugle" in blind.message
+    assert blind.status == "warn" and "ransomware-disk-write (Perf) blind" in blind.message
     assert [r["state"] for r in blind.data["rules"]] == ["blind", "covered", "not_vm"]
     perf.data["present"] = True
     assert audit._check_rule_coverage(_RID, [perf, syslog]).status == "ok"
@@ -519,7 +519,7 @@ def test_a_namesake_never_makes_a_blind_vm_present():
     perf, syslog, ws = _both(_syslog(_OTHER) + _perf(_OTHER))
     for check in (perf, syslog):
         assert check.status == "warn" and check.data == {"present": False}, check
-        assert "aveugle" in check.message and check.fix
+        assert "blind" in check.message and check.fix
     main = [q for q in ws.queries if "isempty(_ResourceId)" not in q]
     assert len(main) == 2 and all("Computer" not in q and f'_ResourceId =~ "{_OWN}"' in q for q in main)
 
@@ -541,7 +541,7 @@ def test_lines_without_a_resource_id_are_told_never_taken_for_the_vm():
     assert syslog.status == "warn" and syslog.data == {"present": False, "unattributed": 4}
     assert perf.status == "warn" and perf.data == {"present": False, "unattributed": 5}
     for check in (perf, syslog):
-        assert "sans identifiant de ressource" in check.message and "autre hôte" in check.message
+        assert "with no resource ID" in check.message and "another host" in check.message
         assert "_ResourceId" in check.fix
 
 

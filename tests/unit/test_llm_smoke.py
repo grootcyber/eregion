@@ -412,7 +412,7 @@ def test_the_reference_venv_is_installed_once_per_lock_with_hashes(attest, monke
     assert ["--require-hashes", "-r", str(lock)] == calls[-1][-3:]
     calls.clear()
     assert attest.reference_venv(b"litellm==1.86.1\n", tmp_path) == (py, lock) and calls == []
-    with pytest.raises(SystemExit, match="dans le dépôt"):
+    with pytest.raises(SystemExit, match="inside the repository"):
         attest.reference_venv(b"x", ROOT / ".cache-harness")
     assert calls == [] and not (ROOT / ".cache-harness").exists()
 
@@ -426,7 +426,7 @@ def test_the_reference_is_the_latest_release_tag_or_base(attest, monkeypatch, tm
     assert attest.reference_tag("", fetch=False) == "v0.4.10"
     assert attest.reference_tag("v0.4.5", fetch=False) == "v0.4.5"
     assert attest.reference_lock("v0.4.5") == b"litellm==1.86.1\n"
-    with pytest.raises(SystemExit, match="introuvable"):
+    with pytest.raises(SystemExit, match="tag not found"):
         attest.reference_tag("v9.9.9", fetch=False)
 
 
@@ -456,13 +456,13 @@ def test_the_ci_reads_each_pass_as_the_cd_does(smoke, tmp_path):
     ref = smoke.harness_pass([_result("m/a", CASES_OK)], 3, ref_lock, "v0.4.5")
     partial = smoke.harness_pass([_result("m/a", CASES_OK)], 3, lock, kinds={"paired"})
     att.write_text(json.dumps(smoke.attestation(partial, ref)))
-    assert any("pas tous les cas" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
+    assert any("missing cases" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
     fewer = smoke.harness_pass([_result("m/a", CASES_OK[:1])], 3, lock)
     att.write_text(json.dumps(smoke.attestation(fewer, ref)))
     assert any("pas les mêmes cas" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
     short = smoke.harness_pass([_result("m/a", [(lb, k, d[:2]) for lb, k, d in CASES_OK])], 3, lock)
     att.write_text(json.dumps(smoke.attestation(short, ref)))
-    assert any("incomplet" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
+    assert any("is incomplete" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
     for bad in ("--output=/tmp/x", "HEAD", "main"):
         att.write_text(json.dumps(smoke.attestation(cand, dict(ref, ref=bad))))
         assert any("ne nomme pas une release" in p for p in _attestation_problems(att, lock, "m/a", tmp_path))
@@ -491,7 +491,7 @@ def test_attest_says_the_rule_when_the_reference_cannot_import_the_code(attest, 
     monkeypatch.setattr(attest.subprocess, "run", lambda cmd, **kw: Failed())
     assert attest.main(["--models", MODEL, "--runs", "3", "--cache", str(tmp_path / "c")]) == 1
     out = capsys.readouterr().out
-    assert "ModuleNotFoundError" in out and "sépare les PR" in out and "v0.4.5" in out
+    assert "ModuleNotFoundError" in out and "Use separate PRs" in out and "v0.4.5" in out
 
 
 def test_attest_on_the_lock_of_the_latest_tag_asks_for_the_release_before(attest, monkeypatch, capsys):
@@ -500,7 +500,7 @@ def test_attest_on_the_lock_of_the_latest_tag_asks_for_the_release_before(attest
     monkeypatch.setattr(attest, "reference_lock", lambda tag: (ROOT / "requirements" / "glorfindel.txt").read_bytes())
     assert attest.main(["--models", MODEL, "--runs", "3"]) == 0
     said = capsys.readouterr().out
-    assert "déjà celui de v0.4.6" in said and "BASE=<la release d'avant v0.4.6>" in said
+    assert "already matches v0.4.6" in said and "BASE=<the release before v0.4.6>" in said
 
 
 # ── SEC-A4b: the rule proposals, measured — the share that carries the routing key ─────────────

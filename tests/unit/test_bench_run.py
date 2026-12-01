@@ -121,7 +121,7 @@ def test_a_code_session_is_refused_before_any_step(tmp_path, where):
     steps = FakeSteps()
     code, out = _main(steps, VM, "o", env={"EREGION_AGENT_SESSION": "1"} if where == "env" else None,
                       cwd=lot if where == "cwd" else tmp_path, here=lot if where == "here" else tmp_path)
-    assert code == 1 and "refusé" in out and "jamais une attaque" in out
+    assert code == 1 and "refused" in out and "never launches an attack" in out
     assert steps.calls == []
 
 
@@ -130,7 +130,7 @@ def test_without_a_terminal_nothing_is_read_and_nothing_is_launched():
     refused before the preflight (MOB1, review round 1)."""
     steps = FakeSteps()
     code, out = _main(steps, VM, "o", tty=False)
-    assert code == 1 and "pas de terminal" in out
+    assert code == 1 and "No terminal" in out
     assert steps.calls == []
 
 
@@ -156,7 +156,7 @@ def test_a_target_and_a_catalogue_scenario_are_required(args):
 def test_a_red_preflight_asks_nothing_and_sends_nothing():
     steps = FakeSteps(preflight=1)
     code, out = _main(steps, VM, "o")
-    assert code == 1 and "préflight est rouge" in out
+    assert code == 1 and "Preflight failed" in out
     assert steps.calls == [("preflight", VM)]
 
 
@@ -172,7 +172,7 @@ def test_without_the_target_s_name_typed_nothing_is_sent(answers):
 def test_the_name_is_typed_for_a_wire_nobody_calls_destructive_too():
     steps = FakeSteps()
     code, out = _main(steps, args=("--target", VM, "--scenario", "T1110.001"))
-    assert code == 1 and "Tape le nom de la VM cible" in out and "aucun nom tapé" in out
+    assert code == 1 and "Type the target VM name" in out and "No name entered" in out
     assert "launch" not in [c[0] for c in steps.calls]
 
 
@@ -180,7 +180,7 @@ def test_the_name_is_typed_for_a_wire_nobody_calls_destructive_too():
 def test_one_vm_of_that_name_or_nothing_is_asked(hits):
     steps = FakeSteps(hits=hits)
     code, out = _main(steps, VM, "o")
-    assert code == 1 and "une seule attendue" in out
+    assert code == 1 and "expected one" in out
     assert [c[0] for c in steps.calls] == ["preflight", "locate"]
 
 
@@ -204,14 +204,14 @@ def test_the_request_and_the_name_typed_go_to_orodruin_then_each_run_is_reported
 def test_dry_run_sends_nothing():
     steps = FakeSteps()
     code, out = _main(steps, VM, "o", env={"BENCH_DRY_RUN": "1"})
-    assert code == 0 and "DRY_RUN : rien n'est envoyé" in out
+    assert code == 0 and "DRY_RUN: nothing sent" in out
     assert "launch" not in [c[0] for c in steps.calls]
 
 
 def test_a_run_nobody_names_is_said_without_a_report():
     steps = FakeSteps(launch=(1, []))
     code, out = _main(steps, VM, "o")
-    assert code == 1 and "aucun run" in out
+    assert code == 1 and "No run ID" in out
     assert "report" not in [c[0] for c in steps.calls]
 
 
@@ -309,7 +309,7 @@ def test_make_refuses_in_an_agent_session_before_anything_runs(fake_world, tmp_p
     res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), target, f"PYTHON={sys.executable}",
                           f"TARGET={VM}", *args], capture_output=True, text=True, env=env, timeout=60)
     assert res.returncode != 0
-    assert "jamais une attaque ni un restore" in res.stdout + res.stderr
+    assert "never launches an attack or a restore" in res.stdout + res.stderr
     assert not log.exists() or log.read_text() == ""
 
 
@@ -415,7 +415,7 @@ def test_a_clean_point_is_kept_and_read_after_the_confirmation():
     code, kinds, out = _journal(steps, VM, "o")
     assert code == 0, out
     assert kinds == ["preflight", "locate", "ask", "ask", "point", "launch", "report"]
-    assert "✓ le point : gardé" in out and "snapshot" not in kinds
+    assert "✓ Restore point kept" in out and "snapshot" not in kinds
 
 
 @pytest.mark.parametrize("answers", [(VM, "n"), ("vm-celebrimbor-bree", "o"), ()])
@@ -435,20 +435,20 @@ def test_a_point_not_clean_takes_the_snapshot_route_then_the_preflight_is_replay
                      "report"]
     last_ask = max(i for i, k in enumerate(kinds) if k == "ask")
     assert kinds.index("snapshot") > last_ask                    # nothing written before the confirmation
-    assert "route du bouton 📸" in out and "le préflight rejoué" in out
+    assert "📸 button's route" in out and "Repeating preflight" in out
 
 
-@pytest.mark.parametrize("why", ["la demande d'instantané : not_taken", "la demande d'instantané : untrusted",
-                                 "la demande d'instantané : refused (point_refused)", "la demande d'instantané : failed",
-                                 "la demande d'instantané : expired", "le job du coffre : Failed",
-                                 "le job du coffre n'est pas Completed en 60 min",
-                                 "le jeton de la console manque"])
+@pytest.mark.parametrize("why", ["Snapshot request: not_taken", "Snapshot request: untrusted",
+                                 "Snapshot request: refused (point_refused)", "Snapshot request: failed",
+                                 "Snapshot request: expired", "Vault job: Failed",
+                                 "Vault job did not reach Completed within 60 min",
+                                 "Missing console token"])
 def test_each_refusal_of_the_snapshot_stops_the_run_before_orodruin(why):
     steps = FakeSteps(point=DIRTY_POINT, snapshot=RuntimeError(why))
     code, kinds, out = _journal(steps, VM, "o")
     assert code == 1
     assert "launch" not in kinds and kinds.count("preflight") == 1
-    assert why in out and "rien n'est envoyé à Orodruin" in out
+    assert why in out and "Nothing sent to Orodruin" in out
 
 
 def test_a_red_replayed_preflight_stops_the_run_just_before_the_attack():
@@ -456,14 +456,14 @@ def test_a_red_replayed_preflight_stops_the_run_just_before_the_attack():
     code, kinds, out = _journal(steps, VM, "o")
     assert code == 1
     assert kinds[-3:] == ["snapshot", "rejudge", "preflight"] and "launch" not in kinds
-    assert "Le point pris reste" in out
+    assert "The new clean restore point is retained" in out
 
 
 def test_a_point_that_cannot_be_read_is_no_clean_point():
     steps = FakeSteps(point=RuntimeError("az: boom"))
     code, kinds, out = _journal(steps, VM, "o")
     assert code == 1 and "launch" not in kinds and "snapshot" not in kinds
-    assert "illisible" in out
+    assert "unreadable" in out
 
 
 def test_dry_run_reads_the_point_and_takes_none():
@@ -471,7 +471,7 @@ def test_dry_run_reads_the_point_and_takes_none():
     code, kinds, out = _journal(steps, VM, "o", env={"BENCH_DRY_RUN": "1"})
     assert code == 0, out
     assert "point" in kinds and "snapshot" not in kinds and "launch" not in kinds
-    assert "sans DRY_RUN, un nouveau par la route du bouton 📸" in out
+    assert "without DRY_RUN, take a new point via the 📸 button's route" in out
 
 
 FAKE_TOKEN = "fake-console-tok-K4"
@@ -578,4 +578,4 @@ def test_a_point_taken_but_judged_again_not_clean_stops_the_run():
     code, kinds, out = _journal(steps, VM, "o")
     assert code == 1
     assert kinds[-2:] == ["snapshot", "rejudge"] and "launch" not in kinds
-    assert "le point pris, rejugé" in out and "quarantaine" in out
+    assert "New restore point failed recheck" in out and "quarantine" in out

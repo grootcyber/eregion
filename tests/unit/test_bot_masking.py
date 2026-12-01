@@ -125,12 +125,12 @@ def test_the_bot_s_command_pasted_on_a_host_that_knows_only_the_homonym_is_refus
     command = bot._cli_command(_card(escalation_type="verification_failed")).splitlines()[0]
     assert command == f"glorfindel revert {GV} --yes"
     _known(monkeypatch, VM_B)                             # the operator's terminal
-    with pytest.raises(cli.click.ClickException, match="inconnue de ce poste"):
+    with pytest.raises(cli.click.ClickException, match="unknown on this host"):
         cli._resolve_resource_id(GV)
     monkeypatch.setattr("glorfindel.actions.AzureConnector",
                         lambda *a, **k: pytest.fail("no connector for a VM refused"))
     result = _cli(command.split()[1:])
-    assert result.exit_code != 0 and "inconnue de ce poste" in result.output, result.output
+    assert result.exit_code != 0 and "unknown on this host" in result.output, result.output
     assert RG_B not in result.output                    # never a word of the homonym
 
 
@@ -148,7 +148,7 @@ def test_the_group_and_name_form_is_resolved_on_its_host(monkeypatch):
     with pytest.raises(cli.click.ClickException, match="several VMs"):
         cli._resolve_resource_id(GV)
     _known(monkeypatch)
-    with pytest.raises(cli.click.ClickException, match="inconnue de ce poste"):
+    with pytest.raises(cli.click.ClickException, match="unknown on this host"):
         cli._resolve_resource_id(GV)
 
 
@@ -175,7 +175,7 @@ def test_the_cli_says_the_vm_it_resolved_before_acting_yes_too(monkeypatch, args
     monkeypatch.setattr("glorfindel.cli._backup_vault_from_config", lambda vault: ("vault-a", RG, "sa-a"),
                         raising=False)
     result = _cli(args)
-    assert "vm-example-01 (groupe rg-example-a)" in result.output, result.output
+    assert "vm-example-01 (group rg-example-a)" in result.output, result.output
     _clean(result.output)
 
 

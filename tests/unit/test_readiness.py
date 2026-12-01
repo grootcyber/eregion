@@ -43,7 +43,7 @@ def test_missing_run_command_is_a_reserve_open_sessions_survive():
     assert a["verdict"] == "reserve" and a["reserve_codes"] == ["no_drain"]
     # SEC11 (R-03): the fix names the drain's own role, on the VM — never the response's.
     (reason,) = [r for r in a["reasons"] if r["code"] == "no_drain"]
-    assert "Eregion Glorfindel Session Drain" in reason["fix"] and "sur cette VM" in reason["fix"]
+    assert "Eregion Glorfindel Session Drain" in reason["fix"] and "on this VM" in reason["fix"]
     assert "Response" not in reason["fix"] and "session_drain_vms" in reason["fix"] and "inscrite" not in reason["fix"]
 
 
@@ -74,7 +74,7 @@ def test_activation_needs_every_reserve_acknowledged():
     a = assess(_RID, _conn(missing=["Microsoft.Compute/virtualMachines/runCommand/action"]))
     assert "no_drain" in activation_refusal(a, [])
     assert activation_refusal(a, ["no_drain"]) is None
-    assert "pas prête" in activation_refusal(assess(_RID, _conn(read_only=True)), ["read_only"])
+    assert "VM not ready" in activation_refusal(assess(_RID, _conn(read_only=True)), ["read_only"])
 
 
 # ── The gate: a VM configured autonomous acts alone only once its readiness allows ──
@@ -149,7 +149,7 @@ def test_a_reserve_that_appears_after_activation_puts_the_vm_back_with_an_alert(
     conn.check_permissions.return_value = {"ok": True, "missing": [
         {"scope": "rg", "action": _NO_DRAIN[0], "used_by": "drain"}]}
     assert t.refresh([_asset()])[0]["event"] == "demoted"
-    assert "repasse en observation" in _cards()[0]["reason"]
+    assert "returns to observation" in _cards()[0]["reason"]
     assert readiness.effective_mode("vm", "non_disruptive")[0] == "human_only"
 
 
@@ -279,3 +279,22 @@ def test_the_readiness_state_is_owner_only():
     readiness.record_quarantine_refusal(_RID, ["refused"])
     assert stat.S_IMODE(readiness._STATE_FILE.stat().st_mode) == 0o600
     assert "refused" in readiness._STATE_FILE.read_text()
+
+
+def test_the_gate_messages_kept_in_cycle_memory_are_unchanged():
+    from glorfindel.agent import _apply_autonomy_mode
+    from glorfindel.memory import _cycle_to_text
+
+    for assessment, expected in (
+        (None, "préparation pas encore contrôlée"),
+        (assess(_RID, _conn(read_only=True)),
+         "pas prête : Identifiants en lecture seule : Glorfindel peut détecter et recommander, pas agir."),
+        (assess(_RID, _conn(missing=_NO_DRAIN)), "réserves non confirmées : no_drain"),
+    ):
+        if assessment is not None:
+            readiness.record_assessment(assessment, _RID)
+        mode, hold = readiness.effective_mode("vm", "non_disruptive")
+        decision = {"escalate": False, "action": "isolate_vm", "confidence": 0.9}
+        assert _apply_autonomy_mode(decision, mode, hold)
+        line = _cycle_to_text({"outcome": {"reason": decision["escalation_reason"]}})
+        assert f"retenue en human_only — {expected}. Action 'isolate_vm'" in line

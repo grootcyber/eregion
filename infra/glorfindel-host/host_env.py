@@ -94,17 +94,14 @@ _HOST_OUT = "terraform -chdir=infra/glorfindel-host output -raw"
 NEVER_TARGET = {
     "EREGION_OPERATOR_OBJECT_ID": (
         f"{_ORODRUIN_OUT} operator_object_id",
-        "la liste never_target de la watch est illisible : chaque verbe d'un plan d'identité (IR1a) "
-        "devient une étape de l'humain — fermé, pas une panne"),
+        "the watch cannot read the never_target list: every action in an identity plan (IR1a) requires human execution"),
     "EREGION_PROTECTED_IDENTITIES": (
-        f"{_ORODRUIN_OUT} protected_identities, et l'object id de l'exécuteur ({_HOST_OUT} "
-        "identity_executor_object_id), séparés par des virgules",
-        "Orodruin et les watches ne sont pas dans la liste never_target de la watch : un plan "
-        "d'identité pourrait les viser"),
+        f"{_ORODRUIN_OUT} protected_identities, and the executor object ID ({_HOST_OUT} "
+        "identity_executor_object_id), separated by commas",
+        "the watch never_target list omits Orodruin and the watches: an identity plan could target them"),
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": (
         f"{_HOST_OUT} identity_executor_client_id",
-        "l'exécuteur d'identité n'est pas dans la liste never_target de la watch (vide tant qu'il "
-        "n'est pas activé, identity_executor_enabled : rien à faire alors)"),
+        "the watch never_target list omits the identity executor (empty while identity_executor_enabled is off)"),
 }
 # Its client id is empty as long as the executor is not enabled: said, never as a warning.
 EXECUTOR = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"
@@ -154,7 +151,7 @@ LEGACY_TOKEN = "GLORFINDEL_WARROOM_TOKEN"
 QUEUE_FLAG = "EREGION_ACTION_QUEUE"
 QUEUE_KEYS = "EREGION_QUEUE_KEYS"
 QUEUE_GESTURE = ("make imladris-queue-keys, then its line and EREGION_ACTION_QUEUE=1 in host.env, "
-                 "then make imladris-push (docs/operations.md, « La file d'actions signée »)")
+                 "then make imladris-push (docs/operations.md, “La file d'actions signée”)")
 
 
 def queue_problems(env: dict) -> list[str]:
@@ -165,7 +162,7 @@ def queue_problems(env: dict) -> list[str]:
     from eregion_core.action_queue import parse_pins, pin_problems
     flag = env.get(QUEUE_FLAG, "")
     if flag not in ("", "1"):
-        return [f"{QUEUE_FLAG}={flag[:20]!r}: the queue reads « 1 » only — anything else leaves it off"]
+        return [f"{QUEUE_FLAG}={flag[:20]!r}: the queue reads “1” only — anything else leaves it off"]
     if flag != "1":
         return []
     pins, wrong = parse_pins(env.get(QUEUE_KEYS, ""))
@@ -223,19 +220,16 @@ def analysis_warning(environ: dict) -> str:
     (analysis/campaign_report.py, analysis/triage.py), so it would call the watch's container."""
     provider = _analysis_provider(environ)
     if not provider:
-        return (f"⚠ {ANALYSIS} ne nomme aucun fournisseur connu ({', '.join(PROVIDER_ENV)}) : "
-                "les rapports de campagne échoueront.")
+        return (f"⚠ {ANALYSIS} names no known provider ({', '.join(PROVIDER_ENV)}): campaign reports will fail.")
     if provider in LOCAL_PROVIDERS:
-        return (f"⚠ l'IA d'analyse ({ANALYSIS}) est un modèle local, mais elle ne lit pas "
-                f"{BASE_URL} : dans le conteneur de la watch, elle viserait le conteneur lui-même, "
-                "et les rapports de campagne échoueront. Garde un modèle d'analyse d'un fournisseur, "
-                "avec sa clé.")
+        return (f"⚠ the analysis model ({ANALYSIS}) is local and ignores "
+                f"{BASE_URL}: it would call the watch container itself, "
+                "and campaign reports would fail. Configure a hosted analysis model and its provider key.")
     lacking = [k for k in PROVIDER_ENV[provider] if not environ.get(k)]
     if not lacking:
         return ""
-    return (f"⚠ l'IA d'analyse ({ANALYSIS}, vide : {DEFAULT_ANALYSIS_MODEL}) lit "
-            f"{', '.join(lacking)}, vide : les rapports de campagne échoueront. Pose la clé, ou "
-            f"un autre modèle dans {ANALYSIS}.")
+    return (f"⚠ the analysis model ({ANALYSIS}, default {DEFAULT_ANALYSIS_MODEL}) needs "
+            f"{', '.join(lacking)}, which is missing. Campaign reports will fail. Set the key or choose another model in {ANALYSIS}.")
 
 
 def never_target_warnings(environ: dict) -> list[str]:
@@ -247,12 +241,12 @@ def never_target_warnings(environ: dict) -> list[str]:
     for name, (source, left) in NEVER_TARGET.items():
         got, bad = ids(environ.get(name, ""))
         if bad:
-            said.append(f"⚠ {name} porte {len(bad)} entrée(s) qui ne sont pas des object ids : la liste "
-                        "never_target de la watch est illisible, chaque verbe d'un plan d'identité "
-                        f"devient une étape de l'humain. Sa source : {source}.")
+            said.append(f"⚠ {name} contains {len(bad)} entries that are not object IDs. The watch cannot read its "
+                        "never_target list, so each action in an identity plan requires human execution. "
+                        f"Source: {source}.")
         elif not got:
             mark = "ℹ" if name == EXECUTOR else "⚠"
-            said.append(f"{mark} {name} vide : {left}. Sa source : {source}.")
+            said.append(f"{mark} {name} is empty: {left}. Source: {source}.")
     return said
 
 
@@ -267,9 +261,9 @@ def canary_warning(value: str) -> str:
     value = value.strip()
     if not value or _GUID.fullmatch(value):
         return ""
-    return (f"⚠ {CANARY} n'est pas un GUID : la watch l'ignore, et les runs du canari azurerm font leurs "
-            "cartes nsg-change-outside-glorfindel (la règle livrée tourne). Sa source : l'appid du "
-            "principal du canari (docs/operations.md, « Le canari azurerm, sans secret »).")
+    return (f"⚠ {CANARY} is not a GUID: the watch ignores it. The shipped rule runs and azurerm canary runs "
+            "produce nsg-change-outside-glorfindel cards. Use the canary principal's app ID "
+            "(docs/operations.md, “Le canari azurerm, sans secret”).")
 
 
 def msi_problem(value: str) -> str:
@@ -282,7 +276,7 @@ def msi_problem(value: str) -> str:
     return (f"{MSI_ACTOR} is no object id (a GUID): the watch would set nothing aside of the certificates "
             "Azure puts on the managed identities it creates (entra-credential-added). Its value is not "
             "printed — remove its line and write it again by the shell, never copied from the screen: step 1 "
-            "of infra/glorfindel-host/README.md, « Le principal Managed Service Identity (MID1) » "
+            "of infra/glorfindel-host/README.md, “Le principal Managed Service Identity (MID1)” "
             "(echo \"EREGION_ENTRA_MSI_ACTOR_ID=$(az ad sp list --filter …)\" >> host.env), then its checks.")
 
 
@@ -296,7 +290,7 @@ def orodruin_problem(value: str) -> str:
     return (f"{ORODRUIN} is no object id (a GUID): the watch would set nothing aside of Orodruin's writes in "
             "its exercise channel (data-exfiltration-blob). Its value is not printed — remove its line and "
             "write it again by the shell, never copied from the screen: infra/glorfindel-host/README.md, "
-            "« L'identité d'Orodruin (SLF2) » (P=$(terraform -chdir=infra/orodruin output -no-color -raw "
+            "“L'identité d'Orodruin (SLF2)” (P=$(terraform -chdir=infra/orodruin output -no-color -raw "
             "principal_id), then print -r -- \"EREGION_ORODRUIN_PRINCIPAL_ID=$P\" >> host.env), then its checks.")
 
 
@@ -474,13 +468,11 @@ def main(dst: str) -> int:
     if problem := orodruin_problem(env.get(ORODRUIN, "")):              # SLF2: refused, nothing written
         raise SystemExit(problem)
     if env.get("DISCORD_BOT_TOKEN") and not (env.get("DISCORD_ALLOWED_USERS") or env.get("DISCORD_ALLOWED_ROLES")):
-        print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES vides : les boutons du bot refuseront "
-              "tout clic (fermé par défaut). Ajoute ton id Discord à host.env.", file=sys.stderr)
+        print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES are empty: the bot rejects all button clicks (fail closed). Add your Discord ID to host.env.", file=sys.stderr)
     if warning := analysis_warning(env):
         print(warning, file=sys.stderr)
     if os.environ.get(QUEUE_FLAG) or os.environ.get(QUEUE_KEYS):
-        print(f"ℹ {QUEUE_FLAG} / {QUEUE_KEYS} de ton environnement ne vont pas dans host.env : ce sont "
-              f"les clés de ce poste, Imladris a les siennes — {QUEUE_GESTURE}.", file=sys.stderr)
+        print(f"ℹ {QUEUE_FLAG} / {QUEUE_KEYS} from your environment are omitted from host.env: they belong to the workstation. Imladris uses its own keys — {QUEUE_GESTURE}.", file=sys.stderr)
     for warning in never_target_warnings(never_target_read(env)):
         print(warning, file=sys.stderr)
     if warning := canary_warning(env.get(CANARY, "")):

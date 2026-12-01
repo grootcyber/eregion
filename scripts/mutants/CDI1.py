@@ -76,11 +76,11 @@ MUTANTS += [
 MUTANTS += [
     ("M6381", "the address taken as it comes: « -oProxyCommand=… » reaches ssh as an option (CDI1 review 2)",
      OPTS,
-     '[[ $HOST_IP =~ $ip_re ]] || { echo "✗ HOST_IP n\'est pas une adresse IPv4 : rien ne part vers Imladris" >&2;'
+     '[[ $HOST_IP =~ $ip_re ]] || { echo "✗ HOST_IP is not an IPv4 address. Nothing is sent to Imladris" >&2;'
      " exit 1; }\n",
      ""),
     ("M6382", "the user taken as it comes: « -oProxyCommand=… » reaches ssh as an option (CDI1 review 2)", OPTS,
-     '[[ $HOST_USER =~ $user_re ]] || { echo "✗ HOST_USER n\'est pas un nom d\'utilisateur Unix : rien ne part vers'
+     '[[ $HOST_USER =~ $user_re ]] || { echo "✗ HOST_USER is not a Unix username. Nothing is sent to'
      ' Imladris" >&2; exit 1; }\n',
      ""),
     ("M6383", "the key's path unread: « -i -F » or a %-token goes (CDI1 review 2)", OPTS,

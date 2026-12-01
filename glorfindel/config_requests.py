@@ -108,7 +108,8 @@ def run(req: aq.ConfigRequest, *, cfg_path: Path | None = None, now: datetime | 
         fraw = yaml.safe_load(_read_text(cfg_path)) or {}
     except Exception:
         fraw = {}
-    state = config_applied.reconcile(now, cfg_path, say=say, op=op, file_after=out["after"])
+    state = config_applied.reconcile(now, cfg_path, say=say, op=op, file_after=out["after"],
+                                     queue_write=(out["before"], out["after"]))
     held = [h for h in state.get("held", []) if h["unit"] in config_applied.units_of_op(op, fraw)]
     applied = bool(state.get("op_applied")) if state.get("hold") else not held
     result = {"applied": applied, "op": req.op, "before": out["before"], "after": out["after"],

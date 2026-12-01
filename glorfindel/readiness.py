@@ -106,6 +106,8 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
     reasons: list[dict] = []
     vm = resource_id.rstrip("/").split("/")[-1]
 
+    # hold_for embeds not_ready messages in the escalation reason that cycle memory
+    # returns to the model. Keep their wording until the model's translation lot.
     from glorfindel.actions import _is_backupable_vm
     if not _is_backupable_vm(resource_id):
         reasons.append(_reason(
@@ -121,14 +123,14 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
         reasons.append(_reason(
             "other_subscription", "not_ready",
             f"VM dans l'abonnement {target}, Glorfindel agit dans {mine} : toute action "
-            "serait refusée.", "Une instance de Glorfindel configurée pour cet abonnement."))
+            "serait refusée.", "Use a Glorfindel instance configured for this subscription."))
         return _verdict(vm, reasons)
 
     if getattr(connector, "read_only", False) is True:
         reasons.append(_reason(
             "read_only", "not_ready",
             "Identifiants en lecture seule : Glorfindel peut détecter et recommander, pas agir.",
-            "Utiliser une identité avec des droits d'écriture (voir « droits » ci-dessous)."))
+            "Use an identity with write permissions (see permissions below)."))
         return _verdict(vm, reasons)
     reasons += provider_gaps(connector)          # what its adapter leaves to the interface (CTR5)
 
@@ -142,7 +144,7 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             "config_unreadable", "not_ready",
             f"glorfindel-config.yaml illisible ({str(exc)[:200]}) : Glorfindel refuse d'isoler "
             "plutôt que de deviner son groupe de quarantaine.",
-            "Corriger le fichier (une liste pour isolation.forensic_ports, par exemple)."))
+            "Fix the file (for example, provide a list for `isolation.forensic_ports`)."))
         return _verdict(vm, reasons)
 
     # Rights, read from Azure's permissions API, against what the provider declares (MC0).
@@ -154,8 +156,8 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
     if not isinstance(perms, dict) or not perms.get("ok"):
         reasons.append(_reason(
             "permissions_unknown", "reserve",
-            f"Droits non vérifiables ({(perms or {}).get('error', '?') if isinstance(perms, dict) else '?'}).",
-            "Donner au moins Reader sur le resource group pour lire les permissions."))
+            f"Cannot verify permissions ({(perms or {}).get('error', '?') if isinstance(perms, dict) else '?'}).",
+            "Grant at least Reader on the resource group to read permissions."))
         missing: set[str] = set()
         release_missing: list[dict] = []
     else:
@@ -170,62 +172,60 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
     if refusal:
         reasons.append(_reason(
             "quarantine_refused", "reserve",
-            "La dernière isolation n'a pas pu poser le NSG de quarantaine (refusé à l'exécution, "
-            f"{str(refusal.get('at', ''))[:16]} : {'; '.join(refusal.get('errors') or [])[:200]}) — "
-            "une Azure Policy ou un droit que la lecture des permissions ne voit pas. Elle passe "
-            "alors par les règles : DNS / IMDS d'Azure joignables, exposée aux allow du client.",
-            "Exempter le NSG de quarantaine de Glorfindel de la politique, puis isoler à nouveau : "
-            "une isolation qui le pose sur chaque carte efface ce constat."))
+            "The last isolation could not attach the quarantine NSG (refused at runtime, "
+            f"{str(refusal.get('at', ''))[:16]}: {'; '.join(refusal.get('errors') or [])[:200]}). "
+            "An Azure Policy or a permission outside the scope of the check may have blocked the swap. "
+            "Isolation uses rules instead: Azure DNS and IMDS remain reachable, and client allow rules can bypass it.",
+            "Exempt Glorfindel's quarantine NSG from the policy, then isolate again. "
+            "Attaching it to every NIC clears this finding."))
     rules_ok = caps.available(NETWORK_RULES, missing)
     if not jit_ok and not rules_ok:
         reasons.append(_reason(
             "cannot_isolate", "not_ready",
             "Ni l'isolation par NSG de quarantaine ni les règles de repli ne sont possibles : "
             "droits manquants (" + ", ".join(sorted(missing & (iso_rights | rule_rights))) + ").",
-            "Le rôle « Eregion Glorfindel Response » (infra/identities/) sur le resource group de la VM."))
+            "Grant the “Eregion Glorfindel Response” role (`infra/identities/`) on the VM's resource group."))
     elif quarantine_nsg and not jit_ok:
         reasons.append(_reason(
             "rules_fallback", "reserve",
-            "Isolation par règles seulement (droits manquants pour le NSG de quarantaine) : "
-            "exposée aux règles allow du client et aux `terraform apply`, et les DNS / IMDS "
-            "d'Azure restent joignables (un NSG ne peut les refuser qu'à toutes ses cartes).",
-            "Ajouter " + ", ".join(sorted(missing & iso_rights)) + "."))
+            "Rule-based isolation only (missing permissions for the quarantine NSG): client allow rules "
+            "and `terraform apply` can undo containment, and Azure DNS and IMDS remain reachable "
+            "(an NSG can deny them only for all its NICs).",
+            "Add " + ", ".join(sorted(missing & iso_rights)) + "."))
     elif not quarantine_nsg and rules_ok:
         reasons.append(_reason(
             "platform_open", "reserve",
-            "NSG de quarantaine désactivé (isolation.quarantine_nsg) : l'isolation passe par des "
-            "règles, et les DNS / IMDS d'Azure restent joignables depuis la VM isolée (tunnel DNS, "
-            "jeton d'identité managée) — Azure ne laisse refuser ces deux services qu'à toutes "
-            "les cartes d'un NSG.",
-            "Activer isolation.quarantine_nsg."))
+            "Quarantine NSG disabled (`isolation.quarantine_nsg`): isolation uses rules. Azure DNS and IMDS "
+            "remain reachable from the isolated VM (DNS tunneling, managed identity token). Azure can deny "
+            "these services only for all NICs on an NSG.",
+            "Enable `isolation.quarantine_nsg`."))
     if not rules_ok:
         reasons.append(_reason(
             "no_block", "reserve",
-            "Blocage d'IP impossible (droits sur les règles NSG manquants).",
-            "Ajouter " + ", ".join(sorted(missing & rule_rights)) + "."))
+            "IP blocking is unavailable (missing NSG rule permissions).",
+            "Add " + ", ".join(sorted(missing & rule_rights)) + "."))
     if release_missing and jit_ok:
         reasons.append(_reason(
             "release_blocked", "reserve",
-            "La levée ne pourra pas remettre le NSG d'origine de la carte (join/action manquant sur "
+            "Release cannot restore the NIC's original NSG (missing join/action on "
             + ", ".join(sorted({m["scope"] for m in release_missing}))
-            + ") : la carte resterait en quarantaine jusqu'à une intervention.",
-            "Ajouter Microsoft.Network/networkSecurityGroups/join/action sur le groupe du NSG du client."))
+            + "). The NIC would stay in quarantine until someone intervenes.",
+            "Add `Microsoft.Network/networkSecurityGroups/join/action` on the client NSG's resource group."))
     if not caps.available(SESSION_DRAIN, missing):
         reasons.append(_reason(
             "no_drain", "reserve",
-            "Les sessions déjà ouvertes ne seront pas coupées à l'isolation (droit Run Command "
-            "manquant) : un attaquant connecté garde la main.",
-            f"Ajouter {', '.join(sorted(caps.rights(SESSION_DRAIN)))} : le rôle « Eregion Glorfindel "
-            "Session Drain », attribué sur cette VM (VM par VM, aux VM que Glorfindel défend — "
-            "session_drain_vms sur Imladris —, jamais sur le groupe : docs/operations.md, « Identités "
-            "Azure »)."))
+            "Isolation will leave open sessions active (missing Run Command permission). "
+            "A connected attacker retains access.",
+            f"Add {', '.join(sorted(caps.rights(SESSION_DRAIN)))} by granting the “Eregion Glorfindel "
+            "Session Drain” role on this VM. Assign it individually to each VM Glorfindel defends "
+            "(`session_drain_vms` on Imladris). See docs/operations.md, “Identités Azure”."))
 
     # Windows: no session drain (Linux `ss -K` only).
     try:
         if "windows" in (connector.vm_os(resource_id) or "").lower():
             reasons.append(_reason(
                 "windows_no_drain", "reserve",
-                "VM Windows : les sessions déjà ouvertes ne sont pas coupées à l'isolation.", ""))
+                "Windows VM: isolation leaves existing sessions open.", ""))
     except Exception:
         pass
 
@@ -237,10 +237,10 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             if "no NSG" in err:
                 reasons.append(_reason(
                     "no_nsg_for_blocks", "reserve",
-                    "Ni la carte ni son subnet n'ont de NSG : l'isolation reste possible (NSG de "
-                    "quarantaine), pas le blocage d'une IP.", "Associer un NSG au subnet."))
+                    "The NIC and subnet lack an NSG. The quarantine NSG can still isolate the VM. "
+                    "IP blocking is unavailable.", "Associate an NSG with the subnet."))
             else:
-                reasons.append(_reason("nsg_unreadable", "reserve", f"NSG illisibles ({err[:160]}).", ""))
+                reasons.append(_reason("nsg_unreadable", "reserve", f"NSGs unreadable ({err[:160]}).", ""))
         else:
             issues = [i for i in nsg.get("precedence") or [] if not i.get("unreadable")]
             iso = sorted({i["rule"] for i in issues if i.get("action") == "isolate_vm"})
@@ -248,14 +248,14 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
             if iso and not jit_ok:
                 reasons.append(_reason(
                     "isolation_bypassed", "reserve",
-                    "Règle(s) allow évaluée(s) avant le deny d'isolation : " + ", ".join(iso) + ".",
-                    "Placer ces règles après la plage 100–999, ou donner les droits du NSG de quarantaine."))
+                    "Allow rule(s) evaluated before the isolation deny rule: " + ", ".join(iso) + ".",
+                    "Move these rules after the 100–999 range, or grant quarantine NSG permissions."))
             if blk:
                 reasons.append(_reason(
                     "block_may_be_bypassed", "reserve",
-                    "Règle(s) allow évaluée(s) avant le deny de blocage : " + ", ".join(blk)
-                    + " (contournement réel seulement si elle ouvre le port de l'attaque).",
-                    "Placer ces règles après la plage 100–999."))
+                    "Allow rule(s) evaluated before the IP block deny rule: " + ", ".join(blk)
+                    + " (a rule bypasses the block only if it opens the attack port).",
+                    "Move these rules after the 100–999 range."))
 
     # Forensic access (Q5): an isolated VM that stays reachable from somewhere is a
     # choice the operator confirms; a source that isn't applied must be said.
@@ -263,40 +263,38 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
         from glorfindel.config import load_glorfindel_config, validate_forensic_sources
         iso_cfg = load_glorfindel_config().isolation
         accepted, rejected = validate_forensic_sources(iso_cfg.forensic_sources)
-        ports = ", ".join(str(p) for p in iso_cfg.forensic_ports) or "aucun"
+        ports = ", ".join(str(p) for p in iso_cfg.forensic_ports) or "none"
     except Exception:
         accepted, rejected, ports = [], [], ""
     if accepted and jit_ok:
         reasons.append(_reason(
             "forensic_access", "reserve",
-            f"Isolée, la VM reste joignable depuis {', '.join(accepted)} (TCP {ports}) — "
-            "isolation.forensic_sources, pour l'investigation.",
-            "Vider isolation.forensic_sources si cet accès n'est pas voulu."))
+            f"The isolated VM remains reachable from {', '.join(accepted)} (TCP {ports}) "
+            "for investigation via `isolation.forensic_sources`.",
+            "Clear `isolation.forensic_sources` if this access is unwanted."))
     if rejected:
         reasons.append(_reason(
             "forensic_rejected", "reserve",
-            "Sources forensiques ignorées : " + " ; ".join(f"{v} ({why})" for v, why in rejected) + ".",
-            "Une adresse ou un préfixe d'au plus 256 adresses (Bastion, rebond d'investigation)."))
+            "Ignored forensic sources: " + "; ".join(f"{v} ({why})" for v, why in rejected) + ".",
+            "Use an address or a prefix of at most 256 addresses (Bastion or investigation jump host)."))
 
     # SEC7 (V-17): more than the response needs, on the VM's group — said, never held for it.
     beyond = (perms.get("beyond") or []) if isinstance(perms, dict) and perms.get("ok") else []
     if beyond:
         reasons.append(_reason(
             "identity_beyond_response", "info",
-            "L'identité qui lit ces droits tient aussi " + ", ".join(sorted(beyond)) + " sur le groupe "
-            "de la VM : plus que la réponse n'en demande. La watch ne restaure jamais seule, et ne "
-            "lance Run Command que sur une VM qu'elle défend — son principal n'a besoin que du "
-            "rôle « Eregion Glorfindel Response » sur le groupe, et de « Eregion Glorfindel Session "
-            "Drain » sur chaque VM qu'elle défend (session_drain_vms).",
-            "Ne laisser à la watch que « Eregion Glorfindel Response », « Eregion Glorfindel Session "
-            "Drain » VM par VM, et ses lectures : docs/operations.md, « Identités Azure »."))
+            "The identity checking permissions also holds " + ", ".join(sorted(beyond)) + " on the VM's "
+            "resource group, exceeding what response requires. The watch never restores on its own and runs "
+            "Run Command only on VMs it defends. Its principal needs only “Eregion Glorfindel Response” on "
+            "the group and “Eregion Glorfindel Session Drain” on each VM it defends (`session_drain_vms`).",
+            "Keep only “Eregion Glorfindel Response”, per-VM “Eregion Glorfindel Session Drain” and "
+            "read permissions for the watch. See docs/operations.md, “Identités Azure”."))
     reasons.append(_reason(
         "unverified_layers", "info",
-        "Non vérifié : règles d'admin AVNM (« Always Allow ») ; Azure Policy qui refuserait "
-        "l'échange de NSG (repli automatique sur les règles) ; deny assignments, verrous de "
-        "ressource, PIM. Non tenable : une carte redéployée en Bicep/ARM, ou gérée par un "
-        "réconciliateur continu (Crossplane, Azure Service Operator), retire la quarantaine "
-        "— la réaffirmation alerte, mais ne peut pas la maintenir.", ""))
+        "Unchecked: AVNM admin rules (“Always Allow”), Azure Policy that would refuse an NSG swap "
+        "(isolation falls back to rules), deny assignments, resource locks and PIM. "
+        "Redeploying a NIC with Bicep/ARM or managing it with a continuous reconciler "
+        "(Crossplane, Azure Service Operator) removes quarantine. Reassertion alerts but cannot maintain it.", ""))
     return _verdict(vm, reasons)
 
 
@@ -313,11 +311,11 @@ def activation_refusal(assessment: dict, acknowledged: list[str] | None) -> str 
     """Why activation must be refused, or None. Not ready → refused; reserves → each
     one must have been acknowledged (shown to and accepted by the operator)."""
     if assessment["verdict"] == "not_ready":
-        return "VM pas prête : " + " ; ".join(
+        return "VM not ready: " + "; ".join(
             r["message"] for r in assessment["reasons"] if r["level"] == "not_ready")
     unacked = set(assessment["reserve_codes"]) - set(acknowledged or [])
     if unacked:
-        return "Réserves non confirmées : " + ", ".join(sorted(unacked))
+        return "Unconfirmed reserves: " + ", ".join(sorted(unacked))
     return None
 
 
@@ -481,6 +479,7 @@ def hold_for(vm: str, configured: str) -> dict:
     if configured == "human_only":
         return {}
     rec = get(vm)
+    # The agent copies this message to escalation_reason, then to the cycle outcome.
     if rec is None:
         return {"reason": "not_checked", "codes": [],
                 "message": "préparation pas encore contrôlée"}
@@ -662,18 +661,17 @@ class ReadinessTracker:
         reasons = [r for r in rec.get("reasons") or [] if r.get("code") in hold["codes"]]
         detail = " ".join(f"[{r['code']}] {r['message']}" for r in reasons)
         if hold["reason"] == "not_ready":
-            lead = (f"{vm} : réponse autonome configurée mais impossible, la VM reste en "
-                    "observation (human_only).")
+            lead = (f"{vm}: autonomous response is configured but unavailable. "
+                    "The VM remains in observation (human_only).")
         elif was_active:
-            lead = (f"{vm} repasse en observation (human_only) : une réserve est apparue "
-                    "depuis son activation.")
+            lead = (f"{vm} returns to observation (human_only): a reserve was found after activation.")
         else:
-            lead = (f"{vm} : réponse autonome configurée, VM retenue en observation "
-                    "(human_only) tant que ses réserves ne sont pas confirmées.")
+            lead = (f"{vm}: autonomous response is configured. The VM stays in observation (human_only) "
+                    "until its reserves are confirmed.")
         steps = [r["fix"] for r in reasons if r.get("fix")]
         if hold["reason"] != "not_ready":
-            steps.append(f"Lire et confirmer les réserves : console, page Glorfindel (« Review & turn on ») ou "
-                         f"`glorfindel activate {group_and_name(rid)}`.")
+            steps.append("Read and confirm the reserves on the console's Glorfindel page (“Review & turn on”) "
+                         f"or with `glorfindel activate {group_and_name(rid)}`.")
         resolve_card(rid)       # a new situation is a new card (and a new notification)
         escalations.record(
             signal_id=_card_id(vm), resource_id=rid, action="activate_autonomy",

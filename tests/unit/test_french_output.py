@@ -95,9 +95,9 @@ def test_the_texts_read_back_are_still_there_and_not_counted():
                       ("glorfindel/response/policy.py", "zone exposée"),
                       ("glorfindel/exposed_zone.py", "réservée"),
                       ("eregion_console/api.py", "(?i)(?:étape|step)\\s+\\d+\\s*[–\\-:]"),
-                      ("scripts/bench_preflight.py", "référence déployée"),
+                      ("scripts/bench_preflight.py", "référence déployée :"),
                       ("scripts/notify_discord.py", "[^\\w .,:;!?'’«»/=+-]|_"),
-                      ("infra/glorfindel-host/cd/eregion_cd.py", "[^\\w .,:;!?'’«»()/=+-]")]:
+                      ("infra/glorfindel-host/cd/eregion_cd.py", "[^\\w .,:;!?'’«»“”()/=+-]")]:
         assert (rel, text) in said
         assert all(why for *_, why in fo.READ_BACK)
         found = [s for _, s in fo.strings_of(rel, (ROOT / rel).read_text(encoding="utf-8"))]
@@ -437,3 +437,7 @@ def test_what_the_model_reads_back_of_response_is_unchanged():
                            "action": "isolate_vm", "reasoning": "r", "outcome": outcome})
     assert "sessions restées ouvertes : règles posées" in line and "coupure en attente, non suivie" in line
     assert hashlib.sha256(line.encode()).hexdigest() == MEMORY_LINE_SHA256
+
+
+def test_s5_only_counts_the_readiness_text_the_model_reads(counts):
+    assert {rel: n for rel, n in counts.items() if fo.surface_of(rel) == "S5"} == {"glorfindel/readiness.py": 8}

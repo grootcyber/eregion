@@ -101,7 +101,7 @@ def test_isolate_by_group_and_name_cuts_the_vm_off_verified_noted_and_held(world
     from glorfindel.actions import active_isolations
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "web (groupe rg-app1)" in r.output and "la vérification le confirme" in r.output
+    assert "web (group rg-app1)" in r.output and "verification passed" in r.output
     assert any(x["resource_id"] == WEB for x in active_isolations())
     assert any(n.startswith("glorfindel-iso") for n in _rules(world, world.own))
     [noted] = _noted(world)
@@ -162,7 +162,7 @@ def test_a_check_that_fails_is_said_left_on_a_card_and_exits_2(world, monkeypatc
                         lambda self, rid: {"verified": False, "error": "a NIC still open"})
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 2, r.output
-    assert "la vérification a échoué" in r.output and "a NIC still open" in r.output
+    assert "verification failed" in r.output and "a NIC still open" in r.output
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed" and card["action"] == "isolate_vm"
     assert card["signal_id"] == "cli-isolate_vm"
@@ -174,7 +174,7 @@ def test_a_check_that_cannot_conclude_is_said_and_exits_2(world, monkeypatch):
     monkeypatch.setattr(AzureConnector, "verify_isolation", unread)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 2, r.output
-    assert "n'a pas pu être vérifiée" in r.output
+    assert "verification could not be completed" in r.output
     assert [e["escalation_type"] for e in escalations.pending()] == ["verification_failed"]
 
 
@@ -183,14 +183,14 @@ def test_a_vm_outside_the_watch_s_perimeter_is_refused_before_any_call(world, mo
     connector."""
     monkeypatch.setattr("glorfindel.discovery.AssetRegistry", lambda: SimpleNamespace(all=lambda: []))
     r = _run("isolate", OTHER, "--yes")
-    assert r.exit_code == 1 and "périmètre de la watch" in r.output, r.output
+    assert r.exit_code == 1 and "watch perimeter" in r.output, r.output
     assert not world.made and not _rules(world, world.own)
 
 
 def test_another_resource_than_a_vm_is_refused(world):
     nsg = world.own
     r = _run("isolate", nsg, "--yes")
-    assert r.exit_code == 1 and "pas une VM" in r.output, r.output
+    assert r.exit_code == 1 and "unknown VM" in r.output, r.output
     assert not world.made
 
 
@@ -201,7 +201,7 @@ def test_a_vm_a_card_is_only_anchored_on_is_refused(world, etype):
     card = _card(etype=etype)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 1, r.output
-    assert "ancrée" in r.output and card[:8] in r.output
+    assert "anchored" in r.output and card[:8] in r.output
     assert not world.made and not _rules(world, world.own)
 
 
@@ -219,8 +219,8 @@ def test_read_only_credentials_refuse_before_any_write(world, monkeypatch):
     which the CLI's boundary reads as a root-owned state file."""
     monkeypatch.setenv("GLORFINDEL_READ_ONLY", "1")
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 1 and "lecture seule" in r.output and "rien n'est fait" in r.output, r.output
-    assert "appartenant à root" not in r.output
+    assert r.exit_code == 1 and "Read-only credentials" in r.output and "No changes made" in r.output, r.output
+    assert "owned by root" not in r.output
     assert not _rules(world, world.own) and not _noted(world)
 
 
@@ -253,7 +253,7 @@ def test_a_session_cut_no_watch_here_rereads_is_not_verified(world, monkeypatch)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 2, r.output
     assert "aucune watch vivante sur cet hôte ne relira son statut" in r.output
-    assert "Couper à la main" in r.output and "la réaffirmation la relit" not in r.output
+    assert "Couper à la main" in r.output and "will be checked by reassertion" not in r.output
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed" and card["signal_id"] == "cli-isolate_vm"
 
@@ -263,7 +263,7 @@ def test_a_session_cut_the_watch_here_rereads_is_said_and_holds(world, monkeypat
     _drain_pending(monkeypatch)
     _beat_here(monkeypatch, tmp_path)
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 0 and "la réaffirmation la relit" in r.output, r.output
+    assert r.exit_code == 0 and "will be checked by reassertion" in r.output, r.output
     assert not escalations.pending()
 
 
@@ -278,7 +278,7 @@ def test_an_isolation_that_lands_on_some_nics_only_is_noted_and_left_on_a_card(w
     monkeypatch.setattr(AzureConnector, "isolate_vm", partly)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 2, r.output
-    assert "en partie seulement" in r.output and "web-nic2" in r.output
+    assert "Partial action" in r.output and "web-nic2" in r.output
     [card] = escalations.pending()
     assert card["escalation_type"] == "verification_failed" and "web-nic2" in card["reason"]
     [noted] = _noted(world)
@@ -291,7 +291,7 @@ def test_a_dry_run_holds_the_read_only_guard_too(world, monkeypatch):
     too (review 1)."""
     monkeypatch.setenv("GLORFINDEL_READ_ONLY", "1")
     r = _run("isolate", "rg-app1/web", "--dry-run")
-    assert r.exit_code == 1 and "lecture seule" in r.output, r.output
+    assert r.exit_code == 1 and "Read-only credentials" in r.output, r.output
 
 
 def test_the_way_to_the_watch_s_container_is_one_a_prompt_answers_in(world):
@@ -318,7 +318,7 @@ def test_no_live_watch_here_is_said(world):
     """The state is this host's: a watch of another host (Imladris) does not read it — said, never
     refused (a watch stopped is when a hand is needed)."""
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 0 and "Aucune watch vivante sur cet hôte" in r.output, r.output
+    assert r.exit_code == 0 and "No live watch on this host" in r.output, r.output
 
 
 def test_a_live_watch_here_says_nothing_of_it(world, monkeypatch, tmp_path):
@@ -339,7 +339,7 @@ def test_block_on_the_vm_by_default_verified_noted_and_unblocked_by_unblock(worl
     from glorfindel.actions import active_blocks
     r = _run("block", ATTACKER, "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "la vérification le confirme" in r.output
+    assert "verification passed" in r.output
     [b] = [b for b in active_blocks() if b["ip"] == ATTACKER]
     assert b["resource_id"] == WEB and b["scoped"] is True
     assert _rules(world, world.own) and not _rules(world, world.subnet_nsg)    # this VM's NSG alone
@@ -384,7 +384,7 @@ def test_a_scope_that_is_no_reach_is_refused_by_the_cli(world):
 def test_block_holds_the_guards_of_isolate(world):
     _card(etype="unattributed_signal")
     r = _run("block", ATTACKER, "rg-app1/web", "--yes")
-    assert r.exit_code == 1 and "ancrée" in r.output and not world.made
+    assert r.exit_code == 1 and "anchored" in r.output and not world.made
 
 
 def test_a_block_that_does_not_hold_is_said_and_exits_2(world, monkeypatch):
@@ -491,7 +491,7 @@ def test_bench_and_twin_are_said_as_they_are(world, monkeypatch, zone):
     calls = _tags(monkeypatch, _enrolled(zone))
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert f"Zone : {zone} " in r.output and "charge réelle" not in r.output, r.output
+    assert f"Zone : {zone} " in r.output and "real workload" not in r.output, r.output
     assert calls == [WEB]
 
 
@@ -502,9 +502,9 @@ def test_production_is_said_a_real_load_and_never_refused(world, monkeypatch):
     _tags(monkeypatch, _enrolled("production"))
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "Zone : production — une charge réelle" in r.output and "glorfindel release" in r.output, r.output
+    assert "Zone : production — this action affects a real workload" in r.output and "glorfindel release" in r.output, r.output
     assert any(x["resource_id"] == WEB for x in active_isolations())
-    assert "la vérification le confirme" in r.output
+    assert "verification passed" in r.output
 
 
 def test_block_in_production_is_said_and_made_lifted_by_unblock(world, monkeypatch):
@@ -512,7 +512,7 @@ def test_block_in_production_is_said_and_made_lifted_by_unblock(world, monkeypat
     _tags(monkeypatch, _enrolled("production"))
     r = _run("block", ATTACKER, "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "une charge réelle" in r.output and "glorfindel unblock" in r.output, r.output
+    assert "this action affects a real workload" in r.output and "glorfindel unblock" in r.output, r.output
     assert any(b["ip"] == ATTACKER for b in active_blocks())
 
 
@@ -527,7 +527,7 @@ def test_a_vm_not_enrolled_is_said_so_never_taken_for_the_bench(world, monkeypat
     _tags(monkeypatch, vm_tags, rg_tags)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "Zone : VM non inscrite (" in r.output and "rien ne dit qu'elle soit du banc" in r.output, r.output
+    assert "Zone : VM not enrolled (" in r.output and "bench enrollment unconfirmed" in r.output, r.output
     assert "Zone : bench" not in r.output
 
 
@@ -535,7 +535,7 @@ def test_a_zone_none_of_the_three_is_said_unknown_never_the_bench(world, monkeyp
     _tags(monkeypatch, _enrolled("Production"))
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert "« Production », inconnue" in r.output and "rien ne dit qu'elle soit du banc" in r.output, r.output
+    assert "“Production”, unknown" in r.output and "bench enrollment unconfirmed" in r.output, r.output
 
 
 @pytest.mark.parametrize("fail", [RuntimeError("HTTP 403 reading web"), PermissionError("no credential"),
@@ -546,14 +546,14 @@ def test_tags_unread_are_said_unreadable_and_the_gesture_is_made(world, monkeypa
     _tags(monkeypatch, fail=fail)
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
-    assert f"Zone : illisible ({fail})" in r.output and "rien ne dit qu'elle soit du banc" in r.output, r.output
+    assert f"Zone : unreadable ({fail})" in r.output and "bench enrollment unconfirmed" in r.output, r.output
     assert any(x["resource_id"] == WEB for x in active_isolations())
 
 
 def test_the_conftest_reader_reads_nothing_and_is_said_unreadable(world):
     """Every other test of the CLI: tags never read through Azure, the zone said unreadable."""
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 0 and "Zone : illisible (tests : tags jamais lus)" in r.output, r.output
+    assert r.exit_code == 0 and "Zone : unreadable (tests : tags jamais lus)" in r.output, r.output
 
 
 def test_the_zone_is_said_before_the_prompt(world, monkeypatch):
@@ -562,16 +562,16 @@ def test_the_zone_is_said_before_the_prompt(world, monkeypatch):
     _tags(monkeypatch, _enrolled("production"))
     r = _run("isolate", "rg-app1/web", input="n\n")
     assert "Aborted" in r.output, r.output
-    assert r.output.index("une charge réelle") < r.output.index("Isolate this VM")
+    assert r.output.index("this action affects a real workload") < r.output.index("Isolate this VM")
     assert not active_isolations() and not _noted(world)
 
 
 @pytest.mark.parametrize("vm_tags, rg_tags, fail, said", [
-    (_enrolled("production"), None, None, "Zone : production — une charge réelle"),
+    (_enrolled("production"), None, None, "Zone : production — this action affects a real workload"),
     (_enrolled("twin"), None, None, "Zone : twin"),
-    ({"annatar-test": "true"}, {"annatar-test": "true"}, None, "Zone : bench (ancien tag)"),
-    ({}, None, None, "Zone : VM non inscrite ("),
-    (None, None, RuntimeError("HTTP 403 reading web"), "Zone : illisible (HTTP 403 reading web)"),
+    ({"annatar-test": "true"}, {"annatar-test": "true"}, None, "Zone : bench (legacy tag)"),
+    ({}, None, None, "Zone : VM not enrolled ("),
+    (None, None, RuntimeError("HTTP 403 reading web"), "Zone : unreadable (HTTP 403 reading web)"),
 ])
 def test_a_dry_run_reads_the_real_zone_and_writes_nothing(world, monkeypatch, vm_tags, rg_tags, fail, said):
     """Jonathan's decision of 14/11: a dry run reads the zone (two GETs, bounded) and says the real one,
@@ -603,7 +603,7 @@ def test_a_dry_run_past_the_bound_says_the_zone_unreadable(world, monkeypatch):
         r = _run("isolate", "rg-app1/web", "--dry-run")
     finally:
         late.set()
-    assert r.exit_code == 0 and "Zone : illisible (pas de réponse en 0.05 s)" in r.output, r.output
+    assert r.exit_code == 0 and "Zone : unreadable (no response in 0.05 s)" in r.output, r.output
 
 
 def test_a_refused_gesture_reads_no_tag(world, monkeypatch):
@@ -625,11 +625,11 @@ def test_what_the_reader_says_is_masked_printable_and_never_markup(world, monkey
     r = _run("isolate", "rg-app1/web", "--yes")
     assert r.exit_code == 0, r.output
     assert SUB not in r.output, r.output
-    assert "Zone : illisible (HTTP 403 over scope 'web (groupe rg-app1)' second line)" in r.output, r.output
+    assert "Zone : unreadable (HTTP 403 over scope 'web (groupe rg-app1)' second line)" in r.output, r.output
     assert _run("release", "rg-app1/web", "--yes").exit_code == 0
     _tags(monkeypatch, _enrolled("[bold]prod[/bold]"))
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert "« [bold]prod[/bold] », inconnue" in r.output, r.output
+    assert "“[bold]prod[/bold]”, unknown" in r.output, r.output
 
 
 def test_the_default_reader_is_tag_enrollment_s_two_gets(monkeypatch):
@@ -668,7 +668,7 @@ def test_the_default_reader_is_tag_enrollment_s_two_gets(monkeypatch):
 
 # Review of CMD1b: M5305–M5309.
 
-REACH = "la zone de cette VM seulement : le blocage touche toutes les VM de son sous-réseau, leurs zones non lues"
+REACH = "this VM's zone only: the block affects every VM on its subnet. Their zones were not checked"
 
 
 def test_a_block_on_the_subnet_says_its_other_vms_zones_are_not_read(world, monkeypatch):
@@ -705,20 +705,20 @@ def test_a_read_that_does_not_answer_in_time_is_said_and_the_gesture_made(world,
     finally:
         late.set()
     assert r.exit_code == 0, r.output
-    assert "Zone : illisible (pas de réponse en 0.05 s)" in r.output and "Zone : bench" not in r.output, r.output
+    assert "Zone : unreadable (no response in 0.05 s)" in r.output and "Zone : bench" not in r.output, r.output
     assert any(x["resource_id"] == WEB for x in active_isolations())
 
 
 def test_the_old_chaos_tag_alone_is_said_bench_by_the_old_tag(world, monkeypatch):
     """Only the old tag (annatar-test=true) on the VM and its group: the bench, as the console reads it —
-    said « ancien tag », never as if enrolled by eregion-target."""
+    said « legacy tag », never as if enrolled by eregion-target."""
     _tags(monkeypatch, {"annatar-test": "true"}, {"annatar-test": "true"})
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 0 and "Zone : bench (ancien tag)" in r.output, r.output
+    assert r.exit_code == 0 and "Zone : bench (legacy tag)" in r.output, r.output
 
 
 def test_a_reason_left_empty_shows_no_empty_brackets(world, monkeypatch):
     from glorfindel import gestures
     monkeypatch.setattr(gestures, "zone_of", lambda rid: ("not_enrolled", ""))
     r = _run("isolate", "rg-app1/web", "--yes")
-    assert r.exit_code == 0 and "Zone : VM non inscrite — rien ne dit" in r.output and "()" not in r.output, r.output
+    assert r.exit_code == 0 and "Zone : VM not enrolled — bench enrollment unconfirmed" in r.output and "()" not in r.output, r.output

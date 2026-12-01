@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from glorfindel import escalations as esc
+from tests.unit import js_engine
 
 from .console_client import console
 
@@ -56,6 +57,8 @@ def test_the_route_the_header_reads_counts_the_breakers_open(client):
     _breaker("model-budget-2026-11-25-count")
     esc.record(signal_id="s-1", resource_id="/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-a",
                action="snapshot", escalation_type="low_confidence", reason="a decision")
+    cards = client.get("/api/state").json()["escalations"]
+    assert next(card for card in cards if card["id"] == first)["title"] == "Model breaker tripped"
     w = client.get("/api/watch/status").json()
     assert w["model_breaker"] == 2
     assert w["status"] == "stopped"                     # whatever the heartbeat says, the breakers said
@@ -86,7 +89,6 @@ def test_the_node_shows_the_watch_s_cards_and_opens_them():
     assert "`MODEL BREAKER ×${Number(breakers)}`" in band
     assert "<button type=\"button\" class=\"node-watch\" ${_on('click', 'openWatchCards')}" in band   # a key opens it too
     assert "  openWatchCards, ackWatchCards,  " in JS
-    assert "  model_budget_tripped: 'Model breaker tripped',\n" in JS
 
 
 def test_the_window_shows_each_reason_whole_and_its_steps():
@@ -152,3 +154,27 @@ def test_an_ack_closes_the_card_never_the_breaker_and_nothing_says_otherwise():
     for page in (CONSOLE, JS):
         for promise in ("until it is acknowledged", "until acknowledged", "Ack to re", "acknowledge to re"):
             assert promise not in page, promise
+
+
+def test_the_watch_modal_displays_the_served_title_escaped():
+    helpers = js_engine.take(
+        JS, "ACTION_LABELS", "ACTION_LABELS_VERB", "ESC_LABELS", "_ESC_TITLES", "escLabel",
+        "_DETECTION_ONLY", "_RAN_TYPES", "_unattributed", "_looseTitle", "escTitle",
+        "_isWatchCard", "_watchCards", "_renderWatchCards", "_BREAKER_ACK", "_attr", "_on",
+    )
+    html = js_engine.run("{\n" + helpers + r"""
+const nodes = { 'modal-title': {}, 'modal-body': {} };
+const document = { getElementById: id => nodes[id] };
+const _targetOf = () => null;
+const _state = { escalations: [
+  { id: 'served', escalation_type: 'model_budget_tripped', title: 'Breaker <b> & "budget"' },
+  { id: 'legacy', escalation_type: 'logs_silent' },
+  { id: 'other', escalation_type: 'action_breaker_tripped' },
+] };
+_renderWatchCards();
+emit(nodes['modal-body'].innerHTML);
+}
+""")
+    assert '⚡ Breaker &lt;b&gt; &amp; &quot;budget&quot;' in html
+    assert '⚠ logs silent (a table the rules read receives nothing)' in html
+    assert '⚠ Action breaker tripped' in html

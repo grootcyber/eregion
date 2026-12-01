@@ -62,8 +62,8 @@ POINT_MAX_H = 24.0
 RESTORE_ROLE = "Eregion Glorfindel Restore"
 STAGING_ROLE = "Eregion Glorfindel Restore Staging"
 TOKEN_SCOPE = "https://management.azure.com/.default"
-OPERATIONS = "docs/operations.md, « Identités Azure »"
-PRE_SEC17 = "docs/operations.md, « Depuis un rôle Restore d'avant SEC17 »"
+OPERATIONS = "docs/operations.md, “Identités Azure”"
+PRE_SEC17 = "docs/operations.md, “Depuis un rôle Restore d'avant SEC17”"
 # The contract read on Orodruin without being published: the verdict, its codes, the cap.
 ORO_CHECK = ("import json; from eregion_core.orodruin import check; v = check(); "
              "print(json.dumps({'verdict': v.verdict, 'codes': sorted({m['code'] for m in v.missing}), "
@@ -83,17 +83,17 @@ def h0_needs() -> list[tuple[str, str, str]]:
     from glorfindel.providers.azure.capabilities import CAPABILITIES
     from glorfindel.providers.interface import NETWORK_QUARANTINE, NETWORK_RULES, SESSION_DRAIN
     by = {c.name: sorted(c.rights) for c in CAPABILITIES.capabilities}
-    needs = [("l'isolement", "rg", a) for a in by[NETWORK_QUARANTINE] + by[NETWORK_RULES]]
-    needs += [("la coupure", "vm", a) for a in by[SESSION_DRAIN]]
-    needs += [("le point de restauration", "vault",
+    needs = [("isolation", "rg", a) for a in by[NETWORK_QUARANTINE] + by[NETWORK_RULES]]
+    needs += [("session drain", "vm", a) for a in by[SESSION_DRAIN]]
+    needs += [("restore point", "vault",
                "Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems/backup/action"),
-              ("la lecture du journal", "rg", "Microsoft.Insights/eventtypes/values/read"),
-              ("la lecture du journal", "vault", "Microsoft.RecoveryServices/Vaults/backupJobs/read")]
+              ("log reads", "rg", "Microsoft.Insights/eventtypes/values/read"),
+              ("log reads", "vault", "Microsoft.RecoveryServices/Vaults/backupJobs/read")]
     return needs
 
 
-ORODRUIN_NEEDS = [("l'attaque", "vm", "Microsoft.Compute/virtualMachines/runCommand/action"),
-                  ("l'attaque", "vm", "Microsoft.Compute/virtualMachines/read")]
+ORODRUIN_NEEDS = [("attack", "vm", "Microsoft.Compute/virtualMachines/runCommand/action"),
+                  ("attack", "vm", "Microsoft.Compute/virtualMachines/read")]
 
 
 def applies(assignment_scope: str, scope: str) -> bool:
@@ -154,47 +154,49 @@ class Context:
 def check_h0(ctx: Context) -> list:
     res = bs.run(["make", "-s", "--no-print-directory", "imladris-status"], timeout=300)
     text = res.out + "\n" + res.err
-    ref = re.search(r"([✓⚠✗]) référence déployée : (\S+)(?: \(([0-9a-f]{7,40})\))?", text)
+    labels = ("deployed reference:", "référence déployée :")
+    ref = re.search(r"([✓⚠✗]) (?:" + "|".join(labels) + r") (\S+)(?: \(([0-9a-f]{7,40})\))?", text)
     up = {name: mark for mark, name in re.findall(r"([✓✗])\s+(watch|console|bot)\s+eregion-", text)}
     failed = [ln.strip()[1:].strip() for ln in text.splitlines()
-              if ln.strip().startswith(bs.FAIL) and "référence déployée" not in ln]
+              if ln.strip().startswith(bs.FAIL) and not any(label in ln for label in labels)]
     if ref is None and not up:
-        return [line(bs.FAIL, f"Imladris : illisible par make imladris-status ({res.first_error()})")]
+        return [line(bs.FAIL, f"Imladris: cannot read make imladris-status ({res.first_error()})")]
     out = []
     if ref is None:
-        out.append(line(bs.FAIL, "Imladris : la référence déployée ne se lit pas"))
+        out.append(line(bs.FAIL, "Imladris: cannot read the deployed reference"))
     else:
         sha = f" ({ref.group(3)[:12]})" if ref.group(3) else ""
         out.append(line(bs.OK if ref.group(1) == bs.OK else bs.WARN if ref.group(1) == bs.WARN else bs.FAIL,
-                        f"Imladris : {ref.group(2)}{sha} déployée"))
+                        f"Imladris: deployed {ref.group(2)}{sha}"))
     down = [n for n in ("watch", "console", "bot") if up.get(n) != bs.OK]
-    out.append(line(bs.FAIL, f"Imladris : conteneur(s) arrêté(s) ou absent(s) : {', '.join(down)}") if down
-               else line(bs.OK, "Imladris : watch, console et bot en marche"))
+    out.append(line(bs.FAIL, f"Imladris: stopped or missing container(s): {', '.join(down)}") if down
+               else line(bs.OK, "Imladris: watch, console and bot running"))
     others = [f for f in failed if not re.match(r"(watch|console|bot)\s+eregion-", f)]
     if others:
-        out.append(line(bs.FAIL, "Imladris : " + " ; ".join(others[:4])[:300]))
+        out.append(line(bs.FAIL, "Imladris: " + "; ".join(others[:4])[:300]))
     return out
 
 
 def check_cd(ctx: Context) -> list:
     res = bs.run(["make", "-s", "--no-print-directory", "imladris-cd-status"], timeout=120)
     text = res.out + "\n" + res.err
-    runs = re.search(r"tourne : (\S+)", text)
-    latest = re.search(r"dernière release : (\S+)", text)
+    runs = re.search(r"(?:running:|tourne :) (\S+)", text)
+    latest = re.search(r"(?:latest release:|dernière release :) (\S+)", text)
     timer = re.search(r"timer : (\S+)", text)
     if not runs:
-        return [line(bs.WARN, f"le CD d'Imladris : illisible ({res.first_error()})")]
-    said = f"le CD d'Imladris : Imladris sur {runs.group(1)}"
-    if latest and latest.group(1) not in ("illisible", "aucune") and latest.group(1) != runs.group(1):
-        return [line(bs.WARN, f"{said}, la dernière release est {latest.group(1)} : le CD peut basculer "
-                              "pendant la session (make imladris-cd-disable)")]
-    state = timer.group(1) if timer else "illisible"
+        return [line(bs.WARN, f"Imladris CD: unreadable ({res.first_error()})")]
+    said = f"Imladris CD: running {runs.group(1)}"
+    if latest and latest.group(1) not in ("unreadable", "none", "illisible", "aucune") and latest.group(1) != runs.group(1):
+        return [line(bs.WARN, (
+            f"{said}, latest release {latest.group(1)}: CD may deploy during the session (make "
+            f"imladris-cd-disable)"
+        ))]
+    state = timer.group(1) if timer else "unreadable"
     if state == "enabled":
-        return [line(bs.OK, f"{said}, la dernière release ; minuteur actif — ne publier aucune release "
-                            "pendant la session")]
+        return [line(bs.OK, f"{said}, the latest release. Timer enabled — publish no releases during the session")]
     if state == "disabled":
-        return [line(bs.OK, f"{said} ; minuteur en pause (make imladris-cd-enable à la fin)")]
-    return [line(bs.WARN, f"{said} ; minuteur {state}")]
+        return [line(bs.OK, f"{said}; timer paused (make imladris-cd-enable at the end)")]
+    return [line(bs.WARN, f"{said}; timer {state}")]
 
 
 # A watch of Eregion on the workstation, whatever started it (BNC1b, #724), read three ways:
@@ -243,12 +245,14 @@ def eregion_watches(ps_out: str) -> list[str]:
 def check_workstation(ctx: Context) -> list:
     res = bs.run(PS_ARGV, timeout=30)
     if not res.ok:
-        return [line(bs.WARN, f"le poste : docker ne répond pas ({res.first_error()}) — aucune watch locale lue")]
+        return [line(bs.WARN, f"Workstation: Docker did not respond ({res.first_error()}) — local watch status unknown")]
     watches = eregion_watches(res.out)
     if watches:
-        return [line(bs.FAIL, f"le poste : une watch locale tourne ({', '.join(watches)}) : elle répondrait "
-                              "aussi — make glorfindel-stop")]
-    return [line(bs.OK, "le poste : aucune watch locale")]
+        return [line(bs.FAIL, (
+            f"Workstation: a local watch is running ({', '.join(watches)}) and would also respond — run make "
+            f"glorfindel-stop"
+        ))]
+    return [line(bs.OK, "Workstation: no local watch")]
 
 
 def _power(vm_id: str) -> str:
@@ -260,35 +264,37 @@ def _power(vm_id: str) -> str:
 def check_orodruin(ctx: Context) -> list:
     vm_id = bs.tf_output("orodruin", "vm_id")
     if not vm_id:
-        return [line(bs.FAIL, "Orodruin : sa VM ne se lit pas (terraform output vm_id d'infra/orodruin)")]
+        return [line(bs.FAIL, "Orodruin: cannot identify its VM (terraform output vm_id in infra/orodruin)")]
     try:
         power = _power(vm_id)
     except RuntimeError as e:
-        return [line(bs.FAIL, f"Orodruin : son état ne se lit pas ({e})")]
+        return [line(bs.FAIL, f"Orodruin: unreadable VM state ({e})")]
     if power != "running":
-        return [line(bs.WARN, f"Orodruin : {power} — son contrat se lit une fois démarrée (make orodruin-start), "
-                              "puis relancer le préflight avant la demande")]
+        return [line(bs.WARN, (
+            f"Orodruin: {power} — start it with make orodruin-start, then rerun preflight before "
+            f"requesting a run"
+        ))]
     known = bs.run(["make", "-s", "--no-print-directory", "orodruin-known"], timeout=60)
     if not known.ok:
-        return [line(bs.FAIL, "Orodruin : sa clé d'hôte n'est pas vérifiée (ORO_SSH_FINGERPRINT, make orodruin-known)")]
+        return [line(bs.FAIL, "Orodruin: host key not verified (ORO_SSH_FINGERPRINT, make orodruin-known)")]
     base = bs.ssh_argv("BENCH_ORO_SSH", ctx.env)
     prefix = (ctx.env.get("BENCH_ORO_RUN") or "").strip()
     if not base or not prefix:
-        return [line(bs.FAIL, "Orodruin : BENCH_ORO_SSH ou BENCH_ORO_RUN vide (lancer par make)")]
+        return [line(bs.FAIL, "Orodruin: BENCH_ORO_SSH or BENCH_ORO_RUN is empty (run via make)")]
     if not bs.host_key_pinned(base):
-        return [line(bs.FAIL, "Orodruin : sa clé d'hôte n'est pas épinglée (StrictHostKeyChecking=yes) : rien n'est envoyé")]
+        return [line(bs.FAIL, "Orodruin: host key not pinned (StrictHostKeyChecking=yes): nothing sent")]
     res = bs.run(bs.remote(base, f"{prefix} python -c {shlex.quote(ORO_CHECK)}"), timeout=180)
     try:
         doc = json.loads(res.out.strip().splitlines()[-1])
         verdict = str(doc["verdict"])
     except (ValueError, IndexError, KeyError, TypeError):
-        return [line(bs.FAIL, f"Orodruin : son contrat ne se lit pas ({res.first_error()})")]
+        return [line(bs.FAIL, f"Orodruin: cannot read its contract ({res.first_error()})")]
     if verdict != "armed":
-        return [line(bs.FAIL, f"Orodruin : {verdict} — il manque : {', '.join(doc.get('codes') or ['?'])}")]
+        return [line(bs.FAIL, f"Orodruin: {verdict} — missing: {', '.join(doc.get('codes') or ['?'])}")]
     cap = doc.get("cap") or {}
-    said = ", ".join(f"{k}={v}" for k, v in sorted(cap.items())) or "non dit"
-    notes = f" ; à noter : {', '.join(doc['notes'])}" if doc.get("notes") else ""
-    return [line(bs.OK if not notes else bs.WARN, f"Orodruin : armé, plafond {said}{notes}")]
+    said = ", ".join(f"{k}={v}" for k, v in sorted(cap.items())) or "unspecified"
+    notes = f"; notes: {', '.join(doc['notes'])}" if doc.get("notes") else ""
+    return [line(bs.OK if not notes else bs.WARN, f"Orodruin: armed, cap {said}{notes}")]
 
 
 def check_pairs(ctx: Context) -> list:
@@ -296,9 +302,11 @@ def check_pairs(ctx: Context) -> list:
     cid = (ctx.env.get("EREGION_CONSOLE_AZURE_CLIENT_ID") or "").strip()
     sec = (ctx.env.get("EREGION_CONSOLE_AZURE_CLIENT_SECRET") or "").strip()
     if not cid or not sec:
-        out.append(line(bs.FAIL, "les paires : celle de la console est absente ou incomplète "
-                                 "(EREGION_CONSOLE_AZURE_CLIENT_ID / _SECRET) — le restore prendrait une autre "
-                                 "identité sans le dire : .envrc, puis source .envrc"))
+        out.append(line(bs.FAIL, (
+            "Credential pairs: the console pair is missing or incomplete "
+            "(EREGION_CONSOLE_AZURE_CLIENT_ID / _SECRET). Restore would silently use "
+            "another identity. Set and source .envrc"
+        )))
     said, _ = credential_expiry.report(ctx.env, ctx.now)
     for text in said:
         t = text.strip()
@@ -307,7 +315,7 @@ def check_pairs(ctx: Context) -> list:
         if mark == "ℹ" and body.startswith("console"):
             continue                      # said above, as a ✗
         mark = {"ℹ": bs.OK, "✓": bs.OK, "⚠": bs.WARN, "✗": bs.FAIL}.get(mark, bs.WARN)
-        out.append(line(mark, f"les paires · {body}"))
+        out.append(line(mark, f"Credential pairs · {body}"))
     return out
 
 
@@ -315,16 +323,16 @@ def locate_target(ctx: Context) -> list:
     """The target's group: exactly one VM of that name in the subscription."""
     hits = bs.locate_vm(ctx.target)
     if len(hits) != 1:
-        return [line(bs.FAIL, f"la cible : {len(hits)} VM nommée(s) {ctx.target} dans l'abonnement — une seule attendue")]
+        return [line(bs.FAIL, f"Target: found {len(hits)} VM(s) named {ctx.target} in the subscription, expected one")]
     ctx.rg, ctx.vm_id = hits[0]["rg"], hits[0]["id"]
     try:
         power = _power(ctx.vm_id)
     except RuntimeError as e:
-        power = f"illisible ({e})"
+        power = f"unreadable ({e})"
     ctx.power = power
     mark = bs.OK if power == "running" else bs.WARN
-    hint = "" if power == "running" else " — make celebrimbor-start VM=… avant le calme de l'étape 1"
-    return [line(mark, f"la cible : {ctx.target}, groupe {ctx.rg}, {power}{hint}")]
+    hint = "" if power == "running" else " — run make celebrimbor-start VM=… before the quiet period in step 1"
+    return [line(mark, f"Target: {ctx.target}, group {ctx.rg}, {power}{hint}")]
 
 
 def check_target_on_h0(ctx: Context) -> list:
@@ -332,33 +340,39 @@ def check_target_on_h0(ctx: Context) -> list:
         ctx.h0 = bs.read_h0("preflight", ctx.target, env=ctx.env)
     except RuntimeError as e:
         ctx.h0_error = str(e)
-        return [line(bs.FAIL, f"la cible sur Imladris : {e}")]
+        return [line(bs.FAIL, f"Target on Imladris: {e}")]
     t = ctx.h0.get("target") or {}
     out = []
     if t.get("config_error"):
-        return [line(bs.FAIL, f"la cible sur Imladris : sa configuration ne se lit pas ({t['config_error']})")]
+        return [line(bs.FAIL, f"Target on Imladris: cannot read its configuration ({t['config_error']})")]
     configured, effective = t.get("configured") or "?", t.get("effective") or "?"
     if effective == configured and effective not in ("human_only", "?"):
-        out.append(line(bs.OK, f"son mode sur Imladris : {effective}"))
+        out.append(line(bs.OK, f"Target mode on Imladris: {effective}"))
     elif configured != effective:
-        out.append(line(bs.FAIL, f"son mode sur Imladris : {configured} configuré, retenu en {effective} "
-                                 f"({t.get('hold') or 'préparation'}) — le confinement serait une mesure, pas le confinement"))
+        out.append(line(bs.FAIL, (
+            f"Target mode on Imladris: configured as {configured}, held at {effective} ({t.get('hold') or 'readiness'}). Containment would "
+            f"measure readiness rather than actual isolation"
+        )))
     else:
-        out.append(line(bs.WARN, f"son mode sur Imladris : {effective} — l'isolement attendrait un humain, "
-                                 "et se mesurerait comme tel"))
-    verdict = t.get("readiness") or "jamais contrôlée"
+        out.append(line(bs.WARN, (
+            f"Target mode on Imladris: {effective} — isolation would wait for human approval, which "
+            f"the timing would include"
+        )))
+    verdict = t.get("readiness") or "never checked"
     codes = f" ({', '.join(t.get('readiness_codes') or [])})" if t.get("readiness_codes") else ""
     if not t.get("quarantine_nsg", True):
-        out.append(line(bs.FAIL, "la quarantaine : désactivée (isolation.quarantine_nsg) sur Imladris"))
+        out.append(line(bs.FAIL, "Quarantine: disabled (isolation.quarantine_nsg) on Imladris"))
     elif verdict == "ready":
-        out.append(line(bs.OK, "la quarantaine : prête (préparation ready)"))
+        out.append(line(bs.OK, "Quarantine: ready (readiness ready)"))
     elif verdict == "reserve":
-        out.append(line(bs.WARN, f"la quarantaine : préparation reserve{codes}"))
+        out.append(line(bs.WARN, f"Quarantine: readiness reserve{codes}"))
     else:
-        out.append(line(bs.FAIL, f"la quarantaine : préparation {verdict}{codes}"))
+        out.append(line(bs.FAIL, f"Quarantine: readiness {verdict}{codes}"))
     if t.get("isolation"):
-        out.append(line(bs.FAIL, f"la cible : déjà isolée sur Imladris (depuis {t['isolation'].get('isolated_at') or '?'}) — "
-                                 "l'étape 7, puis une nouvelle demande"))
+        out.append(line(bs.FAIL, (
+            f"Target: already isolated on Imladris (since {t['isolation'].get('isolated_at') or '?'}) — complete step 7, then submit"
+            f" a new request"
+        )))
     return out
 
 
@@ -375,7 +389,7 @@ def check_calm(ctx: Context) -> list:
     try:
         ops = reads.ops()
     except bh.Unreadable as e:
-        return [line(bs.FAIL, f"le calme : illisible ({e}) — jamais un ✓ sur une lecture qui manque")]
+        return [line(bs.FAIL, f"Quiet period: unreadable ({e}) — cannot pass without this check")]
     return [line(*bh.calm(ops, ctx.power, reads.created(), ctx.now.timestamp(), ctx.target, reads.restored()))]
 
 
@@ -385,7 +399,7 @@ def check_restore_first(ctx: Context) -> list:
     try:
         return [line(*bh.restore_first(reads.ops(), reads.anchor(), reads.drains, reads.harmless))]
     except bh.Unreadable as e:
-        return [line(bs.FAIL, f"restore d'abord : illisible ({e}) — un ✗ jusqu'à un restore lisible")]
+        return [line(bs.FAIL, f"Restore first: unreadable ({e}) — fails until a restore can be verified")]
 
 
 def resolve_vault(ctx: Context) -> None:
@@ -409,8 +423,10 @@ def recoverypoint_args(v_rg: str, vault: str, item: dict) -> list[str]:
     of one vault could share. A segment missing: a RuntimeError, never a fallback to a form not measured."""
     found = ITEM_SEGMENTS.search(str(item.get("id") or ""))
     if not found:
-        raise RuntimeError("l'id de l'item ne porte pas son conteneur et son nom "
-                           "(/protectionContainers/…/protectedItems/…)")
+        raise RuntimeError((
+            "The item ID does not include its container and name "
+            "(/protectionContainers/…/protectedItems/…)"
+        ))
     return ["backup", "recoverypoint", "list", "-g", v_rg, "-v", vault, "-c", found.group(1),
             "-i", found.group(2), "--backup-management-type", "AzureIaasVM"]
 
@@ -430,7 +446,7 @@ def point_times(target: str, v_rg: str, vault: str) -> list[float]:
                         "--backup-management-type", "AzureIaasVM"]) or []
     item = next((i for i in items if str((i.get("properties") or {}).get("friendlyName") or "").lower() == target), None)
     if item is None:
-        raise NotProtected(f"{target} n'est pas protégée par le coffre {vault}")
+        raise NotProtected(f"{target} is not protected by vault {vault}")
     try:
         args = recoverypoint_args(v_rg, vault, item)
     except RuntimeError as e:
@@ -441,21 +457,22 @@ def point_times(target: str, v_rg: str, vault: str) -> list[float]:
 
 def check_point(ctx: Context) -> list:
     if not ctx.vault:
-        return [line(bs.FAIL, f"le point de restauration : aucun coffre dans {Path(ctx.config).name} "
-                              "(action_backends, type azure_backup_vault)")]
+        return [line(bs.FAIL, f"Restore point: no vault in {Path(ctx.config).name} (action_backends, type azure_backup_vault)")]
     try:
         times = point_times(ctx.target, ctx.vault_rg or ctx.rg, ctx.vault)
     except NotProtected as e:
-        return [line(bs.FAIL, f"le point de restauration : {e}")]
+        return [line(bs.FAIL, f"Restore point: {e}")]
     except ItemUnreadable as e:
-        return [line(bs.FAIL, f"le point de restauration : illisible ({e})")]
+        return [line(bs.FAIL, f"Restore point: unreadable ({e})")]
     if not times:
-        return [line(bs.FAIL, "le point de restauration : aucun point lu pour la cible")]
+        return [line(bs.FAIL, "Restore point: no point found for the target")]
     age_h = (ctx.now.timestamp() - max(times)) / 3600
-    said = f"le point de restauration : le plus récent il y a {bs.duration(age_h * 3600)} (seuil {ctx.point_max_h:g} h)"
+    said = f"Restore point: latest was {bs.duration(age_h * 3600)} ago (limit {ctx.point_max_h:g} h)"
     if age_h > ctx.point_max_h:
-        return [line(bs.WARN, f"{said} — trop vieux : make bench-run en prend un, par la route du bouton 📸 "
-                              "(BNC3b), une fois la demande confirmée")]
+        return [line(bs.WARN, (
+            f"{said} — too old: make bench-run takes a new one via the 📸 button's route (BNC3b) "
+            f"after request confirmation"
+        ))]
     return [line(bs.OK, said)]
 
 
@@ -465,7 +482,7 @@ def pair_token(tenant: str, client_id: str, secret: str, post=None) -> str:
     import requests
     post = post or requests.post
     if not bs.GUID.fullmatch(tenant or ""):
-        raise RuntimeError("AZURE_TENANT_ID vide ou invalide (l'id du tenant, un GUID)")
+        raise RuntimeError("AZURE_TENANT_ID is empty or invalid (the tenant ID must be a GUID)")
     r = post(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
              data={"grant_type": "client_credentials", "client_id": client_id, "client_secret": secret,
                    "scope": TOKEN_SCOPE}, timeout=30)
@@ -474,7 +491,7 @@ def pair_token(tenant: str, client_id: str, secret: str, post=None) -> str:
             code = str((r.json() or {}).get("error") or "")
         except Exception:  # noqa: BLE001
             code = ""
-        raise RuntimeError(f"jeton de la paire refusé : HTTP {getattr(r, 'status_code', '?')} {code}".strip())
+        raise RuntimeError(f"Pair token rejected: HTTP {getattr(r, 'status_code', '?')} {code}".strip())
     return str(r.json()["access_token"])
 
 
@@ -483,32 +500,38 @@ def check_console_rights(ctx: Context) -> list:
     cid = (ctx.env.get("EREGION_CONSOLE_AZURE_CLIENT_ID") or "").strip()
     sec = (ctx.env.get("EREGION_CONSOLE_AZURE_CLIENT_SECRET") or "").strip()
     if not cid or not sec:
-        return [line(bs.FAIL, "droits · console : sa paire absente, rien n'est lu")]
+        return [line(bs.FAIL, "Permissions · console: credential pair missing, no checks run")]
     if not (ctx.vault and ctx.staging):
-        return [line(bs.FAIL, "droits · console : le coffre ou son compte de transit manque dans la configuration "
-                              "du poste (restore_staging_storage)")]
+        return [line(bs.FAIL, (
+            "Permissions · console: the vault or staging account is missing from the "
+            "workstation config (restore_staging_storage)"
+        ))]
     try:
         token = pair_token(ctx.env.get("AZURE_TENANT_ID", ""), cid, sec)
     except Exception as e:  # noqa: BLE001
-        return [line(bs.FAIL, f"droits · console : {bs.scrub(str(e))[:200]}")]
+        return [line(bs.FAIL, f"Permissions · console: {bs.scrub(str(e))[:200]}")]
     got = rr.restore_rights(token, rr.restore_scopes(ctx.sub, ctx.rg, ctx.target, ctx.vault_rg or ctx.rg,
                                                      ctx.vault, ctx.staging))
     if not got.get("readable"):
-        return [line(bs.WARN, f"droits · console : illisibles ({got.get('error')}) — le restore les relira")]
-    out = [line(bs.FAIL, f"droits · console : il manque {m['action']} sur {rr.RESTORE_SCOPE_NAMES.get(m['where'], m['where'])} "
-                         f"(rôle « {m['role']} », {OPERATIONS})") for m in got.get("missing") or []]
+        return [line(bs.WARN, f"Permissions · console: unreadable ({got.get('error')}) — restore checks them again")]
+    out = [line(bs.FAIL, f"Permissions · console: missing {m['action']} on {rr.RESTORE_SCOPE_NAMES.get(m['where'], m['where'])} (role “{m['role']}”, {OPERATIONS})") for m in got.get("missing") or []]
     if not got.get("run_command"):
-        out.append(line(bs.FAIL, f"droits · console : la neutralisation manque ({rr.RESTORE_RUN_COMMAND} sur la cible ; "
-                                 f"rôle « Eregion Glorfindel Restore Neutralize », {PRE_SEC17})"))
+        out.append(line(bs.FAIL, (
+            f"Permissions · console: missing neutralization permission ({rr.RESTORE_RUN_COMMAND} on the target, "
+            f"role “Eregion Glorfindel Restore Neutralize”, {PRE_SEC17})"
+        )))
     if not out:
-        out.append(line(bs.OK, "droits · console : le restore (coffre, VM, compte de transit) et la neutralisation"))
+        out.append(line(bs.OK, "Permissions · console: restore (vault, VM, staging account) and neutralization"))
     return out
 
 
 def _principal_rights(ctx: Context, who: str, module: str, needs: list) -> list:
     oid = bs.tf_output(module, "principal_id")
     if not bs.GUID.fullmatch(oid or ""):
-        return [line(bs.FAIL, f"droits · {who} : son identité ne se lit pas (terraform output principal_id d'infra/{module})")]
+        return [line(bs.FAIL, (
+            f"Permissions · {who}: cannot read its identity (terraform output principal_id in "
+            f"infra/{module})"
+        ))]
     assignments = bs.az_json(["role", "assignment", "list", "--assignee", oid, "--all", "--include-inherited"]) or []
     roles = role_permissions(assignments)
     scopes = ctx.scopes()
@@ -519,12 +542,12 @@ def _principal_rights(ctx: Context, who: str, module: str, needs: list) -> list:
     if missing:
         unread = any("/providers/microsoft.management/managementgroups/" in str(a.get("scope") or "").lower()
                      for a in assignments)
-        note = (" (une attribution à un groupe d'administration n'est pas lue : à vérifier à la main)"
+        note = (" (management group assignments are not included. Check them manually)"
                 if unread else "")
-        return [line(bs.FAIL, f"droits · {who} : pour {what}, il manque {', '.join(actions)}{note}")
+        return [line(bs.FAIL, f"Permissions · {who}: {what} requires {', '.join(actions)}{note}")
                 for what, actions in missing.items()]
     said = ", ".join(dict.fromkeys(w for w, _, _ in needs))
-    return [line(bs.OK, f"droits · {who} : {said}")]
+    return [line(bs.OK, f"Permissions · {who}: {said}")]
 
 
 def check_h0_rights(ctx: Context) -> list:
@@ -541,25 +564,25 @@ def check_drifts(ctx: Context) -> list:
     found = bs.az_json(["role", "definition", "list", "--name", RESTORE_ROLE, "--custom-role-only", "true"]) or []
     role = next((d for d in found if str(d.get("roleName") or "") == RESTORE_ROLE), None)
     if role is None:
-        out.append(line(bs.WARN, f"dérive : le rôle « {RESTORE_ROLE} » est absent du tenant"))
+        out.append(line(bs.WARN, f"Drift: role “{RESTORE_ROLE}” is missing from the tenant"))
     elif action_held(list(role.get("permissions") or []), RESTORE_RUN_COMMAND):
-        out.append(line(bs.WARN, f"dérive : le rôle « {RESTORE_ROLE} » du tenant porte encore {RESTORE_RUN_COMMAND} "
-                                 f"(d'avant SEC17) — {PRE_SEC17}"))
+        out.append(line(bs.WARN, f"Drift: tenant role “{RESTORE_ROLE}” still grants {RESTORE_RUN_COMMAND} (pre-SEC17) — {PRE_SEC17}"))
     else:
-        out.append(line(bs.OK, f"dérive : le rôle « {RESTORE_ROLE} » sans Run Command (SEC17)"))
+        out.append(line(bs.OK, f"Drift: role “{RESTORE_ROLE}” has no Run Command permission (SEC17)"))
     cid = (ctx.env.get("EREGION_CONSOLE_AZURE_CLIENT_ID") or "").strip()
     if not cid or not ctx.staging:
-        out.append(line(bs.FAIL, f"dérive : « {STAGING_ROLE} » ne se vérifie pas (paire de la console ou compte "
-                                 "de transit absent)"))
+        out.append(line(bs.FAIL, f"Drift: cannot check “{STAGING_ROLE}” (console credential pair or staging account missing)"))
         return out
     mine = bs.az_json(["role", "assignment", "list", "--assignee", cid, "--all"]) or []
     staging = ctx.scopes()["staging"].lower()
     if any(str(a.get("roleDefinitionName") or "") == STAGING_ROLE and str(a.get("scope") or "").rstrip("/").lower() == staging
            for a in mine):
-        out.append(line(bs.OK, f"dérive : « {STAGING_ROLE} » attribué à la console sur le compte de transit"))
+        out.append(line(bs.OK, f"Drift: “{STAGING_ROLE}” assigned to the console on the staging account"))
     else:
-        out.append(line(bs.FAIL, f"dérive : « {STAGING_ROLE} » n'est pas attribué à la console sur le compte de transit "
-                                 f"{ctx.staging} — le restore serait refusé (LinkedAuthorizationFailed) ; {OPERATIONS}"))
+        out.append(line(bs.FAIL, (
+            f"Drift: “{STAGING_ROLE}” is not assigned to the console on staging account {ctx.staging}. Restore "
+            f"would fail (LinkedAuthorizationFailed) — {OPERATIONS}"
+        )))
     return out
 
 
@@ -573,10 +596,10 @@ def _safe(check, ctx: Context) -> list:
         return check(ctx)
     except Exception as e:  # noqa: BLE001 — a check that breaks is a ✗, never a success
         name = check.__name__.removeprefix("check_").replace("_", " ")
-        return [line(bs.FAIL, f"{name} : illisible ({type(e).__name__}: {bs.scrub(str(e))[:200]})")]
+        return [line(bs.FAIL, f"{name}: unreadable ({type(e).__name__}: {bs.scrub(str(e))[:200]})")]
 
 
-H0_UNPINNED = "Imladris : sa clé d'hôte n'est pas vérifiée par son empreinte (HOST_SSH_FINGERPRINT) : rien n'est envoyé"
+H0_UNPINNED = "Imladris: host key fingerprint not verified (HOST_SSH_FINGERPRINT): nothing sent"
 # What reaches Imladris by ssh: none of it without its host key verified (the make targets included). Through
 # make, `bench-preflight` waits on `imladris-known` (SEC-C): without HOST_SSH_FINGERPRINT it does not start,
 # and the options are always pinned. This check stays for the script run by hand with options of its own,
@@ -593,16 +616,16 @@ def preflight(ctx: Context) -> list:
         if h0_pinned or check.__name__ not in H0_CHECKS:
             lines += _safe(check, ctx)
     if not ctx.sub:
-        lines.append(line(bs.FAIL, "la cible : AZURE_SUBSCRIPTION_ID vide (.envrc)"))
+        lines.append(line(bs.FAIL, "Target: AZURE_SUBSCRIPTION_ID is empty (.envrc)"))
         return lines
     try:
         resolve_vault(ctx)
     except Exception as e:  # noqa: BLE001
-        lines.append(line(bs.FAIL, f"la configuration du poste : illisible ({type(e).__name__})"))
+        lines.append(line(bs.FAIL, f"Workstation config: unreadable ({type(e).__name__})"))
     located = _safe(locate_target, ctx)
     lines += located
     if not ctx.rg:
-        lines.append(line(bs.FAIL, "les contrôles de la cible : sautés, sa VM ne se trouve pas"))
+        lines.append(line(bs.FAIL, "Target checks: skipped because the VM could not be located"))
         return lines
     for check in TARGET_CHECKS:
         if h0_pinned or check.__name__ not in H0_CHECKS:
@@ -612,10 +635,10 @@ def preflight(ctx: Context) -> list:
 
 def render(target: str, lines: list) -> tuple[str, int]:
     n = {m: sum(1 for mk, _ in lines if mk == m) for m in (bs.OK, bs.WARN, bs.FAIL)}
-    out = [f"Préflight du banc — {target}"]
+    out = [f"Bench preflight — {target}"]
     out += [f"  {mark} {text}" for mark, text in lines]
-    verdict = ("le run peut partir" if not n[bs.FAIL] else "le run ne part pas : lever chaque ✗ d'abord")
-    out.append(f"Verdict : {n[bs.FAIL]} ✗, {n[bs.WARN]} ⚠, {n[bs.OK]} ✓ — {verdict}")
+    verdict = ("the run can proceed" if not n[bs.FAIL] else "the run is blocked until every ✗ is resolved")
+    out.append(f"Verdict: {n[bs.FAIL]} ✗, {n[bs.WARN]} ⚠, {n[bs.OK]} ✓ — {verdict}")
     return "\n".join(bs.scrub(x) for x in out), 1 if n[bs.FAIL] else 0
 
 
@@ -629,7 +652,7 @@ def main(argv: list[str] | None = None, env: dict | None = None, now: datetime |
     args = p.parse_args(argv)
     target = args.target.strip().lower()
     if not bs.VM_NAME.fullmatch(target):
-        print("TARGET invalide : le nom d'une VM du banc", file=sys.stderr)
+        print("Invalid TARGET: enter the name of a bench VM", file=sys.stderr)
         return 2
     ctx = Context(target, env, now or datetime.now(timezone.utc), args.point_max_h, args.config)
     text, code = render(target, preflight(ctx))

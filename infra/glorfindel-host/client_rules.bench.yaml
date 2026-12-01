@@ -275,3 +275,55 @@ rules:
                   and tostring(Syscall[0]) matches regex @' key="user_emulation"'
                   and tostring(Execve[0]) matches regex @'^ *type=EXECVE msg=audit\([0-9]+\.[0-9]+:[0-9]+\): argc=4 a0="(/usr/bin/)?sudo" a1="-n" a2="journalctl" a3="--vacuum-time=14d"$')))
       | project TimeGenerated, Computer, _ResourceId, AuditEvent, Syscall, Execve
+
+  # entra-credential-added-dir-tenant (TEN2, #857) : la détection d'annuaire au banc est ADDITIVE
+  # (décision du Driver, 2ᵉ relecture 5.5), PAS une copie override. La règle livrée
+  # `entra-credential-added` (RID2/#844, ajout d'un identifiant à une application / un principal de
+  # service, lue dans AuditLogs — T1098.001) reste INTACTE et lit le tenant RÉEL. Cette règle-ci, au
+  # nom propre, est une règle du client NOUVELLE (rule_layers._put rend « added » pour un nom
+  # nouveau — jamais de `base_sha256`, elle ne copie rien) : elle lit le workspace d'audit du TENANT
+  # DÉDIÉ via le backend dédié de TEN3 (#1387, glorfindel/dedicated_backends.py), que la watch
+  # interroge par Lighthouse. Règle de plan de contrôle / d'identité : jamais une carte de VM sur ce
+  # backend (conforme à TEN3). Un éventuel GUID dans la requête irait par `env_guids` (CAN2), jamais
+  # dans ce fichier (repo public). Sa requête est la même détection que la livrée ; seul le backend
+  # (donc le tenant lu) change.
+  - name: entra-credential-added-dir-tenant
+    title: "Entra ID credential added (dedicated tenant)"
+    description: >
+      A credential (secret, certificate, federated identity) added to an application or a service
+      principal IN THE DEDICATED TENANT — T1098.001 (Account Manipulation: Additional Cloud
+      Credentials). The bench's ADDITIVE detection (TEN2): the shipped rule of the same object reads
+      the real tenant; this one reads the dedicated tenant's audit workspace (dir_tenant backend),
+      never a VM card. Threshold: every successful add; a removal is not a finding.
+    enabled: true
+    source: azure_entra
+    ttp: T1098.001
+    assets: [auto]
+    interval_s: 120
+    expected_latency_s: 1800
+    monitoring_backend: dir_tenant
+    query: |
+      AuditLogs
+      | where TimeGenerated > ago(1h)
+      | where OperationName has_any ("Add service principal", "Certificates and secrets management", "Update application")
+      | where Result =~ "success"
+      | mv-apply Target = TargetResources on (
+          where tostring(Target.type) in~ ("Application", "ServicePrincipal")
+          | extend TargetName = tostring(Target.displayName), TargetId = tostring(Target.id),
+                   TargetType = tostring(Target.type), Props = Target.modifiedProperties)
+      | mv-apply Prop = Props on (
+          where tostring(Prop.displayName) in~ ("KeyDescription", "FederatedIdentityCredentials")
+          | extend NewSet = parse_json(tostring(Prop.newValue)), OldSet = parse_json(tostring(Prop.oldValue)))
+      // No old value (a first credential): an empty array — set_difference on a non-array
+      // would silence the row.
+      | extend OldSet = iff(isnull(array_length(OldSet)), dynamic([]), OldSet)
+      | extend Added = set_difference(NewSet, OldSet)
+      | where array_length(Added) > 0
+      // One row per operation and target.
+      | summarize arg_max(TimeGenerated, *) by CorrelationId, TargetId
+      | project TimeGenerated, EntraKind = "credential", EntraOperation = OperationName,
+                EventId = strcat(CorrelationId, "|", TargetId), Result,
+                ActorName = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName)),
+                ActorId = coalesce(tostring(InitiatedBy.user.id), tostring(InitiatedBy.app.servicePrincipalId)),
+                ActorAppId = tostring(InitiatedBy.app.appId), ActorIp = tostring(InitiatedBy.user.ipAddress),
+                TargetName, TargetId, TargetType, CredentialAdded = tostring(Added), CorrelationId

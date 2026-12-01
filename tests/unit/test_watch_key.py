@@ -139,7 +139,7 @@ def test_the_command_gives_the_public_key_and_its_fingerprint_never_the_private_
     assert res.exit_code == 0, res.output
     signer = watch_key.load_or_create()
     assert f"export EREGION_WATCH_KEY={watch_key.public_text(signer.public)}" in res.output
-    assert f"empreinte : {signer.fingerprint}" in res.output
+    assert f"fingerprint: {signer.fingerprint}" in res.output
     raw = (tmp_path / "watch-key" / watch_key.KEY_FILE).read_bytes()
     import base64
     assert base64.b64encode(raw).decode() not in res.output and raw.hex() not in res.output

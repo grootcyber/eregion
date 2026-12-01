@@ -496,7 +496,7 @@ def test_pending_one_card_unreadable_never_hides_the_next(monkeypatch):
     result, out = _pending(monkeypatch, [_card("bad00001-aaaa", timestamp="not a moment"),
                                          _card("good0002-bbbb")])
     assert result.exit_code == 0, result.output
-    assert "Carte bad00001 illisible" in out and "glorfindel ack good0002-bbbb" in out
+    assert "Card bad00001 unreadable" in out and "glorfindel ack good0002-bbbb" in out
 
 
 def test_the_control_pending_at_normal_values(monkeypatch):

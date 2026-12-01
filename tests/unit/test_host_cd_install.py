@@ -159,19 +159,19 @@ def test_a_failed_gesture_stops_the_installation_there(tmp_path, fail, done):
 def test_without_the_webhook_nothing_reaches_imladris(tmp_path):
     res, calls, _ = _install(tmp_path, webhook=False)
     assert res.returncode != 0 and calls == []
-    assert "EREGION_DISCORD_WEBHOOK_DEPLOY manque" in res.stderr
+    assert "EREGION_DISCORD_WEBHOOK_DEPLOY missing" in res.stderr
 
 
 def test_without_a_vm_the_target_says_so_and_nothing_goes(tmp_path):
     res, calls, _ = _install(tmp_path, ip="")
     assert res.returncode != 0 and calls == []
-    assert "Pas de VM : make imladris-up d'abord" in res.stdout
+    assert "No VM: run make imladris-up first" in res.stdout
 
 
 def test_without_its_fingerprint_nothing_reaches_imladris(tmp_path):
     res, calls, _ = _install(tmp_path, "HOST_SSH_FINGERPRINT=")
     assert res.returncode != 0 and calls == []
-    assert "HOST_SSH_FINGERPRINT requis" in res.stderr
+    assert "HOST_SSH_FINGERPRINT is required" in res.stderr
 
 
 # ── The script run alone: what it checks of what the Makefile, not owned, passes it ──────────────
@@ -269,7 +269,7 @@ def test_the_script_copies_its_own_list_never_another(tmp_path, files):
     """scp copies by base name: the Makefile's list, not owned, is checked against the script's own."""
     res, calls = _script(tmp_path, CD_FILES=files)
     assert res.returncode != 0 and calls == []
-    assert "CD_FILES n'est pas la liste des fichiers du CD" in res.stderr
+    assert "CD_FILES does not match the CD file list" in res.stderr
 
 
 def test_the_same_list_spaced_otherwise_goes(tmp_path):
@@ -281,14 +281,14 @@ def test_the_same_list_spaced_otherwise_goes(tmp_path):
 
 @pytest.mark.parametrize("given, said", [
     # « user@address » is ssh's last word before the command: a user that starts with « - » is an option.
-    ({"HOST_USER": "-oProxyCommand=sh"}, "HOST_USER n'est pas"),
-    ({"HOST_USER": "Glorfindel"}, "HOST_USER n'est pas"),
-    ({"HOST_USER": "glorfindel@other"}, "HOST_USER n'est pas"),
-    ({"HOST_USER": "op user"}, "HOST_USER n'est pas"),
-    ({"HOST_IP": "-oProxyCommand=sh"}, "HOST_IP n'est pas"),
-    ({"HOST_IP": "imladris.example"}, "HOST_IP n'est pas"),
-    ({"HOST_IP": "192.0.2.10 -oProxyCommand=sh"}, "HOST_IP n'est pas"),
-    ({"HOST_IP": "192.0.2"}, "HOST_IP n'est pas"),
+    ({"HOST_USER": "-oProxyCommand=sh"}, "HOST_USER is not a Unix username"),
+    ({"HOST_USER": "Glorfindel"}, "HOST_USER is not a Unix username"),
+    ({"HOST_USER": "glorfindel@other"}, "HOST_USER is not a Unix username"),
+    ({"HOST_USER": "op user"}, "HOST_USER is not a Unix username"),
+    ({"HOST_IP": "-oProxyCommand=sh"}, "HOST_IP is not an IPv4 address"),
+    ({"HOST_IP": "imladris.example"}, "HOST_IP is not an IPv4 address"),
+    ({"HOST_IP": "192.0.2.10 -oProxyCommand=sh"}, "HOST_IP is not an IPv4 address"),
+    ({"HOST_IP": "192.0.2"}, "HOST_IP is not an IPv4 address"),
 ])
 def test_the_script_takes_an_address_and_a_user_never_an_option(tmp_path, given, said):
     res, calls = _script(tmp_path, **given)
@@ -305,7 +305,7 @@ def test_the_address_and_users_the_makefile_computes_go(tmp_path, user, ip):
 @pytest.mark.parametrize("name", ["HOST_USER", "SSH_OPTS", "CD_FILES"])
 def test_the_script_without_a_value_refuses(tmp_path, name):
     res, calls = _script(tmp_path, **{name: ""})
-    assert res.returncode != 0 and calls == [] and f"{name} manque" in res.stderr
+    assert res.returncode != 0 and calls == [] and f"{name} is missing" in res.stderr
 
 
 # ── The target: the key checked, then the call — nothing else ────────────────────────────────────

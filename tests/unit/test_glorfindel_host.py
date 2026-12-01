@@ -481,14 +481,14 @@ def test_a_local_model_without_the_analysis_key_is_said_not_refused(tmp_path, mo
     _never_target_env(monkeypatch)                     # NT1: the list given, nothing else said
     host_env.main(str(tmp_path / "a.env"))
     err = capsys.readouterr().err
-    assert "ANTHROPIC_API_KEY" in err and "rapports de campagne" in err
+    assert "ANTHROPIC_API_KEY" in err and "campaign reports" in err.lower()
     assert "ANTHROPIC_API_KEY" not in (tmp_path / "a.env").read_text(encoding="utf-8")
     # A local analysis model is said too: the analysis never passes the base URL, it would call
     # the watch's container (analysis/campaign_report.py, analysis/triage.py).
     monkeypatch.setenv("EREGION_ANALYSIS_MODEL", "ollama/qwen3")
     host_env.main(str(tmp_path / "b.env"))
     err = capsys.readouterr().err
-    assert "modèle local" in err and _BASE in err and "rapports de campagne" in err
+    assert "is local" in err and _BASE in err and "campaign reports" in err.lower()
     # A provider's model with its key: nothing to say.
     monkeypatch.setenv("EREGION_ANALYSIS_MODEL", "openai/gpt-4o")
     monkeypatch.setenv("OPENAI_API_KEY", "fake-key")
@@ -726,8 +726,8 @@ def test_host_env_says_a_missing_never_target_variable_and_still_writes(tmp_path
     assert host_env.main(str(tmp_path / "a.env")) == 0
     err = capsys.readouterr().err
     for name, source in NEVER_TARGET_SOURCES.items():
-        assert f"{name} vide" in err and source in err, name
-    assert "étape de l'humain" in err
+        assert f"{name} is empty" in err and source in err, name
+    assert "requires human execution" in err
     _never_target_env(monkeypatch)
     assert host_env.main(str(tmp_path / "b.env")) == 0
     assert capsys.readouterr().err == ""
@@ -756,11 +756,11 @@ def test_check_says_a_missing_never_target_variable_without_refusing(tmp_path, c
     path.write_text("EREGION_CONSOLE_TOKEN=fake-token\nANTHROPIC_API_KEY=fake-key\n" + lines, encoding="utf-8")
     assert host_env.check(str(path)) == 0
     err = capsys.readouterr().err
-    assert {name for name in NEVER_TARGET_ENV if f"{name} vide" in err} == said
+    assert {name for name in NEVER_TARGET_ENV if f"{name} is empty" in err} == said
     # The executor's client id empty (not enabled: nothing to do) is information, not a warning.
     executor = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"
     assert err.count("⚠") == len(said - {executor})       # nothing else said: no typo seen
-    assert (f"ℹ {executor} vide" in err) is (executor in said)
+    assert (f"ℹ {executor} is empty" in err) is (executor in said)
     for name in said:
         assert NEVER_TARGET_SOURCES[name] in err, name
     assert "fake-" not in err
@@ -776,8 +776,8 @@ def test_check_says_an_entry_that_is_no_object_id_never_its_value(tmp_path, caps
                     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n", encoding="utf-8")
     assert host_env.check(str(path)) == 0
     err = capsys.readouterr().err
-    assert "EREGION_PROTECTED_IDENTITIES porte 1 entrée(s) qui ne sont pas des object ids" in err
-    assert "illisible" in err and NEVER_TARGET_SOURCES["EREGION_PROTECTED_IDENTITIES"] in err
+    assert "EREGION_PROTECTED_IDENTITIES contains 1 entries that are not object IDs" in err
+    assert "cannot read" in err and NEVER_TARGET_SOURCES["EREGION_PROTECTED_IDENTITIES"] in err
     assert "fake-" not in err and H0_OID not in err
     assert "EREGION_OPERATOR_OBJECT_ID" not in err and "EREGION_IDENTITY_EXECUTOR_CLIENT_ID" not in err
 
@@ -825,7 +825,7 @@ def test_check_says_a_canary_appid_that_is_no_guid_never_its_value(tmp_path, cap
                     f"EREGION_RULE_CANARY_APPID={value}\n", encoding="utf-8")
     assert host_env.check(str(path)) == 0                      # never refused
     err = capsys.readouterr().err
-    assert ("EREGION_RULE_CANARY_APPID n'est pas un GUID" in err) is said
+    assert ("EREGION_RULE_CANARY_APPID is not a GUID" in err) is said
     assert "fake-" not in err and (not value or value not in err)
 
 
@@ -863,7 +863,7 @@ def test_check_refuses_an_msi_principal_that_is_no_object_id_never_its_value(tmp
         said = str(exc.value)
         assert "EREGION_ENTRA_MSI_ACTOR_ID is no object id" in said and value not in said
         # The way back is the README's step that writes the id by the shell — never a command that prints it.
-        assert "« Le principal Managed Service Identity (MID1) »" in said and "az ad sp list --filter" in said
+        assert "“Le principal Managed Service Identity (MID1)”" in said and "az ad sp list --filter" in said
         assert "az ad sp show" not in said
     else:
         assert host_env.check(str(path)) == 0
@@ -916,7 +916,7 @@ def test_check_refuses_an_orodruin_identity_that_is_no_object_id_never_its_value
             host_env.check(str(path))
         said = str(exc.value)
         assert "EREGION_ORODRUIN_PRINCIPAL_ID is no object id" in said and value not in said
-        assert "« L'identité d'Orodruin (SLF2) »" in said
+        assert "“L'identité d'Orodruin (SLF2)”" in said
     else:
         assert host_env.check(str(path)) == 0
         assert "EREGION_ORODRUIN_PRINCIPAL_ID" not in capsys.readouterr().err
@@ -1083,7 +1083,7 @@ def test_host_env_warns_when_nobody_may_press_the_buttons(tmp_path, monkeypatch,
     monkeypatch.setenv("DISCORD_BOT_TOKEN", "bot")
     _never_target_env(monkeypatch)                     # NT1: the list given, nothing else said
     host_env.main(str(tmp_path / "a.env"))
-    assert "fermé par défaut" in capsys.readouterr().err
+    assert "fail closed" in capsys.readouterr().err
     monkeypatch.setenv("DISCORD_ALLOWED_USERS", "111")
     host_env.main(str(tmp_path / "b.env"))
     assert capsys.readouterr().err == ""

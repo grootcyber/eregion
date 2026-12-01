@@ -92,7 +92,7 @@ dépôt) ; les chiffres sont aussi sur #665.
   coupure des sessions, 304,2 s sous la quarantaine. La confiance de l'isolement : 75 % (82 % le 09/11).
 - **La restauration** : `restore_time` de 25 min 14 s, du point de 08:29:59 (le point propre de
   l'étape 2, au niveau du coffre, le plus récent avant T0). Le job Azure seul a duré 917 s. La
-  neutralisation a été faite avant (« ✓ Run Command neutralisée avant le restore »).
+  neutralisation a été faite avant (« ✓ Run Command neutralized before restore »).
 - **Au sens du README** (la détection, puis l'isolement, puis `restore_time`, sans le temps des
   décisions humaines) : 141,6 + 19,5 + 1514 = 1675,1 s, soit 27 min 55 s. Le 09/11 : environ
   33 min 57 ; le 09/06, sur l'ancienne architecture : 21 min 29 s.
@@ -176,11 +176,11 @@ déclarée le refuse.
   repliée comme REC1 la replie, les valeurs de `IN_PLACE_TYPES`, une seule source ; et le disque OS
   actuel de la VM a été créé pendant le job, au plus 10 min après sa fin (`az vm show --query
   storageProfile.osDisk.managedDisk.id`, puis `az disk show --query timeCreated`, sous Reader). Faute
-  de l'une, le restore est « non prouvé en place » : un ✗ qui le dit, et qui dit quoi faire — si `make
+  de l'une, le restore est « In-place restore unverified » : un ✗ qui le dit, et qui dit quoi faire — si `make
   bench-restore` vient de réussir, lire le sac du job (`az backup job show … --query
   properties.extendedInfo.propertyBag`) et le disque OS, puis le signaler ; un « Restore disks » ou une
   nouvelle VM faits à la main, restaurer en place. Quand le repli sur la création suit des restores
-  refusés, le ✗ de « restore d'abord » dit leur motif. Un restore en cours, une liste qui ne remonte
+  refusés, le ✗ de « Restore first » dit leur motif. Un restore en cours, une liste qui ne remonte
   pas jusqu'au dernier restore, une lecture en échec : un ✗.
   Pour Orodruin, une ligne de son journal répond à une seule Run Command, la plus proche qui la suit :
   une Run Command sans ligne à elle (un envoi du journal perdu, une reprise sur `Conflict`) est
@@ -200,13 +200,13 @@ déclarée le refuse.
   console ou du bot n'écrit ni cycle (`_debug.jsonl`) ni `manual_actions.jsonl` ; la console ne la note
   que quand une page lit le reçu final, le bot ne note que son Revert. Le filet : l'isolation lance
   toujours la coupure des sessions, une Run Command d'Imladris qu'aucun cycle vérifié n'explique, donc
-  comptée destructive par « restore d'abord » ; et une levée manquée laisse la quarantaine ouverte,
+  comptée destructive par « Restore first » ; et une levée manquée laisse la quarantaine ouverte,
   ce qui refuse le point. Le point pris par la route 📸 est rejugé, ses quarantaines relues.
 
 ### Le point de restauration propre : depuis Imladris
 
 **Vérifié et pris par `make bench-run`** (BNC3b, #770) : une fois la demande confirmée (le nom tapé,
-« o »), il lit le point le plus récent de gondolin, celui que le restore prendra. Il le garde s'il est
+« y »), il lit le point le plus récent de gondolin, celui que le restore prendra. Il le garde s'il est
 **pris après son dernier restore** (les jobs du coffre ; une liste qui ne remonte pas jusqu'à lui le
 refuse) et **hors de toute quarantaine**, sur tous les runs : les isolations de la watch (exécutées,
 vérifiées ou partielles), de la console et du bot, et leurs levées, lues sur Imladris par
@@ -267,8 +267,8 @@ commande. Le point à la demande est gardé 30 jours (`glorfindel/providers/azur
   gondolin.
 - **`--before` est obligatoire sur le poste.** Sans lui, la commande prend le moment de la carte en
   attente de la VM ; mais les cartes sont sur Imladris, pas sur le poste. Elle refuse alors, avant tout
-  appel à Azure (`glorfindel/cli.py:2287-2312`). *Vérifié à blanc* : « Moment de l'attaque inconnu
-  pour vm-celebrimbor-gondolin : aucune carte en attente de cette VM n'en donne un ». On lui donne
+  appel à Azure (`glorfindel/cli.py:2287-2312`). *Vérifié à blanc* : « Unknown attack time for
+  vm-celebrimbor-gondolin: no pending card for this VM provides one ». On lui donne
   le moment noté juste après le point propre (`AVANT`, étape 2) : le point le plus récent avant
   lui est celui-là. Un instantané qu'Imladris prendrait seul après l'isolement est postérieur, donc écarté.
 - **La neutralisation (SEC17)** se fait sur gondolin, par le principal qui restaure, avant
@@ -286,7 +286,7 @@ par la watch d'Imladris ; la 0.5.8, en service quand la page a été écrite, ne
 porte (CHANGELOG). Depuis le poste :
 
 ```zsh
-make imladris-status               # « référence déployée : <ref> (<sha>) »
+make imladris-status               # “deployed reference: <ref> (<sha>)”
 SHA=<le sha affiché>
 git fetch -q origin && git cat-file -e ${SHA}:glorfindel/recovery_watch.py && print -r -- "avec REC1" || print -r -- "sans REC1"
 ```
@@ -631,7 +631,7 @@ seule (`occurrences`). Compter les instantanés pris pendant le run.
 
 **En une commande (MOB1)** : `make bench-restore TARGET=vm-celebrimbor-gondolin RUN=<run_id> [DRY_RUN=1]`, dans un terminal, fait ce qui suit — la
 paire de la console exigée, `--before` le T0 du run (`runs/bench/<run_id>.json`, que `make bench-report` écrit ;
-`BEFORE=${AVANT}` pour le point de l'étape 2), `--keep-isolated`, le nom de la VM tapé, l'essai à blanc, puis « [o/N] »
+`BEFORE=${AVANT}` pour le point de l'étape 2), `--keep-isolated`, le nom de la VM tapé, l'essai à blanc, puis « [y/N] »
 (`scripts/bench_restore.py`, [le guide](demarrer/mobile.md)). Le restore fini, il suit la levée d'Imladris (étape 7),
 en lecture, 30 min au plus, puis compose le rapport du run (étape 8, BNC3a). Avec `BEFORE=` sans `RUN=`, aucun run
 n'est nommé : pas de rapport. Le prérequis du poste et le job du coffre, ci-dessous, restent
@@ -682,7 +682,7 @@ Azure (**non vérifiée**) :
 - « Using pre-attack recovery point: … », qui doit être le point de l'étape 2 ;
 - « Still restoring… », minute par minute ;
 - « ✓ Restore complete. restore_time: … » : **le noter** ;
-- « ✓ Run Command neutralisée avant le restore » ;
+- « ✓ Run Command neutralized before restore » ;
 - « --keep-isolated: VM stays isolated. » (`cli.py:1490-1518`).
 
 La VM est désallouée, ses disques remplacés, puis redémarrée. Elle reste isolée : le NSG est sur
@@ -709,7 +709,7 @@ place : la noter dans l'issue avec sa raison, puis suivre la suite de cette éta
 
 **Sans REC1 (0.5.8)**, ou après une telle carte : la levée humaine, ci-dessous.
 
-**Si la sortie disait « ⚠ Run Command non neutralisée »**, ne pas lever. Le disque restauré a pu
+**Si la sortie disait « ⚠ Run Command was not neutralized before restore »**, ne pas lever. Le disque restauré a pu
 rejouer le chiffrement au démarrage. Le lire d'abord, avec ton `az login` :
 
 ```zsh
@@ -798,8 +798,8 @@ part. Le calcul à la main reste en annexe, pour un dépannage (« Annexe B »).
 reste à faire**). Ce jour-là, `make bench-run` composait le rapport 7 s après la détection : il ne
 montrait ni l'isolement ni le cycle `isolate_vm`, et disait à tort « une action retenue, ou une
 recommandation ». Le cycle a été écrit 5 min 22 s après la détection, la coupure des sessions
-comprise. Désormais, `bench-run` attend ce cycle. Sans lui, le rapport dit « le cycle de ce run n'est
-pas encore écrit ». Il fallait aussi le relancer à la main après la levée : `bench-restore` le fait seul.
+comprise. Désormais, `bench-run` attend ce cycle. Sans lui, le rapport dit « The run cycle has not been
+written on Imladris yet ». Il fallait aussi le relancer à la main après la levée : `bench-restore` le fait seul.
 Les jobs du coffre se lisaient avec `--end-date` à la date du jour, qui exclut ceux du jour : le rapport
 montrait la sauvegarde de la veille comme « point de restauration pris », sans le point de l'étape 2 ni
 le job du restore. La borne est maintenant le lendemain (`job_end_date`). Le `restore_time` de la CLI ne
@@ -830,7 +830,7 @@ Puis, sur Imladris :
 
 ```bash
 docker exec eregion-watch glorfindel list                                 # gondolin : ni ISOLATED ni BLOCKED
-docker exec eregion-war-room glorfindel reset vm-celebrimbor-gondolin --from-azure --dry-run   # « Aucune règle Glorfindel de vm-celebrimbor-gondolin sur ses NSG. »
+docker exec eregion-war-room glorfindel reset vm-celebrimbor-gondolin --from-azure --dry-run   # « No Glorfindel rules for vm-celebrimbor-gondolin on its NSGs. »
 docker exec eregion-watch glorfindel pending                              # les cartes de l'exercice jugées ou acquittées
 exit
 ```
@@ -911,7 +911,7 @@ regarder de plus près. Ces sorties-là affichent des identifiants : ne pas les 
 
 ```zsh
 source .envrc
-make imladris-status               # « ✓ référence déployée : v<la release publiée> », les trois conteneurs ✓, aucune erreur
+make imladris-status               # “✓ deployed reference: v<published release>”, les trois conteneurs ✓, aucune erreur
 make imladris-cd-status            # actif : ne publie aucune release pendant la session (ou make imladris-cd-disable)
 docker ps --no-trunc --format '{{.Names}}\t{{.Image}}\t{{.Label "com.docker.compose.service"}}\t{{.Command}}'
                                    # aucun "glorfindel watch …" ni service watch d'eregion-glorfindel :

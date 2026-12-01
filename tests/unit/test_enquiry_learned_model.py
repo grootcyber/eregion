@@ -106,11 +106,37 @@ def test_any_other_value_is_refused_at_the_start(raw):
             interrupteur.verifier({**env, interrupteur.SWITCH: mode})
 
 
-def test_the_start_says_it_in_loop_only_and_fixed_stays_silent():
+def test_the_start_says_learned_has_no_effect_in_fixed():
     on = {interrupteur.LEARNED_SWITCH: "on"}
-    assert interrupteur.verifier({**on, interrupteur.SWITCH: "fixed"}) == ""
-    assert "the learned states shown to the model" in interrupteur.verifier({**on, interrupteur.SWITCH: "loop"})
-    assert "learned" not in interrupteur.verifier({interrupteur.SWITCH: "loop"})
+    assert interrupteur.verifier({**on, interrupteur.SWITCH: "fixed"}) == (
+        "GLORFINDEL_ENQUIRY_LEARNED=on: no effect in fixed mode")
+    assert interrupteur.verifier({interrupteur.SWITCH: "fixed"}) == ""
+
+
+def test_the_loop_start_is_entirely_in_english(monkeypatch, capsys):
+    from rich.console import Console
+
+    monkeypatch.setenv(interrupteur.SWITCH, "loop")
+    monkeypatch.setenv(interrupteur.LEARNED_SWITCH, "on")
+    interrupteur.refuser(Console(width=240))
+    line = ("Enquiry: GLORFINDEL_ENQUIRY=loop: the enquiry loop allows up to 4 model-selected reads within "
+            "30 s, with the sheet's required reads first")
+    assert capsys.readouterr().out == f"{line} · GLORFINDEL_ENQUIRY_LEARNED=on: the learned states shown to the model\n"
+    monkeypatch.setenv(interrupteur.LEARNED_SWITCH, "off")
+    interrupteur.refuser(Console(width=240))
+    assert capsys.readouterr().out == f"{line}\n"
+
+
+def test_the_learned_refusal_has_a_neutral_title_and_names_the_variable(monkeypatch, capsys):
+    from rich.console import Console
+
+    monkeypatch.setenv(interrupteur.LEARNED_SWITCH, "yes")
+    with pytest.raises(SystemExit) as exc:
+        interrupteur.refuser(Console(width=240))
+    assert exc.value.code == 2
+    title, detail = capsys.readouterr().out.splitlines()
+    assert title == "Enquiry configuration refused — the watch cannot start."
+    assert detail.startswith("GLORFINDEL_ENQUIRY_LEARNED='yes' refused:")
 
 
 # ── 2. Off: the seed, to the byte, nothing of the store read ──────────────────────────────────────

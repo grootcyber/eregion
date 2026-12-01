@@ -137,7 +137,9 @@ def test_the_environment_s_subscription_is_masked_even_bare():
 _MASKERS = {"glorfindel/cli.py": None, "glorfindel/bot.py": None, "glorfindel/tui.py": None,
             "glorfindel/vm_notices.py": {"_short", "_shown"},
             "glorfindel/escalations.py": {"_action_words", "card_payload"},   # JUG2c: `_notify`'s message
-            "glorfindel/restore_executor.py": {"_masked"}}   # FS1g: its receipts, never what the model sees
+            "glorfindel/restore_executor.py": {"_masked"},   # FS1g: its receipts, never what the model sees
+            # WTH1: the bot's threads, out of bot.py — a thread's name, a thread of before renamed.
+            "glorfindel/bot_threads.py": {"_thread_name", "_renamed_if_it_names_a_subscription"}}
 
 
 def test_only_the_cli_masks_never_what_the_model_sees():
@@ -226,7 +228,7 @@ def test_a_refusal_is_said_without_the_subscription(monkeypatch, recorded):
     _connector(monkeypatch, observed_actors=unreadable)
     monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: None)
     out = _run(["door", VM])
-    assert out.exit_code != 0 and "la porte ne se lit pas" in out.output, out.output
+    assert out.exit_code != 0 and "Cannot read the gate" in out.output, out.output
     _clean(out.output)
 
     # A refusal whose own text carries the id (another restore running on it): masked by the boundary.
@@ -234,7 +236,7 @@ def test_a_refusal_is_said_without_the_subscription(monkeypatch, recorded):
     monkeypatch.setattr(cli, "_backup_vault_from_config", lambda v: ("rsv-example", "rg-backup", "stexample"))
     monkeypatch.setattr("glorfindel.jobs.restore_in_progress", lambda vm: f"un restore tourne déjà sur {VM}")
     busy = _run(["restore", VM, "--before", "2026-10-29T07:30:00Z", "--yes"])
-    assert busy.exit_code != 0 and "Restore refusé : un restore tourne déjà sur vm-example-01" in busy.output, \
+    assert busy.exit_code != 0 and "Restore refused: un restore tourne déjà sur vm-example-01" in busy.output, \
         busy.output
     _clean(busy.output)
 
@@ -250,7 +252,7 @@ def test_door_says_its_scopes_and_errors_without_the_subscription(monkeypatch, r
     monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: None)
     out = _run(["door", VM])
     assert out.exit_code == 0, out.output
-    assert f"sur groupe {RG}" in out.output
+    assert f"on groupe {RG}" in out.output
     _clean(out.output)
     raw = _run(["door", VM, "--json"])                  # the facts as JSON keep the ids: asked for
     assert raw.exit_code == 0 and VM in raw.output
@@ -263,9 +265,9 @@ def test_two_vms_of_one_name_are_said_by_their_group_never_their_ids(monkeypatch
     out = _run(["release", "vm-example-01", "--yes"])
     assert out.exit_code != 0 and "several VMs have this name" in out.output, out.output
     said = " ".join(out.output.split())
-    assert f"vm-example-01 (groupe {RG}), abonnement n°1" in said
-    assert f"vm-example-01 (groupe {RG}), abonnement n°2" in said
-    assert f"vm-example-01 (groupe {RG_B})" in said and "glorfindel list --ids" in said
+    assert f"vm-example-01 (group {RG}), subscription #1" in said
+    assert f"vm-example-01 (group {RG}), subscription #2" in said
+    assert f"vm-example-01 (group {RG_B})" in said and "glorfindel list --ids" in said
     _clean(out.output)
     full = _run(["release", VM, "--dry-run"])            # the full id is still taken
     assert full.exit_code == 0, full.output
@@ -327,7 +329,7 @@ def test_release_says_the_vm_by_its_name_and_group(monkeypatch, recorded):
     _connector(monkeypatch, release_isolation=lambda rid: {"status": "released", "nsg": NSG, "vm": rid})
     monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
     dry = _run(["release", VM, "--dry-run"])
-    assert dry.exit_code == 0 and f"Resource : vm-example-01 (groupe {RG})" in dry.output, dry.output
+    assert dry.exit_code == 0 and f"Resource : vm-example-01 (group {RG})" in dry.output, dry.output
     _clean(dry.output)
     out = _run(["release", VM, "--yes"])
     assert out.exit_code == 0 and "Isolation released" in out.output, out.output
@@ -339,7 +341,7 @@ def test_a_partial_release_says_what_stays_without_the_subscription(monkeypatch,
     _connector(monkeypatch, release_isolation=lambda rid: {"status": "release_partial", "failed": [FORBIDDEN]})
     monkeypatch.setattr("glorfindel.gestures.release_needed", lambda c, rid: True)
     out = _run(["release", VM, "--yes"])
-    assert out.exit_code == 2 and "partiellement levée" in out.output, out.output
+    assert out.exit_code == 2 and "partially released" in out.output, out.output
     _clean(out.output)
 
 
@@ -349,7 +351,7 @@ def test_unblock_says_the_vm_and_its_rules_without_the_subscription(monkeypatch,
     out = _run(["unblock", "203.0.113.5", VM, "--yes"])
     assert out.exit_code == 0, out.output
     said = " ".join(out.output.split())
-    assert f"Resource : vm-example-01 (groupe {RG})" in said
+    assert f"Resource : vm-example-01 (group {RG})" in said
     assert f"nsg-a/glorfindel-block-203-0-113-5 (groupe {RG})" in said
     _clean(out.output)
     assert recorded[-1][1] == VM
@@ -371,7 +373,7 @@ def test_snapshot_says_the_vm_and_the_vault_by_their_names(monkeypatch, recorded
     out = _run(["snapshot", VM, *args])
     assert out.exit_code == 0, out.output
     said = " ".join(out.output.split())
-    assert f"Resource : vm-example-01 (groupe {RG})" in said and "Vault : rsv-example" in said
+    assert f"Resource : vm-example-01 (group {RG})" in said and "Vault : rsv-example" in said
     if args == ["--yes"]:
         assert "glorfindel jobs vm-example-01 --refresh" in said
     if args == ["--yes", "--wait"]:
@@ -418,7 +420,7 @@ def test_list_says_each_vm_by_its_name_and_group_and_the_ids_when_asked(monkeypa
     out = _run(["list"])
     assert out.exit_code == 0, out.output
     said = " ".join(out.output.split())
-    assert f"vm-example-01 (groupe {RG})" in said and "open sessions not cut" in said
+    assert f"vm-example-01 (group {RG})" in said and "open sessions not cut" in said
     for hint in (f"glorfindel release {RG}/vm-example-01 --yes",          # <groupe>/<nom> (MSK3b)
                  f"glorfindel unblock 203.0.113.5 {RG}/vm-example-01 --yes",
                  f"glorfindel reset {RG}/vm-example-01 --yes"):
@@ -472,7 +474,7 @@ def test_list_never_suggests_a_name_two_vms_hold(monkeypatch):
     said = " ".join(out.output.split())
     assert "glorfindel release vm-example-01 --yes" not in said
     assert f"glorfindel release {RG}/vm-example-01 --yes" in said and f"release {RG_B}/" not in said
-    assert f"vm-example-01 (groupe {RG_B})" in said
+    assert f"vm-example-01 (group {RG_B})" in said
     _clean(out.output)
 
 

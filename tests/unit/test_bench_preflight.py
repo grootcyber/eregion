@@ -246,14 +246,14 @@ def _world(tmp_path, *, point_age_h: float = 50, restore_role=None, staging_assi
     w.rules = [
         bw.rule("make", ["imladris-status"],
                 "== Azure\n  ✓ vm-celebrimbor-gondolin running\n"
-                f"== VM {bw.H0_IP}\n  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
-                "  ✓ watch    eregion-watch      running depuis 2026-11-09T08:00:00\n"
-                "  ✓ console  eregion-war-room   running depuis 2026-11-09T08:00:00\n"
-                "  ✓ bot      eregion-bot        running depuis 2026-11-09T08:00:00\n"
-                "  ✓ découverte : heartbeat 4 assets\n",
+                f"== VM {bw.H0_IP}\n  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
+                "  ✓ watch    eregion-watch      running since 2026-11-09T08:00:00\n"
+                "  ✓ console  eregion-war-room   running since 2026-11-09T08:00:00\n"
+                "  ✓ bot      eregion-bot        running since 2026-11-09T08:00:00\n"
+                "  ✓ discovery: heartbeat 4 assets\n",
                 err=f"  ✓ Clé d'hôte de {bw.H0_IP} vérifiée par son empreinte\n"),
         bw.rule("make", ["imladris-cd-status"],
-                "  tourne : v0.5.8 (0123456789ab), image sha256:00\n  dernière release : v0.5.8\n  timer : enabled\n"),
+                "  running: v0.5.8 (0123456789ab), image sha256:00\n  latest release: v0.5.8\n  timer : enabled\n"),
         bw.rule("make", ["orodruin-known"]),
         bw.rule("docker", ["ps", "--no-trunc", bp.PS_FORMAT],
                 "eregion-annatar-shell\teregion-annatar\t\t\"bash --init-file /root/.annatar/.bashrc\"\n"),
@@ -323,17 +323,17 @@ def test_the_0911_bench_is_stopped_before_the_attack(tmp_path, monkeypatch):
     code, out, err = _preflight(w, arm_0911(), monkeypatch)
     assert code == 1, out + err
     fails, warns = _marked(out, bs.FAIL), _marked(out, bs.WARN)
-    assert ("droits · console : il manque Microsoft.Storage/storageAccounts/listKeys/action sur le compte de transit "
-            "(Microsoft.Storage/storageAccounts) (rôle « Eregion Glorfindel Restore Staging », "
-            "docs/operations.md, « Identités Azure »)") in fails
-    assert any(f.startswith("dérive : « Eregion Glorfindel Restore Staging » n'est pas attribué à la console")
+    assert ("Permissions · console: missing Microsoft.Storage/storageAccounts/listKeys/action on le compte de transit "
+            "(Microsoft.Storage/storageAccounts) (role “Eregion Glorfindel Restore Staging”, "
+            "docs/operations.md, “Identités Azure”)") in fails
+    assert any(f.startswith("Drift: “Eregion Glorfindel Restore Staging” is not assigned to the console")
                for f in fails)
-    assert any(x.startswith("dérive : le rôle « Eregion Glorfindel Restore » du tenant porte encore "
-                            "Microsoft.Compute/virtualMachines/runCommand/action (d'avant SEC17)") for x in warns)
-    assert any(x.startswith("le point de restauration : le plus récent il y a 50 h 0 min 0 s (seuil 24 h) — trop vieux")
+    assert any(x.startswith("Drift: tenant role “Eregion Glorfindel Restore” still grants "
+                            "Microsoft.Compute/virtualMachines/runCommand/action (pre-SEC17)") for x in warns)
+    assert any(x.startswith("Restore point: latest was 50 h 0 min 0 s ago (limit 24 h) — too old")
                for x in warns)
     assert len(fails) == 2, fails
-    assert out.splitlines()[-1].startswith("Verdict : 2 ✗, 2 ⚠, ")
+    assert out.splitlines()[-1].startswith("Verdict: 2 ✗, 2 ⚠, ")
 
 
 def test_a_bench_in_order_lets_the_run_go(tmp_path, monkeypatch):
@@ -343,17 +343,17 @@ def test_a_bench_in_order_lets_the_run_go(tmp_path, monkeypatch):
     assert code == 0, out + err
     assert _marked(out, bs.FAIL) == [] and _marked(out, bs.WARN) == [], out
     oks = _marked(out, bs.OK)
-    for said in ("Imladris : v0.5.8 (0123456789ab) déployée", "Imladris : watch, console et bot en marche",
-                 "le poste : aucune watch locale", "son mode sur Imladris : non_disruptive",
-                 "la quarantaine : prête (préparation ready)",
-                 "droits · console : le restore (coffre, VM, compte de transit) et la neutralisation",
-                 "droits · Imladris : l'isolement, la coupure, le point de restauration, la lecture du journal",
-                 "droits · Orodruin : l'attaque",
-                 "dérive : « Eregion Glorfindel Restore Staging » attribué à la console sur le compte de transit"):
+    for said in ("Imladris: deployed v0.5.8 (0123456789ab)", "Imladris: watch, console and bot running",
+                 "Workstation: no local watch", "Target mode on Imladris: non_disruptive",
+                 "Quarantine: ready (readiness ready)",
+                 "Permissions · console: restore (vault, VM, staging account) and neutralization",
+                 "Permissions · Imladris: isolation, session drain, restore point, log reads",
+                 "Permissions · Orodruin: attack",
+                 "Drift: “Eregion Glorfindel Restore Staging” assigned to the console on the staging account"):
         assert said in oks, (said, out)
-    assert any(o.startswith("Orodruin : armé, plafond max_duration_s=3600, max_injections=10") for o in oks)
-    assert any(o.startswith("les paires · console: secret valid until") for o in oks)
-    assert out.splitlines()[-1].endswith("le run peut partir")
+    assert any(o.startswith("Orodruin: armed, cap max_duration_s=3600, max_injections=10") for o in oks)
+    assert any(o.startswith("Credential pairs · console: secret valid until") for o in oks)
+    assert out.splitlines()[-1].endswith("the run can proceed")
 
 
 def test_an_absent_console_pair_is_a_failure(tmp_path, monkeypatch):
@@ -362,30 +362,30 @@ def test_an_absent_console_pair_is_a_failure(tmp_path, monkeypatch):
     code, out, _ = _preflight(w, arm, monkeypatch, EREGION_CONSOLE_AZURE_CLIENT_ID="", EREGION_CONSOLE_AZURE_CLIENT_SECRET="")
     assert code == 1
     fails = _marked(out, bs.FAIL)
-    assert any(f.startswith("les paires : celle de la console est absente ou incomplète") for f in fails)
-    assert "droits · console : sa paire absente, rien n'est lu" in fails
+    assert any(f.startswith("Credential pairs: the console pair is missing or incomplete") for f in fails)
+    assert "Permissions · console: credential pair missing, no checks run" in fails
     assert arm.posted == [] and arm.asked == []
 
 
 def test_the_console_s_secret_on_its_service_principal_is_seen_with_its_days_left(tmp_path, monkeypatch):
-    """PAIR1 (#736), the bench of 12/11: « ⚠ les paires · console : aucun secret lu sur son application »
+    """PAIR1 (#736), the bench of 12/11: « ⚠ Credential pairs · console : aucun secret lu sur son application »
     beside « ✓ droits · console », read under the same pair. Its secret was on its service principal:
     seen now, its days left, where it lives."""
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert ("les paires · console: secret valid until 2026-12-06 (26 d), on its service principal"
+    assert ("Credential pairs · console: secret valid until 2026-12-06 (26 d), on its service principal"
             in _marked(out, bs.OK)), out
-    assert "les paires · bot: secret valid until 2027-01-08 (60 d), on its application" in _marked(out, bs.OK)
+    assert "Credential pairs · bot: secret valid until 2027-01-08 (60 d), on its application" in _marked(out, bs.OK)
     assert "no secret" not in out
     asked = [c for c in w.calls() if c[:3] == ["az", "ad", "sp"] or c[:3] == ["az", "ad", "app"]]
     assert sorted(c[3] for c in asked) == ["show"] * 4
 
 
 @pytest.mark.parametrize("held, said", [
-    ({"app": [], "sp": []}, "les paires · console: no secret nor certificate, neither on its application nor on its "
+    ({"app": [], "sp": []}, "Credential pairs · console: no secret nor certificate, neither on its application nor on its "
                             "service principal — the pair cannot connect"),
-    ({"app": [], "sp": "fail"}, "les paires · console: end date unreadable on its service principal "
+    ({"app": [], "sp": "fail"}, "Credential pairs · console: end date unreadable on its service principal "
                                 "(ERROR: Resource '<id>' does not exist or one of its queried reference-property "
                                 "objects are not present.)"),
 ])
@@ -413,8 +413,8 @@ def test_h0_s_rights_read_wildcards_and_not_actions(tmp_path, monkeypatch):
         "Wide Compute", 81, ["Microsoft.Compute/virtualMachines/*"])))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("droits · Imladris")]
-    assert fails == ["droits · Imladris : pour l'isolement, il manque Microsoft.Network/networkSecurityGroups/securityRules/delete"]
+    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("Permissions · Imladris")]
+    assert fails == ["Permissions · Imladris: isolation requires Microsoft.Network/networkSecurityGroups/securityRules/delete"]
 
 
 def test_the_staging_role_on_the_group_is_not_the_staging_account_s(tmp_path, monkeypatch):
@@ -427,10 +427,10 @@ def test_the_staging_role_on_the_group_is_not_the_staging_account_s(tmp_path, mo
         _assign("Eregion Glorfindel Restore Staging", RG_SCOPE, 4)]))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    assert [f for f in _marked(out, bs.FAIL) if f.startswith("dérive")] == [
-        "dérive : « Eregion Glorfindel Restore Staging » n'est pas attribué à la console sur le compte de transit "
-        "stcelebrimborstaging — le restore serait refusé (LinkedAuthorizationFailed) ; docs/operations.md, "
-        "« Identités Azure »"]
+    assert [f for f in _marked(out, bs.FAIL) if f.startswith("Drift")] == [
+        "Drift: “Eregion Glorfindel Restore Staging” is not assigned to the console on staging account "
+        "stcelebrimborstaging. Restore would fail (LinkedAuthorizationFailed) — docs/operations.md, "
+        "“Identités Azure”"]
 
 
 def test_orodruin_deallocated_is_a_warning_and_its_contract_is_never_published(tmp_path, monkeypatch):
@@ -438,7 +438,7 @@ def test_orodruin_deallocated_is_a_warning_and_its_contract_is_never_published(t
     w.rules.insert(0, bw.rule("az", ["get-instance-view", bw.ORO_VM], ["PowerState/deallocated"]))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0
-    assert any(x.startswith("Orodruin : deallocated — son contrat se lit une fois démarrée") for x in _marked(out, bs.WARN))
+    assert any(x.startswith("Orodruin: deallocated — start it with make orodruin-start") for x in _marked(out, bs.WARN))
     assert not [c for c in w.calls() if c[0] == "ssh" and any(bw.ORO_IP in a for a in c)]
     # running, the contract is read by check(), never by `python -m eregion_core.orodruin` (it publishes)
     w2 = _world(tmp_path / "b", point_age_h=3, staging_assigned=True)
@@ -456,15 +456,15 @@ def test_a_local_watch_and_a_held_mode_are_failures(tmp_path, monkeypatch):
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
     fails = _marked(out, bs.FAIL)
-    assert any(f.startswith("le poste : une watch locale tourne (eregion-watch)") for f in fails)
-    assert any(f.startswith("son mode sur Imladris : non_disruptive configuré, retenu en human_only (not_ready)") for f in fails)
-    assert "la quarantaine : préparation not_ready" in fails
+    assert any(f.startswith("Workstation: a local watch is running (eregion-watch)") for f in fails)
+    assert any(f.startswith("Target mode on Imladris: configured as non_disruptive, held at human_only (not_ready)") for f in fails)
+    assert "Quarantine: readiness not_ready" in fails
 
 
 def test_no_identifier_leaves_the_preflight(tmp_path, monkeypatch):
     w = _world(tmp_path)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              f"== VM {bw.H0_IP}\n  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
+                              f"== VM {bw.H0_IP}\n  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               "  ✓ bot      eregion-bot  running\n"
                               f"  ✗ sauvegarde {bw.VM} Failed par {bw.HUMAN_UPN} sur {bw.RID} ({bw.H0_OID}) "
@@ -472,7 +472,7 @@ def test_no_identifier_leaves_the_preflight(tmp_path, monkeypatch):
     code, out, err = _preflight(w, arm_0911(), monkeypatch)
     assert code == 1
     assert leaks(out + err) == [], leaks(out + err)
-    assert any(f.startswith(f"Imladris : sauvegarde {bw.VM} Failed par <upn> sur <ressource> (<id>) depuis <ip>")
+    assert any(f.startswith(f"Imladris: sauvegarde {bw.VM} Failed par <upn> sur <resource> (<id>) depuis <ip>")
                for f in _marked(out, bs.FAIL))
     # the console's secret went to the token endpoint's body only
     assert all(bw.SECRET not in " ".join(c) for c in w.calls())
@@ -481,18 +481,19 @@ def test_no_identifier_leaves_the_preflight(tmp_path, monkeypatch):
 def test_a_target_that_is_not_a_vm_name_is_refused_before_anything(tmp_path, monkeypatch):
     w = _world(tmp_path)
     code, out, err = _preflight(w, arm_0911(), monkeypatch, "--target", "$(id)")
-    assert code == 2 and w.calls() == [] and "TARGET invalide" in err
+    assert code == 2 and w.calls() == [] and "Invalid TARGET" in err
 
 
+@pytest.mark.parametrize("label", ["deployed reference:", "référence déployée :"])
 @pytest.mark.parametrize("ref,mark", [("✓", bs.OK), ("⚠", bs.WARN)])
-def test_the_deployed_reference_keeps_its_mark(tmp_path, monkeypatch, ref, mark):
+def test_the_deployed_reference_keeps_its_mark(tmp_path, monkeypatch, ref, mark, label):
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              f"  {ref} référence déployée : v0.5.8 (0123456789ab)\n"
+                              f"  {ref} {label} v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               "  ✓ bot      eregion-bot  running\n"))
     _, out, _ = _preflight(w, arm_in_order(), monkeypatch)
-    assert "Imladris : v0.5.8 (0123456789ab) déployée" in _marked(out, mark)
+    assert "Imladris: deployed v0.5.8 (0123456789ab)" in _marked(out, mark)
 
 
 # ── the review's findings (BNC1, round 1) ──────────────────────────────────────
@@ -501,18 +502,18 @@ _IN_ORDER = dict(point_age_h=3, staging_assigned=True,
                  restore_role=json.loads((ROOT / "infra/identities/glorfindel-restore.json").read_text())["Actions"])
 
 
-@pytest.mark.parametrize("said", ["console : pas de réponse", "console : jeton refusé, ou réponse inattendue"])
+@pytest.mark.parametrize("said", ["console: no response", "console: token rejected or unexpected response"])
 def test_a_silent_console_stops_the_run(tmp_path, monkeypatch, said):
     """The containers' lines are said apart; the console's own ✗ (no answer, its token refused) is not
     one of them: it stays a failure."""
     w = _world(tmp_path, **_IN_ORDER)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              "  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
+                              "  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               f"  ✓ bot      eregion-bot  running\n  ✗ {said}\n"))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    assert f"Imladris : {said}" in _marked(out, bs.FAIL)
+    assert f"Imladris: {said}" in _marked(out, bs.FAIL)
 
 
 def test_a_tenant_that_is_not_a_guid_is_refused_before_any_request(tmp_path, monkeypatch):
@@ -520,7 +521,7 @@ def test_a_tenant_that_is_not_a_guid_is_refused_before_any_request(tmp_path, mon
     arm = arm_in_order()
     code, out, _ = _preflight(w, arm, monkeypatch, AZURE_TENANT_ID="contoso.example.com")
     assert code == 1 and arm.posted == []
-    assert "droits · console : AZURE_TENANT_ID vide ou invalide (l'id du tenant, un GUID)" in _marked(out, bs.FAIL)
+    assert "Permissions · console: AZURE_TENANT_ID is empty or invalid (the tenant ID must be a GUID)" in _marked(out, bs.FAIL)
     assert "contoso" not in out
 
 
@@ -530,9 +531,9 @@ def test_a_management_group_assignment_is_said_unread(tmp_path, monkeypatch):
                                                  _assign("Eregion Glorfindel Response", mg, 5)])
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("droits · Imladris")]
-    assert fails and all(f.endswith("(une attribution à un groupe d'administration n'est pas lue : à vérifier "
-                                    "à la main)") for f in fails)
+    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("Permissions · Imladris")]
+    assert fails and all(f.endswith("(management group assignments are not included. "
+                                    "Check them manually)") for f in fails)
 
 
 H0_TARGETS = ("imladris-status", "imladris-cd-status")
@@ -552,9 +553,9 @@ def test_an_unpinned_host_key_sends_nothing_to_orodruin_nor_h0(tmp_path, monkeyp
                               BENCH_H0_SSH=h0_ssh)
     assert code == 1
     fails = _marked(out, bs.FAIL)
-    assert "Orodruin : sa clé d'hôte n'est pas épinglée (StrictHostKeyChecking=yes) : rien n'est envoyé" in fails
-    assert [f for f in fails if f.startswith(("Imladris", "la cible sur Imladris"))] == [
-        "Imladris : sa clé d'hôte n'est pas vérifiée par son empreinte (HOST_SSH_FINGERPRINT) : rien n'est envoyé"]
+    assert "Orodruin: host key not pinned (StrictHostKeyChecking=yes): nothing sent" in fails
+    assert [f for f in fails if f.startswith(("Imladris", "Target on Imladris"))] == [
+        "Imladris: host key fingerprint not verified (HOST_SSH_FINGERPRINT): nothing sent"]
     assert not [c for c in w.calls() if c[0] == "ssh"]
     assert not [c for c in w.calls() if c[0] == "make" and any(t in c for t in H0_TARGETS)]
 
@@ -585,7 +586,7 @@ def test_an_autonomous_mode_as_configured_is_the_run_s_mode(tmp_path, monkeypatc
         "configured": "full_auto", "effective": "full_auto", "readiness": "ready", "quarantine_nsg": True}})
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out
-    assert "son mode sur Imladris : full_auto" in _marked(out, bs.OK)
+    assert "Target mode on Imladris: full_auto" in _marked(out, bs.OK)
 
 
 def test_ssh_s_warning_is_not_the_error_said():
@@ -606,7 +607,7 @@ def test_az_s_warning_and_its_indented_lines_are_skipped():
     res = bs.Result(1, "", "WARNING: \n    the warning, told on the line after\n    and on one more\n"
                            f"ERROR: (AuthorizationFailed) on /subscriptions/{bw.SUB}/resourceGroups/{bw.RG}\n")
     said = res.first_error()
-    assert said.startswith("ERROR: (AuthorizationFailed) on <ressource>"), said
+    assert said.startswith("ERROR: (AuthorizationFailed) on <resource>"), said
     assert not leaks(said)
 
 
@@ -617,10 +618,10 @@ def test_az_s_error_alone_on_its_line_says_the_next_one():
 
 @pytest.mark.parametrize("err, said", [
     ("WARNING: \n    only a warning, on the line after\n",
-     "code 1, rien que des avertissements : only a warning, on the line after"),
+     "Exit code 1 with warnings only: only a warning, on the line after"),
     ("WARNING: the type\nWarning: Permanently added 'x' (ED25519) to the list of known hosts.\n",
-     "code 1, rien que des avertissements : the type"),
-    ("WARNING: \n", "code 1, rien que des avertissements"),
+     "Exit code 1 with warnings only: the type"),
+    ("WARNING: \n", "Exit code 1 with warnings only"),
     ("", "code 1"),
 ])
 def test_only_warnings_are_said_so_never_an_empty_line(err, said):
@@ -628,14 +629,14 @@ def test_only_warnings_are_said_so_never_an_empty_line(err, said):
 
 
 def test_the_point_s_az_warning_is_not_the_error_the_preflight_says(tmp_path, monkeypatch):
-    """11/11: « point : illisible (RuntimeError: WARNING: ) » — the true error hidden behind az's
+    """11/11: « Restore point: unreadable (RuntimeError: WARNING: ) » — the true error hidden behind az's
     warning. The ✗ stays a ✗, and says the error."""
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     w.rules.insert(0, bw.rule("az", ["backup", "recoverypoint", "list"], rc=1, err=AZ_WARNING_THEN_ERROR))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1, out
     fails = _marked(out, bs.FAIL)
-    assert ("point : illisible (RuntimeError: ERROR: (BMSUserErrorContainerNameIncorrectFormat) Container name "
+    assert ("point: unreadable (RuntimeError: ERROR: (BMSUserErrorContainerNameIncorrectFormat) Container name "
             "is not in the correct format)") in fails, out
     assert not any("WARNING" in f for f in fails), out
 
@@ -652,7 +653,7 @@ def test_a_foreign_watcher_on_the_workstation_is_no_watch_of_eregion(tmp_path, m
     w.rules.insert(0, bw.rule("docker", ["ps", "--no-trunc", bp.PS_FORMAT],
                               FOREIGN + 'eregion-annatar-shell\teregion-annatar\t\t"bash"\n'))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
-    assert "le poste : aucune watch locale" in _marked(out, bs.OK), out
+    assert "Workstation: no local watch" in _marked(out, bs.OK), out
     assert code == 0, out
 
 
@@ -673,7 +674,7 @@ def test_a_watch_of_eregion_beside_a_foreign_watcher_is_a_failure(tmp_path, monk
     w.rules.insert(0, bw.rule("docker", ["ps", "--no-trunc", bp.PS_FORMAT], FOREIGN + ps))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1, out
-    assert f"le poste : une watch locale tourne ({watch}) : elle répondrait aussi — make glorfindel-stop" \
+    assert f"Workstation: a local watch is running ({watch}) and would also respond — run make glorfindel-stop" \
         in _marked(out, bs.FAIL), out
 
 
@@ -745,18 +746,18 @@ def test_the_point_s_container_is_read_whatever_the_id_s_case():
 
 
 @pytest.mark.parametrize("item, cause", [
-    ({k: v for k, v in ITEM.items() if k != "id"}, "l'id de l'item ne porte pas son conteneur"),
+    ({k: v for k, v in ITEM.items() if k != "id"}, "The item ID does not include its container"),
     ({**ITEM, "id": f"/subscriptions/{bw.SUB}/resourceGroups/{bw.RG}/providers/Microsoft.RecoveryServices/"
                     f"vaults/{bw.VAULT}/backupFabrics/Azure/protectedItems/{ITEM_NAME}"},
-     "l'id de l'item ne porte pas son conteneur"),
-    ({**ITEM, "id": ITEM["id"].rsplit("/", 1)[0] + "/"}, "l'id de l'item ne porte pas son conteneur et son nom"),
+     "The item ID does not include its container"),
+    ({**ITEM, "id": ITEM["id"].rsplit("/", 1)[0] + "/"}, "The item ID does not include its container and name"),
 ])
 def test_an_item_without_its_container_or_name_is_unreadable_never_a_fallback(tmp_path, monkeypatch, item, cause):
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     w.rules.insert(0, bw.rule("az", ["backup", "item", "list"], [item]))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1, out
-    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("le point de restauration : illisible")]
+    fails = [f for f in _marked(out, bs.FAIL) if f.startswith("Restore point: unreadable")]
     assert len(fails) == 1 and cause in fails[0], out
     assert not any("recoverypoint" in c for c in w.calls()), "a form not measured was tried"
 
@@ -764,7 +765,7 @@ def test_an_item_without_its_container_or_name_is_unreadable_never_a_fallback(tm
 def test_the_point_of_the_bench_in_order_is_read_by_the_measured_form(tmp_path, monkeypatch):
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
-    assert any(o.startswith("le point de restauration : le plus récent il y a") for o in _marked(out, bs.OK)), out
+    assert any(o.startswith("Restore point: latest was") for o in _marked(out, bs.OK)), out
     assert code == 0, out
 
 
@@ -791,8 +792,8 @@ def test_a_bench_in_order_is_calm_and_restored(tmp_path, monkeypatch):
     w = _world(tmp_path, **_IN_ORDER)
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert _lines_of(out, bs.OK, "le calme : vm-celebrimbor-gondolin démarrée il y a 3 h 0 min 0 s, aucune Run Command lue")
-    assert _lines_of(out, bs.OK, "restore d'abord : aucune Run Command destructive depuis son dernier restore (16:00:00 le 07/11)")
+    assert _lines_of(out, bs.OK, "Quiet period: vm-celebrimbor-gondolin started 3 h 0 min 0 s ago, no Run Command found")
+    assert _lines_of(out, bs.OK, "Restore first: no destructive Run Command since its last restore (2026-11-07 16:00:00 UTC)")
     activity = [c for c in w.calls() if "activity-log" in c]
     assert len(activity) == 1, "the activity log is read once, for both"
     assert "--max-events" in activity[0] and str(bh.MAX_EVENTS) in activity[0]
@@ -801,16 +802,16 @@ def test_a_bench_in_order_is_calm_and_restored(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("started, rcs, left", [
-    (timedelta(minutes=4), (), "il reste 6 min"),
-    (timedelta(hours=3), (("human", timedelta(minutes=2), timedelta(seconds=30)),), "il reste 9 min"),
-    (timedelta(minutes=8), (("human", timedelta(minutes=1), timedelta(seconds=0)),), "il reste 9 min"),
+    (timedelta(minutes=4), (), "6 min left"),
+    (timedelta(hours=3), (("human", timedelta(minutes=2), timedelta(seconds=30)),), "9 min left"),
+    (timedelta(minutes=8), (("human", timedelta(minutes=1), timedelta(seconds=0)),), "9 min left"),
 ])
 def test_the_calm_not_held_is_a_failure_that_says_the_minutes_left(tmp_path, monkeypatch, started, rcs, left):
     w = _world(tmp_path, **_IN_ORDER, activity=calm_activity(started, rcs))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (calm,) = _lines_of(out, bs.FAIL, "le calme : ")
-    assert left in calm and "un ✗, jamais une attente" in calm, calm
+    (calm,) = _lines_of(out, bs.FAIL, "Quiet period: ")
+    assert left in calm and "this check fails immediately" in calm, calm
 
 
 def test_a_run_command_still_running_breaks_the_calm(tmp_path, monkeypatch):
@@ -819,7 +820,7 @@ def test_a_run_command_still_running_breaks_the_calm(tmp_path, monkeypatch):
     w = _world(tmp_path, **_IN_ORDER, activity=ev)
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    assert _lines_of(out, bs.FAIL, "le calme : vm-celebrimbor-gondolin sa dernière Run Command il y a 0 s")
+    assert _lines_of(out, bs.FAIL, "Quiet period: vm-celebrimbor-gondolin last Run Command 0 s ago")
 
 
 def test_a_vm_not_running_is_not_calm(tmp_path, monkeypatch):
@@ -827,7 +828,7 @@ def test_a_vm_not_running_is_not_calm(tmp_path, monkeypatch):
     w.rules.insert(0, bw.rule("az", ["get-instance-view", bw.RID], ["PowerState/deallocated"]))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    assert _lines_of(out, bs.FAIL, "le calme : vm-celebrimbor-gondolin est deallocated")
+    assert _lines_of(out, bs.FAIL, "Quiet period: vm-celebrimbor-gondolin is deallocated")
 
 
 @pytest.mark.parametrize("how", ["fails", "cut"])
@@ -839,21 +840,21 @@ def test_an_activity_log_unread_or_cut_is_never_calm_nor_restored(tmp_path, monk
         monkeypatch.setattr(bh, "MAX_EVENTS", 2)
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    said = "la borne" if how == "cut" else "AuthorizationFailed"
-    (calm,) = _lines_of(out, bs.FAIL, "le calme : illisible")
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
+    said = "truncated at the limit" if how == "cut" else "AuthorizationFailed"
+    (calm,) = _lines_of(out, bs.FAIL, "Quiet period: unreadable")
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
     assert said in calm and said in first, out
-    assert not _lines_of(out, bs.OK, "le calme") and not _lines_of(out, bs.OK, "restore d'abord")
+    assert not _lines_of(out, bs.OK, "Quiet period") and not _lines_of(out, bs.OK, "Restore first")
 
 
-@pytest.mark.parametrize("who, said", [("human", "un humain"), ("console", "console"), ("unknown", "inconnu"),
+@pytest.mark.parametrize("who, said", [("human", "human"), ("console", "console"), ("unknown", "unknown"),
                                        ("orodruin", "Orodruin")])
 def test_a_run_command_since_the_last_restore_asks_for_a_restore_first(tmp_path, monkeypatch, who, said):
     """Every caller counts — Orodruin's run too, its technique unread (no channel here)."""
     w = _world(tmp_path, **_IN_ORDER, activity=calm_activity(rcs=((who, timedelta(hours=1), timedelta(seconds=20)),)))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command sur la VM depuis son dernier restore")
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: 1 Run Command operation(s) on the VM since its last restore")
     assert said in first and "make bench-restore" in first, first
 
 
@@ -862,7 +863,7 @@ def test_a_run_command_before_the_last_restore_is_settled(tmp_path, monkeypatch)
         rcs=(("orodruin", timedelta(days=3), timedelta(seconds=20)),)))
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert _lines_of(out, bs.OK, "restore d'abord : aucune Run Command destructive")
+    assert _lines_of(out, bs.OK, "Restore first: no destructive Run Command")
 
 
 def test_a_drain_of_imladris_at_a_verified_isolation_is_left_out(tmp_path, monkeypatch):
@@ -872,8 +873,8 @@ def test_a_drain_of_imladris_at_a_verified_isolation_is_left_out(tmp_path, monke
     _isolation_cycle(w, NOW - rc_ago + timedelta(seconds=2), action_s=3)
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    (ok,) = _lines_of(out, bs.OK, "restore d'abord : ")
-    assert "1 coupure(s) des sessions d'Imladris" in ok
+    (ok,) = _lines_of(out, bs.OK, "Restore first: ")
+    assert "1 Imladris session drain(s)" in ok
     reads = [c for c in w.calls() if c[0] == "ssh" and "history" in c[-1]]
     assert len(reads) == 1 and "--network none" in reads[0][-1]
 
@@ -896,29 +897,29 @@ def test_a_run_command_of_imladris_outside_a_drain_counts(tmp_path, monkeypatch,
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
     if case == "no_action_s":
-        (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
+        (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
         assert "action_s" in first
     elif case == "no_cycle":
         # no cycle file of the watch at all: a quarantine unread is no quarantine absent (BNC3b review)
-        (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
-        assert "aucun fichier de cycles" in first
+        (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
+        assert "No watch cycle files" in first
     else:
-        (first,) = _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command")
+        (first,) = _lines_of(out, bs.FAIL, "Restore first: 1 Run Command")
         assert "Imladris" in first
 
 
 @pytest.mark.parametrize("jobs, created, said", [
-    ([], "2026-07-01T09:00:00+00:00", "la liste ne remonte pas jusqu'à son dernier restore"),
-    ([], None, "la liste ne remonte pas jusqu'à son dernier restore"),
+    ([], "2026-07-01T09:00:00+00:00", "the list does not reach its last restore"),
+    ([], None, "the list does not reach its last restore"),
     ([{"name": "x", "properties": {"entityFriendlyName": bw.VM, "operation": "Restore", "status": "InProgress",
                                    "startTime": "2026-11-09T15:40:00+00:00", "endTime": None}}],
-     "2026-07-01T09:00:00+00:00", "un restore de la VM est en cours"),
+     "2026-07-01T09:00:00+00:00", "A restore of the VM is in progress"),
 ])
 def test_no_restore_read_within_the_horizon_is_a_failure(tmp_path, monkeypatch, jobs, created, said):
     w = _world(tmp_path, **_IN_ORDER, jobs=jobs, created=created)
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
     assert said in first, first
 
 
@@ -926,7 +927,7 @@ def test_a_vm_created_within_the_horizon_and_never_restored_is_read_from_its_cre
     w = _world(tmp_path, **_IN_ORDER, jobs=[], created=_at(days=20))
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert _lines_of(out, bs.OK, "restore d'abord : aucune Run Command destructive depuis sa création")
+    assert _lines_of(out, bs.OK, "Restore first: no destructive Run Command since its creation")
 
 
 def test_the_jobs_unread_ask_for_a_restore_first(tmp_path, monkeypatch):
@@ -934,7 +935,7 @@ def test_the_jobs_unread_ask_for_a_restore_first(tmp_path, monkeypatch):
     w.rules.insert(0, bw.rule("az", ["backup", "job", "list"], rc=1, err="ERROR: (Forbidden) no\n"))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
     assert "Forbidden" in first
 
 
@@ -968,11 +969,11 @@ def test_a_run_of_orodruin_is_left_out_only_when_its_technique_reads_as_non_dest
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     if held:
         assert code == 0, out + err
-        (ok,) = _lines_of(out, bs.OK, "restore d'abord : ")
-        assert "1 Run Command d'un run non destructif d'Orodruin" in ok
+        (ok,) = _lines_of(out, bs.OK, "Restore first: ")
+        assert "1 Run Command operation(s) from a non-destructive Orodruin run" in ok
     else:
         assert code == 1
-        assert _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command")
+        assert _lines_of(out, bs.FAIL, "Restore first: 1 Run Command")
     downloads = [c for c in w.calls() if c[:4] == ["az", "storage", "blob", "download"]]
     assert all("--auth-mode" in c and "login" in c for c in downloads)
     assert not [c for c in w.calls() if c[:3] == ["az", "storage", "blob"] and c[3] not in ("list", "download")]
@@ -983,23 +984,23 @@ def test_a_run_of_orodruin_is_left_out_only_when_its_technique_reads_as_non_dest
 # ── BNC3b, review round 1 ─────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("detail, disk, said", [
-    (RESTORE_DISKS, None, "son type est « Restore disks », pas « Replace disks »"),
-    (NEW_VM, None, "son type est « Create new virtual machine », pas « Replace disks »"),
-    ({"properties": {"operation": "Restore", "status": "Completed"}}, None, "son type est « non dit »"),
-    (IN_PLACE, NOW - timedelta(days=30), "le disque OS de la VM n'a pas été créé pendant le job"),
-    (IN_PLACE, "unread", "le disque OS de la VM ne se lit pas"),
+    (RESTORE_DISKS, None, "expected “Replace disks”, found “Restore disks”"),
+    (NEW_VM, None, "expected “Replace disks”, found “Create new virtual machine”"),
+    ({"properties": {"operation": "Restore", "status": "Completed"}}, None, "found “unspecified”"),
+    (IN_PLACE, NOW - timedelta(days=30), "the VM's OS disk was not created during the job"),
+    (IN_PLACE, "unread", "the VM's OS disk is unreadable"),
 ])
 def test_a_restore_not_proven_in_place_is_no_last_restore(tmp_path, monkeypatch, detail, disk, said):
-    """A « Restore disks », a new VM, or a restore whose type or whose new OS disk does not read, leaves
+    """A “Restore disks”, a new VM, or a restore whose type or whose new OS disk does not read, leaves
     the VM as it was: no anchor of « restore d'abord » — a ✗ that says what to do (read the job's bag
     when `make bench-restore` has just succeeded), never a ✓ (BNC3b review)."""
     w = _world(tmp_path, **_IN_ORDER, detail=detail,
                disk_created=None if disk == "unread" else disk or NOW - timedelta(days=2, minutes=10))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
-    assert "restore non prouvé en place" in first and said in first, first
-    assert "si make bench-restore vient de réussir, lire le sac du job" in first and "propertyBag" in first
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
+    assert "In-place restore unverified" in first and said in first, first
+    assert "if make bench-restore just succeeded, check and report the job's property bag" in first and "propertyBag" in first
     shows = [c for c in w.calls() if c[:4] == ["az", "backup", "job", "show"]]
     assert shows and all("-n" in c for c in shows)
 
@@ -1008,11 +1009,11 @@ def test_a_restore_in_place_is_the_last_restore(tmp_path, monkeypatch):
     w = _world(tmp_path, **_IN_ORDER)
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert _lines_of(out, bs.OK, "restore d'abord : aucune Run Command destructive depuis son dernier restore")
+    assert _lines_of(out, bs.OK, "Restore first: no destructive Run Command since its last restore")
 
 
 def test_an_older_restore_in_place_is_the_anchor_when_the_newest_is_not(tmp_path, monkeypatch):
-    """A « Restore disks » after an in-place restore left the VM as it was: the runs since the in-place
+    """A “Restore disks” after an in-place restore left the VM as it was: the runs since the in-place
     one count — here, a human's Run Command between the two."""
     jobs = restored_jobs() + [{"name": "00000000-0000-4000-8000-0000000000ac",
                                "properties": {"entityFriendlyName": bw.VM, "operation": "Restore",
@@ -1024,7 +1025,7 @@ def test_an_older_restore_in_place_is_the_anchor_when_the_newest_is_not(tmp_path
     w.rules.insert(0, bw.rule("az", ["backup", "job", "show", "00000000-0000-4000-8000-0000000000ac"], RESTORE_DISKS))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    assert _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command sur la VM depuis son dernier restore (16:00:00 le 07/11)")
+    assert _lines_of(out, bs.FAIL, "Restore first: 1 Run Command operation(s) on the VM since its last restore (2026-11-07 16:00:00 UTC)")
 
 
 @pytest.mark.parametrize("case", ["write", "restore"])
@@ -1038,8 +1039,8 @@ def test_a_write_or_a_restore_is_a_start_for_the_calm(tmp_path, monkeypatch, cas
                    activity=calm_activity(swapped=False) + swap(timedelta(minutes=4)))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (calm,) = _lines_of(out, bs.FAIL, "le calme : ")
-    assert "il reste" in calm, calm
+    (calm,) = _lines_of(out, bs.FAIL, "Quiet period: ")
+    assert "min left" in calm, calm
 
 
 def test_no_start_read_and_a_creation_unread_is_never_calm(tmp_path, monkeypatch):
@@ -1050,7 +1051,7 @@ def test_no_start_read_and_a_creation_unread_is_never_calm(tmp_path, monkeypatch
     w.rules.insert(0, bw.rule("az", ["vm", "show", bw.RID, "timeCreated"], rc=1, err="ERROR: (Forbidden) no\n"))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (calm,) = _lines_of(out, bs.FAIL, "le calme : illisible")
+    (calm,) = _lines_of(out, bs.FAIL, "Quiet period: unreadable")
     assert "timeCreated" in calm
 
 
@@ -1063,7 +1064,7 @@ def test_a_run_of_orodruin_without_its_own_journal_line_is_destructive(tmp_path,
     _channel(w, r2, "T1110.001")
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command")
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: 1 Run Command")
     assert "Orodruin" in first
     assert bs.hms((NOW - r1).timestamp()) in first
 
@@ -1080,7 +1081,7 @@ def test_a_restore_of_rst1_is_proven_in_place_by_the_measured_job_type(tmp_path,
     w = _world(tmp_path, **_IN_ORDER, detail=_detail("Replace disks", key))
     code, out, err = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 0, out + err
-    assert _lines_of(out, bs.OK, "restore d'abord : aucune Run Command destructive depuis son dernier restore")
+    assert _lines_of(out, bs.OK, "Restore first: no destructive Run Command since its last restore")
 
 
 def test_a_restore_of_another_vm_of_that_name_is_no_restore_of_this_one(tmp_path, monkeypatch):
@@ -1091,8 +1092,8 @@ def test_a_restore_of_another_vm_of_that_name_is_no_restore_of_this_one(tmp_path
     w = _world(tmp_path, **_IN_ORDER, jobs=jobs)
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : illisible")
-    assert "aucun restore de la VM lu" in first, first
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: unreadable")
+    assert "No VM restore found" in first, first
     assert not [c for c in w.calls() if c[:4] == ["az", "backup", "job", "show"]]
 
 
@@ -1103,6 +1104,45 @@ def test_the_creation_after_restores_not_proven_says_why(tmp_path, monkeypatch):
                activity=calm_activity(rcs=(("human", timedelta(hours=1), timedelta(seconds=20)),)))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
     assert code == 1
-    (first,) = _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command sur la VM depuis sa création")
-    assert "restore(s) non prouvé(s) en place" in first and "« Restore disks »" in first, first
+    (first,) = _lines_of(out, bs.FAIL, "Restore first: 1 Run Command operation(s) on the VM since its creation")
+    assert "In-place restore(s) unverified" in first and "“Restore disks”" in first, first
     assert "propertyBag" in first
+
+
+@pytest.mark.parametrize("label,value", [
+    ("deployed reference:", "unreadable"),
+    ("référence déployée :", "illisible"),
+])
+def test_an_unreadable_deployed_reference_is_reported_once(monkeypatch, label, value):
+    text = f"  ✗ {label} {value}\n"
+    monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+    failures = [message for mark, message in bp.check_h0(None) if mark == bs.FAIL]
+    assert len(failures) == 2
+    assert value in failures[0]
+
+
+@pytest.mark.parametrize("label", ["running:", "tourne :"])
+def test_cd_running_reference_is_read_in_both_languages(monkeypatch, label):
+    text = f"  {label} v0.5.8 (0123456789ab)\n  timer : enabled\n"
+    monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+    [(mark, message)] = bp.check_cd(None)
+    assert mark == bs.OK
+    assert "v0.5.8" in message
+
+
+@pytest.mark.parametrize("label,missing", [
+    ("latest release:", ("unreadable", "none")),
+    ("dernière release :", ("illisible", "aucune")),
+])
+def test_cd_latest_release_is_read_in_both_languages(monkeypatch, label, missing):
+    def check(tag):
+        text = f"  running: v0.5.8\n  {label} {tag}\n  timer : enabled\n"
+        monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+        [result] = bp.check_cd(None)
+        return result
+
+    mark, message = check("v0.5.9")
+    assert mark == bs.WARN
+    assert "v0.5.8" in message and "v0.5.9" in message
+    for value in ("v0.5.8", *missing):
+        assert check(value)[0] == bs.OK

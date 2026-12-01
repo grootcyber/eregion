@@ -60,8 +60,8 @@ MUTANTS = [
      ",$(error infra/glorfindel-host/ssh_opts.sh n'a rien rendu : rien ne part vers Imladris))\n",
      ",)\n"),
     ("M6582", "the maintainer's key path printed as it comes: -i -oProxyCommand=… reaches ssh (CDI2)", OPTS,
-     '    [ -z "$key" ] || plain_path "$key" || { echo "✗ ssh_opts.sh : HOST_SSH_KEY « $key » n\'est pas un chemin '
-     ': rien ne part vers Imladris" >&2; exit 1; }\n',
+     '    [ -z "$key" ] || plain_path "$key" || { echo "✗ ssh_opts.sh: HOST_SSH_KEY “$key” is not a valid path. '
+     'Nothing is sent to Imladris" >&2; exit 1; }\n',
      ""),
     ("M6583", "the host key's check writes the key nowhere: /dev/null taken for the dedicated known_hosts (CDI2)",
      KNOWN,

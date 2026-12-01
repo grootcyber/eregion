@@ -29,7 +29,8 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 
 - **Un modèle propose, le code décide.** Quatre endroits appellent un LLM : la décision de Glorfindel
   (`decide`), l'écriture d'une règle, le planificateur de campagne d'Annatar (facultatif) et l'IA
-  d'analyse (le rapport IA0, le tri IA1). Chacun rend un appel d'outil à schéma fixe ; le code le lit
+  d'analyse (le rapport IA0, le tri IA1) ; un cinquième derrière un interrupteur éteint par défaut,
+  l'enquête en `loop` (ENQ5b, §10.4), où le modèle choisit ses lectures. Chacun rend un appel d'outil à schéma fixe ; le code le lit
   défensivement, puis le juge. Aucun ne détecte, n'agit, ni ne vérifie (§1).
 - **La mémoire n'a pas de LLM.** Elle range les cycles dans ChromaDB, sous un modèle d'embedding
   local ; le texte cherché n'est qu'un gabarit, et MEM1 a mesuré que la distance ne fait pas mieux que
@@ -71,9 +72,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 
 ### 1.1 La chaîne de Glorfindel : le code et le modèle
 
-Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds seulement
-appellent un LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`). La
-mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
+Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds appellent un
+LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`) ; un troisième,
+`investigate`, seulement quand `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4 ; le schéma ci-dessous montre le
+défaut, `fixed`). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
 
 ```mermaid
 flowchart LR
@@ -167,6 +169,7 @@ flowchart LR
 |---|---|---|---|---|
 | La décision | `glorfindel/agent.py:1824` | `security_decision` (`agent.py:104-170`) | `DEFAULT_LLM_MODEL` | lecture défensive, gardes, mode, accord des tirages (§2.3) |
 | L'écriture d'une règle | `glorfindel/detection_authoring.py:339` | `propose_detection_rule` (`detection_authoring.py:165`) | le même | une proposition, jugée routable, approuvée par un humain (§3) |
+| L'enquête, l'interrupteur allumé (`GLORFINDEL_ENQUIRY=loop`, ENQ5b) | `glorfindel/enquiry/production.py:114` | `enquete` (`glorfindel/enquiry/message.py:28`) : une lecture par son id, ou la conclusion | celui de la décision | le catalogue fermé, N et T, les lectures obligatoires lancées par le code, les citations revues par `decide` (§10.4) |
 | Le plan d'une campagne | `annatar/campaign/planner.py:125` | `campaign_plan` (`planner.py:51-82`) | `DEFAULT_ANNATAR_MODEL` | filtre au catalogue, ordre et budget fixés par le code (§4) |
 | Le rapport IA0 | `analysis/campaign_report.py:1155` | `campaign_report` (`campaign_report.py:68-94`) | `DEFAULT_ANALYSIS_MODEL` | chaque affirmation vérifiée contre les runs qu'elle cite (§5) |
 | Le tri IA1 | `analysis/triage.py:504` | `campaign_triage` (`triage.py:435-462`) | le même | chaque entrée vérifiée, toute proposition `pending` (§5) |
@@ -174,7 +177,11 @@ flowchart LR
 | La mémoire, l'interrupteur allumé (`GLORFINDEL_MEMORY=cles`, MEM2) | `glorfindel/memory_keys.py:258-288` | aucun | aucun : une table SQLite, lue par clés et par date | les mêmes filtres, la technique dans les clés, le verdict humain dit et préféré (MEM2b, §6), sa cause dite (VRD1) |
 | L'index de l'IA d'analyse | `analysis/run_index.py:1-8` | aucun | aucun : une table SQLite, lue par clés (MEM3) | jamais la mémoire de Glorfindel (§5) |
 
-Gothmog, Orodruin, la console et le bot n'appellent aucun modèle. La console affiche seulement le nom
+Gothmog, Orodruin, la console et le bot n'appellent aucun modèle. **Le manuel public suit cette table**
+(MAN4, #1403) : son schéma d'ensemble et son flux « Inside Glorfindel » marquent un modèle là où une
+ligne de la table en nomme un (un modèle par défaut qui n'est pas « aucun »), et seulement là, chaque
+marque nommant le fichier de la colonne « Où » ; `tests/unit/test_manuel_flow.py` échoue sinon. Une
+ligne ajoutée ici, ou retirée, se reporte dans `docs/manuel/index.html` et `docs/manuel/flow.json`. La console affiche seulement le nom
 du modèle de Glorfindel (`eregion_console/api.py:1088-1090`).
 
 ### 1.3 Ce qui reste au code
@@ -1792,7 +1799,8 @@ Décidé par Jonathan le 30/11, sur les trois options recommandées (`enquete-ra
 **L'interrupteur, `GLORFINDEL_ENQUIRY_LEARNED`** (la watch seule, `host.env`, comme `GLORFINDEL_ENQUIRY`) : vide ou
 `off`, le défaut, **le modèle voit la graine, à l'octet**, et rien du magasin n'est lu (`MESSAGE_SHA256`
 d'ENQ6a, `USER_SHA256`, les empreintes de l'enquête : inchangés) ; `on`, en `loop` seulement, la fiche montrée
-porte ce que la base a appris. Toute autre valeur est refusée au démarrage : la watch ne démarre pas.
+porte ce que la base a appris. En `fixed`, la watch signale au démarrage que `on` est sans effet. Toute autre
+valeur bloque le démarrage et le détail du refus nomme la variable.
 
 **Ce que voit le modèle, allumé** — dans les deux messages, le tour de l'enquête (`message._fiche`) et `decide`
 (`decision._section_fiche`), la même chose :

@@ -18,8 +18,11 @@ destructive: false
 
 target:
   # La technique agit dans l'annuaire Entra ID (pas une ressource de groupe) : elle crée et
-  # détruit sa propre application et son service principal. Le tenant est pris dans l'environnement
-  # d'Orodruin armé (AZURE_TENANT_ID). Rien n'est touché sur l'utilisateur de test inscrit.
+  # détruit sa propre application et son service principal. Elle tourne dans le TENANT DÉDIÉ de
+  # test (TEN2, #857), jamais le tenant réel d'Orodruin : le tenant et le credential viennent de
+  # l'application native du tenant dédié (EREGION_STRATUS_DIR_TENANT / _DIR_CLIENT_*), délivrés hors
+  # du bac à sable ; l'identité managée d'Orodruin n'agit JAMAIS dans l'annuaire. Rien n'est touché
+  # sur l'utilisateur de test inscrit.
   type: entra_id
 
 detection:
@@ -42,7 +45,7 @@ detection:
       l'application avant détonation et après nettoyage.
     expected_indicators:
       - "AuditLogs : « Add service principal credentials » (Category=ApplicationManagement, OperationName=Add service principal credentials)"
-      - "InitiatedBy : l'identité d'Orodruin (l'appelant du plan d'annuaire)"
+      - "InitiatedBy : l'application native du tenant dédié (l'appelant du plan d'annuaire, jamais l'identité d'Orodruin — TEN2)"
       - "TargetResources : le service principal créé par la technique (application « Stratus Red Team sample application <corrélation> »)"
       - "Result : success"
     failure_candidates:

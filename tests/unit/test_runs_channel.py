@@ -441,7 +441,7 @@ def test_a_real_incident_s_restore_never_takes_the_channel_s_moment(tmp_path, mo
     card = {"first_seen": _iso(first), "source": "real"}
     got = restore_plan.proposed_moment(VM, card, runs_dir=runs)
     assert got["source"] == "card" and got["before"] == _iso(first)
-    assert "incident réel" in got["why"] and "le plus ancien des moments sûrs" in got["why"]
+    assert "real incident" in got["why"] and "earliest recorded time" in got["why"]
     assert restore_plan.proposed_moment(VM, {"first_seen": _iso(first)}, runs_dir=runs)["before"] == _iso(first)
     # A line dated before the first detection gives nothing either: the channel never names
     # the moment of a real incident, earlier or later.
@@ -455,7 +455,7 @@ def test_an_exercise_s_moment_is_its_run_s_and_never_after_its_first_detection(t
     first, isolated, runs = _incident(tmp_path, monkeypatch)
     other = {"first_seen": _iso(first), "source": "exercise", "exercise_run": "20261102T090000Z"}
     got = restore_plan.proposed_moment(VM, other, runs_dir=runs)               # another run's line
-    assert got["before"] == _iso(first) and "aucune ligne attack_started du run 20261102T090000Z" in got["why"]
+    assert got["before"] == _iso(first) and "no attack_started entry from run 20261102T090000Z" in got["why"]
     late = {**other, "exercise_run": "20261102T100000Z"}                      # its run, after the card
     assert restore_plan.proposed_moment(VM, late, runs_dir=runs)["before"] == _iso(first)
     (runs / "20261102T100000Z_signals.jsonl").write_text(
@@ -487,7 +487,7 @@ def test_the_restore_command_takes_the_card_s_moment_not_the_channel_s(tmp_path,
     escalations.record("rule-y-0123abcd", other, "restore_from_backup", "destructive_action", "r", ttp="T1486")
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"], terminal_width=200)
     # No card of this VM — another VM's says nothing of it: asked.
-    assert out.exit_code != 0 and started == [] and "aucune carte" in " ".join(out.output.split())
+    assert out.exit_code != 0 and started == [] and "no pending card" in " ".join(out.output.split())
     escalations.record("rule-x-0123abcd", VM, "restore_from_backup", "destructive_action", "r", ttp="T1486")
     store = [json.loads(x) for x in escalations._STORE.read_text().splitlines()]
     for e in store:
@@ -496,7 +496,7 @@ def test_the_restore_command_takes_the_card_s_moment_not_the_channel_s(tmp_path,
     escalations._STORE.write_text("\n".join(json.dumps(e) for e in store) + "\n")
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"], terminal_width=200)
     assert out.exit_code == 0, out.output
-    assert started == [_iso(first)] and "incident réel" in " ".join(out.output.split())
+    assert started == [_iso(first)] and "real incident" in " ".join(out.output.split())
 
 
 def _pending_card(rid: str, action: str, first: float, **kw) -> str:
@@ -531,7 +531,7 @@ def test_runs_not_read_is_said_as_not_read(monkeypatch):
     monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: None)
     drill = {"first_seen": _iso(time.time() - 600), "source": "exercise", "exercise_run": "20261102T100000Z"}
     why = restore_plan.proposed_moment(VM, drill, read_runs=False)["why"]
-    assert "non lu" in why and "aucune ligne" not in why
+    assert "not read" in why and "no attack_started entry" not in why
 
 
 # ── 4. The workspace queried is the config's ────────────────────────────────────────────
@@ -838,6 +838,6 @@ def test_the_clis_manual_action_never_through_a_link_never_blocking(tmp_path, mo
             assert finished and got is None, got
         assert not elsewhere.exists()
         out = " ".join(capsys.readouterr().out.split())       # the terminal's width aside
-        assert out.count("l'action n'y est pas notée") == 1
+        assert out.count("action not recorded") == 1
     finally:
         stop.set()

@@ -123,14 +123,14 @@ def test_with_the_maintainer_s_key_too(tmp_path, verb):
 def test_without_its_fingerprint_no_sudo_recipe_reaches_imladris(tmp_path, verb):
     res, calls, _ = _make(tmp_path, f"imladris-cd-{verb}", fingerprint=False)
     assert res.returncode != 0 and calls == []
-    assert "HOST_SSH_FINGERPRINT requis" in res.stderr
+    assert "HOST_SSH_FINGERPRINT is required" in res.stderr
 
 
 def test_without_a_vm_a_sudo_recipe_says_so_and_nothing_goes(tmp_path):
     """Before, ssh was run toward « glorfindel@ » and failed; the script says it, as -cd-install does."""
     res, calls, _ = _make(tmp_path, "imladris-cd-enable", "HOST_IP=")
     assert res.returncode != 0 and calls == []
-    assert "Pas de VM : make imladris-up d'abord" in res.stdout
+    assert "No VM: run make imladris-up first" in res.stdout
 
 
 def _sudo(tmp_path, verb="enable", known_line=True, **given):
@@ -158,7 +158,7 @@ def test_the_script_alone_with_what_the_makefile_passes_goes(tmp_path):
 def test_the_script_runs_its_three_gestures_never_another(tmp_path, verb):
     res, calls = _sudo(tmp_path, verb=verb)
     assert res.returncode != 0 and calls == []
-    assert "enable, disable, uninstall, probe-enable ou probe-disable" in res.stderr
+    assert "enable, disable, uninstall, probe-enable or probe-disable" in res.stderr
 
 
 # HRN2 (#1079): the model's probe's timer, turned on and off by the same owned script, in a TTY.
@@ -179,7 +179,7 @@ def test_the_probe_s_timer_is_turned_on_and_off_by_the_owned_script(tmp_path, ve
 def test_the_probe_s_targets_say_their_own_name_when_a_value_is_missing(tmp_path):
     res, calls = _sudo(tmp_path, verb="probe-enable", HOST_USER="")
     assert res.returncode != 0 and calls == []
-    assert "make imladris-probe-enable le passe" in res.stderr
+    assert "make imladris-probe-enable supplies it" in res.stderr
 
 
 # Weakened, one way each: the options, the known_hosts they name.
@@ -199,11 +199,11 @@ WEAK = {
 def test_weakened_options_are_refused_before_any_call(tmp_path, weak):
     res, calls = _sudo(tmp_path, SSH_OPTS=WEAK[weak](tmp_path / "kh"))
     assert res.returncode != 0 and calls == [], res.stderr
-    assert "rien ne part vers Imladris" in res.stderr
+    assert "Nothing is sent to Imladris" in res.stderr
 
 
 def _check_said(res):
-    return "pas le known_hosts dédié d'Imladris" in res.stderr
+    return "expected a dedicated Imladris known_hosts file" in res.stderr
 
 
 def test_an_empty_known_hosts_is_refused(tmp_path):
@@ -251,11 +251,11 @@ def test_the_known_hosts_under_the_home_goes(tmp_path):
 
 
 @pytest.mark.parametrize("given, said", [
-    ({"HOST_USER": "-oProxyCommand=sh"}, "HOST_USER n'est pas"),
-    ({"HOST_IP": "-oProxyCommand=sh"}, "HOST_IP n'est pas"),
-    ({"HOST_IP": "imladris.example"}, "HOST_IP n'est pas"),
-    ({"HOST_USER": ""}, "HOST_USER manque"),
-    ({"SSH_OPTS": ""}, "SSH_OPTS manque"),
+    ({"HOST_USER": "-oProxyCommand=sh"}, "HOST_USER is not"),
+    ({"HOST_IP": "-oProxyCommand=sh"}, "HOST_IP is not"),
+    ({"HOST_IP": "imladris.example"}, "HOST_IP is not"),
+    ({"HOST_USER": ""}, "HOST_USER is missing"),
+    ({"SSH_OPTS": ""}, "SSH_OPTS is missing"),
 ])
 def test_the_script_takes_an_address_a_user_and_options_never_an_option(tmp_path, given, said):
     res, calls = _sudo(tmp_path, **given)
@@ -295,7 +295,7 @@ def test_imladris_known_refuses_a_known_hosts_that_is_not_dedicated_before_askin
                          env=_env(tmp_path, bin_dir, log, HOST_SSH_FINGERPRINT=fp), capture_output=True,
                          text=True, timeout=60)
     assert res.returncode != 0 and log.read_text() == ""
-    assert "pas un known_hosts dédié" in res.stderr
+    assert "expected a dedicated known_hosts file" in res.stderr
 
 
 # ── 3. The SSH options: printed by the owned script, the same bytes ─────────────────────────────
@@ -335,7 +335,7 @@ def test_when_the_script_prints_nothing_make_stops_and_no_ssh_goes(tmp_path):
     (imladris-known does not read HOST_SSH_KEY), then nothing."""
     res, calls, _ = _make(tmp_path, "imladris-ssh", "HOST_SSH_KEY=-oProxyCommand=sh")
     assert res.returncode != 0 and [c for c in calls if c.startswith("ssh[")] == [], calls
-    assert "ssh_opts.sh n'a rien rendu" in res.stderr and "HOST_SSH_KEY « -oProxyCommand=sh »" in res.stderr
+    assert "ssh_opts.sh n'a rien rendu" in res.stderr and "HOST_SSH_KEY “-oProxyCommand=sh”" in res.stderr
 
 
 @pytest.mark.parametrize("target", ["imladris-ssh", "imladris-cd-retry", "imladris-stop"])

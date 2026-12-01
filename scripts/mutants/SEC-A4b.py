@@ -53,9 +53,9 @@ MUTANTS = [
     ("M5907", "`glorfindel propose-rules` offers approve-rule for an unapprovable proposal (SEC-A4b)",
      CLI,
      "            if refused:\n"
-     '                console.print(f"  [dim]proposal {pid} — inscrite non approuvable, "\n',
+     '                console.print(f"  [dim]proposal {pid} — recorded as ineligible for approval, "\n',
      "            if False:\n"
-     '                console.print(f"  [dim]proposal {pid} — inscrite non approuvable, "\n'),
+     '                console.print(f"  [dim]proposal {pid} — recorded as ineligible for approval, "\n'),
     ("M5908", "the harness counts every proposal as carrying the key: no before/after to read "
      "(SEC-A4b)", SMOKE,
      '    return {"carries_key": not refusal, "error": None,',

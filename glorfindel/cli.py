@@ -60,8 +60,8 @@ def _record_manual_action(action: str, resource_id: str, outcome: dict, hand: st
     except OSError as exc:
         why = channel_reader.why_not_written(exc)
         if channel_reader.say_once(path, why):
-            console.print(f"[yellow]{_esc_markup(str(path))} : {_esc_markup(why)} — l'action n'y est pas "
-                          "notée (runs/ s'écrit comme il se lit)[/yellow]")
+            console.print(f"[yellow]{_esc_markup(str(path))}: {_esc_markup(why)} — action not recorded "
+                          "(runs/ must be writable and readable)[/yellow]")
 
 
 def _backup_vault_from_config(vault: str | None) -> tuple[str, str, str]:
@@ -130,13 +130,13 @@ def _resolve_resource_id(arg: str) -> str:
         pass
     if pair is not None and not found:
         raise click.ClickException(
-            f"{text} : inconnue de ce poste — glorfindel list --ids (this terminal only), or the "
-            "full id (az vm show -g <groupe> -n <nom> --query id -o tsv)")
+            f"{text}: unknown on this host — glorfindel list --ids (this terminal only), or the "
+            "full id (az vm show -g <group> -n <name> --query id -o tsv)")
     if len(found) > 1:
         raise click.ClickException(
             f"{arg}: several VMs have this name — pass the full id:\n  "
             + "\n  ".join(_vms_said(found.values()))
-            + "\n(az vm show -g <groupe> -n <nom> --query id -o tsv, or glorfindel list --ids — "
+            + "\n(az vm show -g <group> -n <name> --query id -o tsv, or glorfindel list --ids — "
               "this terminal only)")
     return next(iter(found.values()), arg)
 
@@ -176,7 +176,7 @@ def _vms_said(resource_ids) -> list[str]:
     for text, _ in said:
         if seen[text] > 1:
             rank[text] = rank.get(text, 0) + 1
-            text = f"{text}, abonnement n°{rank[text]}"
+            text = f"{text}, subscription #{rank[text]}"
         out.append(text)
     return out
 
@@ -207,17 +207,16 @@ class _GlorfindelCli(click.Group):
             msg = str(e)
             if "AZURE_SUBSCRIPTION_ID" in msg or "credential" in msg.lower():
                 console.print(
-                    "[dim]  → environnement non chargé : `direnv allow` ou "
-                    "`source .envrc` avant de relancer.[/dim]"
+                    "[dim]  → environment not loaded: run `direnv allow` or "
+                    "`source .envrc` before retrying.[/dim]"
                 )
             elif isinstance(e, PermissionError):
                 console.print(
-                    "[dim]  → fichier d'état appartenant à root (écrit par le "
-                    "container). Lance la commande dans le container "
-                    "(`docker compose exec watch glorfindel …`) ou corrige "
-                    "l'ownership de ~/.glorfindel.[/dim]"
+                    "[dim]  → state file owned by root (written by the container). "
+                    "Run the command in the container (`docker compose exec watch glorfindel …`) "
+                    "or fix ownership of ~/.glorfindel.[/dim]"
                 )
-            console.print("[dim]  (GLORFINDEL_DEBUG=1 pour la stack complète)[/dim]")
+            console.print("[dim]  (GLORFINDEL_DEBUG=1 for the full traceback)[/dim]")
             ctx.exit(1)
 
 
@@ -243,7 +242,7 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
         # CTR3: the fields by the channel's admission — a line refused or a field ignored, said.
         signals = load_signals(signals_file, say=lambda text: console.print(f"[yellow]{_outside(text)}[/yellow]"))
     except Refused as exc:   # SEC-A1 (V-02): a pipe, a link, a file too large — never read
-        raise click.ClickException(f"{signals_file} refusé : {exc} — jamais lu") from None
+        raise click.ClickException(f"{signals_file} refused: {exc} — never read") from None
     if not signals:
         console.print("[yellow]No signals found in file.[/yellow]")
         return
@@ -281,7 +280,7 @@ def door(resource_id: str, days: float, as_json: bool):
 
     resource_id = _resolve_resource_id(resource_id)
     if "/" not in resource_id:
-        raise click.ClickException(f"{resource_id} : ni isolée, ni bloquée, ni découverte — donner son id ARM")
+        raise click.ClickException(f"{resource_id}: no isolation, block or discovery found — provide its ARM ID")
     from glorfindel.actions import _load_isolation_state
     connector = AzureConnector(dry_run=False)
     now = datetime.now(timezone.utc)
@@ -299,31 +298,31 @@ def door(resource_id: str, days: float, as_json: bool):
             probe = connector.observed_rights([], resource_id, scopes=seen.get("scopes") or (), reading=reading)
             seen["rights_reads"] = probe.get("reads") or []
     except Exception as exc:            # an answer of a shape not read: said in a sentence, never a trace
-        raise click.ClickException(f"la porte ne se lit pas : {_esc_markup(_ids_masked(exc))[:240]}")
+        raise click.ClickException(f"Cannot read the gate: {_esc_markup(_ids_masked(exc))[:240]}")
     if as_json:
         click.echo(json.dumps(seen, indent=1, default=str))
         return
-    console.rule("[bold]Glorfindel — la porte (lecture seule, pour information)[/bold]")
+    console.rule("[bold]Glorfindel — the gate (read-only, for information)[/bold]")
     console.print(f"  {_esc_markup(resource_id.rsplit('/', 1)[-1])} · {seen.get('since')} → {seen.get('until')} "
                   f"· [bold]{seen.get('verdict')}[/bold]")
     for w in seen.get("unreadable") or []:
-        console.print(f"  [orange1]illisible[/orange1] : {_esc_markup(_ids_masked(w))}")
+        console.print(f"  [orange1]unreadable[/orange1]: {_esc_markup(_ids_masked(w))}")
     for a in seen.get("actors") or []:
         r = a.get("rights") or {}
         console.print(f"  · {_esc_markup(', '.join(a.get('ids') or []))} {_esc_markup(a.get('role') or '')} "
-                      f"— droits [bold]{r.get('verdict')}[/bold]")
+                      f"— permissions [bold]{r.get('verdict')}[/bold]")
         for g in a.get("gestures") or []:
             console.print(f"      {g['at']} {_esc_markup(g['operation'])} ({g['kind']}, {_esc_markup(g['status'])})")
         for w in r.get("unreadable") or []:
             console.print(f"      {_esc_markup(_ids_masked(w))}")
     for r in seen.get("reads") or []:
-        console.print(f"  lecture {r.get('how')} {r.get('what')} : "
+        console.print(f"  read {r.get('how')} {r.get('what')}: "
                       + (f"[red]{_esc_markup(_ids_masked(r['error']))}[/red]" if r.get("error") else
-                         f"{r.get('pages')} page(s), {r.get('events')} événement(s)"))
+                         f"{r.get('pages')} page(s), {r.get('events')} event(s)"))
     for r in seen.get("rights_reads") or []:
-        console.print(f"  droits {r.get('what')} sur {_esc_markup(_ids_masked(r.get('scope')))} : "
+        console.print(f"  permissions {r.get('what')} on {_esc_markup(_ids_masked(r.get('scope')))}: "
                       + (f"[red]{_esc_markup(_ids_masked(r['error']))}[/red]" if r.get("error") else
-                         f"{r.get('items')} lue(s), dont {r.get('inherited')} d'une autre portée"))
+                         f"{r.get('items')} read, including {r.get('inherited')} from another scope"))
 
 
 @cli.command()
@@ -363,10 +362,10 @@ def release(resource_id: str, dry_run: bool, yes: bool):
     if dry_run:
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
     elif result.get("status") == "release_partial":
-        console.print("[red]✗ Isolation partiellement levée — règles encore en place :[/red]")
+        console.print("[red]✗ Isolation partially released — rules still in place:[/red]")
         for item in result.get("failed", []):
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
-        console.print("[dim]État conservé : relancer `glorfindel release` après correction.[/dim]")
+        console.print("[dim]State kept: retry `glorfindel release` after fixing the issue.[/dim]")
         _record_manual_action("release_isolation", resource_id, result)
         sys.exit(2)
     else:
@@ -410,7 +409,7 @@ def unblock(ip: str, resource_id: str, dry_run: bool, yes: bool):
     elif result["status"] == "not_found":
         console.print(f"[yellow]No block rules found for {ip} — already removed?[/yellow]")
     elif result["status"] == "unblock_partial":
-        console.print(f"[red]✗ Blocage de {ip} partiellement retiré — règles encore en place :[/red]")
+        console.print(f"[red]✗ Block on {ip} partially removed — rules still in place:[/red]")
         for item in result.get("failed", []):
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         _record_manual_action("unblock_ip", resource_id, {**result, "ip": ip})
@@ -438,12 +437,12 @@ def _contain_preamble(resource_id: str, action: str, dry_run: bool, scope: str =
         raise click.ClickException(why)
     connector = AzureConnector(dry_run=dry_run)
     if getattr(connector, "read_only", False):
-        raise click.ClickException("credentials en lecture seule (GLORFINDEL_READ_ONLY) : cet hôte ne peut "
-                                   "pas agir — rien n'est fait")
+        raise click.ClickException("Read-only credentials (GLORFINDEL_READ_ONLY): this host cannot act. "
+                                   "No changes made.")
     _zone_said(resource_id, action, scope)
     for e in gestures.held_cards(resource_id, action):
-        console.print(f"  [cyan]Carte {e['id'][:8]} en attente pour ce geste : elle reste en attente — "
-                      f"glorfindel ack {e['id'][:8]} une fois le geste vérifié.[/cyan]")
+        console.print(f"  [cyan]Card {e['id'][:8]} remains pending for this action — "
+                      f"run glorfindel ack {e['id'][:8]} after verifying the action.[/cyan]")
     return connector, _state_here_said()
 
 
@@ -456,8 +455,8 @@ def _zone_said(resource_id: str, action: str, scope: str = "vm") -> None:
     from glorfindel import gestures
     # The rule of `--scope subnet` sits on the subnet's NSG: every VM of the subnet, any of them perhaps a
     # real load — the zone said is the named VM's only (review of CMD1b).
-    reach = (" — la zone de cette VM seulement : le blocage touche toutes les VM de son sous-réseau, leurs "
-             "zones non lues") if scope == "subnet" else ""
+    reach = (" — this VM's zone only: the block affects every VM on its subnet. "
+             "Their zones were not checked") if scope == "subnet" else ""
     kind, why = gestures.zone_of(resource_id)
     # Tag values and Azure's text: masked (no subscription's id, MSK2), one printable line, cut, no markup.
     why = " ".join("".join(c if c.isprintable() else " " for c in _ids_masked(why)).split())
@@ -465,16 +464,16 @@ def _zone_said(resource_id: str, action: str, scope: str = "vm") -> None:
     note = f" ({why})" if why else ""            # an enrolled zone's: « ancien tag »; never « () »
     if kind == "production":
         lift = "glorfindel release" if action == "isolate_vm" else "glorfindel unblock"
-        console.print(f"  [bold red]Zone     : production{note} — une charge réelle : ce geste la touche pour "
-                      f"de vrai (réversible : {lift}){reach}.[/bold red]")
+        console.print(f"  [bold red]Zone     : production{note} — this action affects a real workload "
+                      f"(reversible with {lift}){reach}.[/bold red]")
     elif kind in ("bench", "twin"):
         console.print(f"  Zone     : {kind}{note}{reach}")
     else:
-        said = {"not_enrolled": f"VM non inscrite{note}",
-                "unknown": f"« {why} », inconnue (ni bench, ni twin, ni production)",
-                }.get(kind, f"illisible{note}")
-        console.print(f"  [yellow]Zone     : {said} — rien ne dit qu'elle soit du banc : peut-être une "
-                      f"charge réelle{reach}.[/yellow]")
+        said = {"not_enrolled": f"VM not enrolled{note}",
+                "unknown": f"“{why}”, unknown (expected bench, twin or production)",
+                }.get(kind, f"unreadable{note}")
+        console.print(f"  [yellow]Zone     : {said} — bench enrollment unconfirmed: "
+                      f"this could be a real workload{reach}.[/yellow]")
 
 
 def _state_here_said() -> bool:
@@ -486,10 +485,10 @@ def _state_here_said() -> bool:
     from eregion_core import watch_gate
     if watch_gate.fresh(watch_gate.local_beat(), datetime.now(timezone.utc)):
         return True
-    console.print("  [yellow]Aucune watch vivante sur cet hôte : l'état de ce geste s'écrit dans le "
-                  "~/.glorfindel de cet hôte, qu'une watch d'un autre hôte (Imladris) ne relit pas — ni "
-                  "réaffirmation, ni levée par sa console. La watch sur Imladris : lancer ce geste dans son "
-                  "conteneur (docker exec -it eregion-watch …).[/yellow]")
+    console.print("  [yellow]No live watch on this host: this action writes state to the local "
+                  "~/.glorfindel. A watch on another host (Imladris) cannot reassert it or lift it from "
+                  "its console. To use the watch on Imladris, run the action in its container "
+                  "(`docker exec -it eregion-watch …`).[/yellow]")
     return False
 
 
@@ -504,17 +503,17 @@ def _contained_said(out: dict, what: str, dry_run: bool) -> None:
         console.print(f"  [dim]{_esc_markup(_ids_masked(result['note']))}[/dim]")
     verified = (verification or {}).get("verified")
     if verified is True:
-        tail = (" — la coupure des sessions court encore, la réaffirmation la relit"
+        tail = (" — session drain is still running and will be checked by reassertion"
                 if (verification or {}).get("drain_case") == "pending" else "")
-        console.print(f"[green]✓ {what} — la vérification le confirme{tail}.[/green]")
+        console.print(f"[green]✓ {what} — verification passed{tail}.[/green]")
         if result.get("status", "").endswith("_partial"):
-            console.print(f"[yellow]  En partie : {_esc_markup(result['status'])} (la note ci-dessus).[/yellow]")
+            console.print(f"[yellow]  Partial result: {_esc_markup(result['status'])} (see note above).[/yellow]")
             sys.exit(2)
         return
-    word = "la vérification a échoué" if verified is False else "elle n'a pas pu être vérifiée"
-    console.print(f"[red]✗ {what}, mais {word} : "
+    word = "verification failed" if verified is False else "verification could not be completed"
+    console.print(f"[red]✗ {what}, but {word}: "
                   f"{_esc_markup(_ids_masked((verification or {}).get('error') or '?'))}[/red]")
-    console.print("[dim]  Carte verification_failed laissée : glorfindel pending.[/dim]")
+    console.print("[dim]  A verification_failed card was left: run glorfindel pending.[/dim]")
     sys.exit(2)
 
 
@@ -547,7 +546,7 @@ def isolate(resource_id: str, dry_run: bool, yes: bool):
     out = gestures.contain(connector, "isolate_vm", resource_id,
                            record=None if dry_run else _record_manual_action,
                            drain_followed=None if watched else False)
-    _contained_said(out, "VM isolée", dry_run)
+    _contained_said(out, "VM isolated", dry_run)
 
 
 @cli.command()
@@ -588,7 +587,7 @@ def block(ip: str, resource_id: str, scope: str, dry_run: bool, yes: bool):
     out = gestures.contain(connector, "block_suspicious_ip", resource_id, ip=host, scope=scope,
                            record=None if dry_run else _record_manual_action,
                            drain_followed=None if watched else False)
-    _contained_said(out, f"{host} bloquée", dry_run)
+    _contained_said(out, f"{host} blocked", dry_run)
 
 
 @cli.command()
@@ -824,7 +823,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     from glorfindel.jobs import restore_in_progress
     busy = restore_in_progress(resource_id)          # by its full id (SEC-H)
     if busy and not dry_run:
-        raise click.ClickException(f"Restore refusé : {busy}.")
+        raise click.ClickException(f"Restore refused: {busy}.")
 
     if not dry_run and not yes:
         if not click.confirm("Trigger Azure Backup restore on this VM?", default=False):
@@ -846,7 +845,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
         console.print(f"  azure_job: [dim]{job.get('restore_job_name', '?')}[/dim]")
         console.print(f"  RP      : [dim]{job.get('recovery_point_time', '?')}[/dim]")
         _say_recovery_point(job, before, why_before)
-        console.print(f"\n[dim]Check status : glorfindel jobs {_esc_markup(_short_name(resource_id))} --refresh[/dim]")
+        console.print(f"\n[dim]Check status: glorfindel jobs {_esc_markup(_short_name(resource_id))} --refresh[/dim]")
         console.print("[dim]When Completed: az vm start + glorfindel release (or the console)[/dim]")
         _record_manual_action("restore", resource_id, {"status": "InProgress", "job": job.get("restore_job_name")})
         return
@@ -863,14 +862,13 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     console.print(f"[green]✓ Restore complete.[/green]  restore_time: {restore_label}  RP: {result.get('recovery_point_time')}")
     _say_recovery_point(result, before, why_before)
     if result.get("run_command_neutralized") is True:
-        console.print("[dim]✓ Run Command neutralisée avant le restore (pas de rejeu de la "
-                      "dernière commande au démarrage).[/dim]")
+        console.print("[dim]✓ Run Command neutralized before restore "
+                      "(the last command will not replay at startup).[/dim]")
     if result.get("run_command_neutralized") is False:
         console.print(
-            "[bold red]⚠ Run Command non neutralisée avant le restore[/bold red] "
-            f"({result.get('run_command_error', '?')}) : le disque restauré a pu rejouer la "
-            "dernière commande au démarrage. Vérifier l'intégrité avant de lever "
-            "l'isolation — Glorfindel ne la lèvera pas seul."
+            "[bold red]⚠ Run Command was not neutralized before restore[/bold red] "
+            f"({result.get('run_command_error', '?')}): the restored disk may have replayed the last "
+            "command at startup. Check integrity before lifting isolation. Glorfindel will keep it in place."
         )
     console.print("[dim]RTO = detection_s + isolation_s + restore_time  (human decision time excluded)[/dim]\n")
 
@@ -912,11 +910,10 @@ def _render_proposal(p: dict) -> None:
         f"[dim]{_outside(p['ttp'])}  {_outside(vm)}  {conf_pct}% confidence[/dim]"
     )
     if p.get("renamed_from"):
-        console.print(f"  [yellow]Nom proposé « {_esc_markup(p['renamed_from'])} » : celui d'une règle "
-                      f"livrée — renommée, elle ne la remplace pas.[/yellow]")
+        console.print(f"  [yellow]Proposed name “{_esc_markup(p['renamed_from'])}” matches a shipped rule. "
+                      "The proposal is renamed and the shipped rule remains.[/yellow]")
     if p.get("replaces") == "client":
-        console.print(f"  [yellow]⚠ L'approuver remplace la règle « {_esc_markup(p['rule_name'])} » "
-                      f"de la couche du client.[/yellow]")
+        console.print(f"  [yellow]⚠ Approval replaces the client rule “{_esc_markup(p['rule_name'])}”.[/yellow]")
     # The model's words and query, written with the full id in its prompt: said without the
     # subscription, here only — the proposal keeps them, and approve-rule takes its id (MSK2).
     console.print(f"  Analysis  : [dim]{_esc_markup(_ids_masked(p['analysis'])[:100])}…[/dim]")
@@ -1059,14 +1056,14 @@ def _render_next_steps(e: dict) -> None:
             f"Check VM state: az vm show -g <rg> -n {shlex.quote(_short_name(e['resource_id']))} "
             "--query powerState",
             f"If compromise confirmed: glorfindel restore {rid} --yes --before {_card_moment(e)}"
-            "   # un instant avant le début de l'attaque",
+            "   # a time before the attack began",
             *_card_moment_said(e),
             f"If false positive: glorfindel ack {shlex.quote(str(e['id']))}",
         ]
     elif action == "restore_from_backup":
         steps = [
             f"glorfindel restore {rid} --yes --before {_card_moment(e)}"
-            "   # un instant avant le début de l'attaque",
+            "   # a time before the attack began",
             *_card_moment_said(e),
             "Glorfindel releases isolation automatically after restore (~20 min)",
         ]
@@ -1097,7 +1094,7 @@ def _render_card_or_say(render, card) -> None:
         render(card)
     except Exception as exc:
         cid = card.get("id") if isinstance(card, dict) else None
-        _say_failure(console, f"Carte {str(cid or '?')[:8]} illisible", exc)
+        _say_failure(console, f"Card {str(cid or '?')[:8]} unreadable", exc)
 
 
 @cli.command()
@@ -1606,20 +1603,20 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
     vm_short = resource_id.split("/")[-1]
     connector = AzureConnector(dry_run=False)
     preview = connector.sweep_vm_rules(resource_id, dry_run=True)
-    console.rule(f"[bold yellow]Reset (source : Azure) — {vm_short}[/bold yellow]")
+    console.rule(f"[bold yellow]Reset (source: Azure) — {vm_short}[/bold yellow]")
     # What the preview could not settle comes first: an original NSG nobody knows (the
     # NIC stays in quarantine, the message says which tag to set), a subnet or a rule
     # list unreadable. It said "nothing to do" and exited 0 (sixth review, S4).
     if preview["failed"]:
-        console.print(f"[red]✗ Impossible de tout établir pour {vm_short} :[/red]")
+        console.print(f"[red]✗ Could not verify all rules for {vm_short}:[/red]")
         for item in preview["failed"]:
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
     elif not preview["deleted"]:
-        console.print(f"[green]Aucune règle Glorfindel de {vm_short} sur ses NSG.[/green]")
+        console.print(f"[green]No Glorfindel rules for {vm_short} on its NSGs.[/green]")
     for name in preview["deleted"]:
-        console.print(f"  • supprimer {_esc_markup(_ids_masked(name))}")
+        console.print(f"  • remove {_esc_markup(_ids_masked(name))}")
     for name in preview["kept_perimeter"]:
-        console.print(f"  [dim]• conservée (blocage de périmètre, toutes les VMs) : {name}[/dim]")
+        console.print(f"  [dim]• kept (perimeter block, all VMs): {name}[/dim]")
     if dry_run or not preview["deleted"]:
         if preview["failed"]:
             sys.exit(2)
@@ -1628,13 +1625,13 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
         click.confirm("\nProceed?", abort=True)
     result = connector.sweep_vm_rules(resource_id)
     if result["failed"]:
-        console.print("\n[red]✗ Reset incomplet — règles encore en place :[/red]")
+        console.print("\n[red]✗ Reset incomplete — rules still in place:[/red]")
         for item in result["failed"]:
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         _record_manual_action("reset", resource_id, {"status": "partial", "vm": vm_short,
                                                      "source": "azure", "failed": result["failed"]})
         sys.exit(2)
-    console.print(f"\n[green]✓ {len(result['deleted'])} règle(s) retirée(s), états locaux effacés.[/green]")
+    console.print(f"\n[green]✓ {len(result['deleted'])} rule(s) removed, local state cleared.[/green]")
     console.print(f"[dim]{result['note']}[/dim]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
@@ -1668,10 +1665,9 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
     if dry_run:
         # An outline, never « clean »: nothing is read on Azure, nothing written — it said
         # « Reset complete — <vm> is clean » (I3V, #450).
-        would = (["lever l'isolation"] if isolations else []) + [f"débloquer {b['ip']}" for b in blocks]
-        console.print(f"\n[yellow]DRY RUN — aucune modification. Le reset ferait : {', '.join(would)} "
-                      f"sur {vm_short} (rien n'est lu sur Azure : `--from-azure --dry-run` montre les "
-                      "règles).[/yellow]")
+        would = (["lift isolation"] if isolations else []) + [f"unblock {b['ip']}" for b in blocks]
+        console.print(f"\n[yellow]DRY RUN — no changes made. Reset would: {', '.join(would)} "
+                      f"on {vm_short} (no Azure reads: `--from-azure --dry-run` shows the rules).[/yellow]")
         return
 
     if not yes:
@@ -1683,7 +1679,7 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
     if leftovers:
         # Say what is still in place instead of "is clean": these rules still cut the
         # VM off or block the IP, and their state is kept for a retry.
-        console.print(f"\n[red]✗ Reset incomplet — {vm_short} garde des règles :[/red]")
+        console.print(f"\n[red]✗ Reset incomplete — {vm_short} still has rules:[/red]")
         for item in leftovers:
             console.print(f"  • {_esc_markup(_ids_masked(item))}")
         if not dry_run:
@@ -1738,7 +1734,7 @@ def watch_key_cmd(create: bool):
         click.echo(f"✗ {e}", err=True)
         sys.exit(1)
     click.echo(f"export {watch_key.KEY_ENV}={watch_key.public_text(public)}")
-    click.echo(f"# empreinte : {watch_key.fingerprint(public)}")
+    click.echo(f"# fingerprint: {watch_key.fingerprint(public)}")
 
 
 @cli.command("identity-contract")
@@ -1791,7 +1787,7 @@ def check_ttl(ttl: float | None, dry_run: bool):
     try:
         ttl_h = _cfg.isolation_ttl_h(ttl)        # the watch's own reading (TTL1)
     except _cfg.TTLRefused as exc:               # negative or unreadable: refused, nothing escalated
-        console.print(f"[bold red]TTL refusé[/bold red] — {_esc_markup(str(exc))} ; rien n'est escaladé.")
+        console.print(f"[bold red]TTL refused[/bold red] — {_esc_markup(str(exc))}. No escalation recorded.")
         raise SystemExit(1)
     if dry_run:
         console.print("[dim]DRY RUN — nothing recorded.[/dim]")
@@ -1869,30 +1865,28 @@ def _restore_before(resource_id: str, before: str | None) -> tuple[str, str]:
         try:
             return restore_plan.parse_moment(before), "--before"
         except ValueError as exc:
-            raise click.ClickException(f"--before : {exc}")
+            raise click.ClickException(f"--before: {exc}")
     plan = restore_plan.proposed_moment(resource_id, restore_plan.card_of(resource_id))
     if plan["before"]:
         return plan["before"], plan["why"]
     vm = resource_id.rstrip("/").split("/")[-1]
     if plan.get("no_zone"):      # RTZ1: what the card or the state carries, said — never guessed
-        return "", (f"Moment de l'attaque non deviné pour {vm} : {plan['why']}. Passer --before "
-                    "<ISO 8601 avec fuseau>, un instant avant son début.")
+        return "", (f"Cannot infer the attack time for {vm}: {plan['why']}. Pass --before "
+                    "<ISO 8601 with time zone>, a time before the attack began.")
     _, isolated = restore_plan.isolation_time(resource_id)
-    hint = f" La VM est isolée depuis {isolated} : l'attaque a commencé avant." if isolated else ""
-    return "", (f"Moment de l'attaque inconnu pour {vm} : aucune carte en attente de cette VM "
-                "n'en donne un (sa première détection, ou pour un exercice la ligne "
-                "attack_started de son run). Le point le plus récent peut être postérieur à "
-                "l'attaque : passer --before <ISO8601>, un instant avant son début." + hint)
+    hint = f" The VM has been isolated since {isolated}. The attack began earlier." if isolated else ""
+    return "", (f"Unknown attack time for {vm}: no pending card for this VM provides one (its first "
+                "detection, or for an exercise, its run's attack_started entry). The latest recovery point "
+                "may be from after the attack began. Pass --before <ISO8601>, a time before the attack began." + hint)
 
 
 # RST1 (h): the pairs a restore may run under. In the compose, the console's and the bot's
 # containers name theirs (GLORFINDEL_AZURE_PAIR, a constant: docker-compose.yml); on a workstation,
 # by the variable that holds each one's client id.
-_PAIR_MARKS = {"console": "la paire de la console", "bot": "la paire du bot"}
-_RESTORE_PAIRS = (("EREGION_CONSOLE_AZURE_CLIENT_ID", "la paire de la console", True),
-                  ("GLORFINDEL_BOT_AZURE_CLIENT_ID", "la paire du bot", True),
-                  ("GLORFINDEL_AZURE_CLIENT_ID", "la paire de la watch — elle ne restaure pas "
-                                                 "(aucun rôle Restore) : un refus est attendu", False))
+_PAIR_MARKS = {"console": "the console's credential pair", "bot": "the bot's credential pair"}
+_RESTORE_PAIRS = (("EREGION_CONSOLE_AZURE_CLIENT_ID", "the console's credential pair", True),
+                  ("GLORFINDEL_BOT_AZURE_CLIENT_ID", "the bot's credential pair", True),
+                  ("GLORFINDEL_AZURE_CLIENT_ID", "the watch's credential pair lacks the Restore role: expect a refusal", False))
 
 
 def _restore_identity() -> tuple[str, bool]:
@@ -1904,21 +1898,21 @@ def _restore_identity() -> tuple[str, bool]:
     def env(name: str) -> str:
         return os.environ.get(name, "").strip()
     cid, secret, tenant = env("AZURE_CLIENT_ID"), env("AZURE_CLIENT_SECRET"), env("AZURE_TENANT_ID")
-    other = ("DefaultAzureCredential prend une autre identité (une identité managée, l'az login de "
-             "l'opérateur…), sans le dire — pas forcément celle de la console")
+    other = ("DefaultAzureCredential silently falls back to another identity (for example, a managed identity "
+             "or the operator's az login). This may differ from the console identity")
     if not (cid or secret):
-        return f"aucune paire AZURE_CLIENT_* dans l'environnement : {other}", False
+        return f"no AZURE_CLIENT_* credential pair in the environment: {other}", False
     if not (cid and secret and tenant):
         empty = ", ".join(n for n, v in (("AZURE_CLIENT_ID", cid), ("AZURE_CLIENT_SECRET", secret),
                                          ("AZURE_TENANT_ID", tenant)) if not v)
-        return f"paire de l'environnement incomplète ({empty} vide) : {other}", False
+        return f"incomplete credential pair in the environment ({empty} empty): {other}", False
     mark = env("GLORFINDEL_AZURE_PAIR")
     if mark in _PAIR_MARKS:
-        return f"{_PAIR_MARKS[mark]} (GLORFINDEL_AZURE_PAIR = {mark}, son conteneur)", True
+        return f"{_PAIR_MARKS[mark]} (GLORFINDEL_AZURE_PAIR = {mark}, its container)", True
     for var, said, restores in _RESTORE_PAIRS:
         if env(var) and env(var) == cid:
             return f"{said} (AZURE_CLIENT_ID = {var})", restores
-    return "une paire AZURE_CLIENT_* de l'environnement, ni celle de la console ni celle du bot", False
+    return "an AZURE_CLIENT_* credential pair from the environment, distinct from the console and bot pairs", False
 
 
 @contextlib.contextmanager
@@ -1930,7 +1924,7 @@ def _restore_claimed(resource_id: str):
         with restore_claim(resource_id):          # by its full id (SEC-H)
             yield
     except RestoreBusy as exc:
-        raise click.ClickException(f"Restore refusé : {exc}.") from None
+        raise click.ClickException(f"Restore refused: {exc}.") from None
     except Exception as exc:
         if getattr(exc, "code", "") == "vault_job_running":     # FS1g: never a traceback, what to do said
             raise click.ClickException(str(exc)) from None
@@ -1952,15 +1946,15 @@ def _vm_said(resource_id: str) -> str:
     if "resourcegroups" in low[:-1]:
         i = low.index("resourcegroups")
         if i + 1 < len(parts) - 1:
-            return f"{name} (groupe {parts[i + 1]})"
+            return f"{name} (group {parts[i + 1]})"
     return name
 
 
 def _say_recovery_point(result: dict, before: str, why: str) -> None:
     """The point chosen, and why that one."""
-    tier = " (niveau coffre, immuable)" if result.get("recovery_point_vault_tier") else ""
-    console.print(f"  Point de restauration : {_esc_markup(str(result.get('recovery_point_time') or '?'))}"
-                  f"{tier} — le plus récent avant {before} ({_esc_markup(why)})")
+    tier = " (vault tier, immutable)" if result.get("recovery_point_vault_tier") else ""
+    console.print(f"  Recovery point: {_esc_markup(str(result.get('recovery_point_time') or '?'))}"
+                  f"{tier} — the newest before {before} ({_esc_markup(why)})")
 
 
 def _write_signal(signal: dict) -> Path:
@@ -2059,11 +2053,11 @@ def approve_rule(proposal_id: str, rules_file: str | None) -> None:
         verb = {"replaced": "Replaced in", "same": "Already in"}.get(proposal.get("rule_write"), "Written to")
         console.print(f"  {verb} the client's layer [dim]{proposal.get('rules_file')}[/dim]")
         if proposal.get("renamed_from"):
-            console.print(f"  [yellow]Proposed as « {_esc_markup(proposal['renamed_from'])} », a shipped "
-                          f"rule's name: approved as « {_esc_markup(proposal['rule_name'])} », the shipped "
+            console.print(f"  [yellow]Proposed as “{_esc_markup(proposal['renamed_from'])}”, a shipped "
+                          f"rule's name: approved as “{_esc_markup(proposal['rule_name'])}”, the shipped "
                           "rule stays.[/yellow]")
         if proposal.get("replaces") == "client":
-            console.print(f"  [yellow]⚠ It REPLACES the client rule « {_esc_markup(proposal['rule_name'])} » "
+            console.print(f"  [yellow]⚠ It REPLACES the client rule “{_esc_markup(proposal['rule_name'])}” "
                           "that was there: its query is no longer loaded.[/yellow]")
         if not proposal.get("rule_bound", True):
             console.print(f"  [yellow]⚠ Not bound ({_esc_markup(proposal.get('rule_unbound_reason', ''))}): "
@@ -2132,35 +2126,34 @@ def rules_cmd(ctx: click.Context, rules_file: str | None) -> None:
     for col in ("rule", "layer", "ttp", "assets"):
         table.add_column(col)
     for r in cfg.rules:
-        layer = ("[bold red]client (remplace)[/bold red]" if r.replaces_base
+        layer = ("[bold red]client (override)[/bold red]" if r.replaces_base
                  else "[cyan]client[/cyan]" if r.layer == "client" else "base")
         if r.auto_apply:   # the backend whose VMs it applies to: a rule on none is inert
             assets = (f"auto ({r.monitoring_backend_name})" if r.monitoring_backend_name
-                      else "[yellow]auto (aucun backend : inerte)[/yellow]")
+                      else "[yellow]auto (inactive: no backend)[/yellow]")
         else:
             assets = r.asset_name or r.resource_id.split("/")[-1]
         table.add_row(_esc_markup(r.name), layer, r.ttp, assets)
     console.print(table)
-    console.print(f"[dim]Base :[/dim] {target}")
+    console.print(f"[dim]Base:[/dim] {target}")
     if cfg.client_file:
         state = ""
     elif client_rules_path().exists():
-        state = " [yellow](ignorée : voir la note)[/yellow]"
+        state = " [yellow](ignored: see note)[/yellow]"
     else:
-        state = " [dim](absente)[/dim]"
-    console.print(f"[dim]Couche du client :[/dim] {client_rules_path()}{state}")
+        state = " [dim](missing)[/dim]"
+    console.print(f"[dim]Client layer:[/dim] {client_rules_path()}{state}")
     for note in cfg.notes:
         console.print(f"  [yellow]·[/yellow] {_esc_markup(note)}")
     for name in cfg.overrides:          # SEC2: said loudly, not as one note among others
-        console.print(f"[bold red]⚠ Règle livrée « {_esc_markup(name)} » remplacée par la couche du "
-                      "client[/bold red] — la règle livrée n'est plus chargée.")
+        console.print(f"[bold red]⚠ Shipped rule “{_esc_markup(name)}” replaced by the client layer[/bold red] "
+                      "— the shipped rule is no longer loaded.")
     for name in cfg.disabled_base:
-        console.print(f"[bold red]⚠ Règle livrée « {_esc_markup(name)} » désactivée par la couche du "
-                      "client[/bold red] — sa technique n'est plus détectée.")
+        console.print(f"[bold red]⚠ Shipped rule “{_esc_markup(name)}” disabled by the client layer[/bold red] "
+                      "— its technique is no longer detected.")
     for name in cfg.drifted:            # WL1: a stale copy of a shipped rule
-        console.print(f"[bold red]⚠ Règle du client « {_esc_markup(name)} » : copie périmée d'une règle "
-                      "livrée[/bold red] — la base a changé depuis la copie (la note ci-dessus dit "
-                      "laquelle tourne).")
+        console.print(f"[bold red]⚠ Client rule “{_esc_markup(name)}”: stale copy of a shipped rule[/bold red] "
+                      "— the shipped rule has changed since it was copied (see above for the active rule).")
 
 
 @rules_cmd.command("check")
@@ -2209,8 +2202,8 @@ def migrate_rules(from_file: str, base_file: str, dry_run: bool) -> None:
         gcfg = load_glorfindel_config()
     except Exception as exc:   # said: a rule in line would otherwise read "no backend"
         gcfg, config_error = None, str(exc)
-        console.print(f"[yellow]⚠ glorfindel-config.yaml illisible : {_esc_markup(config_error)} — "
-                      "aucune règle au workspace en ligne ne peut être liée à son backend[/yellow]")
+        console.print(f"[yellow]⚠ glorfindel-config.yaml unreadable: {_esc_markup(config_error)} — "
+                      "no rule for the live workspace can be bound to its backend[/yellow]")
     try:
         report = migrate(from_file, base_file, dry_run=dry_run, glorfindel_cfg=gcfg,
                          config_error=config_error)
@@ -2342,14 +2335,14 @@ def propose_rules(ttps, source, include_planned, model, rules_file, dry_run):
         # SEC-A4b: judged as soon as it is proposed — never offered when its approval would refuse it.
         refused = _pr.approval_refusal(proposal.get("source") or source, proposal.get("query") or "")
         if refused:
-            console.print(f"  [yellow]Non approuvable : {_esc_markup(refused)}[/yellow]")
+            console.print(f"  [yellow]Cannot approve: {_esc_markup(refused)}[/yellow]")
         if not dry_run:
             rk = {k: v for k, v in proposal.items() if k != "grounded_schema"}
             pid = _pr.record(run_id="propose-rules", signal_id="",
                              ttp=ttp, resource_id="", **rk)
             if refused:
-                console.print(f"  [dim]proposal {pid} — inscrite non approuvable, "
-                              "hors de glorfindel pending[/dim]")
+                console.print(f"  [dim]proposal {pid} — recorded as ineligible for approval, "
+                              "outside glorfindel pending[/dim]")
             else:
                 console.print(
                     f"  [dim]proposal {pid} — apply: "

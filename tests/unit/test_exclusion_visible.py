@@ -160,13 +160,13 @@ def test_the_audit_line_of_an_excluded_vm_is_yellow_with_its_reason(monkeypatch)
             AuditCheck("detection", "Syslog", "ok", "", data={"present": True})]
     line = audit._check_rule_coverage(_RID, seen)
     assert line.status == "warn"
-    assert "exclue par exceptions[] (« bruit du bastion ») : ssh-brute-force" in line.message
+    assert "excluded by `exceptions[]` (“bruit du bastion”): ssh-brute-force" in line.message
     assert "exceptions[]" in line.fix
     monkeypatch.setattr(audit, "_load_rules", lambda: ([*_AUTO, _OWN], _cfg()))
     assert audit._check_rule_coverage(_RID, seen).status == "ok"
     no_reason = _cfg({"asset_pattern": "vm-dev-01", "exclude_all": True})
     monkeypatch.setattr(audit, "_load_rules", lambda: ([*_AUTO, _OWN], no_reason))
-    assert "exclues par exceptions[] (sans raison) : ransomware-disk-write, ssh-brute-force" in \
+    assert "excluded by `exceptions[]` (no reason given): ransomware-disk-write, ssh-brute-force" in \
         audit._check_rule_coverage(_RID, seen).message
 
 
