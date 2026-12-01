@@ -453,7 +453,10 @@ def test_the_docs_say_the_gestures_the_rights_and_the_way_back():
         assert word not in section, word
     design = (ROOT / "docs/design/corroboration.md").read_text(encoding="utf-8")
     assert "infra/terraform/audit_channel.yaml" in design
-    assert "srw-rw-rw-" in design and "le canal A ne corrobore plus rien, et Q1 est revue le 01/12" in design
+    assert "le canal A ne corrobore plus rien, et Q1 est revue le 01/12" in design
+    assert "les points d'entrée locaux de l'agent, ouverts à tout compte ; détail hors du dépôt" in design
+    for word in ("srw-rw-rw-", "default_fluent", "default_json", "default_influx", "28230", "13005"):
+        assert word not in design, word
     threats = (ROOT / "docs/design/modele-de-menace.md").read_text(encoding="utf-8")
     assert "les points d'entrée locaux de l'agent acceptent l'écriture d'un compte sans privilège" in threats
     assert "Q1 a été revue le 01/12" in threats and "default_fluent.socket" not in threats
