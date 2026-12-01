@@ -143,7 +143,9 @@ run "a_dedicated_tenant_poses_each_piece" {
   }
 }
 
-# La garde : un tenant dédié vide refuse.
+# Un tenant dédié vide refuse : par la validation de la variable (TEN2c), avant toute configuration de
+# fournisseur — jamais un `tenant_id` vide, qui laisserait le fournisseur se configurer sur le tenant de
+# la session az.
 run "refuses_an_empty_dedicated_tenant" {
   command = plan
 
@@ -152,7 +154,20 @@ run "refuses_an_empty_dedicated_tenant" {
   }
 
   expect_failures = [
-    terraform_data.dir_tenant_guard,
+    var.dir_tenant_id,
+  ]
+}
+
+# Un nom de domaine n'est pas un tenant : la validation refuse aussi.
+run "refuses_a_dedicated_tenant_that_is_not_a_guid" {
+  command = plan
+
+  variables {
+    dir_tenant_id = "eregion-dir-example.onmicrosoft.com"
+  }
+
+  expect_failures = [
+    var.dir_tenant_id,
   ]
 }
 
@@ -165,7 +180,7 @@ run "refuses_an_empty_real_tenant" {
   }
 
   expect_failures = [
-    terraform_data.dir_tenant_guard,
+    var.real_tenant_id,
   ]
 }
 

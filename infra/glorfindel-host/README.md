@@ -740,6 +740,11 @@ pas (`enabled: false` dans la release, ou nommée dans le `disable` de la couche
 tourne toujours, et c'est dit — jamais rien ne détecte plus sa technique. Pour revenir à la règle livrée : retirer la règle de
 `~/.glorfindel/client_rules.yaml` sur Imladris, puis `docker compose restart watch`.
 
+La relecture locale de `make imladris-client-rules` utilise le `glorfindel-config.yaml` du poste,
+celui que lit `make imladris-push`. Une règle qui nomme un backend dédié absent de la configuration
+est signalée comme désactivée. Si le fichier est absent ou illisible, la relecture indique
+qu'elle ne peut pas juger la liaison au backend dédié.
+
 ### Migrer les règles approuvées vers la couche du client
 
 À faire une fois, avec Jonathan, au premier déploiement d'une référence avec P1. Avant P1, les

@@ -3470,6 +3470,11 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
    et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
    une fois.
 
+La relecture de `make imladris-client-rules` utilise le `glorfindel-config.yaml` du poste que lit
+`make imladris-push`. Elle cherche le nom réservé dans la liste `dedicated_backends` construite
+par le lecteur à partir du YAML. Si le fichier est absent ou illisible, la relecture indique
+qu'elle ne peut pas juger la liaison au backend dédié.
+
 ### Déclarer les sources de preuve sur Imladris, juste après la version (SEC-A3b, #1391)
 
 **L'ordre** (la v0.7.1 lit sa configuration strictement, et refuse une section `corroboration:` qu'elle ne
@@ -8841,11 +8846,11 @@ et `echo "$AZURE_CONFIG_DIR"` (le répertoire à part, jamais `~/.azure`).
    attributions de Graph, la définition et l'affectation Lighthouse, le groupe des identités de
    test ; 14 avec les deux utilisateurs), `0 to change`, `0 to destroy`. Toute autre ligne :
    s'arrêter.
-   **À mesurer à l'apply** : Azure demande que la délégation Lighthouse soit posée par un compte
-   **non invité** du tenant dédié, propriétaire de l'abonnement. Si l'apply la refuse au compte
-   personnel (vu comme invité dans son propre tenant), créer dans le tenant dédié un utilisateur natif
-   (`<nom>@<tenant>.onmicrosoft.com`), lui donner `Owner` sur l'abonnement, `az login` sous lui en
-   fenêtre B, et relancer `make dir-tenant-apply`.
+   **Mesuré à l'apply (01/12)** : 14 ressources posées ; la délégation Lighthouse, qu'Azure demande à
+   un compte **non invité** du tenant dédié propriétaire de l'abonnement, a été **acceptée sous le
+   compte personnel** de la fenêtre B — aucun utilisateur natif à créer pour elle. (Si un autre tenant
+   la refusait un jour à un compte vu comme invité : un utilisateur natif du tenant dédié, `Owner` de
+   l'abonnement, `az login` sous lui en fenêtre B, puis `make dir-tenant-apply`.)
    **Les relevés, après l'apply** (fenêtre B ; retirer d'abord les anciennes lignes :
    `sed -i '/^DIR_WS=/d;/^DIR_WS_GUID=/d;/^DIR_APPID=/d;/^DIR_OID=/d' ${DIR}`) :
    `echo "DIR_WS=$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_workspace_id)" >> ${DIR}`,
@@ -8860,61 +8865,60 @@ et `echo "$AZURE_CONFIG_DIR"` (le répertoire à part, jamais `~/.azure`).
    (`-w` attend le GUID) ; le consentement :
    `az rest --method get --url "https://graph.microsoft.com/v1.0/servicePrincipals/$DIR_OID/appRoleAssignments" --query "length(value)"`
    rend `2` ; la délégation : `az managedservices assignment list --include-definition true -o json | grep -o '"roleDefinitionId": "[^"]*"' | sort -u`
-   ne rend que `73c42c96-874c-492b-b04d-ab87d138a893` (Log Analytics Reader). **À mesurer au banc** :
-   la portée exacte (rien d'autre que le groupe du workspace) et la latence des AuditLogs jusqu'à la
-   watch.
+   ne rend que `73c42c96-874c-492b-b04d-ab87d138a893` (Log Analytics Reader). **Mesuré le 01/12** : le
+   consentement rend `2` (deux attributions) ; la délégation, `Log Analytics Reader` seul ; les
+   AuditLogs arrivent au workspace dédié en **~5 min** (un « Delete group » lu 5 min après le geste) ;
+   la watch d'Imladris lit ce workspace par Lighthouse (le premier poll de la règle
+   `entra-credential-added-dir-tenant`, sans erreur). Reste au banc : la latence de bout en bout,
+   jusqu'à la carte (« Ce qui reste à mesurer au banc », plus bas).
 
-### Du fait-main au module (01/12)
+### Du fait-main au module (fait le 01/12)
 
-Le 01/12, l'opérateur a posé à la main, fenêtre B : le groupe `rg-audit-annuaire` (métadonnée de
-région **westeurope**), le workspace `law-audit-annuaire` (**francecentral**), l'application
-`eregion-dir-injector` et son principal, la partie publique du certificat, et le consentement (le
-bouton du portail). Le module les déclare tous ; deux voies.
-
-**Recommandé : recréer.** Rien de réel n'y vit ; le module recrée tout, et ses sorties redonnent les
-valeurs. Fenêtre B :
-
-1. Le diagnostic d'Entra ID, s'il a été posé à la main sous le même nom :
-   `az rest --method get --url "https://management.azure.com/providers/microsoft.aadiam/diagnosticSettings?api-version=2017-04-01" --query "value[].name" -o tsv` ;
-   s'il rend `diag-eregion-dir-tenant-audit`,
-   `az rest --method delete --url "https://management.azure.com/providers/microsoft.aadiam/diagnosticSettings/diag-eregion-dir-tenant-audit?api-version=2017-04-01"`.
-2. L'application (son principal et son consentement partent avec elle) :
-   `az ad app delete --id "$DIR_APPID"`.
-3. Le workspace, **sans** suppression douce (sinon un workspace du même nom, recréé dans les 14 jours,
-   serait l'ancien récupéré) :
-   `az monitor log-analytics workspace delete -g rg-audit-annuaire -n law-audit-annuaire --force true --yes`,
-   puis le groupe : `az group delete -n rg-audit-annuaire --yes`.
-4. Le geste 4 ci-dessus : `make dir-tenant-plan` (`12 to add`), `make dir-tenant-apply YES=1`, puis
-   les relevés — `DIR_WS`, `DIR_WS_GUID`, `DIR_APPID` et `DIR_OID` **changent** : les reporter dans
-   `orodruin.env` (`EREGION_STRATUS_DIR_CLIENT_ID`) et dans la `glorfindel-config.yaml` d'Imladris
-   (le backend `dir_tenant`). Le certificat ne change pas : sa partie publique est reposée sur la
-   nouvelle application, la clé et le `.pfx` restent valides.
-
-**Autre voie : importer** (plus de gestes, pour garder les ids). Le groupe fait main est en
-**westeurope** alors que le module le place en francecentral : sans
-`resource_group_location = "westeurope"` dans `dir_tenant.auto.tfvars`, le plan **remplacerait** le
-groupe, et le workspace avec lui. Chaque ressource s'importe sous les mêmes `-var` que la cible make
-(`terraform -chdir=infra/dir-tenant import -var="dir_tenant_id=$DIR_TENANT" -var="real_tenant_id=$REAL_TENANT" -var="dir_subscription_id=$DIR_SUB" -var="watch_principal_id=$WATCH_OID" -var="client_certificate_end_date=<fin>" <adresse> <id>`),
-avec ces ids : `azurerm_resource_group.audit` ← `/subscriptions/$DIR_SUB/resourceGroups/rg-audit-annuaire` ;
-`azurerm_log_analytics_workspace.audit` ← `$DIR_WS` ; `azuread_application.injector` ←
-`/applications/<object id de l'application>` ; `azuread_service_principal.injector` ←
-`/servicePrincipals/$DIR_OID` ; `azuread_application_certificate.injector` ←
-`/applications/<object id>/certificate/<keyId>` ; chaque `azuread_app_role_assignment.graph_write["<permission>"]` ←
-`/servicePrincipals/<object id de Microsoft Graph>/appRoleAssignedTo/<id de l'attribution>`. Puis
-`make dir-tenant-plan` ne doit montrer à créer que ce qui n'existait pas (garde, diagnostic,
-Lighthouse, identités de test). Un certificat dont la fin posée diffère sera remplacé — sans effet
-sur la clé.
+Le 01/12, avant le module, l'opérateur avait posé à la main, fenêtre B : le groupe
+`rg-audit-annuaire` (métadonnée de région westeurope), le workspace `law-audit-annuaire`
+(francecentral), l'application `eregion-dir-injector` et son principal, la partie publique du
+certificat, et le consentement (le bouton du portail). Rien de réel n'y vivait : tout a été
+**supprimé, puis recréé par le module** le même jour (le diagnostic d'Entra ID, l'application avec
+son principal et son consentement, le workspace sans suppression douce, puis le groupe ; enfin
+`make dir-tenant-plan`, `make dir-tenant-apply YES=1`). Les relevés `DIR_WS`, `DIR_WS_GUID`,
+`DIR_APPID` et `DIR_OID` ont changé avec eux : ils sont reportés dans `orodruin.env`
+(`EREGION_STRATUS_DIR_CLIENT_ID`) et dans la `glorfindel-config.yaml` d'Imladris (le backend
+`dir_tenant`). Le certificat n'a pas changé : sa partie publique a été reposée sur la nouvelle
+application, la clé et le `.pfx` restent valides. Plus rien n'est à importer : l'état du module tient
+tout, et ses ressources ne se posent plus à la main.
 
 **Le run d'annuaire** (au banc, ID1, de la main de Jonathan) : `make orodruin-stratus-dir
 SCENARIO=backdoor-application-service-principal` (DRY_RUN=1 pour sonder sans détoner). À la
 différence de `orodruin-stratus` (plan de contrôle, R2b), il ne **tire ni ne monte** l'assertion de
 l'identité managée ; le **certificat** de l'application native du tenant dédié — le PKCS#12
-`~/runs/orodruin/dir-client-cert.pfx` sur Orodruin, copié du poste par SSH (clé d'hôte épinglée,
-comme `make orodruin-ssh`), `chmod 600` — est monté en lecture seule dans le **seul** détonateur
-(`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`), et l'env
-hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel, `EREGION_STRATUS_*`
-de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
-`EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`).
+`~/.eregion-dir/dir-client-cert.pfx` sur Orodruin, mode 600, dans un dossier 700 **hors de `~/runs`** (que
+les autres conteneurs d'Orodruin montent en écriture) — est monté en lecture seule dans le **seul**
+détonateur (`/run/stratus/dir-cert.pfx`, nommé par `EREGION_STRATUS_DIR_CLIENT_CERTIFICATE_PATH`),
+et l'env hérité est nettoyé pour le sous-processus cross-tenant (sous du banc, tenant réel,
+`EREGION_STRATUS_*` de R2b). `orodruin.env` porte `EREGION_STRATUS_DIR_TENANT` (`DIR_TENANT`) et
+`EREGION_STRATUS_DIR_CLIENT_ID` (`DIR_APPID`), puis `make orodruin-push` (ou `orodruin-push-dev`) les
+pose sur Orodruin.
+
+**Le PKCS#12 sur Orodruin, puis retiré (TEN2c).** Avant le run, **fenêtre A** (Orodruin est dans le
+tenant réel ; `ORO_SSH_FINGERPRINT` posée, comme pour toute commande vers Orodruin) :
+```
+make orodruin-dir-cert          # DIR_PFX=… pour une autre source que ~/eregion-secrets/dir-client-cert.pfx
+make orodruin-stratus-dir SCENARIO=backdoor-application-service-principal DRY_RUN=1
+make orodruin-stratus-dir SCENARIO=backdoor-application-service-principal
+make orodruin-dir-cert-rm       # après le run : le certificat vaut 90 jours, l'hôte est jetable
+```
+`orodruin-dir-cert` passe par le SSH **épinglé** (`orodruin-known`, `StrictHostKeyChecking=yes` sur le
+seul `known_hosts` d'Orodruin) — jamais un `scp` à la main, qui sauterait la clé d'hôte. Elle refuse,
+**avant tout envoi** et sans jamais montrer le contenu : un fichier absent ou vide ; un PEM (le
+fournisseur `azuread` des techniques ne lit qu'un PKCS#12) ; un PKCS#12 illisible sans mot de passe,
+dont le MAC n'est pas `sha1` (le format du run, plus haut : un PKCS#12 à MAC SHA-256, le défaut
+d'OpenSSL 3, n'est pas lu par le SDK Go), ou sans clé privée ; sans adresse d'Orodruin, ou sans
+l'empreinte de sa clé d'hôte. Le fichier passe par l'entrée standard de ssh (jamais en argument),
+s'écrit sous `umask 077` dans un temporaire du même dossier, puis `chmod 600` et `mv` vers
+`~/.eregion-dir/dir-client-cert.pfx` (le dossier en 700, refusé s'il est un lien) ; la taille relue sur Orodruin doit égaler la locale, sinon
+l'échec est dit. Ce qu'on doit voir : `✓ The directory run's PKCS#12 is on Orodruin (<n> bytes, mode
+600)`. `orodruin-dir-cert-rm` retire le fichier (et un temporaire resté d'une copie interrompue) ;
+`orodruin-stratus-dir` refuse ensuite, avant tout appel, tant que le fichier manque.
 
 **La détection au banc (additive).** La couche du client du banc
 (`infra/glorfindel-host/client_rules.bench.yaml`) ajoute une **nouvelle** règle,
@@ -8940,9 +8944,11 @@ de tags `eregion-target`/`eregion-zone` sur un tenant). Un enrôlement plus rich
 du banc (ID1) le demande.
 
 **Ce qui reste à mesurer au banc** (pas au design) : le rôle Graph minimal du warmup ; la latence
-des AuditLogs ; la portée et la latence de la délégation Lighthouse ; le témoin du bornage
-structurel (un credential du tenant dédié ne peut pas émettre de jeton Graph pour le tenant réel).
-Le run réel et la mesure de détection restent **ID1 (#281)**, de la main de Jonathan.
+de bout en bout, de la technique jusqu'à la carte de la watch ; le témoin du bornage structurel (un
+credential du tenant dédié ne peut pas émettre de jeton Graph pour le tenant réel). Mesurés le 01/12
+(plus haut) : la délégation acceptée sous le compte personnel, `Log Analytics Reader` seul, les
+AuditLogs au workspace en ~5 min, la lecture du workspace par la watch. Le run réel et la mesure de
+détection restent **ID1 (#281)**, de la main de Jonathan.
 
 ---
 

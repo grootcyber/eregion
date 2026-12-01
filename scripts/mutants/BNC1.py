@@ -52,7 +52,7 @@ MUTANTS = [
     ("M4706", "the console's own ✗ (no answer, its token refused) taken for a container's line: the "
      "preflight lets the run go with a silent console (BNC1 review)", PRE,
      '    others = [f for f in failed if not re.match(r"(watch|console|bot)\\s+eregion-", f)]\n',
-     '    others = [f for f in failed if not re.match(r"(watch|console|bot)\\s", f)]\n'),
+     '    others = [f for f in failed if not re.match(r"(watch|console|bot)", f)]\n'),
     ("M4707", "the reader's container on H0's network: IMDS, a token, the cloud within its reach "
      "(BNC1 review)", SHARED,
      'READER_HARDEN = ("--rm", "-i", "--network", "none", "--read-only",',
