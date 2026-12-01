@@ -1762,7 +1762,7 @@ Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et 390 × 844, groupé p
 groupe, une carte posée sur le groupe : un seul corps et un soleil sans anneau groupé par resource group, le corps seul
 ailleurs ; la bulle du groupe et d'une VM hors du disque et dans l'écran ; au téléphone, la carte du groupe dans la
 feuille du bas ; aucun défilement horizontal, aucune erreur JS. Tests : `tests/unit/test_console_sky_sun.py`,
-`tests/unit/test_console_sky_lines.py`, `tests/unit/test_console_guardrails.py` ; mutants M8994–M9001 et M9004
+`tests/unit/test_console_sky_lines.py`, `tests/unit/test_console_guardrails.py` ; mutants M8994–M9001, M9004 et M9005
 (`scripts/mutants/SKY11.py`) ; M8016 retiré (l'anneau), M7911 et M8145 réancrés.
 
 **La page Glorfindel montrée (SITE1, #1438, 01/12).** Jonathan : « on pourrait aussi mettre un screen dans la doc
