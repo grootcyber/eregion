@@ -994,6 +994,63 @@ def test_executor_raises_on_a_nonzero_exit(tmp_path):
         ex.detonate()
 
 
+# SPE1 (#1457): Stratus writes Terraform's error on stdout; a failed phase says it when stderr is empty.
+_TF_ERROR = "Error: creating service principal: unexpected status 403 Authorization_RequestDenied"
+
+
+@pytest.mark.parametrize("out, err, said", [
+    pytest.param("Initializing...\n" + _TF_ERROR + "\n", "", _TF_ERROR, id="stdout-only"),
+    pytest.param("Initializing...\n" + _TF_ERROR, "\n  \n", _TF_ERROR, id="stderr-blank"),
+    pytest.param("Initializing...", "stratus: boom", "stratus: boom", id="stderr-first"),
+])
+def test_a_failed_phase_says_what_stratus_answered(tmp_path, out, err, said):
+    """The error names its phase and the technique, then stderr when it says something, else stdout
+    (where Stratus puts Terraform's error) — never an empty cause when Stratus said one."""
+    def fail(argv, **k):
+        return SimpleNamespace(returncode=1, stdout=out, stderr=err)
+
+    ex = _executor(tmp_path, run=fail)
+    with pytest.raises(RuntimeError) as raised:
+        ex.warmup()
+    message = str(raised.value)
+    assert message.startswith(f"stratus warmup {ex.resolved.technique_id} exited 1: ")
+    assert message.endswith(said)
+    if err.strip():
+        assert "Initializing" not in message     # stderr said something: stdout is not added
+
+
+def test_a_failed_phase_with_nothing_said_keeps_its_prefix(tmp_path):
+    def fail(argv, **k):
+        return SimpleNamespace(returncode=3, stdout="  \n", stderr="")
+
+    ex = _executor(tmp_path, run=fail)
+    with pytest.raises(RuntimeError) as raised:
+        ex.revert()
+    assert str(raised.value) == f"stratus revert {ex.resolved.technique_id} exited 3: "
+
+
+def test_a_failed_phase_keeps_the_end_of_a_long_answer(tmp_path):
+    """Terraform's error closes its output: the message keeps its last 600 characters."""
+    long_out = "x" * 5000 + _TF_ERROR
+
+    def fail(argv, **k):
+        return SimpleNamespace(returncode=1, stdout=long_out, stderr="")
+
+    ex = _executor(tmp_path, run=fail)
+    with pytest.raises(RuntimeError) as raised:
+        ex.warmup()
+    prefix = f"stratus warmup {ex.resolved.technique_id} exited 1: "
+    assert str(raised.value) == prefix + long_out[-600:]
+
+
+def test_a_failed_phase_in_the_detonator_says_its_stdout(tmp_path):
+    """The sidecar path: the detonator's (stdout, stderr, rc) reaches the same message."""
+    ex = _executor(tmp_path, session=_session(tmp_path), detonate=lambda name: (_TF_ERROR, "", 1))
+    with pytest.raises(RuntimeError, match="Authorization_RequestDenied"):
+        ex.warmup()
+    ex.close()
+
+
 def test_executor_cap_is_enforced(tmp_path):
     ex = _executor(tmp_path, session=_session(tmp_path, max_injections=2))
     ex.warmup()

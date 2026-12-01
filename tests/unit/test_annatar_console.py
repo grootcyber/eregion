@@ -131,6 +131,30 @@ def test_a_phase_that_fails_on_the_outside_s_words_fails_as_itself(tmp_path, mon
     assert f"Stratus phase failed: RuntimeError: {SAID}" in _said(screen)
 
 
+def test_a_phase_that_fails_says_stratus_s_stdout_as_it_is(tmp_path, monkeypatch):
+    """SPE1 (#1457): a failed phase whose stderr is empty carries Stratus's stdout, raw in the error,
+    said once through outside() where the engine prints it — never escaped twice."""
+    from tests.unit.test_annatar_stratus import _executor, _fake_executor, _scenario
+
+    monkeypatch.chdir(tmp_path)
+    screen = _screen(monkeypatch, "annatar.runner.engine", "annatar.executors.stratus_host")
+    fake, resolved, calls = _fake_executor(tmp_path)
+    failing = lambda argv, **kw: SimpleNamespace(returncode=1, stdout=TAG, stderr="")  # noqa: E731
+    real = _executor(tmp_path, run=failing)
+
+    def warmup():
+        calls.append("warmup")
+        return real.warmup()
+
+    fake.warmup = warmup
+    with pytest.raises(RuntimeError) as raised:
+        Engine()._run_stratus_cycle(_scenario(), fake, "20260101T000041Z", resolved)
+    assert str(raised.value).endswith(f"exited 1: {TAG.strip()}")   # the error keeps Stratus's words
+    text = _said(screen)
+    assert f"exited 1: {SAID.strip()}" in text                       # said as it is, once
+    assert "\\\\x1b" not in text and "\\[" not in text               # not escaped twice
+
+
 # ── What the cloud and the channel say ─────────────────────────────────────────────────────
 
 BENCH = {"eregion-target": "celebrimbor", "eregion-zone": "bench"}
