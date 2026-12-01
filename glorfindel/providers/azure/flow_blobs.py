@@ -165,7 +165,8 @@ class FlowBlobs:
         if not ips:
             return {}
         skew = timedelta(seconds=SKEW_S)
-        lo, hi = min(c.window[0] for c in claims) - skew, max(c.window[1] for c in claims) + skew
+        lo = (min(c.window[0] for c in claims) - skew).astimezone(timezone.utc)
+        hi = (max(c.window[1] for c in claims) + skew).astimezone(timezone.utc)
         query = _PORTS_Q % {"start": f"{lo:%Y-%m-%dT%H:%M:%SZ}", "end": f"{hi:%Y-%m-%dT%H:%M:%SZ}",
                             "rid": kql.literal(kql.resource_id(resource_id)),
                             "ips": ", ".join(kql.literal(kql.ip(i)) for i in ips), "limit": PORT_ROWS_MAX + 1}
