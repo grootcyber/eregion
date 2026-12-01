@@ -10597,3 +10597,117 @@ def test_a_deleted_vms_isolation_rules_are_never_written(monkeypatch):
          ("delete_vm", WEB1),
          ("reassert", "non_disruptive", None),
          ("reassert", "human_only", None))
+
+
+# ── INV1 (#1459): three counterexamples of the machine after `quarantine_altered_then_reasserted` ──
+# Found by the CI of #1455 (run 46756016047, py3.12) at 200 sequences, replayed alike on `main` 44de4f27 and back to
+# v0.6.14: an old defect. Their blobs reduced again here by hand, step by step, each step dropped while the same
+# property still failed (the reassertion and its faults were not needed). One world for the three: the machine's
+# draw, the subnet's NSG (nsg-subnet) shared by the data subnet (`data_shared`), on which db-nic-1 lies.
+#
+# I3 and U1 are one defect of the release (release.py, `_sweep_isolation`): it reads, for each NIC, the NSGs that
+# govern THAT NIC, and takes off there that NIC's rules only. Db--01 isolated by rules on nsg-subnet, a pair per NIC;
+# the customer takes nsg-subnet off the app subnet (db-nic-0's), it still governs db-nic-1 (the data subnet); the
+# state lost. The release read nsg-subnet for db-nic-1, took off db-nic-1's pair, left db-nic-0's — named with
+# db-nic-0's hash, ours, on an NSG it had just listed — and said `released` (I3). U1 is the same release, earlier:
+# then db-nic-0's address passes to a new VM placed behind nsg-subnet, the data subnet's NSG is taken off too, and
+# db-nic-0's pair, which nothing ties to Db--01 any more (the oracle's `_loose`), cuts that VM off — a live NIC's
+# rule, no orphan for the sweep. The code was at fault (the release says « released » on a pair of its own left on
+# an NSG it read), not the oracle: the rule is Glorfindel's by its name alone (`_nic_owns`), and Azure applies an
+# NSG's rules to every NIC it governs, whatever NIC a name says (no measure needed: our own naming). The release
+# now takes off, on an NSG it lists for one NIC, the pairs named with another NIC's hash of the VM, when that NSG
+# no longer governs the other NIC (`_mates_iso_rules`). Red under M9040.
+#
+# I7 is the unblock's (unblock.py, `_sweep_block`): web blocked on nsg-subnet, its first rule turned into an allow
+# and kept at the lift (I7c, its entry lost), blocked again under its second name (I4B), then nsg-subnet replaced on
+# the app subnet (nsg-subnet-b). The unblock went to nsg-subnet for the entry's recorded names (its step 1), took
+# them off, and its sweep looked only at the NSGs that govern web's NIC now: the first rule — web's hash, an allow
+# that opens no one now — stayed, and `unblocked` was said. The reset already looks where a block entry's placement
+# lies off the NIC (REL068, sweep.py); the unblock's sweep does so now (`_entry_nsgs_away`). Red under M9041.
+_INV1_WEB_NIC = _nic("rg-app1", "web-nic")
+_INV1_SUBNET_NSG = _NSG.format(rg="rg-net", name="nsg-subnet")
+_INV1_NSG_DB0 = "/subscriptions/s/resourceGroups/rg-app1/providers/Microsoft.Network/networkSecurityGroups/nsg-db-nic-0"
+_INV1_DATA = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/virtualNetworks/vnet-hub/subnets/data"
+_INV1_WEB_MARK = "web-web-nic-eac6a0ca6f60403dd58999aa40946459"
+_INV1_ISOLATE_BOTH = ("concurrently", DB, "isolate", 0, WEB1, "isolate", "human_only", 0)
+
+
+def _inv1_net():
+    """The world the CI drew: nsg-subnet on the app subnet and, shared, on the data subnet (db-nic-1's)."""
+    r = _night_rule
+    return {
+        "subnet_nsg": [r("allow-ssh", 150), r("allow-lateral-out", 120)],
+        "edge_nsg": None, "tier_rules": [r("allow-https", 100), r("allow-lateral-out", 100)],
+        "nics": {"web-nic": {"own": None, "rules": [r("allow-https", 100), r("allow-lateral-out", 100),
+                                                    r("deny-lateral-in", 130)], "policy": False},
+                 "db-nic-0": {"own": "dedicated", "rules": [r("allow-ssh", 100), r("allow-lateral-out", 100)],
+                              "policy": False},
+                 "db-nic-1": {"own": None, "rules": [], "policy": False},
+                 "api-nic": {"own": None, "rules": [r("allow-ssh", 100), r("deny-lateral-in", 130)],
+                             "policy": True}},
+        "windows": None, "config": {"quarantine": False, "rg": "", "forensic": [], "readable": True},
+        "legacy": None,
+        "data_subnet": [r("allow-https", 100), r("allow-lateral-out", 100), r("deny-lateral-in", 130)],
+        "data_primary": False, "data_shared": True}
+
+
+def test_inv1_release_i3_a_release_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic(monkeypatch):
+    """I3: « I3: release said released, …/Db--01 is not back to its design » at the teardown, before the fix. Db--01
+    and web isolated by rules on nsg-subnet, the NSG taken off the app subnet, the role's writes denied, then
+    Db--01 isolated again by quarantine (its state and tags lost between) and released twice, both refused."""
+    def check(m):
+        # The trap set: db-nic-0's pair on nsg-subnet, off its subnet, which still governs db-nic-1; the state lost.
+        pairs = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if n.startswith("glorfindel-iso-db--01-")]
+        assert any("db-nic-0" in n for n in pairs) and any("db-nic-1" in n for n in pairs), pairs
+        assert m.fake.subnets[key(_SUBNET_DATA)]["nsg"] and m.fake.subnets[key(_SUBNET_APP)]["nsg"] is None
+
+    _night_25_11(monkeypatch, _inv1_net(), [
+        _INV1_ISOLATE_BOTH,
+        ("customer_changes_subnet_nsg", _SUBNET_APP, "off"),
+        ("access_changes", True),
+        ("bare_with_an_unknown_original", DB, DB, None, "release twice"),
+    ], check=check)          # the teardown releases Db--01 (I3)
+
+
+def test_inv1_release_u1_a_live_nics_pair_left_by_its_release_never_cuts_a_new_vm(monkeypatch):
+    """U1: « U1: …/rg-app2/…/api still cut off by a deleted VM's rule after the orphan sweep », before the fix. The
+    release of Db--01 (isolated again, then released, in `bare_with_an_unknown_original`) left db-nic-0's pair on
+    nsg-subnet, read for db-nic-1; db-nic-0's address passed to a new VM behind nsg-subnet."""
+    def check(m):
+        left = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if "db--01-db-nic-0" in n]
+        assert not left, f"db-nic-0's pair left on nsg-subnet by the release: {left}"
+
+    _night_25_11(monkeypatch, _inv1_net(), [
+        _INV1_ISOLATE_BOTH,
+        ("promoted_beside_a_turned_block", WEB1, WEB1, None, 22,
+         (_INV1_SUBNET_NSG, f"glorfindel-block-192-31-196-7-{_INV1_WEB_MARK}"), True, 0, 4, _INV1_DATA,
+         "rg-app1", "batch", "Linux"),
+        ("customer_changes_subnet_nsg", _SUBNET_APP, "off"),
+        ("bare_with_an_unknown_original", DB, DB, (13, "before-429"), _DB_NIC0, "isolate+release", None),
+        ("customer_changes_ip", _DB_NIC0, 0, 20),
+        ("customer_changes_subnet_nsg", _SUBNET_DATA, "off"),
+        ("promoted_beside_a_turned_block", WEB1, WEB1, ("vm.get", "always-429"), 22,
+         (_INV1_SUBNET_NSG, f"glorfindel-block-192-31-196-7-{_INV1_WEB_MARK}-out"), False, _INV1_DATA,
+         "rg-app2", "api", "Windows"),
+    ], check=check)
+
+
+def test_inv1_unblock_i7_an_unblock_looks_where_its_entry_places_the_nic(monkeypatch):
+    """I7: « I7: block rules of …/web left after unblock: ['nsg-subnet/glorfindel-block-…-web-web-nic-…'] », before
+    the fix. web's first block rule turned into an allow, kept at the lift (its address taken by a new VM, web's
+    entry lost), web blocked again under the second name, nsg-subnet replaced on the app subnet."""
+    first = f"glorfindel-block-192-31-196-7-{_INV1_WEB_MARK}"
+
+    def check(m):
+        # The trap set: the first rule turned into an allow, kept; the entry places web on nsg-subnet, off its subnet.
+        assert m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"][first]["access"] == "Allow"
+        assert m.fake.subnets[key(_SUBNET_APP)]["nsg"] != m.fake.nsgs[key(_INV1_SUBNET_NSG)]["id"]
+
+    _night_25_11(monkeypatch, _inv1_net(), [
+        ("kept_at_the_lift", WEB1, WEB1, None, "unblock", None, (_INV1_SUBNET_NSG, first), _INV1_WEB_NIC, 0, 20,
+         "rg-new", "web", _INV1_NSG_DB0, "Windows", True),
+        ("address_reused_under_a_turned_rule", WEB1, WEB1.lower(), (10, "before-crash"), None,
+         (_INV1_SUBNET_NSG, "glorfindel-block-192-31-196-7-web-web-nic-b-eac6a0ca6f60403dd58999aa40946459-out"),
+         _INV1_WEB_NIC, 0, 20, "rg-new", "api", _INV1_NSG_DB0, "Windows"),
+        ("customer_changes_subnet_nsg", _SUBNET_APP, "replaced"),
+    ], check=check)          # the teardown unblocks web (I7)

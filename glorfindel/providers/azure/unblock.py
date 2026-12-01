@@ -180,10 +180,11 @@ class UnblockMixin:
         known = {n.rstrip("/").lower() for n in named if n}
         recorded = recorded_names(_load_isolation_state(resource_id) or {}, _load_block_entries(resource_id),
                                   resource_id) if resource_id else {}
+        away = self._entry_nsgs_away(targets, ip, resource_id)
         for t0 in targets:
             if t0.get("subnet_unreadable"):
                 failed.append(f'{t0["nic_short"]} : NSG du subnet illisible, déblocage non vérifié')
-            views = self._nic_nsg_views(t0)
+            views = self._nic_nsg_views(t0) + away.get(t0["nic_id"].rstrip("/").lower(), [])
             try:
                 original = self._original_away(t0, rg)
             except Exception as exc:
@@ -226,6 +227,25 @@ class UnblockMixin:
         if unplaced:
             failed += self._unplaced_blocks(vm_name, ip, unplaced, seen, guard, mates, deleted)
         return deleted, failed
+
+    def _entry_nsgs_away(self, targets: list[dict], ip: str, resource_id: str) -> dict[str, list[dict]]:
+        """INV1 (#1459): each NIC seen from an NSG its block's entry places it on that it no longer carries —
+        the customer took that NSG off its subnet, or put another in its place —, as `reset` looks there
+        (REL068, sweep.py). The unblock went there for the entry's recorded names only (its step 1): a rule
+        of the NIC's under its other name there — its first, turned into an allow by someone and kept at an
+        earlier lift (I7c), the block written again under its second (I4B) — stayed, and `unblocked` was said
+        (the CI of #1455, 01/12). NIC id (lowercase) → its views there, read as an NSG shared with other
+        VMs: its hash, or an older name aimed at its addresses."""
+        if not resource_id:
+            return {}
+        placed = [p for e in _load_block_entries(resource_id) if e.get("ip") == ip
+                  for p in e.get("placements") or [] if isinstance(p, dict)]
+        if not placed:
+            return {}
+        out: dict[str, list[dict]] = {}
+        for v in self._out_of_sight_views(targets, {"placements": placed}):
+            out.setdefault(v["nic_id"].rstrip("/").lower(), []).append(v)
+        return out
 
     def _unplaced_blocks(self, vm_name: str, ip: str, nics: list[dict], seen: set, guard: dict, mates: list,
                          deleted: list) -> list[str]:
