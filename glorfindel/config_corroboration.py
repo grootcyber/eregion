@@ -7,6 +7,9 @@ corroboration:
     - kind: flow_blobs        # the VNet flow logs' blobs (SEC-A3f)
       storage_account_id: /subscriptions/<id>/resourceGroups/<rg>/providers/Microsoft.Storage/storageAccounts/<name>
       wait_s: 600             # optional: how long a proof may still arrive (SEC-A3c)
+      vm_mean_bytes: 75       # optional (SEC-A3f): the mean size of a packet from the VM, at least (CR13)
+      peer_mean_bytes: 75     # optional: the same from the address
+      silent_s: 600           # optional: no flow of the VM's cards this long, the source is silent (CR6)
     - kind: audit             # the audit channel's table (SEC-A3e)
       table: EregionAudit_CL
 ```
@@ -30,6 +33,9 @@ WAIT_MAX_S = 3600.0
 _STORAGE_ID = re.compile(r"^/subscriptions/[0-9a-fA-F-]{36}/resourceGroups/[-\w.()]{1,90}/providers/"
                          r"Microsoft\.Storage/storageAccounts/[a-z0-9]{3,24}$", re.IGNORECASE)
 _TABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,60}_CL$")
+# SEC-A3f: the thresholds of the flows' proof may be raised (M1b), never lowered under a handshake — SYN-ACKs
+# retransmitted and RSTs make 40 to 74 bytes a packet (CR13); the test of life, from two minutes to an hour (CR6).
+FLOW_BOUNDS = {"vm_mean_bytes": (75.0, 1500.0), "peer_mean_bytes": (75.0, 1500.0), "silent_s": (120.0, 3600.0)}
 
 
 @dataclass
@@ -70,7 +76,20 @@ def _params(kind: str, s: dict, where: str, check) -> dict:
         if sid and not _STORAGE_ID.match(sid):
             check.bad(f"{where}.storage_account_id", "the full resource id of the storage account is expected "
                       "(/subscriptions/…/providers/Microsoft.Storage/storageAccounts/<name>), never its name alone")
-        return {"storage_account_id": sid}
+        out = {"storage_account_id": sid}
+        for key, (low, high) in FLOW_BOUNDS.items():
+            if s.get(key) is None:
+                continue
+            value = s[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                check.bad(f"{where}.{key}", f"a number is expected (no quotes, no unit), not {value!r}"[:200])
+                continue
+            value = float(value)
+            if not low <= value <= high:      # NaN and the infinities fail here too
+                check.bad(f"{where}.{key}", f"between {low:g} and {high:g}, not {value:g}"
+                          + (" — never below a handshake (CR13)" if key != "silent_s" and value < low else ""))
+            out[key] = value
+        return out
     table = check.text(s, "table", where, default=AUDIT_TABLE).strip()
     if not _TABLE.match(table):
         check.bad(f"{where}.table", f"the name of a custom table (…_CL) is expected, not {table!r}")
