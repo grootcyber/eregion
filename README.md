@@ -28,9 +28,9 @@ Three agents form a closed loop: Annatar attacks, Gothmog breaks, Glorfindel det
 
 **[Eregion by role: a sheet per reader →](https://grootcyber.github.io/eregion/adoption/)** For a CISO, a CDIO, a CTO, a security engineer, an SRE, a DPO, an MSSP, an auditor or an insurer, an executive: what they fear, what changes for them, three proofs, a five-minute demo, their objection and the next step — and what the project does not promise. Every figure comes from [`docs/proofs.json`](docs/proofs.json), with its date and its source in the repository; `python3 scripts/adoption.py check` refuses one without them.
 
-![The Eregion console's overview in observe-only: the five indicators of the finality, measured over 30 days, above a line per agent](docs/images/console-overview.png)
+![Glorfindel's page on sample data: the 360° sky grouped by resource group — Glorfindel at the centre with its DETECT, PROTECT and RECOVER arcs, the bench's VMs as planets around their group's sun, dotted lines for the cards that wait for a human — beside To judge, the live feed, the guardrails and the legend](docs/images/glorfindel/sky.webp)
 
-*The Eregion console's overview on the Eregion bench, in observe-only (27 October 2026). Over 30 days: nothing contained alone — human-only —, but Glorfindel would have contained 3 of the 5 attacks it detected (shadow); detection in 107 s and a decision in 2 min (medians); 0 % of the 20 isolations and blocks it recommended on real traffic were judged wrong; 4 of the 5 implemented techniques proven in the last 30 days. Glorfindel's page holds the cards to judge; Annatar's and Gothmog's, what they ran and what Glorfindel made of it.*
+*Glorfindel's page, on sample data. The 360° sky, grouped by resource group: Glorfindel at the centre, its three modules around it; each VM a planet of its group's sun, its colour what waits on it — purple a card to approve, blue a detection to judge (here on the group itself: its sun is blue). A dotted line is a card that waits for a human, a solid one an action done. To judge, the live feed and the guardrails beside it; on a phone, the same page under four tabs. Rendered by [`scripts/console_shots_glorfindel.py`](scripts/console_shots_glorfindel.py) from the sample bench, as Dagorlad's captures are (`make console-shots`).*
 
 ## Dagorlad, the exercise board
 

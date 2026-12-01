@@ -37,6 +37,7 @@
           border-radius: 6px; font-size: 15px; }
   figure { margin: 18px 0 0; }
   figure img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; }
+  figure .phone { max-width: 390px; }
   figcaption { color: var(--dim); font-size: 14px; margin-top: 8px; }
   .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
   .links a { padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; text-decoration: none; }
@@ -90,11 +91,18 @@
 <section aria-labelledby="console">
   <h2 id="console">The console</h2>
   <p>Observe-only by default: Glorfindel recommends, you decide, and you grant it autonomy per asset as
-  you build trust. The overview gives the five indicators the project is judged by, over 30 days.</p>
+  you build trust. Its page draws what it watches as a sky: its three modules at the centre, each VM a
+  planet of its group's sun, coloured by what waits on it, and a dotted line for each card that waits
+  for you. To judge, the live feed and the guardrails sit beside it.</p>
   <figure>
-    <img src="images/console-overview.png" width="1440" height="400" loading="lazy"
-         alt="The Eregion console's overview in observe-only: the five indicators of the finality, measured over 30 days, above a line per agent">
-    <figcaption>The overview on the Eregion bench, in observe-only.</figcaption>
+    <img src="images/glorfindel/sky.webp" width="1600" height="900" loading="lazy"
+         alt="Glorfindel's page on sample data: the 360° sky grouped by resource group, Glorfindel at the centre with its DETECT, PROTECT and RECOVER arcs, the VMs as planets around their group's sun, dotted lines for the cards that wait, beside To judge, the live feed, the guardrails and the legend">
+    <figcaption>Glorfindel's page on sample data: purple, a card to approve; blue, a detection to judge — here on the group itself, whose sun is blue.</figcaption>
+  </figure>
+  <figure>
+    <img src="images/glorfindel/phone.webp" width="390" height="844" loading="lazy" class="phone"
+         alt="The same page on a phone: the sky under its four tabs, To judge, Infra, Feed and Guardrails, its legend below">
+    <figcaption>On a phone: the same sky, under four tabs.</figcaption>
   </figure>
 </section>
 

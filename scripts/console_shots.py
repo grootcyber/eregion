@@ -451,9 +451,9 @@ def serve(work: Path, port: int, parent: int | None = None, seed=None) -> int:
     loopback_only()
     sys.path.insert(0, str(REPO))
     confine_config(work)
+    import uvicorn
     if seed is not None:
         seed()
-    import uvicorn
 
     import eregion_console.api as api
     install(api, json.loads(SAMPLE.read_text(encoding="utf-8")))

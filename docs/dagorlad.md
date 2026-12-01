@@ -377,6 +377,7 @@ Les captures et la boucle de cette page et du README se rejouent sur le poste, j
 
 ```bash
 make console-shots                          # docs/images/dagorlad/ : board.png, drills.png, annatar.png, runs.png, loop.webp
+                                            # et docs/images/glorfindel/ : sky.webp, bubble.webp, phone.webp (SITE1)
 make console-shots VIDEO=~/dagorlad.mp4     # et le tour complet, hors du dépôt
 python scripts/console_shots.py --check     # quels outils sont là ; ne rend rien
 ```
@@ -415,3 +416,11 @@ python scripts/console_shots.py --check     # quels outils sont là ; ne rend ri
   celle de chaque image. `tests/unit/test_console_shots.py` les vérifie, avec les identifiants du jeu,
   les tailles (moins de 300 Ko par capture, 3 Mo pour la boucle) et la durée de la boucle (10 à 15 s).
   Un jeu modifié demande de rejouer les images.
+- **La page Glorfindel aussi** (SITE1, `scripts/console_shots_glorfindel.py`) : la même console sur le même jeu,
+  sa watch munie des cartes de `tests/fixtures/glorfindel_cards.json`, écrites par le serveur lui-même dans son
+  HOME jetable, une fois qu'il n'est refusé nulle part, par le code de la watch (`glorfindel/escalations.py`). Une
+  carte ne nomme qu'une VM du jeu ou son groupe, et aucun identifiant hors de ceux permis (`cards_refusal`). Le ciel
+  à 1 600 × 900, groupé par resource group, ses planètes immobiles (`prefers-reduced-motion`) ; une VM épinglée,
+  sa bulle ; le téléphone à 390 × 844. En WebP (qualité 92) : le ciel en PNG pèse quatre fois plus pour le même
+  texte. `docs/images/glorfindel/shots.json` lie les images au jeu et aux cartes ;
+  `tests/unit/test_console_shots_glorfindel.py` le vérifie.
