@@ -347,8 +347,10 @@ def test_the_repository_s_durations_hold_only_ids_and_relative_test_paths():
     assert all(re.fullmatch(r"[MC]\d+", k) and isinstance(v, int) and v >= 1 for k, v in doc["mutants"].items())
     assert all(k.startswith("tests/") and isinstance(v, int) for k, v in doc["targets"].items())
     assert "/home/" not in text and "/tmp/" not in text and "\\\\" not in text
-    # The gate's runs of 05/11, at least — a mutant narrowed since (CI10a) waits for its next measure.
-    assert len(doc["mutants"]) + len(mc.WHOLE) >= 2900 and not set(doc["mutants"]) & set(mc.WHOLE)
+    # The gate's runs of 05/11, at least. A mutant narrowed since (CI10a) waited for its next measure; the
+    # 0.7.1's gate measured them on their narrowed targets (REL071b, #1418): each id is one of the tree's.
+    assert len(doc["mutants"]) >= 2900
+    assert set(doc["mutants"]) <= {m[0] for m in mc.MUTANTS + mc.CONTROL}
     assert len(doc["targets"]) >= 500                        # their unmutated runs too (CI10a)
 
 
