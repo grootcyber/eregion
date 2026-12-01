@@ -142,14 +142,14 @@ def test_restore_without_a_moment_asks_for_it(tmp_path, monkeypatch):
     _write_runs(tmp_path / "runs", "20261029T100000Z", [_attack(OTHER, time.time() - 300)])
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"])
     assert out.exit_code != 0 and started == []
-    assert "--before" in out.output and "Moment de l'attaque inconnu" in out.output
+    assert "--before" in out.output and "Unknown attack time" in out.output
 
 
 def test_restore_says_the_isolation_when_it_asks(tmp_path, monkeypatch):
     cli, started = _restore_env(tmp_path, monkeypatch, iso={"isolated_at": "2026-10-29T06:00:00+00:00"})
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"])
     assert out.exit_code != 0 and started == []
-    assert "isolée depuis 2026-10-29T06:00:00+00:00" in out.output
+    assert "isolated since 2026-10-29T06:00:00+00:00" in out.output
 
 
 def _drill_card(rid: str, run_id: str = "20261029T100000Z") -> str:
@@ -170,8 +170,8 @@ def test_restore_takes_this_vm_s_moment_and_says_why(tmp_path, monkeypatch):
     assert out.exit_code == 0, out.output
     assert started == [(VM, datetime.fromtimestamp(t0, tz=timezone.utc).isoformat())]
     said = " ".join(out.output.split())
-    assert "Point de restauration : 2026-10-29 08:00:00+00:00 (niveau coffre, immuable)" in said
-    assert "attack_started de runs/annatar/20261029T100000Z_signals.jsonl" in said
+    assert "Recovery point: 2026-10-29 08:00:00+00:00 (vault tier, immutable)" in said
+    assert "attack_started from runs/annatar/20261029T100000Z_signals.jsonl" in said
 
 
 def test_restore_before_is_read_in_utc_and_wins(tmp_path, monkeypatch):
@@ -219,19 +219,19 @@ def test_restore_says_the_vm_by_its_name_and_group_never_the_subscription(tmp_pa
                              terminal_width=200)
     assert out.exit_code == 0, out.output
     said = " ".join(out.output.split())
-    assert f"Resource : vm-example-01 (groupe {RG_A})" in said and "Vault : rsv-example" in said
+    assert f"Resource : vm-example-01 (group {RG_A})" in said and "Vault : rsv-example" in said
     _no_subscription(out.output)
     if args == ["--yes"]:
         assert started == [(VM, "2026-10-29T07:30:00+00:00")]
         assert "glorfindel jobs vm-example-01 --refresh" in said
     if args == ["--yes", "--wait"]:
-        assert f"recovery_complete | Resource: vm-example-01 (groupe {RG_A})" in said
+        assert f"recovery_complete | Resource: vm-example-01 (group {RG_A})" in said
 
 
 @pytest.mark.parametrize("rid,said", [
-    (VM, f"vm-example-01 (groupe {RG_A})"),
-    (VM + "/", f"vm-example-01 (groupe {RG_A})"),
-    (VM.replace("resourceGroups", "resourcegroups"), f"vm-example-01 (groupe {RG_A})"),
+    (VM, f"vm-example-01 (group {RG_A})"),
+    (VM + "/", f"vm-example-01 (group {RG_A})"),
+    (VM.replace("resourceGroups", "resourcegroups"), f"vm-example-01 (group {RG_A})"),
     ("vm-example-01", "vm-example-01"),
     (f"/subscriptions/{SUB}/resourceGroups", "resourceGroups"),
     ("", ""),
@@ -293,7 +293,7 @@ def test_the_proposed_moment_is_the_exercise_s_else_the_card_s(tmp_path, monkeyp
     card = {"first_seen": "2026-10-29T08:12:00+00:00", "timestamp": "2026-10-29T09:00:00+00:00"}
     got = restore_plan.proposed_moment(VM, card, runs_dir=tmp_path / "runs" / "annatar")
     assert got["before"] == "2026-10-29T08:12:00+00:00" and got["source"] == "card"
-    assert "l'attaque a commencé avant" in got["why"]
+    assert "The attack began earlier" in got["why"]
     t0 = time.time() - 900
     _write_runs(tmp_path / "runs", "20261029T100000Z", [_attack(VM, t0)])
     drill = {"first_seen": datetime.now(timezone.utc).isoformat(), "source": "exercise",
@@ -320,7 +320,7 @@ def test_the_points_before_a_moment_put_the_one_restored_first(monkeypatch):
     assert asked == [(VM, "rsv-example", "rg-backup")]
     assert restore_plan.restore_args(VM, "2026-10-29T08:00:00Z") == [
         "restore", VM, "--yes", "--before", "2026-10-29T08:00:00+00:00"]
-    with pytest.raises(ValueError, match="sans fuseau"):          # RTZ1: never taken for UTC
+    with pytest.raises(ValueError, match="without a time zone"):          # RTZ1: never taken for UTC
         restore_plan.restore_args(VM, "2026-10-29T08:00:00")
 
 
@@ -523,7 +523,7 @@ def test_the_audit_runs_no_query_on_an_id_that_is_not_one(check, hostile):
     det = MagicMock()
     det.run_query.return_value = [{"n": 3}]
     res = getattr(audit, check)(hostile, "ws", det)
-    assert not det.run_query.called and res.status == "warn" and "non lancée" in res.message
+    assert not det.run_query.called and res.status == "warn" and "Query not run" in res.message
     getattr(audit, check)(VM, "ws", det)
     query = det.run_query.call_args_list[0].args[0]
     assert f'_ResourceId =~ "{VM}"' in query and "Computer" not in query      # SEC-Ib
@@ -720,7 +720,7 @@ def test_two_vms_of_one_name_are_refused_wherever_they_are_known(monkeypatch, wh
     with pytest.raises(click.ClickException) as exc:
         resolve("vm-example-01")
     said = exc.value.message                         # by name and group, never the ids (MSK2)
-    assert f"vm-example-01 (groupe {RG_A})" in said and f"vm-example-01 (groupe {RG_B})" in said
+    assert f"vm-example-01 (group {RG_A})" in said and f"vm-example-01 (group {RG_B})" in said
     assert SUB not in said and "/subscriptions/" not in said and "glorfindel list --ids" in said
 
 
@@ -1046,7 +1046,7 @@ def test_a_moment_after_the_isolation_is_said_not_refused(tmp_path, monkeypatch)
     after = (isolated_at + timedelta(minutes=30)).isoformat()
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes", "--before", after], terminal_width=200)
     assert out.exit_code == 0 and started == [(VM, after)]
-    assert "postérieur à l'isolation" in " ".join(out.output.split())
+    assert "after the VM was isolated" in " ".join(out.output.split())
 
 
 def test_a_restore_already_running_on_the_vm_refuses_another(tmp_path, monkeypatch):
@@ -1055,7 +1055,7 @@ def test_a_restore_already_running_on_the_vm_refuses_another(tmp_path, monkeypat
     jobs.save_job("vm-example-01", {"type": "restore", "status": "InProgress", "job_id": "j1",
                                     "restore_job_name": "rj-1", "started_at": "2026-10-29T08:00:00+00:00"})
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes", "--before", "2026-10-29T07:30:00Z"])
-    assert out.exit_code == 1 and started == [] and "en cours" in out.output and "rj-1" in out.output
+    assert out.exit_code == 1 and started == [] and "in progress" in out.output and "rj-1" in out.output
     jobs.save_job("vm-example-01", {"type": "restore", "status": "Completed"})
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes", "--before", "2026-10-29T07:30:00Z"])
     assert out.exit_code == 0 and len(started) == 1
@@ -1076,7 +1076,7 @@ def test_a_restore_claims_its_vm_while_it_starts(tmp_path, monkeypatch):
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes", "--before", "2026-10-29T07:30:00Z"])
     assert out.exit_code == 0, out.output
     inner = seen[0]
-    assert inner.exit_code == 1 and "en train de partir" in inner.output
+    assert inner.exit_code == 1 and "is starting" in inner.output
     assert started == [(VM, "2026-10-29T07:30:00+00:00")]                 # only the first ran
     assert not (jobs._JOBS_DIR / "vm-example-01.restore-claim").exists()
     with jobs.restore_claim("vm-example-01"):
@@ -1097,7 +1097,7 @@ def test_the_claim_itself_refuses_a_restore_started_meanwhile_or_left_behind(tmp
     jobs.save_job("vm-example-01", {"type": "restore", "status": "Completed"})
     claim = jobs._JOBS_DIR / "vm-example-01.restore-claim"
     claim.write_text("20261029T080000Z host 4242 dead\n")            # nobody holds it, still young
-    with pytest.raises(jobs.RestoreBusy, match="s'est arrêté"):
+    with pytest.raises(jobs.RestoreBusy, match="has since stopped"):
         jobs.restore_claim("vm-example-01").__enter__()
     assert claim.read_text() == "20261029T080000Z host 4242 dead\n"
 
@@ -1129,7 +1129,7 @@ def test_a_claim_held_by_a_live_restore_holds_past_its_age(tmp_path):
         old = time.time() - jobs._CLAIM_MAX_AGE_S - 600
         os.utime(claim.path, (old, old))
         busy = jobs.restore_in_progress("vm-example-01")
-        assert busy and "son processus vit" in busy
+        assert busy and "active process" in busy
         with pytest.raises(jobs.RestoreBusy):
             jobs.restore_claim("vm-example-01").__enter__()
     finally:
@@ -1144,7 +1144,7 @@ def test_a_claim_left_behind_says_where_it_is_until_when_and_what_to_check(tmp_p
     claim = jobs._JOBS_DIR / "vm-example-01.restore-claim"
     claim.write_text("20261029T080000Z host 4242 dead\n")            # nobody holds it
     said = jobs.restore_in_progress("vm-example-01")
-    assert str(claim) in said and "UTC" in said and "s'est arrêté" in said
+    assert str(claim) in said and "UTC" in said and "has since stopped" in said
     assert "az backup job list" in said
 
 
@@ -1171,7 +1171,7 @@ def test_the_proposal_never_falls_after_the_isolation(tmp_path, monkeypatch):
     monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: {"isolated_at": isolated})
     card = {"first_seen": "2026-10-29T08:05:00+00:00"}
     got = restore_plan.proposed_moment(VM, card, runs_dir=tmp_path / "runs" / "annatar")
-    assert got["before"] == isolated and "isolation de la VM" in got["why"]
+    assert got["before"] == isolated and "VM isolation" in got["why"]
     earlier = {"first_seen": "2026-10-29T07:55:00+00:00"}
     assert restore_plan.proposed_moment(VM, earlier, runs_dir=tmp_path / "runs" / "annatar")["before"] == "2026-10-29T07:55:00+00:00"
     monkeypatch.setattr("glorfindel.config.resolve_backup_vault", lambda v=None: ("rsv-example", "rg-backup", "st"))

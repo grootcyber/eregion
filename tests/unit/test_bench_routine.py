@@ -432,7 +432,7 @@ def test_glorfindel_rules_and_the_banner_say_the_drift_loudly(tmp_path):
     client_rules_path().write_text(_layer(tmp_path).read_text())
     res = CliRunner().invoke(cli, ["rules", "--rules", str(_base_with(tmp_path, query=CHANGED_QUERY)[0])])
     assert res.exit_code == 0, res.output
-    assert "copie périmée" in res.output and NAME in res.output
+    assert "stale copy" in res.output and NAME in res.output
     # The watch's banner says it too (glorfindel/watch/rules.py, WCH1), as loudly.
     import io
 

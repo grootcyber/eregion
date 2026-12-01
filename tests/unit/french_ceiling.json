@@ -32,15 +32,9 @@
    }
   },
   "S5": {
-   "ceiling": 202,
+   "ceiling": 8,
    "files": {
-    "glorfindel/audit.py": 44,
-    "glorfindel/cli.py": 74,
-    "glorfindel/gestures.py": 7,
-    "glorfindel/jobs.py": 5,
-    "glorfindel/readiness.py": 47,
-    "glorfindel/restore_executor.py": 3,
-    "glorfindel/restore_plan.py": 22
+    "glorfindel/readiness.py": 8
    }
   },
   "S6": {

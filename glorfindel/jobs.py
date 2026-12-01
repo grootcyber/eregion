@@ -363,8 +363,8 @@ def restore_in_progress(vm_name: str) -> str:
     except (OSError, ValueError):
         job = None
     if job and job.get("type") == "restore" and job.get("status") == "InProgress":
-        return (f"un restore de {vm_name} est en cours (job {job.get('restore_job_name') or job.get('job_id')}, "
-                f"lancé le {job.get('started_at', '?')}) — `glorfindel jobs {vm_name} --refresh`")
+        return (f"A restore of {vm_name} is in progress (job {job.get('restore_job_name') or job.get('job_id')}, "
+                f"started at {job.get('started_at', '?')}) — `glorfindel jobs {vm_name} --refresh`")
     for claim in dict.fromkeys((_JOBS_DIR / f"{_key(ref)}.restore-claim", _JOBS_DIR / f"{vm_name}.restore-claim")):
         if why := _claim_says(claim, vm_name, time.time()):
             return why
@@ -380,15 +380,15 @@ def _claim_says(claim: Path, vm_name: str, now: float) -> str:
     age = now - taken
     held = _claim_held(claim)
     if held:
-        return f"un restore de {vm_name} est en train de partir ou en cours (depuis {int(age)} s, son processus vit)"
+        return f"A restore of {vm_name} is starting or in progress (active process, {int(age)} s elapsed)"
     if age < _CLAIM_MAX_AGE_S:
         expires = datetime.fromtimestamp(taken + _CLAIM_MAX_AGE_S, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
         if held is False:
-            return (f"un restore de {vm_name} a été lancé il y a {int(age)} s par un processus qui s'est arrêté : "
-                    f"sa réclamation, {claim}, tient jusqu'à {expires}. Avant de la retirer, vérifier qu'aucun "
-                    f"restore ne tourne encore sur Azure (le coffre, ses jobs : `az backup job list "
-                    f"--status InProgress`) et que la VM n'est pas en cours d'échange de disques")
-        return f"un restore de {vm_name} est en train de partir (depuis {int(age)} s ; réclamation {claim}, jusqu'à {expires})"
+            return (f"A process that has since stopped started a restore of {vm_name} {int(age)} s ago. "
+                    f"Its claim, {claim}, holds until {expires}. Before removing it, verify that no restore "
+                    "is still running in Azure (check the vault with `az backup job list --status InProgress`) "
+                    "and that the VM is not swapping disks")
+        return f"A restore of {vm_name} is starting ({int(age)} s elapsed, claim {claim} holds until {expires})"
     return ""
 
 
@@ -423,7 +423,7 @@ class restore_claim:
                 pass
             except BlockingIOError:
                 fh.close()
-                raise RestoreBusy(f"un restore de {self.vm_name} est en cours (sa réclamation est tenue)")
+                raise RestoreBusy(f"A restore of {self.vm_name} is in progress (its claim is held)")
             fh.seek(0)
             fh.truncate()
             fh.write(self._token + "\n")

@@ -298,6 +298,19 @@ def test_a_principal_without_its_pair_is_said_at_start(env, said):
 BROAD_BUILT_IN = re.compile(r"\b(?:Network|Backup|Virtual Machine)?\s*Contributor\b|\bOwner\b")
 
 
+def _quoted_glorfindel_roles(text: str) -> list[str]:
+    return [old or new for old, new in re.findall(
+        r"« (Eregion Glorfindel [\w ]+) »|“(Eregion Glorfindel [\w ]+)”", text)]
+
+
+@pytest.mark.parametrize("text", [
+    "Le rôle « Eregion Glorfindel Session Drain » sur cette VM.",
+    "Grant the “Eregion Glorfindel Session Drain” role on this VM.",
+])
+def test_role_advice_is_read_with_french_or_english_quotes(text):
+    assert _quoted_glorfindel_roles(text) == ["Eregion Glorfindel Session Drain"]
+
+
 def test_the_audit_and_the_readiness_advise_no_broad_role_and_never_the_restore_to_the_watch():
     """SEC7: what the audit and the readiness tell an operator to grant is Reader for a read
     that failed, « Eregion Glorfindel Response » for a write that is missing — never a broad
@@ -314,7 +327,7 @@ def test_the_audit_and_the_readiness_advise_no_broad_role_and_never_the_restore_
     for module in (audit, readiness):
         text = re.sub(r"""["']\s*\n\s*f?["']""", "", inspect.getsource(module))
         roles = re.findall(r"--role\s+(?:'([^']+)'|(\S+))", text)
-        roles = [a or b for a, b in roles] + re.findall(r"« (Eregion Glorfindel \w+) »", text)
+        roles = [a or b for a, b in roles] + _quoted_glorfindel_roles(text)
         assert roles, module.__name__
         for role in roles:
             assert not BROAD_BUILT_IN.search(role), (module.__name__, role)
@@ -326,7 +339,7 @@ def test_the_audit_and_the_readiness_advise_no_broad_role_and_never_the_restore_
     assert set(fixes) == {"NSG access", "Backup vault", "Compute access"}
     for name, fix in fixes.items():
         assert "--role Reader " in fix, (name, fix)
-    assert "Eregion Glorfindel Restore" in fixes["Backup vault"] and "console et au bot" in fixes["Backup vault"]
+    assert "Eregion Glorfindel Restore" in fixes["Backup vault"] and "only to the console and bot" in fixes["Backup vault"]
 
 
 def _audit_checks_failing_on_iam():

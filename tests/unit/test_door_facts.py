@@ -613,7 +613,7 @@ def test_the_door_command_reads_only_and_says_the_rights_reads(monkeypatch):
     assert {r["what"] for r in seen["rights_reads"]} == {"assignments", "eligibilities"}
     assert any(r["inherited"] for r in seen["rights_reads"])           # H1: the subscription's, read at the VM
     out = CliRunner().invoke(cli, ["door", vm])
-    assert out.exit_code == 0 and "lecture seule" in out.output
+    assert out.exit_code == 0 and "read-only" in out.output
     assert f.journal == [] and not door_facts.FACTS_DIR.exists()
 
 
@@ -799,7 +799,7 @@ def test_the_door_command_says_an_answer_it_cant_read_without_a_trace(monkeypatc
     c.observed_actors = broken
     monkeypatch.setattr(actions, "AzureConnector", lambda dry_run=False: c)
     out = CliRunner().invoke(cli, ["door", vm])
-    assert out.exit_code == 1 and "la porte ne se lit pas" in out.output and "Traceback" not in out.output
+    assert out.exit_code == 1 and "Cannot read the gate" in out.output and "Traceback" not in out.output
 
 
 # ── TD1 (#868): no date of the calendar in these tests ─────────────────────────────────────────

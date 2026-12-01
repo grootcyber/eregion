@@ -447,7 +447,7 @@ def test_cli_rules_shows_the_backend_of_an_auto_rule_or_that_it_is_inert(tmp_pat
     res = _cli("rules", "--rules", str(base))
     lines = {line.split()[0]: line for line in res.output.splitlines() if line.strip()}
     assert "auto (law-main)" in lines["bound"]
-    assert "inerte" in lines["inline"]
+    assert "inactive: no backend" in lines["inline"]
 
 
 def test_cli_rules_says_an_ignored_layer_not_an_absent_one(tmp_path):
@@ -456,7 +456,7 @@ def test_cli_rules_says_an_ignored_layer_not_an_absent_one(tmp_path):
     client_rules_path().parent.mkdir(parents=True, exist_ok=True)
     client_rules_path().write_text("- name: x\n")
     res = _cli("rules", "--rules", str(base))
-    assert "ignorée" in res.output and "(absente)" not in res.output
+    assert "ignorée" in res.output and "(missing)" not in res.output
 
 
 def _base_with_a_bound_rule(tmp_path):

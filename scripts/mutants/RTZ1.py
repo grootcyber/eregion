@@ -13,12 +13,12 @@ _T = ("tests/unit/test_restore_time_zone.py tests/unit/test_restore_moment.py "
 
 MUTANTS = [
     ("M6556", "a moment without its zone taken for UTC: the point restored chosen on a guess (RTZ1)", PLAN,
-     '            raise NoTimeZone(f"{text[:60]!r} : {NO_ZONE}")\n',
+     '            raise NoTimeZone(f"{text[:60]!r}: {NO_ZONE}")\n',
      "            dt = dt.replace(tzinfo=timezone.utc)\n"),
     ("M6557", "the refusal of a time without its zone no longer asks for one, nor gives the example (RTZ1)", PLAN,
-     'NO_ZONE = ("heure sans fuseau, jamais devinée — donner un instant ISO 8601 avec fuseau "\n'
-     '           "(ex. 2026-11-19T14:05:00Z)")\n',
-     'NO_ZONE = "pas un instant ISO 8601"\n'),
+     'NO_ZONE = ("time without a time zone. Provide an ISO 8601 timestamp with a time zone "\n'
+     '           "(e.g. 2026-11-19T14:05:00Z)")\n',
+     'NO_ZONE = "not an ISO 8601 timestamp"\n'),
     ("M6558", "a time at a zero offset (Z, +00:00) refused as if it had no zone (RTZ1)", PLAN,
      "        if dt.tzinfo is None:\n            raise NoTimeZone(",
      "        if not dt.utcoffset():\n            raise NoTimeZone("),

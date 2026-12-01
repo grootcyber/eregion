@@ -5523,7 +5523,7 @@ MUTANTS += [
      '            why = ("the copy pulled before cannot be read here" if not isinstance(old, dict)\n',
      '            why = ("the copy pulled before cannot be read here" if False\n'),
     ("M1428", "a live restore's claim lapses at 2 h: a second restore let through (SEC7)", "glorfindel/jobs.py",
-     '    if held:\n        return f"un restore', '    if False:\n        return f"un restore'),
+     '    if held:\n        return f"A restore', '    if False:\n        return f"A restore'),
     ("M1429", "a restore leaving removes another's claim (SEC7)", "glorfindel/jobs.py",
      "            if self._read_token() == self._token:\n                self.path.unlink()",
      "            if True:\n                self.path.unlink()"),
@@ -5606,9 +5606,9 @@ MUTANTS += [
     ("M1578", "NO_WATCH=0 bypasses Orodruin's guard (SEC7)", MAKE,
      '\t@if [ "$(NO_WATCH)" != 1 ] &&', '\t@if [ -z "$(NO_WATCH)" ] &&'),
     ("M1579", "the audit run in the watch advises it the restore's role (SEC7, V-17)", "glorfindel/audit.py",
-     '                f"--role Reader "\n'
+     '                "az role assignment create --assignee $AZURE_CLIENT_ID --role Reader "\n'
      '                f"--scope /subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/{vrg} "',
-     '                f"--role \'Eregion Glorfindel Restore\' "\n'
+     '                "az role assignment create --assignee $AZURE_CLIENT_ID --role \'Eregion Glorfindel Restore\' "\n'
      '                f"--scope /subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/{vrg} "'),
 ]
 TESTS["M1570"] = "tests/unit/test_makefile_secrets.py"
@@ -8987,7 +8987,7 @@ MUTANTS += [
     ("M3034", "the card says the drain goes to the enrolled VMs, not to those Glorfindel defends (SEC11, R-03, review)", ISO,
      '"que Glorfindel défend : session_drain_vms) — "', '"inscrites) — "'),
     ("M3035", "the readiness names no list where the drain is given (SEC11, R-03, review)", "glorfindel/readiness.py",
-     '"session_drain_vms sur Imladris —, jamais sur le groupe', '"jamais sur le groupe'),
+     '"(`session_drain_vms` on Imladris). See docs/operations.md', '"See docs/operations.md'),
     ("M3036", "a container on a workstation said to fall back on the machine's az login (SEC11, V-17, review)", "glorfindel/watch/startup.py",
      "    if in_container:\n", "    if False:\n"),
 ]

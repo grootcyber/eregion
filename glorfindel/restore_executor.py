@@ -124,7 +124,7 @@ def startup_refusal(environ=None, reach=None) -> str:
     """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, IMDS cut."""
     environ = os.environ if environ is None else environ
     if not rq.enabled(environ):
-        return (f"{rq.FLAG_ENV} is not « 1 »: the restore queue is off — nothing is picked up, the restore "
+        return (f"{rq.FLAG_ENV} is not `1`: the restore queue is off — nothing is picked up, the restore "
                 "stays a gesture of the CLI")
     why = pair_problem(environ)
     if why:
@@ -373,15 +373,14 @@ class RestoreExecutor:
         try:
             from glorfindel import escalations
             if refused.critical:
-                reason = (f"File de restore de {service} : une demande refusée ({refused.code} — "
-                          f"{refused.reason[:300]}). Quelqu'un écrit dans la file de restore de ce service sans "
-                          f"être lui, ou la rejoue : examiner l'hôte (qui écrit runs/{service}/restore/), la clé "
-                          "épinglée (EREGION_QUEUE_KEYS) et la clé du service. Rien n'est restauré.")
+                reason = (f"Restore queue for {service}: request refused ({refused.code} — "
+                          f"{refused.reason[:300]}). Someone else is writing to or replaying requests in "
+                          f"this service's restore queue. Check the host (who writes to runs/{service}/restore/), "
+                          "the pinned key (EREGION_QUEUE_KEYS) and the service key. Nothing was restored.")
                 etype, severity = "queue_tampered", "critical"
             else:
-                reason = (f"File de restore : le registre de l'exécuteur ne se lit ou ne s'écrit pas "
-                          f"({refused.reason[:300]}) — aucune demande n'est prise tant qu'il ne se tient pas "
-                          "(~/.eregion/restore-executor/).")
+                reason = (f"Restore queue: cannot read or write the executor registry ({refused.reason[:300]}). "
+                          "Requests are held until the registry is available (~/.eregion/restore-executor/).")
                 etype, severity = "queue_unavailable", "high"
             escalations.record(signal_id=f"restore-queue-{service}-{refused.code}",
                                resource_id=f"~/runs/{service}/restore", action="none", escalation_type=etype,

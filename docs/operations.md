@@ -142,7 +142,7 @@ glorfindel status [--json]                   # DJA1 : le disjoncteur des actions
                                              # les exercices) — armé et son compte, sauté et son réarmement, les
                                              # incidents rendus, ou illisible (dit sauté)
 # Ce que la CLI montre à l'humain ne porte jamais l'id d'un abonnement (IML1c, MSK2 ; la TUI de même, MSK2c) : une VM est dite
-# par son nom et son groupe (« vm (groupe rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
+# par son nom et son groupe (« vm (group rg) »), le coffre par son nom, et l'id d'un abonnement laissé nu
 # devient « <abonnement> ». Cela vaut pour le texte d'une erreur d'Azure et tout refus, le refus d'un nom
 # court ambigu, la décision rendue (explication, raisonnement, raison d'escalade), la carte de `pending`
 # (sa raison, les étapes du modèle et les siennes), les règles qu'il propose (analyse, explication,
@@ -217,16 +217,15 @@ glorfindel block <ip> <groupe>/<nom> --yes [--scope vm|subnet]   # CMD1 : bloque
 # (les tags de la VM et de son groupe par TagEnrollment, l'identité de l'hôte, deux GET, jugés par enrollment,
 # eregion_core/inscription.py) : bench et twin dits tels quels ; production dite une charge réelle, avec la
 # commande qui lève le geste ; une VM non inscrite (sa raison), une zone ni bench ni twin ni production, des
-# tags illisibles (un 403, pas d'identifiants, une erreur) : dits tels, « rien ne dit qu'elle soit du banc :
-# peut-être une charge réelle », jamais pris pour bench. --dry-run la lit aussi (décision de Jonathan du 14/11 :
+# tags illisibles (un 403, pas d'identifiants, une erreur) : dits tels, « bench enrollment unconfirmed: this could be a real workload », jamais pris pour bench. --dry-run la lit aussi (décision de Jonathan du 14/11 :
 # l'essai à blanc n'écrit rien sur Azure, il peut lire — les deux GET, bornés) et dit la vraie zone, dans les
 # mêmes cas que le vrai lancement. Aucune zone, et aucune lecture en échec, n'empêche le geste ni ne change son code de sortie ; un
 # geste refusé par une garde (périmètre, carte ancrée, lecture seule) ne lit aucun tag. Une VM que seul l'ancien
-# tag chaos inscrit est dite « bench (ancien tag) ». block --scope subnet : la zone dite est celle de la VM
+# tag chaos inscrit est dite « bench (legacy tag) ». block --scope subnet : la zone dite est celle de la VM
 # nommée seulement ; la règle se pose sur le NSG du sous-réseau et touche ses voisines, dont aucune zone n'est
 # lue (l'une peut porter une charge réelle) — la ligne le dit. La lecture attend au plus 20 s
 # (gestures.READ_TIMEOUT_S) : la recherche d'identifiants (DefaultAzureCredential, sur un poste sans
-# identifiants) n'a pas de borne propre ; au-delà, la zone est dite illisible (« pas de réponse en 20 s ») et
+# identifiants) n'a pas de borne propre ; au-delà, la zone est dite illisible (« no response in 20 s ») et
 # la lecture finit seule dans son fil, deux GET, rien d'écrit.
 # Où tourne l'état : comme release et unblock, dans le ~/.glorfindel de l'hôte où la commande tourne. La watch
 # sur Imladris : lancer le geste dans son conteneur (make imladris-ssh, puis docker exec -it eregion-watch
@@ -289,7 +288,7 @@ glorfindel propose-rules [--ttp T..] [--include-planned] [--dry-run]  # autoring
                                              # l'attaque (getschema sur le vrai LAW → KQL groundée).
                                              # Skip les TTPs déjà couverts. Sortie = propositions ;
                                              # une règle sans `_ResourceId` (ni `CallerIpAddress` sur le
-                                             # stockage) : « Non approuvable », inscrite hors de
+                                             # stockage) : « Cannot approve », inscrite hors de
                                              # pending, jamais offerte à approve-rule (SEC-A4b).
                                              # Une technique implemented ou proven (STM1g) ; planned
                                              # seulement avec --include-planned.
@@ -299,7 +298,7 @@ glorfindel approve-rule <id>                 # appliquer la règle → couche du
 glorfindel reject-rule <id>                  # écarter la règle sans l'approuver
 glorfindel rules                             # règles chargées : la base livrée, puis la couche du client (couche de chaque
                                              # règle ; ce que la couche fait à la base : règle remplacée, désactivée ;
-                                             # une règle livrée remplacée : « client (remplace) », en rouge, SEC2)
+                                             # une règle livrée remplacée : « client (override) », en rouge, SEC2)
 glorfindel rules check [--live] [--json]     # H2 : chaque règle chargée (base, couche du client, approuvées), comme
                                              # la watch la charge : liée à son backend ? Avec --live, sa requête lancée
                                              # UNE fois, en lecture seule, sur son backend (même détecteur, même fenêtre
@@ -1294,8 +1293,7 @@ console, entre deux gestes —
 6. **seulement ensuite**, retirer Run Command du rôle Restore (`az role definition update`, le fichier
    du dépôt) ; puis `az role definition list --name "Eregion Glorfindel Restore" --query
    '[0].permissions[0].actions'` ne le montre plus ;
-7. **au prochain restore** d'une VM de la liste, la sortie dit « Run Command neutralisée avant le
-   restore » ; d'une VM hors de la liste, « Run Command refusé sur cette VM : le rôle … n'y est pas »,
+7. **au prochain restore** d'une VM de la liste, la sortie dit « Run Command neutralized before restore » ; d'une VM hors de la liste, « Run Command refusé sur cette VM : le rôle … n'y est pas »,
    la VM restaurée quand même, sa levée retenue pour un humain.
 
 ```bash

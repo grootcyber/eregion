@@ -128,7 +128,7 @@ def test_check_ttl_refuses_a_negative_or_unreadable_ttl(args, env, monkeypatch):
     _isolated(minutes_ago=60 * 24)                    # past any TTL a refusal could fall back to
     r = _check_ttl(*args)
     assert r.exit_code == 1, r.output
-    assert "TTL refusé" in r.output and "rien n'est escaladé" in r.output
+    assert "TTL refused" in r.output and "No escalation recorded" in r.output
     assert ("négatif" if (env or "-").startswith("-") else "illisible") in r.output
     assert _ttl_cards() == [] and "ttl_alerted_at" not in _load_isolation_state(_WEB)
 

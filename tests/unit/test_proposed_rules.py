@@ -590,5 +590,5 @@ def test_propose_rules_says_an_unapprovable_proposal_and_keeps_it_out_of_pending
                         lambda **kw: dict(_authored(_BY_HOST), grounded_schema=False))
     res = CliRunner().invoke(cli, ["propose-rules", "--ttp", "T1530", "--include-planned"])
     assert res.exit_code == 0, res.output
-    assert "Non approuvable" in res.output and "approve-rule" not in res.output
+    assert "Cannot approve" in res.output and "approve-rule" not in res.output
     assert pending() == [] and [p["status"] for p in all_proposals()] == ["unapprovable"]

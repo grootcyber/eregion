@@ -555,20 +555,20 @@ def _pair(cid: str) -> dict:
 
 
 @pytest.mark.parametrize("env, words, restores", [
-    ({}, "aucune paire AZURE_CLIENT_*", False),
-    ({"AZURE_CLIENT_ID": _CONSOLE, "AZURE_TENANT_ID": _TENANT}, "AZURE_CLIENT_SECRET vide", False),
-    ({"AZURE_CLIENT_ID": _CONSOLE, "AZURE_CLIENT_SECRET": _SECRET}, "AZURE_TENANT_ID vide", False),
-    ({**_pair(_CONSOLE), "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE}, "la paire de la console", True),
+    ({}, "no AZURE_CLIENT_* credential pair", False),
+    ({"AZURE_CLIENT_ID": _CONSOLE, "AZURE_TENANT_ID": _TENANT}, "AZURE_CLIENT_SECRET empty", False),
+    ({"AZURE_CLIENT_ID": _CONSOLE, "AZURE_CLIENT_SECRET": _SECRET}, "AZURE_TENANT_ID empty", False),
+    ({**_pair(_CONSOLE), "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE}, "the console's credential pair", True),
     ({**_pair(_BOT), "GLORFINDEL_BOT_AZURE_CLIENT_ID": _BOT, "EREGION_CONSOLE_AZURE_CLIENT_ID": ""},
-     "la paire du bot", True),
+     "the bot's credential pair", True),
     ({**_pair(_WATCH), "GLORFINDEL_AZURE_CLIENT_ID": _WATCH, "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE},
-     "la paire de la watch", False),
-    ({**_pair(_OTHER), "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE}, "ni celle de la console ni celle du bot", False),
-    ({**_pair(_CONSOLE), "GLORFINDEL_AZURE_PAIR": "console"}, "la paire de la console", True),
-    ({**_pair(_BOT), "GLORFINDEL_AZURE_PAIR": "bot"}, "la paire du bot", True),
+     "the watch's credential pair", False),
+    ({**_pair(_OTHER), "EREGION_CONSOLE_AZURE_CLIENT_ID": _CONSOLE}, "distinct from the console and bot pairs", False),
+    ({**_pair(_CONSOLE), "GLORFINDEL_AZURE_PAIR": "console"}, "the console's credential pair", True),
+    ({**_pair(_BOT), "GLORFINDEL_AZURE_PAIR": "bot"}, "the bot's credential pair", True),
     # The container's mark never vouches for an incomplete pair.
     ({"AZURE_CLIENT_ID": "", "AZURE_CLIENT_SECRET": "", "AZURE_TENANT_ID": _TENANT,
-      "GLORFINDEL_AZURE_PAIR": "console"}, "aucune paire AZURE_CLIENT_*", False),
+      "GLORFINDEL_AZURE_PAIR": "console"}, "no AZURE_CLIENT_* credential pair", False),
 ])
 def test_the_cli_says_which_kind_of_identity_restores_never_an_id(monkeypatch, env, words, restores):
     from glorfindel.cli import _restore_identity
@@ -584,7 +584,7 @@ def test_the_cli_says_which_kind_of_identity_restores_never_an_id(monkeypatch, e
 
 def test_the_console_s_and_the_bot_s_containers_say_their_pair_the_watch_gets_no_mark(monkeypatch):
     """RST1 review: the compose passed only AZURE_CLIENT_* to the console and the bot, and their
-    restore said « ni celle de la console ni celle du bot ». Their containers carry their pair's
+    restore said « distinct from the console and bot pairs ». Their containers carry their pair's
     name (a constant), never an id nor a secret; the watch gets nothing more."""
     import yaml
     from pathlib import Path
@@ -596,7 +596,7 @@ def test_the_console_s_and_the_bot_s_containers_say_their_pair_the_watch_gets_no
               "GLORFINDEL_BOT_AZURE_CLIENT_ID": _BOT, "GLORFINDEL_BOT_AZURE_CLIENT_SECRET": _SECRET + "-bot",
               "GLORFINDEL_AZURE_CLIENT_ID": _WATCH, "GLORFINDEL_AZURE_CLIENT_SECRET": _SECRET + "-watch",
               "AZURE_TENANT_ID": _TENANT}
-    for service, pair, words in (("war-room", "console", "la paire de la console"), ("bot", "bot", "la paire du bot")):
+    for service, pair, words in (("war-room", "console", "the console's credential pair"), ("bot", "bot", "the bot's credential pair")):
         env = {k: _render(str(v), dotenv) for k, v in (services[service].get("environment") or {}).items()}
         assert env["GLORFINDEL_AZURE_PAIR"] == pair
         for name in _PAIRS:
@@ -623,4 +623,4 @@ def test_the_restore_command_prints_its_identity(monkeypatch, tmp_path):
     monkeypatch.setattr("glorfindel.cli._backup_vault_from_config", lambda v: ("rsv", "rg", "st"))
     res = CliRunner().invoke(cli, ["restore", _RID, "--before", "2026-11-09T17:00:00Z", "--dry-run"])
     assert res.exit_code == 0, res.output
-    assert "Identity" in res.output and "aucune paire AZURE_CLIENT_*" in res.output
+    assert "Identity" in res.output and "no AZURE_CLIENT_* credential pair" in res.output

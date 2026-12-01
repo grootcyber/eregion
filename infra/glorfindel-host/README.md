@@ -523,8 +523,7 @@ make imladris-client-rules
   CLI), par un renommage, seulement si elle n'a pas changé depuis la lecture. Une règle approuvée
   entre-temps : rien n'est remplacé (« a changé pendant le push »), relancer.
 - Puis la watch redémarre (elle lit ses règles au démarrage), et `glorfindel rules` s'affiche :
-  `sudo-privilege-escalation` doit y être en `client (remplace)`, avec la note « remplacée par
-  celle de la couche du client », et aucune ligne « copie périmée ».
+  `sudo-privilege-escalation` doit y être en `client (override)`, avec la note « replaced by the client layer », et aucune ligne « stale copy of a shipped rule ».
 - `CLIENT_RULES=<fichier>` pousse un autre fichier, de la même forme (`rules:` seulement).
 
 **Le canari azurerm (CAN2)** : la copie de `nsg-change-outside-glorfindel` prend l'appid du
@@ -560,8 +559,8 @@ make imladris-ssh                # puis, sur Imladris : cd eregion && docker com
 make imladris-client-rules
 ```
 
-`glorfindel rules` doit montrer `nsg-change-outside-glorfindel` en `client (remplace)`, avec la
-note « remplacée par celle de la couche du client », et **aucune** note « EREGION_RULE_CANARY_APPID
+`glorfindel rules` doit montrer `nsg-change-outside-glorfindel` en `client (override)`, avec la
+note « replaced by the client layer », et **aucune** note « EREGION_RULE_CANARY_APPID
 absente, vide ou pas un GUID ». Avec cette note, la variable manque à la watch : la copie est
 écartée, la règle livrée tourne (les cartes du canari reviennent) — reprendre les étapes 1 et 2.
 La cible le rappelle : sa relecture sur le poste prend un GUID de remplacement (l'appid d'Imladris n'y
@@ -586,8 +585,8 @@ pousse sans release. La variable est déjà dans `host.env` et dans l'environnem
 make imladris-client-rules
 ```
 
-`glorfindel rules` doit montrer `entra-sp-unusual-signin` en `client (remplace)`, avec la note
-« remplacée par celle de la couche du client », et aucune note « EREGION_RULE_CANARY_APPID absente,
+`glorfindel rules` doit montrer `entra-sp-unusual-signin` en `client (override)`, avec la note
+« replaced by the client layer », et aucune note « EREGION_RULE_CANARY_APPID absente,
 vide ou pas un GUID » (avec elle, la variable manque à la watch : les deux copies du canari sont
 écartées, reprendre les étapes 1 et 2 de CAN2). **Au passage suivant du canari** (programmé à 06:00 UTC, que
 GitHub retarde de plusieurs heures, comme ci-dessus ; ou un `workflow_dispatch` de `canary-azurerm`) :

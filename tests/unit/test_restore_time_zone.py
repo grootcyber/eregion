@@ -61,7 +61,7 @@ def _pending(esc_id: str) -> dict:
 
 def _asks_a_zone(text: str) -> None:
     flat = " ".join(str(text).split())
-    assert "sans fuseau" in flat and "ISO 8601 avec fuseau" in flat and EXAMPLE in flat, text
+    assert "without a time zone" in flat and "ISO 8601 timestamp with a time zone" in flat and EXAMPLE in flat, text
 
 
 # ── The rule ─────────────────────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ def test_restore_without_before_on_a_card_without_zone_refuses_and_says_what_it_
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"], terminal_width=250)
     assert out.exit_code != 0 and started == []
     flat = " ".join(out.output.split())
-    assert "non deviné" in flat and f"la carte {naive['id'][:8]} porte '2026-10-29T06:00:00'" in flat
+    assert "Cannot infer the attack time" in flat and f"card {naive['id'][:8]} has '2026-10-29T06:00:00'" in flat
     _asks_a_zone(flat)
 
 
@@ -156,7 +156,7 @@ def test_restore_without_before_on_an_isolation_without_zone_refuses(tmp_path, m
     out = CliRunner().invoke(cli.cli, ["restore", VM, "--yes"], terminal_width=250)
     assert out.exit_code != 0 and started == []
     flat = " ".join(out.output.split())
-    assert "l'état d'isolation de la VM porte '2026-10-29T05:00:00'" in flat
+    assert "the VM's isolation state has '2026-10-29T05:00:00'" in flat
     _asks_a_zone(flat)
 
 
@@ -173,7 +173,7 @@ def test_the_control_a_normal_card_still_gives_its_moment(tmp_path, monkeypatch)
 def test_a_card_without_zone_gives_no_moment_and_the_reason(monkeypatch):
     monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: None)
     esc = _unzone(_card())
-    assert restore_plan.card_moment(esc) == ("", f"la carte {esc['id'][:8]} porte {NAIVE!r} : {restore_plan.NO_ZONE}")
+    assert restore_plan.card_moment(esc) == ("", f"card {esc['id'][:8]} has {NAIVE!r}: {restore_plan.NO_ZONE}")
     plan = restore_plan.proposed_moment(VM, esc)
     assert plan["before"] == "" and plan["no_zone"] == NAIVE
     _asks_a_zone(plan["why"])
@@ -185,7 +185,7 @@ def test_a_card_given_without_zone_gives_no_moment_even_out_of_the_store(monkeyp
     monkeypatch.setattr("glorfindel.actions._load_isolation_state",
                         lambda rid: {"isolated_at": "2026-10-29T09:00:00+00:00"})
     plan = restore_plan.proposed_moment(VM, {"id": "abcdef0123", "first_seen": "2026-10-29T06:00:00"})
-    assert plan["before"] == "" and "la carte abcdef01 porte '2026-10-29T06:00:00'" in plan["why"]
+    assert plan["before"] == "" and "card abcdef01 has '2026-10-29T06:00:00'" in plan["why"]
 
 
 # ── RTZ1 review: the card clicked has its zone, an earlier pending one of the VM has none ─────────
@@ -207,13 +207,13 @@ def test_an_earlier_card_without_zone_of_the_vm_holds_the_moment_of_the_card_cli
     a, b = _beside(monkeypatch)
     plan = restore_plan.proposed_moment(VM, b)
     assert plan["before"] == "" and plan["no_zone"] == "2026-10-29T06:00:00"
-    assert f"la carte {a['id'][:8]} porte '2026-10-29T06:00:00'" in plan["why"]
+    assert f"card {a['id'][:8]} has '2026-10-29T06:00:00'" in plan["why"]
     _asks_a_zone(plan["why"])
 
 
 def test_the_console_the_bot_and_the_tui_propose_no_moment_beside_such_a_card(console, monkeypatch):
     a, b = _beside(monkeypatch)
-    said = f"la carte {a['id'][:8]} porte '2026-10-29T06:00:00'"
+    said = f"card {a['id'][:8]} has '2026-10-29T06:00:00'"
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={b['id']}").json()
     assert d["before"] == "" and d["moment"] == "" and said in d["why"]
     from glorfindel import tui
@@ -249,7 +249,7 @@ def test_a_card_without_zone_is_the_one_a_restore_answers_and_dates_nothing(monk
     naive = _unzone(_card(), "2026-10-29T06:00:00")    # before the isolation, if it were UTC
     assert restore_plan.card_of(VM)["id"] == naive["id"] != later
     first, why = restore_plan.incident_start(VM)
-    assert first is None and f"la carte {naive['id'][:8]} porte '2026-10-29T06:00:00'" in why
+    assert first is None and f"card {naive['id'][:8]} has '2026-10-29T06:00:00'" in why
 
 
 def test_an_isolation_without_zone_is_never_read_as_a_moment(monkeypatch):
@@ -259,10 +259,10 @@ def test_an_isolation_without_zone_is_never_read_as_a_moment(monkeypatch):
     assert restore_plan.unzoned_isolation(VM) == "2026-10-29T05:00:00"
     esc = _pending(_card())
     plan = restore_plan.proposed_moment(VM, esc)
-    assert plan["before"] == "" and "l'état d'isolation de la VM porte '2026-10-29T05:00:00'" in plan["why"]
+    assert plan["before"] == "" and "the VM's isolation state has '2026-10-29T05:00:00'" in plan["why"]
     first, why = restore_plan.incident_start(VM)
-    assert first is None and "sans fuseau" in why
-    assert "sans fuseau" in restore_plan.moment_warning(VM, "2026-10-29T04:00:00+00:00")
+    assert first is None and "without a time zone" in why
+    assert "without a time zone" in restore_plan.moment_warning(VM, "2026-10-29T04:00:00+00:00")
 
 
 def test_the_control_an_isolation_with_its_zone_still_bounds_the_moment(monkeypatch):
@@ -294,7 +294,7 @@ def test_the_cli_steps_of_a_card_without_zone_carry_no_time_and_say_why(monkeypa
     e = {"resource_id": VM, "action": action, "escalation_type": esc_type, "id": "e1", "first_seen": NAIVE}
     said = _cli_steps(e)
     assert "--before <ISO8601>" in said and f"--before {NAIVE}" not in said and "+00:00" not in said
-    assert f"la carte e1 porte {NAIVE!r}" in said
+    assert f"card e1 has {NAIVE!r}" in said
     _asks_a_zone(said)
 
 
@@ -305,7 +305,7 @@ def test_the_control_the_cli_steps_of_a_normal_card_keep_their_time(monkeypatch)
          "id": "e1", "first_seen": "2026-10-29T08:12:00+00:00"}
     said = _cli_steps(e)
     assert f"glorfindel restore {RG}/vm-example-01 --yes --before 2026-10-29T08:12:00+00:00" in said
-    assert "sans fuseau" not in said
+    assert "without a time zone" not in said
 
 
 def test_the_tui_and_the_bot_copy_no_time_without_zone_and_keep_a_normal_one(monkeypatch):
@@ -347,7 +347,7 @@ def test_the_tui_proposes_no_moment_for_a_card_without_zone(monkeypatch):
     from glorfindel import tui
     naive = _unzone(_card())
     pending = tui._restore_pending(naive)
-    assert pending["buffer"] == "" and f"la carte {naive['id'][:8]} porte {NAIVE!r}" in pending["why"]
+    assert pending["buffer"] == "" and f"card {naive['id'][:8]} has {NAIVE!r}" in pending["why"]
 
 
 @pytest.fixture()
@@ -384,7 +384,7 @@ def test_the_console_refuses_a_moment_without_zone_and_starts_nothing(console, m
 def test_the_console_proposes_no_moment_for_a_card_without_zone(console):
     esc_id = _unzone(_card())["id"]
     d = console.get(f"/api/restore/plan/vm-example-01?escalation={esc_id}").json()
-    assert d["before"] == "" and d["moment"] == "" and f"la carte {esc_id[:8]} porte {NAIVE!r}" in d["why"]
+    assert d["before"] == "" and d["moment"] == "" and f"card {esc_id[:8]} has {NAIVE!r}" in d["why"]
 
 
 class _Interaction:
@@ -434,7 +434,7 @@ def test_the_provider_refuses_a_moment_without_zone_before_any_call(monkeypatch)
                                                  jobs=[])
     with pytest.raises(RuntimeError) as raised:
         connector.restore_from_backup(_RID, vault="rsv", wait=False, staging_storage="st", before_attack_time=NAIVE)
-    _asks_a_zone(raised.value)
+    assert "sans fuseau" in str(raised.value) and "ISO 8601 avec fuseau" in str(raised.value) and EXAMPLE in str(raised.value)
     assert posted == [] and not client.recovery_points.list.called
 
 

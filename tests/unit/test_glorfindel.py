@@ -2155,7 +2155,7 @@ def test_audit_judges_nsg_precedence_like_the_readiness_gate(monkeypatch):
     monkeypatch.setattr("glorfindel.readiness._quarantine_enabled", lambda: True)
     result = audit.run(_RID, connector, vault="rsv", staging_storage="st")
     check = next(c for c in result.checks if c.name == "NSG precedence")
-    assert check.status == "ok" and "NSG de quarantaine" in check.message
+    assert check.status == "ok" and "quarantine NSG" in check.message
     assert check.data["isolation_by_quarantine"] is True and check.data["precedence"]
 
     monkeypatch.setattr("glorfindel.readiness._quarantine_enabled", lambda: False)
@@ -2186,7 +2186,7 @@ def test_audit_precedence_on_a_block_is_a_reserve_and_missing_rights_lose_the_qu
     check = next(c for c in audit.run(_RID, connector, vault="rsv", staging_storage="st").checks
                  if c.name == "NSG precedence")
     assert check.status == "warn" and check.action == "block_suspicious_ip"
-    assert "port de l'attaque" in check.message
+    assert "attack port" in check.message
     # The quarantine swap needs networkInterfaces/write: without it, the isolation goes by rules.
     connector.check_permissions.return_value = {"ok": True, "missing": [
         {"scope": "rg", "action": "Microsoft.Network/networkInterfaces/write", "used_by": "isolate_vm"}]}

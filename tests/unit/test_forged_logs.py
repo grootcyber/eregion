@@ -480,7 +480,7 @@ def test_cli_approve_and_pending_say_it(tmp_path):
     _propose(name="log-clearing")
     pid = _propose()
     out = CliRunner().invoke(cli, ["pending"], catch_exceptions=False).output
-    assert "remplace la règle « log-clearing »" in out and "renommée" in out
+    assert "Approval replaces the client rule “log-clearing”" in out and "The proposal is renamed" in " ".join(out.split())
     out = CliRunner().invoke(cli, ["approve-rule", pid, "--rules", str(shipped_rules_path())],
                              catch_exceptions=False).output
     assert "shipped rule stays" in out
@@ -496,7 +496,7 @@ def test_a_client_rule_in_a_shipped_rule_s_place_is_said_loudly():
     assert [r.replaces_base for r in cfg.rules if r.name == "ssh-brute-force"] == [True]
     assert not any(r.replaces_base for r in cfg.rules if r.name != "ssh-brute-force")
     out = CliRunner().invoke(cli, ["rules", "--rules", str(shipped_rules_path())], catch_exceptions=False).output
-    assert "client (remplace)" in out and "Règle livrée « ssh-brute-force » remplacée" in out
+    assert "client (override)" in out and "Shipped rule “ssh-brute-force” replaced" in out
 
 
 @pytest.mark.parametrize("how", ["disable", "enabled_false"])
@@ -511,7 +511,7 @@ def test_a_shipped_rule_turned_off_by_the_client_is_said_loudly(how):
     cfg = load_config(shipped_rules_path())
     assert cfg.disabled_base == ["sudo-privilege-escalation"] and cfg.overrides == []
     out = CliRunner().invoke(cli, ["rules", "--rules", str(shipped_rules_path())], catch_exceptions=False).output
-    assert "Règle livrée « sudo-privilege-escalation » désactivée" in out
+    assert "Shipped rule “sudo-privilege-escalation” disabled" in out
 
 
 def test_without_a_client_layer_nothing_is_said_turned_off():
