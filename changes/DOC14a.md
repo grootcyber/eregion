@@ -1,0 +1,3 @@
+### Fixed
+- **The order of the corroboration's gestures on Imladris** (DOC14a, #1428; `docs/operations.md`, « Déclarer les sources de preuve sur Imladris, juste après la version »). The docs said to declare the `flow_blobs` source before deploying the version that carries the corroboration. The version before (0.7.1) reads its configuration strictly and would refuse a `corroboration:` section: the reader role goes on before the version, the source is declared once it is deployed. In between, a brute force gives a card approvable in one click, never a block alone.
+  - Tests: `tests/unit/test_doc_anchors.py`, `tests/unit/test_docs_budget.py`.

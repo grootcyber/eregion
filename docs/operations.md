@@ -3470,9 +3470,13 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
    et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
    une fois.
 
-### Déclarer les sources de preuve sur Imladris, avant la version (SEC-A3b, #1391)
+### Déclarer les sources de preuve sur Imladris, juste après la version (SEC-A3b, #1391)
 
-**À faire avant de déployer la version qui porte SEC-A3b, SEC-A3c et SEC-A3f.** Depuis SEC-A3b, une action
+**L'ordre** (la v0.7.1 lit sa configuration strictement, et refuse une section `corroboration:` qu'elle ne
+connaît pas) : le rôle de lecture d'abord (« La preuve d'une connexion par les blobs de flux », ci-dessous,
+étape 1), puis la version qui porte SEC-A3b, SEC-A3c et SEC-A3f, puis, **une fois cette version déployée**, la
+déclaration ci-dessous. Entre les deux, un brute force donne une carte approuvable en un clic, jamais un
+blocage seul. Depuis SEC-A3b, une action
 disruptive (`isolate_vm`, `block_suspicious_ip`) décidée sur une ligne d'une table qu'un utilisateur local de
 la VM peut écrire (`Syslog` d'abord : le brute force, le sudo, la création de compte, les règles d'AUD1)
 attend la preuve d'une autre source ([`design/corroboration.md`](design/corroboration.md)). **Il n'y a aucune
@@ -3570,7 +3574,9 @@ celle de la passe.
 
 ### La preuve d'une connexion par les blobs de flux (SEC-A3f, #1405)
 
-**À faire sur Imladris avant de déployer la version qui porte SEC-A3b, SEC-A3c et SEC-A3f.** Depuis SEC-A3f, la
+**Sur Imladris, dans cet ordre** : le rôle de lecture (l'étape 1) avant la version qui porte SEC-A3b, SEC-A3c et
+SEC-A3f ; la déclaration (l'étape 3) seulement une fois cette version déployée, puisque la v0.7.1 refuse une
+section `corroboration:` qu'elle ne connaît pas. Depuis SEC-A3f, la
 source `flow_blobs` lit les blobs des VNet flow logs du compte des flux (INF-FL) et prouve, connexion par
 connexion, qu'une adresse a parlé à sshd ([`glorfindel.md`](glorfindel.md), « La preuve d'une connexion par les
 blobs de flux » ; [`design/corroboration.md`](design/corroboration.md), §3.10). Sans le rôle de lecture, elle lit
