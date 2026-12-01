@@ -80,6 +80,7 @@ tourne.
 | Aider à juger (JUG6, 29/11 : « très clair pour les décisions à donner à l'utilisateur, ça fait l'adoption ») | **les quatre** : la question de la carte en clair, une ligne « Glorfindel » même quand il n'a rien fait, le sens de chaque réponse sous son nom, le bilan de sa règle tel que le rapport le compte | sans le bilan (il pourrait faire répéter les verdicts d'avant) ; la question seule |
 | Les garde-fous (GRD1, #1364, 30/11, sur Imladris puis sur une maquette) | **une section GUARDRAILS**, au rang de To judge et du fil : « tout ce qui borne ou relâche » — les disjoncteurs des actions (réel, exercices), le budget du modèle, puis en jaune RELAXED BY YOU (les exceptions acceptées, les exclusions) ; son titre dit l'état d'un mot, en couleur ; chaque ligne sa jauge et ce qu'elle fait ; plus aucun bandeau du disjoncteur ni de la porte en haut du ciel | les disjoncteurs seuls ; disjoncteurs et budget sans ce qui relâche |
 | Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
+| GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
 | La liste To judge (JUG6, 29/11) | **la même carte partout** : chaque ligne est la carte de la fenêtre, repliée — sa tête, sa question, ses réponses, « ▸ more » pour le reste ; un tap juge encore sur un téléphone | des lignes qui ouvrent la fenêtre, un tap de plus par carte |
@@ -1723,6 +1724,20 @@ et M8306 réancrés.
   lève (`finally`) : une peinture qui casse ne laisse plus la VM verrouillée jusqu'au rechargement — sa ligne le dit,
   « the page stopped before the watch answered — reload it to see the mode ». Mutants M8816–M8820
   (`scripts/mutants/ACT1b.py`) ; M8803–M8806 réancrés.
+
+**GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
+qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
+passaient sous un défilement. Sur une maquette (aujourd'hui et compact, côte à côte, cinq cas), retenu : compact.
+- **Une ligne au repos** (`_grLine`, `short`) : un garde-fou vert, ou une relaxation lue sans proposition à répondre,
+  est un `<details>` : son nom, sa jauge et un nombre (« 1/5 », « $1.90 », « $0.53 · ? » sans borne), son état ; un
+  clic, ou Entrée, ouvre ce qu'il compte et ce qu'il fait, avec les mêmes mots qu'avant.
+- **Jamais caché** : une ligne qui n'est plus verte (près de sa limite, sautée, inconnue, illisible, une proposition à
+  répondre) est écrite ouverte, comme avant, son détail et son bouton — décidé dans `_grLine`, quoi que passe
+  l'appelant (la borne de Driver : un garde-fou déclenché ne se cache jamais derrière un clic).
+- **Une ligne ouverte par l'opérateur le reste** d'un rafraîchissement à l'autre (`renderGuardrails`, par son nom).
+Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et 390 × 844 : au calme, les quatre garde-fous en 124 px, sans
+défilement, aucun compte coupé (sa jauge plus fine dans une ligne) ; un disjoncteur sauté, ouvert en tête. Tests :
+`tests/unit/test_console_guardrails.py` ; mutants M8989–M8993 (`scripts/mutants/GRD3.py`) ; M8714 réancré.
 
 **La santé de Glorfindel au centre du ciel (GRD2, #1365, 30/11).** Jonathan, sur les maquettes de GRD1 : la détection
 inerte et l'audit non lu « concernent Glorfindel, donc ça devrait aller au centre » ; quatre propositions (A l'anneau

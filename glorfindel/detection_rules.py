@@ -894,7 +894,7 @@ def rule_layers(path: str | Path, client_layer: str | Path | bool = True, enviro
 
 
 def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path | bool = True,
-                environ=None) -> DetectionConfig:
+                environ=None, *, dedicated_backends_known: bool = True) -> DetectionConfig:
     """Load detection configuration from YAML: the shipped base at `path`, then the
     client's layer over it (P1, `client_rules_path()`; `client_layer=False`: the base
     alone; a path: that file as the client's layer).
@@ -902,6 +902,9 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
     glorfindel_cfg (GlorfindelConfig | None): when provided, monitoring backend
     workspace_id and endpoint are resolved from it — detection_rules.yaml only
     needs backend names, not connection details (single source of truth).
+
+    When the operator's config could not be read, dedicated_backends_known=False
+    reports an unresolved dedicated binding as unknown during local review.
 
     Supports two formats:
     - New (recommended): assets + rules sections, backends from glorfindel_cfg.
@@ -1054,7 +1057,12 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
 
         # A rule that couldn't resolve a workspace must not poll silently.
         rule_enabled = True
-        if not inline_ws and backend is None and dedicated.is_dedicated(primary_backend_name):
+        missing_dedicated = not inline_ws and backend is None and dedicated.is_dedicated(primary_backend_name)
+        if missing_dedicated and not dedicated_backends_known:
+            notes.append(f"rule '{item['name']}': cannot assess dedicated backend '{primary_backend_name}' — "
+                         "the operator's glorfindel-config.yaml is missing or unreadable")
+            rule_enabled = False
+        elif missing_dedicated:
             # TEN3: a dedicated backend absent — off, whatever its source, and said; never another workspace.
             notes.append(dedicated.missing_note(item["name"], primary_backend_name))
             rule_enabled = False

@@ -38,6 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import yaml  # noqa: E402
 
 from glorfindel import rule_layers  # noqa: E402
+from glorfindel.config import ConfigError, load_glorfindel_config  # noqa: E402
 from glorfindel.detection_rules import load_config, shipped_rules_path  # noqa: E402
 
 
@@ -72,7 +73,13 @@ def merge(rules_path: Path, h0_layer: Path, out: Path, base: Path | None = None)
         said.append({"added": "added", "replaced": "replaced", "same": "unchanged"}[how]
                     + f": “{rule['name']}”")
     data["rules"] = items
-    # Read back as the watch will, before anything is written: the merged layer over the base.
+    # Read the same local file as imladris-push, with a missing file reported as unreadable.
+    try:
+        operator_cfg = load_glorfindel_config("glorfindel-config.yaml", required=True)
+    except ConfigError:
+        operator_cfg = None
+
+    # Read back as the watch will, before writing the output: the merged layer over the base.
     staged = out.with_name(f".{out.name}.check")
     rule_layers._write(staged, data)
     # CAN2: what a rule takes from the WATCH's environment (`env_guids`) is Imladris's, never this
@@ -81,7 +88,9 @@ def merge(rules_path: Path, h0_layer: Path, out: Path, base: Path | None = None)
     needs = {v: _STAND_IN for r in rules if isinstance(r.get("env_guids"), list)
              for v in r["env_guids"] if isinstance(v, str)}
     try:
-        cfg = load_config(base or shipped_rules_path(), client_layer=staged, environ=needs)
+        cfg = load_config(base or shipped_rules_path(), glorfindel_cfg=operator_cfg,
+                          client_layer=staged, environ=needs,
+                          dedicated_backends_known=operator_cfg is not None)
     finally:
         staged.unlink(missing_ok=True)
     loaded = {r.name for r in cfg.rules if r.layer == "client"}
@@ -108,7 +117,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 3:
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 2
-    # Its notes are said below, once; the loader's log (no backend here, on the poste) is noise.
+    # Its notes are said below, once.
     logging.getLogger("glorfindel").setLevel(logging.ERROR)
     try:
         for line in merge(Path(argv[0]), Path(argv[1]), Path(argv[2])):

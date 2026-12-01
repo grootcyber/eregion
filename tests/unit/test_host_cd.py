@@ -1321,7 +1321,8 @@ def test_a_clean_attestation_says_nothing_in_orange(agent, monkeypatch):
 def test_a_net_regression_is_refused_by_name(agent, monkeypatch):
     """Right on every draw on the lock in service, wrong on every draw on the candidate."""
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong(0.5)] * 3})))
-    assert "Harness regression in 1 case(s)" in why and "“brute force" in why and "v0.3.1" in why
+    # Its own refusal, not the next one ("… with fewer correct draws"), which begins with the same words in English.
+    assert "Harness regression in 1 case(s) (always correct on v0.3.1" in why and "“brute force" in why
 
 
 def test_a_case_that_varies_on_the_candidate_only_is_said_not_refused(agent, monkeypatch):

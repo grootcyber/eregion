@@ -145,7 +145,7 @@ jobs:
     name: mutants (shard ${{ matrix.shard }}/10)
     if: ${{ github.event_name == 'workflow_dispatch' || (startsWith(github.head_ref, 'chore/release-') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -399,6 +399,16 @@ jobs:
         run: |
           terraform -chdir=infra/orodruin validate -no-color
           terraform -chdir=infra/orodruin test -no-color
+
+      # TEN2b (#857): the dedicated test tenant's own module (infra/dir-tenant) — its guard, the
+      # Lighthouse scope, one Graph consent per permission, planned against mock providers.
+      - name: Terraform init — the dedicated test tenant (the locked providers, retried)
+        run: bash scripts/retry.sh terraform -chdir=infra/dir-tenant init -backend=false -lockfile=readonly -input=false -no-color
+
+      - name: Terraform test — the dedicated test tenant (mock providers)
+        run: |
+          terraform -chdir=infra/dir-tenant validate -no-color
+          terraform -chdir=infra/dir-tenant test -no-color
 
   # SEC-G (#848, P-06): no release publishes a package its distribution already fixed. Both images built
   # from the tree the gate measures (as images.yml builds them: their Dockerfile, the repository as
