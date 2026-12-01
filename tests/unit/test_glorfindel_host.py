@@ -297,6 +297,30 @@ def test_the_staging_account_s_keys_go_to_that_account_alone_for_each_principal_
     assert role["Actions"] == ["Microsoft.Storage/storageAccounts/listKeys/action"]
 
 
+def test_the_watch_reads_the_flows_blobs_on_that_account_alone_and_only_when_asked():
+    """SEC-A3f (#1405): « Storage Blob Data Reader » for Imladris's identity, on the flows' account alone (read in
+    the bench's group by its type and name, exactly one), never on the group, never a write; disabled by default,
+    its tfvars ignored by git (an example only)."""
+    tf = (HOST / "flow_blobs_reader.tf").read_text(encoding="utf-8")
+    res = tf.split('resource "azurerm_role_assignment" "flow_blobs_reader"', 1)[1].split("\n}\n", 1)[0]
+    assert "count                = var.flow_blobs_read_enabled ? 1 : 0" in res
+    assert "scope                = data.azurerm_resources.flow_blobs[0].resources[0].id" in res
+    assert 'role_definition_name = "Storage Blob Data Reader"' in res and "bench.id" not in res
+    assert "principal_id         = azurerm_linux_virtual_machine.host.identity[0].principal_id" in res
+    assert 'data "azurerm_storage_account"' not in tf and tf.count("azurerm_role_assignment") == 1
+    account = tf.split('data "azurerm_resources" "flow_blobs"', 1)[1].split("\n}\n", 1)[0]
+    assert 'type                = "Microsoft.Storage/storageAccounts"' in account
+    assert "resource_group_name = data.azurerm_resource_group.bench.name" in account
+    assert "condition     = length(self.resources) == 1" in account
+    variables = (HOST / "variables.tf").read_text(encoding="utf-8")
+    flag = variables.split('variable "flow_blobs_read_enabled"', 1)[1].split("\n}\n", 1)[0]
+    assert flag.rstrip().endswith("  default     = false")
+    name = variables.split('variable "flow_blobs_storage"', 1)[1].split("\n}\n", 1)[0]
+    assert '  default     = ""\n' in name and 'regex("^[a-z0-9]{3,24}$"' in name
+    assert not (HOST / "flow_blobs_reader.auto.tfvars").exists()
+    assert "flow_blobs_read_enabled = true" in (HOST / "flow_blobs_reader.auto.tfvars.example").read_text("utf-8")
+
+
 def test_the_console_of_a_workstation_gets_the_session_drain_vm_by_vm():
     """SEC17 review (M3264): the console isolates what a human approves in its own process, and
     the session drain runs under its identity — once Run Command leaves the Restore role, it gets
