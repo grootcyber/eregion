@@ -322,7 +322,7 @@ releases:
     # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
     etat: publiee
-    derniere: "0.7.1"
+    derniere: "0.7.2"
     date: "2026-12-01"
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   - version: "0.x"
@@ -794,8 +794,9 @@ briques:
     composant: glorfindel
     poste: g-enqueter
     nom: "Enquiry startup messages in English: invalid settings identify the refused variable and learned states are reported as ineffective in fixed mode. Capture replays date the synthetic accepted lesson at each replay, and the harness rejects learned-state runs with precedents."
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENQ6c]
     issue: 1407
     doc: docs/operations.md
@@ -888,8 +889,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The model budget's count written at the watch's start, with the bounds in force: the console never says “limit unknown” until the first call; a count that does not read is never written, the breaker never reopened by a start"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [LIM1]
     issue: 1426
     doc: docs/operations.md
@@ -1883,8 +1885,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The console API serves each watch-card title from the catalog shared with Discord"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [WTH1b]
     issue: 1424
     doc: docs/glorfindel.md
@@ -1982,8 +1985,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The watch reports an essential priority lost outside the signed queue, at startup or on reread, with an informational card for each affected name or pattern"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [PRI2c]
     issue: 1232
     doc: docs/design/classification.md
@@ -2348,8 +2352,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
-    release: "1.0"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
     lots: [SEC-A3b]
     issue: 1391
     doc: SECURITY.md
@@ -2358,8 +2363,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
-    release: "1.0"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
     lots: [SEC-A3c]
     issue: 1399
     doc: SECURITY.md
@@ -2368,8 +2374,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
-    release: "1.0"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
     lots: [SEC-A3f]
     issue: 1405
     doc: SECURITY.md
@@ -2675,9 +2682,19 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The dedicated test tenant has its own Terraform module, applied from its own window (a separate Microsoft account: no identity reaches both tenants): the audit workspace alone in its group, the Entra audit logs routed to it, the injector's application with its public certificate and one Graph consent per listed permission, the Lighthouse read for the watch, synthetic test identities; a guard refuses at plan an empty or equal tenant, a session or a subscription of another tenant, and the make targets refuse the real tenant's credentials before any terraform; the directory run mounts its certificate as a PKCS#12 bundle — Jonathan applies"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
+    lots: [TEN2b]
+    issue: 857
+
+  - id: a-tenant-annuaire-certificat
+    composant: annatar
+    poste: a-attaquer
+    nom: "The directory run's certificate reaches Orodruin through the pinned SSH only, checked before it is sent (a PKCS#12 bundle readable without a password, a SHA-1 MAC, a private key inside; never a PEM, never its content shown), written mode 600 and removed after the run; the dedicated tenant's module requires its tenant ids as GUIDs before any provider is configured — Jonathan copies and runs"
     etat: main
     release: "0.7"
-    lots: [TEN2b]
+    lots: [TEN2c]
     issue: 857
 
   - id: a-pendant-panne
@@ -3525,6 +3542,37 @@ briques:
     issue: 1304
     doc: docs/design/console.md
 
+  - id: k-sky-group-sun
+    composant: console
+    poste: k-voir
+    nom: "The group is its sun: grouped by resource group, a card on the group colours its sun (green at rest, blue a verdict waits), no second body, no ring; lines in one arc, the bubble off Glorfindel's disc"
+    etat: main
+    release: "0.7"
+    lots: [SKY11]
+    issue: 1435
+    doc: docs/design/console.md
+
+  - id: k-console-shots-glorfindel
+    composant: console
+    poste: k-voir
+    nom: "Glorfindel's page shown on the public site and in the README: the sky, a bubble and the phone, rendered from the sample bench and its cards by a script, never from a real one"
+    etat: main
+    release: "0.7"
+    lots: [SITE1]
+    issue: 1438
+    doc: docs/dagorlad.md
+
+  - id: k-guardrails-compact
+    composant: console
+    poste: k-voir
+    nom: "GUARDRAILS compact at rest: a green guardrail on one row, its gauge and a number, a click for what it does; a line not green always open, never hidden behind a click"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
+    lots: [GRD3]
+    issue: 1432
+    doc: docs/design/console.md
+
   - id: k-guardrails
     composant: console
     poste: k-voir
@@ -4355,6 +4403,16 @@ briques:
     lots: [FLK7]
     issue: 1345
 
+  - id: s-mutants-sortie-anglaise
+    composant: socle
+    poste: s-prouver
+    nom: "Two mutants caught again after the output went English: a test that read a refusal's first words, which the next refusal now shares, and a mutant whose filter no English line meets"
+    etat: livree
+    release: "0.7"
+    version: "0.7.2"
+    lots: [REL072b]
+    issue: 1441
+
   - id: s-tests-fragment-par-nom
     composant: socle
     poste: s-prouver
@@ -4379,8 +4437,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The order of the corroboration's gestures on Imladris said right: the reader role before the version, the source declared once it is deployed, since the version before refuses a section it does not know"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [DOC14a]
     issue: 1428
 
@@ -4795,10 +4854,21 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The manual opens on how it works: the diagram marks a model where the code calls one, the gate and learning among its stages; Glorfindel's flow under it, stage by stage; the rest folded"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [MAN4]
     issue: 1403
+    doc: docs/manuel/index.html
+
+  - id: s-manuel-flux-focus
+    composant: socle
+    poste: s-documenter
+    nom: "The manual keeps keyboard focus on the same flow stage when it is folded or unfolded"
+    etat: main
+    release: "0.7"
+    lots: [MAN4b]
+    issue: 1440
     doc: docs/manuel/index.html
 
   - id: s-manuel-07
@@ -4860,8 +4930,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, Imladris first part: deployment, status, CD installation, SSH, host checks, the model probe, published-image verification and harness attestation"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENG1h]
     issue: 1417
     doc: CONTRIBUTING.md
@@ -4870,8 +4941,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "Imladris CD reminders, checks and deployment notices in English"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENG1hb]
     issue: 1417
     doc: CONTRIBUTING.md
@@ -4880,8 +4952,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "Bench commands and reports in English, with a decimal point in timings"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENG1jb]
     issue: 1417
     doc: CONTRIBUTING.md
@@ -4890,8 +4963,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English, bench compatibility: the preflight reads deployed and latest releases from Imladris in both languages"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENG1j]
     issue: 1417
     doc: CONTRIBUTING.md
@@ -4978,11 +5052,21 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The product's output in English for the Glorfindel CLI, manual actions, audit, readiness and restore"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [ENG1f]
     issue: 1414
     doc: CONTRIBUTING.md
+
+  - id: s-sortie-anglais-files-audit-reseau
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English for decision and action queues, the client network and exposed zones"
+    etat: main
+    release: "0.7"
+    lots: [ENG1d]
+    issue: 1446
 
   - id: s-sortie-anglais-config-regles
     composant: socle
@@ -4993,6 +5077,8 @@ briques:
     lots: [ENG1g]
     issue: 1444
     doc: CONTRIBUTING.md
+
+
 
   - id: s-sortie-anglais-watch-canaux
     composant: socle

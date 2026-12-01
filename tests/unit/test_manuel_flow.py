@@ -25,6 +25,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit import js_engine
+
 ROOT = Path(__file__).resolve().parents[2]
 MANUEL = ROOT / "docs" / "manuel"
 
@@ -260,3 +262,65 @@ def test_the_page_runs_flow_js_which_reads_its_files_only_and_writes_no_html():
 @pytest.mark.parametrize("name", ["flow.js", "flow.json"])
 def test_the_flow_s_files_are_served_with_the_page(name):
     assert (MANUEL / name).is_file()
+
+
+def test_toggling_a_stage_with_the_keyboard_keeps_focus():
+    harness = """
+{
+  const body = {};
+  const document = { activeElement: body };
+  class Element {
+    children = [];
+    attrs = {};
+    listeners = {};
+    setAttribute(name, value) { this.attrs[name] = value; }
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+    append(...children) { this.children.push(...children); }
+    replaceChildren(...children) {
+      if (this.contains(document.activeElement)) document.activeElement = body;
+      this.children = children;
+    }
+    contains(node) { return this === node || this.children.some(child => child.contains(node)); }
+    focus(options) {
+      if (svg.contains(this) && this.attrs.tabindex === "0") document.activeElement = this;
+      this.focusOptions = options;
+    }
+    *descendants() {
+      for (const child of this.children) {
+        yield child;
+        yield* child.descendants();
+      }
+    }
+  }
+  const ids = ["flow-svg", "flow-scroll", "flow-range", "flow-all", "flow-chips", "flow-msg"];
+  const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+  const svg = elements["flow-svg"], frame = elements["flow-scroll"];
+  Object.assign(frame, { scrollLeft: 0, scrollWidth: 2000, clientWidth: 400,
+    scrollTo({ left }) { this.scrollLeft = left; } });
+  document.getElementById = id => elements[id];
+  document.createElement = document.createElementNS = () => new Element();
+  const window = {};
+  const fetch = async url => ({ ok: true, json: async () => files[url] });
+"""
+    exercise = """
+  setTimeout(() => {
+    const stage = () => [...svg.descendants()].find(el => el.attrs["aria-label"]?.startsWith("2 · "));
+    stage().focus();
+    for (const [key, expanded] of [["Enter", "true"], [" ", "false"]]) {
+      const before = stage();
+      let prevented = false;
+      before.listeners.keydown({ key, preventDefault() { prevented = true; } });
+      const after = stage();
+      if (!prevented || before === after || svg.contains(before) || after.attrs["aria-expanded"] !== expanded) {
+        throw new Error("The keyboard must redraw and toggle the stage");
+      }
+      if (document.activeElement !== after || after.attrs.role !== "button" || !after.focusOptions?.preventScroll) {
+        throw new Error("The redrawn stage button must regain focus without scrolling");
+      }
+    }
+    emit("ok");
+  }, 0);
+}
+"""
+    files = json.dumps({"flow.json": FLOW, "modules.json": {"briques": []}})
+    assert js_engine.run(f"const files = {files};\n" + harness + JS + "\n" + exercise, timeout=10) == "ok"

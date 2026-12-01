@@ -432,7 +432,7 @@ def test_a_vm_out_of_the_perimeter_is_refused(world):
     other = vm_id("rg-app1", "elsewhere")
     doc = _ask(world, "snapshot", resource_id=other)
     _untouched(world, doc, "guard")
-    assert "périmètre" in _receipt(world, doc)["reason"]
+    assert "VM in the watch scope" in _receipt(world, doc)["reason"]
     assert not approval.in_perimeter("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Storage/x/y")
 
 
@@ -612,7 +612,7 @@ def test_the_queues_thread_never_dies_in_silence(world, monkeypatch):
     """A pass that raises is said, and the thread goes on to the next."""
     monkeypatch.setattr(world["q"], "poll", lambda now=None: (_ for _ in ()).throw(RuntimeError("disk gone")))
     world["q"].one_pass()
-    assert any("passage en erreur" in s and "disk gone" in s for s in world["said"])
+    assert any("poll failed" in s and "disk gone" in s for s in world["said"])
 
 
 def test_a_crash_in_the_execution_says_failed_and_never_raises(world, monkeypatch):
@@ -1040,7 +1040,7 @@ def test_a_second_watch_on_the_same_home_is_refused(world, monkeypatch):
     lock.parent.mkdir(parents=True, exist_ok=True)
     with open(lock, "a") as other:
         fcntl.flock(other, fcntl.LOCK_EX)
-        with pytest.raises(queue_watch.SecondWatch, match="une autre watch"):
+        with pytest.raises(queue_watch.SecondWatch, match="already polling the action queue"):
             queue_watch.start(world["conn"], lambda: WATCH, root=world["root"])
     q = queue_watch.start(world["conn"], lambda: WATCH, root=world["root"])
     assert q is not None and lock.read_text() == str(os.getpid())
@@ -1159,7 +1159,7 @@ def test_a_card_that_cannot_be_settled_never_makes_an_action_done_say_failed(wor
     r = _receipt(world, doc)
     assert r["state"] == "done" and r["verification"]["verified"] is True, r
     assert not _flows(world)
-    assert any("non réglée" in s and "reste ouverte" in s for s in world["said"])
+    assert any("could not be resolved" in s and "card remains open" in s for s in world["said"])
 
 
 def test_the_consoles_state_stands_with_a_line_that_is_not_a_card(world, monkeypatch):

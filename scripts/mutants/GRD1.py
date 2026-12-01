@@ -18,7 +18,7 @@ MUTANTS = [
      '            actions._atomic_write_text(self.path, json.dumps({**self._state, "limits": limits}, sort_keys=True))\n',
      '            actions._atomic_write_text(self.path, json.dumps(self._state, sort_keys=True))\n'),
     ("M8714", "a guardrail without what it does: the user has no idea (GRD1)", GR,
-     "${more || ''}<div class=\"gr-x\">${_attr(what)}</div></div>`;", "${more || ''}</div>`;"),
+     "${more || ''}<div class=\"gr-x\">${_attr(what)}</div>`;", "${more || ''}`;"),   # GRD3: the body of both forms, re-anchored
     ("M8715", "the section's head always says all armed (GRD1)", GR,
      ".filter(Boolean).join(' · ') || 'all armed';", "&& 'all armed';"),
     ("M8716", "a breaker at 4 of 5 still green: the next one is the last to go alone (GRD1)", GR,

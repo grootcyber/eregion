@@ -144,8 +144,16 @@
   .gr-what div { padding: 3px 0 2px; }
   .gr-g { border-left: 3px solid var(--c); padding: 3px 7px; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--c) 7%, var(--bg1)); display: grid; gap: 2px; }
   .gr-g.ok { --c: var(--green); } .gr-g.warm { --c: var(--orange); } .gr-g.unk { --c: var(--dim); }
-  .gr-g.bad { --c: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--bg1)); } .gr-g.rel { --c: var(--yellow); }
+  .gr-g.bad { --c: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--bg1)); } .gr-g.rel, .gr-g.relw { --c: var(--yellow); }
   .gr-gh { display: flex; gap: 8px; align-items: center; }
+  /* GRD3: a row at rest — its name, its count in short, its state; a click opens what it does. */
+  .gr-g.gr-row { grid-template-columns: minmax(0, 1fr); }   /* its row as wide as the list, never its content's width */
+  .gr-row > summary { list-style: none; cursor: pointer; white-space: nowrap; min-width: 0; } .gr-row > summary::-webkit-details-marker { display: none; }
+  .gr-row > summary .gr-n { flex-shrink: 0; } .gr-row > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .gr-k { color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+  .gr-row > summary .gr-s { flex-shrink: 0; }
+  .gr-row .gr-k .gr-bar { gap: 1px; } .gr-row .gr-k .gr-bar i { width: 6px; } .gr-row .gr-k .gr-money { width: 34px; }   /* its gauge finer in a row */
+  .gr-row[open] .gr-k { visibility: hidden; }
   .gr-n { font-weight: 700; color: var(--text); letter-spacing: .5px; }
   .gr-s { margin-left: auto; font-weight: 700; font-size: 9px; letter-spacing: .5px; color: var(--c); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
   .gr-c { color: var(--text); } .gr-c b { color: var(--c); }

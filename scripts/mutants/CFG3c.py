@@ -33,7 +33,7 @@ MUTANTS = [
      "  return e.in_force === true\n",
      "  return e.in_force !== false\n"),
     ("M7407", "the watch's start lines no longer say an origin without effect (CFG3c)", REL,
-     "                    + (\"\" if e.get(\"in_force\", True) else \" (sans effet)\")\n",
+     "                    + (\"\" if e.get(\"in_force\", True) else \" (inactive)\")\n",
      ""),
 ]
 

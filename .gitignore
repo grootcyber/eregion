@@ -73,6 +73,12 @@ infra/orodruin/orodruin.env
 infra/dir-tenant/.terraform/
 infra/dir-tenant/terraform.tfstate*
 infra/dir-tenant/*.tfplan
+# TEN2c : le verrou d'un plan en cours, et jamais une clé ni le PKCS#12 du run posés ici par erreur (ils
+# vivent dans ~/eregion-secrets/, hors dépôt ; *.key l'est déjà plus bas, redit pour ce module).
+infra/dir-tenant/.terraform.tfstate.lock.info
+infra/dir-tenant/*.pfx
+infra/dir-tenant/*.p12
+infra/dir-tenant/*.key
 
 # pip-audit, son venv à part (make audit, CI2)
 .venv-audit/

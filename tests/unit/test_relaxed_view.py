@@ -321,9 +321,9 @@ def test_the_watch_says_its_lines_once_bounded_and_escaped(tmp_path, registry, m
     Housekeeping._relaxed_run(hk)
     assert relaxed._STORE.exists()
     assert printed[0].startswith("[yellow]⚠ the watch runs with --mode non_disruptive")
-    assert printed[1] == "[dim]Relaxed : 25 entrée(s) relâchée(s) — ⚙ Config ▸ Relaxed[/dim]"
-    assert len(printed) == 2 + 20 + 1 and printed[-1] == "[dim]  · … et 5 de plus, sur ⚙ Config ▸ Relaxed[/dim]"
-    assert "« \\[red]x0 »" in printed[2]                        # its markup escaped, never obeyed
+    assert printed[1] == "[dim]Relaxed: 25 relaxed entries — ⚙ Config ▸ Relaxed[/dim]"
+    assert len(printed) == 2 + 20 + 1 and printed[-1] == "[dim]  · … and 5 more in ⚙ Config ▸ Relaxed[/dim]"
+    assert "“\\[red]x0”" in printed[2]                        # its markup escaped, never obeyed
     Housekeeping._relaxed_run(hk)
     assert len(printed) == 23                                   # said once, at the start
 
@@ -439,7 +439,7 @@ def test_an_expected_origin_is_never_shown_in_force_while_the_switch_is_off(tmp_
         assert not any(n["in_force"] for n in _by(view, "named_network").values())
         assert _by(view, "exposed_zone")["10.3.0.0/24"]["in_force"] is True
         start = [t for _, t in relaxed.start_lines(view)]
-        assert sum("(sans effet)" in t for t in start) == 5               # 3 origins, 2 named networks
+        assert sum("(inactive)" in t for t in start) == 5               # 3 origins, 2 named networks
     assert view["lateral"]["said"].startswith("GLORFINDEL_LATERAL='yes' inconnu")     # an unknown value: said
     assert ("warn", view["lateral"]["said"]) in relaxed.start_lines(view)
 

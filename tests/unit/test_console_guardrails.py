@@ -33,9 +33,18 @@ def _text(html: str) -> str:
     return _html.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip())
 
 
+_LINE = re.compile(r'<(div|details) class="gr-g (?:gr-row )?(\w+)"[^>]*><(?:div|summary) class="gr-gh"><span class="gr-n">([^<]+)</span>'
+                   r'(?:<span class="gr-k">.*?</span>)?<span class="gr-s">([^<]+)</span>')
+
+
 def _lines(html: str) -> list[tuple[str, str, str]]:
-    """(its class, its name, its state's word) for each line."""
-    return re.findall(r'<div class="gr-g (\w+)"><div class="gr-gh"><span class="gr-n">([^<]+)</span><span class="gr-s">([^<]+)</span>', html)
+    """(its class, its name, its state's word) for each line — a row at rest or a line open (GRD3)."""
+    return [(m.group(2), m.group(3), m.group(4)) for m in _LINE.finditer(html)]
+
+
+def _forms(html: str) -> list[tuple[str, str]]:
+    """(its name, « row » for a row at rest, « open » for a line never hidden) for each line (GRD3)."""
+    return [(m.group(3), "row" if m.group(1) == "details" else "open") for m in _LINE.finditer(html)]
 
 
 ARMED = {"threshold": 5, "window_s": 900, "envelopes": {
@@ -187,7 +196,7 @@ def test_relaxed_by_you_the_exceptions_and_the_exclusions_in_yellow():
     excl = {"vms": {"vm-core-04": {"all": False, "said": "ignores ssh-brute-force"}}, "count": {"vms": 1}, "error": ""}
     got = _run({"breaker": ARMED, "model_budget": BUDGET, "gate": gate, "exclusions": excl})
     assert got["word"] == "all armed · 2 relaxed"
-    assert _lines(got["html"])[4:] == [("rel", "EXCEPTIONS", "1 ACCEPTED"), ("rel", "EXCLUSIONS", "1 VM")]
+    assert _lines(got["html"])[4:] == [("relw", "EXCEPTIONS", "1 ACCEPTED"), ("rel", "EXCLUSIONS", "1 VM")]   # a proposal waits
     t = _text(got["html"])
     assert "RELAXED BY YOU · what Glorfindel lets pass because you said so" in t
     assert "sudo-privilege-escalation · vm-celebrimbor-gondolin · “apt maintenance” until 2026-12-05" in t
@@ -202,10 +211,11 @@ def test_a_relaxation_not_read_said_in_the_head_and_the_badge():
     """M8744 (review of Driver): an exclusion or an exception not read, and the head said « all armed », the phone's badge
     hidden — what Glorfindel lets pass is then not known."""
     unread = _run({"breaker": ARMED, "model_budget": BUDGET, "exclusions": {"error": "rules file not found", "vms": {}}})
-    assert _lines(unread["html"])[4] == ("rel", "EXCLUSIONS", "NOT READ") and "exceptions[] not read: rules file not found" in _text(unread["html"])
+    assert _lines(unread["html"])[4] == ("relw", "EXCLUSIONS", "NOT READ") and "exceptions[] not read: rules file not found" in _text(unread["html"])
     assert (unread["word"], unread["cls"], unread["bad"]) == ("all armed · relaxed unknown", "unk", 1)
     gate = _run({"breaker": ARMED, "model_budget": BUDGET, "gate": {"error": "PermissionError"}})
     assert (gate["word"], gate["bad"]) == ("all armed · relaxed unknown", 1)
+    assert _lines(gate["html"])[4] == ("relw", "EXCEPTIONS", "NOT READ")
 
 
 def test_what_comes_from_outside_is_never_written_raw():
@@ -314,3 +324,62 @@ def test_the_state_carries_the_budget():
     _write(mb._default_path(), day=datetime.now(timezone.utc).date().isoformat())
     state = console().get("/api/state").json()
     assert state["model_budget"]["state"] == "ok" and state["model_budget"]["real"]["limit"] == 5.0
+
+
+# ── GRD3 (#1432; Jonathan 01/12, on a mockup): GUARDRAILS compact at rest ───────────────────────────────────────
+
+def test_at_rest_each_guardrail_is_one_row_its_detail_a_click_away():
+    """M8990: every line written open, as before — on a screen of 1 430 × 1 120 the budgets went under a scroll. At
+    rest each is a row: its name, its count in short, its state; what it counts and does, inside, the same words."""
+    got = _run({"breaker": ARMED, "model_budget": BUDGET})
+    assert _forms(got["html"]) == [(n, "row") for n in ("ACTION BREAKER · REAL", "ACTION BREAKER · EXERCISES",
+                                                         "MODEL BUDGET · REAL", "MODEL BUDGET · EXERCISES")]
+    row = got["html"].split('data-k="MODEL BUDGET · REAL">', 1)[1].split("</details>", 1)[0]
+    assert '<span class="gr-k"><span class="gr-money"' in row and "</span> $1.90</span>" in row       # M8992: in short
+    assert "$1.90 of $5.00 today (UTC)" in _text(row) and "What the model may cost a day (UTC)" in _text(row)   # M8993
+    assert "<details" in got["html"] and " open" not in row.split(">", 1)[0]
+    unknown = _run({"breaker": ARMED, "model_budget": {**BUDGET, "real": {**BUDGET["real"], "limit": None}}})
+    assert "$1.90 · ?" in _text(unknown["html"].split('data-k="MODEL BUDGET · REAL">', 1)[1].split("</details>", 1)[0])
+    assert "limit unknown (the watch did not write it)" in _text(unknown["html"])                   # said in full, open
+
+
+def test_a_line_not_green_is_never_hidden_behind_a_click():
+    """M8989: a line near its limit, tripped, unknown or unreadable made a row — a guardrail tripped hidden behind a
+    click (Driver's bound). Never a row, whatever its caller passes; open, its detail and its button."""
+    warm = {**ARMED, "envelopes": {**ARMED["envelopes"], "real": {"state": "armed", "count": 4, "allowed": []}}}
+    tripped = {**ARMED, "envelopes": {**ARMED["envelopes"], "exercise": {
+        "state": "tripped", "since": "2026-11-30T10:52:04+00:00", "rearm_at": "2026-11-30T11:07:04+00:00", "held": 2, "allowed": []}}}
+    for st, name in (({"breaker": warm, "model_budget": BUDGET}, "ACTION BREAKER · REAL"),
+                     ({"breaker": tripped, "model_budget": BUDGET}, "ACTION BREAKER · EXERCISES"),
+                     ({"breaker": ARMED, "model_budget": {"state": "unknown", "why": "x"}}, "MODEL BUDGET · REAL"),
+                     ({"breaker": ARMED, "model_budget": _real(apart=1, apart_names=["vm-a"])}, "MODEL BUDGET · REAL"),
+                     ({"breaker": ARMED, "model_budget": _real(spent=5.02, tripped="2026-11-30T09:41:00+00:00", scope="all")}, "MODEL BUDGET · REAL")):
+        forms = dict(_forms(_run(st)["html"]))
+        assert forms[name] == "open", (name, forms)
+    assert '<button type="button" class="action" data-on-click="showHeld"' in _run({"breaker": tripped, "model_budget": BUDGET})["html"]
+
+
+def test_a_relaxation_a_row_unless_something_waits_or_it_does_not_read():
+    """M9001 (SKY11, the review of GRD3): a proposal to answer made a row — its caller passes its count in short, waiting
+    or not; it is _grLine that keeps it open, by its class (relw), never the caller's `short`."""
+    gate = {"vms": {"/s/x/vm-a": {"name": "vm-a", "set_aside": 2, "live": [{"rule": "sudo", "account": "apt", "expires_at": "2026-12-05"}]}},
+            "total": 2, "since": "2026-11-28T08:00:00+00:00", "proposals": 0}
+    excl = {"vms": {"vm-core-04": {"all": False, "said": "ignores ssh-brute-force"}}, "count": {"vms": 1}, "error": ""}
+    forms = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "gate": gate, "exclusions": excl})["html"]))
+    assert forms["EXCEPTIONS"] == "row" and forms["EXCLUSIONS"] == "row"
+    waits = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "gate": {**gate, "proposals": 1}})["html"]))
+    assert waits["EXCEPTIONS"] == "open"                                           # a proposal to answer: never hidden
+    unread = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "exclusions": {"error": "x", "vms": {}}})["html"]))
+    assert unread["EXCLUSIONS"] == "open"
+    # SKY11 (the review of GRD3): the exceptions not read, open too — never a row, whatever `short` is passed.
+    unread = dict(_forms(_run({"breaker": ARMED, "model_budget": BUDGET, "gate": {"error": "PermissionError"}})["html"]))
+    assert unread["EXCEPTIONS"] == "open"
+
+
+
+def test_a_row_the_operator_opened_stays_open_across_a_rewrite():
+    """M8991: each refresh rewrote the section — a row the operator opened closed under their eyes."""
+    body = JS.split("function renderGuardrails() {", 1)[1].split("\n}\n", 1)[0]
+    assert ("  const opened = new Set([...list.querySelectorAll('details.gr-row')].filter(d => d.open).map(d => d.dataset.k));\n"
+            "  _skyWrite(list, g.html);") in body
+    assert "  for (const d of list.querySelectorAll('details.gr-row')) if (opened.has(d.dataset.k)) d.open = true;" in body

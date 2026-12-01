@@ -178,3 +178,25 @@ emit(nodes['modal-body'].innerHTML);
     assert '⚡ Breaker &lt;b&gt; &amp; &quot;budget&quot;' in html
     assert '⚠ logs silent (a table the rules read receives nothing)' in html
     assert '⚠ Action breaker tripped' in html
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+@pytest.mark.parametrize("kind,resource,old,new", [
+    ("undecided_detection", "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-a",
+     "Détection non décidée par le modèle", "Detection without a model decision"),
+    ("queue_tampered", "~/runs/console/queue",
+     "File d'actions de console : une demande refusée", "Action queue for console: request refused"),
+    ("queue_unavailable", "~/runs/console/queue",
+     "File d'actions : le registre de la watch ne se lit ou ne s'écrit pas",
+     "Action queue: the watch ledger cannot be read or written"),
+    ("client_network_unreadable", "client-network",
+     "Liste du réseau du client non fiable", "Client network inventory is unreliable"),
+    ("network_changed", "client-network/office",
+     "Le réseau nommé « office » désigne maintenant 192.0.2.0/24",
+     "Named network “office” now resolves to 192.0.2.0/24"),
+])
+def test_state_returns_queue_and_network_cards_as_filed(client, kind, resource, old, new, language):
+    text = old if language == "fr" else new
+    card_id = esc.record(signal_id="eng1d", resource_id=resource, action="none", escalation_type=kind, reason=text)
+    cards = client.get("/api/state").json()["escalations"]
+    assert next(card for card in cards if card["id"] == card_id)["reason"] == text

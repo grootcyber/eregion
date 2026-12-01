@@ -1215,6 +1215,11 @@ TF_RUNS = {
     "Terraform test — Orodruin (mock providers)":
         "terraform -chdir=infra/orodruin validate -no-color\n"
         "terraform -chdir=infra/orodruin test -no-color\n",
+    "Terraform init — the dedicated test tenant (the locked providers, retried)": _TF_INIT.format("dir-tenant"),
+    # TEN2b (#857): the dedicated test tenant's own module, its guard and its delegation.
+    "Terraform test — the dedicated test tenant (mock providers)":
+        "terraform -chdir=infra/dir-tenant validate -no-color\n"
+        "terraform -chdir=infra/dir-tenant test -no-color\n",
 }
 
 
@@ -1261,15 +1266,10 @@ def test_the_terraform_tests_run_on_each_push_and_pull_request():
 # graph_read) run since CI7 (#554) in « Terraform test — Orodruin (mock providers) », the step
 # « Terraform validate — Orodruin » renamed. A module that gains tests before its step is listed
 # here, with its reason, and the test above holds it.
-TF_AWAITING_STEP: dict[str, str] = {
-    # TEN2b (#857): the dedicated test tenant's own module, new — its init, validate and test steps
-    # are Jonathan's gesture (the lines are in the pull request). When he adds them, he empties this
-    # entry and TF_AWAITING_VALIDATE's in the same commit: the test above fails until he does.
-    "dir-tenant": "a new module: its init, validate and test steps in ci.yml await Jonathan (TEN2b, SEC12)",
-}
+TF_AWAITING_STEP: dict[str, str] = {}
 # An awaiting module whose validation awaits too (a new module has no step at all yet); any other
 # awaiting module must already be validated in ci.yml.
-TF_AWAITING_VALIDATE = {"dir-tenant"}
+TF_AWAITING_VALIDATE: set[str] = set()
 
 
 def test_every_terraform_test_only_plans():
@@ -2099,7 +2099,7 @@ MEASURES = re.compile(
 # Every step retried, by workflow, job and name: the list grows only with a download.
 _INSTALL, _TF = "Install", "Install Terraform (HashiCorp's apt repository, pinned)"
 _INITS = tuple(f"Terraform init — {m} (the locked providers, retried)"
-               for m in ("Celebrimbor", "Glorfindel's host", "Orodruin"))
+               for m in ("Celebrimbor", "Glorfindel's host", "Orodruin", "the dedicated test tenant"))
 RETRIED = {
     *(("ci.yml", "test", s) for s in (_INSTALL, CHROMA_STEP)),
     ("ci.yml", "audit", "Install pip-audit"),

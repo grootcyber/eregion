@@ -72,10 +72,10 @@ MUTANTS = [
      "        e = json.loads(line)\n        if (\n"),
     ("M5443", "an action done says failed when its card cannot be settled (SEC-B, V-12)", QW,
      "        try:\n            from glorfindel import escalations\n"
-     "            escalations.resolve(card[\"id\"], note=\"exécutée par la file d'actions (FS1b)\")\n"
+     "            escalations.resolve(card[\"id\"], note=\"executed by the action queue (FS1b)\")\n"
      "        except Exception as exc:\n",
      "        if True:\n            from glorfindel import escalations\n"
-     "            escalations.resolve(card[\"id\"], note=\"exécutée par la file d'actions (FS1b)\")\n"
+     "            escalations.resolve(card[\"id\"], note=\"executed by the action queue (FS1b)\")\n"
      "        if False:\n            exc = None\n"),
     # ── V-09, V-10: the wait list bounded, the watch command refused ───────────────────
     ("M5444", "the wait list unbounded: a request accepted whatever waits already (SEC-B, V-09)", QW,

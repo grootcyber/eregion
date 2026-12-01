@@ -10,18 +10,15 @@
    }
   },
   "S3": {
-   "ceiling": 217,
+   "ceiling": 135,
    "files": {
     "glorfindel/approval.py": 18,
     "glorfindel/auditd.py": 15,
     "glorfindel/client_network.py": 21,
-    "glorfindel/client_network_watch.py": 30,
+    "glorfindel/client_network_watch.py": 2,
     "glorfindel/correlation.py": 23,
-    "glorfindel/decision_queue.py": 22,
-    "glorfindel/exposed_zone.py": 20,
+    "glorfindel/exposed_zone.py": 18,
     "glorfindel/lateral.py": 24,
-    "glorfindel/queue_watch.py": 24,
-    "glorfindel/relaxed.py": 6,
     "glorfindel/signal_origin.py": 14
    }
   },

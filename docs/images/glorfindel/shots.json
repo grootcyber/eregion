@@ -1,0 +1,12 @@
+{
+  "rendered_by": "scripts/console_shots_glorfindel.py",
+  "sample": "tests/fixtures/dagorlad_sample.json",
+  "sample_sha256": "928c31316241222839d98f2839a87a5ffd920804f66c97a820b9e92e02e07f54",
+  "cards": "tests/fixtures/glorfindel_cards.json",
+  "cards_sha256": "b1e97bdeb7a47b62485258ee20169069cfb210539e471b5730ce69188a69ffef",
+  "images": {
+    "bubble.webp": "92fc0a6fbb7022bfe26c3bf6673e13614742f995bccbb6c44262b366637e5dfd",
+    "phone.webp": "545096b47be9a6fcbef4d7bfa26d84ee21b408e63ef7a631d1c937fdcb9c5abc",
+    "sky.webp": "2d22d37d97128ed82dfa43b64c9080b3f8573ff0762a19e52ff6a50ec1f227fd"
+  }
+}

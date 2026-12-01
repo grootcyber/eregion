@@ -98,8 +98,8 @@ MUTANTS = [
      '@true || { echo'),
     ("M8960", "the directory run mounts a PEM certificate — hashicorp/azuread (the directory "
      "techniques' Terraform) reads PKCS#12 only, the warmup cannot authenticate (TEN2b)", MAKEFILE,
-     "ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pfx",
-     "ORO_STRATUS_DIR_CERT = $$HOME/runs/orodruin/dir-client-cert.pem"),
+     "ORO_STRATUS_DIR_CERT = $$HOME/.eregion-dir/dir-client-cert.pfx",
+     "ORO_STRATUS_DIR_CERT = $$HOME/.eregion-dir/dir-client-cert.pem"),
 ]
 
 TESTS = {

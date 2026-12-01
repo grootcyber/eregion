@@ -5,7 +5,8 @@ dotted flow of its check — a common case (glorfindel's reassertion files `veri
 took the first's key (its stroke was not in it) and its very path (a lane's step is by colour): one solid line, the
 waiting lost. Its stroke is in its key now, and a line waiting runs a step beside the line done of its colour.
 
-And a system's sun: at the same rank, a card waiting colours its ring before a verdict — never the order of its tiles.
+And a system's sun: it had a ring the colour of the worst on its planets (at the same rank, a card waiting before a
+verdict). SKY11 (#1435) took the ring away — its planets speak for themselves —: its core green, whatever its planets.
 
 The draw runs as it is (infra_sky.js, infra_sky_draw.js) on a DOM of the test's, in Node or a headless Chromium
 (tests/unit/js_engine.py), inside a function's scope.
@@ -49,18 +50,19 @@ const root = new El('div');
       heartOf: () => null });
     const svg = slot.children[0];
     const paths = svg.all().filter(e => e.tagName === 'path' && e.dataset.gen).map(e => ({ d: e.attrs.d, stroke: e.attrs.stroke, cls: e.attrs.class || '' }));
-    const ring = (svg.all().find(e => e.dataset.s) || { children: [] }).children.find(c => c.attrs['stroke-width'] === '2.4');
+    const sun = (svg.all().find(e => e.dataset.s) || { children: [] }).children;
+    const ring = sun.find(c => c.attrs['stroke-width'] === '2.4'), core = sun.find(c => c.dataset.core);
     slot.remove();
-    return { paths, ring: ring ? ring.attrs.stroke : '' };
+    return { paths, ring: ring ? ring.attrs.stroke : '', core: core ? core.attrs.fill : '' };
   };
   const out = {};
   // An isolation whose check failed; a block with another to approve: two lines each, one of them flowing.
   out.isolated = draw([T('web-1', { d: 'watched', p: 'isolated', a: true, r: 'protected', w: ['isolate'] })], 'none').paths;
   out.blocked = draw([T('web-1', { d: 'watched', p: 'blocked', a: true, r: 'protected', w: ['block'] })], 'none').paths;
-  // A sun: a verdict and a card waiting, at the same rank — in either order, the card's colour.
+  // A sun: a verdict and a card waiting on its planets — no ring, its core green (SKY11).
   const v = T('web-1', { d: 'judge', p: 'ready', a: false, r: 'protected', w: ['detect'] });
   const c = T('web-2', { d: 'card', p: 'ready', a: false, r: 'protected', w: ['other'] });
-  out.ring = [draw([v, c], 'rg').ring, draw([c, v], 'rg').ring, draw([v], 'rg').ring];
+  out.ring = [draw([v, c], 'rg'), draw([c, v], 'rg'), draw([v], 'rg')].map(x => [x.ring, x.core]);
   emit(JSON.stringify(out));
 })({ createElementNS: (ns, tag) => new El(tag), documentElement: root }, () => ({ getPropertyValue: n => n.slice(2) }), () => 1);
 """
@@ -79,7 +81,7 @@ def test_a_line_waiting_is_drawn_beside_the_line_done_of_its_colour_never_under_
         assert mine[0]["d"] != mine[1]["d"], case                             # a step apart: never one under the other
 
 
-def test_a_sun_s_ring_takes_a_card_waiting_before_a_verdict_whatever_the_order():
-    ring = _drawn()["ring"]
-    assert ring[0] == ring[1] == "purple"                                     # a card waits: purple, in either order
-    assert ring[2] == "blue"                                                  # only a verdict: blue
+def test_a_sun_has_no_ring_its_core_green_whatever_its_planets():
+    """SKY11 (#1435; Jonathan 01/12, « pk a-t-on besoin de mettre un anneau au soleil ? »): its planets speak for
+    themselves — a card waiting, a verdict —, its line says them in words; its core is the group's (green, none)."""
+    assert _drawn()["ring"] == [["", "green"], ["", "green"], ["", "green"]]

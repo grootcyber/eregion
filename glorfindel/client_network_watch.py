@@ -25,9 +25,10 @@ from glorfindel.response.policy import CLIENT, EXPECTED, EXPOSED
 
 logger = logging.getLogger("glorfindel.client_network")
 
-_WHILE = ("Tant qu'elle ne l'est pas, les blocages hors Internet restent refusés — plages privées livrées, "
-          "never_block et ce qu'une lecture plus ancienne listait —, mais une adresse ni privée ni connue "
-          "du client reste bloquable : une adresse d'un VNet hors des plages privées, non lue, peut l'être.")
+_WHILE = ("Until the inventory is reliable, blocks outside the Internet remain refused for shipped private "
+          "ranges, never_block and addresses listed by an earlier read. An address that is neither private nor "
+          "known to belong to the client can still be blocked, including an unlisted VNet address outside "
+          "the private ranges.")
 
 
 def refresh(reader, cfg, now: datetime | None = None) -> cn.Snapshot:
@@ -79,23 +80,23 @@ def _say_state(snap: cn.Snapshot, cfg) -> None:
     from glorfindel import escalations
     why = degraded(cfg, snap)
     if not why:
-        logger.info("réseau du client lu : %d VNet, %d adresse(s) ou plage(s) publique(s)",
+        logger.info("Client network inventory read: %d VNets, %d public addresses or ranges",
                     len(snap.vnets), len(snap.public_ips) + len(snap.prefixes))
         empty = _empty_read(snap)
         if empty and _SAID.get("empty") != empty:
-            logger.warning("réseau du client : %s", empty)
+            logger.warning("Client network: %s", empty)
         _SAID["empty"] = empty
         if any(e.get("resource_id") == cn.CARD_RESOURCE and e.get("escalation_type") == cn.CARD_TYPE
                for e in escalations.pending()):
             escalations.resolve_by_resource(cn.CARD_RESOURCE, "none")
         return
-    logger.warning("réseau du client : %s", why)
+    logger.warning("Client network inventory is unreliable: %s", why)
     escalations.record(signal_id="client-network-unreadable", resource_id=cn.CARD_RESOURCE, action="none",
                        escalation_type=cn.CARD_TYPE, severity="high", source="real",
-                       reason=f"Liste du réseau du client non fiable : {why}. {_WHILE}",
-                       suggested_steps=["Vérifier les droits de lecture de la watch (Reader sur l'abonnement)",
-                                        "Corriger le nom du réseau nommé, s'il en manque un",
-                                        "La carte se ferme seule à la prochaine lecture entière"])
+                       reason=f"Client network inventory is unreliable: {why}. {_WHILE}",
+                       suggested_steps=["Check the watch's read permissions (Reader on the subscription)",
+                                        "Correct the name of any named network that could not be found",
+                                        "The card closes automatically after the next complete read"])
 
 
 def _say_changes(before: dict, after: dict, cfg) -> None:
@@ -103,18 +104,19 @@ def _say_changes(before: dict, after: dict, cfg) -> None:
     from glorfindel import escalations
     for name, now_ranges in sorted(after.items()):
         if name not in before:
-            logger.info("réseau nommé « %s » : %s", name, ", ".join(now_ranges or []) or "introuvable")
+            logger.info("Named network “%s”: %s", name, ", ".join(now_ranges or []) or "not found")
             continue
         if before.get(name) == now_ranges:
             continue
         net = cfg.networks.get(name)
-        where = ", ".join(cfg.network_uses.get(name) or []) or "aucune clé (réseau du client seul)"
-        said = (f"Le réseau nommé « {name} » ({net.written() if net else '?'}) désigne maintenant "
-                f"{', '.join(now_ranges or []) or 'rien (introuvable)'} — avant : "
-                f"{', '.join(before.get(name) or []) or 'rien (introuvable)'}. Où il sert : {where}.")
+        where = ", ".join(cfg.network_uses.get(name) or []) or "no keys (client network only)"
+        said = (f"Named network “{name}” ({net.written() if net else '?'}) now resolves to "
+                f"{', '.join(now_ranges or []) or 'nothing (not found)'} — previously: "
+                f"{', '.join(before.get(name) or []) or 'nothing (not found)'}. Used by: {where}.")
         logger.warning("%s", said)
         rid = f"{cn.CARD_RESOURCE}/{name}"
-        replaced = {e["id"]: "remplacée : ce que le nom désigne a encore changé" for e in escalations.pending()
+        replaced = {e["id"]: "replaced: the named network resolved to different ranges again"
+                    for e in escalations.pending()
                     if e.get("resource_id") == rid and e.get("escalation_type") == cn.CHANGE_TYPE}
         escalations.record(signal_id=f"network-changed-{name}", resource_id=rid, action="none",
                            escalation_type=cn.CHANGE_TYPE, severity="medium", source="real", reason=said,
@@ -131,7 +133,10 @@ def _overlaps(entries) -> list[str]:
         except ValueError:
             continue
     def name(source: str) -> str:
-        return source.rsplit("réseau nommé", 1)[-1] if "réseau nommé" in source else ""
+        for marker in ("réseau nommé", "named network"):
+            if marker in source:
+                return source.rsplit(marker, 1)[-1].strip().strip("«»“”").strip()
+        return ""
     for i, (a, la, sa) in enumerate(nets):
         for b, lb, sb in nets[i + 1:]:
             if name(sa) and name(sa) == name(sb):
@@ -140,7 +145,8 @@ def _overlaps(entries) -> list[str]:
                 continue            # SEC2c, SEC2d: a zone, an origin inside the client's network — said on its own
             named = bool(name(sa) and name(sb))
             if (la != lb or named) and a.version == b.version and a.overlaps(b):
-                out.append(f"{a} ({sa}) chevauche {b} ({sb}) — {sa if la != lb else 'le plus prudent'} l'emporte")
+                winner = sa if la != lb else "the more restrictive layer"
+                out.append(f"{a} ({sa}) overlaps {b} ({sb}) — {winner} takes precedence")
     return out
 
 
@@ -154,14 +160,14 @@ def _empty_read(snap: cn.Snapshot) -> str:
         vms = [a for a in AssetRegistry().all() if "/providers/microsoft.compute/" in a.resource_id.lower()]
     except Exception:
         return ""
-    return (f"lecture du réseau du client entière mais sans aucun VNet, alors que le registre connaît "
-            f"{len(vms)} VM Azure : le rôle Reader de la watch voit-il leurs groupes de ressources ?"
+    return (f"The client network inventory is complete but lists no VNets, and the registry has "
+            f"{len(vms)} Azure VMs. Can the watch’s Reader role see their resource groups?"
             if vms else "")
 
 
-_DECISION_6 = ("la règle livrée (ssh-brute-force) filtre encore les plages privées, dans ce temps 1 : le blocage "
-               "seul n'y joue qu'avec le temps 2 (SEC2d, l'interrupteur GLORFINDEL_LATERAL allumé, en 0.7) — "
-               "d'ici là, la zone sert aux gestes humains (une approbation, la CLI) et aux règles du client")
+_DECISION_6 = ("The shipped `ssh-brute-force` rule still filters private ranges in phase 1. Automatic blocking "
+               "in these ranges requires phase 2 (SEC2d, with `GLORFINDEL_LATERAL` enabled in 0.7). Until then "
+               "the zone applies to manual actions (approval and CLI) and client rules.")
 
 
 def _exposed_lines(cfg, snap: cn.Snapshot) -> list[tuple[str, str]]:
@@ -177,24 +183,24 @@ def _exposed_lines(cfg, snap: cn.Snapshot) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for cidr, source in zones:
         net = ipaddress.ip_network(cidr, strict=False)
-        out.append(("strong", f"Zone exposée {cidr} ({source}) — sert : network_zones.exposed : le blocage "
-                              "seul d'UN hôte y est possible, le mode de la VM attaquée le permettant (human_only : "
-                              f"une carte) ; levé seul au bout de {EXPIRY_S / 3600:.0f} h, ou dès que l'adresse passe "
-                              "à une autre VM ; jamais une passerelle NAT, un frontal d'équilibreur, une appliance "
-                              "ni une IP publique partagée, ni une adresse qu'aucune carte connue ne tient"))
+        out.append(("strong", f"Exposed zone {cidr} ({source}) — `network_zones.exposed` allows automatic "
+                              "blocking of a single host if the attacked VM's mode permits it (`human_only`: "
+                              f"a card). Blocks are lifted after {EXPIRY_S / 3600:.0f} h or as soon as the "
+                              "address moves to another VM. NAT gateways, load balancer frontends, appliances, "
+                              "shared public IPs and addresses held by no known NIC remain protected."))
         if held := contents(cidr, snap):
-            out.append(("note", f"zone exposée {cidr} : gardé(s) protégé(s), pas un seul hôte — {' ; '.join(held)}"))
+            out.append(("note", f"Exposed zone {cidr}: shared or unverifiable addresses stay protected — {'; '.join(held)}"))
         if not lateral.on() and any(p.version == net.version and net.overlaps(p) for p in private):
-            out.append(("note", f"zone exposée {cidr} en plage privée : {_DECISION_6}"))
+            out.append(("note", f"Exposed zone {cidr} in a private range: {_DECISION_6}"))
     for name in cfg.exposed_names:
         net = cfg.networks.get(name)
         for cidr in (snap.resolve(net)[0] if net is not None and net.is_object else []):
             if why := usable(cidr):
-                out.append(("note", f"zone exposée, réseau nommé « {name} » : {cidr} écartée — {why} ; elle reste "
-                                    "le réseau du client, jamais bloquée"))
+                out.append(("note", f"Exposed zone, named network “{name}”: {cidr} excluded — {why}. It remains part of "
+                                    "the client network and stays protected from blocks"))
     if (zones or cfg.exposed_names) and degraded_list:
-        out.append(("loud", "Zone exposée sans effet tant que la liste du réseau du client n'est pas fiable : "
-                            "ses adresses restent protégées comme le reste du réseau du client"))
+        out.append(("loud", "Exposed zone inactive while the client network inventory is unreliable: "
+                            "its addresses remain protected like the rest of the client network"))
     return out
 
 
@@ -205,22 +211,23 @@ def start_lines(cfg, snap: cn.Snapshot | None = None) -> list[tuple[str, str]]:
     lines: list[tuple[str, str]] = []
     for name, net in cfg.networks.items():
         held = (", ".join(snap.resolve(net)[0]) or snap.resolve(net)[1]) if net.is_object else ""
-        where = ", ".join(cfg.network_uses.get(name) or []) or "aucune clé"
-        lines.append(("info", f"réseau nommé « {name} » : {net.written()}" + (f" → {held}" if held else "")
-                      + f" — sert : {where}"))
+        where = ", ".join(cfg.network_uses.get(name) or []) or "no keys"
+        lines.append(("info", f"Named network “{name}”: {net.written()}" + (f" → {held}" if held else "")
+                      + f" — used by: {where}"))
     lines += [("note", n) for n in cfg.notes]
     lines += _exposed_lines(cfg, snap)
     lines += lateral.start_lines(cfg, snap)         # SEC2d: the switch, the expected origins
     entries, _ = address_layers(cfg, snap)
-    lines += [("note", f"chevauchement : {o}") for o in _overlaps(entries) if "plage privée livrée" not in o
-              or "never_block" in o]
+    lines += [("note", f"Overlap: {o}") for o in _overlaps(entries)
+              if "never_block" in o
+              or not any(marker in o for marker in ("plage privée livrée", "shipped private range"))]
     why = degraded(cfg, snap)
     if empty := _empty_read(snap):
         lines.append(("note", empty))
     if why:
-        lines.append(("loud", f"Réseau du client non fiable : {why}. {_WHILE}"))
+        lines.append(("loud", f"Client network inventory is unreliable: {why}. {_WHILE}"))
     else:
-        lines.append(("info", f"Réseau du client : lu à {snap.read_at[:16]} — {len(snap.vnets)} VNet, "
-                              f"{len(snap.public_ips) + len(snap.prefixes)} adresse(s) ou plage(s) publique(s) ; "
-                              "jamais bloqué"))
+        lines.append(("info", f"Client network inventory read at {snap.read_at[:16]} — {len(snap.vnets)} VNets, "
+                              f"{len(snap.public_ips) + len(snap.prefixes)} public addresses or ranges. "
+                              "The client network is protected from blocks"))
     return lines
