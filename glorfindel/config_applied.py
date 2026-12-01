@@ -43,12 +43,16 @@ import copy
 import json
 import os
 import threading
+from typing import TYPE_CHECKING
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
 
 from glorfindel import config_history
+
+if TYPE_CHECKING:
+    from glorfindel.config import AutonomyConfig
 
 VERSION = 1
 NAME = "applied.json"
@@ -359,18 +363,18 @@ def _confirmed_at_cli(lines: list[dict], digest: str, now: datetime, applied: st
 
 # ── the pass ─────────────────────────────────────────────────────────────────────────────────────
 
-def _file(cfg_path: Path | None) -> tuple[str, str, str]:
-    """(state, text, error) of glorfindel-config.yaml — ``read``, ``absent``, ``refused`` (the strict
+def _file(cfg_path: Path | None) -> tuple[str, str, str, AutonomyConfig | None]:
+    """(state, text, error, autonomy) of glorfindel-config.yaml — ``read``, ``absent``, ``refused`` (the strict
     reading: the watch's readers then fall to the prudent side, as before CFG5, G2)."""
-    from glorfindel.config import _parse_config, _read_text
+    from glorfindel.config import AutonomyConfig, _parse_config, _read_text
     if cfg_path is None or not cfg_path.exists():
-        return "absent", "", ""
+        return "absent", "", "", AutonomyConfig()
     try:
         text = _read_text(cfg_path)
-        _parse_config(_load(text))
+        cfg = _parse_config(_load(text))
     except Exception as exc:
-        return "refused", "", f"{type(exc).__name__}: {str(exc)[:400]}"
-    return "read", text, ""
+        return "refused", "", f"{type(exc).__name__}: {str(exc)[:400]}", None
+    return "read", text, "", cfg.autonomy
 
 
 def config_file() -> Path | None:
@@ -392,7 +396,8 @@ def _with_op(text_a: str, op: dict, say) -> tuple[str, bool]:
 
 
 def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirmed=frozenset(), say=print,
-              environ=None, op: dict | None = None, file_after: str | None = None) -> dict:
+              environ=None, op: dict | None = None, file_after: str | None = None,
+              queue_write: tuple[str, str] | None = None) -> dict:
     """The watch's pass (module docstring): the file read again, a change no writer noted written in the
     history (``outside``), the objects that tighten applied, those that relax held unless ``confirmed``,
     ``applied.json`` written, the listeners told when the applied configuration changed. Returns the state.
@@ -400,11 +405,12 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
     applied text only while the file is still that one. Raises OSError when the state can't be written (the
     caller says it)."""
     from glorfindel.config_edit import digest
+    from glorfindel.watch import priority_losses
     now = now or datetime.now(timezone.utc)
     hold = holding(environ)
     with _LOCK:
         path = cfg_path or config_file()
-        fstate, text, error = _file(path)
+        fstate, text, error, autonomy = _file(path)
         prior = read_state()
         lines = config_history.read(limit=400)
         if prior is None:
@@ -417,6 +423,7 @@ def reconcile(now: datetime | None = None, cfg_path: Path | None = None, confirm
             _write(state)
             return state
         fdigest = digest(text)
+        priority_losses.observe(autonomy, fdigest, lines, now, say, queue_write)
         if fdigest != seen.get("digest"):
             _note_outside(seen.get("text", ""), text, lines, say)
         held_since = {str(h.get("unit", "")).lower(): h.get("since") for h in (prior or {}).get("held", [])
