@@ -3552,6 +3552,16 @@ briques:
     issue: 1435
     doc: docs/design/console.md
 
+  - id: k-console-shots-glorfindel
+    composant: console
+    poste: k-voir
+    nom: "Glorfindel's page shown on the public site and in the README: the sky, a bubble and the phone, rendered from the sample bench and its cards by a script, never from a real one"
+    etat: main
+    release: "0.7"
+    lots: [SITE1]
+    issue: 1438
+    doc: docs/dagorlad.md
+
   - id: k-guardrails-compact
     composant: console
     poste: k-voir

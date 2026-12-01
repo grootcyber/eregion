@@ -391,7 +391,7 @@ help:
 	@echo "  make profiles-check         Chaque profil compose rend ses services (docker, rien ne démarre)"
 	@echo "  make components-check [COMPONENT=annatar]  Chaque composant tourne seul (ses tests, les autres absents)"
 	@echo "  make images-check           Les deux images construites et éprouvées comme en CI (eregion-*:ci, rien ne démarre)"
-	@echo "  make console-shots [VIDEO=~/dagorlad.mp4]  Captures et boucle de Dagorlad, sur le jeu d'exemple (Chromium du poste)"
+	@echo "  make console-shots [VIDEO=~/dagorlad.mp4]  Captures de Dagorlad (et sa boucle) et de la page Glorfindel, sur le jeu d'exemple (Chromium du poste)"
 	@echo ""
 	@echo "Variables"
 	@echo "  SCENARIO    Path to scenario YAML (default: $(SCENARIO))"
@@ -2555,6 +2555,7 @@ components-check:
 # The workstation's Chromium and ffmpeg — never the CI's (docs/dagorlad.md, « Les images »).
 console-shots:
 	$(PYTHON) scripts/console_shots.py$(if $(VIDEO), --video $(VIDEO))
+	$(PYTHON) scripts/console_shots_glorfindel.py
 
 # ── Dev ───────────────────────────────────────────────────────────────────
 

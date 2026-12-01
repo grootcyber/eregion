@@ -99,7 +99,7 @@ def test_the_home_page_names_the_project_and_its_documents():
     assert '<html lang="en">' in text and '<meta name="viewport"' in text and "<title>Eregion</title>" in text
     for target in ("#readme", "ROADMAP.md", "SECURITY.md", "docs/dagorlad.md"):
         assert f'{target}"' in text, target
-    for image in ("images/console-overview.png", "images/dagorlad/loop.webp", "images/dagorlad/board.png"):
+    for image in ("images/glorfindel/sky.webp", "images/dagorlad/loop.webp", "images/dagorlad/board.png"):
         assert f'src="{image}"' in text, image
     assert all(a.get("alt") for t, a in _page().tags if t == "img")
 
@@ -129,4 +129,4 @@ def test_the_readme_shows_dagorlad_and_links_its_guide():
     section = readme.split("## Dagorlad, the exercise board", 1)[1].split("\n## ", 1)[0]
     assert "docs/images/dagorlad/loop.webp" in section and "docs/images/dagorlad/board.png" in section
     assert "(docs/dagorlad.md)" in section
-    assert readme.index("docs/images/console-overview.png") < readme.index("## Dagorlad, the exercise board")
+    assert readme.index("docs/images/glorfindel/sky.webp") < readme.index("## Dagorlad, the exercise board")
