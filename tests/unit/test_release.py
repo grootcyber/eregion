@@ -2785,3 +2785,41 @@ def test_the_repository_s_fragments_are_well_formed():
     assert faults == []
     for rel_path, parts in found:
         assert parts and all(name in rel.KINDS for name, _ in parts), rel_path
+
+
+# REL071 (#1408): `make release` removes every fragment of changes/ in the version's own commit. A test
+# that opens one by its name passes on the lot's pull request, then fails the version's — TEN3's did,
+# on the 0.7.1's. A test reads a lot's entry wherever it is (its fragment, then CHANGELOG.md).
+_FRAGMENT_BY_NAME = re.compile(
+    r'\b(?:ROOT|REPO|_REPO|BASE|HERE)\s*/\s*"changes"\s*/\s*"(?!README\.md")[^"]+\.md"'
+    r'|\b(?:ROOT|REPO|_REPO|BASE|HERE)\s*/\s*"changes/(?!README\.md")[^"]+\.md"'
+    r'|\bPath\(\s*"changes/(?!README\.md")[^"]+\.md"\s*\)')
+
+
+def test_no_test_opens_a_fragment_of_changes_by_its_name():
+    """A fragment lives until its release: no test of the repository opens one by its name (a line
+    that is a string, as the guard's own examples below, is not an opening)."""
+    offenders = [f"{path.relative_to(ROOT)}:{n}"
+                 for path in sorted((ROOT / "tests").rglob("*.py"))
+                 for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+                 if _FRAGMENT_BY_NAME.search(line) and not line.lstrip().startswith(("'", '"'))]
+    assert offenders == []
+
+
+@pytest.mark.parametrize("line", [
+    'texts = [block, (ROOT / "changes" / "TEN3.md").read_text(encoding="utf-8"),',
+    'text = (REPO / "changes/CI5.md").read_text()',
+    'Path("changes/X1.md").read_text()',
+])
+def test_the_guard_sees_a_fragment_opened_by_its_name(line):
+    assert _FRAGMENT_BY_NAME.search(line)
+
+
+@pytest.mark.parametrize("line", [
+    '(tmp_path / "changes" / f"{name}.md").write_text("x")',
+    '_tree(tmp_path, {"changes/X1.md": "### Fixed"})',
+    'sorted((ROOT / "changes").glob("*.md"))',
+    '(ROOT / "changes" / "README.md").read_text()',
+])
+def test_the_guard_lets_a_fake_tree_and_the_readme_be(line):
+    assert not _FRAGMENT_BY_NAME.search(line)
