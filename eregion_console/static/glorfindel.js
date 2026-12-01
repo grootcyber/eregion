@@ -1862,12 +1862,12 @@ function _skyPanelHtml(f, m) {
   if (f && f.s) {
     const l = (m.lanes || []).find(x => 'sys:' + x.key === f.s);
     if (l) {
-      const n = w => l.tiles.filter(t => w(t.s || {})).length;
-      const said = [[n(s => s.p === 'isolated' || s.p === 'both'), 'isolated'], [n(s => s.p === 'blocked' || s.p === 'both'), 'blocked'],
-                    [n(s => s.a), 'to approve'], [n(s => s.d === 'judge'), 'to judge'], [n(s => s.r === 'restoring'), 'restoring']]
-        .filter(([k]) => k).map(([k, w]) => `${Number(k)} ${_attr(w)}`).join(' · ');
+      // SKY11 (the relecture): what the sun's line says — its resources, the group itself apart when it is the sun.
+      const planets = l.tiles.filter(t => !t.own), self = InfraSky.selfOf(l, m.mode);
+      const words = InfraSky.said(planets);
+      if (self && InfraSky.said([self]).length) words.push('the group: ' + InfraSky.said([self]).join(' · '));
       return head('the system') + `<div class="sky-panel-name">${_attr(l.label)}</div>`
-        + `<div class="sky-panel-dim">${Number(l.tiles.length)} resource${l.tiles.length > 1 ? 's' : ''} · ${said || 'all calm'}</div>` + chips(l.tiles);
+        + `<div class="sky-panel-dim">${Number(planets.length)} resource${planets.length > 1 ? 's' : ''} · ${_attr(words.join(' · ')) || 'all calm'}</div>` + chips(l.tiles);
     }
   }
   if (f && f.b) {

@@ -1732,14 +1732,17 @@ resource group : « on parle bien ici du RG non ? pk c'est pas le même que celu
 carte posée sur le groupe faisait un second corps « rg-celebrimbor » à côté du soleil du même groupe ; puis « les
 traits jaunes font un effet un poil bizarre », et « pk a-t-on besoin de mettre un anneau au soleil du coup ? ». Sur une
 maquette en quatre versions (aujourd'hui et proposé côte à côte ; un cœur vert ou gris au repos), retenu :
-- **Le groupe est son soleil** (`InfraSky.bodies`, `self`) : groupé par resource group, la tuile du groupe ne fait plus
+- **Le groupe est son soleil** (`InfraSky.selfOf`, `self`) : groupé par resource group, la tuile du groupe ne fait plus
   de corps ; son fil va au soleil, sa bulle s'ouvre sur lui (épinglée depuis To judge ou le fil), le survol du soleil
-  la compte. Groupé par abonnement, ou sans groupe, ou un groupe sans VM : son corps seul reste, son fil et sa bulle
-  avec lui.
+  la compte. Un clic (ou Entrée) sur le soleil d'un groupe qui attend quelque chose épingle le groupe — sa bulle, ses
+  boutons —, comme un clic sur son corps avant ; un groupe calme, la carte du système (la relecture de Driver : une
+  carte à approuver sur le groupe ne s'atteignait plus depuis le ciel). Groupé par abonnement, ou sans groupe, ou un
+  groupe sans VM : son corps seul reste, son fil et sa bulle avec lui.
 - **Plus d'anneau** : les planètes disent leur état elles-mêmes ; le cœur et le halo du soleil disent le groupe dans le
   code de tout corps (vert au repos, bleu un verdict attend, violet une autre carte, grisé hors de portée), son nom
-  dans la couleur du texte ; sa ligne compte ses VM en mots, comme la carte du système (« 4 resources · 1 to approve ·
-  1 to judge · the group: 1 to judge »). Le vert au repos gardé après avoir vu le gris : c'est la couleur de tout corps
+  dans la couleur du texte ; sa ligne compte ses VM en mots (`InfraSky.said`, « 4 resources · 1 to approve · 1 to judge
+  · 1 with a card · the group: 1 to judge »), et la carte du système dit la même chose : ses ressources sans le groupe,
+  le groupe à part. Le vert au repos gardé après avoir vu le gris : c'est la couleur de tout corps
   calme.
 - **Les noms de DETECT écartés** : deux satellites en haut, leur nom ancré comme la ligne sous lui, l'un à gauche,
   l'autre à droite ; un seul en haut reste centré.
@@ -1749,8 +1752,10 @@ maquette en quatre versions (aujourd'hui et proposé côte à côte ; un cœur v
   téléphone, pas de bulle : la feuille du bas, inchangée.
 - **Des fils d'un seul arc** (`InfraSky.route`) : l'angle et le rayon bougent ensemble, une bosse par orbite (14, 3 par
   orbite, le pas de sa couleur) pour que deux satellites n'aient jamais la même trace ; jamais plus près du centre que
-  ses deux bouts ; depuis l'anneau lui-même (une tuile sans satellite de son module), il sort d'abord ; une cible
-  proche, une seule courbe, comme avant.
+  ses deux bouts ; depuis l'anneau lui-même (une tuile sans satellite de son module, dit par sa source, jamais lu de
+  son rayon : l'arrondi d'un satellite l'y mettait), il sort d'abord ; une cible proche (moins de 0,6 rad), une seule
+  courbe, comme avant — elle peut descendre d'un ou deux pixels sous son plus petit bout : la règle « jamais plus près
+  du centre » vaut pour l'arc.
 - **La relecture de GRD3** (Driver) : une relaxation non lue, ou des exceptions avec une proposition à répondre, ont
   leur classe `relw` (jaune), que `_grLine` refuse en ligne compacte quoi que passe l'appelant.
 Mesuré dans Chromium à 1 900 × 1 000, 1 430 × 1 129 et 390 × 844, groupé par resource group, par abonnement et sans

@@ -233,10 +233,6 @@ const InfraSkyDraw = (() => {
   // ── Painted at each refresh: colours, halos, what a hover dims, the watch's waves ─────────────────────────
   const served = f => S.served(f, M.tiles, laid.bodies, id => S.satOf(id, sats));
   const core = t => (t.out ? C('dim') : C({ red: 'red', orange: 'orange', green: 'green', wait: 'purple', verdict: 'blue', quiet: 'green' }[S.TONE(t.s)]));
-  // SKY11: what waits on tiles, in words — as the system's card says it (glorfindel.js, _skyPanelHtml).
-  const said = ts => [[s => s.p === 'isolated' || s.p === 'both', 'isolated'], [s => s.p === 'blocked' || s.p === 'both', 'blocked'],
-                      [s => s.a, 'to approve'], [s => s.d === 'judge', 'to judge'], [s => s.r === 'restoring', 'restoring']]
-    .map(([w, word]) => [ts.filter(t => w(t.s || {})).length, word]).filter(([n]) => n).map(([n, word]) => `${n} ${word}`);
   function paint() {
     const f = focusNow(), on = served(f);
     for (const t of M.tiles) {
@@ -259,8 +255,8 @@ const InfraSkyDraw = (() => {
       const tone = self ? core(self) : b.out ? C('dim') : C('green');
       sun.heart.setAttribute('fill', tone); sun.glow.setAttribute('fill', tone);
       sun.glow.setAttribute('opacity', b.out ? '0.05' : self && S.RANK(self.s) ? '0.16' : '0.1');
-      const words = [...said(b.planets.map(k => tileBy.get(k)).filter(Boolean))];
-      if (self && said([self]).length) words.push('the group: ' + said([self]).join(' · '));
+      const words = S.said(b.planets.map(k => tileBy.get(k)).filter(Boolean));
+      if (self && S.said([self]).length) words.push('the group: ' + S.said([self]).join(' · '));
       const sub = `${b.planets.length} resource${b.planets.length > 1 ? 's' : ''}${words.map(w => ' · ' + w).join('')}${b.out ? ' · out of reach' : ''}`;
       if (sun.sub.textContent !== sub) sun.sub.textContent = sub;
       sun.g.style.opacity = !f || (f.s ? f.s === id : f.a ? bodyOf.get(f.a) === b : [...b.planets, b.self].some(k => on && on.has(k))) ? '1' : '0.3';
@@ -340,9 +336,9 @@ const InfraSkyDraw = (() => {
   }
   function from(id, mod) {
     const sat = id && !id.endsWith(':arc') ? S.satOf(id, sats) : '';
-    if (sat) return { p: sats[sat].at, lane: S.laneOf(laneIx[sat], grouped()), sat };
+    if (sat) return { p: sats[sat].at, lane: S.laneOf(laneIx[sat], grouped()), sat, ring: false };
     const m = mod || id.split(':')[0];
-    return { p: S.polar(S.ANG[m] || 0, G.RG + 4), lane: S.laneOf(0, grouped()), sat: m + ':arc' };
+    return { p: S.polar(S.ANG[m] || 0, G.RG + 4), lane: S.laneOf(0, grouped()), sat: m + ':arc', ring: true };   // SKY11: from the ring
   }
   // A line kept from frame to frame: its animation runs on, only its path follows.
   function line(key, a) {
@@ -367,7 +363,7 @@ const InfraSkyDraw = (() => {
         // LEG2 (its relecture): its stroke in its key, and a step of its own when it waits — a line waiting never lost
         // under the line done of its colour (an isolation, its check that failed; a block, another to approve).
         const to = at(t), sh = (S.SHIFT[l.c] || 0) + (l.wait ? S.SHIFT.wait : 0);
-        const pts = planet ? S.intoSystem(src.p, b.pos, b.pr, to, src.lane, sh) : S.route(src.p, to, src.lane, sh);
+        const pts = planet ? S.intoSystem(src.p, b.pos, b.pr, to, src.lane, sh, src.ring) : S.route(src.p, to, src.lane, sh, src.ring);
         line(`${t.key}|${src.sat}|${l.c}|${l.wait ? 'w' : l.pulse ? 'p' : 's'}`, { d: S.toPath(pts), stroke: C(l.c), width: l.faint ? 1.4 : 2.6,
           opacity: !lit ? 0.08 : l.faint ? 0.55 : 0.95, cls: l.wait ? 'sky-flow' : l.pulse ? 'sky-pulse' : '' });
       }
@@ -382,7 +378,7 @@ const InfraSkyDraw = (() => {
       }
       for (const [sat, x] of by) {
         if ((f.b && sat !== f.b) || (f.m && !(sat === f.m + ':arc' || (sats[sat] && sats[sat].mod === f.m)))) continue;
-        line(`sun|${b.id}|${sat}`, { d: S.toPath(S.route(x.src.p, b.pos, x.src.lane, 0)), stroke: C(x.c || 'blue'),
+        line(`sun|${b.id}|${sat}`, { d: S.toPath(S.route(x.src.p, b.pos, x.src.lane, 0, x.src.ring)), stroke: C(x.c || 'blue'),
           width: (1.1 + 0.5 * Math.min(x.n, 12)).toFixed(1), opacity: 0.45, cls: '' });
       }
     }
@@ -418,6 +414,13 @@ const InfraSkyDraw = (() => {
       : g ? (mods.length === 1 ? { m: mods[0] } : { g: 1 }) : null;
   }
   const same = (x, y) => JSON.stringify(x || null) === JSON.stringify(y || null);
+  // SKY11 (#1435, the relecture of Driver): a click (or Enter) on a sun whose group waits on something pins the group —
+  // its bubble, its buttons —, as a click on its own body did; a calm group, the system's card. A hover, the system.
+  function pinOf(f) {
+    if (!f || !f.s || !laid) return f;
+    const b = laid.bodies.find(x => x.id === f.s), t = b && b.self ? tileBy.get(b.self) : null;
+    return t && S.RANK(t.s) ? { a: t.key } : f;
+  }
   function set(h, p) {
     const before = focusNow(), pinned = pin;
     hover = h; pin = p;
@@ -439,11 +442,11 @@ const InfraSkyDraw = (() => {
     svg.addEventListener('mouseover', ev => wantHover(focusOf(ev.target)));
     svg.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); set(null, pin); });
     svg.addEventListener('focusin', ev => set(focusOf(ev.target), pin));
-    svg.addEventListener('click', ev => { const f = focusOf(ev.target); set(hover, same(f, pin) ? null : f); });
+    svg.addEventListener('click', ev => { const f = pinOf(focusOf(ev.target)); set(hover, same(f, pin) ? null : f); });
     // The keyboard pins as a click does: Enter or Space on what has the focus, again to let go.
     svg.addEventListener('keydown', ev => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
-      const f = focusOf(ev.target); if (!f) return;
+      const f = pinOf(focusOf(ev.target)); if (!f) return;
       ev.preventDefault(); set(hover, same(f, pin) ? null : f);
     });
   }
