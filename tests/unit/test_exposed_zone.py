@@ -509,21 +509,21 @@ def test_the_watch_says_each_zone_loud_at_its_start(cfg_file):
                         f"network_zones:\n  exposed: [{DMZ}, {PARTNER}, 10.2.0.0/24, big]\n")
     cfg = config.load_glorfindel_config()
     loud = [t for lvl, t in cnw.start_lines(cfg) if lvl == "loud"]
-    assert any("Zone exposée sans effet" in t for t in loud)                  # never read
+    assert any("Exposed zone inactive" in t for t in loud)                  # never read
     _saved()
     lines = cnw.start_lines(cfg)
     strong = [t for lvl, t in lines if lvl == "strong"]
-    assert any(t.startswith(f"Zone exposée {DMZ} (zone exposée) — sert : network_zones.exposed") for t in strong)
-    assert all("levé seul au bout de 24 h" in t for t in strong) and len(strong) == 3
+    assert any(t.startswith(f"Exposed zone {DMZ} (zone exposée) — `network_zones.exposed` allows automatic") for t in strong)
+    assert all("Blocks are lifted after 24 h" in t for t in strong) and len(strong) == 3
     notes = [t for lvl, t in lines if lvl == "note"]
-    assert any(t.startswith(f"zone exposée {DMZ} : gardé(s) protégé(s)") and FRONT in t and FW in t for t in notes)
-    assert any(t.startswith(f"zone exposée {PARTNER} : gardé(s) protégé(s)") and NAT_IP in t for t in notes)
-    assert any(t.startswith("zone exposée 10.2.0.0/24 en plage privée : la règle livrée")
-               and "temps 2 (SEC2d, l'interrupteur GLORFINDEL_LATERAL allumé, en 0.7)" in t for t in notes)
-    assert ("zone exposée, réseau nommé « big » : 10.16.0.0/12 écartée — plus large que /16 : une zone exposée "
+    assert any(t.startswith(f"Exposed zone {DMZ}: shared or unverifiable addresses stay protected") and FRONT in t and FW in t for t in notes)
+    assert any(t.startswith(f"Exposed zone {PARTNER}: shared or unverifiable addresses stay protected") and NAT_IP in t for t in notes)
+    assert any(t.startswith("Exposed zone 10.2.0.0/24 in a private range: The shipped")
+               and "phase 2 (SEC2d, with `GLORFINDEL_LATERAL` enabled in 0.7)" in t for t in notes)
+    assert ("Exposed zone, named network “big”: 10.16.0.0/12 excluded — plus large que /16 : une zone exposée "
             "ou une origine attendue est étroite") in " ".join(notes)
     assert protection("10.16.0.9").layer == CLIENT                            # left out: never blocked
-    assert not any(t.startswith("chevauchement") and "zone exposée" in t and "VNet" in t for t in notes)
+    assert not any(t.startswith("Overlap:") and "zone exposée" in t and "VNet" in t for t in notes)
     assert not [t for lvl, t in lines if lvl == "loud"]
 
 
@@ -533,7 +533,7 @@ def test_the_watch_prints_a_zone_in_bold(cfg_file):
     _saved()
     console = Console(record=True, width=400)
     say_networks(console, dry_run=False)
-    assert f"▲ Zone exposée {DMZ}" in console.export_text()
+    assert f"▲ Exposed zone {DMZ}" in console.export_text()
     assert "bold" in _STYLE["strong"]
 
 
@@ -619,4 +619,30 @@ def test_a_whole_read_with_no_vnet_is_said_once_per_change(cfg_file, caplog):
             cnw.refresh(lambda: empty, cfg)
         cnw.refresh(lambda: _read(), cfg)
         cnw.refresh(lambda: empty, cfg)
-    assert sum("sans aucun VNet" in r.getMessage() for r in caplog.records) == 2
+    assert sum("lists no VNets" in r.getMessage() for r in caplog.records) == 2
+
+
+@pytest.mark.parametrize("source", ["zone exposée", "exposed zone"])
+def test_mark_refuses_a_protected_exposed_zone_in_either_language(monkeypatch, source):
+    from glorfindel.exposed_zone import mark
+    from glorfindel.response import policy
+
+    monkeypatch.setattr(policy, "protection", lambda *a, **kw: policy.Protection(DMZ, CLIENT, source))
+    with pytest.raises(ProtectedAddressError, match="jugée de nouveau"):
+        mark(FRONT)
+
+
+@pytest.mark.parametrize("why,detail", [
+    ("adresse réservée par Azure", ""),
+    ("Azure-reserved address", ""),
+    ("adresse de réseau ou de diffusion", ""),
+    ("network or broadcast address", ""),
+    ("frontal : pas un seul hôte", "frontal"),
+    ("frontend broadcast-reserved: not a single host", "frontend broadcast-reserved"),
+])
+def test_exposed_inventory_reads_protection_details_in_either_language(monkeypatch, why, detail):
+    from glorfindel import exposed_zone
+
+    snap = cn.Snapshot(state="fresh", public_ips=({"address": FRONT},))
+    monkeypatch.setattr(exposed_zone, "not_one_host", lambda *a: why)
+    assert exposed_zone.contents(DMZ, snap) == ([f"{FRONT} ({detail})"] if detail else [])

@@ -208,15 +208,20 @@ def contents(zone: str, snap) -> list[str]:
     found = [a for a in {_addr(p.get("address")) for p in snap.public_ips}
              | {_addr(f.get("address")) for f in snap.frontends} | set(holders(snap))
              if a is not None and a.version == net.version and a in net]
-    out = [f"{a} ({why.removesuffix(' : pas un seul hôte')})" for a in sorted(found)
-           if (why := not_one_host(a, zone, snap)) and "réservée" not in why and "diffusion" not in why]
+    out = []
+    for addr in sorted(found):
+        why = not_one_host(addr, zone, snap)
+        if (why and "réservée" not in why and "diffusion" not in why
+                and not why.startswith(("Azure-reserved address", "network or broadcast address"))):
+            detail = why.removesuffix(" : pas un seul hôte").removesuffix(": not a single host")
+            out.append(f"{addr} ({detail})")
     for p in snap.prefixes:
         try:
             other = ipaddress.ip_network(str(p.get("prefix")), strict=False)
         except ValueError:
             continue
         if other.version == net.version and other.overlaps(net):
-            out.append(f"{other} (préfixe public {_short(p.get('id'))}, plusieurs adresses)")
+            out.append(f"{other} (public prefix {_short(p.get('id'))}, multiple addresses)")
     return out
 
 
@@ -246,7 +251,7 @@ def mark(ip: str, now: datetime | None = None) -> dict | None:
         raise ProtectedAddressError(
             f"blocage de {ip} refusé : sa zone ne se juge plus au moment de l'écrire ({_first_line(exc)}) — "
             "jamais un blocage de la zone exposée sans son échéance") from exc
-    if held.layer == CLIENT and held.source.startswith("zone exposée"):
+    if held.layer == CLIENT and held.source.startswith(("zone exposée", "exposed zone")):
         raise ProtectedAddressError(
             f"blocage de {ip} refusé : réseau du client ({held.entry}, {held.source}) — jugée de nouveau au "
             "moment de l'écrire, la zone exposée la retient")

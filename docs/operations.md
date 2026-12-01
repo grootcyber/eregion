@@ -2386,7 +2386,7 @@ nonces vus et les propositions exécutées) est à elle seule ; illisible, elle 
 `runs/glorfindel/queue/` (le bot en monte ce seul sous-répertoire, en lecture seule).
 
 **Une seule watch par HOME, le drapeau mis (SEC-B)** : une seconde est refusée et s'arrête en erreur
-(« Watch refusée : une autre watch relève déjà la file d'actions de ce HOME », le pid de la première,
+(« Watch refusée : another watch is already polling the action queue for this HOME », le pid de la première,
 `~/.eregion/watch-queue/watch.lock`) — arrêter l'autre (`make glorfindel-stop`), puis relancer. Une
 demande refusée `busy` (les 4 exécutions prises et 32 demandes qui attendent déjà) ou `no_slot`
 (acceptée, mais sa fin de vie passée avant son tour) n'a rien exécuté : la redemander ; sa proposition
@@ -3302,7 +3302,7 @@ Les vraies plages et les vrais noms ne vont que dans la config d'Imladris, jamai
    `runs/glorfindel/network` au nom de l'utilisateur d'Imladris avant que le compose ne le monte dans
    le bot ; l'ancienne copie installée (`~/.eregion-cd/deploy.sh`) ne le crée pas — laissé à docker, il
    serait à root, la watch ne pourrait pas y écrire la liste, et tout blocage hors Internet resterait
-   refusé (dit par la carte « réseau du client non fiable », « liste non écrite »). Le nouveau
+   refusé (dit par la carte « Client network inventory is unreliable », « liste non écrite »). Le nouveau
    `deploy.sh` refuse de démarrer sur un tel répertoire et donne la commande :
    `sudo chown -R "$(id -u):$(id -g)" runs/glorfindel/network`.
 1. **D'abord la version** : Imladris doit tourner une version qui lit `networks` (la release qui porte

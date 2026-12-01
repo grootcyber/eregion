@@ -44,7 +44,7 @@ MUTANTS = [
     ("M7193", "a lift of the exposed zone that fails said lifted: its rules still block, said nowhere (SEC2c)",
      EXP, "    if out.get(\"status\") in (\"unblocked\", \"not_found\"):\n", "    if True:\n"),
     ("M7194", "the exposed zone never said loud at the watch's start (SEC2c)", CNW,
-     "        out.append((\"strong\", f\"Zone exposée {cidr}", "        out.append((\"info\", f\"Zone exposée {cidr}"),
+     "        out.append((\"strong\", f\"Exposed zone {cidr}", "        out.append((\"info\", f\"Exposed zone {cidr}"),
     ("M7195", "a list that can't be written said « jamais lue » by the guard of the watch, an older file read "
      "fresh (SEC2c, the review of SEC2b)", CNW,
      "        cn.unwritten(said)          # SEC2c, reprise 1: the guard of this process reads it back\n", ""),

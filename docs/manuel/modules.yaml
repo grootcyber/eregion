@@ -5048,3 +5048,13 @@ briques:
     lots: [ENG1f]
     issue: 1414
     doc: CONTRIBUTING.md
+
+  - id: s-sortie-anglais-files-audit-reseau
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English for decision and action queues, the client network and exposed zones"
+    etat: main
+    release: "0.7"
+    lots: [ENG1d]
+    issue: 1446
+    doc: CONTRIBUTING.md

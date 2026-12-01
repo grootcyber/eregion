@@ -124,7 +124,7 @@ def _priority_said(item: dict) -> str:
 # while the switch of the lateral movement is on, a variable of the watch alone (`GLORFINDEL_LATERAL`). Off, the
 # key is read and checked, and changes nothing: the line says so, never shown in force.
 EXPECTED_ON = ("expected origin: a detection of ssh-brute-force from it is set aside before any signal — said in the "
-               "watch's log and counted (« N expected »), no card, never blocked")
+               "watch's log and counted (“N expected”), no card, never blocked")
 EXPECTED_OFF = ("expected origin, without effect: GLORFINDEL_LATERAL is off in this watch — the day it is on, a "
                 "detection of ssh-brute-force from it is set aside, said and counted, no card")
 
@@ -461,15 +461,15 @@ def start_lines(view: dict, most: int = 20) -> list[tuple[str, str]]:
     if (view.get("lateral") or {}).get("said"):
         out.append(("warn", view["lateral"]["said"]))
     if view.get("entries") is None:
-        return out + [("warn", f"Relaxed non calculée : {view['config'].get('error')}")]
-    out.append(("info", f"Relaxed : {len(view['entries'])} entrée(s) relâchée(s) — ⚙ Config ▸ Relaxed"))
+        return out + [("warn", f"Relaxed entries could not be computed: {view['config'].get('error')}")]
+    out.append(("info", f"Relaxed: {len(view['entries'])} relaxed entries — ⚙ Config ▸ Relaxed"))
     for e in view["entries"][:most]:
-        out.append(("line", f"{e['object']} — {e['kind']} : {e['what']}" + (" (latent)" if e["latent"] else "")
-                    + ("" if e.get("in_force", True) else " (sans effet)")
-                    + (f" · « {e['reason']} »" if e["reason"] else " · sans raison")
+        out.append(("line", f"{e['object']} — {e['kind']}: {e['what']}" + (" (latent)" if e["latent"] else "")
+                    + ("" if e.get("in_force", True) else " (inactive)")
+                    + (f" · “{e['reason']}”" if e["reason"] else " · no reason")
                     + f" · {(e.get('designates') or {}).get('said', '')}"))
     if len(view["entries"]) > most:
-        out.append(("line", f"… et {len(view['entries']) - most} de plus, sur ⚙ Config ▸ Relaxed"))
+        out.append(("line", f"… and {len(view['entries']) - most} more in ⚙ Config ▸ Relaxed"))
     return out
 
 
