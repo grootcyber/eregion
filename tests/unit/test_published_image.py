@@ -78,9 +78,9 @@ def test_the_digest_is_the_sha256_of_the_manifest_read(pim, reg):
 
 
 @pytest.mark.parametrize("setup, said", [
-    (lambda r, d: r.registry[GLOR]["tags"].clear(), "aucune image"),
-    (lambda r, d: r.registry_private.add(GLOR), "doit être public"),
-    (lambda r, d: r.registry_lie.update({d: "sha256:" + "0" * 64}), "pour un manifeste de"),
+    (lambda r, d: r.registry[GLOR]["tags"].clear(), "no published image"),
+    (lambda r, d: r.registry_private.add(GLOR), "must be public"),
+    (lambda r, d: r.registry_lie.update({d: "sha256:" + "0" * 64}), "for a manifest with digest"),
 ])
 def test_a_tag_the_registry_does_not_give_as_published_is_unverified(pim, reg, setup, said):
     digest = reg.image(GLOR, f"sha-{C2}", _manifest(C2))
@@ -93,10 +93,10 @@ def test_a_manifest_read_by_its_digest_must_be_that_digest(pim, reg):
     digest = reg.image(GLOR, None, _manifest(C2))
     other = "sha256:" + "9" * 64
     reg.registry[GLOR]["blobs"][other] = reg.registry[GLOR]["blobs"][digest]
-    with pytest.raises(pim.Unverified, match="pour un manifeste de"):     # its header says `other`
+    with pytest.raises(pim.Unverified, match="for a manifest with digest"):     # its header says `other`
         pim.manifest("glorfindel", other)
     reg.registry_lie[other] = digest                                     # a header that agrees with the bytes
-    with pytest.raises(pim.Unverified, match="n'est pas"):
+    with pytest.raises(pim.Unverified, match="does not match"):
         pim.manifest("glorfindel", other)
 
 
@@ -107,7 +107,7 @@ def test_a_private_or_absent_package_is_refused_at_its_token(pim, reg, private):
     if private:
         reg.image(GLOR, f"sha-{C2}", _manifest(C2))
         reg.registry_private.add(GLOR)
-    with pytest.raises(pim.Unverified, match="doit être public, ou n'existe pas"):
+    with pytest.raises(pim.Unverified, match="must be public or may not exist"):
         pim.resolve("glorfindel", C2)
     assert not [r for r in reg.requests if "/manifests/" in r["path"]]
 
@@ -117,7 +117,7 @@ def test_a_digest_header_that_is_no_digest_is_never_quoted(pim, reg):
     reg.registry_lie[digest] = "[x](https://evil.example) @everyone"
     with pytest.raises(pim.Unverified) as e:
         pim.resolve("glorfindel", C2)
-    assert "en-tête illisible" in str(e.value) and "evil" not in str(e.value)
+    assert "unreadable header" in str(e.value) and "evil" not in str(e.value)
 
 
 def test_a_registry_that_does_not_answer_is_unavailable_not_refused(pim, monkeypatch):
@@ -128,7 +128,7 @@ def test_a_registry_that_does_not_answer_is_unavailable_not_refused(pim, monkeyp
 
 @pytest.mark.parametrize("commit", ["main", "2" * 39, "G" * 40, "", "2" * 40 + "\n"])
 def test_only_a_full_commit_is_resolved(pim, reg, commit):
-    with pytest.raises(pim.Unverified, match="commit invalide"):
+    with pytest.raises(pim.Unverified, match="invalid commit"):
         pim.resolve("glorfindel", commit)
 
 
@@ -175,11 +175,11 @@ def test_an_image_signed_and_attested_by_the_publishing_workflow_at_its_commit_i
 
 
 @pytest.mark.parametrize("over, said", [
-    ({"workflow": ".github/workflows/images.yml"}, "signature absente, ou d'un autre"),
-    ({"ref": "refs/heads/side"}, "signature absente, ou d'un autre"),
-    ({"trigger": "workflow_dispatch"}, "signature absente, ou d'un autre"),
-    ({"sha": C1}, "signature absente, ou d'un autre"),
-    ({"slug": "grootcyber/fork"}, "signature absente, ou d'un autre"),
+    ({"workflow": ".github/workflows/images.yml"}, "signature missing or from a different"),
+    ({"ref": "refs/heads/side"}, "signature missing or from a different"),
+    ({"trigger": "workflow_dispatch"}, "signature missing or from a different"),
+    ({"sha": C1}, "signature missing or from a different"),
+    ({"slug": "grootcyber/fork"}, "signature missing or from a different"),
 ])
 def test_an_image_signed_by_another_signer_is_unverified(pim, sig, over, said):
     digest = "sha256:" + "a" * 64
@@ -191,7 +191,7 @@ def test_an_image_signed_by_another_signer_is_unverified(pim, sig, over, said):
 
 
 def test_an_unsigned_image_is_unverified_and_its_provenance_never_asked(pim, sig):
-    with pytest.raises(pim.Unverified, match="signature absente"):
+    with pytest.raises(pim.Unverified, match="signature missing"):
         pim.verify("glorfindel", "sha256:" + "a" * 64, C2, sig.path)
     assert [c[0] for c in sig.calls()] == ["verify"]
 
@@ -201,7 +201,7 @@ def test_a_signature_over_another_digest_is_unverified(pim, sig):
     _signed(pim, sig, digest)
     sig.data["signed_digest"][digest] = "sha256:" + "b" * 64
     sig.save()
-    with pytest.raises(pim.Unverified, match="ne porte pas sur ce digest"):
+    with pytest.raises(pim.Unverified, match="does not cover this digest"):
         pim.verify("glorfindel", digest, C2, sig.path)
 
 
@@ -212,7 +212,7 @@ def test_an_image_attested_but_never_signed_is_unverified(pim, sig):
     _signed(pim, sig, digest)
     sig.data["signed_type"][digest] = "https://slsa.dev/provenance/v1"
     sig.save()
-    with pytest.raises(pim.Unverified, match="seule une attestation"):
+    with pytest.raises(pim.Unverified, match="only an attestation"):
         pim.verify("glorfindel", digest, C2, sig.path)
 
 
@@ -228,7 +228,7 @@ def test_a_cosign_that_could_not_reach_sigstore_proves_nothing_either_way(pim, s
     else:
         def runner(argv):
             return _done(argv, pim.TIMEOUT_CODE, "", "expected nothing: timeout: cut after 600 s")
-    with pytest.raises(pim.Unavailable, match="rien pu prouver") as e:
+    with pytest.raises(pim.Unavailable, match="could not verify") as e:
         pim.verify("glorfindel", digest, C2, sig.path, runner=runner)
     assert ("TUF" if kind == "network" else "timeout") in e.value.detail
 
@@ -251,7 +251,7 @@ def test_a_tool_cut_at_its_bound_is_code_124(pim):
 def test_a_signed_image_without_provenance_is_unverified(pim, sig):
     digest = "sha256:" + "a" * 64
     sig.sign(digest, claims("grootcyber/eregion", C2))
-    with pytest.raises(pim.Unverified, match="provenance absente"):
+    with pytest.raises(pim.Unverified, match="provenance missing"):
         pim.verify("glorfindel", digest, C2, sig.path)
 
 
@@ -263,7 +263,7 @@ def test_a_cosign_that_is_not_the_pinned_one_is_never_run(pim, sig, cosign):
         sig.path.unlink()
     else:
         sig.path.write_text(sig.path.read_text() + "\n# altered\n")
-    with pytest.raises(pim.Unverified, match="cosign absent ou altéré"):
+    with pytest.raises(pim.Unverified, match="cosign missing or modified"):
         pim.verify("glorfindel", digest, C2, sig.path)
     assert sig.calls() == []
 
@@ -275,15 +275,15 @@ def _st(**over):
 
 
 @pytest.mark.parametrize("st, said", [
-    (_st(predicate_type="https://spdx.dev/Document/v2.3"), "autre type"),
-    (_st(name="ghcr.io/grootcyber/eregion-annatar"), "ne porte pas sur"),
-    (_st(digest="sha256:" + "b" * 64), "ne porte pas sur"),
+    (_st(predicate_type="https://spdx.dev/Document/v2.3"), "unexpected provenance type"),
+    (_st(name="ghcr.io/grootcyber/eregion-annatar"), "does not cover"),
+    (_st(digest="sha256:" + "b" * 64), "does not cover"),
     (_st(workflow=".github/workflows/images.yml"), "workflow"),
-    (_st(slug="grootcyber/fork"), "dépôt"),
-    (_st(ref="refs/heads/side"), "référence"),
-    (_st(event="workflow_dispatch"), "événement"),
+    (_st(slug="grootcyber/fork"), "repository"),
+    (_st(ref="refs/heads/side"), "ref"),
+    (_st(event="workflow_dispatch"), "event"),
     (_st(runner="self-hosted"), "runner"),
-    (_st(commit=C1), "autre commit"),
+    (_st(commit=C1), "different commit"),
 ])
 def test_a_provenance_that_says_otherwise_is_unverified(pim, st, said):
     with pytest.raises(pim.Unverified, match=said):
@@ -293,7 +293,7 @@ def test_a_provenance_that_says_otherwise_is_unverified(pim, st, said):
 def test_a_provenance_of_two_commits_is_unverified(pim):
     st = _st()
     st["predicate"]["buildDefinition"]["resolvedDependencies"].append({"digest": {"gitCommit": C1}})
-    with pytest.raises(pim.Unverified, match="autre commit"):
+    with pytest.raises(pim.Unverified, match="different commit"):
         pim.check_provenance(st, "glorfindel", "sha256:" + "a" * 64, C2)
 
 
@@ -307,7 +307,7 @@ def test_every_provenance_cosign_returns_is_read(pim, sig):
             return _done(argv, 0, json.dumps([{"critical": {"image": {"docker-manifest-digest": digest},
                                                             "type": "https://sigstore.dev/cosign/sign/v1"}}]))
         return _done(argv, 0, envelope(_st()) + "\n" + envelope(_st(commit=C1)) + "\n")
-    with pytest.raises(pim.Unverified, match="autre commit"):
+    with pytest.raises(pim.Unverified, match="different commit"):
         pim.verify("glorfindel", digest, C2, sig.path, runner=runner)
     assert good
 
@@ -353,7 +353,7 @@ def test_the_image_is_pulled_by_its_digest_tagged_and_its_digest_reference_dropp
 @pytest.mark.parametrize("labels", [{"version": "v0.4.6", "revision": C1}, {"version": "v0.4.5", "revision": C2}])
 def test_an_image_whose_labels_name_another_commit_or_version_is_removed_and_unverified(pim, labels):
     docker = Docker(labels)
-    with pytest.raises(pim.Unverified, match="l'image dit"):
+    with pytest.raises(pim.Unverified, match="image reports"):
         pim.pull("glorfindel", "sha256:" + "a" * 64, "eregion-glorfindel:v0.4.6", C2, version="v0.4.6",
                  runner=docker)
     assert docker.images == {}
@@ -460,7 +460,7 @@ def test_a_layer_altered_in_the_registry_is_refused_by_its_sha256(pim, reg, tmp_
     reg_blobs = reg.registry.setdefault(ANNATAR, {"tags": {}, "blobs": {}})["blobs"]
     image.publish(reg, ANNATAR, f"sha-{C2}")
     reg_blobs[image.layers[0]] = bytes(len(image.blobs[image.layers[0]]))
-    with pytest.raises(pim.Unverified, match="son empreinte est"):
+    with pytest.raises(pim.Unverified, match="does not match the expected digest"):
         pim.build_archive("annatar", image.digest, C2, "eregion-annatar:incoming", tmp_path / "out")
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == []
 
@@ -470,7 +470,7 @@ def test_a_blob_missing_from_the_registry_is_refused(pim, reg, tmp_path, which):
     image = fake_oci.Image(C2)
     image.publish(reg, ANNATAR, f"sha-{C2}")
     del reg.registry[ANNATAR]["blobs"][image.config_digest if which == "config" else image.layers[-1]]
-    with pytest.raises(pim.Unverified, match="absent du registre"):
+    with pytest.raises(pim.Unverified, match="missing from registry"):
         pim.build_archive("annatar", image.digest, C2, "eregion-annatar:incoming", tmp_path / "out")
     assert sorted(p.name for p in (tmp_path / "out").iterdir()) == []
 
@@ -479,10 +479,10 @@ def test_a_blob_longer_or_shorter_than_its_descriptor_is_refused(pim, reg, tmp_p
     image = fake_oci.Image(C2)
     image.publish(reg, ANNATAR, f"sha-{C2}")
     reg.registry[ANNATAR]["blobs"][image.layers[0]] += b"tail"
-    with pytest.raises(pim.Unverified, match="plus long que"):
+    with pytest.raises(pim.Unverified, match="exceeds the manifest size"):
         pim.build_archive("annatar", image.digest, C2, "eregion-annatar:incoming", tmp_path / "out")
     reg.registry[ANNATAR]["blobs"][image.layers[0]] = image.blobs[image.layers[0]][:-4]
-    with pytest.raises(pim.Unverified, match="pas les"):
+    with pytest.raises(pim.Unverified, match="expected"):
         pim.build_archive("annatar", image.digest, C2, "eregion-annatar:incoming", tmp_path / "out")
 
 
@@ -496,18 +496,18 @@ def test_a_size_out_of_bounds_is_refused_before_a_byte_is_fetched(pim, reg, tmp_
     else:
         monkeypatch.setattr(pim, "IMAGE_MAX", sum(d["size"] for d in image.manifest["layers"]) - 1)
     image.seal()
-    _refused(pim, reg, tmp_path, image, "démesurée", before_any_blob=True)
+    _refused(pim, reg, tmp_path, image, "size limit", before_any_blob=True)
 
 
 @pytest.mark.parametrize("spoil, said", [
     (lambda m: m["layers"][0].update(mediaType="application/vnd.docker.image.rootfs.foreign.diff.tar.gzip"),
-     "média inattendu"),
-    (lambda m: m["config"].update(mediaType="application/vnd.example.evil+json"), "média inattendu"),
-    (lambda m: m.update(mediaType="application/vnd.docker.distribution.manifest.v1+json"), "média inattendu"),
-    (lambda m: m["layers"][0].update(digest="sha512:" + "a" * 128), "sans digest sha256"),
-    (lambda m: m["layers"][0].update(size="12"), "sans taille lisible"),
-    (lambda m: m.update(layers=[]), "couches"),
-    (lambda m: m["layers"].append(dict(m["layers"][0])), "nommé deux fois"),
+     "unexpected media type"),
+    (lambda m: m["config"].update(mediaType="application/vnd.example.evil+json"), "unexpected media type"),
+    (lambda m: m.update(mediaType="application/vnd.docker.distribution.manifest.v1+json"), "unexpected media type"),
+    (lambda m: m["layers"][0].update(digest="sha512:" + "a" * 128), "no readable sha256 digest"),
+    (lambda m: m["layers"][0].update(size="12"), "no readable size"),
+    (lambda m: m.update(layers=[]), "layers"),
+    (lambda m: m["layers"].append(dict(m["layers"][0])), "duplicate blob"),
 ])
 def test_a_manifest_that_is_not_one_of_ours_is_refused_before_a_byte_is_fetched(pim, reg, tmp_path, spoil, said):
     image = fake_oci.Image(C2)
@@ -517,13 +517,13 @@ def test_a_manifest_that_is_not_one_of_ours_is_refused_before_a_byte_is_fetched(
 
 
 @pytest.mark.parametrize("image, said", [
-    (lambda: fake_oci.Image(C1), "dit le commit 111111111111"),
-    (lambda: fake_oci.Image(C2, user="root"), "en root"),
-    (lambda: fake_oci.Image(C2, user=""), "en root"),
-    (lambda: fake_oci.Image(C2, user="0:0"), "en root"),
-    (lambda: fake_oci.Image(C2, user="00"), "en root"),
-    (lambda: fake_oci.Image(C2, user="000:0"), "en root"),
-    (lambda: fake_oci.Image(C2, user="root:app"), "en root"),
+    (lambda: fake_oci.Image(C1), "reports commit 111111111111"),
+    (lambda: fake_oci.Image(C2, user="root"), "non-root user"),
+    (lambda: fake_oci.Image(C2, user=""), "non-root user"),
+    (lambda: fake_oci.Image(C2, user="0:0"), "non-root user"),
+    (lambda: fake_oci.Image(C2, user="00"), "non-root user"),
+    (lambda: fake_oci.Image(C2, user="000:0"), "non-root user"),
+    (lambda: fake_oci.Image(C2, user="root:app"), "non-root user"),
     (lambda: fake_oci.Image(C2, os_arch=("linux", "arm64")), "linux/amd64"),
 ])
 def test_a_config_that_says_otherwise_is_refused(pim, reg, tmp_path, image, said):
@@ -569,7 +569,7 @@ def test_a_token_the_registry_no_longer_takes_is_asked_again_once(pim, reg, tmp_
     assert len([r for r in reg.requests if r["path"].startswith("/registry/token")]) == 3
     reg.fail[prefix] = 401                                   # every time: refused
     reg.once.discard(prefix)
-    with pytest.raises(pim.Unverified, match="illisible sans jeton"):
+    with pytest.raises(pim.Unverified, match="cannot be read without a token"):
         pim.build_archive("annatar", image.digest, C2, "eregion-annatar:incoming", tmp_path / "out")
 
 
@@ -583,7 +583,7 @@ def test_a_registry_that_breaks_off_proves_nothing(pim, reg, tmp_path):
 
 @pytest.mark.parametrize("tag", ["Eregion:incoming", "eregion-annatar", "x:y;rm", ""])
 def test_only_a_plain_tag_names_the_archive(pim, reg, tmp_path, tag):
-    with pytest.raises(pim.Unverified, match="tag invalide"):
+    with pytest.raises(pim.Unverified, match="invalid tag"):
         _archive(pim, reg, tmp_path, tag=tag)
 
 
@@ -617,11 +617,11 @@ def test_an_image_read_back_as_its_manifest_announces_is_loaded(pim):
 
 
 @pytest.mark.parametrize("over, said", [
-    ({"Id": "sha256:" + "f" * 64}, "n'est pas"),
-    ({"Layers": []}, "ses couches"),
-    ({"User": "root"}, "son utilisateur"),
-    ({"Architecture": "arm64"}, "sa plateforme"),
-    ({"Labels": {"org.opencontainers.image.revision": C1}}, "son commit"),
+    ({"Id": "sha256:" + "f" * 64}, "does not match"),
+    ({"Layers": []}, "layers"),
+    ({"User": "root"}, "user"),
+    ({"Architecture": "arm64"}, "platform"),
+    ({"Labels": {"org.opencontainers.image.revision": C1}}, "commit"),
 ])
 def test_an_image_read_back_otherwise_is_refused(pim, over, said):
     image = fake_oci.Image(C2)
@@ -634,7 +634,7 @@ def test_an_image_without_its_config_reads_back_without_layers_nor_user_and_is_r
     """docker's API answers the image without its config by its id alone (the CLI applies -f on its
     side: `-f {{.Id}}` answered, #488): no layers, no user — refused."""
     image = fake_oci.Image(C2)
-    with pytest.raises(pim.Unverified, match="ses couches, son utilisateur"):
+    with pytest.raises(pim.Unverified, match="layers, user"):
         pim.check_loaded(_expect(image), json.dumps([{"Id": image.digest, **partial}]), image.digest)
 
 
@@ -642,15 +642,15 @@ def test_an_image_without_its_config_reads_back_without_layers_nor_user_and_is_r
 def test_an_image_that_cannot_be_read_back_is_refused(pim, inspected):
     """docker image inspect of an image without its config fails, and says `[]` (#488)."""
     image = fake_oci.Image(C2)
-    with pytest.raises(pim.Unverified, match="ne se relit pas"):
+    with pytest.raises(pim.Unverified, match="could not be inspected"):
         pim.check_loaded(_expect(image), inspected, image.digest)
 
 
 def test_an_expectation_of_another_digest_is_refused(pim):
     image = fake_oci.Image(C2)
-    with pytest.raises(pim.Unverified, match="l'attendu"):
+    with pytest.raises(pim.Unverified, match="expected image data"):
         pim.check_loaded(_expect(image), _inspected(image), "sha256:" + "e" * 64)
-    with pytest.raises(pim.Unverified, match="illisible"):
+    with pytest.raises(pim.Unverified, match="unreadable"):
         pim.check_loaded({**_expect(image), "ids": ["x"]}, _inspected(image), image.digest)
 
 
@@ -663,7 +663,7 @@ def test_loaded_on_the_command_line(pim, tmp_path, capsys):
     assert pim.main([*args, "--inspect", str(tmp_path / "good.json")]) == 0
     assert pim.main([*args, "--inspect", str(tmp_path / "other.json")]) == 1
     assert pim.main([*args, "--inspect", str(tmp_path / "absent.json")]) == 1
-    assert "ne se relit pas" in capsys.readouterr().err
+    assert "could not be inspected" in capsys.readouterr().err
     with pytest.raises(SystemExit):                          # an id alone is no longer an answer
         pim.main(["loaded", "annatar", "--digest", image.digest, "--id", image.digest])
 
@@ -690,11 +690,11 @@ def test_a_tag_of_main_is_its_commit(pim):
 
 
 @pytest.mark.parametrize("ref, runner, said", [
-    ("main", _git(), "ni un tag ni un commit"),
-    ("v0.4.6", _git(**{"refs/tags/v0.4.6^{commit}": C2, "on_main": False}), "pas sur origin/main"),
-    ("-x", _git(), "référence invalide"),
-    ("a;b", _git(), "référence invalide"),
-    ("3333333", _git(**{"3333333^{commit}": C2}), "ni un tag ni un commit"),     # not the commit it names
+    ("main", _git(), "unknown tag or commit"),
+    ("v0.4.6", _git(**{"refs/tags/v0.4.6^{commit}": C2, "on_main": False}), "outside `origin/main`"),
+    ("-x", _git(), "invalid reference"),
+    ("a;b", _git(), "invalid reference"),
+    ("3333333", _git(**{"3333333^{commit}": C2}), "unknown tag or commit"),     # not the commit it names
 ])
 def test_anything_else_is_refused(pim, ref, runner, said):
     with pytest.raises(pim.Unverified, match=said):
@@ -727,8 +727,8 @@ def test_without_ref_the_release_is_the_highest_whose_published_image_is_verifie
     _signed(pim, sig, digest, commit=C2)
     git = _git(**{"tags": "v0.5.11\nv0.5.10\n", "refs/tags/v0.5.11^{commit}": C1, "refs/tags/v0.5.10^{commit}": C2})
     assert pim.latest_verified("glorfindel", sig.path, _with_git(pim, git)) == ("v0.5.10", C2, digest)
-    assert "v0.5.11 écartée : signature absente" in capsys.readouterr().err
-    with pytest.raises(pim.Unverified, match="aucune des 1 plus hautes releases"):
+    assert "v0.5.11 skipped: signature missing" in capsys.readouterr().err
+    with pytest.raises(pim.Unverified, match="none of the 1 highest releases"):
         pim.latest_verified("glorfindel", sig.path, _with_git(pim, _git(**{"tags": "v0.5.11\n",
                                                                           "refs/tags/v0.5.11^{commit}": C1})))
 
@@ -746,18 +746,18 @@ def test_imladris_by_hand_is_proven_on_the_workstation_its_commit_said(pim, reg,
     digest = reg.image(GLOR, f"sha-{C2}", _manifest(C2))
     git = _git(**{"refs/tags/v0.5.10^{commit}": C2})
     runner = _with_git(pim, git)
-    with pytest.raises(pim.Unverified, match="signature absente"):
+    with pytest.raises(pim.Unverified, match="signature missing"):
         pim.proven("glorfindel", "v0.5.10", sig.path, runner)
     _signed(pim, sig, digest, commit=C2)
     assert pim.proven("glorfindel", "v0.5.10", sig.path, runner) == ("v0.5.10", C2, digest)
     assert pim.main(["proven", "glorfindel", "--ref", "v0.5.10", "--cosign", str(sig.path)], runner=runner) == 0
     out = capsys.readouterr()
     assert out.out.splitlines() == ["ref=v0.5.10", f"commit={C2}", f"digest={digest}"]
-    assert "signée et attestée" in out.err
+    assert "signed and attested" in out.err
     off_main = _with_git(pim, _git(**{"refs/tags/v0.5.10^{commit}": C2, "on_main": False}))
     assert pim.main(["proven", "glorfindel", "--ref", "v0.5.10", "--cosign", str(sig.path)], runner=off_main) == 1
-    assert "pas sur origin/main" in capsys.readouterr().err
-    with pytest.raises(pim.Unverified, match="REF exigée"):
+    assert "outside `origin/main`" in capsys.readouterr().err
+    with pytest.raises(pim.Unverified, match="`REF` required"):
         pim.proven("glorfindel", "", sig.path, runner)
 
 
@@ -769,7 +769,7 @@ def test_proven_fetches_first_and_a_fetch_that_fails_proves_nothing(pim, sig, ca
         return _done(argv, 1 if argv[3] == "fetch" else 0)
     assert pim.main(["proven", "glorfindel", "--ref", "v0.5.10", "--fetch", "--cosign", str(sig.path)],
                     runner=_with_git(pim, git)) == 3
-    assert seen == ["fetch"] and "git fetch en échec" in capsys.readouterr().err
+    assert seen == ["fetch"] and "`git fetch` failed" in capsys.readouterr().err
 
 
 def _order(**ancestors):
@@ -795,27 +795,27 @@ def _order(**ancestors):
 def test_a_release_under_the_floor_is_refused_unless_the_way_back_is_asked(pim, capsys):
     """By its version, or by its commit in git's history; a commit this checkout does not know is
     never taken for « not older ». ROLLBACK=1: said, not refused."""
-    by_version = [("v0.5.10", C2, "en service sur Orodruin")]
-    assert pim.below_floor("v0.5.9", C1, by_version, _order()) == "v0.5.9 est plus ancienne que v0.5.10, en service sur Orodruin"
+    by_version = [("v0.5.10", C2, "running on Orodruin")]
+    assert pim.below_floor("v0.5.9", C1, by_version, _order()) == "v0.5.9 is older than v0.5.10, running on Orodruin"
     assert pim.below_floor("v0.5.10", C2, by_version, _order()) == ""
     assert pim.below_floor("v0.5.11", C3, by_version, _order()) == ""
-    by_commit = [("", C2, "en service sur Orodruin")]                    # a commit of main, no tag
-    assert "précède" in pim.below_floor("v0.5.9", C1, by_commit, _order(**{f"{C1} {C2}": True}))
+    by_commit = [("", C2, "running on Orodruin")]                    # a commit of main, no tag
+    assert "precedes" in pim.below_floor("v0.5.9", C1, by_commit, _order(**{f"{C1} {C2}": True}))
     assert pim.below_floor("v0.5.11", C3, by_commit, _order(**{f"{C2} {C3}": True})) == ""
-    with pytest.raises(pim.Unverified, match="inconnu ici"):
+    with pytest.raises(pim.Unverified, match="unknown here"):
         pim.below_floor("v0.5.11", C3, by_commit, _order(known={C3}))
     with pytest.raises(pim.Unverified, match="ROLLBACK=1"):
         pim.floor_held("v0.5.9", C1, by_version, False, _order())
     pim.floor_held("v0.5.9", C1, by_version, True, _order())
-    assert "retour arrière demandé (ROLLBACK=1) : v0.5.9 est plus ancienne" in capsys.readouterr().err
+    assert "rollback requested (ROLLBACK=1): v0.5.9 is older" in capsys.readouterr().err
     pim.floor_held("v0.5.9", C1, [("", C2, "x")], True, _order(known={C1}))   # unknown, asked: passes
 
 
 def test_only_a_verified_marker_of_the_same_commit_marks_the_floor(pim):
     git = _order(tags={C2: "v0.5.10\n"})
     mark = f"{C2} sha256:{'a' * 64}\n"
-    assert pim.service_mark(mark, C2, git) == [("v0.5.10", C2, "en service sur Orodruin")]
-    assert pim.service_mark(mark, None, git) == [("v0.5.10", C2, "en service sur Orodruin")]
+    assert pim.service_mark(mark, C2, git) == [("v0.5.10", C2, "running on Orodruin")]
+    assert pim.service_mark(mark, None, git) == [("v0.5.10", C2, "running on Orodruin")]
     for marker, revision in ((mark, C1), (f"dev {C2}\n", C2), ("garbage", C2), (None, C2), ("\0", None)):
         assert pim.service_mark(marker, revision, git) == [], (marker, revision)
 
@@ -829,9 +829,9 @@ def test_the_workstation_s_floor_is_raised_never_lowered(pim, tmp_path, monkeypa
     assert pim.raise_floor("v0.5.9", C1, runner=_order()) == {"tag": "v0.5.10", "commit": C2}    # a way back
     assert pim.raise_floor(C3[:12], C3, runner=_order()) == {"tag": "v0.5.10", "commit": C2}     # no version
     assert pim.raise_floor(C3[:12], C3, runner=_order(tags={C3: "v0.5.11\n"}))["tag"] == "v0.5.11"
-    assert pim.memory_mark() == [("v0.5.11", C3, "déjà poussée et vérifiée depuis ce poste")]
+    assert pim.memory_mark() == [("v0.5.11", C3, "already pushed and verified from this workstation")]
     path.write_text("{not json")
-    with pytest.raises(pim.Unverified, match="illisible"):
+    with pytest.raises(pim.Unverified, match="unreadable"):
         pim.memory_mark()
 
 
@@ -906,7 +906,7 @@ def test_the_pinned_cosign_is_the_one_measured():
 
 def test_the_cli_says_refused_or_unavailable(pim, reg, sig, monkeypatch, capsys):
     assert pim.main(["verify", "glorfindel", "--commit", C2, "--cosign", str(sig.path)]) == 1
-    assert "doit être public, ou n'existe pas" in capsys.readouterr().err      # GHCR: 403 at the token
+    assert "must be public or may not exist" in capsys.readouterr().err      # GHCR: 403 at the token
     monkeypatch.setattr(pim, "REGISTRY_API", "http://127.0.0.1:9")
     assert pim.main(["verify", "glorfindel", "--commit", C2, "--cosign", str(sig.path)]) == 3
     digest = reg.image(GLOR, f"sha-{C2}", _manifest(C2))
@@ -1095,7 +1095,7 @@ def test_the_image_arrives_whole_though_this_machines_docker_save_drops_config_a
     assert orodruin.marker() == [C2, orodruin.new.digest]
     assert not [c for c in orodruin.calls("local") if c[0] in ("save", "pull")]
     assert list((orodruin.tmp / "tmp").iterdir()) == []            # the archive, removed
-    assert "chacun vérifié par son sha256" in res.stderr
+    assert "each verified by its sha256" in res.stderr
 
 
 def test_an_image_whose_config_the_store_loses_is_refused_incoming_removed(orodruin):
@@ -1105,7 +1105,7 @@ def test_an_image_whose_config_the_store_loses_is_refused_incoming_removed(orodr
     absent (never naming the old image as the new one)."""
     res = orodruin.push(FAKE_LOAD_DROP="config")
     assert res.returncode != 0 and "retirée" in res.stderr
-    assert "ses couches" in res.stderr and "son utilisateur" in res.stderr
+    assert "loaded image differs from the verified manifest: layers, user" in res.stderr
     images = orodruin.images()
     assert "eregion-annatar:incoming" not in images
     assert images["eregion-annatar:orodruin"]["manifest"] == orodruin.old.digest
@@ -1113,8 +1113,8 @@ def test_an_image_whose_config_the_store_loses_is_refused_incoming_removed(orodr
 
 
 @pytest.mark.parametrize("env, said", [
-    ({"FAKE_LOAD_ID": "sha256:" + "f" * 64}, "n'est pas"),
-    ({"FAKE_LOAD_USER": "root"}, "son utilisateur"),
+    ({"FAKE_LOAD_ID": "sha256:" + "f" * 64}, "does not match"),
+    ({"FAKE_LOAD_USER": "root"}, "loaded image differs from the verified manifest: user"),
 ])
 def test_an_image_loaded_that_is_not_the_one_verified_is_removed_and_nothing_changes(orodruin, env, said):
     """…and never run, not even for the control run (OI2): only the image read back as the proven one
@@ -1218,8 +1218,8 @@ def test_a_check_container_left_by_a_push_before_is_taken_off_first(orodruin):
 
 @pytest.mark.parametrize("spoil, said", [
     (lambda reg, img: reg.registry[ANNATAR]["blobs"].update({img.layers[1]: bytes(len(img.blobs[img.layers[1]]))}),
-     "son empreinte est"),
-    (lambda reg, img: reg.registry[ANNATAR]["blobs"].pop(img.config_digest), "absent du registre"),
+     "does not match the expected digest"),
+    (lambda reg, img: reg.registry[ANNATAR]["blobs"].pop(img.config_digest), "missing from registry"),
 ])
 def test_a_blob_altered_or_missing_stops_everything_before_anything_is_sent(orodruin, reg, spoil, said):
     """Nothing reaches Orodruin but the read of its image in service (SEC-C: its floor, read-only):
@@ -1328,7 +1328,7 @@ def test_a_file_signed_by_the_key_pinned_holds_offline(pim, sig, tmp_path):
     assert not any(a.startswith("--certificate") for a in call)          # no identity, no certificate
 
 
-@pytest.mark.parametrize("key, said", [(None, "n'est pas signée"), ("other", "signée d'une autre clé")])
+@pytest.mark.parametrize("key, said", [(None, "is unsigned"), ("other", "signed by a different key")])
 def test_a_file_unsigned_or_signed_by_another_key_is_refused(pim, sig, tmp_path, key, said):
     f = _blob(tmp_path, key=key)
     with pytest.raises(pim.Unverified, match=said):
@@ -1338,7 +1338,7 @@ def test_a_file_unsigned_or_signed_by_another_key_is_refused(pim, sig, tmp_path,
 def test_a_signature_of_another_file_is_refused(pim, sig, tmp_path):
     f = _blob(tmp_path)
     f.write_bytes(b'{"schema": "eregion.harness/2", "changed": true}\n')
-    with pytest.raises(pim.Unverified, match="ne couvre pas ce fichier"):
+    with pytest.raises(pim.Unverified, match="does not cover this file"):
         pim.verify_blob(f, pim.bundle_of(f), _keys()[2], sig.path)
 
 
@@ -1354,7 +1354,7 @@ def test_without_a_readable_key_nothing_is_believed_and_cosign_is_never_asked(pi
 def test_a_cosign_not_pinned_never_verifies_a_file(pim, sig, tmp_path, monkeypatch):
     f = _blob(tmp_path)
     monkeypatch.setattr(pim, "COSIGN_SHA256", "0" * 64)
-    with pytest.raises(pim.Unverified, match="altéré"):
+    with pytest.raises(pim.Unverified, match="modified"):
         pim.verify_blob(f, pim.bundle_of(f), _keys()[2], sig.path)
 
 
@@ -1396,7 +1396,7 @@ def test_signing_is_offline_and_keeps_a_bundle_without_certificate(pim, sig, tmp
     assert pim.sign_blob(f, key, sig.path, runner=runner) == 0
     assert seen[0][:4] == [str(sig.path), "sign-blob", "--key", str(key)] and seen[0][-1] == str(f)
     assert "--yes" not in seen[0]          # a cosign that would send anything still asks first
-    assert pim.bundle_refusal(pim.bundle_of(f)) == "" and "à commiter" in capsys.readouterr().out
+    assert pim.bundle_refusal(pim.bundle_of(f)) == "" and "commit it" in capsys.readouterr().out
 
     def with_cert(argv):
         Path(argv[argv.index("--bundle") + 1]).write_text(json.dumps(
@@ -1410,9 +1410,9 @@ def test_signing_is_offline_and_keeps_a_bundle_without_certificate(pim, sig, tmp
     assert pim.sign_blob(f, link, sig.path, runner=runner) == 1
 
 
-@pytest.mark.parametrize("material, said", [({"publicKey": {"hint": "h"}, "tlogEntries": [{}]}, "journal"),
-                                            ({"publicKey": {"hint": "h"}, "x509CertificateChain": {}}, "certificat"),
-                                            ({}, "sans la clé")])
+@pytest.mark.parametrize("material, said", [({"publicKey": {"hint": "h"}, "tlogEntries": [{}]}, "transparency log"),
+                                            ({"publicKey": {"hint": "h"}, "x509CertificateChain": {}}, "certificate"),
+                                            ({}, "missing the signing key")])
 def test_a_bundle_with_a_certificate_or_a_log_entry_never_goes_in_the_repository(pim, tmp_path, material, said):
     b = tmp_path / "b.json"
     b.write_text(json.dumps({"verificationMaterial": material}))
@@ -1482,9 +1482,9 @@ def test_the_key_is_drawn_only_at_a_terminal_and_never_under_the_repository(pim,
         calls.append(argv)
         return _done(argv)
     assert pim.generate_key(tmp_path / "harness", sig.path, run_in=run_in, tty=False) == 1
-    assert "pas de terminal" in capsys.readouterr().err
+    assert "terminal required" in capsys.readouterr().err
     assert pim.generate_key(ROOT / "requirements" / "harness-key", sig.path, run_in=run_in, tty=True) == 1
-    assert "dans le dépôt" in capsys.readouterr().err
+    assert "inside the repository" in capsys.readouterr().err
     assert calls == [] and not (ROOT / "requirements" / "harness-key").exists()
 
 
@@ -1498,7 +1498,7 @@ def test_verifying_without_a_key_says_the_gesture(pim, sig, tmp_path, monkeypatc
     f = _blob(tmp_path)
     assert pim.main(["verify-blob", str(f), "--cosign", str(sig.path)]) == 1
     err = capsys.readouterr().err
-    assert err.startswith("✗ aucune clé à vérifier") and "PINNED=" in err and "Traceback" not in err
+    assert err.startswith("✗ no key to verify") and "PINNED=" in err and "Traceback" not in err
 
 
 # ── OI3 (#522): make orodruin-start brings Orodruin up to the latest release, verified ─────────
@@ -1628,7 +1628,7 @@ def _updated(start, res):
     assert start.marker() == [start.commits["v0.5.10"], start.images_["v0.5.10"].digest]
     said = res.stdout + res.stderr
     # Said before it is done: the announcement, then the push's own lines (its archive).
-    assert 0 <= said.index("make orodruin-push REF=v0.5.10") < said.index("chacun vérifié par son sha256")
+    assert 0 <= said.index("make orodruin-push REF=v0.5.10") < said.index("each verified by its sha256")
     assert "✓ Orodruin à jour : v0.5.10" in res.stdout
     assert len(start.az()) == 1 and start.az()[0].startswith("az vm start --ids ")
 
@@ -1641,8 +1641,8 @@ def test_an_older_image_is_replaced_by_the_latest_release_verified(start, reg, s
     start.serve("v0.5.9")
     res = start.run()
     _updated(start, res)
-    assert "image v0.5.9 (" in res.stderr and "dernière release v0.5.10 (" in res.stderr
-    assert "plus ancienne" in res.stderr
+    assert "image v0.5.9 (" in res.stderr and "latest release v0.5.10 (" in res.stderr
+    assert "older" in res.stderr
     assert any(c[0] == "run" and "--network" in c and c[-1] == "eregion-annatar:incoming" for c in start.calls())
 
 
@@ -1659,11 +1659,11 @@ def _no_image(s):
 
 
 @pytest.mark.parametrize("served, spoil, said", [
-    ("v0.5.9", _no_marker, "sans ~/.eregion-image"),
-    ("v0.5.9", _marker("garbage\n"), "illisible"),
-    ("v0.5.9", _marker(lambda s: f"{s.commits['v0.5.10']} sha256:{'0' * 63}\n"), "illisible"),
-    ("v0.5.9", _marker("x" * 5000), "illisible"),
-    ("v0.5.10", _no_image, "aucune image eregion-annatar:orodruin"),   # its marker says the release
+    ("v0.5.9", _no_marker, "without `~/.eregion-image`"),
+    ("v0.5.9", _marker("garbage\n"), "unreadable"),
+    ("v0.5.9", _marker(lambda s: f"{s.commits['v0.5.10']} sha256:{'0' * 63}\n"), "unreadable"),
+    ("v0.5.9", _marker("x" * 5000), "unreadable"),
+    ("v0.5.10", _no_image, "no `eregion-annatar:orodruin` image"),   # its marker says the release
 ])
 def test_an_image_absent_or_unreadable_is_replaced_by_the_latest_release(start, served, spoil, said):
     """No marker (a push cut after removing it), a marker that is no commit and digest, or no
@@ -1682,14 +1682,14 @@ def test_an_image_equal_to_the_latest_release_is_left_said_in_one_line(start):
     assert start.loads() == [] and start.served() == start.images_["v0.5.10"].digest
     c = start.commits["v0.5.10"][:12]
     assert [ln for ln in res.stderr.splitlines() if ln.strip()] == \
-        [f"✓ image v0.5.10 ({c}), dernière release v0.5.10 ({c}) : à jour"]
+        [f"✓ image v0.5.10 ({c}), latest release v0.5.10 ({c}): up to date"]
     assert "orodruin-push" not in res.stdout
 
 
 @pytest.mark.parametrize("name, marker, said", [
-    ("head", "verified", "plus récente"),               # a commit of main pushed by hand
-    ("v0.5.9", "dev", "non vérifiée"),                  # orodruin-push-dev, even from an older commit
-    ("side", "verified", "ni plus ancienne ni plus récente"),
+    ("head", "verified", "newer"),               # a commit of main pushed by hand
+    ("v0.5.9", "dev", "unverified"),                  # orodruin-push-dev, even from an older commit
+    ("side", "verified", "diverged"),
 ])
 def test_an_image_newer_than_the_latest_release_is_never_replaced(start, name, marker, said):
     start.serve(name, marker)
@@ -1716,7 +1716,7 @@ def test_a_failed_push_stops_nonzero_nothing_armed_the_vm_said_started(start):
 def test_an_image_whose_commit_is_unknown_here_decides_nothing(start):
     start.serve("unknown")
     res = start.run()
-    assert res.returncode != 0 and "inconnu ici" in res.stderr and "La VM reste démarrée" in res.stderr
+    assert res.returncode != 0 and "unknown here" in res.stderr and "La VM reste démarrée" in res.stderr
     assert start.loads() == [] and start.served() == start.images_["unknown"].digest
 
 
@@ -1726,7 +1726,7 @@ def test_a_verified_marker_whose_tag_says_another_commit_is_unreadable_the_relea
     marker, or anything loaded by hand): its label read back, `unreadable`, the release pushed."""
     start.serve(name, f"{start.commits['v0.5.10']} {start.images_['v0.5.10'].digest}\n")
     res = start.run()
-    assert f"le tag eregion-annatar:orodruin {start.commits[name][:12]}" in res.stderr, res.stderr
+    assert f"the `eregion-annatar:orodruin` tag reports {start.commits[name][:12]}" in res.stderr, res.stderr
     _updated(start, res)
 
 
@@ -1743,7 +1743,7 @@ def test_a_docker_that_does_not_answer_is_never_taken_for_an_absent_image(start)
 def test_a_ref_off_main_is_refused_nothing_pushed(start):
     start.serve("v0.5.9")
     res = start.run(f"REF={start.commits['side']}")
-    assert res.returncode != 0 and "n'est pas sur origin/main" in res.stderr
+    assert res.returncode != 0 and "is outside `origin/main`" in res.stderr
     assert start.loads() == [] and start.marker() == [start.commits["v0.5.9"], start.images_["v0.5.9"].digest]
 
 
@@ -1799,7 +1799,7 @@ def test_ref_names_the_release_aimed_at(start):
     start.serve("v0.5.9")
     res = start.run("REF=v0.5.9")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "release visée v0.5.9" in res.stderr and start.loads() == []
+    assert "target release v0.5.9" in res.stderr and start.loads() == []
 
 
 @pytest.mark.parametrize("args, env, said", [
@@ -1828,7 +1828,7 @@ def test_the_check_says_the_image_and_the_latest_release_a_warning_never_a_refus
     res = start.run(target="orodruin-check")
     assert res.returncode == 0, res.stdout + res.stderr           # the contract's code: armed here
     c = start.commits
-    assert f"image {name} ({c[name][:12]}), dernière release v0.5.10 ({c['v0.5.10'][:12]})" in res.stderr
+    assert f"image {name} ({c[name][:12]}), latest release v0.5.10 ({c['v0.5.10'][:12]})" in res.stderr
     assert ("image plus ancienne : make orodruin-start ou make orodruin-push REF=v0.5.10" in res.stderr) == warned
     assert start.loads() == [] and start.az() == []
     assert start.calls()[-1][0] == "run" and start.calls()[-1][-3:] == ["python", "-m", "eregion_core.orodruin"]
@@ -1867,12 +1867,12 @@ def test_a_push_older_than_the_image_in_service_is_refused_unless_the_way_back_i
     floor.write_text(json.dumps({"tag": "v0.5.10", "commit": start.commits["v0.5.10"]}))
     res = start.run("REF=v0.5.9", target="orodruin-push")
     assert res.returncode != 0
-    assert "v0.5.9 est plus ancienne que v0.5.10, en service sur Orodruin" in res.stderr
+    assert "v0.5.9 is older than v0.5.10, running on Orodruin" in res.stderr
     assert "make orodruin-push REF=v0.5.9 ROLLBACK=1" in res.stderr
     assert start.loads() == [] and start.marker() == [start.commits["v0.5.10"], start.images_["v0.5.10"].digest]
     res = start.run("REF=v0.5.9", "ROLLBACK=1", target="orodruin-push")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "retour arrière demandé (ROLLBACK=1) : v0.5.9 est plus ancienne que v0.5.10" in res.stderr
+    assert "rollback requested (ROLLBACK=1): v0.5.9 is older than v0.5.10" in res.stderr
     assert start.served() == start.images_["v0.5.9"].digest
     assert _floor(start) == {"tag": "v0.5.10", "commit": start.commits["v0.5.10"]}    # never lowered
 
@@ -1885,15 +1885,15 @@ def test_the_floor_is_raised_by_a_push_and_holds_for_an_orodruin_rebuilt(start, 
     res = start.run("REF=v0.5.10", target="orodruin-push")
     assert res.returncode == 0, res.stdout + res.stderr
     assert _floor(start) == {"tag": "v0.5.10", "commit": start.commits["v0.5.10"]}
-    assert "plancher d'Orodruin sur ce poste : v0.5.10" in res.stderr
+    assert "Orodruin floor on this workstation: v0.5.10" in res.stderr
     (start.remote / "docker" / "images.json").write_text("{}")
     (start.remote / "home" / ".eregion-image").unlink()
     (start.remote / "docker" / "calls").unlink()
     res = start.run("REF=v0.5.9", target="orodruin-push")
-    assert res.returncode != 0 and "déjà poussée et vérifiée depuis ce poste" in res.stderr
+    assert res.returncode != 0 and "already pushed and verified from this workstation" in res.stderr
     assert start.loads() == [] and start.marker() is None
     res = start.run("REF=v0.5.9", target="orodruin-update")              # the update too, before anything
-    assert res.returncode != 0 and "déjà poussée et vérifiée depuis ce poste" in res.stderr
+    assert res.returncode != 0 and "already pushed and verified from this workstation" in res.stderr
     assert start.loads() == []
 
 
@@ -1905,7 +1905,7 @@ def test_without_ref_a_higher_tag_without_a_verified_image_is_set_aside(start):
                    check=True, capture_output=True)
     start.serve("v0.5.9")
     res = start.run()
-    assert "v0.5.11 écartée" in res.stderr, res.stderr
+    assert "v0.5.11 skipped" in res.stderr, res.stderr
     _updated(start, res)
 
 

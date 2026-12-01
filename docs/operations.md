@@ -2332,7 +2332,7 @@ ligne dans `host.env`, `make imladris-push`, puis re-signer l'attestation du ver
 (`make harness-sign KEY=<dir>/cosign.key`). Révoquer : vider `EREGION_HARNESS_KEY` dans `host.env` et
 pousser — plus aucun nouveau verrou n'est cru. Une clé volée signe comme toi jusque-là. Après une
 rotation, un retour arrière vers une release dont le verrou diffère de celui en service, et dont
-l'attestation est signée par l'ancienne clé, est refusé (« signée d'une autre clé ») : le secours
+l'attestation est signée par l'ancienne clé, est refusé (« signed by a different key ») : le secours
 reste `make imladris-start REF=<tag>`.
 
 **Si l'ordre n'est pas tenu** :
@@ -3623,8 +3623,8 @@ ne suffit pas : 1.106.0 (19/10) s'importait, puis chaque appel échouait (« No 
 Rien n'est lancé, donc rien n'est payé, dans quatre cas :
 - `RUNS` est sous 3, ou `--kinds` est passé avec `--attest` ou `--pass-out` ;
 - le `.venv` ne suit pas le verrou ;
-- le verrou du checkout est celui de la référence (« ce verrou est déjà celui de <tag> : donne
-  BASE=<la release d'avant> ») ;
+- le verrou du checkout est celui de la référence (“this lock already matches <tag>: if Imladris runs an earlier release, set
+  BASE=<the release before <tag>>”) ;
 - `--attest` est passé sans référence, ou avec une référence qui ne correspond pas (runs,
   modèles).
 
@@ -5038,7 +5038,7 @@ une autre release ; tous deux sur la ligne de commande, validés avant `az vm st
 développés par make (venus de l'environnement, refusés) ; avant lui aussi, `ORO_SSH_FINGERPRINT`
 (sauf `NO_UPDATE=1`) et `ORO_CHECK_TIMEOUT`. `make -n orodruin-start` ne lance rien. `make
 orodruin-update [REF=…]` : la même mise à jour, la VM déjà démarrée. `make orodruin-check` dit, avant
-le verdict, « image vX (commit), dernière release vY (commit) », et, plus ancienne, absente ou
+le verdict, « image vX (commit), latest release vY (commit) », et, plus ancienne, absente ou
 illisible, « image plus ancienne (absente, illisible) : make orodruin-start ou make orodruin-push
 REF=vY » : un avertissement, son code reste celui du contrat. Tests : `tests/unit/test_published_image.py`
 (section OI3 : un vrai dépôt git jetable, v0.5.9 et v0.5.10, sur les faux d'OI1 et d'OI2),

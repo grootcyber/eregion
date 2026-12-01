@@ -35,10 +35,10 @@ set -eu
 set -f          # the lists below are split on blanks, never globbed: what the Makefile passes, as it was
 
 HOST_IP="${HOST_IP:-}"
-[ -n "$HOST_IP" ] || { echo "Pas de VM : make imladris-up d'abord"; exit 1; }
-HOST_USER="${HOST_USER:?HOST_USER manque (make imladris-cd-install le passe)}"
-SSH_OPTS="${SSH_OPTS:?SSH_OPTS manque (make imladris-cd-install le passe : la clé épinglée d’Imladris)}"
-CD_FILES="${CD_FILES:?CD_FILES manque (make imladris-cd-install le passe)}"
+[ -n "$HOST_IP" ] || { echo "No VM: run make imladris-up first"; exit 1; }
+HOST_USER="${HOST_USER:?HOST_USER is missing (make imladris-cd-install supplies it)}"
+SSH_OPTS="${SSH_OPTS:?SSH_OPTS is missing (make imladris-cd-install supplies the pinned Imladris host key)}"
+CD_FILES="${CD_FILES:?CD_FILES is missing (make imladris-cd-install supplies it)}"
 # V-32 (SEC-C): the address, the user and SSH_OPTS checked by infra/glorfindel-host/ssh_opts.sh, owned
 # too (CDI2, #922), before any gesture — the address an IPv4 address and the user a Unix user name
 # (« user@address » is ssh's last word before the command: a user « -oProxyCommand=… » arrives as an
@@ -61,7 +61,7 @@ infra/glorfindel-host/cd/harness_probe.py infra/glorfindel-host/cd/harness-probe
 infra/glorfindel-host/cd/harness-probe.timer"
 # shellcheck disable=SC2086
 [ "$(printf '%s ' $CD_FILES)" = "$OWNED_FILES " ] || {
-  echo "✗ CD_FILES n'est pas la liste des fichiers du CD ($0, OWNED_FILES) : rien ne part vers Imladris" >&2
+  echo "✗ CD_FILES does not match the CD file list ($0, OWNED_FILES): nothing is sent to Imladris" >&2
   exit 1
 }
 TO="$HOST_USER@$HOST_IP"

@@ -906,7 +906,7 @@ seul une image plus récente, mais un `REF` nommé passait. Maintenant :
   mémoire illisible, est un refus, jamais un « pas plus ancien ».
 - **Le retour arrière se demande** : `ROLLBACK=1`, avec `REF`, sur la ligne de commande (jamais de
   l'environnement), transmis par make aux sous-make (`orodruin-start` → `orodruin-update` →
-  `orodruin-push`). Il est dit (« ↩ retour arrière demandé (ROLLBACK=1) : … ») ; la release est
+  `orodruin-push`). Il est dit (« ↩ rollback requested (ROLLBACK=1): … ») ; la release est
   vérifiée comme toute autre ; `orodruin-update` remplace alors une image en service plus récente,
   qu'il garde sans lui. Le plancher du poste ne baisse pas.
 - **Sans `REF`**, la release est la plus haute dont l'image publiée est vérifiée (son tag sur

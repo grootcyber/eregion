@@ -175,12 +175,12 @@ def _open(url: str, headers: dict, limit: int):
         with _OPENER.open(req, timeout=30) as r:       # a redirect elsewhere never carries the token (OI1)
             body = r.read(limit + 1)
             if len(body) > limit:
-                raise Unverified(f"réponse démesurée du registre ({url.split('?')[0]})")
+                raise Unverified(f"registry response exceeds size limit ({url.split('?')[0]})")
             return body, r.headers
     except urllib.error.HTTPError as e:
         raise e
     except (urllib.error.URLError, OSError) as e:
-        raise Unavailable(f"registre injoignable : {type(e).__name__}") from None
+        raise Unavailable(f"registry unreachable: {type(e).__name__}") from None
 
 
 def _token(image: str, api: str) -> str:
@@ -191,15 +191,15 @@ def _token(image: str, api: str) -> str:
         # GHCR refuses the anonymous token itself (403) for a private package, or one that does
         # not exist (measured on 29/10, review of CI3): a refusal, never a wait.
         if e.code in (401, 403):
-            raise Unverified(f"{reference(image)} illisible sans jeton (HTTP {e.code}) : le paquet doit être "
-                             "public, ou n'existe pas") from None
-        raise Unavailable(f"jeton anonyme du registre refusé : HTTP {e.code}") from None
+            raise Unverified(f"{reference(image)} cannot be read without a token (HTTP {e.code}): the package must be "
+                             "public or may not exist") from None
+        raise Unavailable(f"anonymous registry token refused: HTTP {e.code}") from None
     try:
         token = json.loads(body).get("token") or json.loads(body).get("access_token")
     except ValueError:
         token = None
     if not isinstance(token, str) or not token:
-        raise Unavailable("jeton anonyme du registre illisible")
+        raise Unavailable("unreadable anonymous registry token")
     return token
 
 
@@ -219,32 +219,32 @@ def _manifest(image: str, ref: str, api: str = "") -> tuple[str, dict, bytes, st
         body, headers = _open(url, {"Authorization": f"Bearer {token}", "Accept": ACCEPT}, MANIFEST_MAX)
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            raise Unverified(f"aucune image {reference(image)}:{ref} publiée") from None
+            raise Unverified(f"no published image for {reference(image)}:{ref}") from None
         if e.code in (401, 403):
-            raise Unverified(f"{reference(image)} illisible sans jeton (HTTP {e.code}) : le paquet "
-                             "doit être public") from None
-        raise Unavailable(f"registre : HTTP {e.code}") from None
+            raise Unverified(f"{reference(image)} cannot be read without a token (HTTP {e.code}): the package "
+                             "must be public") from None
+        raise Unavailable(f"registry: HTTP {e.code}") from None
     digest = "sha256:" + hashlib.sha256(body).hexdigest()
     said = (headers.get("Docker-Content-Digest") or "").strip()
     if said and said != digest:
         # What the registry says is quoted only when it is a digest (it may reach #deploy).
-        shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "un en-tête illisible"
-        raise Unverified(f"le registre dit {shown} pour un manifeste de {digest[:19]}…")
+        shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "an unreadable header"
+        raise Unverified(f"registry reports {shown} for a manifest with digest {digest[:19]}…")
     if ref.startswith("sha256:") and ref != digest:
-        raise Unverified(f"le manifeste lu n'est pas {ref[:19]}…")
+        raise Unverified(f"manifest digest does not match {ref[:19]}…")
     try:
         doc = json.loads(body)
     except ValueError:
-        raise Unverified("manifeste illisible") from None
+        raise Unverified("unreadable manifest") from None
     if not isinstance(doc, dict):
-        raise Unverified("manifeste illisible")
+        raise Unverified("unreadable manifest")
     return digest, doc, body, str(doc.get("mediaType") or headers.get("Content-Type") or "").split(";")[0].strip()
 
 
 def resolve(image: str, commit: str, api: str = "") -> str:
     """The digest the registry gives for the commit's tag — a hint, proven by verify()."""
     if not COMMIT_RE.fullmatch(commit or ""):
-        raise Unverified(f"commit invalide : {commit!r}")
+        raise Unverified(f"invalid commit: {commit!r}")
     return manifest(image, commit_tag(commit), api)[0]
 
 
@@ -255,7 +255,7 @@ def ids(image: str, digest: str, api: str = "") -> set[str]:
     d, doc, _raw, _type = platform_manifest(image, digest, api)
     config = str((doc.get("config") or {}).get("digest") or "")
     if not DIGEST_RE.fullmatch(config):
-        raise Unverified("manifeste sans configuration lisible")
+        raise Unverified("manifest has no readable configuration")
     return {digest, d, config}
 
 
@@ -268,7 +268,7 @@ def platform_manifest(image: str, digest: str, api: str = "") -> tuple[str, dict
                 and (m.get("platform") or {}).get("os") == "linux"
                 and (m.get("platform") or {}).get("architecture") == "amd64"]
         if not plat or not DIGEST_RE.fullmatch(str(plat[0].get("digest") or "")):
-            raise Unverified("pas d'image linux/amd64 sous ce digest")
+            raise Unverified("no linux/amd64 image for this digest")
         d, doc, raw, mtype = _manifest(image, plat[0]["digest"], api)
     return d, doc, raw, mtype
 
@@ -312,8 +312,8 @@ SIGNATURE_TYPE = "https://sigstore.dev/cosign/sign/v1"
 def _cosign_failed(res, what: str):
     said = f"{res.stderr or ''}\n{res.stdout or ''}"
     if res.returncode != TIMEOUT_CODE and COSIGN_REFUSALS.search(said):
-        return Unverified(f"{what} absente, ou d'un autre workflow, dépôt, branche ou commit", _last(res))
-    return Unavailable(f"cosign n'a rien pu prouver ({what}) : réseau, sigstore ou délai", _last(res))
+        return Unverified(f"{what} missing or from a different workflow, repository, branch or commit", _last(res))
+    return Unavailable(f"cosign could not verify {what}: network, Sigstore or timeout", _last(res))
 
 
 def _lines(stdout: str) -> list[dict]:
@@ -334,36 +334,36 @@ def check_provenance(statement: dict, image: str, digest: str, commit: str, slug
     """The statement cosign verified, read again: this image, this digest, built by the
     publishing workflow of `slug` on main, from a push, at `commit`, on GitHub's runners."""
     if statement.get("predicateType") != PROVENANCE:
-        raise Unverified("provenance d'un autre type", repr(statement.get("predicateType"))[:200])
+        raise Unverified("unexpected provenance type", repr(statement.get("predicateType"))[:200])
     hexd = digest.split(":", 1)[1]
     subjects = [s for s in statement.get("subject") or [] if isinstance(s, dict)]
     if not any(s.get("name") == reference(image) and (s.get("digest") or {}).get("sha256") == hexd for s in subjects):
-        raise Unverified(f"la provenance ne porte pas sur {reference(image)}@{digest[:19]}…")
+        raise Unverified(f"provenance does not cover {reference(image)}@{digest[:19]}…")
     bd = (statement.get("predicate") or {}).get("buildDefinition") or {}
     wf = ((bd.get("externalParameters") or {}).get("workflow") or {})
     gh = ((bd.get("internalParameters") or {}).get("github") or {})
-    want = {"workflow": (wf.get("path"), WORKFLOW), "dépôt": (wf.get("repository"), f"https://github.com/{slug}"),
-            "référence": (wf.get("ref"), BRANCH_REF), "événement": (gh.get("event_name"), TRIGGER),
+    want = {"workflow": (wf.get("path"), WORKFLOW), "repository": (wf.get("repository"), f"https://github.com/{slug}"),
+            "ref": (wf.get("ref"), BRANCH_REF), "event": (gh.get("event_name"), TRIGGER),
             "runner": (gh.get("runner_environment"), "github-hosted")}
     wrong = [what for what, (got, ok) in want.items() if got != ok]
     if wrong:
-        raise Unverified(f"provenance d'ailleurs : {', '.join(wrong)}",
+        raise Unverified(f"provenance from a different source: {', '.join(wrong)}",
                          "; ".join(f"{w} {want[w][0]!r}" for w in wrong)[:400])
     commits = {str((d.get("digest") or {}).get("gitCommit") or "") for d in bd.get("resolvedDependencies") or []
                if isinstance(d, dict)}
     if commits != {commit}:
-        raise Unverified("provenance d'un autre commit", ", ".join(sorted(c[:40] for c in commits))[:400] or "aucun")
+        raise Unverified("provenance from a different commit", ", ".join(sorted(c[:40] for c in commits))[:400] or "none")
 
 
 def verify(image: str, digest: str, commit: str, cosign: Path, slug: str = SOURCE, runner: Runner = run) -> None:
     """Signed and attested by the publishing workflow of `slug`, on main, at `commit`; raises
     Unverified otherwise. cosign is checked against its pinned sha256 first."""
     if not DIGEST_RE.fullmatch(digest or ""):
-        raise Unverified(f"digest invalide : {digest!r}")
+        raise Unverified(f"invalid digest: {digest!r}")
     if not COMMIT_RE.fullmatch(commit or ""):
-        raise Unverified(f"commit invalide : {commit!r}")
+        raise Unverified(f"invalid commit: {commit!r}")
     if not cosign_ok(cosign):
-        raise Unverified(f"cosign absent ou altéré ({cosign}) : il doit être {COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…")
+        raise Unverified(f"cosign missing or modified ({cosign}): expected {COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…")
     ref = f"{reference(image)}@{digest}"
     res = runner([str(cosign), *cosign_args("signature", ref, commit, slug)])
     if res.returncode != 0:
@@ -371,9 +371,9 @@ def verify(image: str, digest: str, commit: str, cosign: Path, slug: str = SOURC
     found = [d.get("critical") or {} for d in _lines(res.stdout)]
     signed = [(c.get("image") or {}).get("docker-manifest-digest") for c in found]
     if not signed or any(s != digest for s in signed):
-        raise Unverified("la signature ne porte pas sur ce digest")
+        raise Unverified("signature does not cover this digest")
     if not any(c.get("type") == SIGNATURE_TYPE for c in found):
-        raise Unverified("signature absente : seule une attestation porte sur ce digest")
+        raise Unverified("signature missing: only an attestation covers this digest")
     res = runner([str(cosign), *cosign_args("provenance", ref, commit, slug)])
     if res.returncode != 0:
         raise _cosign_failed(res, "provenance")
@@ -384,7 +384,7 @@ def verify(image: str, digest: str, commit: str, cosign: Path, slug: str = SOURC
         except (ValueError, TypeError):
             continue
     if not statements:
-        raise Unverified("aucune provenance lisible")
+        raise Unverified("no readable provenance")
     for st in statements:
         check_provenance(st, image, digest, commit, slug)
 
@@ -425,15 +425,16 @@ def key_der(pinned: str) -> bytes:
     the body of cosign.pub without its two PEM lines. Raises Unverified when it is not one."""
     text = (pinned or "").strip()
     if not text:
-        raise Unverified(f"aucune clé de l'attestation déclarée sur Imladris ({HARNESS_KEY_ENV} dans host.env)")
+        raise Unverified(f"no attestation key configured on Imladris ({HARNESS_KEY_ENV} in host.env)")
     if not _B64.fullmatch(text):
-        raise Unverified(f"{HARNESS_KEY_ENV} illisible dans host.env : la clé publique (base64 d'une ligne, sans les lignes PEM ; make harness-key la donne)")
+        raise Unverified(f"{HARNESS_KEY_ENV} unreadable in `host.env`: use the one-line base64 public key "
+                         "without PEM headers (from `make harness-key`)")
     try:
         der = base64.b64decode(text, validate=True)
     except (ValueError, TypeError):
-        raise Unverified(f"{HARNESS_KEY_ENV} illisible dans host.env : pas du base64") from None
+        raise Unverified(f"{HARNESS_KEY_ENV} unreadable in host.env: invalid base64") from None
     if der[:1] != b"\x30":
-        raise Unverified(f"{HARNESS_KEY_ENV} illisible dans host.env : pas une clé publique (DER)")
+        raise Unverified(f"{HARNESS_KEY_ENV} unreadable in host.env: invalid DER public key")
     return der
 
 
@@ -467,14 +468,14 @@ def bundle_refusal(bundle: Path) -> str:
     try:
         doc = json.loads(Path(bundle).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        return f"illisible ({e})"
+        return f"unreadable ({e})"
     vm = doc.get("verificationMaterial") if isinstance(doc, dict) else None
     if not isinstance(vm, dict) or not (vm.get("publicKey") or {}).get("hint"):
-        return "sans la clé qui l'a signé"
+        return "missing the signing key"
     if "certificate" in vm or "x509CertificateChain" in vm:
-        return "il porte un certificat"
+        return "contains a certificate"
     if vm.get("tlogEntries"):
-        return "il porte une entrée du journal de transparence"
+        return "contains a transparency log entry"
     return ""
 
 
@@ -484,9 +485,9 @@ def verify_blob(path: Path, bundle: Path, pinned: str, cosign: Path, runner: Run
     said; cosign is never asked without a key, a bundle and a cosign that is the pinned one."""
     der = key_der(pinned)
     if not Path(bundle).is_file():
-        raise Unverified(f"{Path(path).name} n'est pas signée ({Path(bundle).name} absent)")
+        raise Unverified(f"{Path(path).name} is unsigned ({Path(bundle).name} missing)")
     if not cosign_ok(cosign):
-        raise Unverified(f"cosign absent ou altéré ({cosign}) : il doit être {COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…")
+        raise Unverified(f"cosign missing or modified ({cosign}): expected {COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…")
     import tempfile
     with tempfile.TemporaryDirectory(prefix="harness-key-") as tmp:
         pub = Path(tmp) / "harness.pub"          # 0600 in a 0700 directory, gone with it
@@ -499,10 +500,10 @@ def verify_blob(path: Path, bundle: Path, pinned: str, cosign: Path, runner: Run
         return
     hint, want = _bundle_hint(bundle), key_hint(der)
     if hint and hint != want:
-        raise Unverified(f"{Path(path).name} signée d'une autre clé (empreinte {hint[:12]}…, épinglée "
+        raise Unverified(f"{Path(path).name} signed by a different key (fingerprint {hint[:12]}…, pinned "
                          f"{want[:12]}…)", _last(res))
-    raise Unverified(f"la signature de {Path(path).name} ne tient pas : elle ne couvre pas ce fichier, ou "
-                     "elle est illisible", _last(res))
+    raise Unverified(f"invalid signature for {Path(path).name}: it does not cover this file or "
+                     "it is unreadable", _last(res))
 
 
 # cosign reads the private key's passphrase from COSIGN_PASSWORD when it is set (and from stdin when
@@ -520,13 +521,13 @@ def sign_blob(path: Path, key: Path, cosign: Path, runner: Runner | None = None)
     COSIGN_PASSWORD), offline, the bundle written beside it — kept only if it holds no certificate
     and no log entry. Without --yes: a cosign that would send anything still asks first."""
     if not Path(path).is_file():
-        print(f"✗ {path} absent : make llm-compare … ATTEST=1 d'abord", file=sys.stderr)
+        print(f"✗ {path} missing: run `make llm-compare … ATTEST=1` first", file=sys.stderr)
         return 1
     if Path(key).is_symlink() or not Path(key).is_file():
-        print(f"✗ {key} absent (ou un lien) : make harness-key d'abord", file=sys.stderr)
+        print(f"✗ {key} missing or a symlink: run `make harness-key` first", file=sys.stderr)
         return 1
     if not cosign_ok(cosign):
-        print(f"✗ cosign absent ou altéré ({cosign}) : python3 scripts/published_image.py install-cosign",
+        print(f"✗ cosign missing or modified ({cosign}): run `python3 scripts/published_image.py install-cosign`",
               file=sys.stderr)
         return 1
     import tempfile
@@ -538,14 +539,14 @@ def sign_blob(path: Path, key: Path, cosign: Path, runner: Runner | None = None)
                 "--bundle", str(bundle), str(path)]
         res = (runner or (lambda a: subprocess.run(a, env=typed_env(), check=False)))(argv)
     if res.returncode != 0:
-        print(f"✗ cosign sign-blob a échoué (code {res.returncode}) : rien n'est signé", file=sys.stderr)
+        print(f"✗ `cosign sign-blob` failed (exit code {res.returncode}). Nothing signed", file=sys.stderr)
         return 1
     why = bundle_refusal(bundle)
     if why:
         bundle.unlink(missing_ok=True)
-        print(f"✗ le paquet de signature ne va pas dans le dépôt : {why} — retiré, rien n'est signé", file=sys.stderr)
+        print(f"✗ signature bundle cannot be committed: {why}. Bundle removed, nothing signed", file=sys.stderr)
         return 1
-    print(f"✓ {path} signée : {bundle} — à commiter avec elle, dans la PR du verrou")
+    print(f"✓ signed {path}: commit it with {bundle} in the lockfile PR")
     return 0
 
 
@@ -556,25 +557,25 @@ def generate_key(dest: Path, cosign: Path, run_in=None, tty: bool | None = None)
     hint."""
     dest = Path(dest)
     if not (sys.stdin.isatty() if tty is None else tty):
-        print("✗ pas de terminal : cosign lirait la phrase de passe sur l'entrée standard — lancer "
-              "make harness-key dans un terminal, et taper la phrase (vide, la clé n'est pas protégée)",
+        print("✗ terminal required: cosign would read the passphrase from standard input. Run "
+              "`make harness-key` in a terminal and type the passphrase (an empty passphrase leaves the key unprotected)",
               file=sys.stderr)
         return 1
     real = dest.resolve()
     if real == REPO.resolve() or REPO.resolve() in real.parents:
-        print(f"✗ {dest} est dans le dépôt : la clé privée n'y va jamais (le défaut : ~/.config/eregion/harness)",
+        print(f"✗ {dest} is inside the repository. Store the private key outside it (default: `~/.config/eregion/harness`)",
               file=sys.stderr)
         return 1
     if dest.is_symlink() or (dest.exists() and not dest.is_dir()):
-        print(f"✗ {dest} n'est pas un répertoire (un lien ?) : rien n'est écrit", file=sys.stderr)
+        print(f"✗ {dest} is not a directory or is a symlink. Nothing written", file=sys.stderr)
         return 1
     key, pub = dest / f"{KEY_PREFIX}.key", dest / f"{KEY_PREFIX}.pub"
     if os.path.lexists(key) or os.path.lexists(pub):
-        print(f"✗ {key} ou {pub} existe déjà : une clé n'est jamais remplacée ici (la retirer d'abord, puis "
-              "réépingler la nouvelle sur Imladris)", file=sys.stderr)
+        print(f"✗ {key} or {pub} already exists. Remove the existing key first, then "
+              "pin the new key on Imladris", file=sys.stderr)
         return 1
     if not cosign_ok(cosign):
-        print(f"✗ cosign absent ou altéré ({cosign}) : python3 scripts/published_image.py install-cosign",
+        print(f"✗ cosign missing or modified ({cosign}): run `python3 scripts/published_image.py install-cosign`",
               file=sys.stderr)
         return 1
     dest.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -582,37 +583,37 @@ def generate_key(dest: Path, cosign: Path, run_in=None, tty: bool | None = None)
     res = (run_in or (lambda a, cwd: subprocess.run(a, cwd=cwd, env=typed_env(), check=False)))(
         [str(cosign), "generate-key-pair", "--output-key-prefix", KEY_PREFIX], dest)
     if res.returncode != 0 or not key.is_file() or not pub.is_file():
-        print(f"✗ cosign generate-key-pair a échoué (code {res.returncode}) : aucune clé", file=sys.stderr)
+        print(f"✗ `cosign generate-key-pair` failed (exit code {res.returncode}). No key generated", file=sys.stderr)
         return 1
     os.chmod(key, 0o600)
     pinned = pinned_of_pem(pub.read_text(encoding="utf-8"))
-    print(f"✓ la paire de l'attestation : {key} (privée, chiffrée, 0600), {pub}")
-    print("  À épingler dans infra/glorfindel-host/host.env, puis make imladris-push :")
+    print(f"✓ attestation key pair: {key} (private, encrypted, 0600), {pub}")
+    print("  Pin this in `infra/glorfindel-host/host.env`, then run `make imladris-push`:")
     print(f"{HARNESS_KEY_ENV}={pinned}")
-    print(f"# empreinte : {key_hint(key_der(pinned))}")
+    print(f"# fingerprint: {key_hint(key_der(pinned))}")
     return 0
 
 
 def install_cosign(dest: Path) -> int:
     """cosign, downloaded once, kept only if its sha256 is the pinned one."""
     if cosign_ok(dest):
-        print(f"✓ {dest} : cosign {COSIGN_VERSION}, déjà là")
+        print(f"✓ {dest}: cosign {COSIGN_VERSION} already installed")
         return 0
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     try:
         body, _ = _open(COSIGN_URL, {}, COSIGN_MAX)
     except urllib.error.HTTPError as e:
-        print(f"✗ cosign : HTTP {e.code}", file=sys.stderr)
+        print(f"✗ cosign: HTTP {e.code}", file=sys.stderr)
         return 3
     if hashlib.sha256(body).hexdigest() != COSIGN_SHA256:
-        print(f"✗ cosign téléchargé : sha256 {hashlib.sha256(body).hexdigest()[:12]}…, pas {COSIGN_SHA256[:12]}… — "
-              "rien n'est installé", file=sys.stderr)
+        print(f"✗ downloaded cosign: sha256 {hashlib.sha256(body).hexdigest()[:12]}…, expected {COSIGN_SHA256[:12]}… — "
+              "nothing installed", file=sys.stderr)
         return 1
     tmp.write_bytes(body)
     tmp.chmod(0o755)
     os.replace(tmp, dest)
-    print(f"✓ {dest} : cosign {COSIGN_VERSION}, sha256 vérifié")
+    print(f"✓ {dest}: cosign {COSIGN_VERSION}, sha256 verified")
     return 0
 
 
@@ -625,17 +626,17 @@ def install_syft(dest: Path) -> int:
     try:
         body, _ = _open(SYFT_URL, {}, SYFT_MAX)
     except urllib.error.HTTPError as e:
-        print(f"✗ syft : HTTP {e.code}", file=sys.stderr)
+        print(f"✗ syft: HTTP {e.code}", file=sys.stderr)
         return 3
     got = hashlib.sha256(body).hexdigest()
     if got != SYFT_SHA256:
-        print(f"✗ syft téléchargé : sha256 {got[:12]}…, pas {SYFT_SHA256[:12]}… — rien n'est installé",
+        print(f"✗ downloaded syft: sha256 {got[:12]}…, expected {SYFT_SHA256[:12]}… — nothing installed",
               file=sys.stderr)
         return 1
     with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as tar:
         member = next((m for m in tar.getmembers() if m.name == "syft" and m.isfile()), None)
         if member is None:
-            print("✗ syft : pas de binaire « syft » dans l'archive — rien n'est installé", file=sys.stderr)
+            print("✗ syft: archive lacks the `syft` binary — nothing installed", file=sys.stderr)
             return 1
         binary = tar.extractfile(member).read()
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -643,7 +644,7 @@ def install_syft(dest: Path) -> int:
     tmp.write_bytes(binary)
     tmp.chmod(0o755)
     os.replace(tmp, dest)
-    print(f"✓ {dest} : syft {SYFT_VERSION}, archive au sha256 vérifié")
+    print(f"✓ {dest}: syft {SYFT_VERSION}, archive sha256 verified")
     return 0
 
 
@@ -662,7 +663,7 @@ def pull(image: str, digest: str, name: str, commit: str, version: str = "", run
     ref = f"{reference(image)}@{digest}"
     res = runner(["docker", "pull", "-q", ref])
     if res.returncode != 0:
-        raise Unavailable(f"docker pull {digest[:19]}… en échec (code {res.returncode})", _last(res))
+        raise Unavailable(f"`docker pull` failed for {digest[:19]}… (exit code {res.returncode})", _last(res))
     runner(["docker", "tag", ref, name])
     runner(["docker", "image", "rm", ref])
     ver, rev = labels(name, runner)
@@ -671,8 +672,8 @@ def pull(image: str, digest: str, name: str, commit: str, version: str = "", run
         # The labels are quoted only when they are what a label of ours looks like.
         said_ver = ver if re.fullmatch(r"v?[0-9A-Za-z._-]{1,40}", ver) else "?"
         said_rev = rev[:12] if COMMIT_RE.fullmatch(rev) else "?"
-        raise Unverified(f"l'image dit {said_ver} ({said_rev}), pas {version or '…'} ({commit[:12]})",
-                         f"étiquettes : {ver!r} {rev!r}"[:400])
+        raise Unverified(f"image reports {said_ver} ({said_rev}), expected {version or '…'} ({commit[:12]})",
+                         f"labels: {ver!r} {rev!r}"[:400])
 
 
 # ── OI1: the archive, built from the registry's blobs ────────────────────────────────
@@ -700,17 +701,17 @@ _OPENER = urllib.request.build_opener(_NoAuthElsewhere)
 def _descriptor(desc, what: str, types: set, limit: int) -> tuple[str, int]:
     """A descriptor of the manifest: its digest, its size — a media type expected, a size bounded."""
     if not isinstance(desc, dict):
-        raise Unverified(f"manifeste illisible : {what}")
+        raise Unverified(f"unreadable manifest: {what}")
     digest, size, mtype = str(desc.get("digest") or ""), desc.get("size"), str(desc.get("mediaType") or "")
     if not DIGEST_RE.fullmatch(digest):
-        raise Unverified(f"{what} sans digest sha256 lisible")
+        raise Unverified(f"{what} has no readable sha256 digest")
     if mtype not in types:
         shown = mtype if re.fullmatch(r"[a-z0-9.+/-]{1,100}", mtype) else "?"
-        raise Unverified(f"{what} {digest[:19]}… : média inattendu ({shown})")
+        raise Unverified(f"{what} {digest[:19]}…: unexpected media type ({shown})")
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
-        raise Unverified(f"{what} {digest[:19]}… sans taille lisible")
+        raise Unverified(f"{what} {digest[:19]}… has no readable size")
     if size > limit:
-        raise Unverified(f"{what} {digest[:19]}… démesurée : {size} octets (au plus {limit})")
+        raise Unverified(f"{what} {digest[:19]}… exceeds size limit: {size} bytes (maximum {limit})")
     return digest, size
 
 
@@ -733,7 +734,7 @@ def blob(image: str, digest: str, size: int, dest: Path, token: Callable[[bool],
                         break
                     got += len(chunk)
                     if got > size:
-                        raise Unverified(f"blob {digest[:19]}… plus long que les {size} octets du manifeste")
+                        raise Unverified(f"blob {digest[:19]}… exceeds the manifest size of {size} bytes")
                     h.update(chunk)
                     f.write(chunk)
             break
@@ -742,22 +743,22 @@ def blob(image: str, digest: str, size: int, dest: Path, token: Callable[[bool],
             if e.code == 401 and not fresh:
                 continue
             if e.code == 404:
-                raise Unverified(f"blob {digest[:19]}… absent du registre") from None
+                raise Unverified(f"blob {digest[:19]}… missing from registry") from None
             if e.code in (401, 403):
-                raise Unverified(f"blob {digest[:19]}… illisible sans jeton (HTTP {e.code})") from None
-            raise Unavailable(f"registre : HTTP {e.code} pour le blob {digest[:19]}…") from None
+                raise Unverified(f"blob {digest[:19]}… cannot be read without a token (HTTP {e.code})") from None
+            raise Unavailable(f"registry: HTTP {e.code} for blob {digest[:19]}…") from None
         except Unverified:
             dest.unlink(missing_ok=True)
             raise
         except (urllib.error.URLError, OSError) as e:
             dest.unlink(missing_ok=True)
-            raise Unavailable(f"blob {digest[:19]}… interrompu : {type(e).__name__}") from None
+            raise Unavailable(f"blob {digest[:19]}… download interrupted: {type(e).__name__}") from None
     if got != size:
         dest.unlink(missing_ok=True)
-        raise Unverified(f"blob {digest[:19]}… de {got} octets, pas les {size} du manifeste")
+        raise Unverified(f"blob {digest[:19]}… has {got} bytes, expected {size} from the manifest")
     if "sha256:" + h.hexdigest() != digest:
         dest.unlink(missing_ok=True)
-        raise Unverified(f"blob {digest[:19]}… : son empreinte est sha256:{h.hexdigest()[:12]}…, pas la sienne")
+        raise Unverified(f"blob {digest[:19]}…: sha256:{h.hexdigest()[:12]}… does not match the expected digest")
 
 
 def _not_root(user: str) -> bool:
@@ -772,7 +773,7 @@ def _tag_names(tag: str) -> tuple[str, str]:
     """`name:tag` as docker's loader reads it in an OCI archive's index (docker save writes both)."""
     m = re.fullmatch(r"([a-z0-9][a-z0-9._-]{0,127}):([A-Za-z0-9_][A-Za-z0-9._-]{0,127})", tag or "")
     if not m:
-        raise Unverified(f"tag invalide : {tag!r}")
+        raise Unverified(f"invalid tag: {tag!r}")
     return f"docker.io/library/{tag}", m.group(2)
 
 
@@ -804,17 +805,17 @@ def build_archive(image: str, digest: str, commit: str, tag: str, out: Path, api
     mdigest, doc, raw, mtype = platform_manifest(image, digest, api)
     if mtype not in MANIFEST_TYPES:
         shown = mtype if re.fullmatch(r"[a-z0-9.+/-]{1,100}", mtype) else "?"
-        raise Unverified(f"manifeste {mdigest[:19]}… : média inattendu ({shown or 'aucun'})")
+        raise Unverified(f"manifest {mdigest[:19]}…: unexpected media type ({shown or 'none'})")
     cdigest, csize = _descriptor(doc.get("config"), "configuration", CONFIG_TYPES, CONFIG_MAX)
     layers = doc.get("layers")
     if not isinstance(layers, list) or not layers or len(layers) > LAYERS_MAX:
-        raise Unverified(f"manifeste {mdigest[:19]}… : {len(layers) if isinstance(layers, list) else 'aucune'} "
-                         f"couches (de 1 à {LAYERS_MAX})")
-    descs = [_descriptor(d, "couche", LAYER_TYPES, LAYER_MAX) for d in layers]
+        raise Unverified(f"manifest {mdigest[:19]}…: {len(layers) if isinstance(layers, list) else 'none'} "
+                         f"layers (expected 1 to {LAYERS_MAX})")
+    descs = [_descriptor(d, "layer", LAYER_TYPES, LAYER_MAX) for d in layers]
     if sum(s for _, s in descs) > IMAGE_MAX:
-        raise Unverified(f"image démesurée : {sum(s for _, s in descs)} octets de couches (au plus {IMAGE_MAX})")
+        raise Unverified(f"image layers exceed size limit: {sum(s for _, s in descs)} bytes (maximum {IMAGE_MAX})")
     if len({d for d, _ in descs}) != len(descs) or cdigest in {d for d, _ in descs}:
-        raise Unverified(f"manifeste {mdigest[:19]}… : un blob nommé deux fois")
+        raise Unverified(f"manifest {mdigest[:19]}…: duplicate blob")
     out.mkdir(parents=True, exist_ok=True)
     final, part, scratch = out / "image.tar", out / "image.tar.part", out / "blob.part"
     for p in (final, out / "expect.json"):
@@ -831,24 +832,24 @@ def build_archive(image: str, digest: str, commit: str, tag: str, out: Path, api
         try:
             config = json.loads(scratch.read_bytes())
         except ValueError:
-            raise Unverified(f"configuration {cdigest[:19]}… illisible") from None
+            raise Unverified(f"configuration {cdigest[:19]}… is unreadable") from None
         if not isinstance(config, dict) or not isinstance(config.get("config") or {}, dict):
-            raise Unverified(f"configuration {cdigest[:19]}… illisible")
+            raise Unverified(f"configuration {cdigest[:19]}… is unreadable")
         cfg = config.get("config") or {}
         diff_ids = (config.get("rootfs") or {}).get("diff_ids") if isinstance(config.get("rootfs"), dict) else None
         if (not isinstance(diff_ids, list) or len(diff_ids) != len(descs)
                 or not all(isinstance(x, str) and DIGEST_RE.fullmatch(x) for x in diff_ids)):
-            raise Unverified(f"configuration {cdigest[:19]}… : ses couches ne sont pas celles du manifeste")
+            raise Unverified(f"configuration {cdigest[:19]}…: layers differ from the manifest")
         if (config.get("os"), config.get("architecture")) != ("linux", "amd64"):
-            raise Unverified(f"configuration {cdigest[:19]}… : pas une image linux/amd64")
+            raise Unverified(f"configuration {cdigest[:19]}…: expected a linux/amd64 image")
         labels_ = cfg.get("Labels") if isinstance(cfg.get("Labels"), dict) else {}
         rev = str(labels_.get("org.opencontainers.image.revision") or "")
         if rev != commit:
             said = rev[:12] if COMMIT_RE.fullmatch(rev) else "?"
-            raise Unverified(f"la configuration dit le commit {said}, pas {commit[:12]}", f"étiquette : {rev!r}"[:400])
+            raise Unverified(f"configuration reports commit {said}, expected {commit[:12]}", f"label: {rev!r}"[:400])
         user = cfg.get("User") if isinstance(cfg.get("User"), str) else ""
         if not _not_root(user):
-            raise Unverified("l'image tourne en root : refusée (les injecteurs, jamais root)")
+            raise Unverified("image refused: injectors must run as a non-root user")
         with tarfile.open(part, "w") as tar:
             _member(tar, f"blobs/sha256/{mdigest.split(':', 1)[1]}", raw)
             _member(tar, f"blobs/sha256/{cdigest.split(':', 1)[1]}", path=scratch)
@@ -886,10 +887,10 @@ def check_loaded(expect: dict, inspected: str, digest: str) -> None:
     are unpacked or not, docker's inspect does not say it: the control run of make orodruin-push,
     after this and before the tag, proves them (OI2, #490)."""
     if expect.get("digest") != digest or not DIGEST_RE.fullmatch(digest or ""):
-        raise Unverified(f"l'attendu n'est pas celui de {digest[:19]}…")
+        raise Unverified(f"expected image data does not match {digest[:19]}…")
     ids_ = expect.get("ids") or []
     if not ids_ or not all(isinstance(x, str) and DIGEST_RE.fullmatch(x) for x in ids_):
-        raise Unverified("l'attendu est illisible")
+        raise Unverified("expected image data is unreadable")
     try:
         doc = json.loads(inspected or "")
     except ValueError:
@@ -897,42 +898,42 @@ def check_loaded(expect: dict, inspected: str, digest: str) -> None:
     if isinstance(doc, list) and len(doc) == 1:
         doc = doc[0]
     if not isinstance(doc, dict) or not doc:
-        raise Unverified("l'image arrivée ne se relit pas (docker image inspect) : sa configuration ou ses "
-                         "couches manquent")
+        raise Unverified("loaded image could not be inspected with `docker image inspect`: configuration or layers "
+                         "missing")
     got = str(doc.get("Id") or "").strip()
     if got not in ids_:
         shown = got[:19] if DIGEST_RE.fullmatch(got) else "?"
-        raise Unverified(f"l'image chargée ({shown}…) n'est pas {digest[:19]}…")
+        raise Unverified(f"loaded image ({shown}…) does not match {digest[:19]}…")
     cfg = doc.get("Config") if isinstance(doc.get("Config"), dict) else {}
     layers = (doc.get("RootFS") or {}).get("Layers") if isinstance(doc.get("RootFS"), dict) else None
     wrong = []
     if layers != expect.get("diff_ids"):
-        wrong.append("ses couches")
+        wrong.append("layers")
     if (cfg.get("User") or "") != expect.get("user"):
-        wrong.append("son utilisateur")
+        wrong.append("user")
     if (doc.get("Os"), doc.get("Architecture")) != (expect.get("os"), expect.get("architecture")):
-        wrong.append("sa plateforme")
+        wrong.append("platform")
     labels_ = cfg.get("Labels") if isinstance(cfg.get("Labels"), dict) else {}
     if (labels_.get("org.opencontainers.image.revision") or "") != expect.get("commit"):
-        wrong.append("son commit")
+        wrong.append("commit")
     if wrong:
-        raise Unverified(f"l'image chargée n'est pas celle du manifeste prouvé : {', '.join(wrong)}")
+        raise Unverified(f"loaded image differs from the verified manifest: {', '.join(wrong)}")
 
 
 def commit_of(ref: str, runner: Runner = run) -> str:
     """A tag or a commit id of origin/main, as a full commit (a branch moves: refused)."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", ref or ""):
-        raise Unverified(f"référence invalide : {ref!r} (un tag ou un commit)")
+        raise Unverified(f"invalid reference: {ref!r} (expected a tag or commit)")
     res = runner(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"refs/tags/{ref}^{{commit}}"])
     commit = res.stdout.strip() if res.returncode == 0 else ""
     if not commit and re.fullmatch(r"[0-9a-f]{7,40}", ref):
         res = runner(["git", "-C", str(REPO), "rev-parse", "-q", "--verify", f"{ref}^{{commit}}"])
         commit = res.stdout.strip() if res.returncode == 0 and res.stdout.strip().startswith(ref) else ""
     if not COMMIT_RE.fullmatch(commit):
-        raise Unverified(f"« {ref} » n'est ni un tag ni un commit connu (git fetch --tags ?)")
+        raise Unverified(f"`{ref}` is an unknown tag or commit (try `git fetch --tags`)")
     on_main = runner(["git", "-C", str(REPO), "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"])
     if on_main.returncode != 0:
-        raise Unverified(f"« {ref} » ({commit[:12]}) n'est pas sur origin/main : seul main est publié")
+        raise Unverified(f"`{ref}` ({commit[:12]}) is outside `origin/main`. Only `main` is published")
     return commit
 
 
@@ -941,7 +942,7 @@ def release_tags(runner: Runner = run) -> list[str]:
     res = runner(["git", "-C", str(REPO), "tag", "-l", "v*", "--sort=-v:refname"])
     tags = [t for t in (res.stdout.split() if res.returncode == 0 else []) if REF_RE.fullmatch(t)]
     if not tags:
-        raise Unverified("aucun tag v* : préciser REF=<tag ou commit>")
+        raise Unverified("no `v*` tags: set `REF=<tag or commit>`")
     return tags
 
 
@@ -961,11 +962,11 @@ def latest_verified(image: str, cosign: Path, runner: Runner = run, tries: int =
             digest = resolve(image, commit)
             verify(image, digest, commit, cosign, runner=runner)
         except Unverified as e:
-            print(f"  ⚠ {tag} écartée : {e}", file=sys.stderr)
+            print(f"  ⚠ {tag} skipped: {e}", file=sys.stderr)
             continue
         return tag, commit, digest
-    raise Unverified(f"aucune des {min(len(tags), tries)} plus hautes releases n'a d'image publiée vérifiée "
-                     "(ci-dessus) : préciser REF=<tag ou commit>")
+    raise Unverified(f"none of the {min(len(tags), tries)} highest releases has a verified published image "
+                     "(see above): set `REF=<tag or commit>`")
 
 
 def proven(image: str, ref: str, cosign: Path, runner: Runner = run) -> tuple[str, str, str]:
@@ -973,7 +974,7 @@ def proven(image: str, ref: str, cosign: Path, runner: Runner = run) -> tuple[st
     publishing workflow at that commit: (ref, commit, digest). The deployment by hand of Imladris
     builds only that commit (deploy.sh refuses another)."""
     if not ref:
-        raise Unverified("REF exigée : un tag ou un commit de main, dont l'image publiée est vérifiée")
+        raise Unverified("`REF` required: use a tag or commit on `main` with a verified published image")
     commit = commit_of(ref, runner)
     digest = resolve(image, commit)
     verify(image, digest, commit, cosign, runner=runner)
@@ -1018,8 +1019,8 @@ def read_floor(path: Path | None = None) -> dict:
     except (OSError, ValueError):
         doc = None
     if not (isinstance(doc, dict) and semver(str(doc.get("tag") or "")) and COMMIT_RE.fullmatch(str(doc.get("commit") or ""))):
-        raise Unverified(f"le plancher d'Orodruin de ce poste ({path}) est illisible : rien n'est décidé — le "
-                         "réparer (« {\"tag\": \"vX.Y.Z\", \"commit\": \"<40 chiffres>\"} »), ou le retirer")
+        raise Unverified(f"this workstation's Orodruin floor ({path}) is unreadable. No decision made. "
+                         "Repair it (`{\"tag\": \"vX.Y.Z\", \"commit\": \"<40 hex digits>\"}`), or remove it")
     return {"tag": doc["tag"], "commit": doc["commit"]}
 
 
@@ -1046,12 +1047,12 @@ def service_mark(marker: str | None, revision: str | None, runner: Runner = run)
     m = VERIFIED_MARK.fullmatch(marker or "")
     if not m or (revision is not None and revision != m.group(1)):
         return []
-    return [(tag_of(m.group(1), runner), m.group(1), "en service sur Orodruin")]
+    return [(tag_of(m.group(1), runner), m.group(1), "running on Orodruin")]
 
 
 def memory_mark(path: Path | None = None) -> list[tuple[str, str, str]]:
     floor = read_floor(path)
-    return [(floor["tag"], floor["commit"], "déjà poussée et vérifiée depuis ce poste")] if floor else []
+    return [(floor["tag"], floor["commit"], "already pushed and verified from this workstation")] if floor else []
 
 
 def below_floor(release: str, rcommit: str, marks: list[tuple[str, str, str]], runner: Runner = run) -> str:
@@ -1061,14 +1062,14 @@ def below_floor(release: str, rcommit: str, marks: list[tuple[str, str, str]], r
     for tag, commit, what in marks:
         theirs = semver(tag)
         if mine and theirs and mine < theirs:
-            return f"{release} est plus ancienne que {tag}, {what}"
+            return f"{release} is older than {tag}, {what}"
         if commit and commit != rcommit:
             known = runner(["git", "-C", str(REPO), "cat-file", "-e", f"{commit}^{{commit}}"])
             if known.returncode != 0:
-                raise Unverified(f"l'ordre de {release} et de {tag or commit[:12]} ({what}) ne se lit pas : "
-                                 f"{commit[:12]} est inconnu ici — git fetch origin, ou ROLLBACK=1 pour passer outre")
+                raise Unverified(f"cannot determine the order of {release} and {tag or commit[:12]} ({what}): "
+                                 f"{commit[:12]} is unknown here. Run `git fetch origin` or set `ROLLBACK=1` to proceed")
             if _ancestor(rcommit, commit, runner):
-                return f"le commit de {release} ({rcommit[:12]}) précède {tag or commit[:12]}, {what}"
+                return f"the commit for {release} ({rcommit[:12]}) precedes {tag or commit[:12]}, {what}"
     return ""
 
 
@@ -1079,12 +1080,12 @@ def floor_held(release: str, rcommit: str, marks: list, rollback: bool, runner: 
     except Unverified:
         if not rollback:
             raise
-        why = "son ordre ne se lit pas"
+        why = "release order could not be determined"
     if why and not rollback:
-        raise Unverified(f"{why} : jamais de retour arrière sans qu'on le demande — make orodruin-push "
-                         f"REF={release} ROLLBACK=1")
+        raise Unverified(f"{why}. Request a rollback explicitly with `make orodruin-push "
+                         f"REF={release} ROLLBACK=1`")
     if why:
-        print(f"  ↩ retour arrière demandé (ROLLBACK=1) : {why}", file=sys.stderr)
+        print(f"  ↩ rollback requested (ROLLBACK=1): {why}", file=sys.stderr)
 
 
 # ── OI3 (#522): the image in service on Orodruin, against the latest release ───────────────────
@@ -1107,7 +1108,7 @@ def _ancestor(a: str, b: str, runner: Runner = run) -> bool:
     """`a` in the history of `b` (git merge-base --is-ancestor: 0 yes, 1 no, else unreadable)."""
     res = runner(["git", "-C", str(REPO), "merge-base", "--is-ancestor", a, b])
     if res.returncode not in (0, 1):
-        raise Unverified(f"git ne compare pas {a[:12]} et {b[:12]} (code {res.returncode})", _last(res))
+        raise Unverified(f"git could not compare {a[:12]} and {b[:12]} (exit code {res.returncode})", _last(res))
     return res.returncode == 0
 
 
@@ -1120,7 +1121,7 @@ def version_of(commit: str, runner: Runner = run) -> str:
         return f"{tags[0]} ({commit[:12]})"
     res = runner(["git", "-C", str(REPO), "describe", "--tags", "--abbrev=0", "--match", "v*", commit])
     after = res.stdout.strip() if res.returncode == 0 else ""
-    return f"{commit[:12]} (après {after})" if REF_RE.fullmatch(after) else commit[:12]
+    return f"{commit[:12]} (after {after})" if REF_RE.fullmatch(after) else commit[:12]
 
 
 def labelled(line: str) -> str:
@@ -1142,45 +1143,45 @@ def image_age(marker: str | None, ref: str = "", image: bool = True, revision: s
     commit is unreadable (a dev build loaded over it, its marker never written). Raises Unverified
     when the release, or the image's commit, cannot be read here — nothing is decided."""
     if not ref and not latest:
-        raise Unverified("aucune release vérifiée à comparer : préciser REF=<tag ou commit>")
+        raise Unverified("no verified release to compare: set `REF=<tag or commit>`")
     release = ref or latest[0]
     if not REF_RE.fullmatch(release):
-        raise Unverified(f"release illisible : {release[:40]!r}")
+        raise Unverified(f"unreadable release: {release[:40]!r}")
     rcommit = commit_of(release, runner)
     floor_held(release, rcommit, marks or [], rollback, runner)
-    named = f"{'dernière release' if not ref else 'release visée'} {release} ({rcommit[:12]})"
+    named = f"{'latest release' if not ref else 'target release'} {release} ({rcommit[:12]})"
     out = {"release": release, "release_commit": rcommit}
     verified = VERIFIED_MARK.fullmatch(marker or "")
     dev = DEV_MARK.fullmatch(marker or "")
     if not image:
-        return {**out, "state": "absent", "said": f"aucune image eregion-annatar:orodruin sur Orodruin, {named}"}
+        return {**out, "state": "absent", "said": f"no `eregion-annatar:orodruin` image on Orodruin, {named}"}
     if marker is None:
         return {**out, "state": "absent",
-                "said": f"image sans ~/.eregion-image (un envoi coupé ?), {named}"}
+                "said": f"image without `~/.eregion-image` (interrupted transfer?), {named}"}
     if dev:
         return {**out, "state": "dev",
-                "said": f"image dev {dev.group(1)[:12]}, construite sur un poste, non vérifiée "
-                        f"(make orodruin-push-dev), {named}"}
+                "said": f"image dev {dev.group(1)[:12]}, built on a workstation, unverified "
+                        f"(`make orodruin-push-dev`), {named}"}
     if not verified:
-        return {**out, "state": "unreadable", "said": f"~/.eregion-image illisible, {named}"}
+        return {**out, "state": "unreadable", "said": f"unreadable `~/.eregion-image`, {named}"}
     commit = verified.group(1)
     if revision is not None and revision != commit:
-        said = revision[:12] if revision else "aucun commit"
+        said = revision[:12] if revision else "no commit"
         return {**out, "state": "unreadable",
-                "said": f"~/.eregion-image dit {commit[:12]}, le tag eregion-annatar:orodruin {said} : "
-                        f"illisible, {named}"}
+                "said": f"`~/.eregion-image` reports {commit[:12]}, the `eregion-annatar:orodruin` tag reports {said}: "
+                        f"unreadable, {named}"}
     if commit == rcommit:
-        return {**out, "state": "equal", "said": f"image {version_of(commit, runner)}, {named} : à jour"}
+        return {**out, "state": "equal", "said": f"image {version_of(commit, runner)}, {named}: up to date"}
     known = runner(["git", "-C", str(REPO), "cat-file", "-e", f"{commit}^{{commit}}"])
     if known.returncode != 0:
-        raise Unverified(f"le commit de l'image en service ({commit[:12]}) est inconnu ici : git fetch origin, "
-                         f"ou make orodruin-push REF={release} ROLLBACK=1 pour la remplacer")
+        raise Unverified(f"the running image's commit ({commit[:12]}) is unknown here: run `git fetch origin`, "
+                         f"or run `make orodruin-push REF={release} ROLLBACK=1` to replace it")
     said = f"image {version_of(commit, runner)}, {named}"
     if _ancestor(commit, rcommit, runner):
-        return {**out, "state": "older", "said": f"{said} : plus ancienne"}
+        return {**out, "state": "older", "said": f"{said}: older"}
     if _ancestor(rcommit, commit, runner):
-        return {**out, "state": "newer", "said": f"{said} : plus récente"}
-    return {**out, "state": "diverged", "said": f"{said} : ni plus ancienne ni plus récente (hors de son histoire)"}
+        return {**out, "state": "newer", "said": f"{said}: newer"}
+    return {**out, "state": "diverged", "said": f"{said}: diverged (outside its history)"}
 
 
 # ── the workflow's side ─────────────────────────────────────────────────────────────
@@ -1194,7 +1195,7 @@ def project_version(pyproject: Path = REPO / "pyproject.toml") -> str:
 
 def meta(image: str, commit: str) -> dict:
     if not COMMIT_RE.fullmatch(commit or ""):
-        raise Unverified(f"commit invalide : {commit!r}")
+        raise Unverified(f"invalid commit: {commit!r}")
     return {"name": reference(image), "ref": f"{reference(image)}:{commit_tag(commit)}",
             "version": f"v{project_version()}", "uid": str(UID), "gid": str(GID)}
 
@@ -1204,7 +1205,7 @@ def pushed(image: str, ref: str, runner: Runner = run) -> str:
     the image checked before, under that digest."""
     res = runner(["docker", "push", "-q", ref])
     if res.returncode != 0:
-        raise Unavailable(f"docker push en échec (code {res.returncode})", _last(res))
+        raise Unavailable(f"`docker push` failed (exit code {res.returncode})", _last(res))
     res = runner(["docker", "image", "inspect", "-f", "{{json .RepoDigests}}", ref])
     try:
         digests = json.loads(res.stdout) if res.returncode == 0 else []
@@ -1212,7 +1213,7 @@ def pushed(image: str, ref: str, runner: Runner = run) -> str:
         digests = []
     found = {d.split("@", 1)[1] for d in digests or [] if isinstance(d, str) and d.startswith(reference(image) + "@")}
     if len(found) != 1 or not DIGEST_RE.fullmatch(next(iter(found))):
-        raise Unverified(f"digest poussé illisible : {digests!r}")
+        raise Unverified(f"unreadable pushed digest: {digests!r}")
     return found.pop()
 
 
@@ -1282,12 +1283,12 @@ def main(argv: list | None = None, runner: Runner = run) -> int:
         if a.cmd == "verify-blob":
             pub = Path(a.pub or harness_key_dir() / f"{KEY_PREFIX}.pub")
             if not a.pinned and not pub.is_file():
-                print(f"✗ aucune clé à vérifier : {pub} absent — make harness-key, ou PINNED=<la valeur de "
-                      f"{HARNESS_KEY_ENV} dans host.env> (make harness-verify PINNED=…)", file=sys.stderr)
+                print(f"✗ no key to verify: {pub} missing. Run `make harness-key` or set `PINNED=<value of "
+                      f"{HARNESS_KEY_ENV} in host.env>` with `make harness-verify PINNED=…`", file=sys.stderr)
                 return 1
             pinned = a.pinned or pinned_of_pem(pub.read_text())
             verify_blob(Path(a.image), bundle_of(Path(a.image)), pinned, cosign, runner)
-            print(f"✓ {a.image} : signée par la clé {key_hint(key_der(pinned))[:12]}…, la signature couvre ce fichier")
+            print(f"✓ {a.image}: signature from key {key_hint(key_der(pinned))[:12]}… covers this file")
             return 0
         if a.cmd == "install-cosign":
             return install_cosign(Path(a.image) if a.image else cosign)
@@ -1296,29 +1297,29 @@ def main(argv: list | None = None, runner: Runner = run) -> int:
                 p.error("install-syft DEST")
             return install_syft(Path(a.image))
         if a.image not in NAMES:
-            p.error(f"image : {', '.join(NAMES)}")
+            p.error(f"image: {', '.join(NAMES)}")
         if a.cmd == "resolve":
             print(resolve(a.image, a.commit))
         elif a.cmd == "verify":
             digest = a.digest or resolve(a.image, a.commit)
             verify(a.image, digest, a.commit, cosign, runner=runner)
-            print(f"✓ {reference(a.image)}@{digest} : signée et attestée par {WORKFLOW} sur main, au commit {a.commit[:12]}")
+            print(f"✓ {reference(a.image)}@{digest}: signed and attested by {WORKFLOW} on main at commit {a.commit[:12]}")
         elif a.cmd == "proven":
             if a.fetch:
                 res = runner(["git", "-C", str(REPO), "fetch", "-q", "--tags", "origin"])
                 if res.returncode != 0:
-                    raise Unavailable(f"git fetch en échec (code {res.returncode}) : la référence ne se relit pas",
+                    raise Unavailable(f"`git fetch` failed (exit code {res.returncode}): cannot read the reference",
                                       _last(res))
             ref, commit, digest = proven(a.image, a.ref, cosign, runner)
-            print(f"✓ {reference(a.image)}@{digest[:19]}… : {ref} ({commit[:12]}), signée et attestée par "
-                  f"{WORKFLOW} sur main, à ce commit", file=sys.stderr)
+            print(f"✓ {reference(a.image)}@{digest[:19]}…: {ref} ({commit[:12]}), signed and attested by "
+                  f"{WORKFLOW} on main at that commit", file=sys.stderr)
             _output({"ref": ref, "commit": commit, "digest": digest})
         elif a.cmd == "raise-floor":
             if not COMMIT_RE.fullmatch(a.commit) or not REF_RE.fullmatch(a.ref):
                 p.error("raise-floor IMAGE --ref R --commit C")
             floor = raise_floor(a.ref, a.commit, runner=runner)
-            said = f"{floor['tag']} ({floor['commit'][:12]})" if floor else "aucun (une référence sans version)"
-            print(f"  plancher d'Orodruin sur ce poste : {said} ({floor_file()})", file=sys.stderr)
+            said = f"{floor['tag']} ({floor['commit'][:12]})" if floor else "none (reference without a version)"
+            print(f"  Orodruin floor on this workstation: {said} ({floor_file()})", file=sys.stderr)
         elif a.cmd == "fetch":
             ref, commit, digest = (a.ref, commit_of(a.ref, runner), "") if a.ref else latest_verified(a.image, cosign, runner)
             if not digest:
@@ -1339,8 +1340,8 @@ def main(argv: list | None = None, runner: Runner = run) -> int:
                 digest = resolve(a.image, commit)
                 verify(a.image, digest, commit, cosign, runner=runner)
             expect = build_archive(a.image, digest, commit, a.tag, Path(a.out))
-            print(f"✓ archive de {reference(a.image)}@{digest[:19]}… : son manifeste, sa configuration et ses "
-                  f"{len(expect['diff_ids'])} couches, chacun vérifié par son sha256", file=sys.stderr)
+            print(f"✓ archive for {reference(a.image)}@{digest[:19]}…: manifest, configuration and "
+                  f"{len(expect['diff_ids'])} layers, each verified by its sha256", file=sys.stderr)
             _output({"ref": ref, "commit": commit, "digest": digest})
         elif a.cmd == "loaded":
             if not a.expect_file or not a.inspect:
@@ -1350,13 +1351,13 @@ def main(argv: list | None = None, runner: Runner = run) -> int:
             except (OSError, ValueError):
                 expect = None
             if not isinstance(expect, dict):
-                raise Unverified("attendu illisible (expect.json)")
+                raise Unverified("expected image data is unreadable (`expect.json`)")
             try:
                 inspected = sys.stdin.read() if a.inspect == "-" else Path(a.inspect).read_text(encoding="utf-8")
             except (OSError, ValueError):
                 inspected = ""
             check_loaded(expect, inspected, a.digest)
-            print(f"✓ l'image chargée est {reference(a.image)}@{a.digest} : son id, ses couches, son utilisateur")
+            print(f"✓ loaded image {reference(a.image)}@{a.digest}: ID, layers and user verified")
         elif a.cmd == "age":
             if bool(a.read) == a.no_image:
                 p.error("age IMAGE (--read F [--no-marker] | --no-image) [--ref REF]")
@@ -1374,7 +1375,7 @@ def main(argv: list | None = None, runner: Runner = run) -> int:
         print(f"✗ {e}" + (f"\n  {e.detail}" if e.detail else ""), file=sys.stderr)
         return 1
     except Unavailable as e:
-        print(f"✗ {e} — rien n'est prouvé, réessayer" + (f"\n  {e.detail}" if e.detail else ""), file=sys.stderr)
+        print(f"✗ {e} — verification incomplete, try again" + (f"\n  {e.detail}" if e.detail else ""), file=sys.stderr)
         return 3
     return 0
 

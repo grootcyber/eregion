@@ -6208,6 +6208,32 @@
    "doc": "docs/raisonnement.md"
   },
   {
+   "id": "s-sortie-anglais-imladris",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, Imladris first part: deployment, status, CD installation, SSH, host checks, the model probe, published-image verification and harness attestation",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1h"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
+   "id": "s-sortie-anglais-banc",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The product's output in English, bench compatibility: the preflight reads deployed and latest releases from Imladris in both languages",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1j"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
    "id": "s-sortie-anglais-scripts-operateur",
    "composant": "socle",
    "poste": "s-documenter",

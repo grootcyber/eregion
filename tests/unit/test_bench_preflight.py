@@ -246,14 +246,14 @@ def _world(tmp_path, *, point_age_h: float = 50, restore_role=None, staging_assi
     w.rules = [
         bw.rule("make", ["imladris-status"],
                 "== Azure\n  ✓ vm-celebrimbor-gondolin running\n"
-                f"== VM {bw.H0_IP}\n  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
-                "  ✓ watch    eregion-watch      running depuis 2026-11-09T08:00:00\n"
-                "  ✓ console  eregion-war-room   running depuis 2026-11-09T08:00:00\n"
-                "  ✓ bot      eregion-bot        running depuis 2026-11-09T08:00:00\n"
-                "  ✓ découverte : heartbeat 4 assets\n",
+                f"== VM {bw.H0_IP}\n  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
+                "  ✓ watch    eregion-watch      running since 2026-11-09T08:00:00\n"
+                "  ✓ console  eregion-war-room   running since 2026-11-09T08:00:00\n"
+                "  ✓ bot      eregion-bot        running since 2026-11-09T08:00:00\n"
+                "  ✓ discovery: heartbeat 4 assets\n",
                 err=f"  ✓ Clé d'hôte de {bw.H0_IP} vérifiée par son empreinte\n"),
         bw.rule("make", ["imladris-cd-status"],
-                "  tourne : v0.5.8 (0123456789ab), image sha256:00\n  dernière release : v0.5.8\n  timer : enabled\n"),
+                "  running: v0.5.8 (0123456789ab), image sha256:00\n  latest release: v0.5.8\n  timer : enabled\n"),
         bw.rule("make", ["orodruin-known"]),
         bw.rule("docker", ["ps", "--no-trunc", bp.PS_FORMAT],
                 "eregion-annatar-shell\teregion-annatar\t\t\"bash --init-file /root/.annatar/.bashrc\"\n"),
@@ -464,7 +464,7 @@ def test_a_local_watch_and_a_held_mode_are_failures(tmp_path, monkeypatch):
 def test_no_identifier_leaves_the_preflight(tmp_path, monkeypatch):
     w = _world(tmp_path)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              f"== VM {bw.H0_IP}\n  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
+                              f"== VM {bw.H0_IP}\n  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               "  ✓ bot      eregion-bot  running\n"
                               f"  ✗ sauvegarde {bw.VM} Failed par {bw.HUMAN_UPN} sur {bw.RID} ({bw.H0_OID}) "
@@ -484,11 +484,12 @@ def test_a_target_that_is_not_a_vm_name_is_refused_before_anything(tmp_path, mon
     assert code == 2 and w.calls() == [] and "TARGET invalide" in err
 
 
+@pytest.mark.parametrize("label", ["deployed reference:", "référence déployée :"])
 @pytest.mark.parametrize("ref,mark", [("✓", bs.OK), ("⚠", bs.WARN)])
-def test_the_deployed_reference_keeps_its_mark(tmp_path, monkeypatch, ref, mark):
+def test_the_deployed_reference_keeps_its_mark(tmp_path, monkeypatch, ref, mark, label):
     w = _world(tmp_path, point_age_h=3, staging_assigned=True)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              f"  {ref} référence déployée : v0.5.8 (0123456789ab)\n"
+                              f"  {ref} {label} v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               "  ✓ bot      eregion-bot  running\n"))
     _, out, _ = _preflight(w, arm_in_order(), monkeypatch)
@@ -501,13 +502,13 @@ _IN_ORDER = dict(point_age_h=3, staging_assigned=True,
                  restore_role=json.loads((ROOT / "infra/identities/glorfindel-restore.json").read_text())["Actions"])
 
 
-@pytest.mark.parametrize("said", ["console : pas de réponse", "console : jeton refusé, ou réponse inattendue"])
+@pytest.mark.parametrize("said", ["console: no response", "console: token rejected or unexpected response"])
 def test_a_silent_console_stops_the_run(tmp_path, monkeypatch, said):
     """The containers' lines are said apart; the console's own ✗ (no answer, its token refused) is not
     one of them: it stays a failure."""
     w = _world(tmp_path, **_IN_ORDER)
     w.rules.insert(0, bw.rule("make", ["imladris-status"],
-                              "  ✓ référence déployée : v0.5.8 (0123456789ab)\n"
+                              "  ✓ deployed reference: v0.5.8 (0123456789ab)\n"
                               "  ✓ watch    eregion-watch  running\n  ✓ console  eregion-war-room  running\n"
                               f"  ✓ bot      eregion-bot  running\n  ✗ {said}\n"))
     code, out, _ = _preflight(w, arm_in_order(), monkeypatch)
@@ -1106,3 +1107,42 @@ def test_the_creation_after_restores_not_proven_says_why(tmp_path, monkeypatch):
     (first,) = _lines_of(out, bs.FAIL, "restore d'abord : 1 Run Command sur la VM depuis sa création")
     assert "restore(s) non prouvé(s) en place" in first and "« Restore disks »" in first, first
     assert "propertyBag" in first
+
+
+@pytest.mark.parametrize("label,value", [
+    ("deployed reference:", "unreadable"),
+    ("référence déployée :", "illisible"),
+])
+def test_an_unreadable_deployed_reference_is_reported_once(monkeypatch, label, value):
+    text = f"  ✗ {label} {value}\n"
+    monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+    failures = [message for mark, message in bp.check_h0(None) if mark == bs.FAIL]
+    assert len(failures) == 2
+    assert value in failures[0]
+
+
+@pytest.mark.parametrize("label", ["running:", "tourne :"])
+def test_cd_running_reference_is_read_in_both_languages(monkeypatch, label):
+    text = f"  {label} v0.5.8 (0123456789ab)\n  timer : enabled\n"
+    monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+    [(mark, message)] = bp.check_cd(None)
+    assert mark == bs.OK
+    assert "v0.5.8" in message
+
+
+@pytest.mark.parametrize("label,missing", [
+    ("latest release:", ("unreadable", "none")),
+    ("dernière release :", ("illisible", "aucune")),
+])
+def test_cd_latest_release_is_read_in_both_languages(monkeypatch, label, missing):
+    def check(tag):
+        text = f"  running: v0.5.8\n  {label} {tag}\n  timer : enabled\n"
+        monkeypatch.setattr(bs, "run", lambda *args, **kwargs: bs.Result(0, text, ""))
+        [result] = bp.check_cd(None)
+        return result
+
+    mark, message = check("v0.5.9")
+    assert mark == bs.WARN
+    assert "v0.5.8" in message and "v0.5.9" in message
+    for value in ("v0.5.8", *missing):
+        assert check(value)[0] == bs.OK

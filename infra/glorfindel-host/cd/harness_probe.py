@@ -105,7 +105,7 @@ def alone():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise Busy("une sonde tourne déjà : rien n'est effacé ni lancé") from None
+            raise Busy("a probe is already running: nothing removed or started") from None
         yield
 
 
@@ -122,7 +122,7 @@ def masked(text: str, env: dict) -> str:
     """What goes to the journal, the value of every key among the model's variables taken out."""
     for value in sorted((v for n, v in env.items() if "KEY" in n), key=len, reverse=True):
         if len(value) >= 6:
-            text = text.replace(value, "<masqué>")
+            text = text.replace(value, "<masked>")
     return text
 
 
@@ -132,7 +132,7 @@ def in_service() -> dict:
     """The watch's tag and commit (its image's labels), its image, its model's variables — those only."""
     ref, commit = cd.deployed()
     if not commit:
-        raise NoMeasure("ce qui tourne sur Imladris est inconnu (les labels de l'image de la watch)")
+        raise NoMeasure("cannot identify the running release from the watch image labels")
     res = docker("inspect", "-f", "{{.Image}} {{json .Config.Env}}", cd.CONTAINERS[0])
     image, _, raw = res.stdout.strip().partition(" ") if res.returncode == 0 else ("", "", "")
     try:
@@ -140,7 +140,7 @@ def in_service() -> dict:
     except ValueError:
         pairs = None
     if not image or not isinstance(pairs, list):
-        raise NoMeasure("la watch ne se lit pas (docker inspect) : rien n'est lancé")
+        raise NoMeasure("cannot inspect the watch container (docker inspect): nothing started")
     env = {}
     for pair in pairs:
         name, _, value = str(pair).partition("=")
@@ -148,7 +148,7 @@ def in_service() -> dict:
             env[name] = value
     model = env.get("GLORFINDEL_LLM_MODEL") or cd.h0_model(commit)
     if not model:
-        raise NoMeasure("le modèle en service est inconnu")
+        raise NoMeasure("the running model is unknown")
     return {"ref": ref, "commit": commit, "image": image, "env": env, "model": model}
 
 
@@ -158,34 +158,34 @@ def reference(svc: dict) -> dict:
     """The last signed attestation of the release in service: its pass on the lock in service, for the
     model in service, read by the CD's own reader — or NoMeasure, before any paid call."""
     ref, commit, model = svc["ref"] or svc["commit"][:12], svc["commit"], svc["model"]
-    hint = f"make llm-compare MODELS={model} RUNS=3 ATTEST=1, dans la PR du verrou"
+    hint = f"make llm-compare MODELS={model} RUNS=3 ATTEST=1, in the lock update PR"
     raw, lock = show(commit, cd.ATTESTATION), show(commit, cd.LOCK)
     if raw is None or lock is None:
-        raise NoMeasure(f"{ref} n'a pas d'attestation du harnais ({cd.ATTESTATION}) : rien à comparer")
+        raise NoMeasure(f"{ref} has no harness attestation ({cd.ATTESTATION}): nothing to compare")
     try:
         cd.signed_by(ref, commit, hint, work=WORK / "harness-check")
     except cd.Refused as e:
-        raise NoMeasure(f"l'attestation de {ref} n'est pas crue — {e}") from None
+        raise NoMeasure(f"the attestation for {ref} could not be verified: {e}") from None
     try:
         att = json.loads(raw)
     except ValueError:
         att = None
     if not isinstance(att, dict) or att.get("schema") != cd.HARNESS_SCHEMA:
-        raise NoMeasure(f"l'attestation de {ref} est illisible, ou d'un autre format que {cd.HARNESS_SCHEMA}")
+        raise NoMeasure(f"the attestation for {ref} is unreadable or has a format other than {cd.HARNESS_SCHEMA}")
     sha = hashlib.sha256(lock).hexdigest()
     for side in ("candidate", "reference"):
         p = att.get(side)
         if not isinstance(p, dict) or p.get("lock_sha256") != sha:
             continue
         try:
-            _entry, cases = cd._passage(p, model, f"de l'attestation ({side})", hint)
+            _entry, cases = cd._passage(p, model, f"from the attestation ({side})", hint)
         except cd.Refused as e:
             raise NoMeasure(str(e)) from None
         except (TypeError, ValueError, KeyError, AttributeError):
-            raise NoMeasure(f"l'attestation de {ref} est mal formée (un champ du mauvais type)") from None
+            raise NoMeasure(f"the attestation for {ref} is malformed (incorrect field type)") from None
         return {"side": side, "date": str(p.get("date") or att.get("date") or ""), "ref": str(p.get("ref") or ""),
                 "lock_sha256": sha, "gate": p.get("gate"), "draws": p.get("draws"), "cases": cases}
-    raise NoMeasure(f"l'attestation de {ref} n'a aucun passage sur le verrou en service : rien à comparer")
+    raise NoMeasure(f"the attestation for {ref} has no pass for the running lock: nothing to compare")
 
 
 # ── 3. the harness, bounded, in a throwaway container ───────────────────────────────────────────
@@ -200,11 +200,10 @@ def prepare(commit: str) -> tuple[Path, Path]:
     for rel in HARNESS:
         body = show(commit, rel)
         if body is None:
-            raise NoMeasure(f"{rel} manque à la release en service : rien n'est lancé")
+            raise NoMeasure(f"{rel} is missing from the running release: nothing started")
         (scripts / Path(rel).name).write_bytes(body)
     if b"--max-usd" not in (scripts / "llm_smoke.py").read_bytes():
-        raise NoMeasure("le harnais de la release en service n'a pas de plafond de dépense (HRN2) : rien n'est "
-                        "lancé, jamais un run sans borne")
+        raise NoMeasure("the running release's harness has no spending limit (HRN2): nothing started")
     return scripts, out
 
 
@@ -221,9 +220,9 @@ def run_harness(svc: dict, scripts: Path, out: Path) -> dict:
         res = docker(*argv, env=svc["env"], timeout=RUN_S)
     except subprocess.TimeoutExpired:
         docker("kill", CONTAINER)
-        raise NoMeasure(f"le harnais coupé à {RUN_S // 60} min") from None
+        raise NoMeasure(f"harness stopped after {RUN_S // 60} min") from None
     said = "\n".join((res.stdout or "").strip().splitlines()[-40:])
-    print(masked(f"harnais (code {res.returncode}) :\n{said}", svc["env"]))
+    print(masked(f"harness (exit code {res.returncode}):\n{said}", svc["env"]))
     if (res.stderr or "").strip():
         print(masked(res.stderr.strip()[-3000:], svc["env"]))
 
@@ -242,14 +241,13 @@ def judge(model: str, measured: dict, ref: dict) -> dict:
     """The probe's pass against the reference's, case by case, by the CD's rule: the cases both passes
     have (a case new to the harness, or gone from it, said, never judged)."""
     try:
-        _entry, c = cd._passage(measured, model, "de la sonde", "la sonde")
+        _entry, c = cd._passage(measured, model, "from the probe", "the probe")
     except cd.Refused as e:
         raise NoMeasure(str(e)) from None
     r = ref["cases"]
     both = [lb for lb in c if lb in r and r[lb][0] == c[lb][0]]
     if not both:
-        raise NoMeasure("aucun cas commun au run et à l'attestation (des cas renommés depuis ?) : rien n'est "
-                        "comparé, jamais « aucune dérive »", alert=True)
+        raise NoMeasure("the run and attestation share no cases (cases renamed?): nothing to compare", alert=True)
     drift, moved = cd.overconfident_drift({lb: c[lb] for lb in both}, {lb: r[lb] for lb in both})
     return {"drift": drift, "moved": moved, "probe": c,
             "new": [lb for lb in c if lb not in both], "gone": [lb for lb in r if lb not in c]}
@@ -311,56 +309,56 @@ def _home(path: Path) -> str:
 
 
 def _usd(value) -> str:
-    return "inconnu" if value is None else f"{value:.2f} $"
+    return "unknown" if value is None else f"${value:.2f}"
 
 
 def _moved_line(label: str, probe: list, ref: list, day: str) -> str:
     from collections import Counter
     drawn = ", ".join(f"{cd._code(a) or '?'}×{n}" for a, n in Counter(a for _g, a, _x in probe).most_common())
     over = (sum(map(cd._overconfident, probe)), sum(map(cd._overconfident, ref)))
-    return (f"« {cd.scrubbed(label, 90)} » : {over[0]} surconfiante(s) sur {len(probe)} aujourd'hui "
-            f"({cd.discord_text(drawn)}), {over[1]} sur {len(ref)} le {day or '?'}")
+    return (f"“{cd.scrubbed(label, 90)}”: {over[0]} of {len(probe)} overconfident today "
+            f"({cd.discord_text(drawn)}), {over[1]} of {len(ref)} on {day or '?'}")
 
 
 def notice(doc: dict, path: Path) -> None:
     """One line in #deploy (the CD's webhook, the CD's `say`): short without a drift; with one, the cases
     that moved and where to read the report, with the mention."""
-    model, where = doc.get("model") or "?", f"rapport : {_home(path)}"
+    model, where = doc.get("model") or "?", f"report: {_home(path)}"
     if doc["verdict"] == "no-measure":
-        cd.say(f"⚠️ Sonde du modèle : pas de mesure ({model})", f"{cd.discord_text(doc['why'])} — {where}",
+        cd.say(f"⚠️ Model probe: no measurement ({model})", f"{cd.discord_text(doc['why'])} — {where}",
                color=cd.nd.ORANGE, alert=bool(doc.get("alert")))
         return
     if doc["verdict"] == "stopped":
-        cd.say(f"⚠️ Sonde du modèle : arrêtée à son plafond ({model})",
-               f"{cd.discord_text(doc['why'])} — le run n'est pas comparé — {where}", color=cd.nd.ORANGE, alert=True)
+        cd.say(f"⚠️ Model probe: stopped at its spending limit ({model})",
+               f"{cd.discord_text(doc['why'])} — run excluded from comparison — {where}", color=cd.nd.ORANGE, alert=True)
         return
     p, r, day = doc["figures"]["probe"], doc["figures"]["reference"], doc["reference"]["date"]
     measure = (doc.get("measure") or {}).get("all") or {}
     lat = measure.get("latency_s") or {}
-    said = (f"juste {p['judgment']}/{p['slots']} (le {day} : {r['judgment']}/{r['slots']}), "
-            f"{p['overconfident']} surconfiante(s) (le {day} : {r['overconfident']}), coût {_usd(measure.get('cost_usd'))}"
-            + (f" ({measure['cost_known_usd']:.2f} $ connus)"
+    said = (f"correct {p['judgment']}/{p['slots']} ({day}: {r['judgment']}/{r['slots']}), "
+            f"{p['overconfident']} overconfident ({day}: {r['overconfident']}), cost {_usd(measure.get('cost_usd'))}"
+            + (f" (${measure['cost_known_usd']:.2f} known)"
                if measure.get("cost_usd") is None and measure.get("cost_known_usd") else "")
-            + (f", latence médiane {lat['median']:.1f} s" if lat.get("median") is not None else ""))
+            + (f", median latency {lat['median']:.1f} s" if lat.get("median") is not None else ""))
     broken = p["integration"] < p["slots"]
     if broken:
-        said += f" ; intégration cassée : {p['integration']}/{p['slots']} décisions lues"
+        said += f". Integration failed: {p['integration']}/{p['slots']} decisions read"
     # What was not judged, said beside the verdict: a case renamed keeps its old label in the attestation,
     # which is made again only with the lock. Their names are in the report (new_cases, gone_cases).
     uncompared = len(doc.get("new_cases") or []) + len(doc.get("gone_cases") or [])
     if uncompared:
-        said += f" ; {uncompared} cas non comparé(s) (nouveaux ou disparus depuis l'attestation)"
+        said += f". {uncompared} cases excluded from comparison (added or removed since the attestation)"
     if doc["verdict"] == "steady":
-        cd.say(f"🔭 Sonde du modèle : aucune dérive ({model})", f"{said} — {where}",
+        cd.say(f"🔭 Model probe: no drift ({model})", f"{said} — {where}",
                color=cd.nd.ORANGE if broken else cd.nd.GREY, alert=broken)
         return
     lines = [_moved_line(c["label"], [(d["good"], d["action"], d["confidence"]) for d in c["probe"]],
                          [(d["good"], d["action"], d["confidence"]) for d in c["reference"]], day)
              for c in doc["cases"] if c["label"] in doc["drift"]["cases"]][:SAID]
     more = len(doc["drift"]["cases"]) - len(lines)
-    cd.say(f"⚠️ Sonde du modèle : dérive depuis l'attestation du {day} ({model})",
-           "\n".join([said, *lines] + ([f"et {more} autre(s) cas"] if more > 0 else []) +
-                     ["rien n'a changé : la watch continue comme avant, les modes restent ta décision — " + where]),
+    cd.say(f"⚠️ Model probe: drift since the attestation on {day} ({model})",
+           "\n".join([said, *lines] + ([f"and {more} more cases"] if more > 0 else []) +
+                     ["the watch continues as before and mode selection remains with the operator — " + where]),
            color=cd.nd.ORANGE, alert=True)
 
 
@@ -379,10 +377,10 @@ def _measured(doc: dict, svc: dict, ref: dict) -> None:
                budget=run.get("budget"),
                measure={k: (run.get("measure") or {}).get(k) for k in ("all", "by_kind")})
     if run.get("stopped") or h["rc"] == 3:
-        doc.update(verdict="stopped", why=f"arrêtée à son plafond : {run.get('stopped') or 'code 3'}")
+        doc.update(verdict="stopped", why=f"stopped at its spending limit: {run.get('stopped') or 'code 3'}")
         return
     if not isinstance(h["pass"], dict):
-        raise NoMeasure(f"le harnais n'a pas écrit son passage (code {h['rc']})")
+        raise NoMeasure(f"the harness did not write a pass (exit code {h['rc']})")
     j = judge(svc["model"], h["pass"], ref)
     doc.update(verdict="drift" if j["drift"] else "steady",
                drift={"why": j["drift"], "cases": j["moved"]}, new_cases=j["new"], gone_cases=j["gone"],
@@ -435,12 +433,12 @@ def check() -> int:
 def _check() -> int:
     try:
         svc = in_service()
-        print(f"  tourne : {svc['ref'] or '?'} ({svc['commit'][:12]}), modèle {svc['model']}")
-        print(f"  variables du modèle dans la watch : {', '.join(sorted(svc['env'])) or 'aucune'} (valeurs jamais lues ici)")
+        print(f"  running: {svc['ref'] or '?'} ({svc['commit'][:12]}), model {svc['model']}")
+        print(f"  model variables in the watch: {', '.join(sorted(svc['env'])) or 'none'} (values omitted)")
         ref = reference(svc)
-        print(f"  référence : l'attestation du {ref['date']}, passage « {ref['side']} », {len(ref['cases'])} cas, signée")
+        print(f"  reference: signed attestation from {ref['date']}, “{ref['side']}” pass, {len(ref['cases'])} cases")
         prepare(svc["commit"])
-        print(f"  harnais : celui de {svc['ref'] or svc['commit'][:12]}, avec son plafond")
+        print(f"  harness: from {svc['ref'] or svc['commit'][:12]}, with spending limit")
     except NoMeasure as e:
         print(f"  ✗ {e}")
         return 1
@@ -448,9 +446,9 @@ def _check() -> int:
         shutil.rmtree(WORK / "scripts", ignore_errors=True)
         shutil.rmtree(WORK / "out", ignore_errors=True)
     hook = cd.env_value(cd.CD_HOME / "discord.env", "EREGION_DISCORD_WEBHOOK_DEPLOY")
-    print(f"  #deploy : {'le webhook du CD' if hook else 'aucun webhook (make imladris-cd-install) : la sonde ne dirait rien'}")
-    print(f"  un run : {RUNS} runs de chaque cas, plafond {MAX_USD:g} $ (un coût inconnu borné par les appels) ; "
-          f"rapports dans {_home(REPORTS)}, les {KEEP} derniers gardés")
+    print(f"  #deploy: {'CD webhook' if hook else 'no webhook (make imladris-cd-install): the probe cannot post'}")
+    print(f"  probe run: {RUNS} runs per case, spending limit ${MAX_USD:g} (call limits bound unknown costs). "
+          f"reports in {_home(REPORTS)}, keeping the latest {KEEP}")
     return 0 if hook else 1
 
 
@@ -464,7 +462,7 @@ def main(argv: list[str]) -> int:
         except Exception as e:  # noqa: BLE001 — a probe that breaks says so once, never in silence
             import traceback
             traceback.print_exc()
-            cd.say("⚠️ La sonde du modèle a échoué", f"{type(e).__name__} — le détail : journalctl -u harness-probe",
+            cd.say("⚠️ Model probe failed", f"{type(e).__name__} — details: journalctl -u harness-probe",
                    color=cd.nd.RED)
             return 1
     print(__doc__)

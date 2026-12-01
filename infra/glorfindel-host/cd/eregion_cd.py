@@ -131,7 +131,7 @@ try:
     from chat_text import discord_text  # noqa: E402
 except ImportError:   # an agent copied without it: what a rule says still never formats
     def discord_text(text) -> str:
-        return re.sub(r"[^\w .,:;!?'’«»()/=+-]", "·", "" if text is None else str(text))
+        return re.sub(r"[^\w .,:;!?'’«»“”()/=+-]", "·", "" if text is None else str(text))
 
 HOME = Path.home()
 CD_HOME = Path(os.environ.get("EREGION_CD_HOME") or HOME / ".eregion-cd")
@@ -1945,14 +1945,14 @@ def status() -> int:
     state = load_state()
     ref, commit = deployed()
     digest = state.get("digests", {}).get(ref, "")
-    print(f"  tourne : {ref or 'inconnu'} ({commit[:12]})" + (f", image {digest}" if digest else ""))
+    print(f"  running: {ref or 'unknown'} ({commit[:12]})" + (f", image {digest}" if digest else ""))
     print(f"  cosign : {'✓ ' + pim.COSIGN_VERSION if pim.cosign_ok(COSIGN) else '✗ absent ou altéré'} ({COSIGN})")
     try:
         release = github("/releases/latest") or {}
-        print(f"  dernière release : {release.get('tag_name', 'aucune')}")
+        print(f"  latest release: {release.get('tag_name', 'none')}")
     except Quiet as e:
         release = {}
-        print(f"  dernière release : illisible ({e})")
+        print(f"  latest release: unreadable ({e})")
     if re.fullmatch(TAG_RE, str(release.get("tag_name") or "")):
         print(f"  règle des tags : {tag_rule(release['tag_name'])[1]}")
     for tag, o in sorted(state["outcomes"].items(), key=lambda kv: kv[1].get("at", 0))[-5:]:

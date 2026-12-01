@@ -24,9 +24,9 @@ MUTANTS = [
     ("M5447", "the CD fetches from the origin Imladris was cloned with, never pointed at the current name (SEC-C)",
      CD, "    point_origin(state)\n    try:\n        git(\"fetch\"", "    try:\n        git(\"fetch\""),
     ("M5448", "the deployment by hand of Imladris hands the VM a name to resolve: the verified commit dropped (SEC-C)",
-     DEPLOY, ('    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || die "le commit vérifié manque',
+     DEPLOY, ('    [[ "${2:-}" =~ ^[0-9a-f]{40}$ ]] || die "verified commit missing',
               '    pair=$(checkout "${1:-}" "" "" "$2")\n'),
-     ('    true || die "le commit vérifié manque', '    pair=$(checkout "${1:-}")\n')),
+     ('    true || die "verified commit missing', '    pair=$(checkout "${1:-}")\n')),
     ("M5449", "a REF the VM resolves to another commit than the one verified is deployed (SEC-C)", DEPLOY,
      '  if [ -n "$verified" ] && [ "${pair#* }" != "$verified" ]; then\n', "  if false; then\n"),
     ("M5450", "make imladris-start sends REF alone: the tag resolved on the VM, not the commit verified (SEC-C)",
@@ -61,8 +61,8 @@ MUTANTS = [
     ("M5459", "a way back lowers the floor of this workstation (SEC-C)", PIM,
      '    if floor and semver(floor["tag"]) >= semver(tag):\n        return floor\n', ""),
     ("M5460", "a mark whose commit this checkout does not know taken for « not older » (SEC-C)", PIM,
-     "            if known.returncode != 0:\n                raise Unverified(f\"l'ordre de",
-     "            if False:\n                raise Unverified(f\"l'ordre de"),
+     "            if known.returncode != 0:\n                raise Unverified(f\"cannot determine the order of",
+     "            if False:\n                raise Unverified(f\"cannot determine the order of"),
     # V-26: Imladris's host key required.
     # Re-anchored (CDI2, #922): HOST_SSH_OPTS is printed by infra/glorfindel-host/ssh_opts.sh now.
     ("M5461", "ssh toward Imladris falls back to accept-new without HOST_SSH_FINGERPRINT (SEC-C)",

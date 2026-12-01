@@ -49,20 +49,20 @@ def reference_tag(base: str = "", fetch: bool = True) -> str:
     the release Jonathan published last is the one found."""
     if base:
         if _git("rev-parse", "-q", "--verify", f"refs/tags/{base}^{{commit}}", check=False).returncode != 0:
-            raise SystemExit(f"BASE={base} : tag introuvable (git fetch --tags)")
+            raise SystemExit(f"BASE={base}: tag not found (git fetch --tags)")
         return base
     if fetch and _git("fetch", "-q", "--tags", "origin", check=False).returncode != 0:
-        print("git fetch --tags a échoué : les tags locaux font foi")
+        print("git fetch --tags failed: using local tags")
     tags = [t for t in _git("tag", "--list", "v*", "--sort=-v:refname").stdout.split() if RELEASE_TAG.fullmatch(t)]
     if not tags:
-        raise SystemExit("aucun tag de release v* : BASE=<tag en service sur Imladris>")
+        raise SystemExit("no v* release tag: set BASE=<tag running on Imladris>")
     return tags[0]
 
 
 def reference_lock(tag: str) -> bytes:
     res = subprocess.run(["git", "show", f"{tag}:{LOCK}"], cwd=REPO, capture_output=True, check=False)
     if res.returncode != 0:
-        raise SystemExit(f"{tag} n'a pas de {LOCK}")
+        raise SystemExit(f"{tag} has no {LOCK}")
     return res.stdout
 
 
@@ -75,18 +75,18 @@ def reference_venv(lock: bytes, cache: Path, python: str = sys.executable) -> tu
     except ValueError:
         pass
     else:
-        raise SystemExit(f"{cache} est dans le dépôt : le venv de référence n'y va jamais")
+        raise SystemExit(f"{cache} is inside the repository: put the reference venv outside it")
     sha = hashlib.sha256(lock).hexdigest()
     home = cache / sha[:16]
     py, lock_file, done = home / "bin" / "python", home / "glorfindel.txt", home / ".installed"
     if done.is_file() and done.read_text().strip() == sha and py.exists():
-        print(f"référence : venv déjà installé ({home})")
+        print(f"reference: venv already installed ({home})")
         return py, lock_file
     shutil.rmtree(home, ignore_errors=True)
     home.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([python, "-m", "venv", str(home)], check=True)
     lock_file.write_bytes(lock)
-    print(f"référence : installation du verrou {sha[:12]} dans {home} (--require-hashes)")
+    print(f"reference: installing lock {sha[:12]} in {home} (--require-hashes)")
     subprocess.run([str(py), "-m", "pip", "install", "--quiet", "--require-hashes", "-r", str(lock_file)],
                    check=True)
     done.write_text(sha + "\n")
@@ -140,19 +140,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--no-fetch", action="store_true", help="the local tags only")
     args = ap.parse_args(argv)
     if args.runs < MIN_RUNS:
-        print(f"RUNS={args.runs} : le CD d'Imladris en demande {MIN_RUNS} au moins — rien lancé")
+        print(f"RUNS={args.runs}: Imladris CD requires at least {MIN_RUNS} runs. Nothing started")
         return 2
     mine = (REPO / LOCK).read_bytes()
     off = drift(mine.decode("utf-8", "replace"))
     if off:
-        print(f"→ ce Python ({sys.executable}) ne suit pas {LOCK} : {'; '.join(off[:5])}"
-              + (f" ; et {len(off) - 5} autre(s)" if len(off) > 5 else "") + " — make install, puis relancer. Rien lancé")
+        print(f"→ This Python ({sys.executable}) does not match {LOCK}: {'; '.join(off[:5])}"
+              + (f"; and {len(off) - 5} more" if len(off) > 5 else "") + " — run make install and retry. Nothing started")
         return 2
     tag = reference_tag(args.base, fetch=not args.no_fetch)
     lock = reference_lock(tag)
     if hashlib.sha256(lock).digest() == hashlib.sha256(mine).digest():
-        print(f"ce verrou est déjà celui de {tag} : si Imladris tourne sur une release d'avant, donne "
-              f"BASE=<la release d'avant {tag}> ; sinon le CD n'a rien à attester — rien lancé")
+        print(f"this lock already matches {tag}: if Imladris runs an earlier release, set "
+              f"BASE=<the release before {tag}>. Otherwise the CD has nothing to attest. Nothing started")
         return 0
     cache = Path(args.cache) if args.cache else cache_dir()
     py, lock_file = reference_venv(lock, cache)
@@ -160,17 +160,17 @@ def main(argv: list[str] | None = None) -> int:
     ref_pass = cache / f"reference-{tag}.json"
     ref_pass.unlink(missing_ok=True)
     common = ["--models", args.models, "--runs", str(args.runs)]
-    print(f"\n══ 1/2 — la référence : le verrou de {tag} ══\n", flush=True)
+    print(f"\n══ 1/2 — reference: lock from {tag} ══\n", flush=True)
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (str(REPO), os.environ.get("PYTHONPATH", "")) if p)}
     ref = subprocess.run([str(py), str(SMOKE), *common, "--lock", str(lock_file), "--ref", tag,
                           "--pass-out", str(ref_pass)], cwd=REPO, env=env, check=False)
     if not ref_pass.is_file():
-        print(f"→ la passe de référence n'a rien écrit (code {ref.returncode}) : rien d'attesté. Si elle a échoué "
-              f"à l'import (ModuleNotFoundError ci-dessus), le code de ce checkout exige une dépendance que le verrou "
-              f"de {tag} n'a pas. Une PR de verrou ne porte pas de code qui exige ses nouvelles dépendances : "
-              "sépare les PR — le verrou d'abord, attesté et déployé, puis le code qui s'en sert.")
+        print(f"→ The reference run wrote no result (exit code {ref.returncode}). Nothing was attested. If it failed "
+              f"on import (ModuleNotFoundError above), this checkout requires a dependency missing from the lock "
+              f"for {tag}. A lock update PR cannot include code that requires its new dependencies. "
+              "Use separate PRs. Attest and deploy the lock first, then submit the code that uses it.")
         return 1
-    print(f"\n══ 2/2 — le candidat : {LOCK} de ce checkout ══\n", flush=True)
+    print(f"\n══ 2/2 — candidate: {LOCK} from this checkout ══\n", flush=True)
     cand = subprocess.run([sys.executable, str(SMOKE), *common, "--reference", str(ref_pass),
                            "--attest", args.out], cwd=REPO, check=False)
     return cand.returncode
