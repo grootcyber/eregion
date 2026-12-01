@@ -3,10 +3,10 @@
   "sample": "tests/fixtures/dagorlad_sample.json",
   "sample_sha256": "928c31316241222839d98f2839a87a5ffd920804f66c97a820b9e92e02e07f54",
   "cards": "tests/fixtures/glorfindel_cards.json",
-  "cards_sha256": "d7e127933bec35f695f849fb1c0d9063470d4c40caaf40ef917ded2ec8b2a848",
+  "cards_sha256": "b1e97bdeb7a47b62485258ee20169069cfb210539e471b5730ce69188a69ffef",
   "images": {
-    "bubble.webp": "0ac41367d5a756c2d686d8d45b812606a95a349fa8c745a0700ce79cafef9d21",
-    "phone.webp": "42dacf03d631e14b83265f7d7f6821644cb8cb425b363c37a8d9e1895da7fc8b",
-    "sky.webp": "3b8c7950a57c9507e270e42df3bf92cbebe9aff9f21d8b1128d4dea3deaa6087"
+    "bubble.webp": "3003be01ed2fda656a4fccb22ad83b27eaf5e79daaa911b397f91ca42a73c9b4",
+    "phone.webp": "e6fe549617187ba128493a0985b27a4c86bc12d6169ba8fd5afceffe4da25854",
+    "sky.webp": "d2f411fae8f7c5c88df78732eac099d38902ee2cb6e49989097b0783c7bd180c"
   }
 }

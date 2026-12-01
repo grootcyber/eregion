@@ -97,6 +97,11 @@ def render_shots(b: cs.Browser, base: str, token: str) -> dict[str, bytes]:
     b.send("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
     b.viewport(*WIDE)
     open_sky(b, base, token)
+    # The sky at rest: the bubble a fresh card opens by itself (SKY6, within its minute — the sample's are all fresh)
+    # closed, as its ✕ closes it.
+    b.js("ACTIONS.skyBubbleClose(); true")
+    b.wait("document.getElementById('sky-bubble').hidden")
+    b.pump(0.5)
     sky = b.shot("webp", QUALITY)
     # A VM pinned, as a line of To judge pins it: its bubble beside it, what waits on it with its buttons.
     b.js("InfraSkyDraw.pinTo({ a: (_skyModelLast.tiles.find(t => t.name === 'vm-celebrimbor-gondolin') || {}).key }); true")
