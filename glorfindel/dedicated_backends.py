@@ -53,7 +53,7 @@ def alike(name, backends_by_name: dict):
 def missing_note(rule_name: str, backend_name: str) -> str:
     """La raison d'une règle désactivée : elle nomme un backend dédié que la config ne déclare pas."""
     return (f"rule '{rule_name}': dedicated backend '{backend_name}' absent from glorfindel-config.yaml "
-            "(monitoring_backends) — rule disabled; a dedicated backend is never replaced by another "
+            "(dedicated_backends) — rule disabled; a dedicated backend is never replaced by another "
             "workspace (TEN3)")
 
 

@@ -735,10 +735,11 @@ def resolve_backup_vault(explicit: str | None = None) -> tuple[str, str, str]:
     return vault, vault_rg, staging
 
 
-def load_glorfindel_config(path: str | Path | None = None) -> GlorfindelConfig:
+def load_glorfindel_config(path: str | Path | None = None, *, required: bool = False) -> GlorfindelConfig:
     """Load infrastructure config from glorfindel-config.yaml.
 
     If path is None, searches default locations. Returns empty config if not found.
+    With an explicit path and required=True, a missing file raises ConfigError.
     A file that is there but badly written — a key nobody reads, a value of the wrong
     type, `"false"` in quotes — raises ConfigError naming every problem (A3).
     """
@@ -750,7 +751,7 @@ def load_glorfindel_config(path: str | Path | None = None) -> GlorfindelConfig:
     else:
         candidates = _DEFAULT_PATHS
 
-    cfg_path = next((p for p in candidates if p.exists()), None)
+    cfg_path = Path(path) if path is not None and required else next((p for p in candidates if p.exists()), None)
     # CFG5 (#1319): behind EREGION_CONFIG_QUEUE=1, the configuration the watch applies (glorfindel/config_applied.py),
     # never the file — a relaxation held stays out of every reader. The file is still read first: refused, it
     # raises as before (G2, the readers fall to the prudent side).

@@ -3470,6 +3470,11 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
    et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
    une fois.
 
+La relecture de `make imladris-client-rules` utilise le `glorfindel-config.yaml` du poste que lit
+`make imladris-push`. Elle cherche le nom réservé dans la liste `dedicated_backends` construite
+par le lecteur à partir du YAML. Si le fichier est absent ou illisible, la relecture indique
+qu'elle ne peut pas juger la liaison au backend dédié.
+
 ### Déclarer les sources de preuve sur Imladris, juste après la version (SEC-A3b, #1391)
 
 **L'ordre** (la v0.7.1 lit sa configuration strictement, et refuse une section `corroboration:` qu'elle ne

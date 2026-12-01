@@ -135,6 +135,7 @@ def test_rules_check_says_why_a_rule_on_an_absent_dedicated_backend_does_not_run
     from glorfindel.rule_check import binding_problem
     [r] = _load(tmp_path, [_rule("named", source="azure_entra", monitoring_backend="dir_tenant")], WATCH).rules
     assert "dedicated backend 'dir_tenant' absent" in binding_problem(r)
+    assert "(dedicated_backends)" in binding_problem(r)
     assert "never on another workspace" in binding_problem(r)
 
 
