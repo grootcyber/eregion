@@ -410,8 +410,9 @@ def guard(d: dict, signal: dict, v) -> None:
     """`_apply_corroboration_guard` (§3.2, point 4): after the signal guardrail, before the attribution, the
     mode and the draws. A disruptive action whose verdict is neither `corroborated` nor `not_required` for
     its target is held — `held_by` « corroboration » (pending, unknown: one click) or « uncorroborated »
-    (a live source said no: never in one click). Held already by an earlier gate: that gate keeps its card,
-    its reason gains the corroboration's phrase. A snapshot: its ceiling (Q2, `cap_snapshot`) — the model's own
+    (a live source said no: never in one click). Held already by an earlier gate: its reason gains the
+    corroboration's phrase, and that gate keeps its card — unless the source said no: the card is then
+    `uncorroborated_signal`, never in one click (Jonathan, 01/12; the attribution, after, prevails). A snapshot: its ceiling (Q2, `cap_snapshot`) — the model's own
     choice; one the rule's ceiling brings back (RDW1) comes from an isolation this guard judged already."""
     if d["action"] == "snapshot":
         cap_snapshot(d, signal, v)
@@ -424,6 +425,10 @@ def guard(d: dict, signal: dict, v) -> None:
     phrase = _phrase(d["action"], status, why)
     if d["escalate"]:
         d["escalation_reason"] = f"{d.get('escalation_reason') or ''} — {phrase}".lstrip(" —")
+        if status == "uncorroborated":
+            # Constat 7 (Jonathan, 01/12): a live source said no — never in one click, whatever gate held the
+            # decision before (its reason kept in the text). The attribution, after, still prevails (ATT1).
+            d["held_by"] = HELD_REFUSED
         return
     d["escalate"] = True
     d["held_by"] = HELD_REFUSED if status == "uncorroborated" else HELD_PENDING

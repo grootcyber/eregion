@@ -229,6 +229,9 @@ class Blob:
 
 @dataclass
 class _Five:
+    """One session of a 5-tuple: from its `B` (or the first record read) to its `E`, its counts its own."""
+
+    sport: int
     first_ms: int
     last_ms: int
     pkts_out: int = 0
@@ -238,24 +241,46 @@ class _Five:
     seen: bool = False
 
 
-def connections(kept: Iterable[Tuple], peer: str, addresses: set, ports: set, lo_ms: int, hi_ms: int,
-                th: Thresholds) -> list[tuple[int, int]]:
-    """(first, last) ms of each connection that proves `peer` (§3.10): a 5-tuple from `peer` to one of the VM's
-    `addresses` (the registry's, never the line's) whose source port is one sshd wrote (`ports`), with a record
-    in [lo_ms, hi_ms], and more than a handshake each way — its counts summed over all its records read."""
-    fives: dict[tuple, _Five] = {}
+PAIR_S = 120                             # a line of failure and its session, at most this apart (§3.4)
+
+
+def _sessions(kept: Iterable[Tuple], peer: str, addresses: set, lo_ms: int, hi_ms: int) -> list[_Five]:
+    """The sessions of each 5-tuple from `peer` to one of `addresses`: a `B` opens one, an `E` closes it — a
+    source port used again later is another session, never summed with the first (constat 2)."""
+    by: dict[tuple, list] = {}
     for t in kept:
-        if t.src != peer or t.dst not in addresses:
-            continue
-        k = (t.src, t.sport, t.dst, t.dport, t.proto)
-        a = fives.setdefault(k, _Five(t.at_ms, t.at_ms))
-        a.first_ms, a.last_ms = min(a.first_ms, t.at_ms), max(a.last_ms, t.at_ms)
-        a.pkts_out, a.bytes_out = a.pkts_out + t.pkts_out, a.bytes_out + t.bytes_out
-        a.pkts_in, a.bytes_in = a.pkts_in + t.pkts_in, a.bytes_in + t.bytes_in
-        a.seen = a.seen or lo_ms <= t.at_ms <= hi_ms
+        if t.src == peer and t.dst in addresses:
+            by.setdefault((t.src, t.sport, t.dst, t.dport, t.proto), []).append(t)
+    out: list[_Five] = []
+    for records in by.values():
+        cur: _Five | None = None
+        for t in sorted(records, key=lambda r: (r.at_ms, "BCE".index(r.state) if r.state in "BCE" else 1)):
+            if cur is None or t.state == "B":
+                cur = _Five(t.sport, t.at_ms, t.at_ms)
+                out.append(cur)
+            cur.last_ms = t.at_ms
+            cur.pkts_out, cur.bytes_out = cur.pkts_out + t.pkts_out, cur.bytes_out + t.bytes_out
+            cur.pkts_in, cur.bytes_in = cur.pkts_in + t.pkts_in, cur.bytes_in + t.bytes_in
+            cur.seen = cur.seen or lo_ms <= t.at_ms <= hi_ms
+            if t.state == "E":
+                cur = None
+    return sorted(out, key=lambda a: a.first_ms)
+
+
+def connections(kept: Iterable[Tuple], peer: str, addresses: set, lines, lo_ms: int, hi_ms: int,
+                th: Thresholds) -> list[tuple[int, int]]:
+    """(first, last) ms of each session that proves `peer` (§3.10): a session of a 5-tuple from `peer` to one of
+    the VM's `addresses` (the registry's, never the line's), with a record in [lo_ms, hi_ms], more than a
+    handshake each way **on its own counts**, and paired with one line of failure sshd wrote in the rule's
+    window — `lines`, (port, first ms, last ms) of the failures of that address: the same source port, at most
+    `PAIR_S` apart (constat 3, Jonathan, 01/12). A port written by no line of the window pairs with nothing."""
+    pair = PAIR_S * 1000
     out = []
-    for (_src, sport, _dst, _dport, _proto), a in sorted(fives.items(), key=lambda kv: kv[1].first_ms):
-        if not a.seen or sport not in ports:
+    for a in _sessions(kept, peer, addresses, lo_ms, hi_ms):
+        if not a.seen:
+            continue
+        if not any(port == a.sport and first - pair <= a.last_ms and a.first_ms <= last + pair
+                   for port, first, last in lines):     # M8944
             continue
         if not _beyond_handshake(a, th):        # M4583
             continue

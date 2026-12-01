@@ -56,6 +56,8 @@ _clock = time.monotonic
 # The ports sshd wrote for these addresses on this VM, in the lines the shipped rule counts only — a failure
 # (`Failed password`, `Invalid user`) under `auth`, never an `Accepted` nor another line of sshd: a real login
 # must not lend its port to failures forged in its name. The end of its line, as the rule reads it (SEC2).
+# By the minute (constat 3, Jonathan, 01/12): each line keeps its instant, never the extent of a port over the
+# windows of several lines — a port with no line in the rule's window pairs with nothing.
 _PORTS_Q = """Syslog
 | where TimeGenerated between (datetime(%(start)s) .. datetime(%(end)s))
 | where _ResourceId =~ %(rid)s
@@ -64,7 +66,7 @@ _PORTS_Q = """Syslog
 | extend SourceIP = extract(@"from (\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}) port \\d+( ssh2)?( \\[preauth\\])?\\]?\\s*$", 1, SyslogMessage),
          SourcePort = toint(extract(@"from \\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3} port (\\d+)( ssh2)?( \\[preauth\\])?\\]?\\s*$", 1, SyslogMessage))
 | where SourceIP in (%(ips)s) and isnotnull(SourcePort)
-| summarize First = min(TimeGenerated), Last = max(TimeGenerated) by SourceIP, SourcePort
+| summarize First = min(TimeGenerated), Last = max(TimeGenerated) by SourceIP, SourcePort, bin(TimeGenerated, 1m)
 | take %(limit)d"""
 
 
@@ -164,15 +166,15 @@ class FlowBlobs:
     # ── 3. the ports sshd wrote ──
 
     def ports(self, resource_id: str, claims, context) -> dict[str, list]:
-        """{address: [(port, first, last)]} that sshd wrote on this VM in the windows."""
+        """{address: [(port, first, last)]}: the failures sshd wrote on this VM in the rules' windows, each port
+        by the minute — the instants of its lines, never an extent that spans windows."""
         if context.run_query is None:
             raise flow_access.AccessError("the ports sshd wrote are not read here (no query of the rule)")
         ips = sorted({c.ip for c in claims if canon_ip(c.ip) and ":" not in c.ip})
         if not ips:
             return {}
-        skew = timedelta(seconds=SKEW_S)
-        lo = (min(c.window[0] for c in claims) - skew).astimezone(timezone.utc)
-        hi = (max(c.window[1] for c in claims) + skew).astimezone(timezone.utc)
+        lo = min(c.window[0] for c in claims).astimezone(timezone.utc)
+        hi = max(c.window[1] for c in claims).astimezone(timezone.utc)
         query = _PORTS_Q % {"start": f"{lo:%Y-%m-%dT%H:%M:%SZ}", "end": f"{hi:%Y-%m-%dT%H:%M:%SZ}",
                             "rid": kql.literal(kql.resource_id(resource_id)),
                             "ips": ", ".join(kql.literal(kql.ip(i)) for i in ips), "limit": PORT_ROWS_MAX + 1}
@@ -231,18 +233,21 @@ class FlowBlobs:
         lo, hi = claim.window[0] - skew, claim.window[1] + skew
         between = f"between {_hm(lo)} and {_hm(hi)} UTC"
         to = frozenset(a for _card, ips in cards for a in ips)    # the registry's addresses (M4534)
-        ports = {p for p, first, last in sshd.get(claim.ip, ()) if first <= hi and last >= lo}
-        if not ports:
+        # The failures the rule counted, in its own window only (constat 3): each its port and its instant.
+        start, end = claim.window
+        lines = [(p, int(first.timestamp() * 1000), int(last.timestamp() * 1000))
+                 for p, first, last in sshd.get(claim.ip, ()) if first <= end and last >= start]
+        if not lines:
             return proof_source.Finding("unknown", why=(
-                f"no source port that sshd wrote for {claim.ip} on {vm} {between}: the proof by port cannot be "
-                "read")[:WHY])
-        found = connections(kept, claim.ip, to, ports, int(lo.timestamp() * 1000), int(hi.timestamp() * 1000),
+                f"no failure that sshd wrote for {claim.ip} on {vm} between {_hm(start)} and {_hm(end)} UTC: "
+                "the proof by port cannot be read")[:WHY])
+        found = connections(kept, claim.ip, to, lines, int(lo.timestamp() * 1000), int(hi.timestamp() * 1000),
                             self.thresholds)
         if found:
             first, last = min(f for f, _ in found), max(x for _, x in found)
             return proof_source.Finding("corroborated", why=(
                 f"{len(found)} established connection(s) of {claim.ip} to port {SSH_PORT} of {vm} {between}, "
-                "their source ports written by sshd")[:WHY],
+                "each paired with a failure sshd wrote, its port and its instant")[:WHY],
                 evidence={"connections": len(found), "first": _iso(first), "last": _iso(last)})
         until = hi + timedelta(seconds=self.wait_s)
         if newest_at < hi and now < until:

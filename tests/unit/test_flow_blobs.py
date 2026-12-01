@@ -343,16 +343,16 @@ def test_the_ports_sshd_wrote_are_read_for_that_vm_and_that_address_in_the_windo
     judge(azure, run=ports_query(seen=seen))
     [query] = seen
     assert f'_ResourceId =~ "{VM}"' in query and f'SourceIP in ("{PEER}")' in query
-    assert "datetime(2026-11-30T10:13:00Z) .. datetime(2026-11-30T10:27:00Z)" in query
+    assert "datetime(2026-11-30T10:15:00Z) .. datetime(2026-11-30T10:25:00Z)" in query
     assert 'ProcessName in ("sshd", "sshd-session")' in query
 
 
 @pytest.mark.parametrize("run,said", [
     ("none", "not read here"),
     (ports_query(fail=RuntimeError("workspace gone")), "unread (RuntimeError: workspace gone)"),
-    (ports_query(rows=[]), "no source port that sshd wrote"),
+    (ports_query(rows=[]), "no failure that sshd wrote"),
     (ports_query(rows=[{"SourceIP": PEER, "SourcePort": PORT, "First": "2026-11-30T08:00:00+00:00",
-                        "Last": "2026-11-30T08:01:00+00:00"}]), "no source port that sshd wrote"),
+                        "Last": "2026-11-30T08:01:00+00:00"}]), "no failure that sshd wrote"),
 ])
 def test_the_ports_of_sshd_not_read_is_unknown(azure, run, said):
     ctx = proof_source.Context(now=NOW, run_query=None if run == "none" else run)
@@ -674,21 +674,27 @@ _PEER_PORT = re.compile(r"from (\d{1,3}(?:\.\d{1,3}){3}) port (\d+)( ssh2)?( \[p
 
 def syslog(lines):
     """A workspace that applies the ports query's own filters (its facility, its `has` terms, its addresses) to
-    lines of Syslog `(minutes before NOW, facility, message)` — to see which lines lend their port."""
+    lines of Syslog `(minutes before NOW, facility, message)` — to see which lines lend their port; grouped as the
+    query groups them (by the minute when it says `bin(TimeGenerated, 1m)`), within its time range."""
     def run(query, timespan=None):
         facility = re.search(r'Facility == "(\w+)"', query).group(1)
         terms = re.findall(r'SyslogMessage has "([^"]+)"', query)
         ips = re.findall(r'"([\d.]+)"', query.split("SourceIP in (", 1)[1].split(")", 1)[0])
+        start, end = (datetime.fromisoformat(x.replace("Z", "+00:00"))
+                      for x in re.search(r"between \(datetime\((\S+)\) \.\. datetime\((\S+)\)\)", query).groups())
+        by_minute = "bin(TimeGenerated, 1m)" in query
         out: dict = {}
         for before, fac, message in lines:
             m = _PEER_PORT.search(message)
-            if fac != facility or not any(t in message for t in terms) or not m or m.group(1) not in ips:
-                continue
             at = NOW - timedelta(minutes=before)
-            first, last = out.get((m.group(1), int(m.group(2))), (at, at))
-            out[(m.group(1), int(m.group(2)))] = (min(first, at), max(last, at))
+            if fac != facility or not any(t in message for t in terms) or not m or m.group(1) not in ips \
+                    or not start <= at <= end:
+                continue
+            key = (m.group(1), int(m.group(2)), at.replace(second=0, microsecond=0) if by_minute else None)
+            first, last = out.get(key, (at, at))
+            out[key] = (min(first, at), max(last, at))
         return [{"SourceIP": ip, "SourcePort": port, "First": f.isoformat(), "Last": la.isoformat()}
-                for (ip, port), (f, la) in out.items()]
+                for (ip, port, _m), (f, la) in out.items()]
     return run
 
 
@@ -710,7 +716,7 @@ def test_the_ports_window_is_written_in_utc_whatever_the_verdict_s_zone(azure):
     paris = timezone(timedelta(hours=2))
     judge(azure, [claim(window=(WINDOW[0].astimezone(paris), WINDOW[1].astimezone(paris)))],
           run=ports_query(seen=seen))
-    assert "datetime(2026-11-30T10:13:00Z) .. datetime(2026-11-30T10:27:00Z)" in seen[0]
+    assert "datetime(2026-11-30T10:15:00Z) .. datetime(2026-11-30T10:25:00Z)" in seen[0]
 
 
 def test_ports_past_their_bound_are_unknown(azure, monkeypatch):
@@ -783,3 +789,63 @@ def test_a_json_nested_past_the_stack_is_unknown(azure):
     azure.blobs[blob_of(CARD1)] = deep
     [f] = judge(azure)
     assert f.status == "unknown" and "not JSON" in f.why
+
+
+# ── 11. The second review (01/12): a line and its session; a session on its own ──────────────────
+
+def _fail(before, port=PORT, ip=PEER):
+    return (before, "auth", f"Failed password for root from {ip} port {port} ssh2")
+
+
+def test_a_session_out_of_the_window_lends_nothing_to_lines_forged_in_it(azure):
+    """Constat 3 (Jonathan, 01/12): one real session, its failure at T−14 min, out of the rule's window; lines
+    forged in the window, on other ports — nothing pairs: `uncorroborated`."""
+    azure.blobs[blob_of(CARD1)] = doc(record(CARD1, established(NOW - timedelta(minutes=14)) + [life()]))
+    window = (NOW - timedelta(minutes=12), NOW - timedelta(minutes=3))
+    lines = [_fail(14), _fail(8, 41001), _fail(6, 41002)]
+    assert judge(azure, [claim(window=window)], run=syslog(lines))[0].status == "uncorroborated"
+    lines.append(_fail(10, PORT))          # the session's port again, in the window but 4 min from the session
+    assert judge(azure, [claim(window=window)], run=syslog(lines))[0].status == "uncorroborated"
+
+
+def test_a_line_and_its_session_pair_by_port_and_by_instant(azure):
+    """Constat 3 (M8944): the same source port is not enough — the line and its session 120 s apart at most."""
+    azure.blobs[blob_of(CARD1)] = doc(record(CARD1, established(NOW - timedelta(minutes=14)) + [life()]))
+    assert judge(azure, run=syslog([_fail(6)]))[0].status == "uncorroborated"
+    assert judge(azure, run=syslog([_fail(6), _fail(13)]))[0].status == "corroborated"
+
+
+def test_a_port_s_lines_out_of_the_window_never_span_it(azure):
+    """Constat 3, the `min`/`max` of before: the port's lines before and after the window, none in it, never
+    read as an extent across it — the lines are kept by the minute."""
+    azure.blobs[blob_of(CARD1)] = doc(record(CARD1, established(NOW - timedelta(minutes=10)) + [life()]))
+    seen: list[str] = []
+
+    def run(query, timespan=None):
+        seen.append(query)
+        return syslog([_fail(16), _fail(4)])(query.replace("10:15:00Z", "10:00:00Z").replace("10:25:00Z", "10:30:00Z"))
+    [f] = judge(azure, run=run)
+    assert f.status != "corroborated" and "bin(TimeGenerated, 1m)" in seen[0]
+
+
+@pytest.mark.parametrize("old", [
+    [tup(NOW - timedelta(minutes=41), state="B", out=(0, 0), back=(0, 0)), tup(NOW - timedelta(minutes=40), state="E")],
+    [tup(NOW - timedelta(minutes=40), state="C")],          # its end in a blob not read
+])
+def test_a_session_proves_on_its_own_counts_never_summed_with_an_older_one(azure, old):
+    """Constat 2 (M8946): the same 5-tuple, a session complete 40 min ago, then a handshake in the window — each
+    session on its own: nothing."""
+    now_ = [tup(NOW - timedelta(minutes=10), state="B", out=(0, 0), back=(0, 0)),
+            tup(NOW - timedelta(minutes=9, seconds=50), state="C", out=(2, 112), back=(1, 60))]
+    azure.blobs[blob_of(CARD1)] = doc(record(CARD1, old + now_ + [life()]))
+    assert judge(azure)[0].status == "uncorroborated"
+
+
+def test_a_line_counts_for_its_own_window_never_for_another_read_with_it(azure):
+    """Constat 3 (M8945): two lines of one address in one read (a line awaiting its proof, a line of this pass):
+    the failure at T-14 min is in the first one's window, not in the second's — it proves nothing for the second."""
+    azure.blobs[blob_of(CARD1)] = doc(record(CARD1, established(NOW - timedelta(minutes=14)) + [life()]))
+    older = claim(window=(NOW - timedelta(minutes=25), NOW - timedelta(minutes=13)))
+    newer = claim(window=(NOW - timedelta(minutes=12), NOW - timedelta(minutes=3)))
+    first, second = judge(azure, [older, newer], run=syslog([_fail(14), _fail(8, 41001)]))
+    assert (first.status, second.status) == ("corroborated", "uncorroborated")

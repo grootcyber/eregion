@@ -333,6 +333,10 @@ class Pass:
                     if not self.dry_run:              # its decision began in a watch that stopped: never again
                         stopped.append(data.pop(key))
                         changed = True
+                elif e.get("state") == SENT and e.get("by") != _INSTANCE and self._stale(e):
+                    if not self.dry_run:              # sent long ago by a watch that stopped (constat 4): never
+                        stopped.append(data.pop(key))   # replayed past its bound — its cards say to look at the VM
+                        changed = True
                 elif e.get("state") == SENT and e.get("by") != _INSTANCE and reads:
                     if not self.dry_run:              # sent by a watch that stopped: it died with its queue
                         self._again.append(dict(e))
@@ -362,6 +366,14 @@ class Pass:
                 _note(cid, f"Corroborated at {_hm(e.get('sent_at'))} UTC, but its new decision never ended (the "
                            "watch stopped, or it never left its queue): nothing is replayed — look at the VM's "
                            "state.")
+
+    def _stale(self, e: dict) -> bool:
+        """A second signal sent by another watch, past its bound (constat 4): more than SENT_MAX_S since it was
+        sent, or past its entry's deadline — or a date that does not read. Never sent again."""
+        sent, until = _at(e.get("sent_at") or e.get("queued_at")), _at(e.get("until"))
+        if sent is None or until is None:
+            return True
+        return (self.now - sent).total_seconds() > SENT_MAX_S or self.now >= until
 
     def emit(self, verdicts: dict, targets, *, dry_run: bool | None = None) -> list[tuple[dict, tuple, dict]]:
         """(row, target, verdict) of each second signal to send now — the entries whose proof arrived in time,

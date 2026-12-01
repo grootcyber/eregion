@@ -312,6 +312,7 @@ def test_the_shipped_rules_on_tables_a_vm_cannot_write_are_exempt_and_those_on_s
 
 
 REQUIRED = [
+    "EregionAudit_CL | where RawData has \"USER_CMD\"",      # CR17 (01/12): the audit table is no proof
     "Perf | join (Syslog | where Facility == \"auth\") on Computer",
     "Perf | join kind=inner (Syslog) on Computer",
     "Perf | where Computer in (Syslog | project Computer)",
@@ -373,7 +374,6 @@ EXEMPT = [
     "Perf | where CounterName == \"Disk Write Bytes/sec\" | summarize max(CounterValue) by Computer, _ResourceId",
     "StorageBlobLogs | where OperationName in (\"PutBlob\", \"PutBlock\") | summarize count() by CallerIpAddress",
     "NTANetAnalytics | where FlowStatus == \"Allowed\"",
-    "EregionAudit_CL | where RawData has \"USER_CMD\"",
     "let samples = Perf | where x; samples | join kind=leftouter (samples | summarize n = count() by Vm) on Vm",
     "Perf // Syslog in a comment exempts nothing, nor stops the exemption\n| where Computer == \"// not a comment\"",
     "Perf | where Computer == @\"Syslog | x\"",
@@ -401,10 +401,12 @@ def test_a_mere_mention_of_a_safe_table_exempts_nothing():
     assert corroboration_query.required("Syslog | extend Note = \"Perf\"")
 
 
-def test_the_audit_table_is_the_contract_s():
+def test_the_audit_table_is_the_contract_s_and_never_a_proof():
+    """CR17 (01/12): the audit table is no proof — a query on it needs one, like Syslog's, never exempt."""
     contract = (ROOT / "infra" / "terraform" / "audit_channel.yaml").read_text(encoding="utf-8")
     assert f"table: {corroboration_query.AUDIT_TABLE}\n" in contract
-    assert corroboration_query.AUDIT_TABLE in corroboration_query.SAFE_TABLES
+    assert corroboration_query.AUDIT_TABLE not in corroboration_query.SAFE_TABLES
+    assert corroboration_query.required(f"{corroboration_query.AUDIT_TABLE} | where RawData has \"USER_CMD\"")
 
 
 def test_perf_and_storage_lines_act_as_before_with_no_source():
@@ -645,11 +647,35 @@ def test_uncorroborated_signal_refuses_the_one_click_and_corroboration_pending_a
 
 
 def test_a_gate_that_held_first_keeps_its_card_and_says_the_corroboration():
+    """A proof not there yet (`pending`): the gate that held first keeps its card, its reason says the proof."""
     resp = _llm("block_suspicious_ip", confidence=0.2)
     with patch("litellm.completion", return_value=resp):
-        out = agent.decide(_state(_signal(), None), model="anthropic/claude-test",
+        out = agent.decide(_state(_signal(), _verdict("pending")), model="anthropic/claude-test",
                            autonomy=AutonomyConfig(default="non_disruptive"))
-    assert out["held_by"] != corroboration.HELD_REFUSED and "no verdict of corroboration" in out["escalation_reason"]
+    assert out["held_by"] == "confidence" and "Awaiting corroboration" in out["escalation_reason"]
+
+
+@pytest.mark.parametrize("verdict", [_verdict("uncorroborated"), None])
+def test_a_source_that_said_no_is_never_one_click_whatever_gate_held_first(verdict):
+    """Constat 7 (Jonathan, 01/12; M8942): a low confidence held the block first; the source said no (or no
+    verdict, failed closed) — the card is `uncorroborated_signal`, never in one click; the reason before kept."""
+    resp = _llm("block_suspicious_ip", confidence=0.3)
+    with patch("litellm.completion", return_value=resp):
+        out = agent.decide(_state(_signal(), verdict), model="anthropic/claude-test",
+                           autonomy=AutonomyConfig(default="non_disruptive"))
+    assert out["escalate"] and out["held_by"] == corroboration.HELD_REFUSED
+    assert "Not corroborated" in out["escalation_reason"] and len(out["escalation_reason"].split(" — ")) >= 2
+    assert agent._HELD_BY_TYPE[out["held_by"]] not in action_queue.APPROVABLE_TYPES
+
+
+def test_the_one_click_refuses_any_card_whose_source_said_no():
+    """Constat 7, in depth (M8943): a card of an approvable type (a low confidence, one written before) that
+    carries a verdict `uncorroborated` is refused in one click; `pending` and `unknown` are not."""
+    for kind in ("low_confidence", corroboration.PENDING_TYPE):
+        card = {**_card(kind), "corroboration": {"status": "uncorroborated", "source": "flow_blobs"}}
+        assert "Non corroborée" in approval.approval_refusal(card, "vm-a3")
+        for status in ("pending", "unknown", "corroborated"):
+            assert approval.approval_refusal({**card, "corroboration": {"status": status}}, "vm-a3") is None
 
 
 # ── 10. The snapshot's ceiling (Q2) ──────────────────────────────────────────────────────────────

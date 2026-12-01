@@ -674,10 +674,12 @@ def _given_back(breaker) -> None:
                                                                                  "trip": trip}}).startswith(GIVEN)
 
 
-def _held_card(i: int, action: str = "isolate_vm", **params) -> dict:
+def _held_card(i: int, action: str = "isolate_vm", proof: str = "not_required", **params) -> dict:
+    """A card the breaker held — its proof standing (`not_required`: a disk's write rate) unless `proof` says."""
     escalations.record(signal_id=f"s-{i}", resource_id=_vm(i), action=action, escalation_type=ab.HELD_TYPE,
                        reason="held", rule_name=RULE, action_params=params or None,
-                       breaker={**_m(), "motif": _m()["key"]})
+                       breaker={**_m(), "motif": _m()["key"]},
+                       corroboration={"status": proof, "required": proof != "not_required"} if proof else None)
     return next(c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(i))
 
 
@@ -759,6 +761,18 @@ def test_a_failed_replay_stays_to_the_human(breaker, clock, said):
     card = _held_card(7)
     [out] = ab.replay_pass(Drained(fail=True), say=said.append)
     assert out["outcome"] == "failed" and [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
+
+
+@pytest.mark.parametrize("proof", ["uncorroborated", "pending", "unknown", None])
+def test_a_card_whose_proof_does_not_stand_is_never_replayed(breaker, clock, said, proof):
+    """Constat 5 (M8948): a held card given back runs only when its proof stands (`corroborated`,
+    `not_required`); a source that said no, a proof still awaited or unread, no verdict: left to the human."""
+    _given_back(breaker)
+    card = _held_card(7, proof=proof)
+    conn = Drained()
+    [out] = ab.replay_pass(conn, say=said.append)
+    assert out["outcome"] == "refused" and ("its proof does not stand" in out["why"] or "Non corroborée" in out["why"])
+    assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
 
 
 def test_a_floor_card_carrying_the_field_gives_nothing_back(breaker, clock):

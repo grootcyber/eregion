@@ -29,12 +29,12 @@ from __future__ import annotations
 import re
 
 # The tables a local user of a VM cannot write (§3.1): the agent's counters of the kernel (Perf, CR3), what
-# Azure Storage writes (StorageBlobLogs), traffic analytics (NTANetAnalytics), the audit channel's table
-# (canal A, `infra/terraform/audit_channel.yaml`, a test keeps the name the contract's), and the tables of
-# the control plane and of the identities — never autonomous anyway (AL1, C2).
+# Azure Storage writes (StorageBlobLogs), traffic analytics (NTANetAnalytics), and the tables of the control
+# plane and of the identities — never autonomous anyway (AL1, C2). Never the audit channel's table: measured on
+# 01/12 (CR17), it is no proof (Jonathan, 01/12). Its name stays the contract's (`infra/terraform/audit_channel.yaml`).
 AUDIT_TABLE = "EregionAudit_CL"
 SAFE_TABLES = frozenset({
-    "Perf", "StorageBlobLogs", "NTANetAnalytics", AUDIT_TABLE,
+    "Perf", "StorageBlobLogs", "NTANetAnalytics",
     "AzureActivity",
     "AuditLogs", "SigninLogs", "AADServicePrincipalSignInLogs", "AADNonInteractiveUserSignInLogs",
     "AADManagedIdentitySignInLogs",

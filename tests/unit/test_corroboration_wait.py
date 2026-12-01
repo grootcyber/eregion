@@ -390,6 +390,22 @@ def test_a_second_signal_sent_by_a_watch_that_stopped_is_sent_again_once(source,
     assert restarted.writes() == ["block_suspicious_ip"] and cw.entries() == {}
 
 
+def test_a_second_signal_sent_long_ago_by_a_watch_that_stopped_is_never_replayed(source, clock, monkeypatch):
+    """Constat 4 (M8947): a restart 6 h after the send — past SENT_MAX_S and the entry's deadline: nothing
+    replayed, its card says to look at the VM."""
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    source.answer = _proof
+    clock.after(61)
+    [_lost] = watch.poll()                              # in the queue of a watch that stops
+    monkeypatch.setattr(cw, "_INSTANCE", "a-new-watch")
+    restarted = Watch([_bf_row()])
+    restarted.poller._status = watch.poller._status
+    clock.after(6 * 3600)
+    assert restarted.poll() == [] and cw.entries() == {}
+    assert "nothing is replayed" in escalations.card_of(card["id"])["reason"]
+
+
 def test_a_second_signal_taken_by_a_watch_that_stopped_is_never_replayed(source, clock, monkeypatch):
     watch = Watch([_bf_row()])
     _sig, card = _first(watch, source, clock)

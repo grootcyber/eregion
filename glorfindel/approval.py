@@ -74,6 +74,12 @@ def approval_refusal(esc: dict, vm_name: str, *, dated: str | None = None,
         return (f"Détection non attribuée : '{str(esc.get('action') or '?')[:40]}' viserait une VM "
                 "que la détection ne nomme pas (la carte n'y est que rangée). Identifier la VM "
                 "concernée, puis agir depuis la CLI.")
+    corr = esc.get("corroboration")
+    if isinstance(corr, dict) and corr.get("status") == "uncorroborated":
+        # Constat 7 (Jonathan, 01/12, Q8): a live source said no — never in one click, whatever the card's type
+        # (a gate before the corroboration held it, a card written before this check).
+        return ("Non corroborée : une source que la VM n'écrit pas a dit non. La carte ne s'exécute pas en un "
+                "clic ; relire la raison, puis agir depuis la CLI.")
     if etype not in action_queue.APPROVABLE_TYPES:
         return f"Ce type de carte ({etype or '?'}) ne s'exécute pas en un clic."
     seen = dated if dated is not None else (esc.get("last_seen") or esc.get("timestamp") or "")

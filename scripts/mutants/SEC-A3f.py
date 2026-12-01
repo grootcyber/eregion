@@ -7,6 +7,12 @@ tests/unit/test_flow_blobs.py."""
 SOURCE = "glorfindel/providers/azure/flow_blobs.py"
 RECORDS = "glorfindel/providers/azure/flow_records.py"
 ACCESS = "glorfindel/providers/azure/flow_access.py"
+QUERY = "glorfindel/corroboration_query.py"
+CORE = "glorfindel/corroboration.py"
+APPROVAL = "glorfindel/approval.py"
+WAIT = "glorfindel/corroboration_wait.py"
+BREAKER = "glorfindel/action_breaker.py"
+_C = "tests/unit/test_corroboration.py::"
 _T = "tests/unit/test_flow_blobs.py::"
 
 MUTANTS = [
@@ -34,6 +40,29 @@ MUTANTS = [
     ("M8922", "a role definition written not counted as a way to write the flows (SEC-A3f)", ACCESS,
      "    \"Microsoft.Authorization/roleDefinitions/write\",       # a role it holds, rewritten to write\n",
      ""),
+    # The second review (Codex, then Opus 5.5) and Jonathan's decisions of 01/12 (M8941–M8948).
+    ("M8941", "the audit table back among the safe tables: a line a local account writes there acts alone (CR17)",
+     QUERY, "    \"Perf\", \"StorageBlobLogs\", \"NTANetAnalytics\",\n",
+     "    \"Perf\", \"StorageBlobLogs\", \"NTANetAnalytics\", AUDIT_TABLE,\n"),
+    ("M8942", "a source that said no, the decision held before: its gate's card, one click (constat 7)", CORE,
+     "            d[\"held_by\"] = HELD_REFUSED\n", "            pass\n"),
+    ("M8943", "the one click no longer reads the card's verdict: an uncorroborated card of another type runs",
+     APPROVAL, "    if isinstance(corr, dict) and corr.get(\"status\") == \"uncorroborated\":\n",
+     "    if False:\n"),
+    ("M8944", "a line and a session paired by their port alone, at any instant (constat 3)", RECORDS,
+     "        if not any(port == a.sport and first - pair <= a.last_ms and a.first_ms <= last + pair\n",
+     "        if not any(port == a.sport\n"),
+    ("M8945", "a line out of the claim's own window counted for it (constat 3)", SOURCE,
+     "                 for p, first, last in sshd.get(claim.ip, ()) if first <= end and last >= start]\n",
+     "                 for p, first, last in sshd.get(claim.ip, ())]\n"),
+    ("M8946", "a 5-tuple's sessions summed: an old session's counts lent to a handshake (constat 2)", RECORDS,
+     "            if cur is None or t.state == \"B\":\n", "            if cur is None:\n"),
+    ("M8947", "a second signal sent long ago by a stopped watch replayed after a restart (constat 4)", WAIT,
+     "                elif e.get(\"state\") == SENT and e.get(\"by\") != _INSTANCE and self._stale(e):\n",
+     "                elif e.get(\"state\") == SENT and e.get(\"by\") != _INSTANCE and False:\n"),
+    ("M8948", "the breaker replays a held card whose proof does not stand (constat 5)", BREAKER,
+     "    if not why and corr.get(\"status\") not in corroboration.PASSES:     # constat 5: its proof stands, or a human\n",
+     "    if False:\n"),
 ]
 TESTS = {
     "M4534": f"{_T}test_only_the_registry_s_addresses_count_never_the_line_s_computer_nor_host_ip",
@@ -43,4 +72,13 @@ TESTS = {
     "M8920": f"{_T}test_an_identity_of_a_vm_that_may_write_the_account_refuses_the_source",
     "M8921": f"{_T}test_a_role_rewritten_since_the_last_check_is_read_as_it_is_now",
     "M8922": f"{_T}test_an_identity_of_a_vm_that_may_write_the_account_refuses_the_source",
+    "M8941": f"{_C}test_the_audit_table_is_the_contract_s_and_never_a_proof",
+    "M8942": f"{_C}test_a_source_that_said_no_is_never_one_click_whatever_gate_held_first",
+    "M8943": f"{_C}test_the_one_click_refuses_any_card_whose_source_said_no",
+    "M8944": f"{_T}test_a_line_and_its_session_pair_by_port_and_by_instant",
+    "M8945": f"{_T}test_a_line_counts_for_its_own_window_never_for_another_read_with_it",
+    "M8946": f"{_T}test_a_session_proves_on_its_own_counts_never_summed_with_an_older_one",
+    "M8947": "tests/unit/test_corroboration_wait.py::"
+             "test_a_second_signal_sent_long_ago_by_a_watch_that_stopped_is_never_replayed",
+    "M8948": "tests/unit/test_action_breaker.py::test_a_card_whose_proof_does_not_stand_is_never_replayed",
 }
