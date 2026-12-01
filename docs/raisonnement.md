@@ -295,7 +295,10 @@ sequenceDiagram
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
 - **Les gardes, dans l'ordre du code** (`agent.py:1941-1956`) : la garde exécutable, la porte de
-  confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, la précondition de levée, le plafond de la règle, la garde de
+  confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, **la corroboration**
+  (SEC-A3b, `corroboration.guard`, `_apply_corroboration_guard` de la conception : une action disruptive tirée
+  d'une ligne que la VM écrit, sans le verdict `corroborated` d'une autre source pour sa cible exacte, est
+  retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
   d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
@@ -305,6 +308,29 @@ sequenceDiagram
   ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers
   (`agent.py:1976-1980`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
+- **La corroboration, ce que le modèle n'en voit pas** (SEC-A3b, #1391 ; [`design/corroboration.md`](design/corroboration.md)).
+  Le verdict est cherché par le code, avant la décision : dans la passe du RulePoller, hors de son verrou
+  (`corroboration.settle`), et sur le chemin de `respond` (`corroboration.judge_signal`, le même jugement, sans
+  attendre la preuve). Il voyage **à côté** du signal — un attribut de l'objet que la file de la VM porte, que
+  `json.dumps` n'écrit jamais —, puis dans `GlorfindelState["corroboration"]`, comme `telemetry_gaps`. Il n'est
+  jamais une clé du signal ni une colonne de la ligne : `_build_user_message` écrit le signal entier, et le
+  message que le modèle lit est **identique à l'octet** avec et sans verdict (un test le tient,
+  `tests/unit/test_corroboration.py`, mutant M4579). Ni `_SYSTEM_PROMPT`, ni `_build_user_message()`, ni le
+  few-shot ne changent : aucun run de bout en bout n'est dû. Une clé `corroboration` entrante (une ligne de
+  `runs/`, un signal recopié) est retirée et jamais lue. Le modèle peut être trompé par une ligne forgée qu'il
+  lit (l'enquête lit `Syslog`) : la garde ne lui fait pas confiance, seule l'action change de main. Le
+  harnais (`scripts/llm_smoke.py`) prend chaque cas pour prouvé : il mesure le choix du modèle, jamais la
+  corroboration, que tiennent ses tests. **La première source réelle** (SEC-A3f, #1405) : les blobs des VNet
+  flow logs, lus par le code seul (`glorfindel/providers/azure/flow_blobs.py`) — une connexion établie de
+  l'adresse vers le port 22 de la VM du registre, son port source écrit par sshd, plus qu'une poignée de main
+  dans chaque sens. Le modèle n'en lit rien de plus : ni les flux, ni les ports, ni le verdict.
+- **L'attente de la preuve : une décision de plus** (SEC-A3c, #1399). Une preuve arrivée après la ligne, dans
+  son délai, fait un second signal de la même ligne, qui repasse par le modèle : une décision de plus par
+  adresse corroborée, et ses tirages (classe basse du plafond), et les tours de l'enquête quand elle est active.
+  L'attente n'ajoute rien à ce que lit le modèle, et le code du message ne change pas : même format, nourri de
+  l'état du moment — le contexte de l'incident, les cycles passés (dont la première décision, retenue), un
+  `signal_id` et une heure nouveaux. La marque du second signal est dans son verdict, à côté du signal, jamais
+  dans le message (un test le tient) ([`glorfindel.md`](glorfindel.md), « Attendre la preuve »).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
   comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
   `agent.py:1718-1743`). L'accord ne dépend pas de la confiance du premier tirage

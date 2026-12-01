@@ -31,6 +31,8 @@ from glorfindel.actions import AzureConnector
 from glorfindel.config import AutonomyConfig
 from glorfindel.providers.azure import run_command
 
+from . import corroborated
+
 from .fake_azure import FakeAzure, vm_id
 
 WEB = vm_id("rg-app1", "web")
@@ -164,7 +166,8 @@ def _respond(c, signal, action: str, *, mode: str = "non_disruptive", explanatio
     with patch("litellm.completion", return_value=_llm(action, explanation=explanation)), \
             patch("glorfindel.detectors.detector_for", return_value=LogAnalytics()), \
             patch.object(rule_ceiling, "current", lambda: rule_ceiling.RuleCeilings(by_name={}, rules=[])):
-        return agent.respond(signal)
+        # SEC-A3b: the line's proof stands, as the RulePoller would hand it (tests/unit/corroborated.py).
+        return agent.respond(corroborated.proven(signal))
 
 
 def _cards(kind: str = escalations.EXECUTED_TYPE) -> list[dict]:

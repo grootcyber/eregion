@@ -35,6 +35,7 @@ from glorfindel import agent
 from glorfindel.config import AutonomyConfig
 from glorfindel.incidents import IncidentRegistry
 from tests.unit.test_dependency_failures import FakeMemory, LogAnalytics, Recorder, _agent, _cards
+from . import corroborated
 
 RID = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-b3a"
 OTHER = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-b3b"
@@ -120,7 +121,7 @@ def _incident(*confirmed: str, rid: str = RID, age_s: float = 0.0) -> dict:
 
 def _decide(signal: dict, resp, incident: dict | None = None, mode: str = "non_disruptive"):
     state = {"signal": signal, "past_cycles": [], "incident": incident, "dry_run": True,
-             "telemetry_gaps": []}
+             "telemetry_gaps": [], "corroboration": corroborated.verdict(signal)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=resp) as llm:
         out = agent.decide(state, model="anthropic/claude-test",
                            autonomy=AutonomyConfig(default=mode))
@@ -177,6 +178,7 @@ def test_the_draws_judge_the_models_choice_never_the_raised_action():
     resp = [_decision("block_suspicious_ip"), _decision("no_action"), _decision("no_action")]
     state = {"signal": _brute_force(), "past_cycles": [], "dry_run": True, "telemetry_gaps": [],
              "incident": _incident(agent.ROOT_ELEVATION)}
+    state["corroboration"] = corroborated.verdict(state["signal"])   # SEC-A3b: the block's proof stands
     with patch("litellm.completion", side_effect=resp):
         out = agent.decide(state, model="anthropic/claude-test",
                            autonomy=AutonomyConfig(default="non_disruptive"))
@@ -480,7 +482,7 @@ def test_an_action_only_a_human_approves_is_said_when_the_cycle_escalates():
 def _respond(agent_, signal, resp):
     with patch("litellm.completion", return_value=resp), \
             patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-        return agent_.respond(signal)
+        return agent_.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
 
 
 def test_human_only_runs_nothing_and_the_card_proposes_isolate_vm():

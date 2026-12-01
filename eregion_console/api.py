@@ -1014,6 +1014,7 @@ async def config() -> dict:
                 unreadable_counts,
             )
             from glorfindel.lateral import origin_counts
+            from glorfindel.corroboration import counts_of as corroboration_counts
             cfg = load_config(rules_path, glorfindel_cfg=glorfindel_cfg)
             status = _load_status()
             detection_is_inert = detection_inert(cfg.rules)
@@ -1091,6 +1092,8 @@ async def config() -> dict:
                     **origin_counts(s),
                     # CPT1c: the rows of a reply out of the rule's schema, each poll's one card.
                     **unreadable_counts(s),
+                    # SEC-A3b: the lines that needed a proof from another source, and what became of them.
+                    **corroboration_counts(s),
                 })
         except Exception:
             pass

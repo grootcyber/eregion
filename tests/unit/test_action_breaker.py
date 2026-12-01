@@ -27,6 +27,7 @@ import pytest
 from glorfindel import action_breaker as ab
 from glorfindel import agent, escalations, model_budget
 from glorfindel.config import AutonomyConfig, AutonomyRule
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = ROOT / "eregion_console/static/glorfindel.js"
@@ -119,7 +120,8 @@ def _signal(i: int, rule: str = RULE, ip: str = ATTACKER, ttp: str = "T1110.001"
 
 
 def _decide(signal: dict, resp=None, mode: str = "non_disruptive", autonomy=None) -> dict:
-    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": []}
+    state = {"signal": signal, "past_cycles": [], "incident": None, "dry_run": True, "telemetry_gaps": [],
+             "corroboration": corroborated.verdict(signal)}  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", return_value=resp or _llm()):
         return agent.decide(state, model="anthropic/claude-test",
                             autonomy=autonomy or AutonomyConfig(default=mode))
@@ -140,7 +142,7 @@ def graph(monkeypatch):
         agent_ = _agent(conn, autonomy=AutonomyConfig(default=mode))
         with patch("litellm.completion", return_value=resp or _llm()), \
                 patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-            return agent_.respond(signal)
+            return agent_.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     run.conn = conn
     return run
 
@@ -672,10 +674,12 @@ def _given_back(breaker) -> None:
                                                                                  "trip": trip}}).startswith(GIVEN)
 
 
-def _held_card(i: int, action: str = "isolate_vm", **params) -> dict:
+def _held_card(i: int, action: str = "isolate_vm", proof: str = "not_required", **params) -> dict:
+    """A card the breaker held — its proof standing (`not_required`: a disk's write rate) unless `proof` says."""
     escalations.record(signal_id=f"s-{i}", resource_id=_vm(i), action=action, escalation_type=ab.HELD_TYPE,
                        reason="held", rule_name=RULE, action_params=params or None,
-                       breaker={**_m(), "motif": _m()["key"]})
+                       breaker={**_m(), "motif": _m()["key"]},
+                       corroboration={"status": proof, "required": proof != "not_required"} if proof else None)
     return next(c for c in _of(ab.HELD_TYPE) if c["resource_id"] == _vm(i))
 
 
@@ -759,6 +763,18 @@ def test_a_failed_replay_stays_to_the_human(breaker, clock, said):
     assert out["outcome"] == "failed" and [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
 
 
+@pytest.mark.parametrize("proof", ["uncorroborated", "pending", "unknown", None])
+def test_a_card_whose_proof_does_not_stand_is_never_replayed(breaker, clock, said, proof):
+    """Constat 5 (M8948): a held card given back runs only when its proof stands (`corroborated`,
+    `not_required`); a source that said no, a proof still awaited or unread, no verdict: left to the human."""
+    _given_back(breaker)
+    card = _held_card(7, proof=proof)
+    conn = Drained()
+    [out] = ab.replay_pass(conn, say=said.append)
+    assert out["outcome"] == "refused" and ("its proof does not stand" in out["why"] or "Not corroborated" in out["why"])
+    assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
+
+
 def test_a_floor_card_carrying_the_field_gives_nothing_back(breaker, clock):
     """B3a's card may carry the breaker's field (the floor turned a held block into its proposal): approving
     it gives nothing back."""
@@ -781,7 +797,7 @@ def test_an_admitted_action_that_fails_at_azure_says_its_place_is_spent(breaker,
     agent_ = _agent(conn, autonomy=AutonomyConfig(default="non_disruptive"))
     with patch("litellm.completion", return_value=_llm()), \
             patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-        final = agent_.respond(_signal(1))
+        final = agent_.respond(corroborated.proven(_signal(1)))      # SEC-A3b: its proof stands
     assert final["outcome"]["escalation_type"] == "action_failed"
     assert "took its place in the action breaker's count" in final["escalation_reason"]
     assert ab.view(clock.t)["count"] == 1

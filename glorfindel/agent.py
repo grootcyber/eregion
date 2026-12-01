@@ -13,6 +13,8 @@ from langgraph.graph import StateGraph, END
 from rich.markup import escape as _esc_markup
 
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
+from glorfindel import corroboration     # SEC-A3b: the proof from another source, beside the signal, never in it
+from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
 from glorfindel.actions import (
     AUTONOMOUS_ACTIONS, HUMAN_APPROVAL_REQUIRED, MODEL_GATED_ACTIONS, CloudConnector, PartialActionError,
     _first_line,
@@ -102,6 +104,7 @@ class GlorfindelState(TypedDict):
     enquete: dict               # ENQ5b, GLORFINDEL_ENQUIRY=loop: the cycle's enquiry, its citations (enquiry/)
     breaker: dict               # DJA1: the breaker of the actions held it — its incident, for its card
     threshold: dict             # CAL1: the gate's threshold for this action, learned or the base, on the cycle's line
+    corroboration: dict | None  # SEC-A3b: the verdict, bound to its VM and address — never shown to the model
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -491,7 +494,7 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
                 # SEC-A4 (V-05): the call came from behind an appliance — every action held.
                 context.update(attribution_via="appliance",
                                appliance=appliance.rstrip("/").split("/")[-1])
-        return {
+        resolved = {
             **signal,
             **({"context": context} if context != (signal.get("context") or {}) else {}),
             "event": "detection",
@@ -505,7 +508,9 @@ def resolve_attack_started(signal: dict, ip_owners=None) -> dict:
                 "detected_data": detected_row,
                 "normalized_signal": normalize_row(detected_row, ttp=signal.get("ttp", "")),
             },
-        }
+        }   # SEC-A3b (§3.2, point 2): the RulePoller's judgment, on the line found — never waiting for a proof
+        return corroboration.carry(resolved, corroboration.judge_signal(
+            query, resolved, getattr(detector, "run_query", None), data=data_plane))
 
     _console.print(f"  [yellow]Detection timeout after {int(timeout_s)}s — IDS gap[/yellow]")
     return {**signal, "event": "detection_timeout"}
@@ -521,7 +526,8 @@ def poll_detection(state: GlorfindelState, ip_owners=None) -> GlorfindelState:
     signal = state["signal"]
     if signal.get("event") != "attack_started":
         return state
-    return {**state, "signal": resolve_attack_started(signal, ip_owners=ip_owners)}
+    resolved = resolve_attack_started(signal, ip_owners=ip_owners)       # SEC-A3b: its verdict beside it
+    return {**state, "signal": corroboration.strip(resolved), "corroboration": corroboration.carried(resolved)}
 
 
 # ── Investigative queries (post-detection enrichment) ─────────────────────────
@@ -626,6 +632,8 @@ _HELD_BY_TYPE = {
     "floor": "floor_proposal",
     "model_budget": "undecided_detection",   # PRT2: an ordinary on the code's path, a card, no action
     "breaker": action_breaker.HELD_TYPE,     # DJA1: past the breaker of the actions, a card « is it real? »
+    # SEC-A3b (Q8): a proof not there yet or not read — one click; a live source said no — never in one click.
+    corroboration.HELD_PENDING: corroboration.PENDING_TYPE, corroboration.HELD_REFUSED: corroboration.REFUSED_TYPE,
 }
 # SEC-E (#846; Jonathan, 15/11): the card of B3a's floor — isolate_vm proposed to a human, never run
 # by the floor, whatever the mode, until its facts are proven by a source the VM does not write
@@ -1310,7 +1318,8 @@ def confirm_facts(state: GlorfindelState, *, incidents: IncidentRegistry) -> Glo
     if not facts or not state.get("incident"):
         return state
     from dataclasses import asdict
-    inc = incidents.confirm(signal.get("resource_id", ""), facts)
+    inc = incidents.confirm(signal.get("resource_id", ""), facts,     # SEC-A3b: those the audit proved
+                            corroborated=corroboration.facts_proven(facts, state.get("corroboration")))
     return {**state, "incident": asdict(inc)} if inc is not None else state
 
 
@@ -1824,9 +1833,10 @@ def decide(
     Entra ID's logs, `_identity_decision`).
 
     Gates, in order (each a pure helper, testable on its own): parsing defaults → executable guard →
-    confidence gate → deterministic signal guardrail → release precondition → the rule's ceiling (RDW1: an
-    autonomous action the rule does not allow brought back to the snapshot) → telemetry guard (ENQ5d: on
-    what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the draws (D-1:
+    confidence gate → deterministic signal guardrail → the corroboration (SEC-A3b: a disruptive action on a line
+    the VM writes, without its proof for that very target, held; a snapshot without it, one per VM and hour, Q2) →
+    release precondition → the rule's ceiling (RDW1: an autonomous action the rule does not allow brought back to
+    the snapshot) → telemetry guard (ENQ5d: on what the ceiling left) → never_block → attribution guard → autonomy mode → agreement of the draws (D-1:
     a disruptive action about to run alone is drawn again, at the model's default sampling, and held unless
     every draw agrees) → the breaker of the actions (DJA1: past 5 isolations or blocks gone alone in 15 min
     on the fleet, held, `action_breaker.judge`) → the floor of a confirmed compromise (B3a: a brute force
@@ -1928,6 +1938,7 @@ def decide(
     _apply_executable_guard(d)
     _apply_confidence_gate(d, raw_conf, threshold)
     _apply_signal_guardrail(d, signal)
+    corroboration.guard(d, signal, state.get("corroboration"))     # SEC-A3b: _apply_corroboration_guard (§3.2)
     _apply_release_precondition(d, signal)
     # RDW1 (#994): the rule's ceiling, after the gates that judge the model's own choice (the confidence,
     # the signal, the release), before the telemetry (ENQ5d: the snapshot it allows goes alone, its card says
@@ -2047,26 +2058,6 @@ def _threat_port(signal: dict) -> int | None:
     return None
 
 
-def _extract_suspicious_ip(signal: dict) -> str:
-    """Best-effort extraction of the suspicious IP for block_suspicious_ip.
-
-    Checks an explicit context override, then both the detected row (detected_data)
-    and the raw source row (first_result_row) for the common source/destination IP
-    fields. Shared by execute_action (to act) and escalate_to_human (to carry the IP
-    in the escalation payload so the console can approve & execute in one click).
-    """
-    raw = signal.get("raw_signal", {})
-    explicit = signal.get("context", {}).get("suspicious_ip")
-    if explicit:
-        return explicit
-    for row in (raw.get("detected_data") or {}, raw.get("first_result_row") or {}):
-        for key in ("SourceIP", "DestIP_s", "DestinationIp", "DestinationIPAddress"):
-            value = row.get(key)
-            if value:
-                return value
-    return ""
-
-
 def _backup_vault_target() -> tuple[str, str]:
     """(vault, vault_rg) from glorfindel-config.yaml — the source the CLI and the War
     Room already use. The connector's own default ("rsv-annatar") names the retired
@@ -2118,6 +2109,7 @@ def execute_action(
                 )
             snap_id = connector.snapshot(resource_id, vault=vault, wait=False, vault_rg=vault_rg)
             outcome = {"snapshot_id": snap_id, "vault": vault}
+            corroboration.note_snapshot(state)      # SEC-A3b, Q2: one without a proof, per VM and per hour
             if not state.get("dry_run") and getattr(connector, "dry_run", True) is False:
                 from glorfindel.jobs import record_snapshot_job
                 record_snapshot_job(resource_id, snap_id, vault, vault_rg, overwrite_running=False)
@@ -2405,7 +2397,7 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     if not state.get("dry_run", False):
         from glorfindel import escalations
         source, exercise_run = _cycle_source(signal)
-        escalations.record(
+        esc_id = escalations.record(
             signal_id=signal.get("signal_id", ""),
             resource_id=signal.get("resource_id", ""),
             action=action,
@@ -2429,10 +2421,12 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
             attribution=_card_attribution(signal), breaker=state.get("breaker") or None,   # DJA1: its incident
             # RDW1: the rule's ceiling brought the decision back — the model's proposal kept, said.
             ceiling=_card_ceiling(state), enquete=interrupteur.carte(state),   # ENQ5b: the hypotheses
+            corroboration=corroboration.card_field(state.get("corroboration")),     # SEC-A3b: for the console, the bot
             # AL1c: what a card of the control plane or of an identity is filed on — whatever its
             # type (a cycle that failed on one is filed there too).
             target=_card_target(signal),
         )
+        corroboration.held(state, esc_id, escalation_type)      # SEC-A3c: a proof that may still come, waited for
 
     # An action that ran (verification failed, or it failed midway) keeps what its
     # outcome says — verified, shadowed_by, uncovered NICs, drain — in the debug file
@@ -2611,11 +2605,11 @@ def store_cycle(state: GlorfindelState, *, memory: CycleMemory) -> GlorfindelSta
         "exercise_run": exercise_run,
         # SEC-I (V-11): the VM and the rule, which the retrieval weighs and bounds (never in the
         # cycle's text, so never in what the model reads) — no VM for a detection attributed to
-        # none (its resource id is an anchor); and no corroboration verdict before SEC-A3.
+        # none (its resource id is an anchor); corroborated: its verdict said so (SEC-A3b).
         "resource_id": "" if (signal.get("context") or {}).get("attribution") == "unattributed"
                        else signal.get("resource_id", ""),
         "rule_name": (signal.get("context") or {}).get("rule_name", ""),
-        "corroborated": False,
+        "corroborated": (state.get("corroboration") or {}).get("status") == "corroborated",
     }
     # ChromaDB write — non-fatal: debug JSONL must still be written on failure. Never a
     # control-plane cycle (AL1): decided by the code, not the model, on a VM that may be an
@@ -2747,6 +2741,7 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
     reason = (f"{label}{f' ({ip})' if ip else ''} by Glorfindel alone (mode {mode}), checked on Azure"
               + (f" ({verification['method']})" if verification.get("method") else "") + "."
               + (f" {note}." if note else "")
+              + corroboration.said_after(state.get("corroboration"))       # SEC-A3b: the proof it ran on
               + " To judge: Right if the action was justified and proportionate, Wrong otherwise.")
     executed = {"action": action, "mode": mode, "verification": verification,
                 "evidence": _evidence(signal), "at": outcome.get("verified_at") or ""}
@@ -2766,7 +2761,7 @@ def _record_executed(state: GlorfindelState, source: str, exercise_run: str) -> 
             rule_name=(signal.get("context") or {}).get("rule_name", ""),
             source=source, exercise_run=exercise_run, explanation=state.get("explanation", ""),
             target=_card_target(signal), action_key=_executed_key(state), executed=executed,
-            attribution=_card_attribution(signal),
+            attribution=_card_attribution(signal), corroboration=corroboration.card_field(state.get("corroboration")),
         )
     except Exception as exc:          # said, and the announcement and the debug line still go
         _console.print(f"[red]store_cycle: card of the autonomous action '{_esc_markup(action)}' "
@@ -2949,7 +2944,7 @@ def _write_debug_record(state: GlorfindelState, dossier_file: str = "") -> None:
     from glorfindel.cycle_line import decision_fields
     debug_record.update(decision_fields(state), **({"dossier": dossier_file} if dossier_file else {}))
     # RDW1's `ceiling`: the model's proposal and what the rule's ceiling made of it — the trail of the guard.
-    debug_record.update({k: state[k] for k in ("uncontained", "floor", "ceiling", "enquete") if state.get(k)})
+    debug_record.update({k: state[k] for k in ("uncontained", "floor", "ceiling", "enquete", "corroboration") if state.get(k)})
     # SEC18: in the watch's own directory, runs/glorfindel/ — no injector writes there.
     from eregion_core import channel_reader, runs_layout
     out = runs_layout.dir_of(runs_layout.GLORFINDEL) / f"{run_id}_debug.jsonl"
@@ -3358,8 +3353,8 @@ class GlorfindelAgent:
 
     def respond(self, signal: dict) -> GlorfindelState:
         """Process a single signal and return the final state."""
-        initial: GlorfindelState = {
-            "signal": signal,
+        initial: GlorfindelState = {   # SEC-A3b: the verdict beside the signal; a key coming in, taken off
+            "signal": corroboration.strip(signal), "corroboration": corroboration.carried(signal),
             "past_cycles": [],
             "incident": None,
             "dry_run": self.dry_run,

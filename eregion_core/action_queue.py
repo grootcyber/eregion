@@ -83,6 +83,9 @@ APPROVABLE_TYPES |= {"lateral_source"}
 # DJA1 (#1307): the card of the breaker of the actions — an isolation or a block every gate let go alone, held past
 # 5 in 15 min on the fleet (glorfindel/action_breaker.py); approving it gives its incident back to the autonomy.
 APPROVABLE_TYPES |= {"action_breaker"}
+# SEC-A3b (#1391, Q8): a disruptive action held for its proof — the proof not there yet, or not read: approvable in
+# one click; `uncorroborated_signal` (a live source said no) never.
+APPROVABLE_TYPES |= {"corroboration_pending"}
 UNDO_TYPE = "verification_failed"
 # ATT1 (#936): the actions aimed at the card's VM — its isolation, a block on its NSG, the release of
 # its isolation. On a detection attributed to no VM (the card is filed on a VM the detection does not

@@ -188,3 +188,21 @@ variable "watch_audit_log_read_enabled" {
   type        = bool
   default     = false
 }
+
+variable "flow_blobs_read_enabled" {
+  description = "SEC-A3f (#1405) : « Storage Blob Data Reader » pour l'identité managée d'Imladris, sur le seul compte des flux du banc (flow_blobs_storage) — la watch y lit les blobs des VNet flow logs, la preuve d'une connexion (flow_blobs_reader.tf). Une lecture, jamais une écriture, jamais sur le groupe. Faux (défaut) : rien d'attribué, la source flow_blobs lit un 403 et ses lignes sont des cartes. Vrai : flow_blobs_reader.auto.tfvars (ignoré par git), appliqué par Jonathan (docs/operations.md, « La preuve d'une connexion par les blobs de flux »)."
+  type        = bool
+  default     = false
+}
+
+variable "flow_blobs_storage" {
+  description = "SEC-A3f : le nom du compte des flux, dans le groupe du banc (`make celebrimbor-output`, flow_logs_storage_account) — relu sur Azure par son type et son nom. Vide (défaut) : rien. Requis quand flow_blobs_read_enabled est vrai."
+  type        = string
+  default     = ""
+
+  # Un nom de compte de stockage Azure (3 à 24 minuscules et chiffres), jamais un chemin ni un id.
+  validation {
+    condition     = var.flow_blobs_storage == "" || can(regex("^[a-z0-9]{3,24}$", var.flow_blobs_storage))
+    error_message = "flow_blobs_storage : le nom d'un compte de stockage (3 à 24 minuscules et chiffres), jamais un chemin."
+  }
+}

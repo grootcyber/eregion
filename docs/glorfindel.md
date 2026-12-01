@@ -314,7 +314,7 @@ serait le premier usage de ce que LangGraph offre au-delà d'un enchaînement.
     - **Harnais** (`scripts/llm_smoke.py`) : chaque cas publie sa répartition sur `--runs`, c'est-à-dire les actions, leurs confiances (min–max, médiane) et la garde qui les a retenues. Suivent l'échantillonnage réellement utilisé, le nombre de cas stables (une seule action sur tous les runs) et les **cas appariés** : la même force brute seule (attendu `block_suspicious_ip`), puis après un `sudo` vers root sur la même VM (attendu `isolate_vm`), avec le verdict « le contexte déplace / ne déplace pas la décision ». `--json` garde chaque tirage. `--kinds paired` ne joue que la paire.
     - **Mesuré le 26/10 sur `claude-sonnet-5-5`** (en échantillonnage par défaut, puisqu'il refuse la température). Seule, la force brute donne `block_suspicious_ip` 5 fois sur 5 (0,92), et les 3 tirages de chaque run s'accordent. Après root sur la même VM, elle donne 8 `block` (0,78–0,85) et 7 `isolate` (0,75–0,78) sur 15 tirages : la garde d'accord retient les 5 runs. L'écart entre le 21/10 et le 23/10 est donc le tirage, dans un contexte qui rend la décision instable ; le contexte seul ne la déplace pas. Sur les 4 menaces nettes (3 runs chacune), les 12 actions partent, sans aucun désaccord. Les 4 cas ambigus restent retenus par la porte de confiance, sans tirage de plus.
     - Mutants M200–M212. `_SYSTEM_PROMPT`, le few-shot et `_build_user_message` ne changent pas : ce que voit le modèle est inchangé, aucun run de bout en bout n'est exigé.
-  - Gates extraits en helpers purs testables un par un : `_parse_decision` → `_apply_executable_guard` → `_apply_confidence_gate` → `_apply_signal_guardrail` → `_apply_release_precondition` → `_apply_rule_ceiling` (le plafond de la règle : RDW1) → `_apply_telemetry_guard` (sur l'action que le plafond laisse : ENQ5d) → `_apply_never_block_guard` (SEC2) → `_apply_attribution_guard` (après toute retenue : ATT1) → `_apply_autonomy_mode` → `_apply_agreement_guard` (D-1) → plancher `_root_compromise_floor` (B3a, qui ne fait que proposer : SEC-E) → plancher `_uncontained_floor` (SEC4a). Le mode d'autonomie est résolu **avant** l'appel LLM (la ligne debug d'un `cycle_failed` le porte). Un signal du plan de contrôle (AL1) ne passe par aucune : `_control_plane_decision`, avant le mode et l'appel ; ni un signal d'identité (C2) : `_identity_decision`. Seuil invalide (`GLORFINDEL_CONFIDENCE_THRESHOLD=abc`) → toute action autonome retenue, au lieu d'un crash (puis d'un repli sur 0,7 jusqu'à G2).
+  - Gates extraits en helpers purs testables un par un : `_parse_decision` → `_apply_executable_guard` → `_apply_confidence_gate` → `_apply_signal_guardrail` → la corroboration (`corroboration.guard`, SEC-A3b : une action disruptive sur une ligne que la VM écrit attend la preuve d'une autre source ; l'instantané sans preuve, un par VM et par heure) → `_apply_release_precondition` → `_apply_rule_ceiling` (le plafond de la règle : RDW1) → `_apply_telemetry_guard` (sur l'action que le plafond laisse : ENQ5d) → `_apply_never_block_guard` (SEC2) → `_apply_attribution_guard` (après toute retenue : ATT1) → `_apply_autonomy_mode` → `_apply_agreement_guard` (D-1) → plancher `_root_compromise_floor` (B3a, qui ne fait que proposer : SEC-E) → plancher `_uncontained_floor` (SEC4a). Le mode d'autonomie est résolu **avant** l'appel LLM (la ligne debug d'un `cycle_failed` le porte). Un signal du plan de contrôle (AL1) ne passe par aucune : `_control_plane_decision`, avant le mode et l'appel ; ni un signal d'identité (C2) : `_identity_decision`. Seuil invalide (`GLORFINDEL_CONFIDENCE_THRESHOLD=abc`) → toute action autonome retenue, au lieu d'un crash (puis d'un repli sur 0,7 jusqu'à G2).
   - **Le plafond par la règle : la sûreté portée par la règle, pas par la confiance (RDW1, #994 ; décision de Jonathan, 20/11)** (`glorfindel/rule_ceiling.py`, `glorfindel/agent.py` `_apply_rule_ceiling`). Le constat, au banc le 20/11 (G1, v0.6.3) : la panne bénigne `vm-disk-write` de Gothmog simule une sauvegarde, environ 74 Mo/s d'écritures soutenues pendant 10 min ; `ransomware-disk-write` se déclenche (deux cartes), et le modèle propose `isolate_vm` à 80 %, au-dessus de la porte de 0,7. Seul `human_only` l'a retenu : en `non_disruptive` (ou `full_auto`), gondolin aurait été isolée. Le débit seul ne sépare pas une sauvegarde d'un chiffrement (le commentaire de la règle : le bénin le plus haut à 23,2 Mo/s en moyenne sur 60 s, les attaques de 26,8 à 91,7 Mo/s) ; relever le seuil ferait manquer des attaques. Aucune confiance du modèle ne rend ce débit plus probant : la borne est donc portée par la règle, déterministe, et une garde en aval la lit.
     - **Le champ** : `ceiling:` sur une règle — `allow` (les actions autonomes que sa détection peut faire sortir, au plus ; `snapshot` y est toujours, c'est l'action où l'on ramène), `lifted_by` (les faits qui lèvent le plafond), `why` (ce que la règle prouve, et ce qu'elle ne prouve pas, dit sur la carte). Le nom n'est pas `max_action: non_disruptive` : le mode `non_disruptive` laisse partir `isolate_vm`, et un plafond nommé comme lui se lirait à l'envers. **`ransomware-disk-write` porte `allow: [snapshot]`, `lifted_by: []`** ; aucune autre règle livrée n'a de plafond, et une règle sans plafond garde le comportement d'avant.
     - **La garde** : après les gardes qui jugent le choix du modèle (la confiance, le signal, la levée), avant **la télémétrie** (ENQ5d), `never_block`, l'attribution et **le mode**, qui jugent ensuite ce que la règle permet (l'attribution retient l'instantané d'une détection qui ne nomme aucune VM). Une action autonome que la règle ne permet pas (`isolate_vm`, `block_suspicious_ip`, `release_isolation`) est ramenée à `snapshot` ; la proposition du modèle et sa confiance sont gardées (`ceiling` dans l'état, sur les cartes et dans la ligne debug). Elle ne relâche jamais une autre garde : une décision déjà retenue le reste, son type et sa raison gardés, sa carte propose alors l'instantané. Le mode juge ensuite l'instantané, jamais l'action ramenée : en `human_only`, une carte `mode_hold` qui propose le snapshot (approuvable en un clic) ; en `non_disruptive` et `full_auto`, le snapshot part seul. Une action qu'un humain seul approuve (un restore) ou une action inconnue n'est pas touchée : elle est déjà à un humain. Seulement sur une détection ; un `attack_started` résolu par le graphe, qui ne nomme pas sa règle, prend le plafond de la règle de la requête qu'il a interrogée (celle du scénario, comparée à l'octet, sinon la première règle de sa TTP, celle que prête `_find_rule_for_ttp`).
@@ -411,6 +411,178 @@ La gate destructive est nécessaire mais pas suffisante : le persona sans SOC cr
 - **Activation par VM (lot L6, 2026-10-07)** : passer une VM en `non_disruptive` depuis la console (page Glorfindel) ouvre un **contrôle de préparation** (`glorfindel/readiness.py`, `GET /api/readiness/<vm>`, rien n'est écrit) : verdict `ready` / `reserve` / `not_ready` + raisons à code stable (droits via l'API de permissions, repli sur les règles si les droits du NSG de quarantaine manquent, sessions non coupées sans `runCommand` ou sous Windows, allow qui passent avant un blocage, NIC/subnet sans NSG ; AVNM et Azure Policy signalés non vérifiés). `POST /api/activate/<vm>` **recalcule** le verdict et refuse une VM pas prête ou dont une réserve n'a pas été confirmée (`acknowledged`) ; `POST /api/autonomy/<vm>` avec `non_disruptive` passe par la même vérification (retour à `human_only` : direct). Aucune VM ne quitte `human_only` sans que ses réserves aient été montrées. Banc : gondolin `ready`.
 - **Verrou de préparation (L6, seconde partie, 2026-10-07)** — le trou : le défaut global, un motif (`vm-*`) ou `watch --mode` rendaient autonomes toutes les VMs, **y compris celles créées ensuite**, sans contrôle. Désormais le mode configuré n'est qu'une intention ; le mode **effectif** (`readiness.effective_mode`) vaut `human_only` tant que la VM n'est pas contrôlée `ready`, ou `reserve` avec **toutes** ses réserves confirmées (`acknowledged`). `decide` (via `ReadinessGate`, actif dès que les actions sont réelles, jamais en dry-run ; une VM jamais contrôlée l'est à la volée ; erreur du verrou → `human_only`) et la réaffirmation lisent le mode effectif. `ReadinessTracker` (lancé par la découverte après chaque passe de 60 s) contrôle les VMs en mode autonome **dès leur découverte**, puis à la cadence de posture : prête → autonome sans rien demander ; réserves → retenue + **une** carte `readiness_hold` (« ⚡ Review & turn on » → écran L6, ou `glorfindel activate <vm>`) ; pas prête → retenue + correctif ; réserve apparue après l'activation → retour en `human_only` + carte (« repasse en observation ») ; une erreur de lecture (`permissions_unknown`, `nsg_unreadable`) sur une VM active est reconfirmée à la passe suivante avant de la retenir ; AKS/VMSS et identifiants read-only → retenus sans carte. **Refus de quarantaine à l'exécution (S7, 15/10)** : la lecture des droits ne voit pas une Azure Policy ; quand une isolation n'a pas pu poser le NSG de quarantaine, `isolate_vm` le note (`readiness.record_quarantine_refusal`, best effort) → réserve `quarantine_refused`, et l'isolation est comptée par règles (`isolation_by_quarantine(..., refused=True)` : une allow avant le deny devient `isolation_bypassed`, pour la porte comme pour la carte) ; une isolation qui pose la quarantaine sur chaque carte efface le constat. Store `~/.glorfindel/readiness.json` (verdict, réserves, acquittements ; flock, écrit par le watch ET la console). Activation (console, `glorfindel activate`) → enregistre les réserves acceptées ; retour en `human_only` → acquittements effacés (réserves remontrées à la prochaine activation). console : chip `⏸ CONFIRM` / `NOT READY` / `CHECKING` à côté du mode, `/api/state.autonomy_holds`. `mode_hold` d'une VM retenue : la raison dit pourquoi et comment lever.
 - **Gate validée 2026-06-11** : T1486 human_only → `mode_hold` (NSG intact, approve War Room → `isolate_vm` exécuté) ✅ ; T1486 non_disruptive → `isolate_vm` autonome, `resolved_autonomy_mode=non_disruptive` dans debug.jsonl ✅. War Room : badge mode par VM, dropdown per-asset (hot-pickup `b7af4cc`), approve & execute (`/api/action/approve/{esc_id}`).
+
+### La corroboration avant toute action autonome (SEC-A3b, #1391 ; Partie de #632)
+
+La décision de Jonathan (09/11) : une action autonome exige une preuve par une source qu'un utilisateur local
+de la VM ne peut pas écrire. La conception, ses questions tranchées (Q1 à Q8) et le contrat de l'interface
+d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11).
+
+- **Quelles lignes la demandent** : par la forme de la requête de la règle, jamais par son nom
+  (`glorfindel/corroboration_query.py`, Q4). Une requête qui ne lit que `Perf`, `StorageBlobLogs`,
+  `NTANetAnalytics`, le plan de contrôle ou les identités — jamais la table d'audit (`EregionAudit_CL`), qui
+  n'est pas une preuve depuis CR17 (décision de Jonathan du 01/12) —, dans des
+  opérateurs et des fonctions d'une liste fermée, est `not_required` ; `Syslog`, une table inconnue, une
+  sous-requête (`in (Syslog | …)`, `toscalar(…)`), une fonction du workspace, `search`, `externaldata`,
+  `mv-apply`, une règle du client ou proposée : une preuve requise. Lecture statique, avant toute requête.
+- **L'étape** (`corroboration.settle`) tourne dans `poll_once`, hors du verrou, après le routage : une
+  lecture par VM du registre et par source pour toutes les lignes de la passe, au plus `READS_PER_PASS` (8)
+  par règle et par passe ; une faute ne fait jamais tomber la passe, ses lignes sont `unknown`. Sur le
+  chemin de `respond`, le même jugement (`judge_signal`), sans attendre la preuve.
+- **Le verdict** (`corroborated`, `uncorroborated`, `pending`, `unknown`, `not_required`) est lié à la VM du
+  registre et à l'adresse lue dans la ligne (jamais `context.suspicious_ip`). Il voyage à côté du signal,
+  jamais dedans, puis dans `GlorfindelState["corroboration"]` ; le message du modèle ne change pas d'un
+  octet. Une clé `corroboration` entrante est retirée, jamais lue.
+- **La garde** (`corroboration.guard`, après le garde-fou du signal, avant la précondition de levée,
+  l'attribution, le mode et les tirages) retient `isolate_vm` et `block_suspicious_ip` dont le verdict
+  n'est ni `corroborated` ni `not_required` **pour la VM et l'adresse que l'action viserait**. Un verdict
+  absent vaut `uncorroborated`. Deux cartes (Q8) : `corroboration_pending` (`pending`, `unknown` :
+  approuvable en un clic, aucune source déclarée comprise) et `uncorroborated_signal` (une source vivante a dit
+  non, ou un verdict sur une autre VM ou une autre adresse que la cible : jamais en un clic,
+  ni par la console, ni par la file signée, ni par `approval.py`). Une décision déjà retenue par une
+  garde plus tôt garde sa carte, et sa raison gagne la phrase de la corroboration — **sauf quand la source a
+  dit non** : la carte devient `uncorroborated_signal`, jamais en un clic, quelle que soit la garde d'avant
+  (décision du 01/12, comme ATT1 ; l'attribution prime toujours). `approval.approval_refusal` refuse aussi
+  toute carte qui porte un verdict `uncorroborated`, quel que soit son type (mutants M8942, M8943).
+- **L'instantané** (Q2) reste autonome sans preuve, plafonné : un par VM et par heure
+  (`~/.glorfindel/corroboration_snapshots.json`, jamais écrit en dry-run), les suivants retenus et dits — sur
+  le chemin du code aussi (PRT2 : la raison du cycle y reste celle du chemin du code, le plafond dit dans la
+  première étape de la carte) ; une date en avance sur l'horloge est ignorée puis purgée ; l'état illisible est
+  dit, laissé passer, et réécrit à la note suivante.
+- **Le plancher B3a** ne fait jamais moins : un blocage corroboré part seul, la carte propose `isolate_vm`
+  à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
+  (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.
+- **Les sources** : sans source déclarée (`corroboration.sources` de
+  `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
+  un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
+  source déclarée dont le lecteur n'est pas dans cette version (`audit` avant SEC-A3e) donne `unknown`, une
+  carte approuvable. `flow_blobs`, la preuve d'un brute force, est livrée par SEC-A3f (ci-dessous, « La preuve
+  d'une connexion par les blobs de flux »). Le geste de déploiement : [`operations.md`](operations.md),
+  « Déclarer les sources de preuve sur Imladris (SEC-A3b) ».
+- **Dit** : sur la carte (la raison, et le champ `corroboration` que lisent la console et le bot), sur la
+  carte d'une action autonome (« Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC) »), dans la ligne
+  de debug, dans la mémoire (`corroborated`), compté par règle dans `rule_status.json` (`corroboration` :
+  `required`, `corroborated`, `uncorroborated`, `pending`, `unknown`, `reads`) que la console montre dans le
+  détail de la règle, et dans `glorfindel report` (« N autonomous action(s) on lines another source must
+  prove, all corroborated »).
+- Tests : `tests/unit/test_corroboration.py` (une fausse source), mutants M4531–M4533, M4579–M4582.
+
+### Attendre la preuve (SEC-A3c, #1399 ; Partie de #632)
+
+La carte d'abord, l'action quand la preuve arrive, dans un délai borné par source (Q3 ;
+[`design/corroboration.md`](design/corroboration.md), §3.6). Le code : `glorfindel/corroboration_wait.py`.
+
+- **L'entrée** : une carte `corroboration_pending` écrite sur une preuve qui peut encore venir (le verdict
+  `pending` d'une source) ouvre une attente (`escalate_to_human`, `corroboration.held`). Une entrée par
+  (VM, règle, adresse) ; la même clé, une autre carte (un repli de la carte, une autre action) : la carte
+  rejoint l'entrée, son échéance ne bouge pas. Seules les détections du RulePoller attendent : le chemin de
+  `respond` (`attack_started`) jamais (§3.2, point 2), ni une ligne nommée à côté d'une autre (`card_only`), ni
+  une détection attribuée à aucune VM.
+- **Bornée** : en temps, par le `wait_s` de la source (`corroboration.sources[].wait_s` ; sinon 180 s pour
+  `flow_blobs`, mesuré par CR5 au banc le 01/12 (p95 131 s, au plus 138 s), et 180 s pour `audit`, mesuré au
+  banc le 30/11 à environ 1 min, 1 min 30 au plus ; au plus 3600 s ; jamais au-delà du `until` de la source) ;
+  en nombre, `PENDING_MAX` (8) par VM : la nouvelle chasse la plus ancienne, dont la carte le dit (« Wait
+  abandoned: the list of this VM is full »), et reste approuvable.
+- **Relue au plus chaque minute** (`REREAD_S`), dans la passe de sa règle, **dans la même lecture par VM** que
+  les lignes de la passe (`corroboration_wait.Pass` : ses lignes rejoignent le plan de `corroboration.settle`,
+  chacune dans la fenêtre de sa propre passe, jamais comptée deux fois).
+- **La preuve à temps : un second signal au plus par entrée**, `corroborated`, qui repasse par tout le chemin
+  (la file de décision, le modèle, les gardes, le mode, les tirages). Dans la file de décision, il est **clé par
+  sa VM, sa règle et son adresse** : la fenêtre que la décision du premier a ouverte ne l'avale pas (SEC-A2,
+  mutant M4536) ; il attend dans la **classe basse**, sauf s'il porte une compromission (COR1, critique). Sous
+  le plafond des appels, il est une carte sans décision : le blocage attend son humain, sur la carte d'avant,
+  toujours approuvable. La carte suit : « Proof read at 10:21 UTC. Corroborated by flow_blobs (…). A new decision follows », puis, l'action
+  partie seule, la carte se ferme sur « Corroborated at 10:21 UTC: autonomous action executed » ; la nouvelle
+  décision retenue sur sa propre carte, elle se ferme sur ce renvoi.
+- **Un humain d'abord** : une carte acquittée, approuvée ou rejetée (fermée), jugée, ou dont l'approbation
+  attend dans la file d'actions signée (FS1), avant la preuve — l'entrée est annulée, aucun second signal ;
+  relu aussi juste avant la décision du second signal (`claim`).
+- **L'échéance passée sans preuve** (mutant M4535) : la carte devient `uncorroborated_signal`, jamais en un
+  clic, dans l'écriture même qui ferme l'ancienne (`replaces`) : « Not corroborated: no proof before 10:45 UTC
+  (flow_blobs) ». Une source illisible à sa dernière lecture (`unknown`) : la carte reste
+  `corroboration_pending` (Q8) et le dit.
+- **Un redémarrage** : l'état (`~/.glorfindel/corroboration_pending.json`) est réécrit d'un bloc (fichier
+  temporaire, renommage), sous un verrou de fil et un flock (les fils de la watch, tout autre processus). Le
+  second signal est marqué envoyé avant de partir, pris quand sa décision commence (`claim`), l'entrée fermée
+  quand elle finit (`done`). Envoyé par une watch arrêtée avant sa décision : renvoyé une fois par la suivante
+  (il est mort avec la file : rien de perdu) ; pris par une watch arrêtée : jamais rejoué (il a pu agir : jamais
+  deux fois), sa carte dit de regarder la VM. Un état illisible n'est jamais réécrit : rien ne part, la passe le
+  dit (`last_error`).
+- **Ce que le modèle en voit** : rien de l'attente. La marque du second signal est dans son verdict, à côté
+  du signal, jamais dans le message (un test le tient) ; le code du message ne change pas — même format, nourri
+  de l'état du moment (le contexte de l'incident, les cycles passés dont la première décision, un `signal_id` et
+  une heure nouveaux).
+- **Ce que ça coûte** : une décision de plus par adresse corroborée, les tirages d'une action disruptive
+  (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut) et, le mode enquête actif, les tours de son enquête, dans la classe
+  basse du plafond ([`operations.md`](operations.md),
+  « Le coût de l'attente de la preuve »).
+- Tests : `tests/unit/test_corroboration_wait.py` (une fausse source, la watch, la file, le graphe), mutants
+  M4535, M4536.
+
+### La preuve d'une connexion par les blobs de flux (SEC-A3f, #1405 ; Partie de #632)
+
+La première source de preuve réelle : `flow_blobs`, les enregistrements par 5-tuple des VNet flow logs (Q5 ;
+[`design/corroboration.md`](design/corroboration.md), §3.10). Le code : `glorfindel/providers/azure/flow_blobs.py`
+(la source), `flow_records.py` (le blob lu strictement, le critère), `flow_store.py` (le compte, les blobs),
+`flow_access.py` (les cartes de la VM, les écrivains du compte). En REST, avec l'identité de la watch : aucune
+dépendance nouvelle.
+
+- **Ce qu'elle juge** (`covers`) : une adresse, une technique de T1110 (le brute force). Les flux prouvent
+  qu'une adresse a parlé à sshd ; jamais une connexion réussie ni root (les faits de B3a restent à l'audit).
+- **Une lecture par VM et par passe**, pour toutes ses lignes :
+  1. **les écrivains du compte** (CR15) : aucune identité d'une VM du registre (son identité système, chacune
+     de ses identités attribuées) ne doit pouvoir écrire le compte, **sur lui, au-dessus ou en dessous** (la
+     liste des attributions sans filtre : son groupe, l'abonnement, les groupes d'administration, un conteneur,
+     un blob — mutant M8920) : une écriture de blobs, `listKeys`, une SAS, le compte réécrit, un utilisateur
+     local, une attribution ou une définition de rôle écrite (M8922), les définitions relues à chaque
+     vérification (M8921) ; `allowSharedKeyAccess` faux ; ni ACL POSIX, ni SFTP, ni utilisateurs locaux, ni
+     NFS v3. Vérifié à la première lecture après le démarrage, **à chaque relecture de la configuration** (une
+     nouvelle déclaration), quand le registre change, et au moins chaque heure ; une lecture qui échoue (un 429,
+     un délai) refuse la source 90 s seulement. Sinon la source est refusée : chaque ligne `unknown`, une carte
+     (« the account of the flows written from a VM: … ») — mutant M4587 ;
+  2. **les cartes réseau de la VM du registre** : chaque adresse privée de chaque carte, et sa MAC (son blob) —
+     jamais `Computer` ni `HostIP` de la ligne (mutant M4534) ;
+  3. **les lignes d'échec que sshd a écrites** : une requête du workspace de la règle, `Syslog` de cette VM,
+     **les seules lignes d'échec que la règle compte** (`auth`, `Failed password`, `Invalid user` ; jamais un
+     `Accepted`, qui prêterait son port à des échecs forgés), qui finissent par `from <adresse> port <n>`,
+     gardées à la minute (CR13, mesuré au banc le 30/11 : 590 adresses avaient des connexions établies vers le
+     port 22 sans aucun échec, des lecteurs de bannière). Aucune ligne dans la fenêtre de la ligne jugée :
+     `unknown`. Le rapprochement écarte le lecteur de bannière ; un forgeur qui lit les ports source des
+     connexions établies de sa VM peut encore nommer une adresse vraiment connectée — ouvert (la table d'audit
+     n'est pas une preuve, CR17) ;
+  4. **les blobs** de chaque heure des fenêtres, de chaque carte, sur le seul compte déclaré (par son id de
+     ressource), **leurs blocs nouveaux seulement** (un `Range` depuis la fin du dernier enregistrement lu ; un
+     blob inchangé, 304) ; bornés en octets (16 Mio un blob, 64 Mio une lecture), en enregistrements, en pages
+     de listage et en blobs ;
+  5. **le test de vie** (CR6) : aucun enregistrement des cartes de la VM depuis `silent_s` (600 s par défaut) :
+     la source est muette, `unknown`.
+- **Le critère** (§3.10) : **une session** d'un 5-tuple (un `B` l'ouvre, un `E` la ferme — mutant M8946), de
+  l'adresse de la ligne vers le port 22 d'une adresse du registre, TCP, entrant, autorisé (un état `D`, un
+  autre port : rien, mutant M4586), avec un enregistrement dans la fenêtre (élargie de 120 s de chaque côté),
+  **appariée à une ligne d'échec de la fenêtre de la ligne jugée, par son port et son instant, à 120 s près**
+  (décision du 01/12 ; mutants M8944, M8945), et **plus qu'une poignée de main dans chaque sens, sur ses propres
+  comptes** : au moins 2 paquets, et une taille moyenne d'au moins `vm_mean_bytes` de la VM vers
+  l'adresse et `peer_mean_bytes` de l'adresse vers la VM (75 octets par défaut : un SYN seul, des SYN-ACK
+  retransmis, des RST en nombre font 40 à 74 octets — mutant M4583). Les seuils se relèvent dans la déclaration,
+  jamais sous 75. **Les deux sont à confirmer par M1b** (la distribution des sondes) : le 30/11 n'a mesuré que
+  les vraies connexions, côté VM ; 75 n'est qu'à un octet au-dessus des 74 théoriques.
+- **Le verdict** : une connexion qui prouve, `corroborated` (« Corroborated by flow_blobs (N proof(s), 10:03–10:13
+  UTC) ») ; aucune, tant que les blobs ne sont pas écrits au-delà de la fenêtre et que `wait_s` n'est pas passé,
+  `pending` (l'attente de SEC-A3c la relit) ; sinon `uncorroborated`. Un blob illisible, trop grand, d'une
+  version inconnue (`flowLogVersion` 4 seule), d'une autre carte, une lecture refusée (403) : `unknown`.
+- **Ce qui reste ouvert** (le modèle de menace ; la conception, §3.10, « Livré », ses limites) : les flux
+  prouvent qu'une adresse a parlé à sshd, pas qu'elle a échoué — une adresse vraiment connectée peut être
+  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e,
+  fermera ce cas) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
+  blobs, pas ce qu'ils enregistrent) ; un actif du registre qui n'est pas une VM (AKS) fait refuser la source
+  pour toutes les VM ; ce que le seul `Reader` d'Imladris sur le groupe lit (CF7) ; un groupe Entra (Graph
+  n'est pas lu), un secret de principal de service posé sur une VM, une attribution sous condition (lue comme
+  sans condition : refusée) ; `wait_s` non mesuré ; le client ARM refait à chaque passe, le verrou du module
+  tenu pendant la vérification des écrivains.
+- Les gestes (déclarer, le rôle de lecture d'Imladris), le coût et le retour en arrière :
+  [`operations.md`](operations.md), « La preuve d'une connexion par les blobs de flux ».
+- Tests : `tests/unit/test_flow_blobs.py` (de faux blobs, un faux Azure Resource Manager, la RulePoller et le
+  graphe), mutants M4534, M4583, M4586, M4587, M8920–M8922.
 
 ### Le disjoncteur des actions (DJA1, #1307 ; décisions de Jonathan du 23/11 et du 29/11)
 

@@ -32,6 +32,13 @@ def _parse(at) -> datetime | None:
     return when if when.tzinfo is not None else when.replace(tzinfo=timezone.utc)
 
 
+def live_corroborated(incident, now: datetime | None = None) -> list[str]:
+    """SEC-A3b: the live facts of `incident` a source the VM does not write proved. Never raises."""
+    get = incident.get if isinstance(incident, dict) else (lambda k, d=None: getattr(incident, k, d))
+    proven = get("corroborated") or []
+    return [f for f in live_facts(incident, now) if isinstance(proven, list) and f in proven]
+
+
 def live_facts(incident, now: datetime | None = None) -> list[str]:
     """The facts of `incident` (an Incident, or its dict) still within their TTL (`FACT_TTL_S`, from
     their confirmation): a fact without a date, or older, is none. Never raises."""
@@ -64,6 +71,9 @@ class Incident:
     confirmed: list = field(default_factory=list)
     # When each fact was confirmed (SEC-E, #846): its TTL, absolute, runs from there.
     confirmed_at: dict = field(default_factory=dict)
+    # SEC-A3b (#1391, §3.3): those of `confirmed` a source the VM does not write proved (the audit) —
+    # `confirmed` keeps its form; an incident written before has none corroborated.
+    corroborated: list = field(default_factory=list)
 
 
 class IncidentRegistry:
@@ -129,14 +139,15 @@ class IncidentRegistry:
             return inc
 
     def confirm(self, resource_id: str, facts: list[str], *, ttp: str = "",
-                open_new: bool = False) -> Incident | None:
+                open_new: bool = False, corroborated=()) -> Incident | None:
         """Add what a detection confirmed on this VM to its active incident (B3a, #609), each fact
         dated (SEC-E, #846): a fact still live keeps its date — confirmed again, it is not prolonged —,
         an expired one is dropped, or dated anew when this detection confirms it again. Never a
         signal of the incident: neither its count nor its last signal move (a detection the decision
         queue held does not prolong the incident). `open_new`: with no active incident, open one for
         these facts (that held detection, the first on its VM). Returns the incident, or None when
-        the VM has none (and none was opened)."""
+        the VM has none (and none was opened). `corroborated` (SEC-A3b): those of `facts` this detection's
+        verdict proved by a source the VM does not write; one proven before stays so while it lives."""
         with self._locked():
             rows = self._load_all()
             active = self._find_active(resource_id, rows)
@@ -156,8 +167,10 @@ class IncidentRegistry:
             for f in facts:
                 if f not in kept:
                     kept[f] = now.isoformat()
-            if created or list(kept) != active.confirmed or kept != dates:
-                active.confirmed, active.confirmed_at = list(kept), kept
+            was = active.corroborated if isinstance(active.corroborated, list) else []
+            proven = [f for f in kept if f in was or f in set(corroborated) & set(facts)]
+            if created or list(kept) != active.confirmed or kept != dates or proven != was:
+                active.confirmed, active.confirmed_at, active.corroborated = list(kept), kept, proven
                 self._write_all(rows)
             return active
 
@@ -172,7 +185,7 @@ class IncidentRegistry:
             had = [inc for inc in rows if str(inc.resource_id or "").rstrip("/").lower() == want
                    and (inc.confirmed or inc.confirmed_at)]
             for inc in had:
-                inc.confirmed, inc.confirmed_at = [], {}
+                inc.confirmed, inc.confirmed_at, inc.corroborated = [], {}, []
             if had:
                 self._write_all(rows)
             return len(had)

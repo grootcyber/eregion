@@ -228,6 +228,21 @@ que soit le tirage du modèle, la preuve de bout en bout du plancher dans le CD.
   - Une ligne forgée sur la VM fait proposer l'isolation de la VM : une carte devant un humain,
     jamais une isolation, et jamais moins que ce que le modèle a choisi. La preuve de ces faits par
     une source que la VM n'écrit pas reste à SEC-A3.
+  - **Depuis SEC-A3b (#1391)** : l'incident garde, à côté de `confirmed` (inchangé), l'ensemble des faits
+    corroborés (`Incident.corroborated`) — ceux qu'un `Finding` de l'**audit** nomme, seulement
+    (`evidence["facts"]`, `corroboration.facts_proven`) : les flux prouvent qu'une adresse a parlé au port 22, jamais
+    qu'elle s'est connectée ni que root a été pris. Un incident d'avant n'a aucun fait corroboré ; un fait
+    corroboré le reste tant qu'il vit, et tombe avec lui (TTL, levée de l'isolation). Le plancher lit
+    toujours `confirmed` et ne fait que proposer ; il deviendra autonome avec les deux faits corroborés
+    (SEC-A3e). Un blocage que le modèle choisit et que les flux corroborent part seul, la carte du
+    plancher à côté : le plancher ne fait jamais moins que sans lui ([`corroboration.md`](corroboration.md), §3.8).
+
+**La corroboration et la corrélation** (SEC-A3b). La corrélation (COR1, COR2, AUD1) dit ce que la ligne
+veut dire — une connexion après les échecs, une origine attendue ; la corroboration dit si la ligne est
+vraie, par une source que la VM n'écrit pas. Elles tournent toutes deux hors du verrou du RulePoller ; la
+corrélation d'abord, sur les lignes lues, puis la corroboration, sur les lignes qui partent. Une ligne
+marquée compromise par COR1 n'est pas corroborée pour autant : son blocage attend la preuve de la
+connexion, son isolation (le plancher) les deux faits par l'audit.
 
 ## Ses limites, assumées
 

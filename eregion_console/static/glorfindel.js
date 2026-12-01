@@ -62,6 +62,8 @@ const ESC_LABELS = {
   unattributed_signal: 'not attributed to this VM',
   telemetry_gap:       'telemetry incomplete',
   unstable_decision:   'decision unstable (draws disagree)',
+  corroboration_pending: 'awaiting corroboration (the proof from another source not there yet, or not read)',
+  uncorroborated_signal: 'not corroborated (a source the VM does not write shows nothing), never in one click',
   floor_proposal:      'isolation proposed by a floor of the code (brute force then root, or a grave technique the decision does not contain), never run alone',
   ceiling_proposal:    'isolation proposed under the rule\'s ceiling (its evidence alone is not enough), never run alone',
   ttl_exceeded:        'TTL exceeded',
@@ -133,7 +135,8 @@ function _isLocalState(rid) { return /^~\//.test(rid || ''); }
 // is held, and why, with the one-click approve path every held type deserves.
 // Not unattributed_signal: its card is anchored on a VM the detection did not name, and
 // the server refuses to execute it (fourth review, Q4).
-const _HELD_TYPES = new Set(['mode_hold', 'low_confidence', 'uncharacterized_signal', 'release_hold', 'telemetry_gap', 'unstable_decision', 'floor_proposal', 'ceiling_proposal', 'lateral_source', 'action_breaker']);
+// SEC-A3b (Q8): corroboration_pending is approved in one click, never uncorroborated_signal (a live source said no).
+const _HELD_TYPES = new Set(['mode_hold', 'low_confidence', 'uncharacterized_signal', 'release_hold', 'telemetry_gap', 'unstable_decision', 'floor_proposal', 'ceiling_proposal', 'lateral_source', 'action_breaker', 'corroboration_pending']);
 const _APPROVABLE = new Set(['isolate_vm', 'block_suspicious_ip', 'release_isolation', 'snapshot']);
 // ATT1 (#936): the actions aimed at the card's VM (eregion_core/action_queue.py VM_AIMED_ACTIONS).
 // On a card that says it is unattributed, whatever its type, never an « Approve & execute »: the VM
@@ -4849,6 +4852,10 @@ function showRuleDetail(rule) {
   // COR1: the correlation's queries, what they decided, what they could not read; COR2: the
   // origins confirmed outside the VM, and those left a card for want of a trace there.
   const co = rule.correlation || {};
+  // SEC-A3b: the lines that needed a proof from another source (the corroboration), and what became of them.
+  const corroTxt = Number(rule.corroboration_required) > 0
+    ? `corroboration (SEC-A3): ${Number(rule.corroboration_required)} line(s) needed a proof from another source · ${Number(rule.corroboration_corroborated) || 0} corroborated · ${Number(rule.corroboration_uncorroborated) || 0} not corroborated (card) · ${Number(rule.corroboration_pending) || 0} awaiting · ${Number(rule.corroboration_unknown) || 0} not read (card) · ${Number(rule.corroboration_reads) || 0} read(s)`
+    : '';
   const corrTxt = co.queries > 0
     ? `correlation (COR1): ${co.queries} quer${co.queries > 1 ? 'ies' : 'y'} · ${co.origin || 0} root shell(s) set aside by origin · ${co.card || 0} carded by origin · ${co.unknown || 0} unknown (card)${co.confirmed ? ` · ${co.confirmed} confirmed outside the VM (COR2)` : ''}${co.unconfirmed ? ` · ${co.unconfirmed} without a trace outside the VM (card)` : ''}${co.compromised ? ` · ${co.compromised} login(s) after brute force (critical)` : ''}${co.unchecked ? ` · ${co.unchecked} not checked` : ''}`
     : '';
@@ -4872,6 +4879,7 @@ function showRuleDetail(rule) {
     <div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(statusTxt)}</div>
     ${expectedTxt ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(expectedTxt)}</div>` : ''}
     ${corrTxt ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(corrTxt)}</div>` : ''}
+    ${corroTxt ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(corroTxt)}</div>` : ''}
     ${_ownChannelTxt(rule) ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(_ownChannelTxt(rule))}</div>` : ''}
     ${_exerciseChannelTxt(rule) ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(_exerciseChannelTxt(rule))}</div>` : ''}
     ${_msiCertificateTxt(rule) ? `<div style="font-size:10px;color:var(--dim);margin-bottom:8px">${_attr(_msiCertificateTxt(rule))}</div>` : ''}
@@ -5069,9 +5077,24 @@ function _cardBody(e, vmName) {
   const threshold = typeof _thresholdNote === 'function' ? _thresholdNote(e) : '';   // CAL1 (threshold_card.js)
   // DOS6: the dossier of its isolation (dossier_card.js), its line at a glance, its facts folded under it.
   const dossier = typeof _dossierNote === 'function' ? _dossierNote(e, true) : '';
+  const corro = typeof _corroborationNote === 'function' ? _corroborationNote(e) : '';   // SEC-A3b
   return `${_targetNote(e, vmName)}${_ceilingNote(e)}
     <div style="color:var(--text);font-size:11px;line-height:1.6">${_attr(e.reason || '')}</div>
-    ${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+    ${corro}${explanation}${enquiry}${threshold}${dossier}${_executedDetail(e)}`;
+}
+// SEC-A3b (#1391): the corroboration's verdict on the card — its status, the source it read, the address it
+// proves, why. A card « uncorroborated_signal » is never approved in one click (a source the VM does not
+// write showed nothing); « corroboration_pending » is (the proof not there yet, or not read). Nothing raw.
+const _CORRO_SAID = {corroborated: 'corroborated', uncorroborated: 'not corroborated', pending: 'awaiting its proof',
+  unknown: 'not read (fail closed)', not_required: 'no proof needed'};
+function _corroborationNote(e) {
+  const c = e && e.corroboration;
+  if (!c || typeof c !== 'object' || !c.required) return '';
+  const status = String(c.status || '');
+  const color = status === 'corroborated' ? 'var(--green)' : status === 'uncorroborated' ? 'var(--red)' : 'var(--yellow)';
+  // SEC-A3c (#1399): a proof awaited says until when — past it, the card turns « uncorroborated_signal ».
+  const until = status === 'pending' && c.until ? ` · until ${_attr(String(c.until).slice(11, 16))} UTC` : '';
+  return `<div class="esc-context" style="color:${color}" title="A line a local user of the VM can write never makes Glorfindel act alone: a source it does not write must prove it">corroboration · ${_attr(_CORRO_SAID[status] || status)}${until}${c.source && c.source !== 'none' ? ` · ${_attr(c.source)}` : ''}${c.ip ? ` · ${_attr(c.ip)}` : ''}${c.why ? ` — ${_attr(c.why)}` : ''}</div>`;
 }
 // RDW1 (#994): the rule's ceiling brought the model's decision back — both said, the one the card holds
 // (or that ran alone) and the model's own, with its confidence and the rule's reason. The isolation stays

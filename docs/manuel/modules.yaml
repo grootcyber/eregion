@@ -2324,6 +2324,36 @@ briques:
     issue: 1372
     doc: SECURITY.md
 
+  - id: s-sec-a3b
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "1.0"
+    lots: [SEC-A3b]
+    issue: 1391
+    doc: SECURITY.md
+
+  - id: s-sec-a3c
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "1.0"
+    lots: [SEC-A3c]
+    issue: 1399
+    doc: SECURITY.md
+
+  - id: s-sec-a3f
+    composant: socle
+    poste: s-signer
+    nom: "Security hardening"
+    etat: main
+    release: "1.0"
+    lots: [SEC-A3f]
+    issue: 1405
+    doc: SECURITY.md
+
   - id: s-inf-fl
     composant: socle
     poste: s-signer

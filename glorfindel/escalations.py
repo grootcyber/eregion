@@ -282,6 +282,9 @@ _ESCALATION_LABELS = {
     "unattributed_signal": "detection not attributed to this VM",
     "telemetry_gap": "telemetry incomplete (enquiry queries failed)",
     "unstable_decision": "unstable decision (the draws disagree)",
+    # SEC-A3b (#1391, Q8): a disruptive action on a line the VM writes, its proof from another source not there.
+    "corroboration_pending": "awaiting corroboration (the proof from another source not there yet, or not read)",
+    "uncorroborated_signal": "not corroborated (a source the VM does not write shows nothing), never in one click",
     "floor_proposal": ("isolation proposed by a floor of the code (a brute force that succeeded then root, or a "
                        "severe technique the decision does not hold), never executed alone"),
     "ceiling_proposal": "isolation proposed under the rule's ceiling (its evidence alone is not enough), never executed alone",
@@ -447,8 +450,14 @@ def record(
     breaker: dict | None = None,
     lecon: dict | None = None,
     threshold: dict | None = None,
+    corroboration: dict | None = None,
 ) -> str:
     """Append an escalation and return its id.
+
+    `corroboration` (SEC-A3b, #1391): the verdict of the corroboration (glorfindel/corroboration.py) — its
+    status, its source, the address it proves, why. Kept on the card for the console and the bot, the latest
+    each time the card folds; never part of the dedup (the type is: `corroboration_pending` and
+    `uncorroborated_signal` never fold into one another).
 
     `gate_exception` (PRT3, #1308, glorfindel/gate_exceptions.py): the exception the watch proposes on a card
     `gate_exception_proposed` — its VM, rule, motif, base; the human's answer is written beside it
@@ -630,6 +639,8 @@ def record(
                     e["ceiling"] = dict(ceiling)            # RDW1: the latest proposal the rule capped
                 if enquete and (material or "enquete" not in e):
                     e["enquete"] = dict(enquete)            # ENQ5b: the latest enquiry's hypotheses
+                if corroboration:
+                    e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
                 lines[i] = json.dumps(e, default=str)
                 _write_lines(lines)
                 return e["id"]
@@ -682,6 +693,8 @@ def record(
         esc["executed"] = executed
     if ceiling:
         esc["ceiling"] = dict(ceiling)
+    if corroboration:
+        esc["corroboration"] = dict(corroboration)      # SEC-A3b
     if enquete:
         esc["enquete"] = dict(enquete)              # ENQ5b: the enquiry's hypotheses, for the console
     if gate_exception:

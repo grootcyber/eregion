@@ -1,0 +1,8 @@
+# SEC-A3f (#1405) : la watch d'Imladris lit les blobs des flux (Storage Blob Data Reader, sur le seul
+# compte des flux) — à copier en flow_blobs_reader.auto.tfvars (ignoré par git), sur le poste de
+# l'opérateur seulement, puis `make imladris-plan`, relu (flow_blobs_reader.tf, docs/operations.md, « La
+# preuve d'une connexion par les blobs de flux »), puis `make imladris-up` sans YES. Retiré (ou faux) au
+# prochain apply : le rôle part, et la source `flow_blobs` lit un 403 — ses lignes en `unknown`, des cartes.
+flow_blobs_read_enabled = true
+# Le nom du compte des flux, dans le groupe du banc : `make celebrimbor-output`, flow_logs_storage_account.
+flow_blobs_storage = "stcelebrimborflows"

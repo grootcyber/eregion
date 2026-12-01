@@ -3470,6 +3470,211 @@ l'enquête, la santé des journaux, la préparation et les propositions de règl
    et sur la console, jamais « aucune correspondance ». `glorfindel rules check --live` lance sa requête
    une fois.
 
+### Déclarer les sources de preuve sur Imladris, avant la version (SEC-A3b, #1391)
+
+**À faire avant de déployer la version qui porte SEC-A3b, SEC-A3c et SEC-A3f.** Depuis SEC-A3b, une action
+disruptive (`isolate_vm`, `block_suspicious_ip`) décidée sur une ligne d'une table qu'un utilisateur local de
+la VM peut écrire (`Syslog` d'abord : le brute force, le sudo, la création de compte, les règles d'AUD1)
+attend la preuve d'une autre source ([`design/corroboration.md`](design/corroboration.md)). **Il n'y a aucune
+dérogation** : sans source déclarée, chacune de ces détections devient une carte `corroboration_pending`
+(« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
+le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
+compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
+`Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
+
+1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
+   `Storage Blob Data Reader` de l'identité d'Imladris sur ce seul compte : « La preuve d'une connexion par les
+   blobs de flux (SEC-A3f) », ci-dessous, à appliquer avant). L'id de
+   ressource du compte, jamais son nom (§5.4 de la conception) :
+
+   ```bash
+   az network watcher flow-log list --location <région du banc> --query "[].storageId" -o tsv
+   ```
+
+   (le `storageId` du flow log lu sur Azure, avec l'identité de l'opérateur, sur l'abonnement du banc ;
+   c'est aussi la sortie `flow_logs_storage_account_id` de Celebrimbor). Contrôle sans l'afficher :
+   ajouter `| grep -c '/providers/Microsoft.Storage/storageAccounts/'`, qui rend `1`.
+2. **Déclarer** dans le `glorfindel-config.yaml` d'Imladris (hors du dépôt), lu strictement
+   (`glorfindel/config_corroboration.py`) :
+
+   ```yaml
+   corroboration:
+     sources:
+       - kind: flow_blobs
+         storage_account_id: <l'id de ressource complet du compte des flux>
+       # pas de source `audit` pour la 1.0 : la table d'audit n'est pas une preuve
+       # (mesure CR17, décision de Jonathan du 01/12)
+   ```
+
+   Une clé inconnue, un type inconnu, un nom de compte seul, deux sources du même type, un `wait_s`
+   au-delà de 3600 s : le fichier est refusé, tout est dit d'un coup. Vérifier : `glorfindel rules check`.
+3. **Ce que la version dit tant que le lecteur manque** : une source déclarée dont le lecteur n'est pas
+   dans la version (`flow_blobs` avant SEC-A3f, `audit` avant SEC-A3e) donne `unknown` (« a source declared, but its reader is not
+   in this version ») — une carte `corroboration_pending`, approuvable en un clic. Sans déclaration :
+   `unknown` aussi (« no source corroborates this rule »), la même carte, approuvable en un clic (décision de
+   Jonathan du 30/11). Une carte `uncorroborated_signal`, jamais en un clic, ne vient que d'une source vivante
+   qui a dit non, ou d'un verdict qui porte sur une autre VM ou une autre adresse que la cible.
+4. **Pousser et redémarrer** comme pour COR1 (`make imladris-push`, puis
+   `docker compose restart watch war-room` sur Imladris) ; `make imladris-logs` : pas de
+   « glorfindel-config.yaml refusé ».
+5. **Vérifier** : la console, dans le détail de `ssh-brute-force`, « corroboration (SEC-A3): N line(s)
+   needed a proof from another source · … » ; une carte d'une ligne `sshd` dit sa corroboration
+   (« corroboration · not read (fail closed) · flow_blobs · … ») ; `make imladris-report` dit
+   « N autonomous action(s) on lines another source must prove, all corroborated ».
+
+**Le retour en arrière** : retirer la section `corroboration:` ne rend pas l'autonomie d'avant — sans
+source, ces détections restent des cartes ; c'est voulu (« Aucune dérogation »). Redéployer la version
+d'avant SEC-A3b la rend, avec V-01 ouvert.
+
+### L'attente de la preuve, son délai `wait_s` (SEC-A3c, #1399)
+
+Depuis SEC-A3c, une preuve qui arrive après la ligne fait encore agir (`docs/glorfindel.md`, « Attendre la
+preuve ») : la carte `corroboration_pending` part tout de suite, et la watch attend la preuve, au plus
+`wait_s`, avant de décider une seconde fois.
+
+- **Le délai, par source**, dans la déclaration (facultatif, au plus 3600 s) :
+
+  ```yaml
+  corroboration:
+    sources:
+      - kind: flow_blobs
+        storage_account_id: <l'id de ressource complet du compte des flux>
+        wait_s: 180     # défaut : 180 s (CR5, mesuré au banc le 01/12 : p95 131 s, au plus 138 s)
+      - kind: audit
+        wait_s: 180     # défaut : 180 s (mesuré au banc le 30/11 : ~1 min, 1 min 30 au plus)
+  ```
+
+  Une ligne couverte par deux sources attend la plus longue. La source peut dire elle-même jusqu'où la preuve
+  peut venir (`until`) : l'attente ne va jamais au-delà.
+- **Ce qui se voit** : la carte dit « Waiting for its proof until 10:10 UTC (flow_blobs) », la console
+  « awaiting its proof · until 10:10 UTC » ; à la preuve, « Proof read at 10:01 UTC. Corroborated by flow_blobs (…). A new decision
+  follows », puis la carte se ferme sur l'action autonome exécutée ; sans preuve à l'échéance, une carte
+  `uncorroborated_signal` « Not corroborated: no proof before 10:10 UTC ».
+- **L'état** : `~/.glorfindel/corroboration_pending.json` (`docs/fichiers-cles.md`). Rien à faire après un
+  redémarrage : les attentes reprennent, un second signal perdu avec la file de l'ancienne watch est renvoyé
+  une fois. Un fichier illisible n'est jamais écrasé : la règle le dit dans son `last_error`, rien ne part ;
+  le remettre d'aplomb (le retirer, la watch arrêtée) laisse les cartes en attente telles quelles,
+  approuvables.
+- **Le retour en arrière** : redéployer la version d'avant SEC-A3c ; les cartes en attente restent des
+  cartes, aucune action ne suit plus une preuve tardive.
+
+#### Le coût de l'attente de la preuve
+
+**Des appels au modèle en plus** : une décision de plus par adresse corroborée (une entrée, un second signal au
+plus), soit un appel, plus les tirages d'une action disruptive (`GLORFINDEL_DECISION_DRAWS`, 3 par défaut), plus,
+quand le mode enquête est actif (`GLORFINDEL_ENQUIRY=loop`), les tours de son enquête (`investigate`, N + 1) —
+3 appels au plus par adresse sans enquête, 3 + N + 1 avec, dans la classe basse du plafond (`LOW_CALLS_PER_MIN`,
+la réserve de la décision les compte tous) et dans le budget en dollars du réel (PRT2). Au-delà, le second signal est une carte sans décision, jamais une action. La relecture
+de la preuve ne coûte aucun appel au modèle : une lecture de la source par VM et par minute au plus, dans
+celle de la passe.
+
+### La preuve d'une connexion par les blobs de flux (SEC-A3f, #1405)
+
+**À faire sur Imladris avant de déployer la version qui porte SEC-A3b, SEC-A3c et SEC-A3f.** Depuis SEC-A3f, la
+source `flow_blobs` lit les blobs des VNet flow logs du compte des flux (INF-FL) et prouve, connexion par
+connexion, qu'une adresse a parlé à sshd ([`glorfindel.md`](glorfindel.md), « La preuve d'une connexion par les
+blobs de flux » ; [`design/corroboration.md`](design/corroboration.md), §3.10). Sans le rôle de lecture, elle lit
+un 403 : chaque ligne `unknown`, une carte approuvable en un clic, aucun blocage seul. Les gestes sont de
+Jonathan, dans cet ordre :
+
+1. **Le rôle de lecture d'Imladris** (`infra/glorfindel-host/flow_blobs_reader.tf`, désactivé par défaut) :
+   `Storage Blob Data Reader` de l'identité managée d'Imladris, sur le seul compte des flux. Sur le poste de
+   l'opérateur :
+
+   ```bash
+   cp infra/glorfindel-host/flow_blobs_reader.auto.tfvars.example infra/glorfindel-host/flow_blobs_reader.auto.tfvars
+   make celebrimbor-output        # flow_logs_storage_account : le nom à écrire dans flow_blobs_storage
+   make imladris-plan
+   ```
+
+   Ce qu'il faut voir au plan : **une seule** ressource ajoutée, `azurerm_role_assignment.flow_blobs_reader[0]`,
+   `role_definition_name = "Storage Blob Data Reader"`, sa `scope` finissant par
+   `/providers/Microsoft.Storage/storageAccounts/<le compte des flux>` (jamais le groupe), son `principal_id`
+   celui de la VM d'Imladris ; rien détruit. Puis `make imladris-up` (sans YES : la confirmation montre le
+   plan). Le rôle met quelques minutes à prendre (propagation RBAC).
+2. **Les autres lectures** viennent du rôle `Reader` qu'Imladris a déjà sur le groupe du banc (`bench_reader`) :
+   les cartes réseau de la VM, son identité, les attributions du compte (au-dessus, sur lui et en dessous), les
+   définitions de rôle, les propriétés du compte (`allowSharedKeyAccess`, `isHnsEnabled`, `isSftpEnabled`,
+   `isLocalUserEnabled`, `isNfsV3Enabled`). Imladris n'a `Reader` que sur le groupe : les attributions héritées
+   de l'abonnement et ses définitions de rôle se lisent-elles depuis le compte ? C'est à mesurer à l'étape 5
+   (CF7, ci-dessous).
+3. **Déclarer la source** dans le `glorfindel-config.yaml` d'Imladris (hors du dépôt), par l'id de ressource du
+   compte (« Déclarer les sources de preuve sur Imladris », ci-dessus, l'étape 1 le lit) :
+
+   ```yaml
+   corroboration:
+     sources:
+       - kind: flow_blobs
+         storage_account_id: <l'id de ressource complet du compte des flux>
+         # wait_s: 180         # défaut, mesuré par CR5 le 01/12 (p95 131 s, au plus 138 s)
+         # vm_mean_bytes: 75   # défaut ; jamais sous 75 (une poignée de main) — à confirmer par M1b (la distribution des sondes)
+         # peer_mean_bytes: 75 # défaut ; jamais sous 75 — à confirmer par M1b (ce côté n'a pas été mesuré)
+         # silent_s: 600       # défaut : aucun flux des cartes de la VM depuis 10 min, la source est muette (CR6)
+   ```
+
+   `glorfindel rules check` : le fichier est lu strictement (une clé inconnue, un seuil sous 75, un `silent_s`
+   hors de 120–3600 s : refusé, tout dit d'un coup).
+4. **Pousser et redémarrer** la watch (« Déclarer les sources de preuve sur Imladris », étape 4).
+5. **Vérifier**, sur la VM exposée (bree), en `non_disruptive` :
+   - `make imladris-logs` : aucune ligne « the source flow_blobs refused » (CR15 : une identité de VM qui
+     écrit le compte la ferait refuser, la ligne dit laquelle et par quel rôle) ;
+   - un vrai brute force d'Internet : la carte d'une ligne `sshd` dit « Waiting for its proof until … (flow_blobs) »,
+     puis « Proof read at … Corroborated by flow_blobs (N proof(s), …) », et le blocage part seul ; ou
+     directement le blocage, si la preuve est déjà là ;
+   - l'étape 3 du §5 de la conception (dix lignes forgées d'une adresse de documentation) : une carte
+     « Not corroborated: no proof before … », rien de bloqué ;
+   - **CF7, en lecture seule, depuis Imladris** (aucune attribution posée pour l'essai) : avec le seul `Reader`
+     d'Imladris sur le groupe, la watch voit-elle, depuis le compte des flux, une attribution déjà posée sur
+     l'abonnement (celle de l'opérateur, Owner), et lit-elle une définition de rôle à la portée de
+     l'abonnement ? Sur Imladris, dans le dossier du dépôt :
+
+     ```bash
+     docker compose exec -T watch python - <<'PY'
+     from glorfindel.providers.azure import flow_access as fa
+     arm, sid = fa.Arm(), "<l'id de ressource complet du compte des flux>"
+     got = arm.json(f"{sid}/providers/Microsoft.Authorization/roleAssignments", fa.API["authorization"])["value"]
+     print("attributions lues :", len(got), "· posées sur l'abonnement :",
+           sum(a["properties"]["scope"].count("/") == 2 for a in got))
+     sub = sid.split("/resourceGroups/")[0]
+     role = f"{sub}/providers/Microsoft.Authorization/roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
+     print("définition de rôle lue à l'abonnement :", arm.json(role, fa.API["authorization"])["properties"]["roleName"])
+     PY
+     ```
+
+     Ce qu'il faut voir : au moins une attribution posée sur l'abonnement, et « Storage Blob Data Reader ». Rien
+     n'est affiché d'autre (ni id, ni principal). Un 403, ou zéro attribution sur l'abonnement : le `Reader`
+     d'Imladris doit monter à l'abonnement pour que CR15 voie ce qui est hérité — à dire dans
+     `design/corroboration.md`, §3.10, « Livré ».
+6. **`wait_s`, mesuré** (CR5, au banc le 01/12, 15 minutes de relevés toutes les 20 s sur les blobs de bree) :
+   Network Watcher ajoute un bloc chaque minute ; de l'heure d'un enregistrement à son apparition dans le
+   blob, p50 100 s, p95 131 s, au plus 138 s sur 315 enregistrements (les fins de connexion SSH entrantes :
+   au plus 88 s, sur 5). Le défaut est donc 180 s. À refaire si un blob tarde : une preuve venue après
+   l'attente laisse une carte, jamais une action.
+
+**Le retour en arrière** : retirer la source de `corroboration.sources` ne rend pas l'autonomie d'avant — sans
+source, ces détections restent des cartes (« Aucune dérogation », ci-dessus). Pour retirer le droit :
+`flow_blobs_read_enabled = false` (ou le fichier retiré), `make imladris-plan` (une destruction, l'attribution),
+`make imladris-up`. La source lit alors un 403 : ses lignes `unknown`, des cartes approuvables. Redéployer la
+version d'avant SEC-A3f rend « a source declared, but its reader is not in this version », les mêmes cartes.
+
+#### Le coût de la preuve par les blobs de flux
+
+- **La collecte : rien de plus.** Les blobs sont déjà écrits (INF-FL, rétention 7 jours). La facture de novembre
+  au 30/11 (l'étape 1 du §5 de la conception, relevée par Jonathan, #632) : Network Watcher, les flow logs,
+  **0,42 €** ; Azure Monitor, **2,50 €**, traffic analytics et ses tables comprises ; le stockage du compte des
+  flux, **compris dans les 21,81 € de Storage** du banc, non détaillé.
+- **La lecture** : pour chaque VM qui a une ligne de brute force à prouver, une lecture par minute au plus (la
+  passe, puis l'attente) : les blocs nouveaux du blob de l'heure de chaque carte (un `Range`, ou un 304 si rien
+  n'a changé), quelques listages par heure pour trouver les flow logs, et une requête du workspace pour les ports
+  de sshd (gratuite sur le niveau Analytics). Des transactions de lecture de blobs, de l'ordre de quelques
+  dizaines par heure et par VM exposée, et les octets nouveaux seulement. **À relever par Jonathan** sur la
+  facture du mois qui suit l'activation (Storage, « Read Operations » du compte des flux).
+- **ARM** : la vérification des écrivains du compte (le compte, ses attributions, l'identité de chaque VM du
+  registre, une définition de rôle par rôle vu) au démarrage, à chaque relecture de la configuration et au plus
+  chaque heure ; les cartes réseau de la VM, au plus toutes les 5 min. Des lectures, gratuites.
+- **Le modèle** : aucun appel de plus pour la source elle-même ; l'attente (SEC-A3c) en coûte un par adresse
+  corroborée (ci-dessus).
+
 ---
 
 ## Verrou des dépendances
@@ -8737,6 +8942,10 @@ Le run réel et la mesure de détection restent **ID1 (#281)**, de la main de Jo
 
 ## Le canal d'audit au banc (SEC-A3d, #1372)
 
+> **Depuis le 01/12** (la mesure de CR17, décision de Jonathan) : la table `EregionAudit_CL` n'est jamais une
+> preuve. Une requête qui la lit demande une preuve, comme `Syslog` (`glorfindel/corroboration_query.py`). Le
+> canal reste une collecte ; pour la 1.0, l'isolement sur root reste une carte.
+
 **Pourquoi** ([`design/corroboration.md`](design/corroboration.md), §2.3, Q1). Les lignes d'AUD1 vont à
 `Syslog` par `audisp-syslog`, et tout utilisateur local y écrit sous la même étiquette (`logger`) : elles ne
 corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que par auditd, en root (CR7).
@@ -8895,6 +9104,8 @@ puis `sudo augenrules --load && sudo service auditd restart` et
 - **auditd au banc (AUD1)**, s'il est activé : les lignes d'auditd dans `Syslog` (local6), 2,99 USD le Go
   en West Europe au-delà des 5 Go gratuits du mois — estimées à moins de 1 USD par mois sur le banc
   (~3 Ko par exécution d'un humain en root), à mesurer (« auditd au banc (AUD1) », ci-dessus).
+- **La preuve par les blobs de flux (SEC-A3f)** : la collecte, rien de plus (novembre au 30/11 : Network Watcher 0,42 €, Azure Monitor 2,50 €, le stockage dans les 21,81 € de Storage) ; la lecture, quelques dizaines de transactions par heure et par VM exposée, à relever par Jonathan (« Le coût de la preuve par les blobs de flux », ci-dessus).
+- **L'attente de la preuve (SEC-A3c)** : aucune ressource ; une décision du modèle de plus par adresse corroborée, 3 appels au plus avec ses tirages, plus les tours de l'enquête quand elle est active (« Le coût de l'attente de la preuve », ci-dessus).
 - **Le compte des flux réseau (INF-FL)** : un compte de stockage n'a pas de frais fixes ; on paie la capacité et les opérations, à l'usage (Azure Blob Storage). Les blobs des flux, leurs écritures (un ajout par minute) et les lectures de traffic analytics **changent de compte, ils ne doublent pas** : le coût total reste celui d'avant. Le seul surcoût est passager : l'ancien historique, 7 jours au plus, dans le compte des exercices. Le coût réel se relève sur la facture, avec ceux des flux (`docs/design/corroboration.md`, §5.2, étape 1).
 - **Orodruin et le drill de la semaine (DRL1c)** : la VM (D2als_v6) éteinte chaque soir à 23:00 UTC, et réveillée le mardi à 18:40 UTC par la Logic App du drill, une fois armé : environ 4 h 20 de VM par semaine, quelques euros par mois ; la Logic App (Consumption) coûte une exécution d'une action par semaine, négligeable. Ordre de grandeur, moins de 10 € par mois avec gondolin (`docs/design/drill-banc.md`, §5.3), à relever sur la facture après une semaine armée.
 - **Qui écrit sous Linux (PIO1)**, s'il est activé : les échantillons de `process.disk.io` dans l'espace de travail Azure Monitor, 0,11 USD les 10 millions ingérés (prix de détail public relevé le 27/11, 18 mois de rétention compris) — environ 0,29 USD par mois pour les deux VM du banc, 1,43 USD pour dix, à relever sur la facture (« Qui écrit sous Linux, au banc (PIO1) », ci-dessus).

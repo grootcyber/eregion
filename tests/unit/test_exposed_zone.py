@@ -25,6 +25,7 @@ from glorfindel.response.policy import (
 )
 
 from .fake_azure import FakeAzure, key, vm_id
+from . import corroborated
 
 SUB = "/subscriptions/00000000-0000-0000-0000-000000000000"
 NET = f"{SUB}/resourceGroups/rg-net/providers/Microsoft.Network"
@@ -243,7 +244,8 @@ def test_decide_lets_the_mode_decide_a_block_of_one_exposed_host(cfg_file):
 
     def decided(ip, mode):
         with patch("litellm.completion", return_value=_mock_llm_response("block_suspicious_ip", confidence=0.99)):
-            return decide(_block_state(ip), model="claude-test", autonomy=AutonomyConfig(default=mode))
+            return decide(corroborated.proven_state(_block_state(ip)), model="claude-test",  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
+                          autonomy=AutonomyConfig(default=mode))
     held = decided(HOST, "human_only")
     assert held["escalate"] is True and held.get("held_by") != "never_block"
     assert "human_only" in held["escalation_reason"]

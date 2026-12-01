@@ -205,6 +205,10 @@ glorfindel/
                           le journal d'activité, détection seule ; écritures de Glorfindel écartées, ses règles marquées),
                           own_run_command.py (SID1 : son Run Command hors de la coupure des sessions d'une
                           isolation qu'il a enregistrée — `drains_at` de l'état — est une carte critique),
+                          flow_blobs.py (SEC-A3f : la source de preuve `flow_blobs`, une connexion à sshd lue dans
+                          les blobs des VNet flow logs ; + flow_records.py : le blob lu strictement et le critère ;
+                          flow_store.py : le seul compte déclaré, ses blocs nouveaux ; flow_access.py : les cartes de
+                          la VM du registre, les écrivains du compte, CR15), en REST, lecture seule,
                           entra.py (AzureEntraDetector, C2 : les journaux d'Entra ID, détection seule ; seuils en code,
                           identité de Glorfindel marquée acteur ou cible, jamais écartée ; texte et étapes des cartes)
                           graph.py (IR1a : Microsoft Graph en lecture seule, un GET et rien d'autre ; Unreadable : un droit,
@@ -805,6 +809,8 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 `expected_sudo` : count, last, origin_count, origin_confirmed — ADM1, COR1, COR2 ;
                                 `correlation` : queries, origin, card, unknown, compromised, unchecked, confirmed,
                                 unconfirmed, last — COR1, COR2 ; lus par la console ;
+                                `corroboration` : required, corroborated, uncorroborated, pending, unknown, reads,
+                                last — SEC-A3b, les lignes qui demandaient une preuve d'une autre source ;
                                 `auditd` : events, sensitive, unreadable, at — AUD1, ce que la fenêtre de
                                 `auditd-sensitive-root-command` contient à sa dernière passe, lu par `glorfindel report` ;
                                 `own_channel` : writes, rows, last, reason, container, unread — SLF1, les écritures de
@@ -846,6 +852,16 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 watch les lit dans son environnement ; la section Guardrails de la console les lit là, en
                                 lecture seule — jamais dans son propre environnement : sans `limits` (une watch d'avant),
                                 « limit unknown »
+  corroboration_snapshots.json → SEC-A3b (#1391, Q2) : par VM (son id, en minuscules), l'heure du dernier instantané
+                                parti seul sur une ligne sans sa preuve (`glorfindel/corroboration.py`, `note_snapshot`) ;
+                                le suivant dans l'heure est retenu, une carte (le chemin du code aussi) ;
+                                jamais écrit en dry-run ; une date en avance purgée ; illisible : dit, réécrit
+                                à la note suivante
+  corroboration_pending.json  → SEC-A3c (#1399, Q3) : l'attente de la preuve (`glorfindel/corroboration_wait.py`), une
+                                entrée par (VM, règle, adresse) — la ligne, sa fenêtre, la source, les cartes qu'elle
+                                suit, l'échéance (`until`), la dernière lecture, l'état (`waiting`, `sent`, `taken`,
+                                `expired`) et la watch qui l'a envoyée ; réécrit d'un bloc sous flock
+                                (`corroboration_pending.json.lock`) ; illisible : jamais réécrit, rien ne part
   action_breaker.json         → DJA1 (#1307) : le disjoncteur des actions (`glorfindel/action_breaker.py`), version 2 —
                                 `envelopes` : deux comptes, `real` et `exercise`, chacun ses `actions` (les isolements et
                                 blocages partis seuls des 30 dernières minutes : heure, VM, action, incident, `exempt` pour

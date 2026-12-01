@@ -16,6 +16,7 @@ from glorfindel.actions import AzureConnector
 from glorfindel.agent import investigate
 from glorfindel.memory import CycleMemory
 
+from . import corroborated
 from .memory_both import MODES, at_path
 
 # RDW1 (#994): the graph's nodes are tested on a T1486 example that isolates — the shipped disk-write
@@ -64,6 +65,8 @@ def _state(**overrides) -> dict:
         "outcome": None,
     }
     base.update(overrides)
+    # SEC-A3b: a detection whose proof stands (tests/unit/corroborated.py) — these tests are about other gates.
+    base.setdefault("corroboration", corroborated.verdict(base["signal"]))
     return base
 
 
@@ -1186,6 +1189,11 @@ def _build(tmp_path, tmp_memory, dry_connector, autonomy=None):
 
 
 def _initial(event: str, ttp: str = "T1486", raw: dict | None = None) -> dict:
+    # SEC-A3b: a detection whose proof stands (tests/unit/corroborated.py) — these tests are about other gates.
+    return corroborated.proven_state(_initial_unproven(event, ttp, raw))
+
+
+def _initial_unproven(event: str, ttp: str = "T1486", raw: dict | None = None) -> dict:
     return {
         "signal": {
             "signal_id": f"run001_{event}",

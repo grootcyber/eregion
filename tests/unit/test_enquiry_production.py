@@ -33,6 +33,7 @@ from glorfindel.config import AutonomyConfig
 from glorfindel.decision_queue import DecisionGate, calls_made
 from glorfindel.enquiry import catalog, decision, interrupteur, knowledge, lecteur, memoire, production
 from glorfindel.enquiry import reference as ref_
+from . import corroborated
 
 ROOT = Path(__file__).resolve().parents[2]
 SUB = "00000000-0000-0000-0000-0000000000aa"
@@ -127,6 +128,7 @@ def _decide(state, response, mode="human_only", calls=None):
         if calls is not None:
             calls.append(kw)
         return response
+    state = corroborated.proven_state(state) if "corroboration" not in state else state  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
     with patch("litellm.completion", side_effect=completion):
         return agent.decide(state, model="m-test", autonomy=AutonomyConfig(default=mode))
 

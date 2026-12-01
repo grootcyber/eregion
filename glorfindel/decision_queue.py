@@ -181,9 +181,22 @@ def gravity(data: dict) -> int:
     class is its technique's."""
     if from_rulepoller(data) and str(data.get("severity") or "").lower() == "critical":
         return CRITICAL
+    if second_of(data):
+        return LOW          # SEC-A3c: the second signal of the corroboration's wait, a compromise excepted
     if grave_technique(data):
         return GRAVE
     return LOW
+
+
+def second_of(data: dict) -> str:
+    """SEC-A3c (#1399): the entry of the corroboration's wait a second signal answers — its VM, its rule and its
+    address (glorfindel/corroboration_wait.py) —, or "". Read from its verdict beside it, never from the signal."""
+    try:
+        from glorfindel.corroboration_wait import second
+        s = second(data)
+    except Exception:
+        return ""
+    return str(s["key"]) if s else ""
 
 
 def _context(data: dict) -> dict:
@@ -497,6 +510,13 @@ class DecisionGate:
         self.on_exercise_held: Callable[[str], None] | None = None
 
     def _key(self, data: dict) -> tuple:
+        # SEC-A3c (#1399): a second signal of the corroboration's wait is keyed by its VM, rule and address too —
+        # never folded into the decision of the first, which opened the window of its VM, rule and gravity.
+        second = second_of(data)
+        return self._key_of(data) + (second,) if second else self._key_of(data)
+
+    @staticmethod
+    def _key_of(data: dict) -> tuple:
         # SEC-E (V-02): by VM, rule, gravity and source — a compromise (COR1) too, whatever its
         # address: an address is for the card, never a new decision.
         return (str(data.get("resource_id") or "").lower(), str(_context(data).get("rule_name") or ""),
@@ -1007,16 +1027,27 @@ def decide_or_card(data: dict, respond: Callable[[dict], dict], gate: DecisionGa
     PRT3 (#1308, glorfindel/gate_exceptions.py): before all, an exception a human accepted — a detection of its
     VM, rule and motif set aside, counted, its facts kept; never a grave one. And the cards the decision writes
     carry its motif (`in_flight`), what three « False alarm » verdicts propose an exception by."""
-    from glorfindel import gate_exceptions
+    from glorfindel import corroboration_wait, gate_exceptions
+    # SEC-A3c: a second signal of the corroboration's wait taken — or its wait closed, a human first: no decision.
+    second, why = corroboration_wait.claim(data)
+    if second is False:
+        return None, why, 0.0
+    state, why, wait_s = None, "", 0.0
     try:
-        said = gate_exceptions.screen(data, dry_run=dry_run)
-    except Exception:       # an exception that cannot be read sets nothing aside: the detection goes on
-        said = ""
-    if said:
-        keep_facts(data, incidents)         # B3a: its facts never lost, whatever set it aside
-        return None, said, 0.0
-    with gate_exceptions.in_flight(data):
-        return _decide(data, respond, gate, dry_run=dry_run, incidents=incidents, budget=budget)
+        try:
+            said = gate_exceptions.screen(data, dry_run=dry_run)
+        except Exception:       # an exception that cannot be read sets nothing aside: the detection goes on
+            said = ""
+        if said:
+            keep_facts(data, incidents)         # B3a: its facts never lost, whatever set it aside
+            state, why, wait_s = None, said, 0.0
+            return state, why, wait_s
+        with gate_exceptions.in_flight(data):
+            state, why, wait_s = _decide(data, respond, gate, dry_run=dry_run, incidents=incidents, budget=budget)
+        return state, why, wait_s
+    finally:
+        if second and not wait_s:
+            corroboration_wait.done(data, state, why)      # its entry closed, its cards say what became of it
 
 
 def _decide(data: dict, respond: Callable[[dict], dict], gate: DecisionGate, *, dry_run: bool, incidents,

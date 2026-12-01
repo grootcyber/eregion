@@ -495,7 +495,13 @@ flowchart LR
     C -->|non| E2["low_confidence"]
     C -->|oui| S{"isoler, bloquer :<br/>signal caractérisé ?"}
     S -->|non| E3["uncharacterized_signal"]
-    S -->|oui| A{"isoler, bloquer :<br/>attribué à cette VM ?"}
+    S -->|oui| CO{"isoler, bloquer :<br/>une ligne que la VM écrit<br/>prouvée par une autre source,<br/>pour cette VM et cette adresse ?"}
+    CO -->|"pas encore, illisible,<br/>aucune source"| ECP["corroboration_pending<br/>(SEC-A3b, un clic)"]
+    CO -->|"une source dit non,<br/>une autre cible"| ECR["uncorroborated_signal<br/>(jamais en un clic)"]
+    ECP -.->|"pas encore : l'attente,<br/>au plus wait_s (SEC-A3c)"| W{"la preuve<br/>avant l'échéance ?"}
+    W -.->|"oui : un second signal,<br/>classe basse, tout le chemin"| LLM
+    W -.->|"non"| ECR
+    CO -->|"oui, ou aucune<br/>preuve requise"| A{"isoler, bloquer :<br/>attribué à cette VM ?"}
     A -->|non| E4["unattributed_signal"]
     A -->|oui| T{"isoler, bloquer :<br/>télémétrie lue ?"}
     T -->|"requête d'enquête<br/>en échec"| E8["telemetry_gap"]
@@ -514,10 +520,16 @@ flowchart LR
     classDef warn fill:#fbe3e3,stroke:#d64545,color:#7a1f1f
     classDef go fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
     class LLM blue
-    class P,F0,F,K,X,C,S,A,T,R,M,D,B guard
+    class P,F0,F,K,X,C,S,A,T,R,M,D,B,W guard
     class E0,E0F,E1,E2,E3,E4,E5,E6,E7,E8,E9,E10,E11 warn
     class GO go
 ```
+
+**L'attente de la preuve** (SEC-A3c, `glorfindel/corroboration_wait.py`) : une carte `corroboration_pending`
+sur une preuve qui peut encore venir attend, au plus le `wait_s` de sa source. La preuve à temps fait un second
+signal au plus par (VM, règle, adresse), qui repasse par le modèle et toutes les gardes ; l'échéance passée, la
+carte devient `uncorroborated_signal`. Une carte qu'un humain a prise avant annule l'attente
+([`glorfindel.md`](glorfindel.md), « Attendre la preuve »).
 
 **Le disjoncteur des actions** (DJA1, `glorfindel/action_breaker.py`) : la dernière garde sur ce qui part
 seul. Au-delà de 5 isolements ou blocages autonomes en 15 minutes, sur tout le parc, objets critiques

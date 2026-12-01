@@ -628,7 +628,7 @@ def _mark_tried(cid: str, now: float) -> str:
 
 
 def _replay_one(connector, card: dict, say, now: float) -> dict:
-    from glorfindel import approval
+    from glorfindel import approval, corroboration
     from glorfindel.response.locks import _vm_lock, writer_wait_s
     cid, rid, action = str(card.get("id") or ""), str(card.get("resource_id") or ""), str(card.get("action") or "")
     vm = rid.rstrip("/").rsplit("/", 1)[-1]
@@ -641,6 +641,9 @@ def _replay_one(connector, card: dict, say, now: float) -> dict:
         why = f"the action '{action[:40]}' is not one the breaker holds"
     if not why and action == "block_suspicious_ip":
         ip, why = approval.address_refusal(str(params.get("ip") or ""))
+    corr = card.get("corroboration") if isinstance(card.get("corroboration"), dict) else {}
+    if not why and corr.get("status") not in corroboration.PASSES:     # constat 5: its proof stands, or a human
+        why = f"its proof does not stand (corroboration: {str(corr.get('status') or 'none')[:20]})"
     if not why:
         v = (_INSTALLED or Breaker(say=say)).admit(rid, action, {**held_of(card), "key": held_of(card)["motif"]})
         why = "" if v.ok else "held again (the breaker re-armed, or its state is unreadable)"

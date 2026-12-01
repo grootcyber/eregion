@@ -1225,9 +1225,10 @@ def report(since_text: str, as_json: bool):
     """What the observation measured: the operator's verdicts on Glorfindel's
     recommendations, and the false rate of the disruptive ones (isolate, block)."""
     import json as _json
-    from glorfindel import escalations, expected_sudo, gate_cli, gate_exceptions, learned_threshold, verdict_cause
+    from glorfindel import corroboration, escalations, expected_sudo, gate_cli, gate_exceptions, learned_threshold, verdict_cause
     since = _since(since_text)
     r = escalations.observation_report(since)
+    r["corroboration"] = corroboration.summary(since)    # SEC-A3b: the actions alone on a line to prove, each proven?
     # ADM1: the administrators' sudo that opened no card — counted, never silent.
     r["expected_sudo"] = expected_sudo.summary(since)
     r["gate"] = gate_exceptions.summary(since)      # PRT3: what the accepted exceptions set aside, counted
@@ -1265,6 +1266,7 @@ def report(since_text: str, as_json: bool):
     _print_expected_sudo(r["expected_sudo"])
     _print_memory(r["memory"])
     gate_cli.print_set_aside(r["gate"])
+    console.print("\n".join(_esc_markup(x) for x in corroboration.summary_lines(r["corroboration"])))
     _print_auditd()
 
 

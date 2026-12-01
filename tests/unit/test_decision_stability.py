@@ -26,6 +26,7 @@ from glorfindel.config import AutonomyConfig
 from tests.unit.test_dependency_failures import (
     FakeMemory, LogAnalytics, Recorder, _agent, _cards, _debug, _ransomware,
 )
+from . import corroborated
 
 REFUSAL = ('litellm.BadRequestError: AnthropicException - {"type":"error","error":{"type":'
            '"invalid_request_error","message":"`temperature` is deprecated for this model."}}')
@@ -112,7 +113,7 @@ class Model:
 def _respond(agent, signal, model: Model):
     with patch("litellm.completion", side_effect=model.completion), \
             patch("glorfindel.detectors.detector_for", return_value=LogAnalytics(fail=False)):
-        return agent.respond(signal)
+        return agent.respond(corroborated.proven(signal))  # SEC-A3b: the line's proof stands (tests/unit/corroborated.py)
 
 
 def _autonomous(conn):
