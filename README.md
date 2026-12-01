@@ -32,6 +32,8 @@ Three agents form a closed loop: Annatar attacks, Gothmog breaks, Glorfindel det
 
 *Glorfindel's page, on sample data. The 360° sky, grouped by resource group: Glorfindel at the centre, its three modules around it; each VM a planet of its group's sun, its colour what waits on it — purple a card to approve, blue a detection to judge (here on the group itself: its sun is blue). A dotted line is a card that waits for a human, a solid one an action done. To judge, the live feed and the guardrails beside it; on a phone, the same page under four tabs. Rendered by [`scripts/console_shots_glorfindel.py`](scripts/console_shots_glorfindel.py) from the sample bench, as Dagorlad's captures are (`make console-shots`).*
 
+**Measured on the Eregion bench**, not on the sample data above — the overview's five indicators, in observe-only (27 October 2026). Over 30 days: nothing contained alone — human-only —, but Glorfindel would have contained 3 of the 5 attacks it detected (shadow); detection in 107 s and a decision in 2 min (medians); 0 % of the 20 isolations and blocks it recommended on real traffic were judged wrong; 4 of the 5 implemented techniques proven in the last 30 days. Each figure is dated and sourced in [`docs/proofs.json`](docs/proofs.json).
+
 ## Dagorlad, the exercise board
 
 ![Dagorlad: a wire drawn and its verdict, a refused one removed, a destructive one that asks for its target's name, then the request and the command it gives](docs/images/dagorlad/loop.webp)
