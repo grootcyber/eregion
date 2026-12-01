@@ -205,6 +205,10 @@ glorfindel/
                           le journal d'activité, détection seule ; écritures de Glorfindel écartées, ses règles marquées),
                           own_run_command.py (SID1 : son Run Command hors de la coupure des sessions d'une
                           isolation qu'il a enregistrée — `drains_at` de l'état — est une carte critique),
+                          flow_blobs.py (SEC-A3f : la source de preuve `flow_blobs`, une connexion à sshd lue dans
+                          les blobs des VNet flow logs ; + flow_records.py : le blob lu strictement et le critère ;
+                          flow_store.py : le seul compte déclaré, ses blocs nouveaux ; flow_access.py : les cartes de
+                          la VM du registre, les écrivains du compte, CR15), en REST, lecture seule,
                           entra.py (AzureEntraDetector, C2 : les journaux d'Entra ID, détection seule ; seuils en code,
                           identité de Glorfindel marquée acteur ou cible, jamais écartée ; texte et étapes des cartes)
                           graph.py (IR1a : Microsoft Graph en lecture seule, un GET et rien d'autre ; Unreadable : un droit,

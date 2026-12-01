@@ -313,7 +313,10 @@ sequenceDiagram
   `runs/`, un signal recopié) est retirée et jamais lue. Le modèle peut être trompé par une ligne forgée qu'il
   lit (l'enquête lit `Syslog`) : la garde ne lui fait pas confiance, seule l'action change de main. Le
   harnais (`scripts/llm_smoke.py`) prend chaque cas pour prouvé : il mesure le choix du modèle, jamais la
-  corroboration, que tiennent ses tests.
+  corroboration, que tiennent ses tests. **La première source réelle** (SEC-A3f, #1405) : les blobs des VNet
+  flow logs, lus par le code seul (`glorfindel/providers/azure/flow_blobs.py`) — une connexion établie de
+  l'adresse vers le port 22 de la VM du registre, son port source écrit par sshd, plus qu'une poignée de main
+  dans chaque sens. Le modèle n'en lit rien de plus : ni les flux, ni les ports, ni le verdict.
 - **L'attente de la preuve : une décision de plus** (SEC-A3c, #1399). Une preuve arrivée après la ligne, dans
   son délai, fait un second signal de la même ligne, qui repasse par le modèle : une décision de plus par
   adresse corroborée, et ses tirages (classe basse du plafond), et les tours de l'enquête quand elle est active.

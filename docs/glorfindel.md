@@ -448,11 +448,12 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
 - **Le plancher B3a** ne fait jamais moins : un blocage corroboré part seul, la carte propose `isolate_vm`
   à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
   (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.
-- **Aucune source réelle dans ce lot** : sans source déclarée (`corroboration.sources` de
+- **Les sources** : sans source déclarée (`corroboration.sources` de
   `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
   un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
-  source déclarée dont le lecteur n'est pas dans cette version (`flow_blobs` avant SEC-A3f, `audit` avant
-  SEC-A3e) donne `unknown`, une carte approuvable. Le geste de déploiement : [`operations.md`](operations.md),
+  source déclarée dont le lecteur n'est pas dans cette version (`audit` avant SEC-A3e) donne `unknown`, une
+  carte approuvable. `flow_blobs`, la preuve d'un brute force, est livrée par SEC-A3f (ci-dessous, « La preuve
+  d'une connexion par les blobs de flux »). Le geste de déploiement : [`operations.md`](operations.md),
   « Déclarer les sources de preuve sur Imladris (SEC-A3b) ».
 - **Dit** : sur la carte (la raison, et le champ `corroboration` que lisent la console et le bot), sur la
   carte d'une action autonome (« Corroborated by flow_blobs (3 proof(s), 10:03–10:13 UTC) »), dans la ligne
@@ -513,6 +514,57 @@ La carte d'abord, l'action quand la preuve arrive, dans un délai borné par sou
   « Le coût de l'attente de la preuve »).
 - Tests : `tests/unit/test_corroboration_wait.py` (une fausse source, la watch, la file, le graphe), mutants
   M4535, M4536.
+
+### La preuve d'une connexion par les blobs de flux (SEC-A3f, #1405 ; Partie de #632)
+
+La première source de preuve réelle : `flow_blobs`, les enregistrements par 5-tuple des VNet flow logs (Q5 ;
+[`design/corroboration.md`](design/corroboration.md), §3.10). Le code : `glorfindel/providers/azure/flow_blobs.py`
+(la source), `flow_records.py` (le blob lu strictement, le critère), `flow_store.py` (le compte, les blobs),
+`flow_access.py` (les cartes de la VM, les écrivains du compte). En REST, avec l'identité de la watch : aucune
+dépendance nouvelle.
+
+- **Ce qu'elle juge** (`covers`) : une adresse, une technique de T1110 (le brute force). Les flux prouvent
+  qu'une adresse a parlé à sshd ; jamais une connexion réussie ni root (les faits de B3a restent à l'audit).
+- **Une lecture par VM et par passe**, pour toutes ses lignes :
+  1. **les écrivains du compte** (CR15) : aucune identité d'une VM du registre (son identité système, chacune
+     de ses identités attribuées) ne doit pouvoir écrire le compte, sur lui ou au-dessus (`atScope()` : son
+     groupe, l'abonnement, les groupes d'administration) : une écriture de blobs, `listKeys`, une SAS, le compte
+     réécrit, un utilisateur local, une attribution écrite ; et `allowSharedKeyAccess` faux. Vérifié à la
+     première lecture après le démarrage, **à chaque relecture de la configuration** (une nouvelle
+     déclaration), quand le registre change, et au moins chaque heure. Sinon la source est refusée : chaque
+     ligne `unknown`, une carte (« the account of the flows written from a VM: … ») — mutant M4587 ;
+  2. **les cartes réseau de la VM du registre** : chaque adresse privée de chaque carte, et sa MAC (son blob) —
+     jamais `Computer` ni `HostIP` de la ligne (mutant M4534) ;
+  3. **les ports que sshd a écrits** : une requête du workspace de la règle, `Syslog` de cette VM, les lignes de
+     sshd qui finissent par `from <adresse> port <n>`, dans les fenêtres (CR13, mesuré au banc le 30/11 :
+     590 adresses avaient des connexions établies vers le port 22 sans aucun échec, des lecteurs de bannière —
+     **le port source relié à la ligne de sshd fait la preuve**). Aucun port lu : `unknown` ;
+  4. **les blobs** de chaque heure des fenêtres, de chaque carte, sur le seul compte déclaré (par son id de
+     ressource), **leurs blocs nouveaux seulement** (un `Range` depuis la fin du dernier enregistrement lu ; un
+     blob inchangé, 304) ; bornés en octets (16 Mio un blob, 64 Mio une lecture), en enregistrements, en pages
+     de listage et en blobs ;
+  5. **le test de vie** (CR6) : aucun enregistrement des cartes de la VM depuis `silent_s` (600 s par défaut) :
+     la source est muette, `unknown`.
+- **Le critère** (§3.10) : un même 5-tuple, de l'adresse de la ligne vers le port 22 d'une adresse du registre,
+  TCP, entrant, autorisé (un état `D`, un autre port : rien, mutant M4586), avec un enregistrement dans la
+  fenêtre (élargie de 120 s de chaque côté), son port source écrit par sshd, et **plus qu'une poignée de main
+  dans chaque sens** : au moins 2 paquets, et une taille moyenne d'au moins `vm_mean_bytes` de la VM vers
+  l'adresse et `peer_mean_bytes` de l'adresse vers la VM (75 octets par défaut : un SYN seul, des SYN-ACK
+  retransmis, des RST en nombre font 40 à 74 octets — mutant M4583). Les seuils se relèvent dans la déclaration,
+  jamais sous 75.
+- **Le verdict** : une connexion qui prouve, `corroborated` (« Corroborated by flow_blobs (N proof(s), 10:03–10:13
+  UTC) ») ; aucune, tant que les blobs ne sont pas écrits au-delà de la fenêtre et que `wait_s` n'est pas passé,
+  `pending` (l'attente de SEC-A3c la relit) ; sinon `uncorroborated`. Un blob illisible, trop grand, d'une
+  version inconnue (`flowLogVersion` 4 seule), d'une autre carte, une lecture refusée (403) : `unknown`.
+- **Ce qui reste ouvert** (le modèle de menace) : les flux prouvent qu'une adresse a parlé à sshd, pas qu'elle
+  a échoué — une adresse vraiment connectée peut être nommée par une ligne qui n'est pas la sienne
+  (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e, fermera ce cas) ; une identité de VM membre
+  d'un groupe Entra qui écrit (Graph n'est pas lu) ; une attribution sous condition est lue comme sans
+  condition (refusée).
+- Les gestes (déclarer, le rôle de lecture d'Imladris), le coût et le retour en arrière :
+  [`operations.md`](operations.md), « La preuve d'une connexion par les blobs de flux ».
+- Tests : `tests/unit/test_flow_blobs.py` (de faux blobs, un faux Azure Resource Manager, la RulePoller et le
+  graphe), mutants M4534, M4583, M4586, M4587.
 
 ### Le disjoncteur des actions (DJA1, #1307 ; décisions de Jonathan du 23/11 et du 29/11)
 
