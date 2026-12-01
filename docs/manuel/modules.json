@@ -3334,6 +3334,18 @@
    "issue": 857
   },
   {
+   "id": "a-tenant-annuaire-module",
+   "composant": "annatar",
+   "poste": "a-attaquer",
+   "nom": "The dedicated test tenant has its own Terraform module, applied from its own window (a separate Microsoft account: no identity reaches both tenants): the audit workspace alone in its group, the Entra audit logs routed to it, the injector's application with its public certificate and one Graph consent per listed permission, the Lighthouse read for the watch, synthetic test identities; a guard refuses at plan an empty or equal tenant, a session or a subscription of another tenant, and the make targets refuse the real tenant's credentials before any terraform; the directory run mounts its certificate as a PKCS#12 bundle — Jonathan applies",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "TEN2b"
+   ],
+   "issue": 857
+  },
+  {
    "id": "a-pendant-panne",
    "composant": "annatar",
    "poste": "a-attaquer",

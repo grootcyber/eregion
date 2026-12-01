@@ -87,34 +87,3 @@ output "stratus_policy_assignment_ids" {
     one(azurerm_subscription_policy_assignment.stratus_allowed_vm_skus[*].id),
   ])
 }
-
-# TEN2 (#857) — ce qui a été posé sur le tenant de test DÉDIÉ (null si éteint). Pour la mesure et
-# le rapport ; valeurs jamais recopiées dans le dépôt.
-output "dir_tenant_diagnostic_setting_id" {
-  description = "(a) — l'id du paramètre de diagnostic Entra du tenant dédié (AuditLogs/SignInLogs → son workspace), ou null."
-  value       = one(azurerm_monitor_aad_diagnostic_setting.dir_tenant_audit[*].id)
-}
-
-output "dir_tenant_lighthouse_definition_id" {
-  description = "(b) — l'id de la définition Lighthouse (Log Analytics Reader sur le seul workspace, à la watch), ou null."
-  value       = one(azurerm_lighthouse_definition.watch_reader[*].id)
-}
-
-output "dir_tenant_seed_group_id" {
-  description = "(c) — l'id du groupe des identités de test synthétiques du tenant dédié, ou null."
-  value       = one(azuread_group.dir_tenant_seed[*].object_id)
-}
-
-# TEN2 (#857) — le contrat que le côté Imladris lit (terraform output) pour brancher la requête
-# cross-tenant de la watch (expression workspace()) : le workspace d'audit dédié et le groupe de
-# ressources qui en est la portée Lighthouse. Vides tant que l'opérateur ne les a pas renseignés ;
-# valeurs réelles jamais recopiées dans le dépôt.
-output "dir_tenant_workspace_id" {
-  description = "L'id ARM du workspace Log Analytics du tenant dédié (destination du diagnostic Entra ; la watch l'interroge par workspace())."
-  value       = var.dir_tenant_workspace_id
-}
-
-output "dir_tenant_workspace_rg_id" {
-  description = "L'id du groupe de ressources dédié qui ne porte que le workspace d'audit — la portée de l'affectation Lighthouse donnée à la watch."
-  value       = var.dir_tenant_workspace_rg_id
-}

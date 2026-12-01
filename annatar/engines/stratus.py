@@ -547,6 +547,11 @@ def stratus_dir_env(environ: Mapping[str, str], *, technique_id: str) -> dict[st
         env["ARM_CLIENT_SECRET"] = secret
         env["AZURE_CLIENT_SECRET"] = secret
     if cert:
+        # TEN2b: a PKCS#12 bundle (.pfx, no password, `openssl pkcs12 -export -legacy`). The SAME path
+        # feeds hashicorp/azuread, which the directory techniques' Terraform warmup runs with no
+        # provider block (ARM_CLIENT_CERTIFICATE_PATH: PKCS#12 only, never PEM — azuread 2.53.1 docs),
+        # and the Go SDK (AZURE_CLIENT_CERTIFICATE_PATH: PEM or PKCS#12, but not a PKCS#12 whose MAC is
+        # SHA-256, OpenSSL 3's default without -legacy — azidentity's ParseCertificates).
         env["ARM_CLIENT_CERTIFICATE_PATH"] = cert
         env["AZURE_CLIENT_CERTIFICATE_PATH"] = cert
     return env

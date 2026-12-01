@@ -1,0 +1,28 @@
+# Le tenant de test DÉDIÉ (TEN2b, #857) — les réglages, PAS les identifiants. Terraform charge tout
+# *.auto.tfvars de lui-même. Copier en  infra/dir-tenant/dir_tenant.auto.tfvars  (ignoré par git) au
+# besoin ; sans lui, les défauts de variables.tf valent.
+#
+# Les identifiants (dir_tenant_id, real_tenant_id, dir_subscription_id, watch_principal_id, le chemin du
+# certificat public et sa fin) ne vont PAS ici : make dir-tenant-plan / dir-tenant-apply les lit dans
+# l'environnement de la fenêtre B (DIR_TENANT, DIR_SUB, REAL_TENANT, WATCH_OID, DIR_CERT) et les passe en
+# -var, qui prime sur ce fichier. Jamais de valeur réelle dans le dépôt. docs/operations.md, « Le tenant
+# de test dédié ».
+
+# G-T2 — la région du workspace (westeurope refuse les nouveaux abonnements) :
+location = "francecentral"
+# Importer un groupe fait à la main ailleurs : sa région (sinon le groupe, et le workspace, sont recréés).
+# resource_group_location = "westeurope"
+resource_group_name = "rg-audit-annuaire"
+workspace_name      = "law-audit-annuaire"
+
+# G-T4 — SignInLogs : Entra ID Free ne les exporte pas.
+sign_in_logs_enabled = false
+
+# G-T3 — les permissions d'application de Graph de l'injecteur ; élargir est la mesure du banc :
+app_display_name      = "eregion-dir-injector"
+graph_app_permissions = ["Application.ReadWrite.OwnedBy", "RoleManagement.ReadWrite.Directory"]
+
+# G-T6 — les identités de test synthétiques (noms GÉNÉRIQUES seulement, eregion-test-*). Posées seulement
+# avec un mot de passe fourni HORS DÉPÔT : TF_VAR_seed_password, jamais ici.
+seed_users            = ["eregion-test-alice", "eregion-test-bob"]
+seed_accounts_enabled = false

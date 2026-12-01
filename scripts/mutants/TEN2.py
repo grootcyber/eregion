@@ -11,20 +11,22 @@ sous-processus ≠ la MI ; le contrat read-only réel toujours prouvé.
 
 Forme chargée par scripts/mutation_check.py : MUTANTS (id, description, fichier, old, new) et
 TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plage M8771–M8800.
+
+TEN2b (#857) a sorti le Terraform du tenant dédié d'Orodruin vers un module à part (infra/dir-tenant) :
+les mutants de infra/orodruin/dir_tenant_guardrails.tf (M8785–M8789, M8798, M8799, M8898, M8899) sont
+partis avec ce fichier, leurs numéros jamais repris ; leurs équivalents sur le nouveau module sont dans
+scripts/mutants/TEN2b.py.
 """
 STRATUS_ENGINE = "annatar/engines/stratus.py"
 STRATUS_ENGINE_RUN = "annatar/runner/engine.py"
 STRATUS_HOST = "annatar/executors/stratus_host.py"
 ORODRUIN = "eregion_core/orodruin.py"
-DIR_TF = "infra/orodruin/dir_tenant_guardrails.tf"
 MAKEFILE = "Makefile"
 CLIENT_RULES = "infra/glorfindel-host/client_rules.bench.yaml"
 
-# ── Les tests qui attrapent (annatar : test_annatar_stratus.py, test_stratus_contract.py ;
-#    TOGETHER : test_dir_tenant_guardrails.py) ──
+# ── Les tests qui attrapent (annatar : test_annatar_stratus.py, test_stratus_contract.py) ──
 _TAS = "tests/unit/test_annatar_stratus.py"
 _TC = "tests/unit/test_stratus_contract.py"
-_TF = "tests/unit/test_dir_tenant_guardrails.py"
 
 _DIR_IS = f"{_TAS}::test_is_directory_technique_distinguishes_entra_from_control_plane"
 _DIR_REQ = f"{_TAS}::test_assert_directory_tenant_requires_the_dedicated_tenant"
@@ -51,13 +53,6 @@ _REAL_RO = f"{_TC}::test_graph_read_only_grants_no_write_on_the_real_tenant"
 _REAL_WRITE = f"{_TC}::test_the_managed_identity_holding_a_directory_write_role_is_refused"
 _REAL_ROLE = f"{_TC}::test_a_directory_role_in_the_token_is_refused_on_the_real_tenant"
 
-_TF_PRECOND = f"{_TF}::test_a_precondition_refuses_pointing_at_the_real_tenant"
-_TF_LIGHTHOUSE = (f"{_TF}::test_the_lighthouse_definition_grants_only_log_analytics_reader_on_the_"
-                  "subscription")
-_TF_LIGHTHOUSE_ASSIGN = (f"{_TF}::test_the_lighthouse_assignment_scopes_to_the_dedicated_workspace_"
-                         "resource_group")
-_TF_DIAG = f"{_TF}::test_the_entra_diagnostic_routes_audit_categories_to_the_dedicated_workspace"
-_TF_SEED = f"{_TF}::test_the_seed_users_are_only_posed_with_a_domain_and_an_out_of_repo_password"
 # TEN2 round-2 (2ᵉ relecture 5.5) : armement d'annuaire, filet sandbox, dry-run CLI, Makefile, règle
 # additive, précondition d'abonnement.
 _HCR = "tests/unit/test_host_client_rules.py"
@@ -67,7 +62,6 @@ _DIR_MAKE = f"{_TAS}::test_the_orodruin_stratus_dir_make_target_mounts_the_cert_
 _DIR_SANDBOX = f"{_TAS}::test_the_directory_executor_journals_with_the_sandbox_guarantee"
 _DIR_BOTH_CRED = f"{_TAS}::test_stratus_dir_env_refuses_both_a_secret_and_a_certificate"
 _DIR_ARM = f"{_TC}::test_directory_arming_requires_the_sandbox_but_not_the_closed_role"
-_TF_DELEG = f"{_TF}::test_the_lighthouse_delegation_needs_the_watch_principal"
 _HCR_ADDITIVE = f"{_HCR}::test_the_directory_rule_is_additive_and_bound_to_the_dedicated_backend"
 # 3ᵉ relecture 5.5 : fail-open d'arm, double armement du moteur, filet plan de contrôle.
 _DIR_NO_VERDICT = f"{_TC}::test_a_directory_arming_never_trusts_a_supplied_verdict"
@@ -139,27 +133,6 @@ MUTANTS = [
      "    roles = sorted({str(w).lower() for w in claims.get(\"wids\") or []} - APP_DEFAULT_WIDS)",
      "    roles = sorted({str(w).lower() for w in claims.get(\"wids\") or []} - "
      "{str(w).lower() for w in claims.get(\"wids\") or []})"),
-    # ── Le Terraform du tenant dédié (infra/orodruin/dir_tenant_guardrails.tf) ──
-    ("M8785", "the precondition no longer refuses the real tenant — an apply could pose the "
-     "guardrails on Orodruin's real tenant, where a directory write would reach the whole real "
-     "directory (TEN2)", DIR_TF,
-     "        lower(var.dir_tenant_id) != lower(data.azurerm_subscription.current.tenant_id)",
-     "        lower(var.dir_tenant_id) == lower(data.azurerm_subscription.current.tenant_id)"),
-    ("M8786", "the Lighthouse delegation grants more than Log Analytics Reader — the watch would "
-     "hold Contributor on the dedicated tenant instead of a read of the single workspace (TEN2)",
-     DIR_TF, 'role_definition_id     = "73c42c96-874c-492b-b04d-ab87d138a893"',
-     'role_definition_id     = "b24988ac-6180-42a0-ab88-20f7382dd24c"'),
-    ("M8787", "the Lighthouse DEFINITION is scoped to the workspace resource — which fails at apply "
-     "(the bug the 5.5 review fixed: the definition belongs on the subscription) (TEN2)", DIR_TF,
-     '  scope = "/subscriptions/${var.dir_tenant_subscription_id}"',
-     "  scope = var.dir_tenant_workspace_id"),
-    ("M8788", "the Entra diagnostic routes no category — the audit workspace stays empty and the "
-     "watch is blind to the directory technique (TEN2)", DIR_TF,
-     "    for_each = toset(var.dir_tenant_audit_categories)", "    for_each = toset([])"),
-    ("M8789", "the test users are posed without an out-of-repo password gate — a secret default "
-     "could seed identities, or they are posed with no password at all (TEN2)", DIR_TF,
-     'nonsensitive(var.dir_tenant_seed_password != "")',
-     'nonsensitive(var.dir_tenant_seed_password == "")'),
     # ── La révision (relecture 5.5) : garde durcie, env nettoyé, moteur, sonde, portée Lighthouse ──
     ("M8790", "the dedicated tenant is no longer required to be a GUID — a verified-domain name (or "
      "a path) slips past, and could be proven 'different' from the real tenant though it resolves "
@@ -191,14 +164,6 @@ MUTANTS = [
      "directory credential equal to R2b's control-plane identity slips past (TEN2)", STRATUS_ENGINE,
      '_MI_CLIENT_SRC = ("ARM_CLIENT_ID", "AZURE_CLIENT_ID", STRATUS_CLIENT_ID_ENV)',
      '_MI_CLIENT_SRC = ("ARM_CLIENT_ID", "AZURE_CLIENT_ID")'),
-    ("M8798", "the Lighthouse ASSIGNMENT is scoped to the whole subscription, not the dedicated "
-     "workspace resource group — the watch reads far more of the dedicated tenant (TEN2)", DIR_TF,
-     "  scope                    = var.dir_tenant_workspace_rg_id",
-     '  scope                    = "/subscriptions/${var.dir_tenant_subscription_id}"'),
-    ("M8799", "the workspace-in-rg precondition is gone — the delegation's resource group need not "
-     "hold the audit workspace, so the watch could read outside the scope given (TEN2)", DIR_TF,
-     'startswith(lower(var.dir_tenant_workspace_id), "${lower(var.dir_tenant_workspace_rg_id)}/providers/")',
-     "true"),
     # ── La 2ᵉ relecture 5.5 : armement d'annuaire, filet sandbox, dry-run CLI, Makefile, additive ──
     ("M8800", "a misconfigured directory run is no longer refused before arming — it arms (and the "
      "executor's bridge guard must catch it late) instead of refusing up front (TEN2)",
@@ -225,14 +190,6 @@ MUTANTS = [
     ("M8897", "a secret AND a certificate together is no longer refused — an ambiguous native-app "
      "credential slips past instead of failing closed (TEN2)", STRATUS_ENGINE,
      "    if secret and cert:", "    if secret and not cert:"),
-    ("M8898", "the Lighthouse definition is posed without the audit workspace set — the membership "
-     "precondition then has no workspace to check (TEN2)", DIR_TF,
-     '  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.dir_tenant_workspace_id != "" && var.watch_principal_id != "" ? 1 : 0',
-     '  count              = var.dir_tenant_guardrails_enabled && var.dir_tenant_subscription_id != "" && var.dir_tenant_workspace_rg_id != "" && var.watch_principal_id != "" ? 1 : 0'),
-    ("M8899", "the rg-in-subscription precondition is gone — the delegation's resource group need "
-     "not live in the dedicated subscription the definition scopes (TEN2)", DIR_TF,
-     'startswith(lower(var.dir_tenant_workspace_rg_id), "/subscriptions/${lower(var.dir_tenant_subscription_id)}/resourcegroups/")',
-     "true"),
     ("M8900", "the bench directory rule reads the WRONG backend — azure_monitor (the real tenant) "
      "instead of the dedicated tenant's workspace (TEN2)", CLIENT_RULES,
      "monitoring_backend: dir_tenant", "monitoring_backend: azure_monitor"),
@@ -266,11 +223,6 @@ TESTS = {
     "M8782": _REAL_RO,
     "M8783": _REAL_WRITE,
     "M8784": _REAL_ROLE,
-    "M8785": _TF_PRECOND,
-    "M8786": _TF_LIGHTHOUSE,
-    "M8787": _TF_LIGHTHOUSE,
-    "M8788": _TF_DIAG,
-    "M8789": _TF_SEED,
     "M8790": _DIR_GUID,
     "M8791": _DIR_GUID_REAL,
     "M8792": _DIR_ANY_SRC,
@@ -279,8 +231,6 @@ TESTS = {
     "M8795": _DIR_ENGINE,
     "M8796": _DIR_PROBE,
     "M8797": _DIR_CP_IDENT,
-    "M8798": _TF_LIGHTHOUSE_ASSIGN,
-    "M8799": _TF_LIGHTHOUSE_ASSIGN,
     "M8800": _DIR_PREARM,
     "M8892": _DIR_ARM,
     "M8893": _DIR_SANDBOX,
@@ -288,8 +238,6 @@ TESTS = {
     "M8895": _DIR_MAKE,
     "M8896": _DIR_MAKE,
     "M8897": _DIR_BOTH_CRED,
-    "M8898": _TF_DELEG,
-    "M8899": _TF_LIGHTHOUSE_ASSIGN,
     "M8900": _HCR_ADDITIVE,
     "M8901": _DIR_NO_VERDICT,
     "M8902": _DIR_ENGINE_ARM,
