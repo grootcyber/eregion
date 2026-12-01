@@ -351,7 +351,8 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
     """One run of one case: the loop on its recorded reads, then today's decide on what it read — and,
     under MEM-H (`passe`), the precedents a memory gives (scripts/harness_precedents.py: C5, C6). `decide` reads an
     empty, temporary card store (`llm_smoke._empty_card_store`, CAL1): the learned threshold never the host's."""
-    at = _quand(case.get("at")) or AT
+    captured_at = _quand(case.get("at"))
+    at = captured_at or AT
     now = at + timedelta(seconds=now_s if now_s is not None else case.get("now_s", 600))
     ref = ref_.lire_dict(case["reference"]) if case.get("reference") else None
     lecteur = Enregistre(case["lectures"], read_delay, now=now)
@@ -359,7 +360,7 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
     e = loop.enqueter(detection=case["row"], vm=RID, regle=case["regle"], technique=case["ttp"],
                       systeme=case["systeme"], fiche=fiche, lecteur=lecteur,
                       modele=modele, budget=budget, reference=ref, at=at, maintenant=lambda: now, coffre=VAULT_RID,
-                      appris=appris_de(fiche, case["regle"], now) if appris else None)
+                      appris=appris_de(fiche, case["regle"], now, captured=captured_at is not None) if appris else None)
     state = etat(case["ttp"], {"first_result_row": case["row"], "investigative_context": e.contexte})
     state["telemetry_gaps"] = e.trous
     if passe is not None:
@@ -371,10 +372,15 @@ def un_cas(case: dict, *, modele, decide, etat, budget: loop.Budget, read_delay:
             "confidence": out.get("confidence"), "enquete": _resume(e, budget)}
 
 
-def appris_de(fiche, regle: str, now: datetime) -> dict | None:
+def appris_de(fiche, regle: str, now: datetime, *, captured: bool = False) -> dict | None:
     """The snapshot the watch would read with ``GLORFINDEL_ENQUIRY_LEARNED=on``, on the recorded base."""
     from glorfindel.enquiry import appris_modele
-    return appris_modele.lire(fiche, RID, regle, lecons=list(LECONS_APPRISES), cartes=[COUCHE_ACCEPTEE], now=now)
+    carte = COUCHE_ACCEPTEE
+    if captured:
+        # A synthetic acceptance in force at the replay's decision time.
+        acceptee = {"at": (now - timedelta(days=1)).isoformat(), "echeance": (now + timedelta(days=6)).isoformat()}
+        carte = dict(carte, lecon=dict(_LECON, acceptee=acceptee))
+    return appris_modele.lire(fiche, RID, regle, lecons=list(LECONS_APPRISES), cartes=[carte], now=now)
 
 
 def run(model: str, runs: int, *, meter, decide, etat, modele=None, budget: loop.Budget = loop.Budget(),

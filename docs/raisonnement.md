@@ -1766,7 +1766,8 @@ Décidé par Jonathan le 30/11, sur les trois options recommandées (`enquete-ra
 **L'interrupteur, `GLORFINDEL_ENQUIRY_LEARNED`** (la watch seule, `host.env`, comme `GLORFINDEL_ENQUIRY`) : vide ou
 `off`, le défaut, **le modèle voit la graine, à l'octet**, et rien du magasin n'est lu (`MESSAGE_SHA256`
 d'ENQ6a, `USER_SHA256`, les empreintes de l'enquête : inchangés) ; `on`, en `loop` seulement, la fiche montrée
-porte ce que la base a appris. Toute autre valeur est refusée au démarrage : la watch ne démarre pas.
+porte ce que la base a appris. En `fixed`, la watch signale au démarrage que `on` est sans effet. Toute autre
+valeur bloque le démarrage et le détail du refus nomme la variable.
 
 **Ce que voit le modèle, allumé** — dans les deux messages, le tour de l'enquête (`message._fiche`) et `decide`
 (`decision._section_fiche`), la même chose :

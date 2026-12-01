@@ -776,6 +776,16 @@ briques:
     issue: 1349
     doc: docs/raisonnement.md
 
+  - id: g-enquete-appris-demarrage-rejeu
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "Enquiry startup messages in English: invalid settings identify the refused variable and learned states are reported as ineffective in fixed mode. Capture replays date the synthetic accepted lesson at each replay, and the harness rejects learned-state runs with precedents."
+    etat: main
+    release: "0.7"
+    lots: [ENQ6c]
+    issue: 1407
+    doc: docs/operations.md
+
   - id: g-enquete-coffre-identifiant
     composant: glorfindel
     poste: g-enqueter
