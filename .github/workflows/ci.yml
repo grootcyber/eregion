@@ -320,3 +320,13 @@ jobs:
         run: |
           terraform -chdir=infra/orodruin validate -no-color
           terraform -chdir=infra/orodruin test -no-color
+
+      # TEN2b (#857): the dedicated test tenant's own module (infra/dir-tenant) — its guard, the
+      # Lighthouse scope, one Graph consent per permission, planned against mock providers.
+      - name: Terraform init — the dedicated test tenant (the locked providers, retried)
+        run: bash scripts/retry.sh terraform -chdir=infra/dir-tenant init -backend=false -lockfile=readonly -input=false -no-color
+
+      - name: Terraform test — the dedicated test tenant (mock providers)
+        run: |
+          terraform -chdir=infra/dir-tenant validate -no-color
+          terraform -chdir=infra/dir-tenant test -no-color
