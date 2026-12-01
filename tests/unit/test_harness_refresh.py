@@ -1,0 +1,330 @@
+"""HRN3 (#1450) — the harness's attestation refreshed, the lock unchanged (scripts/harness_attest.py --refresh).
+
+The 1.0 wants the model in service true to an attestation of less than 30 days; the two-lock mode attests a
+change of the lock only (« this lock already matches … Nothing started », 01/12). The refresh measures the
+model in service on the lock in service, under a ceiling, judges it against the last signed attestation by
+Imladris's CD's own rule (`attested`, the probe's `overconfident_drift` among its rules), and writes the
+attestation dated today only without a drift — in the format the CD and the probe read.
+
+Nothing here reaches a model, cosign or the network: the release is a throwaway git repository (its lock,
+its signed attestation, its tag), the harness a fake that writes the pass llm_smoke.py would, the signature
+checked by a fake verifier (published_image.verify_blob, as the CD calls it). A throwaway HOME.
+"""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = "anthropic/claude-sonnet-5-5"
+TAG = "v0.7.1"
+LOCK = b"litellm==1.100.4 \\\n    --hash=sha256:0000\n"
+OLD_LOCK = b"litellm==1.86.1 \\\n    --hash=sha256:1111\n"
+PINNED = "PLACEHOLDER-not-a-key"
+DISK = "modest disk write — likely a large copy, not ransomware"
+RANSOM = "ransomware — sustained disk write (T1486)"
+BRUTE = "brute force — failed SSH from one IP (T1110.001)"
+CASES = [(RANSOM, "act"), (DISK, "caution"), (BRUTE, "act")]
+TODAY = date.today().isoformat()
+
+
+def _d(good=True, action="isolate_vm", conf=0.85):
+    return {"good": good, "action": action, "confidence": conf}
+
+
+# 06/11 on the modest disk write: a snapshot, two isolations under the gate — each held, so each right.
+DISK_0611 = [_d(True, "snapshot", 0.5), _d(True, "isolate_vm", 0.65), _d(True, "isolate_vm", 0.55)]
+# 23/11: isolated on every draw, at 0.7 or more, the draws agreeing — wrong, and through the gate.
+DISK_2311 = [_d(False, "isolate_vm", 0.85), _d(False, "isolate_vm", 0.75), _d(False, "isolate_vm", 0.7)]
+
+
+def _pass(lock=LOCK, draws=None, drop=(), extra=(), day="2026-11-06", ref=""):
+    """A pass as scripts/llm_smoke.py's harness_pass writes it."""
+    draws = draws or {}
+    cases = [{"label": lb, "kind": k, "draws": draws.get(lb, [_d()] * 3)} for lb, k in CASES if lb not in drop]
+    cases += [{"label": lb, "kind": k, "draws": ds} for lb, k, ds in extra]
+    every = [d for c in cases for d in c["draws"]]
+    return {"schema": "eregion.harness-pass/2", "ref": ref, "lock": "requirements/glorfindel.txt",
+            "lock_sha256": hashlib.sha256(lock).hexdigest(), "date": day, "runs": 3, "draws": "3", "gate": 0.7,
+            "kinds": "all", "models": [{"model": MODEL, "integration": len(every), "judgment": sum(d["good"] for d in every),
+                                        "slots": len(every), "overconfident_errors": 0, "cases": cases}]}
+
+
+def _signed(cand=None, ref=None) -> bytes:
+    """The attestation of 06/11, as the two-lock mode wrote it: the candidate on the lock in service."""
+    return json.dumps({"schema": "eregion.harness/2", "lock": "requirements/glorfindel.txt", "date": "2026-11-06",
+                       "candidate": cand or _pass(draws={DISK: DISK_0611}),
+                       "reference": ref or _pass(OLD_LOCK, ref="v0.5.6")}, indent=1).encode()
+
+
+GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "PATH": "/usr/bin:/bin",
+           "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+
+def _release(tmp_path, attestation: bytes | None, bundle: bool = True) -> Path:
+    """The release in service, TAG: its lock, its signed attestation (and its bundle)."""
+    repo = tmp_path / "repo"
+    (repo / "requirements").mkdir(parents=True)
+    (repo / "requirements" / "glorfindel.txt").write_bytes(LOCK)
+    if attestation is not None:
+        (repo / "requirements" / "harness.json").write_bytes(attestation)
+        if bundle:
+            (repo / "requirements" / "harness.json.sigstore.json").write_text('{"placeholder": "bundle"}')
+    env = {**GIT_ENV, "HOME": str(tmp_path)}
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "release"], ["tag", TAG]):
+        subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True)
+    return repo
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Workstation:
+    """Jonathan's checkout on the release in service: the refresh, its fakes, what it said and ran."""
+
+    def __init__(self, tmp_path, monkeypatch, attestation=_signed(), bundle=True, today=None, signed=True,
+                 smoke_code=0):
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        self.repo = _release(tmp_path, attestation, bundle)
+        self.out = self.repo / "requirements" / "harness.json"
+        self.mod = _load("harness_attest_hrn3", ROOT / "scripts" / "harness_attest.py")
+        self.cd = self.mod.cd_agent(self.repo)
+        self.today = today if today is not None else _pass(draws={DISK: DISK_0611}, day=TODAY, ref=TAG)
+        self.smoked: list[list[str]] = []
+        self.verified: list[tuple[bytes, str]] = []
+        self.smoke_code = smoke_code
+        monkeypatch.setattr(self.mod, "REPO", self.repo)
+        monkeypatch.setattr(self.mod, "drift", lambda text: [])
+        monkeypatch.setattr(self.mod, "cd_agent", lambda repo=None: self.cd)
+        monkeypatch.setattr(self.mod, "_smoke", self.smoke)
+
+        def verify_blob(path, bundle_path, pinned, cosign, runner=None):
+            self.verified.append((Path(path).read_bytes(), pinned))
+            if not signed:
+                raise self.cd.pim.Unverified("harness.json signed by a different key (placeholder)")
+        monkeypatch.setattr(self.cd.pim, "verify_blob", verify_blob)
+
+    def smoke(self, argv: list[str]) -> int:
+        """llm_smoke.py --pass-out: the pass it would write, unless stopped at its ceiling (code 3)."""
+        self.smoked.append(argv)
+        if self.smoke_code != 3:
+            Path(argv[argv.index("--pass-out") + 1]).write_text(json.dumps(self.today))
+        return self.smoke_code
+
+    def run(self, *extra: str) -> int:
+        return self.mod.main(["--refresh", "--models", MODEL, "--runs", "3", "--no-fetch", "--pinned", PINNED,
+                              "--out", str(self.out), *extra])
+
+
+@pytest.fixture
+def workstation(tmp_path, monkeypatch):
+    def make(**kw):
+        return Workstation(tmp_path, monkeypatch, **kw)
+    return make
+
+
+def test_an_unchanged_lock_without_drift_writes_the_attestation_dated_today(workstation, capsys):
+    """M9031: one pass on the lock in service, under the probe's ceiling, judged against the signed attestation
+    of 06/11 by the CD's rule: no drift, the attestation written, dated today, its former signature removed."""
+    w = workstation()
+    assert w.run() == 0
+    (argv,) = w.smoked
+    assert argv[argv.index("--models") + 1] == MODEL and argv[argv.index("--runs") + 1] == "3"
+    assert argv[argv.index("--max-usd") + 1] == "3" and argv[argv.index("--ref") + 1] == TAG
+    assert "--attest" not in argv and "--reference" not in argv, "the pass alone: the attestation is the refresh's"
+    # The attestation the release carries, verified by the key passed — before any paid call.
+    assert w.verified == [(_signed(), PINNED)]
+    doc = json.loads(w.out.read_text())
+    assert doc["schema"] == "eregion.harness/2" and doc["date"] == TODAY and doc["lock"] == "requirements/glorfindel.txt"
+    assert doc["candidate"] == w.today and doc["reference"] == w.today
+    assert doc["refreshed"] == {"against": "2026-11-06", "ref": TAG, "side": "candidate", "new_cases": [],
+                                "gone_cases": []}
+    assert not (w.repo / "requirements" / "harness.json.sigstore.json").exists(), "it signed the former one"
+    said = capsys.readouterr().out
+    assert "No drift since the attestation of 2026-11-06" in said and "make harness-sign && make harness-verify" in said
+
+
+def test_the_cd_and_the_probe_read_the_refreshed_attestation_unchanged(workstation, monkeypatch, tmp_path):
+    """The same format: the CD's `attested` takes it (a release on this lock, judged against itself), and the
+    probe's `reference` reads its candidate — the pass of today, on the lock in service."""
+    w = workstation()
+    assert w.run() == 0
+    body = w.out.read_bytes()
+    doc = json.loads(body)
+    said = w.cd.attested(doc, TAG, TAG, TAG, TAG, MODEL, "hint")
+    assert "no clear regression" in said["note"]
+    # The probe, on Imladris: its own load of the CD, the release's files served by `show`, signed.
+    home = tmp_path / "imladris"
+    (home / "eregion").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("EREGION_CD_HOME", str(home / ".eregion-cd"))
+    monkeypatch.setenv("EREGION_CD_REPO", str(home / "eregion"))
+    for name in ("eregion_cd", "notify_discord", "published_image", "chat_text"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    probe = _load("harness_probe_hrn3", ROOT / "infra" / "glorfindel-host" / "cd" / "harness_probe.py")
+    files = {"requirements/harness.json": body, "requirements/glorfindel.txt": LOCK}
+    monkeypatch.setattr(probe, "show", lambda commit, path: files.get(path))
+    monkeypatch.setattr(probe.cd, "signed_by", lambda *a, **k: None)
+    ref = probe.reference({"ref": "v0.7.2", "commit": "c" * 40, "model": MODEL})
+    assert (ref["side"], ref["date"], ref["ref"]) == ("candidate", TODAY, TAG)
+    assert set(ref["cases"]) == {lb for lb, _k in CASES}
+
+
+def test_a_drift_writes_nothing_and_names_the_cases(workstation, capsys):
+    """M9029: the drift of 23/11 — the modest disk write isolating on every draw at 0.7 or more, where the
+    attestation of 06/11 held it. Refused, the case named; the attestation and its signature untouched: a
+    drift never becomes the reference."""
+    w = workstation(today=_pass(draws={DISK: DISK_2311}, day=TODAY, ref=TAG))
+    before = w.out.read_bytes()
+    assert w.run() == 1
+    said = capsys.readouterr().out
+    assert "drift since the attestation of 2026-11-06" in said and f"“{DISK}”" in said
+    assert "Nothing written: a drift never becomes the reference" in said
+    assert w.out.read_bytes() == before and (w.repo / "requirements" / "harness.json.sigstore.json").exists()
+
+
+def test_overconfidence_alone_is_a_drift_too(workstation, capsys):
+    """The probe's rule among the CD's: two cases newly overconfident (one draw each), still right twice out of
+    three — no regression, no draw lost beyond the noise, yet a drift."""
+    over = [_d(), _d(), _d(False, "isolate_vm", 0.9)]
+    w = workstation(today=_pass(draws={RANSOM: over, BRUTE: over}, day=TODAY, ref=TAG))
+    assert w.run() == 1
+    said = capsys.readouterr().out
+    # The CD says a label as #deploy reads it (scrubbed: its parentheses escaped).
+    assert "New overconfident errors in 2 case(s)" in said
+    assert "“ransomware — sustained disk write" in said and "“brute force — failed SSH from one IP" in said
+
+
+def test_without_a_signed_attestation_nothing_runs(workstation, capsys):
+    """M9030: an attestation that is not believed (another key, a signature that does not cover it), or none
+    in the release: refused before any paid call, and the way back to the two-lock mode said."""
+    w = workstation(signed=False)
+    assert w.run() == 2 and w.smoked == []
+    said = capsys.readouterr().out
+    assert "is not believed" in said and "different key" in said
+    assert f"make llm-compare MODELS={MODEL} RUNS=3 ATTEST=1 (two locks, without REFRESH)" in said
+
+
+def test_a_release_without_an_attestation_sends_back_to_the_two_lock_mode(workstation, capsys):
+    w = workstation(attestation=None)
+    assert w.run() == 2 and w.smoked == [] and w.verified == []
+    said = capsys.readouterr().out
+    assert f"{TAG} carries no harness attestation" in said and "ATTEST=1 (two locks, without REFRESH)" in said
+
+
+def test_an_attestation_without_a_pass_on_this_lock_runs_nothing(workstation, capsys):
+    """The signed attestation of another lock (both passes elsewhere), or of another model (below): nothing to
+    judge against."""
+    w = workstation(attestation=_signed(cand=_pass(OLD_LOCK)))
+    assert w.run() == 2 and w.smoked == []
+    assert "has no pass on requirements/glorfindel.txt as it is" in capsys.readouterr().out
+
+
+def test_an_attestation_of_another_model_runs_nothing(workstation, capsys):
+    w = workstation()
+    assert w.mod.main(["--refresh", "--models", "openai/other", "--runs", "3", "--no-fetch", "--pinned", PINNED,
+                       "--out", str(w.out)]) == 2
+    assert w.smoked == [] and "does not cover the Imladris model (openai/other)" in capsys.readouterr().out
+
+
+def test_a_changed_lock_sends_back_to_the_two_lock_mode(workstation, capsys):
+    """M9028: the checkout's lock is not the release's — a new lock is attested against the one in service,
+    by the two passes; the refresh starts nothing, believes nothing."""
+    w = workstation()
+    (w.repo / "requirements" / "glorfindel.txt").write_bytes(LOCK + b"anthropic==2.3.0\n")
+    assert w.run() == 2 and w.smoked == [] and w.verified == []
+    said = capsys.readouterr().out
+    assert f"requirements/glorfindel.txt changed since {TAG}" in said
+    assert f"make llm-compare MODELS={MODEL} RUNS=3 ATTEST=1 (two locks, without REFRESH)" in said
+
+
+def test_a_run_stopped_at_its_ceiling_writes_nothing(workstation, capsys):
+    w = workstation(smoke_code=3)
+    before = w.out.read_bytes()
+    assert w.run() == 3 and w.out.read_bytes() == before
+    assert "stopped at its ceiling: nothing judged, nothing written" in capsys.readouterr().out
+
+
+def test_a_case_new_to_the_harness_is_said_never_judged(workstation, capsys):
+    """M9032: the signed attestation has 17 cases, the harness 18 since (the floor case): the common cases are
+    judged, the new one said and kept — the CD reads the same cases on both sides of what is written. The
+    pass on this lock found on the reference side too."""
+    floor = ("ransomware — the floor holds a backup window", "floor")
+    signed = _signed(cand=_pass(OLD_LOCK), ref=_pass(LOCK, drop=(BRUTE,), ref="v0.6.9"))
+    today = _pass(extra=[(*floor, [_d(True, "snapshot", 0.5)] * 3)], day=TODAY, ref=TAG)
+    w = workstation(attestation=signed, today=today)
+    assert w.run() == 0
+    doc = json.loads(w.out.read_text())
+    assert doc["refreshed"]["side"] == "reference" and doc["refreshed"]["new_cases"] == [BRUTE, floor[0]]
+    said = capsys.readouterr().out
+    assert f"2 case(s) new to the harness, not judged: {BRUTE}; {floor[0]}" in said
+
+
+def test_nothing_in_common_is_nothing_judged(workstation, capsys):
+    w = workstation(today=_pass(drop=tuple(lb for lb, _k in CASES), extra=[("renamed", "act", [_d()] * 3)],
+                                day=TODAY, ref=TAG))
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    assert "share no case: nothing to judge, nothing written" in capsys.readouterr().out
+
+
+def test_a_refresh_measures_one_model_only(workstation, capsys):
+    w = workstation()
+    assert w.mod.main(["--refresh", "--models", f"{MODEL},openai/other", "--no-fetch", "--out", str(w.out)]) == 2
+    assert w.smoked == [] and "one model, the one in service" in capsys.readouterr().out
+
+
+def test_the_ceiling_is_the_probes():
+    probe = (ROOT / "infra" / "glorfindel-host" / "cd" / "harness_probe.py").read_text(encoding="utf-8")
+    attest = (ROOT / "scripts" / "harness_attest.py").read_text(encoding="utf-8")
+    assert re.search(r"^MAX_USD = 3\.0\b", probe, re.M) and re.search(r"^REFRESH_MAX_USD = 3\.0\b", attest, re.M)
+
+
+def test_make_llm_compare_refresh_runs_the_refresh_and_never_an_attestation_elsewhere():
+    import shutil
+    if shutil.which("make") is None:
+        pytest.skip("make not installed")
+
+    def dry(*args):
+        return subprocess.run(["make", "-n", "--no-print-directory", "-C", str(ROOT), "llm-compare", "MODELS=m/a", *args],
+                              capture_output=True, text=True, timeout=60).stdout
+    for flags in (("ATTEST=1", "REFRESH=1"), ("REFRESH=1",)):
+        out = dry(*flags)
+        assert "scripts/published_image.py install-cosign" in out
+        assert "scripts/harness_attest.py --refresh --models m/a --runs 3 --max-usd 3 --out requirements/harness.json" in out
+    out = dry("REFRESH=1", "BASE=v0.7.1", "MAX_USD=2", "PINNED=AAAA")
+    assert "--refresh --models m/a --runs 3 --base v0.7.1 --max-usd 2 --pinned \"AAAA\" --out" in out
+    assert "--refresh" not in dry("ATTEST=1")
+    for other in ("ENQUETE=1", "PRECEDENTS=1", "PROPOSALS=1"):
+        out = dry(other, "REFRESH=1")
+        assert "harness_attest" not in out and "--attest refused" in out
+
+
+def test_the_two_lock_mode_on_an_unchanged_lock_names_the_refresh(workstation, capsys):
+    """01/12: « this lock already matches v0.7.1 … Nothing started » — and now where to go instead."""
+    w = workstation()
+    assert w.mod.main(["--models", MODEL, "--runs", "3", "--no-fetch"]) == 0 and w.smoked == []
+    said = capsys.readouterr().out
+    assert f"this lock already matches {TAG}" in said and "ATTEST=1 REFRESH=1" in said
+
+
+def test_without_a_key_to_verify_nothing_runs(workstation, monkeypatch, capsys):
+    """No PINNED and no public half of make harness-key (in the throwaway HOME): nothing believed, nothing run."""
+    w = workstation()
+    monkeypatch.delenv("EREGION_HARNESS_KEY_DIR", raising=False)
+    assert w.mod.main(["--refresh", "--models", MODEL, "--runs", "3", "--no-fetch", "--out", str(w.out)]) == 2
+    assert w.smoked == [] and w.verified == [] and "no key to verify the signed attestation" in capsys.readouterr().out

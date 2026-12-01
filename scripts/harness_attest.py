@@ -16,23 +16,42 @@ Then requirements/harness.json holds both passes (scripts/llm_smoke.py writes it
 twice those of one pass: Jonathan runs it (docs/operations.md, « Verrou des dépendances »).
 
     python scripts/harness_attest.py --models <Imladris's model> --runs 3 [--base v0.4.5]
+
+HRN3 (#1450): --refresh, the lock unchanged — the attestation of the model in service made again, dated
+today. The provider can move a model under its name (23/11, docs/raisonnement.md §8.5), and the 1.0 wants
+the model in service true to an attestation of less than 30 days. One pass, under a ceiling (--max-usd, the
+probe's), on this checkout's .venv — the lock of the release in service, checked unchanged. Judged against
+the last signed attestation (the one that release carries, believed only signed by the maintainer's key,
+as the probe believes it) by Imladris's CD's own rule (`attested`, the probe's `overconfident_drift`
+among its rules: read where it lives, never copied), on the cases both passes have. A drift: nothing
+written, the cases named — a drift never becomes the reference. Else requirements/harness.json, in the
+CD's format, that Jonathan signs (make harness-sign). No signed attestation, or a lock that changed: the
+two-lock mode above.
+
+    python scripts/harness_attest.py --refresh --models <Imladris's model> --runs 3 [--max-usd 3] [--pinned K]
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 LOCK = "requirements/glorfindel.txt"
+ATTESTATION = "requirements/harness.json"
 SMOKE = REPO / "scripts" / "llm_smoke.py"
+CD_AGENT = REPO / "infra" / "glorfindel-host" / "cd" / "eregion_cd.py"
 RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+")   # a published release; never a pre-release
 MIN_RUNS = 3                                   # what Imladris's CD asks for
+REFRESH_MAX_USD = 3.0   # the probe's ceiling (harness_probe.MAX_USD): one pass, 18 cases × 3 runs, ~1.15 $
 
 
 def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -130,6 +149,206 @@ def drift(lock_text: str, installed: dict[str, str] | None = None) -> list[str]:
     return out
 
 
+# ── HRN3 (#1450): the attestation refreshed, the lock unchanged ───────────────────────────────────
+
+TWO_LOCKS = "make llm-compare MODELS={model} RUNS=3 ATTEST=1 (two locks, without REFRESH)"
+
+
+class NotRefreshed(Exception):
+    """Nothing written: why, said, with the command's exit code (2: refused before any paid call; 1: a
+    drift, or nothing to judge; 3: the run stopped at its ceiling)."""
+
+    def __init__(self, text: str, code: int = 2):
+        super().__init__(text)
+        self.code = code
+
+
+def cd_agent(repo: Path | None = None):
+    """Imladris's CD agent, read where it lives — its rule (`attested`), its readers (`_passage`), its
+    verifier (`pim.verify_blob`): never copied. Its git runs in `repo` (EREGION_CD_REPO, read when it
+    loads); sys.path and the environment put back."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("eregion_cd_refresh", CD_AGENT)
+    mod = importlib.util.module_from_spec(spec)
+    saved_path, saved_env = list(sys.path), os.environ.get("EREGION_CD_REPO")
+    os.environ["EREGION_CD_REPO"] = str(repo or REPO)
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path[:] = saved_path
+        if saved_env is None:
+            os.environ.pop("EREGION_CD_REPO", None)
+        else:
+            os.environ["EREGION_CD_REPO"] = saved_env
+    return mod
+
+
+def _show(tag: str, path: str) -> bytes | None:
+    res = subprocess.run(["git", "show", f"{tag}:{path}"], cwd=REPO, capture_output=True, check=False)
+    return res.stdout if res.returncode == 0 else None
+
+
+def maintainer_key(pim, pinned: str = "") -> str:
+    """The key the attestation is believed signed by: PINNED (host.env's EREGION_HARNESS_KEY, the one
+    Imladris believes), else the public half of make harness-key — make harness-verify's two sources."""
+    if pinned:
+        return pinned
+    pub = pim.harness_key_dir() / f"{pim.KEY_PREFIX}.pub"
+    if not pub.is_file():
+        raise NotRefreshed(f"no key to verify the signed attestation: {pub} missing. Run make harness-key, or "
+                           f"set PINNED=<the value of {pim.HARNESS_KEY_ENV} in host.env>. Nothing started")
+    return pim.pinned_of_pem(pub.read_text(encoding="utf-8"))
+
+
+def signed_attestation(cd, tag: str, pinned: str, cosign: Path) -> dict:
+    """The attestation the release `tag` carries, believed only signed by the maintainer's key — the bytes
+    of the release and their bundle, checked offline by the CD's verifier, as the probe believes it."""
+    body = _show(tag, ATTESTATION)
+    if body is None:
+        raise NotRefreshed(f"{tag} carries no harness attestation ({ATTESTATION}): nothing to refresh. The first "
+                           f"one comes from the lock: {{two}}. Nothing started")
+    bundle = _show(tag, ATTESTATION + cd.pim.BUNDLE_SUFFIX)
+    with tempfile.TemporaryDirectory(prefix="harness-refresh-") as tmp:
+        att, sig = Path(tmp) / "harness.json", Path(tmp) / ("harness.json" + cd.pim.BUNDLE_SUFFIX)
+        att.write_bytes(body)
+        if bundle is not None:
+            sig.write_bytes(bundle)
+        try:
+            cd.pim.verify_blob(att, sig, pinned, cosign)
+        except cd.pim.Unverified as e:
+            raise NotRefreshed(f"the attestation of {tag} is not believed: {e}. Only a signed attestation is "
+                               f"refreshed — {{two}}. Nothing started") from None
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        doc = None
+    if not isinstance(doc, dict) or doc.get("schema") != cd.HARNESS_SCHEMA:
+        raise NotRefreshed(f"the attestation of {tag} is unreadable or not {cd.HARNESS_SCHEMA}: {{two}}. Nothing started")
+    return doc
+
+
+def signed_pass(cd, doc: dict, lock_sha: str, model: str, tag: str) -> tuple[str, dict]:
+    """The signed attestation's pass on this lock, for this model — complete as the CD reads it (`_passage`),
+    the candidate first (as the probe reads it): (its side, the pass)."""
+    for side in ("candidate", "reference"):
+        p = doc.get(side)
+        if not isinstance(p, dict) or p.get("lock_sha256") != lock_sha:
+            continue
+        try:
+            cd._passage(p, model, f"from the attestation of {tag} ({side})", TWO_LOCKS.format(model=model))
+        except cd.Refused as e:
+            raise NotRefreshed(f"{e}. Nothing started") from None
+        except (TypeError, ValueError, KeyError, AttributeError):
+            raise NotRefreshed(f"the attestation of {tag} is malformed (wrong field type). Nothing started") from None
+        return side, p
+    raise NotRefreshed(f"the attestation of {tag} has no pass on {LOCK} as it is: {{two}}. Nothing started")
+
+
+def _labels(p: dict, model: str) -> dict[str, str]:
+    entry = next(m for m in p["models"] if m.get("model") == model)
+    return {str(c["label"]): str(c["kind"]) for c in entry["cases"]}
+
+
+def _only(p: dict, model: str, labels: list[str]) -> dict:
+    """The pass for `model` alone, on `labels` alone: what the CD's rule reads of it."""
+    entry = next(m for m in p["models"] if m.get("model") == model)
+    return dict(p, models=[dict(entry, cases=[c for c in entry["cases"] if str(c["label"]) in labels])])
+
+
+def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str) -> dict:
+    """Today's pass against the signed one, case by case, by the CD's own rule (`attested`: a net regression,
+    a case losing 2 draws, 3 draws lost in all, new overconfidence — `overconfident_drift`, the probe's —, a
+    broken integration, a decision steered), on the cases both have, of the same kind (as the probe judges):
+    a case new to the harness, or gone, is said, never judged. Raises cd.Refused on a drift; NotRefreshed
+    with nothing in common. What the CD would say, else, and the cases not judged."""
+    t, s = _labels(today, model), _labels(signed, model)
+    both = [lb for lb in t if s.get(lb) == t[lb]]
+    if not both:
+        raise NotRefreshed(f"today's run and the attestation of {day} share no case: nothing to judge, nothing "
+                           f"written — {{two}}", 1)
+    att = {"schema": cd.HARNESS_SCHEMA, "candidate": _only(today, model, both),
+           "reference": _only(signed, model, both)}
+    said = cd.attested(att, "today's run", tag, tag, f"the attestation of {day}", model, TWO_LOCKS.format(model=model))
+    return {"said": said, "new": [lb for lb in t if lb not in both], "gone": [lb for lb in s if lb not in both]}
+
+
+def refreshed(cd, today: dict, tag: str, side: str, day: str, judged_: dict) -> dict:
+    """The attestation, in the CD's format (llm_smoke.attestation's fields), dated today: both sides are
+    today's pass — the lock in service, the same cases on each, as the CD and the CI read them; the probe
+    reads its candidate. `refreshed` keeps what it was judged against, which no reader needs."""
+    return {"schema": cd.HARNESS_SCHEMA, "lock": LOCK, "date": date.today().isoformat(),
+            "candidate": today, "reference": today,
+            "refreshed": {"against": day, "ref": tag, "side": side, "new_cases": judged_["new"],
+                          "gone_cases": judged_["gone"]}}
+
+
+def _smoke(argv: list[str]) -> int:
+    return subprocess.run(argv, cwd=REPO, check=False).returncode
+
+
+def _write(path: Path, doc: dict) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def refresh(args, mine: bytes) -> int:
+    """--refresh: the free checks first (one model, the lock unchanged, a signed attestation with a pass on
+    it), then the one paid pass under its ceiling, then the CD's rule; written only without a drift."""
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    model = models[0] if len(models) == 1 else ""
+    two = TWO_LOCKS.format(model=model or "<Imladris's model>")
+    try:
+        if not model:
+            raise NotRefreshed(f"MODELS={args.models}: a refresh measures one model, the one in service. Nothing started")
+        tag = reference_tag(args.base, fetch=not args.no_fetch)
+        if hashlib.sha256(reference_lock(tag)).digest() != hashlib.sha256(mine).digest():
+            raise NotRefreshed(f"{LOCK} changed since {tag}: a refresh attests an unchanged lock only. A new lock is "
+                               f"attested against the one in service: {two}. Nothing started")
+        cd = cd_agent()
+        doc = signed_attestation(cd, tag, maintainer_key(cd.pim, args.pinned), cd.pim.default_cosign())
+        lock_sha = hashlib.sha256(mine).hexdigest()
+        side, signed = signed_pass(cd, doc, lock_sha, model, tag)
+        day = str(signed.get("date") or doc.get("date") or "?")
+        print(f"reference: the signed attestation of {tag}, its {side} pass of {day} on {LOCK} ({lock_sha[:12]})")
+        with tempfile.TemporaryDirectory(prefix="harness-refresh-") as tmp:
+            out = Path(tmp) / "pass.json"
+            print(f"\n══ the model in service, today, on the lock of {tag} (ceiling ${args.max_usd:g}) ══\n", flush=True)
+            code = _smoke([sys.executable, str(SMOKE), "--models", model, "--runs", str(args.runs),
+                           "--max-usd", f"{args.max_usd:g}",
+                           *(["--max-calls", str(args.max_calls)] if args.max_calls else []),
+                           "--ref", tag, "--pass-out", str(out)])
+            if code == 3:
+                raise NotRefreshed("the run stopped at its ceiling: nothing judged, nothing written", 3)
+            try:
+                today = json.loads(out.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise NotRefreshed(f"the run wrote no pass (exit code {code}): nothing judged, nothing written", 1) from None
+        try:
+            j = judged(cd, today, signed, model, tag, day)
+        except cd.Refused as e:
+            raise NotRefreshed(f"drift since the attestation of {day}: {e}. Nothing written: a drift never becomes "
+                               f"the reference ({args.out} unchanged)", 1) from None
+    except NotRefreshed as e:
+        print(f"→ {str(e).replace('{two}', two)}")
+        return e.code
+    path = Path(args.out)
+    _write(path, refreshed(cd, today, tag, side, day, j))
+    bundle = path.with_name(path.name + cd.pim.BUNDLE_SUFFIX)
+    stale = bundle.is_file()
+    bundle.unlink(missing_ok=True)
+    print(f"\nNo drift since the attestation of {day}. {j['said']['note']}")
+    if j["said"].get("orange"):
+        print(j["said"]["orange"])
+    for word, labels in (("new to the harness", j["new"]), ("gone from the harness", j["gone"])):
+        if labels:
+            print(f"{len(labels)} case(s) {word}, not judged: {'; '.join(labels)}")
+    print(f"Attestation refreshed: {path}, dated {date.today().isoformat()}"
+          + (f" ({bundle.name} removed: it signed the former one)" if stale else "")
+          + ". Sign it: make harness-sign && make harness-verify, then commit both files")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--models", required=True, help="comma-separated; Imladris's model among them")
@@ -138,6 +357,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default=str(REPO / "requirements" / "harness.json"))
     ap.add_argument("--cache", default="", help="where the reference venv goes (default ~/.cache/eregion/…)")
     ap.add_argument("--no-fetch", action="store_true", help="the local tags only")
+    ap.add_argument("--refresh", action="store_true",
+                    help="HRN3: the lock unchanged, the attestation of the model in service made again, judged "
+                         "against the signed one by the CD's rule (make llm-compare … ATTEST=1 REFRESH=1)")
+    ap.add_argument("--max-usd", type=float, default=REFRESH_MAX_USD, help="--refresh: the run's ceiling, in dollars")
+    ap.add_argument("--max-calls", type=int, default=None, help="--refresh: the run's bound of calls")
+    ap.add_argument("--pinned", default="",
+                    help="--refresh: the key as host.env pins it (EREGION_HARNESS_KEY; default: harness-key's)")
     args = ap.parse_args(argv)
     if args.runs < MIN_RUNS:
         print(f"RUNS={args.runs}: Imladris CD requires at least {MIN_RUNS} runs. Nothing started")
@@ -148,11 +374,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"→ This Python ({sys.executable}) does not match {LOCK}: {'; '.join(off[:5])}"
               + (f"; and {len(off) - 5} more" if len(off) > 5 else "") + " — run make install and retry. Nothing started")
         return 2
+    if args.refresh:
+        return refresh(args, mine)
     tag = reference_tag(args.base, fetch=not args.no_fetch)
     lock = reference_lock(tag)
     if hashlib.sha256(lock).digest() == hashlib.sha256(mine).digest():
         print(f"this lock already matches {tag}: if Imladris runs an earlier release, set "
               f"BASE=<the release before {tag}>. Otherwise the CD has nothing to attest. Nothing started")
+        print("→ To attest the model in service again on this lock (HRN3): make llm-compare MODELS=… RUNS=3 "
+              "ATTEST=1 REFRESH=1")
         return 0
     cache = Path(args.cache) if args.cache else cache_dir()
     py, lock_file = reference_venv(lock, cache)
