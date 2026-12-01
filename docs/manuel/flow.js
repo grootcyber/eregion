@@ -170,7 +170,7 @@
       linesG.append(el("text", { class: "f-lab probe", x: Math.min(pf.x, pt.x) + 10, y: ty + 15 }, `↻ ${str(probe.label)}`));
     }
 
-    stages.forEach((s, i) => {
+    const groups = stages.map((s, i) => {
       const label = `${i + 1} · ${s.name}`;
       if (!open[i]) {
         const b = bricks[i];
@@ -184,7 +184,7 @@
         g.append(el("text", { class: "f-x", x: b.x + 12, y: b.y + b.h - 12 }, "▸ unfold"));
         hook(g, i);
         boxes.append(g);
-        return;
+        return g;
       }
       const ps = s.nodes.map((n) => pos[n.id]);
       const x0 = Math.min(...ps.map((p) => p.x)) - 14, x1 = Math.max(...ps.map((p) => p.x + p.w)) + 14;
@@ -210,16 +210,23 @@
         if (tags.length) y += 3;
         n.lines.forEach((l, j) => boxes.append(el("text", { class: "f-s", x: p.x + 12, y: y + 20 + LINE * j }, l)));
       }
+      return g;
     });
     all.textContent = open.every(Boolean) ? "Fold all" : "Expand all";
     all.setAttribute("aria-pressed", String(open.every(Boolean)));
     sync();
+    return groups;
   }
 
   function hook(g, i) {
-    const act = () => { open[i] = !open[i]; render(); if (open[i]) go(i); };
-    g.addEventListener("click", act);
-    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } });
+    const act = (restoreFocus) => {
+      open[i] = !open[i];
+      const groups = render();
+      if (restoreFocus) groups[i].focus({ preventScroll: true });
+      if (open[i]) go(i);
+    };
+    g.addEventListener("click", () => act(false));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(true); } });
   }
   const max = () => Math.max(1, frame.scrollWidth - frame.clientWidth);
   function go(i) {

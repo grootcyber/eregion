@@ -6290,6 +6290,19 @@
    "doc": "docs/manuel/index.html"
   },
   {
+   "id": "s-manuel-flux-focus",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The manual keeps keyboard focus on the same flow stage when it is folded or unfolded",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "MAN4b"
+   ],
+   "issue": 1440,
+   "doc": "docs/manuel/index.html"
+  },
+  {
    "id": "s-manuel-07",
    "composant": "socle",
    "poste": "s-documenter",
