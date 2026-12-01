@@ -3488,7 +3488,8 @@ attend la preuve d'une autre source ([`design/corroboration.md`](design/corrobor
 dérogation** : sans source déclarée, chacune de ces détections devient une carte `corroboration_pending`
 (« no source », approuvable en un clic par un humain : décision de Jonathan du 30/11) — en `non_disruptive`,
 le blocage autonome d'un brute force ne part plus. Même avec `flow_blobs` déclaré, un sudo ou une création de
-compte reste une carte tant que l'audit n'est pas déclaré (SEC-A3e).
+compte reste une carte pour la 1.0, comme l'isolement sur root : l'audit n'est jamais une preuve (CR17, décision
+de Jonathan du 01/12), et SEC-A3e, réduit, ne le montre que comme un indice.
 `Perf` (`ransomware-disk-write`) et `StorageBlobLogs` (`data-exfiltration-blob`) ne changent pas.
 
 1. **Le compte des flux et son rôle de lecture** (INF-FL appliqué, CR15 mesurée le 12/11 ; le rôle
@@ -8962,9 +8963,10 @@ détection restent **ID1 (#281)**, de la main de Jonathan.
 `Syslog` par `audisp-syslog`, et tout utilisateur local y écrit sous la même étiquette (`logger`) : elles ne
 corroborent rien. Le fichier `/var/log/audit/audit.log`, lui, n'est écrit que par auditd, en root (CR7).
 SEC-A3d fait lire ce fichier par l'agent Azure Monitor comme un **journal texte**, vers une table à lui,
-`EregionAudit_CL`. Le canal tient contre un utilisateur sans privilège, jamais contre root. Glorfindel ne lit
-pas encore la table : c'est SEC-A3e. Rien n'est planifié ni appliqué : chaque geste ci-dessous est de
-Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
+`EregionAudit_CL`. Seul root écrit le fichier, mais la table reçoit aussi ce qu'un compte sans privilège
+envoie aux points d'entrée locaux de l'agent : mesuré au banc le 01/12 (CR17), le canal ne tient pas contre
+lui. Glorfindel ne compte jamais la table comme une preuve ; SEC-A3e, réduit, la montrera sur la carte comme un
+indice. Le canal a été appliqué au banc pour cette mesure ; chaque geste ci-dessous est de Jonathan. Les noms sont ceux du banc ; `<…>` est à remplacer, rien de réel dans ce dépôt.
 
 **Un enrichissement facultatif, en recette seulement**, comme AUD1 : Eregion n'installe rien sur les VM
 d'un client ([`glorfindel.md`](glorfindel.md), « Rien à installer chez un client »).

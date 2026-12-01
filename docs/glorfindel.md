@@ -573,8 +573,8 @@ dépendance nouvelle.
   version inconnue (`flowLogVersion` 4 seule), d'une autre carte, une lecture refusée (403) : `unknown`.
 - **Ce qui reste ouvert** (le modèle de menace ; la conception, §3.10, « Livré », ses limites) : les flux
   prouvent qu'une adresse a parlé à sshd, pas qu'elle a échoué — une adresse vraiment connectée peut être
-  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e,
-  fermera ce cas) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
+  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit ne
+  fermera pas ce cas pour la 1.0 : il n'est qu'un indice, jamais une preuve, CR17) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
   blobs, pas ce qu'ils enregistrent) ; un actif du registre qui n'est pas une VM (AKS) fait refuser la source
   pour toutes les VM ; ce que le seul `Reader` d'Imladris sur le groupe lit (CF7) ; un groupe Entra (Graph
   n'est pas lu), un secret de principal de service posé sur une VM, une attribution sous condition (lue comme
