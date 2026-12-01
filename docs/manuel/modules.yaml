@@ -4368,8 +4368,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "Two mutants caught again after the output went English: a test that read a refusal's first words, which the next refusal now shares, and a mutant whose filter no English line meets"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.2"
     lots: [REL072b]
     issue: 1441
 
