@@ -41,13 +41,13 @@ NEUTRAL = {
 def refusal(value) -> str:
     """Why a rule's `title:` cannot be read — '' when it can."""
     if not isinstance(value, str):
-        return "`title` n'est pas une chaîne"
+        return "`title` must be text"
     if not value.strip():
-        return "`title` est vide"
+        return "`title` is empty"
     if len(value) > MAX_LEN:
-        return f"`title` dépasse {MAX_LEN} caractères ({len(value)})"
+        return f"`title` exceeds {MAX_LEN} characters ({len(value)})"
     if any(unicodedata.category(c)[0] == "C" or unicodedata.category(c) in ("Zl", "Zp") for c in value):
-        return "`title` tient un retour à la ligne ou un caractère de contrôle (une ligne de texte)"
+        return "`title` contains a newline or control character (expected one line of text)"
     return ""
 
 
@@ -70,8 +70,7 @@ def of_rules(base_rules: list[dict], merged_rules: list[dict], layer: dict[str, 
         why = refusal(item[KEY])
         if why:
             if layer.get(name) != "client":
-                notes.append(f"règle de base « {name} » : titre illisible ({why}) — ses cartes prennent le "
-                             "titre neutre")
+                notes.append(f"Shipped rule “{name}”: unreadable title ({why}) — its cards use the default title")
             continue
         out[name] = parse(item[KEY])
     return out

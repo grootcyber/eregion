@@ -605,12 +605,12 @@ def _layer(tmp_path, source, query):
 
 def test_an_identity_rule_without_event_id_is_said(tmp_path):
     cfg = _layer(tmp_path, "azure_entra", "AuditLogs\n| where TimeGenerated > ago(1h)\n| project TimeGenerated")
-    assert any("ne projette pas EventId" in n for n in cfg.notes)
+    assert any("the query does not project EventId" in n for n in cfg.notes)
 
 
 def test_an_entra_table_read_by_another_source_is_said(tmp_path):
     cfg = _layer(tmp_path, "azure_monitor", "AuditLogs\n| where TimeGenerated > ago(1h)")
-    assert any("sans la source azure_entra" in n for n in cfg.notes)
+    assert any("reads an Entra ID log without the azure_entra source" in n for n in cfg.notes)
     quiet = _layer(tmp_path, "azure_monitor", "Perf\n| where TimeGenerated > ago(5m) // not AuditLogs")
     assert not any("azure_entra" in n for n in quiet.notes)
 

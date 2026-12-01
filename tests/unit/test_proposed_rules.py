@@ -496,7 +496,7 @@ def test_an_unapprovable_proposal_is_never_approved_and_says_why(tmp_path):
     with pytest.raises(ValueError) as refused:
         approve(pid, tmp_path / "detection_rules.yaml")
     words = str(refused.value)
-    assert "non approuvable" in words and "log-clearing" in words and "_ResourceId" in words
+    assert "cannot be approved" in words and "log-clearing" in words and "_ResourceId" in words
     assert not client_rules_path().exists()
     with pytest.raises(ValueError):
         reject(pid)                     # not pending: nothing to reject, nothing offered
@@ -528,7 +528,7 @@ def test_the_approval_keeps_its_own_refusal(tmp_path):
     pid = _legacy_pending(_BY_HOST)
     with pytest.raises(ValueError) as refused:
         approve(pid, tmp_path / "detection_rules.yaml")
-    assert "non approuvée" in str(refused.value) and "_ResourceId" in str(refused.value)
+    assert "approval refused" in str(refused.value) and "_ResourceId" in str(refused.value)
     assert [p["status"] for p in all_proposals()] == ["pending"]
     assert not client_rules_path().exists()
 

@@ -60,8 +60,8 @@ def test_the_variable_read(raw, ttl, monkeypatch):
     assert config.isolation_ttl_h() == ttl
 
 
-@pytest.mark.parametrize("raw,why", [("-1", "négatif"), ("-0.01", "négatif"), ("abc", "illisible"),
-                                     ("4h", "illisible"), ("nan", "illisible"), ("4,5", "illisible")])
+@pytest.mark.parametrize("raw,why", [("-1", "negative TTL refused"), ("-0.01", "negative TTL refused"), ("abc", "expected a number of hours"),
+                                     ("4h", "expected a number of hours"), ("nan", "expected a number of hours"), ("4,5", "expected a number of hours")])
 def test_a_negative_or_unreadable_variable_is_refused(raw, why, monkeypatch):
     monkeypatch.setenv(ENV, raw)
     with pytest.raises(config.TTLRefused) as refused:
@@ -78,7 +78,7 @@ def test_the_option_wins_when_given_zero_included(env, monkeypatch):
     assert config.isolation_ttl_h(3.0) == 3.0
 
 
-@pytest.mark.parametrize("option,why", [(-1.0, "négatif"), (-0.5, "négatif"), (float("nan"), "illisible")])
+@pytest.mark.parametrize("option,why", [(-1.0, "negative TTL refused"), (-0.5, "negative TTL refused"), (float("nan"), "expected a number of hours")])
 def test_a_negative_option_is_refused(option, why):
     with pytest.raises(config.TTLRefused) as refused:
         config.isolation_ttl_h(option)
@@ -129,7 +129,7 @@ def test_check_ttl_refuses_a_negative_or_unreadable_ttl(args, env, monkeypatch):
     r = _check_ttl(*args)
     assert r.exit_code == 1, r.output
     assert "TTL refused" in r.output and "No escalation recorded" in r.output
-    assert ("négatif" if (env or "-").startswith("-") else "illisible") in r.output
+    assert ("negative TTL refused" if (env or "-").startswith("-") else "expected a number of hours") in " ".join(r.output.split())
     assert _ttl_cards() == [] and "ttl_alerted_at" not in _load_isolation_state(_WEB)
 
 
@@ -151,7 +151,7 @@ def test_the_watch_reads_a_valid_ttl_as_it_is(raw, ttl, monkeypatch, capsys):
     assert "TTL refusé" not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("raw,why", [("-1", "négatif"), ("abc", "illisible"), ("nan", "illisible")])
+@pytest.mark.parametrize("raw,why", [("-1", "negative TTL refused"), ("abc", "expected a number of hours"), ("nan", "expected a number of hours")])
 def test_the_watch_says_a_refused_ttl_and_keeps_four_hours(raw, why, monkeypatch, capsys, caplog):
     monkeypatch.setenv(ENV, raw)
     with caplog.at_level(logging.WARNING, logger="glorfindel.ttl"):

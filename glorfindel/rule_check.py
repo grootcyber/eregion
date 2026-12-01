@@ -45,20 +45,20 @@ DURABLE = frozenset({"backend", "syntax", "table", "access", "workspace"})
 
 # What each kind of error is called, in the words #deploy uses.
 KINDS = {
-    "backend": "backend non lié",
-    "syntax": "requête invalide",
-    "table": "table ou colonne absente",
-    "access": "accès refusé (403)",
-    "workspace": "workspace introuvable (404)",
-    "throttled": "limité (429)",
-    "service": "service indisponible (5xx)",
-    "auth": "identité indisponible",
-    "network": "réseau",
-    "partial": "résultat partiel",
-    "timeout": "délai dépassé",
-    "budget": "non lancée",
-    "load": "chargement",
-    "other": "erreur inconnue",
+    "backend": "backend unbound",
+    "syntax": "invalid query",
+    "table": "table or column missing",
+    "access": "access denied (403)",
+    "workspace": "workspace not found (404)",
+    "throttled": "rate limited (429)",
+    "service": "service unavailable (5xx)",
+    "auth": "identity unavailable",
+    "network": "network",
+    "partial": "partial result",
+    "timeout": "timed out",
+    "budget": "not run",
+    "load": "loading",
+    "other": "unknown error",
 }
 
 _MAX_ERROR = 200
@@ -107,12 +107,12 @@ def scrub(text) -> str:
     (GUIDs), resource paths, URLs, addresses, host names, quoted values that are not KQL
     names. Said in #deploy: what is left is the kind of error, never where."""
     s = " ".join(("" if text is None else str(text)).split())
-    s = _ARM.sub("<ressource>", s)
+    s = _ARM.sub("<resource>", s)
     s = _URL.sub("<url>", s)
-    s = _EMAIL.sub("<adresse>", s)
+    s = _EMAIL.sub("<address>", s)
     s = _GUID.sub("<id>", s)
     s = _IPV4.sub("<ip>", s)
-    s = _FQDN.sub("<hôte>", s)
+    s = _FQDN.sub("<host>", s)
 
     def quoted(m: re.Match) -> str:
         inner = m.group(1) if m.group(1) is not None else m.group(2)
@@ -197,16 +197,16 @@ def binding_problem(rule) -> str:
     from glorfindel.detectors import detector_class
 
     if detector_class(rule.source) is None:
-        return f"source « {scrub(rule.source)} » : aucun détecteur ne la lit"
+        return f"source “{scrub(rule.source)}”: no detector supports it"
     if not rule.workspace_id and is_dedicated(rule.monitoring_backend_name):
         return (f"dedicated backend '{scrub(rule.monitoring_backend_name)}' absent from glorfindel-config.yaml "
                 "(dedicated_backends), or without a workspace_id: the rule does not run, never on another workspace (TEN3)")
     if not rule.enabled or not rule.workspace_id:
-        return "aucun workspace résolu (monitoring_backends de glorfindel-config.yaml) : la règle ne tourne pas"
+        return "no workspace resolved (`monitoring_backends` in `glorfindel-config.yaml`): the rule does not run"
     if rule.auto_apply and not rule.monitoring_backend_name:
-        return "workspace en ligne sans backend : elle ne s'applique à aucune VM découverte (migrate-rules)"
+        return "inline workspace without a backend: the rule applies to no discovered VM (`migrate-rules`)"
     if not rule.auto_apply and not rule.resource_id:
-        return "ni assets: [auto] ni ressource : elle ne s'applique à aucune VM"
+        return "missing `assets: [auto]` and resource: the rule applies to no VM"
     return ""
 
 
@@ -242,7 +242,7 @@ def run_once(rule, timeout_s: float, detector: Callable, clock: Callable[[], flo
     base.seconds = round(clock() - started, 2)
     if t.is_alive():
         base.status, base.kind = TIMEOUT, "timeout"
-        base.error = f"pas de réponse en {timeout_s:g} s"
+        base.error = f"no response within {timeout_s:g} s"
         return base
     if "exc" in box:
         base.kind, base.code, base.error, base.detail = reduce_error(box["exc"])
@@ -280,7 +280,7 @@ def check_rules(rules, *, live: bool, query_timeout_s: float, total_s: float,
         left = deadline - clock()
         if left <= 0:
             out.append(RuleOutcome(name=rule.name, status=TIMEOUT, layer=rule.layer, source=rule.source,
-                                   kind="budget", error=f"budget total de {total_s:g} s épuisé"))
+                                   kind="budget", error=f"total budget of {total_s:g} s exhausted"))
             continue
         out.append(run_once(rule, min(query_timeout_s, left), shared, clock))
     return out
@@ -316,13 +316,13 @@ def load_rules(rules_file: str):
     try:
         gcfg = load_glorfindel_config()
     except ConfigError as exc:
-        return [], [], "glorfindel-config.yaml refusé par la lecture stricte (A3)", str(exc)
+        return [], [], "strict validation rejected glorfindel-config.yaml (A3)", str(exc)
     try:
         cfg = load_config(rules_file, glorfindel_cfg=gcfg)
     except Exception as exc:      # noqa: BLE001 — the watch would load no rule either
-        return [], [], "règles illisibles (la base livrée)", f"{type(exc).__name__}: {exc}"
+        return [], [], "shipped rules unreadable", f"{type(exc).__name__}: {exc}"
     if not cfg.rules:
-        return [], cfg.notes, "aucune règle chargée : la watch ne détecterait rien", ""
+        return [], cfg.notes, "no rules loaded: the watch would detect nothing", ""
     return cfg.rules, cfg.notes, "", ""
 
 
@@ -330,7 +330,7 @@ def main(rules_file: str | None, *, live: bool, as_json: bool, query_timeout_s: 
          echo: Callable[[str], None], console=None, echo_err: Callable[[str], None] | None = None) -> int:
     echo_err = echo_err or (lambda line: None)
     if not rules_file:
-        rules, notes, load_error, detail = [], [], "detection_rules.yaml introuvable (--rules PATH)", ""
+        rules, notes, load_error, detail = [], [], "detection_rules.yaml not found (--rules PATH)", ""
     else:
         rules, notes, load_error, detail = load_rules(rules_file)
     outcomes = check_rules(rules, live=live, query_timeout_s=query_timeout_s, total_s=total_s) if rules else []
@@ -340,9 +340,9 @@ def main(rules_file: str | None, *, live: bool, as_json: bool, query_timeout_s: 
         # journal, private, keeps them; the JSON on stdout has the reduced line only.
         for o in outcomes:
             if o.detail:
-                echo_err(f"{o.name} [{o.status}/{o.kind}] : {o.detail}")
+                echo_err(f"{o.name} [{o.status}/{o.kind}]: {o.detail}")
         if detail:
-            echo_err(f"{load_error} : {detail}")
+            echo_err(f"{load_error}: {detail}")
         echo(json.dumps(report(outcomes, live=live, query_timeout_s=query_timeout_s, total_s=total_s,
                                load_error=load_error), ensure_ascii=False))
         return code
@@ -361,20 +361,20 @@ def _print(console, outcomes, notes, load_error, live, code) -> None:
         table.add_column(col)
     for o in outcomes:
         if o.status == OK:
-            result = f"[green]✓ {o.rows} ligne(s), {o.seconds:g} s[/green]" if live else "[green]✓ liée[/green]"
+            result = f"[green]✓ {o.rows} row(s), {o.seconds:g} s[/green]" if live else "[green]✓ bound[/green]"
         elif o.status == TIMEOUT:
-            result = f"[yellow]⏱ {KINDS[o.kind]} : {escape(o.error)}[/yellow]"
+            result = f"[yellow]⏱ {KINDS[o.kind]}: {escape(o.error)}[/yellow]"
         elif o.status == UNPROVEN:
-            result = f"[yellow]? non prouvée, {KINDS.get(o.kind, o.kind)} ({escape(o.code)}) : " \
+            result = f"[yellow]? unproven, {KINDS.get(o.kind, o.kind)} ({escape(o.code)}): " \
                      f"{escape(o.detail or o.error)}[/yellow]"
         else:
-            result = f"[red]✗ {KINDS.get(o.kind, o.kind)} ({escape(o.code)}) : {escape(o.detail or o.error)}[/red]"
+            result = f"[red]✗ {KINDS.get(o.kind, o.kind)} ({escape(o.code)}): {escape(o.detail or o.error)}[/red]"
         table.add_row(escape(o.name), o.layer, result)
     if outcomes:
         console.print(table)
     for note in notes:
         console.print(f"  [yellow]·[/yellow] {escape(note)}")
     n = {s: sum(1 for o in outcomes if o.status == s) for s in (OK, ERROR, UNPROVEN, TIMEOUT)}
-    what = "requête lancée une fois, en lecture seule" if live else "liaison seule (--live : chaque requête une fois)"
+    what = "each query run once, read-only" if live else "bindings only (--live: run each query once)"
     colour = "green" if code == EXIT_OK else ("yellow" if code == EXIT_TIMEOUT else "red")
-    console.print(f"[{colour}]{n[OK]} ok, {n[ERROR]} en erreur, {n[UNPROVEN]} non prouvée(s), {n[TIMEOUT]} sans réponse[/{colour}] — {what}")
+    console.print(f"[{colour}]{n[OK]} ok, {n[ERROR]} failed, {n[UNPROVEN]} unproven, {n[TIMEOUT]} timed out[/{colour}] — {what}")

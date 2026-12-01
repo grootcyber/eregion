@@ -158,11 +158,11 @@ def isolation_ttl_h(option: float | None = None) -> float:
         try:
             value = float(raw)
         except ValueError:
-            raise TTLRefused(f"{said} : illisible, pas un nombre d'heures") from None
+            raise TTLRefused(f"{said}: unreadable, expected a number of hours") from None
     if math.isnan(value):
-        raise TTLRefused(f"{said} : illisible, pas un nombre d'heures")
+        raise TTLRefused(f"{said}: unreadable, expected a number of hours")
     if value < 0:
-        raise TTLRefused(f"{said} : négatif, refusé (0 escalade toutes les isolations tout de suite)")
+        raise TTLRefused(f"{said}: negative TTL refused (0 escalates all isolations immediately)")
     return value
 
 
@@ -257,7 +257,7 @@ def edit_config(cfg_path: Path, op: dict, base: str | None = None, vms=None, by=
             f.seek(0)
             raw = f.buffer.read() if hasattr(f, "buffer") else f.read().encode("utf-8")
             if base is not None and digest(raw) != base:
-                raise EditRefused("config_changed", f"{cfg_path} a changé depuis sa lecture : relire, puis redemander")
+                raise EditRefused("config_changed", f"{cfg_path} changed since it was read: read it again and retry")
             text = raw.decode("utf-8")
             new = apply_change(text, op)
             said = classify(text, new)                   # before the write: a class that fails writes nothing
@@ -710,9 +710,8 @@ def memory_max_age_days(path: str | Path | None = None) -> float:
         return MemoryConfig().max_age_days
 
 
-NO_VAULT_MSG = ("Aucun coffre de sauvegarde configuré : action_backends (type "
-                "azure_backup_vault) dans glorfindel-config.yaml, GLORFINDEL_BACKUP_VAULT, "
-                "ou --vault.")
+NO_VAULT_MSG = ("No backup vault configured: set `action_backends` (type `azure_backup_vault`) "
+                "in `glorfindel-config.yaml`, set `GLORFINDEL_BACKUP_VAULT`, or pass `--vault`.")
 
 
 def resolve_backup_vault(explicit: str | None = None) -> tuple[str, str, str]:

@@ -219,7 +219,7 @@ def test_a_backend_without_a_workspace_is_an_error_and_nothing_is_queried(tmp_pa
         MonitoringBackendConfig(name="law-main", type="azure_monitor", workspace_id="")])
     res = _check("--rules", _base(tmp_path), "--live", "--json")
     assert res.exit_code == 1
-    assert {(r["kind"], "aucun workspace" in r["error"]) for r in _json(res)["rules"]} == {("backend", True)}
+    assert {(r["kind"], "no workspace resolved" in r["error"]) for r in _json(res)["rules"]} == {("backend", True)}
     assert backend.calls == []
 
 
@@ -229,7 +229,7 @@ def test_an_approved_rule_on_no_backend_is_an_error(tmp_path, backend, config):
     out = _json(_check("--rules", _base(tmp_path), "--live", "--json"))
     approved = _by_name(out)["log-clearing"]
     assert approved["layer"] == "client" and approved["status"] == "error" and approved["kind"] == "backend"
-    assert "aucune VM" in approved["error"]
+    assert "applies to no discovered VM" in approved["error"]
     assert len(backend.calls) == 2                       # the two base rules ran; not the unbound one
 
 
@@ -332,7 +332,7 @@ def test_a_config_refused_by_a3_is_an_error_its_words_in_the_terminal_only(tmp_p
     res = _check("--rules", _base(tmp_path), "--live", "--json")
     assert res.exit_code == 1
     out = _json(res)
-    assert "A3" in out["error"] and "quarantaine_nsg" not in res.stdout and WS not in res.stdout
+    assert out["error"] == "strict validation rejected glorfindel-config.yaml (A3)" and "quarantaine_nsg" not in res.stdout and WS not in res.stdout
     assert "quarantaine_nsg" in res.stderr                  # the full words: stderr, the CD's journal
     human = _check("--rules", _base(tmp_path), "--live")
     assert human.exit_code == 1 and "quarantaine_nsg" in human.output
@@ -340,7 +340,7 @@ def test_a_config_refused_by_a3_is_an_error_its_words_in_the_terminal_only(tmp_p
 
 def test_no_rule_loaded_is_an_error(tmp_path, backend, config):
     res = _check("--rules", _base(tmp_path, "rules: []\n"), "--live", "--json")
-    assert res.exit_code == 1 and "aucune règle" in _json(res)["error"]
+    assert res.exit_code == 1 and "no rules loaded: the watch would detect nothing" in _json(res)["error"]
 
 
 def test_the_terminal_says_each_rule(tmp_path, backend, config):
@@ -348,7 +348,7 @@ def test_the_terminal_says_each_rule(tmp_path, backend, config):
     res = _check("--rules", _base(tmp_path, base), "--live")
     assert res.exit_code == 1
     assert "ssh-brute-force" in res.output and "sudo-root" in res.output
-    assert "1 ok, 1 en erreur, 0 non prouvée(s), 0 sans réponse" in " ".join(res.output.split())
+    assert "1 ok, 1 failed, 0 unproven, 0 timed out" in " ".join(res.output.split())
 
 
 def test_glorfindel_rules_still_lists(tmp_path, config):
@@ -428,7 +428,7 @@ def test_an_explicit_403_or_404_lasts(tmp_path, backend, config, marker, kind, c
 def test_with_json_the_full_words_go_to_stderr(tmp_path, backend, config):
     base = BASE.replace('Syslog | where SyslogMessage has "USER=root"', "Syslog | where BROKEN( | take 1")
     res = _check("--rules", _base(tmp_path, base), "--live", "--json")
-    assert WS in res.stderr and "sudo-root [error/syntax]" in res.stderr      # the CD's journal keeps them
+    assert WS in res.stderr and "sudo-root [error/syntax]:" in res.stderr      # the CD's journal keeps them
     assert WS not in res.stdout and _by_name(_json(res))["sudo-root"]["code"] == "SYN0002"
 
 

@@ -129,8 +129,8 @@ def test_a_client_rule_with_an_unreadable_title_is_skipped_said_and_the_shipped_
     assert rules["role-assignment-write"].layer == "base"
     assert rules["role-assignment-write"].title == TITLES["role-assignment-write"]
     assert "client-cp-own" not in rules
-    assert any("role-assignment-write" in n and "`title`" in n and "ignorée" in n for n in cfg.notes), cfg.notes
-    assert any("client-cp-own" in n and "`title`" in n and "ignorée" in n for n in cfg.notes), cfg.notes
+    assert any("role-assignment-write" in n and "`title`" in n and "ignored" in n for n in cfg.notes), cfg.notes
+    assert any("client-cp-own" in n and "`title`" in n and "ignored" in n for n in cfg.notes), cfg.notes
 
 
 def test_a_shipped_title_unreadable_is_said_and_its_cards_take_the_neutral_one():
@@ -138,7 +138,7 @@ def test_a_shipped_title_unreadable_is_said_and_its_cards_take_the_neutral_one()
     base = [{"name": "cp-x", "title": "two\nlines"}, {"name": "cp-y", "title": "Fine"}]
     titles = rule_title.of_rules(base, base, {}, notes)
     assert titles == {"cp-y": "Fine"}
-    assert any("cp-x" in n and "titre illisible" in n and "neutre" in n for n in notes), notes
+    assert any("cp-x" in n and "unreadable title" in n and "use the default title" in n for n in notes), notes
 
 
 def test_the_host_push_refuses_a_rule_with_an_unreadable_title():

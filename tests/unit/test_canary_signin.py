@@ -248,7 +248,7 @@ def test_the_variable_absent_or_invalid_sets_the_copy_aside_and_the_shipped_rule
     assert rule.layer == "base" and rule.query == SHIPPED[NAME]["query"]
     assert NAME not in cfg.overrides
     [note] = [n for n in cfg.notes if VAR in n and NAME in n]
-    assert "la règle livrée tourne à sa place" in note
+    assert "the shipped rule runs in its place" in note
     value = environ.get(VAR, "").strip()
     assert not value or value not in note                           # never the value
     # …so the canary makes its cards again: more cards, never fewer.

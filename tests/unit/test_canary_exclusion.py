@@ -293,7 +293,7 @@ def test_the_variable_absent_or_invalid_sets_the_copy_aside_and_the_shipped_rule
     assert rule.layer == "base" and rule.query == SHIPPED[NAME]["query"]
     assert NAME not in cfg.overrides
     [note] = [n for n in cfg.notes if VAR in n and NAME in n]      # CAN3's copy says its own
-    assert "la règle livrée tourne à sa place" in note
+    assert "the shipped rule runs in its place" in note
     value = environ.get(VAR, "").strip()
     assert not value or value not in note                           # never the value
     # …so the canary makes its cards again: more cards, never fewer.
@@ -338,7 +338,7 @@ def test_only_declared_eregion_rule_variables_are_taken(tmp_path, names):
                                "eregion_rule_x": CANARY_APP, VAR: CANARY_APP})
     loaded = next(r for r in cfg.rules if r.name == NAME)
     assert loaded.layer == "base"
-    assert any("env_guids" in n and "ignorée" in n for n in cfg.notes)
+    assert any("env_guids" in n and "ignored" in n for n in cfg.notes)
 
 
 def test_a_placeholder_not_declared_is_left_as_written(tmp_path):
@@ -362,7 +362,7 @@ def test_without_the_variable_and_without_a_shipped_rule_to_run_the_rule_runs_un
     cfg = load_config(shipped_rules_path(), client_layer=layer, environ={})
     loaded = next(r for r in cfg.rules if r.name == rule["name"])
     assert loaded.layer == "client" and loaded.query == CLIENT[NAME]["query"]
-    assert any("aucune règle livrée ne tournerait" in n and VAR in n for n in cfg.notes)
+    assert any("no shipped rule to run in its place" in n and VAR in n for n in cfg.notes)
     assert len(kql_subset.run(loaded.query, _operation(), now=NOW)) == 1
 
 

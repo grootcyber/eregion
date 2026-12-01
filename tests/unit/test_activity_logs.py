@@ -187,8 +187,8 @@ def test_a_control_plane_rule_shorter_than_the_ingestion_latency_is_said(tmp_pat
         "  - name: long\n    source: azure_activity\n    ttp: T1562.007\n    assets: [auto]\n"
         "    query: |\n      AzureActivity\n      | where TimeGenerated > ago(2h)\n")
     notes = load_config(path, glorfindel_cfg=_cfg(), client_layer=False).notes
-    assert any("« short »" in n and "latence d'ingestion" in n for n in notes)
-    assert not any("« long »" in n and "latence d'ingestion" in n for n in notes)
+    assert any("“short”" in n and "ingestion latency" in n for n in notes)
+    assert not any("“long”" in n and "ingestion latency" in n for n in notes)
 
 
 # ── Glorfindel's own writes ───────────────────────────────────────────────────
@@ -883,7 +883,7 @@ def test_a_control_plane_rule_without_correlation_id_is_said(tmp_path):
         "  - name: client-no-corr\n    source: azure_activity\n    ttp: T1098.003\n    assets: [auto]\n"
         "    query: |\n      AzureActivity\n      | where TimeGenerated > ago(2h)\n")
     notes = load_config(base, glorfindel_cfg=_cfg(), client_layer=client).notes
-    said = {n.split("«")[1].split("»")[0].strip() for n in notes if "CorrelationId" in n}
+    said = {n.split("“")[1].split("”")[0] for n in notes if "the query does not project CorrelationId" in n}
     assert said == {"no-corr", "monitor-on-activity", "client-no-corr"}
     # The shipped rules project it: nothing said.
     shipped = load_config(SHIPPED, glorfindel_cfg=_cfg(), client_layer=False).notes
