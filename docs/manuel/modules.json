@@ -5647,6 +5647,18 @@
    "issue": 1418
   },
   {
+   "id": "s-ordre-flow-blobs",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The order of the corroboration's gestures on Imladris said right: the reader role before the version, the source declared once it is deployed, since the version before refuses a section it does not know",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOC14a"
+   ],
+   "issue": 1428
+  },
+  {
    "id": "s-machine-aucun-nsg",
    "composant": "socle",
    "poste": "s-prouver",
