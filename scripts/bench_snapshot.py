@@ -86,27 +86,27 @@ def judge(target: str, env: dict, config: str, now: float | None = None) -> dict
     now = time.time() if now is None else now
     hits = bs.locate_vm(target)
     if len(hits) != 1:
-        raise RuntimeError(f"{len(hits)} VM nommée(s) {target} : une seule attendue")
+        raise RuntimeError(f"Found {len(hits)} VM(s) named {target}, expected one")
     rg, vm_id = hits[0]["rg"], hits[0]["id"]
     try:
         vault, vault_rg, _ = bs.local_vault(config)
     except Exception as e:  # noqa: BLE001 — its message may repeat the file's values: only its type
-        raise RuntimeError(f"la configuration du poste ne se lit pas ({type(e).__name__})") from None
+        raise RuntimeError(f"Cannot read workstation config ({type(e).__name__})") from None
     out ={"clean": False, "said": "", "point": None, "rg": rg, "vault": vault, "vault_rg": vault_rg or rg}
     if not vault:
-        out["said"] = "aucun coffre dans la configuration du poste"
+        out["said"] = "No vault in the workstation config"
         return out
     try:
         times = bp.point_times(target, vault_rg or rg, vault)
     except RuntimeError as e:
-        out["said"] = f"les points de la cible ne se lisent pas ({bs.scrub(str(e))[:200]})"
+        out["said"] = f"Cannot read the target's restore points ({bs.scrub(str(e))[:200]})"
         return out
     out["point"] = max(times, default=None)
     reads = bh.Reads(target, vm_id, rg, vault, vault_rg, env, now)
     try:
         since = reads.anchor()
     except bh.Unreadable as e:
-        out["said"] = f"le dernier restore de la VM ne se lit pas ({e})"
+        out["said"] = f"Cannot read the VM's last restore ({e})"
         return out
     if out["point"] is not None and out["point"] <= since.end:
         out["clean"], out["said"] = bh.point_clean(out["point"], since, [])
@@ -114,7 +114,7 @@ def judge(target: str, env: dict, config: str, now: float | None = None) -> dict
     try:
         quarantine = reads.quarantines()
     except bh.Unreadable as e:
-        out["said"] = f"les quarantaines de la VM ne se lisent pas sur Imladris ({e})"
+        out["said"] = f"Cannot read the VM's quarantines on Imladris ({e})"
         return out
     out["clean"], out["said"] = bh.point_clean(out["point"], since, quarantine)
     return out
@@ -127,16 +127,16 @@ def rejudge(target: str, env: dict, config: str, point: float, now: float | None
     now = time.time() if now is None else now
     hits = bs.locate_vm(target)
     if len(hits) != 1:
-        return False, f"{len(hits)} VM nommée(s) {target} : une seule attendue"
+        return False, f"Found {len(hits)} VM(s) named {target}, expected one"
     try:
         vault, vault_rg, _ = bs.local_vault(config)
     except Exception as e:  # noqa: BLE001
-        return False, f"la configuration du poste ne se lit pas ({type(e).__name__})"
+        return False, f"Cannot read workstation config ({type(e).__name__})"
     reads = bh.Reads(target, hits[0]["id"], hits[0]["rg"], vault, vault_rg, env, now)
     try:
         since, quarantine = reads.anchor(), reads.quarantines()
     except bh.Unreadable as e:
-        return False, f"le point pris ne se rejuge pas ({e})"
+        return False, f"Cannot recheck the new restore point ({e})"
     return bh.point_clean(point, since, quarantine)
 
 
@@ -170,10 +170,12 @@ class Tunnel:
     def __enter__(self) -> int:
         base = bs.ssh_argv("BENCH_H0_SSH", self.env)
         if not base:
-            raise RuntimeError("BENCH_H0_SSH vide : lancer par make bench-run")
+            raise RuntimeError("BENCH_H0_SSH is empty: run via make bench-run")
         if not bs.host_key_pinned(base):
-            raise RuntimeError("la clé d'hôte d'Imladris n'est pas vérifiée par son empreinte (HOST_SSH_FINGERPRINT, "
-                               "make imladris-known) : aucun point demandé")
+            raise RuntimeError((
+                "The Imladris host key has not been verified by fingerprint "
+                "(HOST_SSH_FINGERPRINT, make imladris-known): no restore point requested"
+            ))
         self.port = self.port or free_port()
         self.proc = self.popen(forward_argv(base, self.port), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, cwd=bs.REPO)
@@ -182,15 +184,14 @@ class Tunnel:
             began = self.clock()
             while True:
                 if self.proc.poll() is not None:
-                    raise RuntimeError(f"le renvoi de port vers la console d'Imladris ne s'ouvre pas (ssh, code "
-                                       f"{self.proc.returncode})")
+                    raise RuntimeError(f"Cannot open the port forward to the Imladris console (ssh exit code {self.proc.returncode})")
                 try:
                     self.connect(("127.0.0.1", self.port), timeout=2).close()
                     break
                 except OSError:
                     pass
                 if self.clock() - began >= self.wait_s:
-                    raise RuntimeError(f"le renvoi de port vers la console d'Imladris ne répond pas en {int(self.wait_s)} s")
+                    raise RuntimeError(f"The port forward to the Imladris console did not respond within {int(self.wait_s)} s")
                 self.sleep(0.5)
         except BaseException:
             self.close()
@@ -255,13 +256,13 @@ def call(port: int, method: str, path: str, token: str, *, body: dict | None = N
         status = e.code
         text = e.read(MAX_ANSWER_BYTES) if e.fp is not None else b""
     except (urllib.error.URLError, OSError) as e:
-        raise RuntimeError(f"la console d'Imladris ne répond pas par le renvoi de port ({type(e).__name__})") from None
+        raise RuntimeError(f"The Imladris console did not respond over the port forward ({type(e).__name__})") from None
     try:
         doc = json.loads(text or b"null")
     except ValueError:
         doc = None
     if not isinstance(doc, dict):
-        doc = {"error": f"une réponse illisible (HTTP {status})"}
+        doc = {"error": f"Unreadable response (HTTP {status})"}
     if status >= 400:
         return {"error": str(doc.get("error") or f"HTTP {status}"), "http": status}
     return doc
@@ -277,11 +278,10 @@ def follow(port: int, request_id: str, token: str, *, open_=None, clock=time.mon
         if not doc.get("pending"):
             return doc
         if not said:
-            say(f"  … la demande {request_id} : {doc.get('state') or 'en attente'} — son reçu suivi, "
-                f"{int(QUEUE_WAIT_S // 60)} min au plus")
+            say(f"  … Request {request_id}: {doc.get('state') or 'pending'} — polling for a receipt for up to {int(QUEUE_WAIT_S // 60)} min")
             said = True
         if clock() - began >= QUEUE_WAIT_S:
-            return {"state": "expired", "error": f"pas de reçu final en {int(QUEUE_WAIT_S // 60)} min"}
+            return {"state": "expired", "error": f"No final receipt within {int(QUEUE_WAIT_S // 60)} min"}
         sleep(QUEUE_POLL_S)
 
 
@@ -292,19 +292,19 @@ def ask_snapshot(port: int, target: str, token: str, *, open_=None, clock=time.m
     refusal."""
     doc = call(port, "POST", f"/api/action/snapshot/{target}", token, body={}, open_=open_)
     if doc.get("error"):
-        raise RuntimeError(f"la console refuse l'instantané ({bs.scrub(str(doc['error']))[:200]})")
+        raise RuntimeError(f"The console rejected the snapshot ({bs.scrub(str(doc['error']))[:200]})")
     if doc.get("via") == "queue":
         rid = str(doc.get("request") or "")
         if not _REQUEST_ID.fullmatch(rid):
-            raise RuntimeError("la file d'actions ne rend pas l'identifiant de la demande")
+            raise RuntimeError("The action queue did not return a request ID")
         doc = follow(port, rid, token, open_=open_, clock=clock, sleep=sleep, say=say)
         state = str(doc.get("state") or "")
         if state in FINAL_REFUSALS or state == "expired" or not doc.get("ok") or state != "done":
             why = bs.scrub(str(doc.get("error") or doc.get("refused") or ""))[:200]
-            raise RuntimeError(f"la demande d'instantané : {state or 'sans état'}" + (f" ({why})" if why else ""))
+            raise RuntimeError(f"Snapshot request: {state or 'no status'}" + (f" ({why})" if why else ""))
         return _named(doc)
     if doc.get("status") != "started":
-        raise RuntimeError("la console ne dit pas l'instantané lancé")
+        raise RuntimeError("The console did not report that the snapshot started")
     return _named(doc)
 
 
@@ -325,9 +325,10 @@ def named_job(given: dict, plan: dict) -> str:
     if asked:
         name = vault_job_name(asked, plan)
         if not name:
-            raise RuntimeError("la console nomme un job qui n'est pas du coffre du poste "
-                               f"(par `{key}` : {_differs(asked, plan)}) : aucun point suivi, jamais cherché "
-                               "par son heure à la place")
+            raise RuntimeError((
+                f"The console named a job outside the workstation's vault (`{key}`: {_differs(asked, plan)}). No restore"
+                f" point tracked and no search by time attempted"
+            ))
         return name
     return vault_job_name(given.get("job_id") or "", plan)
 
@@ -337,13 +338,13 @@ def _differs(asked: str, plan: dict) -> str:
     its shape — said without the names themselves."""
     m = re.fullmatch(r"rsv:([^/]+)/([^/]+)/([^/]+)", asked or "")
     if not m:
-        return "sa forme ne se lit pas, ni rsv:<coffre>/<groupe>/<nom> ni un GUID"
-    parts = [what for what, got, want in (("son coffre", m.group(1), plan.get("vault")),
-                                          ("son groupe", m.group(2), plan.get("vault_rg")))
+        return "Unrecognized format: expected rsv:<vault>/<group>/<name> or a GUID"
+    parts = [what for what, got, want in (("its vault", m.group(1), plan.get("vault")),
+                                          ("its group", m.group(2), plan.get("vault_rg")))
              if got.lower() != str(want or "").lower()]
     if not parts:
-        return "sa forme ne se lit pas, le nom du job n'en est pas un"
-    return " et ".join(parts) + (" diffèrent" if len(parts) > 1 else " diffère") + " de la configuration du poste"
+        return "Unrecognized format: the value is not a job name"
+    return " and ".join(parts) + (" differ" if len(parts) > 1 else " differs") + " from the workstation config"
 
 
 def vault_job_name(job_id: str, plan: dict) -> str:
@@ -382,8 +383,7 @@ def find_job(target: str, plan: dict, asked_at: float, *, clock=time.monotonic, 
         if mine:
             return min(mine)[1]
         if clock() - began >= JOB_FIND_S:
-            raise RuntimeError(f"aucun job de sauvegarde de {target} lu dans le coffre depuis la demande "
-                               f"({int(JOB_FIND_S // 60)} min)")
+            raise RuntimeError(f"No backup job for {target} found in the vault since the request ({int(JOB_FIND_S // 60)} min)")
         sleep(30.0)
 
 
@@ -404,15 +404,15 @@ def not_a_backup_of(doc, target: str, vm_rg: str = "") -> str:
     container = str(props.get("containerName") or "").lower()
     out = []
     if vm and vm.lower() != target.lower():
-        out.append(f"sa VM n'est pas {target}")
+        out.append(f"the job's VM is not {target}")
     if not vm:
-        out.append("sa VM ne se lit pas")
+        out.append("cannot read the job's VM")
     if container and vm_rg and not container.endswith(f";{vm_rg.lower()};{target.lower()}"):
-        out.append(f"son conteneur n'est pas celui de {target} dans son groupe (un homonyme)")
+        out.append(f"the container is for a different VM with the same name as {target}")
     if op and op != "Backup":
-        out.append(f"son opération est {op if re.fullmatch(r'[A-Za-z]{1,40}', op) else 'illisible'}, pas Backup")
+        out.append(f"expected Backup, found {op if re.fullmatch(r'[A-Za-z]{1,40}', op) else 'unreadable'}")
     if not op:
-        out.append("son opération ne se lit pas")
+        out.append("cannot read the job's operation")
     return ", ".join(out)
 
 
@@ -432,24 +432,25 @@ def await_job(name: str, plan: dict, began: float, *, target: str, clock=time.mo
         except RuntimeError as e:
             failures += 1
             if failures >= JOB_READ_FAILURES:
-                raise RuntimeError(f"le job du coffre ne se lit plus ({bs.scrub(str(e))[:160]})") from None
+                raise RuntimeError(f"Cannot read the vault job anymore ({bs.scrub(str(e))[:160]})") from None
             status = ""
         else:
             status = str(_props(doc).get("status") or "")
             why = not_a_backup_of(doc, target, str(plan.get("rg") or ""))
             if why:
-                raise RuntimeError(f"le job du coffre nommé n'est pas une sauvegarde de {target} ({why}) : "
-                                   "il n'est pas suivi, aucun point lu")
+                raise RuntimeError((
+                    f"The named vault job is not a backup of {target} ({why}): no job tracked and no restore "
+                    f"point read"
+                ))
         if status == "Completed":
             return
         if status and status != "InProgress":
-            raise RuntimeError(f"le job du coffre : {status}")
+            raise RuntimeError(f"Vault job: {status}")
         if status and status != said:
-            say(f"  … le job du coffre : {status} — suivi toutes les {int(JOB_POLL_S)} s, "
-                f"{int(JOB_WAIT_S // 60)} min au plus depuis la demande")
+            say(f"  … Vault job: {status} — polling every {int(JOB_POLL_S)} s, for up to {int(JOB_WAIT_S // 60)} min from the request")
             said = status
         if clock() - began >= JOB_WAIT_S:
-            raise RuntimeError(f"le job du coffre n'est pas Completed en {int(JOB_WAIT_S // 60)} min")
+            raise RuntimeError(f"Vault job did not reach Completed within {int(JOB_WAIT_S // 60)} min")
         sleep(JOB_POLL_S)
 
 
@@ -462,24 +463,28 @@ def take(target: str, env: dict, plan: dict, say=print, *, token: str | None = N
     import bench_preflight as bp
     token = (token if token is not None else env.get(TOKEN_ENV) or "").strip()
     if not token:
-        raise RuntimeError(f"le jeton de la console manque ({TOKEN_ENV}, lu dans host.env par make bench-run) : "
-                           "aucun point demandé")
+        raise RuntimeError((
+            f"Missing console token ({TOKEN_ENV}, read from host.env by make bench-run): no restore "
+            f"point requested"
+        ))
     if not bs.VM_NAME.fullmatch(target) or not plan.get("vault"):
-        raise RuntimeError("la cible ou son coffre ne se lit pas : aucun point demandé")
+        raise RuntimeError("Target or its vault unreadable: no restore point requested")
     asked_at, began = now(), clock()
     with (tunnel or Tunnel(env)) as port:
-        say("  → la route du bouton 📸 de la console d'Imladris, par un renvoi de port court")
+        say("  → Calling the Imladris console's 📸 button route over a temporary port forward")
         given = ask_snapshot(port, target, token, open_=open_, clock=clock, sleep=sleep, say=say)
     name = named_job(given, plan)
     if name:
-        say("  ✓ l'instantané lancé ; le renvoi de port fermé ; le job du coffre que la console nomme, suivi")
+        say("  ✓ Snapshot started and port forward closed. Tracking the vault job named by the console")
     else:
-        say("  ✓ l'instantané lancé ; le renvoi de port fermé ; la console ne nomme pas le job du coffre : "
-            "cherché par son heure, puis suivi")
+        say((
+            "  ✓ Snapshot started and port forward closed. The console named no vault job, so the job is "
+            "found by time and tracked"
+        ))
         name = find_job(target, plan, asked_at, clock=clock, sleep=sleep)
     await_job(name, plan, began, target=target, clock=clock, sleep=sleep, say=say)
     times = bp.point_times(target, plan["vault_rg"], plan["vault"])
     newest = max(times, default=None)
     if newest is None or (plan.get("point") is not None and newest <= plan["point"]):
-        raise RuntimeError("le job est Completed, mais aucun point plus récent ne se lit dans le coffre")
+        raise RuntimeError("The job is Completed, but the vault shows no newer restore point")
     return newest

@@ -16,7 +16,7 @@ MUTANTS = [
      _CONTINUED,
      "            if False:\n"),
     ("M4802", "a command that says only warnings answered by an empty line (BNC1b)", SHARED,
-     '            return scrub(f"code {self.rc}, rien que des avertissements" + (f" : {first}"[:200] if first else ""))\n',
+     '            return scrub(f"Exit code {self.rc} with warnings only" + (f": {first}"[:200] if first else ""))\n',
      "            return scrub(warnings[0])\n"),
     ("M4803", "any container whose name holds « watch » read as a watch of Eregion: another project's "
      "« …-watcher » stops the run (BNC1b, the defect back)", PRE,
@@ -35,8 +35,10 @@ MUTANTS = [
      '            "-i", str(item.get("name") or ""), "--backup-management-type", "AzureIaasVM"]\n'),
     ("M4806", "an item's id without its container falls back to the item's own fields: a form not "
      "measured tried on the vault, instead of an unreadable ✗ (BNC1b)", PRE,
-     '        raise RuntimeError("l\'id de l\'item ne porte pas son conteneur et son nom "\n'
-     '                           "(/protectionContainers/…/protectedItems/…)")\n',
+     '        raise RuntimeError((\n'
+     '            "The item ID does not include its container and name "\n'
+     '            "(/protectionContainers/…/protectedItems/…)"\n'
+     '        ))\n',
      '        found = re.search(r"(.+);(.+)", "IaasVMContainer;" + str((item.get("properties") or {})\n'
      '                          .get("containerName") or "") + ";" + str(item.get("name") or ""))\n'),
     # The review's first round: M4807, M4808.

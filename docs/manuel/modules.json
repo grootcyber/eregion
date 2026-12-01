@@ -6234,6 +6234,32 @@
    "doc": "CONTRIBUTING.md"
   },
   {
+   "id": "s-sortie-anglais-imladris-agent",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "Imladris CD reminders, checks and deployment notices in English",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1hb"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
+   "id": "s-sortie-anglais-banc-commandes",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "Bench commands and reports in English, with a decimal point in timings",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENG1jb"
+   ],
+   "issue": 1417,
+   "doc": "CONTRIBUTING.md"
+  },
+  {
    "id": "s-sortie-anglais-banc",
    "composant": "socle",
    "poste": "s-documenter",

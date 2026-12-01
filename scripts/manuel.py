@@ -75,7 +75,7 @@ FRENCH = re.compile(r"[àâäçéèêëîïôöûùüÿœæ«»]|\s[:;!?](?:\s|$
 ID = re.compile(r"[a-z][a-z0-9-]*")
 # A lot's name: its prefix in capitals (A1, SEC-A4, UI-1), a lower-case letter at its end at most
 # (CI6b, SEC-A4b, DG-a). « sec-a4 » is refused.
-LOT = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)*[a-z]?")
+LOT = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)*[a-z]{0,2}")
 STEP = re.compile(r"\d+\.(?:\d+|x)")
 VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")

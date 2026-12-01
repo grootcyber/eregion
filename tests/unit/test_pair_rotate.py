@@ -298,7 +298,7 @@ def test_a_rotation_adds_verifies_writes_restarts_removes_the_old_one_and_notes_
     assert w.noted() == {"pair": "console", "end": "2027-02-10T09:00:00Z", "noted_at": "2026-11-12T09:00:00Z",
                          "by": "pair-rotate"}
     assert stat.S_IMODE((w.imladris / ".eregion-cd" / "expiry" / "console.json").stat().st_mode) == 0o600
-    assert any("rappels · console : fin le 2027-02-10" in s for s in w.said)
+    assert any("reminders · console: ends on 2027-02-10" in s for s in w.said)
     _never_shown(w, OLD, new)
 
 
@@ -766,7 +766,7 @@ def test_the_note_reads_both_objects_and_writes_a_date_only_on_imladris(tmp_path
     shows = [c["argv"][1] for c in w.calls("az")]
     assert shows == ["app", "sp"]                                         # PAIR1: both objects, nothing written
     assert "on its service principal" in w.said[0]
-    assert any("J-14 le 2026-11-24" in s for s in w.said)
+    assert any("D-14 on 2026-11-24" in s for s in w.said)
     (ssh,) = w.calls("ssh")
     assert json.loads(ssh["stdin"]) == w.noted()
     _never_shown(w, OLD)
@@ -863,9 +863,9 @@ def test_the_reminders_leave_at_j14_j7_j1_and_on_the_day_once_per_tier_even_afte
                 sent_at.append(days_before)
     assert sent_at == [14, 7, 1, 0]
     titles = [p["embeds"][0]["title"] for p in _posts(fake)]
-    assert titles[0] == "🔑 Le secret de la paire « console » expire dans 14 jours, le 2026-12-08"
-    assert titles[2:] == ["🔑 Le secret de la paire « console » expire demain, le 2026-12-08",
-                          "🔑 Le secret de la paire « console » expire aujourd'hui, le 2026-12-08"]
+    assert titles[0] == "🔑 The secret for pair “console” expires in 14 days, on 2026-12-08"
+    assert titles[2:] == ["🔑 The secret for pair “console” expires tomorrow, on 2026-12-08",
+                          "🔑 The secret for pair “console” expires today, on 2026-12-08"]
     for p in _posts(fake):
         assert p["content"] == "<@42>" and p["allowed_mentions"] == {"parse": [], "users": ["42"]}
         assert "`make pair-rotate PAIR=console`" in p["embeds"][0]["description"]
@@ -877,7 +877,7 @@ def test_a_date_noted_late_sends_the_tier_it_is_in_never_the_ones_it_passed(tmp_
     agent.reminders(now=datetime(2026, 12, 3, 8, tzinfo=timezone.utc))        # J-5
     agent.reminders(now=datetime(2026, 12, 4, 8, tzinfo=timezone.utc))
     assert [p["embeds"][0]["title"] for p in _posts(fake)] == \
-        ["🔑 Le secret de la paire « console » expire dans 5 jours, le 2026-12-08"]
+        ["🔑 The secret for pair “console” expires in 5 days, on 2026-12-08"]
     agent.reminders(now=datetime(2026, 12, 7, 8, tzinfo=timezone.utc))        # J-1
     assert len(_posts(fake)) == 2
 
@@ -890,13 +890,13 @@ def test_a_new_end_after_a_rotation_starts_its_tiers_over(tmp_path, monkeypatch,
     agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc))       # its confirmation alone (ROT3)
     assert len(_posts(fake)) == 2 and _posts(fake)[-1]["embeds"][0]["title"].startswith("✅")
     agent.reminders(now=datetime(2027, 1, 27, 8, tzinfo=timezone.utc))        # J-14 of the new end
-    assert len(_posts(fake)) == 3 and "expire dans 14 jours, le 2027-02-10" in _posts(fake)[-1]["embeds"][0]["title"]
+    assert len(_posts(fake)) == 3 and "expires in 14 days, on 2027-02-10" in _posts(fake)[-1]["embeds"][0]["title"]
 
 
 # ── ROT3: the renewal confirmed under the reminder it answers ────────────────────────
 
-RENEWED = "✅ Le secret de la paire « console » a été renouvelé : fin le 2027-02-23 (dans 90 jours)"
-RESTART = "Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même."
+RENEWED = "✅ The secret for pair “console” was renewed: expires on 2027-02-23 (in 90 days)"
+RESTART = "Reminders restart for this date: 14, 7 and 1 day before, and on the day."
 
 
 def _titles(fake):
@@ -908,7 +908,7 @@ def _j14_then_turned(tmp_path, monkeypatch, fake):
     agent = _agent(tmp_path, monkeypatch, fake)
     _note(tmp_path)
     agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc))
-    assert _titles(fake) == ["🔑 Le secret de la paire « console » expire dans 14 jours, le 2026-12-08"]
+    assert _titles(fake) == ["🔑 The secret for pair “console” expires in 14 days, on 2026-12-08"]
     _note(tmp_path, end="2027-02-23T10:00:00Z")
     return agent
 
@@ -931,10 +931,10 @@ def test_a_later_end_after_a_reminder_is_confirmed_once_in_green_and_status_says
                                 "renewal": {"end": "2027-02-23T10:00:00Z", "from": "2026-12-08T10:00:00Z",
                                             "posted": "2026-11-25"}}
     (status,) = agent.reminders(now=datetime(2026, 11, 26, 8, tzinfo=timezone.utc), send=False)
-    assert status.endswith("déjà envoyés : aucun ; renouvelé le 2026-11-25")
+    assert status.endswith("already sent: none; renewed on 2026-11-25")
     # The reminders of the new end then leave as any: J-14 on 09/02, and no confirmation again.
     agent.reminders(now=datetime(2027, 2, 9, 8, tzinfo=timezone.utc))
-    assert _titles(fake)[1:] == [RENEWED, "🔑 Le secret de la paire « console » expire dans 14 jours, le 2027-02-23"]
+    assert _titles(fake)[1:] == [RENEWED, "🔑 The secret for pair “console” expires in 14 days, on 2027-02-23"]
 
 
 def test_no_confirmation_when_no_reminder_had_left(tmp_path, monkeypatch, fake):
@@ -946,9 +946,9 @@ def test_no_confirmation_when_no_reminder_had_left(tmp_path, monkeypatch, fake):
         "end": "2027-01-30T10:00:00Z", "sent": []}
     _note(tmp_path, end="2027-04-30T10:00:00Z")                      # turned before any reminder: no noise
     assert agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc)) == []
-    assert _titles(fake) == ["🔑 Le secret de la paire « bot » expire dans 14 jours, le 2026-12-08"]
+    assert _titles(fake) == ["🔑 The secret for pair “bot” expires in 14 days, on 2026-12-08"]
     status = agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc), send=False)
-    assert not any("renouvel" in s for s in status)
+    assert not any("renew" in s for s in status)
 
 
 def test_no_confirmation_for_a_nearer_end_nor_the_same(tmp_path, monkeypatch, fake):
@@ -957,7 +957,7 @@ def test_no_confirmation_for_a_nearer_end_nor_the_same(tmp_path, monkeypatch, fa
     agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc))       # J-14 of 2026-12-08
     _note(tmp_path, end="2026-12-05T10:00:00Z")                                # nearer: its own reminder only
     agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
-    assert _titles(fake)[1:] == ["🔑 Le secret de la paire « console » expire dans 10 jours, le 2026-12-05"]
+    assert _titles(fake)[1:] == ["🔑 The secret for pair “console” expires in 10 days, on 2026-12-05"]
     _note(tmp_path, end="2026-12-05T10:00:00Z")                                # the same, noted again
     agent.reminders(now=datetime(2026, 11, 25, 9, tzinfo=timezone.utc))
     assert len(_posts(fake)) == 2 and not any(t.startswith("✅") for t in _titles(fake))
@@ -967,8 +967,8 @@ def test_a_confirmation_discord_refuses_is_tried_again_at_the_next_pass(tmp_path
     agent = _j14_then_turned(tmp_path, monkeypatch, fake)
     fake.fail["/api/webhooks/"] = 500
     said = agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
-    assert said == ["  rappels · console : confirmation du renouvellement refusée par Discord, "
-                    "repart au passage suivant"]
+    assert said == ["  reminders · console: Discord rejected the renewal confirmation — "
+                    "retrying on the next pass"]
     assert len(fake.messages) == 1                                     # the J-14 alone
     fake.fail.clear()
     agent.reminders(now=datetime(2026, 11, 25, 8, 5, tzinfo=timezone.utc))
@@ -983,10 +983,10 @@ def test_without_the_webhook_the_confirmation_is_said_and_waits_for_it(tmp_path,
     hook = conf.read_text()
     conf.write_text("")
     assert agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc)) == [
-        "  rappels · console : renouvellement non confirmé — aucun webhook de #deploy "
-        "(~/.eregion-cd/discord.env : make imladris-cd-install)"]
+        "  reminders · console: renewal unconfirmed — no #deploy webhook "
+        "(~/.eregion-cd/discord.env: make imladris-cd-install)"]
     status = agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc), send=False)
-    assert any(s.endswith("renouvellement à confirmer dans #deploy au prochain passage") for s in status)
+    assert any(s.endswith("renewal confirmation due in #deploy on the next pass") for s in status)
     conf.write_text(hook)
     agent.reminders(now=datetime(2026, 11, 25, 9, tzinfo=timezone.utc))
     agent.reminders(now=datetime(2026, 11, 25, 9, 5, tzinfo=timezone.utc))
@@ -1023,11 +1023,11 @@ def test_a_disk_that_refuses_the_confirmation_s_state_is_said_and_the_tier_still
         save(doc)
     monkeypatch.setattr(agent, "save_reminders", full_once)
     said = agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
-    assert said == ["  rappels · console : confirmation partie, état non écrit (disque ?) — elle peut repartir "
-                    "au passage suivant"]
+    assert said == ["  reminders · console: confirmation sent, state not written (disk issue?) — it may be sent again "
+                    "on the next pass"]
     assert _titles(fake)[1:] == [
-        "✅ Le secret de la paire « console » a été renouvelé : fin le 2026-12-09 (dans 14 jours)",
-        "🔑 Le secret de la paire « console » expire dans 14 jours, le 2026-12-09"]   # the tier, in this pass
+        "✅ The secret for pair “console” was renewed: expires on 2026-12-09 (in 14 days)",
+        "🔑 The secret for pair “console” expires in 14 days, on 2026-12-09"]   # the tier, in this pass
     assert agent.reminders(now=datetime(2026, 11, 25, 8, 5, tzinfo=timezone.utc)) == []
     assert len(_posts(fake)) == 3                       # the tier's save wrote the confirmation too
 
@@ -1041,15 +1041,15 @@ def test_a_confirmation_still_waiting_when_the_new_end_has_passed_is_dropped_nev
     conf.write_text("")                                                   # no webhook until after the new end
     agent.reminders(now=datetime(2026, 11, 25, 8, tzinfo=timezone.utc))
     said = agent.reminders(now=datetime(2026, 12, 21, 8, tzinfo=timezone.utc))
-    assert said[0] == "  rappels · console : renouvellement jamais confirmé, sa fin est passée — abandonné"
+    assert said[0] == "  reminders · console: renewed expiry passed without confirmation — giving up"
     state = json.loads((tmp_path / ".eregion-cd" / "reminders.json").read_text())
     assert state["console"]["renewal"]["dropped"] == "2026-12-21"
     conf.write_text(hook)
     assert agent.reminders(now=datetime(2026, 12, 21, 9, tzinfo=timezone.utc)) == []
     assert agent.reminders(now=datetime(2026, 12, 21, 9, 5, tzinfo=timezone.utc)) == []    # said once
-    assert _titles(fake)[1:] == ["🔑 Le secret de la paire « console » a expiré le 2026-12-20"]
+    assert _titles(fake)[1:] == ["🔑 The secret for pair “console” expired on 2026-12-20"]
     (status,) = agent.reminders(now=datetime(2026, 12, 21, 9, tzinfo=timezone.utc), send=False)
-    assert status.endswith("renouvellement abandonné, sa fin passée sans confirmation")
+    assert status.endswith("renewed expiry passed without confirmation")
 
 
 def test_a_confirmation_day_that_does_not_read_is_never_shown_as_it_is(tmp_path, monkeypatch, fake):
@@ -1059,7 +1059,7 @@ def test_a_confirmation_day_that_does_not_read_is_never_shown_as_it_is(tmp_path,
         "end": "2026-12-08T10:00:00Z", "sent": [],
         "renewal": {"end": "2026-12-08T10:00:00Z", "from": "2026-11-30T10:00:00Z", "posted": ["<@1>"]}}}))
     (status,) = agent.reminders(now=datetime(2026, 11, 20, 8, tzinfo=timezone.utc), send=False)
-    assert status.endswith("déjà envoyés : aucun ; renouvelé (jour illisible)")
+    assert status.endswith("already sent: none; renewed (unreadable date)")
 
 
 def test_a_reminder_discord_refuses_is_tried_again_at_the_next_pass(tmp_path, monkeypatch, fake):
@@ -1082,16 +1082,16 @@ def test_the_timer_s_pass_sends_the_reminders_before_the_release(tmp_path, monke
     _note(tmp_path, end=(datetime.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     assert agent.main(["run"]) == 0                     # no release published: the pass has nothing else to do
     (post,) = _posts(fake)
-    assert "expire dans 3 jours" in post["embeds"][0]["title"]
+    assert "expires in 3 days" in post["embeds"][0]["title"]
 
 
 def test_an_unreadable_note_is_said_never_guessed(tmp_path, monkeypatch, fake, capsys):
     agent = _agent(tmp_path, monkeypatch, fake)
     _note(tmp_path, end="bientôt")
-    assert agent.reminders(now=NOW) == ["  rappels · console : date de fin illisible (~/.eregion-cd/expiry/console.json)"]
+    assert agent.reminders(now=NOW) == ["  reminders · console: unreadable end date (~/.eregion-cd/expiry/console.json)"]
     assert _posts(fake) == []
     assert agent.main(["reminders"]) == 0
-    assert "illisible" in capsys.readouterr().out
+    assert "unreadable" in capsys.readouterr().out
 
 
 def test_without_the_webhook_a_tier_is_never_counted_sent_and_status_says_so(tmp_path, monkeypatch, fake):
@@ -1099,11 +1099,11 @@ def test_without_the_webhook_a_tier_is_never_counted_sent_and_status_says_so(tmp
     _note(tmp_path)
     (tmp_path / ".eregion-cd" / "discord.env").write_text("")
     said = agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc))
-    assert said == ["  rappels · console : J-14 dû, non envoyé — aucun webhook de #deploy "
-                    "(~/.eregion-cd/discord.env : make imladris-cd-install)"]
+    assert said == ["  reminders · console: D-14 due, not sent — no #deploy webhook "
+                    "(~/.eregion-cd/discord.env: make imladris-cd-install)"]
     assert not (tmp_path / ".eregion-cd" / "reminders.json").exists()
     status = agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc), send=False)
-    assert any("aucun webhook de #deploy" in s and "aucun rappel ne part" in s for s in status)
+    assert any("no #deploy webhook" in s and "reminders will not be sent" in s for s in status)
     (tmp_path / ".eregion-cd" / "discord.env").write_text(f"EREGION_DISCORD_WEBHOOK_DEPLOY={fake.base}/api/webhooks/9/{HOOK}\n")
     agent.reminders(now=datetime(2026, 11, 24, 9, tzinfo=timezone.utc))
     assert len(fake.messages) == 1                                       # it leaves once the webhook is there
@@ -1115,10 +1115,10 @@ def test_the_journal_gets_a_line_only_when_something_happens(tmp_path, monkeypat
     assert agent.reminders(now=datetime(2026, 11, 1, 8, tzinfo=timezone.utc)) == []      # not due: nothing
     agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc))                  # J-14: the post
     printed = capsys.readouterr().out
-    assert "expire dans 14 jours" in printed
+    assert "expires in 14 days" in printed
     assert agent.reminders(now=datetime(2026, 11, 24, 8, 5, tzinfo=timezone.utc)) == []  # sent: nothing
     assert capsys.readouterr().out == ""
-    assert any("déjà envoyés : J-14" in s for s in agent.reminders(send=False))
+    assert any("already sent: D-14" in s for s in agent.reminders(send=False))
 
 
 @pytest.mark.parametrize("end", ["0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "2026-13-01T00:00:00Z"])
@@ -1127,7 +1127,7 @@ def test_a_hostile_date_is_unreadable_and_never_stops_the_other_pairs(tmp_path, 
     _note(tmp_path, pair="watch", end=end)
     _note(tmp_path, pair="console")
     said = agent.reminders(now=datetime(2026, 11, 24, 8, tzinfo=timezone.utc))
-    assert said == ["  rappels · watch : date de fin illisible (~/.eregion-cd/expiry/watch.json)"]
+    assert said == ["  reminders · watch: unreadable end date (~/.eregion-cd/expiry/watch.json)"]
     assert len(fake.messages) == 1                                       # the console's reminder left
     assert agent.main(["reminders"]) == 0
 

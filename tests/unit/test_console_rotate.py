@@ -258,7 +258,7 @@ def test_a_rotation_changes_the_token_s_line_alone_restarts_the_console_alone_an
                          "by": "imladris-console-rotate"}
     assert stat.S_IMODE((w.imladris / ".eregion-cd" / "expiry" / "console-token.json").stat().st_mode) == 0o600
     assert any("to rotate on 2027-02-18" in s for s in w.said)
-    assert any("rappels · console-token" in s and "J-14 le 2027-02-04" in s for s in w.said)
+    assert any("reminders · console-token" in s and "D-14 on 2027-02-04" in s for s in w.said)
     assert any("make imladris-url" in s for s in w.said)
     _never_shown(w, OLD, new)
 
@@ -459,7 +459,7 @@ def test_the_note_writes_the_day_on_imladris_and_turns_nothing(tmp_path):
                          "by": "imladris-console-token-note"}
     assert w.host_env.read_bytes() == before
     assert [c["who"] for c in w.calls()] == ["ssh"]               # the note, nothing else
-    assert any("J-14 le 2027-02-04" in s for s in w.said)
+    assert any("D-14 on 2027-02-04" in s for s in w.said)
     _never_shown(w, OLD)
 
 
@@ -537,17 +537,17 @@ def test_the_token_s_reminders_leave_at_j14_j7_j1_and_on_the_day_once_each(tmp_p
     assert sent_at == [14, 7, 1, 0]
     posts = fake.webhook_posts(HOOK)
     titles = [p["embeds"][0]["title"] for p in posts]
-    assert titles == ["🔑 Le jeton de la console d'Imladris est à faire tourner dans 14 jours, le 2027-02-18",
-                      "🔑 Le jeton de la console d'Imladris est à faire tourner dans 7 jours, le 2027-02-18",
-                      "🔑 Le jeton de la console d'Imladris est à faire tourner demain, le 2027-02-18",
-                      "🔑 Le jeton de la console d'Imladris est à faire tourner aujourd'hui, le 2027-02-18"]
+    assert titles == ["🔑 The Imladris console token is due for rotation in 14 days, on 2027-02-18",
+                      "🔑 The Imladris console token is due for rotation in 7 days, on 2027-02-18",
+                      "🔑 The Imladris console token is due for rotation tomorrow, on 2027-02-18",
+                      "🔑 The Imladris console token is due for rotation today, on 2027-02-18"]
     for p in posts:
         text = p["embeds"][0]["description"]
         assert p["content"] == "<@42>"
         assert "`make imladris-console-rotate`" in text and "`make imladris-console-token-note`" in text
         assert "pair-rotate" not in text
     status = agent.reminders(now=end, send=False)
-    assert any("rappels · console-token : fin le 2027-02-18" in s for s in status)
+    assert any("reminders · console-token: ends on 2027-02-18" in s for s in status)
 
 
 def test_the_token_turned_after_its_reminder_is_confirmed_once_with_its_own_words(tmp_path, monkeypatch, fake):
@@ -564,14 +564,14 @@ def test_the_token_turned_after_its_reminder_is_confirmed_once_with_its_own_word
         agent.reminders(now=datetime(2027, 2, 5, 8, minute, tzinfo=timezone.utc))
     posts = fake.webhook_posts(HOOK)
     assert [p["embeds"][0]["title"] for p in posts] == [
-        "🔑 Le jeton de la console d'Imladris est à faire tourner dans 14 jours, le 2027-02-18",
-        "✅ Le jeton de la console d'Imladris : nouvelle date, à refaire le 2027-05-06 (dans 90 jours)"]
+        "🔑 The Imladris console token is due for rotation in 14 days, on 2027-02-18",
+        "✅ Imladris console token: new rotation date 2027-05-06 (in 90 days)"]
     assert posts[-1]["embeds"][0]["description"] == \
-        "Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même."
+        "Reminders restart for this date: 14, 7 and 1 day before, and on the day."
     assert "content" not in posts[-1]
     (status,) = agent.reminders(now=datetime(2027, 2, 5, 9, tzinfo=timezone.utc), send=False)
-    assert status.startswith("  rappels · console-token : fin le 2027-05-06") and \
-        status.endswith("renouvelé le 2027-02-05")
+    assert status.startswith("  reminders · console-token: ends on 2027-05-06") and \
+        status.endswith("renewed on 2027-02-05")
 
 
 def test_the_cd_never_holds_the_token_only_its_day():

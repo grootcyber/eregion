@@ -130,19 +130,19 @@ def _agent(view: dict | None) -> dict:
 def _what(rc: dict, attack: dict | None, neutralization: dict | None) -> str:
     role = rc["role"]
     if rc is attack:
-        return "l'attaque"
+        return "the attack"
     if role == "orodruin":
-        return ("les préparatifs de l'attaque (mise en place, contrôle d'intégrité)"
-                if attack is None or rc["start"] < attack["start"] else "une Run Command d'Orodruin après l'attaque")
+        return ("attack preparation (setup and integrity check)"
+                if attack is None or rc["start"] < attack["start"] else "an Orodruin Run Command after the attack")
     if role == "h0":
-        return "la coupure des sessions"
+        return "session drain"
     if rc is neutralization:
-        return "la neutralisation"
+        return "neutralization"
     if role in ("console", "bot"):
-        return "une tentative refusée" if rc["status"].lower() == "failed" else f"une Run Command {'de la console' if role == 'console' else 'du bot'}"
+        return "a rejected attempt" if rc["status"].lower() == "failed" else f"a Run Command from {'the console' if role == 'console' else 'the bot'}"
     if role == "human":
-        return "une Run Command humaine"
-    return "une Run Command d'un appelant inconnu"
+        return "a Run Command from a human"
+    return "a Run Command from an unknown caller"
 
 
 def compose(run_id: str, target: str, h0: dict, events: list[dict], jobs: list[dict], view: dict | None,
@@ -152,10 +152,10 @@ def compose(run_id: str, target: str, h0: dict, events: list[dict], jobs: list[d
     gaps = list(gaps or [])
     run = h0.get("run")
     if not isinstance(run, dict):
-        raise RuntimeError(f"le rapport du run {run_id} est absent d'Imladris (runs/glorfindel/{run_id}.json)")
+        raise RuntimeError(f"Report for run {run_id} missing on Imladris (runs/glorfindel/{run_id}.json)")
     t0 = bs.epoch(run.get("attack_time"))
     if t0 is None:
-        raise RuntimeError("le rapport du run ne donne pas de T0 (attack_time)")
+        raise RuntimeError("The run report has no T0 (attack_time)")
     ops = operations(events, roles)
     on_vm = [o for o in ops if o["resource"] == target]
     rcs = [o for o in on_vm if o["op"] == bs.RUN_COMMAND_OP]
@@ -180,106 +180,117 @@ def compose(run_id: str, target: str, h0: dict, events: list[dict], jobs: list[d
                         "since_t0_s": (at - t0) if at is not None and key not in ("neutralization", "restore_job", "restart", "agent") else None,
                         "note": note})
 
-    fig("t0", "T0", t0, "`attack_time`, le rapport du run sur Imladris")
+    fig("t0", "T0", t0, "`attack_time` in the run report on Imladris")
     latency = run.get("detection_latency_s")
     if isinstance(latency, (int, float)) and not isinstance(latency, bool):
-        fig("detection", "Détection", t0 + float(latency),
+        fig("detection", "Detection", t0 + float(latency),
             f"`detection_latency_s`, verdict `{run.get('detection') or '?'}`")
     else:
-        gaps.append(f"la détection : verdict `{run.get('detection') or 'unknown'}`, aucune latence dans le rapport")
+        gaps.append(f"Detection verdict `{run.get('detection') or 'unknown'}`. The report has no latency")
     st = h0.get("isolation") or None
     isolated = bs.epoch((st or {}).get("isolated_at"))
     if isolated is not None:
-        fig("isolation", "Isolement exécuté (NSG de quarantaine posé)", isolated, "`isolated_at`, l'état d'isolation d'Imladris", tenth=True)
+        fig("isolation", "Isolation applied (quarantine NSG attached)", isolated, "`isolated_at` in the Imladris isolation state", tenth=True)
     else:
         mine = {str(n).lower() for n in nics}
         net = next((o for o in ops if o["role"] == "h0" and o["op"] == NIC_WRITE and o["resource"] in mine
                     and o["start"] >= t0 and o["status"].lower() == "succeeded"), None)
         if net is not None:
-            fig("isolation", "Isolement exécuté (carte réseau de la cible écrite par Imladris)", net["end"],
-                "journal d'activité : la première écriture d'Imladris sur une carte réseau de la cible après T0 "
-                "(l'état d'Imladris est levé ; une isolation par les seules règles d'un NSG n'y paraît pas)")
+            fig("isolation", "Isolation applied (Imladris wrote to a target NIC)", net["end"],
+                (
+                    "Activity log: first Imladris write to a target NIC after T0. The Imladris state has been "
+                    "cleared. Isolation using only NSG rules does not appear here"
+                ))
         else:
-            gaps.append("l'isolement : ni l'état d'Imladris (levé ?) ni une écriture d'Imladris sur une carte réseau de la "
-                        "cible au journal d'activité")
+            gaps.append((
+                "Isolation: no Imladris isolation state (possibly lifted) and no Imladris write to a "
+                "target NIC in the activity log"
+            ))
     drain = next((r for r in rcs if r["role"] == "h0" and r["start"] >= t0), None)
     drains = [d for d in (bs.epoch(x) for x in (st or {}).get("drains_at") or []) if d is not None and d >= t0 - 60]
     if drains:
-        fig("drain_asked", "Coupure des sessions demandée", drains[0], "`drains_at`, l'état d'Imladris", tenth=True)
+        fig("drain_asked", "Session drain requested", drains[0], "`drains_at` in the Imladris state", tenth=True)
     elif drain is not None:
-        fig("drain_asked", "Coupure des sessions demandée", drain["start"], "journal d'activité : Started")
+        fig("drain_asked", "Session drain requested", drain["start"], "Activity log: Started")
     if drain is not None and drain["end"] is not None:
-        fig("drain_done", f"Coupure {'aboutie' if drain['status'].lower() == 'succeeded' else drain['status']} sur Azure",
-            drain["end"], f"journal d'activité : {drain['status']}, {bs.duration(drain['end'] - drain['start'])} après sa soumission")
+        fig("drain_done", f"Session drain {'completed' if drain['status'].lower() == 'succeeded' else drain['status']} on Azure",
+            drain["end"], f"Activity log: {drain['status']}, {bs.duration(drain['end'] - drain['start'])} after submission")
     cycle = next((c for c in h0.get("cycles") or [] if c.get("kind") == "run" and c.get("action") == "isolate_vm"), None)
     if cycle is not None:
         o = cycle.get("outcome") or {}
         at = bs.epoch(o.get("verified_at")) or bs.epoch(cycle.get("timestamp"))
-        verdict = "vraie" if o.get("verified") is True else "**fausse**" if o.get("verified") is False else "non dite"
-        fig("verified", f"Vérification relue, {verdict}", at,
-            f"le cycle `isolate_vm`, `verified={o.get('verified')}`, `action_s` = {o.get('action_s', '?')}", tenth=True)
+        verdict = "true" if o.get("verified") is True else "**false**" if o.get("verified") is False else "unspecified"
+        fig("verified", f"Verification read back, {verdict}", at,
+            f"The `isolate_vm` cycle, `verified={o.get('verified')}`, `action_s` = {o.get('action_s', '?')}", tenth=True)
     else:
         mine = [c for c in h0.get("cycles") or [] if c.get("kind") == "run"]
         if mine:
-            chose = ", ".join(sorted({f"`{c.get('action') or 'aucune action'}`" for c in mine}))
-            gaps.append(f"aucun cycle `isolate_vm` de ce run sur Imladris (la watch a écrit {chose}) : une action "
-                        "retenue, ou une recommandation"
+            chose = ", ".join(sorted({f"`{c.get('action') or 'no action'}`" for c in mine}))
+            gaps.append((
+                f"No `isolate_vm` cycle for this run on Imladris (the watch recorded {chose}): action held "
+                f"or recommendation only"
+            )
                         # RDW1 (#994): T1486's rule caps its detection — the isolation is a human's approval,
                         # never a cycle of the watch.
-                        + (" — le plafond de `ransomware-disk-write` (RDW1) : l'isolement attend l'approbation "
-                           "de la carte du plafond, lue dans `runs/console/manual_actions.jsonl`, jamais un "
-                           "cycle de la watch" if "`snapshot`" in chose else ""))
+                        + ((
+                            " — the `ransomware-disk-write` cap (RDW1): isolation waits for approval of the "
+                            "cap card, recorded in `runs/console/manual_actions.jsonl` rather than a watch "
+                            "cycle"
+                        ) if "`snapshot`" in chose else ""))
         elif _detected(run):
             # BNC3a: composed before the watch closed its cycle (12/11: 7 s after the detection) — said so,
             # never taken for an action held back.
-            gaps.append("le cycle de ce run n'est pas encore écrit sur Imladris : la watch l'écrit une fois "
-                        "l'action vérifiée, la coupure des sessions comprise — "
-                        f"`make bench-report RUN={run_id}` le relira")
+            gaps.append((
+                f"The run cycle has not been written on Imladris yet. The watch writes it after "
+                f"verifying the action, including the session drain. Run `make bench-report RUN={run_id}` to"
+                f" check again"
+            ))
         else:
-            gaps.append("aucun cycle de ce run sur Imladris : aucune détection")
+            gaps.append("No cycle for this run on Imladris: no detection")
     if neutralization is not None:
-        fig("neutralization", f"Neutralisation ({bs.ROLE_NAMES[neutralization['role']]})", neutralization["start"],
-            f"journal d'activité, {neutralization['status']}, {bs.duration(neutralization['duration_s'])}",
+        fig("neutralization", f"Neutralization ({bs.ROLE_NAMES[neutralization['role']]})", neutralization["start"],
+            f"Activity log, {neutralization['status']}, {bs.duration(neutralization['duration_s'])}",
             end=neutralization["end"])
     elif final is not None:
-        gaps.append("aucune neutralisation réussie avant le restore au journal d'activité")
+        gaps.append("No successful neutralization before restore in the activity log")
     for j in restores:
         if j is not final:
             continue
-        fig("restore_job", "Job de restore", j["start"], f"le coffre : `{j['status']}`, **{bs.duration(j['end'] - j['start'])}**",
+        fig("restore_job", "Restore job", j["start"], f"Vault: `{j['status']}`, **{bs.duration(j['end'] - j['start'])}**",
             end=j["end"])
     if not restores:
-        gaps.append("aucun job de restore de la cible après T0 dans le coffre")
+        gaps.append("No restore job for the target after T0 in the vault")
     restart = next((o for o in on_vm if o["op"] == START_OP and o["start"] >= (final or {"start": t0})["start"]), None)
     if restart is not None:
-        fig("restart", "Démarrage après restore", restart["start"], f"journal d'activité (`start/action`), {restart['status'] or '?'}",
+        fig("restart", "Start after restore", restart["start"], f"Activity log (`start/action`), {restart['status'] or '?'}",
             end=restart["end"])
     lift, lift_source = None, ""
     if h0.get("lifts"):
         x = h0["lifts"][0]
-        lift, lift_source = bs.epoch(x.get("timestamp")), f"`manual_actions.jsonl` d'Imladris ({x.get('hand')}), `{x.get('status')}`"
+        lift, lift_source = bs.epoch(x.get("timestamp")), f"Imladris `manual_actions.jsonl` ({x.get('hand')}), `{x.get('status')}`"
     else:
         rec = next((c for c in h0.get("cycles") or [] if c.get("kind") == "recovery" and c.get("action") == "release_isolation"), None)
         if rec is not None:
             o = rec.get("outcome") or {}
             lift = bs.epoch(o.get("verified_at")) or bs.epoch(rec.get("timestamp"))
-            lift_source = f"le cycle `recovery_complete` de la watch (REC1), `verified={o.get('verified')}`"
+            lift_source = f"The watch's `recovery_complete` cycle (REC1), `verified={o.get('verified')}`"
     if lift is not None:
-        fig("lift", "Levée (service rendu)", lift, lift_source)
+        fig("lift", "Isolation lifted (service restored)", lift, lift_source)
     else:
         cards = pending_holds(h0)
         if cards:
             x = cards[-1]
-            gaps.append("la levée retenue par la reprise de la watch (une carte `release_hold`, "
-                        f"`{x.get('kind') or '?'}`, {bs.hms(bs.epoch(x.get('timestamp')))}) : aucune levée")
+            gaps.append(f"Watch recovery held the lift (`release_hold` card, `{x.get('kind') or '?'}`, {bs.hms(bs.epoch(x.get('timestamp')))}): no lift recorded")
         else:
-            gaps.append("aucune levée de la cible après T0 sur Imladris (manual_actions.jsonl, ni un cycle "
-                        "recovery_complete)")
+            gaps.append((
+                "No lift for the target after T0 on Imladris (no manual_actions.jsonl entry or "
+                "recovery_complete cycle)"
+            ))
     agent = _agent(view)
     if agent["status"]:
-        fig("agent", f"Agent invité `{agent['status']}`", agent["at"], f"la vue d'instance, relue en composant ({agent['power'] or '?'})")
+        fig("agent", f"Guest agent `{agent['status']}`", agent["at"], f"Instance view, read while building the report ({agent['power'] or '?'})")
     else:
-        gaps.append("la vue d'instance : aucun statut de l'agent invité")
+        gaps.append("Instance view: no guest agent status")
 
     restore_time = None
     if final is not None:
@@ -299,24 +310,24 @@ def compose(run_id: str, target: str, h0: dict, events: list[dict], jobs: list[d
                and j["status"].lower() == "completed"]
     if backups:
         b = backups[-1]
-        at(b["start"], "point de restauration pris (job de sauvegarde)", b["end"])
+        at(b["start"], "Restore point taken (backup job)", b["end"])
     for f in figures:
         if f["key"] in ("drain_done",):
             continue
         if f["key"] == "drain_asked" and drain is not None:
-            at(drain["start"], f"coupure des sessions par Imladris ({bs.duration(drain['duration_s'])}, {drain['status']})", drain["end"])
+            at(drain["start"], f"Imladris session drain ({bs.duration(drain['duration_s'])}, {drain['status']})", drain["end"])
             continue
-        label = {"t0": "**T0**, l'attaque", "lift": "**levée**"}.get(f["key"], f["label"][0].lower() + f["label"][1:])
+        label = {"t0": "**T0**, the attack", "lift": "**isolation lifted**"}.get(f["key"], f["label"][0].lower() + f["label"][1:])
         at(f["at"], label, f["end"])
     for r in rcs:
         if r is not drain and r is not neutralization and r["start"] is not None and r["role"] != "h0":
-            at(r["start"], f"Run Command, {bs.ROLE_NAMES[r['role']]} : {r['what']} ({r['status']})", r["end"])
+            at(r["start"], f"Run Command, {bs.ROLE_NAMES[r['role']]}: {r['what']} ({r['status']})", r["end"])
     for o in on_vm:
         if o["op"] == DEALLOCATE_OP:
-            at(o["start"], f"désallocation de {target} ({o['status']})", o["end"])
+            at(o["start"], f"Deallocated {target} ({o['status']})", o["end"])
     for j in restores:
         if j is not final:
-            at(j["start"], f"job de restore {j['status']} ({bs.duration((j['end'] or j['start']) - j['start'])})", j["end"])
+            at(j["start"], f"Restore job {j['status']} ({bs.duration((j['end'] or j['start']) - j['start'])})", j["end"])
     timeline.sort(key=lambda x: x["at"])
     return {"format": FORMAT, "run_id": run_id, "request": str(run.get("request") or ""),
             "target": target, "technique": str(run.get("mitre") or ""), "scenario": str(run.get("scenario") or ""),
@@ -342,16 +353,19 @@ def _span(a: str, b: str, tenth: bool = False) -> str:
 
 def markdown(doc: dict) -> str:
     """The report, in the form of the 09/11 one."""
-    out = [f"# Rapport du banc — {doc['target']}, run `{doc['run_id']}`", "",
-           "> Composé par `make bench-report` (BNC1) : lu sur Imladris, au journal d'activité, au coffre et à la vue",
-           "> d'instance, sans rien écrire. Aucun identifiant ici : un appelant est un rôle. Heures en UTC.", "",
-           "| Identifiant | Valeur |", "|---|---|",
-           f"| Demande Dagorlad | {'`' + doc['request'] + '`' if doc['request'] else 'aucune (le run ne porte pas de demande)'} |",
+    out = [f"# Bench report — {doc['target']}, run `{doc['run_id']}`", "",
+           (
+               "> Generated by `make bench-report` (BNC1) from Imladris, the activity log, the vault and the "
+               "instance view."
+           ),
+           "> Read-only sources. Callers are shown by role. Times are UTC.", "",
+           "| Identifier | Value |", "|---|---|",
+           f"| Dagorlad request | {'`' + doc['request'] + '`' if doc['request'] else 'none (no request for this run)'} |",
            f"| `run_id` | `{doc['run_id']}` |",
-           f"| Technique | {doc['technique'] or '?'} ({doc['scenario'] or '?'}), résultat `{doc['result'] or '?'}` |",
-           f"| Composé le | {doc['composed_at'][:19].replace('T', ' ')} |", "",
-           "## Les chiffres", "", f"T0 = **{bs.hms(bs.epoch(doc['t0']))}** (`attack_time` du run).", "",
-           "| Chiffre | Heure | Depuis T0 | Source |", "|---|---|---|---|"]
+           f"| Technique | {doc['technique'] or '?'} ({doc['scenario'] or '?'}), result `{doc['result'] or '?'}` |",
+           f"| Generated at | {doc['composed_at'][:19].replace('T', ' ')} UTC |", "",
+           "## Measurements", "", f"T0 = **{bs.hms(bs.epoch(doc['t0']))}** (the run's `attack_time`).", "",
+           "| Measurement | Time | Since T0 | Source |", "|---|---|---|---|"]
     for f in doc["figures"]:
         hour = _span(f["at"], f["end"], f["tenth"]) if f["end"] else bs.hms(bs.epoch(f["at"]), f["tenth"])
         since = bs.since_t0(f["since_t0_s"]) if f["since_t0_s"] is not None else "—"
@@ -360,31 +374,31 @@ def markdown(doc: dict) -> str:
         out.append(f"| {f['label']} | {hour} | {since} | {f['source']} |")
     rt = doc.get("restore_time")
     if rt:
-        out += ["", "**Le `restore_time` s'écrit en deux nombres, chacun avec sa cause** :",
-                f"- le job : **{bs.duration(rt['job_s'])}** ;"]
+        out += ["", "**The `restore_time` has two parts**",
+                f"- Job: **{bs.duration(rt['job_s'])}**."]
         if rt.get("start_s") is not None:
-            held = ", retenu par la quarantaine jusqu'à la levée" if rt["held_by_quarantine"] else ""
-            out.append(f"- le démarrage : **{bs.duration(rt['start_s'])}**{held}.")
+            held = ", held by quarantine until isolation was lifted" if rt["held_by_quarantine"] else ""
+            out.append(f"- Startup: **{bs.duration(rt['start_s'])}**{held}.")
         else:
-            out.append("- le démarrage : sa fin ne se lit pas au journal d'activité.")
-    out += ["", "## La chronologie", "", "| Heure | Ce qui se passe |", "|---|---|"]
+            out.append("- Startup: no completion time in the activity log.")
+    out += ["", "## Timeline", "", "| Time | Event |", "|---|---|"]
     for x in doc["timeline"]:
         out.append(f"| {_span(x['at'], x['end'])} | {x['what']} |")
-    out += ["", "## Les Run Command de la cible", "", "| # | Appelant | Début → fin | Statut | Durée | Ce que c'est |",
+    out += ["", "## Run Command on the target", "", "| # | Caller | Start → end | Status | Duration | Purpose |",
             "|---|---|---|---|---|---|"]
     for r in doc["run_commands"]:
         status = r["status"] + (f" (`{r['sub_status']}`)" if r["sub_status"] else "")
         out.append(f"| {r['n']} | {bs.ROLE_NAMES.get(r['caller'], r['caller'])} | {_span(r['start'], r['end'])} | {status} "
                    f"| {bs.duration(r['duration_s'])} | {r['what']} |")
     if not doc["run_commands"]:
-        out.append("| — | — | — | — | — | aucune Run Command lue sur la cible |")
-    out += ["", "## Les jobs du coffre", "", "| Opération | Début → fin | Statut | Durée |", "|---|---|---|---|"]
+        out.append("| — | — | — | — | — | No Run Command found on the target |")
+    out += ["", "## Vault jobs", "", "| Operation | Start → end | Status | Duration |", "|---|---|---|---|"]
     for j in doc["jobs"]:
         out.append(f"| {j['operation']} | {_span(j['start'], j['end'])} | {j['status']} | {bs.duration(j['duration_s'])} |")
     if not doc["jobs"]:
-        out.append("| — | — | — | aucun job lu |")
+        out.append("| — | — | — | No jobs found |")
     if doc["gaps"]:
-        out += ["", "## Ce qui n'a pas pu être lu", ""] + [f"- {g}" for g in doc["gaps"]]
+        out += ["", "## Unreadable or missing evidence", ""] + [f"- {g}" for g in doc["gaps"]]
     return "\n".join(bs.scrub(x) for x in out) + "\n"
 
 
@@ -454,8 +468,8 @@ def after(h0: dict, since: float | None) -> dict:
 
 
 # What each wait follows, its bound, and what it is said to be.
-WAITS = {"cycle": (cycle_written, CYCLE_WAIT_S, "le cycle du run"),
-         "lift": (lift_seen, LIFT_WAIT_S, "la levée de la cible")}
+WAITS = {"cycle": (cycle_written, CYCLE_WAIT_S, "the run cycle"),
+         "lift": (lift_seen, LIFT_WAIT_S, "the target's isolation lift")}
 
 
 def await_h0(read, ready, max_s: float, what: str, *, poll_s: float = POLL_S, sleep=time.sleep,
@@ -470,8 +484,10 @@ def await_h0(read, ready, max_s: float, what: str, *, poll_s: float = POLL_S, sl
     h0 = read(None)
     if ready(h0):
         return h0, []
-    say(f"… {what} n'est pas encore écrit sur Imladris : relu toutes les {int(poll_s)} s, "
-        f"{int(max_s // 60)} min au plus, puis le rapport se compose (Ctrl-C : tout de suite)")
+    say((
+        f"… Imladris has yet to record {what}. Checking every {int(poll_s)} s for up to {int(max_s // 60)} min, then generating the report "
+        f"(Ctrl-C to generate immediately)"
+    ))
     failed, ended = 0, "bound"
     while True:
         left = max_s - (clock() - start)
@@ -494,12 +510,11 @@ def await_h0(read, ready, max_s: float, what: str, *, poll_s: float = POLL_S, sl
             break
     waited = bs.duration(clock() - start)
     if ended == "ready":
-        say(f"✓ {what} lu après {waited}")
+        say(f"✓ Read {what} after {waited}")
         return h0, []
-    why = "attente interrompue" if ended == "interrupted" else f"attendu {waited}, la borne"
-    more = f", {failed} relecture(s) d'Imladris échouée(s)" if failed else ""
-    return h0, [f"{what} : pas encore écrit sur Imladris ({why}{more}) — `make bench-report RUN=<run_id>` "
-                "le relira plus tard"]
+    why = "wait interrupted" if ended == "interrupted" else f"reached the {waited} time limit"
+    more = f", {failed} failed Imladris read(s)" if failed else ""
+    return h0, [f"Imladris has yet to record {what} ({why}{more}) — run `make bench-report RUN=<run_id>` to check later"]
 
 
 def gather(run_id: str, target: str, env: dict, config: str, now, wait: str = "", *, sleep=time.sleep,
@@ -514,8 +529,10 @@ def gather(run_id: str, target: str, env: dict, config: str, now, wait: str = ""
     gaps: list[str] = []
     known = bs.run(["make", "-s", "--no-print-directory", "imladris-known"], timeout=60)
     if not known.ok:
-        raise RuntimeError("la clé d'hôte d'Imladris n'est pas vérifiée par son empreinte (HOST_SSH_FINGERPRINT, "
-                           f"make imladris-known : {known.first_error()}) : rien n'est envoyé")
+        raise RuntimeError((
+            f"The Imladris host key has not been verified by fingerprint (HOST_SSH_FINGERPRINT,"
+            f" make imladris-known: {known.first_error()}): nothing sent"
+        ))
 
     def read(budget: float | None = None) -> dict:
         return after(bs.read_h0("report", target, run_id, env=env, budget=budget), since)
@@ -533,7 +550,7 @@ def gather(run_id: str, target: str, env: dict, config: str, now, wait: str = ""
     try:
         _azure(target, t0, config, now, gaps, got)
     except KeyboardInterrupt:
-        gaps.append("les lectures d'Azure : interrompues (Ctrl-C) — ce qui suit n'est pas lu")
+        gaps.append("Azure reads interrupted (Ctrl-C) — remaining reads skipped")
     return h0, got["events"], got["jobs"], got["view"], gaps, [_name(n) for n in got["nics"]], now
 
 
@@ -541,7 +558,7 @@ def _azure(target: str, t0: float, config: str, now: datetime, gaps: list[str], 
     """Azure's reads, under the operator's az login, each kept in `got` as soon as it is read."""
     hits = bs.locate_vm(target)
     if len(hits) != 1:
-        gaps.append(f"{len(hits)} VM nommée(s) {target} : le journal d'activité, le coffre et la vue d'instance ne sont pas lus")
+        gaps.append(f"Found {len(hits)} VM(s) named {target}: activity log, vault and instance view skipped")
         return
     rg, vm_id = hits[0]["rg"], hits[0]["id"]
     start = datetime.fromtimestamp(t0 - BEFORE_T0_S, timezone.utc)
@@ -550,7 +567,7 @@ def _azure(target: str, t0: float, config: str, now: datetime, gaps: list[str], 
         nic_ids = [str(n) for n in bs.az_json(["vm", "show", "--ids", vm_id, "--query",
                                                "networkProfile.networkInterfaces[].id"]) or []]
     except RuntimeError as e:
-        gaps.append(f"les cartes réseau de la cible : illisibles ({e})")
+        gaps.append(f"Target NICs: unreadable ({e})")
     got["nics"] = nic_ids
     # The target's own resources, each read apart (the VM, its NICs): never the whole group.
     events: list = got["events"]
@@ -561,30 +578,29 @@ def _azure(target: str, t0: float, config: str, now: datetime, gaps: list[str], 
                               "--end-time", now.strftime("%Y-%m-%dT%H:%M:%SZ"), "--max-events", str(MAX_EVENTS)],
                              timeout=300) or []
         except RuntimeError as e:
-            gaps.append(f"le journal d'activité de {_name(rid)} : illisible ({e})")
+            gaps.append(f"Activity log for {_name(rid)}: unreadable ({e})")
             continue
         if len(read) >= MAX_EVENTS:
-            gaps.append(f"le journal d'activité de {_name(rid)} : {MAX_EVENTS} événements lus, le plafond — la suite "
-                        "n'est pas lue, la chronologie peut être coupée")
+            gaps.append(f"Activity log for {_name(rid)}: reached the {MAX_EVENTS}-event limit. The timeline may be incomplete")
         events += read
     try:
         vault, vault_rg, _ = bs.local_vault(config)
     except Exception as e:  # noqa: BLE001 — its message may repeat the file's values: only its type
         vault, vault_rg = "", ""
-        gaps.append(f"la configuration du poste : illisible ({type(e).__name__}) — les jobs du coffre ne sont pas lus")
+        gaps.append(f"Workstation config: unreadable ({type(e).__name__}). Vault jobs skipped")
     if vault:
         try:
             got["jobs"] = bs.az_json(["backup", "job", "list", "-g", vault_rg or rg, "-v", vault,
                                       "--start-date", (start - timedelta(days=1)).strftime("%d-%m-%Y"),
                                       "--end-date", job_end_date(now)]) or []
         except RuntimeError as e:
-            gaps.append(f"les jobs du coffre : illisibles ({e})")
-    elif not any(g.startswith("la configuration du poste") for g in gaps):
-        gaps.append("les jobs du coffre : aucun coffre dans la configuration du poste")
+            gaps.append(f"Vault jobs: unreadable ({e})")
+    elif not any(g.startswith("Workstation config") for g in gaps):
+        gaps.append("Vault jobs: no vault in the workstation config")
     try:
         got["view"] = bs.az_json(["vm", "get-instance-view", "-g", rg, "-n", target])
     except RuntimeError as e:
-        gaps.append(f"la vue d'instance : illisible ({e})")
+        gaps.append(f"Instance view: unreadable ({e})")
 
 
 def main(argv: list[str] | None = None, env: dict | None = None, now: datetime | None = None, *,
@@ -602,14 +618,14 @@ def main(argv: list[str] | None = None, env: dict | None = None, now: datetime |
     args = p.parse_args(argv)
     run_id, target = args.run.strip(), args.target.strip().lower()
     if not bs.RUN_ID.fullmatch(run_id):
-        print("RUN=<run_id> exigé : celui que donne Orodruin (« Run: … »)", file=sys.stderr)
+        print("RUN=<run_id> required: use the ID printed by Orodruin (“Run: …”)", file=sys.stderr)
         return 2
     if not bs.VM_NAME.fullmatch(target):
-        print("TARGET invalide : le nom d'une VM du banc", file=sys.stderr)
+        print("Invalid TARGET: enter the name of a bench VM", file=sys.stderr)
         return 2
     since = bs.epoch(args.since) if args.since else None
     if args.since and since is None:
-        print("--since : un instant ISO 8601 (le début du restore)", file=sys.stderr)
+        print("--since: use an ISO 8601 timestamp (restore start)", file=sys.stderr)
         return 2
     try:
         h0, events, jobs, view, gaps, nics, now = gather(
@@ -623,11 +639,13 @@ def main(argv: list[str] | None = None, env: dict | None = None, now: datetime |
         return 1
     except KeyboardInterrupt:
         # Before anything was read of Imladris (its host key, its first read): nothing to compose.
-        print(f"✗ interrompu (Ctrl-C) avant toute lecture d'Imladris : rien n'est composé — make bench-report "
-              f"RUN={run_id} le compose", file=sys.stderr)
+        print((
+            f"✗ Interrupted (Ctrl-C) before reading Imladris. Run make bench-report RUN={run_id} to generate the "
+            f"report"
+        ), file=sys.stderr)
         return INTERRUPTED
     except Exception as e:  # noqa: BLE001 — never a Python trace, never an unmasked word
-        print(f"✗ le rapport n'a pas pu être composé ({type(e).__name__}: {bs.scrub(str(e))[:300]})", file=sys.stderr)
+        print(f"✗ Could not generate the report ({type(e).__name__}: {bs.scrub(str(e))[:300]})", file=sys.stderr)
         return 1
     # The JSON and the Markdown side by side, never one over the other (OUT=x.md included).
     base = Path(args.out) if args.out else bs.REPO / "runs" / "bench" / f"{run_id}.json"
@@ -636,7 +654,7 @@ def main(argv: list[str] | None = None, env: dict | None = None, now: datetime |
     out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     md.write_text(text, encoding="utf-8")
     print(text)
-    print(f"→ {out} et {md.name}", file=sys.stderr)
+    print(f"→ {out} and {md.name}", file=sys.stderr)
     return 0
 
 

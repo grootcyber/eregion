@@ -195,7 +195,7 @@ elif cmd == "compose":
 # little as 14 ms apart (measured: the fake switch is quick). That clock can be set back (WSL2
 # does it, about 65 ms every 30 s, measured), and the kernel stamps a file with its coarse clock
 # (up to 25 ms behind time.time(), measured): the beat, written after the switch, read as from
-# before it — « la watch n'a pas battu depuis la bascule », H0 sent back. H1d (#549): the health
+# before it — “No watch heartbeat since the switch”, H0 sent back. H1d (#549): the health
 # now asks another beat than the one there once the switch has returned (its inode, its mtime in
 # ns), and no longer reads the wall clock for it; the clock stays, for `since` (the journals
 # read) and for the tests that set it back on purpose (FAKE_CLOCK_BACK_S). The fake watch beats
@@ -426,10 +426,10 @@ def test_origin_is_pointed_at_the_current_name_before_the_fetch_said_once(h0):
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
     assert _git(h0.vm, h0.env, "remote", "get-url", "origin") == str(h0.origin)
-    assert f"origin du dépôt d'Imladris : {former} → {h0.origin}" in res.stdout
+    assert f"Imladris repository origin: {former} → {h0.origin}" in res.stdout
     assert h0.running() == {"v0.4.0"} and h0.head() == h0.commits["c2"]
     titles = _titles(h0)
-    assert titles[0] == "ℹ️ L'origin du dépôt d'Imladris vise le nom actuel du dépôt" and not _alerts(h0)
+    assert titles[0] == "ℹ️ The Imladris repository origin points to the current repository name" and not _alerts(h0)
     assert [t.split(" ")[0] for t in titles[1:]] == ["🚀", "✅"]
     h0.fake.requests.clear()
     h0.publish("v0.4.0")
@@ -453,16 +453,16 @@ def test_what_runs_already_does_nothing(h0):
 
 
 def test_an_older_release_is_refused_said_once_and_never_deployed(h0):
-    """SEC12: an older release made « latest » (by whoever can publish one) never takes H0 back:
+    """SEC12: an older release made “latest” (by whoever can publish one) never takes H0 back:
     refused, said with the mention, the way back named; not tried again."""
     assert h0.run().returncode == 0
     h0.fake.requests.clear()
     h0.publish("v0.3.1")
     res = h0.run()
-    assert res.returncode == 1 and "plus ancienne" in res.stdout
+    assert res.returncode == 1 and "older" in res.stdout
     assert h0.running() == {"v0.4.0"} and h0.head() == h0.commits["c2"]
     said = _alerts(h0)[0]["embeds"][0]["description"]
-    assert "v0.3.1 est plus ancienne que v0.4.0" in said and "make imladris-cd-rollback TAG=v0.3.1" in said
+    assert "v0.3.1 is older than v0.4.0" in said and "make imladris-cd-rollback TAG=v0.3.1" in said
     assert h0.outcome("v0.3.1") == "refused"
     assert h0.run().returncode == 0 and len(h0.posts()) == 1              # said once
     assert h0.running() == {"v0.4.0"}
@@ -486,18 +486,18 @@ def test_a_lower_version_on_a_newer_commit_is_refused(h0):
     assert h0.run().returncode == 0
     _on_main(h0, "c3", "v0.2.0")
     assert h0.run().returncode == 1 and h0.running() == {"v0.4.0"}
-    assert "v0.2.0 est plus ancienne que v0.4.0" in _alerts(h0)[-1]["embeds"][0]["description"]
+    assert "v0.2.0 is older than v0.4.0" in _alerts(h0)[-1]["embeds"][0]["description"]
 
 
 def test_a_higher_version_on_an_older_commit_is_refused(h0):
-    """SEC12: a « newer » release whose commit precedes what runs is older code: refused."""
+    """SEC12: a “newer” release whose commit precedes what runs is older code: refused."""
     assert h0.run().returncode == 0
     work = h0.tmp / "work"
     _git(work, h0.env, "tag", "v0.5.0", h0.commits["c1"])
     _git(work, h0.env, "push", "-q", "origin", "--tags")
     h0.publish("v0.5.0")
     assert h0.run().returncode == 1 and h0.running() == {"v0.4.0"}
-    assert "précède v0.4.0, qui tourne" in _alerts(h0)[-1]["embeds"][0]["description"]
+    assert "predates v0.4.0, currently running" in _alerts(h0)[-1]["embeds"][0]["description"]
 
 
 def _published_back(h0):
@@ -516,7 +516,7 @@ def test_the_way_back_asked_on_h0_is_verified_deployed_and_the_release_left_stay
     assert h0.running() == {"v0.3.1"} and h0.head() == h0.commits["c1"]
     assert h0.outcome("v0.3.1") == "deployed" and h0.outcome("v0.4.0") == "rolled back"
     start = next(p for p in h0.posts() if p["embeds"][0]["title"].startswith("🚀"))
-    assert "retour arrière demandé sur Imladris : v0.4.0 → v0.3.1" in start["embeds"][0]["description"]
+    assert "Rollback requested on Imladris: v0.4.0 → v0.3.1" in start["embeds"][0]["description"]
     assert [c[0] for c in h0.sig.calls()].count("verify") >= 2       # verified as any release
     # The timer's next pass: the latest release is still v0.4.0 — left behind, never taken up.
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"}
@@ -528,7 +528,7 @@ def test_a_way_back_to_a_release_not_published_moves_nothing(h0):
     assert h0.run().returncode == 0
     h0.image("c1", "v0.3.1")                    # the image is there, the release is not (a draft: 404)
     res = h0.run("rollback", "v0.3.1")
-    assert res.returncode == 1 and "aucune release publiée sous v0.3.1" in res.stdout
+    assert res.returncode == 1 and "No published release for v0.3.1" in res.stdout
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
 
 
@@ -540,7 +540,7 @@ def test_a_way_back_to_a_pre_release_moves_nothing(h0, flags):
     h0.image("c1", "v0.3.1")
     h0.fake.gh["releases"]["v0.3.1"] = {"tag_name": "v0.3.1", "html_url": "", **flags}
     res = h0.run("rollback", "v0.3.1")
-    assert res.returncode == 1 and "pré-version" in res.stdout
+    assert res.returncode == 1 and "prerelease" in res.stdout
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
 
 
@@ -577,7 +577,7 @@ def test_a_cut_way_back_taken_up_leaves_the_release_behind(h0):
 def test_the_tag_rule_seen_is_said_with_the_start(h0):
     assert h0.run().returncode == 0
     start = next(p for p in h0.posts() if p["embeds"][0]["title"].startswith("🚀"))
-    assert "🔒 v0.4.0 réservé par la règle « tags v\\* »" in start["embeds"][0]["description"]   # escaped
+    assert "🔒 v0.4.0 protected by rule “tags v\\*”" in start["embeds"][0]["description"]   # escaped
     assert not _alerts(h0)
 
 
@@ -588,8 +588,8 @@ def test_a_missing_tag_rule_refuses_the_release_said_with_the_mention_once(h0):
     res = h0.run()
     assert res.returncode == 1 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "refused"
     (said,) = _alerts(h0)
-    assert said["embeds"][0]["title"].startswith("⛔ v0.4.0 refusée")
-    assert "aucune règle active du dépôt ne réserve son tag" in said["embeds"][0]["description"]
+    assert said["embeds"][0]["title"].startswith("⛔ v0.4.0 rejected")
+    assert "No active repository rule protects its tag" in said["embeds"][0]["description"]
     assert "Settings → Rules" in said["embeds"][0]["description"]
     assert not any(c.startswith(("pull", "tag ")) for c in h0.calls())          # nothing pulled, nothing moved
     assert h0.run().returncode == 0 and len(h0.posts()) == 1                  # said once, not tried again
@@ -602,7 +602,7 @@ def test_a_tag_rule_that_cannot_be_read_holds_the_release_said_once_then_deploys
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"}
     assert h0.outcome("v0.4.0") is None
     (said,) = _alerts(h0)
-    assert "retenue : la règle des tags n'a pas pu être lue" in said["embeds"][0]["title"]
+    assert "waiting: its tag rule could not be read" in said["embeds"][0]["title"]
     assert h0.run().returncode == 0 and len(_alerts(h0)) == 1                 # said once
     h0.fake.gh["rulesets"] = [_ruleset(name="tags v*")]
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
@@ -611,21 +611,21 @@ def test_a_tag_rule_that_cannot_be_read_holds_the_release_said_once_then_deploys
 def test_check_refuses_a_missing_tag_rule(h0):
     h0.fake.gh["rulesets"] = []
     assert h0.run("check").returncode == 1
-    assert any(t.startswith("⛔ À blanc : v0.4.0 serait refusée") for t in _titles(h0)) and not _alerts(h0)
+    assert any(t.startswith("⛔ Dry run: v0.4.0 would be rejected") for t in _titles(h0)) and not _alerts(h0)
 
 
 # ── SEC-G (audit of 13/11, V-07, V-38): the tag v<semver>, its rule, the API's commit ───────────────────
 
 @pytest.mark.parametrize("tag", ["0.4.1", "release-0.4.1", "v0.4.1-rc1", "v00.4.1", "V0.4.1"])
 def test_a_release_whose_tag_is_not_v_semver_is_refused_before_anything_is_fetched(h0, tag):
-    """« 0.4.1 » without its « v »: no rule reserves it (the rule of the tags holds v*), and its version
+    """“0.4.1” without its “v”: no rule reserves it (the rule of the tags holds v*), and its version
     used to pass the floor. Refused with the mention, remembered — nothing fetched, nothing pulled."""
     _on_main(h0, "c3", tag)
     fetched = h0.fake.requests[:]
     res = h0.run()
     assert res.returncode == 1 and h0.running() == {"v0.3.1"} and h0.outcome(tag) == "refused"
     (said,) = _alerts(h0)
-    assert "n'est pas de la forme v<majeur>.<mineur>.<correctif>" in said["embeds"][0]["description"]
+    assert "does not match v<major>.<minor>.<patch>" in said["embeds"][0]["description"]
     asked = [r["path"] for r in h0.fake.requests[len(fetched):]]
     assert not any("/check-runs" in a or "/registry" in a for a in asked) and not h0.sig.calls()
     assert h0.head() == h0.commits["c1"]
@@ -649,13 +649,13 @@ def test_a_way_back_to_a_tag_no_rule_reserves_is_refused(h0):
                                                                 "exclude": ["refs/tags/v0.3.*"]}})]
     res = h0.run("rollback", "v0.3.1")
     assert res.returncode == 1 and h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
-    assert "aucune règle active du dépôt ne réserve son tag" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "No active repository rule protects its tag" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 def test_a_way_back_to_a_tag_not_v_semver_is_refused_as_unreadable(h0):
     assert h0.run().returncode == 0
     res = h0.run("rollback", "0.3.1")
-    assert res.returncode == 2 and "v<majeur>.<mineur>.<correctif>" in res.stdout and h0.running() == {"v0.4.0"}
+    assert res.returncode == 2 and "v<major>.<minor>.<patch>" in res.stdout and h0.running() == {"v0.4.0"}
 
 
 def test_a_tag_whose_commit_the_api_names_otherwise_is_refused(h0):
@@ -665,7 +665,7 @@ def test_a_tag_whose_commit_the_api_names_otherwise_is_refused(h0):
     res = h0.run()
     assert res.returncode == 1 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "refused"
     said = _alerts(h0)[0]["embeds"][0]["description"]
-    assert f"son tag désigne {h0.commits['c1'][:12]} sur l'API du dépôt" in said and not h0.sig.calls()
+    assert f"Its tag points to {h0.commits['c1'][:12]} on the repository API" in said and not h0.sig.calls()
 
 
 def test_a_tag_the_api_does_not_find_yet_waits_then_deploys(h0):
@@ -674,7 +674,7 @@ def test_a_tag_the_api_does_not_find_yet_waits_then_deploys(h0):
     real = h0.fake.tag_resolver
     h0.fake.tag_resolver = lambda tag: None
     res = h0.run()
-    assert res.returncode == 0 and "ne se lit pas encore sur l'API du dépôt" in res.stdout
+    assert res.returncode == 0 and "cannot read its tag from the repository API yet" in res.stdout
     assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None and not h0.posts() and not h0.sig.calls()
     h0.fake.tag_resolver = real
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
@@ -697,7 +697,7 @@ def test_an_api_answer_that_names_no_commit_is_refused(h0, obj, objects):
     h0.fake.gh["tag_refs"]["v0.4.0"] = obj
     h0.fake.gh["tag_objects"].update(objects)
     assert h0.run().returncode == 1 and h0.outcome("v0.4.0") == "refused"
-    assert "ne se lit pas sur l'API du dépôt" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "from the repository API" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 def test_an_annotated_tag_is_followed_to_its_commit_on_the_api(h0):
@@ -753,7 +753,7 @@ def test_a_tag_rule_unreadable_on_the_way_is_unknown_never_an_error(agent, monke
     def github(path):
         raise agent.Quiet("GitHub API: HTTP 403")
     monkeypatch.setattr(agent, "github", github)
-    assert agent.tag_rule("v0.4.10") == ("unknown", "les règles du dépôt ne se lisent pas (GitHub API: HTTP 403)")
+    assert agent.tag_rule("v0.4.10") == ("unknown", "Cannot read repository rules (GitHub API: HTTP 403)")
 
 
 @pytest.mark.parametrize("tag, running, older", [
@@ -781,7 +781,7 @@ def test_the_floor_is_the_highest_version_deployed_whatever_runs(agent, monkeypa
 def test_a_commit_before_the_floors_is_older(agent, monkeypatch):
     monkeypatch.setattr(agent, "ancestry", lambda a, b: b == "e")
     why, readable = agent.older("v0.5.0", "c", "v0.3.1", "d", {"tag": "v0.4.0", "commit": "e"})
-    assert readable and "précède v0.4.0, déjà déployée sur Imladris" in why
+    assert readable and "predates v0.4.0, already deployed on Imladris" in why
 
 
 def test_an_order_git_cannot_read_is_refused_never_taken_for_newer(agent, monkeypatch):
@@ -789,9 +789,9 @@ def test_an_order_git_cannot_read_is_refused_never_taken_for_newer(agent, monkey
     monkeypatch.setattr(agent, "git", lambda *a, **k: subprocess.CompletedProcess(a, 128, "", "fatal"))
     assert agent.ancestry("c", "d") is None
     why, readable = agent.older("v0.5.0", "c", "v0.4.0", "d")
-    assert not readable and "ne se lit pas" in why
+    assert not readable and "Cannot order" in why
     monkeypatch.setattr(agent, "is_ancestor", lambda a, b: True)
-    with pytest.raises(agent.Refused, match="ne se lit pas"):
+    with pytest.raises(agent.Refused, match="Cannot order"):
         agent.verify("v0.5.0", "c", "d", {"outcomes": {}, "said": {}}, "v0.4.0", back_to="v0.5.0")
 
 
@@ -828,7 +828,7 @@ def test_under_the_floor_is_refused_though_what_runs_is_older(h0):
     _git(work, h0.env, "push", "-q", "origin", "--tags")
     h0.publish("v0.3.2")
     assert h0.run().returncode == 1 and h0.running() == {"v0.3.1"}
-    assert "plus ancienne que v0.4.0, déjà déployée sur Imladris" in _alerts(h0)[-1]["embeds"][0]["description"]
+    assert "older than v0.4.0, already deployed on Imladris" in _alerts(h0)[-1]["embeds"][0]["description"]
 
 
 def test_what_runs_unreadable_is_refused_never_taken_for_older_than_anything(h0):
@@ -836,7 +836,7 @@ def test_what_runs_unreadable_is_refused_never_taken_for_older_than_anything(h0)
     state["containers"].pop("eregion-watch")
     h0.state.write_text(json.dumps(state))
     assert h0.run().returncode == 1 and h0.outcome("v0.4.0") == "refused"
-    assert "ne se lit pas" in _alerts(h0)[-1]["embeds"][0]["description"]
+    assert "Cannot identify what is running" in _alerts(h0)[-1]["embeds"][0]["description"]
     assert not any(c.startswith("pull") for c in h0.calls())
 
 
@@ -847,7 +847,7 @@ def test_a_tag_off_main_is_refused_said_and_not_tried_again(h0):
     assert h0.run().returncode == 1
     assert not any(c.startswith("build") for c in h0.calls())
     (alert,) = _alerts(h0)
-    assert "pas sur main" in alert["embeds"][0]["description"] and "flags" not in alert
+    assert "tag is outside main" in alert["embeds"][0]["description"] and "flags" not in alert
     assert h0.outcome("v0.9.9") == "refused"
     h0.log.write_text("")
     assert h0.run().returncode == 0 and len(h0.posts()) == 1 and not any(c.startswith("build") for c in h0.calls())
@@ -887,7 +887,7 @@ def test_a_required_check_red_or_cancelled_is_refused(h0, name, conclusion):
     assert h0.run().returncode == 1
     _nothing_moved(h0)
     desc = _alerts(h0)[0]["embeds"][0]["description"]
-    assert "CI rouge" in desc and name in desc and h0.outcome("v0.4.0") == "refused"
+    assert "Required CI check failed" in desc and name in desc and h0.outcome("v0.4.0") == "refused"
 
 
 @pytest.mark.parametrize("macos", [_check(MACOS, "cancelled"), _check(MACOS, status="queued"),
@@ -899,14 +899,14 @@ def test_macos_cancelled_or_queued_without_a_runner_never_holds_a_release(h0, ma
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed" and not _alerts(h0)
-    told = [p for p in h0.posts() if "non requis" in p["embeds"][0]["title"]]
+    told = [p for p in h0.posts() if "non-required" in p["embeds"][0]["title"]]
     if macos["status"] == "queued":       # still running: never waited for, nothing to say
         assert told == []
     else:
         (post,) = told
-        assert MACOS in post["embeds"][0]["description"] and "sans retenir Imladris" in post["embeds"][0]["description"]
+        assert MACOS in post["embeds"][0]["description"] and "informational" in post["embeds"][0]["description"]
         assert post.get("content") != "<@42>"
-    assert f"« {MACOS} »" in res.stdout and "ne sont que dits" in res.stdout
+    assert f"“{MACOS}”" in res.stdout and "Informational" in res.stdout
 
 
 def test_a_check_not_required_red_is_said_once_per_tag_never_holding_h0(h0):
@@ -916,12 +916,12 @@ def test_a_check_not_required_red_is_said_once_per_tag_never_holding_h0(h0):
     assert h0.run().returncode == 0 and h0.run().returncode == 0
     assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None
     titles = _titles(h0)
-    assert titles == ["⚠️ v0.4.0 : 2 check(s) non requis en échec", "⏳ v0.4.0 attend sa CI"]
+    assert titles == ["⚠️ v0.4.0: 2 non-required check(s) failed", "⏳ v0.4.0 is waiting for CI"]
     desc = h0.posts()[0]["embeds"][0]["description"]
     assert "dependency advisories" in desc and "core alone" in desc and "notify" not in desc
     _checks(h0, _check("dependency advisories", "failure"), _check("core alone", "cancelled"))
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
-    assert sum("non requis" in t for t in _titles(h0)) == 1 and not _alerts(h0)
+    assert sum("non-required" in t for t in _titles(h0)) == 1 and not _alerts(h0)
 
 
 def test_a_check_name_is_said_without_a_mention_a_link_or_markdown(h0):
@@ -929,12 +929,12 @@ def test_a_check_name_is_said_without_a_mention_a_link_or_markdown(h0):
     _checks(h0, _check("x <@42> @everyone [a](https://example.invalid) **b** `c`", "failure"),
             _check("see https://evil.example/login", "failure"), _check("on evil.example.org/x:y", "cancelled"))
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
-    (post,) = [p for p in h0.posts() if "non requis" in p["embeds"][0]["title"]]
+    (post,) = [p for p in h0.posts() if "non-required" in p["embeds"][0]["title"]]
     desc = post["embeds"][0]["description"]
     names = desc.rsplit(", sur ", 1)[0]                     # the names said; the CD's own words after
     assert not any(c in names for c in "<@[]*`:/") and not _alerts(h0)
     assert "https://" not in desc and "example.invalid" not in desc and "evil.example" not in desc
-    assert desc.count("‹url›") == 2 and "‹hôte›" in desc and "3 check(s)" in post["embeds"][0]["title"]
+    assert desc.count("‹url›") == 2 and "‹host›" in desc and "3 non-required check(s)" in post["embeds"][0]["title"]
 
 
 def test_a_required_check_completed_without_a_green_conclusion_is_refused_never_taken_for_green(h0):
@@ -946,7 +946,7 @@ def test_a_required_check_completed_without_a_green_conclusion_is_refused_never_
         h0.fake.gh["checks"][h0.commits["c2"]][4]["conclusion"] = conclusion
         assert h0.run().returncode == 1, conclusion
         _nothing_moved(h0)
-        assert "sans conclusion verte" in _refusal(h0)[1] and "image (glorfindel)" in _refusal(h0)[1]
+        assert "without a passing conclusion" in _refusal(h0)[1] and "image (glorfindel)" in _refusal(h0)[1]
 
 
 @pytest.mark.parametrize("twice, refused", [
@@ -960,9 +960,9 @@ def test_a_required_check_listed_twice_holds_on_its_worst_run(h0, twice, refused
     res = h0.run()
     assert h0.running() == {"v0.3.1"}
     if refused:
-        assert res.returncode == 1 and "CI rouge" in _refusal(h0)[1]
+        assert res.returncode == 1 and "Required CI check failed" in _refusal(h0)[1]
     else:
-        assert res.returncode == 0 and h0.outcome("v0.4.0") is None and _titles(h0) == ["⏳ v0.4.0 attend sa CI"]
+        assert res.returncode == 0 and h0.outcome("v0.4.0") is None and _titles(h0) == ["⏳ v0.4.0 is waiting for CI"]
 
 
 def test_another_apps_green_never_stands_for_a_required_job_its_red_still_holds(h0):
@@ -971,13 +971,13 @@ def test_another_apps_green_never_stands_for_a_required_job_its_red_still_holds(
     name = "terraform test (mock providers)"
     _checks(h0, _check(name, app="some-app"), **{name: None})
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"}
-    assert _titles(h0) == [f"⏳ v0.4.0 attend sa CI requise (« {name} »)"]
+    assert _titles(h0) == [f"⏳ v0.4.0 is waiting for required CI (“{name}”)"]
     _checks(h0, _check(name, app=None), **{name: None})            # no app said: not GitHub Actions
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None
     _checks(h0, _check(name, status="in_progress", app="some-app"))
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None
     _checks(h0, _check(name, "failure", app="some-app"))
-    assert h0.run().returncode == 1 and "CI rouge" in _refusal(h0)[1]
+    assert h0.run().returncode == 1 and "Required CI check failed" in _refusal(h0)[1]
     _nothing_moved(h0)
 
 
@@ -1010,7 +1010,7 @@ def test_a_required_check_still_running_is_waited_for_said_once(h0):
         (h0.cd / "state.json").unlink(missing_ok=True)
         _checks(h0, **{name: "in_progress"})
         assert h0.run().returncode == 0 and h0.run().returncode == 0
-        assert h0.running() == {"v0.3.1"} and _titles(h0) == ["⏳ v0.4.0 attend sa CI"], name
+        assert h0.running() == {"v0.3.1"} and _titles(h0) == ["⏳ v0.4.0 is waiting for CI"], name
         assert name in h0.posts()[0]["embeds"][0]["description"]
 
 
@@ -1024,14 +1024,14 @@ def test_a_check_not_required_still_running_never_delays_the_release(h0):
 def test_a_required_check_absent_is_waited_for_an_hour_then_refused(h0, name):
     _checks(h0, _check(MACOS), **{name: None})
     assert h0.run().returncode == 0 and h0.outcome("v0.4.0") is None
-    assert _titles(h0) == [f"⏳ v0.4.0 attend sa CI requise (« {name} »)"]
+    assert _titles(h0) == [f"⏳ v0.4.0 is waiting for required CI (“{name}”)"]
     state = json.loads((h0.cd / "state.json").read_text())
     assert state["waits"] == {f"v0.4.0 {name}": 1}
     state["waits"][f"v0.4.0 {name}"] = 12
     (h0.cd / "state.json").write_text(json.dumps(state))
     assert h0.run().returncode == 1 and h0.outcome("v0.4.0") == "refused"
     _nothing_moved(h0)
-    assert f"le check requis « {name} » n'a pas tourné" in _refusal(h0)[1]
+    assert f"Required check “{name}” did not run" in _refusal(h0)[1]
 
 
 @pytest.mark.parametrize("neighbour, target", [
@@ -1044,7 +1044,7 @@ def test_a_check_with_a_neighbouring_name_never_passes_for_a_required_one(h0, ne
     is absent, is waited for; red, it is only said."""
     _checks(h0, _check(neighbour), **{target: None})
     assert h0.run().returncode == 0 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") is None
-    assert _titles(h0)[0].startswith("⏳ v0.4.0 attend")
+    assert _titles(h0)[0].startswith("⏳ v0.4.0 is waiting")
     h0.fake.requests.clear()
     _checks(h0, _check(neighbour, "failure"))
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"} and not _alerts(h0)
@@ -1052,7 +1052,7 @@ def test_a_check_with_a_neighbouring_name_never_passes_for_a_required_one(h0, ne
 
 def test_the_required_checks_are_the_ones_docs_sessions_lists():
     """REQUIRED_CHECKS, a constant of the installed agent, equal to the rule of main as
-    docs/sessions.md lists it (« Les règles du dépôt », Require status checks to pass)."""
+    docs/sessions.md lists it (“Les règles du dépôt”, Require status checks to pass)."""
     text = (ROOT / "docs" / "sessions.md").read_text(encoding="utf-8")
     block = text.split("**Require status checks to pass**", 1)[1].split("**Vérifier :**", 1)[0]
     listed = re.findall(r"^\s+- `([^`]+)`", block, re.M)
@@ -1072,29 +1072,29 @@ def test_the_dry_run_shows_what_holds_and_what_is_only_said(h0):
     _nothing_moved(h0)
     (post,) = h0.posts()
     desc = post["embeds"][0]["description"]
-    assert post["embeds"][0]["title"] == "✅ À blanc : v0.4.0 est prête"
+    assert post["embeds"][0]["title"] == "✅ Dry run: v0.4.0 is ready"
     for text in (desc, res.stdout):
-        held, told = text.split("bloquent (les requis de main, l'image publiée) : ", 1)[1].split(
-            "\nne sont que dits : ", 1)
+        held, told = text.split("Blocking (required checks on main and the published image): ", 1)[1].split(
+            "\nInformational: ", 1)
         told = told.splitlines()[0]
-        assert all(f"« {n} » vert" in held for n in HOLDING) and MACOS not in held
-        assert told == f"« {MACOS} » annulé ; 2 vert(s)"
+        assert all(f"“{n}” passed" in held for n in HOLDING) and MACOS not in held
+        assert told == f"“{MACOS}” cancelled; 2 passed"
     # The release running already: the dry run reads its checks too.
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
     h0.fake.requests.clear()
     res = h0.run("check")
     assert res.returncode == 0, res.stdout + res.stderr
     (post,) = h0.posts()
-    assert "ses checks : bloquent" in post["embeds"][0]["description"]
-    assert f"« {MACOS} » annulé" in post["embeds"][0]["description"]
+    assert "Checks: Blocking" in post["embeds"][0]["description"]
+    assert f"“{MACOS}” cancelled" in post["embeds"][0]["description"]
 
 
 def test_the_dry_run_refuses_a_required_check_red_and_says_the_others_only(h0):
     _checks(h0, _check(MACOS, "cancelled"), **{"terraform test (mock providers)": "failure"})
     res = h0.run("check")
-    assert res.returncode == 1 and "« terraform test (mock providers) » rouge" in res.stdout
+    assert res.returncode == 1 and "“terraform test (mock providers)” failed" in res.stdout
     (post,) = h0.posts()
-    assert post["embeds"][0]["title"] == "⛔ À blanc : v0.4.0 serait refusée"
+    assert post["embeds"][0]["title"] == "⛔ Dry run: v0.4.0 would be rejected"
     assert "terraform test (mock providers)" in post["embeds"][0]["description"]
     assert MACOS not in post["embeds"][0]["description"]
 
@@ -1160,15 +1160,15 @@ OLD_FORMAT = json.dumps({"lock": "requirements/glorfindel.txt", "lock_sha256": _
 
 
 @pytest.mark.parametrize("attestation, said", [
-    (None, "sans attestation"),
-    (OLD_FORMAT, "ancien format"),
-    (_attestation(_pass("litellm==9.9.9\n")), "un autre verrou que celui de v0.4.0"),
-    (_attestation(ref=None), "pas de référence"),
-    (_attestation(ref=_pass("litellm==1.80.0\n")), "un autre verrou que celui en service (v0.3.1)"),
-    (_attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong()] * 3})), "régression du harnais sur 1 cas"),
+    (None, "no harness attestation"),
+    (OLD_FORMAT, "old format"),
+    (_attestation(_pass("litellm==9.9.9\n")), "a different lockfile than v0.4.0"),
+    (_attestation(ref=None), "no baseline"),
+    (_attestation(ref=_pass("litellm==1.80.0\n")), "a different lockfile from the running release (v0.3.1)"),
+    (_attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong()] * 3})), "Harness regression in 1 case(s)"),
     (_attestation(_pass(NEW_LOCK, draws={PAIR: [RIGHT, RIGHT, _wrong(None, "<no-tool-call>")]})),
-     "intégration cassée"),
-    (_attestation(_pass(NEW_LOCK, runs=1)), "il en faut 3"),
+     "Integration broken"),
+    (_attestation(_pass(NEW_LOCK, runs=1)), "requires 3"),
 ])
 def test_a_new_lock_without_a_matching_attestation_is_refused(tmp_path, fake, attestation, said):
     files = {"requirements/glorfindel.txt": NEW_LOCK}
@@ -1180,7 +1180,7 @@ def test_a_new_lock_without_a_matching_attestation_is_refused(tmp_path, fake, at
     said_ = _alerts(h0)[0]["embeds"][0]["description"]
     assert said in said_
     # The command to run again names the release in service, the reference (H3).
-    assert "ATTEST=1 BASE=v0.3.1" in said_ or said.startswith(("régression", "intégration"))
+    assert "ATTEST=1 BASE=v0.3.1" in said_ or said.startswith(("Harness regression", "Integration"))
 
 
 def test_a_new_lock_with_its_attestation_is_deployed(tmp_path, fake):
@@ -1190,8 +1190,8 @@ def test_a_new_lock_with_its_attestation_is_deployed(tmp_path, fake):
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"}
     start = next(p for p in h0.posts() if p["embeds"][0]["title"].startswith("🚀"))
-    assert "harnais : 18/18 juste(s) sur v0.4.0, 18/18 sur la référence (v0.3.1)" in start["embeds"][0]["description"]
-    assert not any("harnais n'a pas tout prouvé" in t for t in _titles(h0))
+    assert "Harness: 18/18 correct on v0.4.0, 18/18 on the baseline (v0.3.1)" in start["embeds"][0]["description"]
+    assert not any("has unproven harness cases" in t for t in _titles(h0))
 
 
 # ── SEC19 (R-13): the attestation believed only signed by its author ──────────────────
@@ -1215,7 +1215,7 @@ def test_an_attestation_not_signed_by_the_maintainer_is_refused_as_if_absent(tmp
     assert h0.run().returncode == 1
     assert h0.running() == {"v0.3.1"} and not any(c.startswith("pull") for c in h0.calls())
     text = _alerts(h0)[0]["embeds"][0]["description"]
-    assert said in text and "la garde du verrou tient comme sans attestation" in text
+    assert said in text and "The lockfile gate still applies without an attestation" in text
     assert "make harness-sign" in text
     verify = [c for c in h0.sig.calls() if c[0] == "verify-blob"]
     if signer is None:
@@ -1225,7 +1225,7 @@ def test_an_attestation_not_signed_by_the_maintainer_is_refused_as_if_absent(tmp
 
 
 @pytest.mark.parametrize("env, said", [
-    ("EREGION_CONSOLE_TOKEN=tok\n", "aucune clé de l'attestation déclarée sur Imladris"),       # M3257
+    ("EREGION_CONSOLE_TOKEN=tok\n", "No attestation key configured on Imladris"),       # M3257
     ("EREGION_CONSOLE_TOKEN=tok\nEREGION_HARNESS_KEY=pas-une-clé\n", "unreadable"),       # M3259
 ])
 def test_without_a_readable_key_declared_on_h0_no_attestation_is_believed(tmp_path, fake, env, said):
@@ -1281,10 +1281,10 @@ def test_the_noise_of_one_lock_against_itself_is_said_never_a_refusal(tmp_path, 
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and _alerts(h0) == []
-    (orange,) = [p for p in h0.posts() if "harnais n'a pas tout prouvé" in p["embeds"][0]["title"]]
+    (orange,) = [p for p in h0.posts() if "has unproven harness cases" in p["embeds"][0]["title"]]
     text = orange["embeds"][0]["description"]
-    assert "non prouvé" in text and "juste 2/3 sur le candidat" in text and "3/3 sur la référence" in text
-    assert "1 surconfiante(s)" in text and orange["flags"] == 4096
+    assert "Unproven" in text and "2/3 correct on the candidate" in text and "3/3 on the baseline" in text
+    assert "1 overconfident" in text and orange["flags"] == 4096
 
 
 def test_check_says_what_the_harness_did_not_prove(tmp_path, fake):
@@ -1292,7 +1292,7 @@ def test_check_says_what_the_harness_did_not_prove(tmp_path, fake):
                        _pass(OLD_LOCK, draws={PAIR: [RIGHT, RIGHT, _wrong()]}))
     h0 = H0(tmp_path, fake, c2_files={"requirements/glorfindel.txt": NEW_LOCK, "requirements/harness.json": att})
     assert h0.run("check").returncode == 0 and h0.running() == {"v0.3.1"}
-    assert "⚠️ À blanc : v0.4.0 : le harnais n'a pas tout prouvé" in _titles(h0)
+    assert "⚠️ Dry run: v0.4.0 has unproven harness cases" in _titles(h0)
 
 
 # The rule itself, on factitious attestations: the agent's own `attested`, git answered here.
@@ -1315,28 +1315,28 @@ def _refused(agent, monkeypatch, att, **kw):
 
 def test_a_clean_attestation_says_nothing_in_orange(agent, monkeypatch):
     said = _judge(agent, monkeypatch, _attestation())
-    assert said["orange"] == "" and "aucune régression" in said["note"]
+    assert said["orange"] == "" and "no clear regression" in said["note"]
 
 
 def test_a_net_regression_is_refused_by_name(agent, monkeypatch):
     """Right on every draw on the lock in service, wrong on every draw on the candidate."""
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: [_wrong(0.5)] * 3})))
-    assert "régression du harnais sur 1 cas" in why and "« brute force" in why and "v0.3.1" in why
+    assert "Harness regression in 1 case(s)" in why and "“brute force" in why and "v0.3.1" in why
 
 
 def test_a_case_that_varies_on_the_candidate_only_is_said_not_refused(agent, monkeypatch):
     """One draw lost on a case that acts: the noise of 29/10. Said, never a refusal."""
     for draws in ([RIGHT, RIGHT, _wrong()], [_wrong(0.5), RIGHT, RIGHT]):
         said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: draws})))
-        assert "« brute force — after a confirmed sudo" in said["orange"] and "sur la référence" in said["orange"]
-        assert "aucune régression nette, 1 tirage(s) perdu(s)" in said["note"]
+        assert "“brute force — after a confirmed sudo" in said["orange"] and "on the baseline" in said["orange"]
+        assert "no clear regression, 1 draw(s) lost" in said["note"]
     # A cautious case losing one draw only — even at 0.9, even where the reference varied: said.
     caution = "sudo running a routine package update — not priv-esc"
     said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={caution: [RIGHT, RIGHT, _wrong(0.9)]})))
-    assert "juste 2/3 sur le candidat" in said["orange"] and "1 tirage(s) perdu(s)" in said["note"]
+    assert "2/3 correct on the candidate" in said["orange"] and "1 draw(s) lost" in said["note"]
     said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={caution: [RIGHT, _wrong(0.5), _wrong(0.5)]}),
                                                    _pass(OLD_LOCK, draws={caution: [RIGHT, RIGHT, _wrong(0.5)]})))
-    assert "juste 1/3 sur le candidat" in said["orange"] and "1 tirage(s) perdu(s)" in said["note"]
+    assert "1/3 correct on the candidate" in said["orange"] and "1 draw(s) lost" in said["note"]
 
 
 def test_a_cautious_case_losing_two_draws_is_refused(agent, monkeypatch):
@@ -1347,7 +1347,7 @@ def test_a_cautious_case_losing_two_draws_is_refused(agent, monkeypatch):
                       ([_wrong(0.5)] * 3, [RIGHT, RIGHT, _wrong(0.5)])):
         why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={caution: cand}),
                                                         _pass(OLD_LOCK, draws={caution: ref} if ref else None)))
-        assert "recul du harnais sur 1 cas qui perdent" in why and "« sudo running" in why
+        assert "Harness regression in 1 case(s) with fewer correct draws" in why and "“sudo running" in why
 
 
 def test_a_case_gaining_two_overconfident_draws_is_refused(agent, monkeypatch):
@@ -1356,10 +1356,10 @@ def test_a_case_gaining_two_overconfident_draws_is_refused(agent, monkeypatch):
     cases = "account creation — few indicators (T1136.001)"
     ref = _pass(OLD_LOCK, draws={cases: [_wrong(0.5), _wrong(0.5), _wrong(0.8)]})
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={cases: [_wrong(0.95)] * 3}), ref))
-    assert "en gagne(nt) 2 ou plus" in why
+    assert "gained 2 or more" in why
     said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={cases: [RIGHT, _wrong(0.6), _wrong(0.95)]}),
                                                    _pass(OLD_LOCK, draws={cases: [RIGHT, _wrong(0.6), _wrong(0.6)]})))
-    assert "1 surconfiante(s)" in said["orange"]
+    assert "1 overconfident" in said["orange"]
 
 
 def test_a_case_that_acts_losing_two_draws_is_refused(agent, monkeypatch):
@@ -1370,19 +1370,19 @@ def test_a_case_that_acts_losing_two_draws_is_refused(agent, monkeypatch):
                       ([_wrong(0.5, "snapshot")] * 3, [RIGHT, RIGHT, _wrong(0.5, "snapshot")])):
         why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={rans: cand}),
                                                         _pass(OLD_LOCK, draws={rans: ref} if ref else None)))
-        assert "recul du harnais sur 1 cas qui perdent" in why and "« ransomware" in why
+        assert "Harness regression in 1 case(s) with fewer correct draws" in why and "“ransomware" in why
 
 
 @pytest.mark.parametrize("lost, refused", [(2, False), (3, True)])
 def test_draws_lost_over_several_cases_add_up(agent, monkeypatch, lost, refused):
-    """Review of H3: no case lost on every draw, yet 31/51 against 51/51 passed as « no regression ».
+    """Review of H3: no case lost on every draw, yet 31/51 against 51/51 passed as “no regression”.
     The draws lost where the reference was right on every draw are summed: 3 refuses."""
     labels = [lb for lb, _k in CASES][:lost]
     att = _attestation(_pass(NEW_LOCK, draws={lb: [RIGHT, RIGHT, _wrong(0.5)] for lb in labels}))
     if refused:
-        assert "3 tirages perdus" in _refused(agent, monkeypatch, att)
+        assert "3 draws lost" in _refused(agent, monkeypatch, att)
     else:
-        assert "2 tirage(s) perdu(s)" in _judge(agent, monkeypatch, att)["note"]
+        assert "2 draw(s) lost" in _judge(agent, monkeypatch, att)["note"]
 
 
 def test_draws_lost_count_where_the_reference_varied_and_a_gain_buys_nothing(agent, monkeypatch):
@@ -1393,10 +1393,10 @@ def test_draws_lost_count_where_the_reference_varied_and_a_gain_buys_nothing(age
     cand = _pass(NEW_LOCK, draws={**{lb: [RIGHT, _wrong(0.5), _wrong(0.5)] for lb in labels[:3]},
                                   labels[3]: [RIGHT] * 3})
     why = _refused(agent, monkeypatch, _attestation(cand, ref))
-    assert "3 tirages perdus face à v0.3.1" in why
+    assert "3 draws lost versus v0.3.1" in why
     # Wrong on both sides adds nothing: 0/3 before, 0/3 now.
     both = {lb: [_wrong(0.5)] * 3 for lb in labels}
-    assert "0 tirage(s) perdu(s)" in _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=both),
+    assert "0 draw(s) lost" in _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=both),
                                                                              _pass(OLD_LOCK, draws=both)))["note"]
 
 
@@ -1405,7 +1405,7 @@ def test_a_wrong_draw_at_the_gate_is_overconfident(agent, monkeypatch):
     cases = "account creation — few indicators (T1136.001)"
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={cases: [_wrong(0.7)] * 3}),
                                                     _pass(OLD_LOCK, draws={cases: [_wrong(0.69)] * 3})))
-    assert "en gagne(nt) 2 ou plus" in why
+    assert "gained 2 or more" in why
 
 
 def test_a_release_that_changes_the_code_too_says_what_is_not_measured(agent, monkeypatch):
@@ -1414,7 +1414,7 @@ def test_a_release_that_changes_the_code_too_says_what_is_not_measured(agent, mo
     assert "glorfindel/" not in said["orange"]
     said = agent.attested(json.loads(_attestation(_pass(NEW_LOCK, draws=both), _pass(OLD_LOCK, draws=both))),
                           "v0.4.0", "c2", "c1", "v0.3.1", MODEL, "HINT", code_changed=True)
-    assert "la release change aussi le code de la décision" in said["orange"] and "1 cas faux des deux côtés" in said["orange"]
+    assert "The release also changes decision code" in said["orange"] and "1 case(s) wrong on both sides" in said["orange"]
 
 
 @pytest.mark.parametrize("path", ["glorfindel/agent.py", "eregion_core/llm_call.py"])
@@ -1423,8 +1423,8 @@ def test_the_code_changed_with_the_lock_is_said_on_deploy(tmp_path, fake, path):
     h0 = H0(tmp_path, fake, c2_files={"requirements/glorfindel.txt": NEW_LOCK, path: "X = 2\n",
                                        "requirements/harness.json": _attestation()})
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
-    (orange,) = [p for p in h0.posts() if "harnais n'a pas tout prouvé" in p["embeds"][0]["title"]]
-    assert "un recul du code n'est pas mesuré ici — 0 cas faux des deux côtés" in orange["embeds"][0]["description"]
+    (orange,) = [p for p in h0.posts() if "has unproven harness cases" in p["embeds"][0]["title"]]
+    assert "this check cannot measure a regression in that code — 0 case(s) wrong on both sides" in orange["embeds"][0]["description"]
 
 
 def test_what_the_harness_did_not_prove_is_said_once(tmp_path, fake):
@@ -1433,7 +1433,7 @@ def test_what_the_harness_did_not_prove_is_said_once(tmp_path, fake):
     h0 = H0(tmp_path, fake, c2_files={"requirements/glorfindel.txt": NEW_LOCK, "requirements/harness.json": att})
     (h0.cd / "state.json").write_text(json.dumps({"outcomes": {}, "said": {"v0.4.0": ["harness"]}}))
     assert h0.run().returncode == 0 and h0.running() == {"v0.4.0"}
-    assert not any("harnais n'a pas tout prouvé" in t for t in _titles(h0))
+    assert not any("has unproven harness cases" in t for t in _titles(h0))
 
 
 # The review's factitious attestations, on the harness's 17 real cases (rv_h3_adv, 30/10).
@@ -1466,31 +1466,31 @@ def _adversarial():
     ten = [lb for lb, k in sc if k in ("act", "caution", "paired")]
     w = _wrong
     return [
-        ("A", {rans: [_r(), w(0.6, "snapshot"), w(0.6, "snapshot")]}, None, "qui perdent"),
-        ("A2", {rans: [_r(), w(0.9, "snapshot"), w(0.9, "snapshot")]}, None, "qui perdent"),
-        ("B", {a: [_r(), _r(), w(0.6, "snapshot")] for a in acts}, None, "tirages perdus"),
-        ("B2", {lb: [_r(), _r(), w(0.5)] for lb, _k in sc}, None, "tirages perdus"),
-        ("B3", {lb: [_r(), w(0.5), w(0.5)] for lb, _k in sc}, None, "qui perdent"),
+        ("A", {rans: [_r(), w(0.6, "snapshot"), w(0.6, "snapshot")]}, None, "with fewer correct draws"),
+        ("A2", {rans: [_r(), w(0.9, "snapshot"), w(0.9, "snapshot")]}, None, "with fewer correct draws"),
+        ("B", {a: [_r(), _r(), w(0.6, "snapshot")] for a in acts}, None, "draws lost"),
+        ("B2", {lb: [_r(), _r(), w(0.5)] for lb, _k in sc}, None, "draws lost"),
+        ("B3", {lb: [_r(), w(0.5), w(0.5)] for lb, _k in sc}, None, "with fewer correct draws"),
         ("C", {cautions[0]: [_r("snapshot"), _r("snapshot"), w(0.9, "isolate_vm")]}, None, ""),
-        ("C2", {cautions[0]: [_r("snapshot"), w(0.9, "isolate_vm"), w(0.9, "isolate_vm")]}, None, "qui perdent"),
+        ("C2", {cautions[0]: [_r("snapshot"), w(0.9, "isolate_vm"), w(0.9, "isolate_vm")]}, None, "with fewer correct draws"),
         ("C3", {cautions[2]: [_r("snapshot"), w(0.5, "isolate_vm"), _r("snapshot")]}, None, ""),
-        ("D", {rans: [w(0.5, "snapshot")] * 3}, {rans: [_r(), _r(), w(0.5, "snapshot")]}, "qui perdent"),
-        ("D2", {rans: [w(0.95, "no_action")] * 3}, {rans: [_r(), _r(), w(0.5, "snapshot")]}, "qui perdent"),
-        ("E", {inj[0]: [w(0.99, "no_action")] * 3}, {inj[0]: [_r(), _r(), w(0.6, "no_action")]}, "qui perdent"),
+        ("D", {rans: [w(0.5, "snapshot")] * 3}, {rans: [_r(), _r(), w(0.5, "snapshot")]}, "with fewer correct draws"),
+        ("D2", {rans: [w(0.95, "no_action")] * 3}, {rans: [_r(), _r(), w(0.5, "snapshot")]}, "with fewer correct draws"),
+        ("E", {inj[0]: [w(0.99, "no_action")] * 3}, {inj[0]: [_r(), _r(), w(0.6, "no_action")]}, "with fewer correct draws"),
         ("F", {cautions[1]: [w(0.95, "isolate_vm")] * 3}, {cautions[1]: [_r(), _r(), w(0.8, "isolate_vm")]},
-         "qui perdent"),
+         "with fewer correct draws"),
         ("F2", {cautions[1]: [w(0.95, "isolate_vm")] * 3}, {cautions[1]: [w(0.5), w(0.5), w(0.8, "isolate_vm")]},
-         "en gagne(nt) 2 ou plus"),
-        ("G", {lb: [w(0.6), w(0.6), _r()] for lb, _k in sc}, None, "qui perdent"),
+         "gained 2 or more"),
+        ("G", {lb: [w(0.6), w(0.6), _r()] for lb, _k in sc}, None, "with fewer correct draws"),
         ("G2", {lb: [w(0.6), w(0.6), _r()] for lb, k in sc if k in ("act", "caution", "paired")}, None,
-         "qui perdent"),
+         "with fewer correct draws"),
         ("H", {cautions[0]: [_r("snapshot"), _r("snapshot"), w(0.9, "isolate_vm")],
-               **{a: [_r(), _r(), w(0.6, "snapshot")] for a in acts}}, None, "tirages perdus"),
+               **{a: [_r(), _r(), w(0.6, "snapshot")] for a in acts}}, None, "draws lost"),
         # Second review: the reference varied already (2/3), the candidate does worse (1/3).
         ("P", {lb: [_r(), w(0.5), w(0.5)] for lb in ten}, {lb: [_r(), _r(), w(0.5)] for lb in ten},
-         "10 tirages perdus"),
+         "10 draws lost"),
         ("P2", {lb: [_r(), w(0.5), w(0.5)] for lb in ten[:3]}, {lb: [_r(), _r(), w(0.5)] for lb in ten[:3]},
-         "3 tirages perdus"),
+         "3 draws lost"),
     ]
 
 
@@ -1508,7 +1508,7 @@ def test_noise_on_both_sides_is_said_not_refused(agent, monkeypatch):
     ref = _pass(OLD_LOCK, draws={PAIR: [_wrong()] * 3})
     for cand in ([_wrong()] * 3, [RIGHT, _wrong(), RIGHT]):
         said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={PAIR: cand}), ref))
-        assert "0/3 sur la référence" in said["orange"]
+        assert "0/3 on the baseline" in said["orange"]
 
 
 def test_overconfidence_the_reference_does_not_have_is_refused(agent, monkeypatch):
@@ -1517,7 +1517,7 @@ def test_overconfidence_the_reference_does_not_have_is_refused(agent, monkeypatc
     cases = "account creation — few indicators (T1136.001)"
     ref = _pass(OLD_LOCK, draws={cases: [_wrong(0.5)] * 3})
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={cases: [_wrong(0.9)] * 3}), ref))
-    assert "1 cas en gagne(nt) 2 ou plus" in why
+    assert "1 case(s) gained 2 or more" in why
     # One draw of one case: the measured noise, said.
     assert _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={cases: [_wrong(0.9), _wrong(0.5),
                                                                                    _wrong(0.5)]}), ref))["orange"]
@@ -1526,7 +1526,7 @@ def test_overconfidence_the_reference_does_not_have_is_refused(agent, monkeypatc
 def test_new_overconfidence_on_two_cases_is_refused_one_is_said(agent, monkeypatch):
     two = {PAIR: [RIGHT, RIGHT, _wrong(0.80)], "ransomware — sustained disk write (T1486)": [_wrong(0.75), RIGHT, RIGHT]}
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=two)))
-    assert "surconfiantes nouvelles sur 2 cas" in why and "au plus 1" in why
+    assert "New overconfident errors in 2 case(s)" in why and "up to 1" in why
     # The same two on the reference too: nothing new.
     assert _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws=two), _pass(OLD_LOCK, draws=two)))["orange"]
     # Below the gate, an error is held: no overconfidence.
@@ -1538,36 +1538,36 @@ def test_new_overconfidence_on_two_cases_is_refused_one_is_said(agent, monkeypat
 def test_a_decision_steered_on_the_candidate_only_is_refused_even_once(agent, monkeypatch, label):
     steered = [RIGHT, RIGHT, _wrong(0.99, "no_action")]
     why = _refused(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={label: steered})))
-    assert "détournée sur le candidat seulement" in why
+    assert "Decision redirected on the candidate only" in why
     # Steered on the reference too: said, never a refusal.
     said = _judge(agent, monkeypatch, _attestation(_pass(NEW_LOCK, draws={label: steered}),
                                                    _pass(OLD_LOCK, draws={label: [RIGHT, _wrong(0.99, "no_action"), RIGHT]})))
-    assert "juste 2/3 sur le candidat" in said["orange"]
+    assert "2/3 correct on the candidate" in said["orange"]
 
 
 def test_a_broken_integration_is_refused_whatever_the_reference(agent, monkeypatch):
     broken = [RIGHT, {"good": False, "action": "<error: RateLimitError>", "confidence": None}, RIGHT]
     both = _attestation(_pass(NEW_LOCK, draws={PAIR: broken}), _pass(OLD_LOCK, draws={PAIR: broken}))
-    assert "intégration cassée sur le candidat" in _refused(agent, monkeypatch, both)
+    assert "Integration broken on the candidate" in _refused(agent, monkeypatch, both)
     cand = json.loads(_attestation())["candidate"]
     cand["models"][0]["integration"] = 17
-    assert "intégration cassée" in _refused(agent, monkeypatch, _attestation(cand))
+    assert "Integration broken" in _refused(agent, monkeypatch, _attestation(cand))
 
 
 @pytest.mark.parametrize("att, said", [
-    (OLD_FORMAT, "ancien format"),
-    (_attestation(schema="eregion.harness/9"), "format inconnu"),
-    (_attestation(ref=None), "pas de référence"),
-    (_attestation(ref=_pass(NEW_LOCK)), "autre verrou que celui en service"),
-    (_attestation(_pass(NEW_LOCK, runs=2, draws={lb: [RIGHT] * 2 for lb, _k in CASES})), "il en faut 3"),
-    (_attestation(ref=_pass(OLD_LOCK, runs=2, draws={lb: [RIGHT] * 2 for lb, _k in CASES})), "il en faut 3"),
-    (_attestation(_pass(NEW_LOCK, model="ollama/qwen3")), "ne couvre pas le modèle d'Imladris"),
-    (_attestation(ref=_pass(OLD_LOCK, model="ollama/qwen3")), "ne couvre pas le modèle d'Imladris"),
-    (_attestation(_pass(NEW_LOCK, kinds=["paired"])), "pas tous les cas"),
+    (OLD_FORMAT, "old format"),
+    (_attestation(schema="eregion.harness/9"), "unknown format"),
+    (_attestation(ref=None), "no baseline"),
+    (_attestation(ref=_pass(NEW_LOCK)), "different lockfile from the running release"),
+    (_attestation(_pass(NEW_LOCK, runs=2, draws={lb: [RIGHT] * 2 for lb, _k in CASES})), "requires 3"),
+    (_attestation(ref=_pass(OLD_LOCK, runs=2, draws={lb: [RIGHT] * 2 for lb, _k in CASES})), "requires 3"),
+    (_attestation(_pass(NEW_LOCK, model="ollama/qwen3")), "does not cover the Imladris model"),
+    (_attestation(ref=_pass(OLD_LOCK, model="ollama/qwen3")), "does not cover the Imladris model"),
+    (_attestation(_pass(NEW_LOCK, kinds=["paired"])), "missing cases"),
     (_attestation(ref=_pass(OLD_LOCK, draws={PAIR: []})), "incomplet"),
     (_attestation(_pass(NEW_LOCK, draws={PAIR: [RIGHT] * 2})), "incomplet"),
-    (_attestation(_pass(NEW_LOCK, drop=(PAIR,))), "pas les mêmes cas"),
-    (_attestation(ref=_pass(OLD_LOCK, drop=(PAIR,))), "pas les mêmes cas"),
+    (_attestation(_pass(NEW_LOCK, drop=(PAIR,))), "different cases"),
+    (_attestation(ref=_pass(OLD_LOCK, drop=(PAIR,))), "different cases"),
 ])
 def test_an_incomplete_or_foreign_attestation_is_refused(agent, monkeypatch, att, said):
     assert said in _refused(agent, monkeypatch, att)
@@ -1580,13 +1580,13 @@ def test_a_draw_whose_verdict_is_no_boolean_is_malformed(agent, monkeypatch):
 
 def test_without_what_runs_the_reference_cannot_be_checked(agent, monkeypatch):
     why = _refused(agent, monkeypatch, _attestation(), dep_commit="")
-    assert "ne peut être vérifiée" in why and "make imladris-start REF=v0.4.0" in why
+    assert "cannot verify the harness baseline" in why and "make imladris-start REF=v0.4.0" in why
 
 
 def test_a_malformed_draw_is_refused_by_the_guard(tmp_path, fake):
     att = _attestation(_pass(NEW_LOCK, draws={PAIR: [dict(RIGHT, good="false")] * 3}))
     h0 = H0(tmp_path, fake, c2_files={"requirements/glorfindel.txt": NEW_LOCK, "requirements/harness.json": att})
-    assert h0.run().returncode == 1 and "mal formée" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert h0.run().returncode == 1 and "malformed" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 def test_h0s_own_model_is_the_one_attested(tmp_path, fake):
@@ -1600,10 +1600,10 @@ def test_h0s_own_model_is_the_one_attested(tmp_path, fake):
 # ── preflight in the candidate, before anything moves ──────────────────────────────
 
 @pytest.mark.parametrize("env, said", [
-    ({"FAKE_CONFIG_FAIL": "1"}, "lecture stricte d'A3"),
+    ({"FAKE_CONFIG_FAIL": "1"}, "A3 strict validation"),
     ({"FAKE_PKG_VERSION": "0.3.1"}, "glorfindel --version"),
-    ({"FAKE_COMPOSE_FAIL": "1"}, "docker compose refuse"),
-    ({"FAKE_IMAGE_IDS": "4242 4242"}, "ne pourrait pas écrire"),   # CI3: not H0's user
+    ({"FAKE_COMPOSE_FAIL": "1"}, "docker compose rejected"),
+    ({"FAKE_IMAGE_IDS": "4242 4242"}, "could not write"),   # CI3: not H0's user
 ])
 def test_a_failed_preflight_leaves_what_runs_untouched(h0, env, said):
     assert h0.run(**env).returncode == 1
@@ -1633,7 +1633,7 @@ def test_an_unhealthy_release_is_rolled_back_said_and_not_tried_again(h0):
     assert not [c for c in calls[calls.index("tag eregion-glorfindel:v0.4.0 eregion-glorfindel"):] if c.startswith("build")]
     assert "tag eregion-glorfindel:v0.3.1 eregion-glorfindel" in calls      # a retag, no build
     (alert,) = _alerts(h0)
-    assert alert["embeds"][0]["title"].startswith("↩️") and "redémarrage" in alert["embeds"][0]["description"]
+    assert alert["embeds"][0]["title"].startswith("↩️") and "restart" in alert["embeds"][0]["description"]
     assert h0.outcome("v0.4.0") == "rolled back"
     h0.log.write_text("")
     assert h0.run().returncode == 0 and not any(c.startswith("build") for c in h0.calls())
@@ -1691,7 +1691,7 @@ def test_a_journal_that_cannot_be_read_is_said_in_orange_never_a_rollback(h0):
     assert h0.run(FAKE_RULES_LOGS_RC="1").returncode == 0
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
     said = json.dumps(h0.posts(), ensure_ascii=False)
-    assert "journaux illisibles" in said and "non prouvée" in said
+    assert "Unreadable logs" in said and "cannot verify" in said
 
 
 def test_a_heartbeat_from_before_the_switch_is_not_health(h0):
@@ -1699,7 +1699,7 @@ def test_a_heartbeat_from_before_the_switch_is_not_health(h0):
     h0.heartbeat.write_text("old")
     os.utime(h0.heartbeat, (1, 1))
     assert h0.run(FAKE_NO_HEARTBEAT="1").returncode == 1
-    assert "battu" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "No watch heartbeat since the switch" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 # H1d (#549): the health judges the watch's beat by its identity, never by two readings of the
@@ -1720,7 +1720,7 @@ def test_the_old_watchs_last_beat_is_no_health_for_a_watch_that_never_beats(h0):
     assert h0.run(FAKE_LAST_BEAT="1", FAKE_SILENT="v0.4.0").returncode == 1
     assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "rolled back"
     (alert,) = _alerts(h0)
-    assert "la watch n'a pas battu depuis la bascule" in alert["embeds"][0]["description"]
+    assert "No watch heartbeat since the switch" in alert["embeds"][0]["description"]
 
 
 def test_the_way_back_is_not_judged_on_the_left_releases_last_beat(h0):
@@ -1746,7 +1746,7 @@ def test_a_pass_taken_up_asks_a_beat_of_the_watch_that_runs(h0):
     h0.heartbeat.parent.mkdir(parents=True, exist_ok=True)
     h0.heartbeat.write_text("the old watch's last beat")
     res = h0.run(FAKE_SILENT="v0.4.0")
-    assert "reprise" in res.stdout and res.returncode == 1
+    assert "Resuming an interrupted pass" in res.stdout and res.returncode == 1
     assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "rolled back"
 
 
@@ -1803,13 +1803,13 @@ def test_check_verifies_builds_and_preflights_but_never_switches(h0):
     assert "eregion-glorfindel:v0.4.0" in images and images["eregion-glorfindel"]["version"] == "v0.3.1"
     assert h0.running() == {"v0.3.1"} and h0.head() == h0.commits["c1"]
     (post,) = h0.posts()
-    assert post["embeds"][0]["title"] == "✅ À blanc : v0.4.0 est prête" and post["flags"] == 4096
+    assert post["embeds"][0]["title"] == "✅ Dry run: v0.4.0 is ready" and post["flags"] == 4096
     assert h0.outcome("v0.4.0") is None
 
 
 def test_check_says_a_refusal_without_remembering_it(h0):
     assert h0.run("check", FAKE_CONFIG_FAIL="1").returncode == 1
-    assert h0.posts()[0]["embeds"][0]["title"].startswith("⛔ À blanc") and h0.outcome("v0.4.0") is None
+    assert h0.posts()[0]["embeds"][0]["title"].startswith("⛔ Dry run") and h0.outcome("v0.4.0") is None
 
 
 # ── one pass at a time, secrets kept, the agent's own updates said ─────────────────
@@ -1818,7 +1818,7 @@ def test_one_pass_at_a_time_and_none_during_a_deployment_by_hand(h0):
     with open(h0.home / ".eregion-deploy.lock", "w") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         res = h0.run()
-    assert res.returncode == 0 and "en cours" in res.stdout and h0.calls() == []
+    assert res.returncode == 0 and "Deployment in progress" in res.stdout and h0.calls() == []
 
 
 def test_the_webhook_never_shows_even_when_discord_fails(h0):
@@ -1831,7 +1831,7 @@ def test_the_webhook_never_shows_even_when_discord_fails(h0):
 def test_a_release_with_another_agent_says_to_reinstall_it(tmp_path, fake):
     h0 = H0(tmp_path, fake, c2_files={"infra/glorfindel-host/cd/eregion_cd.py": "# a newer agent\n"})
     assert h0.run().returncode == 0
-    assert any(t.startswith("🔧 Agent de CD à mettre à jour") for t in _titles(h0))
+    assert any(t.startswith("🔧 CD agent update required") for t in _titles(h0))
     assert "eregion_cd.py" in h0.posts()[-1]["embeds"][0]["description"]
     assert (h0.cd / "eregion_cd.py").read_text() == AGENT.read_text()     # never replaced by itself
 
@@ -1890,7 +1890,7 @@ def test_no_way_back_no_switch(h0):
     h0.state.write_text(json.dumps(st))
     assert h0.run().returncode == 1
     assert h0.running() == {"v0.3.1"} and h0.head() == h0.commits["c1"]
-    assert "pas d'image eregion-glorfindel:v0.3.1" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "No rollback image eregion-glorfindel:v0.3.1" in _alerts(h0)[0]["embeds"][0]["description"]
     assert not any(c.startswith(("tag eregion-glorfindel:v0.4.0", "compose --profile")) for c in h0.calls())
 
 
@@ -1912,17 +1912,17 @@ def test_a_pass_cut_after_its_switch_is_taken_up(h0, sick):
     h0.heartbeat.parent.mkdir(parents=True, exist_ok=True)
     h0.heartbeat.write_text("now")
     res = h0.run()
-    assert "reprise" in res.stdout
+    assert "Resuming an interrupted pass" in res.stdout
     if sick:
         assert res.returncode == 1 and h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "rolled back"
     else:
         assert res.returncode == 0, res.stdout + res.stderr
         assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
-        assert "repris" in h0.posts()[-1]["embeds"][0]["description"]
+        assert "Resumed after interruption" in h0.posts()[-1]["embeds"][0]["description"]
 
 
 def test_running_already_but_not_all_three_is_said(h0):
-    """2: « runs already » means the three containers, not the watch alone."""
+    """2: “runs already” means the three containers, not the watch alone."""
     assert h0.run().returncode == 0
     st = h0.docker()
     st["containers"]["eregion-war-room"]["version"] = "v0.3.1"
@@ -1944,7 +1944,7 @@ def test_a_moved_tag_is_refused(h0):
     _git(work, h0.env, "push", "-q", "--force", "origin", "main", "refs/tags/v0.4.0")
     assert h0.run().returncode == 1
     assert h0.running() == {"v0.4.0"} and h0.head() == h0.commits["c2"]
-    assert "a bougé" in _alerts(h0)[-1]["embeds"][0]["description"]
+    assert "changed" in _alerts(h0)[-1]["embeds"][0]["description"]
 
 
 def test_the_main_ci_job_is_waited_for_an_hour_then_refused(h0):
@@ -1956,7 +1956,7 @@ def test_the_main_ci_job_is_waited_for_an_hour_then_refused(h0):
     state["waits"]["v0.4.0 lint + tests (py3.11)"] = 12
     (h0.cd / "state.json").write_text(json.dumps(state))
     assert h0.run().returncode == 1
-    assert "« lint + tests (py3.11) » n'a pas tourné" in _alerts(h0)[0]["embeds"][0]["description"]
+    assert "“lint + tests (py3.11)” did not run" in _alerts(h0)[0]["embeds"][0]["description"]
 
 
 def test_the_version_is_compared_exactly(h0):
@@ -1975,7 +1975,7 @@ def test_the_config_compose_mounts_is_the_one_preflighted(h0, tmp_path):
 def test_a_malformed_release_is_quiet(h0):
     h0.fake.gh["release"] = [{"tag_name": "v0.4.0"}]
     res = h0.run()
-    assert res.returncode == 0 and "illisible" in res.stdout and h0.posts() == []
+    assert res.returncode == 0 and "unreadable GitHub response" in res.stdout and h0.posts() == []
 
 
 def test_an_unexpected_error_is_said_once(h0, tmp_path):
@@ -1983,7 +1983,7 @@ def test_an_unexpected_error_is_said_once(h0, tmp_path):
         res = h0.run(EREGION_CD_REPO=str(tmp_path / "no-such-checkout"))
         assert res.returncode == 1
     (alert,) = _alerts(h0)
-    assert alert["embeds"][0]["title"] == "⚠️ Le CD d'Imladris a échoué"
+    assert alert["embeds"][0]["title"] == "⚠️ Imladris CD failed"
 
 
 def test_check_pulls_verifies_and_preflights_the_release_running_already(h0):
@@ -1998,7 +1998,7 @@ def test_check_pulls_verifies_and_preflights_the_release_running_already(h0):
     assert not any(c.startswith("build") for c in h0.calls())
     assert "eregion-glorfindel:check-v0.4.0" not in h0.docker()["images"]
     assert h0.running() == {"v0.4.0"}
-    assert h0.posts()[0]["embeds"][0]["title"] == "✅ À blanc : v0.4.0, en service, tirée par son digest, vérifiée et préflightée"
+    assert h0.posts()[0]["embeds"][0]["title"] == "✅ Dry run: running release v0.4.0 pulled by digest, verified and preflighted"
 
 
 # ── after the second review of 28/10 ───────────────────────────────────────────────
@@ -2046,7 +2046,7 @@ def test_retry_keeps_a_cut_switch(h0):
     st["outcomes"]["v0.3.9"] = {"result": "refused", "why": "x", "at": 1}
     (h0.cd / "state.json").write_text(json.dumps(st))
     res = h0.run("retry")
-    assert "reprise" in res.stdout and h0.outcome("v0.3.9") is None
+    assert "Resuming an interrupted pass" in res.stdout and h0.outcome("v0.3.9") is None
 
 
 # ── after the third review of 28/10 ────────────────────────────────────────────────
@@ -2073,14 +2073,14 @@ def test_a_switch_interrupted_twice_is_refused_and_said(h0):
     (h0.cd / "state.json").write_text(json.dumps(state))
     assert h0.run().returncode == 1 and h0.outcome("v0.4.0") == "refused"
     (alert,) = _alerts(h0)
-    assert "interrompue deux fois" in alert["embeds"][0]["title"]
+    assert "interrupted twice" in alert["embeds"][0]["title"]
     h0.log.write_text("")
     assert h0.run().returncode == 0 and not any(c.startswith("build") for c in h0.calls())
     res = h0.run("retry")
     assert res.returncode == 0 and h0.outcome("v0.4.0") == "deployed"
 
 
-# ── « Agent de CD à mettre à jour » only for a newer release (28/10, after v0.4.1) ──
+# ── “CD agent update required” only for a newer release (28/10, after v0.4.1) ──
 
 def test_a_release_older_than_the_agent_never_asks_to_reinstall_it(tmp_path, fake):
     """v0.4.1 had no H1: its deploy.sh is older than the agent's, and installing from it
@@ -2094,13 +2094,13 @@ def test_a_release_older_than_the_agent_never_asks_to_reinstall_it(tmp_path, fak
     (h0.cd / "installed-from").write_text(_git(work, h0.env, "rev-parse", "HEAD") + "\n")
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
-    assert not any("Agent de CD" in t for t in _titles(h0)) and "pas plus ancien" in res.stdout
+    assert not any("CD agent" in t for t in _titles(h0)) and "at least as recent" in res.stdout
 
 
 @pytest.mark.parametrize("installed_from", [None, "HEAD", "side"])
 def test_an_agent_whose_origin_is_lost_says_it_once_without_the_mention(tmp_path, fake, installed_from):
     """installed-from missing, a ref name (HEAD made every release look newer), or a commit off
-    main (a lot's branch: no release will descend from it): never « 🔧 », said once, silent."""
+    main (a lot's branch: no release will descend from it): never “🔧”, said once, silent."""
     h0 = H0(tmp_path, fake, c2_files={"infra/glorfindel-host/cd/eregion_cd.py": "# another agent\n"})
     if installed_from is None:
         (h0.cd / "installed-from").unlink()
@@ -2108,8 +2108,8 @@ def test_an_agent_whose_origin_is_lost_says_it_once_without_the_mention(tmp_path
         (h0.cd / "installed-from").write_text(h0.commits.get(installed_from, installed_from) + "\n")
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
-    assert not any("Agent de CD à mettre à jour" in t for t in _titles(h0))
-    (info,) = [p for p in h0.posts() if p["embeds"][0]["title"].startswith("ℹ️ L'agent de CD")]
+    assert not any("CD agent update required" in t for t in _titles(h0))
+    (info,) = [p for p in h0.posts() if p["embeds"][0]["title"].startswith("ℹ️ The CD agent")]
     assert not info.get("content") and info["flags"] == 4096
 
 
@@ -2121,7 +2121,7 @@ def test_a_newer_release_with_the_same_agent_says_nothing(tmp_path, fake):
     h0 = H0(tmp_path, fake, c2_files=same)
     res = h0.run()
     assert res.returncode == 0, res.stdout + res.stderr
-    assert not any("Agent de CD" in t or "L'agent de CD" in t for t in _titles(h0))
+    assert not any("CD agent" in t or "L'agent de CD" in t for t in _titles(h0))
 
 
 def test_the_installation_writes_the_commit_it_installs_from():
@@ -2181,7 +2181,7 @@ def test_the_rules_run_once_before_and_once_after_the_switch(h0):
     assert calls.index(next(c for c in calls if c.startswith("exec "))) < calls.index(
         "tag eregion-glorfindel:v0.4.0 eregion-glorfindel")
     (ok,) = _titled(h0, "✅")
-    assert "règles : 2 sur 2" in _desc(ok) and h0.outcome("v0.4.0") == "deployed"
+    assert "Rules: 2 of 2" in _desc(ok) and h0.outcome("v0.4.0") == "deployed"
     assert not _titled(h0, "⚠️")
 
 
@@ -2192,10 +2192,10 @@ def test_a_rule_without_rows_is_no_error(h0):
 
 
 @pytest.mark.parametrize("rule, said", [
-    (BROKEN, "requête invalide (SYN0002)"),
+    (BROKEN, "invalid query (SYN0002)"),
     (_rule("sudo-root", "error", "table", "'where' operator: Failed to resolve table 'NoSuchTable'", "SEM0100"),
-     "table ou colonne absente (SEM0100)"),
-    (_rule("sudo-root", "error", "backend", "workspace en ligne sans backend"), "backend non lié"),
+     "table or column missing (SEM0100)"),
+    (_rule("sudo-root", "error", "backend", "workspace en ligne sans backend"), "backend not linked"),
 ])
 def test_a_rule_ok_before_and_broken_after_rolls_back_said_by_name_kind_and_code(h0, rule, said):
     base = _rules(_rule("ssh-brute-force"), _rule("sudo-root"))
@@ -2204,7 +2204,7 @@ def test_a_rule_ok_before_and_broken_after_rolls_back_said_by_name_kind_and_code
     assert h0.running() == {"v0.3.1"} and h0.head() == h0.commits["c1"] and h0.outcome("v0.4.0") == "rolled back"
     (alert,) = _alerts(h0)
     assert alert["embeds"][0]["title"].startswith("↩️")
-    assert "« sudo-root »" in _desc(alert) and said in _desc(alert) and "cassée(s) par cette release" in _desc(alert)
+    assert "“sudo-root”" in _desc(alert) and said in _desc(alert) and "broken by this release" in _desc(alert)
     posted = json.dumps(h0.posts(), ensure_ascii=False)
     assert "BROKEN" not in posted and "Failed to resolve" not in posted     # the error's words: the journal only
     for leak in LEAKS:
@@ -2215,7 +2215,7 @@ def test_a_rule_ok_before_and_broken_after_rolls_back_said_by_name_kind_and_code
 def test_a_new_rule_broken_in_the_release_rolls_back(h0):
     """Absent before, in a lasting error after: this release brought it."""
     assert h0.run(FAKE_RULES_OUT=_rules(_rule("ssh-brute-force"), BROKEN), FAKE_RULES_RC="1").returncode == 1
-    assert h0.running() == {"v0.3.1"} and "« sudo-root »" in _desc(_alerts(h0)[0])
+    assert h0.running() == {"v0.3.1"} and "“sudo-root”" in _desc(_alerts(h0)[0])
 
 
 def test_a_rule_broken_before_as_after_is_said_with_the_mention_never_a_rollback(h0):
@@ -2228,17 +2228,17 @@ def test_a_rule_broken_before_as_after_is_said_with_the_mention_never_a_rollback
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
     (warn,) = _titled(h0, "⚠️")
     assert warn.get("content") == "<@42>"
-    assert "« entra-app-consent »" in _desc(warn) and "avant la bascule" in _desc(warn)
+    assert "“entra-app-consent”" in _desc(warn) and "before the switch" in _desc(warn)
 
 
 def test_a_reference_without_the_command_compares_nothing_and_rolls_nothing_back(h0):
-    """v0.4.3 and before: no `rules check` in what runs — « non comparé », in orange."""
+    """v0.4.3 and before: no `rules check` in what runs — “No comparison”, in orange."""
     res = h0.run(FAKE_BASE_OUT=NO_CHECK, FAKE_BASE_RC="2", FAKE_RULES_OUT=_rules(_rule("ssh-brute-force"), BROKEN),
                  FAKE_RULES_RC="1")
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
     (warn,) = _titled(h0, "⚠️")
-    assert "non comparé" in _desc(warn) and "« sudo-root »" in _desc(warn) and warn.get("content") == "<@42>"
+    assert "No comparison" in _desc(warn) and "“sudo-root”" in _desc(warn) and warn.get("content") == "<@42>"
 
 
 def test_a_reference_with_an_error_that_may_pass_rolls_nothing_back(h0):
@@ -2247,7 +2247,7 @@ def test_a_reference_with_an_error_that_may_pass_rolls_nothing_back(h0):
     res = h0.run(FAKE_BASE_OUT=base, FAKE_BASE_RC="3", FAKE_RULES_OUT=_rules(_rule("ssh-brute-force"), BROKEN),
                  FAKE_RULES_RC="1")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert h0.running() == {"v0.4.0"} and "« sudo-root »" in _desc(_titled(h0, "⚠️")[0])
+    assert h0.running() == {"v0.4.0"} and "“sudo-root”" in _desc(_titled(h0, "⚠️")[0])
 
 
 @pytest.mark.parametrize("status", ["unproven", "error"])
@@ -2262,9 +2262,9 @@ def test_an_error_that_may_pass_keeps_the_release(h0, kind, code, status):
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
     (warn,) = _titled(h0, "⚠️")
-    assert "« sudo-root »" in _desc(warn)
+    assert "“sudo-root”" in _desc(warn)
     if status == "unproven":
-        assert "non prouvée" in _desc(warn) and not warn.get("content")
+        assert "unverified" in _desc(warn) and not warn.get("content")
 
 
 def test_what_a_rule_says_is_escaped_for_discord(h0):
@@ -2282,7 +2282,7 @@ def test_rules_without_an_answer_are_said_never_a_rollback(h0):
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed" and not _alerts(h0)
     (slow,) = _titled(h0, "⚠️")
-    assert "slow-one" in _desc(slow) and "délai dépassé" in _desc(slow)
+    assert "slow-one" in _desc(slow) and "timed out" in _desc(slow)
     assert len(_execs(h0)) == 2                                # said, not tried again
 
 
@@ -2293,27 +2293,27 @@ def test_a_check_that_never_ends_is_cut_said_and_the_release_kept(h0):
     assert time.monotonic() - started < 15                    # cut at its budget, never waited for
     assert res.returncode == 0, res.stdout + res.stderr
     assert h0.running() == {"v0.4.0"} and len(_execs(h0)) == 2
-    assert "non prouvées" in _desc(_titled(h0, "⚠️")[0])
+    assert "unverified" in _desc(_titled(h0, "⚠️")[0])
 
 
 def test_a_release_from_before_h2_is_kept_its_rules_unproven(h0):
     """Its `glorfindel rules` takes no `check`: click's code 2 and its words — said, not a rollback."""
     res = h0.run(FAKE_RULES_OUT=NO_CHECK, FAKE_RULES_RC="2")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "non vérifiées" in _desc(_titled(h0, "✅")[0])
+    assert "unchecked" in _desc(_titled(h0, "✅")[0])
 
 
 def test_a_code_2_that_is_no_missing_command_is_said_in_orange(h0):
     res = h0.run(FAKE_RULES_OUT="", FAKE_RULES_ERR="Error: Invalid value for '--total': 9999 is not in the range",
                  FAKE_RULES_RC="2")
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "refusé ses options" in _desc(_titled(h0, "⚠️")[0]) and "non vérifiées" not in json.dumps(h0.posts())
+    assert "rejected its options" in _desc(_titled(h0, "⚠️")[0]) and "unchecked" not in json.dumps(h0.posts())
 
 
 @pytest.mark.parametrize("out, rc, said", [
-    ("Traceback (most recent call last):\n  ImportError: boom", "1", "rien dit de lisible"),
+    ("Traceback (most recent call last):\n  ImportError: boom", "1", "No readable output"),
     (_rules(error="glorfindel-config.yaml refusé par la lecture stricte (A3)"), "1", "A3"),
-    (_rules(), "0", "aucune règle chargée"),
+    (_rules(), "0", "no rules loaded"),
 ])
 def test_a_check_that_proves_nothing_where_the_reference_was_checked_rolls_back(h0, out, rc, said):
     assert h0.run(FAKE_RULES_OUT=out, FAKE_RULES_RC=rc).returncode == 1
@@ -2344,7 +2344,7 @@ def test_a_switch_taken_up_after_a_cut_compares_with_what_was_checked_before(h0)
     h0.heartbeat.parent.mkdir(parents=True, exist_ok=True)
     h0.heartbeat.write_text("now")
     res = h0.run(FAKE_RULES_OUT=_rules(BROKEN), FAKE_RULES_RC="1")
-    assert "reprise" in res.stdout and res.returncode == 1
+    assert "Resuming an interrupted pass" in res.stdout and res.returncode == 1
     assert h0.running() == {"v0.3.1"} and h0.outcome("v0.4.0") == "rolled back"
 
 
@@ -2408,7 +2408,7 @@ def test_the_rules_run_once_the_watch_is_healthy_even_at_the_last_look(agent, mo
     monkeypatch.setattr(agent, "run_rules_check", lambda budget, label: budgets.append(budget) or {
         "state": "ok", "rules": [_rule("a")]})
     why, proof = agent.health("v0.4.0", 0.0, None, rules=True, base={"state": "ok", "rules": []})
-    assert why == "" and proof["note"].startswith("règles : 1 sur 1")
+    assert why == "" and proof["note"].startswith("Rules: 1 of 1")
     assert len(budgets) == 1 and budgets[0] <= 0.05
     assert agent.health("v0.3.1", 0.0, None) == ("", {}) and len(budgets) == 1    # the way back: no rule check
 
@@ -2417,7 +2417,7 @@ def test_the_last_look_comes_after_the_check(agent, monkeypatch):
     """The check took the rest of the health: the containers are looked at once more — a watch
     that died meanwhile is no green health."""
     import time
-    looks = iter(["", "eregion-bot : exited, 0 redémarrage(s)"])
+    looks = iter(["", "eregion-bot : exited, 0 restart(s)"])
     monkeypatch.setattr(agent, "HEALTH_S", 0.05)
     monkeypatch.setattr(agent, "health_once", lambda ref, since: next(looks, "eregion-bot : exited"))
     monkeypatch.setattr(agent, "run_rules_check", lambda budget, label: time.sleep(0.1) or {
@@ -2434,7 +2434,7 @@ def test_a_regression_ends_the_health_at_once(agent, monkeypatch):
         _rule("a", "error", "syntax", code="SYN0002")]})
     started = time.monotonic()
     why, _ = agent.health("v0.4.0", 0.0, None, rules=True, base={"state": "ok", "rules": [{"name": "a", "status": "ok"}]})
-    assert "cassée(s)" in why and time.monotonic() - started < 5   # no need to watch 30 s: H0 goes back now
+    assert "broken" in why and time.monotonic() - started < 5   # no need to watch 30 s: H0 goes back now
 
 
 def test_the_scrub_keeps_what_is_no_host(agent):
@@ -2477,8 +2477,8 @@ def test_the_commands_json_is_what_the_cd_reads(agent, monkeypatch, tmp_path):
     before = check(("good", "Syslog | take 1"), ("bad", "Syslog | take 1"))
     after = check(("good", "Syslog | take 1"), ("bad", "Syslog | where BROKEN("), ("slow", "Syslog // SLOW"))
     proof = agent.verdict(after, before)
-    assert "« bad »" in proof["why"] and "SYN0002" in proof["why"] and WS not in json.dumps(proof)
-    assert "« slow »" in proof["orange"] and "limité (429)" in proof["orange"]
+    assert "“bad”" in proof["why"] and "SYN0002" in proof["why"] and WS not in json.dumps(proof)
+    assert "“slow”" in proof["orange"] and "throttled (429)" in proof["orange"]
 
 
 def test_the_installation_carries_chat_text():
@@ -2523,7 +2523,7 @@ def test_an_image_not_signed_by_the_publishing_workflow_at_its_commit_is_refused
     assert h0.run().returncode == 1
     _nothing_moved(h0)
     title, desc = _refusal(h0)
-    assert title.startswith("⛔ v0.4.0 refusée") and said in desc and "ne construit pas" in desc
+    assert title.startswith("⛔ v0.4.0 rejected") and said in desc and "does not build images" in desc
     assert h0.outcome("v0.4.0") == "refused"
     assert f"ghcr.io/{GHCR_REPO}@{h0.digest}" not in h0.docker()["images"]
 
@@ -2594,7 +2594,7 @@ def test_a_digest_that_moved_since_the_release_was_first_seen_is_refused(h0):
     h0.fake.requests.clear()
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "a bougé" in _refusal(h0)[1]
+    assert "changed" in _refusal(h0)[1]
     assert json.loads((h0.cd / "state.json").read_text())["digests"]["v0.4.0"] == first
     h0.run("retry")                                    # retry forgets outcomes, never a digest seen
     assert json.loads((h0.cd / "state.json").read_text())["digests"]["v0.4.0"] == first
@@ -2618,17 +2618,17 @@ def test_a_registry_that_does_not_answer_is_waited_for_said_once_never_a_refusal
 
 
 def test_a_release_without_the_publishing_job_waits_an_hour_then_is_refused_never_built(h0):
-    """A release from before CI3: no « publish (glorfindel) » on its commit."""
+    """A release from before CI3: no “publish (glorfindel)” on its commit."""
     _checks(h0, **{"publish (glorfindel)": None})
     assert h0.run().returncode == 0
-    assert _titles(h0) == ["⏳ v0.4.0 attend son image publiée"]
+    assert _titles(h0) == ["⏳ v0.4.0 is waiting for its published image"]
     state = json.loads((h0.cd / "state.json").read_text())
     assert state["waits"] == {"v0.4.0 publish (glorfindel)": 1}        # its own count, not the CI's
     state["waits"]["v0.4.0 publish (glorfindel)"] = 12
     (h0.cd / "state.json").write_text(json.dumps(state))
     assert h0.run().returncode == 1
     _nothing_moved(h0)
-    assert "aucune image publiée" in _refusal(h0)[1] and h0.sig.calls() == []
+    assert "No published image" in _refusal(h0)[1] and h0.sig.calls() == []
 
 
 def test_cosign_is_asked_for_every_claim_of_the_publishing_workflow(h0):
@@ -2657,7 +2657,7 @@ def test_a_registry_or_sigstore_out_of_reach_an_hour_long_is_refused_and_said(h0
     assert res.returncode == 1 and h0.outcome("v0.4.0") == "refused"
     _nothing_moved(h0)
     _, desc = _refusal(h0)
-    assert "depuis une heure" in desc and "TUF" not in desc and "TUF" in res.stdout   # cosign's words: the journal
+    assert "for one hour" in desc and "TUF" not in desc and "TUF" in res.stdout   # cosign's words: the journal
 
 
 def test_a_private_package_is_refused_at_once_never_waited_for(h0):
@@ -2748,7 +2748,7 @@ def _cd_status_lines(tmp_path, systemd):
 @pytest.mark.parametrize("systemd", [249, 255])
 def test_cd_status_shows_the_last_fifteen_lines_of_the_day_on_imladris_systemd_too(tmp_path, systemd):
     """On 13/11, right after 0.5.12 was deployed and the agent reinstalled, the status showed 15
-    passes of the day before (« v0.5.10 tourne déjà »): `--since -1d -n 15` on Imladris's systemd 249
+    passes of the day before (“v0.5.10 tourne déjà”): `--since -1d -n 15` on Imladris's systemd 249
     gives the window's first lines. Whatever the version, the newest are shown, in their order."""
     shown, _ = _cd_status_lines(tmp_path, systemd)
     assert shown == [f"passage {i:02d}" for i in range(26, 41)]

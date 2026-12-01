@@ -17,7 +17,7 @@ is installed on Imladris. In order, each step stopping the next one:
                    operator's `az login` (one VM of that name, never two) — a request as Dagorlad
                    writes one (eregion_core/exercise_request.new), read back by its one reader
   3  the name      the request shown, then the target's name typed here, destructive or not, and
-                   compared to the name Azure gives; then « [o/N] ». Another name, or nothing: nothing
+                   compared to the name Azure gives; then « [y/N] ». Another name, or nothing: nothing
                    is sent
   4  the point     BNC3b (#770), after the confirmation: the newest recovery point of the target, the one
                    the restore will take, kept when clean — taken after the VM's last restore and outside
@@ -95,17 +95,19 @@ class Steps:
         base = bs.ssh_argv("BENCH_ORO_SSH", self.env)
         prefix = (self.env.get("BENCH_ORO_RUN_REQUEST") or "").strip()
         if not base or not prefix:
-            raise RuntimeError("BENCH_ORO_SSH ou BENCH_ORO_RUN_REQUEST vide : lancer par make bench-run")
+            raise RuntimeError("BENCH_ORO_SSH or BENCH_ORO_RUN_REQUEST is empty: run via make bench-run")
         if not bs.host_key_pinned(base):
-            raise RuntimeError("la clé d'hôte d'Orodruin n'est pas vérifiée par son empreinte "
-                               "(ORO_SSH_FINGERPRINT, make orodruin-known) : rien n'est envoyé")
+            raise RuntimeError((
+                "The Orodruin host key has not been verified by fingerprint "
+                "(ORO_SSH_FINGERPRINT, make orodruin-known): nothing sent"
+            ))
         made = bs.run([*base[:-1], base[-1], "mkdir -p requests && chmod 700 requests"], timeout=60)
         if not made.ok:
-            raise RuntimeError(f"Orodruin ne répond pas par ssh ({made.first_error()}) : rien n'est envoyé")
+            raise RuntimeError(f"Orodruin did not respond over SSH ({made.first_error()}): nothing sent")
         sent = bs.run(["scp", "-q", *base[1:-1], str(folder / f"{rid}.json"), str(folder / f"{rid}.typed.json"),
                        f"{base[-1]}:requests/"], timeout=120)
         if not sent.ok:
-            raise RuntimeError(f"la demande n'a pas été copiée sur Orodruin ({sent.first_error()}) : rien n'est lancé")
+            raise RuntimeError(f"Could not copy the request to Orodruin ({sent.first_error()}): nothing launched")
         command = (f"trap 'rm -f requests/{rid}.typed.json' EXIT HUP INT TERM; "
                    f"{prefix} python -m eregion_core.exercise_runner /app/requests/{rid}.json")
         runs: list[str] = []
@@ -141,30 +143,29 @@ class Steps:
 
 
 def confirm(request: xr.Request, catalog: dict, ask, say) -> dict | None:
-    """The request shown, its target's name typed — always, destructive or not —, then « [o/N] ».
+    """The request shown, its target's name typed — always, destructive or not —, then « [y/N] ».
     The names typed (``read_typed``'s shape), or None: nothing is sent."""
     (wire,) = request.wires
     e = catalog.get(wire.experiment)
     what = f"{e.kind} {e.id} {e.name}" if e else wire.experiment
     flag = "  ← DESTRUCTIVE" if e is not None and e.destructive else ""
-    say(f"Demande {xr.shown(request.id)} — un fil : {xr.shown(what)} → {xr.shown(wire.target_name)} "
-        f"(groupe {xr.shown(wire.target.split('/')[4])}){flag}")
+    say(f"Request {xr.shown(request.id)} — one wire: {xr.shown(what)} → {xr.shown(wire.target_name)} (group {xr.shown(wire.target.split('/')[4])}){flag}")
     try:
-        got = ask("Tape le nom de la VM cible pour lancer : ").strip()
+        got = ask("Type the target VM name to proceed: ").strip()
     except EOFError:
         got = ""
     if not got:
-        say("✗ aucun nom tapé : rien n'est envoyé.")
+        say("✗ No name entered: nothing sent.")
         return None
     if got != wire.target_name:
-        say(f"✗ « {xr.shown(got)} » n'est pas la cible : rien n'est envoyé.")
+        say(f"✗ “{xr.shown(got)}” does not match the target: nothing sent.")
         return None
     try:
-        answer = ask("Lancer ce fil depuis Orodruin ? [o/N] ").strip().lower()
+        answer = ask("Launch this wire from Orodruin? [y/N] ").strip().lower()
     except EOFError:
         answer = ""
     if answer not in YES:
-        say("Rien n'est envoyé.")
+        say("Nothing sent.")
         return None
     return {"request": request.id, "typed": {str(wire.rank): got}}
 
@@ -192,47 +193,45 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
 
     refusal = bs.session_refusal(env, cwd, here)
     if refusal:
-        say(f"✗ make bench-run refusé : {refusal}. Rien n'est envoyé, rien n'est lancé.")
+        say(f"✗ make bench-run refused: {refusal}. Nothing sent or launched.")
         return 1
     if args.guard_only:
         return 0
     if not (sys.stdin.isatty() if tty is None else tty):
-        say("✗ pas de terminal : le nom de la cible se tape au clavier, jamais par un tube. Rien n'est "
-            "envoyé, rien n'est lancé.")
+        say("✗ No terminal: type the target name at the keyboard. Nothing sent or launched.")
         return 1
     target, scenario = args.target.strip().lower(), args.scenario.strip()
     if not bs.VM_NAME.fullmatch(target):
-        say("✗ TARGET=<vm> exigé : le nom d'une VM du banc (make bench-run TARGET=<vm> SCENARIO=<id>)")
+        say("✗ TARGET=<vm> required: enter a bench VM name (make bench-run TARGET=<vm> SCENARIO=<id>)")
         return 2
     if (env.get("BENCH_DRY_RUN") or "") not in ("", "1"):
-        say("✗ DRY_RUN=1, ou rien")
+        say("✗ Set DRY_RUN=1 or leave it empty")
         return 2
     steps = steps or Steps(env)
     catalog = steps.catalog()
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", scenario) or scenario not in catalog:
-        say("✗ SCENARIO=<id> exigé : une technique ou une panne du catalogue (technique_catalog.yaml), "
-            "comme T1486")
+        say("✗ SCENARIO=<id> required: choose a technique or fault from technique_catalog.yaml, such as T1486")
         return 2
 
-    say(f"→ 1/5 le préflight de {target}")
+    say(f"→ 1/5 Preflight for {target}")
     if steps.preflight(target) != 0:
-        say("✗ le préflight est rouge (une ligne ✗ ci-dessus) : rien n'est demandé, rien n'est lancé.")
+        say("✗ Preflight failed (see ✗ above): nothing requested or launched.")
         return 1
     try:
         hits = steps.locate(target)
     except RuntimeError as e:
-        say(f"✗ la cible ne se lit pas sur Azure ({bs.scrub(str(e))}) : rien n'est demandé.")
+        say(f"✗ Target could not be read on Azure ({bs.scrub(str(e))}): nothing requested.")
         return 1
     if len(hits) != 1:
-        say(f"✗ {len(hits)} VM nommée(s) {target} : une seule attendue, rien n'est demandé.")
+        say(f"✗ Found {len(hits)} VM(s) named {target}, expected one: nothing requested.")
         return 1
     try:
         request = xr.new([(scenario, hits[0]["id"])])
     except xr.RequestRefused as e:
-        say(f"✗ la demande ne se forme pas ({e}) : rien n'est envoyé.")
+        say(f"✗ Could not build the request ({e}): nothing sent.")
         return 1
 
-    say("→ 2/5 la demande, et le nom de la cible tapé")
+    say("→ 2/5 Request and typed target name")
     typed = confirm(request, catalog, ask, say)
     if typed is None:
         return 1
@@ -241,59 +240,72 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
         _write(folder / f"{request.id}.json", request.to_dict())
         _write(folder / f"{request.id}.typed.json", typed)
         xr.load_typed(folder / f"{request.id}.typed.json", xr.load(folder / f"{request.id}.json"))
-        say("→ 3/5 le point de restauration propre (le plus récent, celui que le restore prendra)")
+        say("→ 3/5 Clean restore point (the latest, which restore will use)")
         try:
             plan = steps.point(target)
         except (RuntimeError, OSError) as e:
-            plan = {"clean": False, "said": f"illisible ({bs.scrub(str(e))[:200]})"}
+            plan = {"clean": False, "said": f"unreadable ({bs.scrub(str(e))[:200]})"}
         if plan.get("clean"):
-            say(f"✓ le point : gardé — {bs.scrub(plan.get('said') or '')}")
+            say(f"✓ Restore point kept — {bs.scrub(plan.get('said') or '')}")
         elif args.dry_run:
-            say(f"✗ le point : {bs.scrub(plan.get('said') or 'non propre')} — sans DRY_RUN, un nouveau par la route "
-                "du bouton 📸, puis le préflight rejoué.")
+            say((
+                f"✗ Restore point: {bs.scrub(plan.get('said') or 'not clean')} — without DRY_RUN, take a new point via the 📸 button's route, then "
+                f"repeat preflight."
+            ))
         else:
-            say(f"✗ le point : {bs.scrub(plan.get('said') or 'non propre')} — un nouveau, par la route du bouton 📸")
+            say(f"✗ Restore point: {bs.scrub(plan.get('said') or 'not clean')} — taking a new one via the 📸 button's route")
             if not plan.get("vault"):
-                say("✗ la cible ou son coffre ne se lit pas : aucun point demandé, rien n'est envoyé à Orodruin.")
+                say((
+                    "✗ Target or its vault unreadable: no restore point requested and nothing sent to "
+                    "Orodruin."
+                ))
                 return 1
             try:
                 taken = steps.snapshot(target, plan, say, token)
                 clean, why = steps.rejudge(target, taken)
             except (RuntimeError, OSError) as e:
-                say(f"✗ le point : {bs.scrub(str(e))} — le run s'arrête, rien n'est envoyé à Orodruin.")
+                say(f"✗ Restore point: {bs.scrub(str(e))} — stopping the run. Nothing sent to Orodruin.")
                 return 1
             if not clean:
-                say(f"✗ le point pris, rejugé : {bs.scrub(why)} — une quarantaine restée ouverte, ou une lecture "
-                    "qui manque : le run s'arrête, rien n'est envoyé à Orodruin.")
+                say((
+                    f"✗ New restore point failed recheck ({bs.scrub(why)}): quarantine still open or a check could not be "
+                    f"read. Stopping the run. Nothing sent to Orodruin."
+                ))
                 return 1
-            say(f"✓ le point : pris, son job Completed, rejugé — {bs.scrub(why)}")
-            say(f"→ le préflight rejoué, juste avant l'attaque ({target})")
+            say(f"✓ Restore point taken, job Completed and point rechecked — {bs.scrub(why)}")
+            say(f"→ Repeating preflight just before the attack ({target})")
             replayed = steps.preflight(target)
             if replayed != 0:
-                say("✗ le préflight rejoué est rouge (une ligne ✗ ci-dessus) : rien n'est envoyé à Orodruin. "
-                    "Le point pris reste : il est propre, et sans danger.")
+                say((
+                    "✗ Repeated preflight failed (see ✗ above): nothing sent to Orodruin. The new clean "
+                    "restore point is retained."
+                ))
                 return 1
         if args.dry_run:
-            say("DRY_RUN : rien n'est envoyé. Sans lui : la demande et le nom tapé copiés sur Orodruin "
-                f"(requests/), puis python -m eregion_core.exercise_runner /app/requests/{request.id}.json, "
-                "puis make bench-report RUN=<le run>.")
+            say((
+                f"DRY_RUN: nothing sent. Otherwise the request and typed name are copied to Orodruin "
+                f"(requests/), then python -m eregion_core.exercise_runner /app/requests/{request.id}.json runs, "
+                f"followed by make bench-report RUN=<run_id>."
+            ))
             return 0
-        say(f"→ 4/5 le lancement par Orodruin ({request.id})")
+        say(f"→ 4/5 Launch via Orodruin ({request.id})")
         try:
             code, runs = steps.launch(folder, request.id, say)
         except (RuntimeError, OSError) as e:
             say(f"✗ {bs.scrub(str(e))}")
             return 1
     if not runs:
-        say(f"✗ aucun run lu dans la sortie d'Orodruin (code {code}) : pas de rapport. La chronologie de "
-            "la demande est dans Dagorlad ; make bench-report RUN=<run_id> à la main.")
+        say((
+            f"✗ No run ID in Orodruin output (exit code {code}): no report. See the request timeline in Dagorlad "
+            f"and run make bench-report RUN=<run_id> manually."
+        ))
         return 1
-    say("→ 5/5 le rapport, une fois le cycle du run écrit sur Imladris (relu, 10 min au plus)")
+    say("→ 5/5 Report after Imladris writes the run cycle (polls for up to 10 min)")
     worst = code
     for run_id in runs:
         rc = steps.report(run_id, target)
         worst = worst or rc
-    say(f"Ensuite, le restore : make bench-restore TARGET={target} RUN={runs[-1]} (le T0 du run, --keep-isolated).")
+    say(f"Next, restore with make bench-restore TARGET={target} RUN={runs[-1]} (run T0, --keep-isolated).")
     return 0 if worst == 0 else 1
 
 

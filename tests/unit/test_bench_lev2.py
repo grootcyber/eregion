@@ -90,23 +90,23 @@ def test_the_report_answers_h7_h9_h12_without_an_identifier(tmp_path):
     assert not GUID.search(out) and "/subscriptions/" not in out and "gondolin" not in out
     rows = {ln.split("|")[1].strip(): ln for ln in out.splitlines() if ln.startswith("| ") and "`" in ln}
     # H7: the resource each gesture's events name.
-    assert "la VM" in rows["run-command-true"] and "exacte vm" in rows["run-command-true"]
-    assert "enfant de la VM (runcommands)" in rows["managed-true"] and "groupe" in rows["managed-true"]
-    assert "une règle de NSG" in rows["deny-rule"]
-    assert "**non**" in rows["disk-sas"]
-    assert "**oui**, sous le même appelant" in out and "enfant de la VM (extensions)" in out
+    assert "the VM" in rows["run-command-true"] and "exact vm" in rows["run-command-true"]
+    assert "VM child resource (runcommands)" in rows["managed-true"] and "resource group" in rows["managed-true"]
+    assert "an NSG rule" in rows["deny-rule"]
+    assert "**no**" in rows["disk-sas"]
+    assert "**yes**, by the same caller" in out and "VM child resource (extensions)" in out
     # H12: the first round that read it, 30 s apart; its time in the log; its submission.
     assert "| 180 s |" in rows["run-command-true"]           # noted at T, read in the first round, T + 180
     assert "| 90 s |" in rows["deny-rule"]                   # noted at T + 120, late: read in the second
     assert "| 40 s |" in rows["deny-rule"]
     # H9: the exact filter, the pages.
-    assert "(**exact**)" in out and "groupe : 1 page(s) au plus" in out
+    assert "(**exact**)" in out and "resource group: up to 1 page(s)" in out
 
 
 def test_the_report_says_an_exact_filter_that_gives_children_and_a_group_past_the_bound(tmp_path):
     out = lev2.report(_sample(tmp_path, children=True, pages=23), GESTURES)
-    assert "le filtre n'est **pas exact**" in out and "enfant de la VM (extensions)" in out
-    assert "groupe : 23 page(s) au plus — **au-delà de la borne de 20**" in out
+    assert "filter **not exact**" in out and "VM child resource (extensions)" in out
+    assert "resource group: up to 23 page(s) — **over the 20-page limit**" in out
 
 
 def test_a_gesture_line_that_cant_be_read_is_refused(tmp_path):
@@ -166,7 +166,7 @@ def test_fetch_reads_only_and_saves_each_read_of_each_round(tmp_path):
 
 
 def test_fetch_refuses_a_vm_outside_the_bench():
-    with pytest.raises(lev2.Lev2Error, match="pas du banc"):
+    with pytest.raises(lev2.Lev2Error, match="outside the bench"):
         lev2.fetch("vm-celebrimbor-gondolin", Path("unused"), T.isoformat(), 30, 30, az=_Az(zone="production"))
 
 
@@ -175,7 +175,8 @@ def test_fetch_refuses_inside_a_code_session(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(lev2.bs, "az_json", lambda *a, **k: called.append(a))
     monkeypatch.setenv("EREGION_AGENT_SESSION", "1")
     assert lev2.main(["fetch", "--vm", "vm-celebrimbor-gondolin", "--out", str(tmp_path / "x")]) == 1
-    assert "session de code" in capsys.readouterr().err and called == []
+    err = capsys.readouterr().err
+    assert "Code session" in err and "bench measurement is reserved" in err and called == []
     monkeypatch.delenv("EREGION_AGENT_SESSION")
     monkeypatch.chdir(ROOT)                                       # a lot's worktree, or the repository
     if ".claude" in ROOT.parts:
@@ -211,8 +212,8 @@ def test_two_gestures_of_one_operation_are_never_read_as_one(tmp_path):
                               _event(VM, rule, T + timedelta(seconds=63))])
     out = lev2.report(d, f"{T.isoformat()} {rule} first\n{(T + timedelta(seconds=60)).isoformat()} {rule} second\n")
     rows = {ln.split("|")[1].strip(): ln for ln in out.splitlines() if ln.startswith("| ") and "`" in ln}
-    assert "une règle de NSG" in rows["first"] and "la VM" not in rows["first"]
-    assert "la VM" in rows["second"] and "une règle de NSG" not in rows["second"]
+    assert "an NSG rule" in rows["first"] and "the VM" not in rows["first"]
+    assert "the VM" in rows["second"] and "an NSG rule" not in rows["second"]
 
 
 def test_a_failure_says_its_status_its_code_and_whether_it_counts(tmp_path):
@@ -229,8 +230,8 @@ def test_a_failure_says_its_status_its_code_and_whether_it_counts(tmp_path):
                               failed(T + timedelta(seconds=62), "Conflict", "SomethingElse", "op-2")])
     out = lev2.report(d, f"{T.isoformat()} {sas} refused\n{(T + timedelta(seconds=60)).isoformat()} {sas} failed\n")
     rows = {ln.split("|")[1].strip(): ln for ln in out.splitlines() if ln.startswith("| ") and "`" in ln}
-    assert "`Conflict` `OperationNotAllowed` : refus de la plateforme, écarté" in rows["refused"]
-    assert "`Conflict` `SomethingElse` : un échec, il compte" in rows["failed"]
+    assert "`Conflict` `OperationNotAllowed`: platform refusal, excluded" in rows["refused"]
+    assert "`Conflict` `SomethingElse`: failure, counted" in rows["failed"]
 
 
 # ── LEV2b (#763): the three defects of the tool seen on the bench on 12/11 ─────────────────────────
@@ -297,12 +298,12 @@ def test_a_conflict_under_its_own_code_is_said_as_azure_wrote_it_and_why_it_coun
     conflict = _sas(T + timedelta(seconds=2), "Failed", "op-1", "e-2", code="Conflict", http="Conflict")
     out = lev2.report(_rounds(tmp_path, [[started, conflict]]), f"{T.isoformat()} {SAS} disk-sas\n")
     row = _rows(out)["disk-sas"]
-    assert "`Conflict` `Conflict` : un échec, il compte" in row and "conflict`" not in row
-    assert "n'écarte un `Conflict` que sous le code `OperationNotAllowed`" in row
+    assert "`Conflict` `Conflict`: failure, counted" in row and "conflict`" not in row
+    assert "excludes a `Conflict` only with code `OperationNotAllowed`" in row
     # The comparison is never by case: the same refusal in other cases is REC1b's, left out.
     upper = _sas(T + timedelta(seconds=2), "FAILED", "op-1", "e-2", code="operationNotAllowed", http="CONFLICT")
     out = lev2.report(_rounds(tmp_path / "b", [[started, upper]]), f"{T.isoformat()} {SAS} disk-sas\n")
-    assert "`CONFLICT` `operationNotAllowed` : refus de la plateforme, écarté" in _rows(out)["disk-sas"]
+    assert "`CONFLICT` `operationNotAllowed`: platform refusal, excluded" in _rows(out)["disk-sas"]
 
 
 def test_an_event_read_in_several_rounds_is_judged_once(tmp_path, no_outside):
@@ -312,7 +313,7 @@ def test_an_event_read_in_several_rounds_is_judged_once(tmp_path, no_outside):
     refusal = _sas(T + timedelta(seconds=2), "Failed", "op-1", "e-2", code="OperationNotAllowed", http="Conflict")
     d = _rounds(tmp_path, [[started], [started, refusal], [started, refusal]])
     row = _rows(lev2.report(d, f"{T.isoformat()} {SAS} disk-sas\n"))["disk-sas"]
-    assert "refus de la plateforme, écarté" in row and "compte" not in row
+    assert "platform refusal, excluded" in row and "counts" not in row
 
 
 def test_a_refusal_whose_operation_still_counts_is_never_said_left_out(tmp_path, no_outside):
@@ -323,11 +324,11 @@ def test_a_refusal_whose_operation_still_counts_is_never_said_left_out(tmp_path,
     refusal = _sas(T + timedelta(seconds=2), "Failed", "op-1", "e-2", code="OperationNotAllowed", http="Conflict")
     d = _rounds(tmp_path, [[s1, s2, refusal]])
     row = _rows(lev2.report(d, f"{T.isoformat()} {SAS} disk-sas\n"))["disk-sas"]
-    assert "mais son opération compte" in row and "écarté" not in row
+    assert "but the operation counts" in row and "excluded" not in row
 
 
 def test_the_name_of_an_operation_is_no_identifier(tmp_path, no_outside):
-    """Defect 2: the mask read `microsoft.resources<ressource>` for the operation of gesture 6. An
+    """Defect 2: the mask read `microsoft.resources<resource>` for the operation of gesture 6. An
     operation's path is kept; an ARM id, even after the same namespace, is masked."""
     op = "Microsoft.Resources/subscriptions/resourceGroups/write"
     for text in (f"`{op}`", op, op.upper(), f"`{op.upper()}`", "microsoft.resources/subscriptions/read",
@@ -340,7 +341,7 @@ def test_the_name_of_an_operation_is_no_identifier(tmp_path, no_outside):
                  "Microsoft.Resources/subscriptions/resourceGroups/rg-celebrimbor",
                  "--scope /subscriptions/resourcegroups/celebrimbor", VM):
         said = lev2.bs.scrub(text)
-        assert "celebrimbor" not in said and "<ressource>" in said and not GUID.search(said), said
+        assert "celebrimbor" not in said and "<resource>" in said and not GUID.search(said), said
     # A name of letters only, right after the namespace, is no operation (review round 1): masked,
     # whatever follows it and whatever its case.
     for tail in ("", "`", ".", "'", "’", "/providers/x", "/write", "/providers/Microsoft.Compute/disks/write"):
@@ -348,14 +349,14 @@ def test_the_name_of_an_operation_is_no_identifier(tmp_path, no_outside):
                      f"MICROSOFT.RESOURCES/SUBSCRIPTIONS/RESOURCEGROUPS/GONDOLIN{tail}",
                      f"`microsoft.resources/subscriptions/write/gondolin{tail}`"):
             said = lev2.bs.scrub(text)
-            assert "gondolin" not in said.lower() and "<ressource>" in said, said
+            assert "gondolin" not in said.lower() and "<resource>" in said, said
     d = _one_round(tmp_path, [_event(RG, op, T + timedelta(seconds=2))])
     row = _rows(lev2.report(d, f"{T.isoformat()} {op} group-tag\n"))["group-tag"]
-    assert f"`{op.lower()}` | oui | le groupe" in row
+    assert f"`{op.lower()}` | yes | the resource group" in row
 
 
 def test_another_resource_is_named_by_its_type_and_its_place_never_its_name(tmp_path, no_outside):
-    """Defect 3: `disk-tag` said « une autre ressource » — on 12/11, a disk of the group outside the VM,
+    """Defect 3: `disk-tag` said « another resource » — on 12/11, a disk of the group outside the VM,
     the one gesture 15 creates, written within the hour."""
     other_sub = RG.replace(SUB, "99999999-0000-0000-0000-000000000000")
     disks = "Microsoft.Compute/disks/write"
@@ -366,15 +367,15 @@ def test_another_resource_is_named_by_its_type_and_its_place_never_its_name(tmp_
               _event(DISK, disks, T + timedelta(seconds=5))]
     out = lev2.report(_one_round(tmp_path, events), f"{T.isoformat()} {disks} disk-tag\n")
     row = _rows(out)["disk-tag"]
-    assert "un disque" in row
-    assert "une autre ressource (`microsoft.compute/disks`, du groupe de la VM, hors de la VM)" in row
-    assert "une autre ressource (`microsoft.compute/disks`, d'un autre groupe)" in row
-    assert "une autre ressource (`microsoft.compute/disks`, d'un autre abonnement)" in row
+    assert "a disk" in row
+    assert "another resource (`microsoft.compute/disks`, in the VM's group, outside the VM)" in row
+    assert "another resource (`microsoft.compute/disks`, in another group)" in row
+    assert "another resource (`microsoft.compute/disks`, in another subscription)" in row
     for name in ("eregion-lev2-disk", "far-disk", "twin-disk", "elsewhere"):
         assert name not in out
     t = _targets()
     assert lev2.elsewhere(f"{RG}/providers/Microsoft.Network/virtualNetworks/vnet2/subnets/db", t) == \
-        "une autre ressource (`microsoft.network/virtualnetworks/subnets`, du groupe de la VM, hors de la VM)"
+        "another resource (`microsoft.network/virtualnetworks/subnets`, in the VM's group, outside the VM)"
     # An id out of shape never says a name where a type is read: a type's words come from a closed
     # list, with a hyphen or without (review round 1).
     for name in ("lev2-secret-name", "secretname"):
@@ -383,8 +384,8 @@ def test_another_resource_is_named_by_its_type_and_its_place_never_its_name(tmp_
     assert "secretns" not in lev2.elsewhere(f"{RG}/providers/secretns/disks/d", t)
     # A resource at the subscription's level is of the subscription, never of a group.
     assert lev2.elsewhere(f"/subscriptions/{SUB}/providers/Microsoft.Authorization/roleAssignments/x", t) == \
-        "une autre ressource (`microsoft.authorization/roleassignments`, de l'abonnement de la VM)"
+        "another resource (`microsoft.authorization/roleassignments`, in the VM's subscription)"
     assert lev2.elsewhere(f"{other_sub.split('/resourceGroups')[0]}/providers/Microsoft.Authorization/"
-                          "roleAssignments/x", t).endswith("d'un autre abonnement)")
-    assert lev2.elsewhere(f"/subscriptions/{SUB}/resourceGroups/rg-elsewhere", t) == "un autre groupe"
-    assert lev2.elsewhere("", t) == "une autre ressource (sans identifiant ARM)"
+                          "roleAssignments/x", t).endswith("in another subscription)")
+    assert lev2.elsewhere(f"/subscriptions/{SUB}/resourceGroups/rg-elsewhere", t) == "another resource group"
+    assert lev2.elsewhere("", t) == "another resource (no ARM ID)"
