@@ -4746,8 +4746,11 @@ function renderGuardrails() {
   if (word.textContent !== `· ${g.word}`) word.textContent = `· ${g.word}`;
   word.className = g.cls;
   const open = list.querySelector('details.gr-what')?.open;
+  // GRD3: a row the operator opened stays open across a rewrite — by its name; a line not green is never a row.
+  const opened = new Set([...list.querySelectorAll('details.gr-row')].filter(d => d.open).map(d => d.dataset.k));
   _skyWrite(list, g.html);
   if (open) list.querySelector('details.gr-what')?.setAttribute('open', '');
+  for (const d of list.querySelectorAll('details.gr-row')) if (opened.has(d.dataset.k)) d.open = true;
   _showMobileTab();
   if (_skyFull()) _skyLists();                     // its height changed: the lists placed again
 }
