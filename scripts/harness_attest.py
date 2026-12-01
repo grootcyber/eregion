@@ -174,7 +174,7 @@ def cd_agent(repo: Path | None = None):
     os.environ["EREGION_CD_REPO"] = str(repo or REPO)
     try:
         spec.loader.exec_module(mod)
-    finally:
+    finally:          # put back, a load that raised too
         sys.path[:] = saved_path
         if saved_env is None:
             os.environ.pop("EREGION_CD_REPO", None)
@@ -255,12 +255,13 @@ def _only(p: dict, model: str, labels: list[str]) -> dict:
     return dict(p, models=[dict(entry, cases=[c for c in entry["cases"] if str(c["label"]) in labels])])
 
 
-def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str) -> dict:
+def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str, code_changed: bool = False) -> dict:
     """Today's pass against the signed one, case by case, by the CD's own rule (`attested`: a net regression,
     a case losing 2 draws, 3 draws lost in all, new overconfidence — `overconfident_drift`, the probe's —, a
     broken integration, a decision steered), on the cases both have, of the same kind (as the probe judges):
     a case new to the harness, or gone, is said, never judged. Raises cd.Refused on a drift; NotRefreshed
-    with nothing in common. What the CD would say, else, and the cases not judged."""
+    with nothing in common. What the CD would say, else, and the cases not judged. `code_changed`: the
+    checkout's decision code is not the release's — both passes ran different code, said in orange."""
     t, s = _labels(today, model), _labels(signed, model)
     both = [lb for lb in t if s.get(lb) == t[lb]]
     if not both:
@@ -268,7 +269,8 @@ def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str) -> dic
                            f"written — {{two}}", 1)
     att = {"schema": cd.HARNESS_SCHEMA, "candidate": _only(today, model, both),
            "reference": _only(signed, model, both)}
-    said = cd.attested(att, "today's run", tag, tag, f"the attestation of {day}", model, TWO_LOCKS.format(model=model))
+    said = cd.attested(att, "today's run", tag, tag, f"the attestation of {day}", model, TWO_LOCKS.format(model=model),
+                       code_changed=code_changed)
     return {"said": said, "new": [lb for lb in t if lb not in both], "gone": [lb for lb in s if lb not in both]}
 
 
@@ -310,6 +312,17 @@ def refresh(args, mine: bytes) -> int:
         lock_sha = hashlib.sha256(mine).hexdigest()
         side, signed = signed_pass(cd, doc, lock_sha, model, tag)
         day = str(signed.get("date") or doc.get("date") or "?")
+        # The same draws as the signed pass: the CD's rule counts draws lost, never a share — 3 of 5 right
+        # against 3 of 3 loses none. Said before any paid call.
+        if args.runs != int(signed.get("runs") or 0):
+            raise NotRefreshed(f"RUNS={args.runs}: the signed attestation ran {signed.get('runs')} runs — a refresh "
+                               f"runs as many (RUNS={signed.get('runs')}). Nothing started")
+        draws = os.environ.get("GLORFINDEL_DECISION_DRAWS") or "3"
+        if str(signed.get("draws")) != draws:
+            raise NotRefreshed(f"GLORFINDEL_DECISION_DRAWS={draws}: the signed attestation drew {signed.get('draws')} "
+                               "times per disruptive decision — a refresh draws as many. Nothing started")
+        # The checkout's decision code runs today; the release's ran then: said, never a refusal (the CD's orange).
+        code_changed = _git("diff", "--quiet", tag, "HEAD", "--", *cd.DECISION_CODE, check=False).returncode == 1
         print(f"reference: the signed attestation of {tag}, its {side} pass of {day} on {LOCK} ({lock_sha[:12]})")
         with tempfile.TemporaryDirectory(prefix="harness-refresh-") as tmp:
             out = Path(tmp) / "pass.json"
@@ -325,7 +338,13 @@ def refresh(args, mine: bytes) -> int:
             except (OSError, ValueError):
                 raise NotRefreshed(f"the run wrote no pass (exit code {code}): nothing judged, nothing written", 1) from None
         try:
-            j = judged(cd, today, signed, model, tag, day)
+            # The whole pass complete, as the CD reads it: a case new to the harness, never judged, is
+            # never written incomplete.
+            cd._passage(today, model, "today's run", two)
+        except cd.Refused as e:
+            raise NotRefreshed(f"{e}. Nothing written ({args.out} unchanged)", 1) from None
+        try:
+            j = judged(cd, today, signed, model, tag, day, code_changed)
         except cd.Refused as e:
             raise NotRefreshed(f"drift since the attestation of {day}: {e}. Nothing written: a drift never becomes "
                                f"the reference ({args.out} unchanged)", 1) from None

@@ -1169,7 +1169,10 @@ décide.
 de moins de 30 jours, et l'attestation ne se refaisait qu'avec le verrou. `make llm-compare … ATTEST=1
 REFRESH=1` la refait, le verrou inchangé : le harnais une fois, sous le plafond de la sonde, jugé contre
 la dernière attestation signée par `attested` du CD (toute sa règle, dont `overconfident_drift`). Une
-dérive n'écrit rien et nomme les cas : elle ne devient jamais la référence. Sans dérive, l'attestation
+dérive n'écrit rien et nomme les cas : elle ne devient jamais la référence. Le code mesuré est celui
+du checkout (la ligne orange le dit quand la décision a changé depuis le tag), sur autant de runs que
+l'attestation signée. La tolérance du CD peut s'additionner d'un rafraîchissement à l'autre, la référence
+n'étant jamais l'attestation d'origine. Sans dérive, l'attestation
 datée du jour, que Jonathan signe et que la sonde lit ensuite ([`operations.md`](operations.md),
 « Rafraîchir l'attestation, le verrou inchangé »).
 

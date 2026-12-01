@@ -3860,12 +3860,17 @@ git add requirements/harness.json requirements/harness.json.sigstore.json
    release porte une attestation **signée par ta clé**, vérifiée hors ligne par le vérificateur du CD
    (`published_image.verify_blob`), avec ta `cosign.pub` locale ou `PINNED=<la valeur de
    EREGION_HARNESS_KEY>`, la clé qu'Imladris croit ; et cette attestation a un passage sur ce verrou,
-   pour ce modèle, complet comme le CD le lit (`_passage`). Sinon, rien n'est lancé, la raison dite :
+   pour ce modèle, complet comme le CD le lit (`_passage`) ; `RUNS` est celui de ce passage signé (3), et
+   `GLORFINDEL_DECISION_DRAWS` (3 par défaut) ses tirages : la règle du CD compte des tirages perdus,
+   jamais une part (3 justes sur 5 contre 3 sur 3 n'en perdent aucun). Sinon, rien n'est lancé, la raison dite :
    un verrou qui a changé, ou une release sans attestation signée, renvoie au mode à deux passages
    (« `make llm-compare … ATTEST=1` (two locks, without REFRESH) »).
-2. **Un passage, payant, sous plafond** : le harnais sur le `.venv`, au moins 3 runs, sous le plafond de
-   la sonde (`MAX_USD`, 3 $ par défaut ; `MAX_CALLS`). Un run arrêté à son plafond n'écrit rien (code 3).
-   Environ 1,15 $ : la moitié du mode à deux passages.
+2. **Un passage, payant, sous plafond** : le harnais sur le `.venv`, autant de runs que l'attestation
+   signée (3), sous le plafond de la sonde (`MAX_USD`, 3 $ par défaut ; `MAX_CALLS`). Un run arrêté à son
+   plafond n'écrit rien (code 3). Environ 1,15 $ : la moitié du mode à deux passages. **Le code mesuré est
+   celui du checkout**, le passage signé celui de la release : si `glorfindel/` ou `eregion_core/` diffère
+   du tag, la ligne orange du CD le dit (`code_changed`), jamais un refus. Le passage entier est relu
+   comme le CD le lit (`_passage`) avant d'être écrit : un cas nouveau incomplet n'est jamais écrit.
 3. **Le jugement, par la règle du CD** : `attested` d'`eregion_cd.py`, lu là où il vit, jamais recopié.
    Ce passage est le candidat, le passage signé la référence, sur les cas qu'ils ont en commun (même
    libellé, même genre, comme la sonde) : une régression nette, un cas qui perd 2 tirages, 3 tirages
@@ -3884,7 +3889,12 @@ git add requirements/harness.json requirements/harness.json.sigstore.json
 
 Le CD ne relit pas une attestation à verrou inchangé (la garde du verrou ne joue qu'à un changement
 du verrou) : c'est la sonde qui la lit, une fois la release qui la porte déployée. Chaque
-rafraîchissement est jugé contre la précédente attestation signée, jamais contre lui-même.
+rafraîchissement est jugé contre la précédente attestation signée, jamais contre lui-même. **La
+tolérance peut s'additionner d'un rafraîchissement à l'autre** : la référence est la dernière
+attestation signée, jamais celle d'origine, et un recul sous les seuils du CD (un tirage par cas, deux en
+tout) passe à chaque fois. **Le cas `floor`** (B3a), absent de l'attestation du 06/11, entre au premier
+rafraîchissement dans la référence sans avoir été jugé (dit à la sortie, et dans `refreshed.new_cases`).
+Ancrer la référence sur une attestation fixe reste la décision de Jonathan.
 
 **Depuis CAL1 (#1323)**, deux choses changent dans ce que mesure le harnais. La confiance qu'il compte
 est **la médiane des tirages** qui proposent l'action de la décision, et non plus celle du premier : une

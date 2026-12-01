@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -328,3 +329,81 @@ def test_without_a_key_to_verify_nothing_runs(workstation, monkeypatch, capsys):
     monkeypatch.delenv("EREGION_HARNESS_KEY_DIR", raising=False)
     assert w.mod.main(["--refresh", "--models", MODEL, "--runs", "3", "--no-fetch", "--out", str(w.out)]) == 2
     assert w.smoked == [] and w.verified == [] and "no key to verify the signed attestation" in capsys.readouterr().out
+
+
+# ── After the review of HRN3 (M9034–M9036) ───────────────────────────────────────────────────────
+
+def test_a_refresh_runs_as_many_runs_as_the_signed_pass(workstation, capsys):
+    """M9034: the CD's rule counts draws lost, never a share — 3 right of 5 today against 3 of 3 signed would
+    lose none, and a drift would be written as the reference. Refused before any paid call."""
+    bad = [_d(), _d(), _d(), _d(False, "snapshot", 0.4), _d(False, "snapshot", 0.4)]
+    today = _pass(draws={RANSOM: bad, DISK: DISK_0611 + DISK_0611[:2], BRUTE: [_d()] * 5}, day=TODAY, ref=TAG)
+    today["runs"] = 5
+    w = workstation(today=today)
+    before = w.out.read_bytes()
+    assert w.run("--runs", "5") == 2 and w.smoked == [] and w.out.read_bytes() == before
+    assert "RUNS=5: the signed attestation ran 3 runs" in capsys.readouterr().out
+
+
+def test_a_refresh_draws_as_many_times_as_the_signed_pass(workstation, monkeypatch, capsys):
+    """M9036: GLORFINDEL_DECISION_DRAWS (3 by default) another than the signed pass's: refused, nothing run."""
+    w = workstation()
+    monkeypatch.setenv("GLORFINDEL_DECISION_DRAWS", "5")
+    assert w.run() == 2 and w.smoked == []
+    assert "GLORFINDEL_DECISION_DRAWS=5: the signed attestation drew 3" in capsys.readouterr().out
+    monkeypatch.delenv("GLORFINDEL_DECISION_DRAWS")
+    assert w.run() == 0, "unset: 3, the signed pass's"
+
+
+def test_the_checkouts_decision_code_is_said_when_it_is_not_the_releases(workstation, tmp_path, capsys):
+    """The refresh measures the checkout's code, the signed pass the release's: a change under glorfindel/ or
+    eregion_core/ since the tag is said in the CD's orange — never a refusal."""
+    w = workstation()
+    assert w.run() == 0
+    assert "also changes decision code" not in capsys.readouterr().out
+    (w.repo / "glorfindel").mkdir()
+    (w.repo / "glorfindel" / "decide.py").write_text("# changed since the release\n")
+    env = {**GIT_ENV, "HOME": str(tmp_path)}
+    for args in (["add", "glorfindel"], ["commit", "-qm", "code"]):
+        subprocess.run(["git", *args], cwd=w.repo, env=env, check=True, capture_output=True)
+    assert w.run() == 0
+    assert "The release also changes decision code (glorfindel/, eregion_core/)" in capsys.readouterr().out
+
+
+def test_a_new_case_drawn_too_few_times_is_never_written(workstation, capsys):
+    """The whole pass read as the CD reads it before it is written: a case new to the harness (never judged)
+    drawn twice of 3 runs refuses, nothing written."""
+    today = _pass(extra=[("a new case", "act", [_d()] * 2)], day=TODAY, ref=TAG)
+    w = workstation(today=today)
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert "is incomplete: a case ran 2 of 3 times" in said and "Nothing written" in said
+
+
+def test_loading_the_cd_puts_the_environment_and_sys_path_back(monkeypatch, tmp_path):
+    """M9035: cd_agent sets EREGION_CD_REPO for the CD's load, and the CD prepends to sys.path: both put back —
+    a value there before, none before, and a load that raises."""
+    mod = _load("harness_attest_hrn3_env", ROOT / "scripts" / "harness_attest.py")
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    path = list(sys.path)
+
+    def before_is(value):
+        if value is None:
+            monkeypatch.delenv("EREGION_CD_REPO", raising=False)
+        else:
+            monkeypatch.setenv("EREGION_CD_REPO", value)
+    for before in ("/somewhere/else", None):
+        before_is(before)
+        cd = mod.cd_agent(tmp_path)
+        assert str(cd.REPO) == str(tmp_path) and hasattr(cd, "attested")
+        assert os.environ.get("EREGION_CD_REPO") == before and sys.path == path
+    broken = tmp_path / "eregion_cd.py"
+    broken.write_text("import os, sys\nsys.path.insert(0, '/junk')\nos.environ['EREGION_CD_REPO'] = 'junk'\n"
+                      "raise RuntimeError('a CD that does not load')\n")
+    monkeypatch.setattr(mod, "CD_AGENT", broken)
+    for before in ("/somewhere/else", None):
+        before_is(before)
+        with pytest.raises(RuntimeError, match="does not load"):
+            mod.cd_agent(tmp_path)
+        assert os.environ.get("EREGION_CD_REPO") == before and sys.path == path
