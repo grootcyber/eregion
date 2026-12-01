@@ -501,7 +501,7 @@ CSS = (MANUEL / "manuel.css").read_text(encoding="utf-8")
 def test_the_page_runs_only_its_own_script_under_a_policy_that_allows_github_s_api_alone():
     p = _page()
     assert p.inline == [], "no inline script nor style: the policy forbids them"
-    assert [a["src"] for t, a in p.tags if t == "script"] == ["manuel.js"]
+    assert [a["src"] for t, a in p.tags if t == "script"] == ["manuel.js", "flow.js"]   # MAN4: the flow's own
     assert [a["href"] for t, a in p.tags if t == "link"] == ["manuel.css"]
     assert not [a for _, a in p.tags if "style" in a or any(k.startswith("on") for k in a)]
     (csp,) = [a["content"] for t, a in p.tags if t == "meta" and a.get("http-equiv") == "Content-Security-Policy"]
