@@ -213,9 +213,11 @@ const InfraSky = (() => {
     const at = h => [[out, ty - h / 2], [inn, ty - h / 2], [tx - w / 2, t.y + t.h + 12], [tx - w / 2, t.y - h - 12]]
       .map(([x, y]) => [Math.max(pad, Math.min(box.w - w - pad, x)), Math.max(pad, Math.min(box.h - h - pad, y))]);
     // SKY11 (#1435): never over Glorfindel's disc (`c.r`, its labels with it), as the card (placeCard) — its inner side,
-    // toward the centre, a place only when it keeps off it.
-    const disc = ([x, y], h) => !!c.r && Math.hypot(Math.max(x, Math.min(c.x, x + w)) - c.x, Math.max(y, Math.min(c.y, y + h)) - c.y) < c.r;
-    const clear = ([x, y], h) => !disc([x, y], h) && (lists || []).every(o => x >= o.x + o.w || x + w <= o.x || y >= o.y + o.h || y + h <= o.y);
+    // toward the centre, a place only when it keeps off it. `into`: how far it reaches into the disc.
+    const into = ([x, y], h) => (c.r ? Math.max(0, c.r - Math.hypot(Math.max(x, Math.min(c.x, x + w)) - c.x, Math.max(y, Math.min(c.y, y + h)) - c.y)) : 0);
+    const disc = (p, h) => into(p, h) > 0;
+    const off = ([x, y], h) => (lists || []).every(o => x >= o.x + o.w || x + w <= o.x || y >= o.y + o.h || y + h <= o.y);
+    const clear = (p, h) => !disc(p, h) && off(p, h);
     // Held within the box, a place may come back over its own target (the relecture: a tall window): never then.
     const covers = ([x, y], h) => x < t.x + t.w && x + w > t.x && y < t.y + t.h && y + h > t.y;
     const lo = Math.min(size.h, least || 140);
@@ -224,6 +226,14 @@ const InfraSky = (() => {
       if (q) return { left: Math.round(q[0]), top: Math.round(q[1]), h: Math.round(h), clear: true };
       if (h === lo) break;
     }
+    // No place off both (a system alone at the sky's top, measured at 1 600 × 900): off the lists still — the relecture of
+    // SKY6, twice —, the least over the disc.
+    let best = null;
+    for (let h = size.h; ; h = Math.max(lo, h - 20)) {
+      for (const p of at(h)) if (off(p, h) && !covers(p, h) && (!best || into(p, h) < best.i)) best = { p, h, i: into(p, h) };
+      if (h === lo) break;
+    }
+    if (best) return { left: Math.round(best.p[0]), top: Math.round(best.p[1]), h: Math.round(best.h), clear: true };
     const tries = at(size.h), q = tries.find(p => !covers(p, size.h) && !disc(p, size.h)) || tries.find(p => !covers(p, size.h)) || tries[0];
     return { left: Math.round(q[0]), top: Math.round(q[1]), h: Math.round(size.h), clear: false };
   }

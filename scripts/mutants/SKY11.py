@@ -26,7 +26,7 @@ MUTANTS = [
     ("M8998", "DETECT's two names at the top centred on each: they touch (SKY11)", SD_JS,
      "label(sx2, ly, b.name, col, 11, 700, side, g);", "label(sx2, ly, b.name, col, 11, 700, anchor, g);"),
     ("M8999", "the bubble over Glorfindel's disc (SKY11)", SK_JS,
-     "const clear = ([x, y], h) => !disc([x, y], h) && (lists", "const clear = ([x, y], h) => (lists"),
+     "const clear = (p, h) => !disc(p, h) && off(p, h);", "const clear = (p, h) => off(p, h);"),
     ("M9000", "a line from the ring turning at once, along Glorfindel's names (SKY11)", SK_JS,
      "wait = r1 < G.RB ? 0.2 : 0,", "wait = 0,"),
     ("M9001", "a proposal to answer made a row, hidden behind a click (SKY11, the review of GRD3)", GR,

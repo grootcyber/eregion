@@ -207,22 +207,29 @@ const S = InfraSky;
 const box = { w: 390, h: 600 }, c = { x: 195, y: 300, r: 54 }, t = { x: 300, y: 250, w: 24, h: 24 }, size = { w: 300, h: 180 };
 const at = S.bubbleAt(box, t, size, c, []);
 const near = (p, h) => { const nx = Math.max(p.left, Math.min(c.x, p.left + size.w)), ny = Math.max(p.top, Math.min(c.y, p.top + h)); return Math.hypot(nx - c.x, ny - c.y); };
-// No room off the disc: the place that does not cover its target, held within the box all the same.
+// No room off the disc: the place that does not cover its target, the least over the disc, within the box all the same.
 const tight = S.bubbleAt({ w: 390, h: 420 }, { x: 300, y: 190, w: 24, h: 24 }, { w: 300, h: 150 }, { x: 195, y: 210, r: 150 }, []);
+// No place off both the lists and the disc: off the lists, the least over the disc (measured at 1 600 × 900, a system
+// alone at the top: over To judge).
+const judge = [{ x: 1180, y: 20, w: 300, h: 300 }];
+const both = S.bubbleAt({ w: 1500, h: 800 }, { x: 700, y: 50, w: 140, h: 150 }, { w: 340, h: 250 }, { x: 710, y: 400, r: 140 }, judge);
+const offList = p => judge.every(o => p.left >= o.x + o.w || p.left + 340 <= o.x || p.top >= o.y + o.h || p.top + p.h <= o.y);
 // Without its radius (an older caller), as before.
 const old = S.bubbleAt(box, t, size, { x: c.x, y: c.y }, []);
-emit(JSON.stringify({ at, off: near(at, at.h), tight, old }));
+emit(JSON.stringify({ at, off: near(at, at.h), tight, old, both, both_off: offList(both) }));
 """
 
 
 def test_the_bubble_keeps_off_glorfindel_s_disc_and_within_a_narrow_box():
     """M8999: the bubble over Glorfindel's disc, below its target (Jonathan 01/12, on the mockup). At 390 px: above
-    it, off the disc; no room anywhere: within the box, off its target."""
+    it, off the disc; no room anywhere: within the box, off its target. M9000 is the route's; the lists before the disc
+    when no place is off both — measured at 1 600 × 900, the bubble went over To judge."""
     got = json.loads(js_engine.run(_BUBBLE.replace("SKY_SRC", SKY)))
     at = got["at"]
     assert got["off"] >= 54 and at["clear"] is True, got
     assert 8 <= at["left"] and at["left"] + 300 <= 390 - 8 and at["top"] >= 8
     tight = got["tight"]
-    assert tight["clear"] is False and 8 <= tight["left"] <= 390 - 300 - 8 and 8 <= tight["top"] <= 420 - 150 - 8
+    assert 8 <= tight["left"] <= 390 - 300 - 8 and 8 <= tight["top"] <= 420 - 150 - 8
     assert not (tight["left"] < 300 + 24 and tight["left"] + 300 > 300 and tight["top"] < 190 + 24 and tight["top"] + 150 > 190)
     assert got["old"]["top"] > 250                                           # no radius: below its target, as before
+    assert got["both_off"] is True and got["both"]["clear"] is True, got["both"]   # never over To judge
