@@ -308,8 +308,8 @@ releases:
     # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
     etat: publiee
-    derniere: "0.7.0"
-    date: "2026-11-30"
+    derniere: "0.7.1"
+    date: "2026-12-01"
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   - version: "0.x"
     nom: "the proof at the customer's"
@@ -886,8 +886,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The breaker of the actions, sharpened: an exercise on the production sentinel counts to the real, as the model's budget reads it; a held card bound to its trip, approved after another trip it gives nothing back and says so; each alert says its perimeter, the whole fleet or the exercises; an unreadable state says that a new approval is needed"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [DJA1b]
     issue: 1386
     pr: 1389
@@ -908,8 +909,9 @@ briques:
     composant: glorfindel
     poste: g-decider
     nom: "The learned threshold holds its last raise when the card store is unreadable or absent — max(base, the last raise), the base 0.7 by default, the raise kept on disk at each raise, never in dry-run, removed only under its own base; said; both unreadable or the raise malformed, the base, never lower — and a lowering accepted lapses after 90 days, proposed again on a card while the table holds it"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [CAL1b]
     issue: 1382
     doc: docs/raisonnement.md
@@ -1268,8 +1270,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A second workspace read only by the rules that name it: never a fallback on another, never taken by a rule that names none, unreadable said unreadable; the discovery, the enquiry and the health never read it"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [TEN3]
     issue: 1380
     doc: docs/glorfindel.md
@@ -1368,8 +1371,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Proof: the invariant machine reads the orphan sweep narrowing a deleted VM's rule to free a live VM given its address as what the sweep must do, never as a write for the deleted VM; a rule of it rewritten whole, widened or changed on its other side still breaks E8; mutants M8864-M8867 caught; the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [DEL1]
     issue: 1388
     doc: docs/design/reaffirmation.md
@@ -1378,8 +1382,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Proof: the exemption of the orphan sweep's narrowing of a deleted VM's rule is tightened; every address taken away is a live NIC's behind that NSG, of a VM Glorfindel does not hold, and the rule is written once in the pass; a narrowing the wrong way or a faulty write before it breaks E8; mutants M8879-M8883 caught; the product unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [DEL1b]
     issue: 1393
     doc: docs/design/reaffirmation.md
@@ -1823,8 +1828,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "On Discord, a card of the watch (about no resource: the model breaker, the logs silent) in its thread “the watch”, titled as the console titles it, without the fields that say nothing; the thread “unknown” of before renamed, its messages kept in it"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [WTH1]
     issue: 1401
     doc: docs/glorfindel.md
@@ -2256,8 +2262,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
-    release: "1.0"
+    etat: livree
+    release: "0.7"
+    version: "0.7.1"
     lots: [SEC-A3a]
     issue: 1361
     doc: SECURITY.md
@@ -2266,8 +2273,9 @@ briques:
     composant: socle
     poste: s-signer
     nom: "Security hardening"
-    etat: main
-    release: "1.0"
+    etat: livree
+    release: "0.7"
+    version: "0.7.1"
     lots: [SEC-A3d, SEC-A3d1]
     issue: 1372
     doc: SECURITY.md
@@ -2563,8 +2571,9 @@ briques:
     composant: annatar
     poste: a-attaquer
     nom: "The directory identity card runs only against a dedicated, throwaway tenant: a guard refuses the run unless the dedicated tenant is set, is a GUID, and differs from every real-tenant source (its inherited environment is stripped so the cross-tenant subprocess carries only the dedicated tenant's own native application, with exactly one credential — never Orodruin's managed identity, never the real tenant); the run arms on the sandbox proof alone (IMDS blocked), the control-plane role set aside; the contract stays read-only on the real tenant; the dedicated tenant's audit logs are read cross-tenant by an Azure Lighthouse delegation (definition on the subscription, assignment on a resource group holding only the audit workspace); and the bench adds a separate directory-tenant detection rule, the shipped rule untouched — Terraform off by default, Jonathan applies"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [TEN2]
     issue: 857
 
@@ -2908,8 +2917,9 @@ briques:
     composant: celebrimbor
     poste: c-construire
     nom: "The bench's customer layer: bree's journalctl routine set aside from the auditd rule, exactly, the shipped rule unchanged"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [WL2]
     issue: 1370
     doc: infra/glorfindel-host/README.md
@@ -3425,8 +3435,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "A section Guardrails beside To judge and the feed: the action breakers, the model's budget read from the watch's own count and bounds, and what was relaxed, each said in colour with what it does; a phone's fourth tab"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [GRD1, MBC1]
     issue: 1364
     doc: docs/design/console.md
@@ -3435,8 +3446,9 @@ briques:
     composant: console
     poste: k-voir
     nom: "Glorfindel's health at the sky's centre: the arc of the module a fault touches dashed in its own colour, an orange badge on the heart that counts the faults; a click puts each fault on its module's label and opens its card; the heart stays the watch's beat"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [GRD2]
     issue: 1365
     doc: docs/design/console.md
@@ -3445,8 +3457,9 @@ briques:
     composant: console
     poste: k-juger
     nom: "A mode asked of the watch said on the click: the window closes, the tile says it is turning on, the outcome a toast; one not applied stays on the tile with the server's reason; one request at a time a VM"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [ACT1, ACT1b]
     issue: 1377
     doc: docs/design/console.md
@@ -4252,8 +4265,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "No test opens a fragment of changes/ by its name: the release removes them, and one did, failing the 0.7.1's version; a lot's entry is read wherever it is, its fragment then the CHANGELOG"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [REL071]
     issue: 1408
 
@@ -4261,8 +4275,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The release gate's shards cut on today's durations: the invariant machine's mutants had grown three to ten times slower, the old measure packed them in one shard, which ran past its bound twice"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [REL071b]
     issue: 1418
 
@@ -4666,8 +4681,9 @@ briques:
     composant: socle
     poste: s-documenter
     nom: "The scope of the 1.0 written down: a first corroborated autonomous isolation and a first identity verb, each path with its links, their state and whose they are; the switches in one table; two criteria rewritten, the decision allowed by its rule and a fact, the control set never receding; the bench's lateness measurements of 30/11, hypothesis by hypothesis"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [DOC13]
     issue: 1368
     doc: ROADMAP.md
@@ -4776,8 +4792,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The signal contract read on every line: Annatar writes its major, the watch reads a line without it as 1 and refuses, says and counts another; glorfindel respond reads a file's fields by the same admission, an unknown field ignored, and keeps the defender's own entries apart; the line published as a JSON Schema held equal to the admission; Gothmog's lines out of the contract"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [CTR3]
     issue: 1360
     pr: 1363
@@ -4787,8 +4804,9 @@ briques:
     composant: socle
     poste: s-prouver
     nom: "The provider interface whole: everything the core reads of a connector declared, each check, read and hook with a default that claims nothing; the readiness and the console say what an adapter does not verify and does not follow, never ready; each adapter declares its major, another refused; a test that reads the core and fails on a name the interface does not declare; the docs' examples held to the signatures"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.1"
     lots: [CTR5]
     issue: 1375
     pr: 1376
