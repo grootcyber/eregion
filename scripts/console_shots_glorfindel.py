@@ -51,7 +51,7 @@ def cards_refusal(cards, doc: dict) -> str:
     """Why these cards must not be shown — "" when they may: each on one of the sample's VMs or on
     its group, no identifier anywhere but the allowed ones."""
     if not isinstance(cards, dict) or not isinstance(cards.get("cards"), list) or not cards["cards"]:
-        return "no « cards » list"
+        return "no list of cards"
     names = {t["name"] for t in doc["targets"]}
     groups = {"group:" + t["resource_group"] for t in doc["targets"]}
     for c in cards["cards"]:

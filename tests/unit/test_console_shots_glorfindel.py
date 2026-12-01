@@ -40,7 +40,7 @@ def test_the_cards_name_the_sample_s_targets_and_carry_no_identifier():
     (lambda c: c["cards"][0].update(on="group:rg-prod"), "neither a VM nor the group"),
     (lambda c: c["cards"][0].update(reason="A shell talking to 10.20.30.40:4444."), "10.20.30.40"),
     (lambda c: c["cards"][1].update(rule_name="probe.contoso.internal"), "contoso.internal"),
-    (lambda c: c.update(cards=[]), "no « cards » list"),
+    (lambda c: c.update(cards=[]), "no list of cards"),
 ])
 def test_a_card_outside_the_sample_or_with_a_real_identifier_is_refused(change, said):
     """M9002: a card on a VM of no sample — a real one's name — shown on the public site."""
