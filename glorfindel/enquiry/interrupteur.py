@@ -75,8 +75,7 @@ def mode(env=None) -> str:
         return FIXED
     if value in MODES:
         return value
-    raise Refuse(f"{SWITCH}={_shown(raw)!r} refusé : {FIXED} (le défaut, l'enquête d'aujourd'hui) ou {LOOP} "
-                 "(la boucle de l'enquête) — aucune autre valeur n'est lue comme l'une des deux")
+    raise Refuse(f"{SWITCH}={_shown(raw)!r} refused: use {FIXED} (the default) or {LOOP} (the enquiry loop)")
 
 
 def boucle(env=None) -> bool:
@@ -104,8 +103,8 @@ def _borne(env, name: str, default, bornes, kind):
     except ValueError:
         value = None
     if value is None or (isinstance(value, float) and not math.isfinite(value)) or not bornes[0] <= value <= bornes[1]:
-        raise Refuse(f"{name}={_shown(raw)!r} refusé : un nombre de {bornes[0]:g} à {bornes[1]:g} "
-                     f"(le défaut : {default:g})")
+        raise Refuse(f"{name}={_shown(raw)!r} refused: use a number from {bornes[0]:g} to {bornes[1]:g} "
+                     f"(default: {default:g})")
     return value
 
 
@@ -120,29 +119,29 @@ def t(env=None) -> float:
 
 
 def verifier(env=None) -> str:
-    """What the start says of the switch: "" in ``fixed``; in ``loop``, the switch, T and N (and the learned
-    states, when on). Raises `Refuse` on a value that is none of theirs — the switch, T, N or the learned one."""
+    """The startup line: the switch, T and N in ``loop``, and the effect of learned states when on.
+    Raises `Refuse` for invalid values of the mode, T, N or the learned switch."""
     learned = appris(env)
     if mode(env) == FIXED:
         n(env), t(env)
-        return ""
-    return (f"{SWITCH}={LOOP} : la boucle de l'enquête — au plus {n(env)} lecture(s) choisies par le modèle, "
-            f"en {t(env):g} s, les obligatoires de la fiche d'abord"
+        return f"{LEARNED_SWITCH}={ON}: no effect in {FIXED} mode" if learned else ""
+    return (f"{SWITCH}={LOOP}: the enquiry loop allows up to {n(env)} model-selected reads within "
+            f"{t(env):g} s, with the sheet's required reads first"
             + (f" · {LEARNED_SWITCH}={ON}: the learned states shown to the model" if learned else ""))
 
 
 def refuser(console) -> None:
-    """At the start of the watch: the switch said (``loop``), or refused — the watch does not start."""
+    """Print the enquiry settings at watch startup, or exit if a setting is refused."""
     try:
         said = verifier()
     except Refuse as exc:
         from rich.markup import escape
-        console.print(f"[bold red]{SWITCH} refusé[/bold red] — la watch ne démarre pas sur un interrupteur "
-                      f"qu'elle ne sait pas lire.\n{escape(str(exc))}")
+        console.print(f"[bold red]Enquiry configuration refused[/bold red] — the watch cannot start.\n"
+                      f"{escape(str(exc))}")
         raise SystemExit(2) from None
     if said:
         from rich.markup import escape
-        console.print(f"[bold]Enquête :[/bold] [cyan]{escape(said)}[/cyan]")
+        console.print(f"[bold]Enquiry:[/bold] [cyan]{escape(said)}[/cyan]")
 
 
 def tours(data: dict, env=None) -> int:

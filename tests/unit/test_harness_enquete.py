@@ -271,6 +271,37 @@ def test_a_ceiling_that_is_none_is_refused_before_any_call(smoke, monkeypatch, c
     assert smoke.main() == 2 and "nothing run" in capsys.readouterr().out
 
 
+def test_learned_and_precedents_are_refused_before_any_call(smoke, monkeypatch, capsys):
+    monkeypatch.setattr(smoke, "_load_meter", lambda *a: pytest.fail("loaded: a call could follow"))
+    monkeypatch.setattr(sys, "argv", ["llm_smoke.py", "--enquete", "--learned", "--precedents", "--max-usd", "1"])
+    with pytest.raises(SystemExit) as exc:
+        smoke.main()
+    assert exc.value.code == 2
+    assert "--learned cannot be used with --precedents" in capsys.readouterr().err
+
+
+def test_learned_replay_shows_the_layer_at_each_capture_s_decision_time(he, hm):
+    from glorfindel.enquiry.appris_modele import COUCHE
+
+    messages = []
+    fake = _Fake()
+
+    def modele(prompt, texte, outil, timeout):
+        messages.append(texte)
+        return fake(prompt, texte, outil, timeout)
+
+    cases = [dict(he.CASES[0], at=at) for at in ("2026-10-01T23:59:30Z", "2026-12-01T23:59:30Z")]
+    report = he.run("m/fake", 1, meter=hm.Meter(), decide=lambda s: {"action": "snapshot"},
+                    etat=lambda t, raw: {"signal": {}}, modele=modele, read_delay=0, cases=cases,
+                    now_s=60, appris=True, say=lambda *_: None)
+    assert report["learned"] is True and report["totals"]["enquetes"] == 2
+    for date in ("2026-10-08", "2026-12-08"):
+        assert any(COUCHE.format(date=date) in texte for texte in messages)
+    fiche = knowledge.charger().pour(cases[0]["regle"], cases[0]["ttp"])
+    assert he.appris_de(fiche, cases[0]["regle"], he.AT)["couche"] == [
+        {"hypothese": "T1486-H2", "echeance": "2026-11-16"}]
+
+
 def test_make_llm_compare_enquete_runs_the_genre_with_its_budget():
     if shutil.which("make") is None:
         pytest.skip("make not installed")

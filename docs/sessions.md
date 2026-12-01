@@ -753,9 +753,23 @@ dépôt, `docs/manuel/modules.yaml`.
   - Une note seulement sur une brique livrée.
 - **Le format** : un sous-ensemble strict de YAML, lu sans bibliothèque (`make release` tourne sur
   `python3` seul), et un `modules.json` écrit par `make manuel`, que la page lit. Un YAML se lit mal sans
-  bibliothèque dans un navigateur, et la page n'en charge aucune. La page n'exécute que `manuel.js`, sous
-  une politique de contenu qui ne permet que `api.github.com` en plus d'elle-même. Elle n'écrit aucune
-  donnée lue comme du HTML.
+  bibliothèque dans un navigateur, et la page n'en charge aucune. La page n'exécute que `manuel.js` et
+  `flow.js`, sous une politique de contenu qui ne permet que `api.github.com` en plus d'elle-même. Elle
+  n'écrit aucune donnée lue comme du HTML.
+- **Ce que montre la page** (MAN4, #1403, décision de Jonathan du 30/11 : « How it works seul + le flux ») :
+  elle s'ouvre sur « How it works », le schéma d'ensemble puis « Inside Glorfindel », le flux du produit,
+  étape par étape ; le chantier, les vues éclatées et la frise sont repliés dans « Details ». Le schéma
+  marque un modèle là où le code en appelle un, et seulement là (`data-model`, le fichier que nomme
+  `docs/raisonnement.md` §1.2). Le flux est `docs/manuel/flow.json`, écrit à la main en anglais : **un lot
+  qui change une étape de Glorfindel** (ce qu'elle fait, un interrupteur, un appel au modèle) met à jour sa
+  brique de `flow.json` dans sa PR ; l'état de chaque partie (sur `main`, prévue) se lit dans le manuel par
+  ses lots, sans rien recopier. `tests/unit/test_manuel_flow.py` tient ces règles.
+  - **Une exception à la règle publique, une seule** : la corroboration, une conception de sécurité non
+    livrée, a sa partie dans le flux, marquée « coming », au lieu de se taire sous « Security hardening ».
+    Sa raison : cette conception est déjà publique (`ROADMAP.md`, « Le chemin vers l'autonomie » ;
+    `docs/design/corroboration.md` ; le modèle de menace), et le flux n'en dit que ce qu'elle dit (« a fact
+    a local user cannot write »). Il n'y nomme jamais un lot ni un constat : une partie « coming » n'a pas
+    de lots, et la note publique de la page le dit.
 
 ## Les fiches d'adoption (ADO2, #671)
 

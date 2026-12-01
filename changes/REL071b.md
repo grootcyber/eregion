@@ -1,3 +1,0 @@
-### Fixed
-- **The release gate's shards cut on today's durations** (REL071b, #1418). `scripts/mutants/durations.json` dated from 09/11 and measured 2,764 mutants of 7,000. Since then the invariant machine's mutants grew three to ten times slower (M40 from 510 to 1,743 s, M33 from 155 to 809 s), so the cut, which believed them light, packed them in one shard. That shard ran past its 90-minute bound twice on the 0.7.1's gate (#1412), its 697 mutants all caught. The durations are taken again from that gate's shards, the cancelled one rebuilt from its job's log (`--update-durations`): 6,983 mutants measured, the heaviest shard estimated at 34 minutes.
-  - Tests: `tests/unit/test_mutation_check*.py`.

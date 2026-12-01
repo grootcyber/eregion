@@ -608,6 +608,11 @@ Aujourd'hui, une VM n'a qu'un oui/non : `critical: true` sur une entrée d'`auto
 
 **PRI2a (#1219), le format** : la section `assets:` lue strictement, l'ancien format dans le même modèle, `level_of`, la classe d'un changement (CFG4) calculée sur le modèle nom par nom, les écrivains qui gardent le format du fichier, `glorfindel config migrate` (dans les deux sens), la note de migration au démarrage et dans `/api/config`, la garde de structure de PR1. Le push vers Imladris (PRI2b) vient dans la même release : d'ici là, un fichier migré ne se pousse pas (`docs/operations.md`, « Configuration »).
 
+**PRI2c (#1232)** : au démarrage et à chaque réconciliation CFG5, la watch compare les priorités du
+fichier aux dernières priorités lues, gardées dans `~/.glorfindel/asset_priorities.json`. Chaque nom
+ou motif qui perd `essential` hors de la file signée donne une ligne et une carte d'information sans
+ressource. La comparaison porte sur les niveaux du fichier, y compris si CFG5 retient la descente.
+
 ### Mode observe-only — credentials read-only (`GLORFINDEL_READ_ONLY=1`)
 
 `human_only` n'exécute que des chemins **lecture** (détection LAW, investigate KQL, discovery Heartbeat, decide LLM, escalade locale) → peut tourner sur un SP **Reader / Log Analytics Reader** (pas Contributor). C'est l'on-ramp du premier test externe : un pair donne un accès lecture seule et observe les recommandations. Ce que ce régime tient : Glorfindel n'écrit rien sur Azure (`_guard_write`, ci-dessous). Ce qu'il ne retire pas : les extraits de journaux de chaque décision partent au fournisseur du modèle (`docs/design/modele-de-menace.md` §4), l'identité en lecture voit tout ce que son rôle couvre, et l'état local, les cartes et les alertes (webhook, Discord) disent ce qu'elle a vu.
