@@ -672,6 +672,31 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
   la 0.6.8)* : le reset lit aussi le NSG que nomme un placement d'entrée de blocage hors de la vue de la carte
   (`docs/azure.md`, REL068). Figé : `test_the_068_gate_a_reset_takes_off_the_block_its_entry_names_on_an_nsg_taken_off` ;
   M7714.
+- *La CI de #1455 (01/12, run 46756016047, 200 séquences ; INV1, #1459).* Trois contre-exemples, après
+  `quarantine_altered_then_reasserted`, rejoués à l'identique sur `main` 44de4f27 et jusqu'à la v0.6.14,
+  réduits pas à pas (la réaffirmation et ses fautes n'y sont pour rien). Le monde : nsg-subnet sur le
+  sous-réseau d'app et, partagé, sur celui de data (db-nic-1). *Du produit, les trois* ; l'oracle est
+  juste (ce que `_loose` exige encore, ci-dessus : ce qui est sur un NSG qui gouverne encore une carte de la
+  VM, ce qu'une trace de la VM y place). *I3 et U1, la levée* (`release.py`, `_sweep_isolation`) : elle
+  lit, carte par carte, les NSG qui gouvernent cette carte et n'y retire que les règles de cette carte.
+  Db--01 isolée par règles sur nsg-subnet, nsg-subnet ôté du sous-réseau d'app (db-nic-0), il gouverne
+  encore db-nic-1, l'état perdu : la levée lit nsg-subnet pour db-nic-1, retire la paire de db-nic-1,
+  laisse celle de db-nic-0 — à l'empreinte de db-nic-0, sur un NSG qu'elle vient de lire — et dit
+  `released` (I3). U1 est la même levée, plus tôt : l'adresse de db-nic-0 passe ensuite à une VM derrière
+  nsg-subnet, le NSG de data est ôté à son tour, la paire ne se rattache plus à rien (`_loose`) et coupe
+  cette VM — la règle d'une carte vivante, pas une orpheline pour le balayage. *Corrigé* : sur un NSG
+  qu'elle lit pour une carte, la levée retire aussi les paires nommées à l'empreinte d'une autre carte de
+  la VM, quand ce NSG ne gouverne plus cette autre carte (`_mates_iso_rules`) ; la même garde
+  (`_held_by_turned`) pour une règle qui vise une autre adresse. *I7, le déblocage* (`unblock.py`,
+  `_sweep_block`) : web bloquée sur nsg-subnet, sa première règle retournée en allow et gardée à la levée
+  (I7c, l'entrée perdue), bloquée de nouveau sous le second nom (I4B), puis nsg-subnet remplacé sur le
+  sous-réseau d'app. Le déblocage va sur nsg-subnet pour les noms de son entrée (son étape 1) et son
+  balayage ne lit que les NSG que la carte porte : la première règle reste, `unblocked` est dit.
+  *Corrigé* : le balayage du déblocage lit aussi le NSG où l'entrée place la carte, hors de sa vue
+  (`_entry_nsgs_away`), comme le reset (REL068). Figés :
+  `test_inv1_release_i3_a_release_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic`,
+  `test_inv1_release_u1_a_live_nics_pair_left_by_its_release_never_cuts_a_new_vm` et
+  `test_inv1_unblock_i7_an_unblock_looks_where_its_entry_places_the_nic` ; M9040, M9041.
 - *Un défaut du produit trouvé (RSM2a, 22/11, #1057).* À 2 000 exemples : une paire de périmètre sur le NSG
   ôté du sous-réseau, une règle d'autorisation ajoutée sur ce NSG détaché — la passe dit le blocage
   « contourné » par elle, n'écrit rien, et ne dit ni la disparition ni la carte non couverte, alors que la
