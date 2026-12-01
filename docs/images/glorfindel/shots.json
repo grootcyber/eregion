@@ -5,8 +5,8 @@
   "cards": "tests/fixtures/glorfindel_cards.json",
   "cards_sha256": "b1e97bdeb7a47b62485258ee20169069cfb210539e471b5730ce69188a69ffef",
   "images": {
-    "bubble.webp": "3003be01ed2fda656a4fccb22ad83b27eaf5e79daaa911b397f91ca42a73c9b4",
-    "phone.webp": "e6fe549617187ba128493a0985b27a4c86bc12d6169ba8fd5afceffe4da25854",
-    "sky.webp": "d2f411fae8f7c5c88df78732eac099d38902ee2cb6e49989097b0783c7bd180c"
+    "bubble.webp": "92fc0a6fbb7022bfe26c3bf6673e13614742f995bccbb6c44262b366637e5dfd",
+    "phone.webp": "545096b47be9a6fcbef4d7bfa26d84ee21b408e63ef7a631d1c937fdcb9c5abc",
+    "sky.webp": "2d22d37d97128ed82dfa43b64c9080b3f8573ff0762a19e52ff6a50ec1f227fd"
   }
 }
