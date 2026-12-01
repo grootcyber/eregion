@@ -1772,8 +1772,11 @@ qu'une page interactive (une copie de la console qui dériverait à chaque lot d
 `docs/images/glorfindel/` (`sky.webp`, `bubble.webp`, `phone.webp`) avec `scripts/console_shots_glorfindel.py` : la
 console de Dagorlad sur le même jeu, sa watch munie des cartes de `tests/fixtures/glorfindel_cards.json` (une
 isolation à approuver, un blocage fait seul à juger, un instantané à faible confiance, une détection sur le groupe, un
-écart de posture) ; le site et le README montrent le ciel, le site aussi le téléphone. Détail : `docs/dagorlad.md`,
-« Les images ». Tests : `tests/unit/test_console_shots_glorfindel.py` ; mutants M9002–M9003
+écart de posture), la watch comme elle tourne (son abonnement, son workspace, son budget du jour : ni bandeau, ni
+DETECT inerte, ni « unknown » dans GUARDRAILS — la relecture de Driver) ; jamais un caractère dessiné en carré (le
+script refuse de rendre sans police pour l'un d'eux) ; le site et le README montrent le ciel, le site aussi le
+téléphone. Détail : `docs/dagorlad.md`,
+« Les images ». Tests : `tests/unit/test_console_shots_glorfindel.py` ; mutants M9002–M9003 et M9015
 (`scripts/mutants/SITE1.py`).
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait

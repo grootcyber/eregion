@@ -103,3 +103,56 @@ def test_the_readme_and_the_site_show_the_sky_in_english():
     assert "console-overview.png" not in site and not (ROOT / "docs" / "images" / "console-overview.png").exists()
     for text in (readme, site):
         assert cs.identifiers(text.split("glorfindel/sky.webp", 1)[1][:1500]) == []
+
+
+# ── The page as it runs, nothing drawn as a box (the relecture of Driver) ──────────────────────────────────────────
+
+def test_the_sample_watch_runs_nominal_its_subscription_workspace_and_budget_known(tmp_path, monkeypatch):
+    """The relecture of Driver: the captures showed a console in fault — « the watch's subscription unknown », DETECT
+    inert (no backend), GUARDRAILS « 2 unknown » (no count written today). Written in the server's process (here the
+    test's: conftest's HOME), the zero subscription, the bench's workspace, the count of the day by the watch's ledger."""
+    from eregion_console import config_state
+    from glorfindel.config import load_glorfindel_config
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AZURE_SUBSCRIPTION_ID", raising=False)
+    (tmp_path / cs.CONFIG).write_text("autonomy:\n  default: human_only\n  allow_destructive: []\n  assets: []\n", encoding="utf-8")
+    g.nominal(SAMPLE)
+    import os
+    assert os.environ["AZURE_SUBSCRIPTION_ID"] == SAMPLE["subscription"] == "00000000-0000-0000-0000-000000000000"
+    backends = load_glorfindel_config(tmp_path / cs.CONFIG).monitoring_backends
+    assert [(b.name, b.type, b.workspace_id) for b in backends] == [(SAMPLE["backend"], "azure_monitor", SAMPLE["subscription"])]
+    budget = config_state.model_budget()
+    assert budget["state"] == "ok" and budget["real"]["limit"] and budget["exercise"]["limit"]
+
+
+def test_a_character_no_font_draws_is_found_marks_and_spaces_aside():
+    covered = set("·—▸✕✓")
+    assert g.uncovered("ⓘ·—▸ ✓ⓘ", covers=lambda c: c in covered) == ["ⓘ"]
+    assert g.uncovered(" ‍️́", covers=lambda c: False) == []      # no glyph of their own
+
+
+class _Page:
+    """A browser that draws the page: what it shows, the shots — no Chromium."""
+    def __init__(self, shown: str):
+        self.shown, self.size = shown, None
+
+    def js(self, expr: str):
+        return self.shown if expr == g.SHOWN else True
+
+    def shot(self, fmt, quality=None):
+        return b"RIFF----WEBP"
+
+    def send(self, *a, **k): return {}
+    def viewport(self, *a): pass
+    def go(self, url): pass
+    def wait(self, expr, timeout=20.0): pass
+    def pump(self, s): pass
+
+
+def test_nothing_is_written_when_the_page_draws_a_character_no_font_has(monkeypatch):
+    """M9015: ⓘ (U+24D8) published as a box — no font of the workstation drew it (the relecture of Driver)."""
+    monkeypatch.setattr(g, "_fc_covers", lambda c: c != "ⓘ")
+    with pytest.raises(SystemExit, match=r"no font of this workstation draws ⓘ \(U\+24D8\)"):
+        g.render_shots(_Page("what is this? ⓘ · human-only"), "http://127.0.0.1:1", "t")
+    monkeypatch.setattr(g, "_fc_covers", lambda c: True)
+    assert sorted(g.render_shots(_Page("ⓘ"), "http://127.0.0.1:1", "t")) == ["bubble.webp", "phone.webp", "sky.webp"]

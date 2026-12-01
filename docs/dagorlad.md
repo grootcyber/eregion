@@ -419,7 +419,12 @@ python scripts/console_shots.py --check     # quels outils sont là ; ne rend ri
 - **La page Glorfindel aussi** (SITE1, `scripts/console_shots_glorfindel.py`) : la même console sur le même jeu,
   sa watch munie des cartes de `tests/fixtures/glorfindel_cards.json`, écrites par le serveur lui-même dans son
   HOME jetable, une fois qu'il n'est refusé nulle part, par le code de la watch (`glorfindel/escalations.py`). Une
-  carte ne nomme qu'une VM du jeu ou son groupe, et aucun identifiant hors de ceux permis (`cards_refusal`). Le ciel
+  carte ne nomme qu'une VM du jeu ou son groupe, et aucun identifiant hors de ceux permis (`cards_refusal`). La watch
+  y tourne comme en vrai, pas en défaut (`nominal`) : son abonnement connu (le GUID zéro, que la console masque ; posé
+  dans le process du serveur, jamais hérité), le workspace du banc déclaré (DETECT pas inerte), le compte du jour du
+  budget du modèle écrit par son propre registre (GUARDRAILS armé). Aucun caractère dessiné en carré : le script relève
+  chaque caractère que la page dessine et refuse de rendre si aucune police du poste n'en a le glyphe (`uncovered` ;
+  `fonts-noto-color-emoji` et `fonts-symbola` les couvrent tous). Le ciel
   à 1 600 × 900, groupé par resource group, ses planètes immobiles (`prefers-reduced-motion`) ; une VM épinglée,
   sa bulle ; le téléphone à 390 × 844. En WebP (qualité 92) : le ciel en PNG pèse quatre fois plus pour le même
   texte. `docs/images/glorfindel/shots.json` lie les images au jeu et aux cartes ;

@@ -83,6 +83,48 @@ def seed(cards: dict, doc: dict) -> int:
     return n
 
 
+def nominal(doc: dict) -> None:
+    """The sample watch as it runs, not degraded — written in the server's process, its HOME and working directory the
+    throwaway ones, once refused nowhere and bound to the loopback (``console_shots.serve``): its subscription known
+    (the zero one, which the console masks; set here, never inherited — the refusal stands), its workspace declared
+    (the bench's, the zero GUID: DETECT not inert), the model's count of the day written by the watch's own ledger at
+    its start (LIM1: GUARDRAILS armed, its bounds known)."""
+    import os
+    os.environ["AZURE_SUBSCRIPTION_ID"] = doc["subscription"]
+    with open(Path.cwd() / cs.CONFIG, "a", encoding="utf-8") as f:
+        f.write(f"monitoring_backends:\n  - name: {doc['backend']}\n    type: azure_monitor\n"
+                f"    workspace_id: \"{doc['subscription']}\"\n")
+    from glorfindel import model_budget
+    model_budget.Ledger()
+
+
+# Every character the page draws beyond ASCII, where it is drawn (HTML or SVG) — each checked against the fonts.
+SHOWN = r"""(() => { const out = new Set(), w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const e = w.currentNode.parentElement; if (!e || !e.getClientRects().length) continue;
+    for (const c of w.currentNode.textContent) if (c.codePointAt(0) > 0x7e) out.add(c); }
+  return [...out].join(''); })()"""
+_NOT_DRAWN = ("Mn", "Me", "Cf", "Cc", "Zs", "Zl", "Zp")    # marks, joiners, spaces: no glyph of their own
+
+
+def _fc_covers(c: str) -> bool:
+    """A font of the workstation draws ``c`` (fontconfig): absent, none is known to."""
+    import shutil
+    import subprocess
+    fc = shutil.which("fc-list")
+    if not fc:
+        return False
+    r = subprocess.run([fc, f":charset={ord(c):x}", "family"], capture_output=True, text=True, timeout=20)
+    return bool(r.stdout.strip())
+
+
+def uncovered(chars: str, covers=None) -> list[str]:
+    """SITE1 (the relecture of Driver: ⓘ drawn as a box): the characters no font of the workstation draws — never
+    published as a box. ``covers``: how a character is looked up (fontconfig's, by default)."""
+    import unicodedata
+    covers = covers or _fc_covers
+    return [c for c in sorted(set(chars)) if unicodedata.category(c) not in _NOT_DRAWN and not covers(c)]
+
+
 def open_sky(b: cs.Browser, base: str, token: str) -> None:
     b.go(f"{base}/glorfindel?token={token}")
     b.js("localStorage.clear(); true")
@@ -103,11 +145,13 @@ def render_shots(b: cs.Browser, base: str, token: str) -> dict[str, bytes]:
     b.wait("document.getElementById('sky-bubble').hidden")
     b.pump(0.5)
     sky = b.shot("webp", QUALITY)
+    shown = b.js(SHOWN)
     # A VM pinned, as a line of To judge pins it: its bubble beside it, what waits on it with its buttons.
     b.js("InfraSkyDraw.pinTo({ a: (_skyModelLast.tiles.find(t => t.name === 'vm-celebrimbor-gondolin') || {}).key }); true")
     b.wait("!document.getElementById('sky-bubble').hidden")
     b.pump(0.8)
     bubble = b.shot("webp", QUALITY)
+    shown += b.js(SHOWN)
     b.send("Emulation.setDeviceMetricsOverride", width=PHONE[0], height=PHONE[1], deviceScaleFactor=1, mobile=True)
     b.send("Emulation.setTouchEmulationEnabled", enabled=True)
     b.size = PHONE
@@ -115,6 +159,12 @@ def render_shots(b: cs.Browser, base: str, token: str) -> dict[str, bytes]:
     b.js("mobileTab('infra'); true")
     b.pump(1.0)
     phone = b.shot("webp", QUALITY)
+    shown += b.js(SHOWN)
+    missing = uncovered(shown)
+    if missing:
+        said = ", ".join(f"{c} (U+{ord(c):04X})" for c in missing)
+        raise SystemExit(f"console_shots_glorfindel: refused — no font of this workstation draws {said}: it would show "
+                         "as a box on the public site; install one that does (fonts-symbola covers them) — nothing written")
     return {"sky.webp": sky, "bubble.webp": bubble, "phone.webp": phone}
 
 
@@ -166,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"console_shots_glorfindel: refused — {reason}", file=sys.stderr)
         return 2
     if args.serve:
-        return cs.serve(args.serve.resolve(), args.port, args.parent, seed=lambda: seed(cards, doc))
+        return cs.serve(args.serve.resolve(), args.port, args.parent, seed=lambda: (nominal(doc), seed(cards, doc)))
     chromium = cs.find_chromium(args.chromium)
     missing = cs.missing_tools(chromium, None, False)
     broken = cs.chromium_refusal(chromium) if chromium else ""
