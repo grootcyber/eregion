@@ -1351,7 +1351,7 @@ def test_the_feeds_history_reads_runs_never_blocking_a_refusal_said_once(runs, t
         _guarded(lambda: c.get("/api/feed/history").json())
         out = capsys.readouterr().out
         assert out.count("r2_signals.jsonl") == 1 and out.count("r3_debug.jsonl") == 1
-        assert "un tube nommé" in out and "un lien, jamais suivi" in out
+        assert "named pipe" in out and "symbolic link, never followed" in out
     finally:
         stop.set()
 

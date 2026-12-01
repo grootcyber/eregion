@@ -443,4 +443,4 @@ def test_glorfindel_rules_and_the_banner_say_the_drift_loudly(tmp_path):
     assert cfg.drifted == [NAME]
     out = io.StringIO()
     _say_layers(Console(file=out, width=400, color_system=None), cfg)
-    assert f"Règle du client « {NAME} » : copie périmée" in out.getvalue()
+    assert f"Client rule “{NAME}”: stale copy" in out.getvalue()

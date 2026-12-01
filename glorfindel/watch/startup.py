@@ -58,8 +58,8 @@ def _refuse_bad_config(console) -> None:
     try:
         load_glorfindel_config()
     except ConfigError as exc:
-        console.print("[bold red]glorfindel-config.yaml refusé[/bold red] — la watch ne démarre pas "
-                      "sur une configuration mal écrite.\n" + _esc_markup(str(exc)))
+        console.print("[bold red]glorfindel-config.yaml rejected[/bold red] — the watch cannot start "
+                      "with an invalid configuration.\n" + _esc_markup(str(exc)))
         raise SystemExit(2)
 
 
@@ -74,9 +74,9 @@ def _watch_ttl_h(console) -> float:
         return _cfg.isolation_ttl_h()
     except _cfg.TTLRefused as exc:
         ttl_h = _cfg.ISOLATION_TTL_H
-        said = f"{exc} — la watch garde {ttl_h:g} h jusqu'à correction"
-        console.print(f"[bold yellow]⚠ TTL refusé[/bold yellow] — {_esc_markup(said)}")
-        logging.getLogger("glorfindel.ttl").warning("TTL refusé — %s", said)
+        said = f"{exc} — the watch keeps {ttl_h:g} h until corrected"
+        console.print(f"[bold yellow]⚠ TTL rejected[/bold yellow] — {_esc_markup(said)}")
+        logging.getLogger("glorfindel.ttl").warning("TTL rejected — %s", said)
         return ttl_h
 
 
@@ -120,10 +120,10 @@ def _say_autonomy(console, agent, mode_override, dry_run: bool) -> None:
         # Unreadable config: every VM runs in human_only, --mode included (G2) — not the
         # `default = <--mode>` the banner showed.
         console.print(
-            f"[bold]Autonomy:[/bold] [yellow]glorfindel-config.yaml illisible "
-            f"({_outside(agent.config_error[:200])}) — toutes les VM en human_only"
-            + (f", --mode {mode_override} ignoré" if mode_override else "")
-            + " jusqu'à correction[/yellow]"
+            f"[bold]Autonomy:[/bold] [yellow]glorfindel-config.yaml unreadable "
+            f"({_outside(agent.config_error[:200])}) — all VMs in human_only"
+            + (f", --mode {mode_override} ignored" if mode_override else "")
+            + " until corrected[/yellow]"
         )
     else:
         modes = [a for a in _autonomy.assets if a.mode is not None]     # PRI2a: an entry may give a priority only
@@ -224,10 +224,10 @@ def _start_action_queue(console, dry_run: bool, signer, say, runs_dir) -> None:
     except _queue_watch.SecondWatch as exc:
         # SEC-B (audit du 06/11, V-10): with the queue, a second watch on this HOME is refused — never
         # two writers of the registers, nor two executions of one request. Before its heartbeat.
-        console.print(f"[red]Watch refusée :[/red] {_esc_markup(str(exc))}")
+        console.print(f"[red]Watch startup refused:[/red] {_esc_markup(str(exc))}")
         sys.exit(1)
     except Exception as exc:   # the watch goes on without its queue, and says it
-        console.print(f"[red]File d'actions non relevée :[/red] {_esc_markup(str(exc))}")
+        console.print(f"[red]Action queue could not start:[/red] {_esc_markup(str(exc))}")
 
 
 def _start_campaign_reports(console, runs_dir) -> bool:
@@ -243,7 +243,7 @@ def _start_campaign_reports(console, runs_dir) -> bool:
         return hosted_report.start(runs_dir) is not None
     except Exception as exc:  # the watch goes on without campaign reports
         # What the import said, as it is (SEC-Fc): a `[/…]` in it raised out of this guard.
-        console.print(f"[yellow]Rapports de campagne désactivés — {type(exc).__name__}: "
+        console.print(f"[yellow]Campaign reports disabled — {type(exc).__name__}: "
                       f"{_outside(exc)}[/yellow]")
         return False
 
@@ -257,17 +257,17 @@ def _open_return_channel(console, dry_run: bool, runs_dir):
     from eregion_core import watch_channel as _wc
     _watch_channel = _wc.start()
     if _watch_channel is not None:
-        console.print(f"[dim]Canal retour : {_outside(_watch_channel.channel)}[/dim]")
+        console.print(f"[dim]Return channel: {_outside(_watch_channel.channel)}[/dim]")
     else:
         # SEC18: no storage channel — the local channel of verdicts, the one directory of the
         # blue the red mounts (read-only): a run's verdict, never the reasoning.
         _watch_channel = _wc.start_local(_layout.dir_of(_layout.VERDICTS, runs_dir))
         if _watch_channel is not None:
-            console.print(f"[dim]Canal des verdicts (local) : {_outside(_watch_channel.directory)}/[/dim]")
+            console.print(f"[dim]Verdict channel (local): {_outside(_watch_channel.directory)}/[/dim]")
     # IA0 (#167): the campaigns published by Orodruin get their report written here.
     # SEC18: everything it pulls and writes goes to the watch's own directory.
     if _start_campaign_reports(console, _layout.dir_of(_layout.GLORFINDEL, runs_dir)):
-        console.print("[dim]Rapports de campagne : runs/glorfindel/campaigns/<id>/report.md[/dim]")
+        console.print("[dim]Campaign reports: runs/glorfindel/campaigns/<id>/report.md[/dim]")
     return _watch_channel
 
 
@@ -280,19 +280,19 @@ def _register_own_writes(console, _watch_channel, dry_run: bool) -> None:
     _own_source = _own_channel.of_publisher(_watch_channel) if _watch_channel is not None else None
     _own_channel.register(_own_source)
     if _own_source is not None:
-        console.print("[dim]Voie de retour : ses propres écritures (l'identité de la watch, son conteneur, "
-                      "ses objets) écartées de la règle d'exfiltration, comptées sur la règle[/dim]")
+        console.print("[dim]Return channel: the watch’s own writes (its identity, container and "
+                      "objects) are excluded from the exfiltration rule and counted on the rule[/dim]")
     elif getattr(_watch_channel, "channel", ""):
-        console.print("[yellow]Voie de retour : URL illisible — aucune de ses écritures n'est écartée "
-                      "de la règle d'exfiltration[/yellow]")
+        console.print("[yellow]Return channel: unreadable URL — none of its writes are excluded "
+                      "from the exfiltration rule[/yellow]")
     _oro_exercise = _own_channel.of_env() if not dry_run else (None, "")
     _own_channel.register_exercise(_oro_exercise)
     if _oro_exercise[0] is not None:
-        console.print("[dim]Canal d'exercices : les écritures d'Orodruin (son identité, son conteneur, son "
-                      "compte) écartées de la règle d'exfiltration, comptées sur la règle[/dim]")
+        console.print("[dim]Exercise channel: Orodruin’s writes (its identity, container and "
+                      "account) are excluded from the exfiltration rule and counted on the rule[/dim]")
     elif _oro_exercise[1]:
-        _why = {"unset": f"{_own_channel.ORODRUIN_ENV} absente",
-                "malformed": f"{_own_channel.ORODRUIN_ENV} n'est pas un object id"}.get(
-                    _oro_exercise[1], f"{_own_channel.EXERCISE_ENV} absente ou refusée")
-        console.print(f"[yellow]Canal d'exercices : {_outside(_why)} — aucune écriture d'Orodruin n'est "
-                      "écartée de la règle d'exfiltration[/yellow]")
+        _why = {"unset": f"{_own_channel.ORODRUIN_ENV} unset",
+                "malformed": f"{_own_channel.ORODRUIN_ENV} is not an object ID"}.get(
+                    _oro_exercise[1], f"{_own_channel.EXERCISE_ENV} missing or refused")
+        console.print(f"[yellow]Exercise channel: {_outside(_why)} — none of Orodruin’s writes are "
+                      "excluded from the exfiltration rule[/yellow]")

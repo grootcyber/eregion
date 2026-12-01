@@ -749,7 +749,7 @@ def test_the_watch_pass_runs_every_minute_and_says_its_lines(monkeypatch):
     hk = SimpleNamespace(dry_run=False, _say_channel=said.append)
     monkeypatch.setattr(gx, "refresh", lambda **kw: (seen.append(kw["dry_run"]), kw["say"]("x")))
     LocalReads._gate_exceptions(hk)
-    assert seen == [False] and said == ["Exceptions : x"]
+    assert seen == [False] and said == ["Exceptions: x"]
     assert gx.refresh.__name__ == "<lambda>" and gx.SET_ASIDE == "set aside by the exception"
 
 

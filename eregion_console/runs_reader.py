@@ -29,16 +29,17 @@ MAX_BYTES = channel_reader.FILE_BYTES
 JSON_MAX_BYTES = channel_reader.DOC_BYTES
 
 _said: dict[str, str] = {}
-# A link, as ``channel_reader.open_regular`` refuses it.
-LINK = "un lien, jamais suivi"
+# Keep the same deduplication key for both wordings of a refused link.
+_LEGACY_LINK = "un lien, jamais suivi"
 
 
 def say_refused(path, why: str) -> None:
     """A file of runs/ refused: said once in the console's log (again only if why changes) —
     once whatever the name it is read by (``runs/x.json`` or its absolute path)."""
     key = os.path.abspath(path)
-    if _said.get(key) != why:
-        _said[key] = why
+    reason = channel_reader.SYMLINK_REFUSAL if why == _LEGACY_LINK else why
+    if _said.get(key) != reason:
+        _said[key] = reason
         print(f"  ⚠ console: {shown(path)} — {why} : jamais lu (runs/ se lit comme la watch le lit)", flush=True)
 
 
@@ -117,5 +118,5 @@ def regular(path) -> os.stat_result | None:
         return None
     if stat.S_ISREG(st.st_mode):
         return st
-    say_refused(path, LINK if stat.S_ISLNK(st.st_mode) else channel_reader._kind(st.st_mode))
+    say_refused(path, channel_reader.SYMLINK_REFUSAL if stat.S_ISLNK(st.st_mode) else channel_reader._kind(st.st_mode))
     return None

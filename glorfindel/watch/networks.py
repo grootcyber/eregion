@@ -23,7 +23,7 @@ def say_networks(console, dry_run: bool) -> None:
     try:
         lines = start_lines(load_glorfindel_config())
     except Exception as exc:          # never stops the watch
-        console.print(f"[yellow]Réseau du client non dit : {_esc_markup(str(exc))}[/yellow]")
+        console.print(f"[yellow]Could not report client networks: {_esc_markup(str(exc))}[/yellow]")
         return
     for level, text in lines:
         console.print(_STYLE[level].format(_esc_markup(text)))

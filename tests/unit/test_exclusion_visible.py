@@ -82,7 +82,7 @@ def test_a_partial_exclusion_is_never_read_as_a_total_one():
                               "reason": "bruit du bastion"}), "vm-dev-01", _RID, _AUTO)
     assert not view["all"] and view["rules"] == ["ssh-brute-force"] and not view["posture"]
     assert view["said"].startswith("EXCLUDED from ssh-brute-force (1 of the 2 rules applied to every VM)")
-    assert "« bruit du bastion »" in view["said"] and "no detection watches it" not in view["said"]
+    assert "“bruit du bastion”" in view["said"] and "no detection watches it" not in view["said"]
     out = exclusions(_cfg({"asset_pattern": "vm-dev-01", "exclude_rules": ["ssh-brute-force"]}), _AUTO,
                      [("vm-dev-01", _RID)])
     assert out["count"] == {"vms": 1, "all": 0, "partial": 1}
@@ -203,7 +203,7 @@ def test_the_state_carries_each_excluded_vm_and_its_band(client, monkeypatch):
     x = client.get("/api/state").json()["exclusions"]
     assert x["error"] == "" and sorted(x["vms"]) == ["vm-dev-01"]
     assert x["vms"]["vm-dev-01"]["said"].startswith("EXCLUDED from all 2 rules applied to every VM")
-    assert "« <b>dev</b> »" in x["vms"]["vm-dev-01"]["said"]          # raw here: the page escapes it
+    assert "“<b>dev</b>”" in x["vms"]["vm-dev-01"]["said"]          # raw here: the page escapes it
     assert x["count"] == {"vms": 1, "all": 1, "partial": 0}
 
 

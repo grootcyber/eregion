@@ -99,7 +99,7 @@ class Watch:
             try:
                 task()
             except Exception as exc:   # the windows fall toward real; the watch goes on
-                _say_failure(self.console, f"watch: {task.__name__} en erreur", exc)
+                _say_failure(self.console, f"watch: {task.__name__} failed", exc)
 
     @staticmethod
     def _start_services() -> None:
@@ -126,7 +126,7 @@ class Watch:
             try:
                 _task()
             except Exception as exc:
-                _say_failure(self.console, f"watch: {_task.__name__} en erreur", exc, self._output_lock)
+                _say_failure(self.console, f"watch: {_task.__name__} failed", exc, self._output_lock)
 
     def tick(self) -> None:
         """One turn of the loop: runs/ read; « Verify » every IDENTITY_EVERY polls; the housekeeping
@@ -168,7 +168,7 @@ class Watch:
                     # The daemon outlives a bad iteration (unreadable file, transient Azure
                     # error in the TTL/jobs housekeeping); the next poll retries. SEC-F: said escaped —
                     # printed raw, a tag the error quoted raised here, out of the loop: the watch died.
-                    _say_failure(self.console, "watch: itération en erreur", exc, self._output_lock)
+                    _say_failure(self.console, "watch: loop iteration failed", exc, self._output_lock)
                 time.sleep(self.interval)
         except KeyboardInterrupt:
             self.rules.stop()

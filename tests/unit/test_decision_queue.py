@@ -1006,4 +1006,4 @@ def test_the_watch_decides_through_the_gate_and_says_a_card(tmp_path, monkeypatc
     responded, _polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=1, slow_respond=0.3)
     assert len(responded) == 1, out
     flat = " ".join(out.split())
-    assert flat.count("Non décidée par le modèle") == 2 and "Model call limit reached" in flat
+    assert flat.count("No model decision:") == 2 and "Model call limit reached" in flat

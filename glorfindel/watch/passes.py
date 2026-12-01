@@ -63,7 +63,7 @@ def _watch_reassert_pass(console, connector, mode_override=None, lock=None, seen
         if seen.get("config_error") != str(exc):
             seen["config_error"] = str(exc)
             with lock:
-                console.print(f"[yellow]reassert: config illisible, alertes seulement ({exc})[/yellow]")
+                console.print(f"[yellow]reassert: unreadable configuration, alerts only ({exc})[/yellow]")
     report: list[dict] = []
     try:
         report = reassert_pass(connector, autonomy)

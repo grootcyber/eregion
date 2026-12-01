@@ -497,7 +497,7 @@ def test_runs_is_read_as_the_watch_reads_it_a_pipe_and_a_link_in_each_place(runs
         out = capsys.readouterr().out
         for trap in [*links, *pipes]:
             assert out.count(f"{trap.relative_to(tmp_path)} —") == 1, trap   # by any of its names
-        assert out.count("un tube nommé") == len(pipes) and out.count("un lien, jamais suivi") == len(links)
+        assert out.count("named pipe") == len(pipes) and out.count("symbolic link, never followed") == len(links)
     finally:
         stop.set()
 
@@ -510,8 +510,8 @@ def test_a_file_of_runs_larger_than_its_bound_is_refused_never_cut(runs, capsys)
     path.write_text(json.dumps({"pad": "x" * 64}))
     assert runs_reader.read_json(path, max_bytes=1024) == {"pad": "x" * 64}
     assert runs_reader.read_json(path, max_bytes=32) is None
-    assert runs_reader.json_and_why(path, max_bytes=32) == (None, "plus de 32 octets")
-    assert "big.json — plus de 32 octets : jamais lu" in capsys.readouterr().out
+    assert runs_reader.json_and_why(path, max_bytes=32) == (None, "more than 32 bytes")
+    assert "big.json — more than 32 bytes : jamais lu" in capsys.readouterr().out
 
 
 def test_a_file_that_is_no_file_is_refused_from_its_lstat_nothing_opened(runs, capsys, monkeypatch):
@@ -528,7 +528,7 @@ def test_a_file_that_is_no_file_is_refused_from_its_lstat_nothing_opened(runs, c
     (runs / "link.json").symlink_to(runs / "nowhere.json")
     assert runs_reader.regular(runs / "pipe.json") is None and runs_reader.regular(runs / "link.json") is None
     out = capsys.readouterr().out
-    assert "pipe.json — un tube nommé : jamais lu" in out and "link.json — un lien, jamais suivi : jamais lu" in out
+    assert "pipe.json — named pipe : jamais lu" in out and "link.json — symbolic link, never followed : jamais lu" in out
 
 
 def test_the_console_log_never_takes_a_name_of_runs_raw(runs, capsys):
@@ -539,7 +539,7 @@ def test_the_console_log_never_takes_a_name_of_runs_raw(runs, capsys):
     os.mkfifo(runs / "x\x1b[2Jy\nz.json")
     assert runs_reader.read_json(runs / "x\x1b[2Jy\nz.json") is None
     out = capsys.readouterr().out
-    assert "x\\x1b[2Jy\\x0az.json — un tube nommé" in out and "\x1b" not in out
+    assert "x\\x1b[2Jy\\x0az.json — named pipe" in out and "\x1b" not in out
 
 
 def test_no_route_reads_runs_on_the_event_loop(runs, client, monkeypatch):
@@ -672,3 +672,17 @@ def test_a_window_in_an_injectors_directory_is_local_to_the_console_too(runs):
     at = NOW - timedelta(minutes=100)
     assert covering_runs(VM, at, [seen["forged"]], enrolled=lambda r: True) == []
     assert covering_runs(VM, at, [seen["pulled"]], enrolled=lambda r: True) == ["pulled"]
+
+
+@pytest.mark.parametrize("reason", ["un lien, jamais suivi", "symbolic link, never followed"])
+def test_console_deduplicates_link_refusals_in_either_language(runs, capsys, reason):
+    from eregion_console import runs_reader
+
+    link = runs / "link.json"
+    link.symlink_to(runs / "missing.json")
+    runs_reader.say_refused(link, reason)
+    assert runs_reader.read_json(link) is None
+    assert runs_reader.regular(link) is None
+    assert capsys.readouterr().out.splitlines() == [
+        f"  ⚠ console: {link} — {reason} : jamais lu (runs/ se lit comme la watch le lit)",
+    ]

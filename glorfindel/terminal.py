@@ -73,11 +73,11 @@ def say_failure(console, head: str, exc: object, lock=None) -> None:
     nowhere — an error said must never be the one that stops a thread."""
     try:
         with lock if lock is not None else contextlib.nullcontext():
-            console.print(f"[red]{outside(head)} :[/red] {outside(exc)}")
+            console.print(f"[red]{outside(head)}:[/red] {outside(exc)}")
         return
     except Exception:
         pass
     try:
-        sys.stderr.write(f"{_controls_shown(head)} : {_controls_shown(exc)}\n")
+        sys.stderr.write(f"{_controls_shown(head)}: {_controls_shown(exc)}\n")
     except Exception:
         pass

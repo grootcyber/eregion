@@ -697,7 +697,7 @@ def _stratus_credential(env=None):
         raise RuntimeError(
             "the Stratus federated credential is incomplete (EREGION_STRATUS_CLIENT_ID, the tenant "
             "EREGION_TENANT_ID, and EREGION_STRATUS_ASSERTION_FILE — the host-fetched assertion "
-            "mounted into the run, pièce 4B) — not armed")
+            "mounted into the run, exhibit 4B) — not armed")
     return WorkloadIdentityCredential(
         client_id=client_id, tenant_id=tenant_id, token_file_path=token_file)
 

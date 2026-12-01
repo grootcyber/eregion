@@ -55,7 +55,7 @@ Rien de ce guide n'a été rejoué de zéro. Les mesures citées sont celles des
 | 2 | les quatre rôles de `infra/identities/` | quatre définitions ; un second abonnement du même tenant refuse le nom (`docs/operations.md`) |
 | 3 | `make imladris-up` | **sa durée** jusqu'à `~/.eregion-host-ready` (jamais notée) ; le dépôt cloné par la redirection de l'ancien nom (`eregion_repo`) |
 | 4 | `orodruin-up`, `-fingerprint`, `-lock` | l'empreinte lue par Run Command, puis `orodruin-ssh` accepté ; `orodruin-lock` referme la sortie |
-| 5 | `imladris-env` avec les deux canaux exportés, `-push`, `-start REF=<tag>` | `make imladris-logs` : `Canal retour : https://…/watch`, `Clé de la watch : SHA256:…` |
+| 5 | `imladris-env` avec les deux canaux exportés, `-push`, `-start REF=<tag>` | `make imladris-logs` : `Return channel: https://…/watch`, `Watch signing key: SHA256:…` |
 | 5 | `make imladris-watch-key`, la ligne dans `orodruin.env`, `make orodruin-push REF=<tag>`, `make orodruin-check` | `armed` ; `make doctor PROFILE=bench` tout vert |
 | 7 | `orodruin-campaign-plan … CAMPAIGN_DECLARED=…bl1-reponse.yaml`, `orodruin-campaign-run` | `executed=1 detected=1` ; la carte de la détection sur Imladris (anciennement H0), l'action retenue (`human_only`). Le rapport dit « non contenu » : l'attente `contain` de `bl1-reponse.yaml` ne peut pas tenir en `human_only`, seul le verdict de détection compte ici |
 | 7 | ~25 min après : `make imladris-campaign-report CAMPAIGN=<id>` | le rapport ; la page Annatar de la console ; la preuve de T1136.001 datée sur l'accueil |

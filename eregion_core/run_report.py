@@ -198,7 +198,7 @@ def _misplaced(path: Path, report) -> str:
     from eregion_core import channel_reader, runs_layout
     why = runs_layout.report_refusal(path, report)
     if why and channel_reader.say_once(path, why):
-        print(f"[runs] {path} : {why}", flush=True)
+        print(f"[runs] {path}: {why}", flush=True)
     return why
 
 

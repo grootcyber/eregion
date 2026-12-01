@@ -32,8 +32,8 @@ def _parse_signal_line(raw: str):
 def _refuse_from_runs(console, data: dict, why: str, source: str) -> None:
     """A line of runs/ refused: said, and counted (glorfindel/signal_origin.py)."""
     from glorfindel import signal_origin
-    console.print(f"[bold red]Signal refusé ({_esc_markup(source)}) :[/bold red] {_esc_markup(why)} "
-                  "— rien n'est décidé (compté : ~/.glorfindel/channel_refusals.json)")
+    console.print(f"[bold red]Signal refused ({_esc_markup(source)}):[/bold red] {_esc_markup(why)} "
+                  "— no decision made (counted in ~/.glorfindel/channel_refusals.json)")
     signal_origin.refuse(data, why, source)
 
 
@@ -48,8 +48,8 @@ def _admit_from_runs(console, data: dict, source: str):
         _refuse_from_runs(console, data, adm.refused, source)
         return None
     if adm.dropped:
-        console.print(f"[yellow]{_outside(source)} : champs ignorés ({_esc_markup(', '.join(adm.dropped[:8]))}) — "
-                      "un injecteur ne les écrit pas[/yellow]")
+        console.print(f"[yellow]{_outside(source)}: ignored fields ({_esc_markup(', '.join(adm.dropped[:8]))}) — "
+                      "injectors do not write these fields[/yellow]")
     sig = Signal(**{k: adm.signal.get(k, "") for k in Signal.__dataclass_fields__})
     return adm.signal, sig
 
@@ -60,7 +60,7 @@ def _parsed_or_said(path: Path, line: str, say) -> list:
     try:
         return [_parse_signal_line(line.strip())]
     except Exception as exc:
-        say(f"Ligne de signal ignorée ({path.name}) : {exc}")     # `say` escapes it (SEC-F)
+        say(f"Signal line skipped ({path.name}): {exc}")     # `say` escapes it (SEC-F)
         return []
 
 
@@ -100,17 +100,17 @@ class ChannelRoom:
         search = (key, str(data.get("ttp") or "")) if data.get("event") == "attack_started" else None
         with self._channel_lock:
             if key not in self._channel_vms and key not in self._resource_queues and len(self._channel_vms) >= self.CHANNEL_VMS:
-                return f"le canal nomme déjà {self.CHANNEL_VMS} VM : une de plus est refusée", None
+                return f"the channel already names {self.CHANNEL_VMS} VMs: additional VM refused", None
             if search is not None:
                 if search in self._channel_polls:
-                    return "une recherche de cette technique sur cette VM est déjà en cours", None
+                    return "a search for this technique on this VM is already running", None
                 if len(self._channel_polls) >= self.CHANNEL_POLLS:
-                    return f"{self.CHANNEL_POLLS} recherches du canal déjà en cours : une de plus est refusée", None
+                    return f"{self.CHANNEL_POLLS} channel searches already running: additional search refused", None
                 self._channel_polls.add(search)
             else:
                 if self._channel_waiting.get(key, 0) >= self.CHANNEL_QUEUED_PER_VM:
-                    return (f"{self.CHANNEL_QUEUED_PER_VM} lignes du canal attendent déjà pour cette VM : "
-                            "une de plus est refusée"), None
+                    return (f"{self.CHANNEL_QUEUED_PER_VM} channel lines already waiting for this VM: "
+                            "additional line refused"), None
                 self._channel_waiting[key] = self._channel_waiting.get(key, 0) + 1
             self._channel_vms.add(key)
         return "", search
@@ -169,12 +169,12 @@ class RunsChannel:
         n = sum(lines for lines, _ in over.values())
         passed = sum(nbytes for _, nbytes in over.values())
         files = ", ".join(f"{name} ({k})" for name, (k, _) in sorted(over.items())[:5])
-        why = (f"débit du canal dépassé (au plus {PER_WRITER_PER_MIN} lignes par fichier et par "
-               "minute) : non admis")
-        what = " et ".join(x for x in (f"{n} ligne(s) refusée(s)" if n else "",
-                                       f"{passed} octet(s) non lus" if passed else "") if x)
+        why = (f"channel rate limit exceeded (at most {PER_WRITER_PER_MIN} lines per file per "
+               "minute): not admitted")
+        what = " and ".join(x for x in (f"{n} line(s) refused" if n else "",
+                                       f"{passed} byte(s) skipped" if passed else "") if x)
         with self._output_lock:
-            self.console.print(f"[bold red]Canal runs/ :[/bold red] {what}, {_esc_markup(why)} — "
-                               f"{_esc_markup(files)}{' …' if len(over) > 5 else ''} ; rien n'est décidé "
-                               "(compté : ~/.glorfindel/channel_refusals.json)")
+            self.console.print(f"[bold red]runs/ channel rate limit:[/bold red] {what}, {_esc_markup(why)} — "
+                               f"{_esc_markup(files)}{' …' if len(over) > 5 else ''} — no decision made "
+                               "(counted in ~/.glorfindel/channel_refusals.json)")
         _origin.refuse({"event": "(débit)"}, why, files, count=max(n, 1))

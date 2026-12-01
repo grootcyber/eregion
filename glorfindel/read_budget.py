@@ -103,9 +103,9 @@ class ReadBudget:
         raw = os.environ.get(self.env, "").strip()
         cap = self.per_min()
         if raw and raw != str(cap):
-            return (f"{self.env}={raw[:20]} : lu comme {cap} lectures par minute ("
-                    + (f"au moins une passe d'un dossier, {self.floor} appels" if raw.isdigit() and int(raw) < self.floor
-                       else "valeur illisible ou négative : le défaut") + ")")
+            return (f"{self.env}={raw[:20]} set to {cap} reads per minute ("
+                    + (f"at least one dossier pass ({self.floor} calls)" if raw.isdigit() and int(raw) < self.floor
+                       else "unreadable or negative value: using the default") + ")")
         return ""
 
     def _purge(self, now: float) -> None:
@@ -200,8 +200,8 @@ class Pressure:
                 if b.service not in self._held:
                     self._held.add(b.service)
                     used = b.used()
-                    out.append(f"budget de lectures {b.service} tenu : {sum(used.values())} appel(s) dans la "
-                               f"minute ({', '.join(f'{k} {v}' for k, v in sorted(used.items())) or 'aucun'}) sur "
+                    out.append(f"{b.service} read budget reached: {sum(used.values())} call(s) in the "
+                               f"last minute ({', '.join(f'{k} {v}' for k, v in sorted(used.items())) or 'none'}) out of "
                                f"{b.per_min()} ({b.env}) — DH14")
             else:
                 self._held.discard(b.service)

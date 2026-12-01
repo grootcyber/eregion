@@ -596,7 +596,7 @@ def test_an_unreadable_configuration_is_said_once_not_every_pass(monkeypatch):
     c = _quarantines(None, None, None)
     for _ in range(3):
         passes._watch_reassert_pass(cli.console, c, None, seen=seen)
-    assert out.getvalue().count("config illisible") == 1
+    assert out.getvalue().count("reassert: unreadable configuration, alerts only") == 1
 
 
 # ── a card's NSG absent from the listing is read again before it closes (I1S, #231) ──
@@ -965,7 +965,7 @@ def test_a_change_brought_back_by_an_unreadable_config_is_said_and_so_is_the_con
         passes._watch_reassert_pass(cli.console, c, None, seen=seen)
     (card,) = _cards("pending")
     assert card["signal_id"] == a and card["resource_id"].lower() == q
-    assert out.getvalue().count("config illisible") == 1
+    assert out.getvalue().count("reassert: unreadable configuration, alerts only") == 1
 
 
 # ── RB1 (#321): a merged block put back whole, and said exactly ─────────────────────────

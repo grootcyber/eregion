@@ -326,7 +326,7 @@ def confirm(request: Request, catalog: dict, *, ask=input, say=print, expect: st
             continue
         got = ask(f"Wire {w.rank}: type the name of its target VM to run it: ").strip()
         if got != w.target_name:
-            say(f"✗ wire {w.rank}: « {shown(got)} » is not its target — nothing is sent.")
+            say(f"✗ wire {w.rank}: “{shown(got)}” is not its target — nothing is sent.")
             return None
         typed[str(w.rank)] = got
     answer = ask(f"Run these {len(request.wires)} wire(s) from Orodruin? [y/N] ").strip().lower()

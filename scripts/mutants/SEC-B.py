@@ -82,8 +82,8 @@ MUTANTS = [
      "            if not self.inline and self._backlog.qsize() >= BACKLOG:\n", "            if False:\n"),
     ("M5445", "the watch command runs on beside another watch of the same HOME (SEC-B, V-10)",
      "glorfindel/watch/startup.py",                                      # WCH1: the watch's startup
-     "        console.print(f\"[red]Watch refusée :[/red] {_esc_markup(str(exc))}\")\n        sys.exit(1)\n",
-     "        console.print(f\"[red]Watch refusée :[/red] {_esc_markup(str(exc))}\")\n"),
+     "        console.print(f\"[red]Watch startup refused:[/red] {_esc_markup(str(exc))}\")\n        sys.exit(1)\n",
+     "        console.print(f\"[red]Watch startup refused:[/red] {_esc_markup(str(exc))}\")\n"),
 ]
 TESTS = {f"M{n}": _WATCH for n in range(5426, 5446)}
 TESTS.update({mid: _PROPOSAL for mid in ("M5426", "M5427", "M5428", "M5429")})

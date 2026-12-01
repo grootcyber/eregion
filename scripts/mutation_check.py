@@ -2012,8 +2012,8 @@ MUTANTS += [
      "        if isinstance(value, str):\n            value = list(value)\n"
      "        if not isinstance(value, list):\n            self.bad(f\"{where}.{k}\", f\"une liste est attendue"),
     ("M773", "the watch starts on a refused config (A3)", "glorfindel/watch/startup.py",
-     "                      \"sur une configuration mal écrite.\\n\" + _esc_markup(str(exc)))\n        raise SystemExit(2)",
-     "                      \"sur une configuration mal écrite.\\n\" + _esc_markup(str(exc)))"),
+     "                      \"with an invalid configuration.\\n\" + _esc_markup(str(exc)))\n        raise SystemExit(2)",
+     "                      \"with an invalid configuration.\\n\" + _esc_markup(str(exc)))"),
     ("M774", "the restore's extensions: back to the list of three CustomScript names (A3, L23)", RST,
      "                if key not in self._REPLAY_SAFE_EXTENSIONS:",
      "                if key[1] in (\"customscript\", \"customscriptextension\", \"customscriptforlinux\"):"),
@@ -8447,7 +8447,7 @@ MUTANTS += [
      RRD, '        return channel_reader.read_file(path, max_bytes), ""\n',
      '        return open(path, "rb").read(), ""\n'),
     ("M3002", "a refused file of runs/ said again at every read (SEC15)", RRD,
-     "    if _said.get(key) != why:\n", "    if True:\n"),
+     "    if _said.get(key) != reason:\n", "    if True:\n"),
     ("M3003", "the exercise windows read as any file (SEC15)", CON,
      "        st = runs_reader.regular(path)\n        w = runs_reader.read_json(path) if st is not None else None\n",
      "        st = os.stat(path)\n        w = json.loads(open(path).read())\n"),
@@ -8543,7 +8543,7 @@ MUTANTS += [
     ("M3141", "the indicators not confronted say nothing of it (SEC15)", IND,
      '"t0_confronted": windows is not None},', '"t0_confronted": True},'),
     ("M3142", "a pipe or a device opened to say why it is refused (SEC15)", RRD,
-     "    say_refused(path, LINK if stat.S_ISLNK(st.st_mode) else channel_reader._kind(st.st_mode))\n",
+     "    say_refused(path, channel_reader.SYMLINK_REFUSAL if stat.S_ISLNK(st.st_mode) else channel_reader._kind(st.st_mode))\n",
      "    os.close(channel_reader.open_regular(path))\n"),
     ("M3143", "a name of runs/ read as markup by the TUI (SEC15)", TUI,
      "{_outside(path.name)}: {exc} — never read", "{path.name}: {exc} — never read"),   # re-anchored (ENG1a)
@@ -8593,7 +8593,7 @@ TESTS.update({f"M{n}": _SEC16 for n in range(3110, 3120) if n != 3113})   # M311
 # lock a regular file, a link to a report no report. M3146–M3149.
 MUTANTS += [
     ("M3146", "a directory in the place of a line of runs/ raises, never refused (SEC16)", CRD,
-     '    if exc.errno == errno.EISDIR:\n        raise Refused("un répertoire") from None\n', ""),
+     '    if exc.errno == errno.EISDIR:\n        raise Refused("directory") from None\n', ""),
     ("M3147", "a cycle's line that fails to be written (a disk full) cuts the watch's cycle (SEC16)",
      "glorfindel/agent.py",
      "    except OSError as exc:\n        why = channel_reader.why_not_written(exc)\n        if channel_reader.say_once(out, why):\n",
@@ -9764,7 +9764,7 @@ MUTANTS += [
      "        self._channel = ChannelReader(_layout.dir_of(_layout.ANNATAR, runs_dir), self._say_channel)\n",
      "        self._channel = ChannelReader(runs_dir, self._say_channel)\n"),
     ("M3226", "the watch never says what runs/ holds out of its writers' places (SEC18)", "glorfindel/watch/local_reads.py",
-     '        _layout.say_strays(self.runs_dir, lambda text: self._say_channel(f"Canal runs/ : {text}"))\n', ""),
+     '        _layout.say_strays(self.runs_dir, lambda text: self._say_channel(f"Unexpected entry in runs/: {text}"))\n', ""),
     ("M3227", "the watch writes its cycles flat in runs/, where an injector writes too (SEC18)", "glorfindel/agent.py",
      '    out = runs_layout.dir_of(runs_layout.GLORFINDEL) / f"{run_id}_debug.jsonl"\n',
      '    out = runs_layout.ROOT / f"{run_id}_debug.jsonl"\n'),

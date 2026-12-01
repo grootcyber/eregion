@@ -100,8 +100,8 @@ class Dispatcher:
             _dq.keep_facts(_data, getattr(self.agent, "incidents", None))     # B3a: never lost
             _dq.record_undecided(_data, "full", why, dry_run=self.dry_run)
             with self._output_lock:
-                self.console.print(f"[bold red]File pleine ({_esc_markup(str(resource_id))}) :[/bold red] "
-                                   f"{_outside(_sig.signal_id)} — {_esc_markup(why)} ; carte "
+                self.console.print(f"[bold red]Queue full ({_esc_markup(str(resource_id))}):[/bold red] "
+                                   f"{_outside(_sig.signal_id)} — {_esc_markup(why)} — card "
                                    "undecided_detection")
         except Exception as e:
             _say_failure(self.console, f"Error recording {_sig.signal_id}", e, self._output_lock)
@@ -122,7 +122,7 @@ class Dispatcher:
                     self.console.print(f"  Event    : {_outside(_sig.event)}  |  "
                                        f"Resource: {_outside(_sig.resource_type)}\n")
             except Exception as e:
-                _say_failure(self.console, "Affichage du signal en erreur", e, self._output_lock)
+                _say_failure(self.console, "Could not display signal", e, self._output_lock)
             # SEC-A2: dedup and ceiling before any call — a card, never an action;
             # a grave detection past the ceiling waits in its queue for the room.
             state, why, wait_s = _dq.decide_or_card(
@@ -143,13 +143,13 @@ class Dispatcher:
     def _say_decided(self, _sig, state, why: str, wait_s) -> None:
         """What became of one detection, said under the output lock (held by the caller)."""
         if wait_s:
-            self.console.print(f"[yellow]En attente du plafond ({int(wait_s)} s) :[/yellow] "
+            self.console.print(f"[yellow]Waiting for model budget ({int(wait_s)} s):[/yellow] "
                                f"{_esc_markup(why)}\n")
         elif state is None and why.startswith(_SET_ASIDE):       # PRT3: an accepted exception, counted
             self.console.print(f"[cyan]Set aside:[/cyan] {_esc_markup(why)}\n")
         elif state is None:
-            self.console.print(f"[yellow]Non décidée par le modèle :[/yellow] "
-                               f"{_esc_markup(why)} — carte undecided_detection\n")
+            self.console.print(f"[yellow]No model decision:[/yellow] "
+                               f"{_esc_markup(why)} — card undecided_detection\n")
         else:
             # SEC-Fc: the decision is taken — its action, its cycle stored by
             # `respond` — before it is shown. Its display failing is said as
@@ -157,8 +157,8 @@ class Dispatcher:
             try:
                 self._render_decision(state, self.dry_run)
             except Exception as e:
-                _say_failure(self.console, f"Décision prise pour {_sig.signal_id}, "
-                             "son affichage a échoué", e)   # the lock held already
+                _say_failure(self.console, f"Decision made for {_sig.signal_id}, "
+                             "could not display it", e)   # the lock held already
             self.console.print()
 
     def _worker(self, q, key: str) -> None:
@@ -225,7 +225,7 @@ class Dispatcher:
                 self._signal_head(sig)
                 self.console.print(f"  Event    : attack_started → polling {_outside(src)}...\n")
         except Exception as e:      # SEC-F: never a search left for a display
-            _say_failure(self.console, "Affichage du signal en erreur", e, self._output_lock)
+            _say_failure(self.console, "Could not display signal", e, self._output_lock)
         try:
             # Imported here, in the try: a failure to import is said and escalated as any
             # failure of the search, never a thread that dies in silence (review of WCH1).
@@ -241,11 +241,11 @@ class Dispatcher:
                 from glorfindel.agent import record_cycle_failure
                 record_cycle_failure(data, exc, stage="detection", dry_run=self.dry_run)
             except Exception as unrecorded:     # the agent itself unloadable: said, never silent
-                _say_failure(self.console, f"Détection impossible pour {sig.signal_id}, et son escalade "
-                             f"non enregistrée ({type(unrecorded).__name__})", exc, self._output_lock)
+                _say_failure(self.console, f"Detection failed for {sig.signal_id}, and its escalation "
+                             f"could not be recorded ({type(unrecorded).__name__})", exc, self._output_lock)
                 return
-            _say_failure(self.console, f"Détection impossible pour {sig.signal_id} "
-                         "(escalade cycle_failed enregistrée)", exc, self._output_lock)
+            _say_failure(self.console, f"Detection failed for {sig.signal_id} "
+                         "(cycle_failed escalation recorded)", exc, self._output_lock)
             return
         if self.watch_channel is not None and hasattr(self.watch_channel, "note_poll"):
             self.watch_channel.note_poll(resolved)   # SEC18: the local verdict; never raises

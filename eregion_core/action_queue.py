@@ -1380,7 +1380,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 public = watch_key.read_public(service_key_dir(args[1]), name=watch_key.SERVICE_KEY_FILE)
         except watch_key.KeyUnavailable as e:
-            print(f"✗ {args[1]} : {e}", file=sys.stderr)
+            print(f"✗ {args[1]}: {e}", file=sys.stderr)
             return 1
         print(f"{args[1]}={watch_key.public_text(public)}")
         return 0
@@ -1392,10 +1392,10 @@ def main(argv: list[str] | None = None) -> int:
         try:
             public = watch_key.read_public(service_key_dir(service), name=watch_key.SERVICE_KEY_FILE)
         except watch_key.KeyUnavailable as e:
-            missing.append(f"# {service} : {e}")
+            missing.append(f"# {service}: {e}")
             continue
         pins.append(f"{service}={watch_key.public_text(public)}")
-        missing.append(f"# {service} : empreinte {watch_key.fingerprint(public)}")
+        missing.append(f"# {service}: fingerprint {watch_key.fingerprint(public)}")
     if pins:
         print(f"export {KEYS_ENV}={','.join(pins)}")
     for line in missing:

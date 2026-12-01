@@ -482,7 +482,7 @@ def test_the_overview_says_a_report_it_refuses_in_the_console_s_log_once(runs, t
     for _ in range(2):
         assert [r["run_id"] for r in ind.read_runs(reports, 0.0)] == ["r1"]
     out = capsys.readouterr().out
-    assert out.count("r2.json —") == 1 and "un lien, jamais suivi" in out
+    assert out.count("r2.json —") == 1 and "symbolic link, never followed" in out
 
 
 def test_the_exercises_tile_says_a_t0_not_believed():

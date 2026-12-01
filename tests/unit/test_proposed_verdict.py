@@ -397,7 +397,7 @@ def test_the_watch_runs_the_pass_every_minute(monkeypatch):
     seen: list = []
     monkeypatch.setattr(pv, "refresh", lambda root, say: (seen.append(root), say("x")))
     hk._propose_verdicts()
-    assert seen == [hk.runs_dir] and said == ["Verdict proposé : x"]
+    assert seen == [hk.runs_dir] and said == ["Proposed verdict: x"]
 
 
 def test_the_api_confirms_and_refuses(bench, monkeypatch):

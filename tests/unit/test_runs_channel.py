@@ -84,7 +84,7 @@ def test_a_fifo_is_refused_without_blocking(tmp_path):
         started = time.monotonic()
         finished, got = _guarded(channel_reader.read_lines, fifo, 0)
         assert finished and time.monotonic() - started < GUARD_S
-        assert isinstance(got, channel_reader.Refused) and "tube" in str(got)
+        assert isinstance(got, channel_reader.Refused) and "named pipe" in str(got)
     finally:
         stop.set()
 
@@ -98,7 +98,7 @@ def test_a_link_is_never_followed(tmp_path, target):
     link.parent.mkdir()
     link.symlink_to(outside if target == "outside" else target)
     finished, got = _guarded(channel_reader.read_lines, link, 0)
-    assert finished and isinstance(got, channel_reader.Refused) and "lien" in str(got)
+    assert finished and isinstance(got, channel_reader.Refused) and "symbolic link, never followed" in str(got)
     assert channel_reader.start_offset(link) == 0
 
 
@@ -160,7 +160,7 @@ def test_the_reader_says_a_refused_file_once(tmp_path):
         finished, _got = _guarded(reader.poll)
         assert finished
     refused = [t for k, t in said if k == "refused"]
-    assert len(refused) == 1 and "a_signals.jsonl" in refused[0] and "tube" in refused[0]
+    assert len(refused) == 1 and "a_signals.jsonl" in refused[0] and "named pipe" in refused[0]
 
 
 def _reader(runs: Path, **budget):
@@ -188,7 +188,7 @@ def test_a_file_truncated_or_replaced_is_read_from_its_start(tmp_path):
     new.write_bytes(_lines(5))                                      # replaced: another inode, longer
     os.replace(new, f)
     assert _ids(reader.poll()) == [f"r_{i}" for i in range(5)]
-    assert sum("relu depuis son début" in t for _k, t in said) == 2
+    assert sum("reread from the start" in t for _k, t in said) == 2
 
 
 def test_a_file_gone_is_forgotten(tmp_path):
@@ -273,8 +273,8 @@ def test_a_fifo_and_a_link_in_runs_never_stop_the_watch(tmp_path, monkeypatch):
     assert [d["event"] for d in responded] == ["detection"], out
     assert not [d for d in responded if d.get("signal_id") == "from-the-link"]
     flat = " ".join(out.split())
-    assert flat.count("pipe_signals.jsonl refusé") == 1 and "tube nommé" in flat
-    assert flat.count("link_signals.jsonl refusé") == 1 and "lien" in flat
+    assert flat.count("pipe_signals.jsonl refused:") == 1 and "named pipe" in flat
+    assert flat.count("link_signals.jsonl refused:") == 1 and "symbolic link, never followed" in flat
     assert signal_origin.refused_counts() == {}
 
 
@@ -310,8 +310,8 @@ def test_a_burst_in_runs_is_cut_at_the_writers_rate_and_said_in_one_line(tmp_pat
     responded, _polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=n)
     assert len(responded) == n, out
     flat = " ".join(out.split())
-    assert flat.count("Canal runs/ :") == 1 and "octet(s) non lus" in flat
-    assert flat.count("Signal refusé") == 0
+    assert flat.count("runs/ channel rate limit:") == 1 and "byte(s) skipped" in flat
+    assert flat.count("Signal refused") == 0
     assert signal_origin.refused_counts() == {"(débit)": 1}
 
 
@@ -322,7 +322,7 @@ def test_the_lines_waiting_for_one_vm_are_bounded(tmp_path, monkeypatch):
     lines = [_line("detection_missed", signal_id=f"m{i}") for i in range(7)]
     responded, _polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=3, slow_respond=0.3)
     assert len(responded) == 3, out
-    assert " ".join(out.split()).count("lignes du canal attendent déjà pour cette VM") == 4
+    assert " ".join(out.split()).count("channel lines already waiting for this VM") == 4
     assert signal_origin.refused_counts() == {"detection_missed": 4}
 
 
@@ -337,8 +337,8 @@ def test_one_search_per_vm_and_technique_and_a_bounded_number_of_them(tmp_path, 
     responded, polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=2, slow_poll=1.0)
     assert len(polled) == 2, out
     flat = " ".join(out.split())
-    assert flat.count("une recherche de cette technique sur cette VM est déjà en cours") == 2
-    assert flat.count("recherches du canal déjà en cours") == 2
+    assert flat.count("a search for this technique on this VM is already running") == 2
+    assert flat.count("channel searches already running") == 2
 
 
 def test_the_vms_the_channel_names_are_bounded(tmp_path, monkeypatch):
@@ -346,7 +346,7 @@ def test_the_vms_the_channel_names_are_bounded(tmp_path, monkeypatch):
     lines = [_line("detection_missed", signal_id=f"m{i}", resource_id=_vm(i)) for i in range(6)]
     responded, _polled, out = _run_watch(tmp_path, monkeypatch, lines, expect=4)
     assert len(responded) == 4, out
-    assert " ".join(out.split()).count("le canal nomme déjà 4 VM") == 2
+    assert " ".join(out.split()).count("the channel already names 4 VMs") == 2
 
 
 @pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan"), 10 ** 400, -5, 0, True, "300",
@@ -607,7 +607,7 @@ def test_the_tui_never_reads_a_name_of_runs_as_markup(tmp_path, monkeypatch):
     (runs / "annatar" / "[bold]x_signals.jsonl").write_bytes(_lines(1))
     (runs / "glorfindel" / "[bold]x_debug.jsonl").symlink_to(tmp_path / "elsewhere")
     got = tui._load_feed()
-    assert got[0] == "[yellow]⚠ \\[bold]x_debug.jsonl: un lien, jamais suivi — never read[/yellow]"
+    assert got[0] == "[yellow]⚠ \\[bold]x_debug.jsonl: symbolic link, never followed — never read[/yellow]"
     assert "\\[bold]x" in str(tui._feed_renderable(got, tui._current_run_label()).title)
 
 
@@ -661,7 +661,7 @@ def test_the_tui_feed_reads_runs_as_the_watch_never_blocking(tmp_path, monkeypat
     try:
         finished, got = _guarded(tui._load_feed)
         assert finished and isinstance(got, list), got
-        assert got[0] == "[yellow]⚠ r1_debug.jsonl: un tube nommé — never read[/yellow]"
+        assert got[0] == "[yellow]⚠ r1_debug.jsonl: named pipe — never read[/yellow]"
         assert sum("attack_started" in line for line in got) == 3 and len(got) == 4
     finally:
         stop.set()
@@ -716,8 +716,8 @@ def test_a_line_is_appended_to_a_regular_file_only_never_through_a_link_never_bl
             assert f.read_text() == ('{"a": 1}\n' if place == "regular" else "") + '{"b": 2}\n'
         else:
             assert isinstance(got, channel_reader.Refused), got
-            assert str(got) == {"link": "un lien, jamais suivi", "dangling-link": "un lien, jamais suivi",
-                                "fifo": "un tube nommé", "fifo-read": "un tube nommé", "dir": "un répertoire"}[place]
+            assert str(got) == {"link": "symbolic link, never followed", "dangling-link": "symbolic link, never followed",
+                                "fifo": "named pipe", "fifo-read": "named pipe", "dir": "directory"}[place]
             assert (elsewhere.read_text() == "kept\n") if place == "link" else not elsewhere.exists()
             if reader is not None:
                 assert os.read(reader, 100) == b""                 # nothing written in it
@@ -744,8 +744,8 @@ def test_a_lock_of_runs_is_a_regular_file_never_through_a_link(tmp_path, place):
         return
     with pytest.raises(channel_reader.Refused) as refused:
         channel_reader.open_lock(f)
-    assert str(refused.value) == {"link": "un lien, jamais suivi", "fifo": "un tube nommé",
-                                  "dir": "un répertoire"}[place]
+    assert str(refused.value) == {"link": "symbolic link, never followed", "fifo": "named pipe",
+                                  "dir": "directory"}[place]
     assert not elsewhere.exists()
 
 
@@ -765,10 +765,10 @@ def test_a_whole_file_read_is_bounded_and_its_status_never_through_a_link(tmp_pa
     f = tmp_path / "x.json"
     f.write_text(json.dumps({"pad": "x" * 64}))
     assert channel_reader.read_json(f) == {"pad": "x" * 64}
-    with pytest.raises(channel_reader.Refused, match="plus de 32 octets"):
+    with pytest.raises(channel_reader.Refused, match="more than 32 bytes"):
         channel_reader.read_file(f, 32)
     (tmp_path / "l.json").symlink_to(f)
-    with pytest.raises(channel_reader.Refused, match="un lien, jamais suivi"):
+    with pytest.raises(channel_reader.Refused, match="symbolic link, never followed"):
         channel_reader.lstat_regular(tmp_path / "l.json")
     assert channel_reader.lstat_regular(f).st_size == f.stat().st_size
 
@@ -808,7 +808,7 @@ def test_the_watch_debug_line_never_through_a_link_never_blocking_the_cycle_goes
         assert trap != "link" or elsewhere.read_text() == "kept\n"
         out = " ".join(capsys.readouterr().out.split())
         assert out.count("debug not written") == 1 and "r1_debug.jsonl" in out
-        assert {"link": "un lien, jamais suivi", "fifo": "un tube nommé", "dir": "un répertoire",
+        assert {"link": "symbolic link, never followed", "fifo": "named pipe", "dir": "directory",
                 "disk-full": "No space left on device"}[trap] in out
     finally:
         stop.set()
@@ -841,3 +841,17 @@ def test_the_clis_manual_action_never_through_a_link_never_blocking(tmp_path, mo
         assert out.count("action not recorded") == 1
     finally:
         stop.set()
+
+
+@pytest.mark.parametrize("message", [
+    "Signal refusé (run_signals.jsonl) : refus du signal",
+    "Signal refused (run_signals.jsonl): signal rejected",
+])
+def test_channel_reader_preserves_stored_text_in_either_language(tmp_path, message):
+    path = tmp_path / "run_signals.jsonl"
+    record = json.dumps({"message": message}, ensure_ascii=False)
+    channel_reader.append_line(path, record)
+    reader = channel_reader.ChannelReader(tmp_path, lambda *_: None)
+
+    assert reader.poll() == [(path, record)]
+    assert channel_reader.tail_lines(path) == [record]

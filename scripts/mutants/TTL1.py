@@ -30,7 +30,7 @@ MUTANTS = [
      "        ttl_h = _cfg.ISOLATION_TTL_H\n        said = ",
      "        ttl_h = 0.0\n        said = "),
     ("M5301", "the watch's refused TTL said on the console only, never in the log (TTL1)", STARTUP,
-     "        logging.getLogger(\"glorfindel.ttl\").warning(\"TTL refusé — %s\", said)\n",
+     "        logging.getLogger(\"glorfindel.ttl\").warning(\"TTL rejected — %s\", said)\n",
      ""),
     ("M5302", "the watch reads its TTL by its own `float(...)` again: an unreadable variable stops it, a "
      "negative one passes unsaid (TTL1)", LOOP,                      # re-anchored (WCH1)

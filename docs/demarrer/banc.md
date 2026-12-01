@@ -154,7 +154,7 @@ export EREGION_WATCH_CHANNEL=$(terraform -chdir=infra/orodruin output -raw watch
 make imladris-env              # host.env : ton environnement (les deux canaux compris), READ_ONLY=1, un jeton de console
 make imladris-push             # host.env et glorfindel-config.yaml sur la VM
 make imladris-start REF=<tag ou commit>          # un tag publié (git tag -l 'v*'), jamais une branche
-make imladris-logs             # « heartbeat → N VM(s) », « Canal retour : … », « Clé de la watch : SHA256:… »
+make imladris-logs             # « heartbeat → N VM(s) », « Return channel: … », « Watch signing key: SHA256:… »
 make imladris-watch-key # export EREGION_WATCH_KEY=ed25519:… et son empreinte
 ```
 
