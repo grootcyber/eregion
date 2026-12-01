@@ -3585,9 +3585,11 @@ Jonathan, dans cet ordre :
    celui de la VM d'Imladris ; rien détruit. Puis `make imladris-up` (sans YES : la confirmation montre le
    plan). Le rôle met quelques minutes à prendre (propagation RBAC).
 2. **Les autres lectures** viennent du rôle `Reader` qu'Imladris a déjà sur le groupe du banc (`bench_reader`) :
-   les cartes réseau de la VM, son identité, les attributions du compte et au-dessus, la propriété
-   `allowSharedKeyAccess`. Si le banc donne `Reader` plus bas que l'abonnement, les attributions héritées de
-   l'abonnement se lisent-elles depuis le compte ? C'est à mesurer à l'étape 5 (CF7, ci-dessous).
+   les cartes réseau de la VM, son identité, les attributions du compte (au-dessus, sur lui et en dessous), les
+   définitions de rôle, les propriétés du compte (`allowSharedKeyAccess`, `isHnsEnabled`, `isSftpEnabled`,
+   `isLocalUserEnabled`, `isNfsV3Enabled`). Imladris n'a `Reader` que sur le groupe : les attributions héritées
+   de l'abonnement et ses définitions de rôle se lisent-elles depuis le compte ? C'est à mesurer à l'étape 5
+   (CF7, ci-dessous).
 3. **Déclarer la source** dans le `glorfindel-config.yaml` d'Imladris (hors du dépôt), par l'id de ressource du
    compte (« Déclarer les sources de preuve sur Imladris », ci-dessus, l'étape 1 le lit) :
 
@@ -3597,8 +3599,8 @@ Jonathan, dans cet ordre :
        - kind: flow_blobs
          storage_account_id: <l'id de ressource complet du compte des flux>
          # wait_s: 600         # défaut ; à régler sur le délai réel d'écriture d'un blob (CR5)
-         # vm_mean_bytes: 75   # défaut ; jamais sous 75 (une poignée de main) — à relever sur M1b (CR13)
-         # peer_mean_bytes: 75 # défaut ; jamais sous 75 — le côté de l'adresse n'a pas été mesuré (CR13)
+         # vm_mean_bytes: 75   # défaut ; jamais sous 75 (une poignée de main) — à confirmer par M1b (la distribution des sondes)
+         # peer_mean_bytes: 75 # défaut ; jamais sous 75 — à confirmer par M1b (ce côté n'a pas été mesuré)
          # silent_s: 600       # défaut : aucun flux des cartes de la VM depuis 10 min, la source est muette (CR6)
    ```
 
@@ -3613,10 +3615,28 @@ Jonathan, dans cet ordre :
      directement le blocage, si la preuve est déjà là ;
    - l'étape 3 du §5 de la conception (dix lignes forgées d'une adresse de documentation) : une carte
      « Not corroborated: no proof before … », rien de bloqué ;
-   - **CF7** : une attribution de test donnant `Storage Blob Data Contributor` à l'identité d'une VM du banc,
-     **sur l'abonnement** (pas sur le groupe), est-elle vue depuis le compte (« the account of the flows written
-     from a VM ») ? Retirer l'attribution aussitôt après. Si elle n'est pas vue, le `Reader` d'Imladris doit
-     monter à l'abonnement pour lire les attributions héritées : à dire dans `design/corroboration.md`, §5.
+   - **CF7, en lecture seule, depuis Imladris** (aucune attribution posée pour l'essai) : avec le seul `Reader`
+     d'Imladris sur le groupe, la watch voit-elle, depuis le compte des flux, une attribution déjà posée sur
+     l'abonnement (celle de l'opérateur, Owner), et lit-elle une définition de rôle à la portée de
+     l'abonnement ? Sur Imladris, dans le dossier du dépôt :
+
+     ```bash
+     docker compose exec -T watch python - <<'PY'
+     from glorfindel.providers.azure import flow_access as fa
+     arm, sid = fa.Arm(), "<l'id de ressource complet du compte des flux>"
+     got = arm.json(f"{sid}/providers/Microsoft.Authorization/roleAssignments", fa.API["authorization"])["value"]
+     print("attributions lues :", len(got), "· posées sur l'abonnement :",
+           sum(a["properties"]["scope"].count("/") == 2 for a in got))
+     sub = sid.split("/resourceGroups/")[0]
+     role = f"{sub}/providers/Microsoft.Authorization/roleDefinitions/2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
+     print("définition de rôle lue à l'abonnement :", arm.json(role, fa.API["authorization"])["properties"]["roleName"])
+     PY
+     ```
+
+     Ce qu'il faut voir : au moins une attribution posée sur l'abonnement, et « Storage Blob Data Reader ». Rien
+     n'est affiché d'autre (ni id, ni principal). Un 403, ou zéro attribution sur l'abonnement : le `Reader`
+     d'Imladris doit monter à l'abonnement pour que CR15 voie ce qui est hérité — à dire dans
+     `design/corroboration.md`, §3.10, « Livré ».
 6. **Mesurer `wait_s`** (CR5, ce qui reste de la séance du 30/11) : l'heure de dernière modification du blob
    qui porte le premier enregistrement d'une fenêtre de brute force, face à la fin de la fenêtre ; `wait_s`
    = le p95 arrondi.

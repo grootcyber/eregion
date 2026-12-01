@@ -527,18 +527,25 @@ dépendance nouvelle.
   qu'une adresse a parlé à sshd ; jamais une connexion réussie ni root (les faits de B3a restent à l'audit).
 - **Une lecture par VM et par passe**, pour toutes ses lignes :
   1. **les écrivains du compte** (CR15) : aucune identité d'une VM du registre (son identité système, chacune
-     de ses identités attribuées) ne doit pouvoir écrire le compte, sur lui ou au-dessus (`atScope()` : son
-     groupe, l'abonnement, les groupes d'administration) : une écriture de blobs, `listKeys`, une SAS, le compte
-     réécrit, un utilisateur local, une attribution écrite ; et `allowSharedKeyAccess` faux. Vérifié à la
-     première lecture après le démarrage, **à chaque relecture de la configuration** (une nouvelle
-     déclaration), quand le registre change, et au moins chaque heure. Sinon la source est refusée : chaque
-     ligne `unknown`, une carte (« the account of the flows written from a VM: … ») — mutant M4587 ;
+     de ses identités attribuées) ne doit pouvoir écrire le compte, **sur lui, au-dessus ou en dessous** (la
+     liste des attributions sans filtre : son groupe, l'abonnement, les groupes d'administration, un conteneur,
+     un blob — mutant M8920) : une écriture de blobs, `listKeys`, une SAS, le compte réécrit, un utilisateur
+     local, une attribution ou une définition de rôle écrite (M8922), les définitions relues à chaque
+     vérification (M8921) ; `allowSharedKeyAccess` faux ; ni ACL POSIX, ni SFTP, ni utilisateurs locaux, ni
+     NFS v3. Vérifié à la première lecture après le démarrage, **à chaque relecture de la configuration** (une
+     nouvelle déclaration), quand le registre change, et au moins chaque heure ; une lecture qui échoue (un 429,
+     un délai) refuse la source 90 s seulement. Sinon la source est refusée : chaque ligne `unknown`, une carte
+     (« the account of the flows written from a VM: … ») — mutant M4587 ;
   2. **les cartes réseau de la VM du registre** : chaque adresse privée de chaque carte, et sa MAC (son blob) —
      jamais `Computer` ni `HostIP` de la ligne (mutant M4534) ;
-  3. **les ports que sshd a écrits** : une requête du workspace de la règle, `Syslog` de cette VM, les lignes de
-     sshd qui finissent par `from <adresse> port <n>`, dans les fenêtres (CR13, mesuré au banc le 30/11 :
-     590 adresses avaient des connexions établies vers le port 22 sans aucun échec, des lecteurs de bannière —
-     **le port source relié à la ligne de sshd fait la preuve**). Aucun port lu : `unknown` ;
+  3. **les ports que sshd a écrits** : une requête du workspace de la règle, `Syslog` de cette VM, **les seules
+     lignes d'échec que la règle compte** (`auth`, `Failed password`, `Invalid user` ; jamais un `Accepted`,
+     qui prêterait son port à des échecs forgés), qui finissent par `from <adresse> port <n>`, dans les
+     fenêtres (CR13, mesuré au banc le 30/11 : 590 adresses avaient des connexions établies vers le port 22
+     sans aucun échec, des lecteurs de bannière). Aucun port lu : `unknown`. Le rapprochement écarte le lecteur
+     de bannière et le forgeur qui ne regarde pas, rien de plus : tout compte local lit les ports source des
+     connexions établies de sa VM ; « une adresse vraiment connectée, nommée par une ligne forgée » reste
+     ouvert jusqu'à l'audit (SEC-A3e) ;
   4. **les blobs** de chaque heure des fenêtres, de chaque carte, sur le seul compte déclaré (par son id de
      ressource), **leurs blocs nouveaux seulement** (un `Range` depuis la fin du dernier enregistrement lu ; un
      blob inchangé, 304) ; bornés en octets (16 Mio un blob, 64 Mio une lecture), en enregistrements, en pages
@@ -551,20 +558,25 @@ dépendance nouvelle.
   dans chaque sens** : au moins 2 paquets, et une taille moyenne d'au moins `vm_mean_bytes` de la VM vers
   l'adresse et `peer_mean_bytes` de l'adresse vers la VM (75 octets par défaut : un SYN seul, des SYN-ACK
   retransmis, des RST en nombre font 40 à 74 octets — mutant M4583). Les seuils se relèvent dans la déclaration,
-  jamais sous 75.
+  jamais sous 75. **Les deux sont à confirmer par M1b** (la distribution des sondes) : le 30/11 n'a mesuré que
+  les vraies connexions, côté VM ; 75 n'est qu'à un octet au-dessus des 74 théoriques.
 - **Le verdict** : une connexion qui prouve, `corroborated` (« Corroborated by flow_blobs (N proof(s), 10:03–10:13
   UTC) ») ; aucune, tant que les blobs ne sont pas écrits au-delà de la fenêtre et que `wait_s` n'est pas passé,
   `pending` (l'attente de SEC-A3c la relit) ; sinon `uncorroborated`. Un blob illisible, trop grand, d'une
   version inconnue (`flowLogVersion` 4 seule), d'une autre carte, une lecture refusée (403) : `unknown`.
-- **Ce qui reste ouvert** (le modèle de menace) : les flux prouvent qu'une adresse a parlé à sshd, pas qu'elle
-  a échoué — une adresse vraiment connectée peut être nommée par une ligne qui n'est pas la sienne
-  (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e, fermera ce cas) ; une identité de VM membre
-  d'un groupe Entra qui écrit (Graph n'est pas lu) ; une attribution sous condition est lue comme sans
-  condition (refusée).
+- **Ce qui reste ouvert** (le modèle de menace ; la conception, §3.10, « Livré », ses limites) : les flux
+  prouvent qu'une adresse a parlé à sshd, pas qu'elle a échoué — une adresse vraiment connectée peut être
+  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e,
+  fermera ce cas) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
+  blobs, pas ce qu'ils enregistrent) ; un actif du registre qui n'est pas une VM (AKS) fait refuser la source
+  pour toutes les VM ; ce que le seul `Reader` d'Imladris sur le groupe lit (CF7) ; un groupe Entra (Graph
+  n'est pas lu), un secret de principal de service posé sur une VM, une attribution sous condition (lue comme
+  sans condition : refusée) ; `wait_s` non mesuré ; le client ARM refait à chaque passe, le verrou du module
+  tenu pendant la vérification des écrivains.
 - Les gestes (déclarer, le rôle de lecture d'Imladris), le coût et le retour en arrière :
   [`operations.md`](operations.md), « La preuve d'une connexion par les blobs de flux ».
 - Tests : `tests/unit/test_flow_blobs.py` (de faux blobs, un faux Azure Resource Manager, la RulePoller et le
-  graphe), mutants M4534, M4583, M4586, M4587.
+  graphe), mutants M4534, M4583, M4586, M4587, M8920–M8922.
 
 ### Le disjoncteur des actions (DJA1, #1307 ; décisions de Jonathan du 23/11 et du 29/11)
 
