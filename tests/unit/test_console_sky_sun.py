@@ -263,9 +263,16 @@ const tight = S.bubbleAt({ w: 390, h: 420 }, { x: 300, y: 190, w: 24, h: 24 }, {
 const judge = [{ x: 1180, y: 20, w: 300, h: 300 }];
 const both = S.bubbleAt({ w: 1500, h: 800 }, { x: 700, y: 50, w: 140, h: 150 }, { w: 340, h: 250 }, { x: 710, y: 400, r: 140 }, judge);
 const offList = p => judge.every(o => p.left >= o.x + o.w || p.left + 340 <= o.x || p.top >= o.y + o.h || p.top + p.h <= o.y);
+// A large disc, To judge on the right (the relecture of Driver): no place off both at any height — off the lists, the
+// least over the disc, never on To judge.
+const right = [{ x: 1060, y: 20, w: 320, h: 400 }];
+const tgt = { x: 820, y: 150, w: 40, h: 40 };
+const big = S.bubbleAt({ w: 1400, h: 900 }, tgt, { w: 340, h: 360 }, { x: 600, y: 470, r: 330 }, right);
+const bigOff = right.every(o => big.left >= o.x + o.w || big.left + 340 <= o.x || big.top >= o.y + o.h || big.top + big.h <= o.y);
+const bigCovers = big.left < tgt.x + tgt.w && big.left + 340 > tgt.x && big.top < tgt.y + tgt.h && big.top + big.h > tgt.y;
 // Without its radius (an older caller), as before.
 const old = S.bubbleAt(box, t, size, { x: c.x, y: c.y }, []);
-emit(JSON.stringify({ at, off: near(at, at.h), tight, old, both, both_off: offList(both) }));
+emit(JSON.stringify({ at, off: near(at, at.h), tight, old, both, both_off: offList(both), big, big_off: bigOff, big_covers: bigCovers }));
 """
 
 
@@ -282,3 +289,10 @@ def test_the_bubble_keeps_off_glorfindel_s_disc_and_within_a_narrow_box():
     assert not (tight["left"] < 300 + 24 and tight["left"] + 300 > 300 and tight["top"] < 190 + 24 and tight["top"] + 150 > 190)
     assert got["old"]["top"] > 250                                           # no radius: below its target, as before
     assert got["both_off"] is True and got["both"]["clear"] is True, got["both"]   # never over To judge
+
+
+def test_no_place_off_both_the_bubble_keeps_off_the_lists_the_least_over_the_disc():
+    """M9005 (the relecture of Driver): no place off both the lists and the disc at any height — the bubble went to the
+    first place off its target, over To judge."""
+    got = json.loads(js_engine.run(_BUBBLE.replace("SKY_SRC", SKY)))
+    assert got["big_off"] is True and got["big_covers"] is False and got["big"]["clear"] is True, got["big"]
