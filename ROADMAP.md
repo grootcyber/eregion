@@ -109,18 +109,18 @@ Le premier isolement autonome corroboré de la 1.0, « brute force puis root ».
 
 Le premier verbe d'identité de la 1.0 : un verbe réversible, sur une identité inscrite du tenant de test, déposé par la console, approuvé par un humain et exécuté par un exécuteur d'identité à part, jamais par la watch ([`docs/design/reponse-identite.md`](docs/design/reponse-identite.md) ; le tenant : [`docs/design/tenant-test-annuaire.md`](docs/design/tenant-test-annuaire.md)). Les maillons :
 
-| Maillon | Ce qu'il fait | État (30/11) | À qui |
+| Maillon | Ce qu'il fait | État (01/12) | À qui |
 |---|---|---|---|
 | IR1a | le plan sur chaque carte `identity_change`, sa vérification en lecture seule | fait (#552, 05/11) | Glorfindel, Console |
-| IR1b | le contrat de l'exécuteur, lu à son démarrage ; son Terraform derrière `identity_executor_enabled` | code fait (#572, 05/11) ; l'apply, avec le consentement de ses deux permissions, à faire | Jonathan |
-| IDI1, IDI1b | l'inscription d'une identité de test, et la propriété donnée à l'exécuteur | IDI1b écrit (#573, 05/11), rien appliqué | Jonathan (plan, apply) |
-| Le tenant de test (#857) | un tenant dédié, où rien de réel ne vit ; l'identité qui y écrit, native ; la détection lue par Azure Lighthouse ; livré d'un bloc | conception fusionnée (#862, décisions du 21/11) ; le tenant à créer, le code à faire | Jonathan (la création, payante ; le run) |
+| IR1b | le contrat de l'exécuteur, lu à son démarrage ; son Terraform derrière `identity_executor_enabled` | code fait (#572, 05/11), pour le tenant du banc ; le contrat sert au tenant de test (IR1cb), son Terraform d'Imladris reste éteint | Glorfindel |
+| IDI1, IDI1b | l'inscription d'une identité de test, et la propriété donnée à l'exécuteur | IDI1b écrit (#573, 05/11), rien appliqué ; pour le premier verbe, seule l'inscription d'une application en deux moitiés sert, dans le tenant de test ; l'unité restreinte d'IDI1b n'en est pas | Glorfindel, Infra |
+| Le tenant de test (#857) | un tenant dédié, où rien de réel ne vit ; l'identité qui y écrit, native ; la détection lue par Azure Lighthouse ; livré d'un bloc | existe depuis le 01/12 (TEN2b) ; la watch le lit par Lighthouse ; ID1 prouvé au banc le 01/12, une carte en détection seule en 2 minutes environ | Jonathan |
 | La file signée et l'exécuteur à part (FS1a, FS1b, FS1g) | la console dépose une demande signée, un exécuteur à part la relève | sur `main`, derrière `EREGION_ACTION_QUEUE` et `EREGION_RESTORE_QUEUE`, éteints par défaut ; FS1 à mesurer, puis son défaut basculé | Jonathan (la mesure) |
-| IR1c, découpé | le premier verbe : choisi au découpage parmi les réversibles de la table du §2.6 (désactiver un principal, retirer un certificat ou un identifiant fédéré) ; ses gardes, ses reçus signés, son retour | à découper, puis à faire | Glorfindel, Console |
-| IR1d | l'exécuteur surveillé : une écriture d'Entra sous son identité sans reçu, une carte critique | à faire | Glorfindel |
-| IR1e | au banc : la technique, le plan, l'approbation, l'exécution, la vérification et le retour, chacun mesuré | à faire | Jonathan, Tests |
+| IR1c, découpé (IR1c0, #1458) | le premier verbe, proposé : retirer un identifiant fédéré ajouté à une application inscrite du tenant de test, et le remettre ; un exécuteur natif du tenant de test, sur Imladris ; ses gardes, ses reçus signés, son retour | découpé le 01/12 en IR1ca à IR1cf, de 10 à 15 jours ; sept questions attendent Jonathan | Glorfindel, Console, Infra |
+| IR1d | l'exécuteur surveillé : une écriture d'Entra sous son identité sans reçu, une carte critique | à faire, après IR1cf | Glorfindel |
+| IR1e | au banc : le constat, le plan, l'approbation, l'exécution, la vérification et le retour, chacun mesuré ; le témoin du bornage | à faire | Jonathan, Tests |
 
-**Ouvert, au découpage d'IR1c** : IR1b et IDI1b ont été écrits pour le tenant du banc. Le découpage dit où vit l'exécuteur dans le tenant de test — une identité native, comme celle qui y écrit l'annuaire (§2 de la note du tenant) — et ce qu'il reprend d'IR1b et d'IDI1b.
+**Le découpage d'IR1c** (IR1c0, #1458) : le verbe, la place de l'exécuteur, ce qu'il reprend d'IR1b et d'IDI1b, la chaîne, les gestes, les lots et leur ordre de fusion, ce qui est hypothèse sur Microsoft et sur les licences, et les questions pour Jonathan — [`docs/design/reponse-identite.md`](docs/design/reponse-identite.md), §9.
 
 ### Les interrupteurs
 

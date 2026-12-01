@@ -14,6 +14,11 @@
 > l'apply — `docs/operations.md`, « L'exécuteur d'identité ». Aucun verbe n'est écrit. Le reste
 > (IDI1b, IR1c à IR1e) est encore une conception.
 >
+> **IR1c découpé (IR1c0, #1458, 01/12)** : le premier verbe de la 1.0, sur le tenant de test, et
+> ses lots, IR1ca à IR1cf — le §9. Le verbe proposé : retirer un identifiant fédéré, et le remettre ;
+> l'exécuteur, une application native du tenant de test, sur Imladris. Sept questions attendent
+> Jonathan (§9.9).
+>
 > **IDI1b écrit (#573, 05/11), rien appliqué** : l'hypothèse 13 est tranchée sur le fournisseur
 > verrouillé — `azuread` 3.10.0 ne sait créer ni une unité restreinte, ni un ensemble d'attributs, ni
 > l'attribut sur un utilisateur ; il sait l'appartenance et un rôle à la portée d'une unité. L'unité et
@@ -814,7 +819,7 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **IR1b** (fait, 05/11) | **Le contrat de l'exécuteur** : la liste refusée, la lecture de ses droits, `beyond_contract` ; `docs/operations.md` (« Identités Azure ») ; l'application de l'exécuteur en Terraform, désactivée par défaut, ses permissions consenties par Jonathan. | IR1a | Glorfindel, Infra | 2 j |
 | **IR1f** (#828, 14/11) | **Le plan ne coupe jamais la défense** (§3.5, mesuré au banc) : le client d'un consentement comparé aux identités de Glorfindel ; une identité de la défense jamais désactivée d'office, la vérification d'abord ; un auteur de `never_target` dit protégé, jamais visé ; l'heure de l'événement lue comme `azure-monitor-query` la rend. | IR1a | Glorfindel, Console | 1 j |
 | **IDI1b** | **L'inscription d'un utilisateur de test** (§3.6) : l'unité administrative restreinte du banc, ses utilisateurs de test sans rôle, le User Administrator à sa portée et Directory Readers pour l'exécuteur, l'ensemble d'attributs d'Eregion, en Terraform de Celebrimbor désactivé par défaut (plan et apply par Jonathan) ; la garde en deux moitiés (l'appartenance, l'attribut), la même que pour une VM ; tests sans réseau, mutants. | IDI1 (#546) | Infra, Glorfindel | 2–3 j |
-| **IR1c** | **L'exécuteur d'identité** : les verbes du §3.3, la vérification de la demande et de la proposition, les gardes (inscription, zone, `never_target`, débit, clé de l'opérateur, preuve, état), l'état pour le retour, les reçus signés, les cartes critiques. Les verbes déposés par la console, la commande du poste pour les verbes lourds. | FS1a, FS1b (la file), FS1g (le modèle d'exécuteur), IDI1 et IDI1b (l'inscription et la propriété), IR1b | Glorfindel, Console | 5–7 j |
+| **IR1c** (découpé le 01/12 pour le tenant de test : IR1ca à IR1cf, §9.7) | **L'exécuteur d'identité** : les verbes du §3.3, la vérification de la demande et de la proposition, les gardes (inscription, zone, `never_target`, débit, clé de l'opérateur, preuve, état), l'état pour le retour, les reçus signés, les cartes critiques. Les verbes déposés par la console, la commande du poste pour les verbes lourds. | FS1a, FS1b (la file), FS1g (le modèle d'exécuteur), IDI1 et IDI1b (l'inscription et la propriété), IR1b | Glorfindel, Console | 5–7 j |
 | **IR1d** | **L'exécuteur surveillé** : toute écriture d'Entra sous son identité sans reçu est une carte critique, comme SID1 pour Run Command ; le modèle de menace (§4). | IR1c, ID1 | Glorfindel | 1–2 j |
 | **IR1e** | **Au banc, avec Jonathan** : les journaux d'Entra allumés et mesurés (ID1), une application et un utilisateur de test inscrits (IDI1, IDI1b), une technique d'une bibliothèque publique sur eux (R2) ; puis le plan, l'approbation, l'exécution, la vérification et le retour, chacun mesuré ; la portée réelle de la révocation des sessions (Q3) ; les hypothèses du §5. | IR1c, ID1, IDI1, IDI1b, R2 | Tests, Glorfindel | gestes |
 
@@ -956,3 +961,373 @@ verbes lourds et le débit des verbes sur un utilisateur.
 
 Les lots, dans l'ordre : IR1a, IR1b, puis IDI1b (après IDI1), IR1c (après FS1a, FS1b, FS1g, IDI1
 et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
+
+---
+
+## 9. Le premier verbe, sur le tenant de test : le découpage d'IR1c (IR1c0, #1458, 01/12)
+
+> **Statut : conception, 01/12.** La 1.0 a un premier verbe d'identité (décision de Jonathan du
+> 30/11, ROADMAP, « La réponse sur l'identité ») : réversible, sur une identité inscrite du tenant
+> de test, déposé par la console, approuvé par un humain, exécuté par un exécuteur à part, jamais
+> par la watch. Cette section choisit le verbe, place l'exécuteur et découpe IR1c en lots. Elle ne
+> tranche rien : les questions du §9.9 attendent Jonathan.
+>
+> **Règle de lecture**, celle du document. Ce qui est lu dans le code cite son fichier et sa ligne,
+> au commit `44de4f27`. Ce qui est dit de Microsoft (Graph, Entra ID, Lighthouse, les licences)
+> est une **hypothèse**, avec sa source (§9.8). Ces pages n'ont pas été relues pour ce lot, qui ne
+> fait aucun appel au dehors : chacune se relit et se mesure en IR1e.
+
+### 9.0 En bref
+
+- **Le verbe proposé** : retirer un **identifiant fédéré** ajouté à une application inscrite du
+  tenant de test, et le remettre (Q1). Léger, donc un clic dans la console ; réversible sans rien
+  de secret ; une seule permission.
+- **L'exécuteur** : une application **native du tenant de test**, comme l'injecteur d'annuaire,
+  mais une autre. Son processus est un conteneur d'Imladris, à qui le point de jeton de la VM est
+  coupé. Sa clé est tirée sur Imladris et n'en sort pas (Q2).
+- **Ses droits** : `Application.ReadWrite.OwnedBy` dans le tenant de test, Directory Readers pour
+  lire ses propres droits, Log Analytics Reader sur le groupe du workspace d'audit. Rien sur un
+  utilisateur, donc ni unité administrative ni attribut : **rien qui demande une licence payante**.
+- **Ce qui tombe pour la 1.0** : l'unité restreinte d'IDI1b, le User Administrator borné,
+  `User.RevokeSessions.All`, la clé de l'opérateur des verbes lourds. Le tenant de test borne déjà :
+  rien de réel n'y vit.
+- **Le découpage** : six lots, IR1ca à IR1cf, de 10 à 15 jours ; puis IR1d et IR1e. Sept questions
+  pour Jonathan.
+
+### 9.1 Ce qui a changé depuis le 05/11
+
+- **Le tenant de test existe** depuis le 01/12 (TEN2b, [`tenant-test-annuaire.md`](tenant-test-annuaire.md),
+  « Décisions du 01/12 »). Il vit sous un compte Microsoft à part : **aucune identité n'a accès aux
+  deux tenants**. L'opérateur y travaille depuis la fenêtre B.
+- **La watch le lit par Lighthouse**, `Log Analytics Reader` seul (mesuré à l'apply du 01/12). ID1
+  a été prouvé au banc le 01/12 : une carte en détection seule, en 2 minutes environ.
+- **La watch n'a aucune lecture de Graph dans le tenant de test.** Lighthouse délègue des rôles
+  d'Azure, pas d'Entra ID (hypothèse H-a). Or le plan d'IR1a lit Graph avec le lecteur par défaut
+  de la watch, celui du tenant réel (`glorfindel/agent.py:1140-1141`). Sur une carte du tenant de
+  test, il lit donc le mauvais tenant, et n'y trouve rien.
+- **IR1b et IDI1b supposent le tenant du banc** : l'application de l'exécuteur est dans l'état
+  d'Imladris (`infra/glorfindel-host/identity_executor.tf`), l'unité restreinte dans Celebrimbor
+  (`infra/terraform/entra_bench_unit.tf`). Rien n'est appliqué.
+- **La coupure du point de jeton n'est pas écrite.** `infra/glorfindel-host/deploy.sh` n'a aucune
+  règle `DOCKER-USER` (lu le 01/12) : c'est FS1d. L'exécuteur de restore refuse donc de démarrer
+  sur Imladris (`glorfindel/restore_executor.py:123-133`), et tourne sur un poste.
+
+### 9.2 Le verbe : retirer un identifiant fédéré, et le remettre
+
+**Proposé (Q1)** : `entra_remove_credential`, borné au seul type **fédéré**, et son retour
+`entra_restore_credential`. Les deux verbes existent déjà dans `IDENTITY_ACTIONS`
+(`glorfindel/response/policy.py:26-34`) et dans `VERB_RIGHTS`
+(`glorfindel/providers/azure/identity_contract.py:122-128`). Aucun verbe nouveau.
+
+**Pourquoi celui-là**, parmi les réversibles du §2.6 :
+- **Il est léger** : un clic dans la console (décision du Q4, 05/11). Désactiver un principal est un
+  verbe lourd : la clé de l'opérateur, une commande du poste, le nom de la cible tapé. Ce serait un
+  lot de plus avant la 1.0.
+- **Il se remet sans rien de secret** : un identifiant fédéré se définit par son nom, son émetteur,
+  son sujet et ses audiences. Rien de cela n'est secret, et l'exécuteur le garde tel quel. Un
+  certificat demande sa partie publique et un `PATCH` de toute la collection, où deux écritures
+  s'écrasent (hypothèse 3). Un secret ne revient pas.
+- **Une seule permission** : `Application.ReadWrite.OwnedBy`, déjà dans le contrat (§2.1, doc).
+- **La règle le voit déjà** : `entra-credential-added-dir-tenant` lit la propriété
+  `FederatedIdentityCredentials` (`infra/glorfindel-host/client_rules.bench.yaml:315`). Que la ligne
+  du journal la porte vraiment est l'hypothèse H-j : ID1 l'a prouvé sur un secret, pas encore sur un
+  identifiant fédéré.
+- **Un faux positif coûte peu** : un pipeline fédéré s'arrête jusqu'au retour. Dans le tenant de
+  test, il n'y en a aucun.
+
+**Ce que fait le verbe**, dans l'ordre :
+1. relire les identifiants fédérés de l'application (`GET /applications/{id}/federatedIdentityCredentials`) ;
+   celui de la proposition y est, par son nom, son émetteur et son sujet. Sinon : `nothing_to_do` ;
+2. garder sa définition, dans un répertoire que l'exécuteur est seul à monter ;
+3. le retirer : `DELETE /applications/{id}/federatedIdentityCredentials/{id}`, réponse `204` (doc, §8) ;
+4. relire : il n'y est plus. Le reçu dit « tenu » ou « pas tenu ».
+
+**Le retour** : `POST /applications/{id}/federatedIdentityCredentials`, avec la définition gardée
+(hypothèse H-c). Seulement si l'exécuteur l'a retiré lui-même, et si aucun identifiant du même nom
+n'existe. Puis relire. L'objet remis a un `id` neuf et le même nom (hypothèse H-k).
+
+**Ce qui reste une étape de l'humain** : un secret, un certificat, tout autre constat que
+l'identifiant ajouté, et toute cible hors du tenant de test. Le plan les écrit comme aujourd'hui.
+
+### 9.3 Où vit l'exécuteur
+
+- **Son identité** : une application mono-tenant **native du tenant de test**, et son principal.
+  Elle est déclarée dans `infra/dir-tenant/`, appliquée depuis la fenêtre B, désactivée par défaut.
+  C'est le modèle de l'injecteur d'annuaire (`dir-tenant-injector`, [`identites.md`](identites.md)),
+  jamais la même identité : l'injecteur est rouge et vit sur Orodruin ; l'exécuteur est bleu et vit
+  sur Imladris.
+- **Son processus** : un service du compose d'Imladris, sous son propre profil, sur le modèle de
+  l'exécuteur de restore (FS1g, [`file-actions-signee.md`](file-actions-signee.md), §11). La file
+  vit sur le disque d'Imladris (`runs/`) : l'exécuteur relève là où la console dépose.
+- **Son identifiant** : un certificat. Sa clé est tirée sur Imladris, dans un répertoire que lui
+  seul monte, et n'en sort jamais. La partie publique n'a rien de secret : elle va dans
+  `dir_tenant.auto.tfvars`, côté fenêtre B, et Terraform la pose sur l'application. Sa vie : 90
+  jours, comme le certificat de l'injecteur.
+
+**Pourquoi il ne peut jamais émettre de jeton pour le tenant réel.** Quatre verrous, du plus
+profond au plus visible :
+1. **La frontière de tenant.** Une application mono-tenant n'a de principal que dans son tenant :
+   son certificat ne s'échange contre aucun jeton d'un autre (hypothèse H-b). C'est le témoin du
+   bornage que la note du tenant demande déjà pour l'injecteur ; il se mesure en IR1e.
+2. **Le point de jeton coupé à son conteneur.** Sans cela, le point de jeton de la VM lui rendrait
+   un jeton de l'identité managée d'Imladris, celle de la watch dans le tenant réel. Il refuse de
+   démarrer quand ce point lui répond, comme l'exécuteur de restore.
+3. **Aucun autre identifiant monté** : ni session `az`, ni variable `AZURE_*` ou `ARM_*`. Il ne prend
+   que son certificat, jamais `DefaultAzureCredential` (IR1b).
+4. **Le contrat lit le tenant de son jeton** (`tid`) : celui du tenant de test, déclaré. Égal au
+   tenant réel (`EREGION_TENANT_ID`) ou vide : passif, il ne démarre pas. C'est le miroir du refus de
+   non-égalité de la note du tenant (§4).
+
+**Ses droits, au plus juste** :
+
+| Droit | Où | Pour | Ce qu'on en sait |
+|---|---|---|---|
+| `Application.ReadWrite.OwnedBy` (Graph, application) | les seules applications du tenant de test dont il est propriétaire : une, l'application cible | lire, retirer et remettre un identifiant fédéré | doc pour le retrait (§2.1) ; la lecture et la création : hypothèse H-c |
+| Directory Readers | le tenant de test | lire ses propres droits, au démarrage (le contrat d'IR1b) | hypothèse 10 |
+| Log Analytics Reader | le groupe du workspace d'audit du tenant de test | relire lui-même la preuve, par son `CorrelationId` ; lire les tags du groupe (la moitié d'ARM, §9.4) | les tags : hypothèse H-d |
+
+Pas de `User.RevokeSessions.All`, pas de User Administrator, pas d'Attribute Assignment Reader :
+aucun verbe sur un utilisateur dans la 1.0. Le contrat n'a pas à changer pour cela : un droit qui
+manque retire seulement les verbes qui en ont besoin (`Verdict.allows`, IR1b).
+
+**Un identifiant du tenant de test, sur un hôte du tenant réel.** La note du tenant a refusé
+qu'Orodruin en tienne un : « un pont de plus entre les tenants » (§4, b). L'exécuteur en tient un
+sur Imladris, parce que la décision du 30/11 le veut au bout de la file de la console, et que la
+file vit là. Ce que ce pont porte : un seul sens, d'Imladris vers le tenant de test ; rien du tenant
+de test ne lit ni n'écrit le tenant réel. Qui tient root sur Imladris tient déjà l'identité de la
+watch dans le tenant réel : il y gagne l'écriture d'une application sans valeur. Le Q2, réponse 2,
+l'évite, au prix d'un canal entre deux hôtes.
+
+**Ce qu'il ouvre, s'il est volé** : écrire l'application qu'il possède dans le tenant de test, et en
+créer d'autres (`OwnedBy` le permet). Rien dans le tenant réel. Son certificat se sert de partout :
+l'accès conditionnel des identités de charge de travail le bornerait à l'adresse d'Imladris, mais il
+demande une licence payante (hypothèse H-g). Sur un tenant jetable, c'est assumé.
+
+### 9.4 Ce qu'il reprend d'IR1b et d'IDI1b, et ce qui tombe
+
+| Ce qui | D'où | Dans le tenant de test |
+|---|---|---|
+| Le contrat lu au démarrage (`identity_contract.start`) | IR1b | **gardé** : le jeton, les droits relus dans Graph, la liste fermée, `beyond_contract`, `contract_unreadable`, le plafond de ce qu'il possède, chaque objet possédé jugé par `privilege_refusal`. **Change** : le tenant qu'il attend est celui du tenant de test, jamais `EREGION_TENANT_ID` ; égal ou vide, passif |
+| La liste refusée (`REFUSED_PERMISSIONS`, `REFUSED_ROLES`, `identity_contract.py:97-116`) | IR1b | **gardée** telle quelle. L'injecteur du même tenant tient `RoleManagement.ReadWrite.Directory` : c'est une autre identité, et l'exécuteur ne le tient jamais |
+| Son Terraform dans l'état d'Imladris (`infra/glorfindel-host/identity_executor.tf`) | IR1b | **ne sert pas** : l'application vit dans `infra/dir-tenant/`. Laissé éteint (Q6) |
+| `never_target` | IR1a, IDI1 | **gardé**, avec les identités du tenant de test : l'exécuteur, l'injecteur, le compte de la fenêtre B, chacun par son `id` d'objet, depuis les sorties du module |
+| L'inscription d'une application, en deux moitiés (`identity_enrollment`, `eregion_core/inscription.py:566-624`) | IDI1 | **gardée** : les tags de l'application (la moitié d'Entra) et ceux d'un groupe de ressources (la moitié d'ARM), qui s'accordent. Le groupe : celui du workspace d'audit, dans l'abonnement du tenant de test (Q3). Les deux moitiés comptent ici plus qu'ailleurs : l'exécuteur possède l'application, il peut donc écrire ses tags ; il ne peut pas écrire ceux du groupe |
+| La garde d'un utilisateur de test (`user_enrollment`, `inscription.py:688`) | IDI1b | **ne sert pas** : aucun verbe sur un utilisateur |
+| L'unité administrative restreinte, le User Administrator borné, l'ensemble d'attributs | IDI1b | **tombent** pour la 1.0. Le tenant de test borne déjà. Et un administrateur d'unité demande une licence P1 (hypothèse H-e) |
+| `User.RevokeSessions.All` | IR1b | **tombe** : aucun verbe sur un utilisateur |
+| La clé de l'opérateur et la commande du poste (§3.2) | IR1, Q4 | **tombent** pour la 1.0 : le verbe est léger. Elles reviennent avec le premier verbe lourd |
+| Le débit (Q3) | IR1 | **gardé** : un verbe par carte, un plafond par heure pour tout le tenant de test ; les chiffres se fixent dans IR1cf |
+
+### 9.5 La chaîne, de la carte au retour
+
+```mermaid
+flowchart LR
+  A["AuditLogs du tenant de test<br/>un identifiant fédéré ajouté"]:::data --> W["La watch<br/>règle dir_tenant, par Lighthouse<br/>carte identity_change, ancrée"]:::blue
+  W --> P["Le plan (IR1a), par le code<br/>la proposition signée par la watch"]:::blue
+  P --> H["Un humain<br/>un clic dans la console"]:::human
+  H --> D["La demande signée<br/>runs/console/identity/"]:::data
+  D --> G["L'exécuteur, sur Imladris<br/>ses gardes rejouées"]:::guard
+  G --> X["Le retrait de l'identifiant<br/>relu, reçu signé"]:::blue
+  X --> V["La watch vérifie<br/>la ligne du retrait, par Lighthouse"]:::blue
+  X -. "le retour, sur un clic" .-> R["La définition gardée, remise"]:::blue
+  classDef blue fill:#2f6fd6,stroke:#1d4a9a,color:#ffffff
+  classDef guard fill:#f2b33d,stroke:#b07a12,color:#2b1d00
+  classDef human fill:#2e9e6a,stroke:#1d6b47,color:#ffffff
+  classDef data fill:#e9edf3,stroke:#8a96a8,color:#18212b
+```
+
+1. **Le constat.** Un identifiant fédéré est ajouté à l'application inscrite. La règle
+   `entra-credential-added-dir-tenant` le lit par Lighthouse. La watch fait une carte
+   `identity_change`, ancrée, par le code, sans modèle (§1.2).
+2. **Le plan d'IR1a**, écrit par le code depuis la ligne du journal. La carte sait son tenant : le
+   backend `dir_tenant` de sa règle. La watch ne lit pas Graph dans le tenant de test : les
+   paramètres viennent de la ligne seule (`TargetId`, `CredentialAdded`), et ce qui n'est pas lu est
+   marqué, jamais inventé, comme aujourd'hui (`glorfindel/providers/azure/entra_plan.py:315-316`).
+3. **La proposition**, signée par la watch (`eregion.action-queue/1`, `kind: proposal`,
+   `plane: identity`) : le tenant de test, l'application par son `id`, l'identifiant fédéré par son
+   nom, la preuve (`CorrelationId`, `EventId`). Jamais sur une cible de `never_target`.
+4. **La demande.** Un humain clique dans la console. Elle dépose une demande signée par sa clé, sous
+   un domaine à elle (`eregion.identity-request/1`), dans son répertoire (`runs/console/identity/`),
+   derrière un drapeau éteint par défaut (Q5). Le bot montre le plan et le lien ; il n'agit pas, et
+   une demande d'identité dans son répertoire est refusée (Q5 du 05/11).
+5. **L'exécuteur relève.** Il vérifie la demande (FS1, §2.8), puis la proposition, avec la clé de la
+   watch épinglée chez lui. Puis ses gardes (§3.3) : le tenant, l'inscription, `never_target`, le
+   débit, la preuve relue par lui dans le workspace du tenant de test, l'état (l'identifiant est
+   encore là). Un `never_target` ou un `evidence_mismatch` fait une carte critique.
+6. **L'exécution** : garder la définition, retirer, relire (§9.2).
+7. **Le reçu**, signé par sa clé, dans son répertoire (`runs/identity/`) : le résultat et la
+   vérification. La console le dit sur la carte.
+8. **La vérification de la watch** : la ligne d'`AuditLogs` du retrait, sous l'identité de
+   l'exécuteur, lue par Lighthouse. Une écriture sans reçu est le travail d'IR1d : une carte critique.
+9. **Le retour** : sur un clic, la même chaîne avec `entra_restore_credential`, seulement si
+   l'exécuteur a retiré l'identifiant lui-même.
+
+**Jamais autonome** : aucun mode ne débloque un verbe d'identité (§3.1). **Jamais la watch** : elle
+ne tient, dans le tenant de test, que la lecture de Lighthouse.
+
+### 9.6 Les gestes de Jonathan, dans l'ordre
+
+Chacun après le lot qui le prépare (§9.7). Le plan est montré avant tout apply ; aucune valeur
+réelle n'entre dans le dépôt.
+
+1. **Sur Imladris, tirer la clé de l'exécuteur** (une cible `make`, IR1cc). Ce que ça ouvre : rien.
+   Une clé qu'aucune application n'accepte encore.
+2. **Fenêtre B, l'apply du module du tenant** : `identity_executor_enabled = true` et la partie
+   publique du certificat dans `dir_tenant.auto.tfvars`, puis `make dir-tenant-plan`, relu, puis
+   `make dir-tenant-apply`. Il pose l'application de l'exécuteur et son principal, son certificat,
+   l'application cible inscrite (ses tags) dont il est le seul propriétaire, les tags du groupe du
+   workspace, Directory Readers et Log Analytics Reader sur le groupe. Ce que ça ouvre : la lecture
+   de l'annuaire et du workspace du tenant de test ; aucune écriture tant que le consentement manque.
+3. **Le consentement**, dans le même apply : une attribution de rôle d'application de Graph pour
+   `Application.ReadWrite.OwnedBy`. Cette attribution **est** le consentement d'administrateur
+   (décision 4 du 01/12, note du tenant ; `az ad app permission admin-consent` n'y avait rien fait).
+   Aucun bouton du portail. Ce que ça ouvre : l'écriture de l'application cible, et la création
+   d'applications dans le tenant de test. Rien dans le tenant réel.
+4. **Sur Imladris, son environnement** : l'identifiant de son application, le tenant de test, le
+   chemin du certificat, les `id` de `never_target` du tenant de test, le groupe du workspace ; puis
+   son drapeau et son profil. Ce que ça ouvre : il démarre, lit son contrat, s'arme ou reste passif.
+   Rien ne part sans une demande signée.
+5. **Au banc, IR1e** : ajouter un identifiant fédéré à l'application cible depuis la fenêtre B
+   (Q4), attendre la carte, approuver, constater le retrait, puis le remettre. Et le témoin du
+   bornage : une demande de jeton du tenant réel avec son certificat, refusée.
+
+### 9.7 Le découpage
+
+En jours de travail effectif, à ±50 %, comme la ROADMAP. Chaque lot de code demande sa plage de
+mutants à l'Orchestre. Les noms suivent la forme d'un lot du manuel (`LOT`, `scripts/manuel.py:78`) :
+une ou deux minuscules après le chiffre, jamais un chiffre de plus. `IR1c1` y serait refusé, d'où
+`IR1ca` ; et ce lot-ci, IR1c0, range son fragment et sa brique sous `IR1c`.
+
+| Lot | Titre | Ce qu'il fait | Taille | Attend | Session |
+|---|---|---|---|---|---|
+| **IR1ca** | La carte du tenant de test sait son tenant | Une carte d'une règle `dir_tenant` porte son tenant. Son plan ne lit jamais le Graph du tenant réel pour elle (`agent.py:1140-1141`) : ses paramètres viennent de la ligne, et le bouton Verify dit qu'il ne lit pas ce tenant (Q7). Le plan propose `entra_remove_credential` pour un identifiant fédéré seul. `never_target` du tenant de test lu. Les noms neutralisés dans `steps_text` (§6). Tests, mutants | 1–2 j | rien (TEN3 est sur `main`) | Glorfindel |
+| **IR1cb** | Le contrat et l'inscription, pour le tenant de test | `identity_contract` attend le tenant de test, et refuse s'il est vide ou égal au réel. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, le groupe du workspace). Faux Graph, tests, mutants | 1–2 j | rien | Glorfindel |
+| **IR1cc** | L'exécuteur dans le tenant de test, et sa place sur Imladris | `infra/dir-tenant/` : l'application, son certificat, le consentement, Directory Readers, Log Analytics Reader, l'application cible et sa propriété, les tags du groupe ; éteint par défaut, `tftest` (éteint : rien ; allumé : ces portées exactement). Sur Imladris : le service sous son profil, son répertoire, la coupure du point de jeton pour son seul conteneur (la part de FS1d qu'il lui faut), la cible qui tire la clé. `identites.md`, `operations.md` | 2–3 j | rien | Infra |
+| **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte. Le drapeau à lui (Q5). Le bot refuse. Tests, mutants | 2 j | IR1ca | Glorfindel |
+| **IR1ce** | Le bouton de la console et le reçu | Un clic sur la proposition d'un verbe léger dépose la demande. L'état lu dans les reçus : reçue, refusée et pourquoi, faite, vérifiée. Le bouton du retour. Discord montre, n'agit pas. Rien du dehors écrit brut (#254) | 1–2 j | IR1cd | Console |
+| **IR1cf** | L'exécuteur et son premier verbe | `glorfindel/identity_executor.py`, sur le modèle de l'exécuteur de restore : le refus de démarrer, le contrat, la demande, la proposition, les gardes, la définition gardée, le retrait, la relecture, le reçu signé, le retour, les cartes critiques. `modele-de-menace.md` (§4 de ce document). Tests, mutants | 3–4 j | IR1cb, IR1cd | Glorfindel |
+| **IR1d** | L'exécuteur surveillé | Une écriture d'Entra dans le tenant de test, sous l'identité de l'exécuteur, sans reçu : une carte critique. Une règle sur le backend `dir_tenant` | 1–2 j | IR1cf | Glorfindel |
+| **IR1e** | Au banc | Les gestes du §9.6 ; puis le constat, le plan, l'approbation, l'exécution, la vérification et le retour, chacun mesuré ; le témoin du bornage ; les hypothèses H-a à H-k | gestes | tout ce qui précède | Jonathan, Tests |
+
+**L'ordre de fusion** :
+1. IR1ca, IR1cb et IR1cc, en parallèle : aucun ne lit l'autre ;
+2. IR1cd, après IR1ca ;
+3. IR1cf, après IR1cb et IR1cd ; puis IR1ce. Le bouton vient en dernier : sans exécuteur, une
+   demande ne serait jamais prise ;
+4. IR1d ;
+5. les gestes de Jonathan (§9.6), puis IR1e.
+
+Les gestes 1 à 3 peuvent venir dès qu'IR1cc est sur `main` ; le geste 4, après IR1cf. Total : de 10 à
+15 jours pour IR1c, de 11 à 17 avec IR1d, hors gestes.
+
+### 9.8 Ce qui est Microsoft : les hypothèses, et les licences
+
+Aucune n'est mesurée ici, sauf quand la ligne le dit. La colonne « Licence » dit ce qui demanderait
+une licence payante : le tenant de test tourne sans.
+
+| | L'hypothèse | Source | Licence | Ce qu'elle change |
+|---|---|---|---|---|
+| H-a | Lighthouse délègue des rôles d'Azure sur un abonnement ou un groupe ; rien d'Entra ID ni de Graph | doc, « Tenants, users, and roles in Azure Lighthouse scenarios » | aucune (Lighthouse est gratuit, note du tenant §5) | la watch n'a pas de Graph dans le tenant de test : IR1ca, Q7 |
+| H-b | Le certificat d'une application mono-tenant ne s'échange contre aucun jeton d'un autre tenant | doc, « Single-tenant and multitenant apps » | aucune | le premier verrou du §9.3 ; le témoin d'IR1e |
+| H-c | `Application.ReadWrite.OwnedBy` suffit pour lire, retirer et créer un identifiant fédéré sur une application possédée, et donne un 403 sur une autre | doc des trois API (§8 pour le retrait ; « Create federatedIdentityCredential », « List federatedIdentityCredentials ») | aucune | l'hypothèse 1 du §5, réduite au type fédéré |
+| H-d | Log Analytics Reader porte `*/read` : posé sur le groupe, il en lit les tags | doc, « Azure built-in roles for Monitor » | aucune | la moitié d'ARM de l'inscription (§9.4, Q3) |
+| H-e | Un administrateur d'unité administrative demande une licence P1, unité restreinte comprise | doc, « Administrative units » (§3.6, hypothèse 14), « Restricted management administrative units » | **P1**, par administrateur | les verbes sur un utilisateur sortent de la 1.0 |
+| H-f | Les attributs de sécurité personnalisés : la doc lue le 05/11 les dit gratuits (§3.6) ; la fiche de ce lot les croit soumis à P1 | doc, « Custom security attributes » | **à vérifier** | sans objet pour la 1.0 : le verbe n'en lit aucun |
+| H-g | L'accès conditionnel des identités de charge de travail borne un principal à des adresses | doc, « Conditional Access for workload identities » | **Workload ID Premium** | le certificat de l'exécuteur se sert de partout (§9.3), assumé sur le tenant de test |
+| H-h | L'export des journaux de connexion vers Log Analytics demande P1 ou P2 ; celui des `AuditLogs`, non | doc, « Integrate Microsoft Entra logs with Azure Monitor logs » ; les `AuditLogs` arrivent sans licence (**mesuré** le 01/12, ~5 min) | **P1 ou P2** pour les connexions | `entra-sp-unusual-signin` ne tournerait pas sur le tenant de test ; le premier verbe ne lit que les `AuditLogs` |
+| H-i | Sans licence PIM, `roleEligibilityScheduleInstances` répond `400` `AadPremiumLicenseRequired`, lu « aucun » (IDI1p) | **mesuré** le 06/11 sur le tenant du banc ; à remesurer sur le tenant de test | aucune (la réponse sans licence est prévue) | le contrat s'arme sans licence PIM |
+| H-j | La ligne d'`AuditLogs` d'un identifiant fédéré ajouté porte la propriété `FederatedIdentityCredentials`, avec son nom | la requête le suppose (`client_rules.bench.yaml:315`) ; ID1 ne l'a prouvé que sur un secret | aucune | la carte, puis le plan, nomment l'identifiant |
+| H-k | Un identifiant fédéré remis prend un `id` neuf ; son nom est unique par application | doc, « Create federatedIdentityCredential » | aucune | le retour relit par le nom, jamais par l'`id` |
+
+Les pages, pour la relecture d'IR1e (non relues pour ce lot) :
+- « Tenants, users, and roles in Azure Lighthouse scenarios » — https://learn.microsoft.com/en-us/azure/lighthouse/concepts/tenants-users-roles
+- « Single-tenant and multitenant apps » — https://learn.microsoft.com/en-us/entra/identity-platform/single-and-multi-tenant-apps
+- « Create federatedIdentityCredential » — https://learn.microsoft.com/en-us/graph/api/application-post-federatedidentitycredentials?view=graph-rest-1.0
+- « List federatedIdentityCredentials » — https://learn.microsoft.com/en-us/graph/api/application-list-federatedidentitycredentials?view=graph-rest-1.0
+- « Azure built-in roles for Monitor » — https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/monitor
+- « Conditional Access for workload identities » — https://learn.microsoft.com/en-us/entra/identity/conditional-access/workload-identity
+- « Integrate Microsoft Entra logs with Azure Monitor logs » — https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-integrate-activity-logs-with-azure-monitor-logs
+- les unités administratives et les attributs de sécurité : le §8.
+
+### 9.9 Questions pour Jonathan
+
+Une à la fois, l'option recommandée en premier. Chacune dit ce qu'on sait, puis ce que fait chaque
+réponse.
+
+**Q1. Quel est le premier verbe ?**
+Ce qu'on sait : trois verbes réversibles au §2.6. La règle du tenant de test voit l'ajout de chacun
+(H-j pour le fédéré). Un verbe lourd demande la clé de l'opérateur et une commande du poste (Q4 du
+05/11), qui n'existent pas encore.
+1. **Retirer un identifiant fédéré, et le remettre** *(recommandé)*. Ce que ça fait : un clic dans
+   la console ; une définition sans secret, gardée pour le retour ; une seule permission. Le plus
+   court vers la 1.0.
+2. **Désactiver un principal, et le réactiver.** Ce que ça fait : le verbe répond à plus de
+   constats, mais il est lourd : la clé de l'opérateur et la commande du poste font un lot de plus
+   (2 à 3 jours).
+3. **Retirer un certificat, et le remettre.** Ce que ça fait : léger aussi, mais un `PATCH` de toute
+   la collection, où deux écritures s'écrasent (hypothèse 3), et la partie publique à garder.
+
+**Q2. Où tourne le processus de l'exécuteur ?**
+Ce qu'on sait : la file vit sur le disque d'Imladris. Le point de jeton d'Imladris rend l'identité de
+la watch dans le tenant réel, et sa coupure (FS1d) n'est pas écrite.
+1. **Un conteneur d'Imladris**, le point de jeton coupé pour lui seul, sa clé tirée sur Imladris
+   *(recommandé)*. Ce que ça fait : la file reste locale ; IR1cc écrit la part de FS1d qu'il lui
+   faut ; un identifiant du tenant de test vit sur Imladris, un pont d'un seul sens (§9.3).
+2. **Une VM à part, dans l'abonnement du tenant de test.** Ce que ça fait : aucun identifiant du
+   tenant de test sur Imladris (le pont du §9.3 disparaît), mais la file doit passer d'un hôte à
+   l'autre : un canal de plus à signer et à surveiller, et une VM payante.
+3. **Le poste de l'opérateur**, comme l'exécuteur de restore aujourd'hui. Ce que ça fait : pas de
+   coupure à écrire, mais il ne tourne que quand le poste est allumé, et la file d'Imladris ne lui
+   arrive pas.
+
+**Q3. La moitié d'ARM de l'inscription, dans le tenant de test ?**
+Ce qu'on sait : une application s'inscrit par deux moitiés qui s'accordent (IDI1). L'exécuteur
+possède l'application : il peut donc écrire ses tags. Le groupe du workspace d'audit doit rester
+vide hormis le workspace (note du tenant, §5) ; des tags ne sont pas une ressource.
+1. **Les tags du groupe du workspace d'audit**, lus par l'exécuteur avec son Log Analytics Reader
+   posé sur ce groupe *(recommandé)*. Ce que ça fait : aucun droit de plus (H-d, à mesurer) ; le
+   groupe ne porte toujours que le workspace.
+2. **Un groupe vide à part**, avec Reader dessus. Ce que ça fait : un groupe et un rôle de plus, pour
+   la même garde.
+3. **L'application seule**, sans moitié d'ARM. Ce que ça fait : l'exécuteur pourrait inscrire une
+   cible lui-même, en écrivant ses tags. Déconseillé.
+
+**Q4. Qu'est-ce qui produit le constat, au banc (IR1e) ?**
+Ce qu'on sait : la technique de la bibliothèque que joue l'injecteur crée sa propre application et
+lui donne un rôle d'annuaire (note du tenant). Une identité privilégiée n'est jamais inscrite (Q6 du
+05/11) : cette application ne peut pas être la cible.
+1. **Un geste de Jonathan, depuis la fenêtre B** : un identifiant fédéré ajouté à l'application
+   cible *(recommandé)*. Ce que ça fait : aucun outil d'attaque, aucun droit de plus pour
+   l'injecteur ; la règle voit un ajout comme un autre.
+2. **Une technique d'une bibliothèque publique, jouée par Orodruin**, sur l'application cible. Ce que
+   ça fait : plus proche d'une attaque, mais il faut en trouver une qui vise une application
+   existante, et faire de l'injecteur un second propriétaire de la cible.
+
+**Q5. Quel drapeau allume la file d'identité ?**
+Ce qu'on sait : `EREGION_ACTION_QUEUE` doit basculer en semaine 3. L'exécuteur de restore a son
+propre drapeau, `EREGION_RESTORE_QUEUE`, pour que la file d'actions bascule sans toucher au restore
+(FS1g).
+1. **Un drapeau à lui, éteint par défaut** (`EREGION_IDENTITY_QUEUE`, nom à figer) *(recommandé)*.
+   Ce que ça fait : la bascule de la semaine 3 n'allume rien sur l'identité ; on l'allume au banc,
+   en IR1e.
+2. **Suivre `EREGION_ACTION_QUEUE`.** Ce que ça fait : un drapeau de moins, mais la bascule de la
+   semaine 3 allume aussi l'identité, avant sa mesure.
+
+**Q6. Ce qui ne sert plus : l'exécuteur du tenant réel et l'unité du banc ?**
+Ce qu'on sait : `identity_executor.tf` (Imladris) et `entra_bench_unit.tf` (Celebrimbor) sont
+éteints, jamais appliqués. Ils serviraient à un tenant réel, après la 1.0.
+1. **Les laisser éteints, tels quels** *(recommandé)*. Ce que ça fait : rien ne change ; ils
+   reviennent avec le parc réel.
+2. **Les retirer du dépôt.** Ce que ça fait : moins de code éteint à porter, mais IR1b et IDI1b à
+   réécrire le jour du parc réel.
+
+**Q7. Comment la console vérifie-t-elle le geste, sur une carte du tenant de test ?**
+Ce qu'on sait : le bouton Verify d'IR1a relit Graph avec l'identité de la watch. Dans le tenant de
+test, la watch n'a pas de Graph (H-a), et la note du tenant interdit tout pont (§7).
+1. **Le reçu de l'exécuteur, puis la ligne d'`AuditLogs` du retrait**, lue par Lighthouse
+   *(recommandé)*. Ce que ça fait : aucun droit de plus ; la vérification arrive avec le journal, en
+   quelques minutes (~5 min mesurées le 01/12).
+2. **Une lecture de Graph pour la watch, dans le tenant de test.** Ce que ça fait : un Verify
+   immédiat, mais une identité de plus, native du tenant de test, dont l'identifiant vit dans la
+   watch. La watch agit seule et lit le texte de l'attaquant : elle tiendrait un identifiant de
+   l'autre tenant, un pont de plus (note du tenant, §4 et §7).

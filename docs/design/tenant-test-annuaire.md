@@ -175,3 +175,13 @@ La création du tenant (payant, sous Tenant Creator) et le run au banc restent d
 - **La lecture par la watch** : la watch d'Imladris lit le workspace dédié par Lighthouse — le premier poll de la règle `entra-credential-added-dir-tenant`, sans erreur.
 
 Restent au banc (ID1, #281) : le rôle Graph minimal du warmup ; la latence de bout en bout, de la technique jusqu'à la carte ; le témoin du bornage structurel. Le PKCS#12 du run va sur Orodruin par `make orodruin-dir-cert` (le SSH épinglé, vérifié avant l'envoi) et en repart par `make orodruin-dir-cert-rm` après le run (TEN2c ; `docs/operations.md`, « Le run d'annuaire »).
+
+## Le premier verbe d'identité, dans ce tenant (IR1c0, #1458, 01/12)
+
+Le premier verbe d'identité de la 1.0 vise une application inscrite de ce tenant : [`reponse-identite.md`](reponse-identite.md), §9. Ce qu'il ajoute ici, s'il est tranché ainsi (questions du §9.9) :
+
+- **un exécuteur d'identité natif de ce tenant**, une troisième application, jamais l'injecteur : `Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit ; déclaré dans `infra/dir-tenant/`, éteint par défaut, appliqué depuis la fenêtre B (IR1cc) ;
+- **une application cible**, inscrite par ses tags et ceux du groupe du workspace, dont l'exécuteur est le seul propriétaire ;
+- **son certificat sur Imladris**, d'où l'exécuteur relève la file de la console. C'est un identifiant de ce tenant sur un hôte du tenant réel, un pont d'un seul sens, que le §9.3 pèse contre le refus fait à Orodruin (§4, b).
+
+Rien ne change pour l'injecteur, pour le contrat d'Orodruin, ni pour la délégation Lighthouse : la watch ne tient toujours, ici, que la lecture du workspace.

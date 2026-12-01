@@ -1269,6 +1269,16 @@ briques:
     issue: 828
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-premier-verbe-decoupe
+    composant: glorfindel
+    poste: g-agir
+    nom: "Design: the first identity verb, on the dedicated test tenant, split into lots: the proposed verb removes a federated credential added to an enrolled application and puts it back, approved by a human in the console, run by a native executor of the test tenant that can never obtain a token for the real tenant; Microsoft's behaviour and licences kept as hypotheses"
+    etat: main
+    release: "0.7"
+    lots: [IR1c]
+    issue: 1458
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-identifiant-utilise
     composant: glorfindel
     poste: g-agir
