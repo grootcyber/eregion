@@ -108,7 +108,7 @@ def test_a_code_session_is_refused_before_any_step(tmp_path, runs, where):
     steps = FakeSteps()
     code, out = _main(steps, d, VM, "o", env={"EREGION_AGENT_SESSION": "1"} if where == "env" else None,
                       cwd=lot if where == "cwd" else tmp_path, here=lot if where == "here" else tmp_path)
-    assert code == 1 and "refusé" in out and "ni un restore" in out
+    assert code == 1 and "refused" in out and "or a restore" in out
     assert steps.calls == []
 
 
@@ -129,7 +129,7 @@ def test_without_a_terminal_nothing_is_read_and_nothing_is_restored(runs):
     report("r1")
     steps = FakeSteps()
     code, out = _main(steps, d, VM, "o", tty=False)
-    assert code == 1 and "pas de terminal" in out and steps.calls == []
+    assert code == 1 and "No terminal" in out and steps.calls == []
 
 
 def test_before_defaults_to_the_t0_of_the_one_run_of_the_target(runs):
@@ -142,8 +142,8 @@ def test_before_defaults_to_the_t0_of_the_one_run_of_the_target(runs):
     dry, real = _restores(steps)
     assert dry[1] == ["restore", VM_ID, "--before", T0, "--keep-isolated", "--dry-run"]
     assert real[1] == ["restore", VM_ID, "--before", T0, "--keep-isolated", "--wait", "--yes"]
-    said = out.index("le T0 du run r-new")
-    assert said < out.index("Tape le nom de la VM")                  # the run shown before the name
+    said = out.index("T0 of run r-new")
+    assert said < out.index("Type the VM name")                  # the run shown before the name
 
 
 def test_two_runs_of_the_target_are_listed_never_chosen(runs):
@@ -153,7 +153,7 @@ def test_two_runs_of_the_target_are_listed_never_chosen(runs):
     report("r-new")
     steps = FakeSteps()
     code, out = _main(steps, d, VM, "o")
-    assert code == 1 and "2 rapports" in out and "r-old" in out and "r-new" in out and "RUN=" in out
+    assert code == 1 and "Found 2 reports" in out and "r-old" in out and "r-new" in out and "RUN=" in out
     assert steps.calls == []
 
 
@@ -170,9 +170,9 @@ def test_run_names_its_report_and_before_wins(runs):
 
 
 @pytest.mark.parametrize("env,said", [
-    ({}, "aucun rapport de"),
-    ({"BENCH_RUN": "r-none"}, "aucun rapport du run r-none"),
-    ({"BENCH_RUN": "r-bree"}, "ne visait pas"),
+    ({}, "No report for"),
+    ({"BENCH_RUN": "r-none"}, "No report for run r-none"),
+    ({"BENCH_RUN": "r-bree"}, "did not target"),
     ({"BENCH_BEFORE": "2027-01-01T00:00:00+00:00"}, "futur"),
     ({"BENCH_BEFORE": "hier"}, "pas un instant"),
 ])
@@ -191,7 +191,7 @@ def test_a_report_that_is_a_link_is_never_read(runs, tmp_path):
     (d / "r-x.json").symlink_to(elsewhere)
     steps = FakeSteps()
     code, out = _main(steps, d, VM, "o")
-    assert code == 1 and "aucun rapport de" in out and steps.calls == []
+    assert code == 1 and "No report for" in out and steps.calls == []
 
 
 # ── the target, the name typed ────────────────────────────────────────────────
@@ -219,7 +219,7 @@ def test_one_vm_of_that_name_or_nothing(runs):
     report("r1")
     steps = FakeSteps(hits=[{"rg": "a", "id": VM_ID}, {"rg": "b", "id": VM_ID}])
     code, out = _main(steps, d, VM, "o")
-    assert code == 1 and "une seule attendue" in out and _restores(steps) == []
+    assert code == 1 and "expected one" in out and _restores(steps) == []
 
 
 # ── the dry run, then the restore, under the console's pair ──────────────────
@@ -234,7 +234,7 @@ def test_the_restore_runs_under_the_console_s_pair_alone(runs):
         assert "--keep-isolated" in argv
         assert env["AZURE_CLIENT_ID"] == CONSOLE_ID and env["AZURE_CLIENT_SECRET"] == CONSOLE_SECRET
         assert env["GLORFINDEL_READ_ONLY"] == "0"
-    assert CONSOLE_SECRET not in out and "la paire de la console" in out and "--keep-isolated" in out
+    assert CONSOLE_SECRET not in out and "console credential pair" in out and "--keep-isolated" in out
 
 
 def test_dry_run_a_failed_dry_run_or_a_no_stop_before_the_restore(runs):
@@ -273,7 +273,7 @@ def test_the_restore_done_the_report_follows_the_lift_of_the_run(runs):
     assert code == 0, out
     assert [c[0] for c in steps.calls] == ["locate", "vault", "restore", "restore", "report"]
     assert steps.calls[-1][:3] == ("report", "r1", VM)
-    assert "il suit la levée par Imladris, en lecture, 30 min au plus" in out
+    assert "polls for the Imladris lift for up to 30 min" in out
 
 
 def test_the_report_is_the_run_of_run_even_with_before(runs):
@@ -291,7 +291,7 @@ def test_before_without_run_names_no_run_and_composes_no_report(runs):
     code, out = _main(steps, d, VM, "o", env={"BENCH_BEFORE": "2025-11-10T15:00:00Z"})
     assert code == 0, out
     assert "report" not in [c[0] for c in steps.calls]
-    assert "BEFORE= sans RUN= ne nomme aucun run, aucun rapport n'est composé" in out
+    assert "BEFORE= alone selects no run, so no report is generated" in out
 
 
 @pytest.mark.parametrize("env,answers,real", [({"BENCH_DRY_RUN": "1"}, (VM,), 0), ({}, (VM, "n"), 0),
@@ -309,7 +309,7 @@ def test_the_restore_done_and_the_report_failed_is_said_and_a_failure(runs):
     report("r1")
     code, out = _main(FakeSteps(report=1), d, VM, "o")
     assert code == 1
-    assert "le restore a abouti ; le rapport n'a pas pu être composé : make bench-report RUN=r1" in out
+    assert "Restore succeeded. Could not generate the report: make bench-report RUN=r1" in out
 
 
 def test_the_report_counts_the_lift_from_this_restore_s_start(runs, monkeypatch):
@@ -331,7 +331,7 @@ def test_a_report_interrupted_after_the_restore_is_said_never_a_trace(runs, repo
     put("r1")
     code, out = _main(FakeSteps(report=report), d, VM, "o")
     assert code == 1
-    assert "le restore a abouti ; rapport interrompu (Ctrl-C) : make bench-report RUN=r1" in out
+    assert "Restore succeeded. Report interrupted (Ctrl-C): make bench-report RUN=r1" in out
 
 
 def test_the_report_waits_for_the_lift_under_the_operator_s_environment(monkeypatch):

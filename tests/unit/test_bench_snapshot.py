@@ -116,7 +116,7 @@ def test_the_newest_point_after_the_restore_and_outside_any_quarantine_is_kept(t
     _cycle(w, action="release_isolation", verified_at=_at(hours=5))
     got = _judge(w, monkeypatch)
     assert got["clean"] is True, got
-    assert got["said"].startswith("le plus récent (19:00:00), pris après le dernier restore")
+    assert got["said"].startswith("The latest point (19:00:00) was taken after the last restore")
     history = [c for c in w.calls() if c[0] == "ssh" and " history " in f" {c[-1]} "]
     assert len(history) == 1 and "--network none" in history[0][-1] and "--read-only" in history[0][-1]
     assert not [c for c in w.calls() if c[0] == "ssh" and "exec" in c[-1].split()]
@@ -125,7 +125,7 @@ def test_the_newest_point_after_the_restore_and_outside_any_quarantine_is_kept(t
 def test_a_point_from_before_the_last_restore_is_refused(tmp_path, monkeypatch):
     w = _world(tmp_path, point=_at(days=3))
     got = _judge(w, monkeypatch)
-    assert got["clean"] is False and "d'avant son dernier restore" in got["said"]
+    assert got["clean"] is False and "predates its last restore" in got["said"]
 
 
 @pytest.mark.parametrize("lifted", [None, "after"])
@@ -136,8 +136,8 @@ def test_a_point_taken_in_a_quarantine_is_refused(tmp_path, monkeypatch, lifted)
     if lifted:
         _cycle(w, action="release_isolation", verified_at=_at(hours=1))
     got = _judge(w, monkeypatch)
-    assert got["clean"] is False and "pris dans une quarantaine" in got["said"], got
-    assert ("sans levée lue" in got["said"]) is (lifted is None)
+    assert got["clean"] is False and "taken during quarantine" in got["said"], got
+    assert ("no lift found" in got["said"]) is (lifted is None)
 
 
 def test_a_lift_of_the_console_ends_a_quarantine_only_when_it_held(tmp_path, monkeypatch):
@@ -177,7 +177,7 @@ def test_the_quarantine_now_on_imladris_holds_every_point_after_it(tmp_path, mon
     w.write(".glorfindel/isolation/gondolin.json", {"resource_id": bw.RID, "isolated_at": _at(hours=4).isoformat()},
             home=True)
     got = _judge(w, monkeypatch)
-    assert got["clean"] is False and "sans levée lue" in got["said"]
+    assert got["clean"] is False and "no lift found" in got["said"]
 
 
 def test_the_history_reader_sends_back_no_reasoning_nor_id(tmp_path, monkeypatch):
@@ -202,7 +202,7 @@ def test_a_lift_before_the_line_of_a_console_isolation_never_closes_it(tmp_path,
          "outcome": {"status": "isolated"}}) + "\n")
     _cycle(w, action="release_isolation", verified_at=_at(minutes=30), name="later")
     got = _judge(w, monkeypatch)
-    assert got["clean"] is False and "pris dans une quarantaine" in got["said"], got
+    assert got["clean"] is False and "taken during quarantine" in got["said"], got
 
 
 @pytest.mark.parametrize("case", ["bad_line", "no_files", "no_console_mount"])
@@ -220,9 +220,9 @@ def test_a_history_that_reads_in_part_is_no_quarantine_absent(tmp_path, monkeypa
         plan["h0"]["mounts"] = [m for m in plan["h0"]["mounts"] if m["Destination"] != "/app/runs/console"]
         w.plan_file.write_text(json.dumps(plan))
     got = bsn.judge(bw.VM, env, str(w.config), now=NOW.timestamp())
-    assert got["clean"] is False and "ne se lisent pas" in got["said"], got
-    said = {"bad_line": "ligne(s) illisible(s)", "no_files": "aucun fichier de cycles",
-            "no_console_mount": "runs/console : absent"}[case]
+    assert got["clean"] is False and "Cannot read" in got["said"], got
+    said = {"bad_line": "unreadable line(s)", "no_files": "No watch cycle files",
+            "no_console_mount": "runs/console: missing"}[case]
     assert said in got["said"], got
 
 
@@ -311,9 +311,9 @@ def test_the_forward_is_opened_pinned_without_a_master_and_closed_after(fake_ssh
 def test_the_forward_is_closed_when_the_request_fails(fake_ssh, monkeypatch):
     bindir, calls = fake_ssh
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
-    with pytest.raises(RuntimeError, match="refusée"):
+    with pytest.raises(RuntimeError, match="console refused"):
         with bsn.Tunnel({"BENCH_H0_SSH": PINNED_SSH}):
-            raise RuntimeError("la console refusée")
+            raise RuntimeError("console refused")
     (seen,) = calls()
     assert not _alive(seen["pid"])
 
@@ -322,7 +322,7 @@ def test_a_forward_that_does_not_open_is_said(fake_ssh, monkeypatch):
     bindir, _ = fake_ssh
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_SSH_FAIL", "1")
-    with pytest.raises(RuntimeError, match="ne s'ouvre pas"):
+    with pytest.raises(RuntimeError, match="Cannot open the port forward"):
         with bsn.Tunnel({"BENCH_H0_SSH": PINNED_SSH}):
             pass
 
@@ -443,7 +443,7 @@ def test_under_fs1_the_receipt_is_followed_until_done():
 ])
 def test_under_fs1_each_final_refusal_stops(final):
     clock = Clock()
-    with pytest.raises(RuntimeError, match="la demande d'instantané : "):
+    with pytest.raises(RuntimeError, match="Snapshot request: "):
         bsn.ask_snapshot(1, bw.VM, TOKEN, open_=FakeConsole(QUEUED, final), clock=clock, sleep=clock.sleep,
                          say=lambda s: None)
 
@@ -519,7 +519,7 @@ def test_a_job_that_fails_stops(monkeypatch, status):
     az, _ = _jobs("InProgress", status)
     monkeypatch.setattr(bs, "az_json", az)
     clock = Clock()
-    with pytest.raises(RuntimeError, match=f"le job du coffre : {status}"):
+    with pytest.raises(RuntimeError, match=f"Vault job: {status}"):
         bsn.await_job("j", PLAN, 0.0, target=bw.VM, clock=clock, sleep=clock.sleep, say=lambda s: None)
 
 
@@ -527,7 +527,7 @@ def test_a_job_past_its_bound_stops(monkeypatch):
     az, _ = _jobs("InProgress")
     monkeypatch.setattr(bs, "az_json", az)
     clock = Clock()
-    with pytest.raises(RuntimeError, match="pas Completed en 60 min"):
+    with pytest.raises(RuntimeError, match="did not reach Completed within 60 min"):
         bsn.await_job("j", PLAN, 0.0, target=bw.VM, clock=clock, sleep=clock.sleep, say=lambda s: None)
     assert bsn.JOB_WAIT_S <= clock.t <= bsn.JOB_WAIT_S + bsn.JOB_POLL_S
 
@@ -536,7 +536,7 @@ def test_a_job_that_cannot_be_read_stops(monkeypatch):
     az, _ = _jobs(RuntimeError("ERROR: (Forbidden)"))
     monkeypatch.setattr(bs, "az_json", az)
     clock = Clock()
-    with pytest.raises(RuntimeError, match="ne se lit plus"):
+    with pytest.raises(RuntimeError, match="Cannot read the vault job anymore"):
         bsn.await_job("j", PLAN, 0.0, target=bw.VM, clock=clock, sleep=clock.sleep, say=lambda s: None)
 
 
@@ -574,7 +574,7 @@ def test_take_asks_through_the_forward_then_follows_the_job_then_reads_the_new_p
 @pytest.mark.parametrize("env", [{}, {bsn.TOKEN_ENV: "  "}])
 def test_without_the_console_s_token_nothing_is_asked(env):
     journal: list = []
-    with pytest.raises(RuntimeError, match="le jeton de la console manque"):
+    with pytest.raises(RuntimeError, match="Missing console token"):
         bsn.take(bw.VM, env, PLAN, print, tunnel=FakeTunnel(journal), open_=FakeConsole({}))
     assert journal == []
 
@@ -585,7 +585,7 @@ def test_a_job_completed_without_a_newer_point_stops(monkeypatch):
     monkeypatch.setattr(bs, "az_json", az)
     monkeypatch.setattr(bp, "point_times", lambda t, rg, v: [PLAN["point"]])
     clock = Clock()
-    with pytest.raises(RuntimeError, match="aucun point plus récent"):
+    with pytest.raises(RuntimeError, match="no newer restore point"):
         bsn.take(bw.VM, {bsn.TOKEN_ENV: TOKEN}, PLAN, lambda s: None, tunnel=FakeTunnel([]),
                  open_=FakeConsole({"status": "started"}), clock=clock, sleep=clock.sleep, now=NOW.timestamp)
 
@@ -679,7 +679,7 @@ def test_the_console_names_the_vault_s_job_and_the_bench_follows_it_without_look
     assert not [a for a in asked if a[:3] == ["backup", "job", "list"]], "the job named was looked for by its time"
     shows = [a for a in asked if a[:3] == ["backup", "job", "show"]]
     assert shows and all(a[a.index("-n") + 1] == VAULT_GUID for a in shows), shows
-    assert any("le job du coffre que la console nomme" in s for s in said), said
+    assert any("Tracking the vault job named by the console" in s for s in said), said
     assert not any(VAULT_GUID in s for s in said), "the job's name printed"
 
 
@@ -693,7 +693,7 @@ def test_a_snapshot_that_names_no_vault_job_is_looked_for_by_its_time(snapshot_c
     assert [a for a in asked if a[:3] == ["backup", "job", "list"]], "no job named, and none looked for"
     (show,) = [a for a in asked if a[:3] == ["backup", "job", "show"]]
     assert show[show.index("-n") + 1].endswith("0aa")                # the job of the gesture, by its time
-    assert any("cherché par son heure" in s for s in said), said
+    assert any("found by time" in s for s in said), said
 
 
 def test_under_fs1_the_vault_s_job_of_the_receipt_is_followed(monkeypatch):
@@ -717,7 +717,7 @@ def test_a_vault_job_the_bench_cannot_follow_stops_and_is_never_looked_for_by_it
     reads it. The run stops before Orodruin — never the job of the VM taken by its time instead."""
     done = {"status": "started", "job_id": "snapshot-x", "vault_job": vault_job}
     console = FakeConsole(QUEUED, {"via": "queue", "state": "done", "ok": True, **done}) if queued else FakeConsole(done)
-    with pytest.raises(RuntimeError, match="pas du coffre du poste"):
+    with pytest.raises(RuntimeError, match="outside the workstation's vault"):
         _take_through(console, monkeypatch, token=TOKEN)
 
 
@@ -737,11 +737,11 @@ def _named(vault_job):
 
 
 @pytest.mark.parametrize("shown, said", [
-    ({"entityFriendlyName": "vm-celebrimbor-bree", "operation": "Backup"}, f"sa VM n'est pas {bw.VM}"),
-    ({"entityFriendlyName": bw.VM, "operation": "Restore"}, "son opération est Restore, pas Backup"),
-    ({"entityFriendlyName": bw.VM, "operation": "ConfigureBackup"}, "son opération est ConfigureBackup, pas Backup"),
+    ({"entityFriendlyName": "vm-celebrimbor-bree", "operation": "Backup"}, f"the job's VM is not {bw.VM}"),
+    ({"entityFriendlyName": bw.VM, "operation": "Restore"}, "expected Backup, found Restore"),
+    ({"entityFriendlyName": bw.VM, "operation": "ConfigureBackup"}, "expected Backup, found ConfigureBackup"),
     ({"entityFriendlyName": "vm-celebrimbor-bree", "operation": "DeleteBackupData"},
-     f"sa VM n'est pas {bw.VM}, son opération est DeleteBackupData, pas Backup"),
+     f"the job's VM is not {bw.VM}, expected Backup, found DeleteBackupData"),
 ])
 @pytest.mark.parametrize("queued", [False, True])
 def test_a_named_job_of_another_vm_or_operation_stops_at_its_first_show_and_is_never_followed(
@@ -754,16 +754,16 @@ def test_a_named_job_of_another_vm_or_operation_stops_at_its_first_show_and_is_n
     read: list = []
     asked, _, err = _take_through(console, monkeypatch, token=TOKEN, statuses=("InProgress", "Completed"),
                                   shown=shown, read=read, stopped=True)
-    assert "n'est pas une sauvegarde de" in str(err) and said in str(err), err
+    assert "is not a backup of" in str(err) and said in str(err), err
     assert VAULT_GUID not in str(err), "the job's name printed"
     assert len(_shows(asked)) == 1, "followed past its first show"
     assert read == [], "the point read after a job that is no backup of the target"
 
 
 @pytest.mark.parametrize("shown, said", [
-    ({"operation": "Backup"}, "sa VM ne se lit pas"),
-    ({"entityFriendlyName": bw.VM}, "son opération ne se lit pas"),
-    ({}, "sa VM ne se lit pas, son opération ne se lit pas"),
+    ({"operation": "Backup"}, "cannot read the job's VM"),
+    ({"entityFriendlyName": bw.VM}, "cannot read the job's operation"),
+    ({}, "cannot read the job's VM, cannot read the job's operation"),
 ])
 def test_a_named_job_whose_vm_or_operation_does_not_read_stops(monkeypatch, shown, said):
     """A `show` that does not say the job's VM or its operation proves no backup of the target: it stops
@@ -785,7 +785,7 @@ def test_a_namesake_of_another_group_whose_backup_stayed_in_the_vault_stops(monk
                                   shown={"entityFriendlyName": bw.VM, "operation": "Backup",
                                          "containerName": f"iaasvmcontainerv2;rg-gone;{bw.VM}"},
                                   read=read, stopped=True)
-    assert "son conteneur n'est pas celui de" in str(err) and "rg-gone" not in str(err), err
+    assert "the container is for a different VM with the same name as" in str(err) and "rg-gone" not in str(err), err
     assert len(_shows(asked)) == 1 and read == []
     asked, _ = _take_through(_named(VAULT_JOB), monkeypatch, token=TOKEN,
                              shown={"entityFriendlyName": bw.VM, "operation": "Backup"})
@@ -813,10 +813,10 @@ def test_a_named_job_of_the_target_in_azure_s_own_case_is_followed(monkeypatch):
 
 @pytest.mark.parametrize("key", ["vault_job", "job_id"])
 @pytest.mark.parametrize("name, said, unsaid", [
-    (f"rsv:another-vault/{bw.RG}/{VAULT_GUID}", "son coffre diffère", "son groupe"),
-    (f"rsv:{bw.VAULT}/rg-other/{VAULT_GUID}", "son groupe diffère", "son coffre"),
-    (f"rsv:another-vault/rg-other/{VAULT_GUID}", "son coffre et son groupe diffèrent", None),
-    (f"rsv:{bw.VAULT}/{bw.RG}/not_a_job!", "sa forme ne se lit pas", "son coffre"),
+    (f"rsv:another-vault/{bw.RG}/{VAULT_GUID}", "its vault differs", "son groupe"),
+    (f"rsv:{bw.VAULT}/rg-other/{VAULT_GUID}", "its group differs", "son coffre"),
+    (f"rsv:another-vault/rg-other/{VAULT_GUID}", "its vault and its group differ", None),
+    (f"rsv:{bw.VAULT}/{bw.RG}/not_a_job!", "Unrecognized format", "son coffre"),
 ])
 def test_a_rsv_name_of_another_vault_or_group_stops_whether_named_by_vault_job_or_job_id(
         monkeypatch, key, name, said, unsaid):
@@ -834,7 +834,7 @@ def test_a_rsv_name_of_another_vault_or_group_stops_whether_named_by_vault_job_o
         bsn.take(bw.VM, {}, PLAN, lambda s: None, token=TOKEN, tunnel=FakeTunnel([]), open_=FakeConsole(given),
                  clock=clock, sleep=clock.sleep, now=NOW.timestamp)
     text = str(got.value)
-    assert "pas du coffre du poste" in text and said in text and f"`{key}`" in text, text
+    assert "outside the workstation's vault" in text and said in text and f"`{key}`" in text, text
     assert unsaid is None or unsaid not in text, text
     assert VAULT_GUID not in text and "another-vault" not in text and "rg-other" not in text, "a name printed"
     assert asked == [], "a job looked for by its time, or followed"
@@ -849,7 +849,7 @@ def test_the_point_taken_is_judged_again_against_the_quarantines_read_again(tmp_
     _cycle(w, action="isolate_vm", verified_at=_at(minutes=30))
     env = _env(w, monkeypatch)
     clean, why = bsn.rejudge(bw.VM, env, str(w.config), _at(minutes=5).timestamp(), now=NOW.timestamp())
-    assert clean is False and "pris dans une quarantaine" in why and "sans levée lue" in why
+    assert clean is False and "taken during quarantine" in why and "no lift found" in why
     clean, why = bsn.rejudge(bw.VM, env, str(w.config), _at(hours=1).timestamp(), now=NOW.timestamp())
     assert clean is True, why
 
@@ -858,4 +858,4 @@ def test_a_point_taken_that_cannot_be_judged_again_is_refused(tmp_path, monkeypa
     w = _world(tmp_path, point=_at(hours=3))            # no cycle file on Imladris: the history unread
     clean, why = bsn.rejudge(bw.VM, _env(w, monkeypatch), str(w.config), _at(minutes=5).timestamp(),
                              now=NOW.timestamp())
-    assert clean is False and "ne se rejuge pas" in why
+    assert clean is False and "Cannot recheck" in why

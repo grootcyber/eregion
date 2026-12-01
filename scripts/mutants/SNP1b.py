@@ -17,8 +17,8 @@ MUTANTS = [
      "    if False:\n"),
     ("M5247", "a named job whose VM does not read taken for the target's: nothing contradicts it, nothing "
      "proves it (SNP1b)", SNAP,
-     '    if not vm:\n        out.append("sa VM ne se lit pas")\n',
-     '    if False:\n        out.append("sa VM ne se lit pas")\n'),
+     '    if not vm:\n        out.append("cannot read the job\'s VM")\n',
+     '    if False:\n        out.append("cannot read the job\'s VM")\n'),
     ("M5248", "an `rsv:` name of another vault given by `job_id` replaced, in silence, by the job looked for "
      "by its time (SNP1b)", SNAP,
      '    if not asked and str(given.get("job_id") or "").lower().startswith("rsv:"):\n',
@@ -46,8 +46,8 @@ MUTANTS = [
      "    if False and not container.endswith("),
     ("M5269", "a named job whose operation does not read taken for a backup: nothing contradicts it, nothing "
      "proves it (SNP1b review)", SNAP,
-     '    if not op:\n        out.append("son opération ne se lit pas")\n',
-     '    if False:\n        out.append("son opération ne se lit pas")\n'),
+     '    if not op:\n        out.append("cannot read the job\'s operation")\n',
+     '    if False:\n        out.append("cannot read the job\'s operation")\n'),
 ]
 TESTS = {
     "M5245": f"{_S}::test_a_named_job_of_another_vm_or_operation_stops_at_its_first_show_and_is_never_followed",

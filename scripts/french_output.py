@@ -98,6 +98,8 @@ NOT_PRODUCT = {
 _CURSOR_JS = ("(() => { const c = document.getElementById('shots-cursor'); return c ? [parseFloat(c.style.left) + 2, "
               "parseFloat(c.style.top) + 2] : null; })()")
 ENGLISH: tuple[tuple[str, str, str], ...] = (
+    ("infra/glorfindel-host/cd/eregion_cd.py", "[^0-9A-Za-zÀ-ÿ .,()+‹›-]",
+     "the CD character allowlist for check names preserves accented letters"),
     ("glorfindel/expected_sudo.py",
      '\\s*(?P<account>\\S+) : (?P<fields>(?:TTY|PWD)=.*?[ ;])COMMAND=(?P<command>.*)',
      "sudo's own log line, « account : TTY=… »: its spacing, not French"),

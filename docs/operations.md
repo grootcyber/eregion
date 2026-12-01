@@ -1447,18 +1447,18 @@ dépend pas de la release, ce qui donne de la marge pour le rappel de J-14 — o
 confirme, pas la commande de rotation — il voit aussi `make pair-expiry-note` et le jeton de la
 console). Une fois la paire tournée, le rappel de J-14 resterait seul dans `#deploy`, et il ne serait
 plus vrai. Quand le CD lit une date de fin **plus tardive** que celle pour laquelle **un rappel est
-déjà parti**, il poste une fois, en vert et sans mention : « ✅ Le secret de la paire « console » a
-été renouvelé : fin le 2027-02-23 (dans 90 jours) », puis « Les rappels repartent pour cette date :
-J-14, J-7, J-1 et le jour même. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans
+déjà parti**, il poste une fois, en vert et sans mention : « ✅ The secret for pair “console” was renewed:
+expires on 2027-02-23 (in 90 days) », puis « Reminders restart for this date: 14, 7 and 1 day before,
+and on the day. » Rien d'autre : ni secret, ni identifiant. Elle est notée dans
 `reminders.json`, avec la date qu'elle confirme, sauvée tout de suite : une seule fois, même après un
-redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation partie, état
-non écrit (disque ?) »), le palier dû de la paire part quand même, et la confirmation peut repartir au
+redémarrage — sauf un disque plein : l'état non écrit, le journal le dit (« confirmation sent, state not written
+(disk issue?) »), le palier dû de la paire part quand même, et la confirmation peut repartir au
 passage suivant. Refusée par Discord, elle repart au passage suivant ; sans le webhook, le journal le
 dit et elle attend. Encore en attente quand la nouvelle fin est passée, elle est abandonnée, et notée
-comme telle : jamais « renouvelé » à côté de « a expiré ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne
+comme telle : jamais « renewed » à côté de « expired ». Une date plus proche, la même, ou la première jamais notée (aucun rappel parti) ne
 confirme rien : pas de bruit. `make imladris-cd-status` (et la ligne que `make pair-rotate` affiche
-après la note) dit « renouvelé le … » pour la date en place, ou « renouvellement à confirmer dans
-#deploy au prochain passage ». **ROT3 change l'agent du CD** : après la fusion, `make imladris-cd-install`
+après la note) dit « renewed on … » pour la date en place, ou « renewal confirmation due in #deploy
+on the next pass ». **ROT3 change l'agent du CD** : après la fusion, `make imladris-cd-install`
 depuis un `main` à jour, puis `make imladris-cd-enable` (l'installation garde le timer comme il était).
 Une rotation faite avant l'installation se confirme au premier passage si l'agent d'avant n'a rien
 posté depuis, ni pour cette paire ni pour une autre (il n'écrit `reminders.json` qu'après un rappel :
@@ -1545,8 +1545,8 @@ sait pas quand le jeton a été tiré : il est compté tiré aujourd'hui, à ref
 
 **Une nouvelle date du jeton après un rappel** est confirmée dans `#deploy` comme une paire (ROT3,
 #1170, « La confirmation, sous le rappel », plus haut), avec des mots qui ne prétendent que ce que le CD
-voit : « ✅ Le jeton de la console d'Imladris : nouvelle date, à refaire le 2027-05-06 (dans 90 jours) »,
-puis « Les rappels repartent pour cette date : J-14, J-7, J-1 et le jour même. » Le CD lit une date, pas
+voit : « ✅ Imladris console token: new rotation date 2027-05-06 (in 90 days) »,
+puis « Reminders restart for this date: 14, 7 and 1 day before, and on the day. » Le CD lit une date, pas
 un tirage : `make imladris-console-token-note` en note une sans refaire le jeton, et la carte ne dit
 donc pas qu'il a tourné. Une fois, seulement pour un jour plus tardif que celui d'un rappel déjà parti.
 
@@ -2287,7 +2287,7 @@ ne crée pas le répertoire de la clé de la watch et ne lit pas `EREGION_HARNES
    l'utilisateur d'Imladris avant que le compose ne le monte (laissé à docker, il serait à root, et la
    watch n'aurait pas de clé).
 3. **La release** publiée (la 0.5.3).
-4. `make imladris-cd-check` (« ✅ À blanc : v0.5.3 est prête »), puis
+4. `make imladris-cd-check` (« ✅ Dry run: v0.5.3 is ready »), puis
    `make imladris-cd-enable`. Le verrou de Glorfindel ne change pas dans SEC19 : aucune
    attestation n'est demandée pour cette release.
 5. **La clé de la watch d'Imladris.** Une fois la release en service : `make imladris-watch-key`
@@ -6895,8 +6895,8 @@ python3 ~/eregion/scripts/bench_reader.py login     # az login --service-princip
                                                     #   --certificate ~/.config/eregion-banc/reader.pem --allow-no-subscriptions,
                                                     #   dans AZURE_CONFIG_DIR=~/.config/eregion-banc/az, sans aucune variable
                                                     #   AZURE_* ni ARM_* du shell
-python3 ~/eregion/scripts/bench_reader.py verify    # une fois, après le login : « lecture : passée »,
-                                                    #   « écriture : refusée (AuthorizationFailed) » (un tag sur le workspace) ;
+python3 ~/eregion/scripts/bench_reader.py verify    # une fois, après le login : « Read: passed »,
+                                                    #   « Write: denied (AuthorizationFailed) » (un tag sur le workspace) ;
                                                     #   si l'écriture passe, le tag est retiré et le script échoue
 python3 ~/eregion/scripts/bench_reader.py query 'Syslog | where TimeGenerated > ago(1d) | take 20' --timespan P1D
 python3 ~/eregion/scripts/bench_reader.py status    # l'application, le workspace, la fin du certificat et celle posée (reader.end)
@@ -6932,7 +6932,7 @@ Le workspace est celui du profil, jamais un argument.
 ### La rotation et le retrait
 
 - **Une fin déjà passée ne bloque pas le plan** (pas de borne basse dans la précondition : des plans
-  stables). L'identité ne se connecte simplement plus, et `status` dit la fin posée « PASSÉE ».
+  stables). L'identité ne se connecte simplement plus, et `status` dit la fin posée « EXPIRED ».
 - **La rotation**, avant la fin du certificat (`status` la dit) : `make celebrimbor-reader-key`, puis
   `make celebrimbor-reader-plan`. Le plan doit montrer le seul certificat remplacé (`1 to add, 0 to
   change, 1 to destroy`). Ensuite `make celebrimbor-reader-up YES=1`, et un nouveau `login` de la
@@ -7077,7 +7077,7 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   tout ssh, az ou scp — la sous-make a seulement lu l'état Terraform local (`terraform output`) ;
   `make bench-preflight` (un ✗, rien ne part) ; un fil `SCENARIO` → `TARGET`, l'id de la VM lu sur
   Azure (une seule de ce nom), en une demande du seul lecteur des demandes
-  (`eregion_core/exercise_request.py`) ; le nom de la cible tapé, destructif ou non, puis « [o/N] » ; la
+  (`eregion_core/exercise_request.py`) ; le nom de la cible tapé, destructif ou non, puis « [y/N] » ; la
   demande portée sur Orodruin et lancée comme `make orodruin-exercise` (le nom tapé retiré à la fin) ;
   `make bench-report` pour chaque run nommé, une fois son cycle écrit sur Imladris (BNC3a : relu toutes
   les 30 s, 10 min au plus, puis composé quand même, en disant ce qui n'est pas encore écrit), puis la
@@ -7090,7 +7090,7 @@ sudo -v && make imladris-tunnel-check                          # le poste ouvert
   (RST1) ; `--before` le T0 du run, son `attack_started` (SEC4c), lu dans `runs/bench/<run_id>.json` —
   celui de `RUN=`, sinon le seul rapport de `TARGET` ; plusieurs : refusé, leurs runs listés —, sauf
   `BEFORE=` ; le coffre et le compte de transit du poste ; le nom de la VM tapé ; l'essai à blanc, puis
-  « [o/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.
+  « [y/N] », puis `.venv/bin/glorfindel restore … --keep-isolated --wait --yes` sous la paire.
   `--keep-isolated` toujours : la levée est celle d'Imladris. Le restore fini, `make bench-report` du run
   (`RUN=`, ou celui dont vient le moment) suit la levée, en lecture, 30 min au plus, puis compose
   (BNC3a) ; sous l'environnement de l'opérateur, jamais sous la paire. `bench-restore-go` reçoit donc

@@ -24,7 +24,7 @@ Azure »). Until FS1g and TOT1, the phone reaches it through the workstation's t
   4  the name      the plan shown, the VM's name typed here and compared to Azure's
   5  the dry run   `glorfindel restore <id> --before <moment> --keep-isolated --dry-run`, under the pair
                    (it says its identity, RST1); a failure stops here. DRY_RUN=1 stops here too
-  6  the restore   « [o/N] », then the same with `--wait --yes` instead of `--dry-run`. The restore
+  6  the restore   « [y/N] », then the same with `--wait --yes` instead of `--dry-run`. The restore
                    reads its own rights before touching the VM (RST1), neutralizes Run Command (SEC17)
   7  the report    the restore done, `make bench-report RUN=<run_id>` follows the lift by Imladris — in
                    reading, 30 min at most — then composes alone (BNC3a, #753): the run of RUN=, or the
@@ -120,12 +120,14 @@ def run_moment(runs_dir: Path, target: str, run_id: str = "") -> tuple[str, str,
     if run_id:
         doc = _report(runs_dir / f"{run_id}.json")
         if doc is None:
-            return "", "", (f"aucun rapport du run {run_id} dans runs/bench/ : make bench-report RUN={run_id} "
-                            "d'abord, ou BEFORE=<instant>")
+            return "", "", ((
+                f"No report for run {run_id} in runs/bench/: first run make bench-report RUN={run_id}, or "
+                f"specify BEFORE=<instant>"
+            ))
         if str(doc.get("target") or "").lower() != target:
-            return "", "", f"le run {run_id} ne visait pas {target} : rien n'est restauré"
+            return "", "", f"Run {run_id} did not target {target}: nothing restored"
         t0 = str(doc.get("t0") or "")
-        return (t0, run_id, "") if bs.epoch(t0) is not None else ("", "", f"le rapport du run {run_id} n'a pas de T0")
+        return (t0, run_id, "") if bs.epoch(t0) is not None else ("", "", f"Report for run {run_id} has no T0")
     found: list[tuple[float, str, str]] = []
     try:
         files = sorted(runs_dir.glob("*.json"))
@@ -141,12 +143,16 @@ def run_moment(runs_dir: Path, target: str, run_id: str = "") -> tuple[str, str,
             continue
         found.append((t0, str(doc.get("t0")), rid))
     if not found:
-        return "", "", (f"aucun rapport de {target} dans runs/bench/ : make bench-report RUN=<run_id> d'abord, "
-                        "ou BEFORE=<instant>")
+        return "", "", ((
+            f"No report for {target} in runs/bench/: first run make bench-report RUN=<run_id>, or "
+            f"specify BEFORE=<instant>"
+        ))
     if len(found) > 1:
         runs = ", ".join(f"{rid} (T0 {t})" for _, t, rid in sorted(found))
-        return "", "", (f"{len(found)} rapports de {target} dans runs/bench/ : RUN=<run_id> pour dire lequel "
-                        f"({runs}), ou BEFORE=<instant>. Rien n'est restauré")
+        return "", "", ((
+            f"Found {len(found)} reports for {target} in runs/bench/: select one with RUN=<run_id> ({runs}), or "
+            f"specify BEFORE=<instant>. Nothing restored"
+        ))
     (_, t0_text, rid), = found
     return t0_text, rid, ""
 
@@ -166,28 +172,29 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
 
     refusal = bs.session_refusal(env, cwd, here)
     if refusal:
-        say(f"✗ make bench-restore refusé : {refusal}. Rien n'est lu, rien n'est restauré.")
+        say(f"✗ make bench-restore refused: {refusal}. Nothing read or restored.")
         return 1
     if args.guard_only:
         return 0
     if not (sys.stdin.isatty() if tty is None else tty):
-        say("✗ pas de terminal : le nom de la VM se tape au clavier, jamais par un tube. Rien n'est lu, "
-            "rien n'est restauré.")
+        say("✗ No terminal: type the VM name at the keyboard. Nothing read or restored.")
         return 1
     target, before, run_id = args.target.strip().lower(), args.before.strip(), args.run.strip()
     if not bs.VM_NAME.fullmatch(target):
-        say("✗ TARGET=<vm> exigé : le nom de la VM à restaurer (make bench-restore TARGET=<vm> [BEFORE=…])")
+        say("✗ TARGET=<vm> required: enter the VM name (make bench-restore TARGET=<vm> [BEFORE=…])")
         return 2
     if run_id and not bs.RUN_ID.fullmatch(run_id):
-        say("✗ RUN invalide : un run_id, celui que donne Orodruin (« Run: … »)")
+        say("✗ Invalid RUN: use the run_id printed by Orodruin (“Run: …”)")
         return 2
     if (env.get("BENCH_DRY_RUN") or "") not in ("", "1"):
-        say("✗ DRY_RUN=1, ou rien")
+        say("✗ Set DRY_RUN=1 or leave it empty")
         return 2
     missing = [n for n in PAIR if not (env.get(n) or "").strip()]
     if missing:
-        say(f"✗ la paire de la console manque ({', '.join(missing)} vide) : sans elle, le restore prendrait "
-            "une autre identité sans le dire (RST1). .envrc, puis relancer. Rien n'est restauré.")
+        say((
+            f"✗ Missing console credential pair ({', '.join(missing)} empty): restore would silently use another identity "
+            f"(RST1). Set .envrc and retry. Nothing restored."
+        ))
         return 1
 
     from glorfindel import restore_plan
@@ -200,84 +207,87 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
         if why:
             say(f"✗ {why}")
             return 1
-        source = f"le T0 du run {found} (son attack_started, runs/bench/{found}.json)"
+        source = f"T0 of run {found} (attack_started in runs/bench/{found}.json)"
         report_run = found
     try:
         moment = restore_plan.parse_moment(text, now=now)
     except ValueError as e:
-        say(f"✗ le moment ne se lit pas ({e}) : rien n'est restauré.")
+        say(f"✗ Cannot read restore time ({e}): nothing restored.")
         return 1
 
     steps = steps or Steps(env)
     try:
         hits = steps.locate(target)
     except RuntimeError as e:
-        say(f"✗ la cible ne se lit pas sur Azure ({bs.scrub(str(e))}) : rien n'est restauré.")
+        say(f"✗ Target could not be read on Azure ({bs.scrub(str(e))}): nothing restored.")
         return 1
     if len(hits) != 1:
-        say(f"✗ {len(hits)} VM nommée(s) {target} : une seule attendue, rien n'est restauré.")
+        say(f"✗ Found {len(hits)} VM(s) named {target}, expected one: nothing restored.")
         return 1
     rid = hits[0]["id"]
     name = rid.rstrip("/").rsplit("/", 1)[-1]
     try:
         vault, _, staging = steps.vault()
     except Exception as e:  # noqa: BLE001 — its message may repeat the file's values: only its type
-        say(f"✗ la configuration du poste ne se lit pas ({type(e).__name__}) : rien n'est restauré.")
+        say(f"✗ Cannot read workstation config ({type(e).__name__}): nothing restored.")
         return 1
     if not vault or not staging:
-        say("✗ glorfindel-config.yaml du poste : " + ("aucun coffre" if not vault else "aucun compte de transit "
-            "(restore_staging_storage)") + " — make celebrimbor-output en donne le fragment. Rien n'est restauré.")
+        say("✗ Workstation glorfindel-config.yaml: " + ("no vault" if not vault else "no staging account (restore_staging_storage)") + " — make celebrimbor-output prints the config fragment. Nothing restored.")
         return 1
 
-    say(f"Restore de {name} (groupe {hits[0]['rg']}) :")
-    say(f"  le point : le plus récent avant {moment} ({source})")
-    say("  l'identité : la paire de la console, pour cette seule commande")
-    say("  --keep-isolated : la VM reste isolée, la levée est celle d'Imladris")
+    say(f"Restore {name} (group {hits[0]['rg']}):")
+    say(f"  Point: latest before {moment} ({source})")
+    say("  Identity: console credential pair for this command only")
+    say("  --keep-isolated: the VM remains isolated until Imladris lifts isolation")
     try:
-        got = ask("Tape le nom de la VM à restaurer : ").strip()
+        got = ask("Type the VM name to restore: ").strip()
     except EOFError:
         got = ""
     if not got:
-        say("✗ aucun nom tapé : rien n'est restauré.")
+        say("✗ No name entered: nothing restored.")
         return 1
     if got != name:
-        say(f"✗ « {got[:80]} » n'est pas la VM : rien n'est restauré.")
+        say(f"✗ “{got[:80]}” does not match the VM: nothing restored.")
         return 1
 
     restore_env = pair_env(env)
-    say("→ à blanc d'abord")
+    say("→ Dry run first")
     if steps.restore(restore_argv(rid, moment, dry=True), restore_env) != 0:
-        say("✗ l'essai à blanc a échoué (ci-dessus) : rien n'est restauré.")
+        say("✗ Dry run failed (see above): nothing restored.")
         return 1
     if args.dry_run:
-        say("DRY_RUN : rien n'est restauré.")
+        say("DRY_RUN: nothing restored.")
         return 0
     try:
-        answer = ask(f"Restaurer {name} maintenant (15 à 30 min) ? [o/N] ").strip().lower()
+        answer = ask(f"Restore {name} now (15 to 30 min)? [y/N] ").strip().lower()
     except EOFError:
         answer = ""
     if answer not in YES:
-        say("Rien n'est restauré.")
+        say("Nothing restored.")
         return 1
     started = datetime.now(timezone.utc).isoformat()
     code = steps.restore(restore_argv(rid, moment, dry=False), restore_env)
     if code != 0:
         return code
     if not report_run:
-        say("Ensuite : la levée par Imladris (docs/banc-t1486.md, étape 7), puis make bench-report RUN=<run_id> : "
-            "BEFORE= sans RUN= ne nomme aucun run, aucun rapport n'est composé.")
+        say((
+            "Next, lift isolation via Imladris (docs/banc-t1486.md, step 7), then run make bench-report "
+            "RUN=<run_id>. BEFORE= alone selects no run, so no report is generated."
+        ))
         return 0
-    say(f"→ le rapport du run {report_run} : il suit la levée par Imladris, en lecture, 30 min au plus, puis se "
-        "compose (Ctrl-C : tout de suite)")
+    say((
+        f"→ Report for run {report_run}: polls for the Imladris lift for up to 30 min, then generates the report (Ctrl-C"
+        f" to generate immediately)"
+    ))
     try:
         rc = steps.report(report_run, target, started)
     except KeyboardInterrupt:
         rc = REPORT_INTERRUPTED
     if rc == REPORT_INTERRUPTED:
-        say(f"✗ le restore a abouti ; rapport interrompu (Ctrl-C) : make bench-report RUN={report_run}.")
+        say(f"✗ Restore succeeded. Report interrupted (Ctrl-C): make bench-report RUN={report_run}.")
         return 1
     if rc != 0:
-        say(f"✗ le restore a abouti ; le rapport n'a pas pu être composé : make bench-report RUN={report_run}.")
+        say(f"✗ Restore succeeded. Could not generate the report: make bench-report RUN={report_run}.")
         return 1
     return 0
 

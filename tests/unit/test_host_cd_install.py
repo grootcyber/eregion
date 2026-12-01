@@ -159,7 +159,7 @@ def test_a_failed_gesture_stops_the_installation_there(tmp_path, fail, done):
 def test_without_the_webhook_nothing_reaches_imladris(tmp_path):
     res, calls, _ = _install(tmp_path, webhook=False)
     assert res.returncode != 0 and calls == []
-    assert "EREGION_DISCORD_WEBHOOK_DEPLOY manque" in res.stderr
+    assert "EREGION_DISCORD_WEBHOOK_DEPLOY missing" in res.stderr
 
 
 def test_without_a_vm_the_target_says_so_and_nothing_goes(tmp_path):
