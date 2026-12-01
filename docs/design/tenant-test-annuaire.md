@@ -97,6 +97,8 @@ Invariants à tenir :
 
 - **aucun utilisateur invité / B2B / synchronisation cross-tenant** entre le tenant dédié et le réel ;
 - **aucune fédération** (workload identity) d'une application du tenant réel vers le dédié ni l'inverse, hors ce que #857 déclare ;
+- **le retour du premier verbe d'identité ne recrée jamais une fédération vers le tenant réel** (IR1c0, [`reponse-identite.md`](reponse-identite.md), §9.2) : l'exécuteur refuse de remettre un identifiant fédéré dont l'émetteur ou le sujet nomme le tenant réel ou une identité d'Imladris, ou dont l'émetteur est Entra ID hors de ce tenant ; au banc, l'identifiant ajouté porte un émetteur et un sujet fictifs, en `.invalid` ;
+- **un identifiant de ce tenant sur Imladris**, celui de l'exécuteur d'identité, si Jonathan le retient (Q9.2 de `reponse-identite.md`) : un pont d'un seul sens, d'Imladris vers ce tenant, qui amende la décision 1 du 01/12 ;
 - la **souscription du tenant dédié** n'héberge aucune ressource réelle : elle ne sert qu'au workspace des AuditLogs (elle n'est **pas** l'abonnement de test de R2b, qui vit dans le tenant d'Orodruin — ne pas confondre) ;
 - le **credential** de l'application native est à **expiration courte**, en rotation, jamais dans le dépôt.
 
@@ -178,10 +180,10 @@ Restent au banc (ID1, #281) : le rôle Graph minimal du warmup ; la latence de b
 
 ## Le premier verbe d'identité, dans ce tenant (IR1c0, #1458, 01/12)
 
-Le premier verbe d'identité de la 1.0 vise une application inscrite de ce tenant : [`reponse-identite.md`](reponse-identite.md), §9. Ce qu'il ajoute ici, s'il est tranché ainsi (questions du §9.9) :
+Le premier verbe d'identité de la 1.0 vise une application inscrite de ce tenant : [`reponse-identite.md`](reponse-identite.md), §9. Ce qu'il ajoute ici, s'il est tranché ainsi (questions Q9.1 à Q9.8, §9.10) :
 
-- **un exécuteur d'identité natif de ce tenant**, une troisième application, jamais l'injecteur : `Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit ; déclaré dans `infra/dir-tenant/`, éteint par défaut, appliqué depuis la fenêtre B (IR1cc) ;
+- **un exécuteur d'identité natif de ce tenant**, une troisième application, jamais l'injecteur : `Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit ; déclaré dans `infra/dir-tenant/`, dans un fichier à lui, éteint par défaut, appliqué depuis la fenêtre B, sans rien changer à l'injecteur (IR1cc) ;
 - **une application cible**, inscrite par ses tags et ceux du groupe du workspace, dont l'exécuteur est le seul propriétaire ;
-- **son certificat sur Imladris**, d'où l'exécuteur relève la file de la console. C'est un identifiant de ce tenant sur un hôte du tenant réel, un pont d'un seul sens, que le §9.3 pèse contre le refus fait à Orodruin (§4, b).
+- **son certificat sur Imladris**, d'où l'exécuteur relève la file de la console. **Cela amende la décision 1 du 01/12** (ci-dessus) et le §7 : aucune identité n'a accès aux deux tenants, mais un hôte, Imladris, tient un identifiant de chacun. Le précédent est TEN2c (le certificat de l'injecteur, le temps d'un run) : l'exécuteur en reprend les conditions, sauf le retrait après usage (§9.3 et Q9.2 de `reponse-identite.md`).
 
-Rien ne change pour l'injecteur, pour le contrat d'Orodruin, ni pour la délégation Lighthouse : la watch ne tient toujours, ici, que la lecture du workspace.
+L'injecteur tient `RoleManagement.ReadWrite.Directory` dans ce tenant : compromis, il peut prendre l'exécuteur, dans ce tenant seul (§9.3). Rien ne change pour le contrat d'Orodruin ni pour la délégation Lighthouse : la watch ne tient toujours, ici, que la lecture du workspace.
