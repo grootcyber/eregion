@@ -233,8 +233,8 @@ que soit le tirage du modèle, la preuve de bout en bout du plancher dans le CD.
     (`evidence["facts"]`, `corroboration.facts_proven`) : les flux prouvent qu'une adresse a parlé au port 22, jamais
     qu'elle s'est connectée ni que root a été pris. Un incident d'avant n'a aucun fait corroboré ; un fait
     corroboré le reste tant qu'il vit, et tombe avec lui (TTL, levée de l'isolation). Le plancher lit
-    toujours `confirmed` et ne fait que proposer ; il deviendra autonome avec les deux faits corroborés
-    (SEC-A3e). Un blocage que le modèle choisit et que les flux corroborent part seul, la carte du
+    toujours `confirmed` et ne fait que proposer ; pour la 1.0, il reste une carte : l'audit n'est jamais
+    une preuve (CR17, décision du 01/12, [`corroboration.md`](corroboration.md), §6.1 ter). Un blocage que le modèle choisit et que les flux corroborent part seul, la carte du
     plancher à côté : le plancher ne fait jamais moins que sans lui ([`corroboration.md`](corroboration.md), §3.8).
 
 **La corroboration et la corrélation** (SEC-A3b). La corrélation (COR1, COR2, AUD1) dit ce que la ligne

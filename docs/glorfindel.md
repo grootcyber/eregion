@@ -451,7 +451,8 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   dit, laissé passer, et réécrit à la note suivante.
 - **Le plancher B3a** ne fait jamais moins : un blocage corroboré part seul, la carte propose `isolate_vm`
   à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
-  (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.
+  (`Incident.corroborated`) ; pour la 1.0, l'audit n'est jamais une preuve (CR17, décision du 01/12) : le
+  plancher ne fait que proposer.
 - **Les sources** : sans source déclarée (`corroboration.sources` de
   `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
   un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
