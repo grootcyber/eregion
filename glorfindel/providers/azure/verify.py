@@ -317,7 +317,7 @@ class VerifyMixin:
                       for r in self._iso_rules_on(vm_name, t, rules, placed, unproven)]
             # Another NIC's pair of the VM on this NSG, which no longer governs that NIC (INV1): the release
             # takes it off there (_mates_iso_rules) — left by a partial one, it is no release verified.
-            still += [f'{m["nic_short"]}:{_rule_name(r)} (sur {t["nsg_name"]}, lu pour {t["nic_short"]})'
+            still += [f'{m["nic_short"]}:{_rule_name(r)} (on {t["nsg_name"]}, read for {t["nic_short"]})'
                       for r, m in self._mates_iso_rules(vm_name, t, t0, targets, rules)]
             # An earlier version's name not proven the NIC's (SEC-H): left by the release, never read gone.
             unknown += [f'{t["nic_short"]}:{_rule_name(r)} (nom d\'une version antérieure, sur {t["nsg_name"]}, '
