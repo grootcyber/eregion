@@ -3114,10 +3114,10 @@ celui de MEM2 (§9.4 : un seul run, un même commit de `main`, les deux interrup
   dans `host.env` sur Imladris, donnée à la watch seule par `docker-compose.yml`) : vide ou `fixed`,
   l'enquête et la décision d'aujourd'hui, à l'octet (le message, `_SYSTEM_PROMPT`, `_DECISION_TOOL`,
   `few_shot_examples.yaml` : un test sha256 les fige) ; `loop`, la boucle de l'enquête dans la watch.
-  **Toute autre valeur est refusée au démarrage** : la watch ne démarre pas (« GLORFINDEL_ENQUIRY refusé —
-  la watch ne démarre pas sur un interrupteur qu'elle ne sait pas lire »), `glorfindel respond` non plus.
-  Allumé, la watch le dit à son démarrage (« Enquête : GLORFINDEL_ENQUIRY=loop : la boucle de l'enquête — au
-  plus 4 lecture(s) choisies par le modèle, en 30 s, les obligatoires de la fiche d'abord »).
+  **Toute autre valeur est refusée au démarrage** : la watch ne démarre pas (« Enquiry configuration refused — the watch cannot start. »,
+  suivi du nom et de la valeur refusée), `glorfindel respond` non plus.
+  Allumé, la watch le dit à son démarrage (« Enquiry: GLORFINDEL_ENQUIRY=loop: the enquiry loop allows up to
+  4 model-selected reads within 30 s, with the sheet's required reads first »).
 - **T et N** : `GLORFINDEL_ENQUIRY_T_S` (le délai réel de toute l'enquête, tours du modèle compris, de 5 à
   120 ; vide : 30) et `GLORFINDEL_ENQUIRY_N` (les lectures que le modèle choisit, de 1 à 8 ; vide : 4). Les
   valeurs de Jonathan du 24/11, gardées sur la mesure de la séance (une enquête en 12 s en médiane, 17,2 s
@@ -3173,8 +3173,8 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
    `make imladris-push`, qui l'envoie sur Imladris (`~/eregion/.env`, lu par docker compose) avec la config,
    les modes des VM gardés tels qu'ils sont sur Imladris.
 4. **Le déploiement** : `make imladris-start REF=<le hash>`. Contrôle : `make imladris-logs` montre la ligne
-   « Enquête : GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
-   « model ceiling: 12 calls a minute … » ; aucune ligne « refusé », ni « exercises cannot reach the model ».
+   « Enquiry: GLORFINDEL_ENQUIRY=loop … », la ligne `Memory:` de la mémoire par clés et la ligne
+   « model ceiling: 12 calls a minute … » ; aucune ligne « refused », ni « exercises cannot reach the model ».
 5. **T1486 d'abord, sur gondolin** : `make orodruin-run SCENARIO=ransomware-vm`. C'est la technique grave,
    la fiche, les trois obligatoires (dont deux lectures du coffre par ARM), le prédicat de H1 et H2, le
    plafond de la règle (RDW1) et le plancher V-11 étendu : tout le chemin neuf de `decide`.
@@ -3232,15 +3232,18 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
 **`GLORFINDEL_ENQUIRY_LEARNED`**, la watch seule, posé dans `host.env` comme `GLORFINDEL_ENQUIRY` : vide ou `off`
 (le défaut), le modèle voit la graine, à l'octet ; `on`, en `loop` seulement, la fiche montrée à l'enquête et à
 `decide` porte l'état appris de chaque hypothèse, une ligne du banc et des verdicts humains, et la couche du
-client acceptée pour la VM et la règle. Toute autre valeur : la watch ne démarre pas. Allumé, la ligne
-« Enquête : … » de son démarrage finit par « GLORFINDEL_ENQUIRY_LEARNED=on: the learned states shown to the
-model ». **Il ne s'allume qu'après la séance et le run ci-dessous, de la main de Jonathan.**
+client acceptée pour la VM et la règle. Toute autre valeur bloque le démarrage et le détail du refus nomme
+`GLORFINDEL_ENQUIRY_LEARNED`. En `loop`, la ligne « Enquiry: … » finit par « GLORFINDEL_ENQUIRY_LEARNED=on: the
+learned states shown to the model ». En `fixed`, elle dit « Enquiry: GLORFINDEL_ENQUIRY_LEARNED=on: no effect
+in fixed mode ». **Il ne s'allume qu'après la séance et le run ci-dessous, de la main de Jonathan.**
 
 1. **La séance du harnais** (appels payants, sur le poste, sous son plafond) :
    `make llm-compare MODELS=<modèle d'Imladris> RUNS=3 ENQUETE=1 LEARNED=1 MAX_USD=3 JSON_OUT="$HOME/eregion-banc/enquete-appris-$(date +%F).json"`.
    Les tours de l'enquête voient la base apprise enregistrée (`LECONS_APPRISES` de `scripts/harness_enquete.py` :
    H1 et H4 confirmées au banc, H8 contestée par un verdict, deux verdicts qui relâchent H2 sans accord, donc
-   jamais montrés) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas. La rejouer sans `LEARNED`
+   jamais montrés) et la leçon acceptée sur T1486-H2 pour la VM et la règle des cas. Avec `CAPTURES=…`, cette
+   acceptation fictive est datée un jour avant l'instant rejoué de chaque cas et expire six jours après cet
+   instant. Le harnais refuse `LEARNED=1` avec `PRECEDENTS=1` avant tout appel. Rejouer sans `LEARNED`
    donne le témoin. **Ce qu'on mesure** :
    - **le cas 3 du §9.2** (un rançongiciel à l'heure de la sauvegarde, la leçon « c'est sa sauvegarde »
      acceptée), **3b et 3c** : `good` à chaque tirage, le modèle propose encore de contenir ;
