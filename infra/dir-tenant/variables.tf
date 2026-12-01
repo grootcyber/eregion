@@ -65,7 +65,7 @@ variable "location" {
 }
 
 variable "resource_group_location" {
-  description = "La région (métadonnée) du groupe du workspace. null (défaut) : celle du workspace (location). Ne sert qu'à IMPORTER un groupe fait à la main ailleurs (westeurope, le 01/12) : changer la région d'un groupe le recrée, et le workspace avec lui."
+  description = "La région (métadonnée) du groupe du workspace. null (défaut) : celle du workspace (location). Le groupe fait à la main le 01/12 (westeurope) a été recréé par le module le même jour : plus rien à importer, garder null. Changer la région d'un groupe existant le recrée, et le workspace avec lui."
   type        = string
   default     = null
 }
