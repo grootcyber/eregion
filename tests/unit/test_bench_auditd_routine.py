@@ -164,7 +164,7 @@ def test_the_bench_layer_loads_the_copy_said_and_without_drift():
     [rule] = [r for r in cfg.rules if r.name == NAME]
     assert rule.layer == "client" and rule.replaces_base and rule.query == CLIENT[NAME]["query"]
     assert NAME in cfg.overrides and cfg.drifted == [] and cfg.disabled_base == []
-    assert f"règle de base « {NAME} » remplacée par celle de la couche du client" in cfg.notes
+    assert f"Shipped rule “{NAME}” replaced by the client rule" in cfg.notes
 
 
 def test_a_shipped_rule_changed_since_the_copy_sets_the_copy_aside(tmp_path):

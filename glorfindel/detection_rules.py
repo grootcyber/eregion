@@ -452,8 +452,8 @@ def _read_layer(path: Path, notes: list[str] | None = None) -> dict:
         return {}
     data = yaml.safe_load(path.read_text())
     if data is not None and not isinstance(data, dict) and notes is not None:
-        notes.append(f"couche du client ({path}) : le fichier n'est pas un dictionnaire YAML "
-                     f"(rules:, disable:…) — ignorée, base seule")
+        notes.append(f"client layer ({path}): expected a YAML mapping "
+                     f"(`rules`, `disable`, …) — ignored, using only the shipped base")
     return _expand_documented(data) if isinstance(data, dict) else {}
 
 
@@ -509,34 +509,34 @@ def _invalid_client_entry(key: str, entry) -> str | None:
     load_config converts it: one bad entry (`interval_s: 30s`, `name: [x]`) raised there and
     left the watch without any rule — the base's included."""
     if not isinstance(entry, dict):
-        return "n'est pas un dictionnaire"
+        return "is not a mapping"
     if not isinstance(entry.get("name"), str) or not entry["name"].strip():
-        return "n'a pas de nom (une chaîne)"
+        return "has no name (expected text)"
     for field_ in _STR_FIELDS[key]:
         if entry.get(field_) is not None and not isinstance(entry[field_], str):
-            return f"`{field_}` n'est pas une chaîne"
+            return f"`{field_}` must be text"
     for field_ in ("assets", "monitoring_backends"):
         value = entry.get(field_)
         if value is not None and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
-            return f"`{field_}` n'est pas une liste de noms"
+            return f"`{field_}` must be a list of names"
     if key != "rules":
         return None
     if "base_query_sha256" in entry:
         # WL1's first form (the fingerprint of the query alone), retired: a copy carrying it would
         # load without ever being compared. Skipped, the base rule of its name loads instead — if
         # it is not disabled; otherwise nothing, as for any invalid entry of the layer.
-        return ("`base_query_sha256` : champ retiré (WL1) — refaire la copie avec `base_sha256`, "
-                "l'empreinte de la règle livrée entière")
+        return ("`base_query_sha256`: field removed (WL1) — recreate the copy with `base_sha256`, "
+                "the fingerprint of the entire shipped rule")
     sha = entry.get("base_sha256")
     if sha is not None and not _is_sha256(sha):
         # Skipped, the base rule of its name loads instead, if it is not disabled (WL1).
-        return "`base_sha256` n'est pas une empreinte sha256 (64 caractères hexadécimaux)"
+        return "`base_sha256` must be a SHA-256 fingerprint (64 hexadecimal digits)"
     if "env_guids" in entry and not _env_guid_names(entry["env_guids"]):
         # CAN2: what the query may take from the environment, named strictly — else nothing.
-        return ("`env_guids` n'est pas une liste de noms de variables "
-                f"{ENV_GUID_PREFIX}… (majuscules, chiffres, _)")
+        return ("`env_guids` must be a list of environment variable names starting with "
+                f"{ENV_GUID_PREFIX}… (uppercase letters, digits, _)")
     if not isinstance(entry.get("enabled", True), bool):
-        return "`enabled` n'est ni true ni false"
+        return "`enabled` must be true or false"
     if rule_ceiling.KEY in entry:
         # RDW1: skipped, the base rule of its name loads instead, its own ceiling with it.
         why = rule_ceiling.refusal(entry[rule_ceiling.KEY])
@@ -555,13 +555,13 @@ def _invalid_client_entry(key: str, entry) -> str | None:
                     raise ValueError
                 number = convert(value)
             except (TypeError, ValueError):
-                return f"`{field_}` n'est pas un nombre ({value!r})"
+                return f"`{field_}` must be a number ({value!r})"
             # Under the floor, the rule still loads: load_config polls it at the floor and
             # says so (SEC2) — a rule approved before at 15 s keeps detecting.
             if field_ == "interval_s" and not (math.isfinite(number) and number > 0):
-                return f"`interval_s` doit être un nombre de secondes positif ({value!r})"
+                return f"`interval_s` must be a positive number of seconds ({value!r})"
     if entry.get("enabled", True) and not entry.get("query"):
-        return "n'a pas de requête"
+        return "has no query"
     if entry.get("enabled", True):
         # SEC-A4 (V-04): its rows must say which VM they are about — never its host name. Skipped
         # here, the base rule of its name loads instead, as for any invalid entry of the layer.
@@ -639,25 +639,25 @@ def _drift(base_rules: dict[str, dict], client: dict) -> tuple[dict, list[str], 
         name = entry["name"]
         base = base_rules.get(name)
         if base is None:
-            notes.append(f"règle du client « {name} » : copiée d'une règle de base de ce nom, qui n'existe "
-                         "plus dans la base livrée (dérive) — la copie tourne toujours ; la relire")
+            notes.append(f"Client rule “{name}”: copied from a rule of the same name that is "
+                         "no longer in the shipped base (drift) — the copy still runs; review it")
             names.append(name)
             kept.append(entry)          # its base gone: the copy alone detects its technique
         elif (current := base_rule_sha256(base)) != sha:
-            why = ("la règle livrée ne tournerait pas (désactivée)" if not base.get("enabled", True) or name in off
-                   else "la couche a une autre entrée de ce nom (la dernière gagne)" if held.count(name) > 1
+            why = ("the shipped rule would not run (disabled)" if not base.get("enabled", True) or name in off
+                   else "another entry in the client layer has the same name (the last wins)" if held.count(name) > 1
                    else "")
             if why:
                 # Set aside, nothing might detect its technique: the shipped rule may not load.
-                notes.append(f"règle du client « {name} » : la règle livrée a changé depuis la copie "
-                             f"(dérive), mais {why} — la copie tourne toujours ; la relire, puis "
+                notes.append(f"Client rule “{name}”: the shipped rule has changed since it was copied "
+                             f"(drift), but {why} — the copy still runs; review it, then set "
                              f"base_sha256: {current}")
                 names.append(name)
                 kept.append(entry)          # the shipped rule off: the copy alone detects its technique
                 continue
-            notes.append(f"règle du client « {name} » : copie périmée ignorée — la règle livrée a changé "
-                         "depuis la copie (dérive) ; la règle livrée tourne à sa place, et ce que la copie "
-                         "écartait refait des cartes. Reprendre la copie sur la règle livrée, puis "
+            notes.append(f"Client rule “{name}”: stale copy ignored — the shipped rule changed "
+                         "since it was copied (drift). The shipped rule runs in its place and generates cards "
+                         "the copy suppressed. Recreate the copy from the shipped rule, then set "
                          f"base_sha256: {current}")
             names.append(name)          # the stale copy is not kept: the shipped rule loads
         else:
@@ -725,22 +725,22 @@ def _env_guids(base_rules: dict[str, dict], client: dict, environ) -> tuple[dict
         said = ", ".join(wrong)
         base = base_rules.get(name)
         if base is not None and base.get("enabled", True) and name not in off and held.count(name) == 1:
-            notes.append(f"règle du client « {name} » ignorée : {said} absente, vide ou pas un GUID dans "
-                         "l'environnement de la watch — la règle livrée tourne à sa place (ce que la "
-                         "règle du client écartait refait des cartes) ; poser la variable, puis "
-                         "redémarrer la watch")
+            notes.append(f"Client rule “{name}” ignored: {said} missing, empty or not a GUID in "
+                         "the watch environment — the shipped rule runs in its place (events the "
+                         "client rule suppressed generate cards again). Set the variable and "
+                         "restart the watch")
             continue                    # the shipped rule of its name loads
-        notes.append(f"règle du client « {name} » : {said} absente, vide ou pas un GUID dans "
-                     "l'environnement de la watch, et aucune règle livrée ne tournerait à sa place — "
-                     "elle tourne, sa variable non remplacée (elle ne vaut aucun identifiant) ; "
-                     "poser la variable, puis redémarrer la watch")
+        notes.append(f"Client rule “{name}”: {said} missing, empty or not a GUID in "
+                     "the watch environment, with no shipped rule to run in its place — "
+                     "the client rule runs with the variable unchanged (it matches no identifier). "
+                     "Set the variable and restart the watch")
         kept.append(entry)
     return {**client, "rules": kept}, notes
 
 
 def _entry_label(entry) -> str:
     name = entry.get("name") if isinstance(entry, dict) else None
-    return f"« {name} »" if isinstance(name, str) and name.strip() else "une entrée"
+    return f"“{name}”" if isinstance(name, str) and name.strip() else "an entry"
 
 
 def _named(items) -> list[dict]:
@@ -766,9 +766,9 @@ def merge_layers(base: dict, client: dict) -> tuple[dict, list[str], dict[str, s
     notes: list[str] = []
     for key, value in client.items():
         if key not in _LAYER_KEYS:
-            notes.append(f"couche du client : clé `{key}` inconnue, ignorée ({', '.join(_LAYER_KEYS)})")
+            notes.append(f"client layer: unknown key `{key}` ignored ({', '.join(_LAYER_KEYS)})")
         elif value is not None and not isinstance(value, list):
-            notes.append(f"couche du client : `{key}` n'est pas une liste, ignoré")
+            notes.append(f"client layer: `{key}` must be a list; ignoring it")
 
     def entries(key):
         value = client.get(key)
@@ -776,7 +776,7 @@ def merge_layers(base: dict, client: dict) -> tuple[dict, list[str], dict[str, s
         for entry in value if isinstance(value, list) else []:
             reason = _invalid_client_entry(key, entry)
             if reason:
-                notes.append(f"couche du client, {key} : {_entry_label(entry)} {reason}, ignorée")
+                notes.append(f"client layer, {key}: {_entry_label(entry)} {reason}, ignored")
             else:
                 out.append(entry)
         return out
@@ -791,7 +791,7 @@ def merge_layers(base: dict, client: dict) -> tuple[dict, list[str], dict[str, s
                 items.append(entry)
             else:
                 items[at] = entry
-                notes.append(f"{key} « {entry['name']} » : celui de la couche du client remplace celui de la base")
+                notes.append(f"{key} “{entry['name']}”: the client entry replaces the shipped entry")
         if items or key in base:
             merged[key] = items
 
@@ -802,16 +802,16 @@ def merge_layers(base: dict, client: dict) -> tuple[dict, list[str], dict[str, s
         if isinstance(n, str) and n.strip():
             disabled.append(n)
         else:
-            notes.append(f"couche du client, disable : {n!r} n'est pas un nom de règle, ignoré")
+            notes.append(f"client layer, disable: {n!r} is not a rule name; ignoring it")
     base_names = {r["name"] for r in base_rules}
     for name in disabled:
         if name not in base_names:
-            notes.append(f"couche du client : « {name} » à désactiver n'est pas une règle de base — rien n'est désactivé")
+            notes.append(f"client layer: “{name}” is not a shipped rule — no rule disabled")
     rules: list[dict] = []
     layer: dict[str, str] = {}
     for r in base_rules:
         if r["name"] in disabled:
-            notes.append(f"règle de base « {r['name']} » désactivée par la couche du client")
+            notes.append(f"Shipped rule “{r['name']}” disabled by the client layer")
             continue
         rules.append(r)
         layer[r["name"]] = "base"
@@ -823,11 +823,11 @@ def merge_layers(base: dict, client: dict) -> tuple[dict, list[str], dict[str, s
             rules.append(entry)
         else:
             if layer.get(name) == "client":
-                notes.append(f"couche du client : « {name} » deux fois, la dernière gagne")
+                notes.append(f"client layer: “{name}” appears twice, the last entry wins")
             elif entry.get("enabled", True):
-                notes.append(f"règle de base « {name} » remplacée par celle de la couche du client")
+                notes.append(f"Shipped rule “{name}” replaced by the client rule")
             else:
-                notes.append(f"règle de base « {name} » désactivée par la couche du client")
+                notes.append(f"Shipped rule “{name}” disabled by the client layer")
             rules[at] = entry
         layer[name] = "client"
     merged["rules"] = rules
@@ -875,7 +875,7 @@ def rule_layers(path: str | Path, client_layer: str | Path | bool = True, enviro
             client = _read_layer(cpath, notes)
         except Exception as exc:
             client = {}
-            notes.append(f"couche du client illisible ({cpath}) : {exc} — base seule")
+            notes.append(f"unreadable client layer ({cpath}): {exc} — using only the shipped base")
         if client:
             client_file = str(cpath)
             # WL1: a stale copy of a base rule set aside before the merge — the shipped rule loads.
@@ -980,7 +980,7 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
         # SEC-A4 (V-04): a rule whose rows name no VM but by their host name — any layer.
         refused = routing_refusal(item.get("source", "azure_monitor"), item.get("query") or "")
         if refused:
-            notes.append(f"règle « {item['name']} » refusée : {refused}")
+            notes.append(f"Rule “{item['name']}” refused: {refused}")
             continue
         replaces_base = layer_of.get(item["name"]) == "client" and item["name"] in base_names
         if replaces_base:
@@ -988,14 +988,14 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
         if (layer_of.get(item["name"]) == "client" and str(item.get("ttp", "")).startswith("T1548")
                 and not hands_on_emitter(item.get("query", ""))):
             # SEC13 (R-18): a privilege escalation is read on sudo's own line, its emitter included.
-            notes.append(f"règle « {item['name']} » ({item.get('ttp')}) : sa ligne ne rend pas ProcessName — "
-                         "une élévation de privilège n'y est pas caractérisée : une action disruptive autonome "
-                         "escalade, et un instantané seul ne laisse pas de carte (plancher). Ajouter "
-                         "ProcessName à son `project`, comme sudo-privilege-escalation")
+            notes.append(f"Rule “{item['name']}” ({item.get('ttp')}): its row omits `ProcessName` — "
+                         "the row does not establish privilege escalation: an autonomous disruptive action "
+                         "escalates, and a snapshot alone creates no card under the minimum action policy. Add "
+                         "`ProcessName` to its `project` clause, as in `sudo-privilege-escalation`")
         interval_s = float(item.get("interval_s", 30))
         if not (math.isfinite(interval_s) and interval_s >= MIN_INTERVAL_S):
-            notes.append(f"règle « {item['name']} » : interval_s {item.get('interval_s')!r} sous le "
-                         f"minimum — interrogée toutes les {MIN_INTERVAL_S:g} s")
+            notes.append(f"Rule “{item['name']}”: interval_s {item.get('interval_s')!r} below the "
+                         f"minimum — polling every {MIN_INTERVAL_S:g} s")
             interval_s = MIN_INTERVAL_S
 
         rule_assets  = item.get("assets", [])
@@ -1076,9 +1076,9 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
         if auto_apply and rule_enabled and inline_ws and not resolved_backend_name:
             # The inline form an approval wrote before P1: auto-apply on no backend — the
             # expansion finds no VM for it, the RulePoller drops every row naming one.
-            note = (f"règle « {item['name']} » : workspace en ligne sans backend ni assets — elle ne "
-                    "s'applique à aucune VM découverte (la lier : monitoring_backends: [<backend>], "
-                    "assets: [auto] ; glorfindel migrate-rules le fait pour une règle approuvée avant P1)")
+            note = (f"Rule “{item['name']}”: inline workspace without backend or assets — this rule "
+                    "applies to no discovered VM. Bind it with `monitoring_backends: [<backend>]` and "
+                    "`assets: [auto]`. `glorfindel migrate-rules` does this for rules approved before P1.")
             notes.append(note)
 
         # A control-plane log arrives late (AzureActivity: minutes, sometimes more than
@@ -1086,33 +1086,33 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
         min_lookback = getattr(detector_class(source), "min_lookback_s", 0.0) or 0.0
         if rule_enabled and _query_lookback_s(item["query"]) < min_lookback:
             notes.append(
-                f"règle « {item['name']} » ({source}) : fenêtre "
-                f"{int(_query_lookback_s(item['query']) // 60)} min, plus courte que la latence "
-                f"d'ingestion de sa source — les lignes arrivées en retard ne sont jamais vues "
-                f"(au moins ago({int(min_lookback // 60)}m))")
+                f"Rule “{item['name']}” ({source}): window of "
+                f"{int(_query_lookback_s(item['query']) // 60)} min is shorter than the source's "
+                f"ingestion latency — late rows are missed "
+                f"(use at least ago({int(min_lookback // 60)}m))")
         # Without its CorrelationId, an operation's identity is its time: two operations
         # at the same instant fold into one card, the second never seen (AL1).
         if rule_enabled and (is_control_plane_source(source) or "azureactivity" in item["query"].lower()) \
                 and "correlationid" not in item["query"].lower():
             notes.append(
-                f"règle « {item['name']} » ({source}) : la requête ne projette pas "
-                f"CorrelationId — deux opérations au même horodatage n'y font qu'une détection, "
-                f"la seconde jamais vue (projeter CorrelationId, OperationNameValue, _ResourceId)")
+                f"Rule “{item['name']}” ({source}): the query does not project "
+                f"CorrelationId — two operations with the same timestamp become one detection, "
+                f"and the second is missed (project CorrelationId, OperationNameValue, _ResourceId)")
         # An identity finding's dedup key is its EventId (C2): without it, two findings at
         # the same instant fold into one card, the second never seen.
         if rule_enabled and is_identity_source(source) and "eventid" not in item["query"].lower():
             notes.append(
-                f"règle « {item['name']} » ({source}) : la requête ne projette pas EventId — "
-                f"deux opérations au même horodatage n'y font qu'une détection, la seconde "
-                f"jamais vue (projeter EntraKind, EntraOperation, EventId)")
+                f"Rule “{item['name']}” ({source}): the query does not project EventId — "
+                f"two operations with the same timestamp become one detection, and the second "
+                f"is missed (project EntraKind, EntraOperation, EventId)")
         # Entra's tables read by another source: none of its thresholds, none of its marks
         # (Glorfindel's identity). Its signals still carry `plane: identity` (`_signal`, from
         # the query itself, whatever it projects): decided by the code, without the model.
         if rule_enabled and not is_identity_source(source) and _reads_entra_table(item["query"]):
             notes.append(
-                f"règle « {item['name']} » ({source}) : lit un journal d'Entra ID sans la source "
-                f"azure_entra — ni ses seuils ni ses marques (identité de Glorfindel) ; "
-                f"utiliser source: azure_entra")
+                f"Rule “{item['name']}” ({source}): reads an Entra ID log without the "
+                f"azure_entra source, so its thresholds and markers (Glorfindel identity) do not apply. "
+                f"Use `source: azure_entra`")
 
         if auto_apply and _truncates_before_vm_filter(item["query"]):
             logger.warning(

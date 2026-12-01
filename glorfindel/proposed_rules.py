@@ -191,9 +191,9 @@ def _approve(proposal_id: str, rules_yaml_path: str | Path, rule_layers) -> dict
             unapprovable = p
 
     if proposal is None and unapprovable is not None:
-        raise ValueError(f"Règle « {unapprovable.get('rule_name', '?')} » non approuvable : "
-                         f"{unapprovable.get('unapprovable_reason') or 'jugée à sa proposition'}. "
-                         "Jamais approuvée (la reproposer avec `_ResourceId` dans sa projection).")
+        raise ValueError(f"Rule “{unapprovable.get('rule_name', '?')}” cannot be approved: "
+                         f"{unapprovable.get('unapprovable_reason') or 'ruled out when proposed'}. "
+                         "Submit a new proposal that projects `_ResourceId`.")
     if proposal is None:
         raise ValueError(f"Proposal {proposal_id} not found or already approved")
 
@@ -210,8 +210,8 @@ def _approve(proposal_id: str, rules_yaml_path: str | Path, rule_layers) -> dict
     query = str(proposal.get("query") or "")
     refused = routing_refusal(proposal.get("source") or "azure_monitor", query) or routing_refusal("azure_monitor", query)
     if refused:
-        raise ValueError(f"Règle « {name} » non approuvée : {refused}. La proposition reste en attente "
-                         "(la rejeter, ou la reproposer avec `_ResourceId` dans sa projection).")
+        raise ValueError(f"Rule “{name}” approval refused: {refused}. The proposal remains pending "
+                         "(reject it or submit a new proposal that projects `_ResourceId`).")
     rule = rule_from_proposal(proposal, Path(rules_yaml_path))
     how = rule_layers.write_client_rule(rule)
 
@@ -221,8 +221,8 @@ def _approve(proposal_id: str, rules_yaml_path: str | Path, rule_layers) -> dict
     _write(lines)
     bound = "assets" in rule
     reason = "" if bound else (
-        "aucun backend unique de glorfindel-config.yaml ne surveille son workspace"
-        if proposal.get("workspace_id") else "aucun backend de glorfindel-config.yaml")
+        "no unique backend in `glorfindel-config.yaml` monitors its workspace"
+        if proposal.get("workspace_id") else "no backend in `glorfindel-config.yaml`")
     return {**proposal, "rules_file": str(rule_layers.client_rules_path()), "rule_write": how,
             "rule_bound": bound, "rule_unbound_reason": reason,
             "replaces": "client" if how == "replaced" else "",

@@ -113,7 +113,7 @@ def test_the_bench_rule_is_merged_beside_the_rules_approved_on_h0(tmp_path):
     assert yaml.safe_load(layer.read_text())["disable"] == ["data-exfiltration-blob"]
     assert oct(layer.stat().st_mode & 0o777) == "0o600" and _left_over(home) == []
     assert f"added: “{NAME}”" in res.stdout and "couche du client écrite" in res.stdout
-    assert "remplacée par celle de la couche du client" in res.stdout   # what the watch will say
+    assert "replaced by the client rule" in res.stdout   # what the watch will say
     assert "docker compose restart watch" in calls
     assert any(c == "docker exec eregion-watch glorfindel rules" for c in calls)
 
@@ -144,7 +144,7 @@ def test_a_layer_changed_during_the_push_is_never_replaced(tmp_path):
 def test_an_unreadable_layer_on_h0_is_refused_before_anything_is_sent(tmp_path):
     _h0_layer(tmp_path / "h0", None, raw="rules: [unclosed\n")
     res, calls, _ = _make(tmp_path)
-    assert res.returncode != 0 and "illisible" in res.stderr
+    assert res.returncode != 0 and "unreadable client layer" in res.stderr
     assert not any(c.startswith(("scp", "docker")) for c in calls)
 
 

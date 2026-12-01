@@ -462,7 +462,7 @@ def test_the_client_s_layer_never_raises_the_shipped_ceiling():
     cfg = load_config(shipped_rules_path(), glorfindel_cfg=_cfg())
     rule = next(r for r in cfg.rules if r.name == RULE)
     assert rule.layer == "client" and rule.ceiling.allow == ("snapshot",) and rule.ceiling.lifted_by == ()
-    assert any("plafond relevé" in n and RULE in n for n in cfg.notes)
+    assert any("ceiling exceeds the shipped rule's ceiling" in n and RULE in n for n in cfg.notes)
     out = _decide(_signal(), _llm("isolate_vm", 0.95))
     assert out["action"] == "snapshot" and out["ceiling"]["allow"] == ["snapshot"]
 
@@ -485,7 +485,7 @@ def test_a_client_ceiling_that_cannot_be_read_skips_its_rule_and_the_shipped_one
     cfg = load_config(shipped_rules_path(), glorfindel_cfg=_cfg())
     rule = next(r for r in cfg.rules if r.name == RULE)
     assert rule.layer == "base" and rule.ceiling.allow == ("snapshot",)
-    assert any("ceiling.allow" in n and "delete_resource" in n and "ignorée" in n for n in cfg.notes)
+    assert any("ceiling.allow" in n and "delete_resource" in n and "ignored" in n for n in cfg.notes)
 
 
 def test_the_client_s_layer_may_lower_a_rule_without_a_ceiling():
@@ -588,13 +588,13 @@ def test_a_shipped_base_gone_or_empty_is_unreadable_never_no_ceiling(monkeypatch
 
 
 @pytest.mark.parametrize("value,said", [
-    ("snapshot", "dictionnaire"),
-    ({"allow": "snapshot"}, "liste d'actions"),
-    ({"allow": ["isolate_vm"]}, "garder « snapshot »"),
-    ({"allow": ["snapshot", "wipe_storage"]}, "n'est pas une action autonome"),
-    ({"allow": ["snapshot"], "lifted_by": ["Root Elevation"]}, "noms de faits"),
-    ({"allow": ["snapshot"], "why": "x" * 301}, "300 caractères"),
-    ({"allow": ["snapshot"], "max": 1}, "clé inconnue"),
+    ("snapshot", "must be a mapping"),
+    ({"allow": "snapshot"}, "must be a list of actions"),
+    ({"allow": ["isolate_vm"]}, "must allow `snapshot`"),
+    ({"allow": ["snapshot", "wipe_storage"]}, "is not an autonomous action"),
+    ({"allow": ["snapshot"], "lifted_by": ["Root Elevation"]}, "must be a list of fact names"),
+    ({"allow": ["snapshot"], "why": "x" * 301}, "at most 300 characters"),
+    ({"allow": ["snapshot"], "max": 1}, "unknown key"),
 ])
 def test_a_ceiling_that_cannot_be_read_is_refused(value, said):
     assert said in rule_ceiling.refusal(value)
@@ -604,7 +604,7 @@ def test_an_unreadable_shipped_ceiling_is_the_lowest_and_said():
     notes: list[str] = []
     base = [{"name": "r", "ceiling": {"allow": ["isolate_vm"]}}]
     assert rule_ceiling.of_rules(base, base, {"r": "base"}, notes) == {"r": rule_ceiling.LOWEST}
-    assert any("plafond illisible" in n for n in notes)
+    assert any("unreadable ceiling" in n for n in notes)
 
 
 # ── La console : les deux propositions, la raison, rien de brut ──────────────────────────────────────

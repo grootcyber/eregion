@@ -72,47 +72,47 @@ def digest(text: str | bytes) -> str:
 def _vm(args: dict) -> str:
     vm = args.get("vm")
     if not isinstance(vm, str) or not vm:
-        raise EditRefused("bad_args", "vm : le nom exact d'une VM est attendu")
+        raise EditRefused("bad_args", "vm: expected an exact VM name")
     if any(c in vm for c in "*?[]"):
-        raise EditRefused("pattern", f"« {vm} » est un motif : la console n'écrit que des noms exacts (Q7) ; "
-                                     "un motif s'écrit à la main")
+        raise EditRefused("pattern", f"“{vm}” is a pattern: the console only writes exact names (Q7); "
+                                     "edit the file by hand to use a pattern")
     if not _VM_NAME.fullmatch(vm):
-        raise EditRefused("bad_args", f"« {vm} » n'est pas un nom de VM (lettres, chiffres, . _ -)")
+        raise EditRefused("bad_args", f"“{vm}” is not a VM name (letters, digits, . _ -)")
     return vm
 
 
 def _mode(args: dict) -> str:
     mode = args.get("mode")
     if mode not in _PRUDENCE:
-        raise EditRefused("bad_args", f"mode : human_only ou non_disruptive, pas {mode!r}")
+        raise EditRefused("bad_args", f"mode: expected human_only or non_disruptive, got {mode!r}")
     return mode
 
 
 def _address(args: dict) -> str:
     raw = args.get("address")
     if not isinstance(raw, str):
-        raise EditRefused("bad_args", "address : une adresse ou un préfixe CIDR (texte) est attendu")
+        raise EditRefused("bad_args", "address: expected an IP address or CIDR prefix as text")
     from glorfindel.config import validate_never_block
     accepted, rejected = validate_never_block([raw])
     if rejected:
-        raise EditRefused("config_refused", f"never_block : {rejected[0][0]} — {rejected[0][1]}")
+        raise EditRefused("config_refused", f"never_block: {rejected[0][0]} — {rejected[0][1]}")
     return accepted[0]
 
 
 def check_op(op: dict) -> tuple[str, dict]:
     """(name, args) of an operation of the closed list, its fields exact — never YAML."""
     if not isinstance(op, dict) or set(op) != {"op", "args"} or op["op"] not in OPS or not isinstance(op["args"], dict):
-        raise EditRefused("bad_op", f"opération inconnue ou mal formée (opérations : {', '.join(OPS)})")
+        raise EditRefused("bad_op", f"unknown or malformed operation (valid operations: {', '.join(OPS)})")
     name, args = op["op"], op["args"]
     if set(args) != _ARGS[name]:
-        raise EditRefused("bad_args", f"{name} : champs attendus {', '.join(sorted(_ARGS[name]))}")
+        raise EditRefused("bad_args", f"{name}: expected fields {', '.join(sorted(_ARGS[name]))}")
     if name == "exclude":
         rules, reason = args["rules"], args["reason"]
         if rules != "all" and not (isinstance(rules, list) and rules
                                    and all(isinstance(r, str) and _RULE_NAME.fullmatch(r) for r in rules)):
-            raise EditRefused("bad_args", "rules : « all » ou une liste de noms de règles")
+            raise EditRefused("bad_args", "rules: expected “all” or a list of rule names")
         if not isinstance(reason, str):
-            raise EditRefused("bad_args", "reason : un texte est attendu")
+            raise EditRefused("bad_args", "reason: expected text")
     if name == "migrate" and args["to"] not in ("assets", "autonomy"):
         raise EditRefused("bad_args", "to: assets (the format of PRI2a) or autonomy (the former format)")
     return name, args
@@ -165,7 +165,7 @@ def expected(data: dict, name: str, args: dict) -> dict:
         else:
             named = [i for i in named if "mode" in assets[i]]
             if not named:
-                raise EditRefused("not_found", f"{sec}.{lst} : aucune entrée ne nomme {vm}")
+                raise EditRefused("not_found", f"{sec}.{lst}: no entry names {vm}")
             for i in named:                               # PRI2a: an entry that gives a priority keeps it
                 if "priority" in assets[i]:
                     del assets[i]["mode"]
@@ -182,7 +182,7 @@ def expected(data: dict, name: str, args: dict) -> dict:
         named = _exact(entries, "asset_pattern", vm)
         if name == "exclude":
             if named:
-                raise EditRefused("exists", f"exceptions : {vm} y est déjà ; la retirer d'abord (unexclude)")
+                raise EditRefused("exists", f"exceptions: {vm} is already listed; remove it first (unexclude)")
             entry = {"asset_pattern": vm}
             entry.update({"exclude_all": True} if args["rules"] == "all" else {"exclude_rules": list(args["rules"])})
             if args["reason"]:
@@ -191,7 +191,7 @@ def expected(data: dict, name: str, args: dict) -> dict:
         else:
             if len(named) != 1:
                 raise EditRefused("ambiguous" if named else "not_found",
-                                  f"exceptions : {len(named)} entrée(s) nomment {vm} — une seule se retire ici")
+                                  f"exceptions: {len(named)} entries name {vm} — only a single entry can be removed here")
             out["exceptions"] = [e for i, e in enumerate(entries) if i not in named]
     else:
         address = _address(args)
@@ -199,11 +199,11 @@ def expected(data: dict, name: str, args: dict) -> dict:
         at = [i for i, x in enumerate(items) if _canon(x) == address]
         if name == "never_block_add":
             if at:
-                raise EditRefused("exists", f"never_block : {address} y est déjà")
+                raise EditRefused("exists", f"never_block: {address} is already listed")
             out["never_block"] = items + [address]
         else:
             if not at:
-                raise EditRefused("not_found", f"never_block : {address} n'y est pas")
+                raise EditRefused("not_found", f"never_block: {address} is not listed")
             out["never_block"] = [x for i, x in enumerate(items) if i not in at]
     return out
 
@@ -263,14 +263,14 @@ def _check_layout(text: str):
     a root that is not a block mapping."""
     try:
         if any(isinstance(e, yaml.AliasEvent) or getattr(e, "anchor", None) for e in yaml.parse(text)):
-            raise EditRefused("layout", "ancres et alias YAML : ce fichier s'édite à la main")
+            raise EditRefused("layout", "YAML anchors and aliases: edit this file by hand")
         root = yaml.compose(text, Loader=yaml.SafeLoader)
     except yaml.YAMLError as exc:
-        raise EditRefused("config_refused", f"YAML illisible : {exc}") from exc
+        raise EditRefused("config_refused", f"unreadable YAML: {exc}") from exc
     if root is None:
         return None
     if not isinstance(root, yaml.MappingNode) or root.flow_style:
-        raise EditRefused("layout", "la racine du fichier doit être une table en bloc")
+        raise EditRefused("layout", "the file root must be a block mapping")
 
     def walk(node):
         if isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
@@ -284,7 +284,7 @@ def _check_layout(text: str):
         if isinstance(node, yaml.MappingNode):
             keys = [k.value for k, _ in node.value if isinstance(k, yaml.ScalarNode)]
             if len(keys) != len(set(keys)):
-                raise EditRefused("layout", "une clé écrite deux fois : ce fichier s'édite à la main")
+                raise EditRefused("layout", "duplicate key: edit this file by hand")
             for _, v in node.value:
                 walk(v)
         elif isinstance(node, yaml.SequenceNode):
@@ -326,7 +326,7 @@ def _put_key(t: _Text, mapping, name: str, value, root: bool = False) -> None:
         t.insert_lines(len(t.text), _new_key_lines(name, value, 0))
         return
     if mapping.flow_style or not mapping.value:
-        raise EditRefused("layout", "une table écrite en ligne ({…}) : ce fichier s'édite à la main")
+        raise EditRefused("layout", "inline mapping ({…}): edit this file by hand")
     indent = 0 if root else mapping.value[0][0].start_mark.column
     t.insert_lines(t.line_end(_content_end(mapping)), _new_key_lines(name, value, indent))
 
@@ -340,17 +340,17 @@ def _append(t: _Text, key, node, item) -> None:
     """`item` at the end of the list `node` of `key` (an empty value: the list begins)."""
     if isinstance(node, yaml.ScalarNode):
         if node.tag != _NULL:
-            raise EditRefused("layout", f"« {key.value} » n'est pas une liste")
+            raise EditRefused("layout", f"“{key.value}” is not a list")
         if node.start_mark.index != node.end_mark.index:              # `~`, `null`: from the colon
             t.splice(_colon_after(t, key), node.end_mark.index, "")
         t.insert_lines(t.line_end(key.end_mark.index), _render(item, key.start_mark.column + 2))
         return
     if not isinstance(node, yaml.SequenceNode):
-        raise EditRefused("layout", f"« {key.value} » n'est pas une liste")
+        raise EditRefused("layout", f"“{key.value}” is not a list")
     if node.flow_style:
         if isinstance(item, dict):
             if node.value:
-                raise EditRefused("layout", f"« {key.value} » écrite en ligne ([…]) : ce fichier s'édite à la main")
+                raise EditRefused("layout", f"“{key.value}” is an inline list ([…]): edit this file by hand")
             t.splice(_colon_after(t, key), node.end_mark.index, "")
             t.insert_lines(t.line_end(key.end_mark.index), _render(item, key.start_mark.column + 2))
             return
@@ -420,10 +420,10 @@ def _section(t: _Text, root, name: str, inner: str, value) -> None:
         t.insert_lines(t.line_end(key.end_mark.index), _new_key_lines(inner, value, key.start_mark.column + 2))
         return
     if not isinstance(node, yaml.MappingNode):
-        raise EditRefused("layout", f"« {name} » n'est pas une table")
+        raise EditRefused("layout", f"“{name}” is not a mapping")
     if node.flow_style:
         if node.value:
-            raise EditRefused("layout", f"« {name} » écrite en ligne ({{…}}) : ce fichier s'édite à la main")
+            raise EditRefused("layout", f"“{name}” is an inline mapping ({{…}}): edit this file by hand")
         _fill_empty_flow_map(t, key, node, inner, value)
         return
     _put_key(t, node, inner, value)
@@ -454,7 +454,7 @@ def _splice(text: str, data: dict, name: str, args: dict, want: dict) -> str:
                     elif sec == "assets":              # PRI2a: an entry that gives only a priority
                         _put_key(t, snode.value[i], "mode", args["mode"])
                     else:
-                        raise EditRefused("layout", "une entrée d'autonomy.assets sans mode")
+                        raise EditRefused("layout", "an autonomy.assets entry has no mode")
             elif skey is None:
                 _section(t, root, sec, lst, [want[sec][lst][-1]])
             else:
@@ -471,7 +471,7 @@ def _splice(text: str, data: dict, name: str, args: dict, want: dict) -> str:
         if dnode is not None and isinstance(dnode, yaml.ScalarNode) and dnode.tag != _NULL:
             _set_scalar(t, dnode, args["mode"])
         elif dnode is not None:
-            raise EditRefused("layout", f"{sec}.{dflt} sans valeur : ce fichier s'édite à la main")
+            raise EditRefused("layout", f"{sec}.{dflt} has no value: edit this file by hand")
         else:
             _section(t, root, sec, dflt, args["mode"])
     else:
@@ -499,21 +499,21 @@ def apply_change(text: str, op: dict) -> str:
         data = yaml.safe_load(text) if text.strip() else {}
         _parse_config(data or {})
     except (yaml.YAMLError, ConfigError) as exc:
-        raise EditRefused("config_refused", f"le fichier est refusé par la lecture stricte — à corriger à la "
-                                            f"main d'abord : {exc}") from exc
+        raise EditRefused("config_refused", f"strict validation rejected the file — fix it by "
+                                            f"hand first: {exc}") from exc
     data = data or {}
     want = expected(data, name, args)
     new = _splice(text, data, name, args, want)
     try:
         got = yaml.safe_load(new) or {}
     except yaml.YAMLError as exc:
-        raise EditRefused("mismatch", f"le texte écrit ne se relit pas : {exc}") from exc
+        raise EditRefused("mismatch", f"the edited text could not be read back: {exc}") from exc
     if got != want:
-        raise EditRefused("mismatch", "le texte écrit ne dit pas ce que l'opération demande : rien n'est écrit")
+        raise EditRefused("mismatch", "the edited text does not match the requested operation: no changes saved")
     try:
         _parse_config(got)
     except ConfigError as exc:
-        raise EditRefused("config_refused", f"le résultat serait refusé par la lecture stricte : {exc}") from exc
+        raise EditRefused("config_refused", f"strict validation would reject the result: {exc}") from exc
     if name == "migrate" and args["to"] == "assets":
         from glorfindel.config_class import classify
         said = classify(text, new)
@@ -546,7 +546,7 @@ def inverse(text: str, op: dict) -> dict:
         named = [e for e in data.get("exceptions") or [] if isinstance(e, dict) and _same(e.get("asset_pattern"), args["vm"])]
         if len(named) != 1:
             raise EditRefused("ambiguous" if named else "not_found",
-                              f"exceptions : {len(named)} entrée(s) nomment {args['vm']} — une seule se retire ici")
+                              f"exceptions: {len(named)} entries name {args['vm']} — only a single entry can be removed here")
         entry = named[0]
         rules = "all" if entry.get("exclude_all") else list(entry.get("exclude_rules") or [])
         return {"op": "exclude", "args": {"vm": entry["asset_pattern"], "rules": rules,

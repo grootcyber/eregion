@@ -24,7 +24,7 @@ MUTANTS = [
      "    if False:\n"),
     ("M5299", "an unreadable variable raises its bare ValueError again: the watch stops at its start, "
      "`check-ttl` gives no reason (TTL1)", CONFIG,
-     "            raise TTLRefused(f\"{said} : illisible, pas un nombre d'heures\") from None\n",
+     "            raise TTLRefused(f\"{said}: unreadable, expected a number of hours\") from None\n",
      "            raise\n"),
     ("M5300", "the watch keeps 0 h on a refused TTL, not 4 h: every isolation escalated at once (TTL1)", STARTUP,
      "        ttl_h = _cfg.ISOLATION_TTL_H\n        said = ",

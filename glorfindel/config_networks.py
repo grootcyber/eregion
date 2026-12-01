@@ -125,5 +125,5 @@ def cite(text: str, networks: dict[str, NamedNetwork]) -> tuple[NamedNetwork | N
 
 def unused_notes(networks: dict[str, NamedNetwork], uses: dict[str, list[str]]) -> list[str]:
     """A name declared and cited nowhere: said, never refused."""
-    return [f"networks.{n} : déclaré, cité par aucune clé — compté dans le réseau du client "
-            "(jamais bloqué), rien d'autre" for n in networks if not uses.get(n)]
+    return [f"networks.{n}: declared and unused — still part of the client network "
+            "(never blocked)" for n in networks if not uses.get(n)]

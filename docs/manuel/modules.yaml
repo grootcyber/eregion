@@ -5067,4 +5067,13 @@ briques:
     release: "0.7"
     lots: [ENG1d]
     issue: 1446
+
+  - id: s-sortie-anglais-config-regles
+    composant: socle
+    poste: s-documenter
+    nom: "The product's output in English for configuration edits and rule validation"
+    etat: main
+    release: "0.7"
+    lots: [ENG1g]
+    issue: 1444
     doc: CONTRIBUTING.md

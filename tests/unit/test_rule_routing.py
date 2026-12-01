@@ -164,7 +164,7 @@ def test_a_rule_routed_by_its_host_name_is_refused_at_load(tmp_path):
     cfg = load_config(base, client_layer=False)
     assert [r.name for r in cfg.rules] == ["by-rid"]
     (note,) = [n for n in cfg.notes if "by-host" in n]
-    assert "refusée" in note and "_ResourceId" in note and "Computer" in note
+    assert "Rule “by-host” refused:" in note and "_ResourceId" in note and "Computer" in note
 
 
 def test_a_client_replacement_routed_by_its_host_name_keeps_the_base_rule(tmp_path):
@@ -175,7 +175,7 @@ def test_a_client_replacement_routed_by_its_host_name_keeps_the_base_rule(tmp_pa
                                             {"name": "new", "ttp": "T1078", "query": BY_HOST}]}))
     cfg = load_config(base, client_layer=client)
     assert [(r.name, r.layer) for r in cfg.rules] == [("ssh", "base")]
-    assert len([n for n in cfg.notes if "couche du client" in n and "Computer" in n]) == 2
+    assert len([n for n in cfg.notes if n.startswith("client layer, rules:") and n.endswith(", ignored") and "Computer" in n]) == 2
 
 
 def test_the_other_planes_are_not_concerned():
@@ -233,7 +233,7 @@ def test_an_approval_of_a_rule_routed_by_its_host_name_is_refused_clearly():
         approve(pid, SHIPPED_BASE)
     words = str(refused.value)
     assert "log-clearing" in words and "_ResourceId" in words and "Computer" in words
-    assert "non approuvée" in words
+    assert "approval refused" in words
     assert [p["id"] for p in all_proposals() if p["status"] == "pending"] == [pid]
     assert pending() == []
     assert not rule_layers.client_rules_path().exists() or \

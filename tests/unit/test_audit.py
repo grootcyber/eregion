@@ -459,7 +459,7 @@ def test_no_vault_configured_is_a_clear_failure():
     """The retired "rsv-annatar" default sent restores to a vault that no longer exists."""
     result = _audit_run(RESOURCE_ID, _connector())
     bk = next(ch for ch in result.checks if ch.name == "Backup vault")
-    assert bk.status == "fail" and "Aucun coffre" in bk.message
+    assert bk.status == "fail" and "No backup vault configured" in bk.message
 
 
 # ── SEC-Ib (#910, V-09) : la VM lue par son identifiant, jamais par son nom d'hôte ──────────

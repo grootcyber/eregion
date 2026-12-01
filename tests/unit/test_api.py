@@ -50,7 +50,7 @@ def test_snapshot_without_a_vault_says_so(client, monkeypatch):
     monkeypatch.delenv("GLORFINDEL_BACKUP_VAULT", raising=False)
     rid = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm"
     monkeypatch.setattr(api, "_find_resource_id", lambda vm: rid)
-    assert "Aucun coffre" in client.post("/api/action/snapshot/vm", json={}).json()["error"]
+    assert "No backup vault configured" in client.post("/api/action/snapshot/vm", json={}).json()["error"]
 
 
 def test_the_token_opens_the_console(client):

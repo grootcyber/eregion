@@ -136,7 +136,7 @@ def test_the_bench_layer_replaces_the_shipped_rule_said_and_without_drift(tmp_pa
     # …and the notes in the layer's — plus TEN2's additive directory rule, disabled here because its
     # dedicated backend (dir_tenant) is not declared in this config (TEN3 says so, the refusal said).
     assert cfg.notes == [
-        f"règle de base « {n} » remplacée par celle de la couche du client"
+        f"Shipped rule “{n}” replaced by the client rule"
         for n in (NAME, *canary, "auditd-sensitive-root-command")
     ] + ["rule 'entra-credential-added-dir-tenant': dedicated backend 'dir_tenant' absent from "
          "glorfindel-config.yaml (dedicated_backends) — rule disabled; a dedicated backend is "
@@ -324,8 +324,8 @@ def test_a_shipped_rule_changed_since_the_copy_sets_the_copy_aside_and_runs(tmp_
     base, rule = _base_with(tmp_path, **change)
     cfg = load_config(base, client_layer=_layer(tmp_path))
     assert cfg.drifted == [NAME]
-    [note] = [n for n in cfg.notes if "dérive" in n]
-    assert f"« {NAME} »" in note and "copie périmée ignorée" in note and "la règle livrée tourne" in note
+    [note] = [n for n in cfg.notes if "drift" in n]
+    assert f"“{NAME}”" in note and "stale copy ignored" in note and "The shipped rule runs" in note
     assert base_rule_sha256(rule) in note
     # The shipped rule loads in the copy's place: more cards, never fewer.
     loaded = next(r for r in cfg.rules if r.name == NAME)
@@ -345,7 +345,7 @@ def test_the_fingerprint_is_the_rule_not_its_layout():
 def test_a_base_rule_gone_since_the_copy_keeps_the_copy_and_says_it(tmp_path):
     base, _ = _base_with(tmp_path, gone=True)
     cfg = load_config(base, client_layer=_layer(tmp_path))
-    assert cfg.drifted == [NAME] and any("n'existe plus" in n and "tourne toujours" in n for n in cfg.notes)
+    assert cfg.drifted == [NAME] and any("no longer in the shipped base" in n and "the copy still runs" in n for n in cfg.notes)
     # Nothing else detects its technique: the copy runs.
     loaded = next(r for r in cfg.rules if r.name == NAME)
     assert loaded.layer == "client" and loaded.query == CLIENT[NAME]["query"]
@@ -356,7 +356,7 @@ def test_a_stale_copy_whose_shipped_rule_would_not_load_keeps_running(tmp_path, 
     """Setting the copy aside must never leave its technique undetected: with the shipped rule
     named in the layer's `disable`, `enabled: false` in a release, or another entry of its name in
     the layer (`{name, enabled: false}` before the copy: merge_layers keeps the last), the copy
-    runs, and the drift is said — never « la règle livrée tourne »."""
+    runs, and the drift is said — never « The shipped rule runs »."""
     if off == "disable":
         base, rule = _base_with(tmp_path, query=CHANGED_QUERY)
         layer = _layer(tmp_path, disable=[NAME])
@@ -372,9 +372,9 @@ def test_a_stale_copy_whose_shipped_rule_would_not_load_keeps_running(tmp_path, 
     [loaded] = [r for r in cfg.rules if r.name == NAME]
     assert loaded.layer == "client" and loaded.query == CLIENT[NAME]["query"]
     assert cfg.drifted == [NAME] and cfg.disabled_base == []
-    [note] = [n for n in cfg.notes if "dérive" in n]
-    assert ("ne tournerait pas" in note or "autre entrée" in note) and "tourne toujours" in note
-    assert "tourne à sa place" not in note
+    [note] = [n for n in cfg.notes if "drift" in n]
+    assert ("the shipped rule would not run" in note or "another entry in the client layer" in note) and "the copy still runs" in note
+    assert "runs in its place" not in note
     assert base_rule_sha256(rule) in note
 
 
@@ -385,15 +385,15 @@ def test_a_copy_with_the_retired_field_is_set_aside_and_the_shipped_rule_loads(t
     cfg = load_config(shipped_rules_path(), client_layer=layer)
     rule = next(r for r in cfg.rules if r.name == NAME)
     assert rule.layer == "base" and rule.query == SHIPPED[NAME]["query"]
-    assert any("base_query_sha256" in n and "champ retiré" in n and "base_sha256" in n and "ignorée" in n
+    assert any("base_query_sha256" in n and "field removed" in n and "base_sha256" in n and "ignored" in n
                for n in cfg.notes)
 
 
 def test_an_invalid_stale_copy_is_said_skipped_never_drift(tmp_path):
     cfg = load_config(_base_with(tmp_path, query=CHANGED_QUERY)[0],
                       client_layer=_layer(tmp_path, interval_s="30s"))
-    assert cfg.drifted == [] and not any("dérive" in n for n in cfg.notes)
-    assert any("interval_s" in n and "ignorée" in n for n in cfg.notes)
+    assert cfg.drifted == [] and not any("drift" in n for n in cfg.notes)
+    assert any("interval_s" in n and "ignored" in n for n in cfg.notes)
     assert next(r for r in cfg.rules if r.name == NAME).layer == "base"
 
 
@@ -417,7 +417,7 @@ def test_a_fingerprint_that_is_not_one_skips_the_copy_and_the_shipped_rule_loads
     cfg = load_config(shipped_rules_path(), client_layer=_layer(tmp_path, base_sha256=sha))
     rule = next(r for r in cfg.rules if r.name == NAME)
     assert rule.layer == "base" and rule.query == SHIPPED[NAME]["query"]
-    assert any("base_sha256" in n and "ignorée" in n for n in cfg.notes)
+    assert any("base_sha256" in n and "ignored" in n for n in cfg.notes)
 
 
 def test_a_disabled_copy_says_no_drift_and_still_disables(tmp_path):

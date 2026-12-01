@@ -41,7 +41,8 @@ def test_an_item_named_as_azure_lists_it_is_its_vm_the_block_s_count_and_the_sky
 def test_an_inventory_not_read_says_nothing_never_false():
     assert _protected(None, ["vm-celebrimbor-bree"]) == [[None, None]]                                   # not read yet
     assert _protected({"vault": None, "items": [], "error": "timeout (20s)"}, ["vm-celebrimbor-bree"])[0][0] is None
-    assert _protected({"items": [], "error": "Aucun coffre"}, ["vm-celebrimbor-bree"])[0][0] is None    # the API's own refusal
+    for error in ("Aucun coffre de sauvegarde configuré", "No backup vault configured"):
+        assert _protected({"items": [], "error": error}, ["vm-celebrimbor-bree"])[0][0] is None
     assert _protected({"vault": "rsv-x", "items": []}, ["vm-celebrimbor-bree"])[0][0] is False         # read, empty: it is not
 
 

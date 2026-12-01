@@ -304,7 +304,7 @@ def test_a_name_is_cited_where_a_range_is_and_a_range_stays_accepted(cfg_file):
     assert cfg.network_uses == {"bureau": ["never_block", "expected_sudo.admins[0].origins"],
                                 "dmz": ["expected_sudo.admins[0].origins"]}
     [note] = cfg.notes                                          # said, never refused
-    assert note.startswith("networks.libre : déclaré, cité par aucune clé")
+    assert note.startswith("networks.libre: declared and unused")
     assert cfg.expected_sudo.origins_for("vm-a", "ops") == ("198.51.100.0/28",)     # dmz: nothing read yet
     _saved(cfg)
     assert cfg.expected_sudo.origins_for("vm-a", "ops") == ("198.51.100.0/28", "203.0.113.0/26")
@@ -393,7 +393,7 @@ def test_the_watch_says_each_name_its_overlaps_and_the_list_at_its_start(cfg_fil
     said = [t for _, t in lines]
     assert "Named network “dmz”: sous-réseau vnet-hub/snet-dmz → 203.0.113.0/26 — used by: never_block" in said
     assert "Named network “libre”: 203.0.113.0/25 — used by: no keys" in said
-    assert any(t.startswith("networks.libre : déclaré") for t in said)
+    assert any(t.startswith("networks.libre: declared and unused") for t in said)
     assert any(t.startswith("Overlap: 203.0.113.0/26 (never_block, réseau nommé « dmz ») overlaps")
                for t in said)
     assert not [t for t in said if t.startswith("Overlap:") and t.count("« bureau »") == 2]   # one name

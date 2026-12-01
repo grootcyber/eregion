@@ -540,7 +540,7 @@ def test_a_client_interval_that_means_nothing_is_refused(interval, tmp_path):
     client_rules_path().write_text(f"rules:\n  - name: odd\n    interval_s: {interval}\n    query: Syslog\n")
     cfg = load_config(shipped_rules_path())
     assert "odd" not in {r.name for r in cfg.rules}
-    assert any("odd" in n and "positif" in n for n in cfg.notes)
+    assert any("odd" in n and "must be a positive number of seconds" in n for n in cfg.notes)
 
 
 def test_the_authoring_schema_asks_for_the_floor():

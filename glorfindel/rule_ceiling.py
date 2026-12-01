@@ -63,26 +63,26 @@ LOWEST = Ceiling()
 def refusal(value) -> str:
     """Why a rule's `ceiling:` cannot be read — '' when it can."""
     if not isinstance(value, dict):
-        return "`ceiling` n'est pas un dictionnaire (allow:, lifted_by:, why:)"
+        return "`ceiling` must be a mapping (`allow`, `lifted_by`, `why`)"
     unknown = sorted(str(k) for k in value if k not in _KEYS)
     if unknown:
-        return f"`ceiling` : clé inconnue « {unknown[0]} » ({', '.join(_KEYS)})"
+        return f"`ceiling`: unknown key “{unknown[0]}” ({', '.join(_KEYS)})"
     allow = value.get("allow")
     if not (isinstance(allow, list) and all(isinstance(a, str) for a in allow)):
-        return "`ceiling.allow` n'est pas une liste d'actions"
+        return "`ceiling.allow` must be a list of actions"
     other = [a for a in allow if a not in AUTONOMOUS_ACTIONS]
     if other:
-        return (f"`ceiling.allow` : « {other[0]} » n'est pas une action autonome "
+        return (f"`ceiling.allow`: “{other[0]}” is not an autonomous action "
                 f"({', '.join(sorted(AUTONOMOUS_ACTIONS))})")
     if LOWERED_TO not in allow:
-        return (f"`ceiling.allow` doit garder « {LOWERED_TO} » : la décision au-dessus du plafond y est "
-                "ramenée")
+        return (f"`ceiling.allow` must allow `{LOWERED_TO}`: decisions above the ceiling are "
+                "lowered to it")
     lifted = value.get("lifted_by", [])
     if not (isinstance(lifted, list) and all(isinstance(f, str) and _FACT.fullmatch(f) for f in lifted)):
-        return "`ceiling.lifted_by` n'est pas une liste de noms de faits (minuscules, chiffres, _)"
+        return "`ceiling.lifted_by` must be a list of fact names (lowercase letters, digits, _)"
     why = value.get("why", "")
     if not isinstance(why, str) or len(why) > _WHY_MAX:
-        return f"`ceiling.why` n'est pas un texte de {_WHY_MAX} caractères au plus"
+        return f"`ceiling.why` must be text of at most {_WHY_MAX} characters"
     return ""
 
 
@@ -99,8 +99,8 @@ def _of_base(entry: dict | None, notes: list[str]) -> Ceiling | None:
         return None
     why = refusal(entry[KEY])
     if why:
-        notes.append(f"règle de base « {entry.get('name')} » : plafond illisible ({why}) — le plus bas "
-                     f"tient : {LOWERED_TO} seul")
+        notes.append(f"Shipped rule “{entry.get('name')}”: unreadable ceiling ({why}) — the lowest ceiling applies: "
+                     f"only `{LOWERED_TO}`")
         return LOWEST
     return parse(entry[KEY])
 
@@ -115,8 +115,8 @@ def bound(base: Ceiling | None, client: Ceiling | None, name: str, notes: list[s
     allow = tuple(a for a in base.allow if a in client.allow)
     lifted = tuple(f for f in base.lifted_by if f in client.lifted_by)
     if set(client.allow) - set(base.allow) or set(client.lifted_by) - set(base.lifted_by):
-        notes.append(f"règle du client « {name} » : plafond relevé au-dessus de celui de la règle livrée "
-                     "— la couche du client l'abaisse, jamais ne le relève ; celui de la base tient")
+        notes.append(f"Client rule “{name}”: ceiling exceeds the shipped rule's ceiling "
+                     "— the client layer can only lower it; the shipped ceiling holds")
     return Ceiling(allow=allow, lifted_by=lifted, why=client.why or base.why)
 
 

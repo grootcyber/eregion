@@ -13,9 +13,9 @@ _TESTS = "tests/unit/test_rule_title.py"
 
 MUTANTS = [
     ("M7536", "a title that is no string read as one (a number, a list): the load stops on it (RTT1a)", TITLE,
-     "    if not isinstance(value, str):\n        return \"`title` n'est pas une chaîne\"\n",
+     "    if not isinstance(value, str):\n        return \"`title` must be text\"\n",
      "    if not isinstance(value, (str, int, float, list, dict, type(None))):\n"
-     "        return \"`title` n'est pas une chaîne\"\n"),
+     "        return \"`title` must be text\"\n"),
     ("M7537", "a title of spaces read: a card titled by nothing (RTT1a)", TITLE,
      "    if not value.strip():\n",
      "    if not value:\n"),

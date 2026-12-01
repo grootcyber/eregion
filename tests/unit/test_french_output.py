@@ -441,3 +441,20 @@ def test_what_the_model_reads_back_of_response_is_unchanged():
 
 def test_s5_only_counts_the_readiness_text_the_model_reads(counts):
     assert {rel: n for rel, n in counts.items() if fo.surface_of(rel) == "S5"} == {"glorfindel/readiness.py": 8}
+
+
+def test_configuration_refusal_reaches_cycle_memory_verbatim(tmp_path):
+    from glorfindel.agent import record_cycle_failure
+    from glorfindel.config import ConfigError, load_glorfindel_config
+    from glorfindel.memory import _cycle_to_text
+
+    path = tmp_path / "config.yaml"
+    path.write_text("isolation:\n  forensic_ports: [bad-port]\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as caught:
+        load_glorfindel_config(path)
+
+    error = f"{path} refusé — 1 problème :\n  - isolation.forensic_ports : 'bad-port' n'est pas un port"
+    outcome = record_cycle_failure({}, caught.value, stage="graph", dry_run=True)["outcome"]
+    assert outcome["error"] == error
+    assert outcome["reason"].startswith(f"Cycle interrupted (graph): {error.splitlines()[0]}")
+    assert repr(error) in _cycle_to_text({"outcome": outcome})

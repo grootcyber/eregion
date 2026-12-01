@@ -25,20 +25,20 @@ import yaml
 from glorfindel.detection_rules import _named, client_rules_path
 
 _HEADER = """\
-# Couche du client de Glorfindel (P1) — les règles de CE déploiement.
-# Chargée par-dessus la base livrée (glorfindel/rules/azure/detection_rules.yaml), que
-# rien n'écrit plus : une mise à jour de Glorfindel remplace la base, jamais ce fichier.
-#   rules:    règles du client ; une règle du nom d'une règle de base la remplace (dit au
-#             chargement) ; `enabled: false` sous ce nom la désactive
-#   disable:  noms de règles de base à ne pas charger
-#   assets, monitoring_backends : comme dans la base, l'entrée du client gagne par nom
-#   base_sha256 (dans une règle recopiée d'une règle de base) : l'empreinte de la règle livrée
-#             copiée — quand elle change, la copie est écartée et la règle livrée charge (WL1)
-#   env_guids (dans une règle) : les variables EREGION_RULE_… de l'environnement de la watch
-#             dont la requête prend la valeur, un GUID, à la place de ${NOM} ; absente ou
-#             invalide, la règle est écartée et la règle livrée de son nom charge (CAN2)
-# Écrite par `glorfindel approve-rule`, la War Room et `glorfindel migrate-rules` ; éditable
-# à la main (un commentaire ne survit pas à la prochaine écriture : mettre une description).
+# Glorfindel client layer (P1) — rules for this deployment.
+# Loaded over the shipped base (glorfindel/rules/azure/detection_rules.yaml).
+# Glorfindel upgrades replace the shipped base and leave this file intact.
+#   rules:    client rules. A rule with the same name replaces the shipped rule
+#             (reported at load time). Use `enabled: false` to disable it.
+#   disable:  names of shipped rules to skip
+#   assets, monitoring_backends: same format as the base. The client entry wins by name.
+#   base_sha256 (for a copy of a shipped rule): fingerprint of the original rule.
+#             If it changes, the shipped rule loads in place of the copy (WL1).
+#   env_guids (in a rule): EREGION_RULE_… variables from the watch environment.
+#             The query replaces ${NAME} with the variable's GUID. If the variable
+#             is missing or invalid, the shipped rule of that name loads instead (CAN2).
+# Written by `glorfindel approve-rule`, the War Room and `glorfindel migrate-rules`.
+# You can edit this file by hand. Rewrites drop comments, so use a description.
 """
 
 
@@ -73,14 +73,14 @@ def read_client_layer(path: Path | None = None) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as exc:
-        raise ClientLayerError(f"couche du client illisible ({path}) : {exc}") from exc
+        raise ClientLayerError(f"unreadable client layer ({path}): {exc}") from exc
     if data is None:
         return {}
     if not isinstance(data, dict):
-        raise ClientLayerError(f"couche du client illisible ({path}) : pas un dictionnaire YAML")
+        raise ClientLayerError(f"unreadable client layer ({path}): expected a YAML mapping")
     for key in ("rules", "disable", "assets", "monitoring_backends"):
         if data.get(key) is not None and not isinstance(data[key], list):
-            raise ClientLayerError(f"couche du client illisible ({path}) : `{key}` n'est pas une liste")
+            raise ClientLayerError(f"unreadable client layer ({path}): `{key}` must be a list")
     return data
 
 
@@ -198,11 +198,10 @@ def migrate(from_path: str | Path, base_path: str | Path, dest: Path | None = No
                 moved[i] = _bound(r, backend)
                 report["converted"].append(f"{r['name']} → monitoring_backends: [{backend}], assets: [auto]")
             else:
-                why = (f"glorfindel-config.yaml illisible ({config_error})" if config_error else
-                       "aucun backend unique ne surveille son workspace (glorfindel-config.yaml, "
-                       "monitoring_backends)")
-                report["legacy"].append(f"{r['name']} : {why} — migrée telle quelle, "
-                                        "elle ne s'applique à aucune VM découverte")
+                why = (f"unreadable glorfindel-config.yaml ({config_error})" if config_error else
+                       "no unique backend monitors its workspace (`monitoring_backends` in `glorfindel-config.yaml`)")
+                report["legacy"].append(f"{r['name']}: {why} — migrated as is, "
+                                        "the rule applies to no discovered VM")
     report["overrides"] = [r["name"] for r in moved if r["name"] in base_rules]
     disable = [name for name in base_rules if name not in src_rules]
     extra = {}
@@ -240,7 +239,7 @@ def _read_layer_raw(path: Path) -> dict:
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as exc:
-        raise ClientLayerError(f"{path} : YAML illisible — {exc}") from exc
+        raise ClientLayerError(f"{path}: unreadable YAML — {exc}") from exc
     if data is not None and not isinstance(data, dict):
-        raise ClientLayerError(f"{path} : pas un fichier de règles (un dictionnaire YAML)")
+        raise ClientLayerError(f"{path}: expected a rules file (a YAML mapping)")
     return data or {}

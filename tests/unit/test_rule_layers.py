@@ -126,14 +126,14 @@ def test_an_unreadable_layer_leaves_the_proposal_pending_and_the_file_as_it_was(
     client_rules_path().parent.mkdir(parents=True, exist_ok=True)
     client_rules_path().write_text("rules: [unclosed\n")
     pid = _propose()
-    with pytest.raises(ValueError, match="illisible"):
+    with pytest.raises(ValueError, match="unreadable client layer"):
         approve(pid, base)
     assert client_rules_path().read_text() == "rules: [unclosed\n"
     assert [p["id"] for p in pending()] == [pid]
     # The watch still loads the base, and says why the layer is missing.
     cfg = load_config(base)
     assert set(_names(cfg)) == {"ssh-brute-force", "sudo-root"}
-    assert any("illisible" in n for n in cfg.notes)
+    assert any("unreadable client layer" in n for n in cfg.notes)
 
 
 # ── Loading: the client's layer over the base ─────────────────────────────────────
@@ -152,7 +152,7 @@ def test_a_client_rule_of_a_base_rule_name_wins_and_it_is_said(tmp_path, caplog,
     assert rules["ssh-brute-force"].layer == "client"
     assert rules["ssh-brute-force"].interval_s == 120 and "Invalid user" in rules["ssh-brute-force"].query
     assert [r.name for r in cfg.rules] == ["ssh-brute-force", "sudo-root"]     # in its place
-    said = "règle de base « ssh-brute-force » remplacée par celle de la couche du client"
+    said = "Shipped rule “ssh-brute-force” replaced by the client rule"
     assert said in cfg.notes and caplog.text.count(said) == 1
     caplog.clear()
     with caplog.at_level("WARNING", logger="glorfindel.detection_rules"):
@@ -170,7 +170,7 @@ def test_a_client_rule_can_disable_a_base_rule_by_name(tmp_path, how):
     client_rules_path().write_text(yaml.safe_dump(layer))
     cfg = load_config(base)
     assert set(_names(cfg)) == {"ssh-brute-force"}
-    assert "règle de base « sudo-root » désactivée par la couche du client" in cfg.notes
+    assert "Shipped rule “sudo-root” disabled by the client layer" in cfg.notes
 
 
 def test_disabling_a_name_that_is_no_base_rule_is_said(tmp_path):
@@ -180,7 +180,7 @@ def test_disabling_a_name_that_is_no_base_rule_is_said(tmp_path):
     client_rules_path().write_text("disable: [ssh-brute-forse]\n")
     cfg = load_config(base)
     assert set(_names(cfg)) == {"ssh-brute-force", "sudo-root"}
-    assert any("ssh-brute-forse" in n and "rien n'est désactivé" in n for n in cfg.notes)
+    assert any("ssh-brute-forse" in n and "no rule disabled" in n for n in cfg.notes)
 
 
 def test_a_bad_client_entry_is_skipped_and_said_the_others_load(tmp_path):
@@ -192,7 +192,7 @@ def test_a_bad_client_entry_is_skipped_and_said_the_others_load(tmp_path):
         "  - name: fine\n    assets: [auto]\n    query: Syslog\n")
     cfg = load_config(base)
     assert _names(cfg)["fine"].layer == "client" and "no-query" not in _names(cfg)
-    assert any("no-query" in n for n in cfg.notes) and any("pas de nom" in n for n in cfg.notes)
+    assert any("no-query" in n for n in cfg.notes) and any("has no name" in n for n in cfg.notes)
 
 
 def test_without_a_client_layer_nothing_changes(tmp_path):
@@ -219,14 +219,14 @@ def test_merge_layers_assets_and_backends_by_name():
          "monitoring_backends": [{"name": "law-2"}]})
     assert merged["assets"] == [{"name": "a", "resource_id": "y"}, {"name": "b"}]
     assert merged["monitoring_backends"] == [{"name": "law-2"}]
-    assert any("assets « a »" in n for n in notes)
+    assert any("assets “a”: the client entry replaces the shipped entry" in n for n in notes)
 
 
 def test_the_layer_written_keeps_the_query_as_lines_and_reads_back():
     rule = {"name": "multi", "assets": ["auto"], "query": "Syslog\n| where A == 1\n| project B\n"}
     assert rule_layers.write_client_rule(rule) == "added"
     text = client_rules_path().read_text()
-    assert text.startswith("# Couche du client de Glorfindel (P1)")
+    assert text.startswith("# Glorfindel client layer (P1)")
     assert "  query: |\n    Syslog\n    | where A == 1\n" in text
     assert rule_layers.read_client_layer()["rules"] == [rule]
     assert rule_layers.write_client_rule(rule) == "same"
@@ -302,7 +302,7 @@ def test_cli_rules_shows_each_rule_and_its_layer(tmp_path):
     res = _cli("rules", "--rules", str(base))
     assert res.exit_code == 0
     assert "mine" in res.output and "client" in res.output and "ssh-brute-force" in res.output
-    assert "sudo-root" in res.output and "désactivée" in res.output
+    assert "sudo-root" in res.output and "disabled by the client layer" in res.output
 
 
 def test_cli_migrate_rules(tmp_path):
@@ -335,11 +335,11 @@ def test_the_containers_mount_the_base_read_only_and_the_state_read_write():
 @pytest.mark.parametrize("layer, said", [
     ("rules:\n  - name: bad\n    interval_s: 30s\n    query: S\n", "interval_s"),
     ("rules:\n  - name: bad\n    expected_latency_s: soon\n    query: S\n", "expected_latency_s"),
-    ("rules:\n  - name: [x]\n    query: S\n", "pas de nom"),
+    ("rules:\n  - name: [x]\n    query: S\n", "has no name"),
     ("rules:\n  - name: bad\n    enabled: yes please\n    query: S\n", "enabled"),
     ("rules:\n  - name: bad\n    assets: vm-1\n    query: S\n", "assets"),
     ("rules:\n  - name: bad\n    query: [S]\n", "query"),
-    ("rules:\n  - name: bad\n    interval_s: 0\n    query: S\n", "positif"),
+    ("rules:\n  - name: bad\n    interval_s: 0\n    query: S\n", "must be a positive number of seconds"),
     ("assets:\n  - name: a1\n    monitoring_backends: law\n", "monitoring_backends"),
 ])
 def test_a_bad_client_entry_is_skipped_said_and_the_rest_loads(tmp_path, layer, said):
@@ -351,15 +351,15 @@ def test_a_bad_client_entry_is_skipped_said_and_the_rest_loads(tmp_path, layer, 
     cfg = load_config(base, glorfindel_cfg=_gcfg())
     names = _names(cfg)
     assert {"ssh-brute-force", "sudo-root", "fine"} <= set(names) and "bad" not in names
-    assert any(said in n and "ignorée" in n for n in cfg.notes), cfg.notes
+    assert any(said in n and "ignored" in n for n in cfg.notes), cfg.notes
 
 
 @pytest.mark.parametrize("layer, said", [
-    ("rules:\n  mine:\n    query: S\n", "`rules` n'est pas une liste"),
-    ("disable: sudo-root\n", "`disable` n'est pas une liste"),
-    ("- name: x\n", "n'est pas un dictionnaire"),
-    ("rule:\n  - name: x\n    query: S\n", "clé `rule` inconnue"),
-    ("disable: [[sudo-root]]\n", "n'est pas un nom de règle"),
+    ("rules:\n  mine:\n    query: S\n", "`rules` must be a list; ignoring it"),
+    ("disable: sudo-root\n", "`disable` must be a list; ignoring it"),
+    ("- name: x\n", "expected a YAML mapping"),
+    ("rule:\n  - name: x\n    query: S\n", "unknown key `rule` ignored"),
+    ("disable: [[sudo-root]]\n", "is not a rule name; ignoring it"),
 ])
 def test_a_layer_of_the_wrong_shape_is_said_and_the_base_loads(tmp_path, layer, said):
     base = tmp_path / "base.yaml"
@@ -395,7 +395,7 @@ def test_an_approved_rule_with_no_backend_says_it_detects_nothing(tmp_path):
     proposal = approve(_propose(), base)
     assert proposal["rule_bound"] is False
     cfg = load_config(base)
-    assert any("log-clearing" in n and "aucune VM" in n for n in cfg.notes), cfg.notes
+    assert any("log-clearing" in n and "applies to no discovered VM" in n for n in cfg.notes), cfg.notes
     res = _cli("approve-rule", _propose(rule_name="other"), "--rules", str(base))
     assert "applies to no" in res.output
 
@@ -418,7 +418,7 @@ def test_migrate_binds_a_rule_approved_before_p1_to_its_backend_or_says_it_canno
     assert report["converted"] == [] and "log-clearing" in report["legacy"][0]
     assert rule_layers.read_client_layer()["rules"][0]["workspace_id"] == WS
     res = _cli("migrate-rules", "--from", str(modified), "--base", str(base), "--dry-run")
-    assert "aucun backend unique" in res.output
+    assert "no unique backend monitors its workspace" in " ".join(res.output.split())
 
 
 @pytest.mark.parametrize("which", ["from", "base"])
@@ -429,7 +429,7 @@ def test_migrate_rules_says_an_unreadable_file_and_writes_nothing(tmp_path, whic
     modified.write_text(_pre_p1_approved(BASE_V1))
     (modified if which == "from" else base).write_text("rules: [unclosed\n")
     res = _cli("migrate-rules", "--from", str(modified), "--base", str(base))
-    assert res.exit_code == 1 and "YAML illisible" in res.output and "nothing written" in res.output
+    assert res.exit_code == 1 and "unreadable YAML" in res.output and "nothing written" in res.output
     assert not client_rules_path().exists()
 
 
@@ -456,7 +456,8 @@ def test_cli_rules_says_an_ignored_layer_not_an_absent_one(tmp_path):
     client_rules_path().parent.mkdir(parents=True, exist_ok=True)
     client_rules_path().write_text("- name: x\n")
     res = _cli("rules", "--rules", str(base))
-    assert "ignorée" in res.output and "(missing)" not in res.output
+    out = " ".join(res.output.split())
+    assert "ignored, using only the shipped base" in out and "(missing)" not in out
 
 
 def _base_with_a_bound_rule(tmp_path):
@@ -472,12 +473,12 @@ def test_an_approved_rule_of_another_workspace_is_not_bound_to_the_first_rules_b
     monkeypatch.setattr(config, "load_glorfindel_config", _gcfg)
     base = _base_with_a_bound_rule(tmp_path)
     proposal = approve(_propose(workspace_id="00000000-0000-0000-0000-0000000000c3"), base)
-    assert proposal["rule_bound"] is False and "ne surveille son workspace" in proposal["rule_unbound_reason"]
+    assert proposal["rule_bound"] is False and "monitors its workspace" in proposal["rule_unbound_reason"]
     assert "assets" not in rule_layers.read_client_layer()["rules"][0]
     res = _cli("approve-rule", _propose(rule_name="other", workspace_id="00000000-0000-0000-0000-0000000000c3"),
                "--rules", str(base))
     out = " ".join(res.output.split())
-    assert "Not bound" in out and "ne surveille son workspace" in out
+    assert "Not bound" in out and "monitors its workspace" in out
 
 
 def test_an_approved_rule_without_workspace_borrows_the_first_rules_backend(tmp_path, monkeypatch):
@@ -500,7 +501,8 @@ def test_migrate_rules_says_an_unreadable_config(tmp_path, monkeypatch):
     modified = tmp_path / "approved.yaml"
     modified.write_text(_pre_p1_approved(BASE_V1))
     res = _cli("migrate-rules", "--from", str(modified), "--base", str(base), "--dry-run")
-    assert "glorfindel-config.yaml illisible" in res.output and "aucun backend unique" not in res.output
+    assert "unreadable glorfindel-config.yaml (" in " ".join(res.output.split())
+    assert "no unique backend monitors its workspace" not in res.output
 
 
 @pytest.mark.parametrize("query,said", [
