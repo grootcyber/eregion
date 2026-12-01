@@ -587,7 +587,7 @@ def test_check_refuses_the_flag_without_the_keys_it_needs(tmp_path):
                                     f"EREGION_QUEUE_KEYS={console_pin},{bot_pin}")) == 0
     with pytest.raises(SystemExit) as exc:
         host_env.check(_host_env(tmp_path, "EREGION_ACTION_QUEUE=true"))
-    assert "« 1 » only" in str(exc.value)
+    assert "“1” only" in str(exc.value)
 
 
 def test_host_env_never_copies_this_workstations_queue(monkeypatch):

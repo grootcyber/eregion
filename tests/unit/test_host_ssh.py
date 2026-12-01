@@ -80,7 +80,7 @@ def test_a_host_presenting_another_key_is_refused_before_anything_runs(tmp_path)
     known = tmp_path / "kh"
     res, calls = _make(tmp_path, f"HOST_SSH_FINGERPRINT={fp}", f"HOST_KNOWN_HOSTS={known}", presented=other)
     assert res.returncode != 0 and calls == []
-    assert "n'a pas l'empreinte HOST_SSH_FINGERPRINT" in res.stderr and not known.exists()
+    assert "does not match HOST_SSH_FINGERPRINT" in res.stderr and not known.exists()
 
 
 def test_a_recorded_key_that_no_longer_has_the_fingerprint_refuses(tmp_path):
@@ -91,7 +91,7 @@ def test_a_recorded_key_that_no_longer_has_the_fingerprint_refuses(tmp_path):
     known.write_text(old + "\n")
     res, calls = _make(tmp_path, f"HOST_SSH_FINGERPRINT={fp_new}", f"HOST_KNOWN_HOSTS={known}", presented=new)
     assert res.returncode != 0 and calls == []
-    assert "VM reconstruite" in res.stderr and str(known) in res.stderr
+    assert "Was the VM rebuilt?" in res.stderr and str(known) in res.stderr
     assert known.read_text() == old + "\n"            # never rewritten in silence
 
 
@@ -102,7 +102,7 @@ def test_without_a_fingerprint_nothing_reaches_imladris_never_accept_new(tmp_pat
     line, _ = _key(tmp_path, "h0")
     res, calls = _make(tmp_path, presented=line)
     assert res.returncode != 0 and calls == []
-    assert "HOST_SSH_FINGERPRINT requis" in res.stderr and "jamais accept-new" in res.stderr
+    assert "HOST_SSH_FINGERPRINT is required" in res.stderr and "Never use accept-new" in res.stderr
     assert "make imladris-fingerprint" in res.stderr and IP not in res.stderr
     assert not (tmp_path / ".eregion" / "h0_known_hosts").exists()
 
@@ -138,7 +138,7 @@ def test_host_env_reaches_imladris_only_through_the_pinned_key(tmp_path):
     (work / ".venv" / "bin" / "python").write_text('#!/bin/sh\ncase "$1" in *host_config.py) cp "$2" "$3";; esac\nexit 0\n')
     (work / ".venv" / "bin" / "python").chmod(0o755)
     res, calls = _make(tmp_path, target="imladris-push", root=work)
-    assert res.returncode != 0 and calls == [] and "HOST_SSH_FINGERPRINT requis" in res.stderr
+    assert res.returncode != 0 and calls == [] and "HOST_SSH_FINGERPRINT is required" in res.stderr
     line, fp = _key(tmp_path, "h0")
     known = tmp_path / "kh"
     res, calls = _make(tmp_path, f"HOST_SSH_FINGERPRINT={fp}", f"HOST_KNOWN_HOSTS={known}", presented=line,
@@ -263,7 +263,7 @@ def test_without_a_fingerprint_no_bench_target_reaches_imladris(tmp_path, target
     nothing runs but the guards: the script never starts, no ssh, no keyscan, and the way to the key said."""
     res, calls = _bench(tmp_path, target, *BENCH_TARGETS[target])
     assert res.returncode != 0
-    assert "HOST_SSH_FINGERPRINT requis" in res.stderr and "make imladris-fingerprint" in res.stderr, res.stderr
+    assert "HOST_SSH_FINGERPRINT is required" in res.stderr and "make imladris-fingerprint" in res.stderr, res.stderr
     # make reads the addresses (terraform output), said in the Makefile; nothing else goes.
     assert [c for c in calls if c.split()[0] != "terraform" and not c.endswith("--guard-only")] == [], calls
 
@@ -394,7 +394,7 @@ def test_the_update_s_ssh_takes_the_pinned_key_alone(tmp_path):
 
 def test_the_update_without_its_fingerprint_sends_nothing(tmp_path):
     res, calls = _make_oro(tmp_path, "orodruin-update", presented="")
-    assert res.returncode != 0 and calls == [] and "ORO_SSH_FINGERPRINT requis" in res.stderr
+    assert res.returncode != 0 and calls == [] and "ORO_SSH_FINGERPRINT is required" in res.stderr
     assert _cosign_installs(tmp_path) == []                     # refused before cosign is even asked for
 
 
@@ -416,7 +416,7 @@ def test_cosign_s_install_is_the_pinned_one_an_environment_notwithstanding(tmp_p
 def test_orodruin_without_its_fingerprint_is_refused_never_accept_new(tmp_path):
     res, calls = _make_oro(tmp_path, "orodruin-check", presented="")
     assert res.returncode != 0 and calls == []
-    assert "ORO_SSH_FINGERPRINT requis" in res.stderr and "jamais accept-new" in res.stderr
+    assert "ORO_SSH_FINGERPRINT is required" in res.stderr and "Never use accept-new" in res.stderr
 
 
 def test_orodruin_presenting_another_key_is_refused_before_anything_runs(tmp_path):
@@ -425,7 +425,7 @@ def test_orodruin_presenting_another_key_is_refused_before_anything_runs(tmp_pat
     res, calls = _make_oro(tmp_path, "gothmog-run", f"ORO_SSH_FINGERPRINT={fp}",
                            f"ORO_KNOWN_HOSTS={tmp_path / 'okh'}", presented=other)
     assert res.returncode != 0 and calls == []
-    assert "n'a pas l'empreinte ORO_SSH_FINGERPRINT" in res.stderr
+    assert "does not match ORO_SSH_FINGERPRINT" in res.stderr
 
 
 def test_every_command_toward_orodruin_checks_its_key_first():

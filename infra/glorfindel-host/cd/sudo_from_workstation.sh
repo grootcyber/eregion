@@ -35,16 +35,16 @@ case "${1:-}" in
   uninstall) gesture='sudo bash .eregion-cd/install.sh --remove' ;;
   probe-enable)  gesture='sudo systemctl enable --now harness-probe.timer && systemctl list-timers harness-probe.timer --no-pager' ;;
   probe-disable) gesture='sudo systemctl disable --now harness-probe.timer' ;;
-  *) echo "✗ sudo_from_workstation.sh : enable, disable, uninstall, probe-enable ou probe-disable, pas « ${1:-} » : rien ne part vers Imladris" >&2
+  *) echo "✗ sudo_from_workstation.sh: expected enable, disable, uninstall, probe-enable or probe-disable, got “${1:-}”: nothing is sent to Imladris" >&2
      exit 2 ;;
 esac
 
 HOST_IP="${HOST_IP:-}"
-[ -n "$HOST_IP" ] || { echo "Pas de VM : make imladris-up d'abord"; exit 1; }
+[ -n "$HOST_IP" ] || { echo "No VM: run make imladris-up first"; exit 1; }
 target="imladris-cd-$1"
 case "$1" in probe-*) target="imladris-$1" ;; esac
-HOST_USER="${HOST_USER:?HOST_USER manque (make $target le passe)}"
-SSH_OPTS="${SSH_OPTS:?SSH_OPTS manque (make $target le passe : la clé épinglée d’Imladris)}"
+HOST_USER="${HOST_USER:?HOST_USER is missing (make $target supplies it)}"
+SSH_OPTS="${SSH_OPTS:?SSH_OPTS is missing (make $target supplies the pinned Imladris host key)}"
 bash "$(dirname "$0")/../ssh_opts.sh" check "$HOST_IP" "$HOST_USER" "$SSH_OPTS" || exit 1
 
 # shellcheck disable=SC2086  # SSH_OPTS: a word list, split as the Makefile split it

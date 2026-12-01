@@ -1668,8 +1668,8 @@ MUTANTS = [
      'curl -s -H "Authorization: Bearer $tok" "http://127.0.0.1:7007$1"'),
     ("M747", "status.sh traces its remote script: the token is printed (UI-1c)",
      "infra/glorfindel-host/status.sh",
-     'cd eregion || { echo "  ✗ dépôt absent"; exit 1; }\n',
-     'set -x; cd eregion || { echo "  ✗ dépôt absent"; exit 1; }\n'),
+     'cd eregion || { echo "  ✗ repository missing"; exit 1; }\n',
+     'set -x; cd eregion || { echo "  ✗ repository missing"; exit 1; }\n'),
     ("M748", "a new host's token is drawn under the former name (UI-1c)", "infra/glorfindel-host/host_env.py",
      "    out[TOKEN] = secrets.token_urlsafe(24)\n", "    out[LEGACY_TOKEN] = secrets.token_urlsafe(24)\n"),
     ("M749", "host_env.py --check refuses H0's host.env, under the former name (UI-1c)",
@@ -3135,7 +3135,7 @@ TESTS["M1002"] = "tests/unit/test_host_cd.py"
 # H1 after its review (28/10): the image to go back to outlives the switch (finding 1).
 MUTANTS += [
     ("M1003", "--activate prunes before the health: two refused candidates, and the image to go back to is gone (H1, review 1)",
-     DEPLOY, '    start\n    echo "✓ activé', '    start\n    prune "${pair% *}"\n    echo "✓ activé'),
+     DEPLOY, '    start\n    echo "✓ activated', '    start\n    prune "${pair% *}"\n    echo "✓ activated'),
     ("M1004", "a switch without an image to go back to: the rollback has nothing to retag (H1, review 1)", CD,
      "    raise Refused(f\"pas d'image {IMAGE}:{ref} pour revenir en arrière : rien n'a basculé\")\n", ""),
 ]
@@ -4176,12 +4176,12 @@ MUTANTS += [
     ("M1715", "--attest with --kinds or fewer than 3 runs pays a pass the CD refuses (H3, review)", "scripts/llm_smoke.py",
      "    if (args.attest or args.pass_out) and (kinds or runs < 3):\n", "    if False:\n"),
     ("M1716", "a reference that cannot import the code: the rule (separate the PRs) unsaid (H3, review)", _ATT,
-     '              "sépare les PR — le verrou d\'abord, attesté et déployé, puis le code qui s\'en sert.")',
+     '              "Use separate PRs. Attest and deploy the lock first, then submit the code that uses it.")',
      '              "")'),
     ("M1717", "the lock already the latest tag's: BASE=<the release before> unsaid (H3, review)", _ATT,
-     '        print(f"ce verrou est déjà celui de {tag} : si Imladris tourne sur une release d\'avant, donne "\n'
-     '              f"BASE=<la release d\'avant {tag}> ; sinon le CD n\'a rien à attester — rien lancé")',
-     '        print("rien lancé")'),
+     '        print(f"this lock already matches {tag}: if Imladris runs an earlier release, set "\n'
+     '              f"BASE=<the release before {tag}>. Otherwise the CD has nothing to attest. Nothing started")',
+     '        print("Nothing started")'),
 ]
 TESTS.update({f"M{n}": "tests/unit/test_host_cd.py" for n in range(1700, 1712)})
 TESTS.update({f"M{n}": _SMOKE_T for n in range(1712, 1718)})
@@ -4524,9 +4524,9 @@ MUTANTS += [
     ("M1659", "the provenance's subject name not read: another image's provenance accepted (CI3)", PIM,
      's.get("name") == reference(image) and ', ""),
     ("M1660", "cosign run without its pinned sha256 checked: an altered verifier trusted (CI3)", PIM,
-     "    if not cosign_ok(cosign):\n        raise Unverified(f\"cosign absent ou altéré ({cosign}) : il doit être "
+     "    if not cosign_ok(cosign):\n        raise Unverified(f\"cosign missing or modified ({cosign}): expected "
      "{COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…\")\n    ref = ",          # re-anchored (SEC19)
-     "    if False:\n        raise Unverified(f\"cosign absent ou altéré ({cosign}) : il doit être "
+     "    if False:\n        raise Unverified(f\"cosign missing or modified ({cosign}): expected "
      "{COSIGN_VERSION}, sha256 {COSIGN_SHA256[:12]}…\")\n    ref = "),
     ("M1661", "a downloaded cosign kept whatever its sha256 (CI3)", PIM,
      "    if hashlib.sha256(body).hexdigest() != COSIGN_SHA256:\n", "    if False:\n"),
@@ -4574,7 +4574,7 @@ MUTANTS += [
     ("M1696", "the CI's wait and the image's share one count (CI3, review)", CD,
      '        key = f"{tag} {name}"\n', "        key = tag\n"),       # re-anchored (H1c)
     ("M1697", "the registry's header quoted as it came, toward #deploy (SEC6, CI3, review)", PIM,
-     'shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "un en-tête illisible"', "shown = said"),
+     'shown = f"{said[:19]}…" if DIGEST_RE.fullmatch(said) else "an unreadable header"', "shown = said"),
     ("M1698", "~/.eregion-image left naming the old image when the new one fails (CI3, review)", "Makefile",
      "\t $(ORO_SSH) 'rm -f .eregion-image' || exit 1; \\\n", ""),
     ("M1699", "an image refused on Orodruin left there under its waiting tag (CI3, review)", "Makefile",
@@ -9122,8 +9122,8 @@ TESTS.update({"M2953": "tests/unit/test_host_ssh.py", "M2954": "tests/unit/test_
 # SEC14 (#420, V-22): the path that builds on H0 builds only a REF the operator names.
 MUTANTS += [
     ("M2955", "a deployment by hand without REF builds the latest tag it finds on H0 (V-22)",
-     "infra/glorfindel-host/deploy.sh", '  [ -n "$want" ] || die "REF exigée',
-     """  [ -n "$want" ] || want=$(git tag -l 'v*' --sort=-v:refname | head -1); true || die "REF exigée"""),
+     "infra/glorfindel-host/deploy.sh", '  [ -n "$want" ] || die "REF required',
+     """  [ -n "$want" ] || want=$(git tag -l 'v*' --sort=-v:refname | head -1); true || die "REF required"""),
 ]
 
 

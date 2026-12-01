@@ -219,7 +219,7 @@ exit 0
 # The two ssh of status.sh: deploy.sh --show (answered here), then the remote script, run in
 # the fake VM's home with its stdin.
 _FAKE_SSH = '''#!/bin/bash
-case "${@: -1}" in *--show*) cat > /dev/null; echo "  ✓ référence déployée : fake"; exit 0;; esac
+case "${@: -1}" in *--show*) cat > /dev/null; echo "  ✓ deployed reference: fake"; exit 0;; esac
 cd "$FAKE_VM_HOME" && exec bash -c "${@: -1}"
 '''
 
@@ -254,13 +254,13 @@ def test_status_reads_the_console_under_either_name_and_never_shows_the_token(tm
     out = res.stdout + res.stderr
     assert res.returncode == 0, out
     assert seen == ["accepted with-a-header", "accepted with-a-header"]
-    assert "⚠ à juger : 1" in out and "isolate_vm · ssh-brute-force · 2x" in out
-    assert "7 jours : 3 carte(s), 1 jugée(s)" in out
+    assert "⚠ to review: 1" in out and "isolate_vm · ssh-brute-force · 2x" in out
+    assert "7 days: 3 cards, 1 reviewed" in out
     # Never printed, never on a command line (ps shows those): only through curl's stdin.
     for t in (TOK_NEW, TOK_OLD):
         assert t not in out and t not in argv
     assert "War Room" not in out
-    assert "console  eregion-war-room" in out and "erreurs 24 h console" in out
+    assert "console  eregion-war-room" in out and "errors in 24 h console" in out
 
 
 @needs_make
@@ -268,13 +268,13 @@ def test_status_says_a_refused_token_and_a_missing_one(tmp_path):
     # The VM's .env holds a token the console does not take: said, not « pas de réponse ».
     res, argv, seen = _status(tmp_path, CASES["old (H0)"][0], console_token="fake-other")
     out = res.stdout + res.stderr
-    assert "✗ console : jeton refusé" in out and seen[0] == "refused with-a-header"
+    assert "✗ console: token rejected" in out and seen[0] == "refused with-a-header"
     assert TOK_OLD not in out and TOK_OLD not in argv
     # Neither name: said; the console is asked without a header (open on the VM's loopback).
     res, argv, seen = _status(tmp_path, CASES["neither"][0], console_token="")
     out = res.stdout + res.stderr
-    assert "⚠ console : aucun jeton dans .env" in out
-    assert seen == ["accepted ", "accepted "] and "⚠ à juger : 1" in out
+    assert "⚠ console: no token in .env" in out
+    assert seen == ["accepted ", "accepted "] and "⚠ to review: 1" in out
     assert "commented-out" not in argv
 
 
