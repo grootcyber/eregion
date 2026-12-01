@@ -673,7 +673,7 @@ def test_the_one_click_refuses_any_card_whose_source_said_no():
     carries a verdict `uncorroborated` is refused in one click; `pending` and `unknown` are not."""
     for kind in ("low_confidence", corroboration.PENDING_TYPE):
         card = {**_card(kind), "corroboration": {"status": "uncorroborated", "source": "flow_blobs"}}
-        assert "Non corroborée" in approval.approval_refusal(card, "vm-a3")
+        assert "Not corroborated" in approval.approval_refusal(card, "vm-a3")
         for status in ("pending", "unknown", "corroborated"):
             assert approval.approval_refusal({**card, "corroboration": {"status": status}}, "vm-a3") is None
 

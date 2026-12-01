@@ -771,7 +771,7 @@ def test_a_card_whose_proof_does_not_stand_is_never_replayed(breaker, clock, sai
     card = _held_card(7, proof=proof)
     conn = Drained()
     [out] = ab.replay_pass(conn, say=said.append)
-    assert out["outcome"] == "refused" and ("its proof does not stand" in out["why"] or "Non corroborée" in out["why"])
+    assert out["outcome"] == "refused" and ("its proof does not stand" in out["why"] or "Not corroborated" in out["why"])
     assert [c["id"] for c in _of(ab.HELD_TYPE)] == [card["id"]]
 
 
