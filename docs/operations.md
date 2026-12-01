@@ -2684,6 +2684,11 @@ allumée), `exclude_all: "false"` sortait la VM de toutes les règles (un texte 
     écrivent dans `assets.list` un fichier au nouveau format, dans `autonomy.assets` un fichier à l'ancien.
     Aucun ne migre en silence. Une limite : retirer le mode d'une entrée sans priorité la retire entière,
     sa `reason` avec elle, et l'inverse la réécrit sans sa raison (l'historique de CFG5 la gardera).
+  - **Carte « Essential priority lost outside the queue » (PRI2c)** : ouvrir les cartes de la watch
+    depuis le nœud Glorfindel, ou le fil `the watch` dans Discord. Vérifier le nom ou motif et les deux
+    niveaux dans `glorfindel-config.yaml`. Si la baisse était involontaire, rétablir `essential` et
+    vérifier la prochaine lecture. Si CFG5 a retenu la descente, `glorfindel config held` indique l’élément
+    à examiner avant de le confirmer. Un accusé de lecture ferme la carte.
   - **Imladris : le push lit les deux formats, et écrit celui que lit la release d'Imladris** (PRI2b,
     #1225 ; `infra/glorfindel-host/README.md`, « Un `make imladris-push` garde le mode de chaque VM ») :
     - **la garde de version** : le push lit, par la connexion ssh qu'il ouvre déjà, le label

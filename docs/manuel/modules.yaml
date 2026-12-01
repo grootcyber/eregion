@@ -1948,6 +1948,16 @@ briques:
     issue: 1225
     doc: docs/design/classification.md
 
+  - id: g-classification-loss
+    composant: glorfindel
+    poste: g-decider
+    nom: "The watch reports an essential priority lost outside the signed queue, at startup or on reread, with an informational card for each affected name or pattern"
+    etat: main
+    release: "0.7"
+    lots: [PRI2c]
+    issue: 1232
+    doc: docs/design/classification.md
+
   - id: g-classification-code
     composant: glorfindel
     poste: g-decider

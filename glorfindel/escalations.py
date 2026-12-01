@@ -19,6 +19,7 @@ LESSON_TYPE = "lesson_proposal"
 # CAL1 (#1323): the card of a lower confidence threshold the calibration holds for one action, to accept
 # (glorfindel/learned_threshold.py). Never a decision, never an action: nothing to judge, nothing to approve.
 THRESHOLD_TYPE = "threshold_proposal"
+ESSENTIAL_LOSS_TYPE = "essential_priority_lost"
 log = logging.getLogger(__name__)
 
 # SEC3 (V-10): the store has many writers — the watch's workers and its reassertion pass, the
@@ -313,6 +314,7 @@ _ESCALATION_LABELS = {
     "model_budget_tripped": "model's breaker tripped (the day's budget, or the provider's limit)",
     # LOGF1 (#1183): a table the rules read receives nothing past the threshold — once an episode, per table.
     "logs_silent": "logs silent (a table the rules read receives nothing any more)",
+    ESSENTIAL_LOSS_TYPE: "essential priority lost outside the queue",
     # DJA1 (#1307): the breaker of the actions (glorfindel/action_breaker.py) — a card it held, its alert.
     "action_breaker": "held: action breaker (beyond 5 isolations or blocks alone in 15 min)",
     "action_breaker_tripped": "action breaker tripped (the disruptive autonomy suspended on the whole fleet)",
@@ -336,6 +338,7 @@ _EXERCISE_BREAKER_LABEL = ("action breaker of the exercises tripped (the disrupt
 WATCH_TITLES = {
     "model_budget_tripped": "Model breaker tripped",
     "logs_silent": "Logs silent — a table the rules read receives nothing",
+    ESSENTIAL_LOSS_TYPE: "Essential priority lost outside the queue",
 }
 
 
@@ -536,6 +539,10 @@ def record(
         for i, line in enumerate(lines):
             e = _card_of(line)
             if e is None:
+                continue
+            if escalation_type == ESSENTIAL_LOSS_TYPE and e.get("escalation_type") == escalation_type:
+                if e.get("signal_id") == signal_id:
+                    return str(e["id"])  # Same transition retried after a failed state write.
                 continue
             if (
                 e.get("status") == "pending"
@@ -1147,6 +1154,7 @@ _NOT_DECISIONS = {"posture_gap", "orphan_rule", "quarantine_altered", "proposed_
                   "memory_fallback",
                   # LOGF1: the logs of a table gone silent — said, nothing decided.
                   "logs_silent",
+                  ESSENTIAL_LOSS_TYPE,
                   # PRT3: an exception proposed (accepted or refused, never judged), one broken — said.
                   gate_exceptions.PROPOSAL_TYPE, gate_exceptions.BROKEN_TYPE,
                   # DJA1: the breaker of the actions tripped — said; its held cards are decisions to judge.

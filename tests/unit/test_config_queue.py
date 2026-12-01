@@ -660,3 +660,18 @@ def test_each_refusal_of_a_request_of_the_configuration(case, code):
         except aq.Refused as r:
             got = r.code
     assert got == code
+
+
+def test_a_signed_unset_mode_can_remove_legacy_essential_without_an_outside_card(world):
+    from glorfindel import escalations
+
+    world["cfg"].write_text("""autonomy:
+  assets:
+    - {match: vm-db, mode: human_only, critical: true}
+""", encoding="utf-8")
+    config_applied.reconcile(say=world["said"].append)
+    receipt = _ask(world, "unset_mode", {"vm": "vm-db"})
+    assert receipt["state"] == "done"
+    assert config._parse_config(yaml.safe_load(world["cfg"].read_text())).autonomy.level_of("vm-db") == "standard"
+    assert not any(c["escalation_type"] == escalations.ESSENTIAL_LOSS_TYPE for c in escalations.all_escalations())
+    assert not any("Essential priority lost outside the queue" in text for text in world["said"])

@@ -31,6 +31,7 @@ READERS = frozenset({
     "glorfindel/model_budget.py",       # PRT2: the reserve of the essential VMs
     "glorfindel/decision_queue.py",     # PRT1's gate: the order between the VMs (PRI4)
     "glorfindel/relaxed.py",            # CFG3: the view « Relaxed »
+    "glorfindel/watch/priority_losses.py",  # PRI2c: report a lost essential level
     "glorfindel/watch/startup.py",      # the watch's start
     "eregion_console/api.py",           # the console
     "eregion_console/config_state.py",

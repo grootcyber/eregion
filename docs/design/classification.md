@@ -637,7 +637,7 @@ lit** :
   rien dire** la section `assets:` d'Imladris : ses modes retombent à `human_only` (le côté sûr), ses
   `essential` sont perdus. Le code d'avant ne peut pas être changé ; la parade est du côté d'Imladris :
   **la watch garde les niveaux qu'elle a lus en dernier** (un fichier de son état), et un `essential` qui
-  disparaît sans être passé par la file (CFG5) ou par la CLI est **dit** au démarrage et sur une carte
+  disparaît sans être passé par la file signée (CFG5) est **dit** au démarrage et sur une carte
   (« essential lost outside the queue: vm-db-prod »). Un relâchement fait hors de la file ne passe jamais
   en silence ; la migration, qui garde les niveaux, ne déclenche rien.
 
@@ -693,8 +693,16 @@ formats ensemble) et attend le même verdict : la watch refuse, le push rend la 
 - **le rapport** se lit sur la config écrite, comme la watch d'Imladris la lira, jamais sur ce que le
   push voulait ; en anglais (ENG1).
 
-Ce que la table du §10 range aussi sous PRI2b et que ce lot ne fait pas : la watch qui dit un
-`essential` perdu hors de la file (le poste d'avant PRI2b, ci-dessus) ; il reste à prendre.
+**PRI2c (#1232) est implémenté.** La réconciliation CFG5 lit le fichier au démarrage puis chaque minute.
+Sur une lecture valide, PRI2c compare par `level_of` les noms et motifs cités dans l'un ou l'autre état,
+sans tenir compte de la casse. Une entrée retirée peut hériter d'un motif. Une conversion à niveaux
+égaux ne déclenche rien. Le fichier `~/.glorfindel/asset_priorities.json` garde la version du format,
+l'heure et l'empreinte de la lecture ainsi que les priorités déclarées, avec `null` pour une entrée sans
+priorité. Un état absent ou illisible est annoncé et la lecture sert de nouvelle référence.
+
+La file CFG5 n'offre pas d'opération de priorité, mais `unset_mode` peut retirer une entrée
+`critical: true` de l'ancien format. Seule une écriture signée qui correspond aux deux empreintes du
+changement est écartée. La comparaison porte sur le fichier lu, même quand CFG5 retient son application.
 
 ### 5.6 Le retour arrière vers l'ancien format
 
@@ -858,6 +866,9 @@ Priorities: 2 essential (vm-db-prod, vm-erp-*) — their grave detections keep a
 ```
 - Les noms viennent de la config, échappés (`_outside`), vingt au plus, comme la ligne voisine.
 - Une config illisible le dit déjà (`startup.py:103-111`) : la ligne des niveaux n'est pas écrite.
+- PRI2c annonce chaque perte hors de la file, par exemple `Essential priority lost outside the queue for
+  'vm-db-prod': essential → standard.` La carte de la watch reprend la ligne et l'effet sur la réserve
+  des détections graves.
 
 ### 7.4 Le téléphone
 
@@ -1104,7 +1115,8 @@ préparation), **PRI5** (les notifications) et **PRI6** (l'enquête par niveau) 
 | Lot | Session | Ce qu'il touche | Taille | Jalon | Risques | Mutants |
 |---|---|---|---|---|---|---|
 | **PRI2a** — le format `assets:`, la lecture et la migration | Glorfindel | la section `assets:` lue strictement (§5.2) : `default_mode`, `allow_destructive`, `list` (`match`, `mode` et `priority` facultatifs, `reason`), une entrée vide ou en double refusée ; un seul modèle en mémoire ; `resolve` et `level_of` sur les seules entrées qui portent leur champ, l'entrée exacte puis le motif le plus long (§5.3, Q6) ; l'ancien format (`autonomy:`, `critical: true`) lu avec sa note, les deux formats ensemble refusés (§5.4) ; `glorfindel config migrate`, dans les deux sens (§5.4, §5.6) ; les écrivains qui gardent le format du fichier (le sélecteur de mode de la console, le défaut, la CLI) ; `is_critical` et `critical_count` sur `level_of`, les seaux gardés ; la garde de structure de PR1 et la propriété sur le verdict du budget ; CFG4 sur le modèle, `_critical` remplacée, `allow_destructive` lu sur le modèle, un motif changé classé « relâche », la migration neutre et son test, la garde des sections (constat 4) ; la vue « Relaxed » aux deux formats ; la note de migration au démarrage et dans `/api/config` ; les mutants de PRT2 ré-ancrés ; la doc : `configuration-console.md` (CFG1, CFG5 nomment partout `autonomy.assets`), `operations.md` (le format, la migration, `quiet` posé à la main sur Imladris, le retour arrière), `glorfindel.md` (« Modes d'autonomie par asset »), `raisonnement.md`, `fichiers-cles.md` | 3 j | 0.6.x | une migration qui change un mode (la propriété PR7 la tient) ; un écrivain oublié qui écrit l'ancien format dans un fichier migré | ~13 |
-| **PRI2b** — le push et la garde de version | Glorfindel (le push, côté Imladris) | `host_config.py` : `ASSET_KEYS` et `KNOWN_PRIORITIES` changés avec la watch, une config d'Imladris refusée entière inconnue, jamais un niveau plus bas, nom par nom, motifs compris (PR4), la garde de version (le format de la release d'Imladris), la migration d'Imladris au push, la conversion vers l'ancien format (§5.5, §5.6) ; la watch qui dit un `essential` perdu hors de la file ; le test des deux lecteurs et le test des mêmes verdicts ; la doc du push (`infra/glorfindel-host/README.md`) | 1,5 j | 0.6.x, avec PRI2a ou juste après, avant toute release qui lit `assets:` | un lecteur qui diverge : toutes les VM en `human_only` au push ; un retour arrière refusé tant que la section est là ; la release d'Imladris illisible (l'ancien format écrit, dit) | ~7 |
+| **PRI2b** — le push et la garde de version | Glorfindel (le push, côté Imladris) | `host_config.py` : `ASSET_KEYS` et `KNOWN_PRIORITIES` changés avec la watch, une config d'Imladris refusée entière inconnue, jamais un niveau plus bas, nom par nom, motifs compris (PR4), la garde de version (le format de la release d'Imladris), la migration d'Imladris au push, la conversion vers l'ancien format (§5.5, §5.6) ; le test des deux lecteurs et le test des mêmes verdicts ; la doc du push (`infra/glorfindel-host/README.md`) | 1,5 j | 0.6.x, avec PRI2a ou juste après, avant toute release qui lit `assets:` | un lecteur qui diverge : toutes les VM en `human_only` au push ; un retour arrière refusé tant que la section est là ; la release d'Imladris illisible (l'ancien format écrit, dit) | ~7 |
+| **PRI2c** — implémenté (#1232) | Glorfindel (la watch) | La watch dit un `essential` perdu hors de la file, dès le démarrage et à chaque relecture (§5.5, §7.3) | — | 0.7 | perte silencieuse au redémarrage, montée prise pour une perte, rafale sur état illisible, écriture signée prise pour une édition manuelle | 4 |
 | **CRT1** — l'affichage (repris) | Console, une ligne Glorfindel | la tuile (`ESSENTIAL · NON_DISRUPTIVE`), la page Config (la section « Priorities », la ligne des VM essentielles qui peuvent être isolées seules), le démarrage, le téléphone (§7) ; `/api/config` transmet le mode et la priorité de chaque entrée d'`assets.list` (ou de l'ancien format) et le niveau de chaque VM, les notes de PRI2, la réserve calculée par le budget | 1,5 j | 0.6.x, après PRI2 | une couleur d'alarme ; un chiffre recopié | M7771–M7780 (sa fiche, à refaire sur ce format) |
 | **PRI4** — l'ordre entre les VM dans la porte, pour les graves | Glorfindel | **un ordre entre les VM, que la porte n'a pas** (la première qui réessaie passe, `decision_queue.py:419-426`, `:707-709`) : un registre des graves et des critiques qui attendent une place, rangé par gravité, puis par niveau (`essential` d'abord, `standard` et `quiet` ensemble), puis par arrivée (§4.2) ; `docs/raisonnement.md` §2.5 mis à jour | 2 j | 0.6.x, après PRI2a | l'ordre touche le plafond de PRT1 (un critère de sa preuve : jamais plus de `MODEL_CALLS_PER_MIN`) ; une famine des graves de `standard` sous un flot d'`essential` ; si l'ordre ne vaut pas son coût, il part à PRT3 et PRI4 disparaît | ~4 |
 | **PRT3** — la porte qui trie, branchée sur la classe | Glorfindel | la classe comme ordre et comme budget seulement, jamais une raison d'écarter ou de garder une détection (§4.2) | (sa fiche) | 0.7 | — | (sa fiche) |
