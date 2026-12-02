@@ -188,6 +188,21 @@ services:
       EREGION_OPERATOR_OBJECT_ID: ${EREGION_OPERATOR_OBJECT_ID:-}
       EREGION_PROTECTED_IDENTITIES: ${EREGION_PROTECTED_IDENTITIES:-}
       EREGION_IDENTITY_EXECUTOR_CLIENT_ID: ${EREGION_IDENTITY_EXECUTOR_CLIENT_ID:-}
+      # IR1ca (#1491) : la liste never_target du tenant de test (eregion_core/never_target.py, of_tenant) —
+      # les object ids d'identity, du lecteur de la watch, de l'injecteur et du compte de la fenêtre B
+      # (la sortie dir_tenant_never_target d'infra/dir-tenant). Des ids, aucun secret ; vide, toute
+      # identité du tenant de test est refusée : chaque étape d'un plan, celle de l'humain.
+      EREGION_DIR_TENANT_NEVER_TARGET: ${EREGION_DIR_TENANT_NEVER_TARGET:-}
+      # IR1ci (#1495) : le lecteur de l'annuaire du tenant de test (son code : IR1cg ;
+      # docs/design/reponse-identite.md, §9.3, le pont 2) — l'application du lecteur (la sortie
+      # dir_tenant_watch_reader_client_id), le chemin de son certificat dans ce conteneur (monté ici
+      # seulement, en lecture seule, ci-dessous), et ses deux tenants, comparés : le tenant de test, où il
+      # lit, et le tenant réel, jamais lu par lui (le verrou 4). Vides : la carte du tenant de test reste
+      # « non lue », jamais inventée.
+      EREGION_DIR_READER_CLIENT_ID: ${EREGION_DIR_READER_CLIENT_ID:-}
+      EREGION_DIR_READER_CERTIFICATE: ${EREGION_DIR_READER_CERTIFICATE:-/root/.eregion/dir-reader/reader.pem}
+      EREGION_IDENTITY_TENANT_ID: ${EREGION_IDENTITY_TENANT_ID:-}
+      EREGION_TENANT_ID: ${EREGION_TENANT_ID:-}
       # CAN2 (#605) : l'appid du principal du canari azurerm, qu'une règle de la couche du client du
       # banc prend dans son environnement (env_guids) pour écarter le canari de
       # nsg-change-outside-glorfindel. Un id, aucun secret, jamais dans le dépôt ; vide ou pas un GUID,
@@ -278,6 +293,10 @@ services:
       # MEM2 (#1027) : la mémoire par clés (SQLite), quand l'interrupteur l'allume — montée ici
       # seulement : ce que le modèle lit de son passé, la watch seule l'écrit (glorfindel/memory_keys.py).
       - ${HOME}/.eregion/watch-memory:/root/.eregion/watch-memory
+      # IR1ci : le certificat du lecteur de l'annuaire du tenant de test (sa clé tirée sur l'hôte par
+      # make imladris-identity-certs, jamais ramenée), en lecture seule — monté ici seulement : ni la
+      # console, ni le bot, ni identity, ni les injecteurs.
+      - ${HOME}/.eregion/dir-reader:/root/.eregion/dir-reader:ro
       # CFG5 : en lecture seule par défaut ; en écriture avec EREGION_CONFIG_QUEUE=1 (EREGION_CONFIG_WATCH_MOUNT=rw) —
       # la watch seule l'écrit alors, sur place sous verrou (le fichier est monté seul : EBUSY).
       - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:${EREGION_CONFIG_WATCH_MOUNT:-ro}
@@ -440,7 +459,8 @@ services:
   # du bot (runs/console/restore, runs/bot/restore, en lecture seule), les vérifie, rejoue les gardes et
   # restaure sous son principal ; ni isolement, ni blocage, ni configuration. La watch ne restaure
   # jamais (SEC7). Il refuse de démarrer sans EREGION_RESTORE_QUEUE=1, sans sa paire entière, ou quand
-  # IMDS répond à son conteneur (la règle DOCKER-USER qui le coupe sur Imladris est FS1d). Jusqu'à TOT1
+  # IMDS répond à son conteneur (la règle DOCKER-USER qui le coupera sur Imladris vient d'IR1cj, #1502,
+  # pour le réseau notoken ; FS1d l'y placera). Jusqu'à TOT1
   # (#685), il refuse chaque demande : le code à usage unique de l'opérateur manque.
   restore:
     image: eregion-glorfindel
@@ -471,6 +491,72 @@ services:
       # Sa clé et son registre des nonces — monté ici seulement.
       - ${HOME}/.eregion/restore-executor:/root/.eregion/restore-executor
       - ${EREGION_CONFIG:-./glorfindel-config.yaml}:/app/glorfindel-config.yaml:ro
+    depends_on:
+      - watch
+
+  # IR1ci (#1495, docs/design/reponse-identite.md, §9.3) : l'exécuteur d'identité, `identity` (profil
+  # `identity` : make imladris-identity-start sur Imladris). Son code est IR1cf (glorfindel/identity_executor.py) ;
+  # ici, sa place. Il agit dans le tenant de test seul, par le certificat de son application (le pont 1,
+  # en écriture), sur une demande signée de la console (runs/console/identity, en lecture seule), la
+  # signature de l'opérateur à côté (IR1ch). Les verrous que ce service porte :
+  #   - le 2 : il ne joint que le réseau `notoken`, d'où le point de jeton de la VM (IMDS) sera coupé
+  #     sur Imladris par la règle DOCKER-USER de l'hôte (IR1cj, #1502 ; pas encore posée) — jamais le réseau
+  #     par défaut, jamais network_mode: host. D'ici là, rien ne le démarre tant que ce point ne se
+  #     tait pas depuis `notoken` : la sonde de make imladris-identity-start, et la garde de son entrée
+  #     (glorfindel/token_point.py, sa commande ci-dessous) ; IR1cf le refusera aussi, comme restore ;
+  #   - le 3 : aucun autre identifiant — ni x-env (AZURE_SUBSCRIPTION_ID, AZURE_WORKSPACE_ID…), ni
+  #     x-azure, ni aucune variable AZURE_* ou ARM_*, ni ~/.azure, ni la clé d'un autre service : son
+  #     certificat, monté chez lui seul (~/.eregion/identity), et rien d'autre ;
+  #   - le 4 : les deux tenants, comparés (eregion_core/identity_tenant.py, IR1cb).
+  # tests/unit/test_identity_place.py tient tout cela. Son interrupteur, EREGION_IDENTITY_QUEUE (« 1 »
+  # seulement, éteint par défaut, Q9.5) : la file d'actions allumée n'allume rien de l'identité.
+  identity:
+    image: eregion-glorfindel
+    container_name: ${EREGION_INSTANCE:-eregion}-identity
+    # The token point probed at the entry, whatever starts it (glorfindel/token_point.py): the executor runs
+    # only when the point is silent from here — never on a probe that errs, never when it answers.
+    command: python -m glorfindel.token_point guard python -m glorfindel.identity_executor /app/runs
+    # Never restarted by Docker by itself: a daemon or a host that restarts before the host's DOCKER-USER rule
+    # is laid again would bring it back, unprobed. Started by make imladris-identity-start alone (its probe),
+    # until IR1cj (#1502) lays the rule at the host's start and the restart can be revisited.
+    restart: "no"
+    profiles: ["identity"]
+    # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il n'écrit que
+    # runs/identity (ses reçus, son statut), ~/.eregion/identity (sa clé de reçus, son registre des
+    # nonces, l'état gardé pour le retour) et /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [notoken]
+    # Ses valeurs entre guillemets : le même rendu ; des lignes qui ne se confondent pas avec celles de la
+    # watch, que des mutants visent (scripts/mutants/NT1.py, IR1ci.py).
+    environment:
+      EREGION_IDENTITY_QUEUE: "${EREGION_IDENTITY_QUEUE:-}"
+      # Le tenant de test, où il agit ; le tenant réel, qu'il ne sert qu'à comparer ; l'abonnement du
+      # tenant de test (jamais AZURE_SUBSCRIPTION_ID) ; le groupe du workspace d'audit (IR1cb, §9.12).
+      EREGION_IDENTITY_TENANT_ID: "${EREGION_IDENTITY_TENANT_ID:-}"
+      EREGION_TENANT_ID: "${EREGION_TENANT_ID:-}"
+      EREGION_IDENTITY_SUBSCRIPTION_ID: "${EREGION_IDENTITY_SUBSCRIPTION_ID:-}"
+      EREGION_IDENTITY_RG: "${EREGION_IDENTITY_RG:-}"
+      # Son application dans le tenant de test (la sortie dir_tenant_identity_client_id), et le chemin,
+      # dans ce conteneur, de son certificat et de sa clé (tirés sur l'hôte, monté ci-dessous).
+      EREGION_IDENTITY_EXECUTOR_CLIENT_ID: "${EREGION_IDENTITY_EXECUTOR_CLIENT_ID:-}"
+      EREGION_IDENTITY_EXECUTOR_CERTIFICATE: "${EREGION_IDENTITY_EXECUTOR_CERTIFICATE:-/root/.eregion/identity/identity.pem}"
+      # Qui n'est jamais une cible : la liste du tenant réel et celle du tenant de test, la même que la watch.
+      EREGION_OPERATOR_OBJECT_ID: "${EREGION_OPERATOR_OBJECT_ID:-}"
+      EREGION_PROTECTED_IDENTITIES: "${EREGION_PROTECTED_IDENTITIES:-}"
+      EREGION_DIR_TENANT_NEVER_TARGET: "${EREGION_DIR_TENANT_NEVER_TARGET:-}"
+      # Les clés publiques épinglées : celle de la watch (sa proposition), celle de la console (sa demande).
+      # Celle de l'opérateur vient avec IR1ch, sous le nom qu'il fige.
+      EREGION_WATCH_KEY: "${EREGION_WATCH_KEY:-}"
+      EREGION_QUEUE_KEYS: "${EREGION_QUEUE_KEYS:-}"
+    volumes:
+      - ${EREGION_RUNS:-./runs}/console/identity:/app/runs/console/identity:ro
+      - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity
+      # Son certificat, sa clé de reçus, son registre, l'état gardé — monté ici seulement.
+      - ${HOME}/.eregion/identity:/root/.eregion/identity
     depends_on:
       - watch
 
@@ -549,3 +635,24 @@ services:
       - ${HOME}/.glorfindel/injectors:/root/.glorfindel:ro
     depends_on:
       - watch
+
+# IR1ci (#1495, docs/design/reponse-identite.md, §9.3, le verrou 2) : le réseau sans point de jeton. Un pont
+# à lui, son nom d'interface et son sous-réseau fixés, pour qu'une règle de l'hôte le vise et lui seul :
+#   iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
+# — le mécanisme du bac à sable d'Orodruin (infra/orodruin/main.tf, 172.30.250.0/24), écrit une fois :
+# FS1d y placera la console, le bot et restore. La sortie vers Graph, ARM et Log Analytics reste ouverte
+# (jamais `internal`). Sur Imladris, la règle sera posée par l'hôte, avec IR1cj (#1502, sous le CODEOWNERS ;
+# docs/operations.md, « L'exécuteur d'identité sur Imladris ») ; tant qu'elle manque, le point de jeton
+# répond depuis ce réseau, et make imladris-identity-start refuse de démarrer identity (une sonde ; IR1cf le
+# refusera aussi). Créé seulement quand un service qui le joint démarre (aujourd'hui : identity, sous son
+# profil). D'une seule instance : son nom et son sous-réseau sont fixes, deux instances d'Eregion sur un même
+# hôte (make team-start) ne peuvent pas démarrer chacune son identity.
+networks:
+  notoken:
+    name: eregion-notoken
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: eregion-notoken
+    ipam:
+      config:
+        - subnet: 172.30.251.0/24

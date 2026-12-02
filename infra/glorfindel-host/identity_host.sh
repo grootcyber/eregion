@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# IR1ci (#1495; docs/design/reponse-identite.md, §9.3 and §9.6, gestures 2 and 5): the identity executor and
+# the watch's directory reader on Imladris. Run ON Imladris, as the VM's user — never root, no sudo —, sent
+# from the workstation through the pinned SSH (make imladris-identity-certs, make imladris-identity-start:
+# `bash -s -- <command>` on its standard input, as deploy.sh is). Nothing here reaches Azure, Entra ID or a
+# model: the keys are drawn by openssl on the host, the executor started by docker compose.
+#
+#   certs [keep|rotate]   draw the two keys, each in its own directory, then print their PUBLIC parts only:
+#                           identity  ~/.eregion/identity/identity.pem    (mounted by the identity container alone)
+#                           reader    ~/.eregion/dir-reader/reader.pem    (mounted read-only by the watch alone)
+#                         Both places are checked before anything changes (no link from ~ down, directories
+#                         and files of this user, regular files). `keep` (the default) keeps a key already
+#                         drawn, put back to 0600, and prints its certificate again; `rotate` draws two new
+#                         keys, both, before either replaces its old one (the old one put back if the second
+#                         cannot be placed) — the application then refuses the old certificate until the new
+#                         public part is applied (make dir-tenant-plan, then make dir-tenant-apply).
+#   start                 the identity executor under its compose profile, on its network without the VM's
+#                         token point (docker-compose.yml, `notoken`). In order: one gesture at a time (a
+#                         lock); a running identity stopped, and seen stopped; the mounts as Compose resolves
+#                         them (EREGION_RUNS included), under ~ with no link at any level, made as the
+#                         operator; its key a regular file of this user, 0600; the image holding the
+#                         executor; its container created unstarted, the network's subnet read; the VM's token
+#                         point probed from a throwaway container on that network (glorfindel/token_point.py:
+#                         silent, or nothing starts — the host's DOCKER-USER rule is IR1cj's, #1502); then that
+#                         very container started. Any refusal leaves identity stopped.
+#
+# What it prints on its standard output is read by the workstation: for `certs`, one section per key, a
+# marker line `-----EREGION <name>-----` and that certificate, nothing else. Its messages go to stderr.
+# A key never leaves: `openssl x509` prints a certificate only; the workstation parses the answer strictly and
+# rewrites the certificates alone (infra/glorfindel-host/identity_certs.py) — what it can refuse, it refuses,
+# but only this side's construction keeps a key from travelling.
+set -euo pipefail
+umask 077
+
+# The certificate's life (dir-tenant reads its end from the certificate itself, IR1cc).
+DAYS=90
+EREGION_HOME="$HOME/.eregion"
+IDENTITY_DIR="$EREGION_HOME/identity"
+READER_DIR="$EREGION_HOME/dir-reader"
+LOCK="$EREGION_HOME/.identity.lock"
+SUBNET=172.30.251.0/24
+
+die() { echo "✗ $*" >&2; exit 1; }
+
+# A path under ~, every component of it below ~ that exists no link: what docker mounts, or openssl writes,
+# is then where it is named — never a link at runs/console, ~/.eregion or the last name.
+below_home() {
+  local p=$1 cur part
+  local -a parts
+  case "$p" in "$HOME"/*) ;; *) die "$p is not under $HOME: nothing done (IR1ci)." ;; esac
+  IFS=/ read -r -a parts <<< "${p#"$HOME"/}"
+  cur=$HOME
+  for part in "${parts[@]}"; do
+    case "$part" in ''|.|..) die "$p is not a plain path: nothing done (IR1ci)." ;; esac
+    cur=$cur/$part
+    [ ! -L "$cur" ] || die "$cur is a symbolic link: nothing done. Remove it by hand (IR1ci)."
+  done
+}
+
+# ~/.eregion: under ~, no link, this user's; made when missing. Then the lock: one gesture at a time.
+take_lock() {
+  below_home "$EREGION_HOME"
+  [ ! -e "$EREGION_HOME" ] || [ -d "$EREGION_HOME" ] || die "$EREGION_HOME is not a directory: nothing done (IR1ci)."
+  mkdir -p "$EREGION_HOME"
+  [ -O "$EREGION_HOME" ] || die "$EREGION_HOME is not owned by $(id -un): nothing done (IR1ci)."
+  command -v flock >/dev/null 2>&1 || die "flock is not installed on Imladris: nothing done."
+  [ ! -L "$LOCK" ] || die "$LOCK is a symbolic link: nothing done (IR1ci)."
+  exec 9>"$LOCK"
+  flock -n 9 || die "another gesture of identity runs on Imladris (the lock $LOCK): nothing done."
+}
+
+own_dir() {   # checked first by slot_check or below_home: made 0700 when missing
+  local d=$1
+  mkdir -p "$d"
+  [ -d "$d" ] && [ ! -L "$d" ] || die "$d is not a directory: nothing done (IR1ci)."
+  [ -O "$d" ] || die "$d is not owned by $(id -un) (made by Docker as root, before this gesture?): sudo chown -R \"\$(id -u):\$(id -g)\" $d, then retry (IR1ci)."
+  chmod 700 "$d"
+}
+
+# A file of key and certificate that openssl reads both ways.
+readable() { openssl x509 -in "$1" -noout 2>/dev/null && openssl pkey -in "$1" -noout 2>/dev/null; }
+
+# Before anything changes: the directory under ~ with no link, a directory of this user if it is there; the
+# key file, if there, a regular file of this user — and, kept, one openssl reads.
+slot_check() {   # <directory> <file> <keep|rotate>
+  local dir=$1 pem=$2 mode=$3
+  below_home "$dir"
+  if [ -e "$dir" ]; then
+    [ -d "$dir" ] || die "$dir is not a directory: nothing drawn (IR1ci)."
+    [ -O "$dir" ] || die "$dir is not owned by $(id -un) (made by Docker as root, before this gesture?): sudo chown -R \"\$(id -u):\$(id -g)\" $dir, then retry. Nothing drawn (IR1ci)."
+  fi
+  [ ! -L "$pem" ] || die "$pem is a symbolic link: nothing drawn (IR1ci)."
+  if [ -e "$pem" ]; then
+    [ -f "$pem" ] || die "$pem is not a regular file: nothing drawn (IR1ci)."
+    [ -O "$pem" ] || die "$pem is not owned by $(id -un): nothing drawn (IR1ci)."
+    [ "$mode" = rotate ] || readable "$pem" || die "$pem exists but openssl does not read a key and a certificate in it: nothing drawn. ROTATE=1 draws a new one (the application's certificate then changes)."
+  fi
+}
+
+# A new key and certificate in a draft directory beside the old one; prints the draft's path.
+draw_new() {   # <directory> <common name>
+  local dir=$1 cn=$2 tmp
+  tmp=$(mktemp -d "$dir/.draw.XXXXXX")
+  if ! openssl req -x509 -newkey rsa:3072 -nodes -days "$DAYS" -subj "/CN=$cn" \
+       -keyout "$tmp/key.pem" -out "$tmp/cert.pem" >/dev/null 2>&1; then
+    rm -rf "$tmp"
+    die "openssl could not draw the key for $cn: nothing changed."
+  fi
+  cat "$tmp/key.pem" "$tmp/cert.pem" > "$tmp/new.pem"
+  rm -f "$tmp/key.pem" "$tmp/cert.pem"
+  chmod 600 "$tmp/new.pem"
+  readable "$tmp/new.pem" || { rm -rf "$tmp"; die "the key drawn for $cn does not read back: nothing changed."; }
+  printf '%s\n' "$tmp"
+}
+
+certs() {
+  local mode=${1:-keep} pem_i="$IDENTITY_DIR/identity.pem" pem_r="$READER_DIR/reader.pem" new_i new_r
+  case "$mode" in keep|rotate) ;; *) die "certs: keep or rotate, not another word." ;; esac
+  command -v openssl >/dev/null 2>&1 || die "openssl is not installed on Imladris: nothing drawn."
+  take_lock
+  # Both places, before anything changes.
+  slot_check "$IDENTITY_DIR" "$pem_i" "$mode"
+  slot_check "$READER_DIR" "$pem_r" "$mode"
+  own_dir "$IDENTITY_DIR"
+  own_dir "$READER_DIR"
+  if [ "$mode" = keep ] && [ -e "$pem_i" ] && [ -e "$pem_r" ]; then
+    chmod 600 "$pem_i" "$pem_r"
+    echo "  ✓ identity, reader: their keys are kept (mode 600)" >&2
+  else
+    # Keep what is there for a key not drawn yet, draw the others: both drafts made before any replaces.
+    new_i="" new_r=""
+    if [ "$mode" = rotate ] || [ ! -e "$pem_i" ]; then new_i=$(draw_new "$IDENTITY_DIR" eregion-identity); fi
+    if [ "$mode" = rotate ] || [ ! -e "$pem_r" ]; then
+      new_r=$(draw_new "$READER_DIR" eregion-dir-reader) || { [ -z "$new_i" ] || rm -rf "$new_i"; exit 1; }
+    fi
+    if [ -n "$new_i" ]; then
+      [ ! -e "$pem_i" ] || cp -p "$pem_i" "$new_i/prev.pem"
+      mv -f "$new_i/new.pem" "$pem_i"
+    fi
+    if [ -n "$new_r" ] && ! mv -f "$new_r/new.pem" "$pem_r"; then
+      if [ -n "$new_i" ] && [ -e "$new_i/prev.pem" ]; then mv -f "$new_i/prev.pem" "$pem_i"; fi
+      rm -rf "$new_i" "$new_r"
+      die "the reader's new key could not be placed: identity's old key is put back, nothing changed."
+    fi
+    [ -z "$new_i" ] || rm -rf "$new_i"
+    [ -z "$new_r" ] || rm -rf "$new_r"
+    chmod 600 -- "$pem_i" "$pem_r"
+    echo "  ✓ new keys drawn on Imladris where there were none, or ROTATE=1 (mode 600, $DAYS days)" >&2
+  fi
+  echo "-----EREGION identity-----"
+  openssl x509 -in "$pem_i" -outform PEM
+  echo "-----EREGION reader-----"
+  openssl x509 -in "$pem_r" -outform PEM
+}
+
+# The mounts of identity as Compose resolves them (its .env, EREGION_RUNS…): exactly its three, the key
+# directory ~/.eregion/identity, two runs directories <root>/identity and <root>/console/identity, none in
+# another; its network notoken alone, its restart "no", no AZURE_* nor ARM_* variable. Prints the two runs
+# directories, one a line.
+resolved_runs() {
+  local cfg=$1
+  python3 - "$cfg" "$IDENTITY_DIR" "$EREGION_HOME" <<'PY'
+import json, os, sys
+cfg, key_dir, eregion = sys.argv[1], sys.argv[2], sys.argv[3]
+def no(why):
+    print(f"✗ identity as Compose resolves it: {why}: nothing started (IR1ci).", file=sys.stderr)
+    sys.exit(1)
+try:
+    svc = json.load(open(cfg, encoding="utf-8"))["services"]["identity"]
+except (OSError, ValueError, KeyError, TypeError):
+    no("its configuration does not read")
+vols = {v.get("target"): v for v in svc.get("volumes") or []}
+want = {"/app/runs/console/identity": True, "/app/runs/identity": False, "/root/.eregion/identity": False}
+if set(vols) != set(want):
+    no("its mounts are not its three")
+for target, ro in want.items():
+    v = vols[target]
+    if v.get("type") != "bind" or bool(v.get("read_only")) != ro or not os.path.isabs(v.get("source") or ""):
+        no(f"{target} is not a bind mount of its own")
+if vols["/root/.eregion/identity"]["source"] != key_dir:
+    no("its key directory is not ~/.eregion/identity")
+mine, console = vols["/app/runs/identity"]["source"], vols["/app/runs/console/identity"]["source"]
+root = os.path.dirname(mine)
+if os.path.basename(mine) != "identity" or console != os.path.join(root, "console", "identity"):
+    no("its runs directories are not <runs>/identity and <runs>/console/identity")
+for p in (mine, console):
+    if p == eregion or p.startswith(eregion + "/"):
+        no("a runs directory lies under ~/.eregion")
+if set(svc.get("networks") or {}) != {"notoken"} or svc.get("network_mode"):
+    no("its network is not notoken alone")
+if str(svc.get("restart", "")) != "no":
+    no("Docker would restart it by itself")
+if [k for k in (svc.get("environment") or {}) if k.startswith(("AZURE_", "ARM_"))]:
+    no("an AZURE_* or ARM_* variable reaches it")
+print(mine)
+print(console)
+PY
+}
+
+start() {
+  [ -f "$HOME/.eregion-host-ready" ] || die "Imladris is not ready (~/.eregion-host-ready missing): nothing started."
+  cd "$HOME/eregion" || die "~/eregion is missing: nothing started."
+  take_lock
+  # A running identity stopped first, and seen stopped: whatever refuses below leaves it so.
+  docker compose --profile identity stop identity >/dev/null \
+    || die "identity could not be stopped: nothing started — see docker compose ps."
+  [ -z "$(docker compose --profile identity ps -q --status running identity)" ] \
+    || die "identity still runs after its stop: nothing started — see docker compose ps."
+  # Its mounts, as Compose will mount them.
+  local cfg runs d
+  local -a dirs
+  cfg=$(mktemp)
+  docker compose --profile identity config --format json identity > "$cfg" \
+    || { rm -f "$cfg"; die "Compose does not render identity's configuration: nothing started."; }
+  runs=$(resolved_runs "$cfg") || { rm -f "$cfg"; exit 1; }
+  rm -f "$cfg"
+  mapfile -t dirs <<< "$runs"
+  [ "${#dirs[@]}" = 2 ] || die "identity's runs directories do not read: nothing started (IR1ci)."
+  for d in "${dirs[@]}"; do below_home "$d"; done
+  below_home "$IDENTITY_DIR"
+  for d in "${dirs[@]}"; do mkdir -p "$d"; below_home "$d"; [ -d "$d" ] && [ -O "$d" ] || die "$d is not a directory of $(id -un): nothing started (IR1ci)."; done
+  own_dir "$IDENTITY_DIR"
+  local pem="$IDENTITY_DIR/identity.pem"
+  [ -f "$pem" ] && [ ! -L "$pem" ] && [ -s "$pem" ] \
+    || die "no key for identity ($pem, a regular file): make imladris-identity-certs first, then the apply of window B (docs/operations.md, “L'exécuteur d'identité sur Imladris”). Nothing started."
+  [ -O "$pem" ] && [ "$(stat -c %a "$pem")" = 600 ] && readable "$pem" \
+    || die "$pem is not a key and certificate of $(id -un), mode 600: make imladris-identity-certs again. Nothing started."
+  # The image that runs here must hold the executor (IR1cf): otherwise its container would fail at its start.
+  docker run --rm --network none --entrypoint python eregion-glorfindel \
+    -c 'import importlib.util as u, sys; sys.exit(u.find_spec("glorfindel.identity_executor") is None or u.find_spec("glorfindel.token_point") is None)' \
+    || die "the image running on Imladris holds no identity executor (IR1cf, in a release after it): nothing started."
+  # Its container (and its network) created, not started; the network's subnet, the one the host's rule names.
+  docker compose --profile identity up --no-start --no-deps identity
+  [ "$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' eregion-notoken)" = "$SUBNET" ] \
+    || die "the network eregion-notoken is not $SUBNET: the host's rule would not cover it. Nothing started."
+  # The token point, probed from a throwaway container on that network: 0 silent, 3 reachable, 4 an error.
+  local rc=0
+  docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -m glorfindel.token_point probe || rc=$?
+  if [ "$rc" != 0 ]; then
+    docker compose --profile identity rm -f -s identity >/dev/null 2>&1 || true
+    [ "$rc" != 3 ] || die "the VM's token point (169.254.169.254) answers from the network eregion-notoken: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant: nothing started."
+    die "the probe of the token point from eregion-notoken gave no verdict of silence (exit $rc): nothing started."
+  fi
+  # That very container, started: its own guard probes again at its entry (glorfindel/token_point.py).
+  docker compose --profile identity start identity
+  echo "  ✓ identity started on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
+}
+
+case "${1:-}" in
+  certs) certs "${2:-keep}" ;;
+  start) start ;;
+  *) die "identity_host.sh: certs [keep|rotate], or start — not another word." ;;
+esac
