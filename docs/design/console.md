@@ -2292,7 +2292,7 @@ que la console n'a pas servi en fichier.
   autre site) ne prend que `encodeURIComponent` : un `javascript:` échappé en HTML en reste un. Un
   attribut s'écrit entre guillemets doubles ; `srcdoc` ne prend aucune valeur.
 - **`scripts/console_escaping.py` le vérifie** (`python scripts/console_escaping.py` : où, quoi, d'où).
-  Il suit une valeur en au plus `STEP_BUDGET` pas (20 000 ; l'arbre de la page en prend quelques centaines),
+  Il suit une valeur en au plus `STEP_BUDGET` pas (20 000 ; une valeur de la page en prend au plus quelques dizaines),
   puis la compte non échappée : une trouvaille, jamais un silence (ESC1, #1550 : un cycle suivi sans fin, sous M1088,
   avait fait tomber trois fois la machine de la porte de la 0.7.4).
   Il lit les scripts de chaque page et suit ce que peut contenir chaque `${…}` d'un gabarit HTML et

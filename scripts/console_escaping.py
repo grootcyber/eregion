@@ -51,8 +51,8 @@ _URL_ATTRS = ("href", "src", "action", "formaction", "xlink:href", "data")
 ALLOWED: dict[tuple[str, str], str] = {}
 
 _SAFE_GLOBALS = {"undefined", "NaN", "Infinity"}
-# ESC1: the steps the reader takes to follow one ${…} (or one value given to innerHTML). The page's
-# own tree takes some hundreds for a whole page; past this, a cycle the memo cannot hold (a result
+# ESC1: the steps the reader takes to follow one ${…} (or one value given to innerHTML). A value of the
+# page's own tree takes some tens at most (some hundreds for a whole page); past this, a cycle the memo cannot hold (a result
 # found while a cycle was open is never kept, _once) is followed over and over, the time and the memory
 # exponential (the release gate's machine killed on 02/12 by M1088, its args written raw). The reader
 # then stops and counts the value raw: a finding, never a silence.
@@ -61,6 +61,7 @@ STEP_BUDGET = 20_000
 
 class _GaveUp(Exception):
     """Too many steps for one value: followed no further (ESC1)."""
+
 # Calls whose result is a number, a boolean or a date's digits, whatever they are given.
 _SAFE_CALLS = {"Number", "parseInt", "parseFloat", "isNaN", "isFinite", "Boolean", "Date.now",
                "Array.isArray"}

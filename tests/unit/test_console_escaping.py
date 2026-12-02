@@ -456,3 +456,11 @@ def test_the_page_s_own_tree_stays_far_under_the_budget(monkeypatch):
     monkeypatch.setattr(ce, "STEP_BUDGET", ce.STEP_BUDGET // 20)
     for page in ce.PAGES:
         assert ce.Unit(page).findings() == [], page
+
+
+def test_the_budget_is_per_value_never_for_the_whole_page(monkeypatch):
+    """ESC1 (review): the steps count again for each value. A budget above any one value of the page (some
+    tens at most) but below the page's sum (some hundreds) finds nothing: a counter kept over the page
+    would give up on a clean value."""
+    monkeypatch.setattr(ce, "STEP_BUDGET", 100)
+    assert ce.Unit("glorfindel.html").findings() == []
