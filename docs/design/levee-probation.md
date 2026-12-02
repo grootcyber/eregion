@@ -55,7 +55,7 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >     (la retenue n'est alors pas écrite, la console dit une erreur sans sa raison ; à aligner avec LEV5) ; une
 >     retenue qui attend le verrou derrière un geste qui lève s'écrit après la levée et dit « held » (aucune
 >     levée de trop : le geste est passé avant ; le message est trompeur) ;
->   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris). Restent écrits :
+>   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris, anciennement H0). Restent écrits :
 >     T3-2, une isolation posée par un second hôte entre l'aperçu et le balayage de `reset --from-azure`, et
 >     deux NSG de même nom dans des groupes différents, que les libellés du balayage ne distinguent pas (la
 >     comparaison par l'ID ARM complet demande de changer les libellés du balayage : hors de ce lot) ; T3-3,
