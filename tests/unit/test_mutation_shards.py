@@ -40,6 +40,16 @@ def _no_model(monkeypatch):
     monkeypatch.setattr(mc, "prepare_embedding_model", lambda say=print: None)
 
 
+@pytest.fixture(autouse=True)
+def _empty_floor(monkeypatch, tmp_path_factory):
+    """The control floor (CTL1) empty here: these tests' control mutants are their own, never the
+    tree's, and tests/unit/test_control_floor.py holds the floor itself."""
+    path = tmp_path_factory.mktemp("floor") / "control.json"
+    path.write_text(json.dumps({"floor": {"examples": 1, "rounds": 1, "caught": 0, "mutants": []},
+                                "survivors": {}}), encoding="utf-8")
+    monkeypatch.setattr(mc, "FLOOR", path)
+
+
 def _mutants(n, prefix="X"):
     return [(f"{prefix}{i:03d}", f"bug {i}", "code.py", f"line {i}\n", f"LINE {i}\n") for i in range(n)]
 
@@ -418,10 +428,12 @@ def test_every_shard_there_every_mutant_once_none_survived(world, capsys):
     assert _total(results) == 0
     out = capsys.readouterr().out
     assert "mutants: 8/8 caught in every round" in out and "0 survived a round outside the known survivors" in out
-    assert "control: 4/4 caught in every round (said, not held)" in out and "✗" not in out
+    assert "control: 4/4 caught in every round" in out and "✗" not in out
+    assert "control floor: 0 mutants at 1 sequences, 1 rounds, held: none fell back" in out
 
 
-def test_the_control_set_is_said_never_held(world, capsys):
+def test_the_control_set_out_of_its_floor_is_said_never_held(world, capsys):
+    """Out of the floor (CTL1, empty here), a control mutant that survives is said, never red."""
     _, control, results = world
     _result(results / "control-1", "control-1", [_row(m, "SURVIVES") for m in control[0::2]], control=True,
             shard=1, shards=2)

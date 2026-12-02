@@ -133,7 +133,7 @@ python scripts/mutation_check.py [--examples 500 --rounds 2 --jobs 8]   # mesure
                           # mutation : 41 bugs réels réinjectés + les 6 d'O0 (M42–M47)
                           # + les 2 de DX1 (M48–M49, un mutant peut renommer un fichier : RENAME) ; chaque nuit
                           # (mutants.yml). scripts/check_paragraphs.py : rien de perdu dans un découpage.
-                          # --control : les 16 mutants du jeu de contrôle (jamais utilisés pour orienter la génération)
+                          # --control : les 32 du jeu de contrôle (jamais pour orienter la génération), plancher : CTL1
 ```
 
 ---
