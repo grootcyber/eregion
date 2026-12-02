@@ -6164,9 +6164,9 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   NGT1 lit les nuits après coup, range chaque rouge dans sa classe, ouvre ou commente l'issue d'un
   contre-exemple, et compte les classes d'une nuit à l'autre : trois nuits coupées de suite, comme du 18
   au 20/11, se voient comme telles, sans issue.
-- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Il a posé
-  lui-même (PR #1476) le patch qu'avait préparé NGT1, puis retiré du dépôt une fois appliqué (NGT1b) : un
-  job `issues` dans `invariants.yml`, après les deux machines (`needs: invariants`,
+- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Jonathan
+  a appliqué le patch préparé par NGT1 (PR #1476). NGT1b a retiré le patch du dépôt une fois appliqué.
+  Le patch ajoute le job `issues` dans `invariants.yml`, après les deux machines (`needs: invariants`,
   `!cancelled()`), sur un `schedule` ou un dispatch seulement, qui n'écrit que sur un `schedule` (un
   dispatch passe `--dry-run`). **Les droits que demande son jeton** : `contents: read` (son checkout, sans
   garder le jeton : `persist-credentials: false`), `actions: read` (les jobs et les journaux du run, les
