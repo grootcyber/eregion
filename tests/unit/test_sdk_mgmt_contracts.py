@@ -87,7 +87,7 @@ INVENTORY = {
     "network.public_ip_addresses.list_all": "discovery — the client's public IPs, what holds each (SEC2b)",
     "network.public_ip_prefixes.list_all": "discovery — the client's public prefixes (SEC2b)",
     "network.load_balancers.list_all": "discovery — the load balancers' private frontends (SEC2b)",
-    "compute.virtual_machines.instance_view": "recovery — power state, Run Command's word",
+    "compute.virtual_machines.instance_view": "recovery, rare — power state (recovery; DET1's measure, --live), Run Command's word",
     "compute.disks.get": "recovery — the OS disk's creation time",
     "compute.disks.list": "rare — card target",
     "compute.snapshots.list": "rare — card target",
