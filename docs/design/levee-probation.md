@@ -30,6 +30,34 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   probation. Le NSG que la levée rétablit et les IP publiques entrent dans la porte. Seule la dernière Run
 >   Command du principal qui restaure est excusée. Reste ouvert : la porte n'est pas relue au geste (seules
 >   les gardes locales le sont), et la confirmation dans la console liée à l'état de la porte (LEV5) ;
+> - **le tour 3 (02/12)** : une levée retenue au geste est une carte `release_hold` qui garde sa raison et
+>   ne s'approuve pas en un clic (action `review_recovery`), et la watch rejuge le job à sa passe suivante.
+>   Au geste, sous le verrou de la VM (`_vm_lock`, celui de toute écriture, isolements compris) : le
+>   verdict lu une fois, ses gardes et **la porte relues par la même règle** (droits, activité, zone ; une
+>   lecture de la porte, 10 à 40 GET d'ARM par levée) ; une divergence retient. La levée humaine s'engage
+>   sous le même verrou, sur l'isolement de son plan. `reset --from-azure` applique le plan typé montré
+>   (`lifts`), ou s'arrête. Le registre des coffres est sérialisé et jamais évincé ; une note qui échoue
+>   refuse un restore hors du coffre configuré ; un job que le coffre ne date pas est ambigu. La porte et
+>   la levée partagent le plan des origines (le tag compris). **Limites connues, écrites** :
+>   - une retenue écrite après la relecture faite sous le verrou, et avant l'appel réseau, n'est pas
+>     exclue : ses écritures ne prennent pas le verrou de la VM (une fenêtre de l'ordre de la levée) ;
+>   - C1 : une probation `pending` laissée par un arrêt entre la levée et sa confirmation n'est pas
+>     réconciliée activement : elle se lit comme une probation, et la levée suivante la confirme ; son
+>     échéance part de la préparation ; l'écriture n'est pas `fsync` ;
+>   - C2 : la porte choisit elle-même la Run Command de neutralisation (la dernière réussie du principal
+>     qui restaure), sans l'identifiant de l'opération que REC1b a prouvée ;
+>   - C3 : une levée humaine avant la marge du journal reste possible, en probation, la porte lue telle
+>     quelle et dite ; la reporter jusqu'à la marge relève de la confirmation de LEV5 ;
+>   - C4 : une détection non notée faute d'écriture n'est retenue qu'en mémoire du processus de la watch ;
+>   - C5 : une activité nouvelle d'un acteur sans droit ne relance pas le délai de la porte (elle ne
+>     l'ouvre pas) ;
+>   - C6 : la machine passe par `gesture`, le point d'entrée de production, mais pas par le graphe entier,
+>     et ne joue pas l'arrêt entre la préparation et la confirmation ;
+>   - B5 : un restore lancé d'un autre hôte, sur un coffre qui n'est pas celui de la configuration, n'est
+>     pas noté ici : la levée humaine y lit « aucun restore » ;
+>   - B6 : les cartes nues ou absentes des placements, que le balayage remet par le tag, ne sont pas lues
+>     par la porte ;
+>   - Codex 9 : la confirmation dans la console et le bot liée à l'état de la porte relève de LEV5 ;
 > - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
 >   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
 >   de son hôte, quand celle-ci tient l'isolement ;
