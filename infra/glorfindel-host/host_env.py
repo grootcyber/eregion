@@ -36,10 +36,20 @@ or a local analysis model (it does not read GLORFINDEL_LLM_BASE_URL), is said, n
 The never_target list (NT1, #583; eregion_core/never_target.py), which the watch reads to write
 an identity card's plan (IR1a): ids, no secret, copied from the operator's environment like the
 rest — each one's source a Terraform output, named in NEVER_TARGET, never read here. One empty,
-or an entry that is no object id, is said, by the writing and by `--check`, never refused: an
-unreadable list refuses every identity — each verb of a plan a human's step, closed, not a
-breakdown. What is said names the variable and its source, never a value; the executor's client
-id empty is said as information (ℹ): it stays empty as long as the executor is not enabled.
+or an entry that is no object id, is said, by the writing and by `--check`, never refused — with one
+exception since IR1ci: the identity executor's client id is also its own application, and one that is no
+GUID is refused by `identity_problems` (below). An unreadable list refuses every identity — each verb
+of a plan a human's step, closed, not a breakdown. What is said names the variable and its source, never a value; the executor's client
+id empty is said as information (ℹ): it stays empty as long as the executor is not enabled. Since IR1ci
+(#1495), the executor's application is the test tenant's (an output of infra/dir-tenant, read in window
+B), and the test tenant's own list (EREGION_DIR_TENANT_NEVER_TARGET, IR1ca) is copied the same way,
+said as information when empty.
+
+The identity executor's switch and environment (IR1ci; docs/operations.md, « L'exécuteur d'identité sur
+Imladris »): written in host.env by hand at gesture 5, never copied here. `--check` refuses a switch
+other than « 1 », an id that is no GUID (identity's, or the watch's reader's), and, with the switch, one of
+identity's variables empty or the two tenants the same (`identity_problems`) — the variable named, never
+its value.
 
 The azurerm canary's appid (CAN2, #605), EREGION_RULE_CANARY_APPID: the bench's copy of
 nsg-change-outside-glorfindel takes it from the watch's environment to set the canary's runs aside.
@@ -91,6 +101,8 @@ MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_A
 # source (a Terraform output, read by the operator into .envrc), and what its absence leaves.
 _ORODRUIN_OUT = "terraform -chdir=infra/orodruin output -raw"
 _HOST_OUT = "terraform -chdir=infra/glorfindel-host output -raw"
+# IR1ci (#1495): the test tenant's module, read in window B (IR1cc writes these outputs).
+_DIR_OUT = "terraform -chdir=infra/dir-tenant output -raw"
 NEVER_TARGET = {
     "EREGION_OPERATOR_OBJECT_ID": (
         f"{_ORODRUIN_OUT} operator_object_id",
@@ -99,12 +111,19 @@ NEVER_TARGET = {
         f"{_ORODRUIN_OUT} protected_identities, and the executor object ID ({_HOST_OUT} "
         "identity_executor_object_id), separated by commas",
         "the watch never_target list omits Orodruin and the watches: an identity plan could target them"),
+    # IR1cb, IR1ci: the identity executor's application in the tenant it acts in — the test tenant's.
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": (
-        f"{_HOST_OUT} identity_executor_client_id",
-        "the watch never_target list omits the identity executor (empty while identity_executor_enabled is off)"),
+        f"{_DIR_OUT} dir_tenant_identity_client_id, in window B",
+        "the watch never_target list omits the identity executor (empty while it is not applied in the test tenant)"),
+    # IR1ca (#1491): the test tenant's own list, beside the real tenant's (eregion_core/never_target.py, of_tenant).
+    "EREGION_DIR_TENANT_NEVER_TARGET": (
+        f"{_DIR_OUT} dir_tenant_never_target, in window B",
+        "every identity of the test tenant is refused: each step of a test tenant card's plan is a human's"),
 }
-# Its client id is empty as long as the executor is not enabled: said, never as a warning.
+# Empty as long as the identity executor is not applied in the test tenant: said, never as a warning.
 EXECUTOR = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"
+DIR_NEVER = "EREGION_DIR_TENANT_NEVER_TARGET"
+QUIET = (EXECUTOR, DIR_NEVER)
 # What a value written into host.env never holds (NT1 review, measured with `docker compose
 # config`): a line break adds a line — a variable of its own, which compose reads (the signed
 # queue switched on, its keys); a quote compose opens and never closes refuses the whole file, and
@@ -168,6 +187,41 @@ def queue_problems(env: dict) -> list[str]:
     pins, wrong = parse_pins(env.get(QUEUE_KEYS, ""))
     services = ("console", "bot") if env.get("DISCORD_BOT_TOKEN") else ("console",)
     return pin_problems(pins, wrong, services)
+
+
+# IR1ci (#1495): the identity executor's switch (Q9.5) and what it reads, held together by --check before the
+# push — never copied from the operator's environment: written in host.env by hand, at gesture 5
+# (docs/operations.md, « L'exécuteur d'identité sur Imladris »). Its contract refuses the same at its start
+# (eregion_core/identity_tenant.py, IR1cb): said here before the push, the variable named, never its value.
+IDENTITY_FLAG = "EREGION_IDENTITY_QUEUE"
+IDENTITY_IDS = ("EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID", "EREGION_IDENTITY_SUBSCRIPTION_ID",
+                EXECUTOR)
+IDENTITY_GROUP = "EREGION_IDENTITY_RG"
+# The watch's reader of the test tenant's directory (IR1cg): its application id, a GUID when set.
+READER = "EREGION_DIR_READER_CLIENT_ID"
+
+
+def identity_problems(env: dict) -> list[str]:
+    """IR1ci: what keeps identity, or the watch's reader, from reading their environment, said before the
+    push — a switch identity does not read (« 1 » only); an id that is no GUID (the reader's, or one of
+    identity's); with the switch, one of identity's variables empty, or the two tenants the same. Empty:
+    nothing to say."""
+    out = []
+    flag = env.get(IDENTITY_FLAG, "")
+    if flag not in ("", "1"):
+        out.append(f"{IDENTITY_FLAG} is not “1”: identity reads “1” only — anything else leaves it off")
+    for name in (*IDENTITY_IDS, READER):
+        value = env.get(name, "")
+        if value and not _GUID.fullmatch(value):
+            out.append(f"{name} is no object id (a GUID)")
+    if flag == "1":
+        out += [f"{IDENTITY_FLAG}=1 with {name} empty: identity stays passive"
+                for name in (*IDENTITY_IDS, IDENTITY_GROUP) if not env.get(name, "")]
+        tenant, real = (env.get(n, "").lower() for n in IDENTITY_IDS[:2])
+        if tenant and tenant == real:
+            out.append(f"{IDENTITY_IDS[0]} and {IDENTITY_IDS[1]} name the same tenant: the test tenant is never the "
+                       "real one, identity stays passive")
+    return out
 
 
 # CFG5 (#1319): the configuration asked through the queue, and the file's mounts that go with it
@@ -245,7 +299,7 @@ def never_target_warnings(environ: dict) -> list[str]:
                         "never_target list, so each action in an identity plan requires human execution. "
                         f"Source: {source}.")
         elif not got:
-            mark = "ℹ" if name == EXECUTOR else "⚠"
+            mark = "ℹ" if name in QUIET else "⚠"
             said.append(f"{mark} {name} is empty: {left}. Source: {source}.")
     return said
 
@@ -373,6 +427,14 @@ def model_value(value: str) -> str:
     return "" if v.startswith("#") else v
 
 
+def compose_value(value: str) -> str:
+    """IR1ci: a value of a host.env read by read_env, as Compose gives it to the container — one pair of quotes
+    removed, and nothing else: `KEY=" 1 "` is « 1 » with its blanks, which is not « 1 » (model_value would strip
+    them). A value that is only a comment (`KEY=   # note`) stays what Compose keeps, « # note »."""
+    quoted = len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'"
+    return value[1:-1] if quoted else value
+
+
 def token_name(env: dict) -> str:
     """The variable that carries the console's token: TOKEN when it is not empty, else
     LEGACY_TOKEN when it is not, else "". Not empty, not merely present: compose passes both,
@@ -441,6 +503,12 @@ def check(dst: str) -> int:
     if lacking:
         raise SystemExit(f"{dst}: the configuration's queue would not hold — " + "; ".join(lacking)
                          + " (docs/operations.md, CFG5).")
+    # IR1ci: identity's switch and its variables, as identity receives them.
+    lacking = identity_problems({k: compose_value(env.get(k, ""))
+                                 for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER)})
+    if lacking:
+        raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
+                         + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
     # NT1: the never_target list, as the watch receives it — said, never refused.
     for warning in never_target_warnings(never_target_read(env)):
         print(f"{dst}: {warning}", file=sys.stderr)

@@ -43,6 +43,8 @@ OWNERS = {
     "bot": {"bot"},
     # FS1g: the restore executor's receipts and its status — a writer of its own.
     "restore": {"restore"},
+    # IR1ci: the identity executor's receipts and its status — a writer of its own.
+    "identity": {"identity"},
 }
 RED = {"annatar", "gothmog", "ANNATAR_VOLS", "ORO_RUN", "ORO_RUN_GOTHMOG", "ORO_RUN_CONTRACT", "ORO_RUN_REQUEST"}
 # The Makefile's docker runs that mount runs/, by variable. ORO_MIGRATE mounts it whole, once.
@@ -103,10 +105,12 @@ def test_the_bot_mounts_the_watchs_receipts_only_read_only():
     status — read-only, and (SEC2b) its `network/`, the client's network the CLI it runs reads before a
     block, read-only too; nothing else; the watch mounts the bot's requests read-only; no other
     service mounts a subdirectory — but the restore executor (FS1g), the console's and the bot's
-    restore requests, read-only, and nothing else of their directories."""
+    restore requests, read-only, and nothing else of their directories; and the identity executor
+    (IR1ci), the console's identity requests, read-only, and nothing else of the console's."""
     assert _subdirs() == {"bot": [("glorfindel", "/queue", True), ("glorfindel", "/network", True),
                                   ("glorfindel", "/config", True)],   # CFG5: the configuration's state, read-only
-                          "restore": [("console", "/restore", True), ("bot", "/restore", True)]}
+                          "restore": [("console", "/restore", True), ("bot", "/restore", True)],
+                          "identity": [("console", "/identity", True)]}
     assert ("bot", True) in {(w, ro) for w, _, ro in _mounts()["watch"]}
     assert "${EREGION_RUNS:-./runs}/bot:/app/runs/bot" in COMPOSE["bot"]["volumes"]
 
@@ -137,6 +141,8 @@ def test_each_service_mounts_what_it_writes_and_reads():
             "bot": {("annatar", True), ("bot", False), ("glorfindel", True), ("restore", True)},
             # FS1g: the restore executor — its own receipts, the services' restore requests read-only.
             "restore": {("console", True), ("bot", True), ("restore", False)},
+            # IR1ci: the identity executor — its own receipts, the console's identity requests read-only.
+            "identity": {("console", True), ("identity", False)},
             "annatar": {("annatar", False), ("orodruin", False), ("verdicts", True)},
             "gothmog": {("gothmog", False), ("orodruin", False), ("verdicts", True)},
             "ANNATAR_VOLS": {("annatar", False), ("orodruin", False), ("verdicts", True)},
@@ -277,13 +283,22 @@ def test_a_writers_directory_that_is_a_link_is_never_made_nor_mounted(name, tmp_
     assert _shell(_variable(name), tmp_path).returncode == 0 and (tmp_path / "runs" / "annatar").is_dir()
 
 
+# IR1ci: the identity executor's directory is not named by deploy.sh yet (CODEOWNERS: Jonathan's PR,
+# docs/operations.md, « L'exécuteur d'identité sur Imladris »): the migration deploy.sh runs refuses it as
+# a link and makes it as the operator (runs_layout.unsafe, migrate), and make imladris-identity-start
+# checks it before identity starts (tests/unit/test_identity_place.py). Once deploy.sh names it, this goes.
+NOT_IN_DEPLOY_YET = {"identity"}
+
+
 def test_h0_refuses_a_writers_directory_that_is_a_link(tmp_path):
     """M3335: deploy.sh holds each writer's directory as a real one before anything starts, and
     stops the services before moving a former layout."""
     start = DEPLOY.split("\nstart() {", 1)[1].split("\n}", 1)[0]
     check = start.index('[ ! -L "$d" ]')
     assert check < start.index("python3 -m eregion_core.runs_layout migrate runs")
-    assert all(f"runs/{w}" in start for w in runs_layout.WRITERS)
+    assert all(f"runs/{w}" in start for w in runs_layout.WRITERS if w not in NOT_IN_DEPLOY_YET)
+    for w in NOT_IN_DEPLOY_YET:
+        assert w in runs_layout.WRITERS
     assert start.index("runs_layout pending runs") < start.index("migrate runs ||")
     assert "stop watch war-room bot" in start
 

@@ -610,8 +610,8 @@ DISCORD_ALLOWED_USERS=111,222       # M-3 : ids des utilisateurs qui peuvent cli
 DISCORD_ALLOWED_ROLES=333           # M-3 : ids des rôles autorisés ; les deux vides → tous les boutons refusent (fermé par défaut), refus journalisé
 EREGION_OPERATOR_OBJECT_ID=...      # NT1 : never_target (eregion_core/never_target.py), à la watch seule (plan d'identité, IR1a) ; recopiée dans host.env ; source : terraform -chdir=infra/orodruin output -raw operator_object_id ; vide → liste illisible, tout verbe une étape de l'humain
 EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_identities d'Orodruin, plus identity_executor_object_id d'Imladris (« L'exécuteur d'identité », geste 6)
-EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source : terraform -chdir=infra/glorfindel-host output -raw identity_executor_client_id (vide : exécuteur non activé)
-EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (sorties d'infra/dir-tenant, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Pas encore passée par docker-compose.yml ni host_env.py (IR1ci)
+EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source (IR1ci) : l'application d'identity dans le tenant de test, terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_client_id, en fenêtre B (vide : exécuteur non appliqué) ; à la watch et à identity
+EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (sorties d'infra/dir-tenant, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Passée à la watch et à identity par docker-compose.yml, copiée dans host.env par host_env.py (IR1ci) ; source : terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target, en fenêtre B
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -1821,6 +1821,142 @@ porte que les rôles au tenant, jamais un rôle borné à une unité ; le temps 
 possédé, contre le budget de 60 s et le plafond de 20 objets (IR1e). Les identifiants des rôles intégrés
 que le contrat épingle (`DIRECTORY_READERS`, `USER_ADMINISTRATOR`, `ATTRIBUTE_ASSIGNMENT_READER`,
 `REFUSED_ROLES`) sont ceux de « Microsoft Entra built-in roles » (relus le 05/11).
+
+### L'exécuteur d'identité sur Imladris (IR1ci, #1495)
+
+La place d'`identity`, l'exécuteur d'identité du tenant de test, et du lecteur de l'annuaire de la watch,
+sur Imladris ([`design/reponse-identite.md`](design/reponse-identite.md), §9.3 et §9.6, gestes 2 et 5).
+Le code d'`identity` est IR1cf, celui du lecteur IR1cg ; ici, leur place : le compose, le réseau, les
+montages, l'environnement, deux cibles `make`.
+
+**Ce que le compose pose** (`docker-compose.yml`, tenu par `tests/unit/test_identity_place.py`) :
+
+| | `identity` (conteneur `eregion-identity`) | le lecteur, dans la watch |
+|---|---|---|
+| Démarre | sous son profil, `identity`, jamais avec la watch et la console ; `make imladris-identity-start`, jamais relancé par Docker seul (`restart: "no"`), derrière la garde de la sonde | avec la watch |
+| Réseau | `notoken` seul : un pont à lui (`eregion-notoken`, `172.30.251.0/24`), jamais le réseau par défaut, jamais celui de l'hôte | le réseau de la watch (le point de jeton lui répond : c'est voulu, la watch lit le tenant réel par l'identité de la VM) |
+| Sa clé | `~/.eregion/identity/identity.pem`, monté par lui seul (`EREGION_IDENTITY_EXECUTOR_CERTIFICATE`, ce chemin par défaut) | `~/.eregion/dir-reader/reader.pem`, monté par la watch seule, en lecture seule (`EREGION_DIR_READER_CERTIFICATE`, ce chemin par défaut) |
+| Ses montages | `runs/console/identity/` en lecture seule (les demandes de la console, la signature de l'opérateur à côté) ; `runs/identity/` (ses reçus, son statut) ; `~/.eregion/identity/` | ceux de la watch, et `~/.eregion/dir-reader/` |
+| Son environnement | une liste fermée : son interrupteur `EREGION_IDENTITY_QUEUE` ; `EREGION_IDENTITY_TENANT_ID`, `EREGION_TENANT_ID`, `EREGION_IDENTITY_SUBSCRIPTION_ID`, `EREGION_IDENTITY_RG` (IR1cb) ; `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` et le chemin de son certificat ; les listes `never_target` (celle du tenant réel, et celle du tenant de test, `EREGION_DIR_TENANT_NEVER_TARGET`) ; les clés publiques de la watch, de la console et de l'opérateur (`EREGION_OPERATOR_KEY`, IR1ch). **Aucune variable `AZURE_*` ni `ARM_*`**, rien de `x-env`, ni `~/.azure`, ni `~/.glorfindel`, ni la clé d'un autre service | `EREGION_DIR_READER_CLIENT_ID`, le chemin de son certificat, `EREGION_IDENTITY_TENANT_ID` et `EREGION_TENANT_ID` (comparés), `EREGION_DIR_TENANT_NEVER_TARGET` (IR1ca) |
+
+La clé publique de l'opérateur, épinglée chez `identity` seul, est `EREGION_OPERATOR_KEY` : la ligne que
+`make operator-key` imprime sur le poste (IR1ch, « Le geste de l'opérateur pour un verbe lourd
+d'identité », ci-dessous).
+
+**Le réseau sans point de jeton : la règle de l'hôte.** Sur Imladris, le point de jeton de la VM
+(`169.254.169.254`) rend un jeton de l'identité managée, celle de la watch dans le tenant réel. Le réseau
+`notoken` **en sera coupé** par une règle de la chaîne `DOCKER-USER`, posée par l'hôte, comme le bac à
+sable d'Orodruin (`infra/orodruin/main.tf`) ; **elle n'est pas posée aujourd'hui** :
+
+```bash
+iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
+```
+
+Elle demande root : **ni le Makefile ni ce lot ne la posent**. Elle viendra d'**IR1cj** (#1502) : ce que
+le CD d'Imladris installe (`infra/glorfindel-host/cd/`, ou `deploy.sh`), sous le CODEOWNERS, un changement
+à part que Jonathan approuve (un service `systemd` qui la repose à chaque démarrage, après Docker, comme
+celui d'Orodruin). La même règle servira FS1d, qui placera la console, le bot et `restore` sur ce réseau,
+sans rien réécrire.
+
+**Tant qu'elle manque, rien ne démarre `identity`.** La sonde (`glorfindel/token_point.py`) ouvre une
+connexion vers `169.254.169.254:80` et rend l'un de trois verdicts : **silencieux** (le délai de 3 s est
+écoulé : le silence d'une règle DROP), **joignable** (la connexion s'ouvre, ou elle est refusée : quelque
+chose répond), **erreur** (toute autre erreur, immédiate : pas de route, `ENOBUFS`, un refus local — elle
+ne dit rien de la coupure). Seul « silencieux » laisse démarrer. Sa portée, dite : un point de jeton en
+panne le temps du délai se lirait aussi silencieux ; la preuve de la règle sur l'hôte (IR1cj) et le contrat
+de l'exécuteur à son démarrage (IR1cf) ferment ce cas. La sonde sert deux fois :
+- `make imladris-identity-start` la lance depuis un conteneur jetable sur `eregion-notoken`, avant de
+  démarrer `identity` ;
+- la commande du service est la garde de la sonde devant l'exécuteur (`python -m glorfindel.token_point
+  guard …`) : `identity` démarré autrement (un `docker compose up` à la main) refuse de même.
+
+Et Docker ne le relance jamais seul (`restart: "no"`) : un démon ou un hôte redémarré avant que la règle soit
+reposée le ramènerait sans sonde. Après un redémarrage d'Imladris, `make imladris-identity-start` de nouveau ;
+la politique se revoit quand IR1cj pose la règle au démarrage de l'hôte. IR1cf refusera aussi dans
+l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
+son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un même hôte
+(`make team-start`) ne peuvent pas démarrer chacune son `identity`.
+
+**Le SSH de ces deux cibles** est celui du tunnel : `imladris-known` avant tout envoi (sans
+`HOST_SSH_FINGERPRINT`, rien ne part), puis `ssh_opts.sh check` (l'adresse, l'utilisateur, la forme épinglée),
+et `ssh -F none … -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no` : le `known_hosts` dédié est la
+seule source de confiance. `ROTATE`, `IDENTITY_CERT_OUT` et `READER_CERT_OUT` passent par l'environnement,
+comme des données (`$(value …)`) : des espaces, des guillemets, un `$(…)` y sont inertes.
+
+**Le geste 2, les deux clés tirées sur Imladris** (fenêtre A, sur le poste ; n'attend pas la release) :
+
+```bash
+make imladris-identity-certs        # ROTATE=1 : deux clés neuves
+```
+
+Sur Imladris (`infra/glorfindel-host/identity_host.sh`, sous l'utilisateur de la VM, jamais root, un geste à
+la fois : un verrou), **les deux emplacements sont vérifiés avant tout changement** : aucun lien de `~` jusqu'à
+la clé (`~/.eregion` compris), des répertoires et des fichiers de l'utilisateur, des fichiers réguliers. Chaque
+clé est tirée par `openssl` (RSA 3072, un certificat de 90 jours) dans son répertoire, `0700`, le fichier
+`0600`. Une clé déjà tirée est gardée, remise en `0600`, son certificat renvoyé ; `ROTATE=1` tire les deux
+nouvelles **avant** qu'aucune ne remplace l'ancienne, et remet l'ancienne d'`identity` si celle du lecteur ne
+peut pas être posée (le certificat de l'application change : le geste 3 de nouveau). **S'ils appartiennent à
+root** (une release a recréé la watch avant ce geste : Docker a fait `~/.eregion/dir-reader` pour son
+montage, à root, tant qu'IR1cj ne le crée pas), depuis le shell de `make imladris-ssh` :
+`sudo chown -R "$(id -u):$(id -g)" ~/.eregion/dir-reader ~/.eregion/identity`, puis la cible de nouveau.
+
+**Seules les parties publiques reviennent.** La réponse est gardée en mémoire, jamais écrite avant d'être
+jugée (`infra/glorfindel-host/identity_certs.py`) : deux sections exactement, `identity` puis `reader`, un
+certificat chacune et rien d'autre — aucune ligne avant, entre ou après, aucun autre bloc. Chaque certificat
+est relu par `openssl` et réécrit tel qu'il l'imprime ; les deux sont jugés avant qu'aucun ne soit écrit ;
+leurs destinations doivent différer, ni lien ni répertoire : `~/eregion-secrets/identity.crt` et
+`~/eregion-secrets/dir-reader.crt` (`IDENTITY_CERT_OUT=`, `READER_CERT_OUT=` pour d'autres chemins), `0600`.
+Ce que le poste peut refuser, il le refuse ; ce qui empêche une clé de voyager, c'est Imladris, qui n'imprime
+que des certificats (`openssl x509`). **Ce qu'elle doit montrer** : deux lignes `✓ … its public part in …`,
+et aucune ligne `BEGIN` à l'écran.
+
+**Le geste 3**, en fenêtre B : ces deux parties publiques au module `infra/dir-tenant` (IR1cc), puis
+`make dir-tenant-plan`, relu, puis `make dir-tenant-apply`.
+
+**Le geste 5, après la release** qui porte IR1ca à IR1ci et IR1d, et son déploiement par le CD :
+
+1. dans `infra/glorfindel-host/host.env`, les lignes du bloc IR1ci de `host.env.example` : le tenant de
+   test et le tenant réel, l'abonnement et le groupe du tenant de test, l'application d'`identity` et
+   celle du lecteur (les sorties `dir_tenant_identity_client_id` et `dir_tenant_watch_reader_client_id`
+   d'`infra/dir-tenant`, lues en fenêtre B), la liste `EREGION_DIR_TENANT_NEVER_TARGET`, la clé publique
+   de l'opérateur (la ligne `EREGION_OPERATOR_KEY=ed25519:…` que `make operator-key` imprime sur le poste,
+   IR1ch, ci-dessous), puis `EREGION_IDENTITY_QUEUE=1`, sans blanc ni guillemets. Les chemins des
+   certificats : rien à écrire, le compose les connaît ;
+2. `make imladris-push` : `host_env.py --check` lit ces valeurs comme Compose les donne au conteneur
+   (`" 1 "` n'est pas `1`), et refuse un interrupteur autre que `1`, un id qui n'est pas un GUID, une clé
+   de l'opérateur qu'`identity` ne lirait pas, et, l'interrupteur posé, une des variables d'`identity`
+   vide (la clé de l'opérateur comprise) ou les deux tenants égaux — la variable nommée, jamais sa valeur ;
+3. **la watch recréée**, pour qu'elle prenne ses nouvelles variables (le lecteur, le tenant de test, la
+   liste `never_target` du tenant de test) : `make imladris-push` ne touche pas les conteneurs, et un
+   `restart` garde l'ancien environnement. Depuis le shell de `make imladris-ssh` :
+
+   ```bash
+   cd eregion && docker compose up -d --no-deps watch
+   docker exec eregion-watch sh -c 'test -n "$EREGION_DIR_READER_CLIENT_ID" && test -n "$EREGION_DIR_TENANT_NEVER_TARGET" && echo "reader and list: set"'
+   ```
+
+   Ce qu'il doit montrer : `Recreated` (ou `Started`) pour la watch, puis `reader and list: set` ;
+4. `make imladris-identity-start` : sur Imladris, un geste à la fois ; `identity` arrêté s'il tournait, et
+   vu arrêté ; ses montages tels que Compose les résout (`EREGION_RUNS` compris : exactement ses trois, sous
+   `~`, sans lien à aucun niveau, aucun sous `~/.eregion` hors sa clé), faits par l'utilisateur ; sa clé, un
+   fichier régulier de l'utilisateur, `0600`, lisible ; l'image qui tourne vérifiée (elle doit porter
+   l'exécuteur, IR1cf) ; son conteneur créé sans démarrer, le sous-réseau du réseau relu ; la sonde
+   (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce conteneur-là** démarré
+   (`docker compose --profile identity start identity`), sa garde d'entrée sondant de nouveau. Tout refus
+   laisse `identity` arrêté. Il lit son contrat, s'arme ou reste passif, et le dit dans
+   `docker compose logs identity`.
+
+**Ce qui reste à brancher, dans IR1cj (#1502, sous le CODEOWNERS)** :
+- la règle `DOCKER-USER` (ci-dessus), et sa preuve lisible sans root, comme celle d'Orodruin ;
+- `runs/identity` nommé par `deploy.sh` avec les autres répertoires d'écrivain ;
+- `~/.eregion/dir-reader` et `~/.eregion/identity` faits par `deploy.sh`, `0700`, au nom de l'utilisateur,
+  avant le démarrage de la watch : sinon une release qui recrée la watch avant le geste 2 laisse Docker
+  faire `~/.eregion/dir-reader` à root (le geste 2 le dit, et le geste pour le rendre, ci-dessus) ;
+- `identity` remis en marche à un redéploiement ou un redémarrage d'Imladris, par la même sonde :
+  aujourd'hui le CD ne démarre que la watch, la console et le bot ; après une release ou un redémarrage,
+  `make imladris-identity-start` de nouveau ;
+- le SSH isolé (`-F none`, aucun fichier d'hôtes global) dans `HOST_SSH` lui-même, pour toutes les cibles :
+  ces deux cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS.
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 
