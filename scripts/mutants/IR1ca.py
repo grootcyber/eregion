@@ -77,8 +77,9 @@ MUTANTS = [
     ("M9122", "a card written before IR1ca, its plan saying no tenant, is checked on the watch's Graph — a card "
               "of the test tenant kept across the upgrade included (IR1ca, Codex's review)",
      "glorfindel/identity_checks.py",
-     '    tenant = plan["tenant"] if "tenant" in plan else tenant_of_rule(card.get("rule_name"))\n',
-     '    tenant = plan.get("tenant", "")\n'),
+     '    if not isinstance(plan.get("tenant"), str):     # written before IR1ca: its tenant is not on the card\n'
+     '        return graph.NoGraph(LEGACY_UNKNOWN)\n    tenant = plan["tenant"]\n',
+     '    tenant = plan.get("tenant") or ""\n'),
     ("M9123", "the plan's check-first of IR1f judges a disabling on its principal's id alone: an application "
               "never_target lists by its object id or client id loses it — the disabling a default human's step "
               "(IR1ca, Codex's review)",
