@@ -1263,8 +1263,8 @@ ses étiquettes. La moitié d'ARM ne tient que s'il ne peut pas écrire celles d
 que Log Analytics Reader, et IR1cb le vérifie au démarrage (§9.4). Le groupe ne porte toujours que le
 workspace : des étiquettes ne sont pas une ressource (note du tenant, §5).
 
-**L'interrupteur (Q9.5).** `identity` a le sien : `EREGION_IDENTITY_QUEUE` (nom à figer dans
-IR1cd), éteint par défaut. Tant qu'il ne vaut pas `1`, `identity` refuse de démarrer et le dit,
+**L'interrupteur (Q9.5).** `identity` a le sien : `EREGION_IDENTITY_QUEUE` (figé par
+IR1cd, §9.14), éteint par défaut. Tant qu'il ne vaut pas `1`, `identity` refuse de démarrer et le dit,
 comme `restore` avec `EREGION_RESTORE_QUEUE` (`glorfindel/restore_executor.py:126-128`). La
 bascule d'`EREGION_ACTION_QUEUE` n'allume donc rien de l'identité. Jonathan l'allume au banc, au
 geste 5 (§9.6).
@@ -1639,3 +1639,88 @@ pour le banc ; chez un client, sa forme est à revoir avec le reste du §9.11, a
 
 Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091 et M9114–M9119
 (`scripts/mutants/IR1cb.py`).
+
+### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
+
+Le §9.13 est celui d'IR1ch (le geste de l'opérateur, #1503) ; IR1cd prend le suivant pour ne pas le croiser.
+IR1cd écrit la file, sur le modèle de celle du restore (`eregion_core/restore_queue.py`), et la proposition
+que la watch signe sur la carte. Rien n'agit encore : `identity` (IR1cf) la lira, la console (IR1ce) y
+déposera. Aucune réponse n'est un choix de produit : des noms, des formats et une durée, fixés dans le lot.
+
+**La proposition** (§3.2, point 2 ; §9.5, étape 4). Sur une carte `identity_change` dont le plan est celui du
+tenant de test, la watch signe une proposition **par verbe du plan que l'exécuteur peut faire**
+(`identity_queue.proposal_fields`) : un item `by: executor`, un verbe de la liste fermée, son poids dit, l'`id`
+d'objet de sa cible lu (un GUID), et ceux de son application quand le plan les porte. Elle la signe depuis le
+plan qu'elle vient d'écrire elle-même (l'argument d'`escalations.record`), jamais depuis une carte relue dans
+le magasin, qui a d'autres écrivains ; une autre carte n'en reçoit aucune, ni un autre processus (la console,
+le bot, la CLI n'ont pas sa clé). La carte les tient dans `identity_proposals`. Chacune :
+
+| Champ | Ce qu'il dit |
+|---|---|
+| `v`, `kind`, `plane` | `1`, `proposal`, `identity` : signés avec le reste. Le domaine est celui de la file d'actions (`eregion.action-queue/1`), mais ses champs ne sont pas ceux d'une proposition d'une VM : l'une ne se lit jamais comme l'autre |
+| `card`, `item` | la carte, et le numéro de l'item du plan |
+| `verb`, `weight` | le verbe et son poids, tels que le plan les dit (IR1ca) : `heavy`, la clé de l'opérateur ; `light`, un clic |
+| `tenant` | celui du plan : `dir_tenant`, le seul où un exécuteur agit pour la 1.0. Une carte du tenant de la watch (« ») n'a pas de proposition : aucun exécuteur ne la prendrait (§9.11) |
+| `target` | `type`, `id` (l'`id` d'objet du principal), `application`, `app_id`, `name` (au plus 200 caractères, montré, jamais un identifiant) |
+| `evidence` | `correlation_id` et `event_id` de la ligne du journal : ce qu'`identity` relira dans le workspace (§3.3, garde 6). Le plan porte désormais `event_id` |
+| `issued_at`, `seq`, `key`, `sig` | l'heure, le compteur et la signature de la watch (SEC19) |
+
+**La demande** (§9.5, étape 5). Un fichier, `runs/console/identity/<id>.json`, son `id` égal au nom (128 bits
+en hexadécimal), signé par la clé de la console (sa clé de la file d'actions, décision Q1 de FS1) sous son
+propre domaine, **`eregion.identity-request/1`** : jamais lu comme une demande d'action, de restore, ni comme
+l'approbation de l'opérateur (`eregion.identity-operator/1`). Ses champs, exactement : `v`, `kind`
+(`identity_request`), `id`, `service`, `by`, `verb`, `tenant`, `target` (l'`id` d'objet de la cible, un GUID),
+`card` (`id` et `proposal`, l'empreinte de la proposition), `issued_at`, `expires_at`, `key`, `sig` ; au plus
+4 Kio. Le verbe est celui de la proposition, **ou son retour** (`UNDO` : `entra_enable_principal` pour
+`entra_disable_principal`), demandé sur la même proposition ; le registre des exécutions d'IR1cf les compte
+à part (`consumed_key` : la proposition et le verbe), chacun une fois.
+
+**Sa vie : 15 minutes** (`MAX_LIFETIME_S = 900`), et non les 120 s de la file d'actions. L'opérateur doit avoir
+le temps d'ouvrir un terminal, de lire la demande montrée et de taper le nom (IR1ch) ; son approbation vit 5
+minutes à elle, à l'intérieur de celle-ci. Au-delà, la demande est refusée (`expired`) : la console redemande.
+
+**La vérification** (`identity_queue.verify`), de la moins chère à la plus chère, sans réseau : l'interrupteur
+d'abord, puis la lecture bornée, la forme, une signature, la clé épinglée pour ce répertoire
+(`EREGION_QUEUE_KEYS`, la copie d'`identity`), la signature tient, le service, l'heure (30 s d'écart, 15
+minutes de vie), le débit (6 par minute), le nonce, le verbe (liste fermée, et permis à ce service), les
+identifiants en ASCII. Puis `proposal_refusal` lie la demande à sa carte : la carte attend, c'est une carte
+d'identité, elle porte la proposition que la demande nomme par son empreinte, signée par la clé de la watch
+épinglée chez `identity`, pour cette carte, ce verbe ou son retour, cette cible et ce tenant, jamais exécutée.
+
+**Le registre des nonces** est celui d'`identity`, dans son répertoire (`~/.eregion/identity/seen.json`, le
+montage d'IR1ci) : `request:<id>` pour une demande, à côté d'`operator:<nonce>` pour une approbation (IR1ch).
+Il est écrit, durablement, avant que rien ne parte. `identity` vérifie la demande d'un verbe lourd une fois
+l'approbation de l'opérateur posée à côté : le nonce n'est pris qu'une fois. `waiting()` ne nomme que les
+demandes, jamais une approbation (`<id>.operator.json`).
+
+**L'interrupteur, `EREGION_IDENTITY_QUEUE`** (Q9.5), à `1` seulement, éteint par défaut. Éteint, la console ne
+dépose rien (`deposit`) et la vérification ne prend rien (`queue_off`), quelle que soit la signature. Ni
+`EREGION_ACTION_QUEUE`, ni `EREGION_RESTORE_QUEUE` n'allume rien de l'identité. `identity` refusera de
+démarrer sans lui (IR1cf).
+
+**Le bot montre, il n'agit pas** (décision Q5 du 05/11). Il ne peut demander aucun verbe d'identité
+(`SERVICE_VERBS["bot"]` est vide) : `deposit("bot", …)` refuse, et une demande signée par sa clé est
+refusée `verb_not_allowed`, un refus critique (une carte, décidée par le code, IR1cf). Aucun module du bot
+n'importe la file d'identité.
+
+**Les refus** : ceux de la file d'actions, quand le cas est le même (`malformed`, `unsigned`, `no_key_pinned`,
+`unknown_key`, `bad_signature`, `wrong_service`, `not_yet_valid`, `too_long`, `expired`, `replayed`,
+`seen_store_unavailable`, `unknown_verb`, `verb_not_allowed`, `rate_limited`, `proposal_missing`,
+`proposal_mismatch`, `proposal_consumed`, `card_not_pending`, `not_ascii`), `queue_off`, et les gardes
+d'`identity` du §3.3, dont les codes sont fixés ici pour qu'ils tiennent en une liste fermée (`not_enrolled`,
+`zone`, `never_target`, `operator_gesture_missing`, `evidence_mismatch`, `nothing_to_do`, `beyond_contract`).
+Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replayed`, `verb_not_allowed`,
+`never_target`, `evidence_mismatch`.
+
+**Ce qui reste à brancher** :
+- **IR1ci** (#1499) : `runs_layout` y nomme `console/identity` et le répertoire `runs/identity/` des reçus ;
+  la console a besoin d'`EREGION_IDENTITY_QUEUE` dans son environnement pour déposer (le compose ne le donne
+  qu'à `identity`) ;
+- **IR1cf** : `identity` lit la demande, attend l'approbation d'un verbe lourd, puis appelle `verify`,
+  `identity_operator.verify` sur les mêmes octets et `proposal_refusal` ; il signe ses reçus (domaine, chemin
+  et statut à fixer avec `runs/identity/`) et fait une carte d'un refus critique ;
+- **IR1ce** : un clic dépose la demande (`deposit("console", card_id=…, proposal=…, by=…)`), le retour d'un
+  clic (`verb="entra_enable_principal"`), puis la commande `make identity-act REQUEST=<id>`.
+
+Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
+un faux Graph du tenant de test) ; les mutants M9154–M9165 (`scripts/mutants/IR1cd.py`).

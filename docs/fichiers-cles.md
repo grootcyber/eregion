@@ -61,6 +61,13 @@ glorfindel/restore_executor.py  → FS1g (#1127) : l'exécuteur de restore, le s
                                    absent refuse tout ; jobs.start_restore sinon ; reçus signés dans runs/restore/ ;
                                    refuse de démarrer sans drapeau, sans paire, ou quand IMDS répond. Le dépôt de la
                                    console : eregion_console/restore_requests.py ; celui du bot : glorfindel/bot_restore.py
+eregion_core/identity_queue.py  → IR1cd (#1505) : la file d'identité, sur le modèle de restore_queue — la proposition
+                                   que la watch signe sur une carte d'identité du tenant de test (plane identity, sous
+                                   eregion.action-queue/1 ; glorfindel/identity_proposal.py, depuis son propre plan), la
+                                   demande de la console (runs/console/identity/<id>.json, eregion.identity-request/1,
+                                   15 min de vie), verify (l'interrupteur EREGION_IDENTITY_QUEUE d'abord), le registre
+                                   des nonces d'identity (~/.eregion/identity/seen.json, request:<id>), proposal_refusal ;
+                                   le bot ne demande aucun verbe. Lue par identity (IR1cf), déposée par la console (IR1ce)
 glorfindel/approval.py          → FS1b : les gardes d'un geste humain, un seul code pour la console et la watch —
                                    approval_refusal (l'âge : last_seen pour la console, l'issued_at signé pour la
                                    watch), address_refusal, scope_refusal, held_isolation/held_block(s), in_perimeter,
