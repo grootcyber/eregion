@@ -863,11 +863,14 @@ def no_graph(monkeypatch):
     """Microsoft Graph never read by a test (IR1a): the watch's reader is one that reads nothing
     and says why — the graph tests (dry_run=False) would otherwise ask the developer's real tenant
     for an identity card's plan. Tests that read a « Graph » hand in the fake one
-    (tests/unit/fake_graph.py)."""
+    (tests/unit/fake_graph.py). The test tenant's reader too (IR1cg): a developer's environment naming
+    it would otherwise read that tenant's Graph (tests/unit/test_dir_reader.py builds its own)."""
     if not GLORFINDEL:
         return
     from glorfindel.providers.azure import graph
     monkeypatch.setattr(graph, "default_reader", lambda: graph.NoGraph("tests : Graph jamais lu"))
+    monkeypatch.setattr(graph, "test_tenant_reader",
+                        lambda: graph.NoGraph("tests : Graph du tenant de test jamais lu (IR1cg)"))
 
 
 @pytest.fixture(autouse=True)

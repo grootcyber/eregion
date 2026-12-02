@@ -1938,3 +1938,46 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
 
 Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
 un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`scripts/mutants/IR1cd.py`).
+
+### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
+
+Le lecteur de la watch (§9.3, Q9.7), écrit dans `glorfindel/providers/azure/dir_reader.py`. Aucun choix de
+produit : des noms, et ce que « Application.Read.All seul » veut dire dans un jeton.
+
+- **Le nom de la classe.** `CertificateCredential` d'`azure.identity` (le §9.3 et le §9.7 le nomment
+  désormais ainsi ; `ClientCertificateCredential` est le nom des SDK d'autres langages, et
+  `identity_contract.py`, IR1b, le prend déjà). Le lecteur le prend avec le tenant de test, son client id
+  et le chemin de son certificat ; jamais `DefaultAzureCredential`.
+- **Ce que le SDK lit encore de l'environnement** (azure-identity 1.26, `MsalCredential`, lu dans son
+  code) : l'autorité, prise dans `AZURE_AUTHORITY_HOST` quand aucune n'est donnée — le lecteur l'épingle à
+  celle du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; un service de jetons
+  régional, pris dans `AZURE_REGIONAL_AUTHORITY_NAME`, sans argument pour le défaire — posée, le lecteur ne
+  demande aucun jeton, et le dit.
+- **Le tenant de la carte.** `dir_tenant` (`graph.TEST_TENANT`, le backend dédié d'IR1ca) et lui seul :
+  `graph.reader_for` rend le lecteur du tenant de test pour lui, celui de la watch pour « », aucun pour un
+  autre nom.
+- **Ses variables**, celles qu'IR1ci donne à la watch : `EREGION_DIR_READER_CLIENT_ID`,
+  `EREGION_DIR_READER_CERTIFICATE` (défaut `/root/.eregion/dir-reader/reader.pem`, le chemin que le compose
+  monte), et les deux tenants, lus par `identity_tenant.tenants` (IR1cb : les mêmes refus, sans
+  l'abonnement ni le groupe, que le lecteur ne lit pas). Non configuré : il ne lit rien, la raison dite.
+- **Son jeton, relu avant chaque lecture**, chaque page d'une liste comprise : jamais une décision gardée
+  d'un GET à l'autre. Celui d'une application (aucun `scp`, même vide), du tenant de test (`tid`), du
+  lecteur (un seul client id : `appid` en v1, `azp` en v2, celui que sa version nomme ; deux qui diffèrent,
+  refusé), dont `roles` ne porte qu'`Application.Read.All`, et dont `wids` ne
+  porte aucun rôle d'annuaire hors celui que toute application porte (`APP_DEFAULT_WIDS`, mesuré par
+  IDI1s). Sinon : « unreadable », la raison dite. À mesurer en IR1e : la forme du jeton d'application de
+  Graph (`appid`, `roles`, `wids`), comme pour `identity` (H-m).
+- **La pagination.** Le lecteur reprend `GraphReader.list`, et avec elle la fin d'une liste de PGN1 (#1501,
+  `eregion_core/next_link.py`) : un `@odata.nextLink` absent, `null` ou `""` finit la liste ; toute autre
+  valeur qui n'est pas un texte rend la lecture illisible, jamais « la fin ».
+- **Le principal disparu, sur le tenant de test.** Verify y vérifie l'acte : « held » sur `accountEnabled:
+  false` relu, rien de moins. Un 404 y est « unreadable », la raison dite : un principal supprimé se
+  restaure 30 jours (comme une application et ses identifiants, que `_federated_gone` lit déjà ainsi), et il
+  revient actif. Sur le tenant de la watch, la lecture d'IR1a reste : un objet disparu y est « held ».
+- **La carte écrite avant IR1ca.** Son plan ne dit pas son tenant, et rien d'autre sur elle ne le dit : le
+  backend de sa règle aujourd'hui n'est pas celui qu'elle avait (une règle passée d'un workspace à l'autre
+  sous le même nom). Verify ne lit Graph pour elle dans aucun tenant : « unreadable », la raison dite.
+  `dedicated_backends.tenant_of_rule`, qui la devinait, est retiré.
+
+Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
+les mutants M9197–M9208 et M9238–M9243 (`scripts/mutants/IR1cg.py`).

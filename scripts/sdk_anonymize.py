@@ -8,20 +8,28 @@ The same real, the same stand-in, across every file of a capture (`Anonymizer`):
   names, a property bag's « … Name » — → `<kind>-example-<n>` (a storage account `stexample<n>`), the
   shape of an ARM id kept; Azure's own names and Glorfindel's prefixes kept, what they embed replaced;
 - the marks Glorfindel's rule names and quarantine tags end with (hashes of a NIC's id) → the same
-  hashes of the stand-in id: the rule still names its NIC; any other 32 hex → `0…0<n>`;
+  hashes of the stand-in id, when the capture met the NIC: the rule still names its NIC; any other 32
+  hex → `0…0<n>`, the same real the same stand-in; a rule of Glorfindel whose VM and NIC the capture
+  did not meet (a NIC of another group) → its names replaced whole, `res-example-<n>` (SDK1c);
 - IPv4: private → 10.240.<n>.<last octet> (by /24), public → 192.0.2.0/24, 198.51.100.0/24,
   203.0.113.0/24, also dashed in a block's name; IPv6 → 2001:db8::<n> (the documentation range);
   Azure's platform addresses kept; MACs → 00-00-5E-00-53-<n>; e-mail addresses → example.org;
 - a domain outside Azure's → `domain-example-<n>.example.org`, whole (under Azure's suffixes, its
   first label);
-- a tag's key that is not Glorfindel's or Eregion's → `tag-example-<n>`, its value a stand-in text;
+- a tag's key that is not Glorfindel's (`glorfindel-orig-<mark>`, its mark replaced) nor one of
+  Eregion's the repository writes (`KEPT_TAG_KEYS`) → `tag-example-<n>`; every tag's value a stand-in
+  text, unless a word that names no one (`SAFE_TAG_VALUES`) or an ARM id whole (anonymized) — an id
+  beside other words is free text (SDK1c);
 - free text (a description, an error's words, a task's details) → a stand-in text unless Azure's or
-  Glorfindel's own; a secret — a key that says key, token, secret, password or SAS, an SSH key, user
-  data, a SAS signature — → a stand-in.
+  Glorfindel's own; a secret — a key that says key, token, secret, password or SAS, an SSH key
+  (`keyData`), user or custom data, a CustomScript extension's `script` (its long base64), a SAS
+  signature — → a stand-in. A long base64 or an SSH key under any other key is not replaced: refused.
 
 Then a check, before anything is written: no real value met may remain (`leaked`), and every GUID,
 address, MAC, e-mail, host, domain, ARM name, 32 hex in the output must be a stand-in's form, with no
 JWT, long base64, SSH key, SAS signature or secret left (`structural`, which `check` runs on a folder).
+A 32 hex passes only as a stand-in or as the mark of a stand-in NIC's id met in the same capture —
+any of its files, a rule's NSG rarely lists the NIC it names (SDK1c).
 
 **Its limit**: a word of free text no id, no key and no form names — a person's name, a server's, in
 a text Azure writes under a key not listed here — cannot be told from any other word. The maintainer's
@@ -96,13 +104,21 @@ KINDS = {
 FIXED_TYPES = frozenset({"defaultsecurityrules", "backupfabrics", "backupjobs", "recoverypoints"})
 COMPOSITE_TYPES = frozenset({"protectioncontainers", "protecteditems"})
 OUR_PREFIXES = ("glorfindel-", "nsg-glorfindel-quarantine")
-# Tags whose key and value are Glorfindel's or Eregion's own words: kept (an id in them anonymized).
-OUR_TAG_KEYS = ("managed-by", "glorfindel-", "eregion-", "always-on")
-SAFE_TAG_VALUES = frozenset({"glorfindel", "true", "false", "bench", "twin", "production", "eregion"})
+# Tag keys kept: Glorfindel's — `glorfindel-orig-<mark>` only, 32 hex or the 12 an earlier version wrote
+# (glorfindel/providers/azure/quarantine_origin.py), the mark replaced — and the closed list of Eregion's
+# the repository writes, public (infra/terraform/locals.tf, infra/canary/) — any other key a stand-in. A
+# kept key's value is replaced all the same, unless a word that names no one or an ARM id whole (SDK1c).
+OUR_TAG_KEY = re.compile(r"glorfindel-orig-(?:[0-9a-f]{32}|[0-9a-f]{12})")
+KEPT_TAG_KEYS = frozenset({"managed-by", "eregion", "eregion-target", "eregion-zone", "annatar-test", "always-on",
+                           "canary-run"})
+SAFE_TAG_VALUES = frozenset({"glorfindel", "true", "false", "bench", "twin", "production", "eregion", "none"})
 # A key that says it holds a secret: its text value a stand-in, whatever it is.
 SECRET_WORDS = ("key", "token", "secret", "password", "sas")
 SECRET_STAND_INS = frozenset({"stand-in", "ssh-rsa AAAAstand-in", "c3RhbmQtaW4=", ""})
-STAND_IN_FOR = {"keydata": "ssh-rsa AAAAstand-in", "userdata": "c3RhbmQtaW4=", "customdata": "c3RhbmQtaW4="}
+# Known fields that hold an SSH key or a long base64 (a VM's, a CustomScript extension's `script`): replaced
+# whole; the same forms anywhere else stay refused by the check (SDK1c).
+STAND_IN_FOR = {"keydata": "ssh-rsa AAAAstand-in", "userdata": "c3RhbmQtaW4=", "customdata": "c3RhbmQtaW4=",
+                "script": "c3RhbmQtaW4="}
 # Keys whose value names someone or something: a stand-in of this kind.
 NAMED_BY_KEY = {"adminusername": "user", "computername": "host", "fqdn": "host", "domainnamelabel": "host",
                 "reversefqdn": "host", "internalfqdn": "host", "hostname": "host", "entityfriendlyname": "vm",
@@ -115,6 +131,14 @@ AZURE_TEXTS = frozenset({
     "Allow inbound traffic from all VMs in VNET", "Allow inbound traffic from azure load balancer",
     "Deny all inbound traffic", "Allow outbound traffic from all VMs to all VMs in VNET",
     "Allow outbound traffic from all VMs to Internet", "Deny all outbound traffic"})
+
+
+# Glorfindel's rule names that end with a NIC's mark (docs/azure.md, `_nic_mark`): `glorfindel-iso-<vm>-<nic>-
+# <mark>`, `glorfindel-block-<address dashed>-<vm>-<nic>-<mark>`, their second `…-b-<mark>`, a name cut
+# keeping the mark — what lies between the prefix and the mark is someone's names (SDK1c).
+OUR_RULE = re.compile(r"(?<![A-Za-z0-9-])(glorfindel-(?:iso|block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?))-"
+                      r"([A-Za-z0-9][A-Za-z0-9_.-]*?)(-b)?-([0-9a-fA-F]{32})(?![0-9a-fA-F])", re.IGNORECASE)
+STAND_INS = re.compile(r"(?:[a-z]+-example-\d+|stexample\d+)(?:-(?:[a-z]+-example-\d+|stexample\d+))*")
 
 
 class Leak(RuntimeError):
@@ -175,6 +199,18 @@ def _sub_all(text: str, table: dict[str, str], before: str, after: str) -> str:
     return pattern.sub(lambda m: table[m.group(1).lower()], text)
 
 
+def _keys(value, tags: bool = False):
+    """Every key of a body but a tag's (someone's word, replaced, never one of the structure's)."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if not tags:
+                yield str(k)
+            yield from _keys(v, str(k).lower() == "tags")
+    elif isinstance(value, list):
+        for v in value:
+            yield from _keys(v)
+
+
 def _strings(value, key: str = ""):
     """Every (key, text) of a body, its keys included (with an empty key)."""
     if isinstance(value, dict):
@@ -210,6 +246,7 @@ class Anonymizer:
         self.marks: dict[str, str] = {}
         self.hexes: dict[str, str] = {}
         self.tag_keys: dict[str, str] = {}
+        self.kept_tag_keys: set[str] = set()       # as written out
         self.tokens: dict[str, str] = {}
         self.nic_ids: set[str] = set()
         self.texts = 0
@@ -300,8 +337,10 @@ class Anonymizer:
         return self.hexes[low]
 
     def tag_key(self, real: str) -> str:
-        if real.lower().startswith(OUR_TAG_KEYS):
-            return self.replace(real)
+        if real.lower() in KEPT_TAG_KEYS or OUR_TAG_KEY.fullmatch(real.lower()):
+            kept = self.replace(real)
+            self.kept_tag_keys.add(kept.lower())
+            return kept
         if real.lower() not in self.tag_keys:
             self.tag_keys[real.lower()] = f"tag-example-{len(self.tag_keys) + 1:02d}"
         return self.tag_keys[real.lower()]
@@ -395,8 +434,7 @@ class Anonymizer:
             return "stand-in" if value else value
         if low in FREE_TEXT and not value.lower().startswith("glorfindel") and value not in AZURE_TEXTS:
             return self.text()
-        if in_tags and not (low.startswith(OUR_TAG_KEYS) or value.lower() in SAFE_TAG_VALUES
-                            or ARM_ID.search(value)):
+        if in_tags and not (value.lower() in SAFE_TAG_VALUES or ARM_ID.fullmatch(value)):
             return self.text()
         return self.replace(value)
 
@@ -414,7 +452,15 @@ class Anonymizer:
                        r"(?<![0-9])", r"(?![0-9])")
         out = HEX32.sub(lambda m: self.hex32(m.group(0)), out)
         out = _sub_all(out, self.marks, r"(?<![0-9a-fA-F])", r"(?![0-9a-fA-F])")
-        return _sub_all(out, self.names, r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])")
+        out = _sub_all(out, self.names, r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])")
+        return OUR_RULE.sub(self._our_rule, out)
+
+    def _our_rule(self, m) -> str:
+        """A rule of Glorfindel whose names are not all stand-ins — its NIC, its VM never met (another
+        group's), or a name cut — gets them replaced whole, its mark kept (replaced already)."""
+        if STAND_INS.fullmatch(m.group(2).lower()):
+            return m.group(0)
+        return f"{m.group(1)}-{self.name('res', m.group(2))}{m.group(3) or ''}-{m.group(4)}"
 
     # ── what the output must not hold
     def reals(self) -> dict[str, set[str]]:
@@ -423,9 +469,16 @@ class Anonymizer:
         return {"guid": set(self.guids),
                 "name": {n for n in self.names if len(n) >= 3},
                 "ip": ({ip for ip in self.ips} | {ip.replace(".", "-") for ip in self.ips}) - fakes,
-                "ipv6": set(self.ipv6s), "domain": set(self.domains), "tag key": set(self.tag_keys),
+                "ipv6": set(self.ipv6s), "domain": set(self.domains),
+                "tag key": {k for k in self.tag_keys if not self._public_word(k)},
                 "mac": set(self.macs) - set(self.macs.values()), "email": set(self.emails),
                 "mark": set(self.marks) - set(self.marks.values()), "hex": set(self.hexes)}
+
+    def _public_word(self, key: str) -> bool:
+        """A tag's key replaced, yet a word the output holds anyway: one of the bodies' structure (`type`,
+        `location`), or one inside a kept key (`zone`, in `eregion-zone`) — neither tells anything."""
+        return key in self.protected or any(re.search(r"(?<![a-z0-9])" + re.escape(key) + r"(?![a-z0-9])", kept)
+                                            for kept in self.kept_tag_keys)
 
 
 STRUCTURE = frozenset({"api", "version", "api-version", "https", "http", "management", "azure", "com", "net",
@@ -433,13 +486,12 @@ STRUCTURE = frozenset({"api", "version", "api-version", "https", "http", "manage
 
 
 def structure_words(captures: dict[str, dict]) -> frozenset[str]:
-    """The words the bodies are made of: their keys, the namespaces and types of their ARM ids, the
-    words of an ARM URL — none is ever a name to replace."""
+    """The words the bodies are made of: their keys (a tag's aside: someone's word), the namespaces and
+    types of their ARM ids, the words of an ARM URL — none is ever a name to replace."""
     words = set(STRUCTURE)
     for cap in captures.values():
-        for key, text in _strings(cap):
-            if key == "":
-                words.add(text.lower())
+        words |= {k.lower() for k in _keys(cap)}
+        for _key, text in _strings(cap):
             for m in ARM_ID.finditer(text):
                 parts = [x.lower() for x in m.group(0).split("/") if x]
                 if "providers" in parts:
@@ -481,10 +533,9 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
     domain, a name in an ARM id, 32 hex —, a secret's form is left, or a word `forbid` names:
     '<file>: <what>' (never the value)."""
     found = []
+    marks = _stand_in_marks(captures)
     for name, cap in captures.items():
         text = json.dumps(cap, ensure_ascii=False)
-        marks = {mk for m in ARM_ID.finditer(text) if "/networkinterfaces/" in m.group(0).lower()
-                 for mk in _marks("/".join(m.group(0).split("/")[:9]))}
         checks = (
             ("a GUID not of the stand-in's form", any(not FAKE_GUID.match(g.lower()) for g in GUID.findall(text))),
             (f"an IPv4 outside the documentation ranges and {FAKE_PRIVATE}",
@@ -502,6 +553,8 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
             ("an ARM id naming something real", any(not _id_of_stand_ins(m.group(0)) for m in ARM_ID.finditer(text))),
             ("32 hex neither a stand-in nor a stand-in NIC's mark",
              any(not (FAKE_HEX32.match(h.lower()) or h.lower() in marks) for h in HEX32.findall(text))),
+            ("a rule of Glorfindel naming something real",
+             any(not STAND_INS.fullmatch(m.group(2).lower()) for m in OUR_RULE.finditer(text))),
             ("a JWT", bool(JWT.search(text))),
             ("an SSH key", bool(SSH_KEY.search(text))),
             ("a SAS signature", any(m.group(2).lower() != "stand-in" for m in SAS_SIG.finditer(text))),
@@ -512,6 +565,15 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
         if any(w and re.search(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])", low) for w in forbid):
             found.append(f"{name}: a forbidden word")
     return found
+
+
+def _stand_in_marks(captures: dict[str, dict]) -> set[str]:
+    """The marks of every stand-in NIC's id met in any file of the capture — a rule's NSG, its rules'
+    listing, rarely list the NIC a rule names (SDK1c) —, never those of an id naming something real."""
+    ids = {"/".join(m.group(0).split("/")[:9]) for cap in captures.values()
+           for m in ARM_ID.finditer(json.dumps(cap, ensure_ascii=False))
+           if "/networkinterfaces/" in m.group(0).lower()}
+    return {mk for nic_id in ids if _id_of_stand_ins(nic_id) for mk in _marks(nic_id)}
 
 
 def _secret_left(key: str, value: str) -> bool:

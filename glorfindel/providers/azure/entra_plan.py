@@ -59,7 +59,7 @@ The hour of the event (`event_at`) is read as azure-monitor-query gives it (a da
 `str()`); absent or illegible, the plan says it (`event_at_why`) and Verify never says « held ».
 
 A card of the test tenant (IR1ca, #1491, §9 of the design): the plan says its `tenant`, reads only
-that tenant's Graph (`graph.reader_for`: none before IR1cg) and its never_target beside the real
+that tenant's Graph (`graph.reader_for`: the watch's reader of the test tenant, IR1cg) and its never_target beside the real
 tenant's; a credential added there disables the principal (`entra_tenant`), the removal a human's
 step. Each executor's verb says its weight (`policy.identity_weight`: heavy, the operator's key; light,
 one click). The steps' text is plain outside its commands (`_plain`): a name never draws a command.

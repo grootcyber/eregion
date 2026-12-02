@@ -1827,7 +1827,8 @@ que le contrat épingle (`DIRECTORY_READERS`, `USER_ADMINISTRATOR`, `ATTRIBUTE_A
 
 La place d'`identity`, l'exécuteur d'identité du tenant de test, et du lecteur de l'annuaire de la watch,
 sur Imladris ([`design/reponse-identite.md`](design/reponse-identite.md), §9.3 et §9.6, gestes 2 et 5).
-Le code d'`identity` est IR1cf, celui du lecteur IR1cg ; ici, leur place : le compose, le réseau, les
+Le code d'`identity` est IR1cf, celui du lecteur IR1cg (« Le lecteur de l'annuaire du tenant de test »,
+plus bas) ; ici, leur place : le compose, le réseau, les
 montages, l'environnement, deux cibles `make`.
 
 **Ce que le compose pose** (`docker-compose.yml`, tenu par `tests/unit/test_identity_place.py`) :
@@ -3852,20 +3853,64 @@ qu'elle ne peut pas juger la liaison au backend dédié.
 
 **Une carte de ce workspace, et son plan (IR1ca, #1491).** Une carte d'identité d'une règle qui nomme
 `dir_tenant` dit son tenant (le plan : `tenant: dir_tenant`). Son plan ne lit jamais le Graph de la
-watch, celui du tenant réel : tant que le lecteur du tenant de test n'existe pas (IR1cg), chaque
-paramètre lu dans Graph est marqué « non lu », avec la commande qui le trouve, et « Verify » dit
-« unreadable ». Pour un identifiant ajouté à une application du tenant de test, le plan propose la
+watch, celui du tenant réel : il lit celui du tenant de test, par le lecteur de la watch (IR1cg,
+ci-dessous). Ce lecteur non configuré, ou son jeton refusé, chaque paramètre lu dans Graph est marqué
+« non lu », avec la commande qui le trouve, et « Verify » dit « unreadable ». Pour un identifiant ajouté à une application du tenant de test, le plan propose la
 désactivation du principal (poids lourd : la clé de l'opérateur, une fois l'exécuteur écrit, IR1ch),
 puis le retrait de l'identifiant, une étape de l'humain ; **chaque commande se tape dans la fenêtre B**.
 La désactivation reste une étape de l'humain tant que l'`id` du principal, l'`id` d'objet et le client
-id de son application ne sont pas tous lus (avant IR1cg, jamais). Sur ce tenant, tout autre verbe est
+id de son application ne sont pas tous lus (par le lecteur du tenant de test). Sur ce tenant, tout autre verbe est
 une étape de l'humain. Sans `EREGION_DIR_TENANT_NEVER_TARGET` dans l'environnement de la watch — pour
 `identity`, le lecteur et l'injecteur, l'`id` d'objet de l'application, son client id et l'`id` d'objet
 de son principal ; pour le compte de la fenêtre B, son `id` d'objet —, chaque étape est celle de
 l'humain, la raison dite. La fenêtre B et le poids sont dits dans les étapes (la TUI,
-`glorfindel pending`), dans Discord et dans la console. Une carte écrite avant IR1ca, dont la règle n'est
-plus interrogée par la watch, n'est relue dans aucun Graph par « Verify » (« unreadable »). Rien ne part
-seul.
+`glorfindel pending`), dans Discord et dans la console. Une carte écrite avant IR1ca (son plan ne dit pas
+son tenant) n'est relue dans aucun Graph par « Verify » (« unreadable », IR1cg) : rien sur elle ne dit le
+tenant où elle a été lue, et le backend de sa règle aujourd'hui n'en est pas la preuve. Rien ne part seul.
+
+**Le lecteur de l'annuaire du tenant de test (IR1cg, #1509).** Lighthouse donne à la watch les
+`AuditLogs` du tenant de test, jamais son Graph (H-a). La watch le lit avec le certificat de son lecteur,
+une application du tenant de test qui ne tient qu'`Application.Read.All`
+(`glorfindel/providers/azure/dir_reader.py`), et **avec lui seul** : une carte de `dir_tenant`, jamais
+avec l'identité de la watch ; une carte de la watch, ou de tout autre tenant, jamais avec lui. Il sert au
+plan (l'application, son principal, `accountEnabled`) et à « Verify », qui relit `accountEnabled` après
+l'acte : « held » une fois `accountEnabled: false` relu, « not held » tant qu'il vaut `true`. Un principal
+disparu du tenant de test (un 404) n'est pas l'acte vérifié : « unreadable », la raison dite — un principal
+supprimé se restaure 30 jours, actif. (Sur le tenant de la watch, Verify garde la lecture d'IR1a : un objet
+disparu y est « held ».)
+
+| Variable (environnement de la watch) | Obligatoire | Ce qu'elle nomme |
+|---|---|---|
+| `EREGION_DIR_READER_CLIENT_ID` | oui, un `id` | le client id de l'application du lecteur, dans le tenant de test. Sa source : la sortie d'`infra/dir-tenant` qu'**IR1cc** écrit (nommée `dir_tenant_watch_reader_client_id` par le geste 5 ; elle n'existe pas tant qu'IR1cc n'est pas fusionné) |
+| `EREGION_IDENTITY_TENANT_ID` | oui, un `id` | le tenant de test, le seul qu'il lit |
+| `EREGION_TENANT_ID` | oui, un `id`, différent du précédent | le tenant réel, comparé, jamais lu avec ce certificat |
+| `EREGION_DIR_READER_CERTIFICATE` | non | le fichier de sa clé et de son certificat. Absente ou vide : `/root/.eregion/dir-reader/reader.pem`, que le compose monte en lecture seule (IR1ci) ; le lecteur lit alors ce fichier s'il existe |
+
+**Ce qu'il refuse, et ce qu'il dit.** Il ne prend que son certificat (`CertificateCredential`), jamais
+`DefaultAzureCredential` ; son tenant, son client id et son certificat ne viennent que de ses variables.
+Ce que le SDK lit encore de l'environnement : l'autorité (`AZURE_AUTHORITY_HOST`), **épinglée** ici à celle
+du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; et un service de jetons
+régional (`AZURE_REGIONAL_AUTHORITY_NAME`), que le SDK lit sans argument pour le défaire : posée, le lecteur
+ne demande aucun jeton, et le dit. Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
+tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme « Verify » disent
+pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la watch à sa place.
+**Son jeton est relu avant chaque lecture**, chaque page d'une liste comprise : celui d'une application
+(aucun `scp`, même vide), du tenant de test (`tid`), du lecteur (un seul client id : `appid` dans un jeton
+v1, `azp` dans un v2 ; deux qui diffèrent, refusé), qui porte `Application.Read.All` et rien d'autre
+(`roles`), sans rôle d'annuaire (`wids`, hors celui que toute application porte) ; sinon la lecture est
+« unreadable » (« the test tenant's reader refused: … »), jamais « held ». Un droit de plus donné à
+l'application du lecteur (une écriture, `Directory.Read.All`) l'arrête donc net : on le retire, pas le
+contrôle.
+
+**Le vérifier, au geste 5** (après `docker compose up -d --no-deps watch`, depuis le shell de
+`make imladris-ssh`) ; aucun appel au dehors, il dit seulement si le lecteur est configuré :
+
+```bash
+docker exec eregion-watch python -c 'from glorfindel.providers.azure import dir_reader as d; r = d.reader(); print(getattr(r, "why", "reader: configured"))'
+```
+
+Ce qu'il doit montrer : `reader: configured`. Sinon, la raison, variable par variable. Le jeton, lui, ne
+se lit qu'à la première lecture : une carte du tenant de test, puis « Verify » (IR1e).
 
 ### Déclarer les sources de preuve sur Imladris, juste après la version (SEC-A3b, #1391)
 
