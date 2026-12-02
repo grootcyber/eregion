@@ -20,7 +20,8 @@
 > l'opérateur. L'exécuteur, `identity`, une application native du tenant de test, dans un conteneur à
 > part sur Imladris ; la watch vérifie en lisant l'annuaire du tenant de test. Les huit réponses :
 > §9.10 ; chez un client : §9.11. IR1cb (#1492) fige les noms du tenant de test et tranche ses deux
-> réserves : §9.12.
+> réserves : §9.12. IR1ch (#1503) conçoit le geste de l'opérateur, et pose une question, la Q9.9 :
+> §9.13.
 >
 > **IDI1b écrit (#573, 05/11), rien appliqué** : l'hypothèse 13 est tranchée sur le fournisseur
 > verrouillé — `azuread` 3.10.0 ne sait créer ni une unité restreinte, ni un ensemble d'attributs, ni
@@ -972,10 +973,11 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
 > **Statut : décidé, le 02/12.** IR1c0 a écrit cette section le 01/12 : un verbe proposé, un
 > découpage, et huit questions (Q9.1 à Q9.8). Jonathan y a répondu le 02/12 ; le récapitulatif est
 > sur #547. DOC16 l'a réécrite selon ces réponses : elle dit ce qui est décidé, et non plus ce qui
-> était recommandé. **Il n'y reste aucune question pour Jonathan.** Ce qui reste ouvert est une
-> mesure, au banc (§9.9), ou un détail que son lot fixe, marqué « à figer dans … ». Un point reste à
-> concevoir dans son lot, comme Jonathan l'a dit : **la forme du geste de l'opérateur** (IR1ch). Le
-> §9 en propose une, celle du §3.2. Les réponses, une
+> était recommandé. Ce qui reste ouvert est une
+> mesure, au banc (§9.9), ou un détail que son lot fixe, marqué « à figer dans … ». Un point restait à
+> concevoir dans son lot, comme Jonathan l'a dit : **la forme du geste de l'opérateur**. IR1ch l'a
+> conçue, et l'a écrite au §9.13 avec ce qu'il a écarté ; **il y reste une question pour Jonathan, la
+> Q9.9** : comment la clé de l'opérateur est gardée sur le poste. Les réponses, une
 > par une, et ce que chacune change : §9.10. Ce que tout cela devient chez un client : §9.11.
 >
 > **Règle de lecture**, celle du document. Ce qui est lu dans le code cite son fichier et sa ligne,
@@ -1004,9 +1006,9 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   (`glorfindel/response/policy.py:26-34`) et dans `VERB_RIGHTS`
   (`glorfindel/providers/azure/identity_contract.py:122-128`). Aucun verbe nouveau.
 - **Son poids** : désactiver est un **verbe lourd**. Il demande la clé de l'opérateur et une
-  commande, ou un geste, à concevoir dans IR1ch (réponse au Q9.1). La forme proposée, celle du §3.2
-  (décision du Q4, 05/11) : un humain clique dans la console, puis l'opérateur signe sur son poste,
-  le nom de la cible tapé, avec sa clé. Réactiver est léger : un clic suffit.
+  commande (réponse au Q9.1). La forme retenue par IR1ch (§9.13), celle du §3.2 (décision du Q4,
+  05/11) : un humain clique dans la console, puis l'opérateur tape `make identity-act REQUEST=<id>`
+  sur son poste, le nom de la cible tapé, et signe avec sa clé. Réactiver est léger : un clic suffit.
 - **Le déclencheur, au banc** : un geste de Jonathan (Q9.4). Il ajoute un secret à l'application
   cible, depuis la fenêtre B. La règle du tenant de test le voit, comme ID1 l'a prouvé le 01/12. Il
   retire ce secret à la main, à la fin. Ce n'est pas un scénario d'Annatar.
@@ -1084,8 +1086,8 @@ tenant de test, l'application cible ne porte aucune charge : rien ne tombe. Chez
 application de production tomberait jusqu'au retour (§9.11).
 
 **Pourquoi la clé de l'opérateur.** Un verbe lourd s'approuve sur le poste de l'opérateur, le nom
-de la cible tapé (décision du Q4, 05/11, §3.2). La forme exacte du geste se conçoit dans IR1ch
-(réponse au Q9.1) ; celle du §3.2 y est proposée. La console dépose une demande ; elle ne la signe
+de la cible tapé (décision du Q4, 05/11, §3.2). La forme exacte du geste, conçue par IR1ch (réponse
+au Q9.1), est au §9.13. La console dépose une demande ; elle ne la signe
 pas pour l'opérateur. Une console compromise (son jeton, sa clé de file) peut donc demander, jamais
 approuver : la clé de l'opérateur ne quitte pas le poste. Ce que cette clé ne borne pas : root sur
 Imladris, qui tient le certificat d'`identity` (§9.3, « Ce que chaque clé ouvre »).
@@ -1327,7 +1329,7 @@ flowchart LR
 | 3 | La carte sait son tenant : le backend `dir_tenant` de sa règle. Le plan est écrit par le code : `entra_disable_principal` sur le principal de la cible, puis l'étape de l'humain « retirer le secret » | Le lecteur de la watch lit l'application et son principal (`Application.Read.All`) | IR1ca, IR1cg |
 | 4 | La proposition, signée par la watch (`eregion.action-queue/1`, `kind: proposal`, `plane: identity`) : le tenant de test, le principal par son `id`, le verbe, son poids, la preuve (`CorrelationId`, `EventId`). Jamais sur une cible de `never_target` | | IR1cd |
 | 5 | Un humain clique dans la console. Elle dépose une demande signée par sa clé (`eregion.identity-request/1`, `runs/console/identity/`), derrière `EREGION_IDENTITY_QUEUE`. La carte dit « en attente de l'opérateur » et la commande à taper. Le bot montre, n'agit pas | | IR1cd, IR1ce |
-| 6 | *Proposé, à concevoir dans IR1ch.* Sur le poste, l'opérateur lance la commande (`make identity-act`, le nom du §3.2, à figer). Elle lit la demande sur Imladris par le SSH épinglé, la montre, demande le nom de la cible, signe le tout avec la clé de l'opérateur, et dépose la signature à côté de la demande | | IR1ch |
+| 6 | Sur le poste, l'opérateur lance `make identity-act REQUEST=<id>` (§9.13). Elle lit la demande sur Imladris par le SSH épinglé, la montre, demande le nom de la cible, signe l'empreinte de la demande et le nom tapé avec la clé de l'opérateur, et dépose l'approbation à côté de la demande (`<id>.operator.json`) | | IR1ch |
 | 7 | `identity` relève. Il vérifie la demande (FS1, §2.8), la signature de l'opérateur, puis la proposition, avec la clé de la watch épinglée chez lui. Puis ses gardes (§3.3) : le tenant, l'inscription, `never_target`, le débit, le nom tapé égal au nom relu, la preuve relue | Il relit la preuve dans le workspace (son Log Analytics Reader), puis le principal dans Graph | IR1cf |
 | 8 | | Il garde l'état d'avant, désactive le principal, le relit (§9.2) | IR1cf |
 | 9 | Le reçu, signé par sa clé, dans son répertoire (`runs/identity/`) : le résultat et la relecture. La console le dit sur la carte | | IR1cf, IR1ce |
@@ -1345,9 +1347,9 @@ Chacun après le lot qui le prépare (§9.7). Le plan est montré avant tout app
 n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` avec leur lot.
 
 0. **Les réponses aux questions du §9.10.** Faites le 02/12.
-1. **Sur le poste, tirer la clé de l'opérateur** (une cible `make`, IR1ch). Sa partie publique va,
-   au geste 5, dans l'environnement d'`identity`. Ce que ça ouvre : rien, tant qu'aucune demande
-   n'existe.
+1. **Sur le poste, tirer la clé de l'opérateur** : `make operator-key` (IR1ch, §9.13). Sa partie
+   publique, la ligne `EREGION_OPERATOR_KEY=ed25519:…` qu'elle imprime, va, au geste 5, dans
+   l'environnement d'`identity`. Ce que ça ouvre : rien, tant qu'aucune demande n'existe.
 2. **Sur Imladris, tirer les deux certificats** (une cible `make`, IR1ci) : celui d'`identity`, et
    celui du lecteur de la watch. **Où elle s'exécute** : sur le poste, depuis la fenêtre A ; elle
    joint Imladris par le SSH épinglé (vérifié avant tout envoi, comme `make orodruin-dir-cert`), y
@@ -1548,7 +1550,7 @@ Le banc a deux tenants ; un client n'en a qu'un. Ce qui change :
   garde, c'est donc un geste que l'on confirme, comme tout relâchement de la configuration (CFG1,
   [`configuration-console.md`](configuration-console.md)).
 - **Un clic, plus la clé de l'opérateur.** Désactiver une application du client : un clic dans la
-  console, puis le geste de l'opérateur que conçoit IR1ch (proposé : sa signature sur son poste, le
+  console, puis le geste de l'opérateur qu'a conçu IR1ch (§9.13 : sa signature sur son poste, le
   nom tapé). La réactiver : un clic.
   Une application de production tombe jusqu'au retour (§9.2) : c'est pourquoi le verbe est lourd.
 - **Ce que la permission permet de plus que le verbe.** `Application.ReadWrite.OwnedBy` permet, sur
@@ -1629,3 +1631,107 @@ pour le banc ; chez un client, sa forme est à revoir avec le reste du §9.11, a
 
 Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091 et M9114–M9119
 (`scripts/mutants/IR1cb.py`).
+
+### 9.13 Le geste de l'opérateur : ce qu'IR1ch a retenu (#1503, 02/12)
+
+Jonathan a laissé la forme du geste à concevoir dans son lot (Q9.1). IR1ch part de celle du §3.2 (décision
+du Q4, 05/11) et la précise ; il code la clé, la vérification et la commande du poste. Un point est un
+choix de produit : la garde de la clé sur le poste. Il est posé à Jonathan, la Q9.9 ci-dessous ; ce qui est
+codé est l'option recommandée, et rien d'autre n'en dépend.
+
+**La forme retenue**, en trois temps :
+1. **Un humain clique dans la console.** Elle dépose la demande signée par sa clé (IR1cd),
+   `runs/console/identity/<id>.json`. La carte dit « en attente de l'opérateur », et la commande exacte à
+   taper : `make identity-act REQUEST=<id>` (IR1ce).
+2. **L'opérateur la tape sur son poste**, au clavier, ou depuis son téléphone par le terminal du poste
+   (MOB1, [`docs/demarrer/mobile.md`](../demarrer/mobile.md)) : la clé ne quitte jamais le poste. La
+   commande (`scripts/identity_act.py`), dans l'ordre, chaque étape arrêtant la suivante :
+   - elle refuse dans une session d'agent (`EREGION_AGENT_SESSION`, le worktree d'un lot), sur Imladris,
+     et sans terminal : un nom « tapé » par un tube n'est pas un nom tapé ;
+   - elle charge la clé de l'opérateur, sans jamais en tirer une : une clé tirée là signerait pour aucune
+     épingle ;
+   - elle lit la demande sur Imladris par le SSH épinglé (`HOST_SSH_FINGERPRINT`, `imladris-known`),
+     jamais à travers un lien, au plus 16 Kio, ses octets tels quels ;
+   - elle la montre champ par champ, avec son empreinte, chaque caractère qu'un terminal n'imprimerait
+     pas écrit par son code ; puis le nom de la cible, tapé, puis « [y/N] » ;
+   - elle signe **l'empreinte de la demande** (le sha256 des octets lus) **et le nom tapé**, sous le domaine
+     `eregion.identity-operator/1`, avec une vie de 5 minutes ;
+   - elle dépose l'approbation à côté de la demande, `runs/console/identity/<id>.operator.json` (écrite à
+     part, puis renommée ; 0600). `DRY_RUN=1` : tout, sauf le dépôt.
+3. **`identity` la vérifie** (IR1cf, par `eregion_core/identity_operator.verify`), avec la clé qu'il épingle,
+   jamais une clé lue dans `runs/` : la forme, la signature, la clé épinglée, la demande nommée par son
+   `id` **et** par l'empreinte des octets qu'il a lus lui-même, la fraîcheur (5 minutes de vie au plus, une
+   minute d'écart d'horloge entre les deux hôtes), le nonce réclamé dans son registre (`operator:<nonce>`).
+   Puis il compare le nom tapé au nom qu'il relit dans Graph : un autre nom, et rien ne part.
+
+**Les noms figés** :
+
+| Quoi | Le nom |
+|---|---|
+| la clé publique épinglée chez `identity` | `EREGION_OPERATOR_KEY=ed25519:<base64 de 32 octets>` |
+| la clé privée, sur le poste | `~/.eregion/operator/operator_ed25519` (32 octets bruts, 0600, son répertoire 0700 ; les règles de la clé de la watch, `watch_key.load_or_create`) |
+| tirer la clé, une fois | `make operator-key` (imprime la ligne d'épingle et l'empreinte ; une clé déjà là est relue, jamais retirée) |
+| le geste | `make identity-act REQUEST=<id> [DRY_RUN=1]` |
+| le domaine signé | `eregion.identity-operator/1` |
+| l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `issued_at`, `expires_at`, `key`, `sig` |
+| les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed` |
+
+**Pourquoi l'empreinte, et non des champs recopiés.** Le format de la demande est celui d'IR1cd. L'empreinte
+lie tous ses champs, ceux qu'IR1cd ajoutera aussi : une console qui change un octet après le geste fait
+refuser l'approbation (`other_request`). Ce que l'opérateur a vu est exactement ce qui part.
+
+**Pourquoi le nom n'est pas comparé sur le poste.** Le poste n'a que ce que la console a écrit : une
+console compromise y mettrait le nom qu'elle veut. La seule comparaison qui compte est celle d'`identity`,
+au nom qu'il relit dans Graph (§3.2). Si la demande d'IR1cd porte le nom de la cible, une comparaison
+locale pourra s'ajouter, pour échouer plus tôt, jamais à la place de celle d'`identity`.
+
+**Ce qui a été écarté, et pourquoi** :
+
+| Forme | Pourquoi non |
+|---|---|
+| Signer dans le navigateur (une clé WebCrypto dans la page de la console) | la console sert le code qui signe : compromise, elle signe ce qu'elle veut. C'est ce que la clé doit borner |
+| Un code à usage unique (TOT1) tapé dans la console | la console relaie le code : compromise, elle montre une demande et en soumet une autre ; et le secret du code vit sur Imladris, que root tient. Il reste l'idée du restore (TOT1, #685) |
+| Signer sur Imladris (un SSH, puis une commande là-bas) | la clé serait sur Imladris, et root la tiendrait (§9.3) : refusé en code (`imladris_refusal`) |
+| Une commande qui liste les demandes en attente, et en fait choisir une | l'opérateur approuverait une demande qu'il n'a pas cliquée ; `REQUEST=<id>` est exigé, la console le donne |
+| La clé SSH de l'opérateur (`ssh-keygen -Y sign`) | un autre format de signature (SSHSIG) à vérifier dans le cœur, quand les clés des services sont des Ed25519 bruts ; le gain ne vaut qu'avec une clé matérielle : la Q9.9 |
+| Un second humain (deux personnes) | Eregion a un opérateur ; chez un client, après la 1.0 |
+| `make imladris-identity-act` (la règle de nom d'IML1b) | c'est le geste de l'opérateur, pas une commande d'Imladris, comme `make bench-run` ; et un nom court se tape mieux depuis le téléphone |
+
+**La Q9.9, pour Jonathan : comment la clé de l'opérateur est-elle gardée sur le poste ?**
+- *Ce qu'on sait.* Seule, la clé n'ouvre rien : il faut aussi la proposition de la watch, la demande de la
+  console, et les gardes d'`identity` (§9.3, « Ce que chaque clé ouvre »). Elle borne une console
+  compromise, pas un poste compromis. Le poste tient déjà la session de la fenêtre A, le compte de la
+  fenêtre B et le PKCS#12 de l'injecteur (`~/eregion-secrets/`). Les clés des services sont des fichiers
+  0600. Le téléphone passe par le terminal du poste (MOB1) : ce qui s'y tape marche depuis lui, un toucher
+  physique sur le poste, non.
+- *Les réponses, la recommandée d'abord* :
+  1. **Un fichier 0600 sur le poste, comme les clés des services** (codé, recommandé pour la 1.0). Rien de
+     plus à taper ; marche depuis le téléphone. Une copie du fichier (une sauvegarde, un disque volé) suffit
+     à signer : assumé sur le tenant de test, où rien ne vaut.
+  2. **Le même fichier, chiffré par une phrase de passe**, demandée à chaque signature. Une copie du
+     fichier ne suffit plus ; un poste compromis (un enregistreur de frappe) la prend quand même. Une saisie
+     de plus ; marche depuis le téléphone. Un demi-jour de code. À proposer chez un client.
+  3. **Une clé matérielle (FIDO2), branchée au poste.** Une copie ne signe rien, un poste compromis ne peut
+     pas l'extraire. Le geste demande un toucher : **plus depuis le téléphone**. Un autre format de
+     signature dans le cœur (SSHSIG), un jour et demi de code.
+  4. **La clé sur le téléphone.** Il faudrait une application qui signe : Eregion n'en a pas, et le
+     téléphone n'est qu'un terminal du poste (MOB1). Écarté sauf décision contraire.
+- *Ce que fait chaque réponse.* 1 : rien à changer. 2 : la clé se chiffre (`scrypt`) au tirage, `make
+  identity-act` demande la phrase ; la vérification ne change pas. 3 : la clé et la vérification
+  changent de format ; le geste depuis le téléphone tombe. 4 : un lot d'application, hors de la 1.0.
+
+**Ce qui reste à brancher, dans les lots voisins** :
+- **après IR1ci** (#1499) : `EREGION_OPERATOR_KEY` dans l'environnement d'`identity` (`docker-compose.yml`,
+  entre guillemets), dans `IDENTITY_ENV` de `tests/unit/test_identity_place.py`, dans `host.env.example`
+  et au §4 d'[`identites.md`](identites.md) ;
+- **IR1cd** : une demande d'identité nommée par un `id` de 32 hex, son fichier `<id>.json` ; une vie assez
+  longue pour le geste (les 120 s de la file d'actions ne laissent pas le temps d'ouvrir un terminal) ;
+  `waiting()` ignore `<id>.operator.json` (comme celui du restore, par son motif) ;
+- **IR1cf** : `identity` lit la demande une fois, vérifie l'approbation sur ces octets-là
+  (`identity_operator.verify`), compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
+  d'approbation (`operator_gesture_missing` à l'expiration de la demande), et fait une carte d'un refus
+  critique ;
+- **IR1ce** : la carte donne la commande exacte, `make identity-act REQUEST=<id>`.
+
+Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_identity_act.py` (un faux `ssh`) ; les
+mutants M9124–M9135 (`scripts/mutants/IR1ch.py`).

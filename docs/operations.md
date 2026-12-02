@@ -1821,6 +1821,35 @@ possédé, contre le budget de 60 s et le plafond de 20 objets (IR1e). Les ident
 que le contrat épingle (`DIRECTORY_READERS`, `USER_ADMINISTRATOR`, `ATTRIBUTE_ASSIGNMENT_READER`,
 `REFUSED_ROLES`) sont ceux de « Microsoft Entra built-in roles » (relus le 05/11).
 
+### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
+
+Un verbe lourd d'identité (désactiver le principal d'une application, §9.2 de la conception) ne part
+jamais sur un clic seul : la console dépose la demande, **l'opérateur l'approuve sur son poste**, avec
+sa clé, le nom de la cible tapé ([`design/reponse-identite.md`](design/reponse-identite.md), §9.13).
+Le retour (réactiver) reste un clic.
+
+```bash
+make operator-key                            # une fois, sur le poste : tire la clé, imprime sa ligne d'épingle
+make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la commande que la carte donne
+```
+
+- **`operator-key`** tire la clé Ed25519 de l'opérateur dans `~/.eregion/operator/operator_ed25519`
+  (0600), ou relit celle qui est là, jamais retirée. Elle imprime `EREGION_OPERATOR_KEY=ed25519:…` et
+  son empreinte : cette ligne va dans le `host.env` d'Imladris (l'environnement d'`identity`), puis
+  `make imladris-push`. Refusée sur Imladris (la clé vit sur le poste : root sur Imladris la tiendrait)
+  et dans une session d'agent.
+- **`identity-act`** (`scripts/identity_act.py`) : refusée dans une session d'agent, sur Imladris et
+  sans terminal ; la clé chargée, jamais tirée ; la demande lue sur Imladris par le SSH épinglé
+  (`HOST_SSH_FINGERPRINT`, comme `make bench-run`), jamais à travers un lien ; montrée champ par champ
+  avec son empreinte ; le nom de la cible tapé, puis « [y/N] » ; l'empreinte de la demande et le nom
+  signés ; l'approbation déposée à côté de la demande, `eregion/runs/console/identity/<id>.operator.json`
+  sur Imladris, valable 5 minutes. `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
+  commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
+- **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
+  (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la
+  fraîcheur, le nonce —, puis compare le nom tapé au nom qu'il relit dans Graph. Une clé tirée de nouveau
+  se réépingle (`unknown_key` sinon) ; une approbation périmée se refait (`expired`).
+
 ### Le principal Managed Service Identity (MID1, #981)
 
 Quand une ressource reçoit une identité managée affectée par le système, Azure crée son principal de

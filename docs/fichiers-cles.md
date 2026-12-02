@@ -61,6 +61,14 @@ glorfindel/restore_executor.py  → FS1g (#1127) : l'exécuteur de restore, le s
                                    absent refuse tout ; jobs.start_restore sinon ; reçus signés dans runs/restore/ ;
                                    refuse de démarrer sans drapeau, sans paire, ou quand IMDS répond. Le dépôt de la
                                    console : eregion_console/restore_requests.py ; celui du bot : glorfindel/bot_restore.py
+eregion_core/identity_operator.py → IR1ch (#1503) : la clé de l'opérateur (draw, load : sur le poste, jamais sur
+                                   Imladris, ~/.eregion/operator/) et son approbation d'un verbe lourd d'identité —
+                                   sign (l'empreinte de la demande et le nom tapé, eregion.identity-operator/1), verify
+                                   pour identity (clé épinglée EREGION_OPERATOR_KEY, la demande par son empreinte, la
+                                   fraîcheur, le nonce) ; <id>.operator.json à côté de la demande
+scripts/identity_act.py         → IR1ch : make operator-key (tirer la clé, imprimer son épingle), make identity-act
+                                   REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé, la montrer, le nom
+                                   tapé, signer, déposer) ; refusé dans une session d'agent, sur Imladris, sans terminal
 glorfindel/approval.py          → FS1b : les gardes d'un geste humain, un seul code pour la console et la watch —
                                    approval_refusal (l'âge : last_seen pour la console, l'issued_at signé pour la
                                    watch), address_refusal, scope_refusal, held_isolation/held_block(s), in_perimeter,
