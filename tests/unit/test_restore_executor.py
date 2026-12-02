@@ -21,6 +21,7 @@ import eregion_core.action_queue as aq
 import eregion_core.restore_queue as rq
 import eregion_core.watch_key as watch_key
 from glorfindel import approval, escalations, jobs, queue_watch, restore_executor
+from glorfindel.providers.azure.authority import AUTHORITY, REGIONAL_ENV
 
 EXECUTOR = watch_key.Signer(bytes(range(160, 192)))
 CONSOLE = watch_key.Signer(bytes(range(40, 72)))
@@ -688,7 +689,8 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
     env = {"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", "AZURE_CLIENT_SECRET": "s"}
     assert conn_mod.explicit_credential(env) == "secret"
     assert conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}) == "cert"
-    assert made[-1] == ("cert", ("t", "c"), {"certificate_path": "/k.pem"})
+    assert made[-1] == ("cert", ("t", "c"), {"authority": AUTHORITY, "certificate_path": "/k.pem"})
+    assert made[0] == ("secret", ("t", "c", "s"), {"authority": AUTHORITY})        # CERT2: M9381, M9382
     with pytest.raises(ValueError):
         conn_mod.explicit_credential({"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c"})
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
@@ -742,6 +744,61 @@ def test_the_executor_s_certificate_builds_with_the_real_sdk_offline(monkeypatch
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
     c = restore_executor.restore_connector(env)
     assert type(c.explicit_credential) is identity.CertificateCredential
+
+
+def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says(monkeypatch, tmp_path):
+    """CERT2 (#1531), M9381, M9382: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is
+    given. The SDK's own classes, built as the executor builds them — its certificate, and its secret while it
+    keeps one — keep the public cloud's. No name replaced, no network: only built."""
+    import socket
+
+    import azure.identity as identity
+
+    from glorfindel.providers.azure import connector as conn_mod
+
+    def offline(*a, **k):
+        raise AssertionError("a credential built went to the network")
+    monkeypatch.setattr(socket.socket, "connect", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    monkeypatch.setenv("AZURE_AUTHORITY_HOST", "login.chinacloudapi.cn")
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
+    pem = _throwaway_certificate(tmp_path / "executor.pem")
+    env = {"AZURE_TENANT_ID": "00000000-0000-0000-0000-0000000000aa",
+           "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb"}
+    for cred in (conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": pem}),
+                 conn_mod.explicit_credential({**env, "AZURE_CLIENT_SECRET": "s"})):
+        assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is None
+        cred.close()
+    # the SDK's default, for the record: the variable would have moved it
+    default = identity.ClientSecretCredential(env["AZURE_TENANT_ID"], env["AZURE_CLIENT_ID"], "s")
+    assert default._authority == "https://login.chinacloudapi.cn"
+    default.close()
+
+
+@pytest.mark.parametrize("where", ["process", "given"])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect"])
+def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start(monkeypatch, where, value):
+    """CERT2 (#1531), M9383, M9384: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME itself, with no argument
+    to override it. Set — in the process (what the SDK reads) or in the environment given —, no credential is
+    built, certificate or secret, and the executor refuses to start: why said, the value never."""
+    import azure.identity as identity
+
+    from glorfindel.providers.azure import connector as conn_mod
+    built = []
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: built.append(a))
+    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: built.append(a))
+    full, cut = dict(FULL), (lambda: False)
+    if where == "process":
+        monkeypatch.setenv(REGIONAL_ENV, value)
+    else:
+        monkeypatch.delenv(REGIONAL_ENV, raising=False)
+        full[REGIONAL_ENV] = value
+    for env in (full, {**full, "AZURE_CLIENT_SECRET": "", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}):
+        with pytest.raises(ValueError, match=REGIONAL_ENV):
+            conn_mod.explicit_credential(env)
+        said = restore_executor.startup_refusal(env, cut)
+        assert REGIONAL_ENV in said and value not in said
+    assert built == []
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):

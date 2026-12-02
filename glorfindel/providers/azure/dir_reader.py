@@ -25,7 +25,8 @@ token point answers, by design.
 public cloud's (`AUTHORITY`), the one `graph.microsoft.com` trusts, so the watch's environment cannot send
 the token's request to another cloud; a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME`, read
 by the SDK with no argument to override it — set, the reader refuses to ask for a token at all (`right`,
-why said). Its tenant, its client id and its certificate come from its own variables only.
+why said). Both shared with the executors by certificate (`authority.py`, CERT2). Its tenant, its client id
+and its certificate come from its own variables only.
 
 **Its token, checked at every read** (`refusal`), before any call to Graph — every page of a list too, each
 GET asks for the token again and judges it: an application's token (no `scp`, even empty), of the test
@@ -54,13 +55,12 @@ from eregion_core.inscription import token_claims
 from eregion_core.never_target import guid
 from eregion_core.orodruin import APP_DEFAULT_WIDS
 
+from glorfindel.providers.azure.authority import AUTHORITY, REGIONAL_ENV, regional
 from glorfindel.providers.azure.graph import SCOPE, GraphReader, NoGraph, Unreadable
 
 CLIENT_ENV = "EREGION_DIR_READER_CLIENT_ID"
 CERTIFICATE_ENV = "EREGION_DIR_READER_CERTIFICATE"
 CERTIFICATE_DEFAULT = "/root/.eregion/dir-reader/reader.pem"    # docker-compose.yml, IR1ci
-AUTHORITY = "login.microsoftonline.com"     # the public cloud's, graph.microsoft.com's (AzureAuthorityHosts)
-REGIONAL_ENV = "AZURE_REGIONAL_AUTHORITY_NAME"  # read by azure-identity itself: refused, never followed
 READ_RIGHT = "Application.Read.All"         # the one right its token carries (§9.3, H-m)
 _RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
 
@@ -123,7 +123,7 @@ class TenantReader(GraphReader):
     def _token(self) -> str:
         try:
             if self._credential is None:
-                if os.environ.get(REGIONAL_ENV):
+                if regional():
                     raise Unreadable(f"the test tenant's reader refused: {REGIONAL_ENV} is set, and the SDK would "
                                      "ask a regional token service for it — unset it in the watch", "right")
                 from azure.identity import CertificateCredential

@@ -122,12 +122,17 @@ def pair_problem(environ) -> str:
 
 
 def startup_refusal(environ=None, reach=None) -> str:
-    """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, IMDS cut."""
+    """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, no regional token
+    service named (CERT2), IMDS cut."""
     environ = os.environ if environ is None else environ
     if not rq.enabled(environ):
         return (f"{rq.FLAG_ENV} is not `1`: the restore queue is off — nothing is picked up, the restore "
                 "stays a gesture of the CLI")
     why = pair_problem(environ)
+    if why:
+        return why
+    from glorfindel.providers.azure.authority import regional_refusal
+    why = regional_refusal(environ)
     if why:
         return why
     if (reach or imds_reachable)():

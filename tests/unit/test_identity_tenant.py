@@ -130,7 +130,7 @@ def test_its_credential_asks_for_the_test_tenant(monkeypatch, tmp_path):
     got = {}
 
     class Cert:
-        def __init__(self, tenant, client, certificate_path):
+        def __init__(self, tenant, client, certificate_path, authority=None):
             got.update(tenant=tenant, client=client)
     monkeypatch.setattr(azure.identity, "CertificateCredential", Cert)
     ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "identity.pem")})
