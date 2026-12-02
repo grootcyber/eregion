@@ -407,7 +407,7 @@
    "version": "0.7",
    "nom": "the loop that learns",
    "etat": "publiee",
-   "derniere": "0.7.3",
+   "derniere": "0.7.4",
    "date": "2026-12-02",
    "resume": "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   },
@@ -485,8 +485,9 @@
    "composant": "glorfindel",
    "poste": "g-detecter",
    "nom": "A block or an isolation of Glorfindel placed, then lifted before a pass of the control plane read it, is its own when its rows land: the states the watch writes are noted with their time and read beside the disk, kept two hours from the write; identity, operation and target all still required; mutants M9052-M9055, M9064, M9065 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "OWN2"
    ],
@@ -612,8 +613,9 @@
    "composant": "glorfindel",
    "poste": "g-detecter",
    "nom": "Reliable detection on the targeted VMs, measured read-only and without the model: for each VM the discovery holds and each rule that concerns it, whether the rule polls, is fed by that VM's own lines (one read per table with --live), names the VM, when it last fired and the age of its proof; a VM without Heartbeat told by its power state, read in its instance view: off when stopped, blind when it runs; a VM blind, unknown, off or reliable, said by an exit code; a VM of another subscription never read for its power; mutants M9219-M9226, M9255-M9260, M9269 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DET1"
    ],
@@ -1059,8 +1061,9 @@
    "composant": "glorfindel",
    "poste": "g-enqueter",
    "nom": "The enquiry loop and the memory by keys switched on for good for the 1.0, by the watch host's configuration, the code's defaults unchanged and the learned states off: the gestures in order with their checks, the end-to-end run and the way back; a test shows a real ordinary detection reaching the model at the default ceiling, a real grave keeping its room and an exercise saying the ceiling to set, left at 12 in service; the breaker judges a decision on its whole share, its enquiry's turns included, and the doc gives the measured cost, two to four times a decision alone, and what it means for each envelope; mutants M9244-M9249 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "ENQ7"
    ],
@@ -1643,8 +1646,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The restore executor's identity by certificate built by the name the Azure SDK has, proved by the real SDK offline; a test may replace a name of a provider's SDK, never create one; mutants M9209-M9212 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "CERT1"
    ],
@@ -1698,8 +1702,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "Design, decided: the first identity verb disables the service principal of an enrolled application of the test tenant and enables it again, approved in the console and with the operator's key; a native executor in its own container on the watch's host; the watch checks the act by reading the test tenant's directory; ten lots, no cut line",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DOC16"
    ],
@@ -1711,8 +1716,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "A card of the test tenant says its tenant; its plan never reads the real tenant's Graph, nor does its Verify, and proposes the principal's disabling, heavy, the credential's removal left to a human; the test tenant's never_target read beside the real one; window B and the weight said in the steps, Discord and the console; a name never draws a command in the steps; mutants M9068-M9079, M9120-M9123 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1ca"
    ],
@@ -1724,8 +1730,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The identity executor's queue: the watch signs, on an identity card of the test tenant, a proposal for each verb of its plan the executor may do, with its weight, target and evidence; the console's request under a domain of its own, living 15 minutes, verified and bound to the card's proposal, its nonce in the executor's register; off by default behind its own switch; the bot asks no identity verb; mutants M9154-M9165, M9182-M9187 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1cd"
    ],
@@ -1737,8 +1744,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The identity executor's contract for the test tenant: the tenant it acts in named apart from the real one, refused absent, empty or equal; its Azure roles read once at its start, Log Analytics Reader at the audit group and nothing else; the test tenant's enrolment scope with a bench name no Celebrimbor instance can take and no VM is enrolled under; mutants M9080-M9091, M9114-M9119 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1cb"
    ],
@@ -1750,8 +1758,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The watch reads the test tenant's directory with its reader's certificate, and with it alone: a card of the test tenant planned and checked there, accountEnabled read again by Verify, held or not held; never the watch's identity nor its Azure variables; its token refused unless of the test tenant, of the reader, with the one read right and nothing else; not configured, it reads nothing and says why; a card that does not say its tenant read in none; mutants M9197-M9208, M9238-M9243 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1cg"
    ],
@@ -1763,8 +1772,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "The operator's gesture for a heavy identity verb: his Ed25519 key drawn once on the workstation, encrypted by a passphrase typed at each signature, never on Imladris nor in a code session; a workstation command that reads the console's request over the pinned SSH, shows it, has the target's name typed in a terminal, signs the request's digest and that name under a domain of its own and deposits the approval beside the request; its check in the shared core: signature, pinned key, the request by its digest, freshness, nonce; the pin in the identity executor's environment alone, held by --check before the push; mutants M9124-M9135, M9148-M9153, M9174-M9181 and M9188-M9189 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1ch"
    ],
@@ -2971,8 +2981,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "Design: the register of the findings on the isolation path, each with its source, its state and its severity; an adversarial review of the code and Codex's cross-review; six high findings open, each with its issue; it holds the 1.0's fourth criterion",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "ISO2"
    ],
@@ -4021,8 +4032,9 @@
    "composant": "orodruin",
    "poste": "o-executer",
    "nom": "The weekly drill's scheduled start written in the form Azure keeps of the deployment: its types in Azure's case, no root metadata, so an apply of Orodruin no longer redeploys the Logic App and disarms the drill; the second plan's 'No changes' left to Jonathan's bench; mutants M9227-M9229 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DRL1g"
    ],
@@ -4804,8 +4816,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "One meaning of to judge: a card acknowledged without a verdict stays in the sky until judged; the watch's band names its cards; a dedicated directory's identity cards on a tile of their own",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "SKY12"
    ],
@@ -4817,8 +4830,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "An NSG is its satellite: a card filed on an NSG lights its PROTECT satellite's core (blue a verdict waits), its line counts the NSG's cards, DETECT's line goes to it; no second node beside it",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "SKY13"
    ],
@@ -5485,8 +5499,9 @@
    "composant": "socle",
    "poste": "s-heberger",
    "nom": "The identity executor's place on Imladris: its own profile and a network of its own, to be cut from the VM's token point by a host rule (IR1cj), its start refused while that point answers; no Azure variable, its key mounted by it alone; the watch's directory reader mounted by the watch alone, read-only; the two keys drawn on Imladris through the pinned SSH, their public parts alone brought back; a three-verdict probe of the token point before the start and at the entry; mutants M9092-M9103 and M9138-M9147 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "IR1ci"
    ],
@@ -5692,8 +5707,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The control set never falls back: a floor in the repository (16 of 32), raised by a command only; a floor mutant caught in no round makes the release gate and the night red, a draw is said; every survivor has its reason; mutants M9213-M9218 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "CTL1"
    ],
@@ -5705,8 +5721,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "Control floor raises require the current budget; regression reports list historical seeds for replay; mutants M9261-M9268 caught (target version 0.7.5)",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "CTL1b"
    ],
@@ -5857,8 +5874,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The nightly invariants run their issues job, pushed by Jonathan: its token has its line in the identity register, and the tests read the workflow as it is, the applied patch removed",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "NGT1b"
    ],
@@ -6005,8 +6023,9 @@
    "composant": "celebrimbor",
    "poste": "c-acces",
    "nom": "The flows' storage account refuses local users, SFTP, POSIX ACLs and NFS v3: nobody writes beside its roles, so the watch takes it as a proof",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "FLW1"
    ],
@@ -6017,8 +6036,9 @@
    "composant": "console",
    "poste": "k-juger",
    "nom": "The details window approves a block again: it closes first, then the choice of scope opens",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "APR1"
    ],
@@ -6029,8 +6049,9 @@
    "composant": "console",
    "poste": "k-suivre",
    "nom": "The test that keeps Annatar's proposal blind to Glorfindel replaces the names the console really reads its configuration, rules and modes by: a read added to the proposal fails it",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DGL1"
    ],
@@ -6663,8 +6684,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "A README of about 150 lines that says what Eregion does, where it stands and how to try it read-only; its long sections moved, as they were, to English guide pages, each with a link back",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DOC15"
    ],
@@ -6676,8 +6698,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "Public contracts freeze at 1.0.0 when the release is ready. The threat model lists the four CI jobs allowed to write issues, and the operations guide records who applied and removed the invariants workflow patch.",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DOC17"
    ],
@@ -6689,8 +6712,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The roadmap up to date before 0.7.4: 0.7.3 published, 0.7.2 removed, the 0.7.4 line",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DOC18"
    ],
@@ -6702,8 +6726,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The bench drill examples use the exact enrolled VM name and explain target and fingerprint refusals",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "DOC19"
    ],
@@ -7038,8 +7063,9 @@
    "composant": "glorfindel",
    "poste": "g-garder",
    "nom": "A malformed end of a paged list is never the end of the read: only an absent nextLink, null or an empty text end a list of ARM or Graph, anything else leaves the read unreadable, in every reader that pages by hand; orodruin-kill cuts every experiment it read, then fails; mutants M9166-M9173, M9191-M9196 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "PGN1"
    ],
@@ -7051,8 +7077,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The bench's capture of the ARM bodies replaces what it refused: tag keys kept by a closed list of Eregion's and their values replaced, the SSH key and a CustomScript's script in their known fields, a NIC's mark recomputed from its stand-in id in any file of the capture, a rule of a NIC never met given stand-ins; the check refuses the same forms anywhere else; mutants M9230-M9237, M9252-M9254 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "SDK1c"
    ],
@@ -7064,8 +7091,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "SDK capture anonymizes legacy Glorfindel rule names and quarantine tag marks, and replaces IPv6 block addresses including truncated forms. The check rejects ambiguous names.",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.4",
    "lots": [
     "SDK1d"
    ],
