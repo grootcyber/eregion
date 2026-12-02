@@ -778,8 +778,11 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if busy and not dry_run:
         raise click.ClickException(f"Restore refused: {busy}.")
 
-    if keep_isolated:                    # LEV3 (§3.4): the hold is the watch's to read, never this command's to lift
-        console.print("[yellow]--keep-isolated: a lift hold is set on this host's watch. The watch of Imladris "
+    from glorfindel.actions import _load_isolation_state
+    here = keep_isolated and bool(_load_isolation_state(resource_id))   # LEV3 (§3.4): this host's watch holds it
+    if keep_isolated:
+        console.print("[yellow]--keep-isolated: " + ("a lift hold is set for this host's watch. " if here else
+                      "this host holds no isolation of the VM: no hold written here. ") + "The watch of Imladris "
                       "does not read this host: set the hold on its console (Keep in quarantine), or mark the "
                       "VM `lift_human`. The hold of Imladris is not read back from here.[/yellow]")
     if not dry_run and not yes:
@@ -790,7 +793,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if dry_run:
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
         return
-    if keep_isolated:
+    if here:
         from glorfindel import lift_holds
         try:
             lift_holds.set_hold(resource_id, by="cli restore --keep-isolated")

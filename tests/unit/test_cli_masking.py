@@ -295,6 +295,27 @@ def test_the_decision_is_rendered_without_the_subscription_and_kept_whole(capsys
     assert state == before                               # the state, the cycle's, keeps the ids
 
 
+@pytest.mark.parametrize("isolated_here", [False, True])
+def test_keep_isolated_holds_the_lift_where_the_isolation_is_held_and_says_so(tmp_path, monkeypatch, recorded,
+                                                                              isolated_here):
+    """LEV3 (§3.4): `--keep-isolated` writes a lift hold for this host's watch when it holds the isolation;
+    elsewhere (the bench's workstation, Imladris holding it) it writes none, and says where to set it."""
+    from glorfindel import cli, lift_holds
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "_backup_vault_from_config", lambda v: ("rsv-example", "rg-backup", "stexample"))
+    _connector(monkeypatch, restore_from_backup=lambda *a, **k: {
+        "recovery_point_time": "2026-10-29 08:00:00+00:00", "run_command_neutralized": True})
+    monkeypatch.setattr("glorfindel.actions._load_isolation_state",
+                        lambda rid: {"resource_id": rid} if isolated_here else None)
+    out = _run(["restore", VM, "--before", "2026-10-29T07:30:00Z", "--yes", "--wait", "--keep-isolated"])
+    assert out.exit_code == 0, out.output
+    _clean(out.output)
+    said = " ".join(out.output.split())
+    assert "Keep in quarantine" in said
+    assert (lift_holds.held(VM) is not None) is isolated_here
+    assert ("no hold written here" in said) is not isolated_here
+
+
 def test_restore_wait_no_longer_lifts_and_names_no_subscription(tmp_path, monkeypatch, recorded):
     """LEV3 (Q5): `restore --wait` waits for the job and says what it saw, then that the lift is the
     watch's — no recovery_complete written, no agent built, no decision in this process."""
