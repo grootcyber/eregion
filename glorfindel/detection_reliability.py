@@ -23,18 +23,27 @@ identity plane (Entra ID) concerns the tenant, no VM (listed apart). A VM exclud
   VM keeps it fresh: only a read by `_ResourceId` says this VM is fed (`--live`, one query per table and
   workspace, `live_query`). `fresh` (a line within `fresh_h`, an hour by default: P4's audit), `silent`,
   `unknown` (the read failed), `unverified` (not read: no `--live`). For a table the VM does not send
-  (the control plane, a storage log routed by the caller's address), the watch's freshness of the table
+  (the control plane, a storage log routed by the caller's address), the watch's freshness of the rule's
+  workspace and table — its raw read of the pair, never the view merged by table (DET1b) —
   (`log_freshness.json`, its own threshold, `GLORFINDEL_LOG_SILENT_HOURS`);
 - **attributed** (`proven_keys`, SEC-A4, L21): `resource` (each line names its VM by the id Azure wrote),
   `address` (by the caller's private address — an address two VMs hold is no VM's: unattributed, said,
-  L21), `none` (the rule's lines name no VM: it never routes one to this VM);
+  L21), `none` (the rule's lines name no VM: it never routes one to this VM); and **routed** (DET1b): asked
+  of the rule poller's own reading (`RowAttribution`) over the target it holds and, by address, its
+  private-address map (`--live`) — `yes`, `no`, `unknown` (the map not read, or unreadable);
+- **working** also says `unmatched` (DET1b): the state written is another query's, or another workspace's
+  (`ran`, the watch's fingerprint of what ran) — a rule replaced under its name, unknown until its own pass;
 - **fired**: its last card on this VM, outside an exercise; **proof**: its last card on this VM inside a
   declared exercise window (B2, `source: exercise`) — the rule fired on an injection, and the watch wrote
   it; its age in days, against `PROOF_DAYS`. Neither makes a cell blind: a calm VM fires nothing.
 
-A cell is `blind` when it cannot route a line to the VM (attribution `none`), does not poll (`error`,
-`stalled`, `never`, `unbound`), or reads a table silent for the VM; `unknown` when its feed could not be
-read, or was not (`unverified`); `watched` otherwise.
+A cell is `blind` when it cannot route a line to the VM (attribution `none`, routed `no`), does not poll
+(`error`, `stalled`, `never`, `unbound`), or reads a table silent for the VM; `unknown` when its feed could
+not be read, or was not (`unverified`), its routing is not told, or its state is `unmatched`; `watched`
+otherwise.
+
+**A VM no rule watches** (each excluded, or none) is `blind` first, its power said beside (DET1b: choice 5
+before choice 3).
 
 **A VM whose last Heartbeat is older than `OFF_AFTER_S`** is told by its power state (the maintainer's
 decision of 02/12, « lire l'alimentation »), read with `--live` through the adapter (`vm_power`, the instance
@@ -42,10 +51,10 @@ view, the Reader role's `instanceView/read`): stopped or deallocated, `off` — 
 never reliable; running, `blind` (its agent or its DCR stopped); unreadable, or not read (no `--live`),
 `unknown`. An Arc machine (`microsoft.hybridcompute/machines`) is `blind`: the rule poller routes a line by
 a VM's id only (SEC-A4), never an Arc machine's. Otherwise a VM is `blind` when it has no resource id (no
-rule routes a line to it), no rule that watches it, or a cell blind; `unknown` when a cell is; `reliable`
-otherwise. **The measure** is `reliable` when at least one
-targeted VM is on and every VM on is reliable — `nothing` when none is on. Exit codes: 0 reliable, 3
-unknown only, 1 otherwise.
+rule routes a line to it), or a cell blind; `unknown` when a cell is; `reliable` otherwise. **The measure**
+is `reliable` when at least one targeted VM is on, every VM on is reliable and the scope is the one asked —
+the discovery read whole, each VM of `names` found (DET1b), else `unknown` at best —; `nothing` when none is
+on. Exit codes, from the verdict alone: 0 reliable, 3 unknown only, 1 otherwise.
 """
 from __future__ import annotations
 
@@ -468,7 +477,8 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
     return {"schema": SCHEMA, "measured_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
             "live": live is not None, "fresh_hours": fresh_h,
             "silent_after_hours": (freshness or {}).get("silent_after_hours") if isinstance(freshness, dict) else None,
-            "verdict": verdict, "scope_unknown": scope, "counts": {"vms": len(vms), **counts}, "vms": vms, "rules": rule_rows,
+            "verdict": verdict, "scope_unknown": scope, "counts": {"vms": len(vms), **counts}, "vms": vms,
+            "rules": rule_rows,
             "tenant_rules": [r.name for r in rules if plane(r) == "identity"],
             # A rule that routes a line to no targeted VM (an `auto` rule on no backend, another backend's).
             "unrouted_rules": [r.name for r in rules if plane(r) != "identity" and vms

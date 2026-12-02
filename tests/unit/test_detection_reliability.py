@@ -426,11 +426,11 @@ def test_the_command_measures_the_watch_s_files_read_only(watch_files, monkeypat
     from glorfindel import detection_reliability_cli as dcli
     asked: list = []
     monkeypatch.setattr(dcli, "_azure_readers", lambda: (lambda rid: asked.append(rid) or "running",
-                                                         lambda: {"10.0.0.4": VM_A}))
+                                                         lambda: asked.append("map") or {"10.0.0.4": VM_A}))
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED), "--live", "--json"])
     report = json.loads(res.output)
     assert report["verdict"] == det.RELIABLE and res.exit_code == 0, res.output
-    assert len(ws.queries) == 2 and asked == [VM_A] and report["vms"][0]["power"] == "running"
+    assert len(ws.queries) == 2 and asked == [VM_A, "map"] and report["vms"][0]["power"] == "running"
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED)])
     assert res.exit_code == det.EXIT_UNKNOWN
     assert "Detection UNKNOWN" in res.output and "vm-example-01" in res.output

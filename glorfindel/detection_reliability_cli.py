@@ -47,7 +47,8 @@ def gather(rules_file: str | None, *, live: bool, fresh_h: float, names, timeout
             default_power, default_owners = _azure_readers()
             power_reader, owners_reader = power_reader or default_power, owners_reader or default_owners
         power = det.read_power(vms, power_reader, timeout_s)
-        owners = det.read_owners(owners_reader, timeout_s)
+        if any(det.attribution(r) == "address" and any(det.concerns(r, vm) for vm in vms) for r in cfg.rules):
+            owners = det.read_owners(owners_reader, timeout_s)     # read only for a rule by address
     return det.measure(cfg.rules, cfg=gcfg, assets=assets, status=_load_status(), freshness=log_freshness.load(),
                        cards=escalations.all_escalations(), live=reads, power=power, owners=owners, now=now,
                        fresh_h=fresh_h, names=names, notes=cfg.notes, disabled_base=cfg.disabled_base,
