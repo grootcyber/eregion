@@ -8,7 +8,9 @@ with why, never « held ».
 
 IR1ca: a card is checked on the Graph of its tenant only (`card_reader`). Its plan says it (`tenant`, ""
 the watch's own): any other — the test tenant's — never on the watch's Graph, where its objects are a
-404 (a principal's disabling read « held »); its reader comes with IR1cg, « unreadable » until then. A
+404 (a principal's disabling read « held »): on the watch's reader of the test tenant (IR1cg,
+`providers/azure/dir_reader.py`), which reads `accountEnabled` again — « held » or « not held »; that
+reader not configured, or its token refused, « unreadable », why said. A
 card written before IR1ca says no tenant: its rule says it, as the watch polls it
 (`dedicated_backends.tenant_of_rule`); a rule the watch does not poll, and its tenant is not known —
 Graph not read at all.

@@ -14,9 +14,9 @@ principal enabled again, checked).
 Its parameters: from the log, the object id the credential was added to (`TargetId`: the
 application's, or its principal's); on the Graph of the card's tenant — never the watch's
 (`graph.reader_for`) —, the rest: an application's client id then its principal, or a principal's
-client id then its application (`/applications(appId='…')`). Without that tenant's reader (IR1cg),
-each is marked « not read », never made up, with the command that finds it — typed in window B,
-signed in to the test tenant.
+client id then its application (`/applications(appId='…')`), read by the watch's reader of the test
+tenant (IR1cg, `dir_reader`). That reader not configured, or its token refused, each is marked « not
+read », never made up, with the command that finds it — typed in window B, signed in to the test tenant.
 
 **never_target** is the test tenant's beside the real tenant's (`never_target.of_tenant`): it names an
 identity by its application's object id, its client id or its principal's object id. A disabling is

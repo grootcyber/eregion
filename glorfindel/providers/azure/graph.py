@@ -159,19 +159,31 @@ def default_reader():
 
 
 _TENANT_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
+TEST_TENANT = "dir_tenant"      # the test tenant's card (IR1ca): read by its own reader alone (IR1cg)
+
+
+def test_tenant_reader():
+    """The watch's reader of the test tenant's directory (IR1cg, `dir_reader.reader`): its certificate, never
+    the watch's identity; `NoGraph`, why said, when it is not configured (tests/unit/conftest.py replaces
+    it: no test ever reads Graph)."""
+    from glorfindel.providers.azure import dir_reader
+    return dir_reader.reader()
 
 
 def reader_for(tenant: str = ""):
-    """IR1ca (#1491; docs/design/reponse-identite.md §9.1, §9.5): the reader of Graph for a card's tenant.
+    """IR1ca (#1491), IR1cg (#1509; docs/design/reponse-identite.md §9.3, §9.5): the reader of Graph for a
+    card's tenant.
 
-    The watch's own tenant (`""`): its reader, `default_reader()`, as before. Any other — a card of a
-    rule on a dedicated backend (`dir_tenant`, the test tenant: `dedicated_backends.card_tenant`) — is
-    never read with it: the watch's Graph is the real tenant's, where an object of the test tenant is a
-    404 — read « deleted », and a principal's disabling « held » (`entra_check._disabled`). Its own reader,
-    the watch's reader of the test tenant, comes with IR1cg; until then none — `NoGraph`, the reason said:
-    every parameter of the plan not read is marked so, never made up, and Verify says « unreadable »."""
+    The watch's own tenant (`""`): its reader, `default_reader()`, as before. The test tenant (`dir_tenant`,
+    a card of a rule on that dedicated backend: `dedicated_backends.card_tenant`): its own reader, and it
+    alone, `test_tenant_reader()` — never the watch's, whose Graph is the real tenant's, where an object of
+    the test tenant is a 404 (read « deleted », and a principal's disabling « held »:
+    `entra_check._disabled`). Any other: none — `NoGraph`, the reason said: every parameter of the plan not
+    read is marked so, never made up, and Verify says « unreadable »."""
     if tenant == "":
         return default_reader()
+    if tenant == TEST_TENANT:
+        return test_tenant_reader()
     said = tenant if isinstance(tenant, str) and _TENANT_NAME.fullmatch(tenant) else "another tenant"
-    return NoGraph(f"Graph of the card's tenant ({said}) not read: the watch reads only its own tenant's "
-                   "Graph, and the reader of this one does not exist yet (IR1cg)")
+    return NoGraph(f"Graph of the card's tenant ({said}) not read: the watch has a reader of its own tenant "
+                   f"and of the test tenant ({TEST_TENANT}) only")
