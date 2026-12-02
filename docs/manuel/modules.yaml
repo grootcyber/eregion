@@ -4929,6 +4929,16 @@ briques:
     issue: 1453
     doc: ROADMAP.md
 
+  - id: s-doc-readme-guide
+    composant: socle
+    poste: s-documenter
+    nom: "A README of about 150 lines that says what Eregion does, where it stands and how to try it read-only; its long sections moved, as they were, to English guide pages, each with a link back"
+    etat: main
+    release: "0.7"
+    lots: [DOC15]
+    issue: 1474
+    doc: README.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
