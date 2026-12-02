@@ -131,7 +131,7 @@ def test_the_map_s_other_view_is_the_table_every_tile_in_it():
     """OCT1 (#1240): besides the 360°, the table — at every width; every tile a row, in the tiles' order; nothing
     of the tiles' view left (its lanes, its empty slots, its drag, its edges, its focus)."""
     render = JS.split("\nfunction renderInfra() {", 1)[1].split("\n}\n", 1)[0]
-    assert "        ${_assetsHtml([...resourceMap.values()], { vmEscs, detEscs, restoreByVm }, detectBackends.length > 0)}" in render
+    assert "        ${_assetsHtml([...resourceMap.values()], { vmEscs, detEscs, restoreByVm, judged }, detectBackends.length > 0)}" in render
     for gone in ("_lanesHtml", "node-asset-empty", "draggable=", "dragVm", "dropOnSlot", "_cardOrder", "_buildSlots",
                  "_drawTopologyEdges", "InfraFocus", "_applyFocus"):
         assert gone not in JS, gone

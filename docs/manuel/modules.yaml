@@ -3639,6 +3639,16 @@ briques:
     issue: 1435
     doc: docs/design/console.md
 
+  - id: k-sky-judged
+    composant: console
+    poste: k-voir
+    nom: "One meaning of to judge: a card acknowledged without a verdict stays in the sky until judged; the watch's band names its cards; a dedicated directory's identity cards on a tile of their own"
+    etat: main
+    release: "0.7"
+    lots: [SKY12]
+    issue: 1456
+    doc: docs/design/console.md
+
   - id: k-sky-nsg-satellite
     composant: console
     poste: k-voir
