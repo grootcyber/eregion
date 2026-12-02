@@ -178,7 +178,8 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
-	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys harness-key harness-sign harness-verify \
+	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
+	imladris-identity-certs imladris-identity-start harness-key harness-sign harness-verify \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -340,6 +341,8 @@ help:
 	@echo "  make orodruin-fingerprint                    L'empreinte de sa clé d'hôte, lue par Azure (ORO_SSH_FINGERPRINT)"
 	@echo "  make watch-key / imladris-watch-key          La clé publique de la watch (ici / Imladris), à épingler : EREGION_WATCH_KEY (SEC19)"
 	@echo "  make queue-keys / imladris-queue-keys        Les clés de la console et du bot (ici / Imladris), à épingler chez la watch : EREGION_QUEUE_KEYS (FS1b)"
+	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
+	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
 	@echo "  make orodruin-start [NO_UPDATE=1]            …et la met à jour : la dernière release, vérifiée, si son image est plus ancienne (OI3)"
@@ -439,9 +442,9 @@ RUNS_DIRS = for d in runs/glorfindel runs/console runs/annatar runs/gothmog runs
 	mkdir -p "$$d"; done; \
 	{ test ! -L runs/glorfindel/queue || { echo "✗ runs/glorfindel/queue est un lien : rien n'est monté (FS1b)" >&2; exit 1; }; }; \
 	{ test ! -L runs/glorfindel/network || { echo "✗ runs/glorfindel/network est un lien : rien n'est monté (SEC2b)" >&2; exit 1; }; }; \
-	for d in runs/restore runs/console/restore runs/bot/restore; do { test ! -L "$$d" && { test ! -e "$$d" || test -d "$$d"; }; } || { echo "✗ $$d n'est pas un répertoire (un lien ?) : rien n'est monté (FS1g)" >&2; exit 1; }; done; \
+	for d in runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity; do { test ! -L "$$d" && { test ! -e "$$d" || test -d "$$d"; }; } || { echo "✗ $$d n'est pas un répertoire (un lien ?) : rien n'est monté (FS1g, IR1ci)" >&2; exit 1; }; done; \
 	{ test ! -L runs/glorfindel/config || { echo "✗ runs/glorfindel/config is a link: nothing is mounted (CFG5)" >&2; exit 1; }; }; \
-	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config runs/restore runs/console/restore runs/bot/restore; \
+	mkdir -p runs/glorfindel/queue runs/glorfindel/network runs/glorfindel/config runs/restore runs/console/restore runs/bot/restore runs/identity runs/console/identity; \
 	{ test -w runs/glorfindel/network || { echo "✗ runs/glorfindel/network n'est pas inscriptible (fait par docker, à root ?) : la watch n'y écrirait pas le réseau du client — le rendre à l'opérateur, en root : chown -R $$(id -u):$$(id -g) runs/glorfindel (SEC2c)" >&2; exit 1; }; }
 # SEC2c (the review of SEC2b): the directory made, its writing checked — made by docker as root before, the
 # watch could not write the client's network there, every block outside the Internet refused, said only then.
@@ -702,7 +705,7 @@ pair-expiry-note-go:
 
 glorfindel-start: check-azure-env build-glorfindel runs-migrate
 	mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors $(HOME)/.cache/chroma $(HOME)/.eregion/analysis $(HOME)/.eregion/console $(HOME)/.eregion/console/requests runs
-	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory
+	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory $(HOME)/.eregion/dir-reader
 	$(RUNS_DIRS)
 	docker compose up -d
 	@echo ""
@@ -717,14 +720,14 @@ glorfindel-stop:
 
 glorfindel-restart: check-azure-env build-glorfindel runs-migrate
 	mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors $(HOME)/.cache/chroma $(HOME)/.eregion/analysis $(HOME)/.eregion/console $(HOME)/.eregion/console/requests runs
-	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory
+	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory $(HOME)/.eregion/dir-reader
 	$(RUNS_DIRS)
 	docker compose up -d --build --force-recreate
 	@$(MAKE) --no-print-directory console-url || true
 
 glorfindel-dev: check-azure-env build-glorfindel
 	mkdir -p $(HOME)/.glorfindel $(HOME)/.glorfindel/injectors $(HOME)/.cache/chroma $(HOME)/.eregion/analysis $(HOME)/.eregion/console $(HOME)/.eregion/console/requests runs
-	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory
+	mkdir -p -m 700 $(HOME)/.eregion/watch-key $(HOME)/.eregion/bot $(HOME)/.eregion/watch-queue $(HOME)/.eregion/watch-memory $(HOME)/.eregion/dir-reader
 	docker compose up -d
 	@$(MAKE) --no-print-directory console-url || true
 	@echo "  (watching for changes…)"
@@ -1764,6 +1767,54 @@ imladris-queue-keys: imladris-known
 	@test -n "$(HOST_IP)" || { echo "Pas de VM : make imladris-up d'abord"; exit 1; }
 	@$(HOST_SSH) 'c=$$(docker exec eregion-war-room python -m eregion_core.action_queue pin console --draw) || exit 1; b=$$(docker exec eregion-bot python -m eregion_core.action_queue pin bot --draw 2>/dev/null) || { b=; echo "# le bot ne tourne pas sur Imladris : sa clé n est pas épinglée (son Revert sera refusé, no_key_pinned)" >&2; }; echo "EREGION_QUEUE_KEYS=$$c$${b:+,$$b}"'
 
+# IR1ci (#1495 ; docs/design/reponse-identite.md, §9.3, §9.6, gestes 2 et 5) : l'exécuteur d'identité et le
+# lecteur de l'annuaire du tenant de test, sur Imladris. Depuis le poste, fenêtre A, par le SSH épinglé
+# (imladris-known, vérifié avant tout envoi) ; sur Imladris, infra/glorfindel-host/identity_host.sh, envoyé
+# sur l'entrée standard de ssh (bash -s), sous l'utilisateur de la VM, jamais root.
+#   make imladris-identity-certs [ROTATE=1]  les deux clés tirées sur Imladris par openssl, chacune dans son
+#       répertoire (~/.eregion/identity, monté par identity seul ; ~/.eregion/dir-reader, par la watch seule,
+#       en lecture seule) ; une clé déjà tirée est gardée, ROTATE=1 en tire une neuve. Seules les parties
+#       publiques reviennent, refusées si elles portent une clé privée : IDENTITY_CERT_OUT et READER_CERT_OUT
+#       (défaut ~/eregion-secrets/identity.crt, ~/eregion-secrets/dir-reader.crt), pour l'apply de la
+#       fenêtre B (IR1cc). N'attend pas la release : le code d'Imladris n'y sert pas.
+#   make imladris-identity-start              identity sous son profil, sur le réseau sans point de jeton
+#       (docker-compose.yml, notoken) ; refusé sans sa clé, ou si l'image d'Imladris ne porte pas
+#       l'exécuteur (IR1cf). Après la release, host.env poussé (geste 5).
+# docs/operations.md, « L'exécuteur d'identité sur Imladris ». Testées à sec : tests/unit/test_identity_place.py.
+IDENTITY_HOST_SH   = infra/glorfindel-host/identity_host.sh
+IDENTITY_CERT_OUT ?= $(HOME)/eregion-secrets/identity.crt
+READER_CERT_OUT   ?= $(HOME)/eregion-secrets/dir-reader.crt
+ROTATE            ?=
+# Une section de la sortie d'identity_host.sh certs, vérifiée puis écrite à sa place : exactement un
+# certificat, lisible par openssl, aucune clé privée ; sinon rien n'est écrit.
+IDENTITY_CERT_SAVE = sect=$$(awk -v n="$(1)" '/^-----EREGION /{on=($$0 == "-----EREGION " n "-----"); next} on' "$$out"); \
+	[ "$$(printf '%s\n' "$$sect" | grep -c -- '-----BEGIN CERTIFICATE-----')" = 1 ] \
+	  || { echo "✗ $(1): Imladris did not return exactly one certificate. Nothing is written." >&2; exit 1; }; \
+	! printf '%s\n' "$$sect" | grep -q 'PRIVATE KEY' \
+	  || { echo "✗ $(1): a private key came back from Imladris: nothing is written, and the key must be drawn again (ROTATE=1)." >&2; exit 1; }; \
+	printf '%s\n' "$$sect" | openssl x509 -noout 2>/dev/null \
+	  || { echo "✗ $(1): what came back is not a certificate openssl reads. Nothing is written." >&2; exit 1; }; \
+	dest="$(2)"; [ ! -L "$$dest" ] || { echo "✗ $$dest is a symbolic link: nothing is written." >&2; exit 1; }; \
+	mkdir -p "$$(dirname "$$dest")" && printf '%s\n' "$$sect" > "$$dest" \
+	  || { echo "✗ $$dest could not be written." >&2; exit 1; }; \
+	end=$$(printf '%s\n' "$$sect" | openssl x509 -noout -enddate | cut -d= -f2); \
+	echo "  ✓ $(1): its public part in $$dest (until $$end)"
+
+imladris-identity-certs: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@case "$(ROTATE)" in ''|1) ;; *) echo "✗ ROTATE=1, or nothing: nothing is sent." >&2; exit 1;; esac
+	@out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	 $(HOST_SSH) 'bash -s -- certs $(if $(filter 1,$(ROTATE)),rotate,keep)' < $(IDENTITY_HOST_SH) > "$$out" \
+	   || { echo "✗ The keys could not be drawn on Imladris (above): no public part is written." >&2; exit 1; }; \
+	 umask 077; \
+	 $(call IDENTITY_CERT_SAVE,identity,$(IDENTITY_CERT_OUT)); \
+	 $(call IDENTITY_CERT_SAVE,reader,$(READER_CERT_OUT)); \
+	 echo "  Next, window B: these two public parts to infra/dir-tenant (IR1cc), make dir-tenant-plan, read, then make dir-tenant-apply."
+
+imladris-identity-start: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(HOST_SSH) 'bash -s -- start' < $(IDENTITY_HOST_SH)
+
 # L'empreinte de la clé d'hôte d'Orodruin, lue sur la VM par le plan de contrôle d'Azure (ton az
 # login, Run Command) — jamais par SSH, qu'elle sert à vérifier. Une fois par VM (reconstruite :
 # une autre clé, relire, poser, retirer ORO_KNOWN_HOSTS) ; à poser dans ton environnement.
@@ -2519,7 +2570,7 @@ team-start: team-check build-glorfindel
 	@grep -qE '^EREGION_CONSOLE_PORT=[0-9]+' "$(TEAM_DIR)/team.env" \
 	  || { echo "✗ EREGION_CONSOLE_PORT absent de team.env : un port par équipe (7007 : make glorfindel-start)"; exit 1; }
 	mkdir -p "$(TEAM_DIR)/runs" "$(TEAM_DIR)/.glorfindel" "$(TEAM_DIR)/.cache/chroma" "$(TEAM_DIR)/.eregion/analysis" "$(TEAM_DIR)/.eregion/console/requests"
-	mkdir -p -m 700 "$(TEAM_DIR)/.eregion/watch-key" "$(TEAM_DIR)/.eregion/bot" "$(TEAM_DIR)/.eregion/watch-queue" "$(TEAM_DIR)/.eregion/watch-memory"
+	mkdir -p -m 700 "$(TEAM_DIR)/.eregion/watch-key" "$(TEAM_DIR)/.eregion/bot" "$(TEAM_DIR)/.eregion/watch-queue" "$(TEAM_DIR)/.eregion/watch-memory" "$(TEAM_DIR)/.eregion/dir-reader"
 	@if python3 -m eregion_core.runs_layout pending "$(TEAM_DIR)/runs"; then $(TEAM_COMPOSE) --profile bot stop watch war-room bot 2>/dev/null || true; fi
 	python3 -m eregion_core.runs_layout migrate "$(TEAM_DIR)/runs"
 	@# FS1b: the watch's receipts of the action queue, the one subdirectory the bot mounts — made

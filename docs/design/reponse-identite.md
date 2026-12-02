@@ -1189,8 +1189,8 @@ désormais, sans rien d'implicite :
 | Ce qui traverse | Sens | Lecture ou écriture | Ce qu'il permet | Où vit sa clé | Depuis |
 |---|---|---|---|---|---|
 | la délégation Lighthouse | le tenant de test délègue à l'identité managée d'Imladris | lecture | Log Analytics Reader sur le groupe du workspace d'audit : la watch lit les `AuditLogs` du tenant de test | aucune clé : une délégation d'Azure, pas une identité de l'annuaire | 01/12 (TEN2b) |
-| **pont 1** : le certificat d'`identity` | d'Imladris vers le tenant de test | **écriture** | écrire les applications qu'`identity` possède (la cible), en créer d'autres ; lire l'annuaire ; lire le groupe du workspace et ses journaux | sur Imladris, dans un répertoire monté dans le seul conteneur `eregion-identity` (`~/.eregion/identity/`, nom à figer dans IR1ci) | à poser (IR1cc, IR1ci) |
-| **pont 2** : le certificat du lecteur | d'Imladris vers le tenant de test | **lecture** | lire les applications et les principaux du tenant de test, dont `accountEnabled` | sur Imladris, dans un répertoire monté dans le seul conteneur de la watch (`~/.eregion/dir-reader/`, nom à figer dans IR1ci) | à poser (IR1cc, IR1ci, IR1cg) |
+| **pont 1** : le certificat d'`identity` | d'Imladris vers le tenant de test | **écriture** | écrire les applications qu'`identity` possède (la cible), en créer d'autres ; lire l'annuaire ; lire le groupe du workspace et ses journaux | sur Imladris, dans un répertoire monté dans le seul conteneur `eregion-identity` (`~/.eregion/identity/`, figé par IR1ci) | à poser (IR1cc, IR1ci) |
+| **pont 2** : le certificat du lecteur | d'Imladris vers le tenant de test | **lecture** | lire les applications et les principaux du tenant de test, dont `accountEnabled` | sur Imladris, dans un répertoire monté dans le seul conteneur de la watch (`~/.eregion/dir-reader/`, figé par IR1ci) | à poser (IR1cc, IR1ci, IR1cg) |
 
 Rien ne va dans l'autre sens : aucune identité du tenant de test ne lit ni n'écrit le tenant réel.
 Aucune *identité* n'a encore accès aux deux tenants ; un *hôte*, Imladris, tient des identifiants

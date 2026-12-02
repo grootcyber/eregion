@@ -4137,6 +4137,16 @@ briques:
     pr: 784
     doc: infra/glorfindel-host/README.md
 
+  - id: s-identite-imladris
+    composant: socle
+    poste: s-heberger
+    nom: "The identity executor's place on Imladris: its own profile and a network cut from the VM's token point by a host rule, no Azure variable, its key mounted by it alone; the watch's directory reader mounted by the watch alone, read-only; the two keys drawn on Imladris through the pinned SSH, their public parts alone brought back; mutants M9092-M9103 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1ci]
+    issue: 1495
+    doc: docs/operations.md
+
   - id: s-cd
     composant: socle
     poste: s-heberger
