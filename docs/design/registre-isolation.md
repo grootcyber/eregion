@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 |---|---|---|---|
 | **Haute** | **3** | 0 | 15 familles, regroupées au §5 |
 | Moyenne | 30 | 14 | — |
-| Basse | 21 | 14 | 1 (R-C12, côté « dire ») |
+| Basse | 20 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 83 lignes au registre (§4), plus les familles fermées du §5.
 
@@ -250,7 +250,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
 | R-E06 | La frontière de REC1 tient autant que les identités qui restaurent | modèle de menace | Une identité qui restaure, volée, fait lever | Accepté | B |
 | R-E07 | Les faits de la porte (`door/`) sont écrits par tout écrivain de `~/.glorfindel` | modèle de menace (LEV2) | Ils ne trompent que la lecture humaine de la carte | Accepté (information seule) | B |
-| R-E08 | Une fin de liste mal formée prise pour la fin d'une lecture paginée du journal d'activité | `providers/azure/recovery.py:394` ; #1501 (PGN1) | REC1 pourrait manquer une Run Command | Ouvert : #1501 | B : ARM est de confiance |
+| R-E08 | Une fin de liste mal formée prise pour la fin d'une lecture paginée du journal d'activité | `providers/azure/recovery.py:396` ; #1501 (PGN1) | REC1 pourrait manquer une Run Command | Fermé par PGN1 (#1508, 02/12) : toute autre fin qu'absente, nulle ou vide lève (`eregion_core/next_link.py`) | B : ARM est de confiance |
 | R-E09 | Le rôle de restore attribué au groupe entier | #851 (SEC-J) | Une écriture sur toute VM et tout disque du groupe | Ouvert, planifié : #851 | B |
 
 ### F. La coupure des sessions, l'identité de Glorfindel, l'état local
