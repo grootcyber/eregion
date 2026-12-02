@@ -507,6 +507,22 @@ def test_a_humans_lift_reads_the_restore_itself():
     assert after(vm, none, {"status": "released"}, by="cli") == ""
 
 
+def test_a_reset_lifts_through_the_same_rule():
+    """`glorfindel reset` and the queue's reset lift the quarantine too: a restore read, into probation."""
+    from glorfindel.gestures import reset_apply
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-r"
+    _iso_state(vm)
+
+    class Conn(_Conn):
+        def release_isolation(self, rid):
+            return {"status": "released"}
+    job = {"job": {"name": "j2", "status": "Completed", "start": "2026-12-01T11:00:00+00:00",
+                   "end": "2026-12-01T11:30:00+00:00"}, "point": {"time": "2026-11-30T10:00:00+00:00"}}
+    said = []
+    assert reset_apply(Conn(job), vm, [{"resource_id": vm}], [], say=said.append) == []
+    assert probation.load(vm)["by"] == "reset" and any("PROBATION" in s for s in said)
+
+
 def test_restore_wait_never_responds(monkeypatch):
     """Q5: the code of `restore --wait` no longer builds a recovery_complete nor calls the agent."""
     import inspect

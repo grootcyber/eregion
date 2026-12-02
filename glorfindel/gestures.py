@@ -56,12 +56,17 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
     ``say``: each step's outcome, as the CLI prints it."""
     leftovers: list[str] = []
     if isolations:
+        from glorfindel.human_lift import after, plan
+        lift = plan(connector, resource_id)  # LEV3: a reset lifts too — the restore read here, the one rule
         r = connector.release_isolation(resource_id)
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
         leftovers += r.get("failed", [])
         if r.get("status") == "released":
             released(resource_id)            # SEC-E: B3a's facts forgotten
+            line = after(resource_id, lift, r, by="reset")
+            if line and say is not None:
+                say(f"  [cyan]{line}[/cyan]")
     for b in blocks:
         r = connector.unblock_ip(b["ip"], resource_id)
         if say is not None:
