@@ -299,7 +299,7 @@ def test_every_workflow_a_push_a_pull_request_or_the_night_runs_is_announced_whe
 # at the workflow's level or a job's — and every workflow says its permissions (no default).
 
 NIGHT = ROOT / ".github" / "workflows" / "mutants-night.yml"     # MUT7: pushed by Jonathan
-# NGT1 (#1310): its `issues` job, pushed by Jonathan (docs/patches/NGT1-invariants-issues.patch).
+# NGT1 (#1310): its `issues` job, pushed by Jonathan (PR #1476; NGT1b: now required).
 INVARIANTS = ROOT / ".github" / "workflows" / "invariants.yml"
 NIGHTLY_SCRIPT = "python3 scripts/nightly_invariants.py issues "
 
@@ -308,7 +308,7 @@ def check_invariant_issues(doc: dict) -> None:
     """The invariant night's `issues` job (NGT1): the only one of its workflow that writes issues, after both
     machines, on a schedule or a dispatch alone (and never a cancelled run), a pinned checkout without its
     credentials, the script run with the run's id and nothing chosen in its text, writing on a schedule only
-    (a dispatch: `--dry-run`). tests/unit/test_nightly_invariants.py runs it on the patched copy too."""
+    (a dispatch: `--dry-run`). tests/unit/test_nightly_invariants.py runs it too, beside the machines' job."""
     assert doc["permissions"] == {"contents": "read"}
     jobs = doc["jobs"]
     assert {name for name, job in jobs.items() if _writes_issues(job.get("permissions"))} == {"issues"}
@@ -350,12 +350,9 @@ def test_only_the_dependency_audit_may_write_issues():
     assert all("permissions" in doc for doc in docs.values()), "a workflow without its permissions"
     writers = {name for name, doc in docs.items() if any(_writes_issues(p) for p in _permission_sets(doc))}
     # MUT7 (#699): and the night's fragile mutants, its `issues` job alone (Jonathan pushes the file).
-    # NGT1 (#1310): and the invariant night's `issues` job alone, once Jonathan applied its patch.
-    invariants = docs[INVARIANTS.name]
-    assert writers == {"pip-audit.yml", "ci.yml"} | ({NIGHT.name} if NIGHT.exists() else set()) \
-        | ({INVARIANTS.name} if "issues" in invariants["jobs"] else set())
-    if "issues" in invariants["jobs"]:
-        check_invariant_issues(invariants)
+    # NGT1 (#1310): and the invariant night's `issues` job alone, in its shape (pushed by Jonathan, PR #1476).
+    assert writers == {"pip-audit.yml", "ci.yml", INVARIANTS.name} | ({NIGHT.name} if NIGHT.exists() else set())
+    check_invariant_issues(docs[INVARIANTS.name])
     if NIGHT.exists():
         night = docs[NIGHT.name]
         assert night["permissions"] == {"contents": "read"} and set(night["on"]) == {"schedule", "workflow_dispatch"}

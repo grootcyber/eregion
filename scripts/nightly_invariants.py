@@ -3,8 +3,8 @@
 « Un contre-exemple de la nuit d'invariants, son issue »).
 
   nightly_invariants.py issues --run-id ID [--repo OWNER/NAME] [--days 7] [--summary FILE] [--dry-run]
-      in GitHub Actions: invariants.yml's `issues` job, after both machines (the patch Jonathan applies,
-      docs/patches/NGT1-invariants-issues.patch). Reads the night's jobs and their logs, classes each red,
+      in GitHub Actions: invariants.yml's `issues` job, after both machines (pushed by Jonathan, PR #1476).
+      Reads the night's jobs and their logs, classes each red,
       opens one issue per invariant and class or comments the open one, and says the week's reds by class.
   nightly_invariants.py week [--repo OWNER/NAME] [--days 7] [--summary FILE]
       the week's reds by class alone, read only.
