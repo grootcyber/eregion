@@ -382,6 +382,16 @@ briques:
     doc: docs/glorfindel.md
     note: "An NSG changed outside Glorfindel, a role assignment, a snapshot: escalated, never an autonomous action."
 
+  - id: g-plan-controle-ecritures-levees
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A block or an isolation of Glorfindel placed, then lifted before a pass of the control plane read it, is its own when its rows land: the states the watch writes are noted with their time and read beside the disk, kept two hours from the write; identity, operation and target all still required; mutants M9052-M9055 caught"
+    etat: main
+    release: "0.7"
+    lots: [OWN2]
+    issue: 1482
+    doc: docs/glorfindel.md
+
   - id: g-entra
     composant: glorfindel
     poste: g-detecter
