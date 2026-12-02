@@ -6933,7 +6933,7 @@
    "id": "s-capture-sdk-remplace",
    "composant": "socle",
    "poste": "s-prouver",
-   "nom": "The bench's capture of the ARM bodies replaces what it refused: tag keys kept by a closed list of Eregion's and their values replaced, the SSH key and a CustomScript's script in their known fields, a NIC's mark recomputed from its stand-in id in any file of the capture, a rule of a NIC never met given stand-ins; the check refuses the same forms anywhere else; mutants M9230-M9237 caught",
+   "nom": "The bench's capture of the ARM bodies replaces what it refused: tag keys kept by a closed list of Eregion's and their values replaced, the SSH key and a CustomScript's script in their known fields, a NIC's mark recomputed from its stand-in id in any file of the capture, a rule of a NIC never met given stand-ins; the check refuses the same forms anywhere else; mutants M9230-M9237, M9252-M9254 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

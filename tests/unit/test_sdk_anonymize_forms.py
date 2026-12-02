@@ -16,6 +16,7 @@ stand-ins' form (`web-example`, never `vm-example-01`).
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib.util
 import json
 import re
@@ -109,23 +110,45 @@ def test_the_bench_s_tag_keys_are_kept_by_a_closed_list_and_their_values_replace
     assert sc.structural(out) == []
 
 
+def _older(nic_id: str) -> str:
+    """The 12 hex an earlier version ended its original's key with (quarantine_origin.py)."""
+    return hashlib.sha1(nic_id.rstrip("/").lower().encode()).hexdigest()[:12]
+
+
 def test_glorfindel_s_tags_keep_their_key_their_mark_replaced(sc):
     """Our quarantine NSG's tags: `managed-by: glorfindel` kept; the original of a NIC under
-    `glorfindel-orig-<mark>` keeps its key, the mark the stand-in NIC's, its value an NSG's id
-    anonymized, or `none`."""
+    `glorfindel-orig-<mark>` — 32 hex, or the 12 an earlier version wrote — keeps its key, the mark the
+    stand-in NIC's, its value an NSG's id anonymized, or `none`. Any other key Glorfindel's prefix opens
+    (`glorfindel-owner-…`) is someone's: replaced."""
     nic = _real("network.network_interfaces.get")
     nsgs = _real("network.network_security_groups.list_all")
     quarantine = m.named(nsgs, "nsg-glorfindel-quarantine-westeurope")
     nsg_id = m.body(_real("network.network_security_groups.get"))["id"]
     quarantine["tags"] = {"managed-by": "glorfindel", f"glorfindel-orig-{_nic_mark(_nic_id())}": nsg_id,
-                          f"glorfindel-orig-{_nic_mark(_nic_id() + '-2')}": "none"}
+                          f"glorfindel-orig-{_older(_nic_id())}": "none",
+                          "glorfindel-owner-jdoe-example": "kept-example"}
     out, _a = sc.anonymize({"nic.json": nic, "nsgs.json": nsgs}, subscription=SUB)
     tags = m.named(out["nsgs.json"], "nsg-glorfindel-quarantine-westeurope")["tags"]
     fake_nic = m.body(out["nic.json"])["id"]
     assert tags["managed-by"] == "glorfindel"
     assert tags[f"glorfindel-orig-{_nic_mark(fake_nic)}"].endswith("/networkSecurityGroups/nsg-example-01")
-    assert sorted(tags.values())[-1] == "none" and len(tags) == 3
-    _absent(out, _nic_mark(_nic_id()), "web-example-nsg")
+    assert tags[f"glorfindel-orig-{_older(fake_nic)}"] == "none"
+    assert len(tags) == 4 and any(re.fullmatch(r"tag-example-\d+", k) for k in tags), tags
+    _absent(out, _nic_mark(_nic_id()), _older(_nic_id()), "web-example-nsg", "jdoe-example", "kept-example")
+    assert sc.structural(out) == []
+
+
+def test_a_tag_value_holding_an_arm_id_beside_words_is_free_text(sc):
+    """A tag's value kept for its ARM id only when it is the id whole (our original's); an id beside
+    someone's words is free text: a stand-in, the words gone."""
+    vm = _real("compute.virtual_machines.get")
+    nsg_id = m.body(_real("network.network_security_groups.get"))["id"]
+    m.body(vm)["tags"] = {"owner": f"jdoe-example {nsg_id}", "origin": nsg_id}
+    out, _a = sc.anonymize({"vm.json": vm}, subscription=SUB)
+    values = sorted(m.body(out["vm.json"])["tags"].values())
+    assert values[0].endswith("/networkSecurityGroups/nsg-example-01") and values[0].startswith("/subscriptions/")
+    assert re.fullmatch(r"text-example-\d+", values[1]), values
+    _absent(out, "jdoe-example")
     assert sc.structural(out) == []
 
 
@@ -245,3 +268,15 @@ def test_check_refuses_a_rule_of_glorfindel_that_names_something_real(sc):
     found = sc.structural(planted)
     assert any("rule of Glorfindel" in f for f in found), found
     assert "web-example" not in " ".join(found)
+
+
+def test_a_rule_of_glorfindel_written_in_capitals_gets_stand_ins_and_check_reads_it(sc):
+    """The rule's prefix in another case (`Glorfindel-Iso-…`): its names replaced all the same, and the
+    check refuses them left real."""
+    other = f"/subscriptions/{SUB}/resourceGroups/rg-other-example/providers/Microsoft.Network/networkInterfaces/db-example-nic"
+    name = f"Glorfindel-Iso-db-example-db-example-nic-{_nic_mark(other)}"
+    out, _a = sc.anonymize({"a.json": _rules(name)}, subscription=SUB)
+    _absent(out, "db-example", "db-example-nic", _nic_mark(other))
+    assert sc.structural(out) == []
+    planted = {"x.json": _rules(f"GLORFINDEL-ISO-web-example-web-example-nic-{'0' * 31}1", real=False)}
+    assert any("rule of Glorfindel" in f for f in sc.structural(planted))

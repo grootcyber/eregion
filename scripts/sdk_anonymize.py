@@ -16,9 +16,10 @@ The same real, the same stand-in, across every file of a capture (`Anonymizer`):
   Azure's platform addresses kept; MACs → 00-00-5E-00-53-<n>; e-mail addresses → example.org;
 - a domain outside Azure's → `domain-example-<n>.example.org`, whole (under Azure's suffixes, its
   first label);
-- a tag's key that is not Glorfindel's (`glorfindel-…`, its marks replaced) nor one of Eregion's the
-  repository writes (`KEPT_TAG_KEYS`) → `tag-example-<n>`; every tag's value a stand-in text, unless a
-  word that names no one (`SAFE_TAG_VALUES`) or an ARM id (anonymized) (SDK1c);
+- a tag's key that is not Glorfindel's (`glorfindel-orig-<mark>`, its mark replaced) nor one of
+  Eregion's the repository writes (`KEPT_TAG_KEYS`) → `tag-example-<n>`; every tag's value a stand-in
+  text, unless a word that names no one (`SAFE_TAG_VALUES`) or an ARM id whole (anonymized) — an id
+  beside other words is free text (SDK1c);
 - free text (a description, an error's words, a task's details) → a stand-in text unless Azure's or
   Glorfindel's own; a secret — a key that says key, token, secret, password or SAS, an SSH key
   (`keyData`), user or custom data, a CustomScript extension's `script` (its long base64), a SAS
@@ -103,10 +104,11 @@ KINDS = {
 FIXED_TYPES = frozenset({"defaultsecurityrules", "backupfabrics", "backupjobs", "recoverypoints"})
 COMPOSITE_TYPES = frozenset({"protectioncontainers", "protecteditems"})
 OUR_PREFIXES = ("glorfindel-", "nsg-glorfindel-quarantine")
-# Tag keys kept: Glorfindel's (`glorfindel-orig-<mark>`, the mark replaced) and the closed list of Eregion's
+# Tag keys kept: Glorfindel's — `glorfindel-orig-<mark>` only, 32 hex or the 12 an earlier version wrote
+# (glorfindel/providers/azure/quarantine_origin.py), the mark replaced — and the closed list of Eregion's
 # the repository writes, public (infra/terraform/locals.tf, infra/canary/) — any other key a stand-in. A
-# kept key's value is replaced all the same, unless a word that names no one or an ARM id (SDK1c).
-OUR_TAG_PREFIX = "glorfindel-"
+# kept key's value is replaced all the same, unless a word that names no one or an ARM id whole (SDK1c).
+OUR_TAG_KEY = re.compile(r"glorfindel-orig-(?:[0-9a-f]{32}|[0-9a-f]{12})")
 KEPT_TAG_KEYS = frozenset({"managed-by", "eregion", "eregion-target", "eregion-zone", "annatar-test", "always-on",
                            "canary-run"})
 SAFE_TAG_VALUES = frozenset({"glorfindel", "true", "false", "bench", "twin", "production", "eregion", "none"})
@@ -135,7 +137,7 @@ AZURE_TEXTS = frozenset({
 # <mark>`, `glorfindel-block-<address dashed>-<vm>-<nic>-<mark>`, their second `…-b-<mark>`, a name cut
 # keeping the mark — what lies between the prefix and the mark is someone's names (SDK1c).
 OUR_RULE = re.compile(r"(?<![A-Za-z0-9-])(glorfindel-(?:iso|block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?))-"
-                      r"([A-Za-z0-9][A-Za-z0-9_.-]*?)(-b)?-([0-9a-fA-F]{32})(?![0-9a-fA-F])")
+                      r"([A-Za-z0-9][A-Za-z0-9_.-]*?)(-b)?-([0-9a-fA-F]{32})(?![0-9a-fA-F])", re.IGNORECASE)
 STAND_INS = re.compile(r"(?:[a-z]+-example-\d+|stexample\d+)(?:-(?:[a-z]+-example-\d+|stexample\d+))*")
 
 
@@ -335,7 +337,7 @@ class Anonymizer:
         return self.hexes[low]
 
     def tag_key(self, real: str) -> str:
-        if real.lower() in KEPT_TAG_KEYS or real.lower().startswith(OUR_TAG_PREFIX):
+        if real.lower() in KEPT_TAG_KEYS or OUR_TAG_KEY.fullmatch(real.lower()):
             kept = self.replace(real)
             self.kept_tag_keys.add(kept.lower())
             return kept
@@ -432,7 +434,7 @@ class Anonymizer:
             return "stand-in" if value else value
         if low in FREE_TEXT and not value.lower().startswith("glorfindel") and value not in AZURE_TEXTS:
             return self.text()
-        if in_tags and not (value.lower() in SAFE_TAG_VALUES or ARM_ID.search(value)):
+        if in_tags and not (value.lower() in SAFE_TAG_VALUES or ARM_ID.fullmatch(value)):
             return self.text()
         return self.replace(value)
 
