@@ -451,7 +451,8 @@ d'une source : [`design/corroboration.md`](design/corroboration.md) (§3, §3.11
   dit, laissé passer, et réécrit à la note suivante.
 - **Le plancher B3a** ne fait jamais moins : un blocage corroboré part seul, la carte propose `isolate_vm`
   à côté, l'accord des tirages juge le blocage tel quel. Ses deux faits ne sont corroborés que par l'audit
-  (`Incident.corroborated`, SEC-A3e) : d'ici là le plancher ne fait que proposer.
+  (`Incident.corroborated`) ; pour la 1.0, l'audit n'est jamais une preuve (CR17, décision du 01/12) : le
+  plancher ne fait que proposer.
 - **Les sources** : sans source déclarée (`corroboration.sources` de
   `glorfindel-config.yaml`), une détection de ces tables est une carte `corroboration_pending`, approuvable en
   un clic par un humain (`unknown`, « no source » : décision de Jonathan du 30/11) ; une
@@ -572,8 +573,8 @@ dépendance nouvelle.
   version inconnue (`flowLogVersion` 4 seule), d'une autre carte, une lecture refusée (403) : `unknown`.
 - **Ce qui reste ouvert** (le modèle de menace ; la conception, §3.10, « Livré », ses limites) : les flux
   prouvent qu'une adresse a parlé à sshd, pas qu'elle a échoué — une adresse vraiment connectée peut être
-  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit, SEC-A3e,
-  fermera ce cas) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
+  nommée par une ligne qui n'est pas la sienne (`never_block` protège les adresses déclarées ; l'audit ne
+  fermera pas ce cas pour la 1.0 : il n'est qu'un indice, jamais une preuve, CR17) ; root sur la VM fait répondre sa pile à ce qu'il veut (hors de sa portée : l'écriture des
   blobs, pas ce qu'ils enregistrent) ; un actif du registre qui n'est pas une VM (AKS) fait refuser la source
   pour toutes les VM ; ce que le seul `Reader` d'Imladris sur le groupe lit (CF7) ; un groupe Entra (Graph
   n'est pas lu), un secret de principal de service posé sur une VM, une attribution sous condition (lue comme
