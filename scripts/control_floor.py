@@ -121,8 +121,9 @@ def judge(doc: dict, rows: list) -> tuple[list, list]:
 
 
 def replay_of(mid: str, seed, examples: int, rounds: int) -> str:
-    return (f"python scripts/mutation_check.py --control --only {mid} --seed {seed} "
-            f"--examples {examples} --rounds {rounds}")
+    """The command that measures a control mutant again — on its shard's seed when it is known."""
+    return (f"python scripts/mutation_check.py --control --only {mid}"
+            + (f" --seed {seed}" if seed is not None else "") + f" --examples {examples} --rounds {rounds}")
 
 
 def hold(doc: dict, rows: list, examples: int, rounds: int, seed_of: dict, say=print) -> list[str]:

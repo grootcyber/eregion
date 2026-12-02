@@ -152,6 +152,11 @@ def test_a_floor_mutant_caught_in_some_rounds_is_a_draw_said_never_red(floor, tm
     assert "1 caught in some rounds only (a draw)" in out and "✗" not in out
 
 
+def test_a_replay_without_its_seed_says_none():
+    """A shard that said no seed (before SEED1): the replay draws one, never `--seed None`."""
+    assert CTL.replay_of("C1", None, 500, 2) == "python scripts/mutation_check.py --control --only C1 --examples 500 --rounds 2"
+
+
 def test_below_the_floor_s_budget_the_floor_is_said_not_held(floor, tmp_path, capsys):
     """At 60 sequences a draw tells nothing of a floor measured at 500: said, never held."""
     results = _results(tmp_path, _all(C1=("SURVIVES", "0/2 (3s)")), examples=60)
