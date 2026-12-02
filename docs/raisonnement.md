@@ -32,7 +32,7 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   d'analyse (le rapport IA0, le tri IA1) ; un cinquième derrière un interrupteur éteint par défaut,
   l'enquête en `loop` (ENQ5b, §10.4), où le modèle choisit ses lectures. Chacun rend un appel d'outil à schéma fixe ; le code le lit
   défensivement, puis le juge. Aucun ne détecte, n'agit, ni ne vérifie (§1).
-- **En service à la 1.0, les deux interrupteurs sont allumés sur Imladris** (la décision de Jonathan du 02/12,
+- **En service à la 1.0, les deux interrupteurs sont allumés sur Imladris (anciennement H0)** (la décision de Jonathan du 02/12,
   ENQ7, #1528) : l'enquête en boucle (`GLORFINDEL_ENQUIRY=loop`) et la mémoire par clés (`GLORFINDEL_MEMORY=cles`),
   par la configuration d'Imladris ; les défauts du code restent `fixed` et la distance, et les états appris
   (`GLORFINDEL_ENQUIRY_LEARNED`) restent éteints. Le coût : deux à quatre fois une décision seule (§10.4).
