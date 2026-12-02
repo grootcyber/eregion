@@ -5430,3 +5430,13 @@ briques:
     lots: [SDK1c]
     issue: 1521
     doc: docs/design/preuves.md
+
+  - id: s-capture-sdk-noms-anciens-ipv6
+    composant: socle
+    poste: s-prouver
+    nom: "SDK capture anonymizes legacy Glorfindel rule names and quarantine tag marks, and replaces IPv6 block addresses including truncated forms. The check rejects ambiguous names."
+    etat: main
+    release: "0.7"
+    lots: [SDK1d]
+    issue: 1529
+    doc: docs/design/preuves.md
