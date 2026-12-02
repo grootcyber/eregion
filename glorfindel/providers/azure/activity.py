@@ -15,7 +15,9 @@ Two things only this adapter knows, so it does them before the rows leave it:
     quarantine NSG, or what an isolation or a block state records as its own: the rules
     it placed (a `glorfindel-*` name on a customer's NSG is no proof by itself), a rule
     whose priority it moved (`bumped`, that its release puts back), a NIC it put in
-    quarantine. Else each isolation escalates itself. Its
+    quarantine. A state is read on disk at each pass, and in what this process wrote (OWN2,
+    #1482): a block placed and lifted between two passes — by the queue, by hand — was never on
+    disk when a pass read it, and its four rows escalated, critical. Else each isolation escalates itself. Its
     identity is read, never written in code: the claims of its credential's token,
     `AZURE_CLIENT_ID`, and `GLORFINDEL_OWN_CALLERS` (comma separated). From an
     application's token (a service principal, a managed identity) its `appid`/`azp` and
@@ -63,7 +65,8 @@ logger = logging.getLogger("glorfindel.providers.azure.activity")
 MIN_LOOKBACK_S = 1800.0
 # How long a customer resource an isolation state recorded as Glorfindel's stays its own
 # after the state is gone (a release's write lands in the log minutes later): longer than
-# the shipped rules' window (1 h) and its margin. A restart forgets: that write escalates.
+# the shipped rules' window (1 h) and its margin — from the last pass that read the state,
+# or from the state's last write by this process (OWN2). A restart forgets: that write escalates.
 RECORDED_TTL_S = 7200.0
 
 # The columns AzureActivity names its caller in. `CallerAppId` / `CallerObjectId` are what
@@ -149,11 +152,39 @@ def recorded_targets() -> frozenset[str]:
     subscription; `rg/nsg/rule` when the state names none), and each NIC it put in
     quarantine, by id. Unreadable: nothing (its writes there then escalate)."""
     try:
-        from glorfindel.response.legacy_state import _older_record
         from glorfindel.response.state import active_blocks, active_isolations
         states, blocks = active_isolations(), active_blocks()
     except Exception:
         return frozenset()
+    return _targets_of(states, blocks)
+
+
+def written_targets() -> dict[str, float]:
+    """OWN2 (#1482): what the states this process wrote record as Glorfindel's (`_targets_of`), each with the
+    time of its last write (`state.written_states`) — a block or an isolation written and taken off between
+    two passes, never on disk when a pass read it. A note that can't be read is left out (its writes then
+    escalate: a card more, never one less)."""
+    out: dict[str, float] = {}
+    try:
+        from glorfindel.response.state import written_states
+        notes = written_states()
+    except Exception:
+        return out
+    for at, kind, what in notes:
+        try:
+            states = [what] if kind == "isolation" and isinstance(what, dict) else []
+            blocks = [e for e in what if isinstance(e, dict)] if kind == "blocks" and isinstance(what, list) else []
+            keys = _targets_of(states, blocks)
+        except Exception:
+            continue
+        for key in keys:
+            out[key] = max(out.get(key, at), at)
+    return out
+
+
+def _targets_of(states: list[dict], blocks: list[dict]) -> frozenset[str]:
+    """The keys `recorded_targets` reads in isolation states and block entries."""
+    from glorfindel.response.legacy_state import _older_record
     out: set[str] = set()
 
     def rule(sub, rg, nsg, name):
@@ -361,12 +392,17 @@ class AzureActivityDetector(AzureMonitorDetector):
         return configured_identities()
 
     def recorded(self) -> frozenset[str]:
-        """`recorded_targets()` now, plus what was recorded within the last RECORDED_TTL_S."""
+        """`recorded_targets()` now, plus what was recorded within the last RECORDED_TTL_S: seen on disk by a
+        pass (kept from that pass), or written by this process (kept from its write, OWN2 — a state written
+        and taken off between two passes, or while a pass's query was under way: its sample is taken after)."""
         now = time.time()
         current = recorded_targets()
+        noted = written_targets()
         with self._id_lock:
             for key in current:
                 self._recorded[key] = now
+            for key, at in noted.items():
+                self._recorded[key] = max(self._recorded.get(key, at), at)
             self._recorded = {k: at for k, at in self._recorded.items() if now - at < RECORDED_TTL_S}
             return frozenset(self._recorded)
 
