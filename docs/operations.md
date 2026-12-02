@@ -323,11 +323,14 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # par table), nomme-t-elle la VM, sa dernière détection, l'âge de sa
                                              # preuve ; avec --live, l'alimentation de chaque VM (sa vue
                                              # d'instance, le droit instanceView/read du rôle Reader) : une
-                                             # VM sans Heartbeat arrêtée est éteinte, en marche aveugle.
+                                             # VM sans Heartbeat arrêtée est éteinte, en marche aveugle ;
+                                             # et la carte des adresses privées que lit le RulePoller (DET1b).
                                              # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
-                                             # modèle. Sortie : 0 fiable, 3 inconnue seulement, 1 aveugle ou rien de
-                                             # mesuré. Sur Imladris : make imladris-detection [VM=…] [JSON=1]
-                                             # (docs/design/detection-fiable.md)
+                                             # modèle. Sortie : 0 fiable, 3 inconnue seulement (aussi une VM
+                                             # de --vm absente, une découverte lue en partie), 1 aveugle ou rien
+                                             # de mesuré. Sur Imladris : make imladris-detection [VM=…] [JSON=1]
+                                             # — Make rend 2 sur un code 1 ou 3 : le verdict se lit dans la
+                                             # sortie (docs/design/detection-fiable.md)
 glorfindel config migrate [--to assets|autonomy] [--path P] [--yes]  # PRI2a : glorfindel-config.yaml de
                                              # l'ancien format (autonomy:) vers assets:, à valeurs égales (classe
                                              # neutre, sinon rien n'est écrit) ; le changement montré, puis écrit sous

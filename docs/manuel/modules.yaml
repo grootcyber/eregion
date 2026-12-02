@@ -488,6 +488,16 @@ briques:
     issue: 1518
     doc: docs/design/detection-fiable.md
 
+  - id: g-detection-fiable-prudente
+    composant: glorfindel
+    poste: g-detecter
+    nom: "Reliable detection never said without knowing: the discovery read whole and a VM asked for and absent make the measure unknown at best; the logs' freshness read per workspace and table; a VM excluded from every rule blind even when stopped; each cell asks the rule poller's own reading whether a line reaches the VM (a target with a trailing slash, a rule by address with no address the map routes); a rule replaced under its name unknown until its own pass; mutants M9306-M9315 caught"
+    etat: main
+    release: "0.7"
+    lots: [DET1b]
+    issue: 1537
+    doc: docs/design/detection-fiable.md
+
   - id: g-fraicheur-colonne
     composant: glorfindel
     poste: g-detecter
