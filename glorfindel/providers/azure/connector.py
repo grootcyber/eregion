@@ -229,7 +229,7 @@ for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock
 for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_release",
               "block_suspicious_ip", "unblock_ip", "verify_block_ip", "snapshot",
               "restore_from_backup", "drain_connections", "sweep_vm_rules", "check_permissions",
-              "observed_restore", "observed_actors", "observed_rights"):
+              "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
 

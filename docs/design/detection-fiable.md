@@ -6,7 +6,7 @@ VMs visées ». Avant DET1, il disait ce qui était fait (l'attribution, L21 ; l
 la calcule, et le geste de Jonathan qui la lance sur Imladris. Le parc visé, pour la 1.0, est le banc
 (décision du 30/11). Code : `glorfindel/detection_reliability.py`, la commande dans
 `glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` ;
-mutants M9219–M9226, M9255–M9260 (après la première relecture, 02/12)._
+mutants M9219–M9226, M9255–M9260 (après la première relecture, 02/12), M9269 (après la seconde)._
 
 ## 1. La mesure
 
@@ -99,7 +99,10 @@ ligne ». Sans `--live`, la mesure ne peut pas être fiable : une case d'une tab
 **L'alimentation, aussi, n'est pas dans les fichiers de la watch** : `--live` lit la vue d'instance de
 chaque VM visée, une lecture par VM, par l'adaptateur (`vm_power`, déclaré dans l'interface de fournisseur,
 CTR5 ; `glorfindel/providers/azure/power.py`), avec le même délai. Une lecture qui échoue est une erreur,
-jamais « arrêtée ».
+jamais « arrêtée ». La lecture passe par la garde d'abonnement de l'adaptateur (`_same_subscription`,
+comme `verify_isolation`) : une VM d'un autre abonnement que celui de la watch n'est jamais lue, car son
+homonyme désalloué dans l'abonnement de la watch la ferait dire éteinte alors qu'elle tourne aveugle ; elle
+est refusée, donc inconnue (relecture du 02/12, M9269).
 
 ## 3. Ses limites
 

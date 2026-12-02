@@ -7,7 +7,8 @@ taken for a failed reading step (M9223), a rule whose lines name no VM taken for
 (M9226). After the first review (02/12): a VM without Heartbeat and its power not read said off (M9255), a
 running one said off (M9256), a power read that failed taken for stopped (M9257), an auto rule on no
 backend (M9258) or a VM the discovery does not hold (M9259) taken for one the rule poller routes to, an Arc
-machine measured as a VM (M9260). M9219–M9226 and M9255–M9260, measured by
+machine measured as a VM (M9260). After the second review: the power read of a VM of another
+subscription left outside the subscription guard (M9269). M9219–M9226, M9255–M9260 and M9269, measured by
 tests/unit/test_detection_reliability.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
@@ -52,6 +53,10 @@ MUTANTS = [
      ' and bool(vm.get("discovered")) \\', " and True \\"),
     ("M9260", "an Arc machine, to which the rule poller routes no line, measured as a VM (DET1)", DR,
      '    if is_arc(vm["resource_id"]):', "    if False:"),
+    ("M9269", "the power read of a VM of another subscription runs on its namesake in the watch's (DET1)",
+     "glorfindel/providers/azure/connector.py",
+     '"observed_restore", "observed_actors", "observed_rights", "vm_power"):',
+     '"observed_restore", "observed_actors", "observed_rights"):'),
 ]
 
 TESTS = {
@@ -69,4 +74,5 @@ TESTS = {
     "M9258": f"{_T}test_an_auto_rule_on_no_backend_concerns_no_vm",
     "M9259": f"{_T}test_a_vm_named_by_a_rule_only_is_watched_by_that_rule_only",
     "M9260": f"{_T}test_an_arc_machine_is_blind_and_says_why",
+    "M9269": f"{_T}test_the_power_read_refuses_a_vm_of_another_subscription",
 }

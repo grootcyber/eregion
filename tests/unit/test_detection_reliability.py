@@ -476,6 +476,25 @@ def test_a_vm_id_written_with_a_trailing_slash_is_still_found():
 
 # ── the adapter's read: the power state, in the instance view ────────────────────────────────
 
+def test_the_power_read_refuses_a_vm_of_another_subscription():
+    """The read keeps (resource group, name) and runs in the watch's subscription: a VM of another one,
+    whose namesake there lies deallocated, would be said off while it runs blind. It is refused, never
+    read (the subscription guard, as for verify_isolation) — read_power then makes it unknown."""
+    from types import SimpleNamespace
+
+    from glorfindel.actions import AzureConnector, WrongSubscriptionError
+    asked: list = []
+    c = AzureConnector.__new__(AzureConnector)
+    c.dry_run = False
+    c._subscription_id = "11111111-1111-1111-1111-111111111111"
+    c._ensure_clients = lambda: None
+    c._compute = SimpleNamespace(virtual_machines=SimpleNamespace(
+        instance_view=lambda rg, name: asked.append((rg, name))))
+    with pytest.raises(WrongSubscriptionError):
+        c.vm_power(VM_A)
+    assert asked == []
+
+
 def test_the_azure_adapter_reads_the_power_state_in_the_instance_view():
     from types import SimpleNamespace
 
@@ -486,6 +505,7 @@ def test_the_azure_adapter_reads_the_power_state_in_the_instance_view():
     asked: list = []
     c = AzureConnector.__new__(AzureConnector)
     c.dry_run = False
+    c._subscription_id = "00000000-0000-0000-0000-000000000000"
     c._ensure_clients = lambda: None
     c._compute = SimpleNamespace(virtual_machines=SimpleNamespace(
         instance_view=lambda rg, name: asked.append((rg, name)) or view))
