@@ -1643,3 +1643,30 @@ pour le banc ; chez un client, sa forme est à revoir avec le reste du §9.11, a
 
 Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091 et M9114–M9119
 (`scripts/mutants/IR1cb.py`).
+
+### 9.13 Ce qu'IR1cg a précisé (#1509, 02/12)
+
+Le lecteur de la watch (§9.3, Q9.7), écrit dans `glorfindel/providers/azure/dir_reader.py`. Aucun choix de
+produit : des noms, et ce que « Application.Read.All seul » veut dire dans un jeton.
+
+- **Le nom de la classe.** Le §9.3 et le §9.7 disent `ClientCertificateCredential`, le nom des SDK d'autres
+  langages ; celui d'`azure.identity`, en Python, est `CertificateCredential` (`identity_contract.py`, IR1b,
+  le prend déjà). Le lecteur le prend, avec le tenant de test, son client id et le chemin de son
+  certificat ; jamais `DefaultAzureCredential`, jamais une variable `AZURE_*`.
+- **Le tenant de la carte.** `dir_tenant` (`graph.TEST_TENANT`, le backend dédié d'IR1ca) et lui seul :
+  `graph.reader_for` rend le lecteur du tenant de test pour lui, celui de la watch pour « », aucun pour un
+  autre nom.
+- **Ses variables**, celles qu'IR1ci donne à la watch : `EREGION_DIR_READER_CLIENT_ID`,
+  `EREGION_DIR_READER_CERTIFICATE` (défaut `/root/.eregion/dir-reader/reader.pem`, le chemin que le compose
+  monte), et les deux tenants, lus par `identity_tenant.tenants` (IR1cb : les mêmes refus, sans
+  l'abonnement ni le groupe, que le lecteur ne lit pas). Non configuré : il ne lit rien, la raison dite.
+- **Son jeton, relu avant chaque lecture.** Celui d'une application (sans `scp`), du tenant de test (`tid`),
+  du lecteur (`appid`, ou `azp` en v2), dont `roles` ne porte qu'`Application.Read.All`, et dont `wids` ne
+  porte aucun rôle d'annuaire hors celui que toute application porte (`APP_DEFAULT_WIDS`, mesuré par
+  IDI1s). Sinon : « unreadable », la raison dite. À mesurer en IR1e : la forme du jeton d'application de
+  Graph (`appid`, `roles`, `wids`), comme pour `identity` (H-m).
+- **La pagination.** Le lecteur reprend `GraphReader.list` : la règle de fin d'une liste est celle de PGN1
+  (#1501, `eregion_core/next_link.py`) une fois fusionné.
+
+Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
+les mutants M9197–M9208 (`scripts/mutants/IR1cg.py`).
