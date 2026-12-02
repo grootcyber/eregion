@@ -73,9 +73,19 @@ def _resign(doc: dict, signer=CONSOLE, domain=iq.DOMAIN_REQUEST) -> dict:
     return out
 
 
-def _verify(doc, service="console", now=NOW, pins=PINS, seen=None, rate=None, environ=ON):
+def _name_of(data) -> str:
+    """The name its file would bear: its own id — or "" for what is no request."""
+    try:
+        doc = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        return ""
+    return str(doc.get("id")) if isinstance(doc, dict) else ""
+
+
+def _verify(doc, service="console", now=NOW, pins=PINS, seen=None, rate=None, environ=ON, name=None):
     data = doc if isinstance(doc, (bytes, str)) else json.dumps(doc).encode()
-    return iq.verify(data, service=service, pins=pins, now=now, seen=seen if seen is not None else aq.MemorySeen(),
+    return iq.verify(data, name=_name_of(data) if name is None else name, service=service, pins=pins, now=now,
+                     seen=seen if seen is not None else aq.MemorySeen(),
                      rate=rate if rate is not None else iq.rate(), environ=environ)
 
 
@@ -186,6 +196,16 @@ def test_its_nonce_is_claimed_in_the_executors_register_under_its_own_name(tmp_p
     assert _code(doc, seen=iq.seen_file()) == "replayed"
 
 
+def test_a_request_filed_under_another_name_than_its_id_is_refused_its_nonce_left_free():
+    """Review 1, Codex: its approval and its receipt go by its file's name — one id for every piece."""
+    doc = _request()
+    seen, rate = aq.MemorySeen(), iq.rate()
+    with pytest.raises(iq.Refused) as e:
+        _verify(doc, name="ab" * 16, seen=seen, rate=rate)
+    assert e.value.code == "malformed" and "its name is not its nonce" in e.value.reason
+    assert _verify(doc, seen=seen, rate=rate).id == doc["id"]      # nothing claimed nor counted before
+
+
 def test_a_register_that_cannot_be_kept_refuses():
     class Broken:
         def claim(self, nonce, until, now):
@@ -280,6 +300,47 @@ def test_waiting_names_the_requests_alone_never_an_operators_approval(tmp_path):
     assert iq.waiting("console", tmp_path) == [] and iq.own_request("console", rid, tmp_path) is None
 
 
+def _filed(directory, n: int) -> str:
+    rid = f"{n:032x}"
+    (directory / f"{rid}.json").write_text("{}")
+    return rid
+
+
+def test_waiting_names_regular_files_alone_never_a_link_nor_a_directory(tmp_path):
+    """Review 1, Codex: a directory or a link under a request's name is never one."""
+    directory = iq.request_dir("console", tmp_path)
+    directory.mkdir(parents=True)
+    good = _filed(directory, 1)
+    (directory / f"{2:032x}.json").mkdir()
+    (directory / f"{3:032x}.json").symlink_to(directory / f"{good}.json")
+    assert iq.waiting("console", tmp_path) == [good]
+
+
+def test_waiting_passes_over_a_request_past_its_longest_life(tmp_path):
+    import os
+    import time
+    directory = iq.request_dir("console", tmp_path)
+    directory.mkdir(parents=True)
+    old, young = _filed(directory, 1), _filed(directory, 2)
+    now = time.time()
+    os.utime(directory / f"{old}.json", (now - iq.MAX_LIFETIME_S - iq.SKEW_S - 60,) * 2)
+    assert iq.waiting("console", tmp_path, now=now) == [young]
+
+
+def test_requests_that_stay_never_hide_the_next_ones(tmp_path):
+    """Review 1, Codex: a full batch of requests waiting for the gesture — the reader goes on after the last id it
+    got, in their order, and comes round again."""
+    directory = iq.request_dir("console", tmp_path)
+    directory.mkdir(parents=True)
+    ids = sorted(_filed(directory, n) for n in range(1, 71))
+    first = iq.waiting("console", tmp_path, limit=64)
+    assert first == ids[:64]
+    rest = iq.waiting("console", tmp_path, limit=64, after=first[-1])
+    assert rest == ids[64:]
+    assert iq.waiting("console", tmp_path, limit=64, after=rest[-1]) == []
+    assert iq.waiting("console", tmp_path, limit=64) == first
+
+
 # ── The watch's proposal on an identity card ───────────────────────────────────────────
 
 def test_the_watch_proposes_the_plans_verb_with_its_weight_target_tenant_and_evidence():
@@ -327,8 +388,21 @@ def _refusal(card, request, **kw) -> str:
 
 
 def test_a_request_bound_to_its_cards_proposal_holds():
-    assert iq.proposal_refusal(_card(), _req(), watch_public=WATCH.public)["verb"] == "entra_disable_principal"
-    assert iq.proposal_refusal(_card(), _req(verb="entra_enable_principal"), watch_public=WATCH.public)
+    req = _req()
+    assert iq.proposal_refusal(_card(), req, watch_public=WATCH.public)["verb"] == "entra_disable_principal"
+    assert iq.proposal_refusal(_card(), _req(verb="entra_enable_principal"), watch_public=WATCH.public,
+                               consumed={iq.consumed_key(req)})
+
+
+def test_the_way_back_waits_for_the_verb_it_undoes():
+    """Review 1: the way back is light — one click, no operator's key. Before its verb ran on this proposal, it
+    would enable a principal disabled by hand or by another card, or burn the real way back."""
+    back = _req(verb="entra_enable_principal")
+    with pytest.raises(iq.Refused) as e:
+        iq.proposal_refusal(_card(), back, watch_public=WATCH.public)
+    assert e.value.code == "nothing_to_undo"
+    other = iq.consumed_key(_req(proposal=_proposal()))      # the verb ran, but on another proposal
+    assert _refusal(_card(), back, consumed={other}) == "nothing_to_undo"
 
 
 def test_a_card_that_no_longer_waits_or_is_another():
@@ -373,6 +447,48 @@ def test_a_proposal_runs_each_verb_once():
     assert _refusal(_card(), req, consumed={iq.consumed_key(req)}) == "proposal_consumed"
     back = _req(verb="entra_enable_principal")
     assert iq.proposal_refusal(_card(), back, watch_public=WATCH.public, consumed={iq.consumed_key(req)})
+    # a second way back, another nonce, the first one recorded: refused
+    again = _req(verb="entra_enable_principal")
+    assert again.id != back.id
+    assert _refusal(_card(), again, consumed={iq.consumed_key(req), iq.consumed_key(back)}) == "proposal_consumed"
+    # the way back's key is its own: recorded alone, it never stands for the verb it undoes
+    assert iq.consumed_key(back) != iq.consumed_key(req)
+    assert iq.proposal_refusal(_card(), _req(), watch_public=WATCH.public, consumed={iq.consumed_key(back)})
+
+
+# ── Two planes, one domain: neither proposal reads as the other's ──────────────────────
+
+VM = "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-test/providers/Microsoft.Compute/virtualMachines/vm-test"
+
+
+def test_an_identity_proposal_never_binds_a_request_of_the_action_queue():
+    """Review 1, Codex: a real identity proposal, put where a VM's card holds its own, through the action queue's
+    own check."""
+    vm_card = {"id": CARD, "status": "pending", "action": "isolate_vm", "resource_id": VM,
+               "escalation_type": "mode_hold", "proposal": PROPOSAL}
+    doc = aq.new_request(CONSOLE, service="console", verb="isolate_vm", resource_id=VM, now=NOW,
+                         card=(CARD, aq.digest(PROPOSAL)), by={"via": "console-token"})
+    request = aq.verify_request(json.dumps(doc).encode(), service="console", pins=PINS, now=NOW,
+                                seen=aq.MemorySeen(), rate=aq.Rate())
+    with pytest.raises(aq.Refused) as e:
+        aq.proposal_refusal(vm_card, request, watch_public=WATCH.public)
+    assert e.value.code == "proposal_mismatch"
+
+
+def test_a_proposal_of_the_action_queue_never_binds_an_identity_request():
+    vm_card = {"id": CARD, "status": "pending", "action": "isolate_vm", "resource_id": VM,
+               "escalation_type": "mode_hold"}
+    vm_proposal = aq.sign_proposal(vm_card, WATCH, NOW)
+    assert aq.watch_refusal(vm_proposal, "proposal", WATCH.public) == ""
+    assert _refusal(_card(vm_proposal), _req(proposal=vm_proposal)) == "proposal_mismatch"
+
+
+def test_an_identity_proposal_of_another_plane_is_refused_though_the_watch_signed_it():
+    """`plane` checked on its own: every other field an identity proposal's, signed by the watch's key."""
+    other_plane = aq.sign_watch("proposal", {k: v for k, v in dict(PROPOSAL, plane="vm").items()}, WATCH)
+    assert aq.watch_refusal(other_plane, "proposal", WATCH.public) == ""
+    assert set(other_plane) == set(iq.PROPOSAL_FIELDS)
+    assert _refusal(_card(other_plane), _req(proposal=other_plane)) == "proposal_mismatch"
 
 
 def test_the_executors_codes_are_one_closed_list():

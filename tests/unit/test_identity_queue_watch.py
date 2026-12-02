@@ -158,7 +158,8 @@ def test_a_click_on_the_proposal_is_a_request_identity_binds_to_the_card(watch, 
     rid = iq.deposit("console", card_id=card["id"], proposal=p, by={"via": "console-token"}, root=tmp_path,
                      environ=ON)["request"]
     data = (iq.request_dir("console", tmp_path) / f"{rid}.json").read_bytes()
-    req = iq.verify(data, service="console", pins={"console": aq.load_service_key("console").public},
+    assert iq.waiting("console", tmp_path) == [rid]
+    req = iq.verify(data, name=rid, service="console", pins={"console": aq.load_service_key("console").public},
                     now=datetime.now(timezone.utc), seen=iq.seen_file(), rate=iq.rate(), environ=ON)
     assert iq.proposal_refusal(card, req, watch_public=WATCH.public) == p
     stored = json.loads(json.dumps(card))       # the card as the store gives it back

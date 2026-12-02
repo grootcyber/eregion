@@ -4,7 +4,10 @@ console deposit one. The watch's proposal: M9156 proposes a human's step, M9165 
 no executor acts in. The bot (decision Q5 of 05/11): M9157 lets it ask every verb, M9158 drops the check of
 what a service may ask. The request: M9159 takes one that lives past its fifteen minutes, M9160 takes one
 replayed. Its card: M9161 takes a proposal another key signed, M9162 one the request does not name, M9163 a
-verb the card does not propose, M9164 another target. Measured by tests/unit/test_identity_queue.py and
+verb the card does not propose, M9164 another target. From the reviews (tour 1): M9182 lets the way back bind
+before its verb ran, M9183 takes a request filed under another name than its id, M9184 to M9186 let `waiting`
+name a link or a directory, a request past its life, or start again from the top whatever its reader got, M9187
+lets a proposal of another plane the watch signed bind. Measured by tests/unit/test_identity_queue.py and
 tests/unit/test_identity_queue_watch.py."""
 _T = "tests/unit/test_identity_queue.py"
 _W = "tests/unit/test_identity_queue_watch.py"
@@ -59,6 +62,33 @@ MUTANTS = [
      _Q,
      '    if plan.get("tenant") not in EXECUTOR_TENANTS:\n        return None\n',
      '    if False:\n        return None\n'),
+    # Review 1 (Opus 5.5, Codex).
+    ("M9182", "the way back binds to a proposal whose verb never ran: a principal disabled by hand enabled in one "
+              "click (IR1cd, review 1)",
+     _Q,
+     "    if request.verb != proposal[\"verb\"] and f\"{request.proposal}|{proposal['verb']}\" not in consumed:\n",
+     "    if False:\n"),
+    ("M9183", "an identity request filed under another name than its signed id is taken (IR1cd, review 1)",
+     _Q,
+     '    if doc["id"] != name:\n',
+     "    if False:\n"),
+    ("M9184", "waiting names a link or a directory under a request's name (IR1cd, review 1)",
+     _Q,
+     "                if _stat.S_ISREG(st.st_mode) and now - st.st_mtime <= MAX_LIFETIME_S + SKEW_S:\n",
+     "                if now - st.st_mtime <= MAX_LIFETIME_S + SKEW_S:\n"),
+    ("M9185", "waiting names requests past their longest life: they fill its batches (IR1cd, review 1)",
+     _Q,
+     "                if _stat.S_ISREG(st.st_mode) and now - st.st_mtime <= MAX_LIFETIME_S + SKEW_S:\n",
+     "                if _stat.S_ISREG(st.st_mode):\n"),
+    ("M9186", "waiting forgets where its reader stopped: a batch that stays hides the next requests (IR1cd, "
+              "review 1)",
+     _Q,
+     "                if not aq._ID.fullmatch(stem) or stem <= after:\n",
+     "                if not aq._ID.fullmatch(stem):\n"),
+    ("M9187", "an identity proposal of another plane, signed by the watch, binds a request (IR1cd, review 1)",
+     _Q,
+     'proposal.get("v") != VERSION or proposal.get("plane") != PLANE:\n',
+     'proposal.get("v") != VERSION:\n'),
 ]
 TESTS = {
     "M9154": f"{_T}::test_the_switch_off_takes_no_request_however_well_signed",
@@ -76,4 +106,10 @@ TESTS = {
     "M9164": f"{_T}::test_another_target_or_tenant_than_the_proposals_is_refused",
     "M9165": f"{_T}::test_no_proposal_for_what_the_executor_may_not_do "
              f"{_W}::test_no_proposal_on_a_card_of_the_watchs_own_tenant",
+    "M9182": f"{_T}::test_the_way_back_waits_for_the_verb_it_undoes",
+    "M9183": f"{_T}::test_a_request_filed_under_another_name_than_its_id_is_refused_its_nonce_left_free",
+    "M9184": f"{_T}::test_waiting_names_regular_files_alone_never_a_link_nor_a_directory",
+    "M9185": f"{_T}::test_waiting_passes_over_a_request_past_its_longest_life",
+    "M9186": f"{_T}::test_requests_that_stay_never_hide_the_next_ones",
+    "M9187": f"{_T}::test_an_identity_proposal_of_another_plane_is_refused_though_the_watch_signed_it",
 }

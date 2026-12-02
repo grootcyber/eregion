@@ -109,6 +109,8 @@ REFUSALS.update({
     "unknown_verb": "a verb out of the closed list of identity verbs",
     "verb_not_allowed": "a verb this service may not ask — the bot shows an identity card, it never asks a verb",
     "rate_limited": f"more than {RATE_PER_MIN} identity requests of this service in a minute",
+    # IR1cd, review 1: the way back is asked only once the verb it undoes ran on this proposal.
+    "nothing_to_undo": "the way back of a verb this proposal never ran: nothing to undo",
     # §3.3: the executor's guards (IR1cf) — their codes, one closed list.
     "not_enrolled": "the target is not enrolled (its two halves, Entra and ARM, read now)",
     "zone": "the target's zone does not allow this verb",
@@ -248,6 +250,10 @@ def proposal_refusal(card, request: Request, *, watch_public: bytes, consumed=fr
         raise Refused("proposal_mismatch", "the request aims at another target or tenant than the proposal")
     if consumed_key(request) in consumed:
         raise Refused("proposal_consumed")
+    # The way back (light: one click, no operator's key) only once its verb ran on this very proposal — never
+    # the enabling of a principal disabled by hand or by another card, never a way back that burns the real one.
+    if request.verb != proposal["verb"] and f"{request.proposal}|{proposal['verb']}" not in consumed:
+        raise Refused("nothing_to_undo")
     return proposal
 
 
@@ -332,11 +338,15 @@ def _signed_by(doc: dict, service: str, pins: Mapping[str, bytes]) -> str:
     return said
 
 
-def verify(data, *, service: str, pins: Mapping[str, bytes], now: datetime, seen, rate, environ=None) -> Request:
-    """An identity request read from ``runs/<service>/identity/``, verified — or ``Refused``. ``pins``: the
-    services' keys ``identity`` pins (``action_queue.pinned_keys``, its own environment), never a key read in
-    the queue. No network, no call to the cloud; ``seen`` (the executor's register) is written before anything
-    runs: ``identity`` verifies a heavy verb's request once the operator's approval is beside it."""
+def verify(data, *, name: str, service: str, pins: Mapping[str, bytes], now: datetime, seen, rate,
+           environ=None) -> Request:
+    """An identity request read from ``runs/<service>/identity/<name>.json``, verified — or ``Refused``.
+    ``name``: the id its file is named by — the one ``waiting`` gave, the one its approval (``<name>.operator.json``)
+    and its receipt go by; a request whose signed ``id`` is not it is refused before the rate and the nonce (its
+    nonce stays free). ``pins``: the services' keys ``identity`` pins (``action_queue.pinned_keys``, its own
+    environment), never a key read in the queue. No network, no call to the cloud; ``seen`` (the executor's
+    register) is written before anything runs: ``identity`` verifies a heavy verb's request once the operator's
+    approval is beside it."""
     if service not in SERVICES:
         raise ValueError(f"not a service of the identity queue: {service!r}")
     if not enabled(environ):
@@ -346,6 +356,9 @@ def verify(data, *, service: str, pins: Mapping[str, bytes], now: datetime, seen
     except aq.Refused as r:
         raise Refused("malformed", r.reason) from None
     issued, expires = _form(doc)
+    if doc["id"] != name:
+        raise Refused("malformed", "its name is not its nonce: the request is filed under another id than the "
+                                   "one it signs")
     said = _signed_by(doc, service, pins)
     if issued - now > timedelta(seconds=SKEW_S):
         raise Refused("not_yet_valid", f"issued {(issued - now).total_seconds():.0f} s ahead of the executor's "
@@ -422,21 +435,37 @@ def deposit(service: str, *, card_id: str, proposal: Mapping, by: Mapping[str, s
     return {"request": request["id"]}
 
 
-def waiting(service: str, root=None, limit: int = 64) -> list[str]:
-    """The ids of the service's identity requests in its directory (at most ``limit``) — the requests alone:
-    an operator's approval beside one (``<id>.operator.json``) is never one."""
-    out = []
+SCAN_MAX = 4096        # the entries of a directory looked at, at most: six a minute for fifteen minutes is 90
+
+
+def waiting(service: str, root=None, limit: int = 64, *, after: str = "", now: float | None = None) -> list[str]:
+    """The ids of the service's identity requests in its directory, in their order (sorted), the first
+    ``limit`` after ``after`` — the reader passes the last id it got to go on, "" to start again: a batch of
+    requests that stay (a heavy verb waiting for its gesture) never hides the next ones. The requests alone:
+    a regular file named ``<id>.json`` (never a link, nor a directory), not past its longest life by its time of
+    writing (``MAX_LIFETIME_S`` and the skew) — an operator's approval beside one (``<id>.operator.json``) is
+    never one. At most ``SCAN_MAX`` entries looked at."""
+    import stat as _stat
+    import time as _time
+    now = _time.time() if now is None else now
+    ids = []
     try:
         with os.scandir(request_dir(service, root)) as it:
-            for e in it:
+            for n, e in enumerate(it):
+                if n >= SCAN_MAX:
+                    break
                 stem = e.name[:-5] if e.name.endswith(".json") else ""
-                if aq._ID.fullmatch(stem):
-                    out.append(stem)
-                    if len(out) >= limit:
-                        break
+                if not aq._ID.fullmatch(stem) or stem <= after:
+                    continue
+                try:
+                    st = e.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                if _stat.S_ISREG(st.st_mode) and now - st.st_mtime <= MAX_LIFETIME_S + SKEW_S:
+                    ids.append(stem)
     except OSError:
         return []
-    return out
+    return sorted(ids)[:limit]
 
 
 def withdraw(service: str, request_id: str, root=None) -> bool:
