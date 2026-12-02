@@ -161,8 +161,8 @@ MUTANTS += [
      "review 1)", HUMAN, "    vaults, why = _vaults(resource_id, since)\n",
      '    vaults, why = _vaults(resource_id, since)[0][:1], ""\n'),
     ("M9329", "the NSG the lift puts back out of the door: a third party's rule there, its role on it, never "
-     "read (LEV3, review 1)", RULES, '            out["nsgs"].setdefault(str(p["original_nsg_id"]), None)\n',
-     "            pass\n"),
+     "read (LEV3, review 1)", RULES, '        if original:\n            out["nsgs"].setdefault(str(original), None)\n',
+     "        if False:\n            out[\"nsgs\"].setdefault(str(original), None)\n"),     # tour 3: the release's plan
     ("M9330", "a public IP of the VM out of the scopes of the rights (LEV3, review 1)", DOOR,
      '                         *t["public_ips"]]', "                         ]"),
     ("M9331", "a detection whose moment can't be read taken for none (LEV3, review 1)", SIGNALS,
