@@ -20,6 +20,16 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   `restore --wait` ne lève plus ; `hold_lift` et `clear_lift_hold` dans la file, `lift_holds.json`,
 >   `glorfindel lift-hold` ; `assets.lift_human` (l'ancien `autonomy.lift_human` : depuis PRI2a, la section
 >   s'appelle `assets:`, les deux formats l'acceptent) et la section `lift:` ;
+> - **la relecture 1 (02/12, Opus 5.5 et Codex)** : l'identité d'Orodruin n'est excusée que dans la fenêtre qui
+>   couvre l'incident, en zone prudente `bench` ou `twin` ; ailleurs, un tiers, ses droits lus. Le verdict
+>   noté est lié à la VM, à la génération d'isolement et au job ; la précondition et le geste
+>   (`execute_action`, `before_release`) relisent la retenue, `lift_human`, la détection d'après le restore
+>   et l'isolement. La probation est préparée avant le premier geste réseau, confirmée après ; un échec de
+>   préparation laisse la VM isolée. `reset --from-azure` passe par la règle. Tout ce qui est ambigu
+>   (`isolated_at` illisible, réponse du coffre sans job, un coffre noté par `restore --vault`) donne la
+>   probation. Le NSG que la levée rétablit et les IP publiques entrent dans la porte. Seule la dernière Run
+>   Command du principal qui restaure est excusée. Reste ouvert : la porte n'est pas relue au geste (seules
+>   les gardes locales le sont), et la confirmation dans la console liée à l'état de la porte (LEV5) ;
 > - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
 >   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
 >   de son hôte, quand celle-ci tient l'isolement ;
@@ -420,8 +430,9 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     ensuite, par un geste tracé (§6.4) ;
   - le bot montre la carte et propose les mêmes boutons que pour une levée aujourd'hui.
 - **L'option par VM « levée humaine après restore »** vit dans la ligne des modes d'autonomie :
-  `autonomy.lift_human: [<motifs>]` dans `glorfindel-config.yaml`. Les noms se résolvent comme
-  `autonomy.assets` : `fnmatchcase` en minuscules, et deux entrées en désaccord donnent la plus
+  `assets.lift_human: [<motifs>]` dans `glorfindel-config.yaml` (l'ancien format, `autonomy.lift_human`, est
+  lu aussi : la section s'appelle `assets:` depuis PRI2a). Les noms se résolvent comme
+  `assets.list` : `fnmatchcase` en minuscules, et deux entrées en désaccord donnent la plus
   prudente. Le sélecteur de la console l'écrit. C'est une garde : elle ne fait que retenir.
 
 **Hors de cette règle** : une levée **sans restore**, prouvée sans restore. C'est le cas d'un faux

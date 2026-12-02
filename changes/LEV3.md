@@ -12,6 +12,9 @@
 - **The probation, a state only** (LEV3, #690 ; §6.4): `~/.glorfindel/probation/`, written after a lift into probation; no ports rule nor reisolation yet (LEV4).
   - Tests: `tests/unit/test_lift.py`.
 
+- **Review round 1** (LEV3, #690): Orodruin's identity is excused only inside the window that covers the incident and in zone `bench` or `twin`, elsewhere a third party whose rights are read; the verdict is tied to the VM, its isolation and its job, and the hold, `lift_human`, a detection after the restore and the isolation are read again at the precondition and at the gesture; the probation is written before the first network gesture and confirmed after it, and a failure to write it keeps the quarantine; `reset --from-azure` lifts through the rule; what can't be read whole (the isolation's moment, the vault's answer, a vault noted by `restore`) lifts into probation; the NSG the lift puts back and the public IPs are part of the door; only the last Run Command of a principal that restores is excused; a hold or a detection of another shape holds; the hold is written under `flock`; the door's wait survives another card, and its card is written again when the door changes.
+  - Tests: `tests/unit/test_lift.py`, `tests/unit/test_invariants_lift.py`, `tests/unit/test_root_floor.py`.
+
 ### Changed
 - **`glorfindel restore --wait` no longer lifts** (LEV3, #690, Q5): it waits for the job and says the lift is the watch's. `--keep-isolated` sets a lift hold for this host's watch when it holds the isolation, and otherwise says to set it on Imladris's console. A human's lift (`glorfindel release`, the console, the queue) reads the restore itself: a restore read, or a read that fails, lifts into probation; a proven exercise or the proven absence of a restore, without.
   - Tests: `tests/unit/test_lift.py`, `tests/unit/test_cli_masking.py`.

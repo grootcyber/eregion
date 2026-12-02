@@ -708,6 +708,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 retenue, son cas, sa raison, les disques d'origine, l'incident) et l'id du signal émis
                                 (`signal_id`), que la précondition relit ; `door_closed_at` (la porte relue fermée)
                                 (`glorfindel/recovery_watch.py`) ; les notes d'une VM qui n'est plus isolée tombent à l'écriture
+  restore_vaults.json         → LEV3 (relecture 1) : le coffre de chaque restore lancé d'ici (`glorfindel restore`,
+                                `--vault` compris), relu par une levée humaine : jamais « aucun restore » sur le
+                                seul coffre de la configuration (`glorfindel/human_lift.py`)
   lift_holds.json             → LEV3 (#690) : les retenues de la levée après restore, par VM (qui, quand, pourquoi) ;
                                 posées par la console (hold_lift), `glorfindel lift-hold set` ou `restore
                                 --keep-isolated` ; retirées par un humain seul ; illisible : toute VM retenue
