@@ -243,7 +243,7 @@ def explicit_credential(environ):
     cert, secret = environ.get("AZURE_CLIENT_CERTIFICATE_PATH", "").strip(), environ.get("AZURE_CLIENT_SECRET", "").strip()
     if not (tenant and client and (cert or secret)):
         raise ValueError("no whole principal of its own: a tenant, a client id, and a certificate or a secret")
-    from azure.identity import ClientCertificateCredential, ClientSecretCredential
+    from azure.identity import CertificateCredential, ClientSecretCredential
     if cert:
-        return ClientCertificateCredential(tenant, client, certificate_path=cert)
+        return CertificateCredential(tenant, client, certificate_path=cert)
     return ClientSecretCredential(tenant, client, secret)

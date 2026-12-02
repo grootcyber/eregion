@@ -7,8 +7,9 @@ name: Dependency audit
 # nothing is resolved, only the advisory service is asked. Never a pull request: a bump goes through `make lock`, then the harness (Jonathan) —
 # docs/operations.md, « Verrou des dépendances ».
 #
-# Red when a human has something new to see (an issue opened or reopened, an advisory back) or
-# an audit failed: notify.yml announces a red scheduled run in #ci — an issue opened with the
+# Red when a human has something new to see (an issue opened or reopened, an advisory back,
+# unless accepted in requirements/audit-accepted.json, which the script reads by default and says on
+# the issue; an acceptance withdrawn — DEP4, #990) or an audit failed: notify.yml announces a red scheduled run in #ci — an issue opened with the
 # workflow's token triggers no workflow, so the run says it. No secret: the repository's token,
 # issues written, contents read.
 on:

@@ -1851,9 +1851,11 @@ montages, l'environnement, deux cibles `make`.
 | Réseau | `notoken` seul : un pont à lui (`eregion-notoken`, `172.30.251.0/24`), jamais le réseau par défaut, jamais celui de l'hôte | le réseau de la watch (le point de jeton lui répond : c'est voulu, la watch lit le tenant réel par l'identité de la VM) |
 | Sa clé | `~/.eregion/identity/identity.pem`, monté par lui seul (`EREGION_IDENTITY_EXECUTOR_CERTIFICATE`, ce chemin par défaut) | `~/.eregion/dir-reader/reader.pem`, monté par la watch seule, en lecture seule (`EREGION_DIR_READER_CERTIFICATE`, ce chemin par défaut) |
 | Ses montages | `runs/console/identity/` en lecture seule (les demandes de la console, la signature de l'opérateur à côté) ; `runs/identity/` (ses reçus, son statut) ; `~/.eregion/identity/` | ceux de la watch, et `~/.eregion/dir-reader/` |
-| Son environnement | une liste fermée : son interrupteur `EREGION_IDENTITY_QUEUE` ; `EREGION_IDENTITY_TENANT_ID`, `EREGION_TENANT_ID`, `EREGION_IDENTITY_SUBSCRIPTION_ID`, `EREGION_IDENTITY_RG` (IR1cb) ; `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` et le chemin de son certificat ; les listes `never_target` (celle du tenant réel, et celle du tenant de test, `EREGION_DIR_TENANT_NEVER_TARGET`) ; les clés publiques de la watch et de la console. **Aucune variable `AZURE_*` ni `ARM_*`**, rien de `x-env`, ni `~/.azure`, ni `~/.glorfindel`, ni la clé d'un autre service | `EREGION_DIR_READER_CLIENT_ID`, le chemin de son certificat, `EREGION_IDENTITY_TENANT_ID` et `EREGION_TENANT_ID` (comparés), `EREGION_DIR_TENANT_NEVER_TARGET` (IR1ca) |
+| Son environnement | une liste fermée : son interrupteur `EREGION_IDENTITY_QUEUE` ; `EREGION_IDENTITY_TENANT_ID`, `EREGION_TENANT_ID`, `EREGION_IDENTITY_SUBSCRIPTION_ID`, `EREGION_IDENTITY_RG` (IR1cb) ; `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` et le chemin de son certificat ; les listes `never_target` (celle du tenant réel, et celle du tenant de test, `EREGION_DIR_TENANT_NEVER_TARGET`) ; les clés publiques de la watch, de la console et de l'opérateur (`EREGION_OPERATOR_KEY`, IR1ch). **Aucune variable `AZURE_*` ni `ARM_*`**, rien de `x-env`, ni `~/.azure`, ni `~/.glorfindel`, ni la clé d'un autre service | `EREGION_DIR_READER_CLIENT_ID`, le chemin de son certificat, `EREGION_IDENTITY_TENANT_ID` et `EREGION_TENANT_ID` (comparés), `EREGION_DIR_TENANT_NEVER_TARGET` (IR1ca) |
 
-La clé de l'opérateur, épinglée chez `identity`, vient avec IR1ch, sous le nom qu'il fige.
+La clé publique de l'opérateur, épinglée chez `identity` seul, est `EREGION_OPERATOR_KEY` : la ligne que
+`make operator-key` imprime sur le poste (IR1ch, « Le geste de l'opérateur pour un verbe lourd
+d'identité », ci-dessous).
 
 **Le réseau sans point de jeton : la règle de l'hôte.** Sur Imladris, le point de jeton de la VM
 (`169.254.169.254`) rend un jeton de l'identité managée, celle de la watch dans le tenant réel. Le réseau
@@ -1930,13 +1932,14 @@ et aucune ligne `BEGIN` à l'écran.
 1. dans `infra/glorfindel-host/host.env`, les lignes du bloc IR1ci de `host.env.example` : le tenant de
    test et le tenant réel, l'abonnement et le groupe du tenant de test, l'application d'`identity` et
    celle du lecteur (les sorties `dir_tenant_identity_client_id` et `dir_tenant_watch_reader_client_id`
-   d'`infra/dir-tenant`, lues en fenêtre B), la liste `EREGION_DIR_TENANT_NEVER_TARGET`, puis
-   `EREGION_IDENTITY_QUEUE=1`, sans blanc ni guillemets. Les chemins des certificats : rien à écrire, le
-   compose les connaît ;
+   d'`infra/dir-tenant`, lues en fenêtre B), la liste `EREGION_DIR_TENANT_NEVER_TARGET`, la clé publique
+   de l'opérateur (la ligne `EREGION_OPERATOR_KEY=ed25519:…` que `make operator-key` imprime sur le poste,
+   IR1ch, ci-dessous), puis `EREGION_IDENTITY_QUEUE=1`, sans blanc ni guillemets. Les chemins des
+   certificats : rien à écrire, le compose les connaît ;
 2. `make imladris-push` : `host_env.py --check` lit ces valeurs comme Compose les donne au conteneur
-   (`" 1 "` n'est pas `1`), et refuse un interrupteur autre que `1`, un id qui n'est pas un GUID, et,
-   l'interrupteur posé, une des variables d'`identity` vide ou les deux tenants égaux — la variable nommée,
-   jamais sa valeur ;
+   (`" 1 "` n'est pas `1`), et refuse un interrupteur autre que `1`, un id qui n'est pas un GUID, une clé
+   de l'opérateur qu'`identity` ne lirait pas, et, l'interrupteur posé, une des variables d'`identity`
+   vide (la clé de l'opérateur comprise) ou les deux tenants égaux — la variable nommée, jamais sa valeur ;
 3. **la watch recréée**, pour qu'elle prenne ses nouvelles variables (le lecteur, le tenant de test, la
    liste `never_target` du tenant de test) : `make imladris-push` ne touche pas les conteneurs, et un
    `restart` garde l'ancien environnement. Depuis le shell de `make imladris-ssh` :
@@ -1968,6 +1971,47 @@ et aucune ligne `BEGIN` à l'écran.
   `make imladris-identity-start` de nouveau ;
 - le SSH isolé (`-F none`, aucun fichier d'hôtes global) dans `HOST_SSH` lui-même, pour toutes les cibles :
   ces deux cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS.
+
+### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
+
+Un verbe lourd d'identité (désactiver le principal d'une application, §9.2 de la conception) ne part
+jamais sur un clic seul : la console dépose la demande, **l'opérateur l'approuve sur son poste**, avec
+sa clé, le nom de la cible tapé ([`design/reponse-identite.md`](design/reponse-identite.md), §9.13).
+Le retour (réactiver) reste un clic.
+
+```bash
+make operator-key                            # une fois, sur le poste : la phrase deux fois, tire la clé, imprime son épingle
+make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la commande que la carte donne
+```
+
+- **`operator-key`** tire la clé Ed25519 de l'opérateur dans `~/.eregion/operator/operator_ed25519`,
+  **chiffrée par une phrase de passe** (Q9.9) : tapée deux fois dans le terminal, au moins 12 caractères,
+  jamais en argument ni en variable d'environnement. Une clé déjà là : sa phrase une fois, jamais retirée.
+  Elle imprime `EREGION_OPERATOR_KEY=ed25519:…` et son empreinte : cette ligne va dans le `host.env`
+  d'Imladris (l'environnement d'`identity`), puis `make imladris-push`. Refusée sur Imladris (la clé vit
+  sur le poste : root sur Imladris la tiendrait), dans une session d'agent et sans terminal. **Pourquoi la
+  phrase** : les sessions de code tournent sous l'utilisateur de l'opérateur et liraient un fichier en
+  clair ; le refus de session est la garde de la commande, pas celle de la clé. Ce qu'elle ne borne pas : une session
+  qui change ce que l'opérateur exécute (son dépôt, son venv, son shell) peut prendre la phrase quand il la
+  tape — la clé matérielle le bornerait (§9.13).
+- **`identity-act`** (`scripts/identity_act.py`) : refusée dans une session d'agent, sur Imladris et
+  sans terminal ; la clé chargée, jamais tirée ; la demande lue sur Imladris par le SSH épinglé
+  (`HOST_SSH_FINGERPRINT`, comme `make bench-run`), jamais à travers un lien ; montrée champ par champ
+  en JSON, avec son empreinte, chaque champ en entier, tout caractère hors d'ASCII écrit `\uXXXX` ; le nom
+  de la cible tapé tel quel, puis « [y/N] » ; la phrase de passe, tapée sans écho (un terminal qui ne peut
+  pas la cacher refuse) ; l'empreinte de la demande et le nom signés ; l'approbation déposée à côté de la
+  demande, `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. Le SSH est
+  celui d'IR1ci (`-F none`, le `known_hosts` dédié seul) ; sur Imladris, `scripts/identity_remote.py` lit et
+  dépose sans suivre aucun lien. La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
+  commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
+- **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
+  (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la
+  fraîcheur, le nonce —, puis compare le nom tapé au nom qu'il relit dans Graph. Une clé tirée de nouveau
+  se réépingle (`unknown_key` sinon) ; une approbation périmée se refait (`expired`).
+- **L'horloge du poste.** Le poste signe l'heure, Imladris la juge (une minute d'écart admise). Un
+  `expired` ou un `not_yet_valid` à peine signé : comparer `date -u` sur le poste et sur Imladris ; dans WSL,
+  après une veille, `sudo hwclock -s` (ou `wsl --shutdown` depuis Windows) remet l'horloge à l'heure. La
+  commande dit l'heure de sa signature.
 
 ### Le principal Managed Service Identity (MID1, #981)
 
@@ -5841,7 +5885,11 @@ mesurait en entier le commit publié.
   `min_caught`, 14 sur 2 850). Un survivant inconnu y est rouge, dit avec son identifiant et sa
   description ; un survivant connu attrapé est dit, pour qu'on retire sa raison
   (`docs/design/preuves.md`, « Rouge dès qu'un mutant survit hors de la liste connue »). Le jeu de
-  contrôle est dit, jamais tenu.
+  contrôle est dit, et tenu par son plancher (CTL1, #1516) : un mutant de `scripts/mutants/control.json`
+  attrapé à aucun tour, au budget du plancher ou au-dessus, rend le total rouge, avec sa commande de
+  rejeu ; chaque autre survivant est dit avec sa raison. Le plancher monte par
+  `python scripts/mutation_check.py --raise-control-floor DIR…` (`docs/design/preuves.md`, « Le
+  plancher du jeu de contrôle »).
   **Le modèle de ChromaDB, une fois** (CI6b, #538). Les runs du code non muté d'une tranche partent en
   même temps. Au premier run réel de la porte (PR #537, 05/11), sur un runner neuf, chacun téléchargeait
   le modèle d'embedding de ChromaDB (environ 80 Mo) dans le même `~/.cache/chroma`, et lisait le fichier

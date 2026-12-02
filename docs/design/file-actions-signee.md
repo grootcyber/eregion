@@ -1125,6 +1125,9 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   pour restaurer à la main (`restore_jobs.by_hand`) : d'abord l'équivalent du restore de Glorfindel — le portail, « Restaurer la machine virtuelle » puis « Remplacer l'existant », avec le point, le compte de transit et les gardes à vérifier soi-même (aucun restore en cours, la neutralisation — en PowerShell sur une VM Windows, comme le code —, la VM désallouée) ; puis, à part, `az backup restore restore-disks`, qui restaure des disques et un modèle dans le groupe cible et laisse la VM inchangée (l'échange des disques reste à faire). **Ni ce chemin ni la commande ne sont mesurés au banc**, et le refus le dit ; `--restore-mode OriginalLocation` n'est pas donné tant qu'il ne l'est pas. L'exécuteur prend son identité explicitement (un certificat, sinon un secret), jamais la
   chaîne de `DefaultAzureCredential` ; il relit la carte au tour de sa demande ; une erreur pendant le
   jugement se dit `failed`, jamais un reçu laissé `received`. Mutants M7280–M7281, M7320–M7324.
+  Le certificat se construit par le nom qu'a le SDK, `CertificateCredential` (CERT1, #1513 : le code
+  importait un `ClientCertificateCredential` qu'azure-identity n'a jamais eu, et son test le créait) ;
+  un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212.
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.
