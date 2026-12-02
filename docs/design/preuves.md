@@ -481,7 +481,8 @@ toute copie mutée. La marque et le saut sont mesurés à sa place.
   téléversé, et c'est le total qui tient la porte.
 - **Un survivant connu attrapé à chaque tour** est dit, sans rien faire échouer : on retire sa raison à
   la main.
-- **Le jeu de contrôle** est dit, jamais tenu.
+- **Le jeu de contrôle** : dit, puis tenu par son plancher depuis CTL1 (« Le plancher du jeu de
+  contrôle », plus bas).
 
 `--min-caught` disparaît : passé, il est refusé (code 2). Le harnais et les workflows viennent
 toujours du même arbre, alors un passage n'était pas nécessaire, et un drapeau accepté sans effet
@@ -541,6 +542,92 @@ M3965–M3968 : un `TIMING` attrapé à aucun tour que personne ne dit, ou qui r
 M3969 (le code du harnais reformulé sans réancrer ses mutants) n'était attrapé que par construction,
 par le méta-test : il est retiré. Après la seconde relecture, M4020 (les runs d'une copie sans la
 marque du harnais) et M4021 (le méta-test qui ne se saute plus dans une copie mutée).
+
+### Le plancher du jeu de contrôle (CTL1)
+
+Critère 3 de la 1.0 (`ROADMAP.md`, « Critères avant le mode autonome ») : le jeu de contrôle ne
+recule jamais, un recul est rouge, chaque survivant a sa raison (#1516, 02/12). Jusque-là, le total
+le disait (« said, not held ») sans rien tenir : 18 sur 32 à la porte du 30/11, et rien n'aurait vu
+un mutant attrapé la veille ne plus l'être.
+
+**Le plancher.** `scripts/mutants/control.json` tient les mutants du jeu de contrôle attrapés à
+chaque tour de chaque mesure qui l'a relevé, leur nombre, le budget le plus bas de ces mesures et les
+graines de leurs tranches. Les règles sont dans `scripts/control_floor.py`, à côté du harnais, en
+bibliothèque standard seule : le total de la porte tourne avec le `python3` du runner, rien
+d'installé.
+
+- **Un recul est rouge.** Un mutant du plancher attrapé à **aucun** tour tiré (`SURVIVES` ;
+  `FIXED-ONLY`, attrapé par les seules séquences figées ; `STALE`, son texte parti du code), mesuré
+  au budget du plancher ou au-dessus, rend rouge le total (`--total`, `hold_floor`) : celui de la
+  porte de release et celui de la nuit, qui lisent tous deux les tranches du jeu de contrôle. Un run
+  seul (`--control`, sans `--json`) aussi. Une tranche (`--json`) le dit et sort en 0 : son
+  artefact part toujours, le total tient. Chaque recul est dit avec la commande qui le rejoue sur la
+  graine de sa tranche (`--control --only … --seed …`).
+- **Un tirage n'est pas un recul.** Attrapé à certains tours seulement, un mutant du plancher est
+  dit (« a draw, not a fall back »), avec sa commande de rejeu, jamais rouge. Le plancher ne prend
+  qu'un mutant attrapé à chaque tour de **chaque** mesure donnée : un mutant au bord du tirage (C05,
+  attrapé 3 tours sur 4 depuis MC1) n'y entre pas. Les tranches du jeu de contrôle ne restaurent
+  aucune base Hypothesis (ni la porte, ni la nuit : `GLORFINDEL_INVARIANT_DB` n'est posé que dans les
+  jobs qui lancent les invariants eux-mêmes, `invariants-*` et `macos` de la porte) : chaque tour tire ses séquences, sans la mémoire des contre-exemples de la nuit.
+  Lancez la mesure sans `GLORFINDEL_INVARIANT_DB` dans l'environnement, sans quoi un mutant serait
+  attrapé par une séquence mémorisée, pas par un tirage.
+- **Sous le budget du plancher**, le plancher est dit, pas tenu : à 60 séquences, un tirage ne dit
+  rien d'un plancher mesuré à 500.
+- **Il ne descend jamais.** Il ne monte que par une commande, jamais par un run :
+  `python scripts/mutation_check.py --raise-control-floor DIR…`, un répertoire par mesure entière du
+  jeu de contrôle (les artefacts `control-*` d'une porte, d'une nuit). Elle refuse une mesure
+  incomplète (une tranche manquante ou donnée deux fois, des budgets différents, un mutant mesuré
+  autrement qu'une fois) et toute mesure où un mutant du plancher est attrapé à aucun tour ; elle
+  garde chaque mutant du plancher, retire la raison de ceux qu'elle prend et l'écrit dans le fichier,
+  que la PR fait relire. Un mutant du plancher que l'arbre ne définit plus est rouge au total et une
+  faute de `mutant_anchors.py` : il se réancre, il ne se retire pas. Le test
+  `test_the_tree_s_floor_only_rises` garde la liste relevée par CTL1 : la baisser à la main demande de
+  baisser aussi ce test, dans la même PR.
+- **Chaque survivant a sa raison**, écrite et relue à la main (`survivors`), ouverte par sa marque :
+  `DRAW` (les tirages l'atteignent par moments, mesuré), `BLIND` (la machine ne joue pas ce qu'il
+  faut, ou aucune propriété qu'elle vérifie ne distingue le défaut : la raison dit lequel), `TO
+  UNDERSTAND` (on ne sait pas encore : nommé, jamais deviné). `scripts/mutant_anchors.py` (dans la CI
+  de chaque PR) refuse un survivant sans raison, une raison sans marque, une raison pour un mutant du
+  plancher ou pour aucun. Le total dit chaque survivant mesuré avec sa raison, et ceux qui sont
+  attrapés à chaque tour hors du plancher (« ↑ … the floor rises by --raise-control-floor ») : le
+  relever reste un geste.
+
+**Le plancher posé** (02/12), relevé sur les sept mesures disponibles : les nuits du 28/11 au 01/12
+(1 000 séquences) et les trois portes de la 0.7.3 du 02/12 (500 séquences), deux tours chacune —
+**16 sur 32 à 500 séquences et deux tours** : C01, C02, C04, C11, C12, C13, C14, C16, M631, M632,
+M634, M635, M637, M639, M642, M645, attrapés à chaque tour des sept.
+
+| Survivant | Marque | Sur les sept mesures |
+|---|---|---|
+| C03 | DRAW | chaque tour 3, un tour sur deux 3, aucun 1 |
+| C05 | DRAW | chaque tour 3, un tour sur deux 1, aucun 3 (au bord du tirage depuis MC1) |
+| C06 | DRAW | chaque tour 4, un tour sur deux 3 |
+| C07 | DRAW | un tour sur deux 4, séquences figées seules 3 |
+| C08 | DRAW | chaque tour 4, un tour sur deux 1, aucun 2 |
+| C09 | DRAW | chaque tour 6, un tour sur deux 1 |
+| C10 | BLIND | séquences figées seules 7 : L1 tient « reposé, ou dit », et le mutant dit toujours sans jamais reposer |
+| C15 | DRAW | chaque tour 5, séquences figées seules 2 (les deux portes après INV3) |
+| M630 | DRAW | chaque tour 5, un tour sur deux 2 |
+| M633 | BLIND | aucun 7 : personne ne change l'ENI entre la lecture et l'écriture (MC1) |
+| M636 | BLIND | aucun 7 : rien de faux n'est dit, aucune propriété n'exige le blocage possible (MC1) |
+| M638 | DRAW | chaque tour 6, un tour sur deux 1 |
+| M640 | BLIND | aucun 7 : aucune autorisation du client glissée devant (MC1) |
+| M641 | BLIND | aucun 7 : aucun groupe ajouté à une ENI en quarantaine (MC1) |
+| M643 | DRAW | chaque tour 4, un tour sur deux 1, aucun 2 (les deux portes après INV3) |
+| M644 | BLIND | aucun 7 : aucun groupe du client au nom de la quarantaine (MC1) |
+
+**C15 et M643 après INV3.** Attrapés avant, ils ne l'ont plus été aux deux portes qui ont suivi INV3
+(#1468, 02/12) : un recul réel ou un tirage ? Rejoués sur l'arbre de CTL1, chacun sur la graine de la
+porte qui l'attrapait avant INV3 (500 séquences, deux tours) : **C15 2/2** (graine 144700772),
+**M643 2/2** (graine 427788667). Le code d'après INV3 les attrape toujours : c'est le tirage. Ils
+restent hors du plancher, `DRAW`.
+
+**Mutants** (`scripts/mutants/CTL1.py`) : M9213 (le total ne tient pas le plancher : un recul vert à
+la porte et la nuit), M9214 (un run seul vert sur un recul), M9215 (un mutant du plancher attrapé par
+les seules séquences figées, ou périmé, pris pour un tirage), M9216 (un relèvement qui fait descendre
+le plancher), M9217 (un relèvement qui prend un mutant attrapé à chaque tour d'une seule mesure),
+M9218 (un survivant sans raison accepté avant le push) — tous attrapés à chaque tour, par
+`tests/unit/test_control_floor.py`.
 
 ### Les 17 survivants de la première porte sous CI6e (MUT3)
 

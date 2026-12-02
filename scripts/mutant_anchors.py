@@ -6,7 +6,9 @@ scripts/mutants/<lot>.py, which the harness loads (CI5, #512). An id two places 
 naming them; so is a lot's file without a mutant, or whose TESTS names another's mutant; so is
 a reason (a mutant's sixth field) whose mark the harness does not read (CI6e, #553): its mutant
 would be taken for an unknown survivor; so is a TIMING reason that names no race test (test_…); so is an entry of
-scripts/mutants/narrowed.json that no longer applies, or names a test its file lost (CI10a).
+scripts/mutants/narrowed.json that no longer applies, or names a test its file lost (CI10a); so is
+the control floor's file, scripts/mutants/control.json (CTL1, #1516), untracked, unreadable, naming a
+floor mutant the tree lost, or leaving a control survivor without its reason.
 
     python scripts/mutant_anchors.py            # the checkout this script is in
     python scripts/mutant_anchors.py /path/to/a/worktree
@@ -192,6 +194,21 @@ def narrowed_faults(mc, root: Path, collect: bool = False) -> list[str]:
     return faults
 
 
+def floor_faults(mc, tracked: set[str]) -> list[str]:
+    """CTL1 (#1516): the control floor's file — tracked (the gate's total reads it from the tree),
+    readable, and true of this tree's control set: no floor mutant lost, each survivor with its
+    reason and its mark (scripts/control_floor.py, faults)."""
+    ctl, path = getattr(mc, "CTL", None), getattr(mc, "FLOOR", None)
+    if ctl is None or path is None:
+        return []
+    faults = [] if ctl.FILE in tracked else [f"{ctl.FILE}: not tracked by git: the gate's total would hold no floor"]
+    try:
+        doc = ctl.read(path)
+    except ValueError as exc:
+        return faults + [f"{ctl.FILE}: {exc}"]
+    return faults + ctl.faults(doc, {m[0] for m in getattr(mc, "CONTROL", [])})
+
+
 def check(root: Path) -> list[str]:
     spec = importlib.util.spec_from_file_location("mutation_check", root / HARNESS)
     mc = importlib.util.module_from_spec(spec)
@@ -207,6 +224,7 @@ def check(root: Path) -> list[str]:
     faults += after_guard((root / "scripts/mutation_check.py").read_text())
     faults += reason_faults(mutants, tuple(getattr(mc, "KNOWN_MARKS", ())))
     faults += narrowed_faults(mc, root, collect=True)
+    faults += floor_faults(mc, tracked)
     if (root / NARROWED).exists() and NARROWED not in tracked:
         faults.append(f"{NARROWED}: not tracked by git: the gate would measure the whole files")
     print(f"{len(mc.MUTANTS)} mutants and {len(mutants) - len(mc.MUTANTS)} of the control set "

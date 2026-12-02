@@ -6023,7 +6023,11 @@ mesurait en entier le commit publié.
   `min_caught`, 14 sur 2 850). Un survivant inconnu y est rouge, dit avec son identifiant et sa
   description ; un survivant connu attrapé est dit, pour qu'on retire sa raison
   (`docs/design/preuves.md`, « Rouge dès qu'un mutant survit hors de la liste connue »). Le jeu de
-  contrôle est dit, jamais tenu.
+  contrôle est dit, et tenu par son plancher (CTL1, #1516) : un mutant de `scripts/mutants/control.json`
+  attrapé à aucun tour, au budget du plancher ou au-dessus, rend le total rouge, avec sa commande de
+  rejeu ; chaque autre survivant est dit avec sa raison. Le plancher monte par
+  `python scripts/mutation_check.py --raise-control-floor DIR…` (`docs/design/preuves.md`, « Le
+  plancher du jeu de contrôle »).
   **Le modèle de ChromaDB, une fois** (CI6b, #538). Les runs du code non muté d'une tranche partent en
   même temps. Au premier run réel de la porte (PR #537, 05/11), sur un runner neuf, chacun téléchargeait
   le modèle d'embedding de ChromaDB (environ 80 Mo) dans le même `~/.cache/chroma`, et lisait le fichier

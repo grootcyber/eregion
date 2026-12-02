@@ -4371,6 +4371,16 @@ briques:
     issue: 514
     doc: docs/sessions.md
 
+  - id: s-controle-plancher
+    composant: socle
+    poste: s-prouver
+    nom: "The control set never falls back: a floor in the repository (16 of 32), raised by a command only; a floor mutant caught in no round makes the release gate and the night red, a draw is said; every survivor has its reason; mutants M9213-M9218 caught"
+    etat: main
+    release: "0.7"
+    lots: [CTL1]
+    issue: 1516
+    doc: docs/design/preuves.md
+
   - id: s-graine
     composant: socle
     poste: s-prouver
