@@ -5934,6 +5934,18 @@
    "issue": 1480
   },
   {
+   "id": "k-proposition-aveugle-prouvee",
+   "composant": "console",
+   "poste": "k-suivre",
+   "nom": "The test that keeps Annatar's proposal blind to Glorfindel replaces the names the console really reads its configuration, rules and modes by: a read added to the proposal fails it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DGL1"
+   ],
+   "issue": 1515
+  },
+  {
    "id": "s-mutant-regle-desactivee",
    "composant": "socle",
    "poste": "s-prouver",
