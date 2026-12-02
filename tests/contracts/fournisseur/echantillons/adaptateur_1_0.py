@@ -85,6 +85,8 @@ CALLS = {
     "observed_actors": {"resource_id": _VM, "since": _SINCE, "rules_at_isolation": []},
     "dossier_reads": {"resource_id": _VM, "at": _SINCE},
     "observed_rights": {"principal_ids": ["00000000-0000-0000-0000-000000000002"], "resource_id": _VM},
+    # LEV3: the excuses of the door's gestures — by default, none.
+    "door_excused": {"read": {"verdict": "none", "actors": []}},
     "vm_gone": {"resource_id": _VM},
     "set_aside": {"rule_name": "sample-rule", "rows": [{"Computer": "vm-sample"}]},
     "run_query": {"query": "Heartbeat | take 1"},
@@ -144,6 +146,7 @@ DEFAULTS = {
         "observed_actors": {"raises": 'NotImplementedError: SampleConnector: no actors to observe'},
         "observed_restore": {"raises": 'NotImplementedError: SampleConnector: no restore to observe'},
         "observed_rights": {"raises": 'NotImplementedError: SampleConnector: no rights to observe'},
+        "door_excused": {"returns": "{'verdict': 'none', 'actors': []}"},
         "outside_subscription": {"raises": 'NotProvided: SampleConnector: outside_subscription not provided — a quarantine group outside the account it reads: not followed'},
         "permission_mode": {"returns": "'unknown'"},
         "private_ip_owners": {"raises": 'NotProvided: SampleConnector: private_ip_owners not provided — which VM holds a private address: not verifiable'},

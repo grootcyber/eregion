@@ -893,7 +893,7 @@ Ces faits tenus, **la règle de la levée** décide (LEV3, ci-dessous). Sur un v
 
 ### La levée après un restore : une seule règle (LEV3, #690)
 
-**Une règle, pour tous les chemins** (`glorfindel/response/lift.py`, neutre ; la conception : [`design/levee-probation.md`](design/levee-probation.md), §3). La watch (`recovery_watch`), `glorfindel release`, la console (sa route directe lance `release` ; sa route par la file, `queue_watch._do_release_isolation`) et donc le bot, qui passe par la console, la suivent. Elle lit les cas dans l'ordre et s'arrête au premier qui s'applique :
+**Une règle, pour tous les chemins** (`glorfindel/response/lift.py`, neutre ; la conception : [`design/levee-probation.md`](design/levee-probation.md), §3). La watch (`recovery_watch`), `glorfindel release` et `glorfindel reset`, la console (sa route directe lance `release` ; sa route par la file, `queue_watch._do_release_isolation` et `_do_reset`) et donc le bot, qui passe par la console, la suivent. Elle lit les cas dans l'ordre et s'arrête au premier qui s'applique :
 
 | # | Cas | Verdict | Carte |
 |---|---|---|---|

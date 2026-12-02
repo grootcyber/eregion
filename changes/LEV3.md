@@ -7,6 +7,8 @@
   - Tests: `tests/unit/test_lift.py`, `tests/unit/test_invariants_lift.py`.
 - **The lift hold** (LEV3, #690 ; §3.4): `~/.glorfindel/lift_holds.json`, set by `glorfindel lift-hold set`, the queue's `hold_lift` or the console's route; cleared by a human alone, traced (`glorfindel lift-hold clear`, `clear_lift_hold`, the console only). The watch never clears a hold, the bot has no such verb, a hold never expires.
   - Tests: `tests/unit/test_lift.py`, `tests/unit/test_action_queue.py`.
+- **The provider interface gains `door_excused`** (LEV3, #690 ; `docs/design/contrats-publics.md`): each gesture of the door excused for what it is, or a third party's; its default excuses nothing (every actor a third party, the lift held). The line 1.0 of the contract `fournisseur` and its sample rewritten, the number unmoved (before the freeze of the 1.0.0).
+  - Tests: `tests/unit/test_contracts.py`, `tests/unit/test_provider_interface.py`.
 - **The probation, a state only** (LEV3, #690 ; §6.4): `~/.glorfindel/probation/`, written after a lift into probation; no ports rule nor reisolation yet (LEV4).
   - Tests: `tests/unit/test_lift.py`.
 
