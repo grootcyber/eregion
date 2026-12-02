@@ -304,6 +304,8 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
         # E-1, E-2 (IR1f): an identity of the defense in the finding, and who is protected, and why.
         "defense": defense, "protected": said,
         "correlation_id": corr,
+        # IR1cd: the finding's EventId (its CorrelationId and target), the evidence a proposal of the watch says
+        "event_id": str(row.get("EventId") or "").strip()[:240],
         "graph": {"read": reader is not None and not reads.why and reads.done > 0,
                   "why": reads.why or ("" if reads.done else "nothing to read")},
         "confirm": ("Check first with the author or the owner that it is not intended"

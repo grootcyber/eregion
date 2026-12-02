@@ -687,6 +687,10 @@ def record(
         # proposal of FS1a: an identity card holds no action (`action_queue.proposed_verbs`).
         esc["identity_plan"] = identity_plan
         esc["identity_checks"] = []
+        # IR1cd: the watch's proposals, one per verb of its own plan the identity executor may do (§3.2) —
+        # signed by the watch alone, from its plan, never from a card read in the store.
+        from glorfindel import identity_proposal
+        identity_proposal.join(esc, identity_plan, _PROPOSER)
     if action_key:
         esc["action_keys"] = [action_key]
     if executed:
