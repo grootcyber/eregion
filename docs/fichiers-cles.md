@@ -76,8 +76,8 @@ eregion_core/identity_operator.py → IR1ch (#1503) : l'approbation d'un verbe l
                                    sign (l'empreinte de la demande et le nom tapé, eregion.identity-operator/1), verify
                                    pour identity (clé épinglée EREGION_OPERATOR_KEY, la demande par son empreinte, la
                                    fraîcheur, le nonce), loads_strict ; <id>.operator.json à côté de la demande
-eregion_core/operator_key.py    → IR1ch : la clé de l'opérateur (draw, load) — sur le poste, jamais sur Imladris,
-                                   ~/.eregion/operator/operator_ed25519, chiffrée par sa phrase de passe (Q9.9 : les
+eregion_core/operator_key.py    → IR1ch : la clé de l'opérateur (draw, load) — sur le poste, jamais sur
+                                   Imladris (anciennement H0), ~/.eregion/operator/operator_ed25519, chiffrée par sa phrase de passe (Q9.9 : les
                                    sessions de code liraient un fichier en clair), clé d'OpenSSH, bcrypt
 scripts/identity_act.py         → IR1ch : make operator-key (tirer la clé, imprimer son épingle), make identity-act
                                    REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé seul, la montrer en

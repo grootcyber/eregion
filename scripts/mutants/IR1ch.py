@@ -139,4 +139,7 @@ MUTANTS = [
      "        if not operator:\n",
      "        if False:\n"),
 ]
-TESTS = {m[0]: {ACT: _A, REM: _A, KEY: _K, HOST_ENV: _P}.get(m[2], _T) for m in MUTANTS}
+# Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
+_BY_FILE = {ACT: _A, REM: _A, KEY: _K, HOST_ENV: _P}
+TESTS = {m[0]: _BY_FILE[m[2]] for m in MUTANTS if m[2] in _BY_FILE}
+TESTS |= {m[0]: _T for m in MUTANTS if m[2] not in _BY_FILE}
