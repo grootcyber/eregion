@@ -213,7 +213,7 @@ def test_the_help_of_ttl_says_zero_and_negative():
 def test_envrc_readme_and_operations_say_zero_and_negative():
     envrc = (ROOT / ".envrc.example").read_text(encoding="utf-8")
     assert "0 ne désactive rien" in envrc and "négative ou illisible" in envrc and "garde 4 h" in envrc
-    [readme] = _lines("README.md", "GLORFINDEL_ISOLATION_TTL_H=4")
+    [readme] = _lines("docs/guide/cli.md", "GLORFINDEL_ISOLATION_TTL_H=4")   # the README's CLI reference (DOC15)
     assert "0: every isolation escalated at once" in readme and "negative or unreadable" in readme
     lines = (ROOT / "docs/operations.md").read_text(encoding="utf-8").splitlines()
     [at] = [i for i, ln in enumerate(lines) if "GLORFINDEL_ISOLATION_TTL_H=4" in ln]

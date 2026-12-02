@@ -98,7 +98,7 @@ FORMAT_MAJORS = (SIGNAL_FORMAT[0],)
 
 # CTR3 (Q5.1): what `glorfindel respond` takes, beside the channel's events, from a file the operator
 # names — the defender's own entries, which the channel always refuses: a `detection` (or its
-# `detection_timeout`) written by hand (README, « Manual signal injection »; scripts/simulate_annatar.py)
+# `detection_timeout`) written by hand (docs/guide/standalone.md, « Manual signal injection »; scripts/simulate_annatar.py)
 # and the `recovery_complete` `glorfindel restore` writes (vouched for only when read from
 # RECOVERY_SIGNALS_DIR: glorfindel/cli.py, `respond`).
 LOCAL_EVENTS = ("detection", "detection_timeout", "recovery_complete")

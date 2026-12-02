@@ -2337,7 +2337,7 @@ def test_the_docs_draw_the_nodes_the_graph_wires():
     # The edges too (the review of DOC7): the fixed ones, and every name a router returns, read in its
     # source — LangGraph's get_graph() cannot see a router's targets without a path map.
     assert _drawn_edges(block) == _wired_edges()
-    readme = (root / "README.md").read_text(encoding="utf-8")
+    readme = (root / "docs/guide/proofs.md").read_text(encoding="utf-8")   # the README's « Tests », DOC15
     assert f"the {len(wired)} LangGraph nodes" in readme and "8 LangGraph nodes" not in readme
     assert f"## LangGraph — {len(wired)} nodes" in (root / "docs/glorfindel.md").read_text(encoding="utf-8")
 

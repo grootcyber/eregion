@@ -12,6 +12,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+# DOC15 (#1474): the README is a summary; its long sections moved, as they were, to docs/guide/.
+GUIDE = ROOT / "docs" / "guide"
+GUIDE_PAGES = sorted(GUIDE.glob("*.md"))
 USER_DOCS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")), ROOT / "CONTRIBUTING.md",
              *sorted((ROOT / "eregion_console").glob("*.py"))]
 
@@ -33,11 +36,16 @@ def test_the_status_names_the_packages_version():
 
 def test_every_count_of_tests_is_about_right():
     """« ~N tests » within the suite's size: no fewer than its test functions, no more than
-    twice as many (parametrized cases add to them: 2,982 collected for 2,094 at 0.4.3)."""
+    twice as many (parametrized cases add to them: 2,982 collected for 2,094 at 0.4.3). Read in the
+    README and in each of its guide pages, where « How we prove it » and « Tests » went (DOC15)."""
     functions = _test_functions()
-    counts = [int(n.replace(",", "")) for n in re.findall(r"~(\d[\d,]*)(?: tests|, \d+ ?\w+\"\])", README)]
-    assert counts, "the README states the suite's size somewhere"
-    assert [n for n in counts if not functions <= n <= 2 * functions] == []
+    proofs = (GUIDE / "proofs.md").read_text(encoding="utf-8")
+    counted = {p.name: [int(n.replace(",", "")) for n in re.findall(r"~(\d[\d,]*)(?: tests|, \d+ ?\w+\"\])",
+                                                                    p.read_text(encoding="utf-8"))]
+               for p in [ROOT / "README.md", *GUIDE_PAGES]}
+    assert re.findall(r"~\d[\d,]* tests", proofs), "the guide's « Tests » states the suite's size"
+    assert [f"{name}: {n}" for name, counts in counted.items() for n in counts
+            if not functions <= n <= 2 * functions] == []
 
 
 def test_nothing_is_installed_from_pypi_by_a_name_we_do_not_hold():
@@ -47,16 +55,38 @@ def test_nothing_is_installed_from_pypi_by_a_name_we_do_not_hold():
 
 
 def test_the_read_only_evaluation_says_what_leaves():
-    """Read-only on Azure is not « zero risk »: the logs go to the model's provider."""
-    assert "zero risk" not in README.lower()
-    section = README.split("## Evaluate on your infrastructure", 1)[1].split("\n## ", 1)[0]
+    """Read-only on Azure is not « zero risk »: the logs go to the model's provider. The whole
+    evaluation is in docs/guide/evaluate.md (DOC15); the README's quick start says it too, and leads there."""
+    evaluate = (GUIDE / "evaluate.md").read_text(encoding="utf-8")
+    for text in (README, evaluate):
+        assert "zero risk" not in text.lower()
+    section = evaluate.split("# Evaluate on your infrastructure", 1)[1].split("\n## ", 1)[0]
     assert "What leaves your machine" in section and "ollama/" in section and "--model" in section
+    quick = README.split("## Quick start — evaluate read-only on Azure", 1)[1].split("\n## ", 1)[0]
+    assert 'Read-only on Azure is not "nothing leaves"' in quick and "ollama/" in quick
+    assert "GLORFINDEL_READ_ONLY=1" in quick and "--role Reader" in quick
+    assert "(docs/guide/evaluate.md#evaluate-on-your-infrastructure--read-only-on-azure)" in quick
 
 
 def test_the_readme_says_how_to_remove_eregion_and_report_a_flaw():
-    assert "## Remove Eregion" in README and "~/.glorfindel/" in README and "glorfindel list" in README
+    remove = (GUIDE / "remove.md").read_text(encoding="utf-8")
+    assert remove.startswith("# Remove Eregion\n") and "~/.glorfindel/" in remove and "glorfindel list" in remove
+    assert "(docs/guide/remove.md)" in README
     assert "SECURITY.md" in README and (ROOT / "SECURITY.md").exists()
     assert (ROOT / "docs" / "design" / "modele-de-menace.md").exists()
+
+
+def test_the_readme_stays_a_summary_and_leads_to_each_guide_page():
+    """DOC15 (#1474): about 150 lines, every page of docs/guide/ in its table, each page leading back
+    to it, and the French guides of docs/demarrer/ linked. A section that grows long goes to its
+    page, never back into the README."""
+    assert len(README.splitlines()) <= 170
+    assert GUIDE_PAGES and [p.name for p in GUIDE_PAGES if f"](docs/guide/{p.name})" not in README] == []
+    assert [p.name for p in GUIDE_PAGES
+            if p.read_text(encoding="utf-8").count("[← Back to the README](../../README.md)") != 2] == []
+    for french in ("bleu.md", "banc.md", "mobile.md", "a-rejouer.md"):
+        assert f"](docs/demarrer/{french})" in README, french
+    assert "[CONTRIBUTING.md](CONTRIBUTING.md)" in README and "[LICENSE](LICENSE)" in README
 
 
 # ── the security process's documents (SEC6) ─────────────────────────────────────────────────

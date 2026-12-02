@@ -49,7 +49,7 @@ MUTANTS = [
      "(JUG2d, Q1)", ESC,
      "    \"ttl_exceeded\": \"isolation past its TTL (to review, never released alone)\",",
      "    \"ttl_exceeded\": \"isolation released at the TTL's end\","),
-    ("M5232", "README says `check-ttl` releases isolations past the TTL (JUG2d, Q1)", "README.md",
+    ("M5232", "README says `check-ttl` releases isolations past the TTL (JUG2d, Q1)", "docs/guide/cli.md",
      "# escalate isolations older than TTL (default 4h): a card each, never a release",
      "# release isolations older than TTL (default 4h)"),
     ("M5233", "the Makefile's help says `make glorfindel-check-ttl` releases expired isolations (JUG2d, Q1)",

@@ -21,7 +21,7 @@ make profile-discover                                  # = make glorfindel-start
 
 - **La clé du modèle** : `ANTHROPIC_API_KEY` pour le modèle par défaut, ou `GLORFINDEL_LLM_MODEL=ollama/<modèle>` et `GLORFINDEL_LLM_BASE_URL` pour que les journaux restent chez toi.
 - **Sans `AZURE_SUBSCRIPTION_ID`**, la cible refuse de démarrer : la watch serait aveugle. Pour une démo sans Azure, ajoute `ALLOW_NO_AZURE=1`.
-- **Ce qui part de la machine** : le [README](../../README.md#evaluate-on-your-infrastructure--read-only-on-azure).
+- **Ce qui part de la machine** : la page [Evaluate on your infrastructure](../guide/evaluate.md#evaluate-on-your-infrastructure--read-only-on-azure).
 
 ## Observer
 

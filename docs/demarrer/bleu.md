@@ -64,7 +64,7 @@ export ANTHROPIC_API_KEY=<ta clé>                      # le modèle par défaut
 ```
 
 - Ces lignes **remplacent** celles de l'exemple, qui sont actives avec des valeurs factices (`xxxxxxxx-…`, `sk-ant-...`). `make doctor` les reconnaît et les refuse.
-- **Pour rester en local**, avec Ollama et un modèle qui sait appeler des outils (`qwen2.5`, `command-r7b` ; le tableau du README) :
+- **Pour rester en local**, avec Ollama et un modèle qui sait appeler des outils (`qwen2.5`, `command-r7b` ; le tableau de [Evaluate on your infrastructure](../guide/evaluate.md#cost-of-running-glorfindel-and-the-model)) :
 
   ```bash
   export GLORFINDEL_LLM_MODEL=ollama/qwen2.5
@@ -139,7 +139,7 @@ Ces textes sont lus dans le code (`glorfindel/watch/`, `glorfindel/discovery.py`
 - **Vers ton canal d'alerte**, si tu en poses un (webhook, bot Discord) : chaque carte.
 - **Nulle part ailleurs** : la mémoire (ChromaDB) et son modèle d'embedding tournent sur le poste. Le modèle d'embedding est téléchargé une fois dans `~/.cache/chroma`. Eregion n'envoie aucune télémétrie à lui.
 
-Avec Ollama (étape 2), les journaux restent chez toi. Le détail : le [README](../../README.md#evaluate-on-your-infrastructure--read-only-on-azure) et le [modèle de menace](../design/modele-de-menace.md).
+Avec Ollama (étape 2), les journaux restent chez toi. Le détail : la page [Evaluate on your infrastructure](../guide/evaluate.md#evaluate-on-your-infrastructure--read-only-on-azure) et le [modèle de menace](../design/modele-de-menace.md).
 
 ## 8. Arrêter, et tout retirer
 
@@ -159,11 +159,11 @@ az ad sp delete --id <appId> && az ad app delete --id <appId>
   - `host-backups/` : les copies de la mémoire et des verdicts d'un Imladris (`make imladris-pull`), de vraies cartes ;
   - `teams/` : les instances d'équipe (`make team-init`) ;
   - `orodruin_known_hosts`, `h0_known_hosts` : les clés d'hôte épinglées du banc.
-- **En lecture seule, Glorfindel n'a rien isolé ni bloqué.** Hors lecture seule, `glorfindel list` doit d'abord être vide : voir « Remove Eregion » dans le [README](../../README.md#remove-eregion).
+- **En lecture seule, Glorfindel n'a rien isolé ni bloqué.** Hors lecture seule, `glorfindel list` doit d'abord être vide : voir [Remove Eregion](../guide/remove.md).
 - **La clé du modèle** se révoque chez son fournisseur.
 
 ## Et ensuite
 
 - **Juger les cartes** pendant une semaine : [`docs/observation.md`](../observation.md).
-- **Donner de l'autonomie à une VM**, une à la fois, une fois ses décisions jugées : le README, « Autonomy model ». Il faut alors un principal qui écrit : [`docs/operations.md`](../operations.md), « Identités Azure ».
+- **Donner de l'autonomie à une VM**, une à la fois, une fois ses décisions jugées : [Autonomy model](../guide/autonomy.md). Il faut alors un principal qui écrit : [`docs/operations.md`](../operations.md), « Identités Azure ».
 - **Savoir si une attaque réelle serait vue** : [le banc complet](banc.md).

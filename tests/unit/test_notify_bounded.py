@@ -194,9 +194,9 @@ def _lines(rel: str, needle: str) -> list[str]:
 
 def test_readme_and_the_makefile_say_check_ttl_escalates():
     """Q1: past the TTL an isolation is escalated, never released — README, the Makefile's help."""
-    [cmd] = _lines("README.md", "glorfindel check-ttl  ")
+    [cmd] = _lines("docs/guide/cli.md", "glorfindel check-ttl  ")     # the README's CLI reference (DOC15)
     assert "escalate" in cmd and "release isolations" not in cmd
-    [env] = _lines("README.md", "GLORFINDEL_ISOLATION_TTL_H=4")
+    [env] = _lines("docs/guide/cli.md", "GLORFINDEL_ISOLATION_TTL_H=4")
     assert "auto-release" not in env and "never" in env
     [helpline] = _lines("Makefile", "make glorfindel-check-ttl ")
     assert "Escalate" in helpline and "Release" not in helpline

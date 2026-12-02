@@ -21,6 +21,9 @@ GUIDES = ("docs/demarrer/bleu.md", "docs/demarrer/banc.md", "docs/demarrer/a-rej
 def test_the_newcomer_docs_are_the_ones_read():
     files = {p.relative_to(REPO).as_posix() for p in doc_anchors.default_files()}
     assert {"README.md", *GUIDES, "docs/profils/README.md", "docs/profils/decouvrir.md"} <= files
+    # DOC15 (#1474): the README's guide pages, where its long sections went.
+    pages = {p.relative_to(REPO).as_posix() for p in (REPO / "docs" / "guide").glob("*.md")}
+    assert {"docs/guide/evaluate.md", "docs/guide/remove.md", "docs/guide/autonomy.md"} <= pages <= files
 
 
 @pytest.mark.parametrize("path", doc_anchors.default_files(), ids=lambda p: p.relative_to(REPO).as_posix())
