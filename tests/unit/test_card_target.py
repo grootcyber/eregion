@@ -633,7 +633,7 @@ def test_the_console_files_an_identity_card_on_its_own_tile_and_an_nsg_card_on_t
     def body(head):
         return js.split(head, 1)[1].split("\n}\n", 1)[0]
     on_tile = body("function _onTile(e, r) {")
-    assert "if (r.kind === 'identity') return _isIdentityCard(e);" in on_tile
+    assert "if (r.kind === 'identity') return _isIdentityCard(e) && _ownTile(e) === r.vm_name;" in on_tile   # SKY12: its directory's
     assert "if (_isIdentityCard(e)) return false;" in on_tile
     assert "_coversVm(e, r.resource_id)" in on_tile
     assert "const myEscs      = vmEscs.filter(e => _onTile(e, resource));" in js
@@ -643,7 +643,7 @@ def test_the_console_files_an_identity_card_on_its_own_tile_and_an_nsg_card_on_t
     # « control-plane » or like the group (review, AL1c).
     own = body("function _ownTile(e) {")
     assert "const _IDENTITY_TILE = 'entra:identities';" in js
-    assert "if (t.kind === 'identity') return _IDENTITY_TILE;" in own
+    assert "if (t.kind === 'identity') return _dedicatedOf(e) ? 'entra:' + _dedicatedOf(e) : _IDENTITY_TILE;" in own   # SKY12
     assert "if (t.kind === 'resource_group') return 'group:' + String(e.resource_id || '').toLowerCase();" in own
     assert "if (t.kind === 'control_plane') return 'plane:control';" in own
     assert "if (own || r.kind) return own === r.vm_name;" in on_tile

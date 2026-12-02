@@ -400,11 +400,20 @@ function _watchedBlock(kind, health) {
     </div>`;
 }
 function _isIdentityId(rid) { return /^entra:/.test(rid || ''); }
+// SKY12 (#1456; Jonathan 02/12, on a mockup): the dedicated backend (TEN3: another tenant's directory) whose rule
+// wrote a card, or ''. Its identity cards are on a tile of their own, « Entra ID — dir_tenant », drawn from it; the
+// watch's « Entra ID — identities » says its own directory only.
+function _dedicatedOf(e) {
+  const name = String((e && e.rule_name) || '');
+  const rule = name ? (_cfgData?.detection?.rules || []).find(r => r.name === name) : null;
+  const b = rule && rule.monitoring_backend_name ? (_cfgData?.monitoring_backends || []).find(x => x.name === rule.monitoring_backend_name) : null;
+  return b && b.dedicated === true ? String(b.name) : '';
+}
 // The tile of its own a card is filed on (its name), or '' for a VM's or an NSG's.
 function _ownTile(e) {
   const t = _targetOf(e);
   if (!t) return '';
-  if (t.kind === 'identity') return _IDENTITY_TILE;
+  if (t.kind === 'identity') return _dedicatedOf(e) ? 'entra:' + _dedicatedOf(e) : _IDENTITY_TILE;
   if (t.kind === 'resource_group') return 'group:' + String(e.resource_id || '').toLowerCase();
   if (t.kind === 'control_plane') return 'plane:control';
   return '';
@@ -419,7 +428,7 @@ function _tileSaid(e) {
 // cards about an NSG that covers it too. A card on a tile of its own is on that tile only —
 // never matched by the last segment of its id.
 function _onTile(e, r) {
-  if (r.kind === 'identity') return _isIdentityCard(e);
+  if (r.kind === 'identity') return _isIdentityCard(e) && _ownTile(e) === r.vm_name;   // SKY12: its directory's tile
   if (_isIdentityCard(e)) return false;
   const own = _ownTile(e);
   if (own || r.kind) return own === r.vm_name;
@@ -1199,16 +1208,19 @@ function _tileSummary(r, ctx) {
   const oor = _isOor(r), own = !!r.kind, vm = !own && !r.is_nsg && !r.is_cluster;
   const cards = ctx.vmEscs.filter(e => _onTile(e, r)).concat(vm
     ? (ctx.detEscs || []).filter(e => _sameAsset(r, e.resource_id, String(e.resource_id || '').split('/').pop())) : []);
+  // SKY12 (#1456; Jonathan 02/12, on a mockup): a card acknowledged without a verdict still waits for one — counted
+  // on its tile until judged, as To judge counts it; it waits for a verdict only (blue, never to approve).
+  const acked = (ctx.judged || []).filter(c => _onTile(c, r));
   const states = (r.states || []).filter(s => r.is_nsg || !(s.type === 'blocked' && s.scoped === false));
   const iso = states.some(s => s.type === 'isolated'), blk = states.some(s => s.type === 'blocked');
   const restore = vm && !oor ? ctx.restoreByVm[r.vm_name] : null;
   const restoring = !!restore && (!_fullId(restore.resource_id) || _sameAsset(r, restore.resource_id, r.vm_name));
   return {
     key: r.key,
-    d: cards.some(e => !_NOT_DECISIONS.has(e.escalation_type)) ? 'judge' : cards.length ? 'card' : r.is_nsg ? null : 'watched',
+    d: acked.length || cards.some(e => !_NOT_DECISIONS.has(e.escalation_type)) ? 'judge' : cards.length ? 'card' : r.is_nsg ? null : 'watched',
     p: oor || own ? null : iso && blk ? 'both' : iso ? 'isolated' : blk ? 'blocked' : 'ready',
     a: !oor && cards.some(_isHeld),
-    w: [...new Set(cards.map(e => _waitKind(e, oor)).filter(Boolean))],   // LEG2: what waits, by kind
+    w: [...new Set(cards.map(e => _waitKind(e, oor)).concat(acked.length ? ['detect'] : []).filter(Boolean))],   // LEG2: what waits, by kind
     // RECOVER: a vault's inventory not read yet is said so, never taken for a VM no vault holds.
     r: !vm || oor || !(_cfgData?.assets || []).some(x => x.type === 'azure_backup_vault') ? null
       : restoring ? 'restoring' : { true: 'protected', false: null }[String(_vmProtected(r.vm_name))] ?? 'unread',
@@ -1293,7 +1305,8 @@ function _skyModel(tiles) {
     const p = InfraGroups.place(r, watch), own = r.kind && !r.is_nsg ? r.kind : '', oor = _isOor(r);
     const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));
     return { key: r.key, name: r.label || r.vm_name || r.key, own, sub: p.sub, tenant: p.tenant, out: oor, vm: !r.kind && !r.is_nsg,
-             law: d && d.monitoring_backend ? 'nb-' + d.monitoring_backend : dets.length ? 'nb-' + dets[0].name : '',
+             law: r.backend ? 'nb-' + r.backend                                // SKY12: a dedicated directory, from its backend
+               : d && d.monitoring_backend ? 'nb-' + d.monitoring_backend : dets.length ? 'nb-' + dets[0].name : '',
              // Out of reach: no NSG, no vault of the watch's — a namesake in another subscription is never the watch's VM.
              nsg: !oor && r.is_nsg ? nsgById.get(String(r.resource_id || '').toLowerCase()) || ''
                : !oor ? governs.get(String(r.resource_id || '').toLowerCase()) || '' : '',
@@ -1357,7 +1370,7 @@ function _renderSky(body, resourceMap, ctx, modulesHtml) {
   if (full) _skyWrite(document.getElementById('sky-legend'), _skyLegendHtml());
   else { document.getElementById('sky-legend').innerHTML = _legend(); document.getElementById('sky-legend').dataset.sig = ''; }
   document.getElementById('sky-legend').classList.toggle('folded', full && !_skyLegendOpen);
-  _skyModelLast = _skyModel([...resourceMap.values()]);
+  _skyModelLast = { ..._skyModel([...resourceMap.values()]), watchSaid: _watchNames(_watchCards()) };   // SKY12: the band names them
   _skyAsks(ctx);
   _skyLists();
   InfraSkyDraw.mount(document.getElementById('sky-slot'), _skyModelLast, _skyPanel, _skyPlaceCard);
@@ -2083,7 +2096,8 @@ function _tileMap(knownResources, resources, discovered, vmEscs, handled) {
       const t = _targetOf(e);
       if (!resourceMap.has(own))
         resourceMap.set(own, t.kind === 'identity'
-          ? { resource_id: _IDENTITY_TILE, vm_name: own, label: 'Entra ID — identities', states: [], kind: 'identity' }
+          ? (own === _IDENTITY_TILE ? { resource_id: _IDENTITY_TILE, vm_name: own, label: 'Entra ID — identities', states: [], kind: 'identity' }
+            : { resource_id: own, vm_name: own, label: 'Entra ID — ' + _dedicatedOf(e), states: [], kind: 'identity', backend: _dedicatedOf(e) })
           : { resource_id: e.resource_id, vm_name: own, states: [], kind: t.kind,
               label: t.kind === 'control_plane' ? 'the control plane' : (t.name || e.resource_id.split('/').pop()) });
       return;
@@ -2155,8 +2169,10 @@ function renderInfra() {
 
   const detEscs = escalations.filter(e => e.action === 'improve_detection');
   const vmEscs  = escalations.filter(e => e.action !== 'improve_detection');
+  // SKY12: the cards To judge keeps that are no longer pending (acknowledged, no verdict yet): their tiles stay.
+  const judged  = (_toJudge || []).filter(c => !escalations.some(e => e.id === c.id));
 
-  const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs, _state.handled);
+  const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs.concat(judged), _state.handled);
   _tiles = new Map([...resourceMap.values()].map(r => [r.key, r]));
 
   // Card name set (deduped exactly like the rendered cards) — RECOVER uses this as the
@@ -2182,9 +2198,9 @@ function renderInfra() {
   const _grpFocus = document.activeElement?.dataset?.grp;
   const _viewFocus = document.activeElement?.dataset?.view, _rowFocus = document.activeElement?.dataset?.row;
   const view = _infraView();
-  _settleTable([...resourceMap.values()], { vmEscs, detEscs, restoreByVm });   // TBL1: whatever the view
+  _settleTable([...resourceMap.values()], { vmEscs, detEscs, restoreByVm, judged });   // TBL1: whatever the view
   if (view === 'sky') {                                // SKY1: the map at 360°, its SVG kept from one render to the next
-    _renderSky(body, resourceMap, { vmEscs, detEscs, restoreByVm }, _renderModules(rules, detectBackends, recoverBackends, resources));
+    _renderSky(body, resourceMap, { vmEscs, detEscs, restoreByVm, judged }, _renderModules(rules, detectBackends, recoverBackends, resources));
     if (_savedNsgScroll) { const n = document.getElementById('nsg-scroll'); if (n) n.scrollTop = _savedNsgScroll; }   // its NSG list, as before
     if (_grpFocus) [...body.querySelectorAll('[data-grp]')].find(b => b.dataset.grp === _grpFocus)?.focus({ preventScroll: true });
     if (_viewFocus) [...body.querySelectorAll('[data-view]')].find(b => b.dataset.view === _viewFocus)?.focus({ preventScroll: true });
@@ -2215,7 +2231,7 @@ function renderInfra() {
 
       <!-- Layer 3 — Assets -->
       <div class="topo-assets as-table" id="topo-assets">
-        ${_assetsHtml([...resourceMap.values()], { vmEscs, detEscs, restoreByVm }, detectBackends.length > 0)}
+        ${_assetsHtml([...resourceMap.values()], { vmEscs, detEscs, restoreByVm, judged }, detectBackends.length > 0)}
       </div>
 
 
@@ -2323,14 +2339,22 @@ _agentWatchListen();
 // never lost: whatever its type.
 function _isWatchCard(e) { return !String((e && e.resource_id) || '').trim(); }
 function _watchCards() { return (_state?.escalations || []).filter(_isWatchCard); }
+// SKY12 (#1456; Jonathan 02/12, on a mockup): the band names the watch's cards, never only counts them — a count beside
+// To judge read as one to compare with it, though none of them is ever to judge. Each by its title's head (« logs
+// silent », « model breaker tripped »), the same ones once with ×N; a card without a title, by its type.
+function _watchNames(cards) {
+  const names = cards.map(e => { const t = String(escTitle(e) || e.escalation_type || 'card').split(/ — | \(/)[0].trim();
+                                 return t.charAt(0).toLowerCase() + t.slice(1); });
+  return [...new Set(names)].map(n => { const k = names.filter(x => x === n).length; return k > 1 ? `${n} ×${k}` : n; }).join(' · ');
+}
 function _watchBand() {
   const cards = _watchCards();
   if (!cards.length) return '';
   const breakers = cards.filter(e => e.escalation_type === 'model_budget_tripped').length;
-  const others = cards.length - breakers;
+  const others = cards.filter(e => e.escalation_type !== 'model_budget_tripped');
   const last = cards.map(e => e.last_seen || e.first_seen || '').sort().pop();
   const what = [breakers ? `MODEL BREAKER ×${Number(breakers)}` : '',
-                others ? `${Number(others)} card${others > 1 ? 's' : ''} of the watch` : ''].filter(Boolean).join(' · ');
+                others.length ? `the watch: ${_watchNames(others)}` : ''].filter(Boolean).join(' · ');
   // A button: a key opens it too (the page's dispatch reads no key).
   return `<button type="button" class="node-watch" ${_on('click', 'openWatchCards')} title="Cards about the watch itself: open them">
       <span>${breakers ? '⚡' : '⚠'} <b>${_attr(what)}</b>${last ? ` · last ${_attr(Console.hms(last))} UTC` : ''}</span>
@@ -2905,7 +2929,7 @@ function _renderNsgNode(resource, vmEscs) {
   // DETECT; any other card, purple.
   const judgeOnly = myEscs.length > 0 && myEscs.every(e => _DETECTION_ONLY.has(e.escalation_type));
   // IDT1: a watched tile says its health first on its dot — red a poll in error, grey its logs silent.
-  const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind);
+  const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind) && !resource.backend;   // SKY12: the watch's
   const health = watched ? _watchedHealth(resource.kind) : null;
   const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'
     : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';

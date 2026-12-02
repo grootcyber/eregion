@@ -26,7 +26,7 @@ PROD = "/subscriptions/abcdef01-0000-0000-0000-00000000cdef/resourceGroups/rg-we
 DEV = "/subscriptions/aaaabbbb-1111-2222-3333-444455556666/resourceGroups/rg-dev/providers/Microsoft.Compute/virtualMachines/"
 
 _TAKEN = ("_TARGET_KINDS", "_targetOf", "_IDENTITY_TILE", "_isIdentityCard", "_ENTRA_TABLES", "_WATCHED",
-          "_watchedRules", "_isWatched", "_isIdentityId", "_ownTile", "_coversVm", "_onTile", "_isNsgId",
+          "_watchedRules", "_isWatched", "_isIdentityId", "_dedicatedOf", "_ownTile", "_coversVm", "_onTile", "_isNsgId",
           "_isLocalState", "_isWatchCard", "_clusterKey", "_fullId", "_keyOf", "_sameAsset", "_cardTile",
           "_tileMap", "_ZONED", "_relTime", "_attr", "_handledLines")
 _HARNESS = r"""
@@ -164,7 +164,7 @@ def test_a_tile_out_of_reach_never_takes_the_watch_s_vm_s_restore_decisions_or_r
 def test_the_page_keys_its_tiles_its_folds_and_its_windows():
     assert "  resourceMap.forEach((r, key) => { r.key = key; });" in JS
     assert "  _tiles = new Map([...resourceMap.values()].map(r => [r.key, r]));" in JS
-    assert "  const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs, _state.handled);" in JS
+    assert "  const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs.concat(judged), _state.handled);" in JS
     assert JS.count('id="asset-${_attr(key)}"') == 3 and 'id="asset-${_attr(vm_name)}"' not in JS
     assert JS.count("${_on('click', 'toggleAsset', key)}") == 3
     # JUG6: a VM's window by its tile's key; its cards on that tile, a bare name read as before.
