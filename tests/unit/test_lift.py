@@ -810,22 +810,39 @@ def test_reset_says_the_rule_before_its_confirmation(monkeypatch):
     assert said.index("into probation") < said.index("Proceed")
 
 
-def test_the_nsg_the_lift_puts_back_is_part_of_the_door(monkeypatch):
+PIP = "/subscriptions/s/resourceGroups/rg-app/providers/Microsoft.Network/publicIPAddresses/pip-web"
+
+
+def _apart_world():
+    """A VM whose NIC carries its own NSG, the subnet another, and a public IP on the NIC."""
+    from glorfindel.actions import AzureConnector
+    from .fake_azure import FakeAzure
+    f = FakeAzure()
+    nic_nsg = f.add_nsg("rg-app", "nsg-nic")
+    sub_nsg = f.add_nsg("rg-net", "nsg-sub")
+    sub = f.add_subnet("rg-net", "vnet", "app", sub_nsg)
+    vm = f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.1.4"], "subnet": sub,
+                                     "nsg": nic_nsg, "public_ips": [PIP]}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute, c._backup, c._activity = f.network, f.compute, f.backup, f.activity_log
+    c._rest, c._subscription_id = f.rest, "s"
+    c.recent_changes = lambda *a, **k: []
+    return f, c, vm, nic_nsg
+
+
+def test_the_nsg_the_lift_puts_back_is_part_of_the_door():
     """Codex 6 (relecture 1): a third party wrote the NIC's original NSG and keeps a role on it alone; the
     NIC in quarantine, that NSG is what the release puts back: its gesture counts, its scope is read."""
     from glorfindel.response.state import _load_isolation_state
-    f, c, vm = rw._world()
-    monkeypatch.setattr(c, "_quarantine_settings", lambda: (True, "rg-app"), raising=False)
+    f, c, vm, nic_nsg = _apart_world()
     rw._isolated(f, c, vm)
     origins = [p.get("original_nsg_id") for p in _load_isolation_state(vm).get("placements") or []
                if p.get("kind") == "quarantine"]
-    if not origins or not origins[0]:
-        pytest.skip("this fake world isolates by rules, not by the quarantine NSG")
-    nsg = origins[0]
-    f.log(nsg, "Microsoft.Network/networkSecurityGroups/write", caller=THIRD, at=rw._t(-10))
-    f.assign(nsg, THIRD, "Owner")
+    assert origins and origins[0] and origins[0].lower() == nic_nsg.lower()
+    f.log(nic_nsg, "Microsoft.Network/networkSecurityGroups/write", caller=THIRD, at=rw._t(-10))
     seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
-    assert any(THIRD in a["ids"] for a in seen["actors"]) and nsg in seen["scopes"]
+    assert any(THIRD in a["ids"] for a in seen["actors"])
+    assert nic_nsg.lower() in [s.lower() for s in seen["scopes"]]
 
 
 def test_a_quarantine_whose_original_nsg_is_not_recorded_holds():
@@ -838,9 +855,10 @@ def test_a_quarantine_whose_original_nsg_is_not_recorded_holds():
 
 
 def test_a_public_ip_is_a_scope_of_the_rights():
-    f, c, vm = rw._world()
+    """Codex 6 (relecture 1): a gesture on the public IP is read; its scope is read for rights too."""
+    f, c, vm, _ = _apart_world()
     seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
-    assert set(seen["scopes"]) >= set(c._door_targets(vm)["public_ips"])
+    assert PIP in seen["scopes"]
 
 
 @pytest.mark.parametrize("entry", [{}, {"at": "x"}, {"resource_id": ""}, ["x"]])

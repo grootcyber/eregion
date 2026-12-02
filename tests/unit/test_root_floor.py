@@ -636,8 +636,17 @@ def test_the_watch_forgets_the_facts_when_it_releases(tmp_path):
     stay."""
     reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
     _both(reg)
-    state = {"signal": {**_sudo(), "event": "recovery_complete"}, "action": "release_isolation",
-             "incident": None}
+    import time
+    from glorfindel import recovery_watch
+    from glorfindel.response.state import _save_isolation_state
+    signal = {**_sudo(), "event": "recovery_complete"}
+    # LEV3: the release after a restore runs on the watch's verdict, tied to the VM and its isolation.
+    at = "2026-11-06T09:00:00+00:00"
+    _save_isolation_state(RID.rsplit("/", 1)[-1], {"resource_id": RID, "isolated_at": at})
+    recovery_watch._note(RID.lower(), "j", time.time(), {RID.lower()}, signal_id=signal["signal_id"],
+                         verdict={"kind": "exercise", "case": 4, "reason": "r", "resource_id": RID,
+                                  "incident": {"isolated_at": at, "job": "j", "job_end": "2026-11-06T09:30:00+00:00"}})
+    state = {"signal": signal, "action": "release_isolation", "incident": None}
     partial = MagicMock()
     partial.release_isolation.return_value = {"status": "release_partial", "failed": ["x"]}
     agent.execute_action(state, connector=partial, incidents=reg)

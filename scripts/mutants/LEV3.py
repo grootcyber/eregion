@@ -4,7 +4,10 @@ whole, the exercise proven by three facts and a zone bench or twin, the verdict 
 and read back by the precondition, `restore --wait` that no longer lifts, the hold only a human clears,
 the 400 of a tenant without PIM read as « none can exist » on that exact code (Jonathan, 02/12), the
 refusal `Conflict` of a disk access counted (Jonathan, 02/12). M5946–M5960 and M9291–M9305, measured by
-tests/unit/test_lift.py, tests/unit/test_invariants_lift.py (LV1, LV3), tests/unit/test_cli_masking.py."""
+tests/unit/test_lift.py, tests/unit/test_invariants_lift.py (LV1, LV3), tests/unit/test_cli_masking.py. Review
+round 1: M9316–M9335 — Orodruin excused only inside the window of the incident and in bench or twin, the
+verdict read again at the gesture, the probation written before it, every way a reset lifts, what can't be
+read whole held, the NSG the lift puts back and the public IPs in the door, the door's wait remembered."""
 LIFT = "glorfindel/response/lift.py"
 EXCUSE = "glorfindel/providers/azure/door_excuse.py"
 FACTS = "glorfindel/lift_facts.py"
@@ -17,6 +20,10 @@ NOTED = "glorfindel/providers/azure/noted.py"
 SIGNALS = "glorfindel/lift_signals.py"
 QUEUE = "eregion_core/action_queue.py"
 CLI = "glorfindel/cli.py"
+AGENT = "glorfindel/agent.py"
+HOLDS = "glorfindel/lift_holds.py"
+DOOR = "glorfindel/providers/azure/door.py"
+RULES = "glorfindel/providers/azure/door_rules.py"
 _T = "tests/unit/test_lift.py"
 _M = "tests/unit/test_invariants_lift.py"
 
@@ -112,6 +119,64 @@ MUTANTS = [
      '        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:\n',
      "        if op == RUN_COMMAND:\n"),
 ]
+MUTANTS += [
+    ("M9316", "Orodruin's identity excused in production: stolen, it writes its window, acts on a real load and "
+     "keeps Owner — the door read closed (LEV3, review 1)", FACTS,
+     "    span = _spans([window]) if window and zone in EXERCISE_ZONES and injector_principals() else []\n",
+     "    span = _spans([window]) if window and injector_principals() else []\n"),
+    ("M9317", "Orodruin's identity excused in any window that names the VM, another run's too (LEV3, review 1)",
+     FACTS, "    span = _spans([window]) if window and zone in EXERCISE_ZONES and injector_principals() else []\n",
+     "    span = _spans(_windows(rid)) if window and zone in EXERCISE_ZONES and injector_principals() else []\n"),
+    ("M9318", "the proof of an exercise counts a gesture of Orodruin outside the window of the incident (LEV3, "
+     "review 1)", LIFT, '           and _within(g.get("at"), span)]', "           ]"),
+    ("M9319", "a hold set after the verdict, not read again: the VM a human keeps lifts at the gesture (LEV3, "
+     "review 1)", PRE, "        hold = lift_holds.held(rid)\n", "        hold = None\n"),
+    ("M9320", "the verdict not tied to its isolation: a verdict of before lifts the VM isolated again (LEV3, "
+     "review 1)", PRE,
+     '        if not state or not incident.get("isolated_at") or state.get("isolated_at") != incident.get("isolated_at"):\n',
+     "        if False:\n"),
+    ("M9321", "a detection after the restore, arrived after the verdict, not read again at the gesture (LEV3, "
+     "review 1)", PRE, "        after = lift_signals.after(rid, end)\n", "        after = []\n"),
+    ("M9322", "the gesture without its guards: execute_action lifts on a verdict gone stale, no probation "
+     "prepared (LEV3, review 1)", AGENT,
+     '                before_release(state["signal"], resource_id, dry_run=bool(state.get("dry_run")))\n',
+     "                pass\n"),
+    ("M9323", "`reset --from-azure` lifts a quarantine outside the rule, no probation (LEV3, review 1)", CLI,
+     '    lifts = any("glorfindel-block-" not in str(d) for d in preview["deleted"])\n', "    lifts = False\n"),
+    ("M9324", "a human's lift goes on when its probation can't be written (LEV3, review 1)", HUMAN,
+     "    except Exception as exc:\n        raise NotPrepared(",
+     "    except Exception as exc:\n        return\n        raise NotPrepared("),
+    ("M9325", "the watch's lift goes on when its probation can't be written (LEV3, review 1)", PRE,
+     '    except Exception as exc:\n        raise LiftHeld(f"Levée retenue : la probation',
+     '    except Exception as exc:\n        return\n        raise LiftHeld(f"Levée retenue : la probation'),
+    ("M9326", "an isolation's moment that can't be read taken for the epoch: « no restore since », no "
+     "probation (LEV3, review 1)", HUMAN, '    since = _epoch(iso.get("isolated_at"))\n',
+     '    since = _epoch(iso.get("isolated_at")) or 0.0\n'),
+    ("M9327", "an answer of the vault without its job, or a dry run's, read « no restore » (LEV3, review 1)", HUMAN,
+     '        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run"):\n',
+     "        if not isinstance(obs, dict):\n"),
+    ("M9328", "the vault of a restore sent elsewhere never read: « no restore » on the config's alone (LEV3, "
+     "review 1)", HUMAN, "    vaults, why = _vaults(resource_id, since)\n",
+     '    vaults, why = _vaults(resource_id, since)[0][:1], ""\n'),
+    ("M9329", "the NSG the lift puts back out of the door: a third party's rule there, its role on it, never "
+     "read (LEV3, review 1)", RULES, '            out["nsgs"].setdefault(str(p["original_nsg_id"]), None)\n',
+     "            pass\n"),
+    ("M9330", "a public IP of the VM out of the scopes of the rights (LEV3, review 1)", DOOR,
+     '                         *t["public_ips"]]', "                         ]"),
+    ("M9331", "a detection whose moment can't be read taken for none (LEV3, review 1)", SIGNALS,
+     '            if not isinstance(r, dict) or _epoch(r.get("at")) is None or _epoch(r.get("at")) > moment]\n',
+     '            if isinstance(r, dict) and (_epoch(r.get("at")) or 0) > moment]\n'),
+    ("M9332", "a margin `nan` taken: the verdict before the log is read (LEV3, review 1)", FACTS,
+     "    return got if math.isfinite(got) and got >= 0 else value\n", "    return got\n"),
+    ("M9333", "a hold of another shape read « no hold » (LEV3, review 1)", HOLDS,
+     '    if not isinstance(data, dict) or not all(isinstance(v, dict) and isinstance(v.get("resource_id"), str)\n'
+     '                                             and v.get("resource_id") for v in data.values()):\n',
+     "    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):\n"),
+    ("M9334", "the door's wait forgotten behind another card: rights removed a moment ago, lifted at once (LEV3, "
+     "review 1)", WATCH, '    if done.get("door_open"):\n', '    if str(done.get("said") or "").startswith("lift_5"):\n'),
+    ("M9335", "the door's card never written again: a new third party not said (LEV3, review 1)", WATCH,
+     '            kind += "-" + hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]\n', '            kind += ""\n'),
+]
 TESTS = {
     "M5946": f"{_T}::test_the_cases_in_order_the_first_that_applies",
     "M5947": f"{_T}::test_the_cases_in_order_the_first_that_applies "
@@ -152,4 +217,26 @@ TESTS = {
     "M9303": f"{_T}::test_an_expected_caller_only_for_its_operations_never_for_code_or_an_access",
     "M9304": f"{_T}::test_lift_human_holds",
     "M9305": f"{_T}::test_a_restorer_and_azure_backup_are_excused_in_their_moments_only",
+    "M9316": f"{_T}::test_orodruin_keeping_its_rights_in_production_holds_the_lift {_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M9317": f"{_T}::test_orodruin_in_another_runs_window_is_a_third_party",
+    "M9318": f"{_T}::test_an_exercise_is_proven_by_three_facts_each_with_its_author",
+    "M9319": f"{_T}::test_a_stale_verdict_holds_at_the_precondition_and_at_the_gesture "
+             f"{_T}::test_the_gesture_holds_and_writes_nothing_on_the_network",
+    "M9320": f"{_T}::test_a_stale_verdict_holds_at_the_precondition_and_at_the_gesture",
+    "M9321": f"{_T}::test_a_stale_verdict_holds_at_the_precondition_and_at_the_gesture",
+    "M9322": f"{_T}::test_the_gesture_holds_and_writes_nothing_on_the_network "
+             f"{_T}::test_the_probation_is_prepared_before_the_gesture_and_a_failure_keeps_the_quarantine",
+    "M9323": f"{_T}::test_reset_from_azure_lifts_through_the_rule",
+    "M9324": f"{_T}::test_a_human_lift_keeps_the_quarantine_when_its_probation_cant_be_written",
+    "M9325": f"{_T}::test_the_probation_is_prepared_before_the_gesture_and_a_failure_keeps_the_quarantine",
+    "M9326": f"{_T}::test_an_isolation_moment_that_cant_be_read_lifts_into_probation",
+    "M9327": f"{_T}::test_an_ambiguous_answer_of_the_vault_lifts_into_probation",
+    "M9328": f"{_T}::test_a_restore_sent_to_another_vault_is_read_there",
+    "M9329": f"{_T}::test_the_nsg_the_lift_puts_back_is_part_of_the_door",
+    "M9330": f"{_T}::test_a_public_ip_is_a_scope_of_the_rights",
+    "M9331": f"{_T}::test_a_detection_unreadable_or_not_noted_is_a_detection",
+    "M9332": f"{_T}::test_a_margin_that_is_no_finite_number_is_never_taken",
+    "M9333": f"{_T}::test_a_hold_of_another_shape_is_a_hold",
+    "M9334": f"{_T}::test_the_wait_of_the_door_survives_another_card",
+    "M9335": f"{_T}::test_the_door_card_is_written_again_when_the_door_changes",
 }
