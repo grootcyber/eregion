@@ -6,7 +6,7 @@ reader's variables and the test tenant's never_target list; host_env.py --check 
 its variables together; make imladris-identity-certs bringing back the public parts only.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids → the
-test that catches it); paths as strings. Range M9092–M9103.
+test that catches it); paths as strings. Range M9092–M9103, then M9138–M9140 (review 1).
 """
 COMPOSE = "docker-compose.yml"
 HOST_ENV = "infra/glorfindel-host/host_env.py"
@@ -92,3 +92,29 @@ TESTS = {
     "M9102": _CHECK,
     "M9103": _LEAK,
 }
+
+# ── The review's round 1 (be5f96ae): M9138–M9140 ──
+_BOTH = f"{_T}::test_the_two_public_parts_are_checked_before_either_is_written"
+_PROBE = f"{_T}::test_start_refuses_while_the_token_point_answers_from_its_network"
+_KEPT = f"{_T}::test_a_second_run_keeps_the_keys_and_rotate_draws_new_ones"
+IDENTITY_HOST = "infra/glorfindel-host/identity_host.sh"
+
+MUTANTS += [
+    ("M9138", "imladris-identity-certs writes the identity's public part before checking the reader's — a "
+     "reader's key that came back leaves one file written, half a gesture (IR1ci, review 1)", MAKEFILE,
+     "\t $(call IDENTITY_CERT_CHECK,reader,$(READER_CERT_OUT)); \\\n"
+     "\t $(call IDENTITY_CERT_WRITE,identity,$(IDENTITY_CERT_OUT)); \\\n",
+     "\t $(call IDENTITY_CERT_WRITE,identity,$(IDENTITY_CERT_OUT)); \\\n"
+     "\t $(call IDENTITY_CERT_CHECK,reader,$(READER_CERT_OUT)); \\\n"),
+    ("M9139", "make imladris-identity-start no longer refuses while the VM's token point answers from notoken — "
+     "identity started before the host's DOCKER-USER rule (IR1cj), within reach of the watch's identity in "
+     "the real tenant (IR1ci, review 1)", IDENTITY_HOST,
+     '  if [ "$rc" != 0 ]; then\n',
+     "  if false; then\n"),
+    ("M9140", "a key kept is no longer put back to mode 0600 — one loosened by hand stays readable on Imladris "
+     "(IR1ci, review 1)", IDENTITY_HOST,
+     '    chmod 600 "$pem"\n',
+     ""),
+]
+
+TESTS |= {"M9138": _BOTH, "M9139": _PROBE, "M9140": _KEPT}

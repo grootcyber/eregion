@@ -13,8 +13,9 @@ the one write it calls is the restore (``jobs.start_restore``).
 false by default: without it, nothing is picked up); with a whole pair of its own (a principal, never
 a managed identity); and when the instance's metadata point (IMDS, 169.254.169.254) answers its
 container — there it could take the VM's managed identity, which is the watch's (Q3). The host rule
-that cuts IMDS (``DOCKER-USER``, deploy.sh) is FS1d's: on Imladris, until it is there, the executor
-refuses to start, and says why. One executor per HOME (a ``flock``, as the watch's).
+that cuts IMDS (``DOCKER-USER``) comes with IR1cj (#1502, what Imladris's CD installs, under CODEOWNERS), for
+the network ``notoken`` (docker-compose.yml, IR1ci); FS1d places this executor on that network too: on
+Imladris, until both are there, the executor refuses to start, and says why. One executor per HOME (a ``flock``, as the watch's).
 
 **Each request, from the cheapest to the dearest, no call to the cloud before the restore**:
 - its name is its nonce, a receipt ``received`` first — never judged twice; a stop between its claim

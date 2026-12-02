@@ -13,7 +13,10 @@
 #                         new public part is applied: make dir-tenant-plan, then make dir-tenant-apply).
 #   start                 the identity executor under its compose profile, on its network without the VM's
 #                         token point (docker-compose.yml, `notoken`): its directories made as the operator
-#                         first; refused without its key, or when the image running here holds no executor.
+#                         first; refused without its key, when the image running here holds no executor, or
+#                         when the VM's token point (169.254.169.254) answers from that network — the host's
+#                         DOCKER-USER rule not laid yet (IR1cj, #1502): its container is created, the point
+#                         probed from a throwaway container on the same network, and removed if it answers.
 #
 # What it prints on its standard output is read by the workstation: for `certs`, one section per key, a
 # marker line `-----EREGION <name>-----` and that certificate, nothing else. Its messages go to stderr.
@@ -49,7 +52,8 @@ draw() {   # <name> <directory> <file> <common name> <keep|rotate>
   [ ! -L "$pem" ] || die "$pem is a symbolic link: nothing drawn (IR1ci)."
   if [ "$mode" = keep ] && [ -e "$pem" ]; then
     readable "$pem" || die "$pem exists but openssl does not read a key and a certificate in it: nothing drawn. ROTATE=1 draws a new one (the application's certificate then changes)."
-    echo "  ✓ $name: its key is kept ($pem)" >&2
+    chmod 600 "$pem"
+    echo "  ✓ $name: its key is kept ($pem, mode 600)" >&2
   else
     tmp=$(mktemp -d "$dir/.draw.XXXXXX")
     if ! openssl req -x509 -newkey rsa:3072 -nodes -days "$DAYS" -subj "/CN=$cn" \
@@ -90,6 +94,25 @@ start() {
   docker run --rm --network none --entrypoint python eregion-glorfindel \
     -c 'import importlib.util as u, sys; sys.exit(u.find_spec("glorfindel.identity_executor") is None)' \
     || die "the image running on Imladris holds no identity executor (IR1cf, in a release after it): nothing started."
+  # The network without the token point, made by compose with identity's container, not started; then the
+  # VM's token point probed from a throwaway container on it: 3 if it answers (the DOCKER-USER rule missing,
+  # IR1cj), 0 if not. Anything but 0 removes the container made and refuses — the probe that could not run too.
+  docker compose --profile identity up --no-start --no-deps identity
+  local rc=0
+  docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -c '
+import socket, sys
+s = socket.socket()
+s.settimeout(3)
+try:
+    s.connect(("169.254.169.254", 80))
+except OSError:
+    sys.exit(0)
+sys.exit(3)' || rc=$?
+  if [ "$rc" != 0 ]; then
+    docker compose --profile identity rm -f -s identity >/dev/null 2>&1 || true
+    [ "$rc" != 3 ] || die "the VM's token point (169.254.169.254) answers from the network eregion-notoken: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant: nothing started."
+    die "the probe of the token point could not run from eregion-notoken (exit $rc): nothing started."
+  fi
   docker compose --profile identity up -d --no-deps identity
   echo "  ✓ identity started on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
 }

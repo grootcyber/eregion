@@ -119,8 +119,9 @@ seul sur le banc, dans le mode de chaque VM.
     de jeton (`notoken`), sa clé dans `~/.eregion/identity/` qu'il monte seul ; le certificat du lecteur
     dans `~/.eregion/dir-reader/`, monté par la seule watch, en lecture seule. Les clés se tirent sur
     l'hôte (`make imladris-identity-certs`), le service démarre à part (`make imladris-identity-start`) ;
-    `deploy.sh` ne le démarre pas, et la règle `DOCKER-USER` qui coupe le point de jeton à ce réseau
-    reste à poser sous le CODEOWNERS : `docs/operations.md`, « L'exécuteur d'identité sur Imladris ».
+    `deploy.sh` ne le démarre pas, et la règle `DOCKER-USER` qui coupera le point de jeton à ce réseau
+    viendra d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, `make imladris-identity-start` refuse de le
+    démarrer : `docs/operations.md`, « L'exécuteur d'identité sur Imladris ».
   - **La lecture du journal d'audit d'Entra par la watch** (LOGF2, #1233), **désactivée par
     défaut** : une seule permission d'application de Microsoft Graph, `AuditLog.Read.All`, en
     lecture, attribuée à l'identité managée de la VM — celle de la watch, que la console et le bot

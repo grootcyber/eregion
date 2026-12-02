@@ -1207,8 +1207,10 @@ profond au plus visible :
    démarrer quand ce point lui répond, comme `restore` (`glorfindel/restore_executor.py:132`). Le
    mécanisme est celui de FS1d, écrit une fois : un réseau Docker dont la sortie vers le point de
    jeton est coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
-   (`infra/orodruin/main.tf:272`). IR1ci l'écrit et n'y place qu'`identity` ; FS1d y placera la
-   console, le bot et `restore`, sans rien réécrire.
+   (`infra/orodruin/main.tf:272`). IR1ci écrit le réseau et n'y place qu'`identity` ; la règle `DOCKER-USER`, sous le CODEOWNERS,
+   viendra d'IR1cj (#1502) ; FS1d y placera la console, le bot et `restore`, sans rien réécrire. D'ici
+   là, `make imladris-identity-start` refuse de démarrer `identity` quand le point de jeton répond depuis
+   ce réseau.
 3. **Aucun autre identifiant monté** : ni session `az`, ni variable `AZURE_*` ou `ARM_*`. Il ne
    prend que son certificat, jamais `DefaultAzureCredential` (IR1b). Des tests du compose le
    figent, sur le modèle de `tests/unit/test_runs_mounts.py` : pas de `network_mode: host`, aucune
@@ -1364,7 +1366,8 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
    de test seul.
 4. **Publier la release qui porte IR1ca à IR1ci et IR1d**, puis la laisser au CD d'Imladris
    (`infra/glorfindel-host/README.md`, « Le CD d'Imladris »). Ce que ça ouvre : le code d'`identity`,
-   du lecteur et du réseau sans point de jeton sur Imladris, éteint.
+   du lecteur et du réseau `notoken` sur Imladris, éteint. Le point de jeton n'en est coupé qu'avec la
+   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : sans elle, `identity` ne démarre pas.
 5. **Sur Imladris, l'environnement** (`host.env`) :
    - pour `identity` : l'identifiant de son application, le tenant de test et son abonnement, le
      tenant réel, le chemin de son certificat, les `id` de `never_target` du tenant de test, le

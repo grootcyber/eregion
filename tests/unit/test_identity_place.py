@@ -257,17 +257,23 @@ def _world(tmp_path):
     log = tmp_path / "calls.log"
     log.write_text("")
     # ssh: its arguments logged, then the remote command (after user@host) run by sh in Imladris's home,
-    # standard input passed through. FAKE_SSH_LEAK: the whole key file comes back (a host gone wrong).
+    # standard input passed through. FAKE_SSH_LEAK: the whole key file comes back (a host gone wrong) — both
+    # keys (`1`), or the reader's alone, the identity's certificate as it should be (`reader`).
     (bin_dir / "ssh").write_text(
         '#!/bin/sh\necho "ssh $*" >> "$FAKE_LOG"\n'
         'while [ $# -gt 0 ]; do case "$1" in *@*) shift; break;; esac; shift; done\n'
-        'if [ -n "$FAKE_SSH_LEAK" ]; then echo "-----EREGION identity-----"; cat "$FAKE_H0/.eregion/identity/identity.pem";'
+        'if [ -n "$FAKE_SSH_LEAK" ]; then echo "-----EREGION identity-----";'
+        ' if [ "$FAKE_SSH_LEAK" = reader ]; then openssl x509 -in "$FAKE_H0/.eregion/identity/identity.pem";'
+        ' else cat "$FAKE_H0/.eregion/identity/identity.pem"; fi;'
         ' echo "-----EREGION reader-----"; cat "$FAKE_H0/.eregion/dir-reader/reader.pem"; exit 0; fi\n'
         'cd "$FAKE_H0" && HOME="$FAKE_H0" exec sh -c "$*"\n')
-    # docker: logged; `docker run` (the image's check) answers FAKE_DOCKER_RUN (0: the executor is there).
+    # docker: logged; `docker run --network none` (the image's check) answers FAKE_DOCKER_RUN (0: the executor
+    # is there); `docker run --network eregion-notoken` (the probe of the token point) answers FAKE_IMDS (0: it
+    # does not answer, 3: it answers, anything else: the probe could not run).
     (bin_dir / "docker").write_text(
         '#!/bin/sh\necho "docker $*" >> "$FAKE_LOG"\n'
-        'case "$1" in run) exit "${FAKE_DOCKER_RUN:-0}";; esac\nexit 0\n')
+        'case "$1 $2 $3 $4" in "run --rm --network none") exit "${FAKE_DOCKER_RUN:-0}";;'
+        ' "run --rm --network eregion-notoken") exit "${FAKE_IMDS:-0}";; esac\nexit 0\n')
     for f in ("ssh", "docker"):
         (bin_dir / f).chmod(0o755)
     env = {k: v for k, v in os.environ.items()
@@ -336,8 +342,10 @@ def test_a_second_run_keeps_the_keys_and_rotate_draws_new_ones(tmp_path):
     assert w.run("imladris-identity-certs")[0] == 0
     remote = w.h0 / ".eregion" / "identity" / "identity.pem"
     first = remote.read_bytes()
+    remote.chmod(0o644)                    # loosened by hand: a kept key is put back to 0600
     code, out = w.run("imladris-identity-certs")
     assert code == 0 and remote.read_bytes() == first and "its key is kept" in out, out
+    assert stat.S_IMODE(remote.stat().st_mode) == 0o600
     code, out = w.run("imladris-identity-certs", "ROTATE=1")
     assert code == 0 and remote.read_bytes() != first and "a new key drawn" in out, out
     assert w.calls()[-1].endswith("bash -s -- certs rotate")
@@ -357,6 +365,18 @@ def test_a_private_key_coming_back_writes_nothing(tmp_path):
     assert code != 0 and "a private key came back" in out, out
     assert list((w.home / "eregion-secrets").iterdir()) == []
     assert "BEGIN" not in out
+
+
+@needs_tools
+def test_the_two_public_parts_are_checked_before_either_is_written(tmp_path):
+    """M9138: the identity's certificate sound, the reader's with its key — neither is written."""
+    w = _world(tmp_path)
+    assert w.run("imladris-identity-certs")[0] == 0
+    for f in (w.home / "eregion-secrets").iterdir():
+        f.unlink()
+    code, out = w.run("imladris-identity-certs", FAKE_SSH_LEAK="reader")
+    assert code != 0 and "reader: a private key came back" in out, out
+    assert list((w.home / "eregion-secrets").iterdir()) == []
 
 
 @needs_tools
@@ -409,8 +429,29 @@ def test_start_makes_its_directories_then_starts_identity_alone_under_its_profil
     assert (w.h0 / "eregion" / "runs" / "console" / "identity").is_dir()
     docker = [c for c in w.calls() if c.startswith("docker")]
     assert docker[0].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
-    assert docker[1] == "docker compose --profile identity up -d --no-deps identity"
-    assert len(docker) == 2
+    assert docker[1] == "docker compose --profile identity up --no-start --no-deps identity"
+    assert docker[2].startswith("docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel")
+    assert 's.connect(("169.254.169.254", 80))' in w.log.read_text()     # the probe's code, on its lines
+    assert docker[3] == "docker compose --profile identity up -d --no-deps identity"
+    assert len(docker) == 4
+
+
+@needs_tools
+@pytest.mark.parametrize("probe, said", [
+    ("3", "the VM's token point (169.254.169.254) answers from the network eregion-notoken"),
+    ("125", "the probe of the token point could not run"),
+], ids=["answers", "probe-failed"])
+def test_start_refuses_while_the_token_point_answers_from_its_network(tmp_path, probe, said):
+    """M9139: the host's DOCKER-USER rule not laid (IR1cj, #1502), the token point answers from eregion-notoken
+    — identity is never started, the container made for the probe removed; a probe that could not run, the
+    same (fail closed)."""
+    w = _world(tmp_path)
+    assert w.run("imladris-identity-certs")[0] == 0
+    code, out = w.run("imladris-identity-start", FAKE_IMDS=probe)
+    assert code != 0 and said in out, out
+    docker = [c for c in w.calls() if c.startswith("docker")]
+    assert "docker compose --profile identity up -d --no-deps identity" not in docker
+    assert docker[-1] == "docker compose --profile identity rm -f -s identity"
 
 
 @needs_tools

@@ -1778,37 +1778,43 @@ imladris-queue-keys: imladris-known
 #       (défaut ~/eregion-secrets/identity.crt, ~/eregion-secrets/dir-reader.crt), pour l'apply de la
 #       fenêtre B (IR1cc). N'attend pas la release : le code d'Imladris n'y sert pas.
 #   make imladris-identity-start              identity sous son profil, sur le réseau sans point de jeton
-#       (docker-compose.yml, notoken) ; refusé sans sa clé, ou si l'image d'Imladris ne porte pas
-#       l'exécuteur (IR1cf). Après la release, host.env poussé (geste 5).
+#       (docker-compose.yml, notoken) ; refusé sans sa clé, si l'image d'Imladris ne porte pas
+#       l'exécuteur (IR1cf), ou tant que le point de jeton répond depuis notoken (une sonde : la règle
+#       DOCKER-USER d'IR1cj, #1502, pas encore posée). Après la release, host.env poussé (geste 5).
 # docs/operations.md, « L'exécuteur d'identité sur Imladris ». Testées à sec : tests/unit/test_identity_place.py.
 IDENTITY_HOST_SH   = infra/glorfindel-host/identity_host.sh
 IDENTITY_CERT_OUT ?= $(HOME)/eregion-secrets/identity.crt
 READER_CERT_OUT   ?= $(HOME)/eregion-secrets/dir-reader.crt
 ROTATE            ?=
-# Une section de la sortie d'identity_host.sh certs, vérifiée puis écrite à sa place : exactement un
-# certificat, lisible par openssl, aucune clé privée ; sinon rien n'est écrit.
-IDENTITY_CERT_SAVE = sect=$$(awk -v n="$(1)" '/^-----EREGION /{on=($$0 == "-----EREGION " n "-----"); next} on' "$$out"); \
+# Une section de la sortie d'identity_host.sh certs, vérifiée : exactement un certificat, lisible par
+# openssl, aucune clé privée, sa destination qui n'est pas un lien ; gardée dans "$$out.$(1)". Les deux
+# sections sont vérifiées avant qu'aucune ne soit écrite (IDENTITY_CERT_WRITE) : une seule fautive, rien
+# n'est écrit.
+IDENTITY_CERT_CHECK = sect=$$(awk -v n="$(1)" '/^-----EREGION /{on=($$0 == "-----EREGION " n "-----"); next} on' "$$out"); \
 	[ "$$(printf '%s\n' "$$sect" | grep -c -- '-----BEGIN CERTIFICATE-----')" = 1 ] \
 	  || { echo "✗ $(1): Imladris did not return exactly one certificate. Nothing is written." >&2; exit 1; }; \
 	! printf '%s\n' "$$sect" | grep -q 'PRIVATE KEY' \
 	  || { echo "✗ $(1): a private key came back from Imladris: nothing is written, and the key must be drawn again (ROTATE=1)." >&2; exit 1; }; \
 	printf '%s\n' "$$sect" | openssl x509 -noout 2>/dev/null \
 	  || { echo "✗ $(1): what came back is not a certificate openssl reads. Nothing is written." >&2; exit 1; }; \
-	dest="$(2)"; [ ! -L "$$dest" ] || { echo "✗ $$dest is a symbolic link: nothing is written." >&2; exit 1; }; \
-	mkdir -p "$$(dirname "$$dest")" && printf '%s\n' "$$sect" > "$$dest" \
-	  || { echo "✗ $$dest could not be written." >&2; exit 1; }; \
-	end=$$(printf '%s\n' "$$sect" | openssl x509 -noout -enddate | cut -d= -f2); \
-	echo "  ✓ $(1): its public part in $$dest (until $$end)"
+	[ ! -L "$(2)" ] || { echo "✗ $(2) is a symbolic link: nothing is written." >&2; exit 1; }; \
+	printf '%s\n' "$$sect" > "$$out.$(1)"
+IDENTITY_CERT_WRITE = mkdir -p "$$(dirname "$(2)")" && cat "$$out.$(1)" > "$(2)" \
+	  || { echo "✗ $(2) could not be written." >&2; exit 1; }; \
+	end=$$(openssl x509 -in "$(2)" -noout -enddate | cut -d= -f2); \
+	echo "  ✓ $(1): its public part in $(2) (until $$end)"
 
 imladris-identity-certs: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
 	@case "$(ROTATE)" in ''|1) ;; *) echo "✗ ROTATE=1, or nothing: nothing is sent." >&2; exit 1;; esac
-	@out=$$(mktemp); trap 'rm -f "$$out"' EXIT; \
+	@out=$$(mktemp); trap 'rm -f "$$out" "$$out.identity" "$$out.reader"' EXIT; \
 	 $(HOST_SSH) 'bash -s -- certs $(if $(filter 1,$(ROTATE)),rotate,keep)' < $(IDENTITY_HOST_SH) > "$$out" \
 	   || { echo "✗ The keys could not be drawn on Imladris (above): no public part is written." >&2; exit 1; }; \
 	 umask 077; \
-	 $(call IDENTITY_CERT_SAVE,identity,$(IDENTITY_CERT_OUT)); \
-	 $(call IDENTITY_CERT_SAVE,reader,$(READER_CERT_OUT)); \
+	 $(call IDENTITY_CERT_CHECK,identity,$(IDENTITY_CERT_OUT)); \
+	 $(call IDENTITY_CERT_CHECK,reader,$(READER_CERT_OUT)); \
+	 $(call IDENTITY_CERT_WRITE,identity,$(IDENTITY_CERT_OUT)); \
+	 $(call IDENTITY_CERT_WRITE,reader,$(READER_CERT_OUT)); \
 	 echo "  Next, window B: these two public parts to infra/dir-tenant (IR1cc), make dir-tenant-plan, read, then make dir-tenant-apply."
 
 imladris-identity-start: imladris-known

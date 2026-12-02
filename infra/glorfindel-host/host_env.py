@@ -36,9 +36,10 @@ or a local analysis model (it does not read GLORFINDEL_LLM_BASE_URL), is said, n
 The never_target list (NT1, #583; eregion_core/never_target.py), which the watch reads to write
 an identity card's plan (IR1a): ids, no secret, copied from the operator's environment like the
 rest — each one's source a Terraform output, named in NEVER_TARGET, never read here. One empty,
-or an entry that is no object id, is said, by the writing and by `--check`, never refused: an
-unreadable list refuses every identity — each verb of a plan a human's step, closed, not a
-breakdown. What is said names the variable and its source, never a value; the executor's client
+or an entry that is no object id, is said, by the writing and by `--check`, never refused — with one
+exception since IR1ci: the identity executor's client id is also its own application, and one that is no
+GUID is refused by `identity_problems` (below). An unreadable list refuses every identity — each verb
+of a plan a human's step, closed, not a breakdown. What is said names the variable and its source, never a value; the executor's client
 id empty is said as information (ℹ): it stays empty as long as the executor is not enabled. Since IR1ci
 (#1495), the executor's application is the test tenant's (an output of infra/dir-tenant, read in window
 B), and the test tenant's own list (EREGION_DIR_TENANT_NEVER_TARGET, IR1ca) is copied the same way,

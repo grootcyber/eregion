@@ -1813,22 +1813,26 @@ La clé de l'opérateur, épinglée chez `identity`, vient avec IR1ch, sous le n
 
 **Le réseau sans point de jeton : la règle de l'hôte.** Sur Imladris, le point de jeton de la VM
 (`169.254.169.254`) rend un jeton de l'identité managée, celle de la watch dans le tenant réel. Le réseau
-`notoken` en est coupé par une règle de la chaîne `DOCKER-USER`, posée par l'hôte, comme le bac à sable
-d'Orodruin (`infra/orodruin/main.tf`) :
+`notoken` **en sera coupé** par une règle de la chaîne `DOCKER-USER`, posée par l'hôte, comme le bac à
+sable d'Orodruin (`infra/orodruin/main.tf`) ; **elle n'est pas posée aujourd'hui** :
 
 ```bash
 iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
 ```
 
-Elle demande root : **ni le Makefile ni ce lot ne la posent**. Elle appartient à ce que le CD d'Imladris
-installe (`infra/glorfindel-host/cd/`, ou `deploy.sh`), sous le CODEOWNERS : un changement à part, que
-Jonathan approuve (un service `systemd` qui la repose à chaque démarrage, après Docker, comme celui
-d'Orodruin ; et `runs/identity` nommé par `deploy.sh` avec les autres répertoires d'écrivain). **Tant
-qu'elle manque, le point de jeton répond au conteneur, et `identity` refuse de démarrer** (le refus de
-`restore`, `glorfindel/restore_executor.py`, repris par IR1cf) : fermé, jamais une panne. FS1d placera la
-console, le bot et `restore` sur ce même réseau, sans rien réécrire. Ce qui se vérifie depuis le shell de
-`make imladris-ssh`, sans root : `docker network inspect eregion-notoken` (le sous-réseau), puis, le
-conteneur démarré, ce qu'il dit de son refus ou de son contrat (`docker compose logs identity`).
+Elle demande root : **ni le Makefile ni ce lot ne la posent**. Elle viendra d'**IR1cj** (#1502) : ce que
+le CD d'Imladris installe (`infra/glorfindel-host/cd/`, ou `deploy.sh`), sous le CODEOWNERS, un changement
+à part que Jonathan approuve (un service `systemd` qui la repose à chaque démarrage, après Docker, comme
+celui d'Orodruin). La même règle servira FS1d, qui placera la console, le bot et `restore` sur ce réseau,
+sans rien réécrire. **Tant qu'elle manque, le point de jeton répond depuis ce réseau, et
+`make imladris-identity-start` refuse de démarrer `identity`** : il crée son conteneur sans le démarrer,
+sonde `169.254.169.254:80` depuis un conteneur jetable sur `eregion-notoken`, et, s'il répond (ou si la
+sonde ne tourne pas), retire le conteneur et le dit — fermé, jamais une panne. IR1cf le refusera aussi,
+dans l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule
+instance** : son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un
+même hôte (`make team-start`) ne peuvent pas démarrer chacune son `identity`. Ce qui se vérifie depuis le
+shell de `make imladris-ssh`, sans root : `docker network inspect eregion-notoken` (le sous-réseau), puis,
+le conteneur démarré, ce qu'il dit de son contrat (`docker compose logs identity`).
 
 **Le geste 2, les deux clés tirées sur Imladris** (fenêtre A, sur le poste ; n'attend pas la release) :
 
@@ -1840,10 +1844,14 @@ La cible joint Imladris par le SSH épinglé (`imladris-known`, vérifié avant 
 `HOST_SSH_FINGERPRINT`, rien ne part) et y envoie `infra/glorfindel-host/identity_host.sh` sur l'entrée
 standard de ssh, sous l'utilisateur de la VM, jamais root. Sur Imladris, chaque clé est tirée par
 `openssl` (RSA 3072, un certificat de 90 jours) dans son répertoire, `0700`, le fichier `0600` ; un
-répertoire qui est un lien, ou qui n'est pas à l'utilisateur (fait par Docker, à root), arrête tout. Une
+répertoire qui est un lien, ou qui n'est pas à l'utilisateur, arrête tout. **S'ils appartiennent à root**
+(une release a recréé la watch avant ce geste : Docker a fait `~/.eregion/dir-reader` pour son montage, à
+root, tant qu'IR1cj ne le crée pas), depuis le shell de `make imladris-ssh` :
+`sudo chown -R "$(id -u):$(id -g)" ~/.eregion/dir-reader ~/.eregion/identity`, puis la cible de nouveau. Une
 clé déjà tirée est gardée, son certificat renvoyé ; `ROTATE=1` en tire une neuve (le certificat de
-l'application change : le geste 3 de nouveau). **Seules les parties publiques reviennent**, refusées si
-une clé privée les accompagne, ou si ce n'est pas exactement un certificat lisible :
+l'application change : le geste 3 de nouveau). Une clé gardée est remise en `0600`. **Seules les parties
+publiques reviennent**, les deux vérifiées avant qu'aucune ne soit écrite — refusées si une clé privée
+accompagne l'une, ou si ce n'est pas exactement un certificat lisible :
 `~/eregion-secrets/identity.crt` et `~/eregion-secrets/dir-reader.crt` (`IDENTITY_CERT_OUT=`,
 `READER_CERT_OUT=` pour d'autres chemins), avec leur date de fin. **Ce qu'elle doit montrer** : deux
 lignes `✓ … its public part in …`, et aucune ligne `BEGIN` à l'écran.
@@ -1863,13 +1871,19 @@ lignes `✓ … its public part in …`, et aucune ligne `BEGIN` à l'écran.
    variable nommée, jamais sa valeur ;
 3. `make imladris-identity-start` : sur Imladris, `runs/identity` et `runs/console/identity` faits par
    l'utilisateur (jamais un lien), la clé d'`identity` présente, l'image qui tourne vérifiée (elle doit
-   porter l'exécuteur, IR1cf : sinon son conteneur redémarrerait sans fin), puis
+   porter l'exécuteur, IR1cf : sinon son conteneur redémarrerait sans fin), son conteneur créé sans
+   démarrer, le point de jeton sondé depuis `eregion-notoken` (refusé tant qu'il répond, IR1cj), puis
    `docker compose --profile identity up -d --no-deps identity`. Il lit son contrat, s'arme ou reste
    passif, et le dit dans `docker compose logs identity`.
 
-**Ce qui reste à brancher.** La règle `DOCKER-USER` et le nom de `runs/identity` dans `deploy.sh` (ci-dessus,
-sous le CODEOWNERS) ; un redéploiement du CD ne recrée pas `identity` (il démarre la watch, la console et le
-bot) : après une release, `make imladris-identity-start` de nouveau, jusqu'à ce que `deploy.sh` le fasse.
+**Ce qui reste à brancher, dans IR1cj (#1502, sous le CODEOWNERS)** :
+- la règle `DOCKER-USER` (ci-dessus) ;
+- `runs/identity` nommé par `deploy.sh` avec les autres répertoires d'écrivain ;
+- `~/.eregion/dir-reader` et `~/.eregion/identity` faits par `deploy.sh`, `0700`, au nom de l'utilisateur,
+  avant le démarrage de la watch : sinon une release qui recrée la watch avant le geste 2 laisse Docker
+  faire `~/.eregion/dir-reader` à root (le geste 2 le dit, et le geste pour le rendre, ci-dessus) ;
+- `identity` recréé à un redéploiement : aujourd'hui le CD ne démarre que la watch, la console et le bot ;
+  après une release, `make imladris-identity-start` de nouveau.
 
 ### Le principal Managed Service Identity (MID1, #981)
 

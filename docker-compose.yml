@@ -459,7 +459,8 @@ services:
   # du bot (runs/console/restore, runs/bot/restore, en lecture seule), les vérifie, rejoue les gardes et
   # restaure sous son principal ; ni isolement, ni blocage, ni configuration. La watch ne restaure
   # jamais (SEC7). Il refuse de démarrer sans EREGION_RESTORE_QUEUE=1, sans sa paire entière, ou quand
-  # IMDS répond à son conteneur (la règle DOCKER-USER qui le coupe sur Imladris est FS1d). Jusqu'à TOT1
+  # IMDS répond à son conteneur (la règle DOCKER-USER qui le coupera sur Imladris vient d'IR1cj, #1502,
+  # pour le réseau notoken ; FS1d l'y placera). Jusqu'à TOT1
   # (#685), il refuse chaque demande : le code à usage unique de l'opérateur manque.
   restore:
     image: eregion-glorfindel
@@ -498,8 +499,10 @@ services:
   # ici, sa place. Il agit dans le tenant de test seul, par le certificat de son application (le pont 1,
   # en écriture), sur une demande signée de la console (runs/console/identity, en lecture seule), la
   # signature de l'opérateur à côté (IR1ch). Les verrous que ce service porte :
-  #   - le 2 : il ne joint que le réseau `notoken`, d'où le point de jeton de la VM (IMDS) est coupé
-  #     sur Imladris — jamais le réseau par défaut, jamais network_mode: host ;
+  #   - le 2 : il ne joint que le réseau `notoken`, d'où le point de jeton de la VM (IMDS) sera coupé
+  #     sur Imladris par la règle DOCKER-USER de l'hôte (IR1cj, #1502 ; pas encore posée) — jamais le réseau
+  #     par défaut, jamais network_mode: host. D'ici là, make imladris-identity-start refuse de le
+  #     démarrer quand ce point répond depuis `notoken` ; IR1cf le refusera aussi, comme restore ;
   #   - le 3 : aucun autre identifiant — ni x-env (AZURE_SUBSCRIPTION_ID, AZURE_WORKSPACE_ID…), ni
   #     x-azure, ni aucune variable AZURE_* ou ARM_*, ni ~/.azure, ni la clé d'un autre service : son
   #     certificat, monté chez lui seul (~/.eregion/identity), et rien d'autre ;
@@ -632,9 +635,12 @@ services:
 #   iptables -I DOCKER-USER -s 172.30.251.0/24 -d 169.254.169.254/32 -j DROP
 # — le mécanisme du bac à sable d'Orodruin (infra/orodruin/main.tf, 172.30.250.0/24), écrit une fois :
 # FS1d y placera la console, le bot et restore. La sortie vers Graph, ARM et Log Analytics reste ouverte
-# (jamais `internal`). Sur Imladris, la règle est posée par l'hôte (docs/operations.md, « L'exécuteur
-# d'identité sur Imladris ») ; tant qu'elle manque, le point de jeton répond et identity refuse de démarrer.
-# Créé seulement quand un service qui le joint démarre (aujourd'hui : identity, sous son profil).
+# (jamais `internal`). Sur Imladris, la règle sera posée par l'hôte, avec IR1cj (#1502, sous le CODEOWNERS ;
+# docs/operations.md, « L'exécuteur d'identité sur Imladris ») ; tant qu'elle manque, le point de jeton
+# répond depuis ce réseau, et make imladris-identity-start refuse de démarrer identity (une sonde ; IR1cf le
+# refusera aussi). Créé seulement quand un service qui le joint démarre (aujourd'hui : identity, sous son
+# profil). D'une seule instance : son nom et son sous-réseau sont fixes, deux instances d'Eregion sur un même
+# hôte (make team-start) ne peuvent pas démarrer chacune son identity.
 networks:
   notoken:
     name: eregion-notoken
