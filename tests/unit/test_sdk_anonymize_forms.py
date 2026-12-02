@@ -1,0 +1,247 @@
+"""SDK1c (#1521): the three forms the bench's capture refused on 02/12, where the anonymization must
+replace, never refuse — and where it still refuses.
+
+- The bench's tag keys (`eregion`, `project`, `instance`…): Glorfindel's and the closed list of
+  Eregion's the repository writes kept, any other replaced; every value replaced unless a word that
+  names no one. « a real tag key » was `eregion`, replaced, found again inside `eregion-target`.
+- The VM's SSH key, custom data, a CustomScript extension's `script` (a long base64): stand-ins in
+  their known fields; the same forms under any other key, refused.
+- The marks Glorfindel's rule names end with: recomputed from the stand-in NIC's id when the capture
+  met the NIC — in any of its files: a rule's NSG, its rules' listing, rarely list the NIC it names —,
+  a stable stand-in otherwise, the names of a NIC never met replaced whole; never the real mark.
+
+No Azure, no network; every « real » value here is made up: zero GUIDs, `example` names out of the
+stand-ins' form (`web-example`, never `vm-example-01`).
+"""
+from __future__ import annotations
+
+import base64
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from glorfindel.providers.azure.nsg import _nic_mark
+
+from . import sdk_mgmt as m
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "sdk_capture.py"
+SUB = "00000000-0000-0000-0000-0000000000a1"          # not of the stand-ins' form: taken for a real one
+REAL = {m.SUB: SUB, "rg-example-01": "rg-bench-example", "vm-example-01": "web-example",
+        "nic-example-01": "web-example-nic", "nsg-example-01": "web-example-nsg"}
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch):
+    m.offline(monkeypatch)
+
+
+@pytest.fixture(scope="module")
+def sc():
+    spec = importlib.util.spec_from_file_location("sdk_capture", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _real(op: str) -> dict:
+    """A hypothesis body made to look real: its stand-ins given made-up values."""
+    text = json.dumps(m.load(op))
+    for stand_in, real in REAL.items():
+        text = text.replace(stand_in, real)
+    return json.loads(text)
+
+
+def _nic_id() -> str:
+    return m.body(_real("network.network_interfaces.get"))["id"]
+
+
+def _rules(*names: str, real: bool = True) -> dict:
+    """The NSG's rules listing (made to look real, or the stand-ins'), with Glorfindel's rules of these
+    names beside the operator's."""
+    cap = _real("network.security_rules.list") if real else m.load("network.security_rules.list")
+    rules = m.items(cap)
+    for i, name in enumerate(names):
+        rules.append({"name": name, "id": f"{rules[0]['id'].rsplit('/', 1)[0]}/{name}", "properties": {
+            "access": "Deny", "direction": "Inbound", "priority": 101 + i, "protocol": "*",
+            "sourceAddressPrefix": "*", "destinationAddressPrefix": "*", "sourcePortRange": "*",
+            "destinationPortRange": "*", "description": "Glorfindel — isolation"}})
+    return cap
+
+
+def _text(out: dict) -> str:
+    return json.dumps(out).lower()
+
+
+def _absent(out: dict, *reals: str) -> None:
+    text = _text(out)
+    for real in reals:
+        assert not re.search(r"(?<![a-z0-9])" + re.escape(real.lower()) + r"(?![a-z0-9])", text), real
+
+
+# ── the tags ────────────────────────────────────────────────────────────────────────────────────
+
+BENCH_TAGS = {"project": "acme-platform", "managed-by": "terraform", "eregion": "test-infra", "instance": "default",
+              "eregion-target": "acme-bench-example", "eregion-zone": "bench", "annatar-test": "true",
+              "eregion-owner": "jdoe-example", "zone": "west-example"}
+
+
+def test_the_bench_s_tag_keys_are_kept_by_a_closed_list_and_their_values_replaced(sc):
+    """The bench's tags, as infra/terraform writes them, and two more: Eregion's keys the repository
+    writes kept (`eregion`, `eregion-target`, `eregion-zone`, `managed-by`, `annatar-test`), any other
+    replaced — `eregion-owner` too, Eregion's prefix is no pass; every value replaced, unless a word
+    that names no one (`bench`, `true`). Nothing refused: `eregion`, `zone` are words of kept keys."""
+    vm = _real("compute.virtual_machines.get")
+    m.body(vm)["tags"] = dict(BENCH_TAGS)
+    out, _a = sc.anonymize({"vm.json": vm}, subscription=SUB)
+    tags = m.body(out["vm.json"])["tags"]
+    kept = {"managed-by", "eregion", "eregion-target", "eregion-zone", "annatar-test"}
+    assert kept <= set(tags) and len(tags) == len(BENCH_TAGS)
+    assert all(re.fullmatch(r"tag-example-\d+", k) for k in set(tags) - kept), tags
+    assert tags["eregion-zone"] == "bench" and tags["annatar-test"] == "true"
+    for key in ("managed-by", "eregion", "eregion-target"):
+        assert re.fullmatch(r"text-example-\d+", tags[key]), (key, tags[key])
+    _absent(out, "acme-platform", "terraform", "test-infra", "acme-bench-example", "eregion-owner", "jdoe-example",
+            "west-example", "project", "instance")
+    assert sc.structural(out) == []
+
+
+def test_glorfindel_s_tags_keep_their_key_their_mark_replaced(sc):
+    """Our quarantine NSG's tags: `managed-by: glorfindel` kept; the original of a NIC under
+    `glorfindel-orig-<mark>` keeps its key, the mark the stand-in NIC's, its value an NSG's id
+    anonymized, or `none`."""
+    nic = _real("network.network_interfaces.get")
+    nsgs = _real("network.network_security_groups.list_all")
+    quarantine = m.named(nsgs, "nsg-glorfindel-quarantine-westeurope")
+    nsg_id = m.body(_real("network.network_security_groups.get"))["id"]
+    quarantine["tags"] = {"managed-by": "glorfindel", f"glorfindel-orig-{_nic_mark(_nic_id())}": nsg_id,
+                          f"glorfindel-orig-{_nic_mark(_nic_id() + '-2')}": "none"}
+    out, _a = sc.anonymize({"nic.json": nic, "nsgs.json": nsgs}, subscription=SUB)
+    tags = m.named(out["nsgs.json"], "nsg-glorfindel-quarantine-westeurope")["tags"]
+    fake_nic = m.body(out["nic.json"])["id"]
+    assert tags["managed-by"] == "glorfindel"
+    assert tags[f"glorfindel-orig-{_nic_mark(fake_nic)}"].endswith("/networkSecurityGroups/nsg-example-01")
+    assert sorted(tags.values())[-1] == "none" and len(tags) == 3
+    _absent(out, _nic_mark(_nic_id()), "web-example-nsg")
+    assert sc.structural(out) == []
+
+
+def test_a_tag_key_left_real_is_a_leak(sc, monkeypatch):
+    """A tag key the anonymization would leave (its replacement broken): `anonymize` raises, « a real
+    tag key », never the key — a tag's keys are never taken for words of the structure."""
+    vm = _real("compute.virtual_machines.get")
+    m.body(vm)["tags"] = {"costcenter-example": "4242"}
+    replace = sc.Anonymizer.tag_key
+    monkeypatch.setattr(sc.Anonymizer, "tag_key", lambda self, real: (replace(self, real), real)[1])
+    with pytest.raises(sc.Leak, match="a real tag key") as exc:
+        sc.anonymize({"vm.json": vm}, subscription=SUB)
+    assert "costcenter-example" not in str(exc.value)
+
+
+# ── the SSH key, the custom data, the extension's script ────────────────────────────────────────
+
+SSH = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQ" + "C" * 300 + " azureuser@web-example"
+SCRIPT_B64 = base64.b64encode(b"#!/bin/bash\n# made up for the tests, nothing of the bench\necho example\n" * 4).decode()
+
+
+def _vm_with_secrets() -> dict:
+    vm = _real("compute.virtual_machines.get")
+    body = m.body(vm)
+    body["properties"]["osProfile"]["linuxConfiguration"]["ssh"] = {"publicKeys": [
+        {"path": "/home/azureuser/.ssh/authorized_keys", "keyData": SSH}]}
+    body["properties"]["osProfile"]["customData"] = SCRIPT_B64
+    body["resources"] = [{"name": "eregion-auditd", "id": f"{body['id']}/extensions/eregion-auditd",
+                          "type": "Microsoft.Compute/virtualMachines/extensions", "location": "westeurope",
+                          "properties": {"publisher": "Microsoft.Azure.Extensions", "type": "CustomScript",
+                                         "typeHandlerVersion": "2.1", "autoUpgradeMinorVersion": True,
+                                         "provisioningState": "Succeeded", "settings": {"script": SCRIPT_B64}}}]
+    return vm
+
+
+def test_the_vm_s_ssh_key_custom_data_and_extension_script_come_out_as_stand_ins(sc):
+    """The VM's public key (`keyData`), its custom data and its CustomScript extension's `script` — a
+    long base64 — replaced in their known fields: nothing refused, nothing of them left."""
+    out, _a = sc.anonymize({"vm.json": _vm_with_secrets()}, subscription=SUB)
+    body = m.body(out["vm.json"])
+    assert body["properties"]["osProfile"]["linuxConfiguration"]["ssh"]["publicKeys"][0]["keyData"] == \
+        "ssh-rsa AAAAstand-in"
+    assert body["properties"]["osProfile"]["customData"] == "c3RhbmQtaW4="
+    assert body["resources"][0]["properties"]["settings"]["script"] == "c3RhbmQtaW4="
+    assert SCRIPT_B64[:40] not in json.dumps(out) and "AAAAB3NzaC1yc2E" not in json.dumps(out)
+    assert sc.structural(out) == []
+
+
+@pytest.mark.parametrize("planted, said", [(SSH, "SSH key"), (SCRIPT_B64, "long base64")], ids=["ssh", "base64"])
+def test_an_ssh_key_or_a_long_base64_under_any_other_key_is_still_refused(sc, planted, said):
+    """The same forms under a key the anonymization does not know (`comment`): never replaced,
+    refused — nothing written, the kind said, never the value."""
+    vm = _real("compute.virtual_machines.get")
+    m.body(vm)["properties"]["comment"] = planted
+    with pytest.raises(sc.Leak, match=said) as exc:
+        sc.anonymize({"vm.json": vm}, subscription=SUB)
+    assert planted[:30] not in str(exc.value)
+
+
+# ── the marks of Glorfindel's rule names ────────────────────────────────────────────────────────
+
+def test_a_rule_naming_a_nic_met_in_another_file_is_recomputed_and_check_says_it_clean(sc, tmp_path, monkeypatch):
+    """The NIC read in its own file, Glorfindel's isolation on its NSG read in the rules' listing (no
+    NIC id there): the rule's mark recomputed by `_nic_mark` from the stand-in NIC's id — its second
+    name's too —, and `check` on the folder says it clean."""
+    mark = _nic_mark(_nic_id())
+    iso, second = f"glorfindel-iso-web-example-web-example-nic-{mark}", f"glorfindel-iso-web-example-web-example-nic-b-{mark}"
+    files = {"network.network_interfaces.get.json": _real("network.network_interfaces.get"),
+             "network.security_rules.list.json": _rules(iso, second + "-out")}
+    out, a = sc.anonymize(files, subscription=SUB)
+    fake_id = m.body(out["network.network_interfaces.get.json"])["id"]
+    names = [r["name"] for r in m.items(out["network.security_rules.list.json"])]
+    assert sc.an._marks(fake_id)[0] == _nic_mark(fake_id)
+    assert f"glorfindel-iso-vm-example-01-nic-example-01-{_nic_mark(fake_id)}" in names
+    assert f"glorfindel-iso-vm-example-01-nic-example-01-b-{_nic_mark(fake_id)}-out" in names
+    _absent(out, mark)
+    sc.write(tmp_path, out)
+    monkeypatch.delenv("AZURE_SUBSCRIPTION_ID", raising=False)
+    monkeypatch.delenv("AZURE_TENANT_ID", raising=False)
+    assert sc.main(["check", str(tmp_path)]) == 0
+
+
+def test_a_mark_of_an_id_naming_something_real_never_passes_the_check(sc):
+    """`check` takes a 32 hex for a NIC's mark only from a stand-in NIC's id: the real NIC's id beside
+    its real mark — the mark refused as such, not only the id."""
+    files = {"nic.json": _real("network.network_interfaces.get"),
+             "rules.json": _rules(f"glorfindel-iso-vm-example-01-nic-example-01-{_nic_mark(_nic_id())}")}
+    found = sc.structural(files)
+    assert any("32 hex" in f for f in found) and any("ARM id" in f for f in found), found
+
+
+def test_a_rule_naming_a_nic_never_met_gets_stand_ins_never_the_real_mark(sc):
+    """A block on a NIC of another group, which the capture never met: its mark a stable stand-in —
+    the same in both its names and both its files —, its VM's and NIC's names replaced whole, its
+    address the stand-in's; nothing refused, nothing of it left."""
+    other = f"/subscriptions/{SUB}/resourceGroups/rg-other-example/providers/Microsoft.Network/networkInterfaces/db-example-nic"
+    mark = _nic_mark(other)
+    first = f"glorfindel-block-10-42-7-9-db-example-db-example-nic-{mark}"
+    files = {"a.json": _rules(first, f"glorfindel-block-10-42-7-9-db-example-db-example-nic-b-{mark}"),
+             "b.json": _rules(first)}
+    out, a = sc.anonymize(files, subscription=SUB)
+    names = [r["name"] for f in ("a.json", "b.json") for r in m.items(out[f]) if r["name"].startswith("glorfindel")]
+    stand_in = a.hex32(mark)
+    ip = a.ip("10.42.7.9").replace(".", "-")
+    assert re.fullmatch(r"0{20}[0-9a-f]{12}", stand_in)
+    assert names[0] == names[2] and re.fullmatch(rf"glorfindel-block-{ip}-res-example-\d+-{stand_in}", names[0])
+    assert names[1] == names[0].replace(f"-{stand_in}", f"-b-{stand_in}")
+    _absent(out, mark, "db-example", "db-example-nic", "10-42-7-9")
+    assert sc.structural(out) == []
+
+
+def test_check_refuses_a_rule_of_glorfindel_that_names_something_real(sc):
+    """`check`'s half: a rule of Glorfindel whose names, before its mark, are not stand-ins — refused,
+    even with a stand-in mark and its ARM id kept by our prefix."""
+    assert sc.structural({"x.json": _rules(real=False)}) == []
+    planted = {"x.json": _rules(f"glorfindel-iso-web-example-web-example-nic-{'0' * 31}1", real=False)}
+    found = sc.structural(planted)
+    assert any("rule of Glorfindel" in f for f in found), found
+    assert "web-example" not in " ".join(found)
