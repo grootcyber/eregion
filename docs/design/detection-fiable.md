@@ -7,7 +7,7 @@ la calcule, et le geste de Jonathan qui la lance sur Imladris (anciennement H0).
 (décision du 30/11). Code : `glorfindel/detection_reliability.py`, la commande dans
 `glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` et
 `tests/unit/test_detection_reliability_review.py` ; mutants M9219–M9226, M9255–M9260 (après la première
-relecture, 02/12), M9269 (après la seconde), M9306–M9315 (après la relecture croisée, DET1b, #1537 : §6)._
+relecture, 02/12), M9269 (après la seconde), M9306–M9315 et M9336–M9343 (après les deux relectures croisées, DET1b, #1537 : §6)._
 
 ## 1. La mesure
 
@@ -233,3 +233,43 @@ verdict, inconnu (M9315) ; Make ne relaie pas les codes 1 et 3 (§4).
 seules des règles du plan de contrôle surveillent peut être fiable (le choix 2 ne demande une ligne de la
 VM que pour les tables qu'elle envoie) ; la watch ne normalise pas un id cible terminé par « / » ;
 `vm_os` n'a pas la garde d'abonnement (un lot de l'adaptateur).
+
+### La seconde relecture croisée (DET1b, mutants M9336–M9343)
+
+Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
+
+- **Une règle reciblée sous son nom** (même requête, même espace de travail, écrite pour une autre VM, ou
+  une règle `auto` passée sur un autre backend) prenait l'état de l'ancienne. `ran` couvre désormais la
+  source et le ciblage tel que `RulePoller._targets` le lit : `auto`, le backend nommé, l'id exact d'une
+  règle écrite pour une VM, et pour une règle `auto` les motifs des exceptions qui l'écartent d'une VM. Une
+  exception ajoutée ou retirée rend la règle inconnue jusqu'à son prochain passage (M9336, M9337).
+- **Deux entrées de la découverte pour une même VM** (`id/` sur un backend, `id` sur un autre : le
+  registre les tient à part, et le RulePoller vise chacune telle qu'écrite) étaient fusionnées par la
+  mesure, qui gardait la dernière. Elles sont dites (`aliases`) : la VM, et la mesure, sont au mieux
+  inconnues (M9338, M9339). La mesure ne calcule pas encore les cibles entrée par entrée.
+- **L'empreinte ne lève jamais** : ses parties sont sérialisées en ASCII (une demi-paire de substitution,
+  qu'un `"\uD800"` de YAML charge, échappée) ; l'erreur d'un passage s'écrit toujours (M9341). Les trois
+  chemins d'écriture de la watch posent chacun leur `ran` (M9342, M9343).
+- **Un poller en simulation** (`dry_run`) écrit son état au même endroit que la watch : c'était déjà le cas
+  avant DET1b. Son `ran` est désormais marqué (`dry_run:`), et la mesure ne le prend jamais pour un passage
+  de la watch (M9340).
+
+**Limites connues, dites et non corrigées** :
+
+- **Une règle à deux clés de routage** (`_ResourceId` et `CallerIpAddress` projetés, sur une table du
+  stockage) : la mesure la lit par l'id, comme une table que la VM envoie, et exige une ligne au nom de la
+  VM, alors que le RulePoller la route aussi par l'adresse de l'appelant. La mesure peut la dire aveugle à
+  tort (plus stricte), et son test du routage ne demande pas la carte pour elle. Aucune règle livrée n'a
+  cette forme.
+- **Une règle écrite pour une VM, par adresse** : une ligne dont l'adresse n'a pas de propriétaire dans la
+  carte part dans le groupe non attribué, puis la watch la donne à la VM de la règle (son affectation
+  déclarée). La mesure, elle, exige une adresse de la carte routée vers la VM : elle est **plus stricte que
+  la watch**, et peut dire aveugle ou inconnue une VM à laquelle la watch attribue des lignes.
+- **Le plan de contrôle** (§3) : la mesure ne demande pas au RulePoller si une opération dont la ressource
+  est la VM rejoint sa cible. Une règle du journal d'activité écrite pour `id/` ne route pas une opération
+  sur `id`, et la mesure peut pourtant la dire fiable. Ni les opérations de topologie (une NSG, ses VM,
+  AL1c) ne sont distinguées.
+- **La carte des adresses** que lit la commande est une photographie d'Azure à l'instant de la mesure, pas
+  celle que la watch tient en cache (5 minutes, la précédente gardée quand Azure refuse) : leur
+  concordance n'est pas mesurée. Une carte illisible pour la commande dit inconnu alors que la watch route
+  encore sur son cache ; une interface toute neuve peut faire dire `yes` avant que la watch ne la voie.

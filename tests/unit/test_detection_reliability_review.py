@@ -266,7 +266,7 @@ def test_a_rule_s_state_is_the_state_of_the_query_and_workspace_that_ran():
         if r.name == "ssh-brute-force":
             r.query += "\n| where 1 == 0"
     c = _cell(_measure(new, status=status), "ssh-brute-force")
-    assert (c["working"], c["state"]) == (det.UNMATCHED, det.UNKNOWN) and "replaced under its name" in c["why"][0]
+    assert (c["working"], c["state"]) == (det.UNMATCHED, det.UNKNOWN) and "retargeted under its name" in c["why"][0]
     moved = _on(_shipped(), "ssh-brute-force", WS_B)
     assert _cell(_measure(moved, status=status), "ssh-brute-force")["working"] == det.UNMATCHED
     before = {k: {kk: vv for kk, vv in v.items() if kk != "ran"} for k, v in status.items()}   # a watch before
@@ -286,17 +286,108 @@ class _Det:
         return []
 
 
-def test_the_watch_writes_what_ran_with_each_rule_s_state():
+def _ssh(**over) -> DetectionRule:
     rule = next(r for r in _shipped() if r.name == "ssh-brute-force")
-    for detector in (_Det(), _Det(RuntimeError("HTTP 400"))):
-        p = RulePoller([rule], lambda sig: None, dry_run=True)
-        p._detector = lambda r, d=detector: d
+    return DetectionRule(**{**rule.__dict__, **over})
+
+
+def _pass(rule, detector, preload, *, error=False, dry_run=False):
+    """One path of the watch's write, on a state preloaded on disk (another `ran`, or none): the state read
+    back from the file."""
+    from glorfindel.detection_rules import _load_status, _save_status
+    _save_status({rule.name: preload} if preload is not None else {})
+    p = RulePoller([rule], lambda sig: None, dry_run=dry_run)
+    p._detector = lambda r: detector
+    if error:
+        p._say_error(rule, "poll failed: boom")
+    else:
         p.poll_once(rule)
-        assert p._status[rule.name]["ran"] == ran_fingerprint(rule)
-    p._say_error(rule, "poll failed: boom")
-    assert p._status[rule.name]["ran"] == ran_fingerprint(rule)
-    other = DetectionRule(**{**rule.__dict__, "workspace_id": WS_B})
-    assert ran_fingerprint(other) != ran_fingerprint(rule)
+    return _load_status()[rule.name]
+
+
+def test_the_watch_writes_what_ran_on_each_of_its_three_paths():
+    """A pass that read, a query that failed, a poll that raised: each writes its own `ran` over a state that
+    held another one, or none — the workspace and the query changed between them; the error said with it
+    (M9342, M9343)."""
+    stale = {"last_poll": _at(5), "ran": "0" * 64, "last_error": "an old error"}
+    ok = _ssh()
+    st = _pass(ok, _Det(), stale)
+    assert st.get("ran") == ran_fingerprint(ok) and "last_error" not in st
+    moved = _ssh(workspace_id=WS_B)
+    st = _pass(moved, _Det(RuntimeError("HTTP 400")), {"ran": ran_fingerprint(ok)})
+    assert st.get("ran") == ran_fingerprint(moved) != ran_fingerprint(ok) and "HTTP 400" in st["last_error"]
+    edited = _ssh(query=ok.query + "\n| where 1 == 0")
+    st = _pass(edited, _Det(), None, error=True)
+    assert st.get("ran") == ran_fingerprint(edited) and st["last_error"] == "poll failed: boom"
+
+
+def test_the_fingerprint_never_raises_and_the_error_is_written():
+    """A query YAML loaded with an escaped lone surrogate (`"\\uD800"`): the fingerprint is computed (ASCII,
+    the surrogate escaped), and the failed pass still writes its error (M9341)."""
+    from glorfindel.detection_rules import _load_status
+    odd = _ssh(query=_ssh().query + '\n| where SyslogMessage != "\ud800"')
+    try:                  # as the rule's thread does (RulePoller._loop): a raise caught, the loop goes on
+        _pass(odd, _Det(RuntimeError("HTTP 400")), None)
+    except Exception:     # noqa: BLE001 — what is judged is the state written
+        pass
+    st = _load_status().get(odd.name, {})
+    assert "HTTP 400" in st.get("last_error", "") and st.get("ran") == ran_fingerprint(odd)
+    assert len(ran_fingerprint(odd)) == 64 and ran_fingerprint(odd) != ran_fingerprint(_ssh())
+
+
+def test_a_rule_retargeted_under_its_name_is_unknown():
+    """The old poller ran a rule written for VM B; the file now writes it for A — same name, query and
+    workspace. The watch routes A's line nowhere: the measure says the rule unmatched, never reliable (M9336).
+    Same for an auto rule moved to another backend, or whose exceptions changed (M9337)."""
+    old = DetectionRule(name="own", source="azure_monitor", workspace_id=WS, ttp="T0000", resource_id=VM_B,
+                        query="Syslog | where TimeGenerated > ago(10m) | project _ResourceId, SyslogMessage",
+                        asset_name="vm-example-02", monitoring_backend_name="law-main")
+    new = DetectionRule(**{**old.__dict__, "resource_id": VM_A, "asset_name": "vm-example-01"})
+    st = _pass(old, _Det(), None)
+    p = RulePoller([old], lambda sig: None)
+    assert p._route(new, [{"_ResourceId": VM_A}], p._targets(old)) == {}           # the watch routes it nowhere
+    r = _measure([new], assets=[], status={"own": {**st, "last_poll": _at(20)}}, live=_live(vms=(VM_A,)))
+    assert _cell(r, "own")["working"] == det.UNMATCHED and r["verdict"] == det.UNKNOWN
+    auto = _ssh()
+    assert ran_fingerprint(_ssh(monitoring_backend_name="law-other")) != ran_fingerprint(auto)
+    every = GlorfindelConfig(exceptions=[ExceptionConfig(asset_pattern="vm-example-02", exclude_all=True)])
+    assert ran_fingerprint(auto, every) != ran_fingerprint(auto)
+    status = _status(_shipped())                                       # the watch ran without the exception
+    c = _cell(_measure(cfg=every, status=status), "ssh-brute-force")
+    assert c["working"] == det.UNMATCHED and c["state"] == det.UNKNOWN
+    unrelated = GlorfindelConfig(exceptions=[ExceptionConfig(asset_pattern="x", exclude_rules=["other-rule"])])
+    assert ran_fingerprint(auto, unrelated) == ran_fingerprint(auto)
+
+
+def test_a_dry_run_s_pass_is_never_the_watch_s():
+    """A poller in dry run writes its state where the watch does (before DET1b already): its `ran` is marked,
+    and the measure never takes it for the watch's pass (M9340)."""
+    st = _pass(_ssh(), _Det(), None, dry_run=True)
+    assert st["ran"] == "dry_run:" + ran_fingerprint(_ssh())
+    rules = _shipped()
+    status = {**_status(rules), "ssh-brute-force": {"last_poll": _at(20), "ran": st["ran"]}}
+    assert _cell(_measure(rules, status=status), "ssh-brute-force")["state"] == det.UNKNOWN
+
+
+# ── the discovery's entries that one VM's id joins ────────────────────────────────────────────
+
+def test_two_discovery_entries_for_one_vm_refuse_reliable():
+    """The registry keeps `id/` on one backend and `id` on another apart; the measure, keyed by the VM, made
+    them one and kept the last — a blind backend hidden. Now said, the VM and the measure unknown at best
+    (M9338, M9339)."""
+    two = [DiscoveredAsset(name="vm-example-01", resource_id=VM_A + "/", monitoring_backend="law-main",
+                           last_seen=_at(60)),
+           DiscoveredAsset(name="vm-example-01", resource_id=VM_A, monitoring_backend="law-main",
+                           last_seen=_at(60))]
+    r = _measure(assets=list(reversed(two)))
+    vm = _vm(r)
+    assert vm["verdict"] == det.UNKNOWN and "2 discovery entries" in vm["why"][0]
+    assert vm.get("aliases") == [{"resource_id": VM_A + "/", "backend": "law-main"}]
+    assert r["verdict"] == det.UNKNOWN and "2 discovery entries for one VM" in r["scope_unknown"][0]
+    assert det.exit_code(r) == det.EXIT_UNKNOWN
+    # A blind VM stays blind; one entry alone is measured as before.
+    assert _vm(_measure(assets=two))["verdict"] == det.BLIND
+    assert _measure(assets=two[1:])["verdict"] == det.RELIABLE
 
 
 # ── 8. the Heartbeat absent: not reproduced ───────────────────────────────────────────────────

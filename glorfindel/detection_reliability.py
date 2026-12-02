@@ -198,8 +198,9 @@ def routed(rule, vm: dict, owners: dict | None) -> tuple[str, str]:
                   "appliance's, or none): none of its lines by address reaches it")
 
 
-def working(rule, status: dict, now: float) -> tuple[str, str]:
-    """(state, why) — whether the rule reads, from the watch's `rule_status.json`."""
+def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:
+    """(state, why) — whether the rule reads, from the watch's `rule_status.json`; `cfg`, the exceptions the
+    watch holds (its `ran` covers them, for an `auto` rule)."""
     if not rule.enabled or not rule.workspace_id:
         return "unbound", "no workspace resolved: it polls nothing"
     st = status.get(rule.name) if isinstance(status, dict) else None
@@ -211,10 +212,12 @@ def working(rule, status: dict, now: float) -> tuple[str, str]:
     if now - last > limit:
         return "stalled", f"last poll {_ago(now - last)} ago (the watch, or its thread, stopped)"
     from glorfindel.detection_rules import ran_fingerprint
-    if st.get("ran") != ran_fingerprint(rule):
-        # DET1b: the state is the rule's that ran — its query and its workspace —, never a namesake's.
-        return UNMATCHED, ("its last pass ran another query or workspace than this rule (replaced under its "
-                           "name), or a watch before DET1b: its state not told")
+    if st.get("ran") != ran_fingerprint(rule, cfg):
+        # DET1b: the state is the rule's that ran — its query, its workspace, its targeting —, never a
+        # namesake's, nor a dry run's (`dry_run:`).
+        return UNMATCHED, ("its last pass ran another query, workspace or targeting than this rule (replaced or "
+                           "retargeted under its name, exceptions changed), a dry run, or a watch before DET1b: "
+                           "its state not told")
     err = str(st.get("last_error") or "")
     if err and not _STEP_FAULT.match(err):
         return "error", f"its last query failed: {_said(err)}"
@@ -311,9 +314,16 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
             instances += 1
             continue
         rid = vm_id_of(a.resource_id) or str(a.resource_id or "").lower()
-        vms[rid or f"name:{a.name}"] = {"name": a.name, "resource_id": a.resource_id or "",
-                                        "backend": a.monitoring_backend, "heartbeat": a.last_seen,
-                                        "discovered": True}
+        entry = {"name": a.name, "resource_id": a.resource_id or "", "backend": a.monitoring_backend,
+                 "heartbeat": a.last_seen, "discovered": True}
+        key = rid or f"name:{a.name}"
+        if key in vms:
+            # DET1b: two entries the registry keeps apart (`id/` on one backend, `id` on another) are one VM
+            # here — the rule poller targets each as written; measured as one, the scope is not told.
+            vms[key].setdefault("aliases", []).append({"resource_id": entry["resource_id"],
+                                                       "backend": entry["backend"]})
+            continue
+        vms[key] = entry
     for r in rules or []:
         rid = vm_id_of(r.resource_id) if not r.auto_apply else ""
         if rid and rid not in vms and not is_dedicated(r.monitoring_backend_name):
@@ -451,13 +461,17 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
     vms, instances, missing = targeted(assets, rules, names)
     ctx = {"now": now, "cfg": cfg, "live": live, "freshness": freshness, "fresh_h": fresh_h, "owners": owners,
            "times": card_times(list(cards or [])),
-           "working": {r.name: working(r, status, now) for r in rules}}
+           "working": {r.name: working(r, status, now, cfg) for r in rules}}
     for vm in vms:
         vm["rules"] = [cell(r, vm, ctx) for r in rules if concerns(r, vm)]
         read = (power or {}).get(vm_id_of(vm["resource_id"]))
         vm["power"] = read.get("state") if isinstance(read, dict) else None
         vm["power_error"] = _said(read["error"]) if isinstance(read, dict) and read.get("error") else None
         vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
+        if vm.get("aliases") and vm["verdict"] == RELIABLE:
+            vm["verdict"], vm["why"] = UNKNOWN, [f"{1 + len(vm['aliases'])} discovery entries for this VM, written "
+                                                 "apart (a trailing « / », two backends): the rule poller targets "
+                                                 "each as written, measured here as one — not told"]
     rule_rows = []
     for r in rules:
         st = status.get(r.name) if isinstance(status.get(r.name), dict) else {}
@@ -471,6 +485,8 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
     scope = [f"no targeted VM named {n}: the scope asked is not the one measured" for n in missing]
     if discovery_error:
         scope.append(f"the watch's discovery not read whole ({_said(discovery_error)}): its VMs not all known")
+    scope += [f"{v['name']}: {1 + len(v['aliases'])} discovery entries for one VM — the scope not told"
+              for v in vms if v.get("aliases")]
     verdict = overall(vms)
     if scope and verdict == RELIABLE:
         verdict = UNKNOWN

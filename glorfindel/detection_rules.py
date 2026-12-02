@@ -1201,12 +1201,21 @@ def inert_reason(rules: list[DetectionRule], backends: list) -> str:
 
 # ── Status persistence ────────────────────────────────────────────────────────
 
-def ran_fingerprint(rule) -> str:
-    """DET1b (#1537): what ran under a rule's name — the sha256 of its workspace and its query, written with
-    its state at each pass (`ran`): a rule replaced under the same name, or bound to another workspace, never
-    takes the state of the one before (`glorfindel rules reliability` reads it unknown until its own pass)."""
-    text = f"{rule.workspace_id or ''}\n{rule.query or ''}"
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def ran_fingerprint(rule, cfg=None) -> str:
+    """DET1b (#1537): what ran under a rule's name, written with its state at each pass (`ran`) — the sha256 of
+    its workspace, its query, its source and its targeting as `RulePoller._targets` reads it: `auto` and the
+    backend it names, or the exact id of the one VM it is written for, and for an `auto` rule the patterns of
+    `cfg`'s exceptions that set VMs aside from it. A rule replaced, moved to another workspace or retargeted
+    under the same name never takes the state of the one before (`glorfindel rules reliability` reads it
+    unknown until its own pass). Never raises: the parts serialized in ASCII (a lone surrogate escaped), so
+    that the pass's state, its error first, is always written."""
+    auto = bool(rule.auto_apply)
+    aside = sorted(str(e.asset_pattern) for e in (getattr(cfg, "exceptions", None) or [])
+                   if e.excludes_rule(rule.name)) if auto else []
+    parts = [str(rule.workspace_id or ""), str(rule.query or ""), str(rule.source or ""), auto,
+             str(rule.monitoring_backend_name or "") if auto else "", "" if auto else str(rule.resource_id or ""),
+             aside]
+    return hashlib.sha256(json.dumps(parts, ensure_ascii=True).encode("ascii")).hexdigest()
 
 
 def _load_status() -> dict:
@@ -1916,12 +1925,17 @@ class RulePoller:
                 self._say_error(rule, f"poll failed: {type(exc).__name__}: {exc}")
             self._stop.wait(rule.interval_s)
 
+    def _ran(self, rule: DetectionRule) -> str:
+        """`ran` for this pass (DET1b): the fingerprint of what ran, over the exceptions this poller holds; a
+        dry run's marked as such — it dispatches nothing, and is never taken for the watch's pass."""
+        return ("dry_run:" if self._dry_run else "") + ran_fingerprint(rule, self._cfg)
+
     def _say_error(self, rule: DetectionRule, error: str) -> None:
         """A poll's fault, written where the console and `glorfindel rules` read it."""
         try:
             with self._lock:
                 st = self._status.setdefault(rule.name, {})
-                st["last_poll"], st["ran"] = datetime.now(timezone.utc).isoformat(), ran_fingerprint(rule)
+                st["last_poll"], st["ran"] = datetime.now(timezone.utc).isoformat(), self._ran(rule)
                 st["last_error"] = error[:500]
                 _save_status(self._status)
         except Exception:
@@ -2071,7 +2085,7 @@ class RulePoller:
                 st = self._status.setdefault(rule.name, {})
                 # TEN3: a dedicated workspace that fails is said unreadable, never « no match ».
                 st["last_poll"], st["last_error"] = now_iso, dedicated.poll_error(rule, exc)
-                st["ran"] = ran_fingerprint(rule)
+                st["ran"] = self._ran(rule)
                 _save_status(self._status)
             corroboration_wait.Pass(rule.name, reads=False, dry_run=self._dry_run)    # SEC-A3c: deadlines turn
             return []
@@ -2304,7 +2318,7 @@ class RulePoller:
 
         with self._lock:
             st = self._status.setdefault(rule.name, {})
-            st["last_poll"], st["ran"] = now_iso, ran_fingerprint(rule)
+            st["last_poll"], st["ran"] = now_iso, self._ran(rule)
             if faults:
                 st["last_error"] = "; ".join(faults)[:500]
             else:

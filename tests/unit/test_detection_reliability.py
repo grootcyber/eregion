@@ -47,11 +47,12 @@ def _asset(name="vm-example-01", rid=VM_A, beat=60.0, kind="vm") -> DiscoveredAs
                            kind=kind)
 
 
-def _status(rules, ago=20.0, **over) -> dict:
-    """The watch's `rule_status.json`: each rule polled `ago` seconds ago, by the query and workspace loaded
-    here (`ran`, DET1b)."""
+def _status(rules, ago=20.0, cfg=None, **over) -> dict:
+    """The watch's `rule_status.json`: each rule polled `ago` seconds ago, by the query, workspace and targeting
+    loaded here, over `cfg`'s exceptions (`ran`, DET1b)."""
     from glorfindel.detection_rules import ran_fingerprint
-    return {r.name: {"last_poll": _at(ago), "ran": ran_fingerprint(r), **over.get(r.name, {})} for r in rules}
+    return {r.name: {"last_poll": _at(ago), "ran": ran_fingerprint(r, cfg), **over.get(r.name, {})}
+            for r in rules}
 
 
 def _freshness(ago=120.0, ws=WS, **tables) -> dict:
@@ -87,7 +88,8 @@ def _measure(rules=None, assets=None, live="default", power="default", owners="d
     if owners == "default":
         owners = None if live is None else _owners()
     return det.measure(rules, assets=[_asset()] if assets is None else assets,
-                       status=kw.pop("status", _status(rules)), freshness=kw.pop("freshness", _freshness()),
+                       status=kw.pop("status", _status(rules, cfg=kw.get("cfg"))),
+                       freshness=kw.pop("freshness", _freshness()),
                        live=_live() if live == "default" else live, power=power, owners=owners, now=NOW, **kw)
 
 
