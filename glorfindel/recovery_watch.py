@@ -386,14 +386,15 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
     neutralized = cp
     if cp is True and word.get("neutralized") is False:
         neutralized, cp_why = False, f"the control plane proves the neutralization, the guest says otherwise: {word.get('why') or '?'}"
+    from glorfindel import lift_facts
     if neutralized is not True:
-        # Case 1 (REC1b), unchanged: emitted, the release precondition holds it and its card says why.
-        if now - end < grace_s():
+        # Case 1 (REC1b): emitted as before, the release precondition holds it and its card says why —
+        # never a verdict before the margin either (LEV3, LV1).
+        if now - end < lift_facts.log_settle_s(lift_facts.config()[0]):
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "delay after the end of the job"})
             return
         verdict = Verdict(HOLD, 1, f"neutralization not proven: {cp_why or '?'}", "release_hold")
         return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
-    from glorfindel import lift_facts
     verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
     if verdict.kind == WAIT:
         report.append({"vm": vm, "job": name, "outcome": "wait", "detail": verdict.reason})
