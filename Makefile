@@ -2035,6 +2035,9 @@ bench-restore-go:
 # MOB1), puis l'empreinte de la demande et le nom tapé signés, et l'approbation déposée à côté de la demande.
 # Comme bench-run : le garde d'abord, seul (rien d'autre développé avant lui) ; puis une sous-make développe
 # HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
+# Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check
+# (CODEOWNERS), puis -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, aucune connexion partagée :
+# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal).
 # REQUEST et DRY_RUN : sur la ligne de commande, jamais de l'environnement, jamais développés par make,
 # vérifiés par le script.
 .PHONY: operator-key identity-act identity-act-go
@@ -2047,7 +2050,9 @@ identity-act:
 	@$(PYTHON) scripts/identity_act.py --guard-only
 	@$(ORO_SUBMAKE) identity-act-go
 
-identity-act-go: export IDENTITY_H0_SSH = $(HOST_SSH)
+IDENTITY_ACT_SSH = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no \
+	-o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
+identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)
 identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)
 identity-act-go: export IDENTITY_DRY_RUN = $(value DRY_RUN)
 identity-act-go:
@@ -2055,6 +2060,7 @@ identity-act-go:
 	@$(PYTHON) scripts/identity_act.py --guard-only
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (HOST_IP): make imladris-up. Nothing read." >&2; exit 1; }
 	@$(HOST_KNOWN_CHECK)
+	@bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)"
 	@$(PYTHON) scripts/identity_act.py
 
 # MOB1 : le poste, ouvert au téléphone, en lecture seule (scripts/mobile.py check) — le serveur SSH de WSL

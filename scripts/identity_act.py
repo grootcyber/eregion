@@ -14,14 +14,19 @@ In order, each step stopping the next one:
                    « typed » through a pipe is no name typed. This guard is the command's, against a mistake:
                    what keeps a session from signing is the key's passphrase (eregion_core/operator_key.py, Q9.9)
   1  the key       the operator's key is there (`make operator-key`) — never drawn here
-  2  the request   read on Imladris by the pinned SSH (the Makefile checked its host key: imladris-known),
-                   ``eregion/runs/console/identity/<id>.json``, never through a link, bounded; its bytes kept
-  3  shown         every field of it, whole (folded), each character a terminal would not print written as its code
-  4  the name      the target's name typed here, then « [y/N] »: nothing typed, or no « y », and nothing is signed
-  5  signed        the key opened by its passphrase, typed in the terminal (getpass: never an argument, never the
-                   environment, never written); the request's digest (sha256 of the very bytes shown) and the name
-                   typed signed under the operator's domain (eregion_core/identity_operator.py)
-  6  deposited     beside the request, ``<id>.operator.json`` (written aside, never over a file, then renamed; 0600)
+  2  the request   read on Imladris by the pinned SSH alone (-F none, the dedicated known_hosts, no global one,
+                   no shared connection: ``ssh_refusal``), by scripts/identity_remote.py: every directory of
+                   ``eregion/runs/console/identity`` opened without a link, the request a regular file, bounded;
+                   its bytes kept as they are; read as strict JSON
+  3  shown         the request as JSON, its keys sorted, indented, every character out of ASCII written \\uXXXX:
+                   two different requests never show alike (a name that only looks like another is seen)
+  4  the name      the target's name typed here, as typed (a blank at an end refuses it), then « [y/N] »
+  5  signed        the key opened by its passphrase, typed in the terminal without echo (``read_secret``: a
+                   terminal that cannot hide it refuses, never a read in clear; never an argument, never the
+                   environment, never written); the request's digest (sha256 of the very bytes shown) and the
+                   name typed signed under the operator's domain (eregion_core/identity_operator.py)
+  6  deposited     beside the request, ``<id>.operator.json``, by scripts/identity_remote.py: written aside
+                   (exclusive, 0600), renamed in the same directory, opened without a link
 
 DRY_RUN=1: 0 to 5, then what 6 would do — nothing deposited. ``identity`` (IR1cf) verifies the approval with
 the key it pins (EREGION_OPERATOR_KEY), then compares the name typed with the name it reads in Graph:
@@ -35,8 +40,11 @@ import getpass
 import json
 import os
 import re
+import shlex
+import stat
 import subprocess
 import sys
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -52,9 +60,16 @@ from eregion_core import watch_key  # noqa: E402
 
 YES = ("o", "oui", "y", "yes")
 REMOTE_DIR = "eregion/runs/console/identity"
+REMOTE = _HERE / "identity_remote.py"
 READ_MAX = 16 * 1024
-FOLD = 96                           # a value longer than this is shown whole, on several lines
 NEVER = "never holds nor uses the operator's key. The operator runs it"
+# The options the command's ssh must hold, whatever else it holds (the first value of an option wins, as in
+# ssh): the pinned file alone, no global one, no host key learnt, no shared connection (review r2) — the
+# Makefile's IDENTITY_ACT_SSH, IR1ci's form.
+SSH_REQUIRED = {"stricthostkeychecking": "yes", "globalknownhostsfile": "/dev/null", "updatehostkeys": "no",
+                "controlmaster": "no", "controlpath": "none"}
+NO_HIDDEN = ("the terminal could not hide the passphrase: it is never read in clear — run the command in a "
+             "terminal (the workstation's, or the phone's SSH session)")
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
@@ -63,19 +78,56 @@ def shown(text) -> str:
     return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(text))
 
 
-def lines_of(doc, prefix: str = "") -> list[str]:
-    """Every field of the request, flattened (``card.id: …``), its signature aside, each name and value shown
-    whole — a long value folded on lines of its own, never cut."""
-    out: list[str] = []
-    if isinstance(doc, dict):
-        for k in sorted(doc, key=str):
-            if not prefix and k == "sig":
-                continue
-            out += lines_of(doc[k], f"{prefix}{shown(k)}.")
-        return out
-    value = shown(json.dumps(doc, ensure_ascii=False) if not isinstance(doc, str) else doc)
-    head, rest = value[:FOLD], value[FOLD:]
-    return [f"  {prefix[:-1]}: {head}"] + [f"      {rest[i:i + FOLD]}" for i in range(0, len(rest), FOLD)]
+def lines_of(doc: dict) -> list[str]:
+    """The request as the operator reads it: JSON, keys sorted, indented, ASCII only (``\\uXXXX`` for the rest),
+    its signature aside — a nested field and a key holding a dot, a string and an array, an empty object, an
+    escape and its text: each written apart (review r2)."""
+    body = {k: v for k, v in doc.items() if k != "sig"}
+    return ["  " + shown(line) for line in json.dumps(body, indent=2, sort_keys=True, ensure_ascii=True).splitlines()]
+
+
+def read_secret(prompt: str, reader=getpass.getpass) -> str | None:
+    """The passphrase, read without echo on the terminal — None when the terminal cannot hide it: ``getpass``
+    would then warn and read it in clear (review r2), and the warning is a refusal, before any read."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return reader(prompt)
+        except getpass.GetPassWarning:
+            return None
+        except EOFError:
+            return ""
+
+
+def _option_pairs(words: list[str]):
+    for i, w in enumerate(words):
+        if w == "-o" and i + 1 < len(words):
+            yield words[i + 1]
+        elif w.startswith("-o") and len(w) > 2:
+            yield w[2:]
+
+
+def ssh_refusal(base: list[str]) -> str:
+    """Why this ssh command is not the pinned one alone, or "": ``-F none`` first, ``SSH_REQUIRED``, and a
+    dedicated known_hosts that is a regular, non-empty file (never /dev/null)."""
+    if base[:3] != ["ssh", "-F", "none"] or len(base) < 5 or "@" not in base[-1]:
+        return "not `ssh -F none … <user>@<host>`: run it via make identity-act"
+    options: dict[str, str] = {}
+    for pair in _option_pairs(base[3:-1]):
+        key, _, value = pair.replace(" ", "=", 1).partition("=")
+        options.setdefault(key.strip().lower(), value.strip())
+    for key, want in SSH_REQUIRED.items():
+        if options.get(key, "").lower() != want:
+            return f"its ssh does not hold {key}={want}: Imladris's host key would not be the pinned one alone"
+    known = options.get("userknownhostsfile", "")
+    try:
+        st = os.stat(os.path.expanduser(known)) if known else None
+    except OSError:
+        st = None
+    if st is None or not stat.S_ISREG(st.st_mode) or st.st_size == 0:
+        return ("its known_hosts is not the dedicated file, verified by its fingerprint (HOST_SSH_FINGERPRINT, "
+                "make imladris-known)")
+    return ""
 
 
 class Steps:
@@ -85,48 +137,57 @@ class Steps:
         self.env = env
 
     def _base(self) -> list[str]:
-        base = bs.ssh_argv("IDENTITY_H0_SSH", self.env)
+        base = shlex.split(self.env.get("IDENTITY_H0_SSH") or "")
         if not base:
             raise RuntimeError("IDENTITY_H0_SSH is empty: run it via make identity-act")
-        if not bs.host_key_pinned(base):
-            raise RuntimeError("Imladris's host key is not verified by its fingerprint (HOST_SSH_FINGERPRINT, "
-                               "make imladris-known)")
+        why = ssh_refusal(base)
+        if why:
+            raise RuntimeError(why)
         return base
 
+    def _remote(self, *args: str) -> list[str]:
+        """The ssh argv that runs scripts/identity_remote.py on Imladris, its source given whole."""
+        command = shlex.join(["python3", "-I", "-c", REMOTE.read_text(encoding="utf-8"), *args])
+        return bs.remote(self._base(), command)
+
+    @staticmethod
+    def _said(stderr: bytes, rc: int) -> str:
+        return bs.Result(rc, "", stderr.decode("utf-8", "replace")).first_error()
+
     def read(self, rid: str) -> bytes:
-        """The request's bytes on Imladris: 3 when absent, 4 a link, never followed; bounded."""
-        f = f"{REMOTE_DIR}/{rid}.json"
-        argv = bs.remote(self._base(), f"test -e {f} || exit 3; test ! -L {f} || exit 4; head -c {READ_MAX + 1} {f}")
-        # The bytes as they are, never decoded nor their ends of line turned: their digest is what is signed.
+        """The request's bytes on Imladris, as they are (never decoded nor their ends of line turned: their
+        digest is what is signed)."""
+        argv = self._remote("read", rid, str(READ_MAX))
         try:
-            got = subprocess.run(argv, capture_output=True, timeout=60, cwd=bs.REPO)
+            got = subprocess.run(argv, capture_output=True, timeout=60, cwd=bs.REPO, stdin=subprocess.DEVNULL)
         except FileNotFoundError:
             raise RuntimeError(f"{argv[0]}: command not found") from None
         except subprocess.TimeoutExpired:
             raise RuntimeError("Imladris did not answer over SSH in 60 s") from None
         if got.returncode == 3:
             raise RuntimeError(f"no request {rid} on Imladris (withdrawn, or already taken)")
-        if got.returncode == 4:
-            raise RuntimeError(f"the request {rid} is a link on Imladris: never followed")
+        if got.returncode in (4, 5):
+            raise RuntimeError(f"the request {rid} on Imladris: {self._said(got.stderr, got.returncode)} — never followed")
         if got.returncode != 0:
-            said = bs.Result(got.returncode, "", got.stderr.decode("utf-8", "replace")).first_error()
-            raise RuntimeError(f"Imladris did not answer over SSH ({said})")
+            raise RuntimeError(f"Imladris did not answer over SSH ({self._said(got.stderr, got.returncode)})")
         data = bytes(got.stdout)
         if len(data) > READ_MAX:
             raise RuntimeError(f"the request {rid} is larger than {READ_MAX} bytes: not one")
         return data
 
     def deposit(self, rid: str, text: str, nonce: str) -> None:
-        """The approval beside the request: written aside (``set -C``: never over a file already there, never
-        through a link), then renamed onto its name (``mv -T``: never into a directory of that name)."""
-        d = REMOTE_DIR
-        command = (f"umask 077; set -C; test -d {d} && test ! -L {d} || exit 3; "
-                   f"cat > {d}/.{rid}.operator.{nonce} && mv -fT {d}/.{rid}.operator.{nonce} {d}/{rid}{op.SUFFIX}")
-        res = bs.run(bs.remote(self._base(), command), stdin=text, timeout=60)
-        if res.rc == 3:
-            raise RuntimeError(f"{d} is not a directory on Imladris, or a link (identity's place: IR1ci)")
-        if not res.ok:
-            raise RuntimeError(f"the approval could not be written on Imladris ({res.first_error()})")
+        """The approval beside the request (scripts/identity_remote.py ``deposit``)."""
+        argv = self._remote("deposit", rid, nonce)
+        try:
+            got = subprocess.run(argv, input=text.encode("utf-8"), capture_output=True, timeout=60, cwd=bs.REPO)
+        except FileNotFoundError:
+            raise RuntimeError(f"{argv[0]}: command not found") from None
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("Imladris did not answer over SSH in 60 s") from None
+        if got.returncode == 5:
+            raise RuntimeError(f"not deposited: {self._said(got.stderr, 5)} (identity's place: IR1ci)")
+        if got.returncode != 0:
+            raise RuntimeError(f"the approval could not be written on Imladris ({self._said(got.stderr, got.returncode)})")
 
 
 def _ask(ask, prompt: str) -> str:
@@ -141,16 +202,21 @@ def confirm(rid: str, data: bytes, ask, say) -> str | None:
     try:
         doc = op.loads_strict(data)
     except ValueError:
-        say(f"✗ The request {rid} is not strict JSON (UTF-8, no field twice, no NaN): nothing signed.")
+        say(f"✗ The request {rid} is not strict JSON (UTF-8, no field twice, no NaN, no number out of range): "
+            "nothing signed.")
         return None
     if not isinstance(doc, dict) or doc.get("id") != rid:
         say(f"✗ What Imladris holds under {rid} is not that request: nothing signed.")
         return None
-    say(f"Request {rid} ({op.digest(data)}), as the console wrote it, every field whole:")
+    say(f"Request {rid} ({op.digest(data)}), as the console wrote it (JSON, keys sorted, out of ASCII as \\uXXXX):")
     for line in lines_of(doc):
         say(line)
+    if not data.isascii():
+        say("⚠ The request holds characters out of ASCII, written \\uXXXX above: a name that looks like another "
+            "may be another one.")
     say("identity compares the name you type with the name it reads in Graph: another name, and nothing runs.")
-    typed = _ask(ask, "Type the target's name to approve this verb: ").strip()
+    # As typed (review r2): a blank at an end is refused, never trimmed into the name signed.
+    typed = _ask(ask, "Type the target's name to approve this verb: ").rstrip("\r\n")
     why = op.typed_refusal(typed)
     if why:
         say(f"✗ {why}: nothing signed.")
@@ -162,7 +228,7 @@ def confirm(rid: str, data: bytes, ask, say) -> str | None:
     return typed
 
 
-def key(env: dict, *, cwd=None, here=None, say=print, ask_secret=getpass.getpass, tty: bool | None = None,
+def key(env: dict, *, cwd=None, here=None, say=print, ask_secret=read_secret, tty: bool | None = None,
         directory: Path | None = None, home: Path | None = None, homes: Path | None = None) -> int:
     """``make operator-key``: the key drawn once on the workstation, encrypted by a passphrase typed twice; its
     pin printed. A key already there: its passphrase typed once, its pin printed — never drawn again."""
@@ -181,16 +247,26 @@ def key(env: dict, *, cwd=None, here=None, say=print, ask_secret=getpass.getpass
     existed = operator_key.exists(d)
     try:
         if existed:
-            signer = operator_key.load(_ask(ask_secret, "Passphrase of the operator's key: "), d, home=home,
-                                       homes=homes)
+            secret = ask_secret("Passphrase of the operator's key: ")
+            if secret is None:
+                say(f"✗ {NO_HIDDEN}. Nothing read.")
+                return 1
+            signer = operator_key.load(secret, d, home=home, homes=homes)
         else:
-            first = _ask(ask_secret, f"Passphrase for the operator's key (at least {operator_key.PASSPHRASE_MIN} "
-                                     "characters, asked at each signature): ")
+            first = ask_secret(f"Passphrase for the operator's key (at least {operator_key.PASSPHRASE_MIN} "
+                               "characters, asked at each signature): ")
+            if first is None:
+                say(f"✗ {NO_HIDDEN}. No key drawn.")
+                return 1
             why = operator_key.passphrase_refusal(first)
             if why:
                 say(f"✗ {why}: no key drawn.")
                 return 1
-            if _ask(ask_secret, "The same passphrase again: ") != first:
+            again = ask_secret("The same passphrase again: ")
+            if again is None:
+                say(f"✗ {NO_HIDDEN}. No key drawn.")
+                return 1
+            if again != first:
                 say("✗ The two passphrases differ: no key drawn.")
                 return 1
             signer = operator_key.draw(first, d, home=home, homes=homes)
@@ -206,7 +282,7 @@ def key(env: dict, *, cwd=None, here=None, say=print, ask_secret=getpass.getpass
 
 
 def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, here=None, ask=input, say=print,
-         ask_secret=getpass.getpass, steps: Steps | None = None, tty: bool | None = None,
+         ask_secret=read_secret, steps: Steps | None = None, tty: bool | None = None,
          directory: Path | None = None, home: Path | None = None, homes: Path | None = None) -> int:
     env = dict(os.environ) if env is None else env
     p = argparse.ArgumentParser(description=__doc__.splitlines()[1])
@@ -254,9 +330,12 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
     typed = confirm(rid, data, ask, say)
     if typed is None:
         return 1
+    secret = ask_secret("Passphrase of the operator's key: ")
+    if secret is None:
+        say(f"✗ {NO_HIDDEN}. Nothing signed.")
+        return 1
     try:
-        signer = operator_key.load(_ask(ask_secret, "Passphrase of the operator's key: "), directory, home=home,
-                                   homes=homes)
+        signer = operator_key.load(secret, directory, home=home, homes=homes)
     except watch_key.KeyUnavailable as e:
         say(f"✗ The operator's key: {e}")
         return 1

@@ -132,9 +132,107 @@ def test_the_key_is_never_kept_under_glorfindel_nor_runs(tmp_path, monkeypatch):
         _draw(tmp_path / ".glorfindel" / "operator", tmp_path)
 
 
-def test_the_derivation_is_bcrypt_at_64_rounds_outside_the_tests():
+def test_the_derivation_is_bcrypt_at_64_rounds_outside_the_tests(tmp_path, monkeypatch):
+    """The cost read in the file the production draw writes (review r2, 6), not in the constant alone."""
     text = (Path(ok.__file__)).read_text(encoding="utf-8")
     assert re.search(r"^KDF_ROUNDS = 64\b", text, re.M)
+    monkeypatch.setattr(ok, "KDF_ROUNDS", 64)
+    d = tmp_path / "operator"
+    _draw(d, tmp_path)
+    assert ok.envelope((d / ok.KEY_FILE).read_bytes()) == ("aes256-ctr", "bcrypt", 64)
+    assert _load(d, tmp_path).public
+
+
+def test_a_key_of_a_weaker_derivation_is_refused_at_load(tmp_path, monkeypatch):
+    d = tmp_path / "operator"
+    monkeypatch.setattr(ok, "KDF_ROUNDS", 1)
+    _draw(d, tmp_path)
+    assert ok.envelope((d / ok.KEY_FILE).read_bytes())[2] == 1
+    monkeypatch.setattr(ok, "KDF_ROUNDS", 2)
+    with pytest.raises(watch_key.KeyUnavailable, match="weaker than"):
+        _load(d, tmp_path)
+
+
+def test_the_envelope_of_a_key_in_clear_and_of_what_is_none():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+    clear = Ed25519PrivateKey.generate().private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption())
+    assert ok.envelope(clear) == ("none", "none", 0)
+    for bad in (b"", b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+                b"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n-----END OPENSSH PRIVATE KEY-----\n"):
+        with pytest.raises(ValueError):
+            ok.envelope(bad)
+
+
+def test_without_bcrypt_the_key_is_neither_drawn_nor_opened_and_it_is_said(tmp_path):
+    """bcrypt blocked in a fresh interpreter (review r2, 1): said « make install », never « wrong passphrase »."""
+    d = tmp_path / "operator"
+    _draw(d, tmp_path)
+    code = (
+        "import sys; sys.modules['bcrypt'] = None\n"
+        "from pathlib import Path\n"
+        "from eregion_core import operator_key as ok, watch_key\n"
+        "ok.KDF_ROUNDS = 2\n"
+        f"d, home = Path({str(d)!r}), Path({str(tmp_path)!r})\n"
+        "for act in (lambda: ok.load(%r, d, home=home, homes=Path('/nonexistent-homes')),\n"
+        "            lambda: ok.draw(%r, home / 'other', home=home, homes=Path('/nonexistent-homes'))):\n"
+        "    try:\n"
+        "        act(); print('OPENED')\n"
+        "    except watch_key.KeyUnavailable as e:\n"
+        "        print(e)\n" % (PASS, PASS))
+    import subprocess
+    import sys
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                         cwd=Path(ok.__file__).resolve().parents[1])
+    lines = out.stdout.splitlines()
+    assert out.returncode == 0, out.stderr
+    assert len(lines) == 2 and all("bcrypt package is absent" in ln and "make install" in ln for ln in lines), lines
+    assert not (tmp_path / "other" / ok.KEY_FILE).exists()
+
+
+def test_a_passphrase_that_is_not_text_is_said_not_raised(tmp_path):
+    """A passphrase the terminal did not decode (a lone surrogate, review r2, 3): refused in words."""
+    with pytest.raises(watch_key.KeyUnavailable, match="not UTF-8"):
+        _draw(tmp_path / "operator", tmp_path, "correct horse \udcff battery")
+    d = tmp_path / "other"
+    _draw(d, tmp_path)
+    with pytest.raises(watch_key.KeyUnavailable, match="not UTF-8"):
+        _load(d, tmp_path, "correct horse \udcff battery")
+
+
+@pytest.mark.parametrize("linked", [".eregion", "operator"])
+def test_a_managed_directory_that_is_a_link_is_never_followed(tmp_path, monkeypatch, linked):
+    """Under the home, `.eregion` and `operator` opened without a link (review r2, 5)."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    elsewhere = tmp_path / "elsewhere"
+    _draw(elsewhere / "operator", tmp_path)
+    if linked == ".eregion":
+        (tmp_path / ".eregion").symlink_to(elsewhere)
+    else:
+        (tmp_path / ".eregion").mkdir()
+        (tmp_path / ".eregion" / "operator").symlink_to(elsewhere / "operator")
+    d = tmp_path / ".eregion" / "operator"
+    with pytest.raises(watch_key.KeyUnavailable, match="is a link or not a directory"):
+        _load(d, tmp_path)
+    with pytest.raises(watch_key.KeyUnavailable, match="is a link or not a directory"):
+        _draw(tmp_path / ".eregion" / "operator", tmp_path, "another passphrase here")
+
+
+def test_a_key_directory_open_to_others_is_refused_at_load(tmp_path):
+    d = tmp_path / "operator"
+    _draw(d, tmp_path)
+    d.chmod(0o750)
+    with pytest.raises(watch_key.KeyUnavailable, match="open to others"):
+        _load(d, tmp_path)
+
+
+def test_a_fifo_at_the_key_s_name_never_blocks(tmp_path):
+    import os
+    d = tmp_path / "operator"
+    d.mkdir(mode=0o700)
+    os.mkfifo(d / ok.KEY_FILE, 0o600)
+    with pytest.raises(watch_key.KeyUnavailable, match="not a regular file"):
+        _load(d, tmp_path)
 
 
 def test_the_tests_draw_in_tmp_never_the_operator_s_home(tmp_path):

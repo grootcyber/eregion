@@ -86,7 +86,10 @@ REFUSALS = {
                               "taken until it can",
 }
 # The refusals that say someone writes an approval who should not: a card decided by the code (IR1cf).
-CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "other_request", "replayed"})
+# `too_long` (review r2): judged after the signature, it is signed by the operator's key, and the command never
+# writes one — a signer changed, or a use outside the command. The clock's refusals (`expired`,
+# `not_yet_valid`) stay ordinary: a workstation's clock drifts.
+CRITICAL = frozenset({"unsigned", "unknown_key", "bad_signature", "other_request", "replayed", "too_long"})
 
 
 class Refused(Exception):
@@ -203,12 +206,22 @@ def _no_constant(name: str):
     raise ValueError(f"not JSON: {name}")
 
 
+def _finite(text: str) -> float:
+    """A JSON number with a fraction or an exponent, finite — never one Python reads as infinite (``1e400``)."""
+    value = float(text)
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"a number out of range: {text[:40]}")
+    return value
+
+
 def loads_strict(data: bytes):
-    """JSON from bytes, strictly: UTF-8, no field twice, no NaN nor Infinity — ValueError (a
+    """JSON from bytes, strictly: UTF-8, no field twice, no NaN nor Infinity, no number read as infinite
+    (``1e400``) — ValueError (a
     UnicodeDecodeError, a RecursionError said as one) otherwise. The approval's reader, and the command's
     reading of the request it shows."""
     try:
-        return json.loads(bytes(data).decode("utf-8"), object_pairs_hook=_unique, parse_constant=_no_constant)
+        return json.loads(bytes(data).decode("utf-8"), object_pairs_hook=_unique, parse_constant=_no_constant,
+                          parse_float=_finite)
     except RecursionError:
         raise ValueError("nested too deep") from None
 

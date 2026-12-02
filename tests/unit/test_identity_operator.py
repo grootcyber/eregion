@@ -115,6 +115,13 @@ def test_an_approval_replayed_is_refused(seen):
     assert _code(doc, seen) == "replayed"
 
 
+def test_an_approval_replayed_through_another_register_instance_on_the_same_file_is_refused(seen):
+    """Two executors' registers on one file (review r2, 10): the second instance sees the first one's claim."""
+    doc = _approval()
+    _verify(doc, seen)
+    assert _code(doc, aq.SeenFile(seen.path)) == "replayed"
+
+
 def test_two_approvals_of_one_request_have_two_nonces(seen):
     a, b = _approval(), _approval()
     assert a["id"] != b["id"]
@@ -137,7 +144,9 @@ def test_a_refusal_of_the_time_names_the_workstation_s_clock(seen):
 
 def test_the_strict_reader_refuses_a_field_twice_and_the_constants():
     assert op.loads_strict(b'{"a": 1}') == {"a": 1}
-    for raw in (b'{"a":1,"a":2}', b'{"a": NaN}', b'{"a": Infinity}', b"\xff", b"[" * 100000):
+    assert op.loads_strict(b'{"a": 1.5e3}') == {"a": 1500.0}
+    for raw in (b'{"a":1,"a":2}', b'{"a": NaN}', b'{"a": Infinity}', b"\xff", b"[" * 100000, b'{"a": 1e400}',
+                b'{"a": [{"b": -1e400}]}', b'{"a": {"a": 1, "a": 2}}'):
         with pytest.raises(ValueError):
             op.loads_strict(raw)
 
@@ -202,8 +211,9 @@ def test_bytes_that_are_no_approval_are_malformed(seen):
 
 
 def test_the_critical_refusals_say_another_hand():
-    assert op.CRITICAL == {"unsigned", "unknown_key", "bad_signature", "other_request", "replayed"}
+    assert op.CRITICAL == {"unsigned", "unknown_key", "bad_signature", "other_request", "replayed", "too_long"}
     assert op.Refused("expired").critical is False and op.Refused("unknown_key").critical is True
+    assert op.Refused("not_yet_valid").critical is False and op.Refused("too_long").critical is True
     with pytest.raises(ValueError):
         op.Refused("operator_gesture_missing")
 
