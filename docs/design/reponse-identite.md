@@ -822,7 +822,7 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP.
 | **IR1f** (#828, 14/11) | **Le plan ne coupe jamais la défense** (§3.5, mesuré au banc) : le client d'un consentement comparé aux identités de Glorfindel ; une identité de la défense jamais désactivée d'office, la vérification d'abord ; un auteur de `never_target` dit protégé, jamais visé ; l'heure de l'événement lue comme `azure-monitor-query` la rend. | IR1a | Glorfindel, Console | 1 j |
 | **IDI1b** | **L'inscription d'un utilisateur de test** (§3.6) : l'unité administrative restreinte du banc, ses utilisateurs de test sans rôle, le User Administrator à sa portée et Directory Readers pour l'exécuteur, l'ensemble d'attributs d'Eregion, en Terraform de Celebrimbor désactivé par défaut (plan et apply par Jonathan) ; la garde en deux moitiés (l'appartenance, l'attribut), la même que pour une VM ; tests sans réseau, mutants. | IDI1 (#546) | Infra, Glorfindel | 2–3 j |
 | **IR1c** (découpé le 01/12 pour le tenant de test, redécoupé le 02/12 selon les réponses de Jonathan : IR1ca à IR1ci, §9.7) | **L'exécuteur d'identité** : les verbes du §3.3, la vérification de la demande et de la proposition, les gardes (inscription, zone, `never_target`, débit, clé de l'opérateur, preuve, état), l'état pour le retour, les reçus signés, les cartes critiques. Les verbes déposés par la console, la commande du poste pour les verbes lourds. | FS1a, FS1b (la file), FS1g (le modèle d'exécuteur), IDI1 et IDI1b (l'inscription et la propriété), IR1b | Glorfindel, Console | 5–7 j |
-| **IR1d** | **L'exécuteur surveillé** : toute écriture d'Entra sous son identité sans reçu est une carte critique, comme SID1 pour Run Command ; le modèle de menace (§4). | IR1c, ID1 | Glorfindel | 1–2 j |
+| **IR1d** | **L'exécuteur surveillé** : toute écriture d'Entra sous son identité sans reçu est une carte critique, comme SID1 pour Run Command ; le modèle de menace (§4). | IR1c, ID1 | Glorfindel | 1–2 j (estimé le 05/11 ; 2–3 j au §9.7, le 02/12) |
 | **IR1e** | **Au banc, avec Jonathan** : les journaux d'Entra allumés et mesurés (ID1), une application et un utilisateur de test inscrits (IDI1, IDI1b), une technique d'une bibliothèque publique sur eux (R2) ; puis le plan, l'approbation, l'exécution, la vérification et le retour, chacun mesuré ; la portée réelle de la révocation des sessions (Q3) ; les hypothèses du §5. | IR1c, ID1, IDI1, IDI1b, R2 | Tests, Glorfindel | gestes |
 
 **Ce qui vient d'abord** : IR1a. Il rend la carte utile tout de suite (des commandes complètes,
@@ -972,7 +972,9 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
 > découpage, et huit questions (Q9.1 à Q9.8). Jonathan y a répondu le 02/12 ; le récapitulatif est
 > sur #547. DOC16 l'a réécrite selon ces réponses : elle dit ce qui est décidé, et non plus ce qui
 > était recommandé. **Il n'y reste aucune question pour Jonathan.** Ce qui reste ouvert est une
-> mesure, au banc (§9.9), ou un détail que son lot fixe, marqué « à figer dans … ». Les réponses, une
+> mesure, au banc (§9.9), ou un détail que son lot fixe, marqué « à figer dans … ». Un point reste à
+> concevoir dans son lot, comme Jonathan l'a dit : **la forme du geste de l'opérateur** (IR1ch). Le
+> §9 en propose une, celle du §3.2. Les réponses, une
 > par une, et ce que chacune change : §9.10. Ce que tout cela devient chez un client : §9.11.
 >
 > **Règle de lecture**, celle du document. Ce qui est lu dans le code cite son fichier et sa ligne,
@@ -1000,9 +1002,10 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   Ce sont `entra_disable_principal` et `entra_enable_principal`, déjà dans `IDENTITY_ACTIONS`
   (`glorfindel/response/policy.py:26-34`) et dans `VERB_RIGHTS`
   (`glorfindel/providers/azure/identity_contract.py:122-128`). Aucun verbe nouveau.
-- **Son poids** : désactiver est un **verbe lourd**. Un humain clique dans la console, puis
-  l'opérateur signe sur son poste, le nom de la cible tapé, avec sa clé (décision du Q4, 05/11).
-  Réactiver est léger : un clic suffit.
+- **Son poids** : désactiver est un **verbe lourd**. Il demande la clé de l'opérateur et une
+  commande, ou un geste, à concevoir dans IR1ch (réponse au Q9.1). La forme proposée, celle du §3.2
+  (décision du Q4, 05/11) : un humain clique dans la console, puis l'opérateur signe sur son poste,
+  le nom de la cible tapé, avec sa clé. Réactiver est léger : un clic suffit.
 - **Le déclencheur, au banc** : un geste de Jonathan (Q9.4). Il ajoute un secret à l'application
   cible, depuis la fenêtre B. La règle du tenant de test le voit, comme ID1 l'a prouvé le 01/12. Il
   retire ce secret à la main, à la fin. Ce n'est pas un scénario d'Annatar.
@@ -1068,7 +1071,7 @@ cible, et son retour, `entra_enable_principal`.
 définition, ses identifiants) et son principal de service (son instance dans le tenant). Les jetons
 s'émettent pour le principal. Le désactiver, c'est poser `accountEnabled: false` sur lui (§2.5).
 
-**Ce qu'il coupe.** Entra ID n'émet plus de jeton pour ce principal (doc, §2.5). Cela vaut pour
+**Ce qu'il coupe.** Entra ID n'émet plus de jeton pour ce principal (hypothèse H-n, §9.9). Cela vaut pour
 tout identifiant de l'application : le secret que le constat a vu, et tout autre secret,
 certificat ou identifiant fédéré que l'attaquant aurait ajouté et que le journal n'a pas encore
 montré. C'est sa force : un seul verbe répond à tout identifiant ajouté. **Ce qu'il ne coupe pas** :
@@ -1080,7 +1083,8 @@ tenant de test, l'application cible ne porte aucune charge : rien ne tombe. Chez
 application de production tomberait jusqu'au retour (§9.11).
 
 **Pourquoi la clé de l'opérateur.** Un verbe lourd s'approuve sur le poste de l'opérateur, le nom
-de la cible tapé (décision du Q4, 05/11, §3.2). La console dépose une demande ; elle ne la signe
+de la cible tapé (décision du Q4, 05/11, §3.2). La forme exacte du geste se conçoit dans IR1ch
+(réponse au Q9.1) ; celle du §3.2 y est proposée. La console dépose une demande ; elle ne la signe
 pas pour l'opérateur. Une console compromise (son jeton, sa clé de file) peut donc demander, jamais
 approuver : la clé de l'opérateur ne quitte pas le poste. Ce que cette clé ne borne pas : root sur
 Imladris, qui tient le certificat d'`identity` (§9.3, « Ce que chaque clé ouvre »).
@@ -1218,11 +1222,14 @@ profond au plus visible :
    égales ; et si le `tid` de son jeton n'est pas le tenant de test. Un mutant par refus (égal,
    vide, absent). C'est le miroir du refus de non-égalité de la note du tenant (§4).
 
-**Le lecteur de la watch a les verrous 1, 3 et 4, pas le 2.** Il vit dans la watch, à qui le point
-de jeton répond : c'est voulu, la watch lit le tenant réel par l'identité managée de la VM. Le
-lecteur, lui, ne prend que son certificat (`ClientCertificateCredential`, jamais
-`DefaultAzureCredential`), compare ses deux tenants, et ne sert que si son jeton porte le tenant de
-test et `Application.Read.All` seul (IR1cg).
+**Le lecteur de la watch a les verrous 1 et 4, la moitié du 3, pas le 2.** Il vit dans la watch, à
+qui le point de jeton répond, et dont le conteneur porte l'identité de la watch et ses variables
+`AZURE_*` : c'est voulu, la watch lit le tenant réel par l'identité managée de la VM. Le verrou 2
+(aucun point de jeton) et la moitié « rien d'autre de monté » du verrou 3 ne valent donc pas pour
+lui. Il garde la moitié du code : il ne prend que son certificat (`ClientCertificateCredential`,
+jamais `DefaultAzureCredential`, ni une variable `AZURE_*`). Il compare ses deux tenants (verrou
+4), et ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul (IR1cg). Ce
+qu'il risque est borné par son droit : une lecture d'un annuaire jetable.
 
 **Les conditions de TEN2c, reprises sauf une.** Le précédent est le certificat de l'injecteur
 d'annuaire (`docs/operations.md`, « Le run d'annuaire ») : posé sur Orodruin le temps d'un run,
@@ -1318,7 +1325,7 @@ flowchart LR
 | 3 | La carte sait son tenant : le backend `dir_tenant` de sa règle. Le plan est écrit par le code : `entra_disable_principal` sur le principal de la cible, puis l'étape de l'humain « retirer le secret » | Le lecteur de la watch lit l'application et son principal (`Application.Read.All`) | IR1ca, IR1cg |
 | 4 | La proposition, signée par la watch (`eregion.action-queue/1`, `kind: proposal`, `plane: identity`) : le tenant de test, le principal par son `id`, le verbe, son poids, la preuve (`CorrelationId`, `EventId`). Jamais sur une cible de `never_target` | | IR1cd |
 | 5 | Un humain clique dans la console. Elle dépose une demande signée par sa clé (`eregion.identity-request/1`, `runs/console/identity/`), derrière `EREGION_IDENTITY_QUEUE`. La carte dit « en attente de l'opérateur » et la commande à taper. Le bot montre, n'agit pas | | IR1cd, IR1ce |
-| 6 | Sur le poste, l'opérateur lance la commande (`make identity-approve`, nom à figer). Elle lit la demande sur Imladris par le SSH épinglé, la montre, demande le nom de la cible, signe le tout avec la clé de l'opérateur, et dépose la signature à côté de la demande | | IR1ch |
+| 6 | *Proposé, à concevoir dans IR1ch.* Sur le poste, l'opérateur lance la commande (`make identity-act`, le nom du §3.2, à figer). Elle lit la demande sur Imladris par le SSH épinglé, la montre, demande le nom de la cible, signe le tout avec la clé de l'opérateur, et dépose la signature à côté de la demande | | IR1ch |
 | 7 | `identity` relève. Il vérifie la demande (FS1, §2.8), la signature de l'opérateur, puis la proposition, avec la clé de la watch épinglée chez lui. Puis ses gardes (§3.3) : le tenant, l'inscription, `never_target`, le débit, le nom tapé égal au nom relu, la preuve relue | Il relit la preuve dans le workspace (son Log Analytics Reader), puis le principal dans Graph | IR1cf |
 | 8 | | Il garde l'état d'avant, désactive le principal, le relit (§9.2) | IR1cf |
 | 9 | Le reçu, signé par sa clé, dans son répertoire (`runs/identity/`) : le résultat et la relecture. La console le dit sur la carte | | IR1cf, IR1ce |
@@ -1340,9 +1347,11 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
    au geste 5, dans l'environnement d'`identity`. Ce que ça ouvre : rien, tant qu'aucune demande
    n'existe.
 2. **Sur Imladris, tirer les deux certificats** (une cible `make`, IR1ci) : celui d'`identity`, et
-   celui du lecteur de la watch. Chaque clé reste sur Imladris, dans son répertoire ; Jonathan ne
-   relève que les parties publiques. Ce que ça ouvre : rien, aucune application ne les accepte
-   encore.
+   celui du lecteur de la watch. **Où elle s'exécute** : sur le poste, depuis la fenêtre A ; elle
+   joint Imladris par le SSH épinglé (vérifié avant tout envoi, comme `make orodruin-dir-cert`), y
+   tire chaque clé avec `openssl` dans son répertoire, et ne ramène que les parties publiques. Elle
+   n'attend donc pas la release : le code d'Imladris n'y sert pas. Chaque clé reste sur Imladris.
+   Ce que ça ouvre : rien, aucune application ne les accepte encore.
 3. **Fenêtre B, l'apply du module du tenant de test** : les deux drapeaux à `true` et les deux parties
    publiques dans `dir_tenant.auto.tfvars`, puis `make dir-tenant-plan`, relu, puis
    `make dir-tenant-apply`. Le plan ne montre aucun changement de l'injecteur (IR1cc le fige). Il
@@ -1378,7 +1387,9 @@ En jours de travail effectif, à ±50 %, comme la ROADMAP. Chaque lot de code de
 mutants à l'Orchestre. Les noms suivent la forme d'un lot du manuel (`LOT`, `scripts/manuel.py:78`) :
 une ou deux minuscules après le chiffre. **Vérifiés libres** le 02/12 par `git grep` dans
 `scripts/mutants/`, `changes/`, `CHANGELOG.md`, `docs/manuel/modules.yaml` et `ROADMAP.md` : IR1ca à
-IR1cf n'y sont que proposés (ROADMAP, ce document), IR1cg, IR1ch et IR1ci n'y sont nulle part.
+IR1cf n'y sont que proposés (la ROADMAP, ce document, et l'entrée d'IR1c0 dans `CHANGELOG.md`, qui les
+nomme en conception) : aucun fragment, aucun mutant, aucune brique ne les prend. IR1cg, IR1ch et IR1ci
+n'y sont nulle part.
 
 | Lot | Titre | Ce qu'il fait | Taille | Attend | Session |
 |---|---|---|---|---|---|
@@ -1387,7 +1398,7 @@ IR1cf n'y sont que proposés (ROADMAP, ce document), IR1cg, IR1ch et IR1ci n'y s
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker sans point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2). Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
 | **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`ClientCertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
-| **IR1ch** | La clé de l'opérateur, et la commande du poste | La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, nom à figer). La commande du poste (`make identity-approve`, nom à figer) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
+| **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, nom à figer). La commande du poste (`make identity-act`, le nom du §3.2, à figer) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
 | **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte, avec le poids du verbe. L'interrupteur (Q9.5). Le bot refuse toute demande d'identité. Tests, mutants | 2 j | IR1ca | Glorfindel |
 | **IR1ce** | La console : la demande, l'attente de l'opérateur, le reçu, le retour | Un clic sur la proposition dépose la demande. La carte dit l'état, lu dans les reçus et les signatures : demandée, en attente de l'opérateur (avec la commande exacte à taper), refusée et pourquoi, faite, vérifiée. Le bouton du retour, un clic. Discord montre, n'agit pas. Rien du dehors écrit brut (#254) | 1,5–2 j | IR1cd, IR1ch | Console |
 | **IR1cf** | `identity` et son premier verbe | `glorfindel/identity_executor.py`, sur le modèle de `restore_executor.py` : le refus de démarrer (l'interrupteur, les deux tenants, le point de jeton), le contrat, la demande, la signature de l'opérateur, la proposition, les gardes (§3.3, et le nom tapé relu), l'état gardé, la désactivation, la relecture, le reçu signé, le retour et sa règle (§9.2), les cartes critiques. `modele-de-menace.md` : les deux ponts, l'injecteur qui peut prendre `identity`, root sur Imladris (§9.3). Tests, mutants | 3–4 j | IR1cb, IR1cd, IR1ch | Glorfindel |
@@ -1403,7 +1414,7 @@ ses ressources vont dans des fichiers à part, derrière leurs drapeaux, et son 
 l'injecteur ne bouge pas.
 
 **L'ordre de fusion** :
-1. en parallèle, dès le lancement : IR1ca, IR1cb, IR1cc, IR1ci, IR1ch. Aucun ne lit l'autre. IR1cg
+1. peuvent partir en parallèle, dès le lancement : IR1ca, IR1cb, IR1cc, IR1ci, IR1ch. Aucun ne lit l'autre ; deux voies de la session Glorfindel les prennent dans l'ordre du §9.8 (IR1ch après IR1cb). IR1cg
    aussi, mais il fusionne après IR1ca : les deux touchent le chemin du plan (`agent.py`) ;
 2. IR1cd, après IR1ca ;
 3. IR1cf, après IR1cb, IR1cd et IR1ch ; IR1ce, après IR1cd et IR1ch, à côté d'IR1cf. Le bouton
@@ -1432,14 +1443,14 @@ Infra (IR1cc, IR1ci : 4 à 5 jours) et Console (IR1ce : 1,5 à 2 jours) courent 
 chemin. Un tour de relecture coûte environ une demi-journée par lot ; sur les quatre lots du chemin,
 deux jours de plus au pire. Une seule session Glorfindel, un lot à la fois : 14,5 à 18 jours.
 
-**Ce qui attend Jonathan, et quand** (J1 : le premier jour de travail des lots, après la fusion de
-ce document ; la session Glorfindel tient deux voies, IR1ca puis IR1cd d'un côté, IR1cb puis IR1ch de
+**Ce qui attend Jonathan, et quand** (J0 : le jour du lancement des lots, après la fusion de ce
+document ; J+n : n jours ouvrés plus tard ; la session Glorfindel tient deux voies, IR1ca puis IR1cd d'un côté, IR1cb puis IR1ch de
 l'autre ; Infra, IR1cc et IR1ci côte à côte) :
 
 | Ce qui | Quand, au plus tôt | Ce qui l'attend |
 |---|---|---|
 | la clé de l'opérateur, tirée sur le poste (geste 1) | IR1ch fusionné, vers J+4 à J+5 | le geste 5 |
-| les deux certificats, tirés sur Imladris (geste 2) | IR1ci fusionné, vers J+2 à J+3 | l'apply |
+| les deux certificats, tirés sur Imladris (geste 2) : la cible tourne sur le poste et joint Imladris par le SSH épinglé, sans attendre la release | IR1ci fusionné, vers J+2 à J+3 | l'apply |
 | l'apply de la fenêtre B (geste 3) | IR1cc fusionné et le geste 2 fait, vers J+3 | le démarrage d'`identity` |
 | la release, publiée (geste 4) | IR1d et IR1ce fusionnés, vers J+9 à J+12 | le geste 5 |
 | l'environnement d'Imladris et le démarrage (geste 5) | la release déployée par le CD | IR1e |
@@ -1498,7 +1509,7 @@ Les huit questions du découpage du 01/12, et le nom. Le récapitulatif de Jonat
 | Question | La réponse | Ce qu'elle change |
 |---|---|---|
 | Le nom | `identity` : le service et le conteneur `eregion-identity`, « l'exécuteur d'identité » dans la prose, sur le modèle de `restore`. Un exécuteur par pouvoir | les noms de ce document, du compose et des cibles `make` |
-| Q9.1, le verbe | **désactiver le principal, puis le réactiver** — et non l'identifiant fédéré recommandé. Un verbe lourd : la clé de l'opérateur, et une commande du poste | le §9.2 ; un lot de plus, IR1ch ; la console dit l'attente de l'opérateur (IR1ce) ; la garde `bridge` du retour tombe |
+| Q9.1, le verbe | **désactiver le principal, puis le réactiver** — et non l'identifiant fédéré recommandé. Un verbe lourd : la clé de l'opérateur et une commande, ou un geste, à concevoir | le §9.2 ; un lot de plus, IR1ch, qui conçoit le geste (la forme du §3.2 y est proposée) ; la console dit l'attente de l'opérateur (IR1ce) ; la garde `bridge` du retour tombe |
 | Q9.2, l'hôte | **un conteneur à part sur Imladris**, permanent, coupé du point de jeton (recommandé) | la décision 1 du 01/12 amendée : Imladris tient une clé du tenant de test, enfermée dans ce conteneur (§9.3) ; ni Orodruin, ni une VM dédiée |
 | Q9.3, la moitié d'ARM | **les étiquettes du groupe du workspace d'audit**, lues par `identity`, ses rôles d'Azure vérifiés au démarrage (recommandé) | IR1cb ; aucun groupe de plus |
 | Q9.4, le déclencheur au banc | **un geste de Jonathan** : un secret ajouté à l'application cible depuis la fenêtre B, retiré à la main après (recommandé). Pas un scénario d'Annatar | le geste 6 (§9.6) ; aucun droit de plus pour l'injecteur |
@@ -1517,8 +1528,10 @@ Le banc a deux tenants ; un client n'en a qu'un. Ce qui change :
   pas, le lecteur à deux tenants d'IR1cg se réduit au lecteur par défaut. Rien ne traverse.
 - **`identity` est livré éteint.** Son interrupteur est éteint par défaut (Q9.5), son application
   n'existe pas tant que l'administrateur ne l'a pas posée. La base de son Terraform est
-  `infra/glorfindel-host/identity_executor.tf`, gardé pour cela (Q9.6), réduit à ce que le verbe
-  demande (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader).
+  `infra/glorfindel-host/identity_executor.tf`, gardé pour cela (Q9.6). *Proposé, après la 1.0* :
+  l'adapter à ce que le verbe demande, en retirant `User.RevokeSessions.All` et en ajoutant
+  Directory Readers, que ce fichier ne pose pas (il est aujourd'hui dans
+  `infra/terraform/entra_bench_unit.tf`) ; Log Analytics Reader y est déjà.
 - **Le consentement d'un administrateur.** Un administrateur du client attribue
   `Application.ReadWrite.OwnedBy` à `identity` : cette attribution est le consentement. Sans elle,
   le contrat ne s'arme pas, et rien ne part.
@@ -1527,12 +1540,14 @@ Le banc a deux tenants ; un client n'en a qu'un. Ce qui change :
   propriétaire. Jamais `identity` lui-même : il ne s'inscrit rien et ne se donne la propriété de
   rien. L'inscription refuse toute identité qui tient un rôle privilégié ou une permission de Graph
   en écriture (Q6 du 05/11).
-- **L'interrupteur, dans la console.** La console montre l'état de l'interrupteur et des
-  applications confiées. L'allumer relâche une garde : c'est un geste que l'on confirme, comme tout
-  relâchement de la configuration (CFG1, [`configuration-console.md`](configuration-console.md)).
-  Pour la 1.0, c'est une variable de l'hôte, que la console montre.
+- **L'interrupteur, dans la console.** Pour la 1.0, c'est une variable de l'hôte
+  (`EREGION_IDENTITY_QUEUE`), et aucun lot ne l'affiche dans la console. *Proposé, après la 1.0* :
+  la console montre l'état de l'interrupteur et des applications confiées ; l'allumer relâche une
+  garde, c'est donc un geste que l'on confirme, comme tout relâchement de la configuration (CFG1,
+  [`configuration-console.md`](configuration-console.md)).
 - **Un clic, plus la clé de l'opérateur.** Désactiver une application du client : un clic dans la
-  console, puis la signature de l'opérateur sur son poste, le nom tapé. La réactiver : un clic.
+  console, puis le geste de l'opérateur que conçoit IR1ch (proposé : sa signature sur son poste, le
+  nom tapé). La réactiver : un clic.
   Une application de production tombe jusqu'au retour (§9.2) : c'est pourquoi le verbe est lourd.
 - **Ce que la permission permet de plus que le verbe.** `Application.ReadWrite.OwnedBy` permet, sur
   chaque application qu'`identity` possède, d'ajouter ou de retirer un identifiant, de changer sa

@@ -1293,7 +1293,7 @@ briques:
   - id: g-identite-premier-verbe-decide
     composant: glorfindel
     poste: g-agir
-    nom: "Design, decided: the first identity verb disables the service principal of an enrolled application of the test tenant and enables it again, approved in the console and signed by the operator on the workstation; a native executor in its own container on the watch's host; the watch checks the act by reading the test tenant's directory; ten lots, no cut line"
+    nom: "Design, decided: the first identity verb disables the service principal of an enrolled application of the test tenant and enables it again, approved in the console and with the operator's key; a native executor in its own container on the watch's host; the watch checks the act by reading the test tenant's directory; ten lots, no cut line"
     etat: main
     release: "0.7"
     lots: [DOC16]

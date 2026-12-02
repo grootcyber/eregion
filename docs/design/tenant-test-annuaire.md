@@ -72,7 +72,7 @@ Conséquences, à cadrer :
     - **La portée (relecture 5.5, au code).** Scoper la délégation à la **ressource workspace seule** échoue à l'apply : Azure n'accepte une délégation Lighthouse qu'à l'échelle d'un **abonnement** ou d'un **groupe de ressources**. La **définition** se pose donc sur l'abonnement du tenant dédié (`/subscriptions/<dédié>`), et l'**affectation** sur un **groupe de ressources dédié qui ne porte que le workspace d'audit** — la portée la plus étroite qu'Azure accepte. Une `precondition` vérifie que le workspace appartient à ce groupe. C'est encore « un seul workspace » en pratique, à condition que l'opérateur garde ce groupe de ressources vide hormis le workspace (geste G-T2/G-T5).
   - une **application multi-tenant** consentie en lecture dans le tenant dédié : porte un **secret/credential** (surface de plus), et un consentement administrateur dans le tenant dédié — moins propre que la délégation.
   - un **principal invité** (B2B) de la watch dans le tenant dédié : **écartée** — c'est exactement le pont inter-tenants que § 7 interdit.
-  - **À mesurer au banc** (pas au design) : la **portée exacte** de la délégation Lighthouse (un seul workspace, Log Analytics Reader et rien d'autre), la **latence des AuditLogs** (quelques minutes à ~15–20 min d'après la doc), et que la watch ne tient, dans le tenant dédié, **que** cette lecture.
+  - **À mesurer au banc** (pas au design) : la **portée exacte** de la délégation Lighthouse (un seul workspace, Log Analytics Reader et rien d'autre), la **latence des AuditLogs** (quelques minutes à ~15–20 min d'après la doc), et que la watch ne tient, dans le tenant dédié, **que** cette lecture par Lighthouse. **Amendé le 02/12** (Q9.7 de [`reponse-identite.md`](reponse-identite.md), §9.3) : la watch y tiendra aussi une seconde lecture, celle de l'annuaire, par le certificat du lecteur de la watch (`Application.Read.All`) ; rien en écriture.
 - **AL1 décide sans modèle** sur des données contrôlées par qui agit dans le tenant dédié — à garder ainsi. La règle qui tire : la règle d'annuaire de RID2 (ajout d'application / de principal de service / d'un membre à un rôle, lue dans AuditLogs).
 
 Tant que §5 n'est pas tranché et mesuré, **#844 reste en détection non mesurée** : la technique est jouable (le run réussit), mais la preuve de détection attend ce pont de lecture.
@@ -91,7 +91,7 @@ Aucune **invitation B2B / invité** vers le tenant réel (§ 7).
 
 ---
 
-## 7. L'isolement entre les deux tenants (aucun pont)
+## 7. L'isolement entre les deux tenants (deux ponts depuis Imladris, dits ; aucun autre)
 
 Invariants à tenir :
 
@@ -182,7 +182,7 @@ Restent au banc (ID1, #281) : le rôle Graph minimal du warmup ; la latence de b
 
 Le premier verbe d'identité de la 1.0 vise une application inscrite de ce tenant : [`reponse-identite.md`](reponse-identite.md), §9. Jonathan a tranché ses huit questions le 02/12 (§9.10 de `reponse-identite.md`). Ce qu'il ajoute ici :
 
-- **le verbe** : désactiver le principal de l'application cible, puis le réactiver (Q9.1). Désactiver est un verbe lourd : un clic dans la console, puis la signature de l'opérateur sur son poste. Réactiver : un clic ;
+- **le verbe** : désactiver le principal de l'application cible, puis le réactiver (Q9.1). Désactiver est un verbe lourd : un clic dans la console, puis la clé de l'opérateur, dont IR1ch conçoit le geste (proposé : une signature sur son poste, le nom tapé). Réactiver : un clic ;
 - **le déclencheur, au banc** : Jonathan ajoute un secret à l'application cible depuis la fenêtre B, et le retire à la main à la fin (Q9.4) ; la règle `entra-credential-added-dir-tenant` le voit, comme ID1 l'a mesuré ;
 - **deux applications natives de ce tenant, en plus de l'injecteur**, jamais l'injecteur lui-même, chacune déclarée dans `infra/dir-tenant/`, dans un fichier à elle, derrière son drapeau, éteinte par défaut, appliquée depuis la fenêtre B, sans rien changer à l'injecteur (IR1cc) :
 
