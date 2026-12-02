@@ -6,9 +6,11 @@ An application of the test tenant is enrolled by two halves (eregion_core/inscri
 ARM. `identity` owns the target application: it can write its tags. The ARM half holds only if it
 cannot write the group's. Its contract (identity_contract) reads Graph alone; here, one read, at the
 group's scope, of its own Azure role assignments, ``$filter=assignedTo('<its object id>')`` — those of
-the group, of its resources and of the subscription above (H-l) — and nothing is admitted but Log
-Analytics Reader at the group itself. A read that fails, or that gives anything else — another role,
-another scope, another principal (a group it would be a member of), none at all — leaves it passive.
+the group, of its resources and of the subscription above (H-l) — and, of what that read sees, nothing
+is admitted but Log Analytics Reader at the group itself. A read that fails, or that gives anything
+else — another role, another scope, another principal (a group it would be a member of), none at all —
+leaves it passive. What the read does not see — a role on another group of the subscription — does
+not reach this group's tags, and is not judged here.
 
         what the read gives                        the verdict
         Log Analytics Reader, at the group         held: it reads the evidence there, writes nothing
@@ -18,7 +20,9 @@ another scope, another principal (a group it would be a member of), none at all 
         nothing                                    contract_unreadable: the read itself rests on
                                                    Log Analytics Reader (H-l), so nothing is not
                                                    what it holds
-        a failure (401, 403, 5xx, a delay)         contract_unreadable
+        a failure (401, 403, 5xx, a delay), an     contract_unreadable
+        entry not read as one, a nextLink that
+        is neither absent, null nor a page of ARM
 
 A role is known by its definition's id — a built-in role's is the same in every tenant
 (Microsoft's « Azure built-in roles », to read at IR1e) — never by its name.
@@ -93,8 +97,10 @@ class ArmReader:
             if not isinstance(body, dict) or not isinstance(body.get("value"), list):
                 raise ArmUnreadable("ARM's answer is not a list of role assignments")
             out += body["value"]
+            # The end of the list, as ARM writes it: no nextLink, or null (an empty text read so too).
+            # Any other value — a list, an object, false, 0 — is an answer not read: never « the end ».
             nxt = body.get("nextLink")
-            if not nxt:
+            if nxt is None or nxt == "":
                 return out
             # Its token goes to Azure Resource Manager only: a next page elsewhere is refused.
             if not isinstance(nxt, str) or not nxt.startswith(ARM + "/"):
@@ -103,10 +109,21 @@ class ArmReader:
         raise ArmUnreadable(f"its role assignments beyond {MAX_PAGES} pages: not read whole")
 
 
-def _role(assignment: dict) -> str:
+_FIELDS = ("scope", "roleDefinitionId", "principalId")
+
+
+def _properties(assignment) -> dict | None:
+    """An assignment's properties, when it is one as ARM writes it — its scope, role and principal
+    each a text —, else None."""
+    props = assignment.get("properties") if isinstance(assignment, dict) else None
+    if not isinstance(props, dict) or not all(isinstance(props.get(k), str) for k in _FIELDS):
+        return None
+    return props
+
+
+def _role(props: dict) -> str:
     """The id of an assignment's role definition (its last segment), or ""."""
-    rid = str((assignment.get("properties") or {}).get("roleDefinitionId") or "")
-    return guid(rid.rstrip("/").rsplit("/", 1)[-1])
+    return guid(props["roleDefinitionId"].rstrip("/").rsplit("/", 1)[-1])
 
 
 def assess(assignments: list, tenant: TestTenant, oid: str) -> tuple[list[dict], set[str]]:
@@ -117,9 +134,13 @@ def assess(assignments: list, tenant: TestTenant, oid: str) -> tuple[list[dict],
     missing, held = [], set()
     group = tenant.group_scope.lower()
     for a in assignments:
-        props = (a if isinstance(a, dict) else {}).get("properties") or {}
-        scope = str(props.get("scope") or "").rstrip("/").lower()
-        role = _role(a if isinstance(a, dict) else {})
+        props = _properties(a)
+        if props is None:
+            missing.append(_miss(UNREADABLE, "an Azure role assignment not read as one (its scope, role or "
+                                             "principal not given)"))
+            continue
+        scope = props["scope"].rstrip("/").lower()
+        role = _role(props)
         where = "the group" if scope == group else ("a resource of the group" if scope.startswith(group + "/")
                                                     else "another scope (the subscription, or above)")
         if guid(props.get("principalId")) != oid:
@@ -143,4 +164,6 @@ def check(reader, tenant: TestTenant, oid: str) -> tuple[list[dict], set[str]]:
     except Exception as e:         # a right missing, an error, a delay, a bug
         why = str(e) if isinstance(e, ArmUnreadable) else f"{type(e).__name__}: {e}"
         return [_miss(UNREADABLE, f"its Azure roles not read: {why}")], set()
+    if not isinstance(got, list):
+        return [_miss(UNREADABLE, "its Azure roles not read: not a list")], set()
     return assess(got, tenant, oid)

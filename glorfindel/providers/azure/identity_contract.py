@@ -56,13 +56,9 @@ ids of the built-in roles below are those of Microsoft's « Microsoft Entra buil
 What the owned rule does not see: a principal's Azure roles (RBAC) and its delegated grants
 (``oauth2PermissionGrants``) — as IDI1's enrollment guard, the same limit accepted on the bench.
 
-The test tenant (IR1cb, #1492; docs/design/reponse-identite.md §9.3, the fourth lock): the tenant it
-acts in is ``EREGION_IDENTITY_TENANT_ID``, the real one ``EREGION_TENANT_ID``, compared and never acted
-in; absent, empty, not an object id or equal, either is ``contract_unreadable``, and so is its
-subscription or the audit workspace's group (eregion_core/identity_tenant.py). Its token's ``tid``
-must be the test tenant. And its own Azure roles, one read at that group (identity_arm.py): Log
-Analytics Reader there and nothing else, or it could write the group's tags, the ARM half of an
-enrolment (Q9.3) — anything else is passive.
+The test tenant (IR1cb, #1492; reponse-identite.md §9.3): where it acts, apart from the real one, is
+read by eregion_core/identity_tenant.py; its token's ``tid`` must be it. Its Azure roles at the audit
+workspace's group, the ARM half of an enrolment (Q9.3): identity_arm.py.
 """
 from __future__ import annotations
 

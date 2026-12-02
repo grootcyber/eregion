@@ -72,7 +72,7 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 
-from eregion_core.identity_tenant import TEST_TENANT_BENCH
+from eregion_core.identity_tenant import TEST_TENANT_BENCH, group_name
 from eregion_core.identity_tenant import read as read_test_tenant
 from eregion_core.never_target import NeverTarget
 from eregion_core.never_target import guid as _guid
@@ -210,6 +210,9 @@ def enrollment(rg_tags: dict | None, tags: dict | None, *, bench: str) -> GuardR
     """
     if not bench or not bench.strip():
         return GuardResult(False, "empty bench id — no target can be enrolled for it")
+    if bench.strip() == TEST_TENANT_BENCH:
+        # The test tenant's bench (IR1cb, §9.12) enrolls applications only, never a VM.
+        return GuardResult(False, f"bench '{TEST_TENANT_BENCH}' is the test tenant's: no VM is enrolled under it")
     rg = _read("resource group", rg_tags, bench)
     if not rg.allowed:
         return rg
@@ -543,9 +546,14 @@ def _scope_refusal(scope: IdentityScope) -> str:
     if scope.bench == TEST_TENANT_BENCH:
         # The test tenant's bench, in its own scope only: the real tenant named apart (§9.3) — never
         # EREGION_BENCH set to it in a scope of the real tenant.
-        if not scope.real_tenant_id or scope.real_tenant_id == scope.tenant_id:
-            return (f"bench '{TEST_TENANT_BENCH}' is the test tenant's: its scope names the real tenant "
-                    "apart (IdentityScope.for_test_tenant)")
+        # Two object ids, canonical (in any case, spaces aside), distinct — however the scope is built.
+        tenant, real = _guid(scope.tenant_id), _guid(scope.real_tenant_id)
+        if not tenant or not real or tenant == real:
+            return (f"bench '{TEST_TENANT_BENCH}' is the test tenant's: its scope names the test tenant and "
+                    "the real tenant apart, two object ids (IdentityScope.for_test_tenant)")
+        if not _guid(scope.subscription_id) or not group_name(scope.resource_group):
+            return (f"bench '{TEST_TENANT_BENCH}': its subscription or the audit workspace's group is not "
+                    "named as one")
     elif not scope.bench or not _is_known_bench(scope.bench):
         return f"unknown bench '{scope.bench}' — Celebrimbor only"
     if not scope.tenant_id:
@@ -925,7 +933,7 @@ class GraphEnrollment:
         # The test tenant's group is the one its variable pins (EREGION_IDENTITY_RG, no default, IR1cb);
         # a bench of Celebrimbor's, one of its groups.
         pinned = self.scope.bench == TEST_TENANT_BENCH
-        if not _GUID.fullmatch(sub.lower()) or not _SAFE_RG.fullmatch(rg) \
+        if not _GUID.fullmatch(sub.lower()) or not _SAFE_RG.fullmatch(rg) or (pinned and not group_name(rg)) \
                 or not (pinned or any(fnmatch.fnmatch(rg.lower(), p) for p in SANDBOX_RG_PATTERNS)):
             raise ValueError("the bench's subscription or group is not named as one")
         token = self._token(_GRAPH_SCOPE)

@@ -1680,12 +1680,15 @@ comme celui d'Orodruin, rien n'est écrit :
   possède, et ce que tient le principal de chaque objet possédé (sept lectures environ par objet :
   ses rôles, actifs et éligibles, ses groupes, ses permissions, ce qu'il possède, qui tient un rôle
   sur lui). Une permission ne compte comme tenue que si le jeton **et** les attributions la disent.
-- **Le plafond** : toutes ses lectures tiennent en 60 s (`READ_BUDGET_S`) ; au-delà de **20 objets
+- **Le plafond** : toutes ses lectures **de Graph** tiennent en 60 s (`READ_BUDGET_S`) ; la lecture d'ARM
+  qui suit (IR1cb) a ses propres bornes, 5 s pour se connecter et 15 s par attente, 5 pages au plus
+  (`identity_arm.py`) ; au-delà de **20 objets
   possédés** (`MAX_OWNED`), ce qu'il possède n'est pas lu en entier, et le contrat reste passif à son
   démarrage (`contract_unreadable`). Le banc n'en compte qu'un ou deux ; le temps réel par objet est
   une mesure d'IR1e.
-- **`armed`** : rien en trop. Un droit qui manque n'arme ni ne désarme : il retire seulement les
-  verbes qui en ont besoin (`Verdict.allows`, `VERB_RIGHTS`).
+- **`armed`** : rien en trop. Un droit de Graph qui manque n'arme ni ne désarme : il retire seulement
+  les verbes qui en ont besoin (`Verdict.allows`, `VERB_RIGHTS`). Sauf Log Analytics Reader sur le groupe
+  du workspace d'audit : sans lui, la lecture d'ARM ne rend rien, et le contrat reste passif (IR1cb).
 - **`passive`**, et il refuse de démarrer (`Passive`) : un droit en trop, `beyond_contract` (le
   droit nommé : refusé, inconnu, hors de sa portée, un rôle borné au tenant, éligible, sur une autre
   API, un groupe, une identité protégée ou privilégiée possédée) ; un contrat illisible,
@@ -1694,18 +1697,23 @@ comme celui d'Orodruin, rien n'est écrit :
   celles d'un objet possédé —, la liste `never_target` illisible alors qu'il possède des objets).
 
 **Le tenant de test, à part du tenant réel** (IR1cb, #1492 ; [`design/reponse-identite.md`](design/reponse-identite.md),
-§9.3, le verrou 4, et §9.12). Le tenant où il agit est le **tenant de test**, plus `EREGION_TENANT_ID` :
+§9.3, le verrou 4, et §9.12). Le tenant où il agit est le **tenant de test**, et non plus `EREGION_TENANT_ID`, qui ne sert
+désormais qu'à comparer :
 - `EREGION_IDENTITY_TENANT_ID` : le tenant de test, où il agit ; le `tid` de son jeton doit le porter ;
 - `EREGION_TENANT_ID` : le tenant réel, qu'il ne sert qu'à comparer ;
-- `EREGION_IDENTITY_SUBSCRIPTION_ID` : l'abonnement du tenant de test, jamais `AZURE_SUBSCRIPTION_ID` ;
+- `EREGION_IDENTITY_SUBSCRIPTION_ID` : l'abonnement du tenant de test, jamais `AZURE_SUBSCRIPTION_ID`
+  (ni lue à sa place, ni égale à sa valeur) ;
 - `EREGION_IDENTITY_RG` : le groupe du workspace d'audit, dans cet abonnement (la sortie
-  `dir_tenant_workspace_rg_id` d'`infra/dir-tenant`, son dernier segment).
+  `dir_tenant_workspace_rg_id` d'`infra/dir-tenant`, son dernier segment ; jamais un nom qui finit par
+  un point).
 
 Chacune absente, vide ou mal écrite, ou les deux tenants égaux : `contract_unreadable`, passif, et la
 raison nomme la variable (`eregion_core/identity_tenant.py`). **La moitié d'ARM, à son démarrage** :
 une seule lecture, à la portée de ce groupe, de ses propres attributions de rôle d'Azure
 (`$filter=assignedTo('<son object id>')` : celles du groupe, de ses ressources et de l'abonnement au-dessus,
-hypothèse H-l) ; **Log Analytics Reader sur le groupe, et rien d'autre**. Un autre rôle, une autre portée,
+hypothèse H-l) ; **Log Analytics Reader sur le groupe, et rien d'autre parmi ce que cette lecture
+voit** (un rôle sur un autre groupe de l'abonnement n'y paraît pas, et n'ouvre pas les étiquettes de
+celui-ci). Un autre rôle, une autre portée,
 une attribution à un autre principal : `beyond_contract` (il pourrait écrire les étiquettes du groupe, la
 moitié d'ARM de l'inscription, Q9.3) ; une lecture qui échoue, ou qui ne rend rien : `contract_unreadable`
 (`glorfindel/providers/azure/identity_arm.py`). Le banc du tenant de test s'appelle `dir-tenant`

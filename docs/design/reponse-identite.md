@@ -1055,7 +1055,7 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   (`glorfindel/providers/azure/identity_contract.py:83`) comme la portée d'inscription
   (`eregion_core/inscription.py:460`). La portée lit aussi l'abonnement dans
   `AZURE_SUBSCRIPTION_ID` (`inscription.py:84`), et n'admet qu'un banc `celebrimbor` ou
-  `celebrimbor-…` (`_is_known_bench`, `inscription.py:101-102`).
+  `celebrimbor-…` (`_is_known_bench`, dans `eregion_core/inscription.py`).
 - **La coupure du point de jeton n'est pas écrite.** `infra/glorfindel-host/deploy.sh` n'a aucune
   règle `DOCKER-USER` : c'est FS1d, décidé au Q3 de FS1
   ([`file-actions-signee.md`](file-actions-signee.md), « Les décisions de Jonathan (04/11) »).
@@ -1572,7 +1572,9 @@ ce sont des noms et des frontières de configuration, tranchés dans le lot.
 **Les noms figés.** Le tenant où `identity` agit : `EREGION_IDENTITY_TENANT_ID`. Le tenant réel :
 `EREGION_TENANT_ID`, son nom d'aujourd'hui, qui ne sert qu'à comparer. L'abonnement du tenant de test :
 `EREGION_IDENTITY_SUBSCRIPTION_ID`. Le groupe du workspace d'audit : `EREGION_IDENTITY_RG` (son nom, le
-dernier segment de la sortie `dir_tenant_workspace_rg_id`). Une seule lecture, dans le cœur partagé
+dernier segment de la sortie `dir_tenant_workspace_rg_id` ; jamais un nom qui finit par un point, ni qui
+commence par autre chose qu'une lettre, un chiffre ou `_` : ni `.`, ni `..`, ni `(..)`). Son abonnement
+n'est jamais celui d'`AZURE_SUBSCRIPTION_ID`. Une seule lecture, dans le cœur partagé
 (`eregion_core/identity_tenant.py`), que le contrat et la portée d'inscription prennent tous deux. Chaque
 variable absente, vide ou mal écrite, ou les deux tenants égaux : `identity` reste passif, et la raison
 nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre variable.
@@ -1600,11 +1602,11 @@ nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre v
 - *Ce qu'on sait.* Celebrimbor étiquette `eregion-target=celebrimbor`, ou `celebrimbor-<espace de
   travail>` pour une instance nommée (`infra/terraform/locals.tf:40`) ; le nom d'un espace de travail de
   Terraform est libre. Tout nom en `celebrimbor-…` peut donc être pris par une instance. Et
-  `_is_known_bench` (`eregion_core/inscription.py:101`) admet tout `celebrimbor-…` : c'est aussi la garde
+  `_is_known_bench` (dans `eregion_core/inscription.py`) admet tout `celebrimbor-…` : c'est aussi la garde
   de la portée d'une VM (`Scope.check`).
 - *Tranché.* **Le banc du tenant de test s'appelle `dir-tenant`**, le nom de son module
   (`infra/dir-tenant/`). Il est hors de l'espace des noms de Celebrimbor : aucune instance ne peut
-  l'écrire. **`_is_known_bench` ne l'admet pas** : aucune VM ne s'inscrit jamais sous ce nom. Il n'est
+  l'écrire. **`_is_known_bench` ne l'admet pas, et `enrollment` le refuse elle-même** : aucune VM ne s'inscrit jamais sous ce nom. Il n'est
   admis que dans la portée du tenant de test (`IdentityScope.for_test_tenant`), qui nomme le tenant réel
   à part : `EREGION_BENCH=dir-tenant` dans une portée du tenant réel est refusé. Le groupe lu par
   l'inscription est alors celui que sa variable épingle, sans motif `rg-celebrimbor…` et sans défaut ;
@@ -1613,7 +1615,9 @@ nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre v
   et sur le groupe, et l'`id` d'objet de la cible dans `eregion-identities` du groupe.
 
 **La moitié d'ARM, au démarrage** (Q9.3, H-l). Une seule lecture, à la portée du groupe, de ses propres
-attributions de rôle d'Azure (`identity_arm.py`) ; Log Analytics Reader sur le groupe, et rien d'autre.
+attributions de rôle d'Azure (`identity_arm.py`) ; Log Analytics Reader sur le groupe, et rien d'autre
+parmi ce que cette lecture voit (le groupe, ses ressources, l'abonnement au-dessus) : un rôle sur un autre
+groupe de l'abonnement n'y paraît pas, et n'ouvre pas les étiquettes de celui-ci.
 Un autre rôle, la même lecture à une autre portée (l'abonnement, une ressource du groupe), une attribution
 à un autre principal : `beyond_contract`. Une lecture qui échoue, ou qui ne rend rien (elle repose sur Log
 Analytics Reader) : `contract_unreadable`. L'`id` du rôle est celui de la définition intégrée
@@ -1623,5 +1627,5 @@ d'Azure (`73c42c96-…`), lu dans la doc de Microsoft : à relire en IR1e.
 il n'y a qu'un tenant (§9.11) : `identity` y agit dans le tenant de la watch. Le refus d'égalité vaut
 pour le banc ; chez un client, sa forme est à revoir avec le reste du §9.11, après la 1.0.
 
-Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091
+Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091 et M9114–M9119
 (`scripts/mutants/IR1cb.py`).

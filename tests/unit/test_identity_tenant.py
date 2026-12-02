@@ -71,10 +71,18 @@ def test_a_variable_empty_is_refused_and_said(name, value):
 
 @pytest.mark.parametrize("name, value", [(it.TEST_TENANT_ENV, "contoso.onmicrosoft.com"),
                                          (it.REAL_TENANT_ENV, "tenant"), (it.SUBSCRIPTION_ENV, "sub-test"),
-                                         (it.GROUP_ENV, "rg/../other"), (it.GROUP_ENV, "x" * 91)])
+                                         (it.GROUP_ENV, "rg/../other"), (it.GROUP_ENV, "x" * 91),
+                                         (it.GROUP_ENV, "."), (it.GROUP_ENV, ".."), (it.GROUP_ENV, "(..)"),
+                                         (it.GROUP_ENV, "rg-audit.")])
 def test_a_variable_malformed_is_refused(name, value):
+    """M9081: a group named `.` or `..` would be folded by the HTTP client into the scope above."""
     got, why = it.read({**ENV, name: value})
     assert got is None and any(w.startswith(name) for w in why)
+
+
+@pytest.mark.parametrize("group", ["rg-audit-annuaire", "rg_a.b(c)", "x" * 90, "a"])
+def test_a_group_s_name_azure_admits_is_read(group):
+    assert it.read({**ENV, it.GROUP_ENV: group})[0].group == group
 
 
 @pytest.mark.parametrize("real", [TENANT, TENANT.upper(), f"  {TENANT} "])
@@ -93,6 +101,8 @@ def test_its_subscription_is_never_the_one_every_process_reads():
     no_own = {k: v for k, v in ENV.items() if k != it.SUBSCRIPTION_ENV}
     got, why = it.read({**no_own, "AZURE_SUBSCRIPTION_ID": real_sub})
     assert got is None and f"{it.SUBSCRIPTION_ENV} is absent" in why
+    got, why = it.read({**ENV, "AZURE_SUBSCRIPTION_ID": TEST_SUB.upper()})
+    assert got is None and any("never the real one's" in w for w in why)
 
 
 @pytest.mark.parametrize("over", [{it.REAL_TENANT_ENV: TENANT}, {it.TEST_TENANT_ENV: ""}, {it.GROUP_ENV: ""}])
@@ -158,6 +168,7 @@ def test_log_analytics_reader_at_another_scope_is_beyond_the_contract(scope, wor
 
 
 def test_an_assignment_to_another_principal_is_beyond_the_contract():
+    """M9080."""
     group_it_is_in = "00000000-0000-0000-0000-0000000000e9"
     v = _assess(fake_arm=FakeArm([assignment(OID, GROUP), assignment(group_it_is_in, GROUP)]))
     assert not v.armed and "another principal" in v.reasons()
@@ -165,9 +176,10 @@ def test_an_assignment_to_another_principal_is_beyond_the_contract():
 
 @pytest.mark.parametrize("fake", [unreadable(), FakeArm(fail=RuntimeError("a reader's bug"))])
 def test_a_read_of_arm_that_fails_leaves_it_passive(fake):
-    """M9089."""
+    """M9089: a failure is never a role held."""
     v = _assess(fake_arm=fake)
     assert not v.armed and _codes(v) == {ic.UNREADABLE} and "Azure roles not read" in v.reasons()
+    assert "Log Analytics Reader" not in v.held
 
 
 def test_no_role_read_at_all_leaves_it_passive():
@@ -190,16 +202,69 @@ def test_its_start_reads_the_arm_half_and_refuses_on_it(monkeypatch):
 class _Session:
     """ARM as the reader asks it: each URL answered by its page."""
 
-    def __init__(self, pages: dict, status: int = 200):
-        self.pages, self.status, self.calls = pages, status, []
+    def __init__(self, pages: dict, status: int = 200, statuses: dict | None = None):
+        self.pages, self.status, self.statuses, self.calls = pages, status, statuses or {}, []
 
     def get(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
         self.calls.append((url, params, headers["Authorization"], allow_redirects))
-        return SimpleNamespace(status_code=self.status, json=lambda: self.pages[url])
+        return SimpleNamespace(status_code=self.statuses.get(url, self.status), json=lambda: self.pages[url])
 
 
 def _tenant():
     return it.read(ENV)[0]
+
+
+def _verdict_through(session):
+    """The whole verdict, its ARM half read through the HTTP reader on ``session``."""
+    return _assess(fake_arm=arm.ArmReader(_Credential(_claims()), session))
+
+
+def test_a_role_on_the_second_page_alone_is_judged():
+    """M9116: both pages read, the forbidden role found only on the second."""
+    url = arm.assignments_url(_tenant())
+    nxt = f"{url}?$skiptoken=2"
+    session = _Session({url: {"value": [assignment(OID, GROUP)], "nextLink": nxt},
+                        nxt: {"value": [assignment(OID, GROUP, CONTRIBUTOR)]}})
+    v = _verdict_through(session)
+    assert [c[0] for c in session.calls] == [url, nxt]
+    assert not v.armed and ic.BEYOND in _codes(v) and "write the group's tags" in v.reasons()
+
+
+def test_a_second_page_that_fails_leaves_it_passive():
+    url = arm.assignments_url(_tenant())
+    nxt = f"{url}?$skiptoken=2"
+    session = _Session({url: {"value": [assignment(OID, GROUP)], "nextLink": nxt}, nxt: {}}, statuses={nxt: 503})
+    v = _verdict_through(session)
+    assert len(session.calls) == 2 and not v.armed and _codes(v) == {ic.UNREADABLE}
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_the_end_of_the_list_is_no_next_link_or_null(end):
+    url = arm.assignments_url(_tenant())
+    body = {"value": [assignment(OID, GROUP)]}
+    for page in (body, {**body, "nextLink": end}):
+        assert _verdict_through(_Session({url: page})).armed
+
+
+@pytest.mark.parametrize("marker", [[], {}, False, 0, True, 1])
+def test_a_next_link_that_is_no_page_leaves_it_passive(marker):
+    """M9114: a list, an object, false, 0 is never « the end of the list » — with an admitted role on page 1."""
+    url = arm.assignments_url(_tenant())
+    v = _verdict_through(_Session({url: {"value": [assignment(OID, GROUP)], "nextLink": marker}}))
+    assert not v.armed and _codes(v) == {ic.UNREADABLE}
+
+
+@pytest.mark.parametrize("entry", [{"properties": ["invalid"]}, {"properties": None}, "an assignment", None,
+                                   {"properties": {"scope": GROUP, "principalId": OID}},
+                                   {"properties": {"scope": GROUP, "principalId": OID, "roleDefinitionId": 7}}])
+def test_an_entry_not_read_as_an_assignment_leaves_it_passive(entry, monkeypatch):
+    """M9118: said, never an error that stops the start without its verdict."""
+    v = _assess(fake_arm=FakeArm([assignment(OID, GROUP), entry]))
+    assert not v.armed and _codes(v) == {ic.UNREADABLE} and "not read as one" in v.reasons()
+    for k, val in ENV.items():
+        monkeypatch.setenv(k, val)
+    with pytest.raises(ic.Passive, match="not read as one"):
+        ic.start(credential=_Credential(_claims()), reader=_graph(), arm=FakeArm([assignment(OID, GROUP), entry]))
 
 
 def test_the_reader_reads_once_at_the_group_with_its_own_token():
@@ -267,7 +332,7 @@ def test_no_celebrimbor_instance_can_take_the_test_tenant_s_bench():
     assert not v.allowed and "unknown sandbox" in v.reason
 
 
-@pytest.mark.parametrize("real", ["", TENANT])
+@pytest.mark.parametrize("real", ["", TENANT, TENANT.upper(), f" {TENANT}", "not-a-tenant"])
 def test_the_test_tenant_s_bench_in_another_scope_refuses(real):
     """M9084: EREGION_BENCH set to it in a scope of the real tenant — never the test tenant's."""
     env = {"EREGION_BENCH": it.TEST_TENANT_BENCH, "EREGION_TENANT_ID": TENANT,
@@ -276,6 +341,44 @@ def test_the_test_tenant_s_bench_in_another_scope_refuses(real):
                   IdentityScope(bench=it.TEST_TENANT_BENCH, tenant_id=TENANT, real_tenant_id=real,
                                 never=NeverTarget.from_env(env))):
         assert "test tenant's" in inscription._scope_refusal(scope)
+
+
+def _direct(**over):
+    """The test tenant's scope built directly, as a caller might (IR1cf), not by for_test_tenant."""
+    base = {"bench": it.TEST_TENANT_BENCH, "tenant_id": TENANT, "real_tenant_id": REAL_TENANT,
+            "subscription_id": TEST_SUB, "resource_group": RG, "never": NeverTarget.from_env(ENV)}
+    return IdentityScope(**{**base, **over})
+
+
+@pytest.mark.parametrize("over", [{"tenant_id": "not-a-tenant"}, {"tenant_id": ""},
+                                  {"real_tenant_id": TENANT.upper()}, {"tenant_id": f" {REAL_TENANT.upper()} "},
+                                  {"subscription_id": "sub-test"}, {"subscription_id": ""},
+                                  {"resource_group": ".."}, {"resource_group": "rg/x"}, {"resource_group": ""}])
+def test_a_scope_built_directly_is_judged_as_one_read_from_the_environment(over):
+    """M9084: two object ids, canonical and distinct, a subscription and a group named as ones."""
+    assert inscription._scope_refusal(_direct()) == ""
+    assert inscription._scope_refusal(_direct(real_tenant_id=f" {REAL_TENANT.upper()}")) == ""
+    assert inscription._scope_refusal(_direct(**over)) != ""
+
+
+@pytest.mark.parametrize("tags", [{"eregion-target": "dir-tenant", "eregion-zone": "bench"},
+                                  {"eregion-target": "dir-tenant", "eregion-zone": "production"}])
+def test_no_vm_is_ever_enrolled_under_the_test_tenant_s_bench(tags):
+    """M9115: tags otherwise valid on the VM and its group; ``enrollment`` itself refuses."""
+    for bench in (it.TEST_TENANT_BENCH, f" {it.TEST_TENANT_BENCH} "):
+        v = inscription.enrollment(tags, tags, bench=bench)
+        assert not v.allowed and "no VM" in v.reason
+    celebrimbor = {"eregion-target": "celebrimbor", "eregion-zone": "bench"}
+    assert inscription.enrollment(celebrimbor, celebrimbor, bench="celebrimbor").allowed
+
+
+def test_the_dir_tenant_module_validates_the_group_as_the_core_reads_it():
+    """The same rule in infra/dir-tenant/variables.tf: never ending in a period."""
+    tf = (ROOT / "infra/dir-tenant/variables.tf").read_text(encoding="utf-8")
+    rule = "^[A-Za-z0-9_]([A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?$"
+    assert f'can(regex("{rule}", var.resource_group_name))' in tf
+    for name in ("rg-audit-annuaire", ".", "..", "(..)", "rg-audit.", "a", "x" * 90, "x" * 91):
+        assert bool(re.fullmatch(rule[1:-1], name)) == it.group_name(name), name
 
 
 NEVER = NeverTarget(ids=frozenset({OPERATOR}), operators=frozenset({OPERATOR}))
@@ -341,6 +444,14 @@ def test_the_enrolment_reader_reads_the_test_tenant_s_pinned_group():
     graph = _Graph()
     v = GraphEnrollment(scope=SCOPE, credential=_Token(), get=graph).check(APP, kind="technique", destructive=False)
     assert v.allowed and v.zone == "bench" and graph.calls[-1] == f"https://management.azure.com{GROUP}"
+
+
+@pytest.mark.parametrize("group", ["..", "."])
+def test_the_enrolment_reader_never_reads_a_pinned_group_ending_in_a_period(group):
+    graph = _Graph()
+    scope = IdentityScope(**{**SCOPE.__dict__, "resource_group": group})
+    v = GraphEnrollment(scope=scope, credential=_Token(), get=graph).check(APP, kind="technique", destructive=False)
+    assert not v.allowed and graph.calls == []
 
 
 def test_a_celebrimbor_scope_still_reads_only_celebrimbor_s_groups():

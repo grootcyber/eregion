@@ -37,8 +37,12 @@ GROUP_ENV = "EREGION_IDENTITY_RG"
 
 # The bench of the test tenant (§9.4, « le banc : un nom à lui »): no Celebrimbor instance's tag.
 TEST_TENANT_BENCH = "dir-tenant"
-# A resource group's name, as infra/dir-tenant/variables.tf validates it: never a path.
-_GROUP = re.compile(r"[A-Za-z0-9._()-]{1,90}")
+# A resource group's name, never a path: Azure's characters (infra/dir-tenant/variables.tf), never ending
+# in a period (Azure's rule) — so never `.` nor `..`, which an HTTP client folds into the scope above —,
+# and, stricter than Azure, a letter, a digit or `_` first: no `(..)` either.
+_GROUP = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?")
+# The variable every Eregion process reads for the real tenant's subscription: never the test tenant's.
+REAL_SUBSCRIPTION_ENV = "AZURE_SUBSCRIPTION_ID"
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,11 @@ class TestTenant:
     def group_scope(self) -> str:
         """The audit workspace's group, as an ARM scope."""
         return f"/subscriptions/{self.subscription}/resourceGroups/{self.group}"
+
+
+def group_name(name: str) -> bool:
+    """Is ``name`` a resource group's name this module admits (never a path, never `.`-ended)?"""
+    return bool(_GROUP.fullmatch(str(name or "")))
 
 
 def _named(env, name: str) -> tuple[str, str]:
@@ -81,7 +90,7 @@ def read(env=None) -> tuple[TestTenant | None, list[str]]:
             why.append(refused)
         ids[name] = guid(value)
     group, refused = _named(env, GROUP_ENV)
-    if not refused and not _GROUP.fullmatch(group):
+    if not refused and not group_name(group):
         refused = f"{GROUP_ENV} is not a resource group's name"
     if refused:
         why.append(refused)
@@ -89,6 +98,10 @@ def read(env=None) -> tuple[TestTenant | None, list[str]]:
     if tenant and tenant == real:
         why.append(f"{TEST_TENANT_ENV} and {REAL_TENANT_ENV} name the same tenant: the test tenant is "
                    "never the real one")
+    sub = ids[SUBSCRIPTION_ENV]
+    if sub and sub == guid(env.get(REAL_SUBSCRIPTION_ENV)):
+        why.append(f"{SUBSCRIPTION_ENV} names the subscription of {REAL_SUBSCRIPTION_ENV}: the test tenant's "
+                   "is never the real one's")
     if why:
         return None, why
     return TestTenant(tenant, real, ids[SUBSCRIPTION_ENV], group), []
