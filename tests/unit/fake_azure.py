@@ -437,7 +437,9 @@ class FakeAzure:
                eligible: bool = False) -> str:
         """A role assignment (or, `eligible`, a PIM eligibility) of `role` to `principal` at `scope`."""
         into = self.eligibilities if eligible else self.assignments
-        aid = f"{scope.rstrip('/')}/providers/Microsoft.Authorization/{'roleEligibilityScheduleInstances' if eligible else 'roleAssignments'}/a-{len(into) + 1:04d}"
+        # Never an id given twice (LEV3: an assignment removed, then another made, kept apart as ARM does).
+        self._assigned = getattr(self, "_assigned", 0) + 1
+        aid = f"{scope.rstrip('/')}/providers/Microsoft.Authorization/{'roleEligibilityScheduleInstances' if eligible else 'roleAssignments'}/a-{self._assigned:04d}"
         into.append({"id": aid, "properties": {"scope": scope, "principalId": principal,
                                                "principalType": principal_type, "roleDefinitionId": self.role_id(role)}})
         return aid

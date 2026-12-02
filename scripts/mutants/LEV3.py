@@ -1,0 +1,157 @@
+"""LEV3 (#690): the one rule of the lift after a restore — its cases in order, no verdict before the end of
+the job plus the log's margin, the door judged on who is excused for each gesture and on rights read
+whole, the exercise proven by three facts and a zone bench or twin, the verdict noted beside the signal
+and read back by the precondition, `restore --wait` that no longer lifts, the hold only a human clears,
+the 400 of a tenant without PIM read as « none can exist » on that exact code (Jonathan, 02/12), the
+refusal `Conflict` of a disk access counted (Jonathan, 02/12). M5946–M5960 and M9291–M9305, measured by
+tests/unit/test_lift.py, tests/unit/test_invariants_lift.py (LV1, LV3), tests/unit/test_cli_masking.py."""
+LIFT = "glorfindel/response/lift.py"
+EXCUSE = "glorfindel/providers/azure/door_excuse.py"
+FACTS = "glorfindel/lift_facts.py"
+WATCH = "glorfindel/recovery_watch.py"
+PRE = "glorfindel/release_precondition.py"
+HUMAN = "glorfindel/human_lift.py"
+RIGHTS = "glorfindel/providers/azure/door_rights.py"
+RECOVERY = "glorfindel/providers/azure/recovery.py"
+NOTED = "glorfindel/providers/azure/noted.py"
+SIGNALS = "glorfindel/lift_signals.py"
+QUEUE = "eregion_core/action_queue.py"
+CLI = "glorfindel/cli.py"
+_T = "tests/unit/test_lift.py"
+_M = "tests/unit/test_invariants_lift.py"
+
+MUTANTS = [
+    ("M5946", "case 1 skipped: a neutralization not proven read as none, the lift judged on the rest (LEV3, §3.1)",
+     LIFT, "    if facts.recovery_why:\n", "    if False:\n"),
+    ("M5947", "case 2 skipped: a detection on the VM after the restore — a replay at boot — never holds the lift "
+     "(LEV3, §3.1)", LIFT, "    if facts.signals_after:\n", "    if False:\n"),
+    ("M5948", "case 3 skipped: a lift hold, a VM marked lift_human, lifted by the watch anyway (LEV3, §3.1)",
+     LIFT, "    if lift_human or facts.hold:\n", "    if False:\n"),
+    ("M5949", "case 4 before case 3: a proven exercise lifts a VM a human asked to keep in quarantine (LEV3, §3.1)",
+     LIFT, "    if lift_human or facts.hold:\n",
+     '    if (lift_human or facts.hold) and not (facts.exercise or {}).get("proven"):\n'),
+    ("M5950", "case 4 without its zone: a proven exercise lifts without probation in production (LEV3, §5.1)",
+     LIFT, '    if ex.get("proven") and not facts.as_real and ex.get("zone") in EXERCISE_ZONES:\n',
+     '    if ex.get("proven") and not facts.as_real:\n'),
+    ("M5951", "case 5 open only: a door that can't be read whole read as closed — the lift alone with a group's "
+     "Owner (LEV3, Q2, Q11)", LIFT, '    if door.get("verdict") != "closed":\n', '    if door.get("verdict") == "open":\n'),
+    ("M5952", "a verdict before the margin: a third party's gesture of just before the restore not yet in the "
+     "log, the lift alone (LEV3, Q14)", LIFT,
+     "    if facts.job_end is None or facts.now < facts.job_end + facts.settle_s:\n",
+     "    if facts.job_end is None:\n"),
+    ("M5953", "a read of the log that failed taken for « nobody acted »: the door closed on what was not read "
+     "(LEV3, §4.3)", LIFT, '    if read.get("verdict") == "unreadable" or why:\n', "    if False:\n"),
+    ("M5954", "a third party's rights that can't be read whole taken as absent (LEV3, Q2, Q11)", LIFT,
+     '    unread = [t for t in out["third"] if t["rights"] not in ("held", "absent")]\n', "    unread = []\n"),
+    ("M5955", "Glorfindel's identity excused for its operations on any target: a stolen credential writes a "
+     "customer's rule, never a third party (LEV3, §4.2)", EXCUSE,
+     '        if op in ops and owned_target({"_ResourceId": str(g.get("resource") or "")}, recorded):\n',
+     "        if op in ops:\n"),
+    ("M5956", "an expected caller excused for a Run Command: code in the guest as routine (LEV3, Q6)", EXCUSE,
+     "    if ids & expected.get(op, set()) and not never_expected(g):\n",
+     "    if ids & expected.get(op, set()):\n"),
+    ("M5957", "Orodruin's identity excused outside its window: stolen, it acts as the injector (LEV3, §5.2)",
+     EXCUSE, "    if ids & injector and at is not None and any(s <= at <= e for s, e in windows):\n",
+     "    if ids & injector:\n"),
+    ("M5958", "an exercise proven on the label alone: a window, no gesture of Orodruin's identity in the log "
+     "(LEV3, §5.1, LV3)", LIFT, "    if not own:\n", "    if False:\n"),
+    ("M5959", "an exercise proven in production: a window and Orodruin's gesture on a real load lift it without "
+     "probation (LEV3, §5.1, LV3)", LIFT, "    if zone not in EXERCISE_ZONES:\n", "    if False:\n"),
+    ("M5960", "`restore --wait` lifts again in the workstation's process (LEV3, Q5)", CLI,
+     "    # LEV3 (Q5): this process no longer lifts.",
+     "    from glorfindel.agent import GlorfindelAgent\n"
+     "    GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path).respond(\n"
+     "        _build_recovery_signal(resource_id, result, rto_s))\n"
+     "    # LEV3 (Q5): this process no longer lifts."),
+    ("M9291", "the watch clears a lift hold it reads: the human's guard gone at its next pass (LEV3, Q15)",
+     FACTS, "                hold=lift_holds.held(rid) or (",
+     "                hold=(lift_holds.clear_hold(rid) and None) or ("),
+    ("M9292", "the bot may clear a lift hold (LEV3, Q15)", QUEUE,
+     '    "bot": frozenset({"reset"}),\n', '    "bot": frozenset({"reset", "clear_lift_hold"}),\n'),
+    ("M9293", "any refusal of the eligibilities read as « no PIM »: a 403, a 500, another 400 — the door read "
+     "closed on what was not read (LEV3, Jonathan 02/12)", RIGHTS,
+     "    return exc.status == 400 and exc.code == NO_PIM_LICENSE and exc.page == 1",
+     "    return exc.status in (400, 403, 500)"),
+    ("M9294", "the 400 of no PIM on a page after the first read as none (LEV3)", RIGHTS,
+     "    return exc.status == 400 and exc.code == NO_PIM_LICENSE and exc.page == 1",
+     "    return exc.status == 400 and exc.code == NO_PIM_LICENSE"),
+    ("M9295", "the precondition releases without the watch's verdict: `restore --wait` of before LEV3, a "
+     "`respond` of recovery_signals/, lift alone (LEV3, §3.3)", PRE,
+     '    if isinstance(verdict, dict) and verdict.get("kind") in ("exercise", "probation"):\n        return\n',
+     "    if True:\n        return\n"),
+    ("M9296", "the verdict travels in the signal: the model's message changes (LEV3, §3.3)", WATCH,
+     "    signal = _signal(rid, _provider(connector), obs, neutralized, now)\n    incident =",
+     "    signal = _signal(rid, _provider(connector), obs, neutralized, now)\n"
+     '    signal["raw_signal"]["lift_verdict"] = verdict.kind\n    incident ='),
+    ("M9297", "the zone of a second isolation written over the first: production turned bench by its tags "
+     "(LEV3, §5.1)", NOTED, '        return prudent_zone(previous.get("zone_at_isolation"), zone)\n',
+     "        return zone or str(previous.get(\"zone_at_isolation\") or \"\")\n"),
+    ("M9298", "a detection dated by its arrival: a late row of the incident read as a replay after the restore, or "
+     "the reverse (LEV3, §6.3)", SIGNALS,
+     '        at = str(row.get("TimeGenerated") or signal.get("timestamp") or "")\n',
+     '        at = str(signal.get("timestamp") or "")\n'),
+    ("M9299", "the door read closed lifts at once: an assignment removed, not yet applied by ARM (LEV3, §4.6)",
+     WATCH, "        if now - closed < lift_facts.settle_s(lift_facts.config()[0]):\n", "        if False:\n"),
+    ("M9300", "a human's lift after a restore read without probation (LEV3, §3.4)", HUMAN,
+     '    return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold",\n',
+     '    return {"restore": "read", "probation": False, "verdict": v, "warn": verdict.kind == "hold",\n'),
+    ("M9301", "a restore that can't be read taken as none: a human's lift without probation (LEV3, §3.4)", HUMAN,
+     '        return {"restore": "unreadable", "probation": True, "verdict": None, "warn": True, "incident": incident,\n'
+     '                "said": [f"the restore can\'t be read on the cloud',
+     '        return {"restore": "unreadable", "probation": False, "verdict": None, "warn": True, "incident": incident,\n'
+     '                "said": [f"the restore can\'t be read on the cloud'),
+    ("M9302", "a disk access refused under the code Conflict taken for a refusal of the platform (LEV3, Jonathan "
+     "02/12)", RECOVERY,
+     '    return _fold(status) == _REFUSED_STATUS and _error_code(props.get("statusMessage")) == _REFUSED_CODE\n',
+     "    return _fold(status) == _REFUSED_STATUS\n"),
+    ("M9303", "an expected caller excused for an extension of a type the event does not say (LEV3, Q6)", EXCUSE,
+     "        return not kind or kind.startswith(NEVER_EXTENSIONS)\n",
+     "        return bool(kind) and kind.startswith(NEVER_EXTENSIONS)\n"),
+    ("M9304", "autonomy.lift_human never read: the VM a human keeps lifts alone (LEV3, §3.4)", FACTS,
+     '    human = lift_human(patterns, rid.rsplit("/", 1)[-1])\n', "    human = False\n"),
+    ("M9305", "a principal that restores excused for any Run Command, after the job too (LEV3, §4.2)", EXCUSE,
+     "        if op == RUN_COMMAND and at is not None and isolated is not None and start is not None \\\n"
+     "                and isolated <= at < start:\n",
+     "        if op == RUN_COMMAND:\n"),
+]
+TESTS = {
+    "M5946": f"{_T}::test_the_cases_in_order_the_first_that_applies",
+    "M5947": f"{_T}::test_the_cases_in_order_the_first_that_applies "
+             f"{_T}::test_a_detection_after_the_restore_holds_the_lift_for_a_human",
+    "M5948": f"{_T}::test_the_cases_in_order_the_first_that_applies {_T}::test_lift_human_holds "
+             f"{_T}::test_a_lift_hold_holds_and_only_a_humans_gesture_clears_it",
+    "M5949": f"{_T}::test_the_cases_in_order_the_first_that_applies "
+             f"{_T}::test_lift_human_is_case_three_and_cards_name_the_case",
+    "M5950": f"{_T}::test_an_exercise_lifts_without_probation_only_in_bench_or_twin_and_never_as_real",
+    "M5951": f"{_T}::test_the_cases_in_order_the_first_that_applies {_T}::test_rights_that_cant_be_read_whole_hold_too "
+             f"{_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M5952": f"{_T}::test_no_verdict_before_the_end_of_the_job_plus_the_margin "
+             f"{_T}::test_no_verdict_before_fifteen_minutes_after_the_job {_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M5953": f"{_T}::test_the_door_closed_open_or_unreadable",
+    "M5954": f"{_T}::test_the_door_closed_open_or_unreadable {_T}::test_rights_that_cant_be_read_whole_hold_too "
+             f"{_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M5955": f"{_T}::test_glorfindel_is_excused_for_its_operations_on_its_targets_only",
+    "M5956": f"{_T}::test_an_expected_caller_only_for_its_operations_never_for_code_or_an_access",
+    "M5957": f"{_T}::test_orodruin_is_excused_inside_a_window_only {_T}::test_orodruin_outside_its_window_is_a_third_party",
+    "M5958": f"{_T}::test_an_exercise_is_proven_by_three_facts_each_with_its_author "
+             f"{_T}::test_a_label_without_orodruins_gesture_is_a_real_incident {_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M5959": f"{_T}::test_an_exercise_is_proven_by_three_facts_each_with_its_author "
+             f"{_T}::test_a_vm_in_production_follows_the_real_incidents_rule {_M}::test_lv1_and_lv3_hold_on_the_machine",
+    "M5960": "tests/unit/test_cli_masking.py::test_restore_wait_no_longer_lifts_and_names_no_subscription "
+             f"{_T}::test_restore_wait_never_responds",
+    "M9291": f"{_T}::test_a_lift_hold_holds_and_only_a_humans_gesture_clears_it",
+    "M9292": f"{_T}::test_the_bot_never_asks_a_hold_nor_its_clearing",
+    "M9293": f"{_T}::test_the_400_of_a_tenant_without_pim_is_none_on_that_exact_code",
+    "M9294": f"{_T}::test_the_400_of_pim_on_a_page_after_the_first_is_unreadable",
+    "M9295": f"{_T}::test_the_precondition_releases_only_on_a_noted_verdict_that_lifts",
+    "M9296": f"{_T}::test_a_real_incident_lifts_into_probation_and_the_verdict_is_noted_beside_the_signal",
+    "M9297": f"{_T}::test_the_zone_is_noted_at_the_isolation_the_most_prudent_kept",
+    "M9298": f"{_T}::test_a_detection_dated_before_the_end_of_the_job_holds_nothing",
+    "M9299": f"{_T}::test_a_third_party_keeping_its_rights_holds_until_they_are_gone_and_lift_settle_s",
+    "M9300": f"{_T}::test_a_humans_lift_reads_the_restore_itself",
+    "M9301": f"{_T}::test_a_humans_lift_reads_the_restore_itself",
+    "M9302": f"{_T}::test_a_conflict_of_a_disk_access_counts_as_a_gesture",
+    "M9303": f"{_T}::test_an_expected_caller_only_for_its_operations_never_for_code_or_an_access",
+    "M9304": f"{_T}::test_lift_human_holds",
+    "M9305": f"{_T}::test_a_restorer_and_azure_backup_are_excused_in_their_moments_only",
+}
