@@ -488,6 +488,8 @@ def _plan_block(i: dict) -> list[str]:
         lines.append("  ↳ not read: " + discord_text("; ".join(f"{', '.join(n)} ({w})" for w, n in unread.items())))
     if i.get("protected"):          # IR1f: why a human's, never_target's reason said here too
         lines.append("  ↳ by hand: " + discord_text(i["protected"]))
+    if i.get("weight_said"):        # IR1ca: how a human will approve it (heavy: the operator's key)
+        lines.append("  ↳ " + discord_text(i["weight_said"]))
     if i.get("before"):
         lines.append(f"  ↳ before: {discord_code(i['before'])}")
     if i.get("find"):
@@ -501,6 +503,8 @@ def _said_title(plan: dict) -> str:
     « À savoir »."""
     if plan.get("defense") == "glorfindel":
         return "The defense's identity"
+    if plan.get("window") and not (plan.get("defense") or plan.get("protected")):
+        return "The test tenant"         # IR1ca: window B said alone
     return "Protected identity" if plan.get("defense") or plan.get("protected") else "Good to know"
 
 
@@ -534,7 +538,9 @@ def _plan_fields(plan: dict) -> list[tuple[str, str, bool]]:
     names = ["Next steps", "Next steps (continued)"]
     # IR1f: who is protected and why (an identity of the defense, an author never_target lists),
     # and an hour of the event not read — in their own field, ahead of the steps, never cut by them.
-    said = [str(x) for x in plan.get("protected") or [] if x] + ([str(plan["event_at_why"])] if plan.get("event_at_why") else [])
+    # IR1ca: a plan of the test tenant says first where its commands are typed (window B), never cut.
+    said = ([str(plan["window"])] if plan.get("window") else []) + [str(x) for x in plan.get("protected") or [] if x] \
+        + ([str(plan["event_at_why"])] if plan.get("event_at_why") else [])
     value = "\n".join(f"• {discord_text(x)}" for x in said)
     value = value if len(value) <= _SAID_MAX else value[:_SAID_MAX - 30].rstrip() + " … (the card in the console)"
     head = [(_said_title(plan), value, False)] if said else []

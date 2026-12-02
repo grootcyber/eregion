@@ -39,7 +39,7 @@ def test_always_there_while_their_rules_run_first_in_the_row():
     watched = JS.split("const _WATCHED = {\n", 1)[1].split("\n};\n", 1)[0]
     assert "identity:      { tile: 'entra:identities', label: 'Entra ID — identities', source: 'azure_entra'," in watched
     assert "control_plane: { tile: 'plane:control', label: 'the control plane', source: 'azure_activity'," in watched
-    assert "filter(r => r.source === w.source && r.enabled !== false)" in _fn("_watchedRules")
+    assert "filter(r => r.source === w.source && r.enabled !== false\n    && !dedicated.has(r.monitoring_backend_name))" in _fn("_watchedRules")   # SKY12: never a dedicated directory's
     # Bound to a backend: an unbound rule reads nothing.
     assert "return _watchedRules(kind).some(r => r.monitoring_backend_name); }" in JS
     render = _fn("_tileMap")                                 # TRID1: the map built apart
@@ -65,7 +65,8 @@ def test_the_grey_is_the_watch_s_threshold_never_the_page_s():
 
 def test_the_dot_says_the_health_before_the_cards():
     node = _fn("_renderNsgNode")
-    assert "const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind);" in node
+    # SKY12: a dedicated directory's tile (« Entra ID — dir_tenant ») never says the watch's health.
+    assert "const watched = Object.hasOwn(_WATCHED, resource.kind || '') && _isWatched(resource.kind) && !resource.backend;" in node
     assert ("const dotColor = health && health.state === 'error' ? 'var(--red)' : health && health.state === 'silent' ? 'var(--dim)'\n"
             "    : judgeOnly ? 'var(--blue)' : myEscs.length ? 'var(--purple)' : 'var(--green)';") in node
     assert "${watched ? `<div style=\"margin-top:4px;overflow-wrap:anywhere\">${_watchedLine(resource.kind, health)}</div>` : ''}" in node

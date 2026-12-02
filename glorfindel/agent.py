@@ -1137,8 +1137,9 @@ def _identity_decision(state: GlorfindelState) -> GlorfindelState:
     # A row normalised with its marks (the RulePoller's) keeps them.
     row.setdefault("GlorfindelIdentity", norm.get("glorfindel_identity") is True)
     row.setdefault("GlorfindelManaged", norm.get("glorfindel_managed") is True)
-    reader = graph.NoGraph("dry run : Graph non lu") if state.get("dry_run") else graph.default_reader()
-    plan = entra_plan.build(row, reader, protected=entra_plan.never_target_protected())
+    tenant = str((signal.get("context") or {}).get("tenant") or "")    # IR1ca: the card's, "" the watch's own
+    reader = graph.NoGraph("dry run : Graph non lu") if state.get("dry_run") else graph.reader_for(tenant)
+    plan = entra_plan.build(row, reader, protected=entra_plan.never_target_protected(tenant=tenant), tenant=tenant)
     what, steps = describe(row, plan)
     severity = "critical" if signal.get("severity") == "critical" else "high"
     reason = (f"{what} Severity: {severity}. Detection only: no autonomous action on an identity — "

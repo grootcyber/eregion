@@ -1293,7 +1293,7 @@ bouton du portail.
 | Le contrat lu au démarrage (`identity_contract.start`) | IR1b | **gardé** : le jeton, les droits relus dans Graph, la liste fermée, `beyond_contract`, `contract_unreadable`, le plafond de ce qu'il possède, chaque objet possédé jugé par `privilege_refusal`. **Change** (IR1cb) : le tenant qu'il attend vient de sa variable à lui, comparé au tenant réel (§9.3, verrou 4) ; et il lit ses rôles d'Azure sur le groupe et l'abonnement du tenant de test (ci-dessous, la moitié d'ARM) |
 | La liste refusée (`REFUSED_PERMISSIONS`, `REFUSED_ROLES`, `identity_contract.py:97-116`) | IR1b | **gardée** telle quelle. L'injecteur du même tenant tient `RoleManagement.ReadWrite.Directory` : c'est une autre identité, et `identity` ne le tient jamais |
 | `VERB_RIGHTS` (`identity_contract.py:122-128`) | IR1b | **gardé** : désactiver et réactiver un principal demandent `Application.ReadWrite.OwnedBy`. Un droit qui manque retire seulement les verbes qui en ont besoin (`Verdict.allows`, `:170-173`) : sans `User.RevokeSessions.All` ni User Administrator, les verbes sur un utilisateur ne sont jamais permis |
-| `never_target` | IR1a, IDI1 | **gardé**, avec les identités du tenant de test : `identity`, le lecteur de la watch, l'injecteur, le compte de la fenêtre B, chacun par son `id` d'objet, depuis les sorties du module ; et toujours celles du tenant réel |
+| `never_target` | IR1a, IDI1 | **gardé**, avec les identités du tenant de test : `identity`, le lecteur de la watch, l'injecteur, le compte de la fenêtre B, chacun par son `id` d'objet, depuis les sorties du module ; et toujours celles du tenant réel. **Figé par IR1ca** : leur variable, `EREGION_DIR_TENANT_NEVER_TARGET` (`eregion_core/never_target.py`, `of_tenant`), lue par la watch pour le plan d'une carte du tenant de test ; nommée nulle part ou mal écrite, toute identité du tenant de test est refusée |
 | L'inscription d'une application, en deux moitiés (`identity_enrollment`, `eregion_core/inscription.py:566`) | IDI1 | **gardée**, les deux moitiés du §9.3 (Q9.3). Le banc : `dir-tenant`, figé par IR1cb, admis dans la seule portée du tenant de test (`IdentityScope.for_test_tenant`), jamais par `_is_known_bench` ; aucune instance de Celebrimbor ne peut le prendre (§9.12) |
 | La moitié d'ARM, vérifiée au démarrage | nouveau | **ajoutée** (IR1cb). Le contrat d'IR1b ne lit que Graph : un rôle d'écriture d'Azure sur le groupe ou l'abonnement laisserait `identity` écrire les deux moitiés. IR1cb fait une seule lecture, à la portée du groupe, de ses propres attributions de rôle d'Azure (`$filter=assignedTo('<oid>')`) : celles du groupe, de ses ressources et de l'abonnement au-dessus (hypothèse H-l). `identity` reste passif si elle échoue, ou si elle rend autre chose que Log Analytics Reader sur le groupe |
 | La garde d'un utilisateur de test (`user_enrollment`, `inscription.py:688`) | IDI1b | **ne sert pas** : aucun verbe sur un utilisateur |
@@ -1326,7 +1326,7 @@ flowchart LR
 |---|---|---|---|
 | 1 | | Jonathan ajoute un secret à l'application cible, depuis la fenêtre B (Q9.4). Entra ID l'écrit dans ses `AuditLogs`, qui vont au workspace d'audit (~5 min, mesuré le 01/12) | geste |
 | 2 | La watch lit le workspace par Lighthouse (règle `entra-credential-added-dir-tenant`) et fait une carte `identity_change`, ancrée, par le code, sans modèle (§1.2) | (lu) | là (TEN3, ID1) |
-| 3 | La carte sait son tenant : le backend `dir_tenant` de sa règle. Le plan est écrit par le code : `entra_disable_principal` sur le principal de la cible, puis l'étape de l'humain « retirer le secret » | Le lecteur de la watch lit l'application et son principal (`Application.Read.All`) | IR1ca, IR1cg |
+| 3 | La carte sait son tenant : le backend `dir_tenant` de sa règle (`context.tenant`, puis `identity_plan.tenant`, IR1ca). Le plan est écrit par le code : `entra_disable_principal` sur le principal de la cible, puis l'étape de l'humain « retirer le secret » | Le lecteur de la watch lit l'application et son principal (`Application.Read.All`) | IR1ca, IR1cg |
 | 4 | La proposition, signée par la watch (`eregion.action-queue/1`, `kind: proposal`, `plane: identity`) : le tenant de test, le principal par son `id`, le verbe, son poids, la preuve (`CorrelationId`, `EventId`). Jamais sur une cible de `never_target` | | IR1cd |
 | 5 | Un humain clique dans la console. Elle dépose une demande signée par sa clé (`eregion.identity-request/1`, `runs/console/identity/`), derrière `EREGION_IDENTITY_QUEUE`. La carte dit « en attente de l'opérateur » et la commande à taper. Le bot montre, n'agit pas | | IR1cd, IR1ce |
 | 6 | Sur le poste, l'opérateur lance `make identity-act REQUEST=<id>` (§9.13). Elle lit la demande sur Imladris par le SSH épinglé, la montre, demande le nom de la cible, signe l'empreinte de la demande et le nom tapé avec la clé de l'opérateur, et dépose l'approbation à côté de la demande (`<id>.operator.json`) | | IR1ch |
@@ -1374,7 +1374,9 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
      tenant réel, le chemin de son certificat, les `id` de `never_target` du tenant de test, le
      groupe du workspace, les clés publiques épinglées (la watch, la console, l'opérateur), et
      `EREGION_IDENTITY_QUEUE=1` ;
-   - pour la watch : l'identifiant du lecteur, le chemin de son certificat, le tenant de test ;
+   - pour la watch : l'identifiant du lecteur, le chemin de son certificat, le tenant de test, et les `id`
+     de `never_target` du tenant de test (`EREGION_DIR_TENANT_NEVER_TARGET`, IR1ca : sans elle, chaque
+     étape du plan d'une carte du tenant de test est celle de l'humain) ;
    - puis démarrer `identity` sous son profil (une cible `make`, IR1ci).
    Ce que ça ouvre : `identity` démarre, lit son contrat, s'arme ou reste passif ; la watch lit
    l'annuaire du tenant de test. Rien ne part sans une demande signée et la signature de l'opérateur.
@@ -1521,6 +1523,14 @@ Les huit questions du découpage du 01/12, et le nom. Le récapitulatif de Jonat
 | Q9.6, les fichiers du 05/11 | **gardés éteints**, jamais appliqués pour la 1.0, base pour un client ; l'équivalent s'écrit dans `infra/dir-tenant/` (recommandé) | le tableau du §9.4 ; IR1cc |
 | Q9.7, la vérification au banc | **la watch lit l'annuaire du tenant de test** (option 2) — et non le reçu suivi du journal recommandé. Une application « lecteur de la watch » (`Application.Read.All`), sa clé sur Imladris, un lecteur de l'annuaire à deux tenants | un second pont, en lecture (§9.3) ; un lot de plus, IR1cg, et un fichier de plus dans IR1cc ; en échange, la vérification est celle d'un client, prouvée dès le banc, et le plan d'une carte de test lit vraiment Graph |
 | Q9.8, la ligne de coupe | **aucune**. « Les releases sortent quand elles sont prêtes » : la 1.0 avant le 31/12 si elle est prête, en janvier sinon. Le verbe entre complet, IR1d compris | le §9.8 ; la ROADMAP |
+
+**Ce que tient la liste du tenant de test (IR1ca, relecture du 02/12).** `never_target` nomme une
+identité par l'`id` d'objet de son application, son client id ou l'`id` d'objet de son principal.
+`EREGION_DIR_TENANT_NEVER_TARGET` tient donc, pour `identity`, le lecteur de la watch et l'injecteur,
+**les trois** ; pour le compte de la fenêtre B, son `id` d'objet. Le plan ne laisse une désactivation
+à l'exécuteur que si les trois sont lus pour la cible et qu'aucun n'est listé ; un seul non lu, c'est
+une étape de l'humain, sa raison dite. Et, sur le tenant de test, l'exécuteur n'a que les verbes d'un
+principal (`entra_disable_principal`, `entra_enable_principal`).
 
 ### 9.11 Chez un client
 
