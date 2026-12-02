@@ -251,6 +251,79 @@ def test_a_next_page_outside_arm_is_never_followed(kill_script):
     assert not [c for c in az.calls if "--url" in c and "other-host" in c[c.index("--url") + 1]]
 
 
+def _kill_with_experiments_ending_on(kill_script, end):
+    """The bench's experiments listed on one page that holds none — « nothing to cancel », were it the
+    whole list —, its nextLink `end`."""
+    class OnePage(FakeAz):
+        def __call__(self, args):
+            url = args[args.index("--url") + 1] if "--url" in args else ""
+            if args[:3] == ["rest", "--method", "get"] and url.split("?")[0].endswith("/experiments"):
+                self.calls.append(args)
+                return json.dumps({"value": [], "nextLink": end})
+            return super().__call__(args)
+    failures, _, _ = _kill(kill_script, OnePage())
+    return [f for f in failures if f.startswith("cancel")]
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_an_experiments_list_that_ends_as_arm_writes_it_is_read_whole(kill_script, end):
+    assert _kill_with_experiments_ending_on(kill_script, end) == []
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_an_experiments_list_whose_end_is_no_address_fails_the_cancel(kill_script, end):
+    """PGN1 (M9170): a nextLink neither absent, null, "" nor an address — an experiment still running
+    may be on the next page: the cancel fails, never « nothing left running »."""
+    failed = _kill_with_experiments_ending_on(kill_script, end)
+    assert len(failed) == 1 and "not read whole" in failed[0]
+
+
+def _cancels(az) -> list[str]:
+    return [c[c.index("--url") + 1].split("/experiments/")[1].split("/")[0] for c in az.calls
+            if c[:3] == ["rest", "--method", "post"]]
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_what_the_first_page_lists_running_is_cut_before_its_end_fails_the_step(kill_script, end):
+    """PGN1, review 1 (M9191): a circuit breaker cuts all it read, then fails. The experiments' page 1
+    holds one running, its nextLink no address: its cancel is sent, and the step fails all the same."""
+    class Cut(FakeAz):
+        def __call__(self, args):
+            url = args[args.index("--url") + 1] if "--url" in args else ""
+            if args[:3] == ["rest", "--method", "get"] and url.split("?")[0].endswith("/experiments"):
+                self.calls.append(args)
+                return json.dumps({"value": [_experiment("exp-run")], "nextLink": end})
+            return super().__call__(args)
+    az = Cut(experiments={"exp-run": ["Running"]})
+    failures, inflight, _ = _kill(kill_script, az)
+    assert _cancels(az) == ["exp-run"] and az.experiments["exp-run"] == ["Cancelled"]
+    failed = [f for f in failures if f.startswith("cancel")]
+    assert len(failed) == 1 and "not read whole" in failed[0]
+    assert any(line.startswith("chaos exp-run: cancelled") for line in inflight)
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_executions_not_read_whole_are_said_every_experiment_cut_then_the_step_fails(kill_script, end):
+    """PGN1, review 1 (M9192, M9193): an experiment whose executions end on no address — what was read
+    of them, running, is cut; the next experiment is read and cut all the same; the experiment is said
+    (« check it in the portal ») and the step fails once every experiment is seen."""
+    class Odd(FakeAz):
+        def __call__(self, args):
+            url = args[args.index("--url") + 1] if "--url" in args else ""
+            path = url.split("?")[0]
+            if args[:3] == ["rest", "--method", "get"] and path.endswith("/exp-a/executions"):
+                self.calls.append(args)
+                return json.dumps({"value": [{"properties": {"status": s}} for s in self.experiments["exp-a"]],
+                                   "nextLink": end})
+            return super().__call__(args)
+    az = Odd(experiments={"exp-a": ["Running"], "exp-b": ["Running"]})
+    failures, inflight, _ = _kill(kill_script, az)
+    assert _cancels(az) == ["exp-a", "exp-b"]
+    failed = [f for f in failures if f.startswith("cancel")]
+    assert len(failed) == 1 and "not read whole" in failed[0]
+    assert "chaos exp-a: executions not read whole — check it in the portal" in inflight
+
+
 def test_the_cancel_comes_after_the_revocation(kill_script):
     az = FakeAz(experiments={"exp-vm-shutdown": ["Running"]})
     _kill(kill_script, az)

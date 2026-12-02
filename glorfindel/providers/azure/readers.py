@@ -7,6 +7,7 @@ from __future__ import annotations
 import ipaddress
 import os
 
+from eregion_core.next_link import next_link
 from glorfindel.providers.azure.network import _no_nsg_failure
 from glorfindel.providers.azure.nsg import _shadowing_rules
 from glorfindel.providers.azure.public_ips import read_public_ips
@@ -138,7 +139,7 @@ class ReadersMixin:
                         return {"ok": False, "error": f"{scope_rg}: HTTP {r.status_code} {r.text[:200]}"}
                     body = r.json()
                     perms += body.get("value") or []
-                    url, params = body.get("nextLink"), None
+                    url, params = next_link(body), None   # PGN1: a malformed end, not read whole
 
                 def allowed(action: str) -> bool:
                     a = action.lower()

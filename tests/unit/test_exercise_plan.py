@@ -176,6 +176,32 @@ def test_the_bench_vms_are_read_page_after_page_in_the_benchs_groups_only():
     assert not any("rg-prod" in c for c in calls)           # a group outside the bench: never read
 
 
+def _bench_vms_on_one_page(end):
+    """The bench's VMs, each listing on one page that names them all, the VMs' page ending on `end`."""
+    from eregion_core.inscription import ARM, TagEnrollment
+    vm = "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/vm-a"
+    pages = {
+        f"{ARM}/subscriptions/s/resourcegroups": {"value": [{"name": "rg-celebrimbor", "tags": {}}]},
+        f"{ARM}/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines": {
+            "value": [{"id": vm, "name": "vm-a"}], "nextLink": end},
+    }
+    return TagEnrollment(credential=_Cred(), get=lambda url, **k: _Resp(pages[url])).vms("s")
+
+
+def test_the_bench_vms_whose_list_ends_as_arm_writes_it_are_read():
+    for end in (None, ""):
+        assert [v["name"] for v in _bench_vms_on_one_page(end)] == ["vm-a"]
+
+
+def test_the_bench_vms_whose_list_ends_on_no_address_are_unreadable():
+    """PGN1 (M9167): a nextLink neither absent, null, "" nor an address — [], {}, false, 0, true, 1 —
+    is a list not read whole: the targets unreadable, never the first page for the bench."""
+    import pytest
+    for end in ([], {}, False, 0, True, 1):
+        with pytest.raises(RuntimeError, match="not read whole"):
+            _bench_vms_on_one_page(end)
+
+
 def test_the_bench_vms_unreadable_raise_never_an_empty_bench():
     import pytest
     from eregion_core.inscription import TagEnrollment
