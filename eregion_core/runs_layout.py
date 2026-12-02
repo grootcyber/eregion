@@ -17,6 +17,10 @@ by those who read it (docs/fichiers-cles.md, « runs/ — qui écrit, qui lit, q
   key under the restore's own domain, for the restore executor (never the watch);
 - ``runs/restore/`` — the restore executor (FS1g): its receipts of those requests and its status,
   signed by its own key;
+- ``runs/console/identity/`` — IR1ci: the console's requests for the identity executor (IR1cd), and the
+  operator's signatures beside them (IR1ch), read-only to the executor;
+- ``runs/identity/`` — the identity executor (IR1ci, its code IR1cf): its receipts and its status,
+  signed by its own key;
 - ``runs/annatar/`` — Annatar: ``*_signals.jsonl``, ``<run_id>.json``, ``exercises/``,
   ``campaigns/``, ``model_spend/`` (PRT3b: its planner's calls, eregion_core/model_spend.py);
 - ``runs/gothmog/`` — Gothmog: ``*_signals.jsonl``, ``<run_id>.json``, ``exercises/``;
@@ -59,7 +63,11 @@ GLORFINDEL, CONSOLE, ANNATAR, GOTHMOG, ORODRUIN = "glorfindel", "console", "anna
 VERDICTS = "verdicts"   # written by the watch, read-only to the red (SEC18)
 BOT = "bot"             # FS1b: the bot's requests of the action queue — a writer of its own
 RESTORE = "restore"     # FS1g: the restore executor's receipts and its status — a writer of its own
-WRITERS = (GLORFINDEL, CONSOLE, ANNATAR, GOTHMOG, ORODRUIN, VERDICTS, BOT, RESTORE)
+IDENTITY = "identity"   # IR1ci: the identity executor's receipts and its status — a writer of its own
+WRITERS = (GLORFINDEL, CONSOLE, ANNATAR, GOTHMOG, ORODRUIN, VERDICTS, BOT, RESTORE, IDENTITY)
+# The executors' requests, in a hand's directory under the executor's name (FS1g, IR1ci): a subdirectory
+# of that hand's, never the executor's own directory.
+EXECUTORS = (RESTORE, IDENTITY)
 # FS1c: the directories of an operator's hand — the console's (and the CLI's), the bot's: each
 # writes its own manual_actions.jsonl, and the feed, the indicators and the containment read both.
 HANDS = (CONSOLE, BOT)
@@ -82,19 +90,22 @@ _FILES = {
     VERDICTS: ("heartbeat.json",),
     BOT: ("manual_actions.jsonl",),
     RESTORE: ("*.json",),
+    IDENTITY: ("*.json",),
 }
 # FS1b: ``queue/`` — a service's requests of the action queue (console, bot), the watch's receipts
 # and its status (glorfindel).
 _DIRS = {
     GLORFINDEL: ("campaigns", "exercises", "orodruin", "queue", "network", "config",   # network/: SEC2b, the client's
                  "model_calls"),                 # model_calls/: PRT3b, the watches' journal of their calls
-    CONSOLE: ("queue", "restore"),     # restore/: FS1g, its requests for the restore executor
+    CONSOLE: ("queue", "restore",      # restore/: FS1g, its requests for the restore executor
+              "identity"),             # identity/: IR1ci, its requests for the identity executor
     ANNATAR: ("campaigns", "exercises", "model_spend"),   # model_spend/: PRT3b, its planner's calls
     GOTHMOG: ("exercises",),
     ORODRUIN: ("requests", "drills"),
     VERDICTS: ("detections",),
     BOT: ("queue", "restore"),
     RESTORE: (),
+    IDENTITY: (),
 }
 # The analysis' files of a campaign: in the watch's directory, whoever wrote the campaign.
 ANALYSIS_FILES = ("report.md", "report.error", ".report.lock", "triage.md", "triage.json",
@@ -133,7 +144,8 @@ def writer_of(path) -> str:
     """The writer whose directory holds ``path`` (``runs/annatar/x.json`` → ``annatar``), or ""
     when it is in none: the innermost directory named after a writer — but a campaign's id
     (``campaigns/<id>``), the watch's copy of Orodruin's statuses (``glorfindel/orodruin``) and a
-    service's restore requests (``console/restore``, ``bot/restore``, FS1g) are not writers' directories."""
+    service's requests for an executor (``console/restore``, ``bot/restore``, FS1g; ``console/identity``,
+    IR1ci) are not writers' directories."""
     parts = Path(path).parts
     for i in range(len(parts) - 2, -1, -1):
         if parts[i] not in WRITERS:
@@ -141,7 +153,7 @@ def writer_of(path) -> str:
         before = parts[i - 1] if i else ""
         if before == "campaigns" or (parts[i] == ORODRUIN and before == GLORFINDEL):
             continue
-        if parts[i] == RESTORE and before in HANDS:
+        if parts[i] in EXECUTORS and before in HANDS:
             continue
         return parts[i]
     return ""

@@ -587,6 +587,12 @@ NEEDED = {
     # the bot's allowed users, the vault.
     "restore": {"AZURE_SUBSCRIPTION_ID", "EREGION_RESTORE_QUEUE", "GLORFINDEL_BACKUP_VAULT", "EREGION_QUEUE_KEYS",
                 "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES"},
+    # IR1ci: the identity executor — its switch, its two tenants compared, the test tenant's subscription
+    # and audit group, its application and certificate, the never_target lists, the pinned public keys.
+    "identity": {"EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID",
+                 "EREGION_IDENTITY_SUBSCRIPTION_ID", "EREGION_IDENTITY_RG", "EREGION_IDENTITY_EXECUTOR_CLIENT_ID",
+                 "EREGION_IDENTITY_EXECUTOR_CERTIFICATE", "EREGION_DIR_TENANT_NEVER_TARGET",
+                 "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS"},
 }
 _SECRET_WORDS = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|WEBHOOK|SAS", re.I)
 
@@ -606,7 +612,7 @@ def _compose_env() -> dict[str, dict[str, str]]:
 
 def test_each_container_receives_only_its_secrets():
     env = _compose_env()
-    assert set(env) == {"watch", "bot", "war-room", "annatar", "gothmog", "restore"}
+    assert set(env) == {"watch", "bot", "war-room", "annatar", "gothmog", "restore", "identity"}
     for secret, owners in SECRETS.items():
         assert {s for s, e in env.items() if secret in e} == owners, secret
     # A new secret-looking variable must be placed above, never handed to every container.
@@ -615,8 +621,9 @@ def test_each_container_receives_only_its_secrets():
     # EREGION_WATCH_KEY: the watch's PUBLIC key, pinned by the injectors and the console (SEC19).
     # EREGION_QUEUE_KEYS: the console's and the bot's PUBLIC keys, pinned by the watch alone (FS1b).
     assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS"}, unplaced
-    # FS1g: the restore executor pins them too — its own copy, for its own queue.
-    assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore"}
+    # FS1g: the restore executor pins them too — its own copy, for its own queue; IR1ci: the identity
+    # executor, the console's key for its requests.
+    assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore", "identity"}
     for service, needed in NEEDED.items():
         assert needed - set(env[service]) == set(), service
     # No container takes the whole .env: env_file would hand it every secret.
@@ -668,16 +675,24 @@ OPERATOR_OID = "00000000-0000-0000-0000-0000000000a1"
 ORODRUIN_OID, H0_OID = "00000000-0000-0000-0000-0000000000b1", "00000000-0000-0000-0000-0000000000b2"
 EXECUTOR_OID, EXECUTOR_APP = "00000000-0000-0000-0000-0000000000c1", "00000000-0000-0000-0000-0000000000c2"
 STRANGER = "00000000-0000-0000-0000-0000000000d1"
+DIR_OID = "00000000-0000-0000-0000-0000000000e1"    # IR1ci: an identity of the test tenant
 NEVER_TARGET_ENV = {
     "EREGION_OPERATOR_OBJECT_ID": OPERATOR_OID,
     "EREGION_PROTECTED_IDENTITIES": f"{ORODRUIN_OID},{H0_OID},{EXECUTOR_OID}",
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": EXECUTOR_APP,
+    "EREGION_DIR_TENANT_NEVER_TARGET": DIR_OID,
 }
+# Empty as long as the identity executor is not applied in the test tenant: information, never a warning.
+QUIET = {"EREGION_IDENTITY_EXECUTOR_CLIENT_ID", "EREGION_DIR_TENANT_NEVER_TARGET"}
 NEVER_TARGET_SOURCES = {
     "EREGION_OPERATOR_OBJECT_ID": "terraform -chdir=infra/orodruin output -raw operator_object_id",
     "EREGION_PROTECTED_IDENTITIES": "terraform -chdir=infra/orodruin output -raw protected_identities",
+    # IR1ci: the executor's application in the test tenant, an output of infra/dir-tenant (window B).
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID":
-        "terraform -chdir=infra/glorfindel-host output -raw identity_executor_client_id",
+        "terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_client_id",
+    # IR1ca, IR1ci: the test tenant's own list.
+    "EREGION_DIR_TENANT_NEVER_TARGET":
+        "terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target",
 }
 
 
@@ -688,12 +703,13 @@ def _never_target_env(monkeypatch):
 
 def test_the_never_target_list_reaches_the_watch_alone():
     """M4200–M4203: the watch receives each variable of the list, filled from its own name — and
-    no other service: neither the console nor the bot reads it, and the injectors have theirs on
-    Orodruin (orodruin.env)."""
+    no other service but the identity executor, which judges what it owns against the same list
+    (IR1ci): neither the console nor the bot reads it, and the injectors have theirs on Orodruin
+    (orodruin.env). IR1ci: the test tenant's list too (EREGION_DIR_TENANT_NEVER_TARGET, IR1ca)."""
     env = _compose_env()
     for name in NEVER_TARGET_ENV:
-        assert {s for s, e in env.items() if name in e} == {"watch"}, name
-        assert env["watch"][name] == f"${{{name}:-}}", name
+        assert {s for s, e in env.items() if name in e} == {"watch", "identity"}, name
+        assert env["watch"][name] == env["identity"][name] == f"${{{name}:-}}", name
 
 
 def test_host_env_carries_the_never_target_list_readable_to_the_watch():
@@ -743,11 +759,16 @@ def test_host_env_says_a_missing_never_target_variable_and_still_writes(tmp_path
     ("".join(f'{k}="{v}"\n' for k, v in NEVER_TARGET_ENV.items()), set()),
     # The executor not enabled: its client id empty, said alone.
     (f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
-     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID=\n", {"EREGION_IDENTITY_EXECUTOR_CLIENT_ID"}),
+     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID=\nEREGION_DIR_TENANT_NEVER_TARGET={DIR_OID}\n",
+     {"EREGION_IDENTITY_EXECUTOR_CLIENT_ID"}),
+    # IR1ci: the test tenant's list empty (identity not applied there yet), said alone, as information.
+    (f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
+     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n", {"EREGION_DIR_TENANT_NEVER_TARGET"}),
     # A value that is only a comment, which compose keeps as « # … »: no id, said empty.
     (f"EREGION_OPERATOR_OBJECT_ID=   # à remplir\nEREGION_PROTECTED_IDENTITIES={H0_OID}\n"
-     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n", {"EREGION_OPERATOR_OBJECT_ID"}),
-], ids=["none", "all", "quoted", "no-executor", "a-comment"])
+     f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\nEREGION_DIR_TENANT_NEVER_TARGET={DIR_OID}\n",
+     {"EREGION_OPERATOR_OBJECT_ID"}),
+], ids=["none", "all", "quoted", "no-executor", "no-test-tenant-list", "a-comment"])
 def test_check_says_a_missing_never_target_variable_without_refusing(tmp_path, capsys, lines, said):
     """M4205, M4206, M4209: `--check` (make imladris-push) says each variable of the list
     the watch would receive empty, with its Terraform output — and never refuses: an unreadable
@@ -757,10 +778,11 @@ def test_check_says_a_missing_never_target_variable_without_refusing(tmp_path, c
     assert host_env.check(str(path)) == 0
     err = capsys.readouterr().err
     assert {name for name in NEVER_TARGET_ENV if f"{name} is empty" in err} == said
-    # The executor's client id empty (not enabled: nothing to do) is information, not a warning.
-    executor = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"
-    assert err.count("⚠") == len(said - {executor})       # nothing else said: no typo seen
-    assert (f"ℹ {executor} is empty" in err) is (executor in said)
+    # The executor's client id empty (not enabled: nothing to do) is information, not a warning; the
+    # test tenant's list too (IR1ci).
+    assert err.count("⚠") == len(said - QUIET)       # nothing else said: no typo seen
+    for name in QUIET:
+        assert (f"ℹ {name} is empty" in err) is (name in said), name
     for name in said:
         assert NEVER_TARGET_SOURCES[name] in err, name
     assert "fake-" not in err

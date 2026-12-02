@@ -306,6 +306,8 @@ WRITES = {   # SEC18: of runs/, each writer's own directory only (tests/unit/tes
     "gothmog": {"/app/runs/gothmog", "/app/runs/orodruin"},
     # FS1g: its receipts, the restore's job and claim, its key and register.
     "restore": {"/app/runs/restore", "/root/.glorfindel", "/root/.eregion/restore-executor"},
+    # IR1ci: its receipts, its key, its register and the state kept for the return (tests/unit/test_identity_place.py).
+    "identity": {"/app/runs/identity", "/root/.eregion/identity"},
 }
 
 
