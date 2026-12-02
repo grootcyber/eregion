@@ -4,16 +4,13 @@ No call to GitHub: a fake `gh` answers from the test's world (a run, its jobs, t
 open issues) and records every call. The logs are written as the API gives them (a timestamp before each line,
 a step begun by its group), with the lines the run really writes: the seed said by tests/unit/hypothesis_seed.py,
 the watchdog's words (tests/unit/invariant_watchdog.py), pytest's short summary, GitHub's line for a step cut.
-And the patch for Jonathan (docs/patches/NGT1-invariants-issues.patch): it applies, or is applied; the job it
-adds holds the rules of tests/unit/test_workflows.py; CODEOWNERS, patched, owns what that job runs.
+And the workflow as Jonathan pushed it (NGT1b, PR #1476): invariants.yml's `issues` job holds the rules of
+tests/unit/test_workflows.py; CODEOWNERS owns what that job runs.
 """
 from __future__ import annotations
 
 import importlib.util
 import json
-import re
-import shutil
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,7 +21,6 @@ import yaml
 from .hypothesis_seed import said
 
 ROOT = Path(__file__).resolve().parents[2]
-PATCH = ROOT / "docs" / "patches" / "NGT1-invariants-issues.patch"
 SLUG = "owner/repo"
 NOW = datetime(2026, 11, 29, 5, 30, tzinfo=timezone.utc)
 SHA = "ab" * 20
@@ -491,52 +487,34 @@ def test_the_repository_must_be_said(world):
     assert world.calls == []
 
 
-# ── The patch for Jonathan ─────────────────────────────────────────────────────────────────────────
+# ── The workflow, applied (NGT1b) ──────────────────────────────────────────────────────────────────────
+# Jonathan pushed the `issues` job and the script's CODEOWNERS line himself (PR #1476): the tests read them as
+# they are, no longer a patch applied to a copy.
 
-PATCHED = (".github/workflows/invariants.yml", ".github/CODEOWNERS")
-
-
-def test_the_patch_applies_or_is_applied_and_touches_the_workflow_and_codeowners_only():
-    text = PATCH.read_text(encoding="utf-8")
-    assert re.findall(r"^diff --git a/(\S+) b/", text, re.M) == list(PATCHED)
-    only = [f"--include={p}" for p in PATCHED]
-    forward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", *only, str(PATCH)], capture_output=True)
-    backward = subprocess.run(["git", "-C", str(ROOT), "apply", "--check", "-R", *only, str(PATCH)],
-                              capture_output=True)
-    assert forward.returncode == 0 or backward.returncode == 0, (forward.stderr, backward.stderr)
+WORKFLOW = ROOT / ".github" / "workflows" / "invariants.yml"
+CODEOWNERS = ROOT / ".github" / "CODEOWNERS"
 
 
-def _patched(tmp_path: Path) -> Path:
-    """A copy of the two files, the patch applied to it (unless the tree already holds it)."""
-    for rel in PATCHED:
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(ROOT / rel, tmp_path / rel)
-    applied = subprocess.run(["git", "apply", "--check", "-R", str(PATCH)], cwd=tmp_path, capture_output=True)
-    if applied.returncode != 0:
-        subprocess.run(["git", "apply", str(PATCH)], cwd=tmp_path, check=True, capture_output=True)
-    return tmp_path
-
-
-def test_the_patched_job_holds_the_rules_of_the_workflows(tmp_path):
+def test_the_workflow_holds_its_issues_job_in_the_rules_of_the_workflows():
     from . import test_workflows as tw
-    root = _patched(tmp_path)
-    path = root / PATCHED[0]
-    doc = tw._load(path)
+    doc = tw._load(WORKFLOW)
+    assert set(doc["jobs"]) == {"invariants", "issues"}
     tw.check_invariant_issues(doc)
     assert [s["run"] for s in tw._steps(doc) if tw._chosen(str(s.get("run") or ""))] == []
     assert {("invariants.yml", a) for a in tw._actions(doc) if not tw.PINNED.match(a)} <= tw.TAGGED_WITHOUT_SECRETS
-    # the machines' job is left as it was: its steps, its bound, the database saved after both
-    assert doc["jobs"]["invariants"] == tw._load(ROOT / PATCHED[0])["jobs"]["invariants"]
+    # the machines' job keeps the workflow's `contents: read`, and never runs the script
+    machines = doc["jobs"]["invariants"]
+    assert "permissions" not in machines
+    assert not any(tw.NIGHTLY_SCRIPT in str(s.get("run") or "") for s in machines["steps"])
 
 
-def test_the_patched_codeowners_owns_what_the_job_runs(tmp_path):
+def test_the_codeowners_owns_what_the_job_runs():
     from . import test_codeowners as tc
-    root = _patched(tmp_path)
-    doc = yaml.safe_load((root / PATCHED[0]).read_text(encoding="utf-8"))
+    doc = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     job = doc["jobs"]["issues"]
     assert tc.credential(doc, job)
     ran = tc.closure(ROOT, tc.job_files(ROOT, job))
     assert "scripts/nightly_invariants.py" in ran
-    lines = [pattern for pattern, _ in tc.owned_lines(root / PATCHED[1])]
+    lines = [pattern for pattern, _ in tc.owned_lines(CODEOWNERS)]
     assert [rel for rel in ran if not any(tc.covers(p, rel) for p in lines)] == []
     assert tc.shadows(ROOT, "scripts/nightly_invariants.py") == []

@@ -16,6 +16,10 @@ name: Invariants (deep)
 # own `ci` profile would replay one set of sequences night after night), is said at the end of
 # its step and in the job's summary; a dispatch given it (`seed`) replays the machine whose seed it
 # is, at its `examples`, after the database restored (the other machine runs on it too). A schedule would draw without the variable too: written, it no longer hangs on the event.
+# NGT1 (#1310): once both machines ended, the `issues` job reads the night's jobs and their logs
+# (scripts/nightly_invariants.py): a counterexample opens one issue per invariant and class, or
+# comments the open one, with its seed, its replay and the run's link; the week's reds by class go to
+# the job's summary. It writes only on a schedule: a dispatch reads and says (`--dry-run`).
 on:
   schedule:
     - cron: "17 3 * * *"
@@ -99,3 +103,32 @@ jobs:
         with:
           path: .hypothesis-invariants
           key: invariants-db-${{ github.run_id }}
+
+  # NGT1 (#1310): each counterexample of the night, its issue; the week's reds by class. After both
+  # machines, whatever their outcome; the token reads the run's logs and writes issues, nothing else.
+  # The script writes only what it checked the shape of, never the log's free text.
+  issues:
+    name: a counterexample of the night, an issue
+    needs: invariants
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Each counterexample, its issue opened or the open one commented; the week's reds by class
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set --
+          if [ "$EVENT" != "schedule" ]; then set -- --dry-run; fi
+          python3 scripts/nightly_invariants.py issues --run-id "$RUN_ID" --summary "$GITHUB_STEP_SUMMARY" "$@"

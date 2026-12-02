@@ -4376,6 +4376,16 @@ briques:
     issue: 1310
     doc: docs/operations.md
 
+  - id: s-nuit-issue-job
+    composant: socle
+    poste: s-prouver
+    nom: "The nightly invariants run their issues job, pushed by Jonathan: its token has its line in the identity register, and the tests read the workflow as it is, the applied patch removed"
+    etat: main
+    release: "0.7"
+    lots: [NGT1b]
+    issue: 1310
+    doc: docs/operations.md
+
   - id: s-macos-modele
     composant: socle
     poste: s-prouver

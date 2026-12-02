@@ -63,6 +63,9 @@
 /scripts/pip_audit_issues.py            @grootcyber
 /requirements/audit.txt                 @grootcyber
 /requirements/audit-accepted.json       @grootcyber
+# invariants.yml: its `issues` job, issues: write — the script that writes a night's counterexample on
+# an issue (NGT1, #1310).
+/scripts/nightly_invariants.py          @grootcyber
 
 # canary-azurerm.yml: the canary's OIDC token (Network Contributor on its group).
 /infra/canary/                          @grootcyber
