@@ -1613,6 +1613,19 @@
    "doc": "docs/design/file-actions-signee.md"
   },
   {
+   "id": "g-executeur-certificat",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The restore executor's identity by certificate built by the name the Azure SDK has, proved by the real SDK offline; a test may replace a name of a provider's SDK, never create one; mutants M9209-M9212 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CERT1"
+   ],
+   "issue": 1513,
+   "doc": "docs/design/file-actions-signee.md"
+  },
+  {
    "id": "g-identite-volee",
    "composant": "glorfindel",
    "poste": "g-agir",

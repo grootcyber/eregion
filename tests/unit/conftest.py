@@ -1,5 +1,7 @@
+import importlib
 import importlib.util
 import os
+import types
 
 import pytest
 
@@ -172,6 +174,40 @@ def fake_anthropic_key(monkeypatch):
     # `fixed`, today's enquiry and decision; a test that wants the loop sets it.
     for name in ("GLORFINDEL_ENQUIRY", "GLORFINDEL_ENQUIRY_T_S", "GLORFINDEL_ENQUIRY_N", "GLORFINDEL_ENQUIRY_LEARNED"):
         monkeypatch.delenv(name, raising=False)
+
+
+# CERT1 (#1513): a test replaces a name of a provider's SDK, never creates one. `raising=False` on
+# azure.identity once created a ClientCertificateCredential the SDK has never had — the code imported
+# it, the test passed, the executor's identity by certificate could not be built.
+SDK_PACKAGES = ("azure", "msal", "boto3", "botocore", "google", "googleapiclient")
+
+
+def created_on_the_sdk(target, name) -> str | None:
+    """The `module.name` of an SDK a monkeypatch.setattr would create instead of replacing, or None."""
+    if isinstance(target, str):                         # setattr("azure.identity.Name", value)
+        path, _, name = target.rpartition(".")
+        try:
+            target = importlib.import_module(path)
+        except ImportError:
+            return None
+    if (isinstance(target, types.ModuleType) and target.__name__.split(".")[0] in SDK_PACKAGES
+            and isinstance(name, str) and not hasattr(target, name)):
+        return f"{target.__name__}.{name}"
+    return None
+
+
+@pytest.fixture(autouse=True)
+def sdk_names_replaced_never_created(monkeypatch):
+    """CERT1: `monkeypatch.setattr` refuses a name an SDK's module does not have — raising=False or not."""
+    setattr_ = monkeypatch.setattr
+
+    def guarded(target, name, *args, **kwargs):
+        created = created_on_the_sdk(target, name)
+        if created:
+            raise AttributeError(f"{created} does not exist in the SDK: a test replaces a name, never creates "
+                                 "one (CERT1)")
+        return setattr_(target, name, *args, **kwargs)
+    monkeypatch.setattr = guarded                       # this test's monkeypatch alone
 
 
 # MSK2 (#762): what would post for real if the developer's shell (direnv) exported it — Glorfindel's

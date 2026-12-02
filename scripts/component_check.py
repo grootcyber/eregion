@@ -140,7 +140,7 @@ TOGETHER = (
     "test_workflows.py", "test_codeowners.py", "test_license.py", "test_readme.py", "test_image_check.py", "test_release.py", "test_published_image.py",
     "test_host_ssh.py", "test_host_client_rules.py", "test_azure_roles.py", "test_stratus_guardrails.py", "test_stratus_guard.py", "test_dir_tenant_guardrails.py", "test_orodruin_dir_cert.py", "test_identity_place.py", "test_token_point.py", "test_identity_map.py", "test_agent_token.py", "test_review_verdict.py", "test_night_guard.py", "test_night_unit.py", "test_nightly_invariants.py",
     "test_mutant_anchors.py", "test_mutation_shards.py", "test_mutation_night.py", "test_hypothesis_seed.py", "test_invariant_watchdog.py", "test_doctor.py", "test_doc_anchors.py",
-    "test_host_name.py", "test_home_sandbox.py", "test_store_guard.py",
+    "test_host_name.py", "test_home_sandbox.py", "test_store_guard.py", "test_sdk_names.py",
 )
 
 # Modules of a component that exist to meet another one: each is imported only by a command
