@@ -202,6 +202,8 @@ def test_the_harness_loads_each_lot_s_file_its_tests_and_never_another_s(tmp_pat
     (tmp_path / "scripts" / "mutants").mkdir(parents=True)
     copy = tmp_path / "scripts" / "mutation_check.py"
     copy.write_text(HARNESS.read_text())
+    # the control floor's rules, which the harness loads from beside it (CTL1)
+    (tmp_path / "scripts" / "control_floor.py").write_text((HARNESS.parent / "control_floor.py").read_text())
     (tmp_path / "scripts" / "mutants" / "LA.py").write_text(_LOT_A)
     (tmp_path / "scripts" / "mutants" / "LF.py").write_text(
         'MUTANTS = [("M9005", "a file renamed", "f.md", RENAME, "g.md")]\n'

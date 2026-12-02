@@ -1,0 +1,60 @@
+{
+ "about": "CTL1 (#1516): the control set's floor and its survivors (scripts/control_floor.py). The floor: the control mutants caught in every round of every measure that raised it, their count, the lowest budget of those measures, the seeds of their shards; written by `python scripts/mutation_check.py --raise-control-floor DIR…` only, never lowered. A floor mutant caught in no round at that budget or above makes the release gate and the night red. The survivors: every other control mutant, its reason written and reviewed by hand, opening with DRAW, BLIND or TO UNDERSTAND. Raised on 02/12 from 7 measures: the four nights run from 28/11 to 01/12 (1 000 sequences) and the three release gates of 0.7.3 on 02/12 (500 sequences), two rounds each.",
+ "floor": {
+  "examples": 500,
+  "rounds": 2,
+  "caught": 16,
+  "mutants": [
+   "C01",
+   "C02",
+   "C04",
+   "C11",
+   "C12",
+   "C13",
+   "C14",
+   "C16",
+   "M631",
+   "M632",
+   "M634",
+   "M635",
+   "M637",
+   "M639",
+   "M642",
+   "M645"
+  ],
+  "seeds": [
+   144700772,
+   156318490,
+   230400326,
+   345287058,
+   413909286,
+   427788667,
+   519954210,
+   610054091,
+   747346074,
+   822880159,
+   839893364,
+   913862251,
+   930786440,
+   937286277
+  ]
+ },
+ "survivors": {
+  "C03": "DRAW: of the 7 measures that raised the floor, caught in every round in 3, in one round of two in 3, in none in 1 (the night of 30/11): the draws reach the sequence that catches it at times.",
+  "C05": "DRAW: of the 7 measures that raised the floor, caught in every round in 3, in one round of two in 1, in none in 3; at the edge of the draw since MC1 (3 rounds in 4, docs/design/preuves.md).",
+  "C06": "DRAW: of the 7 measures that raised the floor, caught in every round in 4, in one round of two in 3.",
+  "C07": "DRAW: of the 7 measures that raised the floor, caught in one round of two in 4; in the other 3, by the frozen sequences only (FIXED-ONLY): the draws reach it at times, never in both rounds.",
+  "C08": "DRAW: of the 7 measures that raised the floor, caught in every round in 4, in one round of two in 1, in none in 2.",
+  "C09": "DRAW: of the 7 measures that raised the floor, caught in every round in 6, in one round of two in 1 (the gate of 02/12, 00:52).",
+  "C10": "BLIND: the mutant makes the reassertion always say a vanished block (a card) and never put it back; L1 holds « put back, or said » (tests/unit/test_invariants.py), so no drawn sequence breaks a property. Caught by the frozen sequences only (FIXED-ONLY) in each of the 7 measures that raised the floor.",
+  "C15": "DRAW: of the 7 measures that raised the floor, caught in every round in 5; by the frozen sequences only in the two gates after INV3 (#1468). Not INV3: replayed on CTL1's tree with the seed of the gate that caught it before INV3 (144700772, 500 sequences, two rounds), caught in both rounds.",
+  "M630": "DRAW: of the 7 measures that raised the floor, caught in every round in 5, in one round of two in 2.",
+  "M633": "BLIND: the AWS machine plays no one changing an ENI between Glorfindel's read and its write (MC1's measure, docs/design/preuves.md); caught in no round in any of the 7 measures that raised the floor.",
+  "M636": "BLIND: nothing false is said — the read back (M601) says « partial » — and no property demands that a possible block be put (MC1's measure, docs/design/preuves.md); caught in no round in any of the 7 measures that raised the floor.",
+  "M638": "DRAW: of the 7 measures that raised the floor, caught in every round in 6, in one round of two in 1.",
+  "M640": "BLIND: the AWS machine never slips a customer's allow before the block on a port the probes read (MC1's measure, docs/design/preuves.md); caught in no round in any of the 7 measures that raised the floor.",
+  "M641": "BLIND: the AWS machine never adds a group to an ENI in quarantine (MC1's measure, docs/design/preuves.md); caught in no round in any of the 7 measures that raised the floor.",
+  "M643": "DRAW: of the 7 measures that raised the floor, caught in every round in 4, in one round of two in 1, in none in the two gates after INV3 (#1468). Not INV3: replayed on CTL1's tree with the seed of the gate that caught it before INV3 (427788667, 500 sequences, two rounds), caught in both rounds.",
+  "M644": "BLIND: the AWS machine has no customer's group bearing the quarantine's name (a unit test covers it; MC1's measure, docs/design/preuves.md); caught in no round in any of the 7 measures that raised the floor."
+ }
+}
