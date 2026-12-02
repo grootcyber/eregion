@@ -1015,6 +1015,7 @@ async def config() -> dict:
             )
             from glorfindel.lateral import origin_counts
             from glorfindel.corroboration import counts_of as corroboration_counts
+            from glorfindel import dedicated_backends
             cfg = load_config(rules_path, glorfindel_cfg=glorfindel_cfg)
             status = _load_status()
             detection_is_inert = detection_inert(cfg.rules)
@@ -1051,6 +1052,9 @@ async def config() -> dict:
                     "type": b.type,
                     "reachable": reachable,
                     "last_error": backend_error,
+                    # SKY12 (#1456): a dedicated backend (TEN3: another tenant's directory) — its identity cards on a
+                    # tile of their own, never the watch's « Entra ID — identities ».
+                    "dedicated": dedicated_backends.is_dedicated(b.name),
                 })
 
             # Action backends (RSV, storage...) from glorfindel-config.yaml

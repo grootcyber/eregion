@@ -236,7 +236,7 @@ const doc = { activeElement: { dataset: { grp: 'rg', view: 'table', row: 'r1' } 
               getElementById: id => ({ 'incidents-list': list, 'topo-graph': graph, 'topo-body': body }[id] || null) };
 let view = 'table';
 let _configMode = false, _cfgData = {}, _state = { resources: [], escalations: [], restores: [], discovered_assets: [] };
-let _escById, _rulesCache, _coverageCache, _nsgGlowCache, _tiles, _cardVmNames;
+let _escById, _rulesCache, _coverageCache, _nsgGlowCache, _tiles, _cardVmNames, _toJudge = [];   // SKY12: To judge's cards
 const _collapsedVms = new Set(), _expandedVms = new Set();
 const _tileMap = () => new Map(), _isOor = () => false, _onTile = () => false, _infraView = () => view;
 const _settleTable = () => {}, _renderSky = () => {}, _renderModules = () => '', _groupBar = () => '', _renderAgentNode = () => '';

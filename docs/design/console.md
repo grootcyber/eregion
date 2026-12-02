@@ -84,6 +84,9 @@ tourne.
 | Les fils du ciel (SKY11, #1435, 01/12, sur maquette) | **d'un seul arc** : un fil tourne et s'éloigne d'un même geste, jamais plus près du centre que ses deux bouts ; depuis l'anneau de Glorfindel, il sort d'abord | sortir jusqu'à son orbite, la suivre, rentrer (le « S » d'avant, « un effet un poil bizarre ») |
 | Le NSG et son satellite (SKY13, #1483, 02/12, sur maquette) | **le NSG est son satellite** : la tuile d'un NSG (une carte posée sur le NSG) que l'inventaire connaît — il gouverne une VM, à portée — ne fait plus une planète à côté de son satellite de PROTECT, dans les trois vues ; le satellite dit la carte **dans son cœur**, dans le code de tout corps (bleu un verdict attend, violet une autre carte, sa couleur de module au calme), son anneau reste jaune, et sa ligne compte les cartes à juger du NSG (« 2 VMs · the NSG: 4 to judge ») ; un clic sur lui, quand une carte attend, épingle le NSG ; un NSG inconnu de l'inventaire ou hors de portée garde sa planète | un halo bleu autour du satellite ; les mots seuls ; la planète à côté (avant : écrit par SKY1, jamais décidé) |
 | Le fil d'une carte sur un NSG (SKY13, #1483, 02/12, sur maquette) | **vers le satellite aussi** : il va à ce dont parle la carte, comme le fil d'une carte de groupe va au soleil ; les VM que le NSG couvre gardent le leur (la même carte, AL1c) | vers les VM seules (une carte qui ne nomme aucune VM n'aurait plus de fil) |
+| Le bandeau de la watch (SKY12, #1456, 02/12, sur maquette) | **il nomme ses cartes** : « ⚠ the watch: logs silent », dans le ciel et sur le nœud GLORFINDEL (« ⚡ MODEL BREAKER ×1 · the watch: logs silent ») ; ses cartes ne sont jamais à juger (des pannes de la watch elle-même), un compte à côté de TO JUDGE se lisait comme à comparer | le compte (avant : « ⚠ 1 card of the watch ») |
+| Les cartes d'un annuaire dédié (SKY12, #1456, 02/12, sur maquette) | **une tuile à elles**, « Entra ID — dir_tenant », dans le secteur TENANT, son fil depuis son backend : les cartes d'identité d'une règle qui lit un backend dédié (TEN3, l'annuaire d'un autre tenant) ; « Entra ID — identities » ne dit que l'annuaire de la watch | la même tuile (avant : les deux annuaires mêlés, le fil depuis le workspace de la watch) ; TO JUDGE seule |
+| Une carte acquittée sans verdict (SKY12, #1456, 02/12, sur maquette) | **dans le ciel jusqu'à son verdict**, en bleu (« a verdict waits ») : une seule définition de « à juger » partout — les couleurs, les lignes, le tableau, TO JUDGE ; jamais « to approve » (son Ack l'a fermé) | l'Ack la retire du ciel (avant : TO JUDGE la listait, le ciel n'en montrait rien) |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -805,7 +808,8 @@ voie. Elle est écrite sans ressource (`resource_id: ""`). Elle n'apparaissait n
 Ce n'est pas une décision, donc elle n'est pas dans TO JUDGE, et la console lui donnait une tuile au nom
 vide, jamais dessinée. C'est mesuré dans Chromium sur la 0.6.7, en vérifiant DOC9. Jonathan a tranché sur
 une maquette (les deux lignes « MBV1 » des décisions).
-- **Sur le nœud GLORFINDEL** : une bande rouge, « ⚡ MODEL BREAKER ×N · last HH:MM:SS UTC », ouvre la
+- **Sur le nœud GLORFINDEL** : une bande rouge, « ⚡ MODEL BREAKER ×N · last HH:MM:SS UTC » (les autres cartes de la
+  watch nommées après depuis SKY12 : « · the watch: logs silent »), ouvre la
   fenêtre des cartes de la watch. Chaque carte y est entière : son titre, son heure, sa raison jamais
   coupée (elle dit ce qui s'arrête et jusqu'à quand), ses étapes, son Ack ; « Ack all » quand il y en a
   plusieurs. Chaque Ack lit sa réponse : un refus est dit, jamais annoncé fait. La fenêtre suit l'état :
@@ -1199,7 +1203,7 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
 - **Glorfindel au centre, en un seul nœud** : son cercle en trois arcs — DETECT en haut, PROTECT à droite, RECOVER à
   gauche —, chacun nommé le long de son arc (lettre par lettre : aucun lien dans la page), le point blanc au milieu.
   Les cartes de la watch : des ondes rouges du point blanc jusqu'au bord du cercle, deux pour une carte, trois pour
-  plus, et la phrase « ⚠ N cards of the watch » au-dessus.
+  plus, et la phrase « ⚠ N cards of the watch » au-dessus (depuis SKY12, elle les nomme : « ⚠ the watch: logs silent »).
 - **Les backends en satellites**, tirés de leur arc : les sources de journaux (`monitoring_backends`, en rouge un
   injoignable), **les NSG eux-mêmes** (`/api/nsgs` : ceux qui gouvernent une VM, nommés sans leur groupe ; la tuile d'un
   NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
@@ -1814,6 +1818,45 @@ tuile) ; sans groupe, un fil peut passer sur la ligne sous un satellite, comme s
 Chromium à 1 600 × 900 sur le jeu d'exemple, quatre cartes de la règle sur nsg-celebrimbor : un seul nœud, son cœur
 bleu, son fil, sa bulle au clic, dans les trois vues ; aucune erreur JS. Tests : `tests/unit/test_console_sky_nsg.py` ;
 mutants M9056–M9063, M9066 et M9067 (`scripts/mutants/SKY13.py`) ; M7900, M8994 et M8995 réancrés.
+
+**Le bandeau de la watch, l'annuaire dédié, « à juger » partout (SKY12, #1456, 02/12).** Au banc le 01/12, pendant un
+run du tenant de test, le bandeau disait « ⚠ 1 card of the watch » quand TO JUDGE montrait deux cartes de la règle
+`entra-credential-added-dir-tenant`. La cause, établie par le code : deux listes sans rien en commun. Le bandeau compte
+les cartes de la watch elle-même (`_isWatchCard` : aucune ressource — une table muette, le disjoncteur du modèle, la
+perte d'un essentiel), toutes hors des décisions, donc jamais dans TO JUDGE ; une carte d'identité porte l'identifiant
+de son identité (`entra:<type>:<oid>`, `detection_rules._signal`), jamais vide : elle est sur la tuile Entra ID et dans
+TO JUDGE. Quelle carte de la watch occupait le bandeau ce jour-là, seule une lecture sur Imladris le dirait ; le lot
+n'en dépend pas. Sur une maquette de captures réelles (un prototype dans la console, le jeu d'exemple), trois
+questions, les trois sur la recommandation :
+- **Le bandeau nomme ses cartes** (`_watchNames`) : la tête de leur titre, une fois chacune avec ×N (« logs silent ×2 ·
+  action breaker tripped »), une carte sans titre par son type ; dans le ciel, « ⚠ the watch: logs silent » au-dessus
+  de l'anneau (sans nom, le compte, jamais rien de perdu) ; sur le nœud GLORFINDEL, après le disjoncteur du modèle
+  (« ⚡ MODEL BREAKER ×1 · the watch: logs silent »). Écarté : le compte seul, qu'on comparait à TO JUDGE.
+- **Un annuaire dédié, sa tuile** (`_dedicatedOf`) : la carte d'identité d'une règle dont le backend est dédié (TEN3,
+  l'annuaire d'un autre tenant ; `/api/config` le dit, `dedicated`, par le nom réservé) est sur « Entra ID — dir_tenant »,
+  une tuile à elle dans le secteur TENANT, son fil depuis ce backend ; « Entra ID — identities » ne tient que les cartes
+  de l'annuaire de la watch, et seule elle dit la santé de ses règles (IDT1). Écartés : la même tuile (les deux
+  annuaires mêlés, le fil depuis le workspace de la watch pendant que dir_tenant disait « 0 watched »), TO JUDGE seule.
+  Quand IR1ca portera le tenant sur la carte (`context.tenant`), la tuile pourra le lire plutôt que la règle.
+- **« À juger », une seule définition** : une carte acquittée sans verdict attend encore le sien — TO JUDGE la garde, le
+  ciel aussi. La page passe les cartes de TO JUDGE qui ne sont plus en attente (`judged`) à la carte des tuiles (la
+  tuile d'un groupe, d'une identité, d'un NSG naît aussi d'elles) et au résumé de chaque tuile (`_tileSummary`, `ctx.judged`) :
+  « to judge », en bleu (« a verdict waits », son fil depuis DETECT), jamais « to approve » (l'Ack a fermé l'approbation).
+  Les couleurs, les lignes du ciel, le tableau et TO JUDGE comptent donc les mêmes cartes ; le cœur d'un satellite de NSG
+  suit désormais la même définition que sa ligne (la nuance de la relecture de SKY13). Écarté : l'Ack qui retire la
+  carte du ciel.
+La relecture de Driver : la tuile de la watch ne dit jamais les règles de l'annuaire dédié — ni sa santé (un
+`poll_error` du dédié la mettait en erreur), ni son bloc, ni le fait d'exister quand seule la règle dédiée tourne
+(`_watchedRules` écarte un backend dédié, comme la fraîcheur des journaux de la watch) ; une carte exécutée seule et
+acquittée ne tire aucun fil, comme en attente ; une carte que TO JUDGE a avant l'état (deux lectures, 30 s et 5 s) est
+en attente, jamais dessinée acquittée (`judged` ne prend que les cartes dont le statut n'est plus `pending`).
+Limites : la vue des tuiles d'avant (`_renderAssetNode`, `_renderNsgNode`) colore encore sa pastille par les cartes en
+attente seules ; la fenêtre des cartes de la watch est inchangée. Mesuré dans Chromium à 1 600 × 900 sur le jeu
+d'exemple (une table muette sur dir_tenant, deux cartes de l'annuaire de test dont une acquittée, « Azure role
+assigned » acquittée sur le groupe) : le bandeau nommé, la tuile « Entra ID — dir_tenant » reliée à dir_tenant, le
+soleil de rg-celebrimbor bleu (« the group: 1 to judge ») ; aucune erreur JS. Tests :
+`tests/unit/test_console_sky_judged.py` ; mutants M9104–M9113, M9136 et M9137 (`scripts/mutants/SKY12.py`) ; M7912 et M7980
+réancrés.
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
