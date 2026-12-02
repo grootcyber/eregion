@@ -494,6 +494,37 @@ def test_the_reader_follows_pages_on_graph_only_and_refuses_a_truncated_list():
     assert r.list("/oauth2PermissionGrants") == [{"id": 1}, {"id": 2}]
 
 
+def _grant_check_on_one_page(end, *more):
+    """Verify, end to end on the reader: the client's grants, one page that no longer holds the grant —
+    enough to say it is gone, were it the whole list —, its @odata.nextLink `end`."""
+    r, s = _reader(_Resp(200, {"value": [{"id": "another-grant"}], "@odata.nextLink": end}), *more)
+    out = entra_check.check_item({"kind": "grant_gone", "client": APP, "grant_id": "the-grant"}, r)
+    return out, s
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_a_grant_list_that_ends_as_graph_writes_it_is_read_whole(end):
+    out, s = _grant_check_on_one_page(end)
+    assert out["state"] == "held" and len(s.urls) == 1
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_a_grant_list_whose_end_is_no_address_is_unreadable_never_held(end):
+    """PGN1 (M9166): an @odata.nextLink neither absent, null, "" nor an address is a list not read
+    whole — the grant may be on the next page: unreadable, never « gone »; nothing more is asked."""
+    out, s = _grant_check_on_one_page(end, _Resp(200, {"value": [{"id": "the-grant"}]}))
+    assert out["state"] == "unreadable" and "not read whole" in out["why"] and len(s.urls) == 1
+
+
+def test_a_list_past_its_last_page_whose_end_is_no_address_is_unreadable():
+    """The bound's own end read so too: the last page allowed, its nextLink [] — not « the end »."""
+    pages = [_Resp(200, {"value": [{"id": n}], "@odata.nextLink": f"{graph.GRAPH}/x?page={n}"})
+             for n in range(graph.MAX_PAGES - 1)]
+    r, _ = _reader(*pages, _Resp(200, {"value": [{"id": "last"}], "@odata.nextLink": []}))
+    with pytest.raises(Unreadable, match="not read whole"):
+        r.list("/oauth2PermissionGrants")
+
+
 def test_a_token_that_cannot_be_had_is_unreadable():
     def boom(scope):
         raise RuntimeError("no identity")

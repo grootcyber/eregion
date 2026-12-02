@@ -171,6 +171,38 @@ def test_rights_that_cannot_be_read_are_not_held(idle, answer):
     assert _ready(out)[f"{DISK} rights"]["observed"].startswith("unreadable: RuntimeError")
 
 
+def _rights_on_one_page(idle, end):
+    """The preflight, its rights on one page that holds every one — ready, were it the whole list —,
+    that page's nextLink `end`."""
+    _, make, engine = idle
+    w = make()
+    route = w._route
+
+    def one_page(method, url, params, body=None):
+        r = route(method, url, params, body)
+        if url.endswith("/permissions"):
+            r._body = {**r._body, "nextLink": end}
+        return r
+    w._route = one_page
+    return engine().preflight("vm-disk-write")
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_rights_on_a_page_that_ends_as_arm_writes_it_are_read(idle, end):
+    out = _rights_on_one_page(idle, end)
+    assert out.result == "OK", out.error
+    assert _ready(out)[f"{DISK} start"]["ok"] and _ready(out)[f"{DISK} cancel"]["ok"]
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_rights_whose_page_ends_on_no_address_are_unreadable(idle, end):
+    """PGN1 (M9173): a nextLink neither absent, null, "" nor an address — a right taken back may be on
+    the page after: unreadable, never held on the first page."""
+    out = _rights_on_one_page(idle, end)
+    assert out.result == "REFUSED"
+    assert _ready(out)[f"{DISK} rights"]["observed"].startswith("unreadable: NotALink")
+
+
 @pytest.mark.parametrize("status", [None, "ProvisioningState/failed", "ProvisioningState/creating"])
 def test_a_chaos_agent_not_installed_is_not_ready(idle, status):
     _, make, engine = idle

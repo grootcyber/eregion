@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 
+from eregion_core.next_link import next_link
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 RESTORE_ACTION = ("Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems"
@@ -166,7 +167,7 @@ def _read_permissions(token: str, scope_path: str) -> list:
             raise RuntimeError(f"HTTP {r.status_code}{' ' + code if code else ''}")
         body = r.json()
         perms += body.get("value") or []
-        url, params = body.get("nextLink"), None
+        url, params = next_link(body), None      # PGN1: a malformed end raises, never « all read »
     return perms
 
 

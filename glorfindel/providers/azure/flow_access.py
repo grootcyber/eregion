@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 from urllib.parse import quote
 
+from eregion_core.next_link import NotALink, next_link
 from glorfindel.providers.azure.flow_records import canon_ip, mac
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 from glorfindel.providers.azure.subscriptions import ARM, ArmReadError
@@ -238,7 +239,10 @@ def writers(arm: Arm, storage_id: str, principals: dict[str, str]) -> str:
                         f"'{str(role.get('roleName') or role_id.rsplit('/', 1)[-1])[:60]}' at "
                         f"{'/'.join(scope.split('/')[-2:])[:80]} ({found[0].rsplit('/', 2)[-2]}/"
                         f"{found[0].rsplit('/', 1)[-1]})")
-        url, params = str(body.get("nextLink") or ""), None
+        try:                            # the end: no nextLink, null or "" — nothing else (PGN1)
+            url, params = next_link(body), None
+        except NotALink:
+            return "a page of role assignments whose nextLink is no address: not all read"
         if url and not url.startswith(ARM + "/"):
             return "a page of role assignments outside Azure Resource Manager"
     return ""
