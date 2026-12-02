@@ -772,6 +772,12 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(signal_origin, "REFUSALS_FILE", home / "channel_refusals.json")
     import glorfindel.recovery_watch as recovery_watch   # REC1: what the watch did of each restore job
     monkeypatch.setattr(recovery_watch, "RECOVERIES_FILE", home / "recoveries.json")
+    import glorfindel.lift_holds as lift_holds           # LEV3: the lift holds, the detections, the probation
+    monkeypatch.setattr(lift_holds, "HOLDS_FILE", home / "lift_holds.json")
+    import glorfindel.lift_signals as lift_signals
+    monkeypatch.setattr(lift_signals, "SIGNALS_FILE", home / "lift_signals.json")
+    import glorfindel.probation as probation
+    monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
     import glorfindel.reassert_skipped as reassert_skipped   # SEC-H: the VMs the reassertion skipped, counted
     monkeypatch.setattr(reassert_skipped, "_SKIPPED", {})
     monkeypatch.setattr(reassert_skipped, "_PASS", {"skipped": set(), "read": set()})     # RSM6: this pass's

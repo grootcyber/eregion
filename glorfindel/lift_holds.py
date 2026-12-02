@@ -1,0 +1,86 @@
+"""The lift holds (LEV3, #690; docs/design/levee-probation.md §3.4, Q12, Q15): ~/.glorfindel/lift_holds.json.
+
+A hold keeps a VM in quarantine after its restore: the watch reads it at case 3 of the rule
+(glorfindel/response/lift.py) and never lifts while it is there. It ONLY ADDS A GUARD: forged, it keeps a
+VM in quarantine, never lifts one (a denial of service on a VM already cut off, said on its card).
+
+  - set     the console's « Keep in quarantine » — the verb ``hold_lift`` of the signed queue (FS1), the
+            watch writing it; while the queue is off, the console's route writes it itself (FS1c, the
+            synchronous path): ``glorfindel lift-hold set <vm> --yes``;
+  - clear   a human's gesture alone, traced in the operator's journal: the console's « Release hold »
+            (``clear_lift_hold``, the console only) or ``glorfindel lift-hold clear <vm> --yes`` on
+            Imladris. The watch NEVER clears a hold, the bot never does, and a hold never expires.
+
+A file that can't be read holds every VM it might name: read as a hold, never as none (said).
+"""
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOLDS_FILE = Path.home() / ".glorfindel" / "lift_holds.json"
+_LOCK = threading.Lock()
+UNREADABLE = "lift_holds.json unreadable: read as a hold on every VM"
+
+
+def _key(resource_id: str) -> str:
+    return str(resource_id or "").rstrip("/").lower()
+
+
+def _load() -> dict:
+    """{key: hold}. Raises ValueError when the file is there but not a table of holds."""
+    try:
+        text = HOLDS_FILE.read_text()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ValueError(str(exc)) from exc
+    data = json.loads(text)
+    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+        raise ValueError("not a table of holds")
+    return data
+
+
+def held(resource_id: str) -> dict | None:
+    """This VM's hold ({"resource_id", "at", "by", "why"}), or None. The file unreadable: a hold."""
+    with _LOCK:
+        try:
+            return _load().get(_key(resource_id))
+        except ValueError:
+            return {"resource_id": resource_id, "at": "", "by": "?", "why": UNREADABLE}
+
+
+def all_holds() -> list[dict]:
+    with _LOCK:
+        try:
+            return list(_load().values())
+        except ValueError:
+            return [{"resource_id": "", "at": "", "by": "?", "why": UNREADABLE}]
+
+
+def set_hold(resource_id: str, by: str, why: str = "") -> dict:
+    """Hold this VM's lift. Raises OSError (not written) or ValueError (a file there, unreadable: never
+    written over — a human reads it first)."""
+    from glorfindel.response.state import _atomic_write_text
+    rec = {"resource_id": resource_id, "at": datetime.now(timezone.utc).isoformat(),
+           "by": str(by or "?")[:80], "why": str(why or "")[:200]}
+    with _LOCK:
+        data = _load()
+        data[_key(resource_id)] = rec
+        HOLDS_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        _atomic_write_text(HOLDS_FILE, json.dumps(data, indent=1, sort_keys=True))
+    return rec
+
+
+def clear_hold(resource_id: str) -> dict | None:
+    """A HUMAN's gesture (module docstring): the hold removed, returned (None: there was none). The caller
+    traces it. Raises OSError or ValueError as ``set_hold``."""
+    from glorfindel.response.state import _atomic_write_text
+    with _LOCK:
+        data = _load()
+        rec = data.pop(_key(resource_id), None)
+        if rec is not None:
+            _atomic_write_text(HOLDS_FILE, json.dumps(data, indent=1, sort_keys=True))
+    return rec

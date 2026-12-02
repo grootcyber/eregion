@@ -1,0 +1,178 @@
+"""The facts of the lift after a restore, gathered for the rule (LEV3, #690; docs/design/levee-probation.md
+§3.3): the same gathering for every path — the watch (glorfindel/recovery_watch.py), and a human's lift
+(`glorfindel release`, the console, a request of the queue: glorfindel/human_lift.py).
+
+``judge`` reads in the rule's order and no further than it needs: the margin, then the watch's own files
+(the detections after the restore, the holds, ``lift_human``) — no call to the cloud —, and only when no
+case before the door applies, the door (who acted on the VM by the control plane, and their rights,
+read through the adapter) and the proof of an exercise (its window, its zone). Every read that fails is
+unreadable, never empty: the rule then holds (case 5), and an exercise is never proven.
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+
+from glorfindel.response.lift import (
+    DEFAULT_LOG_SETTLE_S, DEFAULT_LOOKBACK_DAYS, DEFAULT_SETTLE_S, HOLD, WAIT, LiftFacts, Verdict, door_verdict,
+    exercise_proof, injector_principals, lift_verdict)
+
+# Rights read for at most this many third parties in one judgment (the reads are shared; the rest unreadable).
+MAX_ACTORS = 8
+
+
+def _epoch(text) -> float | None:
+    try:
+        dt = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).timestamp()
+
+
+def _iso(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def config():
+    """(the lift's section, the lift_human patterns, why unreadable or ""). A config the watch can't read:
+    every VM held as « human lift », said (the mode's own rule: an unreadable config is human_only)."""
+    from glorfindel.config import load_glorfindel_config
+    from glorfindel.config_lift import LiftConfig
+    try:
+        cfg = load_glorfindel_config()
+    except Exception as exc:
+        return LiftConfig(), ["*"], f"glorfindel-config.yaml unreadable ({str(exc)[:120]}): every lift is human"
+    return (cfg.lift or LiftConfig()), list(cfg.autonomy.lift_human), ""
+
+
+def _env_or(name: str, value: float) -> float:
+    try:
+        raw = os.environ.get(name, "")
+        return float(raw) if raw else value
+    except ValueError:
+        return value
+
+
+def log_settle_s(lift_cfg) -> float:
+    """The margin before any verdict: GLORFINDEL_LIFT_LOG_SETTLE_S, else ``lift.log_settle_s`` (900 s);
+    never shorter than REC1's own delay, which it takes inside (GLORFINDEL_RECOVERY_GRACE_S)."""
+    from glorfindel.recovery_watch import grace_s
+    return max(_env_or("GLORFINDEL_LIFT_LOG_SETTLE_S", getattr(lift_cfg, "log_settle_s", DEFAULT_LOG_SETTLE_S)),
+               grace_s())
+
+
+def settle_s(lift_cfg) -> float:
+    """§4.6: the rights read absent, the wait before the lift (GLORFINDEL_LIFT_SETTLE_S, ``lift.settle_s``)."""
+    return _env_or("GLORFINDEL_LIFT_SETTLE_S", getattr(lift_cfg, "settle_s", DEFAULT_SETTLE_S))
+
+
+def _windows(resource_id: str) -> list[dict]:
+    """The exercise windows that name this VM, from the WATCH's own directory — those pulled from Orodruin's
+    channel (§5.1: a local window never proves an exercise on Imladris). GLORFINDEL_LIFT_LOCAL_WINDOWS=1
+    admits the injectors' own directories too, for a workstation's development only."""
+    from eregion_core import exercise
+    try:
+        if os.environ.get("GLORFINDEL_LIFT_LOCAL_WINDOWS") == "1":
+            ws = exercise.load_windows(pull=False)
+        else:
+            ws = exercise.load_windows(exercise.exercises_dir(), pull=False)
+    except Exception:
+        return []
+    rid = resource_id.rstrip("/").lower()
+    return [w for w in ws if isinstance(w, dict) and rid in [str(t).lower() for t in w.get("targets") or []]
+            and not exercise.window_refusal(w)]
+
+
+def _spans(windows: list[dict]) -> list[tuple[float, float]]:
+    from eregion_core import exercise
+    out = []
+    for w in windows:
+        start, last = _epoch(w.get("start")), exercise.last_moment(w)
+        if start is not None and last is not None:
+            out.append((start, last.timestamp()))
+    return out
+
+
+def read_door(connector, iso: dict, *, since: float, now: float, job_start, job_end, windows, expected) -> dict:
+    """The door's read (§4): the actors since ``since``, their gestures excused by the adapter, the rights of
+    each third party. Unreadable, never empty, when anything fails."""
+    from glorfindel.response.lift import third_parties
+    rid = str(iso.get("resource_id") or "")
+    try:
+        read = connector.observed_actors(
+            rid, _iso(since), until=_iso(now), disks=((iso.get("disks_at_isolation") or {}).get("ids") or ()),
+            rules_at_isolation=iso.get("nsg_rules_at_isolation") or None)
+    except Exception as exc:
+        return {"verdict": "unreadable", "actors": [], "unreadable": [f"actors unreadable: {str(exc)[:160]}"]}
+    if not isinstance(read, dict):
+        return {"verdict": "unreadable", "actors": [], "unreadable": ["actors unreadable: no answer"]}
+    excuse = getattr(connector, "door_excused", None)
+    if excuse is not None:
+        try:
+            read = excuse(read, iso=iso, job_start=job_start, job_end=job_end, windows=_spans(windows),
+                          expected=expected)
+        except Exception as exc:                # unexcused: every actor is a third party — the prudent way
+            read.setdefault("notes", []).append(f"excuses not read: {str(exc)[:120]}")
+    reading: dict = {}
+    notes: list[str] = []
+    for i, a in enumerate(third_parties(read.get("actors"))):
+        if i >= MAX_ACTORS:
+            a["rights"] = {"verdict": "unreadable", "unreadable": [f"more than {MAX_ACTORS} third parties"]}
+            continue
+        try:
+            a["rights"] = connector.observed_rights(a.get("ids") or [], rid, scopes=read.get("scopes") or (),
+                                                    reading=reading)
+        except Exception as exc:
+            a["rights"] = {"verdict": "unreadable", "unreadable": [f"rights unreadable: {str(exc)[:160]}"]}
+        notes += list(a["rights"].get("notes") or [])
+    read["rights_notes"] = list(dict.fromkeys(notes))
+    return read
+
+
+def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end: float | None,
+          point_time: str = "", recovery_why: str = "") -> tuple[Verdict, dict]:
+    """The verdict of the rule on this VM's lift, and what was read (for the card and the journal):
+    {"door", "exercise", "settle_s"}."""
+    from eregion_core.exercise import zone_of
+    from glorfindel import lift_holds, lift_signals
+    from glorfindel.config_lift import lift_human
+    from glorfindel.response.lift import lookback_days
+    rid = str(iso.get("resource_id") or "")
+    lift_cfg, patterns, cfg_why = config()
+    margin = log_settle_s(lift_cfg)
+    disks = tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ())
+    human = lift_human(patterns, rid.rsplit("/", 1)[-1])
+    base = dict(now=now, job_end=job_end, settle_s=margin, recovery_why=recovery_why, disks=disks,
+                signals_after=tuple(lift_signals.after(rid, job_end)) if job_end is not None else (),
+                hold=lift_holds.held(rid) or ({"by": "config", "at": "", "why": cfg_why} if cfg_why else None))
+    first = lift_verdict(LiftFacts(**base), lift_human=human)
+    seen: dict = {"settle_s": margin}
+    if first.kind == WAIT or (first.kind == HOLD and first.case <= 3):
+        return first, seen
+    point = _epoch(point_time) or _epoch(iso.get("isolated_at")) or now
+    days = _env_or("GLORFINDEL_LIFT_LOOKBACK_DAYS", getattr(lift_cfg, "lookback_days", DEFAULT_LOOKBACK_DAYS))
+    since = point - min(days if days > 0 else lookback_days(), 90.0) * 86400
+    windows = _windows(rid)
+    read = read_door(connector, iso, since=since, now=now, job_start=job_start, job_end=job_end,
+                     windows=windows, expected=getattr(lift_cfg, "expected_callers", {}) or {})
+    window = _incident_window(windows, rid, iso)
+    ex = exercise_proof(window=window, read=read, injectors_known=bool(injector_principals()),
+                        zone_at_isolation=str(iso.get("zone_at_isolation") or ""), zone_now=zone_of(rid))
+    door = door_verdict(read)
+    seen.update(door=door, exercise=ex)
+    final = lift_verdict(LiftFacts(**base, exercise=ex, as_real=ex.get("as_real", False), door=door),
+                         lift_human=human)
+    return final, seen
+
+
+def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict | None:
+    """The window that covers the first detection of the incident (§5.1) — the isolation's, or its card's
+    first moment when earlier (restore_plan.incident_start)."""
+    from eregion_core import exercise
+    from glorfindel.restore_plan import incident_start
+    first, _ = incident_start(resource_id)
+    first = first if first is not None else _epoch(iso.get("isolated_at"))
+    if first is None:
+        return None
+    at = datetime.fromtimestamp(first, tz=timezone.utc)
+    return next((w for w in windows if exercise.live(w, at)), None)

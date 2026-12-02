@@ -81,7 +81,7 @@ def test_each_request_has_its_own_nonce():
 def test_the_closed_lists_are_what_the_design_says():
     """§2.2 and §2.11: the verbs, each service's, the refusals — and none of the restore."""
     assert aq.VERBS == ("isolate_vm", "block_ip", "snapshot", "release_isolation", "reset",
-                        "unblock_ip", "promote_block")
+                        "unblock_ip", "promote_block", "hold_lift", "clear_lift_hold")
     assert aq.SERVICE_VERBS == {"console": frozenset(aq.VERBS), "bot": frozenset({"reset"})}
     assert not any("restore" in v for v in aq.VERBS)
     assert set(aq.REFUSALS) == {

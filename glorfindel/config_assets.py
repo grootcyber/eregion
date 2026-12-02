@@ -113,7 +113,8 @@ def _check_assets(raw: dict, check):
             continue
         rules.append(AutonomyRule(match=match, mode=mode, priority=priority, reason=reason))
     return AutonomyConfig(default=default, assets=rules,
-                          allow_destructive=check.texts(raw, "allow_destructive", "assets"), form="assets")
+                          allow_destructive=check.texts(raw, "allow_destructive", "assets"),
+                          lift_human=check.texts(raw, "lift_human", "assets"), form="assets")
 
 
 def _check_autonomy(raw: dict, check):
@@ -148,5 +149,6 @@ def _check_autonomy(raw: dict, check):
         default=default,
         assets=assets,
         allow_destructive=check.texts(raw, "allow_destructive", "autonomy"),
+        lift_human=check.texts(raw, "lift_human", "autonomy"),
         notes=notes,
     )

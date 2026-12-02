@@ -11,6 +11,8 @@ tests/unit/test_root_floor.py and tests/unit/test_decision_queue.py. M4375, M440
 M4568 (SEC-A2) retired with what they measured; M4526 and M4570 (SEC-A2) follow the code, and M5910
 too (SEC-Ec, #913: the redundant `or held_by == "attribution"` removed)."""
 AGENT = "glorfindel/agent.py"
+# LEV3 (#690): the release precondition and what follows a release, out of agent.py (WCH1).
+PRECONDITION = "glorfindel/release_precondition.py"
 INC = "glorfindel/incidents.py"
 GEST = "glorfindel/gestures.py"
 QUEUE = "glorfindel/decision_queue.py"
@@ -32,9 +34,9 @@ MUTANTS = [
      GEST,
      "        IncidentRegistry().forget_facts(resource_id)\n",
      "        pass\n"),
-    ("M5724", "the watch's release after a restore forgets nothing (SEC-E, V-03)", AGENT,
-     "            incidents.forget_facts(resource_id)\n",
-     "            pass\n"),
+    ("M5724", "the watch's release after a restore forgets nothing (SEC-E, V-03)", PRECONDITION,
+     "        incidents.forget_facts(resource_id)\n",
+     "        pass\n"),
     ("M5725", "the facts forgotten only under the id's exact case: the RulePoller's lowercase incident kept "
      "(SEC-E)", INC,
      '        want = str(resource_id or "").rstrip("/").lower()\n',
@@ -98,9 +100,9 @@ MUTANTS = [
      '    if (signal.get("context") or {}).get("attribution") == "unattributed":\n        if not d["escalate"]',
      '    if False:\n        if not d["escalate"]'),
     ("M5911", "any release by the watch forgets the facts: a release the model chose on a detection wipes a "
-     "compromise's (SEC-E, review)", AGENT,
-     '            and state["signal"].get("event") == "recovery_complete"):\n',
-     "            ):\n"),
+     "compromise's (SEC-E, review)", PRECONDITION,
+     '            or signal.get("event") != "recovery_complete":\n',
+     "            or False:\n"),
 ]
 TESTS = {
     "M5721": f"{_F}::test_no_action_is_raised_to_isolate_vm {_F}::test_the_floor_never_isolates_whatever_the_mode",

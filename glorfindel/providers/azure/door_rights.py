@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import re
 
-from glorfindel.providers.azure.door import ARM, DOOR_TABLE, CutRead
+from glorfindel.providers.azure.door import ARM, DOOR_TABLE, ArmError, CutRead
 from glorfindel.providers.azure.restore_rights import action_held, scope_kind
 
 ASSIGNMENTS_API = "2022-04-01"
@@ -45,6 +45,17 @@ DOOR_DATA_ACTIONS = ("Microsoft.Compute/virtualMachines/login/action",
                      "Microsoft.Compute/virtualMachines/loginAsAdmin/action")
 _OBJECT_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _MG = "/providers/microsoft.management/managementgroups/"
+# LEV3 (Jonathan's decision of 02/12, #690): the tenant without PIM's answer to the read of eligibilities —
+# measured on the bench on 12/11 (H2), at every scope — read as « no eligibility can exist ». This code,
+# this status, the first page: nothing else (another 400, a 403, a 500 stays unreadable).
+NO_PIM_LICENSE = "AadPremiumLicenseRequired"
+NO_PIM_NOTE = ("no PIM license: the tenant has no Entra ID P2, no eligibility can exist "
+               "(HTTP 400 AadPremiumLicenseRequired)")
+
+
+def no_pim_license(exc: ArmError) -> bool:
+    """The exact answer of a tenant without PIM: status 400, code AadPremiumLicenseRequired, first page."""
+    return exc.status == 400 and exc.code == NO_PIM_LICENSE and exc.page == 1
 
 
 def door_held(perms: list) -> list[str]:
@@ -81,6 +92,7 @@ class RightsReading:
         self.read: set[str] = set()
         self.errors: list[str] = []
         self.reads: list[dict] = []
+        self.notes: list[str] = []                  # what was read as « none can exist » (no PIM)
 
 
 class DoorRightsMixin:
@@ -101,6 +113,16 @@ class DoorRightsMixin:
                 items, pages = self._arm_paged(url, {"api-version": api, **extra})
             except CutRead as exc:
                 reading.errors.append(f"{label} on {kind}: {exc}")
+                reading.reads.append({"what": what, "scope": kind, "error": str(exc)[:120]})
+                continue
+            except ArmError as exc:
+                if what == "eligibilities" and no_pim_license(exc):
+                    # LEV3 (Jonathan, 02/12; H2 measured 12/11): this exact answer is « none can exist ».
+                    reading.notes.append(NO_PIM_NOTE)
+                    reading.reads.append({"what": what, "scope": kind, "pages": 1, "items": 0,
+                                          "inherited": 0, "note": NO_PIM_NOTE})
+                    continue
+                reading.errors.append(f"{label} on {kind}: {str(exc)[:120]}")
                 reading.reads.append({"what": what, "scope": kind, "error": str(exc)[:120]})
                 continue
             except Exception as exc:
@@ -151,7 +173,8 @@ class DoorRightsMixin:
 def rights_verdict(reading: RightsReading, principal_ids, deleted, definition) -> dict:
     """The verdict of §4.4 on what `reading` holds (`definition(reading, role_id)` reads a role)."""
     ids = {str(i).strip().lower() for i in principal_ids or [] if str(i).strip()}
-    out = {"verdict": "", "held": [], "groups": [], "unreadable": list(reading.errors), "reads": list(reading.reads)}
+    out = {"verdict": "", "held": [], "groups": [], "unreadable": list(reading.errors), "reads": list(reading.reads),
+           "notes": list(dict.fromkeys(getattr(reading, "notes", None) or []))}
     if not any(_OBJECT_ID.match(i) for i in ids):
         out["unreadable"].append("the caller has no object id in the log: its assignments "
                                  "cannot be tied to it")

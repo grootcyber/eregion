@@ -295,9 +295,9 @@ def test_the_decision_is_rendered_without_the_subscription_and_kept_whole(capsys
     assert state == before                               # the state, the cycle's, keeps the ids
 
 
-@pytest.mark.parametrize("agent_fails", [False, True])
-def test_restore_wait_renders_the_recovery_s_decision_without_the_subscription(tmp_path, monkeypatch,
-                                                                                agent_fails, recorded):
+def test_restore_wait_no_longer_lifts_and_names_no_subscription(tmp_path, monkeypatch, recorded):
+    """LEV3 (Q5): `restore --wait` waits for the job and says what it saw, then that the lift is the
+    watch's — no recovery_complete written, no agent built, no decision in this process."""
     from glorfindel import cli
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(cli, "_backup_vault_from_config", lambda v: ("rsv-example", "rg-backup", "stexample"))
@@ -309,20 +309,14 @@ def test_restore_wait_renders_the_recovery_s_decision_without_the_subscription(t
 
     class Agent:
         def __init__(self, **kw):
-            pass
-
-        def respond(self, sig):
-            if agent_fails:
-                raise RuntimeError(f"model refused for {sig['resource_id']}")
-            return _decision(explanation=f"lifting {sig['resource_id']}")
+            raise AssertionError("restore --wait never builds the agent (LEV3, Q5)")
     monkeypatch.setattr("glorfindel.agent.GlorfindelAgent", Agent)
     out = _run(["restore", VM, "--before", "2026-10-29T07:30:00Z", "--yes", "--wait"])
     assert out.exit_code == 0, out.output
     _clean(out.output)
     said = " ".join(out.output.split())
-    assert (f"Glorfindel agent error: model refused for vm-example-01 (groupe {RG})" if agent_fails
-            else f"lifting vm-example-01 (groupe {RG})") in said
-    assert signals and signals[0]["resource_id"] == VM   # the signal keeps the full id
+    assert "The lift is the watch's" in said and "Restore complete" in said
+    assert signals == []                                # nothing emitted: the lift is the watch's
 
 
 def test_release_says_the_vm_by_its_name_and_group(monkeypatch, recorded):

@@ -1477,6 +1477,36 @@ async def action_release(vm_name: str) -> dict:
     return _subprocess_result(result)
 
 
+@app.post("/api/action/hold_lift/{vm_name}")
+@_one_slot
+async def action_hold_lift(vm_name: str) -> dict:
+    """LEV3 (Q12): « Keep in quarantine » — the lift after a restore held; a guard only."""
+    resource_id = _find_resource_id(vm_name)
+    if not resource_id:
+        return {"error": f"No active isolation found for {vm_name}"}
+    if _queue_on():
+        return await _queued("hold_lift", resource_id)
+    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "set", resource_id, "--yes"],
+                            capture_output=True, text=True, timeout=60)
+    return _subprocess_result(result)
+
+
+@app.post("/api/action/clear_lift_hold/{vm_name}")
+@_one_slot
+async def action_clear_lift_hold(vm_name: str, confirm: str = "") -> dict:
+    """LEV3 (Q15): « Release hold » — a human's gesture, the VM's name typed (``confirm``), traced."""
+    resource_id = _find_resource_id(vm_name)
+    if not resource_id:
+        return {"error": f"No active isolation found for {vm_name}"}
+    if confirm != resource_id.rstrip("/").rsplit("/", 1)[-1]:
+        return {"error": "type the VM's name to release its hold"}
+    if _queue_on():
+        return await _queued("clear_lift_hold", resource_id)
+    result = await _gesture(subprocess.run, [_bin(), "lift-hold", "clear", resource_id, "--yes"],
+                            capture_output=True, text=True, timeout=60)
+    return _subprocess_result(result)
+
+
 @app.post("/api/action/revert/{vm_name}")
 @_one_slot
 async def action_revert(vm_name: str) -> dict:

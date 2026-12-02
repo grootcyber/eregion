@@ -1499,78 +1499,7 @@ def _apply_telemetry_guard(d: dict, gaps: list[str]) -> None:
     )
 
 
-def _apply_release_precondition(d: dict, signal: dict) -> None:
-    """An autonomous release_isolation only answers a completed restore.
-
-    Releasing un-contains a VM. The signal guardrail can't cover it: a recovery_complete
-    signal carries no threat indicator, so putting release under that guardrail would
-    hold the legitimate post-restore release (and break the restore → release flow).
-    The rule is structural instead: `recovery_complete` — emitted by Glorfindel itself
-    after a completed restore — is the only event that justifies releasing without a
-    human. On any other signal, a model choosing release is held, whatever its
-    confidence.
-    """
-    if d["escalate"] or d["action"] != "release_isolation":
-        return
-    from glorfindel.signal_origin import vouched
-    if signal.get("event") == "recovery_complete" and not vouched(signal):
-        # Not built by `glorfindel restore` in this process, nor read from where only the
-        # defender writes it (SEC3, #274): who wrote it is unknown — a human decides.
-        d["escalate"] = True
-        d["held_by"] = "release_precondition"
-        d["escalation_reason"] = (
-            "Levée d'isolation proposée sur un recovery_complete que Glorfindel n'a pas émis "
-            "(ni `glorfindel restore` sur cet hôte, ni ~/.glorfindel/recovery_signals/) — "
-            "retenue pour revue humaine : vérifier que la restauration a eu lieu avant de lever "
-            "l'isolation."
-        )
-        return
-    neutralized = (signal.get("raw_signal") or {}).get("run_command_neutralized")
-    # `is True`, not `is not False`: an absent flag (a restore that didn't neutralize,
-    # a recovery_complete written by anything else) is an unknown, not a success.
-    if signal.get("event") == "recovery_complete" and neutralized is True:
-        return
-    if signal.get("event") == "recovery_complete":
-        # The restored disk may have replayed the attacker's last Run Command at boot
-        # (seen 2026-10-05: the ransomware ran again, then the VM was released).
-        d["escalate"] = True
-        d["held_by"] = "release_precondition"
-        vectors = [str(v) for v in (signal.get("raw_signal") or {}).get("replay_vectors") or []]
-        if vectors:
-            # Run Command v1 neutralized; what holds is another script the disk can run
-            # again at boot (A3): say which, not "the last command".
-            d["escalation_reason"] = (
-                "Restauration terminée, mais la VM porte ce qu'un disque restauré peut rejouer au "
-                "démarrage et que Glorfindel ne peut pas garantir : " + ", ".join(vectors) + ". "
-                "Vérifier ces extensions (ou les retirer) et l'intégrité de la VM avant de lever "
-                "l'isolation.")
-            return
-        if neutralized is False and (signal.get("raw_signal") or {}).get("run_command_refused") is True:
-            # SEC17: the VM is restored, outside the VMs the restore defends — say why.
-            d["escalation_reason"] = (
-                "Restauration terminée, mais la dernière commande Run Command n'a pas été "
-                "neutralisée avant : Run Command refusé sur cette VM, le rôle « Eregion Glorfindel "
-                "Restore Neutralize » n'y est pas (il se donne VM par VM, aux VM que le restore "
-                "défend : restore_vms). Le disque restauré a pu la rejouer au démarrage. Vérifier "
-                "l'intégrité de la VM avant de lever l'isolation ; l'ajouter à restore_vms si le "
-                "restore la défend.")
-            return
-        d["escalation_reason"] = (
-            ("Restauration terminée, mais la dernière commande Run Command n'a pas pu être "
-             "neutralisée avant : " if neutralized is False else
-             "Restauration terminée, mais la neutralisation de la dernière commande Run "
-             "Command n'est pas confirmée (restore lancé hors `glorfindel restore --wait`) : ")
-            + "le disque restauré a pu la rejouer au démarrage. "
-            "Vérifier l'intégrité de la VM avant de lever l'isolation."
-        )
-        return
-    d["escalate"] = True
-    d["held_by"] = "release_precondition"
-    d["escalation_reason"] = (
-        f"Levée d'isolation proposée sur un événement '{signal.get('event', '?')}' — "
-        "retenue pour revue humaine (garde-fou déterministe : seule une restauration "
-        "terminée justifie une levée autonome)."
-    )
+from glorfindel.release_precondition import _apply_release_precondition  # noqa: E402,F401  LEV3
 
 
 def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None) -> dict:
@@ -2157,15 +2086,11 @@ def execute_action(
         }
     action_s = round(time.time() - t_start)
 
-    # SEC-E (#846): the isolation released whole after a restore (recovery_complete) — what the
-    # VM's incidents confirmed for B3a is forgotten, as after a human's release (glorfindel/
-    # gestures.py). Never a release the model chose on a detection: a compromise's facts stay.
-    if (action == "release_isolation" and outcome.get("status") == "released"
-            and state["signal"].get("event") == "recovery_complete"):
-        try:
-            incidents.forget_facts(resource_id)
-        except Exception as exc:          # said; the release stands
-            _console.print(f"[yellow]B3a's facts not forgotten after the release — {_outside(exc)}[/yellow]")
+    # SEC-E (#846) and LEV3 (#690): after a release on a recovery_complete, B3a's facts forgotten and, on a
+    # noted verdict « probation », the probation written (glorfindel/release_precondition.py, `after_release`).
+    from glorfindel.release_precondition import after_release
+    after_release(state["signal"], action, outcome, resource_id, incidents, say=lambda w: _console.print(
+        f"[yellow]{_outside(w)}[/yellow]"))
 
     incident = state.get("incident")
     if incident:

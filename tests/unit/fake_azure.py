@@ -258,6 +258,9 @@ class FakeAzure:
         self.page_size = 50
         self.uri_children = False
         self.rest_denied: set[str] = set()
+        # LEV3: a path's substring → (status, code) of ARM's refusal — the tenant without PIM answers the
+        # read of eligibilities 400 AadPremiumLicenseRequired (measured 12/11, H2).
+        self.rest_refused: dict[str, tuple[int, str]] = {}
         self.rest_calls: list[tuple[str, dict]] = []
         self._next: dict[str, tuple[list, int]] = {}
         self.assignments: list[dict] = []
@@ -467,9 +470,13 @@ class FakeAzure:
             token = path.split("/")[2]
             items, at = self._next.pop(token)
             return self._page(items, at)
+        from glorfindel.providers.azure.door import ArmError
         for denied in self.rest_denied:
             if denied.lower() in path.lower():
-                raise RuntimeError("HTTP 403 AuthorizationFailed")
+                raise ArmError(403, "AuthorizationFailed")
+        for refused, (status, code) in self.rest_refused.items():
+            if refused.lower() in path.lower():
+                raise ArmError(status, code)
         low = path.lower()
         if low.endswith("/providers/microsoft.insights/eventtypes/management/values"):
             return self._page(self._activity_rest(params or {}), 0)
@@ -846,7 +853,8 @@ class _Vms:
                     os_type=v["os"], managed_disk=SimpleNamespace(id=v.get("os_disk")) if v.get("os_disk") else None),
                     data_disks=[SimpleNamespace(managed_disk=SimpleNamespace(id=d)) for d in v.get("data_disks") or []]),
                 identity=SimpleNamespace(user_assigned_identities={i: SimpleNamespace() for i in v.get("identities") or []})
-                if v.get("identities") else None)
+                if v.get("identities") else None,
+                tags=dict(v.get("tags") or {}))            # LEV3: the zone, read at the isolation
         return self.az.call("vm.get", False, read)
 
     def begin_run_command(self, rg, name, command):

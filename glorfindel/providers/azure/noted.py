@@ -24,6 +24,21 @@ def disks_at_isolation(vm, previous: dict | None) -> dict:
     return {"os": os_disk, "data": data, "ids": [d for d in [os_disk, *data] if d]}
 
 
+def zone_at_isolation(vm, previous: dict | None) -> str:
+    """The VM's zone as its tags say it in the read the isolation made (LEV3, §5.1): ``bench``, ``twin``,
+    ``production``, or "" when its tag is absent or none of the three (read later as ``production``). An
+    isolation again keeps the most prudent of this and the zone already noted: tags changed between
+    two isolations never make a VM of production pass for one of the bench."""
+    from eregion_core.inscription import ZONE_TAG
+    from glorfindel.response.lift import prudent_zone
+    tags = getattr(vm, "tags", None) or {}
+    zone = str(tags.get(ZONE_TAG) or "") if isinstance(tags, dict) else ""
+    zone = zone if zone in ("bench", "twin", "production") else ""
+    if isinstance(previous, dict) and "zone_at_isolation" in previous:
+        return prudent_zone(previous.get("zone_at_isolation"), zone)
+    return zone
+
+
 def nsg_rules_at_isolation(seen: dict, previous: dict | None, resource_id: str) -> dict:
     """The rules of each customer NSG the isolation read, noted with it (Q16, LEV2): {NSG id,
     lowercase: {rule name, lowercase: rule_record}}. A rule DELETED later from a shared NSG is judged

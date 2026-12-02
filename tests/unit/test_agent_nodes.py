@@ -1364,10 +1364,18 @@ def test_graph_detection_timeout_takes_snapshot_and_escalates(tmp_path, monkeypa
     assert tmp_memory.count() == 1
 
 
-def _ours(signal: dict) -> dict:
-    """A recovery_complete Glorfindel's own path built (`glorfindel restore`, SEC3)."""
+def _ours(signal: dict, verdict: str | None = "probation") -> dict:
+    """A recovery_complete Glorfindel's own path built (the watch, SEC3) — and, LEV3, the verdict the watch
+    noted beside it (``verdict``; None: none noted)."""
+    import time
+    from glorfindel import recovery_watch
     from glorfindel.signal_origin import vouch
-    return vouch({"signal_id": "t-recovery", **signal})
+    sig = vouch({"signal_id": "t-recovery", **signal})
+    if verdict:
+        rid = str(sig.get("resource_id") or "").rstrip("/").lower()
+        recovery_watch._note(rid, "job-t", time.time(), {rid}, signal_id=sig["signal_id"],
+                             verdict={"kind": verdict, "case": 8, "reason": "the test's"})
+    return sig
 
 
 def test_graph_recovery_complete_releases_isolation(tmp_path, monkeypatch, dry_connector, tmp_memory):

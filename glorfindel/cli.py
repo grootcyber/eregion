@@ -4,7 +4,6 @@ from eregion_core.models import glorfindel_model
 # #205: empty AZURE_CLIENT_* dropped before any Azure call — in the shared core since BL1c (the console's too).
 from eregion_core.identity import drop_empty_service_principal_env as _drop_empty_service_principal_env
 import contextlib
-import json
 import os
 import shlex
 import sys
@@ -266,65 +265,6 @@ def respond(signals_file: str, dry_run: bool, model: str, memory_path: str | Non
         console.print()
 
 
-@cli.command("door")
-@click.argument("resource_id")
-@click.option("--days", type=click.FloatRange(0.01, 90.0), default=7.0, show_default=True,
-              help="How far back the activity log is read (90 days at most: its retention).")
-@click.option("--json", "as_json", is_flag=True, help="The facts as JSON (ids included: this terminal only).")
-def door(resource_id: str, days: float, as_json: bool):
-    """Who acted on a VM by the control plane, and whether they keep their rights — READ ONLY, under
-    this host's identity (LEV2, #690). Nothing is written, on Azure or here; nothing lifts or holds.
-    On Imladris, the reads its Reader can make (H1, H2: docs/banc-lev2.md)."""
-    from datetime import datetime, timedelta, timezone
-    from glorfindel.actions import AzureConnector
-
-    resource_id = _resolve_resource_id(resource_id)
-    if "/" not in resource_id:
-        raise click.ClickException(f"{resource_id}: no isolation, block or discovery found — provide its ARM ID")
-    from glorfindel.actions import _load_isolation_state
-    connector = AzureConnector(dry_run=False)
-    now = datetime.now(timezone.utc)
-    iso = _load_isolation_state(resource_id) or {}
-    try:
-        seen = connector.observed_actors(resource_id, (now - timedelta(days=days)).isoformat(), until=now.isoformat(),
-                                         disks=((iso.get("disks_at_isolation") or {}).get("ids") or ()),
-                                         rules_at_isolation=iso.get("nsg_rules_at_isolation") or None)
-        reading: dict = {}
-        for a in seen.get("actors") or []:
-            a["rights"] = connector.observed_rights(a.get("ids") or [], resource_id, scopes=seen.get("scopes") or (),
-                                                    reading=reading)
-        seen["rights_reads"] = [r for v in reading.values() for r in (getattr(v, "reads", None) or [])]
-        if not seen.get("actors"):      # H1, H2: the rights read even with nobody, the VM's scopes
-            probe = connector.observed_rights([], resource_id, scopes=seen.get("scopes") or (), reading=reading)
-            seen["rights_reads"] = probe.get("reads") or []
-    except Exception as exc:            # an answer of a shape not read: said in a sentence, never a trace
-        raise click.ClickException(f"Cannot read the gate: {_esc_markup(_ids_masked(exc))[:240]}")
-    if as_json:
-        click.echo(json.dumps(seen, indent=1, default=str))
-        return
-    console.rule("[bold]Glorfindel — the gate (read-only, for information)[/bold]")
-    console.print(f"  {_esc_markup(resource_id.rsplit('/', 1)[-1])} · {seen.get('since')} → {seen.get('until')} "
-                  f"· [bold]{seen.get('verdict')}[/bold]")
-    for w in seen.get("unreadable") or []:
-        console.print(f"  [orange1]unreadable[/orange1]: {_esc_markup(_ids_masked(w))}")
-    for a in seen.get("actors") or []:
-        r = a.get("rights") or {}
-        console.print(f"  · {_esc_markup(', '.join(a.get('ids') or []))} {_esc_markup(a.get('role') or '')} "
-                      f"— permissions [bold]{r.get('verdict')}[/bold]")
-        for g in a.get("gestures") or []:
-            console.print(f"      {g['at']} {_esc_markup(g['operation'])} ({g['kind']}, {_esc_markup(g['status'])})")
-        for w in r.get("unreadable") or []:
-            console.print(f"      {_esc_markup(_ids_masked(w))}")
-    for r in seen.get("reads") or []:
-        console.print(f"  read {r.get('how')} {r.get('what')}: "
-                      + (f"[red]{_esc_markup(_ids_masked(r['error']))}[/red]" if r.get("error") else
-                         f"{r.get('pages')} page(s), {r.get('events')} event(s)"))
-    for r in seen.get("rights_reads") or []:
-        console.print(f"  permissions {r.get('what')} on {_esc_markup(_ids_masked(r.get('scope')))}: "
-                      + (f"[red]{_esc_markup(_ids_masked(r['error']))}[/red]" if r.get("error") else
-                         f"{r.get('items')} read, including {r.get('inherited')} from another scope"))
-
-
 @cli.command()
 @click.argument("resource_id")
 @click.option("--dry-run", is_flag=True, help="Show what would be done without executing.")
@@ -352,8 +292,17 @@ def release(resource_id: str, dry_run: bool, yes: bool):
             console.print("[yellow]No active isolation found on NSG — state cleared.[/yellow]")
             return
 
+    lift = {"probation": False}
+    if not dry_run:                      # LEV3: the restore read here, the one rule of the lift (human_lift.py)
+        from glorfindel.human_lift import plan
+        lift = plan(connector, resource_id)
+        for line in lift["said"]:
+            console.print(f"  {'[orange1]' if lift['warn'] else ''}{_esc_markup(_ids_masked(line))}"
+                          f"{'[/orange1]' if lift['warn'] else ''}")
     if not dry_run and not yes:
-        if not click.confirm("Release isolation on this VM?", default=False):
+        if not click.confirm("Lift the quarantine" + (" into probation" if lift["probation"] else "")
+                             + (" — the rule would hold it, read above" if lift.get("warn") else "") + "?",
+                             default=False):
             console.print("Aborted.")
             return
 
@@ -373,7 +322,11 @@ def release(resource_id: str, dry_run: bool, yes: bool):
         _record_manual_action("release_isolation", resource_id, result)
         if result.get("status") == "released":
             from glorfindel.gestures import released
+            from glorfindel.human_lift import after, hold_note
             released(resource_id)            # SEC-E (#846): B3a's facts forgotten
+            for line in (after(resource_id, lift, result, by="cli"), hold_note(resource_id)):
+                if line:
+                    console.print(f"  [cyan]{_esc_markup(line)}[/cyan]")
 
 
 @cli.command()
@@ -760,8 +713,8 @@ def jobs(resource_id: str, refresh: bool):
 @click.option("--dry-run", is_flag=True)
 @click.option("--yes", is_flag=True, help="Skip confirmation prompt.")
 @click.option("--keep-isolated", is_flag=True, envvar="GLORFINDEL_KEEP_ISOLATED",
-              help="Skip recovery_complete signal — VM stays isolated after restore. "
-                   "Also honoured via GLORFINDEL_KEEP_ISOLATED=1.")
+              help="Hold the lift after the restore (LEV3): on this host's watch, a lift hold; for Imladris's, "
+                   "set it on its console (Keep in quarantine). Also honoured via GLORFINDEL_KEEP_ISOLATED=1.")
 @click.option("--before", default=None, metavar="ISO8601",
               help="Restore the newest recovery point before this moment (ISO8601 with its "
                    "time zone; a time without one is refused, never guessed): when the attack "
@@ -825,6 +778,10 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if busy and not dry_run:
         raise click.ClickException(f"Restore refused: {busy}.")
 
+    if keep_isolated:                    # LEV3 (§3.4): the hold is the watch's to read, never this command's to lift
+        console.print("[yellow]--keep-isolated: a lift hold is set on this host's watch. The watch of Imladris "
+                      "does not read this host: set the hold on its console (Keep in quarantine), or mark the "
+                      "VM `lift_human`. The hold of Imladris is not read back from here.[/yellow]")
     if not dry_run and not yes:
         if not click.confirm("Trigger Azure Backup restore on this VM?", default=False):
             console.print("Aborted.")
@@ -833,6 +790,13 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if dry_run:
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
         return
+    if keep_isolated:
+        from glorfindel import lift_holds
+        try:
+            lift_holds.set_hold(resource_id, by="cli restore --keep-isolated")
+            _record_manual_action("hold_lift", resource_id, {"status": "held", "by": "restore --keep-isolated"})
+        except (OSError, ValueError) as exc:
+            raise click.ClickException(f"--keep-isolated: the hold could not be written ({exc}): restore not run")
 
     if not wait:
         from glorfindel.jobs import start_restore
@@ -877,27 +841,13 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if resolved:
         console.print(f"[dim]✓ {resolved} pending escalation(s) resolved.[/dim]\n")
 
-    if keep_isolated:
-        console.print("[yellow]--keep-isolated: VM stays isolated. Run 'glorfindel release' when ready.[/yellow]")
-        return
-
-    # Emit recovery_complete and let Glorfindel decide (release_isolation)
-    sig = _build_recovery_signal(resource_id, result, rto_s)
-    out = _write_signal(sig)
-    console.rule("[bold cyan]Glorfindel — Recovery Response[/bold cyan]")
-    console.print(f"  Event    : recovery_complete  |  Resource: {_esc_markup(_vm_said(resource_id))}\n")
-
-    try:
-        from glorfindel.agent import GlorfindelAgent
-        agent = GlorfindelAgent(dry_run=dry_run, model=model, memory_path=memory_path)
-        state = agent.respond(sig)
-        _render_decision(state, dry_run)
-    except Exception as e:
-        console.print(f"[red]Glorfindel agent error:[/red] {_esc_markup(_ids_masked(e))}")
-        console.print(
-            f"[yellow]Signal saved to {out.name} — process manually:[/yellow]\n"
-            f"  glorfindel respond {out}"
-        )
+    # LEV3 (Q5): this process no longer lifts. The lift is the watch's that holds the isolation — on this
+    # host or on Imladris —, which reads the restore on Azure and applies the one rule of the lift
+    # (glorfindel/recovery_watch.py): a proven exercise lifts alone, a real incident into probation, a
+    # door not proven closed keeps the quarantine with a card. A human lifts by `glorfindel release`.
+    console.print("[cyan]The lift is the watch's[/cyan] (this host's, or Imladris's): it reads this restore on "
+                  "Azure once the activity log's margin is past (lift.log_settle_s, 15 min), then lifts under its "
+                  "rule, or says why not on a card. `glorfindel release` lifts by hand, into probation.")
 
 
 def _render_proposal(p: dict) -> None:
@@ -2553,3 +2503,6 @@ from glorfindel.gate_cli import exception_group as _exception_group  # noqa: E40
 cli.add_command(_exception_group)
 from glorfindel.status_cmd import status as _status  # noqa: E402 — DJA1: `glorfindel status`, the breaker of the actions
 cli.add_command(_status)
+from glorfindel.lift_cli import door as _door, lift_hold_group as _lift_hold  # noqa: E402 — LEV2, LEV3
+cli.add_command(_door)
+cli.add_command(_lift_hold)

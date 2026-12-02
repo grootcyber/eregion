@@ -66,7 +66,7 @@ IN_FLIGHT = 4                 # requests executing at once (each under its VM's 
 BACKLOG = 32
 # What contains runs before what lifts: an isolation, a block, its promotion and a snapshot before a
 # release, a reset or an unblock (SEC-B: the wait list is in this order, then the order of arrival).
-CONTAIN = frozenset({"isolate_vm", "block_ip", "promote_block", "snapshot"})
+CONTAIN = frozenset({"isolate_vm", "block_ip", "promote_block", "snapshot", "hold_lift"})   # LEV3: a hold first
 RECEIPT_KEEP_S = 2 * 3600     # a receipt kept while its request may still be there (an hour)
 CRITICAL_EVERY_S = 3600       # at most one critical card per service and per hour
 STATUS_EVERY_S = 10
@@ -76,7 +76,7 @@ CARD_ONLY = frozenset({"isolate_vm", "block_ip"})
 # A verb's action, as the connector, the cards and the feed name it.
 ACTION_OF_VERB = {"isolate_vm": "isolate_vm", "block_ip": "block_suspicious_ip", "snapshot": "snapshot",
                   "release_isolation": "release_isolation", "reset": "reset", "unblock_ip": "unblock_ip",
-                  "promote_block": "block_suspicious_ip"}
+                  "promote_block": "block_suspicious_ip", "hold_lift": "hold_lift", "clear_lift_hold": "clear_lift_hold"}
 
 
 def _iso(at: datetime) -> str:
@@ -486,6 +486,12 @@ class QueueWatch:
         elif req.verb == "reset" and card is None:
             if not (approval.held_isolation(rid) or approval.held_blocks(rid)):
                 raise aq.Refused("nothing_to_undo", f"nothing the watch holds on {vm[:64]}")
+        elif req.verb == "hold_lift" and not approval.held_isolation(rid):
+            raise aq.Refused("nothing_to_undo", f"no isolation the watch holds on {vm[:64]}: nothing to keep")
+        elif req.verb == "clear_lift_hold":
+            from glorfindel import lift_holds
+            if not lift_holds.held(rid):
+                raise aq.Refused("nothing_to_undo", f"no lift hold on {vm[:64]}")
         elif req.verb in ("unblock_ip", "promote_block"):
             block = approval.held_block(rid, req.ip)
             if block is None:
@@ -588,10 +594,15 @@ class QueueWatch:
 
     def _do_release_isolation(self, req, card, ctx):
         from glorfindel.gestures import release_needed
+        from glorfindel.human_lift import after, plan
         if not release_needed(self.connector, req.resource_id):
             self._settle(card)
             return "done", {"status": "nothing_to_release"}, None, "no isolation rule on Azure: state cleared"
+        lift = plan(self.connector, req.resource_id)          # LEV3: the restore read here, the one rule
         result = self.connector.release_isolation(req.resource_id)
+        if isinstance(result, dict):
+            result = {**result, "lift": lift["said"][:4],
+                      "probation": after(req.resource_id, lift, result, by=f"queue:{req.service}")}
         if result.get("status") == "release_partial":
             return "failed", result, None, "released in part: rules still in place — " + "; ".join(
                 str(x) for x in result.get("failed", []))[:600]
@@ -613,6 +624,19 @@ class QueueWatch:
                 str(x) for x in leftovers)[:600]
         self._settle(card)
         return "done", {"status": "clean"}, None, ""
+
+    def _do_hold_lift(self, req, card, ctx):
+        """LEV3 (Q12): the console's « Keep in quarantine », written by the watch — a guard only."""
+        from glorfindel import lift_holds
+        rec = lift_holds.set_hold(req.resource_id, by=f"queue:{req.service}:{str((req.by or {}).get('user') or '?')[:40]}")
+        return "done", {"status": "held", "at": rec["at"]}, None, ""
+
+    def _do_clear_lift_hold(self, req, card, ctx):
+        """LEV3 (Q15): a human's « Release hold », from the console alone (the bot has no such verb): traced by
+        its receipt and the console's journal; the watch's next pass applies the rule."""
+        from glorfindel import lift_holds
+        rec = lift_holds.clear_hold(req.resource_id)
+        return "done", {"status": "cleared" if rec else "no_hold", "held_since": (rec or {}).get("at", "")}, None, ""
 
     def _do_unblock_ip(self, req, card, ctx):
         result = self.connector.unblock_ip(ctx["ip"], ctx["block_rid"])

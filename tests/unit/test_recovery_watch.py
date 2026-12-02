@@ -59,6 +59,9 @@ def _env(monkeypatch):
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
     monkeypatch.setenv("GLORFINDEL_BACKUP_VAULT", VAULT)
     monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", f"{CONSOLE}, another-restorer")
+    # LEV3: H0's own identity (its drain is its own), and the lift's margin as REC1's delay was.
+    monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", H0)
+    monkeypatch.setenv("GLORFINDEL_LIFT_LOG_SETTLE_S", "300")   # REC1's own delay; LEV3's default: its tests
     monkeypatch.setattr(escalations, "_notify", lambda esc: None)
 
 
@@ -72,6 +75,7 @@ def _world(windows: bool = False, view: bool = False):
                                      "subnet": sub, "nsg": nsg}], os_type="Windows" if windows else "Linux")
     c = AzureConnector(dry_run=False, read_only=False)
     c._network, c._compute, c._backup, c._activity = f.network, f.compute, f.backup, f.activity_log
+    c._rest = f.rest                           # LEV3: the door read on the same fake (who acted, their rights)
     c._subscription_id = "s"
     c.recent_changes = lambda *a, **k: []
     return f, c, vm
@@ -872,11 +876,28 @@ def test_refusals_of_the_platform_hold_nothing_whoever_tried(by):
     assert sig["raw_signal"]["run_command_neutralized"] is True
 
 
-def test_the_bench_of_09_11_lifts_with_the_restore_alone():
+def _an_exercise(monkeypatch, f, vm, start: datetime, end: datetime, zone: str = "bench", injector="orodruin-oid"):
+    """LEV3 (§5.1): an exercise window that names the VM, pulled from Orodruin's channel; Orodruin's
+    identity known (GLORFINDEL_INJECTOR_PRINCIPALS); the VM's zone tag, read at its isolation and now."""
+    from eregion_core import exercise
+    from glorfindel import lift_facts
+    window = {"run_id": "run-bench", "start": start.isoformat(), "expires": end.isoformat(),
+              "end": end.isoformat(), "targets": [vm.lower()]}
+    monkeypatch.setenv("GLORFINDEL_INJECTOR_PRINCIPALS", injector)
+    monkeypatch.setattr(lift_facts, "_windows", lambda rid: [window])
+    monkeypatch.setattr(exercise, "zone_of", lambda rid: zone)
+    f.vms[key(vm)]["tags"] = {"eregion-zone": zone}
+    return window
+
+
+def test_the_bench_of_09_11_lifts_with_the_restore_alone(monkeypatch):
     """The activity log of the bench, 09/11 (REC1b): three commands by Orodruin before the isolation,
     H0's drain, the console's neutralization, three refused attempts by the console on the
-    deallocated VM, then the job in place — and an instance view without Run Command."""
+    deallocated VM, then the job in place — and an instance view without Run Command. LEV3: Orodruin's
+    commands are those of an exercise window that names the VM, in zone bench — a proven exercise."""
     f, c, vm = _world()
+    _an_exercise(monkeypatch, f, vm, datetime.now(timezone.utc) - timedelta(minutes=5),
+                 datetime.now(timezone.utc) + timedelta(minutes=10))
     f.clock = lambda: datetime.now(timezone.utc) - timedelta(minutes=2)
     for _ in range(3):
         _run(f, c, vm, "setup", "orodruin-oid")
@@ -889,8 +910,9 @@ def test_the_bench_of_09_11_lifts_with_the_restore_alone():
     _refusals(f, c, vm, CONSOLE, times=3)
     f.restore(vm, "p-clean", _t(20), _t(40))
     signals, report = _pass(c)
-    assert [r["outcome"] for r in report] == ["emitted"]
+    assert [r["outcome"] for r in report] == ["emitted"], report
     assert signals[0]["raw_signal"]["run_command_neutralized"] is True
+    assert recovery_watch.noted_verdict(signals[0]["signal_id"])["kind"] == "exercise"
 
 
 _OTHER_FAILURES = [
@@ -1342,13 +1364,13 @@ def test_the_watch_runs_the_pass_in_its_housekeeping(monkeypatch):
         assert hk._recovery_thread._thread is None
 
 
-# ── LEV2 (#690): the door's facts change no lift, nor what the model reads ────────────────────
+# ── LEV2 (#690): the door's facts change not what the model reads; LEV3: they hold the lift ───────
 
 def test_the_door_facts_of_a_third_party_holding_its_rights_change_no_lift_nor_the_models_message():
-    """LEV2 reads who acted on the VM and their rights, for the isolation card only: a third party
-    that wrote an extension and still holds Owner — the door proven open in LEV1's words — lifts as
-    before (LEV3 will hold it), and the message to the model is the same to the byte with the facts
-    written or not."""
+    """LEV2 reads who acted on the VM and their rights, for the isolation card: a third party that wrote
+    an extension and still holds Owner — the door proven open. LEV3: the watch's rule HOLDS the lift
+    (a card `lift_door_open`, no signal); the message to the model is the same to the byte with the
+    facts written or not."""
     import json as _json
     from glorfindel import door_facts
     from glorfindel.agent import _build_user_message
@@ -1367,9 +1389,11 @@ def test_the_door_facts_of_a_third_party_holding_its_rights_change_no_lift_nor_t
     _points(f, vm)
     _from_the_workstation(f, c, vm)
     signals, report = _pass(c)
-    assert [x["outcome"] for x in report] == ["emitted"] and len(signals) == 1
-    sig = signals[0]
-    assert sig["raw_signal"]["run_command_neutralized"] is True
+    assert [x["outcome"] for x in report] == ["card"] and signals == []
+    [card] = [e for e in _mine() if e["escalation_type"] == "lift_door_open"]
+    assert card["action"] == "review_door" and ATTACKER in card["reason"]
+    sig = recovery_watch._signal(vm, "azure", c.observed_restore(vm, _load_isolation_state(vm)["isolated_at"],
+                                                                  vault=VAULT), True, _NOW + 3600)
     assert "door" not in _json.dumps(sig) and ATTACKER not in _json.dumps(sig)
     with_facts = _build_user_message(sig, []).encode()
     door_facts._file(vm).unlink()

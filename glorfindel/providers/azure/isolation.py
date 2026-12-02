@@ -8,7 +8,7 @@ import threading
 import time
 
 from glorfindel.providers.azure import run_command
-from glorfindel.providers.azure.noted import disks_at_isolation, nsg_rules_at_isolation
+from glorfindel.providers.azure.noted import disks_at_isolation, nsg_rules_at_isolation, zone_at_isolation
 from glorfindel.providers.azure.nsg import (
     _allows_passed_by_its_replacement,
     _describe_shadowing,
@@ -61,6 +61,9 @@ class IsolationMixin:
         # place, these are the original disks, evidence. From the read above, none more.
         prior = _load_isolation_state(resource_id)
         disks = disks_at_isolation(seen[0] if seen else None, prior)
+        # LEV3 (§5.1): the VM's zone, from its tags in that same read — the most prudent of it and the
+        # zone already noted: an exercise lifts without probation only in bench or twin.
+        disks = {**disks, "zone": zone_at_isolation(seen[0] if seen else None, prior)}
         # The rules of each customer NSG the plan reads anyway (Q16): a rule deleted later is judged
         # on what it covered. The quarantine NSG's path reads none of them: nothing noted there.
         rules_seen: dict = {}
@@ -202,7 +205,8 @@ class IsolationMixin:
             "nsg_rg": first["nsg_rg"], "nsg_name": first["nsg_name"], "nsg_scope": first["scope"],
             "rule_names": [p["rule_in"] for p in placements] + [p["rule_out"] for p in placements],
             **({"original_unknown": unknown} if unknown else {}),
-            "disks_at_isolation": disks,
+            "disks_at_isolation": {k: v for k, v in disks.items() if k != "zone"},
+            "zone_at_isolation": disks["zone"],
             "nsg_rules_at_isolation": nsg_rules_at_isolation(rules_seen, prior, resource_id),
             # An older version's record, its rules still on Azure: kept, never written over —
             # lost, its deny-all on an NSG shared since was « VM inconnue » for ever (I4E).
@@ -394,7 +398,8 @@ class IsolationMixin:
             "placements": _merge_isolation_placements(_previous_placements(resource_id), kept),
             "nsg_rg": first["nsg_rg"], "nsg_name": first["nsg_name"], "nsg_scope": first["scope"],
             "rule_names": [p["rule_in"] for p in kept] + [p["rule_out"] for p in kept],
-            **({"disks_at_isolation": disks} if disks else {}),
+            **({"disks_at_isolation": {k: v for k, v in disks.items() if k != "zone"},
+                "zone_at_isolation": disks.get("zone", "")} if disks else {}),
             **({"nsg_rules_at_isolation": rules} if rules else {}),
             **_kept_legacy(_load_isolation_state(resource_id), _parse_vm_resource_id(resource_id)[0]),
         })
