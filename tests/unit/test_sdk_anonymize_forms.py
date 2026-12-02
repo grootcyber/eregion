@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -280,3 +281,99 @@ def test_a_rule_of_glorfindel_written_in_capitals_gets_stand_ins_and_check_reads
     assert sc.structural(out) == []
     planted = {"x.json": _rules(f"GLORFINDEL-ISO-web-example-web-example-nic-{'0' * 31}1", real=False)}
     assert any("rule of Glorfindel" in f for f in sc.structural(planted))
+
+
+# ── older and IPv6 rule names (SDK1d) ──────────────────────────────────────────────────────────
+
+V6_EXAMPLE = "2001:db8:1234:5678:9abc:def0:1234:5678"
+V6_PREFIX = f"glorfindel-block-{V6_EXAMPLE}"
+V6_CUT_HASH = hashlib.sha256(V6_PREFIX.encode()).hexdigest()[:16]
+UNSEEN_MARK = _nic_mark(
+    f"/subscriptions/{SUB}/resourceGroups/rg-example/providers/Microsoft.Network/networkInterfaces/nic-example"
+)
+
+
+@pytest.mark.parametrize(("rule", "expected", "diagnostic"), [
+    pytest.param("glorfindel-iso-web-example-card-example-abcdef", "glorfindel-iso-res-example-01-000001",
+                 "VM or NIC name", id="mark-6"),
+    pytest.param("GLORFINDEL-BLOCK-192-0-2-9-web-example-card-example-b-abcdef12-out",
+                 "glorfindel-block-192-0-2-9-res-example-01-b-00000001-out", "VM or NIC name", id="mark-8"),
+    pytest.param("glorfindel-block-198-51-100-9-web-example-out",
+                 "glorfindel-block-198-51-100-9-res-example-01-out", "VM or NIC name", id="unmarked-block"),
+    pytest.param("glorfindel-isolation-deny-all-web-example-out",
+                 "glorfindel-isolation-deny-all-res-example-01-out", "VM or NIC name", id="unmarked-isolation"),
+    pytest.param(f"glorfindel-block-2001:db8::1-web-example-card-example-{UNSEEN_MARK}",
+                 f"glorfindel-block-2001:db8::1-res-example-01-{1:032x}", "VM or NIC name", id="ipv6-colon"),
+    pytest.param(f"glorfindel-block-2001-db8--1-web-example-card-example-b-{UNSEEN_MARK}-out",
+                 f"glorfindel-block-2001-db8--1-res-example-01-b-{1:032x}-out", "VM or NIC name", id="ipv6-dashed"),
+    pytest.param(f"{V6_PREFIX[:26]}-{V6_CUT_HASH}-{UNSEEN_MARK}",
+                 f"glorfindel-block-2001:db8::1-{1:032x}", "cut IPv6 address", id="ipv6-cut"),
+    pytest.param(f"{V6_PREFIX[:26]}-{V6_CUT_HASH[:14]}-b-{UNSEEN_MARK}-out",
+                 f"glorfindel-block-2001:db8::1-b-{1:032x}-out", "cut IPv6 address", id="ipv6-cut-second"),
+])
+def test_unseen_rule_forms(sc, rule, expected, diagnostic):
+    out, _a = sc.anonymize({"one.json": _rules(rule), "two.json": _rules(rule)}, subscription=SUB)
+    for cap in out.values():
+        converted = m.items(cap)[-1]
+        assert converted["name"] == expected
+        assert converted["id"].endswith("/" + expected)
+    assert sc.structural(out) == []
+
+    # Plant the original name into a clean capture to exercise the check independently.
+    planted = {"rules.json": _rules(rule, real=False)}
+    found = sc.structural(planted)
+    assert any(diagnostic in message for message in found), found
+    assert rule not in " ".join(found)
+    if "-abcdef" in rule:
+        clean_name = expected.rsplit("-", 1)[0] if not expected.endswith("-out") else expected.rsplit("-", 2)[0]
+        real_mark = "abcdef12" if expected.endswith("-out") else "abcdef"
+        found = sc.structural({"rules.json": _rules(f"{clean_name}-{real_mark}", real=False)})
+        assert any("real NIC mark" in message for message in found), found
+
+
+def test_unseen_quarantine_tag_mark(sc):
+    original = "glorfindel-orig-abcdef123456"
+    cap = {"tags": {original: "none"}}
+    out, _a = sc.anonymize({"one.json": cap, "two.json": cap})
+    assert list(out.values()) == [{"tags": {"glorfindel-orig-000000000001": "none"}}] * 2
+    assert sc.structural(out) == []
+    assert sc.structural({"tag.json": cap}) == ["tag.json: a real 12 hex mark in a Glorfindel quarantine tag"]
+
+
+@pytest.mark.parametrize("rule", ["glorfindel-block-2001-db8--1-ab-web-example",
+                                  "glorfindel-block-2001:db8:::1-web-example",
+                                  "glorfindel-block-2001:db8::1%card-example"])
+def test_check_refuses_an_uncertain_ipv6_rule(sc, rule, tmp_path, capsys):
+    captures = {"rules.json": _rules(rule, real=False)}
+    with pytest.raises(sc.Leak, match="possible real name or IPv6 address"):
+        sc.anonymize(captures)
+    sc.write(tmp_path, captures)
+    assert sc.main(["check", str(tmp_path)]) == 1
+    said = capsys.readouterr().out
+    assert "possible real name or IPv6 address" in said
+    assert rule not in said
+
+
+@pytest.mark.parametrize("separator", [":", "-"], ids=["colon", "dashed"])
+def test_ipv6_block_address_is_replaced_and_checked(sc, separator, monkeypatch):
+    # Both addresses stay in the documentation range even when exercising the remapping branch.
+    monkeypatch.setattr(sc.an, "DOC_V6", ipaddress.IPv6Network("2001:db8:ffff::/48"))
+    address = "2001:db8::1".replace(":", separator)
+    fake = "2001:db8:ffff::1".replace(":", separator)
+    rule = f"glorfindel-block-{address}-web-example"
+    cap = {"rules.json": _rules(rule, real=False)}
+    out, _a = sc.anonymize(cap)
+    assert m.items(out["rules.json"])[-1]["name"] == f"glorfindel-block-{fake}-res-example-01"
+    assert sc.structural(cap) == ["rules.json: a real IPv6 address in a Glorfindel block"]
+
+
+@pytest.mark.parametrize("cap", [
+    {"name": "glorfindel-iso-res-example-01-res-example-02-00ab12"},
+    {"name": "glorfindel-iso-res-example-01-res-example-02-0000ab12"},
+    {"tags": {"glorfindel-orig-0000000abc12": "none"}},
+], ids=["mark-6", "mark-8", "tag-12"])
+def test_a_short_real_mark_led_by_zeros_never_passes_for_a_stand_in(sc, cap):
+    """A short stand-in keeps two hex digits after its zeros: a real 6-hex mark that merely opens on
+    « 00 » (one in 256) is a real mark, never a stand-in (SDK1d, Driver's review)."""
+    found = sc.structural({"r.json": cap})
+    assert found and all("real" in f for f in found), found

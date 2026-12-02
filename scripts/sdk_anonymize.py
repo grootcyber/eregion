@@ -57,6 +57,7 @@ HOST = re.compile(r"(?<![A-Za-z0-9.-])([A-Za-z0-9-]+)((?:\.[A-Za-z0-9-]+)*\.(?:c
                   r"cloudapp\.azure\.com|vault\.azure\.net))", re.IGNORECASE)
 DOMAIN = re.compile(r"(?<![A-Za-z0-9_.@-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})"
                     r"(?![A-Za-z0-9_-])")
+BLOCK_PREFIX = "glorfindel-block-"
 DASHED_BLOCK = re.compile(r"glorfindel-block-(\d{1,3})-(\d{1,3})-(\d{1,3})-(\d{1,3})(?![0-9])", re.IGNORECASE)
 SKIP_TOKEN = re.compile(r"((?:\$|%24)skiptoken=)([^&\s\"]*)", re.IGNORECASE)
 SAS_SIG = re.compile(r"((?:[?&]|%26|%3F)sig=)([^&\s\"]*)", re.IGNORECASE)
@@ -138,6 +139,16 @@ AZURE_TEXTS = frozenset({
 # keeping the mark — what lies between the prefix and the mark is someone's names (SDK1c).
 OUR_RULE = re.compile(r"(?<![A-Za-z0-9-])(glorfindel-(?:iso|block-\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?))-"
                       r"([A-Za-z0-9][A-Za-z0-9_.-]*?)(-b)?-([0-9a-fA-F]{32})(?![0-9a-fA-F])", re.IGNORECASE)
+# Read the entire name in a value or ARM path, so an unrecognized address or suffix fails closed.
+RULE_NAME = re.compile(r"(?<![A-Za-z0-9-])glorfindel-(?:block-|iso-|isolation-deny-all(?![A-Za-z0-9]))"
+                       r"[^/\s\"'?#&]*", re.IGNORECASE)
+BLOCK_V4 = re.compile(r"(\d{1,3}(?:-\d{1,3}){3}(?:-\d{1,2})?)(?:-(.*))?")
+# The 76-character base has room for nine address characters and a 16-hex hash.
+# The second base uses the last two characters of that hash for its b suffix.
+CUT_V6 = re.compile(r"([0-9a-f:-]{9})-([0-9a-f]{16}|[0-9a-f]{14}-b)-([0-9a-f]{32})")
+RULE_MARK = re.compile(r"(?:([a-z0-9][a-z0-9_.-]*?)-)?(?:(b)-)?([0-9a-f]{32}|[0-9a-f]{8}|[0-9a-f]{6})")
+RULE_NAMES = re.compile(r"[a-z0-9][a-z0-9_.-]*")
+ORIG_MARK = re.compile(r"(?<![a-z0-9-])(glorfindel-orig-)([0-9a-f]{12})(?![a-z0-9])", re.IGNORECASE)
 STAND_INS = re.compile(r"(?:[a-z]+-example-\d+|stexample\d+)(?:-(?:[a-z]+-example-\d+|stexample\d+))*")
 
 
@@ -163,6 +174,94 @@ def _ipv6(text: str):
         return ipaddress.IPv6Address(text)
     except ValueError:
         return None
+
+
+def _block_v6(body: str):
+    """Split at the only boundary that yields an IPv6 address and a possible rule suffix."""
+    candidates = []
+    boundaries = [i for i, char in enumerate(body) if char == "-"]
+    for end in (*boundaries, len(body)):
+        address = body[:end]
+        tail = body[end + 1:]
+        if tail and not RULE_NAMES.fullmatch(tail):
+            continue
+        addr = _ipv6(address if ":" in address else address.replace("-", ":"))
+        if addr is not None and "%" not in address:
+            candidates.append((address, tail))
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _rule_parts(rule: str):
+    """Return prefix, opaque VM/NIC names, mark, and direction, or fail on an unknown form."""
+    base = rule.removesuffix("-out")
+    direction = rule[len(base):]
+    if base.startswith(BLOCK_PREFIX):
+        prefix = BLOCK_PREFIX
+        body = base[len(prefix):]
+        if v4 := BLOCK_V4.fullmatch(body):
+            address, tail = v4.group(1), v4.group(2) or ""
+        elif cut := CUT_V6.fullmatch(body):
+            return prefix + cut[1] + "-" + cut[2].removesuffix("-b"), "", cut[3], (
+                ("-b" if cut[2].endswith("-b") else "") + direction), "cut IPv6"
+        elif parsed := _block_v6(body):
+            address, tail = parsed
+        else:
+            return None
+        prefix += address
+    elif base.startswith("glorfindel-isolation-deny-all"):
+        prefix = "glorfindel-isolation-deny-all"
+        tail = base[len(prefix):].removeprefix("-")
+        if base != prefix and not tail:
+            return None
+        return (prefix, tail, "", direction, "") if not tail or RULE_NAMES.fullmatch(tail) else None
+    else:
+        prefix = "glorfindel-iso"
+        tail = base[len(prefix) + 1:]
+        if not tail:
+            return None
+    if mark := RULE_MARK.fullmatch(tail):
+        names, second, digest = mark.groups()
+        if names == "b" and second is None:
+            names, second = "", "b"
+        return prefix, names or "", digest, ("-b" if second else "") + direction, ""
+    if not tail or RULE_NAMES.fullmatch(tail):
+        return prefix, tail, "", direction, ""
+    return None
+
+
+def _mark_of_stand_in(mark: str, marks: set[str]) -> bool:
+    """A stand-in mark: one the capture's stand-ins carry, else the anonymizer's own form — zeros, then a
+    small number: two hex digits left for a short mark (6, 8 or 12 hex), four for a long one. Four for a
+    6-hex mark would let one real mark in 256 pass for a stand-in (SDK1d, Driver's review)."""
+    left = 2 if len(mark) <= 12 else 4
+    return mark in marks or mark.startswith("0" * (len(mark) - left))
+
+
+def _rule_leak(rule: str, marks: set[str]) -> str:
+    parts = _rule_parts(rule)
+    if parts is None:
+        return "an unrecognized Glorfindel rule name (possible real name or IPv6 address)"
+    prefix, names, mark, _suffix, cut = parts
+    if cut:
+        return "a cut IPv6 address or its real hash in a Glorfindel block"
+    if prefix.startswith(BLOCK_PREFIX):
+        address = prefix.removeprefix(BLOCK_PREFIX)
+        if v4 := BLOCK_V4.fullmatch(address):
+            octets = v4[1].split("-")
+            dotted = ".".join(octets[:4])
+            try:
+                ipaddress.IPv4Network(f"{dotted}/{octets[4] if len(octets) == 5 else 32}", strict=False)
+            except ValueError:
+                return "an unrecognized IPv4 address in a Glorfindel block"
+            if not _ip_of_stand_in(dotted):
+                return "a real IPv4 address in a Glorfindel block"
+        elif not _ipv6_of_stand_in(address.replace("-", ":")):
+            return "a real IPv6 address in a Glorfindel block"
+    if names and not STAND_INS.fullmatch(names):
+        return "a real VM or NIC name in a Glorfindel rule"
+    if mark and not _mark_of_stand_in(mark, marks):
+        return "a real NIC mark in a Glorfindel rule"
+    return ""
 
 
 def _is_domain(text: str, m) -> bool:
@@ -245,6 +344,7 @@ class Anonymizer:
         self.domains: dict[str, str] = {}
         self.marks: dict[str, str] = {}
         self.hexes: dict[str, str] = {}
+        self.short_marks: dict[int, dict[str, str]] = {}
         self.tag_keys: dict[str, str] = {}
         self.kept_tag_keys: set[str] = set()       # as written out
         self.tokens: dict[str, str] = {}
@@ -298,7 +398,9 @@ class Anonymizer:
         addr = _ipv6(real)
         if addr is None or str(addr) in KEPT_IPV6 or addr in DOC_V6:
             return real
-        key = str(addr)
+        return self._ipv6_stand_in(str(addr))
+
+    def _ipv6_stand_in(self, key: str) -> str:
         if key not in self.ipv6s:
             self.ipv6s[key] = str(DOC_V6.network_address + len(self.ipv6s) + 1)
         return self.ipv6s[key]
@@ -335,6 +437,14 @@ class Anonymizer:
         if low not in self.hexes:
             self.hexes[low] = f"{len(self.hexes) + 1:032x}"
         return self.hexes[low]
+
+    def _short_mark(self, mark: str) -> str:
+        if _mark_of_stand_in(mark, set(self.marks.values())):
+            return mark
+        table = self.short_marks.setdefault(len(mark), {})
+        if mark not in table:
+            table[mark] = f"{len(table) + 1:0{len(mark)}x}"
+        return table[mark]
 
     def tag_key(self, real: str) -> str:
         if real.lower() in KEPT_TAG_KEYS or OUR_TAG_KEY.fullmatch(real.lower()):
@@ -453,7 +563,38 @@ class Anonymizer:
         out = HEX32.sub(lambda m: self.hex32(m.group(0)), out)
         out = _sub_all(out, self.marks, r"(?<![0-9a-fA-F])", r"(?![0-9a-fA-F])")
         out = _sub_all(out, self.names, r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])")
+        out = self._replace_legacy_rules(out)
         return OUR_RULE.sub(self._our_rule, out)
+
+    def _replace_legacy_rules(self, text: str) -> str:
+        out = ORIG_MARK.sub(lambda m: m[1] + self._short_mark(m[2].lower()), text)
+        return RULE_NAME.sub(self._legacy_rule, out)
+
+    def _legacy_rule(self, match) -> str:
+        rule = match[0].lower()
+        # SDK1c handles these names, including its existing replacement and validation.
+        if OUR_RULE.fullmatch(rule.removesuffix("-out")):
+            return match[0]
+        parts = _rule_parts(rule)
+        if parts is None:
+            return match[0]
+        prefix, names, mark, suffix, cut = parts
+        if cut:
+            # The second rule's name retains only the first 14 digits of the address hash.
+            fragment, digest = prefix.rsplit("-", 1)
+            address = self._ipv6_stand_in(f"{fragment}-{digest[:14]}")
+            prefix = BLOCK_PREFIX + address
+        elif prefix.startswith(BLOCK_PREFIX) and not BLOCK_V4.fullmatch(prefix.removeprefix(BLOCK_PREFIX)):
+            address = prefix.removeprefix(BLOCK_PREFIX)
+            fake = self.ipv6(address.replace("-", ":"))
+            prefix = BLOCK_PREFIX + (fake if ":" in address else fake.replace(":", "-"))
+        if names and not STAND_INS.fullmatch(names):
+            names = self.name("res", names)
+        if mark and len(mark) != 32:
+            mark = self._short_mark(mark)
+        direction = "-out" if suffix.endswith("-out") else ""
+        parts = (prefix, names, suffix.removesuffix(direction).removeprefix("-"), mark)
+        return "-".join(part for part in parts if part) + direction
 
     def _our_rule(self, m) -> str:
         """A rule of Glorfindel whose names are not all stand-ins — its NIC, its VM never met (another
@@ -561,6 +702,14 @@ def structural(captures: dict[str, dict], forbid: tuple[str, ...] = ()) -> list[
             ("a secret, or a long base64", any(_secret_left(k, v) for k, v in _strings(cap))),
         )
         found += [f"{name}: {what}" for what, failed in checks if failed]
+        rule_leaks = set()
+        for _key, value in _strings(cap):
+            for m in RULE_NAME.finditer(value):
+                if what := _rule_leak(m[0].lower(), marks):
+                    rule_leaks.add(what)
+            if any(not _mark_of_stand_in(m[2].lower(), marks) for m in ORIG_MARK.finditer(value)):
+                rule_leaks.add("a real 12 hex mark in a Glorfindel quarantine tag")
+        found.extend(f"{name}: {what}" for what in sorted(rule_leaks))
         low = text.lower()
         if any(w and re.search(r"(?<![a-z0-9])" + re.escape(w.lower()) + r"(?![a-z0-9])", low) for w in forbid):
             found.append(f"{name}: a forbidden word")
