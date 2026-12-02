@@ -44,6 +44,12 @@ enrolled (``privilege_refusal``): a directory role active or eligible, a members
 owned, an application permission (none is admitted) — IR1's executor will own what is enrolled. A read that
 fails refuses.
 
+An application of the test tenant (IR1cb, #1492; docs/design/reponse-identite.md §9.3) is enrolled by
+the same two keys, in its own scope, ``IdentityScope.for_test_tenant``: the bench ``dir-tenant``, which
+no Celebrimbor instance can take; the test tenant (``EREGION_IDENTITY_TENANT_ID``), never equal to the
+real one (``EREGION_TENANT_ID``); its subscription and the audit workspace's group, each its own
+variable (eregion_core/identity_tenant.py). That bench in any other scope refuses.
+
 A test user of Entra ID (IDI1b, #573) carries no tags either: it is enrolled by two halves, the way
 a VM is by its group and itself — ``user_enrollment``:
 
@@ -66,6 +72,8 @@ import os
 import re
 from dataclasses import dataclass, field, replace
 
+from eregion_core.identity_tenant import TEST_TENANT_BENCH, group_name
+from eregion_core.identity_tenant import read as read_test_tenant
 from eregion_core.never_target import NeverTarget
 from eregion_core.never_target import guid as _guid
 from eregion_core.never_target import ids as _ids
@@ -202,6 +210,9 @@ def enrollment(rg_tags: dict | None, tags: dict | None, *, bench: str) -> GuardR
     """
     if not bench or not bench.strip():
         return GuardResult(False, "empty bench id — no target can be enrolled for it")
+    if bench.strip() == TEST_TENANT_BENCH:
+        # The test tenant's bench (IR1cb, §9.12) enrolls applications only, never a VM.
+        return GuardResult(False, f"bench '{TEST_TENANT_BENCH}' is the test tenant's: no VM is enrolled under it")
     rg = _read("resource group", rg_tags, bench)
     if not rg.allowed:
         return rg
@@ -496,6 +507,10 @@ class IdentityScope:
     # IDI1b: the bench's restricted administrative unit, by its object id (terraform output
     # entra_bench_unit_id of infra/terraform) — "" names none, and no user is enrolled.
     admin_unit_id: str = ""
+    # IR1cb: the test tenant's scope (``for_test_tenant``) names the real tenant apart, to compare;
+    # and why its environment does not name it ("" when it does).
+    real_tenant_id: str = ""
+    unreadable: str = ""
 
     @classmethod
     def for_bench(cls, env=None) -> "IdentityScope":
@@ -508,10 +523,38 @@ class IdentityScope:
                    resource_group=(env.get(BENCH_RG_ENV) or f"rg-{bench}").strip(),
                    never=NeverTarget.from_env(env), admin_unit_id=_guid(env.get(ADMIN_UNIT_ENV)))
 
+    @classmethod
+    def for_test_tenant(cls, env=None) -> "IdentityScope":
+        """The test tenant's scope (IR1cb, #1492; docs/design/reponse-identite.md §9.3, §9.4): its
+        bench, ``dir-tenant``; the test tenant, compared to the real one; its subscription and the
+        audit workspace's group — each from its own variable (eregion_core/identity_tenant.py), never
+        EREGION_BENCH, AZURE_SUBSCRIPTION_ID nor a default group. Not named, it refuses every
+        identity and says why."""
+        env = os.environ if env is None else env
+        tenant, why = read_test_tenant(env)
+        never = NeverTarget.from_env(env)
+        if tenant is None:
+            return cls(bench=TEST_TENANT_BENCH, never=never, unreadable="; ".join(why))
+        return cls(bench=TEST_TENANT_BENCH, tenant_id=tenant.tenant, subscription_id=tenant.subscription,
+                   resource_group=tenant.group, never=never, real_tenant_id=tenant.real_tenant)
+
 
 def _scope_refusal(scope: IdentityScope) -> str:
     """Why no identity can be judged in this scope, or ""."""
-    if not scope.bench or not _is_known_bench(scope.bench):
+    if scope.unreadable:
+        return f"the test tenant's scope is not named: {scope.unreadable}"
+    if scope.bench == TEST_TENANT_BENCH:
+        # The test tenant's bench, in its own scope only: the real tenant named apart (§9.3) — never
+        # EREGION_BENCH set to it in a scope of the real tenant.
+        # Two object ids, canonical (in any case, spaces aside), distinct — however the scope is built.
+        tenant, real = _guid(scope.tenant_id), _guid(scope.real_tenant_id)
+        if not tenant or not real or tenant == real:
+            return (f"bench '{TEST_TENANT_BENCH}' is the test tenant's: its scope names the test tenant and "
+                    "the real tenant apart, two object ids (IdentityScope.for_test_tenant)")
+        if not _guid(scope.subscription_id) or not group_name(scope.resource_group):
+            return (f"bench '{TEST_TENANT_BENCH}': its subscription or the audit workspace's group is not "
+                    "named as one")
+    elif not scope.bench or not _is_known_bench(scope.bench):
         return f"unknown bench '{scope.bench}' — Celebrimbor only"
     if not scope.tenant_id:
         return f"the scope names no tenant ({TENANT_ENV}): no identity is enrolled outside a named tenant"
@@ -887,8 +930,11 @@ class GraphEnrollment:
         if not oid:
             raise ValueError("not an application's object id")
         sub, rg = self.scope.subscription_id, self.scope.resource_group
-        if not _GUID.fullmatch(sub.lower()) or not _SAFE_RG.fullmatch(rg) \
-                or not any(fnmatch.fnmatch(rg.lower(), p) for p in SANDBOX_RG_PATTERNS):
+        # The test tenant's group is the one its variable pins (EREGION_IDENTITY_RG, no default, IR1cb);
+        # a bench of Celebrimbor's, one of its groups.
+        pinned = self.scope.bench == TEST_TENANT_BENCH
+        if not _GUID.fullmatch(sub.lower()) or not _SAFE_RG.fullmatch(rg) or (pinned and not group_name(rg)) \
+                or not (pinned or any(fnmatch.fnmatch(rg.lower(), p) for p in SANDBOX_RG_PATTERNS)):
             raise ValueError("the bench's subscription or group is not named as one")
         token = self._token(_GRAPH_SCOPE)
         claims = token_claims(token)

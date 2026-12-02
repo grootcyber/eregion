@@ -19,9 +19,12 @@ from glorfindel.providers.azure.graph import GraphReader, Unreadable
 from glorfindel.response.policy import IDENTITY_ACTIONS
 
 from .fake_graph import FakeGraph
+from .fake_identity_arm import FakeArm
 
 ROOT = Path(__file__).resolve().parents[2]
-TENANT = "00000000-0000-0000-0000-0000000000f0"
+TENANT = "00000000-0000-0000-0000-0000000000f0"        # the test tenant, where it acts (IR1cb)
+REAL_TENANT = "00000000-0000-0000-0000-0000000000f1"   # the real tenant: compared, never acted in
+TEST_SUB = "00000000-0000-0000-0000-0000000000f2"      # the test tenant's subscription
 CLIENT = "00000000-0000-0000-0000-0000000000e1"       # its application (client) id
 OID = "00000000-0000-0000-0000-0000000000e2"          # its principal
 GRAPH_SP = "00000000-0000-0000-0000-0000000000a8"     # Microsoft Graph's principal in the tenant
@@ -40,7 +43,9 @@ ROLE_IDS = {"Application.ReadWrite.OwnedBy": "00000000-0000-0000-0000-000000000d
             "Mail.Send": "00000000-0000-0000-0000-000000000d05"}
 GA = "62e90394-69f5-4237-9190-012177145e10"
 
-ENV = {ic.TENANT_ENV: TENANT, ic.CLIENT_ENV: CLIENT, ic.UNIT_ENV: UNIT, ic.ATTRIBUTE_SET_ENV: "Eregion",
+ENV = {ic.TENANT_ENV: TENANT, ic.REAL_TENANT_ENV: REAL_TENANT, ic.SUBSCRIPTION_ENV: TEST_SUB,
+       ic.GROUP_ENV: "rg-audit-annuaire",
+       ic.CLIENT_ENV: CLIENT, ic.UNIT_ENV: UNIT, ic.ATTRIBUTE_SET_ENV: "Eregion",
        "EREGION_OPERATOR_OBJECT_ID": OPERATOR, "EREGION_PROTECTED_IDENTITIES": WATCH}
 
 
@@ -76,7 +81,7 @@ def _claims(**kw) -> dict:
 def _assess(graph=None, claims=None, env=None) -> ic.Verdict:
     env = ENV if env is None else env
     return ic.assess(_claims() if claims is None else claims, _graph() if graph is None else graph,
-                     env=env, never=NeverTarget.from_env(env))
+                     env=env, never=NeverTarget.from_env(env), arm=FakeArm())
 
 
 def _codes(v: ic.Verdict) -> set[str]:
@@ -96,7 +101,7 @@ def test_within_the_closed_list_it_is_armed_and_its_rights_allow_every_verb():
     v = _assess()
     assert v.armed and v.verdict == ic.ARMED and v.missing == ()
     assert v.held == {"Application.ReadWrite.OwnedBy", "User.RevokeSessions.All", "Directory Readers",
-                      "User Administrator", "Attribute Assignment Reader"}
+                      "User Administrator", "Attribute Assignment Reader", "Log Analytics Reader"}
     assert all(v.allows(verb) for verb in IDENTITY_ACTIONS)
 
 
@@ -487,10 +492,10 @@ def test_check_reads_its_token_for_graph_and_judges_it(monkeypatch):
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
     cred = _Credential(_claims())
-    v = ic.check(credential=cred, reader=_graph())
+    v = ic.check(credential=cred, reader=_graph(), arm=FakeArm())
     assert v.armed and cred.scopes == ["https://graph.microsoft.com/.default"]
     cred = _Credential(_claims(roles=["Directory.ReadWrite.All"]))
-    _beyond(ic.check(credential=cred, reader=_graph()), "Directory.ReadWrite.All")
+    _beyond(ic.check(credential=cred, reader=_graph(), arm=FakeArm()), "Directory.ReadWrite.All")
 
 
 def test_a_token_it_cannot_have_leaves_it_passive(monkeypatch):
@@ -500,7 +505,7 @@ def test_a_token_it_cannot_have_leaves_it_passive(monkeypatch):
     class Broken:
         def get_token(self, scope):
             raise RuntimeError("no token")
-    v = ic.check(credential=Broken(), reader=_graph())
+    v = ic.check(credential=Broken(), reader=_graph(), arm=FakeArm())
     assert not v.armed and _codes(v) == {ic.UNREADABLE} and "token not had" in v.reasons()
 
 
@@ -515,7 +520,7 @@ def test_without_its_certificate_it_never_takes_another_identity(monkeypatch):
         raise AssertionError("another identity than the executor's was asked for")
     monkeypatch.setattr(azure.identity, "DefaultAzureCredential", refused)
     monkeypatch.setattr(azure.identity, "ManagedIdentityCredential", refused)
-    v = ic.check(reader=_graph())
+    v = ic.check(reader=_graph(), arm=FakeArm())
     assert not v.armed and ic.CERTIFICATE_ENV in v.reasons()
     src = (ROOT / "glorfindel/providers/azure/identity_contract.py").read_text(encoding="utf-8")
     assert "DefaultAzureCredential(" not in src and "ManagedIdentityCredential" not in src
@@ -537,10 +542,10 @@ def test_a_passive_contract_refuses_to_start(monkeypatch):
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
     with pytest.raises(ic.Passive, match="beyond_contract"):
-        ic.start(credential=_Credential(_claims(roles=["Application.ReadWrite.All"])), reader=_graph())
+        ic.start(credential=_Credential(_claims(roles=["Application.ReadWrite.All"])), reader=_graph(), arm=FakeArm())
     with pytest.raises(ic.Passive, match="contract_unreadable"):
-        ic.start(credential=_Credential(_claims()), reader=FakeGraph())
-    assert ic.start(credential=_Credential(_claims()), reader=_graph()).armed
+        ic.start(credential=_Credential(_claims()), reader=FakeGraph(), arm=FakeArm())
+    assert ic.start(credential=_Credential(_claims()), reader=_graph(), arm=FakeArm()).armed
 
 
 def test_the_cli_says_the_verdict_and_exits_1_unless_armed(monkeypatch):

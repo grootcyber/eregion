@@ -33,6 +33,7 @@ def test_every_module_of_the_split_is_in_the_facade():
     on_disk.discard("glorfindel.providers.azure.entra")       # Entra ID's logs (C2): neither
     on_disk.discard("glorfindel.providers.azure.own_run_command")  # its own Run Command read (SID1): neither
     on_disk.discard("glorfindel.providers.azure.identity_contract")  # the identity executor's contract (IR1b): neither
+    on_disk.discard("glorfindel.providers.azure.identity_arm")  # its Azure roles read at its start (IR1cb): neither
     on_disk.discard("glorfindel.providers.azure.subscriptions")  # a subscription's readable name (SUBN1): neither
     on_disk.discard("glorfindel.providers.azure.entra_last")  # the last event Entra holds, read by Graph (LOGF2): neither
     # The Azure Monitor workspace's PromQL reader (PIO1): neither an action nor the watch's — no module of the

@@ -1681,12 +1681,15 @@ comme celui d'Orodruin, rien n'est écrit :
   possède, et ce que tient le principal de chaque objet possédé (sept lectures environ par objet :
   ses rôles, actifs et éligibles, ses groupes, ses permissions, ce qu'il possède, qui tient un rôle
   sur lui). Une permission ne compte comme tenue que si le jeton **et** les attributions la disent.
-- **Le plafond** : toutes ses lectures tiennent en 60 s (`READ_BUDGET_S`) ; au-delà de **20 objets
+- **Le plafond** : toutes ses lectures **de Graph** tiennent en 60 s (`READ_BUDGET_S`) ; la lecture d'ARM
+  qui suit (IR1cb) a ses propres bornes, 5 s pour se connecter et 15 s par attente, 5 pages au plus
+  (`identity_arm.py`) ; au-delà de **20 objets
   possédés** (`MAX_OWNED`), ce qu'il possède n'est pas lu en entier, et le contrat reste passif à son
   démarrage (`contract_unreadable`). Le banc n'en compte qu'un ou deux ; le temps réel par objet est
   une mesure d'IR1e.
-- **`armed`** : rien en trop. Un droit qui manque n'arme ni ne désarme : il retire seulement les
-  verbes qui en ont besoin (`Verdict.allows`, `VERB_RIGHTS`).
+- **`armed`** : rien en trop. Un droit de Graph qui manque n'arme ni ne désarme : il retire seulement
+  les verbes qui en ont besoin (`Verdict.allows`, `VERB_RIGHTS`). Sauf Log Analytics Reader sur le groupe
+  du workspace d'audit : sans lui, la lecture d'ARM ne rend rien, et le contrat reste passif (IR1cb).
 - **`passive`**, et il refuse de démarrer (`Passive`) : un droit en trop, `beyond_contract` (le
   droit nommé : refusé, inconnu, hors de sa portée, un rôle borné au tenant, éligible, sur une autre
   API, un groupe, une identité protégée ou privilégiée possédée) ; un contrat illisible,
@@ -1694,8 +1697,34 @@ comme celui d'Orodruin, rien n'est écrit :
   autre tenant ou d'une autre application, une lecture de Graph qui échoue — les siennes comme
   celles d'un objet possédé —, la liste `never_target` illisible alors qu'il possède des objets).
 
-**Son environnement** (jamais dans le dépôt) : `EREGION_TENANT_ID` (le tenant du banc, le nom
-d'IDI1), `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` (`terraform output identity_executor_client_id`),
+**Le tenant de test, à part du tenant réel** (IR1cb, #1492 ; [`design/reponse-identite.md`](design/reponse-identite.md),
+§9.3, le verrou 4, et §9.12). Le tenant où il agit est le **tenant de test**, et non plus `EREGION_TENANT_ID`, qui ne sert
+désormais qu'à comparer :
+- `EREGION_IDENTITY_TENANT_ID` : le tenant de test, où il agit ; le `tid` de son jeton doit le porter ;
+- `EREGION_TENANT_ID` : le tenant réel, qu'il ne sert qu'à comparer ;
+- `EREGION_IDENTITY_SUBSCRIPTION_ID` : l'abonnement du tenant de test, jamais `AZURE_SUBSCRIPTION_ID`
+  (ni lue à sa place, ni égale à sa valeur) ;
+- `EREGION_IDENTITY_RG` : le groupe du workspace d'audit, dans cet abonnement (la sortie
+  `dir_tenant_workspace_rg_id` d'`infra/dir-tenant`, son dernier segment ; jamais un nom qui finit par
+  un point).
+
+Chacune absente, vide ou mal écrite, ou les deux tenants égaux : `contract_unreadable`, passif, et la
+raison nomme la variable (`eregion_core/identity_tenant.py`). **La moitié d'ARM, à son démarrage** :
+une seule lecture, à la portée de ce groupe, de ses propres attributions de rôle d'Azure
+(`$filter=assignedTo('<son object id>')` : celles du groupe, de ses ressources et de l'abonnement au-dessus,
+hypothèse H-l) ; **Log Analytics Reader sur le groupe, et rien d'autre parmi ce que cette lecture
+voit** (un rôle sur un autre groupe de l'abonnement n'y paraît pas, et n'ouvre pas les étiquettes de
+celui-ci). Un autre rôle, une autre portée,
+une attribution à un autre principal : `beyond_contract` (il pourrait écrire les étiquettes du groupe, la
+moitié d'ARM de l'inscription, Q9.3) ; une lecture qui échoue, ou qui ne rend rien : `contract_unreadable`
+(`glorfindel/providers/azure/identity_arm.py`). Le banc du tenant de test s'appelle `dir-tenant`
+(l'étiquette `eregion-target` de l'application cible et du groupe) : aucune instance de Celebrimbor ne
+peut le prendre.
+
+**Son environnement** (jamais dans le dépôt) : les quatre variables ci-dessus,
+`EREGION_IDENTITY_EXECUTOR_CLIENT_ID` (l'application d'`identity` dans le tenant où il agit : celle du
+tenant de test au banc, la sortie d'`infra/dir-tenant` qu'IR1cc écrira ; la watch lit la même variable
+pour `never_target`),
 `EREGION_IDENTITY_EXECUTOR_CERTIFICATE` (le chemin de son certificat et de sa clé, sur Imladris), et pour
 ses rôles bornés `EREGION_BENCH_ADMIN_UNIT_ID` (la sortie de l'unité du banc d'IDI1b) et
 `EREGION_IDENTITY_ATTRIBUTE_SET=Eregion` (l'ensemble qu'IDI1b fige : la sortie `entra_attribute_set`
@@ -6103,9 +6132,9 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   NGT1 lit les nuits après coup, range chaque rouge dans sa classe, ouvre ou commente l'issue d'un
   contre-exemple, et compte les classes d'une nuit à l'autre : trois nuits coupées de suite, comme du 18
   au 20/11, se voient comme telles, sans issue.
-- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Il a posé
-  lui-même (PR #1476) le patch qu'avait préparé NGT1, puis retiré du dépôt une fois appliqué (NGT1b) : un
-  job `issues` dans `invariants.yml`, après les deux machines (`needs: invariants`,
+- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Jonathan
+  a appliqué le patch préparé par NGT1 (PR #1476). NGT1b a retiré le patch du dépôt une fois appliqué.
+  Le patch ajoute le job `issues` dans `invariants.yml`, après les deux machines (`needs: invariants`,
   `!cancelled()`), sur un `schedule` ou un dispatch seulement, qui n'écrit que sur un `schedule` (un
   dispatch passe `--dry-run`). **Les droits que demande son jeton** : `contents: read` (son checkout, sans
   garder le jeton : `persist-credentials: false`), `actions: read` (les jobs et les journaux du run, les
