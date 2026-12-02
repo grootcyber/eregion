@@ -326,10 +326,13 @@ Les cibles du drill, depuis ton poste, par la clé d'hôte épinglée (`ORO_SSH_
 `az login` (`infra/orodruin/drill_ops.py`) :
 
 ```bash
-make orodruin-drill-check [DRILL=banc-hebdo TARGETS=gondolin]   # à blanc : rien n'est écrit
-make orodruin-drill-arm DRILL=banc-hebdo TARGETS=gondolin       # Jonathan seul, jamais TARGETS=all
+make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin]   # à blanc : rien n'est écrit
+make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin       # Jonathan seul, jamais TARGETS=all
 make orodruin-drill-disarm                                      # chacun de ses pas dit
 ```
+
+Donne le nom exact de la VM inscrite dans `TARGETS`. Un surnom ne suffit pas. Le contrôle ignore
+la casse et refuse avec `not_placed` si le nom ne désigne pas exactement une VM inscrite.
 
 - **Le contrôle à blanc** lit la Logic App une fois, son heure et son état (`properties.state`, par ton
   `az login`, le droit de lecture que l'armement demande déjà), et dit l'état face à l'armement sur le

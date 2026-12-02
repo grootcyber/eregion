@@ -5106,6 +5106,16 @@ briques:
     issue: 1496
     doc: docs/design/contrats-publics.md
 
+  - id: s-doc-cible-drill
+    composant: socle
+    poste: s-documenter
+    nom: "The bench drill examples use the exact enrolled VM name and explain target and fingerprint refusals"
+    etat: main
+    release: "0.7"
+    lots: [DOC19]
+    issue: 1538
+    doc: docs/design/drill-banc.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
