@@ -142,11 +142,15 @@ def hold(doc: dict, rows: list, examples: int, rounds: int, seed_of: dict, say=p
     for mid, title, verdict, detail in edge:
         say(f"  ~ {mid}  {verdict} {detail}: {title} — a floor mutant caught in some rounds only: a draw, "
             f"not a fall back; replay it: {replay_of(mid, seed_of.get(mid), examples, rounds)}")
+    floor_seeds = floor.get("seeds", [])
     red = []
     for mid, title, verdict, detail in lost:
         red.append(f"{mid}: a control floor mutant caught in no round ({verdict} {detail}): {title}")
         say(f"  ✗ {mid}  {verdict} {detail}: {title} — in the control floor, caught in no round: the "
             f"control set fell back. Kill it again; replay: {replay_of(mid, seed_of.get(mid), examples, rounds)}")
+        if floor_seeds:
+            say(f"    floor replay: use --examples {floor['examples']} --rounds {floor['rounds']} "
+                f"and try these floor seeds with --seed: {', '.join(map(str, floor_seeds))}")
     return red
 
 
@@ -167,15 +171,19 @@ def raised(doc: dict, measures: list) -> tuple[dict | None, list[str]]:
     """The file with its floor raised by `measures` — [(examples, rounds, rows, seeds)], each a whole
     measure of the control set: the floor before, and each mutant caught in every round of every
     measure; its budget the lowest of them all; the reasons of the mutants it takes in removed.
-    (None, why) when a measure lost a floor mutant: a floor never rises over a fall back."""
+    (None, why) for a measure below the current budget or one that lost a floor mutant."""
+    old = doc["floor"]
     problems = []
     for examples, rounds, rows, _seeds in measures:
+        if not held(doc, examples, rounds):
+            problems.append(f"measure at {examples} sequences, {rounds} rounds is below the control floor "
+                            f"budget of {old['examples']} sequences, {old['rounds']} rounds")
+            continue
         for mid, title, verdict, detail in judge(doc, rows)[0]:
             problems.append(f"{mid}: a floor mutant caught in no round ({verdict} {detail}) at {examples} "
                             f"sequences — the floor rises over no fall back: {title}")
     if problems or not measures:
         return None, problems or ["no measure of the control set given"]
-    old = doc["floor"]
     every = set.intersection(*({r[0] for r in rows if r[2] == "CAUGHT"} for _e, _r, rows, _s in measures))
     ids = sorted(set(old["mutants"]) | every, key=_order)
     budgets = [(e, r) for e, r, _rows, _s in measures] + ([(old["examples"], old["rounds"])] if old["mutants"] else [])

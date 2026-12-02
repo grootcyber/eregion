@@ -353,14 +353,20 @@ release ») en est la preuve, et `make release-draft` la redemande.
    fusion : sa base se lit par toutes les PR de sa tête, fermées comprises, et aucune ne doit avoir
    changé de base (CI6c). Une PR de version s'ouvre vers `main` et n'en change jamais. Puis Jonathan publie.
 5. **Le plancher du jeu de contrôle** (CTL1, #1516 ; `docs/design/preuves.md`, « Le plancher du jeu de
-   contrôle »). Le total de la porte le tient : un mutant du plancher attrapé à aucun tour rend la porte
-   rouge, comme un mutant qui survit hors des survivants connus. Il se lit comme lui : le rejeu sur la
-   graine que le total donne, puis un lot qui le tue de nouveau ; un mutant attrapé à certains tours
-   seulement est un tirage, dit, jamais rouge. Quand le total dit des mutants attrapés à chaque tour hors
-   du plancher (« ↑ »), l'Orchestre peut le relever, jamais seul ni sur une seule mesure : les artefacts
-   `control-*` de la porte et des nuits récentes (`gh run download <run> -p 'control-*'`, un répertoire
-   par run), puis `python scripts/mutation_check.py --raise-control-floor <dir>…` dans une PR, que la
-   relecture lit comme tout changement de `scripts/mutants/control.json`.
+   contrôle »). Le total de la porte passe au rouge si un mutant du plancher échappe à tous les tours.
+   Rejoue d'abord sur la graine de la tranche, puis sur une graine du plancher.
+   Utilise le budget d'origine de cette graine s'il est connu.
+   Si le mutant est attrapé sur une graine du plancher, c'est un tirage. Si le total donne une liste,
+   essaie les graines de la liste jusqu'à l'attraper. S'il échappe à tous les rejeux, c'est un recul :
+   un lot le tue de nouveau.
+   Un mutant attrapé à certains tours de la tranche est déjà signalé comme un tirage.
+   Si le total signale des mutants attrapés à chaque tour hors du plancher (« ↑ »), l'Orchestre peut
+   relever le plancher sur plusieurs mesures. Rassemble les artefacts de la porte et des nuits récentes.
+   Télécharge chaque run dans son propre répertoire avec
+   `gh run download <run> -p 'control-*' -D <dir-du-run>`.
+   Puis lance `python scripts/mutation_check.py --raise-control-floor <dir>…`. Chaque mesure doit
+   atteindre le budget du plancher. Ouvre une PR pour faire relire le changement de
+   `scripts/mutants/control.json`.
 
 ## La nuit (NOC1, #1251)
 

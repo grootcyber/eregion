@@ -164,6 +164,17 @@ def test_below_the_floor_s_budget_the_floor_is_said_not_held(floor, tmp_path, ca
     assert "not held at 60 sequences, 2 rounds" in capsys.readouterr().out
 
 
+def test_a_fall_back_lists_the_floor_seeds_for_replay(floor, tmp_path, capsys):
+    doc = CTL.read(floor)
+    doc["floor"]["seeds"] = [23, 47]
+    CTL.write(doc, floor)
+    rows = _all(C1=("SURVIVES", "0/2 (3s)"))
+    assert _total(_results(tmp_path, rows, examples=1000), examples=1000) == 1
+    out = capsys.readouterr().out
+    assert "--only C1 --seed 101 --examples 1000 --rounds 2" in out
+    assert "floor replay: use --examples 500 --rounds 2 and try these floor seeds with --seed: 23, 47" in out
+
+
 @pytest.mark.parametrize("text", ["not json", "{}", '{"floor": {"examples": 500, "rounds": 2, "caught": 3, '
                                   '"mutants": ["C0"]}, "survivors": {}}'])
 def test_a_floor_s_file_unreadable_is_red(floor, tmp_path, capsys, text):
@@ -289,6 +300,18 @@ def test_the_floor_never_rises_over_a_fall_back(floor, tmp_path, capsys):
     assert floor.read_text(encoding="utf-8") == before
     out = capsys.readouterr().out
     assert "✗ C0: a floor mutant caught in no round" in out and "the control floor stays at 2" in out
+
+
+@pytest.mark.parametrize("examples,rounds", [(60, 2), (500, 1)])
+def test_a_raise_below_the_floor_s_budget_is_refused(floor, tmp_path, capsys, examples, rounds):
+    before = floor.read_text(encoding="utf-8")
+    gate = _measure(tmp_path / "gate", _all())
+    rows = [_row(mid, "CAUGHT", f"{rounds}/{rounds} (3s)") for mid, *_ in mc.CONTROL]
+    small = _measure(tmp_path / "small", rows, examples=examples, rounds=rounds)
+    assert mc.main(["--raise-control-floor", str(gate), str(small)]) == 1
+    assert floor.read_text(encoding="utf-8") == before
+    assert (f"measure at {examples} sequences, {rounds} rounds is below the control floor "
+            "budget of 500 sequences, 2 rounds") in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("broken", ["missing", "twice", "budgets", "no_control"])
