@@ -173,6 +173,28 @@ def test_glorfindel_is_excused_for_its_operations_on_its_targets_only():
     assert _excuse([_g(RC, at="2026-12-01T12:00:00+00:00")], ["h0"]) == [""]          # outside a drain
 
 
+def test_glorfindel_is_known_by_its_own_token_without_a_configured_id(monkeypatch):
+    """On Imladris the watch runs under its managed identity, no AZURE_CLIENT_ID (SEC11): its own writes
+    are known by its token's claims, as AL1 knows them — never a third party's for want of a name."""
+    import base64
+    from types import SimpleNamespace
+    from glorfindel.actions import AzureConnector
+    monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
+    monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
+    payload = base64.urlsafe_b64encode(json.dumps({"appid": "mi-app", "oid": "mi-oid", "idtyp": "app"})
+                                       .encode()).decode().rstrip("=")
+
+    class Cred:
+        def get_token(self, scope):
+            return SimpleNamespace(token=f"h.{payload}.s")
+    c = AzureConnector(dry_run=False)
+    c._credential = Cred()
+    read = {"actors": [{"ids": ["mi-oid"], "gestures": [_g(NIC_W, resource=NIC)]}]}
+    out = c.door_excused(read, iso={"isolated_at": "2026-12-01T10:00:00+00:00"}, job_start=None, job_end=None,
+                         recorded=frozenset({NIC.lower()}))
+    assert out["actors"][0]["gestures"][0]["excused"] == "glorfindel" and out["actors"][0]["role"] == "glorfindel"
+
+
 def test_a_restorer_and_azure_backup_are_excused_in_their_moments_only(monkeypatch):
     monkeypatch.setenv("GLORFINDEL_RESTORE_PRINCIPALS", "console")
     assert _excuse([_g(RC, at="2026-12-01T10:40:00+00:00")], ["console"]) == ["restore"]   # the neutralization

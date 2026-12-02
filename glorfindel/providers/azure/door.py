@@ -260,9 +260,33 @@ class DoorMixin:
 
     def door_excused(self, read: dict, **context) -> dict:
         """LEV3 (§4.2): each gesture of ``read`` (``observed_actors``'s) excused for what it is, or a
-        third party's (door_excuse.py)."""
+        third party's (door_excuse.py). Glorfindel's identity, as AL1 reads it: the configured ids, and
+        the claims of this connector's own token (on Imladris, its managed identity — no AZURE_CLIENT_ID
+        there, SEC11): its isolation's own writes are never a third party's for want of a name."""
         from glorfindel.providers.azure.door_excuse import excuse_gestures
+        context.setdefault("own", self._own_identities())
         return excuse_gestures(read, **context)
+
+    def _own_identities(self) -> set[str]:
+        """The configured ids, plus the token's (read once per connector; unreadable: said, the configured
+        ids alone — the prudent way, a write of its own then a third party's)."""
+        from glorfindel.providers.azure.activity import (
+            _TOKEN_SCOPE, _token_claims, configured_identities, token_identities)
+        ids = set(configured_identities())
+        cached = getattr(self, "_door_own_ids", None)
+        if cached is not None:
+            return ids | cached
+        token_ids: set[str] = set()
+        credential = getattr(self, "_credential", None)
+        if credential is not None and getattr(self, "_rest", None) is None:
+            try:
+                token_ids = set(token_identities(_token_claims(credential.get_token(_TOKEN_SCOPE).token)))
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("the lift's door: Glorfindel's token unreadable (%s) — its "
+                                                    "configured ids alone excuse its writes", exc)
+        self._door_own_ids = token_ids
+        return ids | token_ids
 
     # ── the gestures ─────────────────────────────────────────────────────────────
 
