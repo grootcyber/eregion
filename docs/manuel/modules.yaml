@@ -821,6 +821,16 @@ briques:
     issue: 1407
     doc: docs/operations.md
 
+  - id: g-enquete-memoire-en-service
+    composant: glorfindel
+    poste: g-enqueter
+    nom: "The enquiry loop and the memory by keys switched on for good for the 1.0, by the watch host's configuration, the code's defaults unchanged and the learned states off: the gestures in order with their checks, the end-to-end run and the way back; a test shows a real ordinary detection reaching the model at the default ceiling, a real grave keeping its room and an exercise saying the ceiling to set, left at 12 in service; the breaker judges a decision on its whole share, its enquiry's turns included, and the doc gives the measured cost, two to four times a decision alone, and what it means for each envelope; mutants M9244-M9249 caught"
+    etat: main
+    release: "0.7"
+    lots: [ENQ7]
+    issue: 1528
+    doc: docs/operations.md
+
   - id: g-enquete-coffre-identifiant
     composant: glorfindel
     poste: g-enqueter
@@ -1348,6 +1358,16 @@ briques:
     release: "0.7"
     lots: [IR1cb]
     issue: 1492
+    doc: docs/design/reponse-identite.md
+
+  - id: g-identite-lecteur-annuaire
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch reads the test tenant's directory with its reader's certificate, and with it alone: a card of the test tenant planned and checked there, accountEnabled read again by Verify, held or not held; never the watch's identity nor its Azure variables; its token refused unless of the test tenant, of the reader, with the one read right and nothing else; not configured, it reads nothing and says why; a card that does not say its tenant read in none; mutants M9197-M9208, M9238-M9243 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cg]
+    issue: 1509
     doc: docs/design/reponse-identite.md
 
   - id: g-identite-geste-operateur
@@ -2278,6 +2298,16 @@ briques:
     lots: [ORPH2, ORPH2b]
     issue: 1113
     doc: docs/azure.md
+
+  - id: g-registre-isolation
+    composant: glorfindel
+    poste: g-verifier
+    nom: "Design: the register of the findings on the isolation path, each with its source, its state and its severity; an adversarial review of the code and Codex's cross-review; six high findings open, each with its issue; it holds the 1.0's fourth criterion"
+    etat: main
+    release: "0.7"
+    lots: [ISO2]
+    issue: 1517
+    doc: docs/design/registre-isolation.md
 
   - id: g-redaction
     composant: glorfindel
@@ -4381,6 +4411,16 @@ briques:
     issue: 1516
     doc: docs/design/preuves.md
 
+  - id: s-plancher-controle-gardes
+    composant: socle
+    poste: s-prouver
+    nom: "Control floor raises require the current budget; regression reports list historical seeds for replay; mutants M9261-M9268 caught (target version 0.7.5)"
+    etat: main
+    release: "0.7"
+    lots: [CTL1b]
+    issue: 1530
+    doc: docs/sessions.md
+
   - id: s-graine
     composant: socle
     poste: s-prouver
@@ -5116,6 +5156,16 @@ briques:
     issue: 1496
     doc: docs/design/contrats-publics.md
 
+  - id: s-doc-cible-drill
+    composant: socle
+    poste: s-documenter
+    nom: "The bench drill examples use the exact enrolled VM name and explain target and fingerprint refusals"
+    etat: main
+    release: "0.7"
+    lots: [DOC19]
+    issue: 1538
+    doc: docs/design/drill-banc.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
@@ -5380,3 +5430,13 @@ briques:
     lots: [PGN1]
     issue: 1501
     doc: docs/azure.md
+
+  - id: s-capture-sdk-remplace
+    composant: socle
+    poste: s-prouver
+    nom: "The bench's capture of the ARM bodies replaces what it refused: tag keys kept by a closed list of Eregion's and their values replaced, the SSH key and a CustomScript's script in their known fields, a NIC's mark recomputed from its stand-in id in any file of the capture, a rule of a NIC never met given stand-ins; the check refuses the same forms anywhere else; mutants M9230-M9237, M9252-M9254 caught"
+    etat: main
+    release: "0.7"
+    lots: [SDK1c]
+    issue: 1521
+    doc: docs/design/preuves.md

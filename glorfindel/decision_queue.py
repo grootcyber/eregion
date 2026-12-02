@@ -39,7 +39,10 @@ end. The VMs' threads admitted together never pass the bound: at any moment the 
 last minute are at most `MODEL_CALLS_PER_MIN`, the low class's at most `LOW_CALLS_PER_MIN`, and the
 grave ones keep the rest. A reserve is at most its class's room (a decision always fits in an empty
 minute): with `GLORFINDEL_DECISION_DRAWS` above the grave ones' room (4), the draws beyond it are
-counted after the decision, as before PRT1. What calls the model is counted (`calls_model`,
+counted after the decision, as before PRT1 — and so in `loop` (`GLORFINDEL_ENQUIRY`, ENQ5b), where a decision makes
+its draws and its enquiry's N + 1 turns, 8 calls at the defaults, for a reserve cut to 6 (low) or 4 (grave): the
+bound is then passed (about 16 calls a minute at 10, 24 at 12; ENQ7), the graves keep their room and the breaker
+in dollars (PRT2) bounds the spend. What calls the model is counted (`calls_model`,
 `MODEL_EVENTS`): a detection; an attack the monitoring missed (`detection_timeout`, a line of the
 runs/ channel: its decision preserves the VM), counted and queued in its technique's class,
 as any line of the channel — never grave by its event alone (SEC-E, V-08) — and never a card: beyond, it waits,

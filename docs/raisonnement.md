@@ -32,6 +32,10 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
   d'analyse (le rapport IA0, le tri IA1) ; un cinquième derrière un interrupteur éteint par défaut,
   l'enquête en `loop` (ENQ5b, §10.4), où le modèle choisit ses lectures. Chacun rend un appel d'outil à schéma fixe ; le code le lit
   défensivement, puis le juge. Aucun ne détecte, n'agit, ni ne vérifie (§1).
+- **En service à la 1.0, les deux interrupteurs sont allumés sur Imladris (anciennement H0)** (la décision de Jonathan du 02/12,
+  ENQ7, #1528) : l'enquête en boucle (`GLORFINDEL_ENQUIRY=loop`) et la mémoire par clés (`GLORFINDEL_MEMORY=cles`),
+  par la configuration d'Imladris ; les défauts du code restent `fixed` et la distance, et les états appris
+  (`GLORFINDEL_ENQUIRY_LEARNED`) restent éteints. Le coût : deux à quatre fois une décision seule (§10.4).
 - **La mémoire n'a pas de LLM.** Elle range les cycles dans ChromaDB, sous un modèle d'embedding
   local ; le texte cherché n'est qu'un gabarit, et MEM1 a mesuré que la distance ne fait pas mieux que
   la date (§6). MEM2 a écrit la mémoire par clés et par date, sur SQLite, derrière un interrupteur
@@ -75,7 +79,7 @@ la mémoire, ni le message ne changent, un test le fige à l'octet) ;
 Le graphe est construit dans `_build_graph` (`glorfindel/agent.py:3253`). Deux nœuds appellent un
 LLM : `decide` (`agent.py:1824-2038`) et `propose_detection_rule` (`agent.py:3027`) ; un troisième,
 `investigate`, seulement quand `GLORFINDEL_ENQUIRY=loop` (ENQ5b, §10.4 ; le schéma ci-dessous montre le
-défaut, `fixed`). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
+défaut du code, `fixed` ; en service sur Imladris à la 1.0, `loop`, §10.4). La mémoire entre par `load_context`, qui demande trois cycles semblables (`agent.py:296-297`).
 
 ```mermaid
 flowchart LR
@@ -889,7 +893,8 @@ flowchart LR
   `distance` (le défaut) : la mémoire par distance ci-dessous, celle d'avant MEM2, à l'octet. `cles` :
   la mémoire par clés (plus bas). Toute autre valeur garde la mémoire par distance, et le dit sur
   stderr : un interrupteur illisible ne coupe jamais la mémoire. Il s'allume avec ENQ5 seulement, après
-  la séance de harnais (MEM-H) et le run de bout en bout de Jonathan.
+  la séance de harnais (MEM-H) et le run de bout en bout de Jonathan. **En service sur Imladris à la 1.0, il
+  est allumé** (`cles`, la décision de Jonathan du 02/12, ENQ7 ; §10.4, « L'état en service à la 1.0 »).
 - **Les clés qui ne s'ouvrent pas** (MEM2b, décision de Jonathan du 24/11) : la watch décide sur la
   distance et le dit fort (`fell_back`, `memory.py:118-125` ; sa bannière et une carte, `_say_memory`,
   `glorfindel/watch/startup.py`). Ce que voit le modèle est alors celui de la distance, à l'octet.
@@ -1702,7 +1707,39 @@ relevé du run ne dit ni T, ni N, ni la VM et le mode de T1486. T et N à 30 s e
 ([`operations.md`](operations.md), « L'enquête en production : l'interrupteur, le run de bout en bout
 (ENQ5b) », étape 3 : T et N restent vides) et des défauts du code (`N_DEFAUT, T_DEFAUT = 4, 30.0`,
 `glorfindel/enquiry/interrupteur.py`) ; gondolin, de l'étape 5 du même modop ; `non_disruptive`, de la
-posture d'Imladris au banc (BL1c, [`banc-bl1.md`](banc-bl1.md)), que `make imladris-push` garde VM par VM. La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) n'est pas encore écrite ici.
+posture d'Imladris au banc (BL1c, [`banc-bl1.md`](banc-bl1.md)), que `make imladris-push` garde VM par VM. La décision de Jonathan de garder `loop` sur Imladris (l'étape 9 du modop) est prise le 02/12 : ci-dessous.
+
+**L'état en service à la 1.0 : les deux allumées** (ENQ7, #1528). **La décision de Jonathan, le 02/12** : pour la
+1.0, l'enquête en boucle (`GLORFINDEL_ENQUIRY=loop`) **et** la mémoire par clés (`GLORFINDEL_MEMORY=cles`) restent
+allumées en service sur Imladris, en connaissant le coût, le plafond d'appels à monter et les lectures restées
+vides sur les épisodes réels (ENQ5a). La mémoire seule, puis les deux éteintes, ont été écartées. Ce qui en suit :
+- **Les défauts du code ne changent pas** : une installation neuve démarre en `fixed`, sur la mémoire par distance.
+  L'allumage est la configuration d'Imladris, trois lignes de `host.env` (`GLORFINDEL_ENQUIRY=loop`,
+  `GLORFINDEL_MEMORY=cles`, `GLORFINDEL_MODEL_CALLS_PER_MIN=12`) qui restent posées ; les gestes, les contrôles, le
+  run de bout en bout et le retour arrière : [`operations.md`](operations.md), « Allumer pour de bon (1.0) ».
+- **Les états appris (`GLORFINDEL_ENQUIRY_LEARNED`, ENQ6b, §10.6) restent éteints** : ils n'entrent pas dans cette
+  décision ; le modèle voit la graine de la fiche, à l'octet.
+- **Le plafond par minute** (§2.5) : en `loop`, une décision peut faire 8 appels (3 tirages, 5 tours). Au plafond
+  par défaut (10), une détection réelle ordinaire atteint le modèle : sa réserve est coupée à la place des basses
+  (6) et ses appels au-delà sont comptés à sa fin ; une seconde dans la même minute devient une carte. Une grave
+  garde la place des graves (4). Un exercice réserve ses 8 appels, au-dessus de sa part (6) : il n'atteint le
+  modèle qu'avec le plafond à 12, la ligne laissée en service (`tests/unit/test_enquiry_service.py`). À 12, une
+  ordinaire réelle arrivée pendant la décision d'un exercice devient une carte ; les graves passent. **En `loop`,
+  le plafond n'est plus une borne stricte** : une réserve est coupée à la place de sa classe (6, ou 4 pour une
+  grave) et la décision fait 8 appels, comptés au-delà à sa fin, comme PRT1 l'admet pour
+  `GLORFINDEL_DECISION_DRAWS` au-dessus de 4. La minute peut compter environ 16 appels à 10, 24 à 12, 40 avec le
+  levier à 20 (en `fixed`, 9 à 10 et 12 à 12). Les graves gardent leur place, et le dollar reste borné par PRT2.
+  Le débit des graves en rafale : deux décisions par minute à 10 (trois en `fixed`), trois à 12. Des défauts
+  calculés pour que la borne tienne en `loop` restent une décision possible de Jonathan.
+- **Le budget en dollars** (§2.5, PRT2) : une décision est jugée sur toute sa part, les tours de son enquête
+  compris, 8 appels à 0,05 $ (0,40 $ contre 0,15 $ en `fixed`). Une décision avec enquête a coûté 0,097 $ sur les
+  épisodes réels et 0,067 $ sur les cas enregistrés au banc le 26/11 (ENQ5a, le bilan sur #1162 ; 0,049 $ et
+  0,016 $ la décision seule), environ 0,05 $ au harnais le 24/11 (§10.2) : la part d'une VM (1 $) tient environ
+  7 à 9 décisions ordinaires par jour au lieu de 18 à 54, une campagne d'exercice (2 $) environ 17 à 24.
+- **Ce qui reste à mesurer, au run de bout en bout de l'allumage** : les citations vérifiées et les trous sur les
+  vraies lectures, la durée sous T, le coût du jour dans `model_budget.json`. Les lectures vides d'ENQ5a
+  (`top_write_processes`, `root_commands`, `backup_agent_check`) le restent tant que leur collecte manque
+  ([`design/enquete-raisonnee.md`](design/enquete-raisonnee.md), §9.7) : la sûreté reste au code, au plafond de la règle et au plancher V-11 étendu.
 
 **Ce qui reste à ENQ6** : la boucle d'apprentissage — sa part humaine, ENQ6a, au §10.5 ; sa part du modèle,
 ENQ6b, au §10.6, derrière son interrupteur, éteint tant que sa séance de harnais et le run de bout en bout de
