@@ -74,6 +74,26 @@ class ReleaseMixin:
             left += [r for r in rules if _rule_name(r).lower() in older and r not in own]
         return own
 
+    def _mates_iso_rules(self, vm_name: str, t: dict, t0: dict, targets: list[dict], rules: list) -> list[tuple]:
+        """INV1 (#1459): on an NSG the sweep lists for one NIC (`t0`, seen from `t`), the isolation rules
+        of the VM's OTHER NICs, by their hash — no other NIC's name, whatever addresses it covers (_nic_owns)
+        —, when that NSG no longer governs them. The customer took the subnet's NSG off one NIC's subnet,
+        it still governs another NIC of the VM (a second subnet sharing it), the state lost: each NIC's
+        pass looked only at its own views, the first NIC's pair stayed on an NSG the release had just
+        read, and `released` was said (the CI of #1455, 01/12). An NSG that governs the other NIC
+        is left to that NIC's own pass. (rule, the NIC it is named for)."""
+        here = (t["nsg_rg"].lower(), t["nsg_name"].lower())
+        out: list[tuple] = []
+        for m in targets:
+            if m["nic_id"].rstrip("/").lower() == t0["nic_id"].rstrip("/").lower():
+                continue
+            if here in {(v["nsg_rg"].lower(), v["nsg_name"].lower()) for v in self._nic_nsg_views(m)}:
+                continue
+            hashed = {n.lower() for b in self._placement_rule_bases("glorfindel-iso", vm_name, m["nic_short"],
+                                                                    m["nic_id"]) for n in (b, f"{b}-out")}
+            out += [(r, m) for r in rules if _rule_name(r).lower() in hashed]
+        return out
+
     def _original_view(self, t0: dict, original: str) -> dict:
         """The NIC as seen from its original NSG (away while in quarantine, or not yet put
         back on a bare NIC), placed as that NSG really is: fixed legacy names count only on
@@ -402,14 +422,15 @@ class ReleaseMixin:
                     failed.append(f'{t["nsg_rg"]}/{t["nsg_name"]} : règles illisibles, levée non vérifiée')
                     continue
                 unproven: list = []
-                own = self._iso_rules_on(vm_name, t, rules, recorded, unproven)
+                own = [(r, t0) for r in self._iso_rules_on(vm_name, t, rules, recorded, unproven)]
                 failed += [older_left(t["nsg_rg"], t["nsg_name"], r, t["nic_short"], "levée non vérifiée", recorded)
                            for r in unproven]
-                for r in own:
+                own += self._mates_iso_rules(vm_name, t, t0, targets, rules)
+                for r, owner in own:
                     if (t["nsg_rg"].lower(), t["nsg_name"].lower(), _rule_name(r).lower()) in stuck:
                         continue
                     err = (_aims_elsewhere(r, own_ips) and _held_by_turned(
-                        self._network, guard, t["nsg_rg"], t["nsg_name"], _rule_name(r), t0["nic_id"], mates)
+                        self._network, guard, t["nsg_rg"], t["nsg_name"], _rule_name(r), owner["nic_id"], mates)
                            or self._delete_rule(t["nsg_rg"], t["nsg_name"], _rule_name(r)))
                     if err:
                         failed.append(err)
