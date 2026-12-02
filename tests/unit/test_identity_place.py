@@ -25,6 +25,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,8 +51,6 @@ IDENTITY_ENV = {
     "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
 }
 
-needs_tools = pytest.mark.skipif(not all(shutil.which(t) for t in ("make", "openssl")),
-                                 reason="make and openssl needed")
 
 
 def _env(name: str) -> dict[str, str]:
@@ -75,8 +74,10 @@ def test_identity_runs_under_its_own_profile_hardened_as_restore():
     assert s["profiles"] == ["identity"]
     assert s["image"] == "eregion-glorfindel"
     assert s["container_name"] == "${EREGION_INSTANCE:-eregion}-identity"
-    assert s["command"] == "python -m glorfindel.identity_executor /app/runs"
-    assert s["restart"] == "unless-stopped"
+    # The token point probed at the entry, whatever starts it (glorfindel/token_point.py, guard).
+    assert s["command"] == "python -m glorfindel.token_point guard python -m glorfindel.identity_executor /app/runs"
+    # Never brought back by Docker alone (a daemon's restart before the host's rule is laid again): M9144.
+    assert s["restart"] == "no"
     for key in ("read_only", "tmpfs", "cap_drop", "security_opt"):
         assert s[key] == SERVICES["restore"][key], key
     assert s["read_only"] is True and s["cap_drop"] == ["ALL"]
@@ -211,7 +212,10 @@ def test_check_takes_identity_switched_on_with_its_variables(tmp_path):
 
 
 @pytest.mark.parametrize("change, said", [
-    ({"EREGION_IDENTITY_QUEUE": "yes"}, "EREGION_IDENTITY_QUEUE='yes'"),
+    ({"EREGION_IDENTITY_QUEUE": "fake-yes"}, "EREGION_IDENTITY_QUEUE is not “1”"),
+    # As Compose gives it: blanks inside quotes are the value's (M9147).
+    ({"EREGION_IDENTITY_QUEUE": '" 1 "'}, "EREGION_IDENTITY_QUEUE is not “1”"),
+    ({"EREGION_IDENTITY_TENANT_ID": f'" {T_TEST}"'}, "EREGION_IDENTITY_TENANT_ID is no object id"),
     ({"EREGION_IDENTITY_TENANT_ID": ""}, "EREGION_IDENTITY_QUEUE=1 with EREGION_IDENTITY_TENANT_ID empty"),
     ({"EREGION_TENANT_ID": ""}, "EREGION_IDENTITY_QUEUE=1 with EREGION_TENANT_ID empty"),
     ({"EREGION_IDENTITY_RG": ""}, "EREGION_IDENTITY_QUEUE=1 with EREGION_IDENTITY_RG empty"),
@@ -219,12 +223,16 @@ def test_check_takes_identity_switched_on_with_its_variables(tmp_path):
     ({"EREGION_TENANT_ID": T_TEST.upper()}, "name the same tenant"),
     ({"EREGION_IDENTITY_SUBSCRIPTION_ID": "fake-not-a-guid"}, "EREGION_IDENTITY_SUBSCRIPTION_ID is no object id"),
     ({"EREGION_DIR_READER_CLIENT_ID": "fake-not-a-guid"}, "EREGION_DIR_READER_CLIENT_ID is no object id"),
-], ids=["switch", "test-tenant", "real-tenant", "group", "client", "same-tenant", "subscription", "reader"])
+], ids=["switch", "switch-blanks", "tenant-blanks", "test-tenant", "real-tenant", "group", "client", "same-tenant", "subscription", "reader"])
 def test_check_refuses_identity_that_would_not_read_its_environment(tmp_path, change, said):
     """M9101, M9102: before the push, the variable named — never its value."""
     code, message = _check(tmp_path, READY | change)
     assert code == "refused" and said in message, message
-    assert "fake-not-a-guid" not in message
+    assert "fake-" not in message                              # never the value
+
+
+def test_check_takes_a_quoted_value_as_compose_does(tmp_path):
+    assert _check(tmp_path, READY | {"EREGION_IDENTITY_QUEUE": '"1"', "EREGION_TENANT_ID": f"'{T_REAL}'"}) == (0, "")
 
 
 def test_check_says_a_readers_id_that_is_no_guid_even_switched_off(tmp_path):
@@ -245,57 +253,118 @@ def test_the_example_names_identitys_variables_empty():
         assert output in text, output
 
 
-# ── The make targets, at dry: a fake ssh, a fake docker, the real openssl ─────────────────────────
+# ── The make targets, at dry: a fake ssh, a stateful fake docker, the real openssl ──────────────────
+
+_FAKE_SSH = r"""#!/bin/sh
+{ for a in "$@"; do printf '%s ' "$a"; done; printf '\n'; } | sed 's/^/ssh /' >> "$FAKE_LOG"
+while [ $# -gt 0 ]; do case "$1" in *@*) shift; break;; esac; shift; done
+if [ -n "$FAKE_SSH_LEAK" ]; then
+  echo "-----EREGION identity-----"
+  if [ "$FAKE_SSH_LEAK" = reader ]; then openssl x509 -in "$FAKE_H0/.eregion/identity/identity.pem";
+  else cat "$FAKE_H0/.eregion/identity/identity.pem"; fi
+  echo "-----EREGION reader-----"; cat "$FAKE_H0/.eregion/dir-reader/reader.pem"; exit 0
+fi
+[ -z "$FAKE_SSH_HEAD" ] || printf '%s\n' "$FAKE_SSH_HEAD"
+cd "$FAKE_H0" && HOME="$FAKE_H0" sh -c "$*"
+rc=$?
+[ -z "$FAKE_SSH_TAIL" ] || printf '%s\n' "$FAKE_SSH_TAIL"
+exit $rc
+"""
+
+# docker: each call logged; its container's state kept in a file (absent, created, running, stopped).
+_FAKE_DOCKER = r"""#!/bin/sh
+printf 'docker %s\n' "$*" >> "$FAKE_LOG"
+st="$FAKE_DIR/state"
+[ -f "$st" ] || echo "${FAKE_INITIAL:-absent}" > "$st"
+case "$1" in
+  run) case "$4" in none) exit "${FAKE_DOCKER_RUN:-0}";; eregion-notoken) exit "${FAKE_IMDS:-0}";; esac; exit 0;;
+  network) echo "${FAKE_SUBNET:-172.30.251.0/24}"; exit 0;;
+  compose) ;;
+  *) exit 0;;
+esac
+for a; do case "$a" in stop|ps|config|up|rm|start) verb=$a; break;; esac; done
+case "$verb" in
+  stop) [ -z "$FAKE_STOP_FAIL" ] || exit 1
+        [ -n "$FAKE_STOP_NOOP" ] || { [ "$(cat "$st")" != running ] || echo stopped > "$st"; }; exit 0;;
+  ps) [ "$(cat "$st")" != running ] || echo cid-identity; exit 0;;
+  config) cat "$FAKE_DIR/config.json"; exit 0;;
+  up) echo created > "$st"; exit 0;;
+  rm) echo absent > "$st"; exit 0;;
+  start) echo running > "$st"; exit 0;;
+esac
+exit 0
+"""
 
 
-def _world(tmp_path):
-    """A workstation (a throwaway HOME, a fake ssh and docker on the PATH) and Imladris's home."""
-    bin_dir, home, h0 = tmp_path / "bin", tmp_path / "home", tmp_path / "h0"
-    for d in (bin_dir, home, h0, h0 / "eregion"):
+def _resolved_config(h0: Path, runs: str | None = None) -> dict:
+    """identity's configuration as `docker compose config --format json` gives it, built from this compose file:
+    ${HOME} the remote home, ${EREGION_RUNS:-./runs} ``runs`` (relative to the project, ~/eregion)."""
+    s = SERVICES["identity"]
+    project = h0 / "eregion"
+    vols = []
+    for v in s["volumes"]:
+        src, target, *mode = v.replace("${HOME}", str(h0)).replace("${EREGION_RUNS:-./runs}", runs or "./runs").split(":")
+        src = os.path.normpath(project / src) if not os.path.isabs(src) else src
+        vols.append({"type": "bind", "source": src, "target": target, **({"read_only": True} if mode == ["ro"] else {})})
+    return {"services": {"identity": {"volumes": vols, "networks": {n: None for n in s["networks"]},
+                                      "restart": s["restart"], "environment": {k: "" for k in s["environment"]}}}}
+
+
+def _world(tmp_path, runs: str | None = None):
+    """A workstation (a throwaway HOME, the host key pinned in its dedicated known_hosts, a fake ssh and
+    docker on the PATH) and Imladris's home."""
+    import json
+    bin_dir, home, h0, fake = tmp_path / "bin", tmp_path / "home", tmp_path / "h0", tmp_path / "fake"
+    for d in (bin_dir, home / ".eregion", h0 / "eregion", fake):
         d.mkdir(parents=True, exist_ok=True)
     (h0 / ".eregion-host-ready").write_text("")
+    (fake / "config.json").write_text(json.dumps(_resolved_config(h0, runs)))
     log = tmp_path / "calls.log"
     log.write_text("")
-    # ssh: its arguments logged, then the remote command (after user@host) run by sh in Imladris's home,
-    # standard input passed through. FAKE_SSH_LEAK: the whole key file comes back (a host gone wrong) — both
-    # keys (`1`), or the reader's alone, the identity's certificate as it should be (`reader`).
-    (bin_dir / "ssh").write_text(
-        '#!/bin/sh\necho "ssh $*" >> "$FAKE_LOG"\n'
-        'while [ $# -gt 0 ]; do case "$1" in *@*) shift; break;; esac; shift; done\n'
-        'if [ -n "$FAKE_SSH_LEAK" ]; then echo "-----EREGION identity-----";'
-        ' if [ "$FAKE_SSH_LEAK" = reader ]; then openssl x509 -in "$FAKE_H0/.eregion/identity/identity.pem";'
-        ' else cat "$FAKE_H0/.eregion/identity/identity.pem"; fi;'
-        ' echo "-----EREGION reader-----"; cat "$FAKE_H0/.eregion/dir-reader/reader.pem"; exit 0; fi\n'
-        'cd "$FAKE_H0" && HOME="$FAKE_H0" exec sh -c "$*"\n')
-    # docker: logged; `docker run --network none` (the image's check) answers FAKE_DOCKER_RUN (0: the executor
-    # is there); `docker run --network eregion-notoken` (the probe of the token point) answers FAKE_IMDS (0: it
-    # does not answer, 3: it answers, anything else: the probe could not run).
-    (bin_dir / "docker").write_text(
-        '#!/bin/sh\necho "docker $*" >> "$FAKE_LOG"\n'
-        'case "$1 $2 $3 $4" in "run --rm --network none") exit "${FAKE_DOCKER_RUN:-0}";;'
-        ' "run --rm --network eregion-notoken") exit "${FAKE_IMDS:-0}";; esac\nexit 0\n')
-    for f in ("ssh", "docker"):
-        (bin_dir / f).chmod(0o755)
+    key = tmp_path / "hostkey"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    pub = key.with_suffix(".pub").read_text().split()
+    (home / ".eregion" / "h0_known_hosts").write_text(f"{IP} {pub[0]} {pub[1]}\n")
+    for name, text in (("ssh", _FAKE_SSH), ("docker", _FAKE_DOCKER)):
+        (bin_dir / name).write_text(text)
+        (bin_dir / name).chmod(0o755)
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("HOST_", "IDENTITY_", "READER_", "ROTATE", "FAKE_", "AZURE_", "ARM_"))
+           if not k.startswith(("HOST_", "IDENTITY_", "READER_", "ROTATE", "FAKE_", "AZURE_", "ARM_", "EREGION_"))
            and k not in ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "SSH_AUTH_SOCK")}
     env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(home),
-                "FAKE_LOG": str(log), "FAKE_H0": str(h0)})
+                "FAKE_LOG": str(log), "FAKE_H0": str(h0), "FAKE_DIR": str(fake)})
 
     class World:
         def __init__(self):
-            self.home, self.h0, self.log = home, h0, log
+            self.home, self.h0, self.log, self.fake = home, h0, log, fake
 
         def run(self, target, *args, skip_known=True, **extra):
             e = {**env, **extra}
-            argv = ["make", "-s", "--no-print-directory", "-C", str(ROOT)]
+            argv = ["make", "-s", "--no-print-directory", "-C", str(ROOT), f"PYTHON={sys.executable}"]
             argv += ["-o", "imladris-known"] if skip_known else []
             res = subprocess.run([*argv, target, f"HOST_IP={IP}", *args], env=e, capture_output=True, text=True,
-                                 timeout=120)
+                                 timeout=180)
             return res.returncode, res.stdout + res.stderr
 
         def calls(self) -> list[str]:
             return self.log.read_text().splitlines()
+
+        def docker(self) -> list[str]:
+            return [c for c in self.calls() if c.startswith("docker")]
+
+        def state(self) -> str:
+            p = self.fake / "state"
+            return p.read_text().strip() if p.exists() else "absent"
+
+        def secrets(self) -> list[str]:
+            d = self.home / "eregion-secrets"
+            return sorted(p.name for p in d.iterdir()) if d.exists() else []
+
+        def certs(self) -> None:
+            code, out = self.run("imladris-identity-certs")
+            assert code == 0, out
+            for p in (self.home / "eregion-secrets").iterdir():
+                p.unlink()
 
     return World()
 
@@ -310,11 +379,16 @@ def _pubkey_of_key(pem: Path) -> str:
                           check=True).stdout
 
 
-@needs_tools
+needs_host_tools = pytest.mark.skipif(
+    not all(shutil.which(t) for t in ("make", "openssl", "ssh-keygen", "flock", "python3")),
+    reason="make, openssl, ssh-keygen, flock and python3 needed")
+
+
+@needs_host_tools
 def test_the_two_keys_stay_on_imladris_and_their_public_parts_come_back(tmp_path):
-    """Each key drawn in its own directory on Imladris, 0700, its file 0600; only certificates come
-    back to the workstation, each the public part of the key left there — through the pinned SSH, on its
-    standard input."""
+    """Each key drawn in its own directory on Imladris, 0700, its file 0600; only certificates come back to
+    the workstation, each the public part of the key left there — through ssh isolated as the tunnel's, its
+    dedicated known_hosts alone."""
     w = _world(tmp_path)
     code, out = w.run("imladris-identity-certs")
     assert code == 0, out
@@ -324,75 +398,138 @@ def test_the_two_keys_stay_on_imladris_and_their_public_parts_come_back(tmp_path
         assert stat.S_IMODE(remote.parent.stat().st_mode) == 0o700, d
         assert stat.S_IMODE(remote.stat().st_mode) == 0o600, d
         assert [p.name for p in remote.parent.iterdir()] == [f], d        # no draft left
-        assert "PRIVATE KEY" in remote.read_text()
         crt = w.home / "eregion-secrets" / local
         text = crt.read_text()
         assert text.count("BEGIN CERTIFICATE") == 1 and "PRIVATE KEY" not in text, name
+        assert stat.S_IMODE(crt.stat().st_mode) == 0o600, name
         assert _pubkey_of_cert(crt) == _pubkey_of_key(remote), name
         assert f"{name}: its public part in {crt}" in out
     [ssh] = [c for c in w.calls() if c.startswith("ssh ")]
-    assert "-o StrictHostKeyChecking=yes" in ssh and "HostKeyAlgorithms=ssh-ed25519" in ssh
-    assert ssh.endswith(f"glorfindel@{IP} bash -s -- certs keep")
+    for opt in ("-F none", "-o StrictHostKeyChecking=yes", f"UserKnownHostsFile={w.home}/.eregion/h0_known_hosts",
+                "-o GlobalKnownHostsFile=/dev/null", "-o UpdateHostKeys=no", "HostKeyAlgorithms=ssh-ed25519"):
+        assert opt in ssh, opt
+    assert ssh.rstrip().endswith(f"glorfindel@{IP} bash -s -- certs keep")
     assert "PRIVATE KEY" not in out
 
 
-@needs_tools
+@needs_host_tools
 def test_a_second_run_keeps_the_keys_and_rotate_draws_new_ones(tmp_path):
+    """M9140: a key kept is put back to 0600."""
     w = _world(tmp_path)
     assert w.run("imladris-identity-certs")[0] == 0
     remote = w.h0 / ".eregion" / "identity" / "identity.pem"
     first = remote.read_bytes()
-    remote.chmod(0o644)                    # loosened by hand: a kept key is put back to 0600
+    remote.chmod(0o644)                    # loosened by hand
     code, out = w.run("imladris-identity-certs")
-    assert code == 0 and remote.read_bytes() == first and "its key is kept" in out, out
+    assert code == 0 and remote.read_bytes() == first and "their keys are kept" in out, out
     assert stat.S_IMODE(remote.stat().st_mode) == 0o600
     code, out = w.run("imladris-identity-certs", "ROTATE=1")
-    assert code == 0 and remote.read_bytes() != first and "a new key drawn" in out, out
-    assert w.calls()[-1].endswith("bash -s -- certs rotate")
+    assert code == 0 and remote.read_bytes() != first and "new keys drawn" in out, out
+    assert w.calls()[-1].rstrip().endswith("bash -s -- certs rotate")
     code, out = w.run("imladris-identity-certs", "ROTATE=yes")
     assert code != 0 and "ROTATE=1, or nothing" in out
     assert len([c for c in w.calls() if c.startswith("ssh ")]) == 3       # the refused one sent nothing
 
 
-@needs_tools
-def test_a_private_key_coming_back_writes_nothing(tmp_path):
-    """M9103: a host that returned the key itself — nothing is written on the workstation, and it is said."""
+@needs_host_tools
+@pytest.mark.parametrize("value", ["$(shell touch {p})", "$$(touch {p})", "`touch {p}`", "1; touch {p}"],
+                         ids=["make-shell", "dollar-paren", "backquote", "semicolon"])
+def test_rotate_is_data_never_shell(tmp_path, value):
+    """A ROTATE that holds what make or the shell would run: inert, refused, nothing sent."""
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
-    for f in (w.home / "eregion-secrets").iterdir():
-        f.unlink()
-    code, out = w.run("imladris-identity-certs", FAKE_SSH_LEAK="1")
-    assert code != 0 and "a private key came back" in out, out
-    assert list((w.home / "eregion-secrets").iterdir()) == []
-    assert "BEGIN" not in out
+    planted = tmp_path / "planted"
+    code, out = w.run("imladris-identity-certs", f"ROTATE={value.format(p=planted)}")
+    assert code != 0 and "ROTATE=1, or nothing" in out, out
+    assert not planted.exists()
+    assert not [c for c in w.calls() if c.startswith("ssh ")]
 
 
-@needs_tools
-def test_the_two_public_parts_are_checked_before_either_is_written(tmp_path):
-    """M9138: the identity's certificate sound, the reader's with its key — neither is written."""
+@needs_host_tools
+def test_destinations_are_data_never_shell(tmp_path):
+    """Destinations with blanks, quotes and a substitution: written under that very name, nothing run."""
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
-    for f in (w.home / "eregion-secrets").iterdir():
-        f.unlink()
-    code, out = w.run("imladris-identity-certs", FAKE_SSH_LEAK="reader")
-    assert code != 0 and "reader: a private key came back" in out, out
-    assert list((w.home / "eregion-secrets").iterdir()) == []
+    planted = tmp_path / "planted"
+    odd = tmp_path / "out dir" / f'id "x" $(touch {planted}).crt'
+    code, out = w.run("imladris-identity-certs", f"IDENTITY_CERT_OUT={odd}",
+                      f"READER_CERT_OUT={tmp_path / 'out dir' / 'reader `touch planted2`.crt'}")
+    assert code == 0, out
+    assert odd.is_file() and "BEGIN CERTIFICATE" in odd.read_text()
+    assert (tmp_path / "out dir" / "reader `touch planted2`.crt").is_file()
+    assert not planted.exists() and not (ROOT / "planted2").exists()
 
 
-@needs_tools
-def test_a_link_in_place_of_a_key_directory_draws_nothing(tmp_path):
+@needs_host_tools
+def test_the_same_destination_twice_writes_nothing(tmp_path):
+    """M9145: one public part would overwrite the other."""
+    w = _world(tmp_path)
+    same = tmp_path / "same.crt"
+    code, out = w.run("imladris-identity-certs", f"IDENTITY_CERT_OUT={same}", f"READER_CERT_OUT={same}")
+    assert code != 0 and "the same file" in out, out
+    assert not same.exists()
+
+
+@needs_host_tools
+@pytest.mark.parametrize("leak, said", [
+    ({"FAKE_SSH_LEAK": "1"}, "not exactly two certificates"),            # keys inside the sections
+    ({"FAKE_SSH_LEAK": "reader"}, "not exactly two certificates"),       # the reader's alone
+    ({"FAKE_SSH_TAIL": "-----BEGIN PRIVATE KEY-----"}, "not exactly two certificates"),   # after
+    ({"FAKE_SSH_TAIL": "c2VjcmV0"}, "not exactly two certificates"),     # data after, no marker
+    ({"FAKE_SSH_HEAD": "c2VjcmV0"}, "not exactly two certificates"),     # data before
+], ids=["keys", "reader-key", "key-after", "data-after", "data-before"])
+def test_anything_beside_the_two_certificates_writes_nothing(tmp_path, leak, said):
+    """M9103: the answer is two certificates and nothing else — a key, a block or bytes beside them, before or
+    after: nothing is written on the workstation, nothing of it printed."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-certs", **leak)
+    assert code != 0 and said in out and "nothing is written" in out, out
+    assert w.secrets() == []
+    assert "BEGIN" not in out and "c2VjcmV0" not in out
+
+
+@needs_host_tools
+def test_ssh_s_answer_never_lands_on_the_disk_before_it_is_judged(tmp_path):
+    """The recipe holds the answer in memory (a shell variable), never a file of the workstation."""
+    makefile = (ROOT / "Makefile").read_text(encoding="utf-8")
+    body = makefile.split("\nimladris-identity-certs: imladris-known\n", 1)[1].split("\n\n", 1)[0]
+    assert "mktemp" not in body and "> " not in body.replace("2>&1", "").replace(">&2", "")
+    assert 'answer=$$(' in body and "identity_certs.py" in body
+
+
+@needs_host_tools
+@pytest.mark.parametrize("link", [".eregion", ".eregion/dir-reader"])
+def test_a_link_on_the_way_to_a_key_draws_nothing(tmp_path, link):
     w = _world(tmp_path)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (w.h0 / ".eregion").mkdir()
-    (w.h0 / ".eregion" / "dir-reader").symlink_to(elsewhere)
+    target = w.h0 / link
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(elsewhere)
     code, out = w.run("imladris-identity-certs")
     assert code != 0 and "symbolic link" in out, out
     assert list(elsewhere.iterdir()) == []
-    assert not (w.home / "eregion-secrets").exists()
+    assert w.secrets() == []
 
 
-@needs_tools
+@needs_host_tools
+def test_rotate_checks_both_places_before_changing_either(tmp_path):
+    """M9138: two keys there; the reader's place no longer a regular file — ROTATE=1 changes nothing, the
+    identity's key in service kept."""
+    w = _world(tmp_path)
+    w.certs()
+    ident = w.h0 / ".eregion" / "identity" / "identity.pem"
+    before = ident.read_bytes()
+    reader = w.h0 / ".eregion" / "dir-reader" / "reader.pem"
+    reader.unlink()
+    reader.mkdir()
+    code, out = w.run("imladris-identity-certs", "ROTATE=1")
+    assert code != 0 and "not a regular file" in out, out
+    assert ident.read_bytes() == before
+    assert list(reader.iterdir()) == []
+    assert w.secrets() == []
+
+
+@needs_host_tools
 def test_without_the_host_keys_fingerprint_nothing_reaches_imladris(tmp_path):
     """The pinned SSH, checked before any send (imladris-known, required): no fingerprint, no ssh."""
     w = _world(tmp_path)
@@ -402,69 +539,168 @@ def test_without_the_host_keys_fingerprint_nothing_reaches_imladris(tmp_path):
     assert [c for c in w.calls() if c.startswith("ssh ")] == []
 
 
-@needs_tools
-def test_start_refuses_without_its_key_and_starts_nothing(tmp_path):
+# ── make imladris-identity-start ──
+
+
+@needs_host_tools
+def test_start_refuses_without_its_key_and_leaves_identity_stopped(tmp_path):
     w = _world(tmp_path)
-    code, out = w.run("imladris-identity-start")
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
     assert code != 0 and "make imladris-identity-certs first" in out, out
-    assert not [c for c in w.calls() if c.startswith("docker")]
+    assert w.state() == "stopped"
+    assert not [c for c in w.docker() if c.startswith("docker run")]
 
 
-@needs_tools
+@needs_host_tools
+def test_start_refuses_a_key_that_is_a_link(tmp_path):
+    w = _world(tmp_path)
+    w.certs()
+    pem = w.h0 / ".eregion" / "identity" / "identity.pem"
+    real = w.h0 / "elsewhere.pem"
+    pem.rename(real)
+    pem.symlink_to(real)
+    code, out = w.run("imladris-identity-start")
+    assert code != 0 and "a regular file" in out, out
+    assert w.state() != "running"
+
+
+@needs_host_tools
 def test_start_refuses_an_image_without_the_executor(tmp_path):
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
+    w.certs()
     code, out = w.run("imladris-identity-start", FAKE_DOCKER_RUN="1")
     assert code != 0 and "holds no identity executor" in out, out
-    assert not [c for c in w.calls() if c.startswith("docker compose")]
+    assert not [c for c in w.docker() if " up " in c or c.endswith(" start identity")]
 
 
-@needs_tools
-def test_start_makes_its_directories_then_starts_identity_alone_under_its_profile(tmp_path):
+@needs_host_tools
+def test_start_stops_probes_then_starts_that_very_container(tmp_path):
+    """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its
+    container created unstarted, the network's subnet, the probe, then that container started."""
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
-    code, out = w.run("imladris-identity-start")
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
     assert code == 0, out
     assert (w.h0 / "eregion" / "runs" / "identity").is_dir()
     assert (w.h0 / "eregion" / "runs" / "console" / "identity").is_dir()
-    docker = [c for c in w.calls() if c.startswith("docker")]
-    assert docker[0].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
-    assert docker[1] == "docker compose --profile identity up --no-start --no-deps identity"
-    assert docker[2].startswith("docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel")
-    assert 's.connect(("169.254.169.254", 80))' in w.log.read_text()     # the probe's code, on its lines
-    assert docker[3] == "docker compose --profile identity up -d --no-deps identity"
-    assert len(docker) == 4
+    assert w.docker() == [
+        "docker compose --profile identity stop identity",
+        "docker compose --profile identity ps -q --status running identity",
+        "docker compose --profile identity config --format json identity",
+        w.docker()[3],
+        "docker compose --profile identity up --no-start --no-deps identity",
+        "docker network inspect -f {{range .IPAM.Config}}{{.Subnet}}{{end}} eregion-notoken",
+        "docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -m glorfindel.token_point probe",
+        "docker compose --profile identity start identity",
+    ]
+    assert w.docker()[3].startswith("docker run --rm --network none --entrypoint python eregion-glorfindel")
+    assert w.state() == "running"
 
 
-@needs_tools
+@needs_host_tools
 @pytest.mark.parametrize("probe, said", [
     ("3", "the VM's token point (169.254.169.254) answers from the network eregion-notoken"),
-    ("125", "the probe of the token point could not run"),
-], ids=["answers", "probe-failed"])
-def test_start_refuses_while_the_token_point_answers_from_its_network(tmp_path, probe, said):
-    """M9139: the host's DOCKER-USER rule not laid (IR1cj, #1502), the token point answers from eregion-notoken
-    — identity is never started, the container made for the probe removed; a probe that could not run, the
-    same (fail closed)."""
+    ("4", "gave no verdict of silence"),
+    ("125", "gave no verdict of silence"),
+], ids=["answers", "probe-error", "probe-failed"])
+def test_start_refuses_while_the_token_point_is_not_silent_from_its_network(tmp_path, probe, said):
+    """M9139: the host's DOCKER-USER rule not laid (IR1cj, #1502): identity, running before, is stopped, never
+    started again, the container made for the probe removed; a probe that errs, the same (fail closed)."""
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
-    code, out = w.run("imladris-identity-start", FAKE_IMDS=probe)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", FAKE_IMDS=probe)
     assert code != 0 and said in out, out
-    docker = [c for c in w.calls() if c.startswith("docker")]
-    assert "docker compose --profile identity up -d --no-deps identity" not in docker
-    assert docker[-1] == "docker compose --profile identity rm -f -s identity"
+    assert w.docker()[0] == "docker compose --profile identity stop identity"
+    assert w.docker()[-1] == "docker compose --profile identity rm -f -s identity"
+    assert not [c for c in w.docker() if c.endswith(" start identity")]
+    assert w.state() == "absent"
 
 
-@needs_tools
-def test_start_refuses_a_link_in_place_of_its_runs(tmp_path):
+@needs_host_tools
+def test_start_refuses_when_identity_does_not_stop(tmp_path):
+    """M9143: a stop that fails, or that leaves it running: nothing more is done."""
     w = _world(tmp_path)
-    assert w.run("imladris-identity-certs")[0] == 0
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", FAKE_STOP_NOOP="1")
+    assert code != 0 and "still runs after its stop" in out, out
+    assert len(w.docker()) == 2
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", FAKE_STOP_FAIL="1")
+    assert code != 0 and "could not be stopped" in out, out
+
+
+@needs_host_tools
+def test_start_refuses_a_subnet_the_hosts_rule_does_not_name(tmp_path):
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_SUBNET="172.18.0.0/16")
+    assert code != 0 and "is not 172.30.251.0/24" in out, out
+    assert w.state() != "running"
+
+
+@needs_host_tools
+@pytest.mark.parametrize("link", ["eregion/runs/console", "eregion/runs/identity", "eregion/runs"])
+def test_start_refuses_a_link_on_the_way_to_its_runs(tmp_path, link):
+    """runs/console, runs/identity or runs itself a link: refused before anything is made or started."""
+    w = _world(tmp_path)
+    w.certs()
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (w.h0 / "eregion" / "runs").mkdir()
-    (w.h0 / "eregion" / "runs" / "identity").symlink_to(elsewhere)
+    target = w.h0 / link
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.symlink_to(elsewhere)
     code, out = w.run("imladris-identity-start")
-    assert code != 0 and "runs/identity is not a directory" in out, out
-    assert not [c for c in w.calls() if c.startswith("docker")]
+    assert code != 0 and "symbolic link" in out, out
+    assert list(elsewhere.iterdir()) == []
+    assert not [c for c in w.docker() if c.startswith("docker run")]
+
+
+@needs_host_tools
+def test_start_checks_the_runs_compose_resolves_not_the_default(tmp_path):
+    """M9146: with EREGION_RUNS elsewhere, Compose mounts that root: its identity a link to the reader's keys is
+    refused, though the default runs/ is sound."""
+    w = _world(tmp_path, runs=str(tmp_path / "h0" / "other-runs"))
+    w.certs()
+    (w.h0 / "other-runs").mkdir()
+    (w.h0 / "other-runs" / "identity").symlink_to(w.h0 / ".eregion" / "dir-reader")
+    code, out = w.run("imladris-identity-start")
+    assert code != 0 and "other-runs/identity is a symbolic link" in out, out
+    assert w.state() != "running"
+
+
+@needs_host_tools
+def test_start_refuses_a_configuration_compose_resolves_otherwise(tmp_path):
+    """Mounts that are not identity's three, a runs root under ~/.eregion, a restart Docker would do alone."""
+    import json
+    for change, said in (
+            (lambda c: c["volumes"].append({"type": "bind", "source": "/", "target": "/h"}), "not its three"),
+            (lambda c: c.__setitem__("restart", "unless-stopped"), "restart it by itself"),
+            (lambda c: c["environment"].__setitem__("AZURE_TENANT_ID", "x"), "AZURE_"),
+    ):
+        w = _world(tmp_path / said.replace(" ", "-"))
+        w.certs()
+        cfg = json.loads((w.fake / "config.json").read_text())
+        change(cfg["services"]["identity"])
+        (w.fake / "config.json").write_text(json.dumps(cfg))
+        code, out = w.run("imladris-identity-start")
+        assert code != 0 and said in out, (said, out)
+        assert w.state() != "running"
+    w = _world(tmp_path / "under-eregion", runs=str(tmp_path / "under-eregion" / "h0" / ".eregion" / "runs"))
+    w.certs()
+    code, out = w.run("imladris-identity-start")
+    assert code != 0 and "under ~/.eregion" in out, out
+
+
+@needs_host_tools
+def test_one_start_at_a_time(tmp_path):
+    """The gesture is serialized: a lock held by another, nothing is done."""
+    import fcntl
+    w = _world(tmp_path)
+    w.certs()
+    with open(w.h0 / ".eregion" / ".identity.lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
+    assert code != 0 and "another gesture of identity" in out, out
+    assert w.docker() == [] and w.state() == "absent"
 
 
 def test_the_two_targets_are_named_in_help_and_phony():

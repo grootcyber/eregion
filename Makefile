@@ -1769,57 +1769,47 @@ imladris-queue-keys: imladris-known
 
 # IR1ci (#1495 ; docs/design/reponse-identite.md, §9.3, §9.6, gestes 2 et 5) : l'exécuteur d'identité et le
 # lecteur de l'annuaire du tenant de test, sur Imladris. Depuis le poste, fenêtre A, par le SSH épinglé
-# (imladris-known, vérifié avant tout envoi) ; sur Imladris, infra/glorfindel-host/identity_host.sh, envoyé
-# sur l'entrée standard de ssh (bash -s), sous l'utilisateur de la VM, jamais root.
+# (imladris-known, vérifié avant tout envoi ; puis ssh_opts.sh check, et ssh isolé comme le tunnel :
+# -F none, aucun fichier d'hôtes global, UpdateHostKeys=no — le known_hosts dédié seul) ; sur Imladris,
+# infra/glorfindel-host/identity_host.sh, envoyé sur l'entrée standard de ssh (bash -s), sous l'utilisateur de
+# la VM, jamais root.
 #   make imladris-identity-certs [ROTATE=1]  les deux clés tirées sur Imladris par openssl, chacune dans son
 #       répertoire (~/.eregion/identity, monté par identity seul ; ~/.eregion/dir-reader, par la watch seule,
-#       en lecture seule) ; une clé déjà tirée est gardée, ROTATE=1 en tire une neuve. Seules les parties
-#       publiques reviennent, refusées si elles portent une clé privée : IDENTITY_CERT_OUT et READER_CERT_OUT
-#       (défaut ~/eregion-secrets/identity.crt, ~/eregion-secrets/dir-reader.crt), pour l'apply de la
+#       en lecture seule) ; une clé déjà tirée est gardée, ROTATE=1 en tire deux neuves. La réponse est lue
+#       en mémoire et jugée par infra/glorfindel-host/identity_certs.py : deux certificats exactement, rien à
+#       côté, réécrits par openssl, puis écrits — IDENTITY_CERT_OUT et READER_CERT_OUT (vides :
+#       ~/eregion-secrets/identity.crt, ~/eregion-secrets/dir-reader.crt), distincts, pour l'apply de la
 #       fenêtre B (IR1cc). N'attend pas la release : le code d'Imladris n'y sert pas.
 #   make imladris-identity-start              identity sous son profil, sur le réseau sans point de jeton
-#       (docker-compose.yml, notoken) ; refusé sans sa clé, si l'image d'Imladris ne porte pas
-#       l'exécuteur (IR1cf), ou tant que le point de jeton répond depuis notoken (une sonde : la règle
-#       DOCKER-USER d'IR1cj, #1502, pas encore posée). Après la release, host.env poussé (geste 5).
-# docs/operations.md, « L'exécuteur d'identité sur Imladris ». Testées à sec : tests/unit/test_identity_place.py.
-IDENTITY_HOST_SH   = infra/glorfindel-host/identity_host.sh
-IDENTITY_CERT_OUT ?= $(HOME)/eregion-secrets/identity.crt
-READER_CERT_OUT   ?= $(HOME)/eregion-secrets/dir-reader.crt
+#       (docker-compose.yml, notoken) ; un geste à la fois, l'instance arrêtée d'abord ; refusé sans sa clé,
+#       si l'image d'Imladris ne porte pas l'exécuteur (IR1cf), ou si le point de jeton ne se tait pas depuis
+#       notoken (une sonde : la règle DOCKER-USER d'IR1cj, #1502, pas encore posée). Après la release,
+#       host.env poussé et la watch recréée (geste 5).
+# ROTATE, IDENTITY_CERT_OUT et READER_CERT_OUT passent au shell par l'environnement, en données ($(value …),
+# jamais développés par make ni recopiés dans la commande) : « $(…) », des espaces ou des guillemets y sont
+# inertes. Testées à sec : tests/unit/test_identity_place.py.
+IDENTITY_CERT_OUT ?=
+READER_CERT_OUT   ?=
 ROTATE            ?=
-# Une section de la sortie d'identity_host.sh certs, vérifiée : exactement un certificat, lisible par
-# openssl, aucune clé privée, sa destination qui n'est pas un lien ; gardée dans "$$out.$(1)". Les deux
-# sections sont vérifiées avant qu'aucune ne soit écrite (IDENTITY_CERT_WRITE) : une seule fautive, rien
-# n'est écrit.
-IDENTITY_CERT_CHECK = sect=$$(awk -v n="$(1)" '/^-----EREGION /{on=($$0 == "-----EREGION " n "-----"); next} on' "$$out"); \
-	[ "$$(printf '%s\n' "$$sect" | grep -c -- '-----BEGIN CERTIFICATE-----')" = 1 ] \
-	  || { echo "✗ $(1): Imladris did not return exactly one certificate. Nothing is written." >&2; exit 1; }; \
-	! printf '%s\n' "$$sect" | grep -q 'PRIVATE KEY' \
-	  || { echo "✗ $(1): a private key came back from Imladris: nothing is written, and the key must be drawn again (ROTATE=1)." >&2; exit 1; }; \
-	printf '%s\n' "$$sect" | openssl x509 -noout 2>/dev/null \
-	  || { echo "✗ $(1): what came back is not a certificate openssl reads. Nothing is written." >&2; exit 1; }; \
-	[ ! -L "$(2)" ] || { echo "✗ $(2) is a symbolic link: nothing is written." >&2; exit 1; }; \
-	printf '%s\n' "$$sect" > "$$out.$(1)"
-IDENTITY_CERT_WRITE = mkdir -p "$$(dirname "$(2)")" && cat "$$out.$(1)" > "$(2)" \
-	  || { echo "✗ $(2) could not be written." >&2; exit 1; }; \
-	end=$$(openssl x509 -in "$(2)" -noout -enddate | cut -d= -f2); \
-	echo "  ✓ $(1): its public part in $(2) (until $$end)"
+unexport IDENTITY_CERT_OUT READER_CERT_OUT ROTATE
+IDENTITY_SSH = bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)" && \
+	ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no $(HOST_USER)@$(HOST_IP)
 
+imladris-identity-certs: export EREGION_ROTATE = $(value ROTATE)
+imladris-identity-certs: export EREGION_IDENTITY_CERT_OUT = $(value IDENTITY_CERT_OUT)
+imladris-identity-certs: export EREGION_READER_CERT_OUT = $(value READER_CERT_OUT)
 imladris-identity-certs: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
-	@case "$(ROTATE)" in ''|1) ;; *) echo "✗ ROTATE=1, or nothing: nothing is sent." >&2; exit 1;; esac
-	@out=$$(mktemp); trap 'rm -f "$$out" "$$out.identity" "$$out.reader"' EXIT; \
-	 $(HOST_SSH) 'bash -s -- certs $(if $(filter 1,$(ROTATE)),rotate,keep)' < $(IDENTITY_HOST_SH) > "$$out" \
+	@case "$$EREGION_ROTATE" in ''|1) ;; *) echo "✗ ROTATE=1, or nothing: nothing is sent." >&2; exit 1;; esac
+	@mode=keep; [ "$$EREGION_ROTATE" != 1 ] || mode=rotate; \
+	 answer=$$($(IDENTITY_SSH) "bash -s -- certs $$mode" < infra/glorfindel-host/identity_host.sh) \
 	   || { echo "✗ The keys could not be drawn on Imladris (above): no public part is written." >&2; exit 1; }; \
-	 umask 077; \
-	 $(call IDENTITY_CERT_CHECK,identity,$(IDENTITY_CERT_OUT)); \
-	 $(call IDENTITY_CERT_CHECK,reader,$(READER_CERT_OUT)); \
-	 $(call IDENTITY_CERT_WRITE,identity,$(IDENTITY_CERT_OUT)); \
-	 $(call IDENTITY_CERT_WRITE,reader,$(READER_CERT_OUT)); \
+	 printf '%s\n' "$$answer" | $(PYTHON) infra/glorfindel-host/identity_certs.py && \
 	 echo "  Next, window B: these two public parts to infra/dir-tenant (IR1cc), make dir-tenant-plan, read, then make dir-tenant-apply."
 
 imladris-identity-start: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
-	@$(HOST_SSH) 'bash -s -- start' < $(IDENTITY_HOST_SH)
+	@$(IDENTITY_SSH) "bash -s -- start" < infra/glorfindel-host/identity_host.sh
 
 # L'empreinte de la clé d'hôte d'Orodruin, lue sur la VM par le plan de contrôle d'Azure (ton az
 # login, Run Command) — jamais par SSH, qu'elle sert à vérifier. Une fois par VM (reconstruite :

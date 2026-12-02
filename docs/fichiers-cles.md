@@ -61,6 +61,10 @@ glorfindel/restore_executor.py  → FS1g (#1127) : l'exécuteur de restore, le s
                                    absent refuse tout ; jobs.start_restore sinon ; reçus signés dans runs/restore/ ;
                                    refuse de démarrer sans drapeau, sans paire, ou quand IMDS répond. Le dépôt de la
                                    console : eregion_console/restore_requests.py ; celui du bot : glorfindel/bot_restore.py
+glorfindel/token_point.py       → IR1ci : le point de jeton de la VM (169.254.169.254) sondé, trois verdicts —
+                                   silencieux (délai écoulé : la règle DROP), joignable, erreur ; seul le
+                                   premier laisse démarrer : la sonde de make imladris-identity-start et la
+                                   garde d'entrée du service identity (docker-compose.yml)
 glorfindel/approval.py          → FS1b : les gardes d'un geste humain, un seul code pour la console et la watch —
                                    approval_refusal (l'âge : last_seen pour la console, l'issued_at signé pour la
                                    watch), address_refusal, scope_refusal, held_isolation/held_block(s), in_perimeter,

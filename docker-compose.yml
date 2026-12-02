@@ -501,8 +501,9 @@ services:
   # signature de l'opérateur à côté (IR1ch). Les verrous que ce service porte :
   #   - le 2 : il ne joint que le réseau `notoken`, d'où le point de jeton de la VM (IMDS) sera coupé
   #     sur Imladris par la règle DOCKER-USER de l'hôte (IR1cj, #1502 ; pas encore posée) — jamais le réseau
-  #     par défaut, jamais network_mode: host. D'ici là, make imladris-identity-start refuse de le
-  #     démarrer quand ce point répond depuis `notoken` ; IR1cf le refusera aussi, comme restore ;
+  #     par défaut, jamais network_mode: host. D'ici là, rien ne le démarre tant que ce point ne se
+  #     tait pas depuis `notoken` : la sonde de make imladris-identity-start, et la garde de son entrée
+  #     (glorfindel/token_point.py, sa commande ci-dessous) ; IR1cf le refusera aussi, comme restore ;
   #   - le 3 : aucun autre identifiant — ni x-env (AZURE_SUBSCRIPTION_ID, AZURE_WORKSPACE_ID…), ni
   #     x-azure, ni aucune variable AZURE_* ou ARM_*, ni ~/.azure, ni la clé d'un autre service : son
   #     certificat, monté chez lui seul (~/.eregion/identity), et rien d'autre ;
@@ -512,8 +513,13 @@ services:
   identity:
     image: eregion-glorfindel
     container_name: ${EREGION_INSTANCE:-eregion}-identity
-    command: python -m glorfindel.identity_executor /app/runs
-    restart: unless-stopped
+    # The token point probed at the entry, whatever starts it (glorfindel/token_point.py): the executor runs
+    # only when the point is silent from here — never on a probe that errs, never when it answers.
+    command: python -m glorfindel.token_point guard python -m glorfindel.identity_executor /app/runs
+    # Never restarted by Docker by itself: a daemon or a host that restarts before the host's DOCKER-USER rule
+    # is laid again would bring it back, unprobed. Started by make imladris-identity-start alone (its probe),
+    # until IR1cj (#1502) lays the rule at the host's start and the restart can be revisited.
+    restart: "no"
     profiles: ["identity"]
     # V-34 (SEC7) : aucune capacité, aucun gain de privilège, la racine en lecture seule. Il n'écrit que
     # runs/identity (ses reçus, son statut), ~/.eregion/identity (sa clé de reçus, son registre des

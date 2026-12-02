@@ -209,7 +209,7 @@ def identity_problems(env: dict) -> list[str]:
     out = []
     flag = env.get(IDENTITY_FLAG, "")
     if flag not in ("", "1"):
-        out.append(f"{IDENTITY_FLAG}={flag[:20]!r}: identity reads “1” only — anything else leaves it off")
+        out.append(f"{IDENTITY_FLAG} is not “1”: identity reads “1” only — anything else leaves it off")
     for name in (*IDENTITY_IDS, READER):
         value = env.get(name, "")
         if value and not _GUID.fullmatch(value):
@@ -427,6 +427,14 @@ def model_value(value: str) -> str:
     return "" if v.startswith("#") else v
 
 
+def compose_value(value: str) -> str:
+    """IR1ci: a value of a host.env read by read_env, as Compose gives it to the container — one pair of quotes
+    removed, and nothing else: `KEY=" 1 "` is « 1 » with its blanks, which is not « 1 » (model_value would strip
+    them). A value that is only a comment (`KEY=   # note`) stays what Compose keeps, « # note »."""
+    quoted = len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'"
+    return value[1:-1] if quoted else value
+
+
 def token_name(env: dict) -> str:
     """The variable that carries the console's token: TOKEN when it is not empty, else
     LEGACY_TOKEN when it is not, else "". Not empty, not merely present: compose passes both,
@@ -496,7 +504,7 @@ def check(dst: str) -> int:
         raise SystemExit(f"{dst}: the configuration's queue would not hold — " + "; ".join(lacking)
                          + " (docs/operations.md, CFG5).")
     # IR1ci: identity's switch and its variables, as identity receives them.
-    lacking = identity_problems({k: model_value(env.get(k, ""))
+    lacking = identity_problems({k: compose_value(env.get(k, ""))
                                  for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER)})
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
