@@ -1693,8 +1693,29 @@ comme celui d'Orodruin, rien n'est écrit :
   autre tenant ou d'une autre application, une lecture de Graph qui échoue — les siennes comme
   celles d'un objet possédé —, la liste `never_target` illisible alors qu'il possède des objets).
 
-**Son environnement** (jamais dans le dépôt) : `EREGION_TENANT_ID` (le tenant du banc, le nom
-d'IDI1), `EREGION_IDENTITY_EXECUTOR_CLIENT_ID` (`terraform output identity_executor_client_id`),
+**Le tenant de test, à part du tenant réel** (IR1cb, #1492 ; [`design/reponse-identite.md`](design/reponse-identite.md),
+§9.3, le verrou 4, et §9.12). Le tenant où il agit est le **tenant de test**, plus `EREGION_TENANT_ID` :
+- `EREGION_IDENTITY_TENANT_ID` : le tenant de test, où il agit ; le `tid` de son jeton doit le porter ;
+- `EREGION_TENANT_ID` : le tenant réel, qu'il ne sert qu'à comparer ;
+- `EREGION_IDENTITY_SUBSCRIPTION_ID` : l'abonnement du tenant de test, jamais `AZURE_SUBSCRIPTION_ID` ;
+- `EREGION_IDENTITY_RG` : le groupe du workspace d'audit, dans cet abonnement (la sortie
+  `dir_tenant_workspace_rg_id` d'`infra/dir-tenant`, son dernier segment).
+
+Chacune absente, vide ou mal écrite, ou les deux tenants égaux : `contract_unreadable`, passif, et la
+raison nomme la variable (`eregion_core/identity_tenant.py`). **La moitié d'ARM, à son démarrage** :
+une seule lecture, à la portée de ce groupe, de ses propres attributions de rôle d'Azure
+(`$filter=assignedTo('<son object id>')` : celles du groupe, de ses ressources et de l'abonnement au-dessus,
+hypothèse H-l) ; **Log Analytics Reader sur le groupe, et rien d'autre**. Un autre rôle, une autre portée,
+une attribution à un autre principal : `beyond_contract` (il pourrait écrire les étiquettes du groupe, la
+moitié d'ARM de l'inscription, Q9.3) ; une lecture qui échoue, ou qui ne rend rien : `contract_unreadable`
+(`glorfindel/providers/azure/identity_arm.py`). Le banc du tenant de test s'appelle `dir-tenant`
+(l'étiquette `eregion-target` de l'application cible et du groupe) : aucune instance de Celebrimbor ne
+peut le prendre.
+
+**Son environnement** (jamais dans le dépôt) : les quatre variables ci-dessus,
+`EREGION_IDENTITY_EXECUTOR_CLIENT_ID` (l'application d'`identity` dans le tenant où il agit : celle du
+tenant de test au banc, la sortie d'`infra/dir-tenant` qu'IR1cc écrira ; la watch lit la même variable
+pour `never_target`),
 `EREGION_IDENTITY_EXECUTOR_CERTIFICATE` (le chemin de son certificat et de sa clé, sur Imladris), et pour
 ses rôles bornés `EREGION_BENCH_ADMIN_UNIT_ID` (la sortie de l'unité du banc d'IDI1b) et
 `EREGION_IDENTITY_ATTRIBUTE_SET=Eregion` (l'ensemble qu'IDI1b fige : la sortie `entra_attribute_set`
