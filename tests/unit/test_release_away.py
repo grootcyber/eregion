@@ -786,3 +786,74 @@ def test_a_reset_dry_run_names_the_pair_on_the_nsg_taken_off_and_writes_nothing(
     assert all(any(n in d and "nsg-subnet/" in d for d in out["deleted"]) for n in pair), out
     assert f.snapshot() == before and _ours_on(f, s_nsg) == pair
     assert len(_load_block_entries(WEB)) == 1
+
+
+# INV1 (#1459): the unblock's sweep reads the NSG where its entry places the NIC off its views (`_entry_nsgs_away`).
+
+def test_the_unblock_takes_off_its_rule_under_another_name_where_its_entry_places_it(monkeypatch):
+    """The machine's I7 in small: web blocked on nsg-subnet, nsg-subnet replaced on its subnet, a rule of web-nic's
+    under its other name left there (its first, turned into an allow by someone and kept at an earlier lift, I7c):
+    the unblock went there for its entry's names only — `unblocked`, that rule left. Taken off now, by its hash."""
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _blocked_then_subnet_nsg_replaced(monkeypatch)
+    entry_rule = _ours_on(f, s_nsg)[0].removesuffix("-out")
+    other = AzureConnector()._placement_rule_bases("glorfindel-block-192-31-196-7", "web", "web-nic", WEB_NIC)
+    other = next(b for b in other if b.lower() != entry_rule.lower())
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(other, "Allow", "Inbound", ATTACKER, "10.0.0.4"), "priority": 120})
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, s_nsg) == []
+
+
+def test_the_unblock_never_takes_a_plain_block_off_where_its_entry_places_the_nic(monkeypatch):
+    """Read as an NSG shared with other VMs (`_out_of_sight_views`): there, the plain name `glorfindel-block-<ip>`
+    is a perimeter block or an older version's, never this NIC's — left as it is. Red under M9043."""
+    from .fake_azure import ATTACKER
+    f, c, s_nsg = _blocked_then_subnet_nsg_replaced(monkeypatch)
+    plain = "glorfindel-block-192-31-196-7"
+    f._put_rule(f.nsgs[key(s_nsg)], {**_record(plain, "Deny", "Inbound", ATTACKER, "*"), "priority": 130})
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, s_nsg) == [plain]
+
+
+def test_the_unblock_reads_once_an_nsg_both_its_entry_and_the_quarantine_name(monkeypatch):
+    """web blocked on its own NSG, then put in our quarantine: nsg-web is both the NSG away behind the quarantine
+    (`_original_away`) and where the entry places the NIC. Read once: each rule taken off once — twice, a 429 at
+    the second delete said `unblock_partial` while the rule was gone."""
+    from glorfindel.actions import _load_block_entries
+
+    from .fake_azure import ATTACKER
+    monkeypatch.delenv("GLORFINDEL_QUARANTINE_NSG", raising=False)
+    f = FakeAzure()
+    own = f.add_nsg("rg-app1", "nsg-web")
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", None)
+    f.add_vm("rg-app1", "web", [{"rg": "rg-app1", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                 "nsg": own}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute = f.network, f.compute
+    c._subscription_id = "s"
+    c.recent_changes = lambda *a, **k: []
+    assert c.block_suspicious_ip(ATTACKER, WEB, scope="vm")["status"] == "blocked"
+    assert [p["nsg_name"] for p in _load_block_entries(WEB)[0]["placements"]] == ["nsg-web"]
+    assert c.isolate_vm(WEB)["status"] == "isolated"
+    assert "quarantine" in f.nics[key(WEB_NIC)]["nsg"]
+    pair = _ours_on(f, own)
+    assert len(pair) == 2, pair
+    # Under the NIC's other name, out of the entry's step 1: the sweep's to find, on nsg-web.
+    other = next(b for b in AzureConnector()._placement_rule_bases("glorfindel-block-192-31-196-7", "web", "web-nic",
+                                                                    WEB_NIC) if b.lower() not in pair[0].lower())
+    f._put_rule(f.nsgs[key(own)], {**_record(other, "Deny", "Inbound", ATTACKER, "10.0.0.4"), "priority": 140})
+    calls: list = []
+    real = c._delete_rule
+
+    def throttled_twice(rg, nsg, name):
+        calls.append((rg.lower(), nsg.lower(), name.lower()))
+        if calls.count(calls[-1]) > 1:
+            return f"{rg}/{nsg}/{name}: (TooManyRequests) 429"          # a 429 at a second delete
+        return real(rg, nsg, name)
+    monkeypatch.setattr(c, "_delete_rule", throttled_twice)
+    out = c.unblock_ip(ATTACKER, WEB)
+    assert out["status"] == "unblocked", out
+    assert _ours_on(f, own) == []
+    assert len(calls) == len(set(calls)), calls
