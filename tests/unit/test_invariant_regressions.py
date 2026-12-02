@@ -10814,3 +10814,23 @@ def test_inv3_a_rule_turned_on_one_nsg_said_gone_on_the_other_by_its_name_is_put
             assert cards, "the rule turned after the acknowledged card went unsaid"
 
     _night_25_11(monkeypatch, _inv3_net(), _inv3_steps(mode), check=check)
+
+
+def test_inv3_the_check_says_each_rule_it_read_gone_by_nsg_the_other_side_of_an_absent_one_too(monkeypatch):
+    """`rules_gone` (INV3): none while the block holds; its inbound rule deleted and its `-out` turned into an allow, both
+    — the side there beside the absent one included (the review: « absent » answered first, the other side went
+    unnoted) —, on that NSG alone. Red under M9045 and M9049."""
+    import shutil
+
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        seen = m.connector.verify_block_ip(ATTACKER, WEB2)
+        assert seen.get("verified") is True and seen["rules_gone"] == [], seen
+        del rules[_WEB2_BLOCK]
+        rules[f"{_WEB2_BLOCK}-out"]["access"] = "Allow"
+        after = m.connector.verify_block_ip(ATTACKER, WEB2)
+        k_in = next(k for k in after["rules_seen"] if k.endswith(_WEB2_BLOCK))
+        assert after["rules_gone"] == [k_in, f"{k_in}-out"], after
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)

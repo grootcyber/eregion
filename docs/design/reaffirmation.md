@@ -184,7 +184,7 @@ lisent le mot autrement.
 | la levée est **finie** | une isolation entière réécrit l'état de la VM sans `releasing_at` ni `release_failed` : la levée est remplacée, la passe suivante tient l'isolation pour la courante (`_held_by_an_operation`, `reassert.py:227-228`, `:259`) | une levée finie seulement par une écriture sur Azure, ou une réponse `isolated` (`inv:1165-1177`, avant I9A) | I9A |
 | le périmètre **coupe** | le modèle de la préséance : une allow sortante avant notre `-out` laisse joindre l'attaquant sur tout port et tout protocole | les sondes du faux Azure, toutes TCP, aucune vers l'attaquant sur 22 | I3X |
 | la tenue est **contournée** | une allow d'un tiers évaluée avant une deny à nous qui refuse encore, pour les adresses de la carte (`_bypassing`, `reassert_cards.py:206-217`) ; une deny qui vise une ancienne adresse ne tient plus rien : la carte est non couverte, la tenue disparue (`verify.py:75`, `:78-85`) | tout flux qu'ouvre l'allow, quoi qui le fermait (`_bypass_comes_back`, avant L1V) | L1V |
-| une règle a **disparu** depuis l'acquittement | `_worse` (`reassert_said.py:87-99`) a deux clauses. **Par le nom** : une règle nouvellement dans ce qui est parti (`set(now["gone"]) - set(said.get("gone") or [])`, `:96`) ; une deny retournée y entre, `altered` (`verify_block.py:178`). **Par la signature** : une règle lue à la carte puis absente (`rules_seen`, `:99`). **Par NSG** (INV3) : une règle lue partie sur son propre NSG, que la carte lisait tenir (`rules_gone`, gardé en `gone_at`) — une entrée fusionnée nomme une même règle sur deux NSG | avant L1Nc, les octets des règles (`_block_rules_now(vm) != seen`) ; de L1Nc à RSM2a, la seule présence : une deny retournée n'avait pas disparu. Depuis RSM2a, le contenu : une règle lue intacte à l'acquittement, partie depuis (Q2) | L1Nc (re-mesurée, renversée) |
+| une règle a **disparu** depuis l'acquittement | `_worse` (`reassert_said.py`) a trois clauses. **Par le nom** : une règle nouvellement dans ce qui est parti (`set(now["gone"]) - set(said.get("gone") or [])`) ; une deny retournée y entre, `altered` (`_block_pair_state`, `verify_block.py`). **Par la signature** : une règle lue à la carte puis absente (`rules_seen`, `_read_both`). **Par NSG** (INV3) : une règle lue partie sur son propre NSG, que la carte ne disait pas partie (`rules_gone`, noté par `_block_pair_state` — le côté présent mais retourné d'une paire à côté d'un côté absent compris, `altered_sides` —, gardé en `gone_at`) : une entrée fusionnée nomme une même règle sur deux NSG. Une carte d'avant INV3, sans `gone_at`, est lue par les noms seuls, jamais « rien de parti par NSG » | avant L1Nc, les octets des règles (`_block_rules_now(vm) != seen`) ; de L1Nc à RSM2a, la seule présence : une deny retournée n'avait pas disparu. Depuis RSM2a, le contenu : une règle lue intacte à l'acquittement, partie depuis (Q2) | L1Nc (re-mesurée, renversée) |
 
 **Les défauts du produit.** L1N et L1Nd ont la même forme, et c'est la règle de lecture d'A0 : ce qui n'a
 pas été lu n'est ni présent ni absent. L1N disait des règles « parties » sans lire le NSG où elles étaient.
@@ -723,7 +723,15 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
   à la réaffirmation (`_REASSERTION_ONLY`, ce que voit le modèle ne change pas). Une entrée d'avant, sans
   `gone_at` : par les noms, comme avant. Figé :
   `test_inv3_a_rule_turned_on_one_nsg_said_gone_on_the_other_by_its_name_is_put_back_or_said` (les deux
-  modes) ; M9045–M9048.
+  modes) ; M9045–M9048. *La relecture (02/12)* : à côté d'un côté absent, `_block_pair_state` rend « absent » d'abord, et l'autre
+  côté, présent mais retourné, n'était pas noté parti : noté maintenant (`altered_sides`, ce que rend la fonction
+  inchangé), M9049. Une carte d'avant, sans `gone_at`, ne se redit pas parce qu'une vérification dit maintenant
+  `rules_gone` (les deux modes), M9050. *Un choix, face à MUT3 (M3282)* : `_read_both` ne compte que les règles lues
+  les deux fois — une règle que la vérification de la carte n'a pas lue (son NSG illisible) n'est pas « supprimée »
+  quand elle manque ensuite. `gone_at`, lui, compte toute règle lue partie maintenant que la carte ne disait pas
+  partie, lue ou non à la carte : une règle illisible à la carte, puis lue partie, est « pire », et la carte est
+  redite. L'asymétrie est voulue (l'Orchestre, 02/12) : redire sur une information nouvelle, une carte de trop,
+  plutôt que se taire sur un inconnu ; MUT3 garde l'autre sens, ne pas dire supprimé ce qu'on n'a pas relu.
 - *Un défaut du produit trouvé (RSM2a, 22/11, #1057).* À 2 000 exemples : une paire de périmètre sur le NSG
   ôté du sous-réseau, une règle d'autorisation ajoutée sur ce NSG détaché — la passe dit le blocage
   « contourné » par elle, n'écrit rien, et ne dit ni la disparition ni la carte non couverte, alors que la

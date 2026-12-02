@@ -1458,7 +1458,7 @@ briques:
   - id: g-blocage-par-nsg
     composant: glorfindel
     poste: g-verifier
-    nom: "A block rule turned on one NSG while its name was already said gone on another is said again, or put back once outside human_only; the check says the rules it read gone by NSG, never by name alone; the release gate's counterexample frozen; mutants M9045-M9048 caught"
+    nom: "A block rule turned on one NSG while its name was already said gone on another is said again, or put back once outside human_only; the check says the rules it read gone by NSG, never by name alone; the release gate's counterexample frozen; mutants M9045-M9050 caught"
     etat: main
     release: "0.7"
     lots: [INV3]

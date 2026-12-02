@@ -3,7 +3,8 @@ rule on two NSGs (the subnet's, where the block moved, and its NIC's own); said 
 other's turned since read « no worse » — the same names gone, its signature read there both times — and the block
 stayed gone in silence. The check says now the rules it read gone by NSG (`rules_gone`), the card keeps them
 (`gone_at`), a rule more gone on its NSG is worse. M9045 has the check say none; M9046 has `_worse` read them not;
-M9047 has `drift_meet` drop them from a baseline met; M9048 lets them into a cycle's record (what the model sees).
+M9047 has `drift_meet` drop them from a baseline met; M9048 lets them into a cycle's record (what the model sees). From the review: M9049 leaves the other side of a pair
+unnoted beside an absent one; M9050 reads a card from before the record as « nothing gone by NSG ».
 Measured by the sequence of tests/unit/test_invariant_regressions.py (INV3) and tests/unit/test_reassert.py."""
 _REG = "tests/unit/test_invariant_regressions.py"
 _RA = "tests/unit/test_reassert.py"
@@ -27,9 +28,21 @@ MUTANTS = [
      "glorfindel/response/policy.py",
      '_REASSERTION_ONLY = ("rules_seen", "rules_gone")\n',
      '_REASSERTION_ONLY = ("rules_seen",)\n'),
+    ("M9049", "beside a side absent, the other side of the pair, there and turned, is not noted gone: intact at the "
+              "card, turned since, read « no worse » (INV3, review)",
+     "glorfindel/providers/azure/verify_block.py",
+     "            _note_gone(cache, nsg_rg, nsg_name, missing + altered_sides(names, found, ip, ips))   # its other side too\n",
+     "            _note_gone(cache, nsg_rg, nsg_name, missing)\n"),
+    ("M9050", "a card from before the record by NSG read « nothing gone by NSG »: every card acknowledged before the "
+              "update said again (INV3, review)",
+     "glorfindel/reassert_said.py",
+     '                or ("gone_at" in said and set(now.get("gone_at") or []) - set(said["gone_at"]))\n',
+     '                or (set(now.get("gone_at") or []) - set(said.get("gone_at") or []))\n'),
 ]
 TESTS = {
     "M9045": f"{_REG} -k inv3",
+    "M9049": f"{_REG} -k inv3_the_check",
+    "M9050": f"{_RA} -k from_before_the_record",
     "M9046": f"{_REG} -k inv3",
     "M9047": f"{_RA} -k baseline_met",
     "M9048": f"{_RA} -k reassertions_alone",

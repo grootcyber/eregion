@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import hashlib
 
-from glorfindel.providers.azure.gone_by_nsg import note_gone as _note_gone, with_rules_gone
+from glorfindel.providers.azure.gone_by_nsg import altered_sides, note_gone as _note_gone, with_rules_gone
 from glorfindel.providers.azure.nsg import (_block_bypassed, _deny_blocks, _deny_slot, _describe_shadowing, _rule_name,
                                             _rule_signature, _shadowing_rules, _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
@@ -445,7 +445,7 @@ class VerifyBlockMixin:
         found = [by_name.get(n.lower()) for n in names]
         missing = [n for n, r in zip(names, found) if r is None]
         if missing:
-            _note_gone(cache, nsg_rg, nsg_name, missing)
+            _note_gone(cache, nsg_rg, nsg_name, missing + altered_sides(names, found, ip, ips))   # its other side too
             return "absent", missing
         altered = [n for n, r, d in zip(names, found, ("inbound", "outbound")) if not _deny_blocks(r, d, ip, ips)]
         _note_gone(cache, nsg_rg, nsg_name, altered)

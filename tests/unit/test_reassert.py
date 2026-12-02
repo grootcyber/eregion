@@ -2785,6 +2785,28 @@ def test_a_rule_set_right_on_one_nsg_or_a_check_without_rules_gone_says_nothing_
     assert not after, [e["reason"] for e in after]
 
 
+def test_the_other_side_of_a_pair_turned_beside_its_absent_side_is_said_again():
+    """INV3's review: `r` absent, `r-out` intact at the card — `rules_gone` [nsg/r] —, then `r-out` turned: the check
+    notes it gone beside its absent side (`altered_sides`), the card is said again."""
+    first = {"verified": False, "missing_rules": ["r"], "open_nics": ["nic"],
+             "rules_seen": {"rg/nsg/r": None, "rg/nsg/r-out": "deny"}, "rules_gone": ["rg/nsg/r"]}
+    then = {**first, "rules_seen": {"rg/nsg/r": None, "rg/nsg/r-out": "turned"}, "rules_gone": ["rg/nsg/r", "rg/nsg/r-out"]}
+    _, card, after = _said_then(first, then, True, merged=False)
+    (new,) = after
+    assert new["id"] != card["id"], "the other side turned after the card went unsaid"
+
+
+@pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
+def test_a_card_from_before_the_record_by_nsg_says_nothing_more(mode):
+    """The entries from before INV3 (the review): a card without `gone_at`, a check that says `rules_gone` now — read
+    by the names, as before: nothing said again nor written, whatever the mode. Read « nothing gone by NSG », every
+    card acknowledged before the update read worse."""
+    old = {k: v for k, v in _INV3_FIRST.items() if k != "rules_gone"}
+    c, _, after = _said_then(old, _INV3_FIRST, True, mode=mode, merged=False)
+    assert not after, [e["reason"] for e in after]
+    c.block_suspicious_ip.assert_not_called()
+
+
 def test_a_baseline_met_keeps_what_was_gone_by_nsg_in_both():
     """`drift_meet` (INV3): what was gone by NSG in both the card and now stays the baseline's — dropped, a rule
     gone again on its own NSG after a pass better on one side read « no worse » again."""
