@@ -48,7 +48,7 @@ IDENTITY_ENV = {
     "EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID", "EREGION_IDENTITY_SUBSCRIPTION_ID",
     "EREGION_IDENTITY_RG", "EREGION_IDENTITY_EXECUTOR_CLIENT_ID", "EREGION_IDENTITY_EXECUTOR_CERTIFICATE",
     "EREGION_OPERATOR_OBJECT_ID", "EREGION_PROTECTED_IDENTITIES", "EREGION_DIR_TENANT_NEVER_TARGET",
-    "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
+    "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS", "EREGION_OPERATOR_KEY",
 }
 
 
@@ -206,9 +206,12 @@ def test_a_workstation_makes_the_readers_directory_before_docker_would():
 T_TEST, T_REAL = "00000000-0000-0000-0000-00000000aa01", "00000000-0000-0000-0000-00000000bb01"
 SUB, APP, READER = ("00000000-0000-0000-0000-00000000cc01", "00000000-0000-0000-0000-00000000dd01",
                     "00000000-0000-0000-0000-00000000ee01")
+# A pin's form, no key of anyone's: 32 zero bytes (IR1ch, the operator's public key).
+OPERATOR = "ed25519:" + "A" * 43 + "="
 READY = {"EREGION_IDENTITY_QUEUE": "1", "EREGION_IDENTITY_TENANT_ID": T_TEST, "EREGION_TENANT_ID": T_REAL,
          "EREGION_IDENTITY_SUBSCRIPTION_ID": SUB, "EREGION_IDENTITY_RG": "rg-audit-example",
-         "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": APP, "EREGION_DIR_READER_CLIENT_ID": READER}
+         "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": APP, "EREGION_DIR_READER_CLIENT_ID": READER,
+         "EREGION_OPERATOR_KEY": OPERATOR}
 
 
 def _check(tmp_path, env: dict) -> tuple[int | str, str]:
@@ -238,7 +241,12 @@ def test_check_takes_identity_switched_on_with_its_variables(tmp_path):
     ({"EREGION_TENANT_ID": T_TEST.upper()}, "name the same tenant"),
     ({"EREGION_IDENTITY_SUBSCRIPTION_ID": "fake-not-a-guid"}, "EREGION_IDENTITY_SUBSCRIPTION_ID is no object id"),
     ({"EREGION_DIR_READER_CLIENT_ID": "fake-not-a-guid"}, "EREGION_DIR_READER_CLIENT_ID is no object id"),
-], ids=["switch", "switch-blanks", "tenant-blanks", "test-tenant", "real-tenant", "group", "client", "same-tenant", "subscription", "reader"])
+    # IR1ch: the operator's key, as identity reads it (M9188), and its absence with the switch (M9189).
+    ({"EREGION_OPERATOR_KEY": "fake-not-a-key"}, "EREGION_OPERATOR_KEY is no operator key"),
+    ({"EREGION_OPERATOR_KEY": "ed25519:fake"}, "EREGION_OPERATOR_KEY is no operator key"),
+    ({"EREGION_OPERATOR_KEY": ""}, "EREGION_IDENTITY_QUEUE=1 with EREGION_OPERATOR_KEY empty"),
+], ids=["switch", "switch-blanks", "tenant-blanks", "test-tenant", "real-tenant", "group", "client", "same-tenant",
+        "subscription", "reader", "operator-key", "operator-key-form", "operator-key-empty"])
 def test_check_refuses_identity_that_would_not_read_its_environment(tmp_path, change, said):
     """M9101, M9102: before the push, the variable named — never its value."""
     code, message = _check(tmp_path, READY | change)
@@ -255,14 +263,23 @@ def test_check_says_a_readers_id_that_is_no_guid_even_switched_off(tmp_path):
     assert code == "refused" and "EREGION_DIR_READER_CLIENT_ID is no object id" in message
 
 
+def test_check_says_an_operator_key_identity_would_not_read_even_switched_off(tmp_path):
+    """IR1ch: pinned now, the switch turned on later — the key is judged when it is written, never its value."""
+    code, message = _check(tmp_path, {"EREGION_OPERATOR_KEY": "fake-not-a-key"})
+    assert code == "refused" and "EREGION_OPERATOR_KEY is no operator key" in message
+    assert "fake-" not in message
+    assert _check(tmp_path, {"EREGION_OPERATOR_KEY": OPERATOR}) == (0, "")
+
+
 def test_the_example_names_identitys_variables_empty():
     """host.env.example carries each variable of identity and of the reader, empty, with where it is read."""
     values = host_env.read_env(HOST / "host.env.example")
     text = (HOST / "host.env.example").read_text(encoding="utf-8")
     for name in ("EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID",
                  "EREGION_IDENTITY_SUBSCRIPTION_ID", "EREGION_IDENTITY_RG", "EREGION_DIR_READER_CLIENT_ID",
-                 "EREGION_IDENTITY_EXECUTOR_CLIENT_ID", "EREGION_DIR_TENANT_NEVER_TARGET"):
+                 "EREGION_IDENTITY_EXECUTOR_CLIENT_ID", "EREGION_DIR_TENANT_NEVER_TARGET", "EREGION_OPERATOR_KEY"):
         assert values.get(name) == "", name
+    assert "make operator-key" in text                         # IR1ch: where its line comes from
     for output in ("dir_tenant_identity_client_id", "dir_tenant_watch_reader_client_id", "dir_tenant_never_target",
                    "dir_tenant_workspace_rg_id"):
         assert output in text, output

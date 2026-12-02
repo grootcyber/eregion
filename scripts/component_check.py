@@ -64,7 +64,7 @@ COMPONENTS: dict[str, Component] = {
         own=("eregion_core",),
         absent_deps=GLORFINDEL_ONLY_DEPS + ("litellm",),
         tests=(
-            "test_action_queue.py", "test_exercise_channel.py", "test_exercise_plan.py", "test_exercise_request.py", "test_exercise_runner.py", "test_injector_channels.py", "test_llm_call.py", "test_models.py",
+            "test_action_queue.py", "test_identity_operator.py", "test_operator_key.py", "test_exercise_channel.py", "test_exercise_plan.py", "test_exercise_request.py", "test_exercise_runner.py", "test_injector_channels.py", "test_llm_call.py", "test_models.py",
             "test_run_report.py", "test_runs_layout.py", "test_drill.py", "test_drill_proposal.py",
             "test_scheduled_drill.py", "test_model_spend.py", "test_identity_queue.py", "test_next_link.py",
         ),
@@ -130,7 +130,7 @@ TOGETHER = (
     "test_experiment_schema.py", "test_contracts.py", "test_vm3_pairs.py", "test_vm3b_suites.py", "test_fault_rate.py", "test_glorfindel_host.py", "test_host_config_assets.py", "test_host_console.py",
     "test_host_cd.py", "test_host_cd_install.py", "test_harness_probe.py", "test_harness_refresh.py", "test_host_ssh_owned.py", "test_host_deploy.py", "test_hosted_report.py", "test_indicators.py",
     "test_makefile_bench.py", "test_operator_cidr.py", "test_image_cves.py", "test_makefile_campaign.py", "test_makefile_orodruin_run.py", "test_makefile_exercise.py", "test_makefile_secrets.py", "test_bench_logs.py", "test_bench_auditd.py", "test_bench_audit_channel.py", "test_bench_identity.py", "test_bench_users.py", "test_bench_reader.py", "test_bench_flow_logs.py", "test_bench_perf_counters.py",
-    "test_identity_executor_host.py",
+    "test_identity_executor_host.py", "test_identity_act.py",
     "test_notify_discord.py", "test_observation.py", "test_proposed_verdict.py", "test_orodruin_kill.py", "test_orodruin_word.py", "test_palantir.py",
     "test_drill_expectations.py", "test_drill_sigterm.py", "test_drill_ops.py", "test_drill_autostart.py", "test_drill_watch.py",
     "test_pip_audit_issues.py",
@@ -140,7 +140,7 @@ TOGETHER = (
     "test_workflows.py", "test_codeowners.py", "test_license.py", "test_readme.py", "test_image_check.py", "test_release.py", "test_published_image.py",
     "test_host_ssh.py", "test_host_client_rules.py", "test_azure_roles.py", "test_stratus_guardrails.py", "test_stratus_guard.py", "test_dir_tenant_guardrails.py", "test_orodruin_dir_cert.py", "test_identity_place.py", "test_token_point.py", "test_identity_map.py", "test_agent_token.py", "test_review_verdict.py", "test_night_guard.py", "test_night_unit.py", "test_nightly_invariants.py",
     "test_mutant_anchors.py", "test_mutation_shards.py", "test_mutation_night.py", "test_control_floor.py", "test_hypothesis_seed.py", "test_invariant_watchdog.py", "test_doctor.py", "test_doc_anchors.py",
-    "test_host_name.py", "test_home_sandbox.py", "test_store_guard.py",
+    "test_host_name.py", "test_home_sandbox.py", "test_store_guard.py", "test_sdk_names.py",
 )
 
 # Modules of a component that exist to meet another one: each is imported only by a command
