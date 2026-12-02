@@ -6085,18 +6085,19 @@ Azure, et celle de `test_invariants_aws.py`, AWS).
   NGT1 lit les nuits après coup, range chaque rouge dans sa classe, ouvre ou commente l'issue d'un
   contre-exemple, et compte les classes d'une nuit à l'autre : trois nuits coupées de suite, comme du 18
   au 20/11, se voient comme telles, sans issue.
-- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Le patch
-  `docs/patches/NGT1-invariants-issues.patch` (`git apply docs/patches/NGT1-invariants-issues.patch`, à la
-  racine) ajoute à `invariants.yml` un job `issues`, après les deux machines (`needs: invariants`,
+- **Le workflow est poussé par Jonathan** : l'App des sessions n'a pas le droit Workflows. Il a posé
+  lui-même (PR #1476) le patch qu'avait préparé NGT1, puis retiré du dépôt une fois appliqué (NGT1b) : un
+  job `issues` dans `invariants.yml`, après les deux machines (`needs: invariants`,
   `!cancelled()`), sur un `schedule` ou un dispatch seulement, qui n'écrit que sur un `schedule` (un
   dispatch passe `--dry-run`). **Les droits que demande son jeton** : `contents: read` (son checkout, sans
   garder le jeton : `persist-credentials: false`), `actions: read` (les jobs et les journaux du run, les
   runs de la semaine), `issues: write` (ouvrir, commenter) ; rien d'autre, et le job des machines garde
-  `contents: read`. Le patch ajoute aussi à `.github/CODEOWNERS` la ligne du script que ce job lance
-  (`tests/unit/test_codeowners.py` l'exige d'un job qui écrit). `tests/unit/test_workflows.py` n'admet
-  le droit `issues: write` d'`invariants.yml` que pour ce job, à sa forme (`check_invariant_issues`) ;
-  `tests/unit/test_nightly_invariants.py` vérifie que le patch s'applique, ou qu'il l'est déjà, et que la
-  copie patchée tient ces règles. Le script, ses tests et les patchs de `docs/patches/` sont des rails de la nuit : `night_guard.py` ne
+  `contents: read`. `.github/CODEOWNERS` a aussi la ligne du script que ce job lance
+  (`tests/unit/test_codeowners.py` l'exige d'un job qui écrit). `tests/unit/test_workflows.py` exige ce
+  job et n'admet le droit `issues: write` d'`invariants.yml` que pour lui, à sa forme
+  (`check_invariant_issues`) ; `tests/unit/test_nightly_invariants.py` vérifie le workflow tel qu'il est
+  (le job des machines sans droit à lui, le script couvert par CODEOWNERS). Son jeton a sa ligne au
+  registre des identités (`workflow:invariants.yml:issues:issues`, `docs/design/identites.md`, §4). Le script, ses tests et les patchs de `docs/patches/` sont des rails de la nuit : `night_guard.py` ne
   fusionne jamais seul un changement qui les touche (`docs/sessions.md`, « La nuit »).
 
 **Si elle est rouge.**
