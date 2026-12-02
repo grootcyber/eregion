@@ -2252,7 +2252,7 @@ briques:
   - id: g-registre-isolation
     composant: glorfindel
     poste: g-verifier
-    nom: "Design: the register of the findings on the isolation path, each with its source, its state and its severity; an adversarial review of the code; three high findings open, each with a proposed issue; it holds the 1.0's fourth criterion"
+    nom: "Design: the register of the findings on the isolation path, each with its source, its state and its severity; an adversarial review of the code and Codex's cross-review; six high findings open, each with its issue; it holds the 1.0's fourth criterion"
     etat: main
     release: "0.7"
     lots: [ISO2]

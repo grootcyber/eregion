@@ -1199,6 +1199,18 @@ Dans l'ordre. Chacun est vert seul, avec ses tests, ses mutants et sa doc.
   viennent après elle. Aucun droit en plus pour Imladris (Q11) : pas de consentement à attendre. LEV7 mesure combien de levées
   la lecture illisible d'un groupe retient ; trop, et une lecture Graph viendra plus tard, par
   l'identité Graph dédiée prévue à la 0.6.2.
+- **Décision de Jonathan du 02/12 (#690)** : LEV3 (la règle de la levée) et LEV4 (la probation) passent
+  **avant la 1.0** ; le jalon de la 0.6.1 ci-dessus ne vaut plus. La décision du 10/11 tient entière :
+  après le restore d'un incident réel, Imladris lève seul, en probation, sauf si la porte d'entrée est
+  prouvée encore ouverte (la quarantaine reste alors, avec une carte) ; l'exercice prouvé par le plan de
+  contrôle lève seul, comme aujourd'hui. Écartées : une carte humaine provisoire pour la 1.0, et
+  l'acceptation de la levée d'aujourd'hui au banc. C'est le constat haut R-E01 du
+  [registre du chemin d'isolation](registre-isolation.md) (ISO2, #1517).
+- **Décision de Jonathan du 02/12, pour LEV3 (la lecture de PIM)** : le HTTP 400
+  `AadPremiumLicenseRequired` de la lecture des éligibilités PIM (mesuré au banc le 12/11, H2,
+  [`docs/banc-lev2.md`](../banc-lev2.md)) vaut « aucune éligibilité possible », **sur ce code exact
+  seulement** ; tout autre 400, un 403 ou un 500 reste « illisible » et retient la levée. La carte et le
+  journal disent « pas de licence PIM ».
 
 ---
 
