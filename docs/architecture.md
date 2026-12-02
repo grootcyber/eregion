@@ -194,7 +194,7 @@ flowchart LR
     LC -->|"detection_missed"| PDR["propose_detection_rule"]
     PD --> CF["confirm_facts"]
     CF --> INV["investigate"]
-    INV -->|"GLORFINDEL_ENQUIRY : fixed (le défaut) ;<br/>loop : la boucle de l'enquête, dans investigate"| DEC["decide"]
+    INV -->|"GLORFINDEL_ENQUIRY : fixed (le défaut du code) ;<br/>loop : la boucle de l'enquête, dans investigate<br/>(en service sur Imladris à la 1.0)"| DEC["decide"]
     DEC -->|"action autonome<br/>autorisée"| EX["execute_action"]
     DEC -->|"retenue, identité,<br/>approbation, inconnue"| ESC["escalate_to_human"]
     EX -->|"écrite"| VA["verify_action"]
@@ -332,7 +332,9 @@ flowchart LR
 **L'enquête en production (ENQ5b), derrière `GLORFINDEL_ENQUIRY`, `fixed` par défaut.** `fixed` : l'aiguillage
 d'aujourd'hui et `decide` d'aujourd'hui, à l'octet (un test sha256) ; aucun module de la boucle n'est chargé.
 `loop` : `investigate` lance la boucle sur ce que la watch sait, puis `decide` lit l'enquête. Elle ne s'allume
-sur Imladris qu'après le run de bout en bout de Jonathan.
+sur Imladris qu'après le run de bout en bout de Jonathan. **En service à la 1.0, elle est allumée sur Imladris,
+avec la mémoire par clés** (la décision de Jonathan du 02/12, ENQ7) ; le défaut du code reste `fixed`
+([`operations.md`](operations.md), « Allumer pour de bon (1.0) »).
 
 ```mermaid
 flowchart LR
@@ -413,7 +415,7 @@ flowchart LR
 Un LLM intervient en quatre endroits de la boucle, et chacun ne fait que proposer : le plan d'une
 campagne (facultatif), la décision de Glorfindel, l'écriture d'une règle, l'IA d'analyse (le rapport
 et le tri) ; la mémoire n'a qu'un modèle d'embedding, local — et aucun quand l'interrupteur de MEM2
-l'allume par clés (`GLORFINDEL_MEMORY=cles`, éteint jusqu'à ENQ5). Le reste est du code : la détection,
+l'allume par clés (`GLORFINDEL_MEMORY=cles` : éteint par défaut, allumé sur Imladris à la 1.0, ENQ7). Le reste est du code : la détection,
 la corrélation, l'enquête, les gardes, l'action, la vérification, la vérification des citations.
 
 ```mermaid
@@ -428,8 +430,8 @@ flowchart LR
         GA{"gardes, mode,<br/>accord des tirages"}
         AC["action,<br/>vérification"]
         AU["écriture d'une règle"]
-        ME[("mémoire par distance<br/>embedding local, le défaut")]
-        MK[("mémoire par clés<br/>SQLite, MEM2, éteinte")]
+        ME[("mémoire par distance<br/>embedding local, le défaut du code")]
+        MK[("mémoire par clés<br/>SQLite, MEM2 ; éteinte par défaut,<br/>allumée sur Imladris à la 1.0")]
         CV[("verdicts des cartes<br/>MEM2b")]
     end
     subgraph IA["IA d'analyse"]
