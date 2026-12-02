@@ -251,6 +251,33 @@ def test_a_next_page_outside_arm_is_never_followed(kill_script):
     assert not [c for c in az.calls if "--url" in c and "other-host" in c[c.index("--url") + 1]]
 
 
+def _kill_with_experiments_ending_on(kill_script, end):
+    """The bench's experiments listed on one page that holds none — « nothing to cancel », were it the
+    whole list —, its nextLink `end`."""
+    class OnePage(FakeAz):
+        def __call__(self, args):
+            url = args[args.index("--url") + 1] if "--url" in args else ""
+            if args[:3] == ["rest", "--method", "get"] and url.split("?")[0].endswith("/experiments"):
+                self.calls.append(args)
+                return json.dumps({"value": [], "nextLink": end})
+            return super().__call__(args)
+    failures, _, _ = _kill(kill_script, OnePage())
+    return [f for f in failures if f.startswith("cancel")]
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_an_experiments_list_that_ends_as_arm_writes_it_is_read_whole(kill_script, end):
+    assert _kill_with_experiments_ending_on(kill_script, end) == []
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_an_experiments_list_whose_end_is_no_address_fails_the_cancel(kill_script, end):
+    """PGN1 (M9170): a nextLink neither absent, null, "" nor an address — an experiment still running
+    may be on the next page: the cancel fails, never « nothing left running »."""
+    failed = _kill_with_experiments_ending_on(kill_script, end)
+    assert len(failed) == 1 and "not read whole" in failed[0]
+
+
 def test_the_cancel_comes_after_the_revocation(kill_script):
     az = FakeAz(experiments={"exp-vm-shutdown": ["Running"]})
     _kill(kill_script, az)

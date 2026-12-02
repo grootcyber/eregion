@@ -63,6 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
+from eregion_core.next_link import next_link  # noqa: E402
 from eregion_core.orodruin import DEFAULT_BENCH_RG, kill  # noqa: E402
 from gothmog.engines.chaos_studio import ARM, CHAOS_API, experiment_targets, is_terminal  # noqa: E402
 
@@ -181,7 +182,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                 raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
             body = json.loads(call(["rest", "--method", "get", "--url", url, "-o", "json"]) or "{}")
             out += body.get("value") or []
-            url = body.get("nextLink") or ""
+            url = next_link(body)       # PGN1: a malformed end raises, never « nothing left »
         return out
 
     def running(experiment_id: str) -> list[dict]:

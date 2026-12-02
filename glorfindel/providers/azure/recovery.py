@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from eregion_core.next_link import next_link
 from glorfindel.providers.azure.restore import NEUTRALIZED_MARKER, _rp_time
 from glorfindel.response.ids import _parse_vm_resource_id
 
@@ -391,8 +392,9 @@ class RecoveryMixin:
                 raise RuntimeError(f"activity log: {r.status_code} {r.text[:120]}")
             body = r.json()
             events += list(body.get("value") or [])
-            url, params = body.get("nextLink"), None
-            if not url:
+            # The end: no nextLink, null or "" (PGN1); any other value, the log not read whole: raises.
+            url, params = next_link(body), None
+            if url is None:
                 return events
         # Pages left past the bound: what they hold is unknown — the last command among them, maybe.
         raise RuntimeError(f"activity log: more than {ACTIVITY_PAGES} pages, the rest is not read")
