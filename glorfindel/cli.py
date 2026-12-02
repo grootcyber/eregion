@@ -305,6 +305,12 @@ def release(resource_id: str, dry_run: bool, yes: bool):
                              default=False):
             console.print("Aborted.")
             return
+    if not dry_run:                      # LEV3 (relecture 1): the probation written before the gesture
+        from glorfindel.human_lift import NotPrepared, prepare
+        try:
+            prepare(resource_id, lift, by="cli")
+        except NotPrepared as exc:
+            raise click.ClickException(str(exc))
 
     result = connector.release_isolation(resource_id)
 
@@ -793,6 +799,8 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     if dry_run:
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
         return
+    from glorfindel.human_lift import note_vault
+    note_vault(resource_id, vault, vault_rg)        # LEV3: a human's lift reads this vault too
     if here:
         from glorfindel import lift_holds
         try:
@@ -1574,8 +1582,20 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
         if preview["failed"]:
             sys.exit(2)
         return
+    from glorfindel.human_lift import NotPrepared, after, plan, prepare
+    # LEV3 (relecture 1): a sweep that takes off more than blocks lifts a quarantine — the one rule, read
+    # before the confirmation, the probation prepared before the gesture, confirmed after it.
+    lifts = any("glorfindel-block-" not in str(d) for d in preview["deleted"])
+    lift = plan(connector, resource_id) if lifts else {"probation": False, "said": []}
+    for line in lift["said"]:
+        console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
     if not yes:
-        click.confirm("\nProceed?", abort=True)
+        click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?",
+                      abort=True)
+    try:
+        prepare(resource_id, lift, by="reset --from-azure")
+    except NotPrepared as exc:
+        raise click.ClickException(str(exc))
     result = connector.sweep_vm_rules(resource_id)
     if result["failed"]:
         console.print("\n[red]✗ Reset incomplete — rules still in place:[/red]")
@@ -1586,6 +1606,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
         sys.exit(2)
     console.print(f"\n[green]✓ {len(result['deleted'])} rule(s) removed, local state cleared.[/green]")
     console.print(f"[dim]{result['note']}[/dim]")
+    if said := after(resource_id, lift, {"status": "released"}, by="reset --from-azure"):
+        console.print(f"  [cyan]{_esc_markup(said)}[/cyan]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
 
@@ -1623,11 +1645,20 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
                       f"on {vm_short} (no Azure reads: `--from-azure --dry-run` shows the rules).[/yellow]")
         return
 
+    connector = AzureConnector(dry_run=dry_run)
+    lift = None
+    if isolations:                       # LEV3 (relecture 1): the rule read, and said, before the confirmation
+        from glorfindel.human_lift import plan
+        lift = plan(connector, resource_id)
+        for line in lift["said"]:
+            console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
     if not yes:
         click.confirm("\nProceed?", abort=True)
-
-    connector = AzureConnector(dry_run=dry_run)
-    leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print)
+    from glorfindel.human_lift import NotPrepared
+    try:
+        leftovers = reset_apply(connector, resource_id, isolations, blocks, say=console.print, lift=lift)
+    except NotPrepared as exc:
+        raise click.ClickException(str(exc))
 
     if leftovers:
         # Say what is still in place instead of "is clean": these rules still cut the

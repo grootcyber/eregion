@@ -95,3 +95,42 @@ def _in(ip: str, net) -> bool:
         return ipaddress.ip_address(ip) in net
     except ValueError:
         return False
+
+
+def _extension_type(e: dict) -> str:
+    """An extension's type as its write's request body says it (`properties.type`), or "" when the body
+    does not (LEV3: an expected caller is then never excused for it, Q6)."""
+    import json
+    body = (e.get("properties") or {}).get("requestbody") if isinstance(e.get("properties"), dict) else None
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            return ""
+    props = body.get("properties") if isinstance(body, dict) else None
+    if not isinstance(props, dict) or not isinstance(props.get("type"), str):
+        return ""
+    return str(props["type"])[:80]
+
+
+def door_origins(resource_id: str, out: dict) -> None:
+    """LEV3 (relecture 1): the NSG each NIC in quarantine had, which the lift will put back — a gesture on
+    it, or on a rule of it, is a door, and its scope is read for rights. Recorded by the isolation
+    (`original_nsg_id`); not recorded, or the state unreadable: unreadable, the lift held."""
+    from glorfindel.response.state import _load_isolation_state
+    try:
+        state = _load_isolation_state(resource_id) or {}
+    except Exception as exc:
+        out["origins_unknown"] = [f"the isolation's state unreadable, the NSG the lift puts back unknown: "
+                                  f"{str(exc)[:120]}"]
+        return
+    unknown = []
+    for p in state.get("placements") or []:
+        if not isinstance(p, dict) or p.get("kind") != "quarantine":
+            continue
+        if "original_nsg_id" not in p:
+            unknown.append(f"the NSG the lift puts back on {str(p.get('nic_id') or '?').rsplit('/', 1)[-1]} "
+                           "is not recorded")
+        elif p["original_nsg_id"]:
+            out["nsgs"].setdefault(str(p["original_nsg_id"]), None)
+    out["origins_unknown"] = unknown

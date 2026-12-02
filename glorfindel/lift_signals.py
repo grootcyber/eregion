@@ -19,6 +19,9 @@ SIGNALS_FILE = Path.home() / ".glorfindel" / "lift_signals.json"
 _LOCK = threading.Lock()
 MAX_PER_VM = 50
 UNREADABLE = "lift_signals.json unreadable"
+# The VMs whose detection could not be noted, in this process (the watch's): read as a detection after the
+# restore — a hold only a human lifts — until the process restarts and reads the file again.
+_NOT_NOTED: dict[str, str] = {}
 # What is no detection on the VM: the watch's own signals.
 _NOT_DETECTIONS = frozenset({"recovery_complete", "attack_started", "detection_timeout"})
 
@@ -78,7 +81,11 @@ def note(signal: dict) -> None:
             rows = [r for r in data.get(_key(rid), []) if isinstance(r, dict)]
             rows.append({"rule": rule, "at": at, "signal_id": str(signal.get("signal_id") or "")[:120]})
             data[_key(rid)] = sorted(rows, key=lambda r: _epoch(r.get("at")) or 0)[-MAX_PER_VM:]
-            _write(data)
+            try:
+                _write(data)
+            except OSError as exc:             # relecture 1: a note lost holds the lift of this VM, said
+                _NOT_NOTED[_key(rid)] = str(exc)[:120]
+                raise
     except Exception as exc:                   # never a detection lost for a note
         import logging
         logging.getLogger(__name__).warning("detection not noted for the lift: %s", exc)
@@ -87,15 +94,21 @@ def note(signal: dict) -> None:
 def after(resource_id: str, moment: float) -> list[dict]:
     """The detections on this VM dated after ``moment`` (epoch). The file unreadable: one, that says it."""
     with _LOCK:
+        if _key(resource_id) in _NOT_NOTED:
+            return [{"rule": f"a detection not noted ({_NOT_NOTED[_key(resource_id)]})", "at": ""}]
         try:
             rows = _load().get(_key(resource_id), [])
         except ValueError:
             return [{"rule": UNREADABLE, "at": ""}]
-    return [r for r in rows if isinstance(r, dict) and (_epoch(r.get("at")) or 0) > moment]
+    # Relecture 1 (Codex 10): an entry of another shape, or whose moment can't be read, is a detection.
+    return [r if isinstance(r, dict) else {"rule": "an entry unreadable", "at": ""} for r in rows
+            if not isinstance(r, dict) or _epoch(r.get("at")) is None or _epoch(r.get("at")) > moment]
 
 
 def forget_others(isolated: set[str]) -> None:
     """The VMs no longer isolated forgotten (their detections were before a new isolation). Never raises."""
+    for k in [k for k in _NOT_NOTED if k not in isolated]:
+        _NOT_NOTED.pop(k, None)
     try:
         with _LOCK:
             data = _load()

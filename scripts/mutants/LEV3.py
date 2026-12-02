@@ -77,7 +77,8 @@ MUTANTS = [
      "    return exc.status == 400 and exc.code == NO_PIM_LICENSE"),
     ("M9295", "the precondition releases without the watch's verdict: `restore --wait` of before LEV3, a "
      "`respond` of recovery_signals/, lift alone (LEV3, §3.3)", PRE,
-     '    if isinstance(verdict, dict) and verdict.get("kind") in ("exercise", "probation"):\n        return\n',
+     '    if isinstance(verdict, dict) and verdict.get("kind") in ("exercise", "probation"):\n'
+     '        stale = recheck(signal, verdict)\n',
      "    if True:\n        return\n"),
     ("M9296", "the verdict travels in the signal: the model's message changes (LEV3, §3.3)", WATCH,
      "    signal = _signal(rid, _provider(connector), obs, neutralized, now)\n    incident =",
@@ -93,13 +94,11 @@ MUTANTS = [
     ("M9299", "the door read closed lifts at once: an assignment removed, not yet applied by ARM (LEV3, §4.6)",
      WATCH, "        if now - closed < lift_facts.settle_s(lift_facts.config()[0]):\n", "        if False:\n"),
     ("M9300", "a human's lift after a restore read without probation (LEV3, §3.4)", HUMAN,
-     '    return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold",\n',
-     '    return {"restore": "read", "probation": False, "verdict": v, "warn": verdict.kind == "hold",\n'),
+     '    return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold" or early,\n',
+     '    return {"restore": "read", "probation": False, "verdict": v, "warn": verdict.kind == "hold" or early,\n'),
     ("M9301", "a restore that can't be read taken as none: a human's lift without probation (LEV3, §3.4)", HUMAN,
-     '        return {"restore": "unreadable", "probation": True, "verdict": None, "warn": True, "incident": incident,\n'
-     '                "said": [f"the restore can\'t be read on the cloud',
-     '        return {"restore": "unreadable", "probation": False, "verdict": None, "warn": True, "incident": incident,\n'
-     '                "said": [f"the restore can\'t be read on the cloud'),
+     '            return _unread(f"the restore can\'t be read on the cloud ({str(exc)[:160]})", incident, disks)\n',
+     "            continue\n"),
     ("M9302", "a disk access refused under the code Conflict taken for a refusal of the platform (LEV3, Jonathan "
      "02/12)", RECOVERY,
      '    return _fold(status) == _REFUSED_STATUS and _error_code(props.get("statusMessage")) == _REFUSED_CODE\n',
@@ -110,8 +109,7 @@ MUTANTS = [
     ("M9304", "autonomy.lift_human never read: the VM a human keeps lifts alone (LEV3, §3.4)", FACTS,
      '    human = lift_human(patterns, rid.rsplit("/", 1)[-1])\n', "    human = False\n"),
     ("M9305", "a principal that restores excused for any Run Command, after the job too (LEV3, §4.2)", EXCUSE,
-     "        if op == RUN_COMMAND and at is not None and isolated is not None and start is not None \\\n"
-     "                and isolated <= at < start:\n",
+     '        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:\n',
      "        if op == RUN_COMMAND:\n"),
 ]
 TESTS = {

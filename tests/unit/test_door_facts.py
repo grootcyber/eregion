@@ -415,7 +415,7 @@ def test_every_scope_read_refused_or_cut_makes_the_rights_unreadable():
     the identity), assignments and eligibilities: one refused, the verdict unreadable."""
     f, c, vm, n = _world()
     scopes = c.observed_actors(vm, SINCE)["scopes"]
-    assert len(scopes) == 8
+    assert len(scopes) == 9                       # LEV3: its public IP too
     for scope in scopes:
         for what in ("/roleAssignments", "/roleEligibilityScheduleInstances"):
             f.rest_denied = {scope.rstrip("/") + "/providers/Microsoft.Authorization" + what}

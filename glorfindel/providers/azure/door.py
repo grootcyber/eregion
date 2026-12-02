@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 from glorfindel.providers.azure.activity import is_app_token, token_identities
 from glorfindel.providers.azure.recovery import (
     ACTIVITY_PAGES, _fold, _refused, _refused_operations, _utc)
-from glorfindel.providers.azure.door_rules import _k, _rule_fields, rule_covers
+from glorfindel.providers.azure.door_rules import _extension_type, _k, _rule_fields, door_origins, rule_covers
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 ARM = "https://management.azure.com"
@@ -245,6 +245,7 @@ class DoorMixin:
                                               parts[low.index("virtualnetworks") + 1], parts[-1])
                 if nsg := getattr(getattr(s, "network_security_group", None), "id", None):
                     out["nsgs"].setdefault(nsg, None)
+        door_origins(resource_id, out)
         mine = {_k(n) for n in out["nics"]}
         for nsg_id in list(out["nsgs"]):
             try:
@@ -319,12 +320,14 @@ class DoorMixin:
             out["verdict"] = "unreadable"
             return out
         out["notes"] += [n["why"] for n in t["nsgs"].values() if n.get("why")]
+        out["unreadable"] += list(t.get("origins_unknown") or [])     # LEV3: what the lift will put back, unknown
         exact = [("vm", t["vm"])] + [("nic", n) for n in t["nics"]] + [("disk", d) for d in t["disks"]]
         exact += [("nsg", n) for n in t["nsgs"]] + [("public_ip", p) for p in t["public_ips"]]
         exact += [("identity", i) for i in t["identities"]] + [("subnet", x) for x in t["subnets"]]
         groups = sorted({_group_of(t["vm"])} | {_group_of(x) for x in [*t["nsgs"], *t["nics"], *t["subnets"]]} - {""},
                         key=str.lower)
-        out["scopes"] = [t["vm"], *t["nics"], *t["disks"], *t["nsgs"], *t["identities"], *t["subnets"]]
+        out["scopes"] = [t["vm"], *t["nics"], *t["disks"], *t["nsgs"], *t["identities"], *t["subnets"],
+                         *t["public_ips"]]               # LEV3: every resource a gesture is read on
         events: dict[str, dict] = {}
         reads = [("uri", what, rid) for what, rid in exact] + [("group", "group", g) for g in groups]
         for how, what, value in reads:
@@ -357,7 +360,8 @@ class DoorMixin:
         at = _utc(e.get("eventTimestamp"))
         g = {"at": at.isoformat() if at else "", "operation": (e.get("operationName") or {}).get("value") or op,
              "resource": e.get("resourceId") or e.get("resourceUri") or "", "kind": kind,
-             "status": str((e.get("status") or {}).get("value") or "")}
+             "status": str((e.get("status") or {}).get("value") or ""),
+             "operation_id": str(e.get("operationId") or "")[:120]}     # LEV3: the neutralization, its operation
         if op == _EXTENSION_OP:
             g["extension_type"] = _extension_type(e)   # LEV3, Q6: an expected caller never for an access given
         if op in (_RULE_OP, _RULE_DELETE):
@@ -379,22 +383,6 @@ class DoorMixin:
                 if not g["covers"]:
                     return None               # a rule aimed at another VM of a shared NSG
         return e, g
-
-
-def _extension_type(e: dict) -> str:
-    """An extension's type as its write's request body says it (`properties.type`), or "" when the body
-    does not (LEV3: an expected caller is then never excused for it, Q6)."""
-    import json
-    body = (e.get("properties") or {}).get("requestbody") if isinstance(e.get("properties"), dict) else None
-    if isinstance(body, str):
-        try:
-            body = json.loads(body)
-        except ValueError:
-            return ""
-    props = body.get("properties") if isinstance(body, dict) else None
-    if not isinstance(props, dict) or not isinstance(props.get("type"), str):
-        return ""
-    return str(props["type"])[:80]
 
 
 def _event_key(e: dict) -> str:

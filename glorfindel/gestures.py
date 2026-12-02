@@ -50,14 +50,16 @@ def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
 
 
 def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: list[dict],
-                say=None) -> list[str]:
+                say=None, lift: dict | None = None) -> list[str]:
     """Lift what ``reset_targets`` found: the isolation released, each block removed. What is
     still in place (each rule a removal could not take off) is returned — empty: the VM is clean.
     ``say``: each step's outcome, as the CLI prints it."""
     leftovers: list[str] = []
     if isolations:
-        from glorfindel.human_lift import after, plan
-        lift = plan(connector, resource_id)  # LEV3: a reset lifts too — the restore read here, the one rule
+        from glorfindel.human_lift import after, plan, prepare
+        if lift is None:                     # LEV3: a reset lifts too — the restore read here, the one rule
+            lift = plan(connector, resource_id)
+        prepare(resource_id, lift, by="reset")      # the probation before the gesture; raises NotPrepared
         r = connector.release_isolation(resource_id)
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")

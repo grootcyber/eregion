@@ -776,8 +776,11 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     monkeypatch.setattr(lift_holds, "HOLDS_FILE", home / "lift_holds.json")
     import glorfindel.lift_signals as lift_signals
     monkeypatch.setattr(lift_signals, "SIGNALS_FILE", home / "lift_signals.json")
+    monkeypatch.setattr(lift_signals, "_NOT_NOTED", {})
     import glorfindel.probation as probation
     monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
+    import glorfindel.human_lift as human_lift
+    monkeypatch.setattr(human_lift, "VAULTS_FILE", home / "restore_vaults.json")
     import glorfindel.reassert_skipped as reassert_skipped   # SEC-H: the VMs the reassertion skipped, counted
     monkeypatch.setattr(reassert_skipped, "_SKIPPED", {})
     monkeypatch.setattr(reassert_skipped, "_PASS", {"skipped": set(), "read": set()})     # RSM6: this pass's

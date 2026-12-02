@@ -91,13 +91,14 @@ def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: 
     isolated = _epoch(iso.get("isolated_at"))
     drains = iso.get("drains_at") or []
     expected = {str(k).lower(): {str(i).lower() for i in v} for k, v in (expected or {}).items()}
+    neutralization = _neutralization(read, restore, isolated, job_start)
     for a in read.get("actors") or []:
         ids = {str(i).lower() for i in a.get("ids") or []}
         roles = set()
         for g in a.get("gestures") or []:
             g["excused"] = _excuse(g, ids, own=own, restore=restore, injector=injector, ops=ops,
                                    recorded=recorded, isolated=isolated, drains=drains, job=(job_start, job_end),
-                                   windows=windows, expected=expected)
+                                   windows=windows, expected=expected, neutralization=neutralization)
             roles.add(g["excused"])
         if ids & own:
             a["role"] = "glorfindel"
@@ -112,8 +113,29 @@ def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: 
     return read
 
 
+def _neutralization(read: dict, restore: frozenset, isolated: float | None, job_start: float | None) -> str:
+    """The operation of the neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the
+    isolation and before the job, when a principal that restores made it — its `operation_id`; "" when
+    there is none, or another made the last one. Only that operation is excused: an earlier command of
+    the same principal is a gesture like any other (LEV3, relecture 1)."""
+    if isolated is None or job_start is None:
+        return ""
+    runs = []
+    for a in read.get("actors") or []:
+        ids = {str(i).lower() for i in a.get("ids") or []}
+        for g in a.get("gestures") or []:
+            at = _epoch(g.get("at"))
+            if str(g.get("operation") or "").lower() == RUN_COMMAND and at is not None and isolated <= at < job_start \
+                    and str(g.get("status") or "").lower() == "succeeded":
+                runs.append((at, bool(ids & restore), str(g.get("operation_id") or "")))
+    if not runs:
+        return ""
+    at, ours, op_id = max(runs)
+    return op_id if ours and op_id else ""
+
+
 def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolated, drains, job, windows,
-            expected) -> str:
+            expected, neutralization: str = "") -> str:
     op = str(g.get("operation") or "").lower()
     at = _epoch(g.get("at"))
     start, end = job
@@ -125,9 +147,8 @@ def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolate
             return "glorfindel"
         return ""
     if ids & restore:
-        if op == RUN_COMMAND and at is not None and isolated is not None and start is not None \
-                and isolated <= at < start:
-            return "restore"                   # the neutralization (REC1b)
+        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:
+            return "restore"                   # the neutralization (REC1b): its operation alone
         if op in RESTORE_WRITES and in_job:
             return "restore"
     if AZURE_BACKUP_APP in ids and op in RESTORE_WRITES and in_job:

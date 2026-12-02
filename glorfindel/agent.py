@@ -2018,6 +2018,12 @@ def execute_action(
         if action == "isolate_vm":
             outcome = connector.isolate_vm(resource_id)
         elif action == "release_isolation":
+            from glorfindel.release_precondition import LiftHeld, before_release
+            try:   # LEV3 (relecture 1): the guards read again at the gesture, the probation prepared first
+                before_release(state["signal"], resource_id, dry_run=bool(state.get("dry_run")))
+            except LiftHeld as held:
+                return {**state, "escalate": True, "escalation_reason": str(held), "mode_hold": False,
+                        "outcome": {"status": "release_held", "executed": False, "action_pending": action}}
             outcome = connector.release_isolation(resource_id)
         elif action == "block_suspicious_ip":
             ip = _extract_suspicious_ip(state["signal"])

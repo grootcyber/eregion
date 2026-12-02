@@ -35,19 +35,46 @@ def _file(resource_id: str) -> Path:
     return PROBATION_DIR / f"{name}-{hashlib.sha256(rid.encode()).hexdigest()[:8]}.json"
 
 
-def start(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: str = "watch",
-          now: datetime | None = None) -> dict:
-    """The probation written, whole (raises OSError: the caller says it — the lift stands)."""
+def _write(resource_id: str, state: dict) -> None:
     from glorfindel.response.state import _atomic_write_text
-    now = now or datetime.now(timezone.utc)
-    state = {"resource_id": resource_id, "started_at": now.isoformat(),
-             "ends_at": (now + timedelta(hours=hours())).isoformat(), "by": by,
-             "verdict": verdict, "incident": incident, "original_disks": list(disks), "reisolations": 0,
-             "ports_rule": "not placed: LEV4 (the probation is a state only)"}
     PROBATION_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     _atomic_write_text(_file(resource_id), json.dumps(state, indent=1, sort_keys=True))
     os.chmod(_file(resource_id), 0o600)
+
+
+def prepare(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: str = "watch",
+            now: datetime | None = None) -> dict:
+    """The probation written BEFORE the lift's first network gesture (relecture 1, Codex 3): ``status``
+    « pending », tied to the isolation it follows (``incident.isolated_at``) and to the verdict. Raises
+    OSError: the caller then keeps the VM in quarantine — never a lift without its probation written. A
+    lift cut midway leaves it pending: read as in probation (``load``), confirmed by the next lift."""
+    now = now or datetime.now(timezone.utc)
+    state = {"resource_id": resource_id, "status": "pending", "prepared_at": now.isoformat(),
+             "started_at": now.isoformat(), "ends_at": (now + timedelta(hours=hours())).isoformat(), "by": by,
+             "verdict": verdict, "incident": incident, "original_disks": list(disks), "reisolations": 0,
+             "ports_rule": "not placed: LEV4 (the probation is a state only)"}
+    _write(resource_id, state)
     return state
+
+
+def confirm(resource_id: str, now: datetime | None = None) -> dict:
+    """The lift done: the probation prepared becomes active, its 24 h counted from now. Raises OSError, or
+    ValueError when none was prepared (the caller says it; the pending state stays, read as a probation)."""
+    state = load(resource_id)
+    if not state or state.get("status") == UNREADABLE:
+        raise ValueError("no probation prepared for this VM")
+    now = now or datetime.now(timezone.utc)
+    state = {**state, "status": "active", "started_at": now.isoformat(),
+             "ends_at": (now + timedelta(hours=hours())).isoformat()}
+    _write(resource_id, state)
+    return state
+
+
+def start(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: str = "watch",
+          now: datetime | None = None) -> dict:
+    """Prepared and confirmed at once (raises OSError)."""
+    prepare(resource_id, verdict=verdict, incident=incident, disks=disks, by=by, now=now)
+    return confirm(resource_id, now=now)
 
 
 def load(resource_id: str) -> dict | None:
@@ -73,4 +100,5 @@ def said(state: dict | None) -> str:
     if state.get("status") == UNREADABLE:
         return "PROBATION · state unreadable (held as in probation)"
     end = str(state.get("ends_at") or "")
-    return f"PROBATION · until {end[11:16]} UTC ({end[:10]})" if len(end) >= 16 else "PROBATION"
+    pending = " (prepared, the lift not confirmed)" if state.get("status") == "pending" else ""
+    return (f"PROBATION · until {end[11:16]} UTC ({end[:10]}){pending}" if len(end) >= 16 else "PROBATION" + pending)

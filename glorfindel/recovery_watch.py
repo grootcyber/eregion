@@ -393,19 +393,26 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         if now - end < lift_facts.log_settle_s(lift_facts.config()[0]):
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "delay after the end of the job"})
             return
-        verdict = Verdict(HOLD, 1, f"neutralization not proven: {cp_why or '?'}", "release_hold")
+        verdict = Verdict(HOLD, 1, f"neutralization not proven: {cp_why or '?'}", "release_hold",
+                          disks=tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ()))
         return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
     verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
     if verdict.kind == WAIT:
         report.append({"vm": vm, "job": name, "outcome": "wait", "detail": verdict.reason})
         return
     if verdict.kind == HOLD:
-        if done.get("door_closed_at"):
-            _note(rid, name, now, isolated, door_closed_at=None)     # open again: the wait starts over (§4.6)
-        return card(f"lift_{verdict.case}", f"{head}, finished): {verdict.reason}", list(verdict.steps),
-                    verdict.card)
-    if done.get("said") == "lift_5":
-        # §4.6: the door read closed after its card — wait lift.settle_s (ARM's propagation), then lift.
+        kind = f"lift_{verdict.case}"
+        if verdict.case == 5:
+            # Relecture 1 (Codex 11): the door seen open is remembered whatever card comes after it (a hold,
+            # lift_human): its wait (§4.6) never vanishes behind another card; open again, it starts over.
+            if not done.get("door_open") or done.get("door_closed_at"):
+                _note(rid, name, now, isolated, door_open=True, door_closed_at=None)
+            # Opus 7: the card written again when what it says changes (a new third party, a new gesture).
+            import hashlib
+            kind += "-" + hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]
+        return card(kind, f"{head}, finished): {verdict.reason}", list(verdict.steps), verdict.card)
+    if done.get("door_open"):
+        # §4.6: the door read closed after it was seen open — wait lift.settle_s (ARM's propagation), then lift.
         closed = done.get("door_closed_at")
         if not closed:
             _note(rid, name, now, isolated, door_closed_at=now)
@@ -434,7 +441,8 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
             if not state or state.get("isolated_at") != iso.get("isolated_at") or state.get("releasing_at"):
                 return                          # released, isolated again, or a release running
             _note(rid, name, now, isolated, emitted=datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
-                  signal_id=signal["signal_id"], verdict={**verdict.as_dict(), "incident": incident})
+                  signal_id=signal["signal_id"], verdict={**verdict.as_dict(), "incident": incident,
+                                                          "resource_id": rid})   # tied to the VM, its isolation, its job
     except TimeoutError:
         return                                  # a write is running on this VM: next pass
     for e in _mine(rid):

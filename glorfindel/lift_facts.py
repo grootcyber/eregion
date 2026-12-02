@@ -14,8 +14,8 @@ import os
 from datetime import datetime, timezone
 
 from glorfindel.response.lift import (
-    DEFAULT_LOG_SETTLE_S, DEFAULT_LOOKBACK_DAYS, DEFAULT_SETTLE_S, HOLD, WAIT, LiftFacts, Verdict, door_verdict,
-    exercise_proof, injector_principals, lift_verdict)
+    DEFAULT_LOG_SETTLE_S, DEFAULT_LOOKBACK_DAYS, DEFAULT_SETTLE_S, EXERCISE_ZONES, HOLD, WAIT, LiftFacts, Verdict,
+    door_verdict, exercise_proof, injector_principals, lift_verdict, prudent_zone)
 
 # Rights read for at most this many third parties in one judgment (the reads are shared; the rest unreadable).
 MAX_ACTORS = 8
@@ -46,11 +46,15 @@ def config():
 
 
 def _env_or(name: str, value: float) -> float:
+    """The environment's number, else ``value`` — a value that is no finite number at least 0 (``nan``,
+    ``inf``, a negative one) is never taken: ``value`` (relecture 1)."""
+    import math
     try:
         raw = os.environ.get(name, "")
-        return float(raw) if raw else value
-    except ValueError:
+        got = float(raw) if raw else float(value)
+    except (TypeError, ValueError):
         return value
+    return got if math.isfinite(got) and got >= 0 else value
 
 
 def log_settle_s(lift_cfg) -> float:
@@ -94,7 +98,8 @@ def _spans(windows: list[dict]) -> list[tuple[float, float]]:
 
 
 def read_door(connector, iso: dict, *, since: float, now: float, job_start, job_end, windows, expected) -> dict:
-    """The door's read (§4): the actors since ``since``, their gestures excused by the adapter, the rights of
+    """The door's read (§4): the actors since ``since``, their gestures excused by the adapter (``windows``: the
+    spans, epochs, where Orodruin's identity is excused — none outside a proven exercise's zone), the rights of
     each third party. Unreadable, never empty, when anything fails."""
     from glorfindel.response.lift import third_parties
     rid = str(iso.get("resource_id") or "")
@@ -109,7 +114,7 @@ def read_door(connector, iso: dict, *, since: float, now: float, job_start, job_
     excuse = getattr(connector, "door_excused", None)
     if excuse is not None:
         try:
-            read = excuse(read, iso=iso, job_start=job_start, job_end=job_end, windows=_spans(windows),
+            read = excuse(read, iso=iso, job_start=job_start, job_end=job_end, windows=list(windows),
                           expected=expected)
         except Exception as exc:                # unexcused: every actor is a third party — the prudent way
             read.setdefault("notes", []).append(f"excuses not read: {str(exc)[:120]}")
@@ -130,16 +135,17 @@ def read_door(connector, iso: dict, *, since: float, now: float, job_start, job_
 
 
 def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end: float | None,
-          point_time: str = "", recovery_why: str = "") -> tuple[Verdict, dict]:
+          point_time: str = "", recovery_why: str = "", margin: float | None = None) -> tuple[Verdict, dict]:
     """The verdict of the rule on this VM's lift, and what was read (for the card and the journal):
-    {"door", "exercise", "settle_s"}."""
+    {"door", "exercise", "settle_s"}. `margin`: a human's lift reads the door before the log's margin is
+    past (it says so, and never proves an exercise then: glorfindel/human_lift.py)."""
     from eregion_core.exercise import zone_of
     from glorfindel import lift_holds, lift_signals
     from glorfindel.config_lift import lift_human
     from glorfindel.response.lift import lookback_days
     rid = str(iso.get("resource_id") or "")
     lift_cfg, patterns, cfg_why = config()
-    margin = log_settle_s(lift_cfg)
+    margin = log_settle_s(lift_cfg) if margin is None else margin
     disks = tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ())
     human = lift_human(patterns, rid.rsplit("/", 1)[-1])
     base = dict(now=now, job_end=job_end, settle_s=margin, recovery_why=recovery_why, disks=disks,
@@ -152,12 +158,18 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
     point = _epoch(point_time) or _epoch(iso.get("isolated_at")) or now
     days = _env_or("GLORFINDEL_LIFT_LOOKBACK_DAYS", getattr(lift_cfg, "lookback_days", DEFAULT_LOOKBACK_DAYS))
     since = point - min(days if days > 0 else lookback_days(), 90.0) * 86400
-    windows = _windows(rid)
+    window = _incident_window(_windows(rid), rid, iso)
+    zone_now = zone_of(rid)
+    # Relecture 1 (§4.2, §5.1): Orodruin's identity is excused only for its gestures inside THE window that
+    # covers the incident, and only in zone bench or twin (the most prudent of the two reads) — anywhere
+    # else it is a third party, its rights read like any other's.
+    zone = prudent_zone(str(iso.get("zone_at_isolation") or ""), zone_now)
+    span = _spans([window]) if window and zone in EXERCISE_ZONES and injector_principals() else []
     read = read_door(connector, iso, since=since, now=now, job_start=job_start, job_end=job_end,
-                     windows=windows, expected=getattr(lift_cfg, "expected_callers", {}) or {})
-    window = _incident_window(windows, rid, iso)
+                     windows=span, expected=getattr(lift_cfg, "expected_callers", {}) or {})
     ex = exercise_proof(window=window, read=read, injectors_known=bool(injector_principals()),
-                        zone_at_isolation=str(iso.get("zone_at_isolation") or ""), zone_now=zone_of(rid))
+                        zone_at_isolation=str(iso.get("zone_at_isolation") or ""), zone_now=zone_now,
+                        span=span[0] if span else None)
     door = door_verdict(read)
     seen.update(door=door, exercise=ex)
     final = lift_verdict(LiftFacts(**base, exercise=ex, as_real=ex.get("as_real", False), door=door),

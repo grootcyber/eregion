@@ -15,6 +15,7 @@ A file that can't be read holds every VM it might name: read as a hold, never as
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import threading
 from datetime import datetime, timezone
@@ -38,9 +39,26 @@ def _load() -> dict:
     except OSError as exc:
         raise ValueError(str(exc)) from exc
     data = json.loads(text)
-    if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+    # Relecture 1 (Codex 10): each hold a record that says its VM — an entry `{}`, or of another shape, is
+    # no hold read « none »: the file is unreadable, every VM held.
+    if not isinstance(data, dict) or not all(isinstance(v, dict) and isinstance(v.get("resource_id"), str)
+                                             and v.get("resource_id") for v in data.values()):
         raise ValueError("not a table of holds")
     return data
+
+
+@contextlib.contextmanager
+def _file_lock():
+    """Between processes (relecture 1, Opus 4): the console's synchronous route, the CLI and the watch's
+    queue write the file each from its own process — `flock` on a file beside it, as `_vm_lock` does."""
+    import fcntl
+    HOLDS_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with open(HOLDS_FILE.with_name(HOLDS_FILE.name + ".lock"), "a") as f:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
 def held(resource_id: str) -> dict | None:
@@ -66,10 +84,9 @@ def set_hold(resource_id: str, by: str, why: str = "") -> dict:
     from glorfindel.response.state import _atomic_write_text
     rec = {"resource_id": resource_id, "at": datetime.now(timezone.utc).isoformat(),
            "by": str(by or "?")[:80], "why": str(why or "")[:200]}
-    with _LOCK:
+    with _LOCK, _file_lock():
         data = _load()
         data[_key(resource_id)] = rec
-        HOLDS_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         _atomic_write_text(HOLDS_FILE, json.dumps(data, indent=1, sort_keys=True))
     return rec
 
@@ -78,7 +95,7 @@ def clear_hold(resource_id: str) -> dict | None:
     """A HUMAN's gesture (module docstring): the hold removed, returned (None: there was none). The caller
     traces it. Raises OSError or ValueError as ``set_hold``."""
     from glorfindel.response.state import _atomic_write_text
-    with _LOCK:
+    with _LOCK, _file_lock():
         data = _load()
         rec = data.pop(_key(resource_id), None)
         if rec is not None:

@@ -94,6 +94,12 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
     except Exception:
         verdict = None
     if isinstance(verdict, dict) and verdict.get("kind") in ("exercise", "probation"):
+        stale = recheck(signal, verdict)
+        if not stale:
+            return
+        d["escalate"] = True
+        d["held_by"] = "release_precondition"
+        d["escalation_reason"] = f"Restauration terminée, levée retenue : {stale}"
         return
     d["escalate"] = True
     d["held_by"] = "release_precondition"
@@ -105,6 +111,71 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
         return
     d["escalation_reason"] = (f"Restauration terminée, levée retenue par la règle (cas {verdict.get('case')}) : "
                               f"{str(verdict.get('reason') or '?')[:400]}")
+
+
+class LiftHeld(RuntimeError):
+    """The lift no longer allowed at the moment of its gesture: why."""
+
+
+def recheck(signal: dict, verdict: dict | None = None) -> str:
+    """Relecture 1 (Opus 2, Codex 1): what may have changed since the watch noted its verdict, read again —
+    "" when the verdict still holds, else why not. The verdict is tied to the VM, to the isolation it judged
+    (its `isolated_at`, a generation) and to the job; then the local guards the watch read before it: a
+    lift hold, the VM marked `lift_human` (or the config unreadable), a detection on the VM after the end
+    of the job. Local reads only; anything unreadable holds."""
+    from glorfindel import lift_facts, lift_holds, lift_signals
+    from glorfindel.actions import _load_isolation_state
+    from glorfindel.config_lift import lift_human
+    from glorfindel.recovery_watch import noted_verdict
+    rid = str(signal.get("resource_id") or "")
+    try:
+        verdict = verdict if verdict is not None else noted_verdict(str(signal.get("signal_id") or ""))
+        if not isinstance(verdict, dict) or verdict.get("kind") not in ("exercise", "probation"):
+            return "no verdict of the lift's rule noted for this signal"
+        if str(verdict.get("resource_id") or "").rstrip("/").lower() != rid.rstrip("/").lower():
+            return "the verdict noted is not this VM's"
+        incident = verdict.get("incident") or {}
+        state = _load_isolation_state(rid)
+        if not state or not incident.get("isolated_at") or state.get("isolated_at") != incident.get("isolated_at"):
+            return "the VM's isolation changed since the verdict (released, or isolated again): the watch judges anew"
+        hold = lift_holds.held(rid)
+        if hold:
+            return f"a lift hold was set since the verdict ({hold.get('by') or '?'}, {hold.get('at') or '?'})"
+        _, patterns, cfg_why = lift_facts.config()
+        if cfg_why or lift_human(patterns, rid.rsplit("/", 1)[-1]):
+            return cfg_why or "the VM is marked « human lift after restore » (lift_human)"
+        end = lift_facts._epoch(incident.get("job_end"))
+        if end is None:
+            return "the job's end of the verdict cannot be read"
+        after = lift_signals.after(rid, end)
+        if after:
+            return (f"a detection on the VM after the restore since the verdict ({after[0].get('rule') or '?'}, "
+                    f"{after[0].get('at') or '?'}): only a human lifts it")
+    except Exception as exc:                  # anything unreadable holds
+        return f"the guards of the lift cannot be read again ({str(exc)[:160]})"
+    return ""
+
+
+def before_release(signal: dict, resource_id: str, *, dry_run: bool = False) -> None:
+    """At the gesture (execute_action), on a recovery_complete: the guards read again (``recheck``), then
+    the probation PREPARED before the first network gesture (relecture 1, Codex 3) — either failing raises
+    LiftHeld: the VM stays in quarantine, said. Nothing for another signal (the precondition holds those)."""
+    if signal.get("event") != "recovery_complete":
+        return
+    why = recheck(signal)
+    if why:
+        raise LiftHeld(f"Levée retenue au moment du geste : {why}")
+    from glorfindel import probation
+    from glorfindel.recovery_watch import noted_verdict
+    verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
+    if verdict.get("kind") != "probation" or dry_run:
+        return
+    try:
+        probation.prepare(resource_id, verdict={k: v for k, v in verdict.items() if k != "incident"},
+                          incident=verdict.get("incident") or {}, disks=verdict.get("disks") or ())
+    except Exception as exc:
+        raise LiftHeld(f"Levée retenue : la probation ne peut pas être écrite avant la levée ({str(exc)[:160]})") \
+            from None
 
 
 def after_release(signal: dict, action: str, outcome: dict, resource_id: str, incidents, say) -> None:
@@ -124,7 +195,6 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
         from glorfindel.recovery_watch import noted_verdict
         verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
         if verdict.get("kind") == "probation":
-            probation.start(resource_id, verdict={k: v for k, v in verdict.items() if k != "incident"},
-                            incident=verdict.get("incident") or {}, disks=verdict.get("disks") or ())
+            probation.confirm(resource_id)             # prepared before the gesture (before_release)
     except Exception as exc:
-        say(f"probation not written after the release — {exc}")
+        say(f"probation not confirmed after the release (it stays prepared, read as a probation) — {exc}")

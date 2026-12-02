@@ -599,6 +599,11 @@ class QueueWatch:
             self._settle(card)
             return "done", {"status": "nothing_to_release"}, None, "no isolation rule on Azure: state cleared"
         lift = plan(self.connector, req.resource_id)          # LEV3: the restore read here, the one rule
+        from glorfindel.human_lift import NotPrepared, prepare
+        try:
+            prepare(req.resource_id, lift, by=f"queue:{req.service}")   # before the gesture (relecture 1)
+        except NotPrepared as exc:
+            return "failed", {"status": "held", "lift": lift["said"][:4]}, None, str(exc)[:600]
         result = self.connector.release_isolation(req.resource_id)
         if isinstance(result, dict):
             result = {**result, "lift": lift["said"][:4],

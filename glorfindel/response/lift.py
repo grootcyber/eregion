@@ -267,8 +267,19 @@ def _plan(third: list[dict]) -> list[str]:
 
 # ── The proven exercise (§5) ─────────────────────────────────────────────────────────────────
 
+def _within(at, span) -> bool:
+    """The gesture's moment inside `span` (epochs: start, end) — no span: never."""
+    from datetime import datetime
+    if not span:
+        return False
+    try:
+        t = datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return False
+    return span[0] <= t <= span[1]
+
 def exercise_proof(*, window: dict | None, read: dict | None, injectors_known: bool,
-                   zone_at_isolation: str, zone_now: str) -> dict:
+                   zone_at_isolation: str, zone_now: str, span: tuple | None = None) -> dict:
     """The three facts of §5.1, each with its author, and the zone: {"proven", "why", "zone", "run",
     "as_real"}. ``window``: the exercise window that names the VM, pulled from Orodruin's channel
     (None: none). ``read``: the door's read, its gestures excused by the adapter — an injector's
@@ -287,7 +298,8 @@ def exercise_proof(*, window: dict | None, read: dict | None, injectors_known: b
     if not isinstance(read, dict) or read.get("verdict") == "unreadable" or read.get("unreadable"):
         return {**out, "why": "exercise label without proof: the activity log could not be read whole"}
     actors = read.get("actors") or []
-    own = [g for a in actors for g in a.get("gestures") or [] if g.get("excused") == "injector"]
+    own = [g for a in actors for g in a.get("gestures") or [] if g.get("excused") == "injector"
+           and _within(g.get("at"), span)]      # relecture 1: inside THE window of the incident, no other
     if not own:
         return {**out, "why": f"exercise label without proof: no gesture of Orodruin's identity on the VM "
                               f"inside the window {run}"}
