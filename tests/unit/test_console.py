@@ -1001,6 +1001,16 @@ def test_read_only_greys_the_buttons_that_write(runs):
     assert all(re.search(rf"\b{n}\b", table) for n in names)
 
 
+def test_approving_from_the_window_closes_it_before_the_approval_opens_its_scope():
+    """APR1 (#1480, 02/12 on Imladris): a block's approval opens its scope's choice in the window it is clicked
+    in (showBlockScopeModal); closed after, the choice was shut at once, nothing deposited, nothing said. The
+    window closes first, then the approval — which reopens it for a block's scope."""
+    js = (api._STATIC / "glorfindel.js").read_text()
+    line = next(x for x in js.splitlines() if x.strip().startswith("approveActionAndClose(id, vm)"))
+    assert line.strip() == "approveActionAndClose(id, vm) { closeModal(); doApproveAction(id, vm); },"
+    scope = js[js.index("function showBlockScopeModal"):js.index("\n}\n", js.index("function showBlockScopeModal"))]
+    assert "document.getElementById('modal').classList.add('open');" in scope
+
 # ── The console's token, the console's alone (SEC10) ───────────────────────────────────────
 
 def _default_token_file(home):
