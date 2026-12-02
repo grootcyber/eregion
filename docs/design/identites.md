@@ -359,6 +359,7 @@ Restore n'a pas Run Command (sorti par SEC17). Mais réécrire une VM et ses dis
 | `cle-watch` — la clé Ed25519 de la watch | sa moitié privée dans `~/.eregion/watch-key/` (0600), monté par la watch seule ; sa moitié publique épinglée chez les injecteurs et la console (`EREGION_WATCH_KEY`) | la moitié privée | la watch, qui signe son battement et ses détections | faire croire aux injecteurs qu'une watch vit (V1) et ce qu'elle détecte | signer depuis un autre conteneur ; être crue d'une autre clé, ou rejouée | à la main : effacer, laisser la watch en tirer une, réépingler (`make imladris-watch-key`) | §5 (§2) | code |
 | `cles-file` — les clés de la file d'actions (FS1) | la console (`~/.eregion/console`) et le bot (`~/.eregion/bot`), chacun la sienne ; leurs moitiés publiques épinglées chez la watch (`EREGION_QUEUE_KEYS`) | les moitiés privées | la console et le bot, qui signent chaque demande | déposer une demande que la watch juge et exécute | être crue dans le répertoire de l'autre ; exécuter elle-même | à la main : retirer, redémarrer, réépingler (`make imladris-queue-keys`) | §2 | code |
 | `cle-harnais` — la clé de l'attestation du harnais (SEC19) | sa moitié privée sur le poste (`cosign.key`, tirée par `make harness-key`) ; sa moitié publique dans le `.env` d'Imladris (`EREGION_HARNESS_KEY`), lue par le CD seul | la clé privée cosign | le mainteneur, qui signe l'attestation d'un nouveau verrou ; le CD, qui la vérifie | faire accepter au CD une release qui change `requirements/glorfindel.txt` | entrer dans un conteneur ou dans le dépôt ; signer d'une autre clé | `make harness-key` dans un autre répertoire, la nouvelle ligne poussée, l'attestation re-signée ; révoquer : vider la variable | §6 | code |
+| `cle-operateur` — la clé Ed25519 de l'opérateur (IR1ch, [`reponse-identite.md`](reponse-identite.md), §9.13) | sa moitié privée sur le poste seul (`~/.eregion/operator/operator_ed25519`, tirée par `make operator-key`, jamais sur Imladris), chiffrée par sa phrase de passe ; sa moitié publique épinglée chez `identity` seul (`EREGION_OPERATOR_KEY`, le `host.env` d'Imladris) | la moitié privée, et sa phrase | l'opérateur, qui approuve un verbe lourd d'identité (`make identity-act`) ; `identity`, qui vérifie l'approbation | avec le nom de la cible tapé, approuver une demande de la console, une fois, par son empreinte, 5 minutes | être tirée ou servir sur Imladris, dans une session d'agent ou sans terminal ; être ouverte sans sa phrase ; approuver une autre demande, ou rejouée ; agir elle-même | à la main : effacer la clé du poste, `make operator-key` (une phrase neuve), réépingler sa ligne (`make imladris-push` ; l'ancienne : `unknown_key`) ; révoquer : vider la variable | §7 (§5) | code |
 
 ### 3.8 Le téléphone et le réseau privé
 
@@ -556,6 +557,7 @@ Un module à part (TEN2b, #857), appliqué depuis la fenêtre B, dans le seul te
 | `env:GLORFINDEL_WARROOM_TOKEN` | `console-jeton` |
 | `env:EREGION_WATCH_KEY` | `cle-watch` |
 | `env:EREGION_QUEUE_KEYS` | `cles-file` |
+| `env:EREGION_OPERATOR_KEY` | `cle-operateur` |
 | `env:EREGION_HARNESS_KEY` | `cle-harnais` |
 
 ### Les workflows (`.github/workflows/`)

@@ -72,6 +72,20 @@ glorfindel/token_point.py       → IR1ci : le point de jeton de la VM (169.254.
                                    silencieux (délai écoulé : la règle DROP), joignable, erreur ; seul le
                                    premier laisse démarrer : la sonde de make imladris-identity-start et la
                                    garde d'entrée du service identity (docker-compose.yml)
+eregion_core/identity_operator.py → IR1ch (#1503) : l'approbation d'un verbe lourd d'identité par l'opérateur —
+                                   sign (l'empreinte de la demande et le nom tapé, eregion.identity-operator/1), verify
+                                   pour identity (clé épinglée EREGION_OPERATOR_KEY, la demande par son empreinte, la
+                                   fraîcheur, le nonce), loads_strict ; <id>.operator.json à côté de la demande
+eregion_core/operator_key.py    → IR1ch : la clé de l'opérateur (draw, load) — sur le poste, jamais sur
+                                   Imladris (anciennement H0), ~/.eregion/operator/operator_ed25519, chiffrée par sa phrase de passe (Q9.9 : les
+                                   sessions de code liraient un fichier en clair), clé d'OpenSSH, bcrypt
+scripts/identity_act.py         → IR1ch : make operator-key (tirer la clé, imprimer son épingle), make identity-act
+                                   REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé seul, la montrer en
+                                   JSON ASCII, le nom tapé, la phrase sans écho, signer, déposer) ; refusé dans une
+                                   session d'agent, sur Imladris, sans terminal
+scripts/identity_remote.py      → IR1ch r2 : ce que make identity-act joue SUR Imladris (python3 -I -c, la
+                                   bibliothèque standard) — read, deposit dans eregion/runs/console/identity, chaque
+                                   répertoire ouvert sans lien, le fichier depuis son descripteur
 glorfindel/approval.py          → FS1b : les gardes d'un geste humain, un seul code pour la console et la watch —
                                    approval_refusal (l'âge : last_seen pour la console, l'issued_at signé pour la
                                    watch), address_refusal, scope_refusal, held_isolation/held_block(s), in_perimeter,

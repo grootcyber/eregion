@@ -588,11 +588,12 @@ NEEDED = {
     "restore": {"AZURE_SUBSCRIPTION_ID", "EREGION_RESTORE_QUEUE", "GLORFINDEL_BACKUP_VAULT", "EREGION_QUEUE_KEYS",
                 "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES"},
     # IR1ci: the identity executor — its switch, its two tenants compared, the test tenant's subscription
-    # and audit group, its application and certificate, the never_target lists, the pinned public keys.
+    # and audit group, its application and certificate, the never_target lists, the pinned public keys
+    # (the operator's: IR1ch).
     "identity": {"EREGION_IDENTITY_QUEUE", "EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID",
                  "EREGION_IDENTITY_SUBSCRIPTION_ID", "EREGION_IDENTITY_RG", "EREGION_IDENTITY_EXECUTOR_CLIENT_ID",
                  "EREGION_IDENTITY_EXECUTOR_CERTIFICATE", "EREGION_DIR_TENANT_NEVER_TARGET",
-                 "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS"},
+                 "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS", "EREGION_OPERATOR_KEY"},
 }
 _SECRET_WORDS = re.compile(r"KEY|TOKEN|SECRET|PASSWORD|WEBHOOK|SAS", re.I)
 
@@ -620,10 +621,13 @@ def test_each_container_receives_only_its_secrets():
     unplaced = {v for v in passed if _SECRET_WORDS.search(v) and v not in SECRETS}
     # EREGION_WATCH_KEY: the watch's PUBLIC key, pinned by the injectors and the console (SEC19).
     # EREGION_QUEUE_KEYS: the console's and the bot's PUBLIC keys, pinned by the watch alone (FS1b).
-    assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS"}, unplaced
+    # EREGION_OPERATOR_KEY: the operator's PUBLIC key, pinned by the identity executor alone (IR1ch).
+    assert unplaced <= {"AZURE_API_BASE", "AZURE_API_VERSION", "EREGION_WATCH_KEY", "EREGION_QUEUE_KEYS",
+                        "EREGION_OPERATOR_KEY"}, unplaced
     # FS1g: the restore executor pins them too — its own copy, for its own queue; IR1ci: the identity
     # executor, the console's key for its requests.
     assert {s for s, e in env.items() if "EREGION_QUEUE_KEYS" in e} == {"watch", "restore", "identity"}
+    assert {s for s, e in env.items() if "EREGION_OPERATOR_KEY" in e} == {"identity"}
     for service, needed in NEEDED.items():
         assert needed - set(env[service]) == set(), service
     # No container takes the whole .env: env_file would hand it every secret.

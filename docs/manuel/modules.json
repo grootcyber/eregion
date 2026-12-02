@@ -1613,6 +1613,19 @@
    "doc": "docs/design/file-actions-signee.md"
   },
   {
+   "id": "g-executeur-certificat",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The restore executor's identity by certificate built by the name the Azure SDK has, proved by the real SDK offline; a test may replace a name of a provider's SDK, never create one; mutants M9209-M9212 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CERT1"
+   ],
+   "issue": 1513,
+   "doc": "docs/design/file-actions-signee.md"
+  },
+  {
    "id": "g-identite-volee",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -1717,6 +1730,19 @@
     "IR1cg"
    ],
    "issue": 1509,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
+   "id": "g-identite-geste-operateur",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The operator's gesture for a heavy identity verb: his Ed25519 key drawn once on the workstation, encrypted by a passphrase typed at each signature, never on Imladris nor in a code session; a workstation command that reads the console's request over the pinned SSH, shows it, has the target's name typed in a terminal, signs the request's digest and that name under a domain of its own and deposits the approval beside the request; its check in the shared core: signature, pinned key, the request by its digest, freshness, nonce; the pin in the identity executor's environment alone, held by --check before the push; mutants M9124-M9135, M9148-M9153, M9174-M9181 and M9188-M9189 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1ch"
+   ],
+   "issue": 1503,
    "doc": "docs/design/reponse-identite.md"
   },
   {
@@ -5919,6 +5945,18 @@
     "APR1"
    ],
    "issue": 1480
+  },
+  {
+   "id": "k-proposition-aveugle-prouvee",
+   "composant": "console",
+   "poste": "k-suivre",
+   "nom": "The test that keeps Annatar's proposal blind to Glorfindel replaces the names the console really reads its configuration, rules and modes by: a read added to the proposal fails it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DGL1"
+   ],
+   "issue": 1515
   },
   {
    "id": "s-mutant-regle-desactivee",

@@ -83,6 +83,10 @@ dev = [
     "hypothesis>=6.100",     # invariant tests (tests/unit/test_invariants.py)
     "jsonschema>=4.0",       # experiment + catalog schema validation (tests/unit/test_experiment_schema.py)
     "ruff==0.15.14",
+    # IR1ch (#1503): the operator's key on the workstation, an encrypted OpenSSH key (eregion_core/operator_key.py)
+    # — cryptography reads and writes one only with bcrypt, its derivation. Declared here, where the workstation
+    # installs (make install), not left to chromadb to bring; the images never open the operator's key.
+    "bcrypt>=4.0",
 ]
 
 [project.scripts]
