@@ -407,8 +407,8 @@
    "version": "0.7",
    "nom": "the loop that learns",
    "etat": "publiee",
-   "derniere": "0.7.2",
-   "date": "2026-12-01",
+   "derniere": "0.7.3",
+   "date": "2026-12-02",
    "resume": "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   },
   {
@@ -1632,8 +1632,9 @@
    "composant": "glorfindel",
    "poste": "g-agir",
    "nom": "Design: the first identity verb, on the dedicated test tenant, split into lots: the proposed verb removes a federated credential added to an enrolled application and puts it back, approved by a human in the console, run by a native executor of the test tenant that can never obtain a token for the real tenant; Microsoft's behaviour and licences kept as hypotheses",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "IR1c"
    ],
@@ -1701,8 +1702,9 @@
    "composant": "glorfindel",
    "poste": "g-detecter",
    "nom": "The workstation checks dedicated rule backends against the operator's configuration and reports when it cannot assess a binding",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "TEN3b"
    ],
@@ -1859,8 +1861,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A release and an unblock take off a rule of the VM on an NSG they read, even once that NSG no longer governs the NIC the rule names; never released or unblocked said with it left; three counterexamples of the invariant machine frozen; a partial release is never verified with another NIC's pair left; mutants M9040-M9044 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "INV1"
    ],
@@ -1872,8 +1875,9 @@
    "composant": "glorfindel",
    "poste": "g-verifier",
    "nom": "A block rule turned on one NSG while its name was already said gone on another is said again, or put back once outside human_only; the check says the rules it read gone by NSG, never by name alone; the release gate's counterexample frozen; mutants M9045-M9050 caught",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "INV3"
    ],
@@ -3519,8 +3523,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "The directory run's certificate reaches Orodruin through the pinned SSH only, checked before it is sent (a PKCS#12 bundle readable without a password, a SHA-1 MAC, a private key inside; never a PEM, never its content shown), written mode 600 and removed after the run; the dedicated tenant's module requires its tenant ids as GUIDs before any provider is configured — Jonathan copies and runs",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "TEN2c"
    ],
@@ -3531,8 +3536,9 @@
    "composant": "annatar",
    "poste": "a-attaquer",
    "nom": "A failed Stratus phase says the cause Stratus gave: its stderr, else its stdout, where Stratus writes Terraform's error — no phase replayed to read it",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "SPE1"
    ],
@@ -4628,8 +4634,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "The group is its sun: grouped by resource group, a card on the group colours its sun (green at rest, blue a verdict waits), no second body, no ring; lines in one arc, the bubble off Glorfindel's disc",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "SKY11"
    ],
@@ -4641,8 +4648,9 @@
    "composant": "console",
    "poste": "k-voir",
    "nom": "Glorfindel's page shown on the public site and in the README: the sky, a bubble and the phone, rendered from the sample bench and its cards by a script, never from a real one",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "SITE1"
    ],
@@ -5750,8 +5758,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "The host CD tests under runner load: a simulated rules check reports its result when the fake command finishes; Docker keeps its last complete state if a check is cut; the deliberate timeout still exercises the CD's cutoff",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "FLK8"
    ],
@@ -5762,8 +5771,9 @@
    "composant": "socle",
    "poste": "s-prouver",
    "nom": "A mutant caught again after the output went English: a test that read the first words of a shipped rule turned off, which the loader's note now shares",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "REL073b"
    ],
@@ -6369,8 +6379,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The scope of the 1.0 rewritten once the bench showed the audit table is never a proof: its corroborated autonomous action is blocking a brute force's address, proven by the flow logs outside the VM; isolation on root stays a card, the audit shown on it as a hint",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "DOC14"
    ],
@@ -6396,8 +6407,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The manual keeps keyboard focus on the same flow stage when it is folded or unfolded",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "MAN4b"
    ],
@@ -6649,8 +6661,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English for decision and action queues, the client network and exposed zones",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "ENG1d"
    ],
@@ -6661,8 +6674,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English for configuration edits and rule validation",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "ENG1g"
    ],
@@ -6674,8 +6688,9 @@
    "composant": "socle",
    "poste": "s-documenter",
    "nom": "The product's output in English for watch startup, logs and channels",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "ENG1gb"
    ],
@@ -6687,8 +6702,9 @@
    "composant": "glorfindel",
    "poste": "g-decider",
    "nom": "The model's attestation refreshed with the lock unchanged: one pass under the probe's ceiling, judged against the signed attestation by the deployment's own rule; a drift writes nothing",
-   "etat": "main",
+   "etat": "livree",
    "release": "0.7",
+   "version": "0.7.3",
    "lots": [
     "HRN3"
    ],
