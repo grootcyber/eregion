@@ -307,7 +307,7 @@ class VerifyMixin:
                              f'{original.rstrip("/").rsplit("/", 1)[-1]} non remis')
         cache: dict = {}
         unknown += [f'{t0["nic_short"]}:NSG du subnet' for t0 in targets if t0.get("subnet_unreadable")]
-        for t in (v for t0 in targets for v in self._nic_nsg_views(t0)):
+        for t0, t in ((t0, v) for t0 in targets for v in self._nic_nsg_views(t0)):
             rules = self._list_rules(cache, t["nsg_rg"], t["nsg_name"])
             if rules is None:
                 unknown.append(f'{t["nic_short"]}:{t["nsg_name"]}')
@@ -315,6 +315,10 @@ class VerifyMixin:
             unproven: list = []
             still += [f'{t["nic_short"]}:{_rule_name(r)}'
                       for r in self._iso_rules_on(vm_name, t, rules, placed, unproven)]
+            # Another NIC's pair of the VM on this NSG, which no longer governs that NIC (INV1): the release
+            # takes it off there (_mates_iso_rules) — left by a partial one, it is no release verified.
+            still += [f'{m["nic_short"]}:{_rule_name(r)} (on {t["nsg_name"]}, read for {t["nic_short"]})'
+                      for r, m in self._mates_iso_rules(vm_name, t, t0, targets, rules)]
             # An earlier version's name not proven the NIC's (SEC-H): left by the release, never read gone.
             unknown += [f'{t["nic_short"]}:{_rule_name(r)} (nom d\'une version antérieure, sur {t["nsg_name"]}, '
                         "que rien ne prouve être le sien : à retirer à la main si c'est le cas)" for r in unproven]
