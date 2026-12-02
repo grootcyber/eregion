@@ -1673,14 +1673,19 @@ l'approbation de l'opérateur (`eregion.identity-operator/1`). Ses champs, exact
 `card` (`id` et `proposal`, l'empreinte de la proposition), `issued_at`, `expires_at`, `key`, `sig` ; au plus
 4 Kio. Le verbe est celui de la proposition, **ou son retour** (`UNDO` : `entra_enable_principal` pour
 `entra_disable_principal`), demandé sur la même proposition ; le registre des exécutions d'IR1cf les compte
-à part (`consumed_key` : la proposition et le verbe), chacun une fois.
+à part (`consumed_key` : la proposition et le verbe), chacun une fois. **Le retour n'est pris qu'une fois son
+verbe exécuté sur cette proposition-là** (relecture 1) : léger, un clic sans la clé de l'opérateur, il
+réactiverait sinon un principal désactivé à la main ou par une autre carte, ou brûlerait le vrai retour ; avant,
+`nothing_to_undo`.
 
 **Sa vie : 15 minutes** (`MAX_LIFETIME_S = 900`), et non les 120 s de la file d'actions. L'opérateur doit avoir
 le temps d'ouvrir un terminal, de lire la demande montrée et de taper le nom (IR1ch) ; son approbation vit 5
 minutes à elle, à l'intérieur de celle-ci. Au-delà, la demande est refusée (`expired`) : la console redemande.
 
 **La vérification** (`identity_queue.verify`), de la moins chère à la plus chère, sans réseau : l'interrupteur
-d'abord, puis la lecture bornée, la forme, une signature, la clé épinglée pour ce répertoire
+d'abord, puis la lecture bornée, la forme, **le nom** (`name`, celui du fichier, que `waiting` donne : l'`id`
+signé doit l'être, sinon `malformed`, « its name is not its nonce », avant le débit et le nonce ; l'approbation
+`<name>.operator.json` et le reçu vont par ce même nom), une signature, la clé épinglée pour ce répertoire
 (`EREGION_QUEUE_KEYS`, la copie d'`identity`), la signature tient, le service, l'heure (30 s d'écart, 15
 minutes de vie), le débit (6 par minute), le nonce, le verbe (liste fermée, et permis à ce service), les
 identifiants en ASCII. Puis `proposal_refusal` lie la demande à sa carte : la carte attend, c'est une carte
@@ -1690,8 +1695,14 @@ d'identité, elle porte la proposition que la demande nomme par son empreinte, s
 **Le registre des nonces** est celui d'`identity`, dans son répertoire (`~/.eregion/identity/seen.json`, le
 montage d'IR1ci) : `request:<id>` pour une demande, à côté d'`operator:<nonce>` pour une approbation (IR1ch).
 Il est écrit, durablement, avant que rien ne parte. `identity` vérifie la demande d'un verbe lourd une fois
-l'approbation de l'opérateur posée à côté : le nonce n'est pris qu'une fois. `waiting()` ne nomme que les
-demandes, jamais une approbation (`<id>.operator.json`).
+l'approbation de l'opérateur posée à côté : le nonce n'est pris qu'une fois.
+
+**La relève** (`waiting`, relecture 1). Elle ne nomme que les demandes : un fichier régulier `<id>.json`, jamais
+un lien ni un répertoire, jamais une approbation (`<id>.operator.json`), jamais une demande plus vieille que sa
+plus longue vie (son heure d'écriture, plus 15 minutes et l'écart). Dans leur ordre (triées), par lots de
+`limit` : le lecteur repart après le dernier `id` reçu (`after`), puis reprend du début. Un lot de demandes qui
+restent (un verbe lourd qui attend le geste) ne cache donc jamais les suivantes. Au plus 4 096 entrées
+regardées : 6 par minute pendant 15 minutes en font 90.
 
 **L'interrupteur, `EREGION_IDENTITY_QUEUE`** (Q9.5), à `1` seulement, éteint par défaut. Éteint, la console ne
 dépose rien (`deposit`) et la vérification ne prend rien (`queue_off`), quelle que soit la signature. Ni
@@ -1706,7 +1717,7 @@ n'importe la file d'identité.
 **Les refus** : ceux de la file d'actions, quand le cas est le même (`malformed`, `unsigned`, `no_key_pinned`,
 `unknown_key`, `bad_signature`, `wrong_service`, `not_yet_valid`, `too_long`, `expired`, `replayed`,
 `seen_store_unavailable`, `unknown_verb`, `verb_not_allowed`, `rate_limited`, `proposal_missing`,
-`proposal_mismatch`, `proposal_consumed`, `card_not_pending`, `not_ascii`), `queue_off`, et les gardes
+`proposal_mismatch`, `proposal_consumed`, `card_not_pending`, `not_ascii`), `queue_off`, `nothing_to_undo`, et les gardes
 d'`identity` du §3.3, dont les codes sont fixés ici pour qu'ils tiennent en une liste fermée (`not_enrolled`,
 `zone`, `never_target`, `operator_gesture_missing`, `evidence_mismatch`, `nothing_to_do`, `beyond_contract`).
 Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replayed`, `verb_not_allowed`,
@@ -1716,11 +1727,28 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
 - **IR1ci** (#1499) : `runs_layout` y nomme `console/identity` et le répertoire `runs/identity/` des reçus ;
   la console a besoin d'`EREGION_IDENTITY_QUEUE` dans son environnement pour déposer (le compose ne le donne
   qu'à `identity`) ;
-- **IR1cf** : `identity` lit la demande, attend l'approbation d'un verbe lourd, puis appelle `verify`,
-  `identity_operator.verify` sur les mêmes octets et `proposal_refusal` ; il signe ses reçus (domaine, chemin
-  et statut à fixer avec `runs/identity/`) et fait une carte d'un refus critique ;
+- **IR1cf** : `identity` relève par `waiting(after=…)`, lit la demande, attend l'approbation d'un verbe lourd,
+  puis appelle `verify(name=<l'id du fichier>)`, `identity_operator.verify` sur les mêmes octets et
+  `proposal_refusal` ; il signe ses reçus (domaine, chemin et statut à fixer avec `runs/identity/`) et fait une
+  carte d'un refus critique. Et, relevé par les relectures :
+  - **son propre registre des exécutions.** `consumed_key` (`sha256:…|<verbe>`) n'est pas une clé que lit
+    `action_queue.ConsumedFile` (une empreinte seule) : un registre à lui, dans `~/.eregion/identity/`, écrit
+    durablement et sous verrou avant l'appel à Graph, comme celui de la watch ; le verbe consommé avant sa
+    garde d'état (`nothing_to_do`) ne doit pas brûler le retour ;
+  - **l'âge d'une proposition.** Une proposition d'identité n'en a pas dans la file (la carte ne se replie
+    jamais, la watch ne la re-signe pas) : `identity` borne l'âge qu'il accepte, lu dans son `issued_at`
+    signé, en plus de la preuve relue (§3.3, garde 6) ;
+  - **une carte close ne rouvre rien** (relecture croisée). Le magasin des cartes a plusieurs écrivains (la
+    watch, la console, le bot, la CLI) : un statut remis à `pending` y est indiscernable d'une carte qui
+    attend, et la file seule ne peut pas le savoir, elle ne lit que des octets signés qui n'ont pas changé.
+    Ce qui ferme : à chaque regard sur une demande qui attend (le geste, son tour), `identity` relit la carte ;
+    une carte qui n'attend plus, la demande est refusée (`card_not_pending`) **et son nonce pris** dans son
+    registre, écrit par lui seul : une carte rouverte ensuite ne retrouve qu'une demande consommée. La console,
+    en résolvant une carte, retire ses demandes (IR1ce). Ce qui reste : une carte close puis rouverte entre deux
+    regards d'`identity` (sa période de relève), à dire au modèle de menace qu'écrit IR1cf ;
 - **IR1ce** : un clic dépose la demande (`deposit("console", card_id=…, proposal=…, by=…)`), le retour d'un
-  clic (`verb="entra_enable_principal"`), puis la commande `make identity-act REQUEST=<id>`.
+  clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la commande `make identity-act
+  REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
 
 Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
-un faux Graph du tenant de test) ; les mutants M9154–M9165 (`scripts/mutants/IR1cd.py`).
+un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`scripts/mutants/IR1cd.py`).
