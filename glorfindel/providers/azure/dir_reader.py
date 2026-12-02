@@ -32,7 +32,8 @@ What is not configured — a variable absent, empty or not an id, the tenants eq
 gives no reader: `NoGraph`, each reason said. Never a fallback on the watch's reader.
 
 A new credential for each reader (a card's plan, one Verify): its token is asked for each time, a card of
-the test tenant is rare. Paged lists are `GraphReader.list`'s.
+the test tenant is rare. Paged lists are `GraphReader.list`'s, a page whose next link is no address
+refused (PGN1's rule, `TenantReader._get`).
 """
 from __future__ import annotations
 
@@ -49,6 +50,7 @@ from glorfindel.providers.azure.graph import SCOPE, GraphReader, NoGraph, Unread
 CLIENT_ENV = "EREGION_DIR_READER_CLIENT_ID"
 CERTIFICATE_ENV = "EREGION_DIR_READER_CERTIFICATE"
 CERTIFICATE_DEFAULT = "/root/.eregion/dir-reader/reader.pem"    # docker-compose.yml, IR1ci
+NEXT_LINK = "@odata.nextLink"
 READ_RIGHT = "Application.Read.All"         # the one right its token carries (§9.3, H-m)
 _RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
 
@@ -106,6 +108,17 @@ class TenantReader(GraphReader):
         if why:
             raise Unreadable(f"the test tenant's reader refused: {why}", "right")
         return token
+
+    def _get(self, url: str, params: dict | None, deadline: float | None = None, page: int = 0):
+        """PGN1's rule (#1501), until `GraphReader.list` reads it from eregion_core/next_link.py: a page's
+        `@odata.nextLink` absent, null or "" ends its list, a text is the next page; anything else (a
+        list, false, 0) is a list not read whole — `Unreadable`, never « the end »."""
+        body = super()._get(url, params, deadline, page)
+        nxt = body.get(NEXT_LINK) if isinstance(body, dict) else None
+        if nxt is not None and not isinstance(nxt, str):
+            raise Unreadable(f"a {NEXT_LINK} that is no address ({type(nxt).__name__}): the list not read whole",
+                             "error")
+        return body
 
 
 def declared(env=None) -> tuple[tuple[str, str, str] | None, list[str]]:

@@ -86,8 +86,12 @@ class _Session:
 
     def get(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
         assert url.startswith(GRAPH + "/") and allow_redirects is False
-        self.calls.append((url[len(GRAPH):], (headers or {}).get("Authorization", "")))
-        obj = self.fake.get(url[len(GRAPH):], params)
+        path = url[len(GRAPH):]
+        self.calls.append((path, (headers or {}).get("Authorization", "")))
+        if path.endswith("/federatedIdentityCredentials"):       # a collection: one page of it
+            items = self.fake.list(path, params)
+            return _Resp(404) if items is None else _Resp(200, {"value": items})
+        obj = self.fake.get(path, params)
         return _Resp(404) if obj is None else _Resp(200, obj)
 
 
@@ -392,3 +396,42 @@ def test_the_reader_writes_nothing():
     src = (ROOT / "glorfindel/providers/azure/dir_reader.py").read_text(encoding="utf-8")
     for verb in (".post(", ".patch(", ".put(", ".delete(", "DefaultAzureCredential("):
         assert verb not in src
+
+
+@pytest.mark.parametrize("link", [[], False, 0, {}, True, 1])
+def test_a_page_whose_next_link_is_no_address_is_a_list_not_read_whole(tmp_path, link):
+    """PGN1's rule (#1501), in the reader until `GraphReader.list` reads it from eregion_core/next_link.py:
+    a federated credential's absence in a first page is never read « gone » when the list may go on."""
+    from glorfindel.providers.azure import entra_check
+    fake = _test_graph()
+    fake.fics[APP] = []
+
+    class _Paged(_Session):
+        def get(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
+            r = super().get(url, headers, params, timeout, allow_redirects)
+            if isinstance(r._body, dict) and "value" in r._body:
+                r._body = {**r._body, "@odata.nextLink": link}
+            return r
+    r = dir_reader.reader(_env(tmp_path))
+    r._session = _Paged(fake)
+    with pytest.raises(Unreadable) as exc:
+        r.list(f"/applications/{APP}/federatedIdentityCredentials")
+    assert "not read whole" in str(exc.value)
+    out = entra_check.check_item({"kind": "federated_gone", "id": APP, "fic_id": KEY}, r)
+    assert out["state"] == "unreadable"
+
+
+@pytest.mark.parametrize("link", [None, ""])
+def test_a_page_whose_next_link_is_absent_null_or_empty_ends_its_list(tmp_path, link):
+    fake = _test_graph()
+    fake.fics[APP] = [{"id": KEY}]
+
+    class _Last(_Session):
+        def get(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
+            r = super().get(url, headers, params, timeout, allow_redirects)
+            if isinstance(r._body, dict) and "value" in r._body:
+                r._body = {**r._body, "@odata.nextLink": link}
+            return r
+    r = dir_reader.reader(_env(tmp_path))
+    r._session = _Last(fake)
+    assert r.list(f"/applications/{APP}/federatedIdentityCredentials") == [{"id": KEY}]

@@ -1665,8 +1665,11 @@ produit : des noms, et ce que « Application.Read.All seul » veut dire dans un 
   porte aucun rôle d'annuaire hors celui que toute application porte (`APP_DEFAULT_WIDS`, mesuré par
   IDI1s). Sinon : « unreadable », la raison dite. À mesurer en IR1e : la forme du jeton d'application de
   Graph (`appid`, `roles`, `wids`), comme pour `identity` (H-m).
-- **La pagination.** Le lecteur reprend `GraphReader.list` : la règle de fin d'une liste est celle de PGN1
-  (#1501, `eregion_core/next_link.py`) une fois fusionné.
+- **La pagination.** Le lecteur reprend `GraphReader.list`, et la règle de PGN1 (#1501), pas encore
+  fusionné : un `@odata.nextLink` absent, `null` ou `""` finit la liste, un texte est la page suivante,
+  toute autre valeur (une liste, `false`, `0`) rend la lecture illisible, jamais « la fin »
+  (`TenantReader._get`). Sans mutant à lui : une fois PGN1 fusionné, `GraphReader.list` la tient
+  (`eregion_core/next_link.py`) et cette garde redit la sienne ; elle peut alors partir.
 
 Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
 les mutants M9197–M9208 (`scripts/mutants/IR1cg.py`).
