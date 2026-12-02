@@ -1724,7 +1724,13 @@ vides sur les épisodes réels (ENQ5a). La mémoire seule, puis les deux éteint
   (6) et ses appels au-delà sont comptés à sa fin ; une seconde dans la même minute devient une carte. Une grave
   garde la place des graves (4). Un exercice réserve ses 8 appels, au-dessus de sa part (6) : il n'atteint le
   modèle qu'avec le plafond à 12, la ligne laissée en service (`tests/unit/test_enquiry_service.py`). À 12, une
-  ordinaire réelle arrivée pendant la décision d'un exercice devient une carte ; les graves passent.
+  ordinaire réelle arrivée pendant la décision d'un exercice devient une carte ; les graves passent. **En `loop`,
+  le plafond n'est plus une borne stricte** : une réserve est coupée à la place de sa classe (6, ou 4 pour une
+  grave) et la décision fait 8 appels, comptés au-delà à sa fin, comme PRT1 l'admet pour
+  `GLORFINDEL_DECISION_DRAWS` au-dessus de 4. La minute peut compter environ 16 appels à 10, 24 à 12, 40 avec le
+  levier à 20 (en `fixed`, 9 à 10 et 12 à 12). Les graves gardent leur place, et le dollar reste borné par PRT2.
+  Le débit des graves en rafale : deux décisions par minute à 10 (trois en `fixed`), trois à 12. Des défauts
+  calculés pour que la borne tienne en `loop` restent une décision possible de Jonathan.
 - **Le budget en dollars** (§2.5, PRT2) : une décision est jugée sur toute sa part, les tours de son enquête
   compris, 8 appels à 0,05 $ (0,40 $ contre 0,15 $ en `fixed`). Une décision avec enquête a coûté 0,097 $ sur les
   épisodes réels et 0,067 $ sur les cas enregistrés au banc le 26/11 (ENQ5a, le bilan sur #1162 ; 0,049 $ et

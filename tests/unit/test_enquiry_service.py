@@ -141,6 +141,28 @@ def test_in_loop_at_the_defaults_an_exercise_never_reaches_the_model_and_says_th
         assert gate.admit(exercise) == ("exercise_share", needs, 0)
 
 
+@pytest.mark.parametrize("ceiling, admitted, made", [("", 2, 16), ("12", 3, 24), ("20", 5, 40)])
+def test_in_loop_a_burst_of_graves_passes_the_minute_s_bound_and_the_doc_says_by_how_much(monkeypatch, ceiling,
+                                                                                         admitted, made):
+    """The review of ENQ7: in `loop`, the ceiling is no strict bound — a grave reserves 4 and makes 8. A burst of
+    real graves: two decisions a minute at 10 (three in `fixed`), three at 12, five at 20; their calls, counted at
+    their end, make 16, 24 and 40 in the minute. The others wait, never a card."""
+    if ceiling:
+        monkeypatch.setenv(dq.CALLS_ENV, ceiling)
+    gate = DecisionGate(clock=_Clock(1000.0))
+    graves = [_grave(f"vm-example-2{i}") for i in range(6)]
+    tickets = [gate.admit(g) for g in graves]
+    assert sum(1 for _k, _w, t in tickets if t) == admitted
+    assert all(k == "wait" for k, _w, t in tickets if not t)
+    for g, (_k, _w, t) in zip(graves, tickets):
+        if t:
+            gate.spent(g, _LOOP_MADE, t)
+    assert gate._recent(1000.0)[0] == made
+    monkeypatch.setenv("GLORFINDEL_ENQUIRY", "fixed")
+    fixed = DecisionGate(clock=_Clock(1000.0))
+    assert sum(1 for g in graves if fixed.admit(g)[2]) == (3 if not ceiling else int(ceiling) // 3)
+
+
 # ── 2. The ceiling raised in service ──────────────────────────────────────────────────────────────────────
 
 def test_the_ceiling_of_the_service_lets_an_exercise_through_and_the_graves_keep_their_room(monkeypatch):

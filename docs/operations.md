@@ -3494,6 +3494,10 @@ voit la graine de la fiche, à l'octet ; il ne s'allume que par sa propre séanc
 posées. L'étape 3 du run retirait `GLORFINDEL_MODEL_CALLS_PER_MIN=12` après le run, et le plafond revenait à 10 ;
 ici elle reste, pour que les exercices (le drill du banc, chaque semaine ; les runs d'Annatar et de Gothmog)
 atteignent le modèle. L'étape 9, la décision de garder `loop`, est prise.
+- **Le drill du banc, armé depuis le 02/12** (DRL1, [`design/drill-banc.md`](design/drill-banc.md)) : en `loop` sans
+  la ligne `GLORFINDEL_MODEL_CALLS_PER_MIN=12`, chacune de ses décisions devient une carte `undecided_detection`
+  (« exercise_share »), avec la carte `model_budget_tripped` « exercises cannot reach the model in this enquiry
+  mode… » ; il n'atteint jamais le modèle. La ligne est donc posée avec `loop`, jamais après.
 
 **Le plafond en service** (`glorfindel/decision_queue.py` ; mesuré par `tests/unit/test_enquiry_service.py`). En
 `loop`, une décision peut faire 8 appels : ses 3 tirages et les N + 1 = 5 tours de son enquête.
@@ -3501,10 +3505,11 @@ atteignent le modèle. L'étape 9, la décision de garder `loop`, est prise.
   détection réelle ordinaire atteint le modèle.** Sa réserve est coupée à la place de sa classe, 6 (PRT1 : une
   décision tient toujours dans une minute vide), et les appels qu'elle fait au-delà sont comptés à sa fin. La
   crainte d'une ordinaire réelle qui n'atteindrait jamais le modèle (8 appels pour une place de 6) ne tient donc
-  pas : le test la fige, et le code n'a rien à corriger. Ce que ça coûte : une seconde ordinaire réelle dans la
+  pas : le test la fige, et le code ne change pas. Ce que ça coûte : une seconde ordinaire réelle dans la
   même minute devient une carte `undecided_detection` (« ceiling »), jamais une action. Une grave réelle réserve
-  la place des graves (4), quelles que soient les ordinaires de la minute ; une seconde grave dans la minute
-  attend sa place, jamais une carte. Un exercice, lui, réserve ses 8 appels, jamais coupés, au-dessus de sa part
+  la place des graves (4), quelles que soient les ordinaires de la minute. Sans ordinaire en vol, une deuxième
+  grave est admise en même temps que la première, sur la place libre des basses (4 + 4 = 8 réservés) ; c'est la
+  troisième qui attend sa place, jamais une carte. Un exercice, lui, réserve ses 8 appels, jamais coupés, au-dessus de sa part
   (10 − 4 = 6) : il n'appelle jamais le modèle, et une carte et la ligne de démarrage de la watch le disent
   (« exercises cannot reach the model in this enquiry mode: an exercise decision needs 8 calls, their part is 6;
   raise GLORFINDEL_MODEL_CALLS_PER_MIN to at least 12 »).
@@ -3518,6 +3523,18 @@ atteignent le modèle. L'étape 9, la décision de garder `loop`, est prise.
   ordinaire réelle, 8 pour l'exercice ; la règle de l'étape 3 du run). Il n'est pas posé d'emblée : le plafond
   borne le rythme, pas la dépense, et 20 appels par minute laissent une rafale dépenser deux fois plus vite avant
   que le disjoncteur en dollars ne saute.
+- **En `loop`, le plafond n'est plus une borne stricte.** Une décision réserve au plus la place de sa classe (6
+  pour une ordinaire, 4 pour une grave) et en fait 8 : les appels au-delà sont comptés à sa fin, comme PRT1 le
+  fait déjà pour `GLORFINDEL_DECISION_DRAWS` au-dessus de 4 (la liste des variables, plus haut ;
+  [`glorfindel.md`](glorfindel.md), le plafond d'appels au modèle). La
+  minute peut donc compter environ **16 appels à 10** (une ordinaire puis une grave, ou deux graves, 8 chacune),
+  **24 à 12** (trois graves admises, 4 + 4 + 4), **40 avec le levier à 20** ; en `fixed`, 9 à 10 et 12 à 12. Ce qui
+  tient : **les graves gardent leur place** (leur admission ne lit que les appels des graves : ceux qu'une
+  ordinaire a faits au-delà de sa réserve ne la leur prennent jamais), et **le dollar reste borné** par le
+  disjoncteur (PRT2, ci-dessous), qui juge chaque décision sur ses 8 appels. **Le débit des graves en rafale**
+  (plusieurs VM chiffrées ensemble) : deux décisions par minute à 10, au lieu de trois en `fixed` ; trois à 12.
+  Les suivantes attendent leur place, environ une minute. Des défauts calculés en `loop` pour que la borne tienne
+  (la voie (a) de la fiche d'ENQ7) restent une décision possible de Jonathan ; ce lot ne les pose pas.
 
 **Le budget en dollars en `loop` (PRT2)** (`glorfindel/model_budget.py` ; « Le budget du modèle dans la watch »,
 plus bas). Le disjoncteur juge une décision, avant la porte, sur toute sa part : ses tirages **et** les tours de
@@ -3586,12 +3603,15 @@ d'« Avant et après un run au banc » pour le run de l'étape 8.
    ```zsh
    grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env
    grep -c -E '^GLORFINDEL_(ENQUIRY|MEMORY|MODEL_CALLS_PER_MIN)=' infra/glorfindel-host/host.env
-   grep -c -E '^GLORFINDEL_ENQUIRY_LEARNED=on$' infra/glorfindel-host/host.env
+   grep -c -E '^GLORFINDEL_ENQUIRY_LEARNED=[[:space:]]*on[[:space:]]*$' infra/glorfindel-host/host.env
    ```
    Ils rendent 3, 3 et 0 : les trois lignes, aucune en double, les états appris éteints.
 5. **`make imladris-push`** : `host.env` vers `~/eregion/.env` sur Imladris, avec la config, les modes des VM
-   gardés. Sur un commit, le pousser **avant** l'étape 6, jamais pendant qu'un commit tourne (un push pendant
-   qu'un commit tourne remet chaque VM en `human_only`) ; sur une release déjà en service, après son déploiement.
+   gardés. Sur un commit, le pousser **avant** l'étape 6 ; sur une release déjà en service, après son
+   déploiement. **Le piège** : quand Imladris tourne déjà un commit (le cas après les runs du 29/11 et du 30/11),
+   `make imladris-push` remet chaque VM en `human_only` (le push ne porte jamais un mode plus hardi que celui
+   qu'il sait lire). Les modes se redonnent ensuite dans la console (⚙ Config), et le relâchement se confirme ; ou
+   bien repasser d'abord par une release publiée, puis pousser.
 6. **Le déploiement** : sur un commit, `make imladris-start REF=<le hash>`. Sur la release en service, la watch
    recréée pour qu'elle relise `.env` (un `docker restart` garde l'ancien environnement), depuis
    `make imladris-ssh` : `cd eregion && docker compose up -d --no-deps watch` ; elle doit dire `Recreated`.
@@ -3614,7 +3634,9 @@ d'« Avant et après un run au banc » pour le run de l'étape 8.
 
 **Le retour arrière**, à tout moment : dans `host.env`, `GLORFINDEL_ENQUIRY=fixed` (ou la ligne retirée) et
 `GLORFINDEL_MEMORY` vidé (ou retiré) ; la ligne `GLORFINDEL_MODEL_CALLS_PER_MIN=12` peut rester, elle ne fait que
-monter le plafond. Puis `make imladris-push` et la watch recréée, comme aux étapes 5 et 6. L'enquête et la décision
+monter le plafond. Puis `make imladris-push` et la watch recréée, comme aux étapes 5 et 6. Sur un commit en
+service, ce push remet chaque VM en `human_only` (le piège de l'étape 5) : les modes se redonnent dans la console
+(⚙ Config), le relâchement se confirme ; ou repasser d'abord par une release. L'enquête et la décision
 d'aujourd'hui reviennent, à l'octet ; les cartes déjà écrites gardent leur bloc d'enquête ;
 `~/.glorfindel/enquiry/references/` et `~/.eregion/watch-memory` restent sur le disque. La mémoire par distance
 n'a pas les cycles rangés pendant que les clés étaient allumées ; rallumer les clés plus tard demande l'import de
