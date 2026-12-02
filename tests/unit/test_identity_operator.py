@@ -4,7 +4,6 @@ typed; verified by identity with the key it pins. Fixed seeds, never a real key;
 from __future__ import annotations
 
 import json
-import stat
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -129,6 +128,20 @@ def test_an_approval_from_the_future_is_refused(seen):
     assert _verify(_approval(at=NOW + timedelta(seconds=op.SKEW_S)), seen, now=NOW).typed
 
 
+def test_a_refusal_of_the_time_names_the_workstation_s_clock(seen):
+    for at, now in ((NOW + timedelta(seconds=op.SKEW_S + 1), NOW), (NOW, NOW + timedelta(seconds=op.MAX_LIFETIME_S))):
+        with pytest.raises(op.Refused) as e:
+            _verify(_approval(at=at), seen, now=now)
+        assert "the workstation's clock" in e.value.reason and "date -u" in e.value.reason
+
+
+def test_the_strict_reader_refuses_a_field_twice_and_the_constants():
+    assert op.loads_strict(b'{"a": 1}') == {"a": 1}
+    for raw in (b'{"a":1,"a":2}', b'{"a": NaN}', b'{"a": Infinity}', b"\xff", b"[" * 100000):
+        with pytest.raises(ValueError):
+            op.loads_strict(raw)
+
+
 def test_an_approval_valid_too_long_is_refused(seen):
     doc = _approval(lifetime_s=op.MAX_LIFETIME_S + 1)
     assert _code(doc, seen) == "too_long"
@@ -216,44 +229,3 @@ def test_the_pin_is_read_from_identity_s_environment_only():
     assert op.pinned({})[0] is None and op.KEY_ENV in op.pinned({})[1]
     assert op.pinned({op.KEY_ENV: "ssh-ed25519 AAAA"})[0] is None
     assert op.KEY_ENV == "EREGION_OPERATOR_KEY"
-
-
-# ── The key, on the workstation ───────────────────────────────────────────────────────
-
-def test_the_key_is_drawn_once_0600_and_read_again(tmp_path):
-    d = tmp_path / "operator"
-    first = op.draw(d, home=tmp_path)
-    again = op.draw(d, home=tmp_path)
-    assert first.public == again.public == op.load(d, home=tmp_path).public
-    key = d / op.KEY_FILE
-    assert stat.S_IMODE(key.stat().st_mode) == 0o600 and stat.S_IMODE(d.stat().st_mode) == 0o700
-    assert key.stat().st_size == 32
-
-
-def test_signing_never_draws_a_key(tmp_path):
-    d = tmp_path / "operator"
-    with pytest.raises(watch_key.KeyUnavailable, match="make operator-key"):
-        op.load(d, home=tmp_path)
-    assert not d.exists()
-
-
-@pytest.mark.parametrize("act", ["draw", "load"])
-def test_the_key_is_never_drawn_nor_used_on_imladris(tmp_path, act):
-    d = tmp_path / "operator"
-    op.draw(d, home=tmp_path)
-    (tmp_path / op.IMLADRIS_MARK).touch()
-    with pytest.raises(watch_key.KeyUnavailable, match="Imladris"):
-        getattr(op, act)(tmp_path / "elsewhere" if act == "draw" else d, home=tmp_path)
-    assert not (tmp_path / "elsewhere").exists()
-
-
-def test_a_key_readable_by_others_is_never_used(tmp_path):
-    d = tmp_path / "operator"
-    op.draw(d, home=tmp_path)
-    (d / op.KEY_FILE).chmod(0o644)
-    with pytest.raises(watch_key.KeyUnavailable, match="readable by others"):
-        op.load(d, home=tmp_path)
-
-
-def test_the_tests_draw_in_tmp_never_the_operator_s_home(tmp_path):
-    assert tmp_path in op.key_dir().parents

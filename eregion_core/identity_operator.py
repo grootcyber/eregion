@@ -10,12 +10,9 @@ the pinned SSH, shows it, has him type the target's name, signs **the request's 
 with his key, and deposits the approval beside the request (``<id>.operator.json``). ``identity`` (IR1cf)
 verifies it with the key it pins, then compares the name typed with the name it reads in Graph.
 
-**The key** is an Ed25519 pair drawn on the workstation by ``make operator-key`` (``draw``), never on
-Imladris (``imladris_refusal``: a host Imladris's deployment prepared is refused), never in a code session
-(the command's guard). Its private half: ``~/.eregion/operator/operator_ed25519`` (32 raw bytes, 0600, its
-directory 0700 — the rules of the watch's key, ``watch_key.load_or_create``). Its public half is pinned
-at ``identity`` only: ``EREGION_OPERATOR_KEY=ed25519:…`` (``KEY_ENV``) — never read from ``runs/``. Signing
-never draws a key (``load``): a command that drew one would sign with a key nobody pinned.
+**The key** is an Ed25519 pair drawn on the workstation, encrypted by the operator's passphrase
+(eregion_core/operator_key.py, Q9.9). Its public half is pinned at ``identity`` only:
+``EREGION_OPERATOR_KEY=ed25519:…`` (``KEY_ENV``, ``pinned``) — never read from ``runs/``.
 
 **An approval** is exactly ``FIELDS``: its nonce (``id``, 128 bits), the request it approves (``request``:
 its id and the sha256 of its bytes, as read), the name typed (``typed``), its time (``issued_at``,
@@ -48,7 +45,6 @@ VERSION = 1
 DOMAIN = "eregion.identity-operator/1"
 KIND = "operator_approval"
 KEY_ENV = "EREGION_OPERATOR_KEY"
-KEY_FILE = watch_key.OPERATOR_KEY_FILE
 SUFFIX = ".operator.json"           # beside the request: runs/console/identity/<id>.operator.json
 FIELDS = ("v", "kind", "id", "request", "typed", "issued_at", "expires_at", "key", "sig")
 REQUEST_FIELDS = ("id", "digest")
@@ -58,17 +54,17 @@ TYPED_MAX = 256                     # an Entra display name holds at most 256 ch
 # minutes of life, enough for the copy and for identity's next look; then the gesture is made again.
 MAX_LIFETIME_S = 300
 SKEW_S = 60
-# A file Imladris's deployment prepared in its user's home (Makefile, imladris-push): this host is Imladris.
-IMLADRIS_MARK = ".eregion-host-ready"
 
 PIN_GESTURE = (f"pin the operator's public key at identity: {KEY_ENV}=ed25519:… in Imladris's host.env — "
                "`make operator-key` on the workstation prints it")
 
+# Two clocks: the workstation's signs the time, Imladris's judges it. WSL's drifts after a sleep.
+CLOCK = ("the workstation's clock is off (compare `date -u` on both hosts; in WSL after a sleep: "
+         "`sudo hwclock -s`, or `wsl --shutdown` from Windows)")
+
 _ID = re.compile(r"[0-9a-f]{32}")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
-# The tests point it at their own tmp dir: never the operator's.
-KEY_DIR: Path | None = None
 
 REFUSALS = {
     "malformed": "not an approval of the operator: unreadable, too large, a field more or less, or a value of "
@@ -81,9 +77,10 @@ REFUSALS = {
                      "for another use",
     "other_request": "it approves another request, or this request's bytes changed after the operator read "
                      "them: nothing the operator saw is run",
-    "not_yet_valid": f"issued more than {SKEW_S} s ahead of the executor's clock",
+    "not_yet_valid": f"issued more than {SKEW_S} s ahead of the executor's clock: {CLOCK}",
     "too_long": f"valid for more than {MAX_LIFETIME_S} s",
-    "expired": "expired: the gesture is made again (make identity-act), or the executor was stopped or slow",
+    "expired": f"expired: the gesture is made again (make identity-act), or the executor was stopped or slow — or "
+               f"{CLOCK}",
     "replayed": "its nonce was already seen: an approval replayed",
     "seen_store_unavailable": "the executor's register of nonces cannot be read or written: no approval is "
                               "taken until it can",
@@ -123,43 +120,7 @@ class Approval:
     key: str
 
 
-# ── The key, on the workstation ───────────────────────────────────────────────────────
-
-def key_dir() -> Path:
-    return KEY_DIR if KEY_DIR is not None else Path.home() / ".eregion" / "operator"
-
-
-def imladris_refusal(home: Path | None = None) -> str:
-    """Why the operator's key may not be drawn nor used here, or "": never on Imladris (§9.3) — a host
-    whose home holds the mark Imladris's deployment leaves (``IMLADRIS_MARK``)."""
-    home = Path(home) if home is not None else Path.home()
-    if (home / IMLADRIS_MARK).exists():
-        return (f"this host is Imladris ({IMLADRIS_MARK} in {home}): the operator's key lives on the "
-                "workstation, never where identity runs — root here would hold it")
-    return ""
-
-
-def draw(directory: Path | None = None, *, home: Path | None = None) -> watch_key.Signer:
-    """The operator's key: drawn when absent, read when present — never drawn again. Refused on Imladris.
-    Raises watch_key.KeyUnavailable."""
-    why = imladris_refusal(home)
-    if why:
-        raise watch_key.KeyUnavailable(why)
-    return watch_key.load_or_create(directory if directory is not None else key_dir(), name=KEY_FILE)
-
-
-def load(directory: Path | None = None, *, home: Path | None = None) -> watch_key.Signer:
-    """The operator's key, already drawn — never draws one (a key drawn here would sign for no pin).
-    Refused on Imladris. Raises watch_key.KeyUnavailable."""
-    why = imladris_refusal(home)
-    if why:
-        raise watch_key.KeyUnavailable(why)
-    directory = Path(directory) if directory is not None else key_dir()
-    if not (directory / KEY_FILE).exists():
-        raise watch_key.KeyUnavailable(f"no operator key in {directory}: draw it once with `make operator-key`, "
-                                       f"then pin its public half at identity ({KEY_ENV})")
-    return watch_key.load_or_create(directory, name=KEY_FILE)
-
+# ── The pin, at identity ──────────────────────────────────────────────────────────────
 
 def pinned(environ: Mapping[str, str] | None = None) -> tuple[bytes | None, str]:
     """The operator's key ``identity`` trusts: its environment's (``EREGION_OPERATOR_KEY``), nothing else —
@@ -242,14 +203,24 @@ def _no_constant(name: str):
     raise ValueError(f"not JSON: {name}")
 
 
+def loads_strict(data: bytes):
+    """JSON from bytes, strictly: UTF-8, no field twice, no NaN nor Infinity — ValueError (a
+    UnicodeDecodeError, a RecursionError said as one) otherwise. The approval's reader, and the command's
+    reading of the request it shows."""
+    try:
+        return json.loads(bytes(data).decode("utf-8"), object_pairs_hook=_unique, parse_constant=_no_constant)
+    except RecursionError:
+        raise ValueError("nested too deep") from None
+
+
 def _parse(data) -> dict:
     if not isinstance(data, (bytes, bytearray)):
         raise Refused("malformed", "not the bytes of a file")
     if len(data) > MAX_BYTES:
         raise Refused("malformed", f"more than {MAX_BYTES} bytes")
     try:
-        doc = json.loads(bytes(data).decode("utf-8"), object_pairs_hook=_unique, parse_constant=_no_constant)
-    except (UnicodeDecodeError, ValueError, RecursionError) as e:
+        doc = loads_strict(data)
+    except ValueError as e:
         raise Refused("malformed", f"not JSON ({str(e)[:80]})") from None
     if not isinstance(doc, dict):
         raise Refused("malformed", "not a JSON object")
@@ -325,13 +296,13 @@ def verify(data, *, request_id: str, request_bytes: bytes, pin: bytes | None, no
                                        "changed after his gesture — nothing he saw is run")
     if issued - now > timedelta(seconds=SKEW_S):
         raise Refused("not_yet_valid", f"issued {(issued - now).total_seconds():.0f} s ahead of the executor's "
-                                       f"clock (at most {SKEW_S} s)")
+                                       f"clock (at most {SKEW_S} s): {CLOCK}")
     if expires - issued > timedelta(seconds=MAX_LIFETIME_S):
         raise Refused("too_long", f"valid for {(expires - issued).total_seconds():.0f} s (at most "
                                   f"{MAX_LIFETIME_S} s)")
     if now >= expires:
         raise Refused("expired", f"expired {(now - expires).total_seconds():.0f} s ago: make the gesture again "
-                                 "(make identity-act), or the executor was stopped or slow")
+                                 f"(make identity-act), or the executor was stopped or slow — or {CLOCK}")
     try:
         fresh = seen.claim(f"operator:{doc['id']}", expires + timedelta(seconds=SKEW_S), now)
     except (OSError, ValueError) as e:
