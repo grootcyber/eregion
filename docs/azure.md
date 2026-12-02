@@ -157,6 +157,28 @@ et `join`), règles (`securityRules/write` et `delete`), coupure des sessions (`
 de restauration. La préparation lit les droits là ; un test vérifie qu'ils sont ceux que
 `check_permissions` demande à Azure.
 
+### La fin d'une liste paginée (PGN1, #1501)
+
+ARM écrit le lien vers la page suivante dans `nextLink`, Graph dans `@odata.nextLink`. Seuls un lien
+absent, `null` et `""` finissent une liste ; un texte est l'adresse de la page suivante, sur l'hôte
+du lecteur, sinon refusée (SEC8) ; toute autre valeur — une liste, un objet, `false`, `0`, `true`,
+`1` — est une liste non lue en entier : la lecture est illisible, jamais « la fin ». Tester la fin
+par sa seule vérité (`if not nxt`, `or ""`) prenait `[]`, `{}`, `false` ou `0` pour la fin, et une
+première page partielle pour la liste entière : une attribution, un droit, une expérience ou un
+consentement de la page suivante manqué, lu comme un fait.
+
+La règle est écrite une fois, dans le cœur (`eregion_core/next_link.py`, `next_link`, qui lève
+`NotALink`), et lue par chaque lecteur qui pagine à la main : le lecteur de Graph
+(`graph.py`, `GraphReader.list`), l'inscription (`eregion_core/inscription.py` : les VM du banc,
+les listes Graph d'une identité), le contrat d'Orodruin et celui de Stratus
+(`eregion_core/orodruin.py`, `_arm_pages`), `orodruin-kill` (`infra/orodruin/kill.py`), les droits
+de Glorfindel (`readers.py`, `check_permissions`) et d'un restore (`restore_rights.py`), le journal
+d'activité d'un restore (`recovery.py`), les écrivains du compte des flux (`flow_access.py`), les
+droits du préflight de Gothmog (`gothmog/engines/chaos_studio.py`) et `scripts/bench_lev2.py`.
+La moitié ARM du contrat de l'exécuteur d'identité (`identity_arm.py`, IR1cb) et la porte
+(`door.py`, `dossier_reads.py`, LEV2) l'écrivent déjà en place. Une lecture par le SDK
+(`ItemPaged`) n'est pas concernée : le SDK suit ses pages lui-même.
+
 ### Les lectures de la porte (LEV2, #690)
 
 Pour chaque VM isolée, la watch lit qui a agi sur elle et ses droits (`docs/glorfindel.md`, « La
