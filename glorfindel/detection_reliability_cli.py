@@ -49,6 +49,7 @@ def gather(rules_file: str | None, *, live: bool, fresh_h: float, names, timeout
 
 
 def _cell_line(c: dict) -> str:
+    from glorfindel import detection_reliability as det
     tone = _TONE.get(c["state"], "yellow")
     parts = [f"[{tone}]{outside(c['state'])}[/{tone}] {outside(c['rule'])}"]
     if c["state"] != "set_aside":
@@ -56,7 +57,8 @@ def _cell_line(c: dict) -> str:
                      f" ({'this VM' if c['by'] == 'vm' else 'workspace'}) · attributed by {outside(c['attribution'])}")
     parts.append(f"fired {outside(c['fired'] or 'never')}")
     age = c.get("proof_age_days")
-    parts.append("no proof" if age is None else f"proof {age:g} d" + (" (stale)" if age > 30 else ""))
+    stale = age is not None and age > det.PROOF_DAYS
+    parts.append("no proof" if age is None else f"proof {age:g} d" + (" (stale)" if stale else ""))
     line = " · ".join(parts)
     return line + "".join(f"\n      [dim]{outside(w)}[/dim]" for w in c.get("why") or [] if w)
 

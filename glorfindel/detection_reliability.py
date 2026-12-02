@@ -300,7 +300,8 @@ def judge_vm(vm: dict, cells: list[dict], now: float) -> tuple[str, list[str]]:
         return BLIND, ["no resource id: no rule routes a line to it (SEC-A4)"]
     beat = _epoch(vm.get("heartbeat"))
     if beat is not None and now - beat > OFF_AFTER_S:
-        return OFF, [f"no Heartbeat for {_ago(now - beat)}: off, said apart"]
+        return OFF, [f"no Heartbeat for {_ago(now - beat)} in the discovery: the VM off (or the watch's "
+                     "discovery stopped: its rules then say stalled), said apart"]
     watching = [c for c in cells if c["state"] != SET_ASIDE]
     if not watching:
         return BLIND, ["no rule watches it"]
