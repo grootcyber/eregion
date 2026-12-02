@@ -112,6 +112,48 @@ def test_the_logic_app_is_created_disabled_by_the_template_itself():
     assert wf["apiVersion"] == "2019-05-01"
 
 
+# DRL1g (#1520): the template in the form Azure keeps of the deployment. The provider plans the template
+# against the one it reads back: a type in another case, or a root key the read drops, is a permanent drift.
+_TEMPLATE_ROOT = {"$schema", "contentVersion", "parameters", "resources", "outputs"}
+_AZURE_TYPES = {"String", "SecureString", "Int", "Bool", "Object", "SecureObject", "Array"}
+
+
+def _form_faults(template: dict) -> list[str]:
+    """What, in a template, Azure would not give back as written (read on the bench on 02/12)."""
+    faults = [f"root: {key}" for key in sorted(set(template) - _TEMPLATE_ROOT)]
+    for section in ("parameters", "outputs"):
+        for name, decl in (template.get(section) or {}).items():
+            if decl.get("type") not in _AZURE_TYPES:
+                faults.append(f"{section}.{name}: {decl.get('type')!r}")
+    return faults
+
+
+def test_the_template_is_written_as_azure_keeps_it():
+    """DRL1g (#1520; docs/design/drill-banc.md §6.2, §14), measured by Jonathan on 02/12: after an apply,
+    a second plan still updated the deployment in place — its parameters' and outputs' types read back as
+    ``String``, ``Int``, ``Object`` against ``string``, ``int``, ``object`` written, and the root
+    ``metadata`` the read does not return. Each ``orodruin-lock`` redeployed the Logic App, back Disabled:
+    the drill disarmed at every apply. The template is now written as Azure keeps it; its description
+    lives in a comment of drill_autostart.tf."""
+    template = _template()
+    assert _form_faults(template) == []
+    assert set(template) == _TEMPLATE_ROOT
+    assert sorted(template["parameters"]) == ["hour", "location", "minute", "name", "tags", "vmId", "weekDay"]
+    assert sorted(template["outputs"]) == ["principalId", "workflowId"]
+    # Nothing else of the model moves: the resource's own types are not the template's (DRL1g).
+    wf = _workflow_resource()
+    assert wf["identity"]["type"] == "SystemAssigned" and wf["properties"]["state"] == "Disabled"
+    # The description the template carried, in the module now.
+    assert "Une Logic App (Consumption), créée Disabled" in _text("drill_autostart.tf")
+    # The check refuses what the plan of 02/12 showed.
+    for bad, want in (({**template, "metadata": {"description": "x"}}, ["root: metadata"]),
+                      ({**template, "parameters": {**template["parameters"], "hour": {"type": "int"}}},
+                       ["parameters.hour: 'int'"]),
+                      ({**template, "outputs": {"workflowId": {"type": "string", "value": "x"}}},
+                       ["outputs.workflowId: 'string'"])):
+        assert _form_faults(bad) == want
+
+
 _HEREDOC = re.compile(r"<<-?([A-Za-z_]\w*)[ \t]*\n")
 
 
@@ -431,12 +473,14 @@ def test_the_plan_of_the_module_holds_the_same_contract():
     """The same contract, planned against a fake azurerm (`terraform test`, the CI's terraform-test job)."""
     tftest = _text("tests/drill_autostart.tftest.hcl")
     for run in ("the_scheduled_start_is_created_disabled_on_its_one_weekly_trigger",
-                "its_hour_comes_from_drill_autostart_at", "an_hour_that_is_not_one_is_refused",
+                "the_template_is_written_as_azure_keeps_it", "its_hour_comes_from_drill_autostart_at", "an_hour_that_is_not_one_is_refused",
                 "a_day_spelled_out_is_refused", "an_hour_without_its_day_is_refused",
                 "its_role_starts_orodruin_and_nothing_else", "orodruin_is_shut_down_every_day_at_23_utc"):
         assert f'run "{run}"' in tftest, run
     # DRL1f: the plan reads the startTime's format too — the fake azurerm would deploy it anyway.
     assert "triggers.weekly.recurrence.startTime" in tftest
+    # DRL1g: the plan reads the template's form too (its types in Azure's case, no root metadata).
+    assert '"$schema", "contentVersion", "outputs", "parameters", "resources"' in tftest
     assert "command = apply" not in tftest
     # Only example identifiers: the zero subscription.
     assert set(re.findall(r"/subscriptions/([0-9a-f-]{36})", tftest)) == {SUB}

@@ -853,7 +853,17 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
      remet `Disabled`, et l'identité de la Logic App ne change pas ;
    - juste après l'apply, un second `make orodruin-plan` ne dit aucun changement : sinon, un écart
      permanent (sur `template_content`, par exemple) redéploierait la Logic App à chaque `orodruin-lock`,
-     et la désarmerait à chaque fois ;
+     et la désarmerait à chaque fois.
+     **Mesuré le 02/12 (DRL1g, #1520) : l'écart était là.** Après un `make orodruin-lock`, le second plan
+     mettait encore le déploiement à jour sur place : `template_content` différait par la casse des
+     `type` des `parameters` et des `outputs` (Azure garde `String`, `Int`, `Object` ; le modèle écrivait
+     `string`, `int`, `object`) et par la `metadata` de la racine (le modèle la portait, le déploiement
+     relu ne la rend pas) ; rien d'autre (`$schema`, `contentVersion`, `resources` inchangés). Par
+     contrecoup, l'attribution de rôle était remplacée (`principal_id` « known after apply »), même
+     identité. Le modèle est désormais écrit dans la forme qu'Azure garde (§14). **Reste à mesurer** :
+     après le prochain `orodruin-lock`, le second `orodruin-plan` dit « No changes », l'attribution
+     comprise (l'hypothèse : elle n'était remplacée que parce que la sortie du déploiement était
+     recalculée) ;
    - `orodruin-down` l'emporte (le fournisseur supprime ce que le déploiement a posé).
 3. gondolin démarrée à froid par le drill :
    - le délai jusqu'au premier Heartbeat (le budget de 10 min tient-il ?) ;
@@ -1260,6 +1270,32 @@ Le code suit les §2.3 et §3.1 dans leur ordre. Ce qui s'en écarte, ou que la 
     l'éprouver plus qu'un test : seul un apply le prouve. Le lecteur de DRL1a lit toujours le modèle,
     `Z` compris. Mutants M6636–M6640 (`scripts/mutants/DRL1f.py`) : le `Z` retiré, `+00:00`, une date
     seule, un espace pour le `T`, le `startTime` retiré.
+- **Le modèle écrit dans la forme qu'Azure garde (DRL1g, #1520, relevé au banc le 02/12).** Le fournisseur
+  compare le modèle à celui qu'il relit du déploiement. Juste après un `make orodruin-lock`, le second
+  plan disait encore `azurerm_resource_group_template_deployment.drill_autostart` « updated in-place » :
+  - les `type` des `parameters` et des `outputs` : Azure les garde dans sa casse (`String`, `Int`,
+    `Object`), le modèle les écrivait en minuscules ;
+  - `+ metadata = { description = … }` à la racine : le modèle la portait, le déploiement relu ne la rend
+    pas ;
+  - rien d'autre (`$schema`, `contentVersion` et `resources` inchangés) ;
+  - et, par contrecoup, `azurerm_role_assignment.drill_autostart` remplacé (`principal_id` « known after
+    apply »), même identité.
+
+  L'effet : chaque `orodruin-lock` redéployait la Logic App, qui revenait `Disabled` ; **le drill était
+  désarmé à chaque apply d'Orodruin.** Le modèle porte désormais les types dans la casse d'Azure, et plus
+  de `metadata` à la racine : sa description vit en commentaire dans `drill_autostart.tf`, au-dessus du
+  déploiement (un commentaire ne fait aucun écart ; une propriété ajoutée au modèle risquerait d'en faire
+  un autre, non mesuré). Rien d'autre ne change : le déclencheur, l'action, l'identité, `state: Disabled`,
+  `startTime` et son `Z`. **Hypothèse, que le second plan de Jonathan mesurera (§6.2)** : l'attribution
+  n'était remplacée que parce que son `principal_id` vient de `output_content`, recalculé dès que le
+  déploiement change ; le modèle stable, elle ne l'est plus. Le `.tf` n'y montre pas d'autre cause : le
+  `role_definition_id` vient d'une définition qui ne bouge pas, la portée est l'id de la VM. Les tests :
+  `test_the_template_is_written_as_azure_keeps_it` (`tests/unit/test_drill_autostart.py` : aucun `type`
+  hors de la casse d'Azure dans les `parameters` et les `outputs`, la racine réduite à `$schema`,
+  `contentVersion`, `parameters`, `resources`, `outputs`) et le même contrôle dans le plan simulé
+  (`tests/drill_autostart.tftest.hcl`, `the_template_is_written_as_azure_keeps_it`), qui ne relit rien :
+  il garde la forme, seul le plan réel voit l'écart. Mutants M9227–M9229 (`scripts/mutants/DRL1g.py`) :
+  un type de paramètre en minuscules, un type de sortie en minuscules, la `metadata` revenue à la racine.
 - **Le rôle** : `eregion-orodruin-autostart`, une action (`Microsoft.Compute/virtualMachines/start/action`),
   défini et assignable dans `rg-orodruin` seul, attribué à la portée de `vm-orodruin` seule, à l'identité
   que le déploiement rend (`principalId`, `principal_type = ServicePrincipal`). L'identité d'Orodruin ne

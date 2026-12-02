@@ -1,33 +1,30 @@
 {
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
-  "metadata": {
-    "description": "Eregion DRL1c (docs/design/drill-banc.md §5.1, §11): the drill's scheduled start. One Logic App (Consumption), created Disabled, whose one trigger is a weekly Recurrence in UTC and whose one action starts Orodruin's VM by its own managed identity. Deployed by infra/orodruin/drill_autostart.tf; enabled by make orodruin-drill-arm, disabled by -disarm and the kill."
-  },
   "parameters": {
     "name": {
-      "type": "string"
+      "type": "String"
     },
     "location": {
-      "type": "string"
+      "type": "String"
     },
     "tags": {
-      "type": "object"
+      "type": "Object"
     },
     "vmId": {
-      "type": "string"
+      "type": "String"
     },
     "weekDay": {
-      "type": "string",
+      "type": "String",
       "allowedValues": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     },
     "hour": {
-      "type": "int",
+      "type": "Int",
       "minValue": 0,
       "maxValue": 23
     },
     "minute": {
-      "type": "int",
+      "type": "Int",
       "minValue": 0,
       "maxValue": 59
     }
@@ -86,11 +83,11 @@
   ],
   "outputs": {
     "workflowId": {
-      "type": "string",
+      "type": "String",
       "value": "[resourceId('Microsoft.Logic/workflows', parameters('name'))]"
     },
     "principalId": {
-      "type": "string",
+      "type": "String",
       "value": "[reference(resourceId('Microsoft.Logic/workflows', parameters('name')), '2019-05-01', 'Full').identity.principalId]"
     }
   }
