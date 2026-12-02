@@ -1797,12 +1797,14 @@ recommandation :
 - **Son cœur** (question 1) : le cœur du satellite dit la carte du NSG dans le code de tout corps — bleu un verdict
   attend, violet une autre carte —, sa couleur de module au calme ; son anneau reste celui de PROTECT. Un « +N » dit
   celui de ses NSG qui demande le plus. Sa ligne dit ce qui attend sur le NSG lui-même, à part de ses VM : « 2 VMs ·
-  1 acted · the NSG: 4 to judge » (ses cartes à juger comptées en cartes, une carte de posture jamais ; un blocage
-  posé sur le NSG dit « the NSG: 1 blocked », jamais compté parmi les VM sur lesquelles il a agi). Écartés : un halo
+  1 acted · the NSG: 4 to judge » (ses cartes à juger comptées comme TO JUDGE et la bulle les comptent — une carte
+  acquittée sans verdict y est, une carte jugée non acquittée non, une carte de posture jamais ; un blocage posé sur le
+  NSG dit « the NSG: 1 blocked », jamais compté parmi les VM sur lesquelles il a agi : l'orange d'un blocage est celui
+  de PROTECT au repos, son cœur ne le dit pas). Écartés : un halo
   bleu autour (un second cercle, comme l'anneau retiré du soleil), les mots seuls.
 - **Le fil vers le satellite aussi** (question 2) : le fil de DETECT va à ce dont parle la carte, comme celui d'une
   carte de groupe va au soleil ; les VM que le NSG couvre gardent le leur (la même carte, AL1c). Jamais de fil du
-  satellite vers lui-même : un blocage sur le NSG, son cœur le dit. Écarté : vers les VM seules (une carte dont le NSG
+  satellite vers lui-même : un blocage sur le NSG, sa ligne le dit (« the NSG: 1 blocked »). Écarté : vers les VM seules (une carte dont le NSG
   ne nomme aucune VM — VM non lues sur Azure — n'aurait plus de fil).
 - **Le clic** : sur un satellite dont le NSG attend quelque chose, il épingle le NSG (sa bulle, sa carte, son Ack),
   comme le soleil d'un groupe (SKY11) ; un satellite calme ouvre sa carte, comme avant.
@@ -1811,7 +1813,7 @@ du soleil d'un groupe dit toujours « the group: 1 to judge » quel que soit le 
 tuile) ; sans groupe, un fil peut passer sur la ligne sous un satellite, comme sous un soleil après SKY11. Mesuré dans
 Chromium à 1 600 × 900 sur le jeu d'exemple, quatre cartes de la règle sur nsg-celebrimbor : un seul nœud, son cœur
 bleu, son fil, sa bulle au clic, dans les trois vues ; aucune erreur JS. Tests : `tests/unit/test_console_sky_nsg.py` ;
-mutants M9056–M9063 (`scripts/mutants/SKY13.py`) ; M7900, M8994 et M8995 réancrés.
+mutants M9056–M9063, M9066 et M9067 (`scripts/mutants/SKY13.py`) ; M7900, M8994 et M8995 réancrés.
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets

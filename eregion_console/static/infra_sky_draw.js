@@ -368,7 +368,7 @@ const InfraSkyDraw = (() => {
       const mine = !!f && f.a === t.key, here = !!(on && on.has(t.key)), b = bodyOf.get(t.key), planet = !!b && !b.lone && b.self !== t.key;
       for (const l of S.linesOf(t, mine || (here && !(grouped() && planet)))) {
         const src = from(l.from);
-        if (t.sat && src.sat === S.satOf(t.sat, sats)) continue;   // SKY13: from itself — its core says it
+        if (t.sat && src.sat === S.satOf(t.sat, sats)) continue;   // SKY13: from itself — its line says it
         const lit = S.lit(f, mine, here, src.sat, (sats[src.sat] || {}).mod);
         if (!lit && l.faint) continue;
         // LEG2 (its relecture): its stroke in its key, and a step of its own when it waits — a line waiting never lost

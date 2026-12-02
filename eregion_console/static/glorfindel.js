@@ -1284,10 +1284,11 @@ function _skyModel(tiles) {
   const held = (_backupItems && vaults.some(v => v.name === _backupItems.vault)) ? _backupItems.vault : (vaults[0] || {}).name;
   // SKY13 (#1483; Jonathan 02/12, on a mockup): an NSG's own tile — a card filed on the NSG — is its satellite of
   // PROTECT, never a second body: an NSG of the inventory that governs a VM (a satellite), in reach. One the inventory
-  // does not know (not read, or governing no VM) keeps its body. Its cards to judge, counted as cards: its line says them.
+  // does not know (not read, or governing no VM) keeps its body. Its cards to judge, said on its line, counted as To judge
+  // and its bubble count them (the relecture of Driver): an acknowledged one without a verdict in, one judged out.
   const satIds = new Set(nsgs.filter(n => (n.vms || []).length).map(n => 'nsg:' + n.nsg));
   const satOf = r => { const id = r.is_nsg && !_isOor(r) ? nsgById.get(String(r.resource_id || '').toLowerCase()) || '' : ''; return satIds.has(id) ? id : ''; };
-  const judgeOn = r => ((_skyCtx && _skyCtx.vmEscs) || []).filter(e => _onTile(e, r) && !_NOT_DECISIONS.has(e.escalation_type)).length;
+  const judgeOn = r => (_toJudge || []).filter(c => _onTile(c, r)).length;
   const sky = tiles.map(r => {
     const p = InfraGroups.place(r, watch), own = r.kind && !r.is_nsg ? r.kind : '', oor = _isOor(r);
     const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));
