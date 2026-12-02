@@ -523,6 +523,9 @@ eregion_core/
                         les sept clés), `identity` (`metrics.run_format`, `kind`, `injector`, `experiment_id`),
                         `read_run` / `read_reports` (la vue unifiée, rapports d'avant C1 compris), `timeline`
                         (attaque, détection, décision, action vérifiée d'un incident).
+  next_link.py        → PGN1 (#1501) : la fin d'une liste paginée d'ARM (`nextLink`) ou de Graph
+                        (`@odata.nextLink`) — absent, null ou "" ; un texte est la page suivante ; toute autre
+                        valeur lève `NotALink` : la liste non lue en entier, jamais « la fin » (docs/azure.md).
   identity.py         → #205, BL1c : `drop_empty_service_principal_env` retire les `AZURE_CLIENT_*` vides que
                         compose passe sur un hôte sans principal (sinon `DefaultAzureCredential` n'atteint pas
                         l'identité managée) ; appelée par `glorfindel`, `eregion console` et `check_enrollment`

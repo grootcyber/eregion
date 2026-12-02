@@ -20,6 +20,8 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
+from eregion_core.next_link import next_link
+
 ARM = "https://management.azure.com"
 CHAOS_API = "2024-01-01"
 COMPUTE_API = "2024-07-01"
@@ -250,9 +252,11 @@ class ChaosStudio:
 
     def permissions(self, scope: str) -> list[dict]:
         """The caller's own rights at ``scope`` — read, nothing written (G1b). One page: a
-        listing that goes on is not followed, and raises — never held on half of it."""
+        listing that goes on is not followed, and raises — never held on half of it; nor is one whose
+        nextLink is neither absent, null, "" nor an address (PGN1): it raises too."""
         body = self._call("get", f"{scope}/providers/Microsoft.Authorization/permissions",
                           AUTHZ_API).json()
+        next_link(body)                 # PGN1: a malformed end raises, never « one page »
         if body.get("nextLink"):
             raise RuntimeError("the rights go on past their first page: not read")
         value = body.get("value")

@@ -77,6 +77,7 @@ from eregion_core.identity_tenant import read as read_test_tenant
 from eregion_core.never_target import NeverTarget
 from eregion_core.never_target import guid as _guid
 from eregion_core.never_target import ids as _ids
+from eregion_core.next_link import GRAPH_KEY, next_link
 
 TARGET_TAG = "eregion-target"
 ZONE_TAG = "eregion-zone"
@@ -409,8 +410,9 @@ class TagEnrollment:
                     raise RuntimeError(f"HTTP {r.status_code} listing {url.rsplit('/', 1)[-1]}")
                 body = r.json()
                 yield from body.get("value") or []
-                url, params = body.get("nextLink") or "", None
-                if not url:
+                # The end: no nextLink, null or "" (PGN1); any other value, the list not read whole.
+                url, params = next_link(body), None
+                if url is None:
                     return
                 # The token goes to Azure Resource Manager only (N-15's rule): a next page
                 # elsewhere is refused, never followed.
@@ -916,8 +918,9 @@ class GraphEnrollment:
                 notes.append(NO_PIM_LICENSE_NOTE)
                 return []
             out += [o for o in body.get("value") or [] if isinstance(o, dict)]
-            url, params = str(body.get("@odata.nextLink") or ""), None
-            if not url:
+            # The end: no @odata.nextLink, null or "" (PGN1); any other value, the list not read whole.
+            url, params = next_link(body, GRAPH_KEY), None
+            if url is None:
                 return out
             # The token goes to Microsoft Graph only: a next page elsewhere is refused.
             if not url.startswith(_GRAPH_V1 + "/"):

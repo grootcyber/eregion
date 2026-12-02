@@ -708,6 +708,35 @@ def test_an_activity_log_longer_than_its_bound_is_unreadable_never_all_read(monk
     assert _pass(c)[0][0]["raw_signal"]["run_command_neutralized"] is None
 
 
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1, None, ""])
+def test_an_activity_log_whose_end_is_no_address_is_unreadable(monkeypatch, end):
+    """PGN1: one page with no Run Command — « nothing to neutralize », were it the whole log —, its
+    nextLink neither absent, null, "" nor an address: the log not read whole, the neutralization
+    unknown (`run_commands_error`); absent in kind (null, ""), the page is the log."""
+    import requests
+
+    class Page:
+        ok, status_code, text = True, 200, ""
+
+        def json(self):
+            return {"value": [], "nextLink": end}
+    monkeypatch.setattr(requests, "get", lambda url, **kw: Page())
+    f, c, vm = _world()
+    c._activity = None
+    c._credential = type("Cred", (), {"get_token": lambda self, scope: type("T", (), {"token": "t"})()})()
+    if end in (None, ""):
+        assert c._activity_events(vm, _t(0).isoformat()) == []
+        return
+    with pytest.raises(RuntimeError, match="not read whole"):
+        c._activity_events(vm, _t(0).isoformat())
+    _isolated(f, c, vm)
+    _points(f, vm)
+    _from_the_workstation(f, c, vm)
+    iso = _load_isolation_state(vm)["isolated_at"]
+    assert "not read whole" in c.observed_restore(vm, iso, vault=VAULT)["run_commands_error"]
+    assert _pass(c)[0][0]["raw_signal"]["run_command_neutralized"] is None
+
+
 def test_without_restore_principals_or_the_activity_log_the_neutralization_is_unknown(monkeypatch):
     f, c, vm = _world()
     _isolated(f, c, vm)

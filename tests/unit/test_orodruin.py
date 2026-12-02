@@ -416,6 +416,43 @@ def test_read_identity_asks_for_its_own_assignments_at_every_scope(monkeypatch):
     assert [m["code"] for m in missing] == ["identity_outside_bench"]  # page 2 counted
 
 
+def _identity_on_one_page(monkeypatch, end):
+    """Orodruin's contract read end to end, its role assignments on one page that would hold it alone
+    (every one inside the bench), that page's nextLink `end` (PGN1, #1501)."""
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", SUB)
+    credential = MagicMock()
+    credential.get_token.return_value.token = _token("oid-orodruin")
+
+    def get(url, headers, params, timeout):
+        r = MagicMock(ok=True)
+        if url.endswith("/roleAssignments"):
+            r.json.return_value = {"value": _enrolled(), "nextLink": end}
+        elif url.endswith(f"/subscriptions/{SUB}/providers/Microsoft.Authorization/permissions"):
+            r.json.return_value = {"value": [{"actions": ["Microsoft.Authorization/roleAssignments/read"]}]}
+        elif url.endswith("/permissions"):
+            r.json.return_value = {"value": ALL_RIGHTS}
+        elif url.endswith("/Microsoft.Chaos/experiments"):
+            r.json.return_value = {"value": [{"id": EXPERIMENT}]}
+        else:
+            r.json.return_value = {"properties": {"permissions": [{"actions": ROLES[url[len(orodruin.ARM):]]}]}}
+        return r
+    return orodruin.check(_readers(identity=lambda: orodruin.read_identity(credential=credential, get=get)))
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_a_contract_s_list_that_ends_as_arm_writes_it_holds_on_its_page(monkeypatch, end):
+    assert _identity_on_one_page(monkeypatch, end).armed
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_a_contract_s_list_whose_end_is_no_address_is_unreadable_never_held(monkeypatch, end):
+    """PGN1 (M9169): a nextLink that is neither absent, null, "" nor an address — the list not read
+    whole: a role on the page after it would be missed. Passive, never armed on the first page."""
+    verdict = _identity_on_one_page(monkeypatch, end)
+    assert not verdict.armed and [m["code"] for m in verdict.missing] == ["identity_unreadable"]
+    assert "NotALink" in verdict.missing[0]["detail"]
+
+
 # ── graph: Application.Read.All and nothing else in Microsoft Graph (IDI1) ──────
 
 def _graph_token(**claims):

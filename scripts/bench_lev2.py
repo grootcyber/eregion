@@ -37,6 +37,7 @@ for _p in (str(_HERE.parent), str(_HERE)):
 
 import bench_reader  # noqa: E402
 import bench_shared as bs  # noqa: E402
+from eregion_core.next_link import NotALink, next_link  # noqa: E402
 
 ARM = "https://management.azure.com"
 BOUND = 20                    # Glorfindel's bound (REC1b, LEV2)
@@ -119,7 +120,10 @@ def get_pages(url: str, az=bs.az_json) -> dict:
         body = az(["rest", "--method", "get", "--uri", url]) or {}
         pages += 1
         events += list(body.get("value") or [])
-        url = body.get("nextLink")
+        try:                    # the end: no nextLink, null or "" — nothing else (PGN1)
+            url = next_link(body)
+        except NotALink as e:
+            raise Lev2Error(f"{e}: never measured as the end") from None
     return {"pages": pages, "cut": bool(url), "events": events}
 
 

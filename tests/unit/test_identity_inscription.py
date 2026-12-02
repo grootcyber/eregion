@@ -388,6 +388,20 @@ def test_owned_objects_are_read_whole_and_their_next_page_stays_in_graph():
     assert not any("evil" in u for u, _, _ in graph.calls)
 
 
+@pytest.mark.parametrize("end, allowed", [(None, True), ("", True), ([], False), ({}, False), (False, False),
+                                          (0, False), (True, False), (1, False)])
+def test_an_owned_objects_list_whose_end_is_no_address_is_unreadable(end, allowed):
+    """PGN1 (M9168): the first page owns nothing — enough to admit the identity, were it the whole list.
+    Its @odata.nextLink absent in kind (null, ""): admitted; anything else ([], {}, false, 0, true, 1) is
+    a list not read whole — a protected identity on the next page would be missed: unreadable, refused."""
+    g = "https://graph.microsoft.com/v1.0"
+    graph = FakeGraph(owned_pages={f"{g}/servicePrincipals/{SP}/ownedObjects": {"value": [], "@odata.nextLink": end}})
+    v = _reader(graph).check(APP, kind="technique", destructive=False)
+    assert v.allowed is allowed
+    if not allowed:
+        assert v.reason.startswith("identity unreadable: NotALink") and "not read whole" in v.reason
+
+
 def test_the_command_says_what_may_run(monkeypatch, capsys):
     monkeypatch.setattr("eregion_core.inscription.GraphEnrollment",
                         lambda: _reader(FakeGraph()))
