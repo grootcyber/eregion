@@ -3,7 +3,7 @@
 _Le critère 5 de la 1.0 (`ROADMAP.md`, « Critères avant le mode autonome ») : « Détection fiable sur les
 VMs visées ». Avant DET1, il disait ce qui était fait (l'attribution, L21 ; la couverture visible, P4) et
 « reste à la constater sur le parc visé », sans dire comment. Cette page dit la mesure, la commande qui
-la calcule, et le geste de Jonathan qui la lance sur Imladris. Le parc visé, pour la 1.0, est le banc
+la calcule, et le geste de Jonathan qui la lance sur Imladris (anciennement H0). Le parc visé, pour la 1.0, est le banc
 (décision du 30/11). Code : `glorfindel/detection_reliability.py`, la commande dans
 `glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` ;
 mutants M9219–M9226, M9255–M9260 (après la première relecture, 02/12), M9269 (après la seconde)._
