@@ -161,7 +161,10 @@ def drift_meet(said, now: dict):
             "unsure": sorted(set(said.get("unsure") or []) & set(now["unsure"])),
             "blocked": bool(said.get("blocked")) or now["blocked"],
             "rules": {k: (now.get("rules") or {}).get(k) or (said.get("rules") or {}).get(k)       # there in either
-                      for k in {**(said.get("rules") or {}), **(now.get("rules") or {})}}}
+                      for k in {**(said.get("rules") or {}), **(now.get("rules") or {})}},
+            # Gone by NSG in both (INV3): one record missing, none — as before.
+            **({"gone_at": sorted(set(said["gone_at"]) & set(now["gone_at"]))}
+               if "gone_at" in said and "gone_at" in now else {})}
 
 
 def unrecorded(vm: str, exc: Exception, ip: str = "") -> dict:

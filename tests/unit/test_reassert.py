@@ -2746,6 +2746,85 @@ def test_a_rule_the_cards_check_never_read_is_never_read_back():
     assert not after, [e["reason"] for e in after]
 
 
+# INV3 (#1468): a merged entry's rule named alike on two NSGs — the subnet's, where the block moved, and the NIC's own.
+_INV3_SEEN = {"rg/nsg-edge/r": "turned", "rg/nsg-edge/r-out": "deny", "rg/nsg/r": None, "rg/nsg/r-out": None}
+_INV3_FIRST = {"verified": False, "missing_rules": ["r", "r-out"], "open_nics": ["nic"], "rules_seen": _INV3_SEEN,
+               "rules_gone": ["rg/nsg-edge/r", "rg/nsg/r", "rg/nsg/r-out"]}
+
+
+@pytest.mark.parametrize("acknowledged", [True, False], ids=["acknowledged", "pending"])
+def test_a_rule_turned_on_one_nsg_said_gone_on_the_other_by_its_name_is_a_rule_more_gone(acknowledged):
+    """INV3 (#1468): `r-out` said gone — absent from the NIC's own NSG —, intact on the subnet's; then the subnet's
+    turned into an allow. Gone by name both times, its signature changed but read there both times: « no worse », in
+    silence. A rule read gone on its own NSG (`rules_gone`) that the card's check read holding is worse: said again."""
+    then = {**_INV3_FIRST, "rules_seen": {**_INV3_SEEN, "rg/nsg-edge/r-out": "turned-out"},
+            "rules_gone": [*_INV3_FIRST["rules_gone"], "rg/nsg-edge/r-out"]}
+    _, card, after = _said_then(_INV3_FIRST, then, acknowledged, merged=False)
+    (new,) = after
+    assert new["id"] != card["id"], "the subnet's rule turned after the card went unsaid"
+
+
+def test_a_rule_turned_on_one_nsg_said_gone_on_the_other_is_put_back_outside_human_only():
+    """The same, acknowledged, outside human_only: a new disappearance — put back once."""
+    then = {**_INV3_FIRST, "rules_seen": {**_INV3_SEEN, "rg/nsg-edge/r-out": "turned-out"},
+            "rules_gone": [*_INV3_FIRST["rules_gone"], "rg/nsg-edge/r-out"]}
+    c, _, after = _said_then(_INV3_FIRST, then, True, mode="non_disruptive", merged=False)
+    assert c.block_suspicious_ip.called
+    assert [e for e in after if "put back once" in e["reason"]], [e["reason"] for e in after]
+
+
+@pytest.mark.parametrize("then_gone", [["rg/nsg/r", "rg/nsg/r-out"], None],
+                         ids=["set right on the subnet's NSG", "a check that doesn't say"])
+def test_a_rule_set_right_on_one_nsg_or_a_check_without_rules_gone_says_nothing_more(then_gone):
+    """The other side (INV3): the subnet's rule set right by hand — less gone by NSG, never more: nothing said, as
+    before (RB1). A check without `rules_gone` (another provider, an older entry): as before, by the names."""
+    then = {k: v for k, v in _INV3_FIRST.items() if k != "rules_gone"}
+    if then_gone is not None:
+        then = {**then, "rules_seen": {**_INV3_SEEN, "rg/nsg-edge/r": "deny"}, "rules_gone": then_gone}
+    _, _, after = _said_then(_INV3_FIRST, then, True, merged=False)
+    assert not after, [e["reason"] for e in after]
+
+
+def test_the_other_side_of_a_pair_turned_beside_its_absent_side_is_said_again():
+    """INV3's review: `r` absent, `r-out` intact at the card — `rules_gone` [nsg/r] —, then `r-out` turned: the check
+    notes it gone beside its absent side (`altered_sides`), the card is said again."""
+    first = {"verified": False, "missing_rules": ["r"], "open_nics": ["nic"],
+             "rules_seen": {"rg/nsg/r": None, "rg/nsg/r-out": "deny"}, "rules_gone": ["rg/nsg/r"]}
+    then = {**first, "rules_seen": {"rg/nsg/r": None, "rg/nsg/r-out": "turned"}, "rules_gone": ["rg/nsg/r", "rg/nsg/r-out"]}
+    _, card, after = _said_then(first, then, True, merged=False)
+    (new,) = after
+    assert new["id"] != card["id"], "the other side turned after the card went unsaid"
+
+
+@pytest.mark.parametrize("mode", ["human_only", "non_disruptive"])
+def test_a_card_from_before_the_record_by_nsg_says_nothing_more(mode):
+    """The entries from before INV3 (the review): a card without `gone_at`, a check that says `rules_gone` now — read
+    by the names, as before: nothing said again nor written, whatever the mode. Read « nothing gone by NSG », every
+    card acknowledged before the update read worse."""
+    old = {k: v for k, v in _INV3_FIRST.items() if k != "rules_gone"}
+    c, _, after = _said_then(old, _INV3_FIRST, True, mode=mode, merged=False)
+    assert not after, [e["reason"] for e in after]
+    c.block_suspicious_ip.assert_not_called()
+
+
+def test_a_baseline_met_keeps_what_was_gone_by_nsg_in_both():
+    """`drift_meet` (INV3): what was gone by NSG in both the card and now stays the baseline's — dropped, a rule
+    gone again on its own NSG after a pass better on one side read « no worse » again."""
+    from glorfindel.reassert_cards import drift_meet
+    from glorfindel.reassert_said import _situation
+    said = _situation(_INV3_FIRST)
+    now = _situation({**_INV3_FIRST, "rules_gone": ["rg/nsg/r", "rg/nsg-edge/r-out"]})
+    assert drift_meet(said, now)["gone_at"] == ["rg/nsg/r"]
+    assert "gone_at" not in drift_meet(_situation({k: v for k, v in _INV3_FIRST.items() if k != "rules_gone"}), now)
+
+
+def test_the_rules_read_gone_by_nsg_are_the_reassertions_alone():
+    """`rules_gone` (INV3), as `rules_seen` (L1G): never in a cycle's outcome — what the model sees — nor in a
+    manual action's record."""
+    from glorfindel.response.policy import as_recorded
+    assert as_recorded(_INV3_FIRST) == {k: v for k, v in _INV3_FIRST.items() if k not in ("rules_seen", "rules_gone")}
+
+
 def test_a_rule_this_check_did_not_read_is_never_read_deleted():
     """The other side (MUT3, #599, M3282): a rule the card's check read on Azure, left out of this
     check — its NSG not listed now, or unreadable (`_rules_seen` leaves its rules out) — is unknown

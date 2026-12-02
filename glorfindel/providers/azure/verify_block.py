@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 
+from glorfindel.providers.azure.gone_by_nsg import altered_sides, note_gone as _note_gone, with_rules_gone
 from glorfindel.providers.azure.nsg import (_block_bypassed, _deny_blocks, _deny_slot, _describe_shadowing, _rule_name,
                                             _rule_signature, _shadowing_rules, _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
@@ -444,8 +445,10 @@ class VerifyBlockMixin:
         found = [by_name.get(n.lower()) for n in names]
         missing = [n for n, r in zip(names, found) if r is None]
         if missing:
+            _note_gone(cache, nsg_rg, nsg_name, missing + altered_sides(names, found, ip, ips))   # its other side too
             return "absent", missing
         altered = [n for n, r, d in zip(names, found, ("inbound", "outbound")) if not _deny_blocks(r, d, ip, ips)]
+        _note_gone(cache, nsg_rg, nsg_name, altered)
         return ("altered", altered) if altered else ("present", [])
 
     def _half_bypassed(self, cache: dict, p: dict, ip: str, ips: list[str] | None, port) -> list[dict]:
@@ -468,6 +471,11 @@ class VerifyBlockMixin:
 
     @staticmethod
     def _rules_seen(cache: dict, entry: dict) -> dict:
+        """`rules_seen` (`_rules_read`), and `rules_gone`: those this check read gone, by NSG (INV3, gone_by_nsg.py)."""
+        return with_rules_gone(cache, VerifyBlockMixin._rules_read(cache, entry))
+
+    @staticmethod
+    def _rules_read(cache: dict, entry: dict) -> dict:
         """`rules_seen`: each rule the entry names, as this check read it — what it does (its
         signature), None when absent — from the listings already made, no read more; an NSG not
         listed, or unreadable, leaves its rules out. A drift card the operator acknowledged holds

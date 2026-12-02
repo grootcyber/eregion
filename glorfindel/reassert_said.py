@@ -70,11 +70,13 @@ def _way(names) -> str:
 
 def _situation(v: dict) -> dict:
     """What a block card said (RB1, 4th review): the rules gone, the NICs still held, open,
-    unknown, whether the IP stayed blocked — kept in the entry to tell a worse one."""
-    return {"gone": sorted({str(n) for n in (v.get("missing_rules") or []) + (v.get("held_missing") or [])}),
+    unknown, whether the IP stayed blocked — kept in the entry to tell a worse one. And the rules
+    read gone, by NSG (`gone_at`, INV3), when the check says them (`rules_gone`)."""
+    said = {"gone": sorted({str(n) for n in (v.get("missing_rules") or []) + (v.get("held_missing") or [])}),
             "held": sorted(v.get("held_by_perimeter") or []), "open": sorted(v.get("open_nics") or []),
             "unsure": sorted((v.get("perimeter_unread") or []) + (v.get("nics_unknown") or [])),
             "blocked": v.get("verified") is True, "rules": dict(v.get("rules_seen") or {})}
+    return {**said, "gone_at": sorted(v["rules_gone"])} if v.get("rules_gone") is not None else said
 
 
 def _read_both(said: dict, now: dict) -> list[tuple]:
@@ -89,13 +91,16 @@ def _worse(said, now: dict) -> bool:
     unknown. Better or the same: nothing said again. No record (an older entry): as before.
     A rule more gone by what Azure holds, not by its name alone (L1G, #461): one the card read
     there — turned, or aimed at an address its NIC no longer has, and named « gone » for it — now
-    deleted; said gone by name both times, its deletion went unsaid."""
+    deleted; said gone by name both times, its deletion went unsaid. And a rule more gone on its own
+    NSG (`gone_at`, INV3, #1468): a merged entry names one rule on two NSGs; the card said it gone on
+    one, the other's — intact then — turned since read « no worse » by the name, in silence."""
     if not isinstance(said, dict):
         return False
     return bool((said.get("blocked") and not now["blocked"])
                 or set(now["gone"]) - set(said.get("gone") or [])
                 or set(now["open"]) - set(said.get("open") or [])
                 or set(now["unsure"]) - set(said.get("unsure") or []) - set(said.get("open") or [])
+                or ("gone_at" in said and set(now.get("gone_at") or []) - set(said["gone_at"]))
                 or any(was is not None and is_ is None for was, is_ in _read_both(said, now)))
 
 

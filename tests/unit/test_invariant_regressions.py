@@ -10736,3 +10736,101 @@ def test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_
         ("lose_state", DB),
         ("release", DB, DB, (13, "before-429")),
     ], check=check)
+
+
+# ── INV3 (#1468): a block vanished from Azure that the reassertion neither put back nor said (L1) ──
+# Found by the release gate of the 0.7.3 (#1467, run 46782588280, seed 797519177, 2 000 sequences), replayed alike on
+# `main` f0d067b8 and back to v0.7.0: an old defect. Its blob reduced by hand, step by step, each step dropped while L1
+# still failed: six steps of the machine's, in the world it drew.
+#
+# api isolated by quarantine, blocked on its NIC's own NSG (nsg-api-nic), the rules taken off there by an `apply`;
+# blocked again (the reassertion in human_only): the block moves to the subnet's NSG (nsg-edge, `moved_from`), one
+# merged entry naming the same rule on both NSGs. Its inbound rule on nsg-edge turned into an allow, the pass says the
+# block gone — `r` and `r-out` by name: absent on nsg-api-nic, turned on nsg-edge —, the operator acknowledges the
+# card. Then nsg-edge's `-out`, intact at the card, turned too: a rule more gone. The card's record named the rules
+# gone by name alone (`_situation`): `r-out` was already there, for nsg-api-nic; the NICs open, the same; its
+# signature changed but read there both times (`_read_both`, L1G: only a deletion counts). « No worse », in silence
+# (`still_said`, reassert_said.py), and in non_disruptive nothing put back. The code was at fault, not the oracle
+# (`_ack_holds` asks of each rule the card read intact, on its NSG, that it holds — what Azure applies: an NSG's rules,
+# whatever another NSG holds under the same name; no measure needed). The check now says the rules it read gone by
+# NSG (`rules_gone`, verify_block.py), the card keeps them (`gone_at`), and a rule more gone on its NSG is worse
+# (`_worse`). Red under M9045 (the check says none) and M9046 (`_worse` reads them not).
+_INV3_EDGE_NSG = _NSG.format(rg="rg-edge", name="nsg-edge")
+_INV3_API_NIC_NSG = _NSG.format(rg="rg-edge", name="nsg-api-nic")
+_INV3_TIER = _NSG.format(rg="rg-net", name="nsg-tier")
+_INV3_TIER_ID = "/subscriptions/s/resourceGroups/rg-net/providers/Microsoft.Network/networkSecurityGroups/nsg-tier"
+_INV3_API2 = "/subscriptions/s/resourceGroups/rg-app2/providers/Microsoft.Compute/virtualMachines/api"
+_INV3_RULE = "glorfindel-block-192-31-196-7-api-api-nic-52b92bd666d22061a692e8a8d952ab5e"
+
+
+def _inv3_net():
+    """The world the gate drew: the quarantine on, api's NIC with its own NSG (the legacy one), no subnet NSG on
+    the hub, nsg-edge on api's subnet."""
+    r = _night_rule
+    return {
+        "subnet_nsg": None,
+        "edge_nsg": [r("allow-https", 100), r("allow-lateral-out", 100), r("deny-lateral-in", 130)],
+        "tier_rules": [],
+        "nics": {"web-nic": {"own": None, "rules": [r("allow-ssh", 100), r("allow-lateral-out", 100)], "policy": False},
+                 "db-nic-0": {"own": "tier", "rules": [r("allow-ssh", 100)], "policy": False},
+                 "db-nic-1": {"own": "tier", "rules": [r("allow-ssh", 100), r("deny-lateral-in", 130)],
+                              "policy": False},
+                 "api-nic": {"own": "dedicated", "rules": [r("allow-ssh", 100), r("allow-lateral-out", 100)],
+                             "policy": True}},
+        "windows": None, "config": {"quarantine": True, "readable": True, "rg": "", "forensic": []},
+        "legacy": ("api-nic", True), "data_subnet": None, "data_primary": False, "data_shared": False}
+
+
+def _inv3_steps(mode: str) -> list:
+    return [
+        ("a_hold_moved_under_it", API, API, None, "gone", None),
+        ("terraform_apply", _INV3_API_NIC_NSG),
+        ("kept_at_the_lift", DB, DB, None, "unblock", 22,
+         (_INV3_TIER, "glorfindel-block-192-31-196-7-db--01-1226071a55648029598364adf7c4dd07-out"), _DB_NIC0, 0, 4,
+         "rg-app2", "api", _INV3_TIER_ID, "Linux", True),
+        ("block_turned_then_reasserted", API, API, None, "vm", 22, (_INV3_EDGE_NSG, _INV3_RULE), "human_only"),
+        ("operator_acknowledges", 4),
+        ("block_turned_then_reasserted", _INV3_API2, _INV3_API2.lower(), ("nic.get", "always-429"), "subnet",
+         (_INV3_EDGE_NSG, f"{_INV3_RULE}-out"), mode),
+    ]
+
+
+@pytest.mark.parametrize("mode", ["non_disruptive", "human_only"])
+def test_inv3_a_rule_turned_on_one_nsg_said_gone_on_the_other_by_its_name_is_put_back_or_said(monkeypatch, mode):
+    """L1: « L1: the block on …/rg-edge/…/api vanished from Azure; the reassertion neither put it back nor said so »,
+    before the fix (non_disruptive: the gate's draw). Put back once outside human_only; in human_only, said anew."""
+    from glorfindel import escalations
+
+    def check(m):
+        rules = m.fake.nsgs[key(_INV3_EDGE_NSG)]["rules"]
+        cards = [e for e in escalations.pending() if e.get("action") == "block_suspicious_ip"
+                 and key(e.get("resource_id") or "") == key(API)]
+        if mode == "non_disruptive":
+            assert rules[_INV3_RULE]["access"] == rules[f"{_INV3_RULE}-out"]["access"] == "Deny", rules
+            assert any("put back once" in e["reason"] for e in cards), [e["reason"] for e in cards]
+        else:
+            # The trap: nsg-edge's `-out`, intact when the card was acknowledged, an allow now.
+            assert rules[f"{_INV3_RULE}-out"]["access"] == "Allow"
+            assert cards, "the rule turned after the acknowledged card went unsaid"
+
+    _night_25_11(monkeypatch, _inv3_net(), _inv3_steps(mode), check=check)
+
+
+def test_inv3_the_check_says_each_rule_it_read_gone_by_nsg_the_other_side_of_an_absent_one_too(monkeypatch):
+    """`rules_gone` (INV3): none while the block holds; its inbound rule deleted and its `-out` turned into an allow, both
+    — the side there beside the absent one included (the review: « absent » answered first, the other side went
+    unnoted) —, on that NSG alone. Red under M9045 and M9049."""
+    import shutil
+
+    m = _merged_world(monkeypatch, _net(subnet_nsg=[]))
+    try:
+        rules = m.fake.nsgs[key(_SUBNET)]["rules"]
+        seen = m.connector.verify_block_ip(ATTACKER, WEB2)
+        assert seen.get("verified") is True and seen["rules_gone"] == [], seen
+        del rules[_WEB2_BLOCK]
+        rules[f"{_WEB2_BLOCK}-out"]["access"] = "Allow"
+        after = m.connector.verify_block_ip(ATTACKER, WEB2)
+        k_in = next(k for k in after["rules_seen"] if k.endswith(_WEB2_BLOCK))
+        assert after["rules_gone"] == [k_in, f"{k_in}-out"], after
+    finally:
+        shutil.rmtree(m.home, ignore_errors=True)

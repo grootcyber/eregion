@@ -443,9 +443,9 @@ class WrongSubscriptionError(RuntimeError):
 
 
 # What a block's check says for the reassertion alone (L1G, #461): each rule of the entry as it read
-# it. Never in a cycle's outcome — the cycles stored feed what the model sees (`past_cycles`) — nor
+# it, and those it read gone (INV3). Never in a cycle's outcome — the cycles stored feed what the model sees (`past_cycles`) — nor
 # in a manual action's record.
-_REASSERTION_ONLY = ("rules_seen",)
+_REASSERTION_ONLY = ("rules_seen", "rules_gone")
 
 
 def as_recorded(verification: dict) -> dict:
