@@ -5792,6 +5792,18 @@
    "issue": 1477
   },
   {
+   "id": "k-approuver-depuis-la-fenetre",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The details window approves a block again: it closes first, then the choice of scope opens",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "APR1"
+   ],
+   "issue": 1480
+  },
+  {
    "id": "s-mutant-regle-desactivee",
    "composant": "socle",
    "poste": "s-prouver",
