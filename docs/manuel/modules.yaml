@@ -4381,6 +4381,16 @@ briques:
     issue: 1516
     doc: docs/design/preuves.md
 
+  - id: s-plancher-controle-gardes
+    composant: socle
+    poste: s-prouver
+    nom: "Control floor raises require the current budget; regression reports list historical seeds for replay; mutants M9261-M9268 caught (target version 0.7.5)"
+    etat: main
+    release: "0.7"
+    lots: [CTL1b]
+    issue: 1530
+    doc: docs/sessions.md
+
   - id: s-graine
     composant: socle
     poste: s-prouver
