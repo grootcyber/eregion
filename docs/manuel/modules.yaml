@@ -4461,6 +4461,15 @@ briques:
     lots: [FLK8]
     issue: 1452
 
+  - id: c-flux-sans-utilisateur-local
+    composant: celebrimbor
+    poste: c-acces
+    nom: "The flows' storage account refuses local users, SFTP, POSIX ACLs and NFS v3: nobody writes beside its roles, so the watch takes it as a proof"
+    etat: main
+    release: "0.7"
+    lots: [FLW1]
+    issue: 1477
+
   - id: s-mutant-regle-desactivee
     composant: socle
     poste: s-prouver

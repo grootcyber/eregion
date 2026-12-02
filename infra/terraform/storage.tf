@@ -39,7 +39,15 @@ resource "azurerm_storage_account" "flows" {
   account_replication_type        = "LRS"
   shared_access_key_enabled       = var.flow_logs_shared_key_enabled
   allow_nested_items_to_be_public = false
-  tags                            = local.common_tags
+  # FLW1 (CR15) : aucune écriture à côté des rôles — ni utilisateur local (le défaut d'Azure est oui), ni
+  # SFTP, ni espace de noms hiérarchique (ACL POSIX), ni NFS v3. Un seul de ces accès ouvert, et la watch
+  # refuse le compte comme preuve (glorfindel/providers/azure/flow_access.py, FEATURES) : le blocage
+  # d'un brute force reste une carte « en attente » (vu sur Imladris le 02/12).
+  local_user_enabled = false
+  sftp_enabled       = false
+  is_hns_enabled     = false
+  nfsv3_enabled      = false
+  tags               = local.common_tags
 }
 
 # Qui lit les blobs des flux : l'opérateur qui applique ce module (son az login), pour les mesures au
