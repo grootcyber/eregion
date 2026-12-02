@@ -1282,6 +1282,13 @@ function _skyModel(tiles) {
   const governs = new Map();                     // a VM's id, in lower case → the NSG that governs it, first named
   for (const n of nsgs) for (const v of (n.vms || [])) { const id = String(v || '').toLowerCase(); if (id && !governs.has(id)) governs.set(id, 'nsg:' + n.nsg); }
   const held = (_backupItems && vaults.some(v => v.name === _backupItems.vault)) ? _backupItems.vault : (vaults[0] || {}).name;
+  // SKY13 (#1483; Jonathan 02/12, on a mockup): an NSG's own tile — a card filed on the NSG — is its satellite of
+  // PROTECT, never a second body: an NSG of the inventory that governs a VM (a satellite), in reach. One the inventory
+  // does not know (not read, or governing no VM) keeps its body. Its cards to judge, said on its line, counted as To judge
+  // and its bubble count them (the relecture of Driver): an acknowledged one without a verdict in, one judged out.
+  const satIds = new Set(nsgs.filter(n => (n.vms || []).length).map(n => 'nsg:' + n.nsg));
+  const satOf = r => { const id = r.is_nsg && !_isOor(r) ? nsgById.get(String(r.resource_id || '').toLowerCase()) || '' : ''; return satIds.has(id) ? id : ''; };
+  const judgeOn = r => (_toJudge || []).filter(c => _onTile(c, r)).length;
   const sky = tiles.map(r => {
     const p = InfraGroups.place(r, watch), own = r.kind && !r.is_nsg ? r.kind : '', oor = _isOor(r);
     const d = own ? null : disc.find(x => _sameAsset(r, x.resource_id, x.name));
@@ -1291,6 +1298,7 @@ function _skyModel(tiles) {
              nsg: !oor && r.is_nsg ? nsgById.get(String(r.resource_id || '').toLowerCase()) || ''
                : !oor ? governs.get(String(r.resource_id || '').toLowerCase()) || '' : '',
              vault: !oor && !own && !r.is_nsg && held && _vmProtected(r.vm_name) === true ? 'nb-' + held : '',
+             sat: satOf(r), judge: satOf(r) ? judgeOn(r) : 0,
              s: sums.get(r.key) || {} };
   });
   const byKey = new Map(sky.map(t => [t.key, t]));
@@ -1304,9 +1312,12 @@ function _skyModel(tiles) {
   const subOf = (m, id) => {
     if (m === 'r' && _vaultUnread()) return _vaultUnread();          // SAT1: its inventory not read — never « 0 kept »
     const mine = sky.filter(t => (m === 'd' ? t.law : m === 'p' ? t.nsg : t.vault) === id), vms = mine.filter(t => t.vm).length;
-    const k = mine.filter(t => (m === 'd' ? t.s.d === 'judge' : m === 'p' ? ['isolated', 'blocked', 'both'].includes(t.s.p) : t.s.r === 'restoring')).length;
+    const k = mine.filter(t => (m === 'd' ? t.s.d === 'judge' : m === 'p' ? ['isolated', 'blocked', 'both'].includes(t.s.p) && !t.sat : t.s.r === 'restoring')).length;
     const n = m === 'r' ? `${Number(mine.length)} kept` : vms ? `${Number(vms)} VM${vms > 1 ? 's' : ''}` : `${Number(mine.length)} watched`;
-    return n + (k ? ` · ${Number(k)} ${{ d: 'to judge', p: 'acted', r: 'restoring' }[m]}` : '');
+    // SKY13: and what waits on the NSG itself when its tile is this satellite (« the NSG: 4 to judge »).
+    const self = m === 'p' ? sky.find(t => t.sat === id) : null;
+    const own = self ? [self.judge ? `${Number(self.judge)} to judge` : '', ...InfraSky.said([self]).filter(w => !w.endsWith(' to judge'))].filter(Boolean) : [];
+    return n + (k ? ` · ${Number(k)} ${{ d: 'to judge', p: 'acted', r: 'restoring' }[m]}` : '') + (own.length ? ` · the NSG: ${own.join(' · ')}` : '');
   };
   return {
     mode: _groupBy, tiles: sky, lanes, sectors,

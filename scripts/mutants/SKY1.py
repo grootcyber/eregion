@@ -25,7 +25,7 @@ _T = "tests/unit/test_console_sky.py::"
 
 MUTANTS = [
     ("M7900", "a tile of its own (Entra ID, the control plane) orbiting a sun as a planet (SKY1)", SK_JS,
-     "      const orbit = l.tiles.filter(t => !t.own);", "      const orbit = l.tiles;"),
+     "      const orbit = l.tiles.filter(t => !t.own && !t.sat);", "      const orbit = l.tiles.filter(t => !t.sat);"),
     ("M7901", "the constellation lost: without a grouping, the lanes' systems drawn (SKY1)", SK_JS,
      "    if (mode === 'none' || !lanes) {", "    if (!lanes) {"),
     ("M7902", "the tenant's sector not at the top (SKY1)", SK_JS,

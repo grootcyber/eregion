@@ -112,9 +112,9 @@ const InfraSkyDraw = (() => {
     }
     if (svg.parentNode !== slot) slot.appendChild(svg);
     tileBy = new Map(M.tiles.map(t => [t.key, t]));
-    // Its shape: what the build draws once — the tiles and whether they are out of reach, the lanes and their names
-    // (SUBN1's may come after the first draw), the sectors, the satellites.
-    const key = JSON.stringify([M.mode, M.tiles.map(t => [t.key, !!t.out]), (M.lanes || []).map(l => [l.key, l.label, !!l.out]),
+    // Its shape: what the build draws once — the tiles, whether they are out of reach and the satellite they are (SKY13),
+    // the lanes and their names (SUBN1's may come after the first draw), the sectors, the satellites.
+    const key = JSON.stringify([M.mode, M.tiles.map(t => [t.key, !!t.out, t.sat || '']), (M.lanes || []).map(l => [l.key, l.label, !!l.out]),
       Object.entries(M.sectors || {}).map(([k, v]) => [k, v.label, !!v.out]), MODS.map(([m]) => (M.backends[m] || []).map(b => [b.id, b.name, !!b.err]))]);
     if (key !== shape) { shape = key; build(); }
     if (focusNow()?.a && !tileBy.has(focusNow().a)) { hover = pin = null; }
@@ -148,7 +148,7 @@ const InfraSkyDraw = (() => {
     const mods = Object.fromEntries(MODS.map(([m]) => [m, S.satellites(M.backends[m] || [], served)]));
     sats = S.placeSatellites(mods);
     laneIx = {}; Object.keys(sats).forEach((id, i) => { laneIx[id] = i; });
-    L.bsub = {};
+    L.bsub = {}; L.bcore = {};
     for (const [id, b] of Object.entries(sats)) {
       const [x, y] = b.at, a = Math.atan2(y - G.cy, x - G.cx), [sx, sy] = S.polar(a, G.RG + 4), col = C(S.COLOR[b.mod]);
       el('line', { x1: sx, y1: sy, x2: x, y2: y, stroke: col, 'stroke-width': 1.4, opacity: 0.55 }, L.figure);
@@ -157,7 +157,8 @@ const InfraSkyDraw = (() => {
       el('circle', { cx: x, cy: y, r: b.r + 8, fill: 'transparent' }, g);
       el('circle', { cx: x, cy: y, r: b.r + 4, fill: col, opacity: 0.12 }, g);
       el('circle', { cx: x, cy: y, r: b.r, fill: C('bg'), stroke: b.err ? C('red') : col, 'stroke-width': 2.4, 'data-ring': 1 }, g);
-      el('circle', { cx: x, cy: y, r: b.r * 0.42, fill: col }, g);
+      // SKY13: its core, painted — the NSG's own card in the tone of any body; its module's colour at rest.
+      L.bcore[id] = el('circle', { cx: x, cy: y, r: b.r * 0.42, fill: col, 'data-core': 1 }, g);
       const ux = (x - G.cx) / G.RB, uy = (y - G.cy) / G.RB, o = b.r + 8, ly = y + uy * o + 4 + (uy < -0.5 ? -4 : uy > 0.5 ? 6 : 0);
       const anchor = Math.abs(ux) < 0.35 ? 'middle' : ux > 0 ? 'start' : 'end';
       // Side by side over the ring (DETECT's workspaces), each away from its neighbour: never one over the other — its
@@ -212,10 +213,11 @@ const InfraSkyDraw = (() => {
       label(x, y + b.pr + 20, String(b.label || '').replace(/ · .*$/, ''), b.out ? C('dim') : C('text'), 10.5, 700, 'middle', g);
       L.sun[b.id] = { g, glow, heart, sub: label(x, y + b.pr + 32, '', C('dim'), 9, 600, 'middle', g) };
     }
-    // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, none.
+    // The tiles: a star, a planet, a lone body — a group each, moved by its transform; the group that is its sun, the
+    // NSG that is its satellite (SKY13), none.
     L.star = {};
     for (const t of M.tiles) {
-      if (bodyOf.get(t.key)?.self === t.key) continue;
+      if (bodyOf.get(t.key)?.self === t.key || t.sat) continue;
       const g = el('g', { 'data-a': t.key, class: 'sky-star', tabindex: 0 }, L.stars);
       el('circle', { r: 16, fill: 'transparent' }, g);
       el('circle', { r: 17, opacity: 0, 'data-glow': 1 }, g);
@@ -265,6 +267,13 @@ const InfraSkyDraw = (() => {
       const b = sats[g.dataset.b];
       g.style.opacity = f && ((f.b && f.b !== g.dataset.b) || (f.m && b && b.mod !== f.m)) ? '0.35' : '1';
     });
+    // SKY13 (Jonathan 02/12, on a mockup): a satellite that is an NSG's own tile says its card in its core, as any body
+    // does — blue a verdict waits, purple another card —; its ring stays its module's.
+    for (const [id, c] of Object.entries(L.bcore || {})) {
+      const t = S.satSelf(M.tiles, id, k => S.satOf(k, sats)), b = sats[id];
+      const tone = t && S.RANK(t.s || {}) ? core(t) : C(S.COLOR[(b || {}).mod]);
+      if (c.getAttribute('fill') !== tone) c.setAttribute('fill', tone);
+    }
     for (const [m, g] of Object.entries(L.mod)) g.style.opacity = f && f.m && f.m !== m ? '0.35' : '1';
     faults();
     // The watch's own cards: red waves from the white core out to its border — two for a card, three for more.
@@ -318,6 +327,7 @@ const InfraSkyDraw = (() => {
 
   // ── Where each tile is now, and the lines: at each refresh, and at each frame while the planets turn ───────
   function at(t) {
+    if (t.sat) { const s = sats[S.satOf(t.sat, sats)]; if (s) return s.at; }   // SKY13: the NSG, its satellite
     const b = bodyOf.get(t.key);
     if (!b) return [G.cx, G.cy];
     return b.lone || b.self === t.key ? b.pos : S.planetAt(b, b.planets.indexOf(t.key), tau);
@@ -358,6 +368,7 @@ const InfraSkyDraw = (() => {
       const mine = !!f && f.a === t.key, here = !!(on && on.has(t.key)), b = bodyOf.get(t.key), planet = !!b && !b.lone && b.self !== t.key;
       for (const l of S.linesOf(t, mine || (here && !(grouped() && planet)))) {
         const src = from(l.from);
+        if (t.sat && src.sat === S.satOf(t.sat, sats)) continue;   // SKY13: from itself — its line says it
         const lit = S.lit(f, mine, here, src.sat, (sats[src.sat] || {}).mod);
         if (!lit && l.faint) continue;
         // LEG2 (its relecture): its stroke in its key, and a step of its own when it waits — a line waiting never lost
@@ -416,7 +427,9 @@ const InfraSkyDraw = (() => {
   const same = (x, y) => JSON.stringify(x || null) === JSON.stringify(y || null);
   // SKY11 (#1435, the relecture of Driver): a click (or Enter) on a sun whose group waits on something pins the group —
   // its bubble, its buttons —, as a click on its own body did; a calm group, the system's card. A hover, the system.
+  // SKY13: a satellite whose NSG waits on something pins the NSG, as a sun does its group; a calm one, its card.
   function pinOf(f) {
+    if (f && f.b && M) { const t = S.satSelf(M.tiles, f.b, k => S.satOf(k, sats)); return t && S.RANK(t.s || {}) ? { a: t.key } : f; }
     if (!f || !f.s || !laid) return f;
     const b = laid.bodies.find(x => x.id === f.s), t = b && b.self ? tileBy.get(b.self) : null;
     return t && S.RANK(t.s) ? { a: t.key } : f;
@@ -455,7 +468,9 @@ const InfraSkyDraw = (() => {
   function elOf(f) {
     if (!svg || !f) return null;
     const sunOf = k => { const b = bodyOf && bodyOf.get(k); return b && b.self === k ? (L.sun[b.id] || {}).g : null; };   // SKY11
-    return (f.a ? L.star[f.a] || sunOf(f.a) : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m] : f.g ? L.core
+    const satOf = k => { const t = tileBy.get(k), id = t && t.sat ? S.satOf(t.sat, sats) : '';                          // SKY13
+                         return id ? [...svg.querySelectorAll('[data-b]')].find(g => g.dataset.b === id) : null; };
+    return (f.a ? L.star[f.a] || sunOf(f.a) || satOf(f.a) : f.s ? (L.sun[f.s] || {}).g : f.m ? L.mod[f.m] : f.g ? L.core
       : f.b ? [...svg.querySelectorAll('[data-b]')].find(g => g.dataset.b === f.b) : null) || null;
   }
   function rectOf(f) { const e = elOf(f); return e ? e.getBoundingClientRect() : null; }

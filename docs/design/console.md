@@ -82,6 +82,8 @@ tourne.
 | Les garde-fous au téléphone (GRD1, 30/11) | **un quatrième onglet**, « Guardrails », son badge rouge quand un garde-fou saute | dans Infra, sous le cercle ; sous To judge |
 | Le groupe et son soleil (SKY11, #1435, 01/12, sur maquette) | **le groupe est son soleil**, groupé par resource group : la carte posée sur le groupe ne fait plus un second corps à côté ; le soleil n'a **plus d'anneau**, son cœur dit le groupe dans le code de tout corps (vert au repos, bleu quand sa carte attend un verdict, violet une autre carte) et sa ligne dit ses VM en mots (« 2 resources · 2 blocked · the group: 1 to judge ») ; groupé par abonnement ou pas du tout, le corps seul du groupe reste | le cœur jaune et l'anneau du pire (avant) ; le cœur gris au repos (vu sur la maquette) |
 | Les fils du ciel (SKY11, #1435, 01/12, sur maquette) | **d'un seul arc** : un fil tourne et s'éloigne d'un même geste, jamais plus près du centre que ses deux bouts ; depuis l'anneau de Glorfindel, il sort d'abord | sortir jusqu'à son orbite, la suivre, rentrer (le « S » d'avant, « un effet un poil bizarre ») |
+| Le NSG et son satellite (SKY13, #1483, 02/12, sur maquette) | **le NSG est son satellite** : la tuile d'un NSG (une carte posée sur le NSG) que l'inventaire connaît — il gouverne une VM, à portée — ne fait plus une planète à côté de son satellite de PROTECT, dans les trois vues ; le satellite dit la carte **dans son cœur**, dans le code de tout corps (bleu un verdict attend, violet une autre carte, sa couleur de module au calme), son anneau reste jaune, et sa ligne compte les cartes à juger du NSG (« 2 VMs · the NSG: 4 to judge ») ; un clic sur lui, quand une carte attend, épingle le NSG ; un NSG inconnu de l'inventaire ou hors de portée garde sa planète | un halo bleu autour du satellite ; les mots seuls ; la planète à côté (avant : écrit par SKY1, jamais décidé) |
+| Le fil d'une carte sur un NSG (SKY13, #1483, 02/12, sur maquette) | **vers le satellite aussi** : il va à ce dont parle la carte, comme le fil d'une carte de groupe va au soleil ; les VM que le NSG couvre gardent le leur (la même carte, AL1c) | vers les VM seules (une carte qui ne nomme aucune VM n'aurait plus de fil) |
 | GUARDRAILS sur un écran plus petit (GRD3, #1432, 01/12, sur maquette) | **compact au repos** : un garde-fou vert, ou une relaxation lue sans rien à répondre, tient sur une ligne (son nom, sa jauge et un nombre, son état) ; un clic dit ce qu'il compte et ce qu'il fait ; une ligne qui n'est plus verte reste ouverte, jamais cachée derrière un clic | chaque ligne toujours ouverte (0.7.1 : les budgets sous un défilement à 1 430 × 1 120) |
 | La santé de Glorfindel (GRD2, #1365, 30/11, sur maquettes) | **au centre du ciel, E1 au repos, E′ au clic** : l'arc du module touché en pointillé dans sa couleur, une pastille orange « ⚠N » sur le cœur ; au clic, l'étiquette du module porte le défaut, sa carte s'ouvre (celle du centre pour deux modules) ; le cœur reste le battement de la watch ; un workspace muet, sur son satellite | un anneau orange (A) ; l'arc seul (B) ; un halo (C) ; une pastille seule (D) ; un bandeau |
 | Un mode demandé à la watch (ACT1, #1377, 30/11, sur maquette) | **B+ : la fenêtre se ferme dès le clic** ; un toast et la tuile (« ⏳ TURNING ON », sa ligne repliée comme son menu) disent que la watch l'applique, puis un toast de résultat ; une demande non appliquée reste écrite sur la tuile, la raison du serveur et son heure, « Review & turn on ▸ » ; une seule demande à la fois par VM ; le mode d'une VM et le mode par défaut de même | A : le bouton qui attend dans la fenêtre ; B : fermer sans rien sur la tuile ; C : un toast seul, le bouton cliquable |
@@ -1200,7 +1202,7 @@ puis l'a voulue comme vue par défaut du grand écran (la ligne « SKY1 » des d
   plus, et la phrase « ⚠ N cards of the watch » au-dessus.
 - **Les backends en satellites**, tirés de leur arc : les sources de journaux (`monitoring_backends`, en rouge un
   injoignable), **les NSG eux-mêmes** (`/api/nsgs` : ceux qui gouvernent une VM, nommés sans leur groupe ; la tuile d'un
-  NSG rattachée par son identifiant), les coffres. Leur taille suit ce
+  NSG rattachée par son identifiant — depuis SKY13, elle est ce satellite, plus une planète), les coffres. Leur taille suit ce
   qu'ils servent ; au-delà de six pour un module, les plus petits se regroupent en un « +N ». Le fil d'une isolation
   ou d'un blocage part du NSG qui gouverne la VM (le premier nommé quand elle en a deux) ; un NSG inconnu (l'inventaire
   pas lu) : le fil part de l'arc de PROTECT.
@@ -1778,6 +1780,40 @@ script refuse de rendre sans police pour l'un d'eux) ; le site et le README mont
 téléphone. Détail : `docs/dagorlad.md`,
 « Les images ». Tests : `tests/unit/test_console_shots_glorfindel.py` ; mutants M9002–M9003 et M9015
 (`scripts/mutants/SITE1.py`).
+
+**Le NSG est son satellite (SKY13, #1483, 02/12).** Jonathan, sur Imladris en 0.7.3, groupé par resource group :
+quatre cartes « NSG changed outside Glorfindel » (la règle `nsg-change-outside-glorfindel`) rangées sur
+nsg-celebrimbor dessinaient le NSG deux fois — son satellite jaune de PROTECT (« 2 VMs · 2 acted ») et une planète
+bleue près du soleil de rg-celebrimbor, qui portait les fils bleus des cartes à juger. Personne ne l'avait décidé :
+SKY1 avait écrit la tuile d'un NSG en planète, rattachée à son satellite. Sur une maquette de captures réelles (un
+prototype dans la console, le jeu d'exemple, aujourd'hui et proposé côte à côte), deux questions, les deux sur la
+recommandation :
+- **Un NSG, un seul corps** (`sat`, `InfraSky.satSelf`) : la page nomme le satellite qu'est la tuile d'un NSG — un NSG
+  de l'inventaire qui gouverne une VM, à portée — ; `InfraSky.bodies` n'en fait ni planète ni étoile, dans les trois
+  vues ; son fil, sa bulle et le focus du clavier vont au satellite (un clic sur une ligne de To judge l'y épingle). Un
+  NSG que l'inventaire ne connaît pas (pas lu, ou qui ne gouverne aucune VM) ou hors de portée garde son corps, comme
+  avant. Un groupe dont la seule autre tuile est le satellite d'un NSG n'a pas de soleil : son corps seul reste (un
+  soleil est un groupe qui a une VM).
+- **Son cœur** (question 1) : le cœur du satellite dit la carte du NSG dans le code de tout corps — bleu un verdict
+  attend, violet une autre carte —, sa couleur de module au calme ; son anneau reste celui de PROTECT. Un « +N » dit
+  celui de ses NSG qui demande le plus. Sa ligne dit ce qui attend sur le NSG lui-même, à part de ses VM : « 2 VMs ·
+  1 acted · the NSG: 4 to judge » (ses cartes à juger comptées comme TO JUDGE et la bulle les comptent — une carte
+  acquittée sans verdict y est, une carte jugée non acquittée non, une carte de posture jamais ; un blocage posé sur le
+  NSG dit « the NSG: 1 blocked », jamais compté parmi les VM sur lesquelles il a agi : l'orange d'un blocage est celui
+  de PROTECT au repos, son cœur ne le dit pas). Écartés : un halo
+  bleu autour (un second cercle, comme l'anneau retiré du soleil), les mots seuls.
+- **Le fil vers le satellite aussi** (question 2) : le fil de DETECT va à ce dont parle la carte, comme celui d'une
+  carte de groupe va au soleil ; les VM que le NSG couvre gardent le leur (la même carte, AL1c). Jamais de fil du
+  satellite vers lui-même : un blocage sur le NSG, sa ligne le dit (« the NSG: 1 blocked »). Écarté : vers les VM seules (une carte dont le NSG
+  ne nomme aucune VM — VM non lues sur Azure — n'aurait plus de fil).
+- **Le clic** : sur un satellite dont le NSG attend quelque chose, il épingle le NSG (sa bulle, sa carte, son Ack),
+  comme le soleil d'un groupe (SKY11) ; un satellite calme ouvre sa carte, comme avant.
+Inchangé : le tableau et sa tuile NSG (#248), To judge, la carte sur chaque VM que le NSG couvre. Limites : la ligne
+du soleil d'un groupe dit toujours « the group: 1 to judge » quel que soit le nombre de ses cartes (SKY11 compte la
+tuile) ; sans groupe, un fil peut passer sur la ligne sous un satellite, comme sous un soleil après SKY11. Mesuré dans
+Chromium à 1 600 × 900 sur le jeu d'exemple, quatre cartes de la règle sur nsg-celebrimbor : un seul nœud, son cœur
+bleu, son fil, sa bulle au clic, dans les trois vues ; aucune erreur JS. Tests : `tests/unit/test_console_sky_nsg.py` ;
+mutants M9056–M9063, M9066 et M9067 (`scripts/mutants/SKY13.py`) ; M7900, M8994 et M8995 réancrés.
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets

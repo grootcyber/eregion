@@ -9,7 +9,8 @@
 // it as it is (tests/unit/test_console_sky.py).
 //
 // A tile, as the page gives it: { key, name, own: 'identity'|'control_plane'|'resource_group'|'', sub, tenant, out,
-//   law, nsg, vault, s: { d, p, a, r } (infra_table.js's summary) }.
+//   law, nsg, vault, sat, s: { d, p, a, r } (infra_table.js's summary) }; `sat`, an NSG's own tile: the satellite it is
+//   (SKY13).
 // A lane (infra_groups.js): { key, label, own, out, tiles: [tiles] }.
 const InfraSky = (() => {
   const G = { W: 1000, H: 920, cx: 500, cy: 460, RG: 72, RB: 172, RA: 372, RS: 336 };
@@ -240,12 +241,21 @@ const InfraSky = (() => {
   // SKY6: a bubble that opens by itself stays a minute (an event that leaves a card to judge or to approve).
   const BUBBLE_MS = 60000;
 
-  // The bodies: a system per lane (its tiles that orbit: a VM, a cluster, an NSG), a lone body per tile of its own
-  // (Entra ID, the control plane, a group) — and, without a grouping, a lone star per tile.
+  // The bodies: a system per lane (its tiles that orbit: a VM, a cluster, an NSG no satellite is — SKY13), a lone body
+  // per tile of its own (Entra ID, the control plane, a group) — and, without a grouping, a lone star per tile.
   // SKY11 (#1435; Jonathan 01/12, on a mockup): grouped by resource group, the group's own tile — a card filed on the
   // group — is its sun, never a second body beside it; without VMs, or grouped otherwise, it keeps its own body.
   function selfOf(lane, mode) {
-    return mode === 'rg' && lane.tiles.some(t => !t.own) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;
+    return mode === 'rg' && lane.tiles.some(t => !t.own && !t.sat) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;
+  }
+  // SKY13 (#1483; Jonathan 02/12, on a mockup): an NSG's own tile — a card filed on the NSG — is its satellite of PROTECT,
+  // never a second body in the sky, in every view; the page names it (`sat`: an NSG of the inventory that governs a VM,
+  // in reach), one it does not know keeps its body. What a satellite says of its own: the tile among those it is that
+  // asks the most (a « +N » holds several), else none.
+  function satSelf(tiles, id, satOfId) {
+    let best = null;
+    for (const t of tiles || []) if (t.sat && satOfId(t.sat) === id && (!best || RANK(t.s || {}) > RANK(best.s || {}))) best = t;
+    return best;
   }
   // SKY11: what waits on tiles, in words — the sun's line and the system's card say the same (the relecture: a card
   // other than a verdict, purple, was left out).
@@ -258,11 +268,11 @@ const InfraSky = (() => {
     const sectorOf = t => (t.tenant ? 'tenant' : t.sub || '?');
     if (mode === 'none' || !lanes) {
       // SKY8: a tile of its own (Entra ID, the control plane) the size it is in a grouped view, and its share as there.
-      for (const t of tiles) out.push({ id: 'star:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: t.own ? 1.5 : 1 });
+      for (const t of tiles.filter(x => !x.sat)) out.push({ id: 'star:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: t.own ? 1.5 : 1 });
       return out;
     }
     for (const l of lanes) {
-      const orbit = l.tiles.filter(t => !t.own);
+      const orbit = l.tiles.filter(t => !t.own && !t.sat);
       const self = selfOf(l, mode);
       for (const t of l.tiles.filter(t => t.own && t !== self)) out.push({ id: 'lone:' + t.key, lone: t.key, planets: [], sector: sectorOf(t), out: !!t.out, w: 1.5 });
       if (orbit.length) out.push({ id: 'sys:' + l.key, label: l.label, lone: null, planets: orbit.map(t => t.key), self: self ? self.key : null,
@@ -442,6 +452,6 @@ const InfraSky = (() => {
     return `path(evenodd, "M0 0H${w}V${h}H0Z M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z")`;
   }
 
-  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf,
+  return { G, ANG, COLOR, SAT_MAX, OMEGA, polar, scaleFor, size, placeCard, sheetRest, SHEET_RESTS, skyFit, skyLists, bubbleAt, BUBBLE_MS, RL, arcR, lineRight, arcClip, bodies, layout, planetAt, satellites, placeSatellites, satOf, satSelf,
            linesOf, RANK, TONE, route, intoSystem, SHIFT, laneOf, toPath, served, lit, selfOf, said };
 })();
