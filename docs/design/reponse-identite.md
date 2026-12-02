@@ -19,7 +19,8 @@
 > principal d'une application inscrite, puis le réactiver ; un verbe lourd, signé par la clé de
 > l'opérateur. L'exécuteur, `identity`, une application native du tenant de test, dans un conteneur à
 > part sur Imladris ; la watch vérifie en lisant l'annuaire du tenant de test. Les huit réponses :
-> §9.10 ; chez un client : §9.11.
+> §9.10 ; chez un client : §9.11. IR1cb (#1492) fige les noms du tenant de test et tranche ses deux
+> réserves : §9.12.
 >
 > **IDI1b écrit (#573, 05/11), rien appliqué** : l'hypothèse 13 est tranchée sur le fournisseur
 > verrouillé — `azuread` 3.10.0 ne sait créer ni une unité restreinte, ni un ensemble d'attributs, ni
@@ -1054,7 +1055,7 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   (`glorfindel/providers/azure/identity_contract.py:83`) comme la portée d'inscription
   (`eregion_core/inscription.py:460`). La portée lit aussi l'abonnement dans
   `AZURE_SUBSCRIPTION_ID` (`inscription.py:84`), et n'admet qu'un banc `celebrimbor` ou
-  `celebrimbor-…` (`_is_known_bench`, `inscription.py:101-102`).
+  `celebrimbor-…` (`_is_known_bench`, dans `eregion_core/inscription.py`).
 - **La coupure du point de jeton n'est pas écrite.** `infra/glorfindel-host/deploy.sh` n'a aucune
   règle `DOCKER-USER` : c'est FS1d, décidé au Q3 de FS1
   ([`file-actions-signee.md`](file-actions-signee.md), « Les décisions de Jonathan (04/11) »).
@@ -1217,8 +1218,9 @@ profond au plus visible :
    variable `AZURE_*` ni `ARM_*` dans son environnement, sa clé montée chez lui seul.
 4. **Deux variables, comparées.** Aujourd'hui, le tenant où agir est `EREGION_TENANT_ID` (§9.1) :
    s'il valait le tenant de test, il ne resterait rien à comparer. IR1cb sépare donc :
-   - le **tenant de test**, sa variable à lui (`EREGION_IDENTITY_TENANT_ID`, nom à figer), et son
-     **abonnement** (`EREGION_IDENTITY_SUBSCRIPTION_ID`), jamais `AZURE_SUBSCRIPTION_ID` ;
+   - le **tenant de test**, sa variable à lui (`EREGION_IDENTITY_TENANT_ID`, figé par IR1cb), son
+     **abonnement** (`EREGION_IDENTITY_SUBSCRIPTION_ID`), jamais `AZURE_SUBSCRIPTION_ID`, et le groupe
+     du workspace d'audit (`EREGION_IDENTITY_RG`) ;
    - le **tenant réel**, sous son nom d'aujourd'hui, `EREGION_TENANT_ID`, qui ne sert qu'à comparer.
    `identity` refuse de démarrer, passif, si l'une des deux est absente ou vide, ou si elles sont
    égales ; et si le `tid` de son jeton n'est pas le tenant de test. Un mutant par refus (égal,
@@ -1292,7 +1294,7 @@ bouton du portail.
 | La liste refusée (`REFUSED_PERMISSIONS`, `REFUSED_ROLES`, `identity_contract.py:97-116`) | IR1b | **gardée** telle quelle. L'injecteur du même tenant tient `RoleManagement.ReadWrite.Directory` : c'est une autre identité, et `identity` ne le tient jamais |
 | `VERB_RIGHTS` (`identity_contract.py:122-128`) | IR1b | **gardé** : désactiver et réactiver un principal demandent `Application.ReadWrite.OwnedBy`. Un droit qui manque retire seulement les verbes qui en ont besoin (`Verdict.allows`, `:170-173`) : sans `User.RevokeSessions.All` ni User Administrator, les verbes sur un utilisateur ne sont jamais permis |
 | `never_target` | IR1a, IDI1 | **gardé**, avec les identités du tenant de test : `identity`, le lecteur de la watch, l'injecteur, le compte de la fenêtre B, chacun par son `id` d'objet, depuis les sorties du module ; et toujours celles du tenant réel |
-| L'inscription d'une application, en deux moitiés (`identity_enrollment`, `eregion_core/inscription.py:566`) | IDI1 | **gardée**, les deux moitiés du §9.3 (Q9.3). Le banc : un nom à lui, que `_is_known_bench` admet, jamais celui du banc du tenant réel (à figer dans IR1cb) |
+| L'inscription d'une application, en deux moitiés (`identity_enrollment`, `eregion_core/inscription.py:566`) | IDI1 | **gardée**, les deux moitiés du §9.3 (Q9.3). Le banc : `dir-tenant`, figé par IR1cb, admis dans la seule portée du tenant de test (`IdentityScope.for_test_tenant`), jamais par `_is_known_bench` ; aucune instance de Celebrimbor ne peut le prendre (§9.12) |
 | La moitié d'ARM, vérifiée au démarrage | nouveau | **ajoutée** (IR1cb). Le contrat d'IR1b ne lit que Graph : un rôle d'écriture d'Azure sur le groupe ou l'abonnement laisserait `identity` écrire les deux moitiés. IR1cb fait une seule lecture, à la portée du groupe, de ses propres attributions de rôle d'Azure (`$filter=assignedTo('<oid>')`) : celles du groupe, de ses ressources et de l'abonnement au-dessus (hypothèse H-l). `identity` reste passif si elle échoue, ou si elle rend autre chose que Log Analytics Reader sur le groupe |
 | La garde d'un utilisateur de test (`user_enrollment`, `inscription.py:688`) | IDI1b | **ne sert pas** : aucun verbe sur un utilisateur |
 | L'unité administrative restreinte, le User Administrator borné, l'ensemble d'attributs | IDI1b | **tombent** pour la 1.0. Le tenant de test borne déjà, et un administrateur d'unité demande une licence P1 (H-e) |
@@ -1397,7 +1399,7 @@ n'y sont nulle part.
 | Lot | Titre | Ce qu'il fait | Taille | Attend | Session |
 |---|---|---|---|---|---|
 | **IR1ca** | La carte du tenant de test, et son plan | Une carte d'une règle `dir_tenant` porte son tenant. Son plan ne lit jamais le Graph du tenant réel pour elle (`agent.py:1140`) : il prend le lecteur du tenant de la carte, et tant qu'il n'y en a pas, il marque « pas lu », jamais inventé (`entra_plan.py`). Pour un identifiant ajouté à une application du tenant de test, le verbe d'`identity` est `entra_disable_principal`, son poids « lourd » dit ; retirer l'identifiant reste une étape de l'humain. `never_target` du tenant de test lu. Les noms neutralisés dans `steps_text` (§6). Tests, mutants | 1,5–2 j | rien | Glorfindel |
-| **IR1cb** | Le contrat et l'inscription, pour le tenant de test | Les variables séparées du verrou 4 (§9.3) ; le refus si elles sont égales, vides ou absentes, un mutant par refus. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, l'abonnement, le groupe du workspace, le nom du banc). La moitié d'ARM vérifiée au démarrage, une seule lecture (H-l). **Deux réserves** : `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, que la watch lit aussi pour `never_target` (`eregion_core/never_target.py:50`, `docker-compose.yml:190`), porte désormais l'application du tenant de test : IR1cb dit ce qu'il porte, et si celle du tenant réel garde un nom à elle ; le nom du banc ne doit pas être pris par une instance de Celebrimbor (`infra/terraform/locals.tf:40`). Faux Graph, faux ARM, tests, mutants | 2 j | rien | Glorfindel |
+| **IR1cb** | Le contrat et l'inscription, pour le tenant de test | Les variables séparées du verrou 4 (§9.3) ; le refus si elles sont égales, vides ou absentes, un mutant par refus. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, l'abonnement, le groupe du workspace, le nom du banc). La moitié d'ARM vérifiée au démarrage, une seule lecture (H-l). **Deux réserves** : `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, que la watch lit aussi pour `never_target` (`eregion_core/never_target.py:50`, `docker-compose.yml:190`), porte désormais l'application du tenant de test : IR1cb dit ce qu'il porte, et si celle du tenant réel garde un nom à elle ; le nom du banc ne doit pas être pris par une instance de Celebrimbor (`infra/terraform/locals.tf:40`). **Tranchées par IR1cb : §9.12.** Faux Graph, faux ARM, tests, mutants | 2 j | rien | Glorfindel |
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker sans point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2). Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
 | **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`ClientCertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
@@ -1564,3 +1566,69 @@ Le banc a deux tenants ; un client n'en a qu'un. Ce qui change :
   (IR1d) : toute écriture d'Entra sous l'identité d'`identity` sans reçu est une carte critique.
   Et, si le client a la licence, l'accès conditionnel des identités de charge de travail, qui
   borne le certificat à l'adresse de son hôte (H-g).
+
+### 9.12 Ce qu'IR1cb a tranché (#1492, 02/12)
+
+Les deux réserves de la ligne IR1cb (§9.7), et les noms qu'il fige. Aucune n'est un choix de produit :
+ce sont des noms et des frontières de configuration, tranchés dans le lot.
+
+**Les noms figés.** Le tenant où `identity` agit : `EREGION_IDENTITY_TENANT_ID`. Le tenant réel :
+`EREGION_TENANT_ID`, son nom d'aujourd'hui, qui ne sert qu'à comparer. L'abonnement du tenant de test :
+`EREGION_IDENTITY_SUBSCRIPTION_ID`. Le groupe du workspace d'audit : `EREGION_IDENTITY_RG` (son nom, le
+dernier segment de la sortie `dir_tenant_workspace_rg_id` ; jamais un nom qui finit par un point, ni qui
+commence par autre chose qu'une lettre, un chiffre ou `_` : ni `.`, ni `..`, ni `(..)`). Son abonnement
+n'est jamais celui d'`AZURE_SUBSCRIPTION_ID`. Une seule lecture, dans le cœur partagé
+(`eregion_core/identity_tenant.py`), que le contrat et la portée d'inscription prennent tous deux. Chaque
+variable absente, vide ou mal écrite, ou les deux tenants égaux : `identity` reste passif, et la raison
+nomme la variable. Jamais de valeur par défaut, jamais le repli sur une autre variable.
+
+**Première réserve : ce que porte `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`.**
+- *Ce qu'on sait.* La variable sert deux lecteurs : le contrat d'`identity` (son application, le `appid`
+  attendu dans son jeton, `identity_contract.py`) et la watch, qui la lit pour `never_target`
+  (`eregion_core/never_target.py:50`, `docker-compose.yml:190`). L'application du tenant réel
+  (`infra/glorfindel-host/identity_executor.tf`) reste éteinte et n'est jamais appliquée pour la 1.0
+  (Q9.6). Un hôte n'a qu'un `identity` : un exécuteur par pouvoir.
+- *Tranché.* **Elle porte l'application d'`identity` dans le tenant où il agit** : celle du tenant de
+  test au banc (la sortie d'`infra/dir-tenant` qu'écrira IR1cc), celle du tenant du client chez un
+  client (§9.11), où il n'y a qu'un tenant. **L'application du tenant réel ne garde pas de nom à elle.**
+  Pourquoi : elle n'existe pas pour la 1.0 ; chez un client, c'est la même variable qui la nomme ; deux
+  noms demanderaient à la watch de lire deux variables pour `never_target`, et à `host_env.py` de dire
+  laquelle est vide à bon droit, pour une identité qui n'existe pas. Dans la liste de la watch, l'`id` du
+  tenant de test se mêle à ceux du tenant réel sans risque : un `id` d'objet est unique, il ne couvre rien
+  d'autre ; et c'est ce qu'IR1ca attend, `identity` étant l'une des identités du tenant de test que
+  `never_target` doit protéger.
+- *Ce qui suit.* La source de la variable, dans `host_env.py` et `host.env.example`, devient la sortie
+  d'`infra/dir-tenant` (IR1cc la nomme, IR1ci l'écrit) ; la ligne `env:EREGION_IDENTITY_EXECUTOR_CLIENT_ID`
+  d'[`identites.md`](identites.md) nourrit aussi `dir-tenant-identity` quand IR1cc la passe à « dépôt ».
+
+**Seconde réserve : un nom de banc qu'aucune instance de Celebrimbor ne prend.**
+- *Ce qu'on sait.* Celebrimbor étiquette `eregion-target=celebrimbor`, ou `celebrimbor-<espace de
+  travail>` pour une instance nommée (`infra/terraform/locals.tf:40`) ; le nom d'un espace de travail de
+  Terraform est libre. Tout nom en `celebrimbor-…` peut donc être pris par une instance. Et
+  `_is_known_bench` (dans `eregion_core/inscription.py`) admet tout `celebrimbor-…` : c'est aussi la garde
+  de la portée d'une VM (`Scope.check`).
+- *Tranché.* **Le banc du tenant de test s'appelle `dir-tenant`**, le nom de son module
+  (`infra/dir-tenant/`). Il est hors de l'espace des noms de Celebrimbor : aucune instance ne peut
+  l'écrire. **`_is_known_bench` ne l'admet pas, et `enrollment` le refuse elle-même** : aucune VM ne s'inscrit jamais sous ce nom. Il n'est
+  admis que dans la portée du tenant de test (`IdentityScope.for_test_tenant`), qui nomme le tenant réel
+  à part : `EREGION_BENCH=dir-tenant` dans une portée du tenant réel est refusé. Le groupe lu par
+  l'inscription est alors celui que sa variable épingle, sans motif `rg-celebrimbor…` et sans défaut ;
+  pour un banc de Celebrimbor, le motif reste.
+- *Ce qui suit.* IR1cc pose `eregion-target=dir-tenant` et `eregion-zone=bench` sur l'application cible
+  et sur le groupe, et l'`id` d'objet de la cible dans `eregion-identities` du groupe.
+
+**La moitié d'ARM, au démarrage** (Q9.3, H-l). Une seule lecture, à la portée du groupe, de ses propres
+attributions de rôle d'Azure (`identity_arm.py`) ; Log Analytics Reader sur le groupe, et rien d'autre
+parmi ce que cette lecture voit (le groupe, ses ressources, l'abonnement au-dessus) : un rôle sur un autre
+groupe de l'abonnement n'y paraît pas, et n'ouvre pas les étiquettes de celui-ci.
+Un autre rôle, la même lecture à une autre portée (l'abonnement, une ressource du groupe), une attribution
+à un autre principal : `beyond_contract`. Une lecture qui échoue, ou qui ne rend rien (elle repose sur Log
+Analytics Reader) : `contract_unreadable`. L'`id` du rôle est celui de la définition intégrée
+d'Azure (`73c42c96-…`), lu dans la doc de Microsoft : à relire en IR1e.
+
+**Ce que le lot ne règle pas : chez un client.** Le verrou 4 refuse deux tenants égaux. Chez un client,
+il n'y a qu'un tenant (§9.11) : `identity` y agit dans le tenant de la watch. Le refus d'égalité vaut
+pour le banc ; chez un client, sa forme est à revoir avec le reste du §9.11, après la 1.0.
+
+Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mutants M9080–M9091 et M9114–M9119
+(`scripts/mutants/IR1cb.py`).
