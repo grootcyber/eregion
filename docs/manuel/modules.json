@@ -3939,6 +3939,19 @@
    "doc": "docs/design/drill-banc.md"
   },
   {
+   "id": "o-drill-reveil-stable",
+   "composant": "orodruin",
+   "poste": "o-executer",
+   "nom": "The weekly drill's scheduled start written in the form Azure keeps of the deployment: its types in Azure's case, no root metadata, so an apply of Orodruin no longer redeploys the Logic App and disarms the drill; the second plan's 'No changes' left to Jonathan's bench; mutants M9227-M9229 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DRL1g"
+   ],
+   "issue": 1520,
+   "doc": "docs/design/drill-banc.md"
+  },
+  {
    "id": "o-drill-home-exec",
    "composant": "orodruin",
    "poste": "o-executer",

@@ -34,6 +34,16 @@ locals {
   autostart_hm = split(":", local.autostart_at[1])
 }
 
+# Le modèle (drill_autostart.json) : le démarrage planifié du drill (docs/design/drill-banc.md §5.1, §11).
+# Une Logic App (Consumption), créée Disabled, dont le seul déclencheur est une Recurrence hebdomadaire en
+# UTC et la seule action démarre la VM d'Orodruin par sa propre identité managée ; activée par
+# make orodruin-drill-arm, désactivée par -disarm et le kill.
+#
+# DRL1g (#1520, §14) : il est écrit dans la forme qu'Azure garde du déploiement, sinon chaque plan voit un
+# écart sur template_content, chaque orodruin-lock le redéploie, et la Logic App revient Disabled (le drill
+# désarmé à chaque apply ; mesuré au banc le 02/12). Les types des parameters et des outputs dans la casse
+# d'Azure (String, Int, Object), et aucune metadata à la racine : le déploiement relu ne la rend pas. Sa
+# description vit ici, dans ce commentaire, et non plus dans le modèle.
 resource "azurerm_resource_group_template_deployment" "drill_autostart" {
   name                = "eregion-orodruin-drill-autostart"
   resource_group_name = azurerm_resource_group.host.name
@@ -78,6 +88,9 @@ resource "azurerm_role_definition" "drill_autostart" {
 
 # À la portée de la VM d'Orodruin seule : compromise, l'identité de la Logic App n'allume qu'Orodruin, dont
 # le minuteur ne joue qu'à son heure, sous son contrat, et seulement armé (le permis du canal).
+# Son principal_id vient de la sortie du déploiement : un plan qui met le déploiement à jour la dit
+# « known after apply », et l'attribution est remplacée (même identité). Le modèle stable (DRL1g), elle ne
+# l'est plus qu'aux applies qui changent vraiment le modèle ou ses paramètres (hypothèse, §6.2).
 resource "azurerm_role_assignment" "drill_autostart" {
   scope              = azurerm_linux_virtual_machine.host.id
   role_definition_id = azurerm_role_definition.drill_autostart.role_definition_resource_id
