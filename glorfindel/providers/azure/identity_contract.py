@@ -55,6 +55,14 @@ ids of the built-in roles below are those of Microsoft's « Microsoft Entra buil
 
 What the owned rule does not see: a principal's Azure roles (RBAC) and its delegated grants
 (``oauth2PermissionGrants``) — as IDI1's enrollment guard, the same limit accepted on the bench.
+
+The test tenant (IR1cb, #1492; docs/design/reponse-identite.md §9.3, the fourth lock): the tenant it
+acts in is ``EREGION_IDENTITY_TENANT_ID``, the real one ``EREGION_TENANT_ID``, compared and never acted
+in; absent, empty, not an object id or equal, either is ``contract_unreadable``, and so is its
+subscription or the audit workspace's group (eregion_core/identity_tenant.py). Its token's ``tid``
+must be the test tenant. And its own Azure roles, one read at that group (identity_arm.py): Log
+Analytics Reader there and nothing else, or it could write the group's tags, the ARM half of an
+enrolment (Q9.3) — anything else is passive.
 """
 from __future__ import annotations
 
@@ -63,6 +71,11 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from eregion_core.identity_tenant import GROUP_ENV as GROUP_ENV
+from eregion_core.identity_tenant import REAL_TENANT_ENV as REAL_TENANT_ENV
+from eregion_core.identity_tenant import SUBSCRIPTION_ENV as SUBSCRIPTION_ENV
+from eregion_core.identity_tenant import TEST_TENANT_ENV, TestTenant
+from eregion_core.identity_tenant import read as read_test_tenant
 from eregion_core.inscription import (
     ELIGIBLE_ROLES_PATH,
     NO_PIM_LICENSE_NOTE,
@@ -73,6 +86,7 @@ from eregion_core.inscription import (
 from eregion_core.never_target import NeverTarget, guid
 from eregion_core.orodruin import APP_DEFAULT_WIDS
 
+from glorfindel.providers.azure import identity_arm
 from glorfindel.providers.azure.graph import SCOPE, GraphReader, Unreadable
 
 ARMED, PASSIVE = "armed", "passive"
@@ -80,8 +94,13 @@ BEYOND = "beyond_contract"
 UNREADABLE = "contract_unreadable"
 
 # The contract's declaration, in the executor's environment (never in the repository).
-TENANT_ENV = "EREGION_TENANT_ID"                         # the bench's tenant (IDI1's name)
-CLIENT_ENV = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"       # its application (client) id
+TENANT_ENV = TEST_TENANT_ENV          # the tenant it acts in: the test tenant (IR1cb), never the real one
+# REAL_TENANT_ENV (EREGION_TENANT_ID, the real tenant: compared), SUBSCRIPTION_ENV, GROUP_ENV: the test
+# tenant's subscription and the audit workspace's group (eregion_core/identity_tenant.py).
+# Its application (client) id, in the tenant it acts in — the test tenant's on the bench, a client's own
+# at a client: one name for the one executor of a host (IR1cb, §9.3). The watch reads it too, for
+# never_target (eregion_core/never_target.py).
+CLIENT_ENV = "EREGION_IDENTITY_EXECUTOR_CLIENT_ID"
 CERTIFICATE_ENV = "EREGION_IDENTITY_EXECUTOR_CERTIFICATE"  # the path of its certificate and key
 UNIT_ENV = "EREGION_BENCH_ADMIN_UNIT_ID"                 # the bench's administrative unit (IDI1b)
 ATTRIBUTE_SET_ENV = "EREGION_IDENTITY_ATTRIBUTE_SET"     # Eregion's attribute set (IDI1b)
@@ -144,11 +163,14 @@ class Passive(RuntimeError):
 @dataclass(frozen=True)
 class Declared:
     """What the executor's environment declares: its tenant, its client, the unit and the
-    attribute set its scoped roles may name ("" when not declared: that role is then beyond)."""
+    attribute set its scoped roles may name ("" when not declared: that role is then beyond), and the
+    test tenant whole — the real one it is compared to, its subscription, the audit workspace's group
+    (IR1cb)."""
     tenant: str
     client: str
     unit: str = ""
     attribute_set: str = ""
+    where: TestTenant | None = None
 
 
 @dataclass(frozen=True)
@@ -180,18 +202,22 @@ def _miss(code: str, detail: str) -> dict:
 def declared(env=None) -> tuple[Declared | None, list[dict]]:
     """The contract's declaration from the environment, or why it cannot be read."""
     env = os.environ if env is None else env
-    tenant, client = guid(env.get(TENANT_ENV)), guid(env.get(CLIENT_ENV))
+    # The test tenant apart from the real one (IR1cb, §9.3): each refused absent, empty, not an id, or
+    # the two equal.
+    where, why = read_test_tenant(env)
+    client = guid(env.get(CLIENT_ENV))
     raw_unit = (env.get(UNIT_ENV) or "").strip()
     raw_set = (env.get(ATTRIBUTE_SET_ENV) or "").strip()
-    missing = [_miss(UNREADABLE, f"{name} is not an object id")
-               for name, value in ((TENANT_ENV, tenant), (CLIENT_ENV, client)) if not value]
+    missing = [_miss(UNREADABLE, w) for w in why]
+    if not client:
+        missing.append(_miss(UNREADABLE, f"{CLIENT_ENV} is not an object id"))
     if raw_unit and not guid(raw_unit):
         missing.append(_miss(UNREADABLE, f"{UNIT_ENV} is not an object id"))
     if raw_set and not _ATTRIBUTE_SET.fullmatch(raw_set):
         missing.append(_miss(UNREADABLE, f"{ATTRIBUTE_SET_ENV} is not an attribute set's name"))
-    if missing:
+    if missing or where is None:
         return None, missing
-    return Declared(tenant, client, guid(raw_unit), raw_set), []
+    return Declared(where.tenant, client, guid(raw_unit), raw_set, where), []
 
 
 # ── What it holds, judged — each returns (what is beyond, what is held) ─────────────────────────
@@ -413,9 +439,10 @@ def read(reader, oid: str, deadline: float | None = None) -> dict:
             "privileges": privileges, "notes": tuple(sorted(notes))}
 
 
-def assess(claims: dict, reader, *, env=None, never: NeverTarget | None = None) -> Verdict:
+def assess(claims: dict, reader, *, env=None, never: NeverTarget | None = None, arm=None) -> Verdict:
     """The verdict from its token's claims and what ``reader`` gives (the executor's Graph, or a
-    fake one). Fail closed: anything not read leaves it passive."""
+    fake one), and its Azure roles at the audit workspace's group that ``arm`` gives (its ARM, or a
+    fake one; none: not read). Fail closed: anything not read leaves it passive."""
     decl, missing = declared(env)
     if decl is None:
         return Verdict(PASSIVE, tuple(missing))
@@ -430,10 +457,14 @@ def assess(claims: dict, reader, *, env=None, never: NeverTarget | None = None) 
     m, assigned = assess_permissions(got["assignments"], got["resources"])
     r, roles = assess_roles(got["active"], got["eligible"], decl)
     o = assess_owned(got["owned"], decl, oid, never or NeverTarget.from_env(env), got["privileges"])
-    missing += m + r + assess_member_of(got["member_of"]) + o
+    # The ARM half (IR1cb, Q9.3): its Azure roles at the audit workspace's group, one read.
+    a, azure = identity_arm.check(arm, decl.where, oid) if arm is not None else \
+        ([_miss(UNREADABLE, "its Azure roles not read: no reader of ARM")], set())
+    missing += m + r + assess_member_of(got["member_of"]) + o + a
     # A right is held when both its token and its assignments say so: one of them alone, the
     # token is older than the assignment, or the other way round.
     held = (token_held & assigned) | roles
+    held |= azure
     return Verdict(PASSIVE if missing else ARMED, tuple(missing), frozenset(held), got["notes"])
 
 
@@ -448,8 +479,9 @@ def executor_credential(env=None):
     return CertificateCredential(decl.tenant, decl.client, certificate_path=path)
 
 
-def check(*, env=None, credential=None, reader=None, never: NeverTarget | None = None) -> Verdict:
-    """The contract, read now: its token and its rights. Nothing written; any failure is passive."""
+def check(*, env=None, credential=None, reader=None, never: NeverTarget | None = None, arm=None) -> Verdict:
+    """The contract, read now: its token, its rights in Graph, its roles in ARM. Nothing written; any
+    failure is passive."""
     decl, missing = declared(env)
     if decl is None:
         return Verdict(PASSIVE, tuple(missing))
@@ -459,7 +491,7 @@ def check(*, env=None, credential=None, reader=None, never: NeverTarget | None =
     except Exception as e:
         return Verdict(PASSIVE, (_miss(UNREADABLE, f"its token not had: {type(e).__name__}: {e}"),))
     return assess(claims, reader if reader is not None else GraphReader(credential=credential),
-                  env=env, never=never)
+                  env=env, never=never, arm=arm if arm is not None else identity_arm.ArmReader(credential))
 
 
 def start(**kw) -> Verdict:
