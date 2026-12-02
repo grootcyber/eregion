@@ -1231,7 +1231,7 @@ profond au plus visible :
 qui le point de jeton répond, et dont le conteneur porte l'identité de la watch et ses variables
 `AZURE_*` : c'est voulu, la watch lit le tenant réel par l'identité managée de la VM. Le verrou 2
 (aucun point de jeton) et la moitié « rien d'autre de monté » du verrou 3 ne valent donc pas pour
-lui. Il garde la moitié du code : il ne prend que son certificat (`ClientCertificateCredential`,
+lui. Il garde la moitié du code : il ne prend que son certificat (`CertificateCredential`,
 jamais `DefaultAzureCredential`, ni une variable `AZURE_*`). Il compare ses deux tenants (verrou
 4), et ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul (IR1cg). Ce
 qu'il risque est borné par son droit : une lecture d'un annuaire jetable.
@@ -1405,7 +1405,7 @@ n'y sont nulle part.
 | **IR1cb** | Le contrat et l'inscription, pour le tenant de test | Les variables séparées du verrou 4 (§9.3) ; le refus si elles sont égales, vides ou absentes, un mutant par refus. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, l'abonnement, le groupe du workspace, le nom du banc). La moitié d'ARM vérifiée au démarrage, une seule lecture (H-l). **Deux réserves** : `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, que la watch lit aussi pour `never_target` (`eregion_core/never_target.py:50`, `docker-compose.yml:190`), porte désormais l'application du tenant de test : IR1cb dit ce qu'il porte, et si celle du tenant réel garde un nom à elle ; le nom du banc ne doit pas être pris par une instance de Celebrimbor (`infra/terraform/locals.tf:40`). **Tranchées par IR1cb : §9.12.** Faux Graph, faux ARM, tests, mutants | 2 j | rien | Glorfindel |
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker `notoken`, déclaré pour être coupé du point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2) ; la coupure elle-même, la règle `DOCKER-USER` de l'hôte, vient d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, une sonde et une garde d'entrée refusent de démarrer `identity`. Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
-| **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`ClientCertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
+| **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`CertificateCredential` d'`azure.identity`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
 | **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, nom à figer). La commande du poste (`make identity-act`, le nom du §3.2, à figer) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
 | **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte, avec le poids du verbe. L'interrupteur (Q9.5). Le bot refuse toute demande d'identité. Tests, mutants | 2 j | IR1ca | Glorfindel |
 | **IR1ce** | La console : la demande, l'attente de l'opérateur, le reçu, le retour | Un clic sur la proposition dépose la demande. La carte dit l'état, lu dans les reçus et les signatures : demandée, en attente de l'opérateur (avec la commande exacte à taper), refusée et pourquoi, faite, vérifiée. Le bouton du retour, un clic. Discord montre, n'agit pas. Rien du dehors écrit brut (#254) | 1,5–2 j | IR1cd, IR1ch | Console |
@@ -1771,10 +1771,15 @@ un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`
 Le lecteur de la watch (§9.3, Q9.7), écrit dans `glorfindel/providers/azure/dir_reader.py`. Aucun choix de
 produit : des noms, et ce que « Application.Read.All seul » veut dire dans un jeton.
 
-- **Le nom de la classe.** Le §9.3 et le §9.7 disent `ClientCertificateCredential`, le nom des SDK d'autres
-  langages ; celui d'`azure.identity`, en Python, est `CertificateCredential` (`identity_contract.py`, IR1b,
-  le prend déjà). Le lecteur le prend, avec le tenant de test, son client id et le chemin de son
-  certificat ; jamais `DefaultAzureCredential`, jamais une variable `AZURE_*`.
+- **Le nom de la classe.** `CertificateCredential` d'`azure.identity` (le §9.3 et le §9.7 le nomment
+  désormais ainsi ; `ClientCertificateCredential` est le nom des SDK d'autres langages, et
+  `identity_contract.py`, IR1b, le prend déjà). Le lecteur le prend avec le tenant de test, son client id
+  et le chemin de son certificat ; jamais `DefaultAzureCredential`.
+- **Ce que le SDK lit encore de l'environnement** (azure-identity 1.26, `MsalCredential`, lu dans son
+  code) : l'autorité, prise dans `AZURE_AUTHORITY_HOST` quand aucune n'est donnée — le lecteur l'épingle à
+  celle du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; un service de jetons
+  régional, pris dans `AZURE_REGIONAL_AUTHORITY_NAME`, sans argument pour le défaire — posée, le lecteur ne
+  demande aucun jeton, et le dit.
 - **Le tenant de la carte.** `dir_tenant` (`graph.TEST_TENANT`, le backend dédié d'IR1ca) et lui seul :
   `graph.reader_for` rend le lecteur du tenant de test pour lui, celui de la watch pour « », aucun pour un
   autre nom.
@@ -1782,16 +1787,24 @@ produit : des noms, et ce que « Application.Read.All seul » veut dire dans un 
   `EREGION_DIR_READER_CERTIFICATE` (défaut `/root/.eregion/dir-reader/reader.pem`, le chemin que le compose
   monte), et les deux tenants, lus par `identity_tenant.tenants` (IR1cb : les mêmes refus, sans
   l'abonnement ni le groupe, que le lecteur ne lit pas). Non configuré : il ne lit rien, la raison dite.
-- **Son jeton, relu avant chaque lecture.** Celui d'une application (sans `scp`), du tenant de test (`tid`),
-  du lecteur (`appid`, ou `azp` en v2), dont `roles` ne porte qu'`Application.Read.All`, et dont `wids` ne
+- **Son jeton, relu avant chaque lecture**, chaque page d'une liste comprise : jamais une décision gardée
+  d'un GET à l'autre. Celui d'une application (aucun `scp`, même vide), du tenant de test (`tid`), du
+  lecteur (un seul client id : `appid` en v1, `azp` en v2, celui que sa version nomme ; deux qui diffèrent,
+  refusé), dont `roles` ne porte qu'`Application.Read.All`, et dont `wids` ne
   porte aucun rôle d'annuaire hors celui que toute application porte (`APP_DEFAULT_WIDS`, mesuré par
   IDI1s). Sinon : « unreadable », la raison dite. À mesurer en IR1e : la forme du jeton d'application de
   Graph (`appid`, `roles`, `wids`), comme pour `identity` (H-m).
-- **La pagination.** Le lecteur reprend `GraphReader.list`, et la règle de PGN1 (#1501), pas encore
-  fusionné : un `@odata.nextLink` absent, `null` ou `""` finit la liste, un texte est la page suivante,
-  toute autre valeur (une liste, `false`, `0`) rend la lecture illisible, jamais « la fin »
-  (`TenantReader._get`). Sans mutant à lui : une fois PGN1 fusionné, `GraphReader.list` la tient
-  (`eregion_core/next_link.py`) et cette garde redit la sienne ; elle peut alors partir.
+- **La pagination.** Le lecteur reprend `GraphReader.list`, et avec elle la fin d'une liste de PGN1 (#1501,
+  `eregion_core/next_link.py`) : un `@odata.nextLink` absent, `null` ou `""` finit la liste ; toute autre
+  valeur qui n'est pas un texte rend la lecture illisible, jamais « la fin ».
+- **Le principal disparu, sur le tenant de test.** Verify y vérifie l'acte : « held » sur `accountEnabled:
+  false` relu, rien de moins. Un 404 y est « unreadable », la raison dite : un principal supprimé se
+  restaure 30 jours (comme une application et ses identifiants, que `_federated_gone` lit déjà ainsi), et il
+  revient actif. Sur le tenant de la watch, la lecture d'IR1a reste : un objet disparu y est « held ».
+- **La carte écrite avant IR1ca.** Son plan ne dit pas son tenant, et rien d'autre sur elle ne le dit : le
+  backend de sa règle aujourd'hui n'est pas celui qu'elle avait (une règle passée d'un workspace à l'autre
+  sous le même nom). Verify ne lit Graph pour elle dans aucun tenant : « unreadable », la raison dite.
+  `dedicated_backends.tenant_of_rule`, qui la devinait, est retiré.
 
 Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
-les mutants M9197–M9208 (`scripts/mutants/IR1cg.py`).
+les mutants M9197–M9208 et M9238–M9243 (`scripts/mutants/IR1cg.py`).

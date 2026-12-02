@@ -1333,7 +1333,7 @@ briques:
   - id: g-identite-lecteur-annuaire
     composant: glorfindel
     poste: g-agir
-    nom: "The watch reads the test tenant's directory with its reader's certificate, and with it alone: a card of the test tenant planned and checked there, accountEnabled read again by Verify, held or not held; never the watch's identity nor its Azure variables; its token refused unless of the test tenant, of the reader, with the one read right and nothing else; not configured, it reads nothing and says why; mutants M9197-M9208 caught"
+    nom: "The watch reads the test tenant's directory with its reader's certificate, and with it alone: a card of the test tenant planned and checked there, accountEnabled read again by Verify, held or not held; never the watch's identity nor its Azure variables; its token refused unless of the test tenant, of the reader, with the one read right and nothing else; not configured, it reads nothing and says why; a card that does not say its tenant read in none; mutants M9197-M9208, M9238-M9243 caught"
     etat: main
     release: "0.7"
     lots: [IR1cg]

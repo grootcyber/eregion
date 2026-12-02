@@ -3653,9 +3653,9 @@ une étape de l'humain. Sans `EREGION_DIR_TENANT_NEVER_TARGET` dans l'environnem
 `identity`, le lecteur et l'injecteur, l'`id` d'objet de l'application, son client id et l'`id` d'objet
 de son principal ; pour le compte de la fenêtre B, son `id` d'objet —, chaque étape est celle de
 l'humain, la raison dite. La fenêtre B et le poids sont dits dans les étapes (la TUI,
-`glorfindel pending`), dans Discord et dans la console. Une carte écrite avant IR1ca, dont la règle n'est
-plus interrogée par la watch, n'est relue dans aucun Graph par « Verify » (« unreadable »). Rien ne part
-seul.
+`glorfindel pending`), dans Discord et dans la console. Une carte écrite avant IR1ca (son plan ne dit pas
+son tenant) n'est relue dans aucun Graph par « Verify » (« unreadable », IR1cg) : rien sur elle ne dit le
+tenant où elle a été lue, et le backend de sa règle aujourd'hui n'en est pas la preuve. Rien ne part seul.
 
 **Le lecteur de l'annuaire du tenant de test (IR1cg, #1509).** Lighthouse donne à la watch les
 `AuditLogs` du tenant de test, jamais son Graph (H-a). La watch le lit avec le certificat de son lecteur,
@@ -3663,21 +3663,29 @@ une application du tenant de test qui ne tient qu'`Application.Read.All`
 (`glorfindel/providers/azure/dir_reader.py`), et **avec lui seul** : une carte de `dir_tenant`, jamais
 avec l'identité de la watch ; une carte de la watch, ou de tout autre tenant, jamais avec lui. Il sert au
 plan (l'application, son principal, `accountEnabled`) et à « Verify », qui relit `accountEnabled` après
-l'acte : « held » une fois le principal désactivé, « not held » tant qu'il est actif.
+l'acte : « held » une fois `accountEnabled: false` relu, « not held » tant qu'il vaut `true`. Un principal
+disparu du tenant de test (un 404) n'est pas l'acte vérifié : « unreadable », la raison dite — un principal
+supprimé se restaure 30 jours, actif. (Sur le tenant de la watch, Verify garde la lecture d'IR1a : un objet
+disparu y est « held ».)
 
-| Variable (environnement de la watch) | Ce qu'elle nomme |
-|---|---|
-| `EREGION_DIR_READER_CLIENT_ID` | le client id de l'application du lecteur, dans le tenant de test (sortie `dir_tenant_watch_reader_client_id` d'`infra/dir-tenant`, IR1cc) |
-| `EREGION_DIR_READER_CERTIFICATE` | sa clé et son certificat ; par défaut `/root/.eregion/dir-reader/reader.pem`, que le compose monte en lecture seule (IR1ci) |
-| `EREGION_IDENTITY_TENANT_ID` | le tenant de test, le seul qu'il lit |
-| `EREGION_TENANT_ID` | le tenant réel, comparé, jamais lu avec ce certificat |
+| Variable (environnement de la watch) | Obligatoire | Ce qu'elle nomme |
+|---|---|---|
+| `EREGION_DIR_READER_CLIENT_ID` | oui, un `id` | le client id de l'application du lecteur, dans le tenant de test. Sa source : la sortie d'`infra/dir-tenant` qu'**IR1cc** écrit (nommée `dir_tenant_watch_reader_client_id` par le geste 5 ; elle n'existe pas tant qu'IR1cc n'est pas fusionné) |
+| `EREGION_IDENTITY_TENANT_ID` | oui, un `id` | le tenant de test, le seul qu'il lit |
+| `EREGION_TENANT_ID` | oui, un `id`, différent du précédent | le tenant réel, comparé, jamais lu avec ce certificat |
+| `EREGION_DIR_READER_CERTIFICATE` | non | le fichier de sa clé et de son certificat. Absente ou vide : `/root/.eregion/dir-reader/reader.pem`, que le compose monte en lecture seule (IR1ci) ; le lecteur lit alors ce fichier s'il existe |
 
 **Ce qu'il refuse, et ce qu'il dit.** Il ne prend que son certificat (`CertificateCredential`), jamais
-`DefaultAzureCredential` ni une variable `AZURE_*`. Une variable absente, vide ou qui n'est pas un `id`,
-les deux tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme
-« Verify » disent pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la
-watch à sa place. **Son jeton est relu avant chaque lecture** : celui d'une application (sans `scp`), du
-tenant de test (`tid`), du lecteur (`appid`, `azp`), qui porte `Application.Read.All` et rien d'autre
+`DefaultAzureCredential` ; son tenant, son client id et son certificat ne viennent que de ses variables.
+Ce que le SDK lit encore de l'environnement : l'autorité (`AZURE_AUTHORITY_HOST`), **épinglée** ici à celle
+du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; et un service de jetons
+régional (`AZURE_REGIONAL_AUTHORITY_NAME`), que le SDK lit sans argument pour le défaire : posée, le lecteur
+ne demande aucun jeton, et le dit. Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
+tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme « Verify » disent
+pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la watch à sa place.
+**Son jeton est relu avant chaque lecture**, chaque page d'une liste comprise : celui d'une application
+(aucun `scp`, même vide), du tenant de test (`tid`), du lecteur (un seul client id : `appid` dans un jeton
+v1, `azp` dans un v2 ; deux qui diffèrent, refusé), qui porte `Application.Read.All` et rien d'autre
 (`roles`), sans rôle d'annuaire (`wids`, hors celui que toute application porte) ; sinon la lecture est
 « unreadable » (« the test tenant's reader refused: … »), jamais « held ». Un droit de plus donné à
 l'application du lecteur (une écriture, `Directory.Read.All`) l'arrête donc net : on le retire, pas le
