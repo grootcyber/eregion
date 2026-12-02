@@ -23,6 +23,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import azure.identity
 import pytest
 
 from eregion_core import never_target
@@ -45,6 +46,7 @@ OPERATOR = "00000000-0000-0000-0000-0000000000b9"
 KEY = "00000000-0000-0000-0000-000000000001"
 GLOBAL_READER = "f2ef992c-3afb-46b9-b7cf-a126ee74c451"  # a directory role's template id (Microsoft's)
 READ = dir_reader.READ_RIGHT
+SDK_CERTIFICATE_CREDENTIAL = azure.identity.CertificateCredential      # the SDK's own, before the fixture fakes it
 
 
 def _jwt(claims: dict) -> str:
@@ -228,6 +230,53 @@ def test_verify_reads_account_enabled_again_on_the_test_tenant(real_graph, test_
     assert card["identity_checks"][-1]["verdict"] == verdict
 
 
+def test_verify_of_a_principal_gone_from_the_test_tenant_is_unreadable_never_held(real_graph, test_tenant):
+    """Codex's review: on the test tenant, Verify checks the act — `accountEnabled: false` read. A principal
+    gone (a 404) is not that: « unreadable », why said; the card is not held on it, whatever the rest."""
+    from glorfindel.identity_checks import run_requested
+    from glorfindel.providers.azure.entra_check import GONE_NOT_DISABLED
+    _card()
+    del test_tenant.fake.sps[SP]
+    test_tenant.fake.apps[APP]["passwordCredentials"] = []    # the secret removed: held
+    (out,) = run_requested(real_graph)
+    first = out["items"][0]
+    assert (first["state"], first["why"]) == ("unreadable", GONE_NOT_DISABLED)
+    assert out["verdict"] == "unreadable" and real_graph.calls == []
+
+
+def test_on_the_watchs_own_tenant_a_principal_gone_is_still_held():
+    """The real tenant's Verify keeps IR1a's reading: an object gone from Graph is « held »."""
+    from glorfindel.providers.azure import entra_check
+    check = {"kind": "disabled", "collection": "servicePrincipals", "id": SP}
+    assert entra_check.check_item(check, FakeGraph())["state"] == "held"
+    assert entra_check.check_item(check, FakeGraph(), tenant="dir_tenant")["state"] == "unreadable"
+
+
+@pytest.mark.parametrize("rule", ["entra-credential-added", "entra-credential-added-dir-tenant", "gone"])
+def test_a_card_written_before_ir1ca_is_read_by_no_reader_whatever_its_rule_now(monkeypatch, real_graph, rule):
+    """Codex's review (blocking): a card whose plan says no tenant was read in a tenant nothing on it names; its
+    rule may have moved backend since, under the same name (the watch's to the test tenant's, or back).
+    Neither reader is asked for it: « unreadable »."""
+    from glorfindel import agent, escalations
+    from glorfindel.identity_checks import LEGACY_UNKNOWN, run_requested
+
+    def never():
+        raise AssertionError("the test tenant's reader asked for a card that does not say its tenant")
+    monkeypatch.setattr(graph, "test_tenant_reader", never)
+    plan = {"items": [{"n": 1, "what": "disable", "verifiable": True,
+                       "check": {"kind": "disabled", "collection": "servicePrincipals", "id": SP}}]}
+    state = {"signal": {"signal_id": "s-9", "resource_id": "entra:application:" + APP, "severity": "high",
+                        "ttp": "T1098.001", "context": {"plane": "identity", "rule_name": rule}},
+             "escalate": True, "escalation_reason": "r", "action": "", "identity_plan": plan,
+             "suggested_steps": [], "dry_run": False, "outcome": None, "held_by": "identity"}
+    agent.escalate_to_human(state)
+    (card,) = escalations.pending()
+    escalations.request_identity_check(card["id"])
+    (out,) = run_requested(real_graph)
+    assert out["verdict"] == "unreadable" and LEGACY_UNKNOWN in out["items"][0]["why"]
+    assert real_graph.calls == []
+
+
 def test_a_card_of_the_watchs_own_tenant_is_never_read_with_the_test_tenants_reader(monkeypatch, real_graph):
     def never():
         raise AssertionError("the test tenant's reader asked for a card of the watch's own tenant")
@@ -269,6 +318,61 @@ def test_its_certificate_alone_never_the_default_chain_nor_azure_variables(monke
     r._session = _Session(_test_graph())
     assert r.get(f"/servicePrincipals/{SP}")["accountEnabled"] is True
     assert [(t, c, p) for t, c, p, _ in _Cert.made] == [(TENANT, CLIENT, env[dir_reader.CERTIFICATE_ENV])]
+    assert _Cert.made[0][3] == {"authority": dir_reader.AUTHORITY}
+
+
+def _self_signed(path: Path) -> None:
+    """A throwaway key and certificate, drawn here: never a real one."""
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "placeholder")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256()))
+    path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.NoEncryption()) + cert.public_bytes(serialization.Encoding.PEM))
+
+
+def test_the_watchs_authority_host_never_moves_the_readers_token_request(monkeypatch, tmp_path):
+    """Codex's review: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is given. The
+    SDK's own class, built as the reader builds it, keeps the public cloud's — no network: only built."""
+    monkeypatch.setenv("AZURE_AUTHORITY_HOST", "login.chinacloudapi.cn")
+    monkeypatch.delenv(dir_reader.REGIONAL_ENV, raising=False)
+    pem = tmp_path / "drawn.pem"
+    _self_signed(pem)
+    built = []
+
+    def sdk(*a, **kw):
+        built.append(SDK_CERTIFICATE_CREDENTIAL(*a, **kw))
+        return _Cert(*a, **kw)
+    monkeypatch.setattr(azure.identity, "CertificateCredential", sdk)
+    r = dir_reader.reader(_env(tmp_path, **{dir_reader.CERTIFICATE_ENV: str(pem)}))
+    r._session = _Session(_test_graph())
+    assert r.get(f"/servicePrincipals/{SP}")["id"] == SP
+    assert built[0]._authority == "https://" + dir_reader.AUTHORITY
+    # the SDK's default, for the record: the variable would have moved it
+    assert SDK_CERTIFICATE_CREDENTIAL(TENANT, CLIENT, certificate_path=str(pem))._authority == \
+        "https://login.chinacloudapi.cn"
+
+
+@pytest.mark.parametrize("value", ["westus", "tryautodetect"])
+def test_a_regional_token_service_named_in_the_environment_is_refused(monkeypatch, tmp_path, value):
+    """azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME itself, with no argument to override it: set, the
+    reader asks for no token at all, and says why."""
+    monkeypatch.setenv(dir_reader.REGIONAL_ENV, value)
+    r = dir_reader.reader(_env(tmp_path))
+    session = _Session(_test_graph())
+    r._session = session
+    with pytest.raises(Unreadable) as exc:
+        r.get(f"/servicePrincipals/{SP}")
+    assert exc.value.kind == "right" and dir_reader.REGIONAL_ENV in str(exc.value)
+    assert _Cert.made == [] and session.calls == []
 
 
 def test_the_certificate_path_by_default_is_the_one_the_compose_mounts(monkeypatch, tmp_path):
@@ -294,6 +398,11 @@ REFUSED_TOKENS = {
     "another application": ({"appid": OTHER}, "another application than the reader"),
     "another application (v2)": ({"appid": None, "azp": OTHER}, "another application than the reader"),
     "a user's token": ({"scp": "Application.Read.All"}, "a user's token"),
+    "an empty scope": ({"scp": ""}, "a user's token"),
+    "no client id": ({"appid": None}, "no single client id"),
+    "two client ids that differ": ({"azp": OTHER}, "no single client id"),
+    "a v2 token naming its client in appid only": ({"ver": "2.0"}, "no single client id"),
+    "a v1 token naming its client in azp only": ({"ver": "1.0", "appid": None, "azp": CLIENT}, "no single client id"),
     "a write right beside": ({"roles": [READ, "Application.ReadWrite.All"]}, "more than Application.Read.All"),
     "a wider read": ({"roles": [READ, "Directory.Read.All"]}, "more than Application.Read.All"),
     "a write right alone": ({"roles": ["Application.ReadWrite.OwnedBy"]}, "more than Application.Read.All"),
@@ -327,10 +436,66 @@ def test_a_token_with_the_default_directory_role_of_every_application_is_the_rea
     assert r.get(f"/servicePrincipals/{SP}")["id"] == SP
 
 
+@pytest.mark.parametrize("claims", [{"ver": "1.0", "appid": CLIENT}, {"ver": "2.0", "azp": CLIENT, "appid": None},
+                                    {"appid": CLIENT, "azp": CLIENT}],
+                         ids=["v1, appid", "v2, azp alone", "both, the same"])
+def test_a_token_naming_the_reader_once_by_its_versions_claim_is_the_readers(tmp_path, claims):
+    _Cert.claims = claims
+    r = dir_reader.reader(_env(tmp_path))
+    r._session = _Session(_test_graph())
+    assert r.get(f"/servicePrincipals/{SP}")["id"] == SP
+
+
+@pytest.mark.parametrize("tenant, client", [("", CLIENT), (TENANT, ""), ("", "")])
+def test_no_token_is_the_readers_without_its_tenant_and_its_client(tenant, client):
+    """Claims with neither `tid` nor a client id never match an unset tenant or client."""
+    assert "not set" in dir_reader.refusal({"roles": [READ]}, tenant, client)
+
+
 def test_a_refused_rights_name_is_said_only_as_a_permissions_name():
     why = dir_reader.refusal({"tid": TENANT, "appid": CLIENT, "roles": [READ, "x`; rm -rf /", "A.B"]},
                              TENANT, CLIENT)
     assert "A.B" in why and "`" not in why and "1 other(s)" in why
+    many = [f"Right{i}.Read.All" for i in range(8)]
+    why = dir_reader.refusal({"tid": TENANT, "appid": CLIENT, "roles": [READ, *many, "x`"]}, TENANT, CLIENT)
+    assert why.count("Right") == 5 and "4 other(s)" in why       # 3 names cut, 1 never said: all counted
+
+
+class _Seq:
+    """One credential whose tokens follow each other: the first the reader's, the next another tenant's."""
+
+    def __init__(self, *claims):
+        self.claims, self.asked = list(claims), 0
+
+    def get_token(self, *scopes):
+        self.asked += 1
+        c = self.claims.pop(0) if len(self.claims) > 1 else self.claims[0]
+        return SimpleNamespace(token=_jwt(c))
+
+
+def test_every_get_judges_its_token_again_a_second_page_included(tmp_path):
+    """Codex's review: the token is judged at each GET, never remembered — a list whose second page would
+    go with a token of another tenant stops there, « unreadable », the second page never asked for."""
+    good = {"tid": TENANT, "appid": CLIENT, "roles": [READ]}
+    fake = _test_graph()
+    fake.fics[APP] = [{"id": KEY}]
+
+    class _Two(_Session):
+        def get(self, url, headers=None, params=None, timeout=None, allow_redirects=True):
+            if url.endswith("/page2"):
+                self.calls.append(("/page2", (headers or {}).get("Authorization", "")))
+                return _Resp(200, {"value": [{"id": OTHER}]})
+            r = super().get(url, headers, params, timeout, allow_redirects)
+            r._body = {**r._body, "@odata.nextLink": f"{GRAPH}/page2"}
+            return r
+    cred = _Seq(good, {**good, "tid": REAL})
+    r = dir_reader.TenantReader(TENANT, CLIENT, "/unused.pem", credential=cred, session=_Two(fake))
+    with pytest.raises(Unreadable) as exc:
+        r.list(f"/applications/{APP}/federatedIdentityCredentials")
+    assert "another tenant than the test tenant" in str(exc.value) and cred.asked == 2
+    assert [p for p, _ in r._session.calls] == [f"/applications/{APP}/federatedIdentityCredentials"]
+    both = dir_reader.TenantReader(TENANT, CLIENT, "/unused.pem", credential=_Seq(good), session=_Two(fake))
+    assert both.list(f"/applications/{APP}/federatedIdentityCredentials") == [{"id": KEY}, {"id": OTHER}]
 
 
 @pytest.mark.parametrize("case", ["another tenant (the real one)", "a write right beside", "a directory role"])
@@ -400,7 +565,7 @@ def test_the_reader_writes_nothing():
 
 @pytest.mark.parametrize("link", [[], False, 0, {}, True, 1])
 def test_a_page_whose_next_link_is_no_address_is_a_list_not_read_whole(tmp_path, link):
-    """PGN1's rule (#1501), in the reader until `GraphReader.list` reads it from eregion_core/next_link.py:
+    """PGN1's rule (#1501, eregion_core/next_link.py), which `GraphReader.list` holds for the test tenant's reader too:
     a federated credential's absence in a first page is never read « gone » when the list may go on."""
     from glorfindel.providers.azure import entra_check
     fake = _test_graph()

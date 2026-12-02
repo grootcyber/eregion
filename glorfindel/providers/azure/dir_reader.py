@@ -17,11 +17,20 @@ its « Verify » (`accountEnabled` read again after the act: « held » or « no
 Its locks (§9.3): the tenant boundary (1, Microsoft's: H-b), the two tenants compared (4: absent, empty,
 not an object id, or equal — refused, `identity_tenant.tenants`), and half of the third: it takes its
 certificate alone (`CertificateCredential` of azure.identity — the `ClientCertificateCredential` of other
-languages' SDKs), never `DefaultAzureCredential` nor an `AZURE_*` variable. Not the second: it lives in
-the watch, which the VM's token point answers, by design.
+languages' SDKs), never `DefaultAzureCredential`. Not the second: it lives in the watch, which the VM's
+token point answers, by design.
 
-**Its token, checked at every read** (`refusal`), before any call to Graph: an application's token (no
-`scp`), of the test tenant (`tid`), of the reader's application (`appid`, `azp`), carrying
+**What of the environment the SDK still reads, and what is done with it** (azure-identity 1.26,
+`MsalCredential`): the authority, from `AZURE_AUTHORITY_HOST` when none is given — pinned here to the
+public cloud's (`AUTHORITY`), the one `graph.microsoft.com` trusts, so the watch's environment cannot send
+the token's request to another cloud; a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME`, read
+by the SDK with no argument to override it — set, the reader refuses to ask for a token at all (`right`,
+why said). Its tenant, its client id and its certificate come from its own variables only.
+
+**Its token, checked at every read** (`refusal`), before any call to Graph — every page of a list too, each
+GET asks for the token again and judges it: an application's token (no `scp`, even empty), of the test
+tenant (`tid`), of the reader's application (one client id: `appid` in a v1 token, `azp` in a v2 one, two
+that differ refused), carrying
 `Application.Read.All` and nothing else (`roles`; H-m: enough to read an application, its principal and
 `accountEnabled`, no write), and no directory role beyond the defaults every application has (`wids`).
 Anything else — another tenant, another application, a right wider than reading, a user's token — and
@@ -32,8 +41,8 @@ What is not configured — a variable absent, empty or not an id, the tenants eq
 gives no reader: `NoGraph`, each reason said. Never a fallback on the watch's reader.
 
 A new credential for each reader (a card's plan, one Verify): its token is asked for each time, a card of
-the test tenant is rare. Paged lists are `GraphReader.list`'s, a page whose next link is no address
-refused (PGN1's rule, `TenantReader._get`).
+the test tenant is rare. Paged lists are `GraphReader.list`'s, with PGN1's end of a list
+(`eregion_core/next_link.py`): a page whose next link is no address is a list not read whole.
 """
 from __future__ import annotations
 
@@ -50,28 +59,46 @@ from glorfindel.providers.azure.graph import SCOPE, GraphReader, NoGraph, Unread
 CLIENT_ENV = "EREGION_DIR_READER_CLIENT_ID"
 CERTIFICATE_ENV = "EREGION_DIR_READER_CERTIFICATE"
 CERTIFICATE_DEFAULT = "/root/.eregion/dir-reader/reader.pem"    # docker-compose.yml, IR1ci
-NEXT_LINK = "@odata.nextLink"
+AUTHORITY = "login.microsoftonline.com"     # the public cloud's, graph.microsoft.com's (AzureAuthorityHosts)
+REGIONAL_ENV = "AZURE_REGIONAL_AUTHORITY_NAME"  # read by azure-identity itself: refused, never followed
 READ_RIGHT = "Application.Read.All"         # the one right its token carries (§9.3, H-m)
 _RIGHT_NAME = re.compile(r"[A-Za-z0-9._]{1,80}")
 
 
 def _said(names) -> str:
     """Rights a token names, as they may be said: Graph's permission names, nothing else copied."""
-    shown = sorted({n for n in (str(x) for x in names) if _RIGHT_NAME.fullmatch(n)})
-    rest = len({str(x) for x in names}) - len(shown)
-    return ", ".join(shown[:5]) + (f" and {rest} other(s)" if rest else "")
+    every = {str(x) for x in names}
+    shown = sorted(n for n in every if _RIGHT_NAME.fullmatch(n))[:5]
+    rest = len(every) - len(shown)
+    return ", ".join(shown) + (f" and {rest} other(s)" if rest else "")
+
+
+def _client_of(claims: dict) -> str:
+    """The one client id the token names, "" when it is not one: the claim its version names (`appid` in v1,
+    `azp` in v2) missing, or two that differ."""
+    named = {k: guid(claims[k]) for k in ("appid", "azp") if k in claims}
+    wanted = {"1.0": "appid", "2.0": "azp"}.get(str(claims.get("ver") or ""))
+    if wanted and wanted not in named:
+        return ""
+    ids = set(named.values())
+    return ids.pop() if len(ids) == 1 else ""
 
 
 def refusal(claims, tenant: str, client: str) -> str:
     """Why this token is not the reader's (one reason), "" when it is: the test tenant's, the reader's
     application's, `Application.Read.All` alone. Read from its claims, no call."""
+    if not guid(tenant) or not guid(client):
+        return "the reader's tenant or client id is not set: no token is the reader's"
     if not isinstance(claims, dict):
         return "its token is not readable"
-    if claims.get("scp"):
+    if "scp" in claims:
         return "a user's token (scopes), not the reader's application"
     if guid(claims.get("tid")) != tenant:
         return f"a token of another tenant than the test tenant ({TEST_TENANT_ENV})"
-    if guid(claims.get("appid") or claims.get("azp")) != client:
+    named = _client_of(claims)
+    if not named:
+        return "its token names no single client id (appid, azp): not the reader's for sure"
+    if named != client:
         return f"a token of another application than the reader ({CLIENT_ENV})"
     roles, wids = claims.get("roles", []), claims.get("wids", [])
     if not isinstance(roles, list) or not isinstance(wids, list):
@@ -96,11 +123,16 @@ class TenantReader(GraphReader):
     def _token(self) -> str:
         try:
             if self._credential is None:
+                if os.environ.get(REGIONAL_ENV):
+                    raise Unreadable(f"the test tenant's reader refused: {REGIONAL_ENV} is set, and the SDK would "
+                                     "ask a regional token service for it — unset it in the watch", "right")
                 from azure.identity import CertificateCredential
-                self._credential = CertificateCredential(self.tenant, self.client,
+                self._credential = CertificateCredential(self.tenant, self.client, authority=AUTHORITY,
                                                          certificate_path=self.certificate)
             token = self._credential.get_token(SCOPE).token
             claims = token_claims(token)
+        except Unreadable:
+            raise
         except Exception as exc:
             raise Unreadable(f"the test tenant's reader: its token unavailable ({type(exc).__name__})",
                              "right") from None
@@ -108,17 +140,6 @@ class TenantReader(GraphReader):
         if why:
             raise Unreadable(f"the test tenant's reader refused: {why}", "right")
         return token
-
-    def _get(self, url: str, params: dict | None, deadline: float | None = None, page: int = 0):
-        """PGN1's rule (#1501), until `GraphReader.list` reads it from eregion_core/next_link.py: a page's
-        `@odata.nextLink` absent, null or "" ends its list, a text is the next page; anything else (a
-        list, false, 0) is a list not read whole — `Unreadable`, never « the end »."""
-        body = super()._get(url, params, deadline, page)
-        nxt = body.get(NEXT_LINK) if isinstance(body, dict) else None
-        if nxt is not None and not isinstance(nxt, str):
-            raise Unreadable(f"a {NEXT_LINK} that is no address ({type(nxt).__name__}): the list not read whole",
-                             "error")
-        return body
 
 
 def declared(env=None) -> tuple[tuple[str, str, str] | None, list[str]]:

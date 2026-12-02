@@ -248,13 +248,11 @@ def _legacy(plan):
 
 
 def test_verify_reads_the_watchs_graph_for_its_own_cards_only_a_mixed_lot(monkeypatch, real_graph):
-    """Cards kept across the upgrade (Codex's review): a card of the watch's own tenant, said or written
-    before IR1ca, is checked on its Graph; one of the test tenant, said or found by its rule — and one whose
-    rule the watch no longer polls — never: the real reader sees no id of theirs."""
-    from glorfindel import dedicated_backends as dedicated
+    """Cards kept across the upgrade (Codex's review): a card of the watch's own tenant that says so is
+    checked on its Graph; one of the test tenant never. A card written before IR1ca says no tenant, and its
+    rule's backend today is no proof of the one it had then (IR1cg, Codex's review): Graph is not read for
+    it at all — the real reader sees no id of theirs, whatever its rule."""
     from glorfindel.identity_checks import LEGACY_UNKNOWN, run_requested
-    monkeypatch.setattr(dedicated, "_TENANTS", {"entra-credential-added": "",
-                                                "entra-credential-added-dir-tenant": "dir_tenant"})
     home = _plan(_row(TargetId=HOME_APP), None, tenant="")
     test = _plan(reader=_test_graph())
     ids = {_pending_card(home, "entra-credential-added", 1): "home",
@@ -265,18 +263,10 @@ def test_verify_reads_the_watchs_graph_for_its_own_cards_only_a_mixed_lot(monkey
     out = {ids[r["id"]]: r for r in run_requested(real_graph)}
     assert len(out) == 5
     read = [path for _, path, _ in real_graph.calls]
-    assert len(read) == 2 and all(HOME_APP in p for p in read), read      # the two cards of the real tenant
-    assert not any(SP in p or APP in p for p in read)
-    for name in ("test", "test, legacy"):
-        assert out[name]["verdict"] == "unreadable" and "IR1cg" in out[name]["items"][0]["why"]
-    assert LEGACY_UNKNOWN in out["unknown, legacy"]["items"][0]["why"]
-
-
-def test_the_poller_remembers_each_rules_tenant(tmp_path, monkeypatch):
-    from glorfindel import dedicated_backends as dedicated
-    monkeypatch.setattr(dedicated, "_TENANTS", {})
-    rule, _ = _signal(tmp_path, monkeypatch, "entra-credential-added-dir-tenant")
-    assert dedicated.tenant_of_rule(rule.name) == "dir_tenant" and dedicated.tenant_of_rule("other") is None
+    assert len(read) == 1 and HOME_APP in read[0], read      # the one card of the real tenant that says so
+    assert out["test"]["verdict"] == "unreadable" and "IR1cg" in out["test"]["items"][0]["why"]
+    for name in ("home, legacy", "test, legacy", "unknown, legacy"):
+        assert out[name]["verdict"] == "unreadable" and LEGACY_UNKNOWN in out[name]["items"][0]["why"]
 
 
 # ── the console and Discord say window B and the weight (Codex's review) ──────────────────────────
