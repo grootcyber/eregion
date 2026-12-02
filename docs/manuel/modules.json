@@ -481,6 +481,19 @@
    "note": "An NSG changed outside Glorfindel, a role assignment, a snapshot: escalated, never an autonomous action."
   },
   {
+   "id": "g-plan-controle-ecritures-levees",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A block or an isolation of Glorfindel placed, then lifted before a pass of the control plane read it, is its own when its rows land: the states the watch writes are noted with their time and read beside the disk, kept two hours from the write; identity, operation and target all still required; mutants M9052-M9055, M9064, M9065 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "OWN2"
+   ],
+   "issue": 1482,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-entra",
    "composant": "glorfindel",
    "poste": "g-detecter",
@@ -4644,6 +4657,19 @@
    "doc": "docs/design/console.md"
   },
   {
+   "id": "k-sky-nsg-satellite",
+   "composant": "console",
+   "poste": "k-voir",
+   "nom": "An NSG is its satellite: a card filed on an NSG lights its PROTECT satellite's core (blue a verdict waits), its line counts the NSG's cards, DETECT's line goes to it; no second node beside it",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SKY13"
+   ],
+   "issue": 1483,
+   "doc": "docs/design/console.md"
+  },
+  {
    "id": "k-console-shots-glorfindel",
    "composant": "console",
    "poste": "k-voir",
@@ -5778,6 +5804,30 @@
     "FLK8"
    ],
    "issue": 1452
+  },
+  {
+   "id": "c-flux-sans-utilisateur-local",
+   "composant": "celebrimbor",
+   "poste": "c-acces",
+   "nom": "The flows' storage account refuses local users, SFTP, POSIX ACLs and NFS v3: nobody writes beside its roles, so the watch takes it as a proof",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FLW1"
+   ],
+   "issue": 1477
+  },
+  {
+   "id": "k-approuver-depuis-la-fenetre",
+   "composant": "console",
+   "poste": "k-juger",
+   "nom": "The details window approves a block again: it closes first, then the choice of scope opens",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "APR1"
+   ],
+   "issue": 1480
   },
   {
    "id": "s-mutant-regle-desactivee",

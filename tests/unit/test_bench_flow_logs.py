@@ -208,6 +208,9 @@ def test_the_shared_key_is_refused_by_default():
     assert _attr(body, "shared_access_key_enabled") == "var.flow_logs_shared_key_enabled"
     assert _attr(body, "allow_nested_items_to_be_public") == "false"
     assert _attr(body, "account_tier") == '"Standard"'
+    # FLW1 (CR15): no writer beside the roles — each feature the watch's guard reads (flow_access.FEATURES).
+    for attr in ("local_user_enabled", "sftp_enabled", "is_hns_enabled", "nfsv3_enabled"):
+        assert _attr(body, attr) == "false", attr
     variables = (TF / "variables.tf").read_text()
     m = re.search(r'(?ms)^variable "flow_logs_shared_key_enabled" \{\n(.*?)^\}', variables)
     assert m

@@ -16,10 +16,10 @@ _G = "tests/unit/test_console_guardrails.py::"
 
 MUTANTS = [
     ("M8994", "the group's card a second body beside its own sun, grouped by resource group (SKY11)", SK_JS,
-     "    return mode === 'rg' && lane.tiles.some(t => !t.own) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;",
+     "    return mode === 'rg' && lane.tiles.some(t => !t.own && !t.sat) ? lane.tiles.find(t => t.own === 'resource_group') || null : null;",
      "    return null;"),
     ("M8995", "the group's card taken into the subscription's sun, grouped by subscription (SKY11)", SK_JS,
-     "return mode === 'rg' && lane.tiles.some(t => !t.own) ?", "return lane.tiles.some(t => !t.own) ?"),
+     "return mode === 'rg' && lane.tiles.some(t => !t.own && !t.sat) ?", "return lane.tiles.some(t => !t.own && !t.sat) ?"),
     ("M8996", "the sun's core green whatever its group's card: a verdict waiting on the group unseen (SKY11)", SD_JS,
      "const tone = self ? core(self) : b.out ? C('dim') : C('green');", "const tone = b.out ? C('dim') : C('green');"),
     ("M8997", "the group's line to a planet's place that is none, not to its sun (SKY11)", SD_JS,
