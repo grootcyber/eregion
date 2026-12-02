@@ -677,14 +677,14 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
 
     from glorfindel.providers.azure import connector as conn_mod
     made = []
-    monkeypatch.setattr(identity, "ClientCertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or "cert",
-                        raising=False)
-    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: made.append(("secret", a, k)) or "secret",
-                        raising=False)
+    # CERT1 (#1513): names the SDK has, replaced — never created (raising=False hid that the code imported
+    # a ClientCertificateCredential azure.identity has never had).
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or "cert")
+    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: made.append(("secret", a, k)) or "secret")
 
     def never(*a, **k):
         raise AssertionError("DefaultAzureCredential")
-    monkeypatch.setattr(identity, "DefaultAzureCredential", never, raising=False)
+    monkeypatch.setattr(identity, "DefaultAzureCredential", never)
     env = {"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", "AZURE_CLIENT_SECRET": "s"}
     assert conn_mod.explicit_credential(env) == "secret"
     assert conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}) == "cert"
@@ -695,6 +695,53 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
     c = restore_executor.restore_connector(env)
     c._ensure_clients()
     assert c._credential == "secret"
+
+
+def _throwaway_certificate(path):
+    """A self-signed certificate and its key, made for the test — no real identity behind it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "restore-executor.example.invalid")])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(now)
+            .not_valid_after(now + timedelta(days=1)).sign(key, hashes.SHA256()))
+    path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.NoEncryption())
+                     + cert.public_bytes(serialization.Encoding.PEM))
+    return str(path)
+
+
+def test_the_executor_s_certificate_builds_with_the_real_sdk_offline(monkeypatch, tmp_path):
+    """CERT1 (#1513): the identity by certificate built by the real azure.identity, no name of it replaced —
+    the import the code makes is the SDK's own; and no network: a socket opened fails the test (building
+    a credential reads the file, asks no token)."""
+    import socket
+
+    import azure.identity as identity
+
+    from glorfindel.providers.azure import connector as conn_mod
+
+    def offline(*a, **k):
+        raise AssertionError("a credential built went to the network")
+    monkeypatch.setattr(socket.socket, "connect", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    env = {"AZURE_TENANT_ID": "00000000-0000-0000-0000-0000000000aa",
+           "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb",
+           "AZURE_CLIENT_CERTIFICATE_PATH": _throwaway_certificate(tmp_path / "executor.pem")}
+    cred = conn_mod.explicit_credential(env)
+    assert type(cred) is identity.CertificateCredential
+    cred.close()
+    secret = conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "", "AZURE_CLIENT_SECRET": "s"})
+    assert type(secret) is identity.ClientSecretCredential
+    secret.close()
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
+    c = restore_executor.restore_connector(env)
+    assert type(c.explicit_credential) is identity.CertificateCredential
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):
