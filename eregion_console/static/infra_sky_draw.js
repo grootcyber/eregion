@@ -289,7 +289,8 @@ const InfraSkyDraw = (() => {
         el('animate', { attributeName: 'opacity', values: '0.95;0.6;0', dur: '1.8s', begin, repeatCount: 'indefinite' }, c);
       }
     }
-    L.watch.textContent = M.watch ? `⚠ ${M.watch} card${M.watch > 1 ? 's' : ''} of the watch` : '';
+    // SKY12 (#1456; Jonathan 02/12, on a mockup): named, never only counted — none of them is ever to judge.
+    L.watch.textContent = M.watch ? (M.watchSaid ? `⚠ the watch: ${M.watchSaid}` : `⚠ ${M.watch} card${M.watch > 1 ? 's' : ''} of the watch`) : '';
     const subs = new Map(MODS.flatMap(([m]) => (M.backends[m] || []).map(b => [b.id, String(b.sub || '')])));
     for (const [id, e] of Object.entries(L.bsub || {})) { const t = subs.get(id) || ''; if (e.textContent !== t) e.textContent = t; }
     heart();

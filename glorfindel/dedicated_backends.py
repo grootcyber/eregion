@@ -36,6 +36,31 @@ def is_dedicated(name) -> bool:
     return str(name or "").strip().lower() in DEDICATED_BACKENDS
 
 
+def card_tenant(rule) -> str:
+    """IR1ca (#1491) : le tenant d'une carte de cette règle — le nom du backend dédié qu'elle lit (`dir_tenant`,
+    en minuscules), « » (le tenant de la watch) sinon. Le RulePoller le pose sur le signal (`context.tenant`) :
+    le plan d'une carte d'identité ne lit jamais pour elle le Graph du tenant de la watch
+    (`graph.reader_for`)."""
+    name = getattr(rule, "monitoring_backend_name", "")
+    return str(name).strip().lower() if is_dedicated(name) else ""
+
+
+_TENANTS: dict[str, str] = {}
+
+
+def remember(rules) -> None:
+    """IR1ca : le tenant de chaque règle que la watch interroge, par son nom (le RulePoller, à sa création) —
+    ce que Verify lit pour une carte écrite avant IR1ca, dont le plan ne dit pas son tenant."""
+    global _TENANTS
+    _TENANTS = {str(r.name): card_tenant(r) for r in rules or [] if getattr(r, "name", "")}
+
+
+def tenant_of_rule(name) -> str | None:
+    """Le tenant d'une règle que la watch interroge (« » le sien), None quand elle ne l'interroge pas : la
+    provenance d'une carte n'est alors pas sûre."""
+    return _TENANTS.get(str(name or ""))
+
+
 def candidate(backend) -> bool:
     """Un backend qu'une règle qui ne le nomme pas peut prendre (le seul de son type) : jamais un dédié."""
     return not is_dedicated(getattr(backend, "name", ""))

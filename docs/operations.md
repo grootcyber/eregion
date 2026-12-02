@@ -611,6 +611,7 @@ DISCORD_ALLOWED_ROLES=333           # M-3 : ids des rôles autorisés ; les deux
 EREGION_OPERATOR_OBJECT_ID=...      # NT1 : never_target (eregion_core/never_target.py), à la watch seule (plan d'identité, IR1a) ; recopiée dans host.env ; source : terraform -chdir=infra/orodruin output -raw operator_object_id ; vide → liste illisible, tout verbe une étape de l'humain
 EREGION_PROTECTED_IDENTITIES=...    # NT1 : idem ; source : output protected_identities d'Orodruin, plus identity_executor_object_id d'Imladris (« L'exécuteur d'identité », geste 6)
 EREGION_IDENTITY_EXECUTOR_CLIENT_ID=...  # NT1 : idem ; source : terraform -chdir=infra/glorfindel-host output -raw identity_executor_client_id (vide : exécuteur non activé)
+EREGION_DIR_TENANT_NEVER_TARGET=...  # IR1ca : never_target du tenant de test (eregion_core/never_target.py, of_tenant), à la watch seule, pour le plan d'une carte de `dir_tenant` : pour identity, le lecteur de la watch et l'injecteur, l'object id de l'application, son client id ET l'object id de son principal (les trois : le plan ne laisse une désactivation à l'exécuteur que s'il les a tous lus, et compare chacun), pour le compte de la fenêtre B son object id (sorties d'infra/dir-tenant, IR1cc), séparés par des virgules ; s'ajoute à la liste du tenant réel ; vide ou un élément qui n'est pas un id → toute identité du tenant de test refusée, chaque étape celle de l'humain. Pas encore passée par docker-compose.yml ni host_env.py (IR1ci)
 EREGION_RULE_CANARY_APPID=...       # CAN2 : l'appid du principal du canari azurerm (l'inscription eregion-canary, par le filtre exact `displayName eq` d'`az ad app list`, écrite par le shell dans host.env : le geste et ses vérifications, `infra/glorfindel-host/README.md`, « Le canari azurerm (CAN2) »), à la watch et à la console ; recopiée dans host.env ; la copie du banc de nsg-change-outside-glorfindel écarte avec lui les runs du canari dans rg-eregion-canary, celle d'entra-sp-unusual-signin ses connexions OIDC (CAN3) ; vide ou pas un GUID → la règle livrée tourne (dit)
 EREGION_ENTRA_MSI_ACTOR_ID=...      # MID1 : l'object id du principal « Managed Service Identity » du tenant, à la watch seule ; l'adaptateur d'Entra écarte d'entra-credential-added, compté, le certificat qu'Azure pose sur une identité managée qu'il crée (jamais par le nom) ; recopiée dans host.env ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « Le principal Managed Service Identity (MID1, #981) »)
 EREGION_ORODRUIN_PRINCIPAL_ID=...   # SLF2 : l'object id du principal de l'identité managée d'Orodruin (terraform -chdir=infra/orodruin output -raw principal_id), à la watch seule ; elle écarte de data-exfiltration-blob, comptées, les écritures d'Orodruin dans son canal d'exercices (cette identité, le conteneur d'EREGION_EXERCISE_CHANNEL, son compte ; jamais par l'adresse) ; écrite dans host.env par le shell ; vide → rien n'est écarté, dit ; pas un GUID → host_env.py --check refuse (le geste : « L'identité d'Orodruin (SLF2, #1010) »)
@@ -3636,6 +3637,23 @@ La relecture de `make imladris-client-rules` utilise le `glorfindel-config.yaml`
 `make imladris-push`. Elle cherche le nom réservé dans la liste `dedicated_backends` construite
 par le lecteur à partir du YAML. Si le fichier est absent ou illisible, la relecture indique
 qu'elle ne peut pas juger la liaison au backend dédié.
+
+**Une carte de ce workspace, et son plan (IR1ca, #1491).** Une carte d'identité d'une règle qui nomme
+`dir_tenant` dit son tenant (le plan : `tenant: dir_tenant`). Son plan ne lit jamais le Graph de la
+watch, celui du tenant réel : tant que le lecteur du tenant de test n'existe pas (IR1cg), chaque
+paramètre lu dans Graph est marqué « non lu », avec la commande qui le trouve, et « Verify » dit
+« unreadable ». Pour un identifiant ajouté à une application du tenant de test, le plan propose la
+désactivation du principal (poids lourd : la clé de l'opérateur, une fois l'exécuteur écrit, IR1ch),
+puis le retrait de l'identifiant, une étape de l'humain ; **chaque commande se tape dans la fenêtre B**.
+La désactivation reste une étape de l'humain tant que l'`id` du principal, l'`id` d'objet et le client
+id de son application ne sont pas tous lus (avant IR1cg, jamais). Sur ce tenant, tout autre verbe est
+une étape de l'humain. Sans `EREGION_DIR_TENANT_NEVER_TARGET` dans l'environnement de la watch — pour
+`identity`, le lecteur et l'injecteur, l'`id` d'objet de l'application, son client id et l'`id` d'objet
+de son principal ; pour le compte de la fenêtre B, son `id` d'objet —, chaque étape est celle de
+l'humain, la raison dite. La fenêtre B et le poids sont dits dans les étapes (la TUI,
+`glorfindel pending`), dans Discord et dans la console. Une carte écrite avant IR1ca, dont la règle n'est
+plus interrogée par la watch, n'est relue dans aucun Graph par « Verify » (« unreadable »). Rien ne part
+seul.
 
 ### Déclarer les sources de preuve sur Imladris, juste après la version (SEC-A3b, #1391)
 

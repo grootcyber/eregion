@@ -1833,6 +1833,7 @@ class RulePoller:
         exercise: Callable[[], "tuple[own_channel.Channel | None, str]"] | None = None,
     ) -> None:
         RulePoller._live.add(self)
+        dedicated.remember(rules)       # IR1ca: each rule's tenant, for Verify on a card written before IR1ca
         # SLF1 (#929): the watch's own return channel, set aside from the exfiltration rule —
         # read at each pass (glorfindel/own_channel.py); the one `glorfindel watch` registers.
         self._channel = channel or own_channel.current
@@ -2481,6 +2482,8 @@ class RulePoller:
                    if appliance and not control else {}),
                 **({"plane": plane} if control else {}),
                 **({"target": target} if target is not None else {}),
+                # IR1ca: a card of a rule on a dedicated backend (the test tenant) says its tenant.
+                **({"tenant": dedicated.card_tenant(rule)} if dedicated.card_tenant(rule) else {}),
             },
             "raw_signal": {
                 "detection_source": rule.source,

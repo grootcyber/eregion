@@ -1300,6 +1300,16 @@ briques:
     issue: 1489
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-carte-tenant-test
+    composant: glorfindel
+    poste: g-agir
+    nom: "A card of the test tenant says its tenant; its plan never reads the real tenant's Graph, nor does its Verify, and proposes the principal's disabling, heavy, the credential's removal left to a human; the test tenant's never_target read beside the real one; window B and the weight said in the steps, Discord and the console; a name never draws a command in the steps; mutants M9068-M9079, M9120-M9123 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1ca]
+    issue: 1491
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-tenant-test-contrat
     composant: glorfindel
     poste: g-agir
@@ -3627,6 +3637,16 @@ briques:
     version: "0.7.3"
     lots: [SKY11]
     issue: 1435
+    doc: docs/design/console.md
+
+  - id: k-sky-judged
+    composant: console
+    poste: k-voir
+    nom: "One meaning of to judge: a card acknowledged without a verdict stays in the sky until judged; the watch's band names its cards; a dedicated directory's identity cards on a tile of their own"
+    etat: main
+    release: "0.7"
+    lots: [SKY12]
+    issue: 1456
     doc: docs/design/console.md
 
   - id: k-sky-nsg-satellite
