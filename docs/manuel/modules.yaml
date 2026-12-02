@@ -3599,6 +3599,16 @@ briques:
     issue: 1435
     doc: docs/design/console.md
 
+  - id: k-sky-nsg-satellite
+    composant: console
+    poste: k-voir
+    nom: "An NSG is its satellite: a card filed on an NSG lights its PROTECT satellite's core (blue a verdict waits), its line counts the NSG's cards, DETECT's line goes to it; no second node beside it"
+    etat: main
+    release: "0.7"
+    lots: [SKY13]
+    issue: 1483
+    doc: docs/design/console.md
+
   - id: k-console-shots-glorfindel
     composant: console
     poste: k-voir
