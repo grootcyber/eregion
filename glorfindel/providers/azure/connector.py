@@ -21,6 +21,7 @@ from glorfindel.providers.azure.isolation import IsolationMixin
 from glorfindel.providers.azure.network import NetworkMixin
 from glorfindel.providers.azure.older import OlderIsolationMixin
 from glorfindel.providers.azure.perimeter import PerimeterMixin
+from glorfindel.providers.azure.power import PowerMixin
 from glorfindel.providers.azure.quarantine import QuarantineMixin
 from glorfindel.providers.azure.readers import ReadersMixin
 from glorfindel.providers.azure.recovery import RecoveryMixin
@@ -62,6 +63,7 @@ class AzureConnector(
     DormantMixin,
     ResetBareMixin,
     ReadersMixin,
+    PowerMixin,
     ClientNetworkMixin,
     CloudConnector,
 ):

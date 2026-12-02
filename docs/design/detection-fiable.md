@@ -6,7 +6,7 @@ VMs visées ». Avant DET1, il disait ce qui était fait (l'attribution, L21 ; l
 la calcule, et le geste de Jonathan qui la lance sur Imladris. Le parc visé, pour la 1.0, est le banc
 (décision du 30/11). Code : `glorfindel/detection_reliability.py`, la commande dans
 `glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` ;
-mutants M9219–M9226._
+mutants M9219–M9226, M9255–M9260 (après la première relecture, 02/12)._
 
 ## 1. La mesure
 
@@ -16,8 +16,12 @@ tenant, TEN3). `--vm NOM` restreint la mesure à une VM. Une instance de scale s
 est comptée à part.
 
 **Les règles qui concernent une VM** : chaque règle chargée comme la watch la charge (la base livrée, puis
-la couche du client), qui routerait une ligne vers cette VM : une règle `assets: [auto]` de son backend
-(comme `RulePoller._targets`), ou une règle écrite pour son id. Une règle d'Entra ID concerne le tenant,
+la couche du client), qui routerait une ligne vers cette VM, comme `RulePoller._targets` la route : une
+règle `assets: [auto]` concerne les VM que la découverte tient **sur le backend qu'elle nomme** (une règle
+`auto` sans backend, la forme qu'une approbation écrivait avant P1, n'en concerne aucune : elle est dite à
+la fin, « Rules that route a line to no targeted VM ») ; une règle écrite pour l'id d'une VM concerne cette
+VM. Une VM que seule une règle nomme, absente de la découverte, n'est concernée que par cette règle : le
+registre ne la liste pas, aucune règle `auto` ne lui route de ligne. Une règle d'Entra ID concerne le tenant,
 pas une VM : elle est listée à part, hors de la mesure. Une VM exclue d'une règle (`exceptions[]`) a cette
 case **écartée** : c'est le choix de l'opérateur, il est dit, et il ne compte jamais comme surveillé. Une
 règle de la base que la couche du client éteint est dite (« its technique is detected on no VM »).
@@ -45,10 +49,24 @@ reste l'indicateur 5 de la finalité (la matrice de couverture, C1).
 
 **Une VM** est :
 
-- **éteinte** (`off`) : son dernier Heartbeat a plus de 15 minutes. Une VM éteinte n'envoie rien et ne
-  se fait pas attaquer : elle est dite à part, jamais fiable, jamais aveugle ;
-- **aveugle** : elle n'a pas d'id de ressource (aucune règle ne lui route une ligne), aucune règle ne la
-  surveille (chacune écartée, ou aucune), ou une de ses cases est aveugle ;
+- **sans Heartbeat** depuis plus de 15 minutes : « sans Heartbeat » ne dit pas « éteinte ». Une VM
+  allumée se tait aussi quand son agent tombe ou que sa DCR lui est retirée, et c'est la panne qu'une VM
+  aveugle doit révéler. **Décision de Jonathan du 02/12 : « lire l'alimentation ».** Avec `--live`, la
+  mesure lit l'état d'alimentation de chaque VM visée, dans sa vue d'instance (l'adaptateur Azure,
+  `vm_power`, en lecture seule : le droit `Microsoft.Compute/virtualMachines/instanceView/read` du rôle
+  Reader, que la watch d'Imladris tient déjà) :
+  - arrêtée ou désallouée (`stopped`, `deallocated`) : **éteinte** (`off`), dite à part, jamais fiable,
+    jamais aveugle ;
+  - en marche (`running`) : **aveugle**, « running, no Heartbeat: its agent or its DCR stopped » (ou la
+    découverte de la watch ne lit plus le Heartbeat) ;
+  - illisible (une erreur, un 403, une vue sans état) ou entre deux états (`starting`, `stopping`…) :
+    **inconnue** — la mesure au mieux inconnue, code 3, jamais fiable.
+
+  Sans `--live`, l'alimentation n'est pas lue : la VM est **inconnue**, « off, or its agent / its DCR
+  stopped: run with --live to tell », et la mesure au mieux inconnue (code 3) ;
+- **aveugle** : elle n'a pas d'id de ressource (aucune règle ne lui route une ligne), c'est une machine Arc
+  (`microsoft.hybridcompute/machines` : le RulePoller ne route une ligne que par l'id d'une VM Azure,
+  SEC-A4), aucune règle ne la surveille (chacune écartée, ou aucune), ou une de ses cases est aveugle ;
 - **inconnue** : une case est inconnue ;
 - **fiable** sinon.
 
@@ -78,6 +96,11 @@ La date est celle de l'arrivée de la ligne (son ingestion), comme LOGF1. Chaque
 ligne ». Sans `--live`, la mesure ne peut pas être fiable : une case d'une table de la VM est
 `unverified`.
 
+**L'alimentation, aussi, n'est pas dans les fichiers de la watch** : `--live` lit la vue d'instance de
+chaque VM visée, une lecture par VM, par l'adaptateur (`vm_power`, déclaré dans l'interface de fournisseur,
+CTR5 ; `glorfindel/providers/azure/power.py`), avec le même délai. Une lecture qui échoue est une erreur,
+jamais « arrêtée ».
+
 ## 3. Ses limites
 
 - **Surveillée n'est pas détectée.** Une case surveillée dit que la règle lit des lignes de la VM qu'elle
@@ -90,6 +113,13 @@ ligne ». Sans `--live`, la mesure ne peut pas être fiable : une case d'une tab
   `address`, et ses lignes non attribuées de la fenêtre comptées (`unattributed_rows`).
 - **Les règles d'Entra ID** concernent le tenant : leur fraîcheur est celle de la watch (LOGF1, LOGF2), la
   carte `logs_silent` les dit ; la mesure les liste sans les juger.
+- **Une VM silencieuse depuis plus de 8 heures disparaît de la mesure.** La découverte garde une VM sortie
+  du Heartbeat `GLORFINDEL_DISCOVERY_RETENTION_H` heures (8 par défaut), puis l'évince : la mesure ne la
+  voit plus, et dit « N targeted VM(s) » sans elle. Le critère 5 se lit donc avec la liste des VM : bree et
+  gondolin, chacune nommée dans la sortie.
+- **Une machine Arc** (`microsoft.hybridcompute/machines`) est dite aveugle : le RulePoller ne lui route
+  aucune ligne (il ne lit l'id que d'une VM Azure), et son alimentation ne se lit pas par une vue
+  d'instance — la mesure ne la lit pas. Le banc n'en a pas.
 
 ## 4. Le geste de Jonathan, sur Imladris
 
@@ -102,11 +132,16 @@ make imladris-detection JSON=1          # en JSON
 Soit, sur la VM : `docker exec eregion-watch glorfindel rules reliability --live`.
 
 **Ce qu'il doit voir** : une ligne par VM visée, son verdict en tête (`RELIABLE`, `BLIND`, `UNKNOWN`,
-`OFF`) et son dernier Heartbeat ; sous elle, une ligne par règle (son état, sa lecture, sa table et sa
-nourriture, « this VM » ou « workspace », son attribution, sa dernière détection, l'âge de sa preuve), et
-sous une case aveugle ou inconnue, la raison. À la fin : les règles d'Entra ID, hors mesure ; puis le
-total, `Detection RELIABLE — 2 targeted VM(s): 2 reliable, 0 blind, 0 unknown, 0 off — each VM's own lines
-read (--live)`. Code de sortie 0.
+`OFF`), son dernier Heartbeat et son alimentation (`power running`) ; sous elle, la raison de la VM quand
+elle en a une (« running, no Heartbeat: its agent or its DCR stopped », « power state deallocated: off,
+said apart »), puis une ligne par règle (son état, sa lecture, sa table et sa nourriture, « this VM » ou
+« workspace », son attribution, sa dernière détection, l'âge de sa preuve), et sous une case aveugle ou
+inconnue, la raison. À la fin : les règles d'Entra ID, hors mesure ; les règles qui ne routent vers
+aucune VM visée, s'il y en a ; puis le total, `Detection RELIABLE — 2 targeted VM(s): 2 reliable, 0 blind,
+0 unknown, 0 off — each VM's own lines and power state read (--live)`. Code de sortie 0.
+
+Si la commande échoue sur l'alimentation (« its power state unreadable (HTTP 403 …) »), l'identité de la
+watch n'a pas `instanceView/read` sur la VM : le rôle Reader sur son groupe le donne.
 
 **Ce qui coche le critère 5** : sur le banc, la mesure **fiable** (code 0) avec `--live`, bree et gondolin
 allumées, chacune mesurée (aucune `OFF`) ; la sortie gardée dans la PR qui coche le critère, avec sa date.
@@ -120,8 +155,10 @@ Le code prend une option sur chaque choix, la recommandée ; chacune se change e
    surveiller ; `--vm` restreint) — ou seulement celles qui ont un mode dans `assets:`, ou les inscrites.
 2. **Le seuil d'une VM** : une ligne dans l'heure (recommandé : la fenêtre de l'audit P4, et Perf arrive
    chaque minute) — un Syslog calme pourrait mentir sur une VM sans cron ; le banc en a.
-3. **Une VM éteinte** : dite à part, hors du verdict (recommandé : gondolin s'éteint chaque soir) — ou
-   aveugle.
+3. **Une VM éteinte** : dite à part, hors du verdict (gondolin s'éteint chaque soir). **Tranché le 02/12 :
+   « lire l'alimentation »** — éteinte veut dire arrêtée ou désallouée, lue dans sa vue d'instance ; une
+   VM qui tourne sans Heartbeat est aveugle ; une alimentation illisible, ou non lue (sans `--live`), rend
+   la mesure au mieux inconnue (§1).
 4. **La preuve** : dite, sans cocher (recommandé : l'âge de la preuve est l'indicateur 5) — ou exiger une
    preuve de moins de 30 jours pour chaque case.
 5. **Une VM exclue de toutes ses règles** : aveugle (recommandé : rien ne la surveille, que ce soit voulu

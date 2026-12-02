@@ -62,11 +62,17 @@ def _live(ago=300.0, vms=(VM_A,), **tables) -> dict:
     return base
 
 
-def _measure(rules=None, assets=None, live="default", **kw) -> dict:
+def _power(state="running", vms=(VM_A, VM_B)) -> dict:
+    return {v.lower(): {"state": state, "error": None} for v in vms}
+
+
+def _measure(rules=None, assets=None, live="default", power="default", **kw) -> dict:
     rules = _shipped() if rules is None else rules
+    if power == "default":
+        power = None if live is None else _power()
     return det.measure(rules, assets=[_asset()] if assets is None else assets,
                        status=kw.pop("status", _status(rules)), freshness=kw.pop("freshness", _freshness()),
-                       live=_live() if live == "default" else live, now=NOW, **kw)
+                       live=_live() if live == "default" else live, power=power, now=NOW, **kw)
 
 
 def _vm(report, name="vm-example-01") -> dict:
@@ -194,14 +200,71 @@ def test_nothing_measured_is_never_reliable():
     """No targeted VM, or every one off: `nothing`, exit 1 (M9226)."""
     r = _measure(assets=[])
     assert (r["verdict"], det.exit_code(r)) == (det.NOTHING, det.EXIT_BLIND)
-    r = _measure(assets=[_asset(beat=3600)])
+    r = _measure(assets=[_asset(beat=3600)], power=_power("deallocated"))
     assert _vm(r)["verdict"] == det.OFF and r["verdict"] == det.NOTHING and det.exit_code(r) == 1
 
 
 def test_an_off_vm_is_said_apart_and_the_others_measured():
-    r = _measure(assets=[_asset(), _asset("vm-example-02", VM_B, beat=7200)])
-    assert _vm(r, "vm-example-02")["verdict"] == det.OFF and "Heartbeat" in _vm(r, "vm-example-02")["why"][0]
+    """No Heartbeat, its power state stopped (or deallocated): off, said apart (02/12, « lire l'alimentation »)."""
+    power = {**_power(vms=(VM_A,)), **_power("stopped", vms=(VM_B,))}
+    r = _measure(assets=[_asset(), _asset("vm-example-02", VM_B, beat=7200)], power=power)
+    vm = _vm(r, "vm-example-02")
+    assert vm["verdict"] == det.OFF and "power state stopped" in vm["why"][0] and vm["power"] == "stopped"
     assert r["verdict"] == det.RELIABLE and r["counts"]["off"] == 1
+
+
+def test_a_running_vm_without_heartbeat_is_blind():
+    """Its agent or its DCR stopped: the VM runs and sends nothing — blind, never off (M9256)."""
+    r = _measure(assets=[_asset(), _asset("vm-example-02", VM_B, beat=1200)], power=_power("running"))
+    vm = _vm(r, "vm-example-02")
+    assert vm["verdict"] == det.BLIND and "running, no Heartbeat: its agent or its DCR stopped" in vm["why"][0]
+    assert r["verdict"] == det.BLIND and det.exit_code(r) == det.EXIT_BLIND
+
+
+def test_a_vm_without_heartbeat_and_no_power_read_is_never_off():
+    """Without --live: « run with --live to tell », the measure unknown at best (M9255). A power read that
+    failed, or a state in between: unknown, never off (M9257)."""
+    two = [_asset(), _asset("vm-example-02", VM_B, beat=1200)]
+    r = _measure(assets=two, live=None)
+    vm = _vm(r, "vm-example-02")
+    assert vm["verdict"] == det.UNKNOWN and "run with --live to tell" in vm["why"][0]
+    assert "off, or its agent / its DCR stopped" in vm["why"][0] and det.exit_code(r) == det.EXIT_UNKNOWN
+    failed = det.read_power([{"resource_id": VM_B}], lambda rid: (_ for _ in ()).throw(PermissionError("403")))
+    r = _measure(assets=two, power={**_power(vms=(VM_A,)), **failed})
+    assert _vm(r, "vm-example-02")["verdict"] == det.UNKNOWN and "unreadable" in _vm(r, "vm-example-02")["why"][0]
+    assert r["verdict"] == det.UNKNOWN and det.exit_code(r) == det.EXIT_UNKNOWN
+    r = _measure(assets=two, power={**_power(vms=(VM_A,)), **_power("starting", vms=(VM_B,))})
+    assert _vm(r, "vm-example-02")["verdict"] == det.UNKNOWN
+    r = _measure(assets=two, power=_power(vms=(VM_A,)))           # not read for that VM
+    assert _vm(r, "vm-example-02")["verdict"] == det.UNKNOWN
+
+
+def test_the_power_reads_say_a_failure_and_skip_an_arc_machine():
+    arc = f"{SUB}/providers/Microsoft.HybridCompute/machines/arc-example-01"
+    hang = threading.Event()
+    states = {VM_A: "Running", VM_B: hang}
+
+    def reader(rid):
+        v = states[rid]
+        if isinstance(v, threading.Event):
+            v.wait(5)
+        return v
+    out = det.read_power([{"resource_id": VM_A}, {"resource_id": VM_B}, {"resource_id": arc}], reader, 0.2)
+    hang.set()
+    assert out[VM_A.lower()] == {"state": "running", "error": None}
+    assert out[VM_B.lower()]["state"] is None and "no response" in out[VM_B.lower()]["error"]
+    assert arc.lower() not in out
+    assert det.read_power([{"resource_id": VM_A}], lambda rid: "")[VM_A.lower()]["state"] is None
+
+
+def test_an_arc_machine_is_blind_and_says_why():
+    """The rule poller routes a line by an Azure VM's id only (SEC-A4): an Arc machine is blind, its lines
+    under its own id or not (M9260)."""
+    arc = f"{SUB}/providers/Microsoft.HybridCompute/machines/arc-example-01"
+    assert det.vm_id_of(arc + "/extensions/x") == arc.lower()
+    r = _measure(assets=[_asset("arc-example-01", arc)], live=_live(vms=(arc,)))
+    vm = _vm(r, "arc-example-01")
+    assert vm["verdict"] == det.BLIND and "Arc machine" in vm["why"][0]
 
 
 def test_a_vm_without_a_resource_id_is_blind():
@@ -289,7 +352,8 @@ def test_the_live_query_is_fixed_by_the_code():
 
 def test_live_reads_each_vm_table_once_and_says_a_failure():
     rules = _shipped()
-    pairs = det.live_pairs(rules, [{"name": "vm-example-01", "resource_id": VM_A, "backend": "law-main"}])
+    pairs = det.live_pairs(rules, [{"name": "vm-example-01", "resource_id": VM_A, "backend": "law-main",
+                                    "discovered": True}])
     assert sorted(pairs) == [(WS, "Perf"), (WS, "Syslog")]          # never AzureActivity nor storage
     ws = _Workspace({"Syslog": [{"ResourceKey": VM_A.lower() + "/extensions/x", "LastIngest": _at(30)},
                                 {"ResourceKey": "", "LastIngest": _at(10)}],
@@ -339,10 +403,13 @@ def test_the_command_measures_the_watch_s_files_read_only(watch_files, monkeypat
     ws = _Workspace({"Perf": [{"ResourceKey": VM_A.lower(), "LastIngest": now}],
                      "Syslog": [{"ResourceKey": VM_A.lower(), "LastIngest": now}]})
     monkeypatch.setattr(detectors, "detector_for", lambda source, **kw: ws)
+    from glorfindel import detection_reliability_cli as dcli
+    asked: list = []
+    monkeypatch.setattr(dcli, "_azure_power", lambda: lambda rid: asked.append(rid) or "running")
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED), "--live", "--json"])
     report = json.loads(res.output)
     assert report["verdict"] == det.RELIABLE and res.exit_code == 0, res.output
-    assert len(ws.queries) == 2
+    assert len(ws.queries) == 2 and asked == [VM_A] and report["vms"][0]["power"] == "running"
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED)])
     assert res.exit_code == det.EXIT_UNKNOWN
     assert "Detection UNKNOWN" in res.output and "vm-example-01" in res.output
@@ -366,3 +433,63 @@ def test_imladris_detection_runs_the_measure_live_in_the_watch_s_container():
     recipe = text.split("\nimladris-detection: imladris-known\n", 1)[1].split("\n\n", 1)[0]
     assert "docker exec eregion-watch glorfindel rules reliability --live" in recipe
     assert '*[!A-Za-z0-9._-]*) echo "invalid VM name' in recipe
+
+
+# ── the rules that concern a VM: as the rule poller routes them (RulePoller._targets) ─────────
+
+def _legacy(backend="") -> DetectionRule:
+    return DetectionRule(name="legacy", source="azure_monitor", workspace_id=WS, ttp="T0000", resource_id="",
+                         query="Syslog | where TimeGenerated > ago(10m) | project _ResourceId, SyslogMessage",
+                         auto_apply=True, monitoring_backend_name=backend)
+
+
+def test_an_auto_rule_on_no_backend_concerns_no_vm():
+    """The inline form an approval wrote before P1: the watch routes it to no discovered VM — never a cell
+    watched; said in `unrouted_rules` (M9258). With every other rule excluded, the VM is blind."""
+    every = GlorfindelConfig(exceptions=[ExceptionConfig(asset_pattern="vm-example-01", exclude_all=True,
+                                                         reason="a test")])
+    rules = _shipped() + [_legacy()]
+    r = _measure(rules, status=_status(rules), cfg=every)
+    assert "legacy" not in {c["rule"] for c in _vm(r)["rules"]} and "legacy" in r["unrouted_rules"]
+    assert _vm(r)["verdict"] == det.BLIND and r["verdict"] == det.BLIND
+    other = _legacy("law-other")
+    assert not det.concerns(other, {"backend": "law-main", "discovered": True, "resource_id": VM_A})
+
+
+def test_a_vm_named_by_a_rule_only_is_watched_by_that_rule_only():
+    """A VM a rule names by its id, the discovery holding none: no `auto` rule routes to it (the registry
+    never lists it) — only the rule written for it (M9259)."""
+    own = DetectionRule(name="own", source="azure_monitor", workspace_id=WS, ttp="T0000", resource_id=VM_B,
+                        query="Syslog | where TimeGenerated > ago(10m) | project _ResourceId, SyslogMessage",
+                        asset_name="vm-example-02", monitoring_backend_name="law-main")
+    rules = _shipped() + [own]
+    r = _measure(rules, status=_status(rules), live=_live(vms=(VM_A, VM_B)))
+    vm = _vm(r, "vm-example-02")
+    assert [c["rule"] for c in vm["rules"]] == ["own"] and vm["verdict"] == det.RELIABLE
+    assert "ssh-brute-force" in {c["rule"] for c in _vm(r)["rules"]}
+
+
+def test_a_vm_id_written_with_a_trailing_slash_is_still_found():
+    r = _measure(assets=[_asset(rid=VM_A + "/")])
+    assert _cell(r, "ssh-brute-force")["fed"] == "fresh"
+
+
+# ── the adapter's read: the power state, in the instance view ────────────────────────────────
+
+def test_the_azure_adapter_reads_the_power_state_in_the_instance_view():
+    from types import SimpleNamespace
+
+    from glorfindel.actions import AzureConnector
+    from glorfindel.providers.azure.power import power_of
+    view = SimpleNamespace(statuses=[SimpleNamespace(code="ProvisioningState/succeeded"),
+                                     SimpleNamespace(code="PowerState/deallocated")])
+    asked: list = []
+    c = AzureConnector.__new__(AzureConnector)
+    c.dry_run = False
+    c._ensure_clients = lambda: None
+    c._compute = SimpleNamespace(virtual_machines=SimpleNamespace(
+        instance_view=lambda rg, name: asked.append((rg, name)) or view))
+    assert c.vm_power(VM_A) == "deallocated" and asked == [("rg-example", "vm-example-01")]
+    assert power_of(SimpleNamespace(statuses=[])) == ""
+    c.dry_run = True
+    assert c.vm_power(VM_A) == ""

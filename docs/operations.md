@@ -321,7 +321,10 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # (rule_status.json), est-elle nourrie (la fraîcheur de la watch ; avec
                                              # --live, la dernière ligne de CETTE VM dans Perf et Syslog, une requête
                                              # par table), nomme-t-elle la VM, sa dernière détection, l'âge de sa
-                                             # preuve. Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
+                                             # preuve ; avec --live, l'alimentation de chaque VM (sa vue
+                                             # d'instance, le droit instanceView/read du rôle Reader) : une
+                                             # VM sans Heartbeat arrêtée est éteinte, en marche aveugle.
+                                             # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
                                              # modèle. Sortie : 0 fiable, 3 inconnue seulement, 1 aveugle ou rien de
                                              # mesuré. Sur Imladris : make imladris-detection [VM=…] [JSON=1]
                                              # (docs/design/detection-fiable.md)

@@ -611,7 +611,7 @@
    "id": "g-detection-fiable-mesuree",
    "composant": "glorfindel",
    "poste": "g-detecter",
-   "nom": "Reliable detection on the targeted VMs, measured read-only and without the model: for each VM the discovery holds and each rule that concerns it, whether the rule polls, is fed by that VM's own lines (one read per table with --live), names the VM, when it last fired and the age of its proof; a VM blind, unknown, off or reliable, said by an exit code; mutants M9219-M9226 caught",
+   "nom": "Reliable detection on the targeted VMs, measured read-only and without the model: for each VM the discovery holds and each rule that concerns it, whether the rule polls, is fed by that VM's own lines (one read per table with --live), names the VM, when it last fired and the age of its proof; a VM without Heartbeat told by its power state, read in its instance view: off when stopped, blind when it runs; a VM blind, unknown, off or reliable, said by an exit code; mutants M9219-M9226, M9255-M9260 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

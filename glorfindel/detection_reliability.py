@@ -6,8 +6,9 @@ Heartbeat; a dedicated backend's never — another tenant's), and every VM a rul
 `names` narrows them (`--vm`). A scale-set instance is not measured (counted apart).
 
 **The rules that concern a VM**: each rule loaded as the watch loads it (the shipped base, the client's
-layer) that would route a line to it — a rule applied to every discovered VM of its backend
-(`assets: [auto]`, as `RulePoller._targets` reads it), or one written for its resource id; a rule of the
+layer) that would route a line to it, as `RulePoller._targets` reads it — a rule applied to every VM the
+discovery holds on its backend (`assets: [auto]`: its backend named, the VM discovered on it; a VM named by
+a rule only is not in the registry, and no `auto` rule routes to it), or one written for its id; a rule of the
 identity plane (Entra ID) concerns the tenant, no VM (listed apart). A VM excluded from a rule
 (`exceptions[]`) has that cell `set_aside`: the operator's choice, said, never counted as watched.
 
@@ -35,9 +36,14 @@ A cell is `blind` when it cannot route a line to the VM (attribution `none`), do
 `stalled`, `never`, `unbound`), or reads a table silent for the VM; `unknown` when its feed could not be
 read, or was not (`unverified`); `watched` otherwise.
 
-**A VM** is `off` (its last Heartbeat older than `OFF_AFTER_S`: no line, no attack — said apart, never
-reliable); `blind` when it has no resource id (no rule routes a line to it), no rule that watches it, or a
-cell blind; `unknown` when a cell is; `reliable` otherwise. **The measure** is `reliable` when at least one
+**A VM whose last Heartbeat is older than `OFF_AFTER_S`** is told by its power state (the maintainer's
+decision of 02/12, « lire l'alimentation »), read with `--live` through the adapter (`vm_power`, the instance
+view, the Reader role's `instanceView/read`): stopped or deallocated, `off` — no line, no attack, said apart,
+never reliable; running, `blind` (its agent or its DCR stopped); unreadable, or not read (no `--live`),
+`unknown`. An Arc machine (`microsoft.hybridcompute/machines`) is `blind`: the rule poller routes a line by
+a VM's id only (SEC-A4), never an Arc machine's. Otherwise a VM is `blind` when it has no resource id (no
+rule routes a line to it), no rule that watches it, or a cell blind; `unknown` when a cell is; `reliable`
+otherwise. **The measure** is `reliable` when at least one
 targeted VM is on and every VM on is reliable — `nothing` when none is on. Exit codes: 0 reliable, 3
 unknown only, 1 otherwise.
 """
@@ -62,6 +68,8 @@ LIVE_KEY = "ResourceKey"
 _STEP_FAULT = re.compile(r"(own_channel|set_aside|auditd|expected_sudo|expected_origins|correlation"
                          r"|corroboration_wait): ")
 _VM_SEGMENT = "/providers/microsoft.compute/virtualmachines/"
+_ARC_SEGMENT = "/providers/microsoft.hybridcompute/machines/"
+OFF_STATES = ("stopped", "deallocated")      # the power states that make a VM without Heartbeat off
 
 WATCHED, BLIND, UNKNOWN, SET_ASIDE = "watched", "blind", "unknown", "set_aside"
 RELIABLE, OFF, NOTHING = "reliable", "off", "nothing"
@@ -94,13 +102,19 @@ def _said(text) -> str:
 
 
 def vm_id_of(resource_id: str) -> str:
-    """The VM's own id (lowercase) in a resource id — '' when it names no VM."""
+    """The machine's own id (lowercase) in a resource id — an Azure VM's, or an Arc machine's (`is_arc`);
+    '' when it names none."""
     rid = str(resource_id or "").rstrip("/").lower()
-    at = rid.find(_VM_SEGMENT)
-    if at < 0:
-        return ""
-    rest = rid[at + len(_VM_SEGMENT):].split("/", 1)[0]
-    return rid[:at + len(_VM_SEGMENT)] + rest if rest else ""
+    for segment in (_VM_SEGMENT, _ARC_SEGMENT):
+        at = rid.find(segment)
+        if at >= 0:
+            rest = rid[at + len(segment):].split("/", 1)[0]
+            return rid[:at + len(segment)] + rest if rest else ""
+    return ""
+
+
+def is_arc(resource_id: str) -> bool:
+    return _ARC_SEGMENT in str(resource_id or "").lower()
 
 
 def plane(rule) -> str:
@@ -160,7 +174,7 @@ def fed_by_vm(rule, table: str, vm_rid: str, live: dict | None, now: float, fres
         return "unknown", None, "not read for this VM"
     if read.get("error"):
         return "unknown", None, f"the read of {table} failed: {_said(read['error'])}"
-    last = (read.get("last") or {}).get(vm_rid.lower())
+    last = (read.get("last") or {}).get(vm_id_of(vm_rid))
     at = _epoch(last)
     if at is None:
         return "silent", None, f"no {table} line from this VM in {LIVE_WINDOW_H} h"
@@ -235,12 +249,13 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
             continue
         rid = vm_id_of(a.resource_id) or str(a.resource_id or "").lower()
         vms[rid or f"name:{a.name}"] = {"name": a.name, "resource_id": a.resource_id or "",
-                                        "backend": a.monitoring_backend, "heartbeat": a.last_seen}
+                                        "backend": a.monitoring_backend, "heartbeat": a.last_seen,
+                                        "discovered": True}
     for r in rules or []:
         rid = vm_id_of(r.resource_id) if not r.auto_apply else ""
         if rid and rid not in vms and not is_dedicated(r.monitoring_backend_name):
             vms[rid] = {"name": r.asset_name or rid.rsplit("/", 1)[-1], "resource_id": r.resource_id,
-                        "backend": r.monitoring_backend_name, "heartbeat": None}
+                        "backend": r.monitoring_backend_name, "heartbeat": None, "discovered": False}
     out = sorted(vms.values(), key=lambda v: (v["name"].lower(), v["resource_id"].lower()))
     if names:
         wanted = {n.lower() for n in names}
@@ -250,12 +265,15 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
 
 
 def concerns(rule, vm: dict) -> bool:
-    """Would this rule route a line to this VM — `RulePoller._targets`, exclusions aside."""
+    """Would this rule route a line to this VM — `RulePoller._targets`, exclusions aside: an `auto` rule only to
+    a VM the discovery holds on the backend it names (`registry.for_backend`), a rule written for a VM's id to
+    that VM."""
     from glorfindel.dedicated_backends import is_dedicated
     if is_dedicated(rule.monitoring_backend_name) or plane(rule) == "identity":
         return False
     if rule.auto_apply:
-        return not rule.monitoring_backend_name or rule.monitoring_backend_name == vm["backend"]
+        return bool(rule.monitoring_backend_name) and bool(vm.get("discovered")) \
+            and rule.monitoring_backend_name == vm["backend"]
     rid = vm_id_of(rule.resource_id)
     return bool(rid) and rid == vm_id_of(vm["resource_id"])
 
@@ -295,13 +313,36 @@ def cell(rule, vm: dict, ctx: dict) -> dict:
     return {**out, "state": WATCHED, "why": [why_working] if why_working else []}
 
 
-def judge_vm(vm: dict, cells: list[dict], now: float) -> tuple[str, list[str]]:
+def without_heartbeat(vm: dict, age_s: float, power: dict | None) -> tuple[str, list[str]]:
+    """A VM whose last Heartbeat is older than OFF_AFTER_S, told by its power state (the maintainer's decision
+    of 02/12): stopped or deallocated, off; running, blind; unreadable or not read, unknown — never reliable."""
+    gone = f"no Heartbeat for {_ago(age_s)} in the discovery"
+    if power is None:
+        return UNKNOWN, [f"{gone}: off, or its agent / its DCR stopped (or the watch's discovery no longer reads "
+                         "Heartbeat): run with --live to tell"]
+    read = power.get(vm_id_of(vm["resource_id"]))
+    state = read.get("state") if isinstance(read, dict) and not read.get("error") else None
+    if not state:
+        why = _said(read["error"]) if isinstance(read, dict) and read.get("error") else "not read"
+        return UNKNOWN, [f"{gone}; its power state unreadable ({why}): off, or its agent / its DCR stopped — "
+                         "not told"]
+    if state in OFF_STATES:
+        return OFF, [f"{gone}; power state {state}: off, said apart"]
+    if state == "running":
+        return BLIND, [f"{gone}; running, no Heartbeat: its agent or its DCR stopped (or the watch's discovery "
+                       "no longer reads Heartbeat)"]
+    return UNKNOWN, [f"{gone}; power state {_said(state)}: not told"]
+
+
+def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None) -> tuple[str, list[str]]:
     if not vm_id_of(vm["resource_id"]):
         return BLIND, ["no resource id: no rule routes a line to it (SEC-A4)"]
+    if is_arc(vm["resource_id"]):
+        return BLIND, ["an Arc machine: the rule poller routes a line by an Azure VM's id only (SEC-A4), never "
+                       "an Arc machine's; its power state is not read"]
     beat = _epoch(vm.get("heartbeat"))
     if beat is not None and now - beat > OFF_AFTER_S:
-        return OFF, [f"no Heartbeat for {_ago(now - beat)} in the discovery: the VM off (or the watch's "
-                     "discovery stopped: its rules then say stalled), said apart"]
+        return without_heartbeat(vm, now - beat, power)
     watching = [c for c in cells if c["state"] != SET_ASIDE]
     if not watching:
         return BLIND, ["no rule watches it"]
@@ -327,9 +368,9 @@ def exit_code(report: dict) -> int:
     return {RELIABLE: EXIT_OK, UNKNOWN: EXIT_UNKNOWN}.get(report.get("verdict"), EXIT_BLIND)
 
 
-def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=(), live=None, now: float,
-            fresh_h: float = VM_FRESH_H, names=None, notes=(), disabled_base=()) -> dict:
-    """The measure, from what was read — nothing read here."""
+def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=(), live=None, power=None,
+            now: float, fresh_h: float = VM_FRESH_H, names=None, notes=(), disabled_base=()) -> dict:
+    """The measure, from what was read — nothing read here. `live` and `power` None: not read (no --live)."""
     status = status if isinstance(status, dict) else {}
     vms, instances, missing = targeted(assets, rules, names)
     ctx = {"now": now, "cfg": cfg, "live": live, "freshness": freshness, "fresh_h": fresh_h,
@@ -337,7 +378,9 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
            "working": {r.name: working(r, status, now) for r in rules}}
     for vm in vms:
         vm["rules"] = [cell(r, vm, ctx) for r in rules if concerns(r, vm)]
-        vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now)
+        read = (power or {}).get(vm_id_of(vm["resource_id"]))
+        vm["power"] = read.get("state") if isinstance(read, dict) else None
+        vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
     rule_rows = []
     for r in rules:
         st = status.get(r.name) if isinstance(status.get(r.name), dict) else {}
@@ -353,6 +396,9 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
             "silent_after_hours": (freshness or {}).get("silent_after_hours") if isinstance(freshness, dict) else None,
             "verdict": overall(vms), "counts": {"vms": len(vms), **counts}, "vms": vms, "rules": rule_rows,
             "tenant_rules": [r.name for r in rules if plane(r) == "identity"],
+            # A rule that routes a line to no targeted VM (an `auto` rule on no backend, another backend's).
+            "unrouted_rules": [r.name for r in rules if plane(r) != "identity" and vms
+                               and not any(concerns(r, vm) for vm in vms)],
             "instances_left_out": instances, "missing": missing,
             "disabled_by_client": list(disabled_base), "notes": list(notes), "proof_days": PROOF_DAYS}
 
@@ -412,4 +458,36 @@ def read_live(pairs, client_for: Callable, now: float, timeout_s: float = 30.0) 
             if rid and at and (rid not in last or at > last[rid]):
                 last[rid] = at
         out[(ws, table)] = {"error": None, "last": last}
+    return out
+
+
+def read_power(vms: list[dict], reader: Callable, timeout_s: float = 30.0) -> dict:
+    """VM id → {"state": its power state (`running`, `stopped`, `deallocated`…) | None, "error": text | None},
+    read once per targeted Azure VM through the adapter (`vm_power`, the instance view), each in a thread of its
+    own waited for `timeout_s`. An Arc machine is not read (no instance view). A read that fails, or does not
+    answer, is an error: never « off »."""
+    from glorfindel.log_freshness import short_error
+    out: dict = {}
+    for vm in vms:
+        rid = vm_id_of(vm["resource_id"])
+        if not rid or is_arc(rid) or rid in out:
+            continue
+        box: dict = {}
+
+        def work(resource_id=vm["resource_id"], box=box) -> None:
+            try:
+                box["state"] = reader(resource_id)
+            except BaseException as exc:     # noqa: BLE001 — every failure is the read's result
+                box["exc"] = exc
+
+        t = threading.Thread(target=work, daemon=True, name="det1-power")
+        t.start()
+        t.join(timeout_s)
+        if t.is_alive():
+            out[rid] = {"state": None, "error": f"no response within {timeout_s:g} s"}
+        elif "exc" in box:
+            out[rid] = {"state": None, "error": short_error(box["exc"])}
+        else:
+            state = str(box.get("state") or "").strip().lower()
+            out[rid] = {"state": state or None, "error": None if state else "no power state in the instance view"}
     return out
