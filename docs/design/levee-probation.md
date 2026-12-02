@@ -8,6 +8,28 @@ et Q13 d'abord, puis toutes les autres selon l'option recommandée. Le 02/12, il
 questions que la mesure du 12/11 laissait : le 400 de PIM (§4.4) et le refus `Conflict` d'un accès au
 disque (§4.1). Les lots de code (§12) partent de ces décisions._
 
+> **Ce que LEV3 a posé (02/12, #690)** — la règle, sur tous les chemins ; la probation n'est encore qu'un état :
+> - `glorfindel/response/lift.py`, neutre : les cas 1 à 8 dans l'ordre (6 et 7 attendent LEV4), aucun verdict
+>   avant la fin du job plus `lift.log_settle_s` ; la porte (`door_verdict`) et l'exercice (`exercise_proof`) ;
+> - l'adaptateur : qui n'est pas un tiers, pour ce geste (`door_excuse.py`, §4.2) ; le 400 de PIM ; la zone
+>   notée à l'isolement (`zone_at_isolation`) ;
+> - la watch (`recovery_watch`) applique la règle, note le verdict dans `recoveries.json` à côté du signal ; la
+>   précondition (`glorfindel/release_precondition.py`, sortie d'`agent.py`) le relit ; la porte relue à
+>   chaque passe, `lift.settle_s` avant la levée ;
+> - `glorfindel release`, la console et la file lisent elles-mêmes le restore (`glorfindel/human_lift.py`) ;
+>   `restore --wait` ne lève plus ; `hold_lift` et `clear_lift_hold` dans la file, `lift_holds.json`,
+>   `glorfindel lift-hold` ; `assets.lift_human` (l'ancien `autonomy.lift_human` : depuis PRI2a, la section
+>   s'appelle `assets:`, les deux formats l'acceptent) et la section `lift:` ;
+> - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
+>   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
+>   de son hôte, quand celle-ci tient l'isolement ;
+> - **ce qui reste** : la carte `probation_started` et la tuile (LEV5), Verify comme bouton (la watch relit à
+>   chaque passe ; `glorfindel door` relit à la demande), la règle des ports et la relecture de la porte
+>   pendant la probation (LEV4), `as_real` écrit dans la fenêtre (LEV6 ; LEV3 le lit déjà). L'identité de
+>   Glorfindel n'est excusée que sur les cibles que son état nomme maintenant : ses écritures d'une isolation
+>   déjà levée dans la fenêtre sont celles d'un tiers (une carte de plus, jamais une levée de trop ; LEV7 le
+>   mesurera au banc).
+
 > **Ce que la mesure du 12/11 a changé** (sur gondolin, `docs/banc-lev2.md` ; le rapport et le verdict
 > par hypothèse sont sur #690) :
 > - **H1 tient** : les attributions héritées se lisent à la portée de la VM (§4.4) ;
@@ -371,8 +393,8 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
   - **Sur le poste**, `restore --keep-isolated` n'a pas de clé de la file. Il dit, avant de lancer le
     restore, qu'il faut poser la retenue sur la console d'Imladris (le bouton **Keep in quarantine** de la
     carte d'isolement), ou marquer la VM « levée humaine après restore », et demande de confirmer.
-    **La relecture de la retenue depuis le poste est une limite, à fixer dans LEV3** : aucune lecture
-    publiée de l'état de la watch n'existe aujourd'hui pour le poste. Deux formes possibles, en lecture
+    **La relecture de la retenue depuis le poste est une limite, fixée dans LEV3 : elle reste une limite** :
+    aucune lecture publiée de l'état de la watch n'existe pour le poste, et LEV3 n'en ajoute pas. Deux formes possibles, en lecture
     seule : la route de la console d'Imladris qui rend les retenues (`GET`, sous son jeton), ou le lecteur de
     Imladris de BNC1 (`scripts/bench_h0_reader.py`, un conteneur jetable, sans réseau, ses montages en lecture
     seule). Tant que LEV3 ne l'a pas fixée, le poste dit qu'il n'a pas relu la retenue.

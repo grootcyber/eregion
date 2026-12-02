@@ -94,7 +94,9 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   décision retiendrait quand la porte est ouverte, et que rien ne surveille ensuite ; rien ne le dit au
   moment de la levée. Borné : le restore reste un geste humain, et la neutralisation est prouvée par le
   plan de contrôle.
-- **État.** Ouvert : #690, **LEV3 (la règle de la levée) puis LEV4 (la probation), avant la 1.0**
+- **État.** Ouvert : #690. **LEV3 (la règle de la levée) en PR (02/12)** : la porte prouvée ouverte, ou non
+  prouvée fermée, retient la levée avec une carte ; l'incident réel lève en probation (un état). **Reste LEV4
+  (la probation), avant la 1.0**
   (décision de Jonathan du 02/12, sur #690). Écartées le même jour : une carte humaine provisoire pour la
   1.0, et l'acceptation de la levée d'aujourd'hui au banc. La conception est fusionnée ; LEV2 n'a posé
   que les faits.

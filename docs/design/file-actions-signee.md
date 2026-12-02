@@ -159,6 +159,8 @@ runs/glorfindel/queue/<id>.json  ← reçu signé par la watch (eregion.action-q
 | `reset` | une isolation ou des blocages que la watch tient ; pour le bot, une carte `verification_failed` | oui | oui |
 | `unblock_ip` | un blocage de cette IP sur cette VM, que la watch tient (`_vm_block`) | oui | non |
 | `promote_block` | idem, `scope` `vm` | oui | non |
+| `hold_lift` (LEV3, Q12) | une isolation que la watch tient : la levée après restore retenue (`lift_holds.json`), une garde seulement | oui | non |
+| `clear_lift_hold` (LEV3, Q15) | une retenue posée : un geste humain, tracé (le reçu, le journal de la console) ; la watch ne retire jamais une retenue | oui | non |
 
 Un verbe hors de cette liste est refusé, et le restore n'y est pas (Q2). Les verbes permis à
 chaque service sont fixés dans le code de la watch, jamais lus dans la demande.
