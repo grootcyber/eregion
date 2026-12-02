@@ -97,7 +97,7 @@ Invariants à tenir :
 
 - **aucun utilisateur invité / B2B / synchronisation cross-tenant** entre le tenant dédié et le réel ;
 - **aucune fédération** (workload identity) d'une application du tenant réel vers le dédié ni l'inverse, hors ce que #857 déclare ;
-- **le retour du premier verbe d'identité ne recrée jamais une fédération vers le tenant réel** (IR1c0, [`reponse-identite.md`](reponse-identite.md), §9.2) : l'exécuteur refuse de remettre un identifiant fédéré dont l'émetteur ou le sujet nomme le tenant réel ou une identité d'Imladris, ou dont l'émetteur est Entra ID hors de ce tenant ; au banc, l'identifiant ajouté porte un émetteur et un sujet fictifs, en `.invalid` ;
+- **le retour du premier verbe d'identité ne recrée jamais une fédération vers le tenant réel** (IR1c0, [`reponse-identite.md`](reponse-identite.md), §9.2) : l'exécuteur refuse de remettre un identifiant fédéré dont l'émetteur ou le sujet nomme le tenant réel ou une identité d'Imladris (anciennement H0), ou dont l'émetteur est Entra ID hors de ce tenant ; au banc, l'identifiant ajouté porte un émetteur et un sujet fictifs, en `.invalid` ;
 - **un identifiant de ce tenant sur Imladris**, celui de l'exécuteur d'identité, si Jonathan le retient (Q9.2 de `reponse-identite.md`) : un pont d'un seul sens, d'Imladris vers ce tenant, qui amende la décision 1 du 01/12 ;
 - la **souscription du tenant dédié** n'héberge aucune ressource réelle : elle ne sert qu'au workspace des AuditLogs (elle n'est **pas** l'abonnement de test de R2b, qui vit dans le tenant d'Orodruin — ne pas confondre) ;
 - le **credential** de l'application native est à **expiration courte**, en rotation, jamais dans le dépôt.
