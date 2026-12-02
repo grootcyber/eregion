@@ -131,6 +131,27 @@ run "the_scheduled_start_is_created_disabled_on_its_one_weekly_trigger" {
   }
 }
 
+# DRL1g (#1520) : le modèle écrit dans la forme qu'Azure garde du déploiement (mesuré au banc le 02/12) : les
+# types des parameters et des outputs dans sa casse, aucune metadata à la racine. Sinon le second plan voit
+# un écart, chaque apply redéploie la Logic App et la remet Disabled. Ce faux azurerm ne relit rien : il ne
+# verrait pas l'écart lui-même, seulement la forme qui l'évite.
+run "the_template_is_written_as_azure_keeps_it" {
+  command = plan
+
+  assert {
+    condition     = keys(jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content)) == ["$schema", "contentVersion", "outputs", "parameters", "resources"]
+    error_message = "le modèle porte à sa racine une clé qu'Azure ne rend pas (une metadata) : un écart à chaque plan"
+  }
+  assert {
+    condition     = alltrue([for p in values(jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content).parameters) : contains(["String", "SecureString", "Int", "Bool", "Object", "SecureObject", "Array"], p.type)])
+    error_message = "un type des parameters n'est pas dans la casse d'Azure (String, Int, Object) : un écart à chaque plan"
+  }
+  assert {
+    condition     = alltrue([for o in values(jsondecode(azurerm_resource_group_template_deployment.drill_autostart.template_content).outputs) : contains(["String", "SecureString", "Int", "Bool", "Object", "SecureObject", "Array"], o.type)])
+    error_message = "un type des outputs n'est pas dans la casse d'Azure (String) : un écart à chaque plan"
+  }
+}
+
 run "its_hour_comes_from_drill_autostart_at" {
   command = plan
   variables {
