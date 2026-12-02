@@ -49,7 +49,11 @@ isolation paths, with Azure's semantics where they matter:
 helpers: inbound crosses the subnet's NSG then the NIC's, outbound the reverse; in each
 NSG the first rule that matches, by priority, decides; the default rules come last; no
 NSG lets everything through. Azure's platform addresses (DNS, IMDS) are left out of the
-probes: an NSG doesn't filter them without their service tags.
+probes: an NSG doesn't filter them without their service tags. Each probe is tried from each
+of `SOURCE_PORTS` — the attacker, or the VM, picks its own source port: a rule's source ports
+count —, and an application security group on a rule's side holds the addresses of the
+ip-configurations that carry it (`add_vm`'s `asgs`), never another (ISO5, R-D17, R-D18).
+HYPOTHESIS, never measured on the bench: Azure reads a group in a rule that way.
 
 Faults: `chaos(op, phase, write)` is called before every call and after every write. It
 can raise a transient error (429) or `Crash` — a BaseException, so it goes through the
@@ -150,7 +154,7 @@ _RULE_FIELDS = (
     "name", "priority", "direction", "access", "protocol",
     "source_address_prefix", "source_address_prefixes",
     "destination_address_prefix", "destination_address_prefixes",
-    "source_port_range", "destination_port_range", "destination_port_ranges",
+    "source_port_range", "source_port_ranges", "destination_port_range", "destination_port_ranges",
     "source_application_security_groups", "destination_application_security_groups",
     "description",
 )
@@ -1127,6 +1131,10 @@ ATTACKER_WAYS = tuple((direction, ATTACKER, port, proto) for direction in ("in",
 # deny-all, the default rules included, lets them through (measured on the bench).
 _PLATFORM = {AZURE_DNS: "azureplatformdns", AZURE_IMDS: "azureplatformimds"}
 
+# The source ports a probe is tried from (ISO5, R-D17): an ephemeral one and a well-known one —
+# a deny narrowed to 1024-65535 lets the second through, to 0-1023 the first.
+SOURCE_PORTS = (50000, 443)
+
 _PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
 _DEFAULTS = {
     "in": [(65000, "allow", "VirtualNetwork", "VirtualNetwork", "*"),
@@ -1159,10 +1167,50 @@ def _covers(prefix: str, ip: str) -> bool:
         return False
 
 
-def _side(rule: dict, side: str, ip: str) -> bool:
+def _side(rule: dict, side: str, ip: str, groups=frozenset()) -> bool:
+    """The rule's `side` holds `ip`: one of its prefixes covers it — or, with application
+    security groups on that side, one of them is among `groups`, those of the ip-configuration
+    that holds `ip` (ISO5): a peer that no NIC holds is in none."""
+    named = [_group_id(g) for g in rule.get(f"{side}_application_security_groups") or []]
+    if named:
+        return bool(set(named) & set(groups))
     values = [rule.get(f"{side}_address_prefix")] + list(rule.get(f"{side}_address_prefixes") or [])
     values = [v for v in values if v]
     return any(_covers(v, ip) for v in values) if values else True
+
+
+def _group_id(group) -> str:
+    return str(getattr(group, "id", group) or "").rstrip("/").lower()
+
+
+def groups_of(world: dict) -> dict[str, frozenset]:
+    """Each address of a NIC → the application security groups its ip-configuration carries."""
+    out: dict[str, set] = {}
+    for nic in world["nics"].values():
+        for ip in nic["ips"]:
+            out.setdefault(ip, set()).update(_group_id(g) for g in nic.get("asgs") or [])
+    return {ip: frozenset(g) for ip, g in out.items()}
+
+
+def _sport(rule: dict, sport: int) -> bool:
+    """The rule's source ports hold `sport`; none written: all (a record of the test's own making —
+    Azure wants one)."""
+    ranges = [str(r).strip() for r in [rule.get("source_port_range")] + list(rule.get("source_port_ranges") or []) if r]
+    for pr in ranges or ["*"]:
+        if pr.lower() in ("*", "any"):
+            return True
+        lo, _, hi = pr.partition("-")
+        if int(lo) <= sport <= int(hi or lo):
+            return True
+    return False
+
+
+def _source_ports(nsgs: list[dict]) -> tuple:
+    """`SOURCE_PORTS`, or the first alone when every rule of these NSGs takes each of them in: the
+    others would find the same (the cost of the machine's probes stays where it was)."""
+    if all(_sport(r, sp) for g in nsgs for r in g["rules"].values() for sp in SOURCE_PORTS):
+        return SOURCE_PORTS[:1]
+    return SOURCE_PORTS
 
 
 def _port(rule: dict, port: int) -> bool:
@@ -1188,21 +1236,26 @@ def _proto(rule: dict, port: int, proto: str | None = None) -> bool:
     return p in ("*", "any") or p == (proto or ("udp" if port == 53 else "tcp"))
 
 
-def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None) -> bool:
+def _nsg_allows(nsg: dict, direction: str, src: str, dst: str, port: int, proto: str | None = None,
+                sport: int = SOURCE_PORTS[0], groups: dict | None = None) -> bool:
+    """`sport`: the probe's source port; `groups`: address → its application security groups
+    (`groups_of`), none when not given."""
+    groups = groups or {}
     rules = [(r["priority"], r["access"].lower(), r) for r in nsg["rules"].values()
              if r["direction"].lower() == ("inbound" if direction == "in" else "outbound")
-             and _proto(r, port, proto)]
+             and _proto(r, port, proto) and _sport(r, sport)]
     if direction == "out" and dst in _PLATFORM:
         tag = _PLATFORM[dst]
         for _, access, r in sorted(rules, key=lambda x: x[0]):
-            if _names_tag(r, tag) and _side(r, "source", src) and _port(r, port):
+            if _names_tag(r, tag) and _side(r, "source", src, groups.get(src, ())) and _port(r, port):
                 return access == "allow"
         return True
     rules += [(p, a, {"source_address_prefix": s, "destination_address_prefix": d,
                       "destination_port_range": pr})
               for p, a, s, d, pr in _DEFAULTS[direction]]
     for _, access, r in sorted(rules, key=lambda x: x[0]):
-        if _side(r, "source", src) and _side(r, "destination", dst) and _port(r, port):
+        if (_side(r, "source", src, groups.get(src, ())) and _side(r, "destination", dst, groups.get(dst, ()))
+                and _port(r, port)):
             return access == "allow"
     return False
 
@@ -1211,16 +1264,19 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     """The probes that get through, for every IP of every NIC of the VM. A probe that names
     its protocol (`ATTACKER_WAYS`) gives it as its flow's last field."""
     v = world["vms"][key(vm)]
+    groups = groups_of(world)
     out = set()
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
         sub = world["subnets"][key(nic["subnet"])]
         chain = [sub["nsg"], nic["nsg"]]
+        sports = _source_ports([world["nsgs"][key(g)] for g in chain if g])
         for direction, peer, port, *proto in probes:
             for ip in nic["ips"]:
                 src, dst = (peer, ip) if direction == "in" else (ip, peer)
                 order = chain if direction == "in" else list(reversed(chain))
-                if all(_nsg_allows(world["nsgs"][key(g)], direction, src, dst, port, *proto)
-                       for g in order if g):
+                # Open from one source port: the attacker, or the VM, picks it (ISO5).
+                if any(all(_nsg_allows(world["nsgs"][key(g)], direction, src, dst, port, *proto,
+                                       sport=sp, groups=groups) for g in order if g) for sp in sports):
                     out.add((nic["id"].rsplit("/", 1)[-1], ip, direction, peer, port, *proto))
     return frozenset(out)
