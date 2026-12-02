@@ -91,13 +91,13 @@ Aucune **invitation B2B / invité** vers le tenant réel (§ 7).
 
 ---
 
-## 7. L'isolement entre les deux tenants (deux ponts depuis Imladris, dits ; aucun autre)
+## 7. L'isolement entre les deux tenants (deux ponts depuis Imladris, anciennement H0, dits ; aucun autre)
 
 Invariants à tenir :
 
 - **aucun utilisateur invité / B2B / synchronisation cross-tenant** entre le tenant dédié et le réel ;
 - **aucune fédération** (workload identity) d'une application du tenant réel vers le dédié ni l'inverse, hors ce que #857 déclare ;
-- **deux identifiants de ce tenant sur Imladris (anciennement H0), et rien d'autre** (décidé le 02/12, Q9.2 et Q9.7 de [`reponse-identite.md`](reponse-identite.md), §9.3) : deux ponts d'un seul sens, d'Imladris vers ce tenant, qui amendent la décision 1 du 01/12 (ci-dessous). Le **pont 1**, en **écriture** : le certificat de l'exécuteur d'identité, `identity` (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit), dans le seul conteneur `eregion-identity`, coupé du point de jeton de la VM. Le **pont 2**, en **lecture** : le certificat du lecteur de la watch (`Application.Read.All`), dans le seul conteneur de la watch. Aucune identité de ce tenant ne lit ni n'écrit le tenant réel ;
+- **deux identifiants de ce tenant sur Imladris, et rien d'autre** (décidé le 02/12, Q9.2 et Q9.7 de [`reponse-identite.md`](reponse-identite.md), §9.3) : deux ponts d'un seul sens, d'Imladris vers ce tenant, qui amendent la décision 1 du 01/12 (ci-dessous). Le **pont 1**, en **écriture** : le certificat de l'exécuteur d'identité, `identity` (`Application.ReadWrite.OwnedBy`, Directory Readers, Log Analytics Reader sur le groupe du workspace d'audit), dans le seul conteneur `eregion-identity`, coupé du point de jeton de la VM. Le **pont 2**, en **lecture** : le certificat du lecteur de la watch (`Application.Read.All`), dans le seul conteneur de la watch. Aucune identité de ce tenant ne lit ni n'écrit le tenant réel ;
 - **aucune fédération recréée** : le premier verbe désactive puis réactive un principal (Q9.1, 02/12) ; il ne pose ni identifiant fédéré, ni émetteur, ni secret ;
 - la **souscription du tenant dédié** n'héberge aucune ressource réelle : elle ne sert qu'au workspace des AuditLogs (elle n'est **pas** l'abonnement de test de R2b, qui vit dans le tenant d'Orodruin — ne pas confondre) ;
 - le **credential** de l'application native est à **expiration courte**, en rotation, jamais dans le dépôt.
