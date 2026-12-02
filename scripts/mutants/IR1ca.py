@@ -5,8 +5,8 @@ watch's Graph (a 404 there reads a disabling « held »). The verb: M9072 keeps 
 removal by the executor); M9073 leaves that removal the executor's; M9074 makes the principal's disabling light. The
 test tenant's never_target: M9075 accepts it named nowhere; M9076 drops its ids; M9077 judges a principal without its
 application's ids. M9078 lets a name draw a command in the steps' text (§6); M9079 takes another application's
-principal for the target's. Measured by tests/unit/test_identity_tenant.py."""
-_T = "tests/unit/test_identity_tenant.py"
+principal for the target's. Measured by tests/unit/test_dir_tenant_card.py."""
+_T = "tests/unit/test_dir_tenant_card.py"
 
 MUTANTS = [
     ("M9068", "every tenant read with the watch's reader: the plan of a card of the test tenant reads the real "
