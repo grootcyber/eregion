@@ -511,7 +511,10 @@ def test_a_shipped_rule_turned_off_by_the_client_is_said_loudly(how):
     cfg = load_config(shipped_rules_path())
     assert cfg.disabled_base == ["sudo-privilege-escalation"] and cfg.overrides == []
     out = CliRunner().invoke(cli, ["rules", "--rules", str(shipped_rules_path())], catch_exceptions=False).output
-    assert "Shipped rule “sudo-privilege-escalation” disabled" in out
+    # The CLI's own line, never the loader's note that shares its first words since the English output
+    # (ENG1g): M1319 takes the line out of `glorfindel rules`, the note stays (REL073b).
+    assert ("Shipped rule “sudo-privilege-escalation” disabled by the client layer — its technique is no longer detected"
+            in " ".join(out.split()))          # the console wraps its lines
 
 
 def test_without_a_client_layer_nothing_is_said_turned_off():

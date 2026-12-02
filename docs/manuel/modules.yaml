@@ -4452,6 +4452,15 @@ briques:
     lots: [FLK8]
     issue: 1452
 
+  - id: s-mutant-regle-desactivee
+    composant: socle
+    poste: s-prouver
+    nom: "A mutant caught again after the output went English: a test that read the first words of a shipped rule turned off, which the loader's note now shares"
+    etat: main
+    release: "0.7"
+    lots: [REL073b]
+    issue: 1471
+
   - id: s-mutants-sortie-anglaise
     composant: socle
     poste: s-prouver
