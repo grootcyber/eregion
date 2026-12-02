@@ -478,6 +478,16 @@ briques:
     lots: [LOGF1b]
     issue: 1191
 
+  - id: g-detection-fiable-mesuree
+    composant: glorfindel
+    poste: g-detecter
+    nom: "Reliable detection on the targeted VMs, measured read-only and without the model: for each VM the discovery holds and each rule that concerns it, whether the rule polls, is fed by that VM's own lines (one read per table with --live), names the VM, when it last fired and the age of its proof; a VM without Heartbeat told by its power state, read in its instance view: off when stopped, blind when it runs; a VM blind, unknown, off or reliable, said by an exit code; a VM of another subscription never read for its power; mutants M9219-M9226, M9255-M9260, M9269 caught"
+    etat: main
+    release: "0.7"
+    lots: [DET1]
+    issue: 1518
+    doc: docs/design/detection-fiable.md
+
   - id: g-fraicheur-colonne
     composant: glorfindel
     poste: g-detecter
@@ -5156,6 +5166,16 @@ briques:
     issue: 1496
     doc: docs/design/contrats-publics.md
 
+  - id: s-doc-roadmap-074
+    composant: socle
+    poste: s-documenter
+    nom: "The roadmap up to date before 0.7.4: 0.7.3 published, 0.7.2 removed, the 0.7.4 line"
+    etat: main
+    release: "0.7"
+    lots: [DOC18]
+    issue: 1543
+    doc: ROADMAP.md
+
   - id: s-doc-cible-drill
     composant: socle
     poste: s-documenter
@@ -5439,4 +5459,14 @@ briques:
     release: "0.7"
     lots: [SDK1c]
     issue: 1521
+    doc: docs/design/preuves.md
+
+  - id: s-capture-sdk-noms-anciens-ipv6
+    composant: socle
+    poste: s-prouver
+    nom: "SDK capture anonymizes legacy Glorfindel rule names and quarantine tag marks, and replaces IPv6 block addresses including truncated forms. The check rejects ambiguous names."
+    etat: main
+    release: "0.7"
+    lots: [SDK1d]
+    issue: 1529
     doc: docs/design/preuves.md

@@ -97,6 +97,7 @@ CALLS = {
     "check_compute_access": {"resource_id": _VM},
     "list_backup_items": {"vault": "rsv-sample", "resource_group": "rg-sample"},
     "vm_os": {"resource_id": _VM},
+    "vm_power": {"resource_id": _VM},
     "sweep_vm_rules": {"resource_id": _VM, "dry_run": True},
     "remove_orphan_rule": {"orphan": {"nsg_id": _NSG, "rule": "glorfindel-sample"}},
     "recent_changes": {"resource_uri": _NIC},
@@ -159,6 +160,7 @@ DEFAULTS = {
         "vm_gone": {"returns": 'None'},
         "vm_left_addresses": {"raises": "NotProvided: SampleConnector: vm_left_addresses not provided — the proof that a VM left an orphan rule's addresses: not followed"},
         "vm_os": {"raises": "NotProvided: SampleConnector: vm_os not provided — the VM's operating system (a Windows VM keeps its open sessions): not verifiable"},
+        "vm_power": {"raises": "NotProvided: SampleConnector: vm_power not provided — the VM's power state (a VM without Heartbeat off, or blind): not verifiable"},
     },
     "SampleDetector": {
         "run_query": {"returns": '[]'},

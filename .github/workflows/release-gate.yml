@@ -192,7 +192,8 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The control set (never used to shape the generation), in two shards: said, not held to a count.
+  # The control set (never used to shape the generation), in two shards. Their total holds its floor
+  # (CTL1, #1516: scripts/mutants/control.json): a floor mutant caught in no round is red there.
   control:
     name: control set (shard ${{ matrix.shard }}/2)
     if: ${{ github.event_name == 'workflow_dispatch' || (startsWith(github.head_ref, 'chore/release-') && github.event.pull_request.head.repo.full_name == github.repository) }}

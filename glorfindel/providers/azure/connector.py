@@ -21,6 +21,7 @@ from glorfindel.providers.azure.isolation import IsolationMixin
 from glorfindel.providers.azure.network import NetworkMixin
 from glorfindel.providers.azure.older import OlderIsolationMixin
 from glorfindel.providers.azure.perimeter import PerimeterMixin
+from glorfindel.providers.azure.power import PowerMixin
 from glorfindel.providers.azure.quarantine import QuarantineMixin
 from glorfindel.providers.azure.readers import ReadersMixin
 from glorfindel.providers.azure.recovery import RecoveryMixin
@@ -62,6 +63,7 @@ class AzureConnector(
     DormantMixin,
     ResetBareMixin,
     ReadersMixin,
+    PowerMixin,
     ClientNetworkMixin,
     CloudConnector,
 ):
@@ -227,7 +229,7 @@ for _name in ("isolate_vm", "release_isolation", "block_suspicious_ip", "unblock
 for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_release",
               "block_suspicious_ip", "unblock_ip", "verify_block_ip", "snapshot",
               "restore_from_backup", "drain_connections", "sweep_vm_rules", "check_permissions",
-              "observed_restore", "observed_actors", "observed_rights"):
+              "observed_restore", "observed_actors", "observed_rights", "vm_power"):
     if hasattr(AzureConnector, _name):
         setattr(AzureConnector, _name, _same_subscription(getattr(AzureConnector, _name)))
 

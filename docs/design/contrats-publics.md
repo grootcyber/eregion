@@ -158,6 +158,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `check_compute_access` | `audit.py:698` | `readers.py:451` |
 | appel direct | `list_backup_items` | `posture.py:143` ; la console, `eregion_console/api.py:2188` | `backup.py:331` |
 | appel direct | `vm_os` | `readiness.py:195` | `readers.py:194` |
+| appel direct | `vm_power` (DET1, 02/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite) | `glorfindel/detection_reliability_cli.py:62` | `azure/power.py:21` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
 | appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
