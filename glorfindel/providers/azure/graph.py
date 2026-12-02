@@ -28,6 +28,8 @@ token's own fetch has no bound here; a plan's reads have one budget in all (`dea
 """
 from __future__ import annotations
 
+import re
+
 from eregion_core.inscription import graph_error_code
 
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -154,3 +156,22 @@ class GraphReader:
 def default_reader():
     """The watch's reader (tests/unit/conftest.py replaces it: no test ever reads Graph)."""
     return GraphReader()
+
+
+_TENANT_NAME = re.compile(r"[A-Za-z0-9_-]{1,40}")
+
+
+def reader_for(tenant: str = ""):
+    """IR1ca (#1491; docs/design/reponse-identite.md §9.1, §9.5): the reader of Graph for a card's tenant.
+
+    The watch's own tenant (`""`): its reader, `default_reader()`, as before. Any other — a card of a
+    rule on a dedicated backend (`dir_tenant`, the test tenant: `dedicated_backends.card_tenant`) — is
+    never read with it: the watch's Graph is the real tenant's, where an object of the test tenant is a
+    404 — read « deleted », and a principal's disabling « held » (`entra_check._disabled`). Its own reader,
+    the watch's reader of the test tenant, comes with IR1cg; until then none — `NoGraph`, the reason said:
+    every parameter of the plan not read is marked so, never made up, and Verify says « unreadable »."""
+    if tenant == "":
+        return default_reader()
+    said = tenant if isinstance(tenant, str) and _TENANT_NAME.fullmatch(tenant) else "another tenant"
+    return NoGraph(f"Graph of the card's tenant ({said}) not read: the watch reads only its own tenant's "
+                   "Graph, and the reader of this one does not exist yet (IR1cg)")

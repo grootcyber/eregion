@@ -36,6 +36,15 @@ def is_dedicated(name) -> bool:
     return str(name or "").strip().lower() in DEDICATED_BACKENDS
 
 
+def card_tenant(rule) -> str:
+    """IR1ca (#1491) : le tenant d'une carte de cette règle — le nom du backend dédié qu'elle lit (`dir_tenant`,
+    en minuscules), « » (le tenant de la watch) sinon. Le RulePoller le pose sur le signal (`context.tenant`) :
+    le plan d'une carte d'identité ne lit jamais pour elle le Graph du tenant de la watch
+    (`graph.reader_for`)."""
+    name = getattr(rule, "monitoring_backend_name", "")
+    return str(name).strip().lower() if is_dedicated(name) else ""
+
+
 def candidate(backend) -> bool:
     """Un backend qu'une règle qui ne le nomme pas peut prendre (le seul de son type) : jamais un dédié."""
     return not is_dedicated(getattr(backend, "name", ""))

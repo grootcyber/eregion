@@ -43,8 +43,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     # An identity card's plan and its check, on Graph read only (IR1a): neither.
     # A consent said in one line (C2b): neither. A managed identity's certificate set aside (MID1): neither.
     # The source of proof of the flows' blobs (SEC-A3f): read by the corroboration, never an action.
+    # The plan of a card of the test tenant (IR1ca): neither.
     for name in ("graph", "entra_items", "entra_grants", "entra_plan", "entra_check", "entra_consent",
-                 "entra_msi", "flow_blobs", "flow_access", "flow_store", "flow_records"):
+                 "entra_msi", "entra_tenant", "flow_blobs", "flow_access", "flow_store", "flow_records"):
         on_disk.discard(f"glorfindel.providers.azure.{name}")
     assert on_disk == set(SPLIT)
 

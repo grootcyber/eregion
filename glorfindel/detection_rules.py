@@ -2481,6 +2481,8 @@ class RulePoller:
                    if appliance and not control else {}),
                 **({"plane": plane} if control else {}),
                 **({"target": target} if target is not None else {}),
+                # IR1ca: a card of a rule on a dedicated backend (the test tenant) says its tenant.
+                **({"tenant": dedicated.card_tenant(rule)} if dedicated.card_tenant(rule) else {}),
             },
             "raw_signal": {
                 "detection_source": rule.source,

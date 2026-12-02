@@ -57,11 +57,18 @@ An identity of the defense (IR1f, #828, the bench of 14/11): never cut off by de
     protégée » for any other.
 The hour of the event (`event_at`) is read as azure-monitor-query gives it (a datetime, or its
 `str()`); absent or illegible, the plan says it (`event_at_why`) and Verify never says « held ».
+
+A card of the test tenant (IR1ca, #1491, §9 of the design): the plan says its `tenant`, reads only
+that tenant's Graph (`graph.reader_for`: none before IR1cg) and its never_target beside the real
+tenant's; a credential added there disables the principal (`entra_tenant`), the removal a human's
+step. Each executor's verb says its weight (`policy.identity_weight`: heavy, the operator's key; light,
+one click). The steps' text is plain outside its commands (`_plain`): a name never draws a command.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from glorfindel.providers.azure import entra_tenant
 from glorfindel.providers.azure.entra_grants import _consent_items, _role_items
 from glorfindel.providers.azure.entra_items import (
     PLAN_VERSION, _GLORFINDEL, _NO_EXECUTOR, _Reads, _credential_items, _item, _signin_items, guid, placeholder,
@@ -75,13 +82,14 @@ _LISTED = ("an identity never targeted (never_target: Glorfindel, Orodruin, Anna
            "an identity listed)")
 
 
-def never_target_protected(env=None):
+def never_target_protected(env=None, *, tenant: str = ""):
     """`protected` from the process's never_target list (IDI1): an id it covers → why. The list
     unreadable, every id is covered, and its reason is the one said. `protected.listed(id)` (IR1f):
     the id is IN the list, the list read — never true of an unreadable list, which names no one:
-    there every step stays, a human's, its reason said."""
-    from eregion_core.never_target import NeverTarget
-    never = NeverTarget.from_env(env)
+    there every step stays, a human's, its reason said. `tenant` (IR1ca): the card's — the test
+    tenant's list beside the real tenant's (`never_target.of_tenant`)."""
+    from eregion_core.never_target import of_tenant
+    never = of_tenant(tenant, env)
 
     def protected(object_id: str) -> str:
         if not never.covers(object_id):
@@ -149,11 +157,18 @@ def _subject(row: dict, kind: str) -> list[str]:
     return sorted(_authors(row)) if kind == "signin" else []
 
 
+def _application_ids(i: dict) -> list[str]:
+    """The application whose principal an item disables (IR1ca): never_target names an application by its
+    object id or its client id, never by its principal's."""
+    t = i["target"]
+    return [x for x in (t.get("application", ""), t.get("app_id", "")) if x]
+
+
 def _cuts(i: dict, kind: str, subject: list[str], listed) -> bool:
     """An item that cuts off an identity never_target lists: its target, or a sign-in's subject."""
     if kind == "signin":
         return i["verb"] in _SIGNIN_CUTS and any(listed(x) for x in [i["target"].get("id", "")] + subject)
-    return i["verb"] in _CUTS and listed(i["target"].get("id", ""))
+    return i["verb"] in _CUTS and any(listed(x) for x in [i["target"].get("id", "")] + _application_ids(i))
 
 
 def _defend(row: dict, kind: str, items: list[dict], protected, said: list[str]) -> tuple[list[dict], str | bool]:
@@ -219,10 +234,12 @@ def _ordered(items: list[dict]) -> list[dict]:
     return out
 
 
-def build(row: dict, reader=None, *, protected=None, now: datetime | None = None) -> dict:
+def build(row: dict, reader=None, *, protected=None, now: datetime | None = None, tenant: str = "") -> dict:
     """The plan of one finding (its row, as `entra.prepare_rows` marked it). `reader`: Graph,
     read only (None: nothing read, each parameter the log does not give marked « not read »).
-    `protected(object_id) -> why`: a list of identities never a target (never_target, IDI1)."""
+    `protected(object_id) -> why`: a list of identities never a target (never_target, IDI1).
+    `tenant` (IR1ca): the card's — "" the watch's own; `dir_tenant`, the test tenant, whose plan of a
+    credential added disables the principal (`entra_tenant`). The plan says it (`tenant`)."""
     now = now or datetime.now(timezone.utc)
     kind = str(row.get("EntraKind") or "").strip().lower()
     event_at = when(row.get("TimeGenerated"))
@@ -232,7 +249,7 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
     if row.get("OmittedOperations"):
         note = "a summary card: each operation has its plan on its own card, once polled"
     elif kind == "credential":
-        items = _credential_items(row, reads)
+        items = entra_tenant.credential_items(row, reads) if tenant else _credential_items(row, reads)
     elif kind == "consent":
         items = _consent_items(row, reads, event_at)
     elif kind == "role":
@@ -253,6 +270,10 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
                 extra = protected("")
             if extra:
                 _hold(i, extra)
+    for i in items:       # IR1ca: a principal disabled for its application, judged on the application's ids too
+        of_app = next((w for w in map(protected, _application_ids(i)) if w), "") if protected else ""
+        if of_app:
+            _hold(i, of_app)
     for i in items:       # every item aimed at an identity (only a verb has a target): the executor's and a human's
         held = protected(i["target"].get("id", "")) if protected and i["target"].get("id") else ""
         if held:          # never a verb of the executor on it: a human's step (§3.5, the first lock), its reason said
@@ -266,6 +287,7 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
                    for i in items)
     return {
         "version": PLAN_VERSION, "kind": kind, "built_at": now.isoformat(), "event_at": event_at,
+        "tenant": tenant,                   # IR1ca: the card's tenant, "" the watch's own
         # E-3 (IR1f): an hour absent or illegible is said — Verify then says « unreadable », never « held ».
         "event_at_why": "" if event_at or not sessions else (
             "the event's time is not read (TimeGenerated absent or unreadable): the revocation of the "
@@ -282,38 +304,66 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
     }
 
 
+# IR1ca (§6, the review of IR1a): what a text of the steps holds that is no command — a name an attacker
+# chose (an application's, an author's), a reason — never draws a command block nor a line of its own:
+# its backticks become quotes, its line breaks and other controls spaces.
+_BREAKS = [*range(32), 127, 0x85, 0x2028, 0x2029]
+_UNFENCED = str.maketrans({"`": "'", **{chr(c): " " for c in _BREAKS}})
+
+
+def _plain(text) -> str:
+    """A text of the steps outside a command: no backtick, no line break, no control character."""
+    return str(text if text is not None else "").translate(_UNFENCED)
+
+
+def _weight(i: dict) -> str:
+    """IR1ca (§3.2): how a human approves an executor's verb — said for the executor's only."""
+    if i.get("by") != "executor" or not i.get("weight"):
+        return ""
+    if i["weight"] == "heavy":
+        return (". Weight: heavy — approved on the operator's workstation, with the operator's key, the "
+                "target's name typed (IR1ch)")
+    return ". Weight: light — one click in the console"
+
+
 def steps_text(plan: dict) -> list[str]:
     """The plan as the card's steps (Discord, the TUI, `glorfindel pending`): a line per item, its
-    command between backticks — only ids in it, never a name."""
-    lines = [plan.get("confirm") or ""] + [str(x) for x in plan.get("protected") or []]
+    command between backticks — only ids in it, never a name. Every other text is plain (`_plain`,
+    IR1ca): a name never closes nor opens a command, nor starts a line of its own."""
+    lines = [_plain(plan.get("confirm"))] + [_plain(x) for x in plan.get("protected") or []]
+    if plan.get("tenant"):
+        lines.append(entra_tenant.WINDOW_B + ".")
     for i in plan.get("items") or []:
-        tag = f"[{i['verb']}] " if i.get("verb") else ""
-        cmd = f": `{i['command']}`" if i.get("command") else ""
-        line = f"{i['n']}. {tag}{i['what']}{cmd}"
+        tag = f"[{_plain(i['verb'])}] " if i.get("verb") else ""
+        cmd = f": `{_plain(i['command'])}`" if i.get("command") else ""
+        line = f"{_plain(i['n'])}. {tag}{_plain(i['what'])}{cmd}{_weight(i)}"
         unread = [p for p in i.get("params") or [] if not p.get("read")]
         if unread:
             line += ". Not read: " + "; ".join(
-                f"{p['name']} ({p.get('why') or 'not read'})"
+                f"{_plain(p['name'])} ({_plain(p.get('why') or 'not read')})"
                 + (f", to put in place of {placeholder(p['name'])}" if placeholder(p["name"]) in i.get("command", "") else "")
                 for p in unread)
         if i.get("protected"):
-            line += f". By hand: {i['protected']}"
+            line += f". By hand: {_plain(i['protected'])}"
+        elif i.get("why_human") == entra_tenant.REMOVE_BY_HAND:
+            line += f". By hand: {entra_tenant.REMOVE_BY_HAND}"
         if i.get("find"):
-            line += f". To find it: `{i['find']}`"
+            line += f". To find it: `{_plain(i['find'])}`"
         if i.get("before"):
-            line += f". Before: `{i['before']}`"
+            line += f". Before: `{_plain(i['before'])}`"
         if i.get("side_effect"):
-            line += f". Side effect: {i['side_effect']}"
+            line += f". Side effect: {_plain(i['side_effect'])}"
         if i.get("rollback"):
-            line += f". Way back: {i['rollback']}"
+            line += f". Way back: {_plain(i['rollback'])}"
         lines.append(line)
     if plan.get("note"):
-        lines.append(plan["note"])
+        lines.append(_plain(plan["note"]))
     if plan.get("event_at_why"):
-        lines.append(str(plan["event_at_why"])[:1].upper() + str(plan["event_at_why"])[1:] + ".")
+        why = _plain(plan["event_at_why"])
+        lines.append(why[:1].upper() + why[1:] + ".")
     graph = plan.get("graph") or {}
     if not graph.get("read") and graph.get("why") and plan.get("items"):
-        lines.append(f"Graph not read ({graph['why']}): each parameter not read is marked, never made up.")
+        lines.append(f"Graph not read ({_plain(graph['why'])}): each parameter not read is marked, never made up.")
     if any(i.get("check") for i in plan.get("items") or []):
         lines.append("After the gesture: “Verify” on the card, in the console. The watch reads Graph again and says "
                      "held, not held or unreadable.")

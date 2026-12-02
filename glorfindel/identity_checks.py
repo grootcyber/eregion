@@ -4,7 +4,8 @@ it at its housekeeping, reads Graph read only (`entra_check.verify`), and notes 
 card's thread (`escalations.note_identity_check`): held, not held, or unreadable, each item said.
 
 Graph unreadable — a right missing (Imladris today), an error, a delay — the thread says « unreadable »,
-with why, never « held ».
+with why, never « held ». A card of the test tenant (IR1ca, its plan's `tenant`) is never checked on the
+watch's own Graph: its reader comes with IR1cg, « unreadable » until then.
 """
 from __future__ import annotations
 
@@ -20,7 +21,10 @@ def run_requested(reader=None) -> list[dict]:
     reader = reader if reader is not None else graph.default_reader()
     out = []
     for card in cards:
-        result = entra_check.verify(card.get("identity_plan") or {}, reader,
+        plan = card.get("identity_plan") or {}
+        # IR1ca: a plan of another tenant (the test tenant's) is never checked on the watch's Graph, where
+        # its objects are a 404 — a principal's disabling read « held » (`graph.reader_for`).
+        result = entra_check.verify(plan, graph.reader_for(plan["tenant"]) if plan.get("tenant") else reader,
                                     requested_at=str(card.get("identity_check_requested") or ""))
         escalations.note_identity_check(card["id"], result)
         out.append({"id": card["id"], **result})

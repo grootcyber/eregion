@@ -130,3 +130,32 @@ class NeverTarget:
         if never & {guid(o) for o in identity["owned"]}:
             return "the application's principal owns a protected identity"
         return ""
+
+
+# IR1ca (#1491; docs/design/reponse-identite.md §9.4): a tenant's own list, beside the real tenant's. A
+# card of the test tenant (a rule on the dedicated backend `dir_tenant`) is judged on both: its
+# identities — the identity executor, the watch's reader, the directory injector, window B's account,
+# by object id, from the outputs of infra/dir-tenant — and always the real tenant's. Its variable named
+# nowhere, or holding what is no id, the list refuses every identity (fail closed); a tenant with no
+# variable of its own too.
+TENANT_ENVS = {"dir_tenant": "EREGION_DIR_TENANT_NEVER_TARGET"}
+
+
+def of_tenant(tenant: str = "", env=None) -> NeverTarget:
+    """The list for a card's tenant: the real tenant's (`from_env`) for `""`; for another, the same list
+    and that tenant's ids — refused whole while they cannot be read."""
+    env = os.environ if env is None else env
+    home = NeverTarget.from_env(env)
+    if tenant == "":
+        return home
+    name = TENANT_ENVS.get(tenant)
+    if name is None:
+        return NeverTarget(ids=home.ids, operators=home.operators,
+                           errors=home.errors + ("a tenant with no never_target list of its own: no identity "
+                                                 "of it is accepted",))
+    got, bad = ids(env.get(name) or "")
+    errors = [f"{name} holds what is no object id: {x[:40]!r}" for x in bad]
+    if not got:
+        errors.append(f"no identity of the test tenant named ({name}: the identity executor, the watch's "
+                      "reader, the injector, window B's account) — no identity of it is accepted")
+    return NeverTarget(ids=home.ids | got, operators=home.operators, errors=home.errors + tuple(errors))
