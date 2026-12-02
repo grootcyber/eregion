@@ -1694,6 +1694,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-file",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The identity executor's queue: the watch signs, on an identity card of the test tenant, a proposal for each verb of its plan the executor may do, with its weight, target and evidence; the console's request under a domain of its own, living 15 minutes, verified and bound to the card's proposal, its nonce in the executor's register; off by default behind its own switch; the bot asks no identity verb; mutants M9154-M9165, M9182-M9187 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cd"
+   ],
+   "issue": 1505,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-tenant-test-contrat",
    "composant": "glorfindel",
    "poste": "g-agir",
