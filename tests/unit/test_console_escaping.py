@@ -439,3 +439,20 @@ def test_the_reader_reads_every_template_of_the_page(page):
     unit = ce.Unit(page)
     assert len(unit.templates) > 10
     assert unit.sinks, page
+
+
+def test_a_value_too_long_to_follow_is_counted_raw_never_silent(monkeypatch):
+    """ESC1: past STEP_BUDGET steps for one value, the reader stops and counts it raw — a finding, never
+    a silence, and never the exponential follow-through that killed the release gate's machine on 02/12
+    (M1088: a cycle the memo cannot hold, followed over and over)."""
+    monkeypatch.setattr(ce, "STEP_BUDGET", 3)
+    found = ce.Unit("glorfindel.html").findings()
+    assert any("followed no further" in f.why for f in found), found
+
+
+def test_the_page_s_own_tree_stays_far_under_the_budget(monkeypatch):
+    """ESC1: the budget is for a value followed over and over, never for the page as it is: each value of
+    the four pages takes far fewer steps (some hundreds for a whole page, 02/12)."""
+    monkeypatch.setattr(ce, "STEP_BUDGET", ce.STEP_BUDGET // 20)
+    for page in ce.PAGES:
+        assert ce.Unit(page).findings() == [], page

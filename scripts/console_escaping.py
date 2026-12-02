@@ -51,6 +51,16 @@ _URL_ATTRS = ("href", "src", "action", "formaction", "xlink:href", "data")
 ALLOWED: dict[tuple[str, str], str] = {}
 
 _SAFE_GLOBALS = {"undefined", "NaN", "Infinity"}
+# ESC1: the steps the reader takes to follow one ${…} (or one value given to innerHTML). The page's
+# own tree takes some hundreds for a whole page; past this, a cycle the memo cannot hold (a result
+# found while a cycle was open is never kept, _once) is followed over and over, the time and the memory
+# exponential (the release gate's machine killed on 02/12 by M1088, its args written raw). The reader
+# then stops and counts the value raw: a finding, never a silence.
+STEP_BUDGET = 20_000
+
+
+class _GaveUp(Exception):
+    """Too many steps for one value: followed no further (ESC1)."""
 # Calls whose result is a number, a boolean or a date's digits, whatever they are given.
 _SAFE_CALLS = {"Number", "parseInt", "parseFloat", "isNaN", "isFinite", "Boolean", "Date.now",
                "Array.isArray"}
@@ -488,6 +498,7 @@ class Unit:
         self.interpolations: dict[str, int] = {}   # the ${…} read, per file
         self._parsers: dict[int, Parser] = {}
         self._memo: dict = {}
+        self._steps = 0                 # ESC1: the steps of the value being followed
         self._busy: set = set()
         self._cycles = 0
         html = (static / page).read_text(encoding="utf-8")
@@ -1068,6 +1079,9 @@ class Unit:
     def _once(self, key, compute):
         if key in self._memo:
             return self._memo[key]
+        self._steps += 1
+        if self._steps > STEP_BUDGET:
+            raise _GaveUp
         if key in self._busy:
             self._cycles += 1
             return []
@@ -1094,7 +1108,11 @@ class Unit:
             sink = self.source(expr)
             if (file, sink) in ALLOWED or expr.pos in out:
                 continue
-            raws = self.raw(expr, ctx)
+            self._steps = 0
+            try:
+                raws = self.raw(expr, ctx)
+            except _GaveUp:
+                raws = [(expr, f"more than {STEP_BUDGET} steps to follow it: followed no further, counted raw")]
             if raws:
                 origin, why = raws[0]
                 ofile, oline = self.where(origin.pos)
