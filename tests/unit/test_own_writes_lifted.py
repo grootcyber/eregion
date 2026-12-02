@@ -161,6 +161,23 @@ def test_an_isolation_placed_and_released_between_two_passes_is_its_own(world):
     assert _pass(world) == []
 
 
+def test_other_states_written_before_the_pass_keep_the_note(world):
+    """The relecture 5.5 (OWN2): the reassertion writes each isolated VM's state again at each of its passes
+    (`verified_at`, reassert.py). Written between the lift and the pass, those states never take the block's
+    note away: its four rows are still Glorfindel's."""
+    from .fake_azure import vm_id
+    assert _pass(world) == []
+    _autonomous(world)
+    other = vm_id("rg-app2", "api")
+    for minute in range(3):
+        state._save_isolation_state(other, {"resource_id": other, "placements": [], "verified_at": f"m{minute}"})
+    assert _land(world) == []
+
+
+def test_the_notes_outlive_the_exclusions_memory():
+    assert state.WRITTEN_KEEP_S >= activity.RECORDED_TTL_S
+
+
 # ── through the RulePoller, the identity read from the token alone ──────────────────────
 
 def _poll(world):

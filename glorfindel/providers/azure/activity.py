@@ -164,9 +164,9 @@ def written_targets() -> dict[str, float]:
     time of its last write (`state.written_states`) — a block or an isolation written and taken off between
     two passes, never on disk when a pass read it. A note that can't be read is left out (its writes then
     escalate: a card more, never one less)."""
-    from glorfindel.response.state import written_states
     out: dict[str, float] = {}
     try:
+        from glorfindel.response.state import written_states
         notes = written_states()
     except Exception:
         return out

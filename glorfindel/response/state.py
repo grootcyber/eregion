@@ -147,8 +147,12 @@ def migrate_state_files() -> int:
 # exclusion (providers/azure/activity.py, `recorded`) reads them beside the states on disk: a block or an
 # isolation written and taken off between two of its passes was never seen there, and its rows, landed
 # minutes later under Glorfindel's identity, read as writes on rules it never placed (four critical cards on
-# Imladris, 02/12). Kept WRITTEN_KEEP_S at least, at most _WRITTEN_MAX notes (the oldest go first: a card
-# more, never one less); a restart forgets, as the exclusion's own memory does.
+# Imladris, 02/12). Kept WRITTEN_KEEP_S at least (never less than the exclusion's RECORDED_TTL_S: a test says
+# it), at most _WRITTEN_MAX notes, the oldest going first — a card more, never one less. The bound counts
+# writes, not states: the reassertion writes each isolated VM's state again at each of its passes (its
+# `verified_at`, reassert.py), and with N VMs isolated the notes span about _WRITTEN_MAX / N of its passes
+# (some 20 minutes for 50 VMs at one pass a minute). A block lifted longer ago than that, before a pass read
+# its state, has its rows escalate, as before OWN2. A restart forgets, as the exclusion's own memory does.
 WRITTEN_KEEP_S = 7200.0
 _WRITTEN_MAX = 1024
 _WRITTEN: collections.deque = collections.deque(maxlen=_WRITTEN_MAX)
