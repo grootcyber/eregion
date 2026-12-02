@@ -1841,13 +1841,18 @@ make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la comman
   d'Imladris (l'environnement d'`identity`), puis `make imladris-push`. Refusée sur Imladris (la clé vit
   sur le poste : root sur Imladris la tiendrait), dans une session d'agent et sans terminal. **Pourquoi la
   phrase** : les sessions de code tournent sous l'utilisateur de l'opérateur et liraient un fichier en
-  clair ; le refus de session est la garde de la commande, pas celle de la clé.
+  clair ; le refus de session est la garde de la commande, pas celle de la clé. Ce qu'elle ne borne pas : une session
+  qui change ce que l'opérateur exécute (son dépôt, son venv, son shell) peut prendre la phrase quand il la
+  tape — la clé matérielle le bornerait (§9.13).
 - **`identity-act`** (`scripts/identity_act.py`) : refusée dans une session d'agent, sur Imladris et
   sans terminal ; la clé chargée, jamais tirée ; la demande lue sur Imladris par le SSH épinglé
   (`HOST_SSH_FINGERPRINT`, comme `make bench-run`), jamais à travers un lien ; montrée champ par champ
-  avec son empreinte, chaque champ en entier ; le nom de la cible tapé, puis « [y/N] » ; la phrase de
-  passe, tapée ; l'empreinte de la demande et le nom signés ; l'approbation déposée à côté de la demande,
-  `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
+  en JSON, avec son empreinte, chaque champ en entier, tout caractère hors d'ASCII écrit `\uXXXX` ; le nom
+  de la cible tapé tel quel, puis « [y/N] » ; la phrase de passe, tapée sans écho (un terminal qui ne peut
+  pas la cacher refuse) ; l'empreinte de la demande et le nom signés ; l'approbation déposée à côté de la
+  demande, `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. Le SSH est
+  celui d'IR1ci (`-F none`, le `known_hosts` dédié seul) ; sur Imladris, `scripts/identity_remote.py` lit et
+  dépose sans suivre aucun lien. La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
   commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
 - **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
   (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la

@@ -69,8 +69,12 @@ eregion_core/operator_key.py    → IR1ch : la clé de l'opérateur (draw, load)
                                    ~/.eregion/operator/operator_ed25519, chiffrée par sa phrase de passe (Q9.9 : les
                                    sessions de code liraient un fichier en clair), clé d'OpenSSH, bcrypt
 scripts/identity_act.py         → IR1ch : make operator-key (tirer la clé, imprimer son épingle), make identity-act
-                                   REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé, la montrer, le nom
-                                   tapé, signer, déposer) ; refusé dans une session d'agent, sur Imladris, sans terminal
+                                   REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé seul, la montrer en
+                                   JSON ASCII, le nom tapé, la phrase sans écho, signer, déposer) ; refusé dans une
+                                   session d'agent, sur Imladris, sans terminal
+scripts/identity_remote.py      → IR1ch r2 : ce que make identity-act joue SUR Imladris (python3 -I -c, la
+                                   bibliothèque standard) — read, deposit dans eregion/runs/console/identity, chaque
+                                   répertoire ouvert sans lien, le fichier depuis son descripteur
 glorfindel/approval.py          → FS1b : les gardes d'un geste humain, un seul code pour la console et la watch —
                                    approval_refusal (l'âge : last_seen pour la console, l'issued_at signé pour la
                                    watch), address_refusal, scope_refusal, held_isolation/held_block(s), in_perimeter,
