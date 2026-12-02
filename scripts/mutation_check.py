@@ -5508,7 +5508,7 @@ MUTANTS += [
     ("M1423", "the watch takes the console's secret (SEC7, V-17)", "docker-compose.yml",
      "  AZURE_CLIENT_SECRET: ${GLORFINDEL_AZURE_CLIENT_SECRET:-}\n",          # re-anchored (SEC11)
      "  AZURE_CLIENT_SECRET: ${EREGION_CONSOLE_AZURE_CLIENT_SECRET:-}\n"),
-    ("M1424", "the README grants Contributor on the subscription again (SEC7, V-17)", "README.md",
+    ("M1424", "the README grants Contributor on the subscription again (SEC7, V-17)", "docs/guide/sandbox.md",
      'az ad sp create-for-rbac --name "eregion-glorfindel-watch"     #',
      'az ad sp create-for-rbac --name "eregion-glorfindel-watch" --role Contributor --scopes /subscriptions/$SUB #'),
     ("M1425", "a subscription without Chaos Studio answering 409: Orodruin passive (SEC7)", "eregion_core/orodruin.py",

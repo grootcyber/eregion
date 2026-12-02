@@ -1736,7 +1736,7 @@ console et le bot, le dossier et le banc comme sources, ce qui relâche par ses 
 
 | Frontière (`modele-de-menace.md`) | Menace nouvelle | Ce qui la tiendrait |
 |---|---|---|
-| §4, le fournisseur du modèle | **plus de lignes partent** : chaque lecture de l'enquête, et la fiche | ce qui part est dit (le README, « Evaluate on your infrastructure ») ; un modèle local reste possible |
+| §4, le fournisseur du modèle | **plus de lignes partent** : chaque lecture de l'enquête, et la fiche | ce qui part est dit (`docs/guide/evaluate.md`, « Evaluate on your infrastructure ») ; un modèle local reste possible |
 | §4 | le modèle choisit une requête ou une VM | impossible par construction : `lire(id)`, un catalogue fermé, la VM du registre, `kql.literal` |
 | §4 | une ligne oriente le choix des lectures | les lectures obligatoires par le code ; le budget ; le harnais (§5.3, §9.2) |
 | §4 | une ligne fait demander un identifiant inconnu, ou épuiser le budget, pour que la garde de télémétrie retienne la contention | `non_permise` n'est jamais un trou ; seule une lecture que le code lance l'est (§7.2) |

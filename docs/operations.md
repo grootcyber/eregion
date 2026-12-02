@@ -3090,7 +3090,7 @@ Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dan
 - **Après** : `make orodruin-stop`, qui désalloue la VM d'Orodruin entre deux sessions.
 - **Aucun SSH sur les VM du banc** : on agit dans une VM par Run Command (`az vm run-command invoke …
   --command-id RunShellScript --scripts '<commande>'`), par l'agent de la VM, sans IP publique
-  (`README.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
+  (`docs/guide/architecture.md`, « Annatar never uses SSH »). Le banc T1486 en donne un exemple, la lecture de `/mnt/testdata`
   ([`banc-t1486.md`](banc-t1486.md)).
 - **`host.env` vit sur le poste**, dans `infra/glorfindel-host/host.env` (ignoré par git). Il est écrit
   une première fois par `make imladris-env` (`host_env.py`, depuis l'environnement de l'opérateur, `.envrc`

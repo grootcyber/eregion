@@ -5,7 +5,7 @@
 - An adapter of another major of the interface is refused.
 - A `connector.<name>` the core reads, that the interface does not declare and the closed list out of the
   contract does not name, turns the reading of the core red.
-- An example of CONTRIBUTING.md or of the README that diverges from a signature turns red.
+- An example of CONTRIBUTING.md or of the README's guide (docs/guide/extending.md) that diverges from a signature turns red.
 
 No Azure, no LLM: the sample adapter of tests/contracts/fournisseur/ touches no cloud.
 """
@@ -265,7 +265,7 @@ def test_out_of_contract_is_closed_and_azures_own():
 
 _DOCS = {
     "CONTRIBUTING.md": ("## How to add a detection source", "## How to add a cloud provider"),
-    "README.md": ("### Adding a detection source", "### Adding a cloud provider"),
+    "docs/guide/extending.md": ("## Adding a detection source", "## Adding a cloud provider"),   # the README's, DOC15
 }
 _BASES = {"CloudConnector": itf.CloudConnector, "DetectionConnector": itf.DetectionConnector}
 

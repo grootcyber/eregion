@@ -245,7 +245,7 @@ rm -f infra/orodruin/orodruin.env infra/glorfindel-host/host.env ~/.eregion/orod
 
 - **Le rôle de la réponse.** S'il a été attribué à la main (étape 2), retire-le d'abord : [`docs/banc-bl1.md`](../banc-bl1.md), étape 7.
 - **Un rôle encore attribué** quelque part n'est pas supprimé : `az role assignment list --all --query "[?roleDefinitionName=='<nom>']" -o table` (jamais `--role "<nom>" --all` : sans portée, az plante, `docs/operations.md`, en tête).
-- **Le reste** (Discord, la clé du modèle) : le README, « Remove Eregion ».
+- **Le reste** (Discord, la clé du modèle) : [Remove Eregion](../guide/remove.md).
 
 ## Sans Imladris : la watch de ton poste
 

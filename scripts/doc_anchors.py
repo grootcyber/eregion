@@ -1,6 +1,6 @@
-"""GS1 (#520): the internal links of the docs a newcomer follows — the README, the starting
-guides (docs/demarrer/) and the usage profiles (docs/profils/) — lead somewhere: the file exists,
-and the anchor after its `#` is a heading of it, as GitHub names it.
+"""GS1 (#520): the internal links of the docs a newcomer follows — the README and its guide pages
+(docs/guide/, DOC15), the starting guides (docs/demarrer/) and the usage profiles (docs/profils/) —
+lead somewhere: the file exists, and the anchor after its `#` is a heading of it, as GitHub names it.
 
 `decouvrir.md` pointed to `README.md#evaluate-on-your-infrastructure--read-only-zero-risk` long
 after the heading had become « … — read-only on Azure »: the file existed, the anchor did not, and
@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_GLOBS = ("README.md", "docs/demarrer/*.md", "docs/profils/*.md")
+DEFAULT_GLOBS = ("README.md", "docs/guide/*.md", "docs/demarrer/*.md", "docs/profils/*.md")
 
 _FENCE = re.compile(r"^\s*(```|~~~)")
 _HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")

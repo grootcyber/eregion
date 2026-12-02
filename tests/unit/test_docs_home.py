@@ -108,6 +108,7 @@ def test_the_pages_that_show_dagorlad_carry_no_identifier():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.split("## Dagorlad, the exercise board", 1)[1].split("\n## ", 1)[0]
     for name, text in (("README.md", section),
+                       ("docs/guide/dagorlad.md", (DOCS / "guide" / "dagorlad.md").read_text(encoding="utf-8")),
                        ("docs/dagorlad.md", (DOCS / "dagorlad.md").read_text(encoding="utf-8")),
                        ("docs/index.html", HOME.read_text(encoding="utf-8"))):
         assert cs.identifiers(text) == [], name
@@ -125,8 +126,14 @@ def test_the_guide_says_what_the_code_does():
 
 
 def test_the_readme_shows_dagorlad_and_links_its_guide():
+    """DOC15 (#1474): the README shows the loop and leads to the tour, moved to docs/guide/dagorlad.md
+    with the board, the video and the guide's link."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     section = readme.split("## Dagorlad, the exercise board", 1)[1].split("\n## ", 1)[0]
-    assert "docs/images/dagorlad/loop.webp" in section and "docs/images/dagorlad/board.png" in section
-    assert "(docs/dagorlad.md)" in section
+    assert "docs/images/dagorlad/loop.webp" in section
+    assert "(docs/dagorlad.md)" in section and "(docs/guide/dagorlad.md)" in section
     assert readme.index("docs/images/glorfindel/sky.webp") < readme.index("## Dagorlad, the exercise board")
+    tour = (DOCS / "guide" / "dagorlad.md").read_text(encoding="utf-8")
+    assert tour.startswith("# Dagorlad, the exercise board\n")
+    assert "](../images/dagorlad/loop.webp)" in tour and "](../images/dagorlad/board.png)" in tour
+    assert "(../dagorlad.md)" in tour and "https://github.com/user-attachments/assets/" in tour
