@@ -162,6 +162,11 @@ run "the_flows_account_refuses_the_shared_key_and_public_containers" {
     error_message = "le compte des flux permet un conteneur public"
   }
   assert {
+    condition = (azurerm_storage_account.flows.local_user_enabled == false && azurerm_storage_account.flows.sftp_enabled == false
+    && azurerm_storage_account.flows.is_hns_enabled == false && azurerm_storage_account.flows.nfsv3_enabled == false)
+    error_message = "le compte des flux laisse écrire à côté de ses rôles (utilisateur local, SFTP, ACL POSIX ou NFS v3) : la watch le refuserait comme preuve (CR15, FLW1)"
+  }
+  assert {
     condition     = azurerm_storage_account.flows.account_tier == "Standard"
     error_message = "le compte des flux n'est pas Standard (Network Watcher refuse Premium)"
   }
