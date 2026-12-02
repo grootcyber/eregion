@@ -49,7 +49,8 @@ The identity executor's switch and environment (IR1ci; docs/operations.md, « L'
 Imladris »): written in host.env by hand at gesture 5, never copied here. `--check` refuses a switch
 other than « 1 », an id that is no GUID (identity's, or the watch's reader's), and, with the switch, one of
 identity's variables empty or the two tenants the same (`identity_problems`) — the variable named, never
-its value.
+its value. IR1ch (#1503) adds the operator's public key, EREGION_OPERATOR_KEY, the line `make operator-key`
+prints on the workstation: one identity would not read is refused, and with the switch, so is its absence.
 
 The azurerm canary's appid (CAN2, #605), EREGION_RULE_CANARY_APPID: the bench's copy of
 nsg-change-outside-glorfindel takes it from the watch's environment to set the canary's runs aside.
@@ -199,13 +200,17 @@ IDENTITY_IDS = ("EREGION_IDENTITY_TENANT_ID", "EREGION_TENANT_ID", "EREGION_IDEN
 IDENTITY_GROUP = "EREGION_IDENTITY_RG"
 # The watch's reader of the test tenant's directory (IR1cg): its application id, a GUID when set.
 READER = "EREGION_DIR_READER_CLIENT_ID"
+# IR1ch (#1503): the operator's public key, pinned at identity — the line `make operator-key` prints on the
+# workstation; without it, identity refuses every heavy verb (eregion_core/identity_operator.py, pinned).
+OPERATOR_KEY = "EREGION_OPERATOR_KEY"
 
 
 def identity_problems(env: dict) -> list[str]:
     """IR1ci: what keeps identity, or the watch's reader, from reading their environment, said before the
     push — a switch identity does not read (« 1 » only); an id that is no GUID (the reader's, or one of
-    identity's); with the switch, one of identity's variables empty, or the two tenants the same. Empty:
-    nothing to say."""
+    identity's); an operator key identity would not read (IR1ch); with the switch, one of identity's
+    variables empty, the operator's key missing, or the two tenants the same. Empty: nothing to say."""
+    from eregion_core.identity_operator import pinned
     out = []
     flag = env.get(IDENTITY_FLAG, "")
     if flag not in ("", "1"):
@@ -214,9 +219,16 @@ def identity_problems(env: dict) -> list[str]:
         value = env.get(name, "")
         if value and not _GUID.fullmatch(value):
             out.append(f"{name} is no object id (a GUID)")
+    operator = env.get(OPERATOR_KEY, "")
+    if operator and pinned({OPERATOR_KEY: operator})[0] is None:
+        out.append(f"{OPERATOR_KEY} is no operator key (ed25519:<base64 of 32 bytes>, the line make operator-key "
+                   "prints)")
     if flag == "1":
         out += [f"{IDENTITY_FLAG}=1 with {name} empty: identity stays passive"
                 for name in (*IDENTITY_IDS, IDENTITY_GROUP) if not env.get(name, "")]
+        if not operator:
+            out.append(f"{IDENTITY_FLAG}=1 with {OPERATOR_KEY} empty: identity would refuse every heavy verb — "
+                       "make operator-key, on the workstation, prints its line")
         tenant, real = (env.get(n, "").lower() for n in IDENTITY_IDS[:2])
         if tenant and tenant == real:
             out.append(f"{IDENTITY_IDS[0]} and {IDENTITY_IDS[1]} name the same tenant: the test tenant is never the "
@@ -505,7 +517,7 @@ def check(dst: str) -> int:
                          + " (docs/operations.md, CFG5).")
     # IR1ci: identity's switch and its variables, as identity receives them.
     lacking = identity_problems({k: compose_value(env.get(k, ""))
-                                 for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER)})
+                                 for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY)})
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
