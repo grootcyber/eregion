@@ -631,7 +631,7 @@ def test_the_facts_are_forgotten_at_a_release(tmp_path):
     assert reg.get_active(OTHER).confirmed != []
 
 
-def test_the_watch_forgets_the_facts_when_it_releases(tmp_path):
+def test_the_watch_forgets_the_facts_when_it_releases(tmp_path, monkeypatch):
     """The release after a restore (execute_action): released whole, the facts go; in part, they
     stay."""
     reg = IncidentRegistry(path=tmp_path / "inc.jsonl")
@@ -646,6 +646,8 @@ def test_the_watch_forgets_the_facts_when_it_releases(tmp_path):
     recovery_watch._note(RID.lower(), "j", time.time(), {RID.lower()}, signal_id=signal["signal_id"],
                          verdict={"kind": "exercise", "case": 4, "reason": "r", "resource_id": RID,
                                   "incident": {"isolated_at": at, "job": "j", "job_end": "2026-11-06T09:30:00+00:00"}})
+    from glorfindel import release_precondition
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")    # the door read again: LEV3's tests
     state = {"signal": signal, "action": "release_isolation", "incident": None}
     partial = MagicMock()
     partial.release_isolation.return_value = {"status": "release_partial", "failed": ["x"]}

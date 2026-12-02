@@ -229,7 +229,7 @@ class LiftMachine(RuleBasedStateMachine):
         """The graph's gesture on the oldest signal emitted: the precondition, then execute_action's
         guards; passed, the release on the fake, and what follows it."""
         from glorfindel.agent import _apply_release_precondition
-        from glorfindel.release_precondition import LiftHeld, after_release, before_release
+        from glorfindel.release_precondition import LiftHeld, after_release, gesture
         if not self.pending or self.lifted:
             return
         sig, generation = self.pending.pop(0)
@@ -237,19 +237,20 @@ class LiftMachine(RuleBasedStateMachine):
         _apply_release_precondition(d, sig)
         if d["escalate"]:
             return
-        try:
-            before_release(sig, self.vm)
+        try:     # tour 3: the production entry point — the verdict read once, the door read again, the lock
+            out, verdict = gesture(sig, self.vm, self.c)
         except LiftHeld:
             _event("gesture: held at the gesture")
             return
         _event("gesture: lifted")
         self._lv1_gesture(generation)
-        out = self.c.release_isolation(self.vm)
+        self._lv1(verdict or {})                # LV1 and LV3 at the network's write too (Codex B3, C6)
+        self._lv3(verdict or {})
 
         class _Incidents:
             def forget_facts(self, rid):
                 return 0
-        after_release(sig, "release_isolation", out, self.vm, _Incidents(), say=lambda text: None)
+        after_release(sig, "release_isolation", out, self.vm, _Incidents(), say=lambda text: None, verdict=verdict)
         self.lifted = out.get("status") == "released"
 
     # ── the oracles, from the journal ────────────────────────────────────────────────────────────

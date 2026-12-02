@@ -24,6 +24,7 @@ AGENT = "glorfindel/agent.py"
 HOLDS = "glorfindel/lift_holds.py"
 DOOR = "glorfindel/providers/azure/door.py"
 RULES = "glorfindel/providers/azure/door_rules.py"
+SWEEP = "glorfindel/providers/azure/sweep.py"
 _T = "tests/unit/test_lift.py"
 _M = "tests/unit/test_invariants_lift.py"
 
@@ -139,10 +140,11 @@ MUTANTS += [
      "review 1)", PRE, "        after = lift_signals.after(rid, end)\n", "        after = []\n"),
     ("M9322", "the gesture without its guards: execute_action lifts on a verdict gone stale, no probation "
      "prepared (LEV3, review 1)", AGENT,
-     '                before_release(state["signal"], resource_id, dry_run=bool(state.get("dry_run")))\n',
-     "                pass\n"),
+     '                outcome, lift_verdict = gesture(state["signal"], resource_id, connector,\n',
+     "                outcome, lift_verdict = (connector.release_isolation(resource_id), None) if True else "
+     "gesture(state[\"signal\"], resource_id, connector,\n"),
     ("M9323", "`reset --from-azure` lifts a quarantine outside the rule, no probation (LEV3, review 1)", CLI,
-     '    lifts = any("glorfindel-block-" not in str(d) for d in preview["deleted"])\n', "    lifts = False\n"),
+     '    lifts = bool(preview.get("lifts", preview["deleted"]))', "    lifts = False"),
     ("M9324", "a human's lift goes on when its probation can't be written (LEV3, review 1)", HUMAN,
      "    except Exception as exc:\n        raise NotPrepared(",
      "    except Exception as exc:\n        return\n        raise NotPrepared("),
@@ -153,7 +155,7 @@ MUTANTS += [
      "probation (LEV3, review 1)", HUMAN, '    since = _epoch(iso.get("isolated_at"))\n',
      '    since = _epoch(iso.get("isolated_at")) or 0.0\n'),
     ("M9327", "an answer of the vault without its job, or a dry run's, read « no restore » (LEV3, review 1)", HUMAN,
-     '        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run"):\n',
+     '        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run") or obs.get("ambiguous"):\n',
      "        if not isinstance(obs, dict):\n"),
     ("M9328", "the vault of a restore sent elsewhere never read: « no restore » on the config's alone (LEV3, "
      "review 1)", HUMAN, "    vaults, why = _vaults(resource_id, since)\n",
@@ -176,6 +178,57 @@ MUTANTS += [
      "review 1)", WATCH, '    if done.get("door_open"):\n', '    if str(done.get("said") or "").startswith("lift_5"):\n'),
     ("M9335", "the door's card never written again: a new third party not said (LEV3, review 1)", WATCH,
      '            kind += "-" + hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]\n', '            kind += ""\n'),
+]
+# Tour 3 (Opus r2, Codex XR-2): M9344–M9359.
+MUTANTS += [
+    ("M9344", "a lift held at its gesture routed to the verification: a card « executed but verification failed » "
+     "(LEV3, tour 3)", AGENT,
+     '    if (state.get("outcome") or {}).get("status") in ("write_blocked", "action_failed", "release_held"):\n',
+     '    if (state.get("outcome") or {}).get("status") in ("write_blocked", "action_failed"):\n'),
+    ("M9345", "a lift held at its gesture on a card whose action is the release: approvable in one click (LEV3, "
+     "tour 3)", AGENT, '        escalation_type, action = "release_hold", "review_recovery"\n',
+     '        escalation_type = "release_hold"\n'),
+    ("M9346", "a lift held at its gesture never judged again: the VM stays isolated past the hold's clearing "
+     "(LEV3, tour 3)", PRE, '    except LiftHeld:\n        rejudge(str(signal.get("signal_id") or ""))\n        raise\n',
+     "    except LiftHeld:\n        raise\n"),
+    ("M9347", "the verdict read again after the gesture: the registry gone, the probation never confirmed "
+     "(LEV3, tour 3, Codex B1)", PRE,
+     '        verdict = verdict if isinstance(verdict, dict) else (noted_verdict(str(signal.get("signal_id") or "")) or {})\n',
+     '        verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}\n'),
+    ("M9348", "the guards read outside the VM's lock: an isolation finished while the gesture waited is lifted "
+     "(LEV3, tour 3, Codex B2)", PRE,
+     '        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):\n'
+     "            verdict = before_release(signal, resource_id, connector=connector)\n",
+     "        if True:\n"
+     "            verdict = before_release(signal, resource_id, connector=connector)\n"),
+    ("M9349", "the door never read again at the gesture: a right given back after the verdict, the VM lifted "
+     "(LEV3, tour 3, Codex B3)", PRE,
+     "    if not why and connector is not None and not dry_run:\n", "    if False:\n"),
+    ("M9350", "the door read again at the gesture, its divergence ignored (LEV3, tour 3, Codex B3)", PRE,
+     '    if again.kind != verdict.get("kind"):\n', "    if False:\n"),
+    ("M9351", "the sweep says nothing lifts: a reset from Azure without the rule (LEV3, tour 3, Codex B4)", SWEEP,
+     '            "lifts": [d for d in deleted\n', '            "lifts": [d for d in []\n'),
+    ("M9352", "the sweep run not the one shown: a quarantine written meanwhile taken off (LEV3, tour 3, Codex B4)",
+     CLI, '            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")\n',
+     "            pass\n"),
+    ("M9353", "a human's lift engaged on another isolation than its plan's (LEV3, tour 3, Codex B2)", HUMAN,
+     '            if now != str((lift.get("incident") or {}).get("isolated_at") or ""):\n', "            if False:\n"),
+    ("M9354", "a restore sent outside the config, its vault not noted, run anyway: « no restore » at the lift "
+     "(LEV3, tour 3, Codex B5)", CLI,
+     "    if not note_vault(resource_id, vault, vault_rg) and vault != _backup_vault_from_config(None)[0]:\n",
+     "    if False:\n"),
+    ("M9355", "a restore job the vault can't date dropped: « no restore » (LEV3, tour 3, Codex B5)", RECOVERY,
+     '            return {"ambiguous": ambiguous} if ambiguous else None\n', "            return None\n"),
+    ("M9356", "the vaults' registry read whatever its shape (LEV3, tour 3, Codex B5)", HUMAN,
+     "    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):\n",
+     "    if False:\n"),
+    ("M9357", "the door blind to the origin the release takes from the tag (LEV3, tour 3, Codex B6)", DOOR,
+     '        door_origins(resource_id, out, getattr(self, "_planned_origin", None))\n',
+     "        door_origins(resource_id, out)\n"),
+    ("M9358", "the door's wait counts passes a hold hid it (LEV3, tour 3, Codex C5)", WATCH,
+     '        if verdict.case < 5 and done.get("door_closed_at"):\n', "        if False:\n"),
+    ("M9359", "a detection whose row time can't be read dropped (LEV3, tour 3, Codex C4)", SIGNALS,
+     '        if _epoch(at) is None:\n            at = ""', "        if _epoch(at) is None:\n            return"),
 ]
 TESTS = {
     "M5946": f"{_T}::test_the_cases_in_order_the_first_that_applies",
@@ -239,4 +292,22 @@ TESTS = {
     "M9333": f"{_T}::test_a_hold_of_another_shape_is_a_hold",
     "M9334": f"{_T}::test_the_wait_of_the_door_survives_another_card",
     "M9335": f"{_T}::test_the_door_card_is_written_again_when_the_door_changes",
+    "M9344": f"{_T}::test_a_lift_held_at_its_gesture_is_a_release_hold_card_never_approvable",
+    "M9345": f"{_T}::test_a_lift_held_at_its_gesture_is_a_release_hold_card_never_approvable",
+    "M9346": f"{_T}::test_a_lift_held_at_its_gesture_is_judged_anew_by_the_watch",
+    "M9347": f"{_T}::test_the_verdict_is_read_once_at_the_gesture",
+    "M9348": f"{_T}::test_an_isolation_finished_while_the_gesture_waits_for_the_lock_is_never_lifted",
+    "M9349": f"{_T}::test_the_door_read_again_at_the_gesture_holds_a_right_given_back "
+             f"{_T}::test_a_zone_turned_production_after_an_exercise_verdict_holds_at_the_gesture",
+    "M9350": f"{_T}::test_the_door_read_again_at_the_gesture_holds_a_right_given_back "
+             f"{_T}::test_a_zone_turned_production_after_an_exercise_verdict_holds_at_the_gesture",
+    "M9351": f"{_T}::test_the_sweep_types_what_lifts_never_by_a_label",
+    "M9352": f"{_T}::test_reset_from_azure_lifts_by_the_typed_plan_and_stops_when_it_changed",
+    "M9353": f"{_T}::test_a_human_lift_engaged_on_another_isolation_than_its_plan_lifts_nothing",
+    "M9354": "tests/unit/test_cli_masking.py::test_a_restore_to_another_vault_whose_note_fails_is_refused",
+    "M9355": f"{_T}::test_a_restore_job_the_vault_cant_date_is_no_proof_of_none",
+    "M9356": f"{_T}::test_the_vaults_registry_is_checked_and_serialised",
+    "M9357": f"{_T}::test_the_door_reads_the_origin_the_release_would_put_back_by_its_tag",
+    "M9358": f"{_T}::test_the_wait_of_the_door_starts_over_after_a_hold_that_hid_it",
+    "M9359": f"{_T}::test_a_detection_whose_row_time_cant_be_read_holds",
 }

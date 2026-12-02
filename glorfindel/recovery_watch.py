@@ -165,6 +165,27 @@ def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: li
         source=str(esc.get("source") or ""), exercise_run=str(esc.get("exercise_run") or ""))
 
 
+def rejudge(signal_id: str) -> None:
+    """Tour 3: a lift held at its gesture — the job's emission forgotten, so the watch judges it anew at its
+    next pass (a hold cleared, the door closed again: the rule applies). Never raises."""
+    from glorfindel.response.state import _atomic_write_text
+    if not signal_id:
+        return
+    try:
+        with _LOCK:
+            data = _load()
+            changed = False
+            for rec in data.values():
+                if isinstance(rec, dict) and rec.get("signal_id") == signal_id:
+                    for k in ("emitted", "signal_id", "verdict"):
+                        rec.pop(k, None)
+                    changed = True
+            if changed:
+                _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+    except (OSError, ValueError) as exc:
+        log.warning("recovery of %s not set to be judged again (%s)", signal_id, exc)
+
+
 def noted_verdict(signal_id: str) -> dict | None:
     """The verdict the watch noted beside the recovery_complete it emitted (LEV3, §3.3): {"kind", "case",
     "reason", …} — None when none is noted (another's signal, a file that can't be read)."""
@@ -402,6 +423,10 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         return
     if verdict.kind == HOLD:
         kind = f"lift_{verdict.case}"
+        if verdict.case < 5 and done.get("door_closed_at"):
+            # Tour 3 (Codex C5): a hold read before the door hides it — its wait never counts a time the
+            # door was not read: it starts over from the next reading of the door closed.
+            _note(rid, name, now, isolated, door_closed_at=None)
         if verdict.case == 5:
             # Relecture 1 (Codex 11): the door seen open is remembered whatever card comes after it (a hold,
             # lift_human): its wait (§4.6) never vanishes behind another card; open again, it starts over.
@@ -434,6 +459,7 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
     name = obs["job"]["name"]
     signal = _signal(rid, _provider(connector), obs, neutralized, now)
     incident = {"isolated_at": iso.get("isolated_at", ""), "job": name, "job_end": (obs.get("job") or {}).get("end", ""),
+                "job_start": (obs.get("job") or {}).get("start", ""),
                 "point": str((obs.get("point") or {}).get("time") or "")}
     try:
         with _vm_lock(vm, timeout=_LOCK_WAIT_S):
@@ -442,7 +468,8 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
                 return                          # released, isolated again, or a release running
             _note(rid, name, now, isolated, emitted=datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
                   signal_id=signal["signal_id"], verdict={**verdict.as_dict(), "incident": incident,
-                                                          "resource_id": rid})   # tied to the VM, its isolation, its job
+                                                          "resource_id": rid,    # tied to the VM, its isolation, its job
+                                                          "noted_at": datetime.fromtimestamp(now, tz=timezone.utc).isoformat()})
     except TimeoutError:
         return                                  # a write is running on this VM: next pass
     for e in _mine(rid):

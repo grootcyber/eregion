@@ -305,14 +305,14 @@ def release(resource_id: str, dry_run: bool, yes: bool):
                              default=False):
             console.print("Aborted.")
             return
-    if not dry_run:                      # LEV3 (relecture 1): the probation written before the gesture
-        from glorfindel.human_lift import NotPrepared, prepare
+    if dry_run:
+        result = connector.release_isolation(resource_id)
+    else:                                # LEV3: under the VM's lock, the plan's isolation, the probation first
+        from glorfindel.human_lift import NotPrepared, engage
         try:
-            prepare(resource_id, lift, by="cli")
+            result = engage(resource_id, lift, "cli", lambda: connector.release_isolation(resource_id))
         except NotPrepared as exc:
             raise click.ClickException(str(exc))
-
-    result = connector.release_isolation(resource_id)
 
     if dry_run:
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
@@ -800,7 +800,9 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
         console.print("[yellow]DRY RUN — no changes made.[/yellow]")
         return
     from glorfindel.human_lift import note_vault
-    note_vault(resource_id, vault, vault_rg)        # LEV3: a human's lift reads this vault too
+    if not note_vault(resource_id, vault, vault_rg) and vault != _backup_vault_from_config(None)[0]:
+        raise click.ClickException("the vault of this restore could not be noted for the lift: a vault outside "
+                                   "the config, unnoted, would read « no restore » — restore not run (LEV3)")
     if here:
         from glorfindel import lift_holds
         try:
@@ -1582,21 +1584,27 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
         if preview["failed"]:
             sys.exit(2)
         return
-    from glorfindel.human_lift import NotPrepared, after, plan, prepare
+    from glorfindel.actions import _load_isolation_state
+    from glorfindel.human_lift import NotPrepared, PlanChanged, after, engage, plan
     # LEV3 (relecture 1): a sweep that takes off more than blocks lifts a quarantine — the one rule, read
     # before the confirmation, the probation prepared before the gesture, confirmed after it.
-    lifts = any("glorfindel-block-" not in str(d) for d in preview["deleted"])
-    lift = plan(connector, resource_id) if lifts else {"probation": False, "said": []}
+    lifts = bool(preview.get("lifts", preview["deleted"]))   # tour 3: typed by the sweep, never by a label
+    lift = plan(connector, resource_id) if lifts else {"probation": False, "said": [], "incident": {
+        "isolated_at": str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")}}
     for line in lift["said"]:
         console.print(f"  [orange1]{_esc_markup(_ids_masked(line))}[/orange1]")
     if not yes:
         click.confirm("\nProceed" + (" (the quarantine lifted into probation)" if lift["probation"] else "") + "?",
                       abort=True)
+    def same():                          # under the lock: the sweep that runs is the one confirmed (Codex B4)
+        again = connector.sweep_vm_rules(resource_id, dry_run=True)
+        if (sorted(again["deleted"]), sorted(again.get("lifts", again["deleted"]))) != \
+                (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
+            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
     try:
-        prepare(resource_id, lift, by="reset --from-azure")
+        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
-    result = connector.sweep_vm_rules(resource_id)
     if result["failed"]:
         console.print("\n[red]✗ Reset incomplete — rules still in place:[/red]")
         for item in result["failed"]:

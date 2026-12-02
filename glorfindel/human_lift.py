@@ -35,6 +35,33 @@ class NotPrepared(RuntimeError):
     """The probation could not be written before the lift: the VM stays in quarantine."""
 
 
+class PlanChanged(NotPrepared):
+    """Tour 3 (Codex B2, B4): what the plan read changed before the gesture — nothing lifted, run it again."""
+
+
+def engage(resource_id: str, lift: dict, by: str, act, check=None):
+    """A human's lift engaged under the VM's lock — the lock every write of the VM takes (tour 3, Codex B2):
+    the isolation the plan read still the VM's (its generation, ``isolated_at``), ``check()`` (raises
+    PlanChanged) when given, the probation prepared, then ``act()`` — its result. An isolation finished
+    while the human confirmed is never lifted on a plan that did not read it."""
+    from glorfindel.actions import _load_isolation_state
+    from glorfindel.response.locks import _vm_lock, writer_wait_s
+    try:
+        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):
+            try:
+                now = str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")
+            except Exception as exc:
+                raise PlanChanged(f"the isolation's state unreadable at the gesture ({str(exc)[:120]})") from None
+            if now != str((lift.get("incident") or {}).get("isolated_at") or ""):
+                raise PlanChanged("the VM's isolation changed since the plan was read: nothing lifted, run it again")
+            if check is not None:
+                check()
+            prepare(resource_id, lift, by)
+            return act()
+    except TimeoutError:
+        raise PlanChanged("another write holds the VM: nothing lifted, run it again") from None
+
+
 def _epoch(text) -> float | None:
     try:
         dt = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
@@ -43,43 +70,59 @@ def _epoch(text) -> float | None:
     return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).timestamp()
 
 
-def note_vault(resource_id: str, vault: str, vault_rg: str) -> None:
+def _read_vaults() -> dict:
+    """{vm key: [notes]} — raises ValueError when the file is there but of another shape (tour 3, Codex B5)."""
+    try:
+        data = json.loads(VAULTS_FILE.read_text())
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ValueError(str(exc)) from exc
+    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+        raise ValueError("not a table of the restores' vaults")
+    return data
+
+
+def note_vault(resource_id: str, vault: str, vault_rg: str) -> bool:
     """The vault a restore of this VM was sent to, from this host (`glorfindel restore`, `--vault` or the
     config): a human's lift reads it too, never concludes « no restore » on the config's vault alone
-    (relecture 1, Codex 4). Never raises: a note lost is said, and the lift then reads the config's."""
+    (relecture 1, Codex 4). Tour 3 (Codex B5): written under a file lock (two restores never lose a note),
+    the file's shape checked (unreadable: never written over), no note ever evicted. False: not noted —
+    the caller refuses a restore sent outside the configured vault. Never raises."""
+    import fcntl
     from glorfindel.response.state import _atomic_write_text
     try:
-        try:
-            data = json.loads(VAULTS_FILE.read_text())
-        except FileNotFoundError:
-            data = {}
-        data = data if isinstance(data, dict) else {}
-        key = str(resource_id or "").rstrip("/").lower()
-        rows = [r for r in data.get(key) or [] if isinstance(r, dict)]
-        rows.append({"vault": vault, "vault_rg": vault_rg, "at": datetime.now(timezone.utc).isoformat()})
-        data[key] = rows[-10:]
         VAULTS_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        _atomic_write_text(VAULTS_FILE, json.dumps(data, sort_keys=True))
+        with open(VAULTS_FILE.with_name(VAULTS_FILE.name + ".lock"), "a") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            data = _read_vaults()
+            key = str(resource_id or "").rstrip("/").lower()
+            rows = list(data.get(key) or [])
+            rows.append({"vault": vault, "vault_rg": vault_rg, "at": datetime.now(timezone.utc).isoformat()})
+            data[key] = rows
+            _atomic_write_text(VAULTS_FILE, json.dumps(data, sort_keys=True))
+        return True
     except (OSError, ValueError) as exc:
         import logging
         logging.getLogger(__name__).warning("the restore's vault not noted for the lift: %s", exc)
+        return False
 
 
 def _vaults(resource_id: str, since: float) -> tuple[list[tuple[str, str]], str]:
-    """(every vault a restore of the VM may have gone to: the config's, and those noted since the isolation;
-    why unreadable or "")."""
+    """(every vault a restore of the VM may have gone to: the config's, and those noted — a note whose
+    moment can't be read included —; why unreadable or "")."""
     from glorfindel.config import resolve_backup_vault
     vault, vault_rg, _ = resolve_backup_vault(None)
     out = [(vault, vault_rg)] if vault else []
     try:
-        data = json.loads(VAULTS_FILE.read_text())
-    except FileNotFoundError:
-        data = {}
-    except (OSError, ValueError) as exc:
+        data = _read_vaults()
+    except ValueError as exc:
         return out, f"the vaults of the VM's restores unreadable ({str(exc)[:120]})"
-    rows = (data if isinstance(data, dict) else {}).get(str(resource_id or "").rstrip("/").lower()) or []
-    for r in rows:
-        if isinstance(r, dict) and (_epoch(r.get("at")) or 0) >= since - 3600 and r.get("vault"):
+    for r in data.get(str(resource_id or "").rstrip("/").lower()) or []:
+        if not isinstance(r, dict) or not r.get("vault"):
+            return out, "a note of the VM's restores' vaults unreadable"
+        at = _epoch(r.get("at"))
+        if at is None or at >= since - 3600:
             pair = (str(r["vault"]), str(r.get("vault_rg") or ""))
             if pair not in out:
                 out.append(pair)
@@ -87,8 +130,11 @@ def _vaults(resource_id: str, since: float) -> tuple[list[tuple[str, str]], str]
 
 
 def _unread(why: str, incident: dict, disks: list) -> dict:
+    said = [f"{why}: into probation, its bound the isolation's moment"]
+    if disks:                            # Codex M1: the original disks, said in every fallback
+        said.append(f"original disks, evidence — do not delete: {', '.join(disks)}")
     return {"restore": "unreadable", "probation": True, "verdict": None, "warn": True, "incident": incident,
-            "disks": disks, "said": [f"{why}: into probation, its bound the isolation's moment"]}
+            "disks": disks, "said": said}
 
 
 def plan(connector, resource_id: str, now: float | None = None) -> dict:
@@ -115,7 +161,7 @@ def plan(connector, resource_id: str, now: float | None = None) -> dict:
             obs = connector.observed_restore(resource_id, iso["isolated_at"], vault=vault, vault_rg=vault_rg)
         except Exception as exc:
             return _unread(f"the restore can't be read on the cloud ({str(exc)[:160]})", incident, disks)
-        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run"):
+        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run") or obs.get("ambiguous"):
             return _unread("the vault's answer is not one that says « no restore »", incident, disks)
         job = obs.get("job")
         if job is not None and not (isinstance(job, dict) and job.get("name")):

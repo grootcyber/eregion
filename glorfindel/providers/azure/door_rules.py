@@ -113,7 +113,7 @@ def _extension_type(e: dict) -> str:
     return str(props["type"])[:80]
 
 
-def door_origins(resource_id: str, out: dict) -> None:
+def door_origins(resource_id: str, out: dict, planned=None) -> None:
     """LEV3 (relecture 1): the NSG each NIC in quarantine had, which the lift will put back — a gesture on
     it, or on a rule of it, is a door, and its scope is read for rights. Recorded by the isolation
     (`original_nsg_id`); not recorded, or the state unreadable: unreadable, the lift held."""
@@ -128,9 +128,18 @@ def door_origins(resource_id: str, out: dict) -> None:
     for p in state.get("placements") or []:
         if not isinstance(p, dict) or p.get("kind") != "quarantine":
             continue
-        if "original_nsg_id" not in p:
-            unknown.append(f"the NSG the lift puts back on {str(p.get('nic_id') or '?').rsplit('/', 1)[-1]} "
-                           "is not recorded")
-        elif p["original_nsg_id"]:
-            out["nsgs"].setdefault(str(p["original_nsg_id"]), None)
+        nic = str(p.get("nic_id") or "?").rsplit("/", 1)[-1]
+        if planned is None:                 # no plan of the release to share: what the state records alone
+            if "original_nsg_id" not in p:
+                unknown.append(f"the NSG the lift puts back on {nic} is not recorded")
+            elif p["original_nsg_id"]:
+                out["nsgs"].setdefault(str(p["original_nsg_id"]), None)
+            continue
+        try:                                # tour 3 (Codex B6): the release's own plan, its tag's priority too
+            original = planned(p)
+        except Exception as exc:
+            unknown.append(f"the NSG the lift puts back on {nic} is not known ({str(exc)[:120]})")
+            continue
+        if original:
+            out["nsgs"].setdefault(str(original), None)
     out["origins_unknown"] = unknown

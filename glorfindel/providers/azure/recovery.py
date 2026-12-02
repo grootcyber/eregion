@@ -251,6 +251,8 @@ class RecoveryMixin:
         job = self._last_restore_job(client, vault, v_rg, rg, vm_name, _utc(since))
         if job is None:
             return {"job": None}
+        if job.get("ambiguous"):             # LEV3 (tour 3): a candidate the vault can't date, never « none »
+            return {"job": None, "ambiguous": job["ambiguous"]}
         out: dict = {"job": job}
         if not job["end"]:
             return out                         # still running: nothing ended to read
@@ -277,7 +279,7 @@ class RecoveryMixin:
         if since is None:
             return None
         want = f";{vm_rg.lower()};{vm_name.lower()}"
-        best = None
+        best, ambiguous = None, ""
         for j in client.backup_jobs.list(vault, v_rg):
             p = getattr(j, "properties", None)
             if p is None or str(getattr(p, "operation", "") or "").lower() != "restore":
@@ -288,12 +290,15 @@ class RecoveryMixin:
             if container and not container.endswith(want):
                 continue
             start = _utc(getattr(p, "start_time", None))
-            if start is None or start <= since:
+            if start is None:
+                ambiguous = f"a restore job of the VM without a start time ({str(getattr(j, 'name', '') or '?')[:80]})"
+                continue
+            if start <= since:
                 continue
             if best is None or start > best[0]:
                 best = (start, j, p, bool(container))
         if best is None:
-            return None
+            return {"ambiguous": ambiguous} if ambiguous else None
         start, j, p, named = best
         end = _utc(getattr(p, "end_time", None))
         return {"name": str(getattr(j, "name", "") or ""), "status": str(getattr(p, "status", "") or "Unknown"),

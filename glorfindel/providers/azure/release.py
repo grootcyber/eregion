@@ -120,6 +120,15 @@ class ReleaseMixin:
                 for r in rules if _rule_name(r).lower() in fixed and _deny_applies(r, t.get("private_ips") or None)
                 and not _legacy_claimed(t["nsg_rg"], t["nsg_name"], _rule_name(r))]
 
+    def _planned_origin(self, p: dict) -> str | None:
+        """The NSG the release puts back on a quarantined NIC — ONE plan, the release's and the lift's door's
+        (LEV3, tour 3, Codex B6): the state's original wins; the state saying « none », our tag when it names
+        one (I8S); the state saying nothing, our tag. Raises OriginalUnknown (or a read error): unknown."""
+        if "original_nsg_id" in p:
+            original = p["original_nsg_id"]
+            return original if original is not None else self._tag_over_none(p, p["nic_id"])
+        return self._original_from_tags(p, p["nic_id"])
+
     def _tag_over_none(self, q: dict, nic_id: str) -> str | None:
         """The original of a NIC whose local state says it had no NSG: our tag, when it
         names one (I8S). Two hosts keep separate states: the first isolated the NIC bare
@@ -220,8 +229,7 @@ class ReleaseMixin:
                             continue
                         bare = now is None
                         try:
-                            original = (p["original_nsg_id"] if "original_nsg_id" in p
-                                        else self._original_from_tags(p, p["nic_id"]))
+                            original = self._planned_origin(p)       # the plan the door reads too (LEV3)
                         except OriginalUnknown as exc:
                             if p.get("original_conflict"):
                                 # Why it is unknown, as the isolation met it (SEC-H): another group's
@@ -238,8 +246,6 @@ class ReleaseMixin:
                                 f"{p['nsg_name']} ne le disent. Poser sur la carte le NSG qu'elle "
                                 f"doit porter, ou le tag ({tag}=<id du NSG> ou "
                                 f"{tag}={self._NO_ORIGINAL}), puis relancer la levée")
-                        if original is None and "original_nsg_id" in p:
-                            original = self._tag_over_none(p, p["nic_id"])
                         if now is None:
                             # Detached from our NSG and left with none: the release
                             # moved on, deleted the tag, and the NIC kept no NSG while

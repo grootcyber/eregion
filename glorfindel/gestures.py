@@ -56,11 +56,12 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
     ``say``: each step's outcome, as the CLI prints it."""
     leftovers: list[str] = []
     if isolations:
-        from glorfindel.human_lift import after, plan, prepare
+        from glorfindel.human_lift import after, plan
         if lift is None:                     # LEV3: a reset lifts too — the restore read here, the one rule
             lift = plan(connector, resource_id)
-        prepare(resource_id, lift, by="reset")      # the probation before the gesture; raises NotPrepared
-        r = connector.release_isolation(resource_id)
+        from glorfindel.human_lift import engage
+        # Under the VM's lock: the isolation the plan read, the probation before the gesture (raises NotPrepared).
+        r = engage(resource_id, lift, "reset", lambda: connector.release_isolation(resource_id))
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
         leftovers += r.get("failed", [])

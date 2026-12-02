@@ -69,8 +69,10 @@ def note(signal: dict) -> None:
         # The event's own moment (its row's TimeGenerated), else the signal's: a late row of the
         # incident, dated before the restore, never reads as after it.
         at = str(row.get("TimeGenerated") or signal.get("timestamp") or "")
-        if "/" not in rid or _epoch(at) is None:
+        if "/" not in rid:
             return
+        if _epoch(at) is None:
+            at = ""                            # tour 3 (Codex C4): its moment unreadable — noted, read as after
         ctx = signal.get("context") if isinstance(signal.get("context"), dict) else {}
         rule = str(ctx.get("rule_name") or signal.get("ttp") or signal.get("event") or "?")[:120]
         with _LOCK:
@@ -80,7 +82,8 @@ def note(signal: dict) -> None:
                 return                         # unreadable: never written over (read as a detection)
             rows = [r for r in data.get(_key(rid), []) if isinstance(r, dict)]
             rows.append({"rule": rule, "at": at, "signal_id": str(signal.get("signal_id") or "")[:120]})
-            data[_key(rid)] = sorted(rows, key=lambda r: _epoch(r.get("at")) or 0)[-MAX_PER_VM:]
+            # An entry whose moment can't be read sorts last: never the one dropped past MAX_PER_VM.
+            data[_key(rid)] = sorted(rows, key=lambda r: _epoch(r.get("at")) or float("inf"))[-MAX_PER_VM:]
             try:
                 _write(data)
             except OSError as exc:             # relecture 1: a note lost holds the lift of this VM, said

@@ -2014,17 +2014,18 @@ def execute_action(
     action = state["action"]
 
     t_start = time.time()
+    lift_verdict = None
     try:
         if action == "isolate_vm":
             outcome = connector.isolate_vm(resource_id)
         elif action == "release_isolation":
-            from glorfindel.release_precondition import LiftHeld, before_release
-            try:   # LEV3 (relecture 1): the guards read again at the gesture, the probation prepared first
-                before_release(state["signal"], resource_id, dry_run=bool(state.get("dry_run")))
+            from glorfindel.release_precondition import LiftHeld, gesture
+            try:   # LEV3: the verdict read once, its guards and the door read again under the VM's lock
+                outcome, lift_verdict = gesture(state["signal"], resource_id, connector,
+                                                dry_run=bool(state.get("dry_run")))
             except LiftHeld as held:
                 return {**state, "escalate": True, "escalation_reason": str(held), "mode_hold": False,
                         "outcome": {"status": "release_held", "executed": False, "action_pending": action}}
-            outcome = connector.release_isolation(resource_id)
         elif action == "block_suspicious_ip":
             ip = _extract_suspicious_ip(state["signal"])
             port = _threat_port(state["signal"])
@@ -2095,7 +2096,7 @@ def execute_action(
     # SEC-E (#846) and LEV3 (#690): after a release on a recovery_complete, B3a's facts forgotten and, on a
     # noted verdict « probation », the probation written (glorfindel/release_precondition.py, `after_release`).
     from glorfindel.release_precondition import after_release
-    after_release(state["signal"], action, outcome, resource_id, incidents, say=lambda w: _console.print(
+    after_release(state["signal"], action, outcome, resource_id, incidents, verdict=lift_verdict, say=lambda w: _console.print(
         f"[yellow]{_outside(w)}[/yellow]"))
 
     incident = state.get("incident")
@@ -2258,6 +2259,9 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
         escalation_type = "identity_change"
     elif _out_status in ("write_blocked", "action_failed"):
         escalation_type = _out_status
+    # LEV3 (tour 3): a lift held at its gesture — its reason kept, nothing approvable in one click.
+    elif _out_status == "release_held":
+        escalation_type, action = "release_hold", "review_recovery"
     # Executed but the check failed (rule missing, an allow evaluated before the deny,
     # a NIC left open) or couldn't conclude (Q11): the type the Revert / reset buttons
     # answer to.
@@ -3171,8 +3175,8 @@ def _route_after_decide(state: GlorfindelState) -> str:
 def _route_after_execute(state: GlorfindelState) -> str:
     # An action that could not run (read-only guard, IAM 403, other Azure failure)
     # must be escalated (visible), not verified.
-    if (state.get("outcome") or {}).get("status") in ("write_blocked", "action_failed"):
-        return "escalate_to_human"
+    if (state.get("outcome") or {}).get("status") in ("write_blocked", "action_failed", "release_held"):
+        return "escalate_to_human"           # LEV3: a lift held at its gesture is no executed one to verify
     return "verify_action"
 
 

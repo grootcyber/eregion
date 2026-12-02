@@ -1788,8 +1788,8 @@ MUTANTS += [
 # measured by the two-host sequences frozen in test_invariant_regressions.py (TESTS below).
 MUTANTS += [
     ("M1040", "the release follows the state's 'none' over a tag naming the NSG: the NIC left bare (I8S)",
-     REL, '                        if original is None and "original_nsg_id" in p:\n',
-     "                        if False:\n"),
+     REL, '            return original if original is not None else self._tag_over_none(p, p["nic_id"])\n',
+     "            return original\n"),        # moved into _planned_origin by LEV3 (tour 3)
     ("M1041", "the release's sweep follows the state's 'none' for a NIC in a quarantine its placement doesn't "
               "name (host 2's, another group): left bare (I8S)", REL,
      "                    elif original is None:\n                        original = self._tag_over_none(q, t0[\"nic_id\"])\n",

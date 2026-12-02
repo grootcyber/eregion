@@ -316,6 +316,24 @@ def test_keep_isolated_holds_the_lift_where_the_isolation_is_held_and_says_so(tm
     assert ("no hold written here" in said) is not isolated_here
 
 
+def test_a_restore_to_another_vault_whose_note_fails_is_refused(tmp_path, monkeypatch, recorded):
+    """LEV3, tour 3 (Codex B5): `--vault` outside the config, its vault not noted for the lift — the restore
+    is refused: the lift would read « no restore » on the config's vault alone."""
+    from glorfindel import cli, human_lift
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "_backup_vault_from_config",
+                        lambda v: ((v or "rsv-example"), "rg-backup", "stexample"))
+    calls = []
+    _connector(monkeypatch, restore_from_backup=lambda *a, **k: calls.append(a) or {
+        "recovery_point_time": "2026-10-29 08:00:00+00:00", "run_command_neutralized": True})
+    monkeypatch.setattr("glorfindel.actions._load_isolation_state", lambda rid: None)
+    monkeypatch.setattr(human_lift, "note_vault", lambda *a: False)
+    out = _run(["restore", VM, "--vault", "rsv-other", "--before", "2026-10-29T07:30:00Z", "--yes", "--wait"])
+    assert out.exit_code != 0 and calls == [] and "restore not run" in " ".join(out.output.split())
+    out = _run(["restore", VM, "--before", "2026-10-29T07:30:00Z", "--yes", "--wait"])
+    assert out.exit_code == 0 and len(calls) == 1          # the config's own vault: read by the lift anyway
+
+
 def test_restore_wait_no_longer_lifts_and_names_no_subscription(tmp_path, monkeypatch, recorded):
     """LEV3 (Q5): `restore --wait` waits for the job and says what it saw, then that the lift is the
     watch's — no recovery_complete written, no agent built, no decision in this process."""

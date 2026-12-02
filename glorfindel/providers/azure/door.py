@@ -245,7 +245,7 @@ class DoorMixin:
                                               parts[low.index("virtualnetworks") + 1], parts[-1])
                 if nsg := getattr(getattr(s, "network_security_group", None), "id", None):
                     out["nsgs"].setdefault(nsg, None)
-        door_origins(resource_id, out)
+        door_origins(resource_id, out, getattr(self, "_planned_origin", None))
         mine = {_k(n) for n in out["nics"]}
         for nsg_id in list(out["nsgs"]):
             try:

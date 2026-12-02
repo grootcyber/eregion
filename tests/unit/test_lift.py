@@ -588,7 +588,9 @@ def test_the_probation_is_prepared_before_the_gesture_and_a_failure_keeps_the_qu
     """Codex 3 (relecture 1): the probation written before the first network gesture; it can't be written,
     the release never runs."""
     from unittest.mock import MagicMock
+    from glorfindel import release_precondition
     from glorfindel.agent import execute_action
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")   # the door: its own tests
     sig = _recovery("w-p")
     _bound(sig)
     order = []
@@ -773,7 +775,8 @@ def test_reset_from_azure_lifts_through_the_rule(monkeypatch):
             if not dry_run:
                 order.append(("sweep", probation.load(rid)))
             return {"deleted": ["nic-f: retirer nsg-glorfindel-quarantine"], "failed": [], "kept_perimeter": [],
-                    "note": "", "status": "dry_run" if dry_run else "swept"}
+                    "note": "", "status": "dry_run" if dry_run else "swept",
+                    "lifts": ["nic-f: retirer nsg-glorfindel-quarantine"]}
     monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: Conn(error="HTTP 500"))
     monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
     r = CliRunner().invoke(cli.cli, ["reset", vm, "--from-azure", "--yes"])
@@ -790,7 +793,7 @@ def test_reset_from_azure_of_blocks_alone_writes_no_probation(monkeypatch):
     class Conn(_Conn):
         def sweep_vm_rules(self, rid, dry_run=False):
             return {"deleted": ["rg/nsg/glorfindel-block-1-2-3-4-vm-g"], "failed": [], "kept_perimeter": [],
-                    "note": "", "status": "swept"}
+                    "note": "", "status": "swept", "lifts": []}
     monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: Conn())
     monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
     r = CliRunner().invoke(cli.cli, ["reset", vm, "--from-azure", "--yes"])
@@ -851,7 +854,7 @@ def test_a_quarantine_whose_original_nsg_is_not_recorded_holds():
     _save_isolation_state("web", {"resource_id": vm, "isolated_at": rw._t(0).isoformat(),
                                   "placements": [{"kind": "quarantine", "nic_id": "/x/nic-web"}]})
     seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
-    assert seen["verdict"] == "unreadable" and any("not recorded" in w for w in seen["unreadable"])
+    assert seen["verdict"] == "unreadable" and any("not known" in w for w in seen["unreadable"])
 
 
 def test_a_public_ip_is_a_scope_of_the_rights():
@@ -1000,3 +1003,268 @@ def test_the_zone_is_noted_at_the_isolation_the_most_prudent_kept():
     f.vms[key(vm)]["tags"] = {"eregion-zone": "twin"}
     rw._isolated(f, c, vm)
     assert _load_isolation_state(vm)["zone_at_isolation"] == "twin"
+
+
+# ── Tour 3 (Opus r2, Codex XR-2) ─────────────────────────────────────────────────────────────────
+
+def test_a_lift_held_at_its_gesture_is_a_release_hold_card_never_approvable():
+    """Opus r2: a lift held at its gesture goes to escalate_to_human — a `release_hold` card that keeps its
+    reason, its action `review_recovery` (nothing in one click; never `verification_failed`, which Revert
+    and reset answer to)."""
+    from glorfindel.agent import _route_after_execute, escalate_to_human
+    sig = _recovery("w-h")
+    state = {"signal": sig, "action": "release_isolation", "escalate": True, "dry_run": False,
+             "escalation_reason": "Levée retenue au moment du geste : a lift hold was set since the verdict",
+             "outcome": {"status": "release_held", "executed": False, "action_pending": "release_isolation"},
+             "suggested_steps": []}
+    assert _route_after_execute(state) == "escalate_to_human"
+    escalate_to_human(state)
+    [card] = [e for e in escalations.pending() if e.get("signal_id") == "w-h"]
+    assert card["escalation_type"] == "release_hold" and card["action"] == "review_recovery"
+    assert "a lift hold was set since the verdict" in card["reason"]
+    from eregion_core import action_queue as aq
+    assert aq.VERB_OF_ACTION.get(card["action"]) is None
+
+
+def test_a_lift_held_at_its_gesture_is_judged_anew_by_the_watch():
+    """Tour 3: held at the gesture, the job's emission is forgotten — the watch judges it again at its pass."""
+    f, c, vm = rw._world()
+    signals, _ = _restored(f, c, vm)
+    lift_holds.set_hold(vm, by="console")
+    from glorfindel.release_precondition import LiftHeld, gesture
+    with pytest.raises(LiftHeld):
+        gesture(signals[0], vm, c)
+    assert recovery_watch.noted_verdict(signals[0]["signal_id"]) is None
+    rw._pass(c, 61)
+    assert any(e["escalation_type"] == "lift_human" for e in rw._mine())     # judged anew: the hold's card
+    lift_holds.clear_hold(vm)
+    assert len(rw._pass(c, 62)[0]) == 1
+
+
+def test_the_verdict_is_read_once_at_the_gesture(monkeypatch):
+    """Codex B1: the verdict read once, the same value carried to the probation's preparation and its
+    confirmation — a registry gone between two reads never skips the probation."""
+    from unittest.mock import MagicMock
+    from glorfindel import release_precondition
+    from glorfindel.agent import execute_action
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")
+    sig = _recovery("w-1x")
+    verdict = _bound(sig)
+    reads = []
+
+    def once(sid):
+        reads.append(sid)
+        return verdict if len(reads) == 1 else None
+    monkeypatch.setattr(recovery_watch, "noted_verdict", once)
+    connector = MagicMock()
+    connector.dry_run = False
+    connector.release_isolation.return_value = {"status": "released"}
+    execute_action({"signal": sig, "action": "release_isolation"}, connector=connector, incidents=MagicMock())
+    assert len(reads) == 1 and probation.load(VM_P)["status"] == "active"
+
+
+def test_an_isolation_finished_while_the_gesture_waits_for_the_lock_is_never_lifted(monkeypatch):
+    """Codex B2: the guards read and the release engaged under the VM's lock — a new isolation written by the
+    lock's holder, while the gesture waited, is read: held, nothing released."""
+    import threading
+    from unittest.mock import MagicMock
+    from glorfindel import release_precondition
+    from glorfindel.response.locks import _vm_lock
+    from glorfindel.response.state import _save_isolation_state
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")
+    sig = _recovery("w-lk")
+    _bound(sig)
+    connector = MagicMock()
+    connector.dry_run = False
+    out = {}
+
+    def act():
+        try:
+            out["result"] = release_precondition.gesture(sig, VM_P, connector)
+        except release_precondition.LiftHeld as exc:
+            out["held"] = str(exc)
+    with _vm_lock("vm-p"):
+        th = threading.Thread(target=act)
+        th.start()
+        time.sleep(0.3)                                       # the gesture waits for the lock
+        _save_isolation_state("vm-p", {"resource_id": VM_P, "isolated_at": "2026-12-01T12:00:00+00:00"})
+    th.join(10)
+    connector.release_isolation.assert_not_called()
+    assert "isolation changed" in out.get("held", "")
+
+
+def test_the_door_read_again_at_the_gesture_holds_a_right_given_back(monkeypatch):
+    """Codex B3 (Jonathan, 10/11): a third party whose gesture was read takes a role back after the verdict —
+    the door read again at the gesture is open: held, a card, nothing released."""
+    from glorfindel.release_precondition import LiftHeld, gesture
+    f, c, vm = rw._world()
+    f.log(vm + "/extensions/x", "Microsoft.Compute/virtualMachines/extensions/write", caller=THIRD, at=rw._t(-10))
+    signals, _ = _restored(f, c, vm)                          # its rights absent: lifted into probation
+    assert recovery_watch.noted_verdict(signals[0]["signal_id"])["kind"] == PROBATION
+    f.assign("/subscriptions/s", THIRD, "Owner")
+    with pytest.raises(LiftHeld, match="door read again"):
+        gesture(signals[0], vm, c)
+    assert _load_isolation_state(vm)                          # still isolated
+    assert probation.load(vm) is None
+
+
+def test_a_zone_turned_production_after_an_exercise_verdict_holds_at_the_gesture(monkeypatch):
+    """Codex B3 (LV3): an exercise noted, the VM's zone read « production » at the gesture: held."""
+    from eregion_core import exercise
+    from glorfindel.release_precondition import LiftHeld, gesture
+    f, c, vm = rw._world()
+    _exercise(monkeypatch, f, vm, datetime.now(timezone.utc) - timedelta(minutes=5),
+              datetime.now(timezone.utc) + timedelta(minutes=10))
+    rw._run(f, c, vm, "attack", ORODRUIN)
+    signals, _ = _restored(f, c, vm)
+    assert recovery_watch.noted_verdict(signals[0]["signal_id"])["kind"] == EXERCISE
+    monkeypatch.setattr(exercise, "zone_of", lambda rid: "production")
+    with pytest.raises(LiftHeld):
+        gesture(signals[0], vm, c)
+
+
+def test_the_sweep_types_what_lifts_never_by_a_label():
+    """Codex B4: the sweep says which of what it takes off lifts a quarantine — a block's rule never, an
+    isolation's always — by where it comes from, not by its text."""
+    f, c, vm = rw._world()
+    c.block_suspicious_ip("203.0.113.9", vm)
+    preview = c.sweep_vm_rules(vm, dry_run=True)
+    assert preview["deleted"] and preview["lifts"] == []
+    rw._isolated(f, c, vm)
+    preview = c.sweep_vm_rules(vm, dry_run=True)
+    assert preview["lifts"] and set(preview["lifts"]) < set(preview["deleted"])
+
+
+def test_reset_from_azure_lifts_by_the_typed_plan_and_stops_when_it_changed(monkeypatch):
+    """Codex B4: a quarantine's label that reads like a block's still lifts (into probation); and the sweep
+    shown is the sweep run — changed under the lock, nothing done."""
+    from click.testing import CliRunner
+    from glorfindel import cli
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-t"
+    label = "nic-t: retirer glorfindel-block-1-2-3-4-x"
+    shown = {"n": 0}
+    swept = []
+
+    class Conn(_Conn):
+        def sweep_vm_rules(self, rid, dry_run=False):
+            if not dry_run:
+                swept.append(rid)
+            shown["n"] += dry_run
+            return {"deleted": [label], "lifts": [label], "failed": [], "kept_perimeter": [], "note": "",
+                    "status": "dry_run" if dry_run else "swept"}
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: Conn(error="HTTP 500"))
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    r = CliRunner().invoke(cli.cli, ["reset", vm, "--from-azure", "--yes"])
+    assert r.exit_code == 0 and swept and probation.load(vm)["status"] == "active"
+
+    class Moving(Conn):
+        def sweep_vm_rules(self, rid, dry_run=False):
+            out = super().sweep_vm_rules(rid, dry_run)
+            if dry_run and shown["n"] > 1:
+                out = {**out, "deleted": [label, "rg/nsg/glorfindel-isolate-new"], "lifts": [label, "rg/nsg/x"]}
+            return out
+    vm2 = vm + "2"
+    shown["n"], swept[:] = 0, []
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **k: Moving(error="HTTP 500"))
+    r = CliRunner().invoke(cli.cli, ["reset", vm2, "--from-azure", "--yes"])
+    assert r.exit_code != 0 and swept == [] and "changed" in " ".join(r.output.split())
+
+
+def test_the_vaults_registry_is_checked_and_serialised():
+    """Codex B5: two notes written at once both kept; a root of another shape unreadable (into probation);
+    a note never evicted."""
+    import threading
+    from glorfindel import human_lift
+    vm = "/s/x/vm-v"
+    threads = [threading.Thread(target=human_lift.note_vault, args=(vm, f"rsv-{i}", "rg")) for i in range(12)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    vaults, why = human_lift._vaults(vm, 0.0)
+    assert why == "" and {v for v, _ in vaults} >= {f"rsv-{i}" for i in range(12)}
+    human_lift.VAULTS_FILE.write_text("[]")
+    assert human_lift._vaults(vm, 0.0)[1] and human_lift.note_vault(vm, "rsv-x", "rg") is False
+
+
+def test_a_restore_job_the_vault_cant_date_is_no_proof_of_none():
+    """Codex B5: Azure's candidate job without a start — the adapter says it ambiguous, the lift probation."""
+    from glorfindel.human_lift import plan
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    rw._points(f, vm)
+    rw._from_the_workstation(f, c, vm)
+    f.jobs[-1]["start"] = None
+    obs = c.observed_restore(vm, _load_isolation_state(vm)["isolated_at"], vault=rw.VAULT)
+    assert obs["job"] is None and obs.get("ambiguous")
+    assert plan(c, vm)["probation"]
+
+
+def test_the_door_and_the_release_share_one_plan_of_the_origins():
+    """Codex B6: the state says « no NSG », the quarantine's tag names one — the release puts that one back,
+    and the door reads it."""
+    from glorfindel.providers.azure.door_rules import door_origins
+    from glorfindel.response.state import _save_isolation_state
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-o"
+    tagged = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkSecurityGroups/nsg-tag"
+    _save_isolation_state("vm-o", {"resource_id": vm, "isolated_at": ISO_AT, "placements": [
+        {"kind": "quarantine", "nic_id": "/x/nic-o", "original_nsg_id": None}]})
+    out = {"nsgs": {}}
+    door_origins(vm, out, planned=lambda p: tagged if p.get("original_nsg_id") is None else p["original_nsg_id"])
+    assert tagged in out["nsgs"]
+
+    from glorfindel.actions import AzureConnector
+    c = AzureConnector(dry_run=False)
+    c._tag_over_none = lambda q, nic: tagged
+    assert c._planned_origin({"nic_id": "/x/nic-o", "original_nsg_id": None}) == tagged
+
+
+def test_the_wait_of_the_door_starts_over_after_a_hold_that_hid_it():
+    """Codex C5: the door read closed (its wait started), then a hold hides the door for passes — the
+    rights given back and taken again meanwhile; the hold cleared, the wait starts over."""
+    f, c, vm = rw._world()
+    f.log(vm + "/extensions/x", "Microsoft.Compute/virtualMachines/extensions/write", caller=THIRD, at=rw._t(-10))
+    owner = f.assign("/subscriptions/s", THIRD, "Owner")
+    assert _restored(f, c, vm)[0] == []                       # open: lift_5
+    f.assignments = [a for a in f.assignments if a["id"] != owner]
+    assert rw._pass(c, 61)[1][0]["outcome"] == "wait"         # closed at +61: the wait starts
+    lift_holds.set_hold(vm, by="console")
+    rw._pass(c, 62)                                           # the hold hides the door
+    lift_holds.clear_hold(vm)
+    signals, report = rw._pass(c, 72)                         # 11 min after +61, 0 after the door read again
+    assert signals == [] and report[0]["outcome"] == "wait"
+    assert len(rw._pass(c, 83)[0]) == 1
+
+
+def test_a_detection_whose_row_time_cant_be_read_holds():
+    """Codex C4: a detection on the VM whose row's moment can't be read is noted, and read as after."""
+    vm = "/s/x/vm-c4"
+    lift_signals.note({"event": "detection", "resource_id": vm, "timestamp": "2026-12-01T12:00:00+00:00",
+                       "raw_signal": {"first_result_row": {"TimeGenerated": "not a time"}}})
+    assert lift_signals.after(vm, 1e12)
+
+
+def test_a_human_lift_engaged_on_another_isolation_than_its_plan_lifts_nothing():
+    """Codex B2: a plan read, the VM isolated again while the human confirmed — nothing lifted, run again."""
+    from glorfindel.human_lift import PlanChanged, engage
+    from glorfindel.response.state import _save_isolation_state
+    _save_isolation_state("vm-p", {"resource_id": VM_P, "isolated_at": "2026-12-01T12:00:00+00:00"})
+    acted = []
+    with pytest.raises(PlanChanged):
+        engage(VM_P, {"probation": True, "incident": {"isolated_at": ISO_AT}}, "cli", lambda: acted.append(1))
+    assert acted == [] and probation.load(VM_P) is None
+
+
+def test_the_door_reads_the_origin_the_release_would_put_back_by_its_tag():
+    """Codex B6: the state says the NIC had no NSG, the quarantine's tag names one — the door reads it."""
+    from glorfindel.response.state import _load_isolation_state, _save_isolation_state
+    f, c, vm, nic_nsg = _apart_world()
+    rw._isolated(f, c, vm)
+    other = f.add_nsg("rg-app", "nsg-other")
+    st = _load_isolation_state(vm)
+    st["placements"] = [{**pl, "original_nsg_id": None} if pl.get("kind") == "quarantine" else pl
+                        for pl in st.get("placements") or []]
+    _save_isolation_state("web", st)
+    c._tag_over_none = lambda q, nic: other
+    seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
+    assert other.lower() in [s.lower() for s in seen["scopes"]]

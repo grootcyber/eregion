@@ -156,29 +156,89 @@ def recheck(signal: dict, verdict: dict | None = None) -> str:
     return ""
 
 
-def before_release(signal: dict, resource_id: str, *, dry_run: bool = False) -> None:
-    """At the gesture (execute_action), on a recovery_complete: the guards read again (``recheck``), then
-    the probation PREPARED before the first network gesture (relecture 1, Codex 3) — either failing raises
-    LiftHeld: the VM stays in quarantine, said. Nothing for another signal (the precondition holds those)."""
+def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False) -> tuple[dict, dict | None]:
+    """The release of execute_action (tour 3, Codex B2): on a recovery_complete, under the VM's lock — the
+    lock every write of the VM takes, isolations included —, the verdict read ONCE, its guards and the door
+    read again (``before_release``), then the release in the same hold of the lock: an isolation finished
+    while this gesture waited for the lock is read, never lifted. (the outcome, the verdict acted on).
+    Raises LiftHeld; the watch then judges the job anew at its next pass (``rejudge``)."""
     if signal.get("event") != "recovery_complete":
-        return
-    why = recheck(signal)
-    if why:
-        raise LiftHeld(f"Levée retenue au moment du geste : {why}")
+        return connector.release_isolation(resource_id), None
+    from glorfindel.recovery_watch import rejudge
+    from glorfindel.response.locks import _vm_lock, writer_wait_s
+    dry_run = dry_run or getattr(connector, "dry_run", False) is True    # a dry connector writes nothing
+    try:
+        if dry_run:
+            verdict = before_release(signal, resource_id, dry_run=True)
+            return connector.release_isolation(resource_id), verdict
+        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):
+            verdict = before_release(signal, resource_id, connector=connector)
+            return connector.release_isolation(resource_id), verdict
+    except TimeoutError:
+        rejudge(str(signal.get("signal_id") or ""))
+        raise LiftHeld("Levée retenue : une autre écriture tient la VM ; la watch la rejuge à sa passe "
+                       "suivante") from None
+    except LiftHeld:
+        rejudge(str(signal.get("signal_id") or ""))
+        raise
+
+
+def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
+    """At the gesture, on a recovery_complete: the verdict read ONCE and validated (tour 3, Codex B1), its
+    guards read again (``recheck``), the door read again by the same rule (``door_again``, Codex B3), then
+    the probation PREPARED from that same verdict before the first network gesture — any of them failing
+    raises LiftHeld: the VM stays in quarantine, said. The verdict acted on is returned, for the confirmation."""
+    if signal.get("event") != "recovery_complete":
+        return None
     from glorfindel import probation
     from glorfindel.recovery_watch import noted_verdict
-    verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
+    try:
+        verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
+    except Exception:
+        verdict = {}
+    why = recheck(signal, verdict)
+    if not why and connector is not None and not dry_run:
+        why = door_again(connector, resource_id, verdict)
+    if why:
+        raise LiftHeld(f"Levée retenue au moment du geste : {why}")
     if verdict.get("kind") != "probation" or dry_run:
-        return
+        return verdict
     try:
         probation.prepare(resource_id, verdict={k: v for k, v in verdict.items() if k != "incident"},
                           incident=verdict.get("incident") or {}, disks=verdict.get("disks") or ())
     except Exception as exc:
         raise LiftHeld(f"Levée retenue : la probation ne peut pas être écrite avant la levée ({str(exc)[:160]})") \
             from None
+    return verdict
 
 
-def after_release(signal: dict, action: str, outcome: dict, resource_id: str, incidents, say) -> None:
+def door_again(connector, resource_id: str, verdict: dict) -> str:
+    """Tour 3 (Codex B3; Jonathan's decision of 10/11: the quarantine stays while the door is proven still
+    open): the rule (``judge``) read again at the gesture — the rights, the activity since, the zone, the
+    window. A verdict other than the one noted, or anything unreadable: why, the lift held. Its cost: one
+    read of the door, about 10 to 40 GETs of ARM (an exact read per resource of the VM, one per group, the
+    VM's and its NICs' and NSGs', the rights of each third party at each scope), once per lift."""
+    import time
+    from glorfindel import lift_facts
+    from glorfindel.actions import _load_isolation_state
+    try:
+        iso = _load_isolation_state(resource_id) or {}
+        incident = verdict.get("incident") or {}
+        # never before the verdict was noted: the gesture follows it
+        now = max(time.time(), lift_facts._epoch(verdict.get("noted_at")) or 0.0)
+        again, _ = lift_facts.judge(connector, iso, now=now, job_start=lift_facts._epoch(incident.get("job_start")),
+                                    job_end=lift_facts._epoch(incident.get("job_end")),
+                                    point_time=str(incident.get("point") or ""), margin=0.0)
+    except Exception as exc:
+        return f"the door cannot be read again at the gesture ({str(exc)[:160]})"
+    if again.kind != verdict.get("kind"):
+        return (f"the door read again at the gesture gives « {again.kind} » (case {again.case}), not the "
+                f"verdict's « {verdict.get('kind')} »: {again.reason[:300]}")
+    return ""
+
+
+def after_release(signal: dict, action: str, outcome: dict, resource_id: str, incidents, say,
+                  verdict: dict | None = None) -> None:
     """After an executed release on a recovery_complete: SEC-E (#846) — what the VM's incidents confirmed
     for B3a is forgotten, as after a human's release (glorfindel/gestures.py); never a release the model
     chose on a detection: a compromise's facts stay. LEV3: the verdict noted « probation » writes the
@@ -193,7 +253,8 @@ def after_release(signal: dict, action: str, outcome: dict, resource_id: str, in
     try:
         from glorfindel import probation
         from glorfindel.recovery_watch import noted_verdict
-        verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}
+        # The verdict acted on (tour 3, Codex B1), never read again: a probation prepared is confirmed.
+        verdict = verdict if isinstance(verdict, dict) else (noted_verdict(str(signal.get("signal_id") or "")) or {})
         if verdict.get("kind") == "probation":
             probation.confirm(resource_id)             # prepared before the gesture (before_release)
     except Exception as exc:
