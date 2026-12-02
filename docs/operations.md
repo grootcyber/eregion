@@ -3220,7 +3220,8 @@ bout d'ENQ5.
 ### La mémoire par clés : l'interrupteur, l'import, le rejeu (MEM2)
 
 `docs/design/memoire.md`, §8. **Éteint par défaut ; il s'allume avec ENQ5 seulement**, après la séance
-de harnais (MEM-H) et le run de bout en bout de Jonathan.
+de harnais (MEM-H) et le run de bout en bout de Jonathan. **En service sur Imladris à la 1.0, allumé** (la
+décision de Jonathan du 02/12, #1528) : « Allumer pour de bon (1.0) », plus bas.
 
 - **L'interrupteur, `GLORFINDEL_MEMORY`** (une variable de la watch seule, pas une clé de la config) :
   vide ou `distance`, la mémoire d'aujourd'hui (ChromaDB, `~/.glorfindel/cycles`) ; `cles`, la mémoire
@@ -3320,6 +3321,8 @@ Les noms entre `<…>` sont à remplacer, et aucun identifiant réel n'entre dan
 `docs/design/enquete-raisonnee.md` §5, §6, §7, §9.4 ; [`raisonnement.md`](raisonnement.md) §10.4.
 **`fixed` par défaut ; `loop` ne s'allume sur Imladris qu'après le run de bout en bout de Jonathan**, joint à
 celui de MEM2 (§9.4 : un seul run, un même commit de `main`, les deux interrupteurs allumés ensemble).
+**En service sur Imladris à la 1.0, `loop` reste allumé** (la décision de Jonathan du 02/12, #1528) : « Allumer
+pour de bon (1.0) », plus bas.
 
 - **L'interrupteur, `GLORFINDEL_ENQUIRY`** (une variable de la watch seule, pas une clé de la config, posée
   dans `host.env` sur Imladris, donnée à la watch seule par `docker-compose.yml`) : vide ou `fixed`,
@@ -3367,11 +3370,12 @@ un run au banc », ci-dessus : Orodruin et la VM cible démarrés avant, Orodrui
    « exercises cannot reach the model in this enquiry mode », et la watch le dit à son démarrage. 12 = les 4
    du réel + les 8 de l'exercice ; les 2 appels de plus vont à la place des basses, la place des graves reste
    4. Couper les tours de l'exercice rendrait la preuve du banc moins fidèle au réel. La ligne retirée après
-   le run, le plafond revient à 10. **La limite, à 12** : un exercice en `loop` remplit alors la place des
+   le run, le plafond revient à 10 (en service, elle reste : « Allumer pour de bon (1.0) », plus bas). **La limite, à 12** : un exercice en `loop` remplit alors la place des
    basses (8 appels sur 8), et une ordinaire réelle arrivée pendant sa décision devient une carte (les graves
-   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire : en `loop`, une ordinaire
-   réelle réserve elle aussi ses 8 appels (3 tirages et 5 tours), et deux appels de plus ne la font jamais
-   passer. La règle : la part du réel vaut 4 (les graves) + 8 par ordinaire réelle à garder, et le plafond
+   réelles gardent leurs 4). Le levier, si le run doit croiser du réel ordinaire : en `loop`, à 12, une
+   ordinaire réelle réserve elle aussi ses 8 appels (3 tirages et 5 tours), et deux appels de plus ne la font
+   jamais passer à côté de l'exercice (à 10, sa réserve est coupée à la place des basses, 6, et elle passe seule dans une minute vide :
+   `tests/unit/test_enquiry_service.py`). La règle : la part du réel vaut 4 (les graves) + 8 par ordinaire réelle à garder, et le plafond
    vaut cette part + 8 (l'exercice). Pour une ordinaire : `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=12` et
    `GLORFINDEL_MODEL_CALLS_PER_MIN=20` — 4 pour les graves, 8 pour une ordinaire réelle, 8 pour l'exercice.
    Ces variables atteignent la watch par `docker-compose.yml`, qui les passe à la watch seule, comme les
@@ -3474,6 +3478,147 @@ in fixed mode ». **Il ne s'allume qu'après la séance et le run ci-dessous, de
    revoient.
 4. **Revenir en arrière** : la ligne retirée de `host.env` (ou mise à `off`), `make imladris-push`, puis
    `make imladris-start REF=…` : le modèle revoit la graine, à l'octet.
+
+### Allumer pour de bon (1.0) : l'enquête en boucle et la mémoire par clés en service (ENQ7)
+
+**La décision de Jonathan, le 02/12** (#1528) : pour la 1.0, l'enquête en boucle (`GLORFINDEL_ENQUIRY=loop`)
+**et** la mémoire par clés (`GLORFINDEL_MEMORY=cles`) restent allumées en service sur Imladris. Il l'a décidé en
+connaissant le coût (deux à quatre fois une décision seule, ci-dessous), le plafond d'appels par minute à monter,
+et les lectures de l'enquête restées vides sur les épisodes réels (ENQ5a, 26/11). La mémoire seule, puis les deux
+éteintes, ont été écartées. **Le code ne change pas de défaut** : `fixed` et la mémoire par distance restent ceux
+d'une installation neuve ; l'allumage est la configuration d'Imladris, trois lignes de `host.env`.
+**`GLORFINDEL_ENQUIRY_LEARNED` (ENQ6b) n'entre pas dans cette décision et reste éteint** (vide ou `off`) : le modèle
+voit la graine de la fiche, à l'octet ; il ne s'allume que par sa propre séance et son propre run (ci-dessus).
+
+**Ce qui change par rapport au run de bout en bout** (« L'enquête en production », ci-dessus) : les lignes restent
+posées. L'étape 3 du run retirait `GLORFINDEL_MODEL_CALLS_PER_MIN=12` après le run, et le plafond revenait à 10 ;
+ici elle reste, pour que les exercices (le drill du banc, chaque semaine ; les runs d'Annatar et de Gothmog)
+atteignent le modèle. L'étape 9, la décision de garder `loop`, est prise.
+
+**Le plafond en service** (`glorfindel/decision_queue.py` ; mesuré par `tests/unit/test_enquiry_service.py`). En
+`loop`, une décision peut faire 8 appels : ses 3 tirages et les N + 1 = 5 tours de son enquête.
+- **Au plafond par défaut** (10 appels par minute, dont 6 au plus pour les basses, 4 gardés au réel), **une
+  détection réelle ordinaire atteint le modèle.** Sa réserve est coupée à la place de sa classe, 6 (PRT1 : une
+  décision tient toujours dans une minute vide), et les appels qu'elle fait au-delà sont comptés à sa fin. La
+  crainte d'une ordinaire réelle qui n'atteindrait jamais le modèle (8 appels pour une place de 6) ne tient donc
+  pas : le test la fige, et le code n'a rien à corriger. Ce que ça coûte : une seconde ordinaire réelle dans la
+  même minute devient une carte `undecided_detection` (« ceiling »), jamais une action. Une grave réelle réserve
+  la place des graves (4), quelles que soient les ordinaires de la minute ; une seconde grave dans la minute
+  attend sa place, jamais une carte. Un exercice, lui, réserve ses 8 appels, jamais coupés, au-dessus de sa part
+  (10 − 4 = 6) : il n'appelle jamais le modèle, et une carte et la ligne de démarrage de la watch le disent
+  (« exercises cannot reach the model in this enquiry mode: an exercise decision needs 8 calls, their part is 6;
+  raise GLORFINDEL_MODEL_CALLS_PER_MIN to at least 12 »).
+- **À 12, la ligne laissée en service** : la part des exercices vaut 12 − 4 = 8, un exercice passe ; la place des
+  basses vaut 8, et une ordinaire réelle seule y réserve ses 8 appels entiers ; les graves gardent leurs 4. **La
+  limite** : pendant la décision d'un exercice (son enquête seule a pris 13,5 s au run du 29/11), la place des
+  basses est la sienne, et une ordinaire réelle arrivée à ce moment devient une carte (« ceiling ») ; les graves
+  réelles passent.
+- **Le levier**, si une ordinaire réelle ne doit jamais devenir une carte à cause d'un exercice :
+  `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN=12` et `GLORFINDEL_MODEL_CALLS_PER_MIN=20` (4 pour les graves, 8 pour une
+  ordinaire réelle, 8 pour l'exercice ; la règle de l'étape 3 du run). Il n'est pas posé d'emblée : le plafond
+  borne le rythme, pas la dépense, et 20 appels par minute laissent une rafale dépenser deux fois plus vite avant
+  que le disjoncteur en dollars ne saute.
+
+**Le budget en dollars en `loop` (PRT2)** (`glorfindel/model_budget.py` ; « Le budget du modèle dans la watch »,
+plus bas). Le disjoncteur juge une décision, avant la porte, sur toute sa part : ses tirages **et** les tours de
+son enquête (`DecisionGate.share`), chacun compté 0,05 $ (`GLORFINDEL_MODEL_UNKNOWN_CALL_USD`). En `loop`, c'est
+8 appels, 0,40 $, contre 3 appels, 0,15 $, en `fixed` ; jamais les 6 auxquels la porte coupe la réserve d'une
+ordinaire (le test le fige). Les tours de l'enquête passent par la même garde, dans la part de leur décision : un
+tour refusé arrête l'enquête, et `decide` prend le chemin du code (`tests/unit/test_enquiry_production.py`). Le
+disjoncteur est donc juste en `loop` : aucune correction du code. Les ordres de grandeur :
+- **Ce que coûte une décision, mesuré** :
+  - la séance du harnais du 24/11 (passage 2, 424 appels, 4,63 $ ; [`raisonnement.md`](raisonnement.md) §10.2) :
+    environ 0,05 $ par décision avec enquête (0,012 $ pour `decide`, 0,033 $ pour les tours, 0,007 $ pour les
+    tirages), environ 0,011 $ l'appel ;
+  - ENQ5a au banc, le 26/11 (le bilan sur #1162 ; `anthropic/claude-sonnet-5-5`, `RUNS=3`, N = 4, T = 30 s,
+    3,17 $ en tout) : **0,097 $ par décision avec enquête** sur les quatre épisodes réels capturés, dont
+    0,049 $ pour la décision seule ; **0,067 $** sur les dix cas enregistrés, dont 0,016 $ pour la décision
+    seule. **Deux à quatre fois la décision seule** ;
+  - sans enquête, la séance MEM-H du 27/11 ([`raisonnement.md`](raisonnement.md) §10.4) : 0,0196 $ à 0,0218 $ par
+    décision, selon la mémoire.
+- **Ce que deviennent les enveloppes**, calculé sur ces mesures et les bornes par défaut (le compte du jour,
+  plus les parts en vol, plus 0,40 $, sous la borne) :
+  - **les ordinaires d'une VM** (1 $ par jour) : admises tant que la VM a dépensé 0,60 $ au plus, soit environ
+    7 à 9 décisions par jour (0,60 $ divisés par 0,097 $ à 0,067 $, plus la dernière admise), contre environ
+    18 à 54 en `fixed` (0,85 $ divisés par 0,049 $ à 0,016 $). C'est la première borne qu'une règle bruyante
+    atteindra ;
+  - **les ordinaires de toutes les VM** (5 $ moins la réserve des graves) : sans objet essentiel, 4 $, soit
+    environ 38 à 54 décisions par jour ; avec la réserve au plus haut (2,50 $), 22 à 32 ;
+  - **les graves** : le réel entier (5 $ ; moins la part des objets essentiels, pour une grave d'une VM qui ne
+    l'est pas) ; au moins la réserve, même quand les ordinaires ont pris le reste,
+    soit au moins 7 à 9 décisions graves par jour sur le plancher de 1 $ ; au-delà, le chemin du code
+    (l'instantané, sous le mode de la VM) ;
+  - **les exercices** : une campagne (2 $) tient environ 17 à 24 décisions, le jour (5 $) environ 48 à 69 ; le
+    run de bout en bout de deux techniques, deux à trois décisions, environ 0,13 à 0,30 $.
+- **Ce que Jonathan vérifie, ou règle** :
+  - la dépense du jour par enveloppe, dans la section Guardrails de la console (GRD1), ou
+    `docker exec eregion-watch cat /root/.glorfindel/model_budget.json` depuis `make imladris-ssh` ; et les
+    cartes `model_budget_tripped`, une par disjoncteur et par jour ;
+  - la part d'une VM qui saute chaque jour : d'abord la cause (une règle bruyante, une exception de PRT3 après
+    trois fausses alertes) ; sinon `GLORFINDEL_MODEL_VM_USD_PER_DAY` (à 2 $, environ 17 à 24 décisions) ;
+  - la part des ordinaires (`real/rest`) qui saute : `GLORFINDEL_MODEL_REAL_USD_PER_DAY` ;
+  - une campagne d'exercice de plus d'une vingtaine de décisions : `GLORFINDEL_MODEL_EXERCISE_USD_PER_CAMPAIGN` ;
+  - `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` reste à 0,05 $, environ quatre fois le prix d'un appel mesuré le 24/11 ; le
+    baisser admettrait plus de décisions par jour, mais un modèle que LiteLLM ne sait pas chiffrer dépasserait
+    d'autant ;
+  - la limite chez le fournisseur, recommandée, jamais exigée (« Ce que le disjoncteur ne borne pas », plus
+    bas) : au-dessus de la somme des enveloppes, 10 $ par jour aux défauts.
+
+**Les gestes, dans l'ordre** (ceux de Jonathan ; sur le poste, sauf ceux qui disent Imladris). Ils s'entourent
+d'« Avant et après un run au banc » pour le run de l'étape 8.
+
+1. **La version qui porte tout.** Une release publiée, déployée par le CD d'Imladris, au moins la 0.7.0 (ENQ5d :
+   l'instantané de T1486 part seul en `loop` ; PRT3b : la part du réel et le plafond qui monte), de préférence
+   celle qui porte ce lot ; ou un commit de `main`, la porte de release verte sur lui (CI6), déployé à l'étape 6
+   par `make imladris-start REF=<le hash>`. Noter la version ou le hash.
+2. **Le dossier de la mémoire rendu à l'opérateur** (Imladris) : comme dit « La mémoire par clés », plus haut
+   (« Avant d'allumer : le dossier à l'opérateur »). Contrôle : `stat -c %U ~/.eregion/watch-memory` donne
+   l'utilisateur d'Imladris.
+3. **L'import, une première fois** (Imladris, la commande de « La mémoire par clés », « L'import ») : depuis une
+   copie du magasin, dans le conteneur de la watch. Ce qu'il doit dire : « N cycle(s) importé(s) ; M déjà dans la
+   table, gardé(s) tel(s) quel(s) ».
+4. **Les lignes de `host.env`**, dans `infra/glorfindel-host/host.env` sur le poste, à la main dans l'éditeur,
+   le fichier jamais affiché ni copié : `GLORFINDEL_ENQUIRY=loop`, `GLORFINDEL_MEMORY=cles` et
+   `GLORFINDEL_MODEL_CALLS_PER_MIN=12`, une seule ligne par variable, sans toucher aux autres. Restent vides ou
+   absentes : `GLORFINDEL_ENQUIRY_T_S` et `GLORFINDEL_ENQUIRY_N` (30 s et 4), `GLORFINDEL_ENQUIRY_LEARNED`,
+   `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` (4, sauf le levier ci-dessus) et `GLORFINDEL_MODEL_JOURNAL_DIR`.
+   Contrôles, sans rien afficher d'autre :
+   ```zsh
+   grep -c -E '^GLORFINDEL_(ENQUIRY=loop|MEMORY=cles|MODEL_CALLS_PER_MIN=12)$' infra/glorfindel-host/host.env
+   grep -c -E '^GLORFINDEL_(ENQUIRY|MEMORY|MODEL_CALLS_PER_MIN)=' infra/glorfindel-host/host.env
+   grep -c -E '^GLORFINDEL_ENQUIRY_LEARNED=on$' infra/glorfindel-host/host.env
+   ```
+   Ils rendent 3, 3 et 0 : les trois lignes, aucune en double, les états appris éteints.
+5. **`make imladris-push`** : `host.env` vers `~/eregion/.env` sur Imladris, avec la config, les modes des VM
+   gardés. Sur un commit, le pousser **avant** l'étape 6, jamais pendant qu'un commit tourne (un push pendant
+   qu'un commit tourne remet chaque VM en `human_only`) ; sur une release déjà en service, après son déploiement.
+6. **Le déploiement** : sur un commit, `make imladris-start REF=<le hash>`. Sur la release en service, la watch
+   recréée pour qu'elle relise `.env` (un `docker restart` garde l'ancien environnement), depuis
+   `make imladris-ssh` : `cd eregion && docker compose up -d --no-deps watch` ; elle doit dire `Recreated`.
+7. **Les lignes de démarrage**, dans `make imladris-logs` :
+   - « Enquiry: GLORFINDEL_ENQUIRY=loop: the enquiry loop allows up to 4 model-selected reads within 30 s, with the
+     sheet's required reads first », sans « GLORFINDEL_ENQUIRY_LEARNED=on » ;
+   - « Memory: memory by keys (SQLite, GLORFINDEL_MEMORY=cles): … » : la mémoire par clés ouverte ;
+   - « model ceiling: 12 calls a minute, at most 8 for the low ones, where the exercises count; 4 kept for the
+     real (the exercises at most 8, … »;
+   - aucune ligne « Enquiry configuration refused », ni « exercises cannot reach the model », ni « ✗
+     GLORFINDEL_MEMORY=cles ».
+   Puis **l'import une seconde fois** (Imladris, la même commande qu'à l'étape 3), la watch désormais sur `cles` :
+   il n'ajoute que les cycles rangés dans la distance entre la copie et le redémarrage (MEM2b, l'import à chaud) ;
+   ensuite la distance n'est plus écrite. Cet import ferme #1029 (MEM3) ; MEM4 (#1030) retire ensuite chromadb.
+8. **Le run de bout en bout**, puisque ce que voit le modèle change : T1486 d'abord, puis une autre technique,
+   T1548.003, exactement comme les étapes 5 à 7 du run d'« L'enquête en production », plus haut (les scénarios, ce
+   qu'on regarde, la ligne de debug et `model_budget.json`). Ses appels sont payants, sur le budget des exercices.
+9. **Après** : les chiffres agrégés (les citations, les trous, la durée, le coût) dans
+   [`raisonnement.md`](raisonnement.md) §10.4, sans identifiant réel.
+
+**Le retour arrière**, à tout moment : dans `host.env`, `GLORFINDEL_ENQUIRY=fixed` (ou la ligne retirée) et
+`GLORFINDEL_MEMORY` vidé (ou retiré) ; la ligne `GLORFINDEL_MODEL_CALLS_PER_MIN=12` peut rester, elle ne fait que
+monter le plafond. Puis `make imladris-push` et la watch recréée, comme aux étapes 5 et 6. L'enquête et la décision
+d'aujourd'hui reviennent, à l'octet ; les cartes déjà écrites gardent leur bloc d'enquête ;
+`~/.glorfindel/enquiry/references/` et `~/.eregion/watch-memory` restent sur le disque. La mémoire par distance
+n'a pas les cycles rangés pendant que les clés étaient allumées ; rallumer les clés plus tard demande l'import de
+nouveau (étapes 3 et 7), qui n'ajoute que ce qui manque.
 
 ### Poser la liste des administrateurs sur Imladris (ADM1)
 
@@ -4579,7 +4724,7 @@ recommandée, ci-dessous (« Ce que le disjoncteur ne borne pas »).
 | Les ordinaires d'une VM, dans le réel | 1 $ par jour | `GLORFINDEL_MODEL_VM_USD_PER_DAY` | les détections ordinaires de cette VM en cartes |
 | Le prix d'un appel au coût inconnu | 0,05 $ | `GLORFINDEL_MODEL_UNKNOWN_CALL_USD` | — (jamais 0 : 0 est refusé, le défaut s'applique) |
 | La part du réel dans le plafond par minute (PRT3b) | 4 appels sur 10 | `GLORFINDEL_MODEL_REAL_CALLS_PER_MIN` | de 4 au plafond − 1 ; les exercices au plus le plafond (10, `GLORFINDEL_MODEL_CALLS_PER_MIN`) − la part ; au-delà, une détection d'exercice grave attend, une basse devient une carte ; le réel passe |
-| Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4) |
+| Le plafond des appels par minute (PRT3b) | 10 | `GLORFINDEL_MODEL_CALLS_PER_MIN` | — (il ne fait que monter : en dessous de 10, ou illisible, 10 ; les appels de plus vont à la place des basses, celle des graves reste 4 ; 12 en service à la 1.0, en `loop`, ENQ7) |
 | Le journal des appels, partagé entre watches d'un même hôte (PRT3b) | `runs/glorfindel/model_calls/` | `GLORFINDEL_MODEL_JOURNAL_DIR` | — (un répertoire ; deux watches qui nomment le même se comptent l'une l'autre) |
 
 Les variables se lisent au démarrage de la watch : en changer une demande un redémarrage. Une valeur
@@ -4619,6 +4764,12 @@ basses ou par le plafond, il est traité comme toute détection (une carte « ce
 carte `model_budget_tripped` le dit une fois par épisode — un épisode finit après une minute sans aucune
 retenue, jamais une carte par minute pendant une campagne —, écrite une fois la porte relâchée (son
 webhook ne la retient jamais), et la watch dit la part au démarrage.
+
+**En `loop`, en service à la 1.0 (ENQ7, #1528).** Le disjoncteur juge une décision sur toute sa part, les tours de
+son enquête compris : 8 appels à 0,05 $, 0,40 $, contre 0,15 $ en `fixed`. Une décision avec enquête a coûté
+0,067 à 0,097 $ au banc le 26/11 (ENQ5a), deux à quatre fois la décision seule : la part d'une VM (1 $) tient alors
+environ 7 à 9 décisions ordinaires par jour, contre 18 à 54 en `fixed`. Le détail, chaque enveloppe et ce qu'il
+faut vérifier ou régler : « Allumer pour de bon (1.0) », plus haut.
 
 ```yaml
 assets:
