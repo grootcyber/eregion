@@ -55,12 +55,18 @@ class LiftMachine(RuleBasedStateMachine):
         self.assignments: dict[str, str] = {}   # who → its assignment's id
         self.group_owner = False
         self.job_end: float | None = None
-        self.window: dict | None = None
+        self.window: dict | None = None         # the window that covers the incident, if any
+        self.windows: list[dict] = []           # every window that names the VM (another run's too)
         self.emitted: list[tuple[float, dict, dict]] = []
+        self.pending: list[tuple[dict, int]] = []   # the signals emitted, not yet acted on: (signal, isolation #)
+        self.isolations = 0                     # how many times the test isolated the VM (its generation)
+        self.hold_on = False                    # a lift hold the test set
+        self.detections: list[float] = []       # the moments of the detections the test made on the VM
+        self.lifted = False
 
     @initialize(zone_iso=st.sampled_from(["bench", "bench", "twin", "production", ""]),
                 zone_now=st.sampled_from(["bench", "bench", "twin", "production", ""]),
-                window=st.sampled_from(["none", "covers", "covers", "later"]), injector_known=st.booleans(),
+                window=st.sampled_from(["none", "covers", "covers", "later", "both"]), injector_known=st.booleans(),
                 uri_children=st.booleans(), orodruin_first=st.booleans(),
                 restore_after=st.sampled_from([None, 1, 1, 5]), drill=st.booleans())
     def build(self, zone_iso, zone_now, window, injector_known, uri_children, orodruin_first=False,
@@ -98,11 +104,15 @@ class LiftMachine(RuleBasedStateMachine):
         self.f, self.c, self.vm = rw._world()
         self.f.uri_children = uri_children
         self.f.clock = lambda: datetime.fromtimestamp(self._now(), tz=timezone.utc)
-        if window != "none":
-            start = self.t0 - 1800 if window == "covers" else self.t0 + 600
-            self.window = {"run_id": "run-lift", "start": _iso(start), "expires": _iso(start + 3600),
-                           "end": _iso(start + 3600), "targets": [self.vm.lower()]}
-        lift_facts._windows = lambda rid: [self.window] if self.window else []
+        if window in ("covers", "both"):
+            self.window = {"run_id": "run-lift", "start": _iso(self.t0 - 1800), "expires": _iso(self.t0 + 1800),
+                           "end": _iso(self.t0 + 1800), "targets": [self.vm.lower()]}
+            self.windows.append(self.window)
+        if window in ("later", "both"):        # another run's: never the incident's (Codex 5)
+            start = self.t0 + 600 if window == "later" else self.t0 - 7200
+            self.windows.append({"run_id": "run-other", "start": _iso(start), "expires": _iso(start + 1800),
+                                 "end": _iso(start + 1800), "targets": [self.vm.lower()]})
+        lift_facts._windows = lambda rid: list(self.windows)
         exercise.zone_of = lambda rid: self.zone_now
         if zone_iso:
             self.f.vms[key(self.vm)]["tags"] = {"eregion-zone": zone_iso}
@@ -119,6 +129,7 @@ class LiftMachine(RuleBasedStateMachine):
         if orodruin_first:
             self.act(ORODRUIN, back=5, delay=0, child=False)
         rw._isolated(self.f, self.c, self.vm)
+        self.isolations = 1
         self.isolated_at = self._now()
         rw._points(self.f, self.vm)
         if restore_after is not None:
@@ -179,14 +190,80 @@ class LiftMachine(RuleBasedStateMachine):
         for sig in out:
             verdict = recovery_watch.noted_verdict(sig["signal_id"]) or {}
             self.emitted.append((self._now(), sig, verdict))
+            self.pending.append((sig, self.isolations))
             _event(f"emitted: {verdict.get('kind')} (case {verdict.get('case')})")
             _event(f"why: {str(verdict.get('reason'))[:160]}")
             self._lv1(verdict)
             self._lv3(verdict)
 
+    # ── between the verdict and the gesture (Codex 12) ────────────────────────────────────────────
+
+    @rule(on=st.booleans())
+    def hold(self, on):
+        from glorfindel import lift_holds
+        if on:
+            lift_holds.set_hold(self.vm, by="the test")
+        else:
+            lift_holds.clear_hold(self.vm)
+        self.hold_on = on
+
+    @rule(back=st.integers(0, 30))
+    def detect(self, back):
+        """A detection on the VM, its row dated `back` minutes ago."""
+        from glorfindel import lift_signals
+        at = self._now() - back * 60
+        lift_signals.note({"event": "detection", "resource_id": self.vm, "timestamp": _iso(self._now()),
+                           "raw_signal": {"first_result_row": {"TimeGenerated": _iso(at)}},
+                           "context": {"rule_name": "the test's"}})
+        self.detections.append(at)
+
+    @rule()
+    def isolate_again(self):
+        if self.lifted:
+            return
+        rw._isolated(self.f, self.c, self.vm)
+        self.isolations += 1
+
+    @rule()
+    def gesture(self):
+        """The graph's gesture on the oldest signal emitted: the precondition, then execute_action's
+        guards; passed, the release on the fake, and what follows it."""
+        from glorfindel.agent import _apply_release_precondition
+        from glorfindel.release_precondition import LiftHeld, after_release, before_release
+        if not self.pending or self.lifted:
+            return
+        sig, generation = self.pending.pop(0)
+        d = {"escalate": False, "action": "release_isolation"}
+        _apply_release_precondition(d, sig)
+        if d["escalate"]:
+            return
+        try:
+            before_release(sig, self.vm)
+        except LiftHeld:
+            _event("gesture: held at the gesture")
+            return
+        _event("gesture: lifted")
+        self._lv1_gesture(generation)
+        out = self.c.release_isolation(self.vm)
+
+        class _Incidents:
+            def forget_facts(self, rid):
+                return 0
+        after_release(sig, "release_isolation", out, self.vm, _Incidents(), say=lambda text: None)
+        self.lifted = out.get("status") == "released"
+
     # ── the oracles, from the journal ────────────────────────────────────────────────────────────
 
+    def _lv1_gesture(self, generation: int) -> None:
+        """LV1 at the gesture: no lift while a hold is set, after a detection dated after the restore, or on
+        an isolation the verdict did not judge."""
+        assert not self.hold_on, "LV1: lifted at the gesture while a lift hold is set"
+        assert self.job_end is None or not [t for t in self.detections if t > self.job_end], \
+            "LV1: lifted at the gesture after a detection on the VM dated after the restore"
+        assert generation == self.isolations, "LV1: lifted an isolation the verdict did not judge"
+
     def _in_window(self, at: float) -> bool:
+        """Inside THE window that covers the incident (§5.1) — another run's never counts."""
         from eregion_core.exercise import last_moment
         if not self.window:
             return False
@@ -198,9 +275,12 @@ class LiftMachine(RuleBasedStateMachine):
         return [g for g in self.gestures if g["at"] <= now and g["at"] + g["delay"] <= now]
 
     def _third(self, g: dict) -> bool:
+        """The design's rule (§4.2, §5.1), never the code's: Orodruin's identity is no third party only when
+        it is known, its gesture inside the window that covers the incident, and both zones bench or twin."""
         if g["who"] != ORODRUIN:
             return True
-        return not (self.injector_known and self._in_window(g["at"]))
+        zones_ok = self.zone_iso in EXERCISE_ZONES and self.zone_now in EXERCISE_ZONES
+        return not (self.injector_known and zones_ok and self._in_window(g["at"]))
 
     def _lv1(self, verdict: dict) -> None:
         if verdict.get("kind") not in LIFTS:
