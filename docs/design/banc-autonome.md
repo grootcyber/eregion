@@ -130,7 +130,7 @@ proposé), le verrou « un run à la fois », le permis, le registre, l'arrêt d
 | **Occurrence** | récurrente, l'heure du `schedule` du drill | **une seule**, l'heure donnée à l'armement (`AT=…`) ; jouée ou passée, elle est éteinte |
 | **Drill** | `banc-hebdo` | un drill livré qui porte `schedule` et tient le §1.2 de DRL1 ; seule l'heure du `schedule` est ignorée : v1, `banc-hebdo` seul |
 | **Technique** | non destructive, publique (T1136.001) | **la même règle, le même code** : non destructive, publique, implémentée |
-| **Cible** | nommée à l'armement (`TARGETS=gondolin`), jamais `all` | pareil |
+| **Cible** | nommée à l'armement (`TARGETS=vm-celebrimbor-gondolin`), jamais `all` | pareil |
 | **Registre** | une occurrence par 6 jours au plus (`too_soon`) | une entrée par créneau (`already_played`), à part : le créneau ne consomme pas la semaine |
 | **Permis** | `orodruin/drill-permit.json`, réécrit à chaque occurrence | un permis à lui, jamais réécrit (§2.4) |
 | **Allumage d'Orodruin** | le démarrage planifié de DRL1c (une Logic App, à T − 20 min) | la même Logic App, qui lit chaque heure dans le canal le permis d'un créneau et allume Orodruin si son heure tombe dans l'heure qui vient (§2.7, Q4) |
@@ -188,7 +188,7 @@ fixe à la forme de DRL1a.
 
 | Cible Make (depuis le poste, par la clé d'hôte épinglée) | Fait |
 |---|---|
-| `make orodruin-slot-check DRILL=banc-hebdo TARGETS=gondolin AT=2026-11-19T10:00Z` | à blanc : le drill dans l'image, son empreinte, le catalogue, le contrat, la watch, la cible, l'heure dans l'horizon ; dit ce que ferait l'occurrence. Aucune écriture |
+| `make orodruin-slot-check DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin AT=2026-11-19T10:00Z` | à blanc : le drill dans l'image, son empreinte, le catalogue, le contrat, la watch, la cible, l'heure dans l'horizon ; dit ce que ferait l'occurrence. Aucune écriture |
 | `make orodruin-slot-arm DRILL=… TARGETS=… AT=…` | **Jonathan.** Écrit l'armement du créneau, pose ses unités, active son minuteur ; écrit son permis dans le canal sous l'identité de l'opérateur ; publie `orodruin/slot.json` |
 | `make orodruin-slot-disarm` | désactive le minuteur, retire ses unités et l'armement ; supprime le permis ; publie « désarmé » ; dit chaque pas, et sort en erreur si l'un manque |
 
@@ -248,11 +248,12 @@ autre ; `slot-check` le suggère.
 
 ### 2.5 La cible nommée à l'armement
 
-Comme DRL1 (§1.3 de `drill-banc.md`) : la cible se donne par son nom (`TARGETS=gondolin`), jamais
-dans le drill livré, puisque le dépôt est public. `all` est refusé. Le nom n'est pas tapé : la
-technique est non destructive, et le nom tapé est la garde d'une demande portée à la main
-(DG-b). La demande est fabriquée sous le verrou, avec l'identifiant de la VM lu par l'identité
-d'Orodruin (une seule de ce nom, sinon `not_placed`).
+Comme pour DRL1 (§1.3 de `drill-banc.md`), donne le nom exact de la VM inscrite à l'armement
+(`TARGETS=vm-celebrimbor-gondolin`). Un surnom ne suffit pas. Le contrôle refuse avec `not_placed`
+si le nom ne désigne pas exactement une VM inscrite. Le drill livré ne porte aucun nom de VM,
+puisque le dépôt est public. `all` est refusé. La technique est non destructive. La saisie de
+confirmation du nom est réservée aux demandes portées à la main (DG-b). La demande est fabriquée
+sous le verrou, avec l'identifiant de la VM lu par l'identité d'Orodruin.
 
 ### 2.6 Ce qui peut refuser
 

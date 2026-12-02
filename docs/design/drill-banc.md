@@ -228,7 +228,9 @@ Un drill changé ne tourne jamais seul.
 ### 1.3 Ce que le drill ne porte pas
 
 Ni nom de VM, ni identifiant, ni abonnement : le dépôt est public, et un drill livré ne connaît pas
-les VM d'une instance. La cible se donne à l'armement, par son nom (`TARGETS=gondolin`). « Jamais
+les VM d'une instance. À l'armement, donne le nom exact de la VM inscrite
+(`TARGETS=vm-celebrimbor-gondolin`). Un surnom ne suffit pas. Le contrôle ignore la casse et refuse
+avec `not_placed` si le nom ne désigne pas exactement une VM inscrite. « Jamais
 choisie à la place de l'opérateur » (Jonathan, 03/11) : il la choisit une fois, en armant. `all` est
 refusé pour un drill armé : une VM inscrite plus tard ne deviendrait pas une cible sans geste.
 
@@ -247,8 +249,8 @@ unités et active le minuteur dans le même geste, celui de Jonathan.
 
 | Cible Make (depuis le poste, par la clé d'hôte épinglée) | Fait |
 |---|---|
-| `make orodruin-drill-check [DRILL=banc-hebdo TARGETS=gondolin]` | à blanc : relit le drill dans l'image d'Orodruin, son empreinte, le contrat, la watch, la cible ; dit ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure |
-| `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=gondolin` | **Jonathan.** Écrit le fichier d'armement, pose les unités systemd, active le minuteur ; par l'identité de l'opérateur, écrit le **permis d'armement** dans le canal (§2.4) et active le démarrage planifié (§5.1) ; publie `orodruin/drill.json` |
+| `make orodruin-drill-check [DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin]` | à blanc : relit le drill dans l'image d'Orodruin, son empreinte, le contrat, la watch, la cible ; dit ce que ferait la prochaine occurrence et quand. Aucune écriture, ni sur Orodruin ni sur Azure |
+| `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin` | **Jonathan.** Écrit le fichier d'armement, pose les unités systemd, active le minuteur ; par l'identité de l'opérateur, écrit le **permis d'armement** dans le canal (§2.4) et active le démarrage planifié (§5.1) ; publie `orodruin/drill.json` |
 | `make orodruin-drill-disarm` | désactive le minuteur et retire ses unités, retire l'armement ; par l'identité de l'opérateur, **supprime le permis** et **désactive le démarrage planifié** ; publie « désarmé » ; dit chacun de ces pas, et sort en erreur si l'un manque |
 
 **Le fichier d'armement** (`~/drill/armed.json`, mode 600, sur le disque de l'hôte, hors de `~/runs`)
@@ -829,14 +831,19 @@ attaque. Aucune session n'arme, ne déclenche ni ne réarme le drill. La ligne �
 2. Appliquer DRL1c, le module d'Orodruin, son plan relu (`make orodruin-plan`, puis
    `make orodruin-lock`, qui en est l'apply). Aucun droit de plus pour l'identité d'Orodruin : le droit
    `start` est déjà au contrat (`injector_vm`, `infra/orodruin/main.tf`).
-3. `make orodruin-drill-check DRILL=banc-hebdo TARGETS=gondolin`, à blanc.
-4. `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=gondolin`.
-5. **La première occurrence** : celle du minuteur, à son heure, Jonathan présent (la console ouverte,
+3. Mettre Orodruin sur une release. Si `make orodruin-start` signale une image de développement
+   (issue de `make orodruin-push-dev`), lancer d'abord `make orodruin-push REF=<la release>`.
+   L'armement inscrit l'empreinte du drill de l'image en place. Si une nouvelle image change cette
+   empreinte après l'armement, l'occurrence refuse avec `drill_changed`. Un permis dont l'empreinte
+   diffère de celle de l'armement donne `permit_mismatch`.
+4. `make orodruin-drill-check DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin`, à blanc.
+5. `make orodruin-drill-arm DRILL=banc-hebdo TARGETS=vm-celebrimbor-gondolin`.
+6. **La première occurrence** : celle du minuteur, à son heure, Jonathan présent (la console ouverte,
    `make orodruin-kill` à portée). Pas de lancement « tout de suite » : ce serait le chemin que le
    drill refuse (`off_schedule`).
-6. Après chaque release qui change le drill (`drill_changed`) : relire, réarmer. Après chaque release
+7. Après chaque release qui change le drill (`drill_changed`) : relire, réarmer. Après chaque release
    tout court : mettre Orodruin à jour (OI3). Après une reconstruction d'Orodruin : réarmer.
-7. Désarmer (`make orodruin-drill-disarm`), ou l'arrêt d'urgence, quand il le veut.
+8. Désarmer (`make orodruin-drill-disarm`), ou l'arrêt d'urgence, quand il le veut.
 
 ### 6.2 À mesurer au banc
 
