@@ -304,8 +304,11 @@ class StratusExecutor:
         console.print(f"  [dim]Stratus → {name}: {self.resolved.technique_id}[/dim]")
         out, err, rc = self._detonate(name) if self._detonate else self.run_subprocess(name)
         if rc != 0:
+            # SPE1 (#1457): Stratus writes Terraform's error on stdout, its stderr often empty — say
+            # stderr when it has something, else stdout. Raw here: whoever prints it uses outside().
+            detail = err.strip() or out.strip()
             raise RuntimeError(
-                f"stratus {name} {self.resolved.technique_id} exited {rc}: {err.strip()[-300:]}")
+                f"stratus {name} {self.resolved.technique_id} exited {rc}: {detail[-600:]}")
         console.print(f"  [dim]{outside(out.strip()[-200:])}[/dim]")   # what Stratus answered
         return out
 
