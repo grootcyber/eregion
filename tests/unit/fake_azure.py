@@ -51,8 +51,10 @@ NSG the first rule that matches, by priority, decides; the default rules come la
 NSG lets everything through. Azure's platform addresses (DNS, IMDS) are left out of the
 probes: an NSG doesn't filter them without their service tags. Each probe is tried from each
 of `SOURCE_PORTS` — the attacker, or the VM, picks its own source port: a rule's source ports
-count —, and an application security group on a rule's side holds the addresses of the
-ip-configurations that carry it (`add_vm`'s `asgs`), never another (ISO5, R-D17, R-D18).
+count, each probe tried from those ports and from each side of every source port range a rule of
+the NIC's NSGs names —, and an application security group on a rule's side holds the addresses
+of the ip-configurations that carry it (`add_vm`'s `asgs`), in the flow's VNet, never another
+(ISO5, R-D17, R-D18).
 HYPOTHESIS, never measured on the bench: Azure reads a group in a rule that way.
 
 Faults: `chaos(op, phase, write)` is called before every call and after every write. It
@@ -302,7 +304,8 @@ class FakeAzure:
         """nics: [{rg, name, ips, subnet, nsg, policy, location, forwarding, public_ips, asgs}] —
         `policy`: an Azure Policy refusing any NSG on this NIC other than its own `nsg`;
         `forwarding`: IP forwarding on (`enable_ip_forwarding`: an appliance, a hub's firewall —
-        SEC-A4); `public_ips`, `asgs`: ids on its IP configuration (LEV2). `data_disks`: how many
+        SEC-A4); `public_ips`, `asgs`: ids on its IP configuration (LEV2) — `asgs` a list for each
+        of its ip-configurations, or {ip: [ids]} for each one its own (ISO5). `data_disks`: how many
         managed data disks; `identities`: the user-assigned identities it carries (LEV2)."""
         ids = []
         for n in nics:
@@ -312,7 +315,8 @@ class FakeAzure:
                                    "design_nsg": n.get("nsg"), "ips": list(n["ips"]),
                                    "subnet": n["subnet"], "policy": bool(n.get("policy")),
                                    "forwarding": bool(n.get("forwarding")),
-                                   "public_ips": list(n.get("public_ips") or []), "asgs": list(n.get("asgs") or [])}
+                                   "public_ips": list(n.get("public_ips") or []),
+                                   "asgs": copy.deepcopy(n.get("asgs") or [])}
             ids.append(rid)
         rid = vm_id(rg, name)
         disk = self._new_disk(rg, f"{name}-osdisk", datetime(2026, 1, 1, tzinfo=timezone.utc))
@@ -688,7 +692,7 @@ class _Nics:
                     public_ip_address=(SimpleNamespace(id=n["public_ips"][i])
                                        if i < len(n.get("public_ips") or []) and n["public_ips"][i]
                                        else None),
-                    application_security_groups=[SimpleNamespace(id=a) for a in n.get("asgs") or []])
+                    application_security_groups=[SimpleNamespace(id=a) for a in asgs_of(n, ip)])
                     for i, ip in enumerate(n["ips"])])
         return self.az.call("nic.get", False, read)
 
@@ -1183,12 +1187,27 @@ def _group_id(group) -> str:
     return str(getattr(group, "id", group) or "").rstrip("/").lower()
 
 
-def groups_of(world: dict) -> dict[str, frozenset]:
-    """Each address of a NIC → the application security groups its ip-configuration carries."""
+def asgs_of(nic: dict, ip: str) -> list:
+    """The groups the ip-configuration of `ip` carries: the NIC's list for each, or its own (`{ip: [ids]}`)."""
+    asgs = nic.get("asgs") or []
+    return list(asgs.get(ip) or []) if isinstance(asgs, dict) else list(asgs)
+
+
+def vnet_of(subnet: str) -> str:
+    """The VNet of a subnet's id (its key): `…/virtualNetworks/<vnet>`."""
+    k = key(subnet)
+    return k.split("/subnets/", 1)[0]
+
+
+def groups_of(world: dict, vnet: str | None = None) -> dict[str, frozenset]:
+    """Each address of an ip-configuration → the application security groups it carries, in the VNet of
+    `vnet` (a subnet's id, or a VNet's key) when given: an address another VNet reuses lends it none."""
     out: dict[str, set] = {}
     for nic in world["nics"].values():
+        if vnet is not None and vnet_of(nic["subnet"]) != vnet_of(vnet):
+            continue
         for ip in nic["ips"]:
-            out.setdefault(ip, set()).update(_group_id(g) for g in nic.get("asgs") or [])
+            out.setdefault(ip, set()).update(_group_id(g) for g in asgs_of(nic, ip))
     return {ip: frozenset(g) for ip, g in out.items()}
 
 
@@ -1205,12 +1224,20 @@ def _sport(rule: dict, sport: int) -> bool:
     return False
 
 
-def _source_ports(nsgs: list[dict]) -> tuple:
-    """`SOURCE_PORTS`, or the first alone when every rule of these NSGs takes each of them in: the
-    others would find the same (the cost of the machine's probes stays where it was)."""
-    if all(_sport(r, sp) for g in nsgs for r in g["rules"].values() for sp in SOURCE_PORTS):
+def source_ports_of(nsgs: list[dict]) -> tuple:
+    """The source ports a probe is tried from: the first of `SOURCE_PORTS` alone when no rule of these NSGs
+    names its source ports (the cost of the machine's probes stays where it was); else `SOURCE_PORTS` and each
+    side of every range a rule names — a rule of 443 and 50000 only lets 444 through (ISO5's review)."""
+    edges = set()
+    for g in nsgs:
+        for r in g["rules"].values():
+            for pr in (str(x or "").strip() for x in [r.get("source_port_range")] + list(r.get("source_port_ranges") or [])):
+                if pr and pr.lower() not in ("*", "any"):
+                    lo, _, hi = pr.partition("-")
+                    edges |= {int(lo) - 1, int(hi or lo) + 1}
+    if not edges:
         return SOURCE_PORTS[:1]
-    return SOURCE_PORTS
+    return tuple(sorted(set(SOURCE_PORTS) | {p for p in edges if 0 <= p <= 65535}))
 
 
 def _port(rule: dict, port: int) -> bool:
@@ -1264,13 +1291,13 @@ def open_flows(world: dict, vm: str, probes: tuple = PROBES) -> frozenset:
     """The probes that get through, for every IP of every NIC of the VM. A probe that names
     its protocol (`ATTACKER_WAYS`) gives it as its flow's last field."""
     v = world["vms"][key(vm)]
-    groups = groups_of(world)
     out = set()
     for n_id in v["nics"]:
         nic = world["nics"][key(n_id)]
         sub = world["subnets"][key(nic["subnet"])]
         chain = [sub["nsg"], nic["nsg"]]
-        sports = _source_ports([world["nsgs"][key(g)] for g in chain if g])
+        groups = groups_of(world, nic["subnet"])               # the flow's VNet (ISO5's review)
+        sports = source_ports_of([world["nsgs"][key(g)] for g in chain if g])
         for direction, peer, port, *proto in probes:
             for ip in nic["ips"]:
                 src, dst = (peer, ip) if direction == "in" else (ip, peer)

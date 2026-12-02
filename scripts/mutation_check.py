@@ -5161,8 +5161,8 @@ MUTANTS += [
      '                        placement.setdefault("drop_failed", []).append({\n'),
     ("M1923", "the verification without state takes the first pair present by name, whatever it "
               "blocks: a bypass of the pair that does hidden (I4A, review)", VBL,
-     "            hit = next((h for h in present if self._block_pair_state(\n",
-     "            hit = next((h for h in present if True or self._block_pair_state(\n"),
+     "            hit = next((h for h, st in zip(present, states) if st == \"present\"), None)\n",
+     "            hit = next((h for h, st in zip(present, states) if True or st == \"present\"), None)\n"),
 ]
 TESTS.update({f"M{n}": _I4A for n in range(1920, 1924)})
 
@@ -8326,7 +8326,7 @@ CONTROL = [
      "            return tags.get(\"managed-by\") == \"glorfindel\"\n        except Exception:\n            return True",
      "            return tags.get(\"managed-by\") == \"glorfindel\"\n        except Exception:\n            return False"),
     ("C03", "isolation deny without the peer-side check", NSG,
-     "    if not _names_every(rule, peer, None):\n        return False\n",
+     "    if not _names_every(rule, peer, None, ips):\n        return False\n",
      ""),
     ("C04", "quarantine content without the DNS/IMDS denies", QUA,
      "        for rule_name, priority, tag in QUARANTINE_PLATFORM_RULES:",

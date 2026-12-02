@@ -287,11 +287,10 @@ class VerifyBlockMixin:
                 return stop
             if not missing:
                 # A perimeter block has no destination scope: any VM behind the NSG.
-                shadowed, unknown = self._precedence([
-                    (nsg_rg, nsg_name, entry["rule"],
-                     {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
-                      "outbound_dst": [ip], "port": entry.get("threat_port")})
-                ])
+                shadowed, unknown = self._precedence([      # on the listing the pair was read from (ISO5)
+                    (nsg_rg, nsg_name, entry["rule"], {"inbound_src": [ip], "inbound_dst": None, "outbound_src": None,
+                                                       "outbound_dst": [ip], "port": entry.get("threat_port")})],
+                    pair_cache)
                 if self._threat_open(shadowed):
                     return self._block_bypassed(ip, shadowed)
                 if unknown:
@@ -330,7 +329,7 @@ class VerifyBlockMixin:
         # No state — recompute per-NIC names (multi-NIC) and check coverage.
         prefix = self._block_rule_prefix(ip)
         targets = self._get_vm_nic_targets(rg, vm_name)
-        uncovered = []
+        uncovered, unread = [], []
         found: dict[str, tuple] = {}
         pair_cache: dict = {}
         for t0 in targets:
@@ -339,25 +338,25 @@ class VerifyBlockMixin:
                      self._legacy_rule_base(prefix, vm_name, t0["nic_short"], t0["nic_id"]))
             present = [(t, base) for t in self._nic_nsg_views(t0) for base in bases
                        if self._rules_present(t["nsg_rg"], t["nsg_name"], [base, f"{base}-out"])]
-            # The pair that blocks the NIC as it is now first (I4A): two denies of the
-            # attacker for its current addresses — a pair left by an earlier address, or one
-            # turned into an allow, read first, hid a bypass of the one that does.
-            hit = next((h for h in present if self._block_pair_state(
-                pair_cache, h[0]["nsg_rg"], h[0]["nsg_name"], h[1], ip, t0["private_ips"] or None)[0] == "present"),
-                present[0] if present else None)
+            # Only a pair proven by its content blocks the NIC as it is now (I4A; ISO5: the first present, altered —
+            # narrowed to some source ports — was kept and said verified); one unread proves nothing either way.
+            states = [self._block_pair_state(pair_cache, h[0]["nsg_rg"], h[0]["nsg_name"], h[1], ip,
+                                             t0["private_ips"] or None)[0] for h in present]
+            hit = next((h for h, st in zip(present, states) if st == "present"), None)
             if hit:
                 found[t0["nic_id"]] = (hit[0]["nsg_rg"], hit[0]["nsg_name"], hit[1])
             else:
-                uncovered.append(t0["nic_short"])
+                (unread if "unknown" in states else uncovered).append(t0["nic_short"])
         if uncovered:
             return {"verified": False, "method": "nsg_check", "uncovered_nics": uncovered,
                     "error": f"NIC(s) not covered: {', '.join(uncovered)}"}
-        shadowed, unknown = self._precedence([
-            (*found[t["nic_id"]],
-             {"inbound_src": [ip], "inbound_dst": t["private_ips"] or None,
-              "outbound_src": t["private_ips"] or None, "outbound_dst": [ip]})
-            for t in targets
-        ])
+        if unread:
+            return {"verified": None, "method": "nsg_check", "unreadable_nics": unread,
+                    "error": f"block not verifiable: rules unreadable ({', '.join(unread)})"}
+        shadowed, unknown = self._precedence([     # on the listings the pairs were read from (ISO5)
+            (*found[t["nic_id"]], {"inbound_src": [ip], "inbound_dst": t["private_ips"] or None,
+                                   "outbound_src": t["private_ips"] or None, "outbound_dst": [ip]})
+            for t in targets], pair_cache)
         if shadowed:
             return self._block_bypassed(ip, shadowed)
         if unknown:

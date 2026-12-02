@@ -142,8 +142,8 @@ from glorfindel.response import locks
 from glorfindel.actions import AzureConnector, _load_isolation_state
 
 from .fake_azure import (
-    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, LATERAL, SUB, Crash, FakeAzure, _rule_record, key, nic_id,
-    open_flows, vm_id,
+    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, LATERAL, SUB, Crash, FakeAzure, _group_id, _rule_record, asgs_of,
+    key, nic_id, open_flows, vm_id,
 )
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
@@ -926,14 +926,19 @@ class IsolationMachine(RuleBasedStateMachine):
         return ({m for n in self.fake.nics.values() for m in _nic_marks(n["id"])}
                 | {m for nics in self.deleted.values() for n in nics for m in _nic_marks(n)}) - mine
 
-    @staticmethod
-    def _scoped(r: dict) -> bool:
-        """A deny addressed to explicit IPs on the side of the NIC it protects — or to an application
-        security group someone put there in their place (ISO5, `_narrowed_at_its_source`): its members
-        only, never every NIC behind the NSG."""
+    def _scoped(self, r: dict) -> bool:
+        """A deny addressed to explicit IPs on the side of the NIC it protects — never `*`, `any` nor a prefix of
+        every address —, or to an application security group someone put there in their place (ISO5,
+        `_narrowed_at_its_source`) whose members, ip-configurations of the world, are all the NIC's the rule
+        is named for (by its mark): a group of another NIC's cuts that NIC off (ISO5's review)."""
         side = "destination" if r["direction"].lower() == "inbound" else "source"
         values = [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v]
-        return (bool(values) and "*" not in values) or (not values and bool(r.get(f"{side}_application_security_groups")))
+        if values:
+            return not {v.strip().lower() for v in values} & {"*", "any", "0.0.0.0/0", "::/0"}
+        groups = {_group_id(g) for g in r.get(f"{side}_application_security_groups") or []}
+        members = [c for c in self.fake.nics.values()
+                   if any(groups & {_group_id(g) for g in asgs_of(c, ip)} for ip in c["ips"])]
+        return bool(groups) and all(any(m in r["name"] for m in _nic_marks(c["id"])) for c in members)
 
     @staticmethod
     def _owned_by(rule_name: str, marks: set) -> bool:
@@ -2443,6 +2448,8 @@ class IsolationMachine(RuleBasedStateMachine):
             if (r is None or r["access"].lower() != "deny" or r["direction"].lower() != direction
                     or str(r.get("protocol") or "*").lower() not in ("*", "any")
                     or r.get("destination_port_range") not in ("*", None) or r.get("destination_port_ranges")
+                    # every source port too (ISO5): narrowed to some, it no longer cuts the attacker off
+                    or r.get("source_port_range") not in ("*", None) or r.get("source_port_ranges")
                     or (r.get("source_address_prefix"), r.get("destination_address_prefix")) != shape[direction]
                     or r.get("source_address_prefixes") or r.get("destination_address_prefixes")):
                 return False
@@ -3016,8 +3023,8 @@ class IsolationMachine(RuleBasedStateMachine):
             return
         side = data.draw(st.sampled_from(["source", "destination"]), label="side")
         values = [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v]
-        held = sorted({_asg_id(g) for c in self.fake.nics.values() for g in c.get("asgs") or []
-                       if any(ip in values for ip in c["ips"])})
+        held = sorted({_asg_id(g) for c in self.fake.nics.values() for ip in c["ips"] if ip in values
+                       for g in asgs_of(c, ip)})
         nobody = _asg("rg-net", "asg-nobody")
         group = data.draw(st.one_of(st.just(nobody), st.sampled_from([nobody] + held)), label="group")
         r[f"{side}_address_prefix"], r[f"{side}_address_prefixes"] = None, None

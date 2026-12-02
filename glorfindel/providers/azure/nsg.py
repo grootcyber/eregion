@@ -403,23 +403,25 @@ def _deny_isolates(rule, direction: str, ips: list[str] | None) -> bool:
     if not _covers_all_ports(rule) or not _every_source_port(rule):
         return False
     own, peer = ("destination", "source") if direction == "inbound" else ("source", "destination")
-    if not _names_every(rule, peer, None):
+    if not _names_every(rule, peer, None, ips):
         return False
     return _names_every(rule, own, ips)
 
 
-def _names_every(rule, side: str, ips: list[str] | None) -> bool:
-    """A deny of ours read strictly (ISO5, R-D18): the side names each of `ips` by `*`, `any` or
-    an explicit prefix holding it (`ips` empty: `*`, `any`, `0.0.0.0/0`). « May cover »
-    (`_side_covers`), prudent for a customer's allow, never proves our deny: an application
-    security group leaves it undetermined, read as not holding; no prefix, or a tag, neither."""
+def _names_every(rule, side: str, ips: list[str] | None, family: list[str] | None = None) -> bool:
+    """Our deny read strictly (ISO5): the side names each of `ips` by `*`, `any` or a prefix holding it (`ips`
+    empty: `*`, `any` — `0.0.0.0/0` or `::/0` only when each of `family`, the NIC's addresses, is of that family:
+    a dual-stack NIC reaches IPv6 past `0.0.0.0/0`). « May cover » (`_side_covers`) never proves it: a group
+    leaves it undetermined, read as not holding; no prefix, or a tag, neither (R-D18)."""
     if getattr(rule, f"{side}_application_security_groups", None):
         return False
     if ips:
         return all(_names_the_address(rule, side, ip) for ip in ips)
     single = getattr(rule, f"{side}_address_prefix", None)
     values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
-    return any(str(v or "").strip().lower() in ("*", "any", "0.0.0.0/0") for v in values)
+    whole = {"*", "any"} | {u for u, v6 in (("0.0.0.0/0", False), ("::/0", True))
+                            if family and all((":" in a) == v6 for a in family)}
+    return any(str(v or "").strip().lower() in whole for v in values)
 
 
 def _prefixes(rule, side: str) -> tuple:

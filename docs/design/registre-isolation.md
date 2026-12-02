@@ -51,7 +51,7 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
 | **Haute** | **4** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) |
-| Moyenne | 34 | 14 | — |
+| Moyenne | 33 | 14 | 1 (R-D01, ISO5) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
@@ -170,14 +170,22 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
 - **Pourquoi haute.** Une isolation ou un blocage dit tenu qui ne l'est pas, après une seule écriture
   d'un tiers sur un état intact, et rien ne le dit : la classe des relectures Q6 et S2, que le §5 range
   dans les familles hautes fermées. Trouvé par la relecture croisée de Codex (H1), vérifié dans le code.
-- **État.** **Fermé par ISO5** (#1534, avec R-D18). `_deny_isolates` et `_deny_blocks` exigent tous les
+- **État.** **Fermé par ISO5** (#1534, PR #1548, avec R-D18). `_deny_isolates` et `_deny_blocks` exigent tous les
   ports source (`_every_source_port`, comme `_drops_all_of`), et la signature des règles de la quarantaine
   (`_rule_signature`) les lit : un refus réduit à une plage n'est plus dit tenu, la vérification le dit
   (`uncovered_nics`, `missing_rules`, `quarantine_altered`), la réaffirmation le remet entier. Le faux Azure
   porte les ports source de ses règles et essaie chaque sonde depuis deux ports source (`SOURCE_PORTS`) ; la
   machine à invariants réduit nos refus à des ports source (`_narrowed_at_its_source`, la règle
   `a_deny_narrowed_at_its_source`). Tests : `tests/unit/test_strict_denies.py` (le repli, le blocage, la
-  quarantaine, les prédicats) ; mutants M9281–M9283.
+  quarantaine, les prédicats) ; mutants M9281–M9283. **La relecture (Opus, relecture croisée de Codex)** a
+  étendu la correction : la vérification sans état d'un blocage ne garde qu'une paire prouvée par son
+  contenu (avant : la première présente par son nom, altérée ou non ; R-D01, fermé avec) ; le périmètre seul
+  et le chemin sans état lisent leur préséance sur la liste où ils ont jugé la paire (une seconde liste
+  donnait le numéro d'un refus rétréci entre les deux) ; le faux Azure sonde depuis chaque bord des plages
+  qu'une règle nomme, et l'oracle lit l'union de ces plages, jamais deux ports ; l'oracle du périmètre
+  (`_behind_our_perimeter`) lit les ports source (la graine 144700772, figée dans
+  `test_invariant_regressions.py`). Tests : `tests/unit/test_strict_denies_review.py` ; mutants
+  M9360–M9363, M9366–M9368.
 
 ### R-D18 — Un groupe de sécurité d'application, ou l'absence de préfixe, pris pour la preuve d'un refus (fermé, ISO5)
 
@@ -191,7 +199,7 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
 - **Pourquoi haute.** Même effet et même condition que R-D17 : une seule écriture d'un tiers, un état
   intact, une vérification qui dit tenu. Codex (H2), vérifié dans le code. C'est l'erreur inverse de
   R-B01.
-- **État.** **Fermé par ISO5** (#1534, avec R-D17). Deux lectures distinctes : « peut couvrir »
+- **État.** **Fermé par ISO5** (#1534, PR #1548, avec R-D17). Deux lectures distinctes : « peut couvrir »
   (`_side_covers`, `_side_is_any`), inchangée pour une allow du client (un contournement possible, dit) et
   pour l'appartenance d'une règle à une carte (`_deny_applies`) ; « couvre toutes les adresses requises »
   (`_names_every`), pour nos refus : `*`, `any` ou un préfixe explicite qui tient l'adresse, jamais une
@@ -203,7 +211,16 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   `test_a_customer_allow_by_group_or_with_no_prefix_still_may_cover`. Mutants M9284–M9290.
   **Hypothèse d'Azure, à mesurer au banc** : un groupe dans une règle tient les adresses des ip-configs
   qui le portent, et seulement elles ; Azure refuse un côté sans préfixe ni groupe, et un côté qui porte
-  les deux (le code lit l'un et l'autre du côté prudent).
+  les deux (le code lit l'un et l'autre du côté prudent). **La relecture** : « tout pair » d'un refus
+  d'isolement est `*` ou `any`, ou `0.0.0.0/0` (`::/0`) seulement quand chaque adresse de la carte est de
+  cette famille — une carte double pile atteignait IPv6 derrière un `0.0.0.0/0` dit isolant ; le côté
+  universel d'un blocage de périmètre, `*` ou `any` (M9364, M9365). Le faux Azure porte les groupes par
+  ip-config (`asgs` en `{ip: [ids]}`) et les résout dans le VNet du flux : une adresse reprise dans une
+  autre VNet ne prête pas les siens. I4 (`_scoped`) admet un groupe à la place des adresses seulement si
+  ses membres sont la carte que la règle nomme (M9369). **Limite, hors du lot** : `_drops_all_of` (I3P), qui
+  prend le refus d'un client pour preuve, lit encore son côté propre en « peut couvrir » (un côté sans
+  préfixe compté comme tout le monde ; les groupes, eux, écartés par `_dropped_first`) ; Azure refuse un
+  tel côté (hypothèse), donc non joignable ; à reprendre avec ISO4.
 
 ### R-B17 — Une connexion déjà établie survit à un blocage dit tenu (à mesurer)
 
@@ -295,7 +312,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
-| R-D01 | Le chemin sans état de `verify_block_ip` : le repli sur la première paire trouvée | `verify_block.py:345` ; #390 (point 3) | Sans état ni placements, une paire retouchée (un refus réduit à un autre port) peut être dite vérifiée | Ouvert : #390 | M : double faute (état perdu et règle retouchée par un tiers), comme R-C01 |
+| R-D01 | Le chemin sans état de `verify_block_ip` : le repli sur la première paire trouvée | `verify_block.py:345` ; #390 (point 3) | Sans état ni placements, une paire retouchée (un refus réduit à un autre port) peut être dite vérifiée | **Fermé par ISO5** (#1534, PR #1548, la relecture croisée de Codex) : seule une paire prouvée par son contenu compte, sa préséance lue sur la même liste ; illisible, `None` ; `tests/unit/test_strict_denies_review.py`, M9360–M9362 (les points 1, 2 et 4 de #390 restent : R-D02) | M : double faute (état perdu et règle retouchée par un tiers), comme R-C01 |
 | R-D02 | #390, points 1, 2 et 4 : une carte de contournement de trop pendant une passe, un oracle aveugle aux cartes fausses, un refus du client ignoré | #390 | Des cartes fausses du côté prudent | Ouvert : #390 | B |
 | R-D03 | L'oracle d'une isolation ne lit que les sondes (TCP sur des ports fixes, DNS en UDP) (E10, I3Xc) | `reaffirmation.md` ; `preuves.md` | Un défaut sur une autre voie ne serait pas vu par I1 ni I3 | Ouvert, sans issue | B : un trou de la preuve, aucun défaut connu |
 | R-D04 | L1G : la réaffirmation compare à la référence resserrée | `preuves.md` | Une règle revenue sous une carte en attente, acquittée, puis d'autres parties : silence | Accepté (relecture Opus 5.5 de L1G : une double faute, pas une régression) | M : un blocage défait qui n'est plus dit |
@@ -311,8 +328,8 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | R-D14 | Le faux Azure partage les approximations du code (étiquettes de service, `VirtualNetwork`, adresses uniques entre VNets) et ses hypothèses non mesurées (I1S, `InvalidResourceReference`, refus sous Windows) | `fake_azure.py:1130`, `:1154` ; `preuves.md` | La machine ne peut pas voir R-B01, R-A07, R-A08 | Ouvert ; avec ISO4 et ISO7 (les ports source et les groupes de nos refus : portés depuis ISO5, un groupe évalué par ses ip-configs, une hypothèse d'Azure) | M : c'est ce qui a laissé passer R-B01 |
 | R-D15 | Les exemptions qui lisent le code (A0) : `_went_in_bare` (INV8), `_held` des orphelines ; le filtre « inconnu » d'`_open_said` inerte ; MUT15 (les anciens noms tirés du code) ; M1645 | `preuves.md` ; `test_invariants.py` | Un défaut qui efface ces marques gagnerait l'exemption | Accepté par les relectures | B |
 | R-D16 | AWS : 16 hypothèses non mesurées ; l'adaptateur dit `released` sur un état illisible (I3U) | `preuves.md` | Un faux `released` côté AWS | Ouvert (MC2) | B : AWS n'est pas servi |
-| R-D17 | Nouveau (Codex, H1). Les ports source d'un refus de Glorfindel ne sont jamais lus | `nsg.py:396`, `:423`, `:443` | §3 | **Fermé par ISO5** (#1534) : `tests/unit/test_strict_denies.py`, l'invariant `a_deny_narrowed_at_its_source`, M9281–M9283 | **H** (§3) |
-| R-D18 | Nouveau (Codex, H2). Un ASG, ou l'absence de préfixe, pris pour la preuve d'un refus | `nsg.py:37`, `:357` ; `fake_azure.py:1162` | §3 | **Fermé par ISO5** (#1534) : `tests/unit/test_strict_denies.py`, l'invariant `a_deny_made_a_group`, M9284–M9290 | **H** (§3) |
+| R-D17 | Nouveau (Codex, H1). Les ports source d'un refus de Glorfindel ne sont jamais lus | `nsg.py:396`, `:423`, `:443` | §3 | **Fermé par ISO5** (#1534, PR #1548) : `tests/unit/test_strict_denies.py`, `test_strict_denies_review.py`, l'invariant `a_deny_narrowed_at_its_source`, M9281–M9283, M9360–M9363, M9366–M9368 | **H** (§3) |
+| R-D18 | Nouveau (Codex, H2). Un ASG, ou l'absence de préfixe, pris pour la preuve d'un refus | `nsg.py:37`, `:357` ; `fake_azure.py:1162` | §3 | **Fermé par ISO5** (#1534, PR #1548) : `tests/unit/test_strict_denies.py`, `test_strict_denies_review.py`, l'invariant `a_deny_made_a_group`, M9284–M9290, M9364, M9365, M9369 | **H** (§3) |
 | R-D19 | Nouveau (Codex, B1). OWN2 prend la liste des cibles avant l'attente d'une requête | `providers/azure/activity.py:394` ; `providers/azure/monitor.py:52` | Une pose et une levée du même processus pendant l'attente laissent une ligne légitime dans les résultats | Ouvert, sans issue | B : une carte de trop, côté prudent |
 
 ### E. La levée après un restore
