@@ -112,7 +112,12 @@ def test_the_proposal_is_blind_to_glorfindels_rules_and_modes(client, monkeypatc
         raise AssertionError("the proposal read Glorfindel")
     monkeypatch.setattr(api, "_board_rules", never)
     monkeypatch.setattr(api, "state", never)
-    monkeypatch.setattr(api, "_load_config", never, raising=False)
+    # The names the console reads Glorfindel's configuration, rules and modes by (its imports are
+    # local, so the module's own name is the one to replace). Never `raising=False`: a name that
+    # does not exist would be created, and the check would hold nothing (DGL1, #1515).
+    monkeypatch.setattr("glorfindel.config.load_glorfindel_config", never)
+    monkeypatch.setattr("glorfindel.detection_rules.load_config", never)
+    monkeypatch.setattr("eregion_console.config_state.autonomy", never)
     assert _propose(client, GONDOLIN).status_code == 200
 
 

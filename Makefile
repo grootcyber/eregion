@@ -365,6 +365,10 @@ help:
 	@echo "                                               --before le T0 du run, --keep-isolated (la levée est celle d'Imladris)"
 	@echo "    Le poste ouvert au téléphone, la console d'Imladris : plus haut (make imladris-tunnel-check)"
 	@echo ""
+	@echo "The operator's gesture for a heavy verb of identity (IR1ch) — docs/design/reponse-identite.md, §9.13:"
+	@echo "  make operator-key                            Draw the operator's key once on the workstation, print its pin (EREGION_OPERATOR_KEY)"
+	@echo "  make identity-act REQUEST=<id> [DRY_RUN=1]   Read the request on Imladris, show it, type the target's name, sign, deposit"
+	@echo ""
 	@echo "Gothmog (G0, G1) — une panne déclarée, depuis Orodruin (gothmog/README.md) :"
 	@echo "  make gothmog-preflight [FAULT=vm-shutdown]   Contrat, cibles, état normal, droits, agent, séries — rien d'écrit"
 	@echo "  make gothmog-run [FAULT=vm-shutdown]         La panne, son retour vérifié (~15 min)"
@@ -2069,6 +2073,42 @@ bench-restore-go:
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py --guard-only
 	@$(HOST_KNOWN_CHECK)
 	@$(PYTHON) scripts/$(subst -,_,$(@:-go=)).py
+
+# IR1ch (#1503, docs/design/reponse-identite.md, §9.13) : le geste de l'opérateur pour un verbe lourd
+# d'identité (scripts/identity_act.py). operator-key : sa clé Ed25519, tirée une fois sur le poste — jamais sur
+# Imladris, jamais dans une session d'agent —, jamais retirée ; sa partie publique imprimée, à épingler chez
+# identity (EREGION_OPERATOR_KEY dans host.env). identity-act REQUEST=<id> : la demande lue sur Imladris par
+# le SSH épinglé, montrée, le nom de la cible tapé dans un terminal (le poste, ou le téléphone par le poste :
+# MOB1), puis l'empreinte de la demande et le nom tapé signés, et l'approbation déposée à côté de la demande.
+# Comme bench-run : le garde d'abord, seul (rien d'autre développé avant lui) ; puis une sous-make développe
+# HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
+# Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check
+# (CODEOWNERS), puis -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, aucune connexion partagée :
+# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal).
+# REQUEST et DRY_RUN : sur la ligne de commande, jamais de l'environnement, jamais développés par make,
+# vérifiés par le script.
+.PHONY: operator-key identity-act identity-act-go
+IR1CH_ORIGIN = case "$(origin REQUEST)" in environment*) echo "REQUEST comes from the environment: nothing is done. On the command line: make identity-act REQUEST=<id>" >&2; exit 1;; esac
+operator-key:
+	@$(PYTHON) scripts/identity_act.py key
+
+identity-act:
+	@$(IR1CH_ORIGIN)
+	@$(PYTHON) scripts/identity_act.py --guard-only
+	@$(ORO_SUBMAKE) identity-act-go
+
+IDENTITY_ACT_SSH = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no \
+	-o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
+identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)
+identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)
+identity-act-go: export IDENTITY_DRY_RUN = $(value DRY_RUN)
+identity-act-go:
+	@$(IR1CH_ORIGIN)
+	@$(PYTHON) scripts/identity_act.py --guard-only
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (HOST_IP): make imladris-up. Nothing read." >&2; exit 1; }
+	@$(HOST_KNOWN_CHECK)
+	@bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)"
+	@$(PYTHON) scripts/identity_act.py
 
 # MOB1 : le poste, ouvert au téléphone, en lecture seule (scripts/mobile.py check) — le serveur SSH de WSL
 # n'écoute que sur l'adresse privée, mot de passe et clavier interactif fermés, la clé seule admise (son
