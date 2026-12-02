@@ -1981,3 +1981,30 @@ produit : des noms, et ce que « Application.Read.All seul » veut dire dans un 
 
 Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
 les mutants M9197–M9208 et M9238–M9243 (`scripts/mutants/IR1cg.py`).
+
+### 9.16 L'autorité des exécuteurs par certificat (CERT2, #1531, 02/12)
+
+Ce que le §9.15 dit du lecteur valait pour lui seul : les deux exécuteurs par certificat prenaient encore
+l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_REGIONAL_AUTHORITY_NAME`
+(la limite connue 2 de la relecture d'IR1cg). CERT2 leur donne la même garde, écrite une fois :
+`glorfindel/providers/azure/authority.py`, que le lecteur lit aussi désormais.
+
+- **L'autorité épinglée.** `AUTHORITY`, celle du cloud public (`login.microsoftonline.com`), donnée à
+  chaque credential : `identity` (`identity_contract.executor_credential`, son certificat) et `restore`
+  (`connector.explicit_credential`, son certificat, et son secret client tant qu'il le garde). Une
+  `AZURE_AUTHORITY_HOST` posée sur un autre cloud ne déplace plus la demande de jeton.
+- **Le service régional refusé.** Le SDK lit `AZURE_REGIONAL_AUTHORITY_NAME` dans `os.environ` quand il
+  construit le credential, sans argument pour le défaire. Posée — dans le processus, ou dans
+  l'environnement passé à l'exécuteur —, aucun credential n'est construit, aucun jeton demandé :
+  `identity` reste passif (`contract_unreadable`, la raison dite) ; `restore` refuse de démarrer
+  (`startup_refusal`) et son credential lève, la raison dite. La valeur n'est jamais dite.
+- **Hors du lot : le secret de `restore`.** Sans certificat, l'exécuteur de restore se replie encore sur un
+  secret client (`AZURE_CLIENT_SECRET`) ; le garder ou non est une décision à part, que CERT2 ne prend pas.
+  Le chemin du secret a la même autorité épinglée et le même refus.
+- `identity` ne reçoit aucune variable `AZURE_*` du compose (IR1ci) : la garde vaut pour ce qui viendrait
+  d'ailleurs (l'image, un changement du compose).
+
+Les tests : `tests/unit/test_restore_executor.py` et `tests/unit/test_identity_contract.py` construisent
+les vraies classes du SDK avec `AZURE_AUTHORITY_HOST` posée sur un autre cloud (`_authority` reste celle du
+cloud public), hors réseau, et posent la variable régionale (aucune classe construite) ; les mutants
+M9381–M9386 (`scripts/mutants/CERT2.py`).

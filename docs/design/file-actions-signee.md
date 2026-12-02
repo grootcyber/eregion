@@ -1127,7 +1127,10 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   jugement se dit `failed`, jamais un reçu laissé `received`. Mutants M7280–M7281, M7320–M7324.
   Le certificat se construit par le nom qu'a le SDK, `CertificateCredential` (CERT1, #1513 : le code
   importait un `ClientCertificateCredential` qu'azure-identity n'a jamais eu, et son test le créait) ;
-  un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212.
+  un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212. Son autorité est épinglée à
+  celle du cloud public, son certificat comme son secret, jamais celle d'`AZURE_AUTHORITY_HOST` ; avec
+  `AZURE_REGIONAL_AUTHORITY_NAME` posée, il ne démarre pas et le dit (CERT2, #1531 ;
+  `reponse-identite.md`, §9.16). Mutants M9381–M9384.
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.

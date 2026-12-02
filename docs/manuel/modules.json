@@ -1652,6 +1652,19 @@
    "doc": "docs/design/file-actions-signee.md"
   },
   {
+   "id": "g-executeurs-autorite",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The restore and identity executors pin their authority to the public cloud's, as the test tenant's reader does, whatever AZURE_AUTHORITY_HOST says; a regional token service named, no credential is built and the refusal is said; mutants M9381-M9386 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CERT2"
+   ],
+   "issue": 1531,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-volee",
    "composant": "glorfindel",
    "poste": "g-agir",

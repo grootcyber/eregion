@@ -1744,7 +1744,10 @@ ses rôles bornés `EREGION_BENCH_ADMIN_UNIT_ID` (la sortie de l'unité du banc 
 `EREGION_IDENTITY_ATTRIBUTE_SET=Eregion` (l'ensemble qu'IDI1b fige : la sortie `entra_attribute_set`
 de Celebrimbor). Aucune n'a de valeur par défaut, fermé : non déclarée, User Administrator ou
 Attribute Assignment Reader le rendent passif. Et `EREGION_OPERATOR_OBJECT_ID`, pour lire
-`never_target`.
+`never_target`. Deux variables du SDK qu'il ne suit pas (CERT2, #1531, §9.16 de la conception) :
+`AZURE_AUTHORITY_HOST` — son autorité est épinglée à celle du cloud public, `login.microsoftonline.com` —
+et `AZURE_REGIONAL_AUTHORITY_NAME` — posée, il ne construit aucun credential, le contrat reste passif
+(`contract_unreadable`), la raison dite.
 
 **Les gestes de Jonathan, dans l'ordre** (rien n'est appliqué par une session) :
 
@@ -2676,6 +2679,11 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
 - sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID` et `EREGION_RESTORE_AZURE_CLIENT_SECRET`
   (ou un certificat), et `AZURE_TENANT_ID` — jamais l'identité managée de la VM, ni une autre chaîne
   de `DefaultAzureCredential` ;
+- quand `AZURE_REGIONAL_AUTHORITY_NAME` est posée (CERT2, #1531) : le SDK demanderait son jeton à un
+  service régional, sans argument pour le défaire ; il ne construit aucun credential et le dit, sans
+  la valeur. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`), son
+  certificat comme son secret : `AZURE_AUTHORITY_HOST` ne la déplace pas
+  ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
   prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle
   `DOCKER-USER`** : `deploy.sh` ne démarre pas l'exécuteur, et `host.env` ne porte pas encore sa
@@ -3904,7 +3912,8 @@ disparu y est « held ».)
 Ce que le SDK lit encore de l'environnement : l'autorité (`AZURE_AUTHORITY_HOST`), **épinglée** ici à celle
 du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; et un service de jetons
 régional (`AZURE_REGIONAL_AUTHORITY_NAME`), que le SDK lit sans argument pour le défaire : posée, le lecteur
-ne demande aucun jeton, et le dit. Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
+ne demande aucun jeton, et le dit. Les exécuteurs de restore et d'identité ont la même garde, du même
+module (`glorfindel/providers/azure/authority.py`, CERT2). Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
 tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme « Verify » disent
 pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la watch à sa place.
 **Son jeton est relu avant chaque lecture**, chaque page d'une liste comprise : celui d'une application
