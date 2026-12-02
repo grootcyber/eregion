@@ -177,7 +177,11 @@ d'activité d'un restore (`recovery.py`), les écrivains du compte des flux (`fl
 droits du préflight de Gothmog (`gothmog/engines/chaos_studio.py`) et `scripts/bench_lev2.py`.
 La moitié ARM du contrat de l'exécuteur d'identité (`identity_arm.py`, IR1cb) et la porte
 (`door.py`, `dossier_reads.py`, LEV2) l'écrivent déjà en place. Une lecture par le SDK
-(`ItemPaged`) n'est pas concernée : le SDK suit ses pages lui-même.
+(`ItemPaged`) n'est pas concernée : le SDK suit ses pages lui-même. `orodruin-kill`, un
+coupe-circuit, coupe tout ce qu'il a lu avant d'échouer : chaque expérience en cours d'une page
+est annulée avant que la fin mal formée de la liste ne fasse échouer l'étape ; une expérience dont
+les exécutions ne sont pas lues en entier est dite (« check it in the portal »), les suivantes sont
+lues et coupées, puis l'étape échoue.
 
 ### Les lectures de la porte (LEV2, #690)
 

@@ -22,7 +22,7 @@ from datetime import datetime, timedelta, timezone
 
 from eregion_core.next_link import next_link
 
-ARM ="https://management.azure.com"
+ARM = "https://management.azure.com"
 CHAOS_API = "2024-01-01"
 COMPUTE_API = "2024-07-01"
 RESOURCES_API = "2022-09-01"
