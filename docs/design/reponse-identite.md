@@ -1728,9 +1728,10 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
 `never_target`, `evidence_mismatch`.
 
 **Ce qui reste à brancher** :
-- **IR1ci** (#1499) : `runs_layout` y nomme `console/identity` et le répertoire `runs/identity/` des reçus ;
-  la console a besoin d'`EREGION_IDENTITY_QUEUE` dans son environnement pour déposer (le compose ne le donne
-  qu'à `identity`) ;
+- **IR1ci** (#1499, fusionné) : `runs_layout` nomme `console/identity` et `runs/identity/`, ce que
+  `request_dir` suit ; IR1cd a posé `EREGION_IDENTITY_QUEUE` dans l'environnement de la console
+  (`docker-compose.yml`, service `war-room`, entre guillemets comme chez `identity`), jamais dans `x-env`, que
+  le bot reçoit aussi (`tests/unit/test_identity_place.py`) ;
 - **IR1cf** : `identity` relève par `waiting(after=…)`, lit la demande, attend l'approbation d'un verbe lourd,
   puis appelle `verify(name=<l'id du fichier>)`, `identity_operator.verify` sur les mêmes octets et
   `proposal_refusal` ; il signe ses reçus (domaine, chemin et statut à fixer avec `runs/identity/`) et fait une
@@ -1750,9 +1751,17 @@ Critiques : `unsigned`, `unknown_key`, `bad_signature`, `wrong_service`, `replay
     registre, écrit par lui seul : une carte rouverte ensuite ne retrouve qu'une demande consommée. La console,
     en résolvant une carte, retire ses demandes (IR1ce). Ce qui reste : une carte close puis rouverte entre deux
     regards d'`identity` (sa période de relève), à dire au modèle de menace qu'écrit IR1cf ;
+  - **un aller consommé ne prouve pas que l'exécuteur a agi** (relecture du tour 2). `proposal_refusal` ne
+    prend le retour qu'après l'aller consommé, mais le registre dit qu'un verbe a été pris, pas qu'il a
+    désactivé quelque chose (`nothing_to_do`, un échec de Graph). Le retour exige donc aussi l'état gardé du
+    §9.2 : ne réactiver que ce qu'`identity` a lui-même désactivé, vu actif juste avant, et encore désactivé ;
 - **IR1ce** : un clic dépose la demande (`deposit("console", card_id=…, proposal=…, by=…)`), le retour d'un
   clic (`verb="entra_enable_principal"`, une fois l'aller fait), puis la commande `make identity-act
   REQUEST=<id>` ; en résolvant une carte, la console retire ses demandes d'identité.
+- **IR1ce ou IR1cf : balayer les demandes expirées** (relecture du tour 2), comme `action_queue.sweep_requests`
+  pour la file d'actions. `waiting` les écarte, mais `SCAN_MAX` (4 096) compte les entrées du répertoire avant
+  tout filtre : un répertoire qui ne serait jamais balayé finirait par cacher les demandes neuves derrière les
+  anciennes.
 
 Les tests : `tests/unit/test_identity_queue.py`, `tests/unit/test_identity_queue_watch.py` (le plan d'IR1ca sur
 un faux Graph du tenant de test) ; les mutants M9154–M9165 et M9182–M9187 (`scripts/mutants/IR1cd.py`).
