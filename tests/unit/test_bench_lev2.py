@@ -189,6 +189,22 @@ def test_a_next_page_outside_arm_is_refused():
         lev2.get_pages("https://management.azure.com/x", az=lambda a: {"value": [], "nextLink": "https://example.org/n"})
 
 
+@pytest.mark.parametrize("end, ok", [(None, True), ("", True), ([], False), ({}, False), (False, False),
+                                     (0, False), (True, False), (1, False)])
+def test_a_next_page_that_is_no_address_is_never_measured_as_the_end(end, ok):
+    """PGN1: one page, its nextLink absent in kind (null, ""): read whole, not cut; any other value —
+    [], {}, false, 0, true, 1 — refused, never measured as « every page read »."""
+    event = _event(VM, "Microsoft.Compute/virtualMachines/write", T)
+
+    def get():
+        return lev2.get_pages("https://management.azure.com/x", az=lambda a: {"value": [event], "nextLink": end})
+    if ok:
+        assert get() == {"pages": 1, "cut": False, "events": [event]}
+    else:
+        with pytest.raises(lev2.Lev2Error, match="not read whole"):
+            get()
+
+
 def test_the_script_names_no_tool_that_writes():
     text = (ROOT / "scripts" / "bench_lev2.py").read_text()
     for verb in ('"create"', '"delete"', '"update"', '"invoke"', "--method put", "--method post", "--method patch"):

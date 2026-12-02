@@ -63,6 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
+from eregion_core.next_link import NotALink, next_link  # noqa: E402
 from eregion_core.orodruin import DEFAULT_BENCH_RG, kill  # noqa: E402
 from gothmog.engines.chaos_studio import ARM, CHAOS_API, experiment_targets, is_terminal  # noqa: E402
 
@@ -173,20 +174,27 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                                    f"identity ({own or 'none'}): nothing proven")
         say("no role assignment left for this identity on the contract's subscription")
 
-    def pages(url: str) -> list[dict]:
-        out: list[dict] = []
+    def pages(url: str):
+        """The items of a listing, page after page, each page given as soon as it is read: what was read
+        is cut before the listing's end is judged (a kill cuts all it saw, then fails)."""
         while url:
             # Azure Resource Manager only (SEC8): a next page elsewhere is refused, never followed.
             if not url.startswith(ARM + "/"):
                 raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
             body = json.loads(call(["rest", "--method", "get", "--url", url, "-o", "json"]) or "{}")
-            out += body.get("value") or []
-            url = body.get("nextLink") or ""
-        return out
+            yield from body.get("value") or []
+            url = next_link(body)       # PGN1: a malformed end raises, never « nothing left »
 
-    def running(experiment_id: str) -> list[dict]:
-        return [e for e in pages(f"{ARM}{experiment_id}/executions?api-version={CHAOS_API}")
-                if not is_terminal((e.get("properties") or {}).get("status"))]
+    def running(experiment_id: str) -> tuple[list[dict], NotALink | None]:
+        """Its executions not ended, of those read; and, when they could not be read whole (PGN1), why."""
+        out: list[dict] = []
+        try:
+            for e in pages(f"{ARM}{experiment_id}/executions?api-version={CHAOS_API}"):
+                if not is_terminal((e.get("properties") or {}).get("status")):
+                    out.append(e)
+        except NotALink as exc:
+            return out, exc
+        return out, None
 
     def cancel() -> None:
         if not subs:
@@ -197,6 +205,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             call(["rest", "--method", "get", "--url", url])
             return
         cancelled = 0
+        missed: NotALink | None = None      # an experiment whose executions were not read whole
         for experiment in pages(url):
             eid, name = experiment["id"], experiment.get("name") or "?"
             try:
@@ -206,7 +215,12 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                 inflight.append(f"chaos {name}: its id is not a path under Azure Resource Manager — "
                                 "not touched; check it in the portal")
                 continue
-            if not running(eid):
+            live, unread = running(eid)
+            if unread is not None:
+                # Cut what was read, say it, and fail the step once every experiment is seen (PGN1).
+                missed = missed or unread
+                inflight.append(f"chaos {name}: executions not read whole — check it in the portal")
+            if not live:
                 continue
             call(["rest", "--method", "post", "--url", f"{ARM}{eid}/cancel?api-version={CHAOS_API}"])
             cancelled += 1
@@ -218,12 +232,14 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             inflight.append(f"chaos {name}: cancelled — the fault may leave "
                             f"{_names(targets) if targets else 'its targets'} down; "
                             "`az vm start` it if the cancel did not bring it back")
-            for e in running(eid):
+            for e in running(eid)[0]:
                 status = (e.get("properties") or {}).get("status")
                 # Measured on the bench (26/10): Running right after the cancel, Cancelled
                 # about 50 s later, the VM restarted by Chaos Studio itself.
                 inflight.append(f"chaos {name}: execution still {status} right after the "
                                 "cancel (it usually ends within a minute)")
+        if missed is not None:
+            raise missed
         if not cancelled:
             say("no chaos experiment running on the bench")
 

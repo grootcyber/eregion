@@ -39,6 +39,7 @@ from typing import Callable
 
 from eregion_core.exercise import MAX_DURATION_S
 from eregion_core.inscription import token_claims
+from eregion_core.next_link import next_link
 
 ARMED, PASSIVE = "armed", "passive"
 
@@ -369,6 +370,25 @@ def _error_code(r) -> str:
     return str(err.get("code") or "") if isinstance(err, dict) else ""
 
 
+def _arm_pages(get, url: str | None, params: dict | None, headers: dict) -> list[dict]:
+    """Every item of an ARM listing, page after page: Orodruin's contract (``read_identity``) and
+    Stratus's (``read_stratus``) read their role assignments and rights so. A next page outside Azure
+    Resource Manager is refused (SEC8: the token goes to ARM only, never followed), and a nextLink that
+    is neither absent, null, "" nor an address is a listing not read whole (PGN1): either raises, the
+    contract then unreadable, passive — never held on its first page."""
+    out: list[dict] = []
+    while url:
+        if not url.startswith(ARM + "/"):
+            raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
+        r = get(url, headers=headers, params=params, timeout=20)
+        if not r.ok:
+            raise RuntimeError(f"HTTP {r.status_code} on {url.split('?')[0]}")
+        body = r.json()
+        out += body.get("value") or []
+        url, params = next_link(body), None
+    return out
+
+
 def _has_experiments(get, headers: dict, bench: str) -> bool:
     """Does the bench's group hold a Chaos Studio experiment? A provider not registered in the
     subscription (UNREGISTERED_PROVIDER, read in the error's code, whatever the status) or no
@@ -400,19 +420,7 @@ def read_identity(*, credential=None, get=None) -> list[dict]:
     headers = {"Authorization": f"Bearer {token}"}
 
     def pages(url: str, params: dict | None) -> list[dict]:
-        out: list[dict] = []
-        while url:
-            # The token goes to Azure Resource Manager only (SEC8): a next page elsewhere is
-            # refused, never followed — the contract then unreadable, passive.
-            if not url.startswith(ARM + "/"):
-                raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
-            r = get(url, headers=headers, params=params, timeout=20)
-            if not r.ok:
-                raise RuntimeError(f"HTTP {r.status_code} on {url.split('?')[0]}")
-            body = r.json()
-            out += body.get("value") or []
-            url, params = body.get("nextLink"), None
-        return out
+        return _arm_pages(get, url, params, headers)
 
     oid = _token_oid(token)
     assignments = pages(
@@ -734,17 +742,7 @@ def read_stratus(*, orodruin_credential=None, stratus_credential=None, get=None,
     stratus_oid = _token_oid(s_token)
 
     def pages(url: str, params: dict | None, headers: dict) -> list[dict]:
-        out: list[dict] = []
-        while url:
-            if not url.startswith(ARM + "/"):   # SEC8: the token goes to ARM only
-                raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
-            r = get(url, headers=headers, params=params, timeout=20)
-            if not r.ok:
-                raise RuntimeError(f"HTTP {r.status_code} on {url.split('?')[0]}")
-            body = r.json()
-            out += body.get("value") or []
-            url, params = body.get("nextLink"), None
-        return out
+        return _arm_pages(get, url, params, headers)
 
     # (a) Stratus's assignments, and Orodruin's right to read them there (M5), with Orodruin's token.
     assignments = pages(

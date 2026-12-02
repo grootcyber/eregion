@@ -19,7 +19,9 @@ What a read answers:
     When Graph answered, it says its status and its error code (`error.code`, filtered by
     `eregion_core.inscription.graph_error_code`: letters and `_` only, never copied raw), and the page of
     a list that answered so — a caller may read one exact answer of the first page as « none »
-    (IDI1p: a tenant without PIM, `no_pim_license`), never another.
+    (IDI1p: a tenant without PIM, `no_pim_license`), never another;
+  - `Unreadable` too: a page whose `@odata.nextLink` is neither absent, null, "" nor an address
+    (PGN1, `eregion_core/next_link.py`) — never « the end » of the list.
 
 Only Graph's own host is ever called: a path is a path (`/applications/<id>`), a next page is
 followed only on that host, and a redirection never (`allow_redirects=False`: a 3xx is an error).
@@ -31,6 +33,7 @@ from __future__ import annotations
 import re
 
 from eregion_core.inscription import graph_error_code
+from eregion_core.next_link import GRAPH_KEY, NotALink, next_link
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPE = "https://graph.microsoft.com/.default"
@@ -140,17 +143,26 @@ class GraphReader:
             return None
         items = list(body.get("value") or [])
         for page in range(1, MAX_PAGES):
-            nxt = body.get("@odata.nextLink")
-            if not nxt:
+            nxt = _next_page(body)
+            if nxt is None:
                 return [i for i in items if isinstance(i, dict)]
             body = self._get(str(nxt), None, deadline, page)
             if body is None:
                 return None
             items += list(body.get("value") or [])
-        if body.get("@odata.nextLink"):
+        if _next_page(body) is not None:
             raise Unreadable(f"a Graph list beyond {MAX_PAGES} pages: an absence in it would not be sure",
                              "error")
         return [i for i in items if isinstance(i, dict)]
+
+
+def _next_page(body: dict) -> str | None:
+    """The next page's address, None at the end of the list (PGN1: absent, null or "", nothing else);
+    a link that is no address — a list, false, 0 — is a list not read whole: `Unreadable`."""
+    try:
+        return next_link(body, GRAPH_KEY)
+    except NotALink as exc:
+        raise Unreadable(str(exc), "error") from None
 
 
 def default_reader():

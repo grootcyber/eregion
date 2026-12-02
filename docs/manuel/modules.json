@@ -6890,6 +6890,19 @@
    ],
    "issue": 1450,
    "doc": "docs/operations.md"
+  },
+  {
+   "id": "g-fin-de-liste-paginee",
+   "composant": "glorfindel",
+   "poste": "g-garder",
+   "nom": "A malformed end of a paged list is never the end of the read: only an absent nextLink, null or an empty text end a list of ARM or Graph, anything else leaves the read unreadable, in every reader that pages by hand; orodruin-kill cuts every experiment it read, then fails; mutants M9166-M9173, M9191-M9196 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PGN1"
+   ],
+   "issue": 1501,
+   "doc": "docs/azure.md"
   }
  ]
 }

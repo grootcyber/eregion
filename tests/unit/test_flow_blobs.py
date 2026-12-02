@@ -492,6 +492,34 @@ def test_an_identity_of_the_registry_unread_refuses_the_source(azure):
     assert judge(azure)[0].status == "corroborated"
 
 
+def _writers_on_one_page(azure, end):
+    """The account's role assignments on one page that names no writer — the source admitted, were it the
+    whole list —, its nextLink `end`."""
+    real = azure.get
+
+    def get(url, headers=None, params=None, timeout=None):
+        r = real(url, headers, params, timeout)
+        if url.lower().endswith("/roleassignments"):
+            return Resp(200, {**r.json(), "nextLink": end})
+        return r
+    azure.get = get
+    [f] = judge(azure)
+    return f
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_writers_listed_to_their_end_as_arm_writes_it_admit_the_source(azure, end):
+    assert _writers_on_one_page(azure, end).status == "corroborated"
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_writers_whose_list_ends_on_no_address_refuse_the_source(azure, end):
+    """PGN1 (M9171): a nextLink neither absent, null, "" nor an address — a VM's writer may be on the next
+    page: the source refused, never a proof on the first page."""
+    f = _writers_on_one_page(azure, end)
+    assert f.status == "unknown" and "nextLink is no address: not all read" in f.why
+
+
 def test_the_writers_are_checked_at_each_reading_of_the_configuration(azure):
     """Once a declaration and a registry, not at each pass; a new reading of the configuration (a new declaration),
     or a VM come into the registry, checks again — an assignment given since is seen."""

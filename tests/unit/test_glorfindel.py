@@ -3355,6 +3355,53 @@ def test_check_permissions_lists_what_is_missing(monkeypatch):
                              "Microsoft.Compute/virtualMachines/runCommand/action"]
 
 
+def _permissions_on_one_page(monkeypatch, end):
+    """check_permissions read end to end, each group's rights on one page that holds every right asked
+    and nothing beyond — enough to say « ready », were it the whole list —, the VM's group's nextLink
+    `end`."""
+    import sys
+    import types
+    from types import SimpleNamespace
+
+    from glorfindel.actions import AzureConnector
+    rights = [{"actions": ["*/read", "Microsoft.Network/*", "Microsoft.Compute/virtualMachines/runCommand/action"],
+               "notActions": []}]
+
+    def get(url, params=None, **k):
+        rg = url.split("/resourceGroups/")[1].split("/")[0]
+        body = {"value": rights, **({"nextLink": end} if rg == "rg" else {})}
+        return types.SimpleNamespace(ok=True, json=lambda: body, status_code=200, text="")
+    fake = types.ModuleType("requests")
+    fake.get = get
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    connector = AzureConnector(dry_run=False)
+    monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
+    monkeypatch.setattr(connector, "_quarantine_settings", lambda: (True, ""))
+    monkeypatch.setattr(connector, "_get_vm_nic_targets", lambda rg, vm, **_k: [_nic_target(
+        nic_id="/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic-a")])
+    net = MagicMock()
+    net.network_interfaces.get.return_value = SimpleNamespace(ip_configurations=[SimpleNamespace(
+        subnet=SimpleNamespace(id="/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network"
+                                  "/virtualNetworks/vnet/subnets/default"))])
+    connector._network, connector._credential, connector._subscription_id = net, MagicMock(), "s"
+    return connector.check_permissions(_RID)
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_check_permissions_whose_list_ends_as_arm_writes_it_is_read(monkeypatch, end):
+    res = _permissions_on_one_page(monkeypatch, end)
+    assert res["ok"] and res["missing"] == [] and res["beyond"] == [
+        "Microsoft.Compute/virtualMachines/runCommand/action"]
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_check_permissions_whose_list_ends_on_no_address_is_unreadable(monkeypatch, end):
+    """PGN1 (M9172): a nextLink neither absent, null, "" nor an address — a right beyond the response
+    may be on the next page: the rights unreadable, never « ready » on the first page."""
+    res = _permissions_on_one_page(monkeypatch, end)
+    assert not res["ok"] and "not read whole" in res["error"]
+
+
 def test_check_permissions_reads_run_command_on_the_vm_itself(monkeypatch):
     """SEC11 (R-03): « Eregion Glorfindel Session Drain » is assigned on each VM Glorfindel defends, never
     on its group — the right is read at the VM's scope, which counts the group's too: held there,

@@ -481,6 +481,31 @@ def test_a_restore_that_ends_with_warnings_stops_the_wait_and_leaves_the_vm_stop
     assert "vm.start" not in az.vm_writes()
 
 
+def _restore_rights_on_one_page(monkeypatch, end):
+    """The restore's rights, each scope on one page that holds them all — no right missing, were it the
+    whole list —, that page's nextLink `end`."""
+    from glorfindel.providers.azure import restore_rights as rr
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: SimpleNamespace(ok=True, status_code=200, text="", json=lambda: {
+        "value": [{"actions": ["*"], "notActions": []}], "nextLink": end})
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    return rr.restore_rights("t", rr.restore_scopes("s", "rg", "vm", "rg", "vault", "stagingsa"))
+
+
+@pytest.mark.parametrize("end", [None, ""])
+def test_restore_rights_listed_to_their_end_as_arm_writes_it_are_read(monkeypatch, end):
+    out = _restore_rights_on_one_page(monkeypatch, end)
+    assert out["readable"] and out["missing"] == []
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_restore_rights_whose_end_is_no_address_are_unreadable(monkeypatch, end):
+    """PGN1: a nextLink neither absent, null, "" nor an address — a right may be on the page after: the
+    rights unreadable, never read whole on the first page."""
+    out = _restore_rights_on_one_page(monkeypatch, end)
+    assert out["readable"] is False and "not read whole" in out["error"]
+
+
 def test_a_snapshot_whose_job_fails_at_once_says_so(monkeypatch):
     now = datetime.now(timezone.utc)
     az = FakeRestoreAzure(monkeypatch, jobs=[_job("backup-1", "Backup", now, status="Failed",
