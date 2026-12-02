@@ -112,7 +112,16 @@ seul sur le banc, dans le mode de chaque VM.
     `identity_executor.auto.tfvars.example`). Jonathan l'applique et consent les permissions :
     `docs/operations.md`, « L'exécuteur d'identité ». Le conteneur qui s'en servira est celui
     d'IR1c ; son contrat le relit au démarrage (`glorfindel identity-contract`). Le test du module :
-    `tests/identity_executor.tftest.hcl`.
+    `tests/identity_executor.tftest.hcl`. Gardée éteinte pour la 1.0 (Q9.6) : l'exécuteur de la 1.0
+    agit dans le tenant de test.
+  - **`identity`, l'exécuteur d'identité du tenant de test, et le lecteur de l'annuaire de la watch**
+    (IR1ci, #1495) : un cinquième service du compose (profil `identity`), sur un réseau à lui sans point
+    de jeton (`notoken`), sa clé dans `~/.eregion/identity/` qu'il monte seul ; le certificat du lecteur
+    dans `~/.eregion/dir-reader/`, monté par la seule watch, en lecture seule. Les clés se tirent sur
+    l'hôte (`make imladris-identity-certs`), le service démarre à part (`make imladris-identity-start`) ;
+    `deploy.sh` ne le démarre pas, et la règle `DOCKER-USER` qui coupera le point de jeton à ce réseau
+    viendra d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, `make imladris-identity-start` refuse de le
+    démarrer : `docs/operations.md`, « L'exécuteur d'identité sur Imladris ».
   - **La lecture du journal d'audit d'Entra par la watch** (LOGF2, #1233), **désactivée par
     défaut** : une seule permission d'application de Microsoft Graph, `AuditLog.Read.All`, en
     lecture, attribuée à l'identité managée de la VM — celle de la watch, que la console et le bot

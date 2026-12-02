@@ -5390,6 +5390,19 @@
    "doc": "infra/glorfindel-host/README.md"
   },
   {
+   "id": "s-identite-imladris",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The identity executor's place on Imladris: its own profile and a network of its own, to be cut from the VM's token point by a host rule (IR1cj), its start refused while that point answers; no Azure variable, its key mounted by it alone; the watch's directory reader mounted by the watch alone, read-only; the two keys drawn on Imladris through the pinned SSH, their public parts alone brought back; a three-verdict probe of the token point before the start and at the entry; mutants M9092-M9103 and M9138-M9147 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1ci"
+   ],
+   "issue": 1495,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-cd",
    "composant": "socle",
    "poste": "s-heberger",
