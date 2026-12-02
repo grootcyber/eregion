@@ -1300,6 +1300,16 @@ briques:
     issue: 1489
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-tenant-test-contrat
+    composant: glorfindel
+    poste: g-agir
+    nom: "The identity executor's contract for the test tenant: the tenant it acts in named apart from the real one, refused absent, empty or equal; its Azure roles read once at its start, Log Analytics Reader at the audit group and nothing else; the test tenant's enrolment scope with a bench name no Celebrimbor instance can take and no VM is enrolled under; mutants M9080-M9091, M9114-M9119 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cb]
+    issue: 1492
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-identifiant-utilise
     composant: glorfindel
     poste: g-agir
@@ -5006,6 +5016,16 @@ briques:
     lots: [DOC15]
     issue: 1474
     doc: README.md
+
+  - id: s-doc-contrats-workflows
+    composant: socle
+    poste: s-documenter
+    nom: "Public contracts freeze at 1.0.0 when the release is ready. The threat model lists the four CI jobs allowed to write issues, and the operations guide records who applied and removed the invariants workflow patch."
+    etat: main
+    release: "0.7"
+    lots: [DOC17]
+    issue: 1496
+    doc: docs/design/contrats-publics.md
 
   - id: s-manuel-flux
     composant: socle

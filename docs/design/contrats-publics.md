@@ -42,7 +42,7 @@ remise en question (Q3), avec le resserrement de sûreté à part ; la porte de 
   - les schémas publiés sur le site ;
   - une ligne de CHANGELOG qui nomme chaque changement de contrat, vérifiée par `make release`.
 - **Le découpage proposé** : cinq lots, CTR2 à CTR6, de 13 à 15 jours de travail, dont 8 à 9 sur le
-  chemin critique (CTR2, CTR5, CTR6). Les réponses au plus tard vers le 07/12 pour tenir le 31/12.
+  chemin critique (CTR2, CTR5, CTR6).
 
 ---
 
@@ -411,7 +411,10 @@ quel ; ce que le §3 dit « proposé » est décidé. La règle qui en sort, pou
 **Q1. Quels contrats la 1.0 fige-t-elle ?**
 _Ce qu'on sait_ : la ROADMAP en nomme quatre (`ROADMAP.md:76`). Les formats qui passent vraiment un hôte
 à deux versions sont ailleurs (§2.5 : le rapport de run, le battement signé, les fenêtres d'exercice),
-et plusieurs ont déjà leur numéro. La 1.0 est attendue au 31/12.
+et plusieurs ont déjà leur numéro. Décision de Jonathan du 02/12 : « les releases sortent
+quand elles sont prêtes ». La 1.0 sort avant le 31/12 si elle est prête, en janvier sinon. Elle doit
+atteindre le niveau de maturité attendu et pouvoir être démontrée. Le gel des contrats s’arme à la
+release 1.0.0, quelle que soit sa date.
 1. **Les quatre de la ROADMAP, chacun réduit à ce qui passe une frontière** (recommandé). _Ce que ça
    fait_ : cinq lots (§7), de 13 à 15 jours ; les formats voisins gardent leur numéro d'aujourd'hui,
    sans empreinte, et un lot de la 1.x les reprend.
@@ -758,10 +761,9 @@ crochets demandent des cartes ou des lignes de console neuves).
 
 **Le chemin critique** : CTR2 (2 j), puis CTR5 (4 à 5 j), le plus long des trois qui tournent en
 parallèle (CTR3, CTR4, CTR5), puis CTR6 (2 j), soit 8 à 9 jours de travail, plus une relecture et une
-fusion par lot. V31 n'y est pas : CTR4 part sans l'attendre. **Les réponses, au plus tard vers le
-07/12** : CTR2 fusionné vers le 10/12, CTR5 vers le 17/12, CTR6 vers le 22/12, ce qui laisse la porte de
-la 1.0 avant le 31/12. À +50 %, le chemin critique prend 12 à 13 jours, et il n'y a plus de marge : une
-réponse plus tardive, ou Q1.3, repousse le gel après le 31/12.
+fusion par lot. V31 n'y est pas : CTR4 part sans l'attendre. Avec des réponses vers le 07/12, les fusions
+sont estimées vers le 10/12 pour CTR2, le 17/12 pour CTR5 et le 22/12 pour CTR6.
+À +50 %, le chemin critique prend 12 à 13 jours.
 
 ---
 
