@@ -409,6 +409,11 @@ services:
       # CAN2 : comme la watch, pour montrer ses règles telles qu'elle les charge (la copie du banc
       # de nsg-change-outside-glorfindel, sinon montrée « base »). Un id, aucun secret.
       EREGION_RULE_CANARY_APPID: ${EREGION_RULE_CANARY_APPID:-}
+      # IR1cd (#1505) : l'interrupteur de la file d'identité (eregion_core/identity_queue.py), « 1 » seulement,
+      # éteint par défaut (Q9.5) : la console dépose alors un clic sur une proposition d'identité dans
+      # runs/console/identity, pour identity. Ici et chez identity seulement — jamais dans x-env, que le bot
+      # reçoit aussi : le bot ne demande aucun verbe d'identité (docs/design/reponse-identite.md, §9.14).
+      EREGION_IDENTITY_QUEUE: "${EREGION_IDENTITY_QUEUE:-}"
     volumes:
       # SEC18 : runs/console en écriture — la console y note les actions de l'opérateur
       # (manual_actions.jsonl) et la vérification d'une action approuvée, pour le fil (SEC3) ; les

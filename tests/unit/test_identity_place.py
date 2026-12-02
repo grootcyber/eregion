@@ -172,8 +172,23 @@ def test_the_watch_gets_the_readers_variables_and_the_test_tenants_list():
         assert watch[name].startswith(f"${{{name}:-"), name
     for other in ("war-room", "bot", "restore", "annatar", "gothmog"):
         env = _env(other)
-        assert not [k for k in env if k.startswith(("EREGION_DIR_", "EREGION_IDENTITY_"))], other
+        # IR1cd: the console's switch of its deposit, and nothing else of identity's (below)
+        held = {"EREGION_IDENTITY_QUEUE"} if other == "war-room" else set()
+        assert not [k for k in env if k.startswith(("EREGION_DIR_", "EREGION_IDENTITY_")) and k not in held], other
     assert "EREGION_DIR_READER_CLIENT_ID" not in _env("identity")
+
+
+def test_the_console_holds_the_identity_queues_switch_and_the_bot_never():
+    """IR1cd (#1505, §9.14): the console deposits a click on an identity proposal only behind
+    EREGION_IDENTITY_QUEUE — its own line, quoted as identity's; never in x-env, which the bot gets too: the bot
+    asks no identity verb."""
+    raw = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert _env("war-room")["EREGION_IDENTITY_QUEUE"] == "${EREGION_IDENTITY_QUEUE:-}"
+    assert _env("identity")["EREGION_IDENTITY_QUEUE"] == "${EREGION_IDENTITY_QUEUE:-}"
+    assert raw.count('      EREGION_IDENTITY_QUEUE: "${EREGION_IDENTITY_QUEUE:-}"\n') == 2
+    assert "EREGION_IDENTITY_QUEUE" not in COMPOSE["x-env"]
+    for other in ("watch", "bot", "restore", "annatar", "gothmog"):
+        assert "EREGION_IDENTITY_QUEUE" not in _env(other), other
 
 
 def test_a_workstation_makes_the_readers_directory_before_docker_would():
