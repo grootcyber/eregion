@@ -352,6 +352,15 @@ release ») en est la preuve, et `make release-draft` la redemande.
    dernière tentative d'un job relancé comptant ; un macOS rouge, annulé ou sans runner est dit. Le run de la PR de version compte après sa
    fusion : sa base se lit par toutes les PR de sa tête, fermées comprises, et aucune ne doit avoir
    changé de base (CI6c). Une PR de version s'ouvre vers `main` et n'en change jamais. Puis Jonathan publie.
+5. **Le plancher du jeu de contrôle** (CTL1, #1516 ; `docs/design/preuves.md`, « Le plancher du jeu de
+   contrôle »). Le total de la porte le tient : un mutant du plancher attrapé à aucun tour rend la porte
+   rouge, comme un mutant qui survit hors des survivants connus. Il se lit comme lui : le rejeu sur la
+   graine que le total donne, puis un lot qui le tue de nouveau ; un mutant attrapé à certains tours
+   seulement est un tirage, dit, jamais rouge. Quand le total dit des mutants attrapés à chaque tour hors
+   du plancher (« ↑ »), l'Orchestre peut le relever, jamais seul ni sur une seule mesure : les artefacts
+   `control-*` de la porte et des nuits récentes (`gh run download <run> -p 'control-*'`, un répertoire
+   par run), puis `python scripts/mutation_check.py --raise-control-floor <dir>…` dans une PR, que la
+   relecture lit comme tout changement de `scripts/mutants/control.json`.
 
 ## La nuit (NOC1, #1251)
 
@@ -673,7 +682,8 @@ une PR qui déplace le contexte des docs qu'il touche ne le fait pas rougir ; ce
 la main s'ils ne s'appliquent plus. **Ce que couvre chacun** :
 - `mutants.yml` (« Mutants ») : chaque mutant dont la cible fait tourner une machine d'invariants (260 sur
   6 134 le 26/11, `--machines`) et le jeu de contrôle, à 1 000 séquences et deux tours, en 14 + 2
-  tranches, puis leur total : rouge dès qu'un mutant survit à un tour hors des survivants connus ;
+  tranches, puis leur total : rouge dès qu'un mutant survit à un tour hors des survivants connus, ou qu'un
+  mutant du plancher du jeu de contrôle n'est attrapé à aucun tour (CTL1) ;
 - `mutants-night.yml` (« Fragile mutants ») : chaque nuit, un septième de ces mêmes mutants (la nuit d'un
   mutant tient à son id), à 500 séquences, le budget de la porte, sur trois graines tirées : `CAUGHT n/n`,
   `flaky` ou `SURVIVES`, et une issue par mutant fragile. **Ce n'est pas le même travail** : il cherche la
