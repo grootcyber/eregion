@@ -1201,6 +1201,14 @@ def inert_reason(rules: list[DetectionRule], backends: list) -> str:
 
 # ── Status persistence ────────────────────────────────────────────────────────
 
+def ran_fingerprint(rule) -> str:
+    """DET1b (#1537): what ran under a rule's name — the sha256 of its workspace and its query, written with
+    its state at each pass (`ran`): a rule replaced under the same name, or bound to another workspace, never
+    takes the state of the one before (`glorfindel rules reliability` reads it unknown until its own pass)."""
+    text = f"{rule.workspace_id or ''}\n{rule.query or ''}"
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _load_status() -> dict:
     try:
         return json.loads(_STATUS_FILE.read_text()) if _STATUS_FILE.exists() else {}
@@ -1913,7 +1921,7 @@ class RulePoller:
         try:
             with self._lock:
                 st = self._status.setdefault(rule.name, {})
-                st["last_poll"] = datetime.now(timezone.utc).isoformat()
+                st["last_poll"], st["ran"] = datetime.now(timezone.utc).isoformat(), ran_fingerprint(rule)
                 st["last_error"] = error[:500]
                 _save_status(self._status)
         except Exception:
@@ -2063,6 +2071,7 @@ class RulePoller:
                 st = self._status.setdefault(rule.name, {})
                 # TEN3: a dedicated workspace that fails is said unreadable, never « no match ».
                 st["last_poll"], st["last_error"] = now_iso, dedicated.poll_error(rule, exc)
+                st["ran"] = ran_fingerprint(rule)
                 _save_status(self._status)
             corroboration_wait.Pass(rule.name, reads=False, dry_run=self._dry_run)    # SEC-A3c: deadlines turn
             return []
@@ -2295,7 +2304,7 @@ class RulePoller:
 
         with self._lock:
             st = self._status.setdefault(rule.name, {})
-            st["last_poll"] = now_iso
+            st["last_poll"], st["ran"] = now_iso, ran_fingerprint(rule)
             if faults:
                 st["last_error"] = "; ".join(faults)[:500]
             else:

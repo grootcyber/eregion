@@ -48,12 +48,26 @@ def _asset(name="vm-example-01", rid=VM_A, beat=60.0, kind="vm") -> DiscoveredAs
 
 
 def _status(rules, ago=20.0, **over) -> dict:
-    return {r.name: {"last_poll": _at(ago), **over.get(r.name, {})} for r in rules}
+    """The watch's `rule_status.json`: each rule polled `ago` seconds ago, by the query and workspace loaded
+    here (`ran`, DET1b)."""
+    from glorfindel.detection_rules import ran_fingerprint
+    return {r.name: {"last_poll": _at(ago), "ran": ran_fingerprint(r), **over.get(r.name, {})} for r in rules}
 
 
-def _freshness(ago=120.0, **tables) -> dict:
+def _freshness(ago=120.0, ws=WS, **tables) -> dict:
+    """The watch's `log_freshness.json`: its raw reads per (workspace, table), as LOGF1 writes them."""
     base = {t: {"last": _at(ago), "error": None} for t in ("Perf", "Syslog", "StorageBlobLogs", "AzureActivity")}
-    return {"read_at": _at(60), "silent_after_hours": 24, "tables": {**base, **tables}}
+    reads = {f"{ws}|{t}": {"workspace": ws, "table": t, "read_at": _at(60), **e}
+             for t, e in {**base, **tables}.items()}
+    return {"read_at": _at(60), "silent_after_hours": 24, "tables": {**base, **tables}, "reads": reads}
+
+
+IP_A = "10.0.0.4"
+
+
+def _owners(owners=None, error=None) -> dict:
+    """The private-address map the rule poller reads, as `read_owners` gives it: VM_A's address its own."""
+    return {"owners": {IP_A: VM_A.lower()} if owners is None and error is None else owners, "error": error}
 
 
 def _live(ago=300.0, vms=(VM_A,), **tables) -> dict:
@@ -66,13 +80,15 @@ def _power(state="running", vms=(VM_A, VM_B)) -> dict:
     return {v.lower(): {"state": state, "error": None} for v in vms}
 
 
-def _measure(rules=None, assets=None, live="default", power="default", **kw) -> dict:
+def _measure(rules=None, assets=None, live="default", power="default", owners="default", **kw) -> dict:
     rules = _shipped() if rules is None else rules
     if power == "default":
         power = None if live is None else _power()
+    if owners == "default":
+        owners = None if live is None else _owners()
     return det.measure(rules, assets=[_asset()] if assets is None else assets,
                        status=kw.pop("status", _status(rules)), freshness=kw.pop("freshness", _freshness()),
-                       live=_live() if live == "default" else live, power=power, now=NOW, **kw)
+                       live=_live() if live == "default" else live, power=power, owners=owners, now=NOW, **kw)
 
 
 def _vm(report, name="vm-example-01") -> dict:
@@ -287,10 +303,13 @@ def test_a_table_the_vm_does_not_send_is_read_in_the_watch_s_freshness():
     assert (c["fed"], c["state"]) == ("silent", det.BLIND)
     failed = _freshness(AzureActivity={"last": None, "error": "HTTP 403"})
     assert _cell(_measure(freshness=failed), "nsg-change-outside-glorfindel")["state"] == det.UNKNOWN
-    # A table the budget left out keeps its date: read by it.
+    # A table the budget left out keeps its last read (LogFreshness._read): read by it. Left out before its
+    # first read: unknown.
     from glorfindel.log_freshness import DEFERRED
-    deferred = _freshness(AzureActivity={"last": _at(600), "error": DEFERRED, "deferred": True})
+    deferred = _freshness(AzureActivity={"last": _at(600), "error": None, "deferred_at": _at(30)})
     assert _cell(_measure(freshness=deferred), "nsg-change-outside-glorfindel")["state"] == det.WATCHED
+    unread = _freshness(AzureActivity={"last": None, "error": DEFERRED, "deferred_at": _at(30)})
+    assert _cell(_measure(freshness=unread), "nsg-change-outside-glorfindel")["state"] == det.UNKNOWN
     assert _cell(_measure(freshness=None), "nsg-change-outside-glorfindel")["fed"] == "unknown"
 
 
@@ -385,9 +404,10 @@ def watch_files(monkeypatch):
     AssetRegistry().update([DiscoveredAsset(name="vm-example-01", resource_id=VM_A, monitoring_backend="law-main",
                                             last_seen=datetime.now(timezone.utc).isoformat())])
     rules = _shipped()
-    detection_rules._save_status({r.name: {"last_poll": datetime.now(timezone.utc).isoformat()} for r in rules})
+    detection_rules._save_status({r.name: {"last_poll": datetime.now(timezone.utc).isoformat(),
+                                           "ran": detection_rules.ran_fingerprint(r)} for r in rules})
     fresh = _freshness()
-    for e in fresh["tables"].values():
+    for e in (*fresh["tables"].values(), *fresh["reads"].values()):
         e["last"] = datetime.now(timezone.utc).isoformat()
     log_freshness.state_file().parent.mkdir(parents=True, exist_ok=True)
     log_freshness.state_file().write_text(json.dumps(fresh))
@@ -405,7 +425,8 @@ def test_the_command_measures_the_watch_s_files_read_only(watch_files, monkeypat
     monkeypatch.setattr(detectors, "detector_for", lambda source, **kw: ws)
     from glorfindel import detection_reliability_cli as dcli
     asked: list = []
-    monkeypatch.setattr(dcli, "_azure_power", lambda: lambda rid: asked.append(rid) or "running")
+    monkeypatch.setattr(dcli, "_azure_readers", lambda: (lambda rid: asked.append(rid) or "running",
+                                                         lambda: {"10.0.0.4": VM_A}))
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED), "--live", "--json"])
     report = json.loads(res.output)
     assert report["verdict"] == det.RELIABLE and res.exit_code == 0, res.output
