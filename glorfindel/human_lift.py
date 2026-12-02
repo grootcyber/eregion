@@ -39,27 +39,38 @@ class PlanChanged(NotPrepared):
     """Tour 3 (Codex B2, B4): what the plan read changed before the gesture — nothing lifted, run it again."""
 
 
-def engage(resource_id: str, lift: dict, by: str, act, check=None):
+def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
     """A human's lift engaged under the VM's lock — the lock every write of the VM takes (tour 3, Codex B2):
-    the isolation the plan read still the VM's (its generation, ``isolated_at``), ``check()`` (raises
-    PlanChanged) when given, the probation prepared, then ``act()`` — its result. An isolation finished
-    while the human confirmed is never lifted on a plan that did not read it."""
+    the isolation the plan read still the VM's (its generation, ``isolated_at``); tour 4 (Codex T3-3): no
+    restore submitted from this host meanwhile, and ``again()`` — the plan read anew — still saying the same
+    restore (none, or the same job); ``check()`` (raises PlanChanged) when given; the probation prepared,
+    then ``act()`` — its result. A plan changed: PlanChanged, nothing lifted, a new confirmation."""
+    import contextlib
     from glorfindel.actions import _load_isolation_state
     from glorfindel.response.locks import _vm_lock, writer_wait_s
-    try:
-        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):
-            try:
-                now = str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")
-            except Exception as exc:
-                raise PlanChanged(f"the isolation's state unreadable at the gesture ({str(exc)[:120]})") from None
-            if now != str((lift.get("incident") or {}).get("isolated_at") or ""):
-                raise PlanChanged("the VM's isolation changed since the plan was read: nothing lifted, run it again")
-            if check is not None:
-                check()
-            prepare(resource_id, lift, by)
-            return act()
-    except TimeoutError:
-        raise PlanChanged("another write holds the VM: nothing lifted, run it again") from None
+    with contextlib.ExitStack() as stack:
+        try:      # the timeout of the lock's acquisition alone
+            stack.enter_context(_vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()))
+        except TimeoutError:
+            raise PlanChanged("another write holds the VM: nothing lifted, run it again") from None
+        try:
+            now = str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")
+        except Exception as exc:
+            raise PlanChanged(f"the isolation's state unreadable at the gesture ({str(exc)[:120]})") from None
+        if now != str((lift.get("incident") or {}).get("isolated_at") or ""):
+            raise PlanChanged("the VM's isolation changed since the plan was read: nothing lifted, run it again")
+        if again is not None:
+            fresh = again()
+            if bool(fresh.get("submitted")) and not lift.get("submitted"):
+                raise PlanChanged("a restore of the VM was submitted since the plan: nothing lifted, run it again")
+            if (fresh.get("restore"), (fresh.get("incident") or {}).get("job")) != \
+                    (lift.get("restore"), (lift.get("incident") or {}).get("job")):
+                raise PlanChanged("the VM's restore changed since the plan was read: nothing lifted, confirm "
+                                  "the new plan")
+        if check is not None:
+            check()
+        prepare(resource_id, lift, by)
+        return act()
 
 
 def _epoch(text) -> float | None:
@@ -138,6 +149,17 @@ def _unread(why: str, incident: dict, disks: list) -> dict:
 
 
 def plan(connector, resource_id: str, now: float | None = None) -> dict:
+    """``_plan``, and whether a restore of the VM is being submitted from this host as it is read
+    (``submitted``: what ``engage`` compares, tour 4, Codex T3-3)."""
+    from glorfindel.jobs import restore_in_progress
+    try:
+        submitted = restore_in_progress(resource_id)
+    except Exception as exc:
+        submitted = f"unreadable: {str(exc)[:80]}"
+    return {**_plan(connector, resource_id, now), "submitted": submitted}
+
+
+def _plan(connector, resource_id: str, now: float | None = None) -> dict:
     """What a human's lift of this VM will be, before the gesture: {"restore": "read" | "none" |
     "unreadable", "probation": bool, "verdict": dict | None, "said": [lines], "warn": bool, "incident",
     "disks"}. Never raises: what can't be read is said, and the lift goes into probation."""

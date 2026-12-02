@@ -189,21 +189,20 @@ MUTANTS += [
      "tour 3)", AGENT, '        escalation_type, action = "release_hold", "review_recovery"\n',
      '        escalation_type = "release_hold"\n'),
     ("M9346", "a lift held at its gesture never judged again: the VM stays isolated past the hold's clearing "
-     "(LEV3, tour 3)", PRE, '    except LiftHeld:\n        rejudge(str(signal.get("signal_id") or ""))\n        raise\n',
-     "    except LiftHeld:\n        raise\n"),
+     "(LEV3, tour 3)", PRE, '        except LiftHeld as held:\n            rejudge(sid, door_reopened=held.door)\n            raise\n',
+     "        except LiftHeld as held:\n            raise\n"),
     ("M9347", "the verdict read again after the gesture: the registry gone, the probation never confirmed "
      "(LEV3, tour 3, Codex B1)", PRE,
      '        verdict = verdict if isinstance(verdict, dict) else (noted_verdict(str(signal.get("signal_id") or "")) or {})\n',
      '        verdict = noted_verdict(str(signal.get("signal_id") or "")) or {}\n'),
     ("M9348", "the guards read outside the VM's lock: an isolation finished while the gesture waited is lifted "
      "(LEV3, tour 3, Codex B2)", PRE,
-     '        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):\n'
-     "            verdict = before_release(signal, resource_id, connector=connector)\n",
-     "        if True:\n"
-     "            verdict = before_release(signal, resource_id, connector=connector)\n"),
+     '            stack.enter_context(_vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()))\n',
+     "            pass\n"),
     ("M9349", "the door never read again at the gesture: a right given back after the verdict, the VM lifted "
      "(LEV3, tour 3, Codex B3)", PRE,
-     "    if not why and connector is not None and not dry_run:\n", "    if False:\n"),
+     "    if connector is not None and not dry_run:\n        why = door_again(connector, resource_id, verdict)\n",
+     "    if False:\n        why = door_again(connector, resource_id, verdict)\n"),
     ("M9350", "the door read again at the gesture, its divergence ignored (LEV3, tour 3, Codex B3)", PRE,
      '    if again.kind != verdict.get("kind"):\n', "    if False:\n"),
     ("M9351", "the sweep says nothing lifts: a reset from Azure without the rule (LEV3, tour 3, Codex B4)", SWEEP,
@@ -212,13 +211,14 @@ MUTANTS += [
      CLI, '            raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")\n',
      "            pass\n"),
     ("M9353", "a human's lift engaged on another isolation than its plan's (LEV3, tour 3, Codex B2)", HUMAN,
-     '            if now != str((lift.get("incident") or {}).get("isolated_at") or ""):\n', "            if False:\n"),
+     '        if now != str((lift.get("incident") or {}).get("isolated_at") or ""):\n', "        if False:\n"),
     ("M9354", "a restore sent outside the config, its vault not noted, run anyway: « no restore » at the lift "
      "(LEV3, tour 3, Codex B5)", CLI,
      "    if not note_vault(resource_id, vault, vault_rg) and vault != _backup_vault_from_config(None)[0]:\n",
      "    if False:\n"),
     ("M9355", "a restore job the vault can't date dropped: « no restore » (LEV3, tour 3, Codex B5)", RECOVERY,
-     '            return {"ambiguous": ambiguous} if ambiguous else None\n', "            return None\n"),
+     '            return {"ambiguous": ambiguous}\n        if best is None:\n',
+     "            pass\n        if best is None:\n"),
     ("M9356", "the vaults' registry read whatever its shape (LEV3, tour 3, Codex B5)", HUMAN,
      "    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):\n",
      "    if False:\n"),
@@ -229,6 +229,38 @@ MUTANTS += [
      '        if verdict.case < 5 and done.get("door_closed_at"):\n', "        if False:\n"),
     ("M9359", "a detection whose row time can't be read dropped (LEV3, tour 3, Codex C4)", SIGNALS,
      '        if _epoch(at) is None:\n            at = ""', "        if _epoch(at) is None:\n            return"),
+]
+# Tour 4 (Codex XR-3, Opus r3): M9370–M9379.
+MUTANTS += [
+    ("M9370", "the local guards never read after the door: a hold written while the door is read again passes "
+     "(LEV3, tour 4, Codex T3-1)", PRE, "        why = recheck(signal, verdict)\n", '        why = ""\n'),
+    ("M9371", "a hold written outside the VM's lock: between a gesture's last reading and its network write "
+     "(LEV3, tour 4, Codex T3-1)", HOLDS,
+     '        with _vm_lock(str(resource_id or "").rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):\n',
+     "        if True:\n"),
+    ("M9372", "the door seen open at the gesture forgotten: the old wait lifts at once (LEV3, tour 4, Codex T3-6)",
+     WATCH, "                    if door_reopened:\n", "                    if False:\n"),
+    ("M9373", "a new gesture during the wait never starts it over (LEV3, tour 4, Codex T3-6)", WATCH,
+     '        if not closed or last > str(done.get("door_last_gesture") or ""):\n', "        if not closed:\n"),
+    ("M9374", "another restore job since the verdict, lifted on the first (LEV3, tour 4, Codex T3-4)", PRE,
+     '    if job.get("name") != incident.get("job"):\n', "    if False:\n"),
+    ("M9375", "the neutralization not proven again at the gesture (LEV3, tour 4, Codex T3-4)", PRE,
+     '    if cp is not True or (obs.get("run_command") or {}).get("neutralized") is False or obs.get("replay_vectors"):\n',
+     "    if False:\n"),
+    ("M9376", "a dated job effaces an undated candidate: the last job guessed (LEV3, tour 4, Codex T3-4)", RECOVERY,
+     "        if ambiguous:          # tour 4 (Codex T3-4): never effaced by a dated job — the undated may be the last\n"
+     '            return {"ambiguous": ambiguous}\n        if best is None:\n            return None\n',
+     '        if best is None:\n            return {"ambiguous": ambiguous} if ambiguous else None\n'),
+    ("M9377", "a human's plan engaged on a restore that changed since it was read (LEV3, tour 4, Codex T3-3)", HUMAN,
+     '            if (fresh.get("restore"), (fresh.get("incident") or {}).get("job")) != \\\n',
+     '            if False and (fresh.get("restore"), (fresh.get("incident") or {}).get("job")) != \\\n'),
+    ("M9378", "a restore submitted from this host since the plan, ignored (LEV3, tour 4, Codex T3-3)", HUMAN,
+     '            if bool(fresh.get("submitted")) and not lift.get("submitted"):\n', "            if False:\n"),
+    ("M9379", "a timeout of the release itself taken for the lock's: said held, the VM maybe half released "
+     "(LEV3, tour 4, Opus r3)", PRE,
+     "            raise\n        return connector.release_isolation(resource_id), verdict\n",
+     "            raise\n        try:\n            return connector.release_isolation(resource_id), verdict\n"
+     "        except TimeoutError:\n            raise LiftHeld(\"held\") from None\n"),
 ]
 TESTS = {
     "M5946": f"{_T}::test_the_cases_in_order_the_first_that_applies",
@@ -310,4 +342,14 @@ TESTS = {
     "M9357": f"{_T}::test_the_door_reads_the_origin_the_release_would_put_back_by_its_tag",
     "M9358": f"{_T}::test_the_wait_of_the_door_starts_over_after_a_hold_that_hid_it",
     "M9359": f"{_T}::test_a_detection_whose_row_time_cant_be_read_holds",
+    "M9370": f"{_T}::test_a_hold_written_while_the_door_is_read_again_is_seen_before_the_network",
+    "M9371": f"{_T}::test_a_hold_waits_for_the_lock_a_gesture_holds",
+    "M9372": f"{_T}::test_a_door_seen_open_again_at_the_gesture_starts_its_wait_over",
+    "M9373": f"{_T}::test_a_new_gesture_during_the_wait_starts_it_over",
+    "M9374": f"{_T}::test_another_restore_job_since_the_verdict_holds_at_the_gesture",
+    "M9375": f"{_T}::test_a_neutralization_no_longer_proven_holds_at_the_gesture",
+    "M9376": f"{_T}::test_an_undated_job_beside_a_dated_one_is_ambiguous",
+    "M9377": f"{_T}::test_a_human_plan_whose_restore_changed_lifts_nothing",
+    "M9378": f"{_T}::test_a_human_plan_whose_restore_changed_lifts_nothing",
+    "M9379": f"{_T}::test_a_timeout_of_the_release_itself_is_never_taken_for_the_locks",
 }

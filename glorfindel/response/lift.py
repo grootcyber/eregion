@@ -214,7 +214,7 @@ def door_verdict(read: dict | None) -> dict:
     out = {"third": [{"ids": list(a.get("ids") or [])[:4], "role": str(a.get("role") or ""),
                       "rights": str((a.get("rights") or {}).get("verdict") or "unreadable"),
                       "held": list((a.get("rights") or {}).get("held") or [])[:6],
-                      "gestures": [g for g in a.get("gestures") or [] if not g.get("excused")][:12]}
+                      "gestures": [g for g in a.get("gestures") or [] if not g.get("excused")][-12:]}
                      for a in third],
            "notes": [str(n) for n in read.get("rights_notes") or []]}
     if read.get("verdict") == "unreadable" or why:

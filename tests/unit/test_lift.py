@@ -1268,3 +1268,140 @@ def test_the_door_reads_the_origin_the_release_would_put_back_by_its_tag():
     c._tag_over_none = lambda q, nic: other
     seen = c.observed_actors(vm, rw._t(-60).isoformat(), until=rw._t(1).isoformat())
     assert other.lower() in [s.lower() for s in seen["scopes"]]
+
+
+# ── Tour 4 (Codex XR-3, Opus r3) ─────────────────────────────────────────────────────────────────
+
+def test_a_hold_written_while_the_door_is_read_again_is_seen_before_the_network(monkeypatch):
+    """Codex T3-1, Opus r3: the local guards read once more after the cloud's reads — a hold written while
+    the door was read again holds the lift, nothing released."""
+    from unittest.mock import MagicMock
+    from glorfindel import release_precondition
+    sig = _recovery("w-t1")
+    _bound(sig)
+
+    def door_read_while_a_hold_is_set(connector, rid, verdict):
+        lift_holds.set_hold(VM_P, by="console")               # written meanwhile (the same thread: the RLock)
+        return ""
+    monkeypatch.setattr(release_precondition, "door_again", door_read_while_a_hold_is_set)
+    connector = MagicMock()
+    connector.dry_run = False
+    with pytest.raises(release_precondition.LiftHeld, match="lift hold"):
+        release_precondition.gesture(sig, VM_P, connector)
+    connector.release_isolation.assert_not_called()
+
+
+def test_a_hold_waits_for_the_lock_a_gesture_holds(monkeypatch):
+    """Codex T3-1: a hold's write takes the VM's lock first — never between a gesture's last reading of the
+    guards and its network write."""
+    import threading
+    from glorfindel.response.locks import _vm_lock
+    done = []
+    with _vm_lock("vm-p"):
+        th = threading.Thread(target=lambda: done.append(lift_holds.set_hold(VM_P, by="console")))
+        th.start()
+        time.sleep(0.3)
+        assert done == [] and lift_holds.held(VM_P) is None   # waiting for the gesture's lock
+    th.join(10)
+    assert done and lift_holds.held(VM_P)["by"] == "console"
+
+
+def test_a_door_seen_open_again_at_the_gesture_starts_its_wait_over(monkeypatch):
+    """Codex T3-6: the door open, then closed and waited, then emitted; at the gesture the rights are back —
+    held, and once they go again the wait starts over from a new reading closed, never the old one."""
+    from glorfindel.release_precondition import LiftHeld, gesture
+    f, c, vm = rw._world()
+    f.log(vm + "/extensions/x", "Microsoft.Compute/virtualMachines/extensions/write", caller=THIRD, at=rw._t(-10))
+    owner = f.assign("/subscriptions/s", THIRD, "Owner")
+    assert _restored(f, c, vm)[0] == []                       # open
+    f.assignments = [a for a in f.assignments if a["id"] != owner]
+    rw._pass(c, 61)                                           # closed at +61: the wait
+    signals, _ = rw._pass(c, 72)                              # waited: emitted
+    assert len(signals) == 1
+    owner = f.assign("/subscriptions/s", THIRD, "Owner")
+    with pytest.raises(LiftHeld):
+        gesture(signals[0], vm, c)                            # open again at the gesture
+    f.assignments = [a for a in f.assignments if a["id"] != owner]
+    signals, report = rw._pass(c, 73)
+    assert signals == [] and report[0]["outcome"] == "wait"   # a new wait, never the old closed_at
+    assert len(rw._pass(c, 84)[0]) == 1
+
+
+def test_a_new_gesture_during_the_wait_starts_it_over():
+    """Codex T3-6, §4.6: during the wait, a new gesture of the third party — its rights absent — starts it over."""
+    f, c, vm = rw._world()
+    f.log(vm + "/extensions/x", "Microsoft.Compute/virtualMachines/extensions/write", caller=THIRD, at=rw._t(-10))
+    owner = f.assign("/subscriptions/s", THIRD, "Owner")
+    assert _restored(f, c, vm)[0] == []
+    f.assignments = [a for a in f.assignments if a["id"] != owner]
+    rw._pass(c, 61)                                           # closed at +61
+    f.log(vm + "/extensions/y", "Microsoft.Compute/virtualMachines/extensions/write", caller=THIRD, at=rw._t(-5))
+    signals, report = rw._pass(c, 72)                         # 11 min after +61: the new gesture restarts it
+    assert signals == [] and report[0]["outcome"] == "wait"
+    assert len(rw._pass(c, 83)[0]) == 1
+
+
+def test_another_restore_job_since_the_verdict_holds_at_the_gesture():
+    """Codex T3-4: a job B started on the same isolation after the verdict on job A — held, judged anew."""
+    from glorfindel.release_precondition import LiftHeld, gesture
+    f, c, vm = rw._world()
+    signals, _ = _restored(f, c, vm)
+    f.restore(vm, "p-clean", rw._t(45), rw._t(55))
+    with pytest.raises(LiftHeld, match="another restore job"):
+        gesture(signals[0], vm, c)
+
+
+def test_a_neutralization_no_longer_proven_holds_at_the_gesture():
+    """Codex T3-4: a Run Command of another after the neutralization, seen at the gesture (its rights absent,
+    the door closed) — REC1b no longer holds: held."""
+    from glorfindel.release_precondition import LiftHeld, gesture
+    f, c, vm = rw._world()
+    signals, _ = _restored(f, c, vm)
+    f.log(vm, "Microsoft.Compute/virtualMachines/runCommand/action", caller=THIRD, at=rw._t(10))
+    with pytest.raises(LiftHeld, match="neutralization"):
+        gesture(signals[0], vm, c)
+
+
+def test_an_undated_job_beside_a_dated_one_is_ambiguous():
+    """Codex T3-4: the dated job never effaces an undated candidate — which is last can't be told."""
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    rw._points(f, vm)
+    rw._from_the_workstation(f, c, vm)
+    f.restore(vm, "p-clean", rw._t(45), rw._t(55))
+    f.jobs[-1]["start"] = None
+    obs = c.observed_restore(vm, _load_isolation_state(vm)["isolated_at"], vault=rw.VAULT)
+    assert obs["job"] is None and obs.get("ambiguous")
+    signals, report = rw._pass(c)
+    assert signals == [] and report and report[0]["outcome"] == "card"
+
+
+def test_a_human_plan_whose_restore_changed_lifts_nothing():
+    """Codex T3-3 (one host): the plan said « no restore »; at the gesture a job is read — a new confirmation."""
+    from glorfindel.human_lift import PlanChanged, engage
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-p"
+    from glorfindel.response.state import _save_isolation_state
+    _save_isolation_state("vm-p", {"resource_id": vm, "isolated_at": ISO_AT})
+    lift = {"restore": "none", "probation": False, "incident": {"isolated_at": ISO_AT}, "submitted": ""}
+    acted = []
+    fresh = {"restore": "read", "probation": True, "incident": {"isolated_at": ISO_AT, "job": "j9"}, "submitted": ""}
+    with pytest.raises(PlanChanged, match="restore changed"):
+        engage(vm, lift, "cli", lambda: acted.append(1), again=lambda: fresh)
+    with pytest.raises(PlanChanged, match="submitted"):
+        engage(vm, lift, "cli", lambda: acted.append(1), again=lambda: {**lift, "submitted": "a restore starting"})
+    assert acted == []
+    assert engage(vm, lift, "cli", lambda: "lifted", again=lambda: dict(lift)) == "lifted"
+
+
+def test_a_timeout_of_the_release_itself_is_never_taken_for_the_locks(monkeypatch):
+    """Opus r3: the `except TimeoutError` of the gesture covers the lock's acquisition alone."""
+    from unittest.mock import MagicMock
+    from glorfindel import release_precondition
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")
+    sig = _recovery("w-to")
+    _bound(sig)
+    connector = MagicMock()
+    connector.dry_run = False
+    connector.release_isolation.side_effect = TimeoutError("an Azure write timed out")
+    with pytest.raises(TimeoutError):
+        release_precondition.gesture(sig, VM_P, connector)

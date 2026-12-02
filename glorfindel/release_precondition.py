@@ -114,7 +114,12 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
 
 
 class LiftHeld(RuntimeError):
-    """The lift no longer allowed at the moment of its gesture: why."""
+    """The lift no longer allowed at the moment of its gesture: why. ``door``: the door read again at the
+    gesture is no longer closed (tour 4, Codex T3-6: its wait starts over)."""
+
+    def __init__(self, why: str, door: bool = False):
+        super().__init__(why)
+        self.door = door
 
 
 def recheck(signal: dict, verdict: dict | None = None) -> str:
@@ -164,23 +169,27 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
     Raises LiftHeld; the watch then judges the job anew at its next pass (``rejudge``)."""
     if signal.get("event") != "recovery_complete":
         return connector.release_isolation(resource_id), None
+    import contextlib
     from glorfindel.recovery_watch import rejudge
     from glorfindel.response.locks import _vm_lock, writer_wait_s
     dry_run = dry_run or getattr(connector, "dry_run", False) is True    # a dry connector writes nothing
-    try:
-        if dry_run:
-            verdict = before_release(signal, resource_id, dry_run=True)
-            return connector.release_isolation(resource_id), verdict
-        with _vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):
+    sid = str(signal.get("signal_id") or "")
+    if dry_run:
+        verdict = before_release(signal, resource_id, dry_run=True)
+        return connector.release_isolation(resource_id), verdict
+    with contextlib.ExitStack() as stack:
+        try:      # tour 4 (Opus): the timeout of the lock's acquisition alone — never one of the release
+            stack.enter_context(_vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()))
+        except TimeoutError:
+            rejudge(sid)
+            raise LiftHeld("Levée retenue : une autre écriture tient la VM ; la watch la rejuge à sa passe "
+                           "suivante") from None
+        try:
             verdict = before_release(signal, resource_id, connector=connector)
-            return connector.release_isolation(resource_id), verdict
-    except TimeoutError:
-        rejudge(str(signal.get("signal_id") or ""))
-        raise LiftHeld("Levée retenue : une autre écriture tient la VM ; la watch la rejuge à sa passe "
-                       "suivante") from None
-    except LiftHeld:
-        rejudge(str(signal.get("signal_id") or ""))
-        raise
+        except LiftHeld as held:
+            rejudge(sid, door_reopened=held.door)
+            raise
+        return connector.release_isolation(resource_id), verdict
 
 
 def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: bool = False) -> dict | None:
@@ -197,10 +206,18 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
     except Exception:
         verdict = {}
     why = recheck(signal, verdict)
-    if not why and connector is not None and not dry_run:
-        why = door_again(connector, resource_id, verdict)
     if why:
         raise LiftHeld(f"Levée retenue au moment du geste : {why}")
+    if connector is not None and not dry_run:
+        why = door_again(connector, resource_id, verdict)
+        if why:
+            raise LiftHeld(f"Levée retenue au moment du geste : {why}", door=why.startswith("the door"))
+        # Tour 4 (Codex T3-1, Opus): the local guards read once more AFTER the cloud's reads, right before the
+        # probation and the network — a hold written while the door was read is seen (its writes take this
+        # VM's lock too: lift_holds.set_hold), a detection dispatched meanwhile too.
+        why = recheck(signal, verdict)
+        if why:
+            raise LiftHeld(f"Levée retenue au moment du geste : {why}")
     if verdict.get("kind") != "probation" or dry_run:
         return verdict
     try:
@@ -221,6 +238,9 @@ def door_again(connector, resource_id: str, verdict: dict) -> str:
     import time
     from glorfindel import lift_facts
     from glorfindel.actions import _load_isolation_state
+    why = restore_again(connector, resource_id, verdict)        # tour 4 (Codex T3-4): the job and REC1b first
+    if why:
+        return why
     try:
         iso = _load_isolation_state(resource_id) or {}
         incident = verdict.get("incident") or {}
@@ -234,6 +254,35 @@ def door_again(connector, resource_id: str, verdict: dict) -> str:
     if again.kind != verdict.get("kind"):
         return (f"the door read again at the gesture gives « {again.kind} » (case {again.case}), not the "
                 f"verdict's « {verdict.get('kind')} »: {again.reason[:300]}")
+    return ""
+
+
+def restore_again(connector, resource_id: str, verdict: dict) -> str:
+    """Tour 4 (Codex T3-4): the restore read again at the gesture — the latest job of the vault for this
+    isolation is still the verdict's (another started, or one the vault can't date: held), still Completed,
+    and the neutralization still proven by the control plane (REC1b: a Run Command of another since, the
+    guest's word contrary, a script a disk may replay: held). "" when it all holds."""
+    from glorfindel.actions import _load_isolation_state
+    from glorfindel.config import resolve_backup_vault
+    from glorfindel.recovery_watch import _epoch, neutralized_by_the_control_plane, restore_principals
+    incident = verdict.get("incident") or {}
+    try:
+        iso = _load_isolation_state(resource_id) or {}
+        vault, vault_rg, _ = resolve_backup_vault(None)
+        obs = connector.observed_restore(resource_id, iso.get("isolated_at", ""), vault=vault, vault_rg=vault_rg)
+    except Exception as exc:
+        return f"the restore cannot be read again at the gesture ({str(exc)[:160]})"
+    job = obs.get("job") if isinstance(obs, dict) else None
+    if not isinstance(obs, dict) or obs.get("ambiguous") or not isinstance(job, dict):
+        return "the restore read again at the gesture is ambiguous or absent"
+    if job.get("name") != incident.get("job"):
+        return f"another restore job of the VM since the verdict ({str(job.get('name') or '?')[:80]}): the watch judges it"
+    if str(job.get("status") or "").lower() != "completed":
+        return f"the verdict's restore job reads {job.get('status') or '?'} at the gesture"
+    start = _epoch(job.get("start")) or _epoch(job.get("end"))
+    cp, why = neutralized_by_the_control_plane(obs, start if start is not None else 0.0, restore_principals())
+    if cp is not True or (obs.get("run_command") or {}).get("neutralized") is False or obs.get("replay_vectors"):
+        return f"the neutralization is no longer proven at the gesture ({why or 'the guest, or a script to replay'})"
     return ""
 
 

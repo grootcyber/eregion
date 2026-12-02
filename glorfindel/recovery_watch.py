@@ -165,9 +165,11 @@ def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: li
         source=str(esc.get("source") or ""), exercise_run=str(esc.get("exercise_run") or ""))
 
 
-def rejudge(signal_id: str) -> None:
+def rejudge(signal_id: str, door_reopened: bool = False) -> None:
     """Tour 3: a lift held at its gesture — the job's emission forgotten, so the watch judges it anew at its
-    next pass (a hold cleared, the door closed again: the rule applies). Never raises."""
+    next pass (a hold cleared, the door closed again: the rule applies). `door_reopened` (tour 4, Codex T3-6):
+    the gesture read the door open again — seen open, its wait starts over from a new reading closed. Never
+    raises."""
     from glorfindel.response.state import _atomic_write_text
     if not signal_id:
         return
@@ -179,6 +181,8 @@ def rejudge(signal_id: str) -> None:
                 if isinstance(rec, dict) and rec.get("signal_id") == signal_id:
                     for k in ("emitted", "signal_id", "verdict"):
                         rec.pop(k, None)
+                    if door_reopened:
+                        rec.update(door_open=True, door_closed_at=None)
                     changed = True
             if changed:
                 _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
@@ -326,6 +330,14 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         return                                  # restored from here: its own process releases
     since = datetime.fromtimestamp(isolated_at, tz=timezone.utc).isoformat()
     obs = connector.observed_restore(rid, since, vault=vault, vault_rg=vault_rg)
+    if isinstance(obs, dict) and obs.get("ambiguous"):      # tour 4: a job the vault can't date — said, no lift
+        if seen(rid, "ambiguous").get("said") != "ambiguous":
+            _card(rid, vm, "ambiguous", "ambiguous", f"Restore of {vm} read on Azure: {obs['ambiguous']} — which "
+                  "job is the last can't be told: no release.", [
+                      "Read the vault's jobs of the VM.", f"If the VM is healthy: glorfindel release {group_and_name(rid)} --yes"])
+            _note(rid, "ambiguous", now, isolated, said="ambiguous")
+        report.append({"vm": vm, "job": "", "outcome": "card", "detail": obs["ambiguous"]})
+        return
     job = obs.get("job") if isinstance(obs, dict) else None
     if not job or not job.get("name"):
         return
@@ -438,9 +450,13 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         return card(kind, f"{head}, finished): {verdict.reason}", list(verdict.steps), verdict.card)
     if done.get("door_open"):
         # §4.6: the door read closed after it was seen open — wait lift.settle_s (ARM's propagation), then lift.
+        # Tour 4 (Codex T3-6): a new gesture of a third party during the wait starts it over, its rights
+        # read absent or not.
+        last = max((str(g.get("at") or "") for t in ((_read.get("door") or {}).get("third") or [])
+                    for g in t.get("gestures") or []), default="")
         closed = done.get("door_closed_at")
-        if not closed:
-            _note(rid, name, now, isolated, door_closed_at=now)
+        if not closed or last > str(done.get("door_last_gesture") or ""):
+            _note(rid, name, now, isolated, door_closed_at=now, door_last_gesture=last)
             closed = now
         if now - closed < lift_facts.settle_s(lift_facts.config()[0]):
             report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "the door read closed: lift.settle_s"})

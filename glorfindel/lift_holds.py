@@ -84,10 +84,18 @@ def set_hold(resource_id: str, by: str, why: str = "") -> dict:
     from glorfindel.response.state import _atomic_write_text
     rec = {"resource_id": resource_id, "at": datetime.now(timezone.utc).isoformat(),
            "by": str(by or "?")[:80], "why": str(why or "")[:200]}
-    with _LOCK, _file_lock():
-        data = _load()
-        data[_key(resource_id)] = rec
-        _atomic_write_text(HOLDS_FILE, json.dumps(data, indent=1, sort_keys=True))
+    from glorfindel.response.locks import _vm_lock, writer_wait_s
+    # Tour 4 (Codex T3-1): the VM's lock first — the one a lift's gesture holds from its last reading of the
+    # guards to its network write: a hold is written before that gesture, or after it, never in between.
+    # The order is always the VM's lock, then this file's. A lock not had in time: not written (OSError).
+    try:
+        with _vm_lock(str(resource_id or "").rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()):
+            with _LOCK, _file_lock():
+                data = _load()
+                data[_key(resource_id)] = rec
+                _atomic_write_text(HOLDS_FILE, json.dumps(data, indent=1, sort_keys=True))
+    except TimeoutError as exc:
+        raise OSError(f"the VM is held by another write: the hold not written ({exc})") from None
     return rec
 
 

@@ -39,8 +39,22 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   (`lifts`), ou s'arrête. Le registre des coffres est sérialisé et jamais évincé ; une note qui échoue
 >   refuse un restore hors du coffre configuré ; un job que le coffre ne date pas est ambigu. La porte et
 >   la levée partagent le plan des origines (le tag compris). **Limites connues, écrites** :
->   - une retenue écrite après la relecture faite sous le verrou, et avant l'appel réseau, n'est pas
->     exclue : ses écritures ne prennent pas le verrou de la VM (une fenêtre de l'ordre de la levée) ;
+>   - **le tour 4** (même jour) : les gardes locales sont relues une seconde fois après la porte, juste
+>     avant la probation et l'appel réseau, sous le verrou de la VM ; une retenue prend d'abord ce même
+>     verrou (`lift_holds.set_hold`) : elle s'écrit avant le geste ou après lui, jamais entre les deux. Une
+>     détection notée pendant la relecture de la porte est vue par la seconde lecture ; il reste la fenêtre
+>     de quelques millisecondes entre elle et l'appel réseau (le RulePoller ne prend pas ce verrou). Au geste,
+>     le job courant et la neutralisation (REC1b) sont relus : un autre job, un job que le coffre ne date pas
+>     (même à côté d'un job daté) ou une neutralisation qui ne tient plus retiennent. Une porte revue ouverte
+>     au geste, ou un geste nouveau pendant l'attente, fait repartir `lift.settle_s`. La levée humaine
+>     revalide son plan sous le verrou (un restore soumis d'ici, un autre job : `PlanChanged`, une
+>     nouvelle confirmation). Le délai d'acquisition du verrou est le seul pris pour une retenue ;
+>   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris). Restent écrits :
+>     T3-2, une isolation posée par un second hôte entre l'aperçu et le balayage de `reset --from-azure`, et
+>     deux NSG de même nom dans des groupes différents, que les libellés du balayage ne distinguent pas (la
+>     comparaison par l'ID ARM complet demande de changer les libellés du balayage : hors de ce lot) ; T3-3,
+>     un restore noté sur un autre hôte ; T3-5, une NIC absente des placements après une réponse d'écriture
+>     perdue, dont le balayage remettrait le NSG du tag sans que la porte le lise ;
 >   - C1 : une probation `pending` laissée par un arrêt entre la levée et sa confirmation n'est pas
 >     réconciliée activement : elle se lit comme une probation, et la levée suivante la confirme ; son
 >     échéance part de la préparation ; l'écriture n'est pas `fsync` ;

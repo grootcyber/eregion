@@ -310,7 +310,8 @@ def release(resource_id: str, dry_run: bool, yes: bool):
     else:                                # LEV3: under the VM's lock, the plan's isolation, the probation first
         from glorfindel.human_lift import NotPrepared, engage
         try:
-            result = engage(resource_id, lift, "cli", lambda: connector.release_isolation(resource_id))
+            result = engage(resource_id, lift, "cli", lambda: connector.release_isolation(resource_id),
+                            again=lambda: plan(connector, resource_id))
         except NotPrepared as exc:
             raise click.ClickException(str(exc))
 

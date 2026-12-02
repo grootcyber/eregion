@@ -297,8 +297,10 @@ class RecoveryMixin:
                 continue
             if best is None or start > best[0]:
                 best = (start, j, p, bool(container))
+        if ambiguous:          # tour 4 (Codex T3-4): never effaced by a dated job — the undated may be the last
+            return {"ambiguous": ambiguous}
         if best is None:
-            return {"ambiguous": ambiguous} if ambiguous else None
+            return None
         start, j, p, named = best
         end = _utc(getattr(p, "end_time", None))
         return {"name": str(getattr(j, "name", "") or ""), "status": str(getattr(p, "status", "") or "Unknown"),
