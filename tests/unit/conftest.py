@@ -271,6 +271,10 @@ def isolated_watch_key(tmp_path, monkeypatch):
     monkeypatch.delenv(action_queue.KEYS_ENV, raising=False)
     # FS1b: the queue off, as by default — never the developer's shell's EREGION_ACTION_QUEUE.
     monkeypatch.delenv(action_queue.FLAG_ENV, raising=False)
+    # IR1cd: identity's register of nonces in tmp, never ~/.eregion/identity; its switch off, as by default.
+    import eregion_core.identity_queue as identity_queue
+    monkeypatch.setattr(identity_queue, "EXECUTOR_DIR", tmp_path / "identity-executor")
+    monkeypatch.delenv(identity_queue.FLAG_ENV, raising=False)
     # FS1g: the restore executor's key, register and lock in tmp, never ~/.eregion/restore-executor;
     # its key never pinned from the operator's environment.
     import eregion_core.restore_queue as restore_queue
