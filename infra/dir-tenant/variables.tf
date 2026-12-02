@@ -77,8 +77,10 @@ variable "resource_group_name" {
   nullable    = false
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9._()-]{1,90}$", var.resource_group_name))
-    error_message = "resource_group_name: a resource group name, never a path."
+    # Never ending in a period (Azure's rule): never `.` nor `..` either. A letter, a digit or `_` first,
+    # as eregion_core/identity_tenant.py reads EREGION_IDENTITY_RG (IR1cb).
+    condition     = can(regex("^[A-Za-z0-9_]([A-Za-z0-9._()-]{0,88}[A-Za-z0-9_()-])?$", var.resource_group_name))
+    error_message = "resource_group_name: a resource group name, never a path, never ending in a period."
   }
 }
 

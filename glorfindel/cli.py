@@ -1741,9 +1741,8 @@ def watch_key_cmd(create: bool):
 def identity_contract_cmd():
     """The identity executor's contract (IR1b): what its own identity holds in Entra ID, read from its
     Graph token and read only on Graph, against the closed list — armed or passive, each right beyond
-    the contract named. Its environment: EREGION_TENANT_ID, EREGION_IDENTITY_EXECUTOR_CLIENT_ID,
-    EREGION_IDENTITY_EXECUTOR_CERTIFICATE (docs/operations.md, « L'exécuteur d'identité »). Writes
-    nothing; exit 0 only if armed."""
+    the contract named, and its Azure roles at the test tenant's audit group (IR1cb). Its environment:
+    docs/operations.md, « L'exécuteur d'identité ». Writes nothing; exit 0 only if armed."""
     from glorfindel.providers.azure import identity_contract
     verdict = identity_contract.check()
     click.echo(f"identity executor: {verdict.verdict}")
