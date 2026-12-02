@@ -5136,6 +5136,16 @@ briques:
     issue: 1496
     doc: docs/design/contrats-publics.md
 
+  - id: s-doc-roadmap-074
+    composant: socle
+    poste: s-documenter
+    nom: "The roadmap up to date before 0.7.4: the release lines, and the age of the last proof read from the end-to-end run of 29/11"
+    etat: main
+    release: "0.7"
+    lots: [DOC18]
+    issue: 1543
+    doc: ROADMAP.md
+
   - id: s-doc-cible-drill
     composant: socle
     poste: s-documenter
