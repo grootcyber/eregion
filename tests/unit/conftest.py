@@ -277,6 +277,10 @@ def isolated_watch_key(tmp_path, monkeypatch):
     monkeypatch.setattr(restore_queue, "EXECUTOR_DIR", tmp_path / "restore-executor")
     monkeypatch.delenv(restore_queue.KEY_ENV, raising=False)
     monkeypatch.delenv(restore_queue.FLAG_ENV, raising=False)      # the restore's own flag, off
+    # IR1ch: the operator's key in tmp, never ~/.eregion/operator; never pinned from the operator's environment.
+    import eregion_core.identity_operator as identity_operator
+    monkeypatch.setattr(identity_operator, "KEY_DIR", tmp_path / "operator-key")
+    monkeypatch.delenv(identity_operator.KEY_ENV, raising=False)
 
 
 @pytest.fixture

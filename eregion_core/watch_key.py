@@ -111,6 +111,12 @@ _HOLDERS = {
 RESTORE_KEY_FILE = "restore_ed25519"
 _HOLDERS[RESTORE_KEY_FILE] = _Holder("the restore executor's user",
                                      "let the restore executor draw another at its next start")
+# IR1ch (#1503): the operator's key — his approval of a heavy verb of identity (eregion_core/identity_operator.py),
+# drawn on the workstation by the same code, never on Imladris.
+OPERATOR_KEY_FILE = "operator_ed25519"
+_HOLDERS[OPERATOR_KEY_FILE] = _Holder("the operator's user",
+                                      "draw another (make operator-key), then pin the new public key at identity "
+                                      "(EREGION_OPERATOR_KEY in Imladris's host.env)")
 
 
 def key_dir() -> Path:
