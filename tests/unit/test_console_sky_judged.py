@@ -24,7 +24,9 @@ from pathlib import Path
 import pytest
 
 from tests.unit import js_engine
+from tests.unit import test_console_sky_sheet as sheet
 from tests.unit import test_console_tile_ids as tids
+from tests.unit import test_console_watched_tiles as wtiles
 
 STATIC = Path(__file__).resolve().parents[2] / "eregion_console" / "static"
 JS = (STATIC / "glorfindel.js").read_text(encoding="utf-8")
@@ -148,6 +150,33 @@ def test_a_dedicated_directory_has_a_tile_of_its_own_the_watch_s_its_own_cards(d
     assert tiles["entra:identities"] == ("Entra ID — identities", "", ["own-1", "loose-1", "none-1"])
 
 
+_WATCH_TILE = r"""
+const Console = { watchStatus: () => ({ status: 'running' }) };      // a watch before LOGF1: its rules say its health
+const own = { name: 'entra-own', source: 'azure_entra', enabled: true, monitoring_backend_name: 'law' };
+const ded = { name: 'entra-credential-added-dir-tenant', source: 'azure_entra', enabled: true, monitoring_backend_name: 'dir_tenant',
+              last_error: 'poll_error: no delegation on the dedicated workspace' };
+const backends = [{ name: 'law', dedicated: false }, { name: 'dir_tenant', dedicated: true }];
+let _cfgData = { detection: { rules: [own, ded] }, monitoring_backends: backends, azure: { tenant_id: 'abcd…1234' } };
+const h = _watchedHealth('identity'), block = _watchedBlock('identity', h);
+const both = { rules: _watchedRules('identity').map(r => r.name), state: h.state, block };
+_cfgData = { detection: { rules: [ded] }, monitoring_backends: backends };
+const alone = _isWatched('identity');
+_cfgData = { detection: { rules: [ded] }, monitoring_backends: [{ name: 'dir_tenant' }] };   // a config before SKY12
+emit(JSON.stringify({ both, alone, before: _isWatched('identity') }));
+"""
+
+
+def test_the_watch_s_tile_never_says_a_dedicated_directory_s_rules():
+    """M9136 (the relecture of Driver): the dedicated directory's poll in error never turns « Entra ID — identities »
+    red, nor lists its workspace and its rule there; the dedicated rule alone never makes the watch's tile be."""
+    got = json.loads(js_engine.run(js_engine.take(JS, *wtiles._TAKEN) + _WATCH_TILE))
+    assert got["both"]["rules"] == ["entra-own"]
+    assert got["both"]["state"] == "ok"
+    assert "dir_tenant" not in got["both"]["block"] and "entra-credential-added-dir-tenant" not in got["both"]["block"]
+    assert got["alone"] is False
+    assert got["before"] is True              # a backend not said dedicated: as before, the watch's
+
+
 _LAW = r"""
 let _groupBy = 'rg', _tableSums = [];
 const _watchSub = () => '00000000…0000';
@@ -191,6 +220,9 @@ emit(JSON.stringify({
   vm_pending_hold: sum(vm, [card('v1', VM, 'mode_hold', 'isolate_vm')], []),
   // Pending and acknowledged on one tile: both said.
   vm_both: sum(vm, [card('v2', VM, 'mode_hold', 'isolate_vm')], [card('v3', VM, 'control_plane_change')]),
+  // A block done alone, its check held — to judge after the fact: no line waiting, acknowledged or not.
+  vm_done_acked: sum(vm, [], [card('v4', VM, 'autonomous_action', 'block_suspicious_ip')]),
+  vm_done_pending: sum(vm, [card('v4', VM, 'autonomous_action', 'block_suspicious_ip')], []),
 }));
 """
 
@@ -212,15 +244,23 @@ def test_an_acknowledged_card_waits_for_a_verdict_only_blue_never_to_approve(jud
     assert judged["vm_acked_hold"] == {"d": "judge", "a": False, "w": ["detect"]}
     assert judged["vm_pending_hold"]["a"] is True and judged["vm_pending_hold"]["w"] == ["isolate"]
     assert judged["vm_both"] == {"d": "judge", "a": True, "w": ["isolate", "detect"]}
+    # M9137 (the relecture): a card done alone draws no line, acknowledged as pending.
+    assert judged["vm_done_acked"] == judged["vm_done_pending"] == {"d": "judge", "a": False, "w": []}
 
 
 def test_the_page_gives_the_cards_to_judge_their_tiles_and_their_summaries():
     """M9113: the cards To judge keeps that are no longer pending make their tiles (a group's, an identity's) and are
-    counted on them — the same list, To judge's own."""
-    render = _body("function renderInfra(")
-    assert "const judged  = (_toJudge || []).filter(c => !escalations.some(e => e.id === c.id));" in render
-    assert "_tileMap(knownResources, resources, discovered, vmEscs.concat(judged), _state.handled)" in render
-    assert render.count("{ vmEscs, detEscs, restoreByVm, judged }") == 3
+    counted on them — the same list, To judge's own. The relecture: a card To judge has before the state does (two
+    readings, 30 s and 5 s apart) is pending, never drawn as acknowledged."""
+    harness = sheet._REFOCUS.replace(
+        "let _configMode = false, _cfgData = {}, _state = { resources: [], escalations: [], restores: [], discovered_assets: [] };",
+        "let _configMode = false, _cfgData = {}, _state = { resources: [], escalations: [{ id: 'p1', resource_id: 'r', action: '' }], restores: [], discovered_assets: [] };"
+    ).replace("_toJudge = [];", "_toJudge = [{ id: 'p1', status: 'pending' }, { id: 'a1', status: 'resolved' }, { id: 'n1', status: 'pending' }, { id: 'x1' }];"
+    ).replace("const _tileMap = () => new Map(),", "const seen = {}; const _tileMap = (k, r, d, escs) => { seen.tiles = escs.map(e => e.id); return new Map(); },"
+    ).replace("const _settleTable = () => {},", "const _settleTable = (t, ctx) => { seen.judged = ctx.judged.map(e => e.id); },"
+    ).replace("emit(JSON.stringify({ table, sky }));", "emit(JSON.stringify(seen));")
+    got = json.loads(js_engine.run(harness.replace("RENDER", js_engine.take(JS, "renderInfra"))))
+    assert got == {"tiles": ["p1", "a1"], "judged": ["a1"]}
 
 
 def test_the_config_says_which_backend_is_dedicated(monkeypatch):

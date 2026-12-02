@@ -36,7 +36,7 @@ MUTANTS = [
     ("M7979", "a restore waiting said another card: purple, from PROTECT (LEG2)", GF_JS,
      "  return e.action === 'restore_from_backup' ? 'restore'", "  return e.action === 'restore_from_backup' ? 'other'"),
     ("M7980", "the tile's summary without what waits on it: the 360° draws no card waiting (LEG2)", GF_JS,
-     "    w: [...new Set(cards.map(e => _waitKind(e, oor)).concat(acked.length ? ['detect'] : []).filter(Boolean))],", "    w: [],"),
+     "    w: [...new Set(cards.map(e => _waitKind(e, oor)).concat(acked.some(c => !_isExecuted(c)) ? ['detect'] : []).filter(Boolean))],", "    w: [],"),
     ("M7981", "a restore waiting drawn from the NSG, not from its vault (LEG2)", SK_JS,
      "restore: ['vault', 'green'],", "restore: ['nsg', 'green'],"),
     ("M7982", "out of reach, every kind drawn: PROTECT's lines onto a tile the watch cannot act on (LEG2)", SK_JS,

@@ -295,7 +295,12 @@ const _WATCHED = {
 };
 function _watchedRules(kind) {
   const w = _WATCHED[kind];
-  return w ? (_cfgData?.detection?.rules || []).filter(r => r.source === w.source && r.enabled !== false) : [];
+  // SKY12 (the relecture of Driver): a rule of a dedicated backend (TEN3: another tenant's directory) is that
+  // directory's, never the watch's — its health, its block and its tile's being there stay out, as the watch's own
+  // freshness leaves it out (glorfindel/log_freshness.py).
+  const dedicated = new Set((_cfgData?.monitoring_backends || []).filter(b => b.dedicated === true).map(b => b.name));
+  return w ? (_cfgData?.detection?.rules || []).filter(r => r.source === w.source && r.enabled !== false
+    && !dedicated.has(r.monitoring_backend_name)) : [];
 }
 const _LOGS_READ_STALE_MS = 2 * 15 * 60e3;   // IDT1: twice LOGF1's reading period
 function _isWatched(kind) { return _watchedRules(kind).some(r => r.monitoring_backend_name); }
@@ -1209,7 +1214,8 @@ function _tileSummary(r, ctx) {
   const cards = ctx.vmEscs.filter(e => _onTile(e, r)).concat(vm
     ? (ctx.detEscs || []).filter(e => _sameAsset(r, e.resource_id, String(e.resource_id || '').split('/').pop())) : []);
   // SKY12 (#1456; Jonathan 02/12, on a mockup): a card acknowledged without a verdict still waits for one — counted
-  // on its tile until judged, as To judge counts it; it waits for a verdict only (blue, never to approve).
+  // on its tile until judged, as To judge counts it; it waits for a verdict only (blue, never to approve) — one done
+  // alone draws no line, as when it was pending (the relecture).
   const acked = (ctx.judged || []).filter(c => _onTile(c, r));
   const states = (r.states || []).filter(s => r.is_nsg || !(s.type === 'blocked' && s.scoped === false));
   const iso = states.some(s => s.type === 'isolated'), blk = states.some(s => s.type === 'blocked');
@@ -1220,7 +1226,7 @@ function _tileSummary(r, ctx) {
     d: acked.length || cards.some(e => !_NOT_DECISIONS.has(e.escalation_type)) ? 'judge' : cards.length ? 'card' : r.is_nsg ? null : 'watched',
     p: oor || own ? null : iso && blk ? 'both' : iso ? 'isolated' : blk ? 'blocked' : 'ready',
     a: !oor && cards.some(_isHeld),
-    w: [...new Set(cards.map(e => _waitKind(e, oor)).concat(acked.length ? ['detect'] : []).filter(Boolean))],   // LEG2: what waits, by kind
+    w: [...new Set(cards.map(e => _waitKind(e, oor)).concat(acked.some(c => !_isExecuted(c)) ? ['detect'] : []).filter(Boolean))],   // LEG2: what waits, by kind
     // RECOVER: a vault's inventory not read yet is said so, never taken for a VM no vault holds.
     r: !vm || oor || !(_cfgData?.assets || []).some(x => x.type === 'azure_backup_vault') ? null
       : restoring ? 'restoring' : { true: 'protected', false: null }[String(_vmProtected(r.vm_name))] ?? 'unread',
@@ -2170,7 +2176,7 @@ function renderInfra() {
   const detEscs = escalations.filter(e => e.action === 'improve_detection');
   const vmEscs  = escalations.filter(e => e.action !== 'improve_detection');
   // SKY12: the cards To judge keeps that are no longer pending (acknowledged, no verdict yet): their tiles stay.
-  const judged  = (_toJudge || []).filter(c => !escalations.some(e => e.id === c.id));
+  const judged  = (_toJudge || []).filter(c => c.status && c.status !== 'pending' && !escalations.some(e => e.id === c.id));
 
   const resourceMap = _tileMap(knownResources, resources, discovered, vmEscs.concat(judged), _state.handled);
   _tiles = new Map([...resourceMap.values()].map(r => [r.key, r]));

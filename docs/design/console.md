@@ -1845,12 +1845,18 @@ questions, les trois sur la recommandation :
   Les couleurs, les lignes du ciel, le tableau et TO JUDGE comptent donc les mêmes cartes ; le cœur d'un satellite de NSG
   suit désormais la même définition que sa ligne (la nuance de la relecture de SKY13). Écarté : l'Ack qui retire la
   carte du ciel.
+La relecture de Driver : la tuile de la watch ne dit jamais les règles de l'annuaire dédié — ni sa santé (un
+`poll_error` du dédié la mettait en erreur), ni son bloc, ni le fait d'exister quand seule la règle dédiée tourne
+(`_watchedRules` écarte un backend dédié, comme la fraîcheur des journaux de la watch) ; une carte exécutée seule et
+acquittée ne tire aucun fil, comme en attente ; une carte que TO JUDGE a avant l'état (deux lectures, 30 s et 5 s) est
+en attente, jamais dessinée acquittée (`judged` ne prend que les cartes dont le statut n'est plus `pending`).
 Limites : la vue des tuiles d'avant (`_renderAssetNode`, `_renderNsgNode`) colore encore sa pastille par les cartes en
 attente seules ; la fenêtre des cartes de la watch est inchangée. Mesuré dans Chromium à 1 600 × 900 sur le jeu
 d'exemple (une table muette sur dir_tenant, deux cartes de l'annuaire de test dont une acquittée, « Azure role
 assigned » acquittée sur le groupe) : le bandeau nommé, la tuile « Entra ID — dir_tenant » reliée à dir_tenant, le
 soleil de rg-celebrimbor bleu (« the group: 1 to judge ») ; aucune erreur JS. Tests :
-`tests/unit/test_console_sky_judged.py` ; mutants M9104–M9113 (`scripts/mutants/SKY12.py`).
+`tests/unit/test_console_sky_judged.py` ; mutants M9104–M9113, M9136 et M9137 (`scripts/mutants/SKY12.py`) ; M7912 et M7980
+réancrés.
 
 **GUARDRAILS compact au repos (GRD3, #1432, 01/12).** Jonathan, sur la 0.7.1 à 1 430 × 1 120 : la section n'avait
 qu'environ 200 px au-dessus de la légende, chaque ligne y disait toujours ce qu'elle fait, et les deux budgets
