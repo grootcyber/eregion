@@ -2902,6 +2902,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-registre-isolation",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "Design: the register of the findings on the isolation path, each with its source, its state and its severity; an adversarial review of the code; three high findings open, each with a proposed issue; it holds the 1.0's fourth criterion",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO2"
+   ],
+   "issue": 1517,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",

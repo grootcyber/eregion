@@ -8,6 +8,8 @@ _SEC6 (#277), 28/10, sur la 0.4.3. Une page par frontière : qui y est de confia
 
 **Qui tient quoi** (IDM1, #687) : chaque identité — Azure, Entra ID, GitHub, Discord, le poste, le téléphone, Imladris (anciennement H0) et Orodruin —, où vit son secret, ses droits par type de portée, ce qu'elle ne peut pas, sa rotation, et la frontière ci-dessous qui la tient, avec les schémas de leurs liens : [la carte des identités](identites.md). Un test la tient aux déclarations du dépôt (`tests/unit/test_identity_map.py`).
 
+**Les constats d'un seul chemin, l'isolation** (ISO2, #1517) : isoler, bloquer, lever, vérifier, réaffirmer, la levée après un restore, chacun avec sa sévérité, son état et sa preuve, et les hauts ouverts avec leur issue : [le registre du chemin d'isolation](registre-isolation.md). Il tient le critère 4 de la 1.0 ; cette page reste celle des frontières.
+
 **Ce qui n'est pas de confiance, partout.** Le contenu des journaux (un attaquant sur une VM surveillée écrit ses lignes), les noms et attributs que renvoie Azure (n'importe qui ayant le droit d'enregistrer une application Entra choisit son nom), la réponse du modèle, ce qu'un injecteur écrit dans son répertoire de `runs/` (`runs/annatar/`, `runs/gothmog/`), ce qu'un fork ou un inconnu envoie à GitHub.
 
 | Frontière | De confiance | Ce qui la traverse |
