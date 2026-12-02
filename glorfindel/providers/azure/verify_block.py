@@ -5,21 +5,13 @@ from __future__ import annotations
 
 import hashlib
 
+from glorfindel.providers.azure.gone_by_nsg import note_gone as _note_gone, with_rules_gone
 from glorfindel.providers.azure.nsg import (_block_bypassed, _deny_blocks, _deny_slot, _describe_shadowing, _rule_name,
                                             _rule_signature, _shadowing_rules, _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _load_block_entries
-
-
-# Where a check notes each rule it read gone, by NSG, in its listing cache (INV3): never an NSG's key.
-_GONE = "rules_gone"
-
-
-def _note_gone(cache: dict, nsg_rg: str, nsg_name: str, names: list[str]) -> None:
-    """The rules of a pair a check read gone on this NSG — absent, or altered (INV3): for `rules_gone`."""
-    cache.setdefault(_GONE, set()).update(f"{nsg_rg}/{nsg_name}/{n}".lower() for n in names)
 
 
 def _ways(names: list[str]) -> str:
@@ -479,16 +471,8 @@ class VerifyBlockMixin:
 
     @staticmethod
     def _rules_seen(cache: dict, entry: dict) -> dict:
-        """`rules_seen` (`_rules_read`), and `rules_gone`: those of them this check read gone, on their own NSG —
-        absent, or there and no longer a deny of the IP for its NIC (`_block_pair_state`) — by NSG, never by name
-        (INV3, #1468). A merged entry names one rule on two NSGs (the subnet's, where the block moved, and its NIC's
-        own): said gone on one, the other's — intact at the card — turned since read « no worse » by the name, its
-        signature read there both times, in silence."""
-        out = VerifyBlockMixin._rules_read(cache, entry)
-        if out:
-            gone = cache.get(_GONE) or set()
-            out["rules_gone"] = sorted(k for k in out["rules_seen"] if k in gone)
-        return out
+        """`rules_seen` (`_rules_read`), and `rules_gone`: those this check read gone, by NSG (INV3, gone_by_nsg.py)."""
+        return with_rules_gone(cache, VerifyBlockMixin._rules_read(cache, entry))
 
     @staticmethod
     def _rules_read(cache: dict, entry: dict) -> dict:

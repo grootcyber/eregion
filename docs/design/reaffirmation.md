@@ -717,7 +717,7 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
   que les noms (`_situation`), `r-out` y était déjà ; les cartes ouvertes, les mêmes ; sa signature changée
   mais lue les deux fois (`_read_both` ne compte qu'une suppression). « Pas pire », le silence
   (`still_said`), et rien de reposé hors de human_only. *Corrigé* : la vérification dit les règles qu'elle
-  lit parties, par NSG (`rules_gone`, `verify_block.py`, `_note_gone` dans `_block_pair_state`) ; la carte
+  lit parties, par NSG (`rules_gone`, `gone_by_nsg.py`, noté par `_block_pair_state`) ; la carte
   les garde (`gone_at`) ; une règle de plus partie sur son NSG est pire (`_worse`), dite de nouveau, ou
   reposée une fois hors de human_only ; `drift_meet` garde ce qui l'était des deux côtés ; `rules_gone` reste
   à la réaffirmation (`_REASSERTION_ONLY`, ce que voit le modèle ne change pas). Une entrée d'avant, sans

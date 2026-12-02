@@ -11,7 +11,7 @@ _RA = "tests/unit/test_reassert.py"
 MUTANTS = [
     ("M9045", "the block's check notes no rule read gone by NSG: a merged entry's rule turned on the subnet's NSG, "
               "said gone by name on its NIC's own, reads « no worse » — left gone in silence (INV3, L1)",
-     "glorfindel/providers/azure/verify_block.py",
+     "glorfindel/providers/azure/gone_by_nsg.py",
      '    cache.setdefault(_GONE, set()).update(f"{nsg_rg}/{nsg_name}/{n}".lower() for n in names)\n',
      "    cache.setdefault(_GONE, set())\n"),
     ("M9046", "a rule more gone on its own NSG is not worse than the card: by the names alone, as before (INV3, L1)",
