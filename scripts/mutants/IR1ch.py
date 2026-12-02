@@ -20,8 +20,11 @@ name out of ASCII as it looks, M9176 takes an ssh without `-F none`, M9177 takes
 known_hosts. On Imladris (scripts/identity_remote.py): M9151 opens a directory on the way through a link,
 M9152 leaves the aside file after a failed deposit, M9153 opens the aside file as any file (through a link).
 
-Measured by tests/unit/test_identity_operator.py, tests/unit/test_operator_key.py and
-tests/unit/test_identity_act.py (a fake ssh)."""
+The key pinned at identity, after IR1ci (infra/glorfindel-host/host_env.py --check): M9188 pushes a key
+identity would not read, M9189 identity switched on without the key.
+
+Measured by tests/unit/test_identity_operator.py, tests/unit/test_operator_key.py,
+tests/unit/test_identity_act.py (a fake ssh) and tests/unit/test_identity_place.py (--check)."""
 _T = "tests/unit/test_identity_operator.py"
 _A = "tests/unit/test_identity_act.py"
 _K = "tests/unit/test_operator_key.py"
@@ -29,6 +32,8 @@ OP = "eregion_core/identity_operator.py"
 KEY = "eregion_core/operator_key.py"
 ACT = "scripts/identity_act.py"
 REM = "scripts/identity_remote.py"
+HOST_ENV = "infra/glorfindel-host/host_env.py"
+_P = "tests/unit/test_identity_place.py"
 
 MUTANTS = [
     ("M9124", "an approval whose signature does not hold taken (IR1ch)", OP,
@@ -125,5 +130,13 @@ MUTANTS = [
     ("M9181", "bcrypt absent said « the passphrase does not open » — or a trace (IR1ch r2)", KEY,
      "    except UnsupportedAlgorithm:\n        raise watch_key.KeyUnavailable(NO_BCRYPT) from None\n    except TypeError:\n",
      "    except TypeError:\n"),
+    # ── After IR1ci (merged): host_env.py --check holds the operator's key pinned at identity ──
+    ("M9188", "--check pushes an operator key identity would not read: every heavy verb refused on Imladris, "
+     "unsaid before (IR1ch)", HOST_ENV,
+     "    if operator and pinned({OPERATOR_KEY: operator})[0] is None:\n",
+     "    if False:\n"),
+    ("M9189", "--check pushes identity switched on without the operator's key pinned (IR1ch)", HOST_ENV,
+     "        if not operator:\n",
+     "        if False:\n"),
 ]
-TESTS = {m[0]: {ACT: _A, REM: _A, KEY: _K}.get(m[2], _T) for m in MUTANTS}
+TESTS = {m[0]: {ACT: _A, REM: _A, KEY: _K, HOST_ENV: _P}.get(m[2], _T) for m in MUTANTS}

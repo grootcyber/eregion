@@ -1793,10 +1793,13 @@ signature de la clé de l'opérateur, et la commande n'en écrit jamais. Elle di
 un usage hors de la commande : elle est dans `CRITICAL`, et IR1cf en fait une carte. Les refus de l'horloge
 (`expired`, `not_yet_valid`) restent ordinaires : une horloge de poste dérive.
 
+**Branché après la fusion d'IR1ci** (#1499) : `EREGION_OPERATOR_KEY` dans l'environnement d'`identity`
+seul (`docker-compose.yml`, entre guillemets ; `IDENTITY_ENV` de `tests/unit/test_identity_place.py`), dans
+`host.env.example`, au §3.7 et au §4 d'[`identites.md`](identites.md) (`cle-operateur`) ; et
+`host_env.py --check` refuse, avant le push, une épingle qu'`identity` ne lirait pas, et, l'interrupteur
+posé (`EREGION_IDENTITY_QUEUE=1`), son absence.
+
 **Ce qui reste à brancher, dans les lots voisins** :
-- **après IR1ci** (#1499) : `EREGION_OPERATOR_KEY` dans l'environnement d'`identity` (`docker-compose.yml`,
-  entre guillemets), dans `IDENTITY_ENV` de `tests/unit/test_identity_place.py`, dans `host.env.example`
-  et au §4 d'[`identites.md`](identites.md) ;
 - **IR1cd** : une demande d'identité nommée par un `id` de 32 hex, son fichier `<id>.json`, du JSON strict ;
   une vie assez longue pour le geste (les 120 s de la file d'actions ne laissent pas le temps d'ouvrir un
   terminal et de taper une phrase) ; `waiting()` ignore `<id>.operator.json` (comme celui du restore, par

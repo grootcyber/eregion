@@ -548,10 +548,12 @@ services:
       EREGION_OPERATOR_OBJECT_ID: "${EREGION_OPERATOR_OBJECT_ID:-}"
       EREGION_PROTECTED_IDENTITIES: "${EREGION_PROTECTED_IDENTITIES:-}"
       EREGION_DIR_TENANT_NEVER_TARGET: "${EREGION_DIR_TENANT_NEVER_TARGET:-}"
-      # Les clés publiques épinglées : celle de la watch (sa proposition), celle de la console (sa demande).
-      # Celle de l'opérateur vient avec IR1ch, sous le nom qu'il fige.
+      # Les clés publiques épinglées : celle de la watch (sa proposition), celle de la console (sa demande),
+      # celle de l'opérateur (son approbation d'un verbe lourd, tirée sur son poste par make operator-key :
+      # eregion_core/identity_operator.py, IR1ch).
       EREGION_WATCH_KEY: "${EREGION_WATCH_KEY:-}"
       EREGION_QUEUE_KEYS: "${EREGION_QUEUE_KEYS:-}"
+      EREGION_OPERATOR_KEY: "${EREGION_OPERATOR_KEY:-}"
     volumes:
       - ${EREGION_RUNS:-./runs}/console/identity:/app/runs/console/identity:ro
       - ${EREGION_RUNS:-./runs}/identity:/app/runs/identity
