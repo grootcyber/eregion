@@ -13,6 +13,15 @@ from glorfindel.response.policy import _ERR_MAX, _first_line
 from glorfindel.response.state import _load_block_entries
 
 
+# Where a check notes each rule it read gone, by NSG, in its listing cache (INV3): never an NSG's key.
+_GONE = "rules_gone"
+
+
+def _note_gone(cache: dict, nsg_rg: str, nsg_name: str, names: list[str]) -> None:
+    """The rules of a pair a check read gone on this NSG — absent, or altered (INV3): for `rules_gone`."""
+    cache.setdefault(_GONE, set()).update(f"{nsg_rg}/{nsg_name}/{n}".lower() for n in names)
+
+
 def _ways(names: list[str]) -> str:
     """The way a perimeter pair no longer denies, by the names of its rules gone (I3W's review):
     « inbound » (its rule alone), « outbound » (its `-out` alone), both: "" — never half the pair
@@ -444,8 +453,10 @@ class VerifyBlockMixin:
         found = [by_name.get(n.lower()) for n in names]
         missing = [n for n, r in zip(names, found) if r is None]
         if missing:
+            _note_gone(cache, nsg_rg, nsg_name, missing)
             return "absent", missing
         altered = [n for n, r, d in zip(names, found, ("inbound", "outbound")) if not _deny_blocks(r, d, ip, ips)]
+        _note_gone(cache, nsg_rg, nsg_name, altered)
         return ("altered", altered) if altered else ("present", [])
 
     def _half_bypassed(self, cache: dict, p: dict, ip: str, ips: list[str] | None, port) -> list[dict]:
@@ -468,6 +479,19 @@ class VerifyBlockMixin:
 
     @staticmethod
     def _rules_seen(cache: dict, entry: dict) -> dict:
+        """`rules_seen` (`_rules_read`), and `rules_gone`: those of them this check read gone, on their own NSG —
+        absent, or there and no longer a deny of the IP for its NIC (`_block_pair_state`) — by NSG, never by name
+        (INV3, #1468). A merged entry names one rule on two NSGs (the subnet's, where the block moved, and its NIC's
+        own): said gone on one, the other's — intact at the card — turned since read « no worse » by the name, its
+        signature read there both times, in silence."""
+        out = VerifyBlockMixin._rules_read(cache, entry)
+        if out:
+            gone = cache.get(_GONE) or set()
+            out["rules_gone"] = sorted(k for k in out["rules_seen"] if k in gone)
+        return out
+
+    @staticmethod
+    def _rules_read(cache: dict, entry: dict) -> dict:
         """`rules_seen`: each rule the entry names, as this check read it — what it does (its
         signature), None when absent — from the listings already made, no read more; an NSG not
         listed, or unreadable, leaves its rules out. A drift card the operator acknowledged holds
