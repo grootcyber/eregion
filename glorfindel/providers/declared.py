@@ -26,6 +26,7 @@ VERIFIES = {
     "check_compute_access": "the reads of the VM and its disks a snapshot needs",
     "list_backup_items": "the vault's protected items",
     "vm_os": "the VM's operating system (a Windows VM keeps its open sessions)",
+    "vm_power": "the VM's power state (a VM without Heartbeat off, or blind)",
     "sweep_vm_rules": "the sweep of Glorfindel's rules on one VM",
     "remove_orphan_rule": "the removal of an orphan rule",
     "recent_changes": "who wrote the VM's network card lately",
@@ -98,6 +99,11 @@ class Verifications:
     def vm_os(self, resource_id: str) -> str:
         """"linux" or "windows", "" when the provider can't tell. Default: raises NotProvided."""
         raise NotProvided(not_done(self, "vm_os"))
+
+    def vm_power(self, resource_id: str) -> str:
+        """The VM's power state (`running`, `stopped`, `deallocated`…), '' when the provider says none (DET1).
+        Default: raises NotProvided — never « stopped », which would make a blind VM off."""
+        raise NotProvided(not_done(self, "vm_power"))
 
     def sweep_vm_rules(self, resource_id: str, dry_run: bool = False) -> dict:
         """Glorfindel's rules on one VM taken off (`dry_run`: listed only): {"deleted",

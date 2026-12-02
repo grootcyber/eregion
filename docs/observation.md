@@ -238,6 +238,8 @@ Une carte non jugée n'entre pas dans le taux. Un taux calculé sur trois cartes
 le rapport donne aussi les effectifs. Une carte passée (Skip, JUG6) est une carte non jugée : comptée
 dans `unjudged`, et dite à part, `skipped`.
 
+**La détection elle-même se mesure à part** (DET1, #1518) : le rapport compte les verdicts sur ce que Glorfindel a vu ; ce qu'il ne voit pas — une VM dont les journaux n'arrivent plus, une règle qui ne tourne plus — ne fait aucune carte. `glorfindel rules reliability --live` (`make imladris-detection`) dit, pour chaque VM visée et chaque règle, si elle lit, est nourrie et nomme la VM : [`docs/design/detection-fiable.md`](design/detection-fiable.md).
+
 ### Le seuil appris (CAL1, #1323)
 
 La porte de l'autonomie tire désormais son seuil de ces mêmes verdicts, action par action
