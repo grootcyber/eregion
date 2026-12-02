@@ -5677,7 +5677,9 @@ const ACTIONS = {
   snapshotAndClose(vm) { doSnapshot(vm); closeModal(); },
   approveRuleAndClose(pid, id) { doApproveRule(pid, id); closeModal(); },
   rejectRuleAndClose(pid, id) { doRejectRule(pid, id); closeModal(); },
-  approveActionAndClose(id, vm) { doApproveAction(id, vm); closeModal(); },
+  // APR1 (#1480): the window closed first — a block's approval opens its scope's choice in this same window,
+  // which closing after would shut at once: nothing deposited, nothing said.
+  approveActionAndClose(id, vm) { closeModal(); doApproveAction(id, vm); },
   approveScoped(escId, vm, scope, ip) { closeModal(); doApproveAction(escId, vm, ip ? { scope, ip } : { scope }); },
   capability(mode) { showCapabilityPopover(_event, mode); },
   // A mode is read from the page's own <select>: an element that only carries a value (an injected
