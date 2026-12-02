@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 
 from glorfindel.own_channel import json_of
 from glorfindel.providers.azure.graph import Unreadable
+from glorfindel.response.policy import identity_weight
 
 PLAN_VERSION = 1
 _GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -169,12 +170,15 @@ def _v(p: dict) -> str:
 def _item(what: str, *, verb: str = "", target: dict | None = None, params: list | None = None,
           command: str = "", before: str = "", side_effect: str = "", rollback: str = "",
           check: dict | None = None, optional: bool = False, by: str = "executor", why_human: str = "",
-          find: str = "", verifiable: bool = False, unchecked: str = "") -> dict:
+          find: str = "", verifiable: bool = False, unchecked: str = "", credential: str = "") -> dict:
     """`verifiable`: what Verify reads afterwards, even when its check could not be written (a
     parameter not read: then « unreadable », never « held »). `unchecked`: a step of the
-    remediation Graph cannot check, and why — counted in the verdict, always « unreadable »."""
+    remediation Graph cannot check, and why — counted in the verdict, always « unreadable ».
+    `weight` (IR1ca, §3.2): how a human approves the verb — `heavy` (the operator's key, the target's
+    name typed) or `light` (one click); `credential`, the type a removal is about."""
     params = params or []
     return {"verb": verb, "by": by if verb else "human", "why_human": why_human, "what": what,
+            "weight": identity_weight(verb, credential),
             "target": target or {}, "params": params, "command": command,
             "complete": bool(command) and all(p["read"] for p in params),
             "find": find, "before": before, "side_effect": side_effect, "rollback": rollback,
@@ -270,6 +274,7 @@ def _remove_credential(coll: str, oid_p: dict, key_p: dict, ctype: str, name, *,
             check=({"kind": "federated_gone", "id": oid_p["value"], "fic_id": fic["value"]}
                    if oid_p["read"] and fic["read"] else None),
             verifiable=True,
+            credential="federated",
             find=f"az ad app federated-credential list --id {oid}" if not fic["read"] else "")
     cert = ctype == "certificate"
     secret = ctype == "password"
@@ -292,6 +297,7 @@ def _remove_credential(coll: str, oid_p: dict, key_p: dict, ctype: str, name, *,
         check=({"kind": "credential_gone", "collection": coll, "id": oid_p["value"], "key_id": key_p["value"]}
                if oid_p["read"] and key_p["read"] else None),
         verifiable=True,
+        credential=ctype,
         find=f"az ad {cli} credential list --id {oid}" + (" --cert" if cert else "") if not key_p["read"] else "")
 
 

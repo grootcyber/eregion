@@ -33,6 +33,26 @@ IDENTITY_ACTIONS = frozenset({
     "entra_enable_user",
 })
 
+# IR1ca (§3.2, the decision of Q4, 05/11; §9.2, Q9.1, 02/12): how a human approves each verb — its weight.
+# Heavy or irreversible: on the operator's workstation, with the operator's key, the target's name typed
+# (the gesture IR1ch designs); light and reversible: one click in the console. A secret's removal is
+# heavy (it never comes back), a certificate's or a federated credential's light; a credential whose type
+# is not read, heavy.
+HEAVY, LIGHT = "heavy", "light"
+HEAVY_IDENTITY_ACTIONS = frozenset({"entra_disable_principal", "entra_disable_user"})
+
+
+def identity_weight(verb: str, credential: str = "") -> str:
+    """`heavy` or `light` for an identity verb (`credential`: the type a removal is about — `password`,
+    `certificate`, `federated`, or "" not read); "" for what is no identity verb."""
+    if verb not in IDENTITY_ACTIONS:
+        return ""
+    if verb in HEAVY_IDENTITY_ACTIONS:
+        return HEAVY
+    if verb == "entra_remove_credential":
+        return LIGHT if credential in ("certificate", "federated") else HEAVY
+    return LIGHT
+
 # Actions nécessitant validation humaine (destructives ou à impact large)
 HUMAN_APPROVAL_REQUIRED = {
     "delete_resource",
