@@ -4,8 +4,11 @@ actions.py, A1). Tests redirect both directories (conftest), through glorfindel.
 """
 from __future__ import annotations
 
+import collections
 import json
 import os
+import threading
+import time
 from pathlib import Path
 
 from glorfindel.response.ids import _same_id
@@ -140,9 +143,43 @@ def migrate_state_files() -> int:
     return changed
 
 
+# OWN2 (#1482): the states this process wrote, as written, and when — in memory only. The control plane's
+# exclusion (providers/azure/activity.py, `recorded`) reads them beside the states on disk: a block or an
+# isolation written and taken off between two of its passes was never seen there, and its rows, landed
+# minutes later under Glorfindel's identity, read as writes on rules it never placed (four critical cards on
+# Imladris, 02/12). Kept WRITTEN_KEEP_S at least, at most _WRITTEN_MAX notes (the oldest go first: a card
+# more, never one less); a restart forgets, as the exclusion's own memory does.
+WRITTEN_KEEP_S = 7200.0
+_WRITTEN_MAX = 1024
+_WRITTEN: collections.deque = collections.deque(maxlen=_WRITTEN_MAX)
+_WRITTEN_LOCK = threading.Lock()
+
+
+def _note_written(kind: str, payload) -> None:
+    """`kind`: "isolation" (a VM's state) or "blocks" (a VM's block entries). Noted before the file is
+    written: one the disk refused still names what is on Azure. Never in the way of the write."""
+    try:
+        text = json.dumps(payload)
+    except (TypeError, ValueError):
+        return
+    now = time.time()
+    with _WRITTEN_LOCK:
+        while _WRITTEN and now - _WRITTEN[0][0] >= WRITTEN_KEEP_S:
+            _WRITTEN.popleft()
+        _WRITTEN.append((now, kind, text))
+
+
+def written_states() -> list[tuple[float, str, object]]:
+    """(when, kind, what) of each state this process wrote and still notes (`_note_written`), oldest first."""
+    with _WRITTEN_LOCK:
+        notes = list(_WRITTEN)
+    return [(at, kind, json.loads(text)) for at, kind, text in notes]
+
+
 def _save_isolation_state(vm_ref: str, state: dict) -> None:
     rid = str(state.get("resource_id") or "")
     _set_aside_unreadable(rid or vm_ref)
+    _note_written("isolation", state)
     _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state)
 
 
@@ -379,6 +416,7 @@ def _save_block_state(
         # on 443 (L1P, #478). A partial one, held by its mark, only adds a port it knows.
         if threat_port is not None or not partial:
             prev["threat_port"] = threat_port
+    _note_written("blocks", entries)
     _write_state(_BLOCK_STATE_DIR, vm_name, resource_id, entries)
 
 
