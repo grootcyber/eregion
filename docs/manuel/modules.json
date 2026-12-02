@@ -1684,7 +1684,7 @@
    "id": "g-identite-geste-operateur",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The operator's gesture for a heavy identity verb: his Ed25519 key drawn once on the workstation, never on Imladris nor in a code session; a workstation command that reads the console's request over the pinned SSH, shows it, has the target's name typed in a terminal, signs the request's digest and that name under a domain of its own and deposits the approval beside the request; its check in the shared core: signature, pinned key, the request by its digest, freshness, nonce; mutants M9124-M9135 caught",
+   "nom": "The operator's gesture for a heavy identity verb: his Ed25519 key drawn once on the workstation, encrypted by a passphrase typed at each signature, never on Imladris nor in a code session; a workstation command that reads the console's request over the pinned SSH, shows it, has the target's name typed in a terminal, signs the request's digest and that name under a domain of its own and deposits the approval beside the request; its check in the shared core: signature, pinned key, the request by its digest, freshness, nonce; mutants M9124-M9135 and M9148-M9153 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

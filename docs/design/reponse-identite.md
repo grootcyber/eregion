@@ -20,8 +20,8 @@
 > l'opérateur. L'exécuteur, `identity`, une application native du tenant de test, dans un conteneur à
 > part sur Imladris ; la watch vérifie en lisant l'annuaire du tenant de test. Les huit réponses :
 > §9.10 ; chez un client : §9.11. IR1cb (#1492) fige les noms du tenant de test et tranche ses deux
-> réserves : §9.12. IR1ch (#1503) conçoit le geste de l'opérateur, et pose une question, la Q9.9 :
-> §9.13.
+> réserves : §9.12. IR1ch (#1503) conçoit le geste de l'opérateur ; sa question, la Q9.9, est tranchée
+> par Jonathan (la clé de l'opérateur chiffrée par une phrase de passe) : §9.13.
 >
 > **IDI1b écrit (#573, 05/11), rien appliqué** : l'hypothèse 13 est tranchée sur le fournisseur
 > verrouillé — `azuread` 3.10.0 ne sait créer ni une unité restreinte, ni un ensemble d'attributs, ni
@@ -976,8 +976,8 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
 > était recommandé. Ce qui reste ouvert est une
 > mesure, au banc (§9.9), ou un détail que son lot fixe, marqué « à figer dans … ». Un point restait à
 > concevoir dans son lot, comme Jonathan l'a dit : **la forme du geste de l'opérateur**. IR1ch l'a
-> conçue, et l'a écrite au §9.13 avec ce qu'il a écarté ; **il y reste une question pour Jonathan, la
-> Q9.9** : comment la clé de l'opérateur est gardée sur le poste. Les réponses, une
+> conçue, et l'a écrite au §9.13 avec ce qu'il a écarté ; sa question, la Q9.9 (la garde de la clé de
+> l'opérateur sur le poste), est tranchée par Jonathan le 02/12 : une phrase de passe. Les réponses, une
 > par une, et ce que chacune change : §9.10. Ce que tout cela devient chez un client : §9.11.
 >
 > **Règle de lecture**, celle du document. Ce qui est lu dans le code cite son fichier et sa ligne,
@@ -1635,9 +1635,9 @@ Les tests : `tests/unit/test_identity_tenant.py` (faux Graph, faux ARM) ; les mu
 ### 9.13 Le geste de l'opérateur : ce qu'IR1ch a retenu (#1503, 02/12)
 
 Jonathan a laissé la forme du geste à concevoir dans son lot (Q9.1). IR1ch part de celle du §3.2 (décision
-du Q4, 05/11) et la précise ; il code la clé, la vérification et la commande du poste. Un point est un
-choix de produit : la garde de la clé sur le poste. Il est posé à Jonathan, la Q9.9 ci-dessous ; ce qui est
-codé est l'option recommandée, et rien d'autre n'en dépend.
+du Q4, 05/11) et la précise ; il code la clé, la vérification et la commande du poste. Un point était un
+choix de produit, la garde de la clé sur le poste : **la Q9.9, tranchée par Jonathan le 02/12 — la clé est
+chiffrée par une phrase de passe** (ci-dessous).
 
 **La forme retenue**, en trois temps :
 1. **Un humain clique dans la console.** Elle dépose la demande signée par sa clé (IR1cd),
@@ -1646,92 +1646,120 @@ codé est l'option recommandée, et rien d'autre n'en dépend.
 2. **L'opérateur la tape sur son poste**, au clavier, ou depuis son téléphone par le terminal du poste
    (MOB1, [`docs/demarrer/mobile.md`](../demarrer/mobile.md)) : la clé ne quitte jamais le poste. La
    commande (`scripts/identity_act.py`), dans l'ordre, chaque étape arrêtant la suivante :
-   - elle refuse dans une session d'agent (`EREGION_AGENT_SESSION`, le worktree d'un lot), sur Imladris,
-     et sans terminal : un nom « tapé » par un tube n'est pas un nom tapé ;
-   - elle charge la clé de l'opérateur, sans jamais en tirer une : une clé tirée là signerait pour aucune
-     épingle ;
+   - elle refuse dans une session d'agent (`EREGION_AGENT_SESSION`, le worktree d'un lot), sur Imladris
+     (la marque de son déploiement dans le home courant ou dans un home de `/home`), et sans terminal : un
+     nom « tapé » par un tube n'est pas un nom tapé ;
+   - elle vérifie que la clé de l'opérateur est là, sans jamais en tirer une : une clé tirée là signerait
+     pour aucune épingle ;
    - elle lit la demande sur Imladris par le SSH épinglé (`HOST_SSH_FINGERPRINT`, `imladris-known`),
-     jamais à travers un lien, au plus 16 Kio, ses octets tels quels ;
-   - elle la montre champ par champ, avec son empreinte, chaque caractère qu'un terminal n'imprimerait
-     pas écrit par son code ; puis le nom de la cible, tapé, puis « [y/N] » ;
-   - elle signe **l'empreinte de la demande** (le sha256 des octets lus) **et le nom tapé**, sous le domaine
-     `eregion.identity-operator/1`, avec une vie de 5 minutes ;
-   - elle dépose l'approbation à côté de la demande, `runs/console/identity/<id>.operator.json` (écrite à
-     part, puis renommée ; 0600). `DRY_RUN=1` : tout, sauf le dépôt.
+     jamais à travers un lien, au plus 16 Kio (au-delà, refusée), ses octets tels quels ; elle la lit en
+     JSON strict (UTF-8, aucun champ deux fois, ni `NaN` ni `Infinity`) ;
+   - elle la montre champ par champ, avec son empreinte, **chaque nom et chaque valeur en entier** (une
+     valeur longue repliée sur plusieurs lignes, jamais coupée), chaque caractère qu'un terminal
+     n'imprimerait pas écrit par son code ; puis le nom de la cible, tapé, puis « [y/N] » ;
+   - elle demande **la phrase de passe** de la clé (`getpass`, sur le terminal), ouvre la clé, signe
+     **l'empreinte de la demande** (le sha256 des octets lus) **et le nom tapé**, sous le domaine
+     `eregion.identity-operator/1`, avec une vie de 5 minutes, et dit l'heure de la signature à l'horloge
+     du poste ;
+   - elle dépose l'approbation à côté de la demande, `runs/console/identity/<id>.operator.json` : écrite à
+     part (`set -C` : jamais par-dessus un fichier, ni à travers un lien), dans un répertoire qui n'est pas
+     un lien, puis renommée sur son nom (`mv -T` : jamais dans un répertoire de ce nom) ; 0600.
+     `DRY_RUN=1` : tout, sauf le dépôt.
 3. **`identity` la vérifie** (IR1cf, par `eregion_core/identity_operator.verify`), avec la clé qu'il épingle,
    jamais une clé lue dans `runs/` : la forme, la signature, la clé épinglée, la demande nommée par son
    `id` **et** par l'empreinte des octets qu'il a lus lui-même, la fraîcheur (5 minutes de vie au plus, une
    minute d'écart d'horloge entre les deux hôtes), le nonce réclamé dans son registre (`operator:<nonce>`).
-   Puis il compare le nom tapé au nom qu'il relit dans Graph : un autre nom, et rien ne part.
+   Puis il compare le nom tapé au nom qu'il relit dans Graph : un autre nom, et rien ne part. La
+   vérification ne dépend pas de la garde de la clé : une approbation est la même, que la clé soit chiffrée
+   ou non.
+
+**La Q9.9, tranchée (Jonathan, 02/12) : la clé de l'opérateur est chiffrée par une phrase de passe.**
+- *Pourquoi.* Les sessions de code (Claude Code, les agents des lots) tournent sous l'utilisateur de
+  l'opérateur, sur le même poste : un fichier 0600 de `~/.eregion/operator/` est à elles, et aucune règle ne
+  leur interdit ce chemin. **La garde de session est celle de la commande, pas celle de la clé** :
+  `EREGION_AGENT_SESSION`, le worktree d'un lot et le terminal arrêtent une erreur, pas une session qui
+  lirait le fichier et signerait sans passer par la commande. Chiffrée, la clé ne signe rien sans sa phrase,
+  que seul l'opérateur connaît et tape.
+- *Ce qui est codé* (`eregion_core/operator_key.py`) :
+  - la phrase est tapée dans le terminal de l'opérateur (`getpass`), **à chaque signature**, et **deux
+    fois** à `make operator-key` (deux phrases différentes : rien n'est tiré) ; jamais un argument, jamais
+    une variable d'environnement, jamais écrite, jamais dite dans une sortie ni un message d'erreur ;
+  - au moins 12 caractères ;
+  - le format : la clé privée d'OpenSSH chiffrée (aes256-ctr, la clé dérivée par bcrypt, 64 tours, un tiers
+    de seconde par signature), celui qu'écrit `ssh-keygen` ; `cryptography` le lit et l'écrit, **aucune
+    dépendance nouvelle**. Le PKCS#8 chiffré de `cryptography` a été écarté : sa dérivation (PBKDF2) n'a
+    pas de nombre de tours réglable par cette bibliothèque (mesuré : elle se dérive en deux millisecondes), une phrase
+    se casse donc vite hors ligne ;
+  - une clé non chiffrée est refusée au chargement, comme une clé lisible par d'autres ou à travers un lien ;
+    une mauvaise phrase n'ouvre rien, et la commande ne signe rien.
+- *Ce que la phrase ne borne pas.* Un poste compromis à la frappe (un enregistreur de touches) la prend
+  quand l'opérateur la tape. C'est la limite assumée ; la clé matérielle la lèverait (ci-dessous).
+- *Ce qui a été écarté, pour la Q9.9* :
+
+| Réponse | Pourquoi non |
+|---|---|
+| un fichier 0600, en clair (la recommandation du premier tour) | une session de code le lit et signe : la garde de la commande ne protège pas la clé |
+| une clé matérielle (FIDO2), branchée au poste | le geste demande un toucher : plus depuis le téléphone (MOB1) ; un autre format de signature dans le cœur (SSHSIG), un jour et demi de code. À reprendre si la phrase ne suffit plus |
+| la clé sur le téléphone | il faudrait une application qui signe : Eregion n'en a pas, et le téléphone n'est qu'un terminal du poste |
 
 **Les noms figés** :
 
 | Quoi | Le nom |
 |---|---|
 | la clé publique épinglée chez `identity` | `EREGION_OPERATOR_KEY=ed25519:<base64 de 32 octets>` |
-| la clé privée, sur le poste | `~/.eregion/operator/operator_ed25519` (32 octets bruts, 0600, son répertoire 0700 ; les règles de la clé de la watch, `watch_key.load_or_create`) |
-| tirer la clé, une fois | `make operator-key` (imprime la ligne d'épingle et l'empreinte ; une clé déjà là est relue, jamais retirée) |
+| la clé privée, sur le poste | `~/.eregion/operator/operator_ed25519` : clé privée d'OpenSSH chiffrée par la phrase de l'opérateur, 0600, son répertoire 0700, jamais à travers un lien, jamais sous `~/.glorfindel` ni `runs/` |
+| tirer la clé, une fois | `make operator-key` : la phrase deux fois, puis la ligne d'épingle et l'empreinte ; une clé déjà là : sa phrase une fois, son épingle, jamais tirée de nouveau |
 | le geste | `make identity-act REQUEST=<id> [DRY_RUN=1]` |
 | le domaine signé | `eregion.identity-operator/1` |
 | l'approbation | `runs/console/identity/<id>.operator.json` : `v`, `kind` (`operator_approval`), `id` (son nonce), `request` (`id`, `digest`), `typed`, `issued_at`, `expires_at`, `key`, `sig` |
 | les refus | `malformed`, `unsigned`, `no_key_pinned`, `unknown_key`, `bad_signature`, `other_request`, `not_yet_valid`, `too_long`, `expired`, `replayed`, `seen_store_unavailable` ; critiques (une carte, IR1cf) : `unsigned`, `unknown_key`, `bad_signature`, `other_request`, `replayed` |
 
+**Deux horloges.** Le poste signe l'heure, Imladris la juge. Un refus `expired` ou `not_yet_valid` nomme
+l'horloge du poste comme cause possible : celle de WSL dérive après une veille. Le geste qui la remet à
+l'heure : comparer `date -u` sur les deux hôtes, puis, dans WSL, `sudo hwclock -s` (ou `wsl --shutdown`
+depuis Windows) ; la commande dit l'heure de sa signature à l'horloge du poste.
+
 **Pourquoi l'empreinte, et non des champs recopiés.** Le format de la demande est celui d'IR1cd. L'empreinte
 lie tous ses champs, ceux qu'IR1cd ajoutera aussi : une console qui change un octet après le geste fait
-refuser l'approbation (`other_request`). Ce que l'opérateur a vu est exactement ce qui part.
+refuser l'approbation (`other_request`). Ce que l'opérateur a vu, en entier, est exactement ce qui part.
 
 **Pourquoi le nom n'est pas comparé sur le poste.** Le poste n'a que ce que la console a écrit : une
 console compromise y mettrait le nom qu'elle veut. La seule comparaison qui compte est celle d'`identity`,
 au nom qu'il relit dans Graph (§3.2). Si la demande d'IR1cd porte le nom de la cible, une comparaison
 locale pourra s'ajouter, pour échouer plus tôt, jamais à la place de celle d'`identity`.
 
-**Ce qui a été écarté, et pourquoi** :
+**Ce qui a été écarté, pour la forme du geste** :
 
 | Forme | Pourquoi non |
 |---|---|
 | Signer dans le navigateur (une clé WebCrypto dans la page de la console) | la console sert le code qui signe : compromise, elle signe ce qu'elle veut. C'est ce que la clé doit borner |
 | Un code à usage unique (TOT1) tapé dans la console | la console relaie le code : compromise, elle montre une demande et en soumet une autre ; et le secret du code vit sur Imladris, que root tient. Il reste l'idée du restore (TOT1, #685) |
-| Signer sur Imladris (un SSH, puis une commande là-bas) | la clé serait sur Imladris, et root la tiendrait (§9.3) : refusé en code (`imladris_refusal`) |
+| Signer sur Imladris (un SSH, puis une commande là-bas) | la clé serait sur Imladris, et root la tiendrait (§9.3) : refusé en code (`operator_key.imladris_refusal`) |
 | Une commande qui liste les demandes en attente, et en fait choisir une | l'opérateur approuverait une demande qu'il n'a pas cliquée ; `REQUEST=<id>` est exigé, la console le donne |
-| La clé SSH de l'opérateur (`ssh-keygen -Y sign`) | un autre format de signature (SSHSIG) à vérifier dans le cœur, quand les clés des services sont des Ed25519 bruts ; le gain ne vaut qu'avec une clé matérielle : la Q9.9 |
+| La clé SSH de l'opérateur et `ssh-keygen -Y sign` | un autre format de signature (SSHSIG) à vérifier dans le cœur, quand les clés des services sont des Ed25519 bruts ; la clé de l'opérateur prend le format de fichier d'OpenSSH, pas sa signature |
 | Un second humain (deux personnes) | Eregion a un opérateur ; chez un client, après la 1.0 |
 | `make imladris-identity-act` (la règle de nom d'IML1b) | c'est le geste de l'opérateur, pas une commande d'Imladris, comme `make bench-run` ; et un nom court se tape mieux depuis le téléphone |
 
-**La Q9.9, pour Jonathan : comment la clé de l'opérateur est-elle gardée sur le poste ?**
-- *Ce qu'on sait.* Seule, la clé n'ouvre rien : il faut aussi la proposition de la watch, la demande de la
-  console, et les gardes d'`identity` (§9.3, « Ce que chaque clé ouvre »). Elle borne une console
-  compromise, pas un poste compromis. Le poste tient déjà la session de la fenêtre A, le compte de la
-  fenêtre B et le PKCS#12 de l'injecteur (`~/eregion-secrets/`). Les clés des services sont des fichiers
-  0600. Le téléphone passe par le terminal du poste (MOB1) : ce qui s'y tape marche depuis lui, un toucher
-  physique sur le poste, non.
-- *Les réponses, la recommandée d'abord* :
-  1. **Un fichier 0600 sur le poste, comme les clés des services** (codé, recommandé pour la 1.0). Rien de
-     plus à taper ; marche depuis le téléphone. Une copie du fichier (une sauvegarde, un disque volé) suffit
-     à signer : assumé sur le tenant de test, où rien ne vaut.
-  2. **Le même fichier, chiffré par une phrase de passe**, demandée à chaque signature. Une copie du
-     fichier ne suffit plus ; un poste compromis (un enregistreur de frappe) la prend quand même. Une saisie
-     de plus ; marche depuis le téléphone. Un demi-jour de code. À proposer chez un client.
-  3. **Une clé matérielle (FIDO2), branchée au poste.** Une copie ne signe rien, un poste compromis ne peut
-     pas l'extraire. Le geste demande un toucher : **plus depuis le téléphone**. Un autre format de
-     signature dans le cœur (SSHSIG), un jour et demi de code.
-  4. **La clé sur le téléphone.** Il faudrait une application qui signe : Eregion n'en a pas, et le
-     téléphone n'est qu'un terminal du poste (MOB1). Écarté sauf décision contraire.
-- *Ce que fait chaque réponse.* 1 : rien à changer. 2 : la clé se chiffre (`scrypt`) au tirage, `make
-  identity-act` demande la phrase ; la vérification ne change pas. 3 : la clé et la vérification
-  changent de format ; le geste depuis le téléphone tombe. 4 : un lot d'application, hors de la 1.0.
+**Un point à trancher dans IR1cf : `too_long` critique ou non.** Une approbation valable plus de 5 minutes
+est refusée `too_long`, non critique, comme dans la file d'actions. Or la signature est vérifiée avant le
+temps : une approbation `too_long` porte la signature de la clé de l'opérateur. Elle ne vient donc que de la
+commande (qui n'en écrit pas), ou de qui tient la clé et sa phrase. IR1cf dit si ce refus fait une carte
+critique (`CRITICAL`), avec `identity` qui l'applique.
 
 **Ce qui reste à brancher, dans les lots voisins** :
 - **après IR1ci** (#1499) : `EREGION_OPERATOR_KEY` dans l'environnement d'`identity` (`docker-compose.yml`,
   entre guillemets), dans `IDENTITY_ENV` de `tests/unit/test_identity_place.py`, dans `host.env.example`
   et au §4 d'[`identites.md`](identites.md) ;
-- **IR1cd** : une demande d'identité nommée par un `id` de 32 hex, son fichier `<id>.json` ; une vie assez
-  longue pour le geste (les 120 s de la file d'actions ne laissent pas le temps d'ouvrir un terminal) ;
-  `waiting()` ignore `<id>.operator.json` (comme celui du restore, par son motif) ;
+- **IR1cd** : une demande d'identité nommée par un `id` de 32 hex, son fichier `<id>.json`, du JSON strict ;
+  une vie assez longue pour le geste (les 120 s de la file d'actions ne laissent pas le temps d'ouvrir un
+  terminal et de taper une phrase) ; `waiting()` ignore `<id>.operator.json` (comme celui du restore, par
+  son motif) ;
 - **IR1cf** : `identity` lit la demande une fois, vérifie l'approbation sur ces octets-là
   (`identity_operator.verify`), compare `typed` au nom relu dans Graph, attend tant qu'il n'y a pas
-  d'approbation (`operator_gesture_missing` à l'expiration de la demande), et fait une carte d'un refus
-  critique ;
+  d'approbation (`operator_gesture_missing` à l'expiration de la demande), fait une carte d'un refus
+  critique, et tranche `too_long` (ci-dessus) ;
 - **IR1ce** : la carte donne la commande exacte, `make identity-act REQUEST=<id>`.
 
-Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_identity_act.py` (un faux `ssh`) ; les
-mutants M9124–M9135 (`scripts/mutants/IR1ch.py`).
+Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_operator_key.py`,
+`tests/unit/test_identity_act.py` (un faux `ssh`) ; les mutants M9124–M9135 et M9148–M9153
+(`scripts/mutants/IR1ch.py`).

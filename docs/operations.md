@@ -1829,26 +1829,33 @@ sa clé, le nom de la cible tapé ([`design/reponse-identite.md`](design/reponse
 Le retour (réactiver) reste un clic.
 
 ```bash
-make operator-key                            # une fois, sur le poste : tire la clé, imprime sa ligne d'épingle
+make operator-key                            # une fois, sur le poste : la phrase deux fois, tire la clé, imprime son épingle
 make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la commande que la carte donne
 ```
 
-- **`operator-key`** tire la clé Ed25519 de l'opérateur dans `~/.eregion/operator/operator_ed25519`
-  (0600), ou relit celle qui est là, jamais retirée. Elle imprime `EREGION_OPERATOR_KEY=ed25519:…` et
-  son empreinte : cette ligne va dans le `host.env` d'Imladris (l'environnement d'`identity`), puis
-  `make imladris-push`. Refusée sur Imladris (la clé vit sur le poste : root sur Imladris la tiendrait)
-  et dans une session d'agent.
+- **`operator-key`** tire la clé Ed25519 de l'opérateur dans `~/.eregion/operator/operator_ed25519`,
+  **chiffrée par une phrase de passe** (Q9.9) : tapée deux fois dans le terminal, au moins 12 caractères,
+  jamais en argument ni en variable d'environnement. Une clé déjà là : sa phrase une fois, jamais retirée.
+  Elle imprime `EREGION_OPERATOR_KEY=ed25519:…` et son empreinte : cette ligne va dans le `host.env`
+  d'Imladris (l'environnement d'`identity`), puis `make imladris-push`. Refusée sur Imladris (la clé vit
+  sur le poste : root sur Imladris la tiendrait), dans une session d'agent et sans terminal. **Pourquoi la
+  phrase** : les sessions de code tournent sous l'utilisateur de l'opérateur et liraient un fichier en
+  clair ; le refus de session est la garde de la commande, pas celle de la clé.
 - **`identity-act`** (`scripts/identity_act.py`) : refusée dans une session d'agent, sur Imladris et
   sans terminal ; la clé chargée, jamais tirée ; la demande lue sur Imladris par le SSH épinglé
   (`HOST_SSH_FINGERPRINT`, comme `make bench-run`), jamais à travers un lien ; montrée champ par champ
-  avec son empreinte ; le nom de la cible tapé, puis « [y/N] » ; l'empreinte de la demande et le nom
-  signés ; l'approbation déposée à côté de la demande, `eregion/runs/console/identity/<id>.operator.json`
-  sur Imladris, valable 5 minutes. `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
+  avec son empreinte, chaque champ en entier ; le nom de la cible tapé, puis « [y/N] » ; la phrase de
+  passe, tapée ; l'empreinte de la demande et le nom signés ; l'approbation déposée à côté de la demande,
+  `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
   commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
 - **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
   (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la
   fraîcheur, le nonce —, puis compare le nom tapé au nom qu'il relit dans Graph. Une clé tirée de nouveau
   se réépingle (`unknown_key` sinon) ; une approbation périmée se refait (`expired`).
+- **L'horloge du poste.** Le poste signe l'heure, Imladris la juge (une minute d'écart admise). Un
+  `expired` ou un `not_yet_valid` à peine signé : comparer `date -u` sur le poste et sur Imladris ; dans WSL,
+  après une veille, `sudo hwclock -s` (ou `wsl --shutdown` depuis Windows) remet l'horloge à l'heure. La
+  commande dit l'heure de sa signature.
 
 ### Le principal Managed Service Identity (MID1, #981)
 

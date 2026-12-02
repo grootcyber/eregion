@@ -61,11 +61,13 @@ glorfindel/restore_executor.py  → FS1g (#1127) : l'exécuteur de restore, le s
                                    absent refuse tout ; jobs.start_restore sinon ; reçus signés dans runs/restore/ ;
                                    refuse de démarrer sans drapeau, sans paire, ou quand IMDS répond. Le dépôt de la
                                    console : eregion_console/restore_requests.py ; celui du bot : glorfindel/bot_restore.py
-eregion_core/identity_operator.py → IR1ch (#1503) : la clé de l'opérateur (draw, load : sur le poste, jamais sur
-                                   Imladris, ~/.eregion/operator/) et son approbation d'un verbe lourd d'identité —
+eregion_core/identity_operator.py → IR1ch (#1503) : l'approbation d'un verbe lourd d'identité par l'opérateur —
                                    sign (l'empreinte de la demande et le nom tapé, eregion.identity-operator/1), verify
                                    pour identity (clé épinglée EREGION_OPERATOR_KEY, la demande par son empreinte, la
-                                   fraîcheur, le nonce) ; <id>.operator.json à côté de la demande
+                                   fraîcheur, le nonce), loads_strict ; <id>.operator.json à côté de la demande
+eregion_core/operator_key.py    → IR1ch : la clé de l'opérateur (draw, load) — sur le poste, jamais sur Imladris,
+                                   ~/.eregion/operator/operator_ed25519, chiffrée par sa phrase de passe (Q9.9 : les
+                                   sessions de code liraient un fichier en clair), clé d'OpenSSH, bcrypt
 scripts/identity_act.py         → IR1ch : make operator-key (tirer la clé, imprimer son épingle), make identity-act
                                    REQUEST=<id> (lire la demande sur Imladris par le SSH épinglé, la montrer, le nom
                                    tapé, signer, déposer) ; refusé dans une session d'agent, sur Imladris, sans terminal
