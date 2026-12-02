@@ -357,3 +357,12 @@ def test_a_config_the_watch_refuses_measures_nothing(monkeypatch):
     monkeypatch.setattr(config, "load_glorfindel_config", refused)
     res = CliRunner().invoke(cli, ["rules", "reliability", "--rules", str(SHIPPED), "--json"])
     assert res.exit_code == 1 and json.loads(res.output)["load_error"].startswith("strict validation")
+
+
+def test_imladris_detection_runs_the_measure_live_in_the_watch_s_container():
+    """Jonathan's gesture (docs/design/detection-fiable.md, §4): the target runs the command read-only in
+    the watch's container, with --live, and refuses a VM name that is not one."""
+    text = (Path(det.__file__).resolve().parents[1] / "Makefile").read_text(encoding="utf-8")
+    recipe = text.split("\nimladris-detection: imladris-known\n", 1)[1].split("\n\n", 1)[0]
+    assert "docker exec eregion-watch glorfindel rules reliability --live" in recipe
+    assert '*[!A-Za-z0-9._-]*) echo "invalid VM name' in recipe

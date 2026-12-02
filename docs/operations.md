@@ -315,6 +315,16 @@ glorfindel rules check [--live] [--json]     # H2 : chaque règle chargée (base
                                              # abonnement, chemin de ressource, hôte ni adresse) ; les mots complets
                                              # sur stderr. Utile après un imladris-push :
                                              # docker exec eregion-watch glorfindel rules check --live
+glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # DET1 : la détection fiable
+                                             # sur les VM visées (critère 5 de la 1.0) : pour chaque VM de la
+                                             # découverte et chaque règle qui la concerne, la règle lit-elle
+                                             # (rule_status.json), est-elle nourrie (la fraîcheur de la watch ; avec
+                                             # --live, la dernière ligne de CETTE VM dans Perf et Syslog, une requête
+                                             # par table), nomme-t-elle la VM, sa dernière détection, l'âge de sa
+                                             # preuve. Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
+                                             # modèle. Sortie : 0 fiable, 3 inconnue seulement, 1 aveugle ou rien de
+                                             # mesuré. Sur Imladris : make imladris-detection [VM=…] [JSON=1]
+                                             # (docs/design/detection-fiable.md)
 glorfindel config migrate [--to assets|autonomy] [--path P] [--yes]  # PRI2a : glorfindel-config.yaml de
                                              # l'ancien format (autonomy:) vers assets:, à valeurs égales (classe
                                              # neutre, sinon rien n'est écrit) ; le changement montré, puis écrit sous

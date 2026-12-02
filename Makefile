@@ -170,7 +170,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-cd-install imladris-cd-check imladris-cd-enable imladris-cd-disable \
 	imladris-cd-status imladris-cd-retry imladris-cd-rollback imladris-cd-uninstall \
 	imladris-probe-check imladris-probe-enable imladris-probe-disable imladris-probe-run \
-	imladris-env imladris-report imladris-url imladris-status imladris-pull \
+	imladris-env imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
 	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
@@ -297,6 +297,7 @@ help:
 	@echo "  make imladris-push [HUMAN_ONLY=1]            host.env + config sur la VM (modes d'Imladris gardés ; HUMAN_ONLY=1 : tout en human_only)"
 	@echo "  make imladris-client-rules [CLIENT_RULES=]   Règles du banc fondues dans la couche du client d'Imladris (WL1), la watch redémarre"
 	@echo "  make imladris-report [SINCE=7d]              Rapport d'observation"
+	@echo "  make imladris-detection [VM=nom]             Reliable detection on the targeted VMs (DET1): each VM, each rule"
 	@echo "  make imladris-pull                           Copie locale des verdicts et de la mémoire (chaque semaine)"
 	@echo "  make imladris-model MODEL=…                  Changer le modèle qui décide (ou MODEL=default)"
 	@echo "  make celebrimbor-workload                    Charge de bree (site + routine d'admin)"
@@ -1463,6 +1464,13 @@ imladris-model: imladris-known
 
 imladris-report: imladris-known
 	@$(HOST_SSH) 'docker exec eregion-watch glorfindel report --since $(or $(SINCE),7d)'
+
+# DET1 (#1518) : la détection fiable sur les VM visées, mesurée sur Imladris en lecture seule — les fichiers
+# de la watch, et une lecture de Log Analytics par table qu'une VM envoie elle-même (--live) ; aucun modèle.
+# VM=<nom> : cette VM seule ; JSON=1 : en JSON. Code de sortie : 0 fiable, 3 inconnu, 1 aveugle ou rien mesuré.
+imladris-detection: imladris-known
+	@case "$(VM)" in *[!A-Za-z0-9._-]*) echo "invalid VM name: $(VM)"; exit 1;; esac
+	@$(HOST_SSH) 'docker exec eregion-watch glorfindel rules reliability --live$(if $(VM), --vm $(VM))$(if $(JSON), --json)'
 
 # IA0 (#167) : le rapport d'une campagne lancée depuis Orodruin, écrit par la watch de la VM.
 imladris-campaign-report: imladris-known
