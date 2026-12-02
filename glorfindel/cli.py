@@ -2553,3 +2553,5 @@ from glorfindel.gate_cli import exception_group as _exception_group  # noqa: E40
 cli.add_command(_exception_group)
 from glorfindel.status_cmd import status as _status  # noqa: E402 — DJA1: `glorfindel status`, the breaker of the actions
 cli.add_command(_status)
+from glorfindel.detection_reliability_cli import reliability as _reliability  # noqa: E402 — DET1: `glorfindel rules reliability`
+rules_cmd.add_command(_reliability)
