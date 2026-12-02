@@ -1520,6 +1520,14 @@ Les huit questions du découpage du 01/12, et le nom. Le récapitulatif de Jonat
 | Q9.7, la vérification au banc | **la watch lit l'annuaire du tenant de test** (option 2) — et non le reçu suivi du journal recommandé. Une application « lecteur de la watch » (`Application.Read.All`), sa clé sur Imladris, un lecteur de l'annuaire à deux tenants | un second pont, en lecture (§9.3) ; un lot de plus, IR1cg, et un fichier de plus dans IR1cc ; en échange, la vérification est celle d'un client, prouvée dès le banc, et le plan d'une carte de test lit vraiment Graph |
 | Q9.8, la ligne de coupe | **aucune**. « Les releases sortent quand elles sont prêtes » : la 1.0 avant le 31/12 si elle est prête, en janvier sinon. Le verbe entre complet, IR1d compris | le §9.8 ; la ROADMAP |
 
+**Ce que tient la liste du tenant de test (IR1ca, relecture du 02/12).** `never_target` nomme une
+identité par l'`id` d'objet de son application, son client id ou l'`id` d'objet de son principal.
+`EREGION_DIR_TENANT_NEVER_TARGET` tient donc, pour `identity`, le lecteur de la watch et l'injecteur,
+**les trois** ; pour le compte de la fenêtre B, son `id` d'objet. Le plan ne laisse une désactivation
+à l'exécuteur que si les trois sont lus pour la cible et qu'aucun n'est listé ; un seul non lu, c'est
+une étape de l'humain, sa raison dite. Et, sur le tenant de test, l'exécuteur n'a que les verbes d'un
+principal (`entra_disable_principal`, `entra_enable_principal`).
+
 ### 9.11 Chez un client
 
 Le banc a deux tenants ; un client n'en a qu'un. Ce qui change :

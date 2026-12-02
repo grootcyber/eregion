@@ -1833,6 +1833,7 @@ class RulePoller:
         exercise: Callable[[], "tuple[own_channel.Channel | None, str]"] | None = None,
     ) -> None:
         RulePoller._live.add(self)
+        dedicated.remember(rules)       # IR1ca: each rule's tenant, for Verify on a card written before IR1ca
         # SLF1 (#929): the watch's own return channel, set aside from the exfiltration rule —
         # read at each pass (glorfindel/own_channel.py); the one `glorfindel watch` registers.
         self._channel = channel or own_channel.current

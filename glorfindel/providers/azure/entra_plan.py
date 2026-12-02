@@ -226,6 +226,13 @@ def _hold(i: dict, why: str) -> None:
              else f"{why}; {i['why_human']}")
 
 
+def _said_weights(items: list[dict]) -> list[dict]:
+    """IR1ca: each item's weight, in words, kept on it for every rendering (`_weight`)."""
+    for i in items:
+        i["weight_said"] = _weight(i)
+    return items
+
+
 def _ordered(items: list[dict]) -> list[dict]:
     """The executor's verbs first, in their order, then the steps for a human; numbered."""
     out = [i for i in items if i["by"] == "executor"] + [i for i in items if i["by"] != "executor"]
@@ -258,6 +265,8 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
         items = _signin_items(row, reads)
     else:
         note = "a finding of another kind: no plan written by the code, check in Entra ID's logs"
+    if tenant:      # IR1ca: on the test tenant, a principal's verbs alone, each fully read (§9.2, §3.5)
+        entra_tenant.confine(items)
     said: list[str] = []
     items, defense = _defend(row, kind, items, protected, said)
     subject = _subject(row, kind)
@@ -300,7 +309,9 @@ def build(row: dict, reader=None, *, protected=None, now: datetime | None = None
         "confirm": ("Check first with the author or the owner that it is not intended"
                     + (f" (CorrelationId {corr})" if corr else "") + ": legitimate (a known pipeline), "
                     "exclude it in the client's layer, and remove nothing."),
-        "items": _ordered(items), "note": note,
+        "items": _said_weights(_ordered(items)), "note": note,
+        # IR1ca: where every command of a test tenant's plan is typed — said by every rendering
+        "window": entra_tenant.WINDOW_B + "." if tenant else "",
     }
 
 
@@ -317,13 +328,15 @@ def _plain(text) -> str:
 
 
 def _weight(i: dict) -> str:
-    """IR1ca (§3.2): how a human approves an executor's verb — said for the executor's only."""
-    if i.get("by") != "executor" or not i.get("weight"):
+    """IR1ca (§3.2): how a human will approve the verb once the identity executor exists — said for an
+    executor's verb only, or one that waits only for its ids to be read (`entra_tenant.UNJUDGED`). Kept on
+    the item (`weight_said`): the steps' text, the console and Discord say the same words."""
+    if not i.get("weight") or not (i.get("by") == "executor" or i.get("why_human") == entra_tenant.UNJUDGED):
         return ""
     if i["weight"] == "heavy":
-        return (". Weight: heavy — approved on the operator's workstation, with the operator's key, the "
-                "target's name typed (IR1ch)")
-    return ". Weight: light — one click in the console"
+        return ("Weight: heavy — once the identity executor exists (IR1c), approved on the operator's "
+                "workstation, with the operator's key, the target's name typed (IR1ch)")
+    return "Weight: light — once the identity executor exists (IR1c), one click in the console"
 
 
 def steps_text(plan: dict) -> list[str]:
@@ -332,11 +345,11 @@ def steps_text(plan: dict) -> list[str]:
     IR1ca): a name never closes nor opens a command, nor starts a line of its own."""
     lines = [_plain(plan.get("confirm"))] + [_plain(x) for x in plan.get("protected") or []]
     if plan.get("tenant"):
-        lines.append(entra_tenant.WINDOW_B + ".")
+        lines.append(_plain(plan.get("window")) or entra_tenant.WINDOW_B + ".")
     for i in plan.get("items") or []:
         tag = f"[{_plain(i['verb'])}] " if i.get("verb") else ""
         cmd = f": `{_plain(i['command'])}`" if i.get("command") else ""
-        line = f"{_plain(i['n'])}. {tag}{_plain(i['what'])}{cmd}{_weight(i)}"
+        line = f"{_plain(i['n'])}. {tag}{_plain(i['what'])}{cmd}{'. ' + _plain(i['weight_said']) if i.get('weight_said') else ''}"
         unread = [p for p in i.get("params") or [] if not p.get("read")]
         if unread:
             line += ". Not read: " + "; ".join(
@@ -345,8 +358,8 @@ def steps_text(plan: dict) -> list[str]:
                 for p in unread)
         if i.get("protected"):
             line += f". By hand: {_plain(i['protected'])}"
-        elif i.get("why_human") == entra_tenant.REMOVE_BY_HAND:
-            line += f". By hand: {entra_tenant.REMOVE_BY_HAND}"
+        elif i.get("why_human") in entra_tenant.SAID:
+            line += f". By hand: {i['why_human']}"
         if i.get("find"):
             line += f". To find it: `{_plain(i['find'])}`"
         if i.get("before"):

@@ -1671,7 +1671,7 @@
    "id": "g-identite-carte-tenant-test",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "A card of the test tenant says its tenant; its plan never reads the real tenant's Graph, nor does its Verify, and proposes the principal's disabling, heavy, the credential's removal left to a human; the test tenant's never_target read beside the real one; a name never draws a command in the steps; mutants M9068-M9079 caught",
+   "nom": "A card of the test tenant says its tenant; its plan never reads the real tenant's Graph, nor does its Verify, and proposes the principal's disabling, heavy, the credential's removal left to a human; the test tenant's never_target read beside the real one; window B and the weight said in the steps, Discord and the console; a name never draws a command in the steps; mutants M9068-M9079, M9120-M9123 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [

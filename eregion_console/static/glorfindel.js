@@ -4969,7 +4969,7 @@ function _planItem(i) {
   return `<div style="padding:3px 0 3px 8px;border-left:1px solid var(--border);margin:4px 0">
       <div style="font-size:11px">${Number(i.n)}. ${verb}${_attr(i.what)}${i.optional ? ' <span style="color:var(--dim)">(if the author is not expected)</span>' : ''}</div>
       ${i.why_human ? `<div style="color:var(--dim);font-size:10px;padding-left:10px">${_attr(i.why_human)}</div>` : ''}
-      ${_planLine('command', i.command, true)}${unread}
+      ${_planLine('command', i.command, true)}${unread}${_planLine('approval', i.weight_said, false)}
       ${_planLine('to find it', i.find, true)}${_planLine('before', i.before, true)}
       ${_planLine('side effect', i.side_effect, false)}${_planLine('way back', i.rollback, false)}
     </div>`;
@@ -5008,6 +5008,7 @@ function _identityPlan(e) {
         <span style="color:var(--dim);font-size:10px">written by the code, never the model · no executor before IR1c: every item by hand, with your account</span>
         ${canCheck ? `<button class="action" style="margin-left:auto" ${_on('click', 'verifyIdentity', e.id)}>🔎 Verify</button>` : ''}
       </div>
+      ${plan.window ? `<div style="color:var(--red);font-size:10px;font-weight:700;margin:4px 0">⚠ ${_attr(plan.window)}</div>` : ''}
       ${graph.read ? '' : `<div style="color:var(--yellow);font-size:10px">Graph not read: ${_attr(graph.why || '')} — each parameter not read is marked, never invented</div>`}
       <div style="color:var(--text);font-size:10px;margin:4px 0">${_attr(plan.confirm || '')}</div>
       ${said}

@@ -5,7 +5,9 @@ watch's Graph (a 404 there reads a disabling « held »). The verb: M9072 keeps 
 removal by the executor); M9073 leaves that removal the executor's; M9074 makes the principal's disabling light. The
 test tenant's never_target: M9075 accepts it named nowhere; M9076 drops its ids; M9077 judges a principal without its
 application's ids. M9078 lets a name draw a command in the steps' text (§6); M9079 takes another application's
-principal for the target's. Measured by tests/unit/test_dir_tenant_card.py."""
+principal for the target's. From the reviews (tour 1): M9120 lets a disabling whose ids are not all read stay the
+executor's; M9121 keeps the real tenant's other verbs on the test tenant; M9122 checks a card written before IR1ca
+on the watch's Graph; M9123 drops the application's ids from IR1f's check-first alone. Measured by tests/unit/test_dir_tenant_card.py."""
 _T = "tests/unit/test_dir_tenant_card.py"
 
 MUTANTS = [
@@ -25,8 +27,8 @@ MUTANTS = [
     ("M9071", "Verify checks a card of the test tenant on the watch's Graph: its 404 reads the disabling « held » "
               "(IR1ca)",
      "glorfindel/identity_checks.py",
-     'graph.reader_for(plan["tenant"]) if plan.get("tenant") else reader,',
-     "reader,"),
+     '    return reader if tenant == "" else graph.reader_for(tenant)\n',
+     "    return reader\n"),
     ("M9072", "a credential added on the test tenant keeps the real tenant's plan: its removal by the executor, no "
               "disabling (IR1ca)",
      "glorfindel/providers/azure/entra_plan.py",
@@ -62,6 +64,27 @@ MUTANTS = [
      "glorfindel/providers/azure/entra_tenant.py",
      '    if not isinstance(sp, dict) or guid(sp.get("appId")) != app_id or not guid(sp.get("id")):\n',
      '    if not isinstance(sp, dict) or not guid(sp.get("id")):\n'),
+    ("M9120", "a disabling whose ids are not all read stays the executor's: an identity never_target lists by its "
+              "client id has its principal disabled (IR1ca, review 1)",
+     "glorfindel/providers/azure/entra_tenant.py",
+     '        elif not (t.get("id") and t.get("application") and t.get("app_id")):\n',
+     "        elif False:\n"),
+    ("M9121", "on the test tenant, the executor keeps the real tenant's other verbs: a sign-in's credential "
+              "removed by it (IR1ca, review 1)",
+     "glorfindel/providers/azure/entra_tenant.py",
+     '        if i["verb"] not in EXECUTOR_VERBS:\n',
+     "        if False:\n"),
+    ("M9122", "a card written before IR1ca, its plan saying no tenant, is checked on the watch's Graph — a card "
+              "of the test tenant kept across the upgrade included (IR1ca, Codex's review)",
+     "glorfindel/identity_checks.py",
+     '    tenant = plan["tenant"] if "tenant" in plan else tenant_of_rule(card.get("rule_name"))\n',
+     '    tenant = plan.get("tenant", "")\n'),
+    ("M9123", "the plan's check-first of IR1f judges a disabling on its principal's id alone: an application "
+              "never_target lists by its object id or client id loses it — the disabling a default human's step "
+              "(IR1ca, Codex's review)",
+     "glorfindel/providers/azure/entra_plan.py",
+     '    return i["verb"] in _CUTS and any(listed(x) for x in [i["target"].get("id", "")] + _application_ids(i))\n',
+     '    return i["verb"] in _CUTS and any(listed(x) for x in [i["target"].get("id", "")])\n'),
 ]
 TESTS = {
     "M9068": f"{_T}::test_its_plan_never_reads_the_real_tenants_graph "
@@ -69,7 +92,8 @@ TESTS = {
     "M9069": f"{_T}::test_its_plan_never_reads_the_real_tenants_graph",
     "M9070": f"{_T}::test_a_card_of_the_dedicated_tenant_says_its_tenant "
              f"{_T}::test_the_tenant_of_a_rule_is_its_dedicated_backend_and_nothing_else",
-    "M9071": f"{_T}::test_verify_never_checks_a_card_of_the_test_tenant_on_the_watchs_graph",
+    "M9071": f"{_T}::test_verify_never_checks_a_card_of_the_test_tenant_on_the_watchs_graph "
+             f"{_T}::test_verify_reads_the_watchs_graph_for_its_own_cards_only_a_mixed_lot",
     "M9072": f"{_T}::test_a_credential_added_on_the_test_tenant_disables_its_principal_heavy",
     "M9073": f"{_T}::test_a_credential_added_on_the_test_tenant_disables_its_principal_heavy",
     "M9074": f"{_T}::test_a_credential_added_on_the_test_tenant_disables_its_principal_heavy "
@@ -81,4 +105,8 @@ TESTS = {
              f"{_T}::test_the_real_tenants_list_still_holds_on_the_test_tenant",
     "M9078": f"{_T}::test_a_name_never_draws_a_command_nor_a_line_in_the_steps",
     "M9079": f"{_T}::test_another_applications_principal_is_never_taken",
+    "M9120": f"{_T}::test_a_listed_identity_is_never_disabled_by_the_executor_whatever_is_read",
+    "M9121": f"{_T}::test_on_the_test_tenant_no_other_verb_is_the_executors",
+    "M9122": f"{_T}::test_verify_reads_the_watchs_graph_for_its_own_cards_only_a_mixed_lot",
+    "M9123": f"{_T}::test_a_listed_identity_is_never_disabled_by_the_executor_whatever_is_read",
 }

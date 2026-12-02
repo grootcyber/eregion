@@ -170,11 +170,15 @@ def test_its_plan_never_reads_the_real_tenants_graph(tmp_path, monkeypatch, real
     assert plan["tenant"] == "dir_tenant" and plan["graph"]["read"] is False
     assert "(dir_tenant) not read" in plan["graph"]["why"] and "IR1cg" in plan["graph"]["why"]
     first = plan["items"][0]
-    assert (first["verb"], first["by"], first["weight"]) == ("entra_disable_principal", "executor", "heavy")
+    # the verb proposed, its weight said; a human's while its ids are not read (never_target cannot judge it)
+    assert (first["verb"], first["by"], first["weight"]) == ("entra_disable_principal", "human", "heavy")
+    assert first["why_human"] == entra_tenant.UNJUDGED
     assert first["complete"] is False and first["params"][0]["read"] is False
     assert first["command"] == "az ad sp update --id <service-principal-id> --set accountEnabled=false"
     text = " ".join(d["suggested_steps"])
     assert "Graph not read" in text and "never made up" in text and "window B" in text
+    assert "Weight: heavy — once the identity executor exists (IR1c)" in text
+    assert f"By hand: {entra_tenant.UNJUDGED}" in text
 
 
 @pytest.mark.parametrize("tenant", ["dir_tenant", "another", "x`; rm -rf /", " "])
@@ -213,6 +217,95 @@ def test_verify_never_checks_a_card_of_the_test_tenant_on_the_watchs_graph(monke
     (out,) = run_requested(real_graph)
     assert real_graph.calls == []
     assert out["verdict"] == "unreadable" and "IR1cg" in out["items"][0]["why"]
+
+
+HOME_APP = "00000000-0000-0000-0000-0000000000d7"     # an application of the real tenant
+
+
+def _pending_card(plan, rule, n):
+    """A card as the watch keeps it, Verify asked — its plan as given (a card written before IR1ca: no
+    `tenant`)."""
+    from glorfindel import agent, escalations
+    state = {"signal": {"signal_id": f"s-{n}", "resource_id": f"entra:application:{n}", "severity": "high",
+                        "ttp": "T1098.001", "context": {"plane": "identity", "rule_name": rule}},
+             "escalate": True, "escalation_reason": f"r{n}", "action": "", "identity_plan": plan,
+             "suggested_steps": [], "dry_run": False, "outcome": None, "held_by": "identity"}
+    agent.escalate_to_human(state)
+    card = next(c for c in escalations.pending() if c["signal_id"] == f"s-{n}")
+    escalations.request_identity_check(card["id"])
+    return card["id"]
+
+
+def _legacy(plan):
+    plan = dict(plan)
+    plan.pop("tenant")
+    return plan
+
+
+def test_verify_reads_the_watchs_graph_for_its_own_cards_only_a_mixed_lot(monkeypatch, real_graph):
+    """Cards kept across the upgrade (Codex's review): a card of the watch's own tenant, said or written
+    before IR1ca, is checked on its Graph; one of the test tenant, said or found by its rule — and one whose
+    rule the watch no longer polls — never: the real reader sees no id of theirs."""
+    from glorfindel import dedicated_backends as dedicated
+    from glorfindel.identity_checks import LEGACY_UNKNOWN, run_requested
+    monkeypatch.setattr(dedicated, "_TENANTS", {"entra-credential-added": "",
+                                                "entra-credential-added-dir-tenant": "dir_tenant"})
+    home = _plan(_row(TargetId=HOME_APP), None, tenant="")
+    test = _plan(reader=_test_graph())
+    ids = {_pending_card(home, "entra-credential-added", 1): "home",
+           _pending_card(_legacy(home), "entra-credential-added", 2): "home, legacy",
+           _pending_card(test, "entra-credential-added-dir-tenant", 3): "test",
+           _pending_card(_legacy(test), "entra-credential-added-dir-tenant", 4): "test, legacy",
+           _pending_card(_legacy(test), "a-rule-no-longer-polled", 5): "unknown, legacy"}
+    out = {ids[r["id"]]: r for r in run_requested(real_graph)}
+    assert len(out) == 5
+    read = [path for _, path, _ in real_graph.calls]
+    assert len(read) == 2 and all(HOME_APP in p for p in read), read      # the two cards of the real tenant
+    assert not any(SP in p or APP in p for p in read)
+    for name in ("test", "test, legacy"):
+        assert out[name]["verdict"] == "unreadable" and "IR1cg" in out[name]["items"][0]["why"]
+    assert LEGACY_UNKNOWN in out["unknown, legacy"]["items"][0]["why"]
+
+
+def test_the_poller_remembers_each_rules_tenant(tmp_path, monkeypatch):
+    from glorfindel import dedicated_backends as dedicated
+    monkeypatch.setattr(dedicated, "_TENANTS", {})
+    rule, _ = _signal(tmp_path, monkeypatch, "entra-credential-added-dir-tenant")
+    assert dedicated.tenant_of_rule(rule.name) == "dir_tenant" and dedicated.tenant_of_rule("other") is None
+
+
+# ── the console and Discord say window B and the weight (Codex's review) ──────────────────────────
+
+def _rendered_plan():
+    """A plan of the test tenant with a command to find a parameter and one to clean up."""
+    plan = _plan(reader=graph.reader_for("dir_tenant"))
+    disable, remove = plan["items"][0], plan["items"][1]
+    assert disable["find"] and remove["command"]
+    return plan
+
+
+def test_discord_says_window_b_first_and_the_weight():
+    from glorfindel import bot
+    fields = bot._plan_fields(_rendered_plan())
+    (title, value, _), rest = fields[0], fields[1:]
+    assert title == "Protected identity" and value.startswith("• The test tenant")     # window B's author listed
+    assert "window B" in value and "never in window A" in value
+    assert bot._said_title({"window": "w"}) == "The test tenant"
+    assert bot._said_title({"window": "w", "defense": "listed"}) == "Protected identity"
+    steps = "\n".join(v for _, v, _ in rest)
+    assert "Weight: heavy" in steps and "once the identity executor exists" in steps
+    assert "to find it" in steps
+
+
+def test_the_console_says_window_b_and_the_weight():
+    js = (ROOT / "eregion_console/static/glorfindel.js").read_text(encoding="utf-8")
+    body = js.split("function _identityPlan(e) {")[1].split("\nfunction ")[0]
+    assert "plan.window ? " in body and "_attr(plan.window)" in body
+    item = js.split("function _planItem(i) {")[1].split("\nfunction ")[0]
+    assert "_planLine('approval', i.weight_said, false)" in item
+    plan = _rendered_plan()
+    assert plan["window"] == entra_tenant.WINDOW_B + "."
+    assert plan["items"][0]["weight_said"].startswith("Weight: heavy — once the identity executor exists")
 
 
 # ── the verb: the principal disabled, heavy; the credential removed by hand ───────────────────────
@@ -292,8 +385,65 @@ def test_a_credential_added_to_a_principal_disables_that_principal():
     plan = _plan(_row(TargetId=SP, TargetType="ServicePrincipal"), _test_graph())
     disable = plan["items"][0]
     assert (disable["verb"], disable["target"]["id"], disable["by"]) == ("entra_disable_principal", SP, "executor")
-    assert disable["target"]["application"] == "" and disable["complete"]
+    assert (disable["target"]["application"], disable["target"]["app_id"]) == (APP, APP_ID) and disable["complete"]
     assert plan["items"][1]["by"] == "human" and plan["items"][1]["verb"] == "entra_remove_credential"
+
+
+# ── never_target judges a disabling only on ids all read (review 1, finding 1) ────────────────────
+
+@pytest.mark.parametrize("graph_read", [True, False], ids=["graph", "no_graph"])
+@pytest.mark.parametrize("listed", [APP, APP_ID, SP], ids=["app_object_id", "client_id", "principal_id"])
+@pytest.mark.parametrize("target", ["Application", "ServicePrincipal"])
+def test_a_listed_identity_is_never_disabled_by_the_executor_whatever_is_read(target, listed, graph_read):
+    """identity, the watch's reader, the injector: listed by any of their ids, whatever object the credential
+    was added to, Graph read or not — their principal is never the executor's to disable, its reason said."""
+    row = _row(TargetId=SP, TargetType="ServicePrincipal") if target == "ServicePrincipal" else _row()
+    plan = _plan(row, _test_graph() if graph_read else graph.reader_for("dir_tenant"),
+                 env=_env(**{TENANT_ENV: f"{AUTHOR},{listed}"}))
+    disable = next(i for i in plan["items"] if i["verb"] == "entra_disable_principal")
+    assert disable["by"] == "human"
+    if graph_read:
+        assert "never targeted" in disable["protected"]
+        # IR1f's plan for an identity of the defense: what to check first, then every step conditional
+        assert plan["defense"] == "listed" and plan["items"][0]["what"].startswith("Check with the operator")
+        assert disable["optional"] is True and disable["what"].startswith("If it is not the operator's gesture")
+    else:
+        assert entra_tenant.UNJUDGED in disable["why_human"] or "never targeted" in disable.get("protected", "")
+
+
+@pytest.mark.parametrize("target", ["Application", "ServicePrincipal"])
+def test_with_every_id_read_and_none_listed_the_disabling_is_the_executors(target):
+    row = _row(TargetId=SP, TargetType="ServicePrincipal") if target == "ServicePrincipal" else _row()
+    t = _plan(row, _test_graph())["items"][0]
+    assert t["by"] == "executor" and (t["target"]["id"], t["target"]["application"], t["target"]["app_id"]) \
+        == (SP, APP, APP_ID)
+
+
+def test_a_principals_application_not_read_leaves_the_disabling_to_a_human():
+    g = _test_graph()
+    g.apps.clear()                       # the principal read, its application not
+    disable = _plan(_row(TargetId=SP, TargetType="ServicePrincipal"), g)["items"][0]
+    assert disable["target"]["id"] == SP and disable["target"]["application"] == ""
+    assert (disable["by"], disable["why_human"]) == ("human", entra_tenant.UNJUDGED)
+
+
+# ── on the test tenant, a principal's verbs alone (review 1, finding 2) ───────────────────────────
+
+def test_on_the_test_tenant_no_other_verb_is_the_executors():
+    """A sign-in whose credential the row names: on the real tenant its removal is the executor's (CRD1); on
+    the test tenant a human's — the executor's verbs there are a principal's disabling and its way back."""
+    from glorfindel.providers.azure import entra_items
+    signin = _row(EntraKind="signin", EntraOperation="Service principal sign-in", ActorName="sp-ci", ActorId=SP,
+                  ActorAppId=APP_ID, TargetName="", TargetId="",
+                  **{entra_items.USED_CREDENTIALS: [KEY], entra_items.FEDERATED_SIGNINS: 0})
+    real = _plan(signin, _test_graph(), tenant="")
+    assert [(i["verb"], i["by"]) for i in real["items"] if i["verb"]] == [("entra_remove_credential", "executor")]
+    test = _plan(signin, _test_graph())
+    (remove,) = [i for i in test["items"] if i["verb"]]
+    assert (remove["verb"], remove["by"], remove["why_human"]) == \
+        ("entra_remove_credential", "human", entra_tenant.ONLY_PRINCIPAL)
+    assert any(f"By hand: {entra_tenant.ONLY_PRINCIPAL}" in s for s in entra_plan.steps_text(test))
+    assert not any(i["by"] == "executor" for i in test["items"])
 
 
 def test_the_weights_of_the_verbs():
@@ -329,12 +479,15 @@ def test_the_real_tenants_list_still_holds_on_the_test_tenant():
     ({"EREGION_OPERATOR_OBJECT_ID": OPERATOR}, "no identity of the test tenant named"),
     ({"EREGION_OPERATOR_OBJECT_ID": OPERATOR, TENANT_ENV: f"{AUTHOR},identity-app"}, "no object id"),
     ({TENANT_ENV: AUTHOR}, "no operator named"),
+    ({"EREGION_OPERATOR_OBJECT_ID": OPERATOR, TENANT_ENV: ""}, "no identity of the test tenant named"),
+    ({"EREGION_OPERATOR_OBJECT_ID": OPERATOR, TENANT_ENV: "   "}, "no identity of the test tenant named"),
+    ({"EREGION_OPERATOR_OBJECT_ID": OPERATOR, TENANT_ENV: " , ,\t, "}, "no identity of the test tenant named"),
 ])
 def test_the_test_tenants_list_unreadable_refuses_every_identity(env, why):
     never = never_target.of_tenant("dir_tenant", env)
     assert why in never.refusal() and never.covers(SP) and never.covers(APP)
     plan = _plan(reader=_test_graph(), env=env)
-    assert all(i["by"] == "human" for i in plan["items"])
+    assert not any(i["by"] == "executor" for i in plan["items"])
     assert why in plan["items"][0]["protected"]
 
 

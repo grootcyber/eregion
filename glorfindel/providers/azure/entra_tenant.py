@@ -11,17 +11,22 @@ itself). **Removing the credential stays a human's step**: a secret never comes 
 order: cut (the principal disabled, checked), clean (the credential removed by hand), put back (the
 principal enabled again, checked).
 
-Its parameters: the application's object id from the log (`TargetId`); its client id and its
-principal read on the Graph of the card's tenant, never the watch's (`graph.reader_for`). Without that
-tenant's reader (IR1cg), each is marked « not read », never made up, with the command that finds it —
-typed in window B, signed in to the test tenant. A credential added to a principal (`TargetType:
-ServicePrincipal`): that principal is disabled. never_target is the test tenant's beside the real
-tenant's (`never_target.of_tenant`), and an item that disables a principal is judged on its
-application's object id and client id too (`target.application`, `target.app_id`): never_target names
-an application by either.
+Its parameters: from the log, the object id the credential was added to (`TargetId`: the
+application's, or its principal's); on the Graph of the card's tenant — never the watch's
+(`graph.reader_for`) —, the rest: an application's client id then its principal, or a principal's
+client id then its application (`/applications(appId='…')`). Without that tenant's reader (IR1cg),
+each is marked « not read », never made up, with the command that finds it — typed in window B,
+signed in to the test tenant.
 
-Every other finding of the test tenant keeps the plan of its kind (§3.2), read through the same
-reader, each command typed in window B.
+**never_target** is the test tenant's beside the real tenant's (`never_target.of_tenant`): it names an
+identity by its application's object id, its client id or its principal's object id. A disabling is
+the executor's only when all three are read and none is listed (`entra_plan._application_ids`); one
+not read, and never_target could not judge it: a human's step, its reason said (`UNJUDGED`) — never a
+cut of `identity`, the watch's reader or the injector by a guess (§3.5, IR1f's E-1).
+
+**Only the principal's verbs** on the test tenant (`confine`): any other verb of the executor a
+finding's plan names (a sign-in's credential removed, a user's sessions revoked) is a human's step
+there (§9.2); and the rule above holds for every disabling, a consent's client included.
 """
 from __future__ import annotations
 
@@ -33,8 +38,15 @@ WINDOW_B = ("The test tenant (dir_tenant): every command of this plan is typed i
             "test tenant — never in window A, the real tenant's")
 REMOVE_BY_HAND = ("on the test tenant, the executor's verb is the disabling of the principal (§9.2): removing "
                   "the credential stays a human's step — a secret never comes back")
+UNJUDGED = ("the principal's object id, its application's object id and client id are not all read: never_target "
+            "(identity, the watch's reader, the injector) could not judge it — a human's step (§3.5)")
+ONLY_PRINCIPAL = ("on the test tenant, the executor's verbs are the disabling of a principal and its way back "
+                  "(§9.2): any other is a human's step")
+SAID = (REMOVE_BY_HAND, UNJUDGED, ONLY_PRINCIPAL)        # the reasons the steps' text says « By hand »
+EXECUTOR_VERBS = frozenset({"entra_disable_principal", "entra_enable_principal"})
 _PRINCIPAL = "service principal id"
 _SELECT_SP = {"$select": "id,appId,displayName,accountEnabled"}
+_SELECT_APP = {"$select": "id,appId,displayName"}
 
 
 def _principal(app_p: dict, app, app_id: str, sp, reads) -> dict:
@@ -54,19 +66,28 @@ def _principal(app_p: dict, app, app_id: str, sp, reads) -> dict:
     return _param(_PRINCIPAL, guid(sp.get("id")), "graph")
 
 
+def _application_of(sp, reads) -> tuple[str, str]:
+    """A principal's application, read on Graph: (its object id, its client id) — "" for what is not read."""
+    app_id = guid(sp.get("appId")) if isinstance(sp, dict) else ""
+    app = reads.get(f"/applications(appId='{app_id}')", _SELECT_APP) if app_id else UNREAD
+    ok = isinstance(app, dict) and guid(app.get("appId")) == app_id
+    return (guid(app.get("id")) if ok else ""), app_id
+
+
 def credential_items(row: dict, reads) -> list[dict]:
     """A credential added on the test tenant: the principal disabled (the executor's, heavy), then the
     credential removed and the other ones renewed (a human's)."""
     name = row.get("TargetName")
-    app_oid, app_id, find = "", "", ""
+    find = ""
     if str(row.get("TargetType") or "").strip().lower() == "serviceprincipal":
         sp_p = _object_param(row.get("TargetId"), _PRINCIPAL)
         sp = reads.get(f"/servicePrincipals/{sp_p['value']}", _SELECT_SP) if sp_p["read"] else UNREAD
+        app_oid, app_id = _application_of(sp, reads)
         label = "the service principal"
     else:
         app_p = _object_param(row.get("TargetId"), "object id")
         app_oid = app_p["value"]
-        app = reads.get(f"/applications/{app_oid}", {"$select": "id,appId,displayName"}) if app_oid else UNREAD
+        app = reads.get(f"/applications/{app_oid}", _SELECT_APP) if app_oid else UNREAD
         app_id = guid(app.get("appId")) if isinstance(app, dict) else ""
         sp = reads.get(f"/servicePrincipals(appId='{app_id}')", _SELECT_SP) if app_id else UNREAD
         sp_p = _principal(app_p, app, app_id, sp, reads)
@@ -75,10 +96,25 @@ def credential_items(row: dict, reads) -> list[dict]:
             of = app_id or f"$(az ad app show --id {app_oid} --query appId -o tsv)"
             find = f"az ad sp show --id {of} --query id -o tsv"
     disable = _disable_principal(sp_p, sp, name, label)
-    disable["target"].update(application=app_oid, app_id=app_id or (guid(sp.get("appId")) if isinstance(sp, dict) else ""))
+    disable["target"].update(application=app_oid, app_id=app_id)
     disable["find"] = find
     rest = _credential_items(row, reads)
     for i in rest:
         if i["verb"] == "entra_remove_credential":
             i.update(by="human", why_human=REMOVE_BY_HAND)
     return [disable] + rest
+
+
+def confine(items: list[dict]) -> list[dict]:
+    """On the test tenant: the executor keeps only a principal's verbs, and a disabling only when the
+    principal, its application's object id and client id are all read — never_target can then judge
+    it on each. Every other verb of the executor is a human's step, its reason said."""
+    for i in items:
+        if i["by"] != "executor":
+            continue
+        t = i["target"]
+        if i["verb"] not in EXECUTOR_VERBS:
+            i.update(by="human", why_human=ONLY_PRINCIPAL)
+        elif not (t.get("id") and t.get("application") and t.get("app_id")):
+            i.update(by="human", why_human=UNJUDGED)
+    return items
