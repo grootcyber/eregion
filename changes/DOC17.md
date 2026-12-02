@@ -1,0 +1,2 @@
+### Changed
+- **Document when the 1.0 public contracts freeze and which CI jobs can write issues** (DOC17, #1496). The contracts freeze at 1.0.0, when the release is mature and ready to demonstrate. The threat model lists the four jobs with issue write access and links to the identity matrix. The operations guide credits Jonathan with applying the invariants workflow patch and NGT1b with removing it from the repository afterward.

@@ -4997,6 +4997,16 @@ briques:
     issue: 1474
     doc: README.md
 
+  - id: s-doc-contrats-workflows
+    composant: socle
+    poste: s-documenter
+    nom: "Public contracts freeze at 1.0.0 when the release is ready. The threat model lists the four CI jobs allowed to write issues, and the operations guide records who applied and removed the invariants workflow patch."
+    etat: main
+    release: "0.7"
+    lots: [DOC17]
+    issue: 1496
+    doc: docs/design/contrats-publics.md
+
   - id: s-manuel-flux
     composant: socle
     poste: s-documenter
