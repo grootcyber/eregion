@@ -1393,6 +1393,25 @@ def test_a_human_plan_whose_restore_changed_lifts_nothing():
     assert engage(vm, lift, "cli", lambda: "lifted", again=lambda: dict(lift)) == "lifted"
 
 
+def test_a_human_plan_whose_verdict_now_asks_a_probation_lifts_nothing():
+    """Opus r4: the same restore, the same job, but the rule now asks a probation (a third party seen meanwhile,
+    a zone become production): engage never lifts on the old plan, without the probation — a new confirmation."""
+    from glorfindel import probation
+    from glorfindel.human_lift import PlanChanged, engage
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-q"
+    from glorfindel.response.state import _save_isolation_state
+    _save_isolation_state("vm-q", {"resource_id": vm, "isolated_at": ISO_AT})
+    incident = {"isolated_at": ISO_AT, "job": "j1"}
+    lift = {"restore": "read", "probation": False, "verdict": {"kind": "exercise"}, "incident": incident,
+            "submitted": ""}
+    fresh = {**lift, "probation": True, "verdict": {"kind": "probation"}}
+    acted = []
+    with pytest.raises(PlanChanged, match="verdict changed"):
+        engage(vm, lift, "cli", lambda: acted.append(1), again=lambda: fresh)
+    assert acted == [] and probation.load(vm) is None
+    assert engage(vm, lift, "cli", lambda: "lifted", again=lambda: dict(lift)) == "lifted"
+
+
 def test_a_timeout_of_the_release_itself_is_never_taken_for_the_locks(monkeypatch):
     """Opus r3: the `except TimeoutError` of the gesture covers the lock's acquisition alone."""
     from unittest.mock import MagicMock

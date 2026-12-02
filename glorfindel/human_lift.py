@@ -43,7 +43,8 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
     """A human's lift engaged under the VM's lock — the lock every write of the VM takes (tour 3, Codex B2):
     the isolation the plan read still the VM's (its generation, ``isolated_at``); tour 4 (Codex T3-3): no
     restore submitted from this host meanwhile, and ``again()`` — the plan read anew — still saying the same
-    restore (none, or the same job); ``check()`` (raises PlanChanged) when given; the probation prepared,
+    restore (none, or the same job) and the same verdict, its probation and its kind (Opus r4: a plan that
+    now asks a probation never lifts without it); ``check()`` (raises PlanChanged) when given; the probation prepared,
     then ``act()`` — its result. A plan changed: PlanChanged, nothing lifted, a new confirmation."""
     import contextlib
     from glorfindel.actions import _load_isolation_state
@@ -67,6 +68,10 @@ def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
                     (lift.get("restore"), (lift.get("incident") or {}).get("job")):
                 raise PlanChanged("the VM's restore changed since the plan was read: nothing lifted, confirm "
                                   "the new plan")
+            if (bool(fresh.get("probation")), (fresh.get("verdict") or {}).get("kind")) != \
+                    (bool(lift.get("probation")), (lift.get("verdict") or {}).get("kind")):
+                raise PlanChanged("the rule's verdict changed since the plan was read (its probation, or its "
+                                  "kind): nothing lifted, confirm the new plan")
         if check is not None:
             check()
         prepare(resource_id, lift, by)

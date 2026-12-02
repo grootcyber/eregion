@@ -261,6 +261,9 @@ MUTANTS += [
      "            raise\n        return connector.release_isolation(resource_id), verdict\n",
      "            raise\n        try:\n            return connector.release_isolation(resource_id), verdict\n"
      "        except TimeoutError:\n            raise LiftHeld(\"held\") from None\n"),
+    ("M9380", "a human's plan whose verdict now asks a probation lifted on the old one, without it (LEV3, Opus r4)",
+     HUMAN, '            if (bool(fresh.get("probation")), (fresh.get("verdict") or {}).get("kind")) != \\\n',
+     '            if False and (bool(fresh.get("probation")), (fresh.get("verdict") or {}).get("kind")) != \\\n'),
 ]
 TESTS = {
     "M5946": f"{_T}::test_the_cases_in_order_the_first_that_applies",
@@ -352,4 +355,5 @@ TESTS = {
     "M9377": f"{_T}::test_a_human_plan_whose_restore_changed_lifts_nothing",
     "M9378": f"{_T}::test_a_human_plan_whose_restore_changed_lifts_nothing",
     "M9379": f"{_T}::test_a_timeout_of_the_release_itself_is_never_taken_for_the_locks",
+    "M9380": f"{_T}::test_a_human_plan_whose_verdict_now_asks_a_probation_lifts_nothing",
 }

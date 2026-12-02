@@ -48,7 +48,13 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >     (même à côté d'un job daté) ou une neutralisation qui ne tient plus retiennent. Une porte revue ouverte
 >     au geste, ou un geste nouveau pendant l'attente, fait repartir `lift.settle_s`. La levée humaine
 >     revalide son plan sous le verrou (un restore soumis d'ici, un autre job : `PlanChanged`, une
->     nouvelle confirmation). Le délai d'acquisition du verrou est le seul pris pour une retenue ;
+>     nouvelle confirmation), et aussi quand la règle demande maintenant une probation que le plan montré ne
+>     disait pas, ou un autre verdict (relecture Opus du tour 4). Le délai d'acquisition du verrou est le seul
+>     pris pour une retenue. Deux limites de la retenue, écrites : la route synchrone de la console
+>     (`/api/action/hold_lift`) attend la commande 60 s alors qu'un geste peut tenir le verrou jusqu'à 900 s
+>     (la retenue n'est alors pas écrite, la console dit une erreur sans sa raison ; à aligner avec LEV5) ; une
+>     retenue qui attend le verrou derrière un geste qui lève s'écrit après la levée et dit « held » (aucune
+>     levée de trop : le geste est passé avant ; le message est trompeur) ;
 >   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris). Restent écrits :
 >     T3-2, une isolation posée par un second hôte entre l'aperçu et le balayage de `reset --from-azure`, et
 >     deux NSG de même nom dans des groupes différents, que les libellés du balayage ne distinguent pas (la
