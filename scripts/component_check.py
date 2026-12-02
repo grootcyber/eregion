@@ -79,7 +79,7 @@ COMPONENTS: dict[str, Component] = {
             "test_bot.py", "test_bot_masking.py", "test_bot_watch_thread.py", "test_chat_escaping.py", "test_cli.py", "test_cli_masking.py", "test_config.py", "test_config_edit.py", "test_config_assets.py", "test_priority_boundary.py", "test_priority_losses.py", "test_detection_authoring.py",
             "test_detection_rules.py", "test_detectors.py", "test_discovery.py", "test_entries_calls.py",
             "test_auditd.py", "test_bench_routine.py", "test_bench_auditd_routine.py", "test_canary_exclusion.py", "test_canary_signin.py", "test_correlation.py", "test_corroboration.py", "test_corroboration_wait.py", "test_flow_blobs.py", "test_decision_queue.py", "test_model_budget.py", "test_gate_exceptions.py", "test_enquiry_catalog.py", "test_enquiry_knowledge.py", "test_enquiry_loop.py", "test_enquiry_memory.py", "test_enquiry_reads.py", "test_enquiry_production.py","test_capture_enquete.py", "test_process_io.py", "test_auditd_write.py", "test_expected_sudo.py", "test_forged_logs.py", "test_client_network.py", "test_exposed_zone.py", "test_lateral.py",
-            "test_glorfindel.py", "test_identity_cards.py", "test_identity_contract.py", "test_identity_tenant.py", "test_identity_plan.py", "test_dir_tenant_card.py", "test_identity_queue_watch.py",
+            "test_glorfindel.py", "test_identity_cards.py", "test_identity_contract.py", "test_identity_tenant.py", "test_identity_plan.py", "test_dir_tenant_card.py", "test_identity_queue_watch.py", "test_dir_reader.py",
             "test_invariant_hold.py", "test_invariant_journal.py", "test_invariant_regressions.py", "test_invariant_regressions_aws.py", "test_invariants.py",
             "test_invariants_aws.py",
             "test_harness_enquete.py", "test_harness_meter.py", "test_harness_precedents.py", "test_jobs.py", "test_llm_smoke.py", "test_locks.py", "test_memory_age.py", "test_memory_keys.py", "test_memory_verdicts.py", "test_memory_replay.py", "test_orphan_sweep.py", "test_dormant_isolation.py", "test_posture.py", "test_proposed_rules.py", "test_readiness.py",
@@ -123,7 +123,7 @@ TOGETHER = (
     "test_restore_moment.py", "test_restore_time_zone.py", "test_credential_expiry.py", "test_pair_rotate.py", "test_console_rotate.py", "test_bench_preflight.py", "test_bench_report.py",
     "test_bench_run.py", "test_bench_restore.py", "test_bench_snapshot.py", "test_mobile.py",
     "test_door_console.py", "test_dossier_console.py", "test_bench_lev2.py", "test_banc_retard.py",
-    "test_signal_origin.py", "test_arm_urls.py", "test_sdk_capture.py", "test_network_guard.py",
+    "test_signal_origin.py", "test_arm_urls.py", "test_sdk_capture.py", "test_sdk_anonymize_forms.py", "test_network_guard.py",
     "test_control_plane_incomplete.py", "test_control_plane_unreadable.py",
     "test_decision_stability.py", "test_cycle_line.py", "test_dossier.py", "test_dossier_reads.py", "test_dossier_kql.py", "test_dossier_notice.py", "test_read_budget.py", "test_log_freshness.py", "test_entra_freshness.py", "test_subscription_names.py", "test_dependency_failures.py", "test_dependency_lock.py",
     "test_docs_budget.py", "test_file_sizes.py", "test_french_output.py", "test_manuel.py", "test_manuel_flow.py", "test_adoption.py", "test_repo_owner.py", "test_exercise.py", "test_exercise_e2e.py", "test_held.py", "test_dagorlad_blind.py", "test_githooks.py", "test_exercise_guard.py", "test_bounded_reads.py", "test_exercise_accumulations.py",
@@ -139,7 +139,7 @@ TOGETHER = (
     "test_run_channel.py", "test_runs_mounts.py", "test_red_mounts.py", "test_local_verdicts.py", "test_state_writes.py", "test_watch_channel.py", "test_watch_gate.py", "test_watch_key.py", "test_signed_detections.py", "test_beat_covers.py",
     "test_workflows.py", "test_codeowners.py", "test_license.py", "test_readme.py", "test_image_check.py", "test_release.py", "test_published_image.py",
     "test_host_ssh.py", "test_host_client_rules.py", "test_azure_roles.py", "test_stratus_guardrails.py", "test_stratus_guard.py", "test_dir_tenant_guardrails.py", "test_orodruin_dir_cert.py", "test_identity_place.py", "test_token_point.py", "test_identity_map.py", "test_agent_token.py", "test_review_verdict.py", "test_night_guard.py", "test_night_unit.py", "test_nightly_invariants.py",
-    "test_mutant_anchors.py", "test_mutation_shards.py", "test_mutation_night.py", "test_hypothesis_seed.py", "test_invariant_watchdog.py", "test_doctor.py", "test_doc_anchors.py",
+    "test_mutant_anchors.py", "test_mutation_shards.py", "test_mutation_night.py", "test_control_floor.py", "test_hypothesis_seed.py", "test_invariant_watchdog.py", "test_doctor.py", "test_doc_anchors.py",
     "test_host_name.py", "test_home_sandbox.py", "test_store_guard.py", "test_sdk_names.py",
 )
 

@@ -74,9 +74,9 @@ az login
 .venv/bin/python scripts/sdk_capture.py check ~/eregion-banc/sdk1b --forbid <groupe> --forbid <vm> --forbid <coffre>
 ```
 
-L'abonnement se donne sur la ligne, lu à l'instant : un `AZURE_SUBSCRIPTION_ID` exporté à la main peut avoir été remplacé depuis (direnv qui recharge `.envrc`). L'anonymisation remplace GUID, noms, marques, IPv4 et IPv6, MAC, courriels, domaines hors Azure, clés et valeurs de tags, textes libres et secrets ; la vérification refuse d'écrire si un réel rencontré reste ou si une valeur d'une forme connue n'est pas celle d'un remplaçant. **La relecture de chaque fichier par le mainteneur reste le dernier filet** : un mot d'un texte libre qu'aucun id, aucune clé ni aucune forme ne nomme (le nom d'une personne, d'un serveur) ne se distingue pas d'un autre mot. Ces contrats ont montré un défaut, corrigé (un `dataDisks` absent faisait dire la VM illisible à l'audit), et une limite, dite (une `ipConfiguration` à préfixe, `docs/azure.md`). Depuis la relecture de SDK1b, le processus de test ne sort pas de la machine : une garde (`tests/unit/network_guard.py`, le crochet d'audit de Python, posée par la conftest) refuse toute connexion, résolution de nom (directe ou inverse) ou datagramme au-delà du loopback, et dit quoi faire à la place (un ARM en mémoire, `tests/unit/sdk_mgmt.py`, `dry_run=True`, un serveur sur le loopback). **Sa limite** : elle tient le processus de test et ses workers, ceux qui chargent la conftest ; pas un sous-processus qu'un test lance sans elle (`python -c …`, `curl`), ni un relais sur le loopback qui renverrait au-delà.
+L'abonnement se donne sur la ligne, lu à l'instant : un `AZURE_SUBSCRIPTION_ID` exporté à la main peut avoir été remplacé depuis (direnv qui recharge `.envrc`). L'anonymisation remplace GUID, noms, marques, IPv4 et IPv6, MAC, courriels, domaines hors Azure, clés et valeurs de tags, textes libres et secrets ; la vérification refuse d'écrire si un réel rencontré reste ou si une valeur d'une forme connue n'est pas celle d'un remplaçant. **Ce que la première capture au banc a refusé (02/12) est maintenant remplacé (SDK1c, #1521)** : les clés d'étiquettes (gardées seulement celles de Glorfindel, `glorfindel-orig-<marque>` (32 hex, ou les 12 d'une version antérieure), et la liste fermée de celles d'Eregion que le dépôt écrit, `eregion`, `eregion-target`, `eregion-zone`, `managed-by`, `annatar-test`, `always-on`, `canary-run` ; toute autre remplacée, et la valeur de chacune aussi, sauf un mot qui ne nomme personne comme `bench` ou `true`, ou un id ARM entier ; un id accolé à d'autres mots est un texte libre) ; la clé SSH, le `customData` et le `script` d'une extension CustomScript (un long base64) dans leur champ connu — la même forme sous toute autre clé reste refusée ; la marque d'une carte réseau à la fin du nom d'une règle de Glorfindel, recalculée par `_nic_mark` depuis l'id anonymisé de la carte quand la capture l'a vue, dans n'importe lequel de ses fichiers (le listing des règles ne nomme pas la carte), une marque de remplacement stable sinon, et les noms de la VM et de la carte d'une règle jamais vue remplacés en bloc. `check` refuse toujours un 32 hex qui n'est ni un remplaçant ni la marque d'une carte de remplaçant, et maintenant une règle de Glorfindel qui nomme quelque chose de réel. **La relecture de chaque fichier par le mainteneur reste le dernier filet** : un mot d'un texte libre qu'aucun id, aucune clé ni aucune forme ne nomme (le nom d'une personne, d'un serveur) ne se distingue pas d'un autre mot. Ces contrats ont montré un défaut, corrigé (un `dataDisks` absent faisait dire la VM illisible à l'audit), et une limite, dite (une `ipConfiguration` à préfixe, `docs/azure.md`). Depuis la relecture de SDK1b, le processus de test ne sort pas de la machine : une garde (`tests/unit/network_guard.py`, le crochet d'audit de Python, posée par la conftest) refuse toute connexion, résolution de nom (directe ou inverse) ou datagramme au-delà du loopback, et dit quoi faire à la place (un ARM en mémoire, `tests/unit/sdk_mgmt.py`, `dry_run=True`, un serveur sur le loopback). **Sa limite** : elle tient le processus de test et ses workers, ceux qui chargent la conftest ; pas un sous-processus qu'un test lance sans elle (`python -c …`, `curl`), ni un relais sur le loopback qui renverrait au-delà.
 
-Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine.
+Les limites connues de l'anonymisation (SDK1b, non bloquantes) : un nom tiré d'une clé (l'utilisateur de la VM, son hôte) et égal à un mot d'une valeur est remplacé partout — `adminUsername: "linux"` fausse `osType` ; le texte libre sous une clé que l'anonymisation ne liste pas reste à la relecture humaine. Et, depuis SDK1c, ce qui sort réel sans que `check` le voie (un lot de suite, SDK1d) : une règle de Glorfindel sous un nom ancien — 6 ou 8 hex, ou sans marque : `glorfindel-block-<ip>-<vm>`, `glorfindel-isolation-deny-all-<vm>` — d'une VM que la capture n'a pas vue garde les noms réels de la VM et de la carte ; la forme coupée d'un blocage IPv6 (`glorfindel/providers/azure/network.py`, `_placement_rule_base` : le début de l'adresse puis 16 hex d'un SHA-256 de l'adresse réelle) garde ce début et ces 16 hex ; une adresse IPv6 dans le nom d'un blocage n'est ni remplacée ni vue ; et les 12 hex d'une clé `glorfindel-orig-` d'une version antérieure, pour une carte que la capture n'a pas vue, restent tels quels (le banc est en IPv4, ces noms anciens ne sont plus que lus).
 
 ## La machine à invariants
 
@@ -481,7 +481,8 @@ toute copie mutée. La marque et le saut sont mesurés à sa place.
   téléversé, et c'est le total qui tient la porte.
 - **Un survivant connu attrapé à chaque tour** est dit, sans rien faire échouer : on retire sa raison à
   la main.
-- **Le jeu de contrôle** est dit, jamais tenu.
+- **Le jeu de contrôle** : dit, puis tenu par son plancher depuis CTL1 (« Le plancher du jeu de
+  contrôle », plus bas).
 
 `--min-caught` disparaît : passé, il est refusé (code 2). Le harnais et les workflows viennent
 toujours du même arbre, alors un passage n'était pas nécessaire, et un drapeau accepté sans effet
@@ -541,6 +542,92 @@ M3965–M3968 : un `TIMING` attrapé à aucun tour que personne ne dit, ou qui r
 M3969 (le code du harnais reformulé sans réancrer ses mutants) n'était attrapé que par construction,
 par le méta-test : il est retiré. Après la seconde relecture, M4020 (les runs d'une copie sans la
 marque du harnais) et M4021 (le méta-test qui ne se saute plus dans une copie mutée).
+
+### Le plancher du jeu de contrôle (CTL1)
+
+Critère 3 de la 1.0 (`ROADMAP.md`, « Critères avant le mode autonome ») : le jeu de contrôle ne
+recule jamais, un recul est rouge, chaque survivant a sa raison (#1516, 02/12). Jusque-là, le total
+le disait (« said, not held ») sans rien tenir : 18 sur 32 à la porte du 30/11, et rien n'aurait vu
+un mutant attrapé la veille ne plus l'être.
+
+**Le plancher.** `scripts/mutants/control.json` tient les mutants du jeu de contrôle attrapés à
+chaque tour de chaque mesure qui l'a relevé, leur nombre, le budget le plus bas de ces mesures et les
+graines de leurs tranches. Les règles sont dans `scripts/control_floor.py`, à côté du harnais, en
+bibliothèque standard seule : le total de la porte tourne avec le `python3` du runner, rien
+d'installé.
+
+- **Un recul est rouge.** Un mutant du plancher attrapé à **aucun** tour tiré (`SURVIVES` ;
+  `FIXED-ONLY`, attrapé par les seules séquences figées ; `STALE`, son texte parti du code), mesuré
+  au budget du plancher ou au-dessus, rend rouge le total (`--total`, `hold_floor`) : celui de la
+  porte de release et celui de la nuit, qui lisent tous deux les tranches du jeu de contrôle. Un run
+  seul (`--control`, sans `--json`) aussi. Une tranche (`--json`) le dit et sort en 0 : son
+  artefact part toujours, le total tient. Chaque recul est dit avec la commande qui le rejoue sur la
+  graine de sa tranche (`--control --only … --seed …`).
+- **Un tirage n'est pas un recul.** Attrapé à certains tours seulement, un mutant du plancher est
+  dit (« a draw, not a fall back »), avec sa commande de rejeu, jamais rouge. Le plancher ne prend
+  qu'un mutant attrapé à chaque tour de **chaque** mesure donnée : un mutant au bord du tirage (C05,
+  attrapé 3 tours sur 4 depuis MC1) n'y entre pas. Les tranches du jeu de contrôle ne restaurent
+  aucune base Hypothesis (ni la porte, ni la nuit : `GLORFINDEL_INVARIANT_DB` n'est posé que dans les
+  jobs qui lancent les invariants eux-mêmes, `invariants-*` et `macos` de la porte) : chaque tour tire ses séquences, sans la mémoire des contre-exemples de la nuit.
+  Lancez la mesure sans `GLORFINDEL_INVARIANT_DB` dans l'environnement, sans quoi un mutant serait
+  attrapé par une séquence mémorisée, pas par un tirage.
+- **Sous le budget du plancher**, le plancher est dit, pas tenu : à 60 séquences, un tirage ne dit
+  rien d'un plancher mesuré à 500.
+- **Il ne descend jamais.** Il ne monte que par une commande, jamais par un run :
+  `python scripts/mutation_check.py --raise-control-floor DIR…`, un répertoire par mesure entière du
+  jeu de contrôle (les artefacts `control-*` d'une porte, d'une nuit). Elle refuse une mesure
+  incomplète (une tranche manquante ou donnée deux fois, des budgets différents, un mutant mesuré
+  autrement qu'une fois) et toute mesure où un mutant du plancher est attrapé à aucun tour ; elle
+  garde chaque mutant du plancher, retire la raison de ceux qu'elle prend et l'écrit dans le fichier,
+  que la PR fait relire. Un mutant du plancher que l'arbre ne définit plus est rouge au total et une
+  faute de `mutant_anchors.py` : il se réancre, il ne se retire pas. Le test
+  `test_the_tree_s_floor_only_rises` garde la liste relevée par CTL1 : la baisser à la main demande de
+  baisser aussi ce test, dans la même PR.
+- **Chaque survivant a sa raison**, écrite et relue à la main (`survivors`), ouverte par sa marque :
+  `DRAW` (les tirages l'atteignent par moments, mesuré), `BLIND` (la machine ne joue pas ce qu'il
+  faut, ou aucune propriété qu'elle vérifie ne distingue le défaut : la raison dit lequel), `TO
+  UNDERSTAND` (on ne sait pas encore : nommé, jamais deviné). `scripts/mutant_anchors.py` (dans la CI
+  de chaque PR) refuse un survivant sans raison, une raison sans marque, une raison pour un mutant du
+  plancher ou pour aucun. Le total dit chaque survivant mesuré avec sa raison, et ceux qui sont
+  attrapés à chaque tour hors du plancher (« ↑ … the floor rises by --raise-control-floor ») : le
+  relever reste un geste.
+
+**Le plancher posé** (02/12), relevé sur les sept mesures disponibles : les nuits du 28/11 au 01/12
+(1 000 séquences) et les trois portes de la 0.7.3 du 02/12 (500 séquences), deux tours chacune —
+**16 sur 32 à 500 séquences et deux tours** : C01, C02, C04, C11, C12, C13, C14, C16, M631, M632,
+M634, M635, M637, M639, M642, M645, attrapés à chaque tour des sept.
+
+| Survivant | Marque | Sur les sept mesures |
+|---|---|---|
+| C03 | DRAW | chaque tour 3, un tour sur deux 3, aucun 1 |
+| C05 | DRAW | chaque tour 3, un tour sur deux 1, aucun 3 (au bord du tirage depuis MC1) |
+| C06 | DRAW | chaque tour 4, un tour sur deux 3 |
+| C07 | DRAW | un tour sur deux 4, séquences figées seules 3 |
+| C08 | DRAW | chaque tour 4, un tour sur deux 1, aucun 2 |
+| C09 | DRAW | chaque tour 6, un tour sur deux 1 |
+| C10 | BLIND | séquences figées seules 7 : L1 tient « reposé, ou dit », et le mutant dit toujours sans jamais reposer |
+| C15 | DRAW | chaque tour 5, séquences figées seules 2 (les deux portes après INV3) |
+| M630 | DRAW | chaque tour 5, un tour sur deux 2 |
+| M633 | BLIND | aucun 7 : personne ne change l'ENI entre la lecture et l'écriture (MC1) |
+| M636 | BLIND | aucun 7 : rien de faux n'est dit, aucune propriété n'exige le blocage possible (MC1) |
+| M638 | DRAW | chaque tour 6, un tour sur deux 1 |
+| M640 | BLIND | aucun 7 : aucune autorisation du client glissée devant (MC1) |
+| M641 | BLIND | aucun 7 : aucun groupe ajouté à une ENI en quarantaine (MC1) |
+| M643 | DRAW | chaque tour 4, un tour sur deux 1, aucun 2 (les deux portes après INV3) |
+| M644 | BLIND | aucun 7 : aucun groupe du client au nom de la quarantaine (MC1) |
+
+**C15 et M643 après INV3.** Attrapés avant, ils ne l'ont plus été aux deux portes qui ont suivi INV3
+(#1468, 02/12) : un recul réel ou un tirage ? Rejoués sur l'arbre de CTL1, chacun sur la graine de la
+porte qui l'attrapait avant INV3 (500 séquences, deux tours) : **C15 2/2** (graine 144700772),
+**M643 2/2** (graine 427788667). Le code d'après INV3 les attrape toujours : c'est le tirage. Ils
+restent hors du plancher, `DRAW`.
+
+**Mutants** (`scripts/mutants/CTL1.py`) : M9213 (le total ne tient pas le plancher : un recul vert à
+la porte et la nuit), M9214 (un run seul vert sur un recul), M9215 (un mutant du plancher attrapé par
+les seules séquences figées, ou périmé, pris pour un tirage), M9216 (un relèvement qui fait descendre
+le plancher), M9217 (un relèvement qui prend un mutant attrapé à chaque tour d'une seule mesure),
+M9218 (un survivant sans raison accepté avant le push) — tous attrapés à chaque tour, par
+`tests/unit/test_control_floor.py`.
 
 ### Les 17 survivants de la première porte sous CI6e (MUT3)
 

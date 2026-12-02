@@ -12,6 +12,10 @@ never counted in the verdict; a review (« review what the member did ») is nei
 remediation Graph cannot check (identify a consent's client, renew Glorfindel's credentials) is
 counted, `unreadable` with its own reason: the card is never held while it waits.
 
+On a card of another tenant than the watch's (the test tenant's, IR1cg), a principal's disabling is held
+only on `accountEnabled: false` read: the principal gone (a 404) is « unreadable » there — a deleted
+principal can be restored for 30 days, enabled; Verify checks the act, nothing less.
+
 Each path is built again from ids checked again here (`entra_plan.guid`, `graph_id`): a plan is
 read from the card's store, never trusted to name a path.
 """
@@ -69,13 +73,18 @@ def _federated_gone(c: dict, reader) -> dict:
         if fic in {guid(f.get("id")) for f in fics} else _r(HELD, "the federated credential is gone")
 
 
-def _disabled(c: dict, reader) -> dict:
+GONE_NOT_DISABLED = ("the principal no longer exists in the test tenant's Graph: accountEnabled not read, nothing "
+                     "says it was disabled — a deleted principal can be restored for 30 days, enabled")
+
+
+def _disabled(c: dict, reader, *, gone_held: bool = True) -> dict:
     coll, oid = c.get("collection"), guid(c.get("id"))
     if coll not in _COLLECTIONS + ("users",) or not oid:
         return _r(UNREADABLE, "malformed check")
     obj = reader.get(f"/{coll}/{oid}", {"$select": "id,accountEnabled"})
     if obj is None:
-        return _r(HELD, "the object no longer exists in Graph")
+        # IR1cg: on the test tenant, Verify checks the act — `accountEnabled: false` read, nothing less.
+        return _r(HELD, "the object no longer exists in Graph") if gone_held else _r(UNREADABLE, GONE_NOT_DISABLED)
     enabled = obj.get("accountEnabled")
     if enabled is False:
         return _r(HELD, "accountEnabled: false")
@@ -193,8 +202,10 @@ CHECKS = {"credential_gone": _credential_gone, "federated_gone": _federated_gone
           "consent_gone": _consent_gone, "role_gone": _role_gone}
 
 
-def check_item(check: dict | None, reader) -> dict:
-    """One check: held, not held, or unreadable — never held on an error."""
+def check_item(check: dict | None, reader, *, tenant: str = "") -> dict:
+    """One check: held, not held, or unreadable — never held on an error. `tenant`: the card's ("" the
+    watch's own); on another (the test tenant's, IR1cg), a principal's disabling is held only when
+    `accountEnabled: false` is read — a principal gone is not the act checked."""
     if not isinstance(check, dict):
         return _r(UNREADABLE, "nothing to check: a parameter was not read")
     fn = CHECKS.get(str(check.get("kind") or ""))
@@ -203,6 +214,8 @@ def check_item(check: dict | None, reader) -> dict:
     if reader is None:
         return _r(UNREADABLE, "Graph not read (no reader)")
     try:
+        if fn is _disabled:
+            return _disabled(check, reader, gone_held=not tenant)
         return fn(check, reader)
     except Unreadable as exc:
         return _r(UNREADABLE, str(exc))
@@ -213,11 +226,13 @@ def check_item(check: dict | None, reader) -> dict:
 def verify(plan: dict, reader, *, requested_at: str = "", now: datetime | None = None) -> dict:
     """The check of every item of the plan that has one, and the card's verdict."""
     now = now or datetime.now(timezone.utc)
+    tenant = (plan or {}).get("tenant")
+    tenant = tenant if isinstance(tenant, str) else ""
     items, counted = [], []
     for i in (plan or {}).get("items") or []:
         if not isinstance(i, dict) or not i.get("verifiable"):
             continue                      # a step nothing can check (« review what the member did »)
-        state = (check_item(i.get("check"), reader) if i.get("check") or not i.get("unchecked")
+        state = (check_item(i.get("check"), reader, tenant=tenant) if i.get("check") or not i.get("unchecked")
                  else _r(UNREADABLE, str(i["unchecked"])))
         r = {"n": i.get("n"), "what": str(i.get("what") or "")[:300], **state,
              "optional": bool(i.get("optional"))}

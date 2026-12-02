@@ -1340,6 +1340,16 @@ briques:
     issue: 1492
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-lecteur-annuaire
+    composant: glorfindel
+    poste: g-agir
+    nom: "The watch reads the test tenant's directory with its reader's certificate, and with it alone: a card of the test tenant planned and checked there, accountEnabled read again by Verify, held or not held; never the watch's identity nor its Azure variables; its token refused unless of the test tenant, of the reader, with the one read right and nothing else; not configured, it reads nothing and says why; a card that does not say its tenant read in none; mutants M9197-M9208, M9238-M9243 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cg]
+    issue: 1509
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-geste-operateur
     composant: glorfindel
     poste: g-agir
@@ -4371,6 +4381,16 @@ briques:
     issue: 514
     doc: docs/sessions.md
 
+  - id: s-controle-plancher
+    composant: socle
+    poste: s-prouver
+    nom: "The control set never falls back: a floor in the repository (16 of 32), raised by a command only; a floor mutant caught in no round makes the release gate and the night red, a draw is said; every survivor has its reason; mutants M9213-M9218 caught"
+    etat: main
+    release: "0.7"
+    lots: [CTL1]
+    issue: 1516
+    doc: docs/design/preuves.md
+
   - id: s-graine
     composant: socle
     poste: s-prouver
@@ -5370,3 +5390,13 @@ briques:
     lots: [PGN1]
     issue: 1501
     doc: docs/azure.md
+
+  - id: s-capture-sdk-remplace
+    composant: socle
+    poste: s-prouver
+    nom: "The bench's capture of the ARM bodies replaces what it refused: tag keys kept by a closed list of Eregion's and their values replaced, the SSH key and a CustomScript's script in their known fields, a NIC's mark recomputed from its stand-in id in any file of the capture, a rule of a NIC never met given stand-ins; the check refuses the same forms anywhere else; mutants M9230-M9237, M9252-M9254 caught"
+    etat: main
+    release: "0.7"
+    lots: [SDK1c]
+    issue: 1521
+    doc: docs/design/preuves.md

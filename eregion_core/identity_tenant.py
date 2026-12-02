@@ -16,6 +16,9 @@ would have been left to compare. Each variable is refused — absent, empty, not
 group: not a group's name) — and the two tenants equal are refused: then nothing is read, the
 executor stays passive. Never a default, never a fallback on another variable.
 
+The watch's reader of the test tenant's directory (IR1cg, #1509) reads the first two alone, by
+``tenants``, with the same refusals: it reads Graph, never ARM, and needs no subscription nor group.
+
 The bench's name in the test tenant is ``dir-tenant`` (``TEST_TENANT_BENCH``): the value of
 ``eregion-target`` on the target application and on the audit workspace's group. A Celebrimbor
 instance tags its resources ``celebrimbor`` or ``celebrimbor-<workspace>`` (infra/terraform/locals.tf):
@@ -77,31 +80,48 @@ def _named(env, name: str) -> tuple[str, str]:
     return value, ""
 
 
-def read(env=None) -> tuple[TestTenant | None, list[str]]:
-    """The test tenant from the environment, or why it cannot be read (each reason said)."""
-    env = os.environ if env is None else env
+def _ids(env, names) -> tuple[dict[str, str], list[str]]:
+    """Each variable of ``names`` as an object id ("" when refused), and why each refused one is."""
     why: list[str] = []
     ids: dict[str, str] = {}
-    for name in (TEST_TENANT_ENV, REAL_TENANT_ENV, SUBSCRIPTION_ENV):
+    for name in names:
         value, refused = _named(env, name)
         if not refused and not guid(value):
             refused = f"{name} is not an object id"
         if refused:
             why.append(refused)
         ids[name] = guid(value)
+    return ids, why
+
+
+def tenants(env=None) -> tuple[str, str, list[str]]:
+    """The test tenant and the real one, compared: (the test tenant, the real one, why they cannot be
+    taken). Read by ``read`` below, and by the watch's reader of the test tenant's directory (IR1cg,
+    glorfindel/providers/azure/dir_reader.py), which needs no subscription nor group."""
+    env = os.environ if env is None else env
+    ids, why = _ids(env, (TEST_TENANT_ENV, REAL_TENANT_ENV))
+    tenant, real = ids[TEST_TENANT_ENV], ids[REAL_TENANT_ENV]
+    if tenant and tenant == real:
+        why.append(f"{TEST_TENANT_ENV} and {REAL_TENANT_ENV} name the same tenant: the test tenant is "
+                   "never the real one")
+    return tenant, real, why
+
+
+def read(env=None) -> tuple[TestTenant | None, list[str]]:
+    """The test tenant from the environment, or why it cannot be read (each reason said)."""
+    env = os.environ if env is None else env
+    tenant, real, why = tenants(env)
+    ids, refused_ids = _ids(env, (SUBSCRIPTION_ENV,))
+    why += refused_ids
     group, refused = _named(env, GROUP_ENV)
     if not refused and not group_name(group):
         refused = f"{GROUP_ENV} is not a resource group's name"
     if refused:
         why.append(refused)
-    tenant, real = ids[TEST_TENANT_ENV], ids[REAL_TENANT_ENV]
-    if tenant and tenant == real:
-        why.append(f"{TEST_TENANT_ENV} and {REAL_TENANT_ENV} name the same tenant: the test tenant is "
-                   "never the real one")
     sub = ids[SUBSCRIPTION_ENV]
     if sub and sub == guid(env.get(REAL_SUBSCRIPTION_ENV)):
         why.append(f"{SUBSCRIPTION_ENV} names the subscription of {REAL_SUBSCRIPTION_ENV}: the test tenant's "
                    "is never the real one's")
     if why:
         return None, why
-    return TestTenant(tenant, real, ids[SUBSCRIPTION_ENV], group), []
+    return TestTenant(tenant, real, sub, group), []

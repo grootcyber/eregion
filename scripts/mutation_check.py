@@ -32,7 +32,15 @@ CI6e (#553): the known survivors are the mutants with a reason the harness reads
 A counted mutant that survives a round without one — SURVIVES, flaky, FIXED-ONLY — makes the
 command exit 1, said with its id and its title: kill it by a test, or write why it survives. A
 known survivor caught in every round is said, never red: take its reason off by hand. A shard
-(--json) writes and says, the total (--total) holds it; the control set is said, never held.
+(--json) writes and says, the total (--total) holds it.
+
+CTL1 (#1516): the control set never falls back. Its floor, scripts/mutants/control.json, holds the
+mutants caught in every round of the measures that raised it; a floor mutant caught in no round, at
+the floor's budget or above, is red in the total and in a run of its own (`--control`). The floor
+rises by a command only, never by a run, and each other control mutant has its reason, written by
+hand (scripts/control_floor.py):
+
+    python scripts/mutation_check.py --raise-control-floor gate-results night-1 night-2
 """
 from __future__ import annotations
 
@@ -11450,19 +11458,117 @@ def say_never(rows: list, mutants: list, say=print) -> None:
             f"reason names a race test that catches it at times — check that it still does")
 
 
+# CTL1 (#1516): the control set never falls back. Its floor (scripts/mutants/control.json: the
+# mutants caught in every round of the measures that raised it, their count, the lowest budget of
+# those measures) only rises, by `--raise-control-floor DIR…`, never by a run alone; a floor mutant
+# caught in no round at the floor's budget or above is red — in the total of the gate and of the
+# night, and in a run of its own (`--control`). The rules live in scripts/control_floor.py, beside
+# this file (the standard library only: the total runs where nothing is installed).
+FLOOR = LOTS_DIR / "control.json"
+
+
+def _control_floor():
+    path = Path(__file__).resolve().parent / "control_floor.py"
+    spec = importlib.util.spec_from_file_location("_mutation_check_control_floor", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CTL = _control_floor()
+
+
+def hold_floor(rows: list, examples: int, rounds: int, seed_of: dict, say=print) -> list[str]:
+    """The control floor held on these rows (CTL1): what makes the run red — the floor's file
+    unreadable, a floor mutant this tree no longer defines, a floor mutant caught in no round —, each
+    said; each measured survivor said with its reason."""
+    try:
+        doc = CTL.read(FLOOR)
+    except ValueError as exc:
+        say(f"  ✗ control floor: {exc}")
+        return [f"the control floor: {exc}"]
+    red = CTL.gone(doc, {m[0] for m in CONTROL})
+    for problem in red:
+        say(f"  ✗ {problem}")
+    red += CTL.hold(doc, rows, examples, rounds, seed_of, say=say)
+    CTL.say_survivors(doc, rows, say=say)
+    return red
+
+
+def control_measure(where: Path) -> tuple[tuple | None, list[str]]:
+    """A whole measure of the control set under `where`, as the shards' --json write it:
+    (examples, rounds, rows, seeds), or None and why — a shard missing or given twice, budgets that
+    differ, a control mutant of this tree measured other than once."""
+    docs, problems = [], []
+    for path in sorted(where.rglob("*.json")):
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            if doc.get("control"):
+                docs.append((int(doc["shard"]), int(doc["shards"]), int(doc["examples"]), int(doc["rounds"]),
+                             [tuple(r) for r in doc["rows"]], doc.get("seed")))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            problems.append(f"{path}: unreadable ({type(exc).__name__})")
+    if not docs:
+        return None, problems + [f"{where}: no shard of the control set"]
+    n = {d[1] for d in docs}
+    if len(n) != 1 or sorted(d[0] for d in docs) != list(range(1, max(n) + 1)):
+        problems.append(f"{where}: the control set's shards are not each of 1..N once")
+    if len({(d[2], d[3]) for d in docs}) != 1:
+        problems.append(f"{where}: the control set's shards measured at different budgets")
+    rows = [r for d in docs for r in d[4]]
+    if sorted(r[0] for r in rows) != sorted(m[0] for m in CONTROL):
+        problems.append(f"{where}: not every control mutant of this tree measured once")
+    if problems:
+        return None, problems
+    return (docs[0][2], docs[0][3], rows, [d[5] for d in docs]), []
+
+
+def raise_floor(dirs: list[Path], path: Path | None = None, say=print) -> int:
+    """`--raise-control-floor DIR…` (CTL1): the floor raised to each mutant caught in every round of
+    every whole measure given (one per directory: the gate's, the nights'), never lowered — refused
+    when one of them lost a floor mutant. The reasons of the mutants it takes in are removed."""
+    path = FLOOR if path is None else path
+    try:
+        doc = CTL.read(path)
+    except ValueError as exc:
+        say(f"✗ {exc}")
+        return 1
+    measures, problems = [], []
+    for where in dirs:
+        measure, why = control_measure(where)
+        problems += why
+        measures += [measure] if measure else []
+    new = None
+    if not problems:
+        new, problems = CTL.raised(doc, measures)
+    if problems:
+        for p in problems:
+            say(f"✗ {p}")
+        say(f"the control floor stays at {doc['floor']['caught']}")
+        return 1
+    before, after = doc["floor"]["mutants"], new["floor"]["mutants"]
+    CTL.write(new, path)
+    taken = [m for m in after if m not in before]
+    say(f"control floor: {len(before)} → {len(after)} at {new['floor']['examples']} sequences, "
+        f"{new['floor']['rounds']} rounds" + (f"; taken in: {', '.join(taken)} (their reasons removed)"
+                                              if taken else "; nothing to take in"))
+    return 0
+
+
 def total(where: Path, shards: int, control_shards: int, examples: int, rounds: int,
           machines: bool = False) -> int:
     """The shards' results under `where` (*.json, as --json writes them), put together. 1 when a
     shard is missing, given twice, or measured at another budget; when the shards together did
-    not measure each mutant of this tree (MUTANTS, CONTROL) exactly once; or when a counted
+    not measure each mutant of this tree (MUTANTS, CONTROL) exactly once; when a counted
     mutant of MUTANTS survived a round and is no known survivor (CI6e) — a known survivor caught
-    is said, never red. The control set is said, never held: it measures what the suite was never
-    shaped to find. With `machines` (CI10a), the mutants are those whose target runs an invariant
+    is said, never red; or when the control set fell back under its floor (CTL1, hold_floor): a
+    floor mutant caught in no round. Its other survivors are said, each with its reason. With `machines` (CI10a), the mutants are those whose target runs an invariant
     machine (selected), each shard of theirs measured so: the others are not this total's."""
     problems: list[str] = []
     found: dict[bool, dict[int, list]] = {False: {}, True: {}}
     seeds: dict[bool, dict[int, object]] = {False: {}, True: {}}     # SEED1: each shard's seed
     seed_of: dict[str, object] = {}
+    control_seed_of: dict[str, object] = {}
     for path in sorted(where.rglob("*.json")):
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
@@ -11484,8 +11590,7 @@ def total(where: Path, shards: int, control_shards: int, examples: int, rounds: 
             problems.append(f"{path.name}: {name} shard {k} given twice")
         found[control].setdefault(k, []).extend(rows)
         seeds[control].setdefault(k, doc.get("seed"))
-        if not control:
-            seed_of.update({r[0]: doc.get("seed") for r in rows})
+        (control_seed_of if control else seed_of).update({r[0]: doc.get("seed") for r in rows})
     said = {}
     for control, n, every in ((False, shards, selected(MUTANTS, machines=machines)), (True, control_shards, CONTROL)):
         name = "control" if control else "mutants"
@@ -11514,7 +11619,9 @@ def total(where: Path, shards: int, control_shards: int, examples: int, rounds: 
           + (", the mutants of the invariant machines only (--machines):" if machines else ":"))
     print(f"mutants: {caught}/{counted} caught in every round (equivalent and multi-host mutants aside); "
           f"{len(unknown)} survived a round outside the known survivors ({len(known(MUTANTS))} known)")
-    print(f"control: {said[True][0]}/{said[True][1]} caught in every round (said, not held)")
+    print(f"control: {said[True][0]}/{said[True][1]} caught in every round")
+    control_rows = [r for shard_rows in found[True].values() for r in shard_rows]
+    problems += hold_floor(control_rows, examples, rounds, control_seed_of)
     for control in (False, True):
         if seeds[control]:
             print(f"Hypothesis seeds, {'control' if control else 'mutants'} (round r on S + r - 1, SEED1): "
@@ -11691,6 +11798,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--control-shards", type=int, default=1, help="with --total: the shards of the control set")
     ap.add_argument("--plan", type=_positive, default=0, metavar="N",
                     help="say each of N shards' estimated time, from the durations measured; measure nothing (CI6d)")
+    ap.add_argument("--raise-control-floor", nargs="+", default=[], metavar="DIR",
+                    help="raise the control set's floor (scripts/mutants/control.json) to each mutant caught "
+                         "in every round of every measure given, one per directory of --json results "
+                         "(the gate's, the nights'); never lowered, refused over a fall back (CTL1)")
     ap.add_argument("--update-durations", nargs="+", default=[], metavar="DIR",
                     help="scripts/mutants/durations.json from the --json results under these directories (CI6d)")
     ap.add_argument("--narrow", default="", metavar="FILE",
@@ -11711,6 +11822,8 @@ def main(argv: list[str] | None = None) -> int:
                      machines=args.machines)
     if args.update_durations:
         return update_durations([Path(d) for d in args.update_durations])
+    if args.raise_control_floor:
+        return raise_floor([Path(d) for d in args.raise_control_floor])
     only = {m.strip() for m in args.only.split(",") if m.strip()}
     if args.narrow:
         todo = [m for m in MUTANTS if WHOLE.get(m[0], TESTS.get(m[0])) == args.narrow and (not only or m[0] in only)]
@@ -11804,9 +11917,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\n{caught}/{counted} caught in every round of theirs (equivalent and multi-host mutants aside; "
           f"one round where no chance plays, CI10a)")
     # CI6e: a counted mutant that survived a round, no known survivor, is red — here, or, for a
-    # shard (--json), in the total that reads it. The control set is said, never held.
-    unknown = []
-    if not args.control:
+    # shard (--json), in the total that reads it. The control set: its floor (CTL1), alike.
+    unknown, fell = [], []
+    if args.control:
+        fell = hold_floor(rows, args.examples, args.rounds, {r[0]: seed for r in rows})
+        if fell and args.json:
+            print(f"{len(fell)} floor mutant(s) of the control set caught in no round: the total (--total) holds it")
+    else:
         unknown, no_more = judge(rows, MUTANTS)
         say_judged(unknown, no_more, MUTANTS)
         say_never(rows, MUTANTS)
@@ -11827,6 +11944,8 @@ def main(argv: list[str] | None = None) -> int:
             "mutant_targets": {m[0]: TESTS.get(m[0], INVARIANTS) for m in sorted(todo)},
             "mutant_rounds": {m[0]: rounds_of(m, TESTS.get(m[0], INVARIANTS), args.rounds, args.control) for m in sorted(todo)},
         }, indent=1) + "\n", encoding="utf-8")
+    if fell and not args.json:
+        return 1                    # the control set fell back under its floor (CTL1)
     return 1 if unknown and not args.json else 0
 
 
