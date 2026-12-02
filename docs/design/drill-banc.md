@@ -707,6 +707,13 @@ l'Orodruin d'avant ne connaît pas, mais « réarmement attendu ».
 - **La carte d'exercice** elle-même reste dans TO JUDGE, marquée, avec le verdict proposé de VP1
   (§8).
 
+**La décision de la watch en `loop` (ENQ7, #1528).** Avec l'enquête en boucle allumée sur Imladris
+(`GLORFINDEL_ENQUIRY=loop`), la décision d'une occurrence réserve ses 8 appels (3 tirages, 5 tours), au-dessus de la
+part des exercices au plafond par défaut (10 − 4 = 6). Sans `GLORFINDEL_MODEL_CALLS_PER_MIN=12` dans `host.env`,
+chacune de ses décisions devient une carte `undecided_detection` (« exercise_share »), avec la carte
+`model_budget_tripped` « exercises cannot reach the model in this enquiry mode… » : le drill n'atteint jamais le
+modèle. La ligne se pose avec `loop` ([`operations.md`](../operations.md), « Allumer pour de bon (1.0) »).
+
 ### 4.3 Comment la session « Banc » le lit
 
 BRO1 donne à la session « Banc » le rôle **Lecteur Log Analytics sur le seul workspace du banc**.

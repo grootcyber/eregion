@@ -1042,6 +1042,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "g-enquete-memoire-en-service",
+   "composant": "glorfindel",
+   "poste": "g-enqueter",
+   "nom": "The enquiry loop and the memory by keys switched on for good for the 1.0, by the watch host's configuration, the code's defaults unchanged and the learned states off: the gestures in order with their checks, the end-to-end run and the way back; a test shows a real ordinary detection reaching the model at the default ceiling, a real grave keeping its room and an exercise saying the ceiling to set, left at 12 in service; the breaker judges a decision on its whole share, its enquiry's turns included, and the doc gives the measured cost, two to four times a decision alone, and what it means for each envelope; mutants M9244-M9249 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ENQ7"
+   ],
+   "issue": 1528,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-enquete-coffre-identifiant",
    "composant": "glorfindel",
    "poste": "g-enqueter",
