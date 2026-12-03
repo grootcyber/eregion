@@ -5,8 +5,10 @@ Azure's own rules (`fake_azure`), never from the code's verification nor from it
 table is the reference (Q1, Jonathan's decision of 21/11):
 
 - **intact**: a rule of the hold that still refuses what it must, by its content — a deny, every protocol
-  and port, the attacker (any peer, for an isolation) on its side, each of its NIC's addresses as they are
-  now on the other (anyone, for a perimeter pair) — on an NSG that governs the NIC;
+  and port, every source port (ISO5), the attacker (any peer, for an isolation) on its side, each of its
+  NIC's addresses as they are now on the other (anyone, for a perimeter pair: `*`, never a group) — on an
+  NSG that governs the NIC; a group on a side holds the addresses whose ip-configuration carries it
+  (`fake_azure._side`);
 - **gone**: absent; present but refusing no longer what it must — turned into an allow (Q2: gone, as the
   code reads it), narrowed to a port or a protocol, aimed at an address its NIC no longer has —; or lying
   on an NSG that no longer governs the NIC (its own NSG taken off it, the subnet's taken off the subnet: E7) — a
@@ -29,7 +31,7 @@ from dataclasses import dataclass
 
 from glorfindel import actions
 
-from .fake_azure import ATTACKER, ATTACKER_WAYS, _nsg_allows, _side, key, nsg_id
+from .fake_azure import ATTACKER, ATTACKER_WAYS, _nsg_allows, _side, groups_of, key, nsg_id, source_ports_of
 
 INTACT, GONE, BYPASSED, UNKNOWN = "intacte", "partie", "contournée", "inconnue"
 
@@ -53,14 +55,21 @@ def _values(rule: dict, side: str) -> list[str]:
 
 
 def _anyone(rule: dict, side: str) -> bool:
+    """Anyone on this side: `*`, `any`, or no prefix — never an application security group, which holds
+    only the ip-configurations that carry it (ISO5)."""
+    if rule.get(f"{side}_application_security_groups"):
+        return False
     values = _values(rule, side)
     return not values or any(v.strip().lower() in ("*", "any") for v in values)
 
 
-def refuses(rule: dict | None, direction: str, peer: str | None, own: list[str] | None) -> bool:
-    """The rule refuses every way in `direction`: a deny, every protocol, every port; on the peer's side
-    `peer` (anyone, when None); on the NIC's side each of `own` (anyone, when None). The test's own
-    restatement of a rule's content (`fake_azure._side`), never the code's helpers."""
+def refuses(rule: dict | None, direction: str, peer: str | None, own: list[str] | None,
+            groups: dict | None = None) -> bool:
+    """The rule refuses every way in `direction`: a deny, every protocol, every port, from every source port
+    (`_every_source_port`, ISO5); on the peer's side `peer` (anyone, when None); on the NIC's side each of `own`
+    (anyone, when None) — `groups`: address → its application security groups (`fake_azure.groups_of`). The
+    test's own restatement of a rule's content (`fake_azure._side`), never the code's helpers."""
+    groups = groups or {}
     if rule is None or str(rule.get("access", "")).lower() != "deny":
         return False
     if str(rule.get("direction", "")).lower() != direction:
@@ -70,10 +79,36 @@ def refuses(rule: dict | None, direction: str, peer: str | None, own: list[str] 
     ports = [rule.get("destination_port_range")] + list(rule.get("destination_port_ranges") or [])
     if not any(str(p or "").strip().lower() in ("*", "any", "0-65535") for p in ports):
         return False
-    peer_side, own_side = ("source", "destination") if direction == "inbound" else ("destination", "source")
-    if not (_anyone(rule, peer_side) if peer is None else _side(rule, peer_side, peer)):
+    if not _every_source_port(rule):
         return False
-    return _anyone(rule, own_side) if own is None else all(_side(rule, own_side, ip) for ip in own)
+    peer_side, own_side = ("source", "destination") if direction == "inbound" else ("destination", "source")
+    if not (_anyone(rule, peer_side) if peer is None else _side(rule, peer_side, peer, groups.get(peer, ()))):
+        return False
+    return _anyone(rule, own_side) if own is None else all(_side(rule, own_side, ip, groups.get(ip, ())) for ip in own)
+
+
+def _every_source_port(rule: dict) -> bool:
+    """The union of the rule's source port ranges holds 0-65535 — none written: all (a record of the test's own
+    making). Read by intervals, never by the probes' ports: a rule of 443 and 50000 only refuses those two
+    (ISO5's review)."""
+    spans = []
+    for pr in (str(x or "").strip() for x in [rule.get("source_port_range")] + list(rule.get("source_port_ranges") or [])):
+        if pr.lower() in ("*", "any"):
+            return True
+        if pr:
+            lo, _, hi = pr.partition("-")
+            spans.append((int(lo), int(hi or lo)))
+    reach = -1
+    for lo, hi in sorted(spans):
+        if lo > reach + 1:
+            return False
+        reach = max(reach, hi)
+    return not spans or reach >= 65535
+
+
+def _groups(m, nic: dict) -> dict:
+    """The groups of each address in the NIC's VNet (`fake_azure.groups_of`)."""
+    return groups_of({"nics": m.fake.nics}, nic["subnet"])
 
 
 def unreadable(m, nsg: str | None) -> bool:
@@ -97,8 +132,10 @@ def _quarantine_cuts_attacker(m, nic: dict) -> bool:
     g = key(nic["nsg"])
     if g not in m.fake.nsgs or not m._quarantine_intact(g):
         return False
-    return not any(_nsg_allows(m.fake.nsgs[g], d, *((peer, ip) if d == "in" else (ip, peer)), port, proto)
-                   for d, peer, port, proto in ATTACKER_WAYS for ip in nic["ips"])
+    return not any(_nsg_allows(m.fake.nsgs[g], d, *((peer, ip) if d == "in" else (ip, peer)), port, proto,
+                               sport=sp, groups=_groups(m, nic))
+                   for d, peer, port, proto in ATTACKER_WAYS for ip in nic["ips"]
+                   for sp in source_ports_of([m.fake.nsgs[g]]))
 
 
 def _rule(m, nsg: str, name: str) -> dict | None:
@@ -128,7 +165,7 @@ def _placement_state(m, nsg: str, name: str, direction: str, nic: dict, recorded
     the acknowledgement (L1 demands less, never more)."""
     if unreadable(m, nsg) or any(unreadable(m, g) for g in _chain(m, nic)):
         return UNKNOWN
-    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(nic["ips"])):
+    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(nic["ips"]), _groups(m, nic)):
         return GONE
     behind = _in_quarantine(nic) and (not at_ack or _quarantine_cuts_attacker(m, nic))
     if nsg not in _chain(m, nic) and not behind:
@@ -155,7 +192,7 @@ def block_pieces(m, vm: str, at_ack: bool = False) -> list[Piece]:
             for n in held:
                 out.append(Piece(nsg, name.lower(), frozenset({key(n["id"])}), direction, False,
                                  _placement_state(m, nsg, name, direction, n, p.get("ips"), at_ack),
-                                 refuses(_rule(m, nsg, name), direction, ATTACKER, list(n["ips"]))))
+                                 refuses(_rule(m, nsg, name), direction, ATTACKER, list(n["ips"]), _groups(m, n))))
     if entry.get("scoped") is False and entry.get("rule") and "/" in (entry.get("nsg") or ""):
         nsg = key(nsg_id(*entry["nsg"].split("/", 1)))
         # The pair holds the VM's NICs it governs: on its subnet, or carrying it as their own NSG (I5S). None
@@ -220,7 +257,7 @@ def _isolating(m, nsg: str, nic: dict) -> dict[str, set]:
         if not name.startswith("glorfindel-iso"):
             continue
         for direction in found:
-            if refuses(r, direction, None, list(nic["ips"])):
+            if refuses(r, direction, None, list(nic["ips"]), _groups(m, nic)):
                 found[direction].add((nsg, name))
     return found
 

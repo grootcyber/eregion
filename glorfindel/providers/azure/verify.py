@@ -216,10 +216,12 @@ class VerifyMixin:
                                  **scope)
         return [{**f, "nsg": f"{nsg_rg}/{nsg_name}"} for f in found]
 
-    def _precedence(self, checks: list[tuple]) -> tuple[list[dict], list[str]]:
+    def _precedence(self, checks: list[tuple], cache: dict | None = None) -> tuple[list[dict], list[str]]:
         """Run _shadowed_deny over (nsg_rg, nsg_name, rule_name, scope) checks.
-        Returns (shadowing allows, NSGs whose precedence could not be established)."""
-        cache: dict = {}
+        Returns (shadowing allows, NSGs whose precedence could not be established). `cache`: the
+        listings the denies were judged on — their precedence read on the same ones (ISO5: a second
+        listing gave the number of a deny narrowed since the first said it whole)."""
+        cache = {} if cache is None else cache
         shadowed: list[dict] = []
         unknown: list[str] = []
         for nsg_rg, nsg_name, rule_name, scope in checks:

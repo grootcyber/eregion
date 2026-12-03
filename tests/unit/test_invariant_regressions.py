@@ -7251,9 +7251,10 @@ def test_a_perimeter_block_a_429_cut_short_never_says_reached_a_nic_another_peri
 
 
 # The calls of Db--01's perimeter block after its two writes (10, 11) and its state (12): each read of
-# its verification — the pair (13), the precedence (14), the VM, its NICs and their subnets (15–19), the
-# other perimeter (20). One `invariant_env` per test: called twice, each state write counts twice.
-_I3N_VERIFY_READS = range(13, 21)
+# its verification — the pair and its precedence, on one listing since ISO5 (13), the VM, its NICs and their
+# subnets (14–18), the other perimeter (19). One `invariant_env` per test: called twice, each state write
+# counts twice.
+_I3N_VERIFY_READS = range(13, 20)
 
 
 @pytest.mark.parametrize("web", [True, False], ids=["behind web's perimeter", "nothing cuts it off"])
@@ -7488,13 +7489,14 @@ def test_an_unread_nic_beside_a_bypass_is_said_unread(monkeypatch, n, rid):
 
 # Db--01 given a third NIC, db-nic-2, on the app subnet beside db-nic-0 (the machine's VMs with one more
 # card: in the stock machine, only one NIC can sit off a perimeter). Blocked on its data subnet: db-nic-2
-# open, nothing of ours on it; db-nic-0 behind an NSG of its own, whose read answers 429 (the 27th call):
-# its perimeter unknown. The verification concludes `False`: db-nic-2 proven open, db-nic-0 unread.
+# open, nothing of ours on it; db-nic-0 behind an NSG of its own, whose read answers 429 (the 26th call; the
+# 27th before ISO5, which reads the pair's precedence on its listing): its perimeter unknown. The verification
+# concludes `False`: db-nic-2 proven open, db-nic-0 unread.
 _I3Q_VMS = [vm if vm[1] != "Db--01" else (*vm[:3], [vm[3][0], ("rg-app1", "db-nic-2", ["10.0.0.9"]), vm[3][1]])
             for vm in _VMS]
 _I3Q_NET3 = {**_I3N_NET, "nics": {**_I3N_NET["nics"], "db-nic-2": {"own": None, "rules": [], "policy": False},
                                   "db-nic-0": {**_I3N_NET["nics"]["db-nic-0"], "own": "dedicated"}}}
-_I3Q_OWN_NSG0 = 27
+_I3Q_OWN_NSG0 = 26
 
 
 @pytest.mark.parametrize("rid", [DB, DB.lower()], ids=["Db--01", "db--01"])
@@ -10834,3 +10836,16 @@ def test_inv3_the_check_says_each_rule_it_read_gone_by_nsg_the_other_side_of_an_
         assert after["rules_gone"] == [k_in, f"{k_in}-out"], after
     finally:
         shutil.rmtree(m.home, ignore_errors=True)
+
+
+def test_iso5_a_perimeter_deny_narrowed_to_some_source_ports_is_no_longer_ours_for_the_oracle(monkeypatch):
+    """ISO5's review (seed 144700772 at 500 sequences, red on the unmutated code): web's perimeter block on the app
+    subnet, its inbound deny narrowed to the source ports 0-1023 (`a_deny_narrowed_at_its_source`), the pass in
+    human_only. The code, strict, says the attacker no longer blocked on web; the attacker is still cut there — by
+    Azure's default deny inbound and the `-out` left whole —, and the oracle's restatement of our perimeter
+    (`_behind_our_perimeter`), which never read the source ports, took the narrowed deny for ours, whole: « our
+    perimeter block still cuts it off », a true card judged false. It reads them now. Red under M9366."""
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    _run(monkeypatch, _net(subnet_nsg=[]),
+         ("a_deny_narrowed_at_its_source", WEB1, WEB1, None, "perimeter", (key(_SUBNET), bare), "0-1023",
+          "human_only"))

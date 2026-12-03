@@ -465,14 +465,16 @@ def assess(claims: dict, reader, *, env=None, never: NeverTarget | None = None, 
 
 
 def executor_credential(env=None):
-    """The executor's own credential: its certificate, never ``DefaultAzureCredential``."""
+    """Its certificate, never ``DefaultAzureCredential``; the authority pinned, the region off (CERT2)."""
+    from glorfindel.providers.azure.authority import AUTHORITY, central_only, refuse_regional
     env = os.environ if env is None else env
     decl, missing = declared(env)
     path = (env.get(CERTIFICATE_ENV) or "").strip()
     if decl is None or not path:
         raise ValueError("; ".join(m["detail"] for m in missing) or f"{CERTIFICATE_ENV} not set")
+    refuse_regional("the identity executor's credential", env)
     from azure.identity import CertificateCredential
-    return CertificateCredential(decl.tenant, decl.client, certificate_path=path)
+    return central_only(CertificateCredential(decl.tenant, decl.client, authority=AUTHORITY, certificate_path=path))
 
 
 def check(*, env=None, credential=None, reader=None, never: NeverTarget | None = None, arm=None) -> Verdict:

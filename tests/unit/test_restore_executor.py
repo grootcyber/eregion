@@ -21,6 +21,7 @@ import eregion_core.action_queue as aq
 import eregion_core.restore_queue as rq
 import eregion_core.watch_key as watch_key
 from glorfindel import approval, escalations, jobs, queue_watch, restore_executor
+from glorfindel.providers.azure.authority import AUTHORITY, FORCE_ENV, REGIONAL_ENV
 
 EXECUTOR = watch_key.Signer(bytes(range(160, 192)))
 CONSOLE = watch_key.Signer(bytes(range(40, 72)))
@@ -679,8 +680,20 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
     made = []
     # CERT1 (#1513): names the SDK has, replaced — never created (raising=False hid that the code imported
     # a ClientCertificateCredential azure.identity has never had).
-    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or "cert")
-    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: made.append(("secret", a, k)) or "secret")
+    class Made:
+        """What the SDK's class hands MSAL as azure_region, as it holds it (CERT2: turned off)."""
+
+        def __init__(self, kind):
+            self.kind, self._regional_authority = kind, None
+            self._client_applications, self._cae_client_applications = {}, {}
+
+        def __eq__(self, other):
+            return self.kind == other
+
+        __hash__ = None
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or Made("cert"))
+    monkeypatch.setattr(identity, "ClientSecretCredential",
+                        lambda *a, **k: made.append(("secret", a, k)) or Made("secret"))
 
     def never(*a, **k):
         raise AssertionError("DefaultAzureCredential")
@@ -688,7 +701,8 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
     env = {"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", "AZURE_CLIENT_SECRET": "s"}
     assert conn_mod.explicit_credential(env) == "secret"
     assert conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}) == "cert"
-    assert made[-1] == ("cert", ("t", "c"), {"certificate_path": "/k.pem"})
+    assert made[-1] == ("cert", ("t", "c"), {"authority": AUTHORITY, "certificate_path": "/k.pem"})
+    assert made[0] == ("secret", ("t", "c", "s"), {"authority": AUTHORITY})        # CERT2: M9381, M9382
     with pytest.raises(ValueError):
         conn_mod.explicit_credential({"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c"})
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
@@ -742,6 +756,96 @@ def test_the_executor_s_certificate_builds_with_the_real_sdk_offline(monkeypatch
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
     c = restore_executor.restore_connector(env)
     assert type(c.explicit_credential) is identity.CertificateCredential
+
+
+def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says(monkeypatch, tmp_path):
+    """CERT2 (#1531), M9381, M9382: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is
+    given. The SDK's own classes, built as the executor builds them — its certificate, and its secret while it
+    keeps one — keep the public cloud's. No name replaced, no network: only built."""
+    import socket
+
+    import azure.identity as identity
+
+    from glorfindel.providers.azure import connector as conn_mod
+
+    def offline(*a, **k):
+        raise AssertionError("a credential built went to the network")
+    monkeypatch.setattr(socket.socket, "connect", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    monkeypatch.setenv("AZURE_AUTHORITY_HOST", "login.chinacloudapi.cn")
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
+    pem = _throwaway_certificate(tmp_path / "executor.pem")
+    env = {"AZURE_TENANT_ID": "00000000-0000-0000-0000-0000000000aa",
+           "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb"}
+    for cred in (conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": pem}),
+                 conn_mod.explicit_credential({**env, "AZURE_CLIENT_SECRET": "s"})):
+        assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False   # turned off
+        cred.close()
+    # the SDK's default, for the record: the variable would have moved it
+    default = identity.ClientSecretCredential(env["AZURE_TENANT_ID"], env["AZURE_CLIENT_ID"], "s")
+    assert default._authority == "https://login.chinacloudapi.cn"
+    default.close()
+
+
+@pytest.mark.parametrize("where", ["process", "given"])
+@pytest.mark.parametrize("name", [REGIONAL_ENV, FORCE_ENV])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect", ""])
+def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start(monkeypatch, where, name,
+                                                                                         value):
+    """CERT2 (#1531), M9383, M9384, M9391, M9392: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds
+    the credential, MSAL reads MSAL_FORCE_REGION at the first token. Either present — in the process (what the
+    SDK reads) or in the environment given, an empty value too —, no credential is built, certificate or secret,
+    and the executor refuses to start: the variable named, its value never."""
+    import azure.identity as identity
+
+    from glorfindel.providers.azure import connector as conn_mod
+    built = []
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: built.append(a))
+    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: built.append(a))
+    full, cut = dict(FULL), (lambda: False)
+    for other in (REGIONAL_ENV, FORCE_ENV):
+        monkeypatch.delenv(other, raising=False)
+    if where == "process":
+        monkeypatch.setenv(name, value)
+    else:
+        full[name] = value
+    for env in (full, {**full, "AZURE_CLIENT_SECRET": "", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}):
+        with pytest.raises(ValueError, match=name):
+            conn_mod.explicit_credential(env)
+        said = restore_executor.startup_refusal(env, cut)
+        assert name in said and (not value or value not in said)
+    assert built == []
+
+
+def test_a_regional_setting_present_after_the_start_ends_the_executor_with_the_same_words(monkeypatch, capsys,
+                                                                                          tmp_path):
+    """CERT2, M9393: the start accepted by the real first guard (`startup_refusal`, IMDS cut), then a regional
+    setting set between the two guards (here, as the executor takes its lock) — the second guard, just before
+    the credential's constructor, ends it as the first would have refused to start: the same words, the same
+    code, no traceback (XR-CERT2b: the transition run, not the first guard replaced)."""
+    from eregion_core import watch_key as wk
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name, value in FULL.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
+    monkeypatch.delenv(FORCE_ENV, raising=False)
+    monkeypatch.setattr(restore_executor, "imds_reachable", lambda *a, **k: False)
+    monkeypatch.setattr(wk, "load_or_create", lambda *a, **k: EXECUTOR)
+    held = []
+
+    def hold(*a, **k):                  # the first guard has run and accepted: the setting comes now
+        assert restore_executor.startup_refusal() == ""
+        monkeypatch.setenv(FORCE_ENV, "")
+        held.append(True)
+        return os.open(os.devnull, os.O_RDONLY)
+    monkeypatch.setattr(restore_executor, "hold", hold)
+    assert restore_executor.main([]) == 1 and held
+    late = capsys.readouterr().err
+    assert "Traceback" not in late
+    # the same setting present from the start: refused by the first guard — the same words, the same code
+    monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
+    assert restore_executor.main([]) == 1
+    assert capsys.readouterr().err == late and FORCE_ENV in late
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):

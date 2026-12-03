@@ -237,13 +237,20 @@ for _name in ("isolate_vm", "release_isolation", "verify_isolation", "verify_rel
 def explicit_credential(environ):
     """FS1g: the restore executor's own principal, and nothing else — a certificate
     (``AZURE_CLIENT_CERTIFICATE_PATH``, its key drawn on the host), else a client secret; never
-    DefaultAzureCredential, whose chain reaches the VM's managed identity (the watch's). Raises
-    ValueError when no whole pair is there (the executor refuses to start before)."""
+    DefaultAzureCredential, whose chain reaches the VM's managed identity (the watch's). Both with the
+    authority pinned (CERT2: never AZURE_AUTHORITY_HOST's), the region turned off on the credential built
+    (`central_only`), none while a regional setting is present. Raises ValueError when no whole pair is
+    there, RegionalRefused (a ValueError) when a regional setting is (the executor refuses to start before)."""
+    from glorfindel.providers.azure.authority import AUTHORITY, central_only, refuse_regional
+    whose = "the restore executor's credential"
     tenant, client = environ.get("AZURE_TENANT_ID", "").strip(), environ.get("AZURE_CLIENT_ID", "").strip()
     cert, secret = environ.get("AZURE_CLIENT_CERTIFICATE_PATH", "").strip(), environ.get("AZURE_CLIENT_SECRET", "").strip()
     if not (tenant and client and (cert or secret)):
         raise ValueError("no whole principal of its own: a tenant, a client id, and a certificate or a secret")
+    refuse_regional(whose, environ)
     from azure.identity import CertificateCredential, ClientSecretCredential
     if cert:
-        return CertificateCredential(tenant, client, certificate_path=cert)
-    return ClientSecretCredential(tenant, client, secret)
+        credential = CertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)
+    else:
+        credential = ClientSecretCredential(tenant, client, secret, authority=AUTHORITY)
+    return central_only(credential, whose)
