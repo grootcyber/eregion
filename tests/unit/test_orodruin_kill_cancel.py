@@ -3,7 +3,8 @@ naming what it could not cut. A chaos experiment acts with its own identity, whi
 an error on one — an `az` in error on its cancel or on its executions, a next page of its executions
 outside Azure Resource Manager (SEC8), no id in the listing — never leaves the next ones running. An
 experiment whose executions are not read whole is cancelled all the same (a circuit breaker cuts too much
-rather than too little; a cancel of an experiment that has ended changes nothing). Mutants M9398–M9403
+rather than too little; a cancel of an experiment that has ended should start nothing — read, not measured
+on the bench). A cause is redacted before it is cut (M124). Mutants M9398–M9404
 (scripts/mutants/KIL1.py) are measured here; the fake `az` is test_orodruin_kill.py's."""
 import importlib.util
 import json
@@ -196,3 +197,29 @@ def test_the_cancel_step_alone_raises_after_its_loop(kill_script):
     with pytest.raises(RuntimeError, match="exp-a"):
         cancel()
     assert az.experiments["exp-b"] == ["Cancelled"]
+
+
+# ── A long cause: the subscription redacted before the cut, never a prefix of it printed (M9404) ──
+
+def _long_refusal(args, path):
+    """A refused cancel as az prints it: its scope names the subscription, which straddles the 300th
+    character of the cause (« RuntimeError: » and the message), where the cause is cut."""
+    if not (args[:3] == ["rest", "--method", "post"] and path.endswith("/exp-a/cancel")):
+        return None
+    head = "az rest --method post … exit 1: (AuthorizationFailed) the client has no authorization over scope "
+    scope = f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/providers/Microsoft.Chaos"
+    pad = 292 - len("RuntimeError: ") - len(head) - len("/subscriptions/")
+    return RuntimeError(head.replace("over scope ", "x" * pad + " over scope ") + scope)
+
+
+def test_a_long_cause_never_prints_a_prefix_of_the_subscription(kill_script, monkeypatch, capsys):
+    """M124: the cause is redacted, then cut at 300 characters — never cut first, a prefix of the
+    subscription left where the whole one was looked for."""
+    az = Faulty(_long_refusal, experiments={"exp-a": ["Running"], "exp-b": ["Running"]})
+    failures, _, _ = _kill(kill_script, az)
+    failed = _failed(failures)
+    assert len(failed) == 1 and "exp-a" in failed[0] and CONTRACT[:5] not in failed[0]
+    az = Faulty(_long_refusal, experiments={"exp-a": ["Running"], "exp-b": ["Running"]})
+    code, out = _main(kill_script, monkeypatch, capsys, az)
+    assert code == 1 and "!! cancel:" in out.err and "exp-a" in out.err
+    assert CONTRACT[:5] not in out.out + out.err

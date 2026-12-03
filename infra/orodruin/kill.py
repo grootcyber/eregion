@@ -110,9 +110,11 @@ def _lapsed(window: dict, at: datetime) -> bool:
     return (expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)) <= at
 
 
-def _cause(e: Exception) -> str:
-    """Why one experiment was not cut, in one line: the error's kind and its first 300 characters."""
-    return f"{type(e).__name__}: {e}"[:300]
+def _cause(e: Exception, subs: list[str]) -> str:
+    """Why one experiment was not cut, in one line: the error's kind and its first 300 characters. The
+    subscription redacted first, then cut (M124): cut first, a prefix of it would be left in clear where
+    redact looks for the whole one."""
+    return redact(f"{type(e).__name__}: {e}", subs)[:300]
 
 
 def _names(ids) -> str:
@@ -208,8 +210,9 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
     def cut(experiment, name: str) -> tuple[bool, Exception | None]:
         """One experiment of the listing (KIL1): cancelled when an execution read has not ended, or when
         its executions were not read whole — a circuit breaker cuts too much rather than too little, and
-        cancelling an experiment that has ended changes nothing. Returns whether its cancel was sent, and
-        why its executions were not read whole; raises what kept it uncut."""
+        cancelling an experiment that has ended should start nothing (read, not measured on the bench).
+        Returns whether its cancel was sent, and why its executions were not read whole; raises what kept
+        it uncut."""
         eid = experiment.get("id") if isinstance(experiment, dict) else None
         if not eid:
             inflight.append(f"chaos {name}: no id in the listing — not touched; check it in the portal")
@@ -266,13 +269,13 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                 try:
                     sent, unread = cut(experiment, name)
                 except Exception as e:
-                    not_cut.append(f"{name} ({_cause(e)})")
+                    not_cut.append(f"{name} ({_cause(e, subs)})")
                     continue
                 cancelled += sent
                 if unread is not None:
-                    not_cut.append(f"{name} (executions not read whole, cancel sent: {_cause(unread)})")
+                    not_cut.append(f"{name} (executions not read whole, cancel sent: {_cause(unread, subs)})")
         except Exception as e:      # the listing itself: what it gave is cut already
-            not_cut.insert(0, f"the bench's experiments not read whole ({_cause(e)})")
+            not_cut.insert(0, f"the bench's experiments not read whole ({_cause(e, subs)})")
         if not_cut:
             raise RuntimeError("chaos experiments not cut, or not proven cut: " + "; ".join(not_cut))
         if not cancelled:
