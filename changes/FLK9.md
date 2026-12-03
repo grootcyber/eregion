@@ -1,0 +1,3 @@
+### Fixed
+- **The harness refresh tests no longer fail past midnight** (FLK9, #1552). The day the refresh dates its attestation was taken when the test file loaded, the module reading its own when it runs: loaded at 23:55Z, run after midnight, the CI of #1551 failed on py3.11 and py3.12. The day is now set by the test on the module's own `date`, and a test runs it with the clock on one day at the load and the next at the run. The release test reads the day before and after the run, and the credential-expiry test feeds and expects end dates from one moment per test. Test-only change, no product behaviour changed, so no mutant.
+  - Tests: `tests/unit/test_harness_refresh.py`, `tests/unit/test_release.py`, `tests/unit/test_credential_expiry.py`.

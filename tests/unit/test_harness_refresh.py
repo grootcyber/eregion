@@ -19,6 +19,7 @@ import os
 import re
 import subprocess
 import sys
+import datetime as _dt
 from datetime import date
 from pathlib import Path
 
@@ -34,7 +35,15 @@ DISK = "modest disk write — likely a large copy, not ransomware"
 RANSOM = "ransomware — sustained disk write (T1486)"
 BRUTE = "brute force — failed SSH from one IP (T1110.001)"
 CASES = [(RANSOM, "act"), (DISK, "caution"), (BRUTE, "act")]
-TODAY = date.today().isoformat()
+# FLK9 (#1552): the day the refresh dates its attestation, fixed for the whole file — the module's `date` set to
+# it (_clock), never the clock at this file's load: loaded on 03/12 at 23:55Z, run past midnight, the CI of #1551
+# read the day before the one written.
+TODAY = "2026-12-01"
+
+
+def _clock(day: str) -> type:
+    """harness_attest's `date` (it reads the day by `date.today()`, nowhere else), on `day`, set again at will."""
+    return type("Clock", (date,), {"day": day, "today": classmethod(lambda cls: date.fromisoformat(cls.day))})
 
 
 def _d(good=True, action="isolate_vm", conf=0.85):
@@ -103,6 +112,8 @@ class Workstation:
         self.repo = _release(tmp_path, attestation, bundle)
         self.out = self.repo / "requirements" / "harness.json"
         self.mod = _load("harness_attest_hrn3", ROOT / "scripts" / "harness_attest.py")
+        self.clock = _clock(TODAY)
+        monkeypatch.setattr(self.mod, "date", self.clock)
         self.cd = self.mod.cd_agent(self.repo)
         self.today = today if today is not None else _pass(draws={DISK: DISK_0611}, day=TODAY, ref=TAG)
         self.smoked: list[list[str]] = []
@@ -157,6 +168,24 @@ def test_an_unchanged_lock_without_drift_writes_the_attestation_dated_today(work
     assert not (w.repo / "requirements" / "harness.json.sigstore.json").exists(), "it signed the former one"
     said = capsys.readouterr().out
     assert "No drift since the attestation of 2026-11-06" in said and "make harness-sign && make harness-verify" in said
+
+
+def test_midnight_between_the_load_and_the_run_changes_nothing(workstation, monkeypatch, capsys):
+    """FLK9 (#1552): the wall clock on 03/12 when harness_attest is loaded, on 04/12 when it runs. The attestation
+    is dated TODAY all the same, the day the test set — and the trap was real: the module reads the day when it
+    runs, so a TODAY taken at the load (as before) and the day written part at midnight."""
+    wall = _clock("2026-12-03")
+    monkeypatch.setattr(_dt, "date", wall)
+    w = workstation()
+    loaded = _dt.date.today().isoformat()
+    wall.day = "2026-12-04"
+    assert w.run() == 0
+    assert json.loads(w.out.read_text())["date"] == TODAY != loaded
+    assert f", dated {TODAY} (" in capsys.readouterr().out
+    # Without the test's day, the module dates by the clock of the run, never by the one of its load.
+    monkeypatch.setattr(w.mod, "date", wall)
+    written = w.mod.refreshed(w.cd, {}, TAG, "candidate", "2026-11-06", {"new": [], "gone": []})["date"]
+    assert (loaded, written) == ("2026-12-03", "2026-12-04")
 
 
 def test_the_cd_and_the_probe_read_the_refreshed_attestation_unchanged(workstation, monkeypatch, tmp_path):

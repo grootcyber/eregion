@@ -72,12 +72,23 @@ else:
 '''
 
 
+_T = datetime.now(timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _moment():
+    """FLK9 (#1552): one moment per test, taken at its start, for the end dates fed (_iso) and the days expected
+    (_day) — read apart, around a run past midnight, the day expected was the one after the day said."""
+    global _T
+    _T = datetime.now(timezone.utc)
+
+
 def _iso(days: float) -> str:
-    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (_T + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _day(days: float) -> str:
-    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%d")
+    return (_T + timedelta(days=days)).strftime("%Y-%m-%d")
 
 
 def _held(app=None, sp=None, app_certs=None, sp_certs=None) -> dict:
