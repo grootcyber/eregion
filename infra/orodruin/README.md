@@ -314,20 +314,27 @@ déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêté
   n'est pas lue en entier ; un `nextLink` avec un fragment (`#…`) n'est jamais suivi ; une même page
   sous une autre forme (casse, ordre des paramètres, encodage) est une page déjà lue. Une exécution
   sans statut lisible compte comme non lue : son expérience est annulée quand même, l'étape échoue.
-- **Chaque `az` a un délai** (KIL2) : 120 s (`AZ_TIMEOUT_S`). Un `az` muet est arrêté, lui et ce
-  qu'il a lancé, et son étape échoue en le disant (« no answer within 120 s: stopped ») ; les
-  étapes suivantes partent quand même.
+- **Chaque `az` lancé par le kill a un délai** (KIL2) : 120 s (`AZ_TIMEOUT_S`). Un `az` muet est
+  arrêté, lui et ce qu'il a lancé, et son étape échoue en le disant (« no answer within 120 s:
+  stopped ») ; les étapes suivantes partent quand même. Cela vaut pour les appels directs du kill ;
+  l'`az` qu'`AzureCliCredential` lance pour lire le canal a son propre délai, hors de ce groupe.
+- **Un `^C` arrête le kill** : l'`az` en cours est arrêté, lui et ce qu'il a lancé, puis le kill
+  lui-même ; les étapes restantes ne partent pas. Relancer le kill : chaque étape relit l'état
+  (attributions, expériences, VM, fenêtres) avant d'agir.
 - **Rien d'une réponse n'est recopié** (KIL2) : ni le stderr d'un `az` (son verbe, son code de
-  sortie, le code d'erreur Azure qu'il nomme et la raison HTTP d'un `az rest`, s'ils sont connus), ni
+  sortie, le code d'erreur Azure qu'il nomme s'il est connu, à défaut la raison HTTP d'un `az rest`), ni
   le texte d'une erreur inattendue (son type seul), ni un nom d'expérience ou de cible qui pourrait
   porter un identifiant (son rang dans la liste, ou « a target »), ni un statut inconnu, ni le jeton
-  d'une page suivante ou les ids d'attributions (leur nombre). Les champs d'une fenêtre du canal
+  d'une page suivante ou les ids d'attributions (leur nombre ; un id qui n'a pas la forme ARM n'est
+  ni passé à `--ids` ni recopié : son rang, et l'étape échoue). Les champs d'une fenêtre du canal
   (`run_id`, injecteur, expérience, cibles), qu'un injecteur écrit, sont bornés de même : jamais un
   caractère de contrôle dans le terminal.
-- **Une ligne qui ne s'écrit pas ne retient aucun `az`** (KIL2) : rien n'est écrit sur une
-  expérience avant son POST ; ses lignes « en vol » s'écrivent juste après lui, sa confirmation
-  après **toutes** les annulations. Une sortie standard fermée ne retient aucun appel, révocation
-  comprise.
+- **Une ligne qui lève ne retient aucun `az`** (KIL2) : avant le POST d'une expérience, seules
+  les traces de commande la nomment (le GET de ses exécutions, le POST lui-même, écrites avant leur
+  appel) ; ses lignes « en vol » s'écrivent juste après son POST, sa confirmation après **toutes**
+  les annulations. Une sortie standard fermée (une écriture qui lève) ne retient aucun appel,
+  révocation comprise. Une sortie bloquée (un tube plein que personne ne lit) n'est pas couverte :
+  l'écriture attend, et le kill avec elle.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,
