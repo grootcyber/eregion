@@ -343,7 +343,7 @@ en 1.
 | Étape | Fait | Pourquoi à ce rang |
 |---|---|---|
 | `revoke` | supprime les attributions de l'identité sur l'**abonnement du contrat** (`--subscription`, l'`AZURE_SUBSCRIPTION_ID` d'`orodruin.env`), et sur celui de la VM s'il diffère | d'abord : l'injecteur perd ses droits même si le reste traîne |
-| `cancel` | annule chaque expérience du groupe du banc dont une exécution n'est pas terminée, ou dont les exécutions ne sont pas lues en entier ; chaque expérience à part (KIL1) | une expérience survit à la révocation |
+| `cancel` | demande l'annulation de chaque expérience du groupe du banc dont une exécution lue n'est pas terminée, ou dont les exécutions ne sont pas lues en entier ; chaque expérience à part, aucune hors du groupe (KIL1) | une expérience survit à la révocation |
 | `stop` | désalloue la VM, sans attendre | ceinture et bretelles, comme avant |
 | `close` | ferme les fenêtres encore ouvertes du canal (`end` = maintenant, `closed_by: orodruin-kill`) | en dernier : plus rien d'Orodruin ne peut en rouvrir une |
 
@@ -374,31 +374,61 @@ rédacteur de plus sur le canal : c'est la surface que H-1 (#180) borne côté l
 
 **Rien d'imprimé ne nomme l'abonnement** (commandes, erreurs), comme les cibles Make (M124).
 
-**Le kill coupe tout ce qu'il a lu, puis échoue** (KIL1, #1510). Une expérience de chaos agit sous
-sa propre identité : une erreur sur l'une n'arrête jamais l'annulation des suivantes. Chaque
-expérience de la liste est traitée à part, son échec noté et levé seulement après la dernière :
-- un `az` en échec, sur son annulation ou sur la lecture de ses exécutions ;
-- une page suivante de ses exécutions hors d'Azure Resource Manager (refusée, jamais suivie, SEC8) ;
-- une expérience sans `id`, ou dont l'`id` n'est pas un chemin sous ARM (jamais appelée, SEC8).
+**Le kill tente l'annulation de chaque expérience valide qu'il a lue, puis échoue en nommant ce
+qu'il n'a pas pu couper** (KIL1, #1510). Une expérience de chaos agit sous sa propre identité : une
+erreur sur l'une n'arrête jamais le traitement des suivantes. Chaque expérience de la liste est
+traitée à part, son échec noté et levé seulement après la dernière.
 
-L'étape `cancel` échoue alors en nommant chacune, avec sa cause (« chaos experiments not cut, or
-not proven cut: exp-a (RuntimeError: az rest --method post … exit 1: …) »), et le kill sort en 1.
-Chaque cause est coupée à 300 caractères, après que l'abonnement y a été remplacé : coupée
-d'abord, elle laisserait un début de l'abonnement en clair (M124, M9404).
-Une liste des expériences elle-même illisible au-delà d'une page fait échouer l'étape de même, une
-fois coupé ce que les pages lues donnaient (PGN1).
+| Ce que le kill lit d'une expérience | Ce qu'il fait | L'étape |
+|---|---|---|
+| pas d'`id`, ou un `id` qui n'est pas exactement `/subscriptions/<s>/resourceGroups/<g>/providers/Microsoft.Chaos/experiments/<nom>` de l'abonnement et du groupe listés (casse ignorée) | aucun appel, ni lecture ni annulation ; l'`id` n'est jamais recopié | échoue, l'expérience nommée |
+| ses exécutions lues en entier, toutes terminées | rien | réussit pour elle |
+| une exécution lue en cours | annulation demandée (POST) | réussit pour elle si le POST est accepté et ses exécutions relues en entier |
+| ses exécutions pas lues en entier | annulation demandée quand même (le point 3, ci-dessous) | échoue toujours |
+| le POST refusé | rien de plus | échoue, avec la cause du refus et celle de la lecture |
+
+**Une lecture en entier**, sur les deux inventaires (les expériences du groupe, les exécutions d'une
+expérience) : chaque page est un objet JSON dont `value` est une liste, même vide. Une sortie vide,
+`value` absent, `null`, `false`, un objet ou un texte : l'inventaire n'est pas lu en entier, jamais
+une liste vide. Une page suivante n'est lue que dans la collection de sa liste (même chemin, sous
+ARM, SEC8), et une seule fois : un `nextLink` déjà suivi (un cycle) arrête la lecture, inventaire
+incomplet, jamais une boucle. Un `az` en échec sur une page fait de même. Ce que les pages lues ont
+donné est traité d'abord ; l'étape échoue ensuite, même si la première page échoue.
+
+**Ce que le suivi établit.** Un POST accepté prouve la demande, pas l'arrêt. Après lui, le kill relit
+les exécutions : « cancelled » seulement si elles sont lues en entier et toutes terminées ; sinon
+« cancellation requested », avec chaque exécution encore en cours (au banc le 26/10 : `Running`
+juste après l'annulation, `Cancelled` 50 s plus tard). Une relecture en échec fait échouer l'étape.
+La dernière ligne du kill dit « cancellation of the running chaos experiments requested », jamais
+« experiments cancelled ».
+
+**Le périmètre** est celui qu'interroge la liste : l'abonnement du contrat (`--subscription`) et le
+groupe du banc (`--bench-rg`). Quand le contrat ne donne pas d'abonnement, c'est celui de l'`id` de la
+VM d'Orodruin (`subscriptions()`, le repli d'avant KIL1, inchangé) ; sans l'un ni l'autre, l'étape
+échoue sans rien lire.
+
+L'étape `cancel` échoue en nommant chaque expérience, avec ses causes (« chaos experiments not cut,
+or not proven cut: exp-a (executions not read whole: …; RuntimeError: az rest --method post … exit 1:
+…) »), et le kill sort en 1. Chaque cause est coupée à 300 caractères, après que l'abonnement y a
+été remplacé : coupée d'abord, elle laisserait un début de l'abonnement en clair (M124, M9404). Un
+`id` refusé n'est jamais recopié, pas même tronqué (`arm_relative`, `eregion_core/held.py`, M9408).
 
 **Des exécutions lues en partie : l'annulation part quand même** (KIL1, le point de conception
-tranché). Une expérience dont les exécutions ne sont pas lues en entier, et dont aucune exécution
-lue n'est en cours, était nommée sans être annulée. Elle est maintenant annulée, et l'étape échoue
-toujours : une liste lue en partie ne dit jamais « plus rien en cours ». Un coupe-circuit coupe trop
-plutôt que pas assez. L'annulation d'une expérience terminée ne devrait rien démarrer (lu, non
-mesuré au banc). Ce qu'Azure en répond n'est pas mesuré non plus : un refus s'ajoute à l'échec de l'étape, déjà dit.
+tranché). Une expérience du périmètre dont les exécutions ne sont pas lues en entier, et dont aucune
+exécution lue n'est en cours, était nommée sans être annulée. Son annulation est maintenant demandée,
+et l'étape échoue toujours : une liste lue en partie ne dit jamais « plus rien en cours ». Un
+coupe-circuit coupe trop plutôt que pas assez. L'annulation d'une expérience terminée ne devrait
+rien démarrer (lu, non mesuré au banc). Ce qu'Azure en répond n'est pas mesuré non plus : un refus
+s'ajoute à l'échec de l'étape, déjà dit.
+
+**Hors de KIL1, ouvert** : le délai borné des appels `az` (un sous-processus bloqué retient le kill) ;
+le masquage des traces de commande et des lignes en vol au-delà de l'abonnement (un nom d'expérience
+ou un statut lus tels quels) ; un collecteur des lignes en vol qui lèverait.
 
 **Mutants** : M191 (la liste dans le contexte courant de la CLI : le bug d'origine), M192 (une
 expérience en cours laissée en cours), M193 (les fenêtres ouvertes laissées ouvertes), M194 (ce
 que montre le contrat nomme l'abonnement) ; M66 suit la nouvelle boucle. Tests : `tests/unit/test_orodruin_kill.py`, avec un faux `az` dont le
-contexte courant est un autre abonnement. KIL1 : M9398–M9404 (`scripts/mutants/KIL1.py`), un par cas,
+contexte courant est un autre abonnement. KIL1 : M9398–M9410 (`scripts/mutants/KIL1.py`), un par cas et par garde,
 mesurés par `tests/unit/test_orodruin_kill_cancel.py`.
 
 **Mesuré sur le banc le 26/10** (kill lancé pendant une `vm-shutdown` de gondolin) :
