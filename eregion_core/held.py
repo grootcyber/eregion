@@ -76,7 +76,8 @@ def arm_relative(path) -> str:
     parts of a VM to rebuild it from."""
     if not isinstance(path, str) or not _ARM_UNDER_ROOT.fullmatch(path) or not path.isprintable() \
             or any(seg in (".", "..") for seg in path.split("/")):
-        raise ValueError(f"not a path under Azure Resource Manager: {str(path)[:200]!r}")
+        # A fixed reason, never the id (KIL1): cut, a copy would leave a prefix of what it names in clear.
+        raise ValueError("not a path under Azure Resource Manager")
     return path
 
 
