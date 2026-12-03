@@ -2706,9 +2706,12 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
 
 **Il refuse de démarrer**, et le dit dans son journal (`docker compose logs restore`) :
 - sans `EREGION_RESTORE_QUEUE=1` ;
-- sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID` et `EREGION_RESTORE_AZURE_CLIENT_SECRET`
-  (ou un certificat), et `AZURE_TENANT_ID` — jamais l'identité managée de la VM, ni une autre chaîne
-  de `DefaultAzureCredential` ;
+- sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID`, son certificat
+  (`EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`) et `AZURE_TENANT_ID` — **jamais un secret client**
+  (CERT3, #1557, décision de Jonathan du 03/12) : un secret posé seul est refusé, le refus nomme le
+  certificat attendu sans recopier la valeur du secret ; posé à côté du certificat, il n'est pas lu (le
+  compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
+  `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3) : la clé tirée sur l'hôte et sa partie publique posée par Terraform (`restore_executor_certificate`), pas à pas dans `infra/glorfindel-host/README.md` (« L'application de l'exécuteur de restore », étapes 3 à 5) ; puis `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` dans `host.env`, `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré, et le secret supprimé de l'application s'il en avait un, posé à la main (Terraform n'en crée jamais). ;
 - quand `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` est **présente, même vide** (CERT2,
   #1531) : le SDK demanderait son jeton à un service régional (azure-identity lit la première en
   construisant le credential, MSAL la seconde au premier jeton), ou échouerait plus tard sur la valeur
@@ -2717,8 +2720,8 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   contrôle, juste avant le constructeur du credential : il sort avec les mêmes mots et le même code (1),
   sans traceback. Sur le credential construit, la région est coupée avant le premier jeton
   (`azure_region=False`) : posée après ce second contrôle, elle n'est plus nommée, mais ne déplace pas la
-  demande. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`), son
-  certificat comme son secret : `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
+  demande. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`) :
+  `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
   ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
   prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle

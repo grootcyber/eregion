@@ -27,8 +27,8 @@ Two locks, then:
     published (tests/unit/test_token_region.py asks for the first token, the SDK's own classes, in memory).
 
 Who builds with it: the test tenant's reader (`dir_reader.py`), the restore executor (`connector.
-explicit_credential`, its certificate and its secret alike) and the identity executor (`identity_contract.
-executor_credential`). No SDK imported here: the names, the refusal, the switch.
+explicit_credential`, its certificate alone — CERT3, #1557: no client secret any more) and the identity executor
+(`identity_contract.executor_credential`). No SDK imported here: the names, the refusal, the switch.
 """
 from __future__ import annotations
 

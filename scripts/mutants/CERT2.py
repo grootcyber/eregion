@@ -3,7 +3,8 @@ test tenant's reader does, and no principal of ours asks a regional token servic
 (glorfindel/providers/azure/authority.py, shared).
 
 The authority. The restore executor (glorfindel/providers/azure/connector.py, `explicit_credential`): M9381 leaves
-its certificate's authority to AZURE_AUTHORITY_HOST, M9382 its secret's; the identity executor
+its certificate's authority to AZURE_AUTHORITY_HOST (M9382, its secret's, retired with the secret: CERT3, #1557);
+the identity executor
 (glorfindel/providers/azure/identity_contract.py, `executor_credential`): M9385. Measured by building the SDK's
 own classes with AZURE_AUTHORITY_HOST set on another cloud (no name replaced, no token asked for:
 tests/unit/test_restore_executor.py, tests/unit/test_identity_contract.py) and by the fakes that record the
@@ -25,7 +26,7 @@ not reach it). Measured by tests/unit/test_token_region.py: the SDK's own classe
 first token asked for through an HTTP transport in memory, MSAL_FORCE_REGION set as MSAL builds its application
 or AZURE_REGIONAL_AUTHORITY_NAME as azure-identity builds the credential (after our guard) — the metadata asked
 of login.microsoftonline.com and every POST of acquisition sent there, not only those whose path ends in
-`/token`; by a real ClientSecretCredential whose first token is asked with CAE (M9411); and by fakes of a
+`/token`; by a real CertificateCredential whose first token is asked with CAE (M9411); and by fakes of a
 future azure-identity for M9395, M9411.
 
 What CERT2 guarantees, and what it does not (XR-CERT2b): the authority of the discovery pinned and the region
@@ -49,13 +50,9 @@ _W = "tests/unit/test_token_region.py"
 
 MUTANTS = [
     ("M9381", "the restore executor's certificate takes AZURE_AUTHORITY_HOST's authority: another cloud asked for "
-              "its token (CERT2)", CONN,
-     "        credential = CertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n",
-     "        credential = CertificateCredential(tenant, client, certificate_path=cert)\n"),
-    ("M9382", "the restore executor's secret takes AZURE_AUTHORITY_HOST's authority: another cloud asked for its "
-              "token (CERT2)", CONN,
-     "        credential = ClientSecretCredential(tenant, client, secret, authority=AUTHORITY)\n",
-     "        credential = ClientSecretCredential(tenant, client, secret)\n"),
+              "its token (CERT2)", CONN,                                       # re-anchored (CERT3)
+     "    credential = CertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n",
+     "    credential = CertificateCredential(tenant, client, certificate_path=cert)\n"),
     ("M9383", "the restore executor's credential built while AZURE_REGIONAL_AUTHORITY_NAME names a regional token "
               "service (CERT2)", CONN,
      "    refuse_regional(whose, environ)\n",
@@ -119,8 +116,6 @@ MUTANTS = [
 
 TESTS = {
     "M9381": f"{_R}::test_the_executor_restores_under_its_own_principal_never_the_default_chain "
-             f"{_R}::test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says",
-    "M9382": f"{_R}::test_the_executor_restores_under_its_own_principal_never_the_default_chain "
              f"{_R}::test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says",
     "M9383": f"{_R}::test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start",
     "M9384": f"{_R}::test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start",
