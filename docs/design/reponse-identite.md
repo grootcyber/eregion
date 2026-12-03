@@ -2051,10 +2051,13 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   refuse chaque demande avant le job) : l'acceptation ne se voit aujourd'hui que par une demande de jeton
   explicite, tapée depuis le dépôt du compose, sur l'hôte qui lance le service (le geste dit dans
   `docs/operations.md`), et par un restore seulement après TOT1. L'ancien secret se révoque : l'exécuteur
-  ne le lit plus et, jusqu'à TOT1, refuse chaque demande. Sous le compose, un `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses
-  variables n'est plus transmis : le refus nomme le certificat manquant, sans la fin « no longer accepted »,
-  qui ne paraît que si `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants
-  M9418–M9421, M9434–M9435, M9446–M9448 et M9454–M9457 (`scripts/mutants/CERT3.py`).
+  ne le lit plus et, jusqu'à TOT1, refuse chaque demande. Sous le compose, un
+  `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses variables n'est plus transmis : le refus
+  nomme le certificat manquant, sans la fin « no longer accepted », qui ne paraît que si
+  `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants M9418–M9421,
+  M9434–M9435, M9446–M9448 et M9454–M9457 (`scripts/mutants/CERT3.py`). Le bloc qui tire la clé ne
+  tourne que seul : un verrou `flock`, pris avant ses noms neufs et rendu à toute sortie (CERT4, #1564 ;
+  M9458–M9461, `scripts/mutants/CERT4.py`).
 - `identity` ne reçoit aucune variable `AZURE_*` ni `MSAL_*` du compose (IR1ci) : la garde vaut pour ce
   qui viendrait d'ailleurs (l'image, un changement du compose).
 

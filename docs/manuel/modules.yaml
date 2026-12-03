@@ -1332,6 +1332,16 @@ briques:
     issue: 1557
     doc: docs/operations.md
 
+  - id: g-restore-cle-un-bloc
+    composant: glorfindel
+    poste: g-agir
+    nom: "The block that draws the restore executor's key runs alone: a flock taken before its new names and given back at any exit (success, failure, ^C), a second block pasted during the first refused at once touching nothing, no flock no block; the certificate published only after its key is checked; the README says the host where it is pasted (the one that starts the restore service, not Imladris before FS1d); mutants M9458-M9461 caught"
+    etat: main
+    release: "0.7"
+    lots: [CERT4]
+    issue: 1564
+    doc: infra/glorfindel-host/README.md
+
   - id: g-identite-volee
     composant: glorfindel
     poste: g-agir

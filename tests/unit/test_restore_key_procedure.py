@@ -8,14 +8,24 @@ PATH: no cryptography, no network. M9446 (the block no longer stops at the first
 rename into a directory of the same name), M9448 (the final check that no longer fails); after the third
 cross review, M9454 (`mv` that may be an alias or a function), M9455 (a new name left behind, unnoticed),
 M9456 (the certificate written in place), M9457 (the former PEM replaced before the new one is checked):
-scripts/mutants/CERT3.py."""
-import shutil
+scripts/mutants/CERT3.py.
+
+CERT4 (#1564), after the last reviews of CERT3: two blocks pasted together (two terminals of the same
+operator, one HOME) would share their new names — the block takes a lock first, `flock -n` on a
+descriptor opened in its subshell, given back at any exit. M9458 (the lock removed), M9459 (the lock taken
+after the cleaning), M9460 (a lock never given back on a failure), M9461 (cert.pem published before its key
+is checked): scripts/mutants/CERT4.py. A real default ACL of the directory, set by its extended attribute
+(no setfacl needed), skipped where the filesystem has none."""
 import os
 import re
+import shutil
+import signal
 import stat
+import struct
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -51,7 +61,8 @@ LOST_MV = """#!/bin/bash
 rm -f -- "${@: -2:1}"
 """
 
-# a chmod that leaves the new PEM readable, as a default ACL of the directory would (no setfacl needed)
+# a chmod that does not take on the new PEM, left in 0644 — as a chmod that does not take would (a real default ACL
+# is set right by the block's own `chmod 600`: test_a_real_default_acl_of_the_directory_never_leaves_the_pem_readable)
 ACL_CHMOD = """#!/bin/sh
 for a; do last=$a; done
 if [ "$last" = restore.pem.new ]; then exec /bin/chmod 644 -- "$last"; fi
@@ -59,13 +70,49 @@ exec /bin/chmod "$@"
 """
 
 
+# an openssl that writes this block's key and certificate, says it is inside (the `inside` file), then waits for the
+# test's word on its fifo (`go`: the code it exits with) — a signal, never a blind delay
+WAITING_OPENSSL = """#!/bin/sh
+here=$(dirname "$0")
+echo called >> "$here/openssl.log"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -keyout) printf 'KEY-A\\n' > "$2"; shift;;
+    -out) printf 'CERT-A\\n' > "$2"; shift;;
+  esac
+  shift
+done
+: > "$here/inside"
+read code < "$here/go"
+exit "$code"
+"""
+
+
+def tools_for(tmp_path, name="", *, openssl_code=0, waiting=False):
+    """A block's own working directory and tools (a second block has its own), its fake openssl first."""
+    cwd, tools = tmp_path / f"cwd{name}", tmp_path / f"bin{name}"
+    for d in (tmp_path / "home", cwd, tools):
+        d.mkdir(exist_ok=True)
+    (tools / "openssl").write_text(WAITING_OPENSSL if waiting else OPENSSL.replace("{code}", str(openssl_code)))
+    (tools / "openssl").chmod(0o755)
+    if waiting:
+        os.mkfifo(tools / "go")
+    return cwd, tools
+
+
+def command(tmp_path, cwd, tools, *, prelude="", shell="bash", path=None):
+    """The block played as a paste: `eval`, since `zsh -c` parses its whole string before an alias it defines
+    applies."""
+    env = {"HOME": str(tmp_path / "home"), "PATH": path or f"{tools}:/usr/bin:/bin", "LC_ALL": "C",
+           "PASTED": block()}
+    return {"args": [shutil.which(shell) or shell, "-c", "umask 022\n" + prelude + 'eval "$PASTED"\n'], "cwd": cwd, "env": env,
+            "stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+
+
 def play(tmp_path, *, openssl_code=0, silent_mv=False, lost_mv=False, acl_chmod=False, prelude="",
          shell="bash"):
-    home, cwd, tools = tmp_path / "home", tmp_path / "cwd", tmp_path / "bin"
-    for d in (home, cwd, tools):
-        d.mkdir(exist_ok=True)
-    (tools / "openssl").write_text(OPENSSL.replace("{code}", str(openssl_code)))
-    (tools / "openssl").chmod(0o755)
+    home = tmp_path / "home"
+    cwd, tools = tools_for(tmp_path, openssl_code=openssl_code)
     if silent_mv:                                   # a rename that does not happen, and says nothing
         (tools / "mv").write_text("#!/bin/sh\nexit 0\n")
         (tools / "mv").chmod(0o755)
@@ -73,11 +120,8 @@ def play(tmp_path, *, openssl_code=0, silent_mv=False, lost_mv=False, acl_chmod=
         if on:
             (tools / name).write_text(script)
             (tools / name).chmod(0o755)
-    # the block read as a paste is, after the shell's own aliases and functions: `eval`, since `zsh -c` parses its
-    # whole string before an alias it defines applies
-    env = {"HOME": str(home), "PATH": f"{tools}:/usr/bin:/bin", "LC_ALL": "C", "PASTED": block()}
-    done = subprocess.run([shell, "-c", "umask 022\n" + prelude + 'eval "$PASTED"\n'], cwd=cwd, env=env,
-                          capture_output=True, text=True, timeout=30)
+    # the block read as a paste is, after the shell's own aliases and functions
+    done = subprocess.run(**command(tmp_path, cwd, tools, prelude=prelude, shell=shell), timeout=30)
     return done, home / ".eregion" / "restore-executor", cwd, tools
 
 
@@ -187,10 +231,124 @@ def test_a_certificate_linked_to_the_former_pem_never_overwrites_it(tmp_path):
 
 
 def test_a_new_pem_not_private_never_replaces_the_former(tmp_path):
-    """M9457: the new PEM left readable (a default ACL of the directory, played by a chmod that keeps it in
-    0644): the check before the rename fails the block, the former PEM intact."""
+    """M9457: the new PEM left readable (a chmod that does not take, keeping it in 0644): the check before the
+    rename fails the block, the former PEM intact. M9461 (CERT4): its former certificate too — cert.pem is
+    published after its key is checked, never before."""
     old = former(tmp_path / "home" / ".eregion" / "restore-executor", pem_mode=0o600)
+    (old.parent / "cert.pem").write_text("OLDCERT\n")
     done, d, _, _ = play(tmp_path, acl_chmod=True)
     assert done.returncode != 0 and "✓" not in done.stdout
     assert old.read_text() == "OLD\n" and mode(old) == 0o600
     assert "l'ancien restore.pem reste" in done.stderr
+    assert (d / "cert.pem").read_text() == "OLDCERT\n", "cert.pem published before its key was checked"
+
+
+def test_a_real_default_acl_of_the_directory_never_leaves_the_pem_readable(tmp_path):
+    """A real default ACL on the directory (u::rwx,g::r-x,o::r-x, set by its extended attribute: no setfacl
+    needed) makes new files 0644 whatever the umask: the block's own `chmod 600` sets the new PEM right, and
+    the block succeeds. Skipped where the filesystem holds no POSIX ACL."""
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    d.mkdir(parents=True)
+    entries = [(0x01, 7), (0x04, 5), (0x20, 5)]              # user::rwx, group::r-x, other::r-x
+    acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in entries)
+    try:
+        os.setxattr(d, "system.posix_acl_default", acl)
+    except OSError as e:
+        pytest.skip(f"no POSIX default ACL on this filesystem ({e})")
+    done, d, _, _ = play(tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert mode(d / "cert.pem") == 0o644, "the default ACL did not apply: the test would prove nothing"
+    pem = d / "restore.pem"
+    assert mode(pem) == 0o600 and pem.read_text() == "KEY\nCERT\n" and "✓" in done.stdout
+    with pytest.raises(OSError):                             # no extended access ACL left on the key
+        os.getxattr(pem, "system.posix_acl_access")
+
+
+def wait_inside(first: subprocess.Popen, tools: Path) -> None:
+    """Until the first block's openssl says it is inside (its new key and certificate written, the lock held)."""
+    deadline = time.monotonic() + 30
+    while not (tools / "inside").exists():
+        assert first.poll() is None, f"the first block ended before its openssl: {first.communicate()}"
+        assert time.monotonic() < deadline, "the first block never reached its openssl"
+        time.sleep(0.01)
+
+
+def say(tools: Path, code: int) -> None:
+    """The waiting openssl's word: the code it exits with."""
+    with open(tools / "go", "w") as go:
+        go.write(f"{code}\n")
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+def test_a_second_block_touches_nothing_while_the_first_holds_the_lock(tmp_path, shell):
+    """CERT4: two terminals of one operator, one HOME. While the first block is inside its openssl (its new key
+    and certificate written), a second one is refused at once — code 1, the refusal said, its openssl never run,
+    the first one's new names untouched; the first then publishes its own key and certificate. M9458 (no lock:
+    the second publishes its own), M9459 (the lock taken after the cleaning: the first one's new names
+    removed)."""
+    if shutil.which(shell) is None:
+        pytest.skip(f"no {shell} here")
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    old = former(d, pem_mode=0o600)
+    cwd_a, tools_a = tools_for(tmp_path, "a", waiting=True)
+    cwd_b, tools_b = tools_for(tmp_path, "b")
+    first = subprocess.Popen(**command(tmp_path, cwd_a, tools_a, shell=shell))
+    try:
+        wait_inside(first, tools_a)
+        news = ("key.pem.new", "cert.pem.new")
+        before = {n: ((d / n).stat().st_ino, (d / n).read_text()) for n in news}
+        second = subprocess.run(**command(tmp_path, cwd_b, tools_b, shell=shell), timeout=30)
+        assert second.returncode == 1 and "✓" not in second.stdout, second.stderr
+        assert "un autre bloc tire déjà la clé" in second.stderr
+        assert not (tools_b / "openssl.log").exists(), "the second block ran openssl"
+        assert {n: ((d / n).stat().st_ino, (d / n).read_text()) for n in news if (d / n).exists()} == before
+        assert old.read_text() == "OLD\n" and not (d / "restore.pem.new").exists()
+        say(tools_a, 0)
+        out, err = first.communicate(timeout=30)
+    finally:
+        if first.poll() is None:
+            first.kill()
+            first.wait()
+    assert first.returncode == 0 and "✓" in out, err
+    assert old.read_text() == "KEY-A\nCERT-A\n" and (d / "cert.pem").read_text() == "CERT-A\n"
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+@pytest.mark.parametrize("end", ["failure", "interrupt"])
+def test_the_lock_is_given_back_at_any_end_of_the_first_block(tmp_path, shell, end):
+    """CERT4: the first block fails (its openssl), or is interrupted (^C: SIGINT to its process group), while it
+    holds the lock — the next block passes, no lock to remove by hand. M9460 (a lock only a success gives back:
+    the next one refused)."""
+    if shutil.which(shell) is None:
+        pytest.skip(f"no {shell} here")
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    former(d, pem_mode=0o600)
+    cwd_a, tools_a = tools_for(tmp_path, "a", waiting=True)
+    first = subprocess.Popen(**command(tmp_path, cwd_a, tools_a, shell=shell), start_new_session=True)
+    try:
+        wait_inside(first, tools_a)
+        if end == "failure":
+            say(tools_a, 1)
+        else:
+            os.killpg(first.pid, signal.SIGINT)
+        out, _ = first.communicate(timeout=30)
+    finally:
+        if first.poll() is None:
+            os.killpg(first.pid, signal.SIGKILL)
+            first.wait()
+    assert first.returncode != 0 and "✓" not in out
+    cwd_b, tools_b = tools_for(tmp_path, "b")
+    second = subprocess.run(**command(tmp_path, cwd_b, tools_b, shell=shell), timeout=30)
+    assert second.returncode == 0 and "✓" in second.stdout, second.stderr
+    assert (d / "restore.pem").read_text() == "KEY\nCERT\n"
+
+
+def test_without_flock_the_block_refuses_before_creating_anything(tmp_path):
+    """CERT4: a host without flock — the block says so and stops before its directory: it never runs without its
+    lock."""
+    cwd, tools = tools_for(tmp_path)
+    for name in ("mkdir", "chmod", "rm", "cat", "stat", "mv", "id", "dirname"):
+        (tools / name).symlink_to(shutil.which(name, path="/usr/bin:/bin"))
+    done = subprocess.run(**command(tmp_path, cwd, tools, path=str(tools)), timeout=30)
+    assert done.returncode == 1 and "flock manque" in done.stderr and "✓" not in done.stdout
+    assert not (tmp_path / "home" / ".eregion").exists() and not (tools / "openssl.log").exists()

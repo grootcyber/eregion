@@ -87,8 +87,23 @@ seul sur le banc, dans le mode de chaque VM.
        certificat vide), puis `make imladris-plan`, relu : l'application, son principal, Restore et Reader sur le
        groupe du banc, la neutralisation et le transit sous la clé `executor` — rien d'autre ;
     2. `make imladris-up`, sans YES ;
-    3. la clé tirée sur l'hôte, dans `~/.eregion/restore-executor/`, privée par construction (CERT3) :
-       le bloc ci-dessous, collé en un seul morceau dans le shell de `make imladris-ssh`, est une
+    3. la clé tirée sur l'hôte qui lance le service de restore, dans `~/.eregion/restore-executor/`,
+       privée par construction (CERT3). **Où** : `make restore-executor-start` lance le compose du dépôt où
+       on le tape et monte le `~/.eregion/restore-executor/` de cet hôte — le bloc se colle là, dans un shell
+       de ce même utilisateur. Ce n'est pas Imladris aujourd'hui : `deploy.sh` n'y démarre pas l'exécuteur,
+       aucune cible ne l'y démarre, et il y refuse de démarrer tant qu'IMDS répond (FS1d) ; quand il y
+       tournera, le bloc s'y collera dans le shell de `make imladris-ssh` (`docs/operations.md`,
+       « L'exécuteur de restore »). Cet hôte est un Linux : le bloc lit `stat -c` (GNU) et prend son verrou
+       par `flock` (util-linux). **Un seul terminal à la fois** (CERT4) : deux blocs collés ensemble
+       partageraient leurs noms neufs, et l'un pourrait publier la clé ou le certificat de l'autre. Le
+       bloc prend d'abord un verrou, `flock -n` sur `key.lock` du répertoire, avant de toucher un nom
+       neuf, et le tient jusqu'à son contrôle final ; le descripteur est ouvert dans la sous-coquille, et le
+       verrou se rend à toute sortie du bloc (`✓`, un échec, `^C`) : aucun verrou à effacer à la main, le
+       fichier `key.lock` qui reste vide ne retient rien. Un second bloc collé pendant le premier refuse
+       aussitôt, sans rien toucher (`✗ … un autre bloc tire déjà la clé …`, code 1) : laisser le premier
+       finir, ne recoller que s'il a échoué. Sans `flock`, le bloc refuse avant de rien créer
+       (`✗ flock manque …`), jamais ne continue sans verrou.
+       Le bloc ci-dessous, collé en un seul morceau, est une
        sous-coquille qui s'arrête au premier échec (`set -eu`), avant qu'une clé soit écrite, sous
        `umask 077` dès sa première ligne (il ne change ni le répertoire ni l'umask du shell) ; le répertoire
        en 0700 ; la clé, le certificat et le PEM combiné écrits sous des noms neufs (supprimés d'abord : un
@@ -106,10 +121,13 @@ seul sur le banc, dans le mode de chaque VM.
        (
          set -eu
          umask 077
+         command -v flock >/dev/null || { echo "✗ flock manque (util-linux) : sans verrou, le bloc ne tourne pas ; rien n'est touché" >&2; exit 1; }
          d="$HOME/.eregion/restore-executor"
          mkdir -p -- "$d"
          chmod 700 -- "$d"
          cd -- "$d"
+         exec 9<>key.lock
+         flock -n 9 || { echo "✗ un autre bloc tire déjà la clé dans $d (un autre terminal) : rien n'est touché ; le laisser finir" >&2; exit 1; }
          rm -f -- key.pem key.pem.new cert.pem.new restore.pem.new
          openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" \
            -keyout key.pem.new -out cert.pem.new
@@ -126,8 +144,8 @@ seul sur le banc, dans le mode de chaque VM.
          echo "✓ $d/restore.pem : un fichier ordinaire en 600, à $(id -un)"
        )
        ```
-    4. la partie publique ramenée sur le poste, jamais la clé : depuis le shell de `make imladris-ssh`
-       (la clé d'hôte épinglée), `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
+    4. la partie publique ramenée sur le poste, jamais la clé : sur l'hôte où la clé a été tirée (par le
+       shell de `make imladris-ssh`, la clé d'hôte épinglée, quand c'est Imladris), `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
        (de `-----BEGIN CERTIFICATE-----` à `-----END CERTIFICATE-----`) dans
        `restore_executor_certificate` de `restore_executor.auto.tfvars` sur le poste (une chaîne
        `<<-EOT … EOT`) ; le plan refuse une clé privée ; puis le plan relu (une création : le
