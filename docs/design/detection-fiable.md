@@ -43,23 +43,25 @@ règle de la base que la couche du client éteint est dite (« its technique is 
 |---|---|---|
 | **La règle lit-elle ?** | `rule_status.json` (la watch l'écrit à chaque passage, avec l'empreinte de l'espace de travail et de la requête qui ont tourné, `ran`, DET1b) | `ok` ; `degraded` (sa requête a tourné, une étape de lecture après elle a échoué : les lignes lues telles quelles) ; `error` (sa dernière requête a échoué) ; `stalled` (aucun passage depuis trois de ses intervalles, cinq minutes au moins : la watch, ou son fil, s'est arrêtée) ; `never` ; `unbound` (aucun workspace : elle n'interroge rien) ; `unmatched` (l'état est celui d'une autre requête ou d'un autre espace de travail : la règle remplacée sous son nom, ou une watch d'avant DET1b ; inconnu jusqu'à son propre passage) |
 | **Est-elle nourrie ?** | pour une table que la VM envoie elle-même (le plan des données routé par `_ResourceId` : Perf, Syslog), **la dernière ligne de cette VM**, lue par `--live` ; pour une table que la VM n'envoie pas (le journal d'activité, les journaux du stockage), la fraîcheur de la watch (`log_freshness.json`, LOGF1), **lue pour l'espace de travail de la règle** (sa lecture brute du couple espace de travail et table, DET1b ; jamais la vue fusionnée par table, où la lecture d'un espace tient lieu d'un autre jamais lu) | `fresh` ; `silent` ; `unknown` (la lecture a échoué, ou le couple n'a pas encore été lu) ; `unverified` (non lue : sans `--live`) |
-| **Nomme-t-elle la VM sans ambiguïté ?** | les clés de routage que portent ses lignes : pour le plan des données, celles que sa requête prouve (`proven_keys`, SEC-A4) ; pour le plan de contrôle (le journal d'activité), les colonnes que sa requête laisse à chaque ligne, écrites ou non (`carried_columns`, DET1d : le RulePoller lit ses lignes telles qu'elles viennent, AL1c ; chaque table lue porte les trois colonnes de routage) ; la table d'une règle est la source de sa dernière instruction, jamais celle d'un `let` qui la précède (un nom de `let` en source se lit à travers), et une source de plusieurs tables (une union) ou que le texte ne dit pas (une fonction, `datatable`, un joker) se lit `unknown` (DET1d, tour 3) ; puis **le RulePoller lui-même** (`RowAttribution`, DET1b), par la règle du routage (ci-dessous), sur chaque cible qu'il tient (l'id que la découverte a écrit, pour chaque entrée visée, ou celui de la règle) et la carte des adresses privées qu'il lit (`private_ip_owners`, lue par `--live`) | `resource` (chaque ligne nomme sa VM par l'id qu'Azure a écrit, `_ResourceId` ou `ResourceId`) ; `address` (par l'adresse privée de l'appelant ; une adresse que deux VM portent n'est celle d'aucune : non attribuée, dite, L21) ; `none` (ses lignes ne portent aucune clé : un `summarize … by OperationNameValue`, une règle d'Entra ID) ; `unknown` (le texte de sa requête ne dit pas ses colonnes : un opérateur ou une source que la lecture ne suit pas, une clé écrite qu'elle perd, un nom entre crochets, collé à son opérateur ou non — `['_ResourceId']`, `project-away['x']` —, sur l'un ou l'autre plan, DET1d, tour 4 ; préfixé ou en plusieurs chaînes — `[h'_ResourceId']`, `['_Resource' 'Id']` —, dans `parse … with`, `parse-where`, `mv-expand` aussi, tour 6, et, au tour 7, même collé à un identifiant ou à une parenthèse fermante (`kind=array[h'x']`, `Properties[h'a']`, `[@'a']` compris : un index s'y lit comme un nom, plus strict) ; une chaîne seule collée à la fin des options d'un opérateur — `mv-expand`, `mv-apply`, `parse`, `parse-where`, `parse-kv`, `summarize`, `make-series` suivis d'options `nom=valeur` dont la valeur est un identifiant : `mv-expand kind=array['x']`, `with_itemindex=i['x']`, `parse kind=regex flags=U['x']` —, tour 7 (une valeur numérique, `summarize hint.num_partitions=10['x'] = …`, `mv-expand bagexpansion=1['x'] = …`, n'en finit pas les options : le crochet n'y est pas lu comme un nom, mais la lecture des colonnes ne suit pas la forme — clés inconnues sur le plan de contrôle, la règle refusée au chargement sur celui des données ; jamais éteinte, tour 8) ; un opérande de `project`, `project-away`, `project-keep` ou `project-rename` que la lecture ne lit pas en entier — `tostring(_ResourceId)`, une chaîne —, tour 5). Et `routed`, par la règle du routage (ci-dessous) : `yes`, un chemin atteint la VM ; `no`, chaque chemin essayé est établi, et aucun ne l'atteint ; `unknown`, aucun chemin ne l'atteint et l'un reste inconnu, ou la lecture n'établit pas ses clés ou sa source ; vide quand ses lignes ne portent aucune clé (`none`) |
+| **Nomme-t-elle la VM sans ambiguïté ?** | les clés de routage que portent ses lignes : pour le plan des données, celles que sa requête prouve (`proven_keys`, SEC-A4) ; pour le plan de contrôle (le journal d'activité), les colonnes que sa requête laisse à chaque ligne, écrites ou non (`carried_columns`, DET1d : le RulePoller lit ses lignes telles qu'elles viennent, AL1c ; chaque table lue porte les trois colonnes de routage) ; la table d'une règle est la source de sa dernière instruction, jamais celle d'un `let` qui la précède (un nom de `let` en source se lit à travers), et une source de plusieurs tables distinctes (une union dont les lignes portent une clé : sans clé, `none`) ou que le texte ne dit pas (une fonction, `datatable`, un joker) se lit `unknown` (DET1d, tour 3) ; puis **le RulePoller lui-même** (`RowAttribution`, DET1b), par la règle du routage (ci-dessous), sur chaque cible qu'il tient (l'id que la découverte a écrit, pour chaque entrée visée, ou celui de la règle) et la carte des adresses privées qu'il lit (`private_ip_owners`, lue par `--live`) | `resource` (chaque ligne nomme sa VM par l'id qu'Azure a écrit, `_ResourceId` ou `ResourceId`) ; `address` (par l'adresse privée de l'appelant ; une adresse que deux VM portent n'est celle d'aucune : non attribuée, dite, L21) ; `none` (ses lignes ne portent aucune clé : un `summarize … by OperationNameValue`, une règle d'Entra ID) ; `unknown` (le texte de sa requête ne dit pas ses colonnes : un opérateur ou une source que la lecture ne suit pas, une clé écrite qu'elle perd, un nom entre crochets, collé à son opérateur ou non — `['_ResourceId']`, `project-away['x']` —, sur l'un ou l'autre plan, DET1d, tour 4 ; préfixé ou en plusieurs chaînes — `[h'_ResourceId']`, `['_Resource' 'Id']` —, dans `parse … with`, `parse-where`, `mv-expand` aussi, tour 6, et, au tour 7, même collé à un identifiant ou à une parenthèse fermante (`kind=array[h'x']`, `Properties[h'a']`, `[@'a']` compris : un index s'y lit comme un nom, plus strict) ; une chaîne seule collée à la fin des options d'un opérateur — `mv-expand`, `mv-apply`, `parse`, `parse-where`, `parse-kv`, `summarize`, `make-series` suivis d'options `nom=valeur` dont la valeur est un identifiant : `mv-expand kind=array['x']`, `with_itemindex=i['x']`, `parse kind=regex flags=U['x']` —, tour 7 (une valeur numérique, `summarize hint.num_partitions=10['x'] = …`, `mv-expand bagexpansion=1['x'] = …`, n'en finit pas les options : le crochet n'y est pas lu comme un nom, mais la lecture des colonnes ne suit pas la forme — clés inconnues sur le plan de contrôle, la règle refusée au chargement sur celui des données ; jamais éteinte, tour 8) ; un opérande de `project`, `project-away`, `project-keep` ou `project-rename` que la lecture ne lit pas en entier — `tostring(_ResourceId)`, une chaîne —, tour 5). Et `routed`, par la règle du routage (ci-dessous) : `yes`, un chemin atteint la VM ; `no`, chaque chemin essayé est établi, et aucun ne l'atteint ; `unknown`, aucun chemin ne l'atteint et l'un reste inconnu, ou la lecture n'établit pas ses clés ou sa source ; vide quand ses lignes ne portent aucune clé (`none`) |
 | **Quand a-t-elle tiré ?** | les cartes (`escalations.jsonl`) : sa dernière carte sur cette VM, hors exercice | une date, ou jamais |
 | **Est-elle prouvée ?** | sa dernière carte sur cette VM **dans une fenêtre d'exercice déclarée** (B2, `source: exercise`) : la règle a tiré sur une injection, et la watch l'a écrit | son âge en jours, face aux 30 jours de l'indicateur |
 
 ### La règle du routage
 
 `routed()` (`glorfindel/detection_reliability.py:205-270`) suit la lecture du RulePoller (`RowAttribution`,
-`glorfindel/detection_rules.py:1802-1840`), dans cet ordre, jusqu'au premier `yes` :
+`glorfindel/detection_rules.py:1802-1840`), dans cet ordre, jusqu'à la première issue :
 
 1. **Les clés et la source** (l.221-229). Les clés de sortie (`route_keys`, l.167-177) sont, sur le plan de
    contrôle, les colonnes que la requête laisse à chaque ligne (`carried_columns`) ; sur celui des données,
-   celles qu'elle prouve (`proven_keys`). La lecture ne les établit pas : `unknown`, aucun chemin essayé.
-   Établies mais vides : l'attribution `none`, aucun chemin. Une source de plusieurs tables, ou que le texte
-   ne dit pas (`source_table` à `None`) : `unknown`. Sur le plan des données, une règle sans clé prouvée est
-   refusée au chargement (`routing_refusal`, par `load_config`, `detection_rules.py:1002`), dont toute requête
-   qui écrit une clé de routage autrement qu'en ôtant le port (`explain`, `eregion_core/rule_routing.py:397-400`) :
-   la mesure ne la lit jamais.
+   celles qu'elle prouve (`proven_keys`), non établies dès qu'un nom entre crochets s'y lit (`names_in_brackets`,
+   l.175). La lecture ne les établit pas : `unknown`, aucun chemin essayé.
+   Établies mais vides : l'attribution `none`, aucun chemin. Sinon, une source de plusieurs tables distinctes, ou
+   que le texte ne dit pas (`source_table` à `None`) : `unknown`. Sur le plan des données, une règle sans clé
+   prouvée est refusée au chargement (`routing_refusal`, par `load_config`, `detection_rules.py:1002`) : la
+   mesure ne la lit jamais. Une écriture de clé que le chargement ne reconnaît pas peut passer : ainsi
+   `mv-expand [h'_ResourceId'] = …`, ou `extend ['CallerIpAddress']` dans la sous-requête d'un `join`, que la
+   mesure lit `unknown` par leurs crochets (limites des tours 4 et 7).
    - Une clé écrite puis perdue de la projection (`AzureActivity | extend CallerIpAddress = '' | project
      _ResourceId`) : les clés non établies, `unknown`, même quand la ligne porte l'id de la VM.
 2. **Le chemin par id** (l.233-240). Essayé seulement si une clé d'id (`_ResourceId` ou `ResourceId`) fait
@@ -73,8 +75,8 @@ règle de la base que la couche du client éteint est dite (« its technique is 
      l'étape 3.
 3. **Le chemin par adresse** (l.241-267). Essayé seulement si `CallerIpAddress` fait partie des clés de
    sortie ; sinon, `no`. Il reste inconnu, et la mesure rend `unknown`, quand la requête écrit
-   `CallerIpAddress` autrement qu'en ôtant le port (forme lue en entier) ou que par le complément d'une règle
-   livrée, reconnue sur son texte entier normalisé (`address_rewritten`, l.246-249 ; `SHIPPED_ADDRESS_FILLS`,
+   `CallerIpAddress` autrement qu'en ôtant le port (forme lue en entier) ou que par le complément d'un texte
+   livré, reconnu par l'empreinte de son texte entier normalisé, quelle que soit la règle qui le porte (`address_rewritten`, l.246-249 ; `SHIPPED_ADDRESS_FILLS`,
    chaque littéral avec sa notation, lié au YAML par un test ; la copie du banc lue par son texte d'avant le
    GUID de CAN2, `query_as_written`) ; ou quand la carte des adresses privées n'est pas lue (sans `--live`)
    ou est illisible (l.250-253). Sinon, chaque adresse de la carte est routée telle que la requête la laisse :
@@ -82,20 +84,21 @@ règle de la base que la couche du client éteint est dite (« its technique is 
    coupée à son premier « : » (l.256-258). `RowAttribution` prend le propriétaire de l'adresse dans la carte,
    écarte celui d'une appliance, et compare son id, en minuscules sans autre normalisation, à chaque cible
    tenue (`detection_rules.py:1836-1839`). Une adresse atteint ainsi la VM : `yes`.
-   - `extend CallerIpAddress = chr(65)`, ou le port ôté suivi d'une comparaison (`… == ""`, `in (…)`), sur
-     le plan de contrôle : le chemin inconnu.
+   - `extend CallerIpAddress = chr(65)`, ou le port ôté suivi d'une comparaison (`… == ""`, `in (…)`), puis
+     `| project CallerIpAddress`, sur le plan de contrôle : le chemin inconnu.
    - `fd00::4`, coupée, devient `fd00`, qu'aucune VM ne tient ; une IPv4 reste entière.
    - Un `let` que la requête n'utilise pas, et qui ôte le port, suffit à couper.
    - Une adresse portée par deux VM est hors de la carte (L21) ; celle d'une appliance ne nomme personne.
    - Une cible en `B/` n'est atteinte par ce chemin que si la carte tient son propriétaire écrit de même
      (une carte synthétique `10.0.0.5 → B/` : `yes`).
-4. **Sinon, `no`** (l.268-270).
+4. **Sinon, `no`** (l.261-270).
 
 Une règle dit son `routed` ; le verdict d'une VM vient des règles qui la couvrent (« Une VM est », plus bas).
 
 **Ce qui fait « aveugle »** : une case est **aveugle** quand la règle ne peut router aucune ligne vers la
 VM (`none`, ou `routed: no`), n'interroge pas (`error`, `stalled`, `never`, `unbound`), ou lit une table
-muette pour cette VM (`silent`). Elle est **inconnue** quand sa nourriture n'a pas pu être lue (`unknown`),
+muette pour cette VM (`silent`). Sinon (un motif d'aveuglement passe d'abord : `cell()`,
+`detection_reliability.py:491-497`), elle est **inconnue** quand sa nourriture n'a pas pu être lue (`unknown`),
 ou ne l'a pas été (`unverified`), quand son routage ne se dit pas (`routed: unknown`, dont des colonnes que
 le texte de sa requête ne dit pas), ou quand son état est
 celui d'une autre requête (`unmatched`). Elle est **surveillée** sinon. Le seuil : une ligne de la VM dans l'heure (`--fresh-hours`,
@@ -198,7 +201,8 @@ personne. Une lecture qui échoue est une erreur, jamais une carte vide.
   par technique et vit dans la console, qu'un composant ne lit pas (D1). Une carte d'un bruit bénin tombé
   dans la fenêtre d'un exercice passe pour une preuve : c'est dit, et l'âge reste un indicateur.
 - **L'ambiguïté d'une adresse** (L21) se lit dans la carte de la watch (DET1b) : une VM dont aucune
-  adresse n'est routée a `routed: no` pour la règle d'exfiltration (étape 3 de la règle du routage). La carte dit l'instant de la lecture : une
+  adresse n'est routée, la carte lue, a `routed: no` pour la règle d'exfiltration ; la carte non lue ou
+  illisible, `unknown` (étape 3 de la règle du routage). La carte dit l'instant de la lecture : une
   adresse réattribuée depuis, la watch la relit toutes les 5 minutes. Les lignes non attribuées de la
   fenêtre restent comptées (`unattributed_rows`).
 - **Le plan de contrôle se calcule sur le texte de sa requête** (DET1d), pas sur ses opérations : `routed:
@@ -206,9 +210,10 @@ personne. Une lecture qui échoue est une erreur, jamais une carte vide.
   VM (une opération sur une NSG nomme la NSG). La règle de la NSG du banc compte donc comme une
   couverture de chaque VM de son backend, bien que ses lignes nomment la NSG. Chaque table lue est prise
   pour porter les trois colonnes de routage. Seule l'écriture de `CallerIpAddress` est tolérée : le port
-  ôté, ou complétée d'une autre ligne par une règle livrée reconnue sur son texte entier (DET1d, tour 5 :
-  la même forme dans une règle du client, ou une règle livrée retouchée, rend le chemin par adresse inconnu,
-  comme toute autre écriture de `CallerIpAddress` : étape 3 de la règle du routage ; tour 6 : chaque
+  ôté, ou complétée d'une autre ligne par un texte livré reconnu entier (DET1d, tour 5 : la même forme
+  dans un texte normalisé absent de `SHIPPED_ADDRESS_FILLS`, une règle livrée dont la retouche change l'empreinte comprise, rend le
+  chemin par adresse inconnu, comme toute autre écriture de `CallerIpAddress` : étape 3 de la règle du
+  routage (étape 1 quand la clé écrite est perdue de la projection ou écrite dans une union) ; tour 6 : chaque
   littéral avec sa notation, `@"Success"` n'est pas `"Success"` ; la copie du banc lue par son texte d'avant
   le GUID que CAN2 y pose, `query_as_written` — retouchée, elle sort de l'ensemble et un test rougit) ; une requête qui écrit `_ResourceId` ou `ResourceId` n'est jamais lue comme Azure
   l'écrit : inconnue. Un nom entre crochets (`['_ResourceId']`, collé à son opérateur ou non :
@@ -387,14 +392,15 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
   lue (celui de l'autre n'est pas lu), et la VM est au mieux inconnue, jamais fiable ni éteinte, aveugle
   quand aucune entrée n'est couverte ; `--vm` la trouve par chacun de ses noms, avec toutes ses entrées.
 - **Les sources que la mesure ne lit pas** (DET1d, tour 3) : une `union` après un `|`, ou de plusieurs
-  tables, une source qui est une fonction appelée (`f()`), un `datatable` ou un joker ; un nom entre crochets,
+  tables distinctes dont les lignes portent une clé (sans clé : `none`), une source qui est une fonction appelée (`f()`), un `datatable` ou un joker ; un nom entre crochets,
   sur l'un ou l'autre plan (tour 4) ; un opérande de projection que la mesure ne lit pas en entier (tour 5).
   Toutes se lisent inconnues : plus stricte que la watch, jamais `off` ni fiable à tort. Une écriture de
   `CallerIpAddress` que l'étape 3 de la règle du routage (§1) n'admet pas rend inconnu le **chemin par
   adresse** (tours 4 et 5). Les deux ordres livrés de la complétion restent admis
   (`iif(Fill, NamedIp, CallerIpAddress)` et `iif(OtherCaller, CallerIpAddress, NamedIp)`), chacun par le
-  texte entier de sa règle livrée : une règle du client qui en reprend la forme a son chemin par adresse
-  inconnu, comme une règle livrée retouchée (un commentaire ou des blancs ajoutés n'y changent rien).
+  texte entier normalisé de sa règle livrée, quelle que soit la règle qui le porte : un texte normalisé absent
+  de `SHIPPED_ADDRESS_FILLS` a son chemin par adresse inconnu, une règle livrée dont la retouche change l'empreinte comprise (un
+  commentaire ou des blancs ajoutés n'y changent rien).
 - **Ce que le tour 4 laisse ouvert** :
   - **un nom sans parenthèses en source** se lit comme une table : une fonction stockée de l'espace de
     travail (`StorageFunc | project _ResourceId, CallerIpAddress`) est prise pour une table de ce nom, ses
@@ -413,9 +419,9 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
     d'adresse, alors qu'aucune de ses lignes n'en porte (antérieur à DET1d) ;
   - **un index précédé d'une espace** (`Properties ['appid']`) se lit comme un nom entre crochets : les
     clés inconnues, là où la watch lit un index (plus stricte) ;
-  - **un complément d'une règle du client** de la forme livrée rend inconnu le chemin par adresse, même quand
-    il complète vraiment l'adresse : la mesure ne prouve pas le complément, elle reconnaît les règles livrées ;
-    une règle livrée modifiée sur place par le client, de même.
+  - **un complément de la forme livrée dans un texte normalisé absent de `SHIPPED_ADDRESS_FILLS`** rend
+    inconnu le chemin par adresse, même quand il complète vraiment l'adresse : la mesure ne prouve pas le
+    complément, elle reconnaît les textes livrés ; une règle livrée modifiée sur place par le client, son empreinte changée, de même.
 - **Ce que le tour 6 laisse ouvert** :
   - **un nom entre crochets dans un `summarize … by`** (`by [h'_ResourceId']`, `by ['_Resource' 'Id']`) laisse
     les clés inconnues : une VM lue arrêtée qu'une telle règle seule couvre est dite inconnue (code 3), là où
