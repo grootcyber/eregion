@@ -20,6 +20,7 @@ RR = "eregion_core/rule_routing.py"
 
 _T = "tests/unit/test_detection_reliability_coverage.py::"
 _S = "tests/unit/test_detection_reliability_shapes.py::"
+_O = "tests/unit/test_detection_reliability_sources.py::"
 
 MUTANTS = [
     ("M9436", "a control rule's lines taken to name a VM whatever its query keeps (DET1d)", DR,
@@ -42,7 +43,7 @@ MUTANTS = [
      "        lambda m: strings[int(m.group(1))] if _IDENT.match(strings[int(m.group(1))]) else m.group(0), text)",
      "        lambda m: m.group(0), text)"),
     ("M9463", "a storage line tried by the VM's id, its `_ResourceId` the storage account's (DET1d)", DR,
-     '    return plane(rule) == "data" and table_and_by(rule)[0] in STORAGE_TABLES',
+     '    return plane(rule) == "data" and source_table(rule) in STORAGE_TABLES',
      "    return False"),
     ("M9464", "a resource key the query writes taken for the one Azure wrote, while it stays (DET1d)", RR,
      "    if written & set(RESOURCE_COLUMNS):", "    if written & set(RESOURCE_COLUMNS) - have:"),
@@ -52,6 +53,22 @@ MUTANTS = [
     ("M9466", "`--vm` matches a VM by its first discovery name only (DET1d)", DR,
      '        return [v for v in out if wanted & {e["name"].lower() for e in entries(v)}], instances, missing',
      '        return [v for v in out if v["name"].lower() in wanted], instances, missing'),
+    ("M9472", "the table read as the first of the query's first statement, a `let`'s (`table_of` back) (DET1d)", DR,
+     '    tables = source_tables(rule.query or "")\n    if tables is None and first_table(rule.query) is None:\n'
+     '        return table_of(rule)\n',
+     '    return table_of(rule)\n'),
+    ("M9473", "a union of two tables read as one of them (DET1d)", DR,
+     "    return next(iter(tables)) if tables and len(tables) == 1 else None",
+     "    return sorted(tables)[0] if tables else None"),
+    ("M9474", "an address the query writes taken for a way by address (DET1d)", RR,
+     '    return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))',
+     "    return False"),
+    ("M9475", "a `let` the source names read as a table of that name (DET1d)", RR,
+     "        return _origin(lets[head], lets, depth + 1) if head in lets else frozenset({head})",
+     "        return frozenset({head})"),
+    ("M9476", "a name in brackets with an escape read as written, never decoded (DET1d)", RR,
+     '    if any("\\\\" in strings[int(m.group(1))] for m in _BRACKET_NAME.finditer(text)):',
+     "    if False:"),
 ]
 
 TESTS = {
@@ -69,4 +86,10 @@ TESTS = {
     "M9464": f"{_S}test_a_resource_key_written_is_not_told_never_carried",
     "M9465": f"{_S}test_a_stopped_vm_discovered_twice_is_unknown_never_off",
     "M9466": f"{_S}test_vm_asked_by_either_of_its_discovery_names_is_found",
+    "M9472": f"{_O}test_a_storage_rule_after_a_let_routes_by_its_address_only_stopped_or_running "
+             f"{_O}test_a_let_of_heartbeat_before_a_syslog_rule_reads_its_syslog",
+    "M9473": f"{_O}test_a_union_of_two_tables_is_unknown_never_off_nor_blind",
+    "M9474": f"{_O}test_an_address_written_empty_is_unknown_never_a_way_by_address",
+    "M9475": f"{_O}test_a_let_named_as_the_source_is_read_through",
+    "M9476": f"{_O}test_a_name_escaped_in_brackets_is_not_told",
 }

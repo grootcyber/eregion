@@ -142,12 +142,24 @@ def plane(rule) -> str:
     return RulePoller._plane(rule)
 
 
+def source_table(rule) -> str | None:
+    """DET1d: the one table its lines come from — the source of its query's last statement (`rule_routing.
+    source_tables`), never a `let`'s it only uses; a query naming no table at all, what its detector reads
+    (`log_freshness.table_of`: AzureActivity, Entra's `table("…")`). None: several tables (a union), or a source
+    its text does not tell — the freshness, and a storage line's way, not told."""
+    from eregion_core.rule_routing import source_tables
+    from glorfindel.log_freshness import first_table, table_of
+    tables = source_tables(rule.query or "")
+    if tables is None and first_table(rule.query) is None:
+        return table_of(rule)
+    return next(iter(tables)) if tables and len(tables) == 1 else None
+
+
 def table_and_by(rule) -> tuple[str, str]:
-    """(the table its query reads, `vm` when the VM sends its lines — the data plane routed by
-    `_ResourceId` —, else `workspace`)."""
+    """(the table its lines come from — '' when not told (`source_table`) —, `vm` when the VM sends its lines —
+    the data plane routed by `_ResourceId` —, else `workspace`)."""
     from glorfindel.detection_rules import proven_keys
-    from glorfindel.log_freshness import table_of
-    table = table_of(rule) or ""
+    table = source_table(rule) or ""
     by = "vm" if plane(rule) == "data" and "_ResourceId" in proven_keys(rule.query) else "workspace"
     return table, by
 
@@ -197,7 +209,9 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     writes it (DET1b: a target written with a trailing « / » routes none) —, then the line by address — an
     address of the map that routes to this VM; a storage table's line, by its address only (its `_ResourceId`
     names the storage account, never a VM). None (each held by two VMs, an appliance's, or none at all): `no`;
-    the map not read or unreadable: `unknown`; the keys not told: `unknown`. '' for a rule whose lines name no VM,
+    the map not read or unreadable: `unknown`; the keys not told, the source several tables or not told
+    (`source_table`), or the address the query writes (`address_rewritten`, the way by address alone): `unknown`.
+    '' for a rule whose lines name no VM,
     said by its attribution."""
     from glorfindel.detection_rules import RowAttribution
     keys = route_keys(rule)
@@ -206,6 +220,9 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
             "not told"
     if not keys:
         return "", ""
+    if source_table(rule) is None:
+        return "unknown", "its query's lines come from several tables (a union) or from a source its text does " \
+            "not tell: which column names a VM, not told"
     owners_map = owners.get("owners") if isinstance(owners, dict) else None
     att = RowAttribution([(target_of(rule, e), e.get("name") or vm["name"]) for e in held or [vm]],
                          owners=lambda: owners_map or {}, keys=keys if plane(rule) == "data" else None)
@@ -219,6 +236,11 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
                      "one its lines carry (a trailing slash?)")
     if "CallerIpAddress" not in keys:
         return "no", not_by_id
+    from eregion_core.rule_routing import address_rewritten
+    if address_rewritten(rule.query or ""):
+        return "unknown", "; ".join(w for w in (not_by_id, (
+            "its query writes the caller's address (not the port taken off it): what its lines by address name, "
+            "not told")) if w)
     if not isinstance(owners, dict) or owners.get("error") or not isinstance(owners_map, dict):
         said = f"unreadable ({_said(owners.get('error') or 'not a map')})" if isinstance(owners, dict) else \
             "not read (--live reads it)"
@@ -234,7 +256,7 @@ def by_storage(rule) -> bool:
     """A data rule reading a storage table (`STORAGE_TABLES`): its lines' `_ResourceId` is the storage account's,
     so the rule poller routes one by the address that made the call, never by an id."""
     from eregion_core.rule_routing import STORAGE_TABLES
-    return plane(rule) == "data" and table_and_by(rule)[0] in STORAGE_TABLES
+    return plane(rule) == "data" and source_table(rule) in STORAGE_TABLES
 
 
 def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:

@@ -280,7 +280,7 @@ def _right_side(rest: str) -> str:
         for i, c in enumerate(body):
             depth += (c in "([{") - (c in ")]}")
             if depth == 0:
-                return body[:i + 1] if re.match(r"\s+on\b", body[i + 1:]) else ""
+                return body[:i + 1] if re.match(r"\s*on\b", body[i + 1:]) else ""
         return ""
     m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s+on\b", body)
     return m.group(1) if m else ""
@@ -392,6 +392,13 @@ def _statements(text: str) -> tuple[str, dict[str, str]]:
 _CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
 
 
+def _bare_names(text: str, strings: list[str]) -> str:
+    """A name in brackets read as the bare name (`['_ResourceId']` is `_ResourceId`); an index, a name that is not
+    an identifier, kept as masked."""
+    return _BRACKET_NAME.sub(
+        lambda m: strings[int(m.group(1))] if _IDENT.match(strings[int(m.group(1))]) else m.group(0), text)
+
+
 def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset | None:
     """The routing columns every row of `query` carries as the query leaves them, written or not — the reading
     of the control plane, whose rows the rule poller reads as they come (AL1c, DET1d) —, each table it reads
@@ -405,8 +412,9 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
         text, strings = mask(query or "")
     except Unreadable:
         return None
-    text = _BRACKET_NAME.sub(
-        lambda m: strings[int(m.group(1))] if _IDENT.match(strings[int(m.group(1))]) else m.group(0), text)
+    if any("\\" in strings[int(m.group(1))] for m in _BRACKET_NAME.finditer(text)):
+        return None                           # a name in brackets with a `\` escape: not decoded, not told
+    text = _bare_names(text, strings)
     main, lets = _statements(text)
     if not main:
         return None
@@ -425,6 +433,73 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     if written - have:
         return None                           # a key written the reading does not follow (`extend`, `project X = …`)
     return frozenset(have)
+
+
+# The address of another line of the same operation (the shipped control rules): `CallerIpAddress = iif(c,
+# NamedIp, CallerIpAddress)`, `NamedIp` written only as `take_anyif(CallerIpAddress, …)` — an address Azure wrote.
+_ADDRESS_FILL = re.compile(r"(?<![\w.$])CallerIpAddress\s*=\s*iif\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)")
+
+
+def _filled(m: re.Match, text: str) -> str:
+    other = {m.group(1), m.group(2)} - {"CallerIpAddress"}
+    if len(other) != 1 or "CallerIpAddress" not in (m.group(1), m.group(2)):
+        return m.group(0)
+    name = other.pop()
+    writes = list(re.finditer(rf"(?<![\w.$]){name}\s*(=(?![=~])|:)", text))
+    taken = [w for w in writes if re.match(r"\s*take_anyif\(\s*CallerIpAddress\s*,", text[w.end():])]
+    return "CallerIpAddress" if writes and len(taken) == len(writes) else m.group(0)
+
+
+def address_rewritten(query: str) -> bool:
+    """DET1d: whether the query writes the caller's address otherwise than as the shipped rules do — the port taken
+    off it (`_PORT_OFF`), the address of another line of the same operation (`_ADDRESS_FILL`) —: a line's
+    `CallerIpAddress` then says what the query wrote, not an address that made the call, its way by address not
+    told. True when the text cannot be read."""
+    try:
+        text, strings = mask(query or "")
+    except Unreadable:
+        return True
+    text = _bare_names(text, strings)
+    text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
+    text = _ADDRESS_FILL.sub(lambda m: _filled(m, text), text)
+    return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))
+
+
+def source_tables(query: str) -> frozenset | None:
+    """DET1d: the tables the lines of the query's last statement come from — its source, a `let` it starts from
+    read through, each operand of a leading `union` —, never the table of a `let` it only uses (`in (Known)`).
+    None when the text does not tell: a function or a `datatable`, a `union` after a `|` or with `withsource=`, a
+    wildcard, a string not closed."""
+    try:
+        text, _ = mask(query or "")
+    except Unreadable:
+        return None
+    main, lets = _statements(text)
+    return _origin(main, lets, 0) if main else None
+
+
+def _origin(expr: str, lets: dict[str, str], depth: int) -> frozenset | None:
+    if depth > 8:
+        return None
+    stages = split_top(expr, "|")
+    if any((m := _OP.match(s)) and m.group(1).lower() == "union" for s in stages[1:]):
+        return None                           # rows of another source mixed in after a `|`: not told
+    head = stages[0].strip()
+    if head.startswith("(") and head.endswith(")"):
+        return _origin(head[1:-1], lets, depth + 1)
+    if _IDENT.match(head):
+        return _origin(lets[head], lets, depth + 1) if head in lets else frozenset({head})
+    m = _OP.match(head)
+    if not m or m.group(1) != "union" or re.search(r"\bwithsource\b", head, re.IGNORECASE):
+        return None
+    rest = re.sub(r"^\s*((kind|isfuzzy)\s*=\s*\w+\s*)+", "", head[m.end():], flags=re.IGNORECASE)
+    out: set[str] = set()
+    for operand in (x.strip() for x in split_top(rest, ",")):
+        got = _origin(operand, lets, depth + 1) if _IDENT.match(operand) or operand.startswith("(") else None
+        if got is None:
+            return None
+        out |= got
+    return frozenset(out) or None
 
 
 def routing_columns(query: str) -> frozenset:
