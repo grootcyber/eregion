@@ -347,9 +347,11 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # travers ; une union de plusieurs tables, une union
                                              # après un |, ou une source non dite : inconnue), une
                                              # règle du stockage par sa table, l'adresse telle
-                                             # qu'Azure l'écrit (écrite autrement qu'en entier
-                                             # sous l'une des deux formes livrées : un chemin
-                                             # inconnu), un nom entre crochets : des clés inconnues ;
+                                             # qu'Azure l'écrit (écrite autrement que le port ôté,
+                                             # lu en entier, ou que le complément d'une règle
+                                             # livrée lue sur son texte entier : un chemin
+                                             # inconnu), un nom entre crochets ou un opérande de
+                                             # projection non lu en entier : des clés inconnues ;
                                              # et la carte des adresses privées que lit le RulePoller (DET1b),
                                              # lue si une règle d'une VM choisie route par adresse.
                                              # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
