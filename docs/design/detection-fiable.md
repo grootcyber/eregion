@@ -55,18 +55,23 @@ reste l'indicateur 5 de la finalité (la matrice de couverture, C1).
 
 **Une VM** est :
 
-- **aveugle d'abord** quand aucune règle ne la surveille (chacune écartée, ou aucune), qu'elle ait un
-  Heartbeat ou non, et même lue arrêtée (DET1b) : le défaut de couverture passe avant la dérogation de
-  l'arrêt (le choix 5 avant le choix 3) — éteinte ou pas, rien ne la surveillera quand elle repartira ;
-  son alimentation est dite à côté ;
+- **aveugle d'abord** quand aucune règle ne la couvre, qu'elle ait un Heartbeat ou non, et même lue
+  arrêtée ou désallouée (DET1b, DET1c) : chaque règle écartée (`exceptions[]`), dont les lignes ne nomment
+  aucune VM (`none`) ou que le RulePoller ne route pas vers elle (`routed: no`), ou aucune règle — un seul
+  critère (`covers`). Le défaut de couverture passe avant la dérogation de l'arrêt (le choix 5 avant le
+  choix 3) : éteinte ou pas, rien ne la surveillera quand elle repartira. Le message dit « no rule watches
+  it », puis la raison de chaque règle (une règle écartée : « excluded from this VM (exceptions[]) »),
+  puis son alimentation à côté. Une VM arrêtée dont les règles qui la
+  couvrent ont toutes un routage qui ne se dit pas (`routed: unknown` : la carte des adresses non lue ou
+  illisible) est **inconnue**, jamais éteinte : on ne sait pas si une règle la surveillera (DET1c) ;
 - **sans Heartbeat** depuis plus de 15 minutes : « sans Heartbeat » ne dit pas « éteinte ». Une VM
   allumée se tait aussi quand son agent tombe ou que sa DCR lui est retirée, et c'est la panne qu'une VM
   aveugle doit révéler. **Décision de Jonathan du 02/12 : « lire l'alimentation ».** Avec `--live`, la
   mesure lit l'état d'alimentation de chaque VM visée, dans sa vue d'instance (l'adaptateur Azure,
   `vm_power`, en lecture seule : le droit `Microsoft.Compute/virtualMachines/instanceView/read` du rôle
   Reader, que la watch d'Imladris tient déjà) :
-  - arrêtée ou désallouée (`stopped`, `deallocated`) : **éteinte** (`off`), dite à part, jamais fiable,
-    jamais aveugle ;
+  - arrêtée ou désallouée (`stopped`, `deallocated`), quand au moins une règle la couvre : **éteinte**
+    (`off`), dite à part, jamais fiable, jamais aveugle ; aucune règle ne la couvre : aveugle (ci-dessus) ;
   - en marche (`running`) : **aveugle**, « running, no Heartbeat: its agent or its DCR stopped » (ou la
     découverte de la watch ne lit plus le Heartbeat) ;
   - illisible (une erreur, un 403, une vue sans état) ou entre deux états (`starting`, `stopping`…) :
@@ -207,7 +212,10 @@ Le code prend une option sur chaque choix, la recommandée ; chacune se change e
 5. **Une VM exclue de toutes ses règles** : aveugle (recommandé : rien ne la surveille, que ce soit voulu
    ou non) — ou dite à part, comme une éteinte. **Croisé avec le choix 3** (DET1b) : une VM exclue de
    toutes ses règles et lue arrêtée reste aveugle, son alimentation dite à côté ; le défaut de couverture
-   passe avant la dérogation de l'arrêt.
+   passe avant la dérogation de l'arrêt. **Tranché le 03/12 (DET1c, #1556) : « aveugle dans les deux
+   cas »** — une VM arrêtée qu'aucune règle ne couvre compte dans le verdict, qu'elle soit exclue, non
+   routée (`routed: no`) ou que les lignes de ses règles ne nomment aucune VM (`none`) ; la dérogation de
+   l'arrêt ne vaut que pour une VM qu'au moins une règle couvre.
 
 ## 6. Après la relecture croisée (DET1b, #1537)
 
@@ -220,6 +228,7 @@ d'abord été reproduit sur le code de `origin/main`, puis corrigé dans le sens
 | Une VM de `--vm` absente | JSON `reliable`, code 1 | `unknown`, code 3, « Detection UNKNOWN » | M9306 |
 | La fraîcheur d'un espace de travail | la vue fusionnée : un espace B jamais lu prenait la date de A | le couple espace de travail et table ; manquant : inconnu | M9308 |
 | Exclue de toutes ses règles, lue arrêtée | éteinte, hors du verdict | aveugle, l'alimentation dite à côté | M9309 |
+| Lue arrêtée, aucune règle ne la route (`routed: no`, ou `none`, sur chaque case ; DET1c, #1556) | éteinte, hors du verdict | aveugle, la raison de chaque règle et l'alimentation dites ; son routage non dit (la carte non lue) : inconnue, jamais éteinte | M9414–M9417, M9422, M9423 |
 | Un id cible terminé par « / » | fiable (la ligne arrivait), la watch ne routait rien | aveugle, demandé au RulePoller lui-même ; la vue d'instance lue par l'id propre | M9310, M9311 |
 | Une règle par adresse | surveillée dès que le workspace recevait des lignes | une adresse de la carte routée vers la VM, sinon aveugle ; carte non lue : inconnue | M9312, M9313 |
 | Une règle remplacée sous son nom | l'état de l'ancienne | l'empreinte de ce qui a tourné (`ran`) ; sans concordance : inconnue | M9314 |

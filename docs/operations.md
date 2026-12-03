@@ -334,6 +334,8 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # preuve ; avec --live, l'alimentation de chaque VM (sa vue
                                              # d'instance, le droit instanceView/read du rôle Reader) : une
                                              # VM sans Heartbeat arrêtée est éteinte, en marche aveugle ;
+                                             # qu'aucune règle ne couvre (exclue, non routée, sans
+                                             # attribution), aveugle, même arrêtée (DET1c) ;
                                              # et la carte des adresses privées que lit le RulePoller (DET1b).
                                              # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
                                              # modèle. Sortie : 0 fiable, 3 inconnue seulement (aussi une VM

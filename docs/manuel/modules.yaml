@@ -500,6 +500,16 @@ briques:
     issue: 1537
     doc: docs/design/detection-fiable.md
 
+  - id: g-detection-fiable-non-couverte
+    composant: glorfindel
+    poste: g-detecter
+    nom: "A VM read stopped that no rule covers is blind, whether it is excluded, routed none of its lines or named by no line of its rules (the maintainer's decision of 03/12): it counts in the verdict, each rule's reason (an excluded one's exception too) and its power said; off only when a rule covers it, unknown when its routing is not told; mutants M9414-M9417, M9422, M9423 caught"
+    etat: main
+    release: "0.7"
+    lots: [DET1c]
+    issue: 1556
+    doc: docs/design/detection-fiable.md
+
   - id: g-fraicheur-colonne
     composant: glorfindel
     poste: g-detecter

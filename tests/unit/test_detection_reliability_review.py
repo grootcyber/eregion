@@ -162,7 +162,7 @@ def test_a_vm_excluded_from_every_rule_and_read_stopped_is_blind():
     r = _measure(assets=two, cfg=every, power=power)
     vm = _vm(r, "vm-example-02")
     assert vm["verdict"] == det.BLIND and vm["why"][0] == "no rule watches it"
-    assert "power state stopped" in vm["why"][1]
+    assert "power state stopped" in vm["why"][-1]                  # after each rule's reason (DET1c)
     assert r["verdict"] == det.BLIND and r["counts"]["off"] == 0 and det.exit_code(r) == det.EXIT_BLIND
     one = GlorfindelConfig(exceptions=[ExceptionConfig(asset_pattern="vm-example-02",
                                                        exclude_rules=["ssh-brute-force"])])
