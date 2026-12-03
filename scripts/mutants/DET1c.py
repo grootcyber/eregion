@@ -15,7 +15,7 @@ DR = "glorfindel/detection_reliability.py"
 _T = "tests/unit/test_detection_reliability_uncovered.py::"
 
 _COVERS = '    return c["state"] != SET_ASIDE and c.get("attribution") != "none" and c.get("routed") != "no"'
-_NOT_TOLD = '        if verdict == OFF and all(c.get("routed") == "unknown" for c in covering):'
+_NOT_TOLD = '        if verdict == OFF and not told:'   # anchored again by DET1d (#1561): its routing or its state
 
 MUTANTS = [
     ("M9414", "a VM read stopped whose rules route none of its lines to it said off (DET1c, choice 5)", DR,
@@ -28,9 +28,9 @@ MUTANTS = [
      """        return BLIND, ["no rule watches it"] + [f"{c['rule']}: {'; '.join(c['why'])}" for c in cells] + \\""",
      """        return BLIND, ["no rule watches it"] + \\"""),
     ("M9422", "a running VM without Heartbeat, its routing not told, said unknown rather than blind (DET1c)", DR,
-     _NOT_TOLD, '        if all(c.get("routed") == "unknown" for c in covering):'),
+     _NOT_TOLD, '        if not told:'),
     ("M9423", "a VM read stopped that one rule is told to route to said unknown rather than off (DET1c)", DR,
-     _NOT_TOLD, '        if verdict == OFF and any(c.get("routed") == "unknown" for c in covering):'),
+     _NOT_TOLD, '        if verdict == OFF and len(told) < len(covering):'),
 ]
 
 TESTS = {

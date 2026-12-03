@@ -382,11 +382,11 @@ def test_two_discovery_entries_for_one_vm_refuse_reliable():
     r = _measure(assets=list(reversed(two)))
     vm = _vm(r)
     assert vm["verdict"] == det.UNKNOWN and "2 discovery entries" in vm["why"][0]
-    assert vm.get("aliases") == [{"resource_id": VM_A + "/", "backend": "law-main"}]
+    assert vm.get("aliases") == [{"name": "vm-example-01", "resource_id": VM_A + "/", "backend": "law-main"}]
     assert r["verdict"] == det.UNKNOWN and "2 discovery entries for one VM" in r["scope_unknown"][0]
     assert det.exit_code(r) == det.EXIT_UNKNOWN
-    # A blind VM stays blind; one entry alone is measured as before.
-    assert _vm(_measure(assets=two))["verdict"] == det.BLIND
+    # Either order: the rule poller holds both and routes to `id` (DET1d); one entry alone measured as before.
+    assert _vm(_measure(assets=two))["verdict"] == det.UNKNOWN
     assert _measure(assets=two[1:])["verdict"] == det.RELIABLE
 
 
