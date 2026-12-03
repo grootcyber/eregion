@@ -218,7 +218,7 @@ def test_a_data_rule_with_two_keys_routes_by_address_when_its_id_does_not(tmp_pa
     assert _vm(r, "vm-example-02")["verdict"] == det.UNKNOWN
     r = _measure([rule], assets=assets, status=_status([rule]), power=_stopped())
     c = _cell(r, rule.name, "vm-example-02")
-    assert c["routed"] == "no" and any("trailing slash" in w for w in c["why"])
+    assert c["routed"] == "no" and any("storage account" in w for w in c["why"])
     assert any("private address" in w for w in c["why"]) and _vm(r, "vm-example-02")["verdict"] == det.BLIND
 
 

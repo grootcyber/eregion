@@ -67,7 +67,7 @@ MUTANTS = [
     ("M9338", "two discovery entries one VM's id joins kept as the last one, unsaid (DET1b)", DR,
      "        if key in vms:\n", "        if False:\n"),
     ("M9339", "a VM two discovery entries join said reliable (DET1b)", DR,
-     '        if vm.get("aliases") and vm["verdict"] == RELIABLE:', "        if False:"),
+     '        if vm.get("aliases") and vm["verdict"] in (RELIABLE, OFF):', "        if False:"),
     ("M9340", "a dry run's pass taken for the watch's (DET1b)", "glorfindel/detection_rules.py",
      '        return ("dry_run:" if self._dry_run else "") + ran_fingerprint(rule, self._cfg)',
      "        return ran_fingerprint(rule, self._cfg)"),

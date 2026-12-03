@@ -195,7 +195,8 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     read as it is) and the private-address map it reads (`owners`: {"owners": map | None, "error": text | None};
     None, not read). Both of its ways (DET1d), as `attribute` takes them: the line by id — this VM's id as Azure
     writes it (DET1b: a target written with a trailing « / » routes none) —, then the line by address — an
-    address of the map that routes to this VM. None (each held by two VMs, an appliance's, or none at all): `no`;
+    address of the map that routes to this VM; a storage table's line, by its address only (its `_ResourceId`
+    names the storage account, never a VM). None (each held by two VMs, an appliance's, or none at all): `no`;
     the map not read or unreadable: `unknown`; the keys not told: `unknown`. '' for a rule whose lines name no VM,
     said by its attribution."""
     from glorfindel.detection_rules import RowAttribution
@@ -209,7 +210,9 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     att = RowAttribution([(target_of(rule, e), e.get("name") or vm["name"]) for e in held or [vm]],
                          owners=lambda: owners_map or {}, keys=keys if plane(rule) == "data" else None)
     not_by_id = ""
-    if "_ResourceId" in keys or "ResourceId" in keys:
+    if by_storage(rule):
+        not_by_id = "a line of a storage table names the storage account, never a VM: routed by its address only"
+    elif "_ResourceId" in keys or "ResourceId" in keys:
         if att.attribute({"_ResourceId": own_id(vm["resource_id"])})[1] is not None:
             return "yes", ""
         not_by_id = ("the rule poller routes none of this VM's lines to it: the id it holds the VM by is not the "
@@ -225,6 +228,13 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     return "no", "; ".join(w for w in (not_by_id, (
         "no private address in the rule poller's map routes to this VM (each held by two VMs, an appliance's, or "
         "none): none of its lines by address reaches it")) if w)
+
+
+def by_storage(rule) -> bool:
+    """A data rule reading a storage table (`STORAGE_TABLES`): its lines' `_ResourceId` is the storage account's,
+    so the rule poller routes one by the address that made the call, never by an id."""
+    from eregion_core.rule_routing import STORAGE_TABLES
+    return plane(rule) == "data" and table_and_by(rule)[0] in STORAGE_TABLES
 
 
 def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:
@@ -360,9 +370,12 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
                         "backend": r.monitoring_backend_name, "heartbeat": None, "discovered": False}
     out = sorted(vms.values(), key=lambda v: (v["name"].lower(), v["resource_id"].lower()))
     if names:
+        # A VM by each of its names (DET1d): two discovery entries of one VM, asked by either, the VM and all its
+        # entries.
         wanted = {n.lower() for n in names}
-        missing = sorted(n for n in names if n.lower() not in {v["name"].lower() for v in out})
-        return [v for v in out if v["name"].lower() in wanted], instances, missing
+        known = {e["name"].lower() for v in out for e in entries(v)}
+        missing = sorted(n for n in names if n.lower() not in known)
+        return [v for v in out if wanted & {e["name"].lower() for e in entries(v)}], instances, missing
     return out, instances, []
 
 
@@ -542,10 +555,12 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
         vm["power"] = read.get("state") if isinstance(read, dict) else None
         vm["power_error"] = _said(read["error"]) if isinstance(read, dict) and read.get("error") else None
         vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
-        if vm.get("aliases") and vm["verdict"] == RELIABLE:
-            vm["verdict"], vm["why"] = UNKNOWN, [f"{1 + len(vm['aliases'])} discovery entries for this VM, written "
-                                                 "apart (a trailing slash, two backends): the rule poller targets "
-                                                 "each as written, measured here as one — not told"]
+        if vm.get("aliases") and vm["verdict"] in (RELIABLE, OFF):
+            # DET1d: neither reliable nor off — which entry the rule poller routes a line to is not told; blind
+            # stays (no entry covers it).
+            vm["verdict"], vm["why"] = UNKNOWN, [w.removesuffix(OFF_SAID) for w in vm["why"]] + [
+                f"{1 + len(vm['aliases'])} discovery entries for this VM, written apart (a trailing slash, two "
+                "backends): the rule poller targets each as written, measured here as one — not told"]
     rule_rows = []
     for r in rules:
         st = status.get(r.name) if isinstance(status.get(r.name), dict) else {}

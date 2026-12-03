@@ -65,6 +65,10 @@ _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r"
 _BRACKETED = re.compile(r"\[\s*\"")
 # The port taken off the storage caller's address: the one rewrite read as none (masked text,
 # its delimiter checked to be ":" in the strings kept aside).
+# A column named in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`), not an index
+# (`split(x, ":")[0]`, `Properties["a"]`): read as the bare name by `carried_columns`.
+_BRACKET_NAME = re.compile(r'(?<![\w)\].$])\[\s*"(\d+)"\s*\]')
+_JOIN_KIND = re.compile(r"\bkind\s*=\s*(\w+)", re.IGNORECASE)
 _PORT_OFF = re.compile(
     r"(?<![\w.$])CallerIpAddress\s*=\s*tostring\(\s*split\(\s*CallerIpAddress\s*,\s*\"(\d+)\"\s*\)"
     r"\s*\[\s*0\s*\]\s*\)")
@@ -201,7 +205,7 @@ def _by(rest: str) -> tuple[str, str]:
 _KEEP_ALL_AGG = re.compile(r"^(arg_max|arg_min|take_any|any)\s*\((.*)\)\s*$", re.S)
 
 
-def _summarize(rest: str, have: frozenset) -> frozenset:
+def _summarize(rest: str, have: frozenset, ctx: dict | None = None) -> frozenset:
     aggs, keys = _by(rest)
     out, _ = _named(split_top(keys, ",") if keys.strip() else [], have)
     for raw in split_top(aggs, ","):
@@ -219,6 +223,8 @@ def _summarize(rest: str, have: frozenset) -> frozenset:
             out |= have                       # every column of the row it picks, as it is
         if m.group(1).startswith("arg_"):     # arg_max(T, _ResourceId): named as it is, if there
             out |= {k for k in kept if k in have}
+            if ctx is not None and args and args[0] in have:
+                out.add(args[0])              # arg_max(_ResourceId, T): the column it maximizes, kept too
     return frozenset(out)
 
 
@@ -259,9 +265,46 @@ def _source(head: str, lets: dict[str, str], depth: int, ctx: dict | None = None
             out = None
             for x in operands:                # what EVERY operand carries
                 cols = _table(x, lets, depth, ctx)
+                if ctx is not None and out is not None and cols != out:
+                    return _unread(ctx)       # some rows carry a key, others not: not told, never none
                 out = cols if out is None else out & cols
             return frozenset(out or ())
     return _unread(ctx)
+
+
+def _right_side(rest: str) -> str:
+    """A join's right side: `(…)` or a name before `on`; '' when it is of another form."""
+    body = re.sub(r"^\s*((kind|hint\.\w+)\s*=\s*\w+\s*)*", "", rest, flags=re.IGNORECASE)
+    if body.startswith("("):
+        depth = 0
+        for i, c in enumerate(body):
+            depth += (c in "([{") - (c in ")]}")
+            if depth == 0:
+                return body[:i + 1] if re.match(r"\s+on\b", body[i + 1:]) else ""
+        return ""
+    m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s+on\b", body)
+    return m.group(1) if m else ""
+
+
+def _joined(op: str, rest: str, have: frozenset, lets: dict[str, str], depth: int, ctx: dict) -> bool:
+    """`carried_columns` (DET1d): does a `join` or `lookup` keep the left side's keys as they are — its kind
+    keeps only the left side's columns (`leftanti`, `leftsemi`), or every left row stays and no key of the right
+    side reaches the left's name (the left side carrying every key, the right's then suffixed; the right side,
+    read, carrying none). Anything else not read: a key of the right side may name a line."""
+    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
+    kind = kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+    if kind in ("leftanti", "anti", "leftantisemi", "leftsemi"):
+        return True
+    if kind not in ("inner", "innerunique", "leftouter"):
+        return False
+    if have >= ctx["base"]:
+        return True
+    right = _right_side(rest)
+    if not right:
+        return False
+    side = {"base": ctx["base"], "unread": False}
+    keys = _source(right, lets, depth, side)
+    return not side["unread"] and not keys
 
 
 def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None = None) -> frozenset:
@@ -278,6 +321,10 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None =
         op, rest = m.group(1).lower(), stage[m.end():]
         if op == "join" and re.search(r"\bkind\s*=\s*right(anti|semi)\b", rest, re.IGNORECASE):
             return _unread(ctx)               # the right side's rows: not read
+        if ctx is not None and op in ("join", "lookup"):
+            if _joined(op, rest, have, lets, depth, ctx):
+                continue
+            return _unread(ctx)               # the right side may bring a key: not read
         if op == "extend":
             for raw in split_top(rest, ","):
                 _assignment(raw.strip())      # an unreadable form refused; a key, refused before
@@ -301,7 +348,7 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None =
                     raise _Refused("an unreadable `project-rename`")
                 have = have - {a[1]}
         elif op == "summarize":
-            have = _summarize(rest, have)
+            have = _summarize(rest, have, ctx)
         elif op == "distinct":
             named, star = _named(split_top(rest, ","), have)
             have = have if star else frozenset(named)
@@ -350,11 +397,16 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     of the control plane, whose rows the rule poller reads as they come (AL1c, DET1d) —, each table it reads
     carrying `base`. The empty set: established, its rows carry none (a `summarize … by OperationNameValue`).
     None when the text does not tell: a string not closed, a source or an operator it does not read, an
-    assignment of a form it does not read, a routing key written where the reading lost it."""
+    assignment of a form it does not read, a join whose right side may bring a key, a union whose operands carry
+    different keys, `_ResourceId` or `ResourceId` written (never the one Azure wrote), the caller's address
+    written where the reading lost it or in a union (its type may differ between operands). A name in brackets
+    (`['_ResourceId']`) is read as the bare name; `arg_max(_ResourceId, …)` keeps the column it maximizes."""
     try:
-        text, _ = mask(query or "")
+        text, strings = mask(query or "")
     except Unreadable:
         return None
+    text = _BRACKET_NAME.sub(
+        lambda m: strings[int(m.group(1))] if _IDENT.match(strings[int(m.group(1))]) else m.group(0), text)
     main, lets = _statements(text)
     if not main:
         return None
@@ -366,6 +418,10 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     if ctx["unread"]:
         return None
     written = {_CANONICAL[m.group(1).lower()] for m in _KEY_WRITTEN.finditer(text)}
+    if written & set(RESOURCE_COLUMNS):
+        return None                           # a resource the query wrote: never the one Azure wrote
+    if written and re.search(r"\bunion\b", text, re.IGNORECASE):
+        return None                           # an address written in one operand: its type may collide
     if written - have:
         return None                           # a key written the reading does not follow (`extend`, `project X = …`)
     return frozenset(have)
