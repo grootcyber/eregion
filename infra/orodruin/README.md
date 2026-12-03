@@ -292,10 +292,11 @@ est la sienne).
 
 **Urgence** : `make orodruin-kill` — depuis ton `az login`, quel que soit son abonnement
 courant. Le kill révoque toutes les attributions de rôle de l'identité **sur l'abonnement du
-contrat** (`AZURE_SUBSCRIPTION_ID` d'`orodruin.env`). Il annule ensuite les expériences de chaos
-en cours sur le banc, désalloue la VM et ferme les fenêtres d'exercice encore ouvertes. Enfin, il
-dit ce qui reste en vol : Run Command déjà parti, nettoyage atomic à rejouer, VM qu'une panne
-peut laisser arrêtée. Il sort en 1 si une étape a échoué.
+contrat** (`AZURE_SUBSCRIPTION_ID` d'`orodruin.env`). Il **demande l'annulation** des expériences
+de chaos en cours sur le banc (« cancellation requested » : la demande, pas l'arrêt), désalloue la VM
+et ferme les fenêtres d'exercice encore ouvertes. Enfin, il dit ce qui reste en vol : Run Command
+déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêtée. Il sort en 1 si une
+étape a échoué.
 - `DRY_RUN=1` montre les commandes.
 - Il tente l'annulation de **chaque** expérience valide qu'il a lue (KIL1) : celles du groupe du
   banc dont une exécution lue est en cours, ou dont il n'a pas lu toutes les exécutions. Une
@@ -306,6 +307,22 @@ peut laisser arrêtée. Il sort en 1 si une étape a échoué.
   les exécutions n'ont pu être lues en entier, avant ou après l'annulation, avec ses causes
   (`docs/design/orodruin-contract.md`). Une annulation acceptée dont l'exécution tourne encore est
   dite en vol, sans faire échouer l'étape : vérifier sur la console ou relancer le kill.
+- **L'inventaire lui-même illisible** (la liste des expériences du groupe, sa première page en
+  échec ou mal formée) fait aussi échouer l'étape `cancel` : jamais « no chaos experiment running »
+  sans l'avoir lu en entier. Ce que les pages lues ont donné est annulé d'abord.
+- **Ses listes ont une fin** (KIL2) : 20 pages au plus par liste (`MAX_PAGES`), au-delà la liste
+  n'est pas lue en entier ; un `nextLink` avec un fragment (`#…`) n'est jamais suivi ; une même page
+  sous une autre forme (casse, ordre des paramètres, encodage) est une page déjà lue. Une exécution
+  sans statut lisible compte comme non lue : son expérience est annulée quand même, l'étape échoue.
+- **Chaque `az` a un délai** (KIL2) : 120 s (`AZ_TIMEOUT_S`). Un `az` muet est arrêté, lui et ce
+  qu'il a lancé, et son étape échoue en le disant (« no answer within 120 s: stopped ») ; les
+  étapes suivantes partent quand même.
+- **Rien d'une réponse n'est recopié** (KIL2) : ni le stderr d'un `az` (son verbe, son code de
+  sortie et le code d'erreur Azure qu'il nomme, s'il est connu), ni le texte d'une erreur inattendue
+  (son type seul), ni un nom d'expérience ou de cible qui pourrait porter un identifiant (son rang
+  dans la liste, ou « a target »), ni un statut inconnu, ni le jeton d'une page suivante ou les ids
+  d'attributions (leur nombre). Les lignes « en vol » d'une expérience s'écrivent après **toutes** les
+  annulations : une ligne qui ne s'écrit pas ne retient aucun POST.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,

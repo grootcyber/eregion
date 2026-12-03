@@ -3105,6 +3105,16 @@ briques:
     issue: 1510
     doc: docs/design/orodruin-contract.md
 
+  - id: o-kill-borne
+    composant: orodruin
+    poste: o-armer
+    nom: "The kill prints nothing an answer gives (an az error by its code, a name only when plain, a status only when known, a next page's token never), each az stopped after 120 s, its listings end (20 pages, no fragment, one page under another form read once), its cancels never held by what it writes; mutants M9424-M9433 caught"
+    etat: main
+    release: "0.7"
+    lots: [KIL2]
+    issue: 1560
+    doc: docs/design/orodruin-contract.md
+
   - id: o-stratus-sidecar
     composant: orodruin
     poste: o-armer

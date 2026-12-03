@@ -395,6 +395,17 @@ ARM, SEC8), et une seule fois : un `nextLink` déjà suivi (un cycle) arrête la
 incomplet, jamais une boucle. Un `az` en échec sur une page fait de même. Ce que les pages lues ont
 donné est traité d'abord ; l'étape échoue ensuite, même si la première page échoue.
 
+KIL2 (#1560) ferme ce qui restait de cette lecture :
+- une page est connue par sa destination HTTP normalisée (`page_key` : hôte et chemin en minuscules
+  et décodés, paramètres triés, `api-version` en minuscules, un jeton opaque tel quel) — la même page
+  sous une autre forme est une page déjà lue ;
+- un `nextLink` qui porte un fragment (`#…`) n'est jamais suivi : le fragment ne part pas, la page
+  lue ne serait pas celle nommée ;
+- une liste se lit en 20 pages au plus (`MAX_PAGES`) : au-delà, elle n'est pas lue en entier ;
+- une exécution sans statut lisible (pas un objet, pas de `properties`, un statut absent, vide ou pas
+  un texte) rend les exécutions non lues en entier — avant l'annulation, celle-ci part quand même ;
+  après, « cancelled » n'est jamais dit.
+
 **Ce que le suivi établit.** Un POST accepté prouve la demande, pas l'arrêt. Après lui, le kill relit
 les exécutions : « cancelled » seulement si elles sont lues en entier et toutes terminées ; sinon
 « cancellation requested », avec chaque exécution encore en cours (au banc le 26/10 : `Running`
@@ -408,10 +419,36 @@ VM d'Orodruin (`subscriptions()`, le repli d'avant KIL1, inchangé) ; sans l'un 
 échoue sans rien lire.
 
 L'étape `cancel` échoue en nommant chaque expérience, avec ses causes (« chaos experiments not cut,
-or not proven cut: exp-a (executions not read whole: …; RuntimeError: az rest --method post … exit 1:
-…) »), et le kill sort en 1. Chaque cause est coupée à 300 caractères, après que l'abonnement y a
-été remplacé : coupée d'abord, elle laisserait un début de l'abonnement en clair (M124, M9404). Un
-`id` refusé n'est jamais recopié, pas même tronqué (`arm_relative`, `eregion_core/held.py`, M9408).
+or not proven cut: exp-a (executions not read whole: …; az rest --method post … exit 1:
+(AuthorizationFailed)) »), et le kill sort en 1. Un `id` refusé n'est jamais recopié, pas même
+tronqué (`arm_relative`, `eregion_core/held.py`, M9408).
+
+**Ce que le kill imprime est borné** (KIL2, `infra/orodruin/kill_bounds.py`). Rien d'une réponse
+n'est recopié : une cause, une ligne en vol, une trace de commande sont faites de champs bornés.
+
+| Ce qu'une réponse donne | Ce que le kill imprime |
+|---|---|
+| le stderr d'un `az` en échec | ses premiers mots (ceux du kill), son code de sortie, le code d'erreur Azure qu'il nomme s'il est dans `AZURE_CODES` — jamais le texte |
+| une raison du kill (`Unread`, `Refused`, `NotALink`) | la raison, écrite dans le kill |
+| toute autre exception | son type seul (« its text not printed ») ; un JSON illisible : « an answer that is not JSON » |
+| le nom d'une expérience ou d'une cible | le nom s'il est simple (`NAME`, sans GUID ni suite de 24 lettres et chiffres), sinon son rang dans la liste ou « a target » |
+| le statut d'une exécution | le statut s'il est connu (`STATUSES`), sinon « in a state not recognised » |
+| une URL lue ou appelée | reconstruite : le chemin du banc, le nom montré, le numéro de page ; jamais le jeton d'un `nextLink` |
+| les ids d'attributions à supprimer | leur nombre (`--ids <N id(s)>`) |
+
+Les causes passent ensuite par la rédaction de l'abonnement, puis sont coupées à 300 caractères
+(coupées d'abord, elles laisseraient un début de l'abonnement en clair : M124, M9404). Ce qui reste
+imprimé tel quel : les arguments de l'opérateur (l'identité révoquée, celle de Stratus, le groupe du
+banc). La révocation ne recopie plus l'identité de la VM quand elle diffère de celle donnée.
+
+**L'ordre des annulations** (KIL2). Avant le POST d'une expérience, rien n'est écrit sur elle ; ses
+lignes « en vol » et sa confirmation s'écrivent après **toutes** les annulations. Le collecteur des
+lignes en vol peut lever : l'expérience est alors nommée (« what is still in flight not written for
+… — check them in the portal ») et l'étape échoue, sans retenir le POST suivant.
+
+**Chaque `az` a un délai** (KIL2) : `AZ_TIMEOUT_S`, 120 s. Un `az` muet est arrêté avec son groupe de
+processus (un `^C` de l'opérateur aussi), et lève `AzTimeout` (« no answer within 120 s: stopped ») :
+son étape échoue, les suivantes partent.
 
 **Des exécutions lues en partie : l'annulation part quand même** (KIL1, le point de conception
 tranché). Une expérience du périmètre dont les exécutions ne sont pas lues en entier, et dont aucune
@@ -421,15 +458,17 @@ coupe-circuit coupe trop plutôt que pas assez. L'annulation d'une expérience t
 rien démarrer (lu, non mesuré au banc). Ce qu'Azure en répond n'est pas mesuré non plus : un refus
 s'ajoute à l'échec de l'étape, déjà dit.
 
-**Hors de KIL1, ouvert** : le délai borné des appels `az` (un sous-processus bloqué retient le kill) ;
-le masquage des traces de commande et des lignes en vol au-delà de l'abonnement (un nom d'expérience
-ou un statut lus tels quels) ; un collecteur des lignes en vol qui lèverait.
+**Hors de KIL1, fermé par KIL2** : le délai des appels `az`, le masquage des traces et des lignes en
+vol, un collecteur des lignes en vol qui lève. **Ouvert** : les messages des étapes `close` et du
+drill (`drill_ops`), les champs des fenêtres lus dans le canal, et le texte qu'`eregion_core.orodruin.kill`
+recopie d'une exception qui ne vient pas d'une étape bornée.
 
 **Mutants** : M191 (la liste dans le contexte courant de la CLI : le bug d'origine), M192 (une
 expérience en cours laissée en cours), M193 (les fenêtres ouvertes laissées ouvertes), M194 (ce
 que montre le contrat nomme l'abonnement) ; M66 suit la nouvelle boucle. Tests : `tests/unit/test_orodruin_kill.py`, avec un faux `az` dont le
 contexte courant est un autre abonnement. KIL1 : M9398–M9410 (`scripts/mutants/KIL1.py`), un par cas et par garde,
-mesurés par `tests/unit/test_orodruin_kill_cancel.py`.
+mesurés par `tests/unit/test_orodruin_kill_cancel.py`. KIL2 : M9424–M9433 (`scripts/mutants/KIL2.py`),
+mesurés par `tests/unit/test_orodruin_kill_bounds.py`.
 
 **Mesuré sur le banc le 26/10** (kill lancé pendant une `vm-shutdown` de gondolin) :
 
