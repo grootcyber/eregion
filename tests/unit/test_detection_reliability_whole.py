@@ -168,7 +168,10 @@ def test_the_way_by_address_holds_where_the_port_cut_leaves_the_address(query, b
     """The positive witnesses of the eighth round: an IPv4 with or without its port, an IPv6 no query cuts, a dual
     stack VM by its IPv4 — the line the rule poller reads reaches B, the measure says yes, B off (M9499). The map's
     address and the line's value apart (XR-DET1d8): the query that keeps the column hands the rule poller the raw
-    `10.0.0.5:443`, which it routes to B by taking the port off itself (M9500)."""
+    `10.0.0.5:443`, which it routes to B by taking the port off itself (M9500). The IPv4 witnesses try the rule
+    poller, not the measure: for an IPv4, the measure cutting the map's key or not gives the same `yes` (XR-DET1d9).
+    The witness that tells the measure's cut apart is M9499's, `fd00::4` cut to `fd00`
+    (`test_the_port_taken_off_cuts_an_ipv6_and_the_stopped_vm_is_blind_never_off`)."""
     rule = _activity_count(query=query)
     owners = {IP_A: VM_A.lower(), **{ip: VM_B.lower() for ip in b_ips}}
     line = {"CallerIpAddress": value}                     # the query's output: the port off, or as it came
