@@ -20,7 +20,7 @@ _L1NC = ("tests/unit/test_invariant_regressions.py::"
 
 _ACCESS = ('    if rule is None or str(rule.get("access", "")).lower() != "deny":\n'
            "        return False\n")
-_OWN = ('    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(nic["ips"])):\n'
+_OWN = ('    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(nic["ips"]), _groups(m, nic)):\n'
         "        return GONE\n")
 _ISOLATED = '        if found["inbound"] and found["outbound"]:\n'
 
@@ -31,7 +31,7 @@ MUTANTS = [
     ("M7044", "a deny left on a former address read as held: the addresses the placement recorded read instead "
               "of the NIC's own now, a block open at the new one never vanished for L1 (RSM2a, L26)",
      _HOLD, _OWN,
-     '    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(recorded or nic["ips"])):\n'
+     '    if not refuses(_rule(m, nsg, name), direction, ATTACKER, list(recorded or nic["ips"]), _groups(m, nic)):\n'
      "        return GONE\n"),
     ("M7045", "L1 of an isolation cut out of the pass: an isolation undone by a `terraform apply`, drawn alone, "
               "never required said (RSM2a, E5, Q4)",

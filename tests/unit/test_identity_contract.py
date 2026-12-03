@@ -15,6 +15,7 @@ import pytest
 from eregion_core.inscription import no_pim_license
 from eregion_core.never_target import NeverTarget
 from glorfindel.providers.azure import identity_contract as ic
+from glorfindel.providers.azure.authority import AUTHORITY, FORCE_ENV, REGIONAL_ENV
 from glorfindel.providers.azure.graph import GraphReader, Unreadable
 from glorfindel.response.policy import IDENTITY_ACTIONS
 
@@ -527,15 +528,88 @@ def test_without_its_certificate_it_never_takes_another_identity(monkeypatch):
 
 
 def test_its_credential_is_its_certificate(monkeypatch, tmp_path):
+    """M9385 too: the authority given, the public cloud's (CERT2)."""
     import azure.identity
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
     got = {}
 
     class Cert:
-        def __init__(self, tenant, client, certificate_path):
-            got.update(tenant=tenant, client=client, path=certificate_path)
+        def __init__(self, tenant, client, certificate_path, authority=None):
+            got.update(tenant=tenant, client=client, path=certificate_path, authority=authority)
+            self._regional_authority, self._client_applications, self._cae_client_applications = None, {}, {}   # as the SDK's (CERT2)
     monkeypatch.setattr(azure.identity, "CertificateCredential", Cert)
     ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "executor.pem")})
-    assert got == {"tenant": TENANT, "client": CLIENT, "path": str(tmp_path / "executor.pem")}
+    assert got == {"tenant": TENANT, "client": CLIENT, "path": str(tmp_path / "executor.pem"), "authority": AUTHORITY}
+
+
+def _self_signed(path: Path) -> str:
+    """A throwaway key and certificate, drawn here: never a real one."""
+    import datetime
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from cryptography.x509.oid import NameOID
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "identity-executor.example.invalid")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+            .sign(key, hashes.SHA256()))
+    path.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                       serialization.NoEncryption()) + cert.public_bytes(serialization.Encoding.PEM))
+    return str(path)
+
+
+def test_its_authority_is_the_public_clouds_whatever_azure_authority_host_says(monkeypatch, tmp_path):
+    """CERT2 (#1531), M9385: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is given.
+    The SDK's own class, built as the executor builds it — no name of it replaced, no network: only built —
+    keeps the public cloud's."""
+    import socket
+
+    import azure.identity
+
+    def offline(*a, **k):
+        raise AssertionError("a credential built went to the network")
+    monkeypatch.setattr(socket.socket, "connect", offline)
+    monkeypatch.setattr(socket, "getaddrinfo", offline)
+    monkeypatch.setenv("AZURE_AUTHORITY_HOST", "login.chinacloudapi.cn")
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
+    pem = _self_signed(tmp_path / "executor.pem")
+    cred = ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: pem})
+    assert type(cred) is azure.identity.CertificateCredential
+    assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False    # turned off
+    cred.close()
+    # the SDK's default, for the record: the variable would have moved it
+    default = azure.identity.CertificateCredential(TENANT, CLIENT, certificate_path=pem)
+    assert default._authority == "https://login.chinacloudapi.cn"
+    default.close()
+
+
+@pytest.mark.parametrize("where", ["process", "given"])
+@pytest.mark.parametrize("name", [REGIONAL_ENV, FORCE_ENV])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect", ""])
+def test_a_regional_token_service_named_leaves_it_passive_and_asks_no_token(monkeypatch, tmp_path, where, name,
+                                                                            value):
+    """CERT2 (#1531), M9386, M9391, M9392: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds the
+    credential, MSAL reads MSAL_FORCE_REGION at the first token. Either present — in the process (what the SDK
+    reads) or in the environment given, an empty value too —, no credential is built, no token asked for:
+    `check` passive (`contract_unreadable`), the variable named, its value never."""
+    import azure.identity
+    built = []
+    monkeypatch.setattr(azure.identity, "CertificateCredential", lambda *a, **k: built.append(a) or None)
+    env = {**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "executor.pem")}
+    for other in (REGIONAL_ENV, FORCE_ENV):
+        monkeypatch.delenv(other, raising=False)
+    if where == "process":
+        monkeypatch.setenv(name, value)
+    else:
+        env[name] = value
+    with pytest.raises(ValueError, match=name):
+        ic.executor_credential(env)
+    v = ic.check(env=env, reader=_graph(), arm=FakeArm())
+    assert not v.armed and _codes(v) == {ic.UNREADABLE} and name in v.reasons()
+    assert (not value or value not in v.reasons()) and built == []
 
 
 def test_a_passive_contract_refuses_to_start(monkeypatch):
