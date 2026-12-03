@@ -322,7 +322,7 @@ releases:
     # A provisional name: Jonathan chooses it when 0.7.0 is cut.
     nom: "the loop that learns"
     etat: publiee
-    derniere: "0.7.4"
+    derniere: "0.7.5"
     date: "2026-12-03"
     resume: "The enquiry learns from the verdicts, shown to the human alone; the gate sorts what waits; a breaker past five autonomous actions in 15 minutes; a confidence threshold learned per action; the isolation's file, on its card and in the VM's thread."
   - version: "0.x"
@@ -494,8 +494,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "Reliable detection never said without knowing: the discovery read whole and a VM asked for and absent make the measure unknown at best; the logs' freshness read per workspace and table; a VM excluded from every rule blind even when stopped; each cell asks the rule poller's own reading whether a line reaches the VM (a target with a trailing slash, a rule by address with no address the map routes); a rule replaced or retargeted under its name, or run in dry run, unknown until its own pass; two discovery entries for one VM said; mutants M9306-M9315, M9336-M9343 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [DET1b]
     issue: 1537
     doc: docs/design/detection-fiable.md
@@ -504,8 +505,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "A VM read stopped that no rule covers is blind, whether it is excluded, routed none of its lines or named by no line of its rules (the maintainer's decision of 03/12): it counts in the verdict, each rule's reason (an excluded one's exception too) and its power said; off only when a rule covers it, unknown when its routing is not told; mutants M9414-M9417, M9422, M9423 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [DET1c]
     issue: 1556
     doc: docs/design/detection-fiable.md
@@ -514,8 +516,9 @@ briques:
     composant: glorfindel
     poste: g-detecter
     nom: "Whether a rule covers a VM computed as the rule poller routes its lines: the control plane's from the columns its query leaves (never covering by default; a target with a trailing slash blind, an aggregate naming no VM blind, a text that does not tell unknown), each discovery entry of a VM with its own exceptions, a rule with two keys by its id then its address (a storage table by its address only); its table the source of the query's last statement (a `let` read through, a union or an untold source unknown), an address the query writes unknown, but its port taken off (read whole) or a shipped rule's fill recognized on its whole normalized text; a name in brackets, or an operand of a projection not read in full, leaves the keys unknown on both planes; a resource key written, a join or a union that may bring a key unknown; a VM held twice never off, found by each of its names; a VM read stopped whose covering rules poll nothing blind (the maintainer's decision of 03/12: blind in all four cases), unknown when their state is not told; mutants M9436-M9441, M9462-M9466, M9472-M9476 and M9477-M9488 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [DET1d]
     issue: 1561
     doc: docs/design/detection-fiable.md
@@ -1326,8 +1329,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The restore and identity executors pin their authority to the public cloud's, as the test tenant's reader does, whatever AZURE_AUTHORITY_HOST says; AZURE_REGIONAL_AUTHORITY_NAME or MSAL_FORCE_REGION present, even empty, no credential is built and the variable is named; the region turned off on every credential before its first token (proved by the first token, in memory), a credential with a cached MSAL application (CAE's too) refused; the reader judges the environment it is declared in; what is guaranteed: the discovery pinned and the region off, the token's POST following the metadata trusted over TLS; mutants M9381-M9386, M9390-M9395, M9411-M9413 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [CERT2]
     issue: 1531
     doc: docs/design/reponse-identite.md
@@ -1336,8 +1340,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The restore executor takes its certificate alone, never a client secret (the maintainer's decision of 03/12): a secret set without a certificate refuses its start, the certificate named and the secret's value never said, no credential built; both set, the certificate alone serves and the secret is not read; the compose no longer hands it a secret; no metadata probe before the pair is refused; the key private by construction; the README's key block stops at the first failure, checks the new PEM before it replaces the former and renames by command mv -T; the start proves the file read, not Entra's acceptance; mutants M9418-M9421, M9434-M9435, M9446-M9448 and M9454-M9457 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [CERT3]
     issue: 1557
     doc: docs/operations.md
@@ -1346,8 +1351,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "The block that draws the restore executor's key runs alone: a flock on its directory itself (no lock file a link could stand for), the PATH's flock called by command (no shell function or alias stands for it), taken before any key or temporary name and before the directory's mode, given back at any exit (success, failure, ^C); a second block pasted during the first refused at once (code 1), touching neither those names nor the directory's mode; a lock that fails otherwise is a refusal of its own (code 2), no flock no block; the certificate published only after its key is checked; the README says the host where it is pasted (the one that starts the restore service, not Imladris before FS1d); mutants M9458-M9461 and M9467-M9471 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [CERT4]
     issue: 1564
     doc: infra/glorfindel-host/README.md
@@ -2046,8 +2052,9 @@ briques:
     composant: glorfindel
     poste: g-agir
     nom: "One rule for the lift after a restore, on every path: the watch, a human's release, the console, the queue; no verdict before the end of the job plus the activity log's margin; a proven exercise lifts alone, a real incident into probation, a third party keeping its rights holds the quarantine with a card and its plan; the verdict noted beside the signal, never in it; restore --wait no longer lifts; a hold only a human clears; LV1 and LV3 held by a machine; mutants M5946-M5960 and M9291-M9305 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [LEV3]
     issue: 690
     doc: docs/design/levee-probation.md
@@ -2394,8 +2401,9 @@ briques:
     composant: glorfindel
     poste: g-verifier
     nom: "Glorfindel's own denies (the fallback isolation, a block, the quarantine) are read strictly: every source port and explicit addresses, an application security group never taken as proof; one narrowed by someone is said not to hold and put back; a customer's allow keeps its reading; the in-memory Azure and the invariant machine carry source ports and groups; a block checked without local state keeps only a pair proven by its content; mutants M9281-M9290 and M9360-M9369 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [ISO5]
     issue: 1534
     doc: docs/design/registre-isolation.md
@@ -3129,8 +3137,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "The kill tries to cancel every chaos experiment of the bench it read, whatever one of them raises, then fails naming what it could not cut; never an experiment outside the group listed, a listing read whole or said not, a cancel accepted said requested until its executions have ended; mutants M9398-M9410 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [KIL1]
     issue: 1510
     doc: docs/design/orodruin-contract.md
@@ -3139,8 +3148,9 @@ briques:
     composant: orodruin
     poste: o-armer
     nom: "The kill prints nothing an answer gives (an az error by its code, also the outer code of the JSON body of az rest, else its HTTP reason; a name only when plain, a window's fields bounded, a status only when known, a next page's token never), an absent decided by the error's form never its message, a role assignment id checked before --ids, each direct az stopped after 120 s, its listings end (20 pages, no fragment, one page under another form read once), no az held by a write that raises, a drill start gone (read or disable) still no scheduled start; mutants M9424-M9433, M9442-M9445, M9449-M9453 caught"
-    etat: main
+    etat: livree
     release: "0.7"
+    version: "0.7.5"
     lots: [KIL2]
     issue: 1560
     doc: docs/design/orodruin-contract.md
