@@ -96,13 +96,19 @@ seul sur le banc, dans le mode de chaque VM.
        « L'exécuteur de restore »). Cet hôte est un Linux : le bloc lit `stat -c` (GNU) et prend son verrou
        par `flock` (util-linux). **Un seul terminal à la fois** (CERT4) : deux blocs collés ensemble
        partageraient leurs noms neufs, et l'un pourrait publier la clé ou le certificat de l'autre. Le
-       bloc prend d'abord un verrou, `flock -n` sur `key.lock` du répertoire, avant de toucher un nom
-       neuf, et le tient jusqu'à son contrôle final ; le descripteur est ouvert dans la sous-coquille, et le
-       verrou se rend à toute sortie du bloc (`✓`, un échec, `^C`) : aucun verrou à effacer à la main, le
-       fichier `key.lock` qui reste vide ne retient rien. Un second bloc collé pendant le premier refuse
-       aussitôt, sans rien toucher (`✗ … un autre bloc tire déjà la clé …`, code 1) : laisser le premier
-       finir, ne recoller que s'il a échoué. Sans `flock`, le bloc refuse avant de rien créer
-       (`✗ flock manque …`), jamais ne continue sans verrou.
+       bloc prend d'abord un verrou, `flock -n` sur le répertoire lui-même (un descripteur ouvert en lecture
+       dans la sous-coquille, jamais un fichier de verrou : aucun nom qu'un lien remplacerait, rien créé
+       ailleurs), avant de toucher un nom de clé ou un temporaire et avant de le remettre en 0700, et le
+       tient jusqu'à son contrôle final ; il se rend à toute sortie du bloc (`✓`, un échec, `^C`) : aucun
+       verrou à effacer à la main. `flock` est l'exécutable du PATH, appelé par `command` (ni fonction ni
+       alias du shell ne le remplace, pour sa vérification comme pour le verrou). Un second bloc collé
+       pendant le premier refuse aussitôt (`✗ … un autre bloc tire déjà la clé …`, code 1) : avant ce
+       refus, il n'a fait que `mkdir -p` (rien si le répertoire existe), y entrer et l'ouvrir en lecture —
+       il ne touche ni à un nom de clé ou un temporaire, ni au mode du répertoire. Laisser le premier finir,
+       ne recoller que s'il a échoué. Un répertoire qui ne s'ouvre pas en lecture, ou un verrou que `flock`
+       ne prend pas pour une autre raison (un système de fichiers qui le refuse), est un autre refus (code
+       2), jamais « un autre bloc ». Sans `flock`, le bloc refuse avant de rien créer (`✗ flock manque …`),
+       jamais ne continue sans verrou.
        Le bloc ci-dessous, collé en un seul morceau, est une
        sous-coquille qui s'arrête au premier échec (`set -eu`), avant qu'une clé soit écrite, sous
        `umask 077` dès sa première ligne (il ne change ni le répertoire ni l'umask du shell) ; le répertoire
@@ -121,13 +127,15 @@ seul sur le banc, dans le mode de chaque VM.
        (
          set -eu
          umask 077
-         command -v flock >/dev/null || { echo "✗ flock manque (util-linux) : sans verrou, le bloc ne tourne pas ; rien n'est touché" >&2; exit 1; }
+         command flock --version >/dev/null 2>&1 || { echo "✗ flock manque (util-linux) : sans verrou, le bloc ne tourne pas ; rien n'est touché" >&2; exit 1; }
          d="$HOME/.eregion/restore-executor"
          mkdir -p -- "$d"
-         chmod 700 -- "$d"
          cd -- "$d"
-         exec 9<>key.lock
-         flock -n 9 || { echo "✗ un autre bloc tire déjà la clé dans $d (un autre terminal) : rien n'est touché ; le laisser finir" >&2; exit 1; }
+         { exec 9< . ; } 2>/dev/null || { echo "✗ $d ne s'ouvre pas en lecture : pas de verrou, rien n'est touché" >&2; exit 2; }
+         rc=0; command flock -n -E 75 9 || rc=$?
+         [ "$rc" -ne 75 ] || { echo "✗ un autre bloc tire déjà la clé dans $d (un autre terminal) : rien n'est touché ; le laisser finir" >&2; exit 1; }
+         [ "$rc" -eq 0 ] || { echo "✗ le verrou de $d n'est pas pris (flock rend $rc, pas un autre bloc) : rien n'est touché" >&2; exit 2; }
+         chmod 700 -- "$d"
          rm -f -- key.pem key.pem.new cert.pem.new restore.pem.new
          openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" \
            -keyout key.pem.new -out cert.pem.new
@@ -145,7 +153,8 @@ seul sur le banc, dans le mode de chaque VM.
        )
        ```
     4. la partie publique ramenée sur le poste, jamais la clé : sur l'hôte où la clé a été tirée (par le
-       shell de `make imladris-ssh`, la clé d'hôte épinglée, quand c'est Imladris), `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
+       shell de `make imladris-ssh`, la clé d'hôte épinglée, quand c'est Imladris),
+       `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
        (de `-----BEGIN CERTIFICATE-----` à `-----END CERTIFICATE-----`) dans
        `restore_executor_certificate` de `restore_executor.auto.tfvars` sur le poste (une chaîne
        `<<-EOT … EOT`) ; le plan refuse une clé privée ; puis le plan relu (une création : le

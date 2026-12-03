@@ -15,7 +15,13 @@ operator, one HOME) would share their new names — the block takes a lock first
 descriptor opened in its subshell, given back at any exit. M9458 (the lock removed), M9459 (the lock taken
 after the cleaning), M9460 (a lock never given back on a failure), M9461 (cert.pem published before its key
 is checked): scripts/mutants/CERT4.py. A real default ACL of the directory, set by its extended attribute
-(no setfacl needed), skipped where the filesystem has none."""
+(no setfacl needed), skipped where the filesystem has none. After the second reviews, the lock is the directory's
+own, `flock` the PATH's (called by `command`), its other errors a refusal of their own, the directory's mode set
+under the lock: M9467 (a key.lock file locked again), M9468 (flock called through the shell), M9469 (every error
+of flock said to be another block), M9470 (the mode set before the lock), M9471 (flock checked through the
+shell)."""
+import contextlib
+import errno
 import os
 import re
 import shutil
@@ -70,8 +76,9 @@ exec /bin/chmod "$@"
 """
 
 
-# an openssl that writes this block's key and certificate, says it is inside (the `inside` file), then waits for the
-# test's word on its fifo (`go`: the code it exits with) — a signal, never a blind delay
+# an openssl that writes this block's key and certificate, opens its fifo (`go`, read and write: a reader is there before
+# the test speaks), says it is inside (the `inside` file), then waits for the test's word on it (the code it exits
+# with) — a signal, never a blind delay
 WAITING_OPENSSL = """#!/bin/sh
 here=$(dirname "$0")
 echo called >> "$here/openssl.log"
@@ -82,8 +89,9 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+exec 3<> "$here/go"
 : > "$here/inside"
-read code < "$here/go"
+read code <&3
 exit "$code"
 """
 
@@ -253,7 +261,9 @@ def test_a_real_default_acl_of_the_directory_never_leaves_the_pem_readable(tmp_p
     acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", tag, perm, 0xFFFFFFFF) for tag, perm in entries)
     try:
         os.setxattr(d, "system.posix_acl_default", acl)
-    except OSError as e:
+    except OSError as e:                                     # only a filesystem without ACLs; any other error is one
+        if e.errno not in {errno.ENOTSUP, errno.EOPNOTSUPP}:
+            raise
         pytest.skip(f"no POSIX default ACL on this filesystem ({e})")
     done, d, _, _ = play(tmp_path)
     assert done.returncode == 0, done.stderr
@@ -268,49 +278,110 @@ def wait_inside(first: subprocess.Popen, tools: Path) -> None:
     """Until the first block's openssl says it is inside (its new key and certificate written, the lock held)."""
     deadline = time.monotonic() + 30
     while not (tools / "inside").exists():
-        assert first.poll() is None, f"the first block ended before its openssl: {first.communicate()}"
+        assert first.poll() is None, "the first block ended before its openssl"
         assert time.monotonic() < deadline, "the first block never reached its openssl"
         time.sleep(0.01)
 
 
 def say(tools: Path, code: int) -> None:
-    """The waiting openssl's word: the code it exits with."""
-    with open(tools / "go", "w") as go:
-        go.write(f"{code}\n")
+    """The waiting openssl's word: the code it exits with. Never blocks: no one reading the fifo is an error
+    (ENXIO), not a test that hangs."""
+    fd = os.open(tools / "go", os.O_WRONLY | os.O_NONBLOCK)
+    try:
+        os.write(fd, f"{code}\n".encode())
+    finally:
+        os.close(fd)
+
+
+@contextlib.contextmanager
+def first_block(tmp_path, shell):
+    """The first block, in a session of its own (its shell, its subshell, its openssl: one process group), waiting
+    in its openssl. At any exit of the test, its whole group killed and the shell reaped — even when the shell has
+    already ended and its children live on: no process outlives a failing test."""
+    cwd, tools = tools_for(tmp_path, "a", waiting=True)
+    first = subprocess.Popen(**command(tmp_path, cwd, tools, shell=shell), start_new_session=True)
+    try:
+        yield first, tools
+    finally:
+        try:
+            os.killpg(first.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        first.wait()
+        for stream in (first.stdout, first.stderr):
+            stream.close()
+
+
+def ours(tmp_path: Path) -> list[str]:
+    """The processes still alive that carry this test's directory, on their command line (the fake openssl) or as
+    their working directory (the shells)."""
+    found = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit() or int(proc.name) == os.getpid():
+            continue
+        try:
+            line = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+            line += " cwd=" + os.readlink(proc / "cwd")
+        except OSError:
+            continue
+        if str(tmp_path) in line:
+            found.append(f"{proc.name}: {line}")
+    return found
+
+
+# how the second block meets the first: a plain paste; a key.lock left as a link to a new name (a lock taken on a
+# file would follow it to an inode the first block removes); the operator's shell with a `flock` function or alias
+# that says yes
+HOW = {
+    "plain": ("", None),
+    "link": ("", "key.pem.new"),
+    "function": ("flock() { return 0; }\n", None),
+    "alias": ("shopt -s expand_aliases 2>/dev/null || :\nalias flock=true\n", None),
+}
 
 
 @pytest.mark.parametrize("shell", ["bash", "zsh"])
-def test_a_second_block_touches_nothing_while_the_first_holds_the_lock(tmp_path, shell):
+@pytest.mark.parametrize("how", list(HOW))
+def test_a_second_block_touches_nothing_while_the_first_holds_the_lock(tmp_path, shell, how):
     """CERT4: two terminals of one operator, one HOME. While the first block is inside its openssl (its new key
     and certificate written), a second one is refused at once — code 1, the refusal said, its openssl never run,
-    the first one's new names untouched; the first then publishes its own key and certificate. M9458 (no lock:
-    the second publishes its own), M9459 (the lock taken after the cleaning: the first one's new names
-    removed)."""
+    the first one's new names, the former PEM and certificate untouched, and the directory's mode and ctime as
+    they were; the first then publishes its own key and certificate. M9458 (no lock: the second publishes its
+    own), M9459 (the lock taken after the cleaning: the first one's new names removed), M9467 (a lock taken on a
+    key.lock file: a link to a new name splits it in two), M9468 (`flock` called through the shell: a function or
+    an alias that says yes stands for the lock), M9470 (the directory set back to 0700 before the lock: the
+    refused block has touched it)."""
     if shutil.which(shell) is None:
         pytest.skip(f"no {shell} here")
+    prelude, link = HOW[how]
     d = tmp_path / "home" / ".eregion" / "restore-executor"
     old = former(d, pem_mode=0o600)
-    cwd_a, tools_a = tools_for(tmp_path, "a", waiting=True)
+    old_cert = d / "cert.pem"
+    old_cert.write_text("OLDCERT\n")
+    if link:
+        (d / "key.lock").symlink_to(link)
     cwd_b, tools_b = tools_for(tmp_path, "b")
-    first = subprocess.Popen(**command(tmp_path, cwd_a, tools_a, shell=shell))
-    try:
+    with first_block(tmp_path, shell) as (first, tools_a):
         wait_inside(first, tools_a)
+        d.chmod(0o750)                              # the first block set it in 0700: a mode the second must keep
         news = ("key.pem.new", "cert.pem.new")
         before = {n: ((d / n).stat().st_ino, (d / n).read_text()) for n in news}
-        second = subprocess.run(**command(tmp_path, cwd_b, tools_b, shell=shell), timeout=30)
+        kept = {p: (p.stat().st_ino, p.read_text()) for p in (old, old_cert)}
+        ctime = d.stat().st_ctime_ns
+        second = subprocess.run(**command(tmp_path, cwd_b, tools_b, prelude=prelude, shell=shell), timeout=30)
         assert second.returncode == 1 and "✓" not in second.stdout, second.stderr
         assert "un autre bloc tire déjà la clé" in second.stderr
         assert not (tools_b / "openssl.log").exists(), "the second block ran openssl"
         assert {n: ((d / n).stat().st_ino, (d / n).read_text()) for n in news if (d / n).exists()} == before
-        assert old.read_text() == "OLD\n" and not (d / "restore.pem.new").exists()
+        assert {p: (p.stat().st_ino, p.read_text()) for p in (old, old_cert)} == kept
+        assert not (d / "restore.pem.new").exists()
+        assert mode(d) == 0o750 and d.stat().st_ctime_ns == ctime, "the refused block touched the directory"
         say(tools_a, 0)
         out, err = first.communicate(timeout=30)
-    finally:
-        if first.poll() is None:
-            first.kill()
-            first.wait()
     assert first.returncode == 0 and "✓" in out, err
-    assert old.read_text() == "KEY-A\nCERT-A\n" and (d / "cert.pem").read_text() == "CERT-A\n"
+    assert old.read_text() == "KEY-A\nCERT-A\n" and old_cert.read_text() == "CERT-A\n"
+    if link:
+        assert (d / "key.lock").is_symlink() and os.readlink(d / "key.lock") == link
 
 
 @pytest.mark.parametrize("shell", ["bash", "zsh"])
@@ -323,19 +394,13 @@ def test_the_lock_is_given_back_at_any_end_of_the_first_block(tmp_path, shell, e
         pytest.skip(f"no {shell} here")
     d = tmp_path / "home" / ".eregion" / "restore-executor"
     former(d, pem_mode=0o600)
-    cwd_a, tools_a = tools_for(tmp_path, "a", waiting=True)
-    first = subprocess.Popen(**command(tmp_path, cwd_a, tools_a, shell=shell), start_new_session=True)
-    try:
+    with first_block(tmp_path, shell) as (first, tools_a):
         wait_inside(first, tools_a)
         if end == "failure":
             say(tools_a, 1)
         else:
             os.killpg(first.pid, signal.SIGINT)
         out, _ = first.communicate(timeout=30)
-    finally:
-        if first.poll() is None:
-            os.killpg(first.pid, signal.SIGKILL)
-            first.wait()
     assert first.returncode != 0 and "✓" not in out
     cwd_b, tools_b = tools_for(tmp_path, "b")
     second = subprocess.run(**command(tmp_path, cwd_b, tools_b, shell=shell), timeout=30)
@@ -343,12 +408,85 @@ def test_the_lock_is_given_back_at_any_end_of_the_first_block(tmp_path, shell, e
     assert (d / "restore.pem").read_text() == "KEY\nCERT\n"
 
 
-def test_without_flock_the_block_refuses_before_creating_anything(tmp_path):
+def test_no_process_outlives_a_failing_test_of_two_blocks(tmp_path):
+    """The first block's group killed even when the test fails before the openssl's word: nothing left alive that
+    carries the test's directory (under M9458, the contention test fails at its first assertion)."""
+    with pytest.raises(AssertionError, match="before say"):
+        with first_block(tmp_path, "bash") as (first, tools_a):
+            wait_inside(first, tools_a)
+            assert ours(tmp_path), "the first block is not seen alive: the check below would prove nothing"
+            raise AssertionError("a failing test, before say()")
+    assert ours(tmp_path) == []
+    with pytest.raises(OSError):                    # no one reads the fifo any more: say() fails, never hangs
+        say(tools_a, 0)
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+@pytest.mark.parametrize("prelude", ["", "flock() { return 0; }\n"], ids=["none", "function"])
+def test_without_flock_the_block_refuses_before_creating_anything(tmp_path, shell, prelude):
     """CERT4: a host without flock — the block says so and stops before its directory: it never runs without its
-    lock."""
+    lock, and a `flock` function of the shell is no flock. M9471 (flock checked through the shell: the function
+    passes, the directory is created)."""
+    sh = shutil.which(shell)
+    if sh is None:
+        pytest.skip(f"no {shell} here")
     cwd, tools = tools_for(tmp_path)
     for name in ("mkdir", "chmod", "rm", "cat", "stat", "mv", "id", "dirname"):
         (tools / name).symlink_to(shutil.which(name, path="/usr/bin:/bin"))
-    done = subprocess.run(**command(tmp_path, cwd, tools, path=str(tools)), timeout=30)
+    done = subprocess.run(**command(tmp_path, cwd, tools, prelude=prelude, shell=sh, path=str(tools)), timeout=30)
     assert done.returncode == 1 and "flock manque" in done.stderr and "✓" not in done.stdout
     assert not (tmp_path / "home" / ".eregion").exists() and not (tools / "openssl.log").exists()
+
+
+def test_a_lock_that_fails_otherwise_is_never_said_another_block(tmp_path):
+    """CERT4: `flock` fails for another reason than a block holding the lock (here a flock that answers 1, as a
+    filesystem that refuses the lock would): its own refusal, code 2, never « un autre bloc », nothing touched —
+    the former key, certificate and directory as they were. M9469 (every error of flock said to be another
+    block)."""
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    old = former(d, pem_mode=0o600)
+    (d / "cert.pem").write_text("OLDCERT\n")
+    cwd, tools = tools_for(tmp_path)
+    (tools / "flock").write_text('#!/bin/sh\n[ "$1" = --version ] && exit 0\nexit 1\n')
+    (tools / "flock").chmod(0o755)
+    done = subprocess.run(**command(tmp_path, cwd, tools), timeout=30)
+    assert done.returncode == 2 and "✓" not in done.stdout, done.stderr
+    assert "le verrou de" in done.stderr and "flock rend 1" in done.stderr
+    assert "tire déjà la clé" not in done.stderr
+    assert old.read_text() == "OLD\n" and (d / "cert.pem").read_text() == "OLDCERT\n" and mode(d) == 0o755
+    assert not (tools / "openssl.log").exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root opens any directory")
+def test_a_directory_that_does_not_open_is_its_own_refusal(tmp_path):
+    """CERT4: the directory cannot be opened for its lock (no read right for its owner): a refusal of its own,
+    code 2, never « un autre bloc », nothing touched, its mode kept."""
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    old = former(d, pem_mode=0o600)
+    d.chmod(0o300)
+    try:
+        done, _, _, tools = play(tmp_path)
+        kept = mode(d)
+    finally:
+        d.chmod(0o700)
+    assert done.returncode == 2 and "✓" not in done.stdout, done.stderr
+    assert "ne s'ouvre pas en lecture" in done.stderr and "tire déjà la clé" not in done.stderr
+    assert kept == 0o300 and old.read_text() == "OLD\n" and not (tools / "openssl.log").exists()
+
+
+@pytest.mark.parametrize("shell", ["bash", "zsh"])
+def test_a_lock_file_linked_outside_is_never_followed(tmp_path, shell):
+    """CERT4: a key.lock left as a dangling link out of the directory — the lock is the directory's own, the link
+    is never opened: nothing created outside, the block publishes its key. M9467 (a lock on a key.lock file:
+    its opening creates the target)."""
+    if shutil.which(shell) is None:
+        pytest.skip(f"no {shell} here")
+    d = tmp_path / "home" / ".eregion" / "restore-executor"
+    former(d, pem_mode=0o600)
+    outside = tmp_path / "outside" / "lock"
+    outside.parent.mkdir()
+    (d / "key.lock").symlink_to(outside)
+    done, d, _, _ = play(tmp_path, shell=shell)
+    assert done.returncode == 0 and "✓" in done.stdout, done.stderr
+    assert list(outside.parent.iterdir()) == [], "the block created a file outside its directory"
+    assert (d / "restore.pem").read_text() == "KEY\nCERT\n"

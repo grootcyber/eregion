@@ -2714,8 +2714,11 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
   `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3), avant de monter de version, dans cet ordre :
   1. la clé tirée sur l'hôte qui lance le service, privée par construction (un bloc qui s'arrête au premier
-     échec, collé dans un seul terminal à la fois : un verrou `flock`, pris avant ses noms neufs et rendu à
-     toute sortie, refuse un second bloc collé pendant le premier, sans rien toucher (CERT4) ; le répertoire en 0700, la clé, le certificat et le PEM écrits sous des noms neufs, le PEM neuf
+     échec, collé dans un seul terminal à la fois (CERT4) : un verrou `flock` sur le répertoire lui-même,
+     l'exécutable du PATH appelé par `command`, pris avant tout nom de clé ou temporaire et avant le mode
+     du répertoire, rendu à toute sortie ; un second bloc collé pendant le premier refuse (code 1) sans
+     toucher ni ces noms ni le mode du répertoire, un verrou qui échoue autrement est un autre refus
+     (code 2) ; le répertoire en 0700, la clé, le certificat et le PEM écrits sous des noms neufs, le PEM neuf
      mis en 600 et contrôlé avant de remplacer l'ancien, puis renommé par `command mv -T`, un fichier
      ordinaire en 600 contrôlé), et sa partie publique posée par
      Terraform (`restore_executor_certificate`) : pas à pas dans `infra/glorfindel-host/README.md`

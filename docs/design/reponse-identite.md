@@ -2056,8 +2056,9 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   nomme le certificat manquant, sans la fin « no longer accepted », qui ne paraît que si
   `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants M9418–M9421,
   M9434–M9435, M9446–M9448 et M9454–M9457 (`scripts/mutants/CERT3.py`). Le bloc qui tire la clé ne
-  tourne que seul : un verrou `flock`, pris avant ses noms neufs et rendu à toute sortie (CERT4, #1564 ;
-  M9458–M9461, `scripts/mutants/CERT4.py`).
+  tourne que seul : un verrou `flock` sur son répertoire, l'exécutable du PATH appelé par `command`, pris
+  avant ses noms neufs et rendu à toute sortie (CERT4, #1564 ; M9458–M9461 et M9467–M9471,
+  `scripts/mutants/CERT4.py`).
 - `identity` ne reçoit aucune variable `AZURE_*` ni `MSAL_*` du compose (IR1ci) : la garde vaut pour ce
   qui viendrait d'ailleurs (l'image, un changement du compose).
 
