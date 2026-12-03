@@ -22,7 +22,8 @@
   847,
   848,
   849,
-  850
+  850,
+  1567
  ],
  "composants": [
   {
@@ -3378,6 +3379,19 @@
     "SEC-A3f"
    ],
    "issue": 1405,
+   "doc": "SECURITY.md"
+  },
+  {
+   "id": "s-sec-a4c",
+   "composant": "socle",
+   "poste": "s-signer",
+   "nom": "Security hardening",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "SEC-A4c"
+   ],
+   "issue": 1567,
    "doc": "SECURITY.md"
   },
   {
