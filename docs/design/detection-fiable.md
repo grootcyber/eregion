@@ -80,10 +80,10 @@ reste l'indicateur 5 de la finalité (la matrice de couverture, C1).
   mesure lit l'état d'alimentation de chaque VM visée, dans sa vue d'instance (l'adaptateur Azure,
   `vm_power`, en lecture seule : le droit `Microsoft.Compute/virtualMachines/instanceView/read` du rôle
   Reader, que la watch d'Imladris tient déjà) :
-  - arrêtée ou désallouée (`stopped`, `deallocated`), quand au moins une règle la couvre et que son
-    routage et son état se disent : **éteinte** (`off`), dite à part, jamais fiable, jamais aveugle ; son
-    routage ou son état non dit : inconnue ; aucune règle ne la couvre (ou aucune n'interroge) : aveugle
-    (ci-dessus) ;
+  - arrêtée ou désallouée (`stopped`, `deallocated`), quand une même règle qui la couvre a à la fois un
+    routage et un état qui se disent : **éteinte** (`off`), dite à part, jamais fiable, jamais aveugle ;
+    aucune telle règle (un routage ou un état non dit), ou la VM tenue par deux entrées de la découverte :
+    inconnue ; aucune règle ne la couvre (ou aucune n'interroge) : aveugle (ci-dessus) ;
   - en marche (`running`) : **aveugle**, « running, no Heartbeat: its agent or its DCR stopped » (ou la
     découverte de la watch ne lit plus le Heartbeat) ;
   - illisible (une erreur, un 403, une vue sans état) ou entre deux états (`starting`, `stopping`…) :
@@ -135,7 +135,8 @@ est refusée, donc inconnue (relecture du 02/12, M9269). La vue d'instance se li
 (un « / » final retiré, sa casse gardée : la lecture prend le dernier segment de l'id, vide après un « / »,
 DET1b).
 
-**La carte des adresses privées**, enfin (DET1b) : `--live` la lit une fois, par l'adaptateur
+**La carte des adresses privées**, enfin (DET1b) : `--live` la lit une fois, si une règle qui concerne
+au moins une VM choisie admet le chemin par adresse, par l'adaptateur
 (`private_ip_owners`, la liste des interfaces de l'abonnement, la lecture que le RulePoller fait déjà ; le
 rôle Reader suffit), avec le même délai. Une règle par adresse (l'exfiltration vers le stockage, L21) ne
 surveille une VM que si une adresse de cette carte est routée vers elle par la lecture même du RulePoller
@@ -156,10 +157,14 @@ personne. Une lecture qui échoue est une erreur, jamais une carte vide.
   fenêtre restent comptées (`unattributed_rows`).
 - **Le plan de contrôle se calcule sur le texte de sa requête** (DET1d), pas sur ses opérations : `routed:
   yes` dit qu'une ligne nommant cette VM lui parviendrait, pas que les opérations de la règle nomment des
-  VM (une opération sur une NSG nomme la NSG). Les opérations de topologie (une NSG, ses VM, AL1c) ne
-  comptent pas comme une couverture. Chaque table lue est prise pour porter les trois colonnes de routage ;
-  une clé écrite qui garde une colonne du même nom est tolérée (les règles livrées écrivent
-  `CallerIpAddress`). Une règle du plan de contrôle dont les lignes ne nomment aucune VM (un agrégat écrit
+  VM (une opération sur une NSG nomme la NSG). La règle de la NSG du banc compte donc comme une
+  couverture de chaque VM de son backend, bien que ses lignes nomment la NSG. Chaque table lue est prise
+  pour porter les trois colonnes de routage. Seule l'écriture de `CallerIpAddress` est tolérée (les règles
+  livrées l'écrivent) ; une requête qui écrit `_ResourceId` ou `ResourceId` n'est jamais lue comme Azure
+  l'écrit : inconnue. Un nom entre crochets (`['_ResourceId']`) se lit comme le nom nu, `arg_max(_ResourceId,
+  …)` garde la colonne qu'il maximise ; une jointure dont le côté droit peut apporter une clé, une union dont
+  les opérandes ne portent pas les mêmes clés (ou qui écrit une clé) : inconnue, jamais `none` (DET1d, tour
+  2). Une règle du plan de contrôle dont les lignes ne nomment aucune VM (un agrégat écrit
   par le client) a une case aveugle sur chaque VM de son backend, comme une règle de données `none`.
 - **Le repli du RulePoller pour une règle écrite pour une VM** (ses lignes non attribuées données à la VM
   de la règle) n'est pas modélisé : la mesure peut dire `routed: no` là où la watch attribue (plus stricte,
@@ -294,8 +299,8 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
 **Limites connues, dites et non corrigées** :
 
 - **Une règle à deux clés de routage** (`_ResourceId` et `CallerIpAddress` projetés, sur une table du
-  stockage) : depuis DET1d, son routage essaie l'id puis l'adresse, comme le RulePoller, et `--live` lit la
-  carte pour elle. Sa nourriture se lit encore par la VM (une ligne au nom de son id) : la mesure peut la
+  stockage) : depuis DET1d, son routage passe par l'adresse seule (la `_ResourceId` d'une ligne du
+  stockage nomme le compte, jamais une VM), comme le RulePoller, et `--live` lit la carte pour elle. Sa nourriture se lit encore par la VM (une ligne au nom de son id) : la mesure peut la
   dire muette alors que des lignes par adresse arrivent (plus stricte). Aucune règle livrée n'a cette
   forme.
 - **Une règle écrite pour une VM, par adresse** : une ligne dont l'adresse n'a pas de propriétaire dans la
@@ -303,8 +308,12 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
   déclarée). La mesure, elle, exige une adresse de la carte routée vers la VM : elle est **plus stricte que
   la watch**, et peut dire aveugle ou inconnue une VM à laquelle la watch attribue des lignes.
 - **Le plan de contrôle** (§3) : corrigé par DET1d, la mesure demande au RulePoller si une ligne nommant la
-  VM rejoint sa cible (`id/` : aveugle). Les opérations de topologie (une NSG, ses VM, AL1c) ne comptent
-  toujours pas.
+  VM rejoint sa cible (`id/` : aveugle). La règle de la NSG du banc compte comme une couverture de chaque
+  VM de son backend, bien que ses lignes nomment la NSG. Une projection qui garde la clé sous deux noms
+  (`project …, _ResourceId, ResourceId = _ResourceId`) se lit inconnue : plus stricte que la watch.
+- **Deux entrées de la découverte pour une VM, après DET1d** : son Heartbeat est celui de la première entrée
+  lue (celui de l'autre n'est pas lu), et la VM est au mieux inconnue, jamais fiable ni éteinte, aveugle
+  quand aucune entrée n'est couverte ; `--vm` la trouve par chacun de ses noms, avec toutes ses entrées.
 - **La carte des adresses** que lit la commande est une photographie d'Azure à l'instant de la mesure, pas
   celle que la watch tient en cache (5 minutes, la précédente gardée quand Azure refuse) : leur
   concordance n'est pas mesurée. Une carte illisible pour la commande dit inconnu alors que la watch route
