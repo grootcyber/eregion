@@ -34,7 +34,7 @@ MUTANTS = [
     ("M9224", "a rule whose lines name no VM taken for one that routes them (DET1, SEC-A4)", DR,
      '    if out["attribution"] == "none":', "    if False:"),
     ("M9225", "a VM no rule watches (each excluded) said reliable (DET1)", DR,
-     "    if not watching:\n", "    if False:\n"),
+     "    if not covering:\n", "    if False:\n"),
     ("M9226", "nothing measured (no VM, or every one off) said reliable, exit 0 (DET1)", DR,
      "    if not on:\n        return NOTHING\n", ""),
     # The first review (02/12): the power state read (the maintainer's « lire l'alimentation »), the rules

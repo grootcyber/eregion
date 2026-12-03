@@ -42,8 +42,10 @@ A cell is `blind` when it cannot route a line to the VM (attribution `none`, rou
 not be read, or was not (`unverified`), its routing is not told, or its state is `unmatched`; `watched`
 otherwise.
 
-**A VM no rule watches** (each excluded, or none) is `blind` first, its power said beside (DET1b: choice 5
-before choice 3).
+**A VM no rule watches** (each rule excluded, its lines naming no VM, or routed none of its lines: `covers`)
+is `blind` first, its power said beside (DET1b, DET1c: choice 5 before choice 3; the maintainer's decision of
+03/12, « aveugle dans les deux cas »). A VM read stopped whose covering rules' routing is not told (the
+private-address map not read) is `unknown`, never off (DET1c).
 
 **A VM whose last Heartbeat is older than `OFF_AFTER_S`** is told by its power state (the maintainer's
 decision of 02/12, « lire l'alimentation »), read with `--live` through the adapter (`vm_power`, the instance
@@ -79,6 +81,7 @@ _STEP_FAULT = re.compile(r"(own_channel|set_aside|auditd|expected_sudo|expected_
 _VM_SEGMENT = "/providers/microsoft.compute/virtualmachines/"
 _ARC_SEGMENT = "/providers/microsoft.hybridcompute/machines/"
 OFF_STATES = ("stopped", "deallocated")      # the power states that make a VM without Heartbeat off
+OFF_SAID = ": off, said apart"
 
 WATCHED, BLIND, UNKNOWN, SET_ASIDE = "watched", "blind", "unknown", "set_aside"
 UNMATCHED = "unmatched"     # DET1b: the rule's state is another query's, or another workspace's
@@ -406,11 +409,18 @@ def without_heartbeat(vm: dict, age_s: float, power: dict | None) -> tuple[str, 
         return UNKNOWN, [f"{gone}; its power state unreadable ({why}): off, or its agent / its DCR stopped — "
                          "not told"]
     if state in OFF_STATES:
-        return OFF, [f"{gone}; power state {state}: off, said apart"]
+        return OFF, [f"{gone}; power state {state}{OFF_SAID}"]
     if state == "running":
         return BLIND, [f"{gone}; running, no Heartbeat: its agent or its DCR stopped (or the watch's discovery "
                        "no longer reads Heartbeat)"]
     return UNKNOWN, [f"{gone}; power state {_said(state)}: not told"]
+
+
+def covers(c: dict) -> bool:
+    """DET1c: would the rule poller route a line of this cell's rule to the VM — not set aside (`exceptions[]`),
+    its lines naming a VM (attribution not `none`), its routing not `no`. One criterion, « no rule covers it »,
+    for the excluded VM and the VM routed none of its lines alike."""
+    return c["state"] != SET_ASIDE and c.get("attribution") != "none" and c.get("routed") != "no"
 
 
 def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None) -> tuple[str, list[str]]:
@@ -422,12 +432,21 @@ def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None)
     beat = _epoch(vm.get("heartbeat"))
     stale = beat is not None and now - beat > OFF_AFTER_S
     watching = [c for c in cells if c["state"] != SET_ASIDE]
-    if not watching:
-        # DET1b: the want of a rule before the power's leave (choice 5 before choice 3) — off or not, nothing
-        # watches it when it runs again; its power said beside.
-        return BLIND, ["no rule watches it"] + (without_heartbeat(vm, now - beat, power)[1] if stale else [])
+    covering = [c for c in watching if covers(c)]
+    if not covering:
+        # DET1b, DET1c: the want of a rule before the power's leave (choice 5 before choice 3; the maintainer's
+        # decision of 03/12, « aveugle dans les deux cas ») — excluded, or routed none of its lines: off or not,
+        # nothing watches it when it runs again; each rule's reason, its power said beside.
+        return BLIND, ["no rule watches it"] + [f"{c['rule']}: {'; '.join(c['why'])}" for c in watching] + \
+            (without_heartbeat(vm, now - beat, power)[1] if stale else [])
     if stale:
-        return without_heartbeat(vm, now - beat, power)
+        verdict, why = without_heartbeat(vm, now - beat, power)
+        if verdict == OFF and all(c.get("routed") == "unknown" for c in covering):
+            # DET1c: off only when a rule is told to route a line to it — its routing not told, never off.
+            return UNKNOWN, [w.removesuffix(OFF_SAID) for w in why] + [
+                "whether a rule routes a line to it is not told (" +
+                "; ".join(f"{c['rule']}: {'; '.join(c['why'])}" for c in covering) + "): unknown, never off"]
+        return verdict, why
     blind = [f"{c['rule']}: {'; '.join(c['why'])}" for c in watching if c["state"] == BLIND]
     if blind:
         return BLIND, blind
