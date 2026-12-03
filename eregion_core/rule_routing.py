@@ -227,46 +227,57 @@ def _matching(patterns: list[str], have: frozenset) -> set[str]:
     return {c for c in have for p in pats if fnmatch.fnmatchcase(c, p)}
 
 
-def _table(name: str, lets: dict[str, str], depth: int) -> frozenset:
+def _unread(ctx: dict | None) -> frozenset:
+    """A part the reading does not read: no key — and, for `carried_columns` (`ctx`), said not told."""
+    if ctx is not None:
+        ctx["unread"] = True
+    return _NONE
+
+
+def _table(name: str, lets: dict[str, str], depth: int, ctx: dict | None = None) -> frozenset:
     if name in lets:
-        return _columns(lets[name], lets, depth + 1)
+        return _columns(lets[name], lets, depth + 1, ctx)
+    if ctx is not None:
+        return ctx["base"]
     return _STORAGE if name in STORAGE_TABLES else _TABLE
 
 
-def _source(head: str, lets: dict[str, str], depth: int) -> frozenset:
+def _source(head: str, lets: dict[str, str], depth: int, ctx: dict | None = None) -> frozenset:
     head = head.strip()
     if head.startswith("(") and head.endswith(")"):
-        return _columns(head[1:-1], lets, depth + 1)
+        return _columns(head[1:-1], lets, depth + 1, ctx)
     if _IDENT.match(head):
-        return _table(head, lets, depth)
+        return _table(head, lets, depth, ctx)
     m = _OP.match(head)
     if m and m.group(1) == "union":
         rest = head[m.end():]
         if re.search(r"\bwithsource\b", rest, re.IGNORECASE):
-            return _NONE                      # a column it names and writes: never read
+            return _unread(ctx)               # a column it names and writes: never read
         rest = re.sub(r"^\s*((kind|isfuzzy)\s*=\s*\w+\s*)+", "", rest, flags=re.IGNORECASE)
         operands = [x.strip() for x in split_top(rest, ",")]
         if operands and all(_IDENT.match(x) for x in operands):
             out = None
             for x in operands:                # what EVERY operand carries
-                cols = _table(x, lets, depth)
+                cols = _table(x, lets, depth, ctx)
                 out = cols if out is None else out & cols
             return frozenset(out or ())
-    return _NONE
+    return _unread(ctx)
 
 
-def _columns(expr: str, lets: dict[str, str], depth: int = 0) -> frozenset:
+def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None = None) -> frozenset:
+    """The keys every row of `expr` carries. `ctx` (`carried_columns`): each table carries `ctx["base"]`, and
+    a part not read sets `ctx["unread"]` — without it, the data plane's reading, unchanged."""
     if depth > 8:
-        return _NONE
+        return _unread(ctx)
     stages = split_top(expr, "|")
-    have = _source(stages[0], lets, depth)
+    have = _source(stages[0], lets, depth, ctx)
     for stage in stages[1:]:
         m = _OP.match(stage)
         if not m:
-            return _NONE
+            return _unread(ctx)
         op, rest = m.group(1).lower(), stage[m.end():]
         if op == "join" and re.search(r"\bkind\s*=\s*right(anti|semi)\b", rest, re.IGNORECASE):
-            return _NONE                      # the right side's rows: not read
+            return _unread(ctx)               # the right side's rows: not read
         if op == "extend":
             for raw in split_top(rest, ","):
                 _assignment(raw.strip())      # an unreadable form refused; a key, refused before
@@ -295,7 +306,7 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0) -> frozenset:
             named, star = _named(split_top(rest, ","), have)
             have = have if star else frozenset(named)
         else:
-            return _NONE                      # count, make-series, evaluate, invoke…: not read
+            return _unread(ctx)               # count, make-series, evaluate, invoke…: not read
     return frozenset(have)
 
 
@@ -309,6 +320,15 @@ def explain(query: str) -> tuple[frozenset, str]:
     written = _KEY_WRITTEN.search(text)
     if written:
         return _NONE, f"the query writes the routing key `{written.group(1)}`"
+    main, lets = _statements(text)
+    try:
+        return (_columns(main, lets) if main else _NONE), ""
+    except _Refused as exc:
+        return _NONE, str(exc)
+
+
+def _statements(text: str) -> tuple[str, dict[str, str]]:
+    """(the query's main statement, its `let`s by name), from its masked text."""
     statements = [s.strip() for s in split_top(text, ";")]
     statements = [s for s in statements if s]
     lets: dict[str, str] = {}
@@ -319,10 +339,36 @@ def explain(query: str) -> tuple[frozenset, str]:
             lets[m.group(1)] = m.group(2)
         elif not re.match(r"^(set|declare|alias)\b", s):
             main = s
+    return main, lets
+
+
+_CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
+
+
+def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset | None:
+    """The routing columns every row of `query` carries as the query leaves them, written or not — the reading
+    of the control plane, whose rows the rule poller reads as they come (AL1c, DET1d) —, each table it reads
+    carrying `base`. The empty set: established, its rows carry none (a `summarize … by OperationNameValue`).
+    None when the text does not tell: a string not closed, a source or an operator it does not read, an
+    assignment of a form it does not read, a routing key written where the reading lost it."""
     try:
-        return (_columns(main, lets) if main else _NONE), ""
-    except _Refused as exc:
-        return _NONE, str(exc)
+        text, _ = mask(query or "")
+    except Unreadable:
+        return None
+    main, lets = _statements(text)
+    if not main:
+        return None
+    ctx: dict = {"base": frozenset(base), "unread": False}
+    try:
+        have = _columns(main, lets, 0, ctx)
+    except _Refused:
+        return None
+    if ctx["unread"]:
+        return None
+    written = {_CANONICAL[m.group(1).lower()] for m in _KEY_WRITTEN.finditer(text)}
+    if written - have:
+        return None                           # a key written the reading does not follow (`extend`, `project X = …`)
+    return frozenset(have)
 
 
 def routing_columns(query: str) -> frozenset:
