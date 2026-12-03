@@ -303,7 +303,9 @@ peut laisser arrêtée. Il sort en 1 si une étape a échoué.
   illisible, hors de sa collection ou déjà lue n'arrêtent jamais les suivantes. Un POST accepté se
   dit « cancellation requested » ; « cancelled » seulement quand la relecture montre les exécutions
   terminées. Puis l'étape échoue en nommant chaque expérience qu'il n'a pas pu couper, ou dont
-  l'arrêt n'est pas prouvé, avec ses causes (`docs/design/orodruin-contract.md`).
+  les exécutions n'ont pu être lues en entier, avant ou après l'annulation, avec ses causes
+  (`docs/design/orodruin-contract.md`). Une annulation acceptée dont l'exécution tourne encore est
+  dite en vol, sans faire échouer l'étape : vérifier sur la console ou relancer le kill.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,
