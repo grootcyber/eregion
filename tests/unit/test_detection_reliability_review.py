@@ -197,7 +197,7 @@ def test_a_target_with_a_trailing_slash_is_blind_as_the_rule_poller_routes_it(tm
         assert _cell(r, "ssh-brute-force")["fed"] == "fresh"         # the line arrived, for the VM
         assert _cell(r, "ssh-brute-force")["routed"] == ("yes" if routed else "no")
         assert _vm(r)["verdict"] == verdict
-    assert "trailing « / »" in " ".join(_cell(_measure(assets=[_asset(rid=VM_A + "/")]), "ssh-brute-force")["why"])
+    assert "trailing slash" in " ".join(_cell(_measure(assets=[_asset(rid=VM_A + "/")]), "ssh-brute-force")["why"])
 
 
 def test_a_rule_written_for_a_vm_routes_by_its_own_id():

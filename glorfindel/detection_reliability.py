@@ -187,7 +187,7 @@ def routed(rule, vm: dict, owners: dict | None) -> tuple[str, str]:
         if att.attribute({"_ResourceId": own_id(vm["resource_id"])})[1] is not None:
             return "yes", ""
         return "no", ("the rule poller routes none of this VM's lines to it: the id it holds the VM by is not "
-                      "the one its lines carry (a trailing « / »?)")
+                      "the one its lines carry (a trailing slash?)")
     if not isinstance(owners, dict) or owners.get("error") or not isinstance(owners_map, dict):
         said = f"unreadable ({_said(owners.get('error') or 'not a map')})" if isinstance(owners, dict) else \
             "not read (--live reads it)"
@@ -470,7 +470,7 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
         vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
         if vm.get("aliases") and vm["verdict"] == RELIABLE:
             vm["verdict"], vm["why"] = UNKNOWN, [f"{1 + len(vm['aliases'])} discovery entries for this VM, written "
-                                                 "apart (a trailing « / », two backends): the rule poller targets "
+                                                 "apart (a trailing slash, two backends): the rule poller targets "
                                                  "each as written, measured here as one — not told"]
     rule_rows = []
     for r in rules:
