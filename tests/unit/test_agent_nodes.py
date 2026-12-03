@@ -1364,10 +1364,25 @@ def test_graph_detection_timeout_takes_snapshot_and_escalates(tmp_path, monkeypa
     assert tmp_memory.count() == 1
 
 
-def _ours(signal: dict) -> dict:
-    """A recovery_complete Glorfindel's own path built (`glorfindel restore`, SEC3)."""
+def _ours(signal: dict, verdict: str | None = "probation") -> dict:
+    """A recovery_complete Glorfindel's own path built (the watch, SEC3) — and, LEV3, the verdict the watch
+    noted beside it (``verdict``; None: none noted)."""
+    import time
+    from glorfindel import recovery_watch
     from glorfindel.signal_origin import vouch
-    return vouch({"signal_id": "t-recovery", **signal})
+    sig = vouch({"signal_id": "t-recovery", **signal})
+    if verdict:
+        from glorfindel.response.state import _save_isolation_state
+        rid = str(sig.get("resource_id") or "")
+        at = "2026-06-09T09:00:00+00:00"
+        if rid:     # the VM isolated, and the verdict tied to it, its isolation and its job (LEV3, relecture 1)
+            _save_isolation_state(rid.rstrip("/").rsplit("/", 1)[-1], {"resource_id": rid, "isolated_at": at})
+        recovery_watch._note(rid.rstrip("/").lower(), "job-t", time.time(), {rid.rstrip("/").lower()},
+                             signal_id=sig["signal_id"],
+                             verdict={"kind": verdict, "case": 8, "reason": "the test's", "resource_id": rid,
+                                      "incident": {"isolated_at": at, "job": "job-t",
+                                                   "job_end": "2026-06-09T09:30:00+00:00"}})
+    return sig
 
 
 def test_graph_recovery_complete_releases_isolation(tmp_path, monkeypatch, dry_connector, tmp_memory):
@@ -1651,6 +1666,9 @@ def test_graph_unattributed_isolation_has_its_own_type(tmp_path, monkeypatch, tm
     assert final["outcome"]["escalation_type"] == "unattributed_signal"
 
 
+_VM_OK = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-ok"
+
+
 def test_release_after_restore_is_held_when_run_command_was_not_neutralized():
     """The restored disk may have replayed the attacker's last Run Command at boot."""
     from glorfindel.agent import _apply_release_precondition
@@ -1659,7 +1677,7 @@ def test_release_after_restore_is_held_when_run_command_was_not_neutralized():
                                              "raw_signal": {"run_command_neutralized": False}}))
     assert held["escalate"] is True and "rejouer" in held["escalation_reason"]
     ok = {"action": "release_isolation", "escalate": False}
-    _apply_release_precondition(ok, _ours({"event": "recovery_complete",
+    _apply_release_precondition(ok, _ours({"event": "recovery_complete", "resource_id": _VM_OK,
                                            "raw_signal": {"run_command_neutralized": True}}))
     assert ok["escalate"] is False
 

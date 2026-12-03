@@ -60,9 +60,9 @@ KNOWN_MODES = ("human_only", "non_disruptive")
 KNOWN_PRIORITIES = ("essential", "standard", "quiet")
 # glorfindel/config.py _ASSETS_KEYS, _ASSETS_ENTRY_KEYS (assets:), _AUTONOMY_KEYS, _AUTONOMY_ASSET_KEYS
 # (the former format), REASON_MAX — held equal by the same test.
-ASSETS_KEYS = ("default_mode", "allow_destructive", "list")
+ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "list")
 ASSET_KEYS = ("match", "mode", "priority", "reason")
-AUTONOMY_KEYS = ("default", "assets", "allow_destructive")
+AUTONOMY_KEYS = ("default", "assets", "allow_destructive", "lift_human")
 AUTONOMY_ASSET_KEYS = ("match", "mode", "critical")
 REASON_MAX = 200
 # The first release that reads assets: (PRI2a and PRI2b, one release) — held to the CHANGELOG by the test.
@@ -166,6 +166,8 @@ def _assets_refusal(raw) -> str:
         return "of an unknown shape (assets.default_mode outside the known modes)"
     if not _texts_ok(raw.get("allow_destructive")):
         return "of an unknown shape (assets.allow_destructive is not a list of names)"
+    if not _texts_ok(raw.get("lift_human")):
+        return "of an unknown shape (assets.lift_human is not a list of names)"
     entries = raw.get("list")
     if entries is not None and not isinstance(entries, list):
         return "of an unknown shape (assets.list is not a list)"
@@ -209,6 +211,8 @@ def _autonomy_refusal(autonomy) -> str:
         return "of an unknown shape (autonomy.default outside the known modes)"
     if not _texts_ok(autonomy.get("allow_destructive")):
         return "of an unknown shape (autonomy.allow_destructive is not a list of names)"
+    if not _texts_ok(autonomy.get("lift_human")):
+        return "of an unknown shape (autonomy.lift_human is not a list of names)"
     entries = autonomy.get("assets")
     if entries is not None and not isinstance(entries, list):
         return "of an unknown shape (autonomy.assets is not a list)"

@@ -1,0 +1,276 @@
+"""A human's lift of a quarantine, through the one rule (LEV3, #690; docs/design/levee-probation.md §3.4):
+`glorfindel release`, `glorfindel reset` (with or without the local state), the console (its synchronous
+route runs those commands; its queued one, the watch's ``_do_release_isolation`` and ``_do_reset``), and so
+the bot's buttons, which call the console.
+
+A human lift READS THE RESTORE ITSELF on the cloud (``observed_restore``, as the watch does): it never
+waits for the watch's verdict. Then:
+
+  - a restore of the VM finished since its isolation, read: the rule's verdict (glorfindel/lift_facts.py)
+    — a proven exercise lifts without probation; anything else lifts INTO PROBATION, and a door not
+    proven closed, or a detection after the restore, is said before the gesture (the human lifts in
+    knowing it: a human's lift is never refused here). Before the log's margin, the door is read for
+    what it is worth, said, and an exercise is never proven: into probation;
+  - anything that can't be read whole — the isolation's moment, the vault's answer, a job without a name,
+    a job not ended well, a restore noted on another vault (``note_vault``) that can't be read: into
+    probation, its bound the isolation's moment (relecture 1);
+  - the PROVEN absence of a restore (every vault the VM's restores went to read, no job since the
+    isolation): no probation — a false positive lifted by a human.
+
+The probation is PREPARED before the first network gesture (``prepare``: written « pending »; it can't be
+written, the lift does not run) and confirmed after it (``after``). A state only (glorfindel/probation.py):
+no ports rule, no reisolation yet (LEV4).
+"""
+from __future__ import annotations
+
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+VAULTS_FILE = Path.home() / ".glorfindel" / "restore_vaults.json"
+
+
+class NotPrepared(RuntimeError):
+    """The probation could not be written before the lift: the VM stays in quarantine."""
+
+
+class PlanChanged(NotPrepared):
+    """Tour 3 (Codex B2, B4): what the plan read changed before the gesture — nothing lifted, run it again."""
+
+
+def engage(resource_id: str, lift: dict, by: str, act, check=None, again=None):
+    """A human's lift engaged under the VM's lock — the lock every write of the VM takes (tour 3, Codex B2):
+    the isolation the plan read still the VM's (its generation, ``isolated_at``); tour 4 (Codex T3-3): no
+    restore submitted from this host meanwhile, and ``again()`` — the plan read anew — still saying the same
+    restore (none, or the same job) and the same verdict, its probation and its kind (Opus r4: a plan that
+    now asks a probation never lifts without it); ``check()`` (raises PlanChanged) when given; the probation prepared,
+    then ``act()`` — its result. A plan changed: PlanChanged, nothing lifted, a new confirmation."""
+    import contextlib
+    from glorfindel.actions import _load_isolation_state
+    from glorfindel.response.locks import _vm_lock, writer_wait_s
+    with contextlib.ExitStack() as stack:
+        try:      # the timeout of the lock's acquisition alone
+            stack.enter_context(_vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()))
+        except TimeoutError:
+            raise PlanChanged("another write holds the VM: nothing lifted, run it again") from None
+        try:
+            now = str((_load_isolation_state(resource_id) or {}).get("isolated_at") or "")
+        except Exception as exc:
+            raise PlanChanged(f"the isolation's state unreadable at the gesture ({str(exc)[:120]})") from None
+        if now != str((lift.get("incident") or {}).get("isolated_at") or ""):
+            raise PlanChanged("the VM's isolation changed since the plan was read: nothing lifted, run it again")
+        if again is not None:
+            fresh = again()
+            if bool(fresh.get("submitted")) and not lift.get("submitted"):
+                raise PlanChanged("a restore of the VM was submitted since the plan: nothing lifted, run it again")
+            if (fresh.get("restore"), (fresh.get("incident") or {}).get("job")) != \
+                    (lift.get("restore"), (lift.get("incident") or {}).get("job")):
+                raise PlanChanged("the VM's restore changed since the plan was read: nothing lifted, confirm "
+                                  "the new plan")
+            if (bool(fresh.get("probation")), (fresh.get("verdict") or {}).get("kind")) != \
+                    (bool(lift.get("probation")), (lift.get("verdict") or {}).get("kind")):
+                raise PlanChanged("the rule's verdict changed since the plan was read (its probation, or its "
+                                  "kind): nothing lifted, confirm the new plan")
+        if check is not None:
+            check()
+        prepare(resource_id, lift, by)
+        return act()
+
+
+def _epoch(text) -> float | None:
+    try:
+        dt = datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).timestamp()
+
+
+def _read_vaults() -> dict:
+    """{vm key: [notes]} — raises ValueError when the file is there but of another shape (tour 3, Codex B5)."""
+    try:
+        data = json.loads(VAULTS_FILE.read_text())
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise ValueError(str(exc)) from exc
+    if not isinstance(data, dict) or not all(isinstance(v, list) for v in data.values()):
+        raise ValueError("not a table of the restores' vaults")
+    return data
+
+
+def note_vault(resource_id: str, vault: str, vault_rg: str) -> bool:
+    """The vault a restore of this VM was sent to, from this host (`glorfindel restore`, `--vault` or the
+    config): a human's lift reads it too, never concludes « no restore » on the config's vault alone
+    (relecture 1, Codex 4). Tour 3 (Codex B5): written under a file lock (two restores never lose a note),
+    the file's shape checked (unreadable: never written over), no note ever evicted. False: not noted —
+    the caller refuses a restore sent outside the configured vault. Never raises."""
+    import fcntl
+    from glorfindel.response.state import _atomic_write_text
+    try:
+        VAULTS_FILE.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(VAULTS_FILE.with_name(VAULTS_FILE.name + ".lock"), "a") as lock:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            data = _read_vaults()
+            key = str(resource_id or "").rstrip("/").lower()
+            rows = list(data.get(key) or [])
+            rows.append({"vault": vault, "vault_rg": vault_rg, "at": datetime.now(timezone.utc).isoformat()})
+            data[key] = rows
+            _atomic_write_text(VAULTS_FILE, json.dumps(data, sort_keys=True))
+        return True
+    except (OSError, ValueError) as exc:
+        import logging
+        logging.getLogger(__name__).warning("the restore's vault not noted for the lift: %s", exc)
+        return False
+
+
+def _vaults(resource_id: str, since: float) -> tuple[list[tuple[str, str]], str]:
+    """(every vault a restore of the VM may have gone to: the config's, and those noted — a note whose
+    moment can't be read included —; why unreadable or "")."""
+    from glorfindel.config import resolve_backup_vault
+    vault, vault_rg, _ = resolve_backup_vault(None)
+    out = [(vault, vault_rg)] if vault else []
+    try:
+        data = _read_vaults()
+    except ValueError as exc:
+        return out, f"the vaults of the VM's restores unreadable ({str(exc)[:120]})"
+    for r in data.get(str(resource_id or "").rstrip("/").lower()) or []:
+        if not isinstance(r, dict) or not r.get("vault"):
+            return out, "a note of the VM's restores' vaults unreadable"
+        at = _epoch(r.get("at"))
+        if at is None or at >= since - 3600:
+            pair = (str(r["vault"]), str(r.get("vault_rg") or ""))
+            if pair not in out:
+                out.append(pair)
+    return out, ""
+
+
+def _unread(why: str, incident: dict, disks: list) -> dict:
+    said = [f"{why}: into probation, its bound the isolation's moment"]
+    if disks:                            # Codex M1: the original disks, said in every fallback
+        said.append(f"original disks, evidence — do not delete: {', '.join(disks)}")
+    return {"restore": "unreadable", "probation": True, "verdict": None, "warn": True, "incident": incident,
+            "disks": disks, "said": said}
+
+
+def plan(connector, resource_id: str, now: float | None = None) -> dict:
+    """``_plan``, and whether a restore of the VM is being submitted from this host as it is read
+    (``submitted``: what ``engage`` compares, tour 4, Codex T3-3)."""
+    from glorfindel.jobs import restore_in_progress
+    try:
+        submitted = restore_in_progress(resource_id)
+    except Exception as exc:
+        submitted = f"unreadable: {str(exc)[:80]}"
+    return {**_plan(connector, resource_id, now), "submitted": submitted}
+
+
+def _plan(connector, resource_id: str, now: float | None = None) -> dict:
+    """What a human's lift of this VM will be, before the gesture: {"restore": "read" | "none" |
+    "unreadable", "probation": bool, "verdict": dict | None, "said": [lines], "warn": bool, "incident",
+    "disks"}. Never raises: what can't be read is said, and the lift goes into probation."""
+    from glorfindel.actions import _load_isolation_state
+    now = time.time() if now is None else now
+    try:
+        iso = _load_isolation_state(resource_id) or {}
+    except Exception as exc:
+        return _unread(f"the isolation's state unreadable ({str(exc)[:120]})", {}, [])
+    disks = list(((iso.get("disks_at_isolation") or {}).get("ids")) or [])
+    incident = {"isolated_at": iso.get("isolated_at", "")}
+    since = _epoch(iso.get("isolated_at"))
+    if since is None:
+        return _unread("the isolation's moment can't be read: no restore can be told absent", incident, disks)
+    vaults, why = _vaults(resource_id, since)
+    if why or not vaults:
+        return _unread(why or "no backup vault configured: the restore can't be read", incident, disks)
+    found = None
+    for vault, vault_rg in vaults:
+        try:
+            obs = connector.observed_restore(resource_id, iso["isolated_at"], vault=vault, vault_rg=vault_rg)
+        except Exception as exc:
+            return _unread(f"the restore can't be read on the cloud ({str(exc)[:160]})", incident, disks)
+        if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run") or obs.get("ambiguous"):
+            return _unread("the vault's answer is not one that says 'no restore'", incident, disks)
+        job = obs.get("job")
+        if job is not None and not (isinstance(job, dict) and job.get("name")):
+            return _unread("a restore job without a name", incident, disks)
+        if job and (found is None or (_epoch(job.get("start")) or 0) > (_epoch(found[0].get("start")) or 0)):
+            found = (job, obs)
+    if found is None:
+        return {"restore": "none", "probation": False, "verdict": None, "warn": False, "incident": incident,
+                "disks": disks, "said": ["no restore of this VM since its isolation (every vault of its restores "
+                                         "read): lifted without probation"]}
+    job, obs = found
+    end = _epoch(job.get("end"))
+    incident.update(job=job["name"], job_end=job.get("end", ""),
+                    point=str((obs.get("point") or {}).get("time") or ""))
+    if str(job.get("status") or "").lower() != "completed" or end is None:
+        out = _unread(f"a restore job {job['name']} since the isolation, {job.get('status') or '?'}", incident, disks)
+        return {**out, "restore": "read"}
+    return _judged(connector, iso, job, end, incident, disks, now)
+
+
+def _judged(connector, iso: dict, job: dict, end: float, incident: dict, disks: list, now: float) -> dict:
+    """A restore read, ended well: the rule. Before the log's margin, the door is read for what it is worth
+    (said), and never an exercise (relecture 1, Codex 8)."""
+    from glorfindel import lift_facts
+    early = now < end + lift_facts.log_settle_s(lift_facts.config()[0])
+    try:
+        verdict, _ = lift_facts.judge(connector, iso, now=now, job_start=_epoch(job.get("start")), job_end=end,
+                                      point_time=incident["point"], margin=0.0 if early else None)
+    except Exception as exc:                    # the rule unreadable: the prudent way, said
+        out = _unread(f"the lift's rule could not be read ({str(exc)[:160]})", incident, disks)
+        return {**out, "restore": "read"}
+    v = {**verdict.as_dict(), "disks": list(verdict.disks) or disks}
+    if verdict.kind == "exercise" and not early:
+        return {"restore": "read", "probation": False, "verdict": v, "warn": False, "incident": incident,
+                "disks": disks, "said": [f"proven exercise: lifted without probation — {verdict.reason}"]}
+    said = [f"a restore of this VM read ({job['name']}): lifted into probation"]
+    if early:
+        said.append("the activity log's margin (lift.log_settle_s) is not past: a gesture of just before may "
+                    "not be read yet, and an exercise is never proven now")
+    if verdict.kind == "hold":
+        said.append(f"the rule would hold this lift (case {verdict.case}): {verdict.reason}")
+    return {"restore": "read", "probation": True, "verdict": v, "warn": verdict.kind == "hold" or early,
+            "incident": incident, "disks": disks, "said": said}
+
+
+def prepare(resource_id: str, lift: dict, by: str) -> None:
+    """Before the first network gesture (relecture 1, Codex 3): the probation written « pending » when the
+    lift goes into probation. Raises NotPrepared: the caller does not lift."""
+    if not lift.get("probation"):
+        return
+    from glorfindel import probation
+    v = lift.get("verdict") or {"kind": "probation", "case": 0, "reason": "; ".join(lift.get("said") or [])[:400]}
+    try:
+        probation.prepare(resource_id, verdict={**{k: x for k, x in v.items() if k != "incident"},
+                                                "kind": "probation"},
+                          incident=lift.get("incident") or {}, disks=v.get("disks") or lift.get("disks") or (), by=by)
+    except Exception as exc:
+        raise NotPrepared(f"the probation can't be written before the lift ({str(exc)[:160]}): the VM stays in "
+                          "quarantine") from None
+
+
+def after(resource_id: str, lift: dict, result: dict, by: str) -> str:
+    """After the release: the probation prepared becomes active (``prepare`` before it; none prepared, it is
+    written now). What it says, in a line ("" when nothing). Never raises: the release stands, said."""
+    if not isinstance(result, dict) or result.get("status") != "released" or not lift.get("probation"):
+        return ""
+    from glorfindel import probation
+    try:
+        state = probation.load(resource_id)
+        if not state or state.get("status") == probation.UNREADABLE:
+            prepare(resource_id, lift, by)
+        state = probation.confirm(resource_id)
+    except Exception as exc:
+        return f"the probation could not be confirmed ({str(exc)[:160]}): it stays prepared, read as a probation"
+    return probation.said(state) + " — a state only: no ports rule, no reisolation yet (LEV4)"
+
+
+def hold_note(resource_id: str) -> str:
+    """A lift hold that stays on the VM after a human's lift: said (a human clears it, by its own gesture)."""
+    from glorfindel import lift_holds
+    h = lift_holds.held(resource_id)
+    if not h:
+        return ""
+    return (f"a lift hold stays on this VM ({h.get('by') or '?'}, {h.get('at') or '?'}): clear it by "
+            "`glorfindel lift-hold clear <vm> --yes` when it is no longer wanted")

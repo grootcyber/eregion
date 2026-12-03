@@ -299,8 +299,17 @@ class CloudConnector(Verifications, Hooks, ABC):
         network groups that govern it, its identity —, each with its author, whatever its status.
         `rules_at_isolation`: the rules the isolation's state recorded, a gesture on them read
         against. {"verdict": "none" | "seen" | "unreadable", "actors", …}: a read cut or failed is
-        unreadable, never « nobody ». Facts only: the lift does not read them yet (LEV3)."""
+        unreadable, never « nobody ». The lift's rule judges them (LEV3, glorfindel/response/lift.py)."""
         raise NotImplementedError(f"{type(self).__name__}: no actors to observe")
+
+    def door_excused(self, read: dict, **context) -> dict:
+        """Each gesture of `read` (``observed_actors``'s) excused for what it is — its caller's own
+        operation, on its own target, in its own moment — or a third party's (LEV3, §4.2: the provider
+        knows its operations and its own identity). `context`: ``iso`` (the isolation's state),
+        ``job_start``, ``job_end`` (epochs), ``windows`` ([(start, end)] of the exercise windows that
+        name the VM), ``expected`` ({operation: {ids}}). Default: nothing excused — every actor is a
+        third party, the lift held (the prudent way)."""
+        return read
 
     def dossier_reads(self, resource_id: str, at, *, vault: str = "", vault_rg: str = "", only=None,
                       now=None) -> tuple[dict, int]:

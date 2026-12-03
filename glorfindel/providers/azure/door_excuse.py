@@ -1,0 +1,160 @@
+"""Who is not a third party, FOR THAT GESTURE (LEV3, #690; docs/design/levee-probation.md §4.2).
+
+No caller is excused for everything: each one only for its own operations, on its own targets, in its
+own window — the rule of AL1 and SID1 (activity.py, its header), taken as it is. A gesture of
+``observed_actors`` (door.py) gets ``excused``: the name of what excuses it, or "" (a third party's):
+
+  glorfindel  its identity (AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS), an operation its capabilities
+              declare (CAPABILITIES), on a target its state names as its own (``owned_target``: the
+              quarantine NSG, a rule of an isolation or a block, a NIC it put in quarantine); its Run
+              Command only as the session drain of an isolation of its state (``drains_at``, SID1).
+              Anything else under its identity is a third party's — said critical (its credential may
+              be in other hands);
+  restore     GLORFINDEL_RESTORE_PRINCIPALS (object ids): the neutralization — a Run Command after the
+              isolation and before the job — and the writes of the VM and its disks during the job;
+  backup      Azure Backup, by the public id of its application (as AL2 reads it): the writes of the
+              VM and its disks during the job only (hypothesis H4);
+  injector    GLORFINDEL_INJECTOR_PRINCIPALS (Orodruin's identity): inside an exercise window that
+              names the VM (§5) — outside one, a third party, its identity stolen acting as another's;
+  expected    ``lift.expected_callers``, operation by operation (Q6): NEVER a Run Command (v1 or v2),
+              ``beginGetAccess``, nor an extension that gives an access (VMAccess, the AAD logins) or
+              runs code (the Run Command handlers), nor one whose type the event does not say.
+
+A Run Command v1 writes no extension (measured, H7, 12/11): an extension is never excused as a part of
+a Run Command.
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime
+
+from glorfindel.providers.azure.activity import configured_identities, own_operations, owned_target, recorded_targets
+from glorfindel.providers.azure.own_run_command import DRAIN_AFTER_S, DRAIN_BEFORE_S
+from glorfindel.response.lift import injector_principals
+
+# Azure Backup's public application id (the same in every tenant of the public cloud, AL2).
+AZURE_BACKUP_APP = "262044b1-e2ce-469f-a196-69ab7ada62d3"
+RUN_COMMAND = "microsoft.compute/virtualmachines/runcommand/action"
+# What an expected caller is never excused for (Q6): code in the guest, an access given or opened, a
+# disk exported.
+NEVER_EXPECTED = frozenset({
+    RUN_COMMAND,
+    "microsoft.compute/virtualmachines/runcommands/write",
+    "microsoft.compute/virtualmachines/runcommands/delete",
+    "microsoft.compute/disks/begingetaccess/action",
+})
+EXTENSION_WRITE = "microsoft.compute/virtualmachines/extensions/write"
+# The extensions an expected caller is never excused for, by their type (case folded, a prefix).
+NEVER_EXTENSIONS = ("vmaccess", "aadsshlogin", "aadlogin", "runcommand", "customscript")
+# What the restore writes during its job (H4: Azure Backup, or the principal that restores).
+RESTORE_WRITES = frozenset({"microsoft.compute/virtualmachines/write", "microsoft.compute/disks/write"})
+
+
+def _ids(name: str) -> frozenset[str]:
+    return frozenset(p.strip().lower() for p in (os.environ.get(name) or "").split(",") if p.strip())
+
+
+def _epoch(text) -> float | None:
+    try:
+        return datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def never_expected(gesture: dict) -> bool:
+    """A gesture no expected caller is ever excused for (Q6)."""
+    op = str(gesture.get("operation") or "").lower()
+    if op in NEVER_EXPECTED:
+        return True
+    if op == EXTENSION_WRITE:
+        kind = str(gesture.get("extension_type") or "").lower()
+        return not kind or kind.startswith(NEVER_EXTENSIONS)
+    return False
+
+
+def _drained(at: float | None, drains) -> bool:
+    return at is not None and any(d is not None and d - DRAIN_BEFORE_S <= at <= d + DRAIN_AFTER_S
+                                  for d in (_epoch(x) for x in drains or []))
+
+
+def excuse_gestures(read: dict, *, iso: dict, job_start: float | None, job_end: float | None,
+                    windows=(), expected: dict | None = None, own=None, recorded=None) -> dict:
+    """``read`` (``observed_actors``'s) with each gesture's ``excused`` set (module docstring), and each
+    actor's ``role`` said. ``windows``: [(start, end)] epochs of the exercise windows that name the VM
+    (proven or not: the injector's gesture outside every one is a third party's). ``expected``:
+    {operation (case folded): {ids}}. Pure but for the state it reads (``recorded_targets``) when
+    ``recorded`` is not given."""
+    own = {i.lower() for i in (configured_identities() if own is None else own)}
+    restore, injector = _ids("GLORFINDEL_RESTORE_PRINCIPALS"), injector_principals()
+    recorded = recorded_targets() if recorded is None else recorded
+    ops = own_operations()
+    isolated = _epoch(iso.get("isolated_at"))
+    drains = iso.get("drains_at") or []
+    expected = {str(k).lower(): {str(i).lower() for i in v} for k, v in (expected or {}).items()}
+    neutralization = _neutralization(read, restore, isolated, job_start)
+    for a in read.get("actors") or []:
+        ids = {str(i).lower() for i in a.get("ids") or []}
+        roles = set()
+        for g in a.get("gestures") or []:
+            g["excused"] = _excuse(g, ids, own=own, restore=restore, injector=injector, ops=ops,
+                                   recorded=recorded, isolated=isolated, drains=drains, job=(job_start, job_end),
+                                   windows=windows, expected=expected, neutralization=neutralization)
+            roles.add(g["excused"])
+        if ids & own:
+            a["role"] = "glorfindel"
+        elif ids & injector:
+            a["role"] = "injector"
+        elif ids & restore:
+            a["role"] = "restore"
+        elif AZURE_BACKUP_APP in ids:
+            a["role"] = "backup"
+        elif "expected" in roles:
+            a["role"] = "expected"
+    return read
+
+
+def _neutralization(read: dict, restore: frozenset, isolated: float | None, job_start: float | None) -> str:
+    """The operation of the neutralization (REC1b, §4.2): the LAST succeeded Run Command on the VM after the
+    isolation and before the job, when a principal that restores made it — its `operation_id`; "" when
+    there is none, or another made the last one. Only that operation is excused: an earlier command of
+    the same principal is a gesture like any other (LEV3, relecture 1)."""
+    if isolated is None or job_start is None:
+        return ""
+    runs = []
+    for a in read.get("actors") or []:
+        ids = {str(i).lower() for i in a.get("ids") or []}
+        for g in a.get("gestures") or []:
+            at = _epoch(g.get("at"))
+            if str(g.get("operation") or "").lower() == RUN_COMMAND and at is not None and isolated <= at < job_start \
+                    and str(g.get("status") or "").lower() == "succeeded":
+                runs.append((at, bool(ids & restore), str(g.get("operation_id") or "")))
+    if not runs:
+        return ""
+    at, ours, op_id = max(runs)
+    return op_id if ours and op_id else ""
+
+
+def _excuse(g: dict, ids: set, *, own, restore, injector, ops, recorded, isolated, drains, job, windows,
+            expected, neutralization: str = "") -> str:
+    op = str(g.get("operation") or "").lower()
+    at = _epoch(g.get("at"))
+    start, end = job
+    in_job = at is not None and start is not None and end is not None and start <= at <= end
+    if ids & own:
+        if op == RUN_COMMAND:
+            return "glorfindel" if _drained(at, drains) else ""
+        if op in ops and owned_target({"_ResourceId": str(g.get("resource") or "")}, recorded):
+            return "glorfindel"
+        return ""
+    if ids & restore:
+        if op == RUN_COMMAND and neutralization and str(g.get("operation_id") or "") == neutralization:
+            return "restore"                   # the neutralization (REC1b): its operation alone
+        if op in RESTORE_WRITES and in_job:
+            return "restore"
+    if AZURE_BACKUP_APP in ids and op in RESTORE_WRITES and in_job:
+        return "backup"
+    if ids & injector and at is not None and any(s <= at <= e for s, e in windows):
+        return "injector"
+    if ids & expected.get(op, set()) and not never_expected(g):
+        return "expected"
+    return ""

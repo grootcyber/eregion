@@ -228,6 +228,10 @@ class SweepMixin:
         return {
             "status": "dry_run" if dry_run else ("swept_partial" if failed else "swept"),
             "deleted": deleted, "failed": failed, "kept_perimeter": kept,
+            # LEV3 (tour 3, Codex B4): what lifts a quarantine, typed by where it comes from — a block's rule
+            # by its name's form; every other rule, a quarantine taken off, a NIC put back: a lift.
+            "lifts": [d for d in deleted
+                      if d not in {f"{a}/{b}/{c}" for a, b, c in to_delete if block_re.match(c)}],
             "note": "Règles client décalées par une isolation : non restaurées sans état local.",
         }
 

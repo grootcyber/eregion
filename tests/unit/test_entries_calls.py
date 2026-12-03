@@ -225,7 +225,9 @@ def test_restore_says_the_vm_by_its_name_and_group_never_the_subscription(tmp_pa
         assert started == [(VM, "2026-10-29T07:30:00+00:00")]
         assert "glorfindel jobs vm-example-01 --refresh" in said
     if args == ["--yes", "--wait"]:
-        assert f"recovery_complete | Resource: vm-example-01 (group {RG_A})" in said
+        # LEV3 (Q5): `restore --wait` no longer emits a recovery_complete nor lifts — the watch that holds
+        # the isolation does, under the lift's rule; the output says so.
+        assert "recovery_complete" not in said and "The lift is the watch's" in said
 
 
 @pytest.mark.parametrize("rid,said", [

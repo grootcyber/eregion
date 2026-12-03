@@ -50,18 +50,27 @@ def reset_targets(resource_id: str) -> tuple[list[dict], list[dict]]:
 
 
 def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: list[dict],
-                say=None) -> list[str]:
+                say=None, lift: dict | None = None) -> list[str]:
     """Lift what ``reset_targets`` found: the isolation released, each block removed. What is
     still in place (each rule a removal could not take off) is returned — empty: the VM is clean.
     ``say``: each step's outcome, as the CLI prints it."""
     leftovers: list[str] = []
     if isolations:
-        r = connector.release_isolation(resource_id)
+        from glorfindel.human_lift import after, plan
+        if lift is None:                     # LEV3: a reset lifts too — the restore read here, the one rule
+            lift = plan(connector, resource_id)
+        from glorfindel.human_lift import engage
+        # Under the VM's lock: the isolation the plan read, the probation before the gesture (raises NotPrepared).
+        r = engage(resource_id, lift, "reset", lambda: connector.release_isolation(resource_id),
+                   again=lambda: plan(connector, resource_id))
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
         leftovers += r.get("failed", [])
         if r.get("status") == "released":
             released(resource_id)            # SEC-E: B3a's facts forgotten
+            line = after(resource_id, lift, r, by="reset")
+            if line and say is not None:
+                say(f"  [cyan]{line}[/cyan]")
     for b in blocks:
         r = connector.unblock_ip(b["ip"], resource_id)
         if say is not None:

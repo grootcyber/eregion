@@ -25,7 +25,8 @@
   "S4": {
    "ceiling": 69,
    "files": {
-    "glorfindel/agent.py": 69
+    "glorfindel/agent.py": 61,
+    "glorfindel/release_precondition.py": 8
    }
   },
   "S5": {

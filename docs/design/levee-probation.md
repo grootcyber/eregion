@@ -1,10 +1,107 @@
 # La levée après un restore : seule et en probation, sauf porte prouvée ouverte (LEV1, #690) — conception
 
 _Conception — 10/11 (LEV1, #690), corrigée après trois relectures en Opus 5.5 (10/11) — statut :
-**conception seulement, toutes les questions tranchées**. Rien n'est codé ni mesuré. Les décisions de
-Jonathan du 10/11 sont dans l'issue, et ce sont ses commentaires qui font foi ; elles sont reprises
-ci-dessous. Jonathan a tranché le 10/11 chaque question du §15 : Q1, Q11 et Q13 d'abord, puis toutes
-les autres selon l'option recommandée. Les lots de code (§12) partent de ces décisions._
+**toutes les questions tranchées ; les faits posés (LEV2, 10/11) et mesurés au banc (12/11) ; la règle
+en code (LEV3, 02/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
+font foi ; elles sont reprises ci-dessous. Jonathan a tranché le 10/11 chaque question du §15 : Q1, Q11
+et Q13 d'abord, puis toutes les autres selon l'option recommandée. Le 02/12, il a tranché les deux
+questions que la mesure du 12/11 laissait : le 400 de PIM (§4.4) et le refus `Conflict` d'un accès au
+disque (§4.1). Les lots de code (§12) partent de ces décisions._
+
+> **Ce que LEV3 a posé (02/12, #690)** — la règle, sur tous les chemins ; la probation n'est encore qu'un état :
+> - `glorfindel/response/lift.py`, neutre : les cas 1 à 8 dans l'ordre (6 et 7 attendent LEV4), aucun verdict
+>   avant la fin du job plus `lift.log_settle_s` ; la porte (`door_verdict`) et l'exercice (`exercise_proof`) ;
+> - l'adaptateur : qui n'est pas un tiers, pour ce geste (`door_excuse.py`, §4.2) ; le 400 de PIM ; la zone
+>   notée à l'isolement (`zone_at_isolation`) ;
+> - la watch (`recovery_watch`) applique la règle, note le verdict dans `recoveries.json` à côté du signal ; la
+>   précondition (`glorfindel/release_precondition.py`, sortie d'`agent.py`) le relit ; la porte relue à
+>   chaque passe, `lift.settle_s` avant la levée ;
+> - `glorfindel release`, la console et la file lisent elles-mêmes le restore (`glorfindel/human_lift.py`) ;
+>   `restore --wait` ne lève plus ; `hold_lift` et `clear_lift_hold` dans la file, `lift_holds.json`,
+>   `glorfindel lift-hold` ; `assets.lift_human` (l'ancien `autonomy.lift_human` : depuis PRI2a, la section
+>   s'appelle `assets:`, les deux formats l'acceptent) et la section `lift:` ;
+> - **la relecture 1 (02/12, Opus 5.5 et Codex)** : l'identité d'Orodruin n'est excusée que dans la fenêtre qui
+>   couvre l'incident, en zone prudente `bench` ou `twin` ; ailleurs, un tiers, ses droits lus. Le verdict
+>   noté est lié à la VM, à la génération d'isolement et au job ; la précondition et le geste
+>   (`execute_action`, `before_release`) relisent la retenue, `lift_human`, la détection d'après le restore
+>   et l'isolement. La probation est préparée avant le premier geste réseau, confirmée après ; un échec de
+>   préparation laisse la VM isolée. `reset --from-azure` passe par la règle. Tout ce qui est ambigu
+>   (`isolated_at` illisible, réponse du coffre sans job, un coffre noté par `restore --vault`) donne la
+>   probation. Le NSG que la levée rétablit et les IP publiques entrent dans la porte. Seule la dernière Run
+>   Command du principal qui restaure est excusée. Reste ouvert : la porte n'est pas relue au geste (seules
+>   les gardes locales le sont), et la confirmation dans la console liée à l'état de la porte (LEV5) ;
+> - **le tour 3 (02/12)** : une levée retenue au geste est une carte `release_hold` qui garde sa raison et
+>   ne s'approuve pas en un clic (action `review_recovery`), et la watch rejuge le job à sa passe suivante.
+>   Au geste, sous le verrou de la VM (`_vm_lock`, celui de toute écriture, isolements compris) : le
+>   verdict lu une fois, ses gardes et **la porte relues par la même règle** (droits, activité, zone ; une
+>   lecture de la porte, 10 à 40 GET d'ARM par levée) ; une divergence retient. La levée humaine s'engage
+>   sous le même verrou, sur l'isolement de son plan. `reset --from-azure` applique le plan typé montré
+>   (`lifts`), ou s'arrête. Le registre des coffres est sérialisé et jamais évincé ; une note qui échoue
+>   refuse un restore hors du coffre configuré ; un job que le coffre ne date pas est ambigu. La porte et
+>   la levée partagent le plan des origines (le tag compris). **Limites connues, écrites** :
+>   - **le tour 4** (même jour) : les gardes locales sont relues une seconde fois après la porte, juste
+>     avant la probation et l'appel réseau, sous le verrou de la VM ; une retenue prend d'abord ce même
+>     verrou (`lift_holds.set_hold`) : elle s'écrit avant le geste ou après lui, jamais entre les deux. Une
+>     détection notée pendant la relecture de la porte est vue par la seconde lecture ; il reste la fenêtre
+>     de quelques millisecondes entre elle et l'appel réseau (le RulePoller ne prend pas ce verrou). Au geste,
+>     le job courant et la neutralisation (REC1b) sont relus : un autre job, un job que le coffre ne date pas
+>     (même à côté d'un job daté) ou une neutralisation qui ne tient plus retiennent. Une porte revue ouverte
+>     au geste, ou un geste nouveau pendant l'attente, fait repartir `lift.settle_s`. La levée humaine
+>     revalide son plan sous le verrou (un restore soumis d'ici, un autre job : `PlanChanged`, une
+>     nouvelle confirmation), et aussi quand la règle demande maintenant une probation que le plan montré ne
+>     disait pas, ou un autre verdict (relecture Opus du tour 4). Le délai d'acquisition du verrou est le seul
+>     pris pour une retenue. Deux limites de la retenue, écrites : la route synchrone de la console
+>     (`/api/action/hold_lift`) attend la commande 60 s alors qu'un geste peut tenir le verrou jusqu'à 900 s
+>     (la retenue n'est alors pas écrite, la console dit une erreur sans sa raison ; à aligner avec LEV5) ; une
+>     retenue qui attend le verrou derrière un geste qui lève s'écrit après la levée et dit « held » (aucune
+>     levée de trop : le geste est passé avant ; le message est trompeur) ;
+>   - **le cadre** : une seule watch par client, donc un seul hôte qui écrit (Imladris, anciennement H0). Restent écrits :
+>     T3-2, une isolation posée par un second hôte entre l'aperçu et le balayage de `reset --from-azure`, et
+>     deux NSG de même nom dans des groupes différents, que les libellés du balayage ne distinguent pas (la
+>     comparaison par l'ID ARM complet demande de changer les libellés du balayage : hors de ce lot) ; T3-3,
+>     un restore noté sur un autre hôte ; T3-5, une NIC absente des placements après une réponse d'écriture
+>     perdue, dont le balayage remettrait le NSG du tag sans que la porte le lise ;
+>   - C1 : une probation `pending` laissée par un arrêt entre la levée et sa confirmation n'est pas
+>     réconciliée activement : elle se lit comme une probation, et la levée suivante la confirme ; son
+>     échéance part de la préparation ; l'écriture n'est pas `fsync` ;
+>   - C2 : la porte choisit elle-même la Run Command de neutralisation (la dernière réussie du principal
+>     qui restaure), sans l'identifiant de l'opération que REC1b a prouvée ;
+>   - C3 : une levée humaine avant la marge du journal reste possible, en probation, la porte lue telle
+>     quelle et dite ; la reporter jusqu'à la marge relève de la confirmation de LEV5 ;
+>   - C4 : une détection non notée faute d'écriture n'est retenue qu'en mémoire du processus de la watch ;
+>   - C5 : une activité nouvelle d'un acteur sans droit ne relance pas le délai de la porte (elle ne
+>     l'ouvre pas) ;
+>   - C6 : la machine passe par `gesture`, le point d'entrée de production, mais pas par le graphe entier,
+>     et ne joue pas l'arrêt entre la préparation et la confirmation ;
+>   - B5 : un restore lancé d'un autre hôte, sur un coffre qui n'est pas celui de la configuration, n'est
+>     pas noté ici : la levée humaine y lit « aucun restore » ;
+>   - B6 : les cartes nues ou absentes des placements, que le balayage remet par le tag, ne sont pas lues
+>     par la porte ;
+>   - Codex 9 : la confirmation dans la console et le bot liée à l'état de la porte relève de LEV5 ;
+> - **la relecture de la retenue depuis le poste** (§3.4, laissée à LEV3) : aucune lecture n'est publiée.
+>   Le poste ne relit pas la retenue d'Imladris, et le dit. `--keep-isolated` pose une retenue pour la watch
+>   de son hôte, quand celle-ci tient l'isolement ;
+> - **ce qui reste** : la carte `probation_started` et la tuile (LEV5), Verify comme bouton (la watch relit à
+>   chaque passe ; `glorfindel door` relit à la demande), la règle des ports et la relecture de la porte
+>   pendant la probation (LEV4), `as_real` écrit dans la fenêtre (LEV6 ; LEV3 le lit déjà). L'identité de
+>   Glorfindel n'est excusée que sur les cibles que son état nomme maintenant : ses écritures d'une isolation
+>   déjà levée dans la fenêtre sont celles d'un tiers (une carte de plus, jamais une levée de trop ; LEV7 le
+>   mesurera au banc).
+
+> **Ce que la mesure du 12/11 a changé** (sur gondolin, `docs/banc-lev2.md` ; le rapport et le verdict
+> par hypothèse sont sur #690) :
+> - **H1 tient** : les attributions héritées se lisent à la portée de la VM (§4.4) ;
+> - **H2 tombe dans sa forme** : ni lue, ni 403, mais un HTTP 400 `AadPremiumLicenseRequired` à chaque
+>   portée (le tenant du banc n'a pas PIM). Décidé par Jonathan le 02/12 : ce 400 exact vaut « aucune
+>   éligibilité possible » (§4.4) ;
+> - **H7 lue, trois écarts à la table** : la Run Command v1 n'écrit aucune extension ; les Run Command
+>   managées, les extensions et les tags posés par l'API s'écrivent comme enfants de la VM ; l'identité
+>   attachée et le disque attaché n'apparaissent pas sous leur nom (§4.1) ;
+> - **H9 tombe** : `resourceUri eq` rend aussi les enfants ; une page par lecture exacte, deux pour le
+>   groupe ; un HTTP 500 sur la lecture du groupe sous l'identité d'Imladris (§4.1) ;
+> - **H12 lue** : la première lecture arrive de 62 à 143 s après le geste ; les 15 min de
+>   `lift.log_settle_s` la couvrent (§3.1) ;
+> - **le refus `Conflict` d'un accès au disque** : décidé par Jonathan le 02/12, il compte (§4.1).
 
 > **Ce que LEV2 a posé (10/11, #690)** — les faits, sans rien changer à la levée :
 > - `observed_actors` (`glorfindel/providers/azure/door.py`) : la table du §4.1, fermée, lue comme
@@ -21,8 +118,8 @@ les autres selon l'option recommandée. Les lots de code (§12) partent de ces d
 >   part de 7 jours avant l'**isolement** : avant un restore, c'est le moment connu ; LEV3 relira à la
 >   levée, depuis 7 jours avant le point restauré ;
 > - le faux Azure gagne le journal complet, les attributions, les définitions et les éligibilités ;
-> - la mesure de H7, H9, H12, et de H1 et H2, préparée pour Jonathan : `docs/banc-lev2.md`. **Les
->   hypothèses restent ouvertes** jusqu'à la mesure.
+> - la mesure de H7, H9, H12, et de H1 et H2, préparée pour Jonathan : `docs/banc-lev2.md`. Jouée le
+>   12/11 : ce qu'elle a changé est dit plus haut, et au §14.
 >
 > - **Q16, tranchée par Jonathan (10/11)** et posée par la correction de LEV2 : `securityRules/delete`
 >   et `virtualNetworks/subnets/write` entrent dans la table (§4.1). La liste des règles de chaque NSG
@@ -258,10 +355,14 @@ restore est aussi un signal pour la décision ordinaire (le modèle, la VM étan
 qui n'est pas changée.
 
 **Pas de verdict trop tôt.** Le journal d'activité arrive en retard (minutes, parfois plus de dix pour
-`AzureActivity`, `activity.py` ; la latence de la lecture REST de REC1b n'est pas mesurée, H12). La règle
-ne rend **aucun** verdict avant la fin du job plus `lift.log_settle_s` (900 s par défaut, Q14) : un
-geste d'un tiers juste avant le restore, ou une détection du démarrage, aurait sinon le temps de
-manquer à la lecture. Le délai `GLORFINDEL_RECOVERY_GRACE_S` de REC1 (300 s) est pris dedans.
+`AzureActivity`, `activity.py`). La latence de la lecture REST de REC1b est **mesurée** (H12, 12/11) :
+la première lecture d'un geste arrive de 62 à 143 s après lui, et l'écart entre son moment et son
+enregistrement (`submissionTimestamp − eventTimestamp`) va de 39 à 538 s. La règle ne rend **aucun**
+verdict avant la fin du job plus `lift.log_settle_s` (900 s par défaut, Q14) : un geste d'un tiers juste
+avant le restore, ou une détection du démarrage, aurait sinon le temps de manquer à la lecture. Les
+15 min couvrent la première lecture mesurée, et le plus long écart mesuré (9 min). Le délai
+`GLORFINDEL_RECOVERY_GRACE_S` de REC1 (300 s) est pris dedans. Ce qui arrive encore plus tard est la
+relecture de la probation (§4.3).
 
 ### 3.2 Par mode
 
@@ -350,8 +451,8 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
   - **Sur le poste**, `restore --keep-isolated` n'a pas de clé de la file. Il dit, avant de lancer le
     restore, qu'il faut poser la retenue sur la console d'Imladris (le bouton **Keep in quarantine** de la
     carte d'isolement), ou marquer la VM « levée humaine après restore », et demande de confirmer.
-    **La relecture de la retenue depuis le poste est une limite, à fixer dans LEV3** : aucune lecture
-    publiée de l'état de la watch n'existe aujourd'hui pour le poste. Deux formes possibles, en lecture
+    **La relecture de la retenue depuis le poste est une limite, fixée dans LEV3 : elle reste une limite** :
+    aucune lecture publiée de l'état de la watch n'existe pour le poste, et LEV3 n'en ajoute pas. Deux formes possibles, en lecture
     seule : la route de la console d'Imladris qui rend les retenues (`GET`, sous son jeton), ou le lecteur de
     Imladris de BNC1 (`scripts/bench_h0_reader.py`, un conteneur jetable, sans réseau, ses montages en lecture
     seule). Tant que LEV3 ne l'a pas fixée, le poste dit qu'il n'a pas relu la retenue.
@@ -377,8 +478,9 @@ précondition tient déjà. Tranché par Jonathan (Q8) : le modèle propose, la 
     ensuite, par un geste tracé (§6.4) ;
   - le bot montre la carte et propose les mêmes boutons que pour une levée aujourd'hui.
 - **L'option par VM « levée humaine après restore »** vit dans la ligne des modes d'autonomie :
-  `autonomy.lift_human: [<motifs>]` dans `glorfindel-config.yaml`. Les noms se résolvent comme
-  `autonomy.assets` : `fnmatchcase` en minuscules, et deux entrées en désaccord donnent la plus
+  `assets.lift_human: [<motifs>]` dans `glorfindel-config.yaml` (l'ancien format, `autonomy.lift_human`, est
+  lu aussi : la section s'appelle `assets:` depuis PRI2a). Les noms se résolvent comme
+  `assets.list` : `fnmatchcase` en minuscules, et deux entrées en désaccord donnent la plus
   prudente. Le sélecteur de la console l'écrit. C'est une garde : elle ne fait que retenir.
 
 **Hors de cette règle** : une levée **sans restore**, prouvée sans restore. C'est le cas d'un faux
@@ -398,30 +500,41 @@ lecture de REC1b) dont la ressource est la VM ou une de ses ressources enfants, 
 de ses cartes réseau, une règle d'un NSG qui la gouverne, ou une identité qu'elle porte. Et dont
 l'opération est dans la table ci-dessous. Il compte **quel que soit son statut**, comme REC1b compte
 une Run Command : un essai qui a échoué dit qu'un principal a tenté, et ses droits sont alors lus.
-Seul un **refus de la plateforme** (`Conflict`, `OperationNotAllowed`, la lecture de REC1b) ne compte
-pas : il n'a rien atteint.
+Seul un **refus de la plateforme** ne compte pas : il n'a rien atteint. C'est la lecture de REC1b, et
+elle seule : un événement `Failed`, son statut HTTP `Conflict` **et son code d'erreur
+`OperationNotAllowed`** (mesuré le 09/11 sur une Run Command envoyée à une VM désallouée).
+
+**Décidé par Jonathan le 02/12** (la question de LEV2b) : le refus d'une demande d'accès au disque
+(`beginGetAccess`), mesuré au banc le 12/11 sous le statut `Conflict` **et le code `Conflict`** (un
+disque attaché à une VM qui tourne), **compte** comme un geste. Un principal a tenté de lire le disque :
+ses droits sont lus, et la levée n'est retenue que s'il les garde. Seul le code `OperationNotAllowed`
+reste écarté. Écartée : traiter ce refus comme un refus de la plateforme.
 
 | Opération (ARM) | La ressource de l'événement | Pourquoi c'est une porte |
 |---|---|---|
-| `Microsoft.Compute/virtualMachines/runCommand/action` | la VM | du code dans l'invité, en root (Run Command v1) |
-| `Microsoft.Compute/virtualMachines/runCommands/write`, `/delete` | **enfant** : `<vm>/runCommands/<nom>` | idem, Run Command managé (v2), rejoué au démarrage |
-| `Microsoft.Compute/virtualMachines/extensions/write`, `/delete` | **enfant** : `<vm>/extensions/<nom>` | une extension : Custom Script, **VMAccess** (un mot de passe ou une clé SSH remis), `AADSSHLoginForLinux` et `AADLoginForWindows` (un accès ouvert par Entra), le gestionnaire de Run Command (`RunCommandLinux`, `RunCommandHandler*` : du code root), tout agent. **Toute écriture d'extension par un tiers compte, quel que soit son type.** La liste blanche de `_replayable_scripts` (`_REPLAY_SAFE_EXTENSIONS`, `glorfindel/providers/azure/restore.py:365-397`) ne sert qu'au rejeu de REC1b, jamais ici : elle contient justement le gestionnaire de Run Command et les connexions AAD. Une politique `DeployIfNotExists` qui pose un agent passe par `lift.expected_callers`, opération par opération (§4.2). L'écriture d'extension qui accompagne une Run Command v1 de Glorfindel ou d'un principal qui restaure (hypothèse H7) est excusée **comme une partie de cette Run Command** : même appelant, même moment, jamais par son type |
-| `Microsoft.Compute/virtualMachines/write` | la VM | le profil d'OS, `userData`, `customData`, une identité attachée, un disque attaché |
-| `Microsoft.Compute/virtualMachines/attachDetachDataDisks/action`, `…/reimage/action`, `…/redeploy/action` | la VM | un disque ou un état remplacé hors du restore |
-| `Microsoft.Compute/disks/write`, `…/beginGetAccess/action` | chaque disque de la VM (et de `disks_at_isolation`, §8) | un disque de la VM écrit, ou exporté par un SAS |
+| `Microsoft.Compute/virtualMachines/runCommand/action` | la VM | du code dans l'invité, en root (Run Command v1). **Mesuré (H7, 12/11)** : elle n'écrit aucune extension, ni sous le même appelant ni au même moment |
+| `Microsoft.Compute/virtualMachines/runCommands/write`, `/delete` | **enfant** : `<vm>/runCommands/<nom>` (mesuré, H7) | idem, Run Command managé (v2), rejoué au démarrage |
+| `Microsoft.Compute/virtualMachines/extensions/write`, `/delete` | **enfant** : `<vm>/extensions/<nom>` | une extension : Custom Script, **VMAccess** (un mot de passe ou une clé SSH remis), `AADSSHLoginForLinux` et `AADLoginForWindows` (un accès ouvert par Entra), le gestionnaire de Run Command (`RunCommandLinux`, `RunCommandHandler*` : du code root), tout agent. **Toute écriture d'extension par un tiers compte, quel que soit son type.** La liste blanche de `_replayable_scripts` (`_REPLAY_SAFE_EXTENSIONS`, `glorfindel/providers/azure/restore.py:365-397`) ne sert qu'au rejeu de REC1b, jamais ici : elle contient justement le gestionnaire de Run Command et les connexions AAD. Une politique `DeployIfNotExists` qui pose un agent passe par `lift.expected_callers`, opération par opération (§4.2). Mesuré (H7, 12/11) : l'extension s'écrit comme enfant de la VM, et une Run Command v1 n'en écrit aucune ; il n'y a donc rien à excuser « comme une partie d'une Run Command » |
+| `Microsoft.Compute/virtualMachines/write` | la VM | le profil d'OS, `userData`, `customData`, une identité attachée, un disque attaché. **Mesuré (H7, 12/11)** : l'identité attachée et le disque attaché n'apparaissent pas sous `userAssignedIdentities/assign/action` ni sous `attachDetachDataDisks/action` ; l'hypothèse, non lue, est qu'ils s'écrivent ici. Cette ligne les prend : toute écriture de la VM compte |
+| `Microsoft.Compute/virtualMachines/attachDetachDataDisks/action`, `…/reimage/action`, `…/redeploy/action` | la VM | un disque ou un état remplacé hors du restore. `attachDetachDataDisks/action` n'a pas été lue le 12/11 (H7) : elle reste dans la table, `virtualMachines/write` prend le disque attaché |
+| `Microsoft.Compute/disks/write`, `…/beginGetAccess/action` | chaque disque de la VM (et de `disks_at_isolation`, §8) | un disque de la VM écrit, ou exporté par un SAS. Un `beginGetAccess` refusé sous le code `Conflict` compte (décision du 02/12, ci-dessus) |
 | `Microsoft.SerialConsole/serialPorts/connect/action` | **enfant** : `<vm>/providers/Microsoft.SerialConsole/serialPorts/<n>` (hypothèse, H6) | une console interactive sur la VM |
 | `Microsoft.Network/networkInterfaces/write` | chaque carte de la VM | une carte changée : une adresse, une IP publique, un autre NSG |
 | `Microsoft.Network/publicIPAddresses/join/action` | l'IP publique, ou la carte (hypothèse, H7) | une IP publique posée sur la carte |
 | `Microsoft.Network/networkSecurityGroups/securityRules/write`, `…/networkSecurityGroups/write` | **enfant** : la règle `<nsg>/securityRules/<nom>`, ou le NSG | un port ouvert devant la VM. **Sur un NSG partagé**, seule une règle qui couvre la VM compte : sa destination (entrante) ou sa source (sortante) contient une adresse de la VM, ou `*`, `VirtualNetwork`, un préfixe qui la contient, une ASG d'une de ses cartes. Une règle visant une autre VM d'un NSG partagé n'est pas un geste sur celle-ci |
 | `Microsoft.Network/networkSecurityGroups/securityRules/delete` (Q16) | **enfant** : la règle `<nsg>/securityRules/<nom>` | une règle retirée : un refus retiré rouvre un port. Sur un NSG qui gouverne la VM seule, il compte toujours. **Sur un NSG partagé**, il ne compte pas seulement si la liste des règles relevée à l'isolement (`nsg_rules_at_isolation`) montre que la règle supprimée ne couvrait pas la VM ; sans cette liste (une isolation d'avant LEV2, ou par le NSG de quarantaine), ou la règle absente de la liste, il compte |
 | `Microsoft.Network/virtualNetworks/subnets/write` (Q16) | le sous-réseau d'une carte de la VM | un NSG ou une table de routes détachés ou changés : il compte toujours |
-| `Microsoft.ManagedIdentity/userAssignedIdentities/assign/action` | l'identité | une identité donnée à la VM |
-| `Microsoft.Resources/tags/write`, `Microsoft.Resources/subscriptions/resourceGroups/write` (et les tags par `virtualMachines/write`) | la VM, ou son groupe | les tags d'inscription et de zone changés (`eregion-target`, `eregion-zone`) : la zone d'une VM décide si un exercice peut lever sans probation (§5.1) |
+| `Microsoft.ManagedIdentity/userAssignedIdentities/assign/action` | l'identité | une identité donnée à la VM. Non lue le 12/11 sous ce nom (H7) : elle reste dans la table, `virtualMachines/write` prend l'identité attachée |
+| `Microsoft.Resources/tags/write`, `Microsoft.Resources/subscriptions/resourceGroups/write` (et les tags par `virtualMachines/write`) | la VM, ou son groupe. **Mesuré (H7, 12/11)** : les tags posés par l'API des tags s'écrivent comme enfant de la VM (`<vm>/providers/Microsoft.Resources/tags/default`) | les tags d'inscription et de zone changés (`eregion-target`, `eregion-zone`) : la zone d'une VM décide si un exercice peut lever sans probation (§5.1) |
 
 **La lecture, ressource par ressource.** REC1b lit avec `resourceUri eq '<vm>'`. Une ressource enfant
 (une extension, une Run Command managée, une règle de NSG, la console série) a son propre
-`resourceUri`, et ce filtre ne la rend pas (hypothèse H9, à mesurer avant LEV3 : que le filtre soit
-exact, ou qu'il rende les enfants). La lecture de LEV2 est donc :
+`resourceUri`. **Mesuré (H9, 12/11)** : le filtre n'est pas exact, la lecture de la VM rend aussi ses
+enfants (extensions, `providers/tags`, Run Command managées) et celle du NSG rend ses règles ; une
+lecture exacte tient en une page, celle du groupe en deux, loin de la borne de 20. Sous l'identité
+d'Imladris, la lecture du groupe a rendu un HTTP 500 `MultipleErrorsOccurred` : une lecture en échec,
+donc illisible, jamais vide. La lecture de LEV2 reste la même, et un événement lu deux fois compte une
+fois (`eventDataId`) :
 - **une lecture exacte par ressource** : la VM, chaque carte, chaque disque, chaque NSG qui la
   gouverne, et l'identité qu'elle porte ;
 - **une lecture du groupe de la VM** (`resourceGroupName eq '<rg>'`), filtrée par le code sur les
@@ -431,8 +544,11 @@ exact, ou qu'il rende les enfants). La lecture de LEV2 est donc :
   **illisibles** (cas 5). La lecture d'un groupe chargé peut dépasser la borne : c'est une retenue,
   dite, et la borne se mesure au banc (H9) ;
 - **une opération dont l'événement ne nomme pas la ressource attendue** (H7) se cherche par la lecture
-  du groupe ; si aucune lecture ne la rend au banc, elle sort de la table et devient un vecteur dans
-  l'invité.
+  du groupe. Mesuré le 12/11 : `userAssignedIdentities/assign/action` et
+  `attachDetachDataDisks/action` ne sont rendues par aucune lecture sous ces noms. Elles restent dans la
+  table (un nom de plus ne coûte rien), et `virtualMachines/write`, qui compte toujours, prend l'identité
+  et le disque attachés, si l'hypothèse tient ; sinon, ils sont un vecteur que le plan de contrôle ne voit
+  pas, et la probation le couvre (§4.7).
 
 **Hors de la table**, et donc pas des gestes : la lecture, le démarrage, l'arrêt, la désallocation
 (ils ne posent rien dans la VM), et les sauvegardes. La liste est fermée et vit dans l'adaptateur : une
@@ -444,8 +560,8 @@ Un **tiers**, c'est tout appelant (`caller`, `claims.appid`, `claims.oid`, compa
 compare) qui n'est pas l'un de ceux-ci, **pour ce geste-là**. Aucun appelant n'est excusé pour
 tout : chacun ne l'est que pour ses propres opérations, sur ses propres cibles, dans sa fenêtre. C'est
 la règle d'AL1 et de SID1 (`glorfindel/providers/azure/activity.py`, son en-tête), reprise telle
-quelle. L'écriture d'extension qui accompagne une Run Command v1 de Glorfindel ou d'un principal qui
-restaure est excusée comme une partie de cette Run Command, jamais par son type (§4.1, hypothèse H7).
+quelle. Une Run Command v1 n'écrit aucune extension (mesuré, H7, 12/11) : une extension n'est jamais
+excusée comme une partie d'une Run Command.
 
 | Appelant | Comment il est connu | Quand il n'est pas un tiers |
 |---|---|---|
@@ -498,9 +614,10 @@ dans Graph (décidé par Jonathan, Q11) : le module Graph reste en `GET` seul
 1. **Les attributions qui touchent la VM**, lues **à chaque portée où un geste du §4.1 se fait** : la VM,
    chaque carte, chaque disque, chaque NSG qui la gouverne (souvent dans un autre groupe), l'identité
    qu'elle porte. `GET {portée}/providers/Microsoft.Authorization/roleAssignments`. Une liste à une
-   portée rend aussi celles des portées au-dessus, le groupe et l'abonnement (hypothèse H1 : lu par le
-   Reader du groupe, à mesurer). Une portée qu'Imladris ne lit pas (le NSG d'un autre groupe, sans Reader)
-   est **illisible**.
+   portée rend aussi celles des portées au-dessus, le groupe et l'abonnement (**H1, mesurée le 12/11,
+   tient** : sur la carte, les disques, le NSG et le sous-réseau, chaque lecture a rendu les attributions
+   héritées, 14 sur 14). Une portée qu'Imladris ne lit pas (le NSG d'un autre groupe, sans Reader) est
+   **illisible**.
 2. **Leurs définitions** : `GET …/roleDefinitions/{id}`. Une attribution donne la porte si sa
    définition tient, **à la portée de l'attribution** :
    - une des opérations du §4.1 ;
@@ -524,8 +641,8 @@ dans Graph (décidé par Jonathan, Q11) : le module Graph reste en `GET` seul
 (décidé par Jonathan, Q11) :
 - **un droit qui passe par un groupe**, caché ou non : une attribution à un groupe qui donnerait la
   porte, dont Imladris ne lit pas les membres ;
-- **une éligibilité PIM**, à un rôle (`roleEligibilityScheduleInstances`, hypothèse H2 : lisible sous
-  `*/read`) ou **à un groupe** (PIM pour les groupes, dans Entra, qu'Imladris ne lit pas) ;
+- **une éligibilité PIM**, à un rôle (`roleEligibilityScheduleInstances`) ou **à un groupe** (PIM pour
+  les groupes, dans Entra, qu'Imladris ne lit pas) ;
 - **la propriété d'un groupe** qui porte la porte : le propriétaire s'y ajoute quand il veut. Elle se
   lit dans Graph : illisible ;
 - **un groupe d'administration** : une attribution au-dessus de l'abonnement, que BNC1 dit déjà ne
@@ -536,6 +653,16 @@ dans Graph (décidé par Jonathan, Q11) : le module Graph reste en `GET` seul
   lus **absents** que lorsque **toutes** les portées du point 1 ont été relues entièrement sans aucune
   attribution à ce `principalId`, directe ou orpheline : restauré, il ne retrouverait rien. La carte le
   dit : « principal supprimé, restaurable ; supprimer ses attributions orphelines ferme la porte ».
+
+**Un tenant sans PIM** (H2, mesurée le 12/11 ; **décidé par Jonathan le 02/12**). La lecture des
+éligibilités à un rôle (`roleEligibilityScheduleInstances`, sous `*/read`) a rendu, à chaque portée du
+banc, un **HTTP 400 `AadPremiumLicenseRequired`** : le tenant n'a pas la licence Entra ID P2, et sans
+elle aucune éligibilité PIM ne peut exister. Ce 400, **sur ce code exact seulement** et sur la première
+page de la lecture, vaut « **aucune éligibilité possible** » : une liste vide, lue entière, et la carte
+et le journal disent « pas de licence PIM ». Tout autre 400, un 403, un 500, ou ce code sur une page
+suivante reste **illisible** et retient la levée. C'est la lecture que fait déjà l'inscription (IDI1p,
+`eregion_core/inscription.py`, `NO_PIM_LICENSE`). Écartée : lire ce 400 comme « droits illisibles », qui
+aurait retenu toute levée dans un tenant sans P2, le banc compris.
 
 **Hors de portée, et dit** : `Microsoft.Authorization/elevateAccess/action`, l'élévation d'un
 administrateur général d'Entra au rôle User Access Administrator sur tout le tenant. Elle ne s'attribue
@@ -1252,18 +1379,18 @@ Le replay privé (10/11) est suivi pour les quatre scénarios et les deux modes.
 
 | # | Hypothèse | Comment la mesurer | Si elle tombe |
 |---|---|---|---|
-| H1 | Le Reader du groupe lit les attributions héritées de l'abonnement (`roleAssignments` à la portée de la VM) | un `GET` sous l'identité d'Imladris, au banc | l'abonnement devient une portée illisible : retenue quand un tiers a agi |
-| H2 | Les éligibilités PIM à un rôle se lisent sous `*/read` | idem, `roleEligibilityScheduleInstances` | illisibles : retenue |
+| H1 | Le Reader du groupe lit les attributions héritées de l'abonnement (`roleAssignments` à la portée de la VM) | un `GET` sous l'identité d'Imladris, au banc | l'abonnement devient une portée illisible : retenue quand un tiers a agi. **Mesurée le 12/11, elle tient** : 19 attributions lues, dont 14 d'une autre portée ; sur la carte, les disques, le NSG et le sous-réseau, 14 sur 14 (l'abonnement et le groupe ne sont pas distingués) |
+| H2 | Les éligibilités PIM à un rôle se lisent sous `*/read` | idem, `roleEligibilityScheduleInstances` | illisibles : retenue. **Mesurée le 12/11, tombée dans sa forme** : ni lue ni 403, un HTTP 400 `AadPremiumLicenseRequired` à chaque portée (le tenant du banc n'a pas PIM). Décidé par Jonathan le 02/12 : ce 400 exact vaut « aucune éligibilité possible », dit « pas de licence PIM » ; tout autre échec reste illisible (§4.4) |
 | H3 | Un changement d'attribution s'applique en 10 min au plus | retirer une attribution au banc, essayer l'opération toutes les minutes | ajuster `lift.settle_s` |
 | H4 | Azure Backup (son appId public, déjà lu par AL2) est l'appelant des écritures de la VM et de ses disques d'un « Replace disks » | le journal du restore du banc (`make bench-report`) | l'exclure par la forme réelle de ses lignes |
 | H5 | Les disques d'origine restent dans le groupe, non attachés, sous leur nom | le restore du banc | les nommer par ce que le job rapporte |
 | H6 | La console série et Bastion : leurs opérations au journal d'activité, et leur ressource | une connexion au banc | la table du §4.1 change |
-| H7 | Le journal d'activité porte chaque opération du §4.1 sous la ressource que la table nomme ; et une Run Command v1 y écrit aussi, ou non, une extension (`RunCommandLinux`), sous le même appelant et au même moment | une écriture de chaque sorte au banc, puis la lecture (LEV2, avant LEV3) | la table change ; une opération jamais rendue est un vecteur dans l'invité |
+| H7 | Le journal d'activité porte chaque opération du §4.1 sous la ressource que la table nomme ; et une Run Command v1 y écrit aussi, ou non, une extension (`RunCommandLinux`), sous le même appelant et au même moment | une écriture de chaque sorte au banc, puis la lecture (LEV2, avant LEV3) | la table change ; une opération jamais rendue est un vecteur dans l'invité. **Mesurée le 12/11, trois écarts** : la Run Command v1 n'écrit aucune extension ; Run Command managées, extensions et tags posés par l'API s'écrivent comme enfants de la VM ; `userAssignedIdentities/assign/action` et `attachDetachDataDisks/action` n'apparaissent pas sous ces noms (hypothèse non lue : sous `virtualMachines/write`). La table le dit (§4.1) |
 | H8 | Gondolin n'a ni IP publique ni allow depuis Internet sur un port d'administration | le NSG du banc | la règle des ports se pose au banc, et se mesure. **Tombée le 12/11** : la carte de gondolin porte l'IP publique du banc (`pip-celebrimbor-gondolin`, `infra/terraform/network.tf`), le NSG du sous-réseau admet SSH de toute source (`allow-ssh`, priorité 1000), et un vrai brute force SSH venu d'Internet y a été bloqué seul (11:18 UTC). La levée en probation trouvera donc un port d'administration exposé au banc : sa règle s'y pose et s'y mesure |
-| H9 | `resourceUri eq '<vm>'` est exact et ne rend pas les ressources enfants ; la lecture du groupe tient dans la borne de pages | les mêmes écritures, lues des deux façons (LEV2, avant LEV3) | la lecture d'enfants change ; une borne trop courte retient trop |
+| H9 | `resourceUri eq '<vm>'` est exact et ne rend pas les ressources enfants ; la lecture du groupe tient dans la borne de pages | les mêmes écritures, lues des deux façons (LEV2, avant LEV3) | la lecture d'enfants change ; une borne trop courte retient trop. **Mesurée le 12/11, tombée** : le filtre rend aussi les enfants (la VM ses extensions, ses tags, ses Run Command managées ; le NSG ses règles) ; 1 page par lecture exacte, 2 pour le groupe ; sous l'identité d'Imladris, la lecture du groupe a rendu un HTTP 500 `MultipleErrorsOccurred` : illisible, jamais vide. La lecture ne change pas, un événement lu deux fois compte une fois |
 | H10 | Combien de levées la lecture illisible d'un groupe retient | les levées du banc et du jumeau, comptées (LEV7) | trop : la lecture d'appartenance par l'identité Graph de la 0.6.2 (Q11) |
 | H11 | Un principal supprimé reste restaurable 30 jours, avec ses attributions orphelines qui reprennent effet | la documentation, puis un principal de test supprimé et restauré au banc | ses droits restent illisibles de toute façon : le texte de la carte change |
-| H12 | La latence de la lecture REST du journal d'activité (`eventtypes/management/values`) : le temps entre une opération et sa lecture | une écriture datée au banc, lue toutes les 30 s (LEV2, avant LEV3) | ajuster `lift.log_settle_s` (Q14) ; au-delà de 30 min, le dire comme une limite |
+| H12 | La latence de la lecture REST du journal d'activité (`eventtypes/management/values`) : le temps entre une opération et sa lecture | une écriture datée au banc, lue toutes les 30 s (LEV2, avant LEV3) | ajuster `lift.log_settle_s` (Q14) ; au-delà de 30 min, le dire comme une limite. **Mesurée le 12/11** : la première lecture de 62 à 143 s après le geste ; `submissionTimestamp − eventTimestamp` de 39 à 538 s. Les 15 min par défaut la couvrent : `lift.log_settle_s` reste à 900 s |
 
 ---
 

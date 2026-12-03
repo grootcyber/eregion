@@ -1788,8 +1788,8 @@ MUTANTS += [
 # measured by the two-host sequences frozen in test_invariant_regressions.py (TESTS below).
 MUTANTS += [
     ("M1040", "the release follows the state's 'none' over a tag naming the NSG: the NIC left bare (I8S)",
-     REL, '                        if original is None and "original_nsg_id" in p:\n',
-     "                        if False:\n"),
+     REL, '            return original if original is not None else self._tag_over_none(p, p["nic_id"])\n',
+     "            return original\n"),        # moved into _planned_origin by LEV3 (tour 3)
     ("M1041", "the release's sweep follows the state's 'none' for a NIC in a quarantine its placement doesn't "
               "name (host 2's, another group): left bare (I8S)", REL,
      "                    elif original is None:\n                        original = self._tag_over_none(q, t0[\"nic_id\"])\n",
@@ -2054,7 +2054,7 @@ MUTANTS += [
     ("M883", "the orphan's card doesn't say why its rule was kept (A3, first review)", ORP,
      "            reason += f\" Kept: {o.get('kept') or 'not removable'}.\"", "            pass"),
     ("M884", "a release held by an extension: the card blames the last Run Command (A3, first review)",
-     "glorfindel/agent.py", "        if vectors:\n", "        if False:\n"),
+     "glorfindel/release_precondition.py", "        if vectors:\n", "        if False:\n"),   # moved by LEV3
     ("M885", "Guest Configuration allowed at the restore: a policy's script comes back (A3, first review)", RST,
      "        (\"microsoft.compute\", \"bginfo\"),\n",
      "        (\"microsoft.compute\", \"bginfo\"),\n"
@@ -2686,7 +2686,8 @@ MUTANTS += [
      "        clean[part] = {k: given[k] for k in fields[part] if k in given}\n", "        clean[part] = dict(given)\n"),
     ("M1217", "a run id that is a path admitted: the debug file written outside runs/ (SEC3, V-05)", SO,
      "    if run_id not in (None, \"\") and not (", "    if False and not ("),
-    ("M1218", "a recovery_complete of unknown origin releases alone (SEC3, V-05)", "glorfindel/agent.py",
+    ("M1218", "a recovery_complete of unknown origin releases alone (SEC3, V-05)",
+     "glorfindel/release_precondition.py",                                                  # moved by LEV3
      "    if signal.get(\"event\") == \"recovery_complete\" and not vouched(signal):\n", "    if False:\n"),
     ("M1219", "`glorfindel respond` vouches for a recovery_complete of any file, runs/ included (SEC3, V-05)",
      GCLI, "    trusted = signal_origin.in_recovery_dir(signals_file)\n", "    trusted = True\n"),
@@ -8833,7 +8834,8 @@ TESTS.update({f"M{n}": "tests/unit/test_injector_channels.py" for n in range(321
 MUTANTS += [
     ("M3214", "a restore refused Run Command on a VM outside the list: the refusal not flagged (SEC17)", RST,
      "            refused = not command_ran and _is_iam_error(str(e))\n", "            refused = False\n"),   # re-anchored (review)
-    ("M3215", "the card of a restored VM outside the list says not why its last command stayed (SEC17)", AGT,
+    ("M3215", "the card of a restored VM outside the list says not why its last command stayed (SEC17)",
+     "glorfindel/release_precondition.py",                                                  # moved by LEV3
      '        if neutralized is False and (signal.get("raw_signal") or {}).get("run_command_refused") is True:\n',
      "        if False:\n"),
     ("M3216", "Run Command back in the Restore role, on whole groups (SEC17)", "infra/identities/glorfindel-restore.json",

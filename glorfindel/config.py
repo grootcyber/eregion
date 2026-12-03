@@ -442,6 +442,8 @@ class AutonomyConfig:
     default: str = "human_only"
     assets: list[AutonomyRule] = field(default_factory=list)
     allow_destructive: list[str] = field(default_factory=list)
+    # LEV3 (#690): the VMs whose lift after a restore is a human's (glorfindel/config_lift.py) — a guard.
+    lift_human: list[str] = field(default_factory=list)
     # How the file says it, not what it says: two configs that differ only by them are the same (compare=False).
     form: str = field(default="", compare=False)
     notes: list[str] = field(default_factory=list, compare=False)
@@ -680,6 +682,8 @@ class GlorfindelConfig:
     # SEC-A3b (#1391): the sources of proof declared (glorfindel/config_corroboration.py) — none: every line
     # that needs a proof is a card.
     corroboration: object = None
+    # LEV3 (#690): the lift after a restore (glorfindel/config_lift.py).
+    lift: object = None
 
     def monitoring_backend(self, name: str) -> MonitoringBackendConfig | None:
         return next((b for b in self.monitoring_backends if b.name == name), None)
@@ -791,6 +795,7 @@ _SECTIONS = {
     "autonomy": "table", "assets": "table", "isolation": "table", "never_block": "list",
     "expected_sudo": "table", "memory": "table", "networks": "table", "network_zones": "table",
     "corroboration": "table",       # SEC-A3b: the sources of proof (glorfindel/config_corroboration.py)
+    "lift": "table",                # LEV3: the lift after a restore (glorfindel/config_lift.py)
 }
 _MONITORING_KEYS = ("name", "type", "workspace_id", "endpoint", "discovery")
 _DISCOVERY_KEYS = ("enabled", "interval_s")
@@ -800,9 +805,9 @@ _EXCEPTION_KEYS = ("asset_pattern", "exclude_all", "exclude_rules", "reason")
 REASON_MAX = 200
 # The former format (read until the 1.0, PRI2a) and `assets:` (glorfindel/config_assets.py) — the push to
 # Imladris holds its own lists equal to these (tests/unit/test_glorfindel_host.py).
-_AUTONOMY_KEYS = ("default", "assets", "allow_destructive")
+_AUTONOMY_KEYS = ("default", "assets", "allow_destructive", "lift_human")
 _AUTONOMY_ASSET_KEYS = ("match", "mode", "critical")
-_ASSETS_KEYS = ("default_mode", "allow_destructive", "list")
+_ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "list")
 _ASSETS_ENTRY_KEYS = ("match", "mode", "priority", "reason")
 _ISOLATION_KEYS = ("quarantine_nsg", "quarantine_rg", "forensic_sources", "forensic_ports")
 _EXPECTED_SUDO_KEYS = ("admins", "sensitive_commands", "origin_proof")
@@ -1050,6 +1055,8 @@ def _parse_config(data: dict) -> GlorfindelConfig:
     # SEC-A3b: the sources of proof, read as strictly as the rest.
     from glorfindel.config_corroboration import check_corroboration
     corroboration = check_corroboration(sections["corroboration"], check)
+    from glorfindel.config_lift import check_lift
+    lift = check_lift(sections["lift"], check)
 
     if check.problems:
         n = len(check.problems)
@@ -1073,6 +1080,7 @@ def _parse_config(data: dict) -> GlorfindelConfig:
         expected_origins=expected_origins,
         expected_names=expected_names,
         corroboration=corroboration,
+        lift=lift,
     )
 
 

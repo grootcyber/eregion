@@ -187,8 +187,18 @@ glorfindel pending --watch                   # alerting temps réel
 # TUI :       x:release  u:unblock  v:reset  r:restore (demande le moment, pré-rempli ; Entrée :
 #             les points d'avant, y : --before ; le refus reste à l'écran — SEC4c)
 #
-glorfindel release <resource_id> --yes       # lever isolation NSG (post-restore, VM de retour)
+glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le restore lu ici, la règle de la levée —
+                                             # un restore lu ou illisible : en probation (un état seul, LEV4 la règle
+                                             # des ports) ; un exercice prouvé ou aucun restore : sans probation
 glorfindel door <vm> [--days 7] [--json]     # LEV2 : qui a agi sur la VM, et ses droits — lecture seule, rien n'est écrit
+glorfindel lift-hold set <vm> [--why …] --yes   # LEV3 : retenir la levée après restore (la watch ne lève pas)
+glorfindel lift-hold clear <vm> [--yes]      # LEV3 : un geste humain, tracé (le nom de la VM tapé) ; la watch
+                                             # ne retire jamais une retenue, le bot non plus, aucune expiration
+glorfindel lift-hold list [--json]           # LEV3 : les retenues, qui les a posées
+# glorfindel restore … --wait : attend le job et dit ce qu'il a vu ; ne lève plus (LEV3, Q5) : la levée est celle
+#   de la watch qui tient l'isolement, après lift.log_settle_s (15 min). glorfindel-config.yaml : assets.lift_human
+#   (les VM dont la levée après restore est toujours humaine) et la section lift: (log_settle_s, settle_s,
+#   lookback_days, expected_callers : un appelant attendu par opération, jamais pour une Run Command ni beginGetAccess)
 glorfindel unblock <ip> <resource_id> --yes  # supprimer une règle block IP
 glorfindel isolate <groupe>/<nom> --yes      # CMD1 : contenir de sa main — approuver une carte tenue quand la
                                              # console est fermée (le poste, Termius : MOB1), ou sans carte
@@ -648,7 +658,8 @@ HOST_SSH_FINGERPRINT=SHA256:…       # V-32 : l'empreinte de la clé d'hôte d'
                                     # (infra/glorfindel-host/README.md, « SSH ») ; HOST_KNOWN_HOSTS : son fichier (~/.eregion/h0_known_hosts)
 ORO_SSH_FINGERPRINT=SHA256:…        # V-32 (SEC14) : celle d'Orodruin, lue sur la VM par Azure (make orodruin-fingerprint) ; exigée par
                                     # toute commande vers Orodruin, jamais accept-new ; ORO_KNOWN_HOSTS : ~/.eregion/orodruin_known_hosts
-GLORFINDEL_KEEP_ISOLATED=1          # mode forensique
+GLORFINDEL_KEEP_ISOLATED=1          # restore --keep-isolated (LEV3) : une retenue de la levée pour la watch de cet hôte,
+                                    # quand elle tient l'isolement ; sinon rien d'écrit ici (la poser sur la console d'Imladris)
 GLORFINDEL_ISOLATION_TTL_H=4        # TTL isolation (défaut 4h) : au-delà, une carte ttl_exceeded — jamais de levée automatique ;
                                     # 0 : toutes escaladées tout de suite (comme check-ttl --ttl 0, l'option prime) ; négatif ou illisible :
                                     # check-ttl refuse (code 1, rien d'escaladé), la watch le dit au démarrage et garde 4 h (TTL1)
@@ -656,7 +667,16 @@ GLORFINDEL_RECOVERY_INTERVAL_S=60   # REC1 : la watch relit sur Azure la reprise
                                     # GLORFINDEL_RECOVERY_GRACE_S=300 (un job fini depuis moins attend), _START_WAIT_S=600
                                     # (VM arrêtée au-delà : une carte)
 GLORFINDEL_DOOR_FACTS_INTERVAL_S=900  # LEV2 : la watch relit qui a agi sur chaque VM isolée, et ses droits, pour la
-                                    # carte d'isolement — pour information, rien ne lève ni ne retient (0 : jamais)
+                                    # carte d'isolement — pour information (0 : jamais) ; la règle de LEV3 relit à la levée
+GLORFINDEL_INJECTOR_PRINCIPALS=oid  # LEV3 : l'identité d'Orodruin (la sortie principal_id d'infra/orodruin, dans host.env) ;
+                                    # vide : aucun exercice n'est jamais prouvé, chaque restore suit la règle d'un incident réel
+GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
+                                    # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
+GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
+GLORFINDEL_LIFT_LOOKBACK_DAYS=7     # LEV3 : la lecture de la porte part de ce temps avant le point restauré (lift.lookback_days, ≤ 90)
+GLORFINDEL_PROBATION_HOURS=24       # LEV3 : la durée écrite dans l'état de probation (un état seul jusqu'à LEV4)
+GLORFINDEL_LIFT_LOCAL_WINDOWS=1     # LEV3 : un poste de développement seulement — une fenêtre locale d'injecteur peut prouver
+                                    # un exercice ; jamais sur Imladris (seules les fenêtres tirées du canal y comptent)
 GLORFINDEL_ARM_BUDGET_PER_MIN=60    # DOS4 : les appels d'ARM par minute des lectures du dossier, son budget à lui (la
                                     # détection n'y prend jamais) ; refusé, le dossier attend dans son ordre et le dit ;
                                     # 0 : aucune lecture d'Azure du dossier ; sous une passe (7 appels) : relevé à 7, dit

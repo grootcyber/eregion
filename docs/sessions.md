@@ -474,7 +474,10 @@ fusion avec `origin/main` (jamais ce que `main` a fait depuis), et refuse si le 
   garde des nuits) ; ses compagnons, **par leur préfixe** (`tests/unit/fake_azure*`, `fake_aws*`,
   `invariant_hold*`, `invariant_watchdog*`, `hypothesis_seed*`) : un paquet ou un lien du même nom
   (`tests/unit/fake_azure/__init__.py`) masquerait le module aux imports relatifs de la machine, Python
-  préférant le paquet ; la graine que tirent les nuits d'invariants et ses tests (`hypothesis_seed.py`,
+  préférant le paquet ; et ce qu'importe la machine de la levée (LEV3, `test_invariants_lift.py`), **par
+  leur nom** : `tests/unit/test_recovery_watch.py` (le monde du restore, et la machine de REC1),
+  `test_watch_loop.py`, `test_agent_nodes.py`, `corroborated.py`, `memory_both.py` — une nuit qui touche
+  l'un d'eux reste ouverte, une question pour Jonathan ; la graine que tirent les nuits d'invariants et ses tests (`hypothesis_seed.py`,
   `tests/unit/test_hypothesis_seed.py`, SEED1 : une nuit pourrait la changer pour échapper à une graine qui
   échoue) ; un paquet des tests (tout `__init__.py` sous `tests/`) ; un module compilé, partout : `*.pyc`,
   `*.pyo`, un `__pycache__/` (un `.pyc` sans sa source, ou un `.pyc` « unchecked-hash » dans `__pycache__/`,

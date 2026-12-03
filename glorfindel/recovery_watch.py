@@ -24,19 +24,25 @@ neutralization by its own gesture and restores in place:
     absent, it holds nothing (the instance view never carries Run Command v1, measured 09/11);
     present and contrary, it holds the release.
 
-Then it builds its own `recovery_complete` — the same fields as `glorfindel restore --wait` —,
-vouched for in this process, and hands it to the graph: the release follows as on the
-workstation (autonomous in the modes that allow it, a card otherwise; the release precondition
-of agent.py unchanged: without the control plane's fact the signal says `run_command_neutralized`
-unknown, contradicted it says it false, and the release is held). A job that failed, not in place, of no named container, a
+Then the LIFT RULE (LEV3, #690; glorfindel/response/lift.py, docs/design/levee-probation.md §3): no
+verdict before the end of the job plus `lift.log_settle_s` (900 s, REC1's GRACE_S inside it); a
+detection on the VM after the restore, a lift hold, a VM marked `lift_human`, the door not proven
+closed — each a card, the quarantine kept; a proven exercise in bench or twin, or a real incident's
+restore with the door closed — the watch builds its own `recovery_complete` (the same fields as the
+workstation's), vouched for in this process, NOTES THE VERDICT BESIDE IT (here, under the job, with the
+signal's id: never in the signal, which the model reads whole) and hands it to the graph. The release
+precondition (glorfindel/release_precondition.py) reads the verdict back: absent or a hold, no
+release. The neutralization not proven (case 1) is emitted as before, the precondition holding it.
+The door's card (case 5) is read again at each pass: read closed, the watch waits `lift.settle_s`
+(600 s, §4.6) then lifts, into probation. A job that failed, not in place, of no named container, a
 point not before the incident or unreadable: one card that says why (`release_hold`, nothing to
 approve), no release. A VM that does not run once the job is done: one card, and the watch keeps
 reading — started, the release follows.
 
 Once per job (RECOVERIES_FILE, written before the signal leaves): two passes never emit twice
 nor write two cards. A job started here (`glorfindel restore` on this host, its claim held)
-is left to it, and a job ended less than GRACE_S ago waits: the process that restored releases
-itself first (`restore --wait`). A release running (`releasing_at`) is left alone.
+is left to it. A release running (`releasing_at`) is left alone. `glorfindel restore --wait` no
+longer lifts (Q5): the lift is the watch's.
 """
 from __future__ import annotations
 
@@ -47,6 +53,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from glorfindel.response.lift import HOLD, WAIT, Verdict
 from glorfindel.vm_command import group_and_name
 
 log = logging.getLogger(__name__)
@@ -143,16 +150,57 @@ def _mine(resource_id: str) -> list[dict]:
     return [e for e in escalations.pending() if str(e.get("signal_id") or "").lower().startswith(prefix)]
 
 
-def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: list[str]) -> None:
-    """One card for this job: the one before on this VM replaced (closed in the same write)."""
+def _card(resource_id: str, vm: str, job: str, kind: str, reason: str, steps: list[str],
+          escalation_type: str = "release_hold") -> None:
+    """One card for this job: the one before on this VM replaced (closed in the same write). The door's
+    card (LEV3, `lift_door_open`) holds nothing approvable: `review_door`."""
     from glorfindel import escalations, restore_plan
     esc = restore_plan.card_of(resource_id) or {}
     replaced = {e["id"]: "Replaced: the watch read the recovery on Azure again." for e in _mine(resource_id)}
     escalations.record(
         signal_id=f"{_card_id(vm, resource_id)}-{job}-{kind}"[:200], resource_id=resource_id,
-        action="review_recovery", escalation_type="release_hold", reason=reason,
+        action="review_door" if escalation_type == "lift_door_open" else "review_recovery",
+        escalation_type=escalation_type, reason=reason,
         suggested_steps=steps, replaces=replaced,
         source=str(esc.get("source") or ""), exercise_run=str(esc.get("exercise_run") or ""))
+
+
+def rejudge(signal_id: str, door_reopened: bool = False) -> None:
+    """Tour 3: a lift held at its gesture — the job's emission forgotten, so the watch judges it anew at its
+    next pass (a hold cleared, the door closed again: the rule applies). `door_reopened` (tour 4, Codex T3-6):
+    the gesture read the door open again — seen open, its wait starts over from a new reading closed. Never
+    raises."""
+    from glorfindel.response.state import _atomic_write_text
+    if not signal_id:
+        return
+    try:
+        with _LOCK:
+            data = _load()
+            changed = False
+            for rec in data.values():
+                if isinstance(rec, dict) and rec.get("signal_id") == signal_id:
+                    for k in ("emitted", "signal_id", "verdict"):
+                        rec.pop(k, None)
+                    if door_reopened:
+                        rec.update(door_open=True, door_closed_at=None)
+                    changed = True
+            if changed:
+                _atomic_write_text(RECOVERIES_FILE, json.dumps(data, sort_keys=True))
+    except (OSError, ValueError) as exc:
+        log.warning("recovery of %s not set to be judged again (%s)", signal_id, exc)
+
+
+def noted_verdict(signal_id: str) -> dict | None:
+    """The verdict the watch noted beside the recovery_complete it emitted (LEV3, §3.3): {"kind", "case",
+    "reason", …} — None when none is noted (another's signal, a file that can't be read)."""
+    if not signal_id:
+        return None
+    with _LOCK:
+        data = _load()
+    for rec in data.values():
+        if isinstance(rec, dict) and rec.get("signal_id") == signal_id and isinstance(rec.get("verdict"), dict):
+            return rec["verdict"]
+    return None
 
 
 def neutralized_by_the_control_plane(obs: dict, job_start: float, trusted: frozenset[str]):
@@ -254,6 +302,8 @@ def recovery_pass(connector, emit, now: float | None = None) -> list[dict]:
     if not vault:
         return report
     isolated = {str(i.get("resource_id") or "").rstrip("/").lower() for i in isolations}
+    from glorfindel import lift_signals
+    lift_signals.forget_others(isolated)       # LEV3: a VM no longer isolated, its detections forgotten
     for iso in isolations:
         try:
             _one(connector, emit, iso, vault, vault_rg, now, report, isolated)
@@ -280,6 +330,14 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
         return                                  # restored from here: its own process releases
     since = datetime.fromtimestamp(isolated_at, tz=timezone.utc).isoformat()
     obs = connector.observed_restore(rid, since, vault=vault, vault_rg=vault_rg)
+    if isinstance(obs, dict) and obs.get("ambiguous"):      # tour 4: a job the vault can't date — said, no lift
+        if seen(rid, "ambiguous").get("said") != "ambiguous":
+            _card(rid, vm, "ambiguous", "ambiguous", f"Restore of {vm} read on Azure: {obs['ambiguous']} — which "
+                  "job is the last can't be told: no release.", [
+                      "Read the vault's jobs of the VM.", f"If the VM is healthy: glorfindel release {group_and_name(rid)} --yes"])
+            _note(rid, "ambiguous", now, isolated, said="ambiguous")
+        report.append({"vm": vm, "job": "", "outcome": "card", "detail": obs["ambiguous"]})
+        return
     job = obs.get("job") if isinstance(obs, dict) else None
     if not job or not job.get("name"):
         return
@@ -291,10 +349,10 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
     if done.get("emitted") or done.get("said") in _TERMINAL:
         return
 
-    def card(kind: str, reason: str, steps: list[str]) -> None:
+    def card(kind: str, reason: str, steps: list[str], escalation_type: str = "release_hold") -> None:
         if done.get("said") == kind:
             return
-        _card(rid, vm, name, kind, reason, steps)
+        _card(rid, vm, name, kind, reason, steps, escalation_type)
         _note(rid, name, now, isolated, said=kind)   # after the card: refused, the next pass says it
         report.append({"vm": vm, "job": name, "outcome": "card", "detail": reason})
 
@@ -361,27 +419,73 @@ def _one(connector, emit, iso: dict, vault: str, vault_rg: str, now: float, repo
     neutralized = cp
     if cp is True and word.get("neutralized") is False:
         neutralized, cp_why = False, f"the control plane proves the neutralization, the guest says otherwise: {word.get('why') or '?'}"
-    if now - end < grace_s():
-        report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "delay after the end of the job"})
+    from glorfindel import lift_facts
+    if neutralized is not True:
+        # Case 1 (REC1b): emitted as before, the release precondition holds it and its card says why —
+        # never a verdict before the margin either (LEV3, LV1).
+        if now - end < lift_facts.log_settle_s(lift_facts.config()[0]):
+            report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "delay after the end of the job"})
+            return
+        verdict = Verdict(HOLD, 1, f"neutralization not proven: {cp_why or '?'}", "release_hold",
+                          disks=tuple(((iso.get("disks_at_isolation") or {}).get("ids")) or ()))
+        return _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
+    verdict, _read = lift_facts.judge(connector, iso, now=now, job_start=start, job_end=end, point_time=point["time"])
+    if verdict.kind == WAIT:
+        report.append({"vm": vm, "job": name, "outcome": "wait", "detail": verdict.reason})
         return
-    _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated)
+    if verdict.kind == HOLD:
+        kind = f"lift_{verdict.case}"
+        if verdict.case < 5 and done.get("door_closed_at"):
+            # Tour 3 (Codex C5): a hold read before the door hides it — its wait never counts a time the
+            # door was not read: it starts over from the next reading of the door closed.
+            _note(rid, name, now, isolated, door_closed_at=None)
+        if verdict.case == 5:
+            # Relecture 1 (Codex 11): the door seen open is remembered whatever card comes after it (a hold,
+            # lift_human): its wait (§4.6) never vanishes behind another card; open again, it starts over.
+            if not done.get("door_open") or done.get("door_closed_at"):
+                _note(rid, name, now, isolated, door_open=True, door_closed_at=None)
+            # Opus 7: the card written again when what it says changes (a new third party, a new gesture).
+            import hashlib
+            kind += "-" + hashlib.sha256(verdict.reason.encode()).hexdigest()[:8]
+        return card(kind, f"{head}, finished): {verdict.reason}", list(verdict.steps), verdict.card)
+    if done.get("door_open"):
+        # §4.6: the door read closed after it was seen open — wait lift.settle_s (ARM's propagation), then lift.
+        # Tour 4 (Codex T3-6): a new gesture of a third party during the wait starts it over, its rights
+        # read absent or not.
+        last = max((str(g.get("at") or "") for t in ((_read.get("door") or {}).get("third") or [])
+                    for g in t.get("gestures") or []), default="")
+        closed = done.get("door_closed_at")
+        if not closed or last > str(done.get("door_last_gesture") or ""):
+            _note(rid, name, now, isolated, door_closed_at=now, door_last_gesture=last)
+            closed = now
+        if now - closed < lift_facts.settle_s(lift_facts.config()[0]):
+            report.append({"vm": vm, "job": name, "outcome": "wait", "detail": "the door read closed: lift.settle_s"})
+            return
+    _emit(connector, emit, rid, vm, iso, obs, neutralized, cp_why, now, report, isolated, verdict)
 
 
 def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized, why: str, now: float,
-          report: list[dict], isolated: set[str]) -> None:
+          report: list[dict], isolated: set[str], verdict) -> None:
     """Under the VM's lock, from a fresh read: still isolated — the same isolation, no release
-    running — noted, then the signal handed on. Noted first: a crash in between loses one release
-    (the TTL card says it), never makes two."""
+    running — noted with its verdict (LEV3: beside the signal, never in it), then the signal handed
+    on. Noted first: a crash in between loses one release (the TTL card says it), never makes two."""
     from glorfindel import escalations
     from glorfindel.actions import _load_isolation_state, _vm_lock
 
     name = obs["job"]["name"]
+    signal = _signal(rid, _provider(connector), obs, neutralized, now)
+    incident = {"isolated_at": iso.get("isolated_at", ""), "job": name, "job_end": (obs.get("job") or {}).get("end", ""),
+                "job_start": (obs.get("job") or {}).get("start", ""),
+                "point": str((obs.get("point") or {}).get("time") or "")}
     try:
         with _vm_lock(vm, timeout=_LOCK_WAIT_S):
             state = _load_isolation_state(rid)
             if not state or state.get("isolated_at") != iso.get("isolated_at") or state.get("releasing_at"):
                 return                          # released, isolated again, or a release running
-            _note(rid, name, now, isolated, emitted=datetime.fromtimestamp(now, tz=timezone.utc).isoformat())
+            _note(rid, name, now, isolated, emitted=datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
+                  signal_id=signal["signal_id"], verdict={**verdict.as_dict(), "incident": incident,
+                                                          "resource_id": rid,    # tied to the VM, its isolation, its job
+                                                          "noted_at": datetime.fromtimestamp(now, tz=timezone.utc).isoformat()})
     except TimeoutError:
         return                                  # a write is running on this VM: next pass
     for e in _mine(rid):
@@ -389,8 +493,7 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
             escalations.resolve(e["id"], "The recovery is proven on Azure: recovery_complete emitted.")
         except Exception as exc:               # the card stays: said in the log, never blocks
             log.warning("recovery card %s not closed (%s)", e.get("id"), exc)
-    signal = _signal(rid, _provider(connector), obs, neutralized, now)
     emit(signal)
     report.append({"vm": vm, "job": name, "outcome": "emitted",
-                   "detail": f"recovery_complete {signal['signal_id']}"
+                   "detail": f"recovery_complete {signal['signal_id']} — verdict {verdict.kind} (case {verdict.case})"
                              + (f" — neutralization: {neutralized} ({why})" if neutralized is not True and why else "")})

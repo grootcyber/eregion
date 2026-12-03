@@ -433,8 +433,8 @@ glorfindel/
                           (docs/design/drill-banc.md §13)
   signal_origin.py      → SEC3 (#274) : ce que la watch prend de runs/*_signals.jsonl — les événements qu'un
                           injecteur émet (attack_started → la règle de la watch, detection_missed → une proposition),
-                          et d'eux les seuls champs qu'il écrit ; le reste refusé (journal, compteur), jamais décidé. Le recovery_complete : seul celui de `glorfindel restore` (ce
-                          processus, ou ~/.glorfindel/recovery_signals/) lève une isolation seul
+                          et d'eux les seuls champs qu'il écrit ; le reste refusé (journal, compteur), jamais décidé. Le recovery_complete : seul celui de la watch, son verdict noté
+                          par la règle de la levée (LEV3), lève une isolation seul
                           SEC4a : l'attack_time d'un attack_started borné (2 h en arrière, 5 min en avant), sinon refusé
   bot.py                → Discord bot — un fil par ressource (VM, NSG, groupe ; un seul pour les identités, AL1c),
                           boutons Acquitter + Commande, /pending slash command ;
@@ -699,12 +699,28 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 la watch, jamais en dry-run ; effacée quand la table ne remonte plus, seulement sous
                                 sa base et jamais quand `escalations.jsonl` est absent ; le magasin des cartes
                                 illisible ou absent, le seuil la tient (`glorfindel/threshold_hold.py`)
-  recovery_signals/           → SEC3 (V-05) : le `recovery_complete` qu'écrit `glorfindel restore --wait` pour un
-                                `glorfindel respond` plus tard — seul endroit d'où ce signal lève une isolation seul
-                                (`glorfindel/signal_origin.py`) ; plus `runs/recovery/`, que les injecteurs écrivent
+  recovery_signals/           → SEC3 (V-05) : le `recovery_complete` que `glorfindel restore --wait` écrivait pour un
+                                `glorfindel respond` plus tard (`glorfindel/signal_origin.py`) ; plus `runs/recovery/`.
+                                Depuis LEV3, aucun ne lève seul : seul un verdict noté par la watch le fait
   recoveries.json             → REC1 (#668) : ce que la watch a fait de chaque job de restauration lu sur Azure
-                                (émis, ou la carte écrite et son motif), par VM et par job : une fois par job
+                                (émis, ou la carte écrite et son motif), par VM et par job : une fois par job ;
+                                LEV3 : le verdict de la règle de la levée (`verdict` : exercice, probation ou
+                                retenue, son cas, sa raison, les disques d'origine, l'incident) et l'id du signal émis
+                                (`signal_id`), que la précondition relit ; `door_closed_at` (la porte relue fermée)
                                 (`glorfindel/recovery_watch.py`) ; les notes d'une VM qui n'est plus isolée tombent à l'écriture
+  restore_vaults.json         → LEV3 (relecture 1) : le coffre de chaque restore lancé d'ici (`glorfindel restore`,
+                                `--vault` compris), relu par une levée humaine : jamais « aucun restore » sur le
+                                seul coffre de la configuration (`glorfindel/human_lift.py`)
+  lift_holds.json             → LEV3 (#690) : les retenues de la levée après restore, par VM (qui, quand, pourquoi) ;
+                                posées par la console (hold_lift), `glorfindel lift-hold set` ou `restore
+                                --keep-isolated` ; retirées par un humain seul ; illisible : toute VM retenue
+                                (`glorfindel/lift_holds.py`)
+  lift_signals.json           → LEV3 : les détections que la watch a vues sur chaque VM isolée, leur règle et le moment
+                                de leur ligne (50 par VM) — une détection datée après la fin du restore retient la
+                                levée (cas 2) ; illisible : une détection (`glorfindel/lift_signals.py`)
+  probation/<vm>-<h8>.json    → LEV3 : la probation, un état seul jusqu'à LEV4 (0600, écrit entier) : started_at,
+                                ends_at (24 h), le verdict, l'incident, les disques d'origine ; jamais lu par
+                                l'état d'isolation ni par le message au modèle (`glorfindel/probation.py`)
   door/<vm>-<h8>.json         → LEV2 (#690) : les faits de la porte d'une VM isolée, pour information — qui a agi
                                 sur elle par le plan de contrôle, ses gestes, ses droits (tenus, absents, illisibles),
                                 lus par la watch (`glorfindel/door_facts.py`) et montrés sur la carte d'isolement ; rien
@@ -759,6 +775,9 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 sur place, les disques d'origine, des preuves. Un état sans eux se relit (d'avant LEV2).
                                 `nsg_rules_at_isolation` (Q16) : les règles de chaque NSG client que l'isolement a lues,
                                 par id de NSG ; vide sur le chemin du NSG de quarantaine
+                                `zone_at_isolation` (LEV3) : la zone de la VM (`bench`, `twin`, `production`, "" si son tag
+                                ne le dit pas), lue dans la lecture de la VM que l'isolement fait déjà ; une isolation de
+                                plus garde la plus prudente des deux ; un exercice ne lève sans probation qu'en bench ou twin
   blocks/<vm>--<h>.json       → IPs bloquées par VM (même clé). Illisible, il est mis de côté dans `blocks/aside/`
                                 avant un nouveau blocage, comme l'état d'isolation, et lever le blocage d'une adresse
                                 ne le supprime plus avec les entrées des autres (SEC-H)

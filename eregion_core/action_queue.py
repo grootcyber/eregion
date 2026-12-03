@@ -61,6 +61,9 @@ SERVICES = ("console", "bot")
 # The closed list of verbs (§2.2). Open to extension by these constants only: a verb added here,
 # and to the services allowed it, is the whole change.
 VERBS = ("isolate_vm", "block_ip", "snapshot", "release_isolation", "reset", "unblock_ip", "promote_block")
+# LEV3 (#690, Q12, Q15; docs/design/levee-probation.md §3.4): the lift hold — set by the console (« Keep in
+# quarantine »), cleared by the console alone (« Release hold »): a human's gestures. The bot asks neither.
+VERBS += ("hold_lift", "clear_lift_hold")
 SERVICE_VERBS: dict[str, frozenset[str]] = {
     "console": frozenset(VERBS),
     "bot": frozenset({"reset"}),

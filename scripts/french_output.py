@@ -275,7 +275,8 @@ SURFACES = (
       "glorfindel/approval.py", "glorfindel/client_network*.py", "glorfindel/exposed_zone.py",
       "glorfindel/lateral.py", "glorfindel/correlation.py", "glorfindel/signal_origin.py",
       "glorfindel/auditd.py", "glorfindel/relaxed.py")),
-    ("S4", "ENG1e", "the reasons agent.py writes, _build_user_message aside", ("glorfindel/agent.py",)),
+    ("S4", "ENG1e", "the reasons agent.py writes, _build_user_message aside",
+     ("glorfindel/agent.py", "glorfindel/release_precondition.py")),     # LEV3: decide's precondition, split out
     ("S5", "ENG1f", "the glorfindel CLI and the gestures",
      ("glorfindel/cli.py", "glorfindel/gestures.py", "glorfindel/restore_*.py", "glorfindel/jobs.py",
       "glorfindel/readiness.py", "glorfindel/audit.py")),

@@ -69,6 +69,8 @@ def _to_assets(data: dict, cfg) -> tuple[dict, list[str]]:
     section: dict = {"default_mode": cfg.default}
     if "allow_destructive" in (data.get("autonomy") or {}):
         section["allow_destructive"] = list(cfg.allow_destructive)
+    if "lift_human" in (data.get("autonomy") or {}):           # LEV3: a guard, carried as it is
+        section["lift_human"] = list(cfg.lift_human)
     if entries:
         section["list"] = entries
     return section, notes
@@ -100,6 +102,8 @@ def _to_autonomy(data: dict, cfg) -> tuple[dict, list[str]]:
     section: dict = {"default": cfg.default}
     if "allow_destructive" in (data.get("assets") or {}):
         section["allow_destructive"] = list(cfg.allow_destructive)
+    if "lift_human" in (data.get("assets") or {}):             # LEV3: a guard, carried as it is
+        section["lift_human"] = list(cfg.lift_human)
     if entries:
         section["assets"] = entries
     return section, notes

@@ -42,7 +42,7 @@ from datetime import datetime, timezone
 from glorfindel.providers.azure.activity import is_app_token, token_identities
 from glorfindel.providers.azure.recovery import (
     ACTIVITY_PAGES, _fold, _refused, _refused_operations, _utc)
-from glorfindel.providers.azure.door_rules import _k, _rule_fields, rule_covers
+from glorfindel.providers.azure.door_rules import _extension_type, _k, _rule_fields, door_origins, rule_covers
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 ARM = "https://management.azure.com"
@@ -93,6 +93,7 @@ DOOR_TABLE = (
      "the VM's group and its tags"),
 )
 DOOR_OPERATIONS = {op.lower(): (kinds, why) for op, kinds, why in DOOR_TABLE}
+_EXTENSION_OP = "microsoft.compute/virtualmachines/extensions/write"
 _RULE_OP = "microsoft.network/networksecuritygroups/securityrules/write"
 _RULE_DELETE = "microsoft.network/networksecuritygroups/securityrules/delete"
 _RULES = "/securityrules/"
@@ -103,6 +104,15 @@ _RESTORE_ENV = "GLORFINDEL_RESTORE_PRINCIPALS"
 
 class CutRead(RuntimeError):
     """A paged read left pages past its bound: what they hold is unknown."""
+
+
+class ArmError(RuntimeError):
+    """An answer of ARM that is no success: its HTTP status and its error code (LEV3: one exact answer,
+    the 400 of a tenant without PIM, is read as « none can exist », door_rights.py)."""
+
+    def __init__(self, status: int, code: str = "", page: int = 1):
+        super().__init__(f"HTTP {status}{' ' + code if code else ''}")
+        self.status, self.code, self.page = status, code, page
 
 
 def _group_of(resource_id: str) -> str:
@@ -153,7 +163,7 @@ class DoorMixin:
                 code = str(((r.json() or {}).get("error") or {}).get("code") or "")
             except ValueError:
                 pass
-            raise RuntimeError(f"HTTP {r.status_code}{' ' + code if code else ''}")
+            raise ArmError(r.status_code, code)
         return r.json()
 
     def _arm_paged(self, url: str, params: dict | None, bound: int = ACTIVITY_PAGES) -> tuple[list, int]:
@@ -163,7 +173,11 @@ class DoorMixin:
         for page in range(1, bound + 1):
             if not str(url).startswith(f"{ARM}/"):
                 raise RuntimeError("a next page outside Azure Resource Manager, refused")
-            body = self._arm_get(url, params)
+            try:
+                body = self._arm_get(url, params)
+            except ArmError as exc:
+                exc.page = page                # which page refused: only the first one's 400 says « no PIM »
+                raise
             value = body.get("value") if isinstance(body, dict) else None
             link = body.get("nextLink") if isinstance(body, dict) else None
             # The documented shape, or an error: a page without its list never reads « nothing ».
@@ -231,6 +245,7 @@ class DoorMixin:
                                               parts[low.index("virtualnetworks") + 1], parts[-1])
                 if nsg := getattr(getattr(s, "network_security_group", None), "id", None):
                     out["nsgs"].setdefault(nsg, None)
+        door_origins(resource_id, out, getattr(self, "_planned_origin", None))
         mine = {_k(n) for n in out["nics"]}
         for nsg_id in list(out["nsgs"]):
             try:
@@ -243,6 +258,36 @@ class DoorMixin:
             except Exception as exc:          # its rules count whole: who wrote one is still read
                 out["nsgs"][nsg_id] = {"alone": None, "rules": {}, "why": f"NSG unreadable: {str(exc)[:120]}"}
         return out
+
+    def door_excused(self, read: dict, **context) -> dict:
+        """LEV3 (§4.2): each gesture of ``read`` (``observed_actors``'s) excused for what it is, or a
+        third party's (door_excuse.py). Glorfindel's identity, as AL1 reads it: the configured ids, and
+        the claims of this connector's own token (on Imladris, its managed identity — no AZURE_CLIENT_ID
+        there, SEC11): its isolation's own writes are never a third party's for want of a name."""
+        from glorfindel.providers.azure.door_excuse import excuse_gestures
+        context.setdefault("own", self._own_identities())
+        return excuse_gestures(read, **context)
+
+    def _own_identities(self) -> set[str]:
+        """The configured ids, plus the token's (read once per connector; unreadable: said, the configured
+        ids alone — the prudent way, a write of its own then a third party's)."""
+        from glorfindel.providers.azure.activity import (
+            _TOKEN_SCOPE, _token_claims, configured_identities, token_identities)
+        ids = set(configured_identities())
+        cached = getattr(self, "_door_own_ids", None)
+        if cached is not None:
+            return ids | cached
+        token_ids: set[str] = set()
+        credential = getattr(self, "_credential", None)
+        if credential is not None and getattr(self, "_rest", None) is None:
+            try:
+                token_ids = set(token_identities(_token_claims(credential.get_token(_TOKEN_SCOPE).token)))
+            except Exception as exc:
+                import logging
+                logging.getLogger(__name__).warning("the lift's door: Glorfindel's token unreadable (%s) — its "
+                                                    "configured ids alone excuse its writes", exc)
+        self._door_own_ids = token_ids
+        return ids | token_ids
 
     # ── the gestures ─────────────────────────────────────────────────────────────
 
@@ -275,12 +320,14 @@ class DoorMixin:
             out["verdict"] = "unreadable"
             return out
         out["notes"] += [n["why"] for n in t["nsgs"].values() if n.get("why")]
+        out["unreadable"] += list(t.get("origins_unknown") or [])     # LEV3: what the lift will put back, unknown
         exact = [("vm", t["vm"])] + [("nic", n) for n in t["nics"]] + [("disk", d) for d in t["disks"]]
         exact += [("nsg", n) for n in t["nsgs"]] + [("public_ip", p) for p in t["public_ips"]]
         exact += [("identity", i) for i in t["identities"]] + [("subnet", x) for x in t["subnets"]]
         groups = sorted({_group_of(t["vm"])} | {_group_of(x) for x in [*t["nsgs"], *t["nics"], *t["subnets"]]} - {""},
                         key=str.lower)
-        out["scopes"] = [t["vm"], *t["nics"], *t["disks"], *t["nsgs"], *t["identities"], *t["subnets"]]
+        out["scopes"] = [t["vm"], *t["nics"], *t["disks"], *t["nsgs"], *t["identities"], *t["subnets"],
+                         *t["public_ips"]]               # LEV3: every resource a gesture is read on
         events: dict[str, dict] = {}
         reads = [("uri", what, rid) for what, rid in exact] + [("group", "group", g) for g in groups]
         for how, what, value in reads:
@@ -313,7 +360,10 @@ class DoorMixin:
         at = _utc(e.get("eventTimestamp"))
         g = {"at": at.isoformat() if at else "", "operation": (e.get("operationName") or {}).get("value") or op,
              "resource": e.get("resourceId") or e.get("resourceUri") or "", "kind": kind,
-             "status": str((e.get("status") or {}).get("value") or "")}
+             "status": str((e.get("status") or {}).get("value") or ""),
+             "operation_id": str(e.get("operationId") or "")[:120]}     # LEV3: the neutralization, its operation
+        if op == _EXTENSION_OP:
+            g["extension_type"] = _extension_type(e)   # LEV3, Q6: an expected caller never for an access given
         if op in (_RULE_OP, _RULE_DELETE):
             nsg = next((n for n in t["nsgs"] if rid.startswith(_k(n) + _RULES)), None)
             info = t["nsgs"].get(nsg) or {}

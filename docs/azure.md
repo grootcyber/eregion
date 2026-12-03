@@ -183,7 +183,13 @@ est annulée avant que la fin mal formée de la liste ne fasse échouer l'étape
 les exécutions ne sont pas lues en entier est dite (« check it in the portal »), les suivantes sont
 lues et coupées, puis l'étape échoue.
 
-### Les lectures de la porte (LEV2, #690)
+### Les lectures de la porte (LEV2, #690 ; à la levée, LEV3)
+
+À la levée après un restore (LEV3), la règle relit la porte avec les mêmes lectures, depuis 7 jours avant le
+point restauré (`lift.lookback_days`) jusqu'à maintenant, et ne lit les droits que des tiers (les gestes que
+l'adaptateur n'excuse pas, `door_excuse.py`). Mesuré au banc le 12/11 : le filtre exact rend aussi les
+enfants (H9 tombée ; un événement lu deux fois compte une fois), une lecture tient en une ou deux pages, la
+lecture du groupe a rendu un HTTP 500 sous l'identité d'Imladris (illisible, jamais vide).
 
 Pour chaque VM isolée, la watch lit qui a agi sur elle et ses droits (`docs/glorfindel.md`, « La
 porte, pour information »). **Rien que des `GET`, sous le Reader qu'Imladris tient déjà** : aucun droit
@@ -195,7 +201,7 @@ n'est ajouté, ni dans ARM, ni dans Graph.
 | le journal, **exact** : chaque ressource (la VM, chaque carte, chaque disque, actuel ou noté à l'isolement, chaque NSG, chaque IP publique, chaque identité, chaque sous-réseau) | `GET …/providers/Microsoft.Insights/eventtypes/management/values`, `$filter` = `eventTimestamp ge … and eventTimestamp le … and resourceUri eq '<id>'` | 20 pages, comme REC1b ; une de plus : illisible |
 | le journal, **par groupe** : celui de la VM, et celui de chaque NSG, carte ou sous-réseau qui vit ailleurs ; filtré par le code sur les enfants de la VM et des NSG (le préfixe de l'id, sans la casse) | le même, `resourceGroupName eq '<rg>'` | 20 pages ; un groupe chargé peut la dépasser (H9) : illisible, dit |
 | les attributions, à chaque portée d'un geste | `GET {portée}/providers/Microsoft.Authorization/roleAssignments` (2022-04-01) | 20 pages ; une portée refusée : illisible |
-| les éligibilités PIM, à chaque portée | `GET {portée}/providers/Microsoft.Authorization/roleEligibilityScheduleInstances?$filter=atScope()` (2020-10-01) | 20 pages ; refusées (H2 tombée) : illisible |
+| les éligibilités PIM, à chaque portée | `GET {portée}/providers/Microsoft.Authorization/roleEligibilityScheduleInstances?$filter=atScope()` (2020-10-01) | 20 pages ; un HTTP 400 `AadPremiumLicenseRequired` sur la première page (un tenant sans PIM, mesuré au banc le 12/11) : « aucune éligibilité possible », dit « no PIM license » (LEV3, décision du 02/12) ; tout autre refus : illisible |
 | la définition de chaque rôle qui touche l'acteur (le sien, celui d'un groupe) | `GET {roleDefinitionId}` | illisible : le verdict l'est |
 
 Chaque page suivante doit rester sur `management.azure.com` (SEC8), sinon la lecture est refusée.

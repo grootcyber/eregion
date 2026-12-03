@@ -51,6 +51,10 @@ def test_every_module_of_the_split_is_in_the_facade():
                  "entra_msi", "entra_tenant", "flow_blobs", "flow_access", "flow_store", "flow_records",
                  "dir_reader", "authority"):
         on_disk.discard(f"glorfindel.providers.azure.{name}")
+    # The rule of the lift after a restore, and who is excused for a gesture (LEV3): judged by the watch and a
+    # human's lift, no action of the façade.
+    on_disk.discard("glorfindel.response.lift")
+    on_disk.discard("glorfindel.providers.azure.door_excuse")
     assert on_disk == set(SPLIT)
 
 

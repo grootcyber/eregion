@@ -2002,13 +2002,23 @@ briques:
     pr: 786
     doc: docs/design/levee-probation.md
 
+  - id: g-levee-regle
+    composant: glorfindel
+    poste: g-agir
+    nom: "One rule for the lift after a restore, on every path: the watch, a human's release, the console, the queue; no verdict before the end of the job plus the activity log's margin; a proven exercise lifts alone, a real incident into probation, a third party keeping its rights holds the quarantine with a card and its plan; the verdict noted beside the signal, never in it; restore --wait no longer lifts; a hold only a human clears; LV1 and LV3 held by a machine; mutants M5946-M5960 and M9291-M9305 caught"
+    etat: main
+    release: "0.7"
+    lots: [LEV3]
+    issue: 690
+    doc: docs/design/levee-probation.md
+
   - id: g-levee-probation-code
     composant: glorfindel
     poste: g-agir
-    nom: "The lift into probation itself: the rule, the probation and its ports, the cards, the exercise as a real incident, measured on the bench"
+    nom: "The lift into probation itself: the probation and its ports, the cards, the exercise as a real incident, measured on the bench"
     etat: prevue
-    release: "0.6"
-    lots: [LEV3, LEV4, LEV5, LEV6, LEV7, LEV8]
+    release: "0.7"
+    lots: [LEV4, LEV5, LEV6, LEV7, LEV8]
     issue: 690
     doc: docs/design/levee-probation.md
 
