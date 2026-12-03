@@ -10,10 +10,14 @@ went through `mv-expand`, `mv-apply`, `parse`, `parse-kv`, `serialize` as an unk
    that is a routing key, whatever its case and form (prefixed, verbatim, several strings, glued to an option or a
    word), or that is no plain identifier, refuses the rule; a `join`'s other side and a `let` comprised;
 3. a `join`, a `lookup` is read as the measure reads it (`_joined`): kept when its other side, read, carries no
-   key (or when the kind keeps only the left rows), refused otherwise.
+   key (or when the kind keeps only the left rows), refused otherwise — the refusal says the remedy, the other side
+   projected without a key;
+4. second round: the elements of a `dynamic(…)` literal and an expression's index glued to its `)` or `]` name no
+   column, at load (`_bracketed_key`; the measure's reading, `_bracket_names`, unchanged); a query of more than one
+   tabular expression is refused — the rule poller reads every table it returns.
 
 The control plane is not read by `explain`: unchanged. Every shipped rule and the bench's five still load. No Azure
-call, no model call. Mutants M9501–M9510 (scripts/mutants/SEC-A4c.py) are measured here.
+call, no model call. Mutants M9501–M9516 (scripts/mutants/SEC-A4c.py) are measured here.
 """
 from __future__ import annotations
 
@@ -70,6 +74,19 @@ REFUSED = {
     "where, several strings": "Syslog | where ['_Resource' 'Id'] has 'x' | project _ResourceId",
     "where, another case": "Syslog | where [h'_resourceid'] has 'x' | project _ResourceId",
     "a let, prefixed": "let t = Syslog | where [h'_ResourceId'] has 'x'; t | project _ResourceId",
+    # Second round: glued to an option or a word, written as a column, or after a blank — still names.
+    "with_itemindex glued": "Syslog | mv-expand with_itemindex[h'_ResourceId'] = pack_array('x') | project _ResourceId",
+    "project-away glued": "Syslog | project-away['_ResourceId'] | project _ResourceId",
+    "an index glued to a word, a key": "Syslog | where Properties[h'_ResourceId'] has 'x' | project _ResourceId",
+    "an index after a blank, no identifier": "Syslog | extend u = tostring(Properties ['a b']) | project _ResourceId, u",
+    "an index after a blank, a key": "Syslog | extend u = tostring(Properties [h'_ResourceId']) | project _ResourceId, u",
+    "dynamic, a word before": "Syslog | extend d = mydynamic(['_ResourceId']) | project _ResourceId",
+    # Second round: more than one tabular result — the watch reads every table.
+    "two results, a parse": ("Syslog | parse SyslogMessage with * 'id=' _ResourceId ' ' *; "
+                             "Syslog | project _ResourceId"),
+    "two results, a take": "Syslog | take 1; Syslog | project _ResourceId",
+    "two results, an evaluate": "Syslog | evaluate bag_unpack(d); Syslog | project _ResourceId",
+    "two results, a print": "print ReviewMarker = 'offline';\nSyslog | project _ResourceId",
 }
 
 # The neighbour of each: the same shape, no key — loaded as before.
@@ -83,6 +100,30 @@ ACCEPTED = {
     "join leftanti": JOIN.format(kind="leftanti", right="Perf"),
     "join leftsemi": JOIN.format(kind="leftsemi", right="StorageBlobLogs | project Computer, CallerIpAddress"),
     "where, a plain name": "Syslog | where SyslogMessage has 'x' | project _ResourceId",
+    # Second round: a literal's elements, an expression's index glued to its `)` or `]` — no column's name.
+    "a dynamic literal in a where": "Syslog | where SyslogMessage in (dynamic(['10.0.0.4'])) | project _ResourceId",
+    "a dynamic literal in a let": ("let allowed = dynamic(['10.0.0.4']); "
+                                   "Syslog | where SyslogMessage in (allowed) | project _ResourceId"),
+    "a dynamic literal, a blank": "Syslog | where set_has_element(dynamic(['root user']), SyslogMessage) | project _ResourceId",
+    "a dynamic literal, spaced": "Syslog | where SyslogMessage in (dynamic( [ '10.0.0.4' ] )) | project _ResourceId",
+    "a dynamic literal, the key": "Syslog | where SyslogMessage in (dynamic(['_ResourceId'])) | project _ResourceId",
+    "a dynamic literal, several": "Syslog | where SyslogMessage in (dynamic(['10.0.0.4', 'root user'])) | project _ResourceId",
+    "a dynamic literal, prefixed": "Syslog | where SyslogMessage in (dynamic([h'root' ' user'])) | project _ResourceId",
+    "an index glued to a ), verbatim": ("Syslog | extend UserName = tostring(parse_json(SyslogMessage)[@'user-name']) "
+                                        "| project _ResourceId, UserName"),
+    "an index glued to a ), prefixed": ("Syslog | extend u = tostring(parse_json(SyslogMessage)[h'user-name']) "
+                                        "| project _ResourceId, u"),
+    "an index glued to a ), several": ("Syslog | extend u = tostring(parse_json(SyslogMessage)['user' '-name']) "
+                                       "| project _ResourceId, u"),
+    "an index glued to a ), the key": ("Syslog | extend u = tostring(parse_json(SyslogMessage)[h'_ResourceId']) "
+                                       "| project _ResourceId, u"),
+    "an index glued to a ]": "Syslog | extend u = tostring(parse_json(SyslogMessage)['a'][@'b c']) | project _ResourceId, u",
+    "statements that are no result": ("let a = 1; set query_now = datetime(2026-01-01); "
+                                      "declare query_parameters(p:string); Syslog | project _ResourceId;"),
+    "join, the other side projected": ("Syslog | join kind=inner (Heartbeat | project Computer, OSType) on Computer "
+                                       "| project _ResourceId"),
+    "lookup, the other side projected": ("Syslog | lookup (Heartbeat | project Computer, OSType) on Computer "
+                                         "| project _ResourceId"),
 }
 
 
@@ -110,6 +151,28 @@ def test_the_refusal_says_what_the_query_does():
     assert "`join` whose other side may bring a routing key" in rule_routing.refusal(REFUSED["join fullouter"])
     assert "`lookup` whose other side" in rule_routing.refusal(
         "Syslog | project _ResourceId, Computer | lookup (StorageBlobLogs | project Computer, CallerIpAddress) on Computer")
+    assert "more than one tabular result: the watch reads every table" in rule_routing.refusal(
+        REFUSED["two results, a take"])
+
+
+@pytest.mark.parametrize("name", ["join, a whole table", "join fullouter", "join, the other side carries a key"])
+def test_the_refusal_of_a_join_says_the_remedy(name):
+    """Second round: the refusal of a `join`, a `lookup` says how to get out of it — the other side projected without
+    a routing key, a form that loads (`ACCEPTED["join, the other side projected"]`)."""
+    why = rule_routing.explain(REFUSED[name])[1]
+    assert "project the other side without a routing key" in why
+    assert "`(Heartbeat | project Computer, OSType)`" in why
+
+
+def test_more_than_one_result_is_refused_on_the_data_plane_only():
+    """Second round: the rule poller reads every table a query returns, the reading proves one — refused on the data
+    plane; the control plane, read as its rows come (`carried_columns`), unchanged."""
+    for name in ("two results, a parse", "two results, a take", "two results, an evaluate", "two results, a print"):
+        assert rule_routing.explain(REFUSED[name]) == (
+            frozenset(), "more than one tabular result: the watch reads every table")
+    control = "AzureActivity | take 1; AzureActivity | project _ResourceId"
+    assert routing_refusal("azure_monitor", control) == "" and routing_refusal("azure_activity", control) == ""
+    assert rule_routing.carried_columns(control) == {"_ResourceId"}
 
 
 @pytest.mark.parametrize("query", [

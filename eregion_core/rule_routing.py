@@ -26,11 +26,17 @@ doubt rather than follow a value:
 - SEC-A4c: a routing key **named in brackets**, wherever it stands and whatever its form and case (prefixed
   `[h'…']`, verbatim `[@'…']`, several strings `['…' '…']`, glued to an option or a word, a `let` comprised),
   and a name in brackets that is no plain identifier (an escape KQL may decode): refused — the names
-  `_bracket_names` reads for the measure, read as it reads them (`_bracket_name`);
+  `_bracket_names` reads for the measure, read as it reads them (`_bracket_name`). Never taken for a name: the
+  elements of a `dynamic(…)` literal, an expression's index glued to its `)` or `]` (`parse_json(x)[@'a-b']`),
+  whatever its form; an index after a blank (`Properties ['a b']`) is read as a name, refused if it is no plain
+  identifier;
 - a `join`, a `lookup`: read as the measure reads them (`_joined`, every table of the other side carrying a
-  key) — kept when the kind keeps only the left rows (`leftanti`, `leftsemi`) or when the left side carries
-  every key, or, `inner`/`innerunique`/`leftouter`, when the other side, read, carries none; any other kind,
-  or another side that may bring a key: refused.
+  key) — kept when the kind keeps only the left rows (`leftanti`, `leftsemi`), or, `inner`/`innerunique`/
+  `leftouter` (a `lookup`'s default), when the other side, read, carries none: a whole table there carries
+  `_ResourceId`, refused — project the other side without a key (`(Heartbeat | project Computer, OSType)`); any
+  other kind (`fullouter`, `rightouter`…), or another side that may bring a key: refused;
+- a query of more than one tabular expression (`T1 | …; T2 | …`): refused — the rule poller reads every table the
+  query returns, the reading proves one; a `let`, a `set`, a `declare`, an `alias` are no result.
 
 A reading of the text, not KQL's parser: a query it refuses can be one Log Analytics would run
 (rewrite it so the last `project` or `summarize … by` names `_ResourceId` as the table wrote it).
@@ -369,7 +375,9 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None =
             if _joined(op, rest, have, lets, depth, ctx or {"base": ROUTING_COLUMNS, "unread": False}):
                 continue
             if ctx is None:
-                raise _Refused(f"a `{op}` whose other side may bring a routing key, or of a kind it does not read")
+                raise _Refused(f"a `{op}` whose other side may bring a routing key, or of a kind it does not read "
+                               "(project the other side without a routing key, e.g. "
+                               "`(Heartbeat | project Computer, OSType)`)")
             return _unread(ctx)               # the right side may bring a key: not read
         if op == "extend":
             for raw in split_top(rest, ","):
@@ -413,7 +421,10 @@ def explain(query: str) -> tuple[frozenset, str]:
     written = _KEY_WRITTEN.search(text)
     if written:
         return _NONE, f"the query writes the routing key `{written.group(1)}`"
-    main, lets = _statements(text)
+    results, lets = _results(text)
+    if len(results) > 1:                      # the rule poller reads every table: one tabular result, read whole
+        return _NONE, "more than one tabular result: the watch reads every table"
+    main = results[0] if results else ""
     try:
         keys = _columns(main, lets) if main else _NONE
     except _Refused as exc:
@@ -422,12 +433,23 @@ def explain(query: str) -> tuple[frozenset, str]:
     return (_NONE, why) if why else (keys, "")
 
 
+# Before a bracket that names no column at load (SEC-A4c, second round): a literal's elements (`dynamic(['x'])`), an
+# expression's index glued to its `)` or `]` (`parse_json(x)[@'user-name']`, `x['a'][h'b']`) — never a word's.
+_LITERAL_OPEN = re.compile(r"(?<![\w.$])dynamic\s*\(\s*$")
+_INDEX_OF = re.compile(r"[)\]]$")
+
+
 def _bracketed_key(text: str, strings: list[str], lexemes: list[str]) -> str:
     """SEC-A4c: why a name in brackets of the masked `text` is refused — a routing key, whatever its case and form
     (prefixed `h`, verbatim `@`, several strings, glued to an option or a word), or a name not read as a bare
     identifier (an escape KQL may decode) — wherever it stands, a `join`'s other side, a `let` comprised; ''
-    otherwise. The names are the measure's (`_bracket_names`), read as it reads them (`_bracket_name`)."""
+    otherwise. The names are the measure's (`_bracket_names`), read as it reads them (`_bracket_name`), but for the
+    elements of a `dynamic(…)` literal and the index of an expression glued to its `)` or `]`: a value, never a
+    column's name (second round)."""
     for m in _bracket_names(text, lexemes):
+        before = text[:m.start()]
+        if _LITERAL_OPEN.search(before) or _INDEX_OF.search(before):
+            continue
         name = _bracket_name(m, strings)
         if not _IDENT.match(name):
             return "a name in brackets that is no plain identifier (KQL may decode it)"
@@ -437,18 +459,25 @@ def _bracketed_key(text: str, strings: list[str], lexemes: list[str]) -> str:
 
 
 def _statements(text: str) -> tuple[str, dict[str, str]]:
-    """(the query's main statement, its `let`s by name), from its masked text."""
+    """(the query's main statement — its last tabular expression —, its `let`s by name), from its masked text."""
+    results, lets = _results(text)
+    return (results[-1] if results else ""), lets
+
+
+def _results(text: str) -> tuple[list[str], dict[str, str]]:
+    """(the query's tabular expressions, in order — every statement but a `let`, a `set`, a `declare`, an `alias` —,
+    its `let`s by name), from its masked text. The rule poller reads every table the query returns (SEC-A4c)."""
     statements = [s.strip() for s in split_top(text, ";")]
     statements = [s for s in statements if s]
     lets: dict[str, str] = {}
-    main = ""
+    results: list[str] = []
     for s in statements:
         m = re.match(r"^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", s, re.S)
         if m:
             lets[m.group(1)] = m.group(2)
         elif not re.match(r"^(set|declare|alias)\b", s):
-            main = s
-    return main, lets
+            results.append(s)
+    return results, lets
 
 
 _CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
