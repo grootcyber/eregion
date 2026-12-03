@@ -1,0 +1,3 @@
+### Fixed
+- **The console's escaping reader follows one value at most `STEP_BUDGET` steps, then counts it raw** (ESC1, #1550; `scripts/console_escaping.py`, `docs/design/console.md`). A result found while a cycle was open was never memoized, so a value whose calls loop was followed over and over: under M1088 the reader took over 4 GB and kept a CPU busy, and four of them at once brought the release gate's machine down (shard 9/10, three times on 02/12). Past the budget, the value is a finding, never a silence; M1088 is now caught in 6 s.
+  - Tests: `tests/unit/test_console_escaping.py` (the budget, counted for each value, the page's own tree far under it); mutants M9387, M9388, M9389.

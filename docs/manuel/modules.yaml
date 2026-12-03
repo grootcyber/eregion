@@ -5166,6 +5166,16 @@ briques:
     issue: 1543
     doc: ROADMAP.md
 
+  - id: s-lecteur-echappement-borne
+    composant: socle
+    poste: s-prouver
+    nom: "The console's escaping reader bounded: a value followed at most STEP_BUDGET steps, then counted raw — the release gate's machine no longer brought down by a cycle"
+    etat: main
+    release: "0.7"
+    lots: [ESC1]
+    issue: 1550
+    doc: docs/design/console.md
+
   - id: s-doc-cible-drill
     composant: socle
     poste: s-documenter
