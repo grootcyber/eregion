@@ -250,14 +250,15 @@ def test_a_shipped_fill_changed_is_no_shipped_fill(name, old, new):
     assert r["verdict"] == det.UNKNOWN and det.exit_code(r) == det.EXIT_UNKNOWN
 
 
-def test_the_fills_the_measure_reads_are_the_shipped_rules(monkeypatch):
+def test_the_fills_the_measure_reads_are_the_shipped_rules():
     """The code's set and the shipped texts are one: each shipped or bench rule that writes the caller's address
     (other than the port taken off) is in it, and it holds nothing else — a shipped rule changed turns this red."""
     import eregion_core.rule_routing as rr
-    monkeypatch.setattr(rr, "SHIPPED_ADDRESS_FILLS", frozenset())
-    writers = {r.name + (" (bench)" if bench else ""): fingerprint(r.query)
-               for bench, rules in ((False, _shipped()), (True, _bench())) for r in rules if address_rewritten(r.query)}
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(rr, "SHIPPED_ADDRESS_FILLS", frozenset())
+        writers = {r.name + (" (bench)" if bench else ""): fingerprint(r.query)
+                   for bench, rules in ((False, _shipped()), (True, _bench()))
+                   for r in rules if address_rewritten(r.query)}
     assert sorted(writers) == sorted(FILLS + ("nsg-change-outside-glorfindel (bench)",))
     assert set(writers.values()) == SHIPPED_ADDRESS_FILLS, writers
 
