@@ -1751,7 +1751,7 @@ Attribute Assignment Reader le rendent passif. Et `EREGION_OPERATOR_OBJECT_ID`, 
 credential n'est construit : le contrat lu par `identity_contract.check` et `start`, et par
 `glorfindel identity-contract`, reste passif (`contract_unreadable`), la variable nommée, jamais sa valeur.
 Et sur le credential construit, la région est coupée avant le premier jeton (`azure_region=False`) : une
-variable posée plus tard ne l'envoie pas à un service régional. Le service `identity` du compose ne rendra
+variable posée plus tard ne l'envoie pas à un service régional. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport (§9.16). Le service `identity` du compose ne rendra
 ce verdict qu'une fois son exécuteur raccordé (IR1cf : `glorfindel.identity_executor` n'existe pas encore).
 
 **Les gestes de Jonathan, dans l'ordre** (rien n'est appliqué par une session) :
@@ -2688,12 +2688,13 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   #1531) : le SDK demanderait son jeton à un service régional (azure-identity lit la première en
   construisant le credential, MSAL la seconde au premier jeton), ou échouerait plus tard sur la valeur
   vide sans la nommer ; il ne construit aucun credential et nomme la variable, jamais sa valeur. Le refus
-  est dit au démarrage (`startup_refusal`) ; posée après un démarrage accepté, au moment où le credential
-  se construit, il sort avec les mêmes mots et le même code (1), sans traceback. Sur le credential
-  construit, la région est coupée avant le premier jeton (`azure_region=False`) : posée plus tard encore,
-  elle ne déplace pas la demande. Son autorité est épinglée à celle du cloud public
-  (`login.microsoftonline.com`), son certificat comme son secret : `AZURE_AUTHORITY_HOST` ne la déplace
-  pas ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
+  est dit au démarrage (`startup_refusal`) ; posée après un démarrage accepté, elle est refusée au second
+  contrôle, juste avant le constructeur du credential : il sort avec les mêmes mots et le même code (1),
+  sans traceback. Sur le credential construit, la région est coupée avant le premier jeton
+  (`azure_region=False`) : posée après ce second contrôle, elle n'est plus nommée, mais ne déplace pas la
+  demande. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`), son
+  certificat comme son secret : `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
+  ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
   prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle
   `DOCKER-USER`** : `deploy.sh` ne démarre pas l'exécuteur, et `host.env` ne porte pas encore sa
@@ -3922,9 +3923,11 @@ disparu y est « held ».)
 Ce que le SDK lit encore de l'environnement : l'autorité (`AZURE_AUTHORITY_HOST`), **épinglée** ici à celle
 du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; et un service de jetons
 régional (`AZURE_REGIONAL_AUTHORITY_NAME`, lue par azure-identity, et `MSAL_FORCE_REGION`, lue par MSAL au
-premier jeton), sans argument du SDK pour le défaire : l'une ou l'autre présente, même vide, le lecteur ne
-demande aucun jeton et nomme la variable à retirer (« unreadable », jamais « its token unavailable ») ; sur
-son credential construit, la région est coupée avant le premier jeton. Les exécuteurs de restore et
+premier jeton), sans argument du SDK pour le défaire : l'une ou l'autre présente, même vide, dans le
+processus ou dans l'environnement où il est déclaré, **quand son credential va se construire**, le lecteur
+ne demande aucun jeton et nomme la variable à retirer (« unreadable », jamais « its token unavailable ») ;
+sur son credential construit, la région est coupée : une variable posée ensuite (jeton suivant,
+renouvellement) n'est plus nommée, mais la demande reste centrale. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport (§9.16). Les exécuteurs de restore et
 d'identité ont la même garde, du même module (`glorfindel/providers/azure/authority.py`, CERT2). Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
 tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme « Verify » disent
 pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la watch à sa place.

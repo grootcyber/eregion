@@ -1291,7 +1291,7 @@ briques:
   - id: g-executeurs-autorite
     composant: glorfindel
     poste: g-agir
-    nom: "The restore and identity executors pin their authority to the public cloud's, as the test tenant's reader does, whatever AZURE_AUTHORITY_HOST says; AZURE_REGIONAL_AUTHORITY_NAME or MSAL_FORCE_REGION present, even empty, no credential is built and the variable is named; the region turned off on every credential before its first token (proved by the first token, in memory); mutants M9381-M9386, M9390-M9395 caught"
+    nom: "The restore and identity executors pin their authority to the public cloud's, as the test tenant's reader does, whatever AZURE_AUTHORITY_HOST says; AZURE_REGIONAL_AUTHORITY_NAME or MSAL_FORCE_REGION present, even empty, no credential is built and the variable is named; the region turned off on every credential before its first token (proved by the first token, in memory), a credential with a cached MSAL application (CAE's too) refused; the reader judges the environment it is declared in; what is guaranteed: the discovery pinned and the region off, the token's POST following the metadata trusted over TLS; mutants M9381-M9386, M9390-M9395, M9411-M9413 caught"
     etat: main
     release: "0.7"
     lots: [CERT2]
