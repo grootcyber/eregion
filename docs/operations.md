@@ -344,9 +344,12 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # sur les colonnes de sa requête, chaque entrée de la
                                              # découverte, l'id puis l'adresse (DET1d) ; la table, la
                                              # source de la dernière instruction (un let lu à
-                                             # travers ; une union ou une source non dite :
-                                             # inconnue), l'adresse telle qu'Azure l'écrit (écrite
-                                             # autrement : un chemin inconnu) ;
+                                             # travers ; une union de plusieurs tables, une union
+                                             # après un |, ou une source non dite : inconnue), une
+                                             # règle du stockage par sa table, l'adresse telle
+                                             # qu'Azure l'écrit (écrite autrement qu'en entier
+                                             # sous l'une des deux formes livrées : un chemin
+                                             # inconnu), un nom entre crochets : des clés inconnues ;
                                              # et la carte des adresses privées que lit le RulePoller (DET1b),
                                              # lue si une règle d'une VM choisie route par adresse.
                                              # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
