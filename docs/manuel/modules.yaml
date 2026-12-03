@@ -2320,6 +2320,16 @@ briques:
     issue: 1517
     doc: docs/design/registre-isolation.md
 
+  - id: g-refus-stricts
+    composant: glorfindel
+    poste: g-verifier
+    nom: "Glorfindel's own denies (the fallback isolation, a block, the quarantine) are read strictly: every source port and explicit addresses, an application security group never taken as proof; one narrowed by someone is said not to hold and put back; a customer's allow keeps its reading; the in-memory Azure and the invariant machine carry source ports and groups; a block checked without local state keeps only a pair proven by its content; mutants M9281-M9290 and M9360-M9369 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO5]
+    issue: 1534
+    doc: docs/design/registre-isolation.md
+
   - id: g-redaction
     composant: glorfindel
     poste: g-rediger

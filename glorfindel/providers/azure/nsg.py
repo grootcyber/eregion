@@ -392,19 +392,36 @@ def _nic_owns(rule, hashed: set[str], names: set[str], ips: list[str] | None,
 
 
 def _deny_isolates(rule, direction: str, ips: list[str] | None) -> bool:
-    """This deny cuts ALL of the NIC's traffic in `direction`: every protocol and port,
-    any peer, each of the NIC's addresses. Presence by name was taken as proof: a
-    homonym's rule, or ours narrowed by hand, read as an isolation (L24)."""
+    """This deny cuts ALL of the NIC's traffic in `direction`: every protocol, every
+    destination and source port, any peer, each of the NIC's addresses. Presence by name was
+    taken as proof: a homonym's rule, or ours narrowed by hand, read as an isolation (L24).
+    Narrowed to some source ports, or a side read strictly (`_names_every`): not (ISO5)."""
     if (_enum_text(getattr(rule, "access", "")) != "deny"
             or _enum_text(getattr(rule, "direction", "")) != direction
             or _enum_text(getattr(rule, "protocol", "*")) not in ("*", "any", "")):
         return False
-    if not _covers_all_ports(rule):
+    if not _covers_all_ports(rule) or not _every_source_port(rule):
         return False
     own, peer = ("destination", "source") if direction == "inbound" else ("source", "destination")
-    if not _side_is_any(rule, peer):
+    if not _names_every(rule, peer, None, ips):
         return False
-    return all(_side_covers(rule, own, [ip]) for ip in ips) if ips else _side_is_any(rule, own)
+    return _names_every(rule, own, ips)
+
+
+def _names_every(rule, side: str, ips: list[str] | None, family: list[str] | None = None) -> bool:
+    """Our deny read strictly (ISO5): the side names each of `ips` by `*`, `any` or a prefix holding it (`ips`
+    empty: `*`, `any` — `0.0.0.0/0` or `::/0` only when each of `family`, the NIC's addresses, is of that family:
+    a dual-stack NIC reaches IPv6 past `0.0.0.0/0`). « May cover » (`_side_covers`) never proves it: a group
+    leaves it undetermined, read as not holding; no prefix, or a tag, neither (R-D18)."""
+    if getattr(rule, f"{side}_application_security_groups", None):
+        return False
+    if ips:
+        return all(_names_the_address(rule, side, ip) for ip in ips)
+    single = getattr(rule, f"{side}_address_prefix", None)
+    values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
+    whole = {"*", "any"} | {u for u, v6 in (("0.0.0.0/0", False), ("::/0", True))
+                            if family and all((":" in a) == v6 for a in family)}
+    return any(str(v or "").strip().lower() in whole for v in values)
 
 
 def _prefixes(rule, side: str) -> tuple:
@@ -417,12 +434,17 @@ def _rule_signature(rule) -> tuple:
     """What a security rule does, without its name: two rules of the same signature
     filter the same traffic. Checking our quarantine rules by name only let a deny
     turned into an allow, moved to priority 4000 or narrowed to one address pass
-    (fourth review, Q6)."""
+    (fourth review, Q6) — or to some source ports, or to a group (ISO5)."""
     ports = [getattr(rule, "destination_port_range", None)] + list(getattr(rule, "destination_port_ranges", None) or [])
+    sources = [getattr(rule, "source_port_range", None)] + list(getattr(rule, "source_port_ranges", None) or [])
+    groups = [tuple(sorted(str(getattr(g, "id", g)).lower()
+                           for g in getattr(rule, f"{side}_application_security_groups", None) or []))
+              for side in ("source", "destination")]
     return (_enum_text(getattr(rule, "access", "")), _enum_text(getattr(rule, "direction", "")),
             getattr(rule, "priority", None), _enum_text(getattr(rule, "protocol", "")),
             _prefixes(rule, "source"), _prefixes(rule, "destination"),
-            tuple(sorted({str(p).strip().lower() for p in ports if p})))
+            tuple(sorted({str(p).strip().lower() for p in ports if p})),
+            tuple(sorted({str(p).strip().lower() for p in sources if p})), *groups)
 
 
 def _covers_all_ports(rule) -> bool:
@@ -432,18 +454,19 @@ def _covers_all_ports(rule) -> bool:
 
 def _deny_blocks(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
     """This rule is a block of `ip` for these addresses in `direction`: a deny, every
-    protocol and port, the attacker on its side, each of the NIC's addresses (any, for
-    a perimeter block) on the other. Checked by name only, a block turned into an
-    allow, or pointed at another address, passed (sixth review, S2)."""
+    protocol, every destination and source port (the attacker picks its own), the attacker on
+    its side, each of the NIC's addresses (any, for a perimeter block) on the other, read
+    strictly (`_names_every`, ISO5). Checked by name only, a block turned into an allow, or
+    pointed at another address, passed (sixth review, S2)."""
     if (_enum_text(getattr(rule, "access", "")) != "deny"
             or _enum_text(getattr(rule, "direction", "")) != direction
             or _enum_text(getattr(rule, "protocol", "*")) not in ("*", "any", "")
-            or not _covers_all_ports(rule)):
+            or not (_covers_all_ports(rule) and _every_source_port(rule))):
         return False
     attacker, own = ("source", "destination") if direction == "inbound" else ("destination", "source")
-    if not _side_covers(rule, attacker, [ip]):
+    if not _names_every(rule, attacker, [ip]):
         return False
-    return all(_side_covers(rule, own, [a]) for a in ips) if ips else _side_is_any(rule, own)
+    return all(_names_every(rule, own, [a]) for a in ips) if ips else _names_every(rule, own, None)
 
 
 def _deny_slot(rule, direction: str) -> int | None:

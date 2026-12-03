@@ -8,8 +8,9 @@ deletes an NSG, changes an IP, sets a policy, redeploys a NIC, runs `terraform a
 someone edits Glorfindel's own rules or tags; the role is removed; the configuration
 changes or can't be read; a VM is deleted or created (on the lowest free address, often
 a deleted VM's); someone turns one of Glorfindel's rules around (an allow, behind a
-customer allow, another protocol, another target) or adds an allow under one of its
-names; another host writes a NIC right after Glorfindel did; an older version left
+customer allow, another protocol, another target), narrows it to some source ports or puts an
+application security group on one of its sides (ISO5; each NIC carries one of its own), or
+adds an allow under one of its names; another host writes a NIC right after Glorfindel did; an older version left
 its isolation (fixed names, single-NSG state); the clock moves on. Hypothesis shrinks
 any failure to the shortest sequence that breaks a property.
 
@@ -141,8 +142,8 @@ from glorfindel.response import locks
 from glorfindel.actions import AzureConnector, _load_isolation_state
 
 from .fake_azure import (
-    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, LATERAL, Crash, FakeAzure, _rule_record, key, nic_id,
-    open_flows, vm_id,
+    ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, LATERAL, SUB, Crash, FakeAzure, _group_id, _rule_record, asgs_of,
+    key, nic_id, open_flows, vm_id,
 )
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
@@ -177,6 +178,15 @@ _VMS = [
 
 def _rule(name, priority, tpl):
     return SimpleNamespace(name=name, priority=priority, protocol="*", source_port_range="*", **tpl)
+
+
+def _asg(rg: str, name: str) -> str:
+    """An application security group's id (ISO5): one per NIC in the machine's world, `asg-<nic>`."""
+    return f"{SUB}/resourceGroups/{rg}/providers/Microsoft.Network/applicationSecurityGroups/{name}"
+
+
+def _asg_id(group) -> str:
+    return str(getattr(group, "id", group))
 
 
 @st.composite
@@ -723,7 +733,8 @@ class IsolationMachine(RuleBasedStateMachine):
                     else f.add_nsg(nic_rg, f"nsg-{nic}", n["rules"], location=loc)
                 subnet = data if split and nic == "db-nic-1" else subnets[loc]
                 specs.append({"rg": nic_rg, "name": nic, "ips": ips, "subnet": subnet,
-                              "nsg": own, "policy": n["policy"], "location": loc})
+                              "nsg": own, "policy": n["policy"], "location": loc,
+                              "asgs": [_asg(nic_rg, f"asg-{nic}")]})
             self.vms.append(f.add_vm(rg, name, specs, os_type="Windows" if name == net["windows"] else "Linux"))
         self.design = f.snapshot()
         self.legacy: dict[tuple[str, str], str] = {}   # (NSG, rule) of an old version → its VM
@@ -915,12 +926,19 @@ class IsolationMachine(RuleBasedStateMachine):
         return ({m for n in self.fake.nics.values() for m in _nic_marks(n["id"])}
                 | {m for nics in self.deleted.values() for n in nics for m in _nic_marks(n)}) - mine
 
-    @staticmethod
-    def _scoped(r: dict) -> bool:
-        """A deny addressed to explicit IPs on the side of the NIC it protects."""
+    def _scoped(self, r: dict) -> bool:
+        """A deny addressed to explicit IPs on the side of the NIC it protects — never `*`, `any` nor a prefix of
+        every address —, or to an application security group someone put there in their place (ISO5,
+        `_narrowed_at_its_source`) whose members, ip-configurations of the world, are all the NIC's the rule
+        is named for (by its mark): a group of another NIC's cuts that NIC off (ISO5's review)."""
         side = "destination" if r["direction"].lower() == "inbound" else "source"
         values = [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v]
-        return bool(values) and "*" not in values
+        if values:
+            return not {v.strip().lower() for v in values} & {"*", "any", "0.0.0.0/0", "::/0"}
+        groups = {_group_id(g) for g in r.get(f"{side}_application_security_groups") or []}
+        members = [c for c in self.fake.nics.values()
+                   if any(groups & {_group_id(g) for g in asgs_of(c, ip)} for ip in c["ips"])]
+        return bool(groups) and all(any(m in r["name"] for m in _nic_marks(c["id"])) for c in members)
 
     @staticmethod
     def _owned_by(rule_name: str, marks: set) -> bool:
@@ -2430,6 +2448,8 @@ class IsolationMachine(RuleBasedStateMachine):
             if (r is None or r["access"].lower() != "deny" or r["direction"].lower() != direction
                     or str(r.get("protocol") or "*").lower() not in ("*", "any")
                     or r.get("destination_port_range") not in ("*", None) or r.get("destination_port_ranges")
+                    # every source port too (ISO5): narrowed to some, it no longer cuts the attacker off
+                    or r.get("source_port_range") not in ("*", None) or r.get("source_port_ranges")
                     or (r.get("source_address_prefix"), r.get("destination_address_prefix")) != shape[direction]
                     or r.get("source_address_prefixes") or r.get("destination_address_prefixes")):
                 return False
@@ -2871,7 +2891,11 @@ class IsolationMachine(RuleBasedStateMachine):
                 if (r["access"].lower() == "deny" and r.get("source_address_prefix") == "*"
                         and (r.get("protocol") or "*").lower() in ("*", "any")
                         and r.get("destination_address_prefix") == "*"
-                        and r.get("destination_port_range") in ("*", None) and not r.get("destination_port_ranges")):
+                        and r.get("destination_port_range") in ("*", None) and not r.get("destination_port_ranges")
+                        # every source port, no group on a side (ISO5)
+                        and r.get("source_port_range") in ("*", None) and not r.get("source_port_ranges")
+                        and not r.get("source_application_security_groups")
+                        and not r.get("destination_application_security_groups")):
                     return True
             return False
         return denies_all("inbound") and denies_all("outbound")
@@ -2928,12 +2952,13 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _tamper_with_our_rule(self, data):
         """Someone edits one of Glorfindel's denies by hand: narrows it (a port, part of
-        its addresses), or turns it around — into an allow, after a customer allow, to
-        another protocol, aimed at another address — or adds an allow named like ours.
+        its addresses, some source ports), or turns it around — into an allow, after a customer
+        allow, to another protocol, aimed at another address, a side made an application
+        security group (ISO5) — or adds an allow named like ours.
         What a turned-around rule lets through is that someone's doing (I1 is judged
         without it); Glorfindel's verifications must see it (I3)."""
         how = data.draw(st.sampled_from(["port", "source", "destination", "access", "priority",
-                                         "protocol", "retarget", "rogue"]), label="how")
+                                         "protocol", "retarget", "rogue", "sport", "group"]), label="how")
         if how == "rogue":
             nsgs = self._customer_nsgs()
             if nsgs:
@@ -2976,11 +3001,78 @@ class IsolationMachine(RuleBasedStateMachine):
             if r.get("destination_port_range") in ("*", None) and not r.get("destination_port_ranges"):
                 r["destination_port_range"] = "22"
             return
+        if how in ("sport", "group"):
+            self._narrowed_at_its_source(data, nsg, r, how)
+            return
         values = [v for v in [r.get(f"{how}_address_prefix")] + list(r.get(f"{how}_address_prefixes") or []) if v]
         if values == ["*"]:
             r[f"{how}_address_prefix"], r[f"{how}_address_prefixes"] = "10.9.0.0/16", None
         elif len(values) > 1:
             r[f"{how}_address_prefix"], r[f"{how}_address_prefixes"] = values[0], None
+
+    def _narrowed_at_its_source(self, data, nsg: str, r: dict, how: str) -> None:
+        """ISO5 (R-D17, R-D18): one of our denies narrowed to some source ports — the attacker, or the
+        VM, picks its own: the probes go from `SOURCE_PORTS` —, or one of its sides made an
+        application security group in place of its prefixes: one no NIC carries, or that of a NIC
+        whose addresses the side names (the rule's own: it then still holds that NIC, the code may
+        not prove it, `_names_every`). A group never holds a peer: the attacker, the internet."""
+        if how == "sport":
+            r["source_port_range"] = data.draw(st.sampled_from(["1024-65535", "0-1023", "22"]), label="source ports")
+            r["source_port_ranges"] = None
+            _note(f"our deny narrowed: sport ({r['name'].split('-')[1]})")
+            return
+        side = data.draw(st.sampled_from(["source", "destination"]), label="side")
+        values = [v for v in [r.get(f"{side}_address_prefix")] + list(r.get(f"{side}_address_prefixes") or []) if v]
+        held = sorted({_asg_id(g) for c in self.fake.nics.values() for ip in c["ips"] if ip in values
+                       for g in asgs_of(c, ip)})
+        nobody = _asg("rg-net", "asg-nobody")
+        group = data.draw(st.one_of(st.just(nobody), st.sampled_from([nobody] + held)), label="group")
+        r[f"{side}_address_prefix"], r[f"{side}_address_prefixes"] = None, None
+        r[f"{side}_application_security_groups"] = [SimpleNamespace(id=group)]
+        _note(f"our deny narrowed: group, {side} ({r['name'].split('-')[1]})")
+
+    @rule(data=st.data())
+    def a_deny_narrowed_at_its_source(self, data):
+        """A rare state made common (ISO5, R-D17): a VM isolated (our quarantine, or our denies on its NSGs)
+        or blocked — for itself, or on its subnet —, then one of our denies narrowed to some source ports
+        (`_narrowed_at_its_source`); the claims checked, the reassertion run, unfaulted, outside human_only
+        half the time more. Drawn one by one — an isolation or a block, then the right rule among many,
+        then the narrowing —, the steps met too seldom for the guards of `_deny_isolates`, `_deny_blocks`
+        and `_rule_signature`."""
+        self._one_of_ours_narrowed(data, "sport")
+
+    @rule(data=st.data())
+    def a_deny_made_a_group(self, data):
+        """A rare state made common (ISO5, R-D18): as `a_deny_narrowed_at_its_source`, one of the sides of
+        one of our denies made an application security group in place of its prefixes."""
+        self._one_of_ours_narrowed(data, "group")
+
+    def _one_of_ours_narrowed(self, data, how: str) -> None:
+        vm, rid, _ = self._draw(data)
+        hold = data.draw(st.sampled_from(["isolate", "block", "perimeter"]), label="hold")
+        if hold == "isolate":
+            self._isolate(vm, rid, None)
+        elif hold == "block":
+            self.block(_Drawn(data, vm=vm, rid=rid, fault=None))
+        else:
+            self.block_perimeter(_Drawn(data, vm=vm, rid=rid, fault=None, replace=False))
+        names = ("glorfindel-iso", "glorfindel-quarantine-deny") if hold == "isolate" else ("glorfindel-block-",)
+        ours = sorted((k, n) for k, g in self.fake.nsgs.items() for n, r in g["rules"].items()
+                      if n.startswith(names) and r["access"].lower() == "deny")
+        if not ours:
+            return
+        # The VM's own rules more often — its NICs' marks, the perimeter's bare name, the quarantine —, and their
+        # way out more often still: the default rules let the VM reach the attacker, a narrowed `-out` opens it.
+        marks = {m for n in self.fake.vms[key(vm)]["nics"] for m in _nic_marks(n)}
+        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        mine = [r for r in ours if r[1].removesuffix("-out").rsplit("-", 1)[-1] in marks
+                or r[1] in (bare, f"{bare}-out") or r[1].startswith("glorfindel-quarantine-")] or ours
+        out = [r for r in mine if r[1].endswith("-out")] or mine
+        self._tamper_with_our_rule(_Drawn(data, how=how, rule=st.one_of(
+            st.sampled_from(out), st.sampled_from(mine), st.sampled_from(ours))))
+        self._claims_after_a_change()
+        self.reassert(_Drawn(data, fault=None, mode=st.one_of(
+            st.just("non_disruptive"), st.sampled_from(["human_only", "non_disruptive"]))))
 
     @rule(data=st.data())
     def quarantine_altered_then_reasserted(self, data):
