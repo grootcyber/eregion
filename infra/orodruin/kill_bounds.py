@@ -9,7 +9,9 @@ an answer carries is never printed.
 
         what an answer gives                what the kill prints
         az's stderr                         its first words (the kill's own), its exit code, the Azure
-                                            error code it names when one of AZURE_CODES — never the text
+                                            error code it names when one of AZURE_CODES (« (Code) », or
+                                            `az rest`'s JSON « "code" »), the HTTP reason when one of
+                                            HTTP_REASONS — never the text
         an exception of the kill's own      its reason, written in the kill (Unread, Refused, NotALink)
         any other exception                 its type alone (« its text not printed »)
         an experiment's or a target's name  the name when it is a plain name (NAME, no GUID, no long run
@@ -17,11 +19,14 @@ an answer carries is never printed.
         an execution's status               the status when recognised (STATUSES), else « a state not
                                             recognised »
         a URL read or posted                rebuilt: the bench's path, the name shown, the page's number
-        role assignment ids                 their count
+        role assignment ids                 their count, the arguments after them kept
+        a window's fields (the channel)     its run_id, injector, targets as names (shown), its experiment
+                                            as a short printable text (text_shown), else a placeholder
 
 Each `az` has a bounded time (AZ_TIMEOUT_S): one that does not answer is stopped — its process group —
 and raises AzTimeout, naming its step; the kill goes on to the next ones. A listing is read in at most
-MAX_PAGES pages: beyond, it is not read whole.
+MAX_PAGES pages: beyond, it is not read whole. A line the kill cannot write (stdout closed) never holds
+the next `az` (quiet).
 """
 from __future__ import annotations
 
@@ -44,6 +49,15 @@ AZURE_CODES = frozenset({
     "ServiceUnavailable", "GatewayTimeout", "InvalidRequestContent", "InvalidParameter",
 })
 _CODE = re.compile(r"\(([A-Za-z][A-Za-z0-9]{1,63})\)")
+# `az rest` writes its error as « ERROR: Not Found({"error":{"code":"ResourceNotFound",…}}) » (KIL2 r1): the
+# code in the JSON, the HTTP reason before it — each kept only when recognised, never the text around them.
+_JSON_CODE = re.compile(r'"code"\s*:\s*"([A-Za-z][A-Za-z0-9]{1,63})"')
+HTTP_REASONS = frozenset({
+    "Bad Request", "Unauthorized", "Forbidden", "Not Found", "Conflict", "Precondition Failed", "Too Many Requests",
+    "Internal Server Error", "Bad Gateway", "Service Unavailable", "Gateway Timeout"})
+_HTTP = re.compile(r"(?:^|\n)ERROR: ([A-Za-z ]{2,40})\(")
+# What says « not there » (a Logic App of the drill gone): its Azure code, or a 404 of `az rest`.
+NOT_FOUND_CODES = frozenset({"ResourceNotFound"})
 _WORD = re.compile(r"[a-z-]{1,30}")
 # A chaos execution's statuses, as the kill says them (lower case → as written).
 STATUSES = {s.lower(): s for s in (
@@ -71,13 +85,44 @@ class AzError(RuntimeError):
     def __init__(self, args: list, exit_code, stderr: str = ""):
         self.verb = " ".join(w for w in list(args)[:3] if isinstance(w, str) and _WORD.fullmatch(w))
         self.exit_code = exit_code if isinstance(exit_code, int) else None
-        codes = [c for c in _CODE.findall(stderr or "") if c in AZURE_CODES]
-        self.azure_code = codes[-1] if codes else None
+        self.azure_code, self.http_reason = az_fields(stderr)
         super().__init__(self._said())
 
     def _said(self) -> str:
-        return (f"az {self.verb} … exit {self.exit_code}: "
-                f"{f'({self.azure_code})' if self.azure_code else 'no Azure error code recognised'}")
+        if self.azure_code:
+            return f"az {self.verb} … exit {self.exit_code}: ({self.azure_code})"
+        http = f"HTTP {self.http_reason}, " if self.http_reason else ""
+        return f"az {self.verb} … exit {self.exit_code}: {http}no Azure error code recognised"
+
+
+def az_fields(stderr) -> tuple[str | None, str | None]:
+    """(the Azure error code, the HTTP reason) an `az`'s stderr names, each only when recognised (AZURE_CODES,
+    HTTP_REASONS), else None: a typed command's « (Code) » — the last one —, else `az rest`'s JSON « "code" »
+    — the first one, the error's own; the reason `az rest` writes before its body. Nothing else is kept."""
+    text = stderr if isinstance(stderr, str) else ""
+    codes = [c for c in _CODE.findall(text) if c in AZURE_CODES]
+    if codes:
+        code = codes[-1]
+    else:
+        code = next((c for c in _JSON_CODE.findall(text) if c in AZURE_CODES), None)
+    reason = next((r for r in _HTTP.findall(text) if r in HTTP_REASONS), None)
+    return code, reason
+
+
+def not_found(e) -> bool:
+    """Whether ``e`` says « not there », by its bounded fields alone (az_fields): never by reading its text."""
+    return getattr(e, "azure_code", None) in NOT_FOUND_CODES or getattr(e, "http_reason", None) == "Not Found"
+
+
+def quiet(say):
+    """``say`` whose failure (stdout closed, a broken pipe) holds nothing (KIL2 r1): a line not written never
+    keeps the next `az` of the kill from being sent."""
+    def said(line) -> None:
+        try:
+            say(line)
+        except Exception:
+            pass
+    return said
 
 
 class AzTimeout(AzError):
@@ -141,6 +186,25 @@ def shown(name, instead: str) -> str:
     return instead
 
 
+# A free text of a window (its experiment): printable ASCII of a scenario's or a fault's name, bounded.
+_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.,:;()%'/+#&-]{0,119}")
+
+
+def text_shown(value, instead: str) -> str:
+    """``value`` when it is a short printable text — no control character, no GUID, no long run — else
+    ``instead``: a field the channel gives (a window of an injector, perhaps compromised) printed bounded."""
+    if isinstance(value, str) and _TEXT.fullmatch(value) and not _GUID.search(value) and not _RUN.search(value):
+        return value
+    return instead
+
+
+def window_shown(window: dict) -> tuple[str, str, str]:
+    """A window's run_id, injector and experiment as printed (KIL2 r1): the channel's fields, which an
+    injector — perhaps compromised — writes, bounded (shown, text_shown); never a control character."""
+    return (shown(window.get("run_id"), "a window"), shown(window.get("injector"), "an injector"),
+            text_shown(window.get("experiment"), "an experiment"))
+
+
 def status(execution) -> str | None:
     """An execution's status, a text not empty — None when the execution has none to read (not an object,
     no ``properties`` object, a status absent, empty, or not a text): the executions then not read whole."""
@@ -180,10 +244,20 @@ def trace(args: list[str], dry_run: bool, arm: str, page: int = 0) -> str:
     """A command line as printed: a URL rebuilt (url_shown) with its page's number, role assignment ids by
     their count; the rest is the kill's own (its words, the operator's arguments)."""
     out = []
+    ids = None
     for i, a in enumerate(args):
+        if ids is not None and not a.startswith("--"):
+            ids += 1                    # an id: counted, never printed
+            continue
+        if ids is not None:
+            out.append(f"<{ids} id(s)>")
+            ids = None
         if a == "--ids":
-            out += ["--ids", f"<{len(args) - i - 1} id(s)>"]
-            break
+            out.append(a)
+            ids = 0
+            continue
         out.append(url_shown(a, arm) if i and args[i - 1] == "--url" else a)
+    if ids is not None:
+        out.append(f"<{ids} id(s)>")
     line = ("[dry-run] az " if dry_run else "az ") + " ".join(out)
     return line + (f" (page {page})" if page > 1 else "")

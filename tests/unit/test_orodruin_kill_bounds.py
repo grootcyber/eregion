@@ -21,7 +21,7 @@ import pytest
 
 from eregion_core import orodruin
 
-from .test_orodruin_kill import (BENCH_EXPERIMENTS, CHANNEL, CONTRACT, CRED, GONDOLIN, KILL, VM, FakeAz,
+from .test_orodruin_kill import (BENCH_EXPERIMENTS, CHANNEL, CONTRACT, CRED, GONDOLIN, KILL, NOW, VM, FakeAz,
                                  FakeChannel, _experiment, _kill, _window)
 from .test_orodruin_kill_cancel import API, LISTING, Faulty, _cancels, _executions, _failed, _statuses, _urls
 
@@ -425,3 +425,154 @@ def test_main_every_az_without_answer_each_step_fails_by_its_name(kill_script, t
         assert any(line.startswith(f"!! {step}:") and "no answer within 0.3 s" in line
                    for line in out.err.splitlines()), step
     assert "!! close:" in out.err      # the next step runs: here, without a channel, by its own words
+
+
+# ── KIL2 r1: an `az rest` error as azure-cli writes it — its code read, never its text (M9442, M9443) ──
+
+# azure-cli's own form for `az rest` (as tests/unit/test_bench_users.py fakes it): the HTTP reason, then the
+# body — here full of what must never be printed.
+REST_404 = ('ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"The Resource \'Microsoft.Logic/'
+            f"workflows/la-x' under resource group 'rg-other' of subscription '{FOREIGN_SUB}' was not found; "
+            f'{SECRET}"}}}})')
+REST_403 = ('ERROR: Forbidden({"error":{"code":"AuthorizationFailed","message":"The client with object id '
+            f"'{OBJECT_ID}' has no authorization over scope '/subscriptions/{FOREIGN_SUB}' of tenant "
+            f"'{TENANT}'\"}}}})")
+REST_UNKNOWN = f'ERROR: Not Found({{"error":{{"code":"Request_{SECRET[4:20]}","message":"{SECRET}"}}}})'
+LOGIC = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-orodruin/providers"
+         "/Microsoft.Logic/workflows/la-orodruin-drill")
+
+
+def _rest_error(tmp_path, monkeypatch, stderr: str):
+    (tmp_path / "rest.txt").write_text(stderr + "\n")
+    _fake_az(tmp_path, monkeypatch, 'cat "$(dirname "$0")/rest.txt" >&2\nexit 1')
+
+
+@pytest.mark.parametrize("stderr, said, code, reason", [
+    (REST_404, "az rest --method get … exit 1: (ResourceNotFound)", "ResourceNotFound", "Not Found"),
+    (REST_403, "az rest --method get … exit 1: (AuthorizationFailed)", "AuthorizationFailed", "Forbidden"),
+    (REST_UNKNOWN, "az rest --method get … exit 1: HTTP Not Found, no Azure error code recognised", None,
+     "Not Found"),
+])
+def test_an_az_rest_error_gives_its_code_and_reason_never_its_text(tmp_path, monkeypatch, stderr, said, code,
+                                                                   reason):
+    _rest_error(tmp_path, monkeypatch, stderr)
+    with pytest.raises(kill_bounds.AzError) as raised:
+        kill_bounds.az(["rest", "--method", "get", "--url", f"https://x/subscriptions/{FOREIGN_SUB}"])
+    assert str(raised.value) == said
+    assert (raised.value.azure_code, raised.value.http_reason) == (code, reason)
+    assert _leaks(str(raised.value)) == [] and "Request_" not in str(raised.value)
+
+
+def test_a_drill_start_gone_is_no_scheduled_start_through_the_kills_az(kill_script, tmp_path, monkeypatch):
+    """The regression of KIL2 (r1): the kill gives the drill its own `az`, which copies no text; a Logic App
+    gone (a 404 of `az rest`) is still « no scheduled start », never a failure of the kill."""
+    _rest_error(tmp_path, monkeypatch, REST_404)
+    ops = kill_script.drill_ops
+    assert ops.read_autostart(LOGIC, kill_bounds.az) is None
+    lines, said = [], {}
+    steps = ops.kill_steps(LOGIC, channel=CHANNEL, run=kill_bounds.az, say=lines.append, said=said)
+    steps["disable_start"]()
+    assert said == {"disable_start": "no scheduled start"}
+    assert lines == ["drill: no scheduled start (DRL1c not applied, or gone)"]
+
+
+@pytest.mark.parametrize("stderr", [REST_403, 'ERROR: Bad Request({"error":{"code":"InvalidRequestContent"}})'])
+def test_a_drill_start_unreadable_through_the_kills_az_is_a_failure(kill_script, tmp_path, monkeypatch, stderr):
+    _rest_error(tmp_path, monkeypatch, stderr)
+    with pytest.raises(kill_bounds.AzError):
+        kill_script.drill_ops.read_autostart(LOGIC, kill_bounds.az)
+
+
+@pytest.mark.parametrize("text", ["az rest … exit 1: Not Found", "ResourceNotFound, said a proxy"])
+def test_a_text_that_says_not_found_is_never_read_for_absent(kill_script, text):
+    """« Absent » comes from the error's bounded fields alone: a text that says it — an error without them
+    — is a failure, never « no scheduled start »."""
+    def run(args):
+        raise RuntimeError(text)
+    with pytest.raises(RuntimeError):
+        kill_script.drill_ops.read_autostart(LOGIC, run)
+
+
+def test_the_drills_own_az_reads_a_404_by_its_fields(kill_script, tmp_path, monkeypatch):
+    """drill_ops's own `az` (check, arm, disarm): its message as before, its fields read the same way."""
+    _rest_error(tmp_path, monkeypatch, REST_404)
+    assert kill_script.drill_ops.read_autostart(LOGIC) is None
+    _rest_error(tmp_path, monkeypatch, REST_403)
+    with pytest.raises(kill_script.drill_ops.AzFailed):
+        kill_script.drill_ops.read_autostart(LOGIC)
+
+
+# ── KIL2 r1: --ids counted up to the next option, the rest of the line kept ──────────
+
+@pytest.mark.parametrize("args, line", [
+    (["vm", "show", "--ids", VM, "--query", "identity.principalId", "-o", "tsv"],
+     "az vm show --ids <1 id(s)> --query identity.principalId -o tsv"),
+    (["vm", "deallocate", "--ids", VM, "--no-wait"], "az vm deallocate --ids <1 id(s)> --no-wait"),
+    (["role", "assignment", "delete", "--ids", f"/x/{OBJECT_ID}", f"/y/{TENANT}"],
+     "az role assignment delete --ids <2 id(s)>"),
+    (["vm", "show", "--ids", "--query", "x"], "az vm show --ids <0 id(s)> --query x"),
+])
+def test_ids_are_counted_up_to_the_next_option(args, line):
+    said = kill_bounds.trace(args, False, "https://management.azure.com")
+    assert said == line and _leaks(said) == []
+
+
+# ── KIL2 r1: a line that cannot be written never holds an `az` (M9445) ────────────────
+
+def _closed(line):
+    raise ValueError("I/O operation on closed file.")
+
+
+def test_a_closed_stdout_holds_no_az_of_the_kill(kill_script):
+    """Every line refused (stdout closed): the revocation, the cancels and the deallocation still go."""
+    az = FakeAz(experiments={"exp-a": ["Running"], "exp-b": ["Running"]})
+    channel = FakeChannel([])
+    steps = kill_script.steps("oid-1", VM, subscription=CONTRACT, channel=CHANNEL, run=az, credential=CRED,
+                              get=channel.get, put=channel.put, say=_closed, inflight=[])
+    failures = orodruin.kill(*steps[:3], lambda: None)
+    assert failures == []
+    assert az.assignments[CONTRACT] == [] and _cancels(az) == ["exp-a", "exp-b"]
+    assert any(c[:2] == ["vm", "deallocate"] for c in az.calls)
+
+
+def test_a_closed_stdout_holds_no_az_of_the_stratus_revocation(kill_script):
+    calls = []
+
+    def az(args):
+        calls.append(args)
+        if args[:3] == ["role", "assignment", "list"]:
+            return json.dumps(["/a/1"] if len(calls) == 1 else [])
+        return ""
+    kill_script.stratus_revoke_step("oid-s", "sub-stratus-0003", run=az, say=_closed)()
+    assert [c[:3] for c in calls] == [["role", "assignment", "list"], ["role", "assignment", "delete"],
+                                      ["role", "assignment", "list"]]
+
+
+# ── KIL2 r1: a window's fields, written in the channel, printed bounded (M9444) ──────
+
+HOSTILE = {"run_id": "run-" + "A" * 40, "injector": "annatar\x1b]0;pwned\x07",
+           "experiment": "\x1b[2J\x1b[31mINJECTED\nfake: kill complete" + "x" * 300,
+           "targets": [GONDOLIN.lower() + "\x1b[1A\rINJECTED"]}
+
+
+def test_a_hostile_windows_fields_are_never_printed_raw(kill_script):
+    channel = FakeChannel([{**_window("run-h"), **HOSTILE}])
+    inflight, said = [], []
+    close = kill_script.steps("oid-1", VM, subscription=CONTRACT, channel=CHANNEL, run=FakeAz(),
+                              credential=CRED, get=channel.get, put=channel.put, say=said.append,
+                              inflight=inflight, now=NOW)[3]
+    close()
+    assert channel.puts, "the window is closed"
+    printed = "\n".join(said + inflight)
+    assert "window a window closed (an injector: an experiment)" in said
+    assert any(line.startswith("a window (an injector, an experiment): detections on a target are still")
+               for line in inflight)
+    for bad in ("\x1b", "\x07", "\r", "INJECTED", "pwned", "fake: kill complete", "A" * 24):
+        assert bad not in printed, repr(bad)
+    assert all("\n" not in line for line in said + inflight)
+
+
+def test_a_plain_windows_fields_are_said_as_they_are(kill_script):
+    lines = kill_script._in_flight(_window("run-g", injector="gothmog"), NOW)
+    assert lines[0].startswith("run-g (gothmog, T1136.001 create-local-account): detections on "
+                               "vm-celebrimbor-gondolin are still labelled exercise until")

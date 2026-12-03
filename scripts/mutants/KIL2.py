@@ -10,7 +10,13 @@ an object id, a secret printed; M9429 a listing's name printed as given — an o
 flight; M9430 a command line printed as given — a next page's token and role assignment ids; M9431 a line in
 flight not written stopping the loop — the next experiment's cancel never sent; M9432 an `az` without a
 time — the kill held by one that does not answer; M9433 an unexpected error's text copied — a secret
-printed. Measured by tests/unit/test_orodruin_kill_bounds.py."""
+printed.
+
+After the review (KIL2 r1): M9442 an `az rest` error's code not read — azure-cli writes it in a JSON body,
+an AuthorizationFailed said as no code; M9443 the drill's scheduled start gone read as a failure — the kill
+INCOMPLETE where it is « no scheduled start »; M9444 a window's fields printed as the channel gives them —
+escapes and false lines printed; M9445 a line not written holding the next `az` — the deallocation never
+sent. Measured by tests/unit/test_orodruin_kill_bounds.py."""
 KILL = "infra/orodruin/kill.py"
 BOUNDS = "infra/orodruin/kill_bounds.py"
 _T = "tests/unit/test_orodruin_kill_bounds.py"
@@ -53,6 +59,23 @@ MUTANTS = [
     ("M9433", "orodruin-kill copies an unexpected error's text: a secret printed (KIL2)", BOUNDS,
      "    return f\"{type(e).__name__} (its text not printed)\"\n",
      "    return f\"{type(e).__name__}: {e}\"\n"),
+    ("M9442", "orodruin-kill reads no `az rest` error's code: an AuthorizationFailed said as no code (KIL2 r1)",
+     BOUNDS,
+     "        code = next((c for c in _JSON_CODE.findall(text) if c in AZURE_CODES), None)\n",
+     "        code = None\n"),
+    ("M9443", "the drill's scheduled start gone (a 404 of `az rest`) is a failure of the kill: INCOMPLETE "
+     "(KIL2 r1)", "infra/orodruin/drill_ops.py",
+     "        if not_found(e):\n",
+     "        if False:\n"),
+    ("M9444", "orodruin-kill prints a window's fields as the channel gives them: escapes and false lines "
+     "printed (KIL2 r1)", BOUNDS,
+     "    return (shown(window.get(\"run_id\"), \"a window\"), shown(window.get(\"injector\"), \"an injector\"),\n"
+     "            text_shown(window.get(\"experiment\"), \"an experiment\"))\n",
+     "    return (window.get(\"run_id\"), window.get(\"injector\"), window.get(\"experiment\"))\n"),
+    ("M9445", "a line orodruin-kill cannot write holds its next `az`: the deallocation never sent (KIL2 r1)",
+     KILL,
+     "    run, say = run or az, quiet(say)     # KIL2 r1: a line not written never holds the next `az`\n",
+     "    run = run or az\n"),
 ]
 TESTS = {
     "M9424": f"{_T} -k fragment",
@@ -65,4 +88,8 @@ TESTS = {
     "M9431": f"{_T} -k never_stops_a_cancel",
     "M9432": f"{_T} -k az_that_does_not_answer",
     "M9433": f"{_T} -k unexpected_error",
+    "M9442": f"{_T} -k az_rest_error",
+    "M9443": f"{_T} -k drill_start_gone",
+    "M9444": f"{_T} -k hostile_windows",
+    "M9445": f"{_T} -k closed_stdout_holds_no_az_of_the_kill",
 }

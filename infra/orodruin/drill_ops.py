@@ -50,6 +50,9 @@ from eregion_core import drill as dr  # noqa: E402
 from eregion_core import drill_arming as da  # noqa: E402
 from eregion_core import exercise_channel as xc  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kill_bounds import az_fields, not_found  # noqa: E402 — an `az` error's bounded fields (KIL2 r1), beside this file
+
 ARM = "https://management.azure.com"
 LOGIC_API = "2019-05-01"
 # The scheduled start wakes Orodruin this long before the drill's hour (§5.1).
@@ -86,11 +89,20 @@ AUTOSTART_OUTPUT = "drill_autostart_id"
 UNREADABLE = "unreadable"
 
 
+class AzFailed(RuntimeError):
+    """An `az` in error, said as before (its last line); its Azure error code and HTTP reason read by bounded
+    fields (kill_bounds.az_fields, KIL2 r1): what read_autostart judges, never its text."""
+
+    def __init__(self, message: str, stderr: str):
+        super().__init__(message)
+        self.azure_code, self.http_reason = az_fields(stderr)
+
+
 def az(args: list[str]) -> str:
     r = subprocess.run(["az", *args], capture_output=True, text=True)
     if r.returncode:
         last = (r.stderr.strip().splitlines() or ["no message"])[-1]
-        raise RuntimeError(f"az {' '.join(args[:3])} … exit {r.returncode}: {last}")
+        raise AzFailed(f"az {' '.join(args[:3])} … exit {r.returncode}: {last}", r.stderr)
     return r.stdout
 
 
@@ -109,7 +121,9 @@ def read_autostart(logic_id: str, run: Callable = az) -> dict | None:
     try:
         out = run(["rest", "--method", "get", "--url", f"{ARM}{logic_id}?api-version={LOGIC_API}", "-o", "json"])
     except RuntimeError as e:
-        if "ResourceNotFound" in str(e) or "Not Found" in str(e):
+        # A 404 by the error's bounded fields alone (its Azure code, `az rest`'s HTTP reason: KIL2 r1) —
+        # the kill's `az` copies no text, and a text is never read for « absent ».
+        if not_found(e):
             return None
         raise
     doc = json.loads(out or "{}")

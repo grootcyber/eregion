@@ -68,8 +68,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 import kill_bounds  # noqa: E402,F401 — what the kill prints, bounded; its az, timed (KIL2), beside this file
-from kill_bounds import (MAX_PAGES, Refused, Unread, az, cause, page_key, shown, status,  # noqa: E402,F401
-                         status_shown, trace)
+from kill_bounds import (MAX_PAGES, Refused, Unread, az, cause, page_key, quiet, shown, status,  # noqa: E402,F401
+                         status_shown, trace, window_shown)
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
 from eregion_core.next_link import next_link  # noqa: E402
@@ -120,11 +120,12 @@ def _cause(e: Exception, subs: list[str]) -> str:
 
 def _in_flight(window: dict, at: datetime, said_down: set[str] = frozenset()) -> list[str]:
     """What a closed window says may still run: the injector's own leftovers — a VM the
-    cancel step already said may stay down is not said twice."""
-    names = [i.rstrip("/").rsplit("/", 1)[-1] for i in window.get("targets") or []]
-    run_id, targets = window["run_id"], ", ".join(names) or "no target"
+    cancel step already said may stay down is not said twice. Its fields printed bounded (KIL2 r1)."""
+    names = [str(i).rstrip("/").rsplit("/", 1)[-1] for i in window.get("targets") or []]
+    run_id, injector, experiment = window_shown(window)
+    targets = ", ".join(shown(n, "a target") for n in names) or "no target"
     grace = (at + timedelta(seconds=exercise.GRACE_AFTER_S)).strftime("%H:%M UTC")
-    out = [f"{run_id} ({window.get('injector')}, {window.get('experiment')}): detections on "
+    out = [f"{run_id} ({injector}, {experiment}): detections on "
            f"{targets} are still labelled exercise until {grace} (the window's grace)"]
     if window.get("injector") == "annatar":
         out.append(f"{run_id}: a Run Command already sent runs to its end on {targets} — the "
@@ -143,7 +144,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
           inflight: list[str] | None = None, now: datetime | None = None):
     """The four steps of the kill, as callables, in the order kill() runs them. What they
     see still running and cannot stop is appended to ``inflight``."""
-    run = run or az
+    run, say = run or az, quiet(say)     # KIL2 r1: a line not written never holds the next `az`
     inflight = [] if inflight is None else inflight
     said_down: set[str] = set()  # the VMs the cancel step said a fault may leave down
     subs = subscriptions(subscription, vm_id)
@@ -383,9 +384,10 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             try:
                 exercise_channel.publish(closed, channel=channel, credential=cred, put=put)
             except Exception as e:
-                still_open.append(f"{w['run_id']} ({e})")
+                still_open.append(f"{window_shown(w)[0]} ({e})")
                 continue
-            say(f"window {w['run_id']} closed ({w.get('injector')}: {w.get('experiment')})")
+            run_id, injector, experiment = window_shown(w)
+            say(f"window {run_id} closed ({injector}: {experiment})")
             inflight.extend(_in_flight(closed, at, said_down))
         if still_open:
             raise RuntimeError("windows still open: " + ", ".join(still_open))
@@ -410,6 +412,7 @@ def stratus_revoke_step(oid: str, subscription: str, *, run=az, dry_run: bool = 
     subscription = (subscription or "").strip().strip('"')
     if not (oid and subscription):
         return None
+    say = quiet(say)        # KIL2 r1: a line not written never holds the next `az`
 
     def call(args: list[str]) -> str:
         say(redact(trace(args, dry_run, ARM), [subscription]))
@@ -466,7 +469,7 @@ def main(argv: list[str]) -> int:
                         run=az, dry_run=args.dry_run),
                     **drill_ops.kill_steps(args.drill_autostart, channel=args.channel,
                                            run=az, dry_run=args.dry_run, cli=_cli_credential,
-                                           said=said, say=lambda line: print(redact(line, subs))))
+                                           said=said, say=quiet(lambda line: print(redact(line, subs)))))
     if inflight:
         print("still in flight — no step of the kill stops these:")
         for line in inflight:
