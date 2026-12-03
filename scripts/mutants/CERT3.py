@@ -20,12 +20,20 @@ certificate's lines, which lost their `if cert:`.
 After the reviews (03/12): M9434 probes the instance's metadata point before the pair (`startup_refusal`), the
 refusal unchanged when it is cut — measured by a probe that fails if it is called, at the start and by `main`;
 M9435 reads the secret's name at the start without it deciding anything (`pair_problem`) — measured by the same
-recording environment, passed to the start too."""
+recording environment, passed to the start too.
+
+The third round (03/12): the block of infra/glorfindel-host/README.md that draws the key, played from the README by
+tests/unit/test_restore_key_procedure.py in a throwaway HOME, a fake openssl first in the PATH. M9446 drops its
+`set -e` (a file in place of the directory: the PEM written in the working directory), M9447 its `mv -T` (the PEM
+moved into a directory called restore.pem), M9448 makes its final check say without failing (a rename that does not
+happen, the former PEM in 0644)."""
 CONN = "glorfindel/providers/azure/connector.py"
 EXEC = "glorfindel/restore_executor.py"
 COMPOSE = "docker-compose.yml"
+README = "infra/glorfindel-host/README.md"
 _R = "tests/unit/test_restore_executor.py"
 _H = "tests/unit/test_glorfindel_host.py"
+_K = "tests/unit/test_restore_key_procedure.py"
 
 MUTANTS = [
     ("M9418", "the restore executor's credential falls back on a client secret set without a certificate "
@@ -75,6 +83,17 @@ MUTANTS = [
      "        return \"\"\n",
      "    if not lacking and (has(\"AZURE_CLIENT_SECRET\") or True):\n"
      "        return \"\"\n"),
+    ("M9446", "the block that draws the restore key no longer stops at the first failure: with a file in place of "
+              "its directory, the private PEM written in the working directory (CERT3)", README,
+     "         set -eu\n",
+     "         set -u\n"),
+    ("M9447", "the block that draws the restore key renames into a directory called restore.pem (CERT3)", README,
+     "         mv -T -- restore.pem.new restore.pem\n",
+     "         mv -- restore.pem.new restore.pem\n"),
+    ("M9448", "the final check of the restore key's block says a PEM not private, and no longer fails (CERT3)",
+     README,
+     "n'est pas un fichier ordinaire en 600 à $(id -un)\" >&2; exit 1; }\n",
+     "n'est pas un fichier ordinaire en 600 à $(id -un)\" >&2; }\n"),
 ]
 
 TESTS = {
@@ -84,4 +103,7 @@ TESTS = {
     "M9421": f"{_H}::test_each_container_receives_only_its_secrets",
     "M9434": f"{_R}::test_a_secret_alone_no_longer_starts_the_executor_and_the_refusal_names_the_certificate",
     "M9435": f"{_R}::test_a_certificate_and_a_secret_together_build_the_certificate_and_never_read_the_secret",
+    "M9446": f"{_K}::test_a_file_in_place_of_the_directory_stops_the_block_before_any_key_is_written",
+    "M9447": f"{_K}::test_a_directory_named_like_the_pem_never_receives_the_key",
+    "M9448": f"{_K}::test_the_final_check_fails_the_block_when_the_pem_in_place_is_not_private",
 }
