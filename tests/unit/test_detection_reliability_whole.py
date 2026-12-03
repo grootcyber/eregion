@@ -391,11 +391,12 @@ def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     "Syslog | project-rename Saved = tostring(_ResourceId)",
 ])
 def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, tmp_path):
-    """The load's reading (`explain`, SEC-A4) does not follow the brackets and keeps `_ResourceId` — another lot;
-    the measure does not take it, whatever the form in brackets, wherever it stands, glued to an operator's option
-    too: B unknown, never off (M9478, M9484, M9489, M9495)."""
+    """The measure does not take the keys, whatever the form in brackets, wherever it stands, glued to an operator's
+    option too: B unknown, never off (M9478, M9484, M9489, M9495). The load's reading (`explain`) now refuses each
+    of them, by the same reading of the brackets (SEC-A4c, test_rule_routing_brackets.py); an operand not read in
+    full, with no bracket, still loads with `_ResourceId`."""
     rule = _data(query)
-    assert explain(query)[0] == {"_ResourceId"} and det.route_keys(rule) is None
+    assert explain(query)[0] == (frozenset() if "[" in query else {"_ResourceId"}) and det.route_keys(rule) is None
     _unknown_never_off(rule, {"SyslogMessage": "x"}, tmp_path)
 
 
