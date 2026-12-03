@@ -297,6 +297,11 @@ en cours sur le banc, désalloue la VM et ferme les fenêtres d'exercice encore 
 dit ce qui reste en vol : Run Command déjà parti, nettoyage atomic à rejouer, VM qu'une panne
 peut laisser arrêtée. Il sort en 1 si une étape a échoué.
 - `DRY_RUN=1` montre les commandes.
+- Il annule **chaque** expérience qu'il a lue, quoi qu'en dise l'une d'elles (KIL1) : un `az` en
+  échec, une page hors d'Azure Resource Manager ou une expérience sans `id` n'arrêtent jamais les
+  suivantes. Une expérience dont il n'a pas lu toutes les exécutions est annulée quand même. Puis
+  l'étape échoue en nommant chaque expérience qu'il n'a pas pu couper, avec la cause
+  (`docs/design/orodruin-contract.md`).
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,

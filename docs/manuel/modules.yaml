@@ -3034,6 +3034,16 @@ briques:
     issue: 608
     doc: docs/design/stratus-cible.md
 
+  - id: o-kill-coupe-tout
+    composant: orodruin
+    poste: o-armer
+    nom: "The kill cuts every chaos experiment it read, whatever one of them raises, then fails naming what it could not cut; one whose executions are not read whole is cancelled all the same; mutants M9398-M9403 caught"
+    etat: main
+    release: "0.7"
+    lots: [KIL1]
+    issue: 1510
+    doc: docs/design/orodruin-contract.md
+
   - id: o-stratus-sidecar
     composant: orodruin
     poste: o-armer
