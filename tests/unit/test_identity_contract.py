@@ -15,7 +15,7 @@ import pytest
 from eregion_core.inscription import no_pim_license
 from eregion_core.never_target import NeverTarget
 from glorfindel.providers.azure import identity_contract as ic
-from glorfindel.providers.azure.authority import AUTHORITY, REGIONAL_ENV
+from glorfindel.providers.azure.authority import AUTHORITY, FORCE_ENV, REGIONAL_ENV
 from glorfindel.providers.azure.graph import GraphReader, Unreadable
 from glorfindel.response.policy import IDENTITY_ACTIONS
 
@@ -536,6 +536,7 @@ def test_its_credential_is_its_certificate(monkeypatch, tmp_path):
     class Cert:
         def __init__(self, tenant, client, certificate_path, authority=None):
             got.update(tenant=tenant, client=client, path=certificate_path, authority=authority)
+            self._regional_authority, self._client_applications = None, {}     # as the SDK's (CERT2)
     monkeypatch.setattr(azure.identity, "CertificateCredential", Cert)
     ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "executor.pem")})
     assert got == {"tenant": TENANT, "client": CLIENT, "path": str(tmp_path / "executor.pem"), "authority": AUTHORITY}
@@ -577,7 +578,7 @@ def test_its_authority_is_the_public_clouds_whatever_azure_authority_host_says(m
     pem = _self_signed(tmp_path / "executor.pem")
     cred = ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: pem})
     assert type(cred) is azure.identity.CertificateCredential
-    assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is None
+    assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False    # turned off
     cred.close()
     # the SDK's default, for the record: the variable would have moved it
     default = azure.identity.CertificateCredential(TENANT, CLIENT, certificate_path=pem)
@@ -586,25 +587,29 @@ def test_its_authority_is_the_public_clouds_whatever_azure_authority_host_says(m
 
 
 @pytest.mark.parametrize("where", ["process", "given"])
-@pytest.mark.parametrize("value", ["westus", "tryautodetect"])
-def test_a_regional_token_service_named_leaves_it_passive_and_asks_no_token(monkeypatch, tmp_path, where, value):
-    """CERT2 (#1531), M9386: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME itself, with no argument to
-    override it. Set — in the process (what the SDK reads) or in the environment given —, no credential is
-    built, no token asked for: the contract passive, why said, the value never."""
+@pytest.mark.parametrize("name", [REGIONAL_ENV, FORCE_ENV])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect", ""])
+def test_a_regional_token_service_named_leaves_it_passive_and_asks_no_token(monkeypatch, tmp_path, where, name,
+                                                                            value):
+    """CERT2 (#1531), M9386, M9391, M9392: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds the
+    credential, MSAL reads MSAL_FORCE_REGION at the first token. Either present — in the process (what the SDK
+    reads) or in the environment given, an empty value too —, no credential is built, no token asked for:
+    `check` passive (`contract_unreadable`), the variable named, its value never."""
     import azure.identity
     built = []
     monkeypatch.setattr(azure.identity, "CertificateCredential", lambda *a, **k: built.append(a) or None)
     env = {**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "executor.pem")}
+    for other in (REGIONAL_ENV, FORCE_ENV):
+        monkeypatch.delenv(other, raising=False)
     if where == "process":
-        monkeypatch.setenv(REGIONAL_ENV, value)
+        monkeypatch.setenv(name, value)
     else:
-        monkeypatch.delenv(REGIONAL_ENV, raising=False)
-        env[REGIONAL_ENV] = value
-    with pytest.raises(ValueError, match=REGIONAL_ENV):
+        env[name] = value
+    with pytest.raises(ValueError, match=name):
         ic.executor_credential(env)
     v = ic.check(env=env, reader=_graph(), arm=FakeArm())
-    assert not v.armed and _codes(v) == {ic.UNREADABLE} and REGIONAL_ENV in v.reasons()
-    assert value not in v.reasons() and built == []
+    assert not v.armed and _codes(v) == {ic.UNREADABLE} and name in v.reasons()
+    assert (not value or value not in v.reasons()) and built == []
 
 
 def test_a_passive_contract_refuses_to_start(monkeypatch):

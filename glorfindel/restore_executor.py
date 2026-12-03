@@ -122,8 +122,8 @@ def pair_problem(environ) -> str:
 
 
 def startup_refusal(environ=None, reach=None) -> str:
-    """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, no regional token
-    service named (CERT2), IMDS cut."""
+    """Why the executor refuses to start — "" when it may: the queue's flag, its own pair, no regional setting
+    present, even empty (CERT2: AZURE_REGIONAL_AUTHORITY_NAME, MSAL_FORCE_REGION), IMDS cut."""
     environ = os.environ if environ is None else environ
     if not rq.enabled(environ):
         return (f"{rq.FLAG_ENV} is not `1`: the restore queue is off — nothing is picked up, the restore "
@@ -558,10 +558,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"✗ restore executor: its key is unavailable — {exc}", file=sys.stderr)
         os.close(fd)
         return 1
+    from glorfindel.providers.azure.authority import RegionalRefused
+    try:
+        connector = restore_connector()
+    except RegionalRefused as exc:      # CERT2: a regional setting present after the start was accepted
+        print(f"✗ restore executor: {exc.why}", file=sys.stderr)
+        os.close(fd)
+        return 1
     pins, wrong = aq.pinned_keys()
     for line in aq.pin_problems(pins, wrong):
         print(f"restore executor: {line}", flush=True)
-    executor = RestoreExecutor(signer, restore_connector(), root=root, pins=pins, pin_errors=wrong,
+    executor = RestoreExecutor(signer, connector, root=root, pins=pins, pin_errors=wrong,
                                say=lambda m: print(m, flush=True))
     print(f"restore executor: runs/console/restore, runs/bot/restore → runs/restore (key "
           f"{signer.fingerprint}) — the second factor (TOT1) is not delivered: every request is refused",

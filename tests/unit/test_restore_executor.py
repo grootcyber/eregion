@@ -21,7 +21,7 @@ import eregion_core.action_queue as aq
 import eregion_core.restore_queue as rq
 import eregion_core.watch_key as watch_key
 from glorfindel import approval, escalations, jobs, queue_watch, restore_executor
-from glorfindel.providers.azure.authority import AUTHORITY, REGIONAL_ENV
+from glorfindel.providers.azure.authority import AUTHORITY, FORCE_ENV, REGIONAL_ENV
 
 EXECUTOR = watch_key.Signer(bytes(range(160, 192)))
 CONSOLE = watch_key.Signer(bytes(range(40, 72)))
@@ -680,8 +680,19 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
     made = []
     # CERT1 (#1513): names the SDK has, replaced — never created (raising=False hid that the code imported
     # a ClientCertificateCredential azure.identity has never had).
-    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or "cert")
-    monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: made.append(("secret", a, k)) or "secret")
+    class Made:
+        """What the SDK's class hands MSAL as azure_region, as it holds it (CERT2: turned off)."""
+
+        def __init__(self, kind):
+            self.kind, self._regional_authority, self._client_applications = kind, None, {}
+
+        def __eq__(self, other):
+            return self.kind == other
+
+        __hash__ = None
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or Made("cert"))
+    monkeypatch.setattr(identity, "ClientSecretCredential",
+                        lambda *a, **k: made.append(("secret", a, k)) or Made("secret"))
 
     def never(*a, **k):
         raise AssertionError("DefaultAzureCredential")
@@ -767,7 +778,7 @@ def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_
            "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb"}
     for cred in (conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": pem}),
                  conn_mod.explicit_credential({**env, "AZURE_CLIENT_SECRET": "s"})):
-        assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is None
+        assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False   # turned off
         cred.close()
     # the SDK's default, for the record: the variable would have moved it
     default = identity.ClientSecretCredential(env["AZURE_TENANT_ID"], env["AZURE_CLIENT_ID"], "s")
@@ -776,11 +787,14 @@ def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_
 
 
 @pytest.mark.parametrize("where", ["process", "given"])
-@pytest.mark.parametrize("value", ["westus", "tryautodetect"])
-def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start(monkeypatch, where, value):
-    """CERT2 (#1531), M9383, M9384: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME itself, with no argument
-    to override it. Set — in the process (what the SDK reads) or in the environment given —, no credential is
-    built, certificate or secret, and the executor refuses to start: why said, the value never."""
+@pytest.mark.parametrize("name", [REGIONAL_ENV, FORCE_ENV])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect", ""])
+def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_its_start(monkeypatch, where, name,
+                                                                                         value):
+    """CERT2 (#1531), M9383, M9384, M9391, M9392: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds
+    the credential, MSAL reads MSAL_FORCE_REGION at the first token. Either present — in the process (what the
+    SDK reads) or in the environment given, an empty value too —, no credential is built, certificate or secret,
+    and the executor refuses to start: the variable named, its value never."""
     import azure.identity as identity
 
     from glorfindel.providers.azure import connector as conn_mod
@@ -788,17 +802,36 @@ def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_it
     monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: built.append(a))
     monkeypatch.setattr(identity, "ClientSecretCredential", lambda *a, **k: built.append(a))
     full, cut = dict(FULL), (lambda: False)
+    for other in (REGIONAL_ENV, FORCE_ENV):
+        monkeypatch.delenv(other, raising=False)
     if where == "process":
-        monkeypatch.setenv(REGIONAL_ENV, value)
+        monkeypatch.setenv(name, value)
     else:
-        monkeypatch.delenv(REGIONAL_ENV, raising=False)
-        full[REGIONAL_ENV] = value
+        full[name] = value
     for env in (full, {**full, "AZURE_CLIENT_SECRET": "", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}):
-        with pytest.raises(ValueError, match=REGIONAL_ENV):
+        with pytest.raises(ValueError, match=name):
             conn_mod.explicit_credential(env)
         said = restore_executor.startup_refusal(env, cut)
-        assert REGIONAL_ENV in said and value not in said
+        assert name in said and (not value or value not in said)
     assert built == []
+
+
+def test_a_regional_setting_present_after_the_start_ends_the_executor_with_the_same_words(monkeypatch, capsys,
+                                                                                          tmp_path):
+    """CERT2, M9393: the start accepted, then a regional setting present when the credential is built — the
+    executor ends as it would have refused to start: the same words, the same code, no traceback."""
+    from eregion_core import watch_key as wk
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name, value in FULL.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(restore_executor, "startup_refusal", lambda *a, **k: "")
+    monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: os.open(os.devnull, os.O_RDONLY))
+    monkeypatch.setattr(wk, "load_or_create", lambda *a, **k: EXECUTOR)
+    monkeypatch.setenv(FORCE_ENV, "")
+    assert restore_executor.main([]) == 1
+    err = capsys.readouterr().err
+    from glorfindel.providers.azure.authority import regional_refusal
+    assert err == f"✗ restore executor: {regional_refusal()}\n" and "Traceback" not in err
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):

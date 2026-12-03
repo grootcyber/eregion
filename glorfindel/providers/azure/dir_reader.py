@@ -23,10 +23,12 @@ token point answers, by design.
 **What of the environment the SDK still reads, and what is done with it** (azure-identity 1.26,
 `MsalCredential`): the authority, from `AZURE_AUTHORITY_HOST` when none is given — pinned here to the
 public cloud's (`AUTHORITY`), the one `graph.microsoft.com` trusts, so the watch's environment cannot send
-the token's request to another cloud; a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME`, read
-by the SDK with no argument to override it — set, the reader refuses to ask for a token at all (`right`,
-why said). Both shared with the executors by certificate (`authority.py`, CERT2). Its tenant, its client id
-and its certificate come from its own variables only.
+the token's request to another cloud; a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME` (read
+by azure-identity when the credential is built) or `MSAL_FORCE_REGION` (read by MSAL at the first token), with
+no argument of the SDK to override either — present, even empty, the reader refuses to ask for a token at
+all (`right`, the variable named); and the region turned off on its credential built (`central_only`), so
+that one set later changes nothing. Both shared with the executors by certificate (`authority.py`, CERT2).
+Its tenant, its client id and its certificate come from its own variables only.
 
 **Its token, checked at every read** (`refusal`), before any call to Graph — every page of a list too, each
 GET asks for the token again and judges it: an application's token (no `scp`, even empty), of the test
@@ -55,7 +57,8 @@ from eregion_core.inscription import token_claims
 from eregion_core.never_target import guid
 from eregion_core.orodruin import APP_DEFAULT_WIDS
 
-from glorfindel.providers.azure.authority import AUTHORITY, REGIONAL_ENV, regional
+from glorfindel.providers.azure.authority import REGIONAL_ENV  # noqa: F401 (its tests read it here)
+from glorfindel.providers.azure.authority import AUTHORITY, RegionalRefused, central_only, refuse_regional
 from glorfindel.providers.azure.graph import SCOPE, GraphReader, NoGraph, Unreadable
 
 CLIENT_ENV = "EREGION_DIR_READER_CLIENT_ID"
@@ -123,16 +126,17 @@ class TenantReader(GraphReader):
     def _token(self) -> str:
         try:
             if self._credential is None:
-                if regional():
-                    raise Unreadable(f"the test tenant's reader refused: {REGIONAL_ENV} is set, and the SDK would "
-                                     "ask a regional token service for it — unset it in the watch", "right")
+                refuse_regional("the test tenant's reader")
                 from azure.identity import CertificateCredential
-                self._credential = CertificateCredential(self.tenant, self.client, authority=AUTHORITY,
-                                                         certificate_path=self.certificate)
+                self._credential = central_only(
+                    CertificateCredential(self.tenant, self.client, authority=AUTHORITY,
+                                          certificate_path=self.certificate), "the test tenant's reader")
             token = self._credential.get_token(SCOPE).token
             claims = token_claims(token)
         except Unreadable:
             raise
+        except RegionalRefused as exc:
+            raise Unreadable(f"{exc} (in the watch)", "right") from None
         except Exception as exc:
             raise Unreadable(f"the test tenant's reader: its token unavailable ({type(exc).__name__})",
                              "right") from None

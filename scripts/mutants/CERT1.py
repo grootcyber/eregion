@@ -13,10 +13,10 @@ MUTANTS = [
     ("M9209", "the executor's certificate imported under a name azure.identity has never had (CERT1)", CONN,
      "    from azure.identity import CertificateCredential, ClientSecretCredential\n"
      "    if cert:\n"
-     "        return CertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n",
+     "        credential = CertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n",
      "    from azure.identity import ClientCertificateCredential, ClientSecretCredential\n"
      "    if cert:\n"
-     "        return ClientCertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n"),
+     "        credential = ClientCertificateCredential(tenant, client, authority=AUTHORITY, certificate_path=cert)\n"),
     ("M9210", "a test creates a name of the SDK instead of replacing it: the guard lets it through (CERT1)",
      GUARD, "        if created:\n            raise AttributeError(", "        if False:\n            raise AttributeError("),
     ("M9211", "the dotted form `setattr(\"azure.identity.Name\", value)` no longer read: a name created (CERT1)",
