@@ -6014,6 +6014,18 @@
    "issue": 1452
   },
   {
+   "id": "s-tests-jour-fixe",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The harness refresh tests no longer read the calendar at load: the day of the attestation set by the test, a run past midnight proven unchanged; the release and credential-expiry tests read the day of the run itself",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "FLK9"
+   ],
+   "issue": 1552
+  },
+  {
    "id": "c-flux-sans-utilisateur-local",
    "composant": "celebrimbor",
    "poste": "c-acces",
@@ -6709,6 +6721,19 @@
    ],
    "issue": 1543,
    "doc": "ROADMAP.md"
+  },
+  {
+   "id": "s-lecteur-echappement-borne",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The console's escaping reader bounded: a value followed at most STEP_BUDGET steps, then counted raw — the release gate's machine no longer brought down by a cycle",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ESC1"
+   ],
+   "issue": 1550,
+   "doc": "docs/design/console.md"
   },
   {
    "id": "s-doc-cible-drill",

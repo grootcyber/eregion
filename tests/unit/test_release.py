@@ -295,9 +295,12 @@ def prepared(work, capsys, version="0.4.4", title="x"):
 
 def test_release_cuts_the_changelog_bumps_the_version_and_opens_the_pull_request(repo, tmp_path, capsys):
     before = files(repo)
+    days = {date.today().isoformat()}
     assert rel.main(["prepare", "0.4.4", "--title", "nothing lost"]) == 0, capsys.readouterr().out
-    today = date.today().isoformat()
+    # FLK9 (#1552): the day the release reads lies between these two, midnight passed during the run or not.
+    days.add(date.today().isoformat())
     after = files(repo)
+    (today,) = [d for d in sorted(days) if f"## [0.4.4] — {d} — " in after["CHANGELOG.md"]]
     assert after["CHANGELOG.md"] == before["CHANGELOG.md"].replace(
         "## [Unreleased]\n\n", f'## [Unreleased]\n\n## [0.4.4] — {today} — "nothing lost"\n\n', 1)
     assert 'version = "0.4.4"' in after["pyproject.toml"] and 'target-version = "py311"' in after["pyproject.toml"]
