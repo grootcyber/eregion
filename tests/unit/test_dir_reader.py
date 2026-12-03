@@ -64,6 +64,7 @@ class _Cert:
     def __init__(self, tenant_id, client_id, certificate_path=None, **kw):
         _Cert.made.append((tenant_id, client_id, certificate_path, kw))
         self.tenant, self.client = tenant_id, client_id
+        self._regional_authority, self._client_applications, self._cae_client_applications = None, {}, {}  # as the SDK's, for central_only (CERT2)
 
     def get_token(self, *scopes):
         assert scopes == (graph.SCOPE,), scopes
@@ -361,17 +362,23 @@ def test_the_watchs_authority_host_never_moves_the_readers_token_request(monkeyp
         "https://login.chinacloudapi.cn"
 
 
-@pytest.mark.parametrize("value", ["westus", "tryautodetect"])
-def test_a_regional_token_service_named_in_the_environment_is_refused(monkeypatch, tmp_path, value):
-    """azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME itself, with no argument to override it: set, the
-    reader asks for no token at all, and says why."""
-    monkeypatch.setenv(dir_reader.REGIONAL_ENV, value)
+@pytest.mark.parametrize("name", ["AZURE_REGIONAL_AUTHORITY_NAME", "MSAL_FORCE_REGION"])
+@pytest.mark.parametrize("value", ["westus", "tryautodetect", ""])
+def test_a_regional_token_service_named_in_the_environment_is_refused(monkeypatch, tmp_path, name, value):
+    """azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds the credential, MSAL reads
+    MSAL_FORCE_REGION at the first token, with no argument to override either: present, an empty value too
+    (CERT2, M9391, M9392; « its token unavailable (ClientAuthenticationError) » before), the reader asks for no
+    token at all, and names the variable to unset — its value never."""
+    for other in ("AZURE_REGIONAL_AUTHORITY_NAME", "MSAL_FORCE_REGION"):
+        monkeypatch.delenv(other, raising=False)
+    monkeypatch.setenv(name, value)
     r = dir_reader.reader(_env(tmp_path))
     session = _Session(_test_graph())
     r._session = session
     with pytest.raises(Unreadable) as exc:
         r.get(f"/servicePrincipals/{SP}")
-    assert exc.value.kind == "right" and dir_reader.REGIONAL_ENV in str(exc.value)
+    assert exc.value.kind == "right" and name in str(exc.value) and (not value or value not in str(exc.value))
+    assert "as the reader's credential is built" in str(exc.value)      # its moment said (XR-CERT2b)
     assert _Cert.made == [] and session.calls == []
 
 

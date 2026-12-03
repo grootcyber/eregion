@@ -1127,7 +1127,17 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   jugement se dit `failed`, jamais un reçu laissé `received`. Mutants M7280–M7281, M7320–M7324.
   Le certificat se construit par le nom qu'a le SDK, `CertificateCredential` (CERT1, #1513 : le code
   importait un `ClientCertificateCredential` qu'azure-identity n'a jamais eu, et son test le créait) ;
-  un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212.
+  un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212. Son autorité est épinglée à
+  celle du cloud public, son certificat comme son secret, jamais celle d'`AZURE_AUTHORITY_HOST`. Avec
+  `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` présente, même vide, il ne démarre pas et nomme
+  la variable, jamais sa valeur ; présente après un démarrage accepté, elle est refusée au second
+  contrôle, juste avant le constructeur de son credential : il sort avec les mêmes mots et le même code,
+  sans traceback. Sur le credential construit, la région est coupée avant le premier jeton
+  (`azure_region=False`) : une variable posée après ce second contrôle n'est plus nommée, mais ne l'envoie
+  pas à un service régional. Ce que cela garantit : la découverte demandée à `login.microsoftonline.com`
+  et la région coupée ; le POST du jeton suit le `token_endpoint` de ces métadonnées, crues sur TLS (un TLS
+  compromis vers l'autorité est hors du modèle de menace, aucune garde dans le transport) (CERT2, #1531 ;
+  `reponse-identite.md`, §9.16). Mutants M9381–M9384, M9390–M9395, M9411.
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.
