@@ -2714,8 +2714,9 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
   `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3), avant de monter de version, dans cet ordre :
   1. la clé tirée sur l'hôte qui lance le service, privée par construction (un bloc qui s'arrête au premier
-     échec : le répertoire en 0700, le PEM écrit sous `umask 077` dans un fichier neuf puis renommé par
-     `mv -T`, un fichier ordinaire en 600 contrôlé), et sa partie publique posée par
+     échec : le répertoire en 0700, la clé, le certificat et le PEM écrits sous des noms neufs, le PEM neuf
+     mis en 600 et contrôlé avant de remplacer l'ancien, puis renommé par `command mv -T`, un fichier
+     ordinaire en 600 contrôlé), et sa partie publique posée par
      Terraform (`restore_executor_certificate`) : pas à pas dans `infra/glorfindel-host/README.md`
      (« L'application de l'exécuteur de restore », étapes 3 à 5). Un principal géré
      à la main, hors de ce Terraform, reçoit la partie publique (`cert.pem`) sur son application
@@ -2734,9 +2735,12 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
      runs/console/restore, …`, aucune ligne `✗ restore executor`. **Ce que cette ligne prouve** : le fichier
      du certificat lu et bien formé (le credential construit), **pas** qu'Entra l'accepte — aucun jeton
      n'est demandé au démarrage, et la partie publique d'une autre clé posée sur l'application laisserait la
-     même ligne. L'acceptation se voit à la première demande de jeton : au premier restore, ou par ce geste
-     de Jonathan, sur le même hôte (une demande de jeton à Entra, rien d'écrit sur Azure ; non mesuré au
-     banc) — il dit `token accepted`, ou l'erreur d'Entra :
+     même ligne. Aujourd'hui, l'acceptation ne se voit que par la demande de jeton de ce geste de Jonathan :
+     jusqu'à TOT1, `second_factor_refusal` refuse chaque demande de restore avant le job, et aucune garde
+     avant lui n'appelle Azure — aucun restore ne demande de jeton ; un restore ne le montrera qu'après TOT1.
+     La commande se tape depuis le dépôt du compose qui a lancé le service, sur l'hôte qui le lance (une
+     demande de jeton à Entra, rien d'écrit sur Azure ; non mesurée au banc) ; elle dit `token accepted`, ou
+     l'erreur d'Entra :
 
      ```sh
      docker compose exec restore python -c 'import os; from glorfindel.providers.azure.connector import explicit_credential; explicit_credential(os.environ).get_token("https://management.azure.com/.default"); print("token accepted")'

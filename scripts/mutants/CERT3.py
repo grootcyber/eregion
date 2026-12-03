@@ -26,7 +26,13 @@ The third round (03/12): the block of infra/glorfindel-host/README.md that draws
 tests/unit/test_restore_key_procedure.py in a throwaway HOME, a fake openssl first in the PATH. M9446 drops its
 `set -e` (a file in place of the directory: the PEM written in the working directory), M9447 its `mv -T` (the PEM
 moved into a directory called restore.pem), M9448 makes its final check say without failing (a rename that does not
-happen, the former PEM in 0644)."""
+happen, the former PEM in 0644).
+
+The fourth round (03/12), the same file: M9454 renames by a bare `mv` (an alias or a function `mv -n`, in bash and
+zsh: the former PEM left in place), M9455 no longer fails on the new name left behind (a rename that does nothing,
+the former PEM private: ✓ on it), M9456 writes the certificate in place (a cert.pem hard-linked to the former PEM, an
+openssl that writes then fails: its key lost), M9457 drops the check before the rename (the new PEM readable, as a
+default ACL leaves it: the former replaced)."""
 CONN = "glorfindel/providers/azure/connector.py"
 EXEC = "glorfindel/restore_executor.py"
 COMPOSE = "docker-compose.yml"
@@ -88,12 +94,35 @@ MUTANTS = [
      "         set -eu\n",
      "         set -u\n"),
     ("M9447", "the block that draws the restore key renames into a directory called restore.pem (CERT3)", README,
-     "         mv -T -- restore.pem.new restore.pem\n",
-     "         mv -- restore.pem.new restore.pem\n"),
+     "         command mv -T -- restore.pem.new restore.pem\n",
+     "         command mv -- restore.pem.new restore.pem\n"),
     ("M9448", "the final check of the restore key's block says a PEM not private, and no longer fails (CERT3)",
      README,
      "n'est pas un fichier ordinaire en 600 à $(id -un)\" >&2; exit 1; }\n",
      "n'est pas un fichier ordinaire en 600 à $(id -un)\" >&2; }\n"),
+    ("M9454", "the block that draws the restore key renames by `mv`, an alias or a function of the operator's shell "
+              "(`command` dropped): a `mv -n` replaces nothing (CERT3)", README,
+     "         command mv -T -- restore.pem.new restore.pem\n",
+     "         mv -T -- restore.pem.new restore.pem\n"),
+    ("M9455", "the block that draws the restore key no longer fails when its new name is left after the rename: ✓ on "
+              "the former key (CERT3)", README,
+     "         [ ! -e restore.pem.new ] || { echo \"✗ $d/restore.pem.new n'a pas été renommé : l'ancien "
+     "restore.pem reste\" >&2; exit 1; }\n",
+     ""),
+    ("M9456", "the block that draws the restore key writes its certificate in place: a cert.pem hard-linked to the "
+              "former PEM overwrites its key (CERT3)", README,
+     "           -keyout key.pem.new -out cert.pem.new\n"
+     "         cat key.pem.new cert.pem.new > restore.pem.new\n",
+     "           -keyout key.pem.new -out cert.pem\n"
+     "         cp -- cert.pem cert.pem.new\n"
+     "         cat key.pem.new cert.pem.new > restore.pem.new\n"),
+    ("M9457", "the block that draws the restore key replaces the former PEM before the new one is checked (CERT3)",
+     README,
+     "         [ -f restore.pem.new ] && [ ! -L restore.pem.new ] && [ \"$(stat -c '%a %u' restore.pem.new)\" = "
+     "\"600 $(id -u)\" ] \\\n"
+     "           || { echo \"✗ $d/restore.pem.new n'est pas un fichier ordinaire en 600 à $(id -un) : l'ancien "
+     "restore.pem reste\" >&2; exit 1; }\n",
+     ""),
 ]
 
 TESTS = {
@@ -106,4 +135,8 @@ TESTS = {
     "M9446": f"{_K}::test_a_file_in_place_of_the_directory_stops_the_block_before_any_key_is_written",
     "M9447": f"{_K}::test_a_directory_named_like_the_pem_never_receives_the_key",
     "M9448": f"{_K}::test_the_final_check_fails_the_block_when_the_pem_in_place_is_not_private",
+    "M9454": f"{_K}::test_an_mv_that_replaces_nothing_never_stands_for_the_rename",
+    "M9455": f"{_K}::test_a_rename_that_does_not_happen_fails_the_block_even_on_a_private_former_pem",
+    "M9456": f"{_K}::test_a_certificate_linked_to_the_former_pem_never_overwrites_it",
+    "M9457": f"{_K}::test_a_new_pem_not_private_never_replaces_the_former",
 }
