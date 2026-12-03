@@ -22,8 +22,9 @@ STOPPED = ("stopped", "deallocated")
 
 
 def _data_plane() -> list[DetectionRule]:
-    """The shipped rules a VM sends the lines of (Syslog, Perf by its id; the blob logs by its address): the
-    control plane's rule routes an operation by the resource it names, and covers any VM the discovery holds."""
+    """The shipped rules a VM sends the lines of (Syslog, Perf by its id; the blob logs by its address); the
+    control plane's, by the resource an operation names or the address that made the call, measured apart
+    (tests/unit/test_detection_reliability_coverage.py, DET1d)."""
     return [r for r in _shipped() if det.plane(r) == "data"]
 
 
@@ -50,7 +51,7 @@ def _measured(rules, state, rid_b=VM_B, **kw):
 
 def _blind_and_counted(r, vm, state):
     assert vm["verdict"] == det.BLIND and vm["why"][0] == "no rule watches it"
-    assert f"power state {state}" in vm["why"][-1]                        # its power, said beside
+    assert vm["why"][-1] == f"no Heartbeat for 2 h in the discovery; power state {state}"   # its power, said beside
     assert vm["power"] == state
     assert r["counts"]["off"] == 0 and r["verdict"] == det.BLIND and det.exit_code(r) == det.EXIT_BLIND
 
@@ -100,7 +101,8 @@ def test_a_stopped_vm_excluded_unrouted_and_unnamed_is_blind(state):
 @pytest.mark.parametrize("state", STOPPED)
 def test_a_stopped_vm_one_rule_routes_to_is_off_as_before(state):
     """One rule routes its lines to it, the others none: off, said apart (choice 3, unchanged), the measure on
-    the VMs that run. The control plane's rule covers it alone too."""
+    the VMs that run. Written with a trailing « / », the control plane's rules route none of its lines to it
+    either (DET1d): blind, as the rule poller routes them."""
     ssh = next(r for r in _shipped() if r.name == "ssh-brute-force")
     rules = [ssh, _by_host()]
     r, vm = _measured(rules, state)
@@ -109,7 +111,8 @@ def test_a_stopped_vm_one_rule_routes_to_is_off_as_before(state):
     assert r["counts"]["off"] == 1 and r["verdict"] == det.BLIND               # by-host: vm-example-01 blind too
     r, vm = _measured(_data_plane() + [r_ for r_ in _shipped() if det.plane(r_) == "control"], state,
                       rid_b=VM_B + "/")
-    assert vm["verdict"] == det.OFF and r["verdict"] == det.RELIABLE and r["counts"]["off"] == 1
+    assert {c["routed"] for c in vm["rules"]} == {"no"}
+    _blind_and_counted(r, vm, state)
 
 
 def test_a_stopped_vm_whose_routing_is_not_told_is_never_off():
@@ -119,8 +122,9 @@ def test_a_stopped_vm_whose_routing_is_not_told_is_never_off():
     r, vm = _measured([blob], "deallocated", owners=_owners(error="HTTP 403 — Forbidden"))
     assert _cell(r, blob.name, "vm-example-02")["routed"] == "unknown"
     assert vm["verdict"] == det.UNKNOWN and vm["why"][0].endswith("power state deallocated")
-    assert "whether a rule routes a line to it is not told" in vm["why"][-1]
-    assert r["counts"]["off"] == 0 and det.exit_code(r) != det.EXIT_OK
+    assert "whether a rule routes a line to it and polls is not told" in vm["why"][-1]
+    assert _vm(r)["verdict"] == det.UNKNOWN and r["verdict"] == det.UNKNOWN     # the map unreadable for both
+    assert r["counts"]["unknown"] == 2 and r["counts"]["off"] == 0 and det.exit_code(r) == det.EXIT_UNKNOWN
     r, vm = _measured([blob], "deallocated", owners=_owners({"10.0.0.4": VM_A.lower(), "10.0.0.5": VM_B.lower()}))
     assert vm["verdict"] == det.OFF and r["verdict"] == det.RELIABLE
     # One rule told to route its lines to it (by id), the other's routing not told: off, said apart (M9423).

@@ -510,6 +510,16 @@ briques:
     issue: 1556
     doc: docs/design/detection-fiable.md
 
+  - id: g-detection-fiable-couverture-calculee
+    composant: glorfindel
+    poste: g-detecter
+    nom: "Whether a rule covers a VM computed as the rule poller routes its lines: the control plane's from the columns its query leaves (never covering by default; a target with a trailing slash blind, an aggregate naming no VM blind, a text that does not tell unknown), each discovery entry of a VM with its own exceptions, a rule with two keys by its id then its address (a storage table by its address only); its table the source of the query's last statement (a `let` read through, a union or an untold source unknown), an address the query writes unknown, but its port taken off (read whole) or a shipped rule's fill recognized on its whole normalized text; a name in brackets, or an operand of a projection not read in full, leaves the keys unknown on both planes; a resource key written, a join or a union that may bring a key unknown; a VM held twice never off, found by each of its names; a VM read stopped whose covering rules poll nothing blind (the maintainer's decision of 03/12: blind in all four cases), unknown when their state is not told; mutants M9436-M9441, M9462-M9466, M9472-M9476 and M9477-M9488 caught"
+    etat: main
+    release: "0.7"
+    lots: [DET1d]
+    issue: 1561
+    doc: docs/design/detection-fiable.md
+
   - id: g-fraicheur-colonne
     composant: glorfindel
     poste: g-detecter

@@ -17,7 +17,8 @@ doubt rather than follow a value:
   `project-rename`, `summarize X = …`, a named output of `arg_*`, `parse … with … X:string`,
   `print`, `datatable`, a `let` — is refused, whatever it writes from. One form only is read as
   no write: the port taken off the storage caller's address, exactly
-  `CallerIpAddress = tostring(split(CallerIpAddress, ":")[0])` (`data-exfiltration-blob`);
+  `CallerIpAddress = tostring(split(CallerIpAddress, ":")[0])` (`data-exfiltration-blob`), the whole of its
+  assignment (DET1d: not `… == ""`);
 - an assignment of a form it does not read (a bracketed name `['…']`, a tuple `(a, b) = …`, any
   top-level `=` whose left is not a bare name), an operator it does not know, a source it cannot
   read (a `datatable`, a `print`, an `evaluate`, `union withsource=`), a string not closed: the
@@ -29,6 +30,8 @@ A reading of the text, not KQL's parser: a query it refuses can be one Log Analy
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 
 # What a row is routed by (detection_rules.RowAttribution): the resource Azure wrote, then the
@@ -63,11 +66,33 @@ _KEY_WRITTEN = re.compile(
     r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\s*(=(?![=~])|:)", re.IGNORECASE)
 _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\b", re.IGNORECASE)
 _BRACKETED = re.compile(r"\[\s*\"")
+# A string in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`): a column's name, or an index
+# (`Properties["a"]`) — a number's index (`split(x, ":")[0]`) holds no string. `_bracket_names` tells which.
+# DET1d, sixth round: a string prefixed (`[h'x']`, masked `[h"<n>"]`; `@` absorbed by the mask, read by its lexeme) or
+# several strings (`['a' 'b']`) too (`parse … with [h'x']`, `mv-expand [h'x'] = …`): the name, its strings joined —
+# glued to a word or a `)` too, since the seventh round (`_bracket_names`).
+_BRACKET = re.compile(r'\[\s*(?:[hH]\s*)?"\d+"(?:\s*(?:[hH]\s*)?"\d+")*\s*\]')
+# The word glued to a bracket: an operator's (`project-away['x']`) makes it a name, an expression's an index.
+_WORD_BEFORE = re.compile(r"(?<![\w.$-])([A-Za-z][A-Za-z0-9_-]*)$")
+_OPERATOR_WORDS = frozenset({
+    "project", "project-away", "project-keep", "project-rename", "project-reorder", "extend", "distinct",
+    "summarize", "by", "on", "where", "filter", "sort", "order", "top", "serialize", "mv-expand", "mv-apply",
+    "parse", "parse-where", "parse-kv", "make-series", "lookup", "join", "and", "or", "in", "with",
+})
+# DET1d, seventh round: the end of an operator's options (`mv-expand kind=array`, `with_itemindex=i`,
+# `bagexpansion=bag`, `parse kind=regex flags=U`): a bracket glued to it opens the operator's name, never an index.
+_OPTIONS_END = re.compile(
+    r"(?:^|[|(])\s*(?:mv-expand|mv-apply|parse|parse-where|parse-kv|summarize|make-series)"
+    r"(?:\s+[A-Za-z_][\w.]*\s*=\s*[A-Za-z_]\w*)+$", re.IGNORECASE)
+_JOIN_KIND = re.compile(r"\bkind\s*=\s*(\w+)", re.IGNORECASE)
+# An assignment read whole (DET1d): its expression ends where the item does — a `,`, a `|`, a `;`, the end of the
+# text —, never the start of an expression that goes on (`… == ""`, `… in ("10.0.0.4")`).
+_WHOLE = r"(?=\s*(?:,|\||;|$))"
 # The port taken off the storage caller's address: the one rewrite read as none (masked text,
-# its delimiter checked to be ":" in the strings kept aside).
+# its delimiter checked to be ":" in the strings kept aside), the whole of its assignment.
 _PORT_OFF = re.compile(
     r"(?<![\w.$])CallerIpAddress\s*=\s*tostring\(\s*split\(\s*CallerIpAddress\s*,\s*\"(\d+)\"\s*\)"
-    r"\s*\[\s*0\s*\]\s*\)")
+    r"\s*\[\s*0\s*\]\s*\)" + _WHOLE)
 
 
 class Unreadable(ValueError):
@@ -81,13 +106,22 @@ class _Refused(Exception):
 def mask(query: str) -> tuple[str, list[str]]:
     """(the query without its comments, each string replaced by `"<n>"`; the strings, in order):
     a `|`, a `;`, a column's name inside a string or a regex is never read as the query's."""
+    text, strings, _ = _scan(query)
+    return text, strings
+
+
+def _scan(query: str) -> tuple[str, list[str], list[str]]:
+    """`mask`, and each string's lexeme as written — its notation (`@`), its quotes, its fences —, which the
+    fingerprint keeps (DET1d, sixth round: `"\\n"` and `@"\\n"` are two strings)."""
     out: list[str] = []
     strings: list[str] = []
+    lexemes: list[str] = []
     i, n = 0, len(query)
 
-    def keep(text: str) -> None:
+    def keep(text: str, start: int, end: int) -> None:
         out.append(f'"{len(strings)}"')
         strings.append(text)
+        lexemes.append(query[start:end])
 
     while i < n:
         c = query[i]
@@ -95,11 +129,12 @@ def mask(query: str) -> tuple[str, list[str]]:
             end = query.find("\n", i)
             i = n if end < 0 else end
             continue
-        if query.startswith("```", i):
-            end = query.find("```", i + 3)
+        fence = query[i:i + 3]
+        if fence in ("```", "~~~"):            # a multi-line literal (DET1d: `~~~` too, as log_freshness reads it)
+            end = query.find(fence, i + 3)
             if end < 0:
-                raise Unreadable("``` string not closed")
-            keep(query[i + 3:end])
+                raise Unreadable(f"{fence} string not closed")
+            keep(query[i + 3:end], i, end + 3)
             i = end + 3
             continue
         if c == "@" and i + 1 < n and query[i + 1] in "\"'":
@@ -112,7 +147,7 @@ def mask(query: str) -> tuple[str, list[str]]:
                     j = end + 2
                     continue
                 break
-            keep(query[i + 2:end].replace(q + q, q))
+            keep(query[i + 2:end].replace(q + q, q), i, end + 1)
             i = end + 1
             continue
         if c in "\"'":
@@ -125,12 +160,12 @@ def mask(query: str) -> tuple[str, list[str]]:
                 j += 1
             if j >= n:
                 raise Unreadable("string not closed")
-            keep(query[i + 1:j])
+            keep(query[i + 1:j], i, j + 1)
             i = j + 1
             continue
         out.append(c)
         i += 1
-    return "".join(out), strings
+    return "".join(out), strings, lexemes
 
 
 def split_top(text: str, sep: str) -> list[str]:
@@ -201,7 +236,7 @@ def _by(rest: str) -> tuple[str, str]:
 _KEEP_ALL_AGG = re.compile(r"^(arg_max|arg_min|take_any|any)\s*\((.*)\)\s*$", re.S)
 
 
-def _summarize(rest: str, have: frozenset) -> frozenset:
+def _summarize(rest: str, have: frozenset, ctx: dict | None = None) -> frozenset:
     aggs, keys = _by(rest)
     out, _ = _named(split_top(keys, ",") if keys.strip() else [], have)
     for raw in split_top(aggs, ","):
@@ -219,6 +254,8 @@ def _summarize(rest: str, have: frozenset) -> frozenset:
             out |= have                       # every column of the row it picks, as it is
         if m.group(1).startswith("arg_"):     # arg_max(T, _ResourceId): named as it is, if there
             out |= {k for k in kept if k in have}
+            if ctx is not None and args and args[0] in have:
+                out.add(args[0])              # arg_max(_ResourceId, T): the column it maximizes, kept too
     return frozenset(out)
 
 
@@ -227,46 +264,98 @@ def _matching(patterns: list[str], have: frozenset) -> set[str]:
     return {c for c in have for p in pats if fnmatch.fnmatchcase(c, p)}
 
 
-def _table(name: str, lets: dict[str, str], depth: int) -> frozenset:
+def _unread(ctx: dict | None) -> frozenset:
+    """A part the reading does not read: no key — and, for `carried_columns` (`ctx`), said not told."""
+    if ctx is not None:
+        ctx["unread"] = True
+    return _NONE
+
+
+def _table(name: str, lets: dict[str, str], depth: int, ctx: dict | None = None) -> frozenset:
     if name in lets:
-        return _columns(lets[name], lets, depth + 1)
+        return _columns(lets[name], lets, depth + 1, ctx)
+    if ctx is not None:
+        return ctx["base"]
     return _STORAGE if name in STORAGE_TABLES else _TABLE
 
 
-def _source(head: str, lets: dict[str, str], depth: int) -> frozenset:
+def _source(head: str, lets: dict[str, str], depth: int, ctx: dict | None = None) -> frozenset:
     head = head.strip()
     if head.startswith("(") and head.endswith(")"):
-        return _columns(head[1:-1], lets, depth + 1)
+        return _columns(head[1:-1], lets, depth + 1, ctx)
     if _IDENT.match(head):
-        return _table(head, lets, depth)
+        return _table(head, lets, depth, ctx)
     m = _OP.match(head)
     if m and m.group(1) == "union":
         rest = head[m.end():]
         if re.search(r"\bwithsource\b", rest, re.IGNORECASE):
-            return _NONE                      # a column it names and writes: never read
+            return _unread(ctx)               # a column it names and writes: never read
         rest = re.sub(r"^\s*((kind|isfuzzy)\s*=\s*\w+\s*)+", "", rest, flags=re.IGNORECASE)
         operands = [x.strip() for x in split_top(rest, ",")]
         if operands and all(_IDENT.match(x) for x in operands):
             out = None
             for x in operands:                # what EVERY operand carries
-                cols = _table(x, lets, depth)
+                cols = _table(x, lets, depth, ctx)
+                if ctx is not None and out is not None and cols != out:
+                    return _unread(ctx)       # some rows carry a key, others not: not told, never none
                 out = cols if out is None else out & cols
             return frozenset(out or ())
-    return _NONE
+    return _unread(ctx)
 
 
-def _columns(expr: str, lets: dict[str, str], depth: int = 0) -> frozenset:
+def _right_side(rest: str) -> str:
+    """A join's right side: `(…)` or a name before `on`; '' when it is of another form."""
+    body = re.sub(r"^\s*((kind|hint\.\w+)\s*=\s*\w+\s*)*", "", rest, flags=re.IGNORECASE)
+    if body.startswith("("):
+        depth = 0
+        for i, c in enumerate(body):
+            depth += (c in "([{") - (c in ")]}")
+            if depth == 0:
+                return body[:i + 1] if re.match(r"\s*on\b", body[i + 1:]) else ""
+        return ""
+    m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s+on\b", body)
+    return m.group(1) if m else ""
+
+
+def _joined(op: str, rest: str, have: frozenset, lets: dict[str, str], depth: int, ctx: dict) -> bool:
+    """`carried_columns` (DET1d): does a `join` or `lookup` keep the left side's keys as they are — its kind
+    keeps only the left side's columns (`leftanti`, `leftsemi`), or every left row stays and no key of the right
+    side reaches the left's name (the left side carrying every key, the right's then suffixed; the right side,
+    read, carrying none). Anything else not read: a key of the right side may name a line."""
+    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
+    kind = kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+    if kind in ("leftanti", "anti", "leftantisemi", "leftsemi"):
+        return True
+    if kind not in ("inner", "innerunique", "leftouter"):
+        return False
+    if have >= ctx["base"]:
+        return True
+    right = _right_side(rest)
+    if not right:
+        return False
+    side = {"base": ctx["base"], "unread": False}
+    keys = _source(right, lets, depth, side)
+    return not side["unread"] and not keys
+
+
+def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None = None) -> frozenset:
+    """The keys every row of `expr` carries. `ctx` (`carried_columns`): each table carries `ctx["base"]`, and
+    a part not read sets `ctx["unread"]` — without it, the data plane's reading, unchanged."""
     if depth > 8:
-        return _NONE
+        return _unread(ctx)
     stages = split_top(expr, "|")
-    have = _source(stages[0], lets, depth)
+    have = _source(stages[0], lets, depth, ctx)
     for stage in stages[1:]:
         m = _OP.match(stage)
         if not m:
-            return _NONE
+            return _unread(ctx)
         op, rest = m.group(1).lower(), stage[m.end():]
         if op == "join" and re.search(r"\bkind\s*=\s*right(anti|semi)\b", rest, re.IGNORECASE):
-            return _NONE                      # the right side's rows: not read
+            return _unread(ctx)               # the right side's rows: not read
+        if ctx is not None and op in ("join", "lookup"):
+            if _joined(op, rest, have, lets, depth, ctx):
+                continue
+            return _unread(ctx)               # the right side may bring a key: not read
         if op == "extend":
             for raw in split_top(rest, ","):
                 _assignment(raw.strip())      # an unreadable form refused; a key, refused before
@@ -290,12 +379,12 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0) -> frozenset:
                     raise _Refused("an unreadable `project-rename`")
                 have = have - {a[1]}
         elif op == "summarize":
-            have = _summarize(rest, have)
+            have = _summarize(rest, have, ctx)
         elif op == "distinct":
             named, star = _named(split_top(rest, ","), have)
             have = have if star else frozenset(named)
         else:
-            return _NONE                      # count, make-series, evaluate, invoke…: not read
+            return _unread(ctx)               # count, make-series, evaluate, invoke…: not read
     return frozenset(have)
 
 
@@ -309,6 +398,15 @@ def explain(query: str) -> tuple[frozenset, str]:
     written = _KEY_WRITTEN.search(text)
     if written:
         return _NONE, f"the query writes the routing key `{written.group(1)}`"
+    main, lets = _statements(text)
+    try:
+        return (_columns(main, lets) if main else _NONE), ""
+    except _Refused as exc:
+        return _NONE, str(exc)
+
+
+def _statements(text: str) -> tuple[str, dict[str, str]]:
+    """(the query's main statement, its `let`s by name), from its masked text."""
     statements = [s.strip() for s in split_top(text, ";")]
     statements = [s for s in statements if s]
     lets: dict[str, str] = {}
@@ -319,10 +417,254 @@ def explain(query: str) -> tuple[frozenset, str]:
             lets[m.group(1)] = m.group(2)
         elif not re.match(r"^(set|declare|alias)\b", s):
             main = s
+    return main, lets
+
+
+_CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
+
+
+def _bracket_names(text: str, lexemes: list[str] | None = None) -> list[re.Match]:
+    """The strings in brackets of the masked `text` that name a column (DET1d): one after a space, a `,`, a `(`, a
+    `=`, a `|` — or glued to an operator (`project-away['x']`) or to the end of its options (`mv-expand
+    kind=array['x']`) —; one prefixed (`[h'x']`, `[@'x']` by its lexeme, `lexemes`) or of several strings (`['a'
+    'b']`), wherever it stands, glued to an expression too (seventh round: an index of a dynamic is never written so
+    in the rules read; stricter). Never a plain string glued to an expression (an index: `Properties["a"]`,
+    `parse_json(x)["a"]`)."""
+    out = []
+    for m in _BRACKET.finditer(text):
+        before = text[:m.start()]
+        keys = re.findall(r'"(\d+)"', m.group(0))
+        if not before or not (before[-1].isalnum() or before[-1] in "_)].$"):
+            out.append(m)
+        elif "h" in m.group(0).lower() or len(keys) > 1:
+            out.append(m)                     # prefixed or joined: a name, glued or not
+        elif lexemes is not None and any(lexemes[int(k)].startswith("@") for k in keys):
+            out.append(m)                     # verbatim: a name, glued or not
+        elif _OPTIONS_END.search(before):
+            out.append(m)                     # glued to an operator's option: its name
+        elif (w := _WORD_BEFORE.search(before)) and w.group(1).lower() in _OPERATOR_WORDS:
+            out.append(m)
+    return out
+
+
+# A projection's stage, wherever it stands (after a `|`, in a `let`, in parentheses); `project-reorder` is not one.
+_PROJECTION = re.compile(r"(?:^|\|)\s*(project-away|project-keep|project-rename|project)(?![\w-])", re.IGNORECASE)
+# An operand of `project-away`, `project-keep`: a name, or a pattern with wildcards.
+_PATTERN = re.compile(r"^[A-Za-z_*][A-Za-z0-9_*]*$")
+
+
+def _operand_read(op: str, item: str) -> bool:
+    """Whether the measure reads this operand of a projection in full: a name or a pattern (`project-away`,
+    `project-keep`), `New = Old` of two names (`project-rename`), a name or `Name = expression` (`project`)."""
+    if op in ("project-away", "project-keep"):
+        return bool(_PATTERN.match(item))
     try:
-        return (_columns(main, lets) if main else _NONE), ""
-    except _Refused as exc:
-        return _NONE, str(exc)
+        a = _assignment(item)
+    except _Refused:
+        return False                          # a left side of a form it does not read
+    if op == "project-rename":
+        return a is not None and bool(_IDENT.match(a[1]))
+    return a is not None or bool(_IDENT.match(item))
+
+
+def _projection_unread(text: str) -> bool:
+    """DET1d, fifth round: whether an operand of a `project`, `project-away`, `project-keep` or `project-rename` of
+    the masked `text` is one the measure does not read in full (an expression with no name, a string; a name in
+    brackets, `[h"0"]`, `["0" "1"]`, is `_bracket_names`' since the sixth round):
+    its keys then not told — never an operand passed over, which `project-away` would read as dropping nothing."""
+    for m in _PROJECTION.finditer(text):
+        op, depth, end = m.group(1).lower(), 0, len(text)
+        for i in range(m.end(), len(text)):
+            c = text[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    end = i
+                    break
+                depth -= 1
+            elif c in "|;" and depth == 0:
+                end = i
+                break
+        items = [x.strip() for x in split_top(text[m.end():end], ",")]
+        if any(item and not _operand_read(op, item) for item in items):
+            return True
+    return False
+
+
+def _not_followed(text: str, lexemes: list[str] | None = None) -> bool:
+    """A name in brackets, or a projection's operand not read in full (masked `text`, its strings' `lexemes`)."""
+    return bool(_bracket_names(text, lexemes)) or _projection_unread(text)
+
+
+def names_in_brackets(query: str) -> bool:
+    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`; prefixed or in
+    several strings, `[h'x']`, `[@'x']`, `['a' 'b']`, wherever it stands, glued to a word too: `parse … with`,
+    `mv-expand kind=array[h'x']`, `Properties[h'a']`; a plain one glued to an operator's options,
+    `mv-expand kind=array['x']` — `_bracket_names`), or gives a projection
+    an operand the measure does not read in full (`project tostring(_ResourceId)`, `project-away @'x'`,
+    `_projection_unread`) — the measure's keys then not told (`carried_columns`, and the data plane's in
+    `detection_reliability.route_keys`): KQL may decode the name (an escape), and `explain` does not follow it
+    (SEC-A4). True when the text cannot be read."""
+    try:
+        text, _, lexemes = _scan(query or "")
+    except Unreadable:
+        return True
+    return _not_followed(text, lexemes)
+
+
+def _bare_names(text: str, strings: list[str], lexemes: list[str] | None = None) -> str:
+    """A name in brackets read as the bare name, its strings joined (`['_ResourceId']`, `[h'_ResourceId']`,
+    `['_Resource' 'Id']` are `_ResourceId`); an index, a name that is not an identifier, kept as masked."""
+    out, at = [], 0
+    for m in _bracket_names(text, lexemes):
+        # Its strings joined, as KQL reads adjacent strings (`['Caller' 'IpAddress']`); `h` only hides it from logs.
+        name = "".join(strings[int(k)] for k in re.findall(r'"(\d+)"', m.group(0)))
+        out += [text[at:m.start()], " " + name if _IDENT.match(name) else m.group(0)]
+        at = m.end()
+    return "".join(out) + text[at:]
+
+
+def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset | None:
+    """The routing columns every row of `query` carries as the query leaves them, written or not — the reading
+    of the control plane, whose rows the rule poller reads as they come (AL1c, DET1d) —, each table it reads
+    carrying `base`. The empty set: established, its rows carry none (a `summarize … by OperationNameValue`).
+    None when the text does not tell: a string not closed, a source or an operator it does not read, an
+    assignment of a form it does not read, a join whose right side may bring a key, a union whose operands carry
+    different keys, `_ResourceId` or `ResourceId` written (never the one Azure wrote), the caller's address
+    written where the reading lost it or in a union (its type may differ between operands), a name in brackets
+    (`['_ResourceId']`, `project-away['x']`: KQL may decode it, `names_in_brackets`), an operand of a projection
+    not read in full (`project-away [h'x']`, `['a' 'b']`). `arg_max(_ResourceId, …)`
+    keeps the column it maximizes."""
+    try:
+        text, _, lexemes = _scan(query or "")
+    except Unreadable:
+        return None
+    if _not_followed(text, lexemes):
+        return None                           # a name in brackets, glued or not, an operand not read: not told
+    main, lets = _statements(text)
+    if not main:
+        return None
+    ctx: dict = {"base": frozenset(base), "unread": False}
+    try:
+        have = _columns(main, lets, 0, ctx)
+    except _Refused:
+        return None
+    if ctx["unread"]:
+        return None
+    written = {_CANONICAL[m.group(1).lower()] for m in _KEY_WRITTEN.finditer(text)}
+    if written & set(RESOURCE_COLUMNS):
+        return None                           # a resource the query wrote: never the one Azure wrote
+    if written and re.search(r"\bunion\b", text, re.IGNORECASE):
+        return None                           # an address written in one operand: its type may collide
+    if written - have:
+        return None                           # a key written the reading does not follow (`extend`, `project X = …`)
+    return frozenset(have)
+
+
+# The shipped rules that fill the caller's address from another line of the same operation (DET1d, fifth round):
+# `CallerIpAddress = iif(Fill, NamedCallerIp, CallerIpAddress)` or `iif(OtherCaller, CallerIpAddress, NamedIp)`, the
+# name taken by a `take_anyif(CallerIpAddress, …)` — an address Azure wrote. Their form is never read: a condition
+# bound to `true`, a predicate always false, the name rewritten by `mv-expand` or a `lookup` fill with nothing, the
+# form intact. The exception is the whole text of one of them, recognized by its fingerprint (`fingerprint`):
+# glorfindel/rules/azure/detection_rules.yaml (7 rules) and the bench's infra/glorfindel-host/client_rules.bench.yaml
+# (1) — the bench's copy by its text as written, `${EREGION_RULE_CANARY_APPID}` in it: the measure reads a rule by
+# its query before CAN2 put the GUID in (`DetectionRule.query_as_written`, sixth round). Each string is fingerprinted
+# with its notation (`"x"`, `@"x"`, a fence: `_scan`). tests/unit/test_detection_reliability_whole.py ties this set
+# to both files, and loads the bench's copy with a GUID: a shipped rule changed turns it red, never a fill taken or
+# lost in silence.
+SHIPPED_ADDRESS_FILLS = frozenset({
+    "5f3893602f38977078ee720e599b0b494d8a2b28c7dabcefe7f9cf172abbce4e",   # nsg-change-outside-glorfindel
+    "d4c5ee695de8108b8630c06f05ee0271bdbf88380945456e8efb766ac263109c",   # role-assignment-write
+    "58e068158395ba82b3c79d1e6540f4d294d25b8916bca8d8563646733e054e6b",   # snapshot-by-unexpected-caller
+    "085c331f7f514e4f9ef1ef92789aeb420dc7357a62633274c68911022419e71b",   # restorepoint-by-unexpected-caller
+    "5a3a242f46cb0d94be77a57176999ed7cb0d05839c2e4ed50e858a8e911f6e19",   # run-command-by-glorfindel-outside-…
+    "0fce917fc16821e16f2cf0ba65cc7234a1467fe5cbeb6abe97631931c49086f2",   # run-command-by-external-caller
+    "983ac46b9f50becadb293bb3bf4b815aec9321629dcc06df83de55f801fb839e",   # bastion-shareable-link-created
+    "841931cb2323e1c33a5b652808cdf5c859d094bd3b8c8f4b6b59f11d5ffb7163",   # nsg-change-outside-glorfindel (bench)
+})
+
+
+def _fingerprint(text: str, lexemes: list[str]) -> str:
+    """The sha256 of a masked text: its blanks reduced to one space, each string's lexeme as written (`_scan`)."""
+    return hashlib.sha256(json.dumps([" ".join(text.split()), lexemes]).encode("utf-8")).hexdigest()
+
+
+def fingerprint(query: str) -> str | None:
+    """DET1d: the fingerprint of a query's whole text normalized — its comments taken off, its blanks outside its
+    strings reduced to one space, each string kept as written, its notation with it (`"x"`, `'x'`, `@"x"`, a
+    ```` ``` ```` or `~~~` fence: four lexemes, four fingerprints; sixth round). Two texts of one fingerprint differ
+    by a comment or a blank only. None when the text cannot be read."""
+    try:
+        text, _, lexemes = _scan(query or "")
+    except Unreadable:
+        return None
+    return _fingerprint(text, lexemes)
+
+
+def address_rewritten(query: str) -> bool:
+    """DET1d: whether the query writes the caller's address otherwise than as the shipped rules do — the port taken
+    off it (`_PORT_OFF`), or the whole text of a shipped rule that fills it from another line of the same operation
+    (`SHIPPED_ADDRESS_FILLS`) —: a line's `CallerIpAddress` then says what the query wrote, not an address that made
+    the call, its way by address not told. True when the text cannot be read."""
+    try:
+        text, strings, lexemes = _scan(query or "")
+    except Unreadable:
+        return True
+    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:
+        return False                          # a shipped rule, read whole: the address of another line of it
+    text = _bare_names(text, strings, lexemes)
+    text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
+    return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))
+
+
+def strips_port(query: str) -> bool:
+    """DET1d, eighth round: whether the query takes the port off the caller's address (`_PORT_OFF`, anywhere in its
+    text): its lines then carry what `split(x, ":")[0]` leaves of the address — an IPv4's whole, an IPv6's first
+    group (`fd00::4` → `fd00`), which routes to no VM. True when the text cannot be read."""
+    try:
+        text, strings, lexemes = _scan(query or "")
+    except Unreadable:
+        return True
+    text = _bare_names(text, strings, lexemes)
+    return any(strings[int(m.group(1))] == ":" for m in _PORT_OFF.finditer(text))
+
+
+def source_tables(query: str) -> frozenset | None:
+    """DET1d: the tables the lines of the query's last statement come from — its source, a `let` it starts from
+    read through, each operand of a leading `union` —, never the table of a `let` it only uses (`in (Known)`).
+    None when the text does not tell: a function or a `datatable`, a `union` after a `|` or with `withsource=`, a
+    wildcard, a string not closed."""
+    try:
+        text, _ = mask(query or "")
+    except Unreadable:
+        return None
+    main, lets = _statements(text)
+    return _origin(main, lets, 0) if main else None
+
+
+def _origin(expr: str, lets: dict[str, str], depth: int) -> frozenset | None:
+    if depth > 8:
+        return None
+    stages = split_top(expr, "|")
+    if any((m := _OP.match(s)) and m.group(1).lower() == "union" for s in stages[1:]):
+        return None                           # rows of another source mixed in after a `|`: not told
+    head = stages[0].strip()
+    if head.startswith("(") and head.endswith(")"):
+        return _origin(head[1:-1], lets, depth + 1)
+    if _IDENT.match(head):
+        return _origin(lets[head], lets, depth + 1) if head in lets else frozenset({head})
+    m = _OP.match(head)
+    if not m or m.group(1) != "union" or re.search(r"\bwithsource\b", head, re.IGNORECASE):
+        return None
+    rest = re.sub(r"^\s*((kind|isfuzzy)\s*=\s*\w+\s*)+", "", head[m.end():], flags=re.IGNORECASE)
+    out: set[str] = set()
+    for operand in (x.strip() for x in split_top(rest, ",")):
+        got = _origin(operand, lets, depth + 1) if _IDENT.match(operand) or operand.startswith("(") else None
+        if got is None:
+            return None
+        out |= got
+    return frozenset(out) or None
 
 
 def routing_columns(query: str) -> frozenset:

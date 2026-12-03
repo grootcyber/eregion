@@ -142,23 +142,49 @@ def plane(rule) -> str:
     return RulePoller._plane(rule)
 
 
+def source_table(rule) -> str | None:
+    """DET1d: the one table its lines come from — the source of its query's last statement (`rule_routing.
+    source_tables`), never a `let`'s it only uses; a query naming no table at all, what its detector reads
+    (`log_freshness.table_of`: AzureActivity, Entra's `table("…")`). None: several tables (a union), or a source
+    its text does not tell — the freshness, and a storage line's way, not told."""
+    from eregion_core.rule_routing import source_tables
+    from glorfindel.log_freshness import first_table, table_of
+    tables = source_tables(rule.query or "")
+    if tables is None and first_table(rule.query) is None:
+        return table_of(rule)
+    return next(iter(tables)) if tables and len(tables) == 1 else None
+
+
 def table_and_by(rule) -> tuple[str, str]:
-    """(the table its query reads, `vm` when the VM sends its lines — the data plane routed by
-    `_ResourceId` —, else `workspace`)."""
+    """(the table its lines come from — '' when not told (`source_table`) —, `vm` when the VM sends its lines —
+    the data plane routed by `_ResourceId` —, else `workspace`)."""
     from glorfindel.detection_rules import proven_keys
-    from glorfindel.log_freshness import table_of
-    table = table_of(rule) or ""
+    table = source_table(rule) or ""
     by = "vm" if plane(rule) == "data" and "_ResourceId" in proven_keys(rule.query) else "workspace"
     return table, by
 
 
-def attribution(rule) -> str:
-    """`resource`, `address` or `none` — how a line of this rule names its VM (SEC-A4, L21, AL1c)."""
+def route_keys(rule) -> frozenset | None:
+    """The routing columns a line of this rule carries, as the rule poller reads them (SEC-A4, AL1c, DET1d): the
+    data plane's, proven at load (`proven_keys`, the only ones a row of it is read by); the control plane's, read
+    from its query's text (`rule_routing.carried_columns`) — None when that text does not tell them, a name in
+    brackets on either plane (`names_in_brackets`: the load's reading does not follow one, SEC-A4)."""
+    from eregion_core.rule_routing import names_in_brackets
     from glorfindel.detection_rules import proven_keys
-    if plane(rule) != "data":
-        return "resource"                 # the control plane: by the resource the operation names (AL1c)
-    keys = proven_keys(rule.query)
-    if "_ResourceId" in keys:
+    if plane(rule) == "data":
+        return None if names_in_brackets(rule.query or "") else proven_keys(rule.query)
+    from eregion_core.rule_routing import carried_columns
+    return carried_columns(rule.query or "")
+
+
+def attribution(rule) -> str:
+    """`resource`, `address`, `none` or `unknown` — how a line of this rule names its VM (SEC-A4, L21, AL1c): by
+    the resource it names, else by the address that made the call; `none`, by neither; `unknown`, its query's
+    text does not tell (DET1d: the control plane's too, never `resource` by default)."""
+    keys = route_keys(rule)
+    if keys is None:
+        return "unknown"
+    if "_ResourceId" in keys or "ResourceId" in keys:
         return "resource"
     if "CallerIpAddress" in keys:
         return "address"
@@ -167,38 +193,90 @@ def attribution(rule) -> str:
 
 def target_of(rule, vm: dict) -> str:
     """The id the rule poller holds this VM by for this rule (`RulePoller._targets`), as written: the rule's
-    own for a rule written for one VM, the discovery's for an `auto` rule."""
+    own for a rule written for one VM, the discovery's for an `auto` rule (`vm`: one of its discovery entries)."""
     return str((vm["resource_id"] if rule.auto_apply else rule.resource_id) or "")
 
 
-def routed(rule, vm: dict, owners: dict | None) -> tuple[str, str]:
+def entries(vm: dict) -> list[dict]:
+    """The VM's discovery entries, as the registry keeps them apart (DET1b: `id/` and `id`, two backends)."""
+    return [vm] + list(vm.get("aliases") or [])
+
+
+def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) -> tuple[str, str]:
     """(`yes` | `no` | `unknown` | '', why): does the rule poller route a line of this rule to this VM — asked of
-    its own reading (`RowAttribution`), over the target it holds (`target_of`) and, for a rule by address, the
-    private-address map it reads (`owners`: {"owners": map | None, "error": text | None}; None, not read). The
-    line by id: this VM's id as Azure writes it (DET1b: a target written with a trailing « / » routes none).
-    The line by address: an address of the map that routes to this VM — none (each held by two VMs, an
-    appliance's, or none at all): `no`; the map not read or unreadable: `unknown`. '' when not asked here (the
-    control plane; a rule that names no VM, said by its attribution)."""
-    from glorfindel.detection_rules import RowAttribution, proven_keys
-    how = attribution(rule)
-    if plane(rule) != "data" or how == "none":
+    its own reading (`RowAttribution`), over the targets it holds (`target_of` each entry of `held`, the VM's
+    entries the rule targets; the VM by default), by the keys its lines carry (`route_keys`; the control plane
+    read as it is) and the private-address map it reads (`owners`: {"owners": map | None, "error": text | None};
+    None, not read). Both of its ways (DET1d), as `attribute` takes them: the line by id — this VM's id as Azure
+    writes it (DET1b: a target written with a trailing « / » routes none) —, then the line by address — an
+    address of the map that routes to this VM; a storage table's line, by its address only (its `_ResourceId`
+    names the storage account, never a VM) — each address as the query leaves it: the port taken off
+    (`strips_port`) cuts an IPv6 at its first ":" (DET1d, eighth round). None (each held by two VMs, an appliance's,
+    or none at all, or each cut): `no`;
+    the map not read or unreadable: `unknown`; the keys not told, the source several tables or not told
+    (`source_table`), or the address the query writes (`address_rewritten`, the way by address alone): `unknown`.
+    '' for a rule whose lines name no VM,
+    said by its attribution."""
+    from glorfindel.detection_rules import RowAttribution
+    keys = route_keys(rule)
+    if keys is None:
+        return "unknown", "its query's text does not tell which columns its lines carry: whether one names a VM, " \
+            "not told"
+    if not keys:
         return "", ""
+    if source_table(rule) is None:
+        return "unknown", "its query's lines come from several tables (a union) or from a source its text does " \
+            "not tell: which column names a VM, not told"
     owners_map = owners.get("owners") if isinstance(owners, dict) else None
-    att = RowAttribution([(target_of(rule, vm), vm["name"])], owners=lambda: owners_map or {},
-                         keys=proven_keys(rule.query))
-    if how == "resource":
+    att = RowAttribution([(target_of(rule, e), e.get("name") or vm["name"]) for e in held or [vm]],
+                         owners=lambda: owners_map or {}, keys=keys if plane(rule) == "data" else None)
+    not_by_id = ""
+    if by_storage(rule):
+        not_by_id = "a line of a storage table names the storage account, never a VM: routed by its address only"
+    elif "_ResourceId" in keys or "ResourceId" in keys:
         if att.attribute({"_ResourceId": own_id(vm["resource_id"])})[1] is not None:
             return "yes", ""
-        return "no", ("the rule poller routes none of this VM's lines to it: the id it holds the VM by is not "
-                      "the one its lines carry (a trailing slash?)")
+        not_by_id = ("the rule poller routes none of this VM's lines to it: the id it holds the VM by is not the "
+                     "one its lines carry (a trailing slash?)")
+    if "CallerIpAddress" not in keys:
+        return "no", not_by_id
+    from eregion_core.rule_routing import address_rewritten, strips_port
+    # The text as its layer wrote it, before CAN2's GUIDs (DET1d, sixth round): the bench's copy recognized as shipped.
+    written = getattr(rule, "query_as_written", "") or rule.query or ""
+    if address_rewritten(written):
+        return "unknown", "; ".join(w for w in (not_by_id, (
+            "its query writes the caller's address (not the port taken off it): what its lines by address name, "
+            "not told")) if w)
     if not isinstance(owners, dict) or owners.get("error") or not isinstance(owners_map, dict):
         said = f"unreadable ({_said(owners.get('error') or 'not a map')})" if isinstance(owners, dict) else \
             "not read (--live reads it)"
         return "unknown", f"the private-address map {said}: its lines by address not told"
-    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in owners_map if isinstance(ip, str)):
+    # DET1d, eighth round: the port taken off cuts an address at its first ":" — an IPv6 to its first group, which
+    # routes to no VM: the address routed as the query leaves it.
+    cut = strips_port(written)
+    ips = [ip for ip in owners_map if isinstance(ip, str)]
+    if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):
         return "yes", ""
-    return "no", ("no private address in the rule poller's map routes to this VM (each held by two VMs, an "
-                  "appliance's, or none): none of its lines by address reaches it")
+    # DET1d, ninth round: the cut said as the query leaves it, never a family guessed from the ':' it cuts at.
+    raw = [ip for ip in ips if cut and att.attribute({"CallerIpAddress": ip})[1] is not None]
+    if raw:
+        parts = ", ".join(sorted({repr(_said(ip.split(":")[0])) for ip in raw}))
+        return "no", "; ".join(w for w in (not_by_id, (
+            "its query takes the port off the caller's address, cutting it at its first ':': this VM's address "
+            f"comes out as {parts}, which the rule poller does not route to it: none of its lines by address "
+            "reaches it")) if w)
+    return "no", "; ".join(w for w in (not_by_id, (
+        "no private address in the rule poller's map routes to this VM (each held by two VMs, an appliance's, or "
+        "none): none of its lines by address reaches it")) if w)
+
+
+def by_storage(rule) -> bool:
+    """A rule whose lines come from a storage table (`source_table` in `STORAGE_TABLES`), whatever the plane the
+    watch reads it on (DET1d: a `let` of AzureActivity it only uses makes it the control plane's): its lines'
+    `_ResourceId` is the storage account's, so the rule poller routes one by the address that made the call, never
+    by an id."""
+    from eregion_core.rule_routing import STORAGE_TABLES
+    return source_table(rule) in STORAGE_TABLES
 
 
 def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:
@@ -323,7 +401,7 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
         if key in vms:
             # DET1b: two entries the registry keeps apart (`id/` on one backend, `id` on another) are one VM
             # here — the rule poller targets each as written; measured as one, the scope is not told.
-            vms[key].setdefault("aliases", []).append({"resource_id": entry["resource_id"],
+            vms[key].setdefault("aliases", []).append({"name": entry["name"], "resource_id": entry["resource_id"],
                                                        "backend": entry["backend"]})
             continue
         vms[key] = entry
@@ -334,24 +412,45 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
                         "backend": r.monitoring_backend_name, "heartbeat": None, "discovered": False}
     out = sorted(vms.values(), key=lambda v: (v["name"].lower(), v["resource_id"].lower()))
     if names:
+        # A VM by each of its names (DET1d): two discovery entries of one VM, asked by either, the VM and all its
+        # entries.
         wanted = {n.lower() for n in names}
-        missing = sorted(n for n in names if n.lower() not in {v["name"].lower() for v in out})
-        return [v for v in out if v["name"].lower() in wanted], instances, missing
+        known = {e["name"].lower() for v in out for e in entries(v)}
+        missing = sorted(n for n in names if n.lower() not in known)
+        return [v for v in out if wanted & {e["name"].lower() for e in entries(v)}], instances, missing
     return out, instances, []
 
 
-def concerns(rule, vm: dict) -> bool:
-    """Would this rule route a line to this VM — `RulePoller._targets`, exclusions aside: an `auto` rule only to
-    a VM the discovery holds on the backend it names (`registry.for_backend`), a rule written for a VM's id to
-    that VM."""
+def holds(rule, vm: dict, entry: dict) -> bool:
+    """Does the rule poller target this entry of the VM for this rule — `RulePoller._targets`, exclusions aside:
+    an `auto` rule only an entry the discovery holds on the backend it names (`registry.for_backend`), a rule
+    written for a VM's id that VM."""
     from glorfindel.dedicated_backends import is_dedicated
     if is_dedicated(rule.monitoring_backend_name) or plane(rule) == "identity":
         return False
     if rule.auto_apply:
         return bool(rule.monitoring_backend_name) and bool(vm.get("discovered")) \
-            and rule.monitoring_backend_name == vm["backend"]
+            and rule.monitoring_backend_name == entry["backend"]
     rid = vm_id_of(rule.resource_id)
     return bool(rid) and rid == vm_id_of(vm["resource_id"])
+
+
+def eligible(rule, vm: dict) -> list[dict]:
+    """The VM's entries this rule targets (`holds`): DET1d, each discovery entry the registry keeps apart, never
+    the first only (an `auto` rule); the VM once (a rule written for its id, which holds it by its own)."""
+    held = [e for e in entries(vm) if holds(rule, vm, e)]
+    return held if rule.auto_apply else held[:1]
+
+
+def concerns(rule, vm: dict) -> bool:
+    """Would this rule route a line to this VM — an entry of it the rule targets (`eligible`)."""
+    return bool(eligible(rule, vm))
+
+
+def needs_owners(rules, vms: list[dict]) -> bool:
+    """Whether `--live` reads the private-address map: a rule whose lines may route by address (`CallerIpAddress`
+    among its keys — a rule by address, a data rule with two keys, the control plane's) concerns a targeted VM."""
+    return any("CallerIpAddress" in (route_keys(r) or ()) and any(concerns(r, vm) for vm in vms) for r in rules)
 
 
 # ── the measure ───────────────────────────────────────────────────────────────────────────────
@@ -366,11 +465,15 @@ def cell(rule, vm: dict, ctx: dict) -> dict:
     proof_at = _epoch(out["proof"])
     out["proof_age_days"] = None if proof_at is None else round((now - proof_at) / 86400, 1)
     cfg = ctx.get("cfg")
-    if rule.auto_apply and cfg is not None and cfg.is_excluded(vm["name"], rule.name):
-        return {**out, "state": SET_ASIDE, "why": ["excluded from this VM (exceptions[])"]}
+    held = eligible(rule, vm)
+    if rule.auto_apply and cfg is not None:
+        # DET1d: each entry by its own name, as the rule poller excludes it — set aside when every one is.
+        held = [e for e in held if not cfg.is_excluded(e.get("name") or vm["name"], rule.name)]
+        if not held:
+            return {**out, "state": SET_ASIDE, "why": ["excluded from this VM (exceptions[])"]}
     out["working"], why_working = ctx["working"][rule.name]
     out["attribution"] = attribution(rule)
-    out["routed"], why_routed = routed(rule, vm, ctx.get("owners"))
+    out["routed"], why_routed = routed(rule, vm, ctx.get("owners"), held)
     if by == "vm":
         out["fed"], out["last_log"], why_fed = fed_by_vm(rule, table, vm["resource_id"], ctx["live"], now,
                                                          ctx["fresh_h"])
@@ -418,9 +521,12 @@ def without_heartbeat(vm: dict, age_s: float, power: dict | None) -> tuple[str, 
 
 def covers(c: dict) -> bool:
     """DET1c: would the rule poller route a line of this cell's rule to the VM — not set aside (`exceptions[]`),
-    its lines naming a VM (attribution not `none`), its routing not `no`. One criterion, « no rule covers it »,
-    for the excluded VM and the VM routed none of its lines alike."""
-    return c["state"] != SET_ASIDE and c.get("attribution") != "none" and c.get("routed") != "no"
+    its lines naming a VM (attribution not `none`), its routing not `no` —, and poll it (DET1d, the maintainer's
+    decision of 03/12, « Aveugle, les 4 cas »: a rule `unbound`, `error`, `stalled` or `never` covers nothing).
+    One criterion, « no rule covers it », for the excluded VM, the VM routed none of its lines and the VM whose
+    rules poll nothing alike."""
+    return c["state"] != SET_ASIDE and c.get("attribution") != "none" and c.get("routed") != "no" \
+        and c.get("working") not in NOT_POLLING
 
 
 def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None) -> tuple[str, list[str]]:
@@ -434,18 +540,21 @@ def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None)
     watching = [c for c in cells if c["state"] != SET_ASIDE]
     covering = [c for c in watching if covers(c)]
     if not covering:
-        # DET1b, DET1c: the want of a rule before the power's leave (choice 5 before choice 3; the maintainer's
-        # decision of 03/12, « aveugle dans les deux cas ») — excluded, or routed none of its lines: off or not,
-        # nothing watches it when it runs again; each rule's reason (a rule set aside: its exception), its power
-        # said beside.
+        # DET1b, DET1c, DET1d: the want of a rule before the power's leave (choice 5 before choice 3; the
+        # maintainer's decisions of 03/12, « aveugle dans les deux cas », « Aveugle, les 4 cas ») — excluded,
+        # routed none of its lines, named by no line, or its rules polling nothing: off or not, nothing watches it
+        # when it runs again; each rule's reason (a rule set aside: its exception), its power said beside, without
+        # the verdict it is not.
         return BLIND, ["no rule watches it"] + [f"{c['rule']}: {'; '.join(c['why'])}" for c in cells] + \
-            (without_heartbeat(vm, now - beat, power)[1] if stale else [])
+            ([w.removesuffix(OFF_SAID) for w in without_heartbeat(vm, now - beat, power)[1]] if stale else [])
     if stale:
         verdict, why = without_heartbeat(vm, now - beat, power)
-        if verdict == OFF and all(c.get("routed") == "unknown" for c in covering):
-            # DET1c: off only when a rule is told to route a line to it — its routing not told, never off.
+        # DET1c, DET1d: off only when a rule is told to route a line to it and to poll — its routing or its state
+        # not told (`unmatched`), never off.
+        told = [c for c in covering if c.get("routed") != "unknown" and c.get("working") != UNMATCHED]
+        if verdict == OFF and not told:
             return UNKNOWN, [w.removesuffix(OFF_SAID) for w in why] + [
-                "whether a rule routes a line to it is not told (" +
+                "whether a rule routes a line to it and polls is not told (" +
                 "; ".join(f"{c['rule']}: {'; '.join(c['why'])}" for c in covering) + "): unknown, never off"]
         return verdict, why
     blind = [f"{c['rule']}: {'; '.join(c['why'])}" for c in watching if c["state"] == BLIND]
@@ -488,10 +597,12 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
         vm["power"] = read.get("state") if isinstance(read, dict) else None
         vm["power_error"] = _said(read["error"]) if isinstance(read, dict) and read.get("error") else None
         vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
-        if vm.get("aliases") and vm["verdict"] == RELIABLE:
-            vm["verdict"], vm["why"] = UNKNOWN, [f"{1 + len(vm['aliases'])} discovery entries for this VM, written "
-                                                 "apart (a trailing slash, two backends): the rule poller targets "
-                                                 "each as written, measured here as one — not told"]
+        if vm.get("aliases") and vm["verdict"] in (RELIABLE, OFF):
+            # DET1d: neither reliable nor off — which entry the rule poller routes a line to is not told; blind
+            # stays (no entry covers it).
+            vm["verdict"], vm["why"] = UNKNOWN, [w.removesuffix(OFF_SAID) for w in vm["why"]] + [
+                f"{1 + len(vm['aliases'])} discovery entries for this VM, written apart (a trailing slash, two "
+                "backends): the rule poller targets each as written, measured here as one — not told"]
     rule_rows = []
     for r in rules:
         st = status.get(r.name) if isinstance(status.get(r.name), dict) else {}

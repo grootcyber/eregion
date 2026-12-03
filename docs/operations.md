@@ -333,10 +333,27 @@ glorfindel rules reliability [--live] [--vm NOM] [--fresh-hours 1] [--json]  # D
                                              # par table), nomme-t-elle la VM, sa dernière détection, l'âge de sa
                                              # preuve ; avec --live, l'alimentation de chaque VM (sa vue
                                              # d'instance, le droit instanceView/read du rôle Reader) : une
-                                             # VM sans Heartbeat arrêtée est éteinte, en marche aveugle ;
+                                             # VM sans Heartbeat arrêtée est éteinte si une même règle
+                                             # qui la couvre a un routage et un état qui se disent
+                                             # et qu'une seule entrée de la découverte la tient
+                                             # (sinon inconnue ; deux entrées : au mieux inconnue),
+                                             # en marche aveugle ;
                                              # qu'aucune règle ne couvre (exclue, non routée, sans
-                                             # attribution), aveugle, même arrêtée (DET1c) ;
-                                             # et la carte des adresses privées que lit le RulePoller (DET1b).
+                                             # attribution, ou aucune qui interroge), aveugle, même
+                                             # arrêtée (DET1c, DET1d) ; le plan de contrôle calculé
+                                             # sur les colonnes de sa requête, chaque entrée de la
+                                             # découverte, l'id puis l'adresse (DET1d) ; la table, la
+                                             # source de la dernière instruction (un let lu à
+                                             # travers ; une union de plusieurs tables, une union
+                                             # après un |, ou une source non dite : inconnue), une
+                                             # règle du stockage par sa table, l'adresse telle
+                                             # qu'Azure l'écrit (écrite autrement que le port ôté,
+                                             # lu en entier, ou que le complément d'une règle
+                                             # livrée lue sur son texte entier : un chemin
+                                             # inconnu), un nom entre crochets ou un opérande de
+                                             # projection non lu en entier : des clés inconnues ;
+                                             # et la carte des adresses privées que lit le RulePoller (DET1b),
+                                             # lue si une règle d'une VM choisie route par adresse.
                                              # Aveugle, inconnue, éteinte, fiable. Lecture seule, aucun
                                              # modèle. Sortie : 0 fiable, 3 inconnue seulement (aussi une VM
                                              # de --vm absente, une découverte lue en partie), 1 aveugle ou rien
