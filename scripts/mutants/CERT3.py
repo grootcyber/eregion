@@ -32,7 +32,7 @@ The fourth round (03/12), the same file: M9454 renames by a bare `mv` (an alias 
 zsh: the former PEM left in place), M9455 no longer fails on the new name left behind (a rename that does nothing,
 the former PEM private: ✓ on it), M9456 writes the certificate in place (a cert.pem hard-linked to the former PEM, an
 openssl that writes then fails: its key lost), M9457 drops the check before the rename (the new PEM readable, as a
-default ACL leaves it: the former replaced)."""
+chmod that does not take leaves it: the former replaced)."""
 CONN = "glorfindel/providers/azure/connector.py"
 EXEC = "glorfindel/restore_executor.py"
 COMPOSE = "docker-compose.yml"
