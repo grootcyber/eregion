@@ -1128,9 +1128,13 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   Le certificat se construit par le nom qu'a le SDK, `CertificateCredential` (CERT1, #1513 : le code
   importait un `ClientCertificateCredential` qu'azure-identity n'a jamais eu, et son test le créait) ;
   un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212. Son autorité est épinglée à
-  celle du cloud public, son certificat comme son secret, jamais celle d'`AZURE_AUTHORITY_HOST` ; avec
-  `AZURE_REGIONAL_AUTHORITY_NAME` posée, il ne démarre pas et le dit (CERT2, #1531 ;
-  `reponse-identite.md`, §9.16). Mutants M9381–M9384.
+  celle du cloud public, son certificat comme son secret, jamais celle d'`AZURE_AUTHORITY_HOST`. Avec
+  `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` présente, même vide, il ne démarre pas et nomme
+  la variable, jamais sa valeur ; présente après un démarrage accepté, il sort au moment où son
+  credential se construit, avec les mêmes mots et le même code, sans traceback. Sur le credential
+  construit, la région est coupée avant le premier jeton (`azure_region=False`) : une variable posée plus
+  tard ne l'envoie pas à un service régional (CERT2, #1531 ; `reponse-identite.md`, §9.16). Mutants
+  M9381–M9384, M9390–M9394.
 - **Un drapeau à lui** : `EREGION_RESTORE_QUEUE`, éteint par défaut. L'exécuteur, la console et le bot
   le suivent pour le restore, jamais `EREGION_ACTION_QUEUE` : la file d'actions peut basculer (FS1c)
   sans toucher au bouton Restore d'aujourd'hui. Mutants M7272–M7279.

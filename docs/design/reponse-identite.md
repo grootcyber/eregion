@@ -1952,7 +1952,8 @@ produit : des noms, et ce que « Application.Read.All seul » veut dire dans un 
   code) : l'autorité, prise dans `AZURE_AUTHORITY_HOST` quand aucune n'est donnée — le lecteur l'épingle à
   celle du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; un service de jetons
   régional, pris dans `AZURE_REGIONAL_AUTHORITY_NAME`, sans argument pour le défaire — posée, le lecteur ne
-  demande aucun jeton, et le dit.
+  demande aucun jeton, et le dit. (Le §9.16 l'a complété : `MSAL_FORCE_REGION` aussi, la valeur vide aussi,
+  et la région coupée sur le credential construit.)
 - **Le tenant de la carte.** `dir_tenant` (`graph.TEST_TENANT`, le backend dédié d'IR1ca) et lui seul :
   `graph.reader_for` rend le lecteur du tenant de test pour lui, celui de la watch pour « », aucun pour un
   autre nom.
@@ -1982,7 +1983,7 @@ produit : des noms, et ce que « Application.Read.All seul » veut dire dans un 
 Les tests : `tests/unit/test_dir_reader.py` (un faux certificat, une fausse session HTTP sur un faux Graph) ;
 les mutants M9197–M9208 et M9238–M9243 (`scripts/mutants/IR1cg.py`).
 
-### 9.16 L'autorité des exécuteurs par certificat (CERT2, #1531, 02/12)
+### 9.16 L'autorité des exécuteurs par certificat (CERT2, #1531, 02/12 ; corrigé le 03/12)
 
 Ce que le §9.15 dit du lecteur valait pour lui seul : les deux exécuteurs par certificat prenaient encore
 l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_REGIONAL_AUTHORITY_NAME`
@@ -1993,18 +1994,51 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   chaque credential : `identity` (`identity_contract.executor_credential`, son certificat) et `restore`
   (`connector.explicit_credential`, son certificat, et son secret client tant qu'il le garde). Une
   `AZURE_AUTHORITY_HOST` posée sur un autre cloud ne déplace plus la demande de jeton.
-- **Le service régional refusé.** Le SDK lit `AZURE_REGIONAL_AUTHORITY_NAME` dans `os.environ` quand il
-  construit le credential, sans argument pour le défaire. Posée — dans le processus, ou dans
-  l'environnement passé à l'exécuteur —, aucun credential n'est construit, aucun jeton demandé :
-  `identity` reste passif (`contract_unreadable`, la raison dite) ; `restore` refuse de démarrer
-  (`startup_refusal`) et son credential lève, la raison dite. La valeur n'est jamais dite.
+- **Deux réglages régionaux, pas un.** azure-identity 1.26 lit `AZURE_REGIONAL_AUTHORITY_NAME` quand il
+  construit le credential et la passe à MSAL comme `azure_region` (None quand elle est absente) ; MSAL
+  1.39, recevant None, lit **`MSAL_FORCE_REGION`** lui-même, au premier jeton, et demande le jeton à
+  `<région>.login.microsoft.com`. Aucun argument d'azure-identity ne défait l'un ou l'autre. La relecture
+  croisée du 03/12 l'a montré, et un test l'a prouvé avant le correctif : avec `MSAL_FORCE_REGION` posée,
+  les quatre chemins (restore par certificat, restore par secret, `identity`, le lecteur) envoyaient leur
+  demande de jeton à `westus.login.microsoft.com`.
+- **Refusés par leur présence.** L'une ou l'autre variable présente — dans le processus, ou dans
+  l'environnement passé à l'exécuteur —, **une valeur vide comprise** (azure-identity garde `''`, que MSAL
+  refuse seulement au premier jeton, comme « Invalid azure_region », sans nommer la variable) : aucun
+  credential n'est construit, aucun jeton demandé, la variable nommée, jamais sa valeur. `identity` :
+  `identity_contract.check` et `start` (et `glorfindel identity-contract`) rendent un contrat passif
+  (`contract_unreadable`) ; le service `identity` du compose ne rendra ce verdict qu'une fois son exécuteur
+  raccordé (IR1cf, `glorfindel.identity_executor` n'existe pas encore). `restore` : refuse de démarrer
+  (`startup_refusal`) ; posée après un démarrage accepté, son credential refuse au moment où il se
+  construit, et l'exécuteur sort avec les mêmes mots et le même code (1), sans traceback. Le lecteur :
+  « unreadable » (`right`), la variable nommée — avant, une valeur vide donnait « its token unavailable
+  (ClientAuthenticationError) ».
+- **La région coupée au point d'acquisition** (`central_only`). Sur chaque credential construit, avant son
+  premier jeton, ce qu'azure-identity passe à MSAL comme `azure_region` (son `_regional_authority`) est mis
+  à `False` : la valeur que MSAL lit comme « l'utilisateur refuse ESTS-R », qui court-circuite
+  `MSAL_FORCE_REGION` et toute détection de région. Une variable posée entre la garde et la construction
+  (un autre fil), ou après, ne change plus rien. azure-identity 1.26 n'expose pas ce réglage : c'est un
+  attribut privé, d'où deux verrous. Si le credential ne le tient plus, ou a déjà construit son
+  application MSAL, il est refusé et fermé, jamais publié ; et le test du premier jeton (ci-dessous)
+  échoue si une montée d'azure-identity renomme ce qu'il transmet — jamais un succès silencieux.
 - **Hors du lot : le secret de `restore`.** Sans certificat, l'exécuteur de restore se replie encore sur un
   secret client (`AZURE_CLIENT_SECRET`) ; le garder ou non est une décision à part, que CERT2 ne prend pas.
-  Le chemin du secret a la même autorité épinglée et le même refus.
-- `identity` ne reçoit aucune variable `AZURE_*` du compose (IR1ci) : la garde vaut pour ce qui viendrait
-  d'ailleurs (l'image, un changement du compose).
+  Le chemin du secret a la même autorité épinglée, le même refus et la même région coupée.
+- `identity` ne reçoit aucune variable `AZURE_*` ni `MSAL_*` du compose (IR1ci) : la garde vaut pour ce
+  qui viendrait d'ailleurs (l'image, un changement du compose).
 
-Les tests : `tests/unit/test_restore_executor.py` et `tests/unit/test_identity_contract.py` construisent
-les vraies classes du SDK avec `AZURE_AUTHORITY_HOST` posée sur un autre cloud (`_authority` reste celle du
-cloud public), hors réseau, et posent la variable régionale (aucune classe construite) ; les mutants
-M9381–M9386 (`scripts/mutants/CERT2.py`).
+Les tests, ce que chacun vérifie :
+- `tests/unit/test_token_region.py` : pour les quatre chemins, les vraies classes du SDK (aucun nom
+  remplacé), un certificat jetable, le **premier jeton** demandé par un transport HTTP en mémoire (aucune
+  socket), `REGION_NAME` posée pour qu'IMDS ne soit jamais sondé : la demande part vers
+  `login.microsoftonline.com`, sans réglage régional, avec `MSAL_FORCE_REGION` posée au moment où MSAL
+  construit son application, et avec `AZURE_REGIONAL_AUTHORITY_NAME` posée au moment où azure-identity
+  construit le credential (après la garde) ; l'une ou l'autre présente avant (`westus`, `tryautodetect`,
+  vide) : refus nommé, aucune requête. Et `central_only` sur un credential qui ne tient plus l'attribut :
+  refusé, fermé.
+- `tests/unit/test_restore_executor.py` et `tests/unit/test_identity_contract.py` construisent les vraies
+  classes avec `AZURE_AUTHORITY_HOST` posée sur un autre cloud (`_authority` reste celle du cloud public,
+  `_regional_authority` vaut `False`), sans demander de jeton ; leurs tests de refus remplacent les
+  classes par des sentinelles qui enregistrent toute construction (aucune), pour les deux variables, la
+  valeur vide comprise, dans le processus ou l'environnement donné ; `restore_executor.main` refusant
+  après un démarrage accepté. `tests/unit/test_dir_reader.py` : le refus du lecteur, la variable nommée.
+- Les mutants M9381–M9386 et M9390–M9395 (`scripts/mutants/CERT2.py`, chacun dit ce qui le prend).

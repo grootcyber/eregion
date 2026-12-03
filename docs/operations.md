@@ -1744,10 +1744,15 @@ ses rôles bornés `EREGION_BENCH_ADMIN_UNIT_ID` (la sortie de l'unité du banc 
 `EREGION_IDENTITY_ATTRIBUTE_SET=Eregion` (l'ensemble qu'IDI1b fige : la sortie `entra_attribute_set`
 de Celebrimbor). Aucune n'a de valeur par défaut, fermé : non déclarée, User Administrator ou
 Attribute Assignment Reader le rendent passif. Et `EREGION_OPERATOR_OBJECT_ID`, pour lire
-`never_target`. Deux variables du SDK qu'il ne suit pas (CERT2, #1531, §9.16 de la conception) :
-`AZURE_AUTHORITY_HOST` — son autorité est épinglée à celle du cloud public, `login.microsoftonline.com` —
-et `AZURE_REGIONAL_AUTHORITY_NAME` — posée, il ne construit aucun credential, le contrat reste passif
-(`contract_unreadable`), la raison dite.
+`never_target`. Trois variables du SDK qu'il ne suit pas (CERT2, #1531, §9.16 de la conception) :
+`AZURE_AUTHORITY_HOST` — son autorité est épinglée à celle du cloud public, `login.microsoftonline.com` — ;
+`AZURE_REGIONAL_AUTHORITY_NAME` (lue par azure-identity quand le credential est construit) et
+`MSAL_FORCE_REGION` (lue par MSAL au premier jeton) — l'une ou l'autre **présente, même vide**, aucun
+credential n'est construit : le contrat lu par `identity_contract.check` et `start`, et par
+`glorfindel identity-contract`, reste passif (`contract_unreadable`), la variable nommée, jamais sa valeur.
+Et sur le credential construit, la région est coupée avant le premier jeton (`azure_region=False`) : une
+variable posée plus tard ne l'envoie pas à un service régional. Le service `identity` du compose ne rendra
+ce verdict qu'une fois son exécuteur raccordé (IR1cf : `glorfindel.identity_executor` n'existe pas encore).
 
 **Les gestes de Jonathan, dans l'ordre** (rien n'est appliqué par une session) :
 
@@ -2679,11 +2684,16 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
 - sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID` et `EREGION_RESTORE_AZURE_CLIENT_SECRET`
   (ou un certificat), et `AZURE_TENANT_ID` — jamais l'identité managée de la VM, ni une autre chaîne
   de `DefaultAzureCredential` ;
-- quand `AZURE_REGIONAL_AUTHORITY_NAME` est posée (CERT2, #1531) : le SDK demanderait son jeton à un
-  service régional, sans argument pour le défaire ; il ne construit aucun credential et le dit, sans
-  la valeur. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`), son
-  certificat comme son secret : `AZURE_AUTHORITY_HOST` ne la déplace pas
-  ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
+- quand `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` est **présente, même vide** (CERT2,
+  #1531) : le SDK demanderait son jeton à un service régional (azure-identity lit la première en
+  construisant le credential, MSAL la seconde au premier jeton), ou échouerait plus tard sur la valeur
+  vide sans la nommer ; il ne construit aucun credential et nomme la variable, jamais sa valeur. Le refus
+  est dit au démarrage (`startup_refusal`) ; posée après un démarrage accepté, au moment où le credential
+  se construit, il sort avec les mêmes mots et le même code (1), sans traceback. Sur le credential
+  construit, la région est coupée avant le premier jeton (`azure_region=False`) : posée plus tard encore,
+  elle ne déplace pas la demande. Son autorité est épinglée à celle du cloud public
+  (`login.microsoftonline.com`), son certificat comme son secret : `AZURE_AUTHORITY_HOST` ne la déplace
+  pas ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
   prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle
   `DOCKER-USER`** : `deploy.sh` ne démarre pas l'exécuteur, et `host.env` ne porte pas encore sa
@@ -3911,9 +3921,11 @@ disparu y est « held ».)
 `DefaultAzureCredential` ; son tenant, son client id et son certificat ne viennent que de ses variables.
 Ce que le SDK lit encore de l'environnement : l'autorité (`AZURE_AUTHORITY_HOST`), **épinglée** ici à celle
 du cloud public (`login.microsoftonline.com`), celle de `graph.microsoft.com` ; et un service de jetons
-régional (`AZURE_REGIONAL_AUTHORITY_NAME`), que le SDK lit sans argument pour le défaire : posée, le lecteur
-ne demande aucun jeton, et le dit. Les exécuteurs de restore et d'identité ont la même garde, du même
-module (`glorfindel/providers/azure/authority.py`, CERT2). Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
+régional (`AZURE_REGIONAL_AUTHORITY_NAME`, lue par azure-identity, et `MSAL_FORCE_REGION`, lue par MSAL au
+premier jeton), sans argument du SDK pour le défaire : l'une ou l'autre présente, même vide, le lecteur ne
+demande aucun jeton et nomme la variable à retirer (« unreadable », jamais « its token unavailable ») ; sur
+son credential construit, la région est coupée avant le premier jeton. Les exécuteurs de restore et
+d'identité ont la même garde, du même module (`glorfindel/providers/azure/authority.py`, CERT2). Une variable obligatoire absente, vide ou qui n'est pas un `id`, les deux
 tenants égaux, aucun fichier au chemin du certificat : il ne lit rien, et le plan comme « Verify » disent
 pourquoi (« the test tenant's reader is not configured: … »), jamais le lecteur de la watch à sa place.
 **Son jeton est relu avant chaque lecture**, chaque page d'une liste comprise : celui d'une application
