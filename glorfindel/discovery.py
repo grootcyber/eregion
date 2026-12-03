@@ -180,6 +180,38 @@ class AssetRegistry:
             pass
 
 
+_TEXT_FIELDS = ("name", "resource_id", "monitoring_backend", "last_seen", "kind")
+
+
+def read_strict(path: Path | None = None) -> tuple[list[DiscoveredAsset], str]:
+    """DET1b (#1537): the discovery's file read whole, for a measure that must know its scope — (its assets,
+    '') when every entry reads; else (the entries that read, what did not): a part is never taken for the
+    whole. Absent: the watch's discovery wrote nothing yet, said too. The watch's own read
+    (`AssetRegistry._load`) is not changed: it keeps what it read before a bad entry, and goes on."""
+    p = path or _CACHE_FILE
+    try:
+        items = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [], "absent: the watch's discovery wrote nothing yet"
+    except (OSError, ValueError) as exc:
+        return [], f"unreadable ({type(exc).__name__})"
+    if not isinstance(items, list):
+        return [], "not a list of assets"
+    out: dict[str, DiscoveredAsset] = {}
+    bad = 0
+    for item in items:
+        try:
+            a = DiscoveredAsset(**item)
+            if not all(isinstance(getattr(a, f), str) for f in _TEXT_FIELDS):
+                raise TypeError("a field not a text")
+        except Exception:
+            bad += 1
+            continue
+        out[AssetRegistry._key(a)] = a
+    assets = sorted(out.values(), key=lambda a: a.name)
+    return assets, (f"{bad} of {len(items)} entries unreadable" if bad else "")
+
+
 # ── Discovery queries ─────────────────────────────────────────────────────────
 
 _HEARTBEAT_QUERY = """

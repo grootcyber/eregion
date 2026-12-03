@@ -23,18 +23,27 @@ identity plane (Entra ID) concerns the tenant, no VM (listed apart). A VM exclud
   VM keeps it fresh: only a read by `_ResourceId` says this VM is fed (`--live`, one query per table and
   workspace, `live_query`). `fresh` (a line within `fresh_h`, an hour by default: P4's audit), `silent`,
   `unknown` (the read failed), `unverified` (not read: no `--live`). For a table the VM does not send
-  (the control plane, a storage log routed by the caller's address), the watch's freshness of the table
+  (the control plane, a storage log routed by the caller's address), the watch's freshness of the rule's
+  workspace and table — its raw read of the pair, never the view merged by table (DET1b) —
   (`log_freshness.json`, its own threshold, `GLORFINDEL_LOG_SILENT_HOURS`);
 - **attributed** (`proven_keys`, SEC-A4, L21): `resource` (each line names its VM by the id Azure wrote),
   `address` (by the caller's private address — an address two VMs hold is no VM's: unattributed, said,
-  L21), `none` (the rule's lines name no VM: it never routes one to this VM);
+  L21), `none` (the rule's lines name no VM: it never routes one to this VM); and **routed** (DET1b): asked
+  of the rule poller's own reading (`RowAttribution`) over the target it holds and, by address, its
+  private-address map (`--live`) — `yes`, `no`, `unknown` (the map not read, or unreadable);
+- **working** also says `unmatched` (DET1b): the state written is another query's, or another workspace's
+  (`ran`, the watch's fingerprint of what ran) — a rule replaced under its name, unknown until its own pass;
 - **fired**: its last card on this VM, outside an exercise; **proof**: its last card on this VM inside a
   declared exercise window (B2, `source: exercise`) — the rule fired on an injection, and the watch wrote
   it; its age in days, against `PROOF_DAYS`. Neither makes a cell blind: a calm VM fires nothing.
 
-A cell is `blind` when it cannot route a line to the VM (attribution `none`), does not poll (`error`,
-`stalled`, `never`, `unbound`), or reads a table silent for the VM; `unknown` when its feed could not be
-read, or was not (`unverified`); `watched` otherwise.
+A cell is `blind` when it cannot route a line to the VM (attribution `none`, routed `no`), does not poll
+(`error`, `stalled`, `never`, `unbound`), or reads a table silent for the VM; `unknown` when its feed could
+not be read, or was not (`unverified`), its routing is not told, or its state is `unmatched`; `watched`
+otherwise.
+
+**A VM no rule watches** (each excluded, or none) is `blind` first, its power said beside (DET1b: choice 5
+before choice 3).
 
 **A VM whose last Heartbeat is older than `OFF_AFTER_S`** is told by its power state (the maintainer's
 decision of 02/12, « lire l'alimentation »), read with `--live` through the adapter (`vm_power`, the instance
@@ -42,10 +51,10 @@ view, the Reader role's `instanceView/read`): stopped or deallocated, `off` — 
 never reliable; running, `blind` (its agent or its DCR stopped); unreadable, or not read (no `--live`),
 `unknown`. An Arc machine (`microsoft.hybridcompute/machines`) is `blind`: the rule poller routes a line by
 a VM's id only (SEC-A4), never an Arc machine's. Otherwise a VM is `blind` when it has no resource id (no
-rule routes a line to it), no rule that watches it, or a cell blind; `unknown` when a cell is; `reliable`
-otherwise. **The measure** is `reliable` when at least one
-targeted VM is on and every VM on is reliable — `nothing` when none is on. Exit codes: 0 reliable, 3
-unknown only, 1 otherwise.
+rule routes a line to it), or a cell blind; `unknown` when a cell is; `reliable` otherwise. **The measure**
+is `reliable` when at least one targeted VM is on, every VM on is reliable and the scope is the one asked —
+the discovery read whole, each VM of `names` found (DET1b), else `unknown` at best —; `nothing` when none is
+on. Exit codes, from the verdict alone: 0 reliable, 3 unknown only, 1 otherwise.
 """
 from __future__ import annotations
 
@@ -72,6 +81,7 @@ _ARC_SEGMENT = "/providers/microsoft.hybridcompute/machines/"
 OFF_STATES = ("stopped", "deallocated")      # the power states that make a VM without Heartbeat off
 
 WATCHED, BLIND, UNKNOWN, SET_ASIDE = "watched", "blind", "unknown", "set_aside"
+UNMATCHED = "unmatched"     # DET1b: the rule's state is another query's, or another workspace's
 RELIABLE, OFF, NOTHING = "reliable", "off", "nothing"
 EXIT_OK, EXIT_BLIND, EXIT_UNKNOWN = 0, 1, 3
 NOT_POLLING = ("error", "stalled", "never", "unbound")
@@ -101,16 +111,23 @@ def _said(text) -> str:
     return _scrubbed(str(text or ""))[:160]
 
 
-def vm_id_of(resource_id: str) -> str:
-    """The machine's own id (lowercase) in a resource id — an Azure VM's, or an Arc machine's (`is_arc`);
-    '' when it names none."""
-    rid = str(resource_id or "").rstrip("/").lower()
+def own_id(resource_id: str) -> str:
+    """The machine's own id in a resource id, its case kept — an Azure VM's, or an Arc machine's (`is_arc`):
+    a sub-resource brought back to its machine, a trailing « / » dropped; '' when it names none. The id the
+    instance view is read by (DET1b: `_parse_vm_resource_id` takes the last segment, empty after a « / »)."""
+    rid = str(resource_id or "").rstrip("/")
+    low = rid.lower()
     for segment in (_VM_SEGMENT, _ARC_SEGMENT):
-        at = rid.find(segment)
+        at = low.find(segment)
         if at >= 0:
             rest = rid[at + len(segment):].split("/", 1)[0]
             return rid[:at + len(segment)] + rest if rest else ""
     return ""
+
+
+def vm_id_of(resource_id: str) -> str:
+    """`own_id`, lowercase: the key a VM is measured by."""
+    return own_id(resource_id).lower()
 
 
 def is_arc(resource_id: str) -> bool:
@@ -145,8 +162,45 @@ def attribution(rule) -> str:
     return "none"
 
 
-def working(rule, status: dict, now: float) -> tuple[str, str]:
-    """(state, why) — whether the rule reads, from the watch's `rule_status.json`."""
+def target_of(rule, vm: dict) -> str:
+    """The id the rule poller holds this VM by for this rule (`RulePoller._targets`), as written: the rule's
+    own for a rule written for one VM, the discovery's for an `auto` rule."""
+    return str((vm["resource_id"] if rule.auto_apply else rule.resource_id) or "")
+
+
+def routed(rule, vm: dict, owners: dict | None) -> tuple[str, str]:
+    """(`yes` | `no` | `unknown` | '', why): does the rule poller route a line of this rule to this VM — asked of
+    its own reading (`RowAttribution`), over the target it holds (`target_of`) and, for a rule by address, the
+    private-address map it reads (`owners`: {"owners": map | None, "error": text | None}; None, not read). The
+    line by id: this VM's id as Azure writes it (DET1b: a target written with a trailing « / » routes none).
+    The line by address: an address of the map that routes to this VM — none (each held by two VMs, an
+    appliance's, or none at all): `no`; the map not read or unreadable: `unknown`. '' when not asked here (the
+    control plane; a rule that names no VM, said by its attribution)."""
+    from glorfindel.detection_rules import RowAttribution, proven_keys
+    how = attribution(rule)
+    if plane(rule) != "data" or how == "none":
+        return "", ""
+    owners_map = owners.get("owners") if isinstance(owners, dict) else None
+    att = RowAttribution([(target_of(rule, vm), vm["name"])], owners=lambda: owners_map or {},
+                         keys=proven_keys(rule.query))
+    if how == "resource":
+        if att.attribute({"_ResourceId": own_id(vm["resource_id"])})[1] is not None:
+            return "yes", ""
+        return "no", ("the rule poller routes none of this VM's lines to it: the id it holds the VM by is not "
+                      "the one its lines carry (a trailing slash?)")
+    if not isinstance(owners, dict) or owners.get("error") or not isinstance(owners_map, dict):
+        said = f"unreadable ({_said(owners.get('error') or 'not a map')})" if isinstance(owners, dict) else \
+            "not read (--live reads it)"
+        return "unknown", f"the private-address map {said}: its lines by address not told"
+    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in owners_map if isinstance(ip, str)):
+        return "yes", ""
+    return "no", ("no private address in the rule poller's map routes to this VM (each held by two VMs, an "
+                  "appliance's, or none): none of its lines by address reaches it")
+
+
+def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:
+    """(state, why) — whether the rule reads, from the watch's `rule_status.json`; `cfg`, the exceptions the
+    watch holds (its `ran` covers them, for an `auto` rule)."""
     if not rule.enabled or not rule.workspace_id:
         return "unbound", "no workspace resolved: it polls nothing"
     st = status.get(rule.name) if isinstance(status, dict) else None
@@ -157,6 +211,13 @@ def working(rule, status: dict, now: float) -> tuple[str, str]:
     limit = max(STALL_FACTOR * float(rule.interval_s or 0), STALL_FLOOR_S)
     if now - last > limit:
         return "stalled", f"last poll {_ago(now - last)} ago (the watch, or its thread, stopped)"
+    from glorfindel.detection_rules import ran_fingerprint
+    if st.get("ran") != ran_fingerprint(rule, cfg):
+        # DET1b: the state is the rule's that ran — its query, its workspace, its targeting —, never a
+        # namesake's, nor a dry run's (`dry_run:`).
+        return UNMATCHED, ("its last pass ran another query, workspace or targeting than this rule (replaced or "
+                           "retargeted under its name, exceptions changed), a dry run, or a watch before DET1b: "
+                           "its state not told")
     err = str(st.get("last_error") or "")
     if err and not _STEP_FAULT.match(err):
         return "error", f"its last query failed: {_said(err)}"
@@ -174,7 +235,7 @@ def fed_by_vm(rule, table: str, vm_rid: str, live: dict | None, now: float, fres
         return "unknown", None, "not read for this VM"
     if read.get("error"):
         return "unknown", None, f"the read of {table} failed: {_said(read['error'])}"
-    last = (read.get("last") or {}).get(vm_id_of(vm_rid))
+    last = (read.get("last") if isinstance(read.get("last"), dict) else {}).get(vm_id_of(vm_rid))
     at = _epoch(last)
     if at is None:
         return "silent", None, f"no {table} line from this VM in {LIVE_WINDOW_H} h"
@@ -183,17 +244,22 @@ def fed_by_vm(rule, table: str, vm_rid: str, live: dict | None, now: float, fres
     return "fresh", last, ""
 
 
-def fed_by_workspace(table: str, freshness: dict | None, now: float):
-    """(state, last log, why) for a table the VM does not send — the watch's freshness (LOGF1)."""
-    if not isinstance(freshness, dict) or not isinstance(freshness.get("tables"), dict):
+def fed_by_workspace(workspace: str, table: str, freshness: dict | None, now: float):
+    """(state, last log, why) for a table the VM does not send — the watch's freshness (LOGF1), read for the
+    rule's own workspace (DET1b): its raw read of (workspace, table), never the view merged over workspaces,
+    where another workspace's read stands for one never read. Missing, or never read (the budget left it out
+    before its first read): unknown. A read the budget left out since keeps its last value, read as it is."""
+    if not isinstance(freshness, dict) or not isinstance(freshness.get("reads"), dict):
         return "unknown", None, "the watch's freshness (log_freshness.json) absent or unreadable"
-    e = freshness["tables"].get(table)
-    if not isinstance(e, dict):
-        return "unknown", None, f"{table or 'its table'} not followed by the watch's freshness yet"
+    e = freshness["reads"].get(f"{workspace}|{table}")
+    if not isinstance(e, dict) or e.get("workspace") != workspace or e.get("table") != table:
+        return "unknown", None, f"{table or 'its table'} not read yet by the watch's freshness in its workspace"
     last = e.get("last")
-    if e.get("error") and not (e.get("deferred") and last):
+    if e.get("error"):
         return "unknown", None, f"the watch's read of {table} failed: {_said(e['error'])}"
     at = _epoch(last)
+    if last is not None and at is None:
+        return "unknown", None, f"the watch's last {table} log unreadable"
     if at is None:
         return "silent", None, f"no {table} log in the watch's window"
     h = freshness.get("silent_after_hours")
@@ -248,9 +314,16 @@ def targeted(assets, rules, names=None) -> tuple[list[dict], int, list[str]]:
             instances += 1
             continue
         rid = vm_id_of(a.resource_id) or str(a.resource_id or "").lower()
-        vms[rid or f"name:{a.name}"] = {"name": a.name, "resource_id": a.resource_id or "",
-                                        "backend": a.monitoring_backend, "heartbeat": a.last_seen,
-                                        "discovered": True}
+        entry = {"name": a.name, "resource_id": a.resource_id or "", "backend": a.monitoring_backend,
+                 "heartbeat": a.last_seen, "discovered": True}
+        key = rid or f"name:{a.name}"
+        if key in vms:
+            # DET1b: two entries the registry keeps apart (`id/` on one backend, `id` on another) are one VM
+            # here — the rule poller targets each as written; measured as one, the scope is not told.
+            vms[key].setdefault("aliases", []).append({"resource_id": entry["resource_id"],
+                                                       "backend": entry["backend"]})
+            continue
+        vms[key] = entry
     for r in rules or []:
         rid = vm_id_of(r.resource_id) if not r.auto_apply else ""
         if rid and rid not in vms and not is_dedicated(r.monitoring_backend_name):
@@ -294,22 +367,28 @@ def cell(rule, vm: dict, ctx: dict) -> dict:
         return {**out, "state": SET_ASIDE, "why": ["excluded from this VM (exceptions[])"]}
     out["working"], why_working = ctx["working"][rule.name]
     out["attribution"] = attribution(rule)
+    out["routed"], why_routed = routed(rule, vm, ctx.get("owners"))
     if by == "vm":
         out["fed"], out["last_log"], why_fed = fed_by_vm(rule, table, vm["resource_id"], ctx["live"], now,
                                                          ctx["fresh_h"])
     else:
-        out["fed"], out["last_log"], why_fed = fed_by_workspace(table, ctx["freshness"], now)
+        out["fed"], out["last_log"], why_fed = fed_by_workspace(rule.workspace_id, table, ctx["freshness"], now)
     why = []
     if out["attribution"] == "none":
         why.append("its lines name no VM: none is ever routed to this one")
+    if out["routed"] == "no":
+        why.append(why_routed)
     if out["working"] in NOT_POLLING:
         why.append(why_working)
     if out["fed"] == "silent":
         why.append(why_fed)
     if why:
         return {**out, "state": BLIND, "why": why}
-    if out["fed"] in ("unknown", "unverified"):
-        return {**out, "state": UNKNOWN, "why": [why_fed]}
+    unknown = [w for w, yes in ((why_working, out["working"] == UNMATCHED),
+                                (why_routed, out["routed"] == "unknown"),
+                                (why_fed, out["fed"] in ("unknown", "unverified"))) if yes]
+    if unknown:
+        return {**out, "state": UNKNOWN, "why": unknown}
     return {**out, "state": WATCHED, "why": [why_working] if why_working else []}
 
 
@@ -341,11 +420,14 @@ def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None)
         return BLIND, ["an Arc machine: the rule poller routes a line by an Azure VM's id only (SEC-A4), never "
                        "an Arc machine's; its power state is not read"]
     beat = _epoch(vm.get("heartbeat"))
-    if beat is not None and now - beat > OFF_AFTER_S:
-        return without_heartbeat(vm, now - beat, power)
+    stale = beat is not None and now - beat > OFF_AFTER_S
     watching = [c for c in cells if c["state"] != SET_ASIDE]
     if not watching:
-        return BLIND, ["no rule watches it"]
+        # DET1b: the want of a rule before the power's leave (choice 5 before choice 3) — off or not, nothing
+        # watches it when it runs again; its power said beside.
+        return BLIND, ["no rule watches it"] + (without_heartbeat(vm, now - beat, power)[1] if stale else [])
+    if stale:
+        return without_heartbeat(vm, now - beat, power)
     blind = [f"{c['rule']}: {'; '.join(c['why'])}" for c in watching if c["state"] == BLIND]
     if blind:
         return BLIND, blind
@@ -363,24 +445,33 @@ def overall(vms: list[dict]) -> str:
 
 
 def exit_code(report: dict) -> int:
-    if report.get("load_error") or report.get("missing"):
+    """From the verdict alone, which holds the scope (DET1b): the text, the JSON and the code agree."""
+    if report.get("load_error"):
         return EXIT_BLIND
     return {RELIABLE: EXIT_OK, UNKNOWN: EXIT_UNKNOWN}.get(report.get("verdict"), EXIT_BLIND)
 
 
 def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=(), live=None, power=None,
-            now: float, fresh_h: float = VM_FRESH_H, names=None, notes=(), disabled_base=()) -> dict:
-    """The measure, from what was read — nothing read here. `live` and `power` None: not read (no --live)."""
+            owners=None, now: float, fresh_h: float = VM_FRESH_H, names=None, notes=(), disabled_base=(),
+            discovery_error: str = "") -> dict:
+    """The measure, from what was read — nothing read here. `live`, `power` and `owners` None: not read (no
+    --live). `discovery_error`: the discovery not read whole (DET1b) — like a VM asked for and not found, the
+    scope measured is not the one asked: the measure unknown at best."""
     status = status if isinstance(status, dict) else {}
     vms, instances, missing = targeted(assets, rules, names)
-    ctx = {"now": now, "cfg": cfg, "live": live, "freshness": freshness, "fresh_h": fresh_h,
+    ctx = {"now": now, "cfg": cfg, "live": live, "freshness": freshness, "fresh_h": fresh_h, "owners": owners,
            "times": card_times(list(cards or [])),
-           "working": {r.name: working(r, status, now) for r in rules}}
+           "working": {r.name: working(r, status, now, cfg) for r in rules}}
     for vm in vms:
         vm["rules"] = [cell(r, vm, ctx) for r in rules if concerns(r, vm)]
         read = (power or {}).get(vm_id_of(vm["resource_id"]))
         vm["power"] = read.get("state") if isinstance(read, dict) else None
+        vm["power_error"] = _said(read["error"]) if isinstance(read, dict) and read.get("error") else None
         vm["verdict"], vm["why"] = judge_vm(vm, vm["rules"], now, power)
+        if vm.get("aliases") and vm["verdict"] == RELIABLE:
+            vm["verdict"], vm["why"] = UNKNOWN, [f"{1 + len(vm['aliases'])} discovery entries for this VM, written "
+                                                 "apart (a trailing slash, two backends): the rule poller targets "
+                                                 "each as written, measured here as one — not told"]
     rule_rows = []
     for r in rules:
         st = status.get(r.name) if isinstance(status.get(r.name), dict) else {}
@@ -391,15 +482,24 @@ def measure(rules, *, cfg=None, assets=(), status=None, freshness=None, cards=()
                           "last_match": st.get("last_match") or None,
                           "unattributed_rows": len((st.get("dispatched") or {}).get("unattributed") or {})})
     counts = {k: sum(1 for v in vms if v["verdict"] == k) for k in (RELIABLE, BLIND, UNKNOWN, OFF)}
+    scope = [f"no targeted VM named {n}: the scope asked is not the one measured" for n in missing]
+    if discovery_error:
+        scope.append(f"the watch's discovery not read whole ({_said(discovery_error)}): its VMs not all known")
+    scope += [f"{v['name']}: {1 + len(v['aliases'])} discovery entries for one VM — the scope not told"
+              for v in vms if v.get("aliases")]
+    verdict = overall(vms)
+    if scope and verdict == RELIABLE:
+        verdict = UNKNOWN
     return {"schema": SCHEMA, "measured_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
             "live": live is not None, "fresh_hours": fresh_h,
             "silent_after_hours": (freshness or {}).get("silent_after_hours") if isinstance(freshness, dict) else None,
-            "verdict": overall(vms), "counts": {"vms": len(vms), **counts}, "vms": vms, "rules": rule_rows,
+            "verdict": verdict, "scope_unknown": scope, "counts": {"vms": len(vms), **counts}, "vms": vms,
+            "rules": rule_rows,
             "tenant_rules": [r.name for r in rules if plane(r) == "identity"],
             # A rule that routes a line to no targeted VM (an `auto` rule on no backend, another backend's).
             "unrouted_rules": [r.name for r in rules if plane(r) != "identity" and vms
                                and not any(concerns(r, vm) for vm in vms)],
-            "instances_left_out": instances, "missing": missing,
+            "instances_left_out": instances, "missing": missing, "discovery_error": discovery_error or None,
             "disabled_by_client": list(disabled_base), "notes": list(notes), "proof_days": PROOF_DAYS}
 
 
@@ -474,7 +574,7 @@ def read_power(vms: list[dict], reader: Callable, timeout_s: float = 30.0) -> di
             continue
         box: dict = {}
 
-        def work(resource_id=vm["resource_id"], box=box) -> None:
+        def work(resource_id=own_id(vm["resource_id"]), box=box) -> None:
             try:
                 box["state"] = reader(resource_id)
             except BaseException as exc:     # noqa: BLE001 — every failure is the read's result
@@ -491,3 +591,30 @@ def read_power(vms: list[dict], reader: Callable, timeout_s: float = 30.0) -> di
             state = str(box.get("state") or "").strip().lower()
             out[rid] = {"state": state or None, "error": None if state else "no power state in the instance view"}
     return out
+
+
+def read_owners(reader: Callable, timeout_s: float = 30.0) -> dict:
+    """The private-address map the rule poller reads (`private_ip_owners` through the adapter: IP → VM id, an
+    address two VMs hold left out, an appliance's marked), read once, waited for `timeout_s` (DET1b) —
+    {"owners": map | None, "error": text | None}. A read that fails, or does not answer, is an error: never an
+    empty map."""
+    from glorfindel.log_freshness import short_error
+    box: dict = {}
+
+    def work() -> None:
+        try:
+            box["owners"] = reader()
+        except BaseException as exc:     # noqa: BLE001 — every failure is the read's result
+            box["exc"] = exc
+
+    t = threading.Thread(target=work, daemon=True, name="det1-owners")
+    t.start()
+    t.join(timeout_s)
+    if t.is_alive():
+        return {"owners": None, "error": f"no response within {timeout_s:g} s"}
+    if "exc" in box:
+        return {"owners": None, "error": short_error(box["exc"])}
+    owners = box.get("owners")
+    if not isinstance(owners, dict):
+        return {"owners": None, "error": "not a map of addresses"}
+    return {"owners": {str(ip): str(vm).lower() for ip, vm in owners.items()}, "error": None}
