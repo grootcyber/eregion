@@ -5,15 +5,20 @@ VMs visées ». Avant DET1, il disait ce qui était fait (l'attribution, L21 ; l
 « reste à la constater sur le parc visé », sans dire comment. Cette page dit la mesure, la commande qui
 la calcule, et le geste de Jonathan qui la lance sur Imladris (anciennement H0). Le parc visé, pour la 1.0, est le banc
 (décision du 30/11). Code : `glorfindel/detection_reliability.py`, la commande dans
-`glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` ;
-mutants M9219–M9226, M9255–M9260 (après la première relecture, 02/12), M9269 (après la seconde)._
+`glorfindel/detection_reliability_cli.py` ; tests : `tests/unit/test_detection_reliability.py` et
+`tests/unit/test_detection_reliability_review.py` ; mutants M9219–M9226, M9255–M9260 (après la première
+relecture, 02/12), M9269 (après la seconde), M9306–M9315 et M9336–M9343 (après les deux relectures croisées, DET1b, #1537 : §6)._
 
 ## 1. La mesure
 
 **Les VM visées** : chaque VM que la découverte de la watch tient (`~/.glorfindel/discovered_assets.json`,
 son Heartbeat), plus chaque VM qu'une règle nomme par son id. Jamais celles d'un backend dédié (un autre
 tenant, TEN3). `--vm NOM` restreint la mesure à une VM. Une instance de scale set n'est pas mesurée, elle
-est comptée à part.
+est comptée à part. **La découverte se lit en entier** (DET1b) : la lecture de la watch s'arrête à la
+première entrée illisible, sans le dire, et garde celles d'avant ; la mesure lit le fichier elle-même
+(`read_strict`) et dit l'entrée illisible, le fichier illisible ou absent. Un périmètre lu en partie, ou
+une VM demandée par `--vm` et absente, rend la mesure **au mieux inconnue** : le périmètre mesuré n'est
+pas celui qu'on a demandé.
 
 **Les règles qui concernent une VM** : chaque règle chargée comme la watch la charge (la base livrée, puis
 la couche du client), qui routerait une ligne vers cette VM, comme `RulePoller._targets` la route : une
@@ -30,16 +35,17 @@ règle de la base que la couche du client éteint est dite (« its technique is 
 
 | Question | Où elle se lit | Les états |
 |---|---|---|
-| **La règle lit-elle ?** | `rule_status.json` (la watch l'écrit à chaque passage) | `ok` ; `degraded` (sa requête a tourné, une étape de lecture après elle a échoué : les lignes lues telles quelles) ; `error` (sa dernière requête a échoué) ; `stalled` (aucun passage depuis trois de ses intervalles, cinq minutes au moins : la watch, ou son fil, s'est arrêtée) ; `never` ; `unbound` (aucun workspace : elle n'interroge rien) |
-| **Est-elle nourrie ?** | pour une table que la VM envoie elle-même (le plan des données routé par `_ResourceId` : Perf, Syslog), **la dernière ligne de cette VM**, lue par `--live` ; pour une table que la VM n'envoie pas (le journal d'activité, les journaux du stockage), la fraîcheur de la watch (`log_freshness.json`, LOGF1) | `fresh` ; `silent` ; `unknown` (la lecture a échoué) ; `unverified` (non lue : sans `--live`) |
-| **Nomme-t-elle la VM sans ambiguïté ?** | les clés que sa requête prouve (`proven_keys`, SEC-A4) | `resource` (chaque ligne nomme sa VM par l'id qu'Azure a écrit) ; `address` (par l'adresse privée de l'appelant ; une adresse que deux VM portent n'est celle d'aucune : non attribuée, dite, L21) ; `none` (ses lignes ne nomment aucune VM) |
+| **La règle lit-elle ?** | `rule_status.json` (la watch l'écrit à chaque passage, avec l'empreinte de l'espace de travail et de la requête qui ont tourné, `ran`, DET1b) | `ok` ; `degraded` (sa requête a tourné, une étape de lecture après elle a échoué : les lignes lues telles quelles) ; `error` (sa dernière requête a échoué) ; `stalled` (aucun passage depuis trois de ses intervalles, cinq minutes au moins : la watch, ou son fil, s'est arrêtée) ; `never` ; `unbound` (aucun workspace : elle n'interroge rien) ; `unmatched` (l'état est celui d'une autre requête ou d'un autre espace de travail : la règle remplacée sous son nom, ou une watch d'avant DET1b ; inconnu jusqu'à son propre passage) |
+| **Est-elle nourrie ?** | pour une table que la VM envoie elle-même (le plan des données routé par `_ResourceId` : Perf, Syslog), **la dernière ligne de cette VM**, lue par `--live` ; pour une table que la VM n'envoie pas (le journal d'activité, les journaux du stockage), la fraîcheur de la watch (`log_freshness.json`, LOGF1), **lue pour l'espace de travail de la règle** (sa lecture brute du couple espace de travail et table, DET1b ; jamais la vue fusionnée par table, où la lecture d'un espace tient lieu d'un autre jamais lu) | `fresh` ; `silent` ; `unknown` (la lecture a échoué, ou le couple n'a pas encore été lu) ; `unverified` (non lue : sans `--live`) |
+| **Nomme-t-elle la VM sans ambiguïté ?** | les clés que sa requête prouve (`proven_keys`, SEC-A4) ; puis **le RulePoller lui-même** (`RowAttribution`, DET1b) : route-t-il une ligne de la règle vers cette VM, sur la cible qu'il tient (l'id que la découverte a écrit, ou celui de la règle) et, pour une règle par adresse, la carte des adresses privées qu'il lit (`private_ip_owners`, lue par `--live`) | `resource` (chaque ligne nomme sa VM par l'id qu'Azure a écrit) ; `address` (par l'adresse privée de l'appelant ; une adresse que deux VM portent n'est celle d'aucune : non attribuée, dite, L21) ; `none` (ses lignes ne nomment aucune VM). Et `routed` : `yes` ; `no` (la cible tenue n'est pas l'id que portent ses lignes — un id écrit avec un « / » final — ; ou aucune adresse de la carte n'est routée vers la VM : chacune portée par deux VM, celle d'une appliance, ou aucune) ; `unknown` (la carte non lue, sans `--live`, ou illisible) |
 | **Quand a-t-elle tiré ?** | les cartes (`escalations.jsonl`) : sa dernière carte sur cette VM, hors exercice | une date, ou jamais |
 | **Est-elle prouvée ?** | sa dernière carte sur cette VM **dans une fenêtre d'exercice déclarée** (B2, `source: exercise`) : la règle a tiré sur une injection, et la watch l'a écrit | son âge en jours, face aux 30 jours de l'indicateur |
 
 **Ce qui fait « aveugle »** : une case est **aveugle** quand la règle ne peut router aucune ligne vers la
-VM (`none`), n'interroge pas (`error`, `stalled`, `never`, `unbound`), ou lit une table muette pour cette
-VM (`silent`). Elle est **inconnue** quand sa nourriture n'a pas pu être lue (`unknown`), ou ne l'a pas été
-(`unverified`). Elle est **surveillée** sinon. Le seuil : une ligne de la VM dans l'heure (`--fresh-hours`,
+VM (`none`, ou `routed: no`), n'interroge pas (`error`, `stalled`, `never`, `unbound`), ou lit une table
+muette pour cette VM (`silent`). Elle est **inconnue** quand sa nourriture n'a pas pu être lue (`unknown`),
+ou ne l'a pas été (`unverified`), quand son routage ne se dit pas (`routed: unknown`), ou quand son état est
+celui d'une autre requête (`unmatched`). Elle est **surveillée** sinon. Le seuil : une ligne de la VM dans l'heure (`--fresh-hours`,
 1 par défaut, la fenêtre de l'audit P4) ; pour une table du workspace, le seuil de la watch
 (`GLORFINDEL_LOG_SILENT_HOURS`, 24 h).
 
@@ -49,6 +55,10 @@ reste l'indicateur 5 de la finalité (la matrice de couverture, C1).
 
 **Une VM** est :
 
+- **aveugle d'abord** quand aucune règle ne la surveille (chacune écartée, ou aucune), qu'elle ait un
+  Heartbeat ou non, et même lue arrêtée (DET1b) : le défaut de couverture passe avant la dérogation de
+  l'arrêt (le choix 5 avant le choix 3) — éteinte ou pas, rien ne la surveillera quand elle repartira ;
+  son alimentation est dite à côté ;
 - **sans Heartbeat** depuis plus de 15 minutes : « sans Heartbeat » ne dit pas « éteinte ». Une VM
   allumée se tait aussi quand son agent tombe ou que sa DCR lui est retirée, et c'est la panne qu'une VM
   aveugle doit révéler. **Décision de Jonathan du 02/12 : « lire l'alimentation ».** Avec `--live`, la
@@ -66,13 +76,15 @@ reste l'indicateur 5 de la finalité (la matrice de couverture, C1).
   stopped: run with --live to tell », et la mesure au mieux inconnue (code 3) ;
 - **aveugle** : elle n'a pas d'id de ressource (aucune règle ne lui route une ligne), c'est une machine Arc
   (`microsoft.hybridcompute/machines` : le RulePoller ne route une ligne que par l'id d'une VM Azure,
-  SEC-A4), aucune règle ne la surveille (chacune écartée, ou aucune), ou une de ses cases est aveugle ;
+  SEC-A4), ou une de ses cases est aveugle ;
 - **inconnue** : une case est inconnue ;
 - **fiable** sinon.
 
-**La mesure** est **fiable** quand au moins une VM visée est allumée et que chaque VM allumée est fiable ;
-**rien** (`nothing`) quand aucune n'est allumée. Code de sortie : 0 fiable, 3 inconnue seulement, 1
-sinon (aveugle, rien de mesuré, une VM demandée introuvable, la config que la watch refuse).
+**La mesure** est **fiable** quand au moins une VM visée est allumée, que chaque VM allumée est fiable, et
+que le périmètre est celui qu'on a demandé (la découverte lue en entier, chaque VM de `--vm` trouvée) ;
+**inconnue** au mieux sinon ; **rien** (`nothing`) quand aucune n'est allumée. Code de sortie, tiré du seul
+verdict (le texte, le JSON et le code concordent) : 0 fiable, 3 inconnue seulement, 1 sinon (aveugle, rien
+de mesuré, la config que la watch refuse).
 
 ## 2. Ce qu'elle lit, et pourquoi une lecture de Log Analytics
 
@@ -102,7 +114,16 @@ CTR5 ; `glorfindel/providers/azure/power.py`), avec le même délai. Une lecture
 jamais « arrêtée ». La lecture passe par la garde d'abonnement de l'adaptateur (`_same_subscription`,
 comme `verify_isolation`) : une VM d'un autre abonnement que celui de la watch n'est jamais lue, car son
 homonyme désalloué dans l'abonnement de la watch la ferait dire éteinte alors qu'elle tourne aveugle ; elle
-est refusée, donc inconnue (relecture du 02/12, M9269).
+est refusée, donc inconnue (relecture du 02/12, M9269). La vue d'instance se lit par l'id propre de la VM
+(un « / » final retiré, sa casse gardée : la lecture prend le dernier segment de l'id, vide après un « / »,
+DET1b).
+
+**La carte des adresses privées**, enfin (DET1b) : `--live` la lit une fois, par l'adaptateur
+(`private_ip_owners`, la liste des interfaces de l'abonnement, la lecture que le RulePoller fait déjà ; le
+rôle Reader suffit), avec le même délai. Une règle par adresse (l'exfiltration vers le stockage, L21) ne
+surveille une VM que si une adresse de cette carte est routée vers elle par la lecture même du RulePoller
+(`RowAttribution`) : une adresse portée par deux VM est hors de la carte, celle d'une appliance ne nomme
+personne. Une lecture qui échoue est une erreur, jamais une carte vide.
 
 ## 3. Ses limites
 
@@ -112,8 +133,17 @@ est refusée, donc inconnue (relecture du 02/12, M9269).
 - **La preuve, ici, c'est la carte** d'un exercice sur la VM, pas le run d'Annatar : la matrice (C1) est
   par technique et vit dans la console, qu'un composant ne lit pas (D1). Une carte d'un bruit bénin tombé
   dans la fenêtre d'un exercice passe pour une preuve : c'est dit, et l'âge reste un indicateur.
-- **L'ambiguïté d'une adresse** (L21) n'est pas relue en direct : la règle d'exfiltration est dite
-  `address`, et ses lignes non attribuées de la fenêtre comptées (`unattributed_rows`).
+- **L'ambiguïté d'une adresse** (L21) se lit dans la carte de la watch (DET1b) : une VM dont aucune
+  adresse n'est routée est aveugle pour la règle d'exfiltration. La carte dit l'instant de la lecture : une
+  adresse réattribuée depuis, la watch la relit toutes les 5 minutes. Les lignes non attribuées de la
+  fenêtre restent comptées (`unattributed_rows`).
+- **Le plan de contrôle n'est pas routé ici** : une règle du journal d'activité (`AzureActivity`) est dite
+  `resource`, sans que la mesure demande au RulePoller si une de ses lignes rejoint la VM (ses cartes vont
+  à ce que la ligne nomme, AL1c ; une NSG, ses VM). À reprendre si une règle du plan de contrôle devient
+  la seule à surveiller une VM.
+- **Un id écrit avec un « / » final** (une règle écrite pour une VM, `resource_id: …/vm-x/`) : la watch ne
+  lui route aucune ligne, et la mesure le dit aveugle. La watch, elle, ne normalise pas encore la cible
+  (un lot de Glorfindel, hors de la mesure).
 - **Les règles d'Entra ID** concernent le tenant : leur fraîcheur est celle de la watch (LOGF1, LOGF2), la
   carte `logs_silent` les dit ; la mesure les liste sans les juger.
 - **Une VM silencieuse depuis plus de 8 heures disparaît de la mesure.** La découverte garde une VM sortie
@@ -134,6 +164,11 @@ make imladris-detection JSON=1          # en JSON
 
 Soit, sur la VM : `docker exec eregion-watch glorfindel rules reliability --live`.
 
+**Le code de sortie et Make** : `make` rend 0 quand la mesure rend 0, mais **2** quand la recette échoue,
+qu'elle ait rendu 1 (aveugle) ou 3 (inconnue) : la cible ne relaie pas ces deux codes. Le verdict se lit
+dans la sortie (sa dernière ligne, `Detection …`, ou `"verdict"` avec `JSON=1`) ; le code lui-même, sur la
+VM (`make imladris-ssh`, puis la commande ci-dessus suivie de `echo $?`).
+
 **Ce qu'il doit voir** : une ligne par VM visée, son verdict en tête (`RELIABLE`, `BLIND`, `UNKNOWN`,
 `OFF`), son dernier Heartbeat et son alimentation (`power running`) ; sous elle, la raison de la VM quand
 elle en a une (« running, no Heartbeat: its agent or its DCR stopped », « power state deallocated: off,
@@ -141,13 +176,18 @@ said apart »), puis une ligne par règle (son état, sa lecture, sa table et sa
 « workspace », son attribution, sa dernière détection, l'âge de sa preuve), et sous une case aveugle ou
 inconnue, la raison. À la fin : les règles d'Entra ID, hors mesure ; les règles qui ne routent vers
 aucune VM visée, s'il y en a ; puis le total, `Detection RELIABLE — 2 targeted VM(s): 2 reliable, 0 blind,
-0 unknown, 0 off — each VM's own lines and power state read (--live)`. Code de sortie 0.
+0 unknown, 0 off — reads attempted (--live): each VM's own lines, its power state, the address map — a
+failed one said on what it touches`. Code de sortie 0. Une alimentation illisible se montre sur sa VM
+(`power unreadable (HTTP 403 …)`), même quand un Heartbeat récent la rend sans effet.
 
 Si la commande échoue sur l'alimentation (« its power state unreadable (HTTP 403 …) »), l'identité de la
 watch n'a pas `instanceView/read` sur la VM : le rôle Reader sur son groupe le donne.
 
 **Ce qui coche le critère 5** : sur le banc, la mesure **fiable** (code 0) avec `--live`, bree et gondolin
 allumées, chacune mesurée (aucune `OFF`) ; la sortie gardée dans la PR qui coche le critère, avec sa date.
+Les deux VM se demandent par leur nom (`--vm bree --vm gondolin`, sur la VM) : sans filtre, une VM évincée
+de la découverte (§3) n'est plus visée, et la mesure pourrait être fiable sur l'autre seule ; demandée et
+absente, la mesure est au mieux inconnue (DET1b).
 Une VM aveugle se corrige (sa DCR, une règle en erreur, une exclusion), puis la mesure se relance.
 
 ## 5. Ce que Jonathan tranche
@@ -165,4 +205,71 @@ Le code prend une option sur chaque choix, la recommandée ; chacune se change e
 4. **La preuve** : dite, sans cocher (recommandé : l'âge de la preuve est l'indicateur 5) — ou exiger une
    preuve de moins de 30 jours pour chaque case.
 5. **Une VM exclue de toutes ses règles** : aveugle (recommandé : rien ne la surveille, que ce soit voulu
-   ou non) — ou dite à part, comme une éteinte.
+   ou non) — ou dite à part, comme une éteinte. **Croisé avec le choix 3** (DET1b) : une VM exclue de
+   toutes ses règles et lue arrêtée reste aveugle, son alimentation dite à côté ; le défaut de couverture
+   passe avant la dérogation de l'arrêt.
+
+## 6. Après la relecture croisée (DET1b, #1537)
+
+La relecture croisée de DET1 a trouvé huit cas où la mesure pouvait dire « fiable » sans savoir. Chacun a
+d'abord été reproduit sur le code de `origin/main`, puis corrigé dans le sens prudent, ou dit infondé :
+
+| Le cas | Avant | Après | Mutant |
+|---|---|---|---|
+| La découverte lue en partie (une entrée illisible) | les VM d'avant l'entrée, seules, fiables | l'entrée dite, la mesure au mieux inconnue | M9306, M9307 |
+| Une VM de `--vm` absente | JSON `reliable`, code 1 | `unknown`, code 3, « Detection UNKNOWN » | M9306 |
+| La fraîcheur d'un espace de travail | la vue fusionnée : un espace B jamais lu prenait la date de A | le couple espace de travail et table ; manquant : inconnu | M9308 |
+| Exclue de toutes ses règles, lue arrêtée | éteinte, hors du verdict | aveugle, l'alimentation dite à côté | M9309 |
+| Un id cible terminé par « / » | fiable (la ligne arrivait), la watch ne routait rien | aveugle, demandé au RulePoller lui-même ; la vue d'instance lue par l'id propre | M9310, M9311 |
+| Une règle par adresse | surveillée dès que le workspace recevait des lignes | une adresse de la carte routée vers la VM, sinon aveugle ; carte non lue : inconnue | M9312, M9313 |
+| Une règle remplacée sous son nom | l'état de l'ancienne | l'empreinte de ce qui a tourné (`ran`) ; sans concordance : inconnue | M9314 |
+| Le Heartbeat absent | — | **non reproduit** : une VM que seule une règle nomme, ses lignes arrivant, n'est pas aveugle ; muette, aveugle ; non lue, inconnue | — |
+
+Et les mineurs : le texte dit les lectures **tentées** ; une alimentation illisible se montre ; une date
+fraîche à côté d'une erreur reste inconnue (M9219) ; un délai dépassé sur l'alimentation va jusqu'au
+verdict, inconnu (M9315) ; Make ne relaie pas les codes 1 et 3 (§4).
+
+**Ce qui reste** : le plan de contrôle n'est pas routé par la mesure (§3) ; sans `--live`, une VM que
+seules des règles du plan de contrôle surveillent peut être fiable (le choix 2 ne demande une ligne de la
+VM que pour les tables qu'elle envoie) ; la watch ne normalise pas un id cible terminé par « / » ;
+`vm_os` n'a pas la garde d'abonnement (un lot de l'adaptateur).
+
+### La seconde relecture croisée (DET1b, mutants M9336–M9343)
+
+Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
+
+- **Une règle reciblée sous son nom** (même requête, même espace de travail, écrite pour une autre VM, ou
+  une règle `auto` passée sur un autre backend) prenait l'état de l'ancienne. `ran` couvre désormais la
+  source et le ciblage tel que `RulePoller._targets` le lit : `auto`, le backend nommé, l'id exact d'une
+  règle écrite pour une VM, et pour une règle `auto` les motifs des exceptions qui l'écartent d'une VM. Une
+  exception ajoutée ou retirée rend la règle inconnue jusqu'à son prochain passage (M9336, M9337).
+- **Deux entrées de la découverte pour une même VM** (`id/` sur un backend, `id` sur un autre : le
+  registre les tient à part, et le RulePoller vise chacune telle qu'écrite) étaient fusionnées par la
+  mesure, qui gardait la dernière. Elles sont dites (`aliases`) : la VM, et la mesure, sont au mieux
+  inconnues (M9338, M9339). La mesure ne calcule pas encore les cibles entrée par entrée.
+- **L'empreinte ne lève jamais** : ses parties sont sérialisées en ASCII (une demi-paire de substitution,
+  qu'un `"\uD800"` de YAML charge, échappée) ; l'erreur d'un passage s'écrit toujours (M9341). Les trois
+  chemins d'écriture de la watch posent chacun leur `ran` (M9342, M9343).
+- **Un poller en simulation** (`dry_run`) écrit son état au même endroit que la watch : c'était déjà le cas
+  avant DET1b. Son `ran` est désormais marqué (`dry_run:`), et la mesure ne le prend jamais pour un passage
+  de la watch (M9340).
+
+**Limites connues, dites et non corrigées** :
+
+- **Une règle à deux clés de routage** (`_ResourceId` et `CallerIpAddress` projetés, sur une table du
+  stockage) : la mesure la lit par l'id, comme une table que la VM envoie, et exige une ligne au nom de la
+  VM, alors que le RulePoller la route aussi par l'adresse de l'appelant. La mesure peut la dire aveugle à
+  tort (plus stricte), et son test du routage ne demande pas la carte pour elle. Aucune règle livrée n'a
+  cette forme.
+- **Une règle écrite pour une VM, par adresse** : une ligne dont l'adresse n'a pas de propriétaire dans la
+  carte part dans le groupe non attribué, puis la watch la donne à la VM de la règle (son affectation
+  déclarée). La mesure, elle, exige une adresse de la carte routée vers la VM : elle est **plus stricte que
+  la watch**, et peut dire aveugle ou inconnue une VM à laquelle la watch attribue des lignes.
+- **Le plan de contrôle** (§3) : la mesure ne demande pas au RulePoller si une opération dont la ressource
+  est la VM rejoint sa cible. Une règle du journal d'activité écrite pour `id/` ne route pas une opération
+  sur `id`, et la mesure peut pourtant la dire fiable. Ni les opérations de topologie (une NSG, ses VM,
+  AL1c) ne sont distinguées.
+- **La carte des adresses** que lit la commande est une photographie d'Azure à l'instant de la mesure, pas
+  celle que la watch tient en cache (5 minutes, la précédente gardée quand Azure refuse) : leur
+  concordance n'est pas mesurée. Une carte illisible pour la commande dit inconnu alors que la watch route
+  encore sur son cache ; une interface toute neuve peut faire dire `yes` avant que la watch ne la voie.
