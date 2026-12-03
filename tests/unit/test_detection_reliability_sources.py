@@ -166,10 +166,9 @@ def test_an_address_written_keeps_a_way_by_id_established_apart():
 
 @pytest.mark.parametrize("query", [
     "AzureActivity | extend CallerIpAddress = tostring(split(CallerIpAddress, ':')[0]) | project CallerIpAddress",
-    "AzureActivity | summarize arg_max(TimeGenerated, *), NamedIp = take_anyif(CallerIpAddress, true) by "
-    "CorrelationId | extend Fill = isempty(CallerIpAddress) | extend CallerIpAddress = iif(Fill, NamedIp, "
-    "CallerIpAddress) "
-    "| project CallerIpAddress",
+    "AzureActivity | summarize arg_max(TimeGenerated, *), NamedIp = take_anyif(CallerIpAddress, "
+    "isnotempty(CallerIpAddress)) by CorrelationId | extend Fill = isempty(CallerIpAddress) "
+    "| extend CallerIpAddress = iif(Fill, NamedIp, CallerIpAddress) | project CallerIpAddress",
 ])
 def test_an_address_written_as_the_shipped_rules_write_it_is_a_way_by_address(query):
     """The port taken off, or the address of another line of the operation: an address Azure wrote — B mapped and
@@ -182,15 +181,34 @@ def test_an_address_written_as_the_shipped_rules_write_it_is_a_way_by_address(qu
     assert _vm(r, "vm-example-02")["verdict"] == det.OFF
 
 
+# An admissible complement: `N` taken from a line of the operation by a condition that reads a column, filled under
+# a condition named and defined (`Fill`) — the witness that `N` rewritten is no complement (Codex, fourth round).
+_FILL = ("AzureActivity | summarize arg_max(TimeGenerated, *), N = take_anyif(CallerIpAddress, "
+         "isnotempty(CallerIpAddress)) by CorrelationId | extend Fill = isempty(CallerIpAddress) {}"
+         "| extend CallerIpAddress = iif(Fill, N, CallerIpAddress) | project CallerIpAddress")
+
+
 @pytest.mark.parametrize("query", [
-    "AzureActivity | extend CallerIpAddress = iif(true, '10.0.0.5', CallerIpAddress) | project CallerIpAddress",
-    "AzureActivity | summarize arg_max(TimeGenerated, *), N = take_anyif(CallerIpAddress, true) by CorrelationId "
-    "| extend N = 'x' | extend CallerIpAddress = iif(true, N, CallerIpAddress) | project CallerIpAddress",
+    "AzureActivity | extend CallerIpAddress = iif(Fill, '10.0.0.5', CallerIpAddress) | project CallerIpAddress",
+    _FILL.format("| extend N = 'x' "),
     "AzureActivity | project-rename CallerIpAddress = Caller | project CallerIpAddress",
     "AzureActivity | extend ['CallerIpAddress'] = Caller | project CallerIpAddress",
+    "AzureActivity | extend['CallerIpAddress'] = Caller | project CallerIpAddress",
 ])
 def test_an_address_written_otherwise_is_rewritten(query):
     assert address_rewritten(query)
+
+
+def test_n_rewritten_takes_an_admissible_complement_to_unknown():
+    """The same complement, `N` rewritten after its `take_anyif`: not an address Azure wrote — B mapped and
+    deallocated, off before, unknown after, never off."""
+    owners = _owners({IP_A: VM_A.lower(), IP_B: VM_B.lower()})
+    for extra, routed, verdict in (("", "yes", det.OFF), ("| extend N = 'x' ", "unknown", det.UNKNOWN)):
+        rule = _activity_count(query=_FILL.format(extra))
+        assert address_rewritten(rule.query) is (routed == "unknown")
+        r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=owners)
+        assert _cell(r, rule.name, "vm-example-02")["routed"] == routed
+        assert _vm(r, "vm-example-02")["verdict"] == verdict
 
 
 def test_the_shipped_rules_write_no_address_the_measure_does_not_read():
@@ -212,9 +230,11 @@ def test_a_right_side_closed_right_before_on_is_read(op):
         assert carried_columns(left + op + right.format(gap)) == {"_ResourceId"}
 
 
-def test_a_name_escaped_in_brackets_is_not_told():
-    """A name in brackets with a backslash escape (`u0049`, the letter I: `_ResourceId` to KQL): not decoded, not
-    told — never kept as carried (M9476)."""
+@pytest.mark.parametrize("gap", ["", " "])
+def test_a_name_escaped_in_brackets_is_not_told(gap):
+    """A name in brackets with a backslash escape (`u0049`, the letter I: `_ResourceId` to KQL), glued to its
+    operator or not: not decoded, not told — never kept as carried (M9476); a name in brackets plain, not told
+    either (DET1d, fourth round)."""
     escaped = "['_Resource" + chr(92) + "u0049d']"
-    assert carried_columns("AzureActivity | project _ResourceId | project-away " + escaped) is None
-    assert carried_columns("AzureActivity | project _ResourceId | project-away ['_ResourceId']") == frozenset()
+    assert carried_columns("AzureActivity | project _ResourceId | project-away" + gap + escaped) is None
+    assert carried_columns("AzureActivity | project _ResourceId | project-away" + gap + "['_ResourceId']") is None

@@ -37,16 +37,18 @@ def _blind_not_off(r, name="vm-example-02") -> None:
     ("| project-rename SavedId = ['_ResourceId']",
      {"SavedId": VM_B, "OperationNameValue": "MICROSOFT.COMPUTE/VIRTUALMACHINES/WRITE"}),
 ])
-def test_a_key_in_brackets_dropped_or_renamed_carries_none_and_the_stopped_vm_is_blind(tail, line, tmp_path):
+def test_a_key_in_brackets_dropped_or_renamed_is_not_told_and_the_stopped_vm_is_never_off(tail, line, tmp_path):
     """`['_ResourceId']` is the column `_ResourceId`: dropped or renamed, its lines name no VM — the rule poller
-    files the line unattributed. B deallocated: blind, never off; A blind too, the measure never reliable (M9462)."""
+    files the line unattributed. A name in brackets is not told (DET1d, fourth round: KQL may decode it): B
+    deallocated, unknown, never off; the measure never reliable."""
     rule = _activity_count(query="AzureActivity | project _ResourceId, OperationNameValue " + tail)
     assets = [_asset(), _b()]
     assert _routed_by_the_poller([rule], assets, line, tmp_path) == {rule.name: ["unattributed"]}
-    assert carried_columns(rule.query) == frozenset()
+    assert carried_columns(rule.query) is None
     r = _measure([rule], assets=assets, status=_status([rule]), power=_stopped())
-    assert _cell(r, rule.name, "vm-example-02")["attribution"] == "none"
-    _blind_not_off(r)
+    assert _cell(r, rule.name, "vm-example-02")["attribution"] == "unknown"
+    assert _vm(r, "vm-example-02")["verdict"] == det.UNKNOWN and r["counts"]["off"] == 0
+    assert r["verdict"] == det.UNKNOWN and det.exit_code(r) == det.EXIT_UNKNOWN
 
 
 # ── 2. a storage line names the account: by its address only (Opus 1) ─────────────────────────────
@@ -152,8 +154,8 @@ def test_vm_asked_by_either_of_its_discovery_names_is_found(first_slash, asked):
 # ── 6. forms read as the watch routes them, or not told — never `none` where a line is routed ─────
 
 @pytest.mark.parametrize("query, columns", [
-    ("AzureActivity | project ['_ResourceId']", {"_ResourceId"}),
-    ('AzureActivity | project ["_ResourceId"], OperationNameValue', {"_ResourceId"}),
+    ("AzureActivity | project ['_ResourceId']", None),
+    ('AzureActivity | project ["_ResourceId"], OperationNameValue', None),
     ("AzureActivity | summarize arg_max(_ResourceId, TimeGenerated)", {"_ResourceId"}),
     ("AzureActivity | summarize arg_min(_ResourceId, TimeGenerated) by OperationNameValue", {"_ResourceId"}),
     ("AzureActivity | project OperationNameValue | join kind=inner (AzureActivity | project OperationNameValue, "
@@ -176,9 +178,9 @@ def test_vm_asked_by_either_of_its_discovery_names_is_found(first_slash, asked):
     ("AzureActivity | extend CallerIpAddress = 5 | union AzureActivity", None),
 ])
 def test_the_forms_of_a_control_query_are_read_or_not_told(query, columns):
-    """What it can determine — brackets, the column `arg_max` maximizes, a join that adds no key, a union whose
-    operands carry the same — read; a join whose right side may bring a key, a union whose operands differ: not
-    told (None), never the empty set (M9462)."""
+    """What it can determine — the column `arg_max` maximizes, a join that adds no key, a union whose
+    operands carry the same — read; a join whose right side may bring a key, a union whose operands differ, a name
+    in brackets (DET1d, fourth round): not told (None), never the empty set."""
     got = carried_columns(query)
     assert (None if got is None else set(got)) == columns
 

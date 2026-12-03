@@ -17,7 +17,8 @@ doubt rather than follow a value:
   `project-rename`, `summarize X = …`, a named output of `arg_*`, `parse … with … X:string`,
   `print`, `datatable`, a `let` — is refused, whatever it writes from. One form only is read as
   no write: the port taken off the storage caller's address, exactly
-  `CallerIpAddress = tostring(split(CallerIpAddress, ":")[0])` (`data-exfiltration-blob`);
+  `CallerIpAddress = tostring(split(CallerIpAddress, ":")[0])` (`data-exfiltration-blob`), the whole of its
+  assignment (DET1d: not `… == ""`);
 - an assignment of a form it does not read (a bracketed name `['…']`, a tuple `(a, b) = …`, any
   top-level `=` whose left is not a bare name), an operator it does not know, a source it cannot
   read (a `datatable`, a `print`, an `evaluate`, `union withsource=`), a string not closed: the
@@ -63,15 +64,25 @@ _KEY_WRITTEN = re.compile(
     r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\s*(=(?![=~])|:)", re.IGNORECASE)
 _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\b", re.IGNORECASE)
 _BRACKETED = re.compile(r"\[\s*\"")
-# The port taken off the storage caller's address: the one rewrite read as none (masked text,
-# its delimiter checked to be ":" in the strings kept aside).
-# A column named in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`), not an index
-# (`split(x, ":")[0]`, `Properties["a"]`): read as the bare name by `carried_columns`.
-_BRACKET_NAME = re.compile(r'(?<![\w)\].$])\[\s*"(\d+)"\s*\]')
+# A string in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`): a column's name, or an index
+# (`Properties["a"]`) — a number's index (`split(x, ":")[0]`) holds no string. `_bracket_names` tells which.
+_BRACKET = re.compile(r'\[\s*"(\d+)"\s*\]')
+# The word glued to a bracket: an operator's (`project-away['x']`) makes it a name, an expression's an index.
+_WORD_BEFORE = re.compile(r"(?<![\w.$-])([A-Za-z][A-Za-z0-9_-]*)$")
+_OPERATOR_WORDS = frozenset({
+    "project", "project-away", "project-keep", "project-rename", "project-reorder", "extend", "distinct",
+    "summarize", "by", "on", "where", "filter", "sort", "order", "top", "serialize", "mv-expand", "mv-apply",
+    "parse", "parse-where", "parse-kv", "make-series", "lookup", "join", "and", "or", "in", "with",
+})
 _JOIN_KIND = re.compile(r"\bkind\s*=\s*(\w+)", re.IGNORECASE)
+# An assignment read whole (DET1d): its expression ends where the item does — a `,`, a `|`, a `;`, the end of the
+# text —, never the start of an expression that goes on (`… == ""`, `… in ("10.0.0.4")`).
+_WHOLE = r"(?=\s*(?:,|\||;|$))"
+# The port taken off the storage caller's address: the one rewrite read as none (masked text,
+# its delimiter checked to be ":" in the strings kept aside), the whole of its assignment.
 _PORT_OFF = re.compile(
     r"(?<![\w.$])CallerIpAddress\s*=\s*tostring\(\s*split\(\s*CallerIpAddress\s*,\s*\"(\d+)\"\s*\)"
-    r"\s*\[\s*0\s*\]\s*\)")
+    r"\s*\[\s*0\s*\]\s*\)" + _WHOLE)
 
 
 class Unreadable(ValueError):
@@ -99,10 +110,11 @@ def mask(query: str) -> tuple[str, list[str]]:
             end = query.find("\n", i)
             i = n if end < 0 else end
             continue
-        if query.startswith("```", i):
-            end = query.find("```", i + 3)
+        fence = query[i:i + 3]
+        if fence in ("```", "~~~"):            # a multi-line literal (DET1d: `~~~` too, as log_freshness reads it)
+            end = query.find(fence, i + 3)
             if end < 0:
-                raise Unreadable("``` string not closed")
+                raise Unreadable(f"{fence} string not closed")
             keep(query[i + 3:end])
             i = end + 3
             continue
@@ -392,11 +404,40 @@ def _statements(text: str) -> tuple[str, dict[str, str]]:
 _CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
 
 
+def _bracket_names(text: str) -> list[re.Match]:
+    """The strings in brackets of the masked `text` that name a column (DET1d): one after a space, a `,`, a `(`, a
+    `=`, a `|` — or glued to an operator (`project-away['x']`) —, never one glued to an expression (an index:
+    `Properties["a"]`, `parse_json(x)["a"]`)."""
+    out = []
+    for m in _BRACKET.finditer(text):
+        before = text[:m.start()]
+        if not before or not (before[-1].isalnum() or before[-1] in "_)].$"):
+            out.append(m)
+        elif (w := _WORD_BEFORE.search(before)) and w.group(1).lower() in _OPERATOR_WORDS:
+            out.append(m)
+    return out
+
+
+def names_in_brackets(query: str) -> bool:
+    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`) — the measure's
+    keys then not told (`carried_columns`, and the data plane's in `detection_reliability.route_keys`): KQL may
+    decode the name (an escape), and `explain` does not follow it (SEC-A4). True when the text cannot be read."""
+    try:
+        text, _ = mask(query or "")
+    except Unreadable:
+        return True
+    return bool(_bracket_names(text))
+
+
 def _bare_names(text: str, strings: list[str]) -> str:
     """A name in brackets read as the bare name (`['_ResourceId']` is `_ResourceId`); an index, a name that is not
     an identifier, kept as masked."""
-    return _BRACKET_NAME.sub(
-        lambda m: strings[int(m.group(1))] if _IDENT.match(strings[int(m.group(1))]) else m.group(0), text)
+    out, at = [], 0
+    for m in _bracket_names(text):
+        name = strings[int(m.group(1))]
+        out += [text[at:m.start()], " " + name if _IDENT.match(name) else m.group(0)]
+        at = m.end()
+    return "".join(out) + text[at:]
 
 
 def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset | None:
@@ -406,15 +447,15 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     None when the text does not tell: a string not closed, a source or an operator it does not read, an
     assignment of a form it does not read, a join whose right side may bring a key, a union whose operands carry
     different keys, `_ResourceId` or `ResourceId` written (never the one Azure wrote), the caller's address
-    written where the reading lost it or in a union (its type may differ between operands). A name in brackets
-    (`['_ResourceId']`) is read as the bare name; `arg_max(_ResourceId, …)` keeps the column it maximizes."""
+    written where the reading lost it or in a union (its type may differ between operands), a name in brackets
+    (`['_ResourceId']`, `project-away['x']`: KQL may decode it, `names_in_brackets`). `arg_max(_ResourceId, …)`
+    keeps the column it maximizes."""
     try:
-        text, strings = mask(query or "")
+        text, _ = mask(query or "")
     except Unreadable:
         return None
-    if any("\\" in strings[int(m.group(1))] for m in _BRACKET_NAME.finditer(text)):
-        return None                           # a name in brackets with a `\` escape: not decoded, not told
-    text = _bare_names(text, strings)
+    if _bracket_names(text):
+        return None                           # a name in brackets, glued to its operator or not: not told
     main, lets = _statements(text)
     if not main:
         return None
@@ -435,19 +476,46 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     return frozenset(have)
 
 
-# The address of another line of the same operation (the shipped control rules): `CallerIpAddress = iif(c,
-# NamedIp, CallerIpAddress)`, `NamedIp` written only as `take_anyif(CallerIpAddress, …)` — an address Azure wrote.
-_ADDRESS_FILL = re.compile(r"(?<![\w.$])CallerIpAddress\s*=\s*iif\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)")
+# The address of another line of the same operation (the shipped control rules), the whole of its assignment:
+# `CallerIpAddress = iif(Fill, NamedIp, CallerIpAddress)` or `iif(OtherCaller, CallerIpAddress, NamedIp)` (both
+# shipped), its condition a name — never `true`, `false` —, `NamedIp` written only as `take_anyif(CallerIpAddress,
+# <condition>)` whose condition reads a column (never a constant: `false` fills with nothing) — an address Azure
+# wrote.
+_ADDRESS_FILL = re.compile(r"(?<![\w.$])CallerIpAddress\s*=\s*iif\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)" + _WHOLE)
+_TAKE_ANYIF = re.compile(r"\s*take_anyif\(")
+# The words of a condition that read no column: its literals, its operators.
+_NOT_A_COLUMN = re.compile(
+    r"^(true|false|null|and|or|not|in|between|matches|regex|has\w*|!?\w*contains\w*|!?startswith\w*|!?endswith\w*"
+    r"|like\w*|notlike\w*|to)$", re.IGNORECASE)
+
+
+def _reads_a_column(condition: str) -> bool:
+    """Whether a (masked) condition reads a column: a name, not a function's, a literal or an operator."""
+    return any(not _NOT_A_COLUMN.match(w) for w in re.findall(r"(?<![\w.$\"])([A-Za-z_]\w*)\b(?!\s*\()", condition))
+
+
+def _taken_whole(text: str, at: int) -> bool:
+    """Whether `text[at:]` is, in whole, `take_anyif(CallerIpAddress, <a condition that reads a column>)`."""
+    m = _TAKE_ANYIF.match(text, at)
+    if not m:
+        return False
+    depth = 1
+    for i in range(m.end(), len(text)):
+        depth += (text[i] in "([{") - (text[i] in ")]}")
+        if depth == 0:
+            args = [a.strip() for a in split_top(text[m.end():i], ",")]
+            return (len(args) == 2 and args[0] == "CallerIpAddress" and _reads_a_column(args[1])
+                    and re.match(r"\s*(?:,|\||;|by\b|$)", text[i + 1:]) is not None)
+    return False
 
 
 def _filled(m: re.Match, text: str) -> str:
-    other = {m.group(1), m.group(2)} - {"CallerIpAddress"}
-    if len(other) != 1 or "CallerIpAddress" not in (m.group(1), m.group(2)):
+    cond, a, b = m.groups()
+    if not _IDENT.match(cond) or cond.lower() in ("true", "false") or (a, b).count("CallerIpAddress") != 1:
         return m.group(0)
-    name = other.pop()
+    name = b if a == "CallerIpAddress" else a
     writes = list(re.finditer(rf"(?<![\w.$]){name}\s*(=(?![=~])|:)", text))
-    taken = [w for w in writes if re.match(r"\s*take_anyif\(\s*CallerIpAddress\s*,", text[w.end():])]
-    return "CallerIpAddress" if writes and len(taken) == len(writes) else m.group(0)
+    return "CallerIpAddress" if writes and all(_taken_whole(text, w.end()) for w in writes) else m.group(0)
 
 
 def address_rewritten(query: str) -> bool:

@@ -167,10 +167,12 @@ def table_and_by(rule) -> tuple[str, str]:
 def route_keys(rule) -> frozenset | None:
     """The routing columns a line of this rule carries, as the rule poller reads them (SEC-A4, AL1c, DET1d): the
     data plane's, proven at load (`proven_keys`, the only ones a row of it is read by); the control plane's, read
-    from its query's text (`rule_routing.carried_columns`) — None when that text does not tell them."""
+    from its query's text (`rule_routing.carried_columns`) — None when that text does not tell them, a name in
+    brackets on either plane (`names_in_brackets`: the load's reading does not follow one, SEC-A4)."""
+    from eregion_core.rule_routing import names_in_brackets
     from glorfindel.detection_rules import proven_keys
     if plane(rule) == "data":
-        return proven_keys(rule.query)
+        return None if names_in_brackets(rule.query or "") else proven_keys(rule.query)
     from eregion_core.rule_routing import carried_columns
     return carried_columns(rule.query or "")
 
@@ -253,10 +255,12 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
 
 
 def by_storage(rule) -> bool:
-    """A data rule reading a storage table (`STORAGE_TABLES`): its lines' `_ResourceId` is the storage account's,
-    so the rule poller routes one by the address that made the call, never by an id."""
+    """A rule whose lines come from a storage table (`source_table` in `STORAGE_TABLES`), whatever the plane the
+    watch reads it on (DET1d: a `let` of AzureActivity it only uses makes it the control plane's): its lines'
+    `_ResourceId` is the storage account's, so the rule poller routes one by the address that made the call, never
+    by an id."""
     from eregion_core.rule_routing import STORAGE_TABLES
-    return plane(rule) == "data" and source_table(rule) in STORAGE_TABLES
+    return source_table(rule) in STORAGE_TABLES
 
 
 def working(rule, status: dict, now: float, cfg=None) -> tuple[str, str]:
