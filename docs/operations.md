@@ -1068,7 +1068,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     la VM, et un principal qui tient `deallocate` ou le restore du coffre y reçoit une ligne
     `identity_beyond_response` (information, jamais une retenue) ; la watch le journalise une
     fois.
-- **L'exécuteur de restore** (FS1g) : un quatrième service, sa paire `EREGION_RESTORE_AZURE_CLIENT_*`,
+- **L'exécuteur de restore** (FS1g) : un quatrième service, son id et son certificat
+  (`EREGION_RESTORE_AZURE_CLIENT_ID`, `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`),
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
   déclarés dans le Terraform d'Imladris, désactivés par défaut, et il refuse chaque demande jusqu'à TOT1 (« L'exécuteur de
   restore », plus bas).
@@ -2706,9 +2707,52 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
 
 **Il refuse de démarrer**, et le dit dans son journal (`docker compose logs restore`) :
 - sans `EREGION_RESTORE_QUEUE=1` ;
-- sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID` et `EREGION_RESTORE_AZURE_CLIENT_SECRET`
-  (ou un certificat), et `AZURE_TENANT_ID` — jamais l'identité managée de la VM, ni une autre chaîne
-  de `DefaultAzureCredential` ;
+- sans sa paire entière : `EREGION_RESTORE_AZURE_CLIENT_ID`, son certificat
+  (`EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`) et `AZURE_TENANT_ID` — **jamais un secret client**
+  (CERT3, #1557, décision de Jonathan du 03/12) : un secret posé seul est refusé, le refus nomme le
+  certificat attendu sans recopier la valeur du secret ; posé à côté du certificat, il n'est pas lu (le
+  compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
+  `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3), avant de monter de version, dans cet ordre :
+  1. la clé tirée sur l'hôte qui lance le service, privée par construction (un bloc qui s'arrête au premier
+     échec : le répertoire en 0700, la clé, le certificat et le PEM écrits sous des noms neufs, le PEM neuf
+     mis en 600 et contrôlé avant de remplacer l'ancien, puis renommé par `command mv -T`, un fichier
+     ordinaire en 600 contrôlé), et sa partie publique posée par
+     Terraform (`restore_executor_certificate`) : pas à pas dans `infra/glorfindel-host/README.md`
+     (« L'application de l'exécuteur de restore », étapes 3 à 5). Un principal géré
+     à la main, hors de ce Terraform, reçoit la partie publique (`cert.pem`) sur son application
+     existante : le même client ID, les mêmes droits ;
+  2. ses variables posées **là où tourne le service**. Il ne tourne pas encore sur Imladris : `deploy.sh` ne
+     le démarre pas, il y refuse de démarrer tant qu'IMDS répond (FS1d), et `host.env` ne porte sa paire
+     qu'avec FS1d (`host.env.example`). `make restore-executor-start` lance le compose du dépôt où on le
+     tape : il monte le `~/.eregion/restore-executor/` de cet hôte (la clé s'y tire, par le même bloc) et
+     lit ses variables dans l'environnement de ce shell et le `.env` de ce dépôt, jamais
+     `infra/glorfindel-host/host.env`. Là : `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`
+     (le chemin dans le conteneur), `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré. Sur Imladris, après FS1d :
+     dans `host.env` du poste, puis `make imladris-push`, qui l'envoie en `~/eregion/.env`, le fichier que
+     lit le compose d'Imladris (sans ce push, il relit l'ancien) ;
+  3. le service recréé sur cet hôte (`make restore-executor-start` ; sur Imladris, aucune cible ne le démarre
+     encore) et son journal lu sur ce même hôte (`docker compose logs restore`) : `restore executor:
+     runs/console/restore, …`, aucune ligne `✗ restore executor`. **Ce que cette ligne prouve** : le fichier
+     du certificat lu et bien formé (le credential construit), **pas** qu'Entra l'accepte — aucun jeton
+     n'est demandé au démarrage, et la partie publique d'une autre clé posée sur l'application laisserait la
+     même ligne. Aujourd'hui, l'acceptation ne se voit que par la demande de jeton de ce geste de Jonathan :
+     jusqu'à TOT1, `second_factor_refusal` refuse chaque demande de restore avant le job, et aucune garde
+     avant lui n'appelle Azure — aucun restore ne demande de jeton ; un restore ne le montrera qu'après TOT1.
+     La commande se tape depuis le dépôt du compose qui a lancé le service, sur l'hôte qui le lance (une
+     demande de jeton à Entra, rien d'écrit sur Azure ; non mesurée au banc) ; elle dit `token accepted`, ou
+     l'erreur d'Entra :
+
+     ```sh
+     docker compose exec restore python -c 'import os; from glorfindel.providers.azure.connector import explicit_credential; explicit_credential(os.environ).get_token("https://management.azure.com/.default"); print("token accepted")'
+     ```
+  4. l'ancien secret révoqué sur l'application (Terraform n'en crée jamais). L'exécuteur ne le lit plus, et
+     jusqu'à TOT1 il refuse chaque demande : le révoquer ne casse rien chez lui, avant comme après le jeton
+     accepté.
+
+  Ce que dit le journal d'une montée sans certificat : sous le compose, un
+  `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses variables n'est plus transmis au conteneur ; le refus
+  nomme le certificat manquant, **sans** la fin « AZURE_CLIENT_SECRET is set, and no longer accepted »,
+  qui ne paraît que si la variable atteint le processus (un lancement hors du compose) ;
 - quand `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` est **présente, même vide** (CERT2,
   #1531) : le SDK demanderait son jeton à un service régional (azure-identity lit la première en
   construisant le credential, MSAL la seconde au premier jeton), ou échouerait plus tard sur la valeur
@@ -2717,8 +2761,8 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   contrôle, juste avant le constructeur du credential : il sort avec les mêmes mots et le même code (1),
   sans traceback. Sur le credential construit, la région est coupée avant le premier jeton
   (`azure_region=False`) : posée après ce second contrôle, elle n'est plus nommée, mais ne déplace pas la
-  demande. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`), son
-  certificat comme son secret : `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
+  demande. Son autorité est épinglée à celle du cloud public (`login.microsoftonline.com`) :
+  `AZURE_AUTHORITY_HOST` ne déplace pas la découverte. Ce que cela garantit : la découverte (les métadonnées) demandée à `login.microsoftonline.com`, et la région coupée ; le POST du jeton part là où ces métadonnées le disent (`token_endpoint`), crues telles que le TLS vers l'autorité les livre — les altérer exigerait un TLS compromis, hors du modèle de menace ; aucune garde dans le transport
   ([`design/reponse-identite.md`](design/reponse-identite.md), §9.16) ;
 - quand le point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur : il pourrait y
   prendre l'identité de la watch. **Sur Imladris, c'est le cas tant que FS1d n'a pas posé la règle

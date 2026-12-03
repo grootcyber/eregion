@@ -359,7 +359,10 @@ def test_a_failed_restore_says_it_masked(world, second_factor):
 
 # ── The start ────────────────────────────────────────────────────────────────────────
 
-FULL = {rq.FLAG_ENV: "1", "AZURE_CLIENT_ID": "a", "AZURE_TENANT_ID": "t", "AZURE_CLIENT_SECRET": "s"}
+# CERT3 (#1557): its certificate alone — never a client secret.
+FULL = {rq.FLAG_ENV: "1", "AZURE_CLIENT_ID": "a", "AZURE_TENANT_ID": "t", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}
+CERT = "AZURE_CLIENT_CERTIFICATE_PATH"
+SECRET = "AZURE_CLIENT_SECRET"
 
 
 def test_the_executor_starts_only_with_the_flag_its_pair_and_imds_cut():
@@ -367,13 +370,103 @@ def test_the_executor_starts_only_with_the_flag_its_pair_and_imds_cut():
     cut, open_ = (lambda: False), (lambda: True)
     assert restore_executor.startup_refusal(FULL, cut) == ""
     assert "EREGION_RESTORE_QUEUE" in restore_executor.startup_refusal({**FULL, rq.FLAG_ENV: ""}, cut)
-    assert "AZURE_CLIENT_SECRET" in restore_executor.startup_refusal({**FULL, "AZURE_CLIENT_SECRET": ""}, cut)
+    assert CERT in restore_executor.startup_refusal({**FULL, CERT: " "}, cut)
     assert "AZURE_CLIENT_ID" in restore_executor.startup_refusal({**FULL, "AZURE_CLIENT_ID": " "}, cut)
-    cert = {**FULL, "AZURE_CLIENT_SECRET": "", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}
-    assert restore_executor.startup_refusal(cert, cut) == ""
+    assert "AZURE_TENANT_ID" in restore_executor.startup_refusal({**FULL, "AZURE_TENANT_ID": ""}, cut)
     assert "169.254.169.254" in restore_executor.startup_refusal(FULL, open_)
-    said = restore_executor.startup_refusal({**FULL, "AZURE_CLIENT_SECRET": "a-secret-value"}, open_)
-    assert "a-secret-value" not in said
+
+
+class _Read(dict):
+    """An environment that records every name read of it — `get`, `[]`, `in`."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.read = set()
+
+    def get(self, name, default=None):
+        self.read.add(name)
+        return super().get(name, default)
+
+    def __getitem__(self, name):
+        self.read.add(name)
+        return super().__getitem__(name)
+
+    def __contains__(self, name):
+        self.read.add(name)
+        return super().__contains__(name)
+
+
+def _sentinels(monkeypatch):
+    """The SDK's two classes replaced by recorders (CERT1: replaced, never created), the default chain refused."""
+    import azure.identity as identity
+    built = []
+
+    class Made:
+        def __init__(self, kind, a, k):
+            self.kind, self.a, self.k, self._regional_authority = kind, a, k, None
+            self._client_applications, self._cae_client_applications = {}, {}
+    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: built.append(Made("cert", a, k)) or built[-1])
+    monkeypatch.setattr(identity, "ClientSecretCredential",
+                        lambda *a, **k: built.append(Made("secret", a, k)) or built[-1])
+
+    def never(*a, **k):
+        raise AssertionError("DefaultAzureCredential")
+    monkeypatch.setattr(identity, "DefaultAzureCredential", never)
+    return built
+
+
+def test_a_secret_alone_no_longer_starts_the_executor_and_the_refusal_names_the_certificate(monkeypatch, capsys,
+                                                                                            tmp_path):
+    """CERT3 (#1557), M9418, M9419, M9434: a client secret without a certificate — the executor refuses to start, and
+    says the certificate it expects and that a secret is no longer accepted, never the secret's value. No
+    credential built, no lock taken, no request: not at the start, not by its credential, not by `main`."""
+    from glorfindel.providers.azure import connector as conn_mod
+    built = _sentinels(monkeypatch)
+
+    def never_probed(*a, **k):                  # M9434: refused on its pair, before any connection tried
+        pytest.fail("the instance's metadata point probed before the pair was refused")
+    alone = {**FULL, CERT: "", SECRET: "a-secret-value"}
+    for env in (alone, {k: v for k, v in alone.items() if k != CERT}):
+        said = restore_executor.startup_refusal(env, never_probed)
+        assert CERT in said and SECRET in said and "no longer accepted" in said, said
+        assert "a-secret-value" not in said
+        with pytest.raises(ValueError, match=CERT) as refused:
+            conn_mod.explicit_credential(env)
+        assert "a-secret-value" not in str(refused.value)
+        with pytest.raises(ValueError):
+            restore_executor.restore_connector(env)
+    assert built == []
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in (REGIONAL_ENV, FORCE_ENV, CERT):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in alone.items():
+        if value:
+            monkeypatch.setenv(name, value)
+    monkeypatch.setattr(restore_executor, "imds_reachable", never_probed)
+    monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
+    assert restore_executor.main([]) == 1
+    err = capsys.readouterr().err
+    assert CERT in err and "no longer accepted" in err and "a-secret-value" not in err and built == []
+
+
+def test_a_certificate_and_a_secret_together_build_the_certificate_and_never_read_the_secret(monkeypatch):
+    """CERT3 (#1557), M9420, M9435: both set — the start accepted, the certificate alone built (its authority
+    pinned, CERT2), and the secret's name never even read, neither by the start nor to build: a secret beside the
+    certificate is ignored, never a fallback nor a preference."""
+    from glorfindel.providers.azure import connector as conn_mod
+    built = _sentinels(monkeypatch)
+    for name in (REGIONAL_ENV, FORCE_ENV):
+        monkeypatch.delenv(name, raising=False)
+    both = {**FULL, SECRET: "a-secret-value"}
+    started = _Read(both)
+    assert restore_executor.startup_refusal(started, lambda: False) == ""
+    assert SECRET not in started.read and CERT in started.read
+    env = _Read({k: v for k, v in both.items() if k != rq.FLAG_ENV})
+    cred = conn_mod.explicit_credential(env)
+    assert [b.kind for b in built] == ["cert"] and cred is built[0]
+    assert cred.a == ("t", "a") and cred.k == {"authority": AUTHORITY, "certificate_path": "/k.pem"}
+    assert cred._regional_authority is False                       # central_only, as ever (CERT2)
+    assert SECRET not in env.read and CERT in env.read
 
 
 def test_imds_is_reachable_only_when_a_connection_opens():
@@ -672,43 +765,22 @@ def test_a_judge_that_breaks_says_failed_never_received(world, second_factor, mo
 
 
 def test_the_executor_restores_under_its_own_principal_never_the_default_chain(monkeypatch):
-    """M7281: an explicit credential — a certificate first, else the secret —, never
-    DefaultAzureCredential (its chain reaches the VM's managed identity, the watch's)."""
-    import azure.identity as identity
-
+    """M7281: an explicit credential — its certificate, and nothing else (CERT3) —, never
+    DefaultAzureCredential (its chain reaches the VM's managed identity, the watch's). CERT1 (#1513): names the
+    SDK has, replaced — never created (raising=False hid that the code imported a ClientCertificateCredential
+    azure.identity has never had)."""
     from glorfindel.providers.azure import connector as conn_mod
-    made = []
-    # CERT1 (#1513): names the SDK has, replaced — never created (raising=False hid that the code imported
-    # a ClientCertificateCredential azure.identity has never had).
-    class Made:
-        """What the SDK's class hands MSAL as azure_region, as it holds it (CERT2: turned off)."""
-
-        def __init__(self, kind):
-            self.kind, self._regional_authority = kind, None
-            self._client_applications, self._cae_client_applications = {}, {}
-
-        def __eq__(self, other):
-            return self.kind == other
-
-        __hash__ = None
-    monkeypatch.setattr(identity, "CertificateCredential", lambda *a, **k: made.append(("cert", a, k)) or Made("cert"))
-    monkeypatch.setattr(identity, "ClientSecretCredential",
-                        lambda *a, **k: made.append(("secret", a, k)) or Made("secret"))
-
-    def never(*a, **k):
-        raise AssertionError("DefaultAzureCredential")
-    monkeypatch.setattr(identity, "DefaultAzureCredential", never)
-    env = {"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", "AZURE_CLIENT_SECRET": "s"}
-    assert conn_mod.explicit_credential(env) == "secret"
-    assert conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}) == "cert"
-    assert made[-1] == ("cert", ("t", "c"), {"authority": AUTHORITY, "certificate_path": "/k.pem"})
-    assert made[0] == ("secret", ("t", "c", "s"), {"authority": AUTHORITY})        # CERT2: M9381, M9382
-    with pytest.raises(ValueError):
-        conn_mod.explicit_credential({"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c"})
+    built = _sentinels(monkeypatch)
+    env = {"AZURE_TENANT_ID": "t", "AZURE_CLIENT_ID": "c", CERT: "/k.pem"}
+    cred = conn_mod.explicit_credential(env)
+    assert (cred.kind, cred.a, cred.k) == ("cert", ("t", "c"), {"authority": AUTHORITY, "certificate_path": "/k.pem"})
+    for lacking in ("AZURE_TENANT_ID", "AZURE_CLIENT_ID", CERT):          # CERT2: M9381 above
+        with pytest.raises(ValueError):
+            conn_mod.explicit_credential({**env, lacking: " "})
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
     c = restore_executor.restore_connector(env)
     c._ensure_clients()
-    assert c._credential == "secret"
+    assert c._credential is built[-1] and [b.kind for b in built] == ["cert", "cert"]
 
 
 def _throwaway_certificate(path):
@@ -747,21 +819,21 @@ def test_the_executor_s_certificate_builds_with_the_real_sdk_offline(monkeypatch
     env = {"AZURE_TENANT_ID": "00000000-0000-0000-0000-0000000000aa",
            "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb",
            "AZURE_CLIENT_CERTIFICATE_PATH": _throwaway_certificate(tmp_path / "executor.pem")}
-    cred = conn_mod.explicit_credential(env)
-    assert type(cred) is identity.CertificateCredential
-    cred.close()
-    secret = conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": "", "AZURE_CLIENT_SECRET": "s"})
-    assert type(secret) is identity.ClientSecretCredential
-    secret.close()
+    for given in (env, {**env, SECRET: "s"}):          # CERT3: a secret beside it changes nothing
+        cred = conn_mod.explicit_credential(given)
+        assert type(cred) is identity.CertificateCredential
+        cred.close()
+    with pytest.raises(ValueError, match=CERT):          # CERT3: a secret alone builds nothing
+        conn_mod.explicit_credential({**env, CERT: "", SECRET: "s"})
     monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "00000000-0000-0000-0000-000000000001")
     c = restore_executor.restore_connector(env)
     assert type(c.explicit_credential) is identity.CertificateCredential
 
 
 def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says(monkeypatch, tmp_path):
-    """CERT2 (#1531), M9381, M9382: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is
-    given. The SDK's own classes, built as the executor builds them — its certificate, and its secret while it
-    keeps one — keep the public cloud's. No name replaced, no network: only built."""
+    """CERT2 (#1531), M9381: azure-identity takes its authority from AZURE_AUTHORITY_HOST when none is given. The
+    SDK's own class, built as the executor builds it — its certificate (CERT3: its only credential) — keeps the
+    public cloud's. No name replaced, no network: only built."""
     import socket
 
     import azure.identity as identity
@@ -777,12 +849,11 @@ def test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_
     pem = _throwaway_certificate(tmp_path / "executor.pem")
     env = {"AZURE_TENANT_ID": "00000000-0000-0000-0000-0000000000aa",
            "AZURE_CLIENT_ID": "00000000-0000-0000-0000-0000000000bb"}
-    for cred in (conn_mod.explicit_credential({**env, "AZURE_CLIENT_CERTIFICATE_PATH": pem}),
-                 conn_mod.explicit_credential({**env, "AZURE_CLIENT_SECRET": "s"})):
-        assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False   # turned off
-        cred.close()
+    cred = conn_mod.explicit_credential({**env, CERT: pem})
+    assert cred._authority == "https://" + AUTHORITY and cred._regional_authority is False   # turned off
+    cred.close()
     # the SDK's default, for the record: the variable would have moved it
-    default = identity.ClientSecretCredential(env["AZURE_TENANT_ID"], env["AZURE_CLIENT_ID"], "s")
+    default = identity.CertificateCredential(env["AZURE_TENANT_ID"], env["AZURE_CLIENT_ID"], certificate_path=pem)
     assert default._authority == "https://login.chinacloudapi.cn"
     default.close()
 
@@ -794,8 +865,8 @@ def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_it
                                                                                          value):
     """CERT2 (#1531), M9383, M9384, M9391, M9392: azure-identity reads AZURE_REGIONAL_AUTHORITY_NAME as it builds
     the credential, MSAL reads MSAL_FORCE_REGION at the first token. Either present — in the process (what the
-    SDK reads) or in the environment given, an empty value too —, no credential is built, certificate or secret,
-    and the executor refuses to start: the variable named, its value never."""
+    SDK reads) or in the environment given, an empty value too —, no credential is built (its certificate, a
+    secret beside it or not), and the executor refuses to start: the variable named, its value never."""
     import azure.identity as identity
 
     from glorfindel.providers.azure import connector as conn_mod
@@ -809,7 +880,7 @@ def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_it
         monkeypatch.setenv(name, value)
     else:
         full[name] = value
-    for env in (full, {**full, "AZURE_CLIENT_SECRET": "", "AZURE_CLIENT_CERTIFICATE_PATH": "/k.pem"}):
+    for env in (full, {**full, SECRET: "s"}):
         with pytest.raises(ValueError, match=name):
             conn_mod.explicit_credential(env)
         said = restore_executor.startup_refusal(env, cut)

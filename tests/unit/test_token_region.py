@@ -5,8 +5,8 @@ azure-identity 1.26 hands MSAL `azure_region=<what it read of AZURE_REGIONAL_AUT
 None when the variable is absent; MSAL 1.39 then reads `MSAL_FORCE_REGION` itself, at its first token, and
 asks `<region>.login.microsoft.com`. The only switch that turns this off is `azure_region=False` (« the user opts
 out of ESTS-R »), which azure-identity does not expose: `authority.central_only` sets it on the credential
-built. Here, the four paths — the restore executor by certificate and by secret, the identity executor, the
-test tenant's reader — build the SDK's own classes (no name of them replaced) with a throwaway certificate,
+built. Here, the three paths — the restore executor by its certificate (CERT3: its secret gone), the identity
+executor, the test tenant's reader — build the SDK's own classes (no name of them replaced) with a throwaway certificate,
 and ask for their first token through an HTTP transport in memory (no socket): the request goes to
 `login.microsoftonline.com`, with `MSAL_FORCE_REGION` set before the credential is built or after it, and
 `REGION_NAME` set so that no region is detected through IMDS. Should a version of azure-identity rename what it
@@ -137,11 +137,6 @@ def _restore_cert(tmp_path):
     return lambda: connector.explicit_credential(env).get_token(ARM_SCOPE).token
 
 
-def _restore_secret(tmp_path):
-    env = {"AZURE_TENANT_ID": TENANT, "AZURE_CLIENT_ID": CLIENT, "AZURE_CLIENT_SECRET": "placeholder"}
-    return lambda: connector.explicit_credential(env).get_token(ARM_SCOPE).token
-
-
 def _identity(tmp_path):
     env = {ic.TENANT_ENV: TENANT, ic.REAL_TENANT_ENV: REAL, ic.SUBSCRIPTION_ENV: SUB, ic.GROUP_ENV: "rg-placeholder",
            ic.CLIENT_ENV: CLIENT, ic.CERTIFICATE_ENV: _throwaway(tmp_path / "identity.pem")}
@@ -156,7 +151,7 @@ def _reader(tmp_path):
     return r._token          # its credential built at its first token, its claims judged
 
 
-PATHS = {"restore-certificate": _restore_cert, "restore-secret": _restore_secret,
+PATHS = {"restore-certificate": _restore_cert,
          "identity-executor": _identity, "test-tenant-reader": _reader}
 
 
@@ -283,13 +278,14 @@ def test_the_region_that_cannot_be_turned_off_refuses_the_credential_never_silen
     assert cred.closed and getattr(cred, "_regional_authority", None) is not False
 
 
-def test_a_credential_whose_only_application_built_is_cae_s_is_refused(wire, monkeypatch):
+def test_a_credential_whose_only_application_built_is_cae_s_is_refused(wire, monkeypatch, tmp_path):
     """M9411 (XR-CERT2b): the SDK's own credential, its first token asked for with CAE under MSAL_FORCE_REGION —
     its application built (regional) in `_cae_client_applications`, `_client_applications` still empty. Turning
     its attribute off would not reach that application, cached: refused and closed, never published."""
-    from azure.identity import ClientSecretCredential
+    from azure.identity import CertificateCredential
     monkeypatch.setenv(FORCE, "westus")
-    cred = ClientSecretCredential(TENANT, CLIENT, "placeholder", authority=authority.AUTHORITY)
+    cred = CertificateCredential(TENANT, CLIENT, authority=authority.AUTHORITY,
+                                 certificate_path=_throwaway(tmp_path / "cae.pem"))
     cred.get_token_info(ARM_SCOPE, options={"enable_cae": True})
     assert cred._client_applications == {} and cred._cae_client_applications
     closed = []

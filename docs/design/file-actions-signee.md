@@ -1077,7 +1077,11 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   un arrêt entre la réclamation et la fin laisse le reçu, que le démarrage suivant dit `failed`
   (`interrupted`), sans rien rejouer.
 - **Il refuse de démarrer** sans `EREGION_RESTORE_QUEUE=1`, sans sa paire entière
-  (`EREGION_RESTORE_AZURE_CLIENT_*` : un id, un tenant, un secret ou un certificat), et quand le
+  (`EREGION_RESTORE_AZURE_CLIENT_ID`, un tenant et son certificat,
+  `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` — jamais un secret client : CERT3, #1557, décision de
+  Jonathan du 03/12 ; un secret posé seul est refusé, nommé, sa valeur jamais dite — sous le compose, qui
+  ne le transmet plus, le refus nomme le certificat manquant ; son démarrage prouve le fichier lu, pas
+  qu'Entra l'accepte ; la montée : `docs/operations.md`, « L'exécuteur de restore »), et quand le
   point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur ; un seul par HOME.
 - **Ce que dit la carte** : les reçus et le statut de l'exécuteur (`runs/restore/`, un écrivain à
   lui, signés de sa clé sous `eregion.restore-queue/1`). La console dépose, répond « restore
@@ -1124,13 +1128,13 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
   a un, ou si les jobs ne se lisent pas — sur le chemin de l'exécuteur (`vault_job_running`) comme sur
   celui de la CLI. Une lecture du coffre de plus par restore. Illisibles (relecture, 24/11), Glorfindel
   reste fermé, sans option de forçage : le refus — le message de la CLI, la carte — dit tout ce qu'il faut
-  pour restaurer à la main (`restore_jobs.by_hand`) : d'abord l'équivalent du restore de Glorfindel — le portail, « Restaurer la machine virtuelle » puis « Remplacer l'existant », avec le point, le compte de transit et les gardes à vérifier soi-même (aucun restore en cours, la neutralisation — en PowerShell sur une VM Windows, comme le code —, la VM désallouée) ; puis, à part, `az backup restore restore-disks`, qui restaure des disques et un modèle dans le groupe cible et laisse la VM inchangée (l'échange des disques reste à faire). **Ni ce chemin ni la commande ne sont mesurés au banc**, et le refus le dit ; `--restore-mode OriginalLocation` n'est pas donné tant qu'il ne l'est pas. L'exécuteur prend son identité explicitement (un certificat, sinon un secret), jamais la
+  pour restaurer à la main (`restore_jobs.by_hand`) : d'abord l'équivalent du restore de Glorfindel — le portail, « Restaurer la machine virtuelle » puis « Remplacer l'existant », avec le point, le compte de transit et les gardes à vérifier soi-même (aucun restore en cours, la neutralisation — en PowerShell sur une VM Windows, comme le code —, la VM désallouée) ; puis, à part, `az backup restore restore-disks`, qui restaure des disques et un modèle dans le groupe cible et laisse la VM inchangée (l'échange des disques reste à faire). **Ni ce chemin ni la commande ne sont mesurés au banc**, et le refus le dit ; `--restore-mode OriginalLocation` n'est pas donné tant qu'il ne l'est pas. L'exécuteur prend son identité explicitement (son certificat seul, CERT3 : plus de repli sur un secret client, et un secret posé à côté n'est pas lu), jamais la
   chaîne de `DefaultAzureCredential` ; il relit la carte au tour de sa demande ; une erreur pendant le
   jugement se dit `failed`, jamais un reçu laissé `received`. Mutants M7280–M7281, M7320–M7324.
   Le certificat se construit par le nom qu'a le SDK, `CertificateCredential` (CERT1, #1513 : le code
   importait un `ClientCertificateCredential` qu'azure-identity n'a jamais eu, et son test le créait) ;
   un test le construit avec le vrai SDK, hors réseau. Mutants M9209–M9212. Son autorité est épinglée à
-  celle du cloud public, son certificat comme son secret, jamais celle d'`AZURE_AUTHORITY_HOST`. Avec
+  celle du cloud public, jamais celle d'`AZURE_AUTHORITY_HOST`. Avec
   `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` présente, même vide, il ne démarre pas et nomme
   la variable, jamais sa valeur ; présente après un démarrage accepté, elle est refusée au second
   contrôle, juste avant le constructeur de son credential : il sort avec les mêmes mots et le même code,

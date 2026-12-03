@@ -1695,6 +1695,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-restore-certificat-seul",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The restore executor takes its certificate alone, never a client secret (the maintainer's decision of 03/12): a secret set without a certificate refuses its start, the certificate named and the secret's value never said, no credential built; both set, the certificate alone serves and the secret is not read; the compose no longer hands it a secret; no metadata probe before the pair is refused; the key private by construction; the README's key block stops at the first failure, checks the new PEM before it replaces the former and renames by command mv -T; the start proves the file read, not Entra's acceptance; mutants M9418-M9421, M9434-M9435, M9446-M9448 and M9454-M9457 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CERT3"
+   ],
+   "issue": 1557,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-identite-volee",
    "composant": "glorfindel",
    "poste": "g-agir",

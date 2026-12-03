@@ -1992,7 +1992,7 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
 
 - **L'autorité épinglée.** `AUTHORITY`, celle du cloud public (`login.microsoftonline.com`), donnée à
   chaque credential : `identity` (`identity_contract.executor_credential`, son certificat) et `restore`
-  (`connector.explicit_credential`, son certificat, et son secret client tant qu'il le garde). Une
+  (`connector.explicit_credential`, son certificat ; son secret client est retiré depuis, CERT3). Une
   `AZURE_AUTHORITY_HOST` posée sur un autre cloud ne déplace plus la demande des métadonnées (la
   découverte), d'où MSAL tire ensuite l'adresse de la demande de jeton.
 - **Ce que CERT2 garantit, et ce qu'il ne garantit pas** (la seconde relecture croisée du 03/12). Il
@@ -2007,8 +2007,8 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   1.39, recevant None, lit **`MSAL_FORCE_REGION`** lui-même, au premier jeton, et demande le jeton à
   `<région>.login.microsoft.com`. Aucun argument d'azure-identity ne défait l'un ou l'autre. La relecture
   croisée du 03/12 l'a montré, et un test l'a prouvé avant le correctif : avec `MSAL_FORCE_REGION` posée,
-  les quatre chemins (restore par certificat, restore par secret, `identity`, le lecteur) envoyaient leur
-  demande de jeton à `westus.login.microsoft.com`.
+  les quatre chemins d'alors (restore par certificat, restore par secret — retiré depuis, CERT3 —, `identity`,
+  le lecteur) envoyaient leur demande de jeton à `westus.login.microsoft.com`.
 - **Refusés par leur présence.** L'une ou l'autre variable présente — dans le processus, ou dans
   l'environnement passé à l'exécuteur —, **une valeur vide comprise** (azure-identity garde `''`, que MSAL
   refuse seulement au premier jeton, comme « Invalid azure_region », sans nommer la variable) : aucun
@@ -2034,9 +2034,27 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   chacune gardée en cache avec la région de sa construction, que le réglage ne rejoint plus —, il est
   refusé et fermé, jamais publié (les deux caches doivent exister, et être vides) ; et le test du premier jeton (ci-dessous)
   échoue si une montée d'azure-identity renomme ce qu'il transmet — jamais un succès silencieux.
-- **Hors du lot : le secret de `restore`.** Sans certificat, l'exécuteur de restore se replie encore sur un
-  secret client (`AZURE_CLIENT_SECRET`) ; le garder ou non est une décision à part, que CERT2 ne prend pas.
-  Le chemin du secret a la même autorité épinglée, le même refus et la même région coupée.
+- **Le secret de `restore`, retiré (CERT3, #1557, décision de Jonathan du 03/12).** CERT2 ne le tranchait
+  pas ; l'exécuteur de restore prend désormais **son certificat seul**, comme `identity`. Un secret client
+  posé seul, sans certificat : il refuse de démarrer, nomme le certificat attendu et dit que le secret n'est
+  plus accepté, sans en recopier la valeur ; aucun credential construit. Posé à côté du certificat : le
+  certificat seul sert, le secret n'est pas même lu pour construire (un refus aurait fait dépendre le
+  démarrage d'une variable qu'il n'utilise pas, et qu'un poste peut porter pour une autre paire) ; le
+  compose ne le passe plus au conteneur `restore`. Pourquoi : un secret est un identifiant au porteur, de
+  longue durée, qui se copie ; le Terraform d'Imladris n'en crée jamais (`restore_executor.tf`), la clé du
+  certificat est tirée sur l'hôte. Passer de l'un à l'autre, avant de monter (`docs/operations.md`,
+  « L'exécuteur de restore ») : la clé tirée sur l'hôte qui lance le service, privée par construction, et sa
+  partie publique posée (un principal géré à la main la reçoit sur son application existante : même client
+  ID, mêmes droits) ; ses variables posées là où son compose les lit (pas encore Imladris, FS1d) ; le service
+  recréé. Son démarrage prouve le fichier lu et bien formé, pas qu'Entra accepte le certificat : aucun jeton
+  n'est demandé au démarrage ; jusqu'à TOT1, aucun restore n'en demande non plus (`second_factor_refusal`
+  refuse chaque demande avant le job) : l'acceptation ne se voit aujourd'hui que par une demande de jeton
+  explicite, tapée depuis le dépôt du compose, sur l'hôte qui lance le service (le geste dit dans
+  `docs/operations.md`), et par un restore seulement après TOT1. L'ancien secret se révoque : l'exécuteur
+  ne le lit plus et, jusqu'à TOT1, refuse chaque demande. Sous le compose, un `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses
+  variables n'est plus transmis : le refus nomme le certificat manquant, sans la fin « no longer accepted »,
+  qui ne paraît que si `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants
+  M9418–M9421, M9434–M9435, M9446–M9448 et M9454–M9457 (`scripts/mutants/CERT3.py`).
 - `identity` ne reçoit aucune variable `AZURE_*` ni `MSAL_*` du compose (IR1ci) : la garde vaut pour ce
   qui viendrait d'ailleurs (l'image, un changement du compose).
 

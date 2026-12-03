@@ -87,9 +87,45 @@ seul sur le banc, dans le mode de chaque VM.
        certificat vide), puis `make imladris-plan`, relu : l'application, son principal, Restore et Reader sur le
        groupe du banc, la neutralisation et le transit sous la clé `executor` — rien d'autre ;
     2. `make imladris-up`, sans YES ;
-    3. la clé tirée sur l'hôte, dans `~/.eregion/restore-executor/` (0600, au nom de l'opérateur ;
-       `openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" -keyout
-       key.pem -out cert.pem`, puis `cat key.pem cert.pem > restore.pem && rm key.pem`) ;
+    3. la clé tirée sur l'hôte, dans `~/.eregion/restore-executor/`, privée par construction (CERT3) :
+       le bloc ci-dessous, collé en un seul morceau dans le shell de `make imladris-ssh`, est une
+       sous-coquille qui s'arrête au premier échec (`set -eu`), avant qu'une clé soit écrite, sous
+       `umask 077` dès sa première ligne (il ne change ni le répertoire ni l'umask du shell) ; le répertoire
+       en 0700 ; la clé, le certificat et le PEM combiné écrits sous des noms neufs (supprimés d'abord : un
+       `cert.pem` lié physiquement à l'ancien PEM n'est jamais écrit en place) ; le PEM neuf mis en 600 (une
+       ACL par défaut du répertoire ne suit pas l'umask) et contrôlé — un fichier ordinaire en 600, à
+       l'opérateur — **avant** de remplacer l'ancien, qui reste intact sinon ; puis renommé par
+       `command mv -T` (ni alias ni fonction `mv` : un `mv -n` ne remplacerait rien ; jamais dans un
+       répertoire du même nom), le bloc échoue si le nom neuf reste ; `cert.pem` renommé ensuite, jamais
+       avant sa clé ; enfin `restore.pem` contrôlé de même. Il finit par `✓` ; un `✗`
+       ou une autre erreur : ne pas aller plus loin. Si l'ancien PEM a pu être lu par d'autres (en 0644, ou
+       par un lien physique ailleurs : le renommage ne retire que son nom ici), son ancienne clé est à tenir
+       pour copiée : une fois le nouveau certificat validé, l'ancien retiré de l'application.
+
+       ```sh
+       (
+         set -eu
+         umask 077
+         d="$HOME/.eregion/restore-executor"
+         mkdir -p -- "$d"
+         chmod 700 -- "$d"
+         cd -- "$d"
+         rm -f -- key.pem key.pem.new cert.pem.new restore.pem.new
+         openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" \
+           -keyout key.pem.new -out cert.pem.new
+         cat key.pem.new cert.pem.new > restore.pem.new
+         rm -f -- key.pem.new
+         chmod 600 -- restore.pem.new
+         [ -f restore.pem.new ] && [ ! -L restore.pem.new ] && [ "$(stat -c '%a %u' restore.pem.new)" = "600 $(id -u)" ] \
+           || { echo "✗ $d/restore.pem.new n'est pas un fichier ordinaire en 600 à $(id -un) : l'ancien restore.pem reste" >&2; exit 1; }
+         command mv -T -- restore.pem.new restore.pem
+         [ ! -e restore.pem.new ] || { echo "✗ $d/restore.pem.new n'a pas été renommé : l'ancien restore.pem reste" >&2; exit 1; }
+         command mv -T -- cert.pem.new cert.pem
+         [ -f restore.pem ] && [ ! -L restore.pem ] && [ "$(stat -c '%a %u' restore.pem)" = "600 $(id -u)" ] \
+           || { echo "✗ $d/restore.pem n'est pas un fichier ordinaire en 600 à $(id -un)" >&2; exit 1; }
+         echo "✓ $d/restore.pem : un fichier ordinaire en 600, à $(id -un)"
+       )
+       ```
     4. la partie publique ramenée sur le poste, jamais la clé : depuis le shell de `make imladris-ssh`
        (la clé d'hôte épinglée), `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
        (de `-----BEGIN CERTIFICATE-----` à `-----END CERTIFICATE-----`) dans
