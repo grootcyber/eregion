@@ -67,8 +67,8 @@ MUTANTS = [
      "        for experiment in list(pages(url)):\n"),
     ("M9192", "orodruin-kill cuts what it read of executions not read whole and says the step done (PGN1 r1)",
      KILL,
-     "            raise missed\n",
-     "            pass\n"),
+     "                    not_cut.append(f\"{name} (executions not read whole, cancel sent: {_cause(unread)})\")\n",
+     "                    pass\n"),
     ("M9193", "orodruin-kill stops at the first experiment whose executions are not read whole: the next "
      "left running (PGN1 r1)", KILL,
      "            return out, exc\n",
