@@ -52,7 +52,9 @@ the measure (a lot's file renamed `_…`, moved into a sub-directory).
 - touches the invariant machine, an invariant's oracle (`tests/unit/test_invariant*.py`: the properties,
   the journal, the hold, the sequences frozen, the watchdog; and by their prefix, a package or a link of the
   same name included, `fake_azure`, `fake_aws`, `invariant_hold`, `invariant_watchdog`, `hypothesis_seed`,
-  the seed the nights draw, with its tests), a package of the tests (`__init__.py`), or a compiled module
+  the seed the nights draw, with its tests; and what the lift's machine imports, LEV3:
+  `test_recovery_watch.py`, `test_watch_loop.py`, `test_agent_nodes.py`, `corroborated.py`,
+  `memory_both.py`), a package of the tests (`__init__.py`), or a compiled module
   (`*.pyc`, `*.pyo`, `__pycache__/`, an extension `*.so`, `*.pyd`) — a question for Jonathan, as INV7 and
   INV8 were: the night no longer freezes a sequence alone, its PR stays open and the morning's report
   proposes it (NOC1b) — or the mutation's harness (`scripts/mutation_check.py`, `scripts/mutant_anchors.py`,
@@ -119,6 +121,19 @@ PROTECTED = (
     ("tests/unit/invariant_hold*", "touches what holds the invariants' oracle: a question for Jonathan"),
     ("tests/unit/invariant_watchdog*", "touches the nights' watchdog of the invariant machine (CI13, beside "
                                        "NGT1): a question for Jonathan"),
+    # LEV3 (#690): the lift's machine (test_invariants_lift.py) builds its world from the restore's tests
+    # (test_recovery_watch.py, itself REC1's machine), which import these in turn: each is its oracle's ground.
+    ("tests/unit/test_recovery_watch.py", "touches the restore's world the lift's invariant machine draws on "
+                                          "(test_invariants_lift.py, LEV3), and REC1's machine: a question for "
+                                          "Jonathan"),
+    ("tests/unit/test_watch_loop.py", "touches a module the lift's invariant machine imports (through "
+                                      "test_recovery_watch.py, LEV3): a question for Jonathan"),
+    ("tests/unit/test_agent_nodes.py", "touches a module the lift's invariant machine imports (through "
+                                       "test_recovery_watch.py, LEV3): a question for Jonathan"),
+    ("tests/unit/corroborated.py", "touches a module the lift's invariant machine imports (through "
+                                   "test_agent_nodes.py, LEV3): a question for Jonathan"),
+    ("tests/unit/memory_both.py", "touches a module the lift's invariant machine imports (through "
+                                  "test_agent_nodes.py, LEV3): a question for Jonathan"),
     # NGT1 (#1310): what turns a night's counterexample into an issue, and counts the week's reds. A night
     # that weakened it would hide the next counterexample, as the nights of 27 and 28/11 were hidden.
     ("scripts/nightly_invariants.py", "touches what opens the issue of an invariant night's counterexample "

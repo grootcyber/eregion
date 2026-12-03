@@ -511,7 +511,8 @@ def test_a_file_moved_out_of_a_protected_place_is_refused():
 # The whole invariant machine (NOC1b, #1269, Jonathan's decision of 27/11: « Oui, avec les régressions »).
 MACHINE = ("tests/unit/test_invariants.py", "tests/unit/test_invariants_aws.py", "tests/unit/test_invariant_journal.py",
            "tests/unit/test_invariant_hold.py", "tests/unit/test_invariant_regressions.py",
-           "tests/unit/test_invariant_regressions_aws.py", "tests/unit/test_invariant_watchdog.py")
+           "tests/unit/test_invariant_regressions_aws.py", "tests/unit/test_invariant_watchdog.py",
+           "tests/unit/test_invariants_lift.py")
 
 
 @pytest.mark.parametrize("path", MACHINE)
