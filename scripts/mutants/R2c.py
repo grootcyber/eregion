@@ -112,8 +112,8 @@ MUTANTS = [
     ("M4447", "the dedicated subscription is no longer redacted — the kill prints it on screen "
      "(M124: a kill's lines never name a subscription) (R2c)",
      KILL,
-     'say(redact(("[dry-run] az " if dry_run else "az ") + " ".join(args), [subscription]))',
-     'say(("[dry-run] az " if dry_run else "az ") + " ".join(args))'),
+     'say(redact(trace(args, dry_run, ARM), [subscription]))',
+     'say(trace(args, dry_run, ARM))'),
     # ── Pièce 2 — le contrat s'arme POUR Stratus (assess_stratus) ──
     ("M4461", "a forbidden subscription is not refused — the contract arms for Stratus on the "
      "bench's, the VM's or Imladris's subscription, where its rights would reach the bench (the "

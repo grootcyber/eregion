@@ -116,8 +116,7 @@ x-bot-azure: &bot-azure
 # et quand IMDS répond à son conteneur). Vide : il ne démarre pas.
 x-restore-azure: &restore-azure
   AZURE_CLIENT_ID: ${EREGION_RESTORE_AZURE_CLIENT_ID:-}
-  AZURE_CLIENT_SECRET: ${EREGION_RESTORE_AZURE_CLIENT_SECRET:-}
-  # Sur Imladris, un certificat plutôt qu'un secret : sa clé tirée sur l'hôte, sous
+  # Son certificat seul, jamais un secret client (CERT3, #1557) : sa clé tirée sur l'hôte, sous
   # ~/.eregion/restore-executor (monté par lui seul), la partie publique posée par Terraform
   # (restore_executor.tf) — le chemin, dans le conteneur, de ce fichier.
   AZURE_CLIENT_CERTIFICATE_PATH: ${EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH:-}

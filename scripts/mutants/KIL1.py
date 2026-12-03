@@ -28,13 +28,14 @@ MUTANTS = [
      "leaves their experiment uncut (KIL1)", KILL,
      "        except Exception as exc:        # KIL1: whatever left them unread, the experiment is still cut\n",
      "        except __import__(\"eregion_core.next_link\", fromlist=[\"NotALink\"]).NotALink as exc:\n"),
-    ("M9400", "orodruin-kill reads a next page outside Azure Resource Manager as the end of its list: the "
-     "experiment left running, the step done (KIL1)", KILL,
-     "                raise RuntimeError(\"a listing's next page outside Azure Resource Manager: refused\")\n",
+    ("M9400", "orodruin-kill takes a next page of executions outside Azure Resource Manager for the end of the "
+     "list: its experiment, ended on the page read, not cancelled, the listing's defect lost (KIL1, KIL2)", KILL,
+     "                raise Unread(\"a listing's next page outside Azure Resource Manager: refused\")\n",
      "                return\n"),
-    ("M9401", "orodruin-kill skips an experiment without an id in silence (KIL1)", KILL,
-     "            raise LookupError(\"no id in the listing\")\n",
-     "            return False\n"),
+    ("M9401", "orodruin-kill skips an experiment without an id: no failure of the step, no line (KIL1, KIL2)",
+     KILL,
+     "            raise Refused(\"no id in the listing\")\n",
+     "            return None\n"),
     ("M9402", "orodruin-kill names an experiment whose executions are not read whole, none read running, "
      "without cancelling it (KIL1)", KILL,
      "        if live or unread is not None:\n",
@@ -42,10 +43,10 @@ MUTANTS = [
     ("M9403", "orodruin-kill says the cancel step done when it cut something: the experiments it did not cut "
      "unreported, exit 0 (KIL1)", KILL,
      "        if not_cut:\n",
-     "        if not_cut and not requested:\n"),
+     "        if not_cut and not sent:\n"),
     ("M9404", "orodruin-kill cuts a cause at 300 characters before the subscription is redacted: a prefix of "
      "it printed (KIL1 r1, M124)", KILL,
-     "    return redact(f\"{type(e).__name__}: {e}\", subs)[:300]\n",
+     "    return redact(cause(e), subs)[:300]\n",
      "    return f\"{type(e).__name__}: {e}\"[:300]\n"),
     ("M9405", "orodruin-kill reads and cancels an experiment of another subscription or group than the one "
      "listed (KIL1 r2)", KILL,
@@ -56,14 +57,14 @@ MUTANTS = [
      "            if False:\n"),
     ("M9407", "orodruin-kill reads a page that holds no list of items as an empty one: « no chaos experiment "
      "running » (KIL1 r2)", KILL,
-     "                raise RuntimeError(\"a page that holds no list of items: not read whole\")\n",
+     "                raise Unread(\"a page that holds no list of items: not read whole\")\n",
      "                items = []\n"),
     ("M9408", "arm_relative's reason copies the id, cut at 200 characters: a prefix of the subscription "
      "printed by orodruin-kill (KIL1 r2, M124)", HELD,
      "        raise ValueError(\"not a path under Azure Resource Manager\")\n",
      "        raise ValueError(f\"not a path under Azure Resource Manager: {str(path)[:200]!r}\")\n"),
     ("M9409", "orodruin-kill follows a next page it already read: a loop (KIL1 r2)", KILL,
-     "            if url in read:\n",
+     "            if key in read:\n",
      "            if False:\n"),
     ("M9410", "orodruin-kill says « cancelled » on an accepted cancel alone, its executions not read again: "
      "a read again in error unreported (KIL1 r2)", KILL,

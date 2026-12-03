@@ -6,12 +6,13 @@ reads this queue.
 **What it does, and nothing else**: it picks up the restore requests the console and the bot sign
 (``runs/console/restore/``, ``runs/bot/restore/``, read-only here: eregion_core/restore_queue.py),
 verifies them, replays the guards, and starts the restore under its own principal
-(``EREGION_RESTORE_AZURE_CLIENT_*``). It never isolates, never blocks, never writes a configuration:
-the one write it calls is the restore (``jobs.start_restore``).
+(``EREGION_RESTORE_AZURE_CLIENT_ID`` and its certificate, ``EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH``).
+It never isolates, never blocks, never writes a configuration: the one write it calls is the restore
+(``jobs.start_restore``).
 
 **It refuses to start** (``startup_refusal``) — behind the queue's flag only (``EREGION_RESTORE_QUEUE=1``,
-false by default: without it, nothing is picked up); with a whole pair of its own (a principal, never
-a managed identity); and when the instance's metadata point (IMDS, 169.254.169.254) answers its
+false by default: without it, nothing is picked up); without a whole pair of its own (a principal and
+its certificate — never a client secret, CERT3 —, never a managed identity); and when the instance's metadata point (IMDS, 169.254.169.254) answers its
 container — there it could take the VM's managed identity, which is the watch's (Q3). The host rule
 that cuts IMDS (``DOCKER-USER``) comes with IR1cj (#1502, what Imladris's CD installs, under CODEOWNERS), for
 the network ``notoken`` (docker-compose.yml, IR1ci); FS1d places this executor on that network too: on
@@ -106,19 +107,25 @@ def imds_reachable(timeout: float = IMDS_TIMEOUT_S, connect=None) -> bool:
     return True
 
 
+CERTIFICATE_ENV = "AZURE_CLIENT_CERTIFICATE_PATH"
+
+
 def pair_problem(environ) -> str:
     """Why this container holds no whole principal of its own — "" when it does: a client id, a
-    tenant, and a secret or a certificate. Never a value said."""
+    tenant, and its certificate (CERT3, #1557: never a client secret — one set without the certificate is
+    said, its value never; one set beside it is not read). Never a value said."""
     def has(name: str) -> bool:
         return bool(str(environ.get(name, "")).strip())
-    lacking = [n for n in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID") if not has(n)]
-    if not (has("AZURE_CLIENT_SECRET") or has("AZURE_CLIENT_CERTIFICATE_PATH")):
-        lacking.append("AZURE_CLIENT_SECRET (or AZURE_CLIENT_CERTIFICATE_PATH)")
+    lacking = [n for n in ("AZURE_CLIENT_ID", "AZURE_TENANT_ID", CERTIFICATE_ENV) if not has(n)]
     if not lacking:
         return ""
+    secret = ("; AZURE_CLIENT_SECRET is set, and no longer accepted: draw its certificate on the host "
+              "(docs/operations.md, the restore executor's section)"
+              if CERTIFICATE_ENV in lacking and has("AZURE_CLIENT_SECRET") else "")
     return (f"no whole restore principal ({', '.join(lacking)} empty): the executor restores under its "
-            "own pair only (EREGION_RESTORE_AZURE_CLIENT_* in the compose), never a managed identity nor "
-            "another chain of DefaultAzureCredential")
+            "own certificate only (EREGION_RESTORE_AZURE_CLIENT_ID and "
+            "EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH in the compose), never a client secret, a managed "
+            f"identity nor another chain of DefaultAzureCredential{secret}")
 
 
 def startup_refusal(environ=None, reach=None) -> str:

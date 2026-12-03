@@ -8,10 +8,14 @@ on the bench). A cause is redacted before it is cut (M124). Mutants M9398–M940
 (scripts/mutants/KIL1.py) are measured here; the fake `az` is test_orodruin_kill.py's."""
 import importlib.util
 import json
+import sys
 
 import pytest
 
 from .test_orodruin_kill import BENCH_EXPERIMENTS, CONTRACT, KILL, VM, FakeAz, _experiment, _kill
+
+sys.path.insert(0, str(KILL.parent))
+import kill_bounds  # noqa: E402 — beside kill.py, which imports it the same way: one AzError (KIL2)
 
 API = "?api-version=2024-01-01"
 LISTING = BENCH_EXPERIMENTS + API                 # the bench's experiments, page 1
@@ -69,9 +73,9 @@ def _failed(failures) -> list[str]:
     return [f for f in failures if f.startswith("cancel")]
 
 
-def _az_error(verb):
-    # The last line of az's stderr may name the subscription: never printed (redact, M124).
-    return RuntimeError(f"az rest --method {verb} … exit 1: (Conflict) on /subscriptions/{CONTRACT}/x")
+def _az_error(verb, stderr=f"ERROR: (Conflict) on /subscriptions/{CONTRACT}/x"):
+    # az's stderr may name the subscription, or anything else: never printed (KIL2), its code alone.
+    return kill_bounds.AzError(["rest", "--method", verb], 1, stderr)
 
 
 def _cancel_of_a_fails(args, path):
@@ -404,14 +408,15 @@ def test_an_invalid_id_never_prints_a_prefix_of_the_subscription(kill_script, mo
 def test_both_causes_are_kept_when_the_executions_and_the_cancel_fail(kill_script):
     def fault(args, path):
         if args[:3] == GET and path.endswith("/exp-a/executions"):
-            return RuntimeError("az rest --method get … exit 1: (Throttled) read refused")
+            return _az_error("get", "ERROR: (Throttled) read refused")
         if args[:3] == POST and path.endswith("/exp-a/cancel"):
-            return RuntimeError("az rest --method post … exit 1: (AuthorizationFailed) cancel refused")
+            return _az_error("post", "ERROR: (AuthorizationFailed) cancel refused")
         return None
     az = Faulty(fault, experiments={"exp-a": ["Running"], "exp-b": ["Running"]})
     failures, _, _ = _kill(kill_script, az)
     failed = _failed(failures)
-    assert len(failed) == 1 and "read refused" in failed[0] and "cancel refused" in failed[0]
+    assert len(failed) == 1 and "(Throttled)" in failed[0] and "(AuthorizationFailed)" in failed[0]
+    assert "read refused" not in failed[0] and "cancel refused" not in failed[0]     # KIL2: codes, no text
     assert az.experiments["exp-b"] == ["Cancelled"]
 
 

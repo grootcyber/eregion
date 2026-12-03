@@ -556,8 +556,8 @@ SECRETS = {
     # « Approve & execute », the bot's Restore / Revert buttons. D1: the injectors receive
     # theirs under the same name, filled from ANNATAR_AZURE_CLIENT_SECRET, never Glorfindel's
     # (tests/unit/test_profiles.py).
-    # FS1g: the restore executor holds its own (EREGION_RESTORE_AZURE_CLIENT_SECRET), under that name.
-    "AZURE_CLIENT_SECRET": {"watch", "war-room", "bot", "annatar", "gothmog", "restore"},
+    # CERT3 (#1557): never the restore executor — its certificate alone (AZURE_CLIENT_CERTIFICATE_PATH).
+    "AZURE_CLIENT_SECRET": {"watch", "war-room", "bot", "annatar", "gothmog"},
     # A webhook URL carries its token: the watch (decisions, actions) and the War Room (cards
     # it records), never the bot.
     "GLORFINDEL_WEBHOOK_URL": {"watch", "war-room"},
@@ -583,10 +583,11 @@ NEEDED = {
                 "ANNATAR_LLM_MODEL"},
     "gothmog": {"AZURE_SUBSCRIPTION_ID", "EREGION_WATCH_CHANNEL", "EREGION_EXERCISE_CHANNEL",
                 "EREGION_BENCH_WORKSPACE"},
-    # FS1g: the restore executor — the queue's flag, its pair, the services' public keys, its copy of
-    # the bot's allowed users, the vault.
+    # FS1g: the restore executor — the queue's flag, its pair (CERT3: its certificate), the services' public
+    # keys, its copy of the bot's allowed users, the vault.
     "restore": {"AZURE_SUBSCRIPTION_ID", "EREGION_RESTORE_QUEUE", "GLORFINDEL_BACKUP_VAULT", "EREGION_QUEUE_KEYS",
-                "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "DISCORD_ALLOWED_USERS", "DISCORD_ALLOWED_ROLES"},
+                "AZURE_CLIENT_ID", "AZURE_TENANT_ID", "AZURE_CLIENT_CERTIFICATE_PATH", "DISCORD_ALLOWED_USERS",
+                "DISCORD_ALLOWED_ROLES"},
     # IR1ci: the identity executor — its switch, its two tenants compared, the test tenant's subscription
     # and audit group, its application and certificate, the never_target lists, the pinned public keys
     # (the operator's: IR1ch).

@@ -87,8 +87,9 @@ MUTANTS = [
      "xc.publish_drill(xc.PERMIT_BLOB, doc))\n"),
     # 12
     ("M5417", "the kill leaves the scheduled start active: it says it, never disables it (DRL1a)", OPS,
-     "        set_autostart(logic_id, False, run)\n        said[\"disable_start\"] = \"scheduled start disabled\"\n",
-     "        said[\"disable_start\"] = \"scheduled start disabled\"\n"),
+     # KIL2 r2: the POST in a try (its 404, the Logic App gone since the read, is « no scheduled start »)
+     "            set_autostart(logic_id, False, run)\n        except RuntimeError as e:\n",
+     "            pass\n        except RuntimeError as e:\n"),
     # 13
     ("M5418", "the kill leaves the permit in the channel (DRL1a)", OPS,
      "        gone = xc.delete_drill(xc.PERMIT_BLOB, channel=channel, credential=cred(), delete=delete)\n",

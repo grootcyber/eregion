@@ -27,6 +27,13 @@ from eregion_core import exercise_channel as xc
 
 ROOT = Path(__file__).resolve().parents[2]
 ORO_DIR = ROOT / "infra" / "orodruin"
+sys.path.insert(0, str(ORO_DIR))
+import kill_bounds  # noqa: E402 — the kill's bounded `az` errors (KIL2), beside kill.py
+
+# What `az rest` writes on a 404 (azure-cli's own form, as tests/unit/test_bench_users.py fakes it).
+NOT_FOUND_STDERR = ('ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"The Resource '
+                    "'Microsoft.Logic/workflows/la-orodruin-drill' under resource group 'rg-orodruin' was not "
+                    'found."}})\n')
 SUB = "00000000-0000-0000-0000-000000000000"
 LOGIC = f"/subscriptions/{SUB}/resourceGroups/rg-orodruin/providers/Microsoft.Logic/workflows/la-orodruin-drill"
 CHANNEL = "https://storodruin.blob.core.windows.net/exercises"
@@ -81,7 +88,8 @@ class Logic:
             raise RuntimeError(f"az rest --method {method} … exit 1: {self.fail}")
         if method == "get":
             if self.workflow is None:
-                raise RuntimeError("az rest --method get … exit 3: (ResourceNotFound) The Resource was not found")
+                # As `az rest` writes a 404 (KIL2 r1): read by its bounded fields, never by its text.
+                raise kill_bounds.AzError(["rest", "--method", "get"], 3, NOT_FOUND_STDERR)
             return json.dumps(self.workflow)
         if path.endswith("/enable"):
             self.workflow["properties"]["state"] = "Enabled"
