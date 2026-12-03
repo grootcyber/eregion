@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from eregion_core.rule_routing import (SHIPPED_ADDRESS_FILLS, Unreadable, address_rewritten, carried_columns, explain,
-                                       fingerprint, mask, names_in_brackets, refusal, source_tables)
+                                       fingerprint, mask, names_in_brackets, refusal, source_tables, strips_port)
 from glorfindel import detection_reliability as det
 from glorfindel.detection_rules import DetectionRule
 from glorfindel.log_freshness import table_of
@@ -101,6 +101,54 @@ def test_the_admitted_forms_read_whole_stay_a_way_by_address(query):
     r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(BOTH))
     assert _cell(r, rule.name, "vm-example-02")["routed"] == "yes"
     assert _vm(r, "vm-example-02")["verdict"] == det.OFF
+
+
+IP6_B = "fd00::4"
+PORT_OFF = f"AzureActivity | extend CallerIpAddress = {PORT} | project CallerIpAddress"
+
+
+def test_the_port_taken_off_cuts_an_ipv6_and_the_stopped_vm_is_blind_never_off(tmp_path):
+    """XR-DET1d7, reproduced on f5d0ec84: B's only address `fd00::4`, the port taken off — the rule poller gets
+    `fd00` and files the line unattributed (the raw line reaches B); the measure routed the map's raw address: B
+    off, the measure reliable, code 0. Now each address as the query leaves it: routed no, B blind (M9499)."""
+    rule = _activity_count(query=PORT_OFF)
+    assert strips_port(rule.query) and not address_rewritten(rule.query)
+    owners = {IP_A: VM_A.lower(), IP6_B: VM_B.lower()}
+    assert _poller_routes(rule, [_asset(), _b()], {"CallerIpAddress": IP6_B}, owners, tmp_path) != ["unattributed"]
+    _blind_never_off(rule, {"CallerIpAddress": IP6_B.split(":")[0]}, tmp_path, owners=owners)
+    r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(owners))
+    assert "cuts this VM's address (IPv6)" in "; ".join(_cell(r, rule.name, "vm-example-02")["why"])
+
+
+@pytest.mark.parametrize("query, b_ips", [
+    (PORT_OFF, (IP_B,)),                                       # an IPv4, the port taken off
+    ("AzureActivity | project CallerIpAddress", (IP_B,)),      # an IPv4, as it came
+    ("AzureActivity | project CallerIpAddress", (IP6_B,)),     # an IPv6, kept whole
+    (PORT_OFF, (IP6_B, IP_B)),                                 # dual stack: its IPv4 holds
+])
+def test_the_way_by_address_holds_where_the_port_cut_leaves_the_address(query, b_ips, tmp_path):
+    """The positive witnesses of the eighth round: an IPv4 with or without its port, an IPv6 no query cuts, a dual
+    stack VM by its IPv4 — the line the rule poller reads reaches B, the measure says yes, B off (M9499)."""
+    rule = _activity_count(query=query)
+    owners = {IP_A: VM_A.lower(), **{ip: VM_B.lower() for ip in b_ips}}
+    ip = b_ips[-1]
+    line = {"CallerIpAddress": ip}                        # the query's output: the port off, or as it came
+    assert _poller_routes(rule, [_asset(), _b()], line, owners, tmp_path) != ["unattributed"]
+    r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(owners))
+    assert _cell(r, rule.name, "vm-example-02")["routed"] == "yes"
+    assert _vm(r, "vm-example-02")["verdict"] == det.OFF
+
+
+def test_the_shipped_storage_rule_keeps_its_verdict_by_an_ipv4_and_cuts_an_ipv6():
+    """The shipped rule that takes the port off (`data-exfiltration-blob`) keeps only private IPv4 callers (its
+    regex) before the cut: B by its IPv4, off as before; by an IPv6 alone, no line of it reaches B — blind."""
+    blob = _shipped_rule("data-exfiltration-blob")
+    assert strips_port(blob.query)
+    for b_ip, verdict in ((IP_B, det.OFF), (IP6_B, det.BLIND)):
+        owners = {IP_A: VM_A.lower(), b_ip: VM_B.lower()}
+        r = _measure([blob], assets=[_asset(), _b()], status=_status([blob]), power=_stopped(),
+                     owners=_owners(owners))
+        assert _vm(r, "vm-example-02")["verdict"] == verdict, b_ip
 
 
 # ── 2. a complement read on the shipped rules' whole text only (Codex 2, XR-DET1d4, fifth round) ─────
@@ -308,24 +356,28 @@ def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, tmp_path):
     _unknown_never_off(rule, {"SyslogMessage": "x"}, tmp_path)
 
 
+@pytest.mark.parametrize("bracket", ["[h'_ResourceId']", "['_ResourceId']"])
 @pytest.mark.parametrize("line, plane", [
     ({"_ResourceId": "not-a-vm"}, "AzureActivity"),
     ({"_ResourceId": "not-a-vm", "SyslogMessage": "x"}, "Syslog"),
 ])
-def test_the_name_glued_to_kind_array_is_reproduced_unknown_on_both_planes(line, plane, tmp_path):
+def test_the_name_glued_to_kind_array_is_reproduced_unknown_on_both_planes(line, plane, bracket, tmp_path):
     """XR-DET1d6, reproduced on 4f0c54d2: `mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm')` — the
     line names no VM, the rule poller files it unattributed; the measure said B off (code 0). Now not told: B
-    unknown, never off, on both planes (M9495)."""
-    query = (f"{plane} | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') "
+    unknown, never off, on both planes (M9495); the plain bracket too (XR-DET1d7: its verdict, on both planes)."""
+    query = (f"{plane} | mv-expand kind=array{bracket} = pack_array('not-a-vm') "
              f"| project _ResourceId{', SyslogMessage' if plane == 'Syslog' else ''}")
     rule = _activity_count(query=query) if plane == "AzureActivity" else _data(query)
     assert names_in_brackets(query) and det.route_keys(rule) is None
     _unknown_never_off(rule, line, tmp_path)
 
 
-def test_a_caller_glued_to_kind_array_is_an_address_written():
-    """XR-DET1d6: the caller's address written by `mv-expand kind=array[h'CallerIpAddress'] = …` is written."""
-    query = "AzureActivity | mv-expand kind=array[h'CallerIpAddress'] = pack_array('') | project CallerIpAddress"
+@pytest.mark.parametrize("bracket", ["[h'CallerIpAddress']", "['CallerIpAddress']"])
+def test_a_caller_glued_to_kind_array_is_an_address_written(bracket):
+    """XR-DET1d6: the caller's address written by `mv-expand kind=array[h'CallerIpAddress'] = …` is written; the
+    plain bracket too, a name by the end of the operator's options alone — the witness of its classification,
+    which the column reading's fallback (`_BRACKETED`) does not hide (XR-DET1d7, M9495, M9498)."""
+    query = f"AzureActivity | mv-expand kind=array{bracket} = pack_array('') | project CallerIpAddress"
     assert names_in_brackets(query) and address_rewritten(query)
 
 

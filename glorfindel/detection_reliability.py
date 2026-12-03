@@ -210,7 +210,9 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     None, not read). Both of its ways (DET1d), as `attribute` takes them: the line by id — this VM's id as Azure
     writes it (DET1b: a target written with a trailing « / » routes none) —, then the line by address — an
     address of the map that routes to this VM; a storage table's line, by its address only (its `_ResourceId`
-    names the storage account, never a VM). None (each held by two VMs, an appliance's, or none at all): `no`;
+    names the storage account, never a VM) — each address as the query leaves it: the port taken off
+    (`strips_port`) cuts an IPv6 at its first ":" (DET1d, eighth round). None (each held by two VMs, an appliance's,
+    or none at all, or each cut): `no`;
     the map not read or unreadable: `unknown`; the keys not told, the source several tables or not told
     (`source_table`), or the address the query writes (`address_rewritten`, the way by address alone): `unknown`.
     '' for a rule whose lines name no VM,
@@ -238,9 +240,10 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
                      "one its lines carry (a trailing slash?)")
     if "CallerIpAddress" not in keys:
         return "no", not_by_id
-    from eregion_core.rule_routing import address_rewritten
+    from eregion_core.rule_routing import address_rewritten, strips_port
     # The text as its layer wrote it, before CAN2's GUIDs (DET1d, sixth round): the bench's copy recognized as shipped.
-    if address_rewritten(getattr(rule, "query_as_written", "") or rule.query or ""):
+    written = getattr(rule, "query_as_written", "") or rule.query or ""
+    if address_rewritten(written):
         return "unknown", "; ".join(w for w in (not_by_id, (
             "its query writes the caller's address (not the port taken off it): what its lines by address name, "
             "not told")) if w)
@@ -248,8 +251,16 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
         said = f"unreadable ({_said(owners.get('error') or 'not a map')})" if isinstance(owners, dict) else \
             "not read (--live reads it)"
         return "unknown", f"the private-address map {said}: its lines by address not told"
-    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in owners_map if isinstance(ip, str)):
+    # DET1d, eighth round: the port taken off cuts an address at its first ":" — an IPv6 to its first group, which
+    # routes to no VM: the address routed as the query leaves it.
+    cut = strips_port(written)
+    ips = [ip for ip in owners_map if isinstance(ip, str)]
+    if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):
         return "yes", ""
+    if cut and any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in ips):
+        return "no", "; ".join(w for w in (not_by_id, (
+            "its query takes the port off the caller's address at its first ':', which cuts this VM's address "
+            "(IPv6) to a part no VM holds: none of its lines by address reaches it")) if w)
     return "no", "; ".join(w for w in (not_by_id, (
         "no private address in the rule poller's map routes to this VM (each held by two VMs, an appliance's, or "
         "none): none of its lines by address reaches it")) if w)

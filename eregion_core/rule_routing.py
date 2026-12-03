@@ -618,6 +618,18 @@ def address_rewritten(query: str) -> bool:
     return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))
 
 
+def strips_port(query: str) -> bool:
+    """DET1d, eighth round: whether the query takes the port off the caller's address (`_PORT_OFF`, anywhere in its
+    text): its lines then carry what `split(x, ":")[0]` leaves of the address — an IPv4's whole, an IPv6's first
+    group (`fd00::4` → `fd00`), which routes to no VM. True when the text cannot be read."""
+    try:
+        text, strings, lexemes = _scan(query or "")
+    except Unreadable:
+        return True
+    text = _bare_names(text, strings, lexemes)
+    return any(strings[int(m.group(1))] == ":" for m in _PORT_OFF.finditer(text))
+
+
 def source_tables(query: str) -> frozenset | None:
     """DET1d: the tables the lines of the query's last statement come from — its source, a `let` it starts from
     read through, each operand of a leading `union` —, never the table of a `let` it only uses (`in (Known)`).

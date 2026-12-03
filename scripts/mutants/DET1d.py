@@ -36,8 +36,12 @@ The seventh round (XR-DET1d6): a bracket glued to a word read as an index unless
 behaviour of 4f0c54d2, `mv-expand kind=array[h'_ResourceId']` read as an index (M9495) —; a prefixed or joined
 bracket glued to an expression (M9496), a verbatim one (M9497), a plain one glued to an operator's option (M9498)
 read as an index; the text before the GUIDs given to another entry of that name whose query runs the same (M9494,
-re-anchored on the entry's identity). M9495–M9498 (M9499 not taken), measured by
-tests/unit/test_detection_reliability_whole.py.
+re-anchored on the entry's identity). M9495–M9498, measured by tests/unit/test_detection_reliability_whole.py.
+
+The eighth round (XR-DET1d7): the map's address routed raw when the query takes the port off — the behaviour of
+f5d0ec84, an IPv6 `fd00::4` said to reach its VM while the rule poller reads `fd00` (M9499). M9499 (M9500–M9503
+not taken), measured by tests/unit/test_detection_reliability_whole.py; M9498's witness now also the caller's
+address written by a plain bracket glued to `kind=array`.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
@@ -136,8 +140,8 @@ MUTANTS = [
      "            query_as_written=_as_written(layers.as_written, item),",
      '            query_as_written="",'),
     ("M9493", "the measure reads the bench's copy with its GUID: no shipped fill, its VMs unknown (DET1d)", DR,
-     '    if address_rewritten(getattr(rule, "query_as_written", "") or rule.query or ""):',
-     '    if address_rewritten(rule.query or ""):'),
+     '    written = getattr(rule, "query_as_written", "") or rule.query or ""',
+     '    written = rule.query or ""'),
     ("M9494", "the text before the GUIDs kept for any entry of that name whose query runs the same (DET1d)", DRULES,
      '    return written if entry is item else ""',
      '    return written if entry is not None and entry.get("query") == item.get("query") else ""'),
@@ -158,6 +162,9 @@ MUTANTS = [
     ("M9498", "a plain bracket glued to an operator's option (`kind=array['x']`) read as an index (DET1d)", RR,
      "        elif _OPTIONS_END.search(before):",
      "        elif False:"),
+    ("M9499", "the map's address routed raw when the query takes the port off: an IPv6 reaches its VM (DET1d)", DR,
+     '    if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):',
+     '    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in ips):'),
 ]
 
 TESTS = {
@@ -217,5 +224,8 @@ TESTS = {
              f"{_W}test_a_caller_glued_to_kind_array_is_an_address_written",
     "M9496": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
     "M9497": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
-    "M9498": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
+    "M9498": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands "
+             f"{_W}test_a_caller_glued_to_kind_array_is_an_address_written",
+    "M9499": f"{_W}test_the_port_taken_off_cuts_an_ipv6_and_the_stopped_vm_is_blind_never_off "
+             f"{_W}test_the_shipped_storage_rule_keeps_its_verdict_by_an_ipv4_and_cuts_an_ipv6",
 }

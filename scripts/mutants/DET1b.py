@@ -43,7 +43,7 @@ MUTANTS = [
      '        def work(resource_id=vm["resource_id"], box=box) -> None:'),
     ("M9312", "a rule by address with no address of the map routed to the VM taken for one that reaches it "
      "(DET1b, L21)", DR,
-     '    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in owners_map if isinstance(ip, str)):',
+     '    if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):',
      "    if True:"),
     ("M9313", "the address map not read, or unreadable, taken for one read: the rule by address reaches no VM "
      "but is said to (DET1b)", DR,
