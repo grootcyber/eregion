@@ -536,7 +536,7 @@ def test_the_precondition_releases_only_on_a_noted_verdict_that_lifts(noted, hel
     _apply_release_precondition(d, sig)
     assert d["escalate"] is held
     if noted == "hold":
-        assert "cas 5" in d["escalation_reason"]
+        assert "case 5" in d["escalation_reason"]
 
 
 @pytest.mark.parametrize("change", ["hold", "lift_human", "detection", "isolated_again", "released", "other_vm"])
@@ -1014,7 +1014,7 @@ def test_a_lift_held_at_its_gesture_is_a_release_hold_card_never_approvable():
     from glorfindel.agent import _route_after_execute, escalate_to_human
     sig = _recovery("w-h")
     state = {"signal": sig, "action": "release_isolation", "escalate": True, "dry_run": False,
-             "escalation_reason": "Levée retenue au moment du geste : a lift hold was set since the verdict",
+             "escalation_reason": "Lift held at the gesture: a lift hold was set since the verdict",
              "outcome": {"status": "release_held", "executed": False, "action_pending": "release_isolation"},
              "suggested_steps": []}
     assert _route_after_execute(state) == "escalate_to_human"

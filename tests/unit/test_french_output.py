@@ -165,7 +165,10 @@ def test_the_reasons_agent_writes_off_the_model_are_in_english(counts, ceiling):
              *bare["suggested_steps"], unread, *unread_steps, failed["escalation_reason"],
              *agent._CYCLE_FAILED_STEPS, agent.UNREADABLE_REPLY, agent._said_value("x")]
     assert [t for t in texts if fo.reads_french(t)] == []
-    assert ceiling["S4"] < 158 and counts["glorfindel/agent.py"] == ceiling["S4"]
+    # LEV3: decide's release precondition split out of agent.py, its reasons (read back by the model through
+    # the memory's cycle) moved byte for byte — still S4's, under the same ceiling.
+    assert ceiling["S4"] < 158 and counts["glorfindel/agent.py"] + counts["glorfindel/release_precondition.py"] \
+        == ceiling["S4"]
 
 
 def test_the_providers_of_identity_the_door_and_the_dossier_are_in_english(counts, ceiling):

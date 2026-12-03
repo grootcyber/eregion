@@ -99,17 +99,17 @@ def _apply_noted_verdict(d: dict, signal: dict) -> None:
             return
         d["escalate"] = True
         d["held_by"] = "release_precondition"
-        d["escalation_reason"] = f"Restauration terminée, levée retenue : {stale}"
+        d["escalation_reason"] = f"Restore completed, lift held: {stale}"
         return
     d["escalate"] = True
     d["held_by"] = "release_precondition"
     if not isinstance(verdict, dict):
         d["escalation_reason"] = (
-            "Restauration terminée, mais aucune règle de levée n'a été notée pour ce signal (LEV3) : seule la "
-            "watch qui tient l'isolation lève après un restore, sur son propre verdict. Levée retenue pour "
-            "revue humaine : `glorfindel release` lit le restore et la porte, et lève en probation.")
+            "Restore completed, but no verdict of the lift's rule was noted for this signal (LEV3): only the "
+            "watch that holds the isolation lifts after a restore, on its own verdict. Lift held for human "
+            "review: `glorfindel release` reads the restore and the door, and lifts into probation.")
         return
-    d["escalation_reason"] = (f"Restauration terminée, levée retenue par la règle (cas {verdict.get('case')}) : "
+    d["escalation_reason"] = (f"Restore completed, lift held by the rule (case {verdict.get('case')}): "
                               f"{str(verdict.get('reason') or '?')[:400]}")
 
 
@@ -148,7 +148,7 @@ def recheck(signal: dict, verdict: dict | None = None) -> str:
             return f"a lift hold was set since the verdict ({hold.get('by') or '?'}, {hold.get('at') or '?'})"
         _, patterns, cfg_why = lift_facts.config()
         if cfg_why or lift_human(patterns, rid.rsplit("/", 1)[-1]):
-            return cfg_why or "the VM is marked « human lift after restore » (lift_human)"
+            return cfg_why or "the VM is marked 'human lift after restore' (lift_human)"
         end = lift_facts._epoch(incident.get("job_end"))
         if end is None:
             return "the job's end of the verdict cannot be read"
@@ -182,8 +182,8 @@ def gesture(signal: dict, resource_id: str, connector, *, dry_run: bool = False)
             stack.enter_context(_vm_lock(resource_id.rstrip("/").rsplit("/", 1)[-1], timeout=writer_wait_s()))
         except TimeoutError:
             rejudge(sid)
-            raise LiftHeld("Levée retenue : une autre écriture tient la VM ; la watch la rejuge à sa passe "
-                           "suivante") from None
+            raise LiftHeld("Lift held: another write holds the VM; the watch judges it again at its next "
+                           "pass") from None
         try:
             verdict = before_release(signal, resource_id, connector=connector)
         except LiftHeld as held:
@@ -207,24 +207,24 @@ def before_release(signal: dict, resource_id: str, *, connector=None, dry_run: b
         verdict = {}
     why = recheck(signal, verdict)
     if why:
-        raise LiftHeld(f"Levée retenue au moment du geste : {why}")
+        raise LiftHeld(f"Lift held at the gesture: {why}")
     if connector is not None and not dry_run:
         why = door_again(connector, resource_id, verdict)
         if why:
-            raise LiftHeld(f"Levée retenue au moment du geste : {why}", door=why.startswith("the door"))
+            raise LiftHeld(f"Lift held at the gesture: {why}", door=why.startswith("the door"))
         # Tour 4 (Codex T3-1, Opus): the local guards read once more AFTER the cloud's reads, right before the
         # probation and the network — a hold written while the door was read is seen (its writes take this
         # VM's lock too: lift_holds.set_hold), a detection dispatched meanwhile too.
         why = recheck(signal, verdict)
         if why:
-            raise LiftHeld(f"Levée retenue au moment du geste : {why}")
+            raise LiftHeld(f"Lift held at the gesture: {why}")
     if verdict.get("kind") != "probation" or dry_run:
         return verdict
     try:
         probation.prepare(resource_id, verdict={k: v for k, v in verdict.items() if k != "incident"},
                           incident=verdict.get("incident") or {}, disks=verdict.get("disks") or ())
     except Exception as exc:
-        raise LiftHeld(f"Levée retenue : la probation ne peut pas être écrite avant la levée ({str(exc)[:160]})") \
+        raise LiftHeld(f"Lift held: the probation cannot be written before the lift ({str(exc)[:160]})") \
             from None
     return verdict
 
@@ -252,8 +252,8 @@ def door_again(connector, resource_id: str, verdict: dict) -> str:
     except Exception as exc:
         return f"the door cannot be read again at the gesture ({str(exc)[:160]})"
     if again.kind != verdict.get("kind"):
-        return (f"the door read again at the gesture gives « {again.kind} » (case {again.case}), not the "
-                f"verdict's « {verdict.get('kind')} »: {again.reason[:300]}")
+        return (f"the door read again at the gesture gives '{again.kind}' (case {again.case}), not the "
+                f"verdict's '{verdict.get('kind')}': {again.reason[:300]}")
     return ""
 
 

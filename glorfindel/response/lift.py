@@ -162,7 +162,7 @@ def lift_verdict(facts: LiftFacts, *, lift_human: bool) -> Verdict:
         if facts.hold:
             why = f"a lift hold is set on this VM ({facts.hold.get('by') or '?'}, {facts.hold.get('at') or '?'})"
         else:
-            why = "this VM is marked « human lift after restore » (autonomy.lift_human)"
+            why = "this VM is marked 'human lift after restore' (autonomy.lift_human)"
         return Verdict(HOLD, 3, f"Human lift asked for this VM: {why}.", CARDS[3],
                        ("Lift into probation from the console or `glorfindel release` once the VM is judged.",
                         *said), disks)

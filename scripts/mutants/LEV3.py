@@ -149,8 +149,8 @@ MUTANTS += [
      "    except Exception as exc:\n        raise NotPrepared(",
      "    except Exception as exc:\n        return\n        raise NotPrepared("),
     ("M9325", "the watch's lift goes on when its probation can't be written (LEV3, review 1)", PRE,
-     '    except Exception as exc:\n        raise LiftHeld(f"Levée retenue : la probation',
-     '    except Exception as exc:\n        return\n        raise LiftHeld(f"Levée retenue : la probation'),
+     '    except Exception as exc:\n        raise LiftHeld(f"Lift held: the probation',
+     '    except Exception as exc:\n        return\n        raise LiftHeld(f"Lift held: the probation'),
     ("M9326", "an isolation's moment that can't be read taken for the epoch: « no restore since », no "
      "probation (LEV3, review 1)", HUMAN, '    since = _epoch(iso.get("isolated_at"))\n',
      '    since = _epoch(iso.get("isolated_at")) or 0.0\n'),
