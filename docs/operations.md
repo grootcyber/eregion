@@ -1068,7 +1068,8 @@ services de Glorfindel, trois principaux, chacun avec ce que son code appelle vr
     la VM, et un principal qui tient `deallocate` ou le restore du coffre y reçoit une ligne
     `identity_beyond_response` (information, jamais une retenue) ; la watch le journalise une
     fois.
-- **L'exécuteur de restore** (FS1g) : un quatrième service, sa paire `EREGION_RESTORE_AZURE_CLIENT_*`,
+- **L'exécuteur de restore** (FS1g) : un quatrième service, son id et son certificat
+  (`EREGION_RESTORE_AZURE_CLIENT_ID`, `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH`),
   destiné à être seul à tenir Restore, Restore Neutralize et Restore Staging ; ses rôles sont
   déclarés dans le Terraform d'Imladris, désactivés par défaut, et il refuse chaque demande jusqu'à TOT1 (« L'exécuteur de
   restore », plus bas).
@@ -2711,7 +2712,24 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   (CERT3, #1557, décision de Jonathan du 03/12) : un secret posé seul est refusé, le refus nomme le
   certificat attendu sans recopier la valeur du secret ; posé à côté du certificat, il n'est pas lu (le
   compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
-  `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3) : la clé tirée sur l'hôte et sa partie publique posée par Terraform (`restore_executor_certificate`), pas à pas dans `infra/glorfindel-host/README.md` (« L'application de l'exécuteur de restore », étapes 3 à 5) ; puis `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` dans `host.env`, `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré, et le secret supprimé de l'application s'il en avait un, posé à la main (Terraform n'en crée jamais). ;
+  `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3), avant de monter de version, dans cet ordre :
+  1. la clé tirée sur l'hôte, privée par construction (le répertoire en 0700, le PEM écrit sous
+     `umask 077` dans un fichier neuf puis renommé, son mode vérifié), et sa partie publique posée par
+     Terraform (`restore_executor_certificate`) : pas à pas dans `infra/glorfindel-host/README.md`
+     (« L'application de l'exécuteur de restore », étapes 3 à 5). Un principal géré
+     à la main, hors de ce Terraform, reçoit la partie publique (`cert.pem`) sur son application
+     existante : le même client ID, les mêmes droits ;
+  2. `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` dans `host.env`, `EREGION_RESTORE_AZURE_CLIENT_SECRET`
+     retiré ;
+  3. le service recréé (`make restore-executor-start`), et son démarrage vérifié avec le certificat :
+     `docker compose logs restore` dit `restore executor: runs/console/restore, …`, aucune ligne
+     `✗ restore executor` ;
+  4. alors seulement, l'ancien secret révoqué sur l'application (Terraform n'en crée jamais).
+
+  Ce que dit le journal d'une montée sans certificat : sous le compose, un
+  `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté dans `host.env` n'est plus transmis au conteneur ; le refus
+  nomme le certificat manquant, **sans** la fin « AZURE_CLIENT_SECRET is set, and no longer accepted »,
+  qui ne paraît que si la variable atteint le processus (un lancement hors du compose) ;
 - quand `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` est **présente, même vide** (CERT2,
   #1531) : le SDK demanderait son jeton à un service régional (azure-identity lit la première en
   construisant le credential, MSAL la seconde au premier jeton), ou échouerait plus tard sur la valeur

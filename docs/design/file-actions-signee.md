@@ -1079,7 +1079,9 @@ unique de l'opérateur manque (`docs/design/banc-autonome.md`, §4.2). La CLI ga
 - **Il refuse de démarrer** sans `EREGION_RESTORE_QUEUE=1`, sans sa paire entière
   (`EREGION_RESTORE_AZURE_CLIENT_ID`, un tenant et son certificat,
   `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` — jamais un secret client : CERT3, #1557, décision de
-  Jonathan du 03/12 ; un secret posé seul est refusé, nommé, sa valeur jamais dite), et quand le
+  Jonathan du 03/12 ; un secret posé seul est refusé, nommé, sa valeur jamais dite — sous le compose, qui
+  ne le transmet plus, le refus nomme le certificat manquant ; la montée, le certificat vérifié avant de
+  révoquer le secret : `docs/operations.md`, « L'exécuteur de restore »), et quand le
   point de jeton de la VM (IMDS, `169.254.169.254`) répond à son conteneur ; un seul par HOME.
 - **Ce que dit la carte** : les reçus et le statut de l'exécuteur (`runs/restore/`, un écrivain à
   lui, signés de sa clé sous `eregion.restore-queue/1`). La console dépose, répond « restore

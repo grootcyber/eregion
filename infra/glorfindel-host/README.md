@@ -87,9 +87,20 @@ seul sur le banc, dans le mode de chaque VM.
        certificat vide), puis `make imladris-plan`, relu : l'application, son principal, Restore et Reader sur le
        groupe du banc, la neutralisation et le transit sous la clé `executor` — rien d'autre ;
     2. `make imladris-up`, sans YES ;
-    3. la clé tirée sur l'hôte, dans `~/.eregion/restore-executor/` (0600, au nom de l'opérateur ;
-       `openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" -keyout
-       key.pem -out cert.pem`, puis `cat key.pem cert.pem > restore.pem && rm key.pem`) ;
+    3. la clé tirée sur l'hôte, dans `~/.eregion/restore-executor/`, privée par construction (CERT3) :
+       le répertoire en 0700, chaque fichier créé sous `umask 077`, au nom de l'opérateur ; le PEM combiné
+       écrit dans un fichier neuf puis renommé — un remplacement compris, car l'umask ne corrige pas un
+       fichier qui existe déjà —, son mode vérifié :
+
+       ```sh
+       mkdir -p ~/.eregion/restore-executor && chmod 700 ~/.eregion/restore-executor
+       cd ~/.eregion/restore-executor && umask 077 && rm -f key.pem restore.pem.new
+       openssl req -x509 -newkey rsa:3072 -nodes -days 365 -subj "/CN=eregion-restore-executor" \
+         -keyout key.pem -out cert.pem
+       cat key.pem cert.pem > restore.pem.new && rm key.pem && mv restore.pem.new restore.pem
+       stat -c '%a %U %n' restore.pem    # 600, l'opérateur, restore.pem — sinon, ne pas aller plus loin
+       ```
+       (dans le shell de `make imladris-ssh` ; l'umask posé vaut pour ce shell seul) ;
     4. la partie publique ramenée sur le poste, jamais la clé : depuis le shell de `make imladris-ssh`
        (la clé d'hôte épinglée), `cat ~/.eregion/restore-executor/cert.pem`, le texte recopié tel quel
        (de `-----BEGIN CERTIFICATE-----` à `-----END CERTIFICATE-----`) dans
