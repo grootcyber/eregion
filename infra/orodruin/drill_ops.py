@@ -95,7 +95,7 @@ class AzFailed(RuntimeError):
 
     def __init__(self, message: str, stderr: str):
         super().__init__(message)
-        self.azure_code, self.http_reason = az_fields(stderr)
+        self.azure_code, self.http_reason, self.head_code = az_fields(stderr)
 
 
 def az(args: list[str]) -> str:
@@ -121,7 +121,7 @@ def read_autostart(logic_id: str, run: Callable = az) -> dict | None:
     try:
         out = run(["rest", "--method", "get", "--url", f"{ARM}{logic_id}?api-version={LOGIC_API}", "-o", "json"])
     except RuntimeError as e:
-        # A 404 by the error's bounded fields alone (its Azure code, `az rest`'s HTTP reason: KIL2 r1) —
+        # A 404 by the error's form alone (`az rest`'s HTTP reason, else a typed prefix code: KIL2 r2) —
         # the kill's `az` copies no text, and a text is never read for « absent ».
         if not_found(e):
             return None
@@ -337,7 +337,16 @@ def kill_steps(logic_id: str, *, channel: str, run: Callable = az, credential=No
             said["disable_start"] = "no scheduled start"
             say("drill: no scheduled start (DRL1c not applied, or gone)")
             return
-        set_autostart(logic_id, False, run)
+        try:
+            set_autostart(logic_id, False, run)
+        except RuntimeError as e:
+            # Gone between the read and the POST (KIL2 r2): a 404 by the same bounded fields is « no
+            # scheduled start »; anything else (a 403…) stays a failure of the step.
+            if not not_found(e):
+                raise
+            said["disable_start"] = "no scheduled start"
+            say("drill: no scheduled start (DRL1c not applied, or gone)")
+            return
         said["disable_start"] = "scheduled start disabled"
         say("drill: scheduled start disabled")
 

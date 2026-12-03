@@ -541,7 +541,7 @@ def test_a_closed_stdout_holds_no_az_of_the_stratus_revocation(kill_script):
     def az(args):
         calls.append(args)
         if args[:3] == ["role", "assignment", "list"]:
-            return json.dumps(["/a/1"] if len(calls) == 1 else [])
+            return json.dumps([STRATUS_ID] if len(calls) == 1 else [])
         return ""
     kill_script.stratus_revoke_step("oid-s", "sub-stratus-0003", run=az, say=_closed)()
     assert [c[:3] for c in calls] == [["role", "assignment", "list"], ["role", "assignment", "delete"],
@@ -576,3 +576,141 @@ def test_a_plain_windows_fields_are_said_as_they_are(kill_script):
     lines = kill_script._in_flight(_window("run-g", injector="gothmog"), NOW)
     assert lines[0].startswith("run-g (gothmog, T1136.001 create-local-account): detections on "
                                "vm-celebrimbor-gondolin are still labelled exercise until")
+
+
+# ── KIL2 r2: « absent » decided by the error's form, never by a text of the answer (M9449–M9452) ──
+
+# A 403 whose message writes « (ResourceNotFound) » — a resource group named so by the operator, which the
+# scope of a 403 copies: its outer code is AuthorizationFailed, its reason Forbidden; never « absent ».
+REST_403_SAYS_NOT_FOUND = (
+    'ERROR: Forbidden({"error":{"code":"AuthorizationFailed","message":"The client with object id '
+    f"'{OBJECT_ID}' has no authorization over scope '/subscriptions/{FOREIGN_SUB}/resourceGroups/"
+    "rg(ResourceNotFound)/providers/Microsoft.Logic/workflows/la'\"}}})")
+# A code nested under an outer code not known: not the error's own, never read.
+REST_403_NESTED = ('ERROR: Forbidden({"error":{"code":"Request_Unknown","details":[{"code":"ResourceNotFound",'
+                   f'"message":"{SECRET}"}}]}}}})')
+REST_404_NESTED = REST_403_NESTED.replace("ERROR: Forbidden(", "ERROR: Not Found(")
+# The drill's resource group deleted: a real 404 whose code is not ResourceNotFound.
+REST_404_GROUP = ('ERROR: Not Found({"error":{"code":"ResourceGroupNotFound","message":"Resource group '
+                  "'rg-other' could not be found.\"}})")
+# A typed command's form: the code of its prefix, no HTTP reason.
+TYPED_404 = ("ERROR: (ResourceNotFound) The Resource 'Microsoft.Logic/workflows/la-x' under resource group "
+             "'rg-other' was not found.\nCode: ResourceNotFound\nMessage: The Resource was not found.")
+TYPED_403 = (f"ERROR: (AuthorizationFailed) The client '{OBJECT_ID}' has no authorization over scope "
+             "'/resourceGroups/rg(ResourceNotFound)'\nCode: AuthorizationFailed")
+
+
+@pytest.mark.parametrize("stderr, said, absent", [
+    (REST_403_SAYS_NOT_FOUND, "az rest --method get … exit 1: (AuthorizationFailed)", False),
+    (REST_403_NESTED, "az rest --method get … exit 1: HTTP Forbidden, no Azure error code recognised", False),
+    (REST_404_NESTED, "az rest --method get … exit 1: HTTP Not Found, no Azure error code recognised", True),
+    (REST_404_GROUP, "az rest --method get … exit 1: (ResourceGroupNotFound)", True),
+    (TYPED_404, "az rest --method get … exit 1: (ResourceNotFound)", True),
+    (TYPED_403, None, False),   # its printed code: the last « (Code) », a known limit (r2, 5); never absent
+])
+def test_absent_is_decided_by_the_errors_form_never_by_its_message(tmp_path, monkeypatch, stderr, said, absent):
+    _rest_error(tmp_path, monkeypatch, stderr)
+    with pytest.raises(kill_bounds.AzError) as raised:
+        kill_bounds.az(["rest", "--method", "get", "--url", "https://x"])
+    assert said is None or str(raised.value) == said
+    assert kill_bounds.not_found(raised.value) is absent
+    assert _leaks(str(raised.value)) == []
+
+
+def test_a_403_that_writes_not_found_is_a_failure_of_the_drills_step(kill_script, tmp_path, monkeypatch):
+    """The reproduction of the review (r2): the kill said « no scheduled start » and left the start on."""
+    _rest_error(tmp_path, monkeypatch, REST_403_SAYS_NOT_FOUND)
+    said = {}
+    steps = kill_script.drill_ops.kill_steps(LOGIC, channel=CHANNEL, run=kill_bounds.az, say=lambda line: None,
+                                             said=said)
+    with pytest.raises(kill_bounds.AzError):
+        steps["disable_start"]()
+    assert said == {}
+
+
+def test_a_drill_resource_group_gone_is_no_scheduled_start(kill_script, tmp_path, monkeypatch):
+    """Only the HTTP reason says it: the branch of not_found that reads it, alone (M9450)."""
+    _rest_error(tmp_path, monkeypatch, REST_404_GROUP)
+    assert kill_script.drill_ops.read_autostart(LOGIC, kill_bounds.az) is None
+
+
+def test_a_typed_commands_not_found_is_read_by_its_prefix(kill_script, tmp_path, monkeypatch):
+    """Only the code of the prefix says it, no HTTP reason: the typed branch of not_found, alone (M9451)."""
+    _rest_error(tmp_path, monkeypatch, TYPED_404)
+    assert kill_script.drill_ops.read_autostart(LOGIC, kill_bounds.az) is None
+    _rest_error(tmp_path, monkeypatch, TYPED_403)
+    with pytest.raises(kill_bounds.AzError):
+        kill_script.drill_ops.read_autostart(LOGIC, kill_bounds.az)
+
+
+# ── KIL2 r2: the Logic App gone between the read and the POST /disable (M9452) ───────────
+
+def _read_then_post(tmp_path, monkeypatch, stderr: str):
+    """The GET reads the Logic App; the POST /disable fails with ``stderr``."""
+    (tmp_path / "rest.txt").write_text(stderr + "\n")
+    _fake_az(tmp_path, monkeypatch, 'case "$*" in\n'
+             '  *"--method get"*) echo \'{"properties": {"state": "Enabled"}}\' ;;\n'
+             '  *) cat "$(dirname "$0")/rest.txt" >&2; exit 1 ;;\nesac')
+
+
+def test_a_drill_start_gone_before_its_disable_is_no_scheduled_start(kill_script, tmp_path, monkeypatch):
+    _read_then_post(tmp_path, monkeypatch, REST_404)
+    lines, said = [], {}
+    kill_script.drill_ops.kill_steps(LOGIC, channel=CHANNEL, run=kill_bounds.az, say=lines.append,
+                                     said=said)["disable_start"]()
+    assert said == {"disable_start": "no scheduled start"}
+    assert lines == ["drill: no scheduled start (DRL1c not applied, or gone)"]
+
+
+def test_a_drill_start_refused_its_disable_is_a_failure(kill_script, tmp_path, monkeypatch):
+    _read_then_post(tmp_path, monkeypatch, REST_403)
+    said = {}
+    with pytest.raises(kill_bounds.AzError):
+        kill_script.drill_ops.kill_steps(LOGIC, channel=CHANNEL, run=kill_bounds.az, say=lambda line: None,
+                                         said=said)["disable_start"]()
+    assert said == {}
+
+
+# ── KIL2 r2: a role assignment id validated before `--ids` — never an option, never copied (M9453) ──
+
+STRATUS_ID = ("/subscriptions/sub-stratus-0003/providers/Microsoft.Authorization/roleAssignments/"
+              "0a1b2c3d-0000-4000-8000-000000000001")
+BAD_IDS = ["--debug", f"--query={SECRET}", f"/x/{OBJECT_ID} y", 7]
+
+
+def test_an_assignment_id_that_is_not_one_is_never_passed_nor_printed(kill_script):
+    az = FakeAz()
+    good = list(az.assignments[CONTRACT])
+    az.assignments[CONTRACT] = [good[0], *BAD_IDS, good[1]]
+    failures, inflight, said = _kill(kill_script, az)
+    deletes = [c for c in az.calls if c[:3] == ["role", "assignment", "delete"]]
+    assert deletes and all(c[c.index("--ids") + 1:] == good for c in deletes)
+    assert any("4 role assignment(s) listed by an id that is not one (rank 2, 3, 4, 5 of the listing)" in f
+               for f in failures)
+    assert "az role assignment delete --subscription <subscription> --ids <2 id(s)>" in said
+    printed = "\n".join([*failures, *inflight, *said])
+    assert "--debug" not in printed and "--query=" not in printed and _leaks(printed) == []
+
+
+def test_a_stratus_assignment_id_that_is_not_one_is_never_passed_nor_printed(kill_script):
+    calls, said = [], []
+
+    def az(args):
+        calls.append(args)
+        if args[:3] == ["role", "assignment", "list"]:
+            return json.dumps([STRATUS_ID, *BAD_IDS])
+        return ""
+    with pytest.raises(RuntimeError) as raised:
+        kill_script.stratus_revoke_step("oid-s", "sub-stratus-0003", run=az, say=said.append)()
+    assert "rank 2, 3, 4, 5 of the listing" in str(raised.value)
+    assert [c[c.index("--ids") + 1:] for c in calls if c[:3] == ["role", "assignment", "delete"]] == [[STRATUS_ID]]
+    printed = "\n".join([str(raised.value), *said])
+    assert "--debug" not in printed and "--query=" not in printed and _leaks(printed) == []
+
+
+@pytest.mark.parametrize("listing", [{"value": []}, "--debug"])
+def test_a_role_assignment_listing_that_is_not_a_list_is_not_read(kill_script, listing):
+    def az(args):
+        return json.dumps(listing) if args[:3] == ["role", "assignment", "list"] else ""
+    with pytest.raises(kill_bounds.Unread):
+        kill_script.stratus_revoke_step("oid-s", "sub-stratus-0003", run=az, say=lambda line: None)()

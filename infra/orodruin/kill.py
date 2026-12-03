@@ -68,8 +68,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 import kill_bounds  # noqa: E402,F401 — what the kill prints, bounded; its az, timed (KIL2), beside this file
-from kill_bounds import (MAX_PAGES, Refused, Unread, az, cause, page_key, quiet, shown, status,  # noqa: E402,F401
-                         status_shown, trace, window_shown)
+from kill_bounds import (MAX_PAGES, Refused, Unread, assignment_ids, az, cause, page_key, quiet,  # noqa: E402,F401
+                         refused_ids, shown, status, status_shown, trace, window_shown)
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
 from eregion_core.next_link import next_link  # noqa: E402
@@ -162,18 +162,20 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
     def revoke() -> None:
         if not subs:
             raise RuntimeError("no subscription to check (the contract's is unknown): nothing proven")
-        found = 0
+        found, refused = 0, []
         for sub in subs:
-            ids = listed(sub)
-            found += len(ids)
+            ids, bad = assignment_ids(listed(sub))      # KIL2 r2: an id validated before `--ids`
+            found, refused = found + len(ids) + len(bad), refused + bad
             if ids:
                 call(["role", "assignment", "delete", "--subscription", sub, "--ids", *ids])
+        if refused:
+            raise RuntimeError(refused_ids(refused))
         if dry_run:
             return
         # Read again: "nothing left" comes from a listing of these subscriptions, never assumed.
-        left = [i for sub in subs for i in listed(sub)]
+        left = sum(len(ids) + len(bad) for ids, bad in (assignment_ids(listed(sub)) for sub in subs))
         if left:
-            raise RuntimeError(f"{len(left)} role assignment(s) still listed after the deletion")
+            raise RuntimeError(f"{left} role assignment(s) still listed after the deletion")
         if not found:
             # Nothing was there: true only if the principal is the VM's own identity.
             own = call(["vm", "show", "--ids", vm_id, "--query", "identity.principalId",
@@ -424,14 +426,16 @@ def stratus_revoke_step(oid: str, subscription: str, *, run=az, dry_run: bool = 
                                 "--query", "[].id", "-o", "json"]))
 
     def revoke_stratus() -> None:
-        ids = listed()
+        ids, refused = assignment_ids(listed())     # KIL2 r2: an id validated before `--ids`
         if ids:
             call(["role", "assignment", "delete", "--subscription", subscription, "--ids", *ids])
+        if refused:
+            raise RuntimeError(refused_ids(refused))
         if dry_run:
             return
         # Read again: the proof « nothing to revoke » comes from a listing, never assumed.
         left = listed()
-        if left:
+        if any(assignment_ids(left)):
             raise RuntimeError(f"{len(left)} role assignment(s) still listed for the Stratus "
                                "identity after the deletion")
         say("no role assignment left for the Stratus identity on the dedicated subscription")

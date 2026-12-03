@@ -9,8 +9,9 @@ an answer carries is never printed.
 
         what an answer gives                what the kill prints
         az's stderr                         its first words (the kill's own), its exit code, the Azure
-                                            error code it names when one of AZURE_CODES (« (Code) », or
-                                            `az rest`'s JSON « "code" »), the HTTP reason when one of
+                                            error code it names when one of AZURE_CODES (« (Code) » of a
+                                            typed command, the outer JSON « "code" » of `az rest`) —
+                                            failing one, `az rest`'s HTTP reason when one of
                                             HTTP_REASONS — never the text
         an exception of the kill's own      its reason, written in the kill (Unread, Refused, NotALink)
         any other exception                 its type alone (« its text not printed »)
@@ -19,14 +20,17 @@ an answer carries is never printed.
         an execution's status               the status when recognised (STATUSES), else « a state not
                                             recognised »
         a URL read or posted                rebuilt: the bench's path, the name shown, the page's number
-        role assignment ids                 their count, the arguments after them kept
+        role assignment ids                 their count, the arguments after them kept; an id not of
+                                            the ARM form (ASSIGNMENT_ID) never passed: its rank
         a window's fields (the channel)     its run_id, injector, targets as names (shown), its experiment
                                             as a short printable text (text_shown), else a placeholder
 
-Each `az` has a bounded time (AZ_TIMEOUT_S): one that does not answer is stopped — its process group —
-and raises AzTimeout, naming its step; the kill goes on to the next ones. A listing is read in at most
-MAX_PAGES pages: beyond, it is not read whole. A line the kill cannot write (stdout closed) never holds
-the next `az` (quiet).
+Each `az` the kill runs through `az()` has a bounded time (AZ_TIMEOUT_S): one that does not answer is
+stopped — its process group — and raises AzTimeout, naming its step; the kill goes on to the next ones.
+The `az` AzureCliCredential runs to read the channel has its own timeout, outside this. A ^C stops the
+running `az` and its group, then the kill itself: the remaining steps do not run (relaunch the kill).
+A listing is read in at most MAX_PAGES pages: beyond, it is not read whole. A line whose write raises
+(stdout closed) never holds the next `az` (quiet); a stdout that blocks (a full pipe) is not covered.
 """
 from __future__ import annotations
 
@@ -49,14 +53,17 @@ AZURE_CODES = frozenset({
     "ServiceUnavailable", "GatewayTimeout", "InvalidRequestContent", "InvalidParameter",
 })
 _CODE = re.compile(r"\(([A-Za-z][A-Za-z0-9]{1,63})\)")
-# `az rest` writes its error as « ERROR: Not Found({"error":{"code":"ResourceNotFound",…}}) » (KIL2 r1): the
-# code in the JSON, the HTTP reason before it — each kept only when recognised, never the text around them.
-_JSON_CODE = re.compile(r'"code"\s*:\s*"([A-Za-z][A-Za-z0-9]{1,63})"')
+# The first line az writes for its error (KIL2 r1, r2): its form decides what is read in it, never its text.
+#   `az rest`       « ERROR: Not Found({"error":{"code":"ResourceNotFound",…}}) »: the HTTP reason, then the
+#                   body — its outer « "code" », decoded as JSON, never one written in its message;
+#   a typed command « ERROR: (ResourceNotFound) The Resource … »: the code of its prefix.
+_ERROR_LINE = re.compile(r"^ERROR: ", re.MULTILINE)
+_REST_HEAD = re.compile(r"([A-Za-z ]{2,40})\(")
+_TYPED_HEAD = re.compile(r"\(([A-Za-z][A-Za-z0-9]{1,63})\)")
 HTTP_REASONS = frozenset({
     "Bad Request", "Unauthorized", "Forbidden", "Not Found", "Conflict", "Precondition Failed", "Too Many Requests",
     "Internal Server Error", "Bad Gateway", "Service Unavailable", "Gateway Timeout"})
-_HTTP = re.compile(r"(?:^|\n)ERROR: ([A-Za-z ]{2,40})\(")
-# What says « not there » (a Logic App of the drill gone): its Azure code, or a 404 of `az rest`.
+# What says « not there » (a Logic App of the drill gone): a 404 of `az rest`, or a typed command's prefix code.
 NOT_FOUND_CODES = frozenset({"ResourceNotFound"})
 _WORD = re.compile(r"[a-z-]{1,30}")
 # A chaos execution's statuses, as the kill says them (lower case → as written).
@@ -85,7 +92,7 @@ class AzError(RuntimeError):
     def __init__(self, args: list, exit_code, stderr: str = ""):
         self.verb = " ".join(w for w in list(args)[:3] if isinstance(w, str) and _WORD.fullmatch(w))
         self.exit_code = exit_code if isinstance(exit_code, int) else None
-        self.azure_code, self.http_reason = az_fields(stderr)
+        self.azure_code, self.http_reason, self.head_code = az_fields(stderr)
         super().__init__(self._said())
 
     def _said(self) -> str:
@@ -95,28 +102,75 @@ class AzError(RuntimeError):
         return f"az {self.verb} … exit {self.exit_code}: {http}no Azure error code recognised"
 
 
-def az_fields(stderr) -> tuple[str | None, str | None]:
-    """(the Azure error code, the HTTP reason) an `az`'s stderr names, each only when recognised (AZURE_CODES,
-    HTTP_REASONS), else None: a typed command's « (Code) » — the last one —, else `az rest`'s JSON « "code" »
-    — the first one, the error's own; the reason `az rest` writes before its body. Nothing else is kept."""
+def az_fields(stderr) -> tuple[str | None, str | None, str | None]:
+    """(the Azure error code printed, the HTTP reason, the code of a typed command's prefix) of an `az`'s
+    stderr, each only when recognised (AZURE_CODES, HTTP_REASONS), else None (KIL2 r1, r2). The first
+    « ERROR: » line gives the form: `az rest` (« ERROR: <reason>(<body>) »): its reason, and the outer
+    « "code" » of its body decoded as JSON — never a « (Code) » nor a nested code written in its message;
+    a typed command (« ERROR: (Code) … »): the code of its prefix, and for printing its last « (Code) ».
+    Nothing else is kept."""
     text = stderr if isinstance(stderr, str) else ""
+    first = _ERROR_LINE.search(text)
+    rest = _REST_HEAD.match(text, first.end()) if first else None
+    if rest:
+        code = _outer_code(text[rest.end():])
+        reason = rest.group(1) if rest.group(1) in HTTP_REASONS else None
+        return code, reason, None
     codes = [c for c in _CODE.findall(text) if c in AZURE_CODES]
-    if codes:
-        code = codes[-1]
-    else:
-        code = next((c for c in _JSON_CODE.findall(text) if c in AZURE_CODES), None)
-    reason = next((r for r in _HTTP.findall(text) if r in HTTP_REASONS), None)
-    return code, reason
+    head = _TYPED_HEAD.match(text, first.end()) if first else None
+    return (codes[-1] if codes else None), None, (head.group(1) if head and head.group(1) in AZURE_CODES else None)
+
+
+def _outer_code(body: str) -> str | None:
+    """The outer « "code" » of an `az rest` error's body (``{"error": {"code": …}}``, or ``{"code": …}``),
+    decoded as JSON — None when it does not decode, or names no code of AZURE_CODES."""
+    try:
+        doc, _ = json.JSONDecoder().raw_decode(body.lstrip())
+    except ValueError:
+        return None
+    error = doc.get("error", doc) if isinstance(doc, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
+    return code if isinstance(code, str) and code in AZURE_CODES else None
 
 
 def not_found(e) -> bool:
-    """Whether ``e`` says « not there », by its bounded fields alone (az_fields): never by reading its text."""
-    return getattr(e, "azure_code", None) in NOT_FOUND_CODES or getattr(e, "http_reason", None) == "Not Found"
+    """Whether ``e`` says « not there », by its bounded fields alone (az_fields), never by its text: an
+    `az rest` error by its HTTP reason alone (a 403 is never absent, whatever code it carries); a typed
+    command's by the code of its prefix."""
+    reason = getattr(e, "http_reason", None)
+    if reason is not None:
+        return reason == "Not Found"
+    return getattr(e, "head_code", None) in NOT_FOUND_CODES
+
+
+# A role assignment's id, as ARM gives it: a path from the root, ending in a role assignment's name — never
+# an option (« --… ») nor a text, before it is passed to `--ids` (KIL2 r2).
+ASSIGNMENT_ID = re.compile(r"/[A-Za-z0-9/._()+:@-]{1,1000}/providers/Microsoft\.Authorization"
+                           r"/roleAssignments/[A-Za-z0-9-]{1,64}", re.IGNORECASE)
+
+
+def assignment_ids(listing) -> tuple[list[str], list[int]]:
+    """The ids of a role assignment listing, each validated (ASSIGNMENT_ID) before a command is built with
+    them; the ranks (from 1) of those refused, counted and never copied. Not a list: Unread."""
+    if not isinstance(listing, list):
+        raise Unread("the role assignment listing is not a list: nothing proven")
+    ids, refused = [], []
+    for n, i in enumerate(listing, 1):
+        if isinstance(i, str) and ASSIGNMENT_ID.fullmatch(i):
+            ids.append(i)
+        else:
+            refused.append(n)
+    return ids, refused
+
+
+def refused_ids(ranks: list[int]) -> str:
+    return (f"{len(ranks)} role assignment(s) listed by an id that is not one (rank {', '.join(map(str, ranks))} "
+            "of the listing): not deleted, nothing proven")
 
 
 def quiet(say):
-    """``say`` whose failure (stdout closed, a broken pipe) holds nothing (KIL2 r1): a line not written never
-    keeps the next `az` of the kill from being sent."""
+    """``say`` whose failure (stdout closed, a broken pipe) holds nothing (KIL2 r1): a line whose write raises
+    never keeps the next `az` of the kill from being sent. A write that blocks (a full pipe) is not covered."""
     def said(line) -> None:
         try:
             say(line)

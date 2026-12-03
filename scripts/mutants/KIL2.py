@@ -16,7 +16,14 @@ After the review (KIL2 r1): M9442 an `az rest` error's code not read — azure-c
 an AuthorizationFailed said as no code; M9443 the drill's scheduled start gone read as a failure — the kill
 INCOMPLETE where it is « no scheduled start »; M9444 a window's fields printed as the channel gives them —
 escapes and false lines printed; M9445 a line not written holding the next `az` — the deallocation never
-sent. Measured by tests/unit/test_orodruin_kill_bounds.py."""
+sent.
+
+After the second review (KIL2 r2): M9449 an `az rest` error's code read in its message — a 403 that
+writes « (ResourceNotFound) » said so; M9450 not_found without its HTTP branch — a resource group gone a
+failure; M9451 not_found without its typed branch — a typed ResourceNotFound a failure; M9452 the POST
+/disable's 404 a failure — the kill INCOMPLETE on a Logic App gone since its read; M9453 a role assignment
+id unchecked — an option of the answer passed to `--ids` and printed. Measured by
+tests/unit/test_orodruin_kill_bounds.py."""
 KILL = "infra/orodruin/kill.py"
 BOUNDS = "infra/orodruin/kill_bounds.py"
 _T = "tests/unit/test_orodruin_kill_bounds.py"
@@ -61,7 +68,7 @@ MUTANTS = [
      "    return f\"{type(e).__name__}: {e}\"\n"),
     ("M9442", "orodruin-kill reads no `az rest` error's code: an AuthorizationFailed said as no code (KIL2 r1)",
      BOUNDS,
-     "        code = next((c for c in _JSON_CODE.findall(text) if c in AZURE_CODES), None)\n",
+     "        code = _outer_code(text[rest.end():])\n",
      "        code = None\n"),
     ("M9443", "the drill's scheduled start gone (a 404 of `az rest`) is a failure of the kill: INCOMPLETE "
      "(KIL2 r1)", "infra/orodruin/drill_ops.py",
@@ -76,6 +83,26 @@ MUTANTS = [
      KILL,
      "    run, say = run or az, quiet(say)     # KIL2 r1: a line not written never holds the next `az`\n",
      "    run = run or az\n"),
+    ("M9449", "orodruin-kill reads an `az rest` error's code in its message: a 403 that writes « (ResourceNotFound) » "
+     "said ResourceNotFound (KIL2 r2)", BOUNDS,
+     "        code = _outer_code(text[rest.end():])\n",
+     "        code = next((c for c in _CODE.findall(text) if c in AZURE_CODES), None)\n"),
+    ("M9450", "not_found reads no HTTP reason: the drill's resource group gone (a 404 of `az rest`) is a failure "
+     "of the kill (KIL2 r2)", BOUNDS,
+     "    if reason is not None:\n        return reason == \"Not Found\"\n",
+     "    if False:\n        return reason == \"Not Found\"\n"),
+    ("M9451", "not_found reads no typed command's prefix: its ResourceNotFound is a failure of the kill (KIL2 r2)",
+     BOUNDS,
+     "    return getattr(e, \"head_code\", None) in NOT_FOUND_CODES\n",
+     "    return False\n"),
+    ("M9452", "the drill's Logic App gone between its read and the POST /disable: the kill INCOMPLETE (KIL2 r2)",
+     "infra/orodruin/drill_ops.py",
+     "            if not not_found(e):\n",
+     "            if True:\n"),
+    ("M9453", "orodruin-kill passes a role assignment's id to `--ids` unchecked: an option of the answer passed "
+     "and printed (KIL2 r2)", BOUNDS,
+     "        if isinstance(i, str) and ASSIGNMENT_ID.fullmatch(i):\n",
+     "        if isinstance(i, str):\n"),
 ]
 TESTS = {
     "M9424": f"{_T} -k fragment",
@@ -92,4 +119,9 @@ TESTS = {
     "M9443": f"{_T} -k drill_start_gone",
     "M9444": f"{_T} -k hostile_windows",
     "M9445": f"{_T} -k closed_stdout_holds_no_az_of_the_kill",
+    "M9449": f"{_T} -k decided_by_the_errors_form",
+    "M9450": f"{_T} -k resource_group_gone",
+    "M9451": f"{_T} -k typed_commands_not_found",
+    "M9452": f"{_T} -k gone_before_its_disable",
+    "M9453": f"{_T} -k assignment_id_that_is_not_one",
 }
