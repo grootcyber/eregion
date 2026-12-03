@@ -27,6 +27,8 @@ ASSIGNMENTS = [
     f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/providers/Microsoft.Authorization/roleAssignments/a1",
     f"/subscriptions/{CONTRACT}/providers/Microsoft.Authorization/roleAssignments/a2",
 ]
+BENCH_EXPERIMENTS = (f"https://management.azure.com/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor"
+                     "/providers/Microsoft.Chaos/experiments")
 CHANNEL = "https://storodruin.blob.core.windows.net/exercises"
 CRED = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="tok"))
 # The real clock, not a fixed date: the exercise windows are purged PURGE_AFTER_S after their last
@@ -79,6 +81,10 @@ class FakeAz:
             if f"/subscriptions/{CONTRACT}/resourceGroups/rg-celebrimbor/" not in path:
                 return json.dumps({"value": []})
             return json.dumps({"value": [_experiment(n) for n in self.experiments]})
+        # KIL1: the whole destination, never its last name alone — an experiment of another scope that
+        # bears a bench experiment's name is not that experiment (case ignored, as ARM ignores it).
+        if "/experiments/" in path and not path.lower().startswith(BENCH_EXPERIMENTS.lower() + "/"):
+            raise AssertionError(f"az call outside the bench's experiments: {args}")
         name = path.split("/experiments/")[1].split("/")[0] if "/experiments/" in path else ""
         if args[:3] == ["rest", "--method", "get"] and path.endswith("/executions"):
             return json.dumps({"value": [{"properties": {"status": s}} for s in self.experiments[name]]})

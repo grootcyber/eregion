@@ -9,7 +9,13 @@ order eregion_core.orodruin.kill runs them:
           left" is said only from a listing of that subscription, read again after the
           deletion.
   cancel  cancel every chaos experiment still running on the bench: it acts with its own
-          identity, so revoking Orodruin's does not stop it.
+          identity, so revoking Orodruin's does not stop it. Each experiment apart (KIL1): an
+          error on one — an `az` in error, a next page outside ARM, no id — is noted, never
+          raised before the last; one whose executions are not read whole has its cancel
+          requested all the same. Only the bench's experiments are called (the subscription
+          and group listed); a listing is read whole or said not; a cancel accepted is
+          « requested » until its executions, read again, have ended. Then the step fails
+          naming each one not cut, and why.
   stop    deallocate the VM, without waiting.
   close   close the exercise windows still open in the channel (B2), so the hosted watch
           stops labelling what their targets do as an exercise. The operator writes them
@@ -63,11 +69,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
-from eregion_core.next_link import NotALink, next_link  # noqa: E402
+from eregion_core.next_link import next_link  # noqa: E402
 from eregion_core.orodruin import DEFAULT_BENCH_RG, kill  # noqa: E402
 from gothmog.engines.chaos_studio import ARM, CHAOS_API, experiment_targets, is_terminal  # noqa: E402
 
 _SUBSCRIPTION = re.compile(r"^/subscriptions/([^/]+)/", re.IGNORECASE)
+# One of the bench's chaos experiments, exactly (KIL1): its subscription and group compared to the scope listed.
+_CHAOS_EXPERIMENT = re.compile(r"/subscriptions/(?P<sub>[^/]+)/resourceGroups/(?P<rg>[^/]+)"
+                               r"/providers/Microsoft\.Chaos/experiments/[^/]+", re.IGNORECASE)
 
 
 def az(args: list[str]) -> str:
@@ -105,6 +114,13 @@ def _lapsed(window: dict, at: datetime) -> bool:
     except ValueError:
         return False  # unreadable: closed anyway
     return (expires if expires.tzinfo else expires.replace(tzinfo=timezone.utc)) <= at
+
+
+def _cause(e: Exception, subs: list[str]) -> str:
+    """Why one experiment was not cut, in one line: the error's kind and its first 300 characters. The
+    subscription redacted first, then cut (M124): cut first, a prefix of it would be left in clear where
+    redact looks for the whole one."""
+    return redact(f"{type(e).__name__}: {e}", subs)[:300]
 
 
 def _names(ids) -> str:
@@ -176,71 +192,130 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
 
     def pages(url: str):
         """The items of a listing, page after page, each page given as soon as it is read: what was read
-        is cut before the listing's end is judged (a kill cuts all it saw, then fails)."""
+        is cut before the listing's end is judged (a kill cuts all it saw, then fails). A page is an object
+        whose ``value`` is a list, even an empty one: anything else is the listing not read whole, never an
+        empty one; a next page is read in its listing's own collection only, and once (KIL1)."""
+        collection, read = url.split("?")[0].lower(), set()
         while url:
             # Azure Resource Manager only (SEC8): a next page elsewhere is refused, never followed.
             if not url.startswith(ARM + "/"):
                 raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
-            body = json.loads(call(["rest", "--method", "get", "--url", url, "-o", "json"]) or "{}")
-            yield from body.get("value") or []
+            if url.split("?")[0].lower() != collection:
+                raise RuntimeError("a listing's next page outside its collection: refused")
+            if url in read:
+                raise RuntimeError("a listing's next page already read (a cycle): not read whole")
+            read.add(url)
+            body = json.loads(call(["rest", "--method", "get", "--url", url, "-o", "json"]) or "null")
+            items = body.get("value") if isinstance(body, dict) else None
+            if not isinstance(items, list):
+                raise RuntimeError("a page that holds no list of items: not read whole")
+            yield from items
             url = next_link(body)       # PGN1: a malformed end raises, never « nothing left »
 
-    def running(experiment_id: str) -> tuple[list[dict], NotALink | None]:
-        """Its executions not ended, of those read; and, when they could not be read whole (PGN1), why."""
+    def running(experiment_id: str) -> tuple[list[dict], Exception | None]:
+        """Its executions not ended, of those read; and, when they could not be read whole, why — a
+        malformed end (PGN1), a next page outside ARM (SEC8), an `az` in error, a page that holds no list,
+        a next page elsewhere or already read (KIL1)."""
         out: list[dict] = []
         try:
             for e in pages(f"{ARM}{experiment_id}/executions?api-version={CHAOS_API}"):
                 if not is_terminal((e.get("properties") or {}).get("status")):
                     out.append(e)
-        except NotALink as exc:
+        except Exception as exc:        # KIL1: whatever left them unread, the experiment is still cut
             return out, exc
         return out, None
+
+    def bench_experiment(eid) -> str:
+        """``eid`` if it names one of the bench's chaos experiments — exactly
+        /subscriptions/<s>/resourceGroups/<g>/providers/Microsoft.Chaos/experiments/<name>, on the
+        subscription and the group listed (case ignored, as ARM ignores it) — else ValueError, whose reason
+        never copies it (KIL1): a read or a cancel goes to the bench's experiments, nowhere else."""
+        path = arm_relative(eid)        # SEC8: a path under ARM, refused by a fixed reason
+        m = _CHAOS_EXPERIMENT.fullmatch(path)
+        if m is None:
+            raise ValueError("an id that is not a chaos experiment's")
+        if (m["sub"].lower(), m["rg"].lower()) != (subs[0].lower(), bench_rg.lower()):
+            raise ValueError("an experiment outside the bench's subscription and group")
+        return path
+
+    def cut(experiment, name: str, problems: list[str]) -> bool:
+        """One experiment of the listing (KIL1): its cancel requested when an execution read has not ended,
+        or when its executions were not read whole — a circuit breaker cuts too much rather than too little,
+        and cancelling an experiment that has ended should start nothing (read, not measured on the bench).
+        Returns whether its cancel was requested. What keeps it from being proven cut is appended to
+        ``problems``, each with its cause; what raises is the last of them."""
+        eid = experiment.get("id") if isinstance(experiment, dict) else None
+        if not eid:
+            inflight.append(f"chaos {name}: no id in the listing — not touched; check it in the portal")
+            raise LookupError("no id in the listing")
+        try:
+            eid = bench_experiment(eid)
+        except ValueError as e:
+            inflight.append(f"chaos {name}: {e} — not touched; check it in the portal")
+            raise
+        live, unread = running(eid)
+        if unread is not None:
+            # Cut all the same, say it, and fail the step once every experiment is seen (PGN1, KIL1).
+            inflight.append(f"chaos {name}: executions not read whole — check it in the portal")
+            problems.append(f"executions not read whole: {_cause(unread, subs)}")
+        if live or unread is not None:
+            call(["rest", "--method", "post", "--url", f"{ARM}{eid}/cancel?api-version={CHAOS_API}"])
+            requested_said(experiment, name, eid, problems)
+            return True
+        return False
+
+    def requested_said(experiment: dict, name: str, eid: str, problems: list[str]) -> None:
+        """What a cancel accepted leaves in flight. An accepted POST proves the request, not the stop
+        (KIL1): its executions are read again — « cancelled » only when they are read whole and every one
+        has ended, else « cancellation requested »; a read again that fails is one more problem."""
+        after, unread_after = running(eid)
+        if unread_after is not None:
+            problems.append(f"executions not read again after the cancel: {_cause(unread_after, subs)}")
+        try:
+            targets = [str(t) for t in experiment_targets(experiment)]
+        except Exception:
+            targets = []
+        state = "cancelled" if not after and unread_after is None else "cancellation requested"
+        inflight.append(f"chaos {name}: {state} — the fault may leave "
+                        f"{_names(targets) if targets else 'its targets'} down; "
+                        "`az vm start` it if the cancel did not bring it back")
+        said_down.update(t.rstrip("/").rsplit("/", 1)[-1] for t in targets)
+        for e in after:
+            status = (e.get("properties") or {}).get("status")
+            # Measured on the bench (26/10): Running right after the cancel, Cancelled
+            # about 50 s later, the VM restarted by Chaos Studio itself.
+            inflight.append(f"chaos {name}: execution still {status} right after the "
+                            "cancel (it usually ends within a minute)")
 
     def cancel() -> None:
         if not subs:
             raise RuntimeError("no subscription to check: the bench's experiments were not read")
+        # The scope listed: the contract's subscription — the VM's own when the contract gives none
+        # (subscriptions()) — and the bench's group; no experiment outside it is ever called (KIL1).
         url = (f"{ARM}/subscriptions/{subs[0]}/resourceGroups/{bench_rg}"
                f"/providers/Microsoft.Chaos/experiments?api-version={CHAOS_API}")
         if dry_run:
             call(["rest", "--method", "get", "--url", url])
             return
-        cancelled = 0
-        missed: NotALink | None = None      # an experiment whose executions were not read whole
-        for experiment in pages(url):
-            eid, name = experiment["id"], experiment.get("name") or "?"
-            try:
-                # An id read from a listing: a path under ARM, or not called (SEC8).
-                eid = arm_relative(eid)
-            except ValueError:
-                inflight.append(f"chaos {name}: its id is not a path under Azure Resource Manager — "
-                                "not touched; check it in the portal")
-                continue
-            live, unread = running(eid)
-            if unread is not None:
-                # Cut what was read, say it, and fail the step once every experiment is seen (PGN1).
-                missed = missed or unread
-                inflight.append(f"chaos {name}: executions not read whole — check it in the portal")
-            if not live:
-                continue
-            call(["rest", "--method", "post", "--url", f"{ARM}{eid}/cancel?api-version={CHAOS_API}"])
-            cancelled += 1
-            try:
-                targets = experiment_targets(experiment)
-            except ValueError:
-                targets = []
-            said_down.update(t.rstrip("/").rsplit("/", 1)[-1] for t in targets)
-            inflight.append(f"chaos {name}: cancelled — the fault may leave "
-                            f"{_names(targets) if targets else 'its targets'} down; "
-                            "`az vm start` it if the cancel did not bring it back")
-            for e in running(eid)[0]:
-                status = (e.get("properties") or {}).get("status")
-                # Measured on the bench (26/10): Running right after the cancel, Cancelled
-                # about 50 s later, the VM restarted by Chaos Studio itself.
-                inflight.append(f"chaos {name}: execution still {status} right after the "
-                                "cancel (it usually ends within a minute)")
-        if missed is not None:
-            raise missed
-        if not cancelled:
+        requested, seen = 0, 0
+        not_cut: list[str] = []     # KIL1: each experiment apart, its failure noted, raised after the loop
+        try:
+            for experiment in pages(url):
+                seen += 1
+                name = (experiment.get("name") if isinstance(experiment, dict) else None) \
+                    or f"#{seen} of the listing"
+                problems: list[str] = []
+                try:
+                    requested += cut(experiment, name, problems)
+                except Exception as e:
+                    problems.append(_cause(e, subs))
+                if problems:
+                    not_cut.append(f"{name} ({'; '.join(problems)})")
+        except Exception as e:      # the listing itself: what it gave is cut already
+            not_cut.insert(0, f"the bench's experiments not read whole ({_cause(e, subs)})")
+        if not_cut:
+            raise RuntimeError("chaos experiments not cut, or not proven cut: " + "; ".join(not_cut))
+        if not requested:
             say("no chaos experiment running on the bench")
 
     def stop() -> None:
@@ -373,7 +448,8 @@ def main(argv: list[str]) -> int:
               "assignments, the bench's experiments, the channel's windows)", file=sys.stderr)
         return 1
     print("[dry-run] nothing done" if args.dry_run else
-          "identity revoked, experiments cancelled, VM deallocating, windows closed")
+          "identity revoked, cancellation of the running chaos experiments requested (what is "
+          "confirmed is said above), VM deallocating, windows closed")
     if not args.dry_run:
         # After each step's own line: what they did, never a disabling that did not happen.
         print(drill_ops.summary(said))

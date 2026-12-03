@@ -297,6 +297,15 @@ en cours sur le banc, désalloue la VM et ferme les fenêtres d'exercice encore 
 dit ce qui reste en vol : Run Command déjà parti, nettoyage atomic à rejouer, VM qu'une panne
 peut laisser arrêtée. Il sort en 1 si une étape a échoué.
 - `DRY_RUN=1` montre les commandes.
+- Il tente l'annulation de **chaque** expérience valide qu'il a lue (KIL1) : celles du groupe du
+  banc dont une exécution lue est en cours, ou dont il n'a pas lu toutes les exécutions. Une
+  expérience hors du groupe listé, ou sans `id`, n'est jamais appelée. Un `az` en échec, une page
+  illisible, hors de sa collection ou déjà lue n'arrêtent jamais les suivantes. Un POST accepté se
+  dit « cancellation requested » ; « cancelled » seulement quand la relecture montre les exécutions
+  terminées. Puis l'étape échoue en nommant chaque expérience qu'il n'a pas pu couper, ou dont
+  les exécutions n'ont pu être lues en entier, avant ou après l'annulation, avec ses causes
+  (`docs/design/orodruin-contract.md`). Une annulation acceptée dont l'exécution tourne encore est
+  dite en vol, sans faire échouer l'étape : vérifier sur la console ou relancer le kill.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,
