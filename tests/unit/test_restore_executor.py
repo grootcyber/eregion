@@ -417,14 +417,17 @@ def _sentinels(monkeypatch):
 
 def test_a_secret_alone_no_longer_starts_the_executor_and_the_refusal_names_the_certificate(monkeypatch, capsys,
                                                                                             tmp_path):
-    """CERT3 (#1557), M9418, M9419: a client secret without a certificate — the executor refuses to start, and
+    """CERT3 (#1557), M9418, M9419, M9434: a client secret without a certificate — the executor refuses to start, and
     says the certificate it expects and that a secret is no longer accepted, never the secret's value. No
     credential built, no lock taken, no request: not at the start, not by its credential, not by `main`."""
     from glorfindel.providers.azure import connector as conn_mod
     built = _sentinels(monkeypatch)
+
+    def never_probed(*a, **k):                  # M9434: refused on its pair, before any connection tried
+        pytest.fail("the instance's metadata point probed before the pair was refused")
     alone = {**FULL, CERT: "", SECRET: "a-secret-value"}
     for env in (alone, {k: v for k, v in alone.items() if k != CERT}):
-        said = restore_executor.startup_refusal(env, lambda: False)
+        said = restore_executor.startup_refusal(env, never_probed)
         assert CERT in said and SECRET in said and "no longer accepted" in said, said
         assert "a-secret-value" not in said
         with pytest.raises(ValueError, match=CERT) as refused:
@@ -439,7 +442,7 @@ def test_a_secret_alone_no_longer_starts_the_executor_and_the_refusal_names_the_
     for name, value in alone.items():
         if value:
             monkeypatch.setenv(name, value)
-    monkeypatch.setattr(restore_executor, "imds_reachable", lambda *a, **k: False)
+    monkeypatch.setattr(restore_executor, "imds_reachable", never_probed)
     monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
     assert restore_executor.main([]) == 1
     err = capsys.readouterr().err
@@ -447,15 +450,17 @@ def test_a_secret_alone_no_longer_starts_the_executor_and_the_refusal_names_the_
 
 
 def test_a_certificate_and_a_secret_together_build_the_certificate_and_never_read_the_secret(monkeypatch):
-    """CERT3 (#1557), M9420: both set — the start accepted, the certificate alone built (its authority pinned,
-    CERT2), and the secret's name never even read to build it: a secret beside the certificate is ignored, never
-    a fallback nor a preference."""
+    """CERT3 (#1557), M9420, M9435: both set — the start accepted, the certificate alone built (its authority
+    pinned, CERT2), and the secret's name never even read, neither by the start nor to build: a secret beside the
+    certificate is ignored, never a fallback nor a preference."""
     from glorfindel.providers.azure import connector as conn_mod
     built = _sentinels(monkeypatch)
     for name in (REGIONAL_ENV, FORCE_ENV):
         monkeypatch.delenv(name, raising=False)
     both = {**FULL, SECRET: "a-secret-value"}
-    assert restore_executor.startup_refusal(both, lambda: False) == ""
+    started = _Read(both)
+    assert restore_executor.startup_refusal(started, lambda: False) == ""
+    assert SECRET not in started.read and CERT in started.read
     env = _Read({k: v for k, v in both.items() if k != rq.FLAG_ENV})
     cred = conn_mod.explicit_credential(env)
     assert [b.kind for b in built] == ["cert"] and cred is built[0]
