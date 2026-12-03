@@ -318,11 +318,16 @@ déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêté
   qu'il a lancé, et son étape échoue en le disant (« no answer within 120 s: stopped ») ; les
   étapes suivantes partent quand même.
 - **Rien d'une réponse n'est recopié** (KIL2) : ni le stderr d'un `az` (son verbe, son code de
-  sortie et le code d'erreur Azure qu'il nomme, s'il est connu), ni le texte d'une erreur inattendue
-  (son type seul), ni un nom d'expérience ou de cible qui pourrait porter un identifiant (son rang
-  dans la liste, ou « a target »), ni un statut inconnu, ni le jeton d'une page suivante ou les ids
-  d'attributions (leur nombre). Les lignes « en vol » d'une expérience s'écrivent après **toutes** les
-  annulations : une ligne qui ne s'écrit pas ne retient aucun POST.
+  sortie, le code d'erreur Azure qu'il nomme et la raison HTTP d'un `az rest`, s'ils sont connus), ni
+  le texte d'une erreur inattendue (son type seul), ni un nom d'expérience ou de cible qui pourrait
+  porter un identifiant (son rang dans la liste, ou « a target »), ni un statut inconnu, ni le jeton
+  d'une page suivante ou les ids d'attributions (leur nombre). Les champs d'une fenêtre du canal
+  (`run_id`, injecteur, expérience, cibles), qu'un injecteur écrit, sont bornés de même : jamais un
+  caractère de contrôle dans le terminal.
+- **Une ligne qui ne s'écrit pas ne retient aucun `az`** (KIL2) : rien n'est écrit sur une
+  expérience avant son POST ; ses lignes « en vol » s'écrivent juste après lui, sa confirmation
+  après **toutes** les annulations. Une sortie standard fermée ne retient aucun appel, révocation
+  comprise.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,

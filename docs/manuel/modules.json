@@ -4011,7 +4011,7 @@
    "id": "o-kill-borne",
    "composant": "orodruin",
    "poste": "o-armer",
-   "nom": "The kill prints nothing an answer gives (an az error by its code, a name only when plain, a status only when known, a next page's token never), each az stopped after 120 s, its listings end (20 pages, no fragment, one page under another form read once), its cancels never held by what it writes; mutants M9424-M9433 caught",
+   "nom": "The kill prints nothing an answer gives (an az error by its code, also in the JSON body of az rest, or its HTTP reason; a name only when plain, a window's fields bounded, a status only when known, a next page's token never), each az stopped after 120 s, its listings end (20 pages, no fragment, one page under another form read once), no az held by what it writes (stdout closed included), a drill start gone still no scheduled start; mutants M9424-M9433, M9442-M9445 caught",
    "etat": "main",
    "release": "0.7",
    "lots": [
