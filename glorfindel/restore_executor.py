@@ -6,8 +6,9 @@ reads this queue.
 **What it does, and nothing else**: it picks up the restore requests the console and the bot sign
 (``runs/console/restore/``, ``runs/bot/restore/``, read-only here: eregion_core/restore_queue.py),
 verifies them, replays the guards, and starts the restore under its own principal
-(``EREGION_RESTORE_AZURE_CLIENT_*``). It never isolates, never blocks, never writes a configuration:
-the one write it calls is the restore (``jobs.start_restore``).
+(``EREGION_RESTORE_AZURE_CLIENT_ID`` and its certificate, ``EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH``).
+It never isolates, never blocks, never writes a configuration: the one write it calls is the restore
+(``jobs.start_restore``).
 
 **It refuses to start** (``startup_refusal``) — behind the queue's flag only (``EREGION_RESTORE_QUEUE=1``,
 false by default: without it, nothing is picked up); without a whole pair of its own (a principal and

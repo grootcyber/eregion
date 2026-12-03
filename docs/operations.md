@@ -2713,21 +2713,40 @@ dit (`second_factor`), dans la console et dans le fil du bot. Le restore part to
   certificat attendu sans recopier la valeur du secret ; posé à côté du certificat, il n'est pas lu (le
   compose ne le passe plus) ; jamais non plus l'identité managée de la VM, ni une autre chaîne de
   `DefaultAzureCredential`. **Passer d'un secret au certificat** (CERT3), avant de monter de version, dans cet ordre :
-  1. la clé tirée sur l'hôte, privée par construction (le répertoire en 0700, le PEM écrit sous
-     `umask 077` dans un fichier neuf puis renommé, son mode vérifié), et sa partie publique posée par
+  1. la clé tirée sur l'hôte qui lance le service, privée par construction (un bloc qui s'arrête au premier
+     échec : le répertoire en 0700, le PEM écrit sous `umask 077` dans un fichier neuf puis renommé par
+     `mv -T`, un fichier ordinaire en 600 contrôlé), et sa partie publique posée par
      Terraform (`restore_executor_certificate`) : pas à pas dans `infra/glorfindel-host/README.md`
      (« L'application de l'exécuteur de restore », étapes 3 à 5). Un principal géré
      à la main, hors de ce Terraform, reçoit la partie publique (`cert.pem`) sur son application
      existante : le même client ID, les mêmes droits ;
-  2. `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH` dans `host.env`, `EREGION_RESTORE_AZURE_CLIENT_SECRET`
-     retiré ;
-  3. le service recréé (`make restore-executor-start`), et son démarrage vérifié avec le certificat :
-     `docker compose logs restore` dit `restore executor: runs/console/restore, …`, aucune ligne
-     `✗ restore executor` ;
-  4. alors seulement, l'ancien secret révoqué sur l'application (Terraform n'en crée jamais).
+  2. ses variables posées **là où tourne le service**. Il ne tourne pas encore sur Imladris : `deploy.sh` ne
+     le démarre pas, il y refuse de démarrer tant qu'IMDS répond (FS1d), et `host.env` ne porte sa paire
+     qu'avec FS1d (`host.env.example`). `make restore-executor-start` lance le compose du dépôt où on le
+     tape : il monte le `~/.eregion/restore-executor/` de cet hôte (la clé s'y tire, par le même bloc) et
+     lit ses variables dans l'environnement de ce shell et le `.env` de ce dépôt, jamais
+     `infra/glorfindel-host/host.env`. Là : `EREGION_RESTORE_AZURE_CLIENT_CERTIFICATE_PATH=/root/.eregion/restore-executor/restore.pem`
+     (le chemin dans le conteneur), `EREGION_RESTORE_AZURE_CLIENT_SECRET` retiré. Sur Imladris, après FS1d :
+     dans `host.env` du poste, puis `make imladris-push`, qui l'envoie en `~/eregion/.env`, le fichier que
+     lit le compose d'Imladris (sans ce push, il relit l'ancien) ;
+  3. le service recréé sur cet hôte (`make restore-executor-start` ; sur Imladris, aucune cible ne le démarre
+     encore) et son journal lu sur ce même hôte (`docker compose logs restore`) : `restore executor:
+     runs/console/restore, …`, aucune ligne `✗ restore executor`. **Ce que cette ligne prouve** : le fichier
+     du certificat lu et bien formé (le credential construit), **pas** qu'Entra l'accepte — aucun jeton
+     n'est demandé au démarrage, et la partie publique d'une autre clé posée sur l'application laisserait la
+     même ligne. L'acceptation se voit à la première demande de jeton : au premier restore, ou par ce geste
+     de Jonathan, sur le même hôte (une demande de jeton à Entra, rien d'écrit sur Azure ; non mesuré au
+     banc) — il dit `token accepted`, ou l'erreur d'Entra :
+
+     ```sh
+     docker compose exec restore python -c 'import os; from glorfindel.providers.azure.connector import explicit_credential; explicit_credential(os.environ).get_token("https://management.azure.com/.default"); print("token accepted")'
+     ```
+  4. l'ancien secret révoqué sur l'application (Terraform n'en crée jamais). L'exécuteur ne le lit plus, et
+     jusqu'à TOT1 il refuse chaque demande : le révoquer ne casse rien chez lui, avant comme après le jeton
+     accepté.
 
   Ce que dit le journal d'une montée sans certificat : sous le compose, un
-  `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté dans `host.env` n'est plus transmis au conteneur ; le refus
+  `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses variables n'est plus transmis au conteneur ; le refus
   nomme le certificat manquant, **sans** la fin « AZURE_CLIENT_SECRET is set, and no longer accepted »,
   qui ne paraît que si la variable atteint le processus (un lancement hors du compose) ;
 - quand `AZURE_REGIONAL_AUTHORITY_NAME` ou `MSAL_FORCE_REGION` est **présente, même vide** (CERT2,

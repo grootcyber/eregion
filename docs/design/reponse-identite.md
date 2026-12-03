@@ -2042,14 +2042,17 @@ l'autorité d'`AZURE_AUTHORITY_HOST` et le service de jetons régional d'`AZURE_
   démarrage d'une variable qu'il n'utilise pas, et qu'un poste peut porter pour une autre paire) ; le
   compose ne le passe plus au conteneur `restore`. Pourquoi : un secret est un identifiant au porteur, de
   longue durée, qui se copie ; le Terraform d'Imladris n'en crée jamais (`restore_executor.tf`), la clé du
-  certificat est tirée sur l'hôte. Passer de l'un à l'autre, avant de monter, dans cet ordre : la clé tirée
-  sur l'hôte, privée par construction, et sa partie publique posée (un principal géré à la main la reçoit sur
-  son application existante : même client ID, mêmes droits) ; le service recréé et son démarrage vérifié avec
-  le certificat ; alors seulement, l'ancien secret révoqué (`docs/operations.md`, « L'exécuteur de
-  restore »). Sous le compose, un `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté dans `host.env` n'est plus
-  transmis : le refus nomme le certificat manquant, sans la fin « no longer accepted », qui ne paraît que si
-  `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants M9418–M9421 et
-  M9434–M9435 (`scripts/mutants/CERT3.py`).
+  certificat est tirée sur l'hôte. Passer de l'un à l'autre, avant de monter (`docs/operations.md`,
+  « L'exécuteur de restore ») : la clé tirée sur l'hôte qui lance le service, privée par construction, et sa
+  partie publique posée (un principal géré à la main la reçoit sur son application existante : même client
+  ID, mêmes droits) ; ses variables posées là où son compose les lit (pas encore Imladris, FS1d) ; le service
+  recréé. Son démarrage prouve le fichier lu et bien formé, pas qu'Entra accepte le certificat : aucun jeton
+  n'est demandé au démarrage ; l'acceptation se voit au premier jeton (le premier restore, ou un geste dit
+  dans `docs/operations.md`). L'ancien secret se révoque : l'exécuteur ne le lit plus et, jusqu'à TOT1,
+  refuse chaque demande. Sous le compose, un `EREGION_RESTORE_AZURE_CLIENT_SECRET` resté là où il lit ses
+  variables n'est plus transmis : le refus nomme le certificat manquant, sans la fin « no longer accepted »,
+  qui ne paraît que si `AZURE_CLIENT_SECRET` atteint le processus (un lancement hors du compose). Mutants
+  M9418–M9421, M9434–M9435 et M9446–M9448 (`scripts/mutants/CERT3.py`).
 - `identity` ne reçoit aucune variable `AZURE_*` ni `MSAL_*` du compose (IR1ci) : la garde vaut pour ce
   qui viendrait d'ailleurs (l'image, un changement du compose).
 
