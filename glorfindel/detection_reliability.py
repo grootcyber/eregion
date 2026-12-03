@@ -239,7 +239,8 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     if "CallerIpAddress" not in keys:
         return "no", not_by_id
     from eregion_core.rule_routing import address_rewritten
-    if address_rewritten(rule.query or ""):
+    # The text as its layer wrote it, before CAN2's GUIDs (DET1d, sixth round): the bench's copy recognized as shipped.
+    if address_rewritten(getattr(rule, "query_as_written", "") or rule.query or ""):
         return "unknown", "; ".join(w for w in (not_by_id, (
             "its query writes the caller's address (not the port taken off it): what its lines by address name, "
             "not told")) if w)

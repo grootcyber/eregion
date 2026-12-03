@@ -253,10 +253,21 @@ ESCAPED = "['_Resource" + chr(92) + "u0049d']"
     "AzureActivity | project [h'_ResourceId'], OperationNameValue",
     # Glued to an operator that is no projection: a name too, never an index.
     "AzureActivity | summarize count() by['_ResourceId']",
+    # Opus r5, 1-2: prefixed or joined, out of a projection — `parse`, `parse-where`, `mv-expand` write it.
+    "AzureActivity | parse OperationNameValue with [h'_ResourceId'] '/' * | project _ResourceId",
+    "AzureActivity | parse-where OperationNameValue with [h'_ResourceId'] '/' * | project _ResourceId",
+    "AzureActivity | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId",
+    "AzureActivity | mv-expand ['_Resource' 'Id'] = pack_array('x') | project _ResourceId",
+    "AzureActivity | parse OperationNameValue with [h'CallerIpAddress'] '/' * | project CallerIpAddress",
+    # No brackets: an operand of a projection the measure does not read in full, its own guard (sixth round).
+    "AzureActivity | project _ResourceId | project-away @'_ResourceId'",
+    "AzureActivity | project-rename Saved = tostring(_ResourceId) | project Saved",
+    "AzureActivity | project tostring(_ResourceId), OperationNameValue",
 ])
 def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     """The line without `_ResourceId` unattributed; B unknown, never off — an operand of a projection not read in
-    full leaves the keys not told, never passed over (M9483, M9485, M9486, M9487)."""
+    full leaves the keys not told, never passed over; a name prefixed or joined in brackets, wherever it stands, a
+    name (M9483, M9485, M9486, M9487, M9489)."""
     assert names_in_brackets(query) and carried_columns(query) is None
     _unknown_never_off(_activity_count(query=query), {"OperationNameValue": "x"}, tmp_path)
 
@@ -269,10 +280,18 @@ def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     "Syslog | project-away['_Resource' 'Id']",
     "Syslog | project-away ['_Resource' 'Id']",
     "Syslog | project-rename Saved = [h'_ResourceId']",
+    # Opus r5, 1-2: out of a projection.
+    "Syslog | parse SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
+    "Syslog | parse-where SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
+    "Syslog | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
+    # No brackets: an operand of a projection not read in full (sixth round).
+    "Syslog | project-away @'_ResourceId'",
+    "Syslog | project-rename Saved = tostring(_ResourceId)",
 ])
 def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, tmp_path):
     """The load's reading (`explain`, SEC-A4) does not follow the brackets and keeps `_ResourceId` — another lot;
-    the measure does not take it, whatever the form in brackets: B unknown, never off (M9478, M9484)."""
+    the measure does not take it, whatever the form in brackets, wherever it stands: B unknown, never off (M9478,
+    M9484, M9489)."""
     rule = _data(query)
     assert explain(query)[0] == {"_ResourceId"} and det.route_keys(rule) is None
     _unknown_never_off(rule, {"SyslogMessage": "x"}, tmp_path)
@@ -333,3 +352,89 @@ def test_the_shipped_and_bench_rules_are_read_as_before(rules, expected):
     for rule in rules():
         assert not address_rewritten(rule.query) and not names_in_brackets(rule.query), rule.name
         assert det.by_storage(rule) is (rule.name == "data-exfiltration-blob"), rule.name
+
+
+@pytest.mark.parametrize("query", [
+    "AzureActivity | extend ['Caller' 'IpAddress'] = 'x' | project _ResourceId, CallerIpAddress",
+    "AzureActivity | extend [h'CallerIpAddress'] = 'x' | project _ResourceId, CallerIpAddress",
+    "AzureActivity | extend [@'CallerIpAddress'] = 'x' | project _ResourceId, CallerIpAddress",
+])
+def test_a_name_in_brackets_is_read_as_its_strings_joined(query):
+    """A name prefixed (`h`, `@`) or in several strings is the name KQL reads — its strings joined: the address it
+    writes is written (M9490)."""
+    assert names_in_brackets(query) and address_rewritten(query)
+
+
+# ── 7. a shipped text by its notation, and the bench's copy before its GUID (Opus r5, sixth round) ────
+
+GUID = "00000000-0000-4000-8000-000000000001"
+
+
+@pytest.mark.parametrize("a, b", [
+    ('print x = "\\n"', 'print x = @"\\n"'),
+    ("print x = 'a'", 'print x = "a"'),
+    ("print x = 'a'", "print x = ~~~a~~~"),
+    ('print x = @"a"', "print x = @'a'"),
+])
+def test_two_notations_of_one_string_are_two_texts(a, b):
+    """The fingerprint keeps each literal as written: one string in two notations — an escape read or not — is two
+    texts (M9491)."""
+    assert mask(a)[0] == mask(b)[0] and fingerprint(a) != fingerprint(b)
+
+
+def test_comments_and_blanks_leave_the_fingerprint():
+    assert fingerprint('print x = "a" // one\n') == fingerprint('print   x =\n  "a"')
+
+
+def test_a_shipped_fill_with_a_literal_written_otherwise_is_no_shipped_fill():
+    """`@"Success"` for `"Success"` in the shipped NSG rule: another text, its way by address not told (M9491)."""
+    rule = _shipped_rule("nsg-change-outside-glorfindel")
+    changed = replace(rule, query=rule.query.replace('"Success"', '@"Success"', 1))
+    assert changed.query != rule.query and fingerprint(changed.query) not in SHIPPED_ADDRESS_FILLS
+    assert address_rewritten(changed.query)
+    assert _by_address(changed)[:2] == ("unknown", det.UNKNOWN)
+
+
+def _loaded(environ: dict) -> DetectionRule:
+    from glorfindel.detection_rules import load_config, shipped_rules_path
+    rule = next(r for r in load_config(shipped_rules_path(), client_layer=BENCH, environ=environ).rules
+                if r.name == "nsg-change-outside-glorfindel")
+    # No workspace in the test's config: the one the measure's rules poll, as `_shipped` gives it.
+    return replace(rule, workspace_id=WS, monitoring_backend_name="law-main", auto_apply=True, resource_id="",
+                   enabled=True)
+
+
+def test_the_bench_copy_with_its_guid_stays_a_way_by_address():
+    """The bench's copy as the watch loads it, the canary's GUID put in by CAN2: the measure reads the text as the
+    bench wrote it — the shipped fill — and B is reached by its address: off, never unknown (M9492, M9493)."""
+    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID})
+    assert GUID in rule.query and "${" not in rule.query and fingerprint(rule.query) not in SHIPPED_ADDRESS_FILLS
+    assert "${EREGION_RULE_CANARY_APPID}" in rule.query_as_written
+    assert fingerprint(rule.query_as_written) in SHIPPED_ADDRESS_FILLS
+    assert _by_address(rule)[:2] == ("yes", det.OFF)
+
+
+def test_the_bench_copy_without_its_guid_is_the_shipped_rule():
+    """No GUID: CAN2 sets the copy aside, the shipped rule runs, as written — nothing before it to read."""
+    rule = _loaded({})
+    assert rule.query_as_written == "" and fingerprint(rule.query) in SHIPPED_ADDRESS_FILLS
+    assert _by_address(rule)[:2] == ("yes", det.OFF)
+
+
+def test_a_bench_copy_changed_is_read_by_its_own_text():
+    """The copy as written changed: its text before the GUID is no shipped fill — B unknown, never off."""
+    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID})
+    changed = replace(rule, query_as_written=rule.query_as_written.replace("Callers == 1", "true", 1))
+    assert changed.query_as_written != rule.query_as_written
+    assert _by_address(changed)[:2] == ("unknown", det.UNKNOWN)
+
+
+def test_the_text_before_the_guids_is_only_the_loaded_client_entry_s():
+    """The text before the GUIDs only for the client's entry that loaded, its query the one they went into: never
+    for a shipped rule of that name, nor another query (M9494)."""
+    from glorfindel.detection_rules import _as_written
+    written = {"r": ("as written", "with the GUID")}
+    assert _as_written(written, {"name": "r", "query": "with the GUID"}, {"r": "client"}) == "as written"
+    assert _as_written(written, {"name": "r", "query": "with the GUID"}, {"r": "base"}) == ""
+    assert _as_written(written, {"name": "r", "query": "another"}, {"r": "client"}) == ""
+    assert _as_written(written, {"name": "s", "query": "with the GUID"}, {"s": "client"}) == ""

@@ -24,14 +24,20 @@ The fifth round (Opus r4, XR-DET1d4), the fourth round's fill guards replaced: t
 another line read on a shipped rule's whole text only — never its form (M9479), never its fill line kept in a text
 changed (M9480); an operand of a projection the measure does not read in full leaves the keys not told — the data
 plane's (M9478), `project-away` (M9485), `project-rename` (M9486), `project` (M9487); a shipped rule's
-complement, read whole, kept a way by address (M9488). M9477–M9488 (M9489–M9495 not taken), measured by
+complement, read whole, kept a way by address (M9488). M9477–M9488, measured by
 tests/unit/test_detection_reliability_whole.py.
+
+The sixth round (Opus r5): a name in brackets prefixed or in several strings read only in a projection (M9489), or
+as its first string (M9490); a literal fingerprinted without its notation (M9491); the bench's copy read with its
+GUID — its text as written not kept (M9492), not read (M9493), or kept for another entry (M9494). M9489–M9494
+(M9495 not taken), measured by tests/unit/test_detection_reliability_whole.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
 """
 DR = "glorfindel/detection_reliability.py"
 RR = "eregion_core/rule_routing.py"
+DRULES = "glorfindel/detection_rules.py"
 
 _T = "tests/unit/test_detection_reliability_coverage.py::"
 _S = "tests/unit/test_detection_reliability_shapes.py::"
@@ -87,11 +93,11 @@ MUTANTS = [
     ("M9478", "a data rule's projection operand not read in full passed over by the measure (DET1d)", RR,
      "    return _not_followed(text)\n", "    return bool(_bracket_names(text))\n"),
     ("M9479", "a complement read by its form (any `iif`), not a shipped rule's whole text (DET1d)", RR,
-     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:",
-     '    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS or "iif(" in text:'),
+     "    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:",
+     '    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS or "iif(" in text:'),
     ("M9480", "a complement recognized by the shipped fill line, the rest of the text changed (DET1d)", RR,
-     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:",
-     '    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS or "iif(Fill, NamedCallerIp, CallerIpAddress)" '
+     "    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:",
+     '    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS or "iif(Fill, NamedCallerIp, CallerIpAddress)" '
      'in text or "iif(OtherCaller, CallerIpAddress, NamedIp)" in text:'),
     ("M9481", "a `~~~` literal read as text: its `;` and its `//` read as the query's (DET1d)", RR,
      '        if fence in ("```", "~~~"):', '        if fence == "```":'),
@@ -110,7 +116,24 @@ MUTANTS = [
     ("M9487", "an operand of `project` not read in full passed over: the key read as dropped (DET1d)", RR,
      "    return a is not None or bool(_IDENT.match(item))", "    return True"),
     ("M9488", "a shipped rule's complement, read whole, taken for an address written: its VMs unknown (DET1d)", RR,
-     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:", "    if False:"),
+     "    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:", "    if False:"),
+    ("M9489", "a name in brackets prefixed or in several strings not read as a name, out of a projection (DET1d)",
+     RR, """_BRACKET = re.compile(r'\\[\\s*(?:[hH]\\s*)?"\\d+"(?:\\s*(?:[hH]\\s*)?"\\d+")*\\s*\\]')""",
+     """_BRACKET = re.compile(r'\\[\\s*"\\d+"\\s*\\]')"""),
+    ("M9490", "a name in brackets read as its first string only (DET1d)", RR,
+     """        name = "".join(strings[int(k)] for k in re.findall(r'"(\\d+)"', m.group(0)))""",
+     """        name = strings[int(re.findall(r'"(\\d+)"', m.group(0))[0])]"""),
+    ("M9491", "a literal fingerprinted without its notation: `@\"x\"` the shipped `\"x\"` (DET1d)", RR,
+     "        lexemes.append(query[start:end])", "        lexemes.append(text)"),
+    ("M9492", "the bench's copy loaded without its text before the GUID (DET1d)", DRULES,
+     "            query_as_written=_as_written(layers.as_written, item, layer_of),",
+     '            query_as_written="",'),
+    ("M9493", "the measure reads the bench's copy with its GUID: no shipped fill, its VMs unknown (DET1d)", DR,
+     '    if address_rewritten(getattr(rule, "query_as_written", "") or rule.query or ""):',
+     '    if address_rewritten(rule.query or ""):'),
+    ("M9494", "the text before the GUIDs kept for any rule of that name (DET1d)", DRULES,
+     '    return written if layer_of.get(item.get("name")) == "client" and loaded == item.get("query") else ""',
+     "    return written"),
 ]
 
 TESTS = {
@@ -155,4 +178,12 @@ TESTS = {
              f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
     "M9487": f"{_W}test_a_control_name_in_brackets_is_not_told",
     "M9488": f"{_W}test_a_shipped_fill_read_whole_stays_a_way_by_address",
+    "M9489": f"{_W}test_a_control_name_in_brackets_is_not_told "
+             f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
+    "M9490": f"{_W}test_a_name_in_brackets_is_read_as_its_strings_joined",
+    "M9491": f"{_W}test_two_notations_of_one_string_are_two_texts "
+             f"{_W}test_a_shipped_fill_with_a_literal_written_otherwise_is_no_shipped_fill",
+    "M9492": f"{_W}test_the_bench_copy_with_its_guid_stays_a_way_by_address",
+    "M9493": f"{_W}test_the_bench_copy_with_its_guid_stays_a_way_by_address",
+    "M9494": f"{_W}test_the_text_before_the_guids_is_only_the_loaded_client_entry_s",
 }

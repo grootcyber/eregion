@@ -68,7 +68,9 @@ _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r"
 _BRACKETED = re.compile(r"\[\s*\"")
 # A string in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`): a column's name, or an index
 # (`Properties["a"]`) — a number's index (`split(x, ":")[0]`) holds no string. `_bracket_names` tells which.
-_BRACKET = re.compile(r'\[\s*"(\d+)"\s*\]')
+# DET1d, sixth round: a string prefixed (`[h'x']`, masked `[h"<n>"]`; `@` absorbed by the mask) or several strings
+# (`['a' 'b']`) too, wherever it stands (`parse … with [h'x']`, `mv-expand [h'x'] = …`): the name, its strings joined.
+_BRACKET = re.compile(r'\[\s*(?:[hH]\s*)?"\d+"(?:\s*(?:[hH]\s*)?"\d+")*\s*\]')
 # The word glued to a bracket: an operator's (`project-away['x']`) makes it a name, an expression's an index.
 _WORD_BEFORE = re.compile(r"(?<![\w.$-])([A-Za-z][A-Za-z0-9_-]*)$")
 _OPERATOR_WORDS = frozenset({
@@ -98,13 +100,22 @@ class _Refused(Exception):
 def mask(query: str) -> tuple[str, list[str]]:
     """(the query without its comments, each string replaced by `"<n>"`; the strings, in order):
     a `|`, a `;`, a column's name inside a string or a regex is never read as the query's."""
+    text, strings, _ = _scan(query)
+    return text, strings
+
+
+def _scan(query: str) -> tuple[str, list[str], list[str]]:
+    """`mask`, and each string's lexeme as written — its notation (`@`), its quotes, its fences —, which the
+    fingerprint keeps (DET1d, sixth round: `"\\n"` and `@"\\n"` are two strings)."""
     out: list[str] = []
     strings: list[str] = []
+    lexemes: list[str] = []
     i, n = 0, len(query)
 
-    def keep(text: str) -> None:
+    def keep(text: str, start: int, end: int) -> None:
         out.append(f'"{len(strings)}"')
         strings.append(text)
+        lexemes.append(query[start:end])
 
     while i < n:
         c = query[i]
@@ -117,7 +128,7 @@ def mask(query: str) -> tuple[str, list[str]]:
             end = query.find(fence, i + 3)
             if end < 0:
                 raise Unreadable(f"{fence} string not closed")
-            keep(query[i + 3:end])
+            keep(query[i + 3:end], i, end + 3)
             i = end + 3
             continue
         if c == "@" and i + 1 < n and query[i + 1] in "\"'":
@@ -130,7 +141,7 @@ def mask(query: str) -> tuple[str, list[str]]:
                     j = end + 2
                     continue
                 break
-            keep(query[i + 2:end].replace(q + q, q))
+            keep(query[i + 2:end].replace(q + q, q), i, end + 1)
             i = end + 1
             continue
         if c in "\"'":
@@ -143,12 +154,12 @@ def mask(query: str) -> tuple[str, list[str]]:
                 j += 1
             if j >= n:
                 raise Unreadable("string not closed")
-            keep(query[i + 1:j])
+            keep(query[i + 1:j], i, j + 1)
             i = j + 1
             continue
         out.append(c)
         i += 1
-    return "".join(out), strings
+    return "".join(out), strings, lexemes
 
 
 def split_top(text: str, sep: str) -> list[str]:
@@ -442,7 +453,8 @@ def _operand_read(op: str, item: str) -> bool:
 
 def _projection_unread(text: str) -> bool:
     """DET1d, fifth round: whether an operand of a `project`, `project-away`, `project-keep` or `project-rename` of
-    the masked `text` is one the measure does not read in full (`[h"0"]`, `["0" "1"]`, an expression with no name):
+    the masked `text` is one the measure does not read in full (an expression with no name, a string; a name in
+    brackets, `[h"0"]`, `["0" "1"]`, is `_bracket_names`' since the sixth round):
     its keys then not told — never an operand passed over, which `project-away` would read as dropping nothing."""
     for m in _PROJECTION.finditer(text):
         op, depth, end = m.group(1).lower(), 0, len(text)
@@ -470,8 +482,9 @@ def _not_followed(text: str) -> bool:
 
 
 def names_in_brackets(query: str) -> bool:
-    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`), or gives a
-    projection an operand the measure does not read in full (`project-away [h'_ResourceId']`, `['_Resource' 'Id']`,
+    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`; prefixed or in
+    several strings, `[h'x']`, `['a' 'b']`, wherever it stands: `parse … with`, `mv-expand`), or gives a projection
+    an operand the measure does not read in full (`project tostring(_ResourceId)`, `project-away @'x'`,
     `_projection_unread`) — the measure's keys then not told (`carried_columns`, and the data plane's in
     `detection_reliability.route_keys`): KQL may decode the name (an escape), and `explain` does not follow it
     (SEC-A4). True when the text cannot be read."""
@@ -483,11 +496,12 @@ def names_in_brackets(query: str) -> bool:
 
 
 def _bare_names(text: str, strings: list[str]) -> str:
-    """A name in brackets read as the bare name (`['_ResourceId']` is `_ResourceId`); an index, a name that is not
-    an identifier, kept as masked."""
+    """A name in brackets read as the bare name, its strings joined (`['_ResourceId']`, `[h'_ResourceId']`,
+    `['_Resource' 'Id']` are `_ResourceId`); an index, a name that is not an identifier, kept as masked."""
     out, at = [], 0
     for m in _bracket_names(text):
-        name = strings[int(m.group(1))]
+        # Its strings joined, as KQL reads adjacent strings (`['Caller' 'IpAddress']`); `h` only hides it from logs.
+        name = "".join(strings[int(k)] for k in re.findall(r'"(\d+)"', m.group(0)))
         out += [text[at:m.start()], " " + name if _IDENT.match(name) else m.group(0)]
         at = m.end()
     return "".join(out) + text[at:]
@@ -536,34 +550,38 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
 # bound to `true`, a predicate always false, the name rewritten by `mv-expand` or a `lookup` fill with nothing, the
 # form intact. The exception is the whole text of one of them, recognized by its fingerprint (`fingerprint`):
 # glorfindel/rules/azure/detection_rules.yaml (7 rules) and the bench's infra/glorfindel-host/client_rules.bench.yaml
-# (1). tests/unit/test_detection_reliability_whole.py ties this set to both files: a shipped rule changed turns it
-# red, never a fill taken or lost in silence.
+# (1) — the bench's copy by its text as written, `${EREGION_RULE_CANARY_APPID}` in it: the measure reads a rule by
+# its query before CAN2 put the GUID in (`DetectionRule.query_as_written`, sixth round). Each string is fingerprinted
+# with its notation (`"x"`, `@"x"`, a fence: `_scan`). tests/unit/test_detection_reliability_whole.py ties this set
+# to both files, and loads the bench's copy with a GUID: a shipped rule changed turns it red, never a fill taken or
+# lost in silence.
 SHIPPED_ADDRESS_FILLS = frozenset({
-    "c7db9ad71774028dccd192b41a4cf7e98b4b4ccf75d4588789151a5abeadbc4a",   # nsg-change-outside-glorfindel
-    "034d0ee98e294bb51701b3f57dd2f77e25cc4c1fb02c88f0f30fb6e8347515f9",   # role-assignment-write
-    "c564ea097f4b82c69703690dfb620659f3cfc3f3b0c125b21f53cec9bf9027d0",   # snapshot-by-unexpected-caller
-    "27e791b52ee15091c7d79ed657ec76fa8e7e4ae7e9f81281b175786d1feb1dab",   # restorepoint-by-unexpected-caller
-    "35b041980910d039dfe11d3ca09d6f1dc9851daad0b1cd22406e729162022844",   # run-command-by-glorfindel-outside-…
-    "d4edd5dc7c43760702b7cc9cab6250843a4906f1f9b550b55d626261dadd4026",   # run-command-by-external-caller
-    "a4b5144245ffe20b8f3e78cb4cfe04c4aca1265165f8192e6143aaffc2127096",   # bastion-shareable-link-created
-    "178079153895e948b4c360463e671d9fd97de21691e7d508c1c2ad468920b4c3",   # nsg-change-outside-glorfindel (bench)
+    "5f3893602f38977078ee720e599b0b494d8a2b28c7dabcefe7f9cf172abbce4e",   # nsg-change-outside-glorfindel
+    "d4c5ee695de8108b8630c06f05ee0271bdbf88380945456e8efb766ac263109c",   # role-assignment-write
+    "58e068158395ba82b3c79d1e6540f4d294d25b8916bca8d8563646733e054e6b",   # snapshot-by-unexpected-caller
+    "085c331f7f514e4f9ef1ef92789aeb420dc7357a62633274c68911022419e71b",   # restorepoint-by-unexpected-caller
+    "5a3a242f46cb0d94be77a57176999ed7cb0d05839c2e4ed50e858a8e911f6e19",   # run-command-by-glorfindel-outside-…
+    "0fce917fc16821e16f2cf0ba65cc7234a1467fe5cbeb6abe97631931c49086f2",   # run-command-by-external-caller
+    "983ac46b9f50becadb293bb3bf4b815aec9321629dcc06df83de55f801fb839e",   # bastion-shareable-link-created
+    "841931cb2323e1c33a5b652808cdf5c859d094bd3b8c8f4b6b59f11d5ffb7163",   # nsg-change-outside-glorfindel (bench)
 })
 
 
-def _fingerprint(text: str, strings: list[str]) -> str:
-    """The sha256 of a masked text: its blanks reduced to one space, its strings as written."""
-    return hashlib.sha256(json.dumps([" ".join(text.split()), strings]).encode("utf-8")).hexdigest()
+def _fingerprint(text: str, lexemes: list[str]) -> str:
+    """The sha256 of a masked text: its blanks reduced to one space, each string's lexeme as written (`_scan`)."""
+    return hashlib.sha256(json.dumps([" ".join(text.split()), lexemes]).encode("utf-8")).hexdigest()
 
 
 def fingerprint(query: str) -> str | None:
     """DET1d: the fingerprint of a query's whole text normalized — its comments taken off, its blanks outside its
-    strings reduced to one space, its strings as written. Two texts of one fingerprint differ by a comment or a
-    blank only. None when the text cannot be read."""
+    strings reduced to one space, each string kept as written, its notation with it (`"x"`, `'x'`, `@"x"`, a
+    ```` ``` ```` or `~~~` fence: four lexemes, four fingerprints; sixth round). Two texts of one fingerprint differ
+    by a comment or a blank only. None when the text cannot be read."""
     try:
-        text, strings = mask(query or "")
+        text, _, lexemes = _scan(query or "")
     except Unreadable:
         return None
-    return _fingerprint(text, strings)
+    return _fingerprint(text, lexemes)
 
 
 def address_rewritten(query: str) -> bool:
@@ -572,10 +590,10 @@ def address_rewritten(query: str) -> bool:
     (`SHIPPED_ADDRESS_FILLS`) —: a line's `CallerIpAddress` then says what the query wrote, not an address that made
     the call, its way by address not told. True when the text cannot be read."""
     try:
-        text, strings = mask(query or "")
+        text, strings, lexemes = _scan(query or "")
     except Unreadable:
         return True
-    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:
+    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:
         return False                          # a shipped rule, read whole: the address of another line of it
     text = _bare_names(text, strings)
     text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
