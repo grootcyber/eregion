@@ -436,8 +436,9 @@ def judge_vm(vm: dict, cells: list[dict], now: float, power: dict | None = None)
     if not covering:
         # DET1b, DET1c: the want of a rule before the power's leave (choice 5 before choice 3; the maintainer's
         # decision of 03/12, « aveugle dans les deux cas ») — excluded, or routed none of its lines: off or not,
-        # nothing watches it when it runs again; each rule's reason, its power said beside.
-        return BLIND, ["no rule watches it"] + [f"{c['rule']}: {'; '.join(c['why'])}" for c in watching] + \
+        # nothing watches it when it runs again; each rule's reason (a rule set aside: its exception), its power
+        # said beside.
+        return BLIND, ["no rule watches it"] + [f"{c['rule']}: {'; '.join(c['why'])}" for c in cells] + \
             (without_heartbeat(vm, now - beat, power)[1] if stale else [])
     if stale:
         verdict, why = without_heartbeat(vm, now - beat, power)

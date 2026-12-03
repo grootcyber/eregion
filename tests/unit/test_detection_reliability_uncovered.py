@@ -92,6 +92,9 @@ def test_a_stopped_vm_excluded_unrouted_and_unnamed_is_blind(state):
     assert states == {"ssh-brute-force": (det.SET_ASIDE, None, None), "own": (det.BLIND, "no", "resource"),
                       "by-host": (det.BLIND, "", "none")}
     _blind_and_counted(r, vm, state)
+    assert vm["why"][1:4] == ["ssh-brute-force: excluded from this VM (exceptions[])",     # each rule, why
+                              f"own: {'; '.join(_cell(r, 'own', 'vm-example-02')['why'])}",
+                              "by-host: its lines name no VM: none is ever routed to this one"]
 
 
 @pytest.mark.parametrize("state", STOPPED)
@@ -120,6 +123,21 @@ def test_a_stopped_vm_whose_routing_is_not_told_is_never_off():
     assert r["counts"]["off"] == 0 and det.exit_code(r) != det.EXIT_OK
     r, vm = _measured([blob], "deallocated", owners=_owners({"10.0.0.4": VM_A.lower(), "10.0.0.5": VM_B.lower()}))
     assert vm["verdict"] == det.OFF and r["verdict"] == det.RELIABLE
+    # One rule told to route its lines to it (by id), the other's routing not told: off, said apart (M9423).
+    ssh = next(r_ for r_ in _shipped() if r_.name == "ssh-brute-force")
+    r, vm = _measured([ssh, blob], "deallocated", owners=_owners(error="HTTP 403 — Forbidden"))
+    assert [c["routed"] for c in vm["rules"]] == ["yes", "unknown"]
+    assert vm["verdict"] == det.OFF and r["counts"]["off"] == 1
+
+
+def test_a_running_vm_whose_routing_is_not_told_stays_blind():
+    """The same VM, running without Heartbeat (its agent or its DCR stopped): blind, never softened to unknown
+    by its routing not told (M9422)."""
+    blob = next(r for r in _shipped() if r.name == "data-exfiltration-blob")
+    r, vm = _measured([blob], "running", owners=_owners(error="HTTP 403 — Forbidden"))
+    assert _cell(r, blob.name, "vm-example-02")["routed"] == "unknown"
+    assert vm["verdict"] == det.BLIND and "running, no Heartbeat" in vm["why"][0]
+    assert r["verdict"] == det.BLIND and det.exit_code(r) == det.EXIT_BLIND
 
 
 def test_a_running_vm_no_rule_covers_says_each_rule_s_reason():

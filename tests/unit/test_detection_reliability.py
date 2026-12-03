@@ -202,7 +202,8 @@ def test_a_vm_no_rule_watches_is_blind():
                                                          reason="a test")])
     r = _measure(cfg=every)
     assert {c["state"] for c in _vm(r)["rules"]} == {det.SET_ASIDE}
-    assert _vm(r)["verdict"] == det.BLIND and _vm(r)["why"] == ["no rule watches it"]
+    assert _vm(r)["verdict"] == det.BLIND and _vm(r)["why"] == ["no rule watches it"] + [
+        f"{c['rule']}: excluded from this VM (exceptions[])" for c in _vm(r)["rules"]]     # each rule, why (DET1c)
     one = GlorfindelConfig(exceptions=[ExceptionConfig(asset_pattern="vm-example-01",
                                                        exclude_rules=["ssh-brute-force"])])
     r = _measure(cfg=one)
