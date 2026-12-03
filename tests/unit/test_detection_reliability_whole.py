@@ -259,6 +259,13 @@ ESCAPED = "['_Resource" + chr(92) + "u0049d']"
     "AzureActivity | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId",
     "AzureActivity | mv-expand ['_Resource' 'Id'] = pack_array('x') | project _ResourceId",
     "AzureActivity | parse OperationNameValue with [h'CallerIpAddress'] '/' * | project CallerIpAddress",
+    # XR-DET1d6: glued to an operator's option — never an index (seventh round).
+    "AzureActivity | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') | project _ResourceId",
+    "AzureActivity | mv-expand kind=array[h'CallerIpAddress'] = pack_array('') | project CallerIpAddress",
+    "AzureActivity | mv-expand with_itemindex=i[h'_ResourceId'] = pack_array('x') | project _ResourceId",
+    "AzureActivity | mv-expand bagexpansion=array kind=array[@'_ResourceId'] = pack_array('x') | project _ResourceId",
+    "AzureActivity | mv-apply kind=array['_Resource' 'Id'] = pack_array('x') on (take 1) | project _ResourceId",
+    "AzureActivity | parse kind=regex[h'_ResourceId'] with * 'x' | project _ResourceId",
     # No brackets: an operand of a projection the measure does not read in full, its own guard (sixth round).
     "AzureActivity | project _ResourceId | project-away @'_ResourceId'",
     "AzureActivity | project-rename Saved = tostring(_ResourceId) | project Saved",
@@ -266,8 +273,8 @@ ESCAPED = "['_Resource" + chr(92) + "u0049d']"
 ])
 def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     """The line without `_ResourceId` unattributed; B unknown, never off — an operand of a projection not read in
-    full leaves the keys not told, never passed over; a name prefixed or joined in brackets, wherever it stands, a
-    name (M9483, M9485, M9486, M9487, M9489)."""
+    full leaves the keys not told, never passed over; a name prefixed or joined in brackets, wherever it stands —
+    glued to an operator's option too —, a name (M9483, M9485, M9486, M9487, M9489, M9495)."""
     assert names_in_brackets(query) and carried_columns(query) is None
     _unknown_never_off(_activity_count(query=query), {"OperationNameValue": "x"}, tmp_path)
 
@@ -284,17 +291,58 @@ def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     "Syslog | parse SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
     "Syslog | parse-where SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
     "Syslog | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
+    # XR-DET1d6: glued to an operator's option (seventh round).
+    "Syslog | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') | project _ResourceId, SyslogMessage",
+    "Syslog | mv-expand with_itemindex=i[h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
+    "Syslog | mv-apply kind=array[H'_ResourceId'] = pack_array('x') on (take 1) | project _ResourceId, SyslogMessage",
     # No brackets: an operand of a projection not read in full (sixth round).
     "Syslog | project-away @'_ResourceId'",
     "Syslog | project-rename Saved = tostring(_ResourceId)",
 ])
 def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, tmp_path):
     """The load's reading (`explain`, SEC-A4) does not follow the brackets and keeps `_ResourceId` — another lot;
-    the measure does not take it, whatever the form in brackets, wherever it stands: B unknown, never off (M9478,
-    M9484, M9489)."""
+    the measure does not take it, whatever the form in brackets, wherever it stands, glued to an operator's option
+    too: B unknown, never off (M9478, M9484, M9489, M9495)."""
     rule = _data(query)
     assert explain(query)[0] == {"_ResourceId"} and det.route_keys(rule) is None
     _unknown_never_off(rule, {"SyslogMessage": "x"}, tmp_path)
+
+
+@pytest.mark.parametrize("line, plane", [
+    ({"_ResourceId": "not-a-vm"}, "AzureActivity"),
+    ({"_ResourceId": "not-a-vm", "SyslogMessage": "x"}, "Syslog"),
+])
+def test_the_name_glued_to_kind_array_is_reproduced_unknown_on_both_planes(line, plane, tmp_path):
+    """XR-DET1d6, reproduced on 4f0c54d2: `mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm')` — the
+    line names no VM, the rule poller files it unattributed; the measure said B off (code 0). Now not told: B
+    unknown, never off, on both planes (M9495)."""
+    query = (f"{plane} | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') "
+             f"| project _ResourceId{', SyslogMessage' if plane == 'Syslog' else ''}")
+    rule = _activity_count(query=query) if plane == "AzureActivity" else _data(query)
+    assert names_in_brackets(query) and det.route_keys(rule) is None
+    _unknown_never_off(rule, line, tmp_path)
+
+
+def test_a_caller_glued_to_kind_array_is_an_address_written():
+    """XR-DET1d6: the caller's address written by `mv-expand kind=array[h'CallerIpAddress'] = …` is written."""
+    query = "AzureActivity | mv-expand kind=array[h'CallerIpAddress'] = pack_array('') | project CallerIpAddress"
+    assert names_in_brackets(query) and address_rewritten(query)
+
+
+@pytest.mark.parametrize("query, rule", [
+    ("AzureActivity | extend A = Properties[h'appid'] | project _ResourceId, A", "M9496"),
+    ("AzureActivity | extend A = parse_json(Claims)[H'appid'] | project _ResourceId, A", "M9496"),
+    ("AzureActivity | extend A = Properties['app' 'id'] | project _ResourceId, A", "M9496"),
+    ("AzureActivity | extend A = Properties[@'appid'] | project _ResourceId, A", "M9497"),
+    ("AzureActivity | mv-expand kind=array['_ResourceId'] = pack_array('x') | project _ResourceId", "M9498"),
+    ("AzureActivity | mv-expand with_itemindex = i ['_ResourceId'] = pack_array('x') | project _ResourceId", ""),
+    ("AzureActivity | parse kind=regex flags=U['_ResourceId'] with * 'x' | project _ResourceId", "M9498"),
+])
+def test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands(query, rule):
+    """Seventh round, stricter: a bracket prefixed (`h`, `H`, `@`) or of several strings is a name even glued to an
+    expression — an index of a dynamic is never written so in the rules read —, and a plain one glued to the end of
+    an operator's options names its column: not told (M9496, M9497, M9498)."""
+    assert names_in_brackets(query) and carried_columns(query) is None, rule
 
 
 @pytest.mark.parametrize("query", [
@@ -395,13 +443,25 @@ def test_a_shipped_fill_with_a_literal_written_otherwise_is_no_shipped_fill():
     assert _by_address(changed)[:2] == ("unknown", det.UNKNOWN)
 
 
-def _loaded(environ: dict) -> DetectionRule:
+def _loaded(environ: dict, client_layer: Path = BENCH) -> DetectionRule:
     from glorfindel.detection_rules import load_config, shipped_rules_path
-    rule = next(r for r in load_config(shipped_rules_path(), client_layer=BENCH, environ=environ).rules
+    rule = next(r for r in load_config(shipped_rules_path(), client_layer=client_layer, environ=environ).rules
                 if r.name == "nsg-change-outside-glorfindel")
     # No workspace in the test's config: the one the measure's rules poll, as `_shipped` gives it.
     return replace(rule, workspace_id=WS, monitoring_backend_name="law-main", auto_apply=True, resource_id="",
                    enabled=True)
+
+
+def _bench_copy() -> dict:
+    """The bench's copy of the shipped NSG rule, as the bench's file writes it."""
+    data = yaml.safe_load(BENCH.read_text(encoding="utf-8"))
+    return next(r for r in data["rules"] if r["name"] == "nsg-change-outside-glorfindel")
+
+
+def _layer(tmp_path: Path, *entries: dict) -> Path:
+    path = tmp_path / "client_rules.yaml"
+    path.write_text(yaml.safe_dump({"rules": list(entries)}, sort_keys=False), encoding="utf-8")
+    return path
 
 
 def test_the_bench_copy_with_its_guid_stays_a_way_by_address():
@@ -421,20 +481,41 @@ def test_the_bench_copy_without_its_guid_is_the_shipped_rule():
     assert _by_address(rule)[:2] == ("yes", det.OFF)
 
 
-def test_a_bench_copy_changed_is_read_by_its_own_text():
-    """The copy as written changed: its text before the GUID is no shipped fill — B unknown, never off."""
-    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID})
-    changed = replace(rule, query_as_written=rule.query_as_written.replace("Callers == 1", "true", 1))
-    assert changed.query_as_written != rule.query_as_written
-    assert _by_address(changed)[:2] == ("unknown", det.UNKNOWN)
+def test_a_bench_copy_changed_is_read_by_its_own_text(tmp_path):
+    """XR-DET1d6: a copy of the bench's file, `Callers == 1` changed in it, loaded by `load_config` with a GUID: the
+    change is in the query run and in the text before the GUID, which is no shipped fill — B unknown, never off."""
+    entry = _bench_copy()
+    assert entry["query"].count("Callers == 1") == 1
+    changed = {**entry, "query": entry["query"].replace("Callers == 1", "Callers >= 1")}
+    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID}, _layer(tmp_path, changed))
+    assert "Callers >= 1" in rule.query and "Callers == 1" not in rule.query and GUID in rule.query
+    assert "Callers >= 1" in rule.query_as_written and "${EREGION_RULE_CANARY_APPID}" in rule.query_as_written
+    assert fingerprint(rule.query_as_written) not in SHIPPED_ADDRESS_FILLS and address_rewritten(rule.query_as_written)
+    assert _by_address(rule)[:2] == ("unknown", det.UNKNOWN)
 
 
-def test_the_text_before_the_guids_is_only_the_loaded_client_entry_s():
-    """The text before the GUIDs only for the client's entry that loaded, its query the one they went into: never
-    for a shipped rule of that name, nor another query (M9494)."""
+def test_the_text_before_the_guids_is_the_merged_entry_s_only(tmp_path):
+    """XR-DET1d6: two entries of one name in the client's layer — the first takes the GUID by `env_guids`, the last,
+    which wins, writes it in its query without `env_guids`: their queries run the same, yet the last gets no text
+    before the GUIDs — never the first entry's (M9494)."""
+    first = _bench_copy()
+    last = {k: v for k, v in first.items() if k != "env_guids"}
+    last["query"] = first["query"].replace("${EREGION_RULE_CANARY_APPID}", GUID)
+    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID}, _layer(tmp_path, first, last))
+    assert rule.query == last["query"] and rule.layer == "client"
+    assert rule.query_as_written == ""
+    # The other way round, the last entry the one that took the GUID: its own text.
+    rule = _loaded({"EREGION_RULE_CANARY_APPID": GUID}, _layer(tmp_path, last, first))
+    assert rule.query == last["query"] and rule.query_as_written == first["query"]
+
+
+def test_the_text_before_the_guids_is_only_the_entry_that_took_them():
+    """The text before the GUIDs only for the very entry the GUIDs went into: never another entry of that name,
+    its query the same or not, nor a rule of another name (M9494)."""
     from glorfindel.detection_rules import _as_written
-    written = {"r": ("as written", "with the GUID")}
-    assert _as_written(written, {"name": "r", "query": "with the GUID"}, {"r": "client"}) == "as written"
-    assert _as_written(written, {"name": "r", "query": "with the GUID"}, {"r": "base"}) == ""
-    assert _as_written(written, {"name": "r", "query": "another"}, {"r": "client"}) == ""
-    assert _as_written(written, {"name": "s", "query": "with the GUID"}, {"s": "client"}) == ""
+    took = {"name": "r", "query": "with the GUID"}
+    written = {"r": ("as written", took)}
+    assert _as_written(written, took) == "as written"
+    assert _as_written(written, {"name": "r", "query": "with the GUID"}) == ""
+    assert _as_written(written, {"name": "r", "query": "another"}) == ""
+    assert _as_written(written, {"name": "s", "query": "with the GUID"}) == ""

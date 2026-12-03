@@ -29,8 +29,15 @@ tests/unit/test_detection_reliability_whole.py.
 
 The sixth round (Opus r5): a name in brackets prefixed or in several strings read only in a projection (M9489), or
 as its first string (M9490); a literal fingerprinted without its notation (M9491); the bench's copy read with its
-GUID — its text as written not kept (M9492), not read (M9493), or kept for another entry (M9494). M9489–M9494
-(M9495 not taken), measured by tests/unit/test_detection_reliability_whole.py.
+GUID — its text as written not kept (M9492), not read (M9493), or kept for another entry (M9494). M9489–M9494,
+measured by tests/unit/test_detection_reliability_whole.py.
+
+The seventh round (XR-DET1d6): a bracket glued to a word read as an index unless the word is an operator — the
+behaviour of 4f0c54d2, `mv-expand kind=array[h'_ResourceId']` read as an index (M9495) —; a prefixed or joined
+bracket glued to an expression (M9496), a verbatim one (M9497), a plain one glued to an operator's option (M9498)
+read as an index; the text before the GUIDs given to another entry of that name whose query runs the same (M9494,
+re-anchored on the entry's identity). M9495–M9498 (M9499 not taken), measured by
+tests/unit/test_detection_reliability_whole.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
@@ -87,11 +94,11 @@ MUTANTS = [
      "        return _origin(lets[head], lets, depth + 1) if head in lets else frozenset({head})",
      "        return frozenset({head})"),
     ("M9476", "a control name in brackets read as the query writes it, never not told (DET1d)", RR,
-     "    if _not_followed(text):\n", "    if False:\n"),
+     "    if _not_followed(text, lexemes):\n", "    if False:\n"),
     ("M9477", "the port taken off the address, then compared: the comparison read as the address (DET1d)", RR,
      r'    r"\s*\[\s*0\s*\]\s*\)" + _WHOLE)', r'    r"\s*\[\s*0\s*\]\s*\)")'),
     ("M9478", "a data rule's projection operand not read in full passed over by the measure (DET1d)", RR,
-     "    return _not_followed(text)\n", "    return bool(_bracket_names(text))\n"),
+     "    return _not_followed(text, lexemes)\n", "    return bool(_bracket_names(text, lexemes))\n"),
     ("M9479", "a complement read by its form (any `iif`), not a shipped rule's whole text (DET1d)", RR,
      "    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:",
      '    if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS or "iif(" in text:'),
@@ -126,14 +133,31 @@ MUTANTS = [
     ("M9491", "a literal fingerprinted without its notation: `@\"x\"` the shipped `\"x\"` (DET1d)", RR,
      "        lexemes.append(query[start:end])", "        lexemes.append(text)"),
     ("M9492", "the bench's copy loaded without its text before the GUID (DET1d)", DRULES,
-     "            query_as_written=_as_written(layers.as_written, item, layer_of),",
+     "            query_as_written=_as_written(layers.as_written, item),",
      '            query_as_written="",'),
     ("M9493", "the measure reads the bench's copy with its GUID: no shipped fill, its VMs unknown (DET1d)", DR,
      '    if address_rewritten(getattr(rule, "query_as_written", "") or rule.query or ""):',
      '    if address_rewritten(rule.query or ""):'),
-    ("M9494", "the text before the GUIDs kept for any rule of that name (DET1d)", DRULES,
-     '    return written if layer_of.get(item.get("name")) == "client" and loaded == item.get("query") else ""',
-     "    return written"),
+    ("M9494", "the text before the GUIDs kept for any entry of that name whose query runs the same (DET1d)", DRULES,
+     '    return written if entry is item else ""',
+     '    return written if entry is not None and entry.get("query") == item.get("query") else ""'),
+    ("M9495", "a bracket glued to a word an index unless the word is an operator: `kind=array[h'x']` (DET1d)", RR,
+     '        elif "h" in m.group(0).lower() or len(keys) > 1:\n'
+     '            out.append(m)                     # prefixed or joined: a name, glued or not\n'
+     '        elif lexemes is not None and any(lexemes[int(k)].startswith("@") for k in keys):\n'
+     '            out.append(m)                     # verbatim: a name, glued or not\n'
+     '        elif _OPTIONS_END.search(before):\n'
+     '            out.append(m)                     # glued to an operator\'s option: its name\n',
+     ''),
+    ("M9496", "a bracket prefixed or of several strings glued to an expression read as an index (DET1d)", RR,
+     '        elif "h" in m.group(0).lower() or len(keys) > 1:',
+     '        elif False and ("h" in m.group(0).lower() or len(keys) > 1):'),
+    ("M9497", "a verbatim bracket glued to an expression read as an index (DET1d)", RR,
+     '        elif lexemes is not None and any(lexemes[int(k)].startswith("@") for k in keys):',
+     '        elif False:'),
+    ("M9498", "a plain bracket glued to an operator's option (`kind=array['x']`) read as an index (DET1d)", RR,
+     "        elif _OPTIONS_END.search(before):",
+     "        elif False:"),
 ]
 
 TESTS = {
@@ -185,5 +209,13 @@ TESTS = {
              f"{_W}test_a_shipped_fill_with_a_literal_written_otherwise_is_no_shipped_fill",
     "M9492": f"{_W}test_the_bench_copy_with_its_guid_stays_a_way_by_address",
     "M9493": f"{_W}test_the_bench_copy_with_its_guid_stays_a_way_by_address",
-    "M9494": f"{_W}test_the_text_before_the_guids_is_only_the_loaded_client_entry_s",
+    "M9494": f"{_W}test_the_text_before_the_guids_is_the_merged_entry_s_only "
+             f"{_W}test_the_text_before_the_guids_is_only_the_entry_that_took_them",
+    "M9495": f"{_W}test_the_name_glued_to_kind_array_is_reproduced_unknown_on_both_planes "
+             f"{_W}test_a_control_name_in_brackets_is_not_told "
+             f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure "
+             f"{_W}test_a_caller_glued_to_kind_array_is_an_address_written",
+    "M9496": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
+    "M9497": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
+    "M9498": f"{_W}test_a_bracket_prefixed_joined_or_after_an_option_is_a_name_wherever_it_stands",
 }

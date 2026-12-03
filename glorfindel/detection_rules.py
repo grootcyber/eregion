@@ -704,7 +704,8 @@ def _env_guids(base_rules: dict[str, dict], client: dict, environ,
     layer's `disable`, or its name held by another entry of the layer), the rule is kept with its
     `${VAR}` left as written, which equals no identifier, and said: a technique is never left
     undetected. Never the value in a note. `as_written` (DET1d): each rule a GUID went into, by name → (its query
-    as written, its query with the GUIDs)."""
+    as written, the very entry kept with the GUIDs in its query) — of two entries of one name, the last that took
+    a GUID; `_as_written` gives its text only to that entry (seventh round)."""
     rules = client.get("rules")
     if not isinstance(rules, list):
         return client, []
@@ -727,7 +728,7 @@ def _env_guids(base_rules: dict[str, dict], client: dict, environ,
                 query = query.replace("${" + n + "}", v)
             kept.append({**entry, "query": query})
             if as_written is not None and query != entry["query"]:
-                as_written[entry["name"]] = (entry["query"], query)
+                as_written[entry["name"]] = (entry["query"], kept[-1])
             continue
         name = entry["name"]
         said = ", ".join(wrong)
@@ -864,7 +865,8 @@ class RuleLayers:
     notes: list[str]
     client_file: str = ""
     drifted: list[str] = field(default_factory=list)
-    # DET1d: each client rule a GUID of the environment went into, by name → (as written, as loaded) — `_env_guids`.
+    # DET1d: each client rule a GUID of the environment went into, by name →
+    # (as written, the entry kept) — `_env_guids`.
     as_written: dict = field(default_factory=dict)
 
 
@@ -904,11 +906,12 @@ def rule_layers(path: str | Path, client_layer: str | Path | bool = True, enviro
                       client_file=client_file, drifted=drifted, as_written=as_written)
 
 
-def _as_written(as_written: dict, item: dict, layer_of: dict[str, str]) -> str:
+def _as_written(as_written: dict, item: dict) -> str:
     """The query a client rule's layer wrote, before CAN2's GUIDs (`RuleLayers.as_written`) — '' unless the rule
-    loaded is that very entry of the client's layer, its query the one the GUIDs went into."""
-    written, loaded = as_written.get(item.get("name"), ("", None))
-    return written if layer_of.get(item.get("name")) == "client" and loaded == item.get("query") else ""
+    loaded is that very entry, the one the GUIDs went into (DET1d, seventh round: by the entry's identity, never by
+    its name and its text — another entry of that name, its GUID written in, gets nothing)."""
+    written, entry = as_written.get(item.get("name"), ("", None))
+    return written if entry is item else ""
 
 
 def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path | bool = True,
@@ -1159,7 +1162,7 @@ def load_config(path: str | Path, glorfindel_cfg=None, client_layer: str | Path 
             ceiling=ceilings.get(item["name"]),
             title=titles.get(item["name"], ""),
             # DET1d: the text before CAN2's GUIDs, only for the very client entry that loaded (its query, as put in).
-            query_as_written=_as_written(layers.as_written, item, layer_of),
+            query_as_written=_as_written(layers.as_written, item),
         ))
         r = rules[-1]
         if r.enabled and r.auto_apply and dedicated.is_dedicated(r.monitoring_backend_name) \

@@ -68,8 +68,9 @@ _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r"
 _BRACKETED = re.compile(r"\[\s*\"")
 # A string in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`): a column's name, or an index
 # (`Properties["a"]`) — a number's index (`split(x, ":")[0]`) holds no string. `_bracket_names` tells which.
-# DET1d, sixth round: a string prefixed (`[h'x']`, masked `[h"<n>"]`; `@` absorbed by the mask) or several strings
-# (`['a' 'b']`) too, wherever it stands (`parse … with [h'x']`, `mv-expand [h'x'] = …`): the name, its strings joined.
+# DET1d, sixth round: a string prefixed (`[h'x']`, masked `[h"<n>"]`; `@` absorbed by the mask, read by its lexeme) or
+# several strings (`['a' 'b']`) too (`parse … with [h'x']`, `mv-expand [h'x'] = …`): the name, its strings joined —
+# glued to a word or a `)` too, since the seventh round (`_bracket_names`).
 _BRACKET = re.compile(r'\[\s*(?:[hH]\s*)?"\d+"(?:\s*(?:[hH]\s*)?"\d+")*\s*\]')
 # The word glued to a bracket: an operator's (`project-away['x']`) makes it a name, an expression's an index.
 _WORD_BEFORE = re.compile(r"(?<![\w.$-])([A-Za-z][A-Za-z0-9_-]*)$")
@@ -78,6 +79,11 @@ _OPERATOR_WORDS = frozenset({
     "summarize", "by", "on", "where", "filter", "sort", "order", "top", "serialize", "mv-expand", "mv-apply",
     "parse", "parse-where", "parse-kv", "make-series", "lookup", "join", "and", "or", "in", "with",
 })
+# DET1d, seventh round: the end of an operator's options (`mv-expand kind=array`, `with_itemindex=i`,
+# `bagexpansion=bag`, `parse kind=regex flags=U`): a bracket glued to it opens the operator's name, never an index.
+_OPTIONS_END = re.compile(
+    r"(?:^|[|(])\s*(?:mv-expand|mv-apply|parse|parse-where|parse-kv|summarize|make-series)"
+    r"(?:\s+[A-Za-z_][\w.]*\s*=\s*[A-Za-z_]\w*)+$", re.IGNORECASE)
 _JOIN_KIND = re.compile(r"\bkind\s*=\s*(\w+)", re.IGNORECASE)
 # An assignment read whole (DET1d): its expression ends where the item does — a `,`, a `|`, a `;`, the end of the
 # text —, never the start of an expression that goes on (`… == ""`, `… in ("10.0.0.4")`).
@@ -417,15 +423,25 @@ def _statements(text: str) -> tuple[str, dict[str, str]]:
 _CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
 
 
-def _bracket_names(text: str) -> list[re.Match]:
+def _bracket_names(text: str, lexemes: list[str] | None = None) -> list[re.Match]:
     """The strings in brackets of the masked `text` that name a column (DET1d): one after a space, a `,`, a `(`, a
-    `=`, a `|` — or glued to an operator (`project-away['x']`) —, never one glued to an expression (an index:
-    `Properties["a"]`, `parse_json(x)["a"]`)."""
+    `=`, a `|` — or glued to an operator (`project-away['x']`) or to the end of its options (`mv-expand
+    kind=array['x']`) —; one prefixed (`[h'x']`, `[@'x']` by its lexeme, `lexemes`) or of several strings (`['a'
+    'b']`), wherever it stands, glued to an expression too (seventh round: an index of a dynamic is never written so
+    in the rules read; stricter). Never a plain string glued to an expression (an index: `Properties["a"]`,
+    `parse_json(x)["a"]`)."""
     out = []
     for m in _BRACKET.finditer(text):
         before = text[:m.start()]
+        keys = re.findall(r'"(\d+)"', m.group(0))
         if not before or not (before[-1].isalnum() or before[-1] in "_)].$"):
             out.append(m)
+        elif "h" in m.group(0).lower() or len(keys) > 1:
+            out.append(m)                     # prefixed or joined: a name, glued or not
+        elif lexemes is not None and any(lexemes[int(k)].startswith("@") for k in keys):
+            out.append(m)                     # verbatim: a name, glued or not
+        elif _OPTIONS_END.search(before):
+            out.append(m)                     # glued to an operator's option: its name
         elif (w := _WORD_BEFORE.search(before)) and w.group(1).lower() in _OPERATOR_WORDS:
             out.append(m)
     return out
@@ -476,30 +492,32 @@ def _projection_unread(text: str) -> bool:
     return False
 
 
-def _not_followed(text: str) -> bool:
-    """A name in brackets, or a projection's operand not read in full (masked `text`)."""
-    return bool(_bracket_names(text)) or _projection_unread(text)
+def _not_followed(text: str, lexemes: list[str] | None = None) -> bool:
+    """A name in brackets, or a projection's operand not read in full (masked `text`, its strings' `lexemes`)."""
+    return bool(_bracket_names(text, lexemes)) or _projection_unread(text)
 
 
 def names_in_brackets(query: str) -> bool:
     """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`; prefixed or in
-    several strings, `[h'x']`, `['a' 'b']`, wherever it stands: `parse … with`, `mv-expand`), or gives a projection
+    several strings, `[h'x']`, `[@'x']`, `['a' 'b']`, wherever it stands, glued to a word too: `parse … with`,
+    `mv-expand kind=array[h'x']`, `Properties[h'a']`; a plain one glued to an operator's options,
+    `mv-expand kind=array['x']` — `_bracket_names`), or gives a projection
     an operand the measure does not read in full (`project tostring(_ResourceId)`, `project-away @'x'`,
     `_projection_unread`) — the measure's keys then not told (`carried_columns`, and the data plane's in
     `detection_reliability.route_keys`): KQL may decode the name (an escape), and `explain` does not follow it
     (SEC-A4). True when the text cannot be read."""
     try:
-        text, _ = mask(query or "")
+        text, _, lexemes = _scan(query or "")
     except Unreadable:
         return True
-    return _not_followed(text)
+    return _not_followed(text, lexemes)
 
 
-def _bare_names(text: str, strings: list[str]) -> str:
+def _bare_names(text: str, strings: list[str], lexemes: list[str] | None = None) -> str:
     """A name in brackets read as the bare name, its strings joined (`['_ResourceId']`, `[h'_ResourceId']`,
     `['_Resource' 'Id']` are `_ResourceId`); an index, a name that is not an identifier, kept as masked."""
     out, at = [], 0
-    for m in _bracket_names(text):
+    for m in _bracket_names(text, lexemes):
         # Its strings joined, as KQL reads adjacent strings (`['Caller' 'IpAddress']`); `h` only hides it from logs.
         name = "".join(strings[int(k)] for k in re.findall(r'"(\d+)"', m.group(0)))
         out += [text[at:m.start()], " " + name if _IDENT.match(name) else m.group(0)]
@@ -519,10 +537,10 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     not read in full (`project-away [h'x']`, `['a' 'b']`). `arg_max(_ResourceId, …)`
     keeps the column it maximizes."""
     try:
-        text, _ = mask(query or "")
+        text, _, lexemes = _scan(query or "")
     except Unreadable:
         return None
-    if _not_followed(text):
+    if _not_followed(text, lexemes):
         return None                           # a name in brackets, glued or not, an operand not read: not told
     main, lets = _statements(text)
     if not main:
@@ -595,7 +613,7 @@ def address_rewritten(query: str) -> bool:
         return True
     if _fingerprint(text, lexemes) in SHIPPED_ADDRESS_FILLS:
         return False                          # a shipped rule, read whole: the address of another line of it
-    text = _bare_names(text, strings)
+    text = _bare_names(text, strings, lexemes)
     text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
     return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))
 
