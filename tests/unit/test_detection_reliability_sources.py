@@ -166,13 +166,11 @@ def test_an_address_written_keeps_a_way_by_id_established_apart():
 
 @pytest.mark.parametrize("query", [
     "AzureActivity | extend CallerIpAddress = tostring(split(CallerIpAddress, ':')[0]) | project CallerIpAddress",
-    "AzureActivity | summarize arg_max(TimeGenerated, *), NamedIp = take_anyif(CallerIpAddress, "
-    "isnotempty(CallerIpAddress)) by CorrelationId | extend Fill = isempty(CallerIpAddress) "
-    "| extend CallerIpAddress = iif(Fill, NamedIp, CallerIpAddress) | project CallerIpAddress",
 ])
 def test_an_address_written_as_the_shipped_rules_write_it_is_a_way_by_address(query):
-    """The port taken off, or the address of another line of the operation: an address Azure wrote — B mapped and
-    deallocated, off."""
+    """The port taken off: an address Azure wrote — B mapped and deallocated, off. The address of another line of
+    the operation is read on the shipped rules' whole text only (DET1d, fifth round): test_detection_reliability_
+    whole.py."""
     assert not address_rewritten(query)
     rule = _activity_count(query=query)
     r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(),
@@ -181,8 +179,7 @@ def test_an_address_written_as_the_shipped_rules_write_it_is_a_way_by_address(qu
     assert _vm(r, "vm-example-02")["verdict"] == det.OFF
 
 
-# An admissible complement: `N` taken from a line of the operation by a condition that reads a column, filled under
-# a condition named and defined (`Fill`) — the witness that `N` rewritten is no complement (Codex, fourth round).
+# A complement of the shipped form, not a shipped rule's text: written (DET1d, fifth round), `N` rewritten or not.
 _FILL = ("AzureActivity | summarize arg_max(TimeGenerated, *), N = take_anyif(CallerIpAddress, "
          "isnotempty(CallerIpAddress)) by CorrelationId | extend Fill = isempty(CallerIpAddress) {}"
          "| extend CallerIpAddress = iif(Fill, N, CallerIpAddress) | project CallerIpAddress")
@@ -197,18 +194,6 @@ _FILL = ("AzureActivity | summarize arg_max(TimeGenerated, *), N = take_anyif(Ca
 ])
 def test_an_address_written_otherwise_is_rewritten(query):
     assert address_rewritten(query)
-
-
-def test_n_rewritten_takes_an_admissible_complement_to_unknown():
-    """The same complement, `N` rewritten after its `take_anyif`: not an address Azure wrote — B mapped and
-    deallocated, off before, unknown after, never off."""
-    owners = _owners({IP_A: VM_A.lower(), IP_B: VM_B.lower()})
-    for extra, routed, verdict in (("", "yes", det.OFF), ("| extend N = 'x' ", "unknown", det.UNKNOWN)):
-        rule = _activity_count(query=_FILL.format(extra))
-        assert address_rewritten(rule.query) is (routed == "unknown")
-        r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=owners)
-        assert _cell(r, rule.name, "vm-example-02")["routed"] == routed
-        assert _vm(r, "vm-example-02")["verdict"] == verdict
 
 
 def test_the_shipped_rules_write_no_address_the_measure_does_not_read():

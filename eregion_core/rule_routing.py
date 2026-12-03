@@ -30,6 +30,8 @@ A reading of the text, not KQL's parser: a query it refuses can be one Log Analy
 from __future__ import annotations
 
 import fnmatch
+import hashlib
+import json
 import re
 
 # What a row is routed by (detection_rules.RowAttribution): the resource Azure wrote, then the
@@ -418,15 +420,66 @@ def _bracket_names(text: str) -> list[re.Match]:
     return out
 
 
+# A projection's stage, wherever it stands (after a `|`, in a `let`, in parentheses); `project-reorder` is not one.
+_PROJECTION = re.compile(r"(?:^|\|)\s*(project-away|project-keep|project-rename|project)(?![\w-])", re.IGNORECASE)
+# An operand of `project-away`, `project-keep`: a name, or a pattern with wildcards.
+_PATTERN = re.compile(r"^[A-Za-z_*][A-Za-z0-9_*]*$")
+
+
+def _operand_read(op: str, item: str) -> bool:
+    """Whether the measure reads this operand of a projection in full: a name or a pattern (`project-away`,
+    `project-keep`), `New = Old` of two names (`project-rename`), a name or `Name = expression` (`project`)."""
+    if op in ("project-away", "project-keep"):
+        return bool(_PATTERN.match(item))
+    try:
+        a = _assignment(item)
+    except _Refused:
+        return False                          # a left side of a form it does not read
+    if op == "project-rename":
+        return a is not None and bool(_IDENT.match(a[1]))
+    return a is not None or bool(_IDENT.match(item))
+
+
+def _projection_unread(text: str) -> bool:
+    """DET1d, fifth round: whether an operand of a `project`, `project-away`, `project-keep` or `project-rename` of
+    the masked `text` is one the measure does not read in full (`[h"0"]`, `["0" "1"]`, an expression with no name):
+    its keys then not told — never an operand passed over, which `project-away` would read as dropping nothing."""
+    for m in _PROJECTION.finditer(text):
+        op, depth, end = m.group(1).lower(), 0, len(text)
+        for i in range(m.end(), len(text)):
+            c = text[i]
+            if c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    end = i
+                    break
+                depth -= 1
+            elif c in "|;" and depth == 0:
+                end = i
+                break
+        items = [x.strip() for x in split_top(text[m.end():end], ",")]
+        if any(item and not _operand_read(op, item) for item in items):
+            return True
+    return False
+
+
+def _not_followed(text: str) -> bool:
+    """A name in brackets, or a projection's operand not read in full (masked `text`)."""
+    return bool(_bracket_names(text)) or _projection_unread(text)
+
+
 def names_in_brackets(query: str) -> bool:
-    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`) — the measure's
-    keys then not told (`carried_columns`, and the data plane's in `detection_reliability.route_keys`): KQL may
-    decode the name (an escape), and `explain` does not follow it (SEC-A4). True when the text cannot be read."""
+    """DET1d: whether `query` names a column in brackets (`['_ResourceId']`, `project-away["x"]`), or gives a
+    projection an operand the measure does not read in full (`project-away [h'_ResourceId']`, `['_Resource' 'Id']`,
+    `_projection_unread`) — the measure's keys then not told (`carried_columns`, and the data plane's in
+    `detection_reliability.route_keys`): KQL may decode the name (an escape), and `explain` does not follow it
+    (SEC-A4). True when the text cannot be read."""
     try:
         text, _ = mask(query or "")
     except Unreadable:
         return True
-    return bool(_bracket_names(text))
+    return _not_followed(text)
 
 
 def _bare_names(text: str, strings: list[str]) -> str:
@@ -448,14 +501,15 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     assignment of a form it does not read, a join whose right side may bring a key, a union whose operands carry
     different keys, `_ResourceId` or `ResourceId` written (never the one Azure wrote), the caller's address
     written where the reading lost it or in a union (its type may differ between operands), a name in brackets
-    (`['_ResourceId']`, `project-away['x']`: KQL may decode it, `names_in_brackets`). `arg_max(_ResourceId, …)`
+    (`['_ResourceId']`, `project-away['x']`: KQL may decode it, `names_in_brackets`), an operand of a projection
+    not read in full (`project-away [h'x']`, `['a' 'b']`). `arg_max(_ResourceId, …)`
     keeps the column it maximizes."""
     try:
         text, _ = mask(query or "")
     except Unreadable:
         return None
-    if _bracket_names(text):
-        return None                           # a name in brackets, glued to its operator or not: not told
+    if _not_followed(text):
+        return None                           # a name in brackets, glued or not, an operand not read: not told
     main, lets = _statements(text)
     if not main:
         return None
@@ -476,60 +530,55 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     return frozenset(have)
 
 
-# The address of another line of the same operation (the shipped control rules), the whole of its assignment:
-# `CallerIpAddress = iif(Fill, NamedIp, CallerIpAddress)` or `iif(OtherCaller, CallerIpAddress, NamedIp)` (both
-# shipped), its condition a name — never `true`, `false` —, `NamedIp` written only as `take_anyif(CallerIpAddress,
-# <condition>)` whose condition reads a column (never a constant: `false` fills with nothing) — an address Azure
-# wrote.
-_ADDRESS_FILL = re.compile(r"(?<![\w.$])CallerIpAddress\s*=\s*iif\(\s*(\w+)\s*,\s*(\w+)\s*,\s*(\w+)\s*\)" + _WHOLE)
-_TAKE_ANYIF = re.compile(r"\s*take_anyif\(")
-# The words of a condition that read no column: its literals, its operators.
-_NOT_A_COLUMN = re.compile(
-    r"^(true|false|null|and|or|not|in|between|matches|regex|has\w*|!?\w*contains\w*|!?startswith\w*|!?endswith\w*"
-    r"|like\w*|notlike\w*|to)$", re.IGNORECASE)
+# The shipped rules that fill the caller's address from another line of the same operation (DET1d, fifth round):
+# `CallerIpAddress = iif(Fill, NamedCallerIp, CallerIpAddress)` or `iif(OtherCaller, CallerIpAddress, NamedIp)`, the
+# name taken by a `take_anyif(CallerIpAddress, …)` — an address Azure wrote. Their form is never read: a condition
+# bound to `true`, a predicate always false, the name rewritten by `mv-expand` or a `lookup` fill with nothing, the
+# form intact. The exception is the whole text of one of them, recognized by its fingerprint (`fingerprint`):
+# glorfindel/rules/azure/detection_rules.yaml (7 rules) and the bench's infra/glorfindel-host/client_rules.bench.yaml
+# (1). tests/unit/test_detection_reliability_whole.py ties this set to both files: a shipped rule changed turns it
+# red, never a fill taken or lost in silence.
+SHIPPED_ADDRESS_FILLS = frozenset({
+    "c7db9ad71774028dccd192b41a4cf7e98b4b4ccf75d4588789151a5abeadbc4a",   # nsg-change-outside-glorfindel
+    "034d0ee98e294bb51701b3f57dd2f77e25cc4c1fb02c88f0f30fb6e8347515f9",   # role-assignment-write
+    "c564ea097f4b82c69703690dfb620659f3cfc3f3b0c125b21f53cec9bf9027d0",   # snapshot-by-unexpected-caller
+    "27e791b52ee15091c7d79ed657ec76fa8e7e4ae7e9f81281b175786d1feb1dab",   # restorepoint-by-unexpected-caller
+    "35b041980910d039dfe11d3ca09d6f1dc9851daad0b1cd22406e729162022844",   # run-command-by-glorfindel-outside-…
+    "d4edd5dc7c43760702b7cc9cab6250843a4906f1f9b550b55d626261dadd4026",   # run-command-by-external-caller
+    "a4b5144245ffe20b8f3e78cb4cfe04c4aca1265165f8192e6143aaffc2127096",   # bastion-shareable-link-created
+    "178079153895e948b4c360463e671d9fd97de21691e7d508c1c2ad468920b4c3",   # nsg-change-outside-glorfindel (bench)
+})
 
 
-def _reads_a_column(condition: str) -> bool:
-    """Whether a (masked) condition reads a column: a name, not a function's, a literal or an operator."""
-    return any(not _NOT_A_COLUMN.match(w) for w in re.findall(r"(?<![\w.$\"])([A-Za-z_]\w*)\b(?!\s*\()", condition))
+def _fingerprint(text: str, strings: list[str]) -> str:
+    """The sha256 of a masked text: its blanks reduced to one space, its strings as written."""
+    return hashlib.sha256(json.dumps([" ".join(text.split()), strings]).encode("utf-8")).hexdigest()
 
 
-def _taken_whole(text: str, at: int) -> bool:
-    """Whether `text[at:]` is, in whole, `take_anyif(CallerIpAddress, <a condition that reads a column>)`."""
-    m = _TAKE_ANYIF.match(text, at)
-    if not m:
-        return False
-    depth = 1
-    for i in range(m.end(), len(text)):
-        depth += (text[i] in "([{") - (text[i] in ")]}")
-        if depth == 0:
-            args = [a.strip() for a in split_top(text[m.end():i], ",")]
-            return (len(args) == 2 and args[0] == "CallerIpAddress" and _reads_a_column(args[1])
-                    and re.match(r"\s*(?:,|\||;|by\b|$)", text[i + 1:]) is not None)
-    return False
-
-
-def _filled(m: re.Match, text: str) -> str:
-    cond, a, b = m.groups()
-    if not _IDENT.match(cond) or cond.lower() in ("true", "false") or (a, b).count("CallerIpAddress") != 1:
-        return m.group(0)
-    name = b if a == "CallerIpAddress" else a
-    writes = list(re.finditer(rf"(?<![\w.$]){name}\s*(=(?![=~])|:)", text))
-    return "CallerIpAddress" if writes and all(_taken_whole(text, w.end()) for w in writes) else m.group(0)
+def fingerprint(query: str) -> str | None:
+    """DET1d: the fingerprint of a query's whole text normalized — its comments taken off, its blanks outside its
+    strings reduced to one space, its strings as written. Two texts of one fingerprint differ by a comment or a
+    blank only. None when the text cannot be read."""
+    try:
+        text, strings = mask(query or "")
+    except Unreadable:
+        return None
+    return _fingerprint(text, strings)
 
 
 def address_rewritten(query: str) -> bool:
     """DET1d: whether the query writes the caller's address otherwise than as the shipped rules do — the port taken
-    off it (`_PORT_OFF`), the address of another line of the same operation (`_ADDRESS_FILL`) —: a line's
-    `CallerIpAddress` then says what the query wrote, not an address that made the call, its way by address not
-    told. True when the text cannot be read."""
+    off it (`_PORT_OFF`), or the whole text of a shipped rule that fills it from another line of the same operation
+    (`SHIPPED_ADDRESS_FILLS`) —: a line's `CallerIpAddress` then says what the query wrote, not an address that made
+    the call, its way by address not told. True when the text cannot be read."""
     try:
         text, strings = mask(query or "")
     except Unreadable:
         return True
+    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:
+        return False                          # a shipped rule, read whole: the address of another line of it
     text = _bare_names(text, strings)
     text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
-    text = _ADDRESS_FILL.sub(lambda m: _filled(m, text), text)
     return any(m.group(1).lower() == "calleripaddress" for m in _KEY_WRITTEN.finditer(text))
 
 

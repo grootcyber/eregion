@@ -17,9 +17,14 @@ The third round: a `let` or a union read by its first table (M9472, M9473), an a
 tests/unit/test_detection_reliability_sources.py.
 
 The fourth round (the family closed the strict way: `routed: yes`, and so off, only on a text read whole): the
-port taken off or the fill followed by a comparison (M9477, M9478), a complement filling with nothing said (M9479,
-M9480, M9485), a `~~~` literal (M9481), a storage rule after a `let` of AzureActivity (M9482), a name in brackets
-glued to its operator (M9483) or in a data rule (M9484). M9477–M9485 (M9486 not taken), measured by
+port taken off then compared (M9477), a `~~~` literal (M9481), a storage rule after a `let` of AzureActivity
+(M9482), a name in brackets glued to its operator (M9483) or in a data rule (M9484).
+
+The fifth round (Opus r4, XR-DET1d4), the fourth round's fill guards replaced: the caller's address filled from
+another line read on a shipped rule's whole text only — never its form (M9479), never its fill line kept in a text
+changed (M9480); an operand of a projection the measure does not read in full leaves the keys not told — the data
+plane's (M9478), `project-away` (M9485), `project-rename` (M9486), `project` (M9487); a shipped rule's
+complement, read whole, kept a way by address (M9488). M9477–M9488 (M9489–M9495 not taken), measured by
 tests/unit/test_detection_reliability_whole.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
@@ -76,15 +81,18 @@ MUTANTS = [
      "        return _origin(lets[head], lets, depth + 1) if head in lets else frozenset({head})",
      "        return frozenset({head})"),
     ("M9476", "a control name in brackets read as the query writes it, never not told (DET1d)", RR,
-     "    if _bracket_names(text):\n", "    if False:\n"),
+     "    if _not_followed(text):\n", "    if False:\n"),
     ("M9477", "the port taken off the address, then compared: the comparison read as the address (DET1d)", RR,
      r'    r"\s*\[\s*0\s*\]\s*\)" + _WHOLE)', r'    r"\s*\[\s*0\s*\]\s*\)")'),
-    ("M9478", "the address of another line, then compared: the comparison read as the address (DET1d)", RR,
-     r'\s*,\s*(\w+)\s*,\s*(\w+)\s*\)" + _WHOLE)', r'\s*,\s*(\w+)\s*,\s*(\w+)\s*\)")'),
-    ("M9479", "a complement whose condition reads no column (`false`) taken for an address Azure wrote (DET1d)",
-     RR, 'args[0] == "CallerIpAddress" and _reads_a_column(args[1])', 'args[0] == "CallerIpAddress"'),
-    ("M9480", "an `iif` whose condition is `true` or `false` taken for the shipped fill (DET1d)", RR,
-     ' or cond.lower() in ("true", "false") or ', " or "),
+    ("M9478", "a data rule's projection operand not read in full passed over by the measure (DET1d)", RR,
+     "    return _not_followed(text)\n", "    return bool(_bracket_names(text))\n"),
+    ("M9479", "a complement read by its form (any `iif`), not a shipped rule's whole text (DET1d)", RR,
+     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:",
+     '    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS or "iif(" in text:'),
+    ("M9480", "a complement recognized by the shipped fill line, the rest of the text changed (DET1d)", RR,
+     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:",
+     '    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS or "iif(Fill, NamedCallerIp, CallerIpAddress)" '
+     'in text or "iif(OtherCaller, CallerIpAddress, NamedIp)" in text:'),
     ("M9481", "a `~~~` literal read as text: its `;` and its `//` read as the query's (DET1d)", RR,
      '        if fence in ("```", "~~~"):', '        if fence == "```":'),
     ("M9482", "a storage rule after a `let` of AzureActivity tried by the VM's id (by_storage by the plane) (DET1d)",
@@ -95,9 +103,14 @@ MUTANTS = [
     ("M9484", "a data rule's name in brackets: its keys proven at load taken by the measure (DET1d)", DR,
      '        return None if names_in_brackets(rule.query or "") else proven_keys(rule.query)',
      "        return proven_keys(rule.query)"),
-    ("M9485", "a complement that goes on after its `take_anyif` (`== \"\"`) taken for an address Azure wrote (DET1d)",
-     RR, r'                    and re.match(r"\s*(?:,|\||;|by\b|$)", text[i + 1:]) is not None)',
-     "                    )"),
+    ("M9485", "an operand of `project-away` not read in full (`[h'x']`) passed over: it drops nothing (DET1d)", RR,
+     "        return bool(_PATTERN.match(item))", "        return True"),
+    ("M9486", "a `project-rename` from an operand not read in full taken for a rename read (DET1d)", RR,
+     "        return a is not None and bool(_IDENT.match(a[1]))", "        return a is not None"),
+    ("M9487", "an operand of `project` not read in full passed over: the key read as dropped (DET1d)", RR,
+     "    return a is not None or bool(_IDENT.match(item))", "    return True"),
+    ("M9488", "a shipped rule's complement, read whole, taken for an address written: its VMs unknown (DET1d)", RR,
+     "    if _fingerprint(text, strings) in SHIPPED_ADDRESS_FILLS:", "    if False:"),
 ]
 
 TESTS = {
@@ -126,14 +139,20 @@ TESTS = {
              f"{_W}test_a_control_name_in_brackets_is_not_told",
     "M9477": f"{_W}test_an_admitted_address_form_followed_by_an_operator_is_written "
              f"{_W}test_a_storage_rule_whose_port_form_goes_on_is_refused_never_off",
-    "M9478": f"{_W}test_an_admitted_address_form_followed_by_an_operator_is_written",
+    "M9478": f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
     "M9479": f"{_W}test_a_complement_that_fills_with_nothing_said_is_unknown",
-    "M9480": f"{_W}test_a_complement_that_fills_with_nothing_said_is_unknown",
+    "M9480": f"{_W}test_a_complement_that_fills_with_nothing_said_is_unknown "
+             f"{_W}test_a_shipped_fill_changed_is_no_shipped_fill",
     "M9481": f"{_W}test_a_tilde_literal_hides_its_semicolon_and_its_comment",
     "M9482": f"{_W}test_a_storage_rule_after_a_let_of_azure_activity_is_never_tried_by_the_vm_s_id",
     "M9483": f"{_W}test_a_control_name_in_brackets_is_not_told "
              f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure "
              f"{_O}test_a_name_escaped_in_brackets_is_not_told",
     "M9484": f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
-    "M9485": f"{_W}test_a_complement_that_fills_with_nothing_said_is_unknown",
+    "M9485": f"{_W}test_a_control_name_in_brackets_is_not_told "
+             f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
+    "M9486": f"{_W}test_a_control_name_in_brackets_is_not_told "
+             f"{_W}test_a_data_name_in_brackets_is_not_told_in_the_measure",
+    "M9487": f"{_W}test_a_control_name_in_brackets_is_not_told",
+    "M9488": f"{_W}test_a_shipped_fill_read_whole_stays_a_way_by_address",
 }
