@@ -65,15 +65,19 @@ règle de la base que la couche du client éteint est dite (« its technique is 
    compris), et un nom entre crochets qui n'est pas un identifiant simple, refusent la règle. Le chargement ne
    prend pas pour un nom les éléments d'un littéral (`dynamic(['10.0.0.4'])`) ni l'indice d'une expression collé
    à sa `)` ou à son `]` (`parse_json(x)[@'user-name']`, toute forme) : une valeur, jamais une colonne (la mesure,
-   elle, les dit inconnus) ; un indice précédé d'une espace (`Properties ['a b']`) se lit comme un nom. Un
-   `join`, un `lookup` se lisent comme la mesure les lit (`_joined`) : gardés quand leur sorte ne garde que les
-   lignes de gauche (`leftanti`, `leftsemi`), ou, `inner`, `innerunique`, `leftouter` (la sorte d'un `lookup`
-   par défaut), quand leur autre côté, lu, ne porte aucune clé ; refusés sinon — une autre sorte (`fullouter`,
-   `rightouter`…), un autre côté qui peut apporter une clé, une table entière (elle porte `_ResourceId`). Le
-   remède, dit par le refus : projeter l'autre côté sans clé de routage (`(Heartbeat | project Computer,
-   OSType)`). Enfin, une requête de plus d'une expression de résultat (`T1 | …; T2 | …`) est refusée : la watch
-   lit toutes les tables de la réponse, la lecture n'en prouve qu'une ; les `let`, `set`, `declare` et `alias`
-   n'en sont pas.
+   elle, dit inconnus le littéral et l'indice préfixé, verbatim ou en plusieurs chaînes ; un indice simple collé,
+   `parse_json(x)['a']`, elle ne l'a jamais lu comme un nom) ; un indice précédé d'une espace (`Properties ['a
+   b']`) se lit comme un nom. Un `join`, un `lookup` se lisent comme la mesure les lit (`_joined`) : gardés quand
+   leur sorte ne garde que les lignes de gauche (`leftanti`, `leftsemi`), ou, `inner`, `innerunique`, `leftouter`
+   (la sorte d'un `lookup` par défaut), quand leur autre côté, lu, ne porte aucune clé ; refusés sinon — une autre
+   sorte (`fullouter`, `rightouter`…), un autre côté qui peut apporter une clé, une table entière (elle porte
+   `_ResourceId`). Le remède, dit par le refus : pour une autre sorte, les sortes lues (« use inner, innerunique,
+   leftouter, leftanti or leftsemi », `leftouter or inner` pour un `lookup`) ; sinon, projeter l'autre côté sans
+   clé de routage (`(Heartbeat | project Computer, OSType)`). Enfin, une requête de plus d'une expression de
+   résultat (`T1 | …; T2 | …`) est refusée : la watch lit toutes les tables de la réponse, la lecture n'en prouve
+   qu'une ; les `let` et les formes réelles de `set` (`set <option>`, rien ou `=` ensuite), `declare` (`declare
+   query_parameters(…)`, `declare pattern`) et `alias` (`alias database`) n'en sont pas — toute autre instruction
+   en est une, `alias | take 1` après un `let` nommé `alias` comprise (tour 3).
    - Une clé écrite puis perdue de la projection (`AzureActivity | extend CallerIpAddress = '' | project
      _ResourceId`) : les clés non établies, `unknown`, même quand la ligne porte l'id de la VM.
 2. **Le chemin par id** (l.233-240). Essayé seulement si une clé d'id (`_ResourceId` ou `ResourceId`) fait

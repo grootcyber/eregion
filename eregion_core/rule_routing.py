@@ -34,9 +34,11 @@ doubt rather than follow a value:
   key) — kept when the kind keeps only the left rows (`leftanti`, `leftsemi`), or, `inner`/`innerunique`/
   `leftouter` (a `lookup`'s default), when the other side, read, carries none: a whole table there carries
   `_ResourceId`, refused — project the other side without a key (`(Heartbeat | project Computer, OSType)`); any
-  other kind (`fullouter`, `rightouter`…), or another side that may bring a key: refused;
+  other kind (`fullouter`, `rightouter`…), refused, the kinds read told; another side that may bring a key:
+  refused;
 - a query of more than one tabular expression (`T1 | …; T2 | …`): refused — the rule poller reads every table the
-  query returns, the reading proves one; a `let`, a `set`, a `declare`, an `alias` are no result.
+  query returns, the reading proves one; a `let` and the real forms of a `set`, a `declare`, an `alias`
+  (`_NO_RESULT`) are no result, any other statement is one.
 
 A reading of the text, not KQL's parser: a query it refuses can be one Log Analytics would run
 (rewrite it so the last `project` or `summarize … by` names `_ResourceId` as the table wrote it).
@@ -335,16 +337,26 @@ def _right_side(rest: str) -> str:
     return m.group(1) if m else ""
 
 
+# The kinds of a `join`, a `lookup` the reading reads (`_joined`), and what the refusal of another kind says.
+_KINDS_READ = frozenset({"inner", "innerunique", "leftouter", "leftanti", "anti", "leftantisemi", "leftsemi"})
+_KINDS_TOLD = {"join": "inner, innerunique, leftouter, leftanti or leftsemi", "lookup": "leftouter or inner"}
+
+
+def _join_kind(op: str, rest: str) -> str:
+    """The kind of a `join`, a `lookup` (its options, before the other side), its default when none is said."""
+    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
+    return kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+
+
 def _joined(op: str, rest: str, have: frozenset, lets: dict[str, str], depth: int, ctx: dict) -> bool:
     """`carried_columns` (DET1d): does a `join` or `lookup` keep the left side's keys as they are — its kind
     keeps only the left side's columns (`leftanti`, `leftsemi`), or every left row stays and no key of the right
     side reaches the left's name (the left side carrying every key, the right's then suffixed; the right side,
     read, carrying none). Anything else not read: a key of the right side may name a line."""
-    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
-    kind = kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+    kind = _join_kind(op, rest)
     if kind in ("leftanti", "anti", "leftantisemi", "leftsemi"):
         return True
-    if kind not in ("inner", "innerunique", "leftouter"):
+    if kind not in _KINDS_READ:
         return False
     if have >= ctx["base"]:
         return True
@@ -374,8 +386,10 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None =
             # SEC-A4c: the data plane reads it as the measure does, every table of the other side carrying any key.
             if _joined(op, rest, have, lets, depth, ctx or {"base": ROUTING_COLUMNS, "unread": False}):
                 continue
+            if ctx is None and _join_kind(op, rest) not in _KINDS_READ:
+                raise _Refused(f"a `{op}` of a kind it does not read: use {_KINDS_TOLD[op]}")
             if ctx is None:
-                raise _Refused(f"a `{op}` whose other side may bring a routing key, or of a kind it does not read "
+                raise _Refused(f"a `{op}` whose other side may bring a routing key "
                                "(project the other side without a routing key, e.g. "
                                "`(Heartbeat | project Computer, OSType)`)")
             return _unread(ctx)               # the right side may bring a key: not read
@@ -464,9 +478,17 @@ def _statements(text: str) -> tuple[str, dict[str, str]]:
     return (results[-1] if results else ""), lets
 
 
+# The statements that return no table (SEC-A4c, third round), in their real forms only: `set <option>` (dotted or
+# not) then nothing or `=`, `declare query_parameters(`, `declare pattern`, `alias database`. Any other statement is
+# a result — `alias | take 10`, a `let` named `alias`, `set`, `declare` comprised.
+_NO_RESULT = re.compile(
+    r"^(?:set\s+[A-Za-z_][\w.]*\s*(?:=|$)|declare\s+query_parameters\s*\(|declare\s+pattern\b|alias\s+database\b)")
+
+
 def _results(text: str) -> tuple[list[str], dict[str, str]]:
-    """(the query's tabular expressions, in order — every statement but a `let`, a `set`, a `declare`, an `alias` —,
-    its `let`s by name), from its masked text. The rule poller reads every table the query returns (SEC-A4c)."""
+    """(the query's tabular expressions, in order — every statement but a `let` and the real forms of a `set`, a
+    `declare`, an `alias` (`_NO_RESULT`) —, its `let`s by name), from its masked text. The rule poller reads every
+    table the query returns (SEC-A4c)."""
     statements = [s.strip() for s in split_top(text, ";")]
     statements = [s for s in statements if s]
     lets: dict[str, str] = {}
@@ -475,7 +497,7 @@ def _results(text: str) -> tuple[list[str], dict[str, str]]:
         m = re.match(r"^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", s, re.S)
         if m:
             lets[m.group(1)] = m.group(2)
-        elif not re.match(r"^(set|declare|alias)\b", s):
+        elif not _NO_RESULT.match(s):
             results.append(s)
     return results, lets
 

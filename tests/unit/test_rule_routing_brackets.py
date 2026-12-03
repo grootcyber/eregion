@@ -11,13 +11,15 @@ went through `mv-expand`, `mv-apply`, `parse`, `parse-kv`, `serialize` as an unk
    word), or that is no plain identifier, refuses the rule; a `join`'s other side and a `let` comprised;
 3. a `join`, a `lookup` is read as the measure reads it (`_joined`): kept when its other side, read, carries no
    key (or when the kind keeps only the left rows), refused otherwise — the refusal says the remedy, the other side
-   projected without a key;
+   projected without a key, or, for a kind not read, the kinds read (third round);
 4. second round: the elements of a `dynamic(…)` literal and an expression's index glued to its `)` or `]` name no
    column, at load (`_bracketed_key`; the measure's reading, `_bracket_names`, unchanged); a query of more than one
-   tabular expression is refused — the rule poller reads every table it returns.
+   tabular expression is refused — the rule poller reads every table it returns;
+5. third round: a statement is set aside as no result in the real forms of `set`, `declare`, `alias` only — a `let`
+   named `alias`, `set`, `declare`, read after, is a result.
 
 The control plane is not read by `explain`: unchanged. Every shipped rule and the bench's five still load. No Azure
-call, no model call. Mutants M9501–M9516 (scripts/mutants/SEC-A4c.py) are measured here.
+call, no model call. Mutants M9501–M9519 (scripts/mutants/SEC-A4c.py) are measured here.
 """
 from __future__ import annotations
 
@@ -87,6 +89,12 @@ REFUSED = {
     "two results, a take": "Syslog | take 1; Syslog | project _ResourceId",
     "two results, an evaluate": "Syslog | evaluate bag_unpack(d); Syslog | project _ResourceId",
     "two results, a print": "print ReviewMarker = 'offline';\nSyslog | project _ResourceId",
+    # Third round: a statement that begins with `alias`, `set`, `declare` but is none of theirs is a result.
+    "two results, a let named alias": ("let alias = Syslog | project d = parse_json(SyslogMessage) | evaluate bag_unpack(d);"
+                                       "\nalias | take 1;\nSyslog | project _ResourceId"),
+    "two results, a let named set": "let set = Syslog | take 1; set | take 1; Syslog | project _ResourceId",
+    "two results, a let named declare": "let declare = Syslog | take 1; declare | take 1; Syslog | project _ResourceId",
+    "two results, a bare set": "let set = Syslog | take 1; set; Syslog | project _ResourceId",
 }
 
 # The neighbour of each: the same shape, no key — loaded as before.
@@ -120,6 +128,13 @@ ACCEPTED = {
     "an index glued to a ]": "Syslog | extend u = tostring(parse_json(SyslogMessage)['a'][@'b c']) | project _ResourceId, u",
     "statements that are no result": ("let a = 1; set query_now = datetime(2026-01-01); "
                                       "declare query_parameters(p:string); Syslog | project _ResourceId;"),
+    "set notruncation, declare pattern, alias database": (
+        "set notruncation; declare pattern app; set query_results_cache_max_age = time(1d); "
+        "alias database db = cluster('https://x.kusto.windows.net').database('d'); Syslog | project _ResourceId"),
+    "a let named settings": ("let settings = dynamic(['x']); "
+                             "Syslog | where SyslogMessage in (settings) | project _ResourceId"),
+    "lets named aliases, declared": ("let aliases = Syslog | take 1; let declared = 1; let setter = 2; "
+                                     "Syslog | project _ResourceId"),
     "join, the other side projected": ("Syslog | join kind=inner (Heartbeat | project Computer, OSType) on Computer "
                                        "| project _ResourceId"),
     "lookup, the other side projected": ("Syslog | lookup (Heartbeat | project Computer, OSType) on Computer "
@@ -148,14 +163,14 @@ def test_the_refusal_says_what_the_query_does():
     assert "routing key `_ResourceId` in brackets" in rule_routing.refusal(REFUSED["where, another case"])
     assert "routing key `_ResourceId` in brackets" in rule_routing.refusal(REFUSED["where, several strings"])
     assert "no plain identifier" in rule_routing.refusal("Syslog | where ['_Resource\\x49d'] has 'x' | project _ResourceId")
-    assert "`join` whose other side may bring a routing key" in rule_routing.refusal(REFUSED["join fullouter"])
+    assert "`join` whose other side may bring a routing key" in rule_routing.refusal(REFUSED["join, a whole table"])
     assert "`lookup` whose other side" in rule_routing.refusal(
         "Syslog | project _ResourceId, Computer | lookup (StorageBlobLogs | project Computer, CallerIpAddress) on Computer")
     assert "more than one tabular result: the watch reads every table" in rule_routing.refusal(
         REFUSED["two results, a take"])
 
 
-@pytest.mark.parametrize("name", ["join, a whole table", "join fullouter", "join, the other side carries a key"])
+@pytest.mark.parametrize("name", ["join, a whole table", "join, the other side carries a key"])
 def test_the_refusal_of_a_join_says_the_remedy(name):
     """Second round: the refusal of a `join`, a `lookup` says how to get out of it — the other side projected without
     a routing key, a form that loads (`ACCEPTED["join, the other side projected"]`)."""
@@ -164,10 +179,21 @@ def test_the_refusal_of_a_join_says_the_remedy(name):
     assert "`(Heartbeat | project Computer, OSType)`" in why
 
 
+@pytest.mark.parametrize("name", ["join fullouter", "join rightouter"])
+def test_the_refusal_of_a_join_kind_not_read_says_the_kinds_read(name):
+    """Third round: refused for its kind, a `join` is told the kinds read — projecting its other side would not do."""
+    why = rule_routing.explain(REFUSED[name])[1]
+    assert why == "a `join` of a kind it does not read: use inner, innerunique, leftouter, leftanti or leftsemi"
+    assert "a `lookup` of a kind it does not read: use leftouter or inner" in rule_routing.refusal(
+        "Syslog | project _ResourceId, Computer | lookup kind=fullouter (Perf | project Computer, Foo = 1) on Computer")
+
+
 def test_more_than_one_result_is_refused_on_the_data_plane_only():
     """Second round: the rule poller reads every table a query returns, the reading proves one — refused on the data
     plane; the control plane, read as its rows come (`carried_columns`), unchanged."""
-    for name in ("two results, a parse", "two results, a take", "two results, an evaluate", "two results, a print"):
+    for name in ("two results, a parse", "two results, a take", "two results, an evaluate", "two results, a print",
+                 "two results, a let named alias", "two results, a let named set", "two results, a let named declare",
+                 "two results, a bare set"):
         assert rule_routing.explain(REFUSED[name]) == (
             frozenset(), "more than one tabular result: the watch reads every table")
     control = "AzureActivity | take 1; AzureActivity | project _ResourceId"

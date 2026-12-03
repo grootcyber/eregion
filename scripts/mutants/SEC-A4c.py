@@ -9,7 +9,9 @@ plane (M9505) or read without every table carrying a key (M9506), the refusal of
 refusal of more than one tabular result removed (M9511), the elements of a `dynamic(…)` literal read as names
 (M9512), an index glued to a `)` or a `]` read as a name (M9513), the remedy taken off the refusal of a join (M9514),
 a word ending in `dynamic(` taken for the literal (M9515), a bracket glued to a word taken for an index (M9516).
-M9501–M9516, measured by tests/unit/test_rule_routing_brackets.py.
+Third round: a statement set aside as no result on its first word alone (M9517), a bare `set` set aside (M9519),
+the refusal of a join's kind told the projection's remedy (M9518).
+M9501–M9519, measured by tests/unit/test_rule_routing_brackets.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
@@ -61,6 +63,15 @@ MUTANTS = [
      '_LITERAL_OPEN = re.compile(r"dynamic\\s*\\(\\s*$")'),
     ("M9516", "a bracket glued to a word taken for an index at load (SEC-A4c, second round)", RR,
      '_INDEX_OF = re.compile(r"[)\\]]$")', '_INDEX_OF = re.compile(r"[\\w)\\]]$")'),
+    ("M9517", "a statement set aside as no result on its first word alone (`alias | take 1`) (SEC-A4c, third round)",
+     RR, '    r"^(?:set\\s+[A-Za-z_][\\w.]*\\s*(?:=|$)|declare\\s+query_parameters\\s*\\(|declare\\s+pattern\\b|alias\\s+database\\b)")',
+     '    r"^(?:set|declare|alias)\\b")'),
+    ("M9518", "the refusal of a join's kind told the projection's remedy (SEC-A4c, third round)", RR,
+     "            if ctx is None and _join_kind(op, rest) not in _KINDS_READ:\n",
+     "            if False:\n"),
+    ("M9519", "a bare `set` statement (a `let` named `set`) set aside as no result (SEC-A4c, third round)", RR,
+     '    r"^(?:set\\s+[A-Za-z_][\\w.]*\\s*(?:=|$)|',
+     '    r"^(?:set\\b\\s*[\\w.]*\\s*(?:=|$)|'),
 ]
 
 TESTS = {mid: _T for mid, *_ in MUTANTS}
