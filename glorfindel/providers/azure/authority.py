@@ -5,7 +5,10 @@ What azure-identity (1.26, `MsalCredential`) and MSAL (1.39) still read of the e
 gives them:
   - the authority, from `AZURE_AUTHORITY_HOST` when none is given — so every credential of ours is built
     with `authority=AUTHORITY`, the public cloud's, the one `graph.microsoft.com` and ARM trust: the
-    environment cannot send the token's request to another cloud;
+    environment cannot send the request of the metadata (the discovery) to another cloud. MSAL then posts
+    the token's request to the `token_endpoint` those metadata give: they are trusted as TLS to
+    `login.microsoftonline.com` delivers them — altered, they take a broken TLS, outside the threat model
+    (§9.16); no guard in the transport;
   - a regional token service, twice: azure-identity reads `AZURE_REGIONAL_AUTHORITY_NAME` when the credential
     is built and hands it to MSAL as `azure_region` (None when absent); MSAL, given None, reads
     `MSAL_FORCE_REGION` itself at the first token, and asks `<region>.login.microsoft.com`. Neither has an
@@ -76,8 +79,10 @@ def refuse_regional(whose: str, env=None) -> None:
 def central_only(credential, whose: str = "the credential"):
     """The region turned off on a credential azure-identity has just built, before its first token: what it
     hands MSAL as `azure_region` set to False. Refused (the credential closed) when the SDK no longer holds
-    it, or has already built its MSAL application: never a silent success."""
-    if not hasattr(credential, "_regional_authority") or getattr(credential, "_client_applications", None) != {}:
+    it, or has already built an MSAL application — the ordinary one or CAE's, each cached with the region it
+    was built with (both caches must be there, and empty): never a silent success."""
+    if (not hasattr(credential, "_regional_authority") or getattr(credential, "_client_applications", None) != {}
+            or getattr(credential, "_cae_client_applications", None) != {}):
         close = getattr(credential, "close", None)
         if callable(close):
             close()

@@ -23,11 +23,14 @@ token point answers, by design.
 **What of the environment the SDK still reads, and what is done with it** (azure-identity 1.26,
 `MsalCredential`): the authority, from `AZURE_AUTHORITY_HOST` when none is given — pinned here to the
 public cloud's (`AUTHORITY`), the one `graph.microsoft.com` trusts, so the watch's environment cannot send
-the token's request to another cloud; a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME` (read
+the request of the metadata to another cloud (MSAL posts the token's request where those metadata say,
+trusted over TLS: `authority.py`); a regional token service, from `AZURE_REGIONAL_AUTHORITY_NAME` (read
 by azure-identity when the credential is built) or `MSAL_FORCE_REGION` (read by MSAL at the first token), with
-no argument of the SDK to override either — present, even empty, the reader refuses to ask for a token at
+no argument of the SDK to override either — present, even empty, in the process or in the environment the
+reader is declared in, when its credential is about to be built: the reader refuses to ask for a token at
 all (`right`, the variable named); and the region turned off on its credential built (`central_only`), so
-that one set later changes nothing. Both shared with the executors by certificate (`authority.py`, CERT2).
+that one set later — on the next token, the next renewal — is never refused by name but changes nothing:
+the request stays central. Both shared with the executors by certificate (`authority.py`, CERT2).
 Its tenant, its client id and its certificate come from its own variables only.
 
 **Its token, checked at every read** (`refusal`), before any call to Graph — every page of a list too, each
@@ -119,14 +122,15 @@ def refusal(claims, tenant: str, client: str) -> str:
 class TenantReader(GraphReader):
     """GET on the test tenant's Graph, with the reader's certificate; its token checked before any read."""
 
-    def __init__(self, tenant: str, client: str, certificate: str, credential=None, session=None):
+    def __init__(self, tenant: str, client: str, certificate: str, credential=None, session=None, env=None):
         super().__init__(credential=credential, session=session)
         self.tenant, self.client, self.certificate = tenant, client, certificate
+        self.env = env          # the environment it was declared in, judged too (XR-CERT2b)
 
     def _token(self) -> str:
         try:
             if self._credential is None:
-                refuse_regional("the test tenant's reader")
+                refuse_regional("the test tenant's reader", self.env)
                 from azure.identity import CertificateCredential
                 self._credential = central_only(
                     CertificateCredential(self.tenant, self.client, authority=AUTHORITY,
@@ -136,7 +140,8 @@ class TenantReader(GraphReader):
         except Unreadable:
             raise
         except RegionalRefused as exc:
-            raise Unreadable(f"{exc} (in the watch)", "right") from None
+            raise Unreadable(f"{exc} (in the watch, as the reader's credential is built; once built, the region "
+                             "stays off on it)", "right") from None
         except Exception as exc:
             raise Unreadable(f"the test tenant's reader: its token unavailable ({type(exc).__name__})",
                              "right") from None
@@ -167,4 +172,4 @@ def reader(env=None):
     got, why = declared(env)
     if got is None:
         return NoGraph("the test tenant's reader is not configured: " + "; ".join(why))
-    return TenantReader(*got)
+    return TenantReader(*got, env=env)

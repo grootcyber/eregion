@@ -19,15 +19,29 @@ tests/unit/test_identity_contract.py, tests/unit/test_dir_reader.py and tests/un
 
 The region turned off on the credential built (`central_only`, `azure_region=False`): M9390 never turns it off,
 M9394 leaves the restore executor's credential out of it, M9395 publishes a credential whose region cannot be
-turned off (azure-identity no longer holding `_regional_authority`, or its MSAL application already built).
-Measured by tests/unit/test_token_region.py: the SDK's own classes, a throwaway certificate, the first token
-asked for through an HTTP transport in memory, MSAL_FORCE_REGION set as MSAL builds its application or
-AZURE_REGIONAL_AUTHORITY_NAME as azure-identity builds the credential (after our guard) — the request must go to
-login.microsoftonline.com; and by fakes of a future azure-identity for M9395."""
+turned off (azure-identity no longer holding `_regional_authority`, or an MSAL application already built), M9411
+one whose only application built is CAE's (`_cae_client_applications`, cached with its region: the switch does
+not reach it). Measured by tests/unit/test_token_region.py: the SDK's own classes, a throwaway certificate, the
+first token asked for through an HTTP transport in memory, MSAL_FORCE_REGION set as MSAL builds its application
+or AZURE_REGIONAL_AUTHORITY_NAME as azure-identity builds the credential (after our guard) — the metadata asked
+of login.microsoftonline.com and every POST of acquisition sent there, not only those whose path ends in
+`/token`; by a real ClientSecretCredential whose first token is asked with CAE (M9411); and by fakes of a
+future azure-identity for M9395, M9411.
+
+What CERT2 guarantees, and what it does not (XR-CERT2b): the authority of the discovery pinned and the region
+off. MSAL posts the token's request to the `token_endpoint` of the metadata, trusted as TLS to
+login.microsoftonline.com delivers them; altered metadata take a broken TLS, outside the threat model — no guard
+in the transport, no mutant: test_the_token_s_post_goes_where_the_metadata_asked_of_the_central_authority_say
+records it, and fails should a guard come (the doc changes with it).
+
+The test tenant's reader judges the environment it is declared in (`reader(env)`), not the process alone:
+M9412 does not keep it (`TenantReader(*got)`), M9413 keeps it but its guard reads the process only. Measured by
+tests/unit/test_token_region.py, both variables, an empty value too: `Unreadable(kind="right")`, no request."""
 CONN = "glorfindel/providers/azure/connector.py"
 EXEC = "glorfindel/restore_executor.py"
 IDENT = "glorfindel/providers/azure/identity_contract.py"
 AUTH = "glorfindel/providers/azure/authority.py"
+READER = "glorfindel/providers/azure/dir_reader.py"
 _R = "tests/unit/test_restore_executor.py"
 _I = "tests/unit/test_identity_contract.py"
 _D = "tests/unit/test_dir_reader.py"
@@ -85,9 +99,22 @@ MUTANTS = [
      "    return credential\n"),
     ("M9395", "a credential whose region cannot be turned off published anyway: a silent success on another "
               "azure-identity (CERT2 r1)", AUTH,
-     "    if not hasattr(credential, \"_regional_authority\") or getattr(credential, \"_client_applications\", None) "
-     "!= {}:\n",
+     "    if (not hasattr(credential, \"_regional_authority\") or getattr(credential, \"_client_applications\", None) "
+     "!= {}\n"
+     "            or getattr(credential, \"_cae_client_applications\", None) != {}):\n",
      "    if False:\n"),
+    ("M9411", "a credential whose only MSAL application built is CAE's published anyway: that application, cached "
+              "with the region, untouched by the switch (CERT2 r2)", AUTH,
+     "            or getattr(credential, \"_cae_client_applications\", None) != {}):\n",
+     "            ):\n"),
+    ("M9412", "the test tenant's reader declared in an environment it does not keep: a regional setting there "
+              "never refused (CERT2 r2)", READER,
+     "    return TenantReader(*got, env=env)\n",
+     "    return TenantReader(*got)\n"),
+    ("M9413", "the test tenant's reader's guard reads the process only, never the environment it was declared in "
+              "(CERT2 r2)", READER,
+     "                refuse_regional(\"the test tenant's reader\", self.env)\n",
+     "                refuse_regional(\"the test tenant's reader\")\n"),
 ]
 
 TESTS = {
@@ -115,4 +142,8 @@ TESTS = {
              f"{_W}::test_azure_regional_authority_name_set_after_the_guard_never_sends_the_token_to_a_region "
              f"{_R}::test_the_executor_s_authority_is_the_public_clouds_whatever_azure_authority_host_says",
     "M9395": f"{_W}::test_the_region_that_cannot_be_turned_off_refuses_the_credential_never_silently",
+    "M9411": f"{_W}::test_a_credential_whose_only_application_built_is_cae_s_is_refused "
+             f"{_W}::test_the_region_that_cannot_be_turned_off_refuses_the_credential_never_silently",
+    "M9412": f"{_W}::test_the_reader_judges_the_environment_it_is_given_not_only_the_process",
+    "M9413": f"{_W}::test_the_reader_judges_the_environment_it_is_given_not_only_the_process",
 }

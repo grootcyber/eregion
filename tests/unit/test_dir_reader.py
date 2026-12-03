@@ -64,7 +64,7 @@ class _Cert:
     def __init__(self, tenant_id, client_id, certificate_path=None, **kw):
         _Cert.made.append((tenant_id, client_id, certificate_path, kw))
         self.tenant, self.client = tenant_id, client_id
-        self._regional_authority, self._client_applications = None, {}   # as the SDK's, for central_only (CERT2)
+        self._regional_authority, self._client_applications, self._cae_client_applications = None, {}, {}  # as the SDK's, for central_only (CERT2)
 
     def get_token(self, *scopes):
         assert scopes == (graph.SCOPE,), scopes
@@ -378,6 +378,7 @@ def test_a_regional_token_service_named_in_the_environment_is_refused(monkeypatc
     with pytest.raises(Unreadable) as exc:
         r.get(f"/servicePrincipals/{SP}")
     assert exc.value.kind == "right" and name in str(exc.value) and (not value or value not in str(exc.value))
+    assert "as the reader's credential is built" in str(exc.value)      # its moment said (XR-CERT2b)
     assert _Cert.made == [] and session.calls == []
 
 

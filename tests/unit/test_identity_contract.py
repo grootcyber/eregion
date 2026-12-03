@@ -536,7 +536,7 @@ def test_its_credential_is_its_certificate(monkeypatch, tmp_path):
     class Cert:
         def __init__(self, tenant, client, certificate_path, authority=None):
             got.update(tenant=tenant, client=client, path=certificate_path, authority=authority)
-            self._regional_authority, self._client_applications = None, {}     # as the SDK's (CERT2)
+            self._regional_authority, self._client_applications, self._cae_client_applications = None, {}, {}   # as the SDK's (CERT2)
     monkeypatch.setattr(azure.identity, "CertificateCredential", Cert)
     ic.executor_credential({**ENV, ic.CERTIFICATE_ENV: str(tmp_path / "executor.pem")})
     assert got == {"tenant": TENANT, "client": CLIENT, "path": str(tmp_path / "executor.pem"), "authority": AUTHORITY}

@@ -70,8 +70,9 @@ class Wire:
     """The HTTP transport in memory, under azure-core's requests session: every request recorded, answered
     as Entra's metadata and token service would — wherever it is sent, so the destination is the SDK's."""
 
-    def __init__(self):
+    def __init__(self, token_endpoint: str | None = None):
         self.sent: list[tuple[str, str]] = []
+        self.token_endpoint = token_endpoint      # the metadata's `token_endpoint`, altered when given
 
     def send(self, adapter, request, **kw):
         url = urlsplit(request.url)
@@ -81,13 +82,13 @@ class Wire:
             raise AssertionError("IMDS reached: REGION_NAME should have spared it")
         if "openid-configuration" in url.path:
             body = {"authorization_endpoint": f"{base}/oauth2/v2.0/authorize",
-                    "token_endpoint": f"{base}/oauth2/v2.0/token",
+                    "token_endpoint": self.token_endpoint or f"{base}/oauth2/v2.0/token",
                     "device_authorization_endpoint": f"{base}/oauth2/v2.0/devicecode",
                     "issuer": f"https://{url.netloc}/{TENANT}/v2.0"}
         elif "/discovery/instance" in url.path:
             body = {"tenant_discovery_endpoint": f"{base}/v2.0/.well-known/openid-configuration",
                     "api-version": "1.1", "metadata": []}
-        elif url.path.endswith("/token"):
+        elif request.method == "POST":        # every POST answered as a token, wherever it goes: all counted
             body = {"token_type": "Bearer", "expires_in": 3600, "ext_expires_in": 3600,
                     "access_token": _jwt({"tid": TENANT, "appid": CLIENT, "ver": "1.0",
                                           "roles": [dir_reader.READ_RIGHT], "wids": []})}
@@ -101,7 +102,12 @@ class Wire:
         return response
 
     def token_hosts(self) -> set[str]:
-        return {urlsplit(u).netloc for m, u in self.sent if m == "POST" and u.endswith("/token")}
+        """The hosts of every POST of acquisition — not only those whose path ends in `/token` (XR-CERT2b)."""
+        return {urlsplit(u).netloc for m, u in self.sent if m == "POST"}
+
+    def discovery_hosts(self) -> set[str]:
+        """The hosts the metadata are asked of: every GET."""
+        return {urlsplit(u).netloc for m, u in self.sent if m == "GET"}
 
 
 @pytest.fixture()
@@ -157,7 +163,20 @@ PATHS = {"restore-certificate": _restore_cert, "restore-secret": _restore_secret
 @pytest.mark.parametrize("path", sorted(PATHS))
 def test_without_any_regional_setting_the_token_is_asked_of_the_central_service(wire, tmp_path, path):
     token = PATHS[path](tmp_path)()
-    assert token and wire.token_hosts() == {CENTRAL}
+    assert token and wire.token_hosts() == {CENTRAL} and wire.discovery_hosts() == {CENTRAL}, wire.sent
+
+
+@pytest.mark.parametrize("path", sorted(PATHS))
+def test_the_token_s_post_goes_where_the_metadata_asked_of_the_central_authority_say(wire, tmp_path, path):
+    """What CERT2 guarantees, and what it does not (XR-CERT2b, docs/design/reponse-identite.md §9.16): the
+    metadata are asked of `login.microsoftonline.com`, pinned, the region off — but MSAL sends the token's POST
+    to the `token_endpoint` those metadata give. Metadata altered (here, in memory) send it elsewhere: that
+    takes a TLS to login.microsoftonline.com broken, outside the threat model; no guard in the transport. Should
+    a guard come, this test fails and the doc changes with it."""
+    wire.token_endpoint = f"https://alternate.example.invalid/{TENANT}/oauth2/v2.0/issue"
+    assert PATHS[path](tmp_path)()
+    assert wire.discovery_hosts() == {CENTRAL}
+    assert wire.token_hosts() == {"alternate.example.invalid"}, wire.sent
 
 
 @pytest.mark.parametrize("path", sorted(PATHS))
@@ -175,7 +194,7 @@ def test_msal_force_region_set_at_the_first_token_never_sends_it_to_a_region(wir
     monkeypatch.setattr(msal.ConfidentialClientApplication, "__init__", late)
     token = PATHS[path](tmp_path)()
     assert os.environ[FORCE] == "westus"
-    assert token and wire.token_hosts() == {CENTRAL}, wire.sent
+    assert token and wire.token_hosts() == {CENTRAL} and wire.discovery_hosts() == {CENTRAL}, wire.sent
 
 
 @pytest.mark.parametrize("path", sorted(PATHS))
@@ -193,7 +212,7 @@ def test_azure_regional_authority_name_set_after_the_guard_never_sends_the_token
     monkeypatch.setattr(MsalCredential, "__init__", late)
     token = PATHS[path](tmp_path)()
     assert os.environ[REGIONAL] == "westus"
-    assert token and wire.token_hosts() == {CENTRAL}, wire.sent
+    assert token and wire.token_hosts() == {CENTRAL} and wire.discovery_hosts() == {CENTRAL}, wire.sent
 
 
 @pytest.mark.parametrize("path", sorted(PATHS))
@@ -215,6 +234,22 @@ def test_a_regional_setting_present_even_empty_is_refused_by_its_name_and_no_req
     assert wire.sent == []
 
 
+@pytest.mark.parametrize("name", [REGIONAL, FORCE])
+@pytest.mark.parametrize("value", ["", "westus"])
+def test_the_reader_judges_the_environment_it_is_given_not_only_the_process(wire, tmp_path, name, value):
+    """M9412, M9413 (XR-CERT2b): `reader(env)` reads its declaration in `env`; its guard reads `env` too — a
+    regional setting there, empty or not, the process clean: refused by its name, `kind="right"`, no request."""
+    env = {TEST_TENANT_ENV: TENANT, REAL_TENANT_ENV: REAL, dir_reader.CLIENT_ENV: CLIENT,
+           dir_reader.CERTIFICATE_ENV: _throwaway(tmp_path / "reader.pem"), name: value}
+    assert name not in os.environ
+    r = dir_reader.reader(env)
+    assert isinstance(r, dir_reader.TenantReader)
+    with pytest.raises(Unreadable) as exc:
+        r._token()
+    assert exc.value.kind == "right" and name in str(exc.value) and (not value or value not in str(exc.value))
+    assert wire.sent == []
+
+
 def test_both_present_both_named_and_the_environment_given_read_too():
     why = authority.regional_refusal({REGIONAL: "westus", FORCE: ""})
     assert REGIONAL in why and FORCE in why and "westus" not in why
@@ -232,8 +267,12 @@ class _Renamed:
         self.closed = True
 
 
-@pytest.mark.parametrize("attrs", [{"_client_applications": {}},
-                                   {"_regional_authority": None, "_client_applications": {"t": object()}},
+@pytest.mark.parametrize("attrs", [{"_client_applications": {}, "_cae_client_applications": {}},
+                                   {"_regional_authority": None, "_client_applications": {"t": object()},
+                                    "_cae_client_applications": {}},
+                                   {"_regional_authority": None, "_client_applications": {},
+                                    "_cae_client_applications": {"t": object()}},
+                                   {"_regional_authority": None, "_client_applications": {}},
                                    {"_regional_authority": None}])
 def test_the_region_that_cannot_be_turned_off_refuses_the_credential_never_silently(attrs):
     """M9395: azure-identity no longer holds `_regional_authority`, or has already built its MSAL application
@@ -242,6 +281,22 @@ def test_the_region_that_cannot_be_turned_off_refuses_the_credential_never_silen
     with pytest.raises(authority.RegionalRefused, match="cannot be turned off"):
         authority.central_only(cred, "a credential")
     assert cred.closed and getattr(cred, "_regional_authority", None) is not False
+
+
+def test_a_credential_whose_only_application_built_is_cae_s_is_refused(wire, monkeypatch):
+    """M9411 (XR-CERT2b): the SDK's own credential, its first token asked for with CAE under MSAL_FORCE_REGION —
+    its application built (regional) in `_cae_client_applications`, `_client_applications` still empty. Turning
+    its attribute off would not reach that application, cached: refused and closed, never published."""
+    from azure.identity import ClientSecretCredential
+    monkeypatch.setenv(FORCE, "westus")
+    cred = ClientSecretCredential(TENANT, CLIENT, "placeholder", authority=authority.AUTHORITY)
+    cred.get_token_info(ARM_SCOPE, options={"enable_cae": True})
+    assert cred._client_applications == {} and cred._cae_client_applications
+    closed = []
+    monkeypatch.setattr(cred, "close", lambda: closed.append(True))
+    with pytest.raises(authority.RegionalRefused, match="cannot be turned off"):
+        authority.central_only(cred, "a credential")
+    assert closed and cred._regional_authority is not False
 
 
 def test_the_region_is_turned_off_on_the_sdk_s_own_credential(tmp_path):

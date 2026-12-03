@@ -56,7 +56,7 @@ MUTANTS = [
      '        return NoGraph("the test tenant\'s reader is not configured: " + "; ".join(why))\n',
      "        return GraphReader()\n"),
     ("M9238", "the SDK asks the regional token service AZURE_REGIONAL_AUTHORITY_NAME names (IR1cg r1)", R,
-     "                refuse_regional(\"the test tenant's reader\")\n",
+     "                refuse_regional(\"the test tenant's reader\", self.env)\n",
      ""),
     ("M9239", "the reader's authority left to AZURE_AUTHORITY_HOST: another cloud asked for its token (IR1cg r1)", R,
      "                    CertificateCredential(self.tenant, self.client, authority=AUTHORITY,\n",

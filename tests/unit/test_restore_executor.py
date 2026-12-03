@@ -684,7 +684,8 @@ def test_the_executor_restores_under_its_own_principal_never_the_default_chain(m
         """What the SDK's class hands MSAL as azure_region, as it holds it (CERT2: turned off)."""
 
         def __init__(self, kind):
-            self.kind, self._regional_authority, self._client_applications = kind, None, {}
+            self.kind, self._regional_authority = kind, None
+            self._client_applications, self._cae_client_applications = {}, {}
 
         def __eq__(self, other):
             return self.kind == other
@@ -818,20 +819,33 @@ def test_a_regional_token_service_named_refuses_the_executor_s_credential_and_it
 
 def test_a_regional_setting_present_after_the_start_ends_the_executor_with_the_same_words(monkeypatch, capsys,
                                                                                           tmp_path):
-    """CERT2, M9393: the start accepted, then a regional setting present when the credential is built — the
-    executor ends as it would have refused to start: the same words, the same code, no traceback."""
+    """CERT2, M9393: the start accepted by the real first guard (`startup_refusal`, IMDS cut), then a regional
+    setting set between the two guards (here, as the executor takes its lock) — the second guard, just before
+    the credential's constructor, ends it as the first would have refused to start: the same words, the same
+    code, no traceback (XR-CERT2b: the transition run, not the first guard replaced)."""
     from eregion_core import watch_key as wk
     monkeypatch.setenv("HOME", str(tmp_path))
     for name, value in FULL.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setattr(restore_executor, "startup_refusal", lambda *a, **k: "")
-    monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: os.open(os.devnull, os.O_RDONLY))
+    monkeypatch.delenv(REGIONAL_ENV, raising=False)
+    monkeypatch.delenv(FORCE_ENV, raising=False)
+    monkeypatch.setattr(restore_executor, "imds_reachable", lambda *a, **k: False)
     monkeypatch.setattr(wk, "load_or_create", lambda *a, **k: EXECUTOR)
-    monkeypatch.setenv(FORCE_ENV, "")
+    held = []
+
+    def hold(*a, **k):                  # the first guard has run and accepted: the setting comes now
+        assert restore_executor.startup_refusal() == ""
+        monkeypatch.setenv(FORCE_ENV, "")
+        held.append(True)
+        return os.open(os.devnull, os.O_RDONLY)
+    monkeypatch.setattr(restore_executor, "hold", hold)
+    assert restore_executor.main([]) == 1 and held
+    late = capsys.readouterr().err
+    assert "Traceback" not in late
+    # the same setting present from the start: refused by the first guard — the same words, the same code
+    monkeypatch.setattr(restore_executor, "hold", lambda *a, **k: pytest.fail("the lock taken while refused"))
     assert restore_executor.main([]) == 1
-    err = capsys.readouterr().err
-    from glorfindel.providers.azure.authority import regional_refusal
-    assert err == f"✗ restore executor: {regional_refusal()}\n" and "Traceback" not in err
+    assert capsys.readouterr().err == late and FORCE_ENV in late
 
 
 def test_the_bot_says_it_deposits_a_request_with_the_flag(monkeypatch):
