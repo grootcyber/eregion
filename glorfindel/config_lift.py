@@ -59,7 +59,7 @@ def check_lift(raw: dict, check) -> LiftConfig:
     for k in ("log_settle_s", "settle_s"):
         value = check.seconds(raw, k, "lift", getattr(out, k))
         if value > MAX_SETTLE_S:
-            check.bad(f"lift.{k}", f"au plus {MAX_SETTLE_S:g} secondes, pas {value:g}")
+            check.bad(f"lift.{k}", f"at most {MAX_SETTLE_S:g} seconds, not {value:g}")
             value = getattr(out, k)
         setattr(out, k, value)
     out.lookback_days = check.days(raw, "lookback_days", "lift", out.lookback_days, 90.0)
@@ -67,14 +67,14 @@ def check_lift(raw: dict, check) -> LiftConfig:
     for i, e in enumerate(check.items(raw.get("expected_callers"), "lift.expected_callers")):
         where = f"lift.expected_callers[{i}]"
         if not isinstance(e, dict):
-            check.bad(where, "une table (operation, callers) est attendue")
+            check.bad(where, "a table (operation, callers) is expected")
             continue
         check.keys(e, where, EXPECTED_KEYS)
         op = check.text(e, "operation", where, required=True).strip().lower()
         callers = [c.strip().lower() for c in check.texts(e, "callers", where) if c.strip()]
         if op in NEVER_DECLARED:
-            check.bad(f"{where}.operation", f"{op} : jamais un appelant attendu (Q6) — du code dans l'invité "
-                                            "ou un disque exporté ne sont jamais la routine")
+            check.bad(f"{where}.operation", f"{op}: never an expected caller (Q6) — code run in the guest "
+                                            "or a disk exported is never routine")
             continue
         if op and callers:
             expected.setdefault(op, set()).update(callers)

@@ -256,7 +256,7 @@ def test_the_config_never_declares_an_expected_caller_for_a_run_command(tmp_path
     bad = tmp_path / "bad.yaml"
     bad.write_text("lift:\n  expected_callers:\n    - operation: Microsoft.Compute/virtualMachines/runCommand/action\n"
                    "      callers: [x]\n")
-    with pytest.raises(ConfigError, match="jamais un appelant attendu"):
+    with pytest.raises(ConfigError, match="never an expected caller"):
         load_glorfindel_config(bad, required=True)
     former = tmp_path / "former.yaml"
     former.write_text("autonomy:\n  lift_human: [web]\n")

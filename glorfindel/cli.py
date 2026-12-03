@@ -803,7 +803,7 @@ def restore(resource_id: str, vault: str, dry_run: bool, yes: bool, keep_isolate
     from glorfindel.human_lift import note_vault
     if not note_vault(resource_id, vault, vault_rg) and vault != _backup_vault_from_config(None)[0]:
         raise click.ClickException("the vault of this restore could not be noted for the lift: a vault outside "
-                                   "the config, unnoted, would read « no restore » — restore not run (LEV3)")
+                                   "the config, unnoted, would read 'no restore' — restore not run (LEV3)")
     if here:
         from glorfindel import lift_holds
         try:

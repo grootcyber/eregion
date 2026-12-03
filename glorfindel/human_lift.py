@@ -189,7 +189,7 @@ def _plan(connector, resource_id: str, now: float | None = None) -> dict:
         except Exception as exc:
             return _unread(f"the restore can't be read on the cloud ({str(exc)[:160]})", incident, disks)
         if not isinstance(obs, dict) or "job" not in obs or obs.get("dry_run") or obs.get("ambiguous"):
-            return _unread("the vault's answer is not one that says « no restore »", incident, disks)
+            return _unread("the vault's answer is not one that says 'no restore'", incident, disks)
         job = obs.get("job")
         if job is not None and not (isinstance(job, dict) and job.get("name")):
             return _unread("a restore job without a name", incident, disks)
