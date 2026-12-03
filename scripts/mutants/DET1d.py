@@ -39,9 +39,14 @@ read as an index; the text before the GUIDs given to another entry of that name 
 re-anchored on the entry's identity). M9495–M9498, measured by tests/unit/test_detection_reliability_whole.py.
 
 The eighth round (XR-DET1d7): the map's address routed raw when the query takes the port off — the behaviour of
-f5d0ec84, an IPv6 `fd00::4` said to reach its VM while the rule poller reads `fd00` (M9499). M9499 (M9500–M9503
-not taken), measured by tests/unit/test_detection_reliability_whole.py; M9498's witness now also the caller's
-address written by a plain bracket glued to `kind=array`.
+f5d0ec84, an IPv6 `fd00::4` said to reach its VM while the rule poller reads `fd00` (M9499). M9499, measured by
+tests/unit/test_detection_reliability_whole.py; M9498's witness now also the caller's address written by a plain
+bracket glued to `kind=array`.
+
+The ninth round (XR-DET1d8, doc and witnesses only): M9499's witness pinned (`routed: no`, the reason, B blind,
+code 1); the positive witness of an IPv4 hands the rule poller the raw `10.0.0.5:443` when the query keeps the
+column — the rule poller that stops taking the port off (M9500). M9500 (M9501–M9503 not taken), measured by
+tests/unit/test_detection_reliability_whole.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
@@ -165,6 +170,10 @@ MUTANTS = [
     ("M9499", "the map's address routed raw when the query takes the port off: an IPv6 reaches its VM (DET1d)", DR,
      '    if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):',
      '    if any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in ips):'),
+    ("M9500", "the rule poller routes a caller's address with its port as it came: `10.0.0.5:443` reaches no VM "
+              "(DET1d)", DRULES,
+     '            return v.rsplit(":", 1)[0] if v.count(":") == 1 else v',
+     '            return v'),
 ]
 
 TESTS = {
@@ -228,4 +237,5 @@ TESTS = {
              f"{_W}test_a_caller_glued_to_kind_array_is_an_address_written",
     "M9499": f"{_W}test_the_port_taken_off_cuts_an_ipv6_and_the_stopped_vm_is_blind_never_off "
              f"{_W}test_the_shipped_storage_rule_keeps_its_verdict_by_an_ipv4_and_cuts_an_ipv6",
+    "M9500": f"{_W}test_the_way_by_address_holds_where_the_port_cut_leaves_the_address",
 }

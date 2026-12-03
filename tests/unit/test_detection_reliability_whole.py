@@ -107,33 +107,72 @@ IP6_B = "fd00::4"
 PORT_OFF = f"AzureActivity | extend CallerIpAddress = {PORT} | project CallerIpAddress"
 
 
+CUT = "its query takes the port off the caller's address, cutting it at its first ':': this VM's address comes out as"
+
+
 def test_the_port_taken_off_cuts_an_ipv6_and_the_stopped_vm_is_blind_never_off(tmp_path):
     """XR-DET1d7, reproduced on f5d0ec84: B's only address `fd00::4`, the port taken off — the rule poller gets
     `fd00` and files the line unattributed (the raw line reaches B); the measure routed the map's raw address: B
-    off, the measure reliable, code 0. Now each address as the query leaves it: routed no, B blind (M9499)."""
+    off, the measure reliable, code 0. Now each address as the query leaves it: routed no — never a case without
+    attribution —, the cut said, B blind, code 1 (M9499; XR-DET1d8, ninth round: pinned)."""
     rule = _activity_count(query=PORT_OFF)
     assert strips_port(rule.query) and not address_rewritten(rule.query)
     owners = {IP_A: VM_A.lower(), IP6_B: VM_B.lower()}
     assert _poller_routes(rule, [_asset(), _b()], {"CallerIpAddress": IP6_B}, owners, tmp_path) != ["unattributed"]
     _blind_never_off(rule, {"CallerIpAddress": IP6_B.split(":")[0]}, tmp_path, owners=owners)
     r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(owners))
-    assert "cuts this VM's address (IPv6)" in "; ".join(_cell(r, rule.name, "vm-example-02")["why"])
+    cell = _cell(r, rule.name, "vm-example-02")
+    assert cell["routed"] == "no"
+    assert "; ".join(cell["why"]) == f"{CUT} 'fd00', which the rule poller does not route to it: none of its " \
+        "lines by address reaches it"
+    assert _vm(r, "vm-example-02")["verdict"] == det.BLIND and r["counts"]["off"] == 0
+    assert r["verdict"] == det.BLIND and det.exit_code(r) == det.EXIT_BLIND == 1
 
 
-@pytest.mark.parametrize("query, b_ips", [
-    (PORT_OFF, (IP_B,)),                                       # an IPv4, the port taken off
-    ("AzureActivity | project CallerIpAddress", (IP_B,)),      # an IPv4, as it came
-    ("AzureActivity | project CallerIpAddress", (IP6_B,)),     # an IPv6, kept whole
-    (PORT_OFF, (IP6_B, IP_B)),                                 # dual stack: its IPv4 holds
+def test_the_cut_is_said_as_the_query_leaves_it_never_a_family_guessed():
+    """A key of several ':' in the map (`10.0.0.4:443:extra`, synthetic): the rule poller takes the raw string,
+    then, the port taken off, `10.0.0.4`, which is not B's — B blind; the reason says the cut and what it leaves,
+    never an IPv6 (XR-DET1d8, minor)."""
+    rule = _activity_count(query=PORT_OFF)
+    r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(),
+                 owners=_owners({"10.0.0.4:443:extra": VM_B.lower()}))
+    why = "; ".join(_cell(r, rule.name, "vm-example-02")["why"])
+    assert f"{CUT} '10.0.0.4'," in why and "IPv6" not in why
+    assert _vm(r, "vm-example-02")["verdict"] == det.BLIND
+
+
+def test_the_port_taken_off_leaves_the_way_by_id_of_an_ipv6_only_vm(tmp_path):
+    """XR-DET1d8's counter-example: the port taken off, the query keeping `_ResourceId` too, B stopped with
+    `fd00::4` alone — the cut takes only its way by address: the rule poller routes the line naming B's id to B,
+    the measure says yes by the id, B off, code 0, rightly."""
+    rule = _activity_count(query=f"AzureActivity | extend CallerIpAddress = {PORT} | project _ResourceId, "
+                                 "CallerIpAddress")
+    assert strips_port(rule.query) and not address_rewritten(rule.query)
+    owners = {IP_A: VM_A.lower(), IP6_B: VM_B.lower()}
+    line = {"_ResourceId": VM_B, "CallerIpAddress": IP6_B.split(":")[0]}
+    assert _poller_routes(rule, [_asset(), _b()], line, owners, tmp_path) == [VM_B.lower()]
+    r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(owners))
+    assert _cell(r, rule.name, "vm-example-02")["routed"] == "yes"
+    assert _vm(r, "vm-example-02")["verdict"] == det.OFF
+    assert r["verdict"] == det.RELIABLE and det.exit_code(r) == det.EXIT_OK
+
+
+@pytest.mark.parametrize("query, b_ips, value", [
+    (PORT_OFF, (IP_B,), IP_B),                                            # an IPv4, the port taken off: bare
+    ("AzureActivity | project CallerIpAddress", (IP_B,), f"{IP_B}:443"),  # an IPv4 as it came, with its port
+    ("AzureActivity | project CallerIpAddress", (IP_B,), IP_B),           # an IPv4 as it came, without
+    ("AzureActivity | project CallerIpAddress", (IP6_B,), IP6_B),         # an IPv6, kept whole
+    (PORT_OFF, (IP6_B, IP_B), IP_B),                                      # dual stack: its IPv4 holds
 ])
-def test_the_way_by_address_holds_where_the_port_cut_leaves_the_address(query, b_ips, tmp_path):
+def test_the_way_by_address_holds_where_the_port_cut_leaves_the_address(query, b_ips, value, tmp_path):
     """The positive witnesses of the eighth round: an IPv4 with or without its port, an IPv6 no query cuts, a dual
-    stack VM by its IPv4 — the line the rule poller reads reaches B, the measure says yes, B off (M9499)."""
+    stack VM by its IPv4 — the line the rule poller reads reaches B, the measure says yes, B off (M9499). The map's
+    address and the line's value apart (XR-DET1d8): the query that keeps the column hands the rule poller the raw
+    `10.0.0.5:443`, which it routes to B by taking the port off itself (M9500)."""
     rule = _activity_count(query=query)
     owners = {IP_A: VM_A.lower(), **{ip: VM_B.lower() for ip in b_ips}}
-    ip = b_ips[-1]
-    line = {"CallerIpAddress": ip}                        # the query's output: the port off, or as it came
-    assert _poller_routes(rule, [_asset(), _b()], line, owners, tmp_path) != ["unattributed"]
+    line = {"CallerIpAddress": value}                     # the query's output: the port off, or as it came
+    assert _poller_routes(rule, [_asset(), _b()], line, owners, tmp_path) == [VM_B.lower()]
     r = _measure([rule], assets=[_asset(), _b()], status=_status([rule]), power=_stopped(), owners=_owners(owners))
     assert _cell(r, rule.name, "vm-example-02")["routed"] == "yes"
     assert _vm(r, "vm-example-02")["verdict"] == det.OFF

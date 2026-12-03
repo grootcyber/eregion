@@ -257,10 +257,14 @@ def routed(rule, vm: dict, owners: dict | None, held: list[dict] | None = None) 
     ips = [ip for ip in owners_map if isinstance(ip, str)]
     if any(att.attribute({"CallerIpAddress": ip.split(":")[0] if cut else ip})[1] is not None for ip in ips):
         return "yes", ""
-    if cut and any(att.attribute({"CallerIpAddress": ip})[1] is not None for ip in ips):
+    # DET1d, ninth round: the cut said as the query leaves it, never a family guessed from the ':' it cuts at.
+    raw = [ip for ip in ips if cut and att.attribute({"CallerIpAddress": ip})[1] is not None]
+    if raw:
+        parts = ", ".join(sorted({repr(_said(ip.split(":")[0])) for ip in raw}))
         return "no", "; ".join(w for w in (not_by_id, (
-            "its query takes the port off the caller's address at its first ':', which cuts this VM's address "
-            "(IPv6) to a part no VM holds: none of its lines by address reaches it")) if w)
+            "its query takes the port off the caller's address, cutting it at its first ':': this VM's address "
+            f"comes out as {parts}, which the rule poller does not route to it: none of its lines by address "
+            "reaches it")) if w)
     return "no", "; ".join(w for w in (not_by_id, (
         "no private address in the rule poller's map routes to this VM (each held by two VMs, an appliance's, or "
         "none): none of its lines by address reaches it")) if w)
