@@ -3105,6 +3105,16 @@ briques:
     issue: 1510
     doc: docs/design/orodruin-contract.md
 
+  - id: o-kill-borne
+    composant: orodruin
+    poste: o-armer
+    nom: "The kill prints nothing an answer gives (an az error by its code, also the outer code of the JSON body of az rest, else its HTTP reason; a name only when plain, a window's fields bounded, a status only when known, a next page's token never), an absent decided by the error's form never its message, a role assignment id checked before --ids, each direct az stopped after 120 s, its listings end (20 pages, no fragment, one page under another form read once), no az held by a write that raises, a drill start gone (read or disable) still no scheduled start; mutants M9424-M9433, M9442-M9445, M9449-M9453 caught"
+    etat: main
+    release: "0.7"
+    lots: [KIL2]
+    issue: 1560
+    doc: docs/design/orodruin-contract.md
+
   - id: o-stratus-sidecar
     composant: orodruin
     poste: o-armer
