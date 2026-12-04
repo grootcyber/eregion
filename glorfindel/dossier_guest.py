@@ -15,21 +15,22 @@ watch's `dossier` thread after DOS4's reads of ARM (`glorfindel/dossier_pass.py`
   variable and cap), the fact unreadable, never absent — and read again at the next pass its budget has room
   (`retry`), never left for a mark. 20 a minute by default, its floor one pass (5 queries); 0: the dossier
   reads nothing of Log Analytics, said;
-- a query that fails over a closed window is `echec` with why, never rows — why its first line and what the
-  service said beneath it (`_failure`: the codes of its inner errors, the deepest one's message, its line;
+- a query that fails is `echec` with why, never rows — why its first line and what the service said beneath
+  it (`_failure`: the codes of its inner errors, the deepest one's message, its line, each on one line;
   DOS9, #1485: the first line alone, « (BadArgumentError) The request had some invalid properties », named
-  no fault); a query that fails while its window is open, or its source's latency has not passed, is
-  `en_attente` with why, read again at the next mark like a read that found nothing yet (DOS9: F1e was
-  unreadable at step 1 over a window still open), and unreadable only when it fails once its window is
-  closed, or still waits at the settling; an answer of another shape is `echec`. No runner given (no
+  no fault) —, unless the failure may pass (`passing`: a 429, a 5xx, no status — a timeout, the network)
+  while its window is open, or its source's latency has not passed: then `en_attente` with why, read again
+  at the next mark like a read that found nothing yet, and unreadable only when it fails once its window
+  is closed, or still waits at the settling. A 4xx (a 400 « BadArgumentError ») fails the same at every
+  mark: unreadable at once, its fault named. An answer of another shape is `echec`. No runner given (no
   workspace configured: the watch builds it, `glorfindel/watch/dossier_tasks.py`): `refusee`, said. A
   Windows VM: the reads of Syslog `sans_objet`, not run.
 
 **The facts** (`facts`, `host_vs_guest`): F1e `guest_context`, F2 `guest_series` and `host_vs_guest`, F3a
 `recurrence`, F3b `recurrence_vs_backup`, F4a `ssh_accepted`, F4b `ssh_failed`. Each says its state — `lu`,
 `vide`, `sans_objet`, `illisible` with why (« not composed » when the budget held it), `en_attente` while its
-window is open or its source's latency has not passed (with why when its query failed then) —, its author (Perf: the guest, provocable; Syslog: the
-guest, forgeable), its query as sent and its measure (« à mesurer », with its DH). **Never a verdict**: F4a
+window is open or its source's latency has not passed (with why when a passing failure held it then) —, its
+author (Perf: the guest, provocable; Syslog: the guest, forgeable), its query as sent and its measure (« à mesurer », with its DH). **Never a verdict**: F4a
 says « no `Accepted` line in Syslog », never « nobody logged in »; F1e « not seen: not collected, or nothing
 written », never « no update »; F2 says the host's minute beside the guest's, shifted by the minute DH5
 measured (DH13, its stability, to measure). Nothing here reaches the model, the signal, the memory or a gate.
@@ -46,6 +47,7 @@ from glorfindel.enquiry import catalog
 from glorfindel.enquiry.guest import (
     BACKUP_AFTER_MIN, GUEST_READS, LOGIN_HOURS, RECURRENCE_DAYS, STARTS_MAX,
 )
+from glorfindel.rule_check import status_of
 
 WHO = read_budget.DOSSIER
 MARGIN = timedelta(minutes=1)
@@ -78,11 +80,12 @@ UNKNOWN_SYSTEM = ("the VM's system is not read: under Windows, Syslog says nothi
                   "never said empty")
 FAILED = "the query did not complete: {}"
 FAILED_LEAD = FAILED.split("{")[0]
-WAITING_FAILED = ("{}: not read yet - its query failed while its window is open, or its latency has not passed; "
-                  "read again at the next mark")
+WAITING_FAILED = ("{}: not read yet - its query failed while its window is open, a passing failure (throttled, the "
+                  "service, a timeout); read again at the next mark")
 SERVICE_SAYS = "{first} - the service says: {inner}"
 # A why is kept to 300 characters (`dossier.fact`): FAILED's words, the first line, the service's inner error.
 FIRST_CUT, FIRST_CUT_INNER, INNER_CUT, INNER_DEPTH = 200, 90, 160, 8
+CODES_CUT, WHERE_CUT = 60, 30      # within INNER_CUT: the message keeps 65 characters at least
 SHAPE = "the answer is not of the shape the query writes"
 _MARK = re.compile(r"\{([a-z]+)\}")
 
@@ -186,7 +189,7 @@ def _one(read_id: str, vm: str, t: datetime, now: datetime, kql_run, budget, sta
     try:
         rows = _rows(kql_run(query, span))
     except Exception as exc:
-        if _utc(now) < done_at(read_id, t):   # its window open: waiting, read again at the next mark (DOS9)
+        if _utc(now) < done_at(read_id, t) and passing(exc):   # open, a passing failure: the next mark (DOS9)
             return catalog.Reading(read_id, catalog.EN_ATTENTE, why=FAILED.format(_failure(exc))), 1
         return catalog.Reading(read_id, catalog.ECHEC, why=FAILED.format(_failure(exc))), 1
     if rows is None:
@@ -199,6 +202,14 @@ def _one(read_id: str, vm: str, t: datetime, now: datetime, kql_run, budget, sta
     if got.etat == catalog.SANS_OBJET and got.why == catalog.UNKNOWN_SYSTEM:      # one wording, the dossier's
         got = catalog.Reading(read_id, catalog.SANS_OBJET, why=UNKNOWN_SYSTEM)
     return got, 1
+
+
+def passing(exc: BaseException) -> bool:
+    """A failure that may pass (DOS9): a 429, a 5xx, or no status at all (a timeout, the network cut) — read by
+    its shape, as `_inner` reads its body (`rule_check.status_of`, no SDK imported, MC0). A 4xx other than 429
+    (a 400 « BadArgumentError », a 403) fails the same at every mark: unreadable at once, its reason named."""
+    status = status_of(exc)
+    return status is None or status == 429 or status >= 500
 
 
 def _first(exc: BaseException) -> str:
@@ -215,13 +226,23 @@ def _inner(exc: BaseException) -> str:
         if not isinstance(inner, dict):
             break
         if inner.get("code"):
-            codes.append(str(inner["code"]))
+            codes.append(_line(inner["code"]))
         last, inner = inner, inner.get("innererror")
     if last is None:
         return ""
-    message = " ".join(str(last.get("message") or "").split())
-    where = ", ".join(f"{k} {last[k]}" for k in ("line", "pos") if last.get(k) is not None)
-    return " > ".join(codes) + (f": {message}" if message else "") + (f" ({where})" if where else "")
+    message = _line(last.get("message") or "")
+    where = ", ".join(f"{k} {_line(last[k])}" for k in ("line", "pos") if last.get(k) is not None)
+    where = f" ({_cut(where, WHERE_CUT)})" if where else ""
+    said = _cut(" > ".join(c for c in codes if c), CODES_CUT)
+    lead = f"{said}: " if said and message else said            # no « : » with no code before it
+    # The message cut, never its line and position: what says where the fault is stays whole (DOS9).
+    return (lead + (_cut(message, INNER_CUT - len(lead) - len(where)) if message else "") + where).strip()
+
+
+def _line(value) -> str:
+    """A value of the service's body on one line, as text: no line break, no escape nor other control character
+    (DOS9) — the codes, the message, the line and the position alike."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(value)).split())
 
 
 def _failure(exc: BaseException) -> str:

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -80,15 +81,16 @@ class Kql:
     """A runner of Log Analytics that never reaches one: it answers each read with its rows, records what it was
     sent, and fails a read when asked to."""
 
-    def __init__(self, answers=None, fails=(), shapes=()):
+    def __init__(self, answers=None, fails=(), shapes=(), error=None):
         self.answers = {**BREE, **(answers or {})}
         self.fails, self.shapes, self.sent = set(fails), set(shapes), []
+        self.error = error
 
     def __call__(self, query, span):
         read_id = _which(query)
         self.sent.append((read_id, query, span))
         if read_id in self.fails:
-            raise RuntimeError("(429) Too many requests")
+            raise self.error or RuntimeError("(429) Too many requests")
         if read_id in self.shapes:
             return {"tables": "not a list"}
         return [dict(r) for r in self.answers[read_id]]
@@ -716,6 +718,101 @@ def test_a_fact_whose_query_failed_still_waiting_at_the_settling_keeps_its_failu
     f = next(f for f in settled["faits"] if f["id"] == "guest_context")
     assert f["etat"] == "illisible"
     assert f["pourquoi"].startswith("its window was not closed at its last reading, whose query failed")
-    assert f["pourquoi"].endswith("the query did not complete: (429) Too many requests")
+    assert f["pourquoi"].endswith(" - (429) Too many requests") and "did not complete" not in f["pourquoi"]
     # A fact the catalog found waiting, with no failure, keeps the reason it had.
     assert dossier_pass._why_waiting({**waiting, "pourquoi": ""}, T) == dossier_pass.NOT_READ_AGAIN
+
+
+class Refusal(Exception):
+    """A failure of the shape azure-core's `HttpResponseError` has (`status_code`, `error.innererror`), raised
+    by hand where the SDK itself would retry it (a 429, a 5xx: its retry policy waits)."""
+
+    def __init__(self, status, first="(ServiceError) The service could not run the query", inner=None):
+        super().__init__(first)
+        self.status_code, self.error = status, SimpleNamespace(innererror=inner)
+
+
+def test_a_refusal_of_the_api_while_its_window_is_open_is_unreadable_at_once_its_fault_named():
+    """M9798: a 400 « BadArgumentError » fails the same at every mark — made a wait, it would be said waiting
+    35 minutes and sent four times for nothing. Over a window still open, through the pinned SDK: unreadable at
+    once, its fault named, never in the reads to make again."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    ws, run = _api(lambda read_id, _span: read_id == "guest_context")
+    _pass(w, run)
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "illisible" and f["pourquoi"].startswith(f"the query did not complete: {ISSUE_LINE}")
+    assert "SEM0100: 'union' operator" in f["pourquoi"] and f["pourquoi"].endswith("(line 12, pos 6)")
+    doc = _doc(path)
+    assert doc["lectures"]["etats"]["guest_context"] == "echec"
+    assert "guest_context" not in doc["lectures"]["kql_a_relire"]
+    kql = Kql()
+    _pass(w, kql, now=T + timedelta(minutes=5, seconds=30))                         # the mark of T + 5 min
+    assert "guest_context" not in [i for i, *_ in kql.sent]
+
+
+@pytest.mark.parametrize("error", [Refusal(429, "(TooManyRequests) Too many requests"),
+                                   Refusal(503, "(ServiceUnavailable) The service is unavailable"),
+                                   TimeoutError("the read timed out")],
+                         ids=["429", "503", "timeout"])
+def test_a_passing_failure_while_its_window_is_open_waits_for_the_next_mark(error):
+    """A 429, a 5xx, or no status at all (a timeout, the network cut) may pass: over a window still open, the
+    read waits, its why apart, and is read again at the next mark."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    _pass(w, Kql(fails={"guest_context"}, error=error))
+    f = _facts(path)[("F1e", "guest_context")]
+    assert f["etat"] == "en_attente" and f["pourquoi"] == f"the query did not complete: {error}"
+    assert "guest_context" in _doc(path)["lectures"]["kql_a_relire"]
+
+
+def test_passing_reads_the_status_by_its_shape():
+    assert dossier_guest.passing(Refusal(429)) and dossier_guest.passing(Refusal(500))
+    assert dossier_guest.passing(TimeoutError()) and dossier_guest.passing(RuntimeError("cut"))
+    assert not dossier_guest.passing(Refusal(400)) and not dossier_guest.passing(Refusal(403))
+    response = SimpleNamespace(status_code=404)
+    assert not dossier_guest.passing(type("E", (Exception,), {"response": response})())
+
+
+LONG_FIRST = ("(ServiceUnavailable) The service could not complete the query against the workspace in the time "
+              "it was given, please try again later")
+LONG_INNER = {"code": "ServiceError", "message": "The service failed.", "innererror": {
+    "code": "SEM0100", "line": 12, "pos": 6,
+    "message": "'union' operator: Failed to resolve table expression named 'SyslogMessagesOfTheGuestWithALongName'; "
+               "check that the table exists in the workspace and that the identity of the query can read it, "
+               "then run the query again over the same window of time"}}
+
+
+def test_a_long_fault_still_waiting_at_the_settling_keeps_its_message_its_line_and_its_position():
+    """M9799: the lead of the settling written before a why of 299 characters, then the whole cut at 300 — the
+    service's message and « (line, pos) », what DOS9 keeps, cut away. The lead is cut, never the fault."""
+    w = World(at=T + timedelta(minutes=2)).bree()
+    path = _dossier(w)
+    _pass(w, Kql(fails={"guest_context"}, error=Refusal(503, LONG_FIRST, LONG_INNER)))
+    waiting = _facts(path)[("F1e", "guest_context")]
+    assert waiting["etat"] == "en_attente" and len(waiting["pourquoi"]) >= 299
+    assert waiting["pourquoi"].endswith("(line 12, pos 6)")
+    fault = waiting["pourquoi"][len(dossier_guest.FAILED_LEAD):]
+    settled = dossier_pass._settled(_doc(path), T + timedelta(minutes=40))
+    f = next(f for f in settled["faits"] if f["id"] == "guest_context")
+    assert f["etat"] == "illisible" and len(f["pourquoi"]) <= 300
+    assert f["pourquoi"].endswith(" - " + fault) and f["pourquoi"].startswith("its window was not closed")
+    assert "the service says: ServiceError > SEM0100: 'union' operator" in f["pourquoi"]
+
+
+def test_the_codes_and_the_place_of_an_inner_error_are_on_one_line_with_no_control_character():
+    """M9801: the codes (and the line, the position) kept as the service wrote them — a line break, an escape in
+    a why that must hold on one line."""
+    error = Refusal(400, "(BadArgumentError) The request had some invalid properties", {
+        "code": "Semantic\nError", "innererror": {"code": "SEM\x1b[31m0100\n", "message": "a\nb",
+                                                  "line": "12\r\n", "pos": "\x076"}})
+    said = dossier_guest._failure(error)
+    assert said.endswith("the service says: Semantic Error > SEM [31m0100: a b (line 12, pos 6)")
+    assert all(c.isprintable() for c in said)
+
+
+def test_an_inner_error_with_no_code_has_no_orphan_colon():
+    error = Refusal(400, "(BadArgumentError) x", {"message": "only the message"})
+    assert dossier_guest._failure(error) == "(BadArgumentError) x - the service says: only the message"
+    assert dossier_guest._failure(Refusal(400, "(BadArgumentError) x", {"line": 3})) == (
+        "(BadArgumentError) x - the service says: (line 3)")

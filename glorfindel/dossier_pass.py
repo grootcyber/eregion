@@ -55,7 +55,8 @@ CALLS = {"activity_window": 2, "backup_jobs": 1, "instance_view": 2, "host_metri
 STEP2_READS = ("activity_window",)
 NOTHING = "the source delivered nothing: its window closed and its latency passed"
 NOT_READ_AGAIN = "its window was not closed at its last reading, and the budget did not let it be read again"
-LAST_FAILED = "its window was not closed at its last reading, whose query failed, and it was not read again - {}"
+LAST_FAILED = "its window was not closed at its last reading, whose query failed, and it was not read again"
+FAULT_SEP = " - "
 DRAIN_OPEN = "the cut is still pending on Azure when the dossier is settled"
 WAITING, NOT_COMPOSED, DONE, SETTLED = "attente_budget", "non_composees", "faites", "reglees"
 _SUMMARY = ("F1", "platform_reads")
@@ -234,6 +235,13 @@ def _guest(doc: dict, ids: list[str], readings: dict, t: datetime | None, now: d
             "backup": (state, why) if "backup_writes" in ids else ("", "")}
 
 
+def _last_failed(fault: str) -> str:
+    """The why of a fact whose query failed, still waiting at the settling: the fault whole — the service's
+    words, its line and position, kept at the end of a why of 300 characters —, the lead cut before it (DOS9)."""
+    fault = dossier._cut(fault, 300 - len(FAULT_SEP) - 2)
+    return dossier._cut(LAST_FAILED, 300 - len(FAULT_SEP) - len(fault)) + FAULT_SEP + fault
+
+
 def _why_waiting(f: dict, t: datetime | None) -> str:
     """Why a fact still waiting at the settling is unreadable: its source delivered nothing once its read
     was complete, or it was last read before that (the budget did not let it be read again)."""
@@ -243,7 +251,7 @@ def _why_waiting(f: dict, t: datetime | None) -> str:
     if t is not None and read_id in ALL_READS and last is not None and last < done_at(read_id, t):
         why = str(f.get("pourquoi") or "")
         if read_id in GUEST_READS and why.startswith(dossier_guest.FAILED_LEAD):     # DOS9: the failure kept
-            return dossier._cut(LAST_FAILED.format(why), 300)
+            return _last_failed(why[len(dossier_guest.FAILED_LEAD):])
         return NOT_READ_AGAIN
     return NOTHING
 
