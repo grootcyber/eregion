@@ -143,10 +143,11 @@ def plane(rule) -> str:
 
 
 def source_table(rule) -> str | None:
-    """DET1d: the one table its lines come from — the source of its query's last statement (`rule_routing.
-    source_tables`), never a `let`'s it only uses; a query naming no table at all, what its detector reads
-    (`log_freshness.table_of`: AzureActivity, Entra's `table("…")`). None: several tables (a union), or a source
-    its text does not tell — the freshness, and a storage line's way, not told."""
+    """The table its lines come from: the source of its query's sole tabular result (`rule_routing.source_tables`).
+    A `let` named as the source is read through. Several results leave the query's source unknown, as does a
+    union of distinct tables or a source the text does not tell. If the query names no table that
+    `log_freshness.first_table` can read, `log_freshness.table_of` can use what its detector reads
+    (AzureActivity, Entra's `table("…")`). An unknown table leaves freshness and a storage line's way unknown."""
     from eregion_core.rule_routing import source_tables
     from glorfindel.log_freshness import first_table, table_of
     tables = source_tables(rule.query or "")
