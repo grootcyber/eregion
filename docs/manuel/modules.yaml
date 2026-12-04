@@ -2089,6 +2089,16 @@ briques:
     issue: 690
     doc: docs/design/levee-probation.md
 
+  - id: g-table-des-gardes
+    composant: glorfindel
+    poste: g-decider
+    nom: "Glorfindel's policy of authorization read in one place: one table of the guards, what each reads, what it holds, its place; the decision, each draw, the probation, the code's path, the approval in one click and the gesture the watch replays all run it in its order; a datum missing holds, never lets an action pass; the model's message unchanged to the byte; mutants M9639-M9654 caught"
+    etat: main
+    release: "0.7"
+    lots: [POL1]
+    issue: 1415
+    doc: docs/raisonnement.md
+
   - id: g-levee-probation-code
     composant: glorfindel
     poste: g-agir
