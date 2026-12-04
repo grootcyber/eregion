@@ -6837,6 +6837,26 @@ isolation : `test_a_bare_nic_whose_state_knows_its_original_is_not_isolated_as_n
 M7174 parmi les séquences figées. L'état n'y est jamais perdu par le test : la carte n'est pas intraçable,
 l'exemption ne joue pas.
 
+**INV4 (04/12, #1594) : la carte que la levée rend nue, son original perdu, le groupe de quarantaine
+changé.** La relecture d'ISO4b (graine 47415138, 200 séquences) a fait tomber I7 au démontage : « Db--01
+could not be released », `release_partial`, le refus de SEC-H. Rouge aussi sur `origin/main` 26f76f8b.
+Le monde : db-nic-0 laissée nue par quelqu'un, son état et nos tags perdus, reprise par Glorfindel dans
+notre quarantaine avec « aucun NSG » pour original, tout ce qu'il pouvait savoir ; puis la configuration
+nomme un autre groupe de quarantaine (rg-sec), où aucun NSG de quarantaine n'existe. **Le code tient sa
+décision** : la levée rend db-nic-0 nue, comme noté (l'« aucun » lu sur le NSG de quarantaine qu'elle
+porte, où que pointe la configuration, M7158), et dit db-nic-1, dont l'original est inconnu. **L'oracle se
+trompait.** `_operator_supplies_originals` écrivait alors le NSG conçu de db-nic-0 en tag sur chacun de
+nos NSG de quarantaine, tous hors du groupe configuré : la levée suivante le refusait (SEC-H, jamais
+relâché) et disait la sortie à la main (`az network nic update`), que l'opérateur, son seul tour passé,
+ne prenait pas. **Correctif** (`test_invariants.py`, `_read_by_the_release`) : une carte nue que rien ne
+trace (`_untraceable`), quand aucun NSG de quarantaine du groupe que la levée lit n'existe, reçoit son NSG
+à la main, comme avant les levées (INV7) ; ailleurs, le tag est écrit comme avant. Le changement ne touche
+que des issues qui échouaient toujours : aucune couverture perdue. Figés, en quatre pas :
+`test_inv4_a_nic_the_release_gives_back_bare_whose_original_is_lost_gets_its_nsg_from_the_operator` (rouge
+avec l'ancien oracle) et `test_inv4_the_release_follows_the_none_on_the_quarantine_a_nic_carries_outside_the_configured_group`
+(la levée seule : db-nic-0 rendue nue, db-nic-1 dite). Mutant **M9667** (le refus de SEC-H étendu à
+l'« aucun » d'un NSG de quarantaine hors du groupe configuré), attrapé par les deux (`scripts/mutants/INV4.py`).
+
 **ORPH2 (23/11, #1113) : une ancienne isolation sur un NSG qui ne gouverne rien, dite.** La
 relecture d'INV8 (#1105) a mesuré un reste accepté depuis I8F (27/10) : une
 isolation d'une version antérieure aux placements, sous les noms fixes, son état perdu ; notre

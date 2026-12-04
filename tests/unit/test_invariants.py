@@ -4241,7 +4241,16 @@ class IsolationMachine(RuleBasedStateMachine):
         our group holds none (the quarantine turned off there), there is nothing to tag, and the release
         says to put the NSG back on the NIC by hand — the operator runs that command, with the NSG the NIC
         must carry (its design, the test's own), never the one the other group names. No command said
-        for it: the operator can't get out, and I7 says so below."""
+        for it: the operator can't get out, and I7 says so below.
+
+        INV4 (#1594, seed 47415138): a NIC the release itself just brought back bare — our "none" read on
+        the quarantine NSG it carried, recorded when Glorfindel took it bare from someone — whose original
+        nothing records any more (`_untraceable`, the test's journal), our quarantine group changed since
+        and holding no quarantine NSG of ours: the release has no part in it (INV7's rule, before the
+        releases). A tag would go only on our NSGs of a group the release never reads (SEC-H) — refused
+        as a decoy's at the next round, and said by a way out the operator, its one round gone, never
+        took. The operator puts its NSG back by hand, as before the releases. Where our group does hold
+        one, the tag is written as before: the release follows it."""
         import re as _re
 
         assert out.get("failed"), f"I7: release of {vm} not done and nothing said: {out}"
@@ -4255,6 +4264,9 @@ class IsolationMachine(RuleBasedStateMachine):
                 continue
             want = nic["design_nsg"]
             self._customer_nsg_back(want)
+            if not in_q and want and self._untraceable(vm, nic) and not self._read_by_the_release(vm, nic):
+                nic["nsg"] = want                     # INV4: by hand, as before the releases (INV7)
+                continue
             # In quarantine: the tag on the NSG it carries. Left with no NSG (detached
             # outside Glorfindel): on our NSGs, where the release looks for it.
             for q in ([self.fake.nsgs[key(nic["nsg"])]] if in_q else ours):
@@ -4262,6 +4274,14 @@ class IsolationMachine(RuleBasedStateMachine):
             where = key(nic["id"]).split("/")
             if nic["nsg"] is None and want and (where[4], where[-1]) in by_hand:
                 nic["nsg"] = want                     # as said: by hand, the NSG it must carry (SEC-Hb)
+
+    def _read_by_the_release(self, vm: str, nic: dict) -> bool:
+        """Whether a bare NIC's tag has somewhere the release reads it (SEC-H, docs/design/modele-de-menace.md):
+        our quarantine NSG of the NIC's region in the group the configuration names, else the VM's own."""
+        from .fake_azure import nsg_id
+        rg = self.config["rg"] or key(vm).split("/")[4]
+        g = self.fake.nsgs.get(key(nsg_id(rg, f"nsg-glorfindel-quarantine-{nic['location']}")))
+        return g is not None and g["tags"].get("managed-by") == "glorfindel"
 
     def _customer_nsg_back(self, want: str | None):
         """The customer's NSG a NIC must carry, deleted since (customer_deletes_nsg): the operator puts
