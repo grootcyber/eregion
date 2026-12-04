@@ -666,6 +666,19 @@
    "doc": "docs/design/detection-fiable.md"
   },
   {
+   "id": "g-detection-fiable-resultats-multiples",
+   "composant": "glorfindel",
+   "poste": "g-detecter",
+   "nom": "A query of several tabular results read by the measure as the rule poller reads it, every table: its routing keys and its source unknown, never its last expression's (the load's own rule, one result read whole); a rule whose keys are not told never covered nor reliable; mutants M9581-M9584 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DET1e"
+   ],
+   "issue": 1576,
+   "doc": "docs/design/detection-fiable.md"
+  },
+  {
    "id": "g-fraicheur-colonne",
    "composant": "glorfindel",
    "poste": "g-detecter",
