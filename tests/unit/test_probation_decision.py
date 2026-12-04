@@ -148,11 +148,11 @@ def test_the_rules_ceiling_brings_the_reisolation_back_to_a_snapshot_and_its_car
     out = _decide(_signal(rule="ransomware-disk-write"))
     assert out["action"] == "snapshot" and not out["escalate"] and out["decided_by"] == "probation"
     assert out["ceiling"]["proposed"] == "isolate_vm" and out["ceiling_card"]
-    assert "Le code de la probation proposait 'isolate_vm'" in out["ceiling"]["reason"]
-    assert "Le modèle" not in out["ceiling"]["reason"]
+    assert "The probation's code proposed 'isolate_vm', with no model" in out["ceiling"]["reason"]
+    assert "modèle" not in out["ceiling"]["reason"] and "confiance" not in out["ceiling"]["reason"]
     held = _decide(_signal(rule="ransomware-disk-write"), mode="human_only")
     assert held["escalate"] and held["action"] == "snapshot" and held["ceiling_card"]
-    assert held["escalation_reason"].startswith("Plafond de la règle « ransomware-disk-write »")
+    assert held["escalation_reason"].startswith("Ceiling of the rule 'ransomware-disk-write'")
 
 
 def test_the_breaker_of_the_fleet_holds_a_reisolation_past_five(monkeypatch):

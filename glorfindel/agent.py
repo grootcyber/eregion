@@ -1561,9 +1561,14 @@ def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = N
     text = (f"Plafond de la règle « {name or '?'} » : {why}. Le modèle proposait '{action}' "
             f"(confiance {d['confidence']:.0%}) ; ramené à '{lowered}' — '{action}' reste un choix "
             f"humain, {gesture}, jamais un geste autonome sur cette seule preuve.")
-    if by:                                # LEV4: the probation's code proposed it, never the model
-        text = text.replace(f"Le modèle proposait '{action}' (confiance {d['confidence']:.0%})",
-                            f"{by} proposait '{action}'", 1)
+    if by:      # LEV4: the probation's code proposed it, not the model — never in the memory: English (ENG1)
+        how = ("from the CLI, once the VM is identified" if (signal.get("context") or {}).get("attribution")
+               == "unattributed" else "proposed on the ceiling's card, approvable in one click (or `glorfindel "
+               f"isolate {group_and_name(signal.get('resource_id', ''))} --yes`)" if action == "isolate_vm"
+               else "from the card")
+        text = (f"Ceiling of the rule '{name or '?'}': {why}. {by} proposed '{action}', with no model; brought "
+                f"back to '{lowered}' — '{action}' stays a human's choice, {how}, never an autonomous gesture "
+                "on this proof alone.")
     record = {"rule": name, "proposed": action, "confidence": d["confidence"], "lowered": lowered,
               "allow": list(ceiling.allow), "why": why, "reason": text}
     d["action"] = lowered

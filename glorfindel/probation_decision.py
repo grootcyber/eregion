@@ -137,7 +137,7 @@ def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None
         a._apply_signal_guardrail(d, signal)
         corroboration.guard(d, signal, state.get("corroboration"))
         ceiling = a._apply_rule_ceiling(d, signal, state.get("telemetry_gaps") or [], None,
-                                        by="Le code de la probation")
+                                        by="The probation's code")
         a._apply_attribution_guard(d, signal)
         mode_hold = a._apply_autonomy_mode(d, mode, gate)
         if mode_hold:
