@@ -95,6 +95,7 @@ quotes (`"abc\\"`: compose takes the next line into the value, or refuses the fi
 """
 from __future__ import annotations
 
+import errno
 import os
 import re
 import secrets
@@ -637,17 +638,31 @@ def _key_of(line: str) -> str:
 ADD_TMP = ".host.env.add"   # beside host.env until renamed; it holds all of it: ignored by git (.gitignore)
 
 
+def write_all(fd: int, data: bytes) -> None:
+    """Every byte of `data` written to `fd`, or an OSError (ATW1, #1608): a write(2) may take fewer bytes
+    than asked without an error (a disk nearly full, a quota) — the rest written after it, until the last;
+    one that takes none raises (ENOSPC), so the caller removes its temporary file, never renames it. Shared
+    with scripts/console_rotate.py (`write_atomic`), which reads this module already."""
+    view = memoryview(data)
+    while view:
+        n = os.write(fd, view)
+        if n <= 0:
+            raise OSError(errno.ENOSPC, f"short write: {len(data) - len(view)} of {len(data)} bytes written")
+        view = view[n:]
+
+
 def _write_beside(path: Path, text: str) -> None:
     """`text` written beside `path` (ADD_TMP), then renamed over it — the sequence of console_rotate.write_atomic:
     a file left by an interrupted run removed first (ours, never used), created 0600 exclusively and never through
-    a link, given `path`'s mode, synced; on any error or a Ctrl-C, removed — it holds every secret of host.env."""
+    a link, given `path`'s mode, written whole (`write_all`), synced; on any error or a Ctrl-C, removed — it
+    holds every secret of host.env."""
     tmp = path.with_name(ADD_TMP)
     tmp.unlink(missing_ok=True)
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         try:
             os.fchmod(fd, path.stat().st_mode & 0o777)
-            os.write(fd, text.encode("utf-8"))
+            write_all(fd, text.encode("utf-8"))
             os.fsync(fd)
         finally:
             os.close(fd)
