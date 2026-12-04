@@ -1180,3 +1180,15 @@ def test_the_graph_rights_are_the_two_reads_off_by_default():
     for run in ("by_default_no_right_in_microsoft_graph", "enabled_the_two_reads_alone_to_orodruin",
                 "what_the_guard_knows_before_reading", "the_listed_watches_are_protected_too"):
         assert f'run "{run}"' in tftest, run
+
+
+def test_experiments_cycle_to_the_first_page_is_refused_before_get():
+    first = f"{EXPERIMENTS_URL}?api-version={orodruin.CHAOS_API}"
+    second = f"{first}&$skiptoken=2"
+    get = MagicMock(side_effect=[
+        MagicMock(ok=True, status_code=200, **{"json.return_value": {"value": [], "nextLink": second}}),
+        MagicMock(ok=True, status_code=200, **{"json.return_value": {"value": [], "nextLink": first}}),
+    ])
+    with pytest.raises(NotALink, match="already read"):
+        orodruin._has_experiments(get, {}, BENCH)
+    assert [call.args[0] for call in get.call_args_list] == [EXPERIMENTS_URL, second]

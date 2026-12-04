@@ -1,0 +1,3 @@
+### Fixed
+- **Secondary Azure readers report incomplete listings** (PGN2c, #1575; `docs/azure.md`). Gothmog follows Chaos Studio execution pages within the shared page limit and retries unreadable listings. Entra freshness reports an error for an empty Graph page with a continuation or any malformed link. LEV2 records non-object pages as read errors. Reassertion alerts mark partial activity logs. The drill CLI reports unreadable bench listings before writing a request.
+  - Tests: `tests/unit/test_gothmog.py`, `tests/unit/test_entra_freshness.py`, `tests/unit/test_bench_lev2.py`, `tests/unit/test_reassert.py`, `tests/unit/test_orodruin.py`, `tests/unit/test_drill.py`, `tests/unit/test_glorfindel.py`; mutants M9569–M9572, M9585–M9586.

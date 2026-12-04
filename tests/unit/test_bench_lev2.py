@@ -405,3 +405,9 @@ def test_another_resource_is_named_by_its_type_and_its_place_never_its_name(tmp_
                           "roleAssignments/x", t).endswith("in another subscription)")
     assert lev2.elsewhere(f"/subscriptions/{SUB}/resourceGroups/rg-elsewhere", t) == "another resource group"
     assert lev2.elsewhere("", t) == "another resource (no ARM ID)"
+
+
+@pytest.mark.parametrize("body", [None, [], False, 0, ""])
+def test_measurement_rejects_a_falsy_non_object_page(body):
+    with pytest.raises(lev2.Lev2Error, match="not an object"):
+        lev2.get_pages(f"{lev2.ARM}/activity", az=lambda _: body)

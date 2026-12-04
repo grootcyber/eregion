@@ -20,7 +20,7 @@ import os
 import re
 from datetime import datetime, timedelta, timezone
 
-from eregion_core.next_link import next_link
+from eregion_core.next_link import NotALink, PagesRead, next_link
 
 ARM = "https://management.azure.com"
 CHAOS_API = "2024-01-01"
@@ -214,9 +214,12 @@ class ChaosStudio:
         # An ARM path, or no call (SEC8): a VM id read from an experiment's targets never
         # points the token elsewhere.
         path = safe_path(path)
+        return self._request(method, f"{ARM}{path}",
+                             {"api-version": api, **(params or {})}, body)
+
+    def _request(self, method: str, url: str, params: dict | None, body=None):
         r = getattr(self._client(), method)(
-            f"{ARM}{path}", headers=self._headers(),
-            params={"api-version": api, **(params or {})}, json=body, timeout=30)
+            url, headers=self._headers(), params=params, json=body, timeout=30)
         if not r.ok:
             # The error's code, not its message: the message names the subscription.
             try:
@@ -225,7 +228,7 @@ class ChaosStudio:
                 code = ""
             what = f"{code} " if code else ""
             raise RuntimeError(f"HTTP {r.status_code} {what}on {method.upper()} "
-                               f"…/{path.rsplit('/', 1)[-1]}")
+                               f"…/{url.split('?')[0].rsplit('/', 1)[-1]}")
         return r
 
     def experiment_id(self, name: str) -> str:
@@ -241,7 +244,19 @@ class ChaosStudio:
         return self._call("get", self.experiment_id(name), CHAOS_API).json()
 
     def executions(self, name: str) -> list[dict]:
-        return self._call("get", f"{self.experiment_id(name)}/executions", CHAOS_API).json().get("value") or []
+        from eregion_core.held import safe_path
+
+        url, params = f"{ARM}{safe_path(self.experiment_id(name) + '/executions')}", {"api-version": CHAOS_API}
+        read = PagesRead()
+        executions = []
+        while url:
+            if not url.startswith(ARM + "/"):
+                raise NotALink("an execution listing's next page outside Azure Resource Manager: refused")
+            read.admit(url, params)
+            body = self._request("get", url, params).json()
+            url, params = next_link(body), None
+            executions.extend(body.get("value") or [])
+        return executions
 
     def vm(self, vm_id: str) -> dict:
         return self._call("get", vm_id, COMPUTE_API, params={"$expand": "instanceView"}).json()

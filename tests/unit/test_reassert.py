@@ -3703,3 +3703,23 @@ def test_l1o_the_way_of_l1w_put_back_once_then_written_again_and_gone_is_said_on
         reassert_active(c, _ACT)
         assert [e["id"] for e in _block_cards() if e["id"] not in seen] == [], [e["reason"] for e in _block_cards()]
     assert _l1o_writes(c) == []
+
+
+@pytest.mark.parametrize("end", [False, "https://management.azure.com/activity?page=2"])
+@pytest.mark.parametrize("has_writes", [False, True])
+def test_alert_says_the_activity_log_is_partial(monkeypatch, end, has_writes):
+    from glorfindel.actions import AzureConnector
+    from glorfindel.reassert import _who_changed
+
+    connector = AzureConnector(dry_run=False)
+    monkeypatch.setattr(connector, "_ensure_clients", lambda: None)
+    monkeypatch.setattr(connector, "_credential", MagicMock())
+    event = {"caller": "operator", "operationName": {"value": "NIC write"},
+             "status": {"value": "Succeeded"}, "eventTimestamp": "2026-10-06T09:00:00Z"}
+    get = MagicMock(**{"return_value.ok": True, "return_value.json.return_value": {
+        "value": [event] if has_writes else [], "nextLink": end}})
+    monkeypatch.setattr("requests.get", get)
+    alert = _who_changed(connector, {"placements": [{"nic_id": _RID + "/nic"}]})
+    get.assert_called_once()
+    assert "partial" in alert
+    assert ("NIC write" in alert) is has_writes

@@ -197,11 +197,16 @@ bench's VMs unreadable »), jamais une liste vide. Les expériences du banc (`_h
 sont « aucune » qu'une fois leur liste finie comme ARM la finit, ses pages suivantes lues : une
 première page vide suivie d'une autre n'est pas une réponse, et les droits du chaos ne sont dispensés
 que sur une liste lue en entier ; un fournisseur non enregistré ou une collection absente (404),
-répondus à la première page, restent « aucune ». Chaque lecteur lit la fin d'une page avant ses
-valeurs : une page qui n'est pas un objet (`[]`, un texte) lève `NotALink`, plus une
-`AttributeError`. Restent à suivre : PGN2b (`infra/terraform/scripts/entra_bench_unit.py`) et PGN2c
-(les exécutions du moteur Chaos Studio de Gothmog, `entra_last.py`, `scripts/bench_lev2.py`, les
-changements récents de `readers.py`).
+répondus à la première page, restent « aucune ». Chacun de ces lecteurs valide la page et son lien
+avant de lire ses valeurs. Une page qui n'est pas un objet lève `NotALink`.
+
+**Lecteurs secondaires (PGN2c, #1575).** Gothmog lit toutes les pages des exécutions Chaos Studio
+sous `PagesRead`. Le suivi journalise une lecture illisible et réessaie. La lecture de fraîcheur
+Entra valide le lien Graph même avec `$top=1`. Une page vide qui annonce une suite donne une
+erreur. La mesure LEV2 consigne les pages qui ne sont pas des objets comme des erreurs.
+L'alerte de réapplication signale un journal d'activité partiel si la première page a un lien
+suivant ou un lien mal formé. La CLI du drill signale une lecture illisible avant d'écrire la
+demande. Reste à traiter PGN2b (`infra/terraform/scripts/entra_bench_unit.py`).
 
 ### Les lectures de la porte (LEV2, #690 ; à la levée, LEV3)
 

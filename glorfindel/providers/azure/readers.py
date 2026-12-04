@@ -7,7 +7,7 @@ from __future__ import annotations
 import ipaddress
 import os
 
-from eregion_core.next_link import PagesRead, next_link
+from eregion_core.next_link import NotALink, PagesRead, next_link
 from glorfindel.providers.azure.network import _no_nsg_failure
 from glorfindel.providers.azure.nsg import _shadowing_rules
 from glorfindel.providers.azure.public_ips import read_public_ips
@@ -204,9 +204,7 @@ class ReadersMixin:
         return _enum_text(getattr(getattr(vm.storage_profile, "os_disk", None), "os_type", ""))
 
     def recent_changes(self, resource_uri: str, minutes: int = 60) -> list[str]:
-        """Who wrote this resource lately, from the Azure activity log (best effort, a
-        few minutes behind). Explains an alert — never used to detect: Azure itself is
-        re-read for that."""
+        """Who wrote this resource lately (activity log, first page; a note if it goes on): explains an alert, never used to detect."""
         if self.dry_run:
             return []
         try:
@@ -220,19 +218,21 @@ class ReadersMixin:
             r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=20, params={
                 "api-version": "2015-04-01",
                 "$filter": f"eventTimestamp ge '{since}' and resourceUri eq '{resource_uri}'",
-                "$select": "caller,operationName,eventTimestamp,status",
-            })
+                "$select": "caller,operationName,eventTimestamp,status"})
+            body = r.json() if r.ok else {}
+            try:
+                partial = next_link(body) is not None
+            except NotALink:
+                partial = True
             out = []
-            # Glorfindel's own writes are not the answer to "who changed it".
             own = {os.environ.get(k, "").lower() for k in ("AZURE_CLIENT_ID", "GLORFINDEL_AZURE_CLIENT_ID")} - {""}
-            for e in (r.json().get("value") or []) if r.ok else []:
+            for e in (body.get("value") or []) if isinstance(body, dict) else []:
                 op = (e.get("operationName") or {}).get("localizedValue") or (e.get("operationName") or {}).get("value", "")
                 st = (e.get("status") or {}).get("value", "")
-                # One line per write: the activity log has Started/Accepted AND Succeeded.
                 if st != "Succeeded" or str(e.get("caller", "")).lower() in own:
                     continue
                 out.append(f'{str(e.get("eventTimestamp", ""))[11:19]} {e.get("caller", "?")} — {op}')
-            return sorted(set(out))[-5:]
+            return sorted(set(out))[-5:] + (["activity log is partial"] if partial else [])
         except Exception:
             return []
 

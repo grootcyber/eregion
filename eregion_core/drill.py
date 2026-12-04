@@ -631,7 +631,7 @@ def main(argv: list[str] | None = None) -> int:
         targets = parse_targets(args.targets)
         req = request_from(drill, _read_vms(args.vms or None), targets, catalog=load_catalog(),
                            bench=os.environ.get("EREGION_BENCH") or None)
-    except (DrillRefused, OSError, ValueError) as e:
+    except (OSError, RuntimeError, ValueError) as e:
         lines = str(e).splitlines() or [""]
         print("✗ " + "\n".join(xr.shown(line) for line in lines) + " — nothing is sent", file=sys.stderr)
         return 1

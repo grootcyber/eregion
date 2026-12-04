@@ -482,3 +482,14 @@ def test_its_tfvars_stay_off_the_repository_and_its_example_does_not():
         return subprocess.run(["git", "check-ignore", "-q", rel], cwd=ROOT).returncode == 0
     assert ignored("infra/glorfindel-host/watch_audit_log.auto.tfvars")
     assert not ignored("infra/glorfindel-host/watch_audit_log.auto.tfvars.example")
+
+
+@pytest.mark.parametrize("end", [False, "https://graph.microsoft.com/v1.0/auditLogs/directoryAudits?$skiptoken=2"])
+def test_empty_graph_page_with_continuation_is_unreadable(monkeypatch, end):
+    reader = _Entra({})
+    monkeypatch.setattr(reader, "get", lambda *a, **k: {"value": [], "@odata.nextLink": end})
+    reads = ef.EntraReads(["AuditLogs"], reader, budget=ReadBudget("Graph", "GRAPH_TEST_UNSET", 0))
+    reads.read_due(NOW)
+    result = reads.of("AuditLogs", NOW)
+    assert result["last"] is None
+    assert result["error"]
