@@ -201,10 +201,12 @@ glorfindel/
                           ni IP partagée), la marque d'échéance d'un blocage (`mark`) ; exposed_blocks.py : la levée
                           à 24 h ou au changement de VM, ses cartes (exposed_block_lifted, exposed_block_lift_failed)
   internet_blocks.py    → BLK1 : l'échéance d'un blocage d'Internet, 7 jours après la dernière détection de l'adresse,
-                          le plafond de garde de 200 blocages par NSG (les plus anciens levés) ; la levée sous le
-                          verrou de la VM, dite dans son fil (vm_notices), tracée ; internet_seen.py : la dernière
-                          détection de chaque adresse, notée par la watch ; watch/internet_expiry_tasks.py : la passe
-                          DiscoveryService — thread daemon. Cadences DÉCOUPLÉES :
+                          le plafond de garde de 200 blocages par NSG (zone exposée comptée, les plus anciens
+                          d'Internet levés) ; la levée sous le verrou de la VM, dite dans son fil (vm_notices),
+                          tracée ; internet_seen.py : la dernière détection de chaque adresse, notée par la watch, et
+                          le plancher du registre (une adresse absente : pas vue depuis lui, jamais « jamais vue ») ;
+                          watch/internet_expiry_tasks.py : la passe du ménage, environ chaque minute
+  discovery.py (suite)  → DiscoveryService — thread daemon. Cadences DÉCOUPLÉES :
                             discovery (LAW Heartbeat, cheap) toutes les 60s → VM allumée apparaît vite ;
                             posture (RSV/NSG par VM, cher) throttlée à interval_s (défaut 30min) → pas de matraquage RSV.
                           _discover_from_azure_monitor() → LAW Heartbeat query → liste VMs actives
@@ -744,9 +746,11 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 de leur ligne (50 par VM) — une détection datée après la fin du restore retient la
                                 levée (cas 2) ; illisible : une détection (`glorfindel/lift_signals.py`)
   internet_seen.json          → BLK1 : la dernière détection de chaque adresse que nomme une détection traitée par la
-                                watch (`{adresse: moment}`, les 20 000 plus récentes, oubliée passé 7 jours) — elle
-                                renouvelle le blocage d'Internet de l'adresse ; illisible : jamais réécrit, aucune levée
-                                par expiration (`glorfindel/internet_seen.py`)
+                                watch (`{"since": plancher, "seen": {adresse: moment}}`, les 20 000 plus récentes,
+                                oubliée passé 7 jours) — elle renouvelle le blocage d'Internet de l'adresse ; une adresse
+                                absente : pas vue depuis le plancher (écrit à la naissance du fichier, remonté par une
+                                éviction) ; illisible, plancher compris : jamais réécrit, aucune levée par expiration
+                                (`glorfindel/internet_seen.py`)
   internet_lifts.jsonl        → BLK1 : la trace des levées de blocages d'Internet par la watch (l'échéance, le plafond) et
                                 de leurs échecs, une ligne chacune, les 5 000 dernières (`glorfindel/internet_blocks.py`)
   probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending

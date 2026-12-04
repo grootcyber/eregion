@@ -1200,7 +1200,7 @@ briques:
   - id: g-echeance-blocages-internet
     composant: glorfindel
     poste: g-garder
-    nom: "A block of an Internet address expires 7 days after the last detection of the address, each new detection renewing it, and an NSG holds at most 200 blocks, the oldest lifted past it: the watch lifts them itself, under the VM's lock, only Glorfindel's own rules, never an internal address nor on what it cannot read, said in the VM's thread and traced; the exposed zone keeps its 24 h; mutants M9735-M9740 caught"
+    nom: "A block of an Internet address expires 7 days after the last detection of the address, each new detection renewing it — an address absent from the store not seen since its floor, never as never seen: a first deployment lifts nothing at its first pass —, and an NSG holds at most 200 blocks (the exposed zone's counted), the oldest of the Internet lifted past it: the watch lifts them itself, under the VM's lock, only Glorfindel's own rules, never an internal address nor on what it cannot read, said in the VM's thread and traced; the exposed zone keeps its 24 h; mutants M9735-M9740, M9764-M9771 caught"
     etat: main
     release: "0.7"
     lots: [BLK1]
