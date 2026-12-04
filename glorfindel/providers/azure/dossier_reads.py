@@ -27,11 +27,13 @@ its source's latency has passed is `en_attente` (`catalog.outcome`). A value tha
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from glorfindel import kql
 from glorfindel.enquiry import catalog
 from glorfindel.enquiry.platform import PLATFORM_READS
+from glorfindel.providers.azure.activity import own_identities_of
 from glorfindel.providers.azure.door import ARM, ACTIVITY_API, CutRead, _event_key, _group_of, _iso, actor_ids
 from glorfindel.providers.azure.recovery import ACTIVITY_PAGES, _utc
 
@@ -89,8 +91,19 @@ class DossierReadsMixin:
                       only=None, now: datetime | None = None) -> tuple[dict, int]:
         """({read id: catalog.Reading}, the calls made) for the reads `only` names (all by default), on the
         VM `resource_id`, anchored on `at` (T). Never raises: what fails is said in its reading."""
-        return self._platform_reads(PLATFORM_READS, resource_id, at, vault=vault, vault_rg=vault_rg, only=only,
-                                    now=now)
+        out, calls = self._platform_reads(PLATFORM_READS, resource_id, at, vault=vault, vault_rg=vault_rg, only=only,
+                                          now=now)
+        return self._with_own(out), calls
+
+    def _with_own(self, readings: dict) -> dict:
+        """DOS10: the activity log's reading says who Glorfindel is in its rows, as the door reads it
+        (`activity.own_identities_of`): the configured ids and its token's — on Imladris a managed identity, no
+        AZURE_CLIENT_ID —, and why its token could not be read. A read that said nothing needs no one."""
+        reading = readings.get("activity_window")
+        if reading is None or reading.etat not in (catalog.LIGNES, catalog.VIDE, catalog.EN_ATTENTE):
+            return readings
+        ids, why = own_identities_of(getattr(self, "_credential", None))
+        return {**readings, "activity_window": replace(reading, own=tuple(sorted(ids)), own_why=why)}
 
     def enquiry_reads(self, resource_id: str, at: datetime, *, vault: str = "", vault_rg: str = "",
                       only=None, now: datetime | None = None) -> tuple[dict, int]:

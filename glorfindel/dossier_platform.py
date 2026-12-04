@@ -71,12 +71,16 @@ def next_mark(t: datetime, now: datetime) -> datetime | None:
     return next((t + timedelta(seconds=m) for m in MARKS_S if t + timedelta(seconds=m) > now), None)
 
 
-def own_ids() -> frozenset[str]:
-    """Who Glorfindel is on Azure, as the door reads it (LEV2): AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS."""
+def own_ids(reading=None) -> tuple[frozenset[str], str]:
+    """Who Glorfindel is on Azure, as the door reads it (LEV2): AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS, and
+    what the provider's reading of the activity log says of it (DOS10, `Reading.own`: its token's ids — on
+    Imladris a managed identity, no AZURE_CLIENT_ID). With why its token could not be read ("" when it was,
+    or when the provider says nothing): the configured ids then alone, never erased."""
     out: set[str] = set()
     for name in _OWN_ENV:
         out |= {p.strip().lower() for p in (os.environ.get(name) or "").split(",") if p.strip()}
-    return frozenset(out)
+    out |= {str(i).strip().lower() for i in getattr(reading, "own", None) or () if str(i).strip()}
+    return frozenset(out), str(getattr(reading, "own_why", "") or "")
 
 
 def _when(text) -> datetime | None:
@@ -210,21 +214,23 @@ def platform_facts(readings: dict, t: datetime, now: datetime) -> list[dict]:
 
 def _own_operations(f: _Facts) -> dict:
     """F5a: Glorfindel's own gestures on the VM since T − 1 min, their duration by operationId."""
-    mine = own_ids()
     reading = f.readings["activity_window"]
+    mine, why = own_ids(reading)
     if not mine and reading.etat in (catalog.LIGNES, catalog.VIDE, catalog.EN_ATTENTE):
         return fact("F5a", "own_operations", etat=ILLISIBLE, **f._common("activity_window", reading),
                     dit="Glorfindel's gestures not recognised",
                     pourquoi="Glorfindel's identity is not known to the watch (AZURE_CLIENT_ID, "
-                             "GLORFINDEL_OWN_CALLERS)")
+                             "GLORFINDEL_OWN_CALLERS, its token)" + (f": {why}" if why else ""))
     since = f.t - timedelta(minutes=1)
     rows = [r for r in f.events() if mine & set(r.get("ids") or []) and (_when(r.get("at")) or since) >= since]
     ops = _ops_of(rows)
-    return f.drawn("F5a", "own_operations", "activity_window", ops,
-                   dit=lambda r: "; ".join(f"{o['operation']} {o['statut']}"
-                                           + (f" in {o['duree_s']} s" if "duree_s" in o else "")
-                                           for o in r[:4]) if r else
-                   "no gesture of Glorfindel on the VM in the activity log since T")
+    # DOS10: a token unreadable leaves the configured ids, alone — said with the gestures they recognise.
+    alone = f" ({why}: Glorfindel known by its configured ids alone)" if why else ""
+    return f.drawn("F5a", "own_operations", "activity_window", ops, valeurs={"jeton": why} if why else None,
+                   dit=lambda r: ("; ".join(f"{o['operation']} {o['statut']}"
+                                            + (f" in {o['duree_s']} s" if "duree_s" in o else "")
+                                            for o in r[:4]) if r else
+                                  "no gesture of Glorfindel on the VM in the activity log since T") + alone)
 
 
 def system_of(readings: dict) -> str:

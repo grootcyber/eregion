@@ -128,6 +128,11 @@ class Reading:
     why: str = ""
     servie: bool = True             # ENQ5a: False for a read not served yet (announced), never `sans_objet`'s « never »
     ingere: str = ""                # ENQ5a: what its source had ingested for the VM (ISO), when the read tells it
+    # DOS10: who the reader is in its rows, when it says it (the dossier's activity log: Glorfindel's ids, its
+    # token's included — on Imladris a managed identity, no AZURE_CLIENT_ID); None: not said. `own_why`: why its
+    # token could not be read, its configured ids then alone.
+    own: tuple | None = None
+    own_why: str = ""
 
     @property
     def seen(self) -> list:

@@ -333,6 +333,28 @@ def configured_identities() -> set[str]:
     return {v.strip().lower() for v in values if v and v.strip()}
 
 
+def token_ids_of(credential) -> tuple[set[str], str]:
+    """DOS10: the ids Glorfindel's token says (`token_identities`), read from `credential` — the door's
+    (LEV3) and the dossier's (F5a) read, one code: ({ids}, ""), or (set(), why) when it can't be read."""
+    if credential is None:
+        return set(), "Glorfindel's token not read (no credential)"
+    try:
+        claims = _token_claims(credential.get_token(_TOKEN_SCOPE).token)
+    except Exception as exc:
+        return set(), f"Glorfindel's token unreadable: {(str(exc).strip().splitlines() or [type(exc).__name__])[0][:120]}"
+    if not claims:
+        return set(), "Glorfindel's token unreadable: not a JWT"
+    return token_identities(claims), ""
+
+
+def own_identities_of(credential) -> tuple[set[str], str]:
+    """DOS10: who Glorfindel is on Azure, as the door and the dossier read it: the configured ids
+    (`configured_identities`) and its token's (`token_ids_of`), with why its token could not be read — the
+    configured ids then alone, never erased by it."""
+    token_ids, why = token_ids_of(credential)
+    return configured_identities() | token_ids, why
+
+
 class AzureActivityDetector(AzureMonitorDetector):
     """The Activity Log of the subscription, in the Log Analytics workspace."""
 

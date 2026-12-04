@@ -454,6 +454,103 @@ def test_glorfindel_unknown_on_azure_its_gestures_are_unreadable(monkeypatch):
     assert own["etat"] == "illisible" and "AZURE_CLIENT_ID" in own["pourquoi"]
 
 
+# ── DOS10 (#1601): Glorfindel known by its token too, as the door knows it ──────────────────────────────
+
+MI_APP = "00000000-0000-0000-0000-00000000d10a"     # a managed identity's appid and object id: placeholders
+MI_OID = "00000000-0000-0000-0000-00000000d10b"
+MI_CLAIMS = {"appid": MI_APP, "oid": MI_OID, "idtyp": "app"}
+
+
+class _TokenCred:
+    """A credential whose token carries `claims` (a JWT, unsigned: only its claims are read), or raises `fails`."""
+
+    def __init__(self, claims: dict | None = None, fails: str = ""):
+        self.claims, self.fails, self.scopes = claims or {}, fails, []
+
+    def get_token(self, scope):
+        import base64
+        from types import SimpleNamespace
+        self.scopes.append(scope)
+        if self.fails:
+            raise RuntimeError(self.fails)
+        payload = base64.urlsafe_b64encode(json.dumps(self.claims).encode()).decode().rstrip("=")
+        return SimpleNamespace(token=f"h.{payload}.s")
+
+
+def _imladris(monkeypatch, credential) -> World:
+    """bree's night on Imladris: the watch under its managed identity, no AZURE_CLIENT_ID nor
+    GLORFINDEL_OWN_CALLERS (SEC11); its drain in the log under the identity's claims, a third party's
+    extension beside it."""
+    monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
+    w = World()
+    w.f.log(w.vm, "Microsoft.Compute/virtualMachines/runCommand/action", caller=MI_OID, claims=MI_CLAIMS,
+            at=T + timedelta(seconds=26), lasts_s=434)
+    w.f.log(w.vm + "/extensions/AzureMonitorLinuxAgent", EXT, caller=THIRD, at=T + timedelta(seconds=60))
+    w.c._credential = credential
+    return w
+
+
+def test_on_a_managed_identity_the_dossier_knows_glorfindels_gestures_by_its_token(monkeypatch):
+    """DOS10, Fini quand: no AZURE_CLIENT_ID, no GLORFINDEL_OWN_CALLERS, a managed identity's token — the
+    dossier recognises Glorfindel's gestures, as the door does (M9698, M9699); a third party's stays out."""
+    cred = _TokenCred(MI_CLAIMS)
+    w = _imladris(monkeypatch, cred)
+    path = _dossier(w)
+    dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
+    own = _facts(path)[("F5a", "own_operations")]
+    assert own["etat"] == "lu" and own["valeurs"]["nombre"] == 1, own
+    assert own["valeurs"]["liste"][0]["duree_s"] == 434 and MI_OID in own["valeurs"]["liste"][0]["ids"]
+    assert "jeton" not in own["valeurs"] and "configured ids alone" not in own["dit"]
+    assert cred.scopes == ["https://management.azure.com/.default"]
+    reading = w.reads(only=["activity_window"])[0]["activity_window"]
+    assert reading.own == tuple(sorted({MI_APP, MI_OID})) and reading.own_why == ""
+
+
+def test_a_token_unreadable_keeps_the_configured_ids_and_says_it(monkeypatch):
+    """DOS10: the token unreadable never erases the configured ids (M9700); it is said, in the fact (M9701)."""
+    w = _imladris(monkeypatch, _TokenCred(fails="IMDS unreachable"))
+    monkeypatch.setenv("GLORFINDEL_OWN_CALLERS", f" {MI_OID.upper()} ")
+    path = _dossier(w)
+    dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
+    own = _facts(path)[("F5a", "own_operations")]
+    assert own["etat"] == "lu" and own["valeurs"]["nombre"] == 1, own
+    assert own["valeurs"]["jeton"] == "Glorfindel's token unreadable: IMDS unreachable"
+    assert "Glorfindel's token unreadable: IMDS unreachable: Glorfindel known by its configured ids alone" in own["dit"]
+
+
+def test_a_token_unreadable_and_no_configured_id_leave_its_gestures_unreadable_with_why(monkeypatch):
+    w = _imladris(monkeypatch, _TokenCred(fails="IMDS unreachable"))
+    path = _dossier(w)
+    dossier_pass.reads_pass(w.c, now=w.now, budget=_budget())
+    own = _facts(path)[("F5a", "own_operations")]
+    assert own["etat"] == "illisible" and own["dit"] == "Glorfindel's gestures not recognised"
+    assert own["pourquoi"].endswith("its token): Glorfindel's token unreadable: IMDS unreachable"), own
+
+
+def test_the_door_and_the_dossier_read_glorfindels_token_by_one_code(monkeypatch):
+    """DOS10: `token_ids_of` — the door's read (LEV3) and the dossier's: an application's ids, a user's oid
+    alone, a token that is no JWT or no credential said, never an id made up."""
+    from glorfindel.providers.azure import activity
+    monkeypatch.delenv("AZURE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GLORFINDEL_OWN_CALLERS", raising=False)
+    assert activity.token_ids_of(_TokenCred(MI_CLAIMS)) == ({MI_APP, MI_OID}, "")
+    user = {"appid": "tool", "oid": "user-oid", "scp": "user_impersonation", "upn": "u@example.org"}
+    assert activity.token_ids_of(_TokenCred(user)) == ({"user-oid"}, "")
+    assert activity.token_ids_of(None) == (set(), "Glorfindel's token not read (no credential)")
+
+    class NotJwt:
+        def get_token(self, scope):
+            from types import SimpleNamespace
+            return SimpleNamespace(token="opaque")
+    assert activity.token_ids_of(NotJwt()) == (set(), "Glorfindel's token unreadable: not a JWT")
+    monkeypatch.setenv("AZURE_CLIENT_ID", "Configured")
+    assert activity.own_identities_of(_TokenCred(fails="boom")) == ({"configured"}, "Glorfindel's token unreadable: boom")
+    c = AzureConnector(dry_run=False)
+    c._credential = _TokenCred(MI_CLAIMS)
+    assert c._own_identities() == {"configured", MI_APP, MI_OID}
+
+
 def test_a_provider_that_cannot_read_says_each_read_unreadable():
     class Other:
         def dossier_reads(self, *a, **kw):
