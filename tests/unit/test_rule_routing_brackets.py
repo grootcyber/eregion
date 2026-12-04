@@ -190,7 +190,7 @@ def test_the_refusal_of_a_join_kind_not_read_says_the_kinds_read(name):
 
 def test_more_than_one_result_is_refused_on_the_data_plane_only():
     """Second round: the rule poller reads every table a query returns, the reading proves one — refused on the data
-    plane; the control plane, read as its rows come (`carried_columns`), unchanged."""
+    plane; the control plane, admitted, its keys read by the same rule (`carried_columns`, DET1e): not told."""
     for name in ("two results, a parse", "two results, a take", "two results, an evaluate", "two results, a print",
                  "two results, a let named alias", "two results, a let named set", "two results, a let named declare",
                  "two results, a bare set"):
@@ -198,7 +198,7 @@ def test_more_than_one_result_is_refused_on_the_data_plane_only():
             frozenset(), "more than one tabular result: the watch reads every table")
     control = "AzureActivity | take 1; AzureActivity | project _ResourceId"
     assert routing_refusal("azure_monitor", control) == "" and routing_refusal("azure_activity", control) == ""
-    assert rule_routing.carried_columns(control) == {"_ResourceId"}
+    assert rule_routing.carried_columns(control) is None
 
 
 @pytest.mark.parametrize("query", [
