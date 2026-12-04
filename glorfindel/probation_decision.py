@@ -90,9 +90,8 @@ def card_only(asset_name: str) -> bool:
 
 def _steps(rid: str) -> list[str]:
     from glorfindel.vm_command import group_and_name
-    vm = group_and_name(rid)
     return [f"If the signal is real: keep the VM in quarantine; the next restore takes a point before the "
-            f"incident's start, and its lift is a human's (`glorfindel release {vm} --yes`).",
+            f"incident's start, and its lift is a human's (`glorfindel release {group_and_name(rid)} --yes`).",
             "To check without reisolating: a Run Command under a principal that restores, or SSH from a narrow "
             "source the network group admits (a bastion, a VPN) — port 22 from the Internet is closed.",
             "The original disks stay as evidence: never delete them."]

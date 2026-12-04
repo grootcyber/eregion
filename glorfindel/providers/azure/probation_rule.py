@@ -145,7 +145,7 @@ class ProbationRuleMixin:
                             destination_port_ranges=[str(x) for x in ADMIN_PORTS],
                             description="Eregion probation: administration ports closed from the Internet (LEV4)")
         _finished(self._network.security_rules.begin_create_or_update(p["nsg_rg"], p["nsg_name"], name, rule),
-                  f"règle {name}")
+                  f"rule {name}")
 
     def _probation_rollback(self, written: list[dict], why: str, plan: dict) -> dict:
         left = self.remove_probation_rule("", written).get("failed") or []
