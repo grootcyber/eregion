@@ -250,9 +250,14 @@ plus, sous le rôle qui écrit déjà les blocages** : aucun droit ajouté, ni d
 - **Où** : sur les NSG que la VM aura hors de la quarantaine (celui de sa carte d'abord, sinon celui de son
   sous-réseau), là seulement où un de ces ports est ouvert à Internet. Ce qui est exposé, et où, se lit par
   contenu (`providers/azure/probation_ports.py`, fonctions pures). Un refus du client ne ferme un port pour
-  tout Internet que si sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6) : un refus depuis
-  une étiquette de service (`Storage`, `AzureCloud`) ou une plage étroite ne ferme que celles-ci, la règle
-  reste nécessaire (LEV4 r3).
+  tout Internet que si **chacun de ses champs est certain** (`_closes_for_all`, LEV4 r4) : sa source est `*`,
+  `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6), sans groupe d'application ; sa destination est `*`, `Any`
+  ou un préfixe qui contient l'adresse de la carte, jamais un groupe d'application ni une étiquette (pas même
+  `VirtualNetwork`) ; son protocole est `Tcp` ou `*` ; son port source est `*` ; son port de destination couvre
+  le port. Tout autre refus (depuis `Storage` ou `AzureCloud`, une plage étroite, un groupe, vers un groupe,
+  restreint par port source) ne ferme qu'une partie, ou ne se lit pas : la lecture continue, la règle reste
+  nécessaire. Au pire, une règle de plus ; jamais un port laissé ouvert sans le dire. La même lecture arrête
+  la recherche des allows étroites (`floor`) et relit la règle posée (`holds`).
 - **La préséance** : la première priorité libre **après** toute allow étroite du client sur ces ports (au
   plus un /24 en IPv4, un /64 en IPv6, Q10 : jamais coupée) et **avant** la première allow large (sinon elle
   ne ferme rien). Une allow large placée avant une étroite : rien n'est posé sur ce NSG ; la règle va sur l'autre

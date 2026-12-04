@@ -1094,8 +1094,20 @@ large, sur un port d'administration, pour cette carte. C'est la lecture de prés
 (`_shadowing_rules`). Sans exposition, rien n'est écrit, et la carte dit « aucun port d'administration
 exposé depuis Internet ». On évite ainsi d'écrire dans le NSG d'un client pour rien : c'est une dérive
 de plus pour son Terraform. Un refus du client avant cette allow ne ferme le port pour tout Internet que si
-sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6) : un refus depuis une étiquette de
-service (`Storage`, `AzureCloud`) ne ferme que ses plages, le port reste exposé (LEV4 r3).
+**chacun de ses champs est certain** (LEV4 r4) :
+
+- sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6), et aucun groupe d'application : un
+  refus depuis une étiquette de service (`Storage`, `AzureCloud`) ne ferme que ses plages (LEV4 r3), un refus
+  depuis un groupe ne ferme que ses membres ;
+- sa destination est `*`, `Any`, ou un préfixe qui contient l'adresse de la carte ; jamais un groupe
+  d'application (la carte peut n'en être pas), jamais une étiquette, pas même `VirtualNetwork` (ses plages
+  ne se lisent pas ici) ;
+- son protocole est `Tcp` ou `*` ; son port source est `*` (un refus depuis certains ports source laisse
+  passer les autres) ; son port de destination couvre le port.
+
+Tout autre refus ne ferme qu'une partie, ou ne se lit pas : la lecture continue, le port reste exposé et la
+règle est posée. Le sens est fermé : au pire une règle de plus, jamais un port laissé ouvert sans le dire.
+La même lecture arrête la recherche des allows étroites (§7.2) et relit la règle posée (§7.3).
 
 **Elle n'ouvre jamais rien** : c'est un deny, et Glorfindel n'écrit jamais d'allow pour elle.
 
