@@ -50,6 +50,14 @@ A failed step does not stop the next ones, and is reported: exit 1, never a kill
 claims success. RBAC removal is not instantaneous (the control plane caches): the first
 refusal came under 3 s on the bench (19/10, a single measure — not a bound).
 
+KIL3: each step runs within a budget (kill_bounds.STEP_BUDGET_S): past it, no further call
+of the step is sent, the step fails by its own error (not an `az`'s 120 s) and the kill goes
+on to the next one. A ^C stops the running `az` and its process group, then the kill: it
+says what is in flight and what failed before, then the steps not done and how to relaunch it
+(exit 130). Each failure is said by its bounded cause (kill_bounds.cause), never by a text an
+answer gave; what the kill writes goes through a thread per stream (kill_bounds.Lines): a full
+pipe holds no `az`, nor stderr's lines.
+
     python infra/orodruin/kill.py <principal_id> <vm_id> --subscription <id>
         [--bench-rg rg-celebrimbor] [--channel <url>] [--drill-autostart <id>]
         [--stratus-oid <oid> --stratus-subscription <id>] [--dry-run]
@@ -58,6 +66,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import tempfile
@@ -68,12 +77,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drill_ops  # noqa: E402 — the drill's three steps (DRL1), beside this file
 import kill_bounds  # noqa: E402,F401 — what the kill prints, bounded; its az, timed (KIL2), beside this file
-from kill_bounds import (MAX_PAGES, Refused, Unread, assignment_ids, az, cause, page_key, quiet,  # noqa: E402,F401
-                         refused_ids, shown, status, status_shown, trace, window_shown)
+from kill_bounds import (MAX_PAGES, Failed, Lines, Refused, Unread, assignment_ids, az, budgeted,  # noqa: E402,F401
+                         cause, page_key, quiet, refused_ids, shown, status, status_shown, trace, window_shown)
 from eregion_core import exercise, exercise_channel  # noqa: E402
 from eregion_core.held import arm_relative  # noqa: E402
 from eregion_core.next_link import next_link  # noqa: E402
-from eregion_core.orodruin import DEFAULT_BENCH_RG, kill  # noqa: E402
+from eregion_core.orodruin import DEFAULT_BENCH_RG, KILL_ORDER, kill  # noqa: E402
+
+# How the kill is relaunched, said when a ^C stopped it (KIL3): the Makefile's target, or this script.
+RELAUNCH = "make orodruin-kill (or this same kill.py command)"
 from gothmog.engines.chaos_studio import ARM, CHAOS_API, experiment_targets, is_terminal  # noqa: E402
 
 _SUBSCRIPTION = re.compile(r"^/subscriptions/([^/]+)/", re.IGNORECASE)
@@ -151,6 +163,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
 
     def call(args: list[str], page: int = 0) -> str:
         # What is printed is the kill's own (KIL2): a URL rebuilt, ids counted — never an answer's text.
+        kill_bounds.left()      # KIL3: past its step's budget, no further call is sent (Overrun)
         say(redact(trace(args, dry_run, ARM, page), subs))
         return "[]" if dry_run else run(args)
 
@@ -161,30 +174,39 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
 
     def revoke() -> None:
         if not subs:
-            raise RuntimeError("no subscription to check (the contract's is unknown): nothing proven")
+            raise Failed("no subscription to check (the contract's is unknown): nothing proven")
         found, refused = 0, []
+        contract = (subscription or "").strip().strip('"').lower()
         for sub in subs:
             ids, bad = assignment_ids(listed(sub))      # KIL2 r2: an id validated before `--ids`
-            found, refused = found + len(ids) + len(bad), refused + bad
+            found += len(ids) + len(bad)
+            # KIL3: the ranks said per listing — « rank 1 » of two subscriptions is never one rank —, by the
+            # subscription listed: the contract's, or the VM's own (the only one when the contract gives none).
+            refused.append(("the contract's subscription's listing" if sub.lower() == contract else "the VM's "
+                            "subscription's listing", bad))
             if ids:
                 call(["role", "assignment", "delete", "--subscription", sub, "--ids", *ids])
-        if refused:
-            raise RuntimeError(refused_ids(refused))
+        if any(bad for _, bad in refused):
+            raise Failed(refused_ids(refused))
         if dry_run:
             return
-        # Read again: "nothing left" comes from a listing of these subscriptions, never assumed.
+        # Read again: "nothing left" comes from a listing of these subscriptions, never assumed. It counts
+        # what is still listed; the ranks said are those of the listing read before the deletion (KIL3).
         left = sum(len(ids) + len(bad) for ids, bad in (assignment_ids(listed(sub)) for sub in subs))
         if left:
-            raise RuntimeError(f"{left} role assignment(s) still listed after the deletion")
+            raise Failed(f"{left} role assignment(s) still listed after the deletion")
         if not found:
             # Nothing was there: true only if the principal is the VM's own identity.
             own = call(["vm", "show", "--ids", vm_id, "--query", "identity.principalId",
                         "-o", "tsv"]).strip()
             if own.lower() != principal_id.lower():
                 # The VM's identity as Azure gives it is never printed (KIL2): an object id.
-                raise RuntimeError("nothing listed for the identity given, which is not the VM's own "
-                                   f"({'another one' if own else 'the VM has none'}): nothing proven")
-        say("no role assignment left for this identity on the contract's subscription")
+                raise Failed("nothing listed for the identity given, which is not the VM's own "
+                             f"({'another one' if own else 'the VM has none'}): nothing proven")
+        # KIL3 r2: on the subscriptions listed, said as such — the VM's alone when the contract gives none.
+        on = " and ".join("the contract's subscription" if sub.lower() == contract else "the VM's subscription"
+                          for sub in subs)
+        say(f"no role assignment left for this identity on {on}")
 
     def pages(url: str):
         """The items of a listing, page after page, each page given as soon as it is read: what was read
@@ -297,7 +319,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
 
     def cancel() -> None:
         if not subs:
-            raise RuntimeError("no subscription to check: the bench's experiments were not read")
+            raise Failed("no subscription to check: the bench's experiments were not read")
         # The scope listed: the contract's subscription — the VM's own when the contract gives none
         # (subscriptions()) — and the bench's group; no experiment outside it is ever called (KIL1).
         url = (f"{ARM}/subscriptions/{subs[0]}/resourceGroups/{bench_rg}"
@@ -347,7 +369,7 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             not_cut.append("what is still in flight not written for "
                            f"{', '.join(dict.fromkeys(unsaid))} — check them in the portal")
         if not_cut:
-            raise RuntimeError("chaos experiments not cut, or not proven cut: " + "; ".join(not_cut))
+            raise Failed("chaos experiments not cut, or not proven cut: " + "; ".join(not_cut))
         if not sent:
             say("no chaos experiment running on the bench")
 
@@ -356,9 +378,25 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
         if not dry_run:
             inflight.append("the VM is deallocating (not awaited)")
 
+    def channel_get(url, **kw):
+        # KIL3: each request of the close step checks its budget first; its timeout (15 s) bounds each wait of
+        # the request (to connect, between two reads), not the request whole.
+        kill_bounds.left()
+        if get is not None:
+            return get(url, **kw)
+        import requests
+        return requests.get(url, stream=True, timeout=kw.pop("timeout", 15), **kw)
+
+    def channel_put(url, **kw):
+        kill_bounds.left()
+        if put is not None:
+            return put(url, **kw)
+        import requests
+        return requests.put(url, timeout=kw.pop("timeout", 15), **kw)
+
     def close() -> None:
         if not channel:
-            raise RuntimeError("no exercise channel given: its open windows were not checked")
+            raise Failed("no exercise channel given: its open windows were not checked")
         if dry_run:
             say(f"[dry-run] close the open windows of {channel}")
             return
@@ -368,12 +406,13 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             with tempfile.TemporaryDirectory() as tmp:
                 # SEC-A1b: every window of the channel, never the first pull's bounded share.
                 read = exercise_channel.pull_whole(Path(tmp), channel=channel, credential=cred,
-                                                   get=get, say=say, now=at)
+                                                   get=channel_get, say=say, now=at)
                 # Read at the kill's own moment: the purge and the bounds of a window by one clock.
                 windows = exercise.load_windows(Path(tmp), now=at, max_files=None)
         except Exception as e:
-            raise RuntimeError(
-                f"{e} — the operator writes the windows (channel_operator: make orodruin-lock "
+            # KIL3: the cause bounded (a blob by its label, an HTTP status, a type), redacted by main — no text it carries.
+            raise Failed(
+                f"{cause(e)[:300]} — the operator writes the windows (channel_operator: make orodruin-lock "
                 f"YES=1); a window still open lapses at its expiry, at most "
                 f"{exercise.MAX_DURATION_S // 3600} h after it opened, plus "
                 f"{exercise.GRACE_AFTER_S // 60} min") from e
@@ -384,15 +423,15 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
         for w in open_:
             closed = {**w, "end": at.isoformat(), "closed_by": "orodruin-kill"}
             try:
-                exercise_channel.publish(closed, channel=channel, credential=cred, put=put)
+                exercise_channel.publish(closed, channel=channel, credential=cred, put=channel_put)
             except Exception as e:
-                still_open.append(f"{window_shown(w)[0]} ({e})")
+                still_open.append(f"{window_shown(w)[0]} ({cause(e)[:300]})")
                 continue
             run_id, injector, experiment = window_shown(w)
             say(f"window {run_id} closed ({injector}: {experiment})")
             inflight.extend(_in_flight(closed, at, said_down))
         if still_open:
-            raise RuntimeError("windows still open: " + ", ".join(still_open))
+            raise Failed("windows still open: " + ", ".join(still_open))
 
     return revoke, cancel, stop, close
 
@@ -417,6 +456,7 @@ def stratus_revoke_step(oid: str, subscription: str, *, run=az, dry_run: bool = 
     say = quiet(say)        # KIL2 r1: a line not written never holds the next `az`
 
     def call(args: list[str]) -> str:
+        kill_bounds.left()      # KIL3: past its step's budget, no further call is sent (Overrun)
         say(redact(trace(args, dry_run, ARM), [subscription]))
         return "[]" if dry_run else run(args)
 
@@ -430,20 +470,37 @@ def stratus_revoke_step(oid: str, subscription: str, *, run=az, dry_run: bool = 
         if ids:
             call(["role", "assignment", "delete", "--subscription", subscription, "--ids", *ids])
         if refused:
-            raise RuntimeError(refused_ids(refused))
+            raise Failed(refused_ids(refused))
         if dry_run:
             return
         # Read again: the proof « nothing to revoke » comes from a listing, never assumed.
         left = listed()
         if any(assignment_ids(left)):
-            raise RuntimeError(f"{len(left)} role assignment(s) still listed for the Stratus "
-                               "identity after the deletion")
+            raise Failed(f"{len(left)} role assignment(s) still listed for the Stratus "
+                         "identity after the deletion")
         say("no role assignment left for the Stratus identity on the dedicated subscription")
 
     return revoke_stratus
 
 
-def main(argv: list[str]) -> int:
+def interrupted(started: list[str], present: dict, failed: list[str] = (), az_stopped: bool = False) -> str:
+    """What a ^C left undone (KIL3), in the kill's own words: the step it cut — the first of ``started``
+    still to finish — and every step present after it; the steps that failed before it (``failed``, the
+    kill's failures « <step>: <cause> »), not done either — by their names in KILL_ORDER, never a cause's
+    text; then how to relaunch the kill. « The running az and its group stopped » only when one ran
+    (``az_stopped``: kill_bounds.az marks the ^C that cut it)."""
+    cut = started[-1] if started else None
+    todo = [n for n in KILL_ORDER if present.get(n) is not None]
+    rest = todo[todo.index(cut):] if cut in todo else todo
+    names = {str(f).split(":", 1)[0] for f in failed}
+    before = ", ".join(n for n in KILL_ORDER if n in names)
+    return (f"!! kill INTERRUPTED (^C){f' during {cut}' if cut else ''}: "
+            f"{'the running az and its group stopped; ' if az_stopped else ''}not done: "
+            f"{', '.join(rest) or 'nothing'}{f'; failed before the ^C, not done either: {before}' if before else ''}"
+            f" — relaunch it: {RELAUNCH}")
+
+
+def main(argv: list[str], lines: Lines | None = None) -> int:
     ap = argparse.ArgumentParser(prog="kill.py", description=__doc__.splitlines()[0])
     ap.add_argument("principal_id")
     ap.add_argument("vm_id")
@@ -462,36 +519,68 @@ def main(argv: list[str]) -> int:
     if not (args.principal_id and args.vm_id):
         print(__doc__)
         return 2
+    lines = lines or Lines()     # KIL3: every line by a thread of its own — a full pipe holds no `az`
+    try:
+        return _main(args, lines)
+    finally:
+        lines.close()
+
+
+def _said_so_far(lines: Lines, inflight: list[str], failures: list[str], subs: list[str]) -> None:
+    """What is still in flight, then each failure by its bounded cause — at the kill's end, or at its ^C."""
+    if inflight:
+        lines.out("still in flight — no step of the kill stops these:")
+        for line in inflight:
+            lines.out(f"  - {line}")
+    for f in failures:
+        lines.err(f"!! {redact(f, subs)}")
+
+
+def _main(args, lines: Lines) -> int:
     subs = subscriptions(args.subscription, args.vm_id)
     inflight: list[str] = []
     said: dict = {}
-    failures = kill(*steps(args.principal_id, args.vm_id, subscription=args.subscription,
-                           bench_rg=args.bench_rg, channel=args.channel,
-                           dry_run=args.dry_run, inflight=inflight),
-                    revoke_stratus=stratus_revoke_step(
-                        args.stratus_oid, args.stratus_subscription,
-                        run=az, dry_run=args.dry_run),
-                    **drill_ops.kill_steps(args.drill_autostart, channel=args.channel,
-                                           run=az, dry_run=args.dry_run, cli=_cli_credential,
-                                           said=said, say=quiet(lambda line: print(redact(line, subs)))))
-    if inflight:
-        print("still in flight — no step of the kill stops these:")
-        for line in inflight:
-            print(f"  - {line}")
-    for f in failures:
-        print(f"!! {redact(f, subs)}", file=sys.stderr)
+    revoke, cancel, stop, close = steps(args.principal_id, args.vm_id, subscription=args.subscription,
+                                        bench_rg=args.bench_rg, channel=args.channel,
+                                        dry_run=args.dry_run, inflight=inflight, say=lines.out)
+    present = {"revoke": revoke, "cancel": cancel, "stop": stop, "close": close,
+               "revoke_stratus": stratus_revoke_step(args.stratus_oid, args.stratus_subscription, run=az,
+                                                     dry_run=args.dry_run, say=lines.out),
+               **drill_ops.kill_steps(args.drill_autostart, channel=args.channel, run=az,
+                                      dry_run=args.dry_run, cli=_cli_credential, said=said,
+                                      say=quiet(lambda line: lines.out(redact(line, subs))))}
+    started: list[str] = []
+    failures: list[str] = []        # KIL3: filled as each step fails — a ^C never hides one
+    try:
+        # KIL3: each step within its budget; a failure said by its bounded cause, never an answer's text.
+        kill(**{name: budgeted(step) for name, step in present.items()},
+             said=lambda e: _cause(e, subs), started=started, failures=failures)
+    except KeyboardInterrupt as e:
+        # « ^C stops everything » (KIL3): the running `az` and its group already stopped (kill_bounds.az);
+        # no further step runs. What is in flight and what failed before it said first — a ^C never makes
+        # the kill claim more than it did —, then the steps not done, and how to relaunch it.
+        _said_so_far(lines, inflight, failures, subs)
+        lines.err(interrupted(started, present, failures, az_stopped=getattr(e, "az_stopped", False)))
+        return 130
+    _said_so_far(lines, inflight, failures, subs)
     if failures:
-        print("!! kill INCOMPLETE — check by hand what failed above (the identity's role "
-              "assignments, the bench's experiments, the channel's windows)", file=sys.stderr)
+        lines.err("!! kill INCOMPLETE — check by hand what failed above (the identity's role "
+                  "assignments, the bench's experiments, the channel's windows)")
         return 1
-    print("[dry-run] nothing done" if args.dry_run else
-          "identity revoked, cancellation of the running chaos experiments requested (what is "
-          "confirmed is said above), VM deallocating, windows closed")
+    lines.out("[dry-run] nothing done" if args.dry_run else
+              "identity revoked, cancellation of the running chaos experiments requested (what is "
+              "confirmed is said above), VM deallocating, windows closed")
     if not args.dry_run:
         # After each step's own line: what they did, never a disabling that did not happen.
-        print(drill_ops.summary(said))
+        lines.out(drill_ops.summary(said))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    _lines = Lines()
+    _code = main(sys.argv[1:], _lines)
+    if _lines.closed and not _lines.drained:
+        # KIL3: a stdout nobody reads (a full pipe) never keeps the kill from exiting: its lines dropped.
+        # Only once Lines was closed (KIL3 r2): an exit before it (the help, printed alone) flushes its buffer.
+        os._exit(_code)
+    sys.exit(_code)
