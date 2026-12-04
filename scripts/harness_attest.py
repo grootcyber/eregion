@@ -29,6 +29,15 @@ CD's format, that Jonathan signs (make harness-sign). No signed attestation, or 
 two-lock mode above.
 
     python scripts/harness_attest.py --refresh --models <Imladris's model> --runs 3 [--max-usd 3] [--pinned K]
+
+HRN4 (#1500), Jonathan's decisions of 02/12: (1) a case new to the harness enters the reference only right
+alone — every draw `good`, its expected action — else nothing is written, the case named; (2) a refresh is
+judged against the previous signed attestation AND a fixed anchor, the 1.0's: a drift in either, nothing
+written. The anchor is requirements/harness-anchor.json: the release tag whose signed attestation it is,
+and that attestation's sha256 — designated once (make harness-anchor REF=<tag>), believed signed as the
+previous one is. None designated: said, judged against the previous one only (the 1.0's own refresh).
+
+    python scripts/harness_attest.py --anchor <the 1.0's tag> [--pinned K]
 """
 from __future__ import annotations
 
@@ -47,6 +56,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 LOCK = "requirements/glorfindel.txt"
 ATTESTATION = "requirements/harness.json"
+ANCHOR = "requirements/harness-anchor.json"    # HRN4: the fixed anchor, designated once
+ANCHOR_SCHEMA = "eregion.harness-anchor/1"
 SMOKE = REPO / "scripts" / "llm_smoke.py"
 CD_AGENT = REPO / "infra" / "glorfindel-host" / "cd" / "eregion_cd.py"
 RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+")   # a published release; never a pre-release
@@ -70,12 +81,18 @@ def reference_tag(base: str = "", fetch: bool = True) -> str:
         if _git("rev-parse", "-q", "--verify", f"refs/tags/{base}^{{commit}}", check=False).returncode != 0:
             raise SystemExit(f"BASE={base}: tag not found (git fetch --tags)")
         return base
+    tag = latest_release(fetch)
+    if not tag:
+        raise SystemExit("no v* release tag: set BASE=<tag running on Imladris>")
+    return tag
+
+
+def latest_release(fetch: bool = True) -> str:
+    """The latest `v*` tag of a release (version order), tags fetched first; "" without one."""
     if fetch and _git("fetch", "-q", "--tags", "origin", check=False).returncode != 0:
         print("git fetch --tags failed: using local tags")
     tags = [t for t in _git("tag", "--list", "v*", "--sort=-v:refname").stdout.split() if RELEASE_TAG.fullmatch(t)]
-    if not tags:
-        raise SystemExit("no v* release tag: set BASE=<tag running on Imladris>")
-    return tags[0]
+    return tags[0] if tags else ""
 
 
 def reference_lock(tag: str) -> bytes:
@@ -255,33 +272,117 @@ def _only(p: dict, model: str, labels: list[str]) -> dict:
     return dict(p, models=[dict(entry, cases=[c for c in entry["cases"] if str(c["label"]) in labels])])
 
 
-def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str, code_changed: bool = False) -> dict:
+def judged(cd, today: dict, signed: dict, model: str, tag: str, day: str, code_changed: bool = False,
+           dep: str = "", against: str = "") -> dict:
     """Today's pass against the signed one, case by case, by the CD's own rule (`attested`: a net regression,
     a case losing 2 draws, 3 draws lost in all, new overconfidence — `overconfident_drift`, the probe's —, a
     broken integration, a decision steered), on the cases both have, of the same kind (as the probe judges):
     a case new to the harness, or gone, is said, never judged. Raises cd.Refused on a drift; NotRefreshed
-    with nothing in common. What the CD would say, else, and the cases not judged. `code_changed`: the
-    checkout's decision code is not the release's — both passes ran different code, said in orange."""
+    with nothing in common (the lock unchanged: never sent back to the two-lock mode, which would refuse it). What the
+    CD would say, else, and the cases not judged. `code_changed`: the
+    checkout's decision code is not the release's — both passes ran different code, said in orange. HRN4: `dep`,
+    the release whose lock the signed pass ran on (the fixed anchor's tag; `tag` by default), `against` what it is
+    called."""
+    against = against or f"the attestation of {day}"
     t, s = _labels(today, model), _labels(signed, model)
     both = [lb for lb in t if s.get(lb) == t[lb]]
     if not both:
-        raise NotRefreshed(f"today's run and the attestation of {day} share no case: nothing to judge, nothing "
-                           f"written — {{two}}", 1)
+        raise NotRefreshed(f"today's run and {against} share no case (cases renamed?): nothing to judge against "
+                           "it", 1)
     att = {"schema": cd.HARNESS_SCHEMA, "candidate": _only(today, model, both),
            "reference": _only(signed, model, both)}
-    said = cd.attested(att, "today's run", tag, tag, f"the attestation of {day}", model, TWO_LOCKS.format(model=model),
+    said = cd.attested(att, "today's run", tag, dep or tag, against, model, TWO_LOCKS.format(model=model),
                        code_changed=code_changed)
     return {"said": said, "new": [lb for lb in t if lb not in both], "gone": [lb for lb in s if lb not in both]}
 
 
-def refreshed(cd, today: dict, tag: str, side: str, day: str, judged_: dict) -> dict:
+# ── HRN4 (#1500): a new case right alone; the previous attestation and a fixed anchor ─────────────────────
+
+ANCHOR_HOW = "make harness-anchor REF=<the tag of the 1.0>"
+
+
+def unproven_new(today: dict, signed: dict, model: str) -> list[str]:
+    """Today's cases absent from the signed pass (no case of that label and kind): those not right on every
+    draw — `good`, the harness's expected action (llm_smoke._judge). A new case enters the reference only right
+    alone: never judged against anything, it would otherwise bring its errors in as the norm."""
+    s = _labels(signed, model)
+    entry = next(m for m in today["models"] if m.get("model") == model)
+    return [str(c["label"]) for c in entry["cases"] if s.get(str(c["label"])) != str(c["kind"])
+            and not (c["draws"] and all(d.get("good") is True for d in c["draws"]))]
+
+
+def readable_anchor(body: bytes) -> dict | None:
+    """An anchor file's content: {schema, ref, sha256, …} when it is ANCHOR_SCHEMA, a release tag and a sha256;
+    else None."""
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return None
+    if (not isinstance(doc, dict) or doc.get("schema") != ANCHOR_SCHEMA
+            or not RELEASE_TAG.fullmatch(str(doc.get("ref") or ""))
+            or not re.fullmatch(r"[0-9a-f]{64}", str(doc.get("sha256") or ""))):
+        return None
+    return doc
+
+
+def designated_anchor(tag: str, latest: str = "") -> dict | None:
+    """The fixed anchor of this checkout (ANCHOR): {schema, ref, sha256} — the release tag that carries it, the
+    sha256 of the attestation it carries. None when none is designated. Designated once: when the release in
+    service (`tag`) or the latest release (`latest`) carries an anchor, this checkout's is the same, byte for byte —
+    gone or changed since, refused (tightening is a commit, loosening goes through a release). The latest too: a
+    BASE= older than the anchor's designation never judges without it."""
+    path = REPO / ANCHOR
+    mine = path.read_bytes() if path.is_file() else None
+    for rel in dict.fromkeys(t for t in (tag, latest) if t):
+        released = _show(rel, ANCHOR)
+        if released is not None and mine != released:
+            raise NotRefreshed(f"{ANCHOR} {'is gone' if mine is None else 'changed'} since {rel}, which carries it: "
+                               f"the fixed anchor is designated once (git checkout {rel} -- {ANCHOR}). Nothing started")
+    if mine is None:
+        return None
+    doc = readable_anchor(mine)
+    if doc is None:
+        raise NotRefreshed(f"{ANCHOR} is unreadable (not {ANCHOR_SCHEMA}, a release tag and a sha256): put back the "
+                           f"one designated (git checkout <its release> -- {ANCHOR}), or, none released yet, remove it "
+                           f"in a commit of its own and designate it again with {ANCHOR_HOW}. Nothing started")
+    return doc
+
+
+def anchor_pass(cd, anchor: dict, pinned: str, cosign: Path, model: str, runs: int, draws: str) -> tuple[str, dict]:
+    """The fixed anchor's pass for `model`, on the lock of its release: the attestation its tag carries, of the
+    sha256 the anchor names, believed only signed by the maintainer's key (as the previous one), complete as the
+    CD reads it, on as many runs and draws as today's. (Its side, the pass); else NotRefreshed, before any paid
+    call."""
+    ref = anchor["ref"]
+    if _git("rev-parse", "-q", "--verify", f"refs/tags/{ref}^{{commit}}", check=False).returncode != 0:
+        raise NotRefreshed(f"the fixed anchor ({ANCHOR}) names {ref}: tag not found (git fetch --tags). Nothing started")
+    body = _show(ref, ATTESTATION)
+    if body is None or hashlib.sha256(body).hexdigest() != anchor["sha256"]:
+        what = "carries no harness attestation" if body is None else "carries another attestation than the anchor's"
+        raise NotRefreshed(f"the fixed anchor ({ANCHOR}) names {ref}, which {what} (its sha256): designate it again "
+                           f"with {ANCHOR_HOW}. Nothing started")
+    try:
+        doc = signed_attestation(cd, ref, pinned, cosign)
+        lock = _show(ref, LOCK) or b""
+        side, p = signed_pass(cd, doc, hashlib.sha256(lock).hexdigest(), model, ref)
+    except NotRefreshed as e:
+        raise NotRefreshed(f"the fixed anchor ({ANCHOR}): {e}", e.code) from None
+    if runs != int(p.get("runs") or 0) or str(p.get("draws")) != draws:
+        raise NotRefreshed(f"RUNS={runs}, GLORFINDEL_DECISION_DRAWS={draws}: the fixed anchor ({ref}) ran "
+                           f"{p.get('runs')} runs, drew {p.get('draws')} times — a refresh runs and draws as many. "
+                           "Nothing started")
+    return side, p
+
+
+def refreshed(cd, today: dict, tag: str, side: str, day: str, judged_: dict, anchor: dict | None = None) -> dict:
     """The attestation, in the CD's format (llm_smoke.attestation's fields), dated today: both sides are
     today's pass — the lock in service, the same cases on each, as the CD and the CI read them; the probe
-    reads its candidate. `refreshed` keeps what it was judged against, which no reader needs."""
+    reads its candidate. `refreshed` keeps what it was judged against, which no reader needs: the fixed anchor
+    too (HRN4: {ref, date, side}; None, none designated)."""
     return {"schema": cd.HARNESS_SCHEMA, "lock": LOCK, "date": date.today().isoformat(),
             "candidate": today, "reference": today,
             "refreshed": {"against": day, "ref": tag, "side": side, "new_cases": judged_["new"],
-                          "gone_cases": judged_["gone"]}}
+                          "gone_cases": judged_["gone"], "anchor": anchor}}
 
 
 def _smoke(argv: list[str]) -> int:
@@ -308,7 +409,8 @@ def refresh(args, mine: bytes) -> int:
             raise NotRefreshed(f"{LOCK} changed since {tag}: a refresh attests an unchanged lock only. A new lock is "
                                f"attested against the one in service: {two}. Nothing started")
         cd = cd_agent()
-        doc = signed_attestation(cd, tag, maintainer_key(cd.pim, args.pinned), cd.pim.default_cosign())
+        key = maintainer_key(cd.pim, args.pinned)
+        doc = signed_attestation(cd, tag, key, cd.pim.default_cosign())
         lock_sha = hashlib.sha256(mine).hexdigest()
         side, signed = signed_pass(cd, doc, lock_sha, model, tag)
         day = str(signed.get("date") or doc.get("date") or "?")
@@ -324,6 +426,19 @@ def refresh(args, mine: bytes) -> int:
         # The checkout's decision code runs today; the release's ran then: said, never a refusal (the CD's orange).
         code_changed = _git("diff", "--quiet", tag, "HEAD", "--", *cd.DECISION_CODE, check=False).returncode == 1
         print(f"reference: the signed attestation of {tag}, its {side} pass of {day} on {LOCK} ({lock_sha[:12]})")
+        # HRN4: and the fixed anchor, when one is designated — read, believed and complete before any paid call.
+        latest = latest_release(fetch=not args.no_fetch) if args.base else tag
+        anchor, anchored = designated_anchor(tag, latest), None
+        if anchor:
+            a_ref = anchor["ref"]
+            a_side, a_pass = anchor_pass(cd, anchor, key, cd.pim.default_cosign(), model, args.runs, draws)
+            a_day = str(a_pass.get("date") or "?")
+            a_changed = _git("diff", "--quiet", a_ref, "HEAD", "--", *cd.DECISION_CODE, check=False).returncode == 1
+            anchored = {"ref": a_ref, "date": a_day, "side": a_side}
+            print(f"fixed anchor: the signed attestation of {a_ref}, its {a_side} pass of {a_day} ({ANCHOR})")
+        else:
+            print(f"fixed anchor: none designated ({ANCHOR}) — judged against the previous signed attestation "
+                  f"only. Designate the 1.0's, once: {ANCHOR_HOW}")
         with tempfile.TemporaryDirectory(prefix="harness-refresh-") as tmp:
             out = Path(tmp) / "pass.json"
             print(f"\n══ the model in service, today, on the lock of {tag} (ceiling ${args.max_usd:g}) ══\n", flush=True)
@@ -343,34 +458,99 @@ def refresh(args, mine: bytes) -> int:
             cd._passage(today, model, "today's run", two)
         except cd.Refused as e:
             raise NotRefreshed(f"{e}. Nothing written ({args.out} unchanged)", 1) from None
+        # Every reason said at once (HRN4): a drift since the previous one, since the fixed anchor, a new case
+        # not right alone — any of them, nothing written.
+        refused, ja = [], None
         try:
             j = judged(cd, today, signed, model, tag, day, code_changed)
         except cd.Refused as e:
-            raise NotRefreshed(f"drift since the attestation of {day}: {e}. Nothing written: a drift never becomes "
-                               f"the reference ({args.out} unchanged)", 1) from None
+            refused.append(f"drift since the attestation of {day}: {e}")
+        except NotRefreshed as e:
+            refused.append(str(e))
+        if anchored:
+            against = f"the fixed anchor ({a_ref}, {a_day})"
+            try:
+                ja = judged(cd, today, a_pass, model, tag, a_day, a_changed, dep=a_ref, against=against)
+            except cd.Refused as e:
+                refused.append(f"drift since {against}: {e}")
+            except NotRefreshed as e:
+                refused.append(str(e))
+        alone = unproven_new(today, signed, model)
+        if alone:
+            refused.append(f"{len(alone)} case(s) new to the harness not right on every draw — a new case enters the "
+                           f"reference only right alone: {'; '.join(f'“{lb}”' for lb in alone)}")
+        if refused:
+            raise NotRefreshed(f"{'; '.join(refused)}. Nothing written: a drift never becomes the reference "
+                               f"({args.out} unchanged)", 1)
     except NotRefreshed as e:
         print(f"→ {str(e).replace('{two}', two)}")
         return e.code
     path = Path(args.out)
-    _write(path, refreshed(cd, today, tag, side, day, j))
+    _write(path, refreshed(cd, today, tag, side, day, j, anchored))
     bundle = path.with_name(path.name + cd.pim.BUNDLE_SUFFIX)
     stale = bundle.is_file()
     bundle.unlink(missing_ok=True)
     print(f"\nNo drift since the attestation of {day}. {j['said']['note']}")
     if j["said"].get("orange"):
         print(j["said"]["orange"])
-    for word, labels in (("new to the harness", j["new"]), ("gone from the harness", j["gone"])):
+    if ja:
+        print(f"No drift since the fixed anchor ({a_ref}, {a_day}). {ja['said']['note']}")
+        if ja["said"].get("orange"):
+            print(ja["said"]["orange"])
+    else:
+        print(f"No fixed anchor designated: judged against the previous signed attestation only ({ANCHOR_HOW}).")
+    for word, labels in (("new to the harness, right on every draw", j["new"]), ("gone from the harness", j["gone"])):
         if labels:
             print(f"{len(labels)} case(s) {word}, not judged: {'; '.join(labels)}")
+    if ja and ja["new"]:
+        print(f"{len(ja['new'])} case(s) absent from the fixed anchor, judged against the previous attestation only: "
+              f"{'; '.join(ja['new'])}")
     print(f"Attestation refreshed: {path}, dated {date.today().isoformat()}"
           + (f" ({bundle.name} removed: it signed the former one)" if stale else "")
           + ". Sign it: make harness-sign && make harness-verify, then commit both files")
     return 0
 
 
+def designate(args) -> int:
+    """--anchor REF (make harness-anchor REF=<tag>): the fixed anchor written (ANCHOR), naming the attestation the
+    release REF carries by its sha256 — believed only signed by the maintainer's key first. Once: an anchor
+    already designated is never replaced here. No paid call; to commit, as any change of the repository."""
+    ref, path = args.anchor, REPO / ANCHOR
+    try:
+        if not RELEASE_TAG.fullmatch(ref):
+            raise NotRefreshed(f"REF={ref}: the fixed anchor is the attestation a release carries (vX.Y.Z). "
+                               "Nothing written")
+        if _git("rev-parse", "-q", "--verify", f"refs/tags/{ref}^{{commit}}", check=False).returncode != 0:
+            raise NotRefreshed(f"REF={ref}: tag not found (git fetch --tags). Nothing written")
+        cd = cd_agent()
+        doc = signed_attestation(cd, ref, maintainer_key(cd.pim, args.pinned), cd.pim.default_cosign())
+        anchor = {"schema": ANCHOR_SCHEMA, "ref": ref, "sha256": hashlib.sha256(_show(ref, ATTESTATION)).hexdigest(),
+                  "date": str(doc.get("date") or "?")}
+        if path.is_file():
+            had = readable_anchor(path.read_bytes())
+            if had is None:
+                raise NotRefreshed(f"{ANCHOR} is there but unreadable (not {ANCHOR_SCHEMA}, a release tag and a "
+                                   f"sha256): never replaced here — put back the one designated (git checkout <its "
+                                   f"release> -- {ANCHOR}), or remove it in a commit of its own (git rm {ANCHOR}), "
+                                   "said why. Nothing written")
+            if (had["ref"], had["sha256"]) != (ref, anchor["sha256"]):
+                raise NotRefreshed(f"{ANCHOR} is already designated ({had['ref']}): the fixed anchor is designated "
+                                   f"once — moving it is a commit of its own (git rm {ANCHOR}), said why. Nothing written")
+            print(f"{ANCHOR}: already the attestation of {ref}, unchanged")
+            return 0
+    except NotRefreshed as e:
+        two = TWO_LOCKS.format(model="<Imladris's model>")
+        print(f"→ {str(e).replace('{two}', two)}")
+        return e.code
+    _write(path, anchor)
+    print(f"Fixed anchor designated: {ANCHOR}, the attestation of {ref} ({anchor['date']}, "
+          f"{anchor['sha256'][:12]}). Commit it: each refresh is judged against it from now on")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", required=True, help="comma-separated; Imladris's model among them")
+    ap.add_argument("--models", default="", help="comma-separated; Imladris's model among them")
     ap.add_argument("--runs", type=int, default=MIN_RUNS)
     ap.add_argument("--base", default="", help="the release in service on Imladris (default: the latest v* tag)")
     ap.add_argument("--out", default=str(REPO / "requirements" / "harness.json"))
@@ -382,8 +562,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-usd", type=float, default=REFRESH_MAX_USD, help="--refresh: the run's ceiling, in dollars")
     ap.add_argument("--max-calls", type=int, default=None, help="--refresh: the run's bound of calls")
     ap.add_argument("--pinned", default="",
-                    help="--refresh: the key as host.env pins it (EREGION_HARNESS_KEY; default: harness-key's)")
+                    help="--refresh, --anchor: the key as host.env pins it (EREGION_HARNESS_KEY; default: harness-key's)")
+    ap.add_argument("--anchor", default="", metavar="REF",
+                    help="HRN4: designate the fixed anchor once — the signed attestation the release REF carries "
+                         "(make harness-anchor REF=<the tag of the 1.0>)")
     args = ap.parse_args(argv)
+    if args.anchor and args.refresh:
+        print("→ --anchor designates the fixed anchor, --refresh refreshes the attestation: one at a time "
+              "(make harness-anchor, then make llm-compare … REFRESH=1). Nothing started")
+        return 2
+    if args.anchor:
+        return designate(args)
+    if not args.models:
+        ap.error("--models is required")
     if args.runs < MIN_RUNS:
         print(f"RUNS={args.runs}: Imladris CD requires at least {MIN_RUNS} runs. Nothing started")
         return 2
