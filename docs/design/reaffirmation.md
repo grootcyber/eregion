@@ -724,8 +724,12 @@ Pour chacun, la proposition dit où corriger : le code, l'oracle, ou la règle �
   `test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_nics_pair_left` ; la garde
   du NSG partagé et la lecture unique, dans `test_release_away.py` ; M9040–M9044. *Limites connues* : sur
   un tel NSG, seule l'empreinte de 128 bits d'une autre carte est prise — ses noms d'avant SEC-H (6 ou
-  8 hex) et d'avant L24 y restent, sans être dits ; `reset --from-azure` (`sweep_vm_rules`) a le même
-  défaut, suivi par #1466 (INV2).
+  8 hex) et d'avant L24 y restent, sans être dits. *INV2 (#1466, 04/12)* : `reset --from-azure`
+  (`sweep_vm_rules`) avait le même défaut — dans le monde de I3, nsg-subnet lu pour db-nic-1, la paire de
+  db-nic-0 laissée, `swept` dit ; il retire maintenant ces paires sur un NSG qu'il lit (`_mates_swept`, par
+  `_mates_iso_rules`), la même garde (`_held_by_turned`), et la machine juge son `swept` comme le `released`
+  de la levée (`_released`). Figé : `test_inv2_reset_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic` ;
+  M9711.
 - *La porte de release de la 0.7.3 (02/12, #1467, run 46782588280, graine 797519177, 2 000 séquences ; INV3,
   #1468).* L1, rejoué à l'identique sur `main` f0d067b8 et jusqu'à la v0.7.0, réduit pas à pas à six pas.
   *Du produit* ; l'oracle est juste (`_ack_holds` demande, règle par règle et NSG par NSG, que ce que la

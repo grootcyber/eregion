@@ -594,6 +594,14 @@ function _healthNote(s) {
       + s.shadowed.map(x => `${x.rule} (priority ${x.priority}, ${x.direction}, ports ${x.ports})`).join('\n');
     out += ` <span style="${base}" title="${_attr(why)}">⚠ bypassed</span>`;
   }
+  // ISO4b: an ALLOW by service tag before the deny, the tag's membership not read — the block may be passed,
+  // or not: orange, never « bypassed ».
+  if (Array.isArray(s.precedence_unknown) && s.precedence_unknown.length) {
+    const warn = 'font-size:8px;font-weight:700;padding:0 4px;border-radius:3px;flex-shrink:0;color:var(--orange);border:1px solid color-mix(in srgb,var(--orange) 45%,transparent);background:color-mix(in srgb,var(--orange) 10%,transparent)';
+    const why = 'ALLOW rule(s) by service tag evaluated BEFORE the Glorfindel deny — whether the tag holds the attacker\'s address is not read: the block may be passed:\n'
+      + s.precedence_unknown.map(x => `${x.rule} (priority ${x.priority}, ${x.direction}, ports ${x.ports})`).join('\n');
+    out += ` <span style="${warn}" title="${_attr(why)}">⚠ precedence unknown</span>`;
+  }
   // Isolated by rules (the quarantine NSG was refused or is off): a known limit, not a
   // failure — orange. Azure only lets a rule deny its DNS and IMDS for every NIC behind an
   // NSG, so they stay reachable from this VM (measured; sixth review, S7).

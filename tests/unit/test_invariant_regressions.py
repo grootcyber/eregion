@@ -10740,6 +10740,49 @@ def test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_
     ], check=check)
 
 
+# ── INV2 (#1466): `reset --from-azure` had INV1's blind spot (I3) ──
+# The release takes off, on an NSG it lists for one NIC, the pairs named with another NIC's hash of the VM that this
+# NSG no longer governs (INV1, `_mates_iso_rules`). The reset (sweep.py, `sweep_vm_rules`) read each NSG for its own
+# NIC only: the world of INV1's I3 — Db--01 and web isolated by rules on nsg-subnet, the NSG taken off the app subnet
+# (db-nic-0's) and kept by the data subnet (db-nic-1's), Db--01's state lost —, the reset read nsg-subnet for db-nic-1,
+# took off db-nic-1's pair, left db-nic-0's, and said `swept`. The machine's own I3 for the reset read the flows only
+# (db-nic-0's pair cuts no one yet: its address on no NIC behind nsg-subnet — U1 comes later); it judges the reset's
+# `swept` as the release's `released` now (`_released`: a rule of ours named for a NIC of the VM, left, counts):
+# « I3: reset --from-azure said swept, …/Db--01 is not back to its design ». The reset takes those pairs off too now
+# (`_mates_swept`), the guard of turned rules asked (I4B). Red under M9711.
+def test_inv2_reset_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic(monkeypatch):
+    def check(m):
+        left = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if n.startswith("glorfindel-iso-db--01-")]
+        assert not left, f"the reset left Db--01's pairs on nsg-subnet: {left}"
+        assert m._state(DB) is None
+
+    def trap(m):
+        # The trap set: db-nic-0's pair on nsg-subnet, off its subnet, which still governs db-nic-1; the state lost.
+        pairs = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if n.startswith("glorfindel-iso-db--01-")]
+        assert any("db-nic-0" in n for n in pairs) and any("db-nic-1" in n for n in pairs), pairs
+        assert m.fake.subnets[key(_SUBNET_DATA)]["nsg"] and m.fake.subnets[key(_SUBNET_APP)]["nsg"] is None
+        assert m._state(DB) is None
+
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv1_net())
+        for rule, *draws in [_INV1_ISOLATE_BOTH, ("customer_changes_subnet_nsg", _SUBNET_APP, "off"),
+                             ("lose_state", DB)]:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            for inv in _NIGHT_INVARIANTS:
+                getattr(m, inv)()
+        trap(m)
+        m.reset_from_azure(data=Script(DB, DB, None))       # I3 judged by the rule itself
+        for inv in _NIGHT_INVARIANTS:
+            getattr(m, inv)()
+        check(m)
+    finally:
+        m.teardown()
+
+
 # ── INV3 (#1468): a block vanished from Azure that the reassertion neither put back nor said (L1) ──
 # Found by the release gate of the 0.7.3 (#1467, run 46782588280, seed 797519177, 2 000 sequences), replayed alike on
 # `main` f0d067b8 and back to v0.7.0: an old defect. Its blob reduced by hand, step by step, each step dropped while L1
@@ -10849,6 +10892,55 @@ def test_iso5_a_perimeter_deny_narrowed_to_some_source_ports_is_no_longer_ours_f
     _run(monkeypatch, _net(subnet_nsg=[]),
          ("a_deny_narrowed_at_its_source", WEB1, WEB1, None, "perimeter", (key(_SUBNET), bare), "0-1023",
           "human_only"))
+
+
+def _tagged(**kw):
+    """`_net` and the customer's allow of `AzureCloud` inbound at 105 on every NSG it builds (`tag_allow`, ISO4b)."""
+    return {**_net(**kw), "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+def test_iso4b_a_perimeter_pair_gone_beside_a_block_of_unknown_precedence_is_said(monkeypatch):
+    """ISO4b (the machine, 60 sequences): web blocked on its subnet and for itself, behind an allow of `AzureCloud`
+    on the subnet's NSG; a mate unblocked, the perimeter pair lifted; the pass in human_only. The check said the
+    precedence unknown (`verified` None) and dropped the pair gone beside it (`held_missing`): nothing said, nothing
+    put back (L1). Said now: `verified` False, the pair named, the precedence unknown said with it."""
+    _run(monkeypatch, _tagged(quarantine=True, subnet_nsg=[]),
+         ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, None, WEB2, False, WEB1, 22, 0))
+
+
+def test_iso4b_a_block_of_unknown_precedence_on_a_vm_in_quarantine_is_verified(monkeypatch):
+    """ISO4b (the machine): web in quarantine, then blocked behind an allow of `AzureCloud` on its subnet's NSG —
+    the block says its precedence unknown; its check says verified, the quarantine cutting the attacker off: true,
+    the oracle reads the quarantine intact on every NIC (the fake's rules)."""
+    _run(monkeypatch, _tagged(quarantine=True, subnet_nsg=[]),
+         ("isolate", WEB1, WEB1, None),
+         ("block", WEB1, WEB1, None, 22))
+
+
+def test_iso4b_a_nic_on_another_subnet_behind_the_same_nsg_is_excused_on_the_same_terms(monkeypatch):
+    """ISO4b's CI (round 3, the job « every component alone »): Db--01 with a NIC on the app subnet and one on the data
+    subnet, one NSG on both (`data_shared`, RSM3b), the customer's allow of `AzureCloud` inbound at 105 on it; blocked
+    for itself, then on its subnet. Its perimeter pair lies on that NSG, which governs db-nic-1 as well: the attacker
+    reaches both NICs past the allow by tag, and the block says its precedence unknown — true. The oracle excused only
+    the NICs on the perimeter's subnet (`_tag_before_perimeter`), db-nic-1, on the other, judged « said blocked, the
+    attacker reaches it »: round 1's global exemption hid it, and on main the block said it bypassed for sure (I3
+    skipped). Excused now on the same terms when the pair's NSG is its subnet's; the rule then goes on."""
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    _run(monkeypatch, {**_tagged(subnet_nsg=[], data_subnet=[]), "data_shared": True},
+         ("a_way_narrowed_then_turned", DB, DB, 22, False, (key(_SUBNET), bare), "whole", "non_disruptive"))
+
+
+@pytest.mark.parametrize("full_from", [1, 4])
+def test_iso4b_a_block_gone_again_behind_an_allow_by_tag_is_said_again(monkeypatch, full_from):
+    """ISO4b's CI (round 4, py3.11, its sequence reduced): api blocked for itself (22) behind the customer's allow of
+    `Storage` inbound at 105 on its NIC's NSG; its rules taken off, said in human_only, acknowledged, put back as they
+    were — the pass under a full disk (from its 1st write on, or its 4th) —, then taken off again. The check, the rules
+    back, read them in place under a precedence unknown (`verified` None, nothing missing): read « not back », the
+    episode stayed open, its mark too, and the second disappearance was « already said » — « L1: the block on
+    …/rg-edge/…/api vanished from Azure; the reassertion neither put it back nor said so ». Over now, from the reading
+    itself. Red under M9697."""
+    _run(monkeypatch, {**_net(api_nic={"own": "dedicated"}), "tag_allow": ("Storage", "Inbound", 105)},
+         ("said_then_back_after_a_full_disk", "gone", API, API, None, False, 22, (full_from, "from-full")))
 
 
 # ── INV4 (#1594): I7 in the teardown, met by ISO4b's review (seed 47415138, 200 sequences; on `origin/main` 26f76f8b

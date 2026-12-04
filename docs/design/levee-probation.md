@@ -628,7 +628,7 @@ excusée comme une partie d'une Run Command.
 | Glorfindel (la watch, Imladris) | `GLORFINDEL_OWN_CALLERS`, `AZURE_CLIENT_ID` | pour une opération que ses capacités déclarent (`CAPABILITIES`, `glorfindel/providers/azure/capabilities.py`), sur une cible que son état nomme comme sienne (`owned_target`, `activity.py:193` : le NSG de quarantaine, une règle d'une isolation, d'un blocage ou d'une probation, une carte mise en quarantaine). Sa Run Command, seulement la coupure d'une isolation de son état, dans `drains_at` (SID1). Tout autre geste sous son identité est un tiers, et la carte le dit en critique : son identifiant est peut-être dans d'autres mains |
 | un principal qui restaure | `GLORFINDEL_RESTORE_PRINCIPALS` | pour la neutralisation (la dernière Run Command avant le job, après l'isolement, la règle de REC1b) et pour le restore lui-même (les écritures de la VM et de ses disques pendant le job). Tout autre geste, ou hors de ces moments, est un tiers |
 | Azure Backup | l'identifiant public de son application, déjà lu par AL2 (`docs/glorfindel.md`, « Les points de restauration, Azure Backup exclu ») ; reste l'hypothèse H4 : c'est lui qui écrit les disques d'un « Replace disks » | pendant le job seulement, de son début à sa fin, et pour les écritures de la VM et de ses disques |
-| Orodruin | `GLORFINDEL_INJECTOR_PRINCIPALS` (nouveau : la sortie `principal_id` d'`infra/orodruin`, dans `host.env`) | **dans une fenêtre d'exercice prouvée qui nomme la VM** (§5), en zone `bench` ou `twin`. Hors d'elle, Orodruin est un tiers : son identité volée agit comme une autre |
+| Orodruin | `GLORFINDEL_INJECTOR_PRINCIPALS` (nouveau : la sortie `principal_id` d'`infra/orodruin`, dans `host.env` ; `make orodruin-principal` l'imprime, INJ1) | **dans une fenêtre d'exercice prouvée qui nomme la VM** (§5), en zone `bench` ou `twin`. Hors d'elle, Orodruin est un tiers : son identité volée agit comme une autre |
 | un appelant attendu, déclaré par l'opérateur | `lift.expected_callers` (nouveau, dans `glorfindel-config.yaml`), **par opération** (Q6) | pour les opérations que l'opérateur lui a déclarées, et elles seules. **Jamais** pour une Run Command (v1 ou v2), une extension VMAccess, `AADSSHLoginForLinux` ou `AADLoginForWindows`, ni `beginGetAccess` : du code dans l'invité, un accès remis ou ouvert, un disque exporté ne sont jamais la routine. La carte le dit toujours : « X, attendu pour <opération>, a agi à T » |
 
 **Pourquoi des appelants attendus.** Chez un client, un pipeline écrit la VM ou ses cartes chaque
@@ -1337,7 +1337,9 @@ l'Orchestre. Ce lot de conception n'en a pas.
 `docs/banc-t1486.md`. Jonathan lance chaque geste.
 
 1. **Avant** : `make bench-preflight`, qui gagne trois lignes :
-   - `GLORFINDEL_INJECTOR_PRINCIPALS` posé sur Imladris ;
+   - `GLORFINDEL_INJECTOR_PRINCIPALS` posé sur Imladris (le geste : `make orodruin-principal`, la
+     ligne dans le `.envrc`, `make imladris-env-injector`, `make imladris-push` ; INJ1,
+     `docs/operations.md`, « L'identité d'Orodruin pour la levée ») ;
    - la version d'Imladris qui porte LEV ;
    - aucune probation déjà en cours sur gondolin.
 2. **La demande** : dans Dagorlad, le fil T1486 vers gondolin, avec la case « as a real incident »,
