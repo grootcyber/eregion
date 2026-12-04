@@ -121,7 +121,7 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
 - **Pourquoi haute.** Des gestes ordinaires (approuver une carte retenue, réisoler) faussent la seule garde
   machine sur le point restauré ; rien ne le dit. Confiance : code ; la chaîne complète reste à rejouer
   en test.
-- **État.** **Fermé par ISO3** (#1532) : l'état d'isolement porte `incident_started_at`
+- **État.** **Fermé par ISO3** (#1532, PR #1569) : l'état d'isolement porte `incident_started_at`
   (`glorfindel/response/incident.py`), fusionné par son seul écrivain (`_save_isolation_state`) à chaque
   écriture — le plus tôt de la première isolation et de la première détection de la carte en attente
   (celle qu'on approuve l'est encore pendant son action) ; une ré-isolation, partielle comprise, ne
@@ -351,7 +351,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
 | R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py` ; `agent.py:1502` ; `levee-probation.md` ; #690 | §3 | Ouvert : #690, LEV3 (la règle de levée) puis LEV4 (la probation), avant la 1.0 (décision du 02/12) | **H** (§3) |
-| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532) : `tests/unit/test_incident_start.py`, M9520–M9527 | **H** (§3) |
+| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, M9520–M9527 | **H** (§3) |
 | R-E03 | Nouveau. `recovery_complete` n'est lié à aucune isolation précise | `recovery_watch.py:194` ; `glorfindel/cli.py:257` | Un signal ancien rejoué, ou une isolation neuve entre l'émission et le traitement, fait lever l'isolation d'un autre incident | Ouvert ; proposé : **ISO8** | M : un rejeu humain ou une course étroite (`_emit` relit l'état sous verrou) ; Codex le classe haut (H8), la relecture Opus le garde moyen |
 | R-E04 | L'origine de l'`operationId` d'un refus de la plateforme n'est pas mesurée | modèle de menace (REC1b) | Si trois conditions se rencontrent, la neutralisation est lue vraie à tort | Ouvert, à mesurer | M (haute si l'hypothèse tombe) |
 | R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
