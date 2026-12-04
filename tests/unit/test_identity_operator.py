@@ -4,7 +4,12 @@ typed; verified by identity with the key it pins. Fixed seeds, never a real key;
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -18,6 +23,7 @@ OTHER = "fedcba9876543210fedcba9876543210"
 REQUEST = json.dumps({"v": 1, "kind": "identity_request", "id": RID, "verb": "entra_disable_principal"}).encode()
 OPERATOR = watch_key.Signer(bytes(range(32)))
 STRANGER = watch_key.Signer(bytes(range(1, 33)))
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
@@ -239,3 +245,84 @@ def test_the_pin_is_read_from_identity_s_environment_only():
     assert op.pinned({})[0] is None and op.KEY_ENV in op.pinned({})[1]
     assert op.pinned({op.KEY_ENV: "ssh-ed25519 AAAA"})[0] is None
     assert op.KEY_ENV == "EREGION_OPERATOR_KEY"
+
+
+# ── IR1cl (#1511) ─────────────────────────────────────────────────────────────────────
+
+def test_every_approval_sign_writes_is_one_verify_reads_its_widest_name_included(seen, monkeypatch):
+    """Point 4: 256 characters out of the basic plane, ``\\uXXXX\\uXXXX`` each in ASCII JSON — never malformed."""
+    wide = "\U0001f600" * op.TYPED_MAX
+    doc = _approval(typed=wide)
+    assert op.MAX_BYTES >= len(_bytes(doc)) > 3000
+    assert _verify(doc, seen).typed == wide
+    monkeypatch.setattr(op, "MAX_BYTES", len(_bytes(doc)) - 1)
+    with pytest.raises(ValueError, match="identity would refuse it"):
+        _approval(typed=wide)
+
+
+@pytest.mark.parametrize("raw", [b'{"a": 9007199254740993.0}', b'{"a": 1e-4000}', b'{"a": 9007199254740992}',
+                                 b'{"a": -9007199254740992}', b'{"a": [0.1, 123456789012345678901234567890]}',
+                                 b'{"a": 0.30000000000000000001}'])
+def test_a_number_a_double_does_not_hold_as_written_is_refused(raw):
+    """Point 5: what is shown is what is signed — never a number read rounded, flushed or beyond 2**53."""
+    with pytest.raises(ValueError):
+        op.loads_strict(raw)
+
+
+def test_the_numbers_every_reader_reads_alike_are_taken():
+    got = op.loads_strict(b'{"a": 0.1, "b": 1.50, "c": 9007199254740991, "d": -9007199254740991, "e": -0.0, '
+                          b'"f": 1.5e3, "g": 0}')
+    assert got == {"a": 0.1, "b": 1.5, "c": 2 ** 53 - 1, "d": 1 - 2 ** 53, "e": 0.0, "f": 1500.0, "g": 0}
+
+
+def test_an_approval_too_long_and_ahead_of_the_clock_is_critical(seen):
+    """Point 6: the length signed is checked before the clock — no skew explains ten minutes of life."""
+    doc = _approval(at=NOW + timedelta(minutes=2), lifetime_s=600)
+    with pytest.raises(op.Refused) as e:
+        _verify(doc, seen, now=NOW)
+    assert e.value.code == "too_long" and e.value.critical
+
+
+_CHILD = """
+import sys, time
+from datetime import datetime
+from pathlib import Path
+from eregion_core import action_queue as aq, identity_operator as op
+doc, data, seen, ready, go, pin, rid, now = sys.argv[1:]
+real = aq.SeenFile._read
+def slow(self):
+    got = real(self)
+    time.sleep(0.4)          # both processes read before either writes, unless the lock holds them apart
+    return got
+aq.SeenFile._read = slow
+Path(ready).touch()
+while not Path(go).exists():
+    time.sleep(0.005)
+try:
+    op.verify(Path(doc).read_bytes(), request_id=rid, request_bytes=Path(data).read_bytes(),
+              pin=bytes.fromhex(pin), now=datetime.fromisoformat(now), seen=aq.SeenFile(Path(seen)))
+    print("taken")
+except op.Refused as e:
+    print(e.code)
+"""
+
+
+def test_one_approval_verified_by_two_processes_at_once_is_taken_once(tmp_path):
+    """Point 6: two executors on one register, at the same instant — one takes it, the other reads it replayed
+    (the register's lock between processes, eregion_core/action_queue._between_processes)."""
+    doc, data = tmp_path / "approval.json", tmp_path / "request.json"
+    doc.write_bytes(_bytes(_approval()))
+    data.write_bytes(REQUEST)
+    env = {**os.environ, "HOME": str(tmp_path), "PYTHONPATH": str(ROOT)}
+    procs = []
+    for i in range(2):
+        argv = [sys.executable, "-c", _CHILD, str(doc), str(data), str(tmp_path / "seen.json"),
+                str(tmp_path / f"ready{i}"), str(tmp_path / "go"), OPERATOR.public.hex(), RID,
+                (NOW + timedelta(seconds=5)).isoformat()]
+        procs.append(subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=ROOT))
+    deadline = time.monotonic() + 60
+    while not all((tmp_path / f"ready{i}").exists() for i in range(2)) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    (tmp_path / "go").touch()
+    out = [p.communicate(timeout=60) for p in procs]
+    assert sorted(o.decode().strip() for o, _ in out) == ["replayed", "taken"], out
