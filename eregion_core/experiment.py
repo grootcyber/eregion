@@ -68,6 +68,9 @@ def _errors(instance: Any, schema_path: Path) -> list[str]:
 
 
 EXPERIMENT_VERSION_FIELD = "schema_version"
+# How the refusal of an experiment without its number begins: a campaign planned before CTR4
+# reads it to tell the operator to plan it again (annatar/campaign/runner.py).
+UNNUMBERED = "schema_version absent"
 # The experiment schema versions this Eregion reads, as written (a quoted text, CTR4).
 EXPERIMENT_MAJORS = ("1",)
 # The catalogue majors this Eregion reads: ``version`` is "1" (or "1.<minor>", the 0.6.14 form).
@@ -83,7 +86,7 @@ def experiment_version_refusal(doc: Any) -> str:
         return "an experiment is a YAML mapping of its fields"
     if EXPERIMENT_VERSION_FIELD not in doc:
         return (
-            "schema_version absent: an experiment says the version of the experiment schema "
+            f"{UNNUMBERED}: an experiment says the version of the experiment schema "
             'it is written against — add schema_version: "1" (CTR4)'
         )
     version = doc.get(EXPERIMENT_VERSION_FIELD)

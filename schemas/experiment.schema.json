@@ -18,7 +18,9 @@
     },
     "engine_ref": {
       "type": "string",
-      "description": "The engine's identifier for this experiment — a Stratus technique id, a Chaos Studio experiment name. Unused by local-script (the steps carry the scripts)."
+      "minLength": 1,
+      "pattern": "\\S",
+      "description": "The engine's identifier for this experiment — a Stratus technique id, a Chaos Studio experiment name. Unused by local-script (the steps carry the scripts). Never empty nor blank (CTR4): an engine runs nothing by an empty name — refused at the run, before the watch's guard."
     },
     "engine_args": {
       "type": "object",

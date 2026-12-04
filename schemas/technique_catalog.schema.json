@@ -118,7 +118,10 @@
           "type": "string"
         },
         "engine_ref": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
         },
         "engine_args": {
           "description": "VM3 (#548): overrides for an engine's input arguments (atomic: a vendored test's input_arguments over its upstream defaults), so a run stays faithful — no outbound dependency, initial state restored. The vendored file is never edited.",
@@ -419,7 +422,10 @@
           }
         },
         "engine_ref": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S",
+          "description": "Never empty nor blank (CTR4), as in the experiment schema."
         },
         "destructive": {
           "type": "boolean",

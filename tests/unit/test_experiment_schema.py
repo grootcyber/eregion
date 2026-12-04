@@ -435,6 +435,104 @@ def test_gothmog_refuses_an_unnumbered_fault_at_the_run_with_the_reason(tmp_path
         load_fault(str(typo))
 
 
+def _engine_scenario(tmp_path, engine_ref, name="engine-ref.yaml") -> Path:
+    """A control-plane scenario of the Stratus engine, its reference as given (format only)."""
+    import yaml
+
+    doc = {"schema_version": "1", "name": "engine-ref-probe", "description": "d", "mitre": "T1651",
+           "engine": "stratus", "engine_ref": engine_ref,
+           "target": {"type": "subscription", "resource_group": "rg-celebrimbor"}}
+    path = tmp_path / name
+    path.write_text(yaml.safe_dump(doc))
+    return path
+
+
+def test_an_empty_or_blank_engine_ref_is_refused_by_the_schema():
+    """r1 of CTR4: an engine runs nothing by an empty name. Empty: too short (minLength); blank:
+    no character but spaces (pattern) — each with its own reason. The catalogue says the same."""
+    from eregion_core.experiment import _errors
+
+    doc = {"schema_version": "1", "name": "t", "description": "d", "mitre": "T1651", "engine": "stratus",
+           "engine_ref": "azure.example.technique", "targets": {"resource_type": "azure_vm", "zone": "bench"}}
+    assert validate_experiment(doc) == []
+    doc["engine_ref"] = ""
+    errors = validate_experiment(doc)
+    assert any(e.startswith("engine_ref: ''") and ("non-empty" in e or "too short" in e) for e in errors), errors
+    for blank in ("   ", "\t"):
+        doc["engine_ref"] = blank
+        assert any(e.startswith("engine_ref:") and "does not match" in e
+                   for e in validate_experiment(doc)), blank
+    entry = dict(_from_catalog(CATALOG_FILE, "T1041"))
+    for bad in ("", "   "):
+        doc = _catalog(dict(entry, engine_ref=bad))
+        doc["resource_types"]["azure_vm"]["faults"] = [_fault_entry(engine_ref=bad)]
+        where = {e.split(":")[0] for e in _errors(doc, CATALOG_SCHEMA)}
+        assert {"resource_types/azure_vm/techniques/0/engine_ref",
+                "resource_types/azure_vm/faults/0/engine_ref"} <= where, (bad, where)
+
+
+@pytest.mark.parametrize("engine_ref", ["", "   "])
+def test_annatar_refuses_an_empty_engine_ref_at_validate_and_at_the_run_before_the_watch(
+        tmp_path, monkeypatch, engine_ref):
+    """The guard origin/main's parser held (« engine requires engine_ref »), held by the schema
+    since CTR4: `annatar validate` says it, and the run is refused with the reason before the
+    watch's guard, the confirmation, the target or the cloud."""
+    from click.testing import CliRunner
+
+    import eregion_core.watch_gate as gate
+    from annatar.cli import cli
+    from annatar.runner.engine import Engine
+    from annatar.runner.parser import ScenarioParser
+
+    control = _engine_scenario(tmp_path, "azure.example.technique", name="control.yaml")
+    assert ScenarioParser().validate(str(control)).valid      # the reference alone refused
+    path = _engine_scenario(tmp_path, engine_ref)
+    res = CliRunner().invoke(cli, ["validate", str(path)])
+    assert res.exit_code == 1 and "engine_ref" in res.output, res.output
+
+    def never(*a, **k):
+        raise AssertionError("the watch's guard was reached")
+
+    monkeypatch.setattr(gate, "refusal", never)
+    outcome = Engine(dry_run=False).run(str(path), skip_confirm=True)
+    assert outcome.refused and "engine_ref" in outcome.error
+
+
+def test_a_campaign_planned_before_ctr4_is_refused_entry_by_entry_and_says_to_plan_it_again(
+        tmp_path, monkeypatch):
+    """r1 of CTR4: a campaign planned before CTR4 wrote its scenarios without their number. At the
+    run, each entry is refused (nothing reaches the cloud, never reset), and the manifest says to
+    plan it again — the campaign's own guard of the watch came first, then its state, `running`."""
+    import yaml
+
+    import eregion_core.watch_gate as gate
+    from annatar.campaign.manifest import Budget, CampaignManifest, ScenarioEntry, Scope, campaign_dir
+    from annatar.campaign.runner import REFUSED_NO_RESET, REPLAN_UNNUMBERED, CampaignRunner
+    from annatar.runner.engine import Engine
+
+    rid = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor"
+           "/providers/Microsoft.Compute/virtualMachines/vm-celebrimbor-gondolin")
+    cdir = campaign_dir("C0", runs_dir=tmp_path)
+    (cdir / "scenarios").mkdir(parents=True)
+    old = {"name": "old", "description": "d", "mitre": "T1041",
+           "steps": [{"name": "s", "action": "run_script_on_vm"}],
+           "target": {"type": "azure_vm", "resource_group": "rg-celebrimbor"}}
+    (cdir / "scenarios" / "01.yaml").write_text(yaml.safe_dump(old))
+    entry = ScenarioEntry(seq=1, ttp="T1041", tactic="exfiltration", name="old",
+                          scenario_file="scenarios/01.yaml", target_resource_id=rid)
+    CampaignManifest(campaign_id="C0", objective="t",
+                     scope=Scope(subscription_id="00000000-0000-0000-0000-000000000000",
+                                 allowed_resource_groups=["rg-celebrimbor"]),
+                     budget=Budget(max_scenarios=5), scenarios=[entry], state="ratified").save(cdir)
+    monkeypatch.setattr(gate, "refusal", lambda *a, **k: "")
+    resets = []
+    m = CampaignRunner(cdir, reset_fn=lambda r: resets.append(r) or "reset",
+                       engine_factory=lambda: Engine(dry_run=False)).run()
+    (done,) = m.scenarios
+    assert done.status == "error" and done.reset == REFUSED_NO_RESET and resets == []
+    assert "schema_version absent" in done.error and done.error.endswith(REPLAN_UNNUMBERED)
+
+
 def test_proven_validates_in_both_schemas():
     """STM1: an entry measured on the bench is `proven` — a technique and a fault, as experiments
     and as catalogue entries, with the guardrails of an implemented one."""

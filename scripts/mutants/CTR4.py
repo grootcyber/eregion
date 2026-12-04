@@ -9,7 +9,10 @@ M9788: Annatar's parser that skips the schema at the run; M9789: Gothmog's that 
 M9790: a schema that cannot be applied lets the run through; M9791: an experiment without its
 number accepted; M9792: a catalogue of major 2 read as its own; M9793–M9795: Annatar's planner,
 Glorfindel's rule authoring and the console's `/api/catalog` that read it all the same; M9796:
-`proven` refused by the experiment schema; M9797: the image without ``schemas/``."""
+`proven` refused by the experiment schema; M9797: the image without ``schemas/``.
+
+After the review r1: M9826: an empty ``engine_ref`` accepted by the schema (the guard the parser held
+before CTR4, lost); M9827: a blank one (spaces only) accepted."""
 EXP = "eregion_core/experiment.py"
 _S = "tests/unit/test_experiment_schema.py::"
 _MAJOR = f"{_S}test_every_reader_refuses_a_catalogue_of_another_major_and_says_it"
@@ -61,6 +64,15 @@ MUTANTS = [
      "annatar/Dockerfile",
      "COPY schemas/ schemas/\n",
      "# schemas/ not copied\n"),
+    ("M9826", "the experiment schema accepts an empty engine_ref: a run reaches the watch's gate and "
+              "the confirmation with an engine that runs nothing (CTR4, r1)",
+     "schemas/experiment.schema.json",
+     '      "minLength": 1,\n      "pattern": "\\\\S",\n      "description": "The engine\'s identifier',
+     '      "description": "The engine\'s identifier'),
+    ("M9827", "the experiment schema accepts a blank engine_ref, spaces only (CTR4, r1)",
+     "schemas/experiment.schema.json",
+     '      "minLength": 1,\n      "pattern": "\\\\S",\n      "description": "The engine\'s identifier',
+     '      "minLength": 1,\n      "description": "The engine\'s identifier'),
 ]
 
 TESTS = {
@@ -75,4 +87,8 @@ TESTS = {
     "M9795": _MAJOR,
     "M9796": f"{_S}test_proven_validates_in_both_schemas",
     "M9797": "tests/unit/test_image_check.py::test_the_injectors_image_copies_the_schemas",
+    "M9826": f"{_S}test_an_empty_or_blank_engine_ref_is_refused_by_the_schema "
+             f"{_S}test_annatar_refuses_an_empty_engine_ref_at_validate_and_at_the_run_before_the_watch",
+    "M9827": f"{_S}test_an_empty_or_blank_engine_ref_is_refused_by_the_schema "
+             f"{_S}test_annatar_refuses_an_empty_engine_ref_at_validate_and_at_the_run_before_the_watch",
 }
