@@ -102,6 +102,11 @@ def _refused_and_not_proposed(f, c, vm, point_minutes: float) -> None:
         {"name": p["name"], "time": p["time"].isoformat(), "vault_tier": True} for p in f.points[key(rid)]])
     points = restore_plan.points_before(vm, plan["before"], connector=vault)
     assert [p["name"] for p in points] == ["p-old"]
+    # Asked for now by the operator: the point after the detection said taken during the incident, and
+    # the moment after it said too.
+    marks = {p["name"]: p["during_incident"] for p in restore_plan.points_before(vm, _iso(rw._NOW), connector=vault)}
+    assert marks == {"p-between": True, "p-old": False}
+    assert "after the incident began" in restore_plan.moment_warning(vm, rw._t(point_minutes).isoformat())
     escalations.resolve(later)
     rw._from_the_workstation(f, c, vm, point="p-between", start=20, end=40)
     signals, _ = rw._pass(c, 80)
