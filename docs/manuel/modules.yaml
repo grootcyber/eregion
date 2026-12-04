@@ -1466,6 +1466,16 @@ briques:
     issue: 1503
     doc: docs/design/reponse-identite.md
 
+  - id: g-identite-geste-operateur-bornes
+    composant: glorfindel
+    poste: g-agir
+    nom: "The operator's gesture bounded: the target framed (verb, tenant, the principal's object id) as identity judges them, and a look-alike read on the decoded request; SSH given only a private copy of the pinned Imladris key at a plain path, its command rebuilt from the checked form; the directory of requests resolved by Compose as identity reads it; an approval in 4 KiB on both sides, numbers read only as a double holds them, too_long before the clock; an unknown deposit said uncertain; mutants M9619-M9628, M9675-M9676 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1cl]
+    issue: 1511
+    doc: docs/design/reponse-identite.md
+
   - id: g-identite-identifiant-utilise
     composant: glorfindel
     poste: g-agir
@@ -5655,6 +5665,16 @@ briques:
     version: "0.7.3"
     lots: [HRN3]
     issue: 1450
+    doc: docs/operations.md
+
+  - id: g-attestation-ancre-fixe
+    composant: glorfindel
+    poste: g-decider
+    nom: "The refreshed attestation judged against the previous signed one and a fixed anchor, the 1.0's (requirements/harness-anchor.json: its release tag and its sha256, believed signed as the previous one, designated once by make harness-anchor); a drift from either writes nothing; a case new to the harness enters the reference only right on every draw; no anchor designated: said, judged against the previous one alone; mutants M9655-M9662, M9671-M9674 caught"
+    etat: main
+    release: "0.7"
+    lots: [HRN4]
+    issue: 1500
     doc: docs/operations.md
 
   - id: g-fin-de-liste-paginee
