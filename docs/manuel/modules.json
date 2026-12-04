@@ -3155,6 +3155,19 @@
    "doc": "docs/design/registre-isolation.md"
   },
   {
+   "id": "g-etiquettes-cote-attaquant",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A service tag is read as possibly holding an address on the attacker's side of a block only, the VM's side and the isolation as before; on the threat's port, an allow by tag makes the precedence unknown, said with the rule named by the readiness check, the block and its check (never a certain bypass, never verified); VirtualNetwork on the attacker's side read through the known address spaces; a customer's deny cuts the VM off only on explicit proof, one reading shared with the probation; the shared address space of RFC 6598 internal; the I3 exemption held to the operation's port; mutants M8923-M8925 and M8937-M8940 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO4b"
+   ],
+   "issue": 1582,
+   "doc": "docs/design/registre-isolation.md"
+  },
+  {
    "id": "g-redaction",
    "composant": "glorfindel",
    "poste": "g-rediger",

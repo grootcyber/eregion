@@ -232,6 +232,29 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   rien) ; le bruit (une allow sortante vers `Storage` ou `AzureMonitor`, courante,
   fait dire contourné tout blocage qu'elle précède) dira si la résolution par l'API des étiquettes de
   service, hors du lot, vaut son appel.
+- **ISO4b** (#1582, la relecture croisée d'ISO4). La lecture « une étiquette peut tenir l'adresse » ne vaut
+  plus que **du côté de l'attaquant** (`_attacker_reach`, `nsg_addresses.py`) : le côté de la carte, et toute
+  l'isolation, gardent la lecture d'avant ISO4 — une carte en `11.0.0.4` (VNet dans une plage publique)
+  derrière une allow vers `Storage` reste isolée, vérifiée. **La condition de port** : une allow par étiquette
+  avant notre refus, sur le port de la menace (ou une allow sortante, ou un port inconnu), n'est plus un
+  contournement certain — l'appartenance de l'adresse à l'étiquette n'est pas lue : la préparation, le blocage
+  et sa vérification disent tous `precedence_unknown`, la règle nommée (`maybe_shadowed_by`), jamais `bypass`
+  ni `verified: false`, jamais `true` ; sur un autre port en entrée, une exposition, le blocage tenu ; une
+  allow explicite qui couvre l'adresse reste un contournement certain. `VirtualNetwork` côté attaquant se lit
+  par les espaces d'adresses connus (la découverte, déjà lue par le garde d'entrée) : liste jamais lue,
+  périmée ou illisible, préséance inconnue. Un refus du client ne compte comme coupure, du côté de la carte,
+  que sur une preuve explicite (une adresse, un préfixe qui la tient, `*`, `VirtualNetwork` : `_holds_card`,
+  partagée avec la probation de LEV4) — jamais `Internet` sur une carte d'une plage publique, ni une étiquette,
+  ni un groupe. 100.64.0.0/10 est interne pour une carte comme pour un attaquant (`_internal`, une seule
+  fonction). L'exemption de l'oracle d'I3 ne vaut plus que si l'allow tient le port de l'opération et une
+  adresse de la NIC, et nomme une étiquette qui n'est pas de la plateforme (`_tag_before_perimeter`) ; la
+  machine lit `VirtualNetwork` par les espaces que le faux tient (`known_spaces`). Le faux Azure résout
+  `AzureCloud.WestEurope` (couvrante) et `Storage.WestEurope` (disjointe). Deux suites trouvées par la
+  machine : un blocage contourné à coup sûr sur le NSG de la NIC passe sur celui du sous-réseau quand il n'y
+  reste qu'une préséance inconnue (`blocks.py`, mieux qu'un contournement certain) ; une vérification de
+  préséance inconnue dont la paire de périmètre a disparu le dit (`verified: false`, `held_missing`) — sous
+  l'inconnu seul, la paire disparue n'était ni dite ni remise (L1). Reste : la mesure au banc
+  (Jonathan), et les VNet appairés ou les préfixes sur site que la découverte ne liste pas.
 - **Issue proposée** — **ISO4 : une étiquette de service devant un blocage compte comme pouvant couvrir
   l'adresse ; un blocage précédé n'est plus dit vérifié.**
   - *Ce qui casse* : ci-dessus.
@@ -356,7 +379,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
-| R-B01 | Nouveau. Une étiquette de service d'une allow du client n'est jamais comptée devant un blocage | `nsg.py:11` ; `blocks.py:108` ; `verify_block.py:191` ; `fake_azure.py:1154` | §3 | **Fermé côté prudent par ISO4** (#1533) ; la mesure au banc reste | **H** (§3) |
+| R-B01 | Nouveau. Une étiquette de service d'une allow du client n'est jamais comptée devant un blocage | `nsg.py:11` ; `blocks.py:108` ; `verify_block.py:191` ; `fake_azure.py:1154` | §3 | **Fermé côté prudent par ISO4** (#1533), resserré par ISO4b (#1582 : côté attaquant seul, préséance inconnue, condition de port) ; la mesure au banc reste | **H** (§3) |
 | R-B02 | Une ligne forgée peut nommer, au bon port et au bon moment, une adresse vraiment connectée | `corroboration.md` (« Ce que le rapprochement vaut ») ; modèle de menace | Le blocage corroboré part seul sur une adresse légitime | Ouvert, assumé par la conception ; #632 | M : le fait d'un compte déjà dans la VM, une seule adresse qui parle à cette VM, réversible, dit sur la carte ; `never_block` protège les adresses déclarées |
 | R-B03 | Les seuils de la preuve par les flux (2 paquets, 75 octets) ne sont mesurés que sur de vraies connexions | `corroboration.md` (« Les seuils ») | Une sonde pourrait passer pour une connexion | Ouvert, à mesurer (M1b) ; #632 | M : borné par la garde des adresses |
 | R-B04 | Les écrivains du compte des flux, par un groupe | modèle de menace | Un écrivain légitime du groupe pourrait écrire la preuve | Ouvert, planifié : #632 | M : un droit d'écriture sur le compte |
