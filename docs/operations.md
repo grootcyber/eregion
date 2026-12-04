@@ -7379,11 +7379,17 @@ l'API de Graph, sous ton `az login` :
 |---|---|---|
 | l'ensemble `Eregion` | `POST /directory/attributeSets` `{"id": "Eregion", …}` | Administrateur de définition d'attributs (au tenant) |
 | ses deux définitions | `POST /directory/customSecurityAttributeDefinitions` `{"attributeSet": "Eregion", "name": "eregionTarget"` (ou `"eregionZone"`), `"type": "String", "isCollection": false, "status": "Available", …}` | Administrateur de définition d'attributs |
-| l'unité restreinte | `GET /directory/administrativeUnits?$filter=displayName eq 'au-celebrimbor-bench'` d'abord (une unité de ce nom : refusé, son id dit), puis `POST /directory/administrativeUnits` `{"displayName": "au-celebrimbor-bench", "isMemberManagementRestricted": true, …}` — la restriction se fixe à la création, jamais après ; lue dans la réponse du `POST`, puis relue (restreinte, jamais `Dynamic`) | Administrateur des rôles privilégiés |
+| l'unité restreinte | `GET /directory/administrativeUnits?$filter=displayName eq 'au-celebrimbor-bench'` d'abord, avant toute création, toutes ses pages lues (une unité de ce nom : refusé, son id dit ; une recherche qui ne peut pas finir : refusé, rien de créé), puis `POST /directory/administrativeUnits` `{"displayName": "au-celebrimbor-bench", "isMemberManagementRestricted": true, …}` — la restriction se fixe à la création, jamais après ; lue dans la réponse du `POST`, puis relue (restreinte, jamais `Dynamic`) | Administrateur des rôles privilégiés |
 | l'attribut sur un utilisateur | `PATCH /users/<id>` `{"customSecurityAttributes": {"Eregion": {"@odata.type": "#Microsoft.DirectoryServices.CustomSecurityAttributeValue", "eregionTarget": "celebrimbor", "eregionZone": "bench"}}}`, puis relu | Administrateur d'attribution d'attributs, à la portée de l'ensemble `Eregion` |
 
 La recherche par le nom, avant la création, n'est qu'un garde-fou contre une **seconde** unité : la
-garde et l'exécuteur épinglent l'id, jamais ce nom. L'Administrateur général n'a pas, par défaut, de
+garde et l'exécuteur épinglent l'id, jamais ce nom. Elle se fait avant de rien créer (ni l'ensemble,
+ni ses définitions), et la liste se lit en entier (PGN2b, #1574) : chaque page validée comme le dit
+`eregion_core/next_link.py` (« La fin d'une liste paginée », `docs/azure.md`), ses suites suivies sur
+l'hôte de Graph seul, chacune une fois, 20 au plus. Une suite qui n'est pas une adresse, une page
+illisible, un 404, une erreur : « the search for a unit named au-celebrimbor-bench could not
+finish », et rien n'est créé — jamais « aucune unité de ce nom » sur une liste lue en partie.
+L'Administrateur général n'a pas, par défaut, de
 droit sur les attributs de sécurité (doc) : les deux rôles d'attributs se donnent à ton compte (gestes
 1 et 3). Un ensemble d'attributs et une définition **ne se suppriment pas** (une définition se
 désactive) : ils vivent dans le tenant, hors de la stack jetable.
@@ -7435,6 +7441,8 @@ make celebrimbor-unit-prepare      # attendu, la première fois : « + POST …/
                                    # « + POST …/administrativeUnits {… "isMemberManagementRestricted": true} »
                                    # « une unité nommée au-celebrimbor-bench existe déjà (<id>) » : la relire
                                    # avec UNIT=<id> (geste 3), ne pas en créer une seconde
+                                   # « … could not finish » : la recherche du doublon lue en partie,
+                                   # rien de créé ; relancer
                                    # un 403 sur les attributs : le jeton d'az n'en porte pas les portées
                                    # (« À mesurer », ci-dessous), passer par le repli
 
