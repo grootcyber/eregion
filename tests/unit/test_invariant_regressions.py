@@ -10851,6 +10851,55 @@ def test_iso5_a_perimeter_deny_narrowed_to_some_source_ports_is_no_longer_ours_f
           "human_only"))
 
 
+def _tagged(**kw):
+    """`_net` and the customer's allow of `AzureCloud` inbound at 105 on every NSG it builds (`tag_allow`, ISO4b)."""
+    return {**_net(**kw), "tag_allow": ("AzureCloud", "Inbound", 105)}
+
+
+def test_iso4b_a_perimeter_pair_gone_beside_a_block_of_unknown_precedence_is_said(monkeypatch):
+    """ISO4b (the machine, 60 sequences): web blocked on its subnet and for itself, behind an allow of `AzureCloud`
+    on the subnet's NSG; a mate unblocked, the perimeter pair lifted; the pass in human_only. The check said the
+    precedence unknown (`verified` None) and dropped the pair gone beside it (`held_missing`): nothing said, nothing
+    put back (L1). Said now: `verified` False, the pair named, the precedence unknown said with it."""
+    _run(monkeypatch, _tagged(quarantine=True, subnet_nsg=[]),
+         ("blocked_again_after_an_acknowledged_drift", WEB1, WEB1, None, None, WEB2, False, WEB1, 22, 0))
+
+
+def test_iso4b_a_block_of_unknown_precedence_on_a_vm_in_quarantine_is_verified(monkeypatch):
+    """ISO4b (the machine): web in quarantine, then blocked behind an allow of `AzureCloud` on its subnet's NSG —
+    the block says its precedence unknown; its check says verified, the quarantine cutting the attacker off: true,
+    the oracle reads the quarantine intact on every NIC (the fake's rules)."""
+    _run(monkeypatch, _tagged(quarantine=True, subnet_nsg=[]),
+         ("isolate", WEB1, WEB1, None),
+         ("block", WEB1, WEB1, None, 22))
+
+
+def test_iso4b_a_nic_on_another_subnet_behind_the_same_nsg_is_excused_on_the_same_terms(monkeypatch):
+    """ISO4b's CI (round 3, the job « every component alone »): Db--01 with a NIC on the app subnet and one on the data
+    subnet, one NSG on both (`data_shared`, RSM3b), the customer's allow of `AzureCloud` inbound at 105 on it; blocked
+    for itself, then on its subnet. Its perimeter pair lies on that NSG, which governs db-nic-1 as well: the attacker
+    reaches both NICs past the allow by tag, and the block says its precedence unknown — true. The oracle excused only
+    the NICs on the perimeter's subnet (`_tag_before_perimeter`), db-nic-1, on the other, judged « said blocked, the
+    attacker reaches it »: round 1's global exemption hid it, and on main the block said it bypassed for sure (I3
+    skipped). Excused now on the same terms when the pair's NSG is its subnet's; the rule then goes on."""
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    _run(monkeypatch, {**_tagged(subnet_nsg=[], data_subnet=[]), "data_shared": True},
+         ("a_way_narrowed_then_turned", DB, DB, 22, False, (key(_SUBNET), bare), "whole", "non_disruptive"))
+
+
+@pytest.mark.parametrize("full_from", [1, 4])
+def test_iso4b_a_block_gone_again_behind_an_allow_by_tag_is_said_again(monkeypatch, full_from):
+    """ISO4b's CI (round 4, py3.11, its sequence reduced): api blocked for itself (22) behind the customer's allow of
+    `Storage` inbound at 105 on its NIC's NSG; its rules taken off, said in human_only, acknowledged, put back as they
+    were — the pass under a full disk (from its 1st write on, or its 4th) —, then taken off again. The check, the rules
+    back, read them in place under a precedence unknown (`verified` None, nothing missing): read « not back », the
+    episode stayed open, its mark too, and the second disappearance was « already said » — « L1: the block on
+    …/rg-edge/…/api vanished from Azure; the reassertion neither put it back nor said so ». Over now, from the reading
+    itself. Red under M9697."""
+    _run(monkeypatch, {**_net(api_nic={"own": "dedicated"}), "tag_allow": ("Storage", "Inbound", 105)},
+         ("said_then_back_after_a_full_disk", "gone", API, API, None, False, 22, (full_from, "from-full")))
+
+
 # ── INV4 (#1594): I7 in the teardown, met by ISO4b's review (seed 47415138, 200 sequences; on `origin/main` 26f76f8b
 # too), an oracle's. Shrunk to four steps: Db--01 isolated, its state and our tags lost, isolated again, db-nic-0 left
 # bare by someone, isolated again under a 429, released (`bare_with_an_unknown_original`); its state lost; Db--01 taken
