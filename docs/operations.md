@@ -2122,7 +2122,12 @@ make identity-act REQUEST=<id> [DRY_RUN=1]   # à chaque verbe lourd : la comman
   pas la cacher refuse) ; l'empreinte de la demande et le nom signés ; l'approbation déposée à côté de la
   demande, `eregion/runs/console/identity/<id>.operator.json` sur Imladris, valable 5 minutes. Le SSH est
   celui d'IR1ci (`-F none`, le `known_hosts` dédié seul) ; sur Imladris, `scripts/identity_remote.py` lit et
-  dépose sans suivre aucun lien. La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
+  dépose sans suivre aucun lien. **IR1cl** : la cible montée dans un cadre (le verbe, le tenant, l'object
+  id du principal) avant le JSON, jugés comme `identity` les juge (un tenant ou un object id qu'il refuserait
+  n'est jamais montré ni signé) ; `HOST_SSH_FINGERPRINT` requise, SSH ne voit qu'une copie privée de la
+  seule clé qu'elle désigne (un `TMPDIR` qui n'est pas un chemin absolu simple : refusé avant SSH) ; le répertoire est celui que Compose résout pour `identity` (son montage), et
+  un dépôt à l'issue inconnue est dit **incertain** : refaire le geste, une approbation neuve remplace
+  l'autre (§9.13). La clé demande le paquet `bcrypt` (`make install`). `DRY_RUN=1` : tout, sauf le dépôt. Depuis le téléphone : la même
   commande, dans le terminal du poste ([`demarrer/mobile.md`](demarrer/mobile.md)).
 - **Ce qu'`identity` en fait** (IR1cf) : il vérifie l'approbation avec la clé qu'il épingle
   (`eregion_core/identity_operator.py`) — la signature, la clé, la demande par son empreinte, la
@@ -4495,7 +4500,10 @@ git add requirements/harness.json requirements/harness.json.sigstore.json
    EREGION_HARNESS_KEY>`, la clé qu'Imladris croit ; et cette attestation a un passage sur ce verrou,
    pour ce modèle, complet comme le CD le lit (`_passage`) ; `RUNS` est celui de ce passage signé (3), et
    `GLORFINDEL_DECISION_DRAWS` (3 par défaut) ses tirages : la règle du CD compte des tirages perdus,
-   jamais une part (3 justes sur 5 contre 3 sur 3 n'en perdent aucun). Sinon, rien n'est lancé, la raison dite :
+   jamais une part (3 justes sur 5 contre 3 sur 3 n'en perdent aucun). Si une **ancre fixe** est désignée
+   (HRN4, ci-dessous), les mêmes contrôles pour elle : l'attestation que porte son tag, de l'empreinte
+   qu'elle nomme, crue signée par la même clé, un passage complet pour ce modèle, autant de runs et de
+   tirages. Sinon, rien n'est lancé, la raison dite :
    un verrou qui a changé, ou une release sans attestation signée, renvoie au mode à deux passages
    (« `make llm-compare … ATTEST=1` (two locks, without REFRESH) »).
 2. **Un passage, payant, sous plafond** : le harnais sur le `.venv`, autant de runs que l'attestation
@@ -4508,26 +4516,62 @@ git add requirements/harness.json requirements/harness.json.sigstore.json
    Ce passage est le candidat, le passage signé la référence, sur les cas qu'ils ont en commun (même
    libellé, même genre, comme la sonde) : une régression nette, un cas qui perd 2 tirages, 3 tirages
    perdus en tout, une surconfiance nouvelle (`overconfident_drift`, la règle de la sonde), une
-   intégration cassée, une décision détournée. Un cas nouveau du harnais, ou disparu, est dit, jamais
-   jugé.
-4. **Une dérive : rien n'est écrit**, les cas nommés (code 1) ; `requirements/harness.json` et sa
-   signature restent ceux d'avant. La dérive ne devient jamais la référence : c'est à toi de décider (un
-   mode, le modèle), comme après la sonde.
+   intégration cassée, une décision détournée. Puis, **la même mesure jugée une seconde fois, contre
+   l'ancre fixe** quand elle est désignée (HRN4), par la même règle, sur les cas communs à l'ancre ;
+   aucun appel au modèle de plus. Un cas disparu est dit, jamais jugé. **Un cas nouveau** (absent de
+   l'attestation précédente) n'est jugé contre rien : il n'entre dans la référence **que s'il réussit
+   seul**, juste sur chacun de ses 3 tirages (`good` : l'action attendue du harnais, `expected`, ou la
+   retenue pour un cas de prudence).
+4. **Une dérive, ou un cas nouveau qui ne réussit pas seul : rien n'est écrit**, toutes les raisons
+   dites ensemble, les cas nommés (code 1) ; de même quand la mesure n'a aucun cas commun avec la
+   précédente ou avec l'ancre (rien à juger contre elle : dit avec les autres raisons, sans renvoi au
+   mode à deux passages, que le verrou inchangé refuserait) ; `requirements/harness.json` et sa signature restent ceux
+   d'avant. La dérive ne devient jamais la référence : c'est à toi de décider (un mode, le modèle), comme
+   après la sonde.
 5. **Sinon, l'attestation datée du jour**, au format du CD (`eregion.harness/2`) : ses deux côtés sont
    le passage d'aujourd'hui, sur le verrou en service (les mêmes cas des deux côtés, ce que le CD et la
    CI lisent) ; la sonde lit son candidat. Un champ `refreshed` garde contre quoi elle a été jugée (la
-   date et la release de l'attestation signée, les cas nouveaux ou disparus) ; aucun lecteur n'en a
-   besoin. L'ancien `requirements/harness.json.sigstore.json`, qui signait l'attestation d'avant, est
-   retiré : à re-signer.
+   date et la release de l'attestation signée, les cas nouveaux ou disparus, l'ancre : `anchor`, `null`
+   sans ancre) ; aucun lecteur n'en a besoin. L'ancien `requirements/harness.json.sigstore.json`, qui
+   signait l'attestation d'avant, est retiré : à re-signer.
 
 Le CD ne relit pas une attestation à verrou inchangé (la garde du verrou ne joue qu'à un changement
 du verrou) : c'est la sonde qui la lit, une fois la release qui la porte déployée. Chaque
-rafraîchissement est jugé contre la précédente attestation signée, jamais contre lui-même. **La
-tolérance peut s'additionner d'un rafraîchissement à l'autre** : la référence est la dernière
-attestation signée, jamais celle d'origine, et un recul sous les seuils du CD (un tirage par cas, deux en
-tout) passe à chaque fois. **Le cas `floor`** (B3a), absent de l'attestation du 06/11, entre au premier
-rafraîchissement dans la référence sans avoir été jugé (dit à la sortie, et dans `refreshed.new_cases`).
-Ancrer la référence sur une attestation fixe reste la décision de Jonathan.
+rafraîchissement est jugé contre la précédente attestation signée, jamais contre lui-même. Seule, cette
+référence glisse : **la tolérance s'additionnerait d'un rafraîchissement à l'autre**, un recul sous les
+seuils du CD (un tirage par cas, deux en tout) passant à chaque fois. D'où l'ancre fixe.
+
+**La précédente et une ancre fixe** (HRN4, #1500, décisions de Jonathan du 02/12). Chaque
+rafraîchissement est jugé contre la précédente attestation signée **et** contre une ancre fixe,
+l'attestation de la 1.0 ; une dérive dans l'une ou l'autre comparaison, rien n'est écrit. L'ancre est
+`requirements/harness-anchor.json`, commité : le tag de la release qui porte l'attestation, et
+l'empreinte (sha256) de cette attestation.
+
+```bash
+make harness-anchor REF=<le tag de la 1.0> [PINNED=<la valeur de EREGION_HARNESS_KEY>]   # une fois, gratuit
+git add requirements/harness-anchor.json
+```
+
+- **Elle ne se change pas par mégarde.** Le tag d'une release ne bouge pas (seul Jonathan crée un tag
+  `v*`, SEC12) ; l'empreinte lie l'ancre à ses octets ; l'attestation est crue signée par ta clé, comme la
+  précédente (`verify_blob`, sa signature est celle que porte la release). Une empreinte qui ne
+  correspond pas, un tag absent, une attestation non signée ou sans passage complet pour le modèle en
+  service : rien n'est lancé. `make harness-anchor` refuse de remplacer une ancre déjà désignée, et ne
+  dit « unchanged » que sur un fichier lisible (son schéma relu) ; illisible, il le dit et n'y touche
+  pas. La déplacer est un commit à part (`git rm`), qui dit pourquoi. `--anchor` et `--refresh` ensemble :
+  refusé, l'un après l'autre.
+- **Désignée une fois.** Quand la release en service porte une ancre, celle du checkout doit être la
+  même, octet pour octet : disparue ou changée depuis, rien n'est lancé. La dernière release `v*` aussi,
+  quand `BASE=` en nomme une autre : une base antérieure à la désignation ne juge jamais sans l'ancre. Resserrer (désigner l'ancre)
+  est un commit ; relâcher (la retirer, la déplacer) passe par une release.
+- **Tant qu'aucune n'est désignée**, le rafraîchissement le dit (avant l'appel payant et à la fin) et
+  n'est jugé que contre la précédente : c'est le cas du rafraîchissement de la 1.0 (le 20/12, jugé contre
+  le 06/11). La 1.0 publiée avec son attestation, Jonathan désigne son tag ; le rafraîchissement suivant
+  est jugé contre les deux.
+
+**Le cas `floor`** (B3a), absent de l'attestation du 06/11, est le premier cas nouveau : au
+rafraîchissement du 20/12, il n'entre dans la référence que juste sur ses 3 tirages (dit à la sortie,
+et dans `refreshed.new_cases`) ; sinon, rien n'est écrit et il est nommé.
 
 **Depuis CAL1 (#1323)**, deux choses changent dans ce que mesure le harnais. La confiance qu'il compte
 est **la médiane des tirages** qui proposent l'action de la décision, et non plus celle du premier : une

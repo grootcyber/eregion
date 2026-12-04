@@ -179,7 +179,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify \
+	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -346,6 +346,7 @@ help:
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make imladris-identity-watch                 The watch recreated on Imladris (gesture 5), its reader's key apart from identity's (IR1ck)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
+	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
 	@echo "  make orodruin-start [NO_UPDATE=1]            …et la met à jour : la dernière release, vérifiée, si son image est plus ancienne (OI3)"
 	@echo "  make orodruin-update [REF=<tag|commit>]      La même mise à jour, la VM déjà démarrée"
@@ -614,6 +615,15 @@ harness-sign:
 harness-verify:
 	@python3 scripts/published_image.py install-cosign
 	@python3 scripts/published_image.py verify-blob requirements/harness.json$(if $(PINNED), --pinned "$(PINNED)")
+
+# HRN4 (#1500) : l'ancre fixe du rafraîchissement, désignée une fois — l'attestation signée que porte la
+# release REF (celle de la 1.0), crue signée par ta clé (ou PINNED=…), nommée par son empreinte dans
+# requirements/harness-anchor.json, à commiter. Chaque make llm-compare … REFRESH=1 est ensuite jugé contre
+# la précédente attestation signée et contre elle. Aucun appel payant (docs/operations.md).
+harness-anchor:
+	@test -n "$(REF)" || { echo "REF=<the tag of the 1.0> required"; exit 2; }
+	@python3 scripts/published_image.py install-cosign
+	@$(PYTHON) scripts/harness_attest.py --anchor "$(REF)"$(if $(PINNED), --pinned "$(PINNED)")
 
 # ── Glorfindel ────────────────────────────────────────────────────────────
 
@@ -2100,7 +2110,8 @@ bench-restore-go:
 # HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
 # Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check
 # (CODEOWNERS), puis -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, aucune connexion partagée :
-# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal).
+# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal). IR1cl (#1511) : il n'en
+# garde que la clé d'HOST_SSH_FINGERPRINT, dans une copie privée, et refait la commande ssh lui-même.
 # REQUEST et DRY_RUN : sur la ligne de commande, jamais de l'environnement, jamais développés par make,
 # vérifiés par le script.
 .PHONY: operator-key identity-act identity-act-go
@@ -2116,6 +2127,7 @@ identity-act:
 IDENTITY_ACT_SSH = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no \
 	-o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
 identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)
+identity-act-go: export IDENTITY_H0_FINGERPRINT = $(HOST_SSH_FINGERPRINT)
 identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)
 identity-act-go: export IDENTITY_DRY_RUN = $(value DRY_RUN)
 identity-act-go:

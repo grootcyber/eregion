@@ -35,6 +35,7 @@ import os
 import re
 import secrets
 from dataclasses import dataclass
+from decimal import Decimal
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Mapping
@@ -48,8 +49,11 @@ KEY_ENV = "EREGION_OPERATOR_KEY"
 SUFFIX = ".operator.json"           # beside the request: runs/console/identity/<id>.operator.json
 FIELDS = ("v", "kind", "id", "request", "typed", "issued_at", "expires_at", "key", "sig")
 REQUEST_FIELDS = ("id", "digest")
-MAX_BYTES = 2 * 1024
 TYPED_MAX = 256                     # an Entra display name holds at most 256 characters
+# IR1cl (#1511, point 4): every approval ``sign`` can write fits, its widest name included — 256 characters
+# out of the basic plane, each ``\uXXXX\uXXXX`` (12 bytes) in ASCII JSON, 3.5 KiB in all; ``sign`` checks
+# it, and Imladris's deposit (scripts/identity_remote.py, APPROVAL_MAX) takes the same bound.
+MAX_BYTES = 4 * 1024
 # Two hosts — the workstation signs, Imladris verifies —, both on NTP: a minute of skew tolerated, and five
 # minutes of life, enough for the copy and for identity's next look; then the gesture is made again.
 MAX_LIFETIME_S = 300
@@ -186,6 +190,8 @@ def sign(signer: watch_key.Signer, *, request_id: str, request_bytes: bytes, typ
         "key": signer.fingerprint,
     }
     body["sig"] = signer.sign(DOMAIN, body)
+    if len(dumps(body)) > MAX_BYTES:
+        raise ValueError(f"an approval of more than {MAX_BYTES} bytes: identity would refuse it")
     return body
 
 
@@ -206,21 +212,41 @@ def _no_constant(name: str):
     raise ValueError(f"not JSON: {name}")
 
 
+# IR1cl (#1511, point 5): a number is read only when the value shown is the value signed — the bytes signed
+# are the lexeme, the command shows what Python read. An integer beyond 2**53 (a reader in doubles rounds
+# it), a fraction a double rounds (``9007199254740993.0``) or flushes (``1e-4000``) is refused, never shown
+# rounded: I-JSON's numbers (RFC 7493), the ones every reader reads alike.
+SAFE_INTEGER = 2 ** 53 - 1
+
+
 def _finite(text: str) -> float:
-    """A JSON number with a fraction or an exponent, finite — never one Python reads as infinite (``1e400``)."""
+    """A JSON number with a fraction or an exponent, read only when the double holds it exactly as written
+    (``Decimal`` of the lexeme == ``Decimal`` of the value shown) — never ``1e400`` (infinite), ``1e-4000``
+    (zero) nor ``9007199254740993.0`` (rounded)."""
     value = float(text)
     if value != value or value in (float("inf"), float("-inf")):
         raise ValueError(f"a number out of range: {text[:40]}")
+    if Decimal(text) != Decimal(repr(value)):
+        raise ValueError(f"a number a double does not hold as written: {text[:40]}")
+    return value
+
+
+def _integer(text: str) -> int:
+    """A JSON integer, within ±(2**53 - 1): the one every reader reads alike."""
+    value = int(text)
+    if abs(value) > SAFE_INTEGER:
+        raise ValueError(f"an integer beyond 2**53: {text[:40]}")
     return value
 
 
 def loads_strict(data: bytes):
-    """JSON from bytes, strictly: UTF-8, no field twice, no NaN nor Infinity, no number read as infinite
-    (``1e400``) — ValueError (a
-    UnicodeDecodeError, a RecursionError said as one) otherwise. The approval's reader, and the command's
-    reading of the request it shows."""
+    """JSON from bytes, strictly: UTF-8, no field twice, no NaN nor Infinity, no number but one shown as
+    written (``_finite``, ``_integer``: never ``1e400``, ``1e-4000``, ``9007199254740993.0`` nor 2**53) —
+    ValueError (a UnicodeDecodeError, a RecursionError said as one) otherwise. The approval's reader, and the
+    command's reading of the request it shows."""
     try:
         return json.loads(bytes(data).decode("utf-8"), object_pairs_hook=_unique, parse_constant=_no_constant,
+                          parse_int=_integer,
                           parse_float=_finite)
     except RecursionError:
         raise ValueError("nested too deep") from None
@@ -307,12 +333,14 @@ def verify(data, *, request_id: str, request_bytes: bytes, pin: bytes | None, no
     if doc["request"]["digest"] != digest(request_bytes):
         raise Refused("other_request", "the request's bytes are not those the operator read and signed: "
                                        "changed after his gesture — nothing he saw is run")
-    if issued - now > timedelta(seconds=SKEW_S):
-        raise Refused("not_yet_valid", f"issued {(issued - now).total_seconds():.0f} s ahead of the executor's "
-                                       f"clock (at most {SKEW_S} s): {CLOCK}")
+    # IR1cl (#1511, point 6): the length signed before the clock — no skew explains ten minutes of life, so an
+    # approval both too long and ahead of the clock stays critical.
     if expires - issued > timedelta(seconds=MAX_LIFETIME_S):
         raise Refused("too_long", f"valid for {(expires - issued).total_seconds():.0f} s (at most "
                                   f"{MAX_LIFETIME_S} s)")
+    if issued - now > timedelta(seconds=SKEW_S):
+        raise Refused("not_yet_valid", f"issued {(issued - now).total_seconds():.0f} s ahead of the executor's "
+                                       f"clock (at most {SKEW_S} s): {CLOCK}")
     if now >= expires:
         raise Refused("expired", f"expired {(now - expires).total_seconds():.0f} s ago: make the gesture again "
                                  f"(make identity-act), or the executor was stopped or slow — or {CLOCK}")

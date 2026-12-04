@@ -191,6 +191,8 @@ seul sur le banc, dans le mode de chaque VM.
     release qui la recrée par le CD ne le vérifie pas encore, ni un redémarrage d'Imladris ou du démon
     Docker, qui la remonte seul (`restart: unless-stopped`) (IR1cj) : `docs/operations.md`,
     « L'exécuteur d'identité sur Imladris ».
+    Le geste de l'opérateur (`make identity-act`, sur le poste) dépose son approbation dans le
+    répertoire que Compose résout pour ce service, dans `~/eregion` (IR1cl, #1511).
   - **La lecture du journal d'audit d'Entra par la watch** (LOGF2, #1233), **désactivée par
     défaut** : une seule permission d'application de Microsoft Graph, `AuditLog.Read.All`, en
     lecture, attribuée à l'identité managée de la VM — celle de la watch, que la console et le bot
