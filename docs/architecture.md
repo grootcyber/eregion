@@ -479,6 +479,9 @@ Le LLM propose ; une suite de gardes déterministes décide si l'action part seu
 destructive n'est jamais autonome, quel que soit le mode. Chaque garde qui retient une action
 autonome donne son propre type d'escalade, que la console affiche. Une VM retenue parce
 qu'elle n'est pas prête reçoit en plus, du contrôle de préparation, une carte `readiness_hold`.
+Leur ordre et ce que chacune lit sont dans une seule table, `glorfindel/guards.py` (POL1), que
+lisent la décision, les tirages, la probation, le chemin du code, l'approbation et la watch qui
+rejoue un geste : le schéma de la table est dans [`raisonnement.md`](raisonnement.md), §2.3.
 
 ```mermaid
 flowchart LR

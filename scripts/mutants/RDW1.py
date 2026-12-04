@@ -10,25 +10,15 @@ QUEUE = "eregion_core/action_queue.py"
 _T = "tests/unit/test_rule_ceiling.py"
 
 MUTANTS = [
-    ("M6833", "the guard removed: the vm-disk-write rows isolate in non_disruptive (RDW1)", AGENT,
-     "    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get(\"telemetry_gaps\") or [], enquete)\n",
-     "    ceiling, gaps = {}, state.get(\"telemetry_gaps\") or []\n"),
+    ("M6833", "the guard removed: the vm-disk-write rows isolate in non_disruptive (RDW1)", "glorfindel/guards.py",     # POL1: _p(PROBATION) on the entry « rule_ceiling »
+     '_p(MODEL, PROBATION), out="ceiling"),\n',
+     '_p(PROBATION), out="ceiling"),\n'),
     ("M6834", "the guard after the mode: in human_only, the mode holds the isolation and its card says "
-     "'isolate_vm' recommended (RDW1)", AGENT,
-     "    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get(\"telemetry_gaps\") or [], enquete)\n"
-     "    _apply_telemetry_guard(d, gaps)\n"
-     "    interrupteur.dire_trous(d, enquete)                  # ENQ5b (§7.2): the enquiry's gaps, each with its state\n"
-     "    _apply_never_block_guard(d, signal)\n"
-     "    # ATT1 (#936): after every gate that may hold the decision, before the mode — on a detection\n"
-     "    # that names no VM, its card is the attribution's, whatever held it first.\n"
-     "    _apply_attribution_guard(d, signal)\n\n"
-     "    mode_hold = _apply_autonomy_mode(d, mode, gate)\n",
-     "    _apply_telemetry_guard(d, gaps := state.get(\"telemetry_gaps\") or [])\n"
-     "    interrupteur.dire_trous(d, enquete)\n"
-     "    _apply_never_block_guard(d, signal)\n"
-     "    _apply_attribution_guard(d, signal)\n\n"
-     "    mode_hold = _apply_autonomy_mode(d, mode, gate)\n"
-     "    ceiling = _apply_rule_ceiling(d, signal, gaps, enquete)\n"),
+     "'isolate_vm' recommended (RDW1)", "glorfindel/guards.py",     # POL1: the entry « rule_ceiling » moved after « mode »
+     ('    Guard("rule_ceiling", f"{A}:_apply_rule_ceiling", ("decision", "signal", "telemetry_gaps", "enquete", "by"),\n          "brings an action the rule does not allow back to the snapshot, never lifts a hold (RDW1)", _p(MODEL, PROBATION), out="ceiling"),\n',
+      '          "every autonomous action of a VM in human_only, its readiness\'s or an unreadable config\'s included", _p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n'),
+     ('',
+      '          "every autonomous action of a VM in human_only, its readiness\'s or an unreadable config\'s included", _p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n    Guard("rule_ceiling", f"{A}:_apply_rule_ceiling", ("decision", "signal", "telemetry_gaps", "enquete", "by"),\n          "brings an action the rule does not allow back to the snapshot, never lifts a hold (RDW1)", _p(MODEL, PROBATION), out="ceiling"),\n')),
     ("M6835", "the client's layer raises the ceiling: a client copy that allows isolate_vm isolates (RDW1)",
      CEILING,
      "    allow = tuple(a for a in base.allow if a in client.allow)\n",
