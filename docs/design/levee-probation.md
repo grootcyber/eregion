@@ -1093,7 +1093,9 @@ aucune garde.
 large, sur un port d'administration, pour cette carte. C'est la lecture de préséance de L3
 (`_shadowing_rules`). Sans exposition, rien n'est écrit, et la carte dit « aucun port d'administration
 exposé depuis Internet ». On évite ainsi d'écrire dans le NSG d'un client pour rien : c'est une dérive
-de plus pour son Terraform.
+de plus pour son Terraform. Un refus du client avant cette allow ne ferme le port pour tout Internet que si
+sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6) : un refus depuis une étiquette de
+service (`Storage`, `AzureCloud`) ne ferme que ses plages, le port reste exposé (LEV4 r3).
 
 **Elle n'ouvre jamais rien** : c'est un deny, et Glorfindel n'écrit jamais d'allow pour elle.
 
@@ -1190,7 +1192,8 @@ plus à personne.
      quarantaine (une règle s'écrit sur un NSG détaché), ou celui du sous-réseau ;
   3. la règle **relue** sur Azure, sa préséance comprise ;
   4. puis seulement la levée (`release_isolation`) ;
-  5. la préséance relue une fois la carte rendue à son NSG.
+  5. la préséance relue à la passe suivante de la réaffirmation, la carte rendue à son NSG, puis à chaque
+     passe (`docs/design/reaffirmation.md` §3.7).
 
   Sans cet ordre, la levée ouvrirait une fenêtre où les ports d'administration sont joignables depuis
   Internet, entre la quarantaine retirée et la règle posée. **Un échec à la pose ou à la relecture**

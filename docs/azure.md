@@ -249,7 +249,10 @@ plus, sous le rôle qui écrit déjà les blocages** : aucun droit ajouté, ni d
   n'écrit jamais une allow.
 - **Où** : sur les NSG que la VM aura hors de la quarantaine (celui de sa carte d'abord, sinon celui de son
   sous-réseau), là seulement où un de ces ports est ouvert à Internet. Ce qui est exposé, et où, se lit par
-  contenu (`providers/azure/probation_ports.py`, fonctions pures).
+  contenu (`providers/azure/probation_ports.py`, fonctions pures). Un refus du client ne ferme un port pour
+  tout Internet que si sa source est `*`, `Any`, `Internet`, ou `0.0.0.0/0` (`::/0` en IPv6) : un refus depuis
+  une étiquette de service (`Storage`, `AzureCloud`) ou une plage étroite ne ferme que celles-ci, la règle
+  reste nécessaire (LEV4 r3).
 - **La préséance** : la première priorité libre **après** toute allow étroite du client sur ces ports (au
   plus un /24 en IPv4, un /64 en IPv6, Q10 : jamais coupée) et **avant** la première allow large (sinon elle
   ne ferme rien). Une allow large placée avant une étroite : rien n'est posé sur ce NSG ; la règle va sur l'autre
@@ -268,8 +271,11 @@ plus, sous le rôle qui écrit déjà les blocages** : aucun droit ajouté, ni d
   (`docs/design/reaffirmation.md` §3.7) — jamais une lutte.
 - **Le retrait** : à la fin de la probation, chaque règle retirée puis relue partie ; une règle encore lue
   ou illisible garde l'état `ending`, la passe suivante réessaie (LV5).
-- **Ce qui reste** : la préséance n'est relue qu'à la pose ; une allow du client placée avant la règle
-  pendant la probation n'est pas lue (§7.5, point 5).
+- **La relecture** : à chaque passe de la réaffirmation, la préséance et la carte sont relues ; une allow
+  large posée avant la règle, une source étroite passée après elle, une carte changée d'adresse ou de
+  sous-réseau : `displaced`, dit une fois, jamais déplacée (`docs/design/reaffirmation.md` §3.7).
+- **Ce qui reste** : une probation dont la règle n'était pas nécessaire (`not_needed`) n'est pas relue ;
+  une carte retirée de la VM pendant la probation se lit `unknown` (une ligne `unreadable`, rien d'écrit).
 
 ### Les noms par l'identifiant complet (SEC-H, #849)
 

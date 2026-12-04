@@ -111,15 +111,16 @@ dans LEV4 :
 |---|---|---|
 | I | Les ports d'administration joignables depuis Internet pendant la levée | La règle des ports (`glorfindel-probation-*`) posée et relue **avant** le retrait de la quarantaine ; sa place impossible ou sa relecture fausse : la levée retenue (cas 7), rien de retiré (LV4, `tests/unit/test_invariants_probation.py`) |
 | D | La règle des ports coupe un accès que le client a ouvert exprès | Posée après toute allow étroite (au plus /24 ou /64, Q10), jamais une allow écrite ; une large avant une étroite : rien sur ce NSG (LV8, sur le faux qui évalue comme Azure) |
-| T | La règle retirée par un tiers ou un `terraform apply` pendant la probation | La réaffirmation la repose une fois hors `human_only`, puis alerte, une fois (`docs/design/reaffirmation.md` §3.7) ; le retrait, geste du plan de contrôle sur le NSG, est une carte |
+| T | La règle retirée par un tiers ou un `terraform apply` pendant la probation, ou contournée (une allow large posée avant elle, la carte changée d'adresse ou de sous-réseau) | La réaffirmation la repose une fois hors `human_only`, puis alerte, une fois ; contournée, elle est `displaced` : dite une fois, jamais déplacée (`docs/design/reaffirmation.md` §3.7, LV9) ; le retrait, geste du plan de contrôle sur le NSG, est une carte |
 | T | La règle, écrite par Imladris, prise pour l'écriture d'un autre — ou pour une orpheline | Ses placements écrits dans l'état **avant** elle ; AL1, les noms tournés, la chasse aux orphelines et le reset la reconnaissent ; le reset garde celle d'une probation vivante |
 | E | Un signal de réinfection décidé par le modèle, ou par la mémoire d'un cycle passé | Décidé par le code en tête de `decide` (`decided_by=probation`) : le modèle ne lit rien, aucun cycle n'est stocké (LV6) ; le message au modèle reste le même à l'octet après une réisolation |
 | D | Un bruit qui réisole sans fin une VM en probation | Le mode de la VM tient (`human_only` : une carte), la garde d'attribution aussi (jamais l'ancre) ; le plan de contrôle et `assets.probation_card` : une carte ; une réisolation suspend la probation, son horloge ne la finit plus, et la levée suivante est humaine (cas 6, LV7) |
 | E | Une détection tardive de l'incident d'origine (datée avant le restore) réisole la VM restaurée | Le seuil est le plus tôt de la fin du job et de la création du disque restauré : une ligne d'avant ne compte pas |
 | D | Une règle de probation laissée sur Azure après sa fin | Retirée puis relue partie ; un retrait qui échoue garde l'état `ending`, la passe suivante réessaie (LV5) |
 
-**Ce qui reste, assumé** : la porte n'est pas relue pendant la probation ; la préséance n'est relue qu'à la
-pose (une allow du client placée avant la règle pendant la probation n'est pas lue) ; aucune règle livrée
+**Ce qui reste, assumé** : la porte n'est pas relue pendant la probation ; une probation dont la règle
+n'était pas nécessaire (`not_needed`) n'est pas relue, et une carte retirée de la VM pendant la probation se
+lit `unknown` (`docs/design/reaffirmation.md` §3.7) ; aucune règle livrée
 ne porte encore `probation_query` ni `assets: [probation]` (la mesure au banc d'abord) ; une persistance
 plus lente que la probation (24 h) ; un état de probation forgé dans `~/.glorfindel/probation/` (même
 utilisateur, frontière 8) : illisible, il tient la VM en probation.
