@@ -229,12 +229,12 @@ def _networks(draw):
         # Db--01 with a NIC on each — taken off one of them only, the perimeter laid on the other was read
         # « at home » by the NIC still behind it. Drawn last, as above.
         "data_shared": draw(st.booleans()),
-        # A customer's allow by service tag (ISO4, R-B01) on the app subnet's NSG and the tier one: `AzureCloud`
-        # holds the attacker's address, `Storage` doesn't (fake_azure.SERVICE_TAGS) — before our denies (105) or
-        # after (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above.
-        "tag_allow": draw(st.one_of(st.none(), st.tuples(st.sampled_from(["AzureCloud", "Storage"]),
+        # A customer's allow by service tag (ISO4, R-B01) on every NSG of the world: `AzureCloud` holds the
+        # attacker's address, `Storage` doesn't (fake_azure.SERVICE_TAGS) — before our denies (105) or after
+        # (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above.
+        "tag_allow": draw(st.one_of(st.none(), st.tuples(st.sampled_from(["AzureCloud", "AzureCloud", "Storage"]),
                                                          st.sampled_from(["Inbound", "Outbound"]),
-                                                         st.sampled_from([105, 1400])))),
+                                                         st.sampled_from([105, 105, 1400])))),
     }
 
 
@@ -734,13 +734,15 @@ class IsolationMachine(RuleBasedStateMachine):
         subnets = {
             _HUB: f.add_subnet("rg-net", "vnet-hub", "app", app),
             _EDGE: f.add_subnet("rg-edge", "vnet-edge", "edge", None if net["edge_nsg"] is None
-                                else f.add_nsg("rg-edge", "nsg-edge", net["edge_nsg"], location=_EDGE)),
+                                else f.add_nsg("rg-edge", "nsg-edge", _with_tag_allow(net["edge_nsg"], tag),
+                                               location=_EDGE)),
         }
         split = net.get("data_subnet") is not None
         # The data subnet behind its own NSG, or behind the app subnet's (`data_shared`, RSM3b).
         shared = bool(net.get("data_shared")) and app is not None
         data = f.add_subnet("rg-net", "vnet-hub", "data", app if shared else
-                            f.add_nsg("rg-net", "nsg-data", net["data_subnet"])) if split else None
+                            f.add_nsg("rg-net", "nsg-data", _with_tag_allow(net["data_subnet"], tag))) \
+            if split else None
         self.vms = []
         for rg, name, loc, nics in _VMS:
             if split and net.get("data_primary") and name == "Db--01":
@@ -749,7 +751,7 @@ class IsolationMachine(RuleBasedStateMachine):
             for nic_rg, nic, ips in nics:
                 n = net["nics"][nic]
                 own = {None: None, "tier": tier}.get(n["own"]) if n["own"] != "dedicated" \
-                    else f.add_nsg(nic_rg, f"nsg-{nic}", n["rules"], location=loc)
+                    else f.add_nsg(nic_rg, f"nsg-{nic}", _with_tag_allow(n["rules"], tag), location=loc)
                 subnet = data if split and nic == "db-nic-1" else subnets[loc]
                 specs.append({"rg": nic_rg, "name": nic, "ips": ips, "subnet": subnet,
                               "nsg": own, "policy": n["policy"], "location": loc,
