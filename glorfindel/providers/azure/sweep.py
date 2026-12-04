@@ -190,6 +190,10 @@ class SweepMixin:
                 elif m is None and name.startswith("glorfindel-block-"):
                     seen.add((nsg_key, name.lower()))
                     kept.append(f'{t["nsg_rg"]}/{t["nsg_name"]}/{name}')   # perimeter block
+            # INV2 (#1466): the pairs of the VM's other NICs on this NSG, which no longer governs them, as the release.
+            take, held_mates = self._mates_swept(vm_name, t, targets, rules, seen, guard, own_ips, mates)
+            to_delete += take
+            unreadable += held_mates
         held, gone = self._away_split(vm_name, targets, guard, mates, lambda k, n: (k, n.lower()) in seen,
                                       recorded=recorded,
                                       blocks=True, unverified="reset non vérifié")   # a bare NIC's (D80)

@@ -2542,10 +2542,8 @@ class IsolationMachine(RuleBasedStateMachine):
             # what it couldn't finish, so the reassertion doesn't put back the rest.
             assert self._consistent(vm), f"I8: reset --from-azure left {vm} with a state that isn't Azure's"
         if out and out.get("status") == "swept":
-            assert (self._back_to_design(vm, own=True) and self._nics_as_designed(vm)
-                    and not self._held_unknown(vm)), (
-                f"I3: reset --from-azure said swept, {vm} is not back to its design")
-            assert self._state(vm) is None
+            # Its own rules named for a NIC of the VM, left on an NSG it read, count as for the release (INV2).
+            assert self._released(vm, own=True), f"I3: reset --from-azure said swept, {vm} is not back to its design"
         self._kept_said(vm, out, fault, "reset --from-azure", *_LIFTS["reset"])
         self._others_unchanged(vm, flows, states, perimeter="lift")
 

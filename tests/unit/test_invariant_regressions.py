@@ -10740,6 +10740,49 @@ def test_inv1_release_verify_a_partial_release_is_never_verified_with_the_other_
     ], check=check)
 
 
+# ── INV2 (#1466): `reset --from-azure` had INV1's blind spot (I3) ──
+# The release takes off, on an NSG it lists for one NIC, the pairs named with another NIC's hash of the VM that this
+# NSG no longer governs (INV1, `_mates_iso_rules`). The reset (sweep.py, `sweep_vm_rules`) read each NSG for its own
+# NIC only: the world of INV1's I3 — Db--01 and web isolated by rules on nsg-subnet, the NSG taken off the app subnet
+# (db-nic-0's) and kept by the data subnet (db-nic-1's), Db--01's state lost —, the reset read nsg-subnet for db-nic-1,
+# took off db-nic-1's pair, left db-nic-0's, and said `swept`. The machine's own I3 for the reset read the flows only
+# (db-nic-0's pair cuts no one yet: its address on no NIC behind nsg-subnet — U1 comes later); it judges the reset's
+# `swept` as the release's `released` now (`_released`: a rule of ours named for a NIC of the VM, left, counts):
+# « I3: reset --from-azure said swept, …/Db--01 is not back to its design ». The reset takes those pairs off too now
+# (`_mates_swept`), the guard of turned rules asked (I4B). Red under M9711.
+def test_inv2_reset_takes_off_a_nics_pair_on_an_nsg_it_read_for_another_nic(monkeypatch):
+    def check(m):
+        left = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if n.startswith("glorfindel-iso-db--01-")]
+        assert not left, f"the reset left Db--01's pairs on nsg-subnet: {left}"
+        assert m._state(DB) is None
+
+    def trap(m):
+        # The trap set: db-nic-0's pair on nsg-subnet, off its subnet, which still governs db-nic-1; the state lost.
+        pairs = [n for n in m.fake.nsgs[key(_INV1_SUBNET_NSG)]["rules"] if n.startswith("glorfindel-iso-db--01-")]
+        assert any("db-nic-0" in n for n in pairs) and any("db-nic-1" in n for n in pairs), pairs
+        assert m.fake.subnets[key(_SUBNET_DATA)]["nsg"] and m.fake.subnets[key(_SUBNET_APP)]["nsg"] is None
+        assert m._state(DB) is None
+
+    invariant_env(monkeypatch)
+    m = IsolationMachine()
+    try:
+        m.build(_inv1_net())
+        for rule, *draws in [_INV1_ISOLATE_BOTH, ("customer_changes_subnet_nsg", _SUBNET_APP, "off"),
+                             ("lose_state", DB)]:
+            s = Script(*draws)
+            getattr(m, rule)(data=s)
+            assert not s.values, (rule, s.values)
+            for inv in _NIGHT_INVARIANTS:
+                getattr(m, inv)()
+        trap(m)
+        m.reset_from_azure(data=Script(DB, DB, None))       # I3 judged by the rule itself
+        for inv in _NIGHT_INVARIANTS:
+            getattr(m, inv)()
+        check(m)
+    finally:
+        m.teardown()
+
+
 # ── INV3 (#1468): a block vanished from Azure that the reassertion neither put back nor said (L1) ──
 # Found by the release gate of the 0.7.3 (#1467, run 46782588280, seed 797519177, 2 000 sequences), replayed alike on
 # `main` f0d067b8 and back to v0.7.0: an old defect. Its blob reduced by hand, step by step, each step dropped while L1
