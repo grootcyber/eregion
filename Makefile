@@ -170,7 +170,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-cd-install imladris-cd-check imladris-cd-enable imladris-cd-disable \
 	imladris-cd-status imladris-cd-retry imladris-cd-rollback imladris-cd-uninstall \
 	imladris-probe-check imladris-probe-enable imladris-probe-disable imladris-probe-run \
-	imladris-env imladris-report imladris-detection imladris-url imladris-status imladris-pull \
+	imladris-env imladris-env-injector imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
 	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
@@ -178,7 +178,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
-	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
+	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
 	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
@@ -294,6 +294,7 @@ help:
 	@echo "  make imladris-plan [OPERATOR_CIDR=]          Plan (lecture seule)"
 	@echo "  make imladris-up [OPERATOR_CIDR=] [YES=1]    Crée la VM (confirmation, sauf YES=1)"
 	@echo "  make imladris-env                            host.env depuis ton .envrc (sans secret Azure)"
+	@echo "  make imladris-env-injector                   On an Imladris in place: the one line GLORFINDEL_INJECTOR_PRINCIPALS (INJ1), every other kept"
 	@echo "  make imladris-push [HUMAN_ONLY=1]            host.env + config sur la VM (modes d'Imladris gardés ; HUMAN_ONLY=1 : tout en human_only)"
 	@echo "  make imladris-client-rules [CLIENT_RULES=]   Règles du banc fondues dans la couche du client d'Imladris (WL1), la watch redémarre"
 	@echo "  make imladris-report [SINCE=7d]              Rapport d'observation"
@@ -340,6 +341,7 @@ help:
 	@echo "  make orodruin-check                          Le contrat, lu depuis la VM : armed ou passive ; l'image, et la dernière release"
 	@echo "  make orodruin-identity ID=<object id>        Une identité d'Entra ID est-elle inscrite (IDI1), lu depuis la VM"
 	@echo "  make orodruin-fingerprint                    L'empreinte de sa clé d'hôte, lue par Azure (ORO_SSH_FINGERPRINT)"
+	@echo "  make orodruin-principal [PRINCIPAL=]         Its identity for the lift: the line GLORFINDEL_INJECTOR_PRINCIPALS of .envrc (INJ1)"
 	@echo "  make watch-key / imladris-watch-key          La clé publique de la watch (ici / Imladris), à épingler : EREGION_WATCH_KEY (SEC19)"
 	@echo "  make queue-keys / imladris-queue-keys        Les clés de la console et du bot (ici / Imladris), à épingler chez la watch : EREGION_QUEUE_KEYS (FS1b)"
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
@@ -1316,6 +1318,15 @@ imladris-down:
 imladris-env:
 	@.venv/bin/python infra/glorfindel-host/host_env.py infra/glorfindel-host/host.env
 
+# INJ1 (#1586) : sur un Imladris en place, imladris-env refuse (le jeton de la console changerait, et les
+# lignes écrites à la main — les clés de la file, celles d'identité — partiraient avec le fichier). Cette
+# cible n'écrit que la ligne GLORFINDEL_INJECTOR_PRINCIPALS, depuis ton .envrc chargé (make orodruin-principal
+# imprime la sienne) : remplacée, ou ajoutée ; toutes les autres lignes gardées à l'octet. Puis --check, comme
+# imladris-push. Rien ne part vers Imladris : make imladris-push ensuite, puis la watch recréée.
+imladris-env-injector:
+	@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)
+	@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null
+
 # V-32 : avant chaque commande vers Imladris — la clé d'hôte vérifiée par HOST_SSH_FINGERPRINT, ou rien
 # ne part (infra/glorfindel-host/known_host.sh, « required » : SEC-C). CDI2 (#922) : known_host.sh est
 # possédé par le CODEOWNERS ; imladris-known ne fait que l'appeler.
@@ -1847,6 +1858,18 @@ imladris-identity-watch: imladris-known
 orodruin-fingerprint:
 	@test -n "$(ORO_VM_ID)" || { echo "✗ Pas d'Orodruin (vm_id) : make orodruin-up, ou VM_ID=" >&2; exit 1; }
 	@$(call FINGERPRINT_OF,$(ORO_VM_ID),ORO_SSH_FINGERPRINT)
+
+# INJ1 (#1586) : l'identité d'Orodruin pour la levée (LEV3, GLORFINDEL_INJECTOR_PRINCIPALS) — la sortie
+# principal_id de son état (ORO_PRINCIPAL ; PRINCIPAL= pour la forcer), en minuscules : la ligne à poser dans
+# ton .envrc, puis make imladris-env (un host.env neuf) ou make imladris-env-injector (un Imladris en place).
+# Lue par l'environnement, jamais recopiée dans la commande (un état qui dirait autre chose qu'un GUID n'est
+# pas exécuté) ; refusée si l'état ne se lit pas ou si ce n'est pas un GUID. Rien ne s'écrit nulle part.
+orodruin-principal: export EREGION_ORO_PRINCIPAL = $(ORO_PRINCIPAL)
+orodruin-principal:
+	@test -n "$$EREGION_ORO_PRINCIPAL" || { echo "✗ No identity of Orodruin: the state of infra/orodruin cannot be read here (make orodruin-init), or PRINCIPAL=<object id>" >&2; exit 1; }
+	@p=$$(printf '%s' "$$EREGION_ORO_PRINCIPAL" | tr A-F a-f); \
+	 printf '%s\n' "$$p" | grep -Eqx '$(ORO_GUID)' || { echo "✗ The identity of Orodruin read is no object id (GUID): nothing to set" >&2; exit 1; }; \
+	 echo "export GLORFINDEL_INJECTOR_PRINCIPALS=$$p"
 
 # SEC7 (relecture de SEC5) : sans l'état de glorfindel-host lisible sur ce poste, l'identité et le
 # sous-réseau d'Imladris seraient vides, et le plan retirerait la lecture du canal par la watch et

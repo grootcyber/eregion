@@ -705,6 +705,9 @@ GLORFINDEL_DOOR_FACTS_INTERVAL_S=900  # LEV2 : la watch relit qui a agi sur chaq
                                     # carte d'isolement — pour information (0 : jamais) ; la règle de LEV3 relit à la levée
 GLORFINDEL_INJECTOR_PRINCIPALS=oid  # LEV3 : l'identité d'Orodruin (la sortie principal_id d'infra/orodruin, dans host.env) ;
                                     # vide : aucun exercice n'est jamais prouvé, chaque restore suit la règle d'un incident réel
+                                    # (la watch le dit une fois au démarrage). INJ1 : copiée par host_env.py depuis le .envrc
+                                    # (make orodruin-principal l'imprime), des GUID séparés par des virgules, sinon refusée
+                                    # (la variable nommée, jamais la valeur) ; « L'identité d'Orodruin pour la levée (INJ1) »
 GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fin du job plus cette marge (lift.log_settle_s ;
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
@@ -2215,6 +2218,54 @@ plus étroite, un seul id. C'est celle que la composition du banc autonome lira 
 - **Orodruin reconstruit** change d'identité : refaire le geste ; d'ici là, ses écritures refont leur
   carte, jamais un autre écart.
 - **Pour revenir aux cartes** : vider la variable, `make imladris-push`, la watch recréée.
+
+### L'identité d'Orodruin pour la levée (INJ1, #1586)
+
+La levée après un restore (LEV3, `docs/glorfindel.md`, « L'exercice prouvé ») ne prouve un exercice
+que par les gestes, sur la VM et dans la fenêtre, de l'identité d'Orodruin, que la watch lit dans
+`GLORFINDEL_INJECTOR_PRINCIPALS`. Vide, aucun exercice n'est jamais prouvé : chaque restore suit la
+règle d'un incident réel (une levée en probation, ou une carte), et la watch le dit une fois à son
+démarrage (« Lift after a restore: GLORFINDEL_INJECTOR_PRINCIPALS empty… »). Rien d'autre ne change.
+
+C'est la même valeur que `EREGION_ORODRUIN_PRINCIPAL_ID` (SLF2, ci-dessus) : l'object id du principal
+de l'identité managée de la VM d'Orodruin, la sortie `principal_id` d'`infra/orodruin`. Un GUID, aucun
+secret, jamais dans le dépôt. Plusieurs (un Orodruin reconstruit pendant qu'un ancien exercice se lit
+encore) : séparés par des virgules ; la watch les compare en minuscules.
+
+**Le geste**, depuis le poste, en zsh, une fois déployée une release qui porte INJ1 :
+
+1. `make orodruin-principal` lit l'état d'Orodruin (en lecture seule) et imprime la ligne,
+   `export GLORFINDEL_INJECTOR_PRINCIPALS=<object id>`, en minuscules. Refus clair, rien d'imprimé,
+   si l'état ne se lit pas (`make orodruin-init`) ou si la valeur n'est pas un GUID ;
+   `PRINCIPAL=<object id>` la force.
+2. Cette ligne va dans le `.envrc` du poste, par le shell, jamais recopiée de l'écran
+   (`L=$(make orodruin-principal) && print -r -- "$L" >> .envrc` ; rien n'est écrit sur un refus),
+   puis `source .envrc`.
+3. **Un `host.env` neuf** : `make imladris-env` la copie avec le reste. **Un Imladris en place** :
+   `make imladris-env` refuse un `host.env` existant, et le laisse intact — le refaire depuis zéro
+   perdrait tout ce qui y a été écrit à la main (le jeton de la console, redessiné ; les clés de la file
+   d'actions et de la configuration, celles d'identité, la clé du harnais). `make imladris-env-injector`
+   n'écrit que la ligne `GLORFINDEL_INJECTOR_PRINCIPALS` : remplacée si elle y est, ajoutée sinon,
+   **toutes les autres lignes gardées à l'octet** (fins de ligne CRLF comprises) ; puis `host_env.py --check`.
+   Une ligne `export GLORFINDEL_INJECTOR_PRINCIPALS=…` dans `host.env` n'est ni vue ni remplacée (ni
+   par `--check`) : `make imladris-env` n'en écrit jamais ; s'il y en a une, la retirer d'abord.
+4. `make imladris-push`, **sans `HUMAN_ONLY=1`**, pendant qu'une **release publiée** tourne : le push
+   garde alors le mode de chaque VM. Après un commit déployé à la main (`make imladris-start REF=…`),
+   le push remet toutes les VM en `human_only` : attendre la release, ou pousser avant le `start`.
+5. La watch recréée : `make imladris-ssh`, puis sur Imladris `cd eregion && docker compose up -d watch`
+   (un `restart` ne relit pas `~/eregion/.env`).
+
+**Les contrôles, sans afficher la valeur** : `grep -cE
+'^GLORFINDEL_INJECTOR_PRINCIPALS=[0-9a-f,-]+$' infra/glorfindel-host/host.env` → 1 ; sur Imladris,
+`docker compose exec watch sh -c 'test -n "$GLORFINDEL_INJECTOR_PRINCIPALS" && echo posée'` → posée ;
+au démarrage, la ligne « Lift after a restore » ne paraît plus. `host_env.py` refuse une valeur mal
+formée (la variable nommée, jamais la valeur), à l'écriture, au `--check` de `imladris-push` et à
+`imladris-env-injector`. Seule la watch la reçoit (`docker-compose.yml`), comme
+`GLORFINDEL_RESTORE_PRINCIPALS`.
+
+**Orodruin reconstruit** change d'identité : refaire le geste (les deux variables, celle de SLF2 aussi).
+**Pour revenir à la règle d'un incident réel** : retirer la ligne du `.envrc` et de `host.env`, puis les
+étapes 4 et 5.
 
 ## Le canari azurerm, sans secret (P-04, 30/10)
 

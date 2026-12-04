@@ -534,6 +534,7 @@ Un module à part (TEN2b, #857), appliqué depuis la fenêtre B, dans le seul te
 | `env:EREGION_OPERATOR_OBJECT_ID` | `operateur-az` |
 | `env:EREGION_PROTECTED_IDENTITIES` | `orodruin-mi`, `imladris-mi`, `paire-watch`, `executeur-identite` |
 | `env:EREGION_ORODRUIN_PRINCIPAL_ID` | `orodruin-mi` |
+| `env:GLORFINDEL_INJECTOR_PRINCIPALS` | `orodruin-mi` |
 | `env:EREGION_IDENTITY_EXECUTOR_CLIENT_ID` | `executeur-identite`, `dir-tenant-identity` |
 | `env:EREGION_IDENTITY_EXECUTOR_CERTIFICATE` | `dir-tenant-identity` |
 | `env:EREGION_IDENTITY_TENANT_ID` | `dir-tenant-identity`, `dir-tenant-watch-reader` |
