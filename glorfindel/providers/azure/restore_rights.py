@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 
-from eregion_core.next_link import next_link
+from eregion_core.next_link import PagesRead, next_link
 from glorfindel.providers.azure.sdk import REST_TIMEOUT_S
 
 RESTORE_ACTION = ("Microsoft.RecoveryServices/Vaults/backupFabrics/protectionContainers/protectedItems"
@@ -156,18 +156,20 @@ def _read_permissions(token: str, scope_path: str) -> list:
     url = f"https://management.azure.com{scope_path}/providers/Microsoft.Authorization/permissions"
     params: dict | None = {"api-version": "2022-04-01"}
     perms: list = []
+    read = PagesRead()          # PGN2: each page once, at most MAX_PAGES — else not read whole
     while url:
         # The token goes to Azure Resource Manager only (SEC8): a next page elsewhere is refused.
         if not url.startswith("https://management.azure.com/"):
             raise RuntimeError("page suivante hors d'Azure Resource Manager, refusée")
+        read.admit(url, params)
         r = requests.get(url, headers={"Authorization": f"Bearer {token}"}, params=params,
                          timeout=REST_TIMEOUT_S)
         if not r.ok:
             code, _ = _refusal_body(getattr(r, "text", ""))
             raise RuntimeError(f"HTTP {r.status_code}{' ' + code if code else ''}")
         body = r.json()
-        perms += body.get("value") or []
         url, params = next_link(body), None      # PGN1: a malformed end raises, never « all read »
+        perms += body.get("value") or []
     return perms
 
 

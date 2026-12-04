@@ -77,7 +77,7 @@ from eregion_core.identity_tenant import read as read_test_tenant
 from eregion_core.never_target import NeverTarget
 from eregion_core.never_target import guid as _guid
 from eregion_core.never_target import ids as _ids
-from eregion_core.next_link import GRAPH_KEY, next_link
+from eregion_core.next_link import GRAPH_KEY, PagesRead, next_link
 
 TARGET_TAG = "eregion-target"
 ZONE_TAG = "eregion-zone"
@@ -404,14 +404,18 @@ class TagEnrollment:
 
         def pages(url: str, api: str):
             params: dict | None = {"api-version": api}
-            for _ in range(max_pages):
+            read = PagesRead(max_pages)
+            while True:
+                # PGN2: at most max_pages, each once — past them, or back on one, not read whole
+                # (a list cut by its budget is never the whole bench).
+                read.admit(url, params)
                 r = get(url, headers=headers, params=params, timeout=15)
                 if not r.ok:
                     raise RuntimeError(f"HTTP {r.status_code} listing {url.rsplit('/', 1)[-1]}")
                 body = r.json()
-                yield from body.get("value") or []
                 # The end: no nextLink, null or "" (PGN1); any other value, the list not read whole.
                 url, params = next_link(body), None
+                yield from body.get("value") or []
                 if url is None:
                     return
                 # The token goes to Azure Resource Manager only (N-15's rule): a next page
@@ -917,9 +921,10 @@ class GraphEnrollment:
                     raise
                 notes.append(NO_PIM_LICENSE_NOTE)
                 return []
-            out += [o for o in body.get("value") or [] if isinstance(o, dict)]
-            # The end: no @odata.nextLink, null or "" (PGN1); any other value, the list not read whole.
+            # The end: no @odata.nextLink, null or "" (PGN1); any other value, the list not read whole —
+            # and a page that is not an object, read before its items (PGN2).
             url, params = next_link(body, GRAPH_KEY), None
+            out += [o for o in body.get("value") or [] if isinstance(o, dict)]
             if url is None:
                 return out
             # The token goes to Microsoft Graph only: a next page elsewhere is refused.

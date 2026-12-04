@@ -7,7 +7,7 @@ from __future__ import annotations
 import ipaddress
 import os
 
-from eregion_core.next_link import next_link
+from eregion_core.next_link import PagesRead, next_link
 from glorfindel.providers.azure.network import _no_nsg_failure
 from glorfindel.providers.azure.nsg import _shadowing_rules
 from glorfindel.providers.azure.public_ips import read_public_ips
@@ -128,18 +128,20 @@ class ReadersMixin:
                        f"/resourceGroups/{scope_rg}/providers/Microsoft.Authorization/permissions")
                 params: dict | None = {"api-version": "2022-04-01"}
                 perms: list = []
+                read = PagesRead()             # PGN2: each page once, at most MAX_PAGES
                 while url:                     # nextLink: a long role list spans pages
                     # The token goes to Azure Resource Manager only (SEC8): a next page
                     # elsewhere is refused, never followed.
                     if not url.startswith("https://management.azure.com/"):
                         return {"ok": False, "error": f"{scope_rg}: next page outside Azure Resource Manager, refused"}
+                    read.admit(url, params)    # a cycle, or past the ceiling: not read whole
                     r = requests.get(url, headers={"Authorization": f"Bearer {token}"},
                                      params=params, timeout=20)
                     if not r.ok:
                         return {"ok": False, "error": f"{scope_rg}: HTTP {r.status_code} {r.text[:200]}"}
                     body = r.json()
-                    perms += body.get("value") or []
                     url, params = next_link(body), None   # PGN1: a malformed end, not read whole
+                    perms += body.get("value") or []
 
                 def allowed(action: str) -> bool:
                     a = action.lower()

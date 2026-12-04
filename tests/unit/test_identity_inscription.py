@@ -402,6 +402,17 @@ def test_an_owned_objects_list_whose_end_is_no_address_is_unreadable(end, allowe
         assert v.reason.startswith("identity unreadable: NotALink") and "not read whole" in v.reason
 
 
+@pytest.mark.parametrize("page", [[], "page", 3, None])
+def test_an_identity_s_graph_page_that_is_not_an_object_is_a_list_not_read_whole(page):
+    """PGN2 (#1572): a Graph page that is not an object is said as what it is — a list not read whole
+    (NotALink), as a malformed end is — never an AttributeError on its items: refused, unreadable."""
+    g = "https://graph.microsoft.com/v1.0"
+    graph = FakeGraph(owned_pages={f"{g}/servicePrincipals/{SP}/ownedObjects": page})
+    v = _reader(graph).check(APP, kind="technique", destructive=False)
+    assert not v.allowed and v.reason.startswith("identity unreadable: NotALink")
+    assert "not an object" in v.reason
+
+
 def test_the_command_says_what_may_run(monkeypatch, capsys):
     monkeypatch.setattr("eregion_core.inscription.GraphEnrollment",
                         lambda: _reader(FakeGraph()))

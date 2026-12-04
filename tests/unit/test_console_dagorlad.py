@@ -108,6 +108,26 @@ def test_targets_unreadable_are_said_never_invented(client, monkeypatch):
     assert any(c["ok"] is False and "403" in c["text"] for c in p["checks"])
 
 
+def test_targets_cut_by_their_budget_are_unreadable_and_kept_so_never_an_empty_bench(client, monkeypatch):
+    """PGN2 (#1572): the bench's VMs read by the real reader, its budget spent with a next page left
+    (eregion_core/inscription.py, ``vms``): the board says them unreadable — and so does the minute
+    the console keeps them, never an empty bench taken for the whole of it."""
+    from types import SimpleNamespace
+
+    from eregion_core.inscription import ARM, TagEnrollment
+    groups = f"{ARM}/subscriptions/s/resourcegroups"
+
+    def get(url, headers=None, params=None, timeout=None):
+        return SimpleNamespace(ok=True, status_code=200, json=lambda: {"value": [], "nextLink": f"{groups}?page=2"})
+    cred = SimpleNamespace(get_token=lambda scope: SimpleNamespace(token="t"))
+    monkeypatch.setattr(api, "READ_TARGETS", lambda sub: TagEnrollment(credential=cred, get=get).vms(sub, max_pages=1))
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "s")
+    monkeypatch.setattr(api, "_targets_cache", {"at": 0.0, "value": None})
+    for _ in range(2):                 # the read, then the cached minute
+        b = client.get("/api/dagorlad/board").json()
+        assert b["targets"] == [] and "not read whole" in b["targets_error"]
+
+
 def test_a_plan_judges_each_wire_as_orodruin_would(client):
     p = _plan(client, f"T1110.001@{GONDOLIN}", f"T1486@{SENTINEL}", f"vm-shutdown@{GONDOLIN}",
               f"T1110.001@{BREE}")

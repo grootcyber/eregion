@@ -5,9 +5,12 @@ Pure: no Azure, no model; the targets are dicts of tags, as the reader read them
 """
 from __future__ import annotations
 
+import pytest
+
 from eregion_core.exercise_plan import (
     FAULT_S, REFUSALS, TECHNIQUE_S, Experiment, Target, judge, load_catalog, plan)
 from eregion_core.inscription import Scope
+from eregion_core.next_link import NotALink
 from eregion_core.orodruin import CEILING_INJECTIONS, CEILING_RUN_S
 
 RG = "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/"
@@ -200,6 +203,70 @@ def test_the_bench_vms_whose_list_ends_on_no_address_are_unreadable():
     for end in ([], {}, False, 0, True, 1):
         with pytest.raises(RuntimeError, match="not read whole"):
             _bench_vms_on_one_page(end)
+
+
+def _bench_vms_over(pages: dict, **kw):
+    """The bench's VMs read over `pages` (URL → body), every GET counted; past 100 the transport stops
+    the read — on a reader without a ceiling, a listing without end reads on and on."""
+    from eregion_core.inscription import TagEnrollment
+    calls: list[str] = []
+
+    def get(url, headers=None, params=None, timeout=None):
+        calls.append(url)
+        if len(calls) > 100:
+            raise AssertionError("a listing read on and on: no ceiling")
+        return _Resp(pages[url])
+    return (lambda: TagEnrollment(credential=_Cred(), get=get).vms("s", **kw)), calls
+
+
+_RGS = "https://management.azure.com/subscriptions/s/resourcegroups"
+_VMS = ("https://management.azure.com/subscriptions/s/resourceGroups/rg-celebrimbor/providers"
+        "/Microsoft.Compute/virtualMachines")
+_VM_A = {"id": "/subscriptions/s/resourceGroups/rg-celebrimbor/providers/Microsoft.Compute/virtualMachines/vm-a",
+         "name": "vm-a"}
+
+
+@pytest.mark.parametrize("listing", ["groups", "vms"])
+@pytest.mark.parametrize("nxt", ["other", "itself"])
+def test_the_bench_vms_cut_by_their_budget_with_a_page_left_are_unreadable(listing, nxt):
+    """PGN2 (M9562): max_pages read, a next page still announced — to another page or to itself — the
+    list is not read whole: raised, never an empty (or partial) bench taken for the whole of it. Each
+    collection: the groups, and the VMs of a group kept."""
+    url = _RGS if listing == "groups" else _VMS
+    link = url if nxt == "itself" else f"{url}?page=2"
+    pages = {_RGS: {"value": [{"name": "rg-celebrimbor", "tags": {}}]}, _VMS: {"value": [_VM_A]},
+             f"{url}?page=2": {"value": []}}
+    pages[url] = {**pages[url], "nextLink": link}
+    read, _ = _bench_vms_over(pages, max_pages=1)
+    with pytest.raises(NotALink, match="not read whole"):
+        read()
+    # The same pages, the budget left for the next one: read whole (to itself: a cycle, refused).
+    read, _ = _bench_vms_over(pages, max_pages=2)
+    if nxt == "itself":
+        with pytest.raises(NotALink, match="already read"):
+            read()
+    else:
+        assert [v["name"] for v in read()] == ["vm-a"]
+
+
+def test_the_bench_vms_whose_listing_never_ends_are_read_in_their_budget_then_unreadable():
+    """PGN2 (M9562): each page names a new one — max_pages GETs, then unreadable."""
+    pages = {_RGS: {"value": [], "nextLink": f"{_RGS}?page=1"}}
+    pages |= {f"{_RGS}?page={i}": {"value": [], "nextLink": f"{_RGS}?page={i + 1}"} for i in range(1, 60)}
+    read, calls = _bench_vms_over(pages)
+    with pytest.raises(NotALink, match="more than 20 pages"):
+        read()
+    assert len(calls) == 20
+
+
+@pytest.mark.parametrize("listing", ["groups", "vms"])
+def test_a_page_of_the_bench_that_is_not_an_object_is_a_list_not_read_whole(listing):
+    """PGN2 (M9566): a page `[]` — said as a list not read whole (NotALink), never an AttributeError."""
+    pages = {_RGS: {"value": [{"name": "rg-celebrimbor", "tags": {}}]}, _VMS: {"value": [_VM_A]}}
+    pages[_RGS if listing == "groups" else _VMS] = []
+    read, _ = _bench_vms_over(pages)
+    with pytest.raises(NotALink, match="not an object"):
+        read()
 
 
 def test_the_bench_vms_unreadable_raise_never_an_empty_bench():

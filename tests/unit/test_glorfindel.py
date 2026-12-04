@@ -3355,10 +3355,11 @@ def test_check_permissions_lists_what_is_missing(monkeypatch):
                              "Microsoft.Compute/virtualMachines/runCommand/action"]
 
 
-def _permissions_on_one_page(monkeypatch, end):
+def _permissions_on_one_page(monkeypatch, end, calls=None):
     """check_permissions read end to end, each group's rights on one page that holds every right asked
     and nothing beyond — enough to say « ready », were it the whole list —, the VM's group's nextLink
-    `end`."""
+    `end` (PGN2: or `end(url)`, each page's own, every GET counted in `calls`; past 100 the transport
+    stops the read — on a reader without a ceiling, a listing without end reads on and on)."""
     import sys
     import types
     from types import SimpleNamespace
@@ -3366,10 +3367,15 @@ def _permissions_on_one_page(monkeypatch, end):
     from glorfindel.actions import AzureConnector
     rights = [{"actions": ["*/read", "Microsoft.Network/*", "Microsoft.Compute/virtualMachines/runCommand/action"],
                "notActions": []}]
+    calls = [] if calls is None else calls
 
     def get(url, params=None, **k):
+        calls.append(url)
+        if len(calls) > 100:
+            raise AssertionError("a listing read on and on: no ceiling")
         rg = url.split("/resourceGroups/")[1].split("/")[0]
-        body = {"value": rights, **({"nextLink": end} if rg == "rg" else {})}
+        nxt = end(url) if callable(end) else end
+        body = {"value": rights, **({"nextLink": nxt} if rg == "rg" else {})}
         return types.SimpleNamespace(ok=True, json=lambda: body, status_code=200, text="")
     fake = types.ModuleType("requests")
     fake.get = get
@@ -3400,6 +3406,28 @@ def test_check_permissions_whose_list_ends_on_no_address_is_unreadable(monkeypat
     may be on the next page: the rights unreadable, never « ready » on the first page."""
     res = _permissions_on_one_page(monkeypatch, end)
     assert not res["ok"] and "not read whole" in res["error"]
+
+
+def test_check_permissions_whose_page_names_itself_is_unreadable_and_ends(monkeypatch):
+    """PGN2 (M9560): a page that names itself as the next one — read once, then refused: the rights
+    unreadable, never read on and on (the timeout of each GET bounds none of it)."""
+    calls: list[str] = []
+    res = _permissions_on_one_page(monkeypatch, lambda url: url.split("?")[0] + "?page=2", calls)
+    assert not res["ok"] and "already read" in res["error"]
+    assert sum("page=2" in u for u in calls) == 1
+
+
+def test_check_permissions_whose_listing_never_ends_is_read_in_max_pages_then_unreadable(monkeypatch):
+    """PGN2 (M9560): each page names a new one — at most MAX_PAGES GETs, then the rights unreadable."""
+    from eregion_core.next_link import MAX_PAGES
+    calls: list[str] = []
+
+    def nxt(url):
+        page = int(url.split("page=")[1]) if "page=" in url else 0
+        return url.split("?")[0] + f"?page={page + 1}"
+    res = _permissions_on_one_page(monkeypatch, nxt, calls)
+    assert not res["ok"] and f"more than {MAX_PAGES} pages" in res["error"]
+    assert len(calls) <= MAX_PAGES + 1         # the VM's group's pages, a group read before it at most
 
 
 def test_check_permissions_reads_run_command_on_the_vm_itself(monkeypatch):
