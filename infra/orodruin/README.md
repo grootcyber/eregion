@@ -294,7 +294,7 @@ est la sienne).
 courant. Le kill révoque toutes les attributions de rôle de l'identité **sur l'abonnement du
 contrat** (`AZURE_SUBSCRIPTION_ID` d'`orodruin.env`). Il **demande l'annulation** des expériences
 de chaos en cours sur le banc (« cancellation requested » : la demande, pas l'arrêt), désalloue la VM
-et ferme les fenêtres d'exercice encore ouvertes. Enfin, il dit ce qui reste en vol : Run Command
+(il redemande la désallocation, sans relire la VM ni attendre qu'elle s'arrête) et ferme les fenêtres d'exercice encore ouvertes. Enfin, il dit ce qui reste en vol : Run Command
 déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêtée. Il sort en 1 si une
 étape a échoué.
 - `DRY_RUN=1` montre les commandes.
@@ -318,23 +318,38 @@ déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêté
   arrêté, lui et ce qu'il a lancé, et son étape échoue en le disant (« no answer within 120 s:
   stopped ») ; les étapes suivantes partent quand même. Cela vaut pour les appels directs du kill ;
   l'`az` qu'`AzureCliCredential` lance pour lire le canal a son propre délai, hors de ce groupe.
-- **Un `^C` arrête le kill** : l'`az` en cours est arrêté, lui et ce qu'il a lancé, puis le kill
-  lui-même ; les étapes restantes ne partent pas. Relancer le kill : chaque étape relit l'état
+- **Chaque étape a un budget** (KIL3) : 600 s (`STEP_BUDGET_S`), distinct des 120 s d'un `az`.
+  Chaque appel de l'étape vérifie d'abord ce qui lui reste, et un `az` n'attend jamais plus ; au-delà,
+  l'étape échoue par sa propre erreur (« past its budget of 600 s (STEP_BUDGET_S): stopped, not done
+  whole »), même si elle notait ses échecs pour continuer (l'annulation), et le kill passe à la suivante.
+  Le budget est coopératif : une requête du canal (15 s au plus) déjà partie va à son terme.
+- **Un `^C` arrête tout** (KIL3, décision du 04/12) : l'`az` en cours est arrêté, lui et son groupe
+  de processus, puis le kill lui-même ; les étapes restantes ne partent pas. Le kill le dit, borné :
+  « !! kill INTERRUPTED (^C) during <étape>: …; not done: <étapes> — relaunch it: make orodruin-kill
+  (or this same kill.py command) », et sort en 130. Relancer le kill : chaque étape relit l'état
   (attributions, expériences, VM, fenêtres) avant d'agir.
 - **Rien d'une réponse n'est recopié** (KIL2) : ni le stderr d'un `az` (son verbe, son code de
   sortie, le code d'erreur Azure qu'il nomme s'il est connu, à défaut la raison HTTP d'un `az rest`), ni
   le texte d'une erreur inattendue (son type seul), ni un nom d'expérience ou de cible qui pourrait
   porter un identifiant (son rang dans la liste, ou « a target »), ni un statut inconnu, ni le jeton
-  d'une page suivante ou les ids d'attributions (leur nombre ; un id qui n'a pas la forme ARM n'est
-  ni passé à `--ids` ni recopié : son rang, et l'étape échoue). Les champs d'une fenêtre du canal
+  d'une page suivante ou les ids d'attributions (leur nombre ; un id qui n'a pas la forme ARM — une
+  portée, racine `/providers/…` comprise, puis `/providers/Microsoft.Authorization/roleAssignments/`
+  et un GUID (KIL3) — n'est ni passé à `--ids` ni recopié : son rang dans la liste de **son**
+  abonnement, dix rangs au plus sur la ligne, et l'étape échoue). Les rangs sont ceux de la liste lue
+  avant la suppression ; la relecture qui suit ne fait que compter. Les champs d'une fenêtre du canal
   (`run_id`, injecteur, expérience, cibles), qu'un injecteur écrit, sont bornés de même : jamais un
-  caractère de contrôle dans le terminal.
+  caractère de contrôle dans le terminal. Un blob du canal refusé est dit par son nom s'il est court
+  et simple, sinon par son rang (« #3 of the listing ») ; une erreur du canal par son statut HTTP
+  (KIL3). Une erreur d'`az` se lit par sa forme : sans ligne « ERROR: », rien ; le corps d'un
+  `az rest` décodé en entier jusqu'à sa parenthèse fermante, ou pas de code (la raison HTTP gardée).
 - **Une ligne qui lève ne retient aucun `az`** (KIL2) : avant le POST d'une expérience, seules
   les traces de commande la nomment (le GET de ses exécutions, le POST lui-même, écrites avant leur
-  appel) ; ses lignes « en vol » s'écrivent juste après son POST, sa confirmation après **toutes**
-  les annulations. Une sortie standard fermée (une écriture qui lève) ne retient aucun appel,
-  révocation comprise. Une sortie bloquée (un tube plein que personne ne lit) n'est pas couverte :
-  l'écriture attend, et le kill avec elle.
+  appel) ; ses lignes « en vol » sont **notées** juste après son POST et **écrites** à la fin du
+  kill, sa confirmation après **toutes** les annulations. Un id d'expérience refusé est noté quand son
+  entrée est traitée. Une sortie standard fermée (une écriture qui lève) ne retient aucun appel,
+  révocation comprise. Une sortie bloquée (un tube plein que personne ne lit) non plus (KIL3) : les
+  lignes passent par un fil d'écriture à elles ; le kill va au bout, attend 5 s (`DRAIN_S`) qu'elles
+  partent, puis sort quand même.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,
