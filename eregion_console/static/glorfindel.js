@@ -92,6 +92,7 @@ const ESC_LABELS = {
   compromise_unchecked: 'login after a brute force not checked',
   queue_tampered:      'action queue: a request its service did not write',
   queue_unavailable:   'action queue: the watch\'s register unreadable',
+  identity_held:       'identity verb held by the rate (one per card, one an hour for the test tenant)',   // IR1cf
   undecided_detection: 'not decided by the model (deduplicated, ceiling, queue full, budget)',
   model_budget_tripped: 'model breaker tripped (the day\'s budget, or the provider\'s limit)',
   action_breaker:      'held: action breaker (beyond 5 isolations or blocks alone in 15 min on the fleet)',
@@ -122,7 +123,7 @@ const _DETECTION_ONLY = new Set(['control_plane_change', 'identity_change']);
 function _ruleTitle(e) { return Console.ruleTitle(e); }
 const _NOT_DECISIONS = new Set(['posture_gap', 'orphan_rule', 'quarantine_altered', 'proposed_rule',
   'readiness_hold', 'ttl_exceeded', 'detection_blocked', 'bypassed', 'state_unreadable', 'rule_left',
-  'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending',
+  'unverified', 'queue_tampered', 'queue_unavailable', 'drain_pending', 'identity_held',
   'client_network_unreadable', 'network_changed', 'exposed_block_lifted', 'exposed_block_lift_failed',
   'dormant_isolation', 'model_budget_tripped', 'memory_fallback', 'logs_silent', 'action_breaker_tripped', 'essential_priority_lost',
   'lesson_proposal', 'threshold_proposal', 'gate_exception_proposed', 'gate_exception_broken']);   // PRT3: answered or said, never judged
