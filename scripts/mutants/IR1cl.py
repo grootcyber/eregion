@@ -16,6 +16,9 @@ outcome is unknown (the directory not synced after the rename, ssh's own failure
 On Imladris (scripts/identity_remote.py): M9628 takes a directory Compose resolves outside the home, or the
 home itself.
 
+The review r1 (scripts/identity_act.py): M9675 frames a tenant identity refuses (a look-alike, a long one full
+of blanks); M9676 gives ssh a private copy whose path a blank, a ``%`` or a ``$`` makes read otherwise.
+
 Measured by tests/unit/test_identity_operator.py and tests/unit/test_identity_act.py (a fake ssh, a fake
 docker)."""
 _T = "tests/unit/test_identity_operator.py"
@@ -65,6 +68,12 @@ MUTANTS = [
     ("M9628", "a directory Compose resolves outside the home, or the home itself, taken (IR1cl)", REM,
      '    if os.path.normpath(source) != source or rel == "." or rel.startswith(".."):\n',
      "    if False:\n"),
+    ("M9675", "a tenant identity refuses framed as what is approved: a look-alike, blanks, a length (IR1cl r1)", ACT,
+     "not isinstance(tenant, str) or not iq._TENANT.fullmatch(tenant) \\\n",
+     "not isinstance(tenant, str) or not tenant \\\n"),
+    ("M9676", "a temporary directory ssh reads otherwise (a blank, a %, a $) given whole to ssh (IR1cl r1)", ACT,
+     "        if not _COPY_PATH.fullmatch(str(self._dir)):\n",
+     "        if False:\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 _BY_FILE = {ACT: _A, REM: _A}

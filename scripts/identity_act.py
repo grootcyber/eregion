@@ -85,7 +85,6 @@ SSH_REQUIRED = {"stricthostkeychecking": "yes", "globalknownhostsfile": "/dev/nu
 NO_HIDDEN = ("the terminal could not hide the passphrase: it is never read in clear — run the command in a "
              "terminal (the workstation's, or the phone's SSH session)")
 _ID = re.compile(r"[0-9a-f]{32}")
-_GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
 _IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
 _USER = re.compile(r"[a-z_][a-z0-9_-]*")
@@ -93,6 +92,9 @@ _PATH = re.compile(r"[A-Za-z0-9_./~@+][A-Za-z0-9_./~@+-]*")      # infra/glorfin
 # IR1cl (#1511, point 2): the options the pinned form may hold besides SSH_REQUIRED — nothing else, none twice.
 SSH_PINNED = {"userknownhostsfile": None, "hostkeyalgorithms": "ssh-ed25519", "identitiesonly": "yes"}
 KNOWN_MAX = 64 * 1024
+# IR1cl r1: the private copy's path, as UserKnownHostsFile= reads it whole — absolute, no blank (a second file),
+# no ``%`` nor ``$`` (ssh's tokens and variables), no ``~``: anything else is refused before ssh runs.
+_COPY_PATH = re.compile(r"/[A-Za-z0-9_./+@-]*")
 # The remote's codes that say nothing was deposited (scripts/identity_remote.py); any other is uncertain.
 NOT_DEPOSITED = (2, 5, 6, 7, 8, 10, 11)
 
@@ -264,6 +266,10 @@ class Steps:
         if why:
             raise RuntimeError(why)
         self._dir = Path(tempfile.mkdtemp(prefix="identity-act-"))
+        if not _COPY_PATH.fullmatch(str(self._dir)):
+            self.close()
+            raise RuntimeError("the temporary directory is not a plain absolute path (a blank, a %, a $, a ~): "
+                               "ssh would read another known_hosts — set TMPDIR to a plain path; nothing sent")
         copy = pinned_copy(form["known"], form["host"], (self.env.get("IDENTITY_H0_FINGERPRINT") or "").strip(),
                            self._dir)
         key = ["-i", form["key"], "-o", "IdentitiesOnly=yes"] if form["key"] else []
@@ -349,10 +355,12 @@ def out_of_ascii(value) -> bool:
 def frame_of(doc: dict) -> list[str] | None:
     """What is approved, in a fixed frame (IR1cl, point 1): the verb, the tenant, the principal's immutable
     object id — the request's own fields (eregion_core/identity_queue.REQUEST_FIELDS) — or None when the request
-    does not name them as identity reads them."""
+    does not name them as identity reads them: the executor's own forms (``identity_queue._TENANT``, ``_GUID``),
+    so a tenant it refuses — a look-alike, a long one full of blanks — is never framed, and a target it takes
+    — an object id in capitals — always is."""
     verb, tenant, target = doc.get("verb"), doc.get("tenant"), doc.get("target")
-    if verb not in iq.VERBS or not isinstance(tenant, str) or not tenant or not isinstance(target, str) \
-            or not _GUID.fullmatch(target):
+    if verb not in iq.VERBS or not isinstance(tenant, str) or not iq._TENANT.fullmatch(tenant) \
+            or not isinstance(target, str) or not iq._GUID.fullmatch(target):
         return None
     return ["  ┌ What you approve", f"  │ verb       {verb}", f"  │ tenant     {shown(tenant)}",
             f"  │ principal  {target}   (its object id: it never changes — compare it with the card's)",

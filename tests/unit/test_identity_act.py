@@ -586,6 +586,29 @@ def test_a_request_that_names_no_verb_tenant_and_principal_is_never_signed(imlad
     assert not any(s.startswith("Type the") for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
+@pytest.mark.parametrize("tenant", ["dir_tеnant",                                  # a Cyrillic е
+                                    "dir_tenant" + " " * 200 + "│ principal  " + TARGET,  # a false line on a narrow terminal
+                                    "a" * 65])                                          # longer than identity reads
+def test_a_tenant_the_executor_refuses_is_never_framed(imladris, key_dir, tenant):
+    """IR1cl r1: the frame judges the tenant as identity does (eregion_core/identity_queue._TENANT), before any
+    frame — a look-alike, blanks, a length it refuses are never shown as what is approved."""
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(tenant=tenant))
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "does not name a verb of identity" in said[-1]
+    assert not any("What you approve" in s for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+def test_an_object_id_in_capitals_is_framed_as_the_executor_takes_it(imladris, key_dir):
+    """IR1cl r1: identity takes an object id in capitals (identity_queue._GUID): the frame does too, or the
+    gesture would be impossible."""
+    folder, _ = imladris
+    upper = "ABCDEF01-2345-6789-ABCD-EF0123456789"
+    (folder / f"{RID}.json").write_bytes(_request(target=upper))
+    code, said = _main("app-target", "n", key=key_dir)
+    assert code == 1 and f"  │ principal  {upper}   (its object id: it never changes — compare it with the card's)" in said
+
+
 def test_a_look_alike_written_in_ascii_bytes_is_still_warned(imladris, key_dir):
     folder, _ = imladris
     data = _request(card="\u0430pp-target")                    # json.dumps: \u0430, every byte ASCII
@@ -611,6 +634,22 @@ def test_the_known_hosts_given_to_ssh_holds_the_pinned_key_alone(imladris, known
                     "glorfindel@10.0.0.4"]
     steps.close()
     assert not copy.parent.exists()
+
+
+@pytest.mark.parametrize("name", ["a b", "a%h", "a$HOME", "a\tb"])
+def test_a_temporary_directory_ssh_would_read_otherwise_is_refused_before_ssh(imladris, key_dir, tmp_path,
+                                                                               monkeypatch, name):
+    """IR1cl r1: the copy's path goes whole into UserKnownHostsFile= — a blank there names a second file, a % or
+    a $ is expanded by ssh: refused before any ssh, the directory removed."""
+    folder, calls = imladris
+    odd = tmp_path / name
+    odd.mkdir()
+    monkeypatch.setattr(act.tempfile, "tempdir", str(odd))
+    with pytest.raises(RuntimeError, match="not a plain absolute path"):
+        _steps()._base()
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "set TMPDIR to a plain path" in said[-1]
+    assert calls() == [] and list(odd.iterdir()) == [] and not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
 @pytest.mark.parametrize("content,fingerprint,why", [
