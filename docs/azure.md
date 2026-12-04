@@ -206,7 +206,15 @@ Entra valide le lien Graph même avec `$top=1`. Une page vide qui annonce une su
 erreur. La mesure LEV2 consigne les pages qui ne sont pas des objets comme des erreurs.
 L'alerte de réapplication signale un journal d'activité partiel si la première page a un lien
 suivant ou un lien mal formé. La CLI du drill signale une lecture illisible avant d'écrire la
-demande. Reste à traiter PGN2b (`infra/terraform/scripts/entra_bench_unit.py`).
+demande.
+
+**La recherche du doublon d'unité (PGN2b, #1574).** Le script du banc Entra
+(`infra/terraform/scripts/entra_bench_unit.py`, `make celebrimbor-unit-prepare`) cherche une unité
+administrative du même nom avant d'en créer une. Il lit toutes les pages de cette liste avec
+`next_link` et `PagesRead` (l'hôte de Graph seul, en https), avant toute création. Une recherche qui
+ne peut pas finir arrête le script, rien de créé : une première page vide n'est jamais « aucune
+unité de ce nom ». Le script importe `eregion_core/next_link.py` depuis le dépôt où il vit
+(bibliothèque standard seule), quel que soit le Python qui le lance.
 
 ### Les lectures de la porte (LEV2, #690 ; à la levée, LEV3)
 
