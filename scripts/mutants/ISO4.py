@@ -5,7 +5,7 @@ check's « may cover » dropped for the sides of an allow (M9574: block, check, 
 `_shadowing_rules`); the readiness check blind to a tag again (M9575); a customer's deny by tag read as dropping the
 attacker (M9576) or a homonym's deny by tag as this NIC's (M9577), the strict reading lost; the in-memory Azure no
 longer resolving a tag (M9578: the reproduction's oracle, AzureCloud holding the attacker, gone). Measured by
-tests/unit/test_service_tags.py, M9573 by the invariants."""
+tests/unit/test_service_tags.py, M9573 by the invariants (caught 3 rounds out of 3 at 60 sequences)."""
 NSG = "glorfindel/providers/azure/nsg.py"
 _UNIT = "tests/unit/test_service_tags.py"
 _FAKE = "tests/unit/fake_azure.py"

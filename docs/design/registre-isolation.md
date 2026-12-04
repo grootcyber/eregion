@@ -50,16 +50,17 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
-| **Haute** | **3** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) |
+| **Haute** | **2** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) ; R-B01 (ISO4, côté prudent) |
 | Moyenne | 33 | 14 | 1 (R-D01, ISO5) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
 
-**Les trois hauts ouverts** (§3) : la levée après le restore d'un incident réel, seule, sans probation ni
-porte (R-E01, #690 : LEV3 puis LEV4, avant la 1.0) ; une étiquette de service d'une règle du client jamais
-comptée devant un blocage (R-B01) ; une connexion déjà établie qui survit à un blocage dit tenu (R-B17, à
-mesurer). Le début de l'incident qui reculait à chaque isolement (R-E02) est fermé par ISO3 (#1532) : il
+**Les deux hauts ouverts** (§3) : la levée après le restore d'un incident réel, seule, sans probation ni
+porte (R-E01, #690 : LEV3 puis LEV4, avant la 1.0) ; une connexion déjà établie qui survit à un blocage dit
+tenu (R-B17, à mesurer). Une étiquette de service d'une règle du client jamais comptée devant un blocage
+(R-B01) est fermée côté prudent par ISO4 (#1533) : pour une adresse publique, toute étiquette autre que
+`VirtualNetwork` peut la couvrir ; la mesure au banc d'une allow `AzureCloud` devant un blocage reste. Le début de l'incident qui reculait à chaque isolement (R-E02) est fermé par ISO3 (#1532) : il
 s'écrit une fois dans l'état d'isolement, jamais avancé. R-D17 (un refus de Glorfindel
 réduit à des ports source toujours dit tenu) et R-D18 (un groupe de sécurité d'application, ou l'absence de
 préfixe, pris pour la preuve d'un refus) sont fermés par ISO5 (#1534) : nos refus, du repli, d'un blocage
@@ -211,7 +212,19 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   mort (`tests/unit/fake_azure.py:1154`) et le catalogue des règles client des invariants n'en tire
   aucune : I3 ne pouvait pas le voir. Confiance : code ; le contenu des étiquettes, Azure (à mesurer au
   banc). Si une allow seulement sortante est jugée moindre, le constat descend en moyenne pour ce sens.
-- **État.** Ouvert, sans issue.
+- **État.** **Fermé côté prudent par ISO4** (#1533). `_prefix_covers` compte toute étiquette autre que
+  `VirtualNetwork` (et `*`, `Internet`, déjà lues) comme pouvant couvrir une adresse publique, jamais une
+  privée : une allow du client par étiquette avant notre refus est un contournement possible, dit au
+  blocage (`bypass`, ou `exposure` si elle ne laisse passer que d'autres ports en entrée), à sa
+  vérification (`verified: false`, la règle nommée) et à la préparation (le contrôle « NSG precedence »).
+  Seuls les côtés d'une allow lisent ainsi (`_side_covers(…, tags=True)`, depuis `_shadowing_rules`) ; un
+  refus du client (`_drops_all_of`) et l'appartenance d'une règle à une carte (`_deny_applies`) restent lus
+  strictement. Le faux Azure résout `AzureCloud` en une plage qui tient l'adresse de l'attaquant et
+  `Storage` en une autre (`SERVICE_TAGS`), et la machine pose une allow par étiquette sur tous ses NSG
+  (`tag_allow`) : I3 la voit (M9573). Reste : la mesure au banc d'une allow `AzureCloud` devant un blocage
+  (Jonathan), qui ferme l'issue ; le bruit (une allow sortante vers `Storage` ou `AzureMonitor`, courante,
+  fait dire contourné tout blocage qu'elle précède) dira si la résolution par l'API des étiquettes de
+  service, hors du lot, vaut son appel.
 - **Issue proposée** — **ISO4 : une étiquette de service devant un blocage compte comme pouvant couvrir
   l'adresse ; un blocage précédé n'est plus dit vérifié.**
   - *Ce qui casse* : ci-dessus.
@@ -287,7 +300,8 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   ses membres sont la carte que la règle nomme (M9369). **Limite, hors du lot** : `_drops_all_of` (I3P), qui
   prend le refus d'un client pour preuve, lit encore son côté propre en « peut couvrir » (un côté sans
   préfixe compté comme tout le monde ; les groupes, eux, écartés par `_dropped_first`) ; Azure refuse un
-  tel côté (hypothèse), donc non joignable ; à reprendre avec ISO4.
+  tel côté (hypothèse), donc non joignable. ISO4 (#1533) n'y étend pas « peut couvrir » aux étiquettes
+  (`tags=False`, M9576) ; le côté sans préfixe reste tel, non joignable.
 
 ### R-B17 — Une connexion déjà établie survit à un blocage dit tenu (à mesurer)
 
@@ -335,7 +349,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
-| R-B01 | Nouveau. Une étiquette de service d'une allow du client n'est jamais comptée devant un blocage | `nsg.py:11` ; `blocks.py:108` ; `verify_block.py:191` ; `fake_azure.py:1154` | §3 | Ouvert ; proposé : **ISO4** | **H** (§3) |
+| R-B01 | Nouveau. Une étiquette de service d'une allow du client n'est jamais comptée devant un blocage | `nsg.py:11` ; `blocks.py:108` ; `verify_block.py:191` ; `fake_azure.py:1154` | §3 | **Fermé côté prudent par ISO4** (#1533) ; la mesure au banc reste | **H** (§3) |
 | R-B02 | Une ligne forgée peut nommer, au bon port et au bon moment, une adresse vraiment connectée | `corroboration.md` (« Ce que le rapprochement vaut ») ; modèle de menace | Le blocage corroboré part seul sur une adresse légitime | Ouvert, assumé par la conception ; #632 | M : le fait d'un compte déjà dans la VM, une seule adresse qui parle à cette VM, réversible, dit sur la carte ; `never_block` protège les adresses déclarées |
 | R-B03 | Les seuils de la preuve par les flux (2 paquets, 75 octets) ne sont mesurés que sur de vraies connexions | `corroboration.md` (« Les seuils ») | Une sonde pourrait passer pour une connexion | Ouvert, à mesurer (M1b) ; #632 | M : borné par la garde des adresses |
 | R-B04 | Les écrivains du compte des flux, par un groupe | modèle de menace | Un écrivain légitime du groupe pourrait écrire la preuve | Ouvert, planifié : #632 | M : un droit d'écriture sur le compte |
@@ -457,7 +471,7 @@ séquence figée.
 ## 6. Les autres issues proposées (moyennes)
 
 Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouveaux. Les issues des hauts
-(ISO4, ISO6, et #690 ; ISO5 et ISO3, fermées) sont au §3.
+(ISO6, et #690 ; ISO5 et ISO3 fermées, ISO4 côté prudent) sont au §3.
 
 | Issue proposée | Constats | La correction |
 |---|---|---|
@@ -486,9 +500,9 @@ Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat) :
 
 **Le critère se coche** quand aucune ligne haute n'est « ouverte » : chacune est **fermée** par une PR
 fusionnée, avec son test et son mutant (ou sa propriété), ou **acceptée** par une décision écrite de
-Jonathan, citée dans sa ligne. Au 04/12, trois hauts sont ouverts (§3) : R-E01 (#690 : LEV3 puis LEV4,
-avant la 1.0, décision du 02/12), R-B01 (ISO4), R-B17 (ISO6, à mesurer) ; R-D17 et R-D18 sont fermés par
-ISO5 (#1534), R-E02 par ISO3 (#1532). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
+Jonathan, citée dans sa ligne. Au 04/12, deux hauts sont ouverts (§3) : R-E01 (#690 : LEV3 puis LEV4,
+avant la 1.0, décision du 02/12), R-B17 (ISO6, à mesurer) ; R-D17 et R-D18 sont fermés par
+ISO5 (#1534), R-E02 par ISO3 (#1532), R-B01 côté prudent par ISO4 (#1533, la mesure au banc reste). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
 ses constats sont entrés ici (les lignes « Codex »), avec la sévérité de la relecture Opus quand elle
 diffère.
 
