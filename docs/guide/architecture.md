@@ -154,7 +154,8 @@ annatar/
 > Annatar to work. The only credential required is the Service Principal used for the Azure SDK.
 
 schemas/
-  scenario.schema.json → JSON Schema for IDE validation of scenario YAML files
+  experiment.schema.json → the scenario and fault schema, applied at the run (schema_version required, CTR4)
+  scenario.schema.json → a pointer to it, for an editor that names it
 
 infra/terraform/           → Celebrimbor: modular, namespaced, disposable test infra (VM, NSG, Log Analytics, Backup, DCR)
 ```

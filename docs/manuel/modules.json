@@ -7313,6 +7313,19 @@
    "doc": "docs/design/contrats-publics.md"
   },
   {
+   "id": "s-contrats-experience",
+   "composant": "socle",
+   "poste": "s-prouver",
+   "nom": "The experiment and catalogue contracts read: every experiment says its schema_version, and Annatar and Gothmog apply the schema at the run, refusing with the reason, never played unvalidated; never at the plan, by choice; the injectors' image carries schemas/ and its build proves it; proven in both schemas; the catalogue says its major, and each of its readers refuses another, saying it; mutants M9788–M9797 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CTR4"
+   ],
+   "issue": 1604,
+   "doc": "docs/design/contrats-publics.md"
+  },
+  {
    "id": "s-contrats-publics-code",
    "composant": "socle",
    "poste": "s-prouver",

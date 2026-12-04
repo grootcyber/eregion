@@ -933,7 +933,7 @@ glorfindel/              le produit (existe)
 annatar/                 attaque (existe) ; executors/ l'interface d'injecteur (R1), engines/ les adaptateurs Atomic (R1) et Stratus (R2a)
 gothmog/                 pannes (G0) : moteur Chaos Studio, sondes, exécuteur, signaux, rapport
 eregion_core/            inscription et périmètre (O0) ; validation des schémas d'expérience et du catalogue (E1) ; le run au format commun (C1) ; existent
-schemas/                 scenario.schema.json (existe) + experiment.schema.json + technique_catalog.schema.json (E1, existent)
+schemas/                 experiment.schema.json (E1, appliqué au run, CTR4) + technique_catalog.schema.json (E1 ; son majeur lu par chaque lecteur, CTR4) ; scenario.schema.json, un renvoi
 technique_catalog.yaml   techniques (existe) + pannes (E1)
 infra/terraform/         Celebrimbor (existe) ; pose eregion-target (O0), inscrit les cibles Chaos Studio (G0, chaos.tf)
 infra/orodruin/          Orodruin, état Terraform séparé (O1, fait) : VM, identité, sortie fermée, canal des fenêtres et canal retour (#159)

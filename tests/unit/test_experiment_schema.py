@@ -520,3 +520,18 @@ def test_the_old_scenario_schema_is_a_pointer_only():
     doc = json.loads((REPO / "schemas" / "scenario.schema.json").read_text())
     assert doc["$ref"] == "experiment.schema.json"
     assert set(doc) <= {"$schema", "title", "description", "$ref"}
+
+
+def test_the_contributing_example_is_a_scenario_the_run_plays(tmp_path):
+    """CTR4: the scenario CONTRIBUTING.md shows an author passes the schema and the parser — the run
+    refuses what the schema refuses, so an example that does not pass would teach a refusal."""
+    import yaml
+
+    from annatar.runner.parser import ScenarioParser
+    text = (REPO / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    block = text.split("## How to add a scenario", 1)[1].split("```yaml\n", 1)[1].split("```", 1)[0]
+    assert block.startswith('schema_version: "1"\n')
+    assert validate_experiment(yaml.safe_load(block)) == []
+    path = tmp_path / "example.yaml"
+    path.write_text(block, encoding="utf-8")
+    assert ScenarioParser().validate(str(path)).valid
