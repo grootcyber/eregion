@@ -18,7 +18,7 @@ import ipaddress
 
 from glorfindel.providers.azure.nsg import _rule_covers_port, _rule_name
 from glorfindel.providers.azure.nsg_addresses import (
-    _NOT_INTERNET, _prefix_open_to_internet, _side_covers, _whole_internet,
+    _NOT_INTERNET, _holds_card, _prefix_open_to_internet, _side_covers, _whole_internet,
 )
 from glorfindel.providers.azure.sdk import _enum_text
 
@@ -114,28 +114,9 @@ def _range_holds(value: str, port: int | None) -> bool:
     return (lo, hi) == (0, 65535) if port is None else lo <= port <= hi
 
 
-def _holds_address(value: str, ip: str) -> bool:
-    """A destination value holds `ip` for sure: `*`, `any`, `VirtualNetwork` (`ip` is the card's private
-    address, always in its VNet's space), or a prefix (an address) that contains it."""
-    low = (value or "").strip().lower()
-    if low in ("*", "any", "virtualnetwork"):
-        return True
-    net = _net(low)
-    if net is None:
-        return False                                  # another tag: its ranges are not read here
-    try:
-        return ipaddress.ip_address(ip) in net
-    except ValueError:
-        return False
-
-
 def _to_card(rule, ip: str) -> bool:
-    """The rule's destination holds `ip` for sure."""
-    if getattr(rule, "destination_application_security_groups", None):
-        return False                                  # a group: the card may be outside it
-    single = getattr(rule, "destination_address_prefix", None)
-    values = ([single] if single else []) + list(getattr(rule, "destination_address_prefixes", None) or [])
-    return any(_holds_address(v, ip) for v in values)
+    """The rule's destination holds `ip` for sure (`_holds_card`, shared with nsg.py since ISO4b)."""
+    return _holds_card(rule, "destination", ip)
 
 
 def _certain(rule, ip: str, port: int) -> bool:

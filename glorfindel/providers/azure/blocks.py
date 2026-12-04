@@ -9,7 +9,7 @@ from glorfindel.providers.azure.nsg import (
     _ip_scoped,
     _pair_priorities,
     _prefixes,
-    _report_block_shadowing,
+    _bypass_certain, _bypass_unsure, _report_block_shadowing,
     _rule_name,
     _scope_to_nic,
     _shadowing_rules,
@@ -108,8 +108,8 @@ class BlockMixin:
         shadowed = _shadowing_rules(existing, priority, inbound_src=[ip], inbound_dst=vm_ips,
                                     outbound_src=vm_ips, outbound_dst=[ip], port=threat_port)
         return {"nsg_key": nsg_key, "priority": priority, "ip_scoped": ip_scoped,
-                "shadowed": shadowed, "own": own, "left": left, "drop": drop, "drop_to": drop_to,
-                "bypassed": [x for x in shadowed if x.get("threat_port_open", True)]}
+                "shadowed": shadowed, "certain": _bypass_certain(shadowed), "own": own, "left": left, "drop": drop,
+                "drop_to": drop_to, "bypassed": [x for x in shadowed if x.get("threat_port_open", True)]}
 
     def _left_on_others(self, rule, t: dict, shared: bool, nsg_key: str, holders: dict,
                         pairs: list[tuple[str, str]]) -> list[dict]:
@@ -245,7 +245,7 @@ class BlockMixin:
                 if plan["bypassed"] and alt:
                     alt_plan = self._plan_block(t, ip, alt["nsg_rg"], alt["nsg_name"], True,
                                                 assigned, threat_port, pairs, holders, True)
-                    if not alt_plan["bypassed"]:
+                    if not alt_plan["certain"] and (plan["certain"] or not alt_plan["bypassed"]):  # better (ISO4b)
                         placement.update({
                             "nsg_rg": alt["nsg_rg"], "nsg_name": alt["nsg_name"],
                             "scope": "subnet", "shared_nsg": False,
@@ -278,7 +278,9 @@ class BlockMixin:
                     self._put_deny_rule(nsg_rg, nsg_name, out_name, "Outbound", priority["outbound"],
                                         src="*", dst=ip)
                     applied.append(out_name)
-                placement["shadowed_by"] = plan["shadowed"]
+                unsure = _bypass_unsure(plan["shadowed"])     # a tag's membership unknown: never « bypassed » (ISO4b)
+                placement.update({"shadowed_by": [x for x in plan["shadowed"] if x not in unsure]},
+                                 **({"maybe_shadowed_by": unsure} if unsure else {}))
                 if plan["left"]:
                     placement["left"] = plan["left"]
                 # The other pair's rules: ours, aimed at no other VM — the deny now holds.
@@ -348,7 +350,8 @@ class BlockMixin:
             if failed := [x for x in left if x.get("kind") == "drop_failed"]:
                 out["drop_failed"] = failed
             out["note"] = (out.get("note", "") + " " + _describe_left(left)).strip()
-        _report_block_shadowing(out, ip, [s for p in placements for s in p.get("shadowed_by", [])])
+        _report_block_shadowing(out, ip, [s for p in placements for k in ("shadowed_by", "maybe_shadowed_by")
+                                          for s in p.get(k, [])])
         return out
 
     def _block_ip_subnet(

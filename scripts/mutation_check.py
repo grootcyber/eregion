@@ -166,7 +166,7 @@ MUTANTS = [
      'self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dsts=ips)',
      'self._put_deny_rule(nsg_rg, nsg_name, in_name, "Inbound", priority["inbound"], src="*", dsts=ips[:1])'),
     ("M04", "outbound allows ignored by the precedence check", NSG,
-     '        elif direction == "outbound":\n            src, dst = outbound_src, outbound_dst',
+     '        elif direction == "outbound":\n            far, near, attacker, card = outbound_dst, outbound_src, "destination", "source"',
      '        elif direction == "outbound":\n            continue'),
     ("M05", "verify_release ignores a quarantine NSG still attached", VER,
      "                  for t0 in targets if t0.get(\"quarantine\")]",
@@ -6549,8 +6549,8 @@ MUTANTS += [
               "review)", VBL, '                        proven += [t0["nic_short"]] if t0 else []\n', ""),
     ("M2196", "a customer's deny of one of the NIC's addresses counted as dropping the attacker's traffic to all "
               "of them (I3P, second review)", NSG,
-     "    return all(_side_covers(rule, own, [a]) for a in ips)          # each address, not one\n",
-     "    return any(_side_covers(rule, own, [a]) for a in ips)          # each address, not one\n"),
+     "    return all(_holds_card(rule, own, a) for a in ips)          # each address, not one\n",
+     "    return any(_holds_card(rule, own, a) for a in ips)          # each address, not one\n"),
 ]
 TESTS.update({"M2189": f"{_I3P_UNKNOWN} {_I3P_OFF}", "M2190": _I3P_OFF, "M2191": _I3P_PORTS,
               "M2192": _I3P_PORTS, "M2193": _I3P_UNKNOWN, "M2194": _I3P_UNKNOWN, "M2195": _I3P_OFF,
@@ -6803,7 +6803,7 @@ MUTANTS += [
      "                        if nic_half:\n",
      "                        if False:\n"),
     ("M2233", "a block's half pair read bypassed by an allow that leaves the threat out: a false card (L1C)", "glorfindel/providers/azure/block_pair.py",
-     "        return found if self._threat_open(found) else []\n",
+     "        return found if _bypass_certain(found) else []    # a tag's, membership unknown: not said bypassed (ISO4b)\n",
      "        return found\n"),
     ("M2234", "an isolation's pair half gone: what is left of it, bypassed, never read — the bypass unsaid (L1C)", VER,
      "                    half += self._half_shadowed(vm_name, t, rules)\n",

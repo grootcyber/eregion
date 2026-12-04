@@ -4,7 +4,8 @@ and the perimeter too (split out of unblock.py, I4B: moved without change).
 from __future__ import annotations
 
 from glorfindel.providers.azure.block_pair import BlockPairMixin
-from glorfindel.providers.azure.nsg import _block_bypassed, _describe_shadowing, _threat_open
+from glorfindel.providers.azure.nsg import (_block_bypassed, _bypass_certain, _bypass_unsure, _describe_shadowing,
+                                            _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
@@ -60,7 +61,7 @@ class VerifyBlockMixin(BlockPairMixin):
                 if current is not None and nic and nic not in current:
                     continue                         # no longer one of the VM's NICs
                 groups.setdefault(nic or tuple(p.get("ips") or []), []).append(p)
-            missing, unread, bypass, exposure, unknown = [], [], [], [], []
+            missing, unread, bypass, exposure, unknown, maybe = [], [], [], [], [], []
             held_missing: list[str] = []
             cache: dict = {}
             # A perimeter block (RB1) — in the same entry, or another VM's on the subnet: a
@@ -189,8 +190,11 @@ class VerifyBlockMixin(BlockPairMixin):
                         cache, p["nsg_rg"], p["nsg_name"], p["rule"],
                         inbound_src=[ip], inbound_dst=ips_of[id(p)] or None,
                         outbound_src=ips_of[id(p)] or None, outbound_dst=[ip], port=port)
-                    if found is None:
+                    if found is None or self._threat_open(found) and not _bypass_certain(found):
+                        # An allow by tag on the threat port, its membership unknown (ISO4b): never `True`, nor
+                        # « bypassed » — the precedence unknown, the rule named.
                         nic_unknown.append(f'{p["nsg_rg"]}/{p["nsg_name"]}')
+                        maybe += [f for f in _bypass_unsure(found or []) if f not in maybe]
                     elif self._threat_open(found):
                         nic_bypass += [f for f in found if f not in nic_bypass]
                     else:
@@ -258,7 +262,14 @@ class VerifyBlockMixin(BlockPairMixin):
                 return {"verified": None, "method": "nsg_check", "unreadable_rules": unread, **pair,
                         "error": "blocage non vérifiable : règles illisibles (" + ", ".join(unread) + ")"}
             if unknown:
-                return {**self._precedence_unknown(unknown, nics_covered=len(groups)), **pair}
+                said_unknown = self._precedence_unknown(unknown, nics_covered=len(groups), maybe=maybe)
+                if held_missing:
+                    # Its perimeter pair gone beside it (ISO4b): said gone, as the bypass says it — under the
+                    # unknown alone the pair went unsaid, never put back (L1, the machine).
+                    return {**said_unknown, "verified": False, "held_missing": held_missing, **said,
+                            **self._rules_seen(cache, entry),
+                            "error": f"rules missing: {', '.join(held_missing)} ; {said_unknown['error']}"}
+                return {**said_unknown, **pair}
             if nics_unread:
                 return {"verified": None, "method": "nsg_check", **pair,
                         "error": f"blocage non vérifiable : cartes illisibles ({nics_unread})"}

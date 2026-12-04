@@ -132,7 +132,7 @@ MUTANTS = [
      "        return True\n"),
     ("M9598", "a deny to an application group read as aimed at the card: everyone's deny of SSH to the db tier, "
      "the card in none, read closed — the rule not needed, a narrow allow after it cut by the floor (LEV4 r4)",
-     PORTS, "        return False                                  # a group: the card may be outside it\n",
+     ADDR, "        return False                                  # a group: the card may be outside it\n",
      "        return True\n"),
     ("M9599", "a deny's source ports never read: a deny from 1024-65535 only read as closing the port, the "
      "internet's other source ports reach it, the rule not needed (LEV4 r4)", PORTS,
@@ -140,7 +140,7 @@ MUTANTS = [
      "        pass\n"),
     ("M9600", "the VirtualNetwork tag read as not holding the card's private address: a deny of SSH from all to it "
      "read open, a rule more; the office's allow to it passed by the floor, the lift held behind the SSH open "
-     "to all (LEV4 r5)", PORTS,
+     "to all (LEV4 r5)", ADDR,
      '    if low in ("*", "any", "virtualnetwork"):\n', '    if low in ("*", "any"):\n'),
     ("M9601", "a lift held behind an allow the floor can't read for certain says « a wide allow comes before a "
      "narrow one » — the wide one comes after (LEV4 r5)", PORTS,

@@ -6,7 +6,7 @@ Pure functions over the SDK's rule objects (read by attribute): nothing calls Az
 from __future__ import annotations
 
 from glorfindel.providers.azure.nsg_addresses import (
-    _names_every, _names_the_address, _prefixes, _side_covers, _side_is_any, _takes_in,
+    _attacker_reach, _holds_card, _names_every, _names_the_address, _prefixes, _side_covers, _side_is_any, _takes_in,
 )
 from glorfindel.providers.azure.sdk import _enum_text
 
@@ -46,8 +46,11 @@ def _shadowing_rules(
     presence-only verification said verified=True.
 
     For each direction, a rule shadows the deny when its source AND destination cover the deny's
-    source and destination (None = any) — a service tag, an attacker's public address it may hold
-    (`_prefix_covers`, ISO4).
+    source and destination (None = any). The attacker's side only (the source inbound, the
+    destination outbound) reads a service tag as possibly holding a public address (ISO4): such a
+    finding says `precedence_unknown` — the tag's membership is unknown, never a certain bypass,
+    and `VirtualNetwork` toward a public address the known address spaces don't rule out neither
+    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4.
 
     `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every shadowing
     allow is still reported, but `threat_port_open` says whether it lets the THREAT through (an
@@ -73,18 +76,20 @@ def _shadowing_rules(
         if _enum_text(getattr(r, "access", "")) != "allow":
             continue
         if direction == "inbound":
-            src, dst = inbound_src, inbound_dst
+            far, near, attacker, card = inbound_src, inbound_dst, "source", "destination"
         elif direction == "outbound":
-            src, dst = outbound_src, outbound_dst
+            far, near, attacker, card = outbound_dst, outbound_src, "destination", "source"
         else:
             continue
-        if _side_covers(r, "source", src, tags=True) and _side_covers(r, "destination", dst, tags=True):
+        reach = _attacker_reach(r, attacker, far)
+        if reach and _side_covers(r, card, near):
             found.append({
                 "rule": name, "priority": prio, "direction": _enum_text(getattr(r, "direction", "")),
                 "ports": getattr(r, "destination_port_range", None)
                 or ",".join(getattr(r, "destination_port_ranges", None) or []) or "*",
                 "threat_port_open": (
                     port is None or direction == "outbound" or _rule_covers_port(r, port)),
+                **({"precedence_unknown": True} if reach == "maybe" else {}),
             })
     return found
 
@@ -114,7 +119,8 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
     the attacker's address named on its side by `*`, `any` or a prefix that holds it, never a
     service tag (`VirtualNetwork` is approximated by « private »: 203.0.113.7 is private for
     Python, outside the VNet for Azure) nor no prefix at all; each of the NIC's addresses
-    (any, `ips` None) on the other side."""
+    (any, `ips` None) on the other side, proven the same way (`_holds_card`): never by `Internet`,
+    a tag or a group — a card in a public range is the VNet's (ISO4b)."""
     if (_enum_text(getattr(rule, "access", "")) != "deny"
             or _enum_text(getattr(rule, "direction", "")) != direction
             or _enum_text(getattr(rule, "protocol", "*")) not in ("*", "any", "")
@@ -125,7 +131,7 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
         return False
     if not ips:
         return _side_is_any(rule, own)
-    return all(_side_covers(rule, own, [a]) for a in ips)          # each address, not one
+    return all(_holds_card(rule, own, a) for a in ips)          # each address, not one
 
 
 def _every_source_port(rule) -> bool:
@@ -136,11 +142,19 @@ def _every_source_port(rule) -> bool:
 
 def _report_block_shadowing(out: dict, ip: str, shadowed: list[dict]) -> None:
     """Add a block's precedence findings to its outcome: `bypass` when an allow lets
-    the threat through, `exposure` when other ports only stay reachable."""
+    the threat through, `precedence_unknown` (the rules named) when it may — a tag's
+    membership unknown (ISO4b) —, `exposure` when other ports only stay reachable."""
+    if not shadowed:
+        return
+    unsure = _bypass_unsure(shadowed)
+    if unsure:
+        out["precedence_unknown"] = [x["rule"] for x in unsure]
+        out["precedence"] = _unsure_words(ip, unsure)
+    shadowed = [x for x in shadowed if x not in unsure]
     if not shadowed:
         return
     out["shadowed_by"] = shadowed
-    bypass = [x for x in shadowed if x.get("threat_port_open", True)]
+    bypass = _bypass_certain(shadowed)
     exposure = [x for x in shadowed if not x.get("threat_port_open", True)]
     if bypass:
         out["bypass"] = (f"Blocage de {ip} contourné : " + _describe_shadowing(bypass)
@@ -370,9 +384,30 @@ def _threat_open(shadowed: list[dict]) -> bool:
     return any(x.get("threat_port_open", True) for x in shadowed)
 
 
+def _bypass_certain(shadowed: list[dict]) -> list[dict]:
+    """The findings that let the threat through for sure: not a tag's unknown membership (ISO4b)."""
+    return [x for x in shadowed if x.get("threat_port_open", True) and not x.get("precedence_unknown")]
+
+
+def _bypass_unsure(shadowed: list[dict]) -> list[dict]:
+    """The findings that may let the threat through: an allow by tag on its port, the tag unresolved (ISO4b)."""
+    return [x for x in shadowed if x.get("threat_port_open", True) and x.get("precedence_unknown")]
+
+
+def _unsure_words(ip: str, unsure: list[dict]) -> str:
+    return (f"préséance non vérifiable : {_describe_shadowing(unsure)} passe avant le deny de Glorfindel et peut "
+            f"laisser passer {ip} (étiquette dont l'appartenance n'est pas lue)")
+
+
 def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
-    """A block's check read bypassed: an allow before its deny lets the threat through."""
-    bypass = [x for x in shadowed if x.get("threat_port_open", True)]
+    """A block's check read bypassed: an allow before its deny lets the threat through. Only allows that may
+    (a tag, its membership unknown): its precedence unknown, the rules named — never `False` (ISO4b)."""
+    bypass = _bypass_certain(shadowed)
+    if not bypass:
+        unsure = _bypass_unsure(shadowed)
+        return {"verified": None, "method": "nsg_check", "precedence_unknown": [x["rule"] for x in unsure],
+                "maybe_shadowed_by": unsure, "error": _unsure_words(ip, unsure)}
+    shadowed = [x for x in shadowed if x not in _bypass_unsure(shadowed)]
     return {
         "verified": False, "method": "nsg_check", "shadowed_by": shadowed,
         "error": f"blocage de {ip} contourné : " + _describe_shadowing(bypass)

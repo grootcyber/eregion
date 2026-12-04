@@ -6,7 +6,8 @@ from __future__ import annotations
 import hashlib
 
 from glorfindel.providers.azure.gone_by_nsg import altered_sides, note_gone as _note_gone, with_rules_gone
-from glorfindel.providers.azure.nsg import _deny_blocks, _deny_slot, _rule_name, _rule_signature, _shadowing_rules
+from glorfindel.providers.azure.nsg import (_bypass_certain, _deny_blocks, _deny_slot, _rule_name, _rule_signature,
+                                            _shadowing_rules)
 
 
 class BlockPairMixin:
@@ -44,7 +45,7 @@ class BlockPairMixin:
                 prio[direction] = slot
         found = [{**f, "nsg": f'{p["nsg_rg"]}/{p["nsg_name"]}'} for f in _shadowing_rules(
             rules, prio, inbound_src=[ip], inbound_dst=ips, outbound_src=ips, outbound_dst=[ip], port=port)] if prio else []
-        return found if self._threat_open(found) else []
+        return found if _bypass_certain(found) else []    # a tag's, membership unknown: not said bypassed (ISO4b)
 
 
     @staticmethod

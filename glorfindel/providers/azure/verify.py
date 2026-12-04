@@ -234,13 +234,16 @@ class VerifyMixin:
         return shadowed, unknown
 
     @staticmethod
-    def _precedence_unknown(unknown: list[str], **extra) -> dict:
-        """Rules present but their precedence unreadable: no claim either way."""
+    def _precedence_unknown(unknown: list[str], maybe=(), **extra) -> dict:
+        """Rules present but their precedence unreadable — or an allow by tag before them on the threat port,
+        its membership unknown (`maybe`, named, ISO4b): no claim either way."""
         return {
             "verified": None, "method": "nsg_check", "precedence_unknown": unknown, **extra,
-            "error": "préséance non vérifiable (règles illisibles sur "
-                     + ", ".join(unknown) + ") : les règles sont posées, rien ne garantit "
-                     "qu'aucune allow ne passe avant",
+            **({"maybe_shadowed_by": list(maybe)} if maybe else {}),
+            "error": ("préséance non vérifiable (" + (f"{_describe_shadowing(list(maybe))} peut passer avant, "
+                      "étiquette dont l'appartenance n'est pas lue, " if maybe else "règles illisibles ")
+                      + "sur " + ", ".join(unknown) + ") : les règles sont posées, rien ne garantit "
+                      "qu'aucune allow ne passe avant"),
         }
 
     def verify_release(self, resource_id: str) -> dict:

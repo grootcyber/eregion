@@ -144,7 +144,7 @@ from glorfindel.actions import AzureConnector, _load_isolation_state
 from .fake_azure import (
     ATTACKER, ATTACKER_WAYS, AZURE_DNS, AZURE_IMDS, INTERNET, LATERAL, SUB, Crash, FakeAzure, _group_id, _rule_record,
     asgs_of,
-    key, nic_id, open_flows, vm_id,
+    key, known_spaces, nic_id, open_flows, vm_id,
 )
 from .invariant_hold import GONE, INTACT, UNKNOWN, block_nics, block_rules, isolation_hold
 
@@ -1747,10 +1747,19 @@ class IsolationMachine(RuleBasedStateMachine):
             # isolation ends the release it supersedes (I9); the hold it noted too (`_held_by`, RSM2b).
             self.unblocking.discard(vm)
             self._episode_over(vm)                  # and the acknowledged episode (L1E)
-        if out and out.get("status") == "blocked" and not out.get("bypass"):
+        if out and out.get("status") == "blocked" and not out.get("bypass") and not out.get("precedence_unknown"):
             assert not self._attacker_flows(vm, port), f"I3: block said blocked, {ATTACKER} reaches {vm}"
             check, _ = self._run(None, lambda: self.connector.verify_block_ip(ATTACKER, rid))
             assert check and check.get("verified") is True, f"I3: fresh block on {vm} not verified: {check}"
+        elif out and out.get("status") == "blocked" and out.get("precedence_unknown"):
+            # An allow by tag before it, the tag's membership unknown (ISO4b): its precedence said unknown, the
+            # rule named — the check never says it verified either, but where every NIC of the VM sits in our
+            # quarantine, intact (the fake's rules, A0): cut off by it, whatever the tag holds.
+            check, _ = self._run(None, lambda: self.connector.verify_block_ip(ATTACKER, rid))
+            sealed = all(n["nsg"] and actions._is_quarantine_nsg(n["nsg"]) and self._quarantine_intact(key(n["nsg"]))
+                         for n in self._nics(vm))
+            assert check and (check.get("verified") is not True or sealed and not self._attacker_flows(vm, port)), (
+                f"I3: block unsure, its check verified: {check}")
         if vm in flows:
             # I5 (I4D): nor does a block open the VM it blocks, bypassed or not (_isolate).
             assert self._open(vm) - flows[vm] <= flows[("own", vm)] - flows[vm], (
@@ -1844,9 +1853,11 @@ class IsolationMachine(RuleBasedStateMachine):
             reached = ({f[0] for f in self._attacker_flows(vm, None)
                         if f[0] not in off and not (f[0].lower() in bare_nics and f[2] in exempt)}
                        | {f[0] for f in self._attacker_flows(vm, entry.get("threat_port")) if f[0] in off}) - said
-            assert not reached, f"I3: perimeter block said blocked, {ATTACKER} reaches {vm} ({sorted(reached)})"
+            # Its precedence said unknown (ISO4b), the rule by tag named: no claim the attacker is cut off.
+            unsure = bool(out.get("precedence_unknown"))
+            assert unsure or not reached, f"I3: perimeter block said blocked, {ATTACKER} reaches {vm} ({sorted(reached)})"
             # Its subnet's other VMs: their NICs behind it — in the ways its pair still holds.
-            for mate in self._subnet_mates(vm):
+            for mate in self._subnet_mates(vm) if not unsure else []:
                 if mate == vm:
                     continue
                 behind = {n["id"].rsplit("/", 1)[-1] for n in self._nics(mate) if key(n["subnet"]) == home}
@@ -2427,7 +2438,7 @@ class IsolationMachine(RuleBasedStateMachine):
                 f"{sorted(reached)}")
             if _said(reason, _OPEN):
                 said = named(_said(reason, _OPEN))
-                cut = [n for n in (said or nics) if self._perimeter_cuts(vm, n)
+                cut = [n for n in (said or nics) if self._perimeter_cuts(vm, n, entry.get("threat_port"))
                        and (any(w in reason for w in _REWRITTEN) or key(self._subnet_nsg_of(vm, n) or "") not in written)]
                 assert not cut if said else len(cut) < len(nics), (
                     f"I3: the reassertion said {ATTACKER} no longer blocked on {vm} ({said}); "
@@ -2438,7 +2449,7 @@ class IsolationMachine(RuleBasedStateMachine):
                 # this pass wrote that perimeter for (the card said before the write, as above).
                 m = re.search(r"(?:ne couvre pas|does not cover) (.+?) (?:de|of) ", reason)
                 said = [n for n in nics if m and n in [x.strip() for x in m.group(1).split(",")]]
-                cut = [n for n in said if self._perimeter_cuts(vm, n)
+                cut = [n for n in said if self._perimeter_cuts(vm, n, entry.get("threat_port"))
                        and key(self._subnet_nsg_of(vm, n) or "") not in written]
                 assert not cut, (
                     f"I3: the reassertion said {ATTACKER} reaches {cut} of {vm}, off its perimeter; "
@@ -2448,41 +2459,54 @@ class IsolationMachine(RuleBasedStateMachine):
         n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
         return self.fake.subnets[key(n["subnet"])]["nsg"]
 
-    def _perimeter_cuts(self, vm: str, nic: str) -> bool:
+    def _perimeter_cuts(self, vm: str, nic: str, port: int | None = None) -> bool:
         """Our perimeter block, intact on this NIC's subnet, cuts the attacker off it alone —
         what nothing else of ours does. Not when a customer's allow by service tag precedes it on that NSG
         (`_tag_before_perimeter`, ISO4): the code can't resolve a tag and says « may be passed », the side of
         prudence — true or not of the attacker's address on the fake, a card « no longer blocked » or « the
-        IP reaches them » is then no lie. The other side (said held, the attacker through) stays strict."""
+        IP reaches them » is then no lie. The other side (said held, the attacker through) stays strict.
+        `port`: the operation's (the block's threat port), None every port."""
         return bool(self._behind_our_perimeter(vm, nic) and not self._perimeter_only(vm, nic)
-                    and self._perimeter_only(vm, nic, keep=False) and not self._tag_before_perimeter(vm, nic))
+                    and self._perimeter_only(vm, nic, keep=False)
+                    and not self._tag_before_perimeter(vm, nic, port))
 
-    def _tag_before_perimeter(self, vm: str, nic: str) -> bool:
-        """A customer's allow naming a service tag (not `VirtualNetwork`, `Internet`, `*`) on the attacker's
-        side, in the direction of one of our perimeter denies and before it, on the NIC's subnet NSG — a fact
-        of the fake's rules (A0), never a mark of the code."""
+    def _tag_before_perimeter(self, vm: str, nic: str, port: int | None = None) -> bool:
+        """A customer's allow before one of our perimeter denies, on the NIC's subnet NSG, in its direction, where
+        only the tag's membership is unknown (ISO4b) — facts of the fake's rules, the NIC and the operation's port
+        (A0), never a mark of the code:
+        - the attacker's side names a service tag — not `VirtualNetwork` (the VNets' spaces are read), `Internet`,
+          `*`, an address, nor a platform tag (Azure's load balancer, DNS, IMDS: never an attacker);
+        - the card's side holds one of the NIC's addresses (a prefix covering it, `*`, a group the NIC carries);
+        - the operation's port is among the allow's (`port` None: every port)."""
         import ipaddress
+        from .fake_azure import _port, _side, groups_of
         bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
         g = self._subnet_nsg_of(vm, nic)
         rules = self.fake.nsgs.get(key(g), {}).get("rules", {}) if g else {}
+        n = next(x for x in self._nics(vm) if x["id"].rsplit("/", 1)[-1] == nic)
+        groups = groups_of({"nics": self.fake.nics}, n["subnet"])
 
         def tag(p) -> bool:
             p = str(p or "").strip().lower()
-            if p in ("", "*", "any", "internet", "virtualnetwork"):
+            if p in ("", "*", "any", "internet", "virtualnetwork") or p.startswith(("azureloadbalancer", "azureplatform")):
                 return False
             try:
                 ipaddress.ip_network(p, strict=False)
                 return False
             except ValueError:
                 return True
-        for name, direction, side in ((bare, "inbound", "source"), (f"{bare}-out", "outbound", "destination")):
+
+        def unsure(r: dict, direction: str, side: str, card: str, deny: dict) -> bool:
+            return (r["access"].lower() == "allow" and r["direction"].lower() == direction
+                    and r["priority"] < deny["priority"]
+                    and any(tag(p) for p in [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])])
+                    and any(_side(r, card, ip, groups.get(ip, ())) for ip in n["ips"])
+                    and (port is None or _port(r, port)))
+        for name, direction, side, card in ((bare, "inbound", "source", "destination"),
+                                            (f"{bare}-out", "outbound", "destination", "source")):
             deny = rules.get(name)
-            if deny is None:
-                continue
-            if any(not n.startswith("glorfindel-") and r["access"].lower() == "allow"
-                   and r["direction"].lower() == direction and r["priority"] < deny["priority"]
-                   and any(tag(p) for p in [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])])
-                   for n, r in rules.items()):
+            if deny is not None and any(not m.startswith("glorfindel-") and unsure(r, direction, side, card, deny)
+                                        for m, r in rules.items()):
                 return True
         return False
 
@@ -5137,6 +5161,8 @@ def invariant_env(monkeypatch) -> None:
         _CURRENT.chaos.saved.append((Path(path).parent, key(str(rid))))
         _CURRENT.chaos("state.write", "after", True)
 
+    # The VNets' address spaces read, as by the watch's discovery (ISO4b): `VirtualNetwork` held to them.
+    known_spaces()
     monkeypatch.setattr(actions, "_atomic_write_text", chaotic_write)
     # The mode of each VM when the pass drew one (L1Qs), by its resource id — the readiness
     # holds a VM by its id (`effective_mode`); the orphan sweep reads a name's: two VMs of
