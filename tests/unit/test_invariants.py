@@ -1864,8 +1864,12 @@ class IsolationMachine(RuleBasedStateMachine):
             # Excused only behind a customer's allow by tag before our pair on the NIC's subnet NSG, the tag's
             # membership unknown (ISO4b): the fake's rules say where (`_tag_before_perimeter`, A0), never the code's
             # « precedence unknown » — on its word, a block that said every allow unsure was never judged. Reached
-            # through it, the block says its precedence unknown.
-            maybe = {n for n in reached if n not in off and self._tag_before_perimeter(vm, n)}
+            # through it, the block says its precedence unknown. A NIC on another subnet the pair's NSG governs all the
+            # same (one NSG on two subnets, RSM3b) sits behind the pair too: excused on the same terms, on the port its
+            # reach is judged on — left out, a block that said so was judged a lie (ISO4b's CI, round 3).
+            pair_nsg = key(self.fake.subnets[home]["nsg"] or "")
+            maybe = {n for n in reached if self._tag_before_perimeter(vm, n, None if n not in off else entry.get(
+                "threat_port")) and (n not in off or (pair_nsg and key(self._subnet_nsg_of(vm, n) or "") == pair_nsg))}
             assert not reached - maybe, (
                 f"I3: perimeter block said blocked, {ATTACKER} reaches {vm} ({sorted(reached - maybe)})")
             assert not maybe or out.get("precedence_unknown"), (

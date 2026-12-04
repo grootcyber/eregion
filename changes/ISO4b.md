@@ -27,7 +27,7 @@
   done.
   - Tests: `tests/unit/test_service_tags.py`, `tests/unit/test_invariants.py` (the VNets' spaces known; the I3
     exemption restricted to the operation's port and the NIC's side, and drawn from the in-memory Azure's
-    rules, never from the code's « precedence unknown »), `tests/unit/test_invariant_regressions.py` (two
-    sequences the machine found), `tests/unit/test_console_blocks.py` (the promotion, the tile, the list),
+    rules, never from the code's « precedence unknown »; a NIC on another subnet behind the same NSG excused on
+    the same terms), `tests/unit/test_invariant_regressions.py` (three sequences the machine found), `tests/unit/test_console_blocks.py` (the promotion, the tile, the list),
     `tests/unit/fake_azure.py` (a covering and a disjoint regional tag); mutants M8923–M8925, M8937–M8940,
     M9602–M9608.

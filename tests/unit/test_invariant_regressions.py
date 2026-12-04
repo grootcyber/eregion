@@ -10872,3 +10872,16 @@ def test_iso4b_a_block_of_unknown_precedence_on_a_vm_in_quarantine_is_verified(m
     _run(monkeypatch, _tagged(quarantine=True, subnet_nsg=[]),
          ("isolate", WEB1, WEB1, None),
          ("block", WEB1, WEB1, None, 22))
+
+
+def test_iso4b_a_nic_on_another_subnet_behind_the_same_nsg_is_excused_on_the_same_terms(monkeypatch):
+    """ISO4b's CI (round 3, the job « every component alone »): Db--01 with a NIC on the app subnet and one on the data
+    subnet, one NSG on both (`data_shared`, RSM3b), the customer's allow of `AzureCloud` inbound at 105 on it; blocked
+    for itself, then on its subnet. Its perimeter pair lies on that NSG, which governs db-nic-1 as well: the attacker
+    reaches both NICs past the allow by tag, and the block says its precedence unknown — true. The oracle excused only
+    the NICs on the perimeter's subnet (`_tag_before_perimeter`), db-nic-1, on the other, judged « said blocked, the
+    attacker reaches it »: round 1's global exemption hid it, and on main the block said it bypassed for sure (I3
+    skipped). Excused now on the same terms when the pair's NSG is its subnet's; the rule then goes on."""
+    bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+    _run(monkeypatch, {**_tagged(subnet_nsg=[], data_subnet=[]), "data_shared": True},
+         ("a_way_narrowed_then_turned", DB, DB, 22, False, (key(_SUBNET), bare), "whole", "non_disruptive"))
