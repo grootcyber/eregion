@@ -123,16 +123,32 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   en test.
 - **État.** **Fermé par ISO3** (#1532, PR #1569) : l'état d'isolement porte `incident_started_at`
   (`glorfindel/response/incident.py`), fusionné par son seul écrivain (`_save_isolation_state`) à chaque
-  écriture — le plus tôt de la première isolation et de la première détection de la carte en attente
+  écriture — le plus tôt de la première isolation et de la première détection des cartes en attente
   (celle qu'on approuve l'est encore pendant son action) ; une ré-isolation, partielle comprise, ne
-  l'avance jamais, une détection plus ancienne ne peut que le reculer. `incident_start`, `proposed_moment`,
-  `moment_warning`, `points_before` (« pendant l'incident ») et la garde de `recovery_watch` le lisent ; un
-  état écrit avant ISO3 garde la règle d'avant et le dit. Il part avec l'état (levée complète, balayage,
-  `reset`) : l'incident suivant repart d'un nouveau début. Reste : une carte acquittée avant une isolation
-  manuelle faite plus tard ne compte pas. Tests : `tests/unit/test_incident_start.py` (un test par chemin :
-  carte approuvée plus tard, ré-isolation, isolement partiel puis complet, AWS ; et une machine
-  Hypothesis dont l'oracle est le journal du test) ; mutants M9520–M9527 (M9520 réécrit le début à chaque
-  isolement).
+  l'avance jamais, une détection plus ancienne ne peut que le reculer. Une seule borne pour tous les
+  lecteurs (`restore_plan.incident_bound`, second tour) : le plus tôt du début noté, de l'isolation, de
+  chaque carte en attente de la VM et de la carte ouverte ; `proposed_moment`, `moment_warning`,
+  `points_before`, `exercise_moment`, la garde de `recovery_watch` et la fenêtre d'exercice de la levée la
+  lisent. Un début qui ne se date pas (une carte indatable à l'isolation, un état illisible mis de côté, une
+  valeur présente mais illisible) s'écrit `"unknown"` jusqu'à la levée complète : rien n'est proposé, la
+  garde refuse ; seule l'absence du champ est un état d'avant ISO3, qui garde la règle d'avant et le dit.
+  Il part avec l'état (levée complète, balayage, `reset`) : l'incident suivant repart d'un nouveau début.
+  Tests : `tests/unit/test_incident_start.py` (un test par chemin, et une machine Hypothesis dont l'oracle
+  est le journal du test, bornée dans les deux sens) et `tests/unit/test_incident_bound.py` ; mutants
+  M9520–M9539 (M9520 réécrit le début à chaque isolement).
+- **Limites connues** (chacune hors d'ISO3) :
+  - une carte acquittée ou résolue avant une isolation manuelle faite plus tard ne compte pas ;
+  - une carte périmée restée en attente fixe le début jusqu'à la levée complète et peut dater l'incident
+    suivant de la VM : le sens strict (un point plus ancien demandé), au prix de la vivacité ; c'était déjà
+    la règle des cartes en attente avant ISO3 ;
+  - la migration des anciens noms de fichiers d'état ne fusionne pas les débuts de deux fichiers ;
+  - la levée par la CLI (`release_needed`) vérifie puis efface l'état sans le verrou de l'isolation : c'est
+    antérieur à ISO3, un lot à part ;
+  - une carte arrivée entre la garde de la reprise et le geste de levée n'est pas revue par ce geste ;
+  - un isolement autonome sans carte est daté à l'isolation ;
+  - une carte plus ancienne reçue après l'isolation puis acquittée ne recule pas le début noté : la
+    première détection d'une carte est l'heure de son écriture, donc jamais avant une isolation déjà
+    faite ; seule une date écrite à la main l'est, et elle ne compte que tant que la carte est en attente.
 - **Issue proposée** — **ISO3 : le début de l'incident ne recule jamais ; un isolement plus tardif ne fait
   plus passer un point de restauration postérieur à la détection.**
   - *Ce qui casse* : ci-dessus.
@@ -351,7 +367,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
 | R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py` ; `agent.py:1502` ; `levee-probation.md` ; #690 | §3 | Ouvert : #690, LEV3 (la règle de levée) puis LEV4 (la probation), avant la 1.0 (décision du 02/12) | **H** (§3) |
-| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, M9520–M9527 | **H** (§3) |
+| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, `test_incident_bound.py`, M9520–M9539 ; limites connues au §3 | **H** (§3) |
 | R-E03 | Nouveau. `recovery_complete` n'est lié à aucune isolation précise | `recovery_watch.py:194` ; `glorfindel/cli.py:257` | Un signal ancien rejoué, ou une isolation neuve entre l'émission et le traitement, fait lever l'isolation d'un autre incident | Ouvert ; proposé : **ISO8** | M : un rejeu humain ou une course étroite (`_emit` relit l'état sous verrou) ; Codex le classe haut (H8), la relecture Opus le garde moyen |
 | R-E04 | L'origine de l'`operationId` d'un refus de la plateforme n'est pas mesurée | modèle de menace (REC1b) | Si trois conditions se rencontrent, la neutralisation est lue vraie à tort | Ouvert, à mesurer | M (haute si l'hypothèse tombe) |
 | R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
