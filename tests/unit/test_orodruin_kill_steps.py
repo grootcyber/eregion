@@ -154,6 +154,21 @@ def test_the_ranks_refused_are_labelled_by_the_subscription_listed(kill_script):
     assert "(rank 1 of the VM's subscription's listing)" in revoke and "contract" not in revoke
 
 
+@pytest.mark.parametrize("subscription, vm_sub, on", [
+    (CONTRACT, CONTRACT, "the contract's subscription"),
+    ("", ELSEWHERE, "the VM's subscription"),
+    (CONTRACT, ELSEWHERE, "the contract's subscription and the VM's subscription"),
+])
+def test_nothing_left_is_said_on_the_subscriptions_listed(kill_script, subscription, vm_sub, on):
+    """KIL3 r2, limit 5: « nothing left » names the subscriptions really listed — the VM's alone when the
+    contract gives none, never « the contract's »."""
+    az = FakeAz()
+    az.assignments = {CONTRACT: [], ELSEWHERE: []}
+    failures, _, said = _kill(kill_script, az, subscription=subscription, vm_id=VM.replace(CONTRACT, vm_sub))
+    assert not [f for f in failures if f.startswith("revoke")]
+    assert f"no role assignment left for this identity on {on}" in said
+
+
 def test_many_ranks_refused_keep_the_line_short():
     said = kill_bounds.refused_ids([("a listing", list(range(1, 1001)))])
     assert said.startswith("1000 role assignment(s) listed by an id that is not one (rank 1, 2, 3, 4, 5, 6, 7, "
@@ -612,3 +627,16 @@ def test_the_drills_lines_never_name_the_subscription(kill_script, monkeypatch, 
     code, out = _main(kill_script, monkeypatch, capsys, az=FakeAz(), drill=drill)
     assert "drill: scheduled start of /subscriptions/<subscription> disabled" in out.out
     assert CONTRACT not in out.out + out.err
+
+
+# ── 8. The help through a pipe: an exit before Lines is closed keeps its buffer (M9696) ──
+
+def test_the_help_reaches_a_pipe_when_the_principal_or_the_vm_is_empty(tmp_path):
+    """KIL3 r2, constat 1: `make orodruin-kill` with an unreadable Terraform state gives an empty principal
+    or VM — the help, then exit 2, even with stdout a pipe (`| tee`, `> log`, ssh without a tty): os._exit,
+    which drops what is buffered, only once Lines was closed and not drained."""
+    import subprocess
+    done = subprocess.run([sys.executable, str(KILL), "", ""], cwd=KILL.parents[2], capture_output=True,
+                          text=True, timeout=60, env={**os.environ, "HOME": str(tmp_path)})
+    assert done.returncode == 2
+    assert "orodruin-kill (O1, M-1): stop what Orodruin does" in done.stdout

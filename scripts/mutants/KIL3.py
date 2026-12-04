@@ -18,6 +18,9 @@ revocation refused) never said, the kill claiming more than it did; M9678 a Fail
 said as the overrun alone — which experiments are not cut, which windows still open, lost; M9679 a line of
 stderr that waits for stdout without bound — a full pipe holds « !! kill INCOMPLETE »; M9680 a ^C that
 stops an `az` not marked — « the running az and its group stopped » never said, or said when none ran.
+
+After its review (r2): M9696 an exit by os._exit before Lines is closed — the help of an empty principal or
+VM dropped from a pipe, exit 2 said by nothing.
 Measured by tests/unit/test_orodruin_kill_steps.py."""
 KILL = "infra/orodruin/kill.py"
 BOUNDS = "infra/orodruin/kill_bounds.py"
@@ -83,6 +86,10 @@ MUTANTS = [
      BOUNDS,
      "            e.az_stopped = True     # KIL3: the kill says « the running az stopped » only when one ran\n",
      "            pass\n"),
+    ("M9696", "orodruin-kill exits by os._exit before its Lines is closed: the help dropped from a pipe (KIL3)",
+     KILL,
+     "    if _lines.closed and not _lines.drained:\n",
+     "    if not _lines.drained:\n"),
 ]
 TESTS = {
     "M9609": f"{_T} -k past_its_budget_fails",
@@ -99,4 +106,5 @@ TESTS = {
     "M9678": f"{_T} -k overrun",
     "M9679": f"{_T} -k full_stdout",
     "M9680": f"{_T} -k marks_it_stopped",
+    "M9696": f"{_T} -k help_reaches",
 }

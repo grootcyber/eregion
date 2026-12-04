@@ -461,7 +461,7 @@ class Lines:
         self._stuck = {"out": False, "err": False}
         self._seq, self._closing = 0, False
         self.dropped = 0
-        self.drained = False
+        self.drained = self.closed = False    # closed: close() ran (KIL3 r2)
         self._threads = [threading.Thread(target=self._run, args=(s,), name=f"kill-{s}", daemon=True)
                          for s in self._queues]
         for t in self._threads:
@@ -513,6 +513,7 @@ class Lines:
         with self._cond:
             self._closing = True
             self._cond.notify_all()
+        self.closed = True
         for t in self._threads:
             t.join(max(0.0, end - time.monotonic()))
         self.drained = not any(t.is_alive() for t in self._threads)

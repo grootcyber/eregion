@@ -203,7 +203,10 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
                 # The VM's identity as Azure gives it is never printed (KIL2): an object id.
                 raise Failed("nothing listed for the identity given, which is not the VM's own "
                              f"({'another one' if own else 'the VM has none'}): nothing proven")
-        say("no role assignment left for this identity on the contract's subscription")
+        # KIL3 r2: on the subscriptions listed, said as such — the VM's alone when the contract gives none.
+        on = " and ".join("the contract's subscription" if sub.lower() == contract else "the VM's subscription"
+                          for sub in subs)
+        say(f"no role assignment left for this identity on {on}")
 
     def pages(url: str):
         """The items of a listing, page after page, each page given as soon as it is read: what was read
@@ -576,7 +579,8 @@ def _main(args, lines: Lines) -> int:
 if __name__ == "__main__":
     _lines = Lines()
     _code = main(sys.argv[1:], _lines)
-    if not _lines.drained:
+    if _lines.closed and not _lines.drained:
         # KIL3: a stdout nobody reads (a full pipe) never keeps the kill from exiting: its lines dropped.
+        # Only once Lines was closed (KIL3 r2): an exit before it (the help, printed alone) flushes its buffer.
         os._exit(_code)
     sys.exit(_code)

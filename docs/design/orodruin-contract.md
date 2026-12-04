@@ -348,7 +348,10 @@ en 1.
 | `close` | ferme les fenêtres encore ouvertes du canal (`end` = maintenant, `closed_by: orodruin-kill`) | en dernier : plus rien d'Orodruin ne peut en rouvrir une |
 
 « Rien à révoquer » ne se conclut que d'une liste de l'abonnement du contrat, **relue après la
-suppression**. Si elle était vide dès le départ, le kill vérifie aussi que le principal donné est
+suppression** (et de celle de l'abonnement de la VM s'il diffère ; de celle-ci seule quand le
+contrat n'en donne pas). La ligne nomme les abonnements réellement listés (KIL3) : « no role
+assignment left for this identity on the contract's subscription », « … on the contract's
+subscription and the VM's subscription », ou « … on the VM's subscription » quand seul lui l'est. Si elle était vide dès le départ, le kill vérifie aussi que le principal donné est
 bien l'identité de la VM. Un `PRINCIPAL=` mal tapé ne passe donc pas pour « déjà révoqué ». Sans
 abonnement connu, rien n'est prouvé : échec.
 
@@ -461,7 +464,9 @@ written … »). Une sortie standard pleine ne retient donc jamais les lignes de
 (« !! kill INCOMPLETE », « INTERRUPTED ») : une ligne attend celles, plus anciennes, de l'autre flux
 (l'ordre du terminal) 1 s au plus (`ORDER_WAIT_S`), puis ce flux est tenu pour bloqué et n'est plus
 attendu tant qu'il n'écrit rien. Le kill va au bout, attend 5 s (`DRAIN_S`) que les lignes partent,
-puis sort quand même (`os._exit`, sans attendre un fil bloqué).
+puis sort quand même (`os._exit`, sans attendre un fil bloqué). `os._exit` ne sert qu'une fois
+`Lines` fermé et un flux resté bloqué : une sortie avant lui (l'aide, quand le principal ou la VM
+est vide, code 2) vide son tampon, même vers un tube ou un fichier (KIL3, M9696).
 
 **Chaque `az` lancé par le kill a un délai** (KIL2) : `AZ_TIMEOUT_S`, 120 s. Un `az` muet est arrêté
 avec son groupe de processus, et lève `AzTimeout` (« no answer within 120 s: stopped ») : son étape
@@ -520,7 +525,7 @@ expérience en cours laissée en cours), M193 (les fenêtres ouvertes laissées 
 que montre le contrat nomme l'abonnement) ; M66 suit la nouvelle boucle. Tests : `tests/unit/test_orodruin_kill.py`, avec un faux `az` dont le
 contexte courant est un autre abonnement. KIL1 : M9398–M9410 (`scripts/mutants/KIL1.py`), un par cas et par garde,
 mesurés par `tests/unit/test_orodruin_kill_cancel.py`. KIL2 : M9424–M9433, puis M9442–M9445 et M9449–M9453 après les relectures (`scripts/mutants/KIL2.py`),
-mesurés par `tests/unit/test_orodruin_kill_bounds.py`. KIL3 : M9609–M9618 (`scripts/mutants/KIL3.py`), mesurés
+mesurés par `tests/unit/test_orodruin_kill_bounds.py`. KIL3 : M9609–M9618, puis M9677–M9680 et M9696 après les relectures (`scripts/mutants/KIL3.py`), mesurés
 par `tests/unit/test_orodruin_kill_steps.py`.
 
 **Mesuré sur le banc le 26/10** (kill lancé pendant une `vm-shutdown` de gondolin) :

@@ -358,7 +358,7 @@ déjà parti, nettoyage atomic à rejouer, VM qu'une panne peut laisser arrêté
   lignes passent par un fil d'écriture par flux, et une sortie standard pleine ne retient jamais la
   sortie d'erreur ; les lignes perdues (2000 en file au plus par flux) sont comptées et ce compte dit
   sur la sortie d'erreur ; le kill va au bout, attend 5 s (`DRAIN_S`) qu'elles partent, puis sort
-  quand même.
+  quand même. L'aide (principal ou VM vide, code 2) arrive même vers un tube ou un fichier.
 - `PRINCIPAL=`, `VM_ID=`, `SUBSCRIPTION=`, `CHANNEL=` servent si l'état Terraform ou
   `orodruin.env` est illisible.
 - Pour fermer les fenêtres, l'opérateur écrit sur le conteneur `exercises` (`channel_operator`,

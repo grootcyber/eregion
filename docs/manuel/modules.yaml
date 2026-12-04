@@ -3208,7 +3208,7 @@ briques:
   - id: o-kill-kil3
     composant: orodruin
     poste: o-armer
-    nom: "Each step of the kill within a budget of 600 s (its own bounded error, the kill goes on), a ^C that stops everything and says what is in flight, what failed before it, the steps not done and how to relaunch it, a full pipe that holds no az nor stderr (a thread per stream, the lines dropped counted and said); a role assignment id by its ARM scope and its GUID in both revocations, the ranks refused per subscription; a blob of the channel by its label, the close step, the drill's az and kill() itself by bounded causes; an az error read by its form (an ERROR: line, a body decoded whole or no code); mutants M9609-M9618, M9677-M9680 caught"
+    nom: "Each step of the kill within a budget of 600 s (its own bounded error, the kill goes on), a ^C that stops everything and says what is in flight, what failed before it, the steps not done and how to relaunch it, a full pipe that holds no az nor stderr (a thread per stream, the lines dropped counted and said); a role assignment id by its ARM scope and its GUID in both revocations, the ranks refused per subscription; a blob of the channel by its label, the close step, the drill's az and kill() itself by bounded causes; an az error read by its form (an ERROR: line, a body decoded whole or no code); mutants M9609-M9618, M9677-M9680, M9696 caught"
     etat: main
     release: "0.7"
     lots: [KIL3]
