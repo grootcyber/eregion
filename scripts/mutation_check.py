@@ -204,7 +204,7 @@ MUTANTS = [
      "        from glorfindel.config import load_glorfindel_config\n        iso = load_glorfindel_config().isolation\n",
      "        from glorfindel.config import load_glorfindel_config\n        try:\n            iso = load_glorfindel_config().isolation\n"
      "        except Exception:\n            return True, \"\"\n"),
-    ("M16", "blocks verified by rule name, not content (S2)", VBL,
+    ("M16", "blocks verified by rule name, not content (S2)", "glorfindel/providers/azure/block_pair.py",
      "        altered = [n for n, r, d in zip(names, found, (\"inbound\", \"outbound\")) if not _deny_blocks(r, d, ip, ips)]",
      "        altered = []"),
     ("M17", "per-VM lock inoperative", AZC,
@@ -6802,7 +6802,7 @@ MUTANTS += [
     ("M2232", "a block's pair half gone and bypassed: the rule gone dropped, the drift unsaid (L1C)", VBL,
      "                        if nic_half:\n",
      "                        if False:\n"),
-    ("M2233", "a block's half pair read bypassed by an allow that leaves the threat out: a false card (L1C)", VBL,
+    ("M2233", "a block's half pair read bypassed by an allow that leaves the threat out: a false card (L1C)", "glorfindel/providers/azure/block_pair.py",
      "        return found if self._threat_open(found) else []\n",
      "        return found\n"),
     ("M2234", "an isolation's pair half gone: what is left of it, bypassed, never read — the bypass unsaid (L1C)", VER,
@@ -6969,7 +6969,7 @@ TESTS.update({
 # read only as a deny that applies to the NIC (review). M2300–M2303.
 MUTANTS += [
     ("M2300", "a block's pair altered: only a deny still blocking the attacker read, the allow before the "
-              "altered one unsaid (L1R)", VBL,
+              "altered one unsaid (L1R)", "glorfindel/providers/azure/block_pair.py",
      "            slot = _deny_slot(by_name.get(name.lower()), direction)\n",
      "            slot = (_deny_slot(by_name.get(name.lower()), direction)\n"
      "                    if _deny_blocks(by_name.get(name.lower()), direction, ip, ips) else None)\n"),
@@ -9655,14 +9655,14 @@ MUTANTS += [
               "L1Qs' xfail)", RSD, _L1G_WORSE, "                or False)\n"),
     ("M3284", "a rule written again read as a rule more gone: a pending card replaced at each return (L1G)", RSD,
      _L1G_WORSE, "                or any(was is None and is_ is not None for was, is_ in _read_both(said, now)))\n"),
-    ("M3285", "the block's check never says its rules as it read them: both changes unsaid (L1G)", VBL,
+    ("M3285", "the block's check never says its rules as it read them: both changes unsaid (L1G)", "glorfindel/providers/azure/block_pair.py",
      '        return {"rules_seen": seen} if seen else {}\n', "        return {}\n"),
     ("M3286", "the block's check says its rules by name only: a rule turned or aimed elsewhere reads the same "
-              "(L1G)", VBL,
+              "(L1G)", "glorfindel/providers/azure/block_pair.py",
      '                seen[f"{rg}/{nsg}/{n}".lower()] = None if r is None else hashlib.sha1(\n',
      '                seen[f"{rg}/{nsg}/{n}".lower()] = None if r is None else "there" or hashlib.sha1(\n'),
     ("M3287", "the block's check leaves the merged perimeter's pair out of what it read: written again by "
-              "another VM, unsaid (L1G, seed 29)", VBL,
+              "another VM, unsaid (L1G, seed 29)", "glorfindel/providers/azure/block_pair.py",
      '        if entry.get("nsg") and entry.get("rule") and "/" in entry["nsg"]:\n            named.append(',
      '        if False:\n            named.append('),
     ("M3288", "the card keeps no record of its rules as read: both changes unsaid (L1G)", RSD,
