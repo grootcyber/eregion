@@ -36,9 +36,11 @@ anchors = _load("mutant_anchors_ctl1", "scripts/mutant_anchors.py")
 CTL = mc.CTL
 
 # The floor as CTL1 raised it (02/12): it only rises. Lowering it takes this list down too, in the
-# same change — never by the floor's file alone.
+# same change — never by the floor's file alone. Lowered once so: CTL2 (#1570, Jonathan's decision of
+# 04/12) took M631 out, caught in no round at a release gate of 0.7.4 and in both at a floor seed, a
+# draw — a DRAW survivor since, its reason in scripts/mutants/control.json.
 RAISED = ["C01", "C02", "C04", "C11", "C12", "C13", "C14", "C16",
-          "M631", "M632", "M634", "M635", "M637", "M639", "M642", "M645"]
+          "M632", "M634", "M635", "M637", "M639", "M642", "M645"]
 
 
 @pytest.fixture(autouse=True)
@@ -110,8 +112,9 @@ def test_the_tree_s_floor_is_read_and_true_of_its_control_set():
 
 
 def test_the_tree_s_floor_only_rises():
-    """Every mutant CTL1 put in the floor is still in it: a floor comes down in no change of the file
-    alone (the command never lowers it; a hand that would must take this list down too)."""
+    """Every mutant CTL1 put in the floor, but M631 that CTL2 took out by hand, is still in it: a floor
+    comes down in no change of the file alone (the command never lowers it; a hand that would must take
+    this list down too)."""
     assert set(RAISED) <= set(CTL.read(mc.FLOOR)["floor"]["mutants"])
 
 
