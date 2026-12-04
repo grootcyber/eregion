@@ -23,6 +23,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from glorfindel.vm_command import group_and_name   # a command to copy names its VM so (MSK3b)
+
 PROBATION_DIR = Path.home() / ".glorfindel" / "probation"
 DEFAULT_HOURS = 24.0
 MAX_HOURS = 24.0 * 30
@@ -397,7 +399,7 @@ def left_said(resource_id: str) -> str:
         return ""
     vm = str(resource_id).rstrip("/").rsplit("/", 1)[-1]
     return (f"The probation of {vm} is suspended ({_suspended_why(state)}): it never ends by its clock, and its "
-            f"ports rule stays on the NSG — `glorfindel probation end {vm}` takes it off.")
+            f"ports rule stays on the NSG — `glorfindel probation end {group_and_name(resource_id)}` takes it off.")
 
 
 def _suspended_why(state: dict) -> str:
