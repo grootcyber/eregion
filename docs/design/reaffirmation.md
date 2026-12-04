@@ -290,6 +290,7 @@ cartes et les écritures de la passe sont lues.
 | une paire de périmètre sur un NSG qui ne gouverne plus aucune carte de la VM (RSM3) | `perimeter_off` | `block_suspicious_ip` | `reassert-off-<vm>-<hash>-<ip>` | quand la paire est relue sur le NSG du sous-réseau, sa marque posée ou non ; sa marque (`perimeter_off_said`) part quand le blocage est réécrit entier, un nouvel épisode, mais la repose des règles de la VM par la réaffirmation la remet : elle laisse la paire où elle est (REL068b et sa relecture) | `reassert_gone.py:188-237` (`say_perimeter_off`) ; `response/state.py:359-363` ; `reassert.py:491-509` (`_rewrite_block`) |
 | une VM supprimée dont une isolation ou un blocage est enregistré (Q6, RSM3) | `vm_gone` | `review_gone_vm` | `reassert-gone-{iso,block}-…` | à la levée ou au déblocage ; fermée par l'opérateur, elle ne revient pas tant que la tenue est enregistrée | `reassert_gone.py:141-185` (`say_vm_gone`, `gone_released`) |
 | une règle orpheline (U1, A3) | `orphan_rule` | `remove_orphan_rule` | `orphan-…` | quand elle n'est plus orpheline | `orphans.py:1-17`, `:410-420` |
+| la règle des ports d'une probation partie, et non reposée (en `human_only`, déjà reposée une fois, ou sa repose refusée) (LEV4, #690) | `verification_failed` | (aucune) | `reassert-probation-<vm>-<hash>` | à la fin de la probation, ou acquittée ; dite une fois par probation (`ports_rule.alerted_at`) | `reassert_probation.py:86-95` |
 
 Le rapport de la passe (ce que la watch affiche) porte un `outcome` par tenue : `reapplied`, `partial`,
 `failed`, `escalated`, `bypassed`, `unverified`, `skipped`.
@@ -362,6 +363,26 @@ Le rapport de la passe (ce que la watch affiche) porte un `outcome` par tenue : 
 | le NSG ôté du sous-réseau, ou remplacé (RSM3, #1057, la nuit n° 50) | laisse : jamais reposée, ni sur ce NSG, ni sur celui que le sous-réseau porte maintenant ; les règles de la VM d'une entrée fusionnée, parties aussi, sont reposées seules. En défense : toute repose d'une paire demande d'abord le NSG que porte le sous-réseau, et refuse tout autre que celui que l'entrée enregistre (« refusé : le sous-réseau porte … », sur la carte de la repose) | une carte du blocage à elle (`perimeter_off`) : « La règle de périmètre du blocage de … a disparu du sous-réseau de … : son NSG rg/nom ne gouverne plus aucune carte de … — ôté du sous-réseau par le client, remplacé par un autre, ou la VM a changé de sous-réseau. Elle ne couvre plus … Ôté ou remplacé, ce NSG ne la fait plus tenir pour les autres VM du sous-réseau ; la VM déplacée, elle les couvre encore. Glorfindel ne la repose pas … » (relecture de RSM3, 25/11), une fois par NSG, sa marque `perimeter_off_said` posée après la carte ; fermée dès que la paire est relue sur le NSG du sous-réseau, marque posée ou non (le NSG remis, ou le blocage écrit de nouveau sur celui que le sous-réseau porte : REL068b) ; un blocage écrit de nouveau en entier ôte la marque, un nouvel épisode, et la paire toujours hors du sous-réseau est redite ; la repose des règles de la VM par la passe remet la marque (REL068b) ; une carte de contournement d'avant se ferme. Avant : « ne couvre pas … (autre subnet) » (M5), « contourné » avec une allow (#1057), rien pour une entrée fusionnée | partie pour l'endroit où elle est (§2.3) ; le sous-réseau d'une carte illisible, aucune gouvernée : inconnue (A0) | `perimeter.py:139-171` (`_pair_off`), `:173-181` (`perimeter_nsg_now`), `:183-210` (`_pair_at_home`) ; `reassert_gone.py:140-158` (`refused_elsewhere`), `:260-299` ; `reassert_perimeters.py:34-35`, `:84` ; `reassert.py:413`, `:476`, `:495-509` ; `reassert_cards.py:212-214` ; `response/state.py:359-363` |
 | VM supprimée | comme §3.5 : rien d'écrit au premier temps, la carte `vm_gone` au second | comme §3.5 | le premier temps lit la VM par `checked` comme le second | `reassert_perimeters.py:76-81` ; `reassert.py:388-395` |
 | IP réattribuée | sans objet pour la paire | | elle n'est adressée qu'à l'IP bloquée, sans adresse de destination | `verify_block.py:286-291` |
+
+### 3.7 La règle des ports d'une probation (LEV4, #690)
+
+Lue comme un blocage, à chaque passe, quel que soit l'état des isolations (`reassert.py:232-233`,
+`reassert_probation.py`). Seule une probation `active` dont la règle est `placed` est lue ; une probation
+`pending` (sa levée court), `ending` (sa règle se retire) ou `suspended` (la quarantaine couvre la VM) ne
+l'est pas. Le détail de la règle : [`levee-probation.md`](levee-probation.md), §7.
+
+| Situation | Geste | Ce qui est dit | Pourquoi | Où |
+|---|---|---|---|---|
+| intacte sur chacun de ses placements | laisse | rien ; `ports_rule.verified_at` noté, `alerted_at` ôté | elle tient | `reassert_probation.py:57-60` |
+| partie (un `terraform apply` d'un NSG à règles en ligne, une main sur le portail), la première fois, hors `human_only` | **repose** : l'intention d'abord (`ports_reasserted`, jamais deux fois), puis la pose et sa relecture, comme avant la levée | rien quand elle tient ; la pose refusée (une allow étroite après une large, une priorité libre introuvable, une relecture qui échoue) : « The probation's ports rule was gone and could not be placed again: … » | R3, L5 : une fois, jamais une lutte avec le Terraform du client | `reassert_probation.py:65-75` |
+| partie, en `human_only` ou déjà reposée | dit, une fois | « The probation's ports rule is gone from its NSG — the VM's mode is human_only: an alert only. » ou « … again, after it was put back once: never a fight (L5). » ; `ports_rule.alerted_at` posé | R2, R3 | `reassert_probation.py:76-83` |
+| illisible | laisse | une ligne `unreadable` dans le rapport de la passe, rien d'écrit | R6 | `reassert_probation.py:61-64` |
+| le verrou de la VM tenu plus de 30 s | laisse | rien ; relue à la passe suivante | R1 | `reassert_probation.py:39-43` |
+| VM réisolée par un autre chemin | laisse | rien : la probation est lue suspendue (`probation.reisolated`) | la quarantaine couvre la VM | `reassert_probation.py:51-53` |
+
+**Ce qui reste** : la relecture ne lit que la présence de la règle, à ses placements. Une allow du client
+placée avant elle pendant la probation (une allow large qui la contourne) n'est pas lue : ni dite, ni
+`bypassed`. La préséance n'est relue qu'à la pose.
 
 ---
 

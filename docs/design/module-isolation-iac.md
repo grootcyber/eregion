@@ -295,6 +295,20 @@ Points de conception à trancher :
 - Plancher de droits : `networkInterfaces/write` + `applicationSecurityGroups/joinIpConfiguration/action`.
 - Garder le mécanisme par défaut en repli = deux moteurs d'isolation à maintenir : le repli reste-t-il
   autonome, ou devient-il une recommandation ?
+- **La troisième ancre, la probation** (LEV1 §7.4 de [`levee-probation.md`](levee-probation.md) ; le
+  mécanisme par défaut construit par LEV4, #690) :
+  - **aujourd'hui, sans module** : la règle `glorfindel-probation-*` (deny Tcp depuis `Internet` sur 22,
+    3389, 5985, 5986, vers les IP de la carte) est une règle de plus sur le NSG du client, posée après ses
+    allows étroites et avant sa première large. Un NSG à règles séparées la garde ; un NSG à règles en
+    ligne la perd au prochain `terraform apply` — la réaffirmation la repose une fois hors `human_only`,
+    puis alerte, comme un blocage (L5) ;
+  - **avec le module** (pas encore construit) : une ASG `glorfindel-probation` par VNet, et dans chaque
+    NSG qui gouverne des VM défendues une deny entrante depuis `Internet` sur ces ports vers elle, à la
+    priorité que choisit le client (`probation_priority`), après ses allows étroites, avant ses allows
+    larges, **jamais dans la plage 100–101** (le module la refuse) : une ancre en tête couperait les allows
+    étroites, ce que la probation ne fait jamais (LV5). Glorfindel ajoute les ipConfigurations de la VM à
+    l'ASG pendant la probation et les en retire à la fin, après avoir relu la préséance sur chaque NSG ; en
+    conflit, le mécanisme par défaut, dit sur la carte. L'audit relit la place de l'ancre.
 
 ## Plan initial (05/10)
 

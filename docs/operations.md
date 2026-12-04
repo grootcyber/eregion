@@ -188,8 +188,19 @@ glorfindel pending --watch                   # alerting temps réel
 #             les points d'avant, y : --before ; le refus reste à l'écran — SEC4c)
 #
 glorfindel release <resource_id> --yes       # lever la quarantaine : LEV3, le restore lu ici, la règle de la levée —
-                                             # un restore lu ou illisible : en probation (un état seul, LEV4 la règle
-                                             # des ports) ; un exercice prouvé ou aucun restore : sans probation
+                                             # un restore lu ou illisible : en probation (LEV4 : la règle des ports
+                                             # posée et relue avant le retrait de la quarantaine ; la levée retenue
+                                             # sinon) ; un exercice prouvé ou aucun restore : sans probation
+glorfindel probation status [<vm>] [--json]  # LEV4 : les probations — jusqu'à quand, la règle des ports, les
+                                             # réisolations, les disques d'origine ; un état illisible dit
+glorfindel probation end <vm> [--yes]        # LEV4 : finir maintenant (le nom de la VM tapé, tracé) — la règle retirée
+                                             # et relue partie, puis l'état effacé ; un retrait qui échoue : code 1,
+                                             # l'état gardé `ending`, la watch réessaie
+glorfindel probation extend <vm> --hours N   # LEV4 : repousser la fin (depuis maintenant si elle est passée), tracé
+# La probation (LEV4) : un signal dans l'invité réisole par le code (`decided_by=probation`, jamais le modèle, jamais
+#   une mémoire), selon le mode de la VM ; le plan de contrôle et assets.probation_card : une carte. La fin
+#   (24 h, GLORFINDEL_PROBATION_HOURS) retire la règle, par la watch. Une réisolation la suspend : son horloge ne
+#   la finit plus (docs/glorfindel.md, « La probation »).
 glorfindel door <vm> [--days 7] [--json]     # LEV2 : qui a agi sur la VM, et ses droits — lecture seule, rien n'est écrit
 glorfindel lift-hold set <vm> [--why …] --yes   # LEV3 : retenir la levée après restore (la watch ne lève pas)
 glorfindel lift-hold clear <vm> [--yes]      # LEV3 : un geste humain, tracé (le nom de la VM tapé) ; la watch
@@ -693,7 +704,7 @@ GLORFINDEL_LIFT_LOG_SETTLE_S=900    # LEV3 : aucun verdict de levée avant la fi
                                     # l'environnement prime ; jamais moins que GLORFINDEL_RECOVERY_GRACE_S)
 GLORFINDEL_LIFT_SETTLE_S=600        # LEV3 : la porte relue fermée, l'attente avant la levée (lift.settle_s, §4.6)
 GLORFINDEL_LIFT_LOOKBACK_DAYS=7     # LEV3 : la lecture de la porte part de ce temps avant le point restauré (lift.lookback_days, ≤ 90)
-GLORFINDEL_PROBATION_HOURS=24       # LEV3 : la durée écrite dans l'état de probation (un état seul jusqu'à LEV4)
+GLORFINDEL_PROBATION_HOURS=24       # LEV3, LEV4 : la durée de la probation ; à son terme, la watch retire la règle des ports
 GLORFINDEL_LIFT_LOCAL_WINDOWS=1     # LEV3 : un poste de développement seulement — une fenêtre locale d'injecteur peut prouver
                                     # un exercice ; jamais sur Imladris (seules les fenêtres tirées du canal y comptent)
 GLORFINDEL_ARM_BUDGET_PER_MIN=60    # DOS4 : les appels d'ARM par minute des lectures du dossier, son budget à lui (la

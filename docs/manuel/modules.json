@@ -2663,14 +2663,26 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-probation-ports",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The probation in code: the administration ports closed from the Internet by a rule placed after the customer's narrow allows and before the first wide one, read back before the quarantine goes, recognized everywhere as Glorfindel's own and put back once; a signal in the guest reisolates by the code, never the model nor a memory, under the VM's mode; a reisolation suspends the probation, the next lift is a human's and its restore goes back before the incident; its end takes the rule off and reads it gone; glorfindel probation status, end, extend; LV2 and LV4 to LV8 held by a machine; mutants M5961-M5980 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "LEV4"
+   ],
+   "issue": 690,
+   "doc": "docs/design/levee-probation.md"
+  },
+  {
    "id": "g-levee-probation-code",
    "composant": "glorfindel",
    "poste": "g-agir",
-   "nom": "The lift into probation itself: the probation and its ports, the cards, the exercise as a real incident, measured on the bench",
+   "nom": "The lift into probation, beyond the code: the cards, the exercise as a real incident, measured on the bench",
    "etat": "prevue",
    "release": "0.7",
    "lots": [
-    "LEV4",
     "LEV5",
     "LEV6",
     "LEV7",

@@ -2,11 +2,54 @@
 
 _Conception — 10/11 (LEV1, #690), corrigée après trois relectures en Opus 5.5 (10/11) — statut :
 **toutes les questions tranchées ; les faits posés (LEV2, 10/11) et mesurés au banc (12/11) ; la règle
-en code (LEV3, 02/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
+en code (LEV3, 02/12) ; la probation en code (LEV4, 04/12)**. Les décisions de Jonathan sont dans l'issue, et ce sont ses commentaires qui
 font foi ; elles sont reprises ci-dessous. Jonathan a tranché le 10/11 chaque question du §15 : Q1, Q11
 et Q13 d'abord, puis toutes les autres selon l'option recommandée. Le 02/12, il a tranché les deux
 questions que la mesure du 12/11 laissait : le 400 de PIM (§4.4) et le refus `Conflict` d'un accès au
 disque (§4.1). Les lots de code (§12) partent de ces décisions._
+
+> **Ce que LEV4 a posé (04/12, #690)** — la probation, de la règle des ports à sa fin :
+> - **la règle des ports** (§7) : `glorfindel/providers/azure/probation_ports.py` la place par le contenu des
+>   règles, sans appel (après chaque allow étroite qui atteint un port d'administration, au plus un /24 ou un
+>   /64, Q10 ; avant la première allow large ; une allow large avant une étroite retient la levée, cas 7) ;
+>   `probation_rule.py` la pose sur le NSG que la levée rendra à la carte (celui du tag sous la quarantaine)
+>   ou sur celui du sous-réseau, la relit, la retire si la relecture échoue. Ses placements sont écrits dans
+>   l'état **avant** la règle. Sans allow étroite, elle peut tomber à la priorité 100 : l'isolement choisit
+>   des priorités libres, aucun conflit, mais c'est écrit ;
+> - **reconnue partout** (§7.3) : `recorded_targets` d'AL1 (et `_note_written` pour une écriture tombée
+>   avant la passe), `_TURNED_NAMES`, les préfixes et les noms vivants du balayage des orphelines (un état
+>   illisible : aucune n'est orpheline), `glorfindel reset`, la capacité `network_rules` (`start_probation`,
+>   `end_probation`). **Écart au §7.3** : `glorfindel reset` garde la règle d'une probation vivante (la fin
+>   la retire) et ne retire que celle qu'aucun état ne nomme ;
+> - **la réaffirmation** (`glorfindel/reassert_probation.py`, branchée dans `reassert`) : lue comme un
+>   blocage, sous le verrou de la VM ; en place, `verified_at` ; disparue, reposée **une fois** hors de
+>   `human_only` (`ports_reasserted`), puis une alerte seule, dite une fois (`ports_rule.alerted_at`) ;
+>   illisible, dite, rien d'écrit ;
+> - **la réisolation par le code** (§6.3) : `glorfindel/probation_decision.py`, en tête de `decide`, garde par
+>   garde, sans enquête, sans modèle ni mémoire (`decided_by: probation`, écarté de `store_cycle`). Le seuil :
+>   la fin du job ou la création du disque OS restauré, la plus tôt. Le plan de contrôle : une carte
+>   `probation_signal` seulement s'il est attribué à la VM. **Écart au §6.3** : la carte par VM est
+>   `assets.probation_card` (des motifs de noms, comme `assets.lift_human`), pas `probation.on_signal` ;
+> - **suspendue** par tout isolement de la VM (`probation_decision.isolated`, aussi après la file et un geste
+>   humain) ; une VM isolée par un autre chemin se lit suspendue (`reisolated`) : jamais finie par son
+>   horloge. La carte `probation_reisolated` nomme les disques d'origine ;
+> - **la fin** (§6.4) : la passe de la watch (`glorfindel/watch/probation_tasks.py`, son propre fil), puis
+>   `glorfindel probation status | end | extend` ; l'intention `ending` d'abord, la règle retirée et relue
+>   absente, l'état vidé ; un retrait en échec garde l'état. La carte `probation_ended` se ferme seule ;
+> - **la réinfection** (§6.5) : le restore suivant remonte avant l'incident d'origine
+>   (`probation.incident_origin`) ; une levée sans restore d'une VM suspendue reprend la probation ;
+> - **la surveillance renforcée** (§6.2) : `assets: [probation]` et `probation_query` dans le RulePoller
+>   (`glorfindel/rule_probation.py`), la cadence inchangée ; un état illisible fait tourner la variante sur
+>   toutes les VM et garde la requête de base ;
+> - **les preuves** : LV2, LV4 à LV8 dans `tests/unit/test_invariants_probation.py` (la machine de levée
+>   prolongée), le faux Azure qui évalue comme Azure ; M5961–M5980.
+>
+> **Ce qui reste** : aucune règle livrée ne porte encore `assets: [probation]` ni `probation_query` (une
+> mesure au banc d'abord, et le `base_sha256` de WL1 bouge) ; la préséance relue après la levée (§7.5, point
+> 5) et une allow du client posée avant la règle pendant la probation (la réaffirmation ne lit que sa
+> présence ; le geste sur le NSG est un signal du plan de contrôle, donc une carte) ; `PROBATION · until`
+> dans `glorfindel list` et `/api/state`, la tuile et `probation_started` (LEV5) ; la relecture de la porte
+> pendant la probation ; l'exercice au banc (LEV7, H8 sur gondolin).
 
 > **Ce que LEV3 a posé (02/12, #690)** — la règle, sur tous les chemins ; la probation n'est encore qu'un état :
 > - `glorfindel/response/lift.py`, neutre : les cas 1 à 8 dans l'ordre (6 et 7 attendent LEV4), aucun verdict
@@ -1066,7 +1109,7 @@ Chaque endroit qui reconnaît les règles de Glorfindel la reconnaît, et LEV4 l
 | les règles retournées : `_TURNED_NAMES` (`glorfindel/providers/azure/turned.py:18`) | gagne `glorfindel-probation-` : une règle de probation retournée en allow est dite, jamais corrigée (V-16, I5Q) |
 | le balayage des orphelines : les préfixes de `glorfindel/providers/azure/sweep.py:314` | gagne `glorfindel-probation-` |
 | le balayage : `state_nics` et `live_names` | les cartes et les noms de l'état de probation en font partie : une règle de probation d'une carte vivante n'est jamais une orpheline |
-| `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état |
+| `glorfindel reset` (`sweep_vm_rules`) | retire aussi les règles de probation de la VM, par leur nom, avec ou sans état. **Posé par LEV4 autrement** : la règle d'une probation vivante reste (sa fin la retire), seule celle qu'aucun état ne nomme part ; un état illisible n'en retire aucune |
 | la réaffirmation (`glorfindel/reassert.py`) | lit l'état de probation comme un blocage : la règle en place, `verified_at` ; disparue, reposée **une fois** hors de `human_only`, puis une alerte seule, sans se battre (L5) ; en `human_only`, une alerte seule. Une allow du client posée avant elle pendant la probation est dite ; c'est un geste sur le NSG de la VM, que la règle `nsg-change-outside-glorfindel` voit, donc un signal de probation (§6.3) |
 
 Une règle de probation laissée par une carte qui n'existe plus vise une adresse qu'Azure a pu donner à

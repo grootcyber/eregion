@@ -238,6 +238,39 @@ journal). Les droits : `Microsoft.Insights/eventtypes/values/read` et
 le filtre exact sans les enfants (H9), la ressource de chaque opération (H7), la latence (H12),
 les attributions héritées lues à la portée de la VM (H1), les éligibilités sous `*/read` (H2).
 
+### La règle des ports de la probation (LEV4, #690)
+
+Après une levée en probation, les ports d'administration restent fermés depuis Internet pendant 24 h
+(`docs/design/levee-probation.md` §7, `docs/glorfindel.md`, « La probation »). **Une écriture NSG de
+plus, sous le rôle qui écrit déjà les blocages** : aucun droit ajouté, ni dans ARM, ni dans Graph (Q11).
+
+- **Sa forme** : une règle entrante `glorfindel-probation-*`, `Deny`, `Tcp`, source `Internet`, vers les
+  IP privées de la carte, ports 22, 3389, 5985, 5986 (`security_rules.begin_create_or_update`). Glorfindel
+  n'écrit jamais une allow.
+- **Où** : sur les NSG que la VM aura hors de la quarantaine (celui de sa carte d'abord, sinon celui de son
+  sous-réseau), là seulement où un de ces ports est ouvert à Internet. Ce qui est exposé, et où, se lit par
+  contenu (`providers/azure/probation_ports.py`, fonctions pures).
+- **La préséance** : la première priorité libre **après** toute allow étroite du client sur ces ports (au
+  plus un /24 en IPv4, un /64 en IPv6, Q10 : jamais coupée) et **avant** la première allow large (sinon elle
+  ne ferme rien). Une allow large placée avant une étroite : rien n'est posé sur ce NSG ; la règle va sur l'autre
+  NSG de la carte si elle y trouve sa place, sinon la levée est retenue (cas 7, `lift_ports_open`), rien
+  n'est écrit. Sans allow étroite, la règle peut prendre la priorité 100 :
+  elle n'est pas une isolation, la plage 100–101 ne lui est pas réservée.
+- **L'ordre** : ses placements écrits dans l'état de probation **avant** la règle ; la règle posée puis
+  relue **avant** le retrait de la quarantaine. Une relecture qui ne tient pas (la règle absente, une autre
+  priorité, une allow étroite coupée) : ce qui a été écrit est retiré, la levée retenue.
+- **Ce qui la reconnaît comme la nôtre** : AL1 (`activity.py`, `recorded_targets` : son écriture n'est pas
+  une détection), les noms tournés (`_TURNED_NAMES`), la chasse aux orphelines (une règle qu'aucune
+  probation ne nomme), et le reset, qui garde la règle d'une probation vivante et retire une règle périmée
+  (`sweep.py`).
+- **Le Terraform du client** : un NSG à règles séparées la garde ; un NSG à règles en ligne la perd au
+  prochain `terraform apply`. La réaffirmation la repose une fois hors `human_only`, puis alerte
+  (`docs/design/reaffirmation.md` §3.7) — jamais une lutte.
+- **Le retrait** : à la fin de la probation, chaque règle retirée puis relue partie ; une règle encore lue
+  ou illisible garde l'état `ending`, la passe suivante réessaie (LV5).
+- **Ce qui reste** : la préséance n'est relue qu'à la pose ; une allow du client placée avant la règle
+  pendant la probation n'est pas lue (§7.5, point 5).
+
 ### Les noms par l'identifiant complet (SEC-H, #849)
 
 **Nos règles finissent par 128 bits de l'id de leur carte réseau** (`_nic_mark`, SHA-256 de l'id en minuscules,
