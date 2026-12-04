@@ -1939,7 +1939,11 @@ CODEOWNERS). `make imladris-cd-install` installe `infra/glorfindel-host/cd/notok
 `/usr/local/libexec/eregion-notoken.sh` (à root, 0755 : systemd ne lance jamais la copie de
 `~/.eregion-cd`, que l'utilisateur de la VM peut écrire), et deux unités : `eregion-notoken.service`
 (`notoken.sh apply`, en root, au démarrage de l'hôte après Docker) et `eregion-notoken.timer` (15 s après
-le démarrage, puis chaque minute : un Docker redémarré ou un pare-feu rechargé la perd). `apply` retire la
+le démarrage, puis chaque minute : un Docker redémarré ou un pare-feu rechargé la perd). Le service
+**ne démarre jamais Docker** (`Requisite=docker.service`, pas `Requires=`) : un démon que tu as arrêté reste
+arrêté, la watch avec lui ; le passage échoue, la preuve vieillit, et `identity` est refusé. Chaque appel
+d'`iptables` attend le verrou xtables 5 s au plus (`-w 5`) : Docker le tient pendant qu'il pose ses propres
+règles (un `compose up`). `apply` retire la
 règle de partout ailleurs dans la chaîne et la remet en tête (une règle `ACCEPT` posée avant elle ne la
 contourne jamais), la relit, puis écrit la chaîne dans sa **preuve**, `/run/eregion-notoken-rules`
 (à root, 0644, lisible sans root). `notoken.sh check` lit cette preuve : un fichier à root, de moins de
@@ -1978,8 +1982,14 @@ reposée le ramènerait sans sonde. Après un redémarrage d'Imladris, `make iml
 la règle posée au démarrage de l'hôte (IR1cj) n'y change rien : un arrêt dit vaut mieux qu'un démarrage sans
 sonde. **Au redéploiement** (une release par le CD, ou `deploy.sh` à la main), `identity` qui tournait avant
 est relancé par son geste (`identity_host.sh start` : ses montages, sa clé, la preuve de la règle, la sonde)
-sur l'image neuve ; un refus le laisse arrêté, dit dans le journal du CD (`make imladris-cd-status`), et le
-déploiement continue. Une release d'avant IR1ci, sans ce geste, l'arrête. IR1cf refusera aussi dans
+sur l'image neuve ; un refus le laisse arrêté, et le déploiement continue. `deploy.sh` le dit par des lignes
+« ⚠ » : chaque ligne du geste refusé, marquée « ⚠ (identity_host.sh start) », puis « ⚠ identity ran before the
+deployment and was not started again … ». Quand la bascule du CD réussit, il recopie ces lignes « ⚠ » dans son
+journal (`make imladris-cd-status`) et envoie celles d'`identity` (« ⚠ identity… », des mots fixes) dans
+`#deploy`, en orange, sans ta mention ; les lignes du geste, qui peuvent nommer l'infrastructure, restent au
+journal. Si `docker ps` échoue avant le déploiement, l'état d'`identity` n'est pas connu : il n'est ni arrêté ni
+relancé (il peut tourner encore, sur l'image d'avant), et la ligne le dit, avec `docker ps --filter
+label=com.docker.compose.service=identity` et `make imladris-identity-start`. Une release d'avant IR1ci, sans ce geste, l'arrête. IR1cf refusera aussi dans
 l'exécuteur, comme `restore` (`glorfindel/restore_executor.py`). **Le réseau est d'une seule instance** :
 son nom et son sous-réseau sont fixes (la règle les vise) ; deux instances d'Eregion sur un même hôte
 (`make team-start`) ne peuvent pas démarrer chacune son `identity`.
@@ -2105,11 +2115,18 @@ et aucune ligne `BEGIN` à l'écran.
 - `~/.eregion/dir-reader` fait par `deploy.sh`, `0700`, au nom de l'utilisateur, avant le démarrage de la
   watch (déjà à root : dit, jamais un arrêt) ; `~/.eregion/identity` reste fait par le geste d'`identity`
   (`identity_host.sh`, `certs` et `start`), que seul ce service monte ;
-- `identity` relancé au redéploiement par son geste (ci-dessus) ; après un redémarrage d'Imladris,
-  `make imladris-identity-start` de nouveau ;
+- `identity` relancé au redéploiement par son geste (ci-dessus), son refus recopié au journal du CD et dit
+  dans `#deploy` quand la bascule réussit ; après un redémarrage d'Imladris, `make imladris-identity-start` de
+  nouveau ;
 - le SSH isolé dans `HOST_SSH_OPTS` lui-même, pour toutes les cibles : `-F none` en tête,
   `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no` (`ssh_opts.sh print`), et le fichier d'hôtes épinglé
-  qui ne tient que la clé d'Imladris (`known_host.sh`, `ssh_opts.sh check` : ni autre clé, ni ligne `@`) ;
+  qui ne tient que la clé d'Imladris (`known_host.sh`, `ssh_opts.sh check` : ni autre clé, ni ligne `@`).
+  **`~/.ssh/config` n'est plus lu pour Imladris** (`-F none`, toutes les cibles : tunnel, `imladris-*`,
+  gestes d'`identity`) : ce que tu y avais réglé pour elle (`User`, `IdentityFile`, `ProxyJump`,
+  `ServerAliveInterval`) ne compte plus. L'utilisateur se pose par `HOST_USER`, la clé par `HOST_SSH_KEY`
+  (sinon l'agent SSH) ; un rebond n'est pas pris. Le même fichier d'hôtes à une clé vaut pour
+  `orodruin-known` (`~/.eregion/orodruin_known_hosts`) : après une reconstruction d'Orodruin, retire-le ;
+  le suivant n'écrit que la nouvelle clé ;
 - la watch recréée par le CD ou `deploy.sh` passe d'abord par les contrôles de `make
   imladris-identity-watch` (`identity_host.sh watch-check`) : s'ils refusent, rien n'est recréé.
 

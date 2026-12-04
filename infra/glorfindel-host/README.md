@@ -185,8 +185,8 @@ seul sur le banc, dans le mode de chaque VM.
     imladris-identity-start`). **La règle `DOCKER-USER`** qui coupe ce réseau (172.30.251.0/24) du point
     de jeton de la VM (169.254.169.254) est posée par l'hôte (IR1cj, #1502, sous le CODEOWNERS) :
     `cd/notoken.sh`, installé par `make imladris-cd-install` en `/usr/local/libexec/eregion-notoken.sh`
-    (à root), lancé en root par `eregion-notoken.service` au démarrage de l'hôte, après Docker, puis
-    chaque minute par `eregion-notoken.timer` ; la règle est remise en tête de la chaîne, et sa preuve
+    (à root), lancé en root par `eregion-notoken.service` au démarrage de l'hôte, après Docker (sans
+    jamais le démarrer : `Requisite=`), puis chaque minute par `eregion-notoken.timer` (`iptables -w 5`) ; la règle est remise en tête de la chaîne, et sa preuve
     écrite dans `/run/eregion-notoken-rules`. `make imladris-identity-start` refuse de démarrer
     `identity` tant que cette preuve manque, n'est pas à root, a plus de trois minutes ou ne porte pas la
     règle en tête, puis tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant) ;
@@ -198,7 +198,9 @@ seul sur le banc, dans le mode de chaque VM.
     Compose les résout, aucun ne montrant la clé d'`identity`) et ne recrée rien s'ils refusent ; il
     tient `runs/identity` comme les autres répertoires d'écrivain, crée `~/.eregion/dir-reader` en 0700 ;
     et si `identity` tournait avant, il le relance par son geste (`identity_host.sh start`) sur l'image
-    neuve : un refus le laisse arrêté, dit dans le journal du CD, et le déploiement continue. La watch se
+    neuve : un refus le laisse arrêté et le déploiement continue ; quand la bascule réussit, le CD
+    recopie les lignes « ⚠ » de `deploy.sh` dans son journal (`make imladris-cd-status`) et envoie celles
+    d'`identity` dans `#deploy`, en orange. La watch se
     recrée aussi par `make imladris-identity-watch`. Un redémarrage d'Imladris ou du démon Docker ne
     relance pas `identity` (`restart: "no"`) : `make imladris-identity-start` ; la watch, elle, se
     remonte seule (`restart: unless-stopped`), sans ses contrôles : `docs/operations.md`,
@@ -988,7 +990,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
      - Les mots complets de chaque erreur (ceux d'Azure, d'A3) vont sur la sortie d'erreur de la commande, que le CD recopie dans son journal (privé, `make imladris-cd-status`), jamais dans `#deploy`.
    Le message de succès dit combien de règles ont répondu.
 8. **Si la santé est verte, le ménage des images** : la nouvelle et celle d'avant restent. **Si elle échoue, retour à ce qui tournait.** Son image est gardée : c'est un retag. Avant de basculer, le CD l'étiquette par sa référence si elle ne l'est pas encore (une image construite avant H1, comme celle de v0.3.1). La release est marquée et n'est plus retentée seule.
-9. **`#deploy`.** Le début, le succès et l'attente de la CI sont silencieux. Le refus, le retour arrière, un retour arrière raté, Imladris dépareillé et une erreur de l'agent portent ta mention. Le détail d'un refus (les mots d'A3, de compose, d'un build) reste dans le journal, `make imladris-cd-status`, parce qu'il peut nommer l'infrastructure.
+9. **`#deploy`.** Le début, le succès et l'attente de la CI sont silencieux. Le refus, le retour arrière, un retour arrière raté, Imladris dépareillé et une erreur de l'agent portent ta mention. Le détail d'un refus (les mots d'A3, de compose, d'un build) reste dans le journal, `make imladris-cd-status`, parce qu'il peut nommer l'infrastructure. Une bascule réussie pendant laquelle `deploy.sh` a averti (« ⚠ ») : ces lignes vont au journal, et celles d'`identity` (laissé arrêté, ou son état inconnu) dans `#deploy`, en orange, sans ta mention (IR1cj).
 
 ### Au quotidien
 
