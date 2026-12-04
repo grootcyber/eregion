@@ -1149,11 +1149,18 @@ _PLATFORM = {AZURE_DNS: "azureplatformdns", AZURE_IMDS: "azureplatformimds"}
 # a deny narrowed to 1024-65535 lets the second through, to 0-1023 the first.
 SOURCE_PORTS = (50000, 443)
 
-_PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+# The VNets' address space as Azure's `VirtualNetwork` tag holds it: the private ranges and the shared space
+# (100.64.0.0/10, RFC 6598, ISO4b) — and what a world adds (`VNET_EXTRA`: a VNet in a numerically public
+# range, a peered or on-premises prefix that holds an outside address, ISO4b). `Internet` is the rest.
+_PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]
+VNET_EXTRA: list = []
 # Service tags as Azure resolves them, public ranges the code cannot read from the name (ISO4, R-B01):
-# `AzureCloud` holds the attacker's address, `Storage` another range — neither holds the other probes.
+# `AzureCloud` holds the attacker's address, `Storage` another range — neither holds the other probes. A regional
+# variant (ISO4b): `AzureCloud.WestEurope` holds the attacker's too, `Storage.WestEurope` doesn't.
 SERVICE_TAGS = {"azurecloud": [ipaddress.ip_network("192.31.196.0/24")],
-                "storage": [ipaddress.ip_network("192.52.193.0/24")]}
+                "storage": [ipaddress.ip_network("192.52.193.0/24")],
+                "azurecloud.westeurope": [ipaddress.ip_network("192.31.196.0/25")],
+                "storage.westeurope": [ipaddress.ip_network("192.52.193.0/25")]}
 _DEFAULTS = {
     "in": [(65000, "allow", "VirtualNetwork", "VirtualNetwork", "*"),
            (65001, "allow", "AzureLoadBalancer", "*", "*"),
@@ -1164,8 +1171,17 @@ _DEFAULTS = {
 }
 
 
+def known_spaces():
+    """The discovery's read of the VNets' address spaces, as the fake's `VirtualNetwork` holds them (ISO4b): an
+    allow of `VirtualNetwork` before a block reads then as Azure applies it — the attacker's public address outside
+    it. Without that read, the code says the precedence unknown (tests/unit/test_service_tags.py)."""
+    from glorfindel import client_network
+    return client_network.save({"vnets": [{"name": "vnet-hub", "prefixes": [str(n) for n in [*_PRIVATE, *VNET_EXTRA]]}]},
+                               datetime.now(timezone.utc))
+
+
 def _private(ip: str) -> bool:
-    return any(ipaddress.ip_address(ip) in n for n in _PRIVATE)
+    return any(ipaddress.ip_address(ip) in n for n in [*_PRIVATE, *VNET_EXTRA])
 
 
 def _covers(prefix: str, ip: str) -> bool:

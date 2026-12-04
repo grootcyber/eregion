@@ -250,11 +250,16 @@ def assess(resource_id: str, connector, quarantine_nsg: bool = True) -> dict:
                     "isolation_bypassed", "reserve",
                     "Allow rule(s) evaluated before the isolation deny rule: " + ", ".join(iso) + ".",
                     "Move these rules after the 100–999 range, or grant quarantine NSG permissions."))
+            # A tag on the attacker's side, its membership unread (ISO4b): the precedence unknown, said by name.
+            unsure = sorted({i["rule"] for i in issues
+                             if i.get("action") == "block_suspicious_ip" and i.get("precedence_unknown")})
             if blk:
                 reasons.append(_reason(
                     "block_may_be_bypassed", "reserve",
                     "Allow rule(s) evaluated before the IP block deny rule: " + ", ".join(blk)
-                    + " (a rule bypasses the block only if it opens the attack port).",
+                    + " (a rule bypasses the block only if it opens the attack port)"
+                    + (f"; precedence unknown for {', '.join(unsure)} (a service tag whose addresses are not "
+                       "read)" if unsure else "") + ".",
                     "Move these rules after the 100–999 range."))
 
     # Forensic access (Q5): an isolated VM that stays reachable from somewhere is a

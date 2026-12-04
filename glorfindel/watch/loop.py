@@ -13,7 +13,7 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel.terminal import outside as _outside, say_failure as _say_failure
 from glorfindel.watch import beat as _beat, networks as _networks, rules as _rules, startup as _startup
-from glorfindel.watch import config_tasks as _config_tasks
+from glorfindel.watch import config_tasks as _config_tasks, lift_note as _lift_note
 from glorfindel.watch.beat import Heartbeat
 from glorfindel.watch.dispatch import Dispatcher
 from glorfindel.watch.housekeeping import Housekeeping
@@ -81,6 +81,7 @@ class Watch:
         self._start_services()
         self.dispatcher.watch_channel = _startup._open_return_channel(console, dry_run, self.runs_dir)
         _startup._register_own_writes(console, self.dispatcher.watch_channel, dry_run)
+        _lift_note.say_injectors(console, dry_run)          # INJ1: Orodruin unknown, said once
         self.rules = Rules(console, self.rules_file, dry_run=dry_run, mode_override=self.mode_override)
         self.rules.start(self.dispatcher._rule_dispatch, self.dispatcher._ip_owners)
         self.rules.start_audit()
@@ -146,6 +147,7 @@ class Watch:
                 hk._dossier_reads,      # DOS4: the dossiers' reads of Azure, their own thread, on the budget
                 hk._relay_notices,      # JUG2: the bot mute, the webhook says the actions
                 hk._expire_exposed,     # SEC2c: the exposed zone's blocks at 24 h, its own thread
+                hk._expire_internet,    # BLK1: the Internet's blocks 7 days after their last detection, or past 200
                 hk._check_ttl, hk._reconcile_jobs, hk._reassert, self.beat._write_heartbeat,
                 hk._observe_windows,
                 hk._propose_verdicts,   # VP1: after the windows are read, on the cards of the week
