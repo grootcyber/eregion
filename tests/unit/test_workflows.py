@@ -1365,12 +1365,25 @@ def _as_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
 
+def _no_repeated_key(pairs: list[tuple[str, object]]) -> dict:
+    """Review r2: Python keeps the last of two equal keys, Terraform reads them all — a second
+    `"resource"` would hide a provisioner, or another provider's resource, from the guard. A
+    repeated key, at any depth (the hook sees every object), makes the file unreadable."""
+    doc: dict = {}
+    for key, value in pairs:
+        if key in doc:
+            raise ValueError(f"repeated key {key!r}")
+        doc[key] = value
+    return doc
+
+
 def _tf_json_fixture_refusals(text: str) -> list[str]:
     """The same list in Terraform's JSON syntax: top-level keys `terraform` and `resource` only,
     `terraform` with `required_providers` only, of `azurerm` only, every resource type
-    `azurerm_…`; every `source` key is `"hashicorp/azurerm"`; no `provisioner` nor `connection`."""
+    `azurerm_…`; every `source` key is `"hashicorp/azurerm"`; no `provisioner` nor `connection`;
+    no key repeated in an object, at any depth (a list holds several blocks)."""
     try:
-        doc = json.loads(text)
+        doc = json.loads(text, object_pairs_hook=_no_repeated_key)
     except ValueError as exc:
         return [f"unreadable JSON: {exc}"]
     if not isinstance(doc, dict):
@@ -1413,6 +1426,27 @@ def _applied_fixture_refusals(fixture: Path) -> list[str]:
     return refusals
 
 
+_TFTEST_MOCKS_AZURERM = re.compile(r'^\s*mock_provider\s+"?azurerm"?\s*\{', re.M)
+_TFTEST_ALIAS = re.compile(r"(?<![\w-])alias\s*=")
+_TFTEST_PROVIDER_BLOCK = re.compile(r'(?<![\w-])provider\s+("[^"]*"|[\w-]+)\s*\{')
+_TFTEST_PROVIDERS_KEY = re.compile(r"(?<![\w-])providers\s*=")
+
+
+def _applying_tftest_refusals(text: str, block: str) -> list[str]:
+    """Review r2: what keeps a tftest that applies off the real azurerm. Its default azurerm is
+    a `mock_provider "azurerm"`, never aliased (no `alias =` anywhere in the file: an aliased mock
+    leaves the default to the real provider); no `provider "…"` block, which a run could be handed;
+    no `providers =` in the run that applies."""
+    refusals = []
+    if not _TFTEST_MOCKS_AZURERM.search(text) or _TFTEST_ALIAS.search(text):
+        refusals.append('the default azurerm is not a mock_provider "azurerm" without alias')
+    if _TFTEST_PROVIDER_BLOCK.search(text):
+        refusals.append("a provider block")
+    if _TFTEST_PROVIDERS_KEY.search(block):
+        refusals.append("providers = in the run")
+    return refusals
+
+
 def test_every_terraform_test_only_plans():
     """Review of #402, point 5: a `run` block applies by default — against mock providers, but
     vm.tf holds a local-exec. Each `run` of the repository's tests says `command = plan`.
@@ -1422,8 +1456,14 @@ def test_every_terraform_test_only_plans():
     symbolic link, whose `*.tf` and `*.tf.json` hold, at the top level, `terraform {}` (declaring
     `hashicorp/azurerm` only) and `resource "azurerm_…"` blocks only: no `module`, `provider`,
     `data`, `terraform_data` nor other provider's resource, no `source =` but `hashicorp/azurerm`,
-    no `provisioner` nor `connection` (`_applied_fixture_refusals`). What the azurerm resources
-    hold is not read further. The module's own runs that follow still only plan."""
+    no `provisioner` nor `connection`, and in `.tf.json` no key repeated in an object
+    (`_applied_fixture_refusals`). What the azurerm resources hold is not read further. The
+    tftest that applies mocks azurerm (`mock_provider "azurerm"`, no `alias`) and names no real
+    provider: no `provider` block, no `providers =` in the run (`_applying_tftest_refusals`). The
+    module's own runs that follow still only plan.
+
+    Not read (review r2, known): a run is cut at `run "` at a line's start and `command = plan`
+    searched in its text — a comment that says it, or an indented `run`, escapes the cut."""
     for path in sorted(ROOT.glob("infra/*/tests/*.tftest.hcl")):
         text = path.read_text(encoding="utf-8")
         blocks = re.split(r'^run "', text, flags=re.M)[1:]
@@ -1434,6 +1474,8 @@ def test_every_terraform_test_only_plans():
                 continue
             fixture = re.search(r'module\s*\{\s*source\s*=\s*"\./tests/fixtures/([\w-]+)"\s*\}', block)
             assert fixture, f"{path.name}: run {name} applies"
+            refusals = _applying_tftest_refusals(text, block)
+            assert not refusals, f"{path.name}: run {name} applies against a provider not mocked: {refusals}"
             refusals = _applied_fixture_refusals(path.parent / "fixtures" / fixture.group(1))
             assert not refusals, f"{path.name}: run {name} applies a fixture outside the list: {refusals}"
 
@@ -1458,12 +1500,22 @@ _AZURERM_ONLY = 'terraform {\n  required_providers {\n    azurerm = {\n      sou
     ("main.tf", 'resource "azurerm_resource_group" "x" {\n  name = "x"\n  provisioner "local-exec" {\n'
      '    command = "true"\n  }\n}\n', "a provisioner block"),
     ("main.tf", 'resource "azurerm_resource_group" "x" {\n  name = "${path.module}"\n}\n', "a template in a string"),
+    # Review r2: Python's json keeps the last of two equal keys, Terraform reads both.
+    ("main.tf.json", '{"resource": {"azurerm_resource_group": {"a": {"name": "a"}}},\n'
+     ' "resource": {"null_resource": {"x": {"provisioner": {"local-exec": {"command": "true"}}}}}}',
+     "unreadable JSON: repeated key 'resource'"),
+    ("main.tf.json", '{"resource": {"azurerm_resource_group": {\n'
+     ' "a": {"name": "a", "provisioner": {"local-exec": {"command": "true"}}},\n'
+     ' "a": {"name": "a"}}}}', "unreadable JSON: repeated key 'a'"),
 ], ids=["module-tf", "module-tf-json", "local-resource", "local-provider", "local-resource-json", "provider",
-        "data", "terraform-data", "provisioner", "template"])
+        "data", "terraform-data", "provisioner", "template", "repeated-top-level-key-json",
+        "repeated-key-in-a-resource-json"])
 def test_an_applied_fixture_outside_the_list_is_refused(tmp_path, name, body, refused):
     """NSGB1, review r1: the fixture that wraps the module under test (its vm.tf runs a
     local-exec at apply), in `.tf` and `.tf.json`, a provider the tftest does not mock, a block
-    off the list, a provisioner on an azurerm resource: each is refused, by name."""
+    off the list, a provisioner on an azurerm resource: each is refused, by name. Review r2: a
+    key repeated in a `.tf.json`, at the top level or in a resource, that would hide from Python
+    what Terraform applies — a `null_resource`, a provisioner."""
     fixture = tmp_path / "fixture"
     fixture.mkdir()
     (fixture / name).write_text(body, encoding="utf-8")
@@ -1496,6 +1548,37 @@ def test_the_bench_wrapped_in_an_applied_fixture_fails_the_guard(tmp_path, monke
     (tests / "fixtures" / "wrap" / "main.tf").write_text(
         _AZURERM_ONLY + '\nresource "azurerm_resource_group" "x" {\n  name     = "rg-x"\n'
         '  location = "westeurope"\n  tags     = { a = "b", c = "d" }\n}\n', encoding="utf-8")
+    test_every_terraform_test_only_plans()
+
+
+_APPLY_RUN = 'run "state" {\n  command = apply\n  module {\n    source = "./tests/fixtures/state"\n  }\n}\n'
+
+
+@pytest.mark.parametrize("tftest, refused", [
+    ('mock_provider "azapi" {}\n\n' + _APPLY_RUN, 'not a mock_provider "azurerm"'),
+    ('mock_provider "azurerm" {\n  alias = "fake"\n}\n\n' + _APPLY_RUN, 'not a mock_provider "azurerm"'),
+    ('mock_provider "azurerm" {}\n\nprovider "azurerm" {\n  features {}\n}\n\n' + _APPLY_RUN, "a provider block"),
+    ('mock_provider "azurerm" {}\n\nprovider azurerm {\n  features {}\n}\n\n' + _APPLY_RUN, "a provider block"),
+    ('mock_provider "azurerm" {}\n\n'
+     + _APPLY_RUN.replace("  command = apply\n", "  command = apply\n  providers = {\n    azurerm = azurerm\n  }\n"),
+     "providers = in the run"),
+], ids=["no-azurerm-mock", "aliased-azurerm-mock", "provider-block", "provider-block-unquoted", "providers-in-the-run"])
+def test_a_tftest_that_applies_against_a_real_provider_fails_the_guard(tmp_path, monkeypatch, tftest, refused):
+    """Review r2: a fixture of azurerm resources only, applied by a tftest whose azurerm is the
+    real one — no mock, an aliased mock (the default stays real), a `provider` block, `providers =`
+    in the run — would create real resources from a hand with its credentials loaded. Each is
+    refused, by name; the same tftest with `mock_provider "azurerm" {}` alone passes."""
+    tests = tmp_path / "infra" / "x" / "tests"
+    (tests / "fixtures" / "state").mkdir(parents=True)
+    (tests / "fixtures" / "state" / "main.tf").write_text(
+        _AZURERM_ONLY + '\nresource "azurerm_resource_group" "x" {\n  name     = "rg-x"\n'
+        '  location = "westeurope"\n}\n', encoding="utf-8")
+    monkeypatch.setattr(sys.modules[__name__], "ROOT", tmp_path)
+    (tests / "a.tftest.hcl").write_text(tftest, encoding="utf-8")
+    with pytest.raises(AssertionError, match=re.escape(refused)):
+        test_every_terraform_test_only_plans()
+
+    (tests / "a.tftest.hcl").write_text('mock_provider "azurerm" {}\n\n' + _APPLY_RUN, encoding="utf-8")
     test_every_terraform_test_only_plans()
 
 

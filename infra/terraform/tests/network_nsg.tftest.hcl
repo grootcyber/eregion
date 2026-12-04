@@ -7,7 +7,8 @@
 #
 # Le cas : un banc en place, dont Glorfindel a écrit trois règles dans le NSG (un blocage d'adresse,
 # une isolation en entrée et en sortie). Le premier run pose cet état en appliquant un module de
-# tests/fixtures/ (ce que Terraform relit sur Azure ; ni provisioner ni null_resource, que
+# tests/fixtures/ (ce que Terraform relit sur Azure ; des ressources azurerm seules, sans provisioner,
+# appliquées sous le faux azurerm de ce fichier, sans bloc provider ni providers dans le run : ce que
 # test_workflows.py vérifie) ; le module du banc, lui, ne fait que planifier sur cet état, le même
 # state_key (vm.tf porte un local-exec : aucun run ne l'applique). Le plan est ce que l'apply écrit :
 # ses cinq règles restent, celles de Glorfindel comprises, et aucun des attributs qui forceraient chez
