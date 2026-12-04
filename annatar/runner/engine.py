@@ -384,8 +384,9 @@ class Engine:
     def _atomic_probe_error(scenario) -> str | None:
         """An atomic engine must verify the initial state before and after: at least one
         steady-state probe, each with a non-empty ``verify`` and ``expect``; and each revert
-        step waits on one of them (``requires_probe``, VM3b). The check is the runner's (the
-        schema only runs in CI); ``None`` when it holds."""
+        step waits on one of them (``requires_probe``, VM3b). The schema says the probes at the
+        run already (CTR4, the parser); the runner holds them too, and the ``requires_probe`` link
+        is its alone; ``None`` when it holds."""
         probes = (scenario.raw.get("steady_state") or {}).get("probes") or []
         if not probes:
             return ("engine 'atomic' requires at least one steady_state probe "

@@ -2642,11 +2642,14 @@ def _catalog_entries(kind: str = "") -> dict:
     """The technique catalog, techniques and faults, every resource type (planned ones too);
     ``kind=technique`` (Annatar's) or ``kind=fault`` (Gothmog's) keeps one of them."""
     import yaml
-    from eregion_core.experiment import CATALOG
+    from eregion_core.experiment import CATALOG, catalog_refusal
     try:
         data = yaml.safe_load(CATALOG.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         return {"error": f"catalog unreadable: {exc}", "entries": []}
+    refusal = catalog_refusal(data)      # CTR4: another major, nothing of it read
+    if refusal:
+        return {"error": f"catalog refused: {refusal}", "entries": []}
     entries = []
     for rtype, body in (data.get("resource_types") or {}).items():
         for entry_kind, key in (("technique", "techniques"), ("fault", "faults")):

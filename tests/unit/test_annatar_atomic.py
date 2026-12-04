@@ -401,6 +401,13 @@ def test_p3_probe_without_expect_is_refused(tmp_path, monkeypatch):
     executor = _atomic_executor(before="USER_PRESENT")  # a dirty VM
     outcome = _run_atomic(tmp_path, monkeypatch, executor, path=str(p))
     assert not any("useradd" in c for c in _commands_run(executor))
+    # The schema refuses it at the run first (CTR4)...
+    assert outcome.refused and "steady_state/probes/0: 'expect' is a required property" in outcome.error
+    # ...and the runner holds it too, were the schema not applied (M90).
+    monkeypatch.setattr("annatar.runner.parser.run_refusals", lambda doc: [])
+    executor = _atomic_executor(before="USER_PRESENT")
+    outcome = _run_atomic(tmp_path, monkeypatch, executor, path=str(p))
+    assert not any("useradd" in c for c in _commands_run(executor))
     assert outcome.error and "verify and expect" in outcome.error
 
 
@@ -410,6 +417,13 @@ def test_p4_atomic_without_probes_is_refused(tmp_path, monkeypatch):
     doc.pop("steady_state")
     p = tmp_path / "exp.yaml"
     p.write_text(yaml.safe_dump(doc))
+    executor = _atomic_executor()
+    outcome = _run_atomic(tmp_path, monkeypatch, executor, path=str(p))
+    assert not any("useradd" in c for c in _commands_run(executor))
+    # The schema refuses it at the run first (CTR4)...
+    assert outcome.refused and "'steady_state' is a required property" in outcome.error
+    # ...and the runner holds it too, were the schema not applied (M90).
+    monkeypatch.setattr("annatar.runner.parser.run_refusals", lambda doc: [])
     executor = _atomic_executor()
     outcome = _run_atomic(tmp_path, monkeypatch, executor, path=str(p))
     assert not any("useradd" in c for c in _commands_run(executor))

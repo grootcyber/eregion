@@ -3,12 +3,12 @@
   "$id": "https://github.com/grootcyber/eregion/schemas/experiment.schema.v1.json",
   "title": "Eregion Experiment v1",
   "version": "1.0",
-  "description": "One description for a technique and a fault (E1, eighth pass). An experiment is what an injector runs against enrolled targets: a MITRE technique (Annatar) or a declared fault (Gothmog). `kind` absent means `technique`, `engine` absent means `local-script`, so the existing Annatar scenarios validate unchanged. Versioned by its $id (v1) and the optional `schema_version` field.",
+  "description": "One description for a technique and a fault (E1, eighth pass). An experiment is what an injector runs against enrolled targets: a MITRE technique (Annatar) or a declared fault (Gothmog). `kind` absent means `technique`, `engine` absent means `local-script`, so the existing Annatar scenarios validate unchanged. Versioned by its $id (v1) and the `schema_version` field, required since CTR4 (#1604): an experiment says the version it is written against, and each injector applies this schema at the run (never at the plan).",
   "type": "object",
-  "required": ["name", "description"],
+  "required": ["schema_version", "name", "description"],
   "additionalProperties": false,
   "properties": {
-    "schema_version": { "type": "string", "const": "1" },
+    "schema_version": { "type": "string", "const": "1", "description": "The version of this schema the experiment is written against: the text \"1\", quoted. Required (CTR4): absent, or another, the run refuses it with its reason." },
     "id": { "type": "string", "description": "Stable identifier; falls back to `name`." },
     "kind": { "type": "string", "enum": ["technique", "fault"], "default": "technique" },
     "engine": {
@@ -30,7 +30,7 @@
     "version": { "type": "string" },
     "mitre": { "type": "string", "pattern": "^T\\d{4}(\\.\\d{3})?$" },
     "destructive": { "type": "boolean" },
-    "status": { "type": "string", "enum": ["implemented", "planned"] },
+    "status": { "type": "string", "enum": ["implemented", "planned", "proven"] },
     "target": {
       "description": "Legacy single-target shape (technique, local-script). Prefer `targets` for new experiments.",
       "type": "object",
@@ -236,7 +236,7 @@
       }
     },
     {
-      "description": "An atomic test (engine: atomic, R1) verifies the initial state before and after: at least one steady-state probe, each with a non-empty verify and expect. The runner enforces this at run time too (the schema only runs in CI).",
+      "description": "An atomic test (engine: atomic, R1) verifies the initial state before and after: at least one steady-state probe, each with a non-empty verify and expect. The runner enforces this at run time too, and the schema is applied at the run (CTR4).",
       "if": { "properties": { "engine": { "const": "atomic" } }, "required": ["engine"] },
       "then": {
         "required": ["steady_state"],
