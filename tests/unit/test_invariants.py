@@ -231,10 +231,11 @@ def _networks(draw):
         "data_shared": draw(st.booleans()),
         # A customer's allow by service tag (ISO4, R-B01) on every NSG of the world: `AzureCloud` holds the
         # attacker's address, `Storage` doesn't (fake_azure.SERVICE_TAGS) — before our denies (105) or after
-        # (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above.
-        "tag_allow": draw(st.one_of(st.none(), st.tuples(st.sampled_from(["AzureCloud", "AzureCloud", "Storage"]),
-                                                         st.sampled_from(["Inbound", "Outbound"]),
-                                                         st.sampled_from([105, 105, 1400])))),
+        # (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above; in two worlds
+        # out of three (at one in two, M9573 survived one round in three at 60 sequences).
+        "tag_allow": draw(st.one_of(st.none(), *[st.tuples(st.sampled_from(["AzureCloud", "AzureCloud", "Storage"]),
+                                                           st.sampled_from(["Inbound", "Outbound"]),
+                                                           st.sampled_from([105, 105, 1400]))] * 2)),
     }
 
 
@@ -2432,9 +2433,41 @@ class IsolationMachine(RuleBasedStateMachine):
 
     def _perimeter_cuts(self, vm: str, nic: str) -> bool:
         """Our perimeter block, intact on this NIC's subnet, cuts the attacker off it alone —
-        what nothing else of ours does."""
+        what nothing else of ours does. Not when a customer's allow by service tag precedes it on that NSG
+        (`_tag_before_perimeter`, ISO4): the code can't resolve a tag and says « may be passed », the side of
+        prudence — true or not of the attacker's address on the fake, a card « no longer blocked » or « the
+        IP reaches them » is then no lie. The other side (said held, the attacker through) stays strict."""
         return bool(self._behind_our_perimeter(vm, nic) and not self._perimeter_only(vm, nic)
-                    and self._perimeter_only(vm, nic, keep=False))
+                    and self._perimeter_only(vm, nic, keep=False) and not self._tag_before_perimeter(vm, nic))
+
+    def _tag_before_perimeter(self, vm: str, nic: str) -> bool:
+        """A customer's allow naming a service tag (not `VirtualNetwork`, `Internet`, `*`) on the attacker's
+        side, in the direction of one of our perimeter denies and before it, on the NIC's subnet NSG — a fact
+        of the fake's rules (A0), never a mark of the code."""
+        import ipaddress
+        bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
+        g = self._subnet_nsg_of(vm, nic)
+        rules = self.fake.nsgs.get(key(g), {}).get("rules", {}) if g else {}
+
+        def tag(p) -> bool:
+            p = str(p or "").strip().lower()
+            if p in ("", "*", "any", "internet", "virtualnetwork"):
+                return False
+            try:
+                ipaddress.ip_network(p, strict=False)
+                return False
+            except ValueError:
+                return True
+        for name, direction, side in ((bare, "inbound", "source"), (f"{bare}-out", "outbound", "destination")):
+            deny = rules.get(name)
+            if deny is None:
+                continue
+            if any(not n.startswith("glorfindel-") and r["access"].lower() == "allow"
+                   and r["direction"].lower() == direction and r["priority"] < deny["priority"]
+                   and any(tag(p) for p in [r.get(f"{side}_address_prefix"), *(r.get(f"{side}_address_prefixes") or [])])
+                   for n, r in rules.items()):
+                return True
+        return False
 
     def _perimeter_only(self, vm: str, nic: str, keep: bool = True) -> frozenset:
         """The attacker's flows to the NIC with none of Glorfindel's denies but the perimeter
