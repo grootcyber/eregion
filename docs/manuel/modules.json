@@ -1907,6 +1907,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-executeur",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The identity executor: the service identity disables a service principal of an application enrolled in the test tenant, and enables it again, nothing else; each request judged, the cheapest guard first (the request and its nonce, the card read again, the watch's proposal at most a day old, the operator's approval on that proposal, never_target, the contract, the enrolment, the evidence read again, the principal's name unique and typed); a critical refusal makes a card and never calls Graph; its register takes the verb before Graph (never replayed), its way back enables only what it disabled, one verb per card and one an hour for the test tenant; signed receipts; mutants M9752-M9763 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cf"
+   ],
+   "issue": 1603,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-identifiant-utilise",
    "composant": "glorfindel",
    "poste": "g-agir",
