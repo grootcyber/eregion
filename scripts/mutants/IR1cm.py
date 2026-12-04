@@ -10,7 +10,10 @@ The workstation's command (scripts/identity_act.py): M9747 shows the lines befor
 object id whole in the request's JSON, and the 8 characters the console wrote in another of its free strings
 (review r1) —, copied from what the console wrote, not read on Discord; M9784 shows the object id whole in the
 frame itself; M9785 masks the 8 characters only as the object id writes them, never in capitals; M9786 masks
-them only in one piece, never cut by a dash, a blank or an invisible character.
+them only in one piece, never cut by a dash, a blank or an invisible character. M9804 (review r2) puts the backslash back in
+the last alternative of ``_BETWEEN``: two readings of each escape, a request full of ``\\`` and ``\"`` masked in
+exponential time — the command frozen; M9805 drops the escape of a character that is no letter nor digit: a run
+of the 8 characters cut by ``\"`` or ``\\`` left shown.
 
 The bot (glorfindel/bot_identity.py): M9748 shows the 8 characters of a proposal the watch did not sign (a
 console's key, a proposal changed in the store) on the Discord card — the second channel written by the first;
@@ -24,6 +27,7 @@ _B = "tests/unit/test_bot_identity.py"
 OP = "eregion_core/identity_operator.py"
 ACT = "scripts/identity_act.py"
 BOT = "glorfindel/bot_identity.py"
+_BETWEEN = '_BETWEEN = r"(?:\\\\u[0-9A-Fa-f]{4}|\\\\[^0-9A-Za-z]|\\\\[nrtbf]|[^0-9A-Za-z\\\\])*"\n'
 
 MUTANTS = [
     ("M9743", "8 characters of another principal than the watch proposed taken (IR1cm)", OP,
@@ -57,6 +61,12 @@ MUTANTS = [
     ("M9787", "the 8 characters of a proposal signed for another card shown on this one (IR1cm r1)", BOT,
      '        if aq.watch_refusal(p, "proposal", watch_public) or p.get("card") != esc.get("id") or not prefix:\n',
      '        if aq.watch_refusal(p, "proposal", watch_public) or not prefix:\n'),
+    ("M9804", "a backslash read alone between two of the 8 characters: exponential masking (IR1cm r2)", ACT,
+     _BETWEEN,
+     _BETWEEN.replace(r"[^0-9A-Za-z\\])*", r"[^0-9A-Za-z])*")),
+    ("M9805", "the 8 characters cut by an escaped quote or backslash left shown (IR1cm r2)", ACT,
+     _BETWEEN,
+     _BETWEEN.replace(r"|\\[^0-9A-Za-z]|", "|")),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 _BY_FILE = {OP: _T, ACT: _A, BOT: _B}
