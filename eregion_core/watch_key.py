@@ -111,6 +111,12 @@ _HOLDERS = {
 RESTORE_KEY_FILE = "restore_ed25519"
 _HOLDERS[RESTORE_KEY_FILE] = _Holder("the restore executor's user",
                                      "let the restore executor draw another at its next start")
+# IR1cf (#1603): the identity executor's key — its receipts and its status (eregion_core/identity_receipts.py),
+# in ~/.eregion/identity/, the directory it alone mounts.
+IDENTITY_KEY_FILE = "identity_ed25519"
+_HOLDERS[IDENTITY_KEY_FILE] = _Holder("the identity executor's user",
+                                      "let the identity executor draw another at its next start, then pin it again "
+                                      "where its receipts are read (EREGION_IDENTITY_KEY)")
 
 
 def key_dir() -> Path:
