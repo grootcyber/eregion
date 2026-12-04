@@ -5408,6 +5408,16 @@ briques:
     issue: 1474
     doc: README.md
 
+  - id: s-doc-compte-tests
+    composant: socle
+    poste: s-documenter
+    nom: "The guide's How we prove it page counts the tests pytest collects, about 20,000, no longer the 12,000 test functions the suite went past; every CI green again"
+    etat: main
+    release: "0.7"
+    lots: [CNT1]
+    issue: 1612
+    doc: docs/guide/proofs.md
+
   - id: s-doc-contrats-workflows
     composant: socle
     poste: s-documenter
