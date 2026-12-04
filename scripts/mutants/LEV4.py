@@ -14,6 +14,7 @@ test_lift.py and test_invariants_probation.py (LV2, LV4–LV9)."""
 DECISION = "glorfindel/probation_decision.py"
 STATE = "glorfindel/probation.py"
 PORTS = "glorfindel/providers/azure/probation_ports.py"
+ADDR = "glorfindel/providers/azure/nsg_addresses.py"   # ISO4b: `_whole_internet` moved there
 RULE = "glorfindel/providers/azure/probation_rule.py"
 ACTIVITY = "glorfindel/providers/azure/activity.py"
 SWEEP = "glorfindel/providers/azure/sweep.py"
@@ -127,7 +128,7 @@ MUTANTS = [
      '            or [v.strip().lower() for v in _sources(mine)] != ["internet"]\n',
      "            or not any(_prefix_open_to_internet(v) for v in _sources(mine))\n"),
     ("M9596", "a deny from the other family's whole range read as closing: ::/0 before SSH open to all, an "
-     "IPv4 card's port read closed, the rule not needed (LEV4 r3)", PORTS,
+     "IPv4 card's port read closed, the rule not needed (LEV4 r3)", ADDR,
      "        return family is not None and ipaddress.ip_address(ip).version == family\n",
      "        return family is not None\n"),
     ("M9597", "a deny from an application group read as closing the port to the whole internet: the jump host's "
@@ -136,7 +137,7 @@ MUTANTS = [
      "        return True\n"),
     ("M9598", "a deny to an application group read as aimed at the card: everyone's deny of SSH to the db tier, "
      "the card in none, read closed — the rule not needed, a narrow allow after it cut by the floor (LEV4 r4)",
-     PORTS, "        return False                                  # a group: the card may be outside it\n",
+     ADDR, "        return False                                  # a group: the card may be outside it\n",
      "        return True\n"),
     ("M9599", "a deny's source ports never read: a deny from 1024-65535 only read as closing the port, the "
      "internet's other source ports reach it, the rule not needed (LEV4 r4)", PORTS,
@@ -144,7 +145,7 @@ MUTANTS = [
      "        pass\n"),
     ("M9600", "the VirtualNetwork tag read as not holding the card's private address: a deny of SSH from all to it "
      "read open, a rule more; the office's allow to it passed by the floor, the lift held behind the SSH open "
-     "to all (LEV4 r5)", PORTS,
+     "to all (LEV4 r5)", ADDR,
      '    if low in ("*", "any", "virtualnetwork"):\n', '    if low in ("*", "any"):\n'),
     ("M9601", "a lift held behind an allow the floor can't read for certain says « a wide allow comes before a "
      "narrow one » — the wide one comes after (LEV4 r5)", PORTS,

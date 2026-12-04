@@ -222,6 +222,10 @@ services:
       # Command, lue dans le journal d'activité, prouve à la watch une neutralisation. Des ids, aucun
       # secret ; vide, aucune neutralisation n'est prouvée : chaque levée lue sur Azure est une carte.
       GLORFINDEL_RESTORE_PRINCIPALS: ${GLORFINDEL_RESTORE_PRINCIPALS:-}
+      # INJ1 (#1586) : l'identité d'Orodruin pour la levée (LEV3, glorfindel/response/lift.py) — ses gestes
+      # sur la VM dans une fenêtre d'exercice prouvent qu'un restore suit un exercice. Des object ids, aucun
+      # secret ; vide, aucun exercice n'est prouvé (la watch le dit à son démarrage) ; mal formée, --check refuse.
+      GLORFINDEL_INJECTOR_PRINCIPALS: ${GLORFINDEL_INJECTOR_PRINCIPALS:-}
       # JUG2 (#765) : le rôle que le bot pingue, aussi pour la watch — le bot muet (son battement,
       # ~/.glorfindel/bot_heartbeat.json, absent ou vieux), son webhook annonce une action prise
       # seule dans le salon et pingue ce rôle, seul permis. Un id, aucun secret.

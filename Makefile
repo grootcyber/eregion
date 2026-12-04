@@ -170,15 +170,15 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-cd-install imladris-cd-check imladris-cd-enable imladris-cd-disable \
 	imladris-cd-status imladris-cd-retry imladris-cd-rollback imladris-cd-uninstall \
 	imladris-probe-check imladris-probe-enable imladris-probe-disable imladris-probe-run \
-	imladris-env imladris-report imladris-detection imladris-url imladris-status imladris-pull \
+	imladris-env imladris-env-injector imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
-	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
+	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply dir-tenant-output \
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
-	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
+	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint orodruin-principal watch-key imladris-watch-key queue-keys imladris-queue-keys \
 	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
@@ -294,6 +294,7 @@ help:
 	@echo "  make imladris-plan [OPERATOR_CIDR=]          Plan (lecture seule)"
 	@echo "  make imladris-up [OPERATOR_CIDR=] [YES=1]    Crée la VM (confirmation, sauf YES=1)"
 	@echo "  make imladris-env                            host.env depuis ton .envrc (sans secret Azure)"
+	@echo "  make imladris-env-injector                   On an Imladris in place: the one line GLORFINDEL_INJECTOR_PRINCIPALS (INJ1), every other kept"
 	@echo "  make imladris-push [HUMAN_ONLY=1]            host.env + config sur la VM (modes d'Imladris gardés ; HUMAN_ONLY=1 : tout en human_only)"
 	@echo "  make imladris-client-rules [CLIENT_RULES=]   Règles du banc fondues dans la couche du client d'Imladris (WL1), la watch redémarre"
 	@echo "  make imladris-report [SINCE=7d]              Rapport d'observation"
@@ -340,6 +341,7 @@ help:
 	@echo "  make orodruin-check                          Le contrat, lu depuis la VM : armed ou passive ; l'image, et la dernière release"
 	@echo "  make orodruin-identity ID=<object id>        Une identité d'Entra ID est-elle inscrite (IDI1), lu depuis la VM"
 	@echo "  make orodruin-fingerprint                    L'empreinte de sa clé d'hôte, lue par Azure (ORO_SSH_FINGERPRINT)"
+	@echo "  make orodruin-principal [PRINCIPAL=]         Its identity for the lift: the line GLORFINDEL_INJECTOR_PRINCIPALS of .envrc (INJ1)"
 	@echo "  make watch-key / imladris-watch-key          La clé publique de la watch (ici / Imladris), à épingler : EREGION_WATCH_KEY (SEC19)"
 	@echo "  make queue-keys / imladris-queue-keys        Les clés de la console et du bot (ici / Imladris), à épingler chez la watch : EREGION_QUEUE_KEYS (FS1b)"
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
@@ -1318,6 +1320,15 @@ imladris-down:
 imladris-env:
 	@.venv/bin/python infra/glorfindel-host/host_env.py infra/glorfindel-host/host.env
 
+# INJ1 (#1586) : sur un Imladris en place, imladris-env refuse (le jeton de la console changerait, et les
+# lignes écrites à la main — les clés de la file, celles d'identité — partiraient avec le fichier). Cette
+# cible n'écrit que la ligne GLORFINDEL_INJECTOR_PRINCIPALS, depuis ton .envrc chargé (make orodruin-principal
+# imprime la sienne) : remplacée, ou ajoutée ; toutes les autres lignes gardées à l'octet. Puis --check, comme
+# imladris-push. Rien ne part vers Imladris : make imladris-push ensuite, puis la watch recréée.
+imladris-env-injector:
+	@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)
+	@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null
+
 # V-32 : avant chaque commande vers Imladris — la clé d'hôte vérifiée par HOST_SSH_FINGERPRINT, ou rien
 # ne part (infra/glorfindel-host/known_host.sh, « required » : SEC-C). CDI2 (#922) : known_host.sh est
 # possédé par le CODEOWNERS ; imladris-known ne fait que l'appeler.
@@ -1852,6 +1863,18 @@ imladris-identity-watch: imladris-known
 orodruin-fingerprint:
 	@test -n "$(ORO_VM_ID)" || { echo "✗ Pas d'Orodruin (vm_id) : make orodruin-up, ou VM_ID=" >&2; exit 1; }
 	@$(call FINGERPRINT_OF,$(ORO_VM_ID),ORO_SSH_FINGERPRINT)
+
+# INJ1 (#1586) : l'identité d'Orodruin pour la levée (LEV3, GLORFINDEL_INJECTOR_PRINCIPALS) — la sortie
+# principal_id de son état (ORO_PRINCIPAL ; PRINCIPAL= pour la forcer), en minuscules : la ligne à poser dans
+# ton .envrc, puis make imladris-env (un host.env neuf) ou make imladris-env-injector (un Imladris en place).
+# Lue par l'environnement, jamais recopiée dans la commande (un état qui dirait autre chose qu'un GUID n'est
+# pas exécuté) ; refusée si l'état ne se lit pas ou si ce n'est pas un GUID. Rien ne s'écrit nulle part.
+orodruin-principal: export EREGION_ORO_PRINCIPAL = $(ORO_PRINCIPAL)
+orodruin-principal:
+	@test -n "$$EREGION_ORO_PRINCIPAL" || { echo "✗ No identity of Orodruin: the state of infra/orodruin cannot be read here (make orodruin-init), or PRINCIPAL=<object id>" >&2; exit 1; }
+	@p=$$(printf '%s' "$$EREGION_ORO_PRINCIPAL" | tr A-F a-f); \
+	 printf '%s\n' "$$p" | grep -Eqx '$(ORO_GUID)' || { echo "✗ The identity of Orodruin read is no object id (GUID): nothing to set" >&2; exit 1; }; \
+	 echo "export GLORFINDEL_INJECTOR_PRINCIPALS=$$p"
 
 # SEC7 (relecture de SEC5) : sans l'état de glorfindel-host lisible sur ce poste, l'identité et le
 # sous-réseau d'Imladris seraient vides, et le plan retirerait la lecture du canal par la watch et
@@ -2522,19 +2545,35 @@ orodruin-dir-cert-rm: orodruin-known
 #     noms, jamais leurs valeurs) ;
 #   - AZURE_CONFIG_DIR vide, ou celui par défaut (~/.azure : la session de la fenêtre A) ;
 #   - un des quatre identifiants absent, ou qui n'est pas un GUID ;
-#   - le certificat absent, sans bloc CERTIFICATE, ou avec une clé privée (jamais dans l'état).
+#   - le certificat absent, sans bloc CERTIFICATE, ou avec une clé privée (jamais dans l'état) ;
+#   - IR1cc : la partie publique d'`identity` (DIR_IDENTITY_CERT, défaut ~/eregion-secrets/identity.crt)
+#     ou du lecteur de la watch (DIR_READER_CERT, défaut ~/eregion-secrets/dir-reader.crt), présente mais
+#     sans bloc CERTIFICATE ou avec une clé privée. Absente, elle passe : leurs drapeaux (identity_enabled,
+#     watch_reader_enabled, dans dir_tenant.auto.tfvars) sont éteints par défaut, et la précondition du
+#     module refuse un drapeau allumé sans elle.
 # Puis la garde du module refuse, au plan, une session authentifiée ailleurs que dans DIR_TENANT, un
 # abonnement d'un autre tenant, DIR_TENANT égal à REAL_TENANT. docs/operations.md, « Le tenant de test
 # dédié ».
 #   make dir-tenant-plan                 # lecture seule (le plan à relire)
 #   make dir-tenant-apply [YES=1]        # YES=1 : sans confirmation, le plan relu avant
+#   make -s dir-tenant-output NAME=<sortie>   # une sortie, sa valeur seule (aussi dans un $(…))
 DIR_TF := terraform -chdir=infra/dir-tenant
 DIR_TENANT_CERT_FILE = $${DIR_CERT:-$$HOME/eregion-secrets/dir-client.crt}
 # Le certificat et sa fin (RFC 3339, UTC), dans le shell de la commande terraform.
 DIR_TENANT_CERT = cert="$(DIR_TENANT_CERT_FILE)"; \
 	end=$$(openssl x509 -in "$$cert" -noout -enddate -dateopt iso_8601 2>/dev/null | sed -n 's/^notAfter=\([0-9-]*\) \([0-9:]*\)Z$$/\1T\2Z/p'); \
-	[ -n "$$end" ] || { echo "✗ The certificate's end date does not read (openssl x509 -enddate -dateopt iso_8601, OpenSSL 3): terraform is not run." >&2; exit 1; }
-DIR_TENANT_VARS = -var="dir_tenant_id=$$DIR_TENANT" -var="real_tenant_id=$$REAL_TENANT" -var="dir_subscription_id=$$DIR_SUB" -var="watch_principal_id=$$WATCH_OID" -var="client_certificate_path=$$cert" -var="client_certificate_end_date=$$end"
+	[ -n "$$end" ] || { echo "✗ The certificate's end date does not read (openssl x509 -enddate -dateopt iso_8601, OpenSSL 3): terraform is not run." >&2; exit 1; }; \
+	icert="$(DIR_IDENTITY_CERT_FILE)"; iend=""; \
+	[ ! -e "$$icert" ] || { iend=$$($(DIR_CERT_END) "$$icert"); [ -n "$$iend" ] || { echo "✗ DIR_IDENTITY_CERT: its end date does not read: terraform is not run." >&2; exit 1; }; }; \
+	rcert="$(DIR_READER_CERT_FILE)"; rend=""; \
+	[ ! -e "$$rcert" ] || { rend=$$($(DIR_CERT_END) "$$rcert"); [ -n "$$rend" ] || { echo "✗ DIR_READER_CERT: its end date does not read: terraform is not run." >&2; exit 1; }; }
+DIR_TENANT_VARS = -var="dir_tenant_id=$$DIR_TENANT" -var="real_tenant_id=$$REAL_TENANT" -var="dir_subscription_id=$$DIR_SUB" -var="watch_principal_id=$$WATCH_OID" -var="client_certificate_path=$$cert" -var="client_certificate_end_date=$$end" \
+	-var="identity_certificate_path=$$icert" -var="identity_certificate_end_date=$$iend" -var="watch_reader_certificate_path=$$rcert" -var="watch_reader_certificate_end_date=$$rend"
+# IR1cc : les parties publiques d'`identity` et du lecteur, écrites par make imladris-identity-certs ; la fin
+# d'un certificat, en RFC 3339 (UTC), son chemin en argument.
+DIR_IDENTITY_CERT_FILE = $${DIR_IDENTITY_CERT:-$$HOME/eregion-secrets/identity.crt}
+DIR_READER_CERT_FILE = $${DIR_READER_CERT:-$$HOME/eregion-secrets/dir-reader.crt}
+DIR_CERT_END = f() { openssl x509 -in "$$1" -noout -enddate -dateopt iso_8601 2>/dev/null | sed -n 's/^notAfter=\([0-9-]*\) \([0-9:]*\)Z$$/\1T\2Z/p'; }; f
 
 dir-tenant-guard:
 	@leak=$$(env | grep -E '^(ARM|AZURE)_[A-Za-z0-9_]*=.' | cut -d= -f1 | grep -Ev '^(AZURE_CONFIG_DIR|AZURE_CORE_[A-Z0-9_]*|AZURE_EXTENSION_[A-Z0-9_]*)$$' | sort | tr '\n' ' '); \
@@ -2546,6 +2585,11 @@ dir-tenant-guard:
 	@cert="$(DIR_TENANT_CERT_FILE)"; \
 	grep -q -- '-----BEGIN CERTIFICATE-----' "$$cert" 2>/dev/null && ! grep -qi 'PRIVATE KEY' "$$cert" \
 	  || { echo "✗ DIR_CERT: the injector certificate's PUBLIC part (PEM, BEGIN CERTIFICATE), never a private key; missing, or a key inside. terraform is not run." >&2; exit 1; }
+	@for pair in "DIR_IDENTITY_CERT:$(DIR_IDENTITY_CERT_FILE)" "DIR_READER_CERT:$(DIR_READER_CERT_FILE)"; do \
+	  name=$${pair%%:*}; cert=$${pair#*:}; [ -e "$$cert" ] || continue; \
+	  grep -qs -- '-----BEGIN CERTIFICATE-----' "$$cert" && ! grep -qi 'PRIVATE KEY' "$$cert" \
+	    || { echo "✗ $$name: a PUBLIC part (PEM, BEGIN CERTIFICATE) written by make imladris-identity-certs, never a private key; no certificate, or a key inside. terraform is not run." >&2; exit 1; }; \
+	done
 
 dir-tenant-init: dir-tenant-guard
 	@$(DIR_TF) init -input=false
@@ -2557,6 +2601,18 @@ dir-tenant-plan: dir-tenant-init
 dir-tenant-apply: dir-tenant-init
 	@$(DIR_TENANT_CERT); \
 	$(DIR_TF) apply -input=false $(DIR_TENANT_VARS)$(if $(YES), -auto-approve)
+
+# IR1cc : une sortie du module, la seule lecture de son état que la doc fait taper (jamais terraform à
+# la main). terraform output lit l'état local : aucun fournisseur, aucun identifiant, aucune écriture.
+# dir-tenant-guard n'y est donc pas (il garde ce qui atteindrait un fournisseur : identifiants de la
+# fenêtre A, session az, certificats) ; la lecture passe en fenêtre B comme en A. NAME, le nom d'une
+# sortie ([a-z0-9_]), passe par l'environnement, jamais développé par make dans le shell : vide ou
+# autre chose, refusé avant terraform. -raw : la valeur seule ; `make -s` dans un $(…).
+dir-tenant-output: export DIR_TENANT_OUTPUT = $(value NAME)
+dir-tenant-output:
+	@printf '%s' "$$DIR_TENANT_OUTPUT" | tr '\n' ' ' | grep -Eqx '[a-z0-9_]+' \
+	   || { echo "✗ NAME: one of infra/dir-tenant's outputs ([a-z0-9_]), e.g. make -s dir-tenant-output NAME=dir_tenant_never_target. terraform is not run." >&2; exit 1; }
+	@$(DIR_TF) output -raw "$$DIR_TENANT_OUTPUT"
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la

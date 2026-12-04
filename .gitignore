@@ -61,6 +61,8 @@ infra/glorfindel-host/*.tfplan
 infra/glorfindel-host/host.env
 # ROT2 : le host.env réécrit par make imladris-console-rotate, à côté, avant d'être renommé (il tient tout).
 infra/glorfindel-host/.host.env.console-rotate.tmp
+# INJ1 : le host.env réécrit par make imladris-env-injector (host_env.py --add), à côté, avant d'être renommé (il tient tout).
+infra/glorfindel-host/.host.env.add
 
 # Orodruin (O1) — état séparé, secrets jamais suivis
 infra/orodruin/.terraform/

@@ -86,6 +86,7 @@ def _ticking(fail=()):
 
 
 HOUSEKEEPING = ["_recoveries", "_door_facts", "_probation_ends", "_dossier_retention", "_dossier_reads", "_relay_notices", "_expire_exposed",  # SEC2c
+                "_expire_internet",                                                         # BLK1
                 "_check_ttl", "_reconcile_jobs", "_reassert",
                 "_write_heartbeat", "_observe_windows", "_propose_verdicts",
                 "_gate_exceptions",                                                         # PRT3
@@ -779,6 +780,45 @@ def test_a_dry_run_opens_no_return_channel_and_sets_no_writes_aside(monkeypatch)
     assert startup._open_return_channel(console, True, "runs") is None
     startup._register_own_writes(console, None, True)
     assert registered == [None, (None, "")] and buf.getvalue() == ""
+
+
+INJECTOR = "00000000-0000-0000-0000-0000000000c1"     # INJ1: placeholder, never a real id
+
+
+@pytest.mark.parametrize("value", ["", "  ", ",", None])
+def test_orodruin_s_identity_unknown_is_said_once_at_the_start(monkeypatch, value):
+    """INJ1 (#1586): GLORFINDEL_INJECTOR_PRINCIPALS empty (as LEV3 reads it, lift.injector_principals), one
+    line says it at the start — no exercise is ever proven; nothing else changes."""
+    from glorfindel.watch import lift_note
+    if value is None:
+        monkeypatch.delenv("GLORFINDEL_INJECTOR_PRINCIPALS", raising=False)
+    else:
+        monkeypatch.setenv("GLORFINDEL_INJECTOR_PRINCIPALS", value)
+    console, buf = _console()
+    lift_note.say_injectors(console, False)
+    said = buf.getvalue()
+    assert said.count("\n") == 1 and said.count("GLORFINDEL_INJECTOR_PRINCIPALS empty") == 1
+    assert "Lift after a restore" in said and "no exercise is ever proven" in said
+
+
+@pytest.mark.parametrize("value, dry_run", [(INJECTOR, False), (INJECTOR.upper(), False), ("", True),
+                                            (INJECTOR, True)])
+def test_orodruin_s_identity_known_or_a_dry_run_says_nothing(monkeypatch, value, dry_run):
+    from glorfindel.watch import lift_note
+    monkeypatch.setenv("GLORFINDEL_INJECTOR_PRINCIPALS", value)
+    console, buf = _console()
+    lift_note.say_injectors(console, dry_run)
+    assert buf.getvalue() == ""
+
+
+def test_the_start_says_orodruin_s_identity_once_after_the_watch_s_own_writes():
+    """INJ1: Watch.start calls the line once, right after the watch's own writes are registered, with its
+    dry run — never in the loop (a pass would say it again)."""
+    import inspect
+    src = inspect.getsource(Watch.start)
+    assert src.count("_lift_note.say_injectors(console, dry_run)") == 1
+    assert src.index("_register_own_writes(") < src.index("_lift_note.say_injectors(")
+    assert "say_injectors" not in inspect.getsource(Watch).replace(src, "")
 
 
 def test_the_loop_is_no_longer_in_the_cli():

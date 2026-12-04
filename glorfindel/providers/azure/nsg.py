@@ -5,67 +5,10 @@ Pure functions over the SDK's rule objects (read by attribute): nothing calls Az
 """
 from __future__ import annotations
 
-import ipaddress
-
+from glorfindel.providers.azure.nsg_addresses import (
+    _attacker_reach, _holds_card, _names_every, _names_the_address, _prefixes, _side_covers, _side_is_any, _takes_in,
+)
 from glorfindel.providers.azure.sdk import _enum_text
-
-_PLATFORM = ("azureloadbalancer", "azureplatform")   # 168.63.129.16, 169.254.169.254: never an attacker (ISO4)
-
-
-def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
-    """Does one NSG address prefix (CIDR, IP, '*', service tag) include this IP?
-
-    Approximations, chosen for the IPs Glorfindel reasons about: `VirtualNetwork` covers private addresses (a VM's
-    own IPs are always in it), `Internet` covers public ones. Other service tags (Storage, AzureCloud…) name Azure
-    public ranges the code can't resolve: a public address — a block's attacker — may be in one, counted as covered
-    (ISO4, R-B01); never a private one, a VM's own, nor a platform tag's (`_PLATFORM`). `tags` False: never (a deny)."""
-    p = (prefix or "").strip()
-    low = p.lower()
-    if low in ("*", "any"):
-        return True
-    try:
-        addr = ipaddress.ip_address(ip)
-    except ValueError:
-        return False
-    if low == "virtualnetwork":
-        return addr.is_private
-    if low == "internet":
-        return not addr.is_private
-    try:
-        return addr in ipaddress.ip_network(p, strict=False)
-    except ValueError:
-        return tags and not addr.is_private and not low.startswith(_PLATFORM)
-
-
-def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> bool:
-    """Does the rule's `side` ('source' | 'destination') include one of `ips`?
-
-    ips=None means "any address" (a subnet-wide block has no destination scope). Application security groups can't
-    be resolved here: assume they may cover (conservative — flag rather than miss a bypass). `tags`: a service tag
-    may hold a public address, an allow's side (ISO4); a deny's is read strictly, as before."""
-    if ips is None:
-        return True
-    if getattr(rule, f"{side}_application_security_groups", None):
-        return True
-    single = getattr(rule, f"{side}_address_prefix", None)
-    values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
-    if not values:
-        return True
-    if ips == "public":
-        # Readiness check, attacker not known yet: a rule open to ANY internet source.
-        # An allow from a specific address (admin access) is a deliberate trust choice,
-        # unlikely to be the attacker — not flagged.
-        return any(_prefix_open_to_internet(v) for v in values)
-    return any(_prefix_covers(v, ip, tags) for v in values for ip in ips)
-
-
-def _prefix_open_to_internet(prefix: str) -> bool:
-    """`*`, `Internet`, the whole range — or a service tag but VirtualNetwork and the platform's, public ranges (ISO4)."""
-    p = (prefix or "").strip().lower()
-    try:
-        return p in ("*", "any", "internet") or ipaddress.ip_network(p, strict=False).prefixlen == 0
-    except ValueError:
-        return p not in ("", "virtualnetwork") and not p.startswith(_PLATFORM)
 
 
 def _rule_covers_port(rule, port: int) -> bool:
@@ -103,8 +46,11 @@ def _shadowing_rules(
     presence-only verification said verified=True.
 
     For each direction, a rule shadows the deny when its source AND destination cover the deny's
-    source and destination (None = any) — a service tag, an attacker's public address it may hold
-    (`_prefix_covers`, ISO4).
+    source and destination (None = any). The attacker's side only (the source inbound, the
+    destination outbound) reads a service tag as possibly holding a public address (ISO4): such a
+    finding says `precedence_unknown` — the tag's membership is unknown, never a certain bypass,
+    and `VirtualNetwork` toward a public address the known address spaces don't rule out neither
+    (`_attacker_reach`, ISO4b). The card's side, an isolation's, keeps the reading before ISO4.
 
     `port` (a block whose threat port is known, e.g. 22 for an SSH brute force): every shadowing
     allow is still reported, but `threat_port_open` says whether it lets the THREAT through (an
@@ -130,18 +76,20 @@ def _shadowing_rules(
         if _enum_text(getattr(r, "access", "")) != "allow":
             continue
         if direction == "inbound":
-            src, dst = inbound_src, inbound_dst
+            far, near, attacker, card = inbound_src, inbound_dst, "source", "destination"
         elif direction == "outbound":
-            src, dst = outbound_src, outbound_dst
+            far, near, attacker, card = outbound_dst, outbound_src, "destination", "source"
         else:
             continue
-        if _side_covers(r, "source", src, tags=True) and _side_covers(r, "destination", dst, tags=True):
+        reach = _attacker_reach(r, attacker, far)
+        if reach and _side_covers(r, card, near):
             found.append({
                 "rule": name, "priority": prio, "direction": _enum_text(getattr(r, "direction", "")),
                 "ports": getattr(r, "destination_port_range", None)
                 or ",".join(getattr(r, "destination_port_ranges", None) or []) or "*",
                 "threat_port_open": (
                     port is None or direction == "outbound" or _rule_covers_port(r, port)),
+                **({"precedence_unknown": True} if reach == "maybe" else {}),
             })
     return found
 
@@ -171,7 +119,8 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
     the attacker's address named on its side by `*`, `any` or a prefix that holds it, never a
     service tag (`VirtualNetwork` is approximated by « private »: 203.0.113.7 is private for
     Python, outside the VNet for Azure) nor no prefix at all; each of the NIC's addresses
-    (any, `ips` None) on the other side."""
+    (any, `ips` None) on the other side, proven the same way (`_holds_card`): never by `Internet`,
+    a tag or a group — a card in a public range is the VNet's (ISO4b)."""
     if (_enum_text(getattr(rule, "access", "")) != "deny"
             or _enum_text(getattr(rule, "direction", "")) != direction
             or _enum_text(getattr(rule, "protocol", "*")) not in ("*", "any", "")
@@ -182,7 +131,7 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
         return False
     if not ips:
         return _side_is_any(rule, own)
-    return all(_side_covers(rule, own, [a]) for a in ips)          # each address, not one
+    return all(_holds_card(rule, own, a) for a in ips)          # each address, not one
 
 
 def _every_source_port(rule) -> bool:
@@ -191,28 +140,21 @@ def _every_source_port(rule) -> bool:
     return bool(values) and all(str(v or "").strip().lower() in ("*", "any", "0-65535") for v in values)
 
 
-def _names_the_address(rule, side: str, ip: str) -> bool:
-    """`*`, `any`, or an explicit prefix holding `ip` on this side — a tag never counts."""
-    single = getattr(rule, f"{side}_address_prefix", None)
-    for value in ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or []):
-        text = str(value or "").strip()
-        if text.lower() in ("*", "any"):
-            return True
-        try:
-            if ipaddress.ip_address(ip) in ipaddress.ip_network(text, strict=False):
-                return True
-        except ValueError:
-            continue
-    return False
-
-
 def _report_block_shadowing(out: dict, ip: str, shadowed: list[dict]) -> None:
     """Add a block's precedence findings to its outcome: `bypass` when an allow lets
-    the threat through, `exposure` when other ports only stay reachable."""
+    the threat through, `precedence_unknown` (the rules named) when it may — a tag's
+    membership unknown (ISO4b) —, `exposure` when other ports only stay reachable."""
+    if not shadowed:
+        return
+    unsure = _bypass_unsure(shadowed)
+    if unsure:
+        out["precedence_unknown"] = [x["rule"] for x in unsure]
+        out["precedence"] = _unsure_words(ip, unsure)
+    shadowed = [x for x in shadowed if x not in unsure]
     if not shadowed:
         return
     out["shadowed_by"] = shadowed
-    bypass = [x for x in shadowed if x.get("threat_port_open", True)]
+    bypass = _bypass_certain(shadowed)
     exposure = [x for x in shadowed if not x.get("threat_port_open", True)]
     if bypass:
         out["bypass"] = (f"Blocage de {ip} contourné : " + _describe_shadowing(bypass)
@@ -275,26 +217,6 @@ def _rule_name(rule) -> str:
     return getattr(rule, "name", "") or ""
 
 
-def _takes_in(values: list, ip: str) -> bool:
-    """An address field that takes `ip` in: empty, `*`, the address, a prefix holding
-    it — or a tag (VirtualNetwork…) or a value that can't be read, taken as taking it in:
-    the safe side when it decides whether a deny of ours stays (I4A, I5Q — the same rule
-    for both). `ip` not an address (`*`, a prefix): any value takes it in."""
-    try:
-        addr = ipaddress.ip_address(ip)
-    except ValueError:
-        return True
-    for v in [v for v in values if v] or ["*"]:
-        if v.strip().lower() in ("*", "any"):
-            return True
-        try:
-            if addr in ipaddress.ip_network(v.strip(), strict=False):
-                return True
-        except ValueError:
-            return True                       # a tag, or unreadable: the safe side
-    return False
-
-
 def _pair_priorities(rules, in_name: str, out_name: str, start: int, step: int,
                      taken=frozenset()) -> dict:
     """Priorities for a deny pair about to be written — {"inbound": …, "outbound": …}.
@@ -354,12 +276,6 @@ def _allows_passed_by_its_replacement(rules, rule, priority: dict, ips: list[str
             and (not isinstance(getattr(r, "priority", None), int) or low < r.priority < high)]
 
 
-def _side_is_any(rule, side: str) -> bool:
-    single = getattr(rule, f"{side}_address_prefix", None)
-    values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
-    return not values or any((v or "").strip().lower() in ("*", "any", "0.0.0.0/0") for v in values)
-
-
 def _deny_applies(rule, ips: list[str] | None) -> bool:
     """A Glorfindel deny that applies to this NIC: its own side (destination inbound,
     source outbound) includes one of the NIC's addresses, or any address. A rule of the
@@ -406,28 +322,6 @@ def _deny_isolates(rule, direction: str, ips: list[str] | None) -> bool:
     if not _names_every(rule, peer, None, ips):
         return False
     return _names_every(rule, own, ips)
-
-
-def _names_every(rule, side: str, ips: list[str] | None, family: list[str] | None = None) -> bool:
-    """Our deny read strictly (ISO5): the side names each of `ips` by `*`, `any` or a prefix holding it (`ips`
-    empty: `*`, `any` — `0.0.0.0/0` or `::/0` only when each of `family`, the NIC's addresses, is of that family:
-    a dual-stack NIC reaches IPv6 past `0.0.0.0/0`). « May cover » (`_side_covers`) never proves it: a group
-    leaves it undetermined, read as not holding; no prefix, or a tag, neither (R-D18)."""
-    if getattr(rule, f"{side}_application_security_groups", None):
-        return False
-    if ips:
-        return all(_names_the_address(rule, side, ip) for ip in ips)
-    single = getattr(rule, f"{side}_address_prefix", None)
-    values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
-    whole = {"*", "any"} | {u for u, v6 in (("0.0.0.0/0", False), ("::/0", True))
-                            if family and all((":" in a) == v6 for a in family)}
-    return any(str(v or "").strip().lower() in whole for v in values)
-
-
-def _prefixes(rule, side: str) -> tuple:
-    single = getattr(rule, f"{side}_address_prefix", None)
-    values = ([single] if single else []) + list(getattr(rule, f"{side}_address_prefixes", None) or [])
-    return tuple(sorted({(v or "").strip().lower() for v in values}))
 
 
 def _rule_signature(rule) -> tuple:
@@ -490,9 +384,30 @@ def _threat_open(shadowed: list[dict]) -> bool:
     return any(x.get("threat_port_open", True) for x in shadowed)
 
 
+def _bypass_certain(shadowed: list[dict]) -> list[dict]:
+    """The findings that let the threat through for sure: not a tag's unknown membership (ISO4b)."""
+    return [x for x in shadowed if x.get("threat_port_open", True) and not x.get("precedence_unknown")]
+
+
+def _bypass_unsure(shadowed: list[dict]) -> list[dict]:
+    """The findings that may let the threat through: an allow by tag on its port, the tag unresolved (ISO4b)."""
+    return [x for x in shadowed if x.get("threat_port_open", True) and x.get("precedence_unknown")]
+
+
+def _unsure_words(ip: str, unsure: list[dict]) -> str:
+    return (f"precedence unknown: {_describe_shadowing(unsure)} passes before Glorfindel's deny and may let {ip} "
+            "through (a service tag whose membership is not read)")
+
+
 def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
-    """A block's check read bypassed: an allow before its deny lets the threat through."""
-    bypass = [x for x in shadowed if x.get("threat_port_open", True)]
+    """A block's check read bypassed: an allow before its deny lets the threat through. Only allows that may
+    (a tag, its membership unknown): its precedence unknown, the rules named — never `False` (ISO4b)."""
+    bypass = _bypass_certain(shadowed)
+    if not bypass:
+        unsure = _bypass_unsure(shadowed)
+        return {"verified": None, "method": "nsg_check", "precedence_unknown": [x["rule"] for x in unsure],
+                "maybe_shadowed_by": unsure, "error": _unsure_words(ip, unsure)}
+    shadowed = [x for x in shadowed if x not in _bypass_unsure(shadowed)]
     return {
         "verified": False, "method": "nsg_check", "shadowed_by": shadowed,
         "error": f"blocage de {ip} contourné : " + _describe_shadowing(bypass)
