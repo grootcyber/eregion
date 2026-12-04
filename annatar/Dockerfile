@@ -51,6 +51,10 @@ COPY annatar/ annatar/
 # Gothmog (G0) shares this image: it is the injectors' image on Orodruin (make orodruin-push).
 COPY gothmog/ gothmog/
 COPY eregion_core/ eregion_core/
+# CTR4 (#1604): the experiment schema is applied at the run — Annatar's parser and Gothmog's
+# load_fault refuse an experiment without its schema_version, or one the schema refuses, before
+# anything reaches the cloud (eregion_core/experiment.py, run_refusals; fails closed without it).
+COPY schemas/ schemas/
 COPY analysis/ analysis/
 COPY scripts/ scripts/
 COPY technique_catalog.yaml .

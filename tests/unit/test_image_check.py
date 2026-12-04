@@ -40,7 +40,8 @@ class Docker:
         if inside[-1:] == ["--version"]:
             return _done(argv, *self.answers.get("version", (0, f"{inside[0]}, version {VERSION}\n")))
         for key, (code, out) in self.answers.items():
-            if key in " ".join(inside):
+            # "version" answers --version only: the schema check names schema_version (CTR4).
+            if key != "version" and key in " ".join(inside):
                 return _done(argv, code, out)
         return _done(argv)
 
@@ -246,6 +247,36 @@ def test_the_litellm_check_fails_on_an_answer_without_its_tool_call(tmp_path, mo
     assert _litellm_call(tmp_path, monkeypatch, pythonpath=str(fake)).returncode == 1
 
 
+def test_the_schema_check_passes_every_shipped_experiment_here():
+    """CTR4: the check the injectors' image runs — every experiment the repository ships passes
+    the schema applied at the run, and the schema itself refuses one without its fields."""
+    res = _python(ic.SCHEMA_AT_RUN)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "experiments pass the schema" in res.stdout
+
+
+def _schema_check_on(root: Path):
+    return _python(ic.SCHEMA_AT_RUN.replace("root = SCHEMA_DIR.parent", f"root = Path({str(root)!r})"))
+
+
+def test_the_schema_check_fails_on_an_experiment_without_its_version(tmp_path):
+    scenarios = tmp_path / "annatar" / "scenarios"
+    scenarios.mkdir(parents=True)
+    good = (ROOT / "annatar" / "scenarios" / "azure" / "account-creation.yaml").read_text()
+    (scenarios / "good.yaml").write_text(good)
+    assert _schema_check_on(tmp_path).returncode == 0
+    (scenarios / "old.yaml").write_text(good.replace('schema_version: "1"\n', ""))
+    res = _schema_check_on(tmp_path)
+    assert res.returncode == 1 and "old.yaml" in res.stdout and "schema_version absent" in res.stdout
+
+
+def test_the_schema_check_fails_with_no_experiment_or_no_schema(tmp_path):
+    assert "no experiment in the image" in _schema_check_on(tmp_path).stdout
+    blind = ic.SCHEMA_AT_RUN.replace("import yaml\n", "import yaml\nsys.modules['jsonschema'] = None\n")
+    res = _python(blind)
+    assert res.returncode == 1 and "could not be applied" in res.stdout
+
+
 def test_the_root_check_refuses_root_only():
     if __import__("os").getuid() == 0:
         pytest.skip("the suite runs as root here")
@@ -263,7 +294,8 @@ def test_each_image_keeps_its_checks():
                        "glorfindel-config.yaml.example sous la lecture stricte d'A3", ic.LITELLM_CHECK,
                        "pas root"],
         "annatar": ["annatar --version", "Annatar et Gothmog importent",
-                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.LITELLM_CHECK, "pas root"],
+                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.SCHEMA_CHECK,
+                    ic.LITELLM_CHECK, "pas root"],
     }
     argv = {name: [c.argv for c in image.checks] for name, image in ic.IMAGES.items()}
     assert ("glorfindel", "--version") in argv["glorfindel"] and ("annatar", "--version") in argv["annatar"]
@@ -271,10 +303,12 @@ def test_each_image_keeps_its_checks():
     assert ("python", "-c", ic.READ_CONFIG) in argv["glorfindel"]
     assert ("python", "-c", f"import {ic.INJECTOR_IMPORTS}") in argv["annatar"]
     assert ("python", "-c", ic.ABSENT, *ic.NOT_IN_INJECTORS) in argv["annatar"]
+    assert ("python", "-c", ic.SCHEMA_AT_RUN) in argv["annatar"]
     for name in ic.IMAGES:
         assert ("python", "-c", ic.NOT_ROOT) in argv[name]
         assert ("python", "-c", ic.LITELLM_CALL) in argv[name]
-        assert [c.says_version for c in ic.IMAGES[name].checks] == [True, False, False, False, False]
+        checks = ic.IMAGES[name].checks
+        assert [c.says_version for c in checks] == [True] + [False] * (len(checks) - 1)
     assert ic.INJECTOR_IMPORTS == "annatar.cli, gothmog.cli"
 
 

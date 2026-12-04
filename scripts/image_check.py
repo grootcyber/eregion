@@ -23,8 +23,9 @@ here first, with the same imports (tests/unit/test_image_check.py keeps them in 
               load as an empty config); a tool call through litellm, mocked (DEP1); the image
               does not run as root.
   annatar     `annatar --version` is pyproject.toml's version; Annatar and Gothmog import;
-              neither Glorfindel, the console nor their dependencies are in it (D1); a tool call
-              through litellm, mocked (DEP1: the planner's); not root.
+              neither Glorfindel, the console nor their dependencies are in it (D1); the
+              experiment schema applies at the run, on every experiment the image ships (CTR4);
+              a tool call through litellm, mocked (DEP1: the planner's); not root.
 
 `touched` decides, in the job's first step, whether the change goes into an image: a pull request
 whose diff (its merge commit against the base, `git diff --no-renames -z`) names no path of
@@ -99,6 +100,31 @@ LITELLM_CALL = (
     "print(got.function.name, got.function.arguments)\n"
     "sys.exit(0 if (got.function.name, got.function.arguments) == ('probe', '{\"ok\": true}') else 1)\n")
 LITELLM_CHECK = "un appel d'outil par litellm, sans réseau (le piège mcp de 1.106.0)"
+# CTR4 (#1604): the injectors apply the experiment schema at the run (eregion_core/experiment.py,
+# run_refusals) — the image holds schemas/ and jsonschema, every experiment it ships passes, and
+# one the schema refuses is refused by the schema itself, never by its absence (a schema that
+# cannot be applied refuses every run). tests/unit/test_image_check.py runs it here.
+SCHEMA_AT_RUN = (
+    "import sys\n"
+    "from pathlib import Path\n"
+    "import yaml\n"
+    "from eregion_core.experiment import SCHEMA_DIR, run_refusals\n"
+    "root = SCHEMA_DIR.parent\n"
+    "paths = sorted((root / 'annatar' / 'scenarios').rglob('*.yaml'))\n"
+    "paths += sorted((root / 'gothmog' / 'experiments').glob('*.yaml'))\n"
+    "bad = []\n"
+    "for p in paths:\n"
+    "    errors = run_refusals(yaml.safe_load(p.read_text()))\n"
+    "    if errors:\n"
+    "        bad.append(f'{p}: {errors}')\n"
+    "if not paths:\n"
+    "    bad.append('no experiment in the image')\n"
+    "refused = run_refusals({'schema_version': '1', 'name': 'x', 'description': 'x'})\n"
+    "if not any(e.startswith('(root): ') for e in refused):\n"
+    "    bad.append(f'the schema did not refuse an experiment without its fields: {refused}')\n"
+    "print('; '.join(bad) or f'{len(paths)} experiments pass the schema')\n"
+    "sys.exit(1 if bad else 0)\n")
+SCHEMA_CHECK = "the experiment schema applies at the run (CTR4)"
 TAIL = 20
 # What goes into an image, or decides how it is checked: the Dockerfiles and what they COPY
 # (tests/unit/test_image_check.py reads each COPY against this list), the lock, the checks. A path
@@ -107,7 +133,7 @@ IMAGE_PATHS = (
     ".github/workflows/images.yml", ".dockerignore", "glorfindel/**", "annatar/**", "gothmog/**",
     "eregion_core/**", "eregion_console/**", "analysis/**", "scripts/**", "requirements/**",
     "pyproject.toml", "technique_catalog.yaml", "glorfindel-config.yaml.example", "docker-compose.yml",
-    "drills/**", "expectations/**",
+    "drills/**", "expectations/**", "schemas/**",
 )
 
 
@@ -140,6 +166,7 @@ IMAGES = {
         Check("Annatar et Gothmog importent", ("python", "-c", f"import {INJECTOR_IMPORTS}")),
         Check("ni Glorfindel, ni la console, ni leurs dépendances (D1)",
               ("python", "-c", ABSENT, *NOT_IN_INJECTORS)),
+        Check(SCHEMA_CHECK, ("python", "-c", SCHEMA_AT_RUN)),
         Check(LITELLM_CHECK, ("python", "-c", LITELLM_CALL)),
         Check("pas root", ("python", "-c", NOT_ROOT)),
     )),
