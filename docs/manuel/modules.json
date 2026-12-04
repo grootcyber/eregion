@@ -2251,6 +2251,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-debut-incident",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The start of an incident written once in the VM's isolation state: the earliest of its first isolation and its card's first detection, never moved forward by a re-isolation; the restore's moment, its warning, the points taken during the incident and the recovery's guard read it; mutants M9520-M9527 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "ISO3"
+   ],
+   "issue": 1532,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-coupure-suivie",
    "composant": "glorfindel",
    "poste": "g-verifier",

@@ -50,16 +50,17 @@ la plateforme, documentée par Microsoft, jamais mesurée au banc.
 
 | | Ouverts | Acceptés | Fermés |
 |---|---|---|---|
-| **Haute** | **4** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) |
+| **Haute** | **3** | 0 | 15 familles, regroupées au §5 ; R-D17 et R-D18 (ISO5) ; R-E02 (ISO3) |
 | Moyenne | 33 | 14 | 1 (R-D01, ISO5) |
 | Basse | 21 | 14 | 2 (R-C12, côté « dire » ; R-E08, PGN1) |
 
 91 lignes au registre (§4), un seul état chacune, plus les familles fermées du §5.
 
-**Les quatre hauts ouverts** (§3) : la levée après le restore d'un incident réel, seule, sans probation ni
-porte (R-E01, #690 : LEV3 puis LEV4, avant la 1.0) ; le début de l'incident qui recule à chaque isolement
-(R-E02) ; une étiquette de service d'une règle du client jamais comptée devant un blocage (R-B01) ; une
-connexion déjà établie qui survit à un blocage dit tenu (R-B17, à mesurer). R-D17 (un refus de Glorfindel
+**Les trois hauts ouverts** (§3) : la levée après le restore d'un incident réel, seule, sans probation ni
+porte (R-E01, #690 : LEV3 puis LEV4, avant la 1.0) ; une étiquette de service d'une règle du client jamais
+comptée devant un blocage (R-B01) ; une connexion déjà établie qui survit à un blocage dit tenu (R-B17, à
+mesurer). Le début de l'incident qui reculait à chaque isolement (R-E02) est fermé par ISO3 (#1532) : il
+s'écrit une fois dans l'état d'isolement, jamais avancé. R-D17 (un refus de Glorfindel
 réduit à des ports source toujours dit tenu) et R-D18 (un groupe de sécurité d'application, ou l'absence de
 préfixe, pris pour la preuve d'un refus) sont fermés par ISO5 (#1534) : nos refus, du repli, d'un blocage
 et de la quarantaine, se lisent strictement ; la vérification par le contenu, filet de R-D11, tient sur ces
@@ -120,7 +121,18 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
 - **Pourquoi haute.** Des gestes ordinaires (approuver une carte retenue, réisoler) faussent la seule garde
   machine sur le point restauré ; rien ne le dit. Confiance : code ; la chaîne complète reste à rejouer
   en test.
-- **État.** Ouvert, sans issue.
+- **État.** **Fermé par ISO3** (#1532) : l'état d'isolement porte `incident_started_at`
+  (`glorfindel/response/incident.py`), fusionné par son seul écrivain (`_save_isolation_state`) à chaque
+  écriture — le plus tôt de la première isolation et de la première détection de la carte en attente
+  (celle qu'on approuve l'est encore pendant son action) ; une ré-isolation, partielle comprise, ne
+  l'avance jamais, une détection plus ancienne ne peut que le reculer. `incident_start`, `proposed_moment`,
+  `moment_warning`, `points_before` (« pendant l'incident ») et la garde de `recovery_watch` le lisent ; un
+  état écrit avant ISO3 garde la règle d'avant et le dit. Il part avec l'état (levée complète, balayage,
+  `reset`) : l'incident suivant repart d'un nouveau début. Reste : une carte acquittée avant une isolation
+  manuelle faite plus tard ne compte pas. Tests : `tests/unit/test_incident_start.py` (un test par chemin :
+  carte approuvée plus tard, ré-isolation, isolement partiel puis complet, AWS ; et une machine
+  Hypothesis dont l'oracle est le journal du test) ; mutants M9520–M9527 (M9520 réécrit le début à chaque
+  isolement).
 - **Issue proposée** — **ISO3 : le début de l'incident ne recule jamais ; un isolement plus tardif ne fait
   plus passer un point de restauration postérieur à la détection.**
   - *Ce qui casse* : ci-dessus.
@@ -339,7 +351,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
 | R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py` ; `agent.py:1502` ; `levee-probation.md` ; #690 | §3 | Ouvert : #690, LEV3 (la règle de levée) puis LEV4 (la probation), avant la 1.0 (décision du 02/12) | **H** (§3) |
-| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | Ouvert ; proposé : **ISO3** | **H** (§3) |
+| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532) : `tests/unit/test_incident_start.py`, M9520–M9527 | **H** (§3) |
 | R-E03 | Nouveau. `recovery_complete` n'est lié à aucune isolation précise | `recovery_watch.py:194` ; `glorfindel/cli.py:257` | Un signal ancien rejoué, ou une isolation neuve entre l'émission et le traitement, fait lever l'isolation d'un autre incident | Ouvert ; proposé : **ISO8** | M : un rejeu humain ou une course étroite (`_emit` relit l'état sous verrou) ; Codex le classe haut (H8), la relecture Opus le garde moyen |
 | R-E04 | L'origine de l'`operationId` d'un refus de la plateforme n'est pas mesurée | modèle de menace (REC1b) | Si trois conditions se rencontrent, la neutralisation est lue vraie à tort | Ouvert, à mesurer | M (haute si l'hypothèse tombe) |
 | R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
@@ -392,7 +404,7 @@ séquence figée.
 ## 6. Les autres issues proposées (moyennes)
 
 Elles ne bloquent pas le critère 4 ; elles regroupent les constats moyens nouveaux. Les issues des hauts
-(ISO3, ISO4, ISO6, et #690 ; ISO5, fermée) sont au §3.
+(ISO4, ISO6, et #690 ; ISO5 et ISO3, fermées) sont au §3.
 
 | Issue proposée | Constats | La correction |
 |---|---|---|
@@ -421,9 +433,9 @@ Relevés au passage, laissés à un lot de doc (ils ne changent aucun constat) :
 
 **Le critère se coche** quand aucune ligne haute n'est « ouverte » : chacune est **fermée** par une PR
 fusionnée, avec son test et son mutant (ou sa propriété), ou **acceptée** par une décision écrite de
-Jonathan, citée dans sa ligne. Au 02/12, quatre hauts sont ouverts (§3) : R-E01 (#690 : LEV3 puis LEV4,
-avant la 1.0, décision du 02/12), R-E02 (ISO3), R-B01 (ISO4), R-B17 (ISO6, à mesurer) ; R-D17 et R-D18
-sont fermés par ISO5 (#1534). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
+Jonathan, citée dans sa ligne. Au 04/12, trois hauts sont ouverts (§3) : R-E01 (#690 : LEV3 puis LEV4,
+avant la 1.0, décision du 02/12), R-B01 (ISO4), R-B17 (ISO6, à mesurer) ; R-D17 et R-D18 sont fermés par
+ISO5 (#1534), R-E02 par ISO3 (#1532). La relecture croisée de Codex (#1517) a relu le même chemin à part, sur `main` à `8f198d0e` ;
 ses constats sont entrés ici (les lignes « Codex »), avec la sévérité de la relecture Opus quand elle
 diffère.
 
