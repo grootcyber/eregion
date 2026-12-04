@@ -2061,16 +2061,31 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   le reçu `received` (une demande n'est jamais jugée deux fois) ; `verify` (le nonce pris) ; la carte relue,
   puis `proposal_refusal`, les verbes de son registre comme consommés ; puis `identity_operator.verify` sur les
   mêmes octets, **avec la proposition que `proposal_refusal` rend**, jamais une proposition venue de la demande
-  ni de la console (IR1cm : les 8 caractères tapés y sont comparés) ; le verbe exécuté ; l'âge de la
-  proposition ; le débit ; `never_target` sur les ids de la proposition, avant toute lecture ; le contrat relu
+  ni de la console (IR1cm : les 8 caractères tapés y sont comparés) ; le verbe exécuté, et pour l'aller, le
+  verbe que la carte propose (une carte qui propose la réactivation ne vaut jamais une désactivation) ; l'âge
+  de la proposition ; `never_target` sur les ids de la proposition, avant toute lecture ; le contrat relu
   (`beyond_contract`) ; l'inscription (`not_enrolled`, `zone`) ; la preuve relue dans le workspace
-  (`evidence_mismatch`) ; le principal lu dans Graph : son nom porté par lui seul dans le tenant
-  (`name_not_unique`), le nom tapé égal à celui que Graph lit (`operator_gesture_missing`), son état
-  (`nothing_to_do`). Puis son registre, puis Graph, puis Graph relu.
+  (`evidence_mismatch`) ; **puis** le débit ; le principal lu dans Graph : son nom porté par lui seul dans le
+  tenant (`name_not_unique`), le nom tapé égal à celui que Graph lit (`operator_gesture_missing`), son état
+  (`nothing_to_do`) ; la carte relue une dernière fois (`card_not_pending`). Puis son registre, puis Graph,
+  puis Graph relu. Le débit passe après les gardes dont le refus est critique (relecture r1 d'IR1cf) : une
+  carte retenue par l'heure ne cache jamais une cible interdite ni une preuve absente. La preuve se lit donc
+  avant le débit : des lectures seules, sur une demande signée et, pour l'aller, approuvée, dont le volume
+  reste borné par les gestes de l'opérateur et le débit de la file.
+- **Une demande qui attend le geste de l'opérateur** n'attend que si elle peut encore agir : déposée par la
+  console, signée par une clé épinglée de la console, son nonce libre (lu sans être pris,
+  `SeenFile.holds`), le verbe de l'aller, une durée de vie dans la borne, émise sans avance d'horloge, pas
+  expirée, sa carte en attente. Sinon elle est jugée tout de suite : une demande forgée, rejouée ou trop
+  longue fait sa carte critique au premier regard, jamais à l'expiration de la carte.
 - **La liste critique** : celle de la file, plus `too_long` (la console n'en écrit jamais), plus celle de
   l'approbation de l'opérateur, en une ligne (`CRITICAL = iq.CRITICAL | {"too_long"} | iop.CRITICAL`) :
   `target_mismatch` (IR1cm) y entre. Un refus critique fait une carte décidée par le code ; un registre
-  illisible aussi (`register_unavailable`). Au plus une carte par service, par code et par heure.
+  illisible aussi (`register_unavailable`), à l'aller comme au retour. Au plus une carte par service, par
+  code et par heure.
+- **Une issue inconnue fait une carte** : un verbe dont Graph a pu agir sans qu'`identity` le sache — un
+  appel qui échoue (`failed`), une écriture que Graph relu ne montre pas (`done` sans `held`), un verbe coupé
+  par un arrêt (`interrupted`, vu au redémarrage) — fait une carte `identity_uncertain` (haute, jamais une
+  décision) : un humain vérifie le principal à la main.
 - **Son registre des exécutions** (`glorfindel/identity_register.py`, `~/.eregion/identity/executions.json`,
   le montage d'IR1ci) : une entrée par `consumed_key`, écrite durablement (le fichier puis son répertoire,
   `fsync`) et sous verrou **avant** l'appel à Graph (`claimed`), puis `done` (Graph relu : `held`, l'état
@@ -2085,12 +2100,16 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   suit un aller fait.
 - **Le débit, l'option C de Jonathan (04/12)** : **un verbe par carte** (son retour à part, `card_rate`) et
   **un verbe par heure pour tout le tenant de test**, retour compris (`tenant_rate`). Un retour après une
-  désactivation attend donc la fin de l'heure. Jugé avant toute lecture de Graph, puis de nouveau sous le
-  verrou de la prise. Un refus du débit fait une carte `identity_held` (moyenne, jamais une décision) qui dit
+  désactivation attend donc la fin de l'heure. Jugé après les gardes critiques et avant toute lecture de
+  Graph, puis de nouveau sous le verrou de la prise. Un refus du débit fait une carte `identity_held` (moyenne, jamais une décision) qui dit
   quand le verbe suivant peut partir.
 - **Une carte close ne rouvre rien** : à chaque regard sur une demande qui attend le geste de l'opérateur,
   la carte est relue ; une carte qui n'attend plus refuse la demande (`card_not_pending`), son nonce pris.
-  Reste une carte close puis rouverte entre deux regards (2 s), dit au modèle de menace (§7).
+  Elle est relue encore juste avant la prise du registre, après la lecture de Graph et de la preuve : une
+  carte close pendant ces lectures n'est jamais suivie d'un verbe. Reste une fenêtre de quelques
+  millisecondes entre cette relecture et l'écriture dans Graph, et une carte close pendant l'écriture : le
+  verbe part quand même, son reçu et son registre le disent. Reste aussi une carte close puis rouverte entre
+  deux regards (2 s). Les deux sont dits au modèle de menace (§7).
 - **Ses reçus** (`eregion_core/identity_receipts.py`) : `runs/identity/<service>-<id>.json` (`received`,
   puis `refused`, `done` ou `failed`) et `runs/identity/status.json` (toutes les 10 s : ses épingles, ses
   refus, le débit), signés par sa propre clé (`~/.eregion/identity/identity_ed25519`, publique dans
@@ -2105,10 +2124,13 @@ de `restore` (`glorfindel/restore_executor.py`). Il ne fait que le verbe du §9.
   le lire ; Directory Readers suffit aux lectures de l'inscription.
 - **Ce qui reste** : le magasin des cartes n'est pas monté chez `identity` (le compose d'IR1ci ne lui donne
   pas `~/.glorfindel`) : `identity` refuse de démarrer tant qu'on ne l'a pas décidé, dans le compose et
-  `identity_host.sh` (IR1ck, sous le CODEOWNERS). La console (IR1ce) lira ses reçus.
+  `identity_host.sh` (IR1ck, sous le CODEOWNERS). **La décision porte sur la lecture et l'écriture** :
+  `identity` relit les cartes, et il en écrit (ses refus critiques, `identity_held`, `identity_uncertain`) ;
+  un montage en lecture seule laisserait ses cartes sans magasin. Elle est à Jonathan. La console (IR1ce)
+  lira ses reçus.
 
 Les tests d'IR1cf : `tests/unit/test_identity_executor.py` (un faux Graph, un faux workspace) ; les mutants
-M9752–M9763 (`scripts/mutants/IR1cf.py`).
+M9752–M9763 et, après la relecture r1, M9808–M9813 (`scripts/mutants/IR1cf.py`).
 
 ### 9.15 Ce qu'IR1cg a précisé (#1509, 02/12)
 

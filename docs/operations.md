@@ -2128,7 +2128,9 @@ quand le verbe suivant peut partir ; redemander depuis la console après cette h
 **Ce qu'il écrit**, dans ses seuls répertoires :
 - `~/.eregion/identity/executions.json` : son registre des exécutions. Un verbe y est pris, durablement, avant
   l'appel à Graph : un arrêt entre les deux le laisse pris (`interrupted`), jamais rejoué. Un verbe pris dont
-  la fin manque (`failed`, `interrupted`) se vérifie à la main dans le tenant de test : Graph a pu agir ;
+  la fin manque (`failed`, `interrupted`), ou que Graph relu ne montre pas, se vérifie à la main dans le
+  tenant de test : Graph a pu agir. Il fait une carte `identity_uncertain` (« identity verb's outcome
+  uncertain », haute, jamais une décision) ; un verbe coupé par un arrêt la fait au redémarrage ;
 - `~/.eregion/identity/seen.json` : ses nonces ; `identity_ed25519` : sa clé (sa partie publique,
   `EREGION_IDENTITY_KEY`, ci-dessus) ;
 - `runs/identity/<service>-<id>.json` : le reçu de chaque demande (`received`, puis `refused` avec son code,
