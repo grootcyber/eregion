@@ -144,7 +144,7 @@ def test_the_names_are_the_guard_s():
     try:
         import entra_bench_unit as script
     finally:
-        sys.path.pop(0)
+        sys.path.remove(str(SCRIPT.parent))
     assert script.ATTRIBUTE_SET == inscription.ATTRIBUTE_SET
     assert set(script.ATTRIBUTES) == set(inscription.ATTRIBUTE_NAMES.values())
     assert script.ZONES == inscription.ZONES and script.UNIT_ENV == inscription.ADMIN_UNIT_ENV
@@ -322,8 +322,9 @@ def _world(**over):
 def _script(tmp_path, *args, world=None, **env):
     e = _env(tmp_path, world)
     e.update(env)
-    res = subprocess.run([sys.executable, str(SCRIPT), *args], env=e, capture_output=True, text=True,
-                         timeout=60, cwd=str(TF))
+    # -I -S: no site-packages, no PYTHONPATH — the script reaches eregion_core by its own path (PGN2b).
+    res = subprocess.run([sys.executable, "-I", "-S", str(SCRIPT), *args], env=e, capture_output=True,
+                         text=True, timeout=60, cwd=str(TF))
     return res.returncode, res.stdout + res.stderr, _calls(tmp_path, "az.log")
 
 
@@ -403,6 +404,79 @@ def test_a_unit_of_that_name_already_is_never_created_twice(tmp_path):
         assert not any(m == "POST" and u.endswith("/administrativeUnits") for m, u, _ in _rest(calls))
 
 
+NEXT = f"{G}/directory/administrativeUnits?$skiptoken=page2"
+
+
+def _created(calls):
+    return any(m == "POST" and u.endswith("/administrativeUnits") for m, u, _ in _rest(calls))
+
+
+@pytest.mark.parametrize("link", [False, 0, [], {}, True, 1])
+def test_a_duplicate_search_that_cannot_finish_creates_nothing(tmp_path, link):
+    """PGN2b (#1574): a page whose next link is no address (``false``, ``0``, a list…) leaves the search
+    for a unit of that name unfinished — refused, nothing created, never « no duplicate » (M9568)."""
+    world = _world(**{SAME_NAME: {"value": [], "@odata.nextLink": link}})
+    for args in (("prepare",), ("prepare", "--yes")):
+        code, out, calls = _script(tmp_path, *args, world=world)
+        assert code == 1 and "could not finish" in out and "nothing created" in out, (link, out)
+        assert "Traceback" not in out and not any(m == "POST" for m, _, _ in _rest(calls))
+        assert f"+ POST {G}/directory/administrativeUnits " not in out
+
+
+def test_the_duplicate_search_follows_graph_s_next_pages(tmp_path):
+    """A first page empty with a next one is no answer (M9567): the next page is read, and a unit of
+    that name there is the duplicate — refused, never a second one."""
+    first = {"value": [], "@odata.nextLink": NEXT}
+    world = _world(**{SAME_NAME: first, f"GET {NEXT}": {"value": [{"id": UNIT}]}})
+    code, out, calls = _script(tmp_path, "prepare", "--yes", world=world)
+    assert code == 1 and "existe déjà" in out and f"UNIT={UNIT}" in out, out
+    assert not _created(calls)
+    assert ("GET", NEXT, None) in _rest(calls)
+    # The next page ends the list (null, or "", as Graph may write it), empty: then created, once.
+    for end in (None, ""):
+        world = _world(**{SAME_NAME: first, f"GET {NEXT}": {"value": [], "@odata.nextLink": end}})
+        code, out, calls = _script(tmp_path, "prepare", "--yes", world=world)
+        assert code == 0 and f'entra_bench_unit_id = "{NEW_UNIT}"' in out, out
+        assert [u for m, u, _ in _rest(calls) if m == "POST" and u.endswith("/administrativeUnits")] == [
+            f"{G}/directory/administrativeUnits"]
+
+
+@pytest.mark.parametrize("case", ["other host", "http", "cycle", "ceiling", "404", "no value", "not an object",
+                                  "item not an object", "error"])
+def test_a_next_page_that_cannot_be_read_creates_nothing(tmp_path, case):
+    """Every next page on Graph's own host (a token goes there only), each read once, at most
+    MAX_PAGES of them; a next page missing, unreadable or erring: the search unfinished."""
+    first = {"value": [], "@odata.nextLink": NEXT}
+    over = {SAME_NAME: first}
+    if case == "other host":
+        over[SAME_NAME] = {"value": [], "@odata.nextLink": "https://graph.example.com/v1.0/directory/administrativeUnits"}
+    elif case == "http":
+        over[SAME_NAME] = {"value": [], "@odata.nextLink": NEXT.replace("https://", "http://")}
+    elif case == "cycle":
+        over[f"GET {NEXT}"] = {"value": [], "@odata.nextLink": NEXT}
+    elif case == "ceiling":
+        for i in range(30):
+            over[f"GET {NEXT}{i or ''}"] = {"value": [], "@odata.nextLink": f"{NEXT}{i + 1}"}
+    elif case == "404":
+        pass  # the fake az answers 404 to a route it does not know
+    elif case == "no value":
+        over[f"GET {NEXT}"] = {"@odata.nextLink": None}
+    elif case == "not an object":
+        over[f"GET {NEXT}"] = {"__raw__": "[]"}
+    elif case == "item not an object":
+        over[f"GET {NEXT}"] = {"value": ["au-celebrimbor-bench"]}
+    else:
+        over[f"GET {NEXT}"] = {"__error__": "ERROR: Too Many Requests"}
+    for args in (("prepare",), ("prepare", "--yes")):
+        code, out, calls = _script(tmp_path, *args, world=_world(**over))
+        assert code == 1 and "!!" in out and "Traceback" not in out, (case, out)
+        assert not any(m == "POST" for m, _, _ in _rest(calls)), case
+    assert not any("example.com" in u or u.startswith("http://") for _, u, _ in _rest(calls))
+    if case == "ceiling":
+        from eregion_core.next_link import MAX_PAGES
+        assert len([u for m, u, _ in _rest(calls) if "administrativeUnits?" in u]) == MAX_PAGES
+
+
 def test_a_unit_not_yet_readable_is_read_again_then_said_never_deleted(tmp_path):
     """A 404 just after the creation is not « not restricted »: read again, spaced; still absent,
     the id is said to read again with UNIT= — never to delete it, never to create another."""
@@ -435,7 +509,7 @@ def test_az_that_does_not_answer_is_refused_never_a_trace(monkeypatch, capsys):
     try:
         import entra_bench_unit as script
     finally:
-        sys.path.pop(0)
+        sys.path.remove(str(SCRIPT.parent))
 
     def hang(*a, **k):
         raise subprocess.TimeoutExpired(cmd="az", timeout=120)
@@ -508,9 +582,17 @@ def test_the_script_uses_az_rest_with_an_argument_list_only():
     text = SCRIPT.read_text(encoding="utf-8")
     assert "shell=True" not in text and "os.system" not in text
     assert 'subprocess.run(["az", *args]' in text
-    # Standard library only: run by Terraform from any Python.
+    # Standard library only, and eregion_core's next_link (PGN2b) — standard library too, as is the
+    # package's own __init__ (store_guard): run by Terraform from any Python.
     import ast
-    tree = ast.parse(text)
-    imports = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    imports |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    assert imports <= {"__future__", "json", "os", "re", "subprocess", "sys", "time"}, imports
+
+    def imports_of(path):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        got = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        return got | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    stdlib = {"__future__", "json", "os", "re", "subprocess", "sys", "time", "pathlib", "urllib.parse",
+              "pwd"}
+    assert imports_of(SCRIPT) <= stdlib | {"eregion_core.next_link"}, imports_of(SCRIPT)
+    assert imports_of(ROOT / "eregion_core" / "next_link.py") <= stdlib
+    assert imports_of(ROOT / "eregion_core" / "__init__.py") <= {"eregion_core"}
+    assert imports_of(ROOT / "eregion_core" / "store_guard.py") <= stdlib

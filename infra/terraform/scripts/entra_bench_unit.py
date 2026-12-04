@@ -19,8 +19,11 @@ An attribute set and a definition cannot be deleted (only deactivated): they liv
 in the disposable stack.
 
 Every call is ``az rest`` with an argument list (no shell); the az login must be on the bench's
-subscription (AZURE_SUBSCRIPTION_ID or ARM_SUBSCRIPTION_ID), as a user. Standard library only: run
-from the repository, by make (celebrimbor-unit-prepare) or by Terraform. Tests:
+subscription (AZURE_SUBSCRIPTION_ID or ARM_SUBSCRIPTION_ID), as a user. Standard library only, and
+eregion_core/next_link.py (standard library too), read from the repository it lives in: run from the
+repository, by make (celebrimbor-unit-prepare) or by Terraform, by any Python. Without a pinned unit,
+the units of that name are searched whole before anything is created (PGN2b): a search that cannot
+finish creates nothing. Tests:
 tests/unit/test_bench_users.py, against a fake az. The names are the guard's
 (eregion_core/inscription.py: ATTRIBUTE_SET, ATTRIBUTE_NAMES), checked equal there.
 """
@@ -32,6 +35,16 @@ import re
 import subprocess
 import sys
 import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+# The rule of a paged list's end, shared (eregion_core/next_link.py, PGN2): standard library only, read
+# from the repository this script lives in — by make from its root, by Terraform from infra/terraform —
+# whatever Python runs it, installed or not (PGN2b).
+_ROOT = str(Path(__file__).resolve().parents[3])
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+from eregion_core.next_link import GRAPH_KEY, NotALink, PagesRead, next_link  # noqa: E402
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 ATTRIBUTE_SET = "Eregion"
@@ -81,7 +94,12 @@ def _json(out: str, what: str) -> dict:
 
 def rest(method: str, path: str, body: dict | None = None) -> dict | None:
     """One request to Microsoft Graph. A GET answered 404 is None; any other error raises."""
-    args = ["rest", "--method", method, "--url", f"{GRAPH}{path}"]
+    return _rest_url(method, f"{GRAPH}{path}", body, path)
+
+
+def _rest_url(method: str, url: str, body: dict | None = None, path: str = "") -> dict | None:
+    path = path or url
+    args = ["rest", "--method", method, "--url", url]
     if body is not None:
         args += ["--headers", "Content-Type=application/json", "--body", json.dumps(body)]
     code, out, err = _az(*args)
@@ -133,9 +151,53 @@ def _delay() -> float:
         return 5.0
 
 
+def _on_graph(url: str) -> bool:
+    """A next page on Graph's own host, in https: az rest's token goes there only (SEC8)."""
+    parts = urlsplit(url)
+    return parts.scheme == "https" and parts.netloc.lower() == urlsplit(GRAPH).netloc
+
+
+def _same_name_units() -> list[str]:
+    """The ids of the units named UNIT_NAME, the listing read whole (PGN2b, #1574): each page validated
+    (eregion_core/next_link.py — its next link absent, null or "" ends it, a text is the next page, on
+    Graph's host, anything else is no address), its value a list of objects, each page admitted once
+    and at most MAX_PAGES of them (PagesRead). A listing not read whole — a next link that is no
+    address or elsewhere, a page past the ceiling or read twice, a 404, a page without its value —
+    leaves the duplicate possible: Refused, nothing created, never « none »."""
+    url: str | None = (f"{GRAPH}/directory/administrativeUnits?$filter=displayName%20eq%20'{UNIT_NAME}'"
+                       f"&$select={UNIT_SELECT}")
+    pages, ids = PagesRead(), []
+    try:
+        while url:
+            pages.admit(url)
+            page = _rest_url("GET", url)
+            if page is None:
+                raise NotALink("a page answered 404")
+            nxt = next_link(page, GRAPH_KEY)
+            items = page.get("value")
+            if not isinstance(items, list) or not all(isinstance(u, dict) for u in items):
+                raise NotALink("a page whose value is not a list of objects")
+            ids += [str(u.get("id") or "") for u in items]
+            if nxt is not None and not _on_graph(nxt):
+                raise NotALink("a next page off Graph's host")
+            url = nxt
+    except NotALink as e:
+        raise Refused(f"the search for a unit named {UNIT_NAME} could not finish ({e}): nothing created — a "
+                      f"second unit would be possible; run again, or pin the unit (UNIT=<id>)")
+    return ids
+
+
 def prepare(yes: bool, unit: str, say=print) -> str:
     """The set, its definitions, the unit. Returns the unit's id ("" when none is pinned nor made)."""
     check_login()
+    if not unit:
+        # No unit pinned. A unit of that name already: never a second one. A guard against a duplicate,
+        # not an enrollment by the name — the guard and the executor pin the id, never this lookup.
+        # Searched whole before anything is created (PGN2b): unfinished, nothing is.
+        existing = _same_name_units()
+        if existing:
+            raise Refused(f"une unité nommée {UNIT_NAME} existe déjà ({', '.join(existing)}) : la relire avec "
+                          f"UNIT={existing[0]}, jamais en créer une seconde")
     if rest("GET", f"/directory/attributeSets/{ATTRIBUTE_SET}") is None:
         body = {"id": ATTRIBUTE_SET, "description": "Eregion : l'inscription des identités du banc (IDI1b).",
                 "maxAttributesPerSet": 10}
@@ -169,13 +231,6 @@ def prepare(yes: bool, unit: str, say=print) -> str:
             raise Refused(f"l'unité épinglée {unit} {why} : ne pas s'en servir")
         say(f"= l'unité restreinte {unit} ({got.get('displayName')}) : entra_bench_unit_id = \"{unit}\"")
         return unit
-    # No unit pinned. A unit of that name already: never a second one. A guard against a duplicate,
-    # not an enrollment by the name — the guard and the executor pin the id, never this lookup.
-    same = rest("GET", f"/directory/administrativeUnits?$filter=displayName%20eq%20'{UNIT_NAME}'&$select={UNIT_SELECT}")
-    existing = [str(u.get("id") or "") for u in (same or {}).get("value") or [] if isinstance(u, dict)]
-    if existing:
-        raise Refused(f"une unité nommée {UNIT_NAME} existe déjà ({', '.join(existing)}) : la relire avec "
-                      f"UNIT={existing[0]}, jamais en créer une seconde")
     body = _unit_body()
     say(f"+ POST {GRAPH}/directory/administrativeUnits {json.dumps(body, ensure_ascii=False)}")
     if not yes:
