@@ -345,7 +345,7 @@ help:
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
-	@echo "  make harness-anchor REF=<tag>               L'ancre fixe du rafraîchissement : l'attestation signée de la 1.0, désignée une fois (HRN4)"
+	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
 	@echo "  make orodruin-start [NO_UPDATE=1]            …et la met à jour : la dernière release, vérifiée, si son image est plus ancienne (OI3)"
 	@echo "  make orodruin-update [REF=<tag|commit>]      La même mise à jour, la VM déjà démarrée"
@@ -620,7 +620,7 @@ harness-verify:
 # requirements/harness-anchor.json, à commiter. Chaque make llm-compare … REFRESH=1 est ensuite jugé contre
 # la précédente attestation signée et contre elle. Aucun appel payant (docs/operations.md).
 harness-anchor:
-	@test -n "$(REF)" || { echo "REF=<le tag de la 1.0> requis"; exit 2; }
+	@test -n "$(REF)" || { echo "REF=<the tag of the 1.0> required"; exit 2; }
 	@python3 scripts/published_image.py install-cosign
 	@$(PYTHON) scripts/harness_attest.py --anchor "$(REF)"$(if $(PINNED), --pinned "$(PINNED)")
 
