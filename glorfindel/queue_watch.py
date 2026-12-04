@@ -117,6 +117,69 @@ def _signed_target(req: aq.Request, proposal) -> aq.Request:
     return dataclasses.replace(req, resource_id=proposal["resource_id"], ip=proposal["ip"] or req.ip)
 
 
+# ── The guards of a gesture, step 11 (POL1: their order is the table's, glorfindel/guards.py, GESTURE) ──
+# Each says why it refuses, or None; `ctx` gathers what the execution reads (the address, the vault).
+
+def _perimeter(rid: str, vm: str) -> str | None:
+    from glorfindel import approval
+    if not approval.in_perimeter(rid):
+        return f"{vm[:64]!r} is not a VM in the watch scope"
+    return None
+
+
+def _one_click(req: aq.Request, card, proposal, vm: str, now: datetime) -> str | None:
+    from glorfindel import approval
+    if card is not None and req.verb != "reset":
+        return approval.approval_refusal(card, vm, dated=proposal["issued_at"], now=now)
+    return None
+
+
+def _bot_human(req: aq.Request, environ) -> str | None:
+    from glorfindel import approval
+    if req.service == "bot":
+        return approval.discord_refusal(req.by, environ)
+    return None
+
+
+def _address(req: aq.Request, proposal, ctx: dict) -> str | None:
+    from glorfindel import approval
+    if req.verb == "block_ip":
+        ip = proposal["ip"] or req.ip
+        if not ip:
+            return "the card has no address: specify ip"
+        ip, why = approval.address_refusal(ip)
+        if why:
+            return why
+        ctx.update(ip=ip, scope=req.scope, port=proposal["port"])
+    return None
+
+
+def _scope(req: aq.Request) -> str | None:
+    from glorfindel import approval
+    if req.verb == "block_ip":
+        return approval.scope_refusal(req.scope)
+    return None
+
+
+def _vault(req: aq.Request, ctx: dict) -> str | None:
+    if req.verb == "snapshot":
+        from glorfindel.config import NO_VAULT_MSG, resolve_backup_vault
+        vault, vault_rg, _ = resolve_backup_vault()
+        if not vault:
+            return NO_VAULT_MSG
+        ctx.update(vault=vault, vault_rg=vault_rg)
+    return None
+
+
+def _promotion(req: aq.Request, ctx: dict) -> str | None:
+    if req.verb == "promote_block":
+        if req.scope not in ("", "vm"):
+            return f"promotion requires a VM block (scope vm), got {req.scope[:20]!r}"
+        if ctx["scoped"] is False:
+            return f"{ctx['ip']} is already blocked across the subnet"
+    return None
+
+
 class _Guard(Exception):
     """A guard of the gesture refuses (§2.9) — said as ``guard``, with its reason."""
 
@@ -476,7 +539,7 @@ class QueueWatch:
     # ── Step 11, the guards of the gesture (glorfindel/approval.py) ──────────────────
 
     def _guards(self, req: aq.Request, card, proposal, now: datetime) -> dict:
-        from glorfindel import approval
+        from glorfindel import approval, guards
         rid, vm = req.resource_id, _vm(req.resource_id)
         ctx: dict = {}
         # Step 10 for a verb without a card: what the watch holds for this VM, or this address.
@@ -497,39 +560,11 @@ class QueueWatch:
             if block is None:
                 raise aq.Refused("nothing_to_undo", f"no block of {req.ip[:45]!r} the watch holds on {vm[:64]}")
             ctx.update(ip=block["ip"], block_rid=block.get("resource_id") or rid, scoped=block.get("scoped", True))
-        # Step 11, the guards of the gesture.
-        if not approval.in_perimeter(rid):
-            raise _Guard(f"{vm[:64]!r} is not a VM in the watch scope")
-        if card is not None and req.verb != "reset":
-            why = approval.approval_refusal(card, vm, dated=proposal["issued_at"], now=now)
-            if why:
-                raise _Guard(why)
-        if req.service == "bot":
-            why = approval.discord_refusal(req.by, self.environ)
-            if why:
-                raise _Guard(why)
-        if req.verb == "block_ip":
-            ip = proposal["ip"] or req.ip
-            if not ip:
-                raise _Guard("the card has no address: specify ip")
-            ip, why = approval.address_refusal(ip)
-            if why:
-                raise _Guard(why)
-            why = approval.scope_refusal(req.scope)
-            if why:
-                raise _Guard(why)
-            ctx.update(ip=ip, scope=req.scope, port=proposal["port"])
-        elif req.verb == "snapshot":
-            from glorfindel.config import NO_VAULT_MSG, resolve_backup_vault
-            vault, vault_rg, _ = resolve_backup_vault()
-            if not vault:
-                raise _Guard(NO_VAULT_MSG)
-            ctx.update(vault=vault, vault_rg=vault_rg)
-        elif req.verb == "promote_block":
-            if req.scope not in ("", "vm"):
-                raise _Guard(f"promotion requires a VM block (scope vm), got {req.scope[:20]!r}")
-            if ctx["scoped"] is False:
-                raise _Guard(f"{ctx['ip']} is already blocked across the subnet")
+        # Step 11, the guards of the gesture, in the table's order (POL1, glorfindel/guards.py, GESTURE).
+        why = guards.refusal(guards.GESTURE, {"rid": rid, "vm": vm, "req": req, "card": card, "proposal": proposal,
+                                              "now": now, "environ": self.environ, "ctx": ctx})
+        if why:
+            raise _Guard(why)
         return ctx
 
     # ── The execution ────────────────────────────────────────────────────────────────

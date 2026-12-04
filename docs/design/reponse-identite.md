@@ -1212,9 +1212,12 @@ profond au plus visible :
    jeton sera coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
    (`infra/orodruin/main.tf:272`). IR1ci écrit le réseau et n'y place qu'`identity` ; la règle `DOCKER-USER`, sous le CODEOWNERS,
    viendra d'IR1cj (#1502) ; FS1d y placera la console, le bot et `restore`, sans rien réécrire. D'ici
-   là, rien ne coupe le point de jeton : `make imladris-identity-start` refuse de démarrer `identity` tant
-   que ce point ne se tait pas depuis ce réseau (une sonde), et la garde de son entrée
-   (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre.
+   là, rien ne coupe le point de jeton : `make imladris-identity-start` refuse de démarrer `identity` si
+   ce point ne se tait pas depuis ce réseau au moment de la sonde, et la garde de son entrée
+   (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre. Un verdict d'un instant,
+   jamais la preuve de la coupure (IR1ck) : un point de jeton en panne le temps du délai se tait aussi, et
+   rien ne revérifie après le démarrage ; la preuve de la règle (IR1cj) et le contrat de l'exécuteur
+   (IR1cf) ferment ce cas.
 3. **Aucun autre identifiant monté** : ni session `az`, ni variable `AZURE_*` ou `ARM_*`. Il ne
    prend que son certificat, jamais `DefaultAzureCredential` (IR1b). Des tests du compose le
    figent, sur le modèle de `tests/unit/test_runs_mounts.py` : pas de `network_mode: host`, aucune
@@ -1375,7 +1378,8 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
 4. **Publier la release qui porte IR1ca à IR1ci et IR1d**, puis la laisser au CD d'Imladris
    (`infra/glorfindel-host/README.md`, « Le CD d'Imladris »). Ce que ça ouvre : le code d'`identity`,
    du lecteur et du réseau `notoken` sur Imladris, éteint. Le point de jeton n'en est coupé qu'avec la
-   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : sans elle, `identity` ne démarre pas.
+   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : sans elle, la sonde refuse de démarrer
+   `identity` tant que le point de jeton répond depuis son réseau (un verdict d'un instant, ci-dessus).
 5. **Sur Imladris, l'environnement** (`host.env`) :
    - pour `identity` : l'identifiant de son application, le tenant de test et son abonnement, le
      tenant réel, le chemin de son certificat, les `id` de `never_target` du tenant de test, le
@@ -1384,7 +1388,8 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
    - pour la watch : l'identifiant du lecteur, le chemin de son certificat, le tenant de test, et les `id`
      de `never_target` du tenant de test (`EREGION_DIR_TENANT_NEVER_TARGET`, IR1ca : sans elle, chaque
      étape du plan d'une carte du tenant de test est celle de l'humain) ;
-   - puis démarrer `identity` sous son profil (une cible `make`, IR1ci).
+   - puis recréer la watch par ses contrôles (`make imladris-identity-watch`, IR1ck) et démarrer
+     `identity` sous son profil (`make imladris-identity-start`, IR1ci).
    Ce que ça ouvre : `identity` démarre, lit son contrat, s'arme ou reste passif ; la watch lit
    l'annuaire du tenant de test. Rien ne part sans une demande signée et la signature de l'opérateur.
 6. **Au banc, IR1e** : ajouter un secret à l'application cible depuis la fenêtre B (Q9.4) ; attendre
