@@ -25,14 +25,24 @@ SUBNET=172.30.251.0/24
 TOKEN_POINT=169.254.169.254/32
 RULE=(-s "$SUBNET" -d "$TOKEN_POINT" -j DROP)
 LINE="-A DOCKER-USER -s $SUBNET -d $TOKEN_POINT -j DROP"
-PROOF="${EREGION_NOTOKEN_PROOF:-/run/eregion-notoken-rules}"
-# The proof's owner: root. Both overrides are the tests' (tests/unit/test_host_notoken.py): `check` guards an
-# omission, never the operator, who could unset the rule himself — the probe from the network stays the proof.
-PROOF_OWNER="${EREGION_NOTOKEN_OWNER:-0}"
+# The proof, and its owner: root. Both overrides are the tests' (tests/unit/test_host_notoken.py), read only
+# under their explicit flag EREGION_NOTOKEN_TEST=1 — an EREGION_NOTOKEN_OWNER or _PROOF inherited from a shell
+# never moves `check` to a file the VM's user wrote. `check` guards an omission, never the operator, who could
+# unset the rule himself: the probe from the network stays the proof.
+PROOF=/run/eregion-notoken-rules
+PROOF_OWNER=0
+if [ "${EREGION_NOTOKEN_TEST:-}" = 1 ]; then
+  PROOF="${EREGION_NOTOKEN_PROOF:-$PROOF}"
+  PROOF_OWNER="${EREGION_NOTOKEN_OWNER:-$PROOF_OWNER}"
+fi
 # The timer lays it every 60 s: a proof older than three passes is a rule no longer seen.
 PROOF_MAX_AGE=180
 
 die() { echo "✗ notoken.sh: $*" >&2; exit 1; }
+
+# Every call waits up to 5 s for the xtables lock (-w 5): Docker holds it while it lays its own rules (a compose
+# up) — without it, iptables fails at once, the pass is lost and the proof ages a minute.
+ipt() { iptables -w 5 "$@"; }
 
 # The first rule of DOCKER-USER, as iptables -S writes it (its first line declares the chain); read to the end.
 first_rule() { awk '/^-A DOCKER-USER / && !seen { print; seen = 1 }'; }
@@ -40,14 +50,14 @@ first_rule() { awk '/^-A DOCKER-USER / && !seen { print; seen = 1 }'; }
 apply() {
   [ "$(id -u)" = 0 ] || die "run as root (eregion-notoken.service): nothing laid."
   local rules
-  rules=$(iptables -S DOCKER-USER 2>/dev/null) || die "no DOCKER-USER chain (Docker not started?): nothing laid."
+  rules=$(ipt -S DOCKER-USER 2>/dev/null) || die "no DOCKER-USER chain (Docker not started?): nothing laid."
   if [ "$(printf '%s\n' "$rules" | first_rule)" != "$LINE" ]; then
-    while iptables -C DOCKER-USER "${RULE[@]}" 2>/dev/null; do
-      iptables -D DOCKER-USER "${RULE[@]}"
+    while ipt -C DOCKER-USER "${RULE[@]}" 2>/dev/null; do
+      ipt -D DOCKER-USER "${RULE[@]}"
     done
-    iptables -I DOCKER-USER 1 "${RULE[@]}"
+    ipt -I DOCKER-USER 1 "${RULE[@]}"
   fi
-  rules=$(iptables -S DOCKER-USER)
+  rules=$(ipt -S DOCKER-USER)
   [ "$(printf '%s\n' "$rules" | first_rule)" = "$LINE" ] || die "the rule is not first in DOCKER-USER after it was laid."
   umask 022
   printf '%s\n' "$rules" > "$PROOF.tmp"

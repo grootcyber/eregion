@@ -458,6 +458,43 @@ def test_the_current_name_is_the_agent_s_default_and_reaches_its_switch():
     assert '"EREGION_REPO_URL": REPO_URL' in activate
 
 
+# IR1cj (review r1): a deploy.sh that succeeds and says, on its way, that identity was not started again — the
+# real one, then those lines, as deploy.sh writes them (its gesture's lines marked « ⚠ (identity_host.sh start) »).
+_DEPLOY_SAYS = """#!/bin/bash
+bash "$(dirname "$0")/deploy-real.sh" "$@" || exit $?
+if [ "$1" = --activate ]; then
+  echo "⚠ (identity_host.sh start) ✗ the probe of the token point from eregion-notoken said 10.1.2.3: nothing started." >&2
+  echo "⚠ identity ran before the deployment and was not started again (its gesture refused, above): it stays stopped — make imladris-identity-start (IR1cj)" >&2
+fi
+"""
+
+
+def test_the_warnings_of_a_switch_that_succeeds_reach_the_journal_and_identitys_deploy(h0):
+    """M9780 (IR1cj, review r1): deploy.sh --activate exits 0 while identity stays stopped — its « ⚠ » lines are
+    copied to the journal (make imladris-cd-status), the gesture's explanation with them; identity's own line goes
+    to #deploy too, in orange, without the mention — never the gesture's lines, which may name the infrastructure."""
+    (h0.cd / "deploy.sh").rename(h0.cd / "deploy-real.sh")
+    (h0.cd / "deploy.sh").write_text(_DEPLOY_SAYS)
+    res = h0.run()
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert h0.running() == {"v0.4.0"} and h0.outcome("v0.4.0") == "deployed"
+    journal = res.stdout.splitlines()
+    at = journal.index("deploy.sh --activate v0.4.0 said on its way:")
+    assert journal[at + 1].startswith("⚠ (identity_host.sh start) ✗ the probe of the token point")
+    assert journal[at + 2].startswith("⚠ identity ran before the deployment and was not started again")
+    (said,) = [p for p in h0.posts() if p["embeds"][0]["title"] == "⚠️ Imladris: identity after the switch to v0.4.0"]
+    assert said["embeds"][0]["color"] == 0xF76B15 and said.get("content") != "<@42>"
+    assert said["embeds"][0]["description"].startswith("⚠ identity ran before the deployment")
+    assert "10.1.2.3" not in json.dumps(h0.posts(), ensure_ascii=False)
+    assert [t.split(" ")[0] for t in _titles(h0)] == ["🚀", "⚠️", "✅"] and not _alerts(h0)
+
+
+def test_a_switch_that_says_nothing_adds_nothing(h0):
+    res = h0.run()
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "said on its way" not in res.stdout and not any("identity" in t for t in _titles(h0))
+
+
 def test_what_runs_already_does_nothing(h0):
     h0.publish("v0.3.1")
     assert h0.run().returncode == 0

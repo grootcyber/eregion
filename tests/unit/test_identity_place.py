@@ -409,6 +409,7 @@ def _world(tmp_path, runs: str | None = None):
     notoken.write_text('#!/bin/sh\nprintf \'notoken %s\\n\' "$*" >> "$FAKE_LOG"\nexit "${FAKE_NOTOKEN:-0}"\n')
     notoken.chmod(0o755)
     env["EREGION_NOTOKEN_SH"] = str(notoken)
+    env["EREGION_NOTOKEN_TEST"] = "1"            # the flag under which identity_host.sh reads that override
 
     class World:
         def __init__(self):
@@ -701,6 +702,20 @@ def test_start_refuses_while_the_hosts_rule_is_not_seen_laid(tmp_path, missing):
     assert w.docker()[-1] == "docker compose --profile identity rm -f -s identity"
     assert w.state() == "absent"
 
+
+
+@needs_host_tools
+@pytest.mark.skipif(Path("/usr/local/libexec/eregion-notoken.sh").exists(),
+                    reason="the host's rule is installed on this machine")
+def test_start_never_runs_an_inherited_notoken_script_without_the_tests_flag(tmp_path):
+    """IR1cj (review r1): EREGION_NOTOKEN_SH, a test's override, is read under EREGION_NOTOKEN_TEST=1 only — one
+    inherited from a shell never stands for the root-owned copy: the fake that says « laid » is never run."""
+    w = _world(tmp_path)
+    w.certs()
+    code, out = w.run("imladris-identity-start", FAKE_INITIAL="running", EREGION_NOTOKEN_TEST="")
+    assert code != 0 and "is not installed (/usr/local/libexec/eregion-notoken.sh)" in out, out
+    assert not [c for c in w.log.read_text().splitlines() if c.startswith("notoken ")]
+    assert not [c for c in w.docker() if "token_point probe" in c or c.startswith("docker start")]
 
 @needs_host_tools
 @pytest.mark.parametrize("probe, said", [

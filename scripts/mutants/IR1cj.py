@@ -5,22 +5,27 @@ longer writes, still believed; the rule run from the copy the VM's user writes, 
 start; identity started while the rule is not seen laid; a watch recreated without its checks; identity left
 stopped, or on the old image, after a redeployment. And the point 6 of IR1ck (#1507): a pinned known_hosts that
 holds a second key, or a @ marker line, still taken by ssh_opts.sh check or by known_host.sh; HOST_SSH_OPTS whose
-first words are not -F none, still taken.
+first words are not -F none, still taken. After the review r1: a switch that succeeds while identity stays stopped,
+said nowhere; the cut's pass that starts a Docker the operator stopped; iptables that does not wait for the
+xtables lock; the tests' overrides of the proof read from an inherited environment.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids → the
-test that catches it); paths as strings. Ranges M9712–M9715 and M9721–M9726.
+test that catches it); paths as strings. Ranges M9712–M9715, M9721–M9726 and M9780–M9783.
 """
 NOTOKEN = "infra/glorfindel-host/cd/notoken.sh"
 INSTALL = "infra/glorfindel-host/cd/install.sh"
 IDENTITY_HOST = "infra/glorfindel-host/identity_host.sh"
 DEPLOY = "infra/glorfindel-host/deploy.sh"
 SSH_OPTS = "infra/glorfindel-host/ssh_opts.sh"
+CD_AGENT = "infra/glorfindel-host/cd/eregion_cd.py"
+NOTOKEN_UNIT = "infra/glorfindel-host/cd/eregion-notoken.service"
 KNOWN_HOST = "infra/glorfindel-host/known_host.sh"
 
 # ── The tests that catch them (test_host_notoken.py, test_host_ssh_owned.py: Infra; test_identity_place.py: TOGETHER) ──
 _N = "tests/unit/test_host_notoken.py"
 _P = "tests/unit/test_identity_place.py"
 _O = "tests/unit/test_host_ssh_owned.py"
+_C = "tests/unit/test_host_cd.py"
 
 MUTANTS = [
     # ── Point 6 of IR1ck (#1507): the pinned known_hosts holds Imladris's key alone; -F none for every target ──
@@ -42,8 +47,8 @@ MUTANTS = [
      ""),
     ("M9721", "the notoken cut appended at the end of DOCKER-USER when it is missing first — an ACCEPT another "
      "hand put before it lets the token point answer identity's network (IR1cj)", NOTOKEN,
-     '    iptables -I DOCKER-USER 1 "${RULE[@]}"\n',
-     '    iptables -A DOCKER-USER "${RULE[@]}"\n'),
+     '    ipt -I DOCKER-USER 1 "${RULE[@]}"\n',
+     '    ipt -A DOCKER-USER "${RULE[@]}"\n'),
     ("M9722", "a proof of the rule its timer no longer writes is still believed — Docker restarted, the chain "
      "flushed, identity started on a rule long gone (IR1cj)", NOTOKEN,
      '  [ $((now - made)) -le "$PROOF_MAX_AGE" ] \\\n',
@@ -66,6 +71,23 @@ MUTANTS = [
      "image, silently (IR1cj)", DEPLOY,
      '  identity_again "$identity_ran"\n',
      ""),
+    # ── After the review r1 ──
+    ("M9780", "a switch that succeeds keeps none of what deploy.sh said on its way — identity left stopped, its "
+     "gesture's refusal, lost with the output: neither the journal nor #deploy says it (IR1cj, review r1)", CD_AGENT,
+     "        ))\n    said_on_its_way(ref, res)\n",
+     "        ))\n"),
+    ("M9781", "the cut's unit starts Docker — the timer's pass every minute brings back a daemon the operator "
+     "stopped, and the watch with it (IR1cj, review r1)", NOTOKEN_UNIT,
+     "Requisite=docker.service\n",
+     "Requires=docker.service\n"),
+    ("M9782", "iptables does not wait for the xtables lock — Docker holding it, the pass is lost and the proof "
+     "ages; three in a row and identity is refused (IR1cj, review r1)", NOTOKEN,
+     'ipt() { iptables -w 5 "$@"; }\n',
+     'ipt() { iptables "$@"; }\n'),
+    ("M9783", "the tests' overrides of the proof read from any environment — an EREGION_NOTOKEN_OWNER inherited "
+     "from a shell takes a proof the VM's user wrote for root's (IR1cj, review r1)", NOTOKEN,
+     'if [ "${EREGION_NOTOKEN_TEST:-}" = 1 ]; then\n',
+     "if true; then\n"),
 ]
 
 TESTS = {
@@ -79,4 +101,8 @@ TESTS = {
     "M9724": f"{_P}::test_start_refuses_while_the_hosts_rule_is_not_seen_laid",
     "M9725": f"{_N}::test_the_watch_is_brought_up_only_after_its_checks",
     "M9726": f"{_N}::test_identity_running_before_is_started_again_by_its_own_gesture_after_the_watch",
+    "M9780": f"{_C}::test_the_warnings_of_a_switch_that_succeeds_reach_the_journal_and_identitys_deploy",
+    "M9781": f"{_N}::test_the_service_lays_the_rule_as_root_from_the_root_owned_copy_after_docker",
+    "M9782": f"{_N}::test_every_iptables_call_waits_for_the_xtables_lock",
+    "M9783": f"{_N}::test_check_reads_the_tests_overrides_only_under_their_flag",
 }

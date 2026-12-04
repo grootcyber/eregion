@@ -165,22 +165,30 @@ IDENTITY_HOST=infra/glorfindel-host/identity_host.sh
 identity_has() { [ -f "$IDENTITY_HOST" ] && grep -q "^  $1) " "$IDENTITY_HOST"; }
 
 # IR1cj: identity's container, running before the deployment — by its compose label, whatever this checkout's
-# compose holds (a release from before IR1ci knows no identity). A listing that fails is said, never a sight.
+# compose holds (a release from before IR1ci knows no identity). A listing that fails is said, never a sight:
+# nothing is known of identity then — neither stopped nor started here, it may still run, on the image before.
 identity_running() {
   docker ps -q --filter label=com.docker.compose.service=identity --filter status=running \
-    || echo "⚠ docker ps failed: whether identity ran is not known — it is not started again (IR1cj)" >&2
+    || echo "⚠ identity's state is not known: docker ps failed before the deployment, and identity is neither stopped nor started here (it may still run, on the image before) — read it: docker ps --filter label=com.docker.compose.service=identity; then make imladris-identity-start (IR1cj)" >&2
 }
 
 # IR1cj: identity, if it ran before, started again on the image just made the running one — by its own gesture
 # (identity_host.sh start: its mounts, its key, the host's rule, the probe, its container read by its id), never
 # by compose alone. A refusal leaves it stopped (the safe side), said, and the deployment goes on: the watch's
 # release never hangs on identity's. A checkout without that gesture (a release from before IR1ci) stops it.
+# Every line of a refused gesture is marked « ⚠ (identity_host.sh start) »: the CD copies the « ⚠ » lines of a
+# deployment that succeeds to its journal (eregion_cd.said_on_its_way), and the « ⚠ identity… » ones to #deploy.
 identity_again() {
-  local ran=$1
+  local ran=$1 out rc=0
   [ -n "$ran" ] || return 0
   if identity_has start; then
-    bash "$IDENTITY_HOST" start \
-      || echo "⚠ identity ran before the deployment and was not started again (its gesture refused, above): it stays stopped — make imladris-identity-start (IR1cj)" >&2
+    out=$(bash "$IDENTITY_HOST" start 2>&1) || rc=$?
+    if [ "$rc" = 0 ]; then
+      [ -z "$out" ] || printf '%s\n' "$out" >&2
+    else
+      [ -z "$out" ] || printf '%s\n' "$out" | sed 's/^/⚠ (identity_host.sh start) /' >&2
+      echo "⚠ identity ran before the deployment and was not started again (its gesture refused, above): it stays stopped — make imladris-identity-start (IR1cj)" >&2
+    fi
   else
     # shellcheck disable=SC2086  # container ids, one per word
     docker stop $ran >/dev/null || true

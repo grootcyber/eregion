@@ -52,8 +52,10 @@ LOCK="$EREGION_HOME/.identity.lock"
 SUBNET=172.30.251.0/24
 NETWORK=eregion-notoken
 # IR1cj (#1502): the host's rule, laid as root by eregion-notoken.service (infra/glorfindel-host/cd/notoken.sh,
-# installed by make imladris-cd-install); `check` reads its proof. The tests point it at a fake.
-NOTOKEN="${EREGION_NOTOKEN_SH:-/usr/local/libexec/eregion-notoken.sh}"
+# installed by make imladris-cd-install); `check` reads its proof. The tests point it at a fake, under their
+# explicit flag EREGION_NOTOKEN_TEST=1 only: an EREGION_NOTOKEN_SH inherited from a shell is never run.
+NOTOKEN=/usr/local/libexec/eregion-notoken.sh
+[ "${EREGION_NOTOKEN_TEST:-}" != 1 ] || NOTOKEN="${EREGION_NOTOKEN_SH:-$NOTOKEN}"
 # Seconds after identity's start: its entry guard's probe (3 s at most) has spoken, or it has exited.
 SETTLE=6
 

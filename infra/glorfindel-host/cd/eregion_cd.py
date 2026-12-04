@@ -94,7 +94,9 @@ The trigger is Jonathan publishing a release (sessions prepare drafts). A pass:
      healthy: the old images pruned, the new and the one before kept;
   8. said in #deploy (~/.eregion-cd/discord.env): the start and the success silently; a
      refusal, a rollback, a failed rollback with Jonathan's mention. A refusal's detail (A3's
-     words, compose's) stays in the journal: it may name the infrastructure.
+     words, compose's) stays in the journal: it may name the infrastructure. A switch that
+     succeeds while deploy.sh warned (« ⚠ »): those lines to the journal, identity's own (left
+     stopped, its state unknown) to #deploy in orange, without the mention (IR1cj).
 
 Installed in ~/.eregion-cd/ with deploy.sh, notify_discord.py, chat_text.py (SEC6: what a rule
 says, escaped for #deploy), published_image.py and cosign (CI3, pinned), and harness_probe.py (HRN2: the
@@ -1397,6 +1399,28 @@ def activate(ref: str) -> None:
             f"deploy.sh --activate {ref} failed:\n"
             f"{tail(res)}"
         ))
+    said_on_its_way(ref, res)
+
+
+# IR1cj (#1502): what deploy.sh says on its way while it succeeds — its « ⚠ » lines: identity not started again
+# (with the lines of its gesture that explain why, which deploy.sh marks « ⚠ » too), a directory root's — copied
+# to the journal (make imladris-cd-status), never lost with the output the CD keeps. identity's own lines
+# (« ⚠ identity… »: fixed words, no name of the infrastructure) go to #deploy as well, in orange, without the
+# mention; the gesture's lines, which may name it, stay in the journal.
+WARNED = "⚠"
+IDENTITY_WARNED = "⚠ identity"
+WARNED_MAX = 60
+
+
+def said_on_its_way(ref: str, res) -> None:
+    lines = [ln.strip() for ln in ((res.stderr or "") + "\n" + (res.stdout or "")).splitlines()
+             if ln.strip().startswith(WARNED)]
+    if not lines:
+        return
+    print(f"deploy.sh --activate {ref} said on its way:\n" + "\n".join(lines[-WARNED_MAX:]), flush=True)
+    identity = [ln for ln in lines if ln.startswith(IDENTITY_WARNED)]
+    if identity:
+        say(f"⚠️ Imladris: identity after the switch to {ref}", "\n".join(identity), color=nd.ORANGE)
 
 
 # V-34 (SEC7): the containers run with a read-only root filesystem; a write the release makes

@@ -37,8 +37,11 @@ pytestmark = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("aw
                                 reason="bash and awk needed")
 
 # iptables: each call logged; DOCKER-USER kept in a file, one `-A` line per rule (absent: no chain, Docker down).
+# Every call must wait for the xtables lock (-w 5, first): one that does not is refused, as a held lock would.
 _FAKE_IPTABLES = r"""#!/bin/bash
 printf 'iptables %s\n' "$*" >> "$FAKE_LOG"
+[ "$1 $2" = "-w 5" ] || { echo "iptables: Another app is currently holding the xtables lock." >&2; exit 4; }
+shift 2
 st="$FAKE_CHAIN"
 [ -f "$st" ] || { echo "iptables: No chain/target/match by that name." >&2; exit 1; }
 op=$1; shift; [ "$1" = DOCKER-USER ] || exit 2; shift
@@ -60,7 +63,7 @@ exec /usr/bin/id "$@"
 
 class Host:
     """Imladris's root, as notoken.sh sees it: a fake iptables and id first on the PATH, its proof in a tmp dir,
-    owned by this test's user (EREGION_NOTOKEN_OWNER)."""
+    owned by this test's user (EREGION_NOTOKEN_OWNER) — both overrides read under EREGION_NOTOKEN_TEST=1."""
 
     def __init__(self, tmp_path: Path, chain: list[str] | None):
         self.bin, self.chain, self.log = tmp_path / "bin", tmp_path / "chain", tmp_path / "calls.log"
@@ -76,7 +79,7 @@ class Host:
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("EREGION_", "FAKE_"))},
                     "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log),
                     "FAKE_CHAIN": str(self.chain), "EREGION_NOTOKEN_PROOF": str(self.proof),
-                    "EREGION_NOTOKEN_OWNER": str(os.getuid())}
+                    "EREGION_NOTOKEN_OWNER": str(os.getuid()), "EREGION_NOTOKEN_TEST": "1"}
 
     def run(self, *args, **extra):
         res = subprocess.run(["bash", str(NOTOKEN), *args], env={**self.env, **extra}, capture_output=True,
@@ -125,8 +128,19 @@ def test_apply_on_a_rule_already_first_changes_nothing_but_its_proof(tmp_path):
     code, out = h.run("apply")
     assert code == 0, out
     assert h.rules() == [LINE, "-A DOCKER-USER -j ACCEPT", LINE, RETURN]
-    assert [c for c in h.calls() if not c.startswith("iptables -S")] == []
+    assert [c for c in h.calls() if not c.startswith("iptables -w 5 -S")] == []
     assert h.proof.exists()
+
+
+def test_every_iptables_call_waits_for_the_xtables_lock(tmp_path):
+    """M9782 (review r1): Docker holds the xtables lock while it lays its own rules (a compose up) — every call
+    waits for it up to 5 s (-w 5), or the pass is lost and the proof ages a minute."""
+    h = Host(tmp_path, ["-A DOCKER-USER -j ACCEPT", LINE, RETURN])
+    code, out = h.run("apply")
+    assert code == 0, out
+    calls = h.calls()
+    assert {c.split()[3] for c in calls} == {"-S", "-C", "-D", "-I"}
+    assert all(c.startswith("iptables -w 5 ") for c in calls), calls
 
 
 def test_apply_without_the_chain_writes_no_proof(tmp_path):
@@ -193,6 +207,17 @@ def test_check_refuses_a_proof_that_is_not_roots(tmp_path):
     assert code != 0 and "is not root's" in out, out
 
 
+def test_check_reads_the_tests_overrides_only_under_their_flag(tmp_path):
+    """M9783 (review r1): EREGION_NOTOKEN_PROOF and _OWNER, the tests' overrides, inherited from a shell without
+    EREGION_NOTOKEN_TEST=1, never move `check` to a file the VM's user wrote: root's proof in /run is read."""
+    h = Host(tmp_path, [RETURN])
+    _laid(h)
+    assert h.run("check")[0] == 0                                    # under the flag: the test's proof, taken
+    code, out = h.run("check", EREGION_NOTOKEN_TEST="")
+    assert code != 0, out
+    assert str(h.proof) not in out and "/run/eregion-notoken-rules" in out, out
+
+
 @pytest.mark.parametrize("age, ok", [(170, True), (200, False), (3600, False)])
 def test_check_refuses_a_proof_its_timer_no_longer_writes(tmp_path, age, ok):
     """M9722: the timer writes it every 60 s — older than 180 s, the rule is no longer seen (Docker restarted and
@@ -249,7 +274,10 @@ def test_the_service_lays_the_rule_as_root_from_the_root_owned_copy_after_docker
     assert s["ExecStart"] == ["/usr/local/libexec/eregion-notoken.sh apply"]
     assert s["Type"] == ["oneshot"]
     assert "User" not in s and "Group" not in s                     # root: iptables
-    assert s["After"] == ["docker.service"] and s["Requires"] == ["docker.service"]
+    # M9781 (review r1): Requisite=, never Requires= (nor Wants=, BindsTo=): the timer's pass every minute
+    # never starts a Docker the operator stopped — the watch would come back with it.
+    assert s["After"] == ["docker.service"] and s["Requisite"] == ["docker.service"]
+    assert not {"Requires", "Wants", "BindsTo", "Upholds"} & set(s)
     assert s["WantedBy"] == ["multi-user.target"]                    # at the host's start
 
 
@@ -350,7 +378,7 @@ _FAKE_IDENTITY_HOST = """#!/bin/bash
 # A fake of identity_host.sh in the deployed checkout: each gesture logged, its answer the test's.
 echo "identity_host $*" >> "$FAKE_DOCKER_LOG"
 case "${1:-}" in
-  start) exit "${FAKE_START_RC:-0}" ;;
+  start) [ -z "${FAKE_START_SAYS:-}" ] || echo "$FAKE_START_SAYS" >&2; exit "${FAKE_START_RC:-0}" ;;
   watch-check) exit "${FAKE_CHECK_RC:-0}" ;;
 esac
 exit 2
@@ -442,16 +470,34 @@ def test_identity_running_before_is_started_again_by_its_own_gesture_after_the_w
 
 
 def test_identity_refused_at_its_start_stays_stopped_and_the_deployment_goes_on(deployed):
-    res = deployed.deploy(FAKE_RAN="abc123", FAKE_START_RC="1")
+    """Each line of the refused gesture marked « ⚠ (identity_host.sh start) » — the CD copies them to its journal
+    — then the line that says it, « ⚠ identity… », which the CD sends to #deploy as well."""
+    says = "✗ the probe said no: nothing started."
+    res = deployed.deploy(FAKE_RAN="abc123", FAKE_START_RC="1", FAKE_START_SAYS=says)
     assert res.returncode == 0, res.stderr
-    assert "identity ran before the deployment and was not started again" in res.stderr
+    lines = res.stderr.splitlines()
+    (said,) = [ln for ln in lines if ln.startswith("⚠ identity ")]
+    assert "identity ran before the deployment and was not started again" in said
+    assert lines.index(f"⚠ (identity_host.sh start) {says}") < lines.index(said)
     assert "deployed: v0.12.0" in res.stdout
 
 
+def test_identity_started_again_says_its_gesture_unmarked(deployed):
+    res = deployed.deploy(FAKE_RAN="abc123", FAKE_START_SAYS="  ✓ identity runs")
+    assert res.returncode == 0, res.stderr
+    assert "  ✓ identity runs" in res.stderr.splitlines()
+    assert not [ln for ln in res.stderr.splitlines() if "identity" in ln and ln.startswith("⚠")]
+
+
 def test_a_failed_listing_is_said_and_starts_no_identity(deployed):
+    """Review r1: docker ps failed — identity is neither stopped nor started: its state is said unknown, with what
+    reads it and the gesture that starts it, never « not started again » (it may still run, on the image before)."""
     res = deployed.deploy(FAKE_PS_FAIL="1", FAKE_RAN="abc123")
     assert res.returncode == 0, res.stderr
-    assert "whether identity ran is not known" in res.stderr
+    (said,) = [ln for ln in res.stderr.splitlines() if "identity's state is not known" in ln]
+    assert said.startswith("⚠ identity")                            # the CD sends it to #deploy
+    assert "docker ps --filter label=com.docker.compose.service=identity" in said
+    assert "make imladris-identity-start" in said and "not started again" not in said
     assert not any(c.startswith("identity_host start") for c in deployed.calls())
 
 
