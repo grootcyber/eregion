@@ -38,7 +38,8 @@ doubt rather than follow a value:
   refused;
 - a query of more than one tabular expression (`T1 | …; T2 | …`): refused — the rule poller reads every table the
   query returns, the reading proves one; a `let` and the real forms of a `set`, a `declare`, an `alias`
-  (`_NO_RESULT`) are no result, any other statement is one.
+  (`_NO_RESULT`) are no result, any other statement is one. The measure reads it by the same rule (`_one_result`,
+  DET1e): its keys and its source not told.
 
 A reading of the text, not KQL's parser: a query it refuses can be one Log Analytics would run
 (rewrite it so the last `project` or `summarize … by` names `_ResourceId` as the table wrote it).
@@ -435,10 +436,9 @@ def explain(query: str) -> tuple[frozenset, str]:
     written = _KEY_WRITTEN.search(text)
     if written:
         return _NONE, f"the query writes the routing key `{written.group(1)}`"
-    results, lets = _results(text)
-    if len(results) > 1:                      # the rule poller reads every table: one tabular result, read whole
+    main, lets = _one_result(text)
+    if main is None:                          # the rule poller reads every table: one tabular result, read whole
         return _NONE, "more than one tabular result: the watch reads every table"
-    main = results[0] if results else ""
     try:
         keys = _columns(main, lets) if main else _NONE
     except _Refused as exc:
@@ -472,10 +472,13 @@ def _bracketed_key(text: str, strings: list[str], lexemes: list[str]) -> str:
     return ""
 
 
-def _statements(text: str) -> tuple[str, dict[str, str]]:
-    """(the query's main statement — its last tabular expression —, its `let`s by name), from its masked text."""
+def _one_result(text: str) -> tuple[str | None, dict[str, str]]:
+    """(the query's one tabular result — '' when it has none, None when it has more than one —, its `let`s by name),
+    from its masked text. The rule poller reads every table the query returns, their rows flattened: a query of
+    several results is read whole or not at all — refused at load (`explain`, SEC-A4c), not told by the measure
+    (`carried_columns`, `source_tables`, DET1e), never its last expression alone."""
     results, lets = _results(text)
-    return (results[-1] if results else ""), lets
+    return (None if len(results) > 1 else results[0] if results else ""), lets
 
 
 # The statements that return no table (SEC-A4c, third round), in their real forms only: `set <option>` (dotted or
@@ -621,17 +624,18 @@ def carried_columns(query: str, base: frozenset = ROUTING_COLUMNS) -> frozenset 
     different keys, `_ResourceId` or `ResourceId` written (never the one Azure wrote), the caller's address
     written where the reading lost it or in a union (its type may differ between operands), a name in brackets
     (`['_ResourceId']`, `project-away['x']`: KQL may decode it, `names_in_brackets`), an operand of a projection
-    not read in full (`project-away [h'x']`, `['a' 'b']`). `arg_max(_ResourceId, …)`
-    keeps the column it maximizes."""
+    not read in full (`project-away [h'x']`, `['a' 'b']`), a query of several tabular results or of none (DET1e:
+    the rule poller reads every table, `_one_result` — never the last expression's keys said of the others').
+    `arg_max(_ResourceId, …)` keeps the column it maximizes."""
     try:
         text, _, lexemes = _scan(query or "")
     except Unreadable:
         return None
     if _not_followed(text, lexemes):
         return None                           # a name in brackets, glued or not, an operand not read: not told
-    main, lets = _statements(text)
+    main, lets = _one_result(text)
     if not main:
-        return None
+        return None                           # no result, or several (DET1e): the rule poller reads each
     ctx: dict = {"base": frozenset(base), "unread": False}
     try:
         have = _columns(main, lets, 0, ctx)
@@ -718,15 +722,15 @@ def strips_port(query: str) -> bool:
 
 
 def source_tables(query: str) -> frozenset | None:
-    """DET1d: the tables the lines of the query's last statement come from — its source, a `let` it starts from
-    read through, each operand of a leading `union` —, never the table of a `let` it only uses (`in (Known)`).
+    """DET1d: the tables the lines of the query's one tabular result come from — its source, a `let` it starts
+    from read through, each operand of a leading `union` —, never the table of a `let` it only uses (`in (Known)`).
     None when the text does not tell: a function or a `datatable`, a `union` after a `|` or with `withsource=`, a
-    wildcard, a string not closed."""
+    wildcard, a string not closed, several tabular results or none (DET1e, `_one_result`)."""
     try:
         text, _ = mask(query or "")
     except Unreadable:
         return None
-    main, lets = _statements(text)
+    main, lets = _one_result(text)
     return _origin(main, lets, 0) if main else None
 
 
