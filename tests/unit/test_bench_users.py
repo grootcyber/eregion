@@ -442,7 +442,7 @@ def test_the_duplicate_search_follows_graph_s_next_pages(tmp_path):
 
 
 @pytest.mark.parametrize("case", ["other host", "http", "cycle", "ceiling", "404", "no value", "not an object",
-                                  "item not an object", "error"])
+                                  "not json", "item not an object", "error", "first page error"])
 def test_a_next_page_that_cannot_be_read_creates_nothing(tmp_path, case):
     """Every next page on Graph's own host (a token goes there only), each read once, at most
     MAX_PAGES of them; a next page missing, unreadable or erring: the search unfinished."""
@@ -463,14 +463,21 @@ def test_a_next_page_that_cannot_be_read_creates_nothing(tmp_path, case):
         over[f"GET {NEXT}"] = {"@odata.nextLink": None}
     elif case == "not an object":
         over[f"GET {NEXT}"] = {"__raw__": "[]"}
+    elif case == "not json":
+        over[f"GET {NEXT}"] = {"__raw__": "<html>throttled</html>"}
+    elif case == "first page error":
+        over[SAME_NAME] = {"__error__": "ERROR: Too Many Requests"}
     elif case == "item not an object":
         over[f"GET {NEXT}"] = {"value": ["au-celebrimbor-bench"]}
     else:
         over[f"GET {NEXT}"] = {"__error__": "ERROR: Too Many Requests"}
     for args in (("prepare",), ("prepare", "--yes")):
         code, out, calls = _script(tmp_path, *args, world=_world(**over))
-        assert code == 1 and "!!" in out and "Traceback" not in out, (case, out)
+        assert code == 1 and "could not finish" in out and "nothing created" in out, (case, out)
+        assert "Traceback" not in out and out.count("!!") == 1, (case, out)
         assert not any(m == "POST" for m, _, _ in _rest(calls)), case
+    if case in ("error", "first page error"):
+        assert "Too Many Requests" in out  # the cause kept
     assert not any("example.com" in u or u.startswith("http://") for _, u, _ in _rest(calls))
     if case == "ceiling":
         from eregion_core.next_link import MAX_PAGES

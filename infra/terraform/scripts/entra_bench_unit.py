@@ -163,7 +163,8 @@ def _same_name_units() -> list[str]:
     Graph's host, anything else is no address), its value a list of objects, each page admitted once
     and at most MAX_PAGES of them (PagesRead). A listing not read whole — a next link that is no
     address or elsewhere, a page past the ceiling or read twice, a 404, a page without its value —
-    leaves the duplicate possible: Refused, nothing created, never « none »."""
+    leaves the duplicate possible — and so does a page az errs on or answers with no JSON object:
+    Refused, said « could not finish », nothing created, never « none »."""
     url: str | None = (f"{GRAPH}/directory/administrativeUnits?$filter=displayName%20eq%20'{UNIT_NAME}'"
                        f"&$select={UNIT_SELECT}")
     pages, ids = PagesRead(), []
@@ -181,7 +182,7 @@ def _same_name_units() -> list[str]:
             if nxt is not None and not _on_graph(nxt):
                 raise NotALink("a next page off Graph's host")
             url = nxt
-    except NotALink as e:
+    except (NotALink, Refused) as e:  # a page unreadable, or az erring on it: the same
         raise Refused(f"the search for a unit named {UNIT_NAME} could not finish ({e}): nothing created — a "
                       f"second unit would be possible; run again, or pin the unit (UNIT=<id>)")
     return ids
