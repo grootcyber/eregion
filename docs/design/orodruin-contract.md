@@ -437,7 +437,7 @@ n'est recopié : une cause, une ligne en vol, une trace de commande sont faites 
 | le nom d'une expérience ou d'une cible | le nom s'il est simple (`NAME`, sans GUID ni suite de 24 lettres et chiffres), sinon son rang dans la liste ou « a target » |
 | le statut d'une exécution | le statut s'il est connu (`STATUSES`), sinon « in a state not recognised » |
 | une URL lue ou appelée | reconstruite : le chemin du banc, le nom montré, le numéro de page ; jamais le jeton d'un `nextLink` |
-| les ids d'attributions à supprimer | leur nombre (`--ids <N id(s)>`), les arguments qui suivent gardés (`--query`, `--no-wait`) ; un id qui n'a pas la forme ARM d'une attribution n'est ni passé à `--ids` ni recopié (`ASSIGNMENT_ID`, KIL3 : une portée — la racine `/providers/…`, un groupe d'administration, un abonnement, son groupe de ressources, une ressource sous lui — puis `/providers/Microsoft.Authorization/roleAssignments/` et un GUID ; un `--debug`, « /nimportequoi/providers/…/roleAssignments/texte » refusés, dans les deux révocations) : son rang dans la liste de **son** abonnement (« rank 1 of the contract's subscription's listing; rank 1 of the VM's subscription's listing », dix rangs au plus), et l'étape échoue (« not deleted, nothing proven ») ; les rangs sont ceux de la liste lue avant la suppression, la relecture qui suit ne fait que compter ; une liste qui n'en est pas une n'est pas lue |
+| les ids d'attributions à supprimer | leur nombre (`--ids <N id(s)>`), les arguments qui suivent gardés (`--query`, `--no-wait`) ; un id qui n'a pas la forme ARM d'une attribution n'est ni passé à `--ids` ni recopié (`ASSIGNMENT_ID`, KIL3 : une portée — la racine `/providers/…`, un groupe d'administration, un abonnement, son groupe de ressources, une ressource sous lui — puis `/providers/Microsoft.Authorization/roleAssignments/` et un GUID ; un `--debug`, « /nimportequoi/providers/…/roleAssignments/texte » refusés, dans les deux révocations) : son rang dans la liste de **son** abonnement (« rank 1 of the contract's subscription's listing; rank 1 of the VM's subscription's listing », dix rangs au plus), et l'étape échoue (« not deleted, nothing proven ») ; les rangs sont ceux de la liste lue avant la suppression, la relecture qui suit ne fait que compter ; une liste qui n'en est pas une n'est pas lue. Le motif refuse aussi des portées réelles mais rares (une ressource d'extension posée sur l'abonnement, `/subscriptions/<id>/providers/…` ; un segment de plus de 90 caractères, comme le nom d'une identité managée, qui peut en avoir 128) : le refus est bruyant (« not deleted, nothing proven », kill INCOMPLETE), du côté sûr — une telle attribution se supprime à la main ; le motif n'est pas élargi (KIL3) |
 
 Les causes passent ensuite par la rédaction de l'abonnement, puis sont coupées à 300 caractères
 (coupées d'abord, elles laisseraient un début de l'abonnement en clair : M124, M9404). Ce qui reste
@@ -454,9 +454,14 @@ soient parties. Le collecteur des lignes en vol peut lever : l'expérience est a
 still in flight not written for … — check them in the portal ») et l'étape échoue, sans retenir le
 POST suivant. De même, une ligne imprimée qui lève (sortie standard fermée) ne retient aucun `az`,
 révocation comprise (`quiet`). Une sortie qui bloque (un tube plein que personne ne lit) ne retient
-rien non plus (KIL3) : les lignes passent par un fil d'écriture à elles (`kill_bounds.Lines`, 2000
-en file au plus, au-delà comptées perdues) ; le kill va au bout, attend 5 s (`DRAIN_S`) qu'elles
-partent, puis sort quand même (`os._exit`, sans attendre le fil bloqué).
+rien non plus (KIL3) : les lignes passent par un fil d'écriture par flux (`kill_bounds.Lines` : la
+sortie standard, la sortie d'erreur), 2000 en file au plus par flux ; au-delà, une ligne est perdue,
+comptée, et ce compte est dit sur la sortie d'erreur à la fin (« !! N line(s) of the kill dropped, never
+written … »). Une sortie standard pleine ne retient donc jamais les lignes de la sortie d'erreur
+(« !! kill INCOMPLETE », « INTERRUPTED ») : une ligne attend celles, plus anciennes, de l'autre flux
+(l'ordre du terminal) 1 s au plus (`ORDER_WAIT_S`), puis ce flux est tenu pour bloqué et n'est plus
+attendu tant qu'il n'écrit rien. Le kill va au bout, attend 5 s (`DRAIN_S`) que les lignes partent,
+puis sort quand même (`os._exit`, sans attendre un fil bloqué).
 
 **Chaque `az` lancé par le kill a un délai** (KIL2) : `AZ_TIMEOUT_S`, 120 s. Un `az` muet est arrêté
 avec son groupe de processus, et lève `AzTimeout` (« no answer within 120 s: stopped ») : son étape
@@ -464,20 +469,31 @@ avec son groupe de processus, et lève `AzTimeout` (« no answer within 120 s: s
 qu'`AzureCliCredential` lance pour lire le canal a son propre délai, hors de ce groupe.
 
 **Chaque étape a un budget** (KIL3) : `STEP_BUDGET_S`, 600 s, distinct des 120 s d'un `az`. Le
-budget est coopératif (`kill_bounds.budgeted`) : chaque appel de l'étape (un `az`, une requête du
-canal) vérifie d'abord ce qui lui reste (`left()`), et un `az` attend au plus ce reste ; au-delà,
-l'étape est marquée et échoue par `Overrun` (« past its budget of 600 s (STEP_BUDGET_S): stopped,
-not done whole »), même quand elle avale ses erreurs pour continuer (l'annulation), et le kill passe
-à l'étape suivante. Ce que le budget n'arrête pas en cours : une requête du canal déjà partie (15 s au
-plus) et l'`az` d'`AzureCliCredential`, qui a son propre délai.
+budget est coopératif (`kill_bounds.budgeted`). Vérifient d'abord ce qui leur reste (`left()`) :
+chaque `az` du kill (ceux des étapes de `kill.py`, de la révocation de Stratus et du drill, tous par
+`kill_bounds.az`, qui attend au plus ce reste) et les deux requêtes du canal de l'étape `close`
+(`channel_get`, `channel_put`). Les requêtes du canal du drill (`remove_permit`, `disarm` :
+`delete_drill`, `read_drill`, `publish_drill`) ne le vérifient pas. Au-delà, l'étape est marquée et
+échoue par `Overrun` (« past its budget of 600 s (STEP_BUDGET_S): stopped, not done whole »), même
+quand elle avale ses erreurs pour continuer (l'annulation), et le kill passe à l'étape suivante. Si
+l'étape a échoué par son propre `Failed`, déjà borné, sa cause est gardée après (« …not done whole:
+chaos experiments not cut, or not proven cut: exp-c (…) », coupée à 300) : ce qui reste à faire n'est
+pas perdu. Ce que le budget n'arrête pas en cours : une requête du canal déjà partie (son délai de
+15 s borne chaque attente — la connexion, chaque lecture —, pas la requête entière) et l'`az`
+d'`AzureCliCredential`, qui a son propre délai.
 
 **Un `^C` arrête tout** (KIL2, KIL3 : décision du 04/12). L'`az` en cours est arrêté avec son groupe
 de processus (il tourne dans sa propre session : le `^C` du terminal n'atteint que le kill, qui
 l'arrête), puis l'interruption remonte et le kill s'arrête : les étapes restantes ne partent pas, pas
-de second `^C`. Le kill dit, borné, l'étape coupée, celles qui ne sont pas faites (`KILL_ORDER`) et
+de second `^C`. Le kill dit d'abord ce qu'il a déjà vu : les lignes en vol, puis chaque échec déjà
+recueilli (« !! revoke: … ») — un `^C` ne cache jamais une étape échouée. Puis, borné, l'étape coupée,
+celles qui ne sont pas faites (`KILL_ORDER`), celles qui ont échoué avant (pas faites non plus), et
 comment le relancer : « !! kill INTERRUPTED (^C) during stop: the running az and its group stopped;
-not done: stop, close — relaunch it: make orodruin-kill (or this same kill.py command) », et sort en
-130. Relancer le kill : chaque étape relit l'état avant d'agir (les attributions listées de nouveau,
+not done: stop, close, disarm; failed before the ^C, not done either: revoke — relaunch it: make
+orodruin-kill (or this same kill.py command) », et sort en 130. « The running az and its group
+stopped » n'est dit que si un `az` du kill tournait (`kill_bounds.az` marque le `^C` qui l'a coupé) ;
+un `^C` pendant une requête du canal ou entre deux étapes ne le dit pas. `disarm` (le drill) est
+toujours là. Relancer le kill : chaque étape relit l'état avant d'agir (les attributions listées de nouveau,
 une révocation déjà faite se constate ; les expériences et leurs exécutions relues ; la VM : la
 désallocation redemandée, sans relire la VM ; les fenêtres relues).
 
@@ -494,8 +510,10 @@ vol, un collecteur des lignes en vol qui lève, une sortie standard qui lève, l
 lus dans le canal. **Fermé par KIL3** : une durée maximale par étape (`STEP_BUDGET_S`) ; les
 messages d'erreur des étapes `close` et du drill (`Said`, `AzFailed`, `Failed`) ; le texte
 qu'`eregion_core.orodruin.kill` recopiait d'une exception (`said`, la cause bornée) ; une sortie
-qui bloque. **Ouvert** : un `az rest` dont le corps ne finit pas par la parenthèse d'az n'a pas de
-code (sa raison HTTP gardée) ; l'`az` d'`AzureCliCredential` reste hors du budget.
+qui bloque, et la sortie d'erreur qu'elle retenait ; un `^C` qui cachait un échec antérieur et les
+lignes en vol. **Ouvert** : un `az rest` dont le corps ne finit pas par la parenthèse d'az n'a pas de
+code (sa raison HTTP gardée) ; l'`az` d'`AzureCliCredential` et les requêtes du canal du drill
+restent hors du budget ; des portées d'attribution rares refusées (ci-dessus).
 
 **Mutants** : M191 (la liste dans le contexte courant de la CLI : le bug d'origine), M192 (une
 expérience en cours laissée en cours), M193 (les fenêtres ouvertes laissées ouvertes), M194 (ce
