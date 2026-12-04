@@ -179,7 +179,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start harness-key harness-sign harness-verify \
+	imladris-identity-certs imladris-identity-start harness-key harness-sign harness-verify harness-anchor \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -345,6 +345,7 @@ help:
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
+	@echo "  make harness-anchor REF=<tag>               The refresh's fixed anchor: the 1.0's signed attestation, designated once (HRN4)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
 	@echo "  make orodruin-start [NO_UPDATE=1]            …et la met à jour : la dernière release, vérifiée, si son image est plus ancienne (OI3)"
 	@echo "  make orodruin-update [REF=<tag|commit>]      La même mise à jour, la VM déjà démarrée"
@@ -613,6 +614,15 @@ harness-sign:
 harness-verify:
 	@python3 scripts/published_image.py install-cosign
 	@python3 scripts/published_image.py verify-blob requirements/harness.json$(if $(PINNED), --pinned "$(PINNED)")
+
+# HRN4 (#1500) : l'ancre fixe du rafraîchissement, désignée une fois — l'attestation signée que porte la
+# release REF (celle de la 1.0), crue signée par ta clé (ou PINNED=…), nommée par son empreinte dans
+# requirements/harness-anchor.json, à commiter. Chaque make llm-compare … REFRESH=1 est ensuite jugé contre
+# la précédente attestation signée et contre elle. Aucun appel payant (docs/operations.md).
+harness-anchor:
+	@test -n "$(REF)" || { echo "REF=<the tag of the 1.0> required"; exit 2; }
+	@python3 scripts/published_image.py install-cosign
+	@$(PYTHON) scripts/harness_attest.py --anchor "$(REF)"$(if $(PINNED), --pinned "$(PINNED)")
 
 # ── Glorfindel ────────────────────────────────────────────────────────────
 
