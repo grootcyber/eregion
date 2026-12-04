@@ -5,7 +5,8 @@ from before the attack began, and the operator says when that was.
 the moment the runs/ channel gives for this VM and this run (its attack_started,
 `signal_origin.attack_moment`), never after the card's first detection; else — a real incident,
 or no such line — the earliest of the moments the defender itself recorded: the card's first
-detection, the VM's isolation. The attack began before, the operator can go back. A line of
+detection, the start of the incident its isolation state records (ISO3: `incident_record`, never
+moved forward by a re-isolation). The attack began before, the operator can go back. A line of
 runs/ never gives the moment of a real incident (SEC8): whoever writes runs/ would otherwise
 choose the point restored.
 `points_before` lists, read only, the recovery points from before that moment. The command
@@ -85,34 +86,73 @@ def card_moment(esc: dict | None) -> tuple[str, str]:
 
 
 def moment_warning(resource_id: str, before: str) -> str:
-    """What to say of a moment after the VM's isolation (not refused: said), or ""."""
+    """What to say of a moment after the start of the incident on the VM (not refused: said), or ""."""
     loose = unzoned_isolation(resource_id)
     if loose:         # RTZ1: neither after nor before, its zone unknown — said, never guessed
         return (f"The VM's isolation state has {loose[:60]!r}, a time without a time zone. "
                 "Cannot tell whether the proposed time precedes isolation.")
-    isolated_at, text = isolation_time(resource_id)
+    started, why = incident_record(resource_id)
     try:
-        after = isolated_at is not None and datetime.fromisoformat(before).timestamp() > isolated_at
+        after = started is not None and datetime.fromisoformat(before).timestamp() > started
     except (ValueError, OverflowError, OSError):
         return ""
-    return (f"This time is after the VM was isolated ({text}). The attack began earlier, "
-            "and any recovery point between them may already contain the attack." if after else "")
+    if not after:
+        return ""
+    head = (f"This time is after the incident began: {why}" if _recorded_start(resource_id)
+            else f"This time is after the VM was isolated ({isolation_time(resource_id)[1]})")
+    return head + ". The attack began earlier, and any recovery point between them may already contain the attack."
+
+
+def _isolation_state(resource_id: str) -> dict:
+    try:
+        from glorfindel.actions import _load_isolation_state
+        return _load_isolation_state(resource_id) or {}
+    except Exception:
+        return {}
 
 
 def _isolated_text(resource_id: str) -> str:
     """The VM's isolation time as its state writes it, or ""."""
-    try:
-        from glorfindel.actions import _load_isolation_state
-        iso = _load_isolation_state(resource_id) or {}
-    except Exception:
-        iso = {}
-    return str(iso.get("isolated_at") or "")
+    return str(_isolation_state(resource_id).get("isolated_at") or "")
+
+
+def _recorded_start(resource_id: str) -> str:
+    """The incident's start as the VM's state records it (ISO3, `response/incident.py`), or ""."""
+    from glorfindel.response import incident
+    return str(_isolation_state(resource_id).get(incident.KEY) or "")
 
 
 def unzoned_isolation(resource_id: str) -> str:
-    """The VM's isolation time when its state writes it without a time zone (RTZ1), or ""."""
-    text = _isolated_text(resource_id)
-    return text if zone_missing(text) else ""
+    """The VM's isolation time, or the incident's start its state records, when written without a
+    time zone (RTZ1), or ""."""
+    for text in (_recorded_start(resource_id), _isolated_text(resource_id)):
+        if zone_missing(text):
+            return text
+    return ""
+
+
+def incident_record(resource_id: str) -> tuple[float | None, str]:
+    """(epoch, why) of the start of the incident as the VM's isolation state records it (ISO3,
+    R-E02): written at its first isolation — the earliest of that isolation and the first detection
+    of its card —, kept at each re-isolation, partial included. A state written before ISO3 records
+    none: its isolation, and the why says so — a re-isolation moved it forward. (None, why) when
+    the recorded start can't be read; (None, "") with no state."""
+    from glorfindel.response import incident
+    text = _recorded_start(resource_id)
+    if text:
+        at = incident.epoch(text)
+        if at is None:
+            return None, (f"the VM's isolation state has {text[:60]!r} for the start of the incident: "
+                          + (NO_ZONE if zone_missing(text) else "not an ISO 8601 timestamp"))
+        src = str(_isolation_state(resource_id).get(incident.FROM) or "")
+        if src.startswith("card"):
+            return at, f"first detection of {src}, recorded at the first isolation ({text})"
+        return at, f"first isolation of the incident ({text})"
+    isolated_at, isolated = isolation_time(resource_id)
+    if isolated_at is None:
+        return None, ""
+    return isolated_at, (f"VM isolation ({isolated}); its state was written before ISO3 and does not "
+                         "record when the incident began: a re-isolation may have moved this time forward")
 
 
 def isolation_time(resource_id: str) -> tuple[float | None, str]:
@@ -187,22 +227,25 @@ def card_of(resource_id: str) -> dict | None:
 
 def incident_start(resource_id: str) -> tuple[float | None, str]:
     """When the incident on this VM began, as the defender itself recorded it (REC1, #668) — the
-    rule of `--before` without runs/: the earlier of the VM's isolation and the first detection
-    of its first-detected pending card. (epoch, why), or (None, why) when neither says. An older
-    card still pending moves it back: stricter, never past the incident."""
+    rule of `--before` without runs/: the earlier of the start its isolation state records (ISO3,
+    `incident_record`: never moved forward by a re-isolation; a state before ISO3, its isolation)
+    and the first detection of its first-detected pending card. (epoch, why), or (None, why) when
+    neither says. An older card still pending moves it back: stricter, never past the incident."""
     loose = unzoned_isolation(resource_id)
     if loose:
         return None, f"the VM's isolation state has {loose[:60]!r}: {NO_ZONE}"
-    isolated_at, isolated = isolation_time(resource_id)
+    started, recorded = incident_record(resource_id)
+    if started is None and recorded:      # a recorded start that can't be read: never guessed
+        return None, recorded
     esc = card_of(resource_id)
     first = _first_seen(esc) if esc else float("inf")
     if first == float("-inf"):
         return None, card_moment(esc)[1]
-    if first != float("inf") and (isolated_at is None or first < isolated_at):
+    if first != float("inf") and (started is None or first < started):
         return first, (f"first detection of the pending card "
                        f"({datetime.fromtimestamp(first, tz=timezone.utc).isoformat()})")
-    if isolated_at is not None:
-        return isolated_at, f"VM isolation ({isolated})"
+    if started is not None:
+        return started, recorded
     return None, "no isolation or pending card to date the incident"
 
 
@@ -245,15 +288,18 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
     note = ((f"; no attack_started entry from run {run} admitted before the first detection" if read_runs else
              f"; runs/ not read for run {run} (ran out of time)") if run else
             "; real incident: no entry in runs/ dates it") if esc else ""
-    isolated_at, isolated = isolation_time(resource_id)
-    if before and isolated_at is not None and isolated_at < datetime.fromisoformat(before).timestamp():
-        return {"before": datetime.fromtimestamp(isolated_at, tz=timezone.utc).isoformat(), "source": "card",
-                "why": (f"earliest recorded time: VM isolation ({isolated}), before the card's first detection. "
+    started, recorded = incident_record(resource_id)
+    if started is None and recorded:     # a recorded start that can't be read: asked, never guessed
+        return {"before": "", "source": "", "why": recorded}
+    if before and started is not None and started < datetime.fromisoformat(before).timestamp():
+        return {"before": datetime.fromtimestamp(started, tz=timezone.utc).isoformat(), "source": "card",
+                "why": (f"earliest recorded time: {recorded}, before the card's first detection. "
                         "The attack began earlier. Choose an earlier time if needed" + note)}
     if before:
         return {"before": before, "source": "card",
                 "why": ("earliest recorded time: the card's first detection. "
                         "The attack began earlier. Choose an earlier time if needed" + note)}
+    isolated = isolation_time(resource_id)[1]
     return {"before": "", "source": "",
             "why": "unknown attack time: provide one"
                    + (f" (VM isolated since {isolated}, the attack began earlier)" if isolated else "")}
@@ -274,11 +320,14 @@ def points_before(resource_id: str, before: str, connector=None) -> list[dict]:
     points = [p for p in connector.list_recovery_points(resource_id, vault=vault, vault_rg=vault_rg)
               if datetime.fromisoformat(p["time"]) < limit]
     points.sort(key=lambda p: p["time"], reverse=True)
-    # A point taken after the isolation was taken during the incident: said beside it.
-    isolated_at, _ = isolation_time(resource_id)
+    # A point taken after the start of the incident (ISO3: as recorded, or the first detection of a
+    # card still pending when earlier) was taken during it: said beside it. A card whose time has no
+    # zone dates nothing (RTZ1): the recorded start still marks what follows it.
+    started = incident_start(resource_id)[0]
+    started = incident_record(resource_id)[0] if started is None else started
     for p in points:
-        p["during_incident"] = (isolated_at is not None
-                                and datetime.fromisoformat(p["time"]).timestamp() > isolated_at)
+        p["during_incident"] = (started is not None
+                                and datetime.fromisoformat(p["time"]).timestamp() > started)
     vaulted = [p for p in points if p.get("vault_tier")]
     if vaulted:          # the one the restore takes, first
         points.remove(vaulted[0])

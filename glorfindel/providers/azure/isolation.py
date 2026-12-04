@@ -211,7 +211,7 @@ class IsolationMixin:
             # An older version's record, its rules still on Azure: kept, never written over —
             # lost, its deny-all on an NSG shared since was « VM inconnue » for ever (I4E).
             **_kept_legacy(previous, rg),
-        })
+        }, isolating=True)
 
         out = {
             "status": "isolated",
@@ -402,7 +402,7 @@ class IsolationMixin:
                 "zone_at_isolation": disks.get("zone", "")} if disks else {}),
             **({"nsg_rules_at_isolation": rules} if rules else {}),
             **_kept_legacy(_load_isolation_state(resource_id), _parse_vm_resource_id(resource_id)[0]),
-        })
+        }, isolating=True)
         return PartialActionError(
             f"Isolation partielle de {vm_name} : {len(done)}/{total} NIC(s) couverte(s), "
             f"échec sur {failed_nic} ({_first_line(exc)}). Les règles déjà posées restent "

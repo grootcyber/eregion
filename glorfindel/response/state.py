@@ -180,9 +180,12 @@ def written_states() -> list[tuple[float, str, object]]:
     return [(at, kind, json.loads(text)) for at, kind, text in notes]
 
 
-def _save_isolation_state(vm_ref: str, state: dict) -> None:
+def _save_isolation_state(vm_ref: str, state: dict, isolating: bool = False) -> None:
+    """The VM's state written; its incident start kept, never moved forward (ISO3, response/incident.py)."""
+    from glorfindel.response import incident
     rid = str(state.get("resource_id") or "")
     _set_aside_unreadable(rid or vm_ref)
+    state = incident.merged(rid or vm_ref, _load_isolation_state(rid or vm_ref), state, isolating)
     _note_written("isolation", state)
     _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state)
 

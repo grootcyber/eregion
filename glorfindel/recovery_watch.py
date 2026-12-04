@@ -13,8 +13,8 @@ neutralization by its own gesture and restores in place:
   - a restore IN PLACE, by the control plane: the job's type « Replace disks », and the VM's OS
     disk created during the job — a restore elsewhere (« Restore disks », a new VM) leaves the
     isolated VM as it was;
-  - the recovery point it restored before the start of the incident — the isolation, or the
-    first detection when it came before (`restore_plan.incident_start`, the rule of `--before`);
+  - the recovery point it restored before the start of the incident — recorded at the first
+    isolation, never moved forward (ISO3), or a card's earlier detection (`restore_plan.incident_start`);
   - the VM running;
   - the neutralization, by the control plane alone (REC1b): in the activity log, the last
     succeeded Run Command on the VM before the job started was made by a principal that restores
