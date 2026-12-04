@@ -164,9 +164,9 @@ IMAGES = {
     "annatar": Image("annatar/Dockerfile", "eregion-annatar:ci", (
         Check("annatar --version", ("annatar", "--version"), says_version=True),
         Check("Annatar et Gothmog importent", ("python", "-c", f"import {INJECTOR_IMPORTS}")),
+        Check(SCHEMA_CHECK, ("python", "-c", SCHEMA_AT_RUN)),
         Check("ni Glorfindel, ni la console, ni leurs dépendances (D1)",
               ("python", "-c", ABSENT, *NOT_IN_INJECTORS)),
-        Check(SCHEMA_CHECK, ("python", "-c", SCHEMA_AT_RUN)),
         Check(LITELLM_CHECK, ("python", "-c", LITELLM_CALL)),
         Check("pas root", ("python", "-c", NOT_ROOT)),
     )),

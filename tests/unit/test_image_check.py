@@ -277,6 +277,12 @@ def test_the_schema_check_fails_with_no_experiment_or_no_schema(tmp_path):
     assert res.returncode == 1 and "could not be applied" in res.stdout
 
 
+def test_the_injectors_image_copies_the_schemas():
+    """CTR4: the run applies the schema, so the injectors' image carries schemas/ — without it,
+    every run would be refused (run_refusals fails closed). Read here, before any build."""
+    assert "schemas" in _copied(ROOT / "annatar" / "Dockerfile")
+
+
 def test_the_root_check_refuses_root_only():
     if __import__("os").getuid() == 0:
         pytest.skip("the suite runs as root here")
@@ -293,9 +299,9 @@ def test_each_image_keeps_its_checks():
         "glorfindel": ["glorfindel --version", "la watch, le bot et la console importent",
                        "glorfindel-config.yaml.example sous la lecture stricte d'A3", ic.LITELLM_CHECK,
                        "pas root"],
-        "annatar": ["annatar --version", "Annatar et Gothmog importent",
-                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.SCHEMA_CHECK,
-                    ic.LITELLM_CHECK, "pas root"],
+        "annatar": ["annatar --version", "Annatar et Gothmog importent", ic.SCHEMA_CHECK,
+                    "ni Glorfindel, ni la console, ni leurs dépendances (D1)", ic.LITELLM_CHECK,
+                    "pas root"],
     }
     argv = {name: [c.argv for c in image.checks] for name, image in ic.IMAGES.items()}
     assert ("glorfindel", "--version") in argv["glorfindel"] and ("annatar", "--version") in argv["annatar"]
