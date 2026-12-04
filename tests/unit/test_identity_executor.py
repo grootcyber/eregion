@@ -37,6 +37,7 @@ WATCH = watch_key.Signer(bytes(range(32)))
 OPERATOR = watch_key.Signer(bytes(range(160, 192)))
 IDENTITY = watch_key.Signer(bytes(range(200, 232)))     # the executor's own key
 STRANGER = watch_key.Signer(bytes(range(120, 152)))
+BOT = watch_key.Signer(bytes(range(80, 112)))           # the bot's key: pinned, it asks no verb
 NOW = datetime(2026, 12, 5, 10, 0, tzinfo=timezone.utc)
 ON = {iq.FLAG_ENV: "1"}
 TENANT = "00000000-0000-0000-0000-0000000000f0"
@@ -137,18 +138,22 @@ class World:
             IDENTITY, graph=self.graph, enrolment=lambda app: self.read.append(app) or self.enrolment(app),
             evidence=lambda p: self.evidence(p), contract=lambda: self.contract(), scope=self.kw.get("scope", SCOPE),
             watch_public=WATCH.public, operator_pin=OPERATOR.public, root=self.root,
-            pins={"console": CONSOLE.public}, seen=aq.SeenFile(self.tmp / "seen.json"), rate=aq.Rate(600),
+            pins={"console": CONSOLE.public, "bot": BOT.public}, seen=aq.SeenFile(self.tmp / "seen.json"), rate=aq.Rate(600),
             register=reg.Register(self.tmp / "executions.json"), cards=lambda: self.cards,
             alarm=lambda **c: self.alarms.append(c), say=self.said.append, environ=ON, clock=lambda: NOW)
 
     def ask(self, proposal=PROPOSAL, verb="entra_disable_principal", at=NOW, signer=CONSOLE, target=None,
-            card=CARD, approve=True, typed=NAME, prefix=None, operator=OPERATOR) -> str:
-        """The console's request, and the operator's approval beside it (the forward verb)."""
-        doc = iq.new_request(signer, service="console", verb=verb, tenant="dir_tenant",
+            card=CARD, approve=True, typed=NAME, prefix=None, operator=OPERATOR, said="console", queue="console",
+            lifetime_s=iq.MAX_LIFETIME_S, then=None) -> str:
+        """The console's request, and the operator's approval beside it (the forward verb). ``said``: the service
+        the request names; ``queue``, the one it lies in; ``then``, a change to the document once signed."""
+        doc = iq.new_request(signer, service=said, verb=verb, tenant="dir_tenant",
                              target=target or proposal["target"]["id"], card=(card, aq.digest(proposal)), now=at,
-                             by={"via": "console-token", "session": "s"})
+                             by={"via": "console-token", "session": "s"}, lifetime_s=lifetime_s)
+        if then is not None:
+            then(doc)
         data = json.dumps(doc, separators=(",", ":")).encode()
-        directory = iq.request_dir("console", self.root)
+        directory = iq.request_dir(queue, self.root)
         directory.mkdir(parents=True, exist_ok=True)
         (directory / f"{doc['id']}.json").write_bytes(data)
         if approve and verb == proposal["verb"]:
@@ -157,8 +162,8 @@ class World:
             iop.path_for(directory, doc["id"]).write_text(iop.dumps(approval))
         return doc["id"]
 
-    def run(self, rid, at=NOW + timedelta(seconds=10)) -> dict | None:
-        return self.executor.look("console", rid, at)
+    def run(self, rid, at=NOW + timedelta(seconds=10), queue="console") -> dict | None:
+        return self.executor.look(queue, rid, at)
 
     def receipt(self, rid) -> dict | None:
         doc, why = ir.said("console", rid, public=IDENTITY.public, root=self.root)
@@ -329,6 +334,146 @@ def test_a_card_at_most_once_an_hour_per_service_and_code(tmp_path):
     for _ in range(3):
         assert _code(w, w.ask(signer=STRANGER)) == "unknown_key"
     assert len(w.alarms) == 1
+
+
+# ── IR1cf r1, finding 1: a request that may never be acted on never waits ─────────────
+
+def _seen_already(w):
+    rid = w.ask(approve=False)
+    assert aq.SeenFile(w.tmp / "seen.json").claim(f"request:{rid}", NOW + timedelta(hours=1), NOW)
+    return rid, "console"
+
+
+@pytest.mark.parametrize("make,code", [
+    (lambda w: (w.ask(approve=False, then=lambda d: d.update(sig=None)), "console"), "unsigned"),
+    (lambda w: (w.ask(approve=False, signer=STRANGER), "console"), "unknown_key"),
+    (lambda w: (w.ask(approve=False, then=lambda d: d["by"].update(session="other")), "console"), "bad_signature"),
+    (lambda w: (w.ask(approve=False, said="bot"), "console"), "wrong_service"),
+    (lambda w: (w.ask(approve=False, signer=BOT), "console"), "wrong_service"),
+    (lambda w: (w.ask(approve=False, signer=BOT, said="bot", queue="bot"), "bot"), "verb_not_allowed"),
+    (lambda w: (w.ask(approve=False, lifetime_s=iq.MAX_LIFETIME_S + 60), "console"), "too_long"),
+    (_seen_already, "replayed"),
+], ids=["unsigned", "unknown_key", "bad_signature", "wrong_service", "wrong_service_key", "verb_not_allowed",
+        "too_long", "replayed"])
+def test_a_heavy_verb_that_may_never_run_is_judged_at_once_on_a_waiting_card(tmp_path, make, code):
+    """A heavy verb, no approval beside it, its card pending: it waits only if it could be acted on once
+    approved — any other request is judged at the first look, its critical refusal a card, never Graph."""
+    w = World(tmp_path)
+    rid, queue = make(w)
+    got = w.run(rid, queue=queue)
+    assert got is not None and (got["state"], got["code"]) == ("refused", code), got
+    assert w.graph.calls == []
+    (card,) = w.alarms
+    assert (card["escalation_type"], card["severity"], card["action"]) == ("queue_tampered", "critical", "none")
+
+
+def test_a_request_that_may_still_be_acted_on_waits_and_its_nonce_stays_free(tmp_path):
+    w = World(tmp_path)
+    rid = w.ask(approve=False)
+    assert w.run(rid) is None and w.run(rid, at=NOW + timedelta(minutes=5)) is None
+    assert not aq.SeenFile(w.tmp / "seen.json").holds(f"request:{rid}", NOW)
+    assert w.alarms == [] and w.graph.calls == []
+
+
+# ── IR1cf r1, findings 2, 3, 4, 7 ───────────────────────────────────────────────────
+
+def test_a_card_closed_while_its_guards_are_read_is_never_acted_on(tmp_path):
+    w = World(tmp_path)
+
+    def closes(proposal):
+        w.cards[0]["status"] = "resolved"                # closed while the workspace is read
+        return True
+    w.evidence = closes
+    got = w.run(w.ask())
+    assert (got["state"], got["code"]) == ("refused", "card_not_pending")
+    assert "closed while its guards were read" in got["reason"]
+    assert w.graph.writes == [] and w.register().consumed() == frozenset()
+
+
+@pytest.mark.parametrize("gone,code", [("never", "never_target"), ("evidence", "evidence_mismatch")])
+def test_within_the_hour_a_critical_refusal_is_never_hidden_by_the_rate(tmp_path, gone, code):
+    other = _proposal(sp=OTHER_SP, card="card-2")
+    w = World(tmp_path, cards=[_card(), _card(other, card="card-2")])
+    w.graph.sps[OTHER_SP] = {"id": OTHER_SP, "appId": APP_ID, "displayName": "app-other", "accountEnabled": True}
+    assert w.run(w.ask())["state"] == "done"
+    if gone == "never":
+        w.kw["scope"] = IdentityScope(bench=it.TEST_TENANT_BENCH, tenant_id=TENANT, subscription_id=TEST_SUB,
+                                      resource_group=RG, real_tenant_id=REAL_TENANT,
+                                      never=NeverTarget(ids=frozenset({OPERATOR_OID, OTHER_SP}),
+                                                        operators=frozenset({OPERATOR_OID})))
+        w.executor = w.new()
+    else:
+        w.evidence = lambda p: p["target"]["id"] != OTHER_SP
+    soon = NOW + timedelta(minutes=10)
+    got = w.run(w.ask(proposal=other, card="card-2", at=soon, typed="app-other"), at=soon)
+    assert got["code"] == code
+    assert [a["escalation_type"] for a in w.alarms] == ["queue_tampered"]
+    assert w.graph.writes == [(SP, False)]
+
+
+def test_a_card_that_proposes_the_enabling_is_never_taken_for_a_forward_verb(tmp_path):
+    enabling = _proposal(verb="entra_enable_principal")
+    w = World(tmp_path, cards=[_card(enabling)])
+    got = w.run(w.ask(proposal=enabling, verb="entra_enable_principal"))
+    assert (got["state"], got["code"]) == ("refused", "not_executed")
+    assert w.graph.calls == [] and w.register().consumed() == frozenset()
+
+
+def test_a_register_unreadable_at_the_way_back_refuses_register_unavailable(tmp_path):
+    w = World(tmp_path)
+    assert w.run(w.ask())["state"] == "done"
+
+    def unreadable(*args):
+        raise reg.Unavailable("the register went unreadable")
+    w.executor.register.undone_by_me = unreadable
+    later = NOW + timedelta(hours=1, minutes=1)
+    got = w.run(w.ask(verb="entra_enable_principal", at=later), at=later + timedelta(seconds=5))
+    assert (got["state"], got["code"]) == ("refused", "register_unavailable")
+    assert w.alarms[-1]["escalation_type"] == "queue_unavailable"
+    assert w.graph.writes == [(SP, False)]
+
+
+# ── IR1cf r1, finding 5: a verb whose outcome is not known makes a card ─────────────
+
+def _uncertain(w) -> dict:
+    (card,) = [a for a in w.alarms if a["escalation_type"] == ie.UNCERTAIN_TYPE]
+    assert (card["severity"], card["action"]) == ("high", "none")
+    assert "Graph may have acted" in card["reason"] and SP in card["reason"]
+    return card
+
+
+def test_a_failed_write_makes_an_uncertain_card(tmp_path):
+    w = World(tmp_path)
+    w.graph.fail = entra_write.WriteFailed("Graph answered 500 to the write, not 204", 500)
+    assert w.run(w.ask())["code"] == "write_failed"
+    assert "write_failed" in _uncertain(w)["reason"]
+
+
+def test_a_write_graph_does_not_hold_makes_an_uncertain_card(tmp_path):
+    w = World(tmp_path)
+    w.graph.set_enabled = lambda oid, on: w.graph.calls.append(("set_enabled", oid, on))   # said, not held
+    got = w.run(w.ask())
+    assert got["state"] == "done" and got["result"]["held"] is False
+    assert "does not say it held" in _uncertain(w)["reason"]
+
+
+def test_a_held_write_makes_no_uncertain_card(tmp_path):
+    w = World(tmp_path)
+    assert w.run(w.ask())["result"]["held"] is True
+    assert w.alarms == []
+
+
+def test_a_verb_cut_by_a_stop_makes_an_uncertain_card_at_the_start(tmp_path):
+    w = World(tmp_path)
+    w.graph.fail = _Crash()
+    with pytest.raises(_Crash):
+        w.run(w.ask())
+    assert w.alarms == []
+    w.executor = w.new()
+    assert w.executor.recover(NOW + timedelta(minutes=1)) == 1
+    card = _uncertain(w)
+    assert "interrupted" in card["reason"] and CARD in card["reason"]
+    assert card["escalation_type"] in escalations._NOT_DECISIONS
 
 
 # ── The register before the call ────────────────────────────────────────────────────

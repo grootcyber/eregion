@@ -9,6 +9,12 @@ longer waits (the card not read again); M9758 disables a principal whose name na
 never_target only after Graph (and on the target's own id, never); M9762 takes a name typed that is not Graph's;
 M9763 acts when the workspace no longer holds the evidence.
 
+After the review r1: M9808 believes the contract without reading its verdict; M9809 lets a request wait for its
+approval without its signature checked — a forged one, on a card that waits, never judged nor carded; M9810
+does not read the card again just before the claim — a card closed while the guards are read, acted on; M9811
+judges the rate before never_target and the evidence — a card held hides a critical refusal; M9812 takes a card
+that proposes the enabling for a forward verb; M9813 makes no card of a verb whose outcome is not known.
+
 The register (glorfindel/identity_register.py): M9759 lets a second verb run on one card; M9760 lets a second
 verb run in the hour on the test tenant (option C, Jonathan 04/12).
 
@@ -29,8 +35,8 @@ MUTANTS = [
      "            self.register.claim(key, card=req.card_id, verb=req.verb, target=req.target, request=req.id,\n",
      "            (lambda *a, **k: None)(key, card=req.card_id, verb=req.verb, target=req.target, request=req.id,\n"),
     ("M9755", "the way back enables a principal identity did not disable (IR1cf)", EX,
-     "        why = self.register.undone_by_me(req.proposal, FORWARD)\n",
-     '        why = ""\n'),
+     "            why = self.register.undone_by_me(req.proposal, FORWARD)\n",
+     '            why = ""\n'),
     ("M9756", "a proposal older than a day acted on (IR1cf)", EX,
      "        if forward and now - issued > timedelta(seconds=iq.PROPOSAL_MAX_AGE_S):\n",
      "        if False:\n"),
@@ -56,6 +62,28 @@ MUTANTS = [
     ("M9763", "a proposal acted on when the workspace no longer holds its evidence (IR1cf)", EX,
      "        if holds is not True:\n",
      "        if holds is None:\n"),
+    ("M9808", "identity's contract read again but its verdict not believed (IR1cf r1)", EX,
+     "        if not verdict.allows(req.verb):\n",
+     "        if False:\n"),
+    ("M9809", "a request left to wait for its approval without its signature checked (IR1cf r1)", EX,
+     "            iq._signed_by(doc, service, self.pins)\n",
+     "            pass\n"),
+    ("M9810", "the card not read again just before the claim (IR1cf r1)", EX,
+     "        self._still_pending(req)\n",
+     "        pass\n"),
+    ("M9811", "the rate judged before never_target and the evidence (IR1cf r1)", EX,
+     '        target = proposal["target"]\n',
+     "        held = self.register.rate_refusal(req.card_id, req.verb, now)\n"
+     "        if held:\n"
+     "            raise iq.Refused(held.code, held.detail)\n"
+     '        target = proposal["target"]\n'),
+    ("M9812", "a card that proposes the enabling taken for a forward verb (IR1cf r1)", EX,
+     '            if proposal["verb"] != FORWARD:\n',
+     "            if False:\n"),
+    ("M9813", "no card for a verb whose outcome is not known (IR1cf r1)", EX,
+     "    def _uncertain(self, key: str, verb: str, target: str, card: str, why: str) -> None:\n",
+     "    def _uncertain(self, key: str, verb: str, target: str, card: str, why: str) -> None:\n"
+     "        return\n"),
 ]
 # Each mutant's test by its file — no method call: the night's guard reads this file (scripts/night_guard.py).
 _BY_FILE = {EX: _T, REG: _T}

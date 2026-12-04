@@ -21,16 +21,20 @@ it exits. One executor per HOME (a ``flock``).
 - ``identity_queue.verify`` (its nonce taken), then the card read again and ``proposal_refusal`` (the register's
   verbs as ``consumed``: a card no longer pending refuses, the nonce taken), then ``identity_operator.verify`` on
   the same bytes, with the proposal ``proposal_refusal`` returned (IR1cm: the 8 characters typed);
-- the verb executed (``not_executed``), the proposal's age (``proposal_too_old``), the rate (option C:
-  ``card_rate``, ``tenant_rate``), never_target, the contract read again (``beyond_contract``), the enrolment
-  (``not_enrolled``, ``zone``), the evidence read again (``evidence_mismatch``), the principal read in Graph — the
-  name unique (``name_not_unique``) and the one typed (``operator_gesture_missing``), its state
+- the verb executed and the card's proposing the forward verb (``not_executed``), the proposal's age
+  (``proposal_too_old``), never_target, the contract read again (``beyond_contract``), the enrolment
+  (``not_enrolled``, ``zone``), the evidence read again (``evidence_mismatch``), then the rate (option C:
+  ``card_rate``, ``tenant_rate`` — after every critical refusal, never hiding one), the principal read in Graph —
+  the name unique (``name_not_unique``) and the one typed (``operator_gesture_missing``), its state
   (``nothing_to_do``; the way back: ``nothing_to_undo`` unless the register says identity disabled it);
-- the register written (``identity_register``), durably, under its lock, then Graph — and read again: ``done``
-  (``held`` said) or ``failed``.
+- the card read again (``card_not_pending``), the register written (``identity_register``), durably, under its
+  lock, then Graph — and read again: ``done`` (``held`` said) or ``failed``.
 
-A refusal of ``CRITICAL`` makes a card decided by the code; the register unreadable, one too; a rate refusal, a
-card that says when the next verb may run — at most one per service and code an hour. Receipts and status
+A heavy verb waits for its approval only when its request may still be acted on (the console's, signed under its
+pinned key, its nonce not seen, its life not too long); any other request is judged at once. A refusal of
+``CRITICAL`` makes a card decided by the code; the register unreadable, one too; a rate refusal, a card that says
+when the next verb may run — at most one per service and code an hour. A verb whose outcome is not known (the
+write failed, not held, cut by a stop) makes an ``identity_uncertain`` card, high, no action. Receipts and status
 (``runs/identity/``) are signed by its own key (eregion_core/identity_receipts.py).
 """
 from __future__ import annotations
@@ -66,6 +70,7 @@ CRITICAL = iq.CRITICAL | {"too_long"} | iop.CRITICAL
 UNAVAILABLE = frozenset({"register_unavailable", "seen_store_unavailable"})
 RATE = frozenset({"card_rate", "tenant_rate"})
 HELD_TYPE = "identity_held"    # the card of a rate refusal: when the next verb may run
+UNCERTAIN_TYPE = "identity_uncertain"   # a verb whose outcome is not known: Graph may have acted
 
 
 def _iso(at: datetime) -> str:
@@ -213,6 +218,12 @@ class IdentityExecutor:
             cut = []
         for key in cut:
             self.say(f"identity: a verb cut by a stop ({key[:20]}…) — never run again; check the principal by hand")
+            try:
+                entry = self.register.entry(key) or {}
+            except reg.Unavailable:
+                entry = {}
+            self._uncertain(key, entry.get("verb", key.rpartition("|")[2]), entry.get("target", "?"),
+                            entry.get("card", "?"), "cut by a stop of identity once the verb was taken (interrupted)")
         n = 0
         try:
             entries = list(os.scandir(ir.receipts_dir(self.root)))
@@ -274,19 +285,28 @@ class IdentityExecutor:
         return self.judge(service, request_id, now)
 
     def _still_waits(self, service: str, request_id: str, now: datetime) -> None:
-        """Raises _Wait when the request asks the proposal's own verb, no approval lies beside it, its card is
-        read pending now and its life is not over. Nothing believed from it: it is judged whole after."""
+        """Raises _Wait when the request may still be acted on once the operator approves it: the console's,
+        signed by the key pinned for it (its nonce not taken, nor already taken), for the forward verb, within
+        its longest life and not ahead of the clock, no approval beside it, its card read pending now. Whatever
+        else — a request the console did not sign, the bot's, one too long, a nonce already seen — is judged at
+        once: a critical refusal makes its card, never a request left to fade unjudged (IR1cf r1, finding 1)."""
+        if service != "console":
+            return
         directory = iq.request_dir(service, self.root)
         if iop.path_for(directory, request_id).exists():
             return
         try:
-            doc = json.loads(channel_reader.read_file(directory / f"{request_id}.json", iq.MAX_BYTES))
-            card_id, verb = doc["card"]["id"], doc["verb"]
-            expires = datetime.fromisoformat(doc["expires_at"])
+            doc = aq._parse(aq.read_request(directory / f"{request_id}.json"))
+            issued, expires = iq._form(doc)
+            iq._signed_by(doc, service, self.pins)
+            if doc["id"] != request_id or self.seen.holds(f"request:{request_id}", now):
+                return
         except Exception:
             return
-        if verb != FORWARD or not isinstance(card_id, str) or expires.tzinfo is None or now >= expires:
+        if doc["verb"] != FORWARD or expires - issued > timedelta(seconds=iq.MAX_LIFETIME_S) or \
+                issued - now > timedelta(seconds=iq.SKEW_S) or now >= expires:
             return
+        card_id = doc["card"]["id"]
         if any(c.get("id") == card_id and c.get("status") == "pending" for c in self.cards()):
             raise _Wait()
 
@@ -307,6 +327,9 @@ class IdentityExecutor:
             if req.verb not in EXECUTED or req.tenant not in iq.EXECUTOR_TENANTS:
                 raise iq.Refused("not_executed")
             proposal = self._proposal(req)
+            if proposal["verb"] != FORWARD:
+                raise iq.Refused("not_executed", f"the card proposes {proposal['verb'][:40]}, not {FORWARD}: identity "
+                                                 "disables first, and enables only what it disabled (§9.10)")
             approval = self._approval(req, data, proposal, now) if req.verb == proposal["verb"] else None
             enabled = self._guards(req, proposal, approval, now)
         except (iq.Refused, iop.Refused) as r:
@@ -348,12 +371,6 @@ class IdentityExecutor:
             raise iq.Refused("proposal_too_old", f"{iq.REFUSALS['proposal_too_old']} (signed {_iso(issued)})")
         if issued - now > timedelta(seconds=iq.SKEW_S):
             raise iq.Refused("proposal_mismatch", "the proposal is signed ahead of the executor's clock")
-        try:
-            held = self.register.rate_refusal(req.card_id, req.verb, now)
-        except reg.Unavailable as exc:
-            raise iq.Refused("register_unavailable", f"{iq.REFUSALS['register_unavailable']} ({exc})") from None
-        if held:
-            raise iq.Refused(held.code, held.detail)
         target = proposal["target"]
         for oid in (target.get("id"), target.get("application"), target.get("app_id")):
             if oid and self.scope.never.covers(oid):
@@ -363,7 +380,24 @@ class IdentityExecutor:
             raise iq.Refused("beyond_contract", f"{iq.REFUSALS['beyond_contract']} ({verdict.reasons()[:300]})")
         self._enrolled(target)
         self._evidence(proposal)
-        return self._principal(req, target, approval, forward)
+        # The rate after every guard that can refuse critically (IR1cf r1, finding 3): a card held never hides
+        # never_target nor the evidence gone — reads alone, on a request signed (and the forward verb approved).
+        try:
+            held = self.register.rate_refusal(req.card_id, req.verb, now)
+        except reg.Unavailable as exc:
+            raise iq.Refused("register_unavailable", f"{iq.REFUSALS['register_unavailable']} ({exc})") from None
+        if held:
+            raise iq.Refused(held.code, held.detail)
+        enabled = self._principal(req, target, approval, forward)
+        self._still_pending(req)
+        return enabled
+
+    def _still_pending(self, req: iq.Request) -> None:
+        """The card read again just before the claim (IR1cf r1, finding 2): closed while the guards were read
+        (the workspace, Graph: tens of seconds), nothing runs."""
+        if not any(isinstance(c, dict) and c.get("id") == req.card_id and c.get("status") == "pending"
+                   for c in self.cards()):
+            raise iq.Refused("card_not_pending", "the card closed while its guards were read: nothing done")
 
     def _enrolled(self, target: dict) -> None:
         from eregion_core import inscription
@@ -415,7 +449,10 @@ class IdentityExecutor:
             if not enabled:
                 raise iq.Refused("nothing_to_do", "the principal is disabled already: nothing done")
             return enabled
-        why = self.register.undone_by_me(req.proposal, FORWARD)
+        try:
+            why = self.register.undone_by_me(req.proposal, FORWARD)
+        except reg.Unavailable as exc:
+            raise iq.Refused("register_unavailable", f"{iq.REFUSALS['register_unavailable']} ({exc})") from None
         if why:
             raise iq.Refused("nothing_to_undo", why)
         if enabled:
@@ -443,6 +480,7 @@ class IdentityExecutor:
             reason = (f"{type(exc).__name__}: {_masked(exc)} — Graph may have acted: the verb stays taken, check "
                       "the principal by hand")
             self.say(f"identity: {req.verb} on {req.target[:8]} failed — {reason}")
+            self._uncertain(key, req.verb, req.target, req.card_id, "the write in Graph failed (write_failed)")
             return self._receipt(service, req.id, "failed", req=req, code="write_failed", reason=reason)
         after = None
         try:
@@ -453,6 +491,9 @@ class IdentityExecutor:
         held = after is want
         self._settle(key, "done", held=held)
         self.say(f"identity: {req.verb} on {req.target[:8]} → done ({'held' if held else 'NOT held'})")
+        if not held:
+            self._uncertain(key, req.verb, req.target, req.card_id,
+                            f"Graph read again does not say it held (accountEnabled read: {after!r})")
         return self._receipt(service, req.id, "done", req=req, result={"held": held, "before": before,
                                                                          "after": after})
 
@@ -499,6 +540,19 @@ class IdentityExecutor:
         try:
             self.alarm(signal_id=f"identity-queue-{service}-{code}", resource_id=f"~/runs/{service}/identity",
                        action="none", escalation_type=etype, reason=text, severity=severity, source="real")
+        except Exception as exc:
+            self.say(f"identity: card not written ({exc})")
+
+    def _uncertain(self, key: str, verb: str, target: str, card: str, why: str) -> None:
+        """A verb whose outcome is not known (IR1cf r1, finding 5): Graph may have acted. A card decided by the
+        code, high, no action — one per verb taken (its key), never held back: one verb an hour at most."""
+        text = (f"Identity: {verb} on {target}, card {card} — {why}. Graph may have acted: check the principal's "
+                "accountEnabled by hand in the test tenant. The verb stays taken, never tried again; nothing more "
+                "is done.")
+        try:
+            self.alarm(signal_id=f"identity-uncertain-{key.partition('|')[0][-16:]}-{verb[:40]}",
+                       resource_id="~/runs/identity", action="none", escalation_type=UNCERTAIN_TYPE,
+                       reason=text[:REASON_CHARS], severity="high", source="real")
         except Exception as exc:
             self.say(f"identity: card not written ({exc})")
 
