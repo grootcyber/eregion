@@ -468,7 +468,9 @@ def test_the_console_s_copied_command_carries_no_time_without_zone():
     import re
     js = _page()
     command = js[js.index("function cliCommand(esc) {"):js.index("if (esc.escalation_type === 'readiness_hold')")]
-    assert "--before ${_zonedOr(esc.first_seen || esc.timestamp, '<ISO8601>')}" in command
+    # ISO3 (xr2): the plan's moment the API serves — never the card's own date; still only with its zone.
+    assert "--before ${_zonedOr(esc.restore_before, '<ISO8601>')}" in command
+    assert "esc.first_seen" not in command and "esc.timestamp" not in command
     assert "--before ${esc.first_seen" not in js and "--before ${esc.timestamp" not in js
     found = re.search(r"const _ZONED_TIME = /(.+)/;\n", js)
     assert found and "_ZONED_TIME.test(text) ? text : otherwise" in js

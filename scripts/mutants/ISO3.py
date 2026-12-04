@@ -10,7 +10,13 @@ value present but unreadable read as a state before ISO3 (M9531), a state set as
 the start itself not marked (M9534), a pending card undatable at the isolation ignored (M9535), a recorded start
 after the isolation taken (M9536), a year out of range read as a date (M9537), the command that no longer says
 why the start is unknown (M9538), a re-isolation that invents a start for a state written before ISO3 (M9539).
-M9520–M9539, measured by tests/unit/test_incident_start.py and tests/unit/test_incident_bound.py.
+Third round (cross review 2): a re-isolation that drops the previous state's own isolation (M9540), an
+exercise's moment bounded by the card alone (M9541), the unreadable state moved aside before the write (M9542),
+a pending card without a date ignored at the isolation (M9543), the lift's fallback read from its own copy
+(M9544), the commands to copy that write the card's date — bot (M9545), TUI (M9546), CLI (M9547), the
+console's field (M9548) and its 📋 Cmd (M9549).
+M9520–M9549, measured by tests/unit/test_incident_start.py, tests/unit/test_incident_bound.py and
+tests/unit/test_restore_time_zone.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
 → the tests that catch it); paths as plain strings.
@@ -22,6 +28,10 @@ AWS = "glorfindel/providers/aws/isolation.py"
 WATCH = "glorfindel/recovery_watch.py"
 LIFT = "glorfindel/lift_facts.py"
 CLI = "glorfindel/cli.py"
+BOT = "glorfindel/bot.py"
+TUI = "glorfindel/tui.py"
+API = "eregion_console/api.py"
+JS = "eregion_console/static/glorfindel.js"
 
 _T = "tests/unit/test_incident_start.py::"
 _APPROVED = f"{_T}test_a_card_approved_later_keeps_its_detection_as_the_start"
@@ -35,6 +45,8 @@ _TWO = f"{_B}test_two_pending_cards_without_a_state_the_earliest_dates_the_resto
 _PRESENT = f"{_B}test_a_recorded_start_present_but_unreadable_is_unknown"
 _UNDATABLE = f"{_B}test_a_pending_card_undatable_at_the_isolation_leaves_the_start_unknown"
 _ASIDE = f"{_B}test_a_state_set_aside_leaves_the_start_unknown_until_the_full_lift"
+_COPY = (f"{_B}test_the_commands_to_copy_carry_the_start_of_the_incident_not_the_card_s_date "
+         f"{_B}test_the_commands_to_copy_write_no_moment_when_the_start_is_unknown")
 
 MUTANTS = [
     ("M9520", "the incident's start written again at each isolation: the previous one dropped (ISO3, the defect "
@@ -47,8 +59,8 @@ MUTANTS = [
     ("M9522", "the recorded start never read: every reader keeps the rule of the isolation (ISO3)", RP,
      "    if incident.KEY in state:\n", "    if False:\n"),
     ("M9523", "the state's writer never told it isolates: no start ever written (ISO3)", STATE,
-     "_load_isolation_state(rid or vm_ref), state, isolating, aside)",
-     "_load_isolation_state(rid or vm_ref), state, False, aside)"),
+     "                            isolating, aside)\n",
+     "                            False, aside)\n"),
     ("M9524", "the points « taken during the incident » marked by the last isolation (ISO3)", RP,
      "    started = incident_bound(resource_id)[0]\n", "    started = isolation_time(resource_id)[0]\n"),
     ("M9525", "the proposed moment bounded by the last isolation, not by the incident's start (ISO3)", RP,
@@ -77,11 +89,11 @@ MUTANTS = [
      "    if incident.KEY in state:\n", "    if state.get(incident.KEY):\n"),
     ("M9532", "a state set aside at an isolation: the new state notes a fresh start, the detection forgotten "
               "(ISO3, cross review 2)", STATE,
-     "    aside = _set_aside_unreadable(rid or vm_ref)\n",
-     "    aside = _set_aside_unreadable(rid or vm_ref) and \"\"\n"),
+     "    aside = _set_aside_unreadable(rid or vm_ref, keep=True)\n",
+     "    aside = _set_aside_unreadable(rid or vm_ref, keep=True) and \"\"\n"),
     ("M9533", "the lift's exercise window falls back on the isolation for a start unknown or unreadable (ISO3, "
               "review 1)", LIFT,
-     "    if first is None and incident.KEY not in iso:\n", "    if first is None:\n"),
+     "    if first is None and state and incident.KEY not in state:\n", "    if first is None and state:\n"),
     ("M9534", "a point taken at the start itself not marked « during the incident » (ISO3, review 1)", RP,
      "datetime.fromisoformat(p[\"time\"]).timestamp() >= started)",
      "datetime.fromisoformat(p[\"time\"]).timestamp() > started)"),
@@ -99,6 +111,36 @@ MUTANTS = [
      "    if plan.get(\"no_zone\") or plan.get(\"unknown\"):", "    if plan.get(\"no_zone\"):"),
     ("M9539", "a re-isolation invents a start for a state written before ISO3 (ISO3)", INC,
      "        if isolating and (not previous or KEY in previous):\n", "        if isolating:\n"),
+    ("M9540", "a re-isolation drops the previous state's own isolation: a start dated after it is lost (ISO3, "
+              "cross review 2)", INC,
+     "        found += [(before, FROM_ISOLATION)] if before is not None else []\n", "        found += []\n"),
+    ("M9541", "an exercise's moment bounded by the card alone, not by the bound already read (ISO3, cross "
+              "review 2)", RP,
+     "not_after=first_at if bound is None else min(bound, first_at))", "not_after=first_at)"),
+    ("M9542", "the unreadable state moved aside before the write: a write that fails leaves nothing to tell "
+              "the start is lost (ISO3, cross review 2)", STATE,
+     "    aside = _set_aside_unreadable(rid or vm_ref, keep=True)\n",
+     "    aside = _set_aside_unreadable(rid or vm_ref, keep=False)\n"),
+    ("M9543", "a pending card without a date ignored at the isolation: the isolation dates the incident (ISO3, "
+              "cross review 2)", INC,
+     "        if why or at is None:", "        if why:"),
+    ("M9544", "the lift's window falls back on its own older copy of the state (ISO3, cross review 2)", LIFT,
+     "    state = active or ({} if _state_unreadable(resource_id) else iso)\n", "    state = iso\n"),
+    ("M9545", "the bot's command to copy writes the card's date (ISO3, cross review 2)", BOT,
+     "        before = command_before(esc)[0]\n",
+     "        before = esc.get(\"first_seen\") or esc.get(\"timestamp\")\n"),
+    ("M9546", "the TUI's command to copy writes the card's date (ISO3, cross review 2)", TUI,
+     "        before = command_before(e)[0] if action == \"restore_from_backup\" else \"\"\n",
+     "        before = e.get(\"first_seen\") or e.get(\"timestamp\")\n"),
+    ("M9547", "the CLI's next steps write the card's date (ISO3, cross review 2)", CLI,
+     "    return command_before(e)[0] or \"<ISO8601>\"\n",
+     "    return str(e.get(\"first_seen\") or \"<ISO8601>\")\n"),
+    ("M9548", "the console serves the card's date as the restore's moment (ISO3, cross review 2)", API,
+     "            view[\"restore_before\"] = command_before(card)[0]\n",
+     "            view[\"restore_before\"] = card.get(\"first_seen\") or \"\"\n"),
+    ("M9549", "the console's 📋 Cmd writes the card's date (ISO3, cross review 2)", JS,
+     "--before ${_zonedOr(esc.restore_before, '<ISO8601>')}",
+     "--before ${_zonedOr(esc.first_seen || esc.timestamp, '<ISO8601>')}"),
 ]
 TESTS = {
     "M9520": f"{_REISOLATED} {_PARTIAL} {_MACHINE}",
@@ -121,4 +163,14 @@ TESTS = {
     "M9537": _PRESENT,
     "M9538": f"{_B}test_the_command_says_the_recorded_start_and_why_it_is_unknown",
     "M9539": f"{_T}test_a_state_before_iso3_keeps_the_rule_of_the_isolation_and_says_it",
+    "M9540": f"{_B}test_a_re_isolation_keeps_the_bound_of_a_state_dated_after_its_own_isolation",
+    "M9541": f"{_B}test_a_card_acknowledged_between_the_two_reads_never_lets_the_exercise_pass_the_bound",
+    "M9542": f"{_B}test_a_failed_write_after_the_set_aside_keeps_the_proof_of_the_lost_start",
+    "M9543": f"{_B}test_a_pending_card_without_a_date_at_the_isolation_leaves_the_start_unknown",
+    "M9544": f"{_B}test_the_window_of_a_lift_reads_the_bound_and_its_fallback_from_one_state",
+    "M9545": _COPY,
+    "M9546": _COPY,
+    "M9547": _COPY,
+    "M9548": _COPY,
+    "M9549": "tests/unit/test_restore_time_zone.py::test_the_console_s_copied_command_carries_no_time_without_zone",
 }

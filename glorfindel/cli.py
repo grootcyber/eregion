@@ -935,17 +935,17 @@ def _render_escalation(e: dict) -> None:
 
 
 def _card_moment(e: dict) -> str:
-    """The card's first detection (UTC), the moment a restore's --before starts from: the
-    attack began before it (SEC4c) — « <ISO8601> » when it has none, a time without its zone
-    too (RTZ1: never guessed; `_card_moment_said` says what the card carries)."""
-    from glorfindel.restore_plan import card_moment
-    return card_moment(e)[0] or "<ISO8601>"
+    """The moment a restore's --before starts from: the common plan's (SEC4c, ISO3: the start of the
+    incident, never the card's own date) — « <ISO8601> » when it plans none (unknown, a time without
+    its zone, RTZ1: never guessed; `_card_moment_said` says why)."""
+    from glorfindel.restore_plan import command_before
+    return command_before(e)[0] or "<ISO8601>"
 
 
 def _card_moment_said(e: dict) -> list[str]:
-    """The step that says why a card's restore names no moment, when its time does not read (RTZ1)."""
-    from glorfindel.restore_plan import card_moment
-    moment, why = card_moment(e)
+    """The step that says why a card's restore names no moment, when the plan proposes none."""
+    from glorfindel.restore_plan import command_before
+    moment, why = command_before(e)
     return [] if moment else [f"--before: {why}"]
 
 

@@ -11,8 +11,8 @@ forward; an older detection found later (a card still pending at a re-isolation)
 writer that forgets it (one that rebuilds the state) never drops it.
 
 A start that can't be dated is written UNKNOWN (`incident_started_at: "unknown"`, its `_from` says why):
-a pending card whose first detection can't be read at the isolation (without its zone, malformed, ahead
-of now), an unreadable state set aside before a write (its start lost), a recorded start present but
+a pending card whose first detection can't be read at the isolation (absent, without its zone, malformed,
+ahead of now), an unreadable state set aside before a write (its start lost), a recorded start present but
 unreadable (empty, null, malformed, without its zone, ahead of now, a year the conversion to UTC
 refuses). Kept so at every write until the state goes: it dates nothing — the restore asks for its
 moment, the recovery's guard refuses (`restore_plan.incident_record`). Only the ABSENCE of the field is
@@ -61,15 +61,14 @@ def _iso(at: float) -> str:
 def detections(resource_id: str) -> tuple[tuple[float, str] | None, str]:
     """((epoch, "card <id>") of the earliest first detection of the VM's pending cards — the card
     being approved among them —, ""), or (None, why) when one of them can't be dated (RTZ1, a time
-    malformed or ahead of now: the start is then UNKNOWN), or (None, "") with no card."""
+    absent, malformed or ahead of now: the start is then UNKNOWN), or (None, "") with no card."""
     from glorfindel import restore_plan
     found = []
     for esc in restore_plan.pending_cards(resource_id):
         at, why = restore_plan.card_time(esc)
-        if why:
-            return None, why
-        if at is not None:
-            found.append((at, f"card {str(esc.get('id') or '')[:8]}".strip()))
+        if why or at is None:          # xr2, B: a card without a date is one whose time can't be read
+            return None, why or f"card {str(esc.get('id') or '')[:8]} has no first detection"
+        found.append((at, f"card {str(esc.get('id') or '')[:8]}".strip()))
     return (min(found, key=lambda f: f[0]) if found else None), ""
 
 
@@ -86,7 +85,8 @@ def _unknown(state: dict, why: str) -> dict:
 
 
 def merged(resource_id: str, previous: dict | None, state: dict, isolating: bool, set_aside: str = "") -> dict:
-    """`state` as it is written: its incident start kept from `previous` — the earliest of the two —,
+    """`state` as it is written: its incident start kept from `previous` — the earliest of the two and of
+    the previous state's own isolation —,
     and, for an isolation (`isolating`), of a fresh incident or one already dated, the earliest with
     this isolation and the first detection of the VM's pending cards. UNKNOWN when it can't be dated —
     a start present but unreadable, a pending card undatable at an isolation, an unreadable state set
@@ -102,6 +102,10 @@ def merged(resource_id: str, previous: dict | None, state: dict, isolating: bool
                 return _unknown(state, str(s.get(FROM) or "") if was == UNKNOWN else
                                 f"the recorded start {was[:60]!r} can't be read (" + _unreadable(was) + ")")
         found = [(start_epoch(s[KEY]), str(s.get(FROM) or "")) for s in (previous, state) if KEY in s]
+        # xr2: a start dated after its own isolation reads as that isolation (`incident_record`): the
+        # previous state's isolation kept too, never lost to a re-isolation's later time.
+        before = epoch(previous.get("isolated_at")) if KEY in previous else None
+        found += [(before, FROM_ISOLATION)] if before is not None else []
         if isolating and (not previous or KEY in previous):
             at = epoch(state.get("isolated_at"))
             found += [(at, FROM_ISOLATION)] if at is not None else []

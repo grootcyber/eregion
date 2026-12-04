@@ -180,13 +180,18 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
 def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict | None:
     """The window that covers the first detection of the incident (§5.1) — the isolation's, or its card's
     first moment when earlier (restore_plan.incident_start). A start unknown or unreadable chooses no window
-    (ISO3): falling back on `isolated_at` is kept for a state written before ISO3 (no start recorded)."""
+    (ISO3): falling back on `isolated_at` is kept for a state written before ISO3 (no start recorded).
+    The right to that fallback is read from the VM's ACTIVE state, the one the start is read from — never
+    from the lift's own copy, older (xr2, E); the copy only when no state is left, never when the state
+    can't be read."""
     from eregion_core import exercise
     from glorfindel.response import incident
-    from glorfindel.restore_plan import incident_start
+    from glorfindel.restore_plan import _isolation_state, _state_unreadable, incident_start
     first, _ = incident_start(resource_id)
-    if first is None and incident.KEY not in iso:
-        first = _epoch(iso.get("isolated_at"))
+    active = _isolation_state(resource_id)
+    state = active or ({} if _state_unreadable(resource_id) else iso)
+    if first is None and state and incident.KEY not in state:
+        first = _epoch(state.get("isolated_at"))
     if first is None:
         return None
     at = datetime.fromtimestamp(first, tz=timezone.utc)

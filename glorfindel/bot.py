@@ -228,14 +228,13 @@ def _cli_command(esc: dict) -> str:
                 f"# judged wrong: undo it by the usual path\n{undo}\n"
                 f"glorfindel ack {esc_id}")
     if action == "restore_from_backup":
-        # The moment is asked (SEC4c): the card's first detection — the attack began before.
-        before = esc.get("first_seen") or esc.get("timestamp")
-        from glorfindel.restore_plan import zone_missing
-        # RTZ1: a time without its zone is no moment to copy — never guessed, the CLI would refuse it.
-        before = None if zone_missing(before) else before
+        # The moment is asked (SEC4c): the plan's, the start of the incident (ISO3, xr2) — never the
+        # card's own date; none planned (unknown, RTZ1): left to the operator.
+        from glorfindel.restore_plan import command_before
+        before = command_before(esc)[0]
         before = _arg(before) if before else "<ISO8601>"
         return (
-            "# --before: a moment before the attack began (here the card's first detection)\n"
+            "# --before: a moment before the attack began (here the start of the incident, as planned)\n"
             f"glorfindel restore {rid} --yes --before {before}\n"
             f"glorfindel ack {esc_id}"
         )

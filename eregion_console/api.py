@@ -685,8 +685,10 @@ def _handled(now: datetime) -> list[dict]:
 
 
 def _with_watch_titles(cards: list[dict]) -> list[dict]:
-    """Serve the console's title from the same catalog as the Discord bot."""
+    """Serve the console's title from the same catalog as the Discord bot; a restore card, the moment its
+    copied command writes (ISO3, xr2: the common plan's, never the card's own date — "" none planned)."""
     from glorfindel.escalations import WATCH_TITLES
+    from glorfindel.restore_plan import command_before
 
     out = []
     for card in cards:
@@ -695,6 +697,8 @@ def _with_watch_titles(cards: list[dict]) -> list[dict]:
         title = WATCH_TITLES.get(str(card.get("escalation_type") or ""))
         if title:
             view["title"] = title
+        if card.get("action") == "restore_from_backup":
+            view["restore_before"] = command_before(card)[0]
         out.append(view)
     return out
 

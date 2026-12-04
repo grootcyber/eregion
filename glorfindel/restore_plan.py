@@ -231,8 +231,9 @@ def exercise_moment(resource_id: str, runs_dir=None, run_id: str = "",
                     not_after: float | None = None) -> tuple[str, str]:
     """(ISO moment, why) from the attack_started of this VM and of run `run_id` the runs/
     channel admits — admitted around the VM's isolation when it is isolated (SEC4a), never after
-    `not_after` (the card's first detection) nor after the start of the incident (ISO3,
-    `incident_bound`) — or ("", ""). No run, or a start that can't be told: ("", "") — the channel
+    `not_after` (the bound the plan already read: the card's first detection, the start of the
+    incident) nor after the start of the incident read here (ISO3, `incident_bound`: a new read only
+    tightens it) — or ("", ""). No run, or a start that can't be told: ("", "") — the channel
     is read for an exercise card only (SEC8)."""
     from glorfindel.signal_origin import SIGNALS_DIR, attack_moment
     if not run_id:
@@ -354,8 +355,10 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
         return {"before": "", "source": "", "unknown": True, "why": bound_why}
     run = card_run(esc)
     if read_runs and run and before:
+        # xr2: the bound this plan read is passed down — the exercise's own read may only tighten it.
+        first_at = datetime.fromisoformat(before).timestamp()
         found, why = exercise_moment(resource_id, runs_dir=runs_dir, run_id=run,
-                                     not_after=datetime.fromisoformat(before).timestamp())
+                                     not_after=first_at if bound is None else min(bound, first_at))
         if found:
             return {"before": found, "source": "exercise", "why": why}
     note = ((f"; no attack_started entry from run {run} admitted before the first detection" if read_runs else
@@ -372,6 +375,18 @@ def proposed_moment(resource_id: str, esc: dict | None = None, runs_dir=None,
     hint = start_hint(resource_id)
     return {"before": "", "source": "",
             "why": "unknown attack time: provide one" + (f" ({hint}; the attack began earlier)" if hint else "")}
+
+
+def command_before(esc: dict | None) -> tuple[str, str]:
+    """(the moment a restore command to copy writes after --before, why) — the CLI's steps, the TUI's,
+    the bot's, the console's: the common plan's (`proposed_moment`, runs/ not read), never the card's
+    own date (xr2: written later than the start of the incident). ("", why) when the plan proposes
+    none: the command leaves --before to the operator."""
+    try:
+        plan = proposed_moment(str((esc or {}).get("resource_id") or ""), esc, read_runs=False)
+    except Exception as exc:                  # noqa: BLE001 — a command to copy, never a crash
+        return "", f"the moment can't be planned ({type(exc).__name__})"
+    return plan["before"], plan["why"]
 
 
 def points_before(resource_id: str, before: str, connector=None) -> list[dict]:

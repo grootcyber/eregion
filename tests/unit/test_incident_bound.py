@@ -314,3 +314,206 @@ def test_the_command_says_the_recorded_start_and_why_it_is_unknown():
     _card(vm, 0, "snapshot", "later")
     before, said = cli._restore_before(vm, None)
     assert before == "" and "Cannot infer the attack time" in said and "set aside" in said
+
+
+# ── Third round (cross-review xr2) ──────────────────────────────────────────────────────────────
+
+def test_a_re_isolation_keeps_the_bound_of_a_state_dated_after_its_own_isolation():
+    """xr2, blocking 1: a state isolated at 10:00 whose recorded start reads 10:40 (the reader caps it
+    to 10:00), re-isolated at 11:00: the writer keeps 10:00 — the earliest of the start and of the
+    PREVIOUS state's isolation, never the re-isolation's. A point at 10:20 is never proposed nor taken."""
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    st = json.loads(path.read_text())
+    st["isolated_at"], st[incident.KEY] = _iso(rw._NOW - 60 * MIN), _iso(rw._NOW - 20 * MIN)
+    path.write_text(json.dumps(st))
+    assert restore_plan.incident_start(vm)[0] == pytest.approx(rw._NOW - 60 * MIN, abs=1e-3)
+    rw._isolated(f, c, vm)                                    # 11:00
+    st = _load_isolation_state(vm)
+    assert incident.epoch(st[incident.KEY]) == pytest.approx(rw._NOW - 60 * MIN, abs=1e-3), st
+    assert st[incident.FROM] == incident.FROM_ISOLATION
+    f.add_point(vm, "p-1020", rw._t(-40))
+    f.add_point(vm, "p-old", rw._t(-24 * 60))
+    later = _card(vm, 0, "snapshot", "later")
+    plan = restore_plan.proposed_moment(vm, _pending(later))
+    assert incident.epoch(plan["before"]) <= rw._NOW - 60 * MIN + 1e-3, plan
+    assert _ranked_first(f, vm, plan) == "p-old" and _marks(f, vm)["p-1020"] is True
+    escalations.resolve(later)
+    _restored_from_the_workstation_is_refused(f, c, vm, "p-1020")
+
+
+def test_a_re_isolation_of_an_unknown_start_stays_unknown():
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    st = json.loads(path.read_text())
+    st["isolated_at"], st[incident.KEY], st[incident.FROM] = _iso(rw._NOW - 60 * MIN), incident.UNKNOWN, "why"
+    path.write_text(json.dumps(st))
+    rw._isolated(f, c, vm)
+    assert _load_isolation_state(vm)[incident.KEY] == incident.UNKNOWN
+
+
+def test_a_card_acknowledged_between_the_two_reads_never_lets_the_exercise_pass_the_bound(tmp_path, monkeypatch):
+    """xr2, blocking 2: the state dated 10:55, a real card pending at 10:30, an exercise card opened at
+    11:00, its attack_started at 10:50. The real card acknowledged between the plan's bound and the
+    exercise's own read: the moment is never after 10:30 — the bound already read is passed down."""
+    monkeypatch.setattr("glorfindel.signal_origin.SIGNALS_DIR", tmp_path)
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    _first_isolated_ago(vm, 5)                                # 10:55
+    real = _card(vm, 30)                                      # 10:30, written after the isolation
+    _attack_started(tmp_path, vm, rw._NOW - 10 * MIN)         # 10:50
+    drill = _drill(vm)
+    read = restore_plan.exercise_moment
+
+    def acknowledged_meanwhile(*a, **k):
+        escalations.resolve(real)
+        return read(*a, **k)
+    monkeypatch.setattr(restore_plan, "exercise_moment", acknowledged_meanwhile)
+    f.add_point(vm, "p-1040", rw._t(-20))
+    f.add_point(vm, "p-old", rw._t(-24 * 60))
+    plan = restore_plan.proposed_moment(vm, drill)
+    assert incident.epoch(plan["before"]) <= rw._NOW - 30 * MIN + 1e-3, plan
+    assert plan["source"] == "card"
+    assert read(vm, tmp_path, RUN, not_after=rw._NOW - 30 * MIN) == ("", "")
+
+
+def test_a_failed_write_after_the_set_aside_keeps_the_proof_of_the_lost_start(monkeypatch):
+    """xr2, blocking 3: detection 09:00, isolation 10:00, the card resolved, the state truncated. The
+    write after the set-aside fails once: the unreadable state stays where it was (the copy set aside
+    beside it), nothing dates the incident; the isolation run again writes UNKNOWN — never its own time."""
+    from glorfindel.response import state as state_mod
+    f, c, vm = rw._world()
+    cid = _card(vm, 120)
+    rw._isolated(f, c, vm)
+    _first_isolated_ago(vm, 60)
+    escalations.resolve(cid)
+    path = _state_file()
+    path.write_text(path.read_text()[:20])
+    real, failed = state_mod._write_state, []
+
+    def once(*a, **k):
+        if not failed:
+            failed.append(1)
+            raise OSError("disk full")
+        return real(*a, **k)
+    monkeypatch.setattr(state_mod, "_write_state", once)
+    with pytest.raises(OSError):
+        actions._save_isolation_state(vm, {"resource_id": vm, "isolated_at": _iso(rw._NOW)}, isolating=True)
+    assert path.exists() and actions._isolation_unreadable(vm)
+    assert len(list((actions._ISOLATION_STATE_DIR / "aside").glob("*.json"))) == 1
+    start, why = restore_plan.incident_start(vm)
+    assert start is None and "can't be read" in why
+    rw._isolated(f, c, vm)                                    # run again, the write restored
+    st = _load_isolation_state(vm)
+    assert st[incident.KEY] == incident.UNKNOWN and "set aside" in st[incident.FROM]
+    assert len(list((actions._ISOLATION_STATE_DIR / "aside").glob("*.json"))) == 1   # one copy, not two
+    f.add_point(vm, "p-0930", rw._t(-90))
+    f.add_point(vm, "p-old", rw._t(-24 * 60))
+    _unknown_everywhere(vm)
+    _restored_from_the_workstation_is_refused(f, c, vm, "p-0930")
+    assert c.release_isolation(vm)["status"] == "released"    # the full lift ends the incident
+    rw._isolated(f, c, vm)
+    st = _load_isolation_state(vm)
+    # A fresh incident: dated again (no longer UNKNOWN), never after its isolation, never the old card's
+    # 09:00 — the card the refused restore left pending may date it a few ms earlier.
+    started = incident.start_epoch(st[incident.KEY])
+    assert started is not None and rw._NOW - MIN < started <= datetime.fromisoformat(st["isolated_at"]).timestamp()
+
+
+@pytest.mark.parametrize("undated", [{"first_seen": None, "timestamp": None}, {}], ids=["null", "absent"])
+def test_a_pending_card_without_a_date_at_the_isolation_leaves_the_start_unknown(undated):
+    """xr2, B: a pending card of the VM whose first detection is null or absent counts as one whose
+    time can't be read: the start is UNKNOWN, never the isolation's own time."""
+    f, c, vm = rw._world()
+    cid = _card_dated(vm, "")
+    lines = []
+    for line in escalations._STORE.read_text().splitlines():
+        e = json.loads(line)
+        if e.get("id") == cid:
+            e = {k: v for k, v in e.items() if k not in ("first_seen", "timestamp")} | undated
+        lines.append(json.dumps(e))
+    escalations._STORE.write_text("\n".join(lines) + "\n")
+    assert any(e["id"] == cid for e in escalations.pending())
+    rw._isolated(f, c, vm)
+    st = _load_isolation_state(vm)
+    assert st[incident.KEY] == incident.UNKNOWN and cid[:8] in st[incident.FROM], st
+    escalations.resolve(cid)
+    _unknown_everywhere(vm)
+
+
+def test_the_window_of_a_lift_reads_the_bound_and_its_fallback_from_one_state(monkeypatch):
+    """xr2, E: a copy of the state taken before ISO3 (no start), then UNKNOWN written in the active
+    state: the start that can't be told never falls back on the old copy's isolation."""
+    from eregion_core import exercise
+    monkeypatch.setattr(exercise, "live", lambda window, at: True)
+    window = {"run_id": RUN}
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    st = json.loads(path.read_text())
+    old = {k: v for k, v in st.items() if k not in (incident.KEY, incident.FROM)}
+    path.write_text(json.dumps({**old, incident.KEY: incident.UNKNOWN, incident.FROM: "why"}))
+    assert lift_facts._incident_window([window], vm, old) is None
+    path.write_text(json.dumps(old))                          # truly before ISO3: the fallback holds
+    assert lift_facts._incident_window([window], vm, old) == window
+    path.unlink()                                             # no state left: the copy's isolation
+    assert lift_facts._incident_window([window], vm, old) == window
+
+
+# ── G: the commands to copy carry the plan's moment ─────────────────────────────────────────────
+
+def _restore_card(vm: str, minutes_ago: float) -> dict:
+    from .test_incident_start import _antedate
+    cid = escalations.record(signal_id="restore", resource_id=vm, action="restore_from_backup",
+                             escalation_type="destructive_action", reason="restore needs a human", ttp="T1486")
+    _antedate(cid, rw._NOW - minutes_ago * MIN)
+    return _pending(cid)
+
+
+def _commands(card: dict) -> dict:
+    import io
+
+    from rich.console import Console
+
+    from glorfindel import cli, tui
+    screen = Console(width=300, record=True)
+    screen.print(tui._escalations_renderable(datetime.now(timezone.utc), None, True))
+    buf = io.StringIO()
+    real, cli.console = cli.console, Console(file=buf, width=300)
+    try:
+        cli._render_next_steps(card)
+    finally:
+        cli.console = real
+    bot = pytest.importorskip("glorfindel.bot")
+    pytest.importorskip("fastapi")
+    import eregion_console.api as api
+    # The console's 📋 Cmd writes `_zonedOr(esc.restore_before, '<ISO8601>')` (test_restore_time_zone).
+    served = api._with_watch_titles([card])[0]["restore_before"]
+    return {"tui": " ".join(screen.export_text().split()), "cli": " ".join(buf.getvalue().split()),
+            "bot": bot._cli_command(card), "console": f"--before {served or '<ISO8601>'}"}
+
+
+def test_the_commands_to_copy_carry_the_start_of_the_incident_not_the_card_s_date():
+    """xr2, blocking 4: the incident dated 09:00 (a card then, resolved), the restore card written at
+    10:30: every command to copy writes --before 09:00, never the card's own 10:30."""
+    f, c, vm = rw._world()
+    cid = _card(vm, 120)
+    rw._isolated(f, c, vm)
+    escalations.resolve(cid)
+    card = _restore_card(vm, 30)
+    start, late = _iso(rw._NOW - 120 * MIN), card["first_seen"]
+    for face, said in _commands(card).items():
+        assert f"--before {start}" in said and f"--before {late}" not in said, (face, said)
+
+
+def test_the_commands_to_copy_write_no_moment_when_the_start_is_unknown():
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    st = json.loads(path.read_text())
+    path.write_text(json.dumps({**st, incident.KEY: incident.UNKNOWN, incident.FROM: "set aside"}))
+    card = _restore_card(vm, 30)
+    for face, said in _commands(card).items():
+        assert "--before <ISO8601>" in said and f"--before {card['first_seen']}" not in said, (face, said)
