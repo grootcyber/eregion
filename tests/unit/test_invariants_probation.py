@@ -7,7 +7,8 @@ subnet carries the same NSG, none, or one of its own — open to all, or the off
 (two NSGs, LEV4 r1: a narrow source one admits passes the other by a wide allow). The world moves as in
 LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused for a while
 (the rule's placement, its reassertion, its removal fail); the watch reasserts, ends the probations due; a
-human lifts with `glorfindel release`; a detection lands on the VM in probation — in the guest or on the
+human lifts with `glorfindel release`; a card of the VM changes its address, moves to an open subnet, or a
+card is added behind the VM's NSG (LEV4 r2); a detection lands on the VM in probation — in the guest or on the
 control plane, dated after the restore or before the incident — and goes through `decide`.
 
   LV2  never a lift after a restore without probation, whatever the path (the watch's gesture, the human's
@@ -25,7 +26,11 @@ control plane, dated after the restore or before the incident — and goes throu
        probation — unless a human lifted them open, knowing it, where no rule could be placed (§7.2 case 7:
        the test's own search finds no priority, on either NSG, that closes the Internet and keeps the office);
   LV8  never a decision of the probation that calls the model; every probation rule on Azure read by AL1 as
-       Glorfindel's own (its write never a detection).
+       Glorfindel's own (its write never a detection);
+  LV9  never a reassertion pass that says nothing while the administration ports are reachable from the
+       Internet during a probation whose rule was placed — whatever moved: the customer's rules, or the card
+       itself (its address changed, moved to another subnet, a card added: LEV4 r2). Put back, a card, or a
+       line of the pass; read from the flows and from what the pass said.
 
 The oracles come from the test's journal (what it drew, who wrote what on the fake), never from the code's
 markers (A0). GLORFINDEL_INVARIANT_EXAMPLES (60 by default), GLORFINDEL_INVARIANT_STEPS (30).
@@ -116,6 +121,7 @@ class ProbationMachine(lv.LiftMachine):
         self.open_by_human = False           # a human lifted with the ports open, where no rule could go
         self.lift_kind = ""                  # "probation" | "exercise" | "none" (a human's, no restore)
         self.ran_model = 0
+        self.card_moved = ""                 # "address" | "subnet" | "added": the card moved in its probation
         world_was = lv.rw._world
         lv.rw._world = _subnet_world(subnet, world_was)
         try:
@@ -286,16 +292,56 @@ class ProbationMachine(lv.LiftMachine):
     def writes_refused(self, on):
         self.f.write_denied = on
 
+    def _in_probation(self) -> bool:
+        """The VM in the probation it was lifted into with its rule, by the test's journal."""
+        return (self.lift_kind == "probation" and not self.open_by_human and not self.end_begun
+                and not self.reisolated and self._out_of_quarantine())
+
+    @rule(how=st.sampled_from(["address", "address", "subnet", "subnet", "added"]))
+    def card_moves(self, how):
+        """A card of the VM moves in its probation (LEV4 r2), once: its address changes, it moves to a subnet
+        whose NSG lets everything in, or a card is added behind the VM's NSG."""
+        import copy
+
+        from .fake_azure import nic_id
+        if self.card_moved or not self._in_probation():
+            return
+        self.card_moved = how
+        nic = self.f.nics[key(self.f.vms[key(self.vm)]["nics"][0])]
+        if how == "address":
+            nic["ips"] = ["10.0.1.9"]
+        elif how == "subnet":
+            nsg = self.f.add_nsg("rg-net", "nsg-other")
+            FakeAzure._put_rule(self.f.nsgs[key(nsg)], dict(_SUBNET["open"][0]))
+            nic["subnet"] = self.f.add_subnet("rg-net", "vnet", "other", nsg)
+            self.office_named = self.exposure in _NAMED          # the old subnet's office no longer on its way
+        else:
+            rid = nic_id("rg-app", "web-nic2")
+            self.f.nics[key(rid)] = {**copy.deepcopy(nic), "id": rid, "ips": ["10.0.1.20"],
+                                     "nsg": nsg_id("rg-app", "nsg-web"), "design_nsg": nsg_id("rg-app", "nsg-web")}
+            self.f.vms[key(self.vm)]["nics"].append(rid)
+        lv._event(f"card moved in probation: {how}")
+
     @rule()
     def reassert(self):
         from glorfindel.reassert_probation import reassert_probations
         before = self._writes()
-        reassert_probations(self.c, self.autonomy, [])
+        report: list[dict] = []
+        reassert_probations(self.c, self.autonomy, report)
         if self._writes() > before:
             self.put_back += 1
             lv._event(f"reassert: put back ({self.mode})")
             assert self.mode != "human_only", "L5: the ports rule put back in human_only"
             assert self.put_back <= 1, "L5: the ports rule put back twice — a fight"
+        if self._in_probation() and self._flows() & ADMIN:
+            name = self.vm.rsplit("/", 1)[-1]
+            cards = [e for e in escalations.all_escalations() if e["signal_id"].startswith("reassert-probation-")
+                     and e.get("resource_id") == self.vm]
+            assert cards or [r for r in report if r.get("vm") == name], \
+                f"LV9: the admin ports open from the Internet in probation, the reassertion silent " \
+                f"({sorted(self._flows() & ADMIN)}, card moved: {self.card_moved or 'no'}, {self.exposure}, " \
+                f"subnet {self.subnet})"
+            lv._event(f"reassert: open ports said ({self.card_moved or 'the rules'})")
 
     @rule(late=st.booleans())
     def end_pass(self, late):
@@ -466,5 +512,27 @@ def test_the_machine_reaches_two_nsgs(subnet, exposure, placed):
         m.lv5_lv8_the_rule_is_ours_and_closes_only()
         if placed and m.office_named:
             assert (OFFICE, 22) in m._flows() and not m._flows() & ADMIN
+    finally:
+        m.teardown()
+
+
+@pytest.mark.parametrize("how,subnet", [("address", "same"), ("added", "same"), ("subnet", "office_open")])
+def test_the_machine_reaches_a_card_moved_in_probation(how, subnet):
+    """No void, LV9 (LEV4 r2): the VM in probation, its card moves — the internet reaches its administration
+    ports again, and the reassertion says it (the rule on the subnet's NSG for the subnet's case)."""
+    m = ProbationMachine()
+    try:
+        m.build(zone_iso="production", zone_now="production", window="none", injector_known=False,
+                uri_children=False, exposure="wide", mode="non_disruptive", subnet=subnet)
+        m.watch_pass(1)
+        m.restore()
+        m.watch_pass(30)
+        m.watch_pass(30)
+        m.gesture()
+        assert m.lifted and m.lift_kind == "probation" and m._ours() and not m._flows() & ADMIN
+        m.card_moves(how)
+        assert m.card_moved == how and m._flows() & ADMIN
+        m.reassert()
+        assert [e for e in escalations.all_escalations() if e["signal_id"].startswith("reassert-probation-")]
     finally:
         m.teardown()
