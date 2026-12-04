@@ -179,7 +179,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
 	orodruin-dir-cert orodruin-dir-cert-rm \
 	orodruin-known orodruin-identity orodruin-identity-id orodruin-fingerprint watch-key imladris-watch-key queue-keys imladris-queue-keys \
-	imladris-identity-certs imladris-identity-start harness-key harness-sign harness-verify \
+	imladris-identity-certs imladris-identity-start imladris-identity-watch harness-key harness-sign harness-verify \
 	gothmog-preflight gothmog-run \
 	orodruin-campaign-plan orodruin-campaign-run orodruin-run campaign-containment fault-rate \
 	profile-discover profile-detection profile-resilience profile-proven profiles-check \
@@ -344,6 +344,7 @@ help:
 	@echo "  make queue-keys / imladris-queue-keys        Les clés de la console et du bot (ici / Imladris), à épingler chez la watch : EREGION_QUEUE_KEYS (FS1b)"
 	@echo "  make imladris-identity-certs [ROTATE=1]      The keys of identity and of the directory reader, drawn on Imladris; their public parts brought back (IR1ci)"
 	@echo "  make imladris-identity-start                 The identity executor on Imladris, under its profile, on the network without the token point (IR1ci)"
+	@echo "  make imladris-identity-watch                 The watch recreated on Imladris (gesture 5), its reader's key apart from identity's (IR1ck)"
 	@echo "  make harness-key / harness-sign              La clé de l'attestation (une fois) / signer requirements/harness.json (SEC19)"
 	@echo "  make orodruin-stop / orodruin-start          Désalloue / rallume la VM (entre les sessions)"
 	@echo "  make orodruin-start [NO_UPDATE=1]            …et la met à jour : la dernière release, vérifiée, si son image est plus ancienne (OI3)"
@@ -1805,8 +1806,11 @@ IDENTITY_CERT_OUT ?=
 READER_CERT_OUT   ?=
 ROTATE            ?=
 unexport IDENTITY_CERT_OUT READER_CERT_OUT ROTATE
-IDENTITY_SSH = bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)" && \
-	ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no $(HOST_USER)@$(HOST_IP)
+# IR1ck : la réponse de certs lue en octets par identity_certs.py draw (jamais par une variable du shell), ses
+# destinations vérifiées avant le SSH ; imladris-identity-watch recrée la watch (geste 5) après ses contrôles.
+IDENTITY_SSH_ARGV = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no $(HOST_USER)@$(HOST_IP)
+IDENTITY_SSH_CHECK = bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)"
+IDENTITY_SSH = $(IDENTITY_SSH_CHECK) && $(IDENTITY_SSH_ARGV)
 
 imladris-identity-certs: export EREGION_ROTATE = $(value ROTATE)
 imladris-identity-certs: export EREGION_IDENTITY_CERT_OUT = $(value IDENTITY_CERT_OUT)
@@ -1815,14 +1819,17 @@ imladris-identity-certs: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
 	@case "$$EREGION_ROTATE" in ''|1) ;; *) echo "✗ ROTATE=1, or nothing: nothing is sent." >&2; exit 1;; esac
 	@mode=keep; [ "$$EREGION_ROTATE" != 1 ] || mode=rotate; \
-	 answer=$$($(IDENTITY_SSH) "bash -s -- certs $$mode" < infra/glorfindel-host/identity_host.sh) \
-	   || { echo "✗ The keys could not be drawn on Imladris (above): no public part is written." >&2; exit 1; }; \
-	 printf '%s\n' "$$answer" | $(PYTHON) infra/glorfindel-host/identity_certs.py && \
+	 $(IDENTITY_SSH_CHECK) && \
+	 $(PYTHON) infra/glorfindel-host/identity_certs.py draw $$mode -- $(IDENTITY_SSH_ARGV) && \
 	 echo "  Next, window B: these two public parts to infra/dir-tenant (IR1cc), make dir-tenant-plan, read, then make dir-tenant-apply."
 
 imladris-identity-start: imladris-known
 	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
 	@$(IDENTITY_SSH) "bash -s -- start" < infra/glorfindel-host/identity_host.sh
+
+imladris-identity-watch: imladris-known
+	@test -n "$(HOST_IP)" || { echo "✗ No Imladris (make imladris-up first): nothing is sent." >&2; exit 1; }
+	@$(IDENTITY_SSH) "bash -s -- watch" < infra/glorfindel-host/identity_host.sh
 
 # L'empreinte de la clé d'hôte d'Orodruin, lue sur la VM par le plan de contrôle d'Azure (ton az
 # login, Run Command) — jamais par SSH, qu'elle sert à vérifier. Une fois par VM (reconstruite :

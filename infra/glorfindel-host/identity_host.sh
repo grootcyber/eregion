@@ -16,13 +16,20 @@
 #                         public part is applied (make dir-tenant-plan, then make dir-tenant-apply).
 #   start                 the identity executor under its compose profile, on its network without the VM's
 #                         token point (docker-compose.yml, `notoken`). In order: one gesture at a time (a
-#                         lock); a running identity stopped, and seen stopped; the mounts as Compose resolves
+#                         lock); a running identity stopped, and seen stopped (`docker compose ps` failing is
+#                         no sight of it); the two key directories apart; the mounts as Compose resolves
 #                         them (EREGION_RUNS included), under ~ with no link at any level, made as the
 #                         operator; its key a regular file of this user, 0600; the image holding the
-#                         executor; its container created unstarted, the network's subnet read; the VM's token
-#                         point probed from a throwaway container on that network (glorfindel/token_point.py:
-#                         silent, or nothing starts — the host's DOCKER-USER rule is IR1cj's, #1502); then that
-#                         very container started. Any refusal leaves identity stopped.
+#                         executor; its container created unstarted, then read by its id (created, on
+#                         eregion-notoken alone, never restarted by Docker, its three mounts); the network's
+#                         subnet read; the VM's token point probed from a throwaway container on that network
+#                         (glorfindel/token_point.py: silent, or nothing starts — the host's DOCKER-USER rule
+#                         is IR1cj's, #1502); then that very container started by its id, and seen running
+#                         once its entry guard has probed. Any refusal leaves identity stopped.
+#   watch                 the watch recreated with its new environment (gesture 5): the two key directories
+#                         apart, the watch's mounts as Compose resolves them (its reader's directory
+#                         ~/.eregion/dir-reader, read-only; none showing ~/.eregion/identity, through a link or
+#                         not); then `docker compose up -d --no-deps watch`, and its reader's variables read.
 #
 # What it prints on its standard output is read by the workstation: for `certs`, one section per key, a
 # marker line `-----EREGION <name>-----` and that certificate, nothing else. Its messages go to stderr.
@@ -39,6 +46,9 @@ IDENTITY_DIR="$EREGION_HOME/identity"
 READER_DIR="$EREGION_HOME/dir-reader"
 LOCK="$EREGION_HOME/.identity.lock"
 SUBNET=172.30.251.0/24
+NETWORK=eregion-notoken
+# Seconds after identity's start: its entry guard's probe (3 s at most) has spoken, or it has exited.
+SETTLE=6
 
 die() { echo "✗ $*" >&2; exit 1; }
 
@@ -77,6 +87,21 @@ own_dir() {   # checked first by slot_check or below_home: made 0700 when missin
   chmod 700 "$d"
 }
 
+# The two key directories apart (IR1ck): each under ~ with no link at any level, never the same directory
+# (a mount), each key file a single name (no hard link) — the watch mounts the reader's directory, never
+# identity's key; identity mounts its own, never the reader's.
+keys_apart() {
+  local f
+  below_home "$IDENTITY_DIR"
+  below_home "$READER_DIR"
+  if [ -e "$IDENTITY_DIR" ] && [ -e "$READER_DIR" ] && [ "$IDENTITY_DIR" -ef "$READER_DIR" ]; then
+    die "$IDENTITY_DIR and $READER_DIR are one directory (a mount?): nothing done (IR1ck)."
+  fi
+  for f in "$IDENTITY_DIR/identity.pem" "$READER_DIR/reader.pem"; do
+    [ ! -f "$f" ] || [ "$(stat -c %h "$f")" = 1 ] || die "$f has another name (a hard link): nothing done (IR1ck)."
+  done
+}
+
 # A file of key and certificate that openssl reads both ways.
 readable() { openssl x509 -in "$1" -noout 2>/dev/null && openssl pkey -in "$1" -noout 2>/dev/null; }
 
@@ -113,6 +138,11 @@ draw_new() {   # <directory> <common name>
   printf '%s\n' "$tmp"
 }
 
+# A place put back as it was: its old file, or no file at all.
+put_back() {   # <draft directory> <key file>
+  if [ -e "$1/prev.pem" ]; then mv -f "$1/prev.pem" "$2"; else rm -f -- "$2"; fi
+}
+
 certs() {
   local mode=${1:-keep} pem_i="$IDENTITY_DIR/identity.pem" pem_r="$READER_DIR/reader.pem" new_i new_r
   case "$mode" in keep|rotate) ;; *) die "certs: keep or rotate, not another word." ;; esac
@@ -121,6 +151,7 @@ certs() {
   # Both places, before anything changes.
   slot_check "$IDENTITY_DIR" "$pem_i" "$mode"
   slot_check "$READER_DIR" "$pem_r" "$mode"
+  keys_apart
   own_dir "$IDENTITY_DIR"
   own_dir "$READER_DIR"
   if [ "$mode" = keep ] && [ -e "$pem_i" ] && [ -e "$pem_r" ]; then
@@ -133,14 +164,22 @@ certs() {
     if [ "$mode" = rotate ] || [ ! -e "$pem_r" ]; then
       new_r=$(draw_new "$READER_DIR" eregion-dir-reader) || { [ -z "$new_i" ] || rm -rf "$new_i"; exit 1; }
     fi
-    if [ -n "$new_i" ]; then
-      [ ! -e "$pem_i" ] || cp -p "$pem_i" "$new_i/prev.pem"
-      mv -f "$new_i/new.pem" "$pem_i"
+    # identity's place as it was, kept aside (its old file, or none), before its new key takes it.
+    if [ -n "$new_i" ] && [ -e "$pem_i" ] && ! cp -p "$pem_i" "$new_i/prev.pem"; then
+      rm -rf "$new_i" "$new_r"
+      die "identity's key could not be kept aside: nothing changed."
+    fi
+    if [ -n "$new_i" ] && ! mv -f "$new_i/new.pem" "$pem_i"; then
+      rm -rf "$new_i" "$new_r"
+      die "identity's new key could not be placed: nothing changed."
     fi
     if [ -n "$new_r" ] && ! mv -f "$new_r/new.pem" "$pem_r"; then
-      if [ -n "$new_i" ] && [ -e "$new_i/prev.pem" ]; then mv -f "$new_i/prev.pem" "$pem_i"; fi
-      rm -rf "$new_i" "$new_r"
-      die "the reader's new key could not be placed: identity's old key is put back, nothing changed."
+      rm -rf "$new_r"
+      if [ -z "$new_i" ] || put_back "$new_i" "$pem_i"; then
+        rm -rf "$new_i"
+        die "the reader's new key could not be placed: identity's place is put back as it was (its old key, or none), nothing changed."
+      fi
+      die "the reader's new key could not be placed, and identity's place could not be put back: $pem_i holds a key drawn now (its old one, if any, in $new_i/prev.pem). Put it back by hand, or make imladris-identity-certs ROTATE=1 again (IR1ck)."
     fi
     [ -z "$new_i" ] || rm -rf "$new_i"
     [ -z "$new_r" ] || rm -rf "$new_r"
@@ -155,13 +194,13 @@ certs() {
 
 # The mounts of identity as Compose resolves them (its .env, EREGION_RUNS…): exactly its three, the key
 # directory ~/.eregion/identity, two runs directories <root>/identity and <root>/console/identity, none in
-# another; its network notoken alone, its restart "no", no AZURE_* nor ARM_* variable. Prints the two runs
-# directories, one a line.
+# another; none showing the watch's reader directory, through a link or not (IR1ck); its network notoken
+# alone, its restart "no", no AZURE_* nor ARM_* variable. Prints the two runs directories, one a line.
 resolved_runs() {
   local cfg=$1
-  python3 - "$cfg" "$IDENTITY_DIR" "$EREGION_HOME" <<'PY'
+  python3 - "$cfg" "$IDENTITY_DIR" "$EREGION_HOME" "$READER_DIR" <<'PY'
 import json, os, sys
-cfg, key_dir, eregion = sys.argv[1], sys.argv[2], sys.argv[3]
+cfg, key_dir, eregion, reader_dir = sys.argv[1:5]
 def no(why):
     print(f"✗ identity as Compose resolves it: {why}: nothing started (IR1ci).", file=sys.stderr)
     sys.exit(1)
@@ -192,8 +231,45 @@ if str(svc.get("restart", "")) != "no":
     no("Docker would restart it by itself")
 if [k for k in (svc.get("environment") or {}) if k.startswith(("AZURE_", "ARM_"))]:
     no("an AZURE_* or ARM_* variable reaches it")
+reader = os.path.realpath(reader_dir)
+for v in vols.values():
+    src = os.path.realpath(v["source"])
+    if src == reader or src.startswith(reader + "/") or reader.startswith(src.rstrip("/") + "/"):
+        no(f"{v['source']} ({v['target']}) would show the watch's reader directory (IR1ck)")
 print(mine)
 print(console)
+PY
+}
+
+# The container Compose created for identity, read by its id before anything starts it (IR1ck): created, not
+# running; on eregion-notoken alone, as its network mode and as its only network (an override naming another
+# network is refused, never probed elsewhere); never restarted by Docker; its bind mounts exactly its three.
+created_as_checked() {   # <inspect json> <id> <runs dir> <console runs dir>
+  python3 - "$1" "$2" "$NETWORK" "$IDENTITY_DIR" "$3" "$4" <<'PY'
+import json, sys
+path, cid, network, key_dir, mine, console = sys.argv[1:7]
+def no(why):
+    print(f"✗ identity's container, as Docker created it: {why} (IR1ck).", file=sys.stderr)
+    sys.exit(1)
+try:
+    [c] = json.load(open(path, encoding="utf-8"))
+    state, host = c["State"]["Status"], c["HostConfig"]
+    nets = c["NetworkSettings"]["Networks"] or {}
+except (OSError, ValueError, KeyError, TypeError):
+    no("it does not read")
+if not str(c.get("Id", "")).startswith(cid):
+    no("it is not the container listed")
+if state != "created":
+    no(f"it is {state!r}, not created")
+if host.get("NetworkMode") != network or set(nets) != {network}:
+    no(f"its network is not {network} alone")
+if (host.get("RestartPolicy") or {}).get("Name") not in ("no", ""):
+    no("Docker would restart it by itself")
+want = {(mine, "/app/runs/identity", True), (console, "/app/runs/console/identity", False),
+        (key_dir, "/root/.eregion/identity", True)}
+got = {(m.get("Source"), m.get("Destination"), bool(m.get("RW"))) for m in c.get("Mounts") or []}
+if got != want or len(c.get("Mounts") or []) != 3:
+    no("its mounts are not its three")
 PY
 }
 
@@ -201,11 +277,15 @@ start() {
   [ -f "$HOME/.eregion-host-ready" ] || die "Imladris is not ready (~/.eregion-host-ready missing): nothing started."
   cd "$HOME/eregion" || die "~/eregion is missing: nothing started."
   take_lock
-  # A running identity stopped first, and seen stopped: whatever refuses below leaves it so.
+  # A running identity stopped first, and seen stopped — a listing that fails is no sight of it (IR1ck).
+  local listed lrc=0
   docker compose --profile identity stop identity >/dev/null \
     || die "identity could not be stopped: nothing started — see docker compose ps."
-  [ -z "$(docker compose --profile identity ps -q --status running identity)" ] \
-    || die "identity still runs after its stop: nothing started — see docker compose ps."
+  listed=$(docker compose --profile identity ps -q --status running identity) || lrc=$?
+  [ "$lrc" = 0 ] || die "docker compose ps failed after the stop (exit $lrc): identity not seen stopped, nothing started (IR1ck)."
+  [ -z "$listed" ] || die "identity still runs after its stop: nothing started — see docker compose ps."
+  # The two key directories apart: the watch's never identity's (IR1ck).
+  keys_apart
   # Its mounts, as Compose will mount them.
   local cfg runs d
   local -a dirs
@@ -229,25 +309,87 @@ start() {
   docker run --rm --network none --entrypoint python eregion-glorfindel \
     -c 'import importlib.util as u, sys; sys.exit(u.find_spec("glorfindel.identity_executor") is None or u.find_spec("glorfindel.token_point") is None)' \
     || die "the image running on Imladris holds no identity executor (IR1cf, in a release after it): nothing started."
-  # Its container (and its network) created, not started; the network's subnet, the one the host's rule names.
-  docker compose --profile identity up --no-start --no-deps identity
-  [ "$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' eregion-notoken)" = "$SUBNET" ] \
-    || die "the network eregion-notoken is not $SUBNET: the host's rule would not cover it. Nothing started."
+  # Its container (and its network) created, not started; then that container, read by its id, as Docker
+  # made it (IR1ck): the network probed below is the one it runs on.
+  docker compose --profile identity up --no-start --no-deps identity \
+    || drop "Compose could not create identity's container"
+  local cid seen
+  cid=$(docker compose --profile identity ps -a -q identity) || cid=""
+  [[ "$cid" =~ ^[0-9a-f]{12,64}$ ]] || drop "Compose does not list one container for identity"
+  seen=$(mktemp)
+  docker inspect "$cid" > "$seen" || { rm -f "$seen"; drop "Docker does not read identity's container"; }
+  created_as_checked "$seen" "$cid" "${dirs[0]}" "${dirs[1]}" || { rm -f "$seen"; drop "its container is not the one checked"; }
+  rm -f "$seen"
+  # The network's subnet, the one the host's rule names.
+  [ "$(docker network inspect -f '{{range .IPAM.Config}}{{.Subnet}}{{end}}' "$NETWORK")" = "$SUBNET" ] \
+    || drop "the network $NETWORK is not $SUBNET: the host's rule would not cover it"
   # The token point, probed from a throwaway container on that network: 0 silent, 3 reachable, 4 an error.
   local rc=0
-  docker run --rm --network eregion-notoken --entrypoint python eregion-glorfindel -m glorfindel.token_point probe || rc=$?
-  if [ "$rc" != 0 ]; then
-    docker compose --profile identity rm -f -s identity >/dev/null 2>&1 || true
-    [ "$rc" != 3 ] || die "the VM's token point (169.254.169.254) answers from the network eregion-notoken: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant: nothing started."
-    die "the probe of the token point from eregion-notoken gave no verdict of silence (exit $rc): nothing started."
-  fi
-  # That very container, started: its own guard probes again at its entry (glorfindel/token_point.py).
-  docker compose --profile identity start identity
-  echo "  ✓ identity started on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
+  docker run --rm --network "$NETWORK" --entrypoint python eregion-glorfindel -m glorfindel.token_point probe || rc=$?
+  [ "$rc" != 3 ] || drop "the VM's token point (169.254.169.254) answers from the network $NETWORK: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant"
+  [ "$rc" = 0 ] || drop "the probe of the token point from $NETWORK gave no verdict of silence (exit $rc)"
+  # That very container, started by its id: its own guard probes again at its entry (glorfindel/token_point.py);
+  # seen running once that guard has spoken (IR1ck) — a ✓ never said of a container that exited.
+  docker start "$cid" >/dev/null || drop "Docker could not start identity's container"
+  sleep "$SETTLE"
+  [ "$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null)" = running ] \
+    || drop "identity started, then stopped (its entry guard refused, or it failed): docker compose logs identity"
+  echo "  ✓ identity runs on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
+}
+
+# A refusal once identity's container exists: removed, whatever state it reached; then the reason.
+drop() {
+  docker compose --profile identity rm -f -s identity >/dev/null 2>&1 || true
+  die "$1: nothing started."
+}
+
+# The watch's mounts as Compose resolves them (IR1ck): its reader's directory ~/.eregion/dir-reader, read-only,
+# and no bind mount whose real path is identity's key directory, above it or under it.
+watch_apart() {   # <config json>
+  python3 - "$1" "$READER_DIR" "$IDENTITY_DIR" <<'PY'
+import json, os, sys
+cfg, reader, key_dir = sys.argv[1:4]
+def no(why):
+    print(f"✗ the watch as Compose resolves it: {why}: not recreated (IR1ck).", file=sys.stderr)
+    sys.exit(1)
+try:
+    svc = json.load(open(cfg, encoding="utf-8"))["services"]["watch"]
+except (OSError, ValueError, KeyError, TypeError):
+    no("its configuration does not read")
+binds = [v for v in svc.get("volumes") or [] if v.get("type") == "bind"]
+mine = [v for v in binds if v.get("target") == "/root/.eregion/dir-reader"]
+if len(mine) != 1 or mine[0].get("source") != reader or not mine[0].get("read_only"):
+    no("its reader's directory is not ~/.eregion/dir-reader, read-only")
+key = os.path.realpath(key_dir)
+for v in binds:
+    src = os.path.realpath(v.get("source") or "/")
+    if src == key or src.startswith(key + "/") or key.startswith(src.rstrip("/") + "/"):
+        no(f"{v.get('target')} would show identity's key directory")
+PY
+}
+
+watch() {
+  [ -f "$HOME/.eregion-host-ready" ] || die "Imladris is not ready (~/.eregion-host-ready missing): nothing recreated."
+  cd "$HOME/eregion" || die "~/eregion is missing: nothing recreated."
+  take_lock
+  keys_apart
+  own_dir "$READER_DIR"
+  local cfg
+  cfg=$(mktemp)
+  docker compose config --format json watch > "$cfg" \
+    || { rm -f "$cfg"; die "Compose does not render the watch's configuration: nothing recreated."; }
+  watch_apart "$cfg" || { rm -f "$cfg"; exit 1; }
+  rm -f "$cfg"
+  docker compose up -d --no-deps watch || die "the watch could not be recreated: see docker compose ps."
+  # shellcheck disable=SC2016  # expanded in the watch's container, not here
+  docker compose exec -T watch sh -c 'test -n "$EREGION_DIR_READER_CLIENT_ID" && test -n "$EREGION_DIR_TENANT_NEVER_TARGET"' \
+    || die "the watch runs without its reader's client id or the test tenant's never_target list: host.env (gesture 5), make imladris-push, then this again."
+  echo "  ✓ the watch recreated, its reader's directory apart from identity's key; its reader's variables set" >&2
 }
 
 case "${1:-}" in
   certs) certs "${2:-keep}" ;;
   start) start ;;
-  *) die "identity_host.sh: certs [keep|rotate], or start — not another word." ;;
+  watch) watch ;;
+  *) die "identity_host.sh: certs [keep|rotate], start or watch — not another word." ;;
 esac
