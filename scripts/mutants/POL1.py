@@ -20,7 +20,7 @@ MUTANTS = [
      '    d["escalate"] = True\n',
      ''),
     ("M9641", "a gesture's datum missing passes over its guard: the next one judges, or nothing refuses (POL1)", GUARDS,
-     '            return f"{\', \'.join(absent)} missing for the guard « {g.name} »: refused."\n',
+     '            return f"{\', \'.join(absent)} missing for the guard \'{g.name}\': refused."\n',
      '            continue\n'),
     ("M9642", 'an empty or unreadable mode counts as a mode: the guard reads it, nothing held for it (POL1)', GUARDS,
      '    "mode": lambda v: isinstance(v, str) and bool(v),\n',

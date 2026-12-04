@@ -157,7 +157,7 @@ def missing(guard: Guard, cycle: dict) -> list[str]:
 
 
 def _held_for(d: dict, guard: Guard, absent: list[str]) -> None:
-    said = (f"{', '.join(absent)} missing for the guard « {guard.name} »: the decision is held for a human "
+    said = (f"{', '.join(absent)} missing for the guard '{guard.name}': the decision is held for a human "
             "(a missing datum never lets an action go alone).")
     if not d.get("escalate"):
         d["held_by"] = MISSING
@@ -188,7 +188,7 @@ def refusal(path: str, context: dict) -> str | None:
     """The first refusal of a gesture's `path` on `context`, in the table's order, or None."""
     for g in order(path):
         if absent := missing(g, context):
-            return f"{', '.join(absent)} missing for the guard « {g.name} »: refused."
+            return f"{', '.join(absent)} missing for the guard '{g.name}': refused."
         if why := g(*(context[k] for k in g.reads)):
             return why
     return None
