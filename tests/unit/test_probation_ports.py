@@ -612,7 +612,7 @@ def test_a_reset_says_a_suspended_probation_never_ends_by_its_clock(monkeypatch)
     monkeypatch.setattr(cli, "console", Console(width=400))
     res = CliRunner().invoke(cli.cli, ["reset", vm, "--yes"])
     assert "Reset complete" in res.output, res.output
-    assert "suspended" in res.output and "glorfindel probation end web" in res.output, res.output
+    assert "suspended" in res.output and "glorfindel probation end rg-app/web" in res.output, res.output
     probation.confirm(vm)
     assert probation.left_said(vm) == ""
 
