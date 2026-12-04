@@ -143,6 +143,17 @@ def test_the_ranks_refused_are_said_per_subscription(kill_script):
     assert OBJECT_ID not in revoke and "--debug" not in revoke
 
 
+def test_the_ranks_refused_are_labelled_by_the_subscription_listed(kill_script):
+    """KIL3 r1, constat 3: without the contract's subscription, the only one listed is the VM's — its ranks
+    said of the VM's subscription's listing, never of the contract's."""
+    az = FakeAz()
+    vm = VM.replace(CONTRACT, ELSEWHERE)
+    az.assignments[ELSEWHERE] = ["--debug"]
+    failures, _, _ = _kill(kill_script, az, subscription="", vm_id=vm)
+    [revoke] = [f for f in failures if f.startswith("revoke:")]
+    assert "(rank 1 of the VM's subscription's listing)" in revoke and "contract" not in revoke
+
+
 def test_many_ranks_refused_keep_the_line_short():
     said = kill_bounds.refused_ids([("a listing", list(range(1, 1001)))])
     assert said.startswith("1000 role assignment(s) listed by an id that is not one (rank 1, 2, 3, 4, 5, 6, 7, "
@@ -343,9 +354,35 @@ def test_a_step_that_swallows_its_overrun_still_fails_by_it(kill_script, monkeyp
         return plain(args)
     _, cancel, _, _ = kill_script.steps("oid-1", VM, subscription=CONTRACT, channel=CHANNEL, run=az,
                                         credential=CRED, say=lambda line: None, inflight=[], now=NOW)
-    with pytest.raises(kill_bounds.Overrun):
+    with pytest.raises(kill_bounds.Overrun) as raised:
         kill_bounds.budgeted(cancel)()
     assert _cancels(plain) == ["exp-a", "exp-b"]
+    # KIL3 r1, constat 2 (M9678): what the step said of itself kept — which experiments are not cut.
+    said = str(raised.value)
+    assert said.startswith("past its budget of 600 s (STEP_BUDGET_S): stopped, not done whole: chaos "
+                           "experiments not cut, or not proven cut: ")
+    assert "exp-c" in said and len(said) <= 400
+
+
+def test_an_overrun_keeps_a_failed_cause_bounded_and_never_twice(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(kill_bounds, "clock", clock)
+
+    def failed(text):
+        def step():
+            clock.t += kill_bounds.STEP_BUDGET_S + 1
+            try:
+                kill_bounds.left()
+            except kill_bounds.Overrun as e:
+                raise kill_bounds.Failed(text.format(e=e)) from None
+        return kill_bounds.budgeted(step)
+    base = "past its budget of 600 s (STEP_BUDGET_S): stopped, not done whole"
+    with pytest.raises(kill_bounds.Overrun) as raised:
+        failed("windows still open: run-a (" + "x" * 400 + ")")()
+    assert str(raised.value) == f"{base}: windows still open: run-a ({'x' * 273}"
+    with pytest.raises(kill_bounds.Overrun) as raised:
+        failed("{e} — the operator writes the windows")()
+    assert str(raised.value) == base
 
 
 def test_an_az_waits_no_longer_than_its_step_has_left(tmp_path, monkeypatch):
@@ -386,16 +423,77 @@ def test_a_ctrl_c_stops_the_kill_and_says_what_is_not_done(kill_script, monkeypa
                               "remove_permit": None, "disarm": lambda: ran.append("disarm")}
     code, out = _main(kill_script, monkeypatch, capsys, az=az, drill=drill)
     assert code == 130
-    assert ("!! kill INTERRUPTED (^C) during stop: the running az and its group stopped; not done: stop, close, "
-            "disarm — relaunch it: make orodruin-kill (or this same kill.py command)") in out.err.splitlines()
+    # No `az` of the kill's ran (the fake raised it): nothing said stopped (KIL3 r1, constat 5).
+    assert ("!! kill INTERRUPTED (^C) during stop: not done: stop, close, disarm — relaunch it: make "
+            "orodruin-kill (or this same kill.py command)") in out.err.splitlines()
     assert ran == ["disable_start"], "no step after the ^C"
     assert "kill INCOMPLETE" not in out.err and "identity revoked" not in out.out
 
 
 def test_interrupted_says_every_step_present_when_none_started(kill_script):
     said = kill_script.interrupted([], {"revoke": 1, "cancel": 1, "revoke_stratus": None})
-    assert said == ("!! kill INTERRUPTED (^C): the running az and its group stopped; not done: revoke, cancel — "
-                    "relaunch it: make orodruin-kill (or this same kill.py command)")
+    assert said == ("!! kill INTERRUPTED (^C): not done: revoke, cancel — relaunch it: make orodruin-kill (or "
+                    "this same kill.py command)")
+    said = kill_script.interrupted(["revoke"], {"revoke": 1, "cancel": 1}, az_stopped=True)
+    assert said.startswith("!! kill INTERRUPTED (^C) during revoke: the running az and its group stopped; not "
+                           "done: revoke, cancel — ")
+
+
+def test_a_ctrl_c_never_hides_a_step_that_failed_before_it(kill_script, monkeypatch, capsys):
+    """KIL3 r1, constat 1 (M9677): revoke fails, a ^C cuts stop — the revoke's failure is said before the
+    INTERRUPTED line, which names it not done either; exit 130, never « not done: stop, close » alone."""
+    plain = FakeAz()
+
+    def az(args):
+        if args[:3] == ["role", "assignment", "delete"]:
+            raise kill_bounds.AzError(args, 1, f"ERROR: (AuthorizationFailed) The client '{OBJECT_ID}' {SECRET}")
+        if args[:2] == ["vm", "deallocate"]:
+            raise KeyboardInterrupt
+        return plain(args)
+    code, out = _main(kill_script, monkeypatch, capsys, az=az)
+    assert code == 130
+    err = out.err.splitlines()
+    said = "!! revoke: az role assignment delete … exit 1: (AuthorizationFailed)"
+    cut = ("!! kill INTERRUPTED (^C) during stop: not done: stop, close; failed before the ^C, not done either: "
+           "revoke — relaunch it: make orodruin-kill (or this same kill.py command)")
+    assert said in err and cut in err and err.index(said) < err.index(cut)
+    assert SECRET not in out.err + out.out and OBJECT_ID not in out.err + out.out
+
+
+def test_a_ctrl_c_says_what_is_in_flight_first(kill_script, monkeypatch, capsys):
+    """A ^C on the drill's last step: the VM deallocating is said in flight, close's failure (no channel)
+    said, and both named in the INTERRUPTED line."""
+    def disarm():
+        raise KeyboardInterrupt
+    drill = lambda *a, **kw: {"disable_start": None, "remove_permit": None, "disarm": disarm}  # noqa: E731
+    code, out = _main(kill_script, monkeypatch, capsys, az=FakeAz(), drill=drill)
+    assert code == 130
+    assert "  - the VM is deallocating (not awaited)" in out.out.splitlines()
+    assert any(line.startswith("!! close: no exercise channel given") for line in out.err.splitlines())
+    assert ("!! kill INTERRUPTED (^C) during disarm: not done: disarm; failed before the ^C, not done either: "
+            "close — ") in out.err
+
+
+@pytest.mark.skipif(not hasattr(__import__("signal"), "pthread_kill"), reason="sends SIGINT to this thread")
+def test_a_ctrl_c_during_an_az_marks_it_stopped(tmp_path, monkeypatch):
+    """KIL3 r1, constat 5: a real ^C while the kill's `az` waits — the `az` stopped, and the interrupt says
+    so (« the running az and its group stopped » only then)."""
+    import signal
+    if threading.current_thread() is not threading.main_thread():
+        pytest.skip("a signal reaches the main thread only")
+    _fake_az(tmp_path, monkeypatch, "exec sleep 5")
+    previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+    timer = threading.Timer(0.3, signal.pthread_kill, (threading.main_thread().ident, signal.SIGINT))
+    start = time.monotonic()
+    try:
+        timer.start()
+        with pytest.raises(KeyboardInterrupt) as raised:
+            kill_bounds.az(["vm", "deallocate", "--ids", VM, "--no-wait"])
+    finally:
+        timer.cancel()
+        signal.signal(signal.SIGINT, previous)
+    assert time.monotonic() - start < 4
+    assert getattr(raised.value, "az_stopped", False) is True
 
 
 # ── 9. The timeout kills the `az`'s group: a child keeping its pipes dies too (KIL2 M9432) ─
@@ -459,9 +557,9 @@ def test_a_writer_that_blocks_holds_no_az(kill_script, monkeypatch):
 def test_lines_are_written_in_order_and_a_full_queue_drops():
     written = []
     lines = kill_bounds.Lines(write=lambda stream, line: written.append((stream, line)))
-    lines.out("a")
-    lines.err("b")
-    assert lines.close(1) is True and written == [("out", "a"), ("err", "b")]
+    for n in range(20):
+        (lines.out if n % 3 else lines.err)(str(n))
+    assert lines.close(1) is True and written == [("out" if n % 3 else "err", str(n)) for n in range(20)]
     gate = threading.Event()
     full = kill_bounds.Lines(write=lambda stream, line: gate.wait(5), max_queued=2)
     for n in range(5):
@@ -469,6 +567,32 @@ def test_lines_are_written_in_order_and_a_full_queue_drops():
     assert full.dropped >= 2
     gate.set()
     full.close(1)
+
+
+def test_a_full_stdout_never_holds_stderr_and_its_losses_are_said(kill_script, monkeypatch):
+    """KIL3 r1, constat 4 (M9679): a stdout nobody reads — every write blocks, its queue full — never keeps
+    stderr's lines from being written (« !! kill INCOMPLETE »); the lines it dropped are said, counted, on
+    stderr."""
+    gate, err = threading.Event(), []
+
+    def write(stream, line):
+        if stream == "out":
+            gate.wait(10)
+        else:
+            err.append(line)
+    monkeypatch.setattr(kill_bounds, "ORDER_WAIT_S", 0.1)
+    monkeypatch.setattr(kill_bounds, "DRAIN_S", 1)
+    lines = kill_bounds.Lines(write=write, max_queued=2)
+    monkeypatch.setattr(kill_script, "az", FakeAz())
+    monkeypatch.setattr(kill_script.drill_ops, "kill_steps", lambda *a, **kw: {})
+    try:
+        assert kill_script.main(["oid-1", VM, "--subscription", CONTRACT], lines) == 1
+        assert lines.drained is False and lines.dropped > 0
+        assert any(line.startswith("!! kill INCOMPLETE") for line in err)
+        assert err[-1] == (f"!! {lines.dropped} line(s) of the kill dropped, never written (a stream nobody read, "
+                           "its queue full)")
+    finally:
+        gate.set()
 
 
 def test_a_writer_that_raises_holds_nothing():

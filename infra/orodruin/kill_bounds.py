@@ -30,18 +30,20 @@ Each `az` the kill runs through `az()` has a bounded time (AZ_TIMEOUT_S): one th
 stopped — its process group — and raises AzTimeout, naming its step; the kill goes on to the next ones.
 Each step has a budget too (STEP_BUDGET_S, KIL3, ``budgeted``): past it, no further call of the step is
 sent, a running `az` is stopped when the budget ends, and the step fails by Overrun — distinct from an
-`az`'s own time —; the kill goes on to the next ones. The `az` AzureCliCredential runs to read the channel
-has its own timeout, outside this. A ^C stops the running `az` and its group, then the kill itself: the
-remaining steps do not run; the kill says which, and how to relaunch it (KIL3). A listing is read in at
-most MAX_PAGES pages: beyond, it is not read whole. What the kill writes goes through ``Lines``, a thread
-of its own (KIL3): a line whose write raises (stdout closed) or blocks (a full pipe nobody reads) never
-holds the next `az`.
+`az`'s own time —, keeping what a Failed of the step said; the kill goes on to the next ones. The calls that
+check the budget: every `az` of the kill (kill.py's steps, the drill's through this ``az``) and the two
+requests of the close step (``channel_get``, ``channel_put``); the drill's requests of the channel
+(permit, pulse) do not. The `az` AzureCliCredential runs to read the channel has its own timeout, outside
+this. A ^C stops the running `az` and its group, then the kill itself: the remaining steps do not run; the
+kill says what failed before, which steps are not done, and how to relaunch it (KIL3). A listing is read in
+at most MAX_PAGES pages: beyond, it is not read whole. What the kill writes goes through ``Lines``, a
+thread per stream (KIL3): a line whose write raises (stdout closed) or blocks (a full pipe nobody reads)
+never holds the next `az`, nor stderr's lines; a line dropped is counted, said on stderr at the end.
 """
 from __future__ import annotations
 
 import json
 import os
-import queue
 import re
 import signal
 import subprocess
@@ -239,11 +241,16 @@ class Failed(RuntimeError):
 
 
 class Overrun(Failed):
-    """A step past its budget (STEP_BUDGET_S, KIL3): no further call sent — distinct from an `az`'s own time."""
+    """A step past its budget (STEP_BUDGET_S, KIL3): no further call sent — distinct from an `az`'s own time.
+    ``detail``: what the step said of itself when it failed past it (a Failed's bounded text, ``cause``) —
+    which experiments not cut, which windows still open —, cut at 300; never repeated when it is this same
+    overrun said again."""
 
-    def __init__(self, seconds: float):
+    def __init__(self, seconds: float, detail: str = ""):
         self.seconds = seconds
-        super().__init__(f"past its budget of {seconds:g} s (STEP_BUDGET_S): stopped, not done whole")
+        said = f"past its budget of {seconds:g} s (STEP_BUDGET_S): stopped, not done whole"
+        detail = detail[:300]
+        super().__init__(f"{said}: {detail}" if detail and not detail.startswith(said) else said)
 
 
 # The budget of the step running (KIL3): its deadline on ``clock``, its seconds, and whether it was passed.
@@ -273,9 +280,11 @@ def budgeted(step, seconds: float = STEP_BUDGET_S):
         _budget.update(at=clock() + seconds, seconds=seconds, over=False)
         try:
             step()
-        except Exception:
+        except Exception as e:
             if _budget["over"]:
-                raise Overrun(seconds) from None
+                # A Failed caught past the budget keeps its bounded cause (KIL3 r1): what is left not done.
+                detail = cause(e) if isinstance(e, Failed) and not isinstance(e, Overrun) else ""
+                raise Overrun(seconds, detail) from None
             raise
         finally:
             over = _budget["over"]
@@ -312,8 +321,10 @@ def az(args: list[str]) -> str:
             _budget["over"] = True
             raise Overrun(_budget["seconds"]) from None
         raise AzTimeout(args, AZ_TIMEOUT_S) from None
-    except BaseException:       # the operator's ^C: the `az` never left running behind the kill
+    except BaseException as e:  # the operator's ^C: the `az` never left running behind the kill
         _stop(p)
+        if isinstance(e, KeyboardInterrupt):
+            e.az_stopped = True     # KIL3: the kill says « the running az stopped » only when one ran
         raise
     if p.returncode:
         raise AzError(args, p.returncode, err)
@@ -424,8 +435,9 @@ def trace(args: list[str], dry_run: bool, arm: str, page: int = 0) -> str:
 
 # ── What the kill writes, by a thread of its own (KIL3) ──────────────────────────────────────────────
 
-MAX_QUEUED = 2000       # lines waiting to be written: past them, a line is dropped and counted
+MAX_QUEUED = 2000       # lines waiting to be written, per stream: past them, a line is dropped and counted
 DRAIN_S = 5             # at the end, the time the lines waiting are given to be written
+ORDER_WAIT_S = 1        # a line waits this long at most for the other stream's earlier ones (KIL3 r1)
 
 
 def _print(stream: str, line: str) -> None:
@@ -433,46 +445,75 @@ def _print(stream: str, line: str) -> None:
 
 
 class Lines:
-    """What the kill writes (KIL3): a line is queued, then written by a thread of its own — a stdout that
-    raises (closed) or blocks (a full pipe nobody reads) holds that thread, never a step nor its next `az`.
-    Past ``max_queued`` lines waiting, a line is dropped and counted (``dropped``). ``close`` gives the lines
-    waiting ``DRAIN_S`` to be written: past it, ``drained`` stays False, and the kill exits all the same."""
+    """What the kill writes (KIL3): a line is queued, then written by a thread of its stream — a stdout that
+    raises (closed) or blocks (a full pipe nobody reads) holds that thread, never a step nor its next `az`,
+    nor stderr's lines (« !! kill INCOMPLETE », « INTERRUPTED »): one queue and one thread per stream. A line
+    waits for the other stream's earlier lines, so a terminal reads them in order — ORDER_WAIT_S at most,
+    then that stream is held stuck and no longer waited for until it writes again. Past ``max_queued`` lines
+    waiting on a stream, a line is dropped and counted (``dropped``), the count said on stderr at ``close``.
+    ``close`` gives the lines waiting ``DRAIN_S`` to be written: past it, ``drained`` stays False, and the
+    kill exits all the same."""
 
     def __init__(self, write=_print, max_queued: int = MAX_QUEUED):
-        self._queue: queue.Queue = queue.Queue(maxsize=max_queued)
-        self._write = write
+        self._write, self._max = write, max_queued
+        self._cond = threading.Condition()
+        self._queues: dict = {"out": [], "err": []}     # (its rank among every line, the line), oldest first
+        self._stuck = {"out": False, "err": False}
+        self._seq, self._closing = 0, False
         self.dropped = 0
         self.drained = False
-        self._thread = threading.Thread(target=self._run, name="kill-lines", daemon=True)
-        self._thread.start()
+        self._threads = [threading.Thread(target=self._run, args=(s,), name=f"kill-{s}", daemon=True)
+                         for s in self._queues]
+        for t in self._threads:
+            t.start()
 
     def out(self, line) -> None:
-        self._put(("out", str(line)))
+        self._put("out", str(line))
 
     def err(self, line) -> None:
-        self._put(("err", str(line)))
+        self._put("err", str(line))
 
-    def _put(self, item) -> None:
-        try:
-            self._queue.put_nowait(item)
-        except queue.Full:
-            self.dropped += 1
+    def _put(self, stream: str, line: str, bound: bool = True) -> None:
+        with self._cond:
+            if bound and len(self._queues[stream]) >= self._max:
+                self.dropped += 1
+                return
+            self._seq += 1
+            self._queues[stream].append((self._seq, line))
+            self._cond.notify_all()
 
-    def _run(self) -> None:
-        while (item := self._queue.get()) is not None:
+    def _run(self, stream: str) -> None:
+        mine, other = self._queues[stream], "err" if stream == "out" else "out"
+        while True:
+            with self._cond:
+                self._cond.wait_for(lambda: mine or self._closing)
+                if not mine:
+                    return
+                seq = mine[0][0]
+                if not self._cond.wait_for(lambda: self._stuck[other] or not self._queues[other]
+                                           or self._queues[other][0][0] > seq, ORDER_WAIT_S):
+                    self._stuck[other] = True
             try:
-                self._write(*item)
+                self._write(stream, mine[0][1])
             except Exception:
                 pass
+            with self._cond:
+                mine.pop(0)         # removed once written: the other stream waits for it until then
+                self._stuck[stream] = False
+                self._cond.notify_all()
 
     def close(self, timeout: float | None = None) -> bool:
-        """The lines waiting written within ``timeout`` (DRAIN_S): whether they were (``drained``)."""
+        """The count of lines dropped said on stderr, then the lines waiting written within ``timeout``
+        (DRAIN_S): whether they were (``drained``)."""
         timeout = DRAIN_S if timeout is None else timeout
         end = time.monotonic() + timeout
-        try:
-            self._queue.put(None, timeout=timeout)
-        except queue.Full:
-            return False
-        self._thread.join(max(0.0, end - time.monotonic()))
-        self.drained = not self._thread.is_alive()
+        if self.dropped:
+            self._put("err", f"!! {self.dropped} line(s) of the kill dropped, never written (a stream nobody "
+                             "read, its queue full)", bound=False)
+        with self._cond:
+            self._closing = True
+            self._cond.notify_all()
+        for t in self._threads:
+            t.join(max(0.0, end - time.monotonic()))
+        self.drained = not any(t.is_alive() for t in self._threads)
         return self.drained

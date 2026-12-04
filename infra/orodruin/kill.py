@@ -53,9 +53,10 @@ refusal came under 3 s on the bench (19/10, a single measure — not a bound).
 KIL3: each step runs within a budget (kill_bounds.STEP_BUDGET_S): past it, no further call
 of the step is sent, the step fails by its own error (not an `az`'s 120 s) and the kill goes
 on to the next one. A ^C stops the running `az` and its process group, then the kill: it
-says the steps not done and how to relaunch it (exit 130). Each failure is said by its
-bounded cause (kill_bounds.cause), never by a text an answer gave; what the kill writes goes
-through a thread of its own (kill_bounds.Lines): a full pipe holds no `az`.
+says what is in flight and what failed before, then the steps not done and how to relaunch it
+(exit 130). Each failure is said by its bounded cause (kill_bounds.cause), never by a text an
+answer gave; what the kill writes goes through a thread per stream (kill_bounds.Lines): a full
+pipe holds no `az`, nor stderr's lines.
 
     python infra/orodruin/kill.py <principal_id> <vm_id> --subscription <id>
         [--bench-rg rg-celebrimbor] [--channel <url>] [--drill-autostart <id>]
@@ -175,12 +176,14 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
         if not subs:
             raise Failed("no subscription to check (the contract's is unknown): nothing proven")
         found, refused = 0, []
-        for n, sub in enumerate(subs):
+        contract = (subscription or "").strip().strip('"').lower()
+        for sub in subs:
             ids, bad = assignment_ids(listed(sub))      # KIL2 r2: an id validated before `--ids`
             found += len(ids) + len(bad)
-            # KIL3: the ranks said per listing — « rank 1 » of two subscriptions is never one rank.
-            refused.append(("the contract's subscription's listing" if n == 0 else "the VM's subscription's "
-                            "listing", bad))
+            # KIL3: the ranks said per listing — « rank 1 » of two subscriptions is never one rank —, by the
+            # subscription listed: the contract's, or the VM's own (the only one when the contract gives none).
+            refused.append(("the contract's subscription's listing" if sub.lower() == contract else "the VM's "
+                            "subscription's listing", bad))
             if ids:
                 call(["role", "assignment", "delete", "--subscription", sub, "--ids", *ids])
         if any(bad for _, bad in refused):
@@ -373,7 +376,8 @@ def steps(principal_id: str, vm_id: str, *, subscription: str = "",
             inflight.append("the VM is deallocating (not awaited)")
 
     def channel_get(url, **kw):
-        # KIL3: each request of the channel checks its step's budget first (one request: 15 s at most).
+        # KIL3: each request of the close step checks its budget first; its timeout (15 s) bounds each wait of
+        # the request (to connect, between two reads), not the request whole.
         kill_bounds.left()
         if get is not None:
             return get(url, **kw)
@@ -476,14 +480,21 @@ def stratus_revoke_step(oid: str, subscription: str, *, run=az, dry_run: bool = 
     return revoke_stratus
 
 
-def interrupted(started: list[str], present: dict) -> str:
+def interrupted(started: list[str], present: dict, failed: list[str] = (), az_stopped: bool = False) -> str:
     """What a ^C left undone (KIL3), in the kill's own words: the step it cut — the first of ``started``
-    still to finish — and every step present after it, then how to relaunch the kill."""
+    still to finish — and every step present after it; the steps that failed before it (``failed``, the
+    kill's failures « <step>: <cause> »), not done either — by their names in KILL_ORDER, never a cause's
+    text; then how to relaunch the kill. « The running az and its group stopped » only when one ran
+    (``az_stopped``: kill_bounds.az marks the ^C that cut it)."""
     cut = started[-1] if started else None
     todo = [n for n in KILL_ORDER if present.get(n) is not None]
     rest = todo[todo.index(cut):] if cut in todo else todo
-    return (f"!! kill INTERRUPTED (^C){f' during {cut}' if cut else ''}: the running az and its group "
-            f"stopped; not done: {', '.join(rest) or 'nothing'} — relaunch it: {RELAUNCH}")
+    names = {str(f).split(":", 1)[0] for f in failed}
+    before = ", ".join(n for n in KILL_ORDER if n in names)
+    return (f"!! kill INTERRUPTED (^C){f' during {cut}' if cut else ''}: "
+            f"{'the running az and its group stopped; ' if az_stopped else ''}not done: "
+            f"{', '.join(rest) or 'nothing'}{f'; failed before the ^C, not done either: {before}' if before else ''}"
+            f" — relaunch it: {RELAUNCH}")
 
 
 def main(argv: list[str], lines: Lines | None = None) -> int:
@@ -512,6 +523,16 @@ def main(argv: list[str], lines: Lines | None = None) -> int:
         lines.close()
 
 
+def _said_so_far(lines: Lines, inflight: list[str], failures: list[str], subs: list[str]) -> None:
+    """What is still in flight, then each failure by its bounded cause — at the kill's end, or at its ^C."""
+    if inflight:
+        lines.out("still in flight — no step of the kill stops these:")
+        for line in inflight:
+            lines.out(f"  - {line}")
+    for f in failures:
+        lines.err(f"!! {redact(f, subs)}")
+
+
 def _main(args, lines: Lines) -> int:
     subs = subscriptions(args.subscription, args.vm_id)
     inflight: list[str] = []
@@ -526,21 +547,19 @@ def _main(args, lines: Lines) -> int:
                                       dry_run=args.dry_run, cli=_cli_credential, said=said,
                                       say=quiet(lambda line: lines.out(redact(line, subs))))}
     started: list[str] = []
+    failures: list[str] = []        # KIL3: filled as each step fails — a ^C never hides one
     try:
         # KIL3: each step within its budget; a failure said by its bounded cause, never an answer's text.
-        failures = kill(**{name: budgeted(step) for name, step in present.items()},
-                        said=lambda e: _cause(e, subs), started=started)
-    except KeyboardInterrupt:
+        kill(**{name: budgeted(step) for name, step in present.items()},
+             said=lambda e: _cause(e, subs), started=started, failures=failures)
+    except KeyboardInterrupt as e:
         # « ^C stops everything » (KIL3): the running `az` and its group already stopped (kill_bounds.az);
-        # no further step runs — the kill says which, and how to relaunch it.
-        lines.err(interrupted(started, present))
+        # no further step runs. What is in flight and what failed before it said first — a ^C never makes
+        # the kill claim more than it did —, then the steps not done, and how to relaunch it.
+        _said_so_far(lines, inflight, failures, subs)
+        lines.err(interrupted(started, present, failures, az_stopped=getattr(e, "az_stopped", False)))
         return 130
-    if inflight:
-        lines.out("still in flight — no step of the kill stops these:")
-        for line in inflight:
-            lines.out(f"  - {line}")
-    for f in failures:
-        lines.err(f"!! {redact(f, subs)}")
+    _said_so_far(lines, inflight, failures, subs)
     if failures:
         lines.err("!! kill INCOMPLETE — check by hand what failed above (the identity's role "
                   "assignments, the bench's experiments, the channel's windows)")

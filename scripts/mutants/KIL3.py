@@ -11,7 +11,14 @@ App gone a failure; M9614 an `az` error read without its « ERROR: » line — a
 the error's; M9615 the ranks refused said without their listing — « rank 1 » of two subscriptions one rank;
 M9616 kill() without the bounded cause — an exception's text printed (a secret, an object id); M9617 a blob
 of the channel said by its name — a name its writer chose (a GUID, a key) printed; M9618 the drill's lines
-not redacted — the subscription printed. Measured by tests/unit/test_orodruin_kill_steps.py."""
+not redacted — the subscription printed.
+
+After KIL3's review (r1): M9677 a ^C that says only the steps not done — a step that failed before it (the
+revocation refused) never said, the kill claiming more than it did; M9678 a Failed caught past the budget
+said as the overrun alone — which experiments are not cut, which windows still open, lost; M9679 a line of
+stderr that waits for stdout without bound — a full pipe holds « !! kill INCOMPLETE »; M9680 a ^C that
+stops an `az` not marked — « the running az and its group stopped » never said, or said when none ran.
+Measured by tests/unit/test_orodruin_kill_steps.py."""
 KILL = "infra/orodruin/kill.py"
 BOUNDS = "infra/orodruin/kill_bounds.py"
 CORE = "eregion_core/orodruin.py"
@@ -21,8 +28,8 @@ _T = "tests/unit/test_orodruin_kill_steps.py"
 MUTANTS = [
     ("M9609", "orodruin-kill runs its steps without their budget: a step past it never fails by its own error "
      "(KIL3)", KILL,
-     "        failures = kill(**{name: budgeted(step) for name, step in present.items()},\n",
-     "        failures = kill(**{name: step for name, step in present.items()},\n"),
+     "        kill(**{name: budgeted(step) for name, step in present.items()},\n",
+     "        kill(**{name: step for name, step in present.items()},\n"),
     ("M9610", "orodruin-kill's az waits its 120 s whatever its step has left: the step held past its budget "
      "(KIL3)", BOUNDS,
      "    wait = AZ_TIMEOUT_S if rest is None else min(AZ_TIMEOUT_S, rest)\n",
@@ -46,9 +53,9 @@ MUTANTS = [
      "    first = _ERROR_LINE.search(text) or re.compile(\"\").match(text)\n"),
     ("M9615", "orodruin-kill says the ranks refused without their listing: rank 1 of two subscriptions one rank "
      "(KIL3)", KILL,
-     "            refused.append((\"the contract's subscription's listing\" if n == 0 else \"the VM's "
-     "subscription's \"\n",
-     "            refused.append((\"the listing\" if n == 0 else \"the \"\n"),
+     "            refused.append((\"the contract's subscription's listing\" if sub.lower() == contract else "
+     "\"the VM's \"\n",
+     "            refused.append((\"the listing\" if sub.lower() == contract else \"the \"\n"),
     ("M9616", "kill() says a failure by its exception's text: a secret printed (KIL3)", CORE,
      "            failures.append(f\"{name}: {said(e)}\" if said is not None else f\"{name}: "
      "{type(e).__name__}: {e}\")\n",
@@ -60,6 +67,22 @@ MUTANTS = [
     ("M9618", "orodruin-kill prints the drill's lines unredacted: the subscription printed (KIL3)", KILL,
      "                                      say=quiet(lambda line: lines.out(redact(line, subs))))}\n",
      "                                      say=quiet(lambda line: lines.out(line)))}\n"),
+    ("M9677", "orodruin-kill's ^C says only the steps not done: a step that failed before it never said (KIL3)",
+     KILL,
+     "        _said_so_far(lines, inflight, failures, subs)\n",
+     "        pass\n"),
+    ("M9678", "orodruin-kill says a Failed caught past its budget as the overrun alone: what is not done lost "
+     "(KIL3)", BOUNDS,
+     "                detail = cause(e) if isinstance(e, Failed) and not isinstance(e, Overrun) else \"\"\n",
+     "                detail = \"\"\n"),
+    ("M9679", "orodruin-kill's stderr waits for stdout without bound: a full pipe holds « kill INCOMPLETE » "
+     "(KIL3)", BOUNDS,
+     "                                           or self._queues[other][0][0] > seq, ORDER_WAIT_S):\n",
+     "                                           or self._queues[other][0][0] > seq, None):\n"),
+    ("M9680", "orodruin-kill marks no az stopped by a ^C: « the running az stopped » never said true (KIL3)",
+     BOUNDS,
+     "            e.az_stopped = True     # KIL3: the kill says « the running az stopped » only when one ran\n",
+     "            pass\n"),
 ]
 TESTS = {
     "M9609": f"{_T} -k past_its_budget_fails",
@@ -72,4 +95,8 @@ TESTS = {
     "M9616": f"{_T} -k never_prints_an_errors_text",
     "M9617": f"{_T} -k label",
     "M9618": f"{_T} -k drills_lines",
+    "M9677": f"{_T} -k never_hides",
+    "M9678": f"{_T} -k overrun",
+    "M9679": f"{_T} -k full_stdout",
+    "M9680": f"{_T} -k marks_it_stopped",
 }

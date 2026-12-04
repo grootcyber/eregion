@@ -1110,7 +1110,7 @@ def kill(revoke: Callable[[], None], cancel: Callable[[], None], stop: Callable[
          disarm: Callable[[], None] | None = None,
          revoke_stratus: Callable[[], None] | None = None,
          said: Callable[[Exception], str] | None = None,
-         started: list[str] | None = None) -> list[str]:
+         started: list[str] | None = None, failures: list[str] | None = None) -> list[str]:
     """``orodruin-kill``: revoke the identity, cancel the chaos experiments still running,
     stop the VM, close the open exercise windows — in that order. Revoke first, so a
     running injector loses its rights even if the rest drags (a stopped VM keeps its
@@ -1132,8 +1132,10 @@ def kill(revoke: Callable[[], None], cancel: Callable[[], None], stop: Callable[
     ``said`` (KIL3): how a failure is written — kill.py passes its bounded cause (a fixed text, an
     exit code, a type; never what an answer gave); without it, the exception's type and text.
     ``started``: each step's name appended as it starts — a ^C (``KeyboardInterrupt``, never caught
-    here: it stops the kill) leaves in it the step it cut, and so the steps not done (KILL_ORDER)."""
-    failures = []
+    here: it stops the kill) leaves in it the step it cut, and so the steps not done (KILL_ORDER).
+    ``failures``: the list each failure is appended to as it comes, then returned — what failed before a
+    ^C is still there to say (KIL3)."""
+    failures = [] if failures is None else failures
 
     def run(name: str, step: Callable[[], None] | None) -> None:
         if step is None:
