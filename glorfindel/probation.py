@@ -264,11 +264,13 @@ def extend(resource_id: str, more_hours: float, now: datetime | None = None) -> 
 
 
 def due(now: datetime | None = None) -> list[dict]:
-    """The active probations whose ``ends_at`` is past, and those whose end was begun (``ending``)."""
+    """The active probations whose ``ends_at`` is past, and those whose end was begun (``ending``). A VM
+    isolated again since its probation began is suspended (§6.5): never ended by its clock."""
     now = _now(now)
     states, _ = recorded()
     return [s for s in states if s.get("status") == "ending"
-            or (s.get("status") == "active" and (_parse(s.get("ends_at")) or now) <= now)]
+            or (s.get("status") == "active" and (_parse(s.get("ends_at")) or now) <= now
+                and not reisolated(str(s.get("resource_id") or ""), s))]
 
 
 def end(connector, resource_id: str, *, by: str = "watch", now: datetime | None = None) -> dict:

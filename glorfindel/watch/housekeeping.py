@@ -24,9 +24,10 @@ from glorfindel.watch.local_reads import LocalReads
 from glorfindel.watch.log_tasks import LogTasks
 from glorfindel.watch.name_tasks import NameTasks
 from glorfindel.watch.passes import Solo, interval_s
+from glorfindel.watch.probation_tasks import ProbationTasks
 
 
-class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, ConfigTasks):
+class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, ConfigTasks, ProbationTasks):
     """The watch's periodic tasks and the memory they keep between passes. `emit` hands a
     recovery_complete to its VM's queue; `say_channel` says a line of the runs/ channel."""
 
@@ -74,6 +75,7 @@ class Housekeeping(DossierTasks, LocalReads, LogTasks, NameTasks, BreakerTasks, 
         self._init_logs()                    # LOGF1: the logs' freshness, its thread (log_tasks.py)
         self._init_names()                   # SUBN1: the subscriptions' names, their thread (name_tasks.py)
         self._init_breaker()                 # DJA1: the actions held for an incident given back (breaker_tasks.py)
+        self._init_probation()               # LEV4: the probations ended at their term (probation_tasks.py)
 
     # ── TTL and jobs: local, cheap ─────────────────────────────────────────────────────────────
 

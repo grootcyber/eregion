@@ -2550,5 +2550,7 @@ cli.add_command(_status)
 from glorfindel.lift_cli import door as _door, lift_hold_group as _lift_hold  # noqa: E402 — LEV2, LEV3
 cli.add_command(_door)
 cli.add_command(_lift_hold)
+from glorfindel.probation_cli import probation_group as _probation  # noqa: E402 — LEV4: `glorfindel probation`
+cli.add_command(_probation)
 from glorfindel.detection_reliability_cli import reliability as _reliability  # noqa: E402 — DET1: `glorfindel rules reliability`
 rules_cmd.add_command(_reliability)
