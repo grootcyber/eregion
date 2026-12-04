@@ -5638,6 +5638,16 @@ briques:
     issue: 1572
     doc: docs/azure.md
 
+  - id: g-lecteurs-secondaires
+    composant: glorfindel
+    poste: g-garder
+    nom: "Secondary Azure reads report incomplete pages in Chaos Studio, Entra freshness, LEV2 and NIC activity alerts; the drill CLI reports unreadable listings"
+    etat: main
+    release: "0.7"
+    lots: [PGN2c]
+    issue: 1575
+    doc: docs/azure.md
+
   - id: s-capture-sdk-remplace
     composant: socle
     poste: s-prouver

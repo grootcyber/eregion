@@ -117,13 +117,13 @@ def get_pages(url: str, az=bs.az_json) -> dict:
     while url and pages < MEASURE_PAGES:
         if not url.startswith(f"{ARM}/"):
             raise Lev2Error("Next page is outside Azure Resource Manager: refused")
-        body = az(["rest", "--method", "get", "--uri", url]) or {}
+        body = az(["rest", "--method", "get", "--uri", url])
         pages += 1
-        events += list(body.get("value") or [])
         try:                    # the end: no nextLink, null or "" — nothing else (PGN1)
             url = next_link(body)
         except NotALink as e:
             raise Lev2Error(f"{e}: never measured as the end") from None
+        events += list(body.get("value") or [])
     return {"pages": pages, "cut": bool(url), "events": events}
 
 

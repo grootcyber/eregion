@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from eregion_core.next_link import GRAPH_KEY, NotALink, next_link
 from glorfindel.providers.azure.graph import Unreadable
 
 RIGHT = "AuditLog.Read.All"
@@ -91,10 +92,16 @@ def last_event(reader, table: str, cutoff: float, deadline: float | None = None)
         return {"last": None, "error": f"Graph: {type(exc).__name__}"}
     if body is None:                      # a 404 on a collection: not an answer
         return {"last": None, "error": "Graph answered HTTP 404"}
-    items = body.get("value") if isinstance(body, dict) else None
+    try:
+        continuation = next_link(body, GRAPH_KEY)
+    except NotALink as exc:
+        return {"last": None, "error": f"Graph: {exc}"}
+    items = body.get("value")
     if not isinstance(items, list):
         return {"last": None, "error": "Graph's answer unreadable (no list)"}
     if not items:
+        if continuation is not None:
+            return {"last": None, "error": "Graph's answer unreadable (empty page with a continuation)"}
         return {"last": None, "error": None}
     first = items[0]
     at = _epoch(first.get(field)) if isinstance(first, dict) else None

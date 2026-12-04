@@ -3427,7 +3427,7 @@ def test_check_permissions_whose_listing_never_ends_is_read_in_max_pages_then_un
         return url.split("?")[0] + f"?page={page + 1}"
     res = _permissions_on_one_page(monkeypatch, nxt, calls)
     assert not res["ok"] and f"more than {MAX_PAGES} pages" in res["error"]
-    assert len(calls) <= MAX_PAGES + 1         # the VM's group's pages, a group read before it at most
+    assert len(calls) == MAX_PAGES
 
 
 def test_check_permissions_reads_run_command_on_the_vm_itself(monkeypatch):

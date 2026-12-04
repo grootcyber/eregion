@@ -1238,3 +1238,72 @@ def test_gothmog_arms_with_a_stratus_subscription_set_and_no_stratus_proof(bench
     out = (engine().preflight("vm-shutdown") if call == "preflight"
            else engine().run("vm-shutdown", skip_confirm=True))
     assert out.result == ("OK" if call == "preflight" else "PASS"), (out.error, out.report)
+
+
+@pytest.mark.parametrize("end", [False, "https://management.azure.com/executions?$skiptoken=2"])
+def test_execution_listing_reads_its_end(end):
+    from unittest.mock import Mock
+
+    from eregion_core.next_link import NotALink
+
+    execution = {"properties": {"status": "Succeeded"}}
+    http = Mock()
+    http.get.side_effect = [
+        Mock(ok=True, **{"json.return_value": {"value": [], "nextLink": end}}),
+        Mock(ok=True, **{"json.return_value": {"value": [execution]}}),
+    ]
+    client = ChaosStudio(http=http, credential=Mock(), subscription_id=SUB)
+    if end is False:
+        with pytest.raises(NotALink, match="nextLink"):
+            client.executions(EXPERIMENT)
+        assert http.get.call_count == 1
+    else:
+        assert client.executions(EXPERIMENT) == [execution]
+        assert http.get.call_args.args == (end,)
+        assert http.get.call_args.kwargs["params"] is None
+
+
+@pytest.mark.parametrize("failure", ["cycle", "ceiling", "host"])
+def test_execution_listing_bounds_its_gets(failure):
+    from unittest.mock import Mock
+
+    from eregion_core.next_link import MAX_PAGES, NotALink
+    from gothmog.engines.chaos_studio import ARM, CHAOS_API
+
+    http = Mock()
+    client = ChaosStudio(http=http, credential=Cred(), subscription_id=SUB)
+    first = f"{ARM}{client.experiment_id(EXPERIMENT)}/executions?api-version={CHAOS_API}"
+    limit, error = {"cycle": (1, "already read"), "ceiling": (MAX_PAGES, "more than"),
+                    "host": (1, "outside Azure Resource Manager")}[failure]
+
+    def get(*args, **kwargs):
+        count = http.get.call_count
+        assert count <= limit
+        nxt = {"cycle": first, "ceiling": f"{first}&page={count + 1}",
+               "host": "https://management.azure.com.example.test/executions"}[failure]
+        return Resp(200, {"value": [], "nextLink": nxt})
+
+    http.get.side_effect = get
+    with pytest.raises(NotALink, match=error):
+        client.executions(EXPERIMENT)
+    assert http.get.call_count == limit
+
+
+def test_execution_listing_failure_is_logged_and_retried(bench, monkeypatch, capsys):
+    _, world, engine = bench
+    w = world()
+    get = w.get
+    polls = 0
+
+    def first_unreadable(url, **kwargs):
+        nonlocal polls
+        if url.endswith("/executions"):
+            polls += 1
+            if polls == 1:
+                return Resp(200, {"value": [], "nextLink": False})
+        return get(url, **kwargs)
+
+    monkeypatch.setattr(w, "get", first_unreadable)
+    out = engine().run("vm-shutdown", skip_confirm=True)
+    assert "read failed during the fault" in capsys.readouterr().out
+    assert polls > 1 and out.report["metrics"]["execution_status"] == "Success"

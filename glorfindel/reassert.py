@@ -100,7 +100,7 @@ def _who_changed(connector, iso: dict) -> str:   # who wrote its NICs lately, be
             lines += connector.recent_changes(nic) or []
         except Exception:
             pass
-    return (" Latest writes on the NIC (activity log): " + "; ".join(lines) + ".") if lines else ""
+    return (" Writes observed on the NIC (activity log): " + "; ".join(lines) + ".") if lines else ""
 
 
 def _mark_alerted(vm: str, now: str) -> None:

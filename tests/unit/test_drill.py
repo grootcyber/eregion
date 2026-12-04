@@ -330,3 +330,22 @@ def test_a_drill_file_nested_past_the_parsers_depth_is_refused_never_raised(tmp_
     path.write_text("[" * 500 + "]" * 500, encoding="utf-8")
     with pytest.raises(dr.DrillRefused, match="is not YAML"):
         dr.load_file(path, dr.INSTANCE)
+
+
+def test_cli_refuses_an_unreadable_bench_listing(monkeypatch, tmp_path, capsys):
+    from unittest.mock import Mock
+
+    from eregion_core import inscription
+
+    get = Mock(return_value=Mock(ok=True, **{"json.return_value": {"value": [], "nextLink": False}}))
+    enrollment = inscription.TagEnrollment(credential=Mock(), get=get)
+    monkeypatch.setattr(inscription, "TagEnrollment", lambda: enrollment)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", SUB)
+    drill = tmp_path / "ssh.yaml"
+    drill.write_text(yaml.safe_dump(_doc(dr.SHIPPED)))
+    request = tmp_path / "request.json"
+    assert dr.main(["request", str(drill), str(request), "--layer", dr.SHIPPED, "--name", "ssh"]) == 1
+    error = capsys.readouterr().err
+    assert "nextLink that is no address" in error and "nothing is sent" in error
+    assert not request.exists()
+    get.assert_called_once()
