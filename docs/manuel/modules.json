@@ -5740,6 +5740,19 @@
    "doc": "docs/operations.md"
   },
   {
+   "id": "s-identite-imladris-gestes-verifies",
+   "composant": "socle",
+   "poste": "s-heberger",
+   "nom": "The identity executor's gestures on Imladris checked to the end: a failed listing never read as identity stopped; the old container removed, the new one Compose created read by its id (its network alone, no restart, its three mounts) before it starts, and removed if it no longer runs after, its last 50 lines shown first; the watch recreated by its own target, refused a mount that shows identity's key or is neither bind nor tmpfs; no key under two names; the public parts' destinations judged before the SSH, the exact bytes judged, a place put back when the other cannot be; --check aligned on the stricter of the container and itself; mutants M9629-M9638 and M9681-M9688 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1ck"
+   ],
+   "issue": 1507,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "s-cd",
    "composant": "socle",
    "poste": "s-heberger",
