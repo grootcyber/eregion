@@ -229,7 +229,24 @@ def _networks(draw):
         # Db--01 with a NIC on each — taken off one of them only, the perimeter laid on the other was read
         # « at home » by the NIC still behind it. Drawn last, as above.
         "data_shared": draw(st.booleans()),
+        # A customer's allow by service tag (ISO4, R-B01) on the app subnet's NSG and the tier one: `AzureCloud`
+        # holds the attacker's address, `Storage` doesn't (fake_azure.SERVICE_TAGS) — before our denies (105) or
+        # after (1400). A block it precedes, said held, lets the attacker through: I3. Drawn last, as above.
+        "tag_allow": draw(st.one_of(st.none(), st.tuples(st.sampled_from(["AzureCloud", "Storage"]),
+                                                         st.sampled_from(["Inbound", "Outbound"]),
+                                                         st.sampled_from([105, 1400])))),
     }
+
+
+def _with_tag_allow(rules: list | None, tag_allow) -> list | None:
+    """`rules` and the customer's allow by service tag (`_networks`' `tag_allow`), when one is drawn."""
+    if rules is None or tag_allow is None:
+        return rules
+    tag, direction, prio = tag_allow
+    src, dst = (tag, "*") if direction == "Inbound" else ("*", tag)
+    return [*rules, _rule(f"allow-{tag.lower()}", prio, dict(
+        access="Allow", direction=direction, source_address_prefix=src, destination_address_prefix=dst,
+        destination_port_range="*"))]
 
 
 def _configs():
@@ -710,8 +727,10 @@ class IsolationMachine(RuleBasedStateMachine):
     @initialize(net=_networks())
     def build(self, net):
         f = self.fake
-        tier = f.add_nsg("rg-net", "nsg-tier", net["tier_rules"])
-        app = None if net["subnet_nsg"] is None else f.add_nsg("rg-net", "nsg-subnet", net["subnet_nsg"])
+        tag = net.get("tag_allow")
+        tier = f.add_nsg("rg-net", "nsg-tier", _with_tag_allow(net["tier_rules"], tag))
+        app = None if net["subnet_nsg"] is None else f.add_nsg("rg-net", "nsg-subnet",
+                                                               _with_tag_allow(net["subnet_nsg"], tag))
         subnets = {
             _HUB: f.add_subnet("rg-net", "vnet-hub", "app", app),
             _EDGE: f.add_subnet("rg-edge", "vnet-edge", "edge", None if net["edge_nsg"] is None

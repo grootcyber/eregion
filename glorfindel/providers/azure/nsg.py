@@ -36,13 +36,13 @@ def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
         return tags and not addr.is_private
 
 
-def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = True) -> bool:
+def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> bool:
     """Does the rule's `side` ('source' | 'destination') include one of `ips`?
 
     ips=None means "any address" (a subnet-wide block has no destination scope).
-    Application security groups can't be resolved here: assume they may cover
-    (conservative — flag rather than miss a bypass).
-    """
+    Application security groups can't be resolved here: assume they may cover (conservative —
+    flag rather than miss a bypass). `tags`: a service tag may hold a public address, an
+    allow's side (ISO4); a deny's is read strictly, as before."""
     if ips is None:
         return True
     if getattr(rule, f"{side}_application_security_groups", None):
@@ -135,7 +135,7 @@ def _shadowing_rules(
             src, dst = outbound_src, outbound_dst
         else:
             continue
-        if _side_covers(r, "source", src) and _side_covers(r, "destination", dst):
+        if _side_covers(r, "source", src, tags=True) and _side_covers(r, "destination", dst, tags=True):
             found.append({
                 "rule": name, "priority": prio, "direction": _enum_text(getattr(r, "direction", "")),
                 "ports": getattr(r, "destination_port_range", None)
@@ -182,7 +182,7 @@ def _drops_all_of(rule, direction: str, ip: str, ips: list[str] | None) -> bool:
         return False
     if not ips:
         return _side_is_any(rule, own)
-    return all(_side_covers(rule, own, [a], tags=False) for a in ips)    # each address; a tag never (ISO4)
+    return all(_side_covers(rule, own, [a]) for a in ips)          # each address, not one
 
 
 def _every_source_port(rule) -> bool:
@@ -368,7 +368,7 @@ def _deny_applies(rule, ips: list[str] | None) -> bool:
     if _enum_text(getattr(rule, "access", "")) != "deny":
         return False
     side = "destination" if _enum_text(getattr(rule, "direction", "")) == "inbound" else "source"
-    return _side_covers(rule, side, ips or None, tags=False)
+    return _side_covers(rule, side, ips or None)
 
 
 def _nic_owns(rule, hashed: set[str], names: set[str], ips: list[str] | None,

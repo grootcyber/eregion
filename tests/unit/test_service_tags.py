@@ -18,7 +18,9 @@ import pytest
 
 from glorfindel import readiness
 from glorfindel.actions import AzureConnector
-from glorfindel.providers.azure.nsg import _drops_all_of, _prefix_covers, _shadowing_rules, _side_covers
+from glorfindel.providers.azure.nsg import (
+    _deny_applies, _drops_all_of, _prefix_covers, _shadowing_rules, _side_covers,
+)
 
 from .fake_azure import ATTACKER, FakeAzure, open_flows, vm_id
 from .test_invariants import _rule
@@ -78,7 +80,18 @@ def test_a_customer_deny_by_tag_never_counts_as_dropping_the_attacker():
     deny = _rule("deny-cloud", 120, dict(access="Deny", direction="Inbound", source_address_prefix="*",
                                          destination_address_prefix="AzureCloud", destination_port_range="*"))
     assert not _drops_all_of(deny, "inbound", ATTACKER, ["192.52.193.4"])
-    assert not _side_covers(deny, "destination", ["192.52.193.4"], tags=False)
+    assert not _side_covers(deny, "destination", ["192.52.193.4"])
+    assert _side_covers(deny, "destination", ["192.52.193.4"], tags=True)    # an allow's reading: may cover
+
+
+def test_a_deny_named_like_ours_aimed_at_a_tag_is_never_this_nic_s():
+    """A homonym's deny (`_deny_applies`, L24) aimed at a tag: never read as applying to the NIC's addresses, a
+    VNet in a public range too — taken off with the release, it opened another VM's flows."""
+    deny = _rule("glorfindel-isolate-in", 100, dict(access="Deny", direction="Inbound", source_address_prefix="*",
+                                                      destination_address_prefix="AzureCloud",
+                                                      destination_port_range="*"))
+    assert not _deny_applies(deny, ["192.52.193.4"])
+    assert not _deny_applies(deny, ["10.0.0.4"])
 
 
 @pytest.mark.parametrize("direction", ["Inbound", "Outbound"])
