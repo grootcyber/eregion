@@ -3025,6 +3025,19 @@
    "doc": "docs/glorfindel.md"
   },
   {
+   "id": "g-dossier-kql-attente-echec",
+   "composant": "glorfindel",
+   "poste": "g-verifier",
+   "nom": "A query of the record that fails while its window is open waits for the next mark, as a read that found nothing yet does, and is unreadable only from a failure once its window closed; the reason names the service's fault beneath the first line of its refusal, and the author stands beside the fact's code, apart from the reason; the hypothesis of an end in the future refuted through the pinned SDK; mutants M9776-M9779 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "DOS9"
+   ],
+   "issue": 1485,
+   "doc": "docs/glorfindel.md"
+  },
+  {
    "id": "g-dossier-fil-vm",
    "composant": "glorfindel",
    "poste": "g-verifier",
