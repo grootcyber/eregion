@@ -393,6 +393,89 @@ ambigus — les exemples ancrent les cas validés.
 
 ## Autonomie, console, observe-only
 
+### La politique d'autorisation, en un seul endroit (POL1, #1415)
+
+Ce qui retient une action, et dans quel ordre, se lit dans une seule table : `TABLE`, dans
+`glorfindel/guards.py`. Une entrée par garde : son nom, la fonction qu'il appelle, ce qu'il lit (les clés
+du cycle, dans cet ordre), ce qu'il retient, son `held_by` (la carte qu'il fait), les chemins qui le
+lisent. Chaque chemin parcourt la table dans son ordre (`guards.order`) et saute les gardes qui ne sont
+pas les siens ; aucun ordre n'est recopié à la main.
+
+- **Qui la lit** : `agent.decide` (MODEL, la watch et `glorfindel respond`), chaque tirage de
+  confirmation (DRAW, `_confirming_draws`), la réisolation d'une VM en probation (PROBATION,
+  `probation_decision.decision`), la décision du code quand l'appel au modèle est refusé (BUDGET,
+  `model_budget.code_decision`), l'approbation en un clic (APPROVAL, `approval.approval_refusal` : l'appel
+  direct de la console et le rejeu d'une décision approuvée par la file signée) et les gardes du geste
+  d'un humain que la watch rejoue (GESTURE, l'étape 11 de `QueueWatch`).
+- **Une donnée qui manque ne laisse rien passer** : un signal ou une décision qui n'est pas un objet, un
+  mode vide, des trous d'enquête illisibles, une clé absente du cycle — la décision est retenue
+  (`held_by: missing_input`) ou le geste refusé, et le garde qui la lit n'est pas appelé. Un garde ne fait
+  que retenir : il ne lève jamais une retenue posée avant lui.
+- **Hors de la table** : avant, les routes de `decide` qui n'atteignent jamais le modèle (une identité, une
+  probation, le plan de contrôle) et la résolution du mode (`_resolve_mode` : la configuration, `--mode`,
+  la porte, une configuration illisible lue comme `human_only`) ; après, les planchers (B3a, V-11, la
+  carte du plafond), qui proposent et ne retiennent jamais. Côté geste, l'étape 10 (rien à défaire) reste
+  dans `QueueWatch`.
+- **Rien ne change** : le refactor ne déplace aucun comportement (les tests existants passent sans
+  retouche) et le message au modèle reste identique à l'octet (`tests/unit/test_guards.py`, empreinte
+  sha256). Le schéma suit l'ordre du code ; un test compare ses nœuds à la table.
+
+<!-- POL1: the table of the guards -->
+```mermaid
+flowchart TB
+    subgraph DEC["Une décision — decide (MODEL), chaque tirage (DRAW), la probation (PROBATION), le chemin du code (BUDGET)"]
+        direction TB
+        executable["executable · MODEL DRAW PROBATION<br/>action autonome que Glorfindel ne sait pas faire → not_implemented"]
+        confidence["confidence · MODEL DRAW<br/>sous le seuil appris de l'action (CAL1) → confidence"]
+        signal_guardrail["signal_guardrail · MODEL PROBATION<br/>disruptive sur un signal sans indicateur → signal_guardrail"]
+        corroboration["corroboration · MODEL PROBATION<br/>disruptive sur une ligne que la VM écrit, sans preuve (SEC-A3b) → corroboration"]
+        release_precondition["release_precondition · MODEL BUDGET<br/>levée sans restore de Glorfindel, ou rejeu non écarté (LEV3) → release_precondition"]
+        release_by_hand["release_by_hand · BUDGET<br/>la levée du code : toujours à un humain (PRT2)"]
+        ordinary["ordinary · BUDGET<br/>détection ordinaire : une carte, aucune action (PRT2) → model_budget"]
+        corroboration_snapshot["corroboration_snapshot · BUDGET<br/>instantané sans preuve, au-delà d'un par VM et par heure (Q2) → corroboration"]
+        rule_ceiling["rule_ceiling · MODEL PROBATION<br/>ramène à l'instantané ce que la règle ne permet pas (RDW1)"]
+        telemetry["telemetry · MODEL<br/>disruptive alors qu'une requête de l'enquête a échoué (G2, ENQ5d) → telemetry"]
+        enquiry_gaps["enquiry_gaps · MODEL<br/>dit les trous de l'enquête sur la carte (ENQ5b), ne retient rien"]
+        never_block["never_block · MODEL<br/>blocage d'une adresse protégée (SEC2) → never_block"]
+        attribution["attribution · MODEL PROBATION BUDGET<br/>action visant une VM que la détection ne nomme pas (ATT1) → attribution"]
+        mode["mode · MODEL PROBATION BUDGET<br/>human_only, la porte, une config illisible → mode_hold"]
+        probation_card["probation_card · PROBATION<br/>réisolement d'une VM marquée probation_card (LEV4) → probation_card"]
+        agreement["agreement · MODEL<br/>disruptive ou levée que tous les tirages ne choisissent pas (D-1) → agreement"]
+        breaker["breaker · MODEL PROBATION<br/>au-delà du plafond d'actions seules du parc (DJA1) → breaker"]
+        executable --> confidence --> signal_guardrail --> corroboration --> release_precondition
+        release_precondition --> release_by_hand --> ordinary --> corroboration_snapshot --> rule_ceiling
+        rule_ceiling --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
+        mode --> probation_card --> agreement --> breaker
+    end
+    subgraph APP["L'approbation en un clic (APPROVAL) — la console, le rejeu d'une décision approuvée"]
+        direction TB
+        approval_unattributed["approval_unattributed<br/>carte ancrée sur une VM que la détection ne nomme pas"]
+        approval_aim["approval_aim<br/>action visant une VM qu'une carte dit non attribuée (ATT1)"]
+        approval_uncorroborated["approval_uncorroborated<br/>carte à laquelle une source vivante a dit non (SEC-A3b)"]
+        approval_type["approval_type<br/>type de carte qu'on n'approuve pas"]
+        approval_date["approval_date<br/>carte sans date lisible"]
+        approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
+        approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
+        approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+    end
+    subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
+        direction TB
+        gesture_perimeter["gesture_perimeter<br/>VM hors du périmètre de la watch"]
+        gesture_approval["gesture_approval<br/>le geste d'une carte : l'approbation en un clic, datée par la proposition"]
+        gesture_bot["gesture_bot<br/>demande du bot au nom d'un utilisateur que la copie de la watch n'admet pas"]
+        gesture_address["gesture_address<br/>blocage sans adresse, d'une plage ou d'une adresse protégée"]
+        gesture_scope["gesture_scope<br/>blocage d'une portée autre que vm ou subnet"]
+        gesture_vault["gesture_vault<br/>instantané sans coffre de sauvegarde"]
+        gesture_promotion["gesture_promotion<br/>promotion d'un blocage absent de la VM, ou déjà sur le sous-réseau"]
+        gesture_perimeter --> gesture_approval --> gesture_bot --> gesture_address
+        gesture_address --> gesture_scope --> gesture_vault --> gesture_promotion
+    end
+    gesture_approval -.->|"rejoue"| APP
+```
+<!-- /POL1 -->
+
 ### Modes d'autonomie par asset (commit 9154fc6)
 
 La gate destructive est nécessaire mais pas suffisante : le persona sans SOC craint l'action **réversible mais disruptive** (`isolate_vm`) décidée en autonome sur un faux positif. Réponse : 3 modes résolus **par asset** (escalier de confiance).

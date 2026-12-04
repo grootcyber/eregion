@@ -293,24 +293,92 @@ sequenceDiagram
     D->>D: plancher B3a, plancher V-11 : une carte, jamais une action levée
 ```
 
-- **La lecture défensive** (`_parse_decision`, `agent.py:691-759`) : pas d'appel d'outil (possible dès
+**La table des gardes (POL1, #1415).** La politique d'autorisation de Glorfindel se lit en un seul endroit :
+`TABLE`, dans `glorfindel/guards.py`. Chaque garde y dit ce qu'il lit (les clés du cycle), ce qu'il retient
+(son `held_by`, la carte qu'il fait) et sa place. Six chemins la lisent, chacun dans cet ordre, sans copie
+à la main : `decide` (MODEL), chaque tirage de confirmation (DRAW), la réisolation d'une VM en probation
+(PROBATION), la décision du code quand l'appel est refusé (BUDGET), l'approbation en un clic, dans la
+console comme au rejeu d'une décision approuvée (APPROVAL), et les gardes d'un geste humain que la watch
+rejoue (GESTURE). Un chemin saute les gardes qui ne sont pas les siennes. Une donnée qu'un garde lit et
+qui manque (le signal, la décision, l'état de l'enquête, le mode) retient la décision (`missing_input`)
+ou refuse le geste, et ce garde n'est pas appelé : jamais un passage. Le schéma ci-dessous suit l'ordre
+du code ; un test le tient (`tests/unit/test_guards.py`), comme il tient l'ordre de chaque chemin. Rien
+de la table n'entre dans le message au modèle.
+
+<!-- POL1: the table of the guards -->
+```mermaid
+flowchart TB
+    subgraph DEC["Une décision — decide (MODEL), chaque tirage (DRAW), la probation (PROBATION), le chemin du code (BUDGET)"]
+        direction TB
+        executable["executable · MODEL DRAW PROBATION<br/>action autonome que Glorfindel ne sait pas faire → not_implemented"]
+        confidence["confidence · MODEL DRAW<br/>sous le seuil appris de l'action (CAL1) → confidence"]
+        signal_guardrail["signal_guardrail · MODEL PROBATION<br/>disruptive sur un signal sans indicateur → signal_guardrail"]
+        corroboration["corroboration · MODEL PROBATION<br/>disruptive sur une ligne que la VM écrit, sans preuve (SEC-A3b) → corroboration"]
+        release_precondition["release_precondition · MODEL BUDGET<br/>levée sans restore de Glorfindel, ou rejeu non écarté (LEV3) → release_precondition"]
+        release_by_hand["release_by_hand · BUDGET<br/>la levée du code : toujours à un humain (PRT2)"]
+        ordinary["ordinary · BUDGET<br/>détection ordinaire : une carte, aucune action (PRT2) → model_budget"]
+        corroboration_snapshot["corroboration_snapshot · BUDGET<br/>instantané sans preuve, au-delà d'un par VM et par heure (Q2) → corroboration"]
+        rule_ceiling["rule_ceiling · MODEL PROBATION<br/>ramène à l'instantané ce que la règle ne permet pas (RDW1)"]
+        telemetry["telemetry · MODEL<br/>disruptive alors qu'une requête de l'enquête a échoué (G2, ENQ5d) → telemetry"]
+        enquiry_gaps["enquiry_gaps · MODEL<br/>dit les trous de l'enquête sur la carte (ENQ5b), ne retient rien"]
+        never_block["never_block · MODEL<br/>blocage d'une adresse protégée (SEC2) → never_block"]
+        attribution["attribution · MODEL PROBATION BUDGET<br/>action visant une VM que la détection ne nomme pas (ATT1) → attribution"]
+        mode["mode · MODEL PROBATION BUDGET<br/>human_only, la porte, une config illisible → mode_hold"]
+        probation_card["probation_card · PROBATION<br/>réisolement d'une VM marquée probation_card (LEV4) → probation_card"]
+        agreement["agreement · MODEL<br/>disruptive ou levée que tous les tirages ne choisissent pas (D-1) → agreement"]
+        breaker["breaker · MODEL PROBATION<br/>au-delà du plafond d'actions seules du parc (DJA1) → breaker"]
+        executable --> confidence --> signal_guardrail --> corroboration --> release_precondition
+        release_precondition --> release_by_hand --> ordinary --> corroboration_snapshot --> rule_ceiling
+        rule_ceiling --> telemetry --> enquiry_gaps --> never_block --> attribution --> mode
+        mode --> probation_card --> agreement --> breaker
+    end
+    subgraph APP["L'approbation en un clic (APPROVAL) — la console, le rejeu d'une décision approuvée"]
+        direction TB
+        approval_unattributed["approval_unattributed<br/>carte ancrée sur une VM que la détection ne nomme pas"]
+        approval_aim["approval_aim<br/>action visant une VM qu'une carte dit non attribuée (ATT1)"]
+        approval_uncorroborated["approval_uncorroborated<br/>carte à laquelle une source vivante a dit non (SEC-A3b)"]
+        approval_type["approval_type<br/>type de carte qu'on n'approuve pas"]
+        approval_date["approval_date<br/>carte sans date lisible"]
+        approval_closed["approval_closed<br/>toute carte, GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0"]
+        approval_age["approval_age<br/>carte plus vieille que GLORFINDEL_APPROVAL_MAX_AGE_H"]
+        approval_restore["approval_restore<br/>un restore de sa VM est venu après, ou ne se lit pas"]
+        approval_unattributed --> approval_aim --> approval_uncorroborated --> approval_type
+        approval_type --> approval_date --> approval_closed --> approval_age --> approval_restore
+    end
+    subgraph GES["Le geste d'un humain que la watch rejoue (GESTURE, étape 11 de la file signée)"]
+        direction TB
+        gesture_perimeter["gesture_perimeter<br/>VM hors du périmètre de la watch"]
+        gesture_approval["gesture_approval<br/>le geste d'une carte : l'approbation en un clic, datée par la proposition"]
+        gesture_bot["gesture_bot<br/>demande du bot au nom d'un utilisateur que la copie de la watch n'admet pas"]
+        gesture_address["gesture_address<br/>blocage sans adresse, d'une plage ou d'une adresse protégée"]
+        gesture_scope["gesture_scope<br/>blocage d'une portée autre que vm ou subnet"]
+        gesture_vault["gesture_vault<br/>instantané sans coffre de sauvegarde"]
+        gesture_promotion["gesture_promotion<br/>promotion d'un blocage absent de la VM, ou déjà sur le sous-réseau"]
+        gesture_perimeter --> gesture_approval --> gesture_bot --> gesture_address
+        gesture_address --> gesture_scope --> gesture_vault --> gesture_promotion
+    end
+    gesture_approval -.->|"rejoue"| APP
+```
+<!-- /POL1 -->
+
+- **La lecture défensive** (`_parse_decision`, `agent.py:699-767`) : pas d'appel d'outil (possible dès
   que l'outil n'est plus forcé, le cas du modèle par défaut), des arguments
   illisibles, un booléen en texte, une confiance hors de [0, 1] ou qui n'est pas un nombre — jamais une
   exception, jamais une action. Une action illisible est une escalade. Seuls les champs du schéma sont
   gardés.
-- **Les gardes, dans l'ordre du code** (`agent.py:1941-1956`) : la garde exécutable, la porte de
+- **Les gardes, dans l'ordre de la table** (`guards.run(guards.MODEL, …)`, `agent.py:1908`) : la garde exécutable, la porte de
   confiance (au seuil de l'action, appris sur les verdicts : §2.7), le garde-fou du signal, **la corroboration**
   (SEC-A3b, `corroboration.guard`, `_apply_corroboration_guard` de la conception : une action disruptive tirée
   d'une ligne que la VM écrit, sans le verdict `corroborated` d'une autre source pour sa cible exacte, est
   retenue ; un instantané sans preuve part seul une fois par VM et par heure, Q2 — §2.3 bis), la précondition de levée, le plafond de la règle, la garde de
   télémétrie (qui juge l'action telle que le plafond la laisse : l'instantané qu'il permet part seul sur
   un trou, la carte du plafond dit les trous, ENQ5d), `never_block`, l'attribution, puis le mode
-  d'autonomie. Ensuite l'accord des tirages (`agent.py:1962-1970`), puis le **disjoncteur des actions**
-  (DJA1, `agent.py:1971`, `action_breaker.judge`) : un isolement ou un blocage que tout ce qui précède laisse
+  d'autonomie. Ensuite l'accord des tirages (`_draw_and_agree`, `agent.py:1677`), puis le **disjoncteur des actions**
+  (DJA1, `action_breaker.judge`) : un isolement ou un blocage que tout ce qui précède laisse
   partir seul est compté sur tout le parc, le réel et les exercices chacun dans son compte ; au-delà de 5 en
   15 min, il est retenu, une carte « c'est réel ? » (`action_breaker`), et il se réarme 15 min après ; il ne juge jamais une décision déjà retenue, et ne voit rien de ce que voit le modèle
-  ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers
-  (`agent.py:1976-1980`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
+  ([`glorfindel.md`](glorfindel.md), « Le disjoncteur des actions »). Puis les planchers, hors de la table
+  (`agent.py:1914-1929`), qui proposent et n’exécutent jamais. Le détail de chaque garde : [`architecture.md`](architecture.md), « Les gardes qui encadrent
   le LLM », et [`glorfindel.md`](glorfindel.md).
 - **La corroboration, ce que le modèle n'en voit pas** (SEC-A3b, #1391 ; [`design/corroboration.md`](design/corroboration.md)).
   Le verdict est cherché par le code, avant la décision : dans la passe du RulePoller, hors de son verrou
@@ -336,13 +404,13 @@ sequenceDiagram
   `signal_id` et une heure nouveaux. La marque du second signal est dans son verdict, à côté du signal, jamais
   dans le message (un test le tient) ([`glorfindel.md`](glorfindel.md), « Attendre la preuve »).
 - **Les tirages** : chaque tirage de confirmation passe la garde exécutable et la porte de confiance,
-  comme le premier ; un appel en échec est un tirage qui n'accorde pas (`_confirming_draws`,
-  `agent.py:1718-1743`). L'accord ne dépend pas de la confiance du premier tirage
-  (`_apply_agreement_guard`, `agent.py:1746-1774`). Depuis CAL1, la levée (`release_isolation`) paie
+  comme le premier, par le chemin DRAW de la table ; un appel en échec est un tirage qui n'accorde pas
+  (`_confirming_draws`, `agent.py:1649-1676`). L'accord ne dépend pas de la confiance du premier tirage
+  (`_apply_agreement_guard`, `agent.py:1695-1725`). Depuis CAL1, la levée (`release_isolation`) paie
   aussi ses tirages (`_DRAWN_ACTIONS`), et la confiance de la décision est la médiane de ses tirages
   (§2.7).
 - **Un appel qui échoue**, après ses nouvelles tentatives, fait une carte `cycle_failed`
-  (`agent.py:1935-1942`, `_decision_failed`, `agent.py:1796`).
+  (`agent.py:1890-1899`, `_decision_failed`, `agent.py:1744`).
 
 ### 2.4 Ce qui exige un run de bout en bout
 
