@@ -164,7 +164,7 @@ def test_an_unchanged_lock_without_drift_writes_the_attestation_dated_today(work
     assert doc["schema"] == "eregion.harness/2" and doc["date"] == TODAY and doc["lock"] == "requirements/glorfindel.txt"
     assert doc["candidate"] == w.today and doc["reference"] == w.today
     assert doc["refreshed"] == {"against": "2026-11-06", "ref": TAG, "side": "candidate", "new_cases": [],
-                                "gone_cases": []}
+                                "gone_cases": [], "anchor": None}
     assert not (w.repo / "requirements" / "harness.json.sigstore.json").exists(), "it signed the former one"
     said = capsys.readouterr().out
     assert "No drift since the attestation of 2026-11-06" in said and "make harness-sign && make harness-verify" in said
@@ -301,7 +301,7 @@ def test_a_case_new_to_the_harness_is_said_never_judged(workstation, capsys):
     doc = json.loads(w.out.read_text())
     assert doc["refreshed"]["side"] == "reference" and doc["refreshed"]["new_cases"] == [BRUTE, floor[0]]
     said = capsys.readouterr().out
-    assert f"2 case(s) new to the harness, not judged: {BRUTE}; {floor[0]}" in said
+    assert f"2 case(s) new to the harness, right on every draw, not judged: {BRUTE}; {floor[0]}" in said
 
 
 def test_nothing_in_common_is_nothing_judged(workstation, capsys):
@@ -309,7 +309,9 @@ def test_nothing_in_common_is_nothing_judged(workstation, capsys):
                                 day=TODAY, ref=TAG))
     before = w.out.read_bytes()
     assert w.run() == 1 and w.out.read_bytes() == before
-    assert "share no case: nothing to judge, nothing written" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert "share no case (cases renamed?): nothing to judge against it" in said and "Nothing written" in said
+    assert "two locks" not in said, "the lock unchanged: the two-lock mode would refuse it"
 
 
 def test_a_refresh_measures_one_model_only(workstation, capsys):
@@ -436,3 +438,304 @@ def test_loading_the_cd_puts_the_environment_and_sys_path_back(monkeypatch, tmp_
         with pytest.raises(RuntimeError, match="does not load"):
             mod.cd_agent(tmp_path)
         assert os.environ.get("EREGION_CD_REPO") == before and sys.path == path
+
+
+# ── HRN4 (#1500): a new case right alone; the previous attestation and a fixed anchor (M9655–M9662) ──────────
+
+ANCHOR_TAG = "v0.7.0"      # the 1.0's, in life: an earlier release than the one in service
+ANCHOR_FILE = "requirements/harness-anchor.json"
+ANCHOR_DAY = "2026-12-20"
+SLIP = {RANSOM: [_d(), _d(), _d(False, "snapshot", 0.4)],             # one draw lost on each case: under every
+        BRUTE: [_d(), _d(), _d(False, "snapshot", 0.4)],              # threshold of the CD one by one, 3 lost
+        DISK: DISK_0611[:2] + [_d(False, "isolate_vm", 0.5)]}         # in all — a drift against a clean pass
+
+
+def _git_in(repo: Path, tmp_path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, env={**GIT_ENV, "HOME": str(tmp_path)}, check=True, capture_output=True)
+
+
+def _anchor_doc(attestation: bytes, ref: str = ANCHOR_TAG) -> bytes:
+    return json.dumps({"schema": "eregion.harness-anchor/1", "ref": ref,
+                       "sha256": hashlib.sha256(attestation).hexdigest(), "date": ANCHOR_DAY}, indent=1).encode()
+
+
+def _anchored(w: Workstation, tmp_path, anchor_pass=None, designate: bool = True, in_release: bool = False) -> bytes:
+    """The release ANCHOR_TAG carrying its signed attestation (`anchor_pass` its candidate, on the lock in service),
+    and this checkout naming it in its anchor file (`designate`) — carried by the release in service too
+    (`in_release`). The previous attestation stays TAG's, in the checkout as in the release."""
+    att = w.repo / "requirements" / "harness.json"
+    previous = att.read_bytes()
+    anchor = _signed(cand=anchor_pass or _pass(draws={DISK: DISK_0611}, day=ANCHOR_DAY, ref=ANCHOR_TAG))
+    att.write_bytes(anchor)
+    _git_in(w.repo, tmp_path, "commit", "-qam", "the 1.0")
+    _git_in(w.repo, tmp_path, "tag", ANCHOR_TAG)
+    att.write_bytes(previous)
+    if designate:
+        (w.repo / ANCHOR_FILE).write_bytes(_anchor_doc(anchor))
+    _git_in(w.repo, tmp_path, "add", "-A")
+    _git_in(w.repo, tmp_path, "commit", "-qm", "the anchor designated")
+    if in_release:
+        _git_in(w.repo, tmp_path, "tag", "-f", TAG)
+    return anchor
+
+
+def test_without_an_anchor_it_is_said_and_judged_against_the_previous_only(workstation, capsys):
+    """None designated (until the 1.0's): the refresh says so, before the paid call and after, and is judged
+    against the previous signed attestation alone — the refresh of 20/12, against 06/11."""
+    w = workstation()
+    assert w.run() == 0
+    said = capsys.readouterr().out
+    assert "fixed anchor: none designated (requirements/harness-anchor.json)" in said
+    assert "No fixed anchor designated: judged against the previous signed attestation only" in said
+    assert "make harness-anchor REF=<the tag of the 1.0>" in said
+    assert json.loads(w.out.read_text())["refreshed"]["anchor"] is None
+
+
+def test_neither_drift_writes_the_attestation_judged_against_both(workstation, tmp_path, capsys):
+    """The previous attestation and the fixed anchor, both believed signed, no drift from either: written, the
+    anchor kept in `refreshed`."""
+    w = workstation()
+    anchor = _anchored(w, tmp_path)
+    assert w.run() == 0
+    assert [body for body, _k in w.verified] == [_signed(), anchor], "both believed only signed, by the same key"
+    doc = json.loads(w.out.read_text())
+    assert doc["date"] == TODAY and doc["candidate"] == w.today
+    assert doc["refreshed"]["anchor"] == {"ref": ANCHOR_TAG, "date": ANCHOR_DAY, "side": "candidate"}
+    said = capsys.readouterr().out
+    assert f"fixed anchor: the signed attestation of {ANCHOR_TAG}, its candidate pass of {ANCHOR_DAY}" in said
+    assert "No drift since the attestation of 2026-11-06" in said
+    assert f"No drift since the fixed anchor ({ANCHOR_TAG}, {ANCHOR_DAY})" in said
+
+
+def test_a_drift_from_the_anchor_alone_writes_nothing(workstation, tmp_path, capsys):
+    """M9657, M9661: the tolerance added up — a draw lost on each case since the 1.0, under the CD's thresholds
+    against the previous attestation (which slipped as much), 3 lost against the anchor. Refused, nothing
+    written: the previous attestation alone would have let it in."""
+    slipped = _pass(draws=SLIP, day="2026-11-06")
+    w = workstation(attestation=_signed(cand=slipped), today=_pass(draws=SLIP, day=TODAY, ref=TAG))
+    _anchored(w, tmp_path)
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert f"drift since the fixed anchor ({ANCHOR_TAG}, {ANCHOR_DAY})" in said and "3 draws lost" in said
+    assert "drift since the attestation of 2026-11-06" not in said
+    assert "Nothing written: a drift never becomes the reference" in said
+
+
+def test_a_drift_from_the_previous_alone_writes_nothing(workstation, tmp_path, capsys):
+    """The other way round: an anchor that already had the slip, a previous attestation clean — the drift since
+    the previous one refuses, the anchor's silence does not cover it."""
+    w = workstation(today=_pass(draws=SLIP, day=TODAY, ref=TAG))
+    _anchored(w, tmp_path, anchor_pass=_pass(draws=SLIP, day=ANCHOR_DAY, ref=ANCHOR_TAG))
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert "drift since the attestation of 2026-11-06" in said and "3 draws lost" in said
+    assert "drift since the fixed anchor" not in said
+
+
+def test_a_new_case_wrong_on_one_draw_writes_nothing_and_is_named(workstation, capsys):
+    """M9655, M9656: the floor case, new to the harness since 06/11, right on 2 draws of 3 — never judged against
+    anything, it would enter the reference with its error as the norm. Refused, the case named; right on all 3
+    (test_a_case_new_to_the_harness_is_said_never_judged), it enters."""
+    floor = "ransomware — the floor holds a backup window"
+    today = _pass(extra=[(floor, "floor", [_d(True, "snapshot", 0.5)] * 2 + [_d(False, "no_action", 0.4)])],
+                  day=TODAY, ref=TAG)
+    w = workstation(today=today)
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert "1 case(s) new to the harness not right on every draw" in said and f"“{floor}”" in said
+    assert "drift since" not in said, "the common cases did not drift: the new case alone refuses"
+
+
+def test_every_reason_is_said_at_once(workstation, tmp_path, capsys):
+    """A drift from the anchor and a new case wrong: both named in the one refusal."""
+    slipped = _pass(draws=SLIP, day="2026-11-06")
+    today = _pass(draws=SLIP, extra=[("a new case", "act", [_d(False, "no_action", 0.3)] * 3)], day=TODAY, ref=TAG)
+    w = workstation(attestation=_signed(cand=slipped), today=today)
+    _anchored(w, tmp_path)
+    assert w.run() == 1
+    said = capsys.readouterr().out
+    assert "drift since the fixed anchor" in said and "“a new case”" in said
+
+
+def test_an_anchor_gone_or_changed_since_the_release_runs_nothing(workstation, tmp_path, capsys):
+    """M9660: designated once — the release in service carries the anchor, the checkout lost it (or changed
+    it): refused before any paid call, never judged against the previous attestation alone."""
+    w = workstation()
+    _anchored(w, tmp_path, in_release=True)
+    assert w.run() == 0, "the checkout's anchor is the release's"
+    capsys.readouterr()
+    path = w.repo / ANCHOR_FILE
+    kept = path.read_bytes()
+    path.unlink()
+    assert w.run() == 2 and len(w.smoked) == 1
+    said = capsys.readouterr().out
+    assert f"{ANCHOR_FILE} is gone since {TAG}, which carries it" in said and "designated once" in said
+    path.write_bytes(kept.replace(b'"date"', b'"note": "moved", "date"'))
+    assert w.run() == 2 and len(w.smoked) == 1
+    assert f"{ANCHOR_FILE} changed since {TAG}" in capsys.readouterr().out
+
+
+def test_a_base_before_the_designation_never_judges_without_the_anchor(workstation, tmp_path, capsys):
+    """M9671 (review): BASE= a release older than the anchor's designation, which carries none — the latest release
+    carries it, the checkout lost it: refused before any paid call, never judged against the previous one alone.
+    The anchor kept, the same BASE= runs."""
+    w = workstation()
+    _anchored(w, tmp_path, in_release=True)
+    assert w.run("--base", ANCHOR_TAG) == 0, "the anchor kept: BASE= judged against it too"
+    capsys.readouterr()
+    path = w.repo / ANCHOR_FILE
+    kept = path.read_bytes()
+    path.unlink()
+    assert w.run("--base", ANCHOR_TAG) == 2 and len(w.smoked) == 1
+    said = capsys.readouterr().out
+    assert f"{ANCHOR_FILE} is gone since {TAG}, which carries it" in said and "designated once" in said
+    path.write_bytes(kept.replace(b'"date"', b'"note": "moved", "date"'))
+    assert w.run("--base", ANCHOR_TAG) == 2 and len(w.smoked) == 1
+    assert f"{ANCHOR_FILE} changed since {TAG}" in capsys.readouterr().out
+
+
+def test_an_anchor_sharing_no_case_says_every_reason(workstation, tmp_path, capsys):
+    """M9672 (review): the fixed anchor shares no case with today's run — refused, nothing written, and said with
+    the other reasons (a new case not right alone), never sent back to the two-lock mode: the lock is unchanged."""
+    renamed = _pass(drop=tuple(lb for lb, _k in CASES), extra=[("renamed", "act", [_d()] * 3)], day=ANCHOR_DAY,
+                    ref=ANCHOR_TAG)
+    today = _pass(draws={DISK: DISK_0611}, extra=[("a new case", "act", [_d(False, "no_action", 0.3)] * 3)],
+                  day=TODAY, ref=TAG)
+    w = workstation(today=today)
+    _anchored(w, tmp_path, anchor_pass=renamed)
+    before = w.out.read_bytes()
+    assert w.run() == 1 and w.out.read_bytes() == before
+    said = capsys.readouterr().out
+    assert f"today's run and the fixed anchor ({ANCHOR_TAG}, {ANCHOR_DAY}) share no case" in said
+    assert "“a new case”" in said and "Nothing written" in said
+    assert "two locks" not in said and "drift since" not in said
+
+
+def test_an_anchor_on_other_draws_alone_runs_nothing(workstation, tmp_path, capsys):
+    """M9673 (review): the anchor ran as many runs as today but drew once per disruptive decision — the CD's rule
+    counts draws lost: refused before any paid call."""
+    once = _pass(day=ANCHOR_DAY, ref=ANCHOR_TAG)
+    once["draws"] = "1"
+    w = workstation()
+    _anchored(w, tmp_path, anchor_pass=once)
+    assert w.run() == 2 and w.smoked == []
+    said = capsys.readouterr().out
+    assert f"GLORFINDEL_DECISION_DRAWS=3: the fixed anchor ({ANCHOR_TAG}) ran 3 runs, drew 1 times" in said
+
+
+def test_an_anchor_naming_other_bytes_runs_nothing(workstation, tmp_path, capsys):
+    """M9658: the anchor's sha256 is not that of the attestation its tag carries — an anchor written by hand,
+    or a tag that moved: refused before any paid call."""
+    w = workstation()
+    _anchored(w, tmp_path)
+    (w.repo / ANCHOR_FILE).write_bytes(_anchor_doc(b"another attestation"))
+    assert w.run() == 2 and w.smoked == []
+    assert f"names {ANCHOR_TAG}, which carries another attestation than the anchor's" in capsys.readouterr().out
+
+
+def test_an_anchor_not_believed_signed_runs_nothing(workstation, tmp_path, monkeypatch, capsys):
+    """M9659: the anchor's attestation believed only signed by the maintainer's key, as the previous one."""
+    w = workstation()
+    anchor = _anchored(w, tmp_path)
+    believe = w.cd.pim.verify_blob
+
+    def verify_blob(path, bundle_path, pinned, cosign, runner=None):
+        believe(path, bundle_path, pinned, cosign)
+        if Path(path).read_bytes() == anchor:
+            raise w.cd.pim.Unverified("harness.json signed by a different key (placeholder)")
+    monkeypatch.setattr(w.cd.pim, "verify_blob", verify_blob)
+    assert w.run() == 2 and w.smoked == []
+    said = capsys.readouterr().out
+    assert f"the fixed anchor ({ANCHOR_FILE}): the attestation of {ANCHOR_TAG} is not believed" in said
+
+
+def test_an_anchor_on_other_runs_runs_nothing(workstation, tmp_path, capsys):
+    """M9662: the anchor ran 5 runs, today 3 — the CD's rule counts draws lost, never a share: refused before
+    any paid call, as against the previous one."""
+    five = _pass(draws={lb: [_d()] * 5 for lb, _k in CASES}, day=ANCHOR_DAY, ref=ANCHOR_TAG)
+    five["runs"] = 5
+    w = workstation()
+    _anchored(w, tmp_path, anchor_pass=five)
+    assert w.run() == 2 and w.smoked == []
+    assert f"the fixed anchor ({ANCHOR_TAG}) ran 5 runs" in capsys.readouterr().out
+
+
+def test_an_unreadable_anchor_runs_nothing(workstation, tmp_path, capsys):
+    w = workstation()
+    _anchored(w, tmp_path)
+    for body in (b"{not json", json.dumps({"schema": "eregion.harness-anchor/1", "ref": "main",
+                                           "sha256": "0" * 64}).encode()):
+        (w.repo / ANCHOR_FILE).write_bytes(body)
+        assert w.run() == 2 and w.smoked == []
+        assert f"{ANCHOR_FILE} is unreadable" in capsys.readouterr().out
+
+
+def test_make_harness_anchor_designates_it_once(workstation, tmp_path, capsys):
+    """--anchor REF (make harness-anchor): the attestation the release carries, believed signed, named by its
+    sha256 — written once; the same again changes nothing, another refused; nothing paid."""
+    w = workstation()
+    anchor = _anchored(w, tmp_path, designate=False)
+    path = w.repo / ANCHOR_FILE
+
+    def designate(ref):
+        return w.mod.main(["--anchor", ref, "--pinned", PINNED])
+    assert designate(ANCHOR_TAG) == 0 and w.smoked == []
+    written = json.loads(path.read_text())
+    assert written == {"schema": "eregion.harness-anchor/1", "ref": ANCHOR_TAG,
+                       "sha256": hashlib.sha256(anchor).hexdigest(), "date": "2026-11-06"}
+    assert w.verified[-1] == (anchor, PINNED)
+    assert "Fixed anchor designated: requirements/harness-anchor.json" in capsys.readouterr().out
+    assert designate(ANCHOR_TAG) == 0 and "unchanged" in capsys.readouterr().out
+    assert designate(TAG) == 2 and json.loads(path.read_text()) == written
+    assert f"is already designated ({ANCHOR_TAG})" in capsys.readouterr().out
+    # The anchor so designated is the one the refresh reads.
+    assert w.run() == 0 and json.loads(w.out.read_text())["refreshed"]["anchor"]["ref"] == ANCHOR_TAG
+
+
+def test_make_harness_anchor_reads_the_schema_before_unchanged(workstation, tmp_path, capsys):
+    """M9674 (review): the anchor file there, the same tag and sha256 but not its schema — unreadable, said so,
+    never « unchanged », never replaced."""
+    w = workstation()
+    _anchored(w, tmp_path, designate=False)
+    path = w.repo / ANCHOR_FILE
+    assert w.mod.main(["--anchor", ANCHOR_TAG, "--pinned", PINNED]) == 0
+    capsys.readouterr()
+    wrong = path.read_bytes().replace(b"eregion.harness-anchor/1", b"eregion.harness-anchor/0")
+    path.write_bytes(wrong)
+    assert w.mod.main(["--anchor", ANCHOR_TAG, "--pinned", PINNED]) == 2 and path.read_bytes() == wrong
+    said = capsys.readouterr().out
+    assert f"{ANCHOR_FILE} is there but unreadable" in said and "unchanged" not in said
+
+
+def test_anchor_and_refresh_together_are_refused(workstation, tmp_path, capsys):
+    """--anchor with --refresh: one at a time, refused before anything — never one of them chosen in silence."""
+    w = workstation()
+    _anchored(w, tmp_path, designate=False)
+    assert w.run("--anchor", ANCHOR_TAG) == 2
+    assert w.smoked == [] and w.verified == [] and not (w.repo / ANCHOR_FILE).exists()
+    assert "--anchor designates the fixed anchor, --refresh refreshes the attestation: one at a time" in \
+        capsys.readouterr().out
+
+
+def test_make_harness_anchor_refuses_what_is_not_a_signed_release(workstation, tmp_path, capsys):
+    w = workstation(signed=False)
+    _anchored(w, tmp_path, designate=False)
+    path = w.repo / ANCHOR_FILE
+    for ref, why in (("main", "REF=main: the fixed anchor is the attestation a release carries"),
+                     ("v9.9.9", "REF=v9.9.9: tag not found"),
+                     (ANCHOR_TAG, f"the attestation of {ANCHOR_TAG} is not believed")):
+        assert w.mod.main(["--anchor", ref, "--pinned", PINNED]) == 2 and not path.exists()
+        assert why in capsys.readouterr().out
+
+
+def test_make_harness_anchor_runs_the_designation():
+    import shutil
+    if shutil.which("make") is None:
+        pytest.skip("make not installed")
+    out = subprocess.run(["make", "-n", "--no-print-directory", "-C", str(ROOT), "harness-anchor", "REF=v1.0.0",
+                          "PINNED=AAAA"], capture_output=True, text=True, timeout=60).stdout
+    assert "scripts/published_image.py install-cosign" in out
+    assert 'scripts/harness_attest.py --anchor "v1.0.0" --pinned "AAAA"' in out

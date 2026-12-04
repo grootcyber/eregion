@@ -7,17 +7,24 @@ nothing reaches Azure nor Graph. The key is drawn in tmp, encrypted by a test pa
 oracles are written here: never in a code session, never on Imladris, never without a terminal, a name typed
 nor the key's passphrase read without echo; the passphrase never said; the request shown so two requests never
 read alike; its very bytes signed, the approval beside it, opened without a link at any level; identity's
-check passes on what was deposited — and refuses it once the request changed."""
+check passes on what was deposited — and refuses it once the request changed. IR1cl (#1511): the known_hosts
+given to ssh a private copy of the pinned key alone, the ssh of the pinned form alone, the directory the one
+Compose resolves (a fake ``docker``), what is approved framed, an outcome unknown said uncertain."""
 from __future__ import annotations
 
+import base64
 import getpass
 import importlib.util
 import io
 import json
 import os
+import shlex
 import shutil
+import stat
+import struct
 import subprocess
 import sys
+import types
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -43,9 +50,25 @@ from eregion_core import operator_key as ok  # noqa: E402
 from eregion_core import watch_key  # noqa: E402
 
 RID = "0123456789abcdef0123456789abcdef"
-REQUEST = (json.dumps({"v": 1, "kind": "identity_request", "id": RID, "verb": "entra_disable_principal",
-                       "object_id": "11111111-1111-1111-1111-111111111111", "target_name": "app-target"})
-           + "\r\n").encode()
+TARGET = "11111111-1111-1111-1111-111111111111"
+
+
+def _request(**change) -> bytes:
+    """A request of identity's queue (eregion_core/identity_queue.REQUEST_FIELDS), its bytes as the console
+    writes them — the signature a placeholder: the command never checks it, identity does."""
+    doc = {"v": 1, "kind": "identity_request", "id": RID, "service": "console", "by": "operator",
+           "verb": "entra_disable_principal", "tenant": "dir_tenant", "target": TARGET, "card": "card-app-target",
+           "issued_at": "2026-12-04T09:00:00+00:00", "expires_at": "2026-12-04T09:15:00+00:00",
+           "key": "SHA256:" + "k" * 43, "sig": "S" * 88}
+    doc.update(change)
+    return (json.dumps({k: v for k, v in doc.items() if v is not None}) + "\r\n").encode()
+
+
+REQUEST = _request()
+_HEAD = struct.pack(">I", 11) + b"ssh-ed25519" + struct.pack(">I", 32)
+HOST_KEY = base64.b64encode(_HEAD + bytes(range(32))).decode()          # Imladris's, pinned: a test key
+OTHER_KEY = base64.b64encode(_HEAD + bytes(range(1, 33))).decode()      # another, for the same address
+FINGERPRINT = act.fingerprint_of(_HEAD + bytes(range(32)))
 PASS = "correct horse battery staple"
 NOWHERE = Path("/nonexistent-homes")
 HOME = Path("/nonexistent-home")
@@ -63,14 +86,22 @@ def ssh_line(known: Path, *, first: str = "") -> str:
 @pytest.fixture
 def known(tmp_path):
     k = tmp_path / "h0_known_hosts"
-    k.write_text("10.0.0.4 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExampl\n")
+    k.write_text(f"10.0.0.4 ssh-ed25519 {HOST_KEY}\n")
     return k
+
+
+def _compose(source, *more) -> dict:
+    """``docker compose --profile identity config --format json identity``, as Compose prints it."""
+    vols = [{"type": "bind", "source": str(source), "target": "/app/runs/console/identity"}, *more]
+    return {"name": "eregion", "services": {"identity": {"image": "eregion-glorfindel", "volumes": vols}}}
 
 
 @pytest.fixture
 def imladris(tmp_path, monkeypatch, known):
     """A fake `ssh` that logs its argv and runs the remote command with bash in ``imladris/`` (its home), stdin
-    passed through; the console's directory of identity requests there, holding one request."""
+    passed through — or exits FAKE_SSH_RC on a deposit; a fake `docker` that prints ``compose.json`` as
+    Compose's config (absent: Compose fails), and logs its argv and directory; the console's directory of
+    identity requests there, holding one request."""
     bindir, home = tmp_path / "bin", tmp_path / "imladris"
     folder = home / act.REMOTE_DIR
     folder.mkdir(parents=True)
@@ -80,8 +111,18 @@ def imladris(tmp_path, monkeypatch, known):
     (bindir / "ssh").write_text(
         f"#!{sys.executable}\nimport json, os, sys\n"
         f"open({str(log)!r}, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        "if os.environ.get('FAKE_SSH_RC') and sys.argv[-1].split()[-3:-2] == ['deposit']:\n"
+        "    sys.exit(int(os.environ['FAKE_SSH_RC']))\n"
         f"os.chdir({str(home)!r})\nos.execvp('bash', ['bash', '-c', sys.argv[-1]])\n")
     (bindir / "ssh").chmod(0o755)
+    compose = tmp_path / "compose.json"
+    compose.write_text(json.dumps(_compose(folder)))
+    (bindir / "docker").write_text(
+        f"#!{sys.executable}\nimport json, os, sys\n"
+        f"open({str(tmp_path / 'docker.jsonl')!r}, 'a').write(json.dumps([os.getcwd(), *sys.argv[1:]]) + '\\n')\n"
+        f"if not os.path.exists({str(compose)!r}):\n    sys.exit(1)\n"
+        f"sys.stdout.write(open({str(compose)!r}).read())\n")
+    (bindir / "docker").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setattr(sys.modules[__name__], "SSH", ssh_line(known))
 
@@ -110,7 +151,8 @@ def _main(*answers, args=(), env=None, tty=True, key=None, home=None, said=None,
         if not queue:
             raise EOFError
         return queue.pop(0)
-    full = {"PATH": os.environ["PATH"], "IDENTITY_H0_SSH": SSH, "IDENTITY_REQUEST": RID, **(env or {})}
+    full = {"PATH": os.environ["PATH"], "IDENTITY_H0_SSH": SSH, "IDENTITY_H0_FINGERPRINT": FINGERPRINT,
+            "IDENTITY_REQUEST": RID, **(env or {})}
     code = act.main(list(args), full, cwd=where, here=where, ask=ask, say=said.append,
                     ask_secret=lambda _p: secret, tty=tty, directory=key, home=home or HOME, homes=homes)
     return code, said
@@ -124,12 +166,24 @@ def _identity_check(folder, key_dir):
 
 
 def _steps():
-    return act.Steps({"IDENTITY_H0_SSH": SSH})
+    return act.Steps({"IDENTITY_H0_SSH": SSH, "IDENTITY_H0_FINGERPRINT": FINGERPRINT})
+
+
+def _deposit(rid=RID, text="{}", nonce=NONCE):
+    steps = _steps()
+    try:
+        return steps.deposit(rid, text, nonce)
+    finally:
+        steps.close()
+
+
+def _known_of(call: list[str]) -> str:
+    return next(w for w in call if w.startswith("UserKnownHostsFile="))
 
 
 # ── The gesture, whole ────────────────────────────────────────────────────────────────
 
-def test_the_request_s_very_bytes_are_signed_and_the_approval_lies_beside_it(imladris, key_dir):
+def test_the_request_s_very_bytes_are_signed_and_the_approval_lies_beside_it(imladris, key_dir, known):
     folder, calls = imladris
     code, said = _main("app-target", "y", key=key_dir)
     assert code == 0, said
@@ -141,6 +195,8 @@ def test_the_request_s_very_bytes_are_signed_and_the_approval_lies_beside_it(iml
     assert sorted(p.name for p in folder.iterdir()) == [f"{RID}.json", f"{RID}{op.SUFFIX}"]
     assert _identity_check(folder, key_dir).typed == "app-target"
     assert calls() and all(c[:2] == ["-F", "none"] and "BatchMode=yes" in c for c in calls())
+    assert len({_known_of(c) for c in calls()}) == 1 and _known_of(calls()[0]) != f"UserKnownHostsFile={known}"
+    assert not Path(_known_of(calls()[0]).split("=", 1)[1]).exists()           # the private copy removed
     assert "this workstation's clock" in said[-1]
     assert PASS not in "\n".join(said) and not any(PASS in " ".join(c) for c in calls())
 
@@ -148,8 +204,9 @@ def test_the_request_s_very_bytes_are_signed_and_the_approval_lies_beside_it(iml
 def test_the_request_is_shown_as_json_two_requests_never_alike(imladris, key_dir):
     folder, _ = imladris
     long_value = "".join(f"{i:03d}" for i in range(200))           # 600 characters, whole
-    tricky = json.dumps({"id": RID, "note": "x\x1b[2Jy", "esc": "\\u001b", "a_long_field_name_" * 4: long_value,
-                         "target": {"name": "a"}, "target.name": "b", "s": "[]", "l": [], "e": {},
+    tricky = json.dumps({"id": RID, "verb": "entra_disable_principal", "tenant": "dir_tenant", "target": TARGET,
+                         "note": "x\x1b[2Jy", "esc": "\\u001b", "a_long_field_name_" * 4: long_value,
+                         "card": {"name": "a"}, "card.name": "b", "s": "[]", "l": [], "e": {},
                          "name": "\u0430pp-target", "sig": "S" * 88}, ensure_ascii=False).encode()
     (folder / f"{RID}.json").write_bytes(tricky)
     code, said = _main("app-target", "n", key=key_dir)
@@ -157,7 +214,7 @@ def test_the_request_is_shown_as_json_two_requests_never_alike(imladris, key_dir
     assert code == 1 and "\x1b" not in text and "\u0430" not in text
     assert '"note": "x\\u001b[2Jy"' in text and '"esc": "\\\\u001b"' in text        # the escape and its text apart
     assert f'"{"a_long_field_name_" * 4}": "{long_value}"' in text                 # a name and a value whole
-    assert '"target.name": "b"' in text and '"name": "a"' in text                 # a dotted key, a nested field
+    assert '"card.name": "b"' in text and '"name": "a"' in text                   # a dotted key, a nested field
     assert '"s": "[]"' in text and '"l": []' in text and '"e": {}' in text        # a string, an array, {}
     assert '"name": "\\u0430pp-target"' in text and any("out of ASCII" in s for s in said)   # a look-alike seen
     assert '"sig"' not in text and op.digest(tricky) in text
@@ -167,7 +224,7 @@ def test_the_request_is_shown_as_json_two_requests_never_alike(imladris, key_dir
 def test_a_request_changed_after_the_gesture_is_refused_by_identity(imladris, key_dir):
     folder, _ = imladris
     assert _main("app-target", "y", key=key_dir)[0] == 0
-    (folder / f"{RID}.json").write_bytes(REQUEST.replace(b"app-target", b"app-other"))
+    (folder / f"{RID}.json").write_bytes(REQUEST.replace(TARGET.encode(), b"22222222-2222-2222-2222-222222222222"))
     with pytest.raises(op.Refused) as e:
         _identity_check(folder, key_dir)
     assert e.value.code == "other_request"
@@ -210,7 +267,8 @@ def test_the_secret_is_never_read_in_clear_when_echo_cannot_be_turned_off(monkey
 
 def test_the_passphrase_is_asked_after_the_name_never_before_the_request_is_shown(imladris, key_dir):
     asked: list[str] = []
-    code = act.main([], {"IDENTITY_H0_SSH": SSH, "IDENTITY_REQUEST": RID}, cwd=Path("/"), here=Path("/"),
+    code = act.main([], {"IDENTITY_H0_SSH": SSH, "IDENTITY_H0_FINGERPRINT": FINGERPRINT, "IDENTITY_REQUEST": RID},
+                    cwd=Path("/"), here=Path("/"),
                     ask=lambda q: asked.append(q) or ("app-target" if "name" in q else "y"), say=asked.append,
                     ask_secret=lambda q: asked.append(f"SECRET {q}") or PASS, tty=True, directory=key_dir,
                     home=HOME, homes=NOWHERE)
@@ -300,7 +358,7 @@ def test_a_directory_on_the_way_that_is_a_link_is_never_followed(imladris, key_d
     code, said = _main("app-target", "y", key=key_dir)
     assert code == 1 and "is a link or not a directory" in said[-1]
     with pytest.raises(RuntimeError, match="is a link or not a directory"):
-        _steps().deposit(RID, "{}", NONCE)
+        _deposit()
     assert not list(real.rglob(f"*{op.SUFFIX}")) and not list(real.rglob(f".{RID}.operator.*"))
 
 
@@ -308,6 +366,8 @@ def test_a_directory_on_the_way_that_is_a_link_is_never_followed(imladris, key_d
     b"not json", json.dumps({"id": "f" * 32}).encode(),
     f'{{"id": "{RID}", "verb": "entra_enable_principal", "verb": "entra_disable_principal"}}'.encode(),
     f'{{"id": "{RID}", "n": NaN}}'.encode(), f'{{"id": "{RID}", "n": 1e400}}'.encode(),
+    _request(n=1).replace(b'"n": 1', b'"n": 1e-4000'), _request(n=1).replace(b'"n": 1', b'"n": 9007199254740993.0'),
+    _request(n=2 ** 53),
 ])
 def test_what_is_not_strictly_that_request_is_never_signed(imladris, key_dir, content):
     folder, _ = imladris
@@ -367,7 +427,7 @@ def test_the_deposit_never_writes_over_a_file_already_at_its_aside_name(imladris
     elsewhere.write_text("keep")
     aside.symlink_to(elsewhere)                                 # exclusive: never through it
     with pytest.raises(RuntimeError, match="could not be written"):
-        _steps().deposit(RID, "{}", NONCE)
+        _deposit()
     assert elsewhere.read_text() == "keep" and not (folder / f"{RID}{op.SUFFIX}").exists()
 
 
@@ -375,7 +435,7 @@ def test_the_deposit_never_lands_inside_a_directory_of_the_approval_s_name_and_l
     folder, _ = imladris
     (folder / f"{RID}{op.SUFFIX}").mkdir()
     with pytest.raises(RuntimeError, match="could not be written"):
-        _steps().deposit(RID, "{}", NONCE)
+        _deposit()
     assert list((folder / f"{RID}{op.SUFFIX}").iterdir()) == []
     assert not (folder / f".{RID}.operator.{NONCE}").exists()               # the aside file removed
 
@@ -385,7 +445,7 @@ def test_the_deposit_replaces_a_link_at_the_approval_s_name_never_writes_through
     elsewhere = tmp_path / "elsewhere"
     elsewhere.write_text("keep")
     (folder / f"{RID}{op.SUFFIX}").symlink_to(elsewhere)
-    _steps().deposit(RID, '{"x":1}', NONCE)
+    _deposit(text='{"x":1}')
     assert elsewhere.read_text() == "keep"
     assert not (folder / f"{RID}{op.SUFFIX}").is_symlink() and (folder / f"{RID}{op.SUFFIX}").read_text() == '{"x":1}'
 
@@ -487,6 +547,7 @@ def test_the_internal_target_checks_imladris_s_host_key_and_its_options_before_t
         '@bash infra/glorfindel-host/ssh_opts.sh check "$(HOST_IP)" "$(HOST_USER)" "$(HOST_SSH_OPTS)"',
         "@$(PYTHON) scripts/identity_act.py"]
     assert "identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)" in text
+    assert "identity-act-go: export IDENTITY_H0_FINGERPRINT = $(HOST_SSH_FINGERPRINT)" in text
     ssh = text.split("\nIDENTITY_ACT_SSH = ", 1)[1].split("\nidentity-act-go:", 1)[0].replace("\\\n\t", "")
     for option in ("ssh -F none $(HOST_SSH_OPTS)", "GlobalKnownHostsFile=/dev/null", "UpdateHostKeys=no",
                    "ControlMaster=no", "ControlPath=none", "$(HOST_USER)@$(HOST_IP)"):
@@ -502,3 +563,295 @@ def test_no_passphrase_reaches_the_script_but_its_terminal():
     assert "--passphrase" not in source and "PASSPHRASE" not in source.replace("PASSPHRASE_MIN", "")
     assert "getpass.getpass" in source
     assert "PASSPHRASE" not in (ROOT / "Makefile").read_text(encoding="utf-8")
+
+
+# ── IR1cl (#1511) ─────────────────────────────────────────────────────────────────────
+# Point 1: what is approved, framed; a look-alike warned whatever its bytes.
+
+def test_what_is_approved_is_framed_verb_tenant_and_the_principal_s_object_id(imladris, key_dir):
+    code, said = _main("app-target", "n", key=key_dir)
+    text = "\n".join(said)
+    assert code == 1 and "│ verb       entra_disable_principal" in text and "│ tenant     dir_tenant" in text
+    assert f"│ principal  {TARGET}" in text
+    assert text.index("What you approve") < text.index('"verb": "entra_disable_principal"')
+
+
+@pytest.mark.parametrize("change", [dict(verb=None), dict(verb="isolate_vm"), dict(tenant=None), dict(tenant=7),
+                                   dict(target="app-target"), dict(target={"id": TARGET}), dict(target=None)])
+def test_a_request_that_names_no_verb_tenant_and_principal_is_never_signed(imladris, key_dir, change):
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(**change))
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "does not name a verb of identity" in said[-1]
+    assert not any(s.startswith("Type the") for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+@pytest.mark.parametrize("tenant", ["dir_tеnant",                                  # a Cyrillic е
+                                    "dir_tenant" + " " * 200 + "│ principal  " + TARGET,  # a false line on a narrow terminal
+                                    "a" * 65])                                          # longer than identity reads
+def test_a_tenant_the_executor_refuses_is_never_framed(imladris, key_dir, tenant):
+    """IR1cl r1: the frame judges the tenant as identity does (eregion_core/identity_queue._TENANT), before any
+    frame — a look-alike, blanks, a length it refuses are never shown as what is approved."""
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(tenant=tenant))
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "does not name a verb of identity" in said[-1]
+    assert not any("What you approve" in s for s in said) and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+def test_an_object_id_in_capitals_is_framed_as_the_executor_takes_it(imladris, key_dir):
+    """IR1cl r1: identity takes an object id in capitals (identity_queue._GUID): the frame does too, or the
+    gesture would be impossible."""
+    folder, _ = imladris
+    upper = "ABCDEF01-2345-6789-ABCD-EF0123456789"
+    (folder / f"{RID}.json").write_bytes(_request(target=upper))
+    code, said = _main("app-target", "n", key=key_dir)
+    assert code == 1 and f"  │ principal  {upper}   (its object id: it never changes — compare it with the card's)" in said
+
+
+def test_a_look_alike_written_in_ascii_bytes_is_still_warned(imladris, key_dir):
+    folder, _ = imladris
+    data = _request(card="\u0430pp-target")                    # json.dumps: \u0430, every byte ASCII
+    assert data.isascii()
+    (folder / f"{RID}.json").write_bytes(data)
+    code, said = _main("app-target", "n", key=key_dir)
+    assert code == 1 and any("out of ASCII" in s and s.startswith("⚠") for s in said)
+    assert act.out_of_ascii({"k": [{"\u0430": "a"}]}) and not act.out_of_ascii({"k": ["a", 1, None]})
+
+
+# Point 2: the known_hosts given to ssh holds the pinned key alone; the ssh, the pinned form alone.
+
+def test_the_known_hosts_given_to_ssh_holds_the_pinned_key_alone(imladris, known):
+    known.write_text(f"10.0.0.4 ssh-ed25519 {OTHER_KEY}\n# a comment\n10.0.0.4 ssh-ed25519 {HOST_KEY}\n")
+    steps = _steps()
+    argv = steps._base()
+    copy = Path(_known_of(argv).split("=", 1)[1])
+    assert copy.read_text() == f"10.0.0.4 ssh-ed25519 {HOST_KEY}\n" and copy != known
+    assert stat.S_IMODE(copy.stat().st_mode) == 0o600 and stat.S_IMODE(copy.parent.stat().st_mode) == 0o700
+    assert argv == ["ssh", "-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={copy}",
+                    "-o", "HostKeyAlgorithms=ssh-ed25519", "-o", "GlobalKnownHostsFile=/dev/null",
+                    "-o", "UpdateHostKeys=no", "-o", "ControlMaster=no", "-o", "ControlPath=none",
+                    "glorfindel@10.0.0.4"]
+    steps.close()
+    assert not copy.parent.exists()
+
+
+@pytest.mark.parametrize("name", ["a b", "a%h", "a$HOME", "a\tb"])
+def test_a_temporary_directory_ssh_would_read_otherwise_is_refused_before_ssh(imladris, key_dir, tmp_path,
+                                                                               monkeypatch, name):
+    """IR1cl r1: the copy's path goes whole into UserKnownHostsFile= — a blank there names a second file, a % or
+    a $ is expanded by ssh: refused before any ssh, the directory removed."""
+    folder, calls = imladris
+    odd = tmp_path / name
+    odd.mkdir()
+    monkeypatch.setattr(act.tempfile, "tempdir", str(odd))
+    with pytest.raises(RuntimeError, match="not a plain absolute path"):
+        _steps()._base()
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "set TMPDIR to a plain path" in said[-1]
+    assert calls() == [] and list(odd.iterdir()) == [] and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+@pytest.mark.parametrize("content,fingerprint,why", [
+    (f"10.0.0.4 ssh-ed25519 {OTHER_KEY}\n", FINGERPRINT, "no Ed25519 key of HOST_SSH_FINGERPRINT"),
+    (f"10.0.0.4 ssh-rsa {HOST_KEY}\n", FINGERPRINT, "no Ed25519 key of HOST_SSH_FINGERPRINT"),
+    (f"@revoked 10.0.0.4 ssh-ed25519 {HOST_KEY}\n", FINGERPRINT, "no Ed25519 key of HOST_SSH_FINGERPRINT"),
+    (f"10.0.0.4 ssh-ed25519 {HOST_KEY}\n", "", "HOST_SSH_FINGERPRINT is required"),
+    (f"10.0.0.4 ssh-ed25519 {HOST_KEY}\n", "SHA256:short", "HOST_SSH_FINGERPRINT is required"),
+])
+def test_without_the_pinned_key_in_the_dedicated_file_nothing_is_sent(imladris, key_dir, known, content,
+                                                                      fingerprint, why):
+    _, calls = imladris
+    known.write_text(content)
+    code, said = _main("app-target", "y", key=key_dir, env={"IDENTITY_H0_FINGERPRINT": fingerprint})
+    assert code == 1 and why in said[-1] and calls() == []
+
+
+def test_the_dedicated_file_changed_between_the_read_and_the_deposit_changes_nothing(imladris, known):
+    folder, calls = imladris
+    steps = _steps()
+    try:
+        assert steps.read(RID) == REQUEST
+        known.write_text(f"10.0.0.4 ssh-ed25519 {OTHER_KEY}\n")            # a key changed under the gesture
+        steps.deposit(RID, '{"x":1}', NONCE)
+        copy = Path(_known_of(calls()[1]).split("=", 1)[1])
+        assert _known_of(calls()[0]) == _known_of(calls()[1]) and HOST_KEY in copy.read_text()
+    finally:
+        steps.close()
+    assert (folder / f"{RID}{op.SUFFIX}").read_text() == '{"x":1}'
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s.replace(" glorfindel@", " -J jump@10.0.0.9 glorfindel@"),
+    lambda s: s.replace(" glorfindel@", " -o ProxyCommand=true glorfindel@"),
+    lambda s: s.replace(" glorfindel@", " -o KnownHostsCommand=/bin/true glorfindel@"),
+    lambda s: s.replace(" glorfindel@", " -o HostKeyAlgorithms=ssh-ed25519 glorfindel@"),
+    lambda s: s.replace("HostKeyAlgorithms=ssh-ed25519", "HostKeyAlgorithms=ssh-rsa"),
+    lambda s: s.replace(" glorfindel@", " -v glorfindel@"),
+    lambda s: s.replace(" glorfindel@", " -i -oProxyCommand=true glorfindel@"),
+    lambda s: s.replace("glorfindel@10.0.0.4", "glorfindel@imladris.example"),
+    lambda s: s.replace("glorfindel@10.0.0.4", "-oProxyCommand=true@10.0.0.4"),
+])
+def test_the_ssh_holds_nothing_but_the_pinned_form(known, change):
+    assert "not the pinned form" in act.ssh_refusal(shlex.split(change(ssh_line(known))))
+
+
+def test_the_maintainer_s_key_is_kept_in_the_built_ssh(imladris, known):
+    line = ssh_line(known).replace(" -o GlobalKnownHostsFile", " -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes "
+                                                               "-o GlobalKnownHostsFile")
+    steps = act.Steps({"IDENTITY_H0_SSH": line, "IDENTITY_H0_FINGERPRINT": FINGERPRINT})
+    try:
+        argv = steps._base()
+        assert argv[argv.index("-i"):argv.index("-i") + 4] == ["-i", "~/.ssh/id_ed25519", "-o", "IdentitiesOnly=yes"]
+    finally:
+        steps.close()
+
+
+@pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="ssh-keygen not installed")
+def test_the_fingerprint_is_the_one_ssh_keygen_prints(known):
+    got = subprocess.run(["ssh-keygen", "-l", "-E", "sha256", "-f", str(known)], capture_output=True, text=True,
+                         timeout=30)
+    assert got.returncode == 0 and got.stdout.split()[1] == FINGERPRINT
+
+
+# Point 3: the directory is the one Compose resolves.
+
+def test_the_directory_is_the_one_compose_resolves_its_root_moved(imladris, key_dir, tmp_path):
+    home = tmp_path / "imladris"
+    moved = home / "runs-test" / "console" / "identity"
+    moved.mkdir(parents=True)
+    (moved / f"{RID}.json").write_bytes(REQUEST)
+    (tmp_path / "compose.json").write_text(json.dumps(_compose(moved, {"type": "volume", "source": "x",
+                                                                       "target": "/data"})))
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 0, said
+    assert (moved / f"{RID}{op.SUFFIX}").exists() and not (home / act.REMOTE_DIR / f"{RID}{op.SUFFIX}").exists()
+    docker = [json.loads(ln) for ln in (tmp_path / "docker.jsonl").read_text().splitlines()]
+    assert docker and all(d == [str(home / "eregion"), *act_remote().COMPOSE[1:]] for d in docker)
+
+
+@pytest.mark.parametrize("compose", [
+    None, "not json", {"services": {}},
+    lambda home, folder: _compose(folder, {"type": "bind", "source": str(folder), "target": "/app/runs/console/identity"}),
+    lambda home, folder: _compose(home.parent / "elsewhere"),
+    lambda home, folder: _compose(home),
+    lambda home, folder: _compose(f"{home}/eregion/../eregion/runs/console/identity"),
+    lambda home, folder: {"services": {"identity": {"volumes": [{"type": "volume", "source": "identity",
+                                                                 "target": "/app/runs/console/identity"}]}}},
+])
+def test_a_directory_compose_does_not_resolve_below_the_home_reads_and_writes_nothing(imladris, key_dir, tmp_path,
+                                                                                       compose):
+    folder, _ = imladris
+    home = tmp_path / "imladris"
+    (home.parent / "elsewhere").mkdir()
+    path = tmp_path / "compose.json"
+    if compose is None:
+        path.unlink()
+    else:
+        got = compose(home, folder) if callable(compose) else compose
+        path.write_text(got if isinstance(got, str) else json.dumps(got))
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and "nothing read nor written" in said[-1], said
+    with pytest.raises(RuntimeError, match="not deposited") as e:
+        _deposit()
+    assert not isinstance(e.value, act.Uncertain)
+    assert not list(tmp_path.rglob(f"*{op.SUFFIX}")) and not list(tmp_path.rglob(f".{RID}.operator.*"))
+
+
+def act_remote():
+    return _load("identity_remote")
+
+
+# Point 4: every approval the command signs is deposited, its widest name included.
+
+def test_an_approval_of_the_widest_name_is_signed_deposited_and_verified(imladris, key_dir):
+    folder, _ = imladris
+    wide = "\U0001f600" * op.TYPED_MAX
+    code, said = _main(wide, "y", key=key_dir)
+    assert code == 0, said
+    assert _identity_check(folder, key_dir).typed == wide
+    assert act_remote().APPROVAL_MAX == op.MAX_BYTES
+
+
+def test_an_approval_identity_would_refuse_for_its_size_is_never_signed(imladris, key_dir, monkeypatch):
+    folder, calls = imladris
+    monkeypatch.setattr(op, "MAX_BYTES", 200)
+    code, said = _main("app-target", "y", key=key_dir)
+    assert code == 1 and said[-1].endswith("nothing signed.") and "200 bytes" in said[-1]
+    assert len(calls()) == 1 and not (folder / f"{RID}{op.SUFFIX}").exists()
+
+
+# Point 6: an outcome unknown is said uncertain, never « nothing deposited ».
+
+@pytest.mark.parametrize("rc,uncertain", [(9, True), (255, True), (1, True), (2, False), (6, False), (8, False),
+                                          (10, False), (11, False)])
+def test_a_deposit_whose_outcome_is_unknown_is_said_uncertain(imladris, monkeypatch, rc, uncertain):
+    monkeypatch.setenv("FAKE_SSH_RC", str(rc))
+    with pytest.raises(RuntimeError) as e:
+        _deposit()
+    assert isinstance(e.value, act.Uncertain) is uncertain
+
+
+def test_ssh_that_does_not_answer_on_the_deposit_is_uncertain(imladris, monkeypatch):
+    def late(*a, **k):
+        raise subprocess.TimeoutExpired("ssh", 60)
+    monkeypatch.setattr(act.subprocess, "run", late)
+    with pytest.raises(act.Uncertain):
+        _deposit()
+
+
+def test_the_command_says_an_uncertain_deposit_with_the_approval_s_id(key_dir):
+    class Fake:
+        def read(self, rid):
+            return REQUEST
+
+        def deposit(self, rid, text, nonce):
+            self.nonce = nonce
+            raise act.Uncertain("Imladris did not answer over SSH in 60 s")
+    fake, said = Fake(), []
+    code = act.main([], {"IDENTITY_REQUEST": RID}, cwd=Path("/"), here=Path("/"), ask=lambda q: "app-target"
+                    if "name" in q else "y", say=said.append, ask_secret=lambda q: PASS, steps=fake, tty=True,
+                    directory=key_dir, home=HOME, homes=NOWHERE)
+    assert code == 1 and said[-1].startswith("⚠") and fake.nonce in said[-1] and "may lie" in said[-1]
+    assert "nothing deposited" not in said[-1] and "make the gesture again" in said[-1]
+
+
+class _Os(types.SimpleNamespace):
+    """identity_remote's ``os``, one call changed: the module's own, never the process's."""
+
+    def __getattr__(self, name):
+        return getattr(os, name)
+
+
+def _remote_deposit(monkeypatch, tmp_path, data=b'{"x":1}', **calls):
+    remote = act_remote()
+    folder = tmp_path / "imladris" / act.REMOTE_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(tmp_path / "imladris")
+    monkeypatch.setattr(remote, "parts", lambda: act.REMOTE_DIR.split("/"))
+    monkeypatch.setattr(remote, "os", _Os(**calls))
+    monkeypatch.setattr(sys, "stdin", types.SimpleNamespace(buffer=io.BytesIO(data)))
+    with pytest.raises(SystemExit) as e:
+        remote.deposit(RID, NONCE)
+        raise SystemExit(0)
+    return e.value.code, folder
+
+
+def test_a_directory_not_synced_after_the_rename_is_uncertain_its_approval_in_place(monkeypatch, tmp_path):
+    synced = []
+
+    def fsync(fd):
+        synced.append(fd)
+        if len(synced) == 2:
+            raise OSError("EIO")
+        os.fsync(fd)
+    code, folder = _remote_deposit(monkeypatch, tmp_path, fsync=fsync)
+    assert code == 9 and (folder / f"{RID}{op.SUFFIX}").read_bytes() == b'{"x":1}'
+
+
+def test_a_short_write_never_deposits_a_truncated_approval(monkeypatch, tmp_path):
+    code, folder = _remote_deposit(monkeypatch, tmp_path, data=b'{"x": "' + b"y" * 3000 + b'"}',
+                                   write=lambda fd, b: os.write(fd, bytes(b[:7])))
+    assert code == 0 and (folder / f"{RID}{op.SUFFIX}").read_bytes() == b'{"x": "' + b"y" * 3000 + b'"}'
+    code, folder = _remote_deposit(monkeypatch, tmp_path, write=lambda fd, b: 0)
+    assert code == 10 and [p.name for p in folder.iterdir()] == [f"{RID}{op.SUFFIX}"]    # the first, untouched
