@@ -2,8 +2,8 @@
 on a VM in probation is decided by the code, never by the model — like AL1's and C2's, at the head of `decide`.
 
 The decision: `isolate_vm`, `decided_by: probation`, `confidence: 0.0`, then the same mode and readiness as
-`decide` (`agent._resolve_mode`) and decide's gates in decide's order — the executable guard, the signal
-guardrail, the corroboration of the signal (SEC-A3b: a line the VM writes, no proof from another source for
+`decide` (`agent._resolve_mode`) and decide's gates in the table's order (POL1, glorfindel/guards.py, PROBATION)
+— the executable guard, the signal guardrail, the corroboration of the signal (SEC-A3b: a line the VM writes, no proof from another source for
 its target, held), the rule's ceiling (RDW1: `ransomware-disk-write` brought back to the snapshot, its card
 proposing the isolation), the attribution, the mode, a VM marked `assets.probation_card` (a card even in
 non_disruptive), the breaker of the fleet (DJA1). A gate that holds makes a card, never a silent pass. No
@@ -100,10 +100,26 @@ def _steps(rid: str) -> list[str]:
             "The original disks stay as evidence: never delete them."]
 
 
+def _card(d: dict, mode_hold: bool, head: str, asset: str) -> None:
+    """The guard `probation_card` (POL1, glorfindel/guards.py), after the mode: held by the mode, the probation's
+    card; else a VM marked `assets.probation_card` (§6.3) — its reisolation a card, even in non_disruptive.
+    The mode missing (held before it, `guards.MISSING`): the marking reads no mode, its card stays the probation's
+    (one click, as in human_only) — `decision` always passes the other keys, sound: the mode alone can be missing."""
+    from glorfindel.guards import MISSING
+    if mode_hold:
+        d["held_by"] = "probation_mode"
+        d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
+    elif (not d["escalate"] or d.get("held_by") == MISSING) and d["action"] == "isolate_vm" and card_only(asset):
+        missing = f" {d['escalation_reason']}" if d["escalate"] else ""      # POL1 (r1): the datum missing said
+        d.update(escalate=True, held_by="probation_card",
+                 escalation_reason=f"Reinfection during the probation? {head} The VM is marked "
+                                   f"`assets.probation_card`: isolate_vm proposed, one click.{missing}")
+
+
 def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None, readiness_gate=None,
              under: dict | None = None) -> dict:
     """The decision of the code on a detection of a VM in probation (§6.3), as `decide` returns one."""
-    from glorfindel import action_breaker, corroboration, probation
+    from glorfindel import guards, probation
     from glorfindel import agent as a
     signal = state["signal"]
     under = under if under is not None else (routed(signal) or {})
@@ -131,23 +147,14 @@ def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None
                  escalation_reason=f"{head} A change on the control plane during the probation: never a "
                                    "reisolation alone (Q13) — isolate_vm proposed, one click.")
     else:
-        # decide's gates, in decide's order (agent.decide): the corroboration of the signal (SEC-A3b), the
-        # rule's ceiling (RDW1), the attribution, the mode — then the breaker of the fleet (DJA1).
-        a._apply_executable_guard(d)
-        a._apply_signal_guardrail(d, signal)
-        corroboration.guard(d, signal, state.get("corroboration"))
-        ceiling = a._apply_rule_ceiling(d, signal, state.get("telemetry_gaps") or [], None,
-                                        by="The probation's code")
-        a._apply_attribution_guard(d, signal)
-        mode_hold = a._apply_autonomy_mode(d, mode, gate)
-        if mode_hold:
-            d["held_by"] = "probation_mode"
-            d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
-        elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):
-            d.update(escalate=True, held_by="probation_card",
-                     escalation_reason=f"Reinfection during the probation? {head} The VM is marked "
-                                       "`assets.probation_card`: isolate_vm proposed, one click.")
-        breaker = action_breaker.judge(d, signal)
+        # decide's gates, in the table's order (POL1, glorfindel/guards.py, PROBATION): the executable, the
+        # guardrail, the corroboration of the signal (SEC-A3b), the rule's ceiling (RDW1), the attribution, the
+        # mode, the probation's card — then the breaker of the fleet (DJA1).
+        cycle = guards.run(guards.PROBATION, {
+            "decision": d, "signal": signal, "corroboration": state.get("corroboration"), "enquete": None,
+            "telemetry_gaps": state.get("telemetry_gaps") or [], "by": "The probation's code", "mode": mode,
+            "gate": gate, "head": head, "asset": asset})
+        ceiling, mode_hold, breaker = cycle["ceiling"], cycle["mode_hold"], cycle["breaker"]
         if breaker:
             d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
         if not d["escalate"] and d["action"] == "isolate_vm":

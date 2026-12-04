@@ -27,9 +27,9 @@ MUTANTS = [
      '    d["held_by"] = ""\n'),
     ("M5722", "the draws judged on an action raised to isolate_vm, never the model's own choice (SEC-E, V-03)",
      AGENT,
-     "        x, raw_conf = _parse_decision(resp)\n        _apply_executable_guard(x)\n",
+     "        x, raw_conf = _parse_decision(resp)\n        guards.run(guards.DRAW, ",
      '        x, raw_conf = _parse_decision(resp)\n        x["action"] = "isolate_vm"\n'
-     "        _apply_executable_guard(x)\n"),
+     "        guards.run(guards.DRAW, "),     # POL1: the draw's guards read the table
     ("M5723", "a human's release forgets nothing: the floor proposes again on the VM a human judged (SEC-E, V-03)",
      GEST,
      "        IncidentRegistry().forget_facts(resource_id)\n",

@@ -2099,6 +2099,16 @@ briques:
     issue: 690
     doc: docs/design/levee-probation.md
 
+  - id: g-table-des-gardes
+    composant: glorfindel
+    poste: g-decider
+    nom: "Glorfindel's policy of authorization read in one place: one table of the guards, what each reads, what it holds, its place; the decision, each draw, the probation, the code's path, the approval in one click and the gesture the watch replays all run it in its order; a datum missing holds on a card cycle_failed, never one click; the model's message unchanged to the byte; mutants M9639-M9654, M9691-M9693 caught"
+    etat: main
+    release: "0.7"
+    lots: [POL1]
+    issue: 1415
+    doc: docs/raisonnement.md
+
   - id: g-levee-probation-code
     composant: glorfindel
     poste: g-agir
@@ -2314,6 +2324,16 @@ briques:
     version: "0.6.6"
     lots: [DOS4]
     issue: 1138
+    doc: docs/glorfindel.md
+
+  - id: g-dossier-identite-jeton
+    composant: glorfindel
+    poste: g-verifier
+    nom: "The record knows Glorfindel's gestures by its token too, as the lift's door does, one read of the token for both in the Azure adapter: on a managed identity with neither AZURE_CLIENT_ID nor GLORFINDEL_OWN_CALLERS, its gestures recognised; a token unreadable keeps the configured ids and says it, by its type alone; mutants M9698-M9701 and M9727 caught"
+    etat: main
+    release: "0.7"
+    lots: [DOS10]
+    issue: 1601
     doc: docs/glorfindel.md
 
   - id: g-dossier-faits-kql
@@ -3213,6 +3233,16 @@ briques:
     version: "0.7.5"
     lots: [KIL2]
     issue: 1560
+    doc: docs/design/orodruin-contract.md
+
+  - id: o-kill-kil3
+    composant: orodruin
+    poste: o-armer
+    nom: "Each step of the kill within a budget of 600 s (its own bounded error, the kill goes on), a ^C that stops everything and says what is in flight, what failed before it, the steps not done and how to relaunch it, a full pipe that holds no az nor stderr (a thread per stream, the lines dropped counted and said); a role assignment id by its ARM scope and its GUID in both revocations, the ranks refused per subscription; a blob of the channel by its label, the close step, the drill's az and kill() itself by bounded causes; an az error read by its form (an ERROR: line, a body decoded whole or no code); mutants M9609-M9618, M9677-M9680, M9696 caught"
+    etat: main
+    release: "0.7"
+    lots: [KIL3]
+    issue: 1585
     doc: docs/design/orodruin-contract.md
 
   - id: o-stratus-sidecar

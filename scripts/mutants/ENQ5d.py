@@ -16,23 +16,24 @@ _C = "tests/unit/test_rule_ceiling.py::"
 _P = "tests/unit/test_enquiry_production.py::"
 
 MUTANTS = [
-    ("M8334", "the order put back: the telemetry guard judges the model's isolation, the snapshot held on a gap (ENQ5d)",
-     AGENT,
-     "    ceiling = _apply_rule_ceiling(d, signal, gaps := state.get(\"telemetry_gaps\") or [], enquete)\n"
-     "    _apply_telemetry_guard(d, gaps)\n",
-     "    _apply_telemetry_guard(d, gaps := state.get(\"telemetry_gaps\") or [])\n"
-     "    ceiling = _apply_rule_ceiling(d, signal, gaps, enquete)\n"),
-    ("M8335", "the telemetry guard only where the ceiling played: a disruptive action the rule allows passes a gap (ENQ5d)",
-     AGENT,
-     "    _apply_telemetry_guard(d, gaps)\n",
-     "    _apply_telemetry_guard(d, gaps if ceiling else [])\n"),
+    ("M8334", "the order put back: the telemetry guard judges the model's isolation, the snapshot held on a gap (ENQ5d)", "glorfindel/guards.py",     # POL1: the entry « telemetry » moved before « rule_ceiling »
+     ('    Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),\n          "a disruptive action decided while a query of the enquiry failed (G2, ENQ5d)", _p(MODEL), "telemetry"),\n',
+      '    Guard("rule_ceiling", f"{A}:_apply_rule_ceiling", ("decision", "signal", "telemetry_gaps", "enquete", "by"),\n'),
+     ('',
+      '    Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),\n          "a disruptive action decided while a query of the enquiry failed (G2, ENQ5d)", _p(MODEL), "telemetry"),\n    Guard("rule_ceiling", f"{A}:_apply_rule_ceiling", ("decision", "signal", "telemetry_gaps", "enquete", "by"),\n')),
+    ("M8335", "the telemetry guard only where the ceiling played: a disruptive action the rule allows passes a gap (ENQ5d)", "glorfindel/guards.py",     # POL1: the telemetry's entry reads the ceiling
+     ('    Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),\n',
+      'def order(path: str) -> tuple[Guard, ...]:\n'),
+     ('    Guard("telemetry", "glorfindel.guards:_telemetry_if_ceiling", ("decision", "telemetry_gaps", "ceiling"),\n',
+      'def _telemetry_if_ceiling(d, gaps, ceiling):\n    from glorfindel.agent import _apply_telemetry_guard\n    _apply_telemetry_guard(d, gaps if ceiling else [])\n\n\ndef order(path: str) -> tuple[Guard, ...]:\n')),
     ("M8336", "the ceiling's card without the gaps: the isolation approved on evidence never read (ENQ5d)", AGENT,
      "    return rule_ceiling.said_with_gaps(record, gaps, enquete)\n",
      "    return record\n"),
-    ("M8337", "the snapshot the ceiling allows let go whatever held it: a low confidence's hold released (ENQ5d)",
-     AGENT,
-     "    _apply_telemetry_guard(d, gaps)\n",
-     "    _apply_telemetry_guard(d, gaps)\n    d[\"escalate\"] = d[\"escalate\"] and not ceiling\n"),
+    ("M8337", "the snapshot the ceiling allows let go whatever held it: a low confidence's hold released (ENQ5d)", "glorfindel/guards.py",     # POL1: the telemetry's entry reads the ceiling
+     ('    Guard("telemetry", f"{A}:_apply_telemetry_guard", ("decision", "telemetry_gaps"),\n',
+      'def order(path: str) -> tuple[Guard, ...]:\n'),
+     ('    Guard("telemetry", "glorfindel.guards:_telemetry_then_lift", ("decision", "telemetry_gaps", "ceiling"),\n',
+      'def _telemetry_then_lift(d, gaps, ceiling):\n    from glorfindel.agent import _apply_telemetry_guard\n    _apply_telemetry_guard(d, gaps)\n    d["escalate"] = d["escalate"] and not ceiling\n\n\ndef order(path: str) -> tuple[Guard, ...]:\n')),
     ("M8338", "the ceiling's card says the gaps in today's words, never each with its state in `loop` (ENQ5d)", CEILING,
      "    interrupteur.dire_trous(probe, enquete or {})\n",
      "    pass\n"),

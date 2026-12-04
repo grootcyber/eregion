@@ -13,9 +13,9 @@ QUERY = "glorfindel/corroboration_query.py"
 _T = "tests/unit/test_corroboration.py::"
 
 MUTANTS = [
-    ("M4531", "the corroboration's guard gone from decide: a line the VM writes blocks alone (SEC-A3b)", AGENT,
-     "    corroboration.guard(d, signal, state.get(\"corroboration\"))     # SEC-A3b: _apply_corroboration_guard (§3.2)\n",
-     ""),
+    ("M4531", "the corroboration's guard gone from decide: a line the VM writes blocks alone (SEC-A3b)", "glorfindel/guards.py",     # POL1: _p(PROBATION) on the entry « corroboration »
+     '_p(MODEL, PROBATION), "corroboration"),\n',
+     '_p(PROBATION), "corroboration"),\n'),
     ("M4532", "a verdict absent read as corroborated (SEC-A3b)", CORE,
      "        return \"uncorroborated\", \"no verdict of corroboration for this detection: failed closed\"",
      "        return \"corroborated\", \"no verdict of corroboration for this detection: failed closed\""),

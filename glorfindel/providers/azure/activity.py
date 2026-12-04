@@ -333,6 +333,27 @@ def configured_identities() -> set[str]:
     return {v.strip().lower() for v in values if v and v.strip()}
 
 
+def token_ids_of(credential, reader: str = "the dossier", alone: str = "recognise its gestures"
+                 ) -> tuple[set[str], str]:
+    """DOS10: the ids Glorfindel's token says (`token_identities`), read from `credential` — the door's
+    (LEV3) and the dossier's (F5a) read, one code: ({ids}, ""), or (set(), why) when it can't be read. `why`
+    names an exception by its type alone: it goes into the dossier, the console and the notice, and an
+    error of the token can name an application or a tenant. Its message, cut, goes to the log only, once,
+    said by `reader`, with what the configured ids then do alone (`alone`)."""
+    if credential is None:
+        return set(), "Glorfindel's token not read (no credential)"
+    try:
+        claims = _token_claims(credential.get_token(_TOKEN_SCOPE).token)
+    except Exception as exc:
+        why = f"Glorfindel's token unreadable: {type(exc).__name__}"
+        logger.warning("%s: %s (%s) — its configured ids alone %s", reader, why,
+                       (str(exc).strip().splitlines() or [""])[0][:120], alone)
+        return set(), why
+    if not claims:
+        return set(), "Glorfindel's token unreadable: not a JWT"
+    return token_identities(claims), ""
+
+
 class AzureActivityDetector(AzureMonitorDetector):
     """The Activity Log of the subscription, in the Log Analytics workspace."""
 
