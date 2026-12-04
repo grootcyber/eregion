@@ -245,7 +245,8 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   périmée ou illisible, préséance inconnue. Un refus du client ne compte comme coupure, du côté de la carte,
   que sur une preuve explicite (une adresse, un préfixe qui la tient, `*`, `VirtualNetwork` : `_holds_card`,
   partagée avec la probation de LEV4) — jamais `Internet` sur une carte d'une plage publique, ni une étiquette,
-  ni un groupe. 100.64.0.0/10 est interne pour une carte comme pour un attaquant (`_internal`, une seule
+  ni un groupe ; du côté de l'attaquant, `*` ou un préfixe qui le tient seulement, jamais une étiquette, même
+  `VirtualNetwork` (`_names_the_address`). 100.64.0.0/10 est interne pour une carte comme pour un attaquant (`_internal`, une seule
   fonction). L'exemption de l'oracle d'I3 ne vaut plus que si l'allow tient le port de l'opération et une
   adresse de la NIC, et nomme une étiquette qui n'est pas de la plateforme (`_tag_before_perimeter`) ; la
   machine lit `VirtualNetwork` par les espaces que le faux tient (`known_spaces`). Le faux Azure résout
@@ -253,8 +254,22 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   machine : un blocage contourné à coup sûr sur le NSG de la NIC passe sur celui du sous-réseau quand il n'y
   reste qu'une préséance inconnue (`blocks.py`, mieux qu'un contournement certain) ; une vérification de
   préséance inconnue dont la paire de périmètre a disparu le dit (`verified: false`, `held_missing`) — sous
-  l'inconnu seul, la paire disparue n'était ni dite ni remise (L1). Reste : la mesure au banc
-  (Jonathan), et les VNet appairés ou les préfixes sur site que la découverte ne liste pas.
+  l'inconnu seul, la paire disparue n'était ni dite ni remise (L1). **La relecture r1** : les lecteurs disent
+  la préséance inconnue, jamais « contourné » — la promotion au périmètre derrière une telle allow ne dit plus
+  « tout le subnet » (`_promotion_said`), la note du blocage de périmètre ne dit plus « refusée pour TOUTES les
+  VM », la tuile affiche « ⚠ precedence unknown » (`_state_flags`), `glorfindel list` le dit
+  (`_state_warnings`), la réaffirmation ne lève pas de carte « contourné » (`_bypassing`) ; l'exemption d'I3 se
+  tire des règles du faux, carte par carte, camarades du périmètre compris, et du NSG de la carte pour le
+  blocage d'une VM (`_tag_before`), jamais du mot `precedence_unknown` du code — un code qui dirait toute allow
+  incertaine est pris par la machine (M9604, M9605 : survivants de l'ancien oracle, A0). **Limites connues,
+  non corrigées** : (a) côté carte, antérieur au lot, `VirtualNetwork` ne tient une carte que par `_internal`
+  (`_prefix_covers`) : une carte dans une plage publique qu'un VNet admet, derrière une allow
+  `* → VirtualNetwork` placée avant l'isolation, n'est pas vue (l'isolation dite vérifiée, le port ouvert),
+  alors que `_holds_address` tient `VirtualNetwork` pour cette carte du côté d'un refus ; (b) côté attaquant,
+  `VirtualNetwork` reste inconnu tant que la découverte manque, a plus d'une heure (`MAX_AGE_S`) ou est
+  partielle (`_vnet_reach`) : la préparation signale alors toute allow `VirtualNetwork` — du bruit, pas un trou.
+  Reste : la mesure au banc (Jonathan), et les VNet appairés ou les préfixes sur site que la découverte ne
+  liste pas.
 - **Issue proposée** — **ISO4 : une étiquette de service devant un blocage compte comme pouvant couvrir
   l'adresse ; un blocage précédé n'est plus dit vérifié.**
   - *Ce qui casse* : ci-dessus.
