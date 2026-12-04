@@ -10,7 +10,10 @@
 # tests/fixtures/ (ce que Terraform relit sur Azure ; ni provisioner ni null_resource, que
 # test_workflows.py vérifie) ; le module du banc, lui, ne fait que planifier sur cet état, le même
 # state_key (vm.tf porte un local-exec : aucun run ne l'applique). Le plan est ce que l'apply écrit :
-# le NSG n'y est ni remplacé ni réécrit, ses cinq règles restent, celles de Glorfindel comprises.
+# ses cinq règles restent, celles de Glorfindel comprises, et aucun des attributs qui forceraient chez
+# azurerm le remplacement du NSG (son nom, son lieu, son groupe) ne change. Un faux fournisseur ne
+# calcule pas de remplacement : que le vrai n'en planifie pas se lit au plan de Jonathan
+# (make celebrimbor-plan), pas ici.
 # Sans `ignore_changes = [security_rule]` (network.tf), le plan ne garde que les deux du banc — le
 # constat du 02/12, 51 blocages retirés par un `make celebrimbor-up`. Un banc neuf reçoit, lui, les
 # deux règles du banc, hors de la plage de Glorfindel (100–999).
@@ -61,10 +64,23 @@ run "the_plan_keeps_every_rule_of_glorfindel" {
   command   = plan
   state_key = "bench_in_place"
 
-  # Le même NSG, ni remplacé (son identifiant serait inconnu au plan) ni déplacé.
+  # Les attributs qui, chez azurerm, forcent le remplacement du NSG (ForceNew) : égaux à ceux de
+  # l'état relu (la fixture). Le faux fournisseur ne planifie jamais un remplacement — l'identifiant
+  # garde celui de l'état quoi que le code change —, d'où ces trois comparaisons plutôt que l'id.
+  # Ce qu'elles ne prouvent pas : le calcul du remplacement par le vrai fournisseur, mesuré au plan.
   assert {
-    condition     = azurerm_network_security_group.celebrimbor.id == "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-celebrimbor/providers/Microsoft.Network/networkSecurityGroups/nsg-celebrimbor"
-    error_message = "Le plan remplace le NSG du banc : toutes les règles de Glorfindel partiraient avec lui."
+    condition     = azurerm_network_security_group.celebrimbor.name == "nsg-celebrimbor"
+    error_message = "Le plan renomme le NSG du banc : chez azurerm, il serait remplacé, les règles de Glorfindel avec lui."
+  }
+
+  assert {
+    condition     = azurerm_network_security_group.celebrimbor.location == "westeurope"
+    error_message = "Le plan déplace le NSG du banc : chez azurerm, il serait remplacé, les règles de Glorfindel avec lui."
+  }
+
+  assert {
+    condition     = azurerm_network_security_group.celebrimbor.resource_group_name == "rg-celebrimbor"
+    error_message = "Le plan change le groupe du NSG du banc : chez azurerm, il serait remplacé, les règles de Glorfindel avec lui."
   }
 
   assert {
