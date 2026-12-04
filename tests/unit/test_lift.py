@@ -933,6 +933,37 @@ def test_the_door_card_is_written_again_when_the_door_changes():
     assert other in card["reason"]
 
 
+def test_a_lift_without_restore_of_a_vm_reisolated_in_probation_resumes_the_probation():
+    """LEV4 (§6.5): the signal judged wrong, a human lifts without a restore — the probation resumes, never a
+    VM out of quarantine without it; its original incident kept."""
+    from glorfindel.human_lift import plan
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-r"
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00",
+                                                                 "started": "2026-11-28T07:40:00+00:00"})
+    probation.suspend(vm, "reisolated")
+    _iso_state(vm)
+    lift = plan(_Conn({"job": None}), vm)
+    assert lift["restore"] == "none" and lift["probation"] and "reisolated during its probation" in lift["said"][0]
+    probation.prepare(vm, verdict={"kind": "probation"}, incident=lift["incident"])
+    assert probation.load(vm)["incident"]["started"] == "2026-11-28T07:40:00+00:00"   # the original incident
+
+
+def test_the_restore_after_a_reinfection_goes_back_before_the_original_incident():
+    """LEV4 (§6.5): `--before` (restore_plan.incident_start) reads the probation's original incident, not
+    only the reisolation."""
+    from datetime import datetime
+    from glorfindel.restore_plan import incident_start
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-r2"
+    _iso_state(vm)                                                   # the reisolation: 2026-12-01T10:00
+    before, _ = incident_start(vm)
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00",
+                                                                 "started": "2026-11-28T07:40:00+00:00"})
+    probation.suspend(vm, "reisolated")
+    at, why = incident_start(vm)
+    assert at == datetime.fromisoformat("2026-11-28T07:40:00+00:00").timestamp() and at < before
+    assert "original incident" in why
+
+
 def test_a_humans_lift_reads_the_restore_itself():
     from glorfindel.human_lift import after, plan
     vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-h"

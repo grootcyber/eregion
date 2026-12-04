@@ -83,12 +83,42 @@ def prepare(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: st
         before = {}
     state = {"resource_id": resource_id, "status": "pending", "prepared_at": now.isoformat(),
              "started_at": now.isoformat(), "ends_at": (now + timedelta(hours=hours())).isoformat(), "by": by,
-             "verdict": verdict, "incident": before.get("incident") or incident,
+             "verdict": verdict, "incident": before.get("incident") or _with_start(resource_id, incident),
              "original_disks": list(dict.fromkeys([*(before.get("original_disks") or []), *disks])),
              "reisolations": int(before.get("reisolations") or 0),
              "ports_rule": {"status": "not_placed", "placements": placements(before)}}
     _write(resource_id, state)
     return state
+
+
+def _with_start(resource_id: str, incident: dict) -> dict:
+    """The incident with its start (``started``), as the VM's isolation state records it before the lift
+    (ISO3) — kept for the next restore of a reinfection (§6.5). Unread: the incident as given."""
+    if (incident or {}).get("started"):
+        return dict(incident)
+    try:
+        from glorfindel.restore_plan import incident_record
+        at, _ = incident_record(resource_id)
+    except Exception:                                        # noqa: BLE001 — the isolation's moment stays
+        at = None
+    return {**(incident or {}), **({"started": datetime.fromtimestamp(at, tz=timezone.utc).isoformat()}
+                                   if at is not None else {})}
+
+
+def incident_origin(resource_id: str) -> tuple[float | None, str]:
+    """The start of the ORIGINAL incident when the VM is in probation or was reisolated during one (§6.5):
+    the restore after a reinfection goes back before it, never only before the reisolation. The earliest of
+    its recorded start and its first isolation. (None, "") when no probation, or nothing dated."""
+    try:
+        state = load(resource_id)
+    except Exception:                                        # noqa: BLE001 — no probation read, nothing added
+        return None, ""
+    if not state or state.get("status") == UNREADABLE:
+        return None, ""
+    inc = state.get("incident") or {}
+    found = [(at.timestamp(), f"the original incident of the probation ({key} {inc.get(key)})")
+             for key in ("started", "isolated_at") if (at := _parse(inc.get(key))) is not None]
+    return min(found) if found else (None, "")
 
 
 def note_placements(resource_id: str, where: list[dict], now: datetime | None = None) -> None:
