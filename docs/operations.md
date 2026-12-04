@@ -2039,24 +2039,41 @@ et aucune ligne `BEGIN` à l'écran.
    make imladris-identity-watch
    ```
 
-   Sur Imladris, avant de la recréer (IR1ck) : les deux répertoires de clés vérifiés comme au geste 2,
-   `~/.eregion/dir-reader` un répertoire de l'utilisateur et non un lien ; puis ses montages tels que
-   Compose les résout : celui du lecteur exactement `~/.eregion/dir-reader`, en lecture seule, et aucun
-   montage qui montrerait `~/.eregion/identity` (le même, dessous ou dessus, par un lien ou non). Recréée,
-   ses deux variables relues dans le conteneur. Ce qu'il doit montrer : `✓ the watch recreated…` ;
+   Sur Imladris, avant de la recréer (IR1ck) : les deux répertoires de clés sous `~`, sans lien à aucun
+   niveau, deux répertoires distincts (pas un montage de l'un sur l'autre), chaque clé sous un seul nom
+   (aucun lien dur) ; `~/.eregion/dir-reader` un répertoire de l'utilisateur, non un lien, remis en
+   `0700` (fait s'il manque). Ce geste ne relit ni le propriétaire de `~/.eregion/identity` ni celui des
+   clés, ni qu'elles sont des fichiers réguliers : c'est le geste 2 qui le fait. Puis ses montages tels
+   que Compose les résout : des montages `bind` ou `tmpfs` seulement (un volume nommé est refusé : la
+   source de son pilote n'est pas relue), celui du lecteur exactement `~/.eregion/dir-reader`, en lecture
+   seule, et aucun montage qui montrerait `~/.eregion/identity` (le même, dessous ou dessus, par un lien
+   ou non). Recréée, ses deux variables relues dans le conteneur. Ce qu'il doit montrer :
+   `✓ the watch recreated…` ;
 4. `make imladris-identity-start` : sur Imladris, un geste à la fois ; `identity` arrêté s'il tournait, et
    vu arrêté (un `docker compose ps` en échec n'est pas « arrêté » : rien ne démarre, IR1ck) ; ses montages
    tels que Compose les résout (`EREGION_RUNS` compris : exactement ses trois, sous `~`, sans lien à aucun
    niveau, aucun sous `~/.eregion` hors sa clé, aucun qui montre `~/.eregion/dir-reader`), faits par
    l'utilisateur ; sa clé, un fichier régulier de l'utilisateur, `0600`, lisible, sous un seul nom ;
-   l'image qui tourne vérifiée (elle doit porter l'exécuteur, IR1cf) ; son conteneur créé sans démarrer,
+   l'image qui tourne vérifiée (elle doit porter l'exécuteur, IR1cf) ; son ancien conteneur retiré (Compose
+   garde tel quel un conteneur inchangé, arrêté après un `stop` ou un redémarrage d'Imladris : le conteneur
+   jugé est toujours neuf, fait de la configuration lue, IR1ck), un nouveau créé sans démarrer,
    puis **relu par son identifiant** (IR1ck) : créé, sur `eregion-notoken` seul (mode réseau et réseaux),
    jamais relancé par Docker, exactement ses trois montages — sinon retiré, rien ne démarre ; le
    sous-réseau du réseau relu ; la sonde (silencieux, ou rien ne démarre, le conteneur retiré) ; puis **ce
    conteneur-là** démarré par son identifiant (`docker start <id>`), sa garde d'entrée sondant de nouveau ;
-   quelques secondes après, il doit tourner encore, sinon il est retiré et c'est dit (sa garde a refusé, ou
-   il a échoué : `docker compose logs identity`). Tout refus laisse `identity` arrêté. Il lit son contrat,
-   s'arme ou reste passif, et le dit dans `docker compose logs identity`.
+   six secondes après, il doit tourner encore ; sinon (sa garde a refusé, ou il a échoué) ses 50 dernières
+   lignes (`docker logs --tail 50 <id>`) sont imprimées sur la sortie d'erreur, rien d'autre, puis il est
+   retiré, et c'est dit : ses journaux partent avec lui, ces lignes sont les seules qui restent. Tout refus
+   laisse `identity` arrêté. Il lit son contrat, s'arme ou reste passif, et le dit dans
+   `docker compose logs identity`.
+
+   **Ce qui reste à mesurer au premier passage au banc** (IR1e) : le délai de six secondes suppose que la
+   garde d'entrée a parlé dans ce temps, démarrage de Python compris (sa sonde prend 3 s au plus) ; sur
+   une VM lente, le ✓ pourrait précéder la sortie du conteneur — seul le message en dépend, la garde
+   d'entrée refuse quand même. La relecture du conteneur créé suppose deux comportements de Docker : que
+   `NetworkSettings.Networks` est rempli pour un conteneur seulement créé, et que le `tmpfs` de `/tmp`
+   n'apparaît pas dans `Mounts`. Si l'un des deux est faux, le geste refuse toujours ; il ne laisse rien
+   passer.
 
 **Ce qui reste à brancher, dans IR1cj (#1502, sous le CODEOWNERS)** :
 - la règle `DOCKER-USER` (ci-dessus), et sa preuve lisible sans root, comme celle d'Orodruin ;
@@ -2070,7 +2087,10 @@ et aucune ligne `BEGIN` à l'écran.
 - le SSH isolé (`-F none`, aucun fichier d'hôtes global) dans `HOST_SSH` lui-même, pour toutes les cibles :
   ces trois cibles l'appliquent déjà, `ssh_opts.sh` est sous le CODEOWNERS ;
 - la watch recréée par le CD ou `deploy.sh` passe par les mêmes contrôles que `make imladris-identity-watch`
-  (`identity_host.sh watch`) : aujourd'hui, une release la recrée sans eux (IR1ck).
+  (`identity_host.sh watch`) : aujourd'hui, une release la recrée sans eux (IR1ck). De même, un redémarrage
+  d'Imladris ou du démon Docker remonte la watch (`restart: unless-stopped`) sans aucun contrôle : Docker
+  relit alors le chemin de `~/.eregion/dir-reader` tel qu'il est à ce moment, lien compris. La séparation
+  des clés n'est vérifiée qu'au moment d'un geste.
 
 ### Le geste de l'opérateur pour un verbe lourd d'identité (IR1ch, #1503)
 

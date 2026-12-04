@@ -184,11 +184,13 @@ seul sur le banc, dans le mode de chaque VM.
     l'hôte (`make imladris-identity-certs`), le service démarre à part (`make imladris-identity-start`) ;
     `deploy.sh` ne le démarre pas, et la règle `DOCKER-USER` qui coupera le point de jeton à ce réseau
     viendra d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, `make imladris-identity-start` refuse de le
-    démarrer tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant), relit par son
-    identifiant le conteneur que Compose a créé avant de le démarrer, et le retire s'il ne tourne plus
-    ensuite (IR1ck). La watch se recrée par `make imladris-identity-watch`, qui refuse un montage
-    montrant la clé d'`identity` ; une release qui la recrée par le CD ne le vérifie pas encore (IR1cj) :
-    `docs/operations.md`, « L'exécuteur d'identité sur Imladris ».
+    démarrer tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant), retire
+    l'ancien conteneur, relit par son identifiant celui que Compose vient de créer avant de le démarrer, et
+    le retire s'il ne tourne plus ensuite, ses 50 dernières lignes montrées d'abord (IR1ck). La watch se
+    recrée par `make imladris-identity-watch`, qui refuse un montage montrant la clé d'`identity` ; une
+    release qui la recrée par le CD ne le vérifie pas encore, ni un redémarrage d'Imladris ou du démon
+    Docker, qui la remonte seul (`restart: unless-stopped`) (IR1cj) : `docs/operations.md`,
+    « L'exécuteur d'identité sur Imladris ».
   - **La lecture du journal d'audit d'Entra par la watch** (LOGF2, #1233), **désactivée par
     défaut** : une seule permission d'application de Microsoft Graph, `AuditLog.Read.All`, en
     lecture, attribuée à l'identité managée de la VM — celle de la watch, que la console et le bot
