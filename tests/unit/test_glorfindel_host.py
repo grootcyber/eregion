@@ -1242,3 +1242,203 @@ def test_check_holds_the_configurations_flag_and_the_files_mounts_together():
     example = (HOST / "host.env.example").read_text(encoding="utf-8")
     for var in on:
         assert f"\n{var}=\n" in example, var
+
+
+# ── INJ1 (#1586): Orodruin's identity for the lift, from the operator's environment to the watch ──
+INJECTOR_OID = "00000000-0000-0000-0000-0000000000c1"   # placeholder, never a real id
+_PIN = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="           # bytes 0..31: no one's key
+# What an Imladris in place holds, written by hand over the weeks (fake values): what neither
+# make imladris-env nor make imladris-env-injector may lose — a quoted value, a comment, a blank line,
+# a value with « = » and a trailing comment kept as they are.
+_IN_PLACE = ("# host.env of an Imladris in place (fake values)\n"
+             "AZURE_SUBSCRIPTION_ID=sub\n"
+             "EREGION_CONSOLE_TOKEN=fake-console-token-drawn-once\n"
+             "ANTHROPIC_API_KEY=fake-key\n"
+             f"EREGION_OPERATOR_OBJECT_ID={OPERATOR_OID}\n"
+             f"EREGION_PROTECTED_IDENTITIES=\"{ORODRUIN_OID},{H0_OID}\"\n"
+             f"EREGION_IDENTITY_EXECUTOR_CLIENT_ID={EXECUTOR_APP}\n"
+             "\n"
+             "# the signed queue, by hand (FS1)\n"
+             "EREGION_ACTION_QUEUE=1\n"
+             f"EREGION_QUEUE_KEYS=console=ed25519:{_PIN},bot=ed25519:{_PIN}   # two keys, public\n"
+             "EREGION_WATCH_KEY=fake-watch-key\n"
+             "EREGION_HARNESS_KEY=fake-harness-key\n"
+             f"EREGION_IDENTITY_TENANT_ID={STRANGER}\n"
+             "GLORFINDEL_READ_ONLY=1\n")
+
+
+def _operator_env(monkeypatch, **extra):
+    for k in list(host_env.COPIED):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", "sub")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key")
+    for k, v in extra.items():
+        monkeypatch.setenv(k, v)
+
+
+def test_orodruin_s_identity_for_the_lift_reaches_the_watch_alone():
+    """INJ1: copied from the operator's environment into host.env like GLORFINDEL_RESTORE_PRINCIPALS, received
+    by the watch alone (LEV3 reads it there, lift.injector_principals); absent, nothing written."""
+    operator = {"AZURE_SUBSCRIPTION_ID": "sub", "ANTHROPIC_API_KEY": "fake-key",
+                "GLORFINDEL_INJECTOR_PRINCIPALS": INJECTOR_OID}
+    dotenv = host_env.host_env(operator)
+    assert dotenv["GLORFINDEL_INJECTOR_PRINCIPALS"] == INJECTOR_OID
+    rendered = {s: {k: _interpolate(v, dotenv) for k, v in e.items()} for s, e in _compose_env().items()}
+    assert {s for s, e in rendered.items() if INJECTOR_OID in e.values()} == {"watch"}
+    assert rendered["watch"]["GLORFINDEL_INJECTOR_PRINCIPALS"] == INJECTOR_OID
+    absent = host_env.host_env({k: v for k, v in operator.items() if k != "GLORFINDEL_INJECTOR_PRINCIPALS"})
+    assert "GLORFINDEL_INJECTOR_PRINCIPALS" not in absent
+    assert "\nGLORFINDEL_INJECTOR_PRINCIPALS=\n" in (HOST / "host.env.example").read_text(encoding="utf-8")
+
+
+_INJECTOR_CASES = [
+    (INJECTOR_OID, False), (INJECTOR_OID.upper(), False), (f'"{INJECTOR_OID}"', False), ("", False),
+    (f"{INJECTOR_OID},{ORODRUIN_OID}", False), (f"{INJECTOR_OID}, {ORODRUIN_OID}", False),
+    ("fake-not-an-id", True), (INJECTOR_OID + "0", True), (f"{INJECTOR_OID},fake-not-an-id", True),
+    (",", True), (f"{INJECTOR_OID};{ORODRUIN_OID}", True), (INJECTOR_OID[:-1], True),
+]
+
+
+@pytest.mark.parametrize("value, refused", _INJECTOR_CASES)
+def test_check_refuses_an_injector_list_that_is_no_object_ids_never_its_value(tmp_path, capsys, value, refused):
+    """INJ1: `--check` (make imladris-push, make imladris-env-injector) reads the list as LEV3 does — split on
+    commas, each entry stripped — and refuses one entry that is no GUID, the variable named, never the value."""
+    path = tmp_path / "host.env"
+    path.write_text(_IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={value}\n", encoding="utf-8")
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.check(str(path))
+        said = str(exc.value)
+        assert "GLORFINDEL_INJECTOR_PRINCIPALS is no list of object ids" in said and "fake-" not in said
+        assert (len(value) < 2 or value not in said) and "make orodruin-principal" in said
+    else:
+        assert host_env.check(str(path)) == 0
+        assert "GLORFINDEL_INJECTOR_PRINCIPALS" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value, refused", _INJECTOR_CASES)
+def test_main_writes_the_injector_list_or_refuses_it_writing_nothing(tmp_path, monkeypatch, value, refused):
+    _operator_env(monkeypatch, GLORFINDEL_INJECTOR_PRINCIPALS=value)
+    _never_target_env(monkeypatch)
+    dst = tmp_path / "a.env"
+    if refused:
+        with pytest.raises(SystemExit) as exc:
+            host_env.main(str(dst))
+        assert "GLORFINDEL_INJECTOR_PRINCIPALS" in str(exc.value) and "fake-" not in str(exc.value)
+        assert not dst.exists()
+        return
+    assert host_env.main(str(dst)) == 0
+    written = host_env.read_env(dst)
+    if value:
+        assert written["GLORFINDEL_INJECTOR_PRINCIPALS"] == value.strip('"')
+    else:
+        assert "GLORFINDEL_INJECTOR_PRINCIPALS" not in written
+    assert host_env.check(str(dst)) == 0
+
+
+def test_main_never_touches_a_host_env_in_place_and_says_the_gesture_that_adds(tmp_path, monkeypatch):
+    """INJ1, measured: make imladris-env refuses an existing host.env — every byte kept — so the gesture
+    loses nothing; it says how to add Orodruin's identity there without rewriting the file."""
+    _operator_env(monkeypatch, GLORFINDEL_INJECTOR_PRINCIPALS=INJECTOR_OID)
+    dst = tmp_path / "host.env"
+    dst.write_bytes(_IN_PLACE.encode())
+    with pytest.raises(SystemExit) as exc:
+        host_env.main(str(dst))
+    assert dst.read_bytes() == _IN_PLACE.encode()
+    said = str(exc.value)
+    assert "nothing written" in said and "make imladris-env-injector" in said
+    assert "fake-" not in said and INJECTOR_OID not in said
+
+
+def test_written_whole_again_a_host_env_would_lose_its_lines_written_by_hand(tmp_path, monkeypatch):
+    """INJ1, the measure behind --add: what make imladris-env writes is the operator's environment, never what
+    an Imladris in place holds — the console's token is drawn again and the lines written by hand are gone."""
+    _operator_env(monkeypatch, GLORFINDEL_INJECTOR_PRINCIPALS=INJECTOR_OID)
+    _never_target_env(monkeypatch)
+    fresh, old = tmp_path / "fresh.env", tmp_path / "old.env"
+    assert host_env.main(str(fresh)) == 0
+    old.write_text(_IN_PLACE, encoding="utf-8")
+    was, now = host_env.read_env(old), host_env.read_env(fresh)
+    assert now["EREGION_CONSOLE_TOKEN"] != was["EREGION_CONSOLE_TOKEN"]
+    lost = {"EREGION_ACTION_QUEUE", "EREGION_QUEUE_KEYS", "EREGION_WATCH_KEY", "EREGION_HARNESS_KEY",
+            "EREGION_IDENTITY_TENANT_ID"}
+    assert not lost & set(now) and lost <= set(was)
+
+
+def _add(tmp_path, monkeypatch, capsys, value, text=_IN_PLACE, mode=0o640):
+    _operator_env(monkeypatch)
+    if value is not None:
+        monkeypatch.setenv("GLORFINDEL_INJECTOR_PRINCIPALS", value)
+    dst = tmp_path / "host.env"
+    dst.write_bytes(text.encode())
+    dst.chmod(mode)
+    try:
+        rc = host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst))
+    finally:
+        out = capsys.readouterr()
+    return dst, rc, out
+
+
+def test_add_appends_the_one_line_and_keeps_every_other_byte(tmp_path, monkeypatch, capsys):
+    """INJ1: make imladris-env-injector on an Imladris in place — the line appended, the file before it kept
+    to the byte (token, queue keys, identity's lines, comments, quotes), its mode kept; then --check passes.
+    Said: the key, never the value."""
+    dst, rc, out = _add(tmp_path, monkeypatch, capsys, INJECTOR_OID)
+    assert rc == 0
+    assert dst.read_bytes() == (_IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n").encode()
+    assert oct(dst.stat().st_mode & 0o777) == "0o640"
+    assert host_env.check(str(dst)) == 0
+    assert "GLORFINDEL_INJECTOR_PRINCIPALS added" in out.out and INJECTOR_OID not in out.out + out.err
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]       # nothing left beside it
+
+
+def test_add_replaces_the_line_in_place_and_drops_its_later_ones(tmp_path, monkeypatch, capsys):
+    """INJ1: the key there already — its first line replaced where it stands, any later one dropped (compose
+    reads the last line of a key: a later stale one would win); a file without a last line break gets one."""
+    head, tail = _IN_PLACE.split("EREGION_ACTION_QUEUE=1\n")
+    text = (head + f"GLORFINDEL_INJECTOR_PRINCIPALS={ORODRUIN_OID}\nEREGION_ACTION_QUEUE=1\n" + tail
+            + "GLORFINDEL_INJECTOR_PRINCIPALS=fake-stale\n# GLORFINDEL_INJECTOR_PRINCIPALS=kept, a comment")
+    dst, rc, out = _add(tmp_path, monkeypatch, capsys, f'"{INJECTOR_OID}"', text=text)
+    assert rc == 0 and "replaced" in out.out
+    assert dst.read_text(encoding="utf-8") == (
+        head + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\nEREGION_ACTION_QUEUE=1\n" + tail
+        + "# GLORFINDEL_INJECTOR_PRINCIPALS=kept, a comment")
+    assert host_env.read_env(dst)["GLORFINDEL_INJECTOR_PRINCIPALS"] == INJECTOR_OID
+    dst.write_text(_IN_PLACE.rstrip("\n"), encoding="utf-8")
+    assert host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst)) == 0
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE + f"GLORFINDEL_INJECTOR_PRINCIPALS={INJECTOR_OID}\n"
+
+
+@pytest.mark.parametrize("value, said", [
+    (None, "is empty in your environment"), ("", "is empty in your environment"),
+    ("fake-not-an-id", "is no list of object ids"), (f"{INJECTOR_OID},fake-x", "is no list of object ids"),
+    (f"{INJECTOR_OID}\nEREGION_ACTION_QUEUE=1", "a line break"), (f"{INJECTOR_OID}$HOME", "a dollar sign"),
+])
+def test_add_refuses_and_writes_nothing(tmp_path, monkeypatch, capsys, value, said):
+    with pytest.raises(SystemExit) as exc:
+        _add(tmp_path, monkeypatch, capsys, value)
+    assert said in str(exc.value) and "fake-" not in str(exc.value)
+    assert (tmp_path / "host.env").read_bytes() == _IN_PLACE.encode()
+    assert [p.name for p in tmp_path.iterdir()] == ["host.env"]
+
+
+def test_add_writes_its_one_variable_into_an_existing_file_only(tmp_path, monkeypatch):
+    _operator_env(monkeypatch, GLORFINDEL_INJECTOR_PRINCIPALS=INJECTOR_OID, EREGION_ACTION_QUEUE="1")
+    dst = tmp_path / "host.env"
+    with pytest.raises(SystemExit) as exc:
+        host_env.add("GLORFINDEL_INJECTOR_PRINCIPALS", str(dst))
+    assert "make imladris-env writes it whole" in str(exc.value) and not dst.exists()
+    dst.write_text(_IN_PLACE, encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        host_env.add("EREGION_ACTION_QUEUE", str(dst))
+    assert "--add writes GLORFINDEL_INJECTOR_PRINCIPALS only" in str(exc.value)
+    assert dst.read_text(encoding="utf-8") == _IN_PLACE
+
+
+def test_the_makefile_adds_the_line_then_checks_the_file():
+    """INJ1: make imladris-env-injector runs --add on HOST_ENV, then --check, as imladris-push does."""
+    text = (HOST.parents[1] / "Makefile").read_text(encoding="utf-8")
+    recipe = text.split("\nimladris-env-injector:\n", 1)[1].split("\n\n", 1)[0].splitlines()
+    assert recipe == [
+        "\t@.venv/bin/python infra/glorfindel-host/host_env.py --add GLORFINDEL_INJECTOR_PRINCIPALS $(HOST_ENV)",
+        "\t@.venv/bin/python infra/glorfindel-host/host_env.py --check $(HOST_ENV) >/dev/null"]

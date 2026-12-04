@@ -70,6 +70,18 @@ from data-exfiltration-blob, Orodruin's writes in its exercise channel (glorfind
 no secret, copied like the rest; empty, nothing is set aside (the watch's status says it). A value that is
 no object id is **refused**, as MID1's, the variable named, never the value (`orodruin_problem`).
 
+Orodruin's identity for the lift (INJ1, #1586), GLORFINDEL_INJECTOR_PRINCIPALS: the same object id, which LEV3
+reads (glorfindel/response/lift.py, `injector_principals`) to prove that a restore follows an exercise — its
+gestures on the VM inside a window of its channel. `make orodruin-principal` prints its line for .envrc.
+Copied like REC1's GLORFINDEL_RESTORE_PRINCIPALS: object ids separated by commas; one entry that is no object
+id is **refused**, by the writing, by `--check` and by `--add`, the variable named, never the value
+(`injector_problem`). Empty: nothing written, no exercise ever proven (the watch says it at its start).
+
+`--add NAME host.env` (`make imladris-env-injector`): on an Imladris in place, the one line of NAME (ADDABLE)
+written from the operator's environment into the existing host.env — its line replaced, or appended — every
+other line kept to the byte (the console's token, the queue's keys, identity's lines, all written by hand).
+The writing itself never touches an existing host.env: it refuses (the token would change).
+
 A value written, any of COPIED, never holds a line break, a carriage return, a quote, a `$` or a
 backslash (one pair of quotes around it is unwrapped, as compose reads it): refused, the
 variable named, never the value — a line break would add a variable of its own to host.env, a
@@ -153,11 +165,17 @@ COPIED = ("AZURE_SUBSCRIPTION_ID", "AZURE_WORKSPACE_ID",
           # REC1: the principals that restore from the workstation (their object ids or appIds) —
           # whose Run Command, in the activity log, proves a neutralization to the watch. Ids, no secret.
           "GLORFINDEL_RESTORE_PRINCIPALS",
+          # INJ1: Orodruin's identity, whose gestures inside an exercise window prove, to LEV3, that a
+          # restore follows an exercise (glorfindel/response/lift.py) — ids, no secret.
+          "GLORFINDEL_INJECTOR_PRINCIPALS",
           # NT1: who is never a target, read by the watch (eregion_core/never_target.py).
           *NEVER_TARGET)
 CANARY = "EREGION_RULE_CANARY_APPID"
 MSI_ACTOR = "EREGION_ENTRA_MSI_ACTOR_ID"
 ORODRUIN = "EREGION_ORODRUIN_PRINCIPAL_ID"
+INJECTOR = "GLORFINDEL_INJECTOR_PRINCIPALS"
+# INJ1: what `--add` may write into an existing host.env, one line, from the operator's environment.
+ADDABLE = (INJECTOR,)
 # The model's key is required by its provider (model_missing), never here.
 REQUIRED = ("AZURE_SUBSCRIPTION_ID",)
 MODEL = "GLORFINDEL_LLM_MODEL"
@@ -360,6 +378,22 @@ def orodruin_problem(value: str) -> str:
             "principal_id), then print -r -- \"EREGION_ORODRUIN_PRINCIPAL_ID=$P\" >> host.env), then its checks.")
 
 
+def injector_problem(value: str) -> str:
+    """INJ1: Orodruin's identity for the lift, as LEV3 reads it (lift.injector_principals: split on commas,
+    each entry stripped) — a refusal when one entry is no object id (a GUID), or when the value names none;
+    "" otherwise (empty: no exercise ever proven, the watch says it at its start). Never the value."""
+    value = value.strip()
+    if not value:
+        return ""
+    entries = [e.strip() for e in value.split(",") if e.strip()]
+    if entries and all(_GUID.fullmatch(e) for e in entries):
+        return ""
+    return (f"{INJECTOR} is no list of object ids (GUIDs, separated by commas): the watch would never prove an "
+            "exercise, each restore following the rule of a real incident. Its value is not printed — set "
+            "it again from the line make orodruin-principal prints (docs/operations.md, “L'identité "
+            "d'Orodruin pour la levée (INJ1)”).")
+
+
 def never_target_read(env: dict) -> dict:
     """The list's variables as the watch receives them (model_value: a pair of quotes removed, a
     comment alone empty) — `terraform output` without `-raw` gives a quoted value."""
@@ -528,6 +562,8 @@ def check(dst: str) -> int:
         raise SystemExit(f"{dst}: {problem}")
     if problem := orodruin_problem(model_value(env.get(ORODRUIN, ""))):  # SLF2: refused
         raise SystemExit(f"{dst}: {problem}")
+    if problem := injector_problem(model_value(env.get(INJECTOR, ""))):  # INJ1: refused
+        raise SystemExit(f"{dst}: {problem}")
     if canary := canary_warning(model_value(env.get(CANARY, ""))):      # CAN2: said, never refused
         print(f"{dst}: {canary}", file=sys.stderr)
     if name == LEGACY_TOKEN:
@@ -541,11 +577,16 @@ def check(dst: str) -> int:
 def main(dst: str) -> int:
     path = Path(dst)
     if path.exists():
-        raise SystemExit(f"{dst} exists — remove it first to draw a new console token")
+        raise SystemExit(f"{dst} exists — nothing written. Removed, every line written by hand would be lost "
+                         "with it (the console's token, the queue's keys, identity's lines): to add Orodruin's "
+                         "identity, make imladris-env-injector; to draw a new console token, "
+                         "make imladris-console-rotate")
     env = host_env(dict(os.environ))
     if problem := msi_problem(env.get(MSI_ACTOR, "")):                  # MID1: refused, nothing written
         raise SystemExit(problem)
     if problem := orodruin_problem(env.get(ORODRUIN, "")):              # SLF2: refused, nothing written
+        raise SystemExit(problem)
+    if problem := injector_problem(env.get(INJECTOR, "")):              # INJ1: refused, nothing written
         raise SystemExit(problem)
     if env.get("DISCORD_BOT_TOKEN") and not (env.get("DISCORD_ALLOWED_USERS") or env.get("DISCORD_ALLOWED_ROLES")):
         print("⚠ DISCORD_ALLOWED_USERS / DISCORD_ALLOWED_ROLES are empty: the bot rejects all button clicks (fail closed). Add your Discord ID to host.env.", file=sys.stderr)
@@ -563,7 +604,62 @@ def main(dst: str) -> int:
     return 0
 
 
+def _key_of(line: str) -> str:
+    """The variable a host.env line sets, as read_env reads it — "" for a comment or a blank line."""
+    if not line.strip() or line.lstrip().startswith("#") or "=" not in line:
+        return ""
+    return line.split("=", 1)[0].strip()
+
+
+def add(name: str, dst: str, environ=None) -> int:
+    """INJ1: the one line of `name` (ADDABLE) written into an existing host.env from the operator's environment
+    — its first line replaced in place, its later ones dropped (compose reads the last), or appended when it
+    has none; every other line kept to the byte. The value held as the writing holds it (unquoted, `unsafe`,
+    `injector_problem`): refused, nothing written. Atomic, the file's mode kept. Prints the key, never the
+    value."""
+    environ = os.environ if environ is None else environ
+    if name not in ADDABLE:
+        raise SystemExit(f"{name}: --add writes {', '.join(ADDABLE)} only — nothing written")
+    path = Path(dst)
+    if not path.exists():
+        raise SystemExit(f"{dst} missing — make imladris-env writes it whole, {name} with it")
+    value = unquoted(environ.get(name, "").strip())
+    if not value:
+        raise SystemExit(f"{name} is empty in your environment (load .envrc; make orodruin-principal prints its "
+                         "line) — nothing written")
+    unsafe({name: value})
+    if problem := injector_problem(value):
+        raise SystemExit(problem)
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    new = f"{name}={value}\n"
+    out, done = [], False
+    for line in lines:
+        if _key_of(line) != name:
+            out.append(line)
+        elif not done:
+            out.append(new)
+            done = True
+    if not done:
+        if out and not out[-1].endswith("\n"):
+            out[-1] += "\n"
+        out.append(new)
+    tmp = path.with_name(f".{path.name}.add")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(out))
+        os.chmod(tmp, path.stat().st_mode & 0o777)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    print(f"{dst}: {name} " + ("replaced" if done else "added") + " — every other line kept")
+    return 0
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--check":
         sys.exit(check(sys.argv[2]))
+    if sys.argv[1] == "--add":
+        sys.exit(add(sys.argv[2], sys.argv[3]))
     sys.exit(main(sys.argv[1]))
