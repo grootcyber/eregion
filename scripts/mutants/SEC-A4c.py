@@ -47,7 +47,7 @@ MUTANTS = [
     ("M9510", "a routing key in brackets inside a `let` not seen (SEC-A4c)", RR,
      "    why = _bracketed_key(text, strings, lexemes)", "    why = _bracketed_key(main, strings, lexemes)"),
     ("M9511", "a query of more than one tabular result loaded, its first read (SEC-A4c, second round)", RR,
-     "    if len(results) > 1:", "    if len(results) > 99:"),
+     "None if len(results) > 1 else", "None if len(results) > 99 else"),   # re-anchored by DET1e (`_one_result`)
     ("M9512", "the elements of a `dynamic(…)` literal read as names at load (SEC-A4c, second round)", RR,
      "        if _LITERAL_OPEN.search(before) or _INDEX_OF.search(before):",
      "        if _INDEX_OF.search(before):"),
