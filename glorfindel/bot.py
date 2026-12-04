@@ -848,7 +848,8 @@ async def _pending_reply(interaction: discord.Interaction) -> None:
         return
     lines = []
     for e in escs[:5]:
-        label = _ACTION_LABELS.get(e["action"]) or discord_text(_masked(card_title(e) or e["action"], e))  # RTT1a
+        # RTT1a; HLD1: a card held says its verb, held — never « blocked » for a block that never left.
+        label = esc_module.action_label(e) or discord_text(_masked(card_title(e) or e["action"], e))
         short = masking.name_said(e["resource_id"])     # MSK3
         # SLF1: a detection attributed to no VM is on none — never its anchor's name.
         on = "unattributed" if esc_module.unattributed(e) is not None else f"on {discord_code(short)}"

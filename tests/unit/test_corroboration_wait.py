@@ -16,6 +16,7 @@ The card first, the action when the proof arrives, within a bound per source. He
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import subprocess
@@ -24,6 +25,7 @@ import textwrap
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -189,6 +191,90 @@ def test_a_proof_after_its_wait_is_a_card_that_says_no_proof_before_and_no_actio
     assert watch.writes() == [] and cw.entries() == {}
     from glorfindel import approval
     assert approval.approval_refusal(turned, "vm-a3") is not None     # never in one click
+
+
+def _judged_ids() -> list[str]:
+    return [c["id"] for c in escalations.to_judge()]
+
+
+def test_the_turned_card_takes_the_place_of_the_waiting_one_in_to_judge(source, clock):
+    """HLD1 (#1486, M9732): the card awaiting its proof, turned « Not corroborated », leaves TO JUDGE and the
+    report's counts — one event, one card to judge (Imladris, 02/12: both stood side by side)."""
+    watch = Watch([_bf_row()])
+    _sig, card = _first(watch, source, clock)
+    assert _judged_ids() == [card["id"]]
+    clock.after(cw.WAIT_DEFAULT_S["flow_blobs"] + 1)
+    watch.poll()
+    [turned] = _cards(corroboration.REFUSED_TYPE)
+    old = escalations.card_of(card["id"])
+    assert old["status"] == "resolved" and old[escalations.REPLACED_FIELD] == turned["id"]
+    assert turned.get(escalations.REPLACED_FIELD) is None
+    assert _judged_ids() == [turned["id"]]
+    report = escalations.observation_report(None)
+    assert report["cards"] == 1 and report["by_action"]["block_suspicious_ip"]["unjudged"] == 1
+    assert report["blocks"]["cards"] == 1
+    # Judged before it was replaced (a verdict given on a card is never lost): still counted, as it was judged.
+    escalations.set_verdict(card["id"], "right", note="seen")
+    assert escalations.observation_report(None)["cards"] == 2
+
+
+def test_a_card_written_past_its_deadline_turns_at_once_into_its_successor(source, clock):
+    """HLD1 (M9734): a decision that ended after its entry turned (the model in flight while the pass turned it)
+    writes a card past the source's own deadline — it never waits « until 10:03 » beside its « Not
+    corroborated »: it turns at once, folded into it, and opens no wait."""
+    watch = Watch([_bf_row()])
+    until = (T0 + timedelta(seconds=180)).isoformat()
+    source.answer = lambda c: proof_source.Finding("pending", why="the flows' blob not complete yet", until=until)
+    [sig] = watch.poll()
+    watch.decide(sig)
+    [card] = _cards(corroboration.PENDING_TYPE)
+    clock.after(181)
+    watch.poll()                                        # the entry turned, its card replaced
+    [turned] = _cards(corroboration.REFUSED_TYPE)
+    watch.respond(sig)                                  # the decision of an earlier pass, ended now
+    pending = [e for e in _cards(corroboration.PENDING_TYPE) if e["status"] == "pending"]
+    assert pending == [] and cw.entries() == {}
+    late = [e for e in _cards(corroboration.PENDING_TYPE) if e["id"] != card["id"]]
+    assert len(late) == 1 and late[0][escalations.REPLACED_FIELD] == turned["id"]
+    assert "Waiting for its proof" not in late[0]["reason"]
+    assert _cards(corroboration.REFUSED_TYPE)[0]["occurrences"] == 2
+    assert _judged_ids() == [turned["id"]] and watch.writes() == []
+
+
+def test_a_held_card_says_its_verb_held_never_blocked():
+    """HLD1 (M9733): « Suspicious IP blocked » is said of a block that ran — never of a card that holds it (the
+    corroboration, a mode, a gate): its verb, held; tried and refused, not done. The webhook's title and the
+    bot's list of pending cards say it; a card of the reassertion (about a block taken) keeps its past label."""
+    from glorfindel import bot
+    base = {"action": "block_suspicious_ip", "resource_id": VM, "signal_id": "rule-ssh-brute-force-0123abcd",
+            "action_params": {"ip": PEER}}
+    for etype in (corroboration.PENDING_TYPE, corroboration.REFUSED_TYPE, "mode_hold", "low_confidence"):
+        assert escalations.action_label({**base, "escalation_type": etype}) == "Block suspicious IP — held"
+    assert escalations.action_label({**base, "escalation_type": "write_blocked"}) == \
+        "Block suspicious IP — not done"
+    for etype in (escalations.EXECUTED_TYPE, "verification_failed"):
+        assert escalations.action_label({**base, "escalation_type": etype}) == "Suspicious IP blocked"
+    reassert = {**base, "signal_id": "reassert-vm-a3", "escalation_type": "unverified"}
+    assert escalations.action_label(reassert) == "Suspicious IP blocked"
+    assert escalations.action_label({"action": "review_drain", "escalation_type": "drain_pending"}) == \
+        escalations._ACTION_LABELS["review_drain"]
+    held = {**base, "id": "7da0878c-0000", "escalation_type": corroboration.PENDING_TYPE, "reason": "held",
+            "ttp": "T1110", "severity": "high", "run_id": "watch-1"}
+    text = escalations.card_payload(held)["text"]
+    assert "*Block suspicious IP — held*" in text and "blocked" not in text.lower()
+
+    sent: list[str] = []
+
+    class _Response:
+        async def send_message(self, text, ephemeral=False):
+            sent.append(text)
+
+    interaction = SimpleNamespace(user=SimpleNamespace(id=1, roles=()), response=_Response(),
+                                  client=SimpleNamespace(button_policy=bot.ButtonPolicy(frozenset({1}))))
+    with patch.object(bot.esc_module, "pending", return_value=[held]):
+        asyncio.run(bot._pending_reply(interaction))
+    [said] = sent
+    assert "**Block suspicious IP — held**" in said and "blocked" not in said.lower()
 
 
 def test_the_wait_is_bounded_by_the_declared_wait_and_by_what_the_source_says(source, clock, monkeypatch):

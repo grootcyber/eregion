@@ -259,6 +259,31 @@ _ACTION_LABELS = {
     "review_dormant_isolation": "Possible old isolation to check (nothing is removed)",
 }
 
+# HLD1 (#1486): the labels above are past participles, for what ran. A decision's card whose action did not run
+# — held for a human by a mode, a gate, the corroboration — says its verb, held: « Suspicious IP blocked » over
+# cards the corroboration held read blocks that never left (Imladris, 02/12). `action_label`.
+_HELD_VERBS = {
+    "isolate_vm": "Isolate VM",
+    "release_isolation": "Release isolation",
+    "snapshot": "Take forensic snapshot",
+    "block_suspicious_ip": "Block suspicious IP",
+}
+_RAN_TYPES = frozenset({"autonomous_action", "verification_failed"})   # it ran: alone (JUG1), or its check failed
+_TRIED_TYPES = frozenset({"write_blocked", "action_failed"})            # tried, did not go through
+
+
+def action_label(e: dict) -> str:
+    """What a card's action is called, as the card stands (HLD1): its past label when it ran, or on a card that
+    holds no decision (the reassertion's, housekeeping: about an action that was taken); else its verb — « Block
+    suspicious IP — held », « … — not done » when it was tried and refused. "" for an action without a label."""
+    action = str((e or {}).get("action") or "")
+    verb = _HELD_VERBS.get(action)
+    etype = (e or {}).get("escalation_type")
+    if verb is None or etype in _RAN_TYPES or not is_decision(e):
+        return _ACTION_LABELS.get(action, "")
+    return f"{verb} — {'not done' if etype in _TRIED_TYPES else 'held'}"
+
+
 _ESCALATION_LABELS = {
     "low_confidence": "confidence too low",
     "destructive_action": "destructive action",
@@ -646,7 +671,7 @@ def record(
                 if corroboration:
                     e["corroboration"] = dict(corroboration)    # SEC-A3b: the latest verdict
                 lines[i] = json.dumps(e, default=str)
-                _write_lines(lines)
+                _write_lines(_followed(lines, replaces, now, e["id"]))
                 return e["id"]
 
     esc = {
@@ -723,9 +748,31 @@ def record(
     _propose(esc, _decision(action, resource_id, escalation_type, action_params))
     # Rewritten whole, as every write of the store: an append seen half-done by a reader
     # made its last line unreadable (SEC3, V-10). The cards it replaces closed in it (L1A).
+    lines = _followed(lines, replaces, now, esc["id"])     # HLD1: the cards it closed name it
     _write_lines([ln for ln in lines if ln.strip()] + [json.dumps(esc, default=str)])
     _after_unlock(_notify, esc)
     return esc["id"]
+
+
+# HLD1 (#1486): a card closed by the card that takes its place (`replaces`) names it. One event, one card to judge:
+# it leaves TO JUDGE and the report's counts (`to_judge`, `rule_counts`, `observation_report`) — its successor
+# carries the verdict. A card awaiting its proof (corroboration_wait) stood in TO JUDGE beside its « Not corroborated ».
+REPLACED_FIELD = "replaced_by"
+
+
+def _followed(lines: list[str], replaces: dict[str, str] | None, now: str, by: str) -> list[str]:
+    """The store's lines, each card of `replaces` this write closed (`_replaced`: closed at `now`) naming `by`, its
+    successor — never one a human closed before."""
+    if not replaces:
+        return lines
+    out = []
+    for line in lines:
+        e = _card_of(line)
+        if isinstance(e, dict) and e.get("id") in replaces and e.get("resolved_at") == now and e.get("id") != by:
+            e[REPLACED_FIELD] = by
+            line = json.dumps(e, default=str)
+        out.append(line)
+    return out
 
 
 def _replaced(lines: list[str], replaces: dict[str, str], now: str) -> list[str]:
@@ -1095,7 +1142,8 @@ def card_payload(esc: dict) -> dict:
     action = str(esc.get("action") or "")
     resource_short = webhook_code(name_said(rid))
     # RTT1a: a cloud card, which holds no action, is headed by its rule's title.
-    label = _ACTION_LABELS.get(action) or webhook_text(shown(card_title(esc) or action))
+    # HLD1: a card held says its verb, held — never « blocked » for a block that never left.
+    label = action_label(esc) or webhook_text(shown(card_title(esc) or action))
     type_label = escalation_label(esc)        # DJA1b: the breaker's alert says its count
     parts = [shown(esc.get("ttp", "")), shown(esc.get("severity", "")), type_label]
     meta = webhook_text(" · ".join(filter(None, parts)))
@@ -1456,6 +1504,12 @@ def recurrence(e: dict, escs: list[dict] | None = None, days: int = 7) -> dict |
             "last_verdict": last.get("verdict")}
 
 
+def _replaced_unjudged(e: dict) -> bool:
+    """HLD1: a card another took the place of (`REPLACED_FIELD`), never judged — its successor is the one to judge,
+    and to count."""
+    return bool(e.get(REPLACED_FIELD)) and e.get("verdict") not in VERDICTS
+
+
 def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     """The decision cards still waiting for the operator's verdict, newest first — pending
     or acknowledged (a verdict is independent of the ack): what the War Room's "To judge"
@@ -1475,6 +1529,8 @@ def to_judge(since: datetime | None = None, limit: int = 100) -> list[dict]:
     records = rule_counts([x for x in escs if is_decision(x) and x.get("source") != "exercise"])
     for e in escs:
         if not is_decision(e) or e.get("verdict") in VERDICTS or e.get(SKIPPED_FIELD):
+            continue
+        if _replaced_unjudged(e):           # HLD1: its successor is the one to judge
             continue
         at = _zoned(e)
         if since is not None and at is not None and at < since:
@@ -1516,6 +1572,8 @@ def rule_counts(cards: list[dict]) -> dict[str, dict]:
     all time, each card's record in TO JUDGE (JUG6: « this rule so far ») — counted one way, never two."""
     out: dict[str, dict] = {}
     for e in cards:
+        if _replaced_unjudged(e):           # HLD1: one event, counted on its successor
+            continue
         v = e.get("verdict") if e.get("verdict") in VERDICTS else "unjudged"
         out.setdefault(rule_of(e) or "(no rule)", {"right": 0, "wrong": 0, "unsure": 0, "unjudged": 0})[v] += 1
     return out
@@ -1552,7 +1610,7 @@ def observation_report(since: datetime | None = None) -> dict:
     block_ips: list[str] = []
     counted: list[dict] = []
     for e in all_escalations():
-        if not is_decision(e):
+        if not is_decision(e) or _replaced_unjudged(e):     # HLD1: one event, counted on its successor
             continue
         if since is not None:
             at = _zoned(e)
