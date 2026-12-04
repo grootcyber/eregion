@@ -3,9 +3,11 @@ in-memory Azure that evaluates a NSG as Azure does (fake_azure.open_flows), the 
 real adapter — LEV3's machine (test_invariants_lift.LiftMachine) and its world, the probation added.
 
 The VM is exposed or not: SSH and RDP open to the Internet, an office's SSH (a /32) before or after them, or a
-deny of SSH from a service tag before them (LEV4 r3: it closes the tag's ranges only). Its subnet carries the
-same NSG, none, or one of its own — open to all, the office's SSH before or after that (two NSGs, LEV4 r1: a
-narrow source one admits passes the other by a wide allow), or a tag's deny of SSH before it. The world moves
+deny of SSH from a service tag before them (LEV4 r3: it closes the tag's ranges only), or from an application
+group the VM is in none of (LEV4 r4: it closes nothing for it). Its subnet carries the same NSG, none, or one of
+its own — open to all, the office's SSH before or after that (two NSGs, LEV4 r1: a narrow source one admits
+passes the other by a wide allow), or a tag's deny of SSH before it, or a deny of SSH to a group the VM is in
+none of. The world moves
 as in LEV3, and more: a `terraform apply` takes the ports rule off; Glorfindel's writes are refused for a while
 (the rule's placement, its reassertion, its removal fail); the watch reasserts, ends the probations due; a
 human lifts with `glorfindel release`; a card of the VM changes its address, moves to an open subnet, or a
@@ -45,7 +47,7 @@ from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
-from azure.mgmt.network.models import SecurityRule
+from azure.mgmt.network.models import ApplicationSecurityGroup, SecurityRule
 from hypothesis import HealthCheck, settings, strategies as st
 from hypothesis.stateful import initialize, invariant, rule, run_state_machine_as_test
 
@@ -57,7 +59,7 @@ from .fake_azure import ATTACKER, INTERNET, FakeAzure, _rule_record, key, nsg_id
 OFFICE = ATTACKER
 ADMIN = {(INTERNET, 22), (INTERNET, 3389)}
 PROBES = (("in", INTERNET, 22), ("in", INTERNET, 3389), ("in", INTERNET, 443), ("in", OFFICE, 22))
-EXPOSURES = ("none", "wide", "narrow_wide", "wide_narrow", "tag_wide")
+EXPOSURES = ("none", "wide", "narrow_wide", "wide_narrow", "tag_wide", "group_wide")
 PROOFS = ("not_required", "not_required", "corroborated", "pending", "unknown", "uncorroborated", "absent")
 PASSING = ("not_required", "corroborated")
 PREFIX = "glorfindel-probation"
@@ -69,10 +71,19 @@ def _allow(name, priority, source, port) -> dict:
                                      destination_address_prefix="*", destination_port_range=str(port)))
 
 
-def _deny(name, priority, source, port) -> dict:
+ASG = "/subscriptions/s/resourceGroups/rg-app/providers/Microsoft.Network/applicationSecurityGroups/asg-jump"
+
+
+def _deny(name, priority, source, port, group: str = "") -> dict:
+    """`group` "source" | "destination": that side an application group the VM is in none of (LEV4 r4)."""
+    asg = [ApplicationSecurityGroup(id=ASG)]
     return _rule_record(SecurityRule(name=name, priority=priority, direction="Inbound", access="Deny",
-                                     protocol="Tcp", source_address_prefix=source, source_port_range="*",
-                                     destination_address_prefix="*", destination_port_range=str(port)))
+                                     protocol="Tcp", source_address_prefix=None if group == "source" else source,
+                                     source_application_security_groups=asg if group == "source" else None,
+                                     source_port_range="*",
+                                     destination_address_prefix=None if group == "destination" else "*",
+                                     destination_application_security_groups=asg if group == "destination" else None,
+                                     destination_port_range=str(port)))
 
 
 _CUSTOMER = {
@@ -83,13 +94,16 @@ _CUSTOMER = {
     "wide_narrow": [_allow("ssh-any", 200, "Internet", 22), _allow("office-ssh", 300, f"{OFFICE}/32", 22)],
     # A deny by service tag closes that tag's ranges only, never the whole internet (LEV4 r3).
     "tag_wide": [_deny("no-storage-ssh", 140, "Storage", 22), _allow("ssh-any", 300, "Internet", 22)],
+    # A deny that names an application group the VM is in none of closes nothing for it (LEV4 r4).
+    "group_wide": [_deny("no-jump-ssh", 140, None, 22, group="source"), _allow("ssh-any", 300, "Internet", 22)],
 }
-SUBNETS = ("same", "absent", "open", "office_open", "open_office", "tag_open")
+SUBNETS = ("same", "absent", "open", "office_open", "open_office", "tag_open", "group_open")
 _SUBNET = {    # the subnet's own NSG (LEV4 r1): the office named there, before or after its allow to all
     "open": [_allow("all-in", 100, "*", "*")],
     "office_open": [_allow("office-ssh", 100, f"{OFFICE}/32", 22), _allow("all-in", 200, "*", "*")],
     "open_office": [_allow("all-in", 100, "*", "*"), _allow("office-ssh", 150, f"{OFFICE}/32", 22)],
     "tag_open": [_deny("no-storage-ssh", 90, "Storage", 22), _allow("all-in", 100, "*", "*")],
+    "group_open": [_deny("no-db-ssh", 90, "*", 22, group="destination"), _allow("all-in", 100, "*", "*")],
 }
 _NAMED = {"narrow_wide", "wide_narrow", "office_open", "open_office"}     # the office named on purpose
 _DENY_PORTS = ["22", "3389", "5985", "5986"]
@@ -563,11 +577,12 @@ def test_the_machine_reaches_a_card_moved_in_probation(how, subnet):
         m.teardown()
 
 
-@pytest.mark.parametrize("exposure,subnet,opens", [("tag_wide", "open", False), ("narrow_wide", "tag_open", True)])
+@pytest.mark.parametrize("exposure,subnet,opens", [("tag_wide", "open", False), ("narrow_wide", "tag_open", True),
+                                                   ("group_wide", "open", False), ("narrow_wide", "group_open", True)])
 def test_the_machine_reaches_a_tag_deny(exposure, subnet, opens):
-    """No void, a deny by service tag (LEV4 r3): on the VM's NSG, the internet still reaches SSH — the rule is
-    placed (LV2, LV7); on the subnet's, the customer opens SSH before the rule in probation — the reassertion
-    says it (LV9)."""
+    """No void, a deny by service tag (LEV4 r3) or one that names an application group (LEV4 r4): on the VM's
+    NSG, the internet still reaches SSH — the rule is placed (LV2, LV7); on the subnet's, the customer opens SSH
+    before the rule in probation — the reassertion says it (LV9)."""
     m = ProbationMachine()
     try:
         m.build(zone_iso="production", zone_now="production", window="none", injector_known=False,

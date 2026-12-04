@@ -9,7 +9,8 @@ in IPv6, Q10 — never cut) and before the first wide allow (else it closes noth
 narrow one: no such priority — the lift is held (case 7), never a rule that cuts what the customer opened on
 purpose. Two NSGs (the subnet's, the NIC's): a source one of them admits narrowly passes the other by whatever
 allow lets it through there, wide or not — the deny comes after that one too, or that NSG is set aside; none
-left: held. Glorfindel never writes an allow.
+left: held. Glorfindel never writes an allow. A deny of the customer closes a port to the whole internet only
+when each of its fields is certain (`_closes_for_all`, LEV4 r4): any other deny lets the reading go on.
 """
 from __future__ import annotations
 
@@ -106,7 +107,72 @@ def _inbound(rules, ignore: frozenset[str]) -> list:
 
 
 def _reaches(rule, port: int, ip: str) -> bool:
+    """The rule may apply to `ip` on `port` (a group, a tag may hold it): an allow read the prudent way. A deny
+    stops a reading only by `_certain`, `_closes_for_all`."""
     return _rule_covers_port(rule, port) and _side_covers(rule, "destination", [ip], tags=True)
+
+
+def _ranges(rule, side: str) -> list[str]:
+    single = getattr(rule, f"{side}_port_range", None)
+    values = ([single] if single is not None else []) + list(getattr(rule, f"{side}_port_ranges", None) or [])
+    return [str(v).strip().lower() for v in values if str(v).strip()]
+
+
+def _range_holds(value: str, port: int | None) -> bool:
+    """One port range holds `port` for sure — every port when `port` is None; unreadable: never."""
+    if value in ("*", "any"):
+        return True
+    lo, _, hi = value.partition("-")
+    try:
+        lo, hi = int(lo), int(hi or lo)
+    except ValueError:
+        return False
+    return (lo, hi) == (0, 65535) if port is None else lo <= port <= hi
+
+
+def _holds_address(value: str, ip: str) -> bool:
+    """A destination value holds `ip` for sure: `*`, `any`, or a prefix (an address) that contains it."""
+    low = (value or "").strip().lower()
+    if low in ("*", "any"):
+        return True
+    net = _net(low)
+    if net is None:
+        return False                                  # a tag, VirtualNetwork too: its ranges are not read here
+    try:
+        return ipaddress.ip_address(ip) in net
+    except ValueError:
+        return False
+
+
+def _to_card(rule, ip: str) -> bool:
+    """The rule's destination holds `ip` for sure."""
+    if getattr(rule, "destination_application_security_groups", None):
+        return False                                  # a group: the card may be outside it
+    single = getattr(rule, "destination_address_prefix", None)
+    values = ([single] if single else []) + list(getattr(rule, "destination_address_prefixes", None) or [])
+    return any(_holds_address(v, ip) for v in values)
+
+
+def _certain(rule, ip: str, port: int) -> bool:
+    """Every field but the source holds the flow to `ip` on `port` for sure: TCP (or any), every source port,
+    the destination port, the card's address (`*`, `any`, a prefix that contains it — never a group, never a
+    tag, `VirtualNetwork` neither). A field unread, unreadable or partial: not for sure (LEV4 r4)."""
+    if not _tcp(rule) or not _to_card(rule, ip):
+        return False
+    if not any(_range_holds(v, None) for v in _ranges(rule, "source")):
+        return False                                  # from some source ports only: the others get through
+    return any(_range_holds(v, port) for v in _ranges(rule, "destination"))
+
+
+def _closes_for_all(rule, ip: str, port: int) -> bool:
+    """A deny closes `port` of `ip` to the whole internet only when each of its fields is certain: `_certain`,
+    and its source the whole internet (`_whole_internet`), never a group. Any other deny closes a part of it, or
+    can't tell: the reading goes on — at worst a rule more, never a port left open in silence (LEV4 r4)."""
+    if not _certain(rule, ip, port):
+        return False
+    if getattr(rule, "source_application_security_groups", None):
+        return False                                  # its members only, never the whole internet
+    return any(_whole_internet(v, ip) for v in _sources(rule))
 
 
 def exposure(rules, ips: list[str], ignore: frozenset[str] = frozenset()) -> dict:
@@ -125,9 +191,9 @@ def exposure(rules, ips: list[str], ignore: frozenset[str] = frozenset()) -> dic
                 access = _enum_text(getattr(r, "access", ""))
                 kind, nets = source_kind(r)
                 if access == "deny":
-                    if any(_whole_internet(v, ip) for v in _sources(r) or ["*"]):
-                        break                         # closed to the whole internet here
-                    continue                          # a tag's, a narrow one: the rest still reaches it
+                    if _closes_for_all(r, ip, port):
+                        break                         # closed to the whole internet here, each field certain
+                    continue                          # a part of it, or can't tell: the rest may reach it
                 if access != "allow":
                     continue
                 if kind == "wide":
@@ -225,8 +291,8 @@ def floor(rules, ips: list[str], narrow: dict, ignore: frozenset[str] = frozense
                         continue                      # the internet's: read on, a narrow one may follow
                     if access == "allow":
                         lo = max(lo, r.priority)
-                    if cover == "all":
-                        break
+                    if cover == "all" and _certain(r, ip, port):
+                        break                         # the whole net, every other field certain
     return lo
 
 
@@ -283,10 +349,9 @@ def holds(rules, ips: list[str], name: str, priority: int, narrow: dict, ports=A
     if mine is None:
         return "the rule is not there"
     if (_enum_text(getattr(mine, "access", "")) != "deny" or _enum_text(getattr(mine, "direction", "")) != "inbound"
-            or mine.priority != priority or not _tcp(mine)
-            or not all(_rule_covers_port(mine, p) for p in ADMIN_PORTS)
+            or mine.priority != priority
             or [v.strip().lower() for v in _sources(mine)] != ["internet"]
-            or not all(_side_covers(mine, "destination", [ip]) for ip in ips)):
+            or not all(_certain(mine, ip, p) for ip in ips for p in ADMIN_PORTS)):
         return "the rule read back is not the one written"
     keep = frozenset({name.lower()})
     wide = {p: at for p, at in exposure(rules, ips, keep)["wide"].items() if p in ports}

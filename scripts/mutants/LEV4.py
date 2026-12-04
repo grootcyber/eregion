@@ -5,8 +5,9 @@ suspended by a reisolation and never ended by its clock then, its end that takes
 the reassertion once outside human_only, the heightened watch of the RulePoller, the reinfection whose restore
 goes back before the original incident; r1: two NSGs read as one chain, decide's gates on the reisolation, the
 rule displaced said and never moved, a held lift that goes back to suspended; r2: the card itself read again
-(its addresses, its NSGs, a card added); r3: a deny from a service tag never closes the whole internet.
-M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9596, measured by
+(its addresses, its NSGs, a card added); r3: a deny from a service tag never closes the whole internet; r4: a
+deny closes a port to the whole internet only when each of its fields is certain (no application group, no tag
+as its destination, every source port). M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9600, measured by
 tests/unit/test_probation_decision.py, test_probation_ports.py, test_probation_end.py, test_rule_probation.py,
 test_lift.py and test_invariants_probation.py (LV2, LV4–LV9)."""
 DECISION = "glorfindel/probation_decision.py"
@@ -113,8 +114,8 @@ MUTANTS = [
      '            if (p["nsg_rg"].lower(), p["nsg_name"].lower()) not in on_way:\n', "            if False:\n"),
     ("M9594", "a deny from a service tag read as closing the port to the whole internet: a deny from Storage "
      "before SSH open to all, the rule not needed, the internet on 22 (LEV4 r3, ISO4)", PORTS,
-     '                    if any(_whole_internet(v, ip) for v in _sources(r) or ["*"]):\n',
-     '                    if any(_prefix_open_to_internet(v) for v in _sources(r) or ["*"]):\n'),
+     "    return any(_whole_internet(v, ip) for v in _sources(rule))\n",
+     "    return any(_prefix_open_to_internet(v) for v in _sources(rule))\n"),
     ("M9595", "the rule read back as written whatever public source it carries: rewritten from a service tag, "
      "it closes that tag's ranges only, read present (LEV4 r3)", PORTS,
      '            or [v.strip().lower() for v in _sources(mine)] != ["internet"]\n',
@@ -123,6 +124,22 @@ MUTANTS = [
      "IPv4 card's port read closed, the rule not needed (LEV4 r3)", PORTS,
      "        return family is not None and ipaddress.ip_address(ip).version == family\n",
      "        return family is not None\n"),
+    ("M9597", "a deny from an application group read as closing the port to the whole internet: the jump host's "
+     "deny of SSH before SSH open to all, the rule not needed, the internet on 22 (LEV4 r4)", PORTS,
+     "        return False                                  # its members only, never the whole internet\n",
+     "        return True\n"),
+    ("M9598", "a deny to an application group read as aimed at the card: everyone's deny of SSH to the db tier, "
+     "the card in none, read closed — the rule not needed, a narrow allow after it cut by the floor (LEV4 r4)",
+     PORTS, "        return False                                  # a group: the card may be outside it\n",
+     "        return True\n"),
+    ("M9599", "a deny's source ports never read: a deny from 1024-65535 only read as closing the port, the "
+     "internet's other source ports reach it, the rule not needed (LEV4 r4)", PORTS,
+     "        return False                                  # from some source ports only: the others get through\n",
+     "        pass\n"),
+    ("M9600", "a deny to the VirtualNetwork tag read as aimed at the card for sure: its ranges are not read, the "
+     "port read closed, the rule not needed (LEV4 r4)", PORTS,
+     "        return False                                  # a tag, VirtualNetwork too: its ranges are not read here\n",
+     '        return low == "virtualnetwork"\n'),
 ]
 TESTS = {
     "M5961": f"{_D}::test_a_detection_on_a_vm_in_probation_is_reisolated_by_the_code_never_the_model",
@@ -164,4 +181,15 @@ TESTS = {
              f"{_M}::test_the_machine_reaches_a_tag_deny",
     "M9595": f"{_P}::test_our_rule_rewritten_from_a_tag_is_never_read_as_written",
     "M9596": f"{_P}::test_a_deny_from_a_tag_or_a_part_of_the_internet_before_a_wide_allow_still_needs_the_rule",
+    "M9597": f"{_P}::test_a_deny_that_names_an_application_group_never_closes_the_port_for_all[from-a-group] "
+             f"{_P}::test_a_group_deny_on_the_subnet_never_hides_a_wide_allow_added_before_the_rule[from-a-group] "
+             f"{_M}::test_the_machine_reaches_a_tag_deny",
+    "M9598": f"{_P}::test_a_deny_that_names_an_application_group_never_closes_the_port_for_all[to-a-group] "
+             f"{_P}::test_a_deny_to_an_application_group_never_hides_a_narrow_allow_from_the_floor "
+             f"{_P}::test_a_group_deny_on_the_subnet_never_hides_a_wide_allow_added_before_the_rule[to-a-group] "
+             f"{_P}::test_our_rule_rewritten_to_an_application_group_is_never_read_as_written "
+             f"{_M}::test_the_machine_reaches_a_tag_deny",
+    "M9599": f"{_P}::test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all "
+             f"{_P}::test_our_rule_rewritten_with_a_field_not_certain_is_never_read_as_written",
+    "M9600": f"{_P}::test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all",
 }
