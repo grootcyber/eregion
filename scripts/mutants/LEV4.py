@@ -39,8 +39,8 @@ MUTANTS = [
      "    return min(found) if found else None\n", "    return max(found) if found else None\n"),
     ("M5964", "a change of the control plane during the probation reisolates alone (LEV4, Q13)", DECISION,
      "    elif a._is_control_plane(signal):\n", "    elif False:\n"),
-    ("M5965", "a VM marked assets.probation_card reisolated alone in non_disruptive (LEV4, §6.3)", DECISION,
-     '    elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):\n',
+    ("M5965", "a VM marked assets.probation_card reisolated alone in non_disruptive (LEV4, §6.3)", DECISION,     # POL1 (r1): the mode missing keeps the card
+     '    elif (not d["escalate"] or d.get("held_by") == MISSING) and d["action"] == "isolate_vm" and card_only(asset):\n',
      "    elif False:\n"),
     ("M5966", "the VM's mode ignored by the probation: a human_only VM reisolated by the code (LEV4, §6.3)", "glorfindel/guards.py",     # POL1: _p(MODEL, BUDGET) on the entry « mode »
      '_p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n',

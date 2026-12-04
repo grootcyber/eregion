@@ -17,9 +17,12 @@ moved or taken out of the table moves or leaves every path that reads it (tests/
 A guard of a decision (`run`) changes the decision `d` in place, only ever towards a hold — never a hold
 lifted —, and may return a value the cycle keeps (`out`: the ceiling, the mode's hold, the draws, the
 breaker). A guard of a gesture (`refusal`) returns why it refuses, or None. A datum a guard reads that is
-missing (`missing`: a key absent from the cycle, a signal or a decision that is not a mapping, an empty
-mode, gaps that are not a list) never lets anything pass: the decision is held (`MISSING`), the gesture
-refused — and that guard is not called.
+missing (`missing`: a key absent from the cycle, a signal that is not a mapping, an empty mode, gaps that
+are not a list) never lets anything pass: the decision is held (`MISSING`: its card `cycle_failed`, never
+one click — but a VM in probation marked `assets.probation_card`, its own card: `probation_decision._card`),
+the gesture refused — and that guard is not called. A decision that is not a mapping has
+nothing to hold: `run` raises (TypeError) before any guard, and the cycle ends as any cycle that raises —
+a `cycle_failed` card, never an action.
 
 The floors after (B3a, V-11, the ceiling's card, `agent.decide`'s tail) propose, never hold: not here.
 Before the table, the routes of `decide` that never reach the model (an identity, a probation, the
@@ -169,6 +172,8 @@ def run(path: str, cycle: dict) -> dict:
     for key, empty in _EMPTY.items():           # what a guard of another path (or one not run) leaves
         cycle.setdefault(key, empty())
     d = cycle["decision"]
+    if not isinstance(d, dict):                 # nothing to hold: raised, never a guard run on it
+        raise TypeError(f"the decision of the path {path!r} is not a mapping: {type(d).__name__}")
     for g in guards:
         if absent := missing(g, cycle):
             _held_for(d, g, absent)

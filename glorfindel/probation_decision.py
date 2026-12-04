@@ -102,14 +102,18 @@ def _steps(rid: str) -> list[str]:
 
 def _card(d: dict, mode_hold: bool, head: str, asset: str) -> None:
     """The guard `probation_card` (POL1, glorfindel/guards.py), after the mode: held by the mode, the probation's
-    card; else a VM marked `assets.probation_card` (§6.3) — its reisolation a card, even in non_disruptive."""
+    card; else a VM marked `assets.probation_card` (§6.3) — its reisolation a card, even in non_disruptive.
+    The mode missing (held before it, `guards.MISSING`): the marking reads no mode, its card stays the probation's
+    (one click, as in human_only) — `decision` always passes the other keys, sound: the mode alone can be missing."""
+    from glorfindel.guards import MISSING
     if mode_hold:
         d["held_by"] = "probation_mode"
         d["escalation_reason"] = f"Reinfection during the probation? {head} {d['escalation_reason']}"
-    elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):
+    elif (not d["escalate"] or d.get("held_by") == MISSING) and d["action"] == "isolate_vm" and card_only(asset):
+        missing = f" {d['escalation_reason']}" if d["escalate"] else ""      # POL1 (r1): the datum missing said
         d.update(escalate=True, held_by="probation_card",
                  escalation_reason=f"Reinfection during the probation? {head} The VM is marked "
-                                   "`assets.probation_card`: isolate_vm proposed, one click.")
+                                   f"`assets.probation_card`: isolate_vm proposed, one click.{missing}")
 
 
 def decision(state: dict, *, autonomy=None, autonomy_override: str | None = None, readiness_gate=None,

@@ -2,9 +2,15 @@
 missing holds the decision or refuses the gesture, never lets it pass; each path runs the guards of the
 table in its order; a guard taken out of the table, or moved, fails a test. M9639–M9654, measured by
 tests/unit/test_guards.py. The guards the other lots already mutate in the table (M154, M205, M1201,
-M4531, M5965–M5967, M6452, M6548, M6833, M6834, M7475, M7476, M8334, M9589, M9590) keep theirs."""
+M4531, M5965–M5967, M6452, M6548, M6833, M6834, M7475, M7476, M8334, M9589, M9590) keep theirs.
+
+Each guard taken out (M9644–M9654) is measured by a test of its behaviour as well as by the order written once
+(`ORDER`): a copy of the order made with the table would not save it. M9691–M9693 (r1): the card of a decision
+held for a datum missing (`cycle_failed`, never one click), the probation's card kept, a decision that is not a
+mapping raised."""
 GUARDS = "glorfindel/guards.py"
 _T = "tests/unit/test_guards.py"
+_ORD = f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order"
 
 MUTANTS = [
     ("M9639", 'a datum missing lets the guard run on what is there: no hold, the guard called (POL1)', GUARDS,
@@ -59,22 +65,39 @@ MUTANTS = [
     ("M9654", 'a promotion of a block not on the VM no longer refused at the replay (POL1)', GUARDS,
      '    Guard("gesture_promotion", "glorfindel.queue_watch:_promotion", ("req", "ctx"),\n          "a promotion of a block not on the VM, or already on the subnet", _p(GESTURE)),\n',
      ''),
+    ("M9691", "a decision held for a datum missing makes a card low_confidence: one click runs what no guard judged (POL1, r1)",
+     "glorfindel/agent.py",
+     '    guards.MISSING: "cycle_failed",\n',
+     ''),
+    ("M9692", "the mode missing in probation: a VM marked probation_card loses its card, its reisolation no longer one click (POL1, r1)",
+     "glorfindel/probation_decision.py",
+     '    elif (not d["escalate"] or d.get("held_by") == MISSING) and d["action"] == "isolate_vm" and card_only(asset):\n',
+     '    elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):\n'),
+    ("M9693", "a decision that is not a mapping no longer raised before the guards: an error of its own, not said (POL1, r1)", GUARDS,
+     '    if not isinstance(d, dict):                 # nothing to hold: raised, never a guard run on it\n',
+     '    if False:\n'),
 ]
 TESTS = {
     "M9639": f"{_T}::test_a_datum_a_decision_s_guard_reads_missing_holds_the_decision",
     "M9640": f"{_T}::test_a_datum_a_decision_s_guard_reads_missing_holds_the_decision {_T}::test_a_hold_already_there_keeps_its_card_and_says_the_datum_missing",
     "M9641": f"{_T}::test_a_datum_a_gesture_s_guard_reads_missing_refuses",
     "M9642": f"{_T}::test_a_datum_there_but_unusable_is_missing_all_the_same",
-    "M9643": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_paths_of_a_decision_and_of_a_gesture_never_mix",
-    "M9644": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_decide_and_its_draws_run_the_table_in_its_order",
-    "M9645": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_a_signal_without_an_indicator_holds_the_isolation",
-    "M9646": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_code_s_path_runs_the_table_in_its_order",
-    "M9647": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_code_s_path_runs_the_table_in_its_order",
-    "M9648": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_code_s_path_runs_the_table_in_its_order",
-    "M9649": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_decide_and_its_draws_run_the_table_in_its_order",
-    "M9650": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_decide_and_its_draws_run_the_table_in_its_order",
-    "M9651": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_approval_in_one_click_runs_the_table_in_its_order",
-    "M9652": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_approval_in_one_click_runs_the_table_in_its_order",
-    "M9653": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_gesture_the_signed_queue_replays_runs_the_table_in_its_order",
-    "M9654": f"{_T}::test_each_path_runs_the_guards_of_the_table_in_its_order {_T}::test_the_gesture_the_signed_queue_replays_runs_the_table_in_its_order",
+    "M9643": f"{_ORD} {_T}::test_the_paths_of_a_decision_and_of_a_gesture_never_mix",
+    # r1 (constat 2): each guard taken out, its behaviour too — not only the order written once.
+    "M9644": f"{_ORD} {_T}::test_an_action_announced_without_its_code_never_goes_alone",
+    "M9645": f"{_ORD} {_T}::test_a_signal_without_an_indicator_holds_the_isolation",
+    "M9646": f"{_ORD} tests/unit/test_model_budget.py::test_a_release_on_the_code_s_path_says_its_precondition "
+             "tests/unit/test_model_budget.py::test_a_grave_on_a_human_only_vm_proposes_the_snapshot_and_a_release_stays_a_human_s",
+    "M9647": f"{_ORD} tests/unit/test_model_budget.py::test_an_ordinary_on_the_code_s_path_does_nothing_a_card",
+    "M9648": f"{_ORD} tests/unit/test_corroboration.py::test_the_snapshot_s_ceiling_plays_on_the_code_s_path_too",
+    "M9649": f"{_ORD} tests/unit/test_enquiry_production.py::test_the_enquirys_gaps_hold_a_disruptive_action_each_said_with_its_state",
+    "M9650": f"{_ORD} tests/unit/test_decision_stability.py::test_human_only_pays_for_no_other_draw",
+    "M9651": f"{_ORD} tests/unit/test_dependency_failures.py::test_an_approval_age_limit_of_zero_or_less_refuses_every_card",
+    "M9652": f"{_ORD} tests/unit/test_action_queue_watch.py::test_a_restore_after_the_card_refuses_its_approval "
+             "tests/unit/test_action_queue_watch.py::test_a_restore_record_that_cannot_be_read_refuses_the_approval",
+    "M9653": f"{_ORD} {_T}::test_a_snapshot_replayed_with_no_vault_is_refused",
+    "M9654": f"{_ORD} tests/unit/test_action_queue_watch.py::test_a_promotion_of_a_block_already_on_the_subnet_is_refused",
+    "M9691": f"{_T}::test_a_decision_held_for_a_missing_datum_is_a_card_no_click_runs",
+    "M9692": f"{_T}::test_the_mode_missing_in_probation_keeps_the_probation_s_card",
+    "M9693": f"{_T}::test_a_decision_that_is_not_a_mapping_raises_before_any_guard",
 }

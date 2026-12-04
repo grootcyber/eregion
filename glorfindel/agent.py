@@ -642,6 +642,8 @@ _HELD_BY_TYPE = {
     "breaker": action_breaker.HELD_TYPE,     # DJA1: past the breaker of the actions, a card « is it real? »
     # SEC-A3b (Q8): a proof not there yet or not read — one click; a live source said no — never in one click.
     corroboration.HELD_PENDING: corroboration.PENDING_TYPE, corroboration.HELD_REFUSED: corroboration.REFUSED_TYPE,
+    # POL1 (r1): a datum a guard reads missing — the guards could not judge: « signal not processed », never one click.
+    guards.MISSING: "cycle_failed",
 }
 # SEC-E (#846; Jonathan, 15/11): the card of B3a's floor — isolate_vm proposed to a human, never run
 # by the floor, whatever the mode, until its facts are proven by a source the VM does not write

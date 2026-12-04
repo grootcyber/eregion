@@ -7,7 +7,7 @@ order (a reader calls no guard of the table itself); a datum missing (the signal
 the mode) holds, never lets an action go; what the model is sent stays the same to the byte; the schema of the
 docs lists the table in its order.
 
-No Azure, no network, no model: the model is patched. Mutants M9639–M9654 (scripts/mutants/POL1.py).
+No Azure, no network, no model: the model is patched. Mutants M9639–M9654, M9691–M9693 (scripts/mutants/POL1.py).
 """
 from __future__ import annotations
 
@@ -284,6 +284,92 @@ def test_a_hold_already_there_keeps_its_card_and_says_the_datum_missing(monkeypa
     guards.run(guards.MODEL, {"decision": d, "gate": {}})
     assert (d["escalate"], d["held_by"]) == (True, "confidence")
     assert d["escalation_reason"].startswith("Low. — mode missing")
+
+
+def _mode_missing(monkeypatch):
+    """The mode resolved empty — what `_resolve_mode` never gives today (an unreadable config is human_only):
+    the table's net, measured from the reader."""
+    real = agent._resolve_mode
+    monkeypatch.setattr(agent, "_resolve_mode", lambda *a: ("", real(*a)[1]))
+
+
+def _card_of(out: dict) -> tuple[str, dict]:
+    """The card the watch writes for this held decision (escalate_to_human), and its type."""
+    final = agent.escalate_to_human({**out, "dry_run": False})
+    card = next(c for c in escalations.pending() if c.get("signal_id") == out["signal"]["signal_id"])
+    assert card["escalation_type"] == final["outcome"]["escalation_type"]
+    return card["escalation_type"], card
+
+
+def test_a_decision_held_for_a_missing_datum_is_a_card_no_click_runs(monkeypatch):
+    """M9691 (r1, constat 1): held for a datum missing, the guards could not judge — `cycle_failed` (« signal not
+    processed »), never a card approvable in one click (`low_confidence` was: a click ran what no guard judged)."""
+    _mode_missing(monkeypatch)
+    out = _decide()
+    assert out["escalate"] and out["action"] == "isolate_vm" and out["held_by"] == guards.MISSING
+    etype, card = _card_of(out)
+    assert etype == "cycle_failed" and card["action"] == "isolate_vm"
+    from eregion_core.action_queue import APPROVABLE_TYPES
+    assert etype not in APPROVABLE_TYPES
+    why = approval.approval_refusal(card, "vm-p")
+    assert why and "cycle_failed" in why
+
+
+@pytest.mark.parametrize("marked", [True, False], ids=["probation_card", "unmarked"])
+def test_the_mode_missing_in_probation_keeps_the_probation_s_card(marked, monkeypatch):
+    """M9692 (r1, constat 1, « aggravation »): a VM in probation marked `assets.probation_card` keeps its card
+    (`probation_signal`, one click: the marking reads no mode), the datum missing said on it; unmarked, the
+    decision would have gone alone — held, `cycle_failed`, no click."""
+    from .test_probation_decision import _signal as probation_signal
+    from .test_probation_decision import _start
+    monkeypatch.setattr(probation_decision, "card_only", lambda asset: marked)
+    _mode_missing(monkeypatch)
+    _start()
+    sig = probation_signal()
+    with patch("litellm.completion") as llm:
+        out = agent.decide({"signal": sig, "past_cycles": [], "corroboration": corroborated.verdict(sig)},
+                           model="m", autonomy=AutonomyConfig(default="non_disruptive"))
+    llm.assert_not_called()
+    assert out["decided_by"] == "probation" and out["escalate"] and out["action"] == "isolate_vm"
+    assert "mode missing" in out["escalation_reason"]
+    etype, card = _card_of(out)
+    if marked:
+        assert (out["held_by"], etype) == ("probation_card", probation_decision.CARD_TYPE)
+        assert approval.approval_refusal(card, "vm-p") is None
+    else:
+        assert (out["held_by"], etype) == (guards.MISSING, "cycle_failed")
+        assert "cycle_failed" in (approval.approval_refusal(card, "vm-p") or "")
+
+
+def test_a_decision_that_is_not_a_mapping_raises_before_any_guard(calls):
+    """M9693 (r1, constat 3): nothing to hold — raised (TypeError), no guard run on it; the cycle ends as any
+    cycle that raises, a `cycle_failed` card."""
+    for path in (guards.MODEL, guards.DRAW, guards.PROBATION, guards.BUDGET):
+        with pytest.raises(TypeError, match="not a mapping"):
+            guards.run(path, {"decision": None, "signal": {}, "mode": "human_only"})
+    assert calls == []
+
+
+def test_an_action_announced_without_its_code_never_goes_alone(monkeypatch):
+    """M9644: the executable guard, from decide — an autonomous action with no implementation held, not run."""
+    monkeypatch.setattr(agent, "AUTONOMOUS_ACTIONS", set(agent.AUTONOMOUS_ACTIONS) | {"future_action"})
+    out = _decide(mode="full_auto", resp=_resp("future_action"))
+    assert out["escalate"] and out["action"] == "future_action" and out["held_by"] == "not_implemented"
+
+
+def test_a_snapshot_replayed_with_no_vault_is_refused(tmp_path, monkeypatch):
+    """M9653: the gesture's vault guard — a snapshot with no backup vault refused at the replay, nothing started."""
+    from glorfindel.config import NO_VAULT_MSG
+    from .test_action_queue_watch import _ask, _card, _receipt, make_world
+    world = make_world(tmp_path, monkeypatch)
+    monkeypatch.setattr("glorfindel.config.resolve_backup_vault", lambda *a: ("", "", ""))
+    started = []
+    monkeypatch.setattr("glorfindel.jobs.start_snapshot", lambda *a, **k: started.append(a) or {"job_id": "j"})
+    doc = _ask(world, "snapshot", card=_card("snapshot", "low_confidence"))
+    world["q"].poll()
+    r = _receipt(world, doc)
+    assert (r["state"], r["code"], r["reason"]) == ("refused", "guard", NO_VAULT_MSG), r
+    assert started == []
 
 
 @pytest.mark.parametrize("path", [guards.APPROVAL, guards.GESTURE])
