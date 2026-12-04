@@ -68,10 +68,28 @@ make celebrimbor-output        # le fragment de glorfindel-config.yaml : l'espac
 
 - **Un banc qui tourne déjà : jamais d'apply complet.** `make celebrimbor-up` ne se lance que pour créer
   le banc. Ensuite, tant que les dérives tiennent, seul un apply ciblé se fait (`make celebrimbor-flows-up`,
-  `-logs-up`, `-identity-up`, `-auditd-up`…, chacun après son plan) : le plan complet du 12/11 retirait
-  42 des 44 règles du NSG partagé, posées par Glorfindel (les règles du NSG sont en ligne,
-  `infra/terraform/network.tf`), et voulait rattacher à gondolin, au LUN 10, son disque de données
-  d'origine, que le restore du T1486 a remplacé. `make celebrimbor-plan` se lit, il ne s'applique pas.
+  `-logs-up`, `-identity-up`, `-auditd-up`…, chacun après son plan). `make celebrimbor-plan` se lit, il ne
+  s'applique pas. Ce que le plan complet d'un banc qui tourne montre, et pourquoi (NSGB1, #1484) :
+  - **le NSG du sous-réseau, plus rien** depuis NSGB1 : il ignore sa liste de règles
+    (`infra/terraform/network.tf`), les blocages et les isolements de Glorfindel n'y sont plus retirés
+    ([`azure.md`](../azure.md), « NSG du banc ») — avant, le plan du 12/11 retirait 42 des 44 règles, celui
+    du 02/12 51 blocages. S'il y paraît encore, ce ne sont que ses tags ;
+  - **`null_resource.clean_lun10["gondolin"]` et `["bree"]`, remplacés à chaque plan** : leur déclencheur
+    est `timestamp()` (`vm.tf`). Ce sont les « 2 to destroy », et deux des « to add » ; aucun objet Azure,
+    mais à l'apply chacun détache, par `az vm disk detach`, le disque du LUN 10 s'il ne porte pas le nom
+    du disque du banc ;
+  - **`azurerm_virtual_machine_data_disk_attachment.testdata["gondolin"]`, créé** : le restore du T1486
+    (OriginalLocation) a remplacé le disque de données de gondolin, l'attachement que l'état connaissait
+    n'existe plus. L'apply détacherait le disque restauré (`clean_lun10`) et rattacherait au LUN 10 le
+    disque d'avant le restore — une dérive des restores, pas un changement voulu : la raison de l'apply
+    ciblé ;
+  - **`azurerm_virtual_machine_extension.auditd["bree"]` et `["gondolin"]`, mis à jour** (avec
+    `auditd_enabled`) : seul leur `settings` change, le script qu'`auditd.tf` assemble n'est plus celui
+    du dernier apply (WRT1 le 27/11, le canal d'audit le 30/11, selon les drapeaux de `terraform.tfvars`).
+    L'appliquer relance le script sur les deux VM : `make celebrimbor-auditd-plan`, puis `-auditd-up`,
+    quand on le veut ;
+  - **`azurerm_storage_account.flows`**, s'il paraît : FLW1 (#1477) refuse les utilisateurs locaux,
+    SFTP, les ACL POSIX et NFS v3 dans le code ; ce qu'`az` en a déjà posé ne paraît plus au plan.
 - **La configuration.** Copie le fragment dans `glorfindel-config.yaml`, à la racine du dépôt. `make imladris-push` l'envoie sur Imladris, le défaut forcé en `human_only` (`infra/glorfindel-host/host_config.py`).
 - **Le fichier partagé.** `terraform.tfvars` sert aussi aux modules d'Imladris et d'Orodruin (`-var-file=../terraform/terraform.tfvars`, Makefile).
 

@@ -1271,14 +1271,27 @@ TF_AWAITING_VALIDATE: set[str] = set()
 
 def test_every_terraform_test_only_plans():
     """Review of #402, point 5: a `run` block applies by default — against mock providers, but
-    vm.tf holds a local-exec. Each `run` of the repository's tests says `command = plan`."""
+    vm.tf holds a local-exec. Each `run` of the repository's tests says `command = plan`.
+
+    NSGB1 (#1484): one exception, the state a plan starts from — a run may apply a module of its
+    `tests/fixtures/` (never the module under test), whose files hold no provisioner nor
+    `null_resource`; the module's own runs that follow still only plan."""
     for path in sorted(ROOT.glob("infra/*/tests/*.tftest.hcl")):
         text = path.read_text(encoding="utf-8")
         blocks = re.split(r'^run "', text, flags=re.M)[1:]
         assert blocks, path.name
         for block in blocks:
             name = block.split('"', 1)[0]
-            assert re.search(r"^\s*command\s*=\s*plan\s*$", block, re.M), f"{path.name}: run {name} applies"
+            if re.search(r"^\s*command\s*=\s*plan\s*$", block, re.M):
+                continue
+            fixture = re.search(r'module\s*\{\s*source\s*=\s*"\./tests/fixtures/([\w-]+)"\s*\}', block)
+            assert fixture, f"{path.name}: run {name} applies"
+            files = sorted((path.parent / "fixtures" / fixture.group(1)).glob("*.tf"))
+            assert files, f"{path.name}: run {name} applies a fixture without files"
+            for tf in files:
+                body = tf.read_text(encoding="utf-8")
+                assert "provisioner" not in body and "null_resource" not in body, (
+                    f"{path.name}: run {name} applies {tf.name}, which runs something")
 
 
 def test_the_terraform_job_installs_a_pinned_terraform_by_hashicorps_key_only():

@@ -145,7 +145,10 @@ Ce qui reste exposé avec le mécanisme par défaut :
 - **NIC sans NSG dont le NSG de subnet a une allow avant notre deny** : pas d'autre NSG où poser le deny
   → isolation signalée contournée (vérification en échec), sans parade. → L4.
 - **NSG de subnet à règles en ligne géré en Terraform** : un `apply` efface nos règles ; L5 les repose une
-  fois puis alerte. → L4 (pour les NIC sans NSG), ou le module.
+  fois puis alerte. → L4 (pour les NIC sans NSG), ou le module. Le banc, lui, tient la parade la plus
+  simple depuis NSGB1 (#1484, 04/12) : son NSG de subnet garde ses deux règles en ligne et ignore la liste
+  des règles (`lifecycle { ignore_changes = [security_rule] }`, `infra/terraform/network.tf`) ; ses règles
+  ne valent qu'à la création du NSG, ce qu'un client ne voudrait pas pour les siennes ([`azure.md`](../azure.md), « NSG du banc »).
 - **NSG en ligne de la NIC** : même chose, sans parade hors module.
 
 ## L4 — isolation JIT par NSG de quarantaine
@@ -317,7 +320,9 @@ Points de conception à trancher :
 ## Plan initial (05/10)
 
 1. Mesurer sur le banc : une session SSH ouverte survit-elle à une isolation ?
-2. Écrire le module Terraform des ancrages ; migrer le NSG du banc vers des règles séparées.
+2. Écrire le module Terraform des ancrages ; migrer le NSG du banc vers des règles séparées. (NSGB1,
+   04/12 : le NSG du banc ne migre pas, il ignore sa liste de règles — rien à importer ; un apply ne
+   retire plus celles de Glorfindel. Les ancrages du module restent à poser.)
 3. Prototype sur le banc : isoler par l'ASG, puis `terraform plan` (doit être vide) et `terraform apply`
    (ne doit rien défaire) ; même test avec la liste de blocage.
 4. Connecteur : détecter les ancrages ; isolate/release/verify par l'ASG ; block/unblock/verify par la
