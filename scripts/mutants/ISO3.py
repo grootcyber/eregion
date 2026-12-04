@@ -18,8 +18,9 @@ console's field (M9548) and its 📋 Cmd (M9549).
 Fourth round (review 3, cross review 3): a state the process can't read that fails the isolation (M9550), the
 old entry of an unreadable state moved before the write (M9551), an active state `{}` read as no state by the
 lift (M9552), a card naming no resource dated by another (M9553), the unreadable state's warning printed at
-each command to copy (M9554). M9555 unused.
-M9520–M9555, measured by tests/unit/test_incident_start.py, tests/unit/test_incident_bound.py and
+each command to copy (M9554). Fifth round (cross review 4): the lift's window raising when the state's lookup is
+refused (M9555), a command to copy raising on a value that is no card (M9556).
+M9520–M9556, measured by tests/unit/test_incident_start.py, tests/unit/test_incident_bound.py and
 tests/unit/test_restore_time_zone.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
@@ -159,6 +160,10 @@ MUTANTS = [
      "    if not rid:\n        return \"\", \"the card names no resource: no moment to copy\"\n", ""),
     ("M9554", "each command to copy prints the unreadable state's warning (ISO3, review 3)", RP,
      "        with _console.capture():", "        with __import__(\"contextlib\").nullcontext():"),
+    ("M9555", "the lift's window raises when the state's lookup is refused (ISO3, cross review 4)", LIFT,
+     "        present = True", "        raise"),
+    ("M9556", "a command to copy raises on a value that is no card (ISO3, cross review 4)", RP,
+     "    esc = esc if isinstance(esc, dict) else {}", "    esc = esc or {}"),
 ]
 TESTS = {
     "M9520": f"{_REISOLATED} {_PARTIAL} {_MACHINE}",
@@ -196,4 +201,6 @@ TESTS = {
     "M9552": f"{_B}test_the_window_of_a_lift_reads_the_bound_and_its_fallback_from_one_state",
     "M9553": f"{_B}test_a_card_naming_no_resource_gets_no_moment_from_another_such_card",
     "M9554": f"{_B}test_the_commands_to_copy_read_an_unreadable_state_in_silence",
+    "M9555": f"{_B}test_a_lift_window_whose_state_can_t_be_resolved_takes_no_copy_and_never_raises",
+    "M9556": f"{_B}test_a_command_to_copy_for_a_value_that_is_no_card_never_raises",
 }

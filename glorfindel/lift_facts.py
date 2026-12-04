@@ -189,7 +189,10 @@ def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict |
     from glorfindel.response import incident
     from glorfindel.restore_plan import _isolation_state, incident_start
     first, _ = incident_start(resource_id)
-    present = actions._state_file(actions._ISOLATION_STATE_DIR, resource_id) is not None
+    try:
+        present = actions._state_file(actions._ISOLATION_STATE_DIR, resource_id) is not None
+    except Exception:                         # noqa: BLE001 — xr4: a lookup refused is no confirmed absence
+        present = True                        # read as a state there and unreadable: never the copy
     state = _isolation_state(resource_id) if present else iso
     if first is None and state and incident.KEY not in state:
         first = _epoch(state.get("isolated_at"))

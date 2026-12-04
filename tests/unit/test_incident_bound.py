@@ -594,3 +594,32 @@ def test_the_commands_to_copy_read_an_unreadable_state_in_silence(capsys):
     card = _restore_card(vm, 30)
     assert restore_plan.command_before(card)[0] == ""
     assert "unreadable" not in capsys.readouterr().out
+
+
+# ── Fifth round (cross review 4) ─────────────────────────────────────────────────────────────────
+
+def test_a_lift_window_whose_state_can_t_be_resolved_takes_no_copy_and_never_raises(monkeypatch):
+    """xr4 2: the state's lookup refused (a directory it can't cross): not a confirmed absence — counted
+    as a state present and unreadable, never the lift's copy, and the lift's judgment goes on."""
+    from eregion_core import exercise
+    monkeypatch.setattr(exercise, "live", lambda window, at: True)
+    window = {"run_id": RUN}
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    old = {k: v for k, v in json.loads(path.read_text()).items() if k not in (incident.KEY, incident.FROM)}
+    path.unlink()
+    assert lift_facts._incident_window([window], vm, old) == window     # the copy would choose one
+
+    def refused(*a, **k):
+        raise PermissionError("state directory")
+    monkeypatch.setattr(actions, "_state_file", refused)
+    assert lift_facts._incident_window([window], vm, old) is None
+    assert lift_facts._incident_window([], vm, old) is None
+
+
+@pytest.mark.parametrize("value", [["not", "a", "card"], "card", 7])
+def test_a_command_to_copy_for_a_value_that_is_no_card_never_raises(value):
+    """xr4: a value outside the contract gets no moment, and a reason — never an exception."""
+    before, why = restore_plan.command_before(value)
+    assert before == "" and why

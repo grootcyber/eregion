@@ -385,7 +385,8 @@ def command_before(esc: dict | None) -> tuple[str, str]:
     own date (xr2: written later than the start of the incident). ("", why) when the plan proposes
     none: the command leaves --before to the operator — and when the card names no resource (xr3: no
     other card's date borrowed)."""
-    rid = str((esc or {}).get("resource_id") or "").strip()
+    esc = esc if isinstance(esc, dict) else {}    # xr4: a value that is no card names no resource
+    rid = str(esc.get("resource_id") or "").strip()
     if not rid:
         return "", "the card names no resource: no moment to copy"
     try:
