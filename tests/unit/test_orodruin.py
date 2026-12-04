@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import eregion_core.orodruin as orodruin
+from eregion_core.next_link import MAX_PAGES, NotALink
 from annatar.runner.engine import Engine
 from tests.unit.test_engine import EXFIL_YAML, _make_collector, _make_executor
 
@@ -451,6 +452,113 @@ def test_a_contract_s_list_whose_end_is_no_address_is_unreadable_never_held(monk
     verdict = _identity_on_one_page(monkeypatch, end)
     assert not verdict.armed and [m["code"] for m in verdict.missing] == ["identity_unreadable"]
     assert "NotALink" in verdict.missing[0]["detail"]
+
+
+# ── PGN2 (#1572): a listing read whole ends — its pages followed, bounded, none twice ───────────
+
+ASSIGNMENTS_URL = f"{orodruin.ARM}/subscriptions/{SUB}/providers/Microsoft.Authorization/roleAssignments"
+EXPERIMENTS_URL = f"{orodruin.ARM}{BENCH}/providers/Microsoft.Chaos/experiments"
+
+
+def _contract_over(monkeypatch, pages: dict, assignments=None):
+    """Orodruin's contract read end to end over a fake ARM: `pages` (URL → body) answers first, then the
+    identity's assignments — reads on the group, a VM's writes, no chaos role unless given — its rights,
+    its roles. Every GET is counted, and past 100 the transport stops the read: on a reader without a
+    ceiling, a listing without end reads on and on."""
+    monkeypatch.setenv("AZURE_SUBSCRIPTION_ID", SUB)
+    credential = MagicMock()
+    credential.get_token.return_value.token = _token("oid-orodruin")
+    calls: list[str] = []
+
+    def get(url, headers, params, timeout):
+        calls.append(url)
+        if len(calls) > 100:
+            raise AssertionError("a listing read on and on: no ceiling")
+        r = MagicMock(ok=True, status_code=200)
+        if url in pages:
+            r.json.return_value = pages[url]
+        elif url.endswith("/roleAssignments"):
+            r.json.return_value = {"value": assignments or [_assignment(BENCH, READ_ROLE), _assignment(VM, VM_ROLE)]}
+        elif url.endswith(f"/subscriptions/{SUB}/providers/Microsoft.Authorization/permissions"):
+            r.json.return_value = {"value": [{"actions": ["Microsoft.Authorization/roleAssignments/read"]}]}
+        elif url.endswith("/permissions"):
+            r.json.return_value = {"value": ALL_RIGHTS}
+        else:
+            r.json.return_value = {"properties": {"permissions": [{"actions": ROLES[url[len(orodruin.ARM):]]}]}}
+        return r
+    return (lambda: orodruin.read_identity(credential=credential, get=get)), calls
+
+
+def _chaos_asked(missing) -> bool:
+    return any(m["code"] == "identity_missing_right" and a in m["detail"]
+               for m in missing for a in orodruin.CHAOS_ACTIONS)
+
+
+def test_experiments_on_a_page_after_an_empty_first_one_ask_the_chaos_rights(monkeypatch):
+    """PGN2 (M9563): the first page of experiments empty, a next one announced — reading it alone, no
+    experiment: the chaos rights spared, the contract armed without them. The pages are followed: the
+    experiment on the second asks them (here missing: passive)."""
+    nxt = f"{EXPERIMENTS_URL}?api-version=2024-01-01&$skiptoken=2"
+    read, _ = _contract_over(monkeypatch, {EXPERIMENTS_URL: {"value": [], "nextLink": nxt},
+                                           nxt: {"value": [{"id": EXPERIMENT}]}})
+    assert _chaos_asked(read())
+    # The second page empty too, the listing ended as ARM ends it: no experiment, nothing asked.
+    read, _ = _contract_over(monkeypatch, {EXPERIMENTS_URL: {"value": [], "nextLink": nxt},
+                                           nxt: {"value": [], "nextLink": None}})
+    assert read() == []
+
+
+@pytest.mark.parametrize("end", [[], {}, False, 0, True, 1])
+def test_experiments_whose_end_is_no_address_are_unreadable_never_none(monkeypatch, end):
+    """PGN2 (M9564): an empty first page whose nextLink is no address is a listing not read whole —
+    never « no experiment »: the contract unreadable, passive, no chaos right spared."""
+    read, _ = _contract_over(monkeypatch, {EXPERIMENTS_URL: {"value": [], "nextLink": end}})
+    with pytest.raises(NotALink, match="not read whole"):
+        read()
+    verdict = orodruin.check(_readers(identity=read))
+    assert not verdict.armed and [m["code"] for m in verdict.missing] == ["identity_unreadable"]
+
+
+def test_an_unregistered_provider_or_no_collection_answered_first_is_still_no_experiment(monkeypatch):
+    """The two answers of « none » kept as read before PGN2 — on the first page only."""
+    for answer in (MagicMock(ok=False, status_code=404),
+                   MagicMock(ok=False, status_code=409, **{"json.return_value": {
+                       "error": {"code": "MissingSubscriptionRegistration"}}})):
+        assert orodruin._has_experiments(lambda *a, **k: answer, {}, BENCH) is False
+
+
+@pytest.mark.parametrize("listing", ["assignments", "experiments"])
+def test_a_contract_s_listing_that_comes_back_on_itself_is_unreadable_and_ends(monkeypatch, listing):
+    """PGN2 (M9559): a page that names itself as the next one — read once, then refused: the contract
+    unreadable, never read on and on."""
+    url = ASSIGNMENTS_URL if listing == "assignments" else EXPERIMENTS_URL
+    loop = f"{url}?page=2"
+    read, calls = _contract_over(monkeypatch, {url: {"value": [], "nextLink": loop},
+                                               loop: {"value": [], "nextLink": loop}})
+    with pytest.raises(NotALink, match="already read"):
+        read()
+    assert calls.count(loop) == 1
+
+
+def test_a_contract_s_listing_without_end_is_read_in_max_pages_then_unreadable(monkeypatch):
+    """PGN2 (M9559): each page names a new one — at most MAX_PAGES are read, then the listing is not
+    read whole: unreadable, the timeout of each GET bounding none of it."""
+    pages = {ASSIGNMENTS_URL: {"value": [], "nextLink": f"{ASSIGNMENTS_URL}?page=1"}}
+    pages |= {f"{ASSIGNMENTS_URL}?page={i}": {"value": [], "nextLink": f"{ASSIGNMENTS_URL}?page={i + 1}"}
+              for i in range(1, 60)}
+    read, calls = _contract_over(monkeypatch, pages)
+    with pytest.raises(NotALink, match=f"more than {MAX_PAGES} pages"):
+        read()
+    assert sum(u.startswith(ASSIGNMENTS_URL) for u in calls) == MAX_PAGES
+
+
+@pytest.mark.parametrize("listing", ["assignments", "experiments"])
+def test_a_contract_s_page_that_is_not_an_object_is_a_listing_not_read_whole(monkeypatch, listing):
+    """PGN2 (M9565): a page `[]` is said as what it is — a listing not read whole (NotALink) — never an
+    AttributeError on its items."""
+    read, _ = _contract_over(monkeypatch, {ASSIGNMENTS_URL if listing == "assignments" else EXPERIMENTS_URL: []})
+    with pytest.raises(NotALink, match="not an object"):
+        read()
 
 
 # ── graph: Application.Read.All and nothing else in Microsoft Graph (IDI1) ──────

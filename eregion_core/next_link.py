@@ -19,16 +19,28 @@ other readers of the repository, which read it here.
 
 ARM writes ``nextLink``, Graph ``@odata.nextLink``. Shared by every component (eregion_core): no SDK,
 no I/O, nothing read but the page given.
+
+A listing read whole also ends (PGN2, #1572): a reader that follows its pages by hand admits each one
+through ``PagesRead`` before its GET — at most ``MAX_PAGES`` pages, each once under any of its forms (a
+page that names itself, a ring of pages). Past the ceiling, or on a page already read, the listing is
+not read whole: ``NotALink``, the read unreadable, never what was read so far for the whole. A page is
+validated (``next_link``) before its items are read: one that is not an object is ``NotALink`` too,
+never an ``AttributeError`` on its ``value``.
 """
 from __future__ import annotations
+
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 ARM_KEY = "nextLink"
 GRAPH_KEY = "@odata.nextLink"
 
 
+MAX_PAGES = 20         # the pages of one listing a reader follows: past them, not read whole (PGN2)
+
+
 class NotALink(RuntimeError):
-    """A page's link to the next one is neither the end of its list nor an address: the list is not
-    read whole."""
+    """A page's link to the next one is neither the end of its list nor an address — or a listing past
+    its ceiling of pages, or one that comes back to a page already read: the list is not read whole."""
 
 
 def next_link(body, key: str = ARM_KEY) -> str | None:
@@ -42,3 +54,31 @@ def next_link(body, key: str = ARM_KEY) -> str | None:
     if not isinstance(nxt, str):
         raise NotALink(f"a {key} that is no address ({type(nxt).__name__}): the list not read whole")
     return nxt
+
+
+def page_key(url: str, params: dict | None = None) -> tuple:
+    """A page's destination, normalised as orodruin-kill's (KIL2): its host and path in lower case and
+    unquoted, its query — and the parameters sent beside it — by names in lower case, sorted, the
+    api-version in lower case, any other value as given (an opaque token keeps its case)."""
+    parts = urlsplit(url)
+    query = [(str(k).lower(), str(v)) for k, v in
+             [*parse_qsl(parts.query, keep_blank_values=True), *(params or {}).items()]]
+    query = [(k, v.lower() if k == "api-version" else v) for k, v in query]
+    return parts.netloc.lower(), unquote(parts.path).lower().rstrip("/"), tuple(sorted(query))
+
+
+class PagesRead:
+    """The pages one listing has read (PGN2): each admitted before its GET — once, and at most
+    ``max_pages`` of them. Raises ``NotALink`` on a page already read (a cycle) or one past the
+    ceiling: the listing not read whole, never its pages so far for the whole of it."""
+
+    def __init__(self, max_pages: int = MAX_PAGES):
+        self.max_pages, self.read = max_pages, set()
+
+    def admit(self, url: str, params: dict | None = None) -> None:
+        key = page_key(url, params)
+        if key in self.read:
+            raise NotALink("a listing's next page already read (a cycle): not read whole")
+        if len(self.read) >= self.max_pages:
+            raise NotALink(f"a listing of more than {self.max_pages} pages: not read whole")
+        self.read.add(key)

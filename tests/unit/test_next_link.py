@@ -3,12 +3,15 @@
 Only an absent link, null and "" end a list; a text is the next page's address; anything else — a
 list, an object, false, 0, true, 1 — is a list not read whole, never « the end ». Each reader that
 pages is measured end to end in its own tests (a first page that would conclude, its end malformed:
-unreadable) and by a mutant of its own (scripts/mutants/PGN1.py)."""
+unreadable) and by a mutant of its own (scripts/mutants/PGN1.py).
+
+PGN2 (#1572): a listing read whole also ends — at most MAX_PAGES pages, none read twice (PagesRead);
+each reader that follows its pages by hand is measured in its own tests (scripts/mutants/PGN2.py)."""
 from __future__ import annotations
 
 import pytest
 
-from eregion_core.next_link import ARM_KEY, GRAPH_KEY, NotALink, next_link
+from eregion_core.next_link import ARM_KEY, GRAPH_KEY, MAX_PAGES, NotALink, PagesRead, next_link
 
 MALFORMED = [[], {}, False, 0, True, 1, 0.0, ["https://management.azure.com/next"]]
 
@@ -49,3 +52,49 @@ def test_the_other_api_s_link_is_not_this_one_s():
 def test_a_link_that_is_no_address_is_a_runtime_error_as_the_readers_raise():
     """The readers that pass a RuntimeError on as « unreadable » do so with this one too."""
     assert issubclass(NotALink, RuntimeError)
+
+
+# ── PGN2 (#1572): a listing read whole also ends — a ceiling of pages, and no page read twice ────
+
+ARM_URL = "https://management.azure.com/subscriptions/s/providers/Microsoft.Authorization/permissions"
+
+
+def test_a_listing_is_read_in_at_most_its_ceiling_of_pages_beyond_not_read_whole():
+    """M9557: past MAX_PAGES (or the reader's own budget), the listing is not read whole — never what
+    was read so far taken for the whole of it."""
+    read = PagesRead()
+    for page in range(MAX_PAGES):
+        read.admit(f"{ARM_URL}?page={page}")
+    with pytest.raises(NotALink, match=f"more than {MAX_PAGES} pages: not read whole"):
+        read.admit(f"{ARM_URL}?page={MAX_PAGES}")
+    budget = PagesRead(1)
+    budget.admit(ARM_URL, {"api-version": "2022-04-01"})
+    with pytest.raises(NotALink, match="more than 1 pages"):
+        budget.admit(f"{ARM_URL}?page=2")
+
+
+@pytest.mark.parametrize("again", [
+    ARM_URL,                                                        # the page names itself
+    ARM_URL.upper().replace("HTTPS://", "https://"),                # its host and path in another case
+    ARM_URL + "/",
+    ARM_URL.replace("Microsoft.Authorization", "Microsoft%2EAuthorization"),
+])
+def test_a_page_already_read_under_any_of_its_forms_is_a_cycle_not_the_end(again):
+    """M9558: a page that names itself, or one before it, would be read on and on: refused at once."""
+    read = PagesRead()
+    read.admit(ARM_URL)
+    with pytest.raises(NotALink, match="already read"):
+        read.admit(again)
+
+
+def test_the_parameters_sent_beside_a_page_are_part_of_it():
+    """The first page is asked with its api-version beside it; a link back to it, the api-version in its
+    query (in any case, its parameters in any order), is the same page."""
+    read = PagesRead()
+    read.admit(ARM_URL, {"api-version": "2022-04-01", "$filter": "atScope()"})
+    with pytest.raises(NotALink, match="already read"):
+        read.admit(f"{ARM_URL}?$filter=atScope()&API-VERSION=2022-04-01")
+    other = PagesRead()
+    other.admit(f"{ARM_URL}?$skiptoken=Ab")
+    other.admit(f"{ARM_URL}?$skiptoken=aB")       # an opaque token keeps its case: another page
+    other.admit(ARM_URL, {"api-version": "2022-04-01"})

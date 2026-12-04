@@ -506,6 +506,54 @@ def test_restore_rights_whose_end_is_no_address_are_unreadable(monkeypatch, end)
     assert out["readable"] is False and "not read whole" in out["error"]
 
 
+def _restore_rights_over(monkeypatch, nxt):
+    """The restore's rights, each page's nextLink `nxt(url)`, every GET counted; past 100 the transport
+    stops the read — on a reader without a ceiling, a listing without end reads on and on."""
+    from glorfindel.providers.azure import restore_rights as rr
+    calls: list[str] = []
+
+    def get(url, **kw):
+        calls.append(url)
+        if len(calls) > 100:
+            raise AssertionError("a listing read on and on: no ceiling")
+        return SimpleNamespace(ok=True, status_code=200, text="", json=lambda: {
+            "value": [{"actions": ["*"], "notActions": []}], "nextLink": nxt(url)})
+    fake = types.ModuleType("requests")
+    fake.get = get
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    return rr.restore_rights("t", rr.restore_scopes("s", "rg", "vm", "rg", "vault", "stagingsa")), calls
+
+
+def test_restore_rights_whose_page_names_itself_are_unreadable_and_end(monkeypatch):
+    """PGN2 (M9561): a page that names itself as the next one — read once, then refused: the rights
+    unreadable (the restore goes on as with any unreadable preflight), never read on and on."""
+    out, calls = _restore_rights_over(monkeypatch, lambda url: url.split("?")[0] + "?page=2")
+    assert out["readable"] is False and "already read" in out["error"]
+    assert sum("page=2" in u for u in calls) == 1
+
+
+def test_restore_rights_whose_listing_never_ends_are_read_in_max_pages_then_unreadable(monkeypatch):
+    """PGN2 (M9561): each page names a new one — at most MAX_PAGES GETs, then unreadable."""
+    from eregion_core.next_link import MAX_PAGES
+
+    def nxt(url):
+        page = int(url.split("page=")[1]) if "page=" in url else 0
+        return url.split("?")[0] + f"?page={page + 1}"
+    out, calls = _restore_rights_over(monkeypatch, nxt)
+    assert out["readable"] is False and f"more than {MAX_PAGES} pages" in out["error"]
+    assert len(calls) == MAX_PAGES
+
+
+def test_restore_rights_whose_page_is_not_an_object_are_unreadable(monkeypatch):
+    """PGN2: a page `[]` — a list not read whole (NotALink), never an AttributeError."""
+    from glorfindel.providers.azure import restore_rights as rr
+    fake = types.ModuleType("requests")
+    fake.get = lambda url, **kw: SimpleNamespace(ok=True, status_code=200, text="", json=lambda: [])
+    monkeypatch.setitem(sys.modules, "requests", fake)
+    out = rr.restore_rights("t", rr.restore_scopes("s", "rg", "vm", "rg", "vault", "stagingsa"))
+    assert out["readable"] is False and "not an object" in out["error"]
+
+
 def test_a_snapshot_whose_job_fails_at_once_says_so(monkeypatch):
     now = datetime.now(timezone.utc)
     az = FakeRestoreAzure(monkeypatch, jobs=[_job("backup-1", "Backup", now, status="Failed",

@@ -39,7 +39,7 @@ from typing import Callable
 
 from eregion_core.exercise import MAX_DURATION_S
 from eregion_core.inscription import token_claims
-from eregion_core.next_link import next_link
+from eregion_core.next_link import PagesRead, next_link
 
 ARMED, PASSIVE = "armed", "passive"
 
@@ -370,37 +370,48 @@ def _error_code(r) -> str:
     return str(err.get("code") or "") if isinstance(err, dict) else ""
 
 
-def _arm_pages(get, url: str | None, params: dict | None, headers: dict) -> list[dict]:
+def _arm_pages(get, url: str | None, params: dict | None, headers: dict,
+               read: PagesRead | None = None) -> list[dict]:
     """Every item of an ARM listing, page after page: Orodruin's contract (``read_identity``) and
     Stratus's (``read_stratus``) read their role assignments and rights so. A next page outside Azure
-    Resource Manager is refused (SEC8: the token goes to ARM only, never followed), and a nextLink that
-    is neither absent, null, "" nor an address is a listing not read whole (PGN1): either raises, the
-    contract then unreadable, passive — never held on its first page."""
+    Resource Manager is refused (SEC8: the token goes to ARM only, never followed), a nextLink that
+    is neither absent, null, "" nor an address, or a page that is not an object, is a listing not read
+    whole (PGN1), and so is one past MAX_PAGES pages or back on a page already read (PGN2, ``read``:
+    the pages this listing has read): each raises, the contract then unreadable, passive — never held
+    on what was read of it."""
     out: list[dict] = []
+    read = read or PagesRead()
     while url:
         if not url.startswith(ARM + "/"):
             raise RuntimeError("a listing's next page outside Azure Resource Manager: refused")
+        read.admit(url, params)         # PGN2: a cycle, or past the ceiling, not read whole
         r = get(url, headers=headers, params=params, timeout=20)
         if not r.ok:
             raise RuntimeError(f"HTTP {r.status_code} on {url.split('?')[0]}")
         body = r.json()
-        out += body.get("value") or []
         url, params = next_link(body), None
+        out += body.get("value") or []
     return out
 
 
 def _has_experiments(get, headers: dict, bench: str) -> bool:
     """Does the bench's group hold a Chaos Studio experiment? A provider not registered in the
     subscription (UNREGISTERED_PROVIDER, read in the error's code, whatever the status) or no
-    such collection (404): none. Any other failure raises — the contract is then unreadable,
-    passive."""
-    r = get(f"{ARM}{bench}/providers/Microsoft.Chaos/experiments", headers=headers,
-            params={"api-version": CHAOS_API}, timeout=20)
+    such collection (404), answered to the first page: none. Otherwise none only once the listing
+    has ended as ARM ends it (PGN1), its next pages followed (PGN2): a first page empty with a next
+    one is no answer. Any other failure raises — the contract is then unreadable, passive, and no
+    chaos right is spared on a listing not read whole."""
+    url, params = f"{ARM}{bench}/providers/Microsoft.Chaos/experiments", {"api-version": CHAOS_API}
+    read = PagesRead()
+    read.admit(url, params)
+    r = get(url, headers=headers, params=params, timeout=20)
     if r.status_code == 404 or (not r.ok and _error_code(r) in UNREGISTERED_PROVIDER):
         return False
     if not r.ok:
         raise RuntimeError(f"HTTP {r.status_code} listing the bench's experiments")
-    return bool(r.json().get("value"))
+    body = r.json()
+    nxt = next_link(body)               # PGN2: a malformed end raises, never « no experiment »
+    return bool(body.get("value")) or bool(nxt and _arm_pages(get, nxt, None, headers, read))
 
 
 def read_identity(*, credential=None, get=None) -> list[dict]:
