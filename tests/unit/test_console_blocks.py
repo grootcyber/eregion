@@ -308,3 +308,76 @@ def test_the_subnet_wide_row_unblocks_its_ip():
     assert ("wide ? `Remove the subnet-wide block of ${ip} (NSG ${nsg || '?'}): every VM on the subnet "
             "is reachable from ${ip} again.`") in confirm
     assert ": `Remove the block of ${ip} on this VM." in confirm
+
+
+# ── ISO4b (#1582): an allow by tag before the deny — « precedence unknown », never bypassed nor the whole subnet ──
+
+from .fake_azure import ATTACKER as TAGGED  # noqa: E402 -- public, in the fake's `AzureCloud` (OLD is private)
+
+
+def _tag_world(monkeypatch, nic_rules=(), subnet_rules=None):
+    """web (10.0.0.4) on the in-memory Azure: its NIC's NSG holding `nic_rules`, its subnet's `subnet_rules` (None:
+    no NSG on the subnet). The connector is the real one on the fake; no cloud call."""
+    from glorfindel.actions import AzureConnector
+
+    from .fake_azure import FakeAzure
+    monkeypatch.setenv("GLORFINDEL_QUARANTINE_NSG", "0")
+    f = FakeAzure()
+    s_nsg = None if subnet_rules is None else f.add_nsg("rg-net", "nsg-subnet", list(subnet_rules))
+    subnet = f.add_subnet("rg-net", "vnet-hub", "app", s_nsg)
+    f.add_vm("rg-app", "web", [{"rg": "rg-app", "name": "web-nic", "ips": ["10.0.0.4"], "subnet": subnet,
+                                "nsg": f.add_nsg("rg-app", "nsg-web", list(nic_rules))}])
+    c = AzureConnector(dry_run=False, read_only=False)
+    c._network, c._compute, c._subscription_id = f.network, f.compute, "s"
+    c.recent_changes = lambda *a, **k: []
+    c.drain_connections = lambda rid: {"status": "unsupported"}
+    return c
+
+
+def _azurecloud(priority=150):
+    """The customer's allow from `AzureCloud` on the threat's port (22): the tag's membership never read."""
+    from .test_invariants import _rule
+    return _rule("allow-azurecloud-in", priority, dict(access="Allow", direction="Inbound",
+                                                       source_address_prefix="AzureCloud",
+                                                       destination_address_prefix="*", destination_port_range="22"))
+
+
+def test_a_promotion_behind_an_allow_by_tag_says_its_precedence_unknown(client, monkeypatch):
+    """The review of ISO4b (finding 1): an allow of `AzureCloud` on the threat's port before the subnet rule. The
+    block said `bypass` before ISO4b, the console said it; it now says `precedence_unknown` + `precedence`, which
+    `_promotion_said` did not read — `whole` true, « the whole subnet » while the code can't tell whether the
+    attacker passes. Read from the real connector's outcome, on the fake."""
+    c = _tag_world(monkeypatch, subnet_rules=[_azurecloud()])
+    assert c.block_suspicious_ip(TAGGED, WEB, scope="vm", threat_port=22)["status"] == "blocked"
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **_: c)
+    d = _promote(client, ip=TAGGED)
+    assert d["ok"] and d["result"]["precedence_unknown"] == ["allow-azurecloud-in"], d
+    assert d["whole"] is False and not d["result"].get("bypass"), d
+    [line] = [x for x in d["said"] if x.startswith("Precedence unknown")]
+    assert "allow-azurecloud-in" in line and "is unverified" in line and "contourné" not in line, d
+    assert "denied for ALL" not in d["result"]["note"] and "precedence unknown" in d["result"]["note"], d
+
+
+def test_the_tile_and_list_say_a_block_of_unknown_precedence_never_bypassed(client, monkeypatch):
+    """The same finding on the VM's own block (its NIC's NSG): the tile's flags and `glorfindel list` read only
+    `shadowed_by` — `maybe_shadowed_by` went unread, both said nothing (they said « bypassed » before ISO4b). Now
+    « precedence unknown », the rule named; never ⚠ bypassed. The reassertion's card neither: no « contourné »."""
+    from glorfindel.actions import _load_block_entries
+    from glorfindel.cli import _state_warnings
+    from glorfindel.reassert_cards import _bypassing
+    c = _tag_world(monkeypatch, nic_rules=[_azurecloud()])
+    out = c.block_suspicious_ip(TAGGED, WEB, scope="vm", threat_port=22)
+    assert out["status"] == "blocked" and out["precedence_unknown"] == ["allow-azurecloud-in"], out
+    r = client.get("/api/state")
+    web = next(x for x in r.json()["resources"] if x["resource_id"].lower() == WEB.lower())
+    [s] = [s for s in web["states"] if s["type"] == "blocked"]
+    assert [x["rule"] for x in s["precedence_unknown"]] == ["allow-azurecloud-in"] and s["shadowed"] == [], s
+    chip = _fn("_healthNote")
+    assert "s.precedence_unknown.map(" in chip and "⚠ precedence unknown</span>" in chip
+    assert chip.index("s.precedence_unknown") > chip.index("⚠ bypassed")            # its own chip, escaped
+    assert 'title="${_attr(why)}">⚠ precedence unknown' in chip
+    [entry] = _load_block_entries(WEB)
+    said = _state_warnings(entry, "unblock_failed")
+    assert any(w.startswith("precedence unknown: allow-azurecloud-in (priority 150)") for w in said), said
+    assert not any(w.startswith("bypassed") for w in said), said
+    assert _bypassing(c.verify_block_ip(TAGGED, WEB), TAGGED) is None

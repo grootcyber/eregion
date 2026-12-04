@@ -470,3 +470,64 @@ def test_every_injector_container_on_orodruin_runs_hardened_as_compose_does():
     section = text.split("# ── Orodruin (O1)", 1)[1].split("# ── Profils d'usage", 1)[0]
     runs = [ln for ln in section.splitlines() if "docker run" in ln and not ln.startswith("#")]
     assert len(runs) >= 2 and all("docker run --rm $(ORO_HARDEN) " in ln for ln in runs), runs
+
+
+# ── INJ1 (#1586): Orodruin's identity for the lift, read from its state — a fake terraform ──────
+ORO_OID = "00000000-0000-0000-0000-0000000000c1"     # placeholder, never a real id
+
+
+def _principal(tmp_path, *args, tf_out="", tf_rc=0):
+    """make orodruin-principal against a fake terraform that answers `output … principal_id` alone (any other
+    call: nothing) and records its arguments; no state is read, nothing reaches Azure."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp_path / "tf.log"
+    log.write_text("")
+    (bin_dir / "terraform").write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$FAKE_TF_LOG"\n'
+        'case "$*" in *"output -no-color -raw principal_id"*) printf "%s" "$FAKE_TF_PRINCIPAL"; '
+        'exit "$FAKE_TF_RC";; esac\nexit 0\n')
+    (bin_dir / "az").write_text('#!/bin/sh\necho "az $*" >> "$FAKE_TF_LOG"\nexit 1\n')
+    for f in ("terraform", "az"):
+        (bin_dir / f).chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "HOME": str(tmp_path),
+           "FAKE_TF_LOG": str(log), "FAKE_TF_PRINCIPAL": tf_out, "FAKE_TF_RC": str(tf_rc)}
+    for k in ("PRINCIPAL", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "GLORFINDEL_INJECTOR_PRINCIPALS"):
+        env.pop(k, None)
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "orodruin-principal", *args],
+                         env=env, capture_output=True, text=True, timeout=60)
+    return res, log.read_text().splitlines()
+
+
+def test_orodruin_s_principal_is_printed_lowercase_as_the_line_for_envrc(tmp_path):
+    """INJ1: the principal_id output of Orodruin's state, as one line to append to .envrc, lowercased (LEV3
+    compares in lowercase; a reader that would not stays right); nothing else on stdout."""
+    res, calls = _principal(tmp_path, tf_out=ORO_OID.upper())
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == f"export GLORFINDEL_INJECTOR_PRINCIPALS={ORO_OID}\n"
+    assert any("-chdir=infra/orodruin output -no-color -raw principal_id" in c for c in calls)
+    assert not any(c.startswith("az ") for c in calls)
+
+
+def test_principal_forces_the_value_without_reading_the_state(tmp_path):
+    res, calls = _principal(tmp_path, f"PRINCIPAL={ORO_OID.upper()}", tf_out="fake-would-be-read")
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == f"export GLORFINDEL_INJECTOR_PRINCIPALS={ORO_OID}\n"
+    assert not any("principal_id" in c for c in calls)
+
+
+@pytest.mark.parametrize("tf_out, tf_rc, said", [
+    ("", 1, "the state of infra/orodruin cannot be read"),        # no state: terraform fails, says nothing
+    ("", 0, "the state of infra/orodruin cannot be read"),
+    ("fake-not-a-guid", 0, "is no object id (GUID)"),
+    (ORO_OID + "0", 0, "is no object id (GUID)"),
+    (f"{ORO_OID},{ORO_OID}", 0, "is no object id (GUID)"),
+    (f'{ORO_OID}"; touch fake-pwned; echo "', 0, "is no object id (GUID)"),   # never run by the shell
+    ("╷\n│ Error: No outputs found\n╵", 0, "is no object id (GUID)"),
+])
+def test_an_unreadable_state_or_no_guid_refuses_printing_nothing(tmp_path, tf_out, tf_rc, said):
+    res, _ = _principal(tmp_path, tf_out=tf_out, tf_rc=tf_rc)
+    assert res.returncode != 0
+    assert res.stdout == "" and said in res.stderr
+    assert "fake-" not in res.stderr
+    assert not (ROOT / "fake-pwned").exists() and not (tmp_path / "fake-pwned").exists()

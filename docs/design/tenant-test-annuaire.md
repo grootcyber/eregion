@@ -184,7 +184,7 @@ Le premier verbe d'identité de la 1.0 vise une application inscrite de ce tenan
 
 - **le verbe** : désactiver le principal de l'application cible, puis le réactiver (Q9.1). Désactiver est un verbe lourd : un clic dans la console, puis la clé de l'opérateur, dont IR1ch conçoit le geste (proposé : une signature sur son poste, le nom tapé). Réactiver : un clic ;
 - **le déclencheur, au banc** : Jonathan ajoute un secret à l'application cible depuis la fenêtre B, et le retire à la main à la fin (Q9.4) ; la règle `entra-credential-added-dir-tenant` le voit, comme ID1 l'a mesuré ;
-- **deux applications natives de ce tenant, en plus de l'injecteur**, jamais l'injecteur lui-même, chacune déclarée dans `infra/dir-tenant/`, dans un fichier à elle, derrière son drapeau, éteinte par défaut, appliquée depuis la fenêtre B, sans rien changer à l'injecteur (IR1cc) :
+- **deux applications natives de ce tenant, en plus de l'injecteur**, jamais l'injecteur lui-même, chacune déclarée dans `infra/dir-tenant/`, dans un fichier à elle, derrière son drapeau, éteinte par défaut, appliquée depuis la fenêtre B, sans rien changer à l'injecteur (IR1cc, #1602 : `identity.tf` derrière `identity_enabled`, `watch_reader.tf` derrière `watch_reader_enabled` ; les gestes, le plan attendu et les sorties : [`operations.md`](../operations.md), « `identity` et le lecteur de la watch (IR1cc) ») :
 
 | Application | Ses droits, dans ce tenant seul | Où vit sa clé | Lecture ou écriture |
 |---|---|---|---|

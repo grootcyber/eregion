@@ -3,11 +3,9 @@ and the perimeter too (split out of unblock.py, I4B: moved without change).
 """
 from __future__ import annotations
 
-import hashlib
-
-from glorfindel.providers.azure.gone_by_nsg import altered_sides, note_gone as _note_gone, with_rules_gone
-from glorfindel.providers.azure.nsg import (_block_bypassed, _deny_blocks, _deny_slot, _describe_shadowing, _rule_name,
-                                            _rule_signature, _shadowing_rules, _threat_open)
+from glorfindel.providers.azure.block_pair import BlockPairMixin
+from glorfindel.providers.azure.nsg import (_block_bypassed, _bypass_certain, _bypass_unsure, _describe_shadowing,
+                                            _threat_open)
 from glorfindel.providers.azure.perimeter import off_note
 from glorfindel.response.ids import _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
@@ -22,7 +20,7 @@ def _ways(names: list[str]) -> str:
     return "" if out == {True, False} else " outbound" if out == {True} else " inbound"
 
 
-class VerifyBlockMixin:
+class VerifyBlockMixin(BlockPairMixin):
     """Verifying IP blocks (part of AzureConnector)."""
 
     def verify_block_ip(self, ip: str, resource_id: str) -> dict:
@@ -63,7 +61,7 @@ class VerifyBlockMixin:
                 if current is not None and nic and nic not in current:
                     continue                         # no longer one of the VM's NICs
                 groups.setdefault(nic or tuple(p.get("ips") or []), []).append(p)
-            missing, unread, bypass, exposure, unknown = [], [], [], [], []
+            missing, unread, bypass, exposure, unknown, maybe = [], [], [], [], [], []
             held_missing: list[str] = []
             cache: dict = {}
             # A perimeter block (RB1) — in the same entry, or another VM's on the subnet: a
@@ -192,8 +190,11 @@ class VerifyBlockMixin:
                         cache, p["nsg_rg"], p["nsg_name"], p["rule"],
                         inbound_src=[ip], inbound_dst=ips_of[id(p)] or None,
                         outbound_src=ips_of[id(p)] or None, outbound_dst=[ip], port=port)
-                    if found is None:
+                    if found is None or self._threat_open(found) and not _bypass_certain(found):
+                        # An allow by tag on the threat port, its membership unknown (ISO4b): never `True`, nor
+                        # « bypassed » — the precedence unknown, the rule named.
                         nic_unknown.append(f'{p["nsg_rg"]}/{p["nsg_name"]}')
+                        maybe += [f for f in _bypass_unsure(found or []) if f not in maybe]
                     elif self._threat_open(found):
                         nic_bypass += [f for f in found if f not in nic_bypass]
                     else:
@@ -261,7 +262,14 @@ class VerifyBlockMixin:
                 return {"verified": None, "method": "nsg_check", "unreadable_rules": unread, **pair,
                         "error": "blocage non vérifiable : règles illisibles (" + ", ".join(unread) + ")"}
             if unknown:
-                return {**self._precedence_unknown(unknown, nics_covered=len(groups)), **pair}
+                said_unknown = self._precedence_unknown(unknown, nics_covered=len(groups), maybe=maybe)
+                if held_missing:
+                    # Its perimeter pair gone beside it (ISO4b): said gone, as the bypass says it — under the
+                    # unknown alone the pair went unsaid, never put back (L1, the machine).
+                    return {**said_unknown, "verified": False, "held_missing": held_missing, **said,
+                            **self._rules_seen(cache, entry),
+                            "error": f"rules missing: {', '.join(held_missing)}; {said_unknown['error']}"}
+                return {**said_unknown, **pair}
             if nics_unread:
                 return {"verified": None, "method": "nsg_check", **pair,
                         "error": f"blocage non vérifiable : cartes illisibles ({nics_unread})"}
@@ -432,68 +440,6 @@ class VerifyBlockMixin:
             out["missing_nics"] = nics
             out["note"] += f" {vm_name}'s NICs with no rule of this block on them: {', '.join(nics)}."
 
-    def _block_pair_state(self, cache: dict, nsg_rg: str, nsg_name: str, rule: str, ip: str,
-                          ips: list[str] | None) -> tuple[str, list[str]]:
-        """('present' | 'absent' | 'altered' | 'unknown', rule names concerned) for a
-        block's rule pair, read from the NSG's listing by content (S2)."""
-        names = [rule, f"{rule}-out"]
-        rules = self._list_rules(cache, nsg_rg, nsg_name)
-        if rules is None:
-            return "unknown", names
-        by_name = {_rule_name(r).lower(): r for r in rules}
-        found = [by_name.get(n.lower()) for n in names]
-        missing = [n for n, r in zip(names, found) if r is None]
-        if missing:
-            _note_gone(cache, nsg_rg, nsg_name, missing + altered_sides(names, found, ip, ips))   # its other side too
-            return "absent", missing
-        altered = [n for n, r, d in zip(names, found, ("inbound", "outbound")) if not _deny_blocks(r, d, ip, ips)]
-        _note_gone(cache, nsg_rg, nsg_name, altered)
-        return ("altered", altered) if altered else ("present", [])
-
-    def _half_bypassed(self, cache: dict, p: dict, ip: str, ips: list[str] | None, port) -> list[dict]:
-        """A pair gone or altered: each of its denies still there — a block of `ip`, or
-        altered — passed by an allow before it that lets the threat through; [] otherwise
-        (L1C, #369). Only a deny that still blocked was read: the inbound one narrowed to
-        another port, the allow before it was never read (L1R, #381)."""
-        rules = self._list_rules(cache, p["nsg_rg"], p["nsg_name"]) or []
-        by_name = {_rule_name(r).lower(): r for r in rules}
-        prio = {}
-        for direction, name in (("inbound", p["rule"]), ("outbound", f'{p["rule"]}-out')):
-            slot = _deny_slot(by_name.get(name.lower()), direction)
-            if slot is not None:
-                prio[direction] = slot
-        found = [{**f, "nsg": f'{p["nsg_rg"]}/{p["nsg_name"]}'} for f in _shadowing_rules(
-            rules, prio, inbound_src=[ip], inbound_dst=ips, outbound_src=ips, outbound_dst=[ip], port=port)] if prio else []
-        return found if self._threat_open(found) else []
-
     _threat_open = staticmethod(_threat_open)
-
-    @staticmethod
-    def _rules_seen(cache: dict, entry: dict) -> dict:
-        """`rules_seen` (`_rules_read`), and `rules_gone`: those this check read gone, by NSG (INV3, gone_by_nsg.py)."""
-        return with_rules_gone(cache, VerifyBlockMixin._rules_read(cache, entry))
-
-    @staticmethod
-    def _rules_read(cache: dict, entry: dict) -> dict:
-        """`rules_seen`: each rule the entry names, as this check read it — what it does (its
-        signature), None when absent — from the listings already made, no read more; an NSG not
-        listed, or unreadable, leaves its rules out. A drift card the operator acknowledged holds
-        only while they stay so (L1G, #461): a rule said gone that came back (another VM's
-        perimeter wrote the pair), or one aimed at the old address since deleted, read « no
-        worse » by the names alone — the change went unsaid."""
-        named = [(p.get("nsg_rg"), p.get("nsg_name"), p.get("rule")) for p in entry.get("placements") or []]
-        if entry.get("nsg") and entry.get("rule") and "/" in entry["nsg"]:
-            named.append((*entry["nsg"].split("/", 1), entry["rule"]))
-        seen: dict = {}
-        for rg, nsg, rule in named:
-            rules = cache.get((rg, nsg)) if rg and nsg and rule else None
-            if rules is None:
-                continue
-            by_name = {_rule_name(r).lower(): r for r in rules}
-            for n in (rule, f"{rule}-out"):
-                r = by_name.get(n.lower())
-                seen[f"{rg}/{nsg}/{n}".lower()] = None if r is None else hashlib.sha1(
-                    repr(_rule_signature(r)).encode()).hexdigest()[:12]
-        return {"rules_seen": seen} if seen else {}
 
     _block_bypassed = staticmethod(_block_bypassed)

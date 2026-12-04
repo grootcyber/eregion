@@ -20,7 +20,9 @@
 #   G-T4  le paramètre de diagnostic d'Entra ID : AuditLogs → le workspace — workspace.tf ;
 #   G-T5  la délégation Azure Lighthouse : Log Analytics Reader à l'identité de la watch, depuis le
 #         tenant réel, sur le seul groupe du workspace — lighthouse.tf ;
-#   G-T6  des identités de test synthétiques, natives du tenant dédié, sans invitation B2B — seed.tf.
+#   G-T6  des identités de test synthétiques, natives du tenant dédié, sans invitation B2B — seed.tf ;
+#   IR1cc l'exécuteur d'identité et sa cible — identity.tf ; le lecteur de la watch — watch_reader.tf ;
+#         chacun derrière son drapeau, éteint par défaut (rien de créé).
 # Jamais ici : une clé privée (le certificat est lu en PEM public ; aucune tls_private_key), un secret
 # client, un credential d'Orodruin dans ce tenant (le bornage structurel, § 4a), une identité invitée.
 
@@ -75,7 +77,8 @@ locals {
     project    = "eregion"
     managed-by = "terraform"
     eregion    = "dir-tenant-audit"
-    # Volontairement PAS de `eregion-target` ni d'`eregion-zone` : rien ici n'est une cible.
+    # Volontairement PAS de `eregion-target` ni d'`eregion-zone` ici : le workspace n'est pas une cible.
+    # Seul le groupe les porte, et seulement avec identity_enabled (IR1cc, identity.tf).
   }
 }
 
