@@ -63,42 +63,87 @@ def approval_refusal(esc: dict, vm_name: str, *, dated: str | None = None,
                      now: datetime | None = None) -> str | None:
     """Why this card can't be executed in one click any more, or None. ``dated``: the moment the
     card is dated by — the watch passes the ``issued_at`` it signed; by default the card's own
-    ``last_seen`` (or ``timestamp``)."""
+    ``last_seen`` (or ``timestamp``). Its guards in the table's order (POL1, glorfindel/guards.py,
+    APPROVAL): the first that refuses says why."""
+    from glorfindel import guards
+    return guards.refusal(guards.APPROVAL, {"card": esc, "vm": vm_name, "dated": dated, "now": now})
+
+
+def _unattributed_card(esc: dict) -> str | None:
     etype = esc.get("escalation_type", "")
     if etype == "unattributed_signal":
         return ("Détection non attribuée : la carte est ancrée sur une VM que la détection "
                 "ne nomme pas. Identifier la VM concernée, puis agir depuis la CLI.")
+    return None
+
+
+def _unattributed_aim(esc: dict) -> str | None:
     if action_queue.unattributed_aim(esc):
         # ATT1 (#936): whatever its type (a low confidence, the mode, a card written before ATT1),
         # an action aimed at a VM the detection does not name is never run in one click.
         return (f"Détection non attribuée : '{str(esc.get('action') or '?')[:40]}' viserait une VM "
                 "que la détection ne nomme pas (la carte n'y est que rangée). Identifier la VM "
                 "concernée, puis agir depuis la CLI.")
+    return None
+
+
+def _uncorroborated(esc: dict) -> str | None:
     corr = esc.get("corroboration")
     if isinstance(corr, dict) and corr.get("status") == "uncorroborated":
         # Constat 7 (Jonathan, 01/12, Q8): a live source said no — never in one click, whatever the card's type
         # (a gate before the corroboration held it, a card written before this check).
         return ("Not corroborated: a source the VM cannot write said no. This card never runs in one click; "
                 "read its reason, then act from the CLI.")
+    return None
+
+
+def _not_approvable(esc: dict) -> str | None:
+    etype = esc.get("escalation_type", "")
     if etype not in action_queue.APPROVABLE_TYPES:
         return f"Ce type de carte ({etype or '?'}) ne s'exécute pas en un clic."
+    return None
+
+
+def _seen(esc: dict, dated: str | None) -> datetime | None:
+    """The card's date, the one the caller trusts (``dated``, else its ``last_seen`` or ``timestamp``);
+    None when it cannot be read or has no zone."""
     seen = dated if dated is not None else (esc.get("last_seen") or esc.get("timestamp") or "")
     try:
         seen_dt = datetime.fromisoformat(seen)
         if seen_dt.tzinfo is None:
             raise ValueError(seen)
     except (TypeError, ValueError):
+        return None
+    return seen_dt
+
+
+def _undated(esc: dict, dated: str | None) -> str | None:
+    if _seen(esc, dated) is None:
         return "Carte sans date lisible : relancer l'analyse plutôt que l'exécuter."
+    return None
+
+
+def _closed() -> str | None:
     max_age_h = approval_max_age_h()
     if max_age_h <= 0:
         # Closed on purpose: no card of any age — a card dated a little ahead of this
         # clock included (`age > 0` let it through) — runs in one click.
         return ("Approbation en un clic fermée (GLORFINDEL_APPROVAL_MAX_AGE_H ≤ 0) : "
                 "agir depuis la CLI.")
-    age_h = ((now or datetime.now(timezone.utc)) - seen_dt).total_seconds() / 3600
+    return None
+
+
+def _too_old(esc: dict, dated: str | None, now: datetime | None) -> str | None:
+    max_age_h = approval_max_age_h()
+    age_h = ((now or datetime.now(timezone.utc)) - _seen(esc, dated)).total_seconds() / 3600
     if age_h > max_age_h:
         return (f"Carte vieille de {age_h:.1f} h : l'état de la VM a pu changer (restore, levée). "
                 "Acquitter et laisser la détection se reproduire, ou agir depuis la CLI.")
+    return None
+
+
+def _restored_after(esc: dict, vm_name: str, dated: str | None) -> str | None:
+    seen_dt = _seen(esc, dated)
     from glorfindel import jobs as _jobs
     try:
         # By the card's full id (SEC-H): by the name alone, a homonym's restore refused it.

@@ -40,12 +40,14 @@ MUTANTS = [
     ("M5964", "a change of the control plane during the probation reisolates alone (LEV4, Q13)", DECISION,
      "    elif a._is_control_plane(signal):\n", "    elif False:\n"),
     ("M5965", "a VM marked assets.probation_card reisolated alone in non_disruptive (LEV4, §6.3)", DECISION,
-     '        elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):\n',
-     "        elif False:\n"),
-    ("M5966", "the VM's mode ignored by the probation: a human_only VM reisolated by the code (LEV4, §6.3)",
-     DECISION, "        mode_hold = a._apply_autonomy_mode(d, mode, gate)\n", "        mode_hold = False\n"),
-    ("M5967", "the attribution guard skipped: an unattributed detection isolates the anchor VM (LEV4, §6.3)",
-     DECISION, "        a._apply_attribution_guard(d, signal)\n", "        pass\n"),
+     '    elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):\n',
+     "    elif False:\n"),
+    ("M5966", "the VM's mode ignored by the probation: a human_only VM reisolated by the code (LEV4, §6.3)", "glorfindel/guards.py",     # POL1: _p(MODEL, BUDGET) on the entry « mode »
+     '_p(MODEL, PROBATION, BUDGET), out="mode_hold"),\n',
+     '_p(MODEL, BUDGET), out="mode_hold"),\n'),
+    ("M5967", "the attribution guard skipped: an unattributed detection isolates the anchor VM (LEV4, §6.3)", "glorfindel/guards.py",     # POL1: _p(MODEL, BUDGET) on the entry « attribution »
+     '_p(MODEL, PROBATION, BUDGET), "attribution"),\n',
+     '_p(MODEL, BUDGET), "attribution"),\n'),
     ("M5968", "a reisolation that leaves the probation active: its clock ends it, its rule read on a VM in "
      "quarantine (LEV4, §6.5)", DECISION,
      '        probation.suspend(rid, state.get("explanation") or "isolated during the probation")\n',
@@ -92,10 +94,13 @@ MUTANTS = [
      '                    if access == "allow" and not named and source_kind(r)[0] == "wide":\n',
      '                    if access == "allow" and source_kind(r)[0] == "wide":\n'),
     ("M9589", "a reisolation by the code without the corroboration of its signal: a line the VM writes isolates "
-     "it (LEV4 r1, SEC-A3b)", DECISION,
-     '        corroboration.guard(d, signal, state.get("corroboration"))\n', "        pass\n"),
+     "it (LEV4 r1, SEC-A3b)", "glorfindel/guards.py",     # POL1: _p(MODEL) on the entry « corroboration »
+     '_p(MODEL, PROBATION), "corroboration"),\n',
+     '_p(MODEL), "corroboration"),\n'),
     ("M9590", "the breaker of the fleet skipped by the probation: reisolations past the fleet's ceiling "
-     "(LEV4 r1, DJA1)", DECISION, "        breaker = action_breaker.judge(d, signal)\n", "        breaker = {}\n"),
+     "(LEV4 r1, DJA1)", "glorfindel/guards.py",     # POL1: _p(MODEL) on the entry « breaker »
+     '_p(MODEL, PROBATION), "breaker", out="breaker"),\n',
+     '_p(MODEL), "breaker", out="breaker"),\n'),
     ("M9396", "the probation's rule read present wherever it stands: a wide allow added before it opens the "
      "ports again, never said (LEV4 r1, §7.3)", RULE,
      '        return "unknown" if "unknown" in states else self._probation_precedence(resource_id, placements)\n',

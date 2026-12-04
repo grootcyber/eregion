@@ -24,13 +24,11 @@ MUTANTS = [
      "    if d[\"action\"] not in _ATTRIBUTION_HELD:\n        return\n",
      "    if d[\"escalate\"] or d[\"action\"] not in _ATTRIBUTION_HELD:\n        return\n"),
     ("M6452", "the attribution guard back before the never_block guard: a protected address on an "
-     "unattributed detection is the never_block's card, not the attribution's (ATT1)", AGENT,
-     "    _apply_never_block_guard(d, signal)\n"
-     "    # ATT1 (#936): after every gate that may hold the decision, before the mode — on a detection\n"
-     "    # that names no VM, its card is the attribution's, whatever held it first.\n"
-     "    _apply_attribution_guard(d, signal)\n",
-     "    _apply_attribution_guard(d, signal)\n"
-     "    _apply_never_block_guard(d, signal)\n"),
+     "unattributed detection is the never_block's card, not the attribution's (ATT1)", "glorfindel/guards.py",     # POL1: the entry « attribution » moved before « never_block »
+     ('    Guard("attribution", f"{A}:_apply_attribution_guard", ("decision", "signal"),\n          "an action aimed at a VM the detection does not name (ATT1, SEC-Ed)", _p(MODEL, PROBATION, BUDGET), "attribution"),\n',
+      '    Guard("never_block", f"{A}:_apply_never_block_guard", ("decision", "signal"),\n'),
+     ('',
+      '    Guard("attribution", f"{A}:_apply_attribution_guard", ("decision", "signal"),\n          "an action aimed at a VM the detection does not name (ATT1, SEC-Ed)", _p(MODEL, PROBATION, BUDGET), "attribution"),\n    Guard("never_block", f"{A}:_apply_never_block_guard", ("decision", "signal"),\n')),
     ("M6453", "the reason of the hold before lost: the card no longer says what held it first (ATT1)",
      AGENT,
      "        \"(ou bloquer au périmètre) avant d'agir.\"\n        + (f\" — {before}\" if before else \"\")\n",
