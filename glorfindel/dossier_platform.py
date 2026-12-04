@@ -71,12 +71,17 @@ def next_mark(t: datetime, now: datetime) -> datetime | None:
     return next((t + timedelta(seconds=m) for m in MARKS_S if t + timedelta(seconds=m) > now), None)
 
 
-def own_ids() -> frozenset[str]:
-    """Who Glorfindel is on Azure, as the door reads it (LEV2): AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS."""
+def own_ids(reading=None) -> tuple[frozenset[str], str]:
+    """Who Glorfindel is on Azure, as the door reads it (LEV2): AZURE_CLIENT_ID, GLORFINDEL_OWN_CALLERS, read
+    here, and its token's ids, which the provider's reading of the activity log gives (DOS10, `Reading.own` —
+    on Imladris a managed identity, no AZURE_CLIENT_ID). With why its token could not be read ("" when it was,
+    or when the provider says nothing): the configured ids then alone, never erased."""
+    why = str(getattr(reading, "own_why", "") or "")
     out: set[str] = set()
     for name in _OWN_ENV:
         out |= {p.strip().lower() for p in (os.environ.get(name) or "").split(",") if p.strip()}
-    return frozenset(out)
+    out |= {str(i).strip().lower() for i in getattr(reading, "own", None) or () if str(i).strip()}
+    return frozenset(out), why
 
 
 def _when(text) -> datetime | None:
@@ -101,8 +106,10 @@ class _Facts:
         return dict(source=_SOURCE[read_id], lecture=_cut(read.query, 400), lu_a=self.lu_a,
                     auteur=read.author, mesure=MEASURE[read_id])
 
-    def drawn(self, code: str, id_: str, read_id: str, rows: list, dit, valeurs=None, auteur: str = "") -> dict:
-        """A fact drawn from `rows` of `read_id`'s reading: its read's state when it said nothing."""
+    def drawn(self, code: str, id_: str, read_id: str, rows: list, dit, valeurs=None, auteur: str = "",
+              also: str = "") -> dict:
+        """A fact drawn from `rows` of `read_id`'s reading: its read's state when it said nothing. `also`:
+        what its `dit` says after, whatever its rows (DOS10: the token unreadable), a read not made aside."""
         reading = self.readings[read_id]
         common = self._common(read_id, reading)
         if auteur:
@@ -115,15 +122,15 @@ class _Facts:
         if rows:
             again = None if complete(read_id, self.t, self.now) else next_mark(self.t, self.now)
             open_ = f" (window still open: read again around {again:%H:%M} UTC)" if again else ""
-            return _of(read_id, fact(code, id_, etat=LU, etat_lecture=catalog.LIGNES, dit=dit(rows) + open_,
+            return _of(read_id, fact(code, id_, etat=LU, etat_lecture=catalog.LIGNES, dit=dit(rows) + open_ + also,
                                      valeurs=vals, **common))
         if complete(read_id, self.t, self.now):
-            return _of(read_id, fact(code, id_, etat=VIDE, etat_lecture=catalog.VIDE, dit=dit(rows), valeurs=vals,
+            return _of(read_id, fact(code, id_, etat=VIDE, etat_lecture=catalog.VIDE, dit=dit(rows) + also, valeurs=vals,
                                      **common))
         latency = PLATFORM_READS[read_id].latency_s
         return _of(read_id, fact(code, id_, etat=EN_ATTENTE, etat_lecture=catalog.EN_ATTENTE, valeurs=vals, **common,
                                  dit=f"{_SOURCE[read_id]}: nothing yet, its window not closed or its latency "
-                                     f"({latency} s) not passed"))
+                                     f"({latency} s) not passed" + also))
 
     def events(self, ops=(), category: str = "") -> list:
         rows = self.readings["activity_window"].rows if "activity_window" in self.readings else []
@@ -210,21 +217,24 @@ def platform_facts(readings: dict, t: datetime, now: datetime) -> list[dict]:
 
 def _own_operations(f: _Facts) -> dict:
     """F5a: Glorfindel's own gestures on the VM since T − 1 min, their duration by operationId."""
-    mine = own_ids()
     reading = f.readings["activity_window"]
+    mine, why = own_ids(reading)
     if not mine and reading.etat in (catalog.LIGNES, catalog.VIDE, catalog.EN_ATTENTE):
         return fact("F5a", "own_operations", etat=ILLISIBLE, **f._common("activity_window", reading),
                     dit="Glorfindel's gestures not recognised",
                     pourquoi="Glorfindel's identity is not known to the watch (AZURE_CLIENT_ID, "
-                             "GLORFINDEL_OWN_CALLERS)")
+                             "GLORFINDEL_OWN_CALLERS, its token)" + (f": {why}" if why else ""))
     since = f.t - timedelta(minutes=1)
     rows = [r for r in f.events() if mine & set(r.get("ids") or []) and (_when(r.get("at")) or since) >= since]
     ops = _ops_of(rows)
-    return f.drawn("F5a", "own_operations", "activity_window", ops,
+    # DOS10: a token unreadable leaves the configured ids, alone — said with what they recognise, a read still
+    # open included.
+    alone = f" ({why}: Glorfindel known by its configured ids alone)" if why else ""
+    return f.drawn("F5a", "own_operations", "activity_window", ops, valeurs={"jeton": why} if why else None,
                    dit=lambda r: "; ".join(f"{o['operation']} {o['statut']}"
                                            + (f" in {o['duree_s']} s" if "duree_s" in o else "")
                                            for o in r[:4]) if r else
-                   "no gesture of Glorfindel on the VM in the activity log since T")
+                   "no gesture of Glorfindel on the VM in the activity log since T", also=alone)
 
 
 def system_of(readings: dict) -> str:
