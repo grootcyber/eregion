@@ -131,13 +131,14 @@ def _range_holds(value: str, port: int | None) -> bool:
 
 
 def _holds_address(value: str, ip: str) -> bool:
-    """A destination value holds `ip` for sure: `*`, `any`, or a prefix (an address) that contains it."""
+    """A destination value holds `ip` for sure: `*`, `any`, `VirtualNetwork` (`ip` is the card's private
+    address, always in its VNet's space), or a prefix (an address) that contains it."""
     low = (value or "").strip().lower()
-    if low in ("*", "any"):
+    if low in ("*", "any", "virtualnetwork"):
         return True
     net = _net(low)
     if net is None:
-        return False                                  # a tag, VirtualNetwork too: its ranges are not read here
+        return False                                  # another tag: its ranges are not read here
     try:
         return ipaddress.ip_address(ip) in net
     except ValueError:
@@ -155,8 +156,8 @@ def _to_card(rule, ip: str) -> bool:
 
 def _certain(rule, ip: str, port: int) -> bool:
     """Every field but the source holds the flow to `ip` on `port` for sure: TCP (or any), every source port,
-    the destination port, the card's address (`*`, `any`, a prefix that contains it — never a group, never a
-    tag, `VirtualNetwork` neither). A field unread, unreadable or partial: not for sure (LEV4 r4)."""
+    the destination port, the card's address (`*`, `any`, `VirtualNetwork`, a prefix that contains it — never a
+    group, never another tag). A field unread, unreadable or partial: not for sure (LEV4 r4, r5)."""
     if not _tcp(rule) or not _to_card(rule, ip):
         return False
     if not any(_range_holds(v, None) for v in _ranges(rule, "source")):
@@ -271,7 +272,14 @@ def floor(rules, ips: list[str], narrow: dict, ignore: frozenset[str] = frozense
     allow that passes it here counts, a wide one too: the customer named it in an NSG of the chain, and here
     that allow is its way through (two NSGs: LEV4 r1). On a port the chain never admits it on, a wide allow
     that passes it is the internet's: closing it is the rule's purpose, never a cut — read on past it."""
-    lo = 0
+    return _floor(rules, ips, narrow, ignore)[0]
+
+
+def _floor(rules, ips: list[str], narrow: dict, ignore: frozenset[str] = frozenset()) -> tuple[int, int | None]:
+    """`floor(...)`, and the first allow that passes a narrow source here but can't be read for certain on the
+    card (`_certain`: a group, another tag, a field partial) — the reading went on past it; None: no such allow.
+    What `plan_nic` says when the lift is held (LEV4 r5)."""
+    lo, unsure = 0, None
     rows = _inbound(rules, ignore)
     nets: list = []
     for values in narrow.values():
@@ -289,11 +297,14 @@ def floor(rules, ips: list[str], narrow: dict, ignore: frozenset[str] = frozense
                     access = _enum_text(getattr(r, "access", ""))
                     if access == "allow" and not named and source_kind(r)[0] == "wide":
                         continue                      # the internet's: read on, a narrow one may follow
+                    certain = _certain(r, ip, port)
                     if access == "allow":
                         lo = max(lo, r.priority)
-                    if cover == "all" and _certain(r, ip, port):
+                        if not certain:
+                            unsure = r.priority if unsure is None else min(unsure, r.priority)
+                    if cover == "all" and certain:
                         break                         # the whole net, every other field certain
-    return lo
+    return lo, unsure
 
 
 def free_priority(rules, lo: int, hi: int, keep: frozenset[str] = frozenset(), taken=()) -> int | None:
@@ -326,7 +337,12 @@ def plan_nic(chain: list[tuple[str, list]], ips: list[str], name: str, taken: di
     whys = []
     for k, rules, e in reversed(reads):               # the NIC's own first, then its subnet's
         hi = min(e["wide"][p] for p in ports)
-        lo = floor(rules, ips, narrow, keep)
+        lo, unsure = _floor(rules, ips, narrow, keep)
+        if lo == hi and unsure is not None and unsure < hi:
+            whys.append(f"{k}: the allow at {unsure} lets through a source the chain admits narrowly but can't be "
+                        f"read for certain on the NIC (a group, a tag, a partial field), and the wide allow at {hi} "
+                        "lets that source through too: a deny before it may cut it")
+            continue
         if lo >= hi:
             whys.append(f"{k}: a wide allow at {hi} comes before a narrow one" + (
                 f" at {lo}" if lo > hi else " (it lets through a source the chain admits narrowly: a deny "

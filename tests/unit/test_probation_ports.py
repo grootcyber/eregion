@@ -794,17 +794,16 @@ def test_a_group_deny_on_the_subnet_never_hides_a_wide_allow_added_before_the_ru
     _said_once(f, c, vm, autonomy)
 
 
-@pytest.mark.parametrize("kw", [dict(destination="VirtualNetwork"), dict(destination="virtualnetwork"),
+@pytest.mark.parametrize("kw", [dict(destination="AzureCloud"),
                                 dict(source_ports="1024-65535"), dict(source_ports="0-1023"),
                                 dict(destination="10.0.2.0/24"), dict(destination="10.0.1.4 0"),
                                 dict(protocol="Udp"), dict(protocol="Icmp")],
-                         ids=["to-vnet", "to-vnet-lower", "high-source-ports", "low-source-ports",
+                         ids=["to-a-tag", "high-source-ports", "low-source-ports",
                               "to-another-range", "to-unreadable", "udp", "icmp"])
 def test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all(kw):
-    """One field at a time (LEV4 r4): the destination a tag (even `VirtualNetwork`: its ranges are not read),
-    another range, an unreadable one; the deny from some source ports only (the others get through); a
-    protocol that is not TCP. The port is read open: the rule placed — at worst a rule more, never a port left
-    open in silence."""
+    """One field at a time (LEV4 r4): the destination a tag other than `VirtualNetwork` (its ranges are not
+    read), another range, an unreadable one; the deny from some source ports only (the others get through); a
+    protocol that is not TCP. The port is read open: the rule placed — never a port left open in silence."""
     f, vm, before, out, after = _run([_deny_by("no-ssh", 150, 22, **kw), _allow("ssh-any", 300, "Internet", 22)])
     assert out == "" and probation.placements(probation.load(vm)) and _ours(f)
     assert (INTERNET, 22) not in after
@@ -812,10 +811,14 @@ def test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all(kw):
 
 @pytest.mark.parametrize("kw", [dict(), dict(source="Internet", destination="10.0.1.4"),
                                 dict(source="0.0.0.0/0", destination="10.0.1.0/24", protocol="*"),
-                                dict(destination="10.0.1.4/32", source_ports="0-65535"), dict(destination="Any")])
+                                dict(destination="10.0.1.4/32", source_ports="0-65535"), dict(destination="Any"),
+                                dict(destination="VirtualNetwork"), dict(destination="virtualnetwork")],
+                         ids=["star", "to-the-card", "to-its-subnet", "every-source-port", "to-any", "to-vnet",
+                              "to-vnet-lower"])
 def test_a_deny_with_every_field_certain_closes_the_port_and_needs_no_rule(kw):
     """The other side: every field certain — the whole internet, TCP (or any), every source port, the card's
-    address — the port is closed there: nothing written."""
+    address (`VirtualNetwork` holds it: a card's private address is always in its VNet's space, LEV4 r5) — the
+    port is closed there: nothing written."""
     f, vm, before, out, after = _run([_deny_by("no-ssh", 150, 22, **kw), _allow("ssh-any", 300, "Internet", 22)])
     assert (INTERNET, 22) not in before
     assert out == "" and not probation.placements(probation.load(vm)) and _ours(f) == {}
@@ -860,3 +863,64 @@ def test_our_rule_rewritten_to_an_application_group_is_never_read_as_written():
     rule["destination_application_security_groups"] = [ApplicationSecurityGroup(id=ASG)]
     assert {(INTERNET, 22), (INTERNET, 3389)} & _flows(f, vm)
     assert c.probation_rule_state(vm, probation.placements(probation.load(vm))) != "present"
+
+
+# ── `VirtualNetwork` holds the card's private address, for an allow as for a deny (LEV4 r5) ──────────────
+
+
+def _office_to(destination=None, groups=None, priority=200):
+    from azure.mgmt.network.models import ApplicationSecurityGroup
+    return SecurityRule(name="office-ssh", priority=priority, direction="Inbound", access="Allow", protocol="Tcp",
+                        source_address_prefix=f"{OFFICE}/32", source_port_range="*",
+                        destination_address_prefix=None if groups else destination,
+                        destination_application_security_groups=[ApplicationSecurityGroup(id=g) for g in groups or []]
+                        or None, destination_port_range="22")
+
+
+def test_an_office_allow_to_the_vnet_stops_the_floor_and_keeps_its_ssh():
+    """The review's probe (round 5): the office's SSH to `VirtualNetwork` at 200, SSH open to all at 300, RDP at
+    310 — the rule goes between the office and the wide allow: the internet loses 22 and 3389, the office keeps
+    SSH (flows of the fake, A0)."""
+    f, vm, before, out, after = _run([_office_to("VirtualNetwork"), _allow("ssh-any", 300, "Internet", 22),
+                                      _allow("rdp-any", 310, "*", 3389)])
+    assert {(OFFICE, 22), (INTERNET, 22), (INTERNET, 3389)} <= before
+    assert out == ""
+    (p,) = probation.placements(probation.load(vm))
+    assert 200 < p["priority"] < 300
+    assert (OFFICE, 22) in after and not {(INTERNET, 22), (INTERNET, 3389)} & after
+    assert before - {(INTERNET, 22), (INTERNET, 3389)} <= after
+
+
+def test_a_deny_to_the_vnet_closes_ssh_and_the_rule_closes_rdp():
+    """The review's second probe: a deny of SSH from everyone to `VirtualNetwork` at 150, SSH from the internet
+    at 180 (dead), the office at 200 (dead too), RDP open to all at 300 — SSH closed by the customer, the rule
+    placed for RDP, never held."""
+    f, vm, before, out, after = _run([_deny_by("no-ssh", 150, 22, destination="VirtualNetwork"),
+                                      _allow("ssh-wide", 180, "Internet", 22), _office_to("*"),
+                                      _allow("rdp-any", 300, "*", 3389)])
+    assert (INTERNET, 22) not in before and (OFFICE, 22) not in before and (INTERNET, 3389) in before
+    assert out == ""
+    (p,) = probation.placements(probation.load(vm))
+    assert p["ports"] == [3389] and p["priority"] < 300
+    assert (INTERNET, 3389) not in after and before - {(INTERNET, 3389)} <= after
+
+
+def test_an_office_allow_to_a_group_the_card_is_in_holds_and_says_why():
+    """A limit kept (LEV4 r4): the office's SSH to an application group — the card is a member, but the
+    group is not read — then SSH open to all. Held, nothing written; the reason says what happens: the allow
+    at 200 can't be read for certain on the NIC, the wide one at 300 lets the office through too — never « a
+    wide allow comes before a narrow one »: it comes after."""
+    f, c, vm = _world(rules=[_office_to(groups=[ASG]), _allow("ssh-any", 300, "Internet", 22),
+                             _allow("rdp-any", 310, "*", 3389)])
+    for nic in f.nics.values():
+        nic["asgs"] = [ASG]
+    before = _flows(f, vm)
+    assert {(OFFICE, 22), (INTERNET, 22)} <= before
+    _prepared(vm)
+    plan = c.plan_probation_rule(vm)
+    assert plan["needed"] and not plan["placed"]
+    (mine,) = [w for w in plan["why"].split("; ") if "nsg-web:" in w]
+    assert "the allow at 200" in mine and "read for certain" in mine and "the wide allow at 300" in mine
+    assert "before a narrow one" not in mine
+    assert "not placed" in probation.place_ports(c, vm) and _ours(f) == {}
+    assert _flows(f, vm) == before

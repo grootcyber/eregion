@@ -7,7 +7,8 @@ goes back before the original incident; r1: two NSGs read as one chain, decide's
 rule displaced said and never moved, a held lift that goes back to suspended; r2: the card itself read again
 (its addresses, its NSGs, a card added); r3: a deny from a service tag never closes the whole internet; r4: a
 deny closes a port to the whole internet only when each of its fields is certain (no application group, no tag
-as its destination, every source port). M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9600, measured by
+but VirtualNetwork as its destination, every source port); r5: VirtualNetwork holds the card's private address,
+a held lift says the allow it can't read. M5961–M5980, M9588–M9590, M9396–M9397, M9591–M9601, measured by
 tests/unit/test_probation_decision.py, test_probation_ports.py, test_probation_end.py, test_rule_probation.py,
 test_lift.py and test_invariants_probation.py (LV2, LV4–LV9)."""
 DECISION = "glorfindel/probation_decision.py"
@@ -136,10 +137,13 @@ MUTANTS = [
      "internet's other source ports reach it, the rule not needed (LEV4 r4)", PORTS,
      "        return False                                  # from some source ports only: the others get through\n",
      "        pass\n"),
-    ("M9600", "a deny to the VirtualNetwork tag read as aimed at the card for sure: its ranges are not read, the "
-     "port read closed, the rule not needed (LEV4 r4)", PORTS,
-     "        return False                                  # a tag, VirtualNetwork too: its ranges are not read here\n",
-     '        return low == "virtualnetwork"\n'),
+    ("M9600", "the VirtualNetwork tag read as not holding the card's private address: a deny of SSH from all to it "
+     "read open, a rule more; the office's allow to it passed by the floor, the lift held behind the SSH open "
+     "to all (LEV4 r5)", PORTS,
+     '    if low in ("*", "any", "virtualnetwork"):\n', '    if low in ("*", "any"):\n'),
+    ("M9601", "a lift held behind an allow the floor can't read for certain says « a wide allow comes before a "
+     "narrow one » — the wide one comes after (LEV4 r5)", PORTS,
+     "        if lo == hi and unsure is not None and unsure < hi:\n", "        if False:\n"),
 ]
 TESTS = {
     "M5961": f"{_D}::test_a_detection_on_a_vm_in_probation_is_reisolated_by_the_code_never_the_model",
@@ -191,5 +195,8 @@ TESTS = {
              f"{_M}::test_the_machine_reaches_a_tag_deny",
     "M9599": f"{_P}::test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all "
              f"{_P}::test_our_rule_rewritten_with_a_field_not_certain_is_never_read_as_written",
-    "M9600": f"{_P}::test_a_deny_with_a_field_not_certain_never_closes_the_port_for_all",
+    "M9600": f"{_P}::test_a_deny_with_every_field_certain_closes_the_port_and_needs_no_rule "
+             f"{_P}::test_an_office_allow_to_the_vnet_stops_the_floor_and_keeps_its_ssh "
+             f"{_P}::test_a_deny_to_the_vnet_closes_ssh_and_the_rule_closes_rdp",
+    "M9601": f"{_P}::test_an_office_allow_to_a_group_the_card_is_in_holds_and_says_why",
 }
