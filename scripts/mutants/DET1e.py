@@ -1,7 +1,8 @@
 """DET1e (#1576): the measure reads a query of several tabular results as the watch reads it — the rule poller reads
-every table, their rows flattened —: one rule, the load's (`_one_result`), its keys and its source not told, and a
-rule whose keys are not told never covered. Each mutant takes a guard of DET1e back: the measure's keys read on the
-last expression alone (M9581, the behaviour of 00bc5022), its source too (M9582), the shared rule that keeps the
+every table, their rows flattened —: one rule, the load's (`_one_result`), its keys and its source not told.
+The cell counts as covering. Whether the rule watches the VM is unknown. The VM's verdict is unknown, never off
+or reliable. Each mutant takes a guard of DET1e back: the measure's keys read on the last expression alone
+(M9581, the behaviour of 00bc5022), its source too (M9582), the shared rule that keeps the
 last expression (M9583: the load admits it, the measure reads it), a rule whose keys are not told routed to the VM
 (M9584). M9581–M9584, measured by tests/unit/test_detection_reliability_results.py.
 
