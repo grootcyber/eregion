@@ -240,10 +240,11 @@ class VerifyMixin:
         return {
             "verified": None, "method": "nsg_check", "precedence_unknown": unknown, **extra,
             **({"maybe_shadowed_by": list(maybe)} if maybe else {}),
-            "error": ("préséance non vérifiable (" + (f"{_describe_shadowing(list(maybe))} peut passer avant, "
-                      "étiquette dont l'appartenance n'est pas lue, " if maybe else "règles illisibles ")
-                      + "sur " + ", ".join(unknown) + ") : les règles sont posées, rien ne garantit "
-                      "qu'aucune allow ne passe avant"),
+            "error": (f"precedence unknown ({_describe_shadowing(list(maybe))} may pass before, a service tag whose "
+                      "membership is not read, on " + ", ".join(unknown) + "): the rules are in place, nothing "
+                      "proves no allow passes before them") if maybe else (
+                      "préséance non vérifiable (règles illisibles sur " + ", ".join(unknown)
+                      + ") : les règles sont posées, rien ne garantit qu'aucune allow ne passe avant"),
         }
 
     def verify_release(self, resource_id: str) -> dict:

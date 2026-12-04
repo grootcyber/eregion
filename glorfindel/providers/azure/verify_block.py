@@ -268,7 +268,7 @@ class VerifyBlockMixin(BlockPairMixin):
                     # unknown alone the pair went unsaid, never put back (L1, the machine).
                     return {**said_unknown, "verified": False, "held_missing": held_missing, **said,
                             **self._rules_seen(cache, entry),
-                            "error": f"rules missing: {', '.join(held_missing)} ; {said_unknown['error']}"}
+                            "error": f"rules missing: {', '.join(held_missing)}; {said_unknown['error']}"}
                 return {**said_unknown, **pair}
             if nics_unread:
                 return {"verified": None, "method": "nsg_check", **pair,

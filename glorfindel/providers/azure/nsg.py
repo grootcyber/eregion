@@ -395,8 +395,8 @@ def _bypass_unsure(shadowed: list[dict]) -> list[dict]:
 
 
 def _unsure_words(ip: str, unsure: list[dict]) -> str:
-    return (f"préséance non vérifiable : {_describe_shadowing(unsure)} passe avant le deny de Glorfindel et peut "
-            f"laisser passer {ip} (étiquette dont l'appartenance n'est pas lue)")
+    return (f"precedence unknown: {_describe_shadowing(unsure)} passes before Glorfindel's deny and may let {ip} "
+            "through (a service tag whose membership is not read)")
 
 
 def _block_bypassed(ip: str, shadowed: list[dict]) -> dict:
