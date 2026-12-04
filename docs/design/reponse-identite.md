@@ -1063,7 +1063,8 @@ et IDI1b), IR1d, IR1e (de 13 à 18 jours estimés, hors gestes).
   ([`file-actions-signee.md`](file-actions-signee.md), « Les décisions de Jonathan (04/11) »).
   L'exécuteur de restore refuse donc de démarrer sur Imladris (`glorfindel/restore_executor.py:132`).
   Orodruin a déjà une telle règle, pour le réseau de son bac à sable
-  (`infra/orodruin/main.tf:272`) : c'est le modèle.
+  (`infra/orodruin/main.tf:272`) : c'est le modèle. *Depuis IR1cj (#1502)* : la règle est écrite pour
+  le réseau `notoken`, par le CD d'Imladris (`infra/glorfindel-host/cd/notoken.sh`, verrou 2 du §9.3).
 
 ### 9.2 Le verbe : désactiver le principal, puis le réactiver
 
@@ -1162,7 +1163,7 @@ secret retiré à la main), remettre (le principal réactivé, vérifié).
 
 | Pièce | Où elle tourne | Ce qu'elle tient | Pourquoi là |
 |---|---|---|---|
-| `identity`, le processus | un conteneur à part sur Imladris, `eregion-identity`, sous le profil `identity`, sur un réseau Docker qui sera coupé du point de jeton (la règle de l'hôte : IR1cj, #1502) ; démarré par `make imladris-identity-start`, jamais relancé par Docker seul tant qu'IR1cj ne repose pas la règle au démarrage de l'hôte | son certificat du tenant de test ; sa clé de reçus ; son registre des nonces ; l'état gardé pour le retour ; les clés publiques épinglées de la watch, de la console et de l'opérateur | la file vit sur le disque d'Imladris (`runs/`) : il relève là où la console dépose, à toute heure |
+| `identity`, le processus | un conteneur à part sur Imladris, `eregion-identity`, sous le profil `identity`, sur un réseau Docker coupé du point de jeton (la règle de l'hôte, reposée au démarrage et chaque minute : IR1cj, #1502) ; démarré par son geste, `make imladris-identity-start` ou `deploy.sh` au redéploiement s'il tournait avant, jamais relancé par Docker seul | son certificat du tenant de test ; sa clé de reçus ; son registre des nonces ; l'état gardé pour le retour ; les clés publiques épinglées de la watch, de la console et de l'opérateur | la file vit sur le disque d'Imladris (`runs/`) : il relève là où la console dépose, à toute heure |
 | `identity`, l'identité | une application mono-tenant du tenant de test et son principal, déclarés dans `infra/dir-tenant/`, appliqués depuis la fenêtre B, éteints par défaut | `Application.ReadWrite.OwnedBy` ; Directory Readers ; Log Analytics Reader sur le groupe du workspace d'audit ; la propriété de l'application cible | native du tenant où elle agit : son certificat ne vaut que là (H-b) |
 | le lecteur de la watch | dans le processus de la watch, sur Imladris ; son application, dans le tenant de test | son certificat ; `Application.Read.All` | la watch écrit le plan et vérifie l'acte (Q9.7) ; Lighthouse ne lui donne pas Graph (H-a) |
 | la clé de l'opérateur | le poste de l'opérateur, jamais Imladris | une clé Ed25519, comme celles des services de la file (`eregion_core/action_queue.py:7`) ; sa partie publique épinglée chez `identity` | le geste d'un verbe lourd (décision du Q4, 05/11) |
@@ -1209,15 +1210,18 @@ profond au plus visible :
    l'identité managée d'Imladris, celle de la watch dans le tenant réel. `identity` refusera de
    démarrer quand ce point lui répond (IR1cf), comme `restore` (`glorfindel/restore_executor.py:132`). Le
    mécanisme est celui de FS1d, écrit une fois : un réseau Docker dont la sortie vers le point de
-   jeton sera coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
+   jeton est coupée par une règle `DOCKER-USER`, comme le bac à sable d'Orodruin
    (`infra/orodruin/main.tf:272`). IR1ci écrit le réseau et n'y place qu'`identity` ; la règle `DOCKER-USER`, sous le CODEOWNERS,
-   viendra d'IR1cj (#1502) ; FS1d y placera la console, le bot et `restore`, sans rien réécrire. D'ici
-   là, rien ne coupe le point de jeton : `make imladris-identity-start` refuse de démarrer `identity` si
-   ce point ne se tait pas depuis ce réseau au moment de la sonde, et la garde de son entrée
-   (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre. Un verdict d'un instant,
-   jamais la preuve de la coupure (IR1ck) : un point de jeton en panne le temps du délai se tait aussi, et
-   rien ne revérifie après le démarrage ; la preuve de la règle (IR1cj) et le contrat de l'exécuteur
-   (IR1cf) ferment ce cas.
+   vient d'IR1cj (#1502) : `infra/glorfindel-host/cd/notoken.sh`, installé par le CD d'Imladris, lancé
+   en root par `eregion-notoken.service` au démarrage de l'hôte puis chaque minute par son timer ; la
+   règle remise **en tête** de la chaîne (une règle posée avant elle ne la contourne pas), sa preuve
+   écrite dans `/run/eregion-notoken-rules`, à root, lisible sans root. FS1d y placera la console, le bot
+   et `restore`, sans rien réécrire. `make imladris-identity-start` (et `deploy.sh`, qui le relance au
+   redéploiement) refuse de démarrer `identity` tant que cette preuve manque, a plus de trois minutes ou
+   ne porte pas la règle en tête, puis si le point ne se tait pas depuis ce réseau au moment de la sonde ;
+   la garde de son entrée (`glorfindel/token_point.py`) refuse de même, quel que soit ce qui le démarre.
+   La sonde reste un verdict d'un instant (IR1ck) ; la preuve dit que la règle est posée, jamais que rien
+   d'autre n'ouvre le chemin ; le contrat de l'exécuteur (IR1cf) ferme le reste.
 3. **Aucun autre identifiant monté** : ni session `az`, ni variable `AZURE_*` ou `ARM_*`. Il ne
    prend que son certificat, jamais `DefaultAzureCredential` (IR1b). Des tests du compose le
    figent, sur le modèle de `tests/unit/test_runs_mounts.py` : pas de `network_mode: host`, aucune
@@ -1375,8 +1379,9 @@ n'entre dans le dépôt. Les commandes exactes vont dans `docs/operations.md` av
 4. **Publier la release qui porte IR1ca à IR1ci et IR1d**, puis la laisser au CD d'Imladris
    (`infra/glorfindel-host/README.md`, « Le CD d'Imladris »). Ce que ça ouvre : le code d'`identity`,
    du lecteur et du réseau `notoken` sur Imladris, éteint. Le point de jeton n'en est coupé qu'avec la
-   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : sans elle, la sonde refuse de démarrer
-   `identity` tant que le point de jeton répond depuis son réseau (un verdict d'un instant, ci-dessus).
+   règle `DOCKER-USER` d'IR1cj (#1502), dans le CD d'Imladris : `make imladris-cd-install` de nouveau
+   après la release qui la porte (le CD n'installe pas ses propres unités) ; sans elle, `make
+   imladris-identity-start` refuse de démarrer `identity`.
 5. **Sur Imladris, l'environnement** (`host.env`) :
    - pour `identity` : l'identifiant de son application, le tenant de test et son abonnement, le
      tenant réel, le chemin de son certificat, les `id` de `never_target` du tenant de test, le
@@ -1412,6 +1417,7 @@ n'y sont nulle part.
 | **IR1cb** | Le contrat et l'inscription, pour le tenant de test | Les variables séparées du verrou 4 (§9.3) ; le refus si elles sont égales, vides ou absentes, un mutant par refus. Une portée d'inscription pour le tenant de test (`IdentityScope` : le tenant, l'abonnement, le groupe du workspace, le nom du banc). La moitié d'ARM vérifiée au démarrage, une seule lecture (H-l). **Deux réserves** : `EREGION_IDENTITY_EXECUTOR_CLIENT_ID`, que la watch lit aussi pour `never_target` (`eregion_core/never_target.py:50`, `docker-compose.yml:190`), porte désormais l'application du tenant de test : IR1cb dit ce qu'il porte, et si celle du tenant réel garde un nom à elle ; le nom du banc ne doit pas être pris par une instance de Celebrimbor (`infra/terraform/locals.tf:40`). **Tranchées par IR1cb : §9.12.** Faux Graph, faux ARM, tests, mutants | 2 j | rien | Glorfindel |
 | **IR1cc** | Les deux applications du tenant de test, en Terraform | Dans `infra/dir-tenant/`, deux fichiers, chacun derrière son drapeau (§9.4) : `identity`, la cible, les étiquettes, les rôles, le consentement ; le lecteur de la watch et son consentement. Les sorties pour `never_target`. `tftest` : éteint, rien ; allumé, ces portées exactement ; l'injecteur inchangé dans tous les cas. `identites.md` (les deux lignes passent de « prévue » à « dépôt »). Coordonné avec l'Orchestre rouge : le module porte l'injecteur (TEN2b) | 2 j | rien | Infra |
 | **IR1ci** | La place d'`identity` et du lecteur sur Imladris | Le réseau Docker `notoken`, déclaré pour être coupé du point de jeton, le mécanisme de FS1d écrit une fois (§9.3, verrou 2) ; la coupure elle-même, la règle `DOCKER-USER` de l'hôte, vient d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, une sonde et une garde d'entrée refusent de démarrer `identity`. Le service `identity` (conteneur `eregion-identity`) sous son profil, sur ce réseau, durci comme `restore` ; ses montages (`runs/console/identity/` en lecture, `runs/identity/`, son répertoire de clés). Le montage du certificat du lecteur dans la seule watch. Les cibles `make` : tirer les deux certificats, démarrer `identity`. Les tests du compose du verrou 3. `host.env.example`, `docs/operations.md` | 2–3 j | rien | Infra |
+| **IR1cj** | La coupure du point de jeton sur Imladris, et `identity` au redéploiement | La règle `DOCKER-USER` de l'hôte (verrou 2, §9.3) : `cd/notoken.sh` et ses unités `systemd`, au démarrage puis chaque minute, sa preuve lisible sans root, lue avant la sonde. `deploy.sh` : `runs/identity`, `~/.eregion/dir-reader` 0700, les contrôles de la watch avant de la recréer, `identity` relancé par son geste s'il tournait. Le fichier d'hôtes épinglé ne tient qu'une clé ; `-F none` pour toute cible vers Imladris | 1–2 j | IR1ci, IR1ck | Infra |
 | **IR1cg** | Le lecteur de l'annuaire à deux tenants | La watch choisit son lecteur de Graph par le tenant de la carte : le tenant réel, l'identité managée, comme aujourd'hui ; le tenant de test, le certificat du lecteur (`CertificateCredential`, jamais `DefaultAzureCredential`). Ses variables, ses deux tenants comparés ; il ne sert que si son jeton porte le tenant de test et `Application.Read.All` seul, sinon « illisible », avec pourquoi. Le plan (IR1ca) et Verify (`identity_checks.py`) le prennent. La vérification de l'acte : `accountEnabled` relu, la carte « vérifié » ou « pas tenu ». Graph seulement dans `glorfindel/providers/azure/` (`test_provider_boundary.py`). Faux Graph, tests, mutants | 2 j | rien (IR1ca fusionne d'abord) | Glorfindel |
 | **IR1ch** | La clé de l'opérateur, et la commande du poste | **Conçoit la forme du geste** (réponse au Q9.1), en partant de celle du §3.2, proposée ici. La clé Ed25519 de l'opérateur, tirée sur le poste, jamais sur Imladris ; sa partie publique épinglée chez `identity` (`EREGION_OPERATOR_KEY`, figé au §9.13). La commande du poste (`make identity-act`, le nom du §3.2, figé au §9.13) : la demande lue sur Imladris par le SSH épinglé, montrée, le nom de la cible tapé, la signature sous un domaine à elle (`eregion.identity-operator/1`), déposée à côté de la demande. La vérification, dans `eregion_core/` : la signature, la clé épinglée, la demande nommée par son empreinte, la fraîcheur, le nonce. Utilisable depuis le téléphone, par le poste (MOB1). Tests, mutants | 2–3 j | rien | Glorfindel |
 | **IR1cd** | La file d'identité et la proposition | `eregion_core/identity_queue.py`, sur le modèle de `restore_queue.py` : le domaine, le répertoire, la vérification, le registre des nonces. La proposition signée par la watch sur la carte, avec le poids du verbe. L'interrupteur (Q9.5). Le bot refuse toute demande d'identité. Tests, mutants | 2 j | IR1ca | Glorfindel |
@@ -1850,8 +1856,10 @@ banc (IR1e).
    SSH (« set TMPDIR to a plain path »). Une clé absente ou une empreinte qui ne correspond à aucune ligne : rien n'est lu. La commande
    SSH n'est plus passée telle quelle : elle doit avoir exactement la forme épinglée (`-F none`, les options
    de la liste blanche, une seule fois chacune, `-i` un chemin simple, `user@IPv4`), puis elle est **refaite**
-   à partir de ce qui a été vérifié (`ssh_form`). Le même défaut pour les autres cibles (`known_host.sh`,
-   sous le CODEOWNERS) reste à IR1cj.
+   à partir de ce qui a été vérifié (`ssh_form`). Pour les autres cibles, IR1cj (#1502) épingle le fichier
+   lui-même : `known_host.sh` et `ssh_opts.sh check` refusent un fichier d'hôtes qui porte une autre clé
+   que celle de l'empreinte, ou une ligne `@cert-authority` ou `@revoked` ; et `-F none`,
+   `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no` sont dans `HOST_SSH_OPTS`, pour toutes.
 3. **Un seul répertoire de demandes.** `identity_remote.py` ne porte plus de chemin : il demande à Compose,
    dans `~/eregion`, la source du montage `/app/runs/console/identity` du service `identity` (`docker
    compose --profile identity config --format json identity`, son `.env` et `EREGION_RUNS` compris : ce

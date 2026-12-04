@@ -181,15 +181,27 @@ seul sur le banc, dans le mode de chaque VM.
     (IR1ci, #1495) : un cinquième service du compose (profil `identity`), sur un réseau à lui sans point
     de jeton (`notoken`), sa clé dans `~/.eregion/identity/` qu'il monte seul ; le certificat du lecteur
     dans `~/.eregion/dir-reader/`, monté par la seule watch, en lecture seule. Les clés se tirent sur
-    l'hôte (`make imladris-identity-certs`), le service démarre à part (`make imladris-identity-start`) ;
-    `deploy.sh` ne le démarre pas, et la règle `DOCKER-USER` qui coupera le point de jeton à ce réseau
-    viendra d'IR1cj (#1502, sous le CODEOWNERS) ; d'ici là, `make imladris-identity-start` refuse de le
-    démarrer tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant), retire
-    l'ancien conteneur, relit par son identifiant celui que Compose vient de créer avant de le démarrer, et
-    le retire s'il ne tourne plus ensuite, ses 50 dernières lignes montrées d'abord (IR1ck). La watch se
-    recrée par `make imladris-identity-watch`, qui refuse un montage montrant la clé d'`identity` ; une
-    release qui la recrée par le CD ne le vérifie pas encore, ni un redémarrage d'Imladris ou du démon
-    Docker, qui la remonte seul (`restart: unless-stopped`) (IR1cj) : `docs/operations.md`,
+    l'hôte (`make imladris-identity-certs`), le service démarre par son geste (`make
+    imladris-identity-start`). **La règle `DOCKER-USER`** qui coupe ce réseau (172.30.251.0/24) du point
+    de jeton de la VM (169.254.169.254) est posée par l'hôte (IR1cj, #1502, sous le CODEOWNERS) :
+    `cd/notoken.sh`, installé par `make imladris-cd-install` en `/usr/local/libexec/eregion-notoken.sh`
+    (à root), lancé en root par `eregion-notoken.service` au démarrage de l'hôte, après Docker, puis
+    chaque minute par `eregion-notoken.timer` ; la règle est remise en tête de la chaîne, et sa preuve
+    écrite dans `/run/eregion-notoken-rules`. `make imladris-identity-start` refuse de démarrer
+    `identity` tant que cette preuve manque, n'est pas à root, a plus de trois minutes ou ne porte pas la
+    règle en tête, puis tant que ce point répond depuis ce réseau (une sonde : un verdict d'un instant) ;
+    il retire l'ancien conteneur, relit par son identifiant celui que Compose vient de créer avant de le
+    démarrer, et le retire s'il ne tourne plus ensuite, ses 50 dernières lignes montrées d'abord (IR1ck).
+    `make imladris-cd-uninstall` laisse la règle en place (`identity` peut encore être là).
+    **Au redéploiement** (IR1cj), `deploy.sh`, à la main ou par le CD, lance d'abord les contrôles de la
+    watch (`identity_host.sh watch-check` : les deux répertoires de clés à part, ses montages tels que
+    Compose les résout, aucun ne montrant la clé d'`identity`) et ne recrée rien s'ils refusent ; il
+    tient `runs/identity` comme les autres répertoires d'écrivain, crée `~/.eregion/dir-reader` en 0700 ;
+    et si `identity` tournait avant, il le relance par son geste (`identity_host.sh start`) sur l'image
+    neuve : un refus le laisse arrêté, dit dans le journal du CD, et le déploiement continue. La watch se
+    recrée aussi par `make imladris-identity-watch`. Un redémarrage d'Imladris ou du démon Docker ne
+    relance pas `identity` (`restart: "no"`) : `make imladris-identity-start` ; la watch, elle, se
+    remonte seule (`restart: unless-stopped`), sans ses contrôles : `docs/operations.md`,
     « L'exécuteur d'identité sur Imladris ».
     Le geste de l'opérateur (`make identity-act`, sur le poste) dépose son approbation dans le
     répertoire que Compose résout pour ce service, dans `~/eregion` (IR1cl, #1511).
@@ -910,7 +922,7 @@ d'exercice non marqués (B2), qui n'ont rien à faire dans une observation.
    - installe les unités systemd avec sudo, **timer désactivé** ;
    - y joint la sonde du modèle (`harness_probe.py` et ses unités, timer désactivé lui aussi : « La sonde du modèle », ci-dessous).
 
-   Ces gestes, dans cet ordre, chacun arrêtant l'installation s'il échoue, sont ceux de `infra/glorfindel-host/cd/install_from_workstation.sh` (CDI1, #918), que `.github/CODEOWNERS` possède avec le reste du CD : la cible du `Makefile`, qui ne l'est pas, ne fait que vérifier la clé d'Imladris et l'appeler, avec l'adresse, l'utilisateur, les options SSH et la liste des fichiers. Le script refuse avant tout geste des options SSH qui ne sont pas, mot pour mot, la forme que calcule le `Makefile` (`-o StrictHostKeyChecking=yes -o UserKnownHostsFile=… -o HostKeyAlgorithms=ssh-ed25519`, puis `-i … -o IdentitiesOnly=yes` avec `HOST_SSH_KEY` : `ssh` garde la première valeur d'une option, toute autre forme pourrait défaire l'épinglage), et une liste de fichiers qui n'est pas la sienne (`OWNED_FILES`) : `scp` copie par nom de fichier, une autre liste pourrait poser n'importe quel fichier du checkout sous le nom d'un fichier de l'agent. Un fichier ajouté au CD s'ajoute donc aux deux listes, `HOST_CD_FILES` et `OWNED_FILES`, dans une PR qui attend l'approbation de Jonathan. Le script vérifie l'adresse, l'utilisateur et ces options par `infra/glorfindel-host/ssh_opts.sh check`, possédé lui aussi (CDI2, #922), qui exige en plus que le `known_hosts` nommé soit le fichier dédié d'Imladris : un fichier, non vide, ni `~/.ssh/known_hosts` ni `/etc/ssh/ssh_known_hosts`, qui tient la clé de cette adresse (celle qu'`imladris-known` a vérifiée par son empreinte).
+   Ces gestes, dans cet ordre, chacun arrêtant l'installation s'il échoue, sont ceux de `infra/glorfindel-host/cd/install_from_workstation.sh` (CDI1, #918), que `.github/CODEOWNERS` possède avec le reste du CD : la cible du `Makefile`, qui ne l'est pas, ne fait que vérifier la clé d'Imladris et l'appeler, avec l'adresse, l'utilisateur, les options SSH et la liste des fichiers. Le script refuse avant tout geste des options SSH qui ne sont pas, mot pour mot, la forme que calcule le `Makefile` (`-F none -o StrictHostKeyChecking=yes -o UserKnownHostsFile=… -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o HostKeyAlgorithms=ssh-ed25519` depuis IR1cj, puis `-i … -o IdentitiesOnly=yes` avec `HOST_SSH_KEY` : `ssh` garde la première valeur d'une option, toute autre forme pourrait défaire l'épinglage), et une liste de fichiers qui n'est pas la sienne (`OWNED_FILES`) : `scp` copie par nom de fichier, une autre liste pourrait poser n'importe quel fichier du checkout sous le nom d'un fichier de l'agent. Un fichier ajouté au CD s'ajoute donc aux deux listes, `HOST_CD_FILES` et `OWNED_FILES`, dans une PR qui attend l'approbation de Jonathan. Le script vérifie l'adresse, l'utilisateur et ces options par `infra/glorfindel-host/ssh_opts.sh check`, possédé lui aussi (CDI2, #922), qui exige en plus que le `known_hosts` nommé soit le fichier dédié d'Imladris : un fichier, non vide, ni `~/.ssh/known_hosts` ni `/etc/ssh/ssh_known_hosts`, qui tient la clé de cette adresse (celle qu'`imladris-known` a vérifiée par son empreinte), et elle seule (IR1cj : ni autre clé, ni ligne `@`).
 
    **Ce qui est possédé, depuis le poste** (CDI2, #922, décision de Jonathan du 19/11) : tout ce qui lance `sudo` sur Imladris ou décide quelle clé d'hôte `ssh` croit. `make imladris-cd-enable`, `-cd-disable` et `-cd-uninstall` (le timer allumé, éteint, le CD retiré, par `sudo` dans un TTY) appellent `infra/glorfindel-host/cd/sudo_from_workstation.sh enable|disable|uninstall`, le même geste chacune, à l'octet ; `make imladris-known` n'est que l'appel de `infra/glorfindel-host/known_host.sh`, possédé, qui refuse aussi un `known_hosts` qui n'est pas un fichier dédié (`/dev/null`, celui du compte) avant de lire la clé ; les options SSH de toutes les cibles vers Imladris (`HOST_SSH_OPTS`) sont imprimées par `infra/glorfindel-host/ssh_opts.sh print`, les mêmes octets qu'avant — s'il n'imprime rien, `make` s'arrête, jamais un `ssh` sans elles (un `HOST_KNOWN_HOSTS` ou un `HOST_SSH_KEY` mal formé arrête donc toutes les cibles qui les lisent, `make pair-rotate` compris). Rien ne change pour toi : les mêmes cibles, les mêmes sorties ; une VM absente se dit désormais aussi pour `-cd-enable`, `-cd-disable` et `-cd-uninstall` (“No VM: run make imladris-up first”, au lieu de l'erreur de `ssh`). **Ce qui reste, assumé** : un `Makefile` hostile peut ne plus appeler ces scripts, et lancer son propre `ssh` ; les autres recettes vers Imladris (`imladris-push`, `-start`, `-stop`, `-cd-check`, `-cd-status`, `-cd-retry`, `-cd-rollback`…) passent par `HOST_SSH`, leurs commandes écrites dans le `Makefile`, sous l'utilisateur de la VM, membre du groupe `docker` (l'équivalent de root), et qui a probablement aussi un `sudo` sans mot de passe par cloud-init (non mesuré) : aucun `sudo` n'est écrit dans le `Makefile`, mais une commande `docker` peut faire autant. Les options SSH d'Orodruin (`SSH_OPTS`) restent aussi dans le `Makefile`, sans script possédé ; seul `orodruin-known` passe par `known_host.sh`. Assumé pour la même raison : tu lances ces recettes sur ton poste, avec tes droits, et tu lis ce que tu lances (décision du 18/11 ; `docs/design/modele-de-menace.md`, §7).
 3. **`make imladris-cd-check`, à blanc.** La commande vérifie la dernière release, tire son image publiée par son digest, la vérifie et passe le préflight, dont **la config d'Imladris sous la lecture stricte d'A3**. Elle ne bascule pas, et dit le résultat dans le terminal et dans `#deploy`. Si la dernière release tourne déjà (le cas quand Imladris a été redéployé à la main sur elle, ou par l'agent d'avant CI3), elle tire son image publiée à côté (`check-<tag>`, effacée ensuite), la vérifie et la préflighte : le chemin de la release suivante est éprouvé sur le vrai Docker d'Imladris.
@@ -1182,7 +1194,13 @@ Chaque commande du poste vers Imladris (`imladris-push`, `-start`, `-status`, `-
   dédié, `HOST_KNOWN_HOSTS` (défaut `~/.eregion/h0_known_hosts`, mode 600), est écrit à partir de la
   clé que présente la VM seulement si elle a cette empreinte ; ssh et scp n'acceptent ensuite que
   ce fichier (`StrictHostKeyChecking=yes`, `ssh-ed25519`). Une clé d'une autre empreinte, présentée
-  ou enregistrée, refuse avant que rien ne parte ;
+  ou enregistrée, refuse avant que rien ne parte. **Ce fichier ne tient que cette clé** (IR1cj, point 6
+  d'IR1ck) : une autre clé à côté, ou une ligne `@cert-authority` ou `@revoked`, et `imladris-known`
+  comme `ssh_opts.sh check` refusent (“… holds another key than the one HOST_SSH_FINGERPRINT names (or
+  a @ marker line) … Remove …”) — le retirer, puis `make imladris-known`. Et chaque `ssh` vers Imladris
+  part de `-F none` (ni `~/.ssh/config` ni `/etc/ssh/ssh_config`), sans `known_hosts` global
+  (`GlobalKnownHostsFile=/dev/null`), sans clé apprise de l'hôte (`UpdateHostKeys=no`) : ces options
+  sont dans `HOST_SSH_OPTS`, que `ssh_opts.sh print` imprime, pour toutes les cibles ;
 - **sans elle : rien ne part** (SEC-C, #635 ; audit du 06/11, V-26), `scp` de `host.env` compris :
   “✗ HOST_SSH_FINGERPRINT is required: verify the Imladris host key by its fingerprint. Never use
   accept-new. Read the fingerprint from Azure (make imladris-fingerprint) ...”. Jusque-là, `accept-new`
