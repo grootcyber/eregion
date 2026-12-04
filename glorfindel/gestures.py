@@ -62,7 +62,7 @@ def reset_apply(connector, resource_id: str, isolations: list[dict], blocks: lis
         from glorfindel.human_lift import engage
         # Under the VM's lock: the isolation the plan read, the probation before the gesture (raises NotPrepared).
         r = engage(resource_id, lift, "reset", lambda: connector.release_isolation(resource_id),
-                   again=lambda: plan(connector, resource_id))
+                   again=lambda: plan(connector, resource_id), connector=connector)
         if say is not None:
             say(f"  [cyan]release_isolation[/cyan] → {r.get('status', '?')}")
         leftovers += r.get("failed", [])
@@ -155,7 +155,10 @@ def contain(connector, action: str, resource_id: str, *, ip: str = "", scope: st
 
     def _act() -> dict:
         if action == "isolate_vm":
-            return connector.isolate_vm(resource_id)
+            out = connector.isolate_vm(resource_id)
+            from glorfindel.probation_decision import isolated
+            isolated({"signal": {"resource_id": resource_id}}, out)     # LEV4 (§6.5): its probation suspended
+            return out
         return connector.block_suspicious_ip(ip, resource_id, scope, False, port)
 
     if getattr(connector, "dry_run", False):

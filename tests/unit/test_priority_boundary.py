@@ -49,6 +49,7 @@ FIELD_ELSEWHERE = {
     ("glorfindel/providers/azure/nsg.py", ".priority"): _NSG,
     ("glorfindel/providers/azure/network.py", ".priority"): _NSG,
     ("glorfindel/providers/azure/readers.py", ".priority"): _NSG,
+    ("glorfindel/providers/azure/probation_ports.py", ".priority"): _NSG,    # LEV4: the ports rule placed by it
     ("glorfindel/queue_watch.py", ".critical"): "`refused.critical`: a refusal of the signed queue said loud",
     ("glorfindel/restore_executor.py", ".critical"): "`refused.critical`: the same refusal, by the restore's executor",
 }

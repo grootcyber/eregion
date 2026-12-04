@@ -14,6 +14,7 @@ from rich.markup import escape as _esc_markup
 
 from glorfindel import action_breaker, learned_threshold   # DJA1: the actions' breaker; CAL1: the learned threshold
 from glorfindel import corroboration     # SEC-A3b: the proof from another source, beside the signal, never in it
+from glorfindel import probation_decision   # LEV4: a detection on a VM in probation, decided by the code (§6.3)
 from glorfindel.action_target import suspicious_ip as _extract_suspicious_ip   # the address a block takes
 from glorfindel.actions import (
     AUTONOMOUS_ACTIONS, HUMAN_APPROVAL_REQUIRED, MODEL_GATED_ACTIONS, CloudConnector, PartialActionError,
@@ -105,6 +106,7 @@ class GlorfindelState(TypedDict):
     breaker: dict               # DJA1: the breaker of the actions held it — its incident, for its card
     threshold: dict             # CAL1: the gate's threshold for this action, learned or the base, on the cycle's line
     corroboration: dict | None  # SEC-A3b: the verdict, bound to its VM and address — never shown to the model
+    decided_by: str             # LEV4: "probation" when the code decided a VM in probation (§6.3) — no memory
 
 
 # ── LLM decision tool schema ──────────────────────────────────────────────────
@@ -281,6 +283,9 @@ def load_context(
     signal = state["signal"]
     if _is_identity(signal):
         return {**state, "past_cycles": [], "incident": None}
+    if probation_decision.routed(signal) is not None:      # LEV4 (§6.3): decided by the code, no memory read
+        inc = incidents.get_or_create(resource_id=signal.get("resource_id", ""), ttp=signal.get("ttp", ""))
+        return {**state, "past_cycles": [], "incident": asdict(inc)}
     if _is_control_plane(signal):
         if (signal.get("context") or {}).get("attribution") != "asset":
             return {**state, "past_cycles": [], "incident": None}
@@ -557,6 +562,8 @@ def investigate(state: GlorfindelState, model: str = "", connector=None) -> Glor
         return state
     # An identity detection (C2): decided without the model, its VM an anchor.
     if _is_identity(signal):
+        return state
+    if probation_decision.routed(signal) is not None:      # LEV4 (§6.3): the reisolation waits for no query
         return state
 
     raw = signal.get("raw_signal", {})
@@ -1502,7 +1509,7 @@ def _apply_telemetry_guard(d: dict, gaps: list[str]) -> None:
 from glorfindel.release_precondition import _apply_release_precondition  # noqa: E402,F401  LEV3
 
 
-def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None) -> dict:
+def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = None, by: str = "") -> dict:
     """RDW1 (#994; Jonathan, 20/11): the rule's ceiling — what its detection may lead to, at most
     (`glorfindel/rule_ceiling.py`), whatever the model proposed and however sure it was.
 
@@ -1520,7 +1527,8 @@ def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = N
     Returns what the card says of it — the rule, the model's proposal and its confidence, what the rule
     allows, why, the text of the card —, or {} when the ceiling does not play. Never in the signal
     (`_build_user_message` dumps it): read from the rules on disk, by the rule's name. Unreadable:
-    the lowest ceiling, the snapshot, and said (fail closed)."""
+    the lowest ceiling, the snapshot, and said (fail closed). `by`: who proposed the action when it is not
+    the model (LEV4: the probation's code) — the card names it, with no confidence."""
     from glorfindel import rule_ceiling
     action = d["action"]
     if (signal.get("event") != "detection" or action not in AUTONOMOUS_ACTIONS
@@ -1553,6 +1561,14 @@ def _apply_rule_ceiling(d: dict, signal: dict, gaps=(), enquete: dict | None = N
     text = (f"Plafond de la règle « {name or '?'} » : {why}. Le modèle proposait '{action}' "
             f"(confiance {d['confidence']:.0%}) ; ramené à '{lowered}' — '{action}' reste un choix "
             f"humain, {gesture}, jamais un geste autonome sur cette seule preuve.")
+    if by:      # LEV4: the probation's code proposed it, not the model — never in the memory: English (ENG1)
+        how = ("from the CLI, once the VM is identified" if (signal.get("context") or {}).get("attribution")
+               == "unattributed" else "proposed on the ceiling's card, approvable in one click (or `glorfindel "
+               f"isolate {group_and_name(signal.get('resource_id', ''))} --yes`)" if action == "isolate_vm"
+               else "from the card")
+        text = (f"Ceiling of the rule '{name or '?'}': {why}. {by} proposed '{action}', with no model; brought "
+                f"back to '{lowered}' — '{action}' stays a human's choice, {how}, never an autonomous gesture "
+                "on this proof alone.")
     record = {"rule": name, "proposed": action, "confidence": d["confidence"], "lowered": lowered,
               "allow": list(ceiling.allow), "why": why, "reason": text}
     d["action"] = lowered
@@ -1735,6 +1751,39 @@ def _decision_failed(state: GlorfindelState, exc: BaseException, mode: str = "")
     }
 
 
+def _resolve_mode(signal: dict, autonomy, autonomy_override: str | None, readiness_gate) -> tuple[str, dict]:
+    """(mode, gate) of the signal's VM, for `decide` and the probation's decision (LEV4, §6.3): the config
+    reloaded fresh per cycle (hot-pickup) unless one is injected (tests), `--mode` over it, the readiness."""
+    config_error = ""
+    if autonomy is None:
+        try:
+            autonomy = load_glorfindel_config().autonomy
+        except Exception as exc:
+            from glorfindel.config import AutonomyConfig
+            autonomy = AutonomyConfig()
+            config_error = _first_line(exc)
+    # Session --mode pins the GLOBAL default; per-asset rules still win in resolve().
+    # Not over an unreadable config (G2): its per-asset rules — a VM pinned human_only —
+    # are lost with it, and --mode made every VM autonomous.
+    if autonomy_override and not config_error:
+        autonomy.default = autonomy_override
+    resource_id = signal.get("resource_id", "")
+    asset_name = resource_id.split("/")[-1] if resource_id else ""
+    mode = autonomy.resolve(asset_name)
+    gate: dict = {}
+    if config_error:
+        gate = {"configured": autonomy_override or "", "reason": "config_unreadable",
+                "message": f"glorfindel-config.yaml illisible ({config_error[:200]})"}
+    if readiness_gate is not None and mode != "human_only":
+        try:
+            mode, gate = readiness_gate(asset_name, resource_id, mode)
+        except Exception as exc:              # the gate fails closed
+            gate = {"configured": mode, "reason": "not_checked",
+                    "message": f"préparation illisible ({_first_line(exc)})"}
+            mode = "human_only"
+    return mode, gate
+
+
 def decide(
     state: GlorfindelState, *, model: str, autonomy=None, autonomy_override: str | None = None,
     readiness_gate=None,
@@ -1779,6 +1828,9 @@ def decide(
     """
     if _is_identity(state["signal"]):
         return _identity_decision(state)
+    if (under := probation_decision.routed(state["signal"])) is not None:     # LEV4 (§6.3): by the code
+        return probation_decision.decision(state, autonomy=autonomy, autonomy_override=autonomy_override,
+                                           readiness_gate=readiness_gate, under=under)
     if _is_control_plane(state["signal"]):
         return _control_plane_decision(state)
 
@@ -1790,35 +1842,8 @@ def decide(
         state, _build_user_message(signal, past, state.get("incident")), _SYSTEM_PROMPT, _DECISION_TOOL, _build_user_message)
 
     # Resolve the mode for this asset first: the debug line of a failed decision
-    # (cycle_failed) carries it too. Reload config fresh per cycle (hot-pickup)
-    # unless one is injected (tests).
-    config_error = ""
-    if autonomy is None:
-        try:
-            autonomy = load_glorfindel_config().autonomy
-        except Exception as exc:
-            from glorfindel.config import AutonomyConfig
-            autonomy = AutonomyConfig()
-            config_error = _first_line(exc)
-    # Session --mode pins the GLOBAL default; per-asset rules still win in resolve().
-    # Not over an unreadable config (G2): its per-asset rules — a VM pinned human_only —
-    # are lost with it, and --mode made every VM autonomous.
-    if autonomy_override and not config_error:
-        autonomy.default = autonomy_override
-    resource_id = signal.get("resource_id", "")
-    asset_name = resource_id.split("/")[-1] if resource_id else ""
-    mode = autonomy.resolve(asset_name)
-    gate: dict = {}
-    if config_error:
-        gate = {"configured": autonomy_override or "", "reason": "config_unreadable",
-                "message": f"glorfindel-config.yaml illisible ({config_error[:200]})"}
-    if readiness_gate is not None and mode != "human_only":
-        try:
-            mode, gate = readiness_gate(asset_name, resource_id, mode)
-        except Exception as exc:              # the gate fails closed
-            gate = {"configured": mode, "reason": "not_checked",
-                    "message": f"préparation illisible ({_first_line(exc)})"}
-            mode = "human_only"
+    # (cycle_failed) carries it too.
+    mode, gate = _resolve_mode(signal, autonomy, autonomy_override, readiness_gate)
     if refused := (state.get("enquete") or {}).get("refusee"):    # PRT2, ENQ5b: an enquiry's turn refused
         from glorfindel import model_budget
         return model_budget.code_decision(state, model_budget.Refused(refused), mode, gate, model)
@@ -2018,6 +2043,7 @@ def execute_action(
     try:
         if action == "isolate_vm":
             outcome = connector.isolate_vm(resource_id)
+            probation_decision.isolated(state, outcome)     # LEV4 (§6.5): its probation suspended, said
         elif action == "release_isolation":
             from glorfindel.release_precondition import LiftHeld, gesture
             try:   # LEV3: the verdict read once, its guards and the door read again under the VM's lock
@@ -2276,6 +2302,8 @@ def escalate_to_human(state: GlorfindelState) -> GlorfindelState:
     # type whatever the mode, a human_only VM's included: the floor never runs it.
     elif state.get("held_by") == "floor":
         escalation_type = FLOOR_TYPE
+    elif probation_decision.card_type(state):           # LEV4 (§6.3): high, pushed, one click
+        escalation_type = probation_decision.CARD_TYPE
     # mode_hold takes precedence: the action would have run autonomously but was
     # held back by the asset's human_only mode — NOT by low confidence. The
     # operator must understand it's a policy hold, with a one-click approve path.
@@ -2553,8 +2581,8 @@ def store_cycle(state: GlorfindelState, *, memory: CycleMemory) -> GlorfindelSta
     # to a data-plane decision. Its debug line is written. Nor an identity cycle (C2): its
     # text names a user (a UPN), and the memory feeds the model.
     try:
-        if not (_is_control_plane(signal) or _is_identity(signal)):
-            memory.store(cycle)
+        if not (_is_control_plane(signal) or _is_identity(signal) or state.get("decided_by") == "probation"):
+            memory.store(cycle)                 # LEV4 (§6.3): never a cycle the probation decided
     except Exception as exc:
         _console.print(f"[yellow]store_cycle: ChromaDB write failed: {_outside(exc)}[/yellow]")
 

@@ -96,6 +96,27 @@ glorfindel/gestures.py          → FS1b : la levée et le reset de la CLI en fo
                                    address_refusal, contain : les gardes et la vérification de l'approbation) ;
                                    CMD1b : la zone d'inscription dite avant la question, jamais un refus (tags_read,
                                    TAGS_READER, zone_of, READ_TIMEOUT_S)
+glorfindel/probation_decision.py → LEV4 (#690) : la décision de la probation, en tête de `decide` — un signal dans
+                                   l'invité après le seuil (min(fin du job, création du disque restauré)) réisole par le
+                                   code (`decided_by=probation`), selon le mode de la VM et la garde d'attribution ; le
+                                   plan de contrôle et `assets.probation_card` : une carte ; jamais le modèle, jamais
+                                   une mémoire (aucun cycle stocké)
+glorfindel/probation_end.py     → LEV4 : la fin (`end_pass`, par watch/probation_tasks.py) — la règle retirée et relue
+                                   partie, l'état effacé, la carte `probation_ended` ; un retrait qui échoue garde
+                                   `ending` ; une probation suspendue ne finit jamais par son horloge
+glorfindel/probation_cli.py     → LEV4 : `glorfindel probation status | end | extend`
+glorfindel/reassert_probation.py → LEV4 : la règle des ports relue comme un blocage, reposée une fois hors
+                                   human_only, puis une alerte (docs/design/reaffirmation.md §3.7)
+glorfindel/rule_probation.py    → LEV4 : la surveillance renforcée du RulePoller — `assets: [probation]` (une règle sur
+                                   les seules VM en probation) et `probation_query` (sa variante sur elles) ; jamais
+                                   dans le prompt
+glorfindel/providers/azure/probation_ports.py → LEV4 : la règle des ports planifiée, par contenu (fonctions pures) —
+                                   deny Tcp depuis Internet vers les IP de la carte, 22/3389/5985/5986, posée là seulement
+                                   où la VM est exposée, après les allows étroites (au plus /24 ou /64, Q10) et avant la
+                                   première large ; une large avant une étroite : la levée retenue (cas 7)
+glorfindel/providers/azure/probation_rule.py  → LEV4 : la règle sur Azure (`glorfindel-probation-*`) — les NSG que la VM
+                                   aura hors de la quarantaine, la pose et la relecture AVANT le retrait de la
+                                   quarantaine, le retrait à la fin, sa lecture par la réaffirmation
 eregion_console/action_requests.py → FS1b : le côté console de la file (ask, answer) — les routes d'écriture, derrière
                                    EREGION_ACTION_QUEUE=1. FS1c : deposit, follow, withdraw, waiting, posture — la route
                                    rend l'id de sa demande, la page suit le reçu (GET /api/queue/<id>)
@@ -718,9 +739,14 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
   lift_signals.json           → LEV3 : les détections que la watch a vues sur chaque VM isolée, leur règle et le moment
                                 de leur ligne (50 par VM) — une détection datée après la fin du restore retient la
                                 levée (cas 2) ; illisible : une détection (`glorfindel/lift_signals.py`)
-  probation/<vm>-<h8>.json    → LEV3 : la probation, un état seul jusqu'à LEV4 (0600, écrit entier) : started_at,
-                                ends_at (24 h), le verdict, l'incident, les disques d'origine ; jamais lu par
-                                l'état d'isolation ni par le message au modèle (`glorfindel/probation.py`)
+  probation/<vm>-<h8>.json    → LEV3, LEV4 : la probation (0600, écrit entier, avant la levée) : `status` (pending
+                                pendant la levée, active, suspended après une réisolation, ending pendant le
+                                retrait), started_at, ends_at (24 h), le verdict, l'incident (`incident_origin` :
+                                le restore d'une réinfection remonte avant lui), les disques d'origine, les
+                                réisolations, `ports_rule` (status, placements écrits AVANT la règle, verified_at,
+                                alerted_at), `ports_reasserted` (une repose, jamais deux) ; jamais lu par le message
+                                au modèle ; lu par AL1, le reset et la chasse aux orphelines comme l'écriture de
+                                Glorfindel ; illisible : la VM tenue en probation (`glorfindel/probation.py`)
   door/<vm>-<h8>.json         → LEV2 (#690) : les faits de la porte d'une VM isolée, pour information — qui a agi
                                 sur elle par le plan de contrôle, ses gestes, ses droits (tenus, absents, illisibles),
                                 lus par la watch (`glorfindel/door_facts.py`) et montrés sur la carte d'isolement ; rien

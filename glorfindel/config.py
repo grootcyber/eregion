@@ -444,6 +444,8 @@ class AutonomyConfig:
     allow_destructive: list[str] = field(default_factory=list)
     # LEV3 (#690): the VMs whose lift after a restore is a human's (glorfindel/config_lift.py) — a guard.
     lift_human: list[str] = field(default_factory=list)
+    # LEV4 (#690, §6.3): the VMs whose reisolation during a probation is a card, even in non_disruptive — a guard.
+    probation_card: list[str] = field(default_factory=list)
     # How the file says it, not what it says: two configs that differ only by them are the same (compare=False).
     form: str = field(default="", compare=False)
     notes: list[str] = field(default_factory=list, compare=False)
@@ -807,7 +809,7 @@ REASON_MAX = 200
 # Imladris holds its own lists equal to these (tests/unit/test_glorfindel_host.py).
 _AUTONOMY_KEYS = ("default", "assets", "allow_destructive", "lift_human")
 _AUTONOMY_ASSET_KEYS = ("match", "mode", "critical")
-_ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "list")
+_ASSETS_KEYS = ("default_mode", "allow_destructive", "lift_human", "probation_card", "list")
 _ASSETS_ENTRY_KEYS = ("match", "mode", "priority", "reason")
 _ISOLATION_KEYS = ("quarantine_nsg", "quarantine_rg", "forensic_sources", "forensic_ports")
 _EXPECTED_SUDO_KEYS = ("admins", "sensitive_commands", "origin_proof")

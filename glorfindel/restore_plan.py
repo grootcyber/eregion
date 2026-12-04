@@ -203,6 +203,10 @@ def incident_bound(resource_id: str, esc: dict | None = None) -> tuple[float | N
         if at is not None:
             found.append((at, f"first detection of the pending card {str(card.get('id') or '')[:8]} "
                               f"({datetime.fromtimestamp(at, tz=timezone.utc).isoformat()})"))
+    from glorfindel import probation        # LEV4 (§6.5): a reinfection goes back before the ORIGINAL incident
+    origin = probation.incident_origin(resource_id)
+    if origin[0] is not None:
+        found.append(origin)
     return min(found, key=lambda f: f[0]) if found else (None, "")
 
 

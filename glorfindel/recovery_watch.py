@@ -476,6 +476,7 @@ def _emit(connector, emit, rid: str, vm: str, iso: dict, obs: dict, neutralized,
     signal = _signal(rid, _provider(connector), obs, neutralized, now)
     incident = {"isolated_at": iso.get("isolated_at", ""), "job": name, "job_end": (obs.get("job") or {}).get("end", ""),
                 "job_start": (obs.get("job") or {}).get("start", ""),
+                "os_disk_created": str(obs.get("os_disk_created") or ""),    # LEV4 (§6.3): from when a signal counts
                 "point": str((obs.get("point") or {}).get("time") or "")}
     try:
         with _vm_lock(vm, timeout=_LOCK_WAIT_S):

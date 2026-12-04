@@ -99,10 +99,31 @@ une fois construit dans LEV3 :
 | E | Un attaquant qui tient l'identité de Glorfindel, d'un principal qui restaure, d'Orodruin hors de sa fenêtre | Chacun n'est excusé que pour ses opérations, sur ses cibles, dans son moment (`door_excuse.py`) : tout autre geste est un tiers ; sous l'identité de Glorfindel, la carte le dit critique |
 | E | Un appelant attendu volé | Excusé pour ses opérations déclarées seulement, jamais une Run Command, `beginGetAccess`, ni une extension d'accès ou de code ; assumé, écrit |
 | E | Un tiers garde ses droits, ou un droit par un groupe, une éligibilité, un principal supprimé | La quarantaine reste, avec une carte `lift_door_open` et son plan (LV1) ; le 400 exact d'un tenant sans PIM seul vaut « aucune éligibilité » |
-| E | Un geste juste avant le restore, pas encore au journal | Aucun verdict avant la fin du job plus `lift.log_settle_s` (15 min ; mesuré : 62 à 143 s). Au-delà : la relecture de la probation (LEV4), assumé |
+| E | Un geste juste avant le restore, pas encore au journal | Aucun verdict avant la fin du job plus `lift.log_settle_s` (15 min ; mesuré : 62 à 143 s). Au-delà : assumé — la porte n'est pas relue pendant la probation (LEV4 ne l'a pas construit) ; un geste du plan de contrôle sur la VM pendant la probation est une carte (Q13) |
 | T | Une retenue (`lift_holds.json`) forgée | Elle garde une VM en quarantaine, jamais ne la lève ; illisible, elle retient |
 | T | Une retenue retirée en silence | Le retrait est un geste humain, tracé ; la watch ne retire jamais une retenue, le bot n'a pas ce verbe |
 | T | Le verdict changé pour lever | Il est noté par la watch dans son propre état, relu par la précondition ; il ne passe jamais par le signal ni par le modèle |
+
+**La probation (LEV4, #690 ; `design/levee-probation.md` §6, §7, §9)** : ce qui tient, une fois construit
+dans LEV4 :
+
+| | Menace | Ce qui la tient |
+|---|---|---|
+| I | Les ports d'administration joignables depuis Internet pendant la levée | La règle des ports (`glorfindel-probation-*`) posée et relue **avant** le retrait de la quarantaine ; sa place impossible ou sa relecture fausse : la levée retenue (cas 7), rien de retiré (LV4, `tests/unit/test_invariants_probation.py`) |
+| D | La règle des ports coupe un accès que le client a ouvert exprès | Posée après toute allow étroite (au plus /24 ou /64, Q10), jamais une allow écrite ; une large avant une étroite : rien sur ce NSG (LV8, sur le faux qui évalue comme Azure) |
+| T | La règle retirée par un tiers ou un `terraform apply` pendant la probation, ou contournée (une allow large posée avant elle, la carte changée d'adresse ou de sous-réseau) | La réaffirmation la repose une fois hors `human_only`, puis alerte, une fois ; contournée, elle est `displaced` : dite une fois, jamais déplacée (`docs/design/reaffirmation.md` §3.7, LV9) ; le retrait, geste du plan de contrôle sur le NSG, est une carte |
+| T | La règle, écrite par Imladris, prise pour l'écriture d'un autre — ou pour une orpheline | Ses placements écrits dans l'état **avant** elle ; AL1, les noms tournés, la chasse aux orphelines et le reset la reconnaissent ; le reset garde celle d'une probation vivante |
+| E | Un signal de réinfection décidé par le modèle, ou par la mémoire d'un cycle passé | Décidé par le code en tête de `decide` (`decided_by=probation`) : le modèle ne lit rien, aucun cycle n'est stocké (LV6) ; le message au modèle reste le même à l'octet après une réisolation |
+| D | Un bruit qui réisole sans fin une VM en probation | Le mode de la VM tient (`human_only` : une carte), la garde d'attribution aussi (jamais l'ancre) ; le plan de contrôle et `assets.probation_card` : une carte ; une réisolation suspend la probation, son horloge ne la finit plus, et la levée suivante est humaine (cas 6, LV7) |
+| E | Une détection tardive de l'incident d'origine (datée avant le restore) réisole la VM restaurée | Le seuil est le plus tôt de la fin du job et de la création du disque restauré : une ligne d'avant ne compte pas |
+| D | Une règle de probation laissée sur Azure après sa fin | Retirée puis relue partie ; un retrait qui échoue garde l'état `ending`, la passe suivante réessaie (LV5) |
+
+**Ce qui reste, assumé** : la porte n'est pas relue pendant la probation ; une probation dont la règle
+n'était pas nécessaire (`not_needed`) n'est pas relue, et une carte retirée de la VM pendant la probation se
+lit `unknown` (`docs/design/reaffirmation.md` §3.7) ; aucune règle livrée
+ne porte encore `probation_query` ni `assets: [probation]` (la mesure au banc d'abord) ; une persistance
+plus lente que la probation (24 h) ; un état de probation forgé dans `~/.glorfindel/probation/` (même
+utilisateur, frontière 8) : illisible, il tient la VM en probation.
 
 **Une levée lue sur Azure (REC1, #668)** : la watch d'Imladris, qui ne restaure jamais, lève l'isolement
 d'une VM qu'un autre hôte a restaurée, sur des faits qu'elle lit elle-même, jamais sur un fichier
@@ -137,7 +158,7 @@ mais ne ferme pas le vecteur d'entrée. La levée distinguera un exercice prouv�
 contrôle (l'identité d'Orodruin, dans la fenêtre du run, sur sa cible ; jamais l'étiquette seule, et
 jamais en zone `production`) d'un incident réel, levé en probation, sauf porte prouvée ouverte. Ce qui
 change à cette frontière, et ce qui reste assumé : [`levee-probation.md`](levee-probation.md), §9.
-Planifié : #690.
+Construit par LEV3 (la règle de la levée) et LEV4 (la probation), plus haut ; #690.
 
 **Les faits de la porte (LEV2, #690)** : la watch lit, pour chaque VM isolée, qui a agi sur elle par
 le plan de contrôle et ses droits, en `GET` seulement, sous le Reader qu'elle tient déjà, et les

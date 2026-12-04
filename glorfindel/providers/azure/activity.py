@@ -156,7 +156,19 @@ def recorded_targets() -> frozenset[str]:
         states, blocks = active_isolations(), active_blocks()
     except Exception:
         return frozenset()
-    return _targets_of(states, blocks)
+    return _targets_of(states + _probation_states(), blocks)
+
+
+def _probation_states() -> list[dict]:
+    """LEV4 (§7.3): each probation's ports rule, read as an isolation's placements — written in its state
+    before the rule is, so Glorfindel's own write of it is never a detection. Unreadable: none (its writes
+    then escalate: a card more, never one less)."""
+    try:
+        from glorfindel import probation
+        states, _ = probation.recorded()
+    except Exception:
+        return []
+    return [{"resource_id": s.get("resource_id"), "placements": probation.owned(s)} for s in states]
 
 
 def written_targets() -> dict[str, float]:
@@ -172,7 +184,7 @@ def written_targets() -> dict[str, float]:
         return out
     for at, kind, what in notes:
         try:
-            states = [what] if kind == "isolation" and isinstance(what, dict) else []
+            states = [what] if kind in ("isolation", "probation") and isinstance(what, dict) else []
             blocks = [e for e in what if isinstance(e, dict)] if kind == "blocks" and isinstance(what, list) else []
             keys = _targets_of(states, blocks)
         except Exception:

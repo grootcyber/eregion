@@ -15,6 +15,7 @@ from rich.table import Table
 from rich.markup import escape as _esc_markup
 
 from glorfindel.masking import ids_masked as _ids_masked, shown as _shown
+from glorfindel.probation import left_said as _probation_left
 from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_failure as _say_failure
 from glorfindel.vm_command import UNNAMED, group_and_name
 
@@ -311,7 +312,7 @@ def release(resource_id: str, dry_run: bool, yes: bool):
         from glorfindel.human_lift import NotPrepared, engage
         try:
             result = engage(resource_id, lift, "cli", lambda: connector.release_isolation(resource_id),
-                            again=lambda: plan(connector, resource_id))
+                            again=lambda: plan(connector, resource_id), connector=connector)
         except NotPrepared as exc:
             raise click.ClickException(str(exc))
 
@@ -1603,7 +1604,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
                 (sorted(preview["deleted"]), sorted(preview.get("lifts", preview["deleted"]))):
             raise PlanChanged("what the reset takes off changed since it was shown: nothing done, run it again")
     try:
-        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same)
+        result = engage(resource_id, lift, "reset --from-azure", lambda: connector.sweep_vm_rules(resource_id), same,
+                        connector=connector)
     except NotPrepared as exc:
         raise click.ClickException(str(exc))
     if result["failed"]:
@@ -1617,6 +1619,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
     console.print(f"[dim]{result['note']}[/dim]")
     if said := after(resource_id, lift, {"status": "released"}, by="reset --from-azure"):
         console.print(f"  [cyan]{_esc_markup(said)}[/cyan]")
+    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+        console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
 
@@ -1680,6 +1684,8 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
                                                          "failed": leftovers})
         sys.exit(2)
     console.print(f"\n[green]✓ Reset complete — {vm_short} is clean.[/green]")
+    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+        console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     if not dry_run:
         _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short})
 
@@ -2549,5 +2555,7 @@ cli.add_command(_status)
 from glorfindel.lift_cli import door as _door, lift_hold_group as _lift_hold  # noqa: E402 — LEV2, LEV3
 cli.add_command(_door)
 cli.add_command(_lift_hold)
+from glorfindel.probation_cli import probation_group as _probation  # noqa: E402 — LEV4: `glorfindel probation`
+cli.add_command(_probation)
 from glorfindel.detection_reliability_cli import reliability as _reliability  # noqa: E402 — DET1: `glorfindel rules reliability`
 rules_cmd.add_command(_reliability)

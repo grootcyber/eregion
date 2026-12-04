@@ -42,6 +42,18 @@ def _env(monkeypatch):
     monkeypatch.setattr(escalations, "_notify", lambda esc: None)
 
 
+def _no_ports(connector=None):
+    """A connector whose VM exposes no administration port (LEV4: the probation's ports rule not needed)."""
+    from unittest.mock import MagicMock
+    connector = connector or MagicMock()
+    connector.dry_run = False
+    connector.place_probation_rule.return_value = {"status": "not_needed", "placements": [], "why": "",
+                                                   "ports": []}
+    connector.plan_probation_rule.return_value = {"needed": False, "placed": True, "why": "", "ports": [],
+                                                  "placements": []}
+    return connector
+
+
 # ── The neutral rule ─────────────────────────────────────────────────────────────────────────────
 
 NOW = 1_800_000_000.0
@@ -594,7 +606,7 @@ def test_the_probation_is_prepared_before_the_gesture_and_a_failure_keeps_the_qu
     sig = _recovery("w-p")
     _bound(sig)
     order = []
-    connector = MagicMock()
+    connector = _no_ports()
     connector.release_isolation.side_effect = lambda rid: order.append(probation.load(VM_P)) or {"status": "released"}
     out = execute_action({"signal": sig, "action": "release_isolation"}, connector=connector, incidents=MagicMock())
     assert order and order[0]["status"] == "pending"         # prepared before the gesture
@@ -624,15 +636,17 @@ def test_the_models_message_is_the_same_to_the_byte_with_or_without_the_verdict_
     assert _build_user_message(sig, []).encode() == before
 
 
-def test_an_executed_release_on_a_probation_verdict_writes_the_probation_state():
+def test_an_executed_release_on_a_probation_verdict_writes_the_probation_state(monkeypatch):
+    from glorfindel import release_precondition
     from glorfindel.release_precondition import after_release, before_release
+    monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")   # the door: its own tests
     sig = _recovery("w-3")
     _bound(sig)
 
     class Inc:
         def forget_facts(self, rid):
             return 0
-    before_release(sig, VM_P)
+    before_release(sig, VM_P, connector=_no_ports())
     assert probation.load(VM_P)["status"] == "pending"
     after_release(sig, "release_isolation", {"status": "released"}, VM_P, Inc(), say=print)
     st = probation.load(VM_P)
@@ -919,6 +933,51 @@ def test_the_door_card_is_written_again_when_the_door_changes():
     assert other in card["reason"]
 
 
+def test_a_lift_without_restore_of_a_vm_reisolated_in_probation_resumes_the_probation():
+    """LEV4 (§6.5): the signal judged wrong, a human lifts without a restore — the probation resumes, never a
+    VM out of quarantine without it; its original incident kept."""
+    from glorfindel.human_lift import plan
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-r"
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00",
+                                                                 "started": "2026-11-28T07:40:00+00:00"})
+    probation.suspend(vm, "reisolated")
+    _iso_state(vm)
+    lift = plan(_Conn({"job": None}), vm)
+    assert lift["restore"] == "none" and lift["probation"] and "reisolated during its probation" in lift["said"][0]
+    probation.prepare(vm, verdict={"kind": "probation"}, incident=lift["incident"])
+    assert probation.load(vm)["incident"]["started"] == "2026-11-28T07:40:00+00:00"   # the original incident
+
+
+def test_a_lift_without_restore_after_a_held_lift_is_never_said_reisolated():
+    """LEV4 r3: a probation suspended because its lift was held (its rule kept, no reisolation) — the lift
+    without restore resumes it, said as it happened, never « reisolated during its probation »."""
+    from glorfindel.human_lift import plan
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-h"
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00"})
+    probation._write(vm, {**probation.load(vm), "status": "suspended",
+                          "suspended_why": "the lift was held: the VM stays in quarantine"})
+    _iso_state(vm)
+    lift = plan(_Conn({"job": None}), vm)
+    assert lift["restore"] == "none" and lift["probation"]
+    assert "reisolated" not in lift["said"][0] and "lift was held" in lift["said"][0], lift["said"]
+
+
+def test_the_restore_after_a_reinfection_goes_back_before_the_original_incident():
+    """LEV4 (§6.5): `--before` (restore_plan.incident_start) reads the probation's original incident, not
+    only the reisolation."""
+    from datetime import datetime
+    from glorfindel.restore_plan import incident_start
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-r2"
+    _iso_state(vm)                                                   # the reisolation: 2026-12-01T10:00
+    before, _ = incident_start(vm)
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00",
+                                                                 "started": "2026-11-28T07:40:00+00:00"})
+    probation.suspend(vm, "reisolated")
+    at, why = incident_start(vm)
+    assert at == datetime.fromisoformat("2026-11-28T07:40:00+00:00").timestamp() and at < before
+    assert "original incident" in why
+
+
 def test_a_humans_lift_reads_the_restore_itself():
     from glorfindel.human_lift import after, plan
     vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-h"
@@ -1056,7 +1115,7 @@ def test_the_verdict_is_read_once_at_the_gesture(monkeypatch):
         reads.append(sid)
         return verdict if len(reads) == 1 else None
     monkeypatch.setattr(recovery_watch, "noted_verdict", once)
-    connector = MagicMock()
+    connector = _no_ports()
     connector.dry_run = False
     connector.release_isolation.return_value = {"status": "released"}
     execute_action({"signal": sig, "action": "release_isolation"}, connector=connector, incidents=MagicMock())
@@ -1414,13 +1473,11 @@ def test_a_human_plan_whose_verdict_now_asks_a_probation_lifts_nothing():
 
 def test_a_timeout_of_the_release_itself_is_never_taken_for_the_locks(monkeypatch):
     """Opus r3: the `except TimeoutError` of the gesture covers the lock's acquisition alone."""
-    from unittest.mock import MagicMock
     from glorfindel import release_precondition
     monkeypatch.setattr(release_precondition, "door_again", lambda *a: "")
     sig = _recovery("w-to")
     _bound(sig)
-    connector = MagicMock()
-    connector.dry_run = False
+    connector = _no_ports()
     connector.release_isolation.side_effect = TimeoutError("an Azure write timed out")
     with pytest.raises(TimeoutError):
         release_precondition.gesture(sig, VM_P, connector)

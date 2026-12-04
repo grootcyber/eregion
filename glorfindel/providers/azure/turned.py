@@ -15,7 +15,7 @@ from glorfindel.response.policy import _ERR_MAX, _first_line
 
 # Our names, for what a deny holds back (I5Q): the per-NIC isolation and block rules. A
 # turned allow under one of them waits behind our deny for the VM given its address.
-_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-")
+_TURNED_NAMES = ("glorfindel-iso-", "glorfindel-block-", "glorfindel-probation-")   # LEV4: said, never fixed
 # An older version's isolation — its fixed name (AzureConnector.ISOLATION_RULE_NAME), `-out`,
 # or VM-suffixed (I4G, #460): ours for the guard of a removal BY THAT NAME only (I4B). Turned
 # into an allow, it was no rule of ours there: the guard returned at once, the release of the

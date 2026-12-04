@@ -172,9 +172,40 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
                         span=span[0] if span else None)
     door = door_verdict(read)
     seen.update(door=door, exercise=ex)
-    final = lift_verdict(LiftFacts(**base, exercise=ex, as_real=ex.get("as_real", False), door=door),
-                         lift_human=human)
+    closed = door.get("verdict") == "closed"
+    ports = ports_plan(connector, rid) if closed else None       # LEV4, case 7: read live, read only
+    seen.update(ports=ports)
+    final = lift_verdict(LiftFacts(**base, exercise=ex, as_real=ex.get("as_real", False), door=door,
+                                   reinfected=reinfected(rid), ports=ports), lift_human=human)
     return final, seen
+
+
+def reinfected(resource_id: str) -> bool:
+    """LEV4 (§6.5, case 6): the VM was reisolated during its probation — the next lift is a human's. Its
+    probation state unreadable: True (SEC3, never « no reinfection »). Read on a VM in quarantine: a probation
+    still active or ending there was reisolated by a path that did not say it — a reinfection too."""
+    from glorfindel import probation
+    try:
+        state = probation.load(resource_id)
+    except Exception:                         # noqa: BLE001
+        return True
+    if not state:
+        return False
+    return state.get("status") in (probation.UNREADABLE, "suspended", "active", "ending") \
+        or int(state.get("reisolations") or 0) > 0
+
+
+def ports_plan(connector, resource_id: str) -> dict:
+    """LEV4 (§7, case 7): where the probation's ports rule would go, read now — {"needed", "placed" (it
+    can be placed), "why"}. Anything unreadable, or an answer of another shape: needed and not placed."""
+    try:
+        plan = connector.plan_probation_rule(resource_id)
+    except Exception as exc:                  # noqa: BLE001
+        return {"needed": True, "placed": False, "why": f"the ports rule's plan cannot be read ({str(exc)[:160]})"}
+    if not isinstance(plan, dict) or not isinstance(plan.get("needed"), bool):
+        return {"needed": True, "placed": False, "why": "the ports rule's plan answered nothing readable"}
+    return {"needed": plan["needed"], "placed": plan.get("placed") is True and not plan.get("why"),
+            "why": str(plan.get("why") or ""), "ports": list(plan.get("ports") or [])}
 
 
 def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict | None:
