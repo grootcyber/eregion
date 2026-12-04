@@ -4560,7 +4560,7 @@ briques:
   - id: s-controle-plancher-m631
     composant: socle
     poste: s-prouver
-    nom: "M631 out of the control floor, by hand (Jonathan's decision of 04/12): caught in no round at a release gate of 0.7.4 and in both at a floor seed, a draw, it becomes a DRAW survivor with its measures; the floor goes from 16 to 15 of 32, its test lowered in the same change; M630 and M638 say the gates of 0.7.4"
+    nom: "M631 out of the control floor, by hand (Jonathan's decision of 04/12): caught in no round at a release gate of 0.7.4 as on the tree of v0.7.3 at the same seed, a draw, it becomes a DRAW survivor with its measures; the floor goes from 16 to 15 of 32, its test lowered in the same change; M630 and M638 say the gates of 0.7.4 and 0.7.5"
     etat: main
     release: "0.7"
     lots: [CTL2]

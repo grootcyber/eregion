@@ -605,8 +605,8 @@ de la 0.7.4 (02/12 et 03/12, 500 séquences, deux tours) l'ont attrapé à chaqu
 38061839, 447657285), à un tour sur deux une fois (171642307) et à aucun tour une fois : la graine
 115910220, porte du 03/12 à 06:35, rouge sur ce seul point. Rejoué sur le poste à cette graine, il
 survit 0/2 sur l'arbre de la v0.7.3 comme sur celui de la 0.7.4 : le même tirage le manque sur les deux,
-ce n'est pas une régression ; à la graine 144700772, une graine du plancher, il est pris 2/2. La porte
-de la 0.7.5 (03/12) l'attrape à chaque tour (321707618). Un tirage, pas un recul : tant qu'il restait au
+ce n'est pas une régression ; à la graine 144700772, une graine du plancher, il est pris 2/2 (noté le 03/12, son log non gardé).
+La porte de la 0.7.5 (03/12) l'attrape à chaque tour (321707618). Un tirage, pas un recul : tant qu'il restait au
 plancher, une porte pouvait rougir par malchance. **Décision de Jonathan (04/12)** : M631 sort du
 plancher et devient un survivant `DRAW`, comme C05 ; `test_the_tree_s_floor_only_rises` baisse dans la
 même PR. Non retenus : une séquence figée qui le tue (le jeu de contrôle n'oriente jamais la génération :
