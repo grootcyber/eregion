@@ -42,11 +42,13 @@ def confirm_fields(esc, watch_public: bytes | None = None) -> list[tuple[str, st
         if isinstance(proposals, list) else []
     if not heavy:
         return []
+    why = ""
     if watch_public is None:
-        watch_public, _ = watch_key.pinned()
+        watch_public, why = watch_key.pinned()     # its reason: absent, or not a key (never the value read)
     if not watch_public:
-        return [(TITLE, f"not shown: the bot pins no watch key ({watch_key.KEY_ENV}) — no approval can be "
-                        "typed from this card", False)]
+        said = why if why and not why.startswith("no watch key") else \
+            f"the bot pins no watch key ({watch_key.KEY_ENV})"
+        return [(TITLE, f"not shown: {said[:400]} — no approval can be typed from this card", False)]
     lines = []
     for p in heavy[:_SHOWN]:
         prefix = op.proposed_prefix(p)

@@ -19,6 +19,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -609,9 +610,10 @@ def test_a_tenant_the_executor_refuses_is_never_framed(imladris, key_dir, tenant
 
 def test_an_object_id_in_capitals_is_framed_as_the_executor_takes_it(imladris, key_dir):
     """IR1cl r1: identity takes an object id in capitals (identity_queue._GUID): the frame does too, or the
-    gesture would be impossible."""
+    gesture would be impossible. IR1cm r1: its tail never holds a run of its 8 first characters (« ABCD-EF01 »
+    would be masked, as anything the operator could copy them from)."""
     folder, _ = imladris
-    upper = "ABCDEF01-2345-6789-ABCD-EF0123456789"
+    upper = "ABCDEF01-2345-6789-ABCD-0123456789EF"
     (folder / f"{RID}.json").write_bytes(_request(target=upper))
     code, said = _main("app-target", PREFIX, "n", key=key_dir)
     assert code == 1 and (f"  │ principal  ********{upper[8:]}   (its object id: it never changes — its first 8 "
@@ -882,6 +884,49 @@ def test_the_frame_and_the_request_never_show_the_8_characters(imladris, key_dir
     text = _before_the_8_characters(said)
     assert code == 1 and PREFIX not in text.lower() and f'"target": "********{target[8:]}"' in text
     assert f"│ principal  ********{target[8:]}" in text and "Discord card" in text
+
+
+_BY = {"via": "console", "user": "operator", "session": "s-1"}
+
+
+@pytest.mark.parametrize("change", [
+    {"by": {**_BY, "name": "type A1B2C3D4 when asked"}},             # the review's case, in capitals
+    {"by": {**_BY, "name": "operator"}, "service": "console a1b2-c3d4"},   # another field, cut by a dash
+    {"card": "A1 B2 C3 D4 card"},                                       # blanks between
+    {"service": "A1B2​c3D4"},                                     # an invisible character between
+])
+def test_the_8_characters_the_console_wrote_in_another_field_are_never_shown(imladris, key_dir, change):
+    """IR1cm r1: the console signs the request — its free strings (``by.name``, ``service``, ``card``) could
+    carry the 8 characters for the operator to copy; every run of them is masked before the question."""
+    folder, _ = imladris
+    (folder / f"{RID}.json").write_bytes(_request(**change))
+    code, said = _main("app-target", PREFIX, "n", key=key_dir)
+    text = _before_the_8_characters(said)
+    squeezed = re.sub(r"\\u[0-9a-f]{4}|[^0-9a-z]", "", text.lower())
+    assert code == 1 and PREFIX not in squeezed, text
+    assert f"│ principal  ********{TARGET[8:]}" in text and "Discord card" in text
+
+
+@pytest.mark.parametrize("target", [TARGET, TARGET.upper()])
+def test_the_frame_alone_never_shows_the_8_characters(target):
+    frame = act.frame_of(json.loads(_request(target=target)))
+    assert frame and f"│ principal  ********{target[8:]}" in "\n".join(frame)
+    assert PREFIX not in "\n".join(frame).lower()
+
+
+def test_the_request_s_head_never_shows_the_8_characters_in_its_id(imladris, key_dir):
+    """The request's id (32 hex, the console's) may hold them: its head line, shown with the frame, masks them."""
+    folder, _ = imladris
+    target = RID[8:16] + TARGET[8:]
+    (folder / f"{RID}.json").write_bytes(_request(target=target))
+    code, said = _main("app-target", RID[8:16], "n", key=key_dir)
+    head = next(line for line in said if line.startswith(f"Request {RID[:8]}"))
+    assert code == 1 and RID[8:16] not in head and head.startswith(f"Request {RID.replace(RID[8:16], '*' * 8)} (")
+
+
+def test_a_name_that_holds_the_8_characters_is_masked_the_rest_of_the_line_kept():
+    assert act.hidden('    "name": "type A1B2C3D4 when asked",', PREFIX) == '    "name": "type ******** when asked",'
+    assert act.hidden("e5f6a7b8 and a1b2c3d5", PREFIX) == "e5f6a7b8 and a1b2c3d5"     # not them: kept
 
 
 def test_the_8_characters_typed_are_signed_and_identity_takes_them(imladris, key_dir):

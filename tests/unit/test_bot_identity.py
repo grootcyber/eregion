@@ -87,7 +87,15 @@ def _plan_item():
 def test_no_key_pinned_shows_nothing_and_says_why(monkeypatch):
     monkeypatch.delenv(watch_key.KEY_ENV, raising=False)
     value = _value(_card(_proposal()), None)
-    assert watch_key.KEY_ENV in value and "a1b2c3d4" not in value
+    assert watch_key.KEY_ENV in value and "a1b2c3d4" not in value and "pins no watch key" in value
+
+
+def test_a_key_mal_formed_is_said_not_a_key_never_absent_and_never_shown(monkeypatch):
+    """IR1cm r1: parse_pin's reason, kept — a value that is no key is never said « no key », nor written out."""
+    monkeypatch.setenv(watch_key.KEY_ENV, "ed25519:not-a-key-SECRETISH")
+    value = _value(_card(_proposal()), None)
+    assert f"{watch_key.KEY_ENV} is not a watch key" in value and "pins no watch key" not in value
+    assert "SECRETISH" not in value and "a1b2c3d4" not in value and len(value) <= 1024
 
 
 def test_the_key_read_is_the_one_the_bot_pins(monkeypatch):
