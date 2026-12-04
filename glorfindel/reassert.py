@@ -229,6 +229,8 @@ def _whatever_the_state(connector, autonomy, report: list[dict]) -> None:
         except Exception as exc:
             log.warning("reassert: NSGs not listed (%s)", exc)
     _report_altered_quarantines(connector, report, nsgs)
+    from glorfindel.reassert_probation import reassert_probations
+    reassert_probations(connector, autonomy, report)     # LEV4 (§7.3): the probation's ports rule, as a block
     sweep_orphan_rules(connector, autonomy, report, nsgs)
     follow_drains(connector, report)          # the session drains still running on Azure (DRN1)
 

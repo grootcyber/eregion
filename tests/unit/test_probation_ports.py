@@ -287,3 +287,91 @@ def test_the_rule_is_read_as_glorfindels_own_by_the_turned_names():
     from glorfindel.providers.azure.turned import _TURNED_NAMES
     assert any("glorfindel-probation-x".startswith(p) for p in _TURNED_NAMES)
 
+
+
+# ── The reassertion (§7.3, L5) ─────────────────────────────────────────────────────────────────
+
+def _placed(mode="non_disruptive"):
+    """An active probation whose rule is placed, the VM ready (its mode not held by its readiness)."""
+    from glorfindel import readiness
+    from glorfindel.config import AutonomyConfig
+    f, c, vm = _world()
+    readiness.record_assessment(readiness._verdict("web", []), vm)
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    return f, c, vm, AutonomyConfig(default=mode)
+
+
+def _pass(c, autonomy):
+    from glorfindel.reassert_probation import reassert_probations
+    report = []
+    reassert_probations(c, autonomy, report)
+    return report
+
+
+def _cards(vm):
+    from glorfindel import escalations
+    return [e for e in escalations.all_escalations() if e["signal_id"].startswith("reassert-probation-")
+            and e.get("resource_id") == vm]
+
+
+def _gone(f):
+    for g in f.nsgs.values():
+        for n in [n for n in g["rules"] if n.startswith("glorfindel-probation")]:
+            del g["rules"][n]
+
+
+def test_a_rule_in_place_is_read_like_a_block_and_said_verified():
+    f, c, vm, autonomy = _placed()
+    assert _pass(c, autonomy) == []
+    assert probation.load(vm)["ports_rule"]["verified_at"] and not _cards(vm)
+
+
+def test_a_rule_gone_is_put_back_once_outside_human_only_then_only_said():
+    f, c, vm, autonomy = _placed()
+    before = _flows(f, vm)
+    _gone(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["reapplied"]
+    assert _ours(f) and _flows(f, vm) == before and probation.load(vm)["ports_reasserted"] == 1
+    _gone(f)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert _ours(f) == {} and len(_cards(vm)) == 1                     # never a fight (L5)
+    assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1           # said once, never a card a pass
+
+
+def test_in_human_only_a_rule_gone_is_said_once_never_put_back():
+    f, c, vm, autonomy = _placed("human_only")
+    _gone(f)
+    writes = len([e for e in f.journal if e["op"] == "rule.write"])
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert _pass(c, autonomy) == []
+    assert _ours(f) == {} and len(_cards(vm)) == 1 and "human_only" in _cards(vm)[0]["reason"]
+    assert len([e for e in f.journal if e["op"] == "rule.write"]) == writes
+
+
+def test_a_rule_read_back_says_the_alert_again_when_it_goes_again():
+    f, c, vm, autonomy = _placed("human_only")
+    _gone(f)
+    _pass(c, autonomy)
+    assert probation.load(vm)["ports_rule"]["alerted_at"]
+    probation.place_ports(c, vm)                                        # a human put it back
+    assert _pass(c, autonomy) == [] and "alerted_at" not in probation.load(vm)["ports_rule"]
+
+
+def test_a_rule_that_cannot_be_read_is_said_and_nothing_is_written():
+    f, c, vm, autonomy = _placed()
+    c.probation_rule_state = lambda *a: "unknown"
+    writes = len([e for e in f.journal if e["op"] == "rule.write"])
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["unreadable"]
+    assert len([e for e in f.journal if e["op"] == "rule.write"]) == writes and not _cards(vm)
+
+
+def test_a_dry_run_or_a_suspended_probation_is_not_read():
+    f, c, vm, autonomy = _placed()
+    _gone(f)
+    c.dry_run = True
+    assert _pass(c, autonomy) == [] and _ours(f) == {}
+    c.dry_run = False
+    probation.suspend(vm, "reisolated")
+    assert _pass(c, autonomy) == [] and _ours(f) == {}
