@@ -3,7 +3,9 @@ narrow allow and before the first wide one, its placements written before it and
 reisolation by the code at the first signal in the guest (never the model, never a memory), the probation
 suspended by a reisolation and never ended by its clock then, its end that takes the rule off and reads it gone,
 the reassertion once outside human_only, the heightened watch of the RulePoller, the reinfection whose restore
-goes back before the original incident. M5961–M5980, measured by tests/unit/test_probation_decision.py,
+goes back before the original incident; r1: two NSGs read as one chain, decide's gates on the reisolation, the
+rule displaced said and never moved, a held lift that goes back to suspended. M5961–M5980, M9588–M9590,
+M9396–M9397, measured by tests/unit/test_probation_decision.py,
 test_probation_ports.py, test_probation_end.py, test_rule_probation.py, test_lift.py and
 test_invariants_probation.py (LV2, LV4–LV8)."""
 DECISION = "glorfindel/probation_decision.py"
@@ -35,7 +37,8 @@ MUTANTS = [
     ("M5964", "a change of the control plane during the probation reisolates alone (LEV4, Q13)", DECISION,
      "    elif a._is_control_plane(signal):\n", "    elif False:\n"),
     ("M5965", "a VM marked assets.probation_card reisolated alone in non_disruptive (LEV4, §6.3)", DECISION,
-     '        elif not d["escalate"] and card_only(asset):\n', "        elif False:\n"),
+     '        elif not d["escalate"] and d["action"] == "isolate_vm" and card_only(asset):\n',
+     "        elif False:\n"),
     ("M5966", "the VM's mode ignored by the probation: a human_only VM reisolated by the code (LEV4, §6.3)",
      DECISION, "        mode_hold = a._apply_autonomy_mode(d, mode, gate)\n", "        mode_hold = False\n"),
     ("M5967", "the attribution guard skipped: an unattributed detection isolates the anchor VM (LEV4, §6.3)",
@@ -81,6 +84,22 @@ MUTANTS = [
      "(LEV4, §7.3)", SWEEP,
      "                    if live_probation is not None and name.lower() not in live_probation and name.lower() == \\\n",
      "                    if live_probation is not None and name.lower() == \\\n"),
+    ("M9588", "two NSGs read apart: a wide allow on the subnet cuts the narrow source the NIC admits, the deny "
+     "placed above it (LEV4 r1, Q10)", PORTS,
+     '                    if access == "allow" and not named and source_kind(r)[0] == "wide":\n',
+     '                    if access == "allow" and source_kind(r)[0] == "wide":\n'),
+    ("M9589", "a reisolation by the code without the corroboration of its signal: a line the VM writes isolates "
+     "it (LEV4 r1, SEC-A3b)", DECISION,
+     '        corroboration.guard(d, signal, state.get("corroboration"))\n', "        pass\n"),
+    ("M9590", "the breaker of the fleet skipped by the probation: reisolations past the fleet's ceiling "
+     "(LEV4 r1, DJA1)", DECISION, "        breaker = action_breaker.judge(d, signal)\n", "        breaker = {}\n"),
+    ("M9396", "the probation's rule read present wherever it stands: a wide allow added before it opens the "
+     "ports again, never said (LEV4 r1, §7.3)", RULE,
+     '        return "unknown" if "unknown" in states else self._probation_precedence(resource_id, placements)\n',
+     '        return "unknown" if "unknown" in states else "present"\n'),
+    ("M9397", "a lift held after a reisolation leaves the probation pending: read as live, its clock ends it with "
+     "the VM in quarantine (LEV4 r1)", STATE,
+     '        if placements(state) or state.get("reisolations"):\n', "        if False:\n"),
 ]
 TESTS = {
     "M5961": f"{_D}::test_a_detection_on_a_vm_in_probation_is_reisolated_by_the_code_never_the_model",
@@ -104,4 +123,10 @@ TESTS = {
     "M5978": f"{_R}::test_a_probation_rule_runs_only_on_the_vms_in_probation_and_says_so",
     "M5979": f"{_L}::test_the_restore_after_a_reinfection_goes_back_before_the_original_incident",
     "M5980": f"{_P}::test_the_reset_keeps_a_live_probations_rule_and_takes_off_a_stale_one",
+    "M9588": f"{_P}::test_a_narrow_allow_on_the_subnet_is_never_cut_by_a_rule_on_the_nic "
+             f"{_P}::test_a_narrow_allow_on_the_nic_behind_a_wide_one_on_the_subnet_holds_the_lift",
+    "M9589": f"{_D}::test_a_reisolation_without_its_proof_is_held_by_the_corroboration",
+    "M9590": f"{_D}::test_the_breaker_of_the_fleet_holds_a_reisolation_past_five",
+    "M9396": f"{_P}::test_a_rule_whose_precedence_moved_is_said_once_never_moved",
+    "M9397": f"{_P}::test_a_held_lift_after_a_reisolation_goes_back_to_suspended_never_left_pending",
 }
