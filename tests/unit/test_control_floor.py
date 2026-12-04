@@ -37,8 +37,8 @@ CTL = mc.CTL
 
 # The floor as CTL1 raised it (02/12): it only rises. Lowering it takes this list down too, in the
 # same change — never by the floor's file alone. Lowered once so: CTL2 (#1570, Jonathan's decision of
-# 04/12) took M631 out, caught in no round at a release gate of 0.7.4 and in both at a floor seed, a
-# draw — a DRAW survivor since, its reason in scripts/mutants/control.json.
+# 04/12) took M631 out, caught in no round at a release gate of 0.7.4 as on the tree of v0.7.3 at the
+# same seed, a draw — a DRAW survivor since, its reason in scripts/mutants/control.json.
 RAISED = ["C01", "C02", "C04", "C11", "C12", "C13", "C14", "C16",
           "M632", "M634", "M635", "M637", "M639", "M642", "M645"]
 
