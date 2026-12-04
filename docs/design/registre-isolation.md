@@ -133,9 +133,16 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   valeur présente mais illisible) s'écrit `"unknown"` jusqu'à la levée complète : rien n'est proposé, la
   garde refuse ; seule l'absence du champ est un état d'avant ISO3, qui garde la règle d'avant et le dit.
   Il part avec l'état (levée complète, balayage, `reset`) : l'incident suivant repart d'un nouveau début.
+  Troisième tour (relecture croisée) : une ré-isolation garde aussi l'isolement de l'état précédent (un
+  début noté après son propre isolement ne se perd plus) ; l'exercice reçoit la borne déjà calculée ;
+  l'état illisible est copié à côté et reste en place jusqu'à ce que le nouvel état le remplace (une
+  écriture qui échoue ne date rien) ; une carte en attente sans date à l'isolement rend le début inconnu ;
+  la fenêtre d'une levée tire son droit au repli de l'état actif ; les commandes à copier (bot, TUI, CLI,
+  console) écrivent le moment du plan commun (`restore_plan.command_before`), `<ISO8601>` quand il n'y en a
+  pas, jamais la date de la carte.
   Tests : `tests/unit/test_incident_start.py` (un test par chemin, et une machine Hypothesis dont l'oracle
   est le journal du test, bornée dans les deux sens) et `tests/unit/test_incident_bound.py` ; mutants
-  M9520–M9539 (M9520 réécrit le début à chaque isolement).
+  M9520–M9549 (M9520 réécrit le début à chaque isolement).
 - **Limites connues** (chacune hors d'ISO3) :
   - une carte acquittée ou résolue avant une isolation manuelle faite plus tard ne compte pas ;
   - une carte périmée restée en attente fixe le début jusqu'à la levée complète et peut dater l'incident
@@ -146,9 +153,26 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
     antérieur à ISO3, un lot à part ;
   - une carte arrivée entre la garde de la reprise et le geste de levée n'est pas revue par ce geste ;
   - un isolement autonome sans carte est daté à l'isolation ;
-  - une carte plus ancienne reçue après l'isolation puis acquittée ne recule pas le début noté : la
-    première détection d'une carte est l'heure de son écriture, donc jamais avant une isolation déjà
-    faite ; seule une date écrite à la main l'est, et elle ne compte que tant que la carte est en attente.
+  - une carte publiée juste après une isolation peut porter une première détection antérieure à
+    `isolated_at` : l'heure est prise avant la publication (de l'ordre de la centaine de millisecondes).
+    Tant que la carte attend, elle date l'incident ; acquittée, l'isolement redevient la borne. Un point
+    pris dans cet intervalle passerait alors la garde. Le tenir demande de coordonner le verrou de
+    publication des cartes et celui de l'isolation : hors d'un lot de correctifs. Une date écrite à la main
+    sur une carte ne compte, de même, que tant que la carte est en attente ;
+  - un état écrit avant ISO3 et ré-isolé reste sans début noté (la règle d'avant), même si une carte en
+    attente ne se date pas : seule une isolation qui note un début rend le début inconnu ;
+  - la fenêtre d'une levée lit le début puis l'état actif en deux lectures : une écriture entre les deux
+    reste possible, le cas d'une copie plus ancienne de l'état est fermé ;
+  - les commandes à copier ne lisent pas `runs/` (le bot l'évitait déjà) : pour une carte d'exercice, elles
+    proposent la borne commune, la console et `glorfindel restore` le moment de l'exercice ;
+  - un `--before` donné à la main après le début est dit, pas refusé (`moment_warning`) ;
+  - l'avertissement et les marques « pendant l'incident » ne comptent pas la carte ouverte quand elle
+    n'est plus en attente (le moment proposé la compte) ;
+  - un début inconnu ne marque que les points pris après l'isolement : l'avertissement le dit, et aucun
+    moment n'est proposé ;
+  - les cartes de posture (`posture_gap`) rattachées à la VM datent l'incident comme une détection : le
+    sens strict, au prix de la vivacité de la reprise ;
+  - un fichier d'état illisible bloque le moment proposé, même quand une carte le daterait.
 - **Issue proposée** — **ISO3 : le début de l'incident ne recule jamais ; un isolement plus tardif ne fait
   plus passer un point de restauration postérieur à la détection.**
   - *Ce qui casse* : ci-dessus.
@@ -367,7 +391,7 @@ raison. « Nouveau » : trouvé par la relecture adverse du 02/12.
 | # | Constat | Source | Ce qui casse | État | Sév. |
 |---|---|---|---|---|---|
 | R-E01 | La levée après le restore d'un incident réel part seule, sans probation ni porte | `recovery_watch.py` ; `agent.py:1502` ; `levee-probation.md` ; #690 | §3 | Ouvert : #690, LEV3 (la règle de levée) puis LEV4 (la probation), avant la 1.0 (décision du 02/12) | **H** (§3) |
-| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, `test_incident_bound.py`, M9520–M9539 ; limites connues au §3 | **H** (§3) |
+| R-E02 | Nouveau. Le début de l'incident recule à chaque isolement | `isolation.py:199`, `:387` ; `restore_plan.py:188` ; `recovery_watch.py:337` | §3 | **Fermé par ISO3** (#1532, PR #1569) : `tests/unit/test_incident_start.py`, `test_incident_bound.py`, M9520–M9549 ; limites connues au §3 | **H** (§3) |
 | R-E03 | Nouveau. `recovery_complete` n'est lié à aucune isolation précise | `recovery_watch.py:194` ; `glorfindel/cli.py:257` | Un signal ancien rejoué, ou une isolation neuve entre l'émission et le traitement, fait lever l'isolation d'un autre incident | Ouvert ; proposé : **ISO8** | M : un rejeu humain ou une course étroite (`_emit` relit l'état sous verrou) ; Codex le classe haut (H8), la relecture Opus le garde moyen |
 | R-E04 | L'origine de l'`operationId` d'un refus de la plateforme n'est pas mesurée | modèle de menace (REC1b) | Si trois conditions se rencontrent, la neutralisation est lue vraie à tort | Ouvert, à mesurer | M (haute si l'hypothèse tombe) |
 | R-E05 | Ce que la porte ne voit pas : un vecteur dans l'invité, l'identité de la VM, les connexions d'Entra, Bastion | `levee-probation.md` | Une levée avec un accès encore présent | Accepté (Jonathan, 10/11) ; seule la probation, non codée, le couvre | M |
