@@ -86,7 +86,8 @@ avoir relus.
   requêtes KQL du dossier (DOS5) ont un budget de Log Analytics à elles, compté à part de celui de la
   détection (décision du 29/11, « un budget à lui ») : aucun des deux n'attend l'autre.
 - **Sept lots de code** (§11), DOS2 à DOS8 ; DOS8, la mesure, est fait en partie (le 12/11). Les deux
-  lots conditionnels, DOS9 (la garde) et DOS10 (le modèle), ne partent pas en v1 (Q1, Q3).
+  lots conditionnels, DOS9 (la garde) et DOS10 (le modèle ; le lot du 12/11, écarté — un autre lot,
+  le jeton de Glorfindel, #1601, a repris le nom le 04/12), ne partent pas en v1 (Q1, Q3).
 
 ---
 
@@ -508,8 +509,8 @@ Chaque lot de code porte un test qui compose le message d'un signal fixe, avec u
 le compare à l'octet au message sans dossier. C'est la forme du test de LEV2
 (`tests/unit/test_recovery_watch.py`). Montrer un fait du dossier au modèle (F1a, le job de
 sauvegarde, serait le premier candidat) change ce qu'il voit : la règle de `CLAUDE.md` exige alors un
-run de bout en bout T1486 et un autre TTP, par Jonathan. Q3 l'a écarté en v1 (12/11) : DOS10 ne part
-pas, et la question se rejuge quand le dossier aura montré au banc ce qu'il apporte. La réponse tient
+run de bout en bout T1486 et un autre TTP, par Jonathan. Q3 l'a écarté en v1 (12/11) : DOS10 (le lot
+du 12/11, écarté ; pas celui du jeton, #1601) ne part pas, et la question se rejuge quand le dossier aura montré au banc ce qu'il apporte. La réponse tient
 dans la direction de la 0.7 (ENQ1, #1040) : le dossier y devient une source de la base de
 connaissance, qui ajuste les hypothèses de l'enquête, et ses faits n'entrent pas dans le message.
 Mais dans ENQ1, le modèle raisonne sur la base : le dossier y pèsera donc, de façon indirecte, sur
@@ -953,7 +954,8 @@ Cité ici, fait ailleurs, chacun dans son lot :
   du bot.
 - **Les requêtes d'`investigate` sans objet sous Linux** (`top_write_processes`,
   `backup_agent_check`, §1.3) : les compter comme un trou de télémétrie retiendrait toute isolation
-  autonome d'un T1486 sous Linux. Les remplacer change ce que voit le modèle (DOS10, Q3). Le dossier
+  autonome d'un T1486 sous Linux. Les remplacer change ce que voit le modèle (DOS10, le lot du 12/11,
+  écarté par Q3). Le dossier
   se contente de le dire (F6g).
 
 ---
@@ -981,7 +983,7 @@ ne gagnent qu'un appel, payé d'avance.
 | **DOS7** — les messages dans le fil de la VM — **fait (#1321, 30/11)** | Glorfindel (bot) | à chaque étape réglée du dossier, une notice de la VM (`vm_notices.say`), une fois par clé (le dossier et l'étape), postée dans le fil de la VM (Q5) : la ligne d'un coup d'œil, les illisibles d'abord, dans la limite d'un message de Discord. L'embed de la carte et `_card_signature` ne changent pas. La ligne de `notify_action`. `glorfindel/bot.py` reste sous son plafond (WCH1) | les messages d'un dossier dans le fil de la VM, étape par étape, sur le banc : **à mesurer**, par Jonathan | **2** prévus : une étape dite deux fois (la clé sans l'étape) ; le message au-delà de la limite de Discord. **9** codés : M6998–M6999, M8484–M8486 (les illisibles plus en tête ; un état inconnu caché ; les lignes postées brutes) et, de la relecture, M8527–M8530 |
 | **DOS8** — la mesure | Tests, gestes de Jonathan | **fait en partie le 12/11** (§9.2) : DH5, DH6, une partie de DH4 et de DH9, la récurrence et le retard d'ingestion. Reste : `docs/banc-dos.md`, les requêtes de DH1 à DH12 ; DH1, DH2, DH8, DH9 et DH11 sur les données gardées avant le 10/12 (§9.1), puis une sauvegarde à la demande pour DH3 et DH10 ; les résultats reportés au §9 ; et DH13, la stabilité du décalage d'une minute (sur plus de deux VM et plus de trois minutes), que DOS5 lit sans la mesurer | DH1 à DH13 | **0** |
 | **DOS9** — la garde de l'hôte | Glorfindel | **ne part pas** (Q1, 12/11) : la mesure ne lui donne pas d'objet (§5.4). Elle ne se rouvrirait que sur une mesure nouvelle d'une divergence franche et stable | — | — |
-| **DOS10** — le contexte de la plateforme au modèle | Glorfindel | **ne part pas en v1** (Q3, 12/11). Se rejuge quand le dossier aura montré au banc ce qu'il apporte, avec un run de bout en bout T1486 et un autre TTP, par Jonathan. Dans la direction d'ENQ1, le dossier nourrit la base, pas le message : Q3 tient. Y revenir serait une question à Jonathan, posée par ENQ1 | — | — |
+| **DOS10** (le lot du 12/11, écarté ; le DOS10 du 04/12, #1601, est un autre lot : le jeton de Glorfindel lu par F5a) — le contexte de la plateforme au modèle | Glorfindel | **ne part pas en v1** (Q3, 12/11). Se rejuge quand le dossier aura montré au banc ce qu'il apporte, avec un run de bout en bout T1486 et un autre TTP, par Jonathan. Dans la direction d'ENQ1, le dossier nourrit la base, pas le message : Q3 tient. Y revenir serait une question à Jonathan, posée par ENQ1 | — | — |
 
 **Total** : 23 mutants pour DOS2 à DOS7, et 3 de plus venus de la relecture de DOS2.
 
@@ -1017,8 +1019,9 @@ ne gagnent qu'un appel, payé d'avance.
   d'instance, de l'invité, provocable), F1c, F1d (quatre : les événements de santé, la disponibilité, la
   maintenance planifiée, `ServiceHealth` sans objet), F2 (la série de l'hôte seule : le rapport à
   l'invité est DOS5), F5a (les gestes de Glorfindel par `operationId`, leur durée). L'identité de
-  Glorfindel est lue comme la porte la lit (`AZURE_CLIENT_ID`, `GLORFINDEL_OWN_CALLERS`) : inconnue,
-  F5a est illisible. F1c ne reprend pas le trou de `Heartbeat` : son résultat n'est pas gardé par le
+  Glorfindel est lue comme la porte la lit (`AZURE_CLIENT_ID`, `GLORFINDEL_OWN_CALLERS`, et son jeton
+  depuis le lot du 04/12, #1601 : l'adaptateur la donne avec la lecture du journal, `Reading.own`) :
+  inconnue, F5a est illisible ; un jeton illisible laisse les identifiants configurés seuls, et le dit. F1c ne reprend pas le trou de `Heartbeat` : son résultat n'est pas gardé par le
   cycle (DOS5). F5d (les cartes nées depuis `T`) n'est pas codé.
 - **`T`** n'est tiré de la ligne que dans les deux heures avant le signal, et jamais après lui (une
   minute de dérive) : sinon `T` est l'heure du signal, `T_lu_dans` dit « signal (ligne écartée) ». L'heure
@@ -1181,7 +1184,8 @@ l'histoire. Jonathan ne s'est écarté de la recommandation que sur Q5.
 - **Raison.** Ne pas changer en même temps ce que le modèle voit et ce que l'humain lit.
 - *Depuis* (22/11) : la direction de la 0.7 (ENQ1, #1040) fait du dossier une source de la base de
   connaissance de l'enquête. La réponse tient : le dossier nourrit la base, pas le message du modèle.
-- *Les options écartées* : plus tard, par un lot à part (DOS10, avec son run de bout en bout) ; jamais,
+- *Les options écartées* : plus tard, par un lot à part (DOS10, le lot du 12/11, avec son run de bout en
+  bout ; pas celui du jeton, #1601) ; jamais,
   pour de bon.
 
 **Q4 — La boucle humaine : que faire quand les cartes d'une VM isolée restent sans réponse ?** (35 h

@@ -271,8 +271,7 @@ class DoorMixin:
     def _own_identities(self) -> set[str]:
         """The configured ids, plus the token's (read once per connector; unreadable: said, the configured
         ids alone — the prudent way, a write of its own then a third party's)."""
-        from glorfindel.providers.azure.activity import (
-            _TOKEN_SCOPE, _token_claims, configured_identities, token_identities)
+        from glorfindel.providers.azure.activity import configured_identities, token_ids_of
         ids = set(configured_identities())
         cached = getattr(self, "_door_own_ids", None)
         if cached is not None:
@@ -280,12 +279,8 @@ class DoorMixin:
         token_ids: set[str] = set()
         credential = getattr(self, "_credential", None)
         if credential is not None and getattr(self, "_rest", None) is None:
-            try:
-                token_ids = set(token_identities(_token_claims(credential.get_token(_TOKEN_SCOPE).token)))
-            except Exception as exc:
-                import logging
-                logging.getLogger(__name__).warning("the lift's door: Glorfindel's token unreadable (%s) — its "
-                                                    "configured ids alone excuse its writes", exc)
+            # DOS10: the dossier's read, the same code; a token unreadable, its message logged there, once
+            token_ids, _ = token_ids_of(credential, reader="the lift's door", alone="excuse its writes")
         self._door_own_ids = token_ids
         return ids | token_ids
 
