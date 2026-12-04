@@ -47,6 +47,22 @@ def _missing(verification: dict) -> bool:
         verification.get("verified") is True and verification.get("held_missing"))
 
 
+def _in_place(verification: dict) -> bool:
+    """Its rules read back in place: held, bypassed — or there under a precedence unknown (an allow by
+    tag before them, an NSG's order unread: `verified: None`, the rules read present, ISO4b). The `None`
+    is about their order, never their presence: read « not back », the episode stayed open, and the
+    rules gone again were never said (L1, the machine). Nothing gone nor unread beside it, ever."""
+    if verification.get("verified") is not None:
+        return not _missing(verification)
+    return bool(verification.get("precedence_unknown")) and not any(verification.get(k) for k in (
+        "missing_rules", "held_missing", "uncovered_nics", "unreadable_rules", "unreadable_nics", "pair_unread"))
+
+
+def _back_under_doubt(verification: dict) -> bool:
+    """Its rules back, not held for sure: an allow passes them, or may (`_in_place`, not `verified`)."""
+    return verification.get("verified") is not True and _in_place(verification)
+
+
 def _alert_id(vm: str, rid: str, ip: str = "") -> str:
     """One card per VM (and IP), keyed by the resource id too: keyed by name, an alert
     about `web` in one group closed the card of its homonym in another, which then stayed
@@ -284,7 +300,7 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
         unverified_over(vm, rid)               # it answered: the check passes again
     elif verification.get("method") != "dry_run":     # « can't tell »: said, never « passes » (A0)
         say_unverified(vm, rid, verification.get("error") or "check inconclusive", report)
-    if iso.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):
+    if iso.get("drift_alerted_at") and _in_place(verification):
         episode(ref or vm, "", over=True)        # back: a new episode next time, whatever write fails
     say_bypass(vm, rid, verification, report, ref=ref)
     if verification.get("verified") is True:
@@ -296,8 +312,8 @@ def _reassert_isolation(connector, autonomy, vm: str, report: list[dict], ref: s
             _save_isolation_state(ref or vm, {**state, "verified_at": now})
         return
     if not _missing(verification):
-        if verification.get("verified") is False and iso.get("drift_alerted_at"):
-            drift_over(ref or vm)                # its rules back, an allow passes them (L2C, review)
+        if _back_under_doubt(verification) and iso.get("drift_alerted_at"):
+            drift_over(ref or vm)                # its rules back, an allow passes them or may (L2C, ISO4b)
         return
     if iso.get("drift_alerted_at") and drift_said(ref or vm, "", _alert_id(vm, rid)):
         # Already alerted for this disappearance: one alert per episode. Re-alerting
@@ -418,7 +434,7 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
         unverified_over(vm, rid, ip)
     elif verification.get("method") != "dry_run":
         say_unverified(vm, rid, verification.get("error") or "check inconclusive", report, ip=ip)
-    if b.get("drift_alerted_at") and verification.get("verified") is not None and not _missing(verification):
+    if b.get("drift_alerted_at") and _in_place(verification):
         episode(ref or vm, ip, over=True)        # back: a new episode next time, whatever write fails
     say_bypass(vm, rid, verification, report, ip=ip, ref=ref)
     # Its pair on an NSG off the subnet (E7): said before any return — a put-back's too (RW2's `partial_unsaid`).
@@ -448,8 +464,8 @@ def _reassert_block(connector, autonomy, vm: str, ip: str, report: list[dict], r
             _update_block_entry(ref or vm, ip, uncovered_said=nics, drift_alerted_at=None)
         return
     if not _missing(verification):
-        if verification.get("verified") is False and b.get("drift_alerted_at"):
-            drift_over(ref or vm, ip)            # its rules back, an allow passes them (L2C, review)
+        if _back_under_doubt(verification) and b.get("drift_alerted_at"):
+            drift_over(ref or vm, ip)            # its rules back, an allow passes them or may (L2C, ISO4b)
         return
     if still_said(b, ref or vm, ip, _alert_id(vm, rid, ip), baseline, now_is):
         # One alert per disappearance (see isolations) — but said again when it worsens: a

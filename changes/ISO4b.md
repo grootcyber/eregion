@@ -15,6 +15,8 @@
   100.64.0.0/10 (RFC 6598) is internal on both sides. A block bypassed for sure on the NIC's NSG now moves to
   the subnet's NSG when only an unknown precedence remains there. A check of unknown precedence whose perimeter
   pair is gone says it gone (`verified` False, `held_missing`), so the reassertion says it or puts it back.
+  Rules read back in place under a precedence unknown end their disappearance's episode, as held or bypassed
+  rules do: gone a second time behind an allow by tag, they are said again, never read "already said".
   The readers say it too, never « bypassed »: a promotion to the perimeter behind such an allow says its
   precedence unknown, the rule named, never « the whole subnet », and the perimeter block's note no longer says
   the IP « denied for ALL VMs »; the console's tile shows « ⚠ precedence unknown » and `glorfindel list` a
@@ -28,6 +30,7 @@
   - Tests: `tests/unit/test_service_tags.py`, `tests/unit/test_invariants.py` (the VNets' spaces known; the I3
     exemption restricted to the operation's port and the NIC's side, and drawn from the in-memory Azure's
     rules, never from the code's « precedence unknown »; a NIC on another subnet behind the same NSG excused on
-    the same terms), `tests/unit/test_invariant_regressions.py` (three sequences the machine found), `tests/unit/test_console_blocks.py` (the promotion, the tile, the list),
-    `tests/unit/fake_azure.py` (a covering and a disjoint regional tag); mutants M8923–M8925, M8937–M8940,
-    M9602–M9608.
+    the same terms), `tests/unit/test_invariant_regressions.py` (four sequences the machine found),
+    `tests/unit/test_reassert.py` (a second disappearance behind an allow by tag, said),
+    `tests/unit/test_console_blocks.py` (the promotion, the tile, the list), `tests/unit/fake_azure.py` (a
+    covering and a disjoint regional tag); mutants M8923–M8925, M8937–M8940, M9602–M9608, M9697.

@@ -10885,3 +10885,16 @@ def test_iso4b_a_nic_on_another_subnet_behind_the_same_nsg_is_excused_on_the_sam
     bare = "glorfindel-block-" + ATTACKER.replace(".", "-")
     _run(monkeypatch, {**_tagged(subnet_nsg=[], data_subnet=[]), "data_shared": True},
          ("a_way_narrowed_then_turned", DB, DB, 22, False, (key(_SUBNET), bare), "whole", "non_disruptive"))
+
+
+@pytest.mark.parametrize("full_from", [1, 4])
+def test_iso4b_a_block_gone_again_behind_an_allow_by_tag_is_said_again(monkeypatch, full_from):
+    """ISO4b's CI (round 4, py3.11, its sequence reduced): api blocked for itself (22) behind the customer's allow of
+    `Storage` inbound at 105 on its NIC's NSG; its rules taken off, said in human_only, acknowledged, put back as they
+    were — the pass under a full disk (from its 1st write on, or its 4th) —, then taken off again. The check, the rules
+    back, read them in place under a precedence unknown (`verified` None, nothing missing): read « not back », the
+    episode stayed open, its mark too, and the second disappearance was « already said » — « L1: the block on
+    …/rg-edge/…/api vanished from Azure; the reassertion neither put it back nor said so ». Over now, from the reading
+    itself. Red under M9697."""
+    _run(monkeypatch, {**_net(api_nic={"own": "dedicated"}), "tag_allow": ("Storage", "Inbound", 105)},
+         ("said_then_back_after_a_full_disk", "gone", API, API, None, False, 22, (full_from, "from-full")))
