@@ -458,6 +458,8 @@ def test_the_window_of_a_lift_reads_the_bound_and_its_fallback_from_one_state(mo
     assert lift_facts._incident_window([window], vm, old) is None
     path.write_text(json.dumps(old))                          # truly before ISO3: the fallback holds
     assert lift_facts._incident_window([window], vm, old) == window
+    path.write_text("{}")                                     # xr3, 3: present but empty — never the copy's
+    assert lift_facts._incident_window([window], vm, old) is None
     path.unlink()                                             # no state left: the copy's isolation
     assert lift_facts._incident_window([window], vm, old) == window
 
@@ -517,3 +519,78 @@ def test_the_commands_to_copy_write_no_moment_when_the_start_is_unknown():
     card = _restore_card(vm, 30)
     for face, said in _commands(card).items():
         assert "--before <ISO8601>" in said and f"--before {card['first_seen']}" not in said, (face, said)
+
+
+# ── Fourth round (review 3, cross review 3) ──────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("kind", ["no_read_right", "a_directory"])
+def test_a_state_the_process_cannot_read_never_fails_the_isolation(kind):
+    """r3 1, xr3 1: a state without read rights, or a directory at its name, is moved aside as before
+    the third round (it can't be copied): the gesture on the network made, the write passes, UNKNOWN."""
+    import os
+    if kind == "no_read_right" and os.geteuid() == 0:
+        pytest.skip("root reads a file without its read right")
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    if kind == "no_read_right":
+        path.chmod(0)
+    else:
+        path.unlink()
+        path.mkdir()
+    rw._isolated(f, c, vm)
+    st = _load_isolation_state(vm)
+    assert st[incident.KEY] == incident.UNKNOWN and "set aside" in st[incident.FROM]
+    assert len(list((actions._ISOLATION_STATE_DIR / "aside").iterdir())) == 1
+
+
+def test_a_failed_write_beside_an_old_named_state_keeps_it_unreadable_for_both_reads(monkeypatch):
+    """xr3 2: the unreadable state under its old name `web.json`, the write after the copy fails: the
+    old entry stays where it was — read by the full id or by the short name, the start can't be told."""
+    from glorfindel.response import state_files
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    path = _state_file()
+    old = path.with_name("web.json")
+    old.write_text(path.read_text()[:20])
+    path.unlink()
+    real, failed = state_files._atomic_write_text, []
+
+    def once(*a, **k):
+        if not failed:
+            failed.append(1)
+            raise OSError("disk full")
+        return real(*a, **k)
+    monkeypatch.setattr(state_files, "_atomic_write_text", once)
+    with pytest.raises(OSError):
+        actions._save_isolation_state(vm, {"resource_id": vm, "isolated_at": _iso(rw._NOW)}, isolating=True)
+    for ref in (vm, "web"):
+        assert actions._isolation_unreadable(ref), ref
+    short = {"id": "short", "resource_id": "web", "action": "restore_from_backup",
+             "first_seen": _iso(rw._NOW - 30 * MIN), "timestamp": _iso(rw._NOW - 30 * MIN)}
+    assert restore_plan.command_before(short)[0] == ""
+    rw._isolated(f, c, vm)                                    # run again, the write restored
+    assert _load_isolation_state(vm)[incident.KEY] == incident.UNKNOWN and not old.exists()
+
+
+def test_a_card_naming_no_resource_gets_no_moment_from_another_such_card():
+    """xr3: two cards without a resource — the empty id is no key: no moment, and the why says so."""
+    from .test_incident_start import _antedate
+    older = escalations.record(signal_id="s-9", resource_id="", action="isolate_vm", escalation_type="mode_hold",
+                               reason="r")
+    _antedate(older, rw._NOW - 120 * MIN)
+    card = _restore_card("", 30)
+    before, why = restore_plan.command_before(card)
+    assert before == "" and "no resource" in why
+
+
+def test_the_commands_to_copy_read_an_unreadable_state_in_silence(capsys):
+    """r3 2: each render of the TUI, each /api/state reads the commands to copy — an unreadable state
+    gives no moment, and no warning printed at every read (the writers warn)."""
+    f, c, vm = rw._world()
+    rw._isolated(f, c, vm)
+    _state_file().write_text("{")
+    capsys.readouterr()
+    card = _restore_card(vm, 30)
+    assert restore_plan.command_before(card)[0] == ""
+    assert "unreadable" not in capsys.readouterr().out

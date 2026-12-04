@@ -15,6 +15,7 @@ from glorfindel.response.ids import _same_id
 from glorfindel.response.policy import _console
 from glorfindel.response.state_files import (  # noqa: F401 — re-exported: the state's names, as before
     _atomic_write_text,
+    _bytes_of,
     _file_rid,
     _hash_variants,
     _rid_hash,
@@ -191,7 +192,7 @@ def _save_isolation_state(vm_ref: str, state: dict, isolating: bool = False) -> 
     state = incident.merged(rid or vm_ref, None if aside else _load_isolation_state(rid or vm_ref), state,
                             isolating, aside)
     _note_written("isolation", state)
-    _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state)
+    _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state, move=not aside)   # xr3: old entry kept till then
     if aside and src is not None and f"{src.parent.name}/{src.name}" in unreadable_states():
         src.unlink(missing_ok=True)           # written elsewhere: its copy is aside
 
@@ -211,14 +212,15 @@ def _set_aside_unreadable(vm_ref: str, directory: Path | None = None, keep: bool
         return ""
     f = _state_file(directory, vm_ref)
     (directory / ASIDE_DIR).mkdir(mode=0o700, exist_ok=True)
+    data = _bytes_of(f) if keep else None    # r3: one the process can't read (rights, a directory): moved
     n, aside = 1, directory / ASIDE_DIR / f.name
     while aside.exists():
-        if keep and aside.read_bytes() == f.read_bytes():
+        if data is not None and _bytes_of(aside) == data:
             return aside.name
         n += 1
         aside = directory / ASIDE_DIR / f"{f.stem}-{n}.json"
-    if keep:
-        _atomic_write_text(aside, f.read_bytes().decode("utf-8", "surrogateescape"))
+    if data is not None:
+        _atomic_write_text(aside, data.decode("utf-8", "surrogateescape"))
     else:
         os.replace(f, aside)
     return aside.name

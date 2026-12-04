@@ -183,13 +183,14 @@ def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict |
     (ISO3): falling back on `isolated_at` is kept for a state written before ISO3 (no start recorded).
     The right to that fallback is read from the VM's ACTIVE state, the one the start is read from — never
     from the lift's own copy, older (xr2, E); the copy only when no state is left, never when the state
-    can't be read."""
+    can't be read, nor when it's there and empty (xr3: `{}` is a state)."""
     from eregion_core import exercise
+    from glorfindel import actions
     from glorfindel.response import incident
-    from glorfindel.restore_plan import _isolation_state, _state_unreadable, incident_start
+    from glorfindel.restore_plan import _isolation_state, incident_start
     first, _ = incident_start(resource_id)
-    active = _isolation_state(resource_id)
-    state = active or ({} if _state_unreadable(resource_id) else iso)
+    present = actions._state_file(actions._ISOLATION_STATE_DIR, resource_id) is not None
+    state = _isolation_state(resource_id) if present else iso
     if first is None and state and incident.KEY not in state:
         first = _epoch(state.get("isolated_at"))
     if first is None:

@@ -110,7 +110,9 @@ def moment_warning(resource_id: str, before: str) -> str:
 def _isolation_state(resource_id: str) -> dict:
     try:
         from glorfindel.actions import _load_isolation_state
-        return _load_isolation_state(resource_id) or {}
+        from glorfindel.response.policy import _console
+        with _console.capture():       # r3: read in silence — each render reads it; the writers warn
+            return _load_isolation_state(resource_id) or {}
     except Exception:
         return {}
 
@@ -381,9 +383,13 @@ def command_before(esc: dict | None) -> tuple[str, str]:
     """(the moment a restore command to copy writes after --before, why) — the CLI's steps, the TUI's,
     the bot's, the console's: the common plan's (`proposed_moment`, runs/ not read), never the card's
     own date (xr2: written later than the start of the incident). ("", why) when the plan proposes
-    none: the command leaves --before to the operator."""
+    none: the command leaves --before to the operator — and when the card names no resource (xr3: no
+    other card's date borrowed)."""
+    rid = str((esc or {}).get("resource_id") or "").strip()
+    if not rid:
+        return "", "the card names no resource: no moment to copy"
     try:
-        plan = proposed_moment(str((esc or {}).get("resource_id") or ""), esc, read_runs=False)
+        plan = proposed_moment(rid, esc, read_runs=False)
     except Exception as exc:                  # noqa: BLE001 — a command to copy, never a crash
         return "", f"the moment can't be planned ({type(exc).__name__})"
     return plan["before"], plan["why"]

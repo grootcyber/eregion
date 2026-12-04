@@ -11,6 +11,14 @@ import tempfile
 from pathlib import Path
 
 
+def _bytes_of(path: Path) -> bytes | None:
+    """The file's bytes, or None when it can't be read (rights, a directory: ISO3, r3)."""
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
 def _atomic_write_text(path: Path, text: str, mode: int = 0o600) -> None:
     """Write through a temp file + os.replace.
 
@@ -127,12 +135,14 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _write_state(directory: Path, ref: str, rid: str, payload) -> None:
+def _write_state(directory: Path, ref: str, rid: str, payload, move: bool = True) -> None:
     """Write under the keyed name, then remove this VM's OTHER files (plain name, other
     cases of the name part). Never one that IS the target: on a case-insensitive file
     system (macOS, Windows, Docker Desktop mounts) `VM-Foo--h.json` and `vm-foo--h.json`
     are the same file — removing the "old" one deleted the state just written (fifth
-    review, C1). Never one that records another resource id (SEC-H)."""
+    review, C1). Never one that records another resource id (SEC-H). `move=False` (an unreadable
+    state set aside, ISO3 xr3): the old entry is never moved, only removed once the new file is
+    written — a write that fails leaves it where every reader finds it."""
     name, ref_rid = _vm_ref(ref)
     rid = rid or ref_rid
     if not rid:
@@ -145,8 +155,9 @@ def _write_state(directory: Path, ref: str, rid: str, payload) -> None:
     if olds and not target.exists():
         # Moved first (one atomic rename), then rewritten: a crash between writing the
         # new file and removing the old one left two — a lookup by name read the old
-        # one (A0, an older version's state in the invariant machine).
-        os.replace(olds.pop(0), target)
+        # one (A0, an older version's state in the invariant machine). Not when `move=False`.
+        if move:
+            os.replace(olds.pop(0), target)
     _atomic_write_text(target, json.dumps(payload))
     for old in olds:
         old.unlink()

@@ -15,7 +15,11 @@ exercise's moment bounded by the card alone (M9541), the unreadable state moved 
 a pending card without a date ignored at the isolation (M9543), the lift's fallback read from its own copy
 (M9544), the commands to copy that write the card's date — bot (M9545), TUI (M9546), CLI (M9547), the
 console's field (M9548) and its 📋 Cmd (M9549).
-M9520–M9549, measured by tests/unit/test_incident_start.py, tests/unit/test_incident_bound.py and
+Fourth round (review 3, cross review 3): a state the process can't read that fails the isolation (M9550), the
+old entry of an unreadable state moved before the write (M9551), an active state `{}` read as no state by the
+lift (M9552), a card naming no resource dated by another (M9553), the unreadable state's warning printed at
+each command to copy (M9554). M9555 unused.
+M9520–M9555, measured by tests/unit/test_incident_start.py, tests/unit/test_incident_bound.py and
 tests/unit/test_restore_time_zone.py.
 
 Form loaded by scripts/mutation_check.py: MUTANTS (id, description, file, old, new) and TESTS (its ids
@@ -125,7 +129,7 @@ MUTANTS = [
               "cross review 2)", INC,
      "        if why or at is None:", "        if why:"),
     ("M9544", "the lift's window falls back on its own older copy of the state (ISO3, cross review 2)", LIFT,
-     "    state = active or ({} if _state_unreadable(resource_id) else iso)\n", "    state = iso\n"),
+     "    state = _isolation_state(resource_id) if present else iso\n", "    state = iso\n"),
     ("M9545", "the bot's command to copy writes the card's date (ISO3, cross review 2)", BOT,
      "        before = command_before(esc)[0]\n",
      "        before = esc.get(\"first_seen\") or esc.get(\"timestamp\")\n"),
@@ -141,6 +145,20 @@ MUTANTS = [
     ("M9549", "the console's 📋 Cmd writes the card's date (ISO3, cross review 2)", JS,
      "--before ${_zonedOr(esc.restore_before, '<ISO8601>')}",
      "--before ${_zonedOr(esc.first_seen || esc.timestamp, '<ISO8601>')}"),
+    ("M9550", "a state the process can't read fails the isolation: its copy raises, no fallback (ISO3, review 3)",
+     STATE, "    data = _bytes_of(f) if keep else None", "    data = f.read_bytes() if keep else None"),
+    ("M9551", "the old entry of an unreadable state moved before the write: a write that fails leaves the short "
+              "name's read without it (ISO3, cross review 3)", STATE,
+     "_write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state, move=not aside)",
+     "_write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state, move=True)"),
+    ("M9552", "the lift reads an active state `{}` as no state: its own copy's fallback taken (ISO3, cross "
+              "review 3)", LIFT,
+     "    state = _isolation_state(resource_id) if present else iso\n",
+     "    state = _isolation_state(resource_id) or iso\n"),
+    ("M9553", "a card naming no resource gets the moment of another such card (ISO3, cross review 3)", RP,
+     "    if not rid:\n        return \"\", \"the card names no resource: no moment to copy\"\n", ""),
+    ("M9554", "each command to copy prints the unreadable state's warning (ISO3, review 3)", RP,
+     "        with _console.capture():", "        with __import__(\"contextlib\").nullcontext():"),
 ]
 TESTS = {
     "M9520": f"{_REISOLATED} {_PARTIAL} {_MACHINE}",
@@ -173,4 +191,9 @@ TESTS = {
     "M9547": _COPY,
     "M9548": _COPY,
     "M9549": "tests/unit/test_restore_time_zone.py::test_the_console_s_copied_command_carries_no_time_without_zone",
+    "M9550": f"{_B}test_a_state_the_process_cannot_read_never_fails_the_isolation",
+    "M9551": f"{_B}test_a_failed_write_beside_an_old_named_state_keeps_it_unreadable_for_both_reads",
+    "M9552": f"{_B}test_the_window_of_a_lift_reads_the_bound_and_its_fallback_from_one_state",
+    "M9553": f"{_B}test_a_card_naming_no_resource_gets_no_moment_from_another_such_card",
+    "M9554": f"{_B}test_the_commands_to_copy_read_an_unreadable_state_in_silence",
 }
