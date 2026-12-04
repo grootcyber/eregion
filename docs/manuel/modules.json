@@ -1894,6 +1894,19 @@
    "doc": "docs/design/reponse-identite.md"
   },
   {
+   "id": "g-identite-geste-cible-discord",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "The operator's gesture confirmed by a second channel: the first 8 characters of the principal's object id, read on the Discord card the bot writes from the proposal the watch signed, typed in the workstation command that hides them, signed in the approval and compared by the executor with that same proposal, never the console's request; another principal is a critical refusal; mutants M9743-M9748 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "IR1cm"
+   ],
+   "issue": 1611,
+   "doc": "docs/design/reponse-identite.md"
+  },
+  {
    "id": "g-identite-identifiant-utilise",
    "composant": "glorfindel",
    "poste": "g-agir",
@@ -7001,6 +7014,19 @@
    ],
    "issue": 1474,
    "doc": "README.md"
+  },
+  {
+   "id": "s-doc-compte-tests",
+   "composant": "socle",
+   "poste": "s-documenter",
+   "nom": "The guide's How we prove it page counts the tests pytest collects, about 20,000, no longer the 12,000 test functions the suite went past; every CI green again",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "CNT1"
+   ],
+   "issue": 1612,
+   "doc": "docs/guide/proofs.md"
   },
   {
    "id": "s-doc-contrats-workflows",

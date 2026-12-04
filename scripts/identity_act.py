@@ -22,22 +22,28 @@ In order, each step stopping the next one:
                    link, the request a regular file, bounded; its bytes kept as they are; read as strict JSON
                    (a number only when shown as written: eregion_core/identity_operator.loads_strict)
   3  shown         what is approved in a fixed frame — the verb, the tenant, the principal's object id (IR1cl:
-                   a request without them is none) —, then the request as JSON, its keys sorted, indented,
+                   a request without them is none), its first 8 characters hidden (IR1cm: ``********-…``,
+                   here and in the JSON) —, then the request as JSON, its keys sorted, indented,
                    every character out of ASCII written \\uXXXX: two different requests never show alike; a
                    warning when a decoded key or value holds one (a name that only looks like another is seen)
-  4  the name      the target's name typed here, as typed (a blank at an end refuses it), then « [y/N] »
+  4  the name      the target's name typed here, as typed (a blank at an end refuses it), then the first 8
+                   characters of the principal's object id as the Discord card shows them (IR1cm, #1611: read
+                   on the card the watch sends, never in this terminal — exactly 8 of 0-9, a-f, either case),
+                   then « [y/N] »
   5  signed        the key opened by its passphrase, typed in the terminal without echo (``read_secret``: a
                    terminal that cannot hide it refuses, never a read in clear; never an argument, never the
-                   environment, never written); the request's digest (sha256 of the very bytes shown) and the
-                   name typed signed under the operator's domain (eregion_core/identity_operator.py)
+                   environment, never written); the request's digest (sha256 of the very bytes shown), the
+                   name typed and the 8 characters signed under the operator's domain
+                   (eregion_core/identity_operator.py)
   6  deposited     beside the request, ``<id>.operator.json``, by scripts/identity_remote.py: written aside
                    (exclusive, 0600, whole), renamed in the same directory, opened without a link; an outcome
                    it cannot know (SSH cut, the directory not synced after the rename) said uncertain, with the
                    approval's id — never « nothing deposited »
 
 DRY_RUN=1: 0 to 5, then what 6 would do — nothing deposited. ``identity`` (IR1cf) verifies the approval with
-the key it pins (EREGION_OPERATOR_KEY), then compares the name typed with the name it reads in Graph:
-another name, and nothing runs. REQUEST and DRY_RUN reach the script through the environment, never expanded
+the key it pins (EREGION_OPERATOR_KEY), compares the 8 characters with the object id of the proposal the
+watch signed (another principal: ``target_mismatch``, critical), then the name typed with the name it reads in
+Graph: another name, and nothing runs. REQUEST and DRY_RUN reach the script through the environment, never expanded
 by make, and are checked here; Imladris's ssh command too (IDENTITY_H0_SSH) and its host key's fingerprint
 (IDENTITY_H0_FINGERPRINT, HOST_SSH_FINGERPRINT), never printed.
 """
@@ -352,23 +358,31 @@ def out_of_ascii(value) -> bool:
     return isinstance(value, str) and not value.isascii()
 
 
+def masked(object_id: str) -> str:
+    """An object id, its first ``op.PREFIX_LEN`` characters hidden (IR1cm): those the operator types are read on
+    the Discord card the watch sends, never copied from what the console wrote."""
+    return "*" * op.PREFIX_LEN + object_id[op.PREFIX_LEN:]
+
+
 def frame_of(doc: dict) -> list[str] | None:
     """What is approved, in a fixed frame (IR1cl, point 1): the verb, the tenant, the principal's immutable
     object id — the request's own fields (eregion_core/identity_queue.REQUEST_FIELDS) — or None when the request
     does not name them as identity reads them: the executor's own forms (``identity_queue._TENANT``, ``_GUID``),
     so a tenant it refuses — a look-alike, a long one full of blanks — is never framed, and a target it takes
-    — an object id in capitals — always is."""
+    — an object id in capitals — always is. IR1cm: the object id's first 8 characters hidden (``masked``)."""
     verb, tenant, target = doc.get("verb"), doc.get("tenant"), doc.get("target")
     if verb not in iq.VERBS or not isinstance(tenant, str) or not iq._TENANT.fullmatch(tenant) \
             or not isinstance(target, str) or not iq._GUID.fullmatch(target):
         return None
     return ["  ┌ What you approve", f"  │ verb       {verb}", f"  │ tenant     {shown(tenant)}",
-            f"  │ principal  {target}   (its object id: it never changes — compare it with the card's)",
+            f"  │ principal  {masked(target)}   (its object id: it never changes — its first 8 characters are "
+            "on the Discord card)",
             "  └ The request in full:"]
 
 
-def confirm(rid: str, data: bytes, ask, say) -> str | None:
-    """The request shown, the target's name typed, then « [y/N] »: the name typed, or None."""
+def confirm(rid: str, data: bytes, ask, say) -> tuple[str, str] | None:
+    """The request shown, the target's name typed, the 8 characters of its object id read on the Discord card
+    (IR1cm), then « [y/N] »: (the name typed, the 8 characters in lower case), or None."""
     try:
         doc = op.loads_strict(data)
     except ValueError:
@@ -384,7 +398,7 @@ def confirm(rid: str, data: bytes, ask, say) -> str | None:
             "nothing signed.")
         return None
     say(f"Request {rid} ({op.digest(data)}), as the console wrote it (JSON, keys sorted, out of ASCII as \\uXXXX):")
-    for line in frame + lines_of(doc):
+    for line in frame + lines_of({**doc, "target": masked(doc["target"])}):     # IR1cm: never the 8 characters
         say(line)
     if out_of_ascii(doc):
         say("⚠ The request holds characters out of ASCII, written \\uXXXX above: a name that looks like another "
@@ -396,11 +410,22 @@ def confirm(rid: str, data: bytes, ask, say) -> str | None:
     if why:
         say(f"✗ {why}: nothing signed.")
         return None
-    answer = _ask(ask, f"Sign the approval of {rid} for “{shown(typed)}”? [y/N] ").strip().lower()
+    # IR1cm (#1611): a second channel — the card the watch sends to Discord, never the console's request.
+    say("identity compares the 8 characters you type with the principal the watch proposed: read them on the "
+        "Discord card, never here — another principal, and nothing runs.")
+    prefix = _ask(ask, "Type the first 8 characters of the principal's object id, as the Discord card shows them: "
+                  ).rstrip("\r\n")     # as typed, like the name: a blank refuses it
+    why = op.prefix_refusal(prefix)
+    if why:
+        say(f"✗ {why}: nothing signed.")
+        return None
+    prefix = prefix.lower()
+    answer = _ask(ask, f"Sign the approval of {rid} for “{shown(typed)}”, object id {prefix}-…? [y/N] "
+                  ).strip().lower()
     if answer not in YES:
         say("Nothing signed.")
         return None
-    return typed
+    return typed, prefix
 
 
 def key(env: dict, *, cwd=None, here=None, say=print, ask_secret=read_secret, tty: bool | None = None,
@@ -510,10 +535,11 @@ def _act(rid: str, args, steps: Steps, *, ask, say, ask_secret, directory, home,
     except RuntimeError as e:
         say(f"✗ {bs.scrub(str(e))}: nothing signed.")
         return 1
-    say("→ 2/3 Shown, and the target's name typed")
-    typed = confirm(rid, data, ask, say)
-    if typed is None:
+    say("→ 2/3 Shown, the target's name and the 8 characters of the Discord card typed")
+    confirmed = confirm(rid, data, ask, say)
+    if confirmed is None:
         return 1
+    typed, prefix = confirmed
     secret = ask_secret("Passphrase of the operator's key: ")
     if secret is None:
         say(f"✗ {NO_HIDDEN}. Nothing signed.")
@@ -525,7 +551,7 @@ def _act(rid: str, args, steps: Steps, *, ask, say, ask_secret, directory, home,
         return 1
     now = datetime.now(timezone.utc)
     try:
-        approval = op.sign(signer, request_id=rid, request_bytes=data, typed=typed, now=now)
+        approval = op.sign(signer, request_id=rid, request_bytes=data, typed=typed, target_prefix=prefix, now=now)
     except ValueError as e:
         say(f"✗ {e}: nothing signed.")
         return 1
