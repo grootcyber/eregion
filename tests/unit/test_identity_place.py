@@ -305,8 +305,10 @@ exit $rc
 """
 
 CID = "0123456789ab"
-# docker: each call logged; identity's container state kept in a file (absent, created, running, stopped,
-# exited), and the watch's in another; `inspect` reads fake/inspect.json, its state the one kept (IR1ck).
+# docker: each call logged; identity's container state kept in a file (absent, created, running, exited),
+# and the watch's in another; `inspect` reads fake/inspect.json, its state the one kept (IR1ck). As Compose
+# does, `up --no-start` keeps a container that exists (unchanged: neither recreated nor reset to created), and
+# `stop` leaves it exited, as Docker does; `logs` prints its last lines.
 _FAKE_DOCKER = r"""#!/bin/sh
 printf 'docker %s\n' "$*" >> "$FAKE_LOG"
 st="$FAKE_DIR/state"
@@ -318,21 +320,22 @@ case "$1" in
            if [ "$2" = -f ]; then cat "$st"; else sed "s/__STATE__/$(cat "$st")/" "$FAKE_DIR/inspect.json"; fi; exit 0;;
   start) [ "$2" = "$FAKE_CID" ] || exit 1
          if [ -n "$FAKE_DIES" ]; then echo exited > "$st"; else echo running > "$st"; fi; exit 0;;
+  logs) echo "fake identity: its entry guard refused"; exit 0;;
   compose) ;;
   *) exit 0;;
 esac
 for a; do case "$a" in stop|ps|config|up|rm|exec) verb=$a; break;; esac; done
 case "$verb" in
   stop) [ -z "$FAKE_STOP_FAIL" ] || exit 1
-        [ -n "$FAKE_STOP_NOOP" ] || { [ "$(cat "$st")" != running ] || echo stopped > "$st"; }; exit 0;;
+        [ -n "$FAKE_STOP_NOOP" ] || { [ "$(cat "$st")" != running ] || echo exited > "$st"; }; exit 0;;
   ps) case "$*" in
         *"--status running"*) [ -z "$FAKE_PS_FAIL" ] || exit 125; [ "$(cat "$st")" != running ] || echo "$FAKE_CID";;
         *) [ "$(cat "$st")" = absent ] || echo "$FAKE_CID";;
       esac; exit 0;;
   config) cat "$FAKE_DIR/config.json"; exit 0;;
   up) case "$*" in *" watch") echo up > "$FAKE_DIR/watch"; exit 0;; esac
-      [ -z "$FAKE_UP_FAIL" ] || exit 1; echo created > "$st"; exit 0;;
-  rm) echo absent > "$st"; exit 0;;
+      [ -z "$FAKE_UP_FAIL" ] || exit 1; [ "$(cat "$st")" != absent ] || echo created > "$st"; exit 0;;
+  rm) [ -z "$FAKE_RM_FAIL" ] || exit 1; echo absent > "$st"; exit 0;;
   exec) exit "${FAKE_WATCH_ENV:-0}";;
 esac
 exit 0
@@ -616,7 +619,7 @@ def test_start_refuses_without_its_key_and_leaves_identity_stopped(tmp_path):
     w = _world(tmp_path)
     code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
     assert code != 0 and "make imladris-identity-certs first" in out, out
-    assert w.state() == "stopped"
+    assert w.state() == "exited"
     assert not [c for c in w.docker() if c.startswith("docker run")]
 
 
@@ -644,9 +647,9 @@ def test_start_refuses_an_image_without_the_executor(tmp_path):
 
 @needs_host_tools
 def test_start_stops_probes_then_starts_that_very_container(tmp_path):
-    """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its
-    container created unstarted then read by its id (IR1ck), the network's subnet, the probe, then that
-    container started by its id, and seen running."""
+    """The order: identity stopped and seen stopped, the mounts as Compose resolves them, the image, its old
+    container removed, a new one created unstarted then read by its id (IR1ck), the network's subnet, the
+    probe, then that container started by its id, and seen running."""
     w = _world(tmp_path)
     w.certs()
     code, out = w.run("imladris-identity-start", FAKE_INITIAL="running")
@@ -658,6 +661,7 @@ def test_start_stops_probes_then_starts_that_very_container(tmp_path):
         "docker compose --profile identity ps -q --status running identity",
         "docker compose --profile identity config --format json identity",
         w.docker()[3],
+        "docker compose --profile identity rm -f -s identity",
         "docker compose --profile identity up --no-start --no-deps identity",
         "docker compose --profile identity ps -a -q identity",
         f"docker inspect {CID}",

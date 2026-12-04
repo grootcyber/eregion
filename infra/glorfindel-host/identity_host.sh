@@ -20,16 +20,17 @@
 #                         no sight of it); the two key directories apart; the mounts as Compose resolves
 #                         them (EREGION_RUNS included), under ~ with no link at any level, made as the
 #                         operator; its key a regular file of this user, 0600; the image holding the
-#                         executor; its container created unstarted, then read by its id (created, on
-#                         eregion-notoken alone, never restarted by Docker, its three mounts); the network's
-#                         subnet read; the VM's token point probed from a throwaway container on that network
-#                         (glorfindel/token_point.py: silent, or nothing starts — the host's DOCKER-USER rule
-#                         is IR1cj's, #1502); then that very container started by its id, and seen running
-#                         once its entry guard has probed. Any refusal leaves identity stopped.
+#                         executor; its old container removed, a new one created unstarted, then read by its
+#                         id (created, on eregion-notoken alone, never restarted by Docker, its three mounts);
+#                         the network's subnet read; the VM's token point probed from a throwaway container on
+#                         that network (glorfindel/token_point.py: silent, or nothing starts — the host's
+#                         DOCKER-USER rule is IR1cj's, #1502); then that very container started by its id, and
+#                         seen running once its entry guard has probed — or its last 50 lines shown, then
+#                         removed. Any refusal leaves identity stopped.
 #   watch                 the watch recreated with its new environment (gesture 5): the two key directories
-#                         apart, the watch's mounts as Compose resolves them (its reader's directory
-#                         ~/.eregion/dir-reader, read-only; none showing ~/.eregion/identity, through a link or
-#                         not); then `docker compose up -d --no-deps watch`, and its reader's variables read.
+#                         apart, the watch's mounts as Compose resolves them (bind or tmpfs only; its reader's
+#                         directory ~/.eregion/dir-reader, read-only; none showing ~/.eregion/identity,
+#                         through a link or not); then `docker compose up -d --no-deps watch`, and its reader's variables read.
 #
 # What it prints on its standard output is read by the workstation: for `certs`, one section per key, a
 # marker line `-----EREGION <name>-----` and that certificate, nothing else. Its messages go to stderr.
@@ -310,7 +311,11 @@ start() {
     -c 'import importlib.util as u, sys; sys.exit(u.find_spec("glorfindel.identity_executor") is None or u.find_spec("glorfindel.token_point") is None)' \
     || die "the image running on Imladris holds no identity executor (IR1cf, in a release after it): nothing started."
   # Its container (and its network) created, not started; then that container, read by its id, as Docker
-  # made it (IR1ck): the network probed below is the one it runs on.
+  # made it (IR1ck): the network probed below is the one it runs on. The old one removed first: Compose keeps
+  # an unchanged container as it is (exited, after a stop or a restart of Imladris) — the one judged is
+  # always new, made of the configuration read above, and created.
+  docker compose --profile identity rm -f -s identity >/dev/null \
+    || die "identity's old container could not be removed: nothing started — see docker compose ps."
   docker compose --profile identity up --no-start --no-deps identity \
     || drop "Compose could not create identity's container"
   local cid seen
@@ -329,11 +334,15 @@ start() {
   [ "$rc" != 3 ] || drop "the VM's token point (169.254.169.254) answers from the network $NETWORK: the host's DOCKER-USER rule is not laid (IR1cj, #1502). identity would reach the watch's identity in the real tenant"
   [ "$rc" = 0 ] || drop "the probe of the token point from $NETWORK gave no verdict of silence (exit $rc)"
   # That very container, started by its id: its own guard probes again at its entry (glorfindel/token_point.py);
-  # seen running once that guard has spoken (IR1ck) — a ✓ never said of a container that exited.
+  # seen running once that guard has spoken (IR1ck) — a ✓ never said of a container that exited. Exited: its
+  # last lines shown before it is removed (they go with it), nothing else copied.
   docker start "$cid" >/dev/null || drop "Docker could not start identity's container"
   sleep "$SETTLE"
-  [ "$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null)" = running ] \
-    || drop "identity started, then stopped (its entry guard refused, or it failed): docker compose logs identity"
+  if [ "$(docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null)" != running ]; then
+    echo "  identity's last lines (docker logs --tail 50):" >&2
+    docker logs --tail 50 "$cid" >&2 || true
+    drop "identity started, then stopped (its entry guard refused, or it failed: its last lines above), and removed"
+  fi
   echo "  ✓ identity runs on its network without the token point; it reads its contract, then arms or stays passive: docker compose logs identity" >&2
 }
 
@@ -343,8 +352,9 @@ drop() {
   die "$1: nothing started."
 }
 
-# The watch's mounts as Compose resolves them (IR1ck): its reader's directory ~/.eregion/dir-reader, read-only,
-# and no bind mount whose real path is identity's key directory, above it or under it.
+# The watch's mounts as Compose resolves them (IR1ck): bind or tmpfs only (a named volume's device is never
+# read: refused); its reader's directory ~/.eregion/dir-reader, read-only; no bind mount whose real path is
+# identity's key directory, above it or under it.
 watch_apart() {   # <config json>
   python3 - "$1" "$READER_DIR" "$IDENTITY_DIR" <<'PY'
 import json, os, sys
@@ -356,7 +366,11 @@ try:
     svc = json.load(open(cfg, encoding="utf-8"))["services"]["watch"]
 except (OSError, ValueError, KeyError, TypeError):
     no("its configuration does not read")
-binds = [v for v in svc.get("volumes") or [] if v.get("type") == "bind"]
+vols = svc.get("volumes") or []
+for v in vols:
+    if v.get("type") not in ("bind", "tmpfs"):
+        no(f"{v.get('target')} is a {v.get('type')!r} mount, neither bind nor tmpfs: its source is not judged")
+binds = [v for v in vols if v.get("type") == "bind"]
 mine = [v for v in binds if v.get("target") == "/root/.eregion/dir-reader"]
 if len(mine) != 1 or mine[0].get("source") != reader or not mine[0].get("read_only"):
     no("its reader's directory is not ~/.eregion/dir-reader, read-only")

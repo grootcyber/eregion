@@ -140,6 +140,23 @@ def test_a_watch_mount_showing_identitys_key_is_never_recreated(tmp_path, how):
 
 
 @needs_host_tools
+@pytest.mark.parametrize("kind", ["volume", "npipe", None])
+def test_a_watch_mount_neither_bind_nor_tmpfs_is_never_recreated(tmp_path, kind):
+    """M9683: a named volume (an override; its driver's `device` could be ~/.eregion/identity, never read
+    here) — refused, whatever its source; a tmpfs passes."""
+    w = _world(tmp_path)
+    w.certs()
+    mount = {"source": "keys", "target": "/k"} | ({"type": kind} if kind else {})
+    _watch_config(w, lambda v: v.extend([mount, {"type": "tmpfs", "target": "/scratch"}]))
+    code, out = w.run("imladris-identity-watch")
+    assert code != 0 and "/k is a" in out and "neither bind nor tmpfs" in out, out
+    assert not [c for c in w.docker() if " up " in c]
+    _watch_config(w, lambda v: v.remove(mount))
+    code, out = w.run("imladris-identity-watch")
+    assert code == 0 and "✓ the watch recreated" in out, out
+
+
+@needs_host_tools
 def test_a_runs_directory_showing_the_readers_keys_is_refused(tmp_path):
     """EREGION_RUNS elsewhere, its identity a link to ~/.eregion/dir-reader: identity would mount the reader's
     key read-write. Refused before anything is made or started."""
@@ -195,14 +212,49 @@ def test_a_container_other_than_the_one_checked_is_removed_unprobed(tmp_path, ch
 
 @needs_host_tools
 def test_a_container_that_dies_after_its_start_gets_no_tick(tmp_path):
-    """M9631: its entry guard refuses (or it fails) — no ✓, the container removed, the logs named."""
+    """M9631, M9682: its entry guard refuses (or it fails) — no ✓; its last lines shown before the container
+    is removed (they go with it), nothing else of it copied."""
     w = _world(tmp_path)
     w.certs()
     code, out = w.run("imladris-identity-start", FAKE_DIES="1")
-    assert code != 0 and "identity started, then stopped" in out and "docker compose logs identity" in out, out
+    assert code != 0 and "identity started, then stopped" in out and "its last lines above" in out, out
+    assert "fake identity: its entry guard refused" in out, out
     assert "✓ identity" not in out
-    assert w.docker()[-2:] == [f"docker inspect -f {{{{.State.Status}}}} {CID}",
+    assert w.docker()[-3:] == [f"docker inspect -f {{{{.State.Status}}}} {CID}",
+                               f"docker logs --tail 50 {CID}",
                                "docker compose --profile identity rm -f -s identity"]
+    assert w.state() == "absent"
+
+
+@needs_host_tools
+@pytest.mark.parametrize("before", ["started-twice", "after-a-restart"])
+def test_start_again_judges_a_new_container(tmp_path, before):
+    """M9681: Compose keeps an unchanged container as it is — exited after the gesture's own stop, or after a
+    restart of Imladris (restart: "no"). The old one removed first, the one judged is always new and created:
+    the documented gesture, « make imladris-identity-start again », passes the first time."""
+    w = _world(tmp_path)
+    w.certs()
+    if before == "started-twice":
+        code, out = w.run("imladris-identity-start")
+        assert code == 0 and "✓ identity runs" in out, out
+    else:
+        (w.fake / "state").write_text("exited\n")
+    code, out = w.run("imladris-identity-start")
+    assert code == 0 and "✓ identity runs" in out, out
+    last = w.docker()[-8:]
+    assert last[:2] == ["docker compose --profile identity rm -f -s identity",
+                        "docker compose --profile identity up --no-start --no-deps identity"], last
+    assert w.state() == "running"
+
+
+@needs_host_tools
+def test_an_old_container_that_cannot_be_removed_is_never_judged(tmp_path):
+    w = _world(tmp_path)
+    w.certs()
+    (w.fake / "state").write_text("exited\n")
+    code, out = w.run("imladris-identity-start", FAKE_RM_FAIL="1")
+    assert code != 0 and "identity's old container could not be removed" in out, out
+    assert not [c for c in w.docker() if " up " in c or "token_point probe" in c or c.startswith("docker start")]
 
 
 @needs_host_tools
