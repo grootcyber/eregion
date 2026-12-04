@@ -573,7 +573,7 @@ d'installé.
   attrapé par une séquence mémorisée, pas par un tirage.
 - **Sous le budget du plancher**, le plancher est dit, pas tenu : à 60 séquences, un tirage ne dit
   rien d'un plancher mesuré à 500.
-- **Il ne descend jamais.** Il ne monte que par une commande, jamais par un run :
+- **Il ne descend jamais seul.** Il ne monte que par une commande, jamais par un run :
   `python scripts/mutation_check.py --raise-control-floor DIR…`, un répertoire par mesure entière du
   jeu de contrôle (les artefacts `control-*` d'une porte, d'une nuit). Elle refuse une mesure
   incomplète (une tranche manquante ou donnée deux fois, des budgets différents, un mutant mesuré
@@ -582,7 +582,8 @@ d'installé.
   que la PR fait relire. Un mutant du plancher que l'arbre ne définit plus est rouge au total et une
   faute de `mutant_anchors.py` : il se réancre, il ne se retire pas. Le test
   `test_the_tree_s_floor_only_rises` garde la liste relevée par CTL1 : la baisser à la main demande de
-  baisser aussi ce test, dans la même PR.
+  baisser aussi ce test, dans la même PR. C'est arrivé une fois, par une décision écrite : M631 (CTL2,
+  plus bas).
 - **Chaque survivant a sa raison**, écrite et relue à la main (`survivors`), ouverte par sa marque :
   `DRAW` (les tirages l'atteignent par moments, mesuré), `BLIND` (la machine ne joue pas ce qu'il
   faut, ou aucune propriété qu'elle vérifie ne distingue le défaut : la raison dit lequel), `TO
@@ -594,10 +595,25 @@ d'installé.
 
 **Le plancher posé** (02/12), relevé sur les sept mesures disponibles : les nuits du 28/11 au 01/12
 (1 000 séquences) et les trois portes de la 0.7.3 du 02/12 (500 séquences), deux tours chacune —
-**16 sur 32 à 500 séquences et deux tours** : C01, C02, C04, C11, C12, C13, C14, C16, M631, M632,
-M634, M635, M637, M639, M642, M645, attrapés à chaque tour des sept.
+16 sur 32 à 500 séquences et deux tours, attrapés à chaque tour des sept. **15 sur 32 depuis CTL2**
+(#1570, 04/12) : C01, C02, C04, C11, C12, C13, C14, C16, M632, M634, M635, M637, M639, M642, M645 ;
+M631 en est sorti (ci-dessous).
 
-| Survivant | Marque | Sur les sept mesures |
+**M631 sort du plancher (CTL2).** Attrapé à chaque tour des sept mesures qui l'y ont mis, M631 était
+pourtant « au bord du tirage » depuis MC1 (plus bas, « Le jeu de contrôle sur AWS »). Les quatre portes
+de la 0.7.4 (02/12 et 03/12, 500 séquences, deux tours) l'ont attrapé à chaque tour deux fois (graines
+38061839, 447657285), à un tour sur deux une fois (171642307) et à aucun tour une fois : la graine
+115910220, porte du 03/12 à 06:35, rouge sur ce seul point. Rejoué sur le poste à cette graine, il
+survit 0/2 sur l'arbre de la v0.7.3 comme sur celui de la 0.7.4 : le même tirage le manque sur les deux,
+ce n'est pas une régression ; à la graine 144700772, une graine du plancher, il est pris 2/2. La porte
+de la 0.7.5 (03/12) l'attrape à chaque tour (321707618). Un tirage, pas un recul : tant qu'il restait au
+plancher, une porte pouvait rougir par malchance. **Décision de Jonathan (04/12)** : M631 sort du
+plancher et devient un survivant `DRAW`, comme C05 ; `test_the_tree_s_floor_only_rises` baisse dans la
+même PR. Non retenus : une séquence figée qui le tue (le jeu de contrôle n'oriente jamais la génération :
+aucune séquence, aucun test, aucun indice ne le vise), plus de tours à la porte. M630 et M638, au même
+bord, étaient déjà `DRAW` : leurs raisons disent aussi les portes de la 0.7.4 et de la 0.7.5.
+
+| Survivant | Marque | Sur les sept mesures du relevé ; puis les portes, quand elles sont dites |
 |---|---|---|
 | C03 | DRAW | chaque tour 3, un tour sur deux 3, aucun 1 |
 | C05 | DRAW | chaque tour 3, un tour sur deux 1, aucun 3 (au bord du tirage depuis MC1) |
@@ -607,10 +623,11 @@ M634, M635, M637, M639, M642, M645, attrapés à chaque tour des sept.
 | C09 | DRAW | chaque tour 6, un tour sur deux 1 |
 | C10 | BLIND | séquences figées seules 7 : L1 tient « reposé, ou dit », et le mutant dit toujours sans jamais reposer |
 | C15 | DRAW | chaque tour 5, séquences figées seules 2 (les deux portes après INV3) |
-| M630 | DRAW | chaque tour 5, un tour sur deux 2 |
+| M630 | DRAW | chaque tour 5, un tour sur deux 2 ; portes de la 0.7.4 : chaque tour 1, un tour sur deux 2, aucun 1 ; porte de la 0.7.5 : un tour sur deux |
+| M631 | DRAW | chaque tour 7, puis hors du plancher (CTL2) ; portes de la 0.7.4 : chaque tour 2, un tour sur deux 1, aucun 1 (graine 115910220) ; porte de la 0.7.5 : chaque tour |
 | M633 | BLIND | aucun 7 : personne ne change l'ENI entre la lecture et l'écriture (MC1) |
 | M636 | BLIND | aucun 7 : rien de faux n'est dit, aucune propriété n'exige le blocage possible (MC1) |
-| M638 | DRAW | chaque tour 6, un tour sur deux 1 |
+| M638 | DRAW | chaque tour 6, un tour sur deux 1 ; portes de la 0.7.4 : chaque tour 3, un tour sur deux 1 ; porte de la 0.7.5 : un tour sur deux |
 | M640 | BLIND | aucun 7 : aucune autorisation du client glissée devant (MC1) |
 | M641 | BLIND | aucun 7 : aucun groupe ajouté à une ENI en quarantaine (MC1) |
 | M643 | DRAW | chaque tour 4, un tour sur deux 1, aucun 2 (les deux portes après INV3) |
@@ -2195,7 +2212,9 @@ avant la machine AWS (dans le même commit que l'adaptateur) et jamais utilisés
 discipline de C01–C16 (`--control`). Au budget du lundi, **AWS 9 à 10 sur 16, Azure 9 à 11 sur 16,
 selon le tirage** : 10 sur 16 sur la machine finale (M631 un tour sur deux), 9 sur 16 à la relecture
 (M638 survit, M630 un tour sur deux, M631 attrapé) ; Azure 11 puis 10 sur 16 sur la base, 9 sur 16 sur
-la branche à la relecture, code identique. M630, M631 et M638 sont au bord du tirage. Les survivants
+la branche à la relecture, code identique. M630, M631 et M638 sont au bord du tirage (les portes de la
+0.7.4 le mesurent encore : M631, au plancher depuis CTL1, en sort par CTL2, `DRAW` comme les deux
+autres ; « Le plancher du jeu de contrôle »). Les survivants
 constants, ce qu'il manque pour les voir — non ajouté, pour ne pas orienter la génération sur eux :
 
 | Mutant | Défaut | Ce que la machine ne joue pas |
