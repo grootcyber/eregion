@@ -16,17 +16,16 @@ from __future__ import annotations
 
 import ipaddress
 
-from glorfindel.providers.azure.nsg import _prefix_open_to_internet, _rule_covers_port, _rule_name, _side_covers
+from glorfindel.providers.azure.nsg import _rule_covers_port, _rule_name
+from glorfindel.providers.azure.nsg_addresses import (
+    _NOT_INTERNET, _prefix_open_to_internet, _side_covers, _whole_internet,
+)
 from glorfindel.providers.azure.sdk import _enum_text
 
 PREFIX = "glorfindel-probation"
 ADMIN_PORTS = (22, 3389, 5985, 5986)
 NARROW_V4, NARROW_V6 = 24, 64               # Q10: at most a /24, a /64
 PRIORITY_MIN, PRIORITY_MAX = 100, 4096
-# Azure's `Internet` tag leaves these out: an allow from them is the VNet's, never the internet's.
-_NOT_INTERNET = tuple(ipaddress.ip_network(n) for n in (
-    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16",
-    "fc00::/7", "fe80::/10", "::1/128"))
 # Ours that the lift takes off, or that a run of this rule left: never read as the customer's.
 _OURS = ("glorfindel-iso-", f"{PREFIX}-")
 
@@ -71,21 +70,6 @@ def source_kind(rule) -> tuple[str, list]:
             return "wide", []
         narrow.append(net)
     return ("narrow", narrow) if narrow else ("inside", [])
-
-
-def _whole_internet(value: str, ip: str) -> bool:
-    """A deny's source the whole internet falls in, toward `ip`: `*`, `any`, `Internet` — or `0.0.0.0/0`,
-    `::/0` of `ip`'s family. Read strictly, never ISO4's widening (`_prefix_open_to_internet` counts a public
-    tag as open to the internet, which is right for an allow): a deny from `Storage` or `AzureCloud` closes
-    that tag's ranges, never the whole internet (LEV4 r3)."""
-    low = (value or "").strip().lower()
-    if low in ("*", "any", "internet"):
-        return True
-    family = {"0.0.0.0/0": 4, "::/0": 6}.get(low)
-    try:
-        return family is not None and ipaddress.ip_address(ip).version == family
-    except ValueError:
-        return False
 
 
 def _tcp(rule) -> bool:

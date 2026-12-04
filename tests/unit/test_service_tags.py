@@ -18,9 +18,8 @@ import pytest
 
 from glorfindel import readiness
 from glorfindel.actions import AzureConnector
-from glorfindel.providers.azure.nsg import (
-    _deny_applies, _drops_all_of, _prefix_covers, _shadowing_rules, _side_covers,
-)
+from glorfindel.providers.azure.nsg import _deny_applies, _drops_all_of, _shadowing_rules, _side_covers
+from glorfindel.providers.azure.nsg_addresses import _prefix_covers
 
 from .fake_azure import ATTACKER, FakeAzure, open_flows, vm_id
 from .test_invariants import _rule

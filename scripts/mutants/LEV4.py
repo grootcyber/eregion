@@ -14,6 +14,7 @@ test_lift.py and test_invariants_probation.py (LV2, LV4–LV9)."""
 DECISION = "glorfindel/probation_decision.py"
 STATE = "glorfindel/probation.py"
 PORTS = "glorfindel/providers/azure/probation_ports.py"
+ADDR = "glorfindel/providers/azure/nsg_addresses.py"   # ISO4b: `_whole_internet` moved there
 RULE = "glorfindel/providers/azure/probation_rule.py"
 ACTIVITY = "glorfindel/providers/azure/activity.py"
 SWEEP = "glorfindel/providers/azure/sweep.py"
@@ -122,7 +123,7 @@ MUTANTS = [
      '            or [v.strip().lower() for v in _sources(mine)] != ["internet"]\n',
      "            or not any(_prefix_open_to_internet(v) for v in _sources(mine))\n"),
     ("M9596", "a deny from the other family's whole range read as closing: ::/0 before SSH open to all, an "
-     "IPv4 card's port read closed, the rule not needed (LEV4 r3)", PORTS,
+     "IPv4 card's port read closed, the rule not needed (LEV4 r3)", ADDR,
      "        return family is not None and ipaddress.ip_address(ip).version == family\n",
      "        return family is not None\n"),
     ("M9597", "a deny from an application group read as closing the port to the whole internet: the jump host's "

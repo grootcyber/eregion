@@ -5153,10 +5153,10 @@ TESTS["M1761"] = ("tests/unit/test_invariant_regressions.py::test_the_unblock_sw
 # M1920–M1923.
 MUTANTS += [
     ("M1920", "a turned allow behind our deny matched by its exact address only: a range or a tag "
-              "read as nothing, our deny lifted, the new VM opened (I4A, review, A0)", NSG,
+              "read as nothing, our deny lifted, the new VM opened (I4A, review, A0)", "glorfindel/providers/azure/nsg_addresses.py",
      "            if addr in ipaddress.ip_network(v.strip(), strict=False):\n",
      "            if str(addr) == v.strip():\n"),
-    ("M1921", "a tag in a turned allow behind our deny read as not taking the address in (I4A, review, A0)", NSG,
+    ("M1921", "a tag in a turned allow behind our deny read as not taking the address in (I4A, review, A0)", "glorfindel/providers/azure/nsg_addresses.py",
      "            return True                       # a tag, or unreadable: the safe side\n",
      "            continue\n"),
     ("M1922", "the first pair's rule that couldn't be taken off written where nothing reads it: "
@@ -5644,7 +5644,7 @@ MUTANTS += [
      "glorfindel/providers/azure/turned.py",
      '            if t_side == side and governs(h, nsg_key, subnets) and _takes_in(values, h["ip"]):\n',
      '            if t_side != side and governs(h, nsg_key, subnets) and _takes_in(values, h["ip"]):\n'),
-    ("M1732", "a turned rule aimed at `*` (the perimeter's) read as aimed at no one (I5Q)", "glorfindel/providers/azure/nsg.py",
+    ("M1732", "a turned rule aimed at `*` (the perimeter's) read as aimed at no one (I5Q)", "glorfindel/providers/azure/nsg_addresses.py",
      '        if v.strip().lower() in ("*", "any"):\n            return True\n',
      '        if v.strip().lower() in ("*", "any"):\n            continue\n'),
     ("M1733", "a turned rule on the subnet's NSG not counted: only the NIC's own NSG read (I5Q)", "glorfindel/providers/azure/turned.py",
