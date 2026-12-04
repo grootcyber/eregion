@@ -300,8 +300,10 @@ sequenceDiagram
 (PROBATION), la décision du code quand l'appel est refusé (BUDGET), l'approbation en un clic, dans la
 console comme au rejeu d'une décision approuvée (APPROVAL), et les gardes d'un geste humain que la watch
 rejoue (GESTURE). Un chemin saute les gardes qui ne sont pas les siennes. Une donnée qu'un garde lit et
-qui manque (le signal, la décision, l'état de l'enquête, le mode) retient la décision (`missing_input`)
-ou refuse le geste, et ce garde n'est pas appelé : jamais un passage. Le schéma ci-dessous suit l'ordre
+qui manque (le signal, l'état de l'enquête, le mode) retient la décision (`missing_input`, une carte
+`cycle_failed`, jamais un clic ; en probation, une VM marquée `assets.probation_card` garde sa carte
+`probation_signal`) ou refuse le geste, et ce garde n'est pas appelé : jamais un passage. Une décision qui
+n'est pas un objet fait lever le chemin avant tout garde (une carte `cycle_failed`). Le schéma ci-dessous suit l'ordre
 du code ; un test le tient (`tests/unit/test_guards.py`), comme il tient l'ordre de chaque chemin. Rien
 de la table n'entre dans le message au modèle.
 
