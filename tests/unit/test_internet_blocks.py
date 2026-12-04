@@ -24,6 +24,19 @@ from .fake_azure import FakeAzure, key, vm_id
 A, B, C = "192.0.2.10", "192.0.2.20", "192.0.2.30"           # addresses of the Internet (RFC 5737)
 WEEK = timedelta(seconds=internet_seen.EXPIRY_S)
 WEB = vm_id("rg-app", "web")
+LONG_AGO = datetime(2020, 1, 1, tzinfo=timezone.utc)
+
+
+def _store(since: datetime = LONG_AGO, seen: dict | None = None) -> None:
+    """The store of detections as written: its floor `since`, its addresses."""
+    internet_seen.SEEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+    internet_seen.SEEN_FILE.write_text(json.dumps({"since": since.isoformat(), "seen": seen or {}}))
+
+
+@pytest.fixture(autouse=True)
+def store(isolated_glorfindel_home):
+    """A store that notes since long ago: an address absent from it was not seen since then."""
+    _store()
 
 
 @pytest.fixture
@@ -63,8 +76,12 @@ def _blocked_at(ip: str) -> datetime:
 
 
 def _set_blocked_at(ip: str, at: datetime) -> None:
+    _set_blocked_at_text(ip, at.isoformat())
+
+
+def _set_blocked_at_text(ip: str, text: str) -> None:
     from glorfindel.actions import _update_block_entry
-    _update_block_entry(WEB, ip, blocked_at=at.isoformat())
+    _update_block_entry(WEB, ip, blocked_at=text)
 
 
 def _detection(ip: str, at: datetime | None, column: str = "SourceIP") -> dict:
@@ -161,6 +178,7 @@ def test_a_detection_noted_after_the_judgement_keeps_the_block(azure):
 
 
 def test_a_block_written_anew_since_is_never_lifted_on_the_old_judgement(azure):
+    """M9768."""
     from glorfindel.actions import _clear_block_state
     f, c, nsg = azure
     c.block_suspicious_ip(A, WEB)
@@ -173,18 +191,117 @@ def test_a_block_written_anew_since_is_never_lifted_on_the_old_judgement(azure):
     assert r["outcome"] == "renewed" and _entry(A)
 
 
+def test_a_block_marked_of_the_exposed_zone_since_the_judgement_is_never_lifted(azure):
+    """M9767: judged of the Internet, then written with the exposed zone's mark before the VM's lock (its
+    `blocked_at` unchanged): under the lock, kept — the exposed zone keeps its own 24 h."""
+    from glorfindel.actions import _update_block_entry
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    [entry] = internet_blocks.recorded()
+    _update_block_entry(WEB, A, exposed={"zone": "203.0.113.0/26"})
+    r = internet_blocks._lift(c, entry, "due", "cap", _blocked_at(A) + 2 * WEEK)
+    assert (r["outcome"], r["detail"]) == ("renewed", "of the exposed zone since") and "exposed" in _entry(A)
+
+
 def test_the_store_notes_the_detection_s_own_moment_never_later_than_now():
     now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
     internet_seen.note(_detection(A, now - timedelta(days=2)), now=now)
     internet_seen.note(_detection(A, now - timedelta(days=3)), now=now)              # an older one: kept the later
     internet_seen.note(_detection(B, now + timedelta(days=30)), now=now)             # in the future: now
     internet_seen.note({"event": "detection", "timestamp": "never", "context": {"suspicious_ip": C}}, now=now)
-    table = internet_seen.table()
-    assert table == {A: (now - timedelta(days=2)).isoformat(), B: now.isoformat(), C: now.isoformat()}
+    table = internet_seen.table(now)
+    assert table["seen"] == {A: (now - timedelta(days=2)).isoformat(), B: now.isoformat(), C: now.isoformat()}
+    assert table["since"] == LONG_AGO.isoformat()
     assert internet_seen.note({"event": "recovery_complete", "context": {"suspicious_ip": A}}) == []
     later = now + WEEK + timedelta(days=1)
     internet_seen.note(_detection(C, later), now=later)
-    assert set(internet_seen.table()) == {C}                                  # A, B past the week: forgotten
+    table = internet_seen.table(later)
+    assert set(table["seen"]) == {C} and table["since"] == LONG_AGO.isoformat()    # forgotten: the floor kept
+
+
+def test_a_detection_dated_in_the_future_is_noted_now_and_its_block_expires_7_days_after(azure):
+    """M9770: a clock ahead never keeps a block past 7 days from its note; a value ahead written by
+    another hand reads as now at each pass (kept: the safe way)."""
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    at = _blocked_at(A) + timedelta(days=1)
+    internet_seen.note(_detection(A, at + timedelta(days=30)), now=at)
+    assert internet_seen.table(at)["seen"] == {A: at.isoformat()}
+    assert internet_blocks.expiry_pass(c, at + WEEK - timedelta(minutes=1)) == []
+    [r] = internet_blocks.expiry_pass(c, at + WEEK + timedelta(minutes=1))
+    assert r["outcome"] == "lifted"
+    c.block_suspicious_ip(B, WEB)
+    _store(seen={B: "2999-01-01T00:00:00+00:00"})
+    assert internet_blocks.expiry_pass(c, _blocked_at(B) + 52 * WEEK) == [] and _entry(B)
+
+
+# ── The floor: an address absent from the store, not seen since it notes ─────────────────────
+
+def test_a_first_deployment_lifts_nothing_at_its_first_pass_then_7_days_after_it(azure):
+    """M9764: the blocks placed before the store (bree's 51, 19 days old) fall 7 days after the first pass,
+    never at it — an absence from a store that noted nothing is no "never seen"."""
+    f, c, nsg = azure
+    internet_seen.SEEN_FILE.unlink()
+    c.block_suspicious_ip(A, WEB)
+    first = _blocked_at(A) + timedelta(days=19)
+    assert internet_blocks.expiry_pass(c, first) == [] and _entry(A)
+    assert internet_seen.table(first + 2 * WEEK)["since"] == first.isoformat()       # written at the first pass
+    assert internet_blocks.expiry_pass(c, first + WEEK - timedelta(minutes=1)) == []
+    [r] = internet_blocks.expiry_pass(c, first + WEEK + timedelta(minutes=1))
+    assert r["outcome"] == "lifted" and _entry(A) == {}
+
+
+def test_a_first_note_writes_the_floor_at_its_moment():
+    internet_seen.SEEN_FILE.unlink()
+    now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    internet_seen.note(_detection(A, now - timedelta(hours=1)), now=now)
+    assert internet_seen.table(now + WEEK) == {"since": now.isoformat(), "seen": {A: (now - timedelta(hours=1)).isoformat()}}
+
+
+def test_a_store_deleted_starts_its_floor_again(azure):
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    seen = _blocked_at(A) + timedelta(days=3)
+    internet_seen.note(_detection(A, seen), now=seen)
+    internet_seen.SEEN_FILE.unlink()
+    late = _blocked_at(A) + WEEK + timedelta(minutes=1)
+    assert internet_blocks.expiry_pass(c, late) == [] and _entry(A)                  # its floor now: kept
+    [r] = internet_blocks.expiry_pass(c, late + WEEK)
+    assert r["outcome"] == "lifted"
+
+
+def test_a_store_of_the_former_shape_reads_its_floor_as_now(azure):
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    internet_seen.SEEN_FILE.write_text(json.dumps({B: _blocked_at(A).isoformat()}))
+    late = _blocked_at(A) + 2 * WEEK
+    assert internet_blocks.expiry_pass(c, late) == [] and _entry(A)
+    assert internet_seen.table(late) == {"since": late.isoformat(), "seen": {B: _blocked_at(A).isoformat()}}
+
+
+def test_an_eviction_raises_the_floor_to_what_it_forgets(azure, monkeypatch):
+    """M9771: an address evicted for room (`MAX_ADDRESSES`) is not seen since its moment at the latest:
+    its block kept 7 days after it."""
+    f, c, nsg = azure
+    monkeypatch.setattr(internet_seen, "MAX_ADDRESSES", 1)
+    c.block_suspicious_ip(A, WEB)
+    seen = _blocked_at(A) + timedelta(days=3)
+    internet_seen.note(_detection(A, seen), now=seen)
+    internet_seen.note(_detection(B, seen + timedelta(hours=1)), now=seen + timedelta(hours=1))
+    table = internet_seen.table(seen)
+    assert set(table["seen"]) == {B} and table["since"] == seen.isoformat()
+    assert internet_blocks.expiry_pass(c, _blocked_at(A) + WEEK + timedelta(minutes=1)) == [] and _entry(A)
+    [r] = internet_blocks.expiry_pass(c, seen + WEEK + timedelta(minutes=1))
+    assert r["outcome"] == "lifted"
+
+
+@pytest.mark.parametrize("since", ["yesterday", None])
+def test_a_floor_that_can_t_be_read_is_a_store_that_can_t_be_read(since):
+    internet_seen.SEEN_FILE.write_text(json.dumps({"since": since, "seen": {}}))
+    with pytest.raises(internet_seen.Unreadable):
+        internet_seen.table()
+    assert internet_seen.note(_detection(A, None)) == []
+    assert json.loads(internet_seen.SEEN_FILE.read_text())["since"] == since           # never written over
 
 
 def test_a_store_that_can_t_be_read_lifts_nothing_by_expiry_and_is_never_written_over(azure):
@@ -200,11 +317,23 @@ def test_a_store_that_can_t_be_read_lifts_nothing_by_expiry_and_is_never_written
 
 
 def test_an_address_whose_moment_can_t_be_read_is_never_lifted_by_expiry(azure):
+    """M9769."""
     f, c, nsg = azure
     c.block_suspicious_ip(A, WEB)
-    internet_seen.SEEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-    internet_seen.SEEN_FILE.write_text(json.dumps({A: "yesterday"}))
+    _store(seen={A: "yesterday"})
     assert internet_blocks.expiry_pass(c, _blocked_at(A) + 2 * WEEK) == [] and _entry(A)
+
+
+def test_a_block_whose_own_moment_can_t_be_read_is_never_lifted_by_expiry_whatever_the_store(azure):
+    """M9765: `blocked_at` unreadable, a detection noted 8 days ago — held, never lifted on the note alone."""
+    f, c, nsg = azure
+    c.block_suspicious_ip(A, WEB)
+    now = datetime.now(timezone.utc)
+    _set_blocked_at_text(A, "garbage")
+    _store(seen={A: (now - timedelta(days=8)).isoformat()})
+    [entry] = internet_blocks.recorded()
+    assert internet_blocks.last_detection(entry, internet_seen.table(now), now) == (None, "its moment unreadable")
+    assert internet_blocks.expiry_pass(c, now) == [] and _entry(A)
 
 
 # ── The cap: 200 per NSG ─────────────────────────────────────────────────────────────────────
@@ -238,12 +367,42 @@ def test_the_cap_counts_a_shared_pair_once_and_the_blocks_already_expired():
     shared = [entry(A, "v1", "rg/sub", "glorfindel-block-perimeter", now), entry(A, "v2", "rg/sub", "glorfindel-block-perimeter", now)]
     own = [entry(B, "v1", "rg/sub", "glorfindel-block-v1", now - timedelta(days=1))]
     with patch.object(internet_blocks, "CAP_PER_NSG", 2):
-        assert internet_blocks.over_cap(shared + own, shared + own, set(), {}, now) == []
+        assert internet_blocks.over_cap(shared + own, shared + own, set(), None, now) == ([], [])
         expired = {id(own[0])}
-        assert internet_blocks.over_cap(shared + own, shared, expired, {}, now) == []
+        assert internet_blocks.over_cap(shared + own, shared, expired, None, now) == ([], [])
     with patch.object(internet_blocks, "CAP_PER_NSG", 1):
-        [(victim, why)] = internet_blocks.over_cap(shared + own, shared + own, set(), {}, now)
+        [(victim, why)], _ = internet_blocks.over_cap(shared + own, shared + own, set(), None, now)
         assert victim is own[0] and "(2 placed)" in why
+
+
+def test_the_cap_counts_the_exposed_zone_s_blocks_and_lifts_only_the_internet_s(azure, cfg_file, monkeypatch, caplog):
+    """M9766: an NSG capped at 2 holds a block of the exposed zone and two of the Internet — counted 3, the
+    oldest of the Internet lifted, never the exposed zone's; an NSG past the cap with none of the
+    Internet's left said once until it changes."""
+    from glorfindel.actions import _update_block_entry
+    f, c, nsg = azure
+    monkeypatch.setattr(internet_blocks, "CAP_PER_NSG", 2)
+    for ip in (A, B, C):
+        c.block_suspicious_ip(ip, WEB)
+    now = datetime.now(timezone.utc)
+    _update_block_entry(WEB, A, exposed={"zone": "203.0.113.0/26"}, blocked_at=(now - timedelta(days=5)).isoformat())
+    _set_blocked_at(B, now - timedelta(days=2))
+    _set_blocked_at(C, now - timedelta(days=1))
+    [r] = internet_blocks.expiry_pass(c, now)
+    assert (r["ip"], r["kind"], r["outcome"]) == (B, "cap", "lifted") and "(3 placed)" in r["why"]
+    assert _entry(A) and _entry(C)
+    monkeypatch.setattr(internet_blocks, "CAP_PER_NSG", 0)
+    cfg_file.write_text(f"never_block: [{C}/32]\n")               # C no longer of the Internet: nothing to lift
+    with caplog.at_level("WARNING", logger="glorfindel.internet_blocks"):
+        for _ in range(3):
+            assert internet_blocks.expiry_pass(c, now) == []
+        cfg_file.write_text("")
+        [r] = internet_blocks.expiry_pass(c, now)              # C lifted, A the exposed zone's: kept
+        internet_blocks.expiry_pass(c, now)
+    stuck = [m for m in caplog.messages if "none of the Internet's left to lift" in m]
+    assert stuck == [f"NSG over the cap of 0 blocks, none of the Internet's left to lift: rg-app/nsg-web ({n})"
+                     for n in (2, 1)]                          # once, until it changes
+    assert r["ip"] == C and _entry(A) and _entry(C) == {}
 
 
 def test_a_lift_that_fails_is_kept_said_once_and_tried_again(azure):

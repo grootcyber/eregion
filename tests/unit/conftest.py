@@ -781,6 +781,7 @@ def isolated_glorfindel_home(tmp_path, monkeypatch):
     import glorfindel.internet_seen as internet_seen
     monkeypatch.setattr(internet_seen, "SEEN_FILE", home / "internet_seen.json")
     monkeypatch.setattr(internet_blocks, "TRACE_FILE", home / "internet_lifts.jsonl")
+    monkeypatch.setattr(internet_blocks, "_stuck_said", "")
     import glorfindel.probation as probation
     monkeypatch.setattr(probation, "PROBATION_DIR", home / "probation")
     import glorfindel.human_lift as human_lift
