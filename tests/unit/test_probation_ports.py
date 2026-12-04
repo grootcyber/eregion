@@ -418,3 +418,48 @@ def test_a_dry_run_or_a_suspended_probation_is_not_read():
     c.dry_run = False
     probation.suspend(vm, "reisolated")
     assert _pass(c, autonomy) == [] and _ours(f) == {}
+
+
+def _nsg(f, rg, name) -> dict:
+    from .fake_azure import nsg_id
+    return f.nsgs[key(nsg_id(rg, name))]
+
+
+def _add(f, rg, nsg, rule):
+    from .fake_azure import FakeAzure, _rule_record
+    FakeAzure._put_rule(_nsg(f, rg, nsg), _rule_record(rule))
+
+
+@pytest.mark.parametrize("rg, nsg, rule", [
+    ("rg-app", "nsg-web", _allow("rdp-early", 150, "Internet", 3389)),            # a wide allow now before it
+    ("rg-app", "nsg-web", _allow("vpn-ssh", 250, "198.51.100.0/24", 22)),         # a narrow one now after it
+    ("rg-net", "nsg-subnet", _allow("vpn-sub", 90, "198.51.100.0/24", 22)),        # admitted on the subnet, its
+])                                                                                # way through the NIC's 300
+def test_a_rule_whose_precedence_moved_is_said_once_never_moved(rg, nsg, rule):
+    """LEV4 r1: the precedence read again at each pass, with the narrow sources the chain admits now."""
+    f, c, vm, autonomy = _placed()
+    assert _pass(c, autonomy) == []
+    ours, writes = _ours(f), len([e for e in f.journal if e["op"] == "rule.write"])
+    _add(f, rg, nsg, rule)
+    assert [r["outcome"] for r in _pass(c, autonomy)] == ["escalated"]
+    assert len(_cards(vm)) == 1 and "no longer in its place" in _cards(vm)[0]["reason"]
+    assert probation.load(vm)["ports_rule"]["displaced_at"]
+    assert _pass(c, autonomy) == [] and len(_cards(vm)) == 1             # said once, never a card a pass
+    assert _ours(f) == ours and len([e for e in f.journal if e["op"] == "rule.write"]) == writes
+
+
+def test_a_rule_back_in_its_place_is_verified_and_its_alert_forgotten():
+    f, c, vm, autonomy = _placed()
+    _add(f, "rg-app", "nsg-web", _allow("rdp-early", 150, "Internet", 3389))
+    _pass(c, autonomy)
+    del _nsg(f, "rg-app", "nsg-web")["rules"]["rdp-early"]
+    assert _pass(c, autonomy) == []
+    rule = probation.load(vm)["ports_rule"]
+    assert "displaced_at" not in rule and rule["verified_at"]
+
+
+def test_a_narrow_source_closed_since_the_placing_never_holds_the_rule_back():
+    """The narrow sources read now: an office closed since the placing is no longer one the rule must pass."""
+    f, c, vm, autonomy = _placed()
+    del _nsg(f, "rg-app", "nsg-web")["rules"]["office-ssh"]
+    assert _pass(c, autonomy) == [] and not _cards(vm)

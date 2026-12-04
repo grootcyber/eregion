@@ -8,10 +8,14 @@ its subnet's; nowhere it can hold without cutting a narrow allow: held (case 7),
 """
 from __future__ import annotations
 
-from glorfindel.providers.azure.probation_ports import ADMIN_PORTS, PREFIX, holds, kept, plan_nic, read_kept
+import logging
+
+from glorfindel.providers.azure.probation_ports import (ADMIN_PORTS, PREFIX, admitted, exposure, holds, kept, plan_nic,
+                                                        read_kept)
 from glorfindel.response.ids import _parse_nsg_resource_id, _parse_vm_resource_id
 from glorfindel.response.policy import _ERR_MAX, _first_line
 
+log = logging.getLogger(__name__)
 PROBATION_PREFIX = f"{PREFIX}-"
 # Our per-NIC deny rules, by their names' prefix: what the orphan sweep reads (§7.3).
 OURS_PREFIXES = ("glorfindel-iso-", "glorfindel-block-", PROBATION_PREFIX)
@@ -174,13 +178,45 @@ class ProbationRuleMixin:
         return {"removed": removed, "failed": failed}
 
     def probation_rule_state(self, resource_id: str, placements) -> str:
-        """'present' (every rule there) | 'absent' (one is gone) | 'unknown' (a read failed)."""
+        """'present' (every rule there, in its place) | 'absent' (one is gone) | 'displaced' (every rule there,
+        but its precedence moved since it was placed: a wide allow now before it, a narrow source of the chain
+        now passed after it, the rule rewritten — LEV4 r1) | 'unknown' (a read failed)."""
         self._ensure_clients()
         states = [self._rules_state(p["nsg_rg"], p["nsg_name"], list(p.get("names") or []))
                   for p in placements or []]
         if "absent" in states:
             return "absent"
-        return "unknown" if "unknown" in states else "present"
+        return "unknown" if "unknown" in states else self._probation_precedence(resource_id, placements)
+
+    def _probation_precedence(self, resource_id: str, placements) -> str:
+        """Each rule read again as `holds` reads it at the placing, with the narrow sources its NIC's chain
+        admits NOW (an office opened since counts; one closed since no longer holds the rule back):
+        'present' | 'displaced' | 'unknown'."""
+        try:
+            rg, vm_name = _parse_vm_resource_id(resource_id)
+            targets = {str(t["nic_id"]).lower(): t for t in self._get_vm_nic_targets(rg, vm_name, allow_no_nsg=True)}
+        except Exception:
+            return "unknown"
+        cache: dict = {}
+        for p in placements or []:
+            t = targets.get(str(p.get("nic_id") or "").lower())
+            if t is None:
+                return "unknown"
+            try:
+                chain = self._probation_chain(t)
+            except Exception:
+                return "unknown"
+            keep = frozenset(str(n).lower() for n in p.get("names") or [])
+            reads = [self._list_rules(cache, nsg_rg, nsg_name) for nsg_rg, nsg_name in chain]
+            mine = self._list_rules(cache, p["nsg_rg"], p["nsg_name"])
+            if mine is None or any(r is None for r in reads):
+                return "unknown"
+            wrong = holds(mine, p["ips"], p["names"][0], p["priority"],
+                          admitted([exposure(r, p["ips"], keep) for r in reads]))
+            if wrong:
+                log.warning("probation rule %s/%s/%s displaced: %s", p["nsg_rg"], p["nsg_name"], p["names"][0], wrong)
+                return "displaced"
+        return "present"
 
 
 def _ports_held(why: str) -> dict:

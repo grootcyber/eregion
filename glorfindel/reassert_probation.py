@@ -3,7 +3,10 @@
 Read like a block: each active probation whose rule is placed, its rule read on its NSGs under the VM's lock.
 There → ``verified_at``. Gone (a `terraform apply`, a hand on the portal) → put back **once** outside
 `human_only` (placed and read back, as before the lift), then an alert only, never a fight; in `human_only`,
-an alert only. Not readable → said, nothing written. A probation pending (its lift running), ending (its rule
+an alert only. There but out of its place (a wide allow added before it, a narrow source the chain admits now
+passed after it: its precedence moved since it was placed) → an alert, once, never placed again: moving it
+would be a fight, and cutting an office is never Glorfindel's (LEV4 r1). Not readable → said, nothing
+written. A probation pending (its lift running), ending (its rule
 being taken off) or suspended (the quarantine covers the VM) is not read. Every pass of the reassertion,
 whatever the isolations' state.
 """
@@ -55,8 +58,18 @@ def _one(connector, autonomy, rid: str, report: list[dict]) -> None:
     seen = connector.probation_rule_state(rid, where)
     now = datetime.now(timezone.utc).isoformat()
     if seen == "present":
-        rule = {k: v for k, v in state["ports_rule"].items() if k != "alerted_at"}
+        rule = {k: v for k, v in state["ports_rule"].items() if k not in ("alerted_at", "displaced_at")}
         probation._write(rid, {**state, "ports_rule": {**rule, "verified_at": now}})
+        return
+    if seen == "displaced":
+        if (state.get("ports_rule") or {}).get("displaced_at"):
+            return                                           # said already: never a card a pass
+        _say(rid, "The probation's ports rule is still on its NSG but no longer in its place: a wide allow now "
+                  "comes before it, or a narrow source of the customer now comes after it (its precedence "
+                  "changed since it was placed). Never moved by Glorfindel: an alert only.", report)
+        fresh = probation.load(rid) or state
+        if fresh.get("status") == "active":
+            probation._write(rid, {**fresh, "ports_rule": {**(fresh.get("ports_rule") or {}), "displaced_at": now}})
         return
     if seen != "absent":
         report.append({"kind": "probation", "vm": _vm(rid), "outcome": "unreadable",

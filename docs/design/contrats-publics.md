@@ -162,7 +162,7 @@ défini que dans l'adaptateur Azure, sauf `recent_changes`, qu'a aussi l'adaptat
 | appel direct | `plan_probation_rule` (LEV4, 04/12 : ajouté avant le gel, la ligne 1.0 de la table réécrite ; défaut : nécessaire et non posable, la levée retenue) | `glorfindel/lift_facts.py:202` (`ports_plan`) | `azure/probation_rule.py:61` |
 | appel direct | `place_probation_rule` (LEV4 ; défaut : retenue, rien d'écrit) | `glorfindel/probation.py:144` (`place_ports`) | `probation_rule.py:105` |
 | appel direct | `remove_probation_rule` (LEV4 ; défaut : rien de retiré, dit) | `probation.py:318` (`end`) | `probation_rule.py:155` |
-| appel direct | `probation_rule_state` (LEV4 ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:55` (`_one`) | `probation_rule.py:176` |
+| appel direct | `probation_rule_state` (LEV4 ; `present`, `absent`, `displaced` — là, mais sa préséance a bougé depuis la pose : une alerte, jamais déplacée — ou `unknown` ; défaut : `unknown`, jamais `present`) | `glorfindel/reassert_probation.py:55` (`_one`) | `probation_rule.py:176` |
 | appel direct | `sweep_vm_rules` | `glorfindel/cli.py:1605`, `:1626` | `azure/sweep.py:36` |
 | appel direct | `remove_orphan_rule` | `glorfindel/orphans.py:188` | `sweep.py:442` |
 | appel direct | `recent_changes` | `glorfindel/reassert.py:99` | `readers.py:203` |
