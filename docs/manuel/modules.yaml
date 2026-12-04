@@ -4452,6 +4452,16 @@ briques:
     issue: 1495
     doc: docs/operations.md
 
+  - id: s-identite-imladris-gestes-verifies
+    composant: socle
+    poste: s-heberger
+    nom: "The identity executor's gestures on Imladris checked to the end: a failed listing never read as identity stopped; the old container removed, the new one Compose created read by its id (its network alone, no restart, its three mounts) before it starts, and removed if it no longer runs after, its last 50 lines shown first; the watch recreated by its own target, refused a mount that shows identity's key or is neither bind nor tmpfs; no key under two names; the public parts' destinations judged before the SSH, the exact bytes judged, a place put back when the other cannot be; --check aligned on the stricter of the container and itself; mutants M9629-M9638 and M9681-M9688 caught"
+    etat: main
+    release: "0.7"
+    lots: [IR1ck]
+    issue: 1507
+    doc: docs/operations.md
+
   - id: s-cd
     composant: socle
     poste: s-heberger
@@ -4948,6 +4958,16 @@ briques:
     version: "0.6.5"
     lots: [INV8]
     issue: 1105
+    doc: docs/design/preuves.md
+
+  - id: s-machine-carte-rendue-nue
+    composant: socle
+    poste: s-prouver
+    nom: "The invariant machine's operator puts back by hand the NSG of a NIC the release just gave back bare, whose original nothing records any more, when our quarantine group changed and holds no NSG of ours, as before the releases; the sequence ISO4b's review found, frozen, and the release following the no-NSG record of the quarantine a NIC carries outside the configured group measured by a mutant (M9667); the product unchanged"
+    etat: main
+    release: "0.7"
+    lots: [INV4]
+    issue: 1594
     doc: docs/design/preuves.md
 
   - id: s-contrats-sdk-annatar
@@ -5738,4 +5758,14 @@ briques:
     version: "0.7.4"
     lots: [SDK1d]
     issue: 1529
+    doc: docs/design/preuves.md
+
+  - id: s-capture-sdk-disque-azure
+    composant: socle
+    poste: s-prouver
+    nom: "The bench's capture replaces a disk Azure names with 32 hex (`<vm>_OsDisk_1_<32 hex>`) whole, before any 32 hex, in its name and its id; a refused ARM id is said by its JSON path and the type of its refused segment, never its value, nor a key that is an id or a name, nor a type it does not know; every kind of leak said before the paths; mutants M9689-M9690, M9694-M9695 caught"
+    etat: main
+    release: "0.7"
+    lots: [SDK1e]
+    issue: 1591
     doc: docs/design/preuves.md

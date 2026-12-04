@@ -51,6 +51,9 @@ other than « 1 », an id that is no GUID (identity's, or the watch's reader's),
 identity's variables empty or the two tenants the same (`identity_problems`) — the variable named, never
 its value. IR1ch (#1503) adds the operator's public key, EREGION_OPERATOR_KEY, the line `make operator-key`
 prints on the workstation: one identity would not read is refused, and with the switch, so is its absence.
+IR1ck (#1507) holds --check as strict as identity's contract, or stricter, switch on or off: a value that is
+only a comment, a `$`, a group identity would not take; with the switch, its subscription equal to
+AZURE_SUBSCRIPTION_ID.
 
 The azurerm canary's appid (CAN2, #605), EREGION_RULE_CANARY_APPID: the bench's copy of
 nsg-change-outside-glorfindel takes it from the watch's environment to set the canary's runs aside.
@@ -221,15 +224,29 @@ READER = "EREGION_DIR_READER_CLIENT_ID"
 # IR1ch (#1503): the operator's public key, pinned at identity — the line `make operator-key` prints on the
 # workstation; without it, identity refuses every heavy verb (eregion_core/identity_operator.py, pinned).
 OPERATOR_KEY = "EREGION_OPERATOR_KEY"
+# IR1ck: the real tenant's subscription, which every Eregion process reads — never the test tenant's.
+REAL_SUBSCRIPTION = "AZURE_SUBSCRIPTION_ID"
 
 
 def identity_problems(env: dict) -> list[str]:
     """IR1ci: what keeps identity, or the watch's reader, from reading their environment, said before the
     push — a switch identity does not read (« 1 » only); an id that is no GUID (the reader's, or one of
     identity's); an operator key identity would not read (IR1ch); with the switch, one of identity's
-    variables empty, the operator's key missing, or the two tenants the same. Empty: nothing to say."""
+    variables empty, the operator's key missing, or the two tenants the same. IR1ck, as strict as identity's
+    contract or stricter, switch on or off: a value that is only a comment (Compose gives « # … » to the
+    container); a `$` (Compose would replace what follows it); a group identity would not take
+    (identity_tenant.group_name: no `.`, no `..`, no path); and, with the switch, the test tenant's
+    subscription equal to AZURE_SUBSCRIPTION_ID — which identity never receives, so its contract cannot
+    compare: said here. Empty: nothing to say."""
     from eregion_core.identity_operator import pinned
-    out = []
+    from eregion_core.identity_tenant import group_name
+    names = (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY)
+    out = [f"{n} holds only a comment, which Compose takes as its value — leave it empty, the comment on its "
+           "own line" for n in names if env.get(n, "").lstrip().startswith("#")]
+    out += [f"{n} holds a “$”: Compose would replace what follows it" for n in names if "$" in env.get(n, "")]
+    if (group := env.get(IDENTITY_GROUP, "")) and not group_name(group):
+        out.append(f"{IDENTITY_GROUP} is no resource group's name identity takes (letters, digits, ._()-, "
+                   "never a path nor ending in “.”)")
     flag = env.get(IDENTITY_FLAG, "")
     if flag not in ("", "1"):
         out.append(f"{IDENTITY_FLAG} is not “1”: identity reads “1” only — anything else leaves it off")
@@ -251,6 +268,10 @@ def identity_problems(env: dict) -> list[str]:
         if tenant and tenant == real:
             out.append(f"{IDENTITY_IDS[0]} and {IDENTITY_IDS[1]} name the same tenant: the test tenant is never the "
                        "real one, identity stays passive")
+        sub, real_sub = (env.get(n, "").lower() for n in (IDENTITY_IDS[2], REAL_SUBSCRIPTION))
+        if sub and sub == real_sub:
+            out.append(f"{IDENTITY_IDS[2]} names the subscription of {REAL_SUBSCRIPTION}: the test tenant's is never "
+                       "the real one's")
     return out
 
 
@@ -551,7 +572,8 @@ def check(dst: str) -> int:
                          + " (docs/operations.md, CFG5).")
     # IR1ci: identity's switch and its variables, as identity receives them.
     lacking = identity_problems({k: compose_value(env.get(k, ""))
-                                 for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY)})
+                                 for k in (IDENTITY_FLAG, *IDENTITY_IDS, IDENTITY_GROUP, READER, OPERATOR_KEY,
+                                           REAL_SUBSCRIPTION)})
     if lacking:
         raise SystemExit(f"{dst}: the identity executor would not read its environment — " + "; ".join(lacking)
                          + " (docs/operations.md, “L'exécuteur d'identité sur Imladris”).")
