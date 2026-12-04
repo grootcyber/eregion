@@ -2677,6 +2677,19 @@
    "doc": "docs/design/levee-probation.md"
   },
   {
+   "id": "g-levee-identite-orodruin",
+   "composant": "glorfindel",
+   "poste": "g-agir",
+   "nom": "Orodruin's identity for the lift, set in one gesture: make orodruin-principal prints its line from Orodruin's state, the host's environment file copies it and refuses a list that is not object ids, make imladris-env-injector writes that one line on a host in place and keeps every other line to the byte; the watch receives it alone and says once at its start when it is empty; mutants M9663-M9666 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "INJ1"
+   ],
+   "issue": 1586,
+   "doc": "docs/operations.md"
+  },
+  {
    "id": "g-levee-probation-code",
    "composant": "glorfindel",
    "poste": "g-agir",
