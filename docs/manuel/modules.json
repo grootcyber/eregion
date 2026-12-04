@@ -7266,6 +7266,19 @@
    "doc": "docs/azure.md"
   },
   {
+   "id": "g-liste-lue-entiere",
+   "composant": "glorfindel",
+   "poste": "g-garder",
+   "nom": "A list read in part is never a fact: each page of a listing admitted once and at most 20 (a cycle or a page past the ceiling, the read unreadable) in Orodruin's contract and Glorfindel's and a restore's rights; the bench's VMs cut by their budget with a page left are unreadable, never the whole bench; the bench's experiments are none only on a listing read whole, the chaos rights never spared on a first page; a page that is no object is a list not read whole; mutants M9557-M9566 caught",
+   "etat": "main",
+   "release": "0.7",
+   "lots": [
+    "PGN2"
+   ],
+   "issue": 1572,
+   "doc": "docs/azure.md"
+  },
+  {
    "id": "s-capture-sdk-remplace",
    "composant": "socle",
    "poste": "s-prouver",

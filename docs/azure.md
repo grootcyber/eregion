@@ -183,6 +183,26 @@ est annulée avant que la fin mal formée de la liste ne fasse échouer l'étape
 les exécutions ne sont pas lues en entier est dite (« check it in the portal »), les suivantes sont
 lues et coupées, puis l'étape échoue.
 
+**Une liste lue en partie n'est jamais un fait (PGN2, #1572).** Lire la fin d'une page ne suffit
+pas : une liste peut revenir sur une page déjà lue, ou ne jamais finir. `PagesRead`
+(`eregion_core/next_link.py`) admet chaque page avant son GET, une seule fois (sa destination
+normalisée comme celle d'`orodruin-kill`, KIL2 : hôte et chemin en minuscules, paramètres triés,
+ceux envoyés à côté compris) et au plus `MAX_PAGES` (20) ; une page déjà lue (un cycle) ou une page
+au-delà lève `NotALink` : la liste n'est pas lue en entier, la lecture est illisible. Le contrat
+d'Orodruin (`_arm_pages`), les droits de Glorfindel (`check_permissions`) et ceux d'un restore
+(`_read_permissions`) l'appliquent. Les VM du banc (`TagEnrollment.vms`) l'appliquent avec leur
+propre budget (`max_pages`) : un budget épuisé alors qu'une page suivante est annoncée rend les VM
+illisibles, jamais un banc complet, et la console garde cette erreur sa minute de cache (« the
+bench's VMs unreadable »), jamais une liste vide. Les expériences du banc (`_has_experiments`) ne
+sont « aucune » qu'une fois leur liste finie comme ARM la finit, ses pages suivantes lues : une
+première page vide suivie d'une autre n'est pas une réponse, et les droits du chaos ne sont dispensés
+que sur une liste lue en entier ; un fournisseur non enregistré ou une collection absente (404),
+répondus à la première page, restent « aucune ». Chaque lecteur lit la fin d'une page avant ses
+valeurs : une page qui n'est pas un objet (`[]`, un texte) lève `NotALink`, plus une
+`AttributeError`. Restent à suivre : PGN2b (`infra/terraform/scripts/entra_bench_unit.py`) et PGN2c
+(les exécutions du moteur Chaos Studio de Gothmog, `entra_last.py`, `scripts/bench_lev2.py`, les
+changements récents de `readers.py`).
+
 ### Les lectures de la porte (LEV2, #690 ; à la levée, LEV3)
 
 À la levée après un restore (LEV3), la règle relit la porte avec les mêmes lectures, depuis 7 jours avant le
