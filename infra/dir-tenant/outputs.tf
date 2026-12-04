@@ -58,6 +58,11 @@ output "dir_tenant_identity_target_object_id" {
   value       = var.identity_enabled ? azuread_application.identity_target[0].object_id : ""
 }
 
+output "dir_tenant_identity_target_principal_object_id" {
+  description = "L'object id du principal de la cible : la vérification de ses propriétaires après l'apply (az ad sp owner list, docs/operations.md). Vide : identity_enabled éteint."
+  value       = var.identity_enabled ? azuread_service_principal.identity_target[0].object_id : ""
+}
+
 output "dir_tenant_watch_reader_client_id" {
   description = "L'app id de l'application du lecteur de la watch : EREGION_DIR_READER_CLIENT_ID dans host.env (IR1ci). Vide : watch_reader_enabled éteint."
   value       = var.watch_reader_enabled ? azuread_application.watch_reader[0].client_id : ""

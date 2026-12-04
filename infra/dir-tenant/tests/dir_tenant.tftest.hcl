@@ -400,7 +400,7 @@ run "the_flags_off_create_nothing" {
     error_message = "the audit group carries an enrollment tag while identity_enabled is off"
   }
   assert {
-    condition     = output.dir_tenant_identity_client_id == "" && output.dir_tenant_identity_object_id == "" && output.dir_tenant_identity_target_object_id == "" && output.dir_tenant_watch_reader_client_id == "" && output.dir_tenant_watch_reader_object_id == ""
+    condition     = output.dir_tenant_identity_client_id == "" && output.dir_tenant_identity_object_id == "" && output.dir_tenant_identity_target_object_id == "" && output.dir_tenant_identity_target_principal_object_id == "" && output.dir_tenant_watch_reader_client_id == "" && output.dir_tenant_watch_reader_object_id == ""
     error_message = "an output of an identity that is not posed is not empty"
   }
   assert {
@@ -473,6 +473,13 @@ run "the_flags_on_grant_exactly_these_rights" {
     }
   }
   override_resource {
+    target          = azuread_service_principal.identity_target
+    override_during = plan
+    values = {
+      object_id = "00000000-0000-0000-0000-0000000000eb"
+    }
+  }
+  override_resource {
     target          = azuread_application.watch_reader
     override_during = plan
     values = {
@@ -537,7 +544,7 @@ run "the_flags_on_grant_exactly_these_rights" {
   }
   # Les sorties.
   assert {
-    condition     = output.dir_tenant_identity_client_id == "00000000-0000-0000-0000-0000000000e4" && output.dir_tenant_identity_object_id == "00000000-0000-0000-0000-0000000000e5" && output.dir_tenant_identity_target_object_id == "00000000-0000-0000-0000-0000000000e6" && output.dir_tenant_watch_reader_client_id == "00000000-0000-0000-0000-0000000000e8" && output.dir_tenant_watch_reader_object_id == "00000000-0000-0000-0000-0000000000e9"
+    condition     = output.dir_tenant_identity_client_id == "00000000-0000-0000-0000-0000000000e4" && output.dir_tenant_identity_object_id == "00000000-0000-0000-0000-0000000000e5" && output.dir_tenant_identity_target_object_id == "00000000-0000-0000-0000-0000000000e6" && output.dir_tenant_identity_target_principal_object_id == "00000000-0000-0000-0000-0000000000eb" && output.dir_tenant_watch_reader_client_id == "00000000-0000-0000-0000-0000000000e8" && output.dir_tenant_watch_reader_object_id == "00000000-0000-0000-0000-0000000000e9"
     error_message = "the outputs of identity and of the reader do not carry their ids"
   }
   assert {
@@ -556,12 +563,14 @@ run "the_flags_on_grant_exactly_these_rights" {
 }
 
 # Le certificat d'identity, comme celui de l'injecteur : absent, deux blocs, ou une fin trop lointaine
-# refusent le plan.
+# refusent le plan. Absent : un chemin explicite qui n'existe pas (tests/fixtures/absent.crt, que
+# test_dir_tenant_identity.py tient absent), jamais le défaut, qu'un poste peut porter.
 run "refuses_identity_without_its_certificate" {
   command = plan
 
   variables {
-    identity_enabled = true
+    identity_enabled          = true
+    identity_certificate_path = "tests/fixtures/absent.crt"
   }
 
   expect_failures = [
@@ -602,7 +611,8 @@ run "refuses_the_reader_without_its_certificate" {
   command = plan
 
   variables {
-    watch_reader_enabled = true
+    watch_reader_enabled          = true
+    watch_reader_certificate_path = "tests/fixtures/absent.crt"
   }
 
   expect_failures = [

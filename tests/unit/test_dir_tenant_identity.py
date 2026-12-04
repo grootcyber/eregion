@@ -16,15 +16,22 @@ mutants (scripts/mutants/IR1cc.py) peut tuer :
   principal) et le compte de la fenêtre B ;
 - l'injecteur (injector.tf) ignore les deux drapeaux ;
 - make refuse, avant tout terraform, une partie publique présente avec une clé ou sans certificat, et
-  passe sa fin lue du certificat.
+  passe sa fin lue du certificat ;
+- les sorties se lisent par `make -s dir-tenant-output NAME=<sortie>` (un nom de sortie, rien d'autre) :
+  aucune doc ni aucun texte imprimé ne fait taper terraform sur le module, hors les tests hors ligne du
+  développeur (`init -backend=false`, `validate`, `test`, `fmt`) ;
+- le tftest prouve le refus d'un certificat absent par un chemin absent explicite, jamais le défaut.
 """
 
+import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from tests.unit.tracked_files import tracked
 from tests.unit.test_dir_tenant_guardrails import (
     _FIXTURE_CERT,
     _FIXTURE_END,
@@ -188,6 +195,8 @@ def test_the_enrollment_halves_say_the_same_bench_and_zone():
     ("dir_tenant_identity_client_id", "identity_enabled", "azuread_application.identity[0].client_id"),
     ("dir_tenant_identity_object_id", "identity_enabled", "azuread_service_principal.identity[0].object_id"),
     ("dir_tenant_identity_target_object_id", "identity_enabled", "azuread_application.identity_target[0].object_id"),
+    ("dir_tenant_identity_target_principal_object_id", "identity_enabled",
+     "azuread_service_principal.identity_target[0].object_id"),
     ("dir_tenant_watch_reader_client_id", "watch_reader_enabled", "azuread_application.watch_reader[0].client_id"),
     ("dir_tenant_watch_reader_object_id", "watch_reader_enabled",
      "azuread_service_principal.watch_reader[0].object_id"),
@@ -279,3 +288,126 @@ def test_the_defaults_are_the_files_make_imladris_identity_certs_writes():
                      _VARIABLES, re.DOTALL)
     assert re.search(r'variable "watch_reader_certificate_path".*?default\s*=\s*"~/eregion-secrets/dir-reader\.crt"',
                      _VARIABLES, re.DOTALL)
+
+
+# ── Le tftest : un certificat absent, par un chemin absent explicite ───────────────────────────
+
+_TFTEST = (_MODULE / "tests" / "dir_tenant.tftest.hcl").read_text(encoding="utf-8")
+_ABSENT = "tests/fixtures/absent.crt"
+
+
+@pytest.mark.parametrize("run,variable", [
+    ("refuses_identity_without_its_certificate", "identity_certificate_path"),
+    ("refuses_the_reader_without_its_certificate", "watch_reader_certificate_path"),
+])
+def test_the_tftest_refuses_an_absent_certificate_by_an_explicit_path(run, variable):
+    # Le défaut (~/eregion-secrets/…) existe sur le poste de l'opérateur : le run y resterait vert sans
+    # prouver le refus. Un chemin du dépôt qui n'existe pas, lui, est absent partout.
+    block = _block(_TFTEST, f'run "{run}"')
+    assert re.search(rf'^\s*{variable}\s*=\s*"{re.escape(_ABSENT)}"$', block, re.MULTILINE), run
+    assert not (_MODULE / _ABSENT).exists()
+
+
+# ── Les sorties, par make : jamais terraform à la main ──────────────────────────────────────────
+
+# terraform sur le module, tapé à la main : `terraform -chdir=infra/dir-tenant <commande>`, ou un `cd` dans
+# le module puis terraform. Seuls passent les tests hors ligne du développeur (faux fournisseurs, aucun
+# état) : init -backend=false, validate, test, fmt.
+_RAW_TF = re.compile(r"terraform[ \t]+-chdir[= ](?:\./)?infra/dir-tenant/?[ \t]+([a-z-]+)([^\n`]*)")
+_CD_TF = re.compile(r"\bcd[ \t]+(?:\./)?infra/dir-tenant\b[^\n]*?\bterraform[ \t]+([a-z-]+)([^\n`]*)")
+_OFFLINE = {"test", "validate", "fmt"}
+
+
+def _raw_terraform(text: str) -> list[str]:
+    found = []
+    for pattern in (_RAW_TF, _CD_TF):
+        for m in pattern.finditer(text):
+            command, rest = m.group(1), m.group(2)
+            if command in _OFFLINE or (command == "init" and "-backend=false" in rest):
+                continue
+            found.append(m.group(0).strip())
+    return found
+
+
+@pytest.mark.parametrize("text", [
+    "terraform -chdir=infra/dir-tenant output -raw dir_tenant_never_target",
+    'az rest --url "x/$(terraform -chdir=infra/dir-tenant output -raw dir_tenant_identity_object_id)/y"',
+    "terraform -chdir infra/dir-tenant output",
+    "terraform -chdir=./infra/dir-tenant/ state list",
+    "terraform -chdir=infra/dir-tenant init -input=false",
+    "(cd infra/dir-tenant && terraform output -raw dir_tenant_never_target)",
+])
+def test_the_rule_sees_raw_terraform(text):
+    assert _raw_terraform(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "terraform -chdir=infra/dir-tenant init -backend=false -lockfile=readonly",
+    "terraform -chdir=infra/dir-tenant test",
+    "DIR_TF := terraform -chdir=infra/dir-tenant\n",
+    "make -s dir-tenant-output NAME=dir_tenant_never_target",
+    "terraform -chdir=infra/orodruin output -raw operator_object_id",
+])
+def test_the_rule_lets_the_offline_tests_and_make_through(text):
+    assert not _raw_terraform(text), text
+
+
+def test_no_doc_nor_printed_text_has_the_operator_type_terraform_on_the_module():
+    # Toute la doc (docs/, README, l'exemple de host.env, la brique du manuel) et tout texte qu'un
+    # programme imprime (host_env.py nomme la source de chaque variable never_target) : make seul.
+    # Hors : les tests et les mutants, qui écrivent la forme refusée pour la refuser ; la CI.
+    offenders = []
+    for rel in tracked(ROOT):
+        if rel.startswith(("tests/", "scripts/mutants/", ".github/")):
+            continue
+        try:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        offenders += [f"{rel}: {hit}" for hit in _raw_terraform(text)]
+    assert offenders == []
+
+
+# make -s dir-tenant-output, contre un faux terraform qui imprime une valeur : la valeur seule sur la
+# sortie (ce que lit un `$(…)`), sans l'environnement de la fenêtre B (une lecture de l'état local).
+_VALUE = "00000000-0000-0000-0000-0000000000e5"
+
+
+def _output(tmp_path: Path, *args: str, **extra: str):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    tf = bin_dir / "terraform"
+    tf.write_text(f'#!/bin/sh\necho "$*" >> "$FAKE_TF_LOG"\nprintf %s {_VALUE}\n')
+    tf.chmod(0o755)
+    log = tmp_path / "tf.log"
+    log.write_text("")
+    env = {k: v for k, v in os.environ.items() if k != "NAME"}
+    env.update({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_TF_LOG": str(log), **extra})
+    res = subprocess.run(["make", "-s", "--no-print-directory", "-C", str(ROOT), "dir-tenant-output", *args],
+                         env=env, capture_output=True, text=True, timeout=60)
+    return res, [c.split() for c in log.read_text().splitlines()]
+
+
+@_make_needed
+def test_dir_tenant_output_prints_the_value_alone(tmp_path):
+    res, calls = _output(tmp_path, "NAME=dir_tenant_identity_object_id")
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == _VALUE and res.stderr == ""
+    assert calls == [["-chdir=infra/dir-tenant", "output", "-raw", "dir_tenant_identity_object_id"]]
+
+
+@_make_needed
+@pytest.mark.parametrize("args", [(), ("NAME=",), ("NAME=Dir_Tenant",), ("NAME=dir_tenant_x;touch x",),
+                                  ("NAME=$(id)",), ("NAME=../state",), ("NAME=a b",), ("NAME=a\nb",),
+                                  ("NAME=-json",)])
+def test_dir_tenant_output_refuses_anything_but_an_output_name(tmp_path, args):
+    res, calls = _output(tmp_path, *args)
+    assert res.returncode != 0 and calls == [], args
+    assert "NAME" in res.stderr and res.stdout == ""
+
+
+@_make_needed
+def test_a_name_from_the_environment_passes_the_same_check(tmp_path):
+    # Un NAME exporté par le shell devient la variable de make : il passe la même porte.
+    res, calls = _output(tmp_path, NAME="x;y")
+    assert res.returncode != 0 and calls == []

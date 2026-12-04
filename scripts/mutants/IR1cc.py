@@ -8,13 +8,15 @@ plan contre de faux fournisseurs), que la machine à mutants ne lance pas : chaq
 un test Python qui lit le HCL ou joue make contre un faux terraform.
 
 Forme chargée par scripts/mutation_check.py : MUTANTS (id, description, fichier, old, new) et
-TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plage M9702–M9707.
+TESTS (ses ids → le test qui l'attrape) ; chemins en chaînes. Plages M9702–M9707, M9741–M9742 (la
+correction de la relecture r1 : les sorties par make dir-tenant-output, jamais terraform à la main).
 """
 VARIABLES = "infra/dir-tenant/variables.tf"
 IDENTITY = "infra/dir-tenant/identity.tf"
 READER = "infra/dir-tenant/watch_reader.tf"
 OUTPUTS = "infra/dir-tenant/outputs.tf"
 MAKEFILE = "Makefile"
+HOST_ENV = "infra/glorfindel-host/host_env.py"
 
 # ── Les tests qui attrapent (TOGETHER : test_dir_tenant_identity.py) ──
 _T = "tests/unit/test_dir_tenant_identity.py"
@@ -24,6 +26,8 @@ _READS = f"{_T}::test_the_reader_only_reads"
 _OWNED = f"{_T}::test_the_target_is_owned_by_identity_alone_and_holds_nothing"
 _NEVER = f"{_T}::test_never_target_names_every_principal_of_the_tenant"
 _KEY = f"{_T}::test_a_public_part_with_a_key_or_no_certificate_refuses"
+_NAME = f"{_T}::test_dir_tenant_output_refuses_anything_but_an_output_name"
+_RAW = f"{_T}::test_no_doc_nor_printed_text_has_the_operator_type_terraform_on_the_module"
 
 MUTANTS = [
     ("M9702", "identity_enabled is on by default — an apply without a word creates the identity "
@@ -52,6 +56,14 @@ MUTANTS = [
      "— terraform reads the key (IR1cc)", MAKEFILE,
      "grep -qs -- '-----BEGIN CERTIFICATE-----' \"$$cert\" && ! grep -qi 'PRIVATE KEY' \"$$cert\"",
      "grep -qs -- '-----BEGIN CERTIFICATE-----' \"$$cert\""),
+    ("M9741", "make dir-tenant-output no longer anchors NAME — a name that only holds an output's letters "
+     "(a `;`, a `$(…)`, a `-json`) reaches terraform (IR1cc, r1)", MAKEFILE,
+     "@printf '%s' \"$$DIR_TENANT_OUTPUT\" | tr '\\n' ' ' | grep -Eqx '[a-z0-9_]+'",
+     "@printf '%s' \"$$DIR_TENANT_OUTPUT\" | tr '\\n' ' ' | grep -Eq '[a-z0-9_]+'"),
+    ("M9742", "host_env.py names a raw terraform as the source of the test tenant's never_target "
+     "variables — the operator types terraform on the module's state (IR1cc, r1)", HOST_ENV,
+     "_DIR_OUT = \"make -s dir-tenant-output NAME=\"",
+     "_DIR_OUT = \"terraform -chdir=infra/dir-tenant output -raw \""),
 ]
 
 TESTS = {
@@ -61,4 +73,6 @@ TESTS = {
     "M9705": _OWNED,
     "M9706": _NEVER,
     "M9707": _KEY,
+    "M9741": _NAME,
+    "M9742": _RAW,
 }

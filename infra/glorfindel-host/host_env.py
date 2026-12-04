@@ -105,8 +105,9 @@ MODEL_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "MISTRAL_API_KEY", "AZURE_A
 # source (a Terraform output, read by the operator into .envrc), and what its absence leaves.
 _ORODRUIN_OUT = "terraform -chdir=infra/orodruin output -raw"
 _HOST_OUT = "terraform -chdir=infra/glorfindel-host output -raw"
-# IR1ci (#1495): the test tenant's module, read in window B (IR1cc writes these outputs).
-_DIR_OUT = "terraform -chdir=infra/dir-tenant output -raw"
+# IR1ci (#1495): the test tenant's module (IR1cc writes these outputs), read by its make target, never
+# by a raw terraform the operator types (IR1cc).
+_DIR_OUT = "make -s dir-tenant-output NAME="
 NEVER_TARGET = {
     "EREGION_OPERATOR_OBJECT_ID": (
         f"{_ORODRUIN_OUT} operator_object_id",
@@ -117,11 +118,11 @@ NEVER_TARGET = {
         "the watch never_target list omits Orodruin and the watches: an identity plan could target them"),
     # IR1cb, IR1ci: the identity executor's application in the tenant it acts in — the test tenant's.
     "EREGION_IDENTITY_EXECUTOR_CLIENT_ID": (
-        f"{_DIR_OUT} dir_tenant_identity_client_id, in window B",
+        f"{_DIR_OUT}dir_tenant_identity_client_id",
         "the watch never_target list omits the identity executor (empty while it is not applied in the test tenant)"),
     # IR1ca (#1491): the test tenant's own list, beside the real tenant's (eregion_core/never_target.py, of_tenant).
     "EREGION_DIR_TENANT_NEVER_TARGET": (
-        f"{_DIR_OUT} dir_tenant_never_target, in window B",
+        f"{_DIR_OUT}dir_tenant_never_target",
         "every identity of the test tenant is refused: each step of a test tenant card's plan is a human's"),
 }
 # Empty as long as the identity executor is not applied in the test tenant: said, never as a warning.

@@ -173,7 +173,7 @@ DOCKER_GLORFINDEL_WATCH = $(WATCH_KEY_DIR) && $(RUNS_DIRS) && $(GLORFINDEL_AZURE
 	imladris-env imladris-report imladris-detection imladris-url imladris-status imladris-pull \
 	imladris-console-rotate imladris-console-rotate-go imladris-console-token-note imladris-console-token-note-go \
 	imladris-model imladris-campaign-report imladris-containment imladris-fault-rate imladris-known imladris-fingerprint celebrimbor-workload \
-	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply \
+	dir-tenant-guard dir-tenant-init dir-tenant-plan dir-tenant-apply dir-tenant-output \
 	orodruin-init orodruin-watch-guard orodruin-watch-principals orodruin-plan orodruin-up orodruin-lock orodruin-push orodruin-push-dev orodruin-check \
 	orodruin-stop orodruin-start orodruin-update orodruin-kill orodruin-down orodruin-ssh orodruin-exercise orodruin-exercise-guard \
 	orodruin-drill-check orodruin-drill-arm orodruin-drill-disarm \
@@ -2528,6 +2528,7 @@ orodruin-dir-cert-rm: orodruin-known
 # dédié ».
 #   make dir-tenant-plan                 # lecture seule (le plan à relire)
 #   make dir-tenant-apply [YES=1]        # YES=1 : sans confirmation, le plan relu avant
+#   make -s dir-tenant-output NAME=<sortie>   # une sortie, sa valeur seule (aussi dans un $(…))
 DIR_TF := terraform -chdir=infra/dir-tenant
 DIR_TENANT_CERT_FILE = $${DIR_CERT:-$$HOME/eregion-secrets/dir-client.crt}
 # Le certificat et sa fin (RFC 3339, UTC), dans le shell de la commande terraform.
@@ -2572,6 +2573,18 @@ dir-tenant-plan: dir-tenant-init
 dir-tenant-apply: dir-tenant-init
 	@$(DIR_TENANT_CERT); \
 	$(DIR_TF) apply -input=false $(DIR_TENANT_VARS)$(if $(YES), -auto-approve)
+
+# IR1cc : une sortie du module, la seule lecture de son état que la doc fait taper (jamais terraform à
+# la main). terraform output lit l'état local : aucun fournisseur, aucun identifiant, aucune écriture.
+# dir-tenant-guard n'y est donc pas (il garde ce qui atteindrait un fournisseur : identifiants de la
+# fenêtre A, session az, certificats) ; la lecture passe en fenêtre B comme en A. NAME, le nom d'une
+# sortie ([a-z0-9_]), passe par l'environnement, jamais développé par make dans le shell : vide ou
+# autre chose, refusé avant terraform. -raw : la valeur seule ; `make -s` dans un $(…).
+dir-tenant-output: export DIR_TENANT_OUTPUT = $(value NAME)
+dir-tenant-output:
+	@printf '%s' "$$DIR_TENANT_OUTPUT" | tr '\n' ' ' | grep -Eqx '[a-z0-9_]+' \
+	   || { echo "✗ NAME: one of infra/dir-tenant's outputs ([a-z0-9_]), e.g. make -s dir-tenant-output NAME=dir_tenant_never_target. terraform is not run." >&2; exit 1; }
+	@$(DIR_TF) output -raw "$$DIR_TENANT_OUTPUT"
 
 # ── Profils d'usage (D1) — docs/profils/ ──────────────────────────────────────
 # Glorfindel est toujours là (docs/design/console.md, §2) : chaque profil démarre sa watch et la
