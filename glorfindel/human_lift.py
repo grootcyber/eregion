@@ -146,17 +146,23 @@ def _vaults(resource_id: str, since: float) -> tuple[list[tuple[str, str]], str]
     return out, ""
 
 
-def _suspended(resource_id: str) -> bool:
+def _suspended(resource_id: str) -> str:
     """LEV4 (§6.5): a VM reisolated during its probation — a lift without restore (the signal judged wrong)
-    resumes the probation, a whole duration, its ports rule read back. Unread: held as suspended."""
+    resumes the probation, a whole duration, its ports rule read back. Unread: held as suspended. What
+    happened, said as it happened (LEV4 r3: a lift only held is never « reisolated »); '' — not suspended."""
     from glorfindel import probation
     try:
         state = probation.load(resource_id)
     except Exception:                    # noqa: BLE001 — the prudent way: into probation
-        return True
+        return "the VM's probation state can't be read: held as suspended"
     if not state:
-        return False
-    return state.get("status") in ("suspended", probation.UNREADABLE) or probation.reisolated(resource_id, state)
+        return ""
+    if state.get("status") == probation.UNREADABLE:
+        return "the VM's probation state can't be read: held as suspended"
+    if state.get("status") == "suspended":
+        return ("the VM was reisolated during its probation" if int(state.get("reisolations") or 0) > 0
+                else f"the VM's probation is suspended ({probation._suspended_why(state)})")
+    return "the VM was reisolated during its probation" if probation.reisolated(resource_id, state) else ""
 
 
 def _unread(why: str, incident: dict, disks: list) -> dict:
@@ -219,8 +225,8 @@ def _plan(connector, resource_id: str, now: float | None = None) -> dict:
             return _unread("a restore job without a name", incident, disks)
         if job and (found is None or (_epoch(job.get("start")) or 0) > (_epoch(found[0].get("start")) or 0)):
             found = (job, obs)
-    if found is None and _suspended(resource_id):
-        return {**_unread("the VM was reisolated during its probation (§6.5)", incident, disks),
+    if found is None and (why := _suspended(resource_id)):
+        return {**_unread(f"{why} (§6.5)", incident, disks),
                 "restore": "none", "warn": False}
     if found is None:
         return {"restore": "none", "probation": False, "verdict": None, "warn": False, "incident": incident,

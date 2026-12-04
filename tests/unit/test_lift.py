@@ -948,6 +948,20 @@ def test_a_lift_without_restore_of_a_vm_reisolated_in_probation_resumes_the_prob
     assert probation.load(vm)["incident"]["started"] == "2026-11-28T07:40:00+00:00"   # the original incident
 
 
+def test_a_lift_without_restore_after_a_held_lift_is_never_said_reisolated():
+    """LEV4 r3: a probation suspended because its lift was held (its rule kept, no reisolation) — the lift
+    without restore resumes it, said as it happened, never « reisolated during its probation »."""
+    from glorfindel.human_lift import plan
+    vm = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Compute/virtualMachines/vm-h"
+    probation.start(vm, verdict={"kind": "probation"}, incident={"isolated_at": "2026-11-28T08:00:00+00:00"})
+    probation._write(vm, {**probation.load(vm), "status": "suspended",
+                          "suspended_why": "the lift was held: the VM stays in quarantine"})
+    _iso_state(vm)
+    lift = plan(_Conn({"job": None}), vm)
+    assert lift["restore"] == "none" and lift["probation"]
+    assert "reisolated" not in lift["said"][0] and "lift was held" in lift["said"][0], lift["said"]
+
+
 def test_the_restore_after_a_reinfection_goes_back_before_the_original_incident():
     """LEV4 (§6.5): `--before` (restore_plan.incident_start) reads the probation's original incident, not
     only the reisolation."""
