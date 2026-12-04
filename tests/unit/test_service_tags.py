@@ -74,6 +74,20 @@ def test_a_tag_never_covers_a_vm_own_private_address(tag):
     assert _prefix_covers("VirtualNetwork", "10.0.0.4") and not _prefix_covers("VirtualNetwork", ATTACKER)
 
 
+@pytest.mark.parametrize("tag", ["AzureLoadBalancer", "AzurePlatformDNS", "AzurePlatformIMDS", "AzurePlatformLKM"])
+def test_a_platform_tag_never_covers_the_attacker(tag):
+    """The platform's tags hold 168.63.129.16 and 169.254.169.254, never an attacker: an allow of the load
+    balancer's probe (Application Gateway, AKS subnets) neither bypasses a block nor is flagged by the readiness
+    check — the noise the review named (ISO4)."""
+    assert not _prefix_covers(tag, ATTACKER)
+    assert not _prefix_covers(tag.upper(), "2001:4860::8888")
+    rules = [_allow("Inbound", tag, 150, "22")]
+    assert not _shadowing_rules(rules, 200, inbound_src=[ATTACKER], inbound_dst=["10.0.0.4"],
+                                outbound_src=["10.0.0.4"], outbound_dst=[ATTACKER], port=22)
+    assert not _shadowing_rules(rules, 200, inbound_src="public", inbound_dst=["10.0.0.4"],
+                                outbound_src=["10.0.0.4"], outbound_dst="public")
+
+
 def test_a_customer_deny_by_tag_never_counts_as_dropping_the_attacker():
     """The prudent side is the allow's: a customer's deny naming a tag on the VM's side proves nothing
     (`_drops_all_of`, I3P) — read strictly as before, never « may cover »."""

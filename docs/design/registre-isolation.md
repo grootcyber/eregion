@@ -214,15 +214,22 @@ un nom `glorfindel-*` seul ; la réaffirmation refusée sur un autre NSG (RSM3) 
   banc). Si une allow seulement sortante est jugée moindre, le constat descend en moyenne pour ce sens.
 - **État.** **Fermé côté prudent par ISO4** (#1533). `_prefix_covers` compte toute étiquette autre que
   `VirtualNetwork` (et `*`, `Internet`, déjà lues) comme pouvant couvrir une adresse publique, jamais une
-  privée : une allow du client par étiquette avant notre refus est un contournement possible, dit au
+  privée ; les étiquettes de la plateforme (`AzureLoadBalancer`, `AzurePlatformDNS`, `AzurePlatformIMDS`,
+  `AzurePlatformLKM` : 168.63.129.16 et 169.254.169.254, jamais un attaquant) n'en couvrent aucune — la sonde
+  du répartiteur des subnets d'Application Gateway ou d'AKS ne fait dire contourné aucun blocage (M9579,
+  M9580). Une allow du client par étiquette avant notre refus est un contournement possible, dit au
   blocage (`bypass`, ou `exposure` si elle ne laisse passer que d'autres ports en entrée), à sa
   vérification (`verified: false`, la règle nommée) et à la préparation (le contrôle « NSG precedence »).
   Seuls les côtés d'une allow lisent ainsi (`_side_covers(…, tags=True)`, depuis `_shadowing_rules`) ; un
   refus du client (`_drops_all_of`) et l'appartenance d'une règle à une carte (`_deny_applies`) restent lus
   strictement. Le faux Azure résout `AzureCloud` en une plage qui tient l'adresse de l'attaquant et
   `Storage` en une autre (`SERVICE_TAGS`), et la machine pose une allow par étiquette sur tous ses NSG
-  (`tag_allow`) : I3 la voit (M9573). Reste : la mesure au banc d'une allow `AzureCloud` devant un blocage
-  (Jonathan), qui ferme l'issue ; le bruit (une allow sortante vers `Storage` ou `AzureMonitor`, courante,
+  (`tag_allow`) : I3 la voit (M9573) ; son oracle accepte « plus bloquée » ou « l'IP les atteint » quand une
+  allow du client par étiquette précède notre refus de périmètre (un fait des règles du faux, A0), le sens
+  « dit tenu, l'attaquant passe » restant strict. Reste : la mesure au banc d'une allow `AzureCloud` devant
+  un blocage (Jonathan), qui ferme l'issue — avec une adresse publique réelle de la plage `AzureCloud`, jamais
+  203.0.113.x ni une autre plage de documentation, que Python lit comme privées (la mesure n'y prouverait
+  rien) ; le bruit (une allow sortante vers `Storage` ou `AzureMonitor`, courante,
   fait dire contourné tout blocage qu'elle précède) dira si la résolution par l'API des étiquettes de
   service, hors du lot, vaut son appel.
 - **Issue proposée** — **ISO4 : une étiquette de service devant un blocage compte comme pouvant couvrir

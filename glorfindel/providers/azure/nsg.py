@@ -9,15 +9,16 @@ import ipaddress
 
 from glorfindel.providers.azure.sdk import _enum_text
 
+_PLATFORM = ("azureloadbalancer", "azureplatform")   # 168.63.129.16, 169.254.169.254: never an attacker (ISO4)
+
 
 def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
     """Does one NSG address prefix (CIDR, IP, '*', service tag) include this IP?
 
-    Approximations, chosen for the IPs Glorfindel reasons about: `VirtualNetwork` covers
-    private addresses (a VM's own IPs are always in it), `Internet` covers public ones.
-    Other service tags (Storage, AzureCloud…) name Azure public ranges the code can't
-    resolve: a public address — a block's attacker — may be in one, counted as covered
-    (ISO4, R-B01); never a private one, a VM's own. `tags` False: never (a deny, read strictly)."""
+    Approximations, chosen for the IPs Glorfindel reasons about: `VirtualNetwork` covers private addresses (a VM's
+    own IPs are always in it), `Internet` covers public ones. Other service tags (Storage, AzureCloud…) name Azure
+    public ranges the code can't resolve: a public address — a block's attacker — may be in one, counted as covered
+    (ISO4, R-B01); never a private one, a VM's own, nor a platform tag's (`_PLATFORM`). `tags` False: never (a deny)."""
     p = (prefix or "").strip()
     low = p.lower()
     if low in ("*", "any"):
@@ -33,16 +34,15 @@ def _prefix_covers(prefix: str, ip: str, tags: bool = True) -> bool:
     try:
         return addr in ipaddress.ip_network(p, strict=False)
     except ValueError:
-        return tags and not addr.is_private
+        return tags and not addr.is_private and not low.startswith(_PLATFORM)
 
 
 def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> bool:
     """Does the rule's `side` ('source' | 'destination') include one of `ips`?
 
-    ips=None means "any address" (a subnet-wide block has no destination scope).
-    Application security groups can't be resolved here: assume they may cover (conservative —
-    flag rather than miss a bypass). `tags`: a service tag may hold a public address, an
-    allow's side (ISO4); a deny's is read strictly, as before."""
+    ips=None means "any address" (a subnet-wide block has no destination scope). Application security groups can't
+    be resolved here: assume they may cover (conservative — flag rather than miss a bypass). `tags`: a service tag
+    may hold a public address, an allow's side (ISO4); a deny's is read strictly, as before."""
     if ips is None:
         return True
     if getattr(rule, f"{side}_application_security_groups", None):
@@ -60,12 +60,12 @@ def _side_covers(rule, side: str, ips: list[str] | None, tags: bool = False) -> 
 
 
 def _prefix_open_to_internet(prefix: str) -> bool:
-    """`*`, `Internet`, the whole range — or a service tag but VirtualNetwork, public ranges (ISO4)."""
+    """`*`, `Internet`, the whole range — or a service tag but VirtualNetwork and the platform's, public ranges (ISO4)."""
     p = (prefix or "").strip().lower()
     try:
         return p in ("*", "any", "internet") or ipaddress.ip_network(p, strict=False).prefixlen == 0
     except ValueError:
-        return p not in ("", "virtualnetwork")
+        return p not in ("", "virtualnetwork") and not p.startswith(_PLATFORM)
 
 
 def _rule_covers_port(rule, port: int) -> bool:
