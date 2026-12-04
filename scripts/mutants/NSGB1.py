@@ -1,9 +1,15 @@
 """NSGB1 (#1484): an apply of the bench never removes the rules Glorfindel wrote in the subnet's NSG
 (infra/terraform/network.tf). M9728-M9731, measured by tests/unit/test_bench_nsg.py (the Terraform plan
 itself, over an NSG Glorfindel wrote in: infra/terraform/tests/network_nsg.tftest.hcl).
+
+M9749-M9751 (review r1): what a tftest may apply — a fixture of `terraform {}` and azurerm resources
+only, in .tf and .tf.json (tests/unit/test_workflows.py, its guard and the tests that measure it).
 """
 NETWORK_TF = "infra/terraform/network.tf"
 _TESTS = "tests/unit/test_bench_nsg.py"
+WORKFLOWS_TEST = "tests/unit/test_workflows.py"
+_GUARD = (f"{WORKFLOWS_TEST}::test_an_applied_fixture_outside_the_list_is_refused "
+          f"{WORKFLOWS_TEST}::test_the_bench_wrapped_in_an_applied_fixture_fails_the_guard")
 
 MUTANTS = [
     ("M9728", "the NSG ignores its tags instead of its rules: inline again, a make celebrimbor-up removes every "
@@ -33,5 +39,17 @@ MUTANTS = [
      '  network_security_group_name = azurerm_network_security_group.celebrimbor.name\n'
      '}\n\n'
      'resource "azurerm_subnet_network_security_group_association" "celebrimbor" {\n'),
+    ("M9749", "a fixture's .tf.json never read: an applied fixture wraps the bench module in JSON, its "
+     "local-exec run (NSGB1, review r1)", WORKFLOWS_TEST,
+     '    files = sorted(fixture.glob("*.tf")) + sorted(fixture.glob("*.tf.json"))\n',
+     '    files = sorted(fixture.glob("*.tf"))\n'),
+    ("M9750", "every top-level block admitted but `provider`: `module \"bench\"`, `data`, another "
+     "provider's resource applied by a tftest (NSGB1, review r1)", WORKFLOWS_TEST,
+     '                    if header != ["terraform"] and not (\n',
+     '                    if header[:1] == ["provider"] and not (\n'),
+    ("M9751", "a provisioner on an azurerm resource of an applied fixture admitted: a tftest runs a local "
+     "command (NSGB1, review r1)", WORKFLOWS_TEST,
+     '_FIXTURE_FORBIDDEN_NESTED = {"provisioner", "connection"}\n',
+     '_FIXTURE_FORBIDDEN_NESTED = {"connection"}\n'),
 ]
-TESTS = {f"M{n}": _TESTS for n in range(9728, 9732)}
+TESTS = {f"M{n}": _TESTS for n in range(9728, 9732)} | {f"M{n}": _GUARD for n in range(9749, 9752)}
