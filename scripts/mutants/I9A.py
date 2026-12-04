@@ -21,8 +21,8 @@ MUTANTS = [
      '    if _held_by_an_operation(iso, "partial", "releasing_at"):\n'),
     ("M5322", "an isolation recorded whole keeps the mark of the release it supersedes: the operator's "
      "isolation never put back once its quarantine is taken off (I9A)", ISOLATION,
-     "            **_kept_legacy(previous, rg),\n        })\n",
+     "            **_kept_legacy(previous, rg),\n        }, isolating=True)\n",
      "            **_kept_legacy(previous, rg),\n"
-     '            **{k: previous[k] for k in ("release_failed",) if k in (previous or {})},\n        })\n'),
+     '            **{k: previous[k] for k in ("release_failed",) if k in (previous or {})},\n        }, isolating=True)\n'),
 ]
 TESTS = {"M5321": _CUT, "M5322": _CUT}

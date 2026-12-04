@@ -15,6 +15,7 @@ from glorfindel.response.ids import _same_id
 from glorfindel.response.policy import _console
 from glorfindel.response.state_files import (  # noqa: F401 — re-exported: the state's names, as before
     _atomic_write_text,
+    _bytes_of,
     _file_rid,
     _hash_variants,
     _rid_hash,
@@ -180,31 +181,49 @@ def written_states() -> list[tuple[float, str, object]]:
     return [(at, kind, json.loads(text)) for at, kind, text in notes]
 
 
-def _save_isolation_state(vm_ref: str, state: dict) -> None:
+def _save_isolation_state(vm_ref: str, state: dict, isolating: bool = False) -> None:
+    """The VM's state written; its incident start kept, never moved forward (ISO3, response/incident.py)."""
+    from glorfindel.response import incident
     rid = str(state.get("resource_id") or "")
-    _set_aside_unreadable(rid or vm_ref)
+    src = _state_file(_ISOLATION_STATE_DIR, rid or vm_ref)
+    # xr2: copied aside, the unreadable state stays until the new one replaces it — a write that fails
+    # leaves it there, its start still unknown, never a fresh one.
+    aside = _set_aside_unreadable(rid or vm_ref, keep=True)
+    state = incident.merged(rid or vm_ref, None if aside else _load_isolation_state(rid or vm_ref), state,
+                            isolating, aside)
     _note_written("isolation", state)
-    _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state)
+    _write_state(_ISOLATION_STATE_DIR, vm_ref, rid, state, move=not aside)   # xr3: old entry kept till then
+    if aside and src is not None and f"{src.parent.name}/{src.name}" in unreadable_states():
+        src.unlink(missing_ok=True)           # written elsewhere: its copy is aside
 
 
 ASIDE_DIR = "aside"
 
 
-def _set_aside_unreadable(vm_ref: str, directory: Path | None = None) -> None:
+def _set_aside_unreadable(vm_ref: str, directory: Path | None = None, keep: bool = False) -> str:
     """This VM's unreadable state moved to `<directory>/aside/` before a new one is written
     (SEC4b; a block file too, SEC-H): never written over, never a state again (out of the
     states' `*.json`), listed by `unreadable_states` until the operator removes it.
-    `directory`: the isolations' by default."""
+    `directory`: the isolations' by default. Returns the file set aside, "" if none (its
+    incident start is lost: the new state says so, ISO3). `keep` (an isolation's, xr2): copied,
+    the file left until the new state replaces it — a copy already aside with its bytes reused."""
     directory = _ISOLATION_STATE_DIR if directory is None else directory
     if not _unreadable_in(directory, vm_ref):
-        return
+        return ""
     f = _state_file(directory, vm_ref)
     (directory / ASIDE_DIR).mkdir(mode=0o700, exist_ok=True)
+    data = _bytes_of(f) if keep else None    # r3: one the process can't read (rights, a directory): moved
     n, aside = 1, directory / ASIDE_DIR / f.name
     while aside.exists():
+        if data is not None and _bytes_of(aside) == data:
+            return aside.name
         n += 1
         aside = directory / ASIDE_DIR / f"{f.stem}-{n}.json"
-    os.replace(f, aside)
+    if data is not None:
+        _atomic_write_text(aside, data.decode("utf-8", "surrogateescape"))
+    else:
+        os.replace(f, aside)
+    return aside.name
 
 
 def _unreadable_in(directory: Path, vm_ref: str) -> bool:

@@ -433,7 +433,8 @@ def test_each_argument_of_the_bot_s_command_is_quoted_for_the_shell():
                                   action_params={"ip": FORGED}))
     assert _args_after(undo.splitlines()[2], "unblock") == FORGED
     restore = bot._cli_command(_card("c2", "restore_from_backup", first_seen=FORGED))
-    assert _args_after(restore.splitlines()[1], "--before") == FORGED
+    # ISO3 (xr2-4): `--before` is the plan's moment, never the card's text — a forged one dates nothing.
+    assert _args_after(restore.splitlines()[1], "--before") == "<ISO8601>" and "touch" not in restore
     ack = bot._cli_command(_card(FORGED, escalation_type="identity_change"))
     assert shlex.split(ack) == ["glorfindel", "ack", FORGED]
 
@@ -533,7 +534,9 @@ def test_the_tui_quotes_each_argument_of_a_command(monkeypatch):
     console.print(tui._escalations_renderable(datetime.now(timezone.utc), None, False))
     text = console.export_text()
     restore = next(line for line in text.splitlines() if "glorfindel restore" in line)
-    assert _args_after(restore.split("→", 1)[1].split("#", 1)[0].strip(" │"), "--before") == FORGED
+    # ISO3 (xr2-4): `--before` is the plan's moment, never the card's text — a forged one dates nothing.
+    assert _args_after(restore.split("→", 1)[1].split("#", 1)[0].strip(" │"), "--before") == "<ISO8601>"
+    assert "touch" not in restore
     ack = next(line for line in text.splitlines() if "glorfindel ack" in line)
     assert shlex.split(ack.split("→", 1)[1].strip(" │")) == ["glorfindel", "ack", "d e;`id`"]  # one argument (SEC-Fc)
 

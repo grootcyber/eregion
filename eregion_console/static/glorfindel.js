@@ -830,9 +830,9 @@ function cliCommand(esc) {
     return ceiling + (actionMap[esc.action] || `glorfindel ack ${id}`) + `\nglorfindel ack ${id}`;
   }
   if (esc.action === 'restore_from_backup') {
-    // The moment is asked (SEC4c): the card's first detection — the attack began before it.
-    return `# --before: an instant before the attack began (the card's first detection here — go back if it began earlier)\n`
-      + `glorfindel restore ${_vmArg(rid)} --yes --before ${_zonedOr(esc.first_seen || esc.timestamp, '<ISO8601>')}\nglorfindel ack ${id}`;
+    // The moment is asked (SEC4c): the plan's, served by the API (ISO3) — never the card's own date.
+    return `# --before: an instant before the attack began (the start of the incident here — go back if it began earlier)\n`
+      + `glorfindel restore ${_vmArg(rid)} --yes --before ${_zonedOr(esc.restore_before, '<ISO8601>')}\nglorfindel ack ${id}`;
   }
   if (esc.escalation_type === 'readiness_hold') {
     return `# Shows the reserves, then asks you to accept them\nglorfindel activate ${_vmArg(rid)}`;

@@ -778,6 +778,13 @@ infra/terraform/              → module Celebrimbor : infra de test Azure modul
                                 `zone_at_isolation` (LEV3) : la zone de la VM (`bench`, `twin`, `production`, "" si son tag
                                 ne le dit pas), lue dans la lecture de la VM que l'isolement fait déjà ; une isolation de
                                 plus garde la plus prudente des deux ; un exercice ne lève sans probation qu'en bench ou twin
+                                `incident_started_at` et `incident_started_from` (ISO3) : le début de l'incident, le plus
+                                tôt de la première isolation et de la première détection de ses cartes en attente, fusionné
+                                par `_save_isolation_state` à chaque écriture, jamais avancé (`response/incident.py`) ; il
+                                part avec l'état. `"unknown"` quand il ne peut pas être daté (une carte indatable à
+                                l'isolation, un état illisible mis de côté, une valeur présente mais illisible) : `_from`
+                                dit pourquoi, gardé jusqu'à la levée complète, rien n'est daté. Seule l'absence du champ
+                                est un état d'avant ISO3 : il n'en reçoit pas, la règle de l'isolement
   blocks/<vm>--<h>.json       → IPs bloquées par VM (même clé). Illisible, il est mis de côté dans `blocks/aside/`
                                 avant un nouveau blocage, comme l'état d'isolation, et lever le blocage d'une adresse
                                 ne le supprime plus avec les entrées des autres (SEC-H)

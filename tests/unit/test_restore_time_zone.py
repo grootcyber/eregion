@@ -236,9 +236,10 @@ def test_the_console_the_bot_and_the_tui_propose_no_moment_beside_such_a_card(co
 def test_the_control_beside_a_card_with_its_zone_the_card_clicked_keeps_its_moment(monkeypatch):
     monkeypatch.setattr("glorfindel.actions._load_isolation_state",
                         lambda rid: {"isolated_at": "2999-01-01T00:00:00+00:00"})
-    escalations.record("rule-other-0123abcd", VM, "snapshot", "low_confidence", "earlier")
+    other = _pending(escalations.record("rule-other-0123abcd", VM, "snapshot", "low_confidence", "earlier"))
     b = _pending(_card())
-    assert restore_plan.proposed_moment(VM, b)["before"] == restore_plan.parse_moment(b["first_seen"])
+    # ISO3: every pending card of the VM bounds the moment — the earlier one beside it, with its zone, dates it.
+    assert restore_plan.proposed_moment(VM, b)["before"] == restore_plan.parse_moment(other["first_seen"]) != ""
 
 
 def test_a_card_without_zone_is_the_one_a_restore_answers_and_dates_nothing(monkeypatch):
@@ -467,7 +468,9 @@ def test_the_console_s_copied_command_carries_no_time_without_zone():
     import re
     js = _page()
     command = js[js.index("function cliCommand(esc) {"):js.index("if (esc.escalation_type === 'readiness_hold')")]
-    assert "--before ${_zonedOr(esc.first_seen || esc.timestamp, '<ISO8601>')}" in command
+    # ISO3 (xr2): the plan's moment the API serves — never the card's own date; still only with its zone.
+    assert "--before ${_zonedOr(esc.restore_before, '<ISO8601>')}" in command
+    assert "esc.first_seen" not in command and "esc.timestamp" not in command
     assert "--before ${esc.first_seen" not in js and "--before ${esc.timestamp" not in js
     found = re.search(r"const _ZONED_TIME = /(.+)/;\n", js)
     assert found and "_ZONED_TIME.test(text) ? text : otherwise" in js

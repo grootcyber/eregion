@@ -53,7 +53,7 @@ class IsolationMixin:
                 _state._save_isolation_state(resource_id, {
                     "resource_id": resource_id, "provider": "aws", "placements": merged,
                     "isolated_at": previous.get("isolated_at") or _now(),
-                    "partial": True, "partial_error": _first_line(exc)[:_ERR_MAX]})
+                    "partial": True, "partial_error": _first_line(exc)[:_ERR_MAX]}, isolating=True)
                 raise PartialActionError(
                     f"isolation partielle de {iid} : {e['eni']} non mise en quarantaine ({_first_line(exc)})",
                     cause=exc, covered=[p["nic_id"] for p in placements], failed_nic=e["eni"]) from exc
@@ -61,7 +61,7 @@ class IsolationMixin:
         state.update({"resource_id": resource_id, "provider": "aws",
                       "placements": _state._merge_isolation_placements(previous.get("placements") or [], placements),
                       "isolated_at": previous.get("isolated_at") or _now()})
-        _state._save_isolation_state(resource_id, state)
+        _state._save_isolation_state(resource_id, state, isolating=True)
         try:
             check = self._check_isolation(self._instance_enis(iid))      # as it is now
         except Exception:

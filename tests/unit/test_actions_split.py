@@ -55,6 +55,9 @@ def test_every_module_of_the_split_is_in_the_facade():
     # human's lift, no action of the façade.
     on_disk.discard("glorfindel.response.lift")
     on_disk.discard("glorfindel.providers.azure.door_excuse")
+    # The start of an incident, kept in the isolation state (ISO3): merged by the state's writer, read by the
+    # restore's moment — no action of the façade.
+    on_disk.discard("glorfindel.response.incident")
     assert on_disk == set(SPLIT)
 
 

@@ -179,11 +179,23 @@ def judge(connector, iso: dict, *, now: float, job_start: float | None, job_end:
 
 def _incident_window(windows: list[dict], resource_id: str, iso: dict) -> dict | None:
     """The window that covers the first detection of the incident (§5.1) — the isolation's, or its card's
-    first moment when earlier (restore_plan.incident_start)."""
+    first moment when earlier (restore_plan.incident_start). A start unknown or unreadable chooses no window
+    (ISO3): falling back on `isolated_at` is kept for a state written before ISO3 (no start recorded).
+    The right to that fallback is read from the VM's ACTIVE state, the one the start is read from — never
+    from the lift's own copy, older (xr2, E); the copy only when no state is left, never when the state
+    can't be read, nor when it's there and empty (xr3: `{}` is a state)."""
     from eregion_core import exercise
-    from glorfindel.restore_plan import incident_start
+    from glorfindel import actions
+    from glorfindel.response import incident
+    from glorfindel.restore_plan import _isolation_state, incident_start
     first, _ = incident_start(resource_id)
-    first = first if first is not None else _epoch(iso.get("isolated_at"))
+    try:
+        present = actions._state_file(actions._ISOLATION_STATE_DIR, resource_id) is not None
+    except Exception:                         # noqa: BLE001 — xr4: a lookup refused is no confirmed absence
+        present = True                        # read as a state there and unreadable: never the copy
+    state = _isolation_state(resource_id) if present else iso
+    if first is None and state and incident.KEY not in state:
+        first = _epoch(state.get("isolated_at"))
     if first is None:
         return None
     at = datetime.fromtimestamp(first, tz=timezone.utc)

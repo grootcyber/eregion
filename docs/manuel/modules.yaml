@@ -1755,6 +1755,16 @@ briques:
     issue: 923
     doc: docs/azure.md
 
+  - id: g-debut-incident
+    composant: glorfindel
+    poste: g-agir
+    nom: "The start of an incident written once in the VM's isolation state: the earliest of its first isolation and its pending cards' first detection, never moved forward by a re-isolation, unknown when it can't be dated; one bound for every reader (the restore's moment, its warning, the points taken during the incident, an exercise's moment, the recovery's guard, the lift's window, the commands to copy); mutants M9520-M9556 caught"
+    etat: main
+    release: "0.7"
+    lots: [ISO3]
+    issue: 1532
+    doc: docs/glorfindel.md
+
   - id: g-coupure-suivie
     composant: glorfindel
     poste: g-verifier
