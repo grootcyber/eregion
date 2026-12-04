@@ -13,6 +13,7 @@ from rich.markup import escape as _esc_markup
 from eregion_core.signals import Signal
 from glorfindel import action_breaker as _ab
 from glorfindel import decision_queue as _dq
+from glorfindel import internet_seen
 from glorfindel import lift_signals
 from glorfindel import model_budget as _mb
 from glorfindel.gate_exceptions import SET_ASIDE as _SET_ASIDE
@@ -251,6 +252,7 @@ class Dispatcher:
         if self.watch_channel is not None and hasattr(self.watch_channel, "note_poll"):
             self.watch_channel.note_poll(resolved)   # SEC18: the local verdict; never raises
         lift_signals.note(resolved)               # LEV3, case 2 (never raises)
+        internet_seen.note(resolved)              # BLK1: its Internet addresses' blocks renewed (never raises)
         resolved_sig = Signal(**{k: resolved.get(k, getattr(sig, k, ""))
                                  for k in sig.__dataclass_fields__})
         self._get_or_start_worker(resource_id).put((resolved, resolved_sig, False))
@@ -261,6 +263,7 @@ class Dispatcher:
         if self.watch_channel is not None:
             self.watch_channel.note(signal_data)  # memory only, never raises
         lift_signals.note(signal_data)            # LEV3, case 2: its moment, for the lift after a restore
+        internet_seen.note(signal_data)           # BLK1: its Internet addresses' blocks renewed (never raises)
         sig = Signal(**{
             k: signal_data.get(k, "")
             for k in Signal.__dataclass_fields__
