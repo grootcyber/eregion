@@ -8,6 +8,7 @@ catch M9281, M9282, M9288 and M9289 at 200 sequences, M9283 and M9290 on some se
 emptied); M9284 to M9287 need a group beside a prefix, a tag or no prefix on our deny's side, which the machine
 never draws (Azure refuses such a side: a hypothesis, docs/design/registre-isolation.md, R-D18)."""
 NSG = "glorfindel/providers/azure/nsg.py"
+ADDR = "glorfindel/providers/azure/nsg_addresses.py"   # ISO4b: the address fields moved out of nsg.py
 _UNIT = "tests/unit/test_strict_denies.py"
 _INV = "tests/unit/test_invariants.py"
 _TI = _INV
@@ -31,14 +32,14 @@ MUTANTS = [
      "            tuple(sorted({str(p).strip().lower() for p in sources if p})), *groups)\n",
      "            tuple(sorted({str(p).strip().lower() for p in sources if p})))\n"),
     ("M9285", "a group beside a prefix on our deny's side no longer decides: the prefix proves it (ISO5, R-D18)",
-     NSG,
+     ADDR,
      "    if getattr(rule, f\"{side}_application_security_groups\", None):\n        return False\n    if ips:\n",
      "    if ips:\n"),
     ("M9286", "« may cover » again for the addresses our deny names: no prefix, or a tag (VirtualNetwork, Internet), "
-              "proves it — a group still stopped by the guard before (M9285) (ISO5, R-D18)", NSG,
+              "proves it — a group still stopped by the guard before (M9285) (ISO5, R-D18)", ADDR,
      "        return all(_names_the_address(rule, side, ip) for ip in ips)\n",
      "        return all(_side_covers(rule, side, [ip]) for ip in ips)\n"),
-    ("M9287", "no prefix on our deny's side read as « anyone » again (ISO5, R-D18)", NSG,
+    ("M9287", "no prefix on our deny's side read as « anyone » again (ISO5, R-D18)", ADDR,
      "    return any(str(v or \"\").strip().lower() in whole for v in values)\n",
      "    return not values or any(str(v or \"\").strip().lower() in whole for v in values)\n"),
     ("M9288", "a block's attacker side read as « may cover »: a group, a tag, no prefix in place of the address "
@@ -71,7 +72,7 @@ MUTANTS = [
      "                    pair_cache)\n",
      "                                                       \"outbound_dst\": [ip], \"port\": entry.get(\"threat_port\")})])\n"),
     ("M9364", "`0.0.0.0/0` (or `::/0`) « any peer » whatever the NIC's addresses: a dual-stack NIC reaches IPv6 "
-              "past an isolation said whole (ISO5's review)", NSG,
+              "past an isolation said whole (ISO5's review)", ADDR,
      "                            if family and all((\":\" in a) == v6 for a in family)}\n",
      "                            if True}\n"),
     ("M9365", "a perimeter block's universal side bound to the attacker's family: `0.0.0.0/0` for every NIC of "

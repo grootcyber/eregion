@@ -1364,6 +1364,52 @@ def test_a_disappearance_is_over_once_its_rules_are_back_even_bypassed(kind):
     assert len(_drift_cards("pending")) == 1
 
 
+_TAG_FIRST = {"verified": None, "method": "nsg_check", "precedence_unknown": ["allow-azurecloud"],
+              "maybe_shadowed_by": [{**_ALLOW, "rule": "allow-azurecloud", "precedence_unknown": True}],
+              "error": "precedence unknown (allow-azurecloud may pass before): the rules are in place"}
+
+
+@pytest.mark.parametrize("disk_full", [False, True])
+@pytest.mark.parametrize("kind", ["isolation", "block"])
+def test_a_second_disappearance_behind_an_allow_by_tag_is_said(monkeypatch, kind, disk_full):
+    """ISO4b, the machine (L1, py3.11): an allow by tag (`AzureCloud`) before the rules. Gone, said,
+    acknowledged; put back whole, the check reads them in place but their precedence unknown —
+    `verified: None`, nothing missing. Read « not back », the episode stayed open: gone a second
+    time, « already said », no card. The `None` is about their order: the episode is over — known
+    from the reading itself, whatever write of the pass is refused (a full disk) — the next is said."""
+    c = _gone(kind)
+    reassert_active(c, _HUMAN)
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    verify = c.verify_isolation if kind == "isolation" else c.verify_block_ip
+    gone = verify.return_value
+    verify.return_value = dict(_TAG_FIRST)
+    give_back = _unwritable(monkeypatch, _STATE_DIR[kind]) if disk_full else (lambda: None)
+    reassert_active(c, _HUMAN)
+    give_back()
+    assert bool(_drift_mark(kind)) is disk_full               # taken off, unless its write is refused
+    verify.return_value = gone
+    for _ in range(2):
+        reassert_active(c, _HUMAN)
+    assert len(_drift_cards("pending")) == 1 and len(_drift_cards()) == 2   # said once, the second time
+
+
+@pytest.mark.parametrize("kind", ["isolation", "block"])
+def test_rules_unread_under_a_precedence_unknown_never_end_an_episode(kind):
+    """The other way (ISO4b): a precedence unknown beside rules gone or unread is no return — the episode
+    stays open, its card said once, never twice; a rule missing is never read in place."""
+    c = _gone(kind)
+    reassert_active(c, _HUMAN)
+    escalations.resolve(_drift_cards("pending")[0]["id"])     # the operator
+    verify = c.verify_isolation if kind == "isolation" else c.verify_block_ip
+    gone = verify.return_value
+    verify.return_value = {**_TAG_FIRST, "unreadable_rules": ["r"]}
+    reassert_active(c, _HUMAN)
+    assert _drift_mark(kind)                                  # not over: nothing read in place
+    verify.return_value = gone
+    reassert_active(c, _HUMAN)
+    assert len(_drift_cards()) == 1                           # the same episode, said once
+
+
 def test_an_episode_is_known_over_before_any_write_of_its_pass(monkeypatch):
     """Graine 777 at 2 000 (L2C, review): the block held again, but the first write of its
     pass — its bypass mark taken off, before the drift mark — refused; the episode was not

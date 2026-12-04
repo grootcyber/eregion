@@ -15,6 +15,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
   glorfindel/providers/azure/   the only adapter, and the only place the Azure SDK is imported
     connector.py                AzureConnector, the subscription guard, the VM lock on writes
     nsg.py                      reading security rules by content
+    nsg_addresses.py            a rule's address fields: what they may hold, what they hold for sure (ISO4b)
     turned.py                   our rules turned into an allow, the denies they wait behind (I5Q)
     narrow.py                   an orphan rule narrowed to the addresses of the VMs held (U1G)
     network.py                  NICs and NSGs: reads, rule writes, names
@@ -25,6 +26,7 @@ The code that lived here (4 394 lines) is split by concern, nothing changed in i
     gone.py                     a VM gone: its NICs' rules looked for everywhere (I7S, I5R)
     older_names.py              an earlier version's name: whose it is, on an NSG the NIC carries or not (SEC-H)
     blocks.py, unblock.py       IP blocks
+    block_pair.py               a block's pair read by content, what is left of it passed (ISO4b)
     perimeter.py                a perimeter block merged with a VM block (RB1)
     backup.py, restore.py       restore points
     restore_rights.py           a restore's rights read first, Azure's refusals said whole (RST1)
@@ -66,6 +68,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.interface",
     "glorfindel.providers.azure.sdk",
     "glorfindel.providers.azure.capabilities",
+    "glorfindel.providers.azure.nsg_addresses",
     "glorfindel.providers.azure.nsg",
     "glorfindel.providers.azure.public_ips",
     "glorfindel.providers.azure.turned",
@@ -84,6 +87,7 @@ _MODULES = tuple(_importlib.import_module(name) for name in (
     "glorfindel.providers.azure.verify",
     "glorfindel.providers.azure.blocks",
     "glorfindel.providers.azure.gone_by_nsg",
+    "glorfindel.providers.azure.block_pair",
     "glorfindel.providers.azure.verify_block",
     "glorfindel.providers.azure.unblock",
     "glorfindel.providers.azure.perimeter",
