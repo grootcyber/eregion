@@ -1896,7 +1896,17 @@ cadre, le JSON et le nom (que l'opérateur recopie) viennent tous d'elle. IR1cm 
   aucune phrase de passe demandée. Pour que l'opérateur ne les recopie pas depuis ce que la console a écrit,
   **le cadre et le JSON les masquent** : `│ principal  ********-1111-…`, `"target": "********-…"` ; les 28
   derniers caractères, immuables, restent montrés. La confirmation dit l'object id ainsi tapé
-  (`object id a1b2c3d4-…? [y/N]`).
+  (`object id a1b2c3d4-…? [y/N]`). La console signe aussi les autres chaînes libres de la demande
+  (`by.name`, `service`, `card`) : elle pourrait y écrire ces 8 caractères. Relecture r1 : **toute suite
+  de ces 8 caractères**, dans n'importe quelle ligne que la commande affiche avant la question (l'en-tête,
+  le cadre, le JSON), est masquée en `*` : sans égard à la casse, et coupée par des blancs, des tirets, une
+  ponctuation, un échappement JSON (`\n`) ou un caractère écrit `\uXXXX` (un invisible). Le masquage plutôt
+  que le refus : une chaîne légitime peut les porter par hasard (un nom de service, l'id d'une carte), et
+  rien ne doit empêcher un geste légitime. **Limites connues** : deux moitiés séparées par une lettre ou un
+  mot (« A1B2 then C3D4 »), réparties sur deux champs, épelées ou encodées autrement (pleine chasse écrite
+  `\uff41`, base64, à l'envers) ; et l'id de la demande que l'opérateur tape lui-même (`REQUEST=`, 32
+  caractères choisis par la console), redit à l'étape 1/3 avant que la cible soit lue. Seule la carte
+  Discord fait foi : l'opérateur qui la lit n'a besoin de rien d'autre.
 - **L'approbation** porte un champ signé de plus, `target_prefix` : requis, 8 caractères hexadécimaux en
   minuscules. Une approbation sans lui (le format d'IR1ch) est `malformed` : aucun repli vers l'ancien format.
   Le domaine reste `eregion.identity-operator/1` : l'ensemble exact des champs est signé et vérifié, une
@@ -1922,10 +1932,13 @@ ou dépose, l'opérateur tape ce que la watch a signé, et `identity` compare à
 borne pas un attaquant qui tient **à la fois la console et Discord** (le serveur, le jeton du bot, ou le bot
 et l'environnement où il épingle la clé de la watch) : il montre la même fausse cible sur les deux canaux.
 Elle ne borne pas non plus un opérateur qui ne lit pas la carte. Le webhook de la watch (`card_payload`) ne
-montre pas encore les 8 caractères : le bot est le chemin.
+montre pas encore les 8 caractères : le bot est le chemin. **Le déploiement livré ne la tient pas encore** :
+le service `bot` de `docker-compose.yml` ne reçoit pas `EREGION_WATCH_KEY` ; avec lui, la carte dit « not
+shown: the bot pins no watch key » et aucune approbation ne se tape depuis elle, tant que la clé n'est pas
+donnée au bot. Une suite le portera, après IR1cj (le compose est hors de ce lot).
 
 Les tests : `tests/unit/test_identity_operator.py`, `tests/unit/test_identity_act.py`,
-`tests/unit/test_bot_identity.py` ; les mutants M9743–M9748 (`scripts/mutants/IR1cm.py`).
+`tests/unit/test_bot_identity.py` ; les mutants M9743–M9748, M9784–M9787 (`scripts/mutants/IR1cm.py`).
 
 ### 9.14 La file d'identité et la proposition : ce qu'IR1cd a figé (#1505, 02/12)
 
