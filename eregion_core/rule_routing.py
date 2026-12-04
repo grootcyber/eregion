@@ -23,6 +23,22 @@ doubt rather than follow a value:
   top-level `=` whose left is not a bare name), an operator it does not know, a source it cannot
   read (a `datatable`, a `print`, an `evaluate`, `union withsource=`), a string not closed: the
   empty set — refused, never assumed.
+- SEC-A4c: a routing key **named in brackets**, wherever it stands and whatever its form and case (prefixed
+  `[h'…']`, verbatim `[@'…']`, several strings `['…' '…']`, glued to an option or a word, a `let` comprised),
+  and a name in brackets that is no plain identifier (an escape KQL may decode): refused — the names
+  `_bracket_names` reads for the measure, read as it reads them (`_bracket_name`). Never taken for a name: the
+  elements of a `dynamic(…)` literal, an expression's index glued to its `)` or `]` (`parse_json(x)[@'a-b']`),
+  whatever its form; an index after a blank (`Properties ['a b']`) is read as a name, refused if it is no plain
+  identifier;
+- a `join`, a `lookup`: read as the measure reads them (`_joined`, every table of the other side carrying a
+  key) — kept when the kind keeps only the left rows (`leftanti`, `leftsemi`), or, `inner`/`innerunique`/
+  `leftouter` (a `lookup`'s default), when the other side, read, carries none: a whole table there carries
+  `_ResourceId`, refused — project the other side without a key (`(Heartbeat | project Computer, OSType)`); any
+  other kind (`fullouter`, `rightouter`…), refused, the kinds read told; another side that may bring a key:
+  refused;
+- a query of more than one tabular expression (`T1 | …; T2 | …`): refused — the rule poller reads every table the
+  query returns, the reading proves one; a `let` and the real forms of a `set`, a `declare`, an `alias`
+  (`_NO_RESULT`) are no result, any other statement is one.
 
 A reading of the text, not KQL's parser: a query it refuses can be one Log Analytics would run
 (rewrite it so the last `project` or `summarize … by` names `_ResourceId` as the table wrote it).
@@ -50,10 +66,11 @@ _TABLE = frozenset({"_ResourceId"})
 _STORAGE = frozenset({"_ResourceId", "CallerIpAddress"})
 _NONE: frozenset = frozenset()
 
-# Stages that keep every column (they filter, order, add).
+# Stages that keep every column (they filter, order, add). A `join`, a `lookup`: read as the measure reads them
+# (`_joined`, SEC-A4c), never kept on trust.
 _KEEP = frozenset({
     "where", "filter", "order", "sort", "take", "limit", "top", "sample", "as", "render",
-    "project-reorder", "lookup", "join",
+    "project-reorder",
 })
 # Stages that may write a column named in them (`parse … with * "x" _ResourceId:string`,
 # `mv-expand _ResourceId`): refused when one names a key, or a name in brackets.
@@ -65,13 +82,16 @@ _OP = re.compile(r"^\s*([A-Za-z][A-Za-z0-9_-]*)")
 _KEY_WRITTEN = re.compile(
     r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\s*(=(?![=~])|:)", re.IGNORECASE)
 _KEY_NAMED = re.compile(r"(?<![\w.$])(" + "|".join(sorted(ROUTING_COLUMNS)) + r")\b", re.IGNORECASE)
-_BRACKETED = re.compile(r"\[\s*\"")
+# The opening of a string in brackets, masked: `['x']`, `[@'x']` (`["<n>"`), prefixed `[h'x']` (`[h"<n>"`) — one
+# fragment for the load (`_BRACKETED`, in a stage of `_WRITES`) and the measure (`_BRACKET`), SEC-A4c.
+_OPEN = r'\[\s*(?:[hH]\s*)?"'
+_BRACKETED = re.compile(_OPEN)
 # A string in brackets (`['_ResourceId']`, `["x"]`, masked to `["<n>"]`): a column's name, or an index
 # (`Properties["a"]`) — a number's index (`split(x, ":")[0]`) holds no string. `_bracket_names` tells which.
 # DET1d, sixth round: a string prefixed (`[h'x']`, masked `[h"<n>"]`; `@` absorbed by the mask, read by its lexeme) or
 # several strings (`['a' 'b']`) too (`parse … with [h'x']`, `mv-expand [h'x'] = …`): the name, its strings joined —
 # glued to a word or a `)` too, since the seventh round (`_bracket_names`).
-_BRACKET = re.compile(r'\[\s*(?:[hH]\s*)?"\d+"(?:\s*(?:[hH]\s*)?"\d+")*\s*\]')
+_BRACKET = re.compile(_OPEN + r'\d+"(?:\s*(?:[hH]\s*)?"\d+")*\s*\]')
 # The word glued to a bracket: an operator's (`project-away['x']`) makes it a name, an expression's an index.
 _WORD_BEFORE = re.compile(r"(?<![\w.$-])([A-Za-z][A-Za-z0-9_-]*)$")
 _OPERATOR_WORDS = frozenset({
@@ -317,16 +337,26 @@ def _right_side(rest: str) -> str:
     return m.group(1) if m else ""
 
 
+# The kinds of a `join`, a `lookup` the reading reads (`_joined`), and what the refusal of another kind says.
+_KINDS_READ = frozenset({"inner", "innerunique", "leftouter", "leftanti", "anti", "leftantisemi", "leftsemi"})
+_KINDS_TOLD = {"join": "inner, innerunique, leftouter, leftanti or leftsemi", "lookup": "leftouter or inner"}
+
+
+def _join_kind(op: str, rest: str) -> str:
+    """The kind of a `join`, a `lookup` (its options, before the other side), its default when none is said."""
+    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
+    return kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+
+
 def _joined(op: str, rest: str, have: frozenset, lets: dict[str, str], depth: int, ctx: dict) -> bool:
     """`carried_columns` (DET1d): does a `join` or `lookup` keep the left side's keys as they are — its kind
     keeps only the left side's columns (`leftanti`, `leftsemi`), or every left row stays and no key of the right
     side reaches the left's name (the left side carrying every key, the right's then suffixed; the right side,
     read, carrying none). Anything else not read: a key of the right side may name a line."""
-    kind = _JOIN_KIND.search(rest.split("(", 1)[0])
-    kind = kind.group(1).lower() if kind else ("innerunique" if op == "join" else "leftouter")
+    kind = _join_kind(op, rest)
     if kind in ("leftanti", "anti", "leftantisemi", "leftsemi"):
         return True
-    if kind not in ("inner", "innerunique", "leftouter"):
+    if kind not in _KINDS_READ:
         return False
     if have >= ctx["base"]:
         return True
@@ -352,9 +382,16 @@ def _columns(expr: str, lets: dict[str, str], depth: int = 0, ctx: dict | None =
         op, rest = m.group(1).lower(), stage[m.end():]
         if op == "join" and re.search(r"\bkind\s*=\s*right(anti|semi)\b", rest, re.IGNORECASE):
             return _unread(ctx)               # the right side's rows: not read
-        if ctx is not None and op in ("join", "lookup"):
-            if _joined(op, rest, have, lets, depth, ctx):
+        if op in ("join", "lookup"):
+            # SEC-A4c: the data plane reads it as the measure does, every table of the other side carrying any key.
+            if _joined(op, rest, have, lets, depth, ctx or {"base": ROUTING_COLUMNS, "unread": False}):
                 continue
+            if ctx is None and _join_kind(op, rest) not in _KINDS_READ:
+                raise _Refused(f"a `{op}` of a kind it does not read: use {_KINDS_TOLD[op]}")
+            if ctx is None:
+                raise _Refused(f"a `{op}` whose other side may bring a routing key "
+                               "(project the other side without a routing key, e.g. "
+                               "`(Heartbeat | project Computer, OSType)`)")
             return _unread(ctx)               # the right side may bring a key: not read
         if op == "extend":
             for raw in split_top(rest, ","):
@@ -392,32 +429,77 @@ def explain(query: str) -> tuple[frozenset, str]:
     """(the routing keys every row of `query` carries as Azure wrote them, why none when the
     query writes one or cannot be read — '' otherwise). Raises Unreadable on a string or a
     comment not closed."""
-    text, strings = mask(query or "")
+    text, strings, lexemes = _scan(query or "")
     # The one rewrite read as none: the port off the storage caller's address.
     text = _PORT_OFF.sub(lambda m: "CallerIpAddress" if strings[int(m.group(1))] == ":" else m.group(0), text)
     written = _KEY_WRITTEN.search(text)
     if written:
         return _NONE, f"the query writes the routing key `{written.group(1)}`"
-    main, lets = _statements(text)
+    results, lets = _results(text)
+    if len(results) > 1:                      # the rule poller reads every table: one tabular result, read whole
+        return _NONE, "more than one tabular result: the watch reads every table"
+    main = results[0] if results else ""
     try:
-        return (_columns(main, lets) if main else _NONE), ""
+        keys = _columns(main, lets) if main else _NONE
     except _Refused as exc:
         return _NONE, str(exc)
+    why = _bracketed_key(text, strings, lexemes)
+    return (_NONE, why) if why else (keys, "")
+
+
+# Before a bracket that names no column at load (SEC-A4c, second round): a literal's elements (`dynamic(['x'])`), an
+# expression's index glued to its `)` or `]` (`parse_json(x)[@'user-name']`, `x['a'][h'b']`) — never a word's.
+_LITERAL_OPEN = re.compile(r"(?<![\w.$])dynamic\s*\(\s*$")
+_INDEX_OF = re.compile(r"[)\]]$")
+
+
+def _bracketed_key(text: str, strings: list[str], lexemes: list[str]) -> str:
+    """SEC-A4c: why a name in brackets of the masked `text` is refused — a routing key, whatever its case and form
+    (prefixed `h`, verbatim `@`, several strings, glued to an option or a word), or a name not read as a bare
+    identifier (an escape KQL may decode) — wherever it stands, a `join`'s other side, a `let` comprised; ''
+    otherwise. The names are the measure's (`_bracket_names`), read as it reads them (`_bracket_name`), but for the
+    elements of a `dynamic(…)` literal and the index of an expression glued to its `)` or `]`: a value, never a
+    column's name (second round)."""
+    for m in _bracket_names(text, lexemes):
+        before = text[:m.start()]
+        if _LITERAL_OPEN.search(before) or _INDEX_OF.search(before):
+            continue
+        name = _bracket_name(m, strings)
+        if not _IDENT.match(name):
+            return "a name in brackets that is no plain identifier (KQL may decode it)"
+        if name.lower() in _ROUTING_LOWER:
+            return f"the query names the routing key `{_CANONICAL[name.lower()]}` in brackets"
+    return ""
 
 
 def _statements(text: str) -> tuple[str, dict[str, str]]:
-    """(the query's main statement, its `let`s by name), from its masked text."""
+    """(the query's main statement — its last tabular expression —, its `let`s by name), from its masked text."""
+    results, lets = _results(text)
+    return (results[-1] if results else ""), lets
+
+
+# The statements that return no table (SEC-A4c, third round), in their real forms only: `set <option>` (dotted or
+# not) then nothing or `=`, `declare query_parameters(`, `declare pattern`, `alias database`. Any other statement is
+# a result — `alias | take 10`, a `let` named `alias`, `set`, `declare` comprised.
+_NO_RESULT = re.compile(
+    r"^(?:set\s+[A-Za-z_][\w.]*\s*(?:=|$)|declare\s+query_parameters\s*\(|declare\s+pattern\b|alias\s+database\b)")
+
+
+def _results(text: str) -> tuple[list[str], dict[str, str]]:
+    """(the query's tabular expressions, in order — every statement but a `let` and the real forms of a `set`, a
+    `declare`, an `alias` (`_NO_RESULT`) —, its `let`s by name), from its masked text. The rule poller reads every
+    table the query returns (SEC-A4c)."""
     statements = [s.strip() for s in split_top(text, ";")]
     statements = [s for s in statements if s]
     lets: dict[str, str] = {}
-    main = ""
+    results: list[str] = []
     for s in statements:
         m = re.match(r"^let\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", s, re.S)
         if m:
             lets[m.group(1)] = m.group(2)
-        elif not re.match(r"^(set|declare|alias)\b", s):
-            main = s
-    return main, lets
+        elif not _NO_RESULT.match(s):
+            results.append(s)
+    return results, lets
 
 
 _CANONICAL = {c.lower(): c for c in ROUTING_COLUMNS}
@@ -504,8 +586,8 @@ def names_in_brackets(query: str) -> bool:
     `mv-expand kind=array['x']` — `_bracket_names`), or gives a projection
     an operand the measure does not read in full (`project tostring(_ResourceId)`, `project-away @'x'`,
     `_projection_unread`) — the measure's keys then not told (`carried_columns`, and the data plane's in
-    `detection_reliability.route_keys`): KQL may decode the name (an escape), and `explain` does not follow it
-    (SEC-A4). True when the text cannot be read."""
+    `detection_reliability.route_keys`): KQL may decode the name (an escape). `explain` refuses the same names
+    when one is a routing key or no plain identifier (SEC-A4c). True when the text cannot be read."""
     try:
         text, _, lexemes = _scan(query or "")
     except Unreadable:
@@ -513,13 +595,18 @@ def names_in_brackets(query: str) -> bool:
     return _not_followed(text, lexemes)
 
 
+def _bracket_name(m: re.Match, strings: list[str]) -> str:
+    """The name a bracket of `_bracket_names` reads: its strings joined, as KQL reads adjacent strings (`['Caller'
+    'IpAddress']`); `h` only hides it from logs, `@` keeps it as written."""
+    return "".join(strings[int(k)] for k in re.findall(r'"(\d+)"', m.group(0)))
+
+
 def _bare_names(text: str, strings: list[str], lexemes: list[str] | None = None) -> str:
     """A name in brackets read as the bare name, its strings joined (`['_ResourceId']`, `[h'_ResourceId']`,
     `['_Resource' 'Id']` are `_ResourceId`); an index, a name that is not an identifier, kept as masked."""
     out, at = [], 0
     for m in _bracket_names(text, lexemes):
-        # Its strings joined, as KQL reads adjacent strings (`['Caller' 'IpAddress']`); `h` only hides it from logs.
-        name = "".join(strings[int(k)] for k in re.findall(r'"(\d+)"', m.group(0)))
+        name = _bracket_name(m, strings)
         out += [text[at:m.start()], " " + name if _IDENT.match(name) else m.group(0)]
         at = m.end()
     return "".join(out) + text[at:]

@@ -59,9 +59,25 @@ règle de la base que la couche du client éteint est dite (« its technique is 
    Établies mais vides : l'attribution `none`, aucun chemin. Sinon, une source de plusieurs tables distinctes, ou
    que le texte ne dit pas (`source_table` à `None`) : `unknown`. Sur le plan des données, une règle sans clé
    prouvée est refusée au chargement (`routing_refusal`, par `load_config`, `detection_rules.py:1002`) : la
-   mesure ne la lit jamais. Une écriture de clé que le chargement ne reconnaît pas peut passer : ainsi
-   `mv-expand [h'_ResourceId'] = …`, ou `extend ['CallerIpAddress']` dans la sous-requête d'un `join`, que la
-   mesure lit `unknown` par leurs crochets (limites des tours 4 et 7).
+   mesure ne la lit jamais. Le chargement lit les noms entre crochets comme la mesure (SEC-A4c,
+   `_bracket_names`) : une clé de routage nommée entre crochets, dans toute forme et toute casse (`[h'…']`,
+   `[@'…']`, `['…' '…']`, collée à une option ou à un mot), où qu'elle soit (un `let`, l'autre côté d'un `join`
+   compris), et un nom entre crochets qui n'est pas un identifiant simple, refusent la règle. Le chargement ne
+   prend pas pour un nom les éléments d'un littéral (`dynamic(['10.0.0.4'])`) ni l'indice d'une expression collé
+   à sa `)` ou à son `]` (`parse_json(x)[@'user-name']`, toute forme) : une valeur, jamais une colonne (la mesure,
+   elle, dit inconnus le littéral et l'indice préfixé, verbatim ou en plusieurs chaînes ; un indice simple collé,
+   `parse_json(x)['a']`, elle ne l'a jamais lu comme un nom) ; un indice précédé d'une espace (`Properties ['a
+   b']`) se lit comme un nom. Un `join`, un `lookup` se lisent comme la mesure les lit (`_joined`) : gardés quand
+   leur sorte ne garde que les lignes de gauche (`leftanti`, `leftsemi`), ou, `inner`, `innerunique`, `leftouter`
+   (la sorte d'un `lookup` par défaut), quand leur autre côté, lu, ne porte aucune clé ; refusés sinon — une autre
+   sorte (`fullouter`, `rightouter`…), un autre côté qui peut apporter une clé, une table entière (elle porte
+   `_ResourceId`). Le remède, dit par le refus : pour une autre sorte, les sortes lues (« use inner, innerunique,
+   leftouter, leftanti or leftsemi », `leftouter or inner` pour un `lookup`) ; sinon, projeter l'autre côté sans
+   clé de routage (`(Heartbeat | project Computer, OSType)`). Enfin, une requête de plus d'une expression de
+   résultat (`T1 | …; T2 | …`) est refusée : la watch lit toutes les tables de la réponse, la lecture n'en prouve
+   qu'une ; les `let` et les formes réelles de `set` (`set <option>`, rien ou `=` ensuite), `declare` (`declare
+   query_parameters(…)`, `declare pattern`) et `alias` (`alias database`) n'en sont pas — toute autre instruction
+   en est une, `alias | take 1` après un `let` nommé `alias` comprise (tour 3).
    - Une clé écrite puis perdue de la projection (`AzureActivity | extend CallerIpAddress = '' | project
      _ResourceId`) : les clés non établies, `unknown`, même quand la ligne porte l'id de la VM.
 2. **Le chemin par id** (l.233-240). Essayé seulement si une clé d'id (`_ResourceId` ou `ResourceId`) fait
@@ -217,8 +233,10 @@ personne. Une lecture qui échoue est une erreur, jamais une carte vide.
   littéral avec sa notation, `@"Success"` n'est pas `"Success"` ; la copie du banc lue par son texte d'avant
   le GUID que CAN2 y pose, `query_as_written` — retouchée, elle sort de l'ensemble et un test rougit) ; une requête qui écrit `_ResourceId` ou `ResourceId` n'est jamais lue comme Azure
   l'écrit : inconnue. Un nom entre crochets (`['_ResourceId']`, collé à son opérateur ou non :
-  `project-away['x']`) laisse les clés inconnues, sur les deux plans (DET1d, tour 4 : KQL peut décoder le nom,
-  la lecture au chargement ne le suit pas) ; un nom préfixé ou en plusieurs chaînes (`[h'_ResourceId']`,
+  `project-away['x']`) laisse les clés inconnues, sur les deux plans (DET1d, tour 4 : KQL peut décoder le nom ;
+  au chargement, sur le plan des données, le même nom refuse la règle s'il est une clé ou pas un identifiant
+  simple, SEC-A4c — sauf les éléments d'un littéral `dynamic(…)` et l'indice collé à une `)` ou à un `]`, que
+  le chargement ne prend pas pour un nom) ; un nom préfixé ou en plusieurs chaînes (`[h'_ResourceId']`,
   `['_Resource' 'Id']`) aussi — `parse … with`, `parse-where`, `mv-expand` —, et il se lit comme ses chaînes
   jointes (DET1d, tour 6) ; tour 7 : un crochet préfixé (`h`, `H`, `@`) ou à plusieurs chaînes est un nom même
   collé à un identifiant ou à une parenthèse fermante (`mv-expand kind=array[h'x']`, mais aussi
@@ -410,15 +428,17 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
     sortie d'une fonction stockée ; antérieur à DET1d) est présumée porter des lignes de VM : une VM arrêtée
     peut être dite éteinte, une VM en marche reste dite aveugle par sa fraîcheur propre (`--live`) ;
   - **les instructions `A; B`** se lisent par la dernière (`B`), alors que la watch lit toutes les tables du
-    résultat : la mesure reste égale ou plus stricte, aucun `off` à tort trouvé ;
-  - **les crochets lus au chargement** (`explain`, SEC-A4, plan des données) ne sont pas touchés : la mesure
-    les dit inconnus, la watch les lit encore comme avant (un lot à part).
+    résultat : la mesure reste égale ou plus stricte, aucun `off` à tort trouvé ; au chargement (plan des
+    données), une requête de plus d'une expression de résultat est refusée depuis SEC-A4c (§1, étape 1) ;
+  - **les crochets lus au chargement** (`explain`, SEC-A4, plan des données) : fermé par SEC-A4c (§1, étape 1),
+    le chargement refuse ce que la mesure dit inconnu par ses crochets quand le nom est une clé.
 - **Ce que le tour 5 laisse ouvert** :
   - **la mesure lit la forme d'une règle, pas la valeur de ses filtres** : une règle qui ne garde que des
     lignes sans adresse (`where isempty(CallerIpAddress)`, sans complément) reste lue par son chemin
     d'adresse, alors qu'aucune de ses lignes n'en porte (antérieur à DET1d) ;
   - **un index précédé d'une espace** (`Properties ['appid']`) se lit comme un nom entre crochets : les
-    clés inconnues, là où la watch lit un index (plus stricte) ;
+    clés inconnues, là où la watch lit un index (plus stricte) ; au chargement de même (SEC-A4c), la règle
+    refusée si ce nom est une clé ou n'est pas un identifiant simple (`['a b']`) : l'indice collé se charge ;
   - **un complément de la forme livrée dans un texte normalisé absent de `SHIPPED_ADDRESS_FILLS`** rend
     inconnu le chemin par adresse, même quand il complète vraiment l'adresse : la mesure ne prouve pas le
     complément, elle reconnaît les textes livrés ; une règle livrée modifiée sur place par le client, sa nouvelle empreinte absente de `SHIPPED_ADDRESS_FILLS`, de même.
@@ -427,10 +447,11 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
     les clés inconnues : une VM lue arrêtée qu'une telle règle seule couvre est dite inconnue (code 3), là où
     la même règle sans crochets la dit éteinte, la mesure fiable (code 0) — plus stricte ;
   - **un littéral `dynamic(["sshd"])`** se lit comme un nom entre crochets (une chaîne seule entre crochets
-    après une parenthèse) : clés inconnues, plus stricte ; `dynamic(["sshd", "x"])` n'en est pas un ;
+    après une parenthèse) : clés inconnues, plus stricte ; `dynamic(["sshd", "x"])` n'en est pas un ; le
+    chargement, lui, n'y lit aucun nom (SEC-A4c) : la règle se charge, `dynamic(['_ResourceId'])` compris ;
   - **la valeur d'un filtre**, **l'index précédé d'une espace**, **le complément d'une règle du client**
-    (tour 5), **la fonction stockée sans parenthèses**, **les instructions `A; B`** et **les crochets lus au
-    chargement** (`explain`, SEC-A4 ; tour 4) restent ouverts tels que dits ci-dessus ;
+    (tour 5), **la fonction stockée sans parenthèses** et **les instructions `A; B`** restent ouverts tels que
+    dits ci-dessus (les crochets lus au chargement : fermés par SEC-A4c) ;
   - **retoucher une règle livrée qui complète l'adresse, ou la copie du banc**, exige de mettre à jour
     `SHIPPED_ADDRESS_FILLS` (huit empreintes) : un test lie l'ensemble aux textes et rougit sinon.
 - **Ce que le tour 7 laisse ouvert** :
@@ -444,13 +465,15 @@ Corrigé, chaque cas reproduit d'abord sur la tête d'alors :
   - **une copie du banc renommée** (même texte, autre nom, avec `env_guids`) est reconnue comme livrée : sans
     danger, le texte exécuté est le même ;
   - **un index préfixé, verbatim ou en plusieurs chaînes** (`Properties[h'a']`, `x[@'a']`, `x['a' 'b']`) se
-    lit comme un nom : clés inconnues, plus strict (aucune règle livrée ni du banc n'en écrit) ;
-  - **les crochets préfixés lus au chargement** : `explain` (SEC-A4, plan des données) ne refuse un nom entre
-    crochets dans `parse`, `mv-expand`, `mv-apply` que s'il commence par une chaîne (`['x']`, `[@'x']`) ; un
-    nom préfixé (`[h'_ResourceId']`) passe : la watch charge la règle et route ses lignes par l'id qu'elle a
-    écrit. La mesure dit ces règles inconnues ; la lecture au chargement est d'un lot à part (tour 4).
+    lit comme un nom : clés inconnues, plus strict (aucune règle livrée ni du banc n'en écrit) ; au chargement
+    (SEC-A4c), collé à une `)` ou à un `]` (`parse_json(x)[@'a-b']`), il n'est pas un nom : la règle se charge ;
+    collé à un mot (`Properties[h'a']`), il en est un, refusé s'il est une clé ou pas un identifiant simple ;
+  - **les crochets préfixés lus au chargement** : fermé par SEC-A4c — `explain` voit l'ouverture d'un nom entre
+    crochets sous toutes ses formes dans les étapes qui écrivent (`_OPEN`, le fragment de la mesure), et refuse
+    toute clé nommée entre crochets, sauf les éléments d'un littéral `dynamic(…)` et l'indice collé à une `)` ou
+    à un `]`, qui ne nomment aucune colonne (§1, étape 1).
 - **Ce que le tour 8 laisse ouvert** :
-  - **les limites du tour 7 restent** telles que dites (`explain` : un lot SEC à part, SEC-A4c) ;
+  - **les limites du tour 7 restent** telles que dites, sauf les crochets lus au chargement (SEC-A4c) ;
   - **le découpage du port se fait dès que la forme admise est quelque part dans le texte**, même dans un
     `let` que la requête n'utilise pas : une IPv6 y est coupée (étape 3 de la règle du routage), et ce chemin n'atteint
     plus à tort la VM qui n'a qu'elle ; le chemin par id n'en dépend pas (étape 2) — plus strict : une

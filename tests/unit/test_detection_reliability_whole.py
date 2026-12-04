@@ -370,32 +370,42 @@ def test_a_control_name_in_brackets_is_not_told(query, tmp_path):
     _unknown_never_off(_activity_count(query=query), {"OperationNameValue": "x"}, tmp_path)
 
 
-@pytest.mark.parametrize("query", [
-    'Syslog | project-away ["_ResourceId"]',
-    'Syslog | project-away["_ResourceId"]',
-    'Syslog | project-rename Saved = ["_ResourceId"]',
-    "Syslog | project-away [h'_ResourceId']",
-    "Syslog | project-away['_Resource' 'Id']",
-    "Syslog | project-away ['_Resource' 'Id']",
-    "Syslog | project-rename Saved = [h'_ResourceId']",
+_REFUSED_AT_LOAD = frozenset()
+_LOADED = frozenset({"_ResourceId"})
+
+
+@pytest.mark.parametrize("query, at_load", [
+    ('Syslog | project-away ["_ResourceId"]', _REFUSED_AT_LOAD),
+    ('Syslog | project-away["_ResourceId"]', _REFUSED_AT_LOAD),
+    ('Syslog | project-rename Saved = ["_ResourceId"]', _REFUSED_AT_LOAD),
+    ("Syslog | project-away [h'_ResourceId']", _REFUSED_AT_LOAD),
+    ("Syslog | project-away['_Resource' 'Id']", _REFUSED_AT_LOAD),
+    ("Syslog | project-away ['_Resource' 'Id']", _REFUSED_AT_LOAD),
+    ("Syslog | project-rename Saved = [h'_ResourceId']", _REFUSED_AT_LOAD),
     # Opus r5, 1-2: out of a projection.
-    "Syslog | parse SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
-    "Syslog | parse-where SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
-    "Syslog | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
+    ("Syslog | parse SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage", _REFUSED_AT_LOAD),
+    ("Syslog | parse-where SyslogMessage with [h'_ResourceId'] ' ' * | project _ResourceId, SyslogMessage",
+     _REFUSED_AT_LOAD),
+    ("Syslog | mv-expand [h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage", _REFUSED_AT_LOAD),
     # XR-DET1d6: glued to an operator's option (seventh round).
-    "Syslog | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') | project _ResourceId, SyslogMessage",
-    "Syslog | mv-expand with_itemindex=i[h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
-    "Syslog | mv-apply kind=array[H'_ResourceId'] = pack_array('x') on (take 1) | project _ResourceId, SyslogMessage",
-    # No brackets: an operand of a projection not read in full (sixth round).
-    "Syslog | project-away @'_ResourceId'",
-    "Syslog | project-rename Saved = tostring(_ResourceId)",
+    ("Syslog | mv-expand kind=array[h'_ResourceId'] = pack_array('not-a-vm') | project _ResourceId, SyslogMessage",
+     _REFUSED_AT_LOAD),
+    ("Syslog | mv-expand with_itemindex=i[h'_ResourceId'] = pack_array('x') | project _ResourceId, SyslogMessage",
+     _REFUSED_AT_LOAD),
+    ("Syslog | mv-apply kind=array[H'_ResourceId'] = pack_array('x') on (take 1) | project _ResourceId, SyslogMessage",
+     _REFUSED_AT_LOAD),
+    # No brackets: an operand of a projection not read in full (sixth round) — loaded, the measure not told.
+    ("Syslog | project-away @'_ResourceId'", _LOADED),
+    ("Syslog | project-rename Saved = tostring(_ResourceId)", _LOADED),
 ])
-def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, tmp_path):
-    """The load's reading (`explain`, SEC-A4) does not follow the brackets and keeps `_ResourceId` — another lot;
-    the measure does not take it, whatever the form in brackets, wherever it stands, glued to an operator's option
-    too: B unknown, never off (M9478, M9484, M9489, M9495)."""
+def test_a_data_name_in_brackets_is_not_told_in_the_measure(query, at_load, tmp_path):
+    """The measure does not take the keys, whatever the form in brackets, wherever it stands, glued to an operator's
+    option too: B unknown, never off (M9478, M9484, M9489, M9495). The load's reading (`explain`), told case by case:
+    it refuses each name in brackets, by the same reading of the brackets (SEC-A4c, test_rule_routing_brackets.py);
+    an operand not read in full, with no bracket, still loads with `_ResourceId`."""
     rule = _data(query)
-    assert explain(query)[0] == {"_ResourceId"} and det.route_keys(rule) is None
+    assert det.route_keys(rule) is None                     # the measure: not told
+    assert explain(query)[0] == at_load                     # the load: as told for the case
     _unknown_never_off(rule, {"SyslogMessage": "x"}, tmp_path)
 
 
