@@ -2093,7 +2093,8 @@ bench-restore-go:
 # HOST_SSH et vérifie la clé d'hôte d'Imladris (HOST_KNOWN_CHECK : sans HOST_SSH_FINGERPRINT, rien ne part).
 # Relecture r2 : le SSH du geste est celui d'IR1ci (IDENTITY_SSH) — ses options relues par ssh_opts.sh check
 # (CODEOWNERS), puis -F none, aucun fichier d'hôtes global, UpdateHostKeys=no, aucune connexion partagée :
-# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal).
+# le known_hosts dédié seul ; le script le revérifie (identity_act.ssh_refusal). IR1cl (#1511) : il n'en
+# garde que la clé d'HOST_SSH_FINGERPRINT, dans une copie privée, et refait la commande ssh lui-même.
 # REQUEST et DRY_RUN : sur la ligne de commande, jamais de l'environnement, jamais développés par make,
 # vérifiés par le script.
 .PHONY: operator-key identity-act identity-act-go
@@ -2109,6 +2110,7 @@ identity-act:
 IDENTITY_ACT_SSH = ssh -F none $(HOST_SSH_OPTS) -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no \
 	-o ControlMaster=no -o ControlPath=none $(HOST_USER)@$(HOST_IP)
 identity-act-go: export IDENTITY_H0_SSH = $(IDENTITY_ACT_SSH)
+identity-act-go: export IDENTITY_H0_FINGERPRINT = $(HOST_SSH_FINGERPRINT)
 identity-act-go: export IDENTITY_REQUEST = $(value REQUEST)
 identity-act-go: export IDENTITY_DRY_RUN = $(value DRY_RUN)
 identity-act-go:

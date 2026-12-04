@@ -14,36 +14,49 @@ In order, each step stopping the next one:
                    « typed » through a pipe is no name typed. This guard is the command's, against a mistake:
                    what keeps a session from signing is the key's passphrase (eregion_core/operator_key.py, Q9.9)
   1  the key       the operator's key is there (`make operator-key`) — never drawn here
-  2  the request   read on Imladris by the pinned SSH alone (-F none, the dedicated known_hosts, no global one,
-                   no shared connection: ``ssh_refusal``), by scripts/identity_remote.py: every directory of
-                   ``eregion/runs/console/identity`` opened without a link, the request a regular file, bounded;
-                   its bytes kept as they are; read as strict JSON
-  3  shown         the request as JSON, its keys sorted, indented, every character out of ASCII written \\uXXXX:
-                   two different requests never show alike (a name that only looks like another is seen)
+  2  the request   read on Imladris by the pinned SSH alone (-F none, no global known_hosts, no shared
+                   connection: ``ssh_refusal``, its form exactly; IR1cl: the argv built again from what it
+                   checked, its known_hosts a private copy holding the one key of HOST_SSH_FINGERPRINT —
+                   ``pinned_copy``, the same for the read and the deposit), by scripts/identity_remote.py: the
+                   directory identity reads, as Compose resolves it, each of its directories opened without a
+                   link, the request a regular file, bounded; its bytes kept as they are; read as strict JSON
+                   (a number only when shown as written: eregion_core/identity_operator.loads_strict)
+  3  shown         what is approved in a fixed frame — the verb, the tenant, the principal's object id (IR1cl:
+                   a request without them is none) —, then the request as JSON, its keys sorted, indented,
+                   every character out of ASCII written \\uXXXX: two different requests never show alike; a
+                   warning when a decoded key or value holds one (a name that only looks like another is seen)
   4  the name      the target's name typed here, as typed (a blank at an end refuses it), then « [y/N] »
   5  signed        the key opened by its passphrase, typed in the terminal without echo (``read_secret``: a
                    terminal that cannot hide it refuses, never a read in clear; never an argument, never the
                    environment, never written); the request's digest (sha256 of the very bytes shown) and the
                    name typed signed under the operator's domain (eregion_core/identity_operator.py)
   6  deposited     beside the request, ``<id>.operator.json``, by scripts/identity_remote.py: written aside
-                   (exclusive, 0600), renamed in the same directory, opened without a link
+                   (exclusive, 0600, whole), renamed in the same directory, opened without a link; an outcome
+                   it cannot know (SSH cut, the directory not synced after the rename) said uncertain, with the
+                   approval's id — never « nothing deposited »
 
 DRY_RUN=1: 0 to 5, then what 6 would do — nothing deposited. ``identity`` (IR1cf) verifies the approval with
 the key it pins (EREGION_OPERATOR_KEY), then compares the name typed with the name it reads in Graph:
 another name, and nothing runs. REQUEST and DRY_RUN reach the script through the environment, never expanded
-by make, and are checked here; Imladris's ssh command too (IDENTITY_H0_SSH), never printed.
+by make, and are checked here; Imladris's ssh command too (IDENTITY_H0_SSH) and its host key's fingerprint
+(IDENTITY_H0_FINGERPRINT, HOST_SSH_FINGERPRINT), never printed.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import getpass
+import hashlib
 import json
 import os
 import re
 import shlex
 import stat
+import shutil
+import struct
 import subprocess
 import sys
+import tempfile
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,11 +68,12 @@ for _p in (str(_HERE.parent), str(_HERE)):
 
 import bench_shared as bs  # noqa: E402
 from eregion_core import identity_operator as op  # noqa: E402
+from eregion_core import identity_queue as iq  # noqa: E402
 from eregion_core import operator_key  # noqa: E402
 from eregion_core import watch_key  # noqa: E402
 
 YES = ("o", "oui", "y", "yes")
-REMOTE_DIR = "eregion/runs/console/identity"
+REMOTE_DIR = "eregion/runs/console/identity"     # Compose's default: the remote reads the one it resolves
 REMOTE = _HERE / "identity_remote.py"
 READ_MAX = 16 * 1024
 NEVER = "never holds nor uses the operator's key. The operator runs it"
@@ -71,6 +85,16 @@ SSH_REQUIRED = {"stricthostkeychecking": "yes", "globalknownhostsfile": "/dev/nu
 NO_HIDDEN = ("the terminal could not hide the passphrase: it is never read in clear — run the command in a "
              "terminal (the workstation's, or the phone's SSH session)")
 _ID = re.compile(r"[0-9a-f]{32}")
+_GUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_FINGERPRINT = re.compile(r"SHA256:[A-Za-z0-9+/]{43}")
+_IPV4 = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3}){3}")
+_USER = re.compile(r"[a-z_][a-z0-9_-]*")
+_PATH = re.compile(r"[A-Za-z0-9_./~@+][A-Za-z0-9_./~@+-]*")      # infra/glorfindel-host/ssh_opts.sh's plain_path
+# IR1cl (#1511, point 2): the options the pinned form may hold besides SSH_REQUIRED — nothing else, none twice.
+SSH_PINNED = {"userknownhostsfile": None, "hostkeyalgorithms": "ssh-ed25519", "identitiesonly": "yes"}
+KNOWN_MAX = 64 * 1024
+# The remote's codes that say nothing was deposited (scripts/identity_remote.py); any other is uncertain.
+NOT_DEPOSITED = (2, 5, 6, 7, 8, 10, 11)
 
 
 def shown(text) -> str:
@@ -107,18 +131,19 @@ def _option_pairs(words: list[str]):
             yield w[2:]
 
 
-def ssh_refusal(base: list[str]) -> str:
-    """Why this ssh command is not the pinned one alone, or "": ``-F none`` first, ``SSH_REQUIRED``, and a
-    dedicated known_hosts that is a regular, non-empty file (never /dev/null)."""
+def ssh_form(base: list[str]) -> tuple[str, dict]:
+    """(why this ssh command is not the pinned one alone, or "", what it names): ``-F none`` first,
+    ``SSH_REQUIRED``, a dedicated known_hosts that is a regular, non-empty file (never /dev/null); IR1cl: then
+    nothing but the pinned form — ``SSH_PINNED``, ``-i <key>``, each once —, a Unix user at an IPv4 address."""
     if base[:3] != ["ssh", "-F", "none"] or len(base) < 5 or "@" not in base[-1]:
-        return "not `ssh -F none … <user>@<host>`: run it via make identity-act"
+        return "not `ssh -F none … <user>@<host>`: run it via make identity-act", {}
     options: dict[str, str] = {}
     for pair in _option_pairs(base[3:-1]):
         key, _, value = pair.replace(" ", "=", 1).partition("=")
         options.setdefault(key.strip().lower(), value.strip())
     for key, want in SSH_REQUIRED.items():
         if options.get(key, "").lower() != want:
-            return f"its ssh does not hold {key}={want}: Imladris's host key would not be the pinned one alone"
+            return f"its ssh does not hold {key}={want}: Imladris's host key would not be the pinned one alone", {}
     known = options.get("userknownhostsfile", "")
     try:
         st = os.stat(os.path.expanduser(known)) if known else None
@@ -126,8 +151,96 @@ def ssh_refusal(base: list[str]) -> str:
         st = None
     if st is None or not stat.S_ISREG(st.st_mode) or st.st_size == 0:
         return ("its known_hosts is not the dedicated file, verified by its fingerprint (HOST_SSH_FINGERPRINT, "
-                "make imladris-known)")
-    return ""
+                "make imladris-known)"), {}
+    words, seen, key_file = base[3:-1], [], ""
+    i = 0
+    while i < len(words):
+        w = words[i]
+        if w in ("-o", "-i") and i + 1 < len(words):
+            name, value = w, words[i + 1]
+            i += 2
+        elif w.startswith("-o") and len(w) > 2:
+            name, value = "-o", w[2:]
+            i += 1
+        else:
+            return f"its ssh holds {shown(w)[:40]!r}: not the pinned form (make identity-act)", {}
+        if name == "-i":
+            if not _PATH.fullmatch(value):
+                return "its ssh key is not a plain path: not the pinned form (make identity-act)", {}
+            option, want = "-i", None
+            key_file = value
+        else:
+            option, _, got = value.replace(" ", "=", 1).partition("=")
+            option = option.strip().lower()
+            want = SSH_REQUIRED.get(option, SSH_PINNED.get(option, ""))
+            if want == "" or (want is not None and got.strip().lower() != want):
+                return f"its ssh holds the option {shown(option)[:40]}: not the pinned form (make identity-act)", {}
+        if option in seen:
+            return f"its ssh holds {option} twice: not the pinned form (make identity-act)", {}
+        seen.append(option)
+    user, _, host = base[-1].partition("@")
+    if not _USER.fullmatch(user) or not _IPV4.fullmatch(host):
+        return "its target is not a Unix user at an IPv4 address: not the pinned form (make identity-act)", {}
+    return "", {"user": user, "host": host, "known": os.path.expanduser(known), "key": key_file}
+
+
+def ssh_refusal(base: list[str]) -> str:
+    """Why this ssh command is not the pinned one alone, or "" (``ssh_form``)."""
+    return ssh_form(base)[0]
+
+
+def fingerprint_of(blob: bytes) -> str:
+    """An OpenSSH host key's fingerprint, as ``ssh-keygen -l`` prints it: ``SHA256:`` and the unpadded base64."""
+    return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+
+
+def _ed25519_blob(text: str) -> bytes | None:
+    try:
+        blob = base64.b64decode(text, validate=True)
+    except ValueError:
+        return None
+    head = struct.pack(">I", 11) + b"ssh-ed25519" + struct.pack(">I", 32)
+    return blob if len(blob) == len(head) + 32 and blob.startswith(head) else None
+
+
+def pinned_copy(known: str, host: str, want: str, into: Path) -> Path:
+    """IR1cl (#1511, point 2): the known_hosts ssh is given — a private copy (``into``, 0700; the file 0600)
+    holding one line, ``host``'s Ed25519 key whose fingerprint is ``want`` (HOST_SSH_FINGERPRINT), read in the
+    dedicated file: a second key for Imladris there (a rotation, files merged) is never trusted. RuntimeError
+    when the fingerprint is not one, or the file holds no key of it."""
+    if not _FINGERPRINT.fullmatch(want or ""):
+        raise RuntimeError("HOST_SSH_FINGERPRINT is required, a SHA256:… fingerprint: Imladris's host key is "
+                           "pinned by it (make imladris-fingerprint)")
+    try:
+        fd = os.open(known, os.O_RDONLY | os.O_NONBLOCK)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("not a regular file")
+            data = os.read(fd, KNOWN_MAX + 1)
+        finally:
+            os.close(fd)
+        if len(data) > KNOWN_MAX:
+            raise OSError("too large")
+        text = data.decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise RuntimeError("the dedicated known_hosts does not read (make imladris-known)") from None
+    for line in text.splitlines():
+        words = line.split()
+        if len(words) < 3 or words[0].startswith(("#", "@")) or words[1] != "ssh-ed25519":
+            continue
+        blob = _ed25519_blob(words[2])
+        if blob is not None and fingerprint_of(blob) == want:
+            path = into / "known_hosts"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w", encoding="ascii") as f:
+                f.write(f"{host} ssh-ed25519 {base64.b64encode(blob).decode()}\n")
+            return path
+    raise RuntimeError("the dedicated known_hosts holds no Ed25519 key of HOST_SSH_FINGERPRINT: nothing sent "
+                       "(make imladris-known)")
+
+
+class Uncertain(RuntimeError):
+    """The deposit's outcome is not known: the approval may lie beside the request."""
 
 
 class Steps:
@@ -135,15 +248,36 @@ class Steps:
 
     def __init__(self, env: dict):
         self.env = env
+        self._argv: list[str] | None = None
+        self._dir: Path | None = None
 
     def _base(self) -> list[str]:
+        """The ssh argv built from what ``ssh_form`` checked — never the words it was given —, its known_hosts
+        the private copy of the pinned key (``pinned_copy``): made once, the same for the read and the deposit
+        (a dedicated file changed between the two changes nothing)."""
+        if self._argv is not None:
+            return self._argv
         base = shlex.split(self.env.get("IDENTITY_H0_SSH") or "")
         if not base:
             raise RuntimeError("IDENTITY_H0_SSH is empty: run it via make identity-act")
-        why = ssh_refusal(base)
+        why, form = ssh_form(base)
         if why:
             raise RuntimeError(why)
-        return base
+        self._dir = Path(tempfile.mkdtemp(prefix="identity-act-"))
+        copy = pinned_copy(form["known"], form["host"], (self.env.get("IDENTITY_H0_FINGERPRINT") or "").strip(),
+                           self._dir)
+        key = ["-i", form["key"], "-o", "IdentitiesOnly=yes"] if form["key"] else []
+        self._argv = ["ssh", "-F", "none", "-o", "StrictHostKeyChecking=yes", "-o", f"UserKnownHostsFile={copy}",
+                      "-o", "HostKeyAlgorithms=ssh-ed25519", *key, "-o", "GlobalKnownHostsFile=/dev/null",
+                      "-o", "UpdateHostKeys=no", "-o", "ControlMaster=no", "-o", "ControlPath=none",
+                      f"{form['user']}@{form['host']}"]
+        return self._argv
+
+    def close(self) -> None:
+        """The private copy removed."""
+        if self._dir is not None:
+            shutil.rmtree(self._dir, ignore_errors=True)
+            self._dir = None
 
     def _remote(self, *args: str) -> list[str]:
         """The ssh argv that runs scripts/identity_remote.py on Imladris, its source given whole."""
@@ -168,6 +302,8 @@ class Steps:
             raise RuntimeError(f"no request {rid} on Imladris (withdrawn, or already taken)")
         if got.returncode in (4, 5):
             raise RuntimeError(f"the request {rid} on Imladris: {self._said(got.stderr, got.returncode)} — never followed")
+        if got.returncode == 11:
+            raise RuntimeError(f"Imladris: {self._said(got.stderr, 11)} (identity's place: IR1ci)")
         if got.returncode != 0:
             raise RuntimeError(f"Imladris did not answer over SSH ({self._said(got.stderr, got.returncode)})")
         data = bytes(got.stdout)
@@ -176,18 +312,21 @@ class Steps:
         return data
 
     def deposit(self, rid: str, text: str, nonce: str) -> None:
-        """The approval beside the request (scripts/identity_remote.py ``deposit``)."""
+        """The approval beside the request (scripts/identity_remote.py ``deposit``). RuntimeError: nothing
+        deposited; ``Uncertain``: the outcome is not known (IR1cl, point 6)."""
         argv = self._remote("deposit", rid, nonce)
         try:
             got = subprocess.run(argv, input=text.encode("utf-8"), capture_output=True, timeout=60, cwd=bs.REPO)
         except FileNotFoundError:
             raise RuntimeError(f"{argv[0]}: command not found") from None
         except subprocess.TimeoutExpired:
-            raise RuntimeError("Imladris did not answer over SSH in 60 s") from None
-        if got.returncode == 5:
-            raise RuntimeError(f"not deposited: {self._said(got.stderr, 5)} (identity's place: IR1ci)")
-        if got.returncode != 0:
+            raise Uncertain("Imladris did not answer over SSH in 60 s") from None
+        if got.returncode in (5, 11):
+            raise RuntimeError(f"not deposited: {self._said(got.stderr, got.returncode)} (identity's place: IR1ci)")
+        if got.returncode in NOT_DEPOSITED:
             raise RuntimeError(f"the approval could not be written on Imladris ({self._said(got.stderr, got.returncode)})")
+        if got.returncode != 0:
+            raise Uncertain(f"the deposit's outcome is unknown ({self._said(got.stderr, got.returncode)})")
 
 
 def _ask(ask, prompt: str) -> str:
@@ -195,6 +334,29 @@ def _ask(ask, prompt: str) -> str:
         return ask(prompt)
     except EOFError:
         return ""
+
+
+def out_of_ascii(value) -> bool:
+    """A key or a string of the decoded document holds a character out of ASCII — whatever its bytes were
+    (``\\u0430`` written in ASCII is still a Cyrillic а): IR1cl, point 1."""
+    if isinstance(value, dict):
+        return any(out_of_ascii(k) or out_of_ascii(v) for k, v in value.items())
+    if isinstance(value, list):
+        return any(out_of_ascii(v) for v in value)
+    return isinstance(value, str) and not value.isascii()
+
+
+def frame_of(doc: dict) -> list[str] | None:
+    """What is approved, in a fixed frame (IR1cl, point 1): the verb, the tenant, the principal's immutable
+    object id — the request's own fields (eregion_core/identity_queue.REQUEST_FIELDS) — or None when the request
+    does not name them as identity reads them."""
+    verb, tenant, target = doc.get("verb"), doc.get("tenant"), doc.get("target")
+    if verb not in iq.VERBS or not isinstance(tenant, str) or not tenant or not isinstance(target, str) \
+            or not _GUID.fullmatch(target):
+        return None
+    return ["  ┌ What you approve", f"  │ verb       {verb}", f"  │ tenant     {shown(tenant)}",
+            f"  │ principal  {target}   (its object id: it never changes — compare it with the card's)",
+            "  └ The request in full:"]
 
 
 def confirm(rid: str, data: bytes, ask, say) -> str | None:
@@ -208,10 +370,15 @@ def confirm(rid: str, data: bytes, ask, say) -> str | None:
     if not isinstance(doc, dict) or doc.get("id") != rid:
         say(f"✗ What Imladris holds under {rid} is not that request: nothing signed.")
         return None
+    frame = frame_of(doc)
+    if frame is None:
+        say(f"✗ The request {rid} does not name a verb of identity, a tenant and a principal's object id: "
+            "nothing signed.")
+        return None
     say(f"Request {rid} ({op.digest(data)}), as the console wrote it (JSON, keys sorted, out of ASCII as \\uXXXX):")
-    for line in lines_of(doc):
+    for line in frame + lines_of(doc):
         say(line)
-    if not data.isascii():
+    if out_of_ascii(doc):
         say("⚠ The request holds characters out of ASCII, written \\uXXXX above: a name that looks like another "
             "may be another one.")
     say("identity compares the name you type with the name it reads in Graph: another name, and nothing runs.")
@@ -320,6 +487,15 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
         say("✗ No operator key on this workstation: draw it once with `make operator-key`, then pin it. Nothing read.")
         return 1
     steps = steps or Steps(env)
+    try:
+        return _act(rid, args, steps, ask=ask, say=say, ask_secret=ask_secret, directory=directory, home=home,
+                    homes=homes)
+    finally:
+        getattr(steps, "close", lambda: None)()   # the private known_hosts never outlives the gesture
+
+
+def _act(rid: str, args, steps: Steps, *, ask, say, ask_secret, directory, home, homes) -> int:
+    """Steps 2 to 6: read, shown and typed, signed, deposited."""
     say(f"→ 1/3 The request {rid}, read on Imladris")
     try:
         data = steps.read(rid)
@@ -340,15 +516,24 @@ def main(argv: list[str] | None = None, env: dict | None = None, *, cwd=None, he
         say(f"✗ The operator's key: {e}")
         return 1
     now = datetime.now(timezone.utc)
-    approval = op.sign(signer, request_id=rid, request_bytes=data, typed=typed, now=now)
+    try:
+        approval = op.sign(signer, request_id=rid, request_bytes=data, typed=typed, now=now)
+    except ValueError as e:
+        say(f"✗ {e}: nothing signed.")
+        return 1
     clock = f"signed at {now.isoformat(timespec='seconds')} by this workstation's clock"
     if args.dry_run:
         say(f"DRY_RUN: nothing deposited. Without it: {rid}{op.SUFFIX} (approval {approval['id']}, {clock}, valid "
-            f"{op.MAX_LIFETIME_S} s) → Imladris:{REMOTE_DIR}/")
+            f"{op.MAX_LIFETIME_S} s) → on Imladris, beside the request, in identity's directory")
         return 0
     say("→ 3/3 The approval, beside the request")
     try:
         steps.deposit(rid, op.dumps(approval), approval["id"])
+    except Uncertain as e:
+        say(f"⚠ {bs.scrub(str(e))}: the approval {approval['id']} may lie beside the request — identity takes it "
+            f"if it does, within {op.MAX_LIFETIME_S} s. To be sure, make the gesture again: a new approval "
+            "replaces it.")
+        return 1
     except RuntimeError as e:
         say(f"✗ {bs.scrub(str(e))}: nothing deposited.")
         return 1
