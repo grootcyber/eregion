@@ -37,6 +37,9 @@ def reassert_probations(connector, autonomy, report: list[dict]) -> None:
     from glorfindel.response.locks import _vm_lock
     for s in states:
         rid = str(s.get("resource_id") or "")
+        if s.get("status") == "abandoned":                 # a lift held: cleared once AL1's window has passed
+            _forget(rid)
+            continue
         if s.get("status") != "active" or (s.get("ports_rule") or {}).get("status") != "placed":
             continue
         try:
@@ -46,6 +49,15 @@ def reassert_probations(connector, autonomy, report: list[dict]) -> None:
             continue                                         # a write of the VM runs: the next pass
         except Exception as exc:                             # noqa: BLE001 — one VM never stops the others
             report.append({"kind": "probation", "vm": _vm(rid), "outcome": "failed", "detail": str(exc)[:200]})
+
+
+def _forget(rid: str) -> None:
+    from glorfindel.response.locks import _vm_lock
+    try:
+        with _vm_lock(_vm(rid), timeout=_LOCK_WAIT_S):
+            probation.forget(rid)
+    except Exception as exc:                                 # noqa: BLE001 — the next pass tries again
+        log.warning("abandoned probation of %s not cleared: %s", _vm(rid), exc)
 
 
 def _one(connector, autonomy, rid: str, report: list[dict]) -> None:

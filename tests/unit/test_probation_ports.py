@@ -463,3 +463,76 @@ def test_a_narrow_source_closed_since_the_placing_never_holds_the_rule_back():
     f, c, vm, autonomy = _placed()
     del _nsg(f, "rg-app", "nsg-web")["rules"]["office-ssh"]
     assert _pass(c, autonomy) == [] and not _cards(vm)
+
+
+# ── The minors of the first review (LEV4 r1) ───────────────────────────────────────────────────────────
+
+def test_a_held_lift_after_a_reisolation_goes_back_to_suspended_never_left_pending(monkeypatch):
+    """A lift held after its probation was prepared: the VM stays in quarantine — a state left pending would
+    read it as live (its signals the probation's). Back to suspended, its rule still named."""
+    from glorfindel.providers.azure import probation_rule
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    probation.suspend(vm, "detection in the guest")
+    _prepared(vm)
+    monkeypatch.setattr(probation_rule, "holds", lambda *a: "the rule read back is not the one written")
+    assert probation.place_ports(c, vm)
+    probation.abandon(vm)
+    st = probation.load(vm)
+    assert st["status"] == "suspended" and probation.in_probation(vm) is None and st["reisolations"] == 1
+
+
+def test_a_rollback_keeps_its_placements_for_al1s_window_then_forgets_them(monkeypatch):
+    """A rule written then taken off by the rollback (the CLI's process, gone since): its rows land minutes
+    later under Glorfindel's identity — still read as its own until AL1's window has passed."""
+    from datetime import datetime, timedelta, timezone
+
+    from glorfindel.providers.azure import probation_rule
+    from glorfindel.providers.azure.activity import recorded_targets
+    from glorfindel.response.state import WRITTEN_KEEP_S
+    f, c, vm = _world()
+    _prepared(vm)
+    monkeypatch.setattr(probation_rule, "holds", lambda *a: "the rule read back is not the one written")
+    assert probation.place_ports(c, vm) and _ours(f) == {}
+    (gone,) = probation.load(vm)["cancelled"]
+    probation.abandon(vm)
+    assert probation.load(vm)["status"] == "abandoned" and probation.in_probation(vm) is None
+    assert f"s/rg-app/nsg-web/{gone['names'][0]}".lower() in recorded_targets()
+    later = datetime.now(timezone.utc) + timedelta(seconds=WRITTEN_KEEP_S + 1)
+    assert not probation.forget(vm) and probation.load(vm)
+    assert probation.forget(vm, now=later) and probation.load(vm) is None
+
+
+def test_an_end_in_dry_run_writes_nothing_its_state_neither():
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    before = (dict(probation.load(vm)), _ours(f))
+    c.dry_run = True
+    out = probation.end(c, vm, by="t")
+    assert out["status"] == "dry_run" and out["removed"]
+    assert (probation.load(vm), _ours(f)) == before
+
+
+def test_a_reset_says_a_suspended_probation_never_ends_by_its_clock(monkeypatch):
+    from click.testing import CliRunner
+    from rich.console import Console
+
+    from glorfindel import cli
+    f, c, vm = _world()
+    _prepared(vm)
+    assert probation.place_ports(c, vm) == ""
+    probation.confirm(vm)
+    probation.suspend(vm, "detection in the guest")
+    assert c.block_suspicious_ip("198.51.100.7", vm, scope="vm")["status"] == "blocked"
+    monkeypatch.setattr("glorfindel.actions.AzureConnector", lambda **_k: c)
+    monkeypatch.setattr(cli, "_record_manual_action", lambda *a, **k: None)
+    monkeypatch.setattr(cli, "console", Console(width=400))
+    res = CliRunner().invoke(cli.cli, ["reset", vm, "--yes"])
+    assert "Reset complete" in res.output, res.output
+    assert "suspended" in res.output and "glorfindel probation end web" in res.output, res.output
+    probation.confirm(vm)
+    assert probation.left_said(vm) == ""

@@ -200,7 +200,10 @@ glorfindel probation extend <vm> --hours N   # LEV4 : repousser la fin (depuis m
 # La probation (LEV4) : un signal dans l'invité réisole par le code (`decided_by=probation`, jamais le modèle, jamais
 #   une mémoire), selon le mode de la VM ; le plan de contrôle et assets.probation_card : une carte. La fin
 #   (24 h, GLORFINDEL_PROBATION_HOURS) retire la règle, par la watch. Une réisolation la suspend : son horloge ne
-#   la finit plus (docs/glorfindel.md, « La probation »).
+#   la finit plus (docs/glorfindel.md, « La probation »). Une levée retenue après sa préparation la remet
+#   `suspended` (la VM reste en quarantaine). Un `glorfindel reset` qui lève sans probation laisse une probation
+#   suspendue, et sa règle des ports sur le NSG : elle ne finit jamais seule — la sortie du reset le dit, et
+#   `glorfindel probation end <vm>` la finit (LEV4 r1).
 glorfindel door <vm> [--days 7] [--json]     # LEV2 : qui a agi sur la VM, et ses droits — lecture seule, rien n'est écrit
 glorfindel lift-hold set <vm> [--why …] --yes   # LEV3 : retenir la levée après restore (la watch ne lève pas)
 glorfindel lift-hold clear <vm> [--yes]      # LEV3 : un geste humain, tracé (le nom de la VM tapé) ; la watch

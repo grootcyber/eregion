@@ -15,6 +15,7 @@ from rich.table import Table
 from rich.markup import escape as _esc_markup
 
 from glorfindel.masking import ids_masked as _ids_masked, shown as _shown
+from glorfindel.probation import left_said as _probation_left
 from glorfindel.terminal import GlorfindelConsole, outside as _outside, say_failure as _say_failure
 from glorfindel.vm_command import UNNAMED, group_and_name
 
@@ -1618,6 +1619,8 @@ def _do_reset_from_azure(resource_id: str, yes: bool, dry_run: bool) -> None:
     console.print(f"[dim]{result['note']}[/dim]")
     if said := after(resource_id, lift, {"status": "released"}, by="reset --from-azure"):
         console.print(f"  [cyan]{_esc_markup(said)}[/cyan]")
+    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+        console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short, "source": "azure"})
 
 
@@ -1681,6 +1684,8 @@ def _do_reset(resource_id: str, yes: bool, dry_run: bool, from_azure: bool = Fal
                                                          "failed": leftovers})
         sys.exit(2)
     console.print(f"\n[green]✓ Reset complete — {vm_short} is clean.[/green]")
+    if left := _probation_left(resource_id):        # LEV4 r1: a suspended probation never ends by its clock
+        console.print(f"[yellow]{_esc_markup(left)}[/yellow]")
     if not dry_run:
         _record_manual_action("reset", resource_id, {"status": "clean", "vm": vm_short})
 

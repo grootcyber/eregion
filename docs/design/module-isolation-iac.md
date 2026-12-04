@@ -301,7 +301,11 @@ Points de conception à trancher :
     3389, 5985, 5986, vers les IP de la carte) est une règle de plus sur le NSG du client, posée après ses
     allows étroites et avant sa première large. Un NSG à règles séparées la garde ; un NSG à règles en
     ligne la perd au prochain `terraform apply` — la réaffirmation la repose une fois hors `human_only`,
-    puis alerte, comme un blocage (L5) ;
+    puis alerte, comme un blocage (L5). **Sa priorité peut être 100** : la première libre au-dessus de la
+    dernière allow étroite, et sans allow étroite avant la première large, 100 (`free_priority`,
+    `probation_ports.py`) — la plage que le module refuse à son ancre. Au passage au module, la règle posée
+    à la volée n'est pas déplacée : la probation en cours la garde jusqu'à sa fin, la suivante prend l'ancre
+    à la priorité du client (LEV4 r1) ;
   - **avec le module** (pas encore construit) : une ASG `glorfindel-probation` par VNet, et dans chaque
     NSG qui gouverne des VM défendues une deny entrante depuis `Internet` sur ces ports vers elle, à la
     priorité que choisit le client (`probation_priority`), après ses allows étroites, avant ses allows

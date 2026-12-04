@@ -168,7 +168,7 @@ def _probation_states() -> list[dict]:
         states, _ = probation.recorded()
     except Exception:
         return []
-    return [{"resource_id": s.get("resource_id"), "placements": probation.placements(s)} for s in states]
+    return [{"resource_id": s.get("resource_id"), "placements": probation.owned(s)} for s in states]
 
 
 def written_targets() -> dict[str, float]:

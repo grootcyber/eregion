@@ -11,7 +11,9 @@ reads it, so nothing of it reaches the model's « État actuel de la VM » (§6.
 « no probation » (SEC3): said as such, and read as a probation.
 
 Statuses: ``pending`` (prepared, the lift not confirmed), ``active``, ``suspended`` (reisolated during it,
-§6.5: the VM in quarantine again, the rule left), ``ending`` (its end begun: the rule being taken off).
+§6.5: the VM in quarantine again, the rule left), ``ending`` (its end begun: the rule being taken off),
+``abandoned`` (a lift held whose rule was written then taken off again: no probation, its placements kept
+under ``cancelled`` until AL1's window has passed, so its own writes are never a card).
 """
 from __future__ import annotations
 
@@ -51,7 +53,7 @@ def _write(resource_id: str, state: dict) -> None:
     """Written whole, 0600 — noted first for AL1 (OWN2: a write of the rule landed before a pass reads this
     file is still read as Glorfindel's)."""
     from glorfindel.response.state import _atomic_write_text, _note_written
-    _note_written("probation", {"resource_id": resource_id, "placements": placements(state)})
+    _note_written("probation", {"resource_id": resource_id, "placements": owned(state)})
     PROBATION_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     _atomic_write_text(_file(resource_id), json.dumps(state, indent=1, sort_keys=True))
     os.chmod(_file(resource_id), 0o600)
@@ -70,6 +72,27 @@ def placements(state: dict | None) -> list[dict]:
     return [p for p in (rule.get("placements") or []) if isinstance(p, dict)] if isinstance(rule, dict) else []
 
 
+def _keep_s() -> float:
+    from glorfindel.response.state import WRITTEN_KEEP_S
+    return WRITTEN_KEEP_S
+
+
+def cancelled(state: dict | None, now: datetime | None = None) -> list[dict]:
+    """The placements a rollback took off again less than AL1's window ago (WRITTEN_KEEP_S): their rows,
+    landed minutes later under Glorfindel's identity, are still its own — another process (the CLI) wrote
+    them, the watch's memory never saw them (LEV4 r1)."""
+    rows = (state or {}).get("cancelled")
+    rows = rows if isinstance(rows, list) else []
+    now = _now(now)
+    return [p for p in rows if isinstance(p, dict) and (at := _parse(p.get("cancelled_at"))) is not None
+            and (now - at).total_seconds() < _keep_s()]
+
+
+def owned(state: dict | None, now: datetime | None = None) -> list[dict]:
+    """What AL1 reads as Glorfindel's in this state: its placements and those cancelled recently."""
+    return placements(state) + cancelled(state, now)
+
+
 def prepare(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: str = "watch",
             now: datetime | None = None) -> dict:
     """The probation written BEFORE the lift's first network gesture (relecture 1, Codex 3): ``status``
@@ -86,7 +109,8 @@ def prepare(resource_id: str, *, verdict: dict, incident: dict, disks=(), by: st
              "verdict": verdict, "incident": before.get("incident") or _with_start(resource_id, incident),
              "original_disks": list(dict.fromkeys([*(before.get("original_disks") or []), *disks])),
              "reisolations": int(before.get("reisolations") or 0),
-             "ports_rule": {"status": "not_placed", "placements": placements(before)}}
+             "ports_rule": {"status": "not_placed", "placements": placements(before)},
+             **({"cancelled": gone} if (gone := cancelled(before, now)) else {})}
     _write(resource_id, state)
     return state
 
@@ -163,6 +187,9 @@ def place_ports(connector, resource_id: str, *, accept_open: str = "", now: date
     else:
         why = str(out.get("why") or "?")[:400]
         left = placements(state) if out.get("left") else prior     # a rule the rollback left stays named
+        gone = [{**p, "cancelled_at": at} for p in placements(state) if p not in left]
+        if gone:                                           # taken off again: still Glorfindel's for AL1's window
+            state["cancelled"] = cancelled(state, now) + gone
         state["ports_rule"] = {"status": "open_accepted" if accept_open else "held", "placements": left,
                                "ports": out.get("ports") or [], "why": why, "at": at,
                                **({"accepted_by": accept_open} if accept_open else {})}
@@ -172,15 +199,35 @@ def place_ports(connector, resource_id: str, *, accept_open: str = "", now: date
     return ""
 
 
-def abandon(resource_id: str) -> None:
-    """A lift held after its probation was prepared: the pending state goes, unless it names a rule still
-    on the cloud (then it stays, read as a probation, and its rule recognised). Never raises."""
+def abandon(resource_id: str, now: datetime | None = None) -> None:
+    """A lift held after its probation was prepared — the VM stays in quarantine, so its state is never
+    left pending (read as live, its signals the probation's): one that names a rule still on the cloud, or
+    follows a reisolation, goes back to ``suspended`` (its rule recognised, kept for the next lift); one whose
+    rule a rollback took off a moment ago is ``abandoned`` until AL1's window has passed (`forget`); else it
+    goes. Never raises."""
     try:
         state = load(resource_id)
-        if state and state.get("status") == "pending" and not placements(state) and not state.get("reisolations"):
+        if not state or state.get("status") != "pending":
+            return
+        if placements(state) or state.get("reisolations"):
+            _write(resource_id, {**state, "status": "suspended", "suspended_at": _now(now).isoformat(),
+                                 "suspended_why": "the lift was held: the VM stays in quarantine"})
+        elif cancelled(state, now):
+            _write(resource_id, {**state, "status": "abandoned", "abandoned_at": _now(now).isoformat()})
+        else:
             _clear(resource_id)
     except Exception:                                        # noqa: BLE001 — a state left is read as a probation
         pass
+
+
+def forget(resource_id: str, now: datetime | None = None) -> bool:
+    """An ``abandoned`` state cleared once AL1's window has passed over what it cancelled (the reassertion's
+    pass, under the VM's lock). True when cleared."""
+    state = load(resource_id)
+    if not state or state.get("status") != "abandoned" or cancelled(state, now):
+        return False
+    _clear(resource_id)
+    return True
 
 
 def confirm(resource_id: str, now: datetime | None = None) -> dict:
@@ -312,9 +359,12 @@ def end(connector, resource_id: str, *, by: str = "watch", now: datetime | None 
         return {"status": "none", "removed": [], "failed": []}
     if state.get("status") == UNREADABLE:
         return {"status": UNREADABLE, "removed": [], "failed": ["the probation state cannot be read"]}
+    where = placements(state)
+    if getattr(connector, "dry_run", False) is True:         # a dry run writes nothing, its state neither
+        out = connector.remove_probation_rule(resource_id, where) if where else {}
+        return {"status": "dry_run", "removed": list((out or {}).get("removed") or []), "failed": []}
     state = {**state, "status": "ending", "ending_at": _now(now).isoformat(), "ending_by": by}
     _write(resource_id, state)
-    where = placements(state)
     out = connector.remove_probation_rule(resource_id, where) if where else {"removed": [], "failed": []}
     if not isinstance(out, dict):
         out = {"removed": [], "failed": ["the rule's removal answered nothing readable"]}
@@ -334,6 +384,20 @@ def _parse(text) -> datetime | None:
     except (TypeError, ValueError):
         return None
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def left_said(resource_id: str) -> str:
+    """After a reset: a suspended probation left behind never ends by its clock — said, with the gesture that
+    ends it (LEV4 r1). "" when none."""
+    try:
+        state = load(resource_id)
+    except Exception:                                        # noqa: BLE001 — nothing said
+        return ""
+    if not state or state.get("status") != "suspended":
+        return ""
+    vm = str(resource_id).rstrip("/").rsplit("/", 1)[-1]
+    return (f"The probation of {vm} is suspended (reisolated during it): it never ends by its clock, and its "
+            f"ports rule stays on the NSG — `glorfindel probation end {vm}` takes it off.")
 
 
 def said(state: dict | None) -> str:

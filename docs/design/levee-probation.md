@@ -20,7 +20,15 @@ disque (§4.1). Les lots de code (§12) partent de ces décisions._
 >   avant la passe), `_TURNED_NAMES`, les préfixes et les noms vivants du balayage des orphelines (un état
 >   illisible : aucune n'est orpheline), `glorfindel reset`, la capacité `network_rules` (`start_probation`,
 >   `end_probation`). **Écart au §7.3** : `glorfindel reset` garde la règle d'une probation vivante (la fin
->   la retire) et ne retire que celle qu'aucun état ne nomme ;
+>   la retire) et ne retire que celle qu'aucun état ne nomme ; après un reset, une probation `suspended`
+>   reste, sa règle aussi, et ne finit jamais seule : la sortie du reset le dit, avec
+>   `glorfindel probation end <vm>` (LEV4 r1) ;
+> - **une levée retenue après la préparation** (LEV4 r1) : l'état `pending` repasse `suspended` s'il nomme
+>   une règle encore posée ou suit une réisolation (la VM reste en quarantaine : jamais lue vivante) ; une
+>   règle écrite puis retirée par le retour arrière reste nommée sous `cancelled` (horodatée) jusqu'à la
+>   fenêtre d'AL1 (`WRITTEN_KEEP_S`, 2 h) — la CLI, un autre processus, n'en garde aucune mémoire —, l'état
+>   `abandoned` (pas une probation) effacé ensuite par la passe de réaffirmation. La fin à blanc
+>   (`dry_run`) n'écrit rien, pas même `ending` ;
 > - **la réaffirmation** (`glorfindel/reassert_probation.py`, branchée dans `reassert`) : lue comme un
 >   blocage, sous le verrou de la VM ; en place, `verified_at` ; disparue, reposée **une fois** hors de
 >   `human_only` (`ports_reasserted`), puis une alerte seule, dite une fois (`ports_rule.alerted_at`) ;
@@ -940,7 +948,7 @@ tenue en `human_only`, le verrou de préparation), et passe les gardes une à un
 | `_apply_confidence_gate` | **sans objet** | aucune confiance de modèle ; la décision porte `confidence: 0.0` et `decided_by: probation`, et le cycle le dit |
 | `_apply_signal_guardrail` (un indicateur de menace reconnu) | **appliquée** | une action disruptive sur un signal sans indicateur reconnu est retenue, même en probation. Chaque règle de probation (§6.2) doit déclarer ses colonnes d'indicateur (`_INDICATOR_COLUMNS`), et une règle Syslog ses motifs curés (`_CURATED_SYSLOG_PATTERNS`) : une ligne Syslog non curée (celle de `t1053-003-cron-crontab-replace`, aujourd'hui) n'est qu'une carte. Un lot qui ajoute une règle de probation le fait dans la même PR |
 | `corroboration.guard` (SEC-A3b, la preuve d'une autre source) | **appliquée** | une ligne que la VM écrit elle-même, sans preuve d'une autre source pour sa cible (en attente, illisible, non corroborée, ou aucun verdict), est une carte `corroboration` ou `uncorroborated`, jamais une réisolation seule ; `not_required` (une ligne sans adresse) et `corroborated` passent (LEV4 r1) |
-| `_apply_rule_ceiling` (RDW1, le plafond d'une règle) | **appliquée** | `ransomware-disk-write` ramène la réisolation au `snapshot` ; sa carte `ceiling_card` propose l'isolement en disant « Le code de la probation proposait 'isolate_vm' », sans confiance de modèle. Le snapshot seul ne suspend pas la probation : la règle des ports reste (LEV4 r1) |
+| `_apply_rule_ceiling` (RDW1, le plafond d'une règle) | **appliquée** | `ransomware-disk-write` ramène la réisolation au `snapshot` ; sa carte `ceiling_card` propose l'isolement en disant « The probation's code proposed 'isolate_vm', with no model », sans confiance de modèle (en anglais : ce texte n'entre jamais dans la mémoire, ENG1). Le snapshot seul ne suspend pas la probation : la règle des ports reste (LEV4 r1) |
 | `_apply_attribution_guard` | **appliquée** | une détection non attribuée, ou venue d'une appliance, n'isole jamais la VM d'ancrage, en probation comme ailleurs |
 | `_apply_never_block_guard` | **sans objet** | elle ne porte que sur un blocage d'adresse |
 | `_apply_telemetry_guard` | **sans objet** | elle retient ce que le modèle a lu vide ; aucune requête d'enquête n'est lue ici |
